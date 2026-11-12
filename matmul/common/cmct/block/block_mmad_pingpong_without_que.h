@@ -632,6 +632,24 @@ public:
     __aicore__ inline void DoubleCopyOut(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset, uint64_t baseM,
                                          uint64_t baseN)
     {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        if constexpr (DispatchPolicy::enableGelu) {
+            AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
+            params.nSize = Cmct::Gemm::Align(baseN, AscendC::AuxGetC0Size<C_T>());
+            params.mSize = baseM;
+            params.dstStride = Cmct::Gemm::Align(params.nSize, AscendC::AuxGetC0Size<half>());
+            params.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
+            params.quantPre = QuantMode_t::NoQuant;
+            params.dualDstCtl = 0;
+            params.subBlockId = 0;
+            params.unitFlag = 0;
+            params.params.ndNum = 1;
+            params.params.srcNdStride = 1;
+            params.params.dstNdStride = 1;
+            AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local_[l0cOffset], params);
+            return;
+        }
+#endif
         if constexpr (AscendC::IsSameType<C_T, float>::value) {
             // splitM不支持quantPre
             DoubleCopyOutDualSplitM(dstLocal, l0cOffset, baseM, baseN);

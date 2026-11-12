@@ -127,12 +127,18 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;
     }
-    if (opType == "add" || opType == "mul" || IsGeluOpType(opType) || opType == "sigmoid") {
+    if (opType == "add" || opType == "mul" ||
+        ((IsGeluOpType(opType) || opType == "sigmoid") && compileInfo_.npuArch == Ops::Base::DAV_3510)) {
         // AIV epilogue ops require one AIC paired with two AIVs.
         if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
             OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum == aicNum *2");
             return false;
         }
+    }
+    if ((IsGeluOpType(opType) || opType == "sigmoid") &&
+        (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) &&
+        compileInfo_.aivNum != compileInfo_.aicNum) {
+        return false;
     }
     OP_LOGI(args_.opName, "FusedMatMul tiling enable state basic api");
     return true;
@@ -252,8 +258,15 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
         OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."),
                         return ge::GRAPH_FAILED);
-        if (IsSmallNShape(args_, opType)) {
+        const bool is920x = compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202;
+        if (!is920x && IsSmallNShape(args_, opType)) {
             AdjustSmallNTiling(opType);
+        }
+        if (is920x) {
+            OP_TILING_CHECK(!Fit920xFusionTile(compileInfo_, args_, runInfo_, 1UL),
+                            CUBE_INNER_ERR_REPORT(args_.opName, "No GELU tile fits UB/L0C"), return ge::GRAPH_FAILED);
+            CalcTailBasicBlock();
+            MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
         }
         fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
         l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
@@ -265,7 +278,15 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
                         CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed for FusedMatMul sigmoid."),
                         return ge::GRAPH_FAILED);
         fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
-        l0C2Out_ = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
+        const bool is920x = compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202;
+        l0C2Out_ = is920x ? MatMulV3L0C2Out::ND_FIXPIPE_1_1 : MatMulV3L0C2Out::ND_FIXPIPE_1_2;
+        if (is920x) {
+            OP_TILING_CHECK(!Fit920xFusionTile(compileInfo_, args_, runInfo_, 1UL),
+                            CUBE_INNER_ERR_REPORT(args_.opName, "No sigmoid tile fits UB/L0C"),
+                            return ge::GRAPH_FAILED);
+            CalcTailBasicBlock();
+            MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+        }
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
     }
