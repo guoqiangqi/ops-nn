@@ -25,7 +25,7 @@ using namespace Cmct;
 using namespace Cmct::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT>
 __aicore__ inline void MatMulFmaMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
-                                             const MatMulToVectorBasicTilingData& tilingData, int64_t batch = 0)
+                                             const MatMulFmaTilingData& tilingData, int64_t batch = 0)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -42,7 +42,7 @@ __aicore__ inline void MatMulFmaMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR b
     using LayoutC = C_LAYOUT;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = BuiltInVectorScheduler;
+    using BlockScheduler = BuiltInVectorFmaScheduler;
 
     // 定义MMAD类型
     using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
