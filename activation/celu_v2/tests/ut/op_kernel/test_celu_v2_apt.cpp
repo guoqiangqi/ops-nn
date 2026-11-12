@@ -183,4 +183,6 @@ TEST_F(celu_v2_test, test_case_partial_block_does_not_write_guard)
     CheckPartialBlockGuard<float>(9, 8);
     CheckPartialBlockGuard<half>(3, 16);
     CheckPartialBlockGuard<half>(17, 16);
+    CheckPartialBlockGuard<bfloat16_t>(3, 16);
+    CheckPartialBlockGuard<bfloat16_t>(17, 16);
 }
