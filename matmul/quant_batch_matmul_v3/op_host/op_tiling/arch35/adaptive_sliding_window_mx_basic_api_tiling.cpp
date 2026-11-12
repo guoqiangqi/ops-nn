@@ -279,10 +279,10 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-// Native FP8, FP32 accumulation. No case-shape whitelist; capacities come from platform info.
+// Native MX, FP32 accumulation. Input dtype determines L0 capacity and transpose alignment.
 AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL0TilePlan(
     uint64_t baseM, uint64_t baseN, uint64_t kL1, uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes,
-    bool transA, bool transB)
+    bool transA, bool transB) const
 {
     constexpr uint64_t MAX_TILE_DIM = std::numeric_limits<uint16_t>::max();
     constexpr uint64_t MIN_K_WINDOW = 256;
@@ -290,8 +290,14 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         baseM > MAX_TILE_DIM || baseN > MAX_TILE_DIM || baseM * baseN * sizeof(float) > l0cBytes) {
         return {};
     }
-    const uint64_t mAlign = transA ? qmmv3_tiling_const::CUBE_REDUCE_BLOCK : qmmv3_tiling_const::CUBE_BLOCK;
-    const uint64_t nAlign = transB ? qmmv3_tiling_const::CUBE_BLOCK : qmmv3_tiling_const::CUBE_REDUCE_BLOCK;
+    const uint64_t mAlign = transA ? GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.aDtype) :
+                                    qmmv3_tiling_const::CUBE_BLOCK;
+    const uint64_t nAlign = transB ? qmmv3_tiling_const::CUBE_BLOCK :
+                                    GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.bDtype);
+    const uint64_t l0aElements =
+        GetShapeWithDataType(l0aBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM, inputParams_.aDtype);
+    const uint64_t l0bElements =
+        GetShapeWithDataType(l0bBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM, inputParams_.bDtype);
     // Prefer no split, then split N, then split M.
     const uint64_t splitFactors[][2] = {{1, 1}, {1, 2}, {2, 1}};
     for (const auto& split : splitFactors) {
@@ -304,8 +310,7 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
             m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
             continue;
         }
-        uint64_t k = std::min({l0aBytes / (qmmv3_tiling_const::DOUBLE_BUFFER_NUM * m),
-                               l0bBytes / (qmmv3_tiling_const::DOUBLE_BUFFER_NUM * n),
+        uint64_t k = std::min({l0aElements / m, l0bElements / n,
                                std::max(MX_K_ALIGN, kL1 / qmmv3_tiling_const::NUM_HALF)});
         k = k / MX_K_ALIGN * MX_K_ALIGN;
         while (k != 0 && kL1 % k != 0) {
@@ -776,13 +781,9 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.weightMustHitL2 = tilingData_.matmulTiling.weightMustHitL2;
     withoutBatchTilingData_.mL0 = 0;
     withoutBatchTilingData_.nL0 = 0;
-    const auto isFp8 = [](ge::DataType dtype) {
-        return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
-    };
     // Only the existing native MX without-batch path opts into the new Tensor API.
     // FP32 is needed by InplaceAdd, which retains its AtomicAdd dispatch policy.
     if (compileInfo_.npuArch == Ops::Base::DAV_3510 && !inputParams_.hasBias &&
-        isFp8(inputParams_.aDtype) && isFp8(inputParams_.bDtype) &&
         inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 &&
         (inputParams_.cDtype == ge::DT_BF16 || inputParams_.cDtype == ge::DT_FLOAT16 ||
          inputParams_.cDtype == ge::DT_FLOAT)) {
