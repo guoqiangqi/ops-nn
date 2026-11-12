@@ -139,116 +139,6 @@ inline Tile Evaluate(uint32_t m, uint32_t b, uint32_t k, uint32_t n, uint32_t tm
     tile.cost = *std::max_element(load.begin(), load.end()) + std::accumulate(load.begin(), load.end(), 0.0) / tile.cores;
     return tile;
 }
-
-// A is strided by B*K, so it costs more per byte than a dense B panel. Weight 2
-// matches that gap without treating every extra N tile as free.
-inline void ResidentCoreLoad(uint32_t m, uint32_t b, uint32_t k, uint32_t n, uint32_t tm, uint32_t tn,
-                             uint32_t cores, bool reuse, bool stride, uint64_t& maxBytes, uint32_t& maxTasks)
-{
-    const uint64_t mc = DivUp(m, tm);
-    const uint64_t nc = DivUp(n, tn);
-    const uint64_t total = static_cast<uint64_t>(b) * mc * nc;
-    const uint32_t used = static_cast<uint32_t>(std::min<uint64_t>(cores, std::max<uint64_t>(1, total)));
-    maxBytes = 0;
-    maxTasks = 0;
-    const uint64_t q = total / used;
-    const uint64_t r = total % used;
-    for (uint32_t c = 0; c < used; ++c) {
-        uint64_t start = 0;
-        uint64_t step = 1;
-        uint64_t cnt = 0;
-        if (stride) {
-            start = c;
-            step = used;
-            cnt = c < total ? (total - 1U - c) / used + 1U : 0U;
-        } else if (c < r) {
-            cnt = q + 1U;
-            start = c * cnt;
-        } else {
-            cnt = q;
-            start = r * (q + 1U) + (c - r) * q;
-        }
-        int64_t prev = -1;
-        uint64_t bytes = 0;
-        for (uint64_t i = 0; i < cnt; ++i) {
-            const uint64_t task = start + i * step;
-            const uint64_t bi = task / (mc * nc);
-            const uint64_t mn = task % (mc * nc);
-            const uint64_t mi = mn / nc;
-            const uint64_t ni = mn % nc;
-            const uint32_t cm = static_cast<uint32_t>(std::min<uint64_t>(tm, m - mi * tm));
-            const uint32_t cn = static_cast<uint32_t>(std::min<uint64_t>(tn, n - ni * tn));
-            const int64_t key = static_cast<int64_t>(bi) * static_cast<int64_t>(mc) + static_cast<int64_t>(mi);
-            uint64_t w = static_cast<uint64_t>(k) * cn;
-            if (!(reuse && prev == key)) {
-                w += 2ULL * cm * k;
-            }
-            prev = key;
-            bytes += w;
-        }
-        if (cnt > maxTasks) {
-            maxTasks = static_cast<uint32_t>(cnt);
-        }
-        if (bytes > maxBytes) {
-            maxBytes = bytes;
-        }
-    }
-}
-
-inline bool AResidentFits(uint32_t tileM, uint32_t tileN, uint32_t k, uint64_t l1);
-
-// Keep the current tile unless a K=512 resident tile cuts the slow core enough
-// and does not add more than two tasks (extra fixpipe/sync).
-inline Tile ApplyResident(uint32_t m, uint32_t b, uint32_t k, uint32_t n, const Capacity& cap, Tile base,
-                          bool strideBase)
-{
-    if (base.m == 0 || base.l0cBuffers != 1U || k == 0 || cap.cores > 48U) {
-        return base;
-    }
-    const uint32_t aic = cap.cores ? cap.cores : 1U;
-    const uint64_t l1 = cap.l1 ? cap.l1 : 512ULL * 1024ULL;
-    const uint64_t l0c = cap.l0c ? cap.l0c : 131072ULL;
-    const uint64_t ub = cap.ub ? cap.ub : 196608ULL;
-    uint64_t baseBytes = 0;
-    uint32_t baseTasks = 0;
-    ResidentCoreLoad(m, b, k, n, base.m, base.n, aic, false, strideBase, baseBytes, baseTasks);
-    Tile best = base;
-    uint64_t bestBytes = baseBytes;
-    const uint32_t mCap = std::max(16U, (m + 15U) / 16U * 16U);
-    for (uint32_t tm = 16U; tm <= mCap && tm <= 256U; tm += 16U) {
-        for (uint32_t tn = 128U; tn <= std::min(n, 256U); tn += 32U) {
-            if (4ULL * tm * tn > l0c || tm * L0_K > 32768U || tn * L0_K > 32768U) {
-                continue;
-            }
-            if (!AResidentFits(tm, tn, k, l1)) {
-                continue;
-            }
-            const uint32_t ubM = VectorRows(std::min(m, tm), std::min(n, tn), ub);
-            if (!ubM) {
-                continue;
-            }
-            uint64_t bytes = 0;
-            uint32_t tasks = 0;
-            ResidentCoreLoad(m, b, k, n, tm, tn, aic, true, false, bytes, tasks);
-            // 7% under the original slow core, and strictly under any tile already kept.
-            if (tasks > baseTasks + 2U || bytes >= bestBytes || bytes * 100ULL >= baseBytes * 93ULL) {
-                continue;
-            }
-            const uint64_t mc = DivUp(m, tm);
-            const uint64_t nc = DivUp(n, tn);
-            const uint64_t total = static_cast<uint64_t>(b) * mc * nc;
-            best.m = tm;
-            best.n = tn;
-            best.ubM = ubM;
-            best.l0cBuffers = 1U;
-            best.cores = static_cast<uint32_t>(std::min<uint64_t>(aic, std::max<uint64_t>(1, total)));
-            best.cost = static_cast<double>(bytes);
-            bestBytes = bytes;
-        }
-    }
-    return best;
-}
-
 inline Tile Select(uint32_t m, uint32_t b, uint32_t k, uint32_t n, const Capacity& cap)
 {
     Tile best;
@@ -261,23 +151,7 @@ inline Tile Select(uint32_t m, uint32_t b, uint32_t k, uint32_t n, const Capacit
             }
         }
     }
-    return ApplyResident(m, b, k, n, cap, best, true);
-}
-
-// Whole-K A plus two K=512 B panels. K=256 B panels double the ND Nd2Nz count.
-inline bool AResidentFits(uint32_t tileM, uint32_t tileN, uint32_t k, uint64_t l1)
-{
-    if (tileM == 0 || tileN == 0 || k == 0 || l1 == 0) {
-        return false;
-    }
-    const uint64_t mAlign = (static_cast<uint64_t>(tileM) + 15U) / 16U * 16U;
-    const uint64_t nPad = (static_cast<uint64_t>(tileN) + 31U) / 32U * 32U;
-    const uint64_t ring = (static_cast<uint64_t>(tileM) + nPad) * L1_K;
-    const uint64_t slots = ring == 0 ? 0 : l1 / ring;
-    if (slots < L1_SLOTS_MIN || slots > 7U) {
-        return false;
-    }
-    return mAlign * k + 2ULL * nPad * L1_K <= l1;
+    return best;
 }
 
 inline Tile SelectNd(uint32_t m, uint32_t b, uint32_t k, uint32_t n, const Capacity& cap)
@@ -342,11 +216,8 @@ inline Tile SelectNd(uint32_t m, uint32_t b, uint32_t k, uint32_t n, const Capac
     if (best.m == 0) {
         take(pack(tmFull, std::min(n, 256U), 1U));
     }
-    // ND Nd2Nz gets slower when N drops to 128, so keep the wide-B tile.
-    // NZ still uses ApplyResident: B is already NZ and the narrower tile wins.
     return best;
 }
-
 } // namespace PpW8A8
 
 namespace optiling {
