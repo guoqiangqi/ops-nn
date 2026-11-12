@@ -381,6 +381,14 @@ public:
         self->ctx.pipe.InitBuffer(self->ctx.nzUbBuf, ubElems * Intf::sizeOfWeight);
     }
 
+    __aicore__ inline void BindGm(const GlobalTensor<typename Intf::WeightT>& srcGm,
+                                  const GlobalTensor<typename Intf::WeightT>& dstGm)
+    {
+        (void)srcGm;
+        (void)dstGm;
+        return;
+    }
+
     // ---------------- [AIV] 主循环：次数 = R ----------------
     __aicore__ inline bool Weight5HDVecImpl(Intf* self)
     {
