@@ -9,6 +9,9 @@
  */
 #include "aclnn/aclnn_base.h"
 
+#include <initializer_list>
+#include <string>
+
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/op_executor.h"
@@ -51,6 +54,195 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* gamma, aclTensor* 
     }
     return true;
 }
+
+namespace RmsNormDynamicMxQuantACLNN {
+// 空Tensor早返回场景的参数校验。dtype/shape/attr是静态约束，与tensor是否为空无关，
+// 空Tensor不豁免校验：非法参数需返回错误码，不能因输入为空就静默返回成功。
+// 规则与tiling层CheckDtype/CheckShape保持一致，仅校验不放松、不收紧。
+constexpr int64_t DST_TYPE_FLOAT8_E5M2 = 35;
+constexpr int64_t DST_TYPE_FLOAT8_E4M3FN = 36;
+constexpr int64_t DST_TYPE_FLOAT4_E2M1 = 40;
+constexpr int64_t DST_TYPE_FLOAT4_E1M2 = 41;
+constexpr int64_t MX_BLOCK_SIZE = 32;
+constexpr int64_t ALIGN_TWO = 2;
+constexpr int64_t RSTD_LAST_DIM = 1;
+constexpr int64_t MXSCALE_LAST_DIM = 2;
+constexpr size_t MIN_X_DIM_NUM = 1;
+constexpr size_t MAX_X_DIM_NUM = 7;
+
+static const std::initializer_list<op::DataType> X_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16,
+                                                                          op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT4_E2M1,  op::DataType::DT_FLOAT4_E1M2,
+    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
+
+static int64_t CeilDivInt(int64_t num, int64_t rnd)
+{
+    return (num <= 0) ? 0 : (num + rnd - 1) / rnd;
+}
+
+static bool IsFp4Dtype(const aclTensor* yOut)
+{
+    auto dtype = yOut->GetDataType();
+    return dtype == op::DataType::DT_FLOAT4_E2M1 || dtype == op::DataType::DT_FLOAT4_E1M2;
+}
+
+// dstType与yOut实际dtype的映射，和tiling层CheckDtype中的对应关系一致
+static int64_t DstTypeOfYDtype(const aclTensor* yOut)
+{
+    switch (yOut->GetDataType()) {
+        case op::DataType::DT_FLOAT4_E2M1:
+            return DST_TYPE_FLOAT4_E2M1;
+        case op::DataType::DT_FLOAT4_E1M2:
+            return DST_TYPE_FLOAT4_E1M2;
+        case op::DataType::DT_FLOAT8_E4M3FN:
+            return DST_TYPE_FLOAT8_E4M3FN;
+        case op::DataType::DT_FLOAT8_E5M2:
+            return DST_TYPE_FLOAT8_E5M2;
+        default:
+            return -1;
+    }
+}
+
+static bool CheckDtypeValid(const aclTensor* x, const aclTensor* gamma, const aclTensor* beta,
+                            const aclTensor* yOut, const aclTensor* mxscaleOut, bool outputRstd,
+                            const aclTensor* rstdOut)
+{
+    OP_CHECK_DTYPE_NOT_SUPPORT(x, X_DTYPE_SUPPORT_LIST, return false);
+    // gamma dtype默认与x一致，不一致时须显式为FLOAT
+    if (gamma->GetDataType() != x->GetDataType() && gamma->GetDataType() != op::DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Tensor gamma not implemented for %s, should be the same as x(%s) or float.",
+                 op::ToString(gamma->GetDataType()).GetString(), op::ToString(x->GetDataType()).GetString());
+        return false;
+    }
+    if (beta != nullptr && beta->GetDataType() != gamma->GetDataType()) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Expected beta to have same dtype as gamma, but found %s and %s.",
+                op::ToString(beta->GetDataType()).GetString(), op::ToString(gamma->GetDataType()).GetString());
+        return false;
+    }
+    OP_CHECK_DTYPE_NOT_SUPPORT(yOut, Y_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_MATCH(mxscaleOut, op::DataType::DT_FLOAT8_E8M0, return false);
+    if (outputRstd) {
+        OP_CHECK_DTYPE_NOT_MATCH(rstdOut, op::DataType::DT_FLOAT, return false);
+    }
+    return true;
+}
+
+static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const aclTensor* beta,
+                            const aclTensor* yOut, const aclTensor* mxscaleOut, bool outputRstd,
+                            const aclTensor* rstdOut)
+{
+    auto xShape = x->GetViewShape();
+    size_t xDimNum = xShape.GetDimNum();
+    if (xDimNum < MIN_X_DIM_NUM || xDimNum > MAX_X_DIM_NUM) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim num of x is %zu, should be in range [%zu, %zu].", xDimNum,
+                MIN_X_DIM_NUM, MAX_X_DIM_NUM);
+        return false;
+    }
+    int64_t xLastDim = xShape.GetDim(xDimNum - 1);
+
+    OP_CHECK_WRONG_DIMENSION(gamma, 1, return false);
+    if (xLastDim >= 0 && gamma->GetViewShape().GetDim(0) != xLastDim) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim of gamma is %ld, should be %ld, same as x's last dim.",
+                gamma->GetViewShape().GetDim(0), xLastDim);
+        return false;
+    }
+    if (beta != nullptr) {
+        OP_CHECK_WRONG_DIMENSION(beta, 1, return false);
+        if (xLastDim >= 0 && beta->GetViewShape().GetDim(0) != xLastDim) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim of beta is %ld, should be %ld, same as x's last dim.",
+                    beta->GetViewShape().GetDim(0), xLastDim);
+            return false;
+        }
+    }
+
+    OP_CHECK_SHAPE_NOT_EQUAL(yOut, x, return false);
+
+    // mxscale: rank = x rank + 1；前xDimNum-1维与x一致；倒数第二维=ceil(ceil(xLast/32)/2)；最后一维=2
+    auto scaleShape = mxscaleOut->GetViewShape();
+    if (scaleShape.GetDimNum() != xDimNum + 1) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim num of mxscaleOut is %zu, should be %zu.",
+                scaleShape.GetDimNum(), xDimNum + 1);
+        return false;
+    }
+    for (size_t i = 0; i < xDimNum - 1; ++i) {
+        if (scaleShape.GetDim(i) != xShape.GetDim(i)) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "mxscaleOut dim[%zu] is %ld, should be %ld, same as x's dim.", i,
+                    scaleShape.GetDim(i), xShape.GetDim(i));
+            return false;
+        }
+    }
+    if (xLastDim >= 0) {
+        int64_t expectScaleDim = CeilDivInt(CeilDivInt(xLastDim, MX_BLOCK_SIZE), ALIGN_TWO);
+        if (scaleShape.GetDim(xDimNum - 1) != expectScaleDim || scaleShape.GetDim(xDimNum) != MXSCALE_LAST_DIM) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "mxscaleOut last two dims are (%ld, %ld), should be (%ld, %ld).",
+                    scaleShape.GetDim(xDimNum - 1), scaleShape.GetDim(xDimNum), expectScaleDim, MXSCALE_LAST_DIM);
+            return false;
+        }
+    }
+
+    if (outputRstd) {
+        auto rstdShape = rstdOut->GetViewShape();
+        if (rstdShape.GetDimNum() != xDimNum) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim num of rstdOut is %zu, should be %zu.", rstdShape.GetDimNum(),
+                    xDimNum);
+            return false;
+        }
+        for (size_t i = 0; i < xDimNum - 1; ++i) {
+            if (rstdShape.GetDim(i) != xShape.GetDim(i)) {
+                OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "rstdOut dim[%zu] is %ld, should be %ld, same as x's dim.", i,
+                        rstdShape.GetDim(i), xShape.GetDim(i));
+                return false;
+            }
+        }
+        if (rstdShape.GetDim(xDimNum - 1) != RSTD_LAST_DIM) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The last dim of rstdOut is %ld, should be 1.",
+                    rstdShape.GetDim(xDimNum - 1));
+            return false;
+        }
+    }
+
+    // yOut为fp4时x尾轴须为偶数
+    if (IsFp4Dtype(yOut) && xLastDim >= 0 && xLastDim % 2 != 0) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The last dim of x is %ld, should be even when y dtype is fp4.", xLastDim);
+        return false;
+    }
+    return true;
+}
+
+static bool CheckAttrValid(const aclTensor* yOut, int64_t scaleAlg, const char* roundMode, int64_t dstType)
+{
+    int64_t expectDstType = DstTypeOfYDtype(yOut);
+    if (dstType != expectDstType) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dst_type is %ld, should be %ld to match yOut dtype %s.", dstType,
+                expectDstType, op::ToString(yOut->GetDataType()).GetString());
+        return false;
+    }
+    if (scaleAlg != 0 && scaleAlg != 1) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "scale_alg is %ld, should be 0 or 1.", scaleAlg);
+        return false;
+    }
+    std::string roundModeStr(roundMode);
+    if (roundModeStr != "rint" && roundModeStr != "round" && roundModeStr != "floor") {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "round_mode is %s, should be rint, round or floor.", roundMode);
+        return false;
+    }
+    if (IsFp4Dtype(yOut)) {
+        // 暂不支持fp4的cublas方案，scale_alg只能为0
+        if (scaleAlg != 0) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "scale_alg is %ld, should be 0 when y dtype is fp4.", scaleAlg);
+            return false;
+        }
+    } else {
+        // y为fp8时仅支持rint
+        if (roundModeStr != "rint") {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "round_mode is %s, should be rint when y dtype is fp8.", roundMode);
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace RmsNormDynamicMxQuantACLNN
 
 static aclnnStatus ComputeRmsNormDynamicMxQuant(const aclTensor* x, const aclTensor* gamma, const aclTensor* beta,
                                                 double epsilon, int64_t scaleAlg, char* roundMode, int64_t dstType,
@@ -112,11 +304,22 @@ aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(const aclTensor* x, const
     // 检查必选输入/输出是否为空指针
     CHECK_RET(CheckNotNull(x, gamma, yOut, mxscaleOut, roundMode, outputRstd, rstdOut), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 校验x除尾轴外的维度不能为0
+    // 校验x除尾轴外的维度不能为0：非尾轴空维时全输出为空（空进空出），aclnn直接返回成功；
+    // 尾轴为0（空进非空出）时不进入此分支，继续走kernel空模板（REDUCE_EMPTY）填充rstd。
     auto xShape = x->GetViewShape();
     auto gammaDimNum = gamma->GetViewShape().GetDimNum();
     for (int64_t i = 0; i < static_cast<int64_t>(xShape.GetDimNum() - gammaDimNum); ++i) {
         if (xShape.GetDim(i) == 0) {
+            // 空进空出直接返回前仍需校验参数：dtype/shape/attr是与tensor是否为空无关的静态约束，
+            // 非法参数需报参数错误，不能因输入为空就静默返回成功。
+            CHECK_RET(RmsNormDynamicMxQuantACLNN::CheckDtypeValid(x, gamma, beta, yOut, mxscaleOut, outputRstd,
+                                                                  rstdOut),
+                      ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(RmsNormDynamicMxQuantACLNN::CheckShapeValid(x, gamma, beta, yOut, mxscaleOut, outputRstd,
+                                                                  rstdOut),
+                      ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(RmsNormDynamicMxQuantACLNN::CheckAttrValid(yOut, scaleAlg, roundMode, dstType),
+                      ACLNN_ERR_INNER_NULLPTR);
             OP_LOGW("Got empty tensor in aclnnRmsNormDynamicMxQuant!");
             *workspaceSize = 0;
             uniqueExecutor.ReleaseTo(executor);
