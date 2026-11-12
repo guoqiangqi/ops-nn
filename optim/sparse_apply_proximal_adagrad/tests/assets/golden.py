@@ -41,7 +41,8 @@ def sparse_apply_proximal_adagrad_input(
     accum = np.where(np.isfinite(accum) & (accum > 0), accum, accum.dtype.type(2.0))
     var = np.where(np.isfinite(var), var, var.dtype.type(0.0))
     grad = np.where(np.isfinite(grad), grad, grad.dtype.type(0.0))
-    lr = np.maximum(lr, lr.dtype.type(1e-6))
+    finite_lr = np.where(np.isfinite(lr), lr, lr.dtype.type(0))
+    lr = np.maximum(lr, np.where(finite_lr > 0, lr, lr.dtype.type(1e-6)))
     l1 = np.maximum(l1, l1.dtype.type(0.0))
     l2 = np.maximum(l2, l2.dtype.type(0.0))
 
@@ -49,7 +50,9 @@ def sparse_apply_proximal_adagrad_input(
         valid_mask = (indices >= 0) & (indices < N)
         valid_count = int(np.sum(valid_mask))
 
-        if valid_count > 0 and valid_count <= N:
+        if 0 < valid_count <= N and (
+            valid_count != indices.size or np.unique(indices).size != valid_count
+        ):
             unique_valid = np.random.choice(N, size=valid_count, replace=False).astype(
                 indices.dtype
             )

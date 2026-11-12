@@ -17,13 +17,13 @@
 
 - **计算公式**：
 
-对`indices`中每个索引`i`：
+对 `indices` 中的每个位置 `j`，使用梯度行 `grad[j]` 更新 `var` 和 `accum` 的目标行 `i`，其中 `i = indices[j]`。
 
 $$
 \begin{aligned}
-\text{accum}_{\text{new}}[i] &= \text{accum}_{\text{old}}[i] + \text{grad}[i]^2 \\
+\text{accum}_{\text{new}}[i] &= \text{accum}_{\text{old}}[i] + \text{grad}[j]^2 \\
 \text{lr}_1 &= \frac{\text{lr}}{\sqrt{\text{accum}_{\text{new}}[i]}} \\
-\text{prox\_var} &= \text{var}_{\text{old}}[i] - \text{grad}[i] \times \text{lr}_1 \\
+\text{prox\_var} &= \text{var}_{\text{old}}[i] - \text{grad}[j] \times \text{lr}_1 \\
 \text{lr}_2 &= \frac{1}{1 + \text{l}_2 \times \text{lr}_1}
 \end{aligned}
 $$

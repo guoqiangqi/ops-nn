@@ -19,13 +19,13 @@ English | [简体中文](./README.md)
 
 - **Formula**:
 
-For each index `i` in `indices`:
+For each position `j` in `indices`, use gradient row `grad[j]` to update row `i = indices[j]` in `var` and `accum`.
 
 $$
 \begin{aligned}
-\text{accum}_{\text{new}}[i] &= \text{accum}_{\text{old}}[i] + \text{grad}[i]^2 \\
+\text{accum}_{\text{new}}[i] &= \text{accum}_{\text{old}}[i] + \text{grad}[j]^2 \\
 \text{lr}_1 &= \frac{\text{lr}}{\sqrt{\text{accum}_{\text{new}}[i]}} \\
-\text{prox\_var} &= \text{var}_{\text{old}}[i] - \text{grad}[i] \times \text{lr}_1 \\
+\text{prox\_var} &= \text{var}_{\text{old}}[i] - \text{grad}[j] \times \text{lr}_1 \\
 \text{lr}_2 &= \frac{1}{1 + \text{l}_2 \times \text{lr}_1}
 \end{aligned}
 $$
