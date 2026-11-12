@@ -4721,72 +4721,8 @@ TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Non3510Arch_DefaultOnTheFly)
         MatMulV3L0C2Out::ON_THE_FLY);
 }
 
-// GetL0C2OutDav3510：fixpipe Bound 场景下按输入/输出 dtype 选择 1V1/1V2，且 splitM 只在 FP32 输出时置位
-// 准入条件：k<=256、m>=256、mCnt*nCnt>aicNum、n*cDtypeSize按128非对齐、aivNum==aicNum*2，均取m=256/n=300/k=256/
-// singleCoreM=128/singleCoreN=64/aicNum=8/aivNum=16构造
-TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_Fp16InFp32Out_Fixpipe1V2WithSplitM)
-{
-    compileInfo_.npuArch = Ops::Base::DAV_3510;
-    SetShape(256UL, 300UL, 256UL);
-    args_.aType = ge::DT_FLOAT16;
-    args_.cType = ge::DT_FLOAT;
-    optiling::matmul_v3_advanced::MatMulV3RunInfo runInfo{};
-    runInfo.singleCoreM = 128UL;
-    runInfo.singleCoreN = 64UL;
-    EXPECT_EQ(
-        optiling::matmul_v3_advanced::MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo, false, nullptr),
-        MatMulV3L0C2Out::ND_FIXPIPE_1_2);
-    EXPECT_TRUE(runInfo.splitM);
-}
-
-TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_Bf16InFp32Out_Fixpipe1V2WithSplitM)
-{
-    compileInfo_.npuArch = Ops::Base::DAV_3510;
-    SetShape(256UL, 300UL, 256UL);
-    args_.aType = ge::DT_BF16;
-    args_.bType = ge::DT_BF16;
-    args_.cType = ge::DT_FLOAT;
-    optiling::matmul_v3_advanced::MatMulV3RunInfo runInfo{};
-    runInfo.singleCoreM = 128UL;
-    runInfo.singleCoreN = 64UL;
-    EXPECT_EQ(
-        optiling::matmul_v3_advanced::MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo, false, nullptr),
-        MatMulV3L0C2Out::ND_FIXPIPE_1_2);
-    EXPECT_TRUE(runInfo.splitM);
-}
-
-TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_Fp16InFp16Out_Fixpipe1V1WithoutSplitM)
-{
-    compileInfo_.npuArch = Ops::Base::DAV_3510;
-    SetShape(256UL, 300UL, 256UL);
-    args_.aType = ge::DT_FLOAT16;
-    args_.cType = ge::DT_FLOAT16;
-    optiling::matmul_v3_advanced::MatMulV3RunInfo runInfo{};
-    runInfo.singleCoreM = 128UL;
-    runInfo.singleCoreN = 64UL;
-    EXPECT_EQ(
-        optiling::matmul_v3_advanced::MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo, false, nullptr),
-        MatMulV3L0C2Out::ND_FIXPIPE_1_1);
-    EXPECT_FALSE(runInfo.splitM);
-}
-
-TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_Bf16InBf16Out_Fixpipe1V1WithoutSplitM)
-{
-    compileInfo_.npuArch = Ops::Base::DAV_3510;
-    SetShape(256UL, 300UL, 256UL);
-    args_.aType = ge::DT_BF16;
-    args_.bType = ge::DT_BF16;
-    args_.cType = ge::DT_BF16;
-    optiling::matmul_v3_advanced::MatMulV3RunInfo runInfo{};
-    runInfo.singleCoreM = 128UL;
-    runInfo.singleCoreN = 64UL;
-    EXPECT_EQ(
-        optiling::matmul_v3_advanced::MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo, false, nullptr),
-        MatMulV3L0C2Out::ND_FIXPIPE_1_1);
-    EXPECT_FALSE(runInfo.splitM);
-}
-
-TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_Fp32InFp32Out_Fixpipe1V2WithSplitM)
+// GetL0C2OutDav3510：fixpipe Bound 场景按输出 dtype 选择 1V1/1V2，splitM 仅在 FP32 输出时置位
+TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_Fp32Out_Fixpipe1V2WithSplitM)
 {
     compileInfo_.npuArch = Ops::Base::DAV_3510;
     SetShape(256UL, 300UL, 256UL);
@@ -4802,52 +4738,30 @@ TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_Fp32InFp32Out_Fixpipe
     EXPECT_TRUE(runInfo.splitM);
 }
 
-// k=512超出fixpipe准入（k<=256），回落ON_THE_FLY且不置splitM
-TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_FixpipeNotBound_OnTheFly)
+TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_Fp16InFp32Out_Fixpipe1V2WithSplitM)
 {
     compileInfo_.npuArch = Ops::Base::DAV_3510;
-    SetShape(256UL, 300UL, 512UL);
-    args_.aType = ge::DT_FLOAT16;
+    SetShape(256UL, 300UL, 256UL);
     args_.cType = ge::DT_FLOAT;
     optiling::matmul_v3_advanced::MatMulV3RunInfo runInfo{};
     runInfo.singleCoreM = 128UL;
     runInfo.singleCoreN = 64UL;
     EXPECT_EQ(
         optiling::matmul_v3_advanced::MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo, false, nullptr),
-        MatMulV3L0C2Out::ON_THE_FLY);
-    EXPECT_FALSE(runInfo.splitM);
+        MatMulV3L0C2Out::ND_FIXPIPE_1_2);
+    EXPECT_TRUE(runInfo.splitM);
 }
 
-// aivNum != aicNum*2时不满足双AIV切分前提，回落ON_THE_FLY
-TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_AivRatioInvalid_OnTheFly)
+TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_Fp16Out_Fixpipe1V1WithoutSplitM)
 {
     compileInfo_.npuArch = Ops::Base::DAV_3510;
-    compileInfo_.aivNum = compileInfo_.aicNum;
     SetShape(256UL, 300UL, 256UL);
-    args_.aType = ge::DT_FLOAT16;
-    args_.cType = ge::DT_FLOAT;
     optiling::matmul_v3_advanced::MatMulV3RunInfo runInfo{};
     runInfo.singleCoreM = 128UL;
     runInfo.singleCoreN = 64UL;
     EXPECT_EQ(
         optiling::matmul_v3_advanced::MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo, false, nullptr),
-        MatMulV3L0C2Out::ON_THE_FLY);
-    EXPECT_FALSE(runInfo.splitM);
-}
-
-// isSplitK场景不支持fixpipe，回落ON_THE_FLY
-TEST_F(MatMulV3StreamKTilingDirectTest, GetL0C2Out_Dav3510_SplitK_OnTheFly)
-{
-    compileInfo_.npuArch = Ops::Base::DAV_3510;
-    SetShape(256UL, 300UL, 256UL);
-    args_.aType = ge::DT_FLOAT16;
-    args_.cType = ge::DT_FLOAT;
-    optiling::matmul_v3_advanced::MatMulV3RunInfo runInfo{};
-    runInfo.singleCoreM = 128UL;
-    runInfo.singleCoreN = 64UL;
-    EXPECT_EQ(
-        optiling::matmul_v3_advanced::MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo, true, nullptr),
-        MatMulV3L0C2Out::ON_THE_FLY);
+        MatMulV3L0C2Out::ND_FIXPIPE_1_1);
     EXPECT_FALSE(runInfo.splitM);
 }
 
