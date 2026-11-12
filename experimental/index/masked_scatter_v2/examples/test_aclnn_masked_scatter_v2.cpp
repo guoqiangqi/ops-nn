@@ -18,14 +18,9 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-
-// aclnn 两段式接口（由构建系统基于算子定义自动生成；此处手动声明以便 example 独立编译，
-// 避免依赖 autogen 头文件的 include 路径）
-extern "C" aclnnStatus aclnnMaskedScatterV2GetWorkspaceSize(const aclTensor* self, const aclTensor* mask,
-                                                            const aclTensor* updates, aclTensor* out,
-                                                            uint64_t* workspaceSize, aclOpExecutor** executor);
-extern "C" aclnnStatus aclnnMaskedScatterV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                            aclrtStream stream);
+// aclnn 两段式接口声明由构建系统基于算子定义自动生成（opbuild autogen）。
+// 必须包含 autogen 头：acl/acl.h 不提供 aclnnStatus / aclTensor / aclCreateTensor 等定义。
+#include "aclnnop/aclnn_masked_scatter_v2.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -71,13 +66,14 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
         strides[i] = shape[i + 1] * strides[i + 1];
     }
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+                              shape.size(), *deviceAddr);
     return 0;
 }
 
 int main()
 {
-    std::vector<int64_t> shape = {4, 8};
+    std::vector<int64_t> shape = {8};
     std::vector<float> selfData = {1, 2, 3, 4, 5, 6, 7, 8};
     std::vector<bool> maskHost = {true, false, true, false, true, false, true, false};
     std::vector<float> updatesData = {10, 20, 30, 40};
@@ -103,14 +99,15 @@ int main()
     {
         auto size = GetShapeSize(shape) * sizeof(bool);
         CHECK_RET(aclrtMalloc(&maskAddr, size, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return 1);
-        std::vector<uint8_t> maskBytes(shape.size(), 0);
+        std::vector<uint8_t> maskBytes(static_cast<size_t>(GetShapeSize(shape)), 0);
         for (size_t i = 0; i < maskHost.size(); ++i) {
             maskBytes[i] = maskHost[i] ? 1 : 0;
         }
         CHECK_RET(aclrtMemcpy(maskAddr, size, maskBytes.data(), size, ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
                   return 1);
         std::vector<int64_t> strides(shape.size(), 1);
-        mask = aclCreateTensor(shape.data(), shape.size(), ACL_BOOL, strides.data(), 0, ACL_FORMAT_ND);
+        mask = aclCreateTensor(shape.data(), shape.size(), ACL_BOOL, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+                               shape.size(), maskAddr);
     }
 
     uint64_t workspaceSize = 0;

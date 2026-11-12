@@ -18,7 +18,11 @@
  */
 #include "masked_scatter_v2.h"
 
-template <uint32_t schMode>
+// [入口签名] 本算子未使用 ASCENDC_TPL_ARGS_DECL/ASCENDC_TPL_SEL 声明模板参数，
+// host 侧 tiling 也不设置 tilingKey（恒为默认 0），因此入口必须是普通函数。
+// 若写成 template <uint32_t schMode>，asc_opc 生成的 wrapper 在调用处无法推导
+// schMode，编译报 "no matching function for call to
+// 'masked_scatter_v2_0_tilingkey'"，并进一步导致 .o 缺失、链接失败。
 __global__ __aicore__ void masked_scatter_v2(GM_ADDR self, GM_ADDR mask, GM_ADDR source, GM_ADDR out, GM_ADDR workspace,
                                              GM_ADDR tiling)
 {

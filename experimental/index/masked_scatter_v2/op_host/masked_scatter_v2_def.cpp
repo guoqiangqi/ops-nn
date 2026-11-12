@@ -63,7 +63,11 @@ public:
         aicoreConfig.NeedCheckSupportFlag(false);
         aicoreConfig.PrecisionReduceFlag(true);
         aicoreConfig.ExtendCfgInfo("opFile.value", "masked_scatter_v2");
-        this->AICore().AddConfig("ascend950pr", aicoreConfig);
+        // 注意：soc 名必须使用仓内约定的短名（ascend950），
+        // 不能写芯片型号 ascend950pr；否则 opbuild 会报
+        // "The soc version of op MaskedScatterV2 is not configured"。
+        // 构建时 ascend950 会自动映射为 Ascend950PR_9599 编译 kernel。
+        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 
