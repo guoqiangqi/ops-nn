@@ -15,13 +15,26 @@ from pathlib import Path
 OP_NAME = "union_sparse_gen"
 
 
-FAMILY_COUNTS = {"basic": 40, "prefix": 32, "fixed": 32, "count": 48,
-                 "duplicates": 16, "empty": 16, "resource": 16}
+FAMILY_COUNTS = {
+    "basic": 40,
+    "prefix": 32,
+    "fixed": 32,
+    "count": 48,
+    "duplicates": 16,
+    "empty": 16,
+    "resource": 16,
+}
 MSS_CASES = {"a2": [72, 1], "a5": [72, 125]}
-REJECTED_SPECS = [*[{"block_y": y} for y in (4, 8, 16)],
-                  {"union_size": 16}, {"union_size": 32},
-                  {"is_input_idx_sorted": False}, {"residual_block_mode": 1},
-                  {"mask_type": 0}, {"mask_type": 2}, {"layout_sparse_pattern": 0}]
+REJECTED_SPECS = [
+    *[{"block_y": y} for y in (4, 8, 16)],
+    {"union_size": 16},
+    {"union_size": 32},
+    {"is_input_idx_sorted": False},
+    {"residual_block_mode": 1},
+    {"mask_type": 0},
+    {"mask_type": 2},
+    {"layout_sparse_pattern": 0},
+]
 
 
 def spec_at(index):
@@ -32,7 +45,26 @@ def spec_at(index):
         if j < size:
             break
         j -= size
-    k_values = [1, 2, 7, 16, 17, 31, 32, 33, 127, 128, 129, 255, 256, 257, 511, 512, 513, 1024]
+    k_values = [
+        1,
+        2,
+        7,
+        16,
+        17,
+        31,
+        32,
+        33,
+        127,
+        128,
+        129,
+        255,
+        256,
+        257,
+        511,
+        512,
+        513,
+        1024,
+    ]
     k = k_values[j % len(k_values)]
     q = [1, 7, 8, 9, 16, 31, 64, 129][j % 8]
     logical = [1, 2, 16, 64, 128, 129, 512, 2048][(j // 3) % 8]
@@ -42,12 +74,19 @@ def spec_at(index):
     heads = 1 + int(j % 5 == 0)
     seed_id = index
     if family == "basic" and j in (0, 1):
-        k, qs, ks, heads = (16 if j == 0 else 129), [11], [16383 if j == 0 else 131071], 1
+        k, qs, ks, heads = (
+            (16 if j == 0 else 129),
+            [11],
+            [16383 if j == 0 else 131071],
+            1,
+        )
     elif family == "prefix":
         qs = [j % 3, 9 + j, 0, 17 + j % 11]
         ks = [max(n, (logical + b) * 128 - b) for b, n in enumerate(qs)]
-        extra = {"seq_used_q": [max(0,n-b) for b,n in enumerate(qs)],
-                 "seq_used_kv": [max(0,n-3*b) for b,n in enumerate(ks)]}
+        extra = {
+            "seq_used_q": [max(0, n - b) for b, n in enumerate(qs)],
+            "seq_used_kv": [max(0, n - 3 * b) for b, n in enumerate(ks)],
+        }
         if j % 3 == 0:
             extra["omit_cu_kv"] = True
     elif family == "fixed":
@@ -59,44 +98,73 @@ def spec_at(index):
         slot = [16, 32, 64, 128][pair % 4]
         qs = [slot] * (2 + pair % 3)
         ks = [max(slot, (128 + pair * 7 + b) * 128 - 1) for b in range(len(qs))]
-        extra = {"seq_used_q": [max(0,slot-1-b*3) for b in range(len(qs))],
-                 "seq_used_kv": [n-b for b,n in enumerate(ks)],
-                 "omit_cu_q": j < 16, "omit_cu_kv": True, "pair_id": pair}
-        pattern = ["random","overlap","duplicates","boundary"][pair%4]
+        extra = {
+            "seq_used_q": [max(0, slot - 1 - b * 3) for b in range(len(qs))],
+            "seq_used_kv": [n - b for b, n in enumerate(ks)],
+            "omit_cu_q": j < 16,
+            "omit_cu_kv": True,
+            "pair_id": pair,
+        }
+        pattern = ["random", "overlap", "duplicates", "boundary"][pair % 4]
         if pair == 0:
             k, heads, ks = 16, 1, [16384] * len(qs)
             extra["seq_used_kv"] = ks.copy()
     elif family == "count":
-        k = [16,17,32,33,128,129,256,257,512,513,1024,1][j % 12]
-        qs, ks, pattern = [17 + j % 9], [max(128, logical*128-1)], "boundary"
+        k = [16, 17, 32, 33, 128, 129, 256, 257, 512, 513, 1024, 1][j % 12]
+        qs, ks, pattern = [17 + j % 9], [max(128, logical * 128 - 1)], "boundary"
     elif family == "duplicates":
-        k = [16,129,513,1024][j%4]
-        qs, ks, pattern = [33+j], [(128+j)*128-1], "overlap" if j<8 else "duplicates"
+        k = [16, 129, 513, 1024][j % 4]
+        qs, ks, pattern = (
+            [33 + j],
+            [(128 + j) * 128 - 1],
+            "overlap" if j < 8 else "duplicates",
+        )
     elif family == "empty":
-        qs = [0, j%8, 0, 1+j%9]
-        ks = [0,128+j,0,257+j]
+        qs = [0, j % 8, 0, 1 + j % 9]
+        ks = [0, 128 + j, 0, 257 + j]
         if j == 0:
             qs, ks = [], []
         elif j == 1:
-            qs, ks = [0,0], [0,0]
+            qs, ks = [0, 0], [0, 0]
         elif j == 2:
-            qs, ks = [16,16], [0,0]
-            extra = {"omit_cu_q":True,"omit_cu_kv":True,"seq_used_q":[0,0],"seq_used_kv":[0,0]}
+            qs, ks = [16, 16], [0, 0]
+            extra = {
+                "omit_cu_q": True,
+                "omit_cu_kv": True,
+                "seq_used_q": [0, 0],
+                "seq_used_kv": [0, 0],
+            }
         elif j == 3:
-            qs, ks = [8,8], [0,0]
-        pattern = "zero" if j%2 else "boundary"
+            qs, ks = [8, 8], [0, 0]
+        pattern = "zero" if j % 2 else "boundary"
     elif family == "resource":
-        k = [16,63,64,65,128,129,512,513][j%8]
-        qs = [11 if j<8 else 65]
-        ks = [[128,129,512,2048,65536][j%5]*128-1]
-        if j in (14,15):
-            qs, ks, k, heads = [16384 if j==14 else 2048], [16384 if j==14 else 262144], 16 if j==14 else 512, 1
-        pattern = "random" if j%2==0 else "overlap"
-    return dict(name=f"{family}_{j:02d}_y128_w8_k{k}", family=family,
-                heads=heads, q_storage_lengths=qs, kv_storage_lengths=ks,
-                top_k=k, union_size=8, block_y=128, mask_type=1,
-                is_input_idx_sorted=True, residual_block_mode=0, pattern=pattern,
-                seed=20261112+seed_id*7919, **extra)
+        k = [16, 63, 64, 65, 128, 129, 512, 513][j % 8]
+        qs = [11 if j < 8 else 65]
+        ks = [[128, 129, 512, 2048, 65536][j % 5] * 128 - 1]
+        if j in (14, 15):
+            qs, ks, k, heads = (
+                [16384 if j == 14 else 2048],
+                [16384 if j == 14 else 262144],
+                16 if j == 14 else 512,
+                1,
+            )
+        pattern = "random" if j % 2 == 0 else "overlap"
+    return dict(
+        name=f"{family}_{j:02d}_y128_w8_k{k}",
+        family=family,
+        heads=heads,
+        q_storage_lengths=qs,
+        kv_storage_lengths=ks,
+        top_k=k,
+        union_size=8,
+        block_y=128,
+        mask_type=1,
+        is_input_idx_sorted=True,
+        residual_block_mode=0,
+        pattern=pattern,
+        seed=20261112 + seed_id * 7919,
+        **extra,
+    )
 
 
 def case_config(index):
@@ -177,7 +245,9 @@ else:
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--output-dir", default=str(Path(__file__).parent / "atk_output" / "cases"))
+    p.add_argument(
+        "--output-dir", default=str(Path(__file__).parent / "atk_output" / "cases")
+    )
     a = p.parse_args()
     out = Path(a.output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -200,7 +270,9 @@ def main():
     (out / "rejected_specs.json").write_text(
         json.dumps(REJECTED_SPECS, indent=2) + "\n", encoding="utf8", newline="\n"
     )
-    print("accuracy=200, Y128/W8/sorted/mode0=200, shared accuracy/performance matrix=200, MSS=2/A2 2/A5")
+    print(
+        "accuracy=200, Y128/W8/sorted/mode0=200, shared accuracy/performance matrix=200, MSS=2/A2 2/A5"
+    )
 
 
 if __name__ == "__main__":

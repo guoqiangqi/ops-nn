@@ -111,8 +111,8 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
             return ge::GRAPH_FAILED;
         }
     }
-    if (blockX != kRequiredBlockX || blockY != 128 ||
-        unionSize != 8 || !UnionSparseGenContract::SupportsMask(maskType)) {
+    if (blockX != kRequiredBlockX || blockY != 128 || unionSize != 8 ||
+        !UnionSparseGenContract::SupportsMask(maskType)) {
         UnionSparseGenDfx::InvalidArgument("blockX,blockY,unionSize,maskType",
                                            "actual=" + std::to_string(blockX) + "," + std::to_string(blockY) + "," +
                                                std::to_string(unionSize) + "," + std::to_string(maskType) +

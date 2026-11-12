@@ -41,7 +41,7 @@ def build_inputs(s, device="cpu"):
         k,
     ]
     for b, (qn, kn) in enumerate(zip(qs, ek)):
-        l = (kn + y - 1) // y
+        logical_blocks = (kn + y - 1) // y
         for head in range(h):
             for q in range(eq[b]):
                 row = int(cq[b]) + q
@@ -52,15 +52,15 @@ def build_inputs(s, device="cpu"):
                 )
                 if s["pattern"] == "zero":
                     n = 0
-                n = max(0, min(k, n)) if l > 0 else 0
+                n = max(0, min(k, n)) if logical_blocks > 0 else 0
                 ct[head, row] = n
                 if n:
                     if s["pattern"] == "overlap":
-                        v = (np.arange(n) + (q // w) * 17) % max(1, l)
+                        v = (np.arange(n) + (q // w) * 17) % max(1, logical_blocks)
                     elif s["pattern"] == "duplicates":
-                        v = rng.integers(0, max(1, min(l, 4)), n)
+                        v = rng.integers(0, max(1, min(logical_blocks, 4)), n)
                     else:
-                        v = rng.integers(0, max(1, l), n)
+                        v = rng.integers(0, max(1, logical_blocks), n)
                     if s["is_input_idx_sorted"]:
                         v = np.sort(v)
                     ix[head, row, :n] = v
@@ -86,5 +86,9 @@ def geometry(s):
     w = s["union_size"]
     y = s["block_y"]
     g = sum((q + w - 1) // w for q in qs)
-    l = max(1, max(((k + y - 1) // y for k in ks), default=0))
-    return g, l, min(w * (s["top_k"] + s["residual_block_mode"]), l)
+    logical_blocks = max(1, max(((k + y - 1) // y for k in ks), default=0))
+    return (
+        g,
+        logical_blocks,
+        min(w * (s["top_k"] + s["residual_block_mode"]), logical_blocks),
+    )

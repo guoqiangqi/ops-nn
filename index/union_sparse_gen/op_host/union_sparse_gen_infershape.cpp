@@ -94,8 +94,8 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, unionSize);
     OP_CHECK_NULL_WITH_CONTEXT(context, capacity);
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
-    if (*blockY != 128 || *capacity <= 0 || *numGroups < 0 ||
-        (batch == 0 && *numGroups != 0) || *capacity > std::numeric_limits<int64_t>::max() / *blockY) {
+    if (*blockY != 128 || *capacity <= 0 || *numGroups < 0 || (batch == 0 && *numGroups != 0) ||
+        *capacity > std::numeric_limits<int64_t>::max() / *blockY) {
         UnionSparseGenDfx::InvalidArgument("blockY,capacity,totalqUnionNum",
                                            "actual=" + std::to_string(*blockY) + "," + std::to_string(*capacity) + "," +
                                                std::to_string(*numGroups) +

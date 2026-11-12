@@ -62,8 +62,12 @@ class UnionSparseGenOpBuilder(OpBuilder):
             max_logical_blocks=1,
         ):
             torch._check(
-                block_x == 1 and block_y == 128 and union_size == 8 and mask_type == 1
-                and is_input_idx_sorted and residual_block_mode == 0,
+                block_x == 1
+                and block_y == 128
+                and union_size == 8
+                and mask_type == 1
+                and is_input_idx_sorted
+                and residual_block_mode == 0,
                 lambda: "unsupported block/mask_type attributes",
             )
             torch._check(
@@ -179,9 +183,16 @@ def union_sparse_gen_launch(
         sparse_idx.device.type in ("npu", "privateuseone"),
         lambda: "sparse_idx must be an NPU tensor",
     )
-    torch._check(block_x == 1 and block_y == 128 and union_size == 8 and mask_type == 1
-                 and layout_sparse_pattern == 4 and is_input_idx_sorted and residual_block_mode == 0,
-                 lambda: "supported spec: X1/Y128/W8/mask1/layout4/sorted=true/residual0")
+    torch._check(
+        block_x == 1
+        and block_y == 128
+        and union_size == 8
+        and mask_type == 1
+        and layout_sparse_pattern == 4
+        and is_input_idx_sorted
+        and residual_block_mode == 0,
+        lambda: "supported spec: X1/Y128/W8/mask1/layout4/sorted=true/residual0",
+    )
     return union_sparse_gen_builder.load().union_sparse_gen_launch(
         sparse_idx,
         sparse_count,

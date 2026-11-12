@@ -49,7 +49,7 @@ def reference(s, x, fast=True):
 
 
 def fused(s, x):
-    g, l, _ = geometry(s)
+    g, logical_blocks, _ = geometry(s)
     return torch.ops.cann_ops_nn.union_sparse_gen_launch(
         x["sparse_idx"],
         x["sparse_count"],
@@ -67,7 +67,7 @@ def fused(s, x):
         s["is_input_idx_sorted"],
         s["residual_block_mode"],
         g,
-        l,
+        logical_blocks,
     )
 
 

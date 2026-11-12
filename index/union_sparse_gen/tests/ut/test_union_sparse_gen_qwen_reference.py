@@ -59,14 +59,27 @@ def test_composite_contract(y, w, residual):
     same(a, scalar(ordered, count, q, kv, **opts))
 
 
-@pytest.mark.parametrize("opts", [
-    *[{"block_y": y} for y in (4,8,16)],
-    {"union_size":16}, {"union_size":32}, {"is_input_idx_sorted":False},
-    {"residual_block_mode":1}, {"mask_type":0}, {"mask_type":2}, {"layout_sparse_pattern":0}])
+@pytest.mark.parametrize(
+    "opts",
+    [
+        *[{"block_y": y} for y in (4, 8, 16)],
+        {"union_size": 16},
+        {"union_size": 32},
+        {"is_input_idx_sorted": False},
+        {"residual_block_mode": 1},
+        {"mask_type": 0},
+        {"mask_type": 2},
+        {"layout_sparse_pattern": 0},
+    ],
+)
 def test_unsupported_delivery_spec(opts):
-    args = (torch.zeros((1,1,1),dtype=torch.int32), torch.ones((1,1),dtype=torch.int32),
-            torch.tensor([0,1]),torch.tensor([0,128]))
-    for fn in (scalar,fast):
+    args = (
+        torch.zeros((1, 1, 1), dtype=torch.int32),
+        torch.ones((1, 1), dtype=torch.int32),
+        torch.tensor([0, 1]),
+        torch.tensor([0, 128]),
+    )
+    for fn in (scalar, fast):
         with pytest.raises(ValueError):
             fn(*args, **opts)
 

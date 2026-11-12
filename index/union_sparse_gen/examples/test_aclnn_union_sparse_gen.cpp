@@ -100,9 +100,9 @@ int Run(int64_t blockY)
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnUnionSparseGenGetWorkspaceSize(sparse, count, qLengths, kvLengths, seqQ, seqKv, 1, blockY, 8, int64_t{1},
-                                                   -1, -1, 4, true, 0, 1, 1, unionIdx, unionCount, exactMask,
-                                                   &workspaceSize, &executor);
+    auto ret = aclnnUnionSparseGenGetWorkspaceSize(sparse, count, qLengths, kvLengths, seqQ, seqKv, 1, blockY, 8,
+                                                   int64_t{1}, -1, -1, 4, true, 0, 1, 1, unionIdx, unionCount,
+                                                   exactMask, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, return 5);
     void* workspace = nullptr;
     if (workspaceSize > 0) {
@@ -162,7 +162,4 @@ int Run(int64_t blockY)
 }
 } // namespace
 
-int main()
-{
-    return Run(128);
-}
+int main() { return Run(128); }

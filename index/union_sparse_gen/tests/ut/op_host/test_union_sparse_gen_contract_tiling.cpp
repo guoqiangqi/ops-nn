@@ -28,13 +28,12 @@ TEST(UnionSparseGenContract, PrefixAndFixedBatchGeometry)
     EXPECT_TRUE(SupportsMask(1));
     EXPECT_FALSE(SupportsMask(0));
     EXPECT_FALSE(SupportsMask(2));
-    EXPECT_TRUE(SupportsSpec(1,128,8,1,4,true,0));
-    EXPECT_FALSE(SupportsSpec(1,8,8,1,4,true,0));
-    EXPECT_FALSE(SupportsSpec(1,128,8,1,4,false,0));
+    EXPECT_TRUE(SupportsSpec(1, 128, 8, 1, 4, true, 0));
+    EXPECT_FALSE(SupportsSpec(1, 8, 8, 1, 4, true, 0));
+    EXPECT_FALSE(SupportsSpec(1, 128, 8, 1, 4, false, 0));
     EXPECT_TRUE(Attributes(4));
     EXPECT_FALSE(Attributes(0));
 }
-
 
 TEST(UnionSparseGenContract, DeliveryCapacityRejectsVirtualTail)
 {

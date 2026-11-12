@@ -37,8 +37,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
     TORCH_CHECK(sparseCount.is_contiguous(), "sparse_count must be contiguous");
     TORCH_CHECK((!cuSqlenQ.has_value() || cuSqlenQ->is_contiguous()), "cu_sqlen_q must be contiguous");
     TORCH_CHECK((!cuSqlenKv.has_value() || cuSqlenKv->is_contiguous()), "cu_sqlen_kv must be contiguous");
-    TORCH_CHECK(blockX == 1 && blockY == 128 && unionSize == 8 && maskType == 1 &&
-                    layoutSparsePattern == 4 && isInputIdxSorted && residualBlockMode == 0,
+    TORCH_CHECK(blockX == 1 && blockY == 128 && unionSize == 8 && maskType == 1 && layoutSparsePattern == 4 &&
+                    isInputIdxSorted && residualBlockMode == 0,
                 "supported spec: X1/Y128/W8/mask1/layout4/sorted=true/residual0");
     TORCH_CHECK(sparseIdx.dim() == 3 && (unionSize == 8 || unionSize == 16 || unionSize == 32) &&
                     (residualBlockMode == 0 || residualBlockMode == 1) && sparseIdx.size(2) > 0 &&
@@ -51,7 +51,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
     TORCH_CHECK(
         sparseIdx.size(0) >= 0 && totalqUnionNum >= 0 &&
             (sparseIdx.size(0) == 0 || totalqUnionNum <= std::numeric_limits<int64_t>::max() / sparseIdx.size(0) / 4 /
-                                                              blockY / std::max<int64_t>(1, maxUnionSparseCount)),
+                                                             blockY / std::max<int64_t>(1, maxUnionSparseCount)),
         "output byte size overflow");
     TORCH_CHECK(totalqUnionNum >= 0 && maxLogicalBlocks > 0 && maxUnionSparseCount > 0,
                 "invalid UnionSparseGen scalar attributes");

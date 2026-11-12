@@ -11,6 +11,7 @@ Full-scope Y4/W16/32 and unsorted/tail tests are retained in Git history; those
 attributes are rejected by this delivery. Shape/count/length coverage is shared
 with the frozen ATK generator instead of maintaining a second case registry.
 """
+
 from pathlib import Path
 import sys
 import pytest
@@ -18,7 +19,7 @@ import torch
 import torch_npu  # noqa: F401
 import cann_ops_nn_custom as ops
 
-sys.path.insert(0,str(Path(__file__).parent/'st/aclnnUnionSparseGen'))
+sys.path.insert(0, str(Path(__file__).parent / "st/aclnnUnionSparseGen"))
 from gen_atk_union_sparse_gen import spec_at
 from union_sparse_gen_data import build_inputs
 from golden import build_union_sparse_gen_fast
@@ -29,7 +30,20 @@ def test_public_delivery_full_outputs(case_id):
     spec = spec_at(case_id)
     cpu = build_inputs(spec)
     reference = build_union_sparse_gen_fast(**cpu)
-    actual = ops.union_sparse_gen(cpu['sparse_idx'].npu(), cpu['sparse_count'].npu(),
-        cpu['cu_sqlen_q'],cpu['cu_sqlen_kv'],cpu['seq_used_q'],cpu['seq_used_kv'])
-    expected = (reference.union_sparse_idx,reference.union_sparse_count,reference.exact_mask)
-    assert all(a.dtype == torch.int32 and torch.equal(a.cpu(),b) for a,b in zip(actual,expected))
+    actual = ops.union_sparse_gen(
+        cpu["sparse_idx"].npu(),
+        cpu["sparse_count"].npu(),
+        cpu["cu_sqlen_q"],
+        cpu["cu_sqlen_kv"],
+        cpu["seq_used_q"],
+        cpu["seq_used_kv"],
+    )
+    expected = (
+        reference.union_sparse_idx,
+        reference.union_sparse_count,
+        reference.exact_mask,
+    )
+    assert all(
+        a.dtype == torch.int32 and torch.equal(a.cpu(), b)
+        for a, b in zip(actual, expected)
+    )

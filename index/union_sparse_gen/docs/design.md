@@ -102,11 +102,11 @@ cooperativeBytes ≤ 查询到的UB容量
 这些是有序算法族内的数据相关选择，不分别新增key。PreferTable/PreferVectorWork保留原成本模型与收益余量。
 表不是按模型shape特化；guard、bitmap和所有可能读取区域须完整初始化。
 
-设I为输入窗口元素数，Rin为输入行数，O为单slot mask字节数，tile=O/(4×128)，A为算法区字节数。
-当前初始布局：key0为I128/Rin32/O32KiB，key8为I256/Rin8/O32KiB；预算不足沿用缩小规则。
+设I为输入窗口元素数，inputRows为输入行数，O为单slot mask字节数，tile=O/(4×128)，A为算法区字节数。
+当前初始布局：key0为I128/inputRows32/O32KiB，key8为I256/inputRows8/O32KiB；预算不足沿用缩小规则。
 
 ```text
-固定预算 = 16384 + 2176 + 128 + Rin×I×4 + 2O + 2×tile×8
+固定预算 = 16384 + 2176 + 128 + inputRows×I×4 + 2O + 2×tile×8
 A = floor((UB容量-固定预算)/32)×32
 ```
 

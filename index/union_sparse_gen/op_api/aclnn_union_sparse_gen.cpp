@@ -114,12 +114,19 @@ aclnnStatus CheckParams(const aclTensor* sparseIdx, const aclTensor* sparseCount
                           groups >= 0 && (batch != 0 || groups == 0),
                           logical > 0 && logical <= std::numeric_limits<int32_t>::max(),
                           sd.GetDim(2) > 0};
-    const char* names[] = {
-        "blockX",          "blockY",           "unionSize", "maskType", "layoutSparsePattern", "residualBlockMode", "isInputIdxSorted",
-        "totalqUnionNum", "maxLogicalBlocks", "K"};
-    const int64_t values[] = {blockX, blockY, unionSize, maskType, layout, residual, sorted, groups, logical, sd.GetDim(2)};
-    const char* expected[] = {"1",     "128", "8",     "1 (causal)", "4",
-                              "0", "true", ">= 0",         "[1,INT32_MAX]", "> 0"};
+    const char* names[] = {"blockX",
+                           "blockY",
+                           "unionSize",
+                           "maskType",
+                           "layoutSparsePattern",
+                           "residualBlockMode",
+                           "isInputIdxSorted",
+                           "totalqUnionNum",
+                           "maxLogicalBlocks",
+                           "K"};
+    const int64_t values[] = {blockX,   blockY, unionSize, maskType, layout,
+                              residual, sorted, groups,    logical,  sd.GetDim(2)};
+    const char* expected[] = {"1", "128", "8", "1 (causal)", "4", "0", "true", ">= 0", "[1,INT32_MAX]", "> 0"};
     for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i) {
         if (!valid[i]) {
             InvalidValue(names[i], values[i], expected[i]);
@@ -179,8 +186,8 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
                    DFX_OUT(unionSparseIdx, unionSparseCount, exactMask));
     const auto ret = CheckParams(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockX, blockY,
                                  unionSize, maskType, maxQSeqlen, maxKvSeqlen, layoutSparsePattern, residualBlockMode,
-                                 totalqUnionNum, maxLogicalBlocks, isInputIdxSorted, maxUnionSparseCount, unionSparseIdx,
-                                 unionSparseCount, exactMask);
+                                 totalqUnionNum, maxLogicalBlocks, isInputIdxSorted, maxUnionSparseCount,
+                                 unionSparseIdx, unionSparseCount, exactMask);
     if (ret != ACLNN_SUCCESS) {
         return ret;
     }

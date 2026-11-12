@@ -19,7 +19,7 @@ from union_sparse_gen_data import geometry
 class SmallOps:
     def __init__(self, s, inputs, arch, algorithm="sort"):
         self.s, self.x, self.arch, self.algorithm = s, inputs, arch, algorithm
-        self.g, self.l, self.u = geometry(s)
+        self.g, self.logical_blocks, self.u = geometry(s)
         self.h = s["heads"]
         self.w = s["union_size"]
         self.y = s["block_y"]
@@ -49,11 +49,11 @@ class SmallOps:
             dtype=torch.int32,
             device=d,
         )
-        if arch == "a2" and self.l * self.w + self.w > 2**24:
+        if arch == "a2" and self.logical_blocks * self.w + self.w > 2**24:
             raise ValueError("FP32 encoded keys exceed exact integer range")
         if (
             algorithm == "dense"
-            and self.h * self.g * self.l * self.w * 4 > 16 * 1024**2
+            and self.h * self.g * self.logical_blocks * self.w * 4 > 16 * 1024**2
         ):
             raise ValueError("dense occupancy exceeds 16 MiB budget")
         self.single_request = len(s["q_storage_lengths"]) == 1
@@ -62,7 +62,7 @@ class SmallOps:
             0, max(0, inputs["sparse_idx"].shape[1] - 1)
         ).long()
         self.block_ids = (
-            torch.arange(self.l, device=d, dtype=torch.int32)
+            torch.arange(self.logical_blocks, device=d, dtype=torch.int32)
             if algorithm == "dense"
             else None
         )
@@ -70,17 +70,20 @@ class SmallOps:
     def __call__(self):
         s, x = self.s, self.x
         w, y, k = self.w, self.y, self.k
-        g, l, u, h = self.g, self.l, self.u, self.h
+        g, logical_blocks, u, h = self.g, self.logical_blocks, self.u, self.h
         if g == 0:
             d = x["sparse_idx"].device
-            return (torch.empty((h,0,u),dtype=torch.int32,device=d),
-                    torch.empty((h,0),dtype=torch.int32,device=d),
-                    torch.empty((h,0,u*y),dtype=torch.int32,device=d))
+            return (
+                torch.empty((h, 0, u), dtype=torch.int32, device=d),
+                torch.empty((h, 0), dtype=torch.int32, device=d),
+                torch.empty((h, 0, u * y), dtype=torch.int32, device=d),
+            )
         cq = x["cu_sqlen_q"]
         if cq is None:
             batch = x["seq_used_q"].numel()
-            cq = torch.arange(batch + 1, dtype=torch.int32, device=x["sparse_idx"].device) * (
-                x["sparse_idx"].shape[1] // batch if batch else 0)
+            cq = torch.arange(
+                batch + 1, dtype=torch.int32, device=x["sparse_idx"].device
+            ) * (x["sparse_idx"].shape[1] // batch if batch else 0)
         ck = x["cu_sqlen_kv"]
         eq = x["seq_used_q"] if x["seq_used_q"] is not None else cq[1:] - cq[:-1]
         ek = x["seq_used_kv"] if x["seq_used_kv"] is not None else ck[1:] - ck[:-1]
@@ -127,10 +130,12 @@ class SmallOps:
             valid = valid & (
                 ids < torch.div(visible, y, rounding_mode="floor")[None, :, :, None]
             )
-        values = torch.where(valid, ids, l)
+        values = torch.where(valid, ids, logical_blocks)
         if s["residual_block_mode"]:
             tail_ok = active & (visible > 0) & (visible % y != 0)
-            tail = torch.where(tail_ok, torch.div(visible, y, rounding_mode="floor"), l)
+            tail = torch.where(
+                tail_ok, torch.div(visible, y, rounding_mode="floor"), logical_blocks
+            )
             if self.wide_coordinates:
                 tail = tail.int()
             values = torch.cat(
@@ -148,13 +153,13 @@ class SmallOps:
             prev = torch.cat(
                 (torch.full_like(order[:, :, :1], -1), order[:, :, :-1]), -1
             )
-            distinct = (order != prev) & (block < l)
+            distinct = (order != prev) & (block < logical_blocks)
             prevblock = torch.cat(
                 (torch.full_like(block[:, :, :1], -1), block[:, :, :-1]), -1
             )
-            newblock = (block != prevblock) & (block < l)
+            newblock = (block != prevblock) & (block < logical_blocks)
             rank = torch.cumsum(newblock.int(), -1, dtype=torch.int32) - 1
-            dest = torch.where(block < l, rank, u).long()
+            dest = torch.where(block < logical_blocks, rank, u).long()
             idx = torch.zeros((h, g, u + 1), dtype=torch.int32, device=order.device)
             idx.scatter_add_(-1, dest, torch.where(newblock, block + 1, 0))
             weight = self.weights.index_select(0, row.reshape(-1)).reshape(row.shape)
@@ -163,10 +168,12 @@ class SmallOps:
         else:
             # Duplicate records saturate to occupancy before weighted summation.
             occ = torch.zeros(
-                (h, g, (l + 1) * w), dtype=torch.int32, device=encoded.device
+                (h, g, (logical_blocks + 1) * w),
+                dtype=torch.int32,
+                device=encoded.device,
             )
             occ.scatter_add_(-1, encoded.long(), torch.ones_like(encoded))
-            occ = occ[:, :, : l * w].reshape(h, g, l, w) > 0
+            occ = occ[:, :, : logical_blocks * w].reshape(h, g, logical_blocks, w) > 0
             weight = self.weights
             members = (occ.int() * weight).sum(-1, dtype=torch.int32)
             newblock = occ.any(-1)

@@ -7,14 +7,20 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """CPU cross-reference, full NPU precision and frozen full-chain A/B timings."""
 
-import argparse, hashlib, json, os, statistics, time
+import argparse
+import hashlib
+import json
+import os
+import statistics
+import time
 from pathlib import Path
 import subprocess
 import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import torch, torch_npu  # noqa: F401
+import torch
+import torch_npu  # noqa: F401
 import cann_ops_nn_custom  # noqa: F401
 from gen_atk_union_sparse_gen import spec_at
 from union_sparse_gen_data import build_inputs, geometry
@@ -114,20 +120,33 @@ for i in ids:
             continue
         compare(runner(), expected)
         runners[alg] = runner
+
     def check_ownership(label):
         card = os.environ.get("USM_DEVICE")
         if card is None:
-            raise RuntimeError("USM_DEVICE physical id is required for performance ownership checks")
-        proc = subprocess.check_output(["npu-smi","info","-t","proc-mem","-i",card],text=True)
-        pids = set(map(int,re.findall(r"Process id:\s*(\d+)",proc)))
+            raise RuntimeError(
+                "USM_DEVICE physical id is required for performance ownership checks"
+            )
+        proc = subprocess.check_output(
+            ["npu-smi", "info", "-t", "proc-mem", "-i", card], text=True
+        )
+        pids = set(map(int, re.findall(r"Process id:\s*(\d+)", proc)))
         foreign = pids - {os.getpid()}
-        rec.setdefault("ownership",[]).append(dict(label=label,pids=sorted(pids),foreign=sorted(foreign),time_ns=time.time_ns()))
+        rec.setdefault("ownership", []).append(
+            dict(
+                label=label,
+                pids=sorted(pids),
+                foreign=sorted(foreign),
+                time_ns=time.time_ns(),
+            )
+        )
         if foreign:
-            data.setdefault("invalid_windows",[]).append(rec)
-            a.output.write_text(json.dumps(data,indent=2))
-            raise RuntimeError(("FOREIGN_WINDOW_INVALID",i,label,sorted(foreign)))
+            data.setdefault("invalid_windows", []).append(rec)
+            a.output.write_text(json.dumps(data, indent=2))
+            raise RuntimeError(("FOREIGN_WINDOW_INVALID", i, label, sorted(foreign)))
+
     for window in ("forward", "reverse"):
-        check_ownership(window+"_before")
+        check_ownership(window + "_before")
         names = list(runners)
         if window == "reverse":
             names.reverse()
@@ -135,7 +154,7 @@ for i in ids:
             rec["results"].append(
                 dict(window=window, pipeline=name, **measure(runners[name]))
             )
-        check_ownership(window+"_after")
+        check_ownership(window + "_after")
     data["records"].append(rec)
     a.output.write_text(json.dumps(data, indent=2))
     print("PASS", i, flush=True)
