@@ -231,6 +231,8 @@ protected:
     void InitLocalWBaseMNK(L0TilingParams& l0Params);
     bool ApplyBalancedMSplit(CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                              const L0TilingParams& l0Params);
+    // P1-3 关闭时的默认路径（master 既有行对齐 M 切分）
+    bool ApplyBalancedMSplitLegacy(CoreTilingParams& coreParams, const L0TilingParams& l0Params);
 
     // P1-2 / P1-3 共享的代价模型（时间量纲，单位 cycle）：单任务(基本块)成本 + 长尾放大项。
     // 与 P0-1 的 EstBlockCost 共用同一份常数表（P01_*）。
