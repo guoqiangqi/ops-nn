@@ -91,12 +91,15 @@ def gemm_syrk_customize_inputs(a, c, **kwargs):
     # Poison the untouched mirror with a distinctive sentinel: any accidental
     # read of the region that fill_mode promises to ignore must surface in
     # the comparison.
-    c_dirty = c_t.copy()
-    n = c_dirty.shape[-1]
+    n = c_t.shape[-1]
     if fill_mode == "up":
-        c_dirty[..., numpy.tril_indices(n, -1)] = 999.0
+        mask = numpy.tril(numpy.ones((n, n), dtype=bool), -1)
     else:
-        c_dirty[..., numpy.triu_indices(n, 1)] = 999.0
+        mask = numpy.triu(numpy.ones((n, n), dtype=bool), 1)
+    # Vectorized poison (a [..., tril_indices] fancy assignment is orders of
+    # magnitude slower for the large network shapes).
+    sentinel = numpy.array(999.0, dtype=c_t.dtype)
+    c_dirty = numpy.where(mask, sentinel, c_t)
     return (a, numpy.ascontiguousarray(c_dirty))
 
 
