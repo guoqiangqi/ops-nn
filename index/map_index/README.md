@@ -73,10 +73,9 @@
 
 ## 约束说明
 
-- `x` 长度范围：[1, 24000]。
-- `data_seq_length / x_length` 上限：256。
-- `x` 和 `data_seq` 不支持动态 shape（未知维 -1 / 未知秩 -2 会被拒绝）。
-- `level_index` 为未知维（-1）或未知秩（-2）时，跳过长度校验。
+- `x` 长度范围：arch35 家族（Ascend950/350/960dt/960pr）为 [1, 24000]，其余架构为 [1, 400]。
+- `data_seq_length / x_length` 上限：arch35 家族为 256，其余架构为 100。
+- `x`、`data_seq` 和 `level_index` 不支持动态 shape（未知维 -1 / 未知秩 -2 会被拒绝）。
 
 ## 调用说明
 
