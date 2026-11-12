@@ -26,6 +26,9 @@ static constexpr int64_t NC_UB_ALIGN = 32;
 static constexpr int64_t NC_CACHELINE_SIZE = 128;
 // UB 预留: TPipe/对齐余量, 不参与三块缓冲的分配
 static constexpr int64_t NC_UB_RESERVED_BYTES = 2 * 1024;
+// NDDMA 单笔搬运的元素数上限: 950 实测 loopSize=4800(9600B) 的碎段拾取触发
+// errcode 80(MTE 地址非对齐), ≤696 元素的同形态正常——收敛到 512(1KB, 安全余量)
+static constexpr int64_t NC_MAX_COPY_BLOCK_ELEMS = 512;
 // repeats 分块加载的字节上限: 太小会频繁 MTE2->S 同步, 太大会挤占 xOut
 static constexpr int64_t NC_REPEAT_CHUNK_BYTES = 16 * 1024;
 // 单次 VF 展开的份数上限(uint16)
@@ -43,14 +46,6 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::GetShapeAttrsInfo()
 {
     if (!context_->InputIsView(INDEX_X_INPUT)) {
         // 非视图输入由存量模板处理
-        return RepeatInterleaveBaseTiling::GetShapeAttrsInfo();
-    }
-    // 视图标记存在但 stride 元数据缺失/维度不符(如 op_api 物化后框架的标记残留):
-    // 交还存量模板处理, 避免 ParseViewInfo 硬失败导致整体 tiling 中止
-    auto inputStride = context_->GetInputStride(INDEX_X_INPUT);
-    auto shapePtr = context_->GetRequiredInputShape(INDEX_X_INPUT);
-    if (inputStride == nullptr || shapePtr == nullptr ||
-        static_cast<int64_t>(inputStride->GetDimNum()) != static_cast<int64_t>(shapePtr->GetShape().GetDimNum())) {
         return RepeatInterleaveBaseTiling::GetShapeAttrsInfo();
     }
     return ParseViewInfo();
@@ -327,6 +322,17 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
     copyBlockSize_ = (maxFillElems_ / alignUnitSize_) * alignUnitSize_;
     if (copyBlockSize_ > rowElemCount_) {
         copyBlockSize_ = rowElemCount_;
+    }
+    // NDDMA 单笔元素数上限: 超限的行拆成多次填充(kernel 的 ProcessRow 分段循环
+    // 天然支持任意 fill 数); dmaLevel>=2 时 fill 须为内层块整数倍
+    if (alignUnitSize_ <= NC_MAX_COPY_BLOCK_ELEMS) {
+        int64_t capElems = (NC_MAX_COPY_BLOCK_ELEMS / alignUnitSize_) * alignUnitSize_;
+        copyBlockSize_ = std::min(copyBlockSize_, std::max<int64_t>(capElems, alignUnitSize_));
+    } else {
+        // 内层块本身超过单笔上限: dmaLevel>=2 无法安全拆分, 回退单层逐段模式
+        alignUnitSize_ = 1;
+        dmaLevel_ = 1;
+        copyBlockSize_ = std::min(copyBlockSize_, NC_MAX_COPY_BLOCK_ELEMS);
     }
 }
 
