@@ -156,16 +156,14 @@ class PreparedSequenceInputs:
 
     def __init__(self, subblock_idx):
         self.subblock_idx = subblock_idx
-        self.ub_q = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((32, 64))) for _ in range(2)]
+        self.ub_q = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((32, 64))) for _ in range(4)]
         self.ub_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((32, 64))) for _ in range(2)]
         self.ub_v_raw = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((64, 64)))
         self.ub_beta_raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((64, 1)))
-        self.ub_g_cumsum = Buffer(MemLoc.UB, dtypes.float32, make_layout((64, 64)))
-        self.ub_q_norm = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((64, 64)))
+        self.gate_slots = [Buffer(MemLoc.UB, dtypes.float32, make_layout((64, 64))) for _ in range(2)]
         self.ub_beta = Buffer(MemLoc.UB, dtypes.float32, make_layout((64,)))
         self.ub_beta_neg = Buffer(MemLoc.UB, dtypes.float32, make_layout((64,)))
         self.ub_operand_staging = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((64, 256)), physical_layout=make_layout((16, 4, 16, 16), stride=(1040, 256, 16, 1)), data_format='nz')
-        self.ub_g_raw = reinterpret(self.ub_operand_staging, dtype=dtypes.float32, layout=make_layout((64, 64)), physical_layout=make_layout((64, 64)), data_format='nd')
         self.ub_recurrent_operands_nz = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((64, 256)), physical_layout=make_layout((16, 4, 16, 16), stride=(1040, 256, 16, 1)), data_format='nz')
         self.l1_recurrent_operands = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((64, 512)), depth=2)
         self.ub_k_fp32_cache = Buffer(MemLoc.UB, dtypes.float32, make_layout((64, 64)))
@@ -199,15 +197,17 @@ class PreparedSequenceInputs:
     def prefetch_qk_front(self, q, k, chunk_idx):
         self.prefetch_qk_front_geometry(q, k, chunk_idx, self.sequence_length, self.has_tail)
 
+    @jit
     def prefetch_qk_front_geometry(self, q, k, chunk_idx, length, tail):
-        load_sequence_tile(self.ub_q[0], q, chunk_idx * 2, self.subblock_idx, length, tail)
+        load_sequence_tile(self.ub_q[(chunk_idx % 2) * 2 + 0], q, chunk_idx * 2, self.subblock_idx, length, tail)
         load_sequence_tile(self.ub_k[0], k, chunk_idx * 2, self.subblock_idx, length, tail)
 
     def prefetch_qk_back(self, q, k, chunk_idx):
         self.prefetch_qk_back_geometry(q, k, chunk_idx, self.sequence_length, self.has_tail)
 
+    @jit
     def prefetch_qk_back_geometry(self, q, k, chunk_idx, length, tail):
-        load_sequence_tile(self.ub_q[1], q, chunk_idx * 2 + 1, self.subblock_idx, length, tail)
+        load_sequence_tile(self.ub_q[(chunk_idx % 2) * 2 + 1], q, chunk_idx * 2 + 1, self.subblock_idx, length, tail)
         load_sequence_tile(self.ub_k[1], k, chunk_idx * 2 + 1, self.subblock_idx, length, tail)
 
     @jit
@@ -216,18 +216,19 @@ class PreparedSequenceInputs:
 
     @jit
     def prefetch_gate_and_beta_geometry(self, g, beta, chunk_idx, length, tail):
-        load_prepared_fp32_tile(self.ub_g_raw, g, chunk_idx, self.subblock_idx, length, tail)
+        load_prepared_fp32_tile(self.gate_slots[chunk_idx % 2], g, chunk_idx, self.subblock_idx, length, tail)
         load_prepared_fp32_tile(self.ub_beta_raw, beta, chunk_idx, 0, length, tail)
         vec_sync_notify(PIPE.MTE2, PIPE.V, 3)
 
     def compute_head_norms_and_activations(self, bound, exchange, block, length):
-        self.finish_prepared_inputs(0, length, True)
+        return self.finish_prepared_inputs(0, length, True)
 
     def compute_norms_and_activations(self, bound, exchange, block, chunk):
-        self.finish_prepared_inputs(chunk, self.sequence_length, self.has_tail)
+        return self.finish_prepared_inputs(chunk, self.sequence_length, self.has_tail)
 
     @jit
     def finish_prepared_inputs(self, chunk, length, tail):
+        gate_slot = self.gate_slots[chunk % 2]
         vec_sync_wait(PIPE.MTE2, PIPE.V, 6)
         vec_sync_wait(PIPE.MTE2, PIPE.V, 3)
         valid = 64
@@ -241,54 +242,55 @@ class PreparedSequenceInputs:
             vstore(self.ub_beta, 0, beta, mask)
             vstore(self.ub_beta_neg, 0, vmuls(beta, -1.0, mask=mask), mask)
         if self.gate_chunk_size == 32:
-            self.expand_local_prefix(valid, True)
+            self.expand_local_prefix(valid, True, gate_slot)
         else:
-            self.expand_local_prefix(valid, False)
+            self.expand_local_prefix(valid, False, gate_slot)
 
     @jit
-    def expand_local_prefix(self, valid, add_back: bool):
+    def expand_local_prefix(self, valid, add_back: bool, gate_prefix):
         back_present = 0.0
         if valid > 32:
             back_present = 1.0
         with vf(mode='simd'):
             mask, _ = update_mask(64, elem_bits=32)
-            front = vload(self.ub_g_raw, (min(valid, 32) - 1) * 64)
-            last = vload(self.ub_g_raw, (valid - 1) * 64)
+            front = vload(gate_prefix, (min(valid, 32) - 1) * 64)
+            last = vload(gate_prefix, (valid - 1) * 64)
             if const_expr(add_back):
                 last = vadd(last, vmuls(front, back_present, mask=mask), mask=mask)
-            for row in dsl_range(0, min(32, valid), 1, unroll=2):
-                vstore(self.ub_g_cumsum, row * 64, vload(self.ub_g_raw, row * 64), mask)
             for row in dsl_range(32, valid, 1, unroll=2):
-                value = vload(self.ub_g_raw, row * 64)
+                value = vload(gate_prefix, row * 64)
                 if const_expr(add_back):
                     value = vadd(front, value, mask=mask)
-                vstore(self.ub_g_cumsum, row * 64, value, mask)
+                vstore(gate_prefix, row * 64, value, mask)
             for row in dsl_range(valid, 64, 1, unroll=2):
-                vstore(self.ub_g_cumsum, row * 64, last, mask)
+                vstore(gate_prefix, row * 64, last, mask)
             vmem_bar('vst_vld')
 
     @jit
-    def prepare_recurrent_operands(self, scale, chunk_decay):
+    def prepare_recurrent_operands(self, scale, chunk_decay, gate_prefix, q_chunk):
+        q_panels = (self.ub_q[(q_chunk % 2) * 2], self.ub_q[(q_chunk % 2) * 2 + 1])
         raw_value = self.ub_v_raw
         with vf(mode='simd'):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             low_mask, _ = update_mask(D_HALF, elem_bits=16)
-            last_gate_cumsum = vload(self.ub_g_cumsum, (CHUNK_SIZE - 1) * D_HALF)
+            last_gate_cumsum = vload(gate_prefix, (CHUNK_SIZE - 1) * D_HALF)
             vstore(chunk_decay, 0, vexp(last_gate_cumsum, mask=lane_mask), lane_mask)
-            for row in dsl_range(0, CHUNK_SIZE, 1, unroll=2):
-                element_offset = row * D_HALF
-                gate_prefix_sum = vload(self.ub_g_cumsum, element_offset)
-                decay_scale = vexp(gate_prefix_sum, mask=lane_mask)
-                restore_scale = vexp_sub(last_gate_cumsum, gate_prefix_sum, mask=lane_mask)
-                q_value = vcast(vload_unpack(self.ub_q_norm, element_offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
-                k_value = vload(self.ub_k_fp32_cache, element_offset)
-                v_value = vcast(vload_unpack(raw_value, element_offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
-                raw_beta = vload_broadcast(self.ub_beta, row)
-                negative_beta = vload_broadcast(self.ub_beta_neg, row)
-                operand_values = (vmul(q_value, decay_scale, mask=lane_mask), vmul(k_value, restore_scale, mask=lane_mask), vmul(vmul(k_value, decay_scale, mask=lane_mask), negative_beta, mask=lane_mask), vmul(v_value, raw_beta, mask=lane_mask))
-                for operand_idx in (0, 1, 2, 3):
-                    operand_bf16 = cast_and_pack_bf16(operand_values[operand_idx], lane_mask)
-                    vstore_strided(self.ub_recurrent_operands_nz, row * 16 + operand_idx * 4 * self.ub_recurrent_operands_nz.physical_layout.stride[0], operand_bf16, low_mask, block_stride=self.ub_recurrent_operands_nz.physical_layout.stride[0] // 16)
+            for panel in range_constexpr(2):
+                for row_index in dsl_range(0, 32, 1, unroll=2):
+                    logical_row = panel * 32 + row_index
+                    element_offset = logical_row * D_HALF
+                    gate_prefix_sum = vload(gate_prefix, element_offset)
+                    decay_scale = vexp(gate_prefix_sum, mask=lane_mask)
+                    restore_scale = vexp_sub(last_gate_cumsum, gate_prefix_sum, mask=lane_mask)
+                    q_value = vcast(vload_unpack(q_panels[panel], row_index * D_HALF, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
+                    k_value = vload(self.ub_k_fp32_cache, element_offset)
+                    v_value = vcast(vload_unpack(raw_value, element_offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
+                    raw_beta = vload_broadcast(self.ub_beta, logical_row)
+                    negative_beta = vload_broadcast(self.ub_beta_neg, logical_row)
+                    operand_values = (vmul(q_value, decay_scale, mask=lane_mask), vmul(k_value, restore_scale, mask=lane_mask), vmul(vmul(k_value, decay_scale, mask=lane_mask), negative_beta, mask=lane_mask), vmul(v_value, raw_beta, mask=lane_mask))
+                    for operand_idx in (0, 1, 2, 3):
+                        operand_bf16 = cast_and_pack_bf16(operand_values[operand_idx], lane_mask)
+                        vstore_strided(self.ub_recurrent_operands_nz, logical_row * 16 + operand_idx * 4 * self.ub_recurrent_operands_nz.physical_layout.stride[0], operand_bf16, low_mask, block_stride=self.ub_recurrent_operands_nz.physical_layout.stride[0] // 16)
         slot = self.l1_recurrent_operands.next_write()
         for field in range_constexpr(4):
             dst = tile_slice(slot, (64, 128), (0, field)).partition(dim=1, part_id=self.subblock_idx)
@@ -880,7 +882,9 @@ class GateWeightedScoresAndDiagonalInverse:
 
     def __init__(self, subblock_idx, preprocessing):
         self.subblock_idx = subblock_idx
-        self.ub_negative_kkt = preprocessing.ub_q_norm.view(dtype=dtypes.float32).flatten()[0 : 32 * 64,].reshape((32, 64))
+        # Current KKT depends on K-left reaching L1/L0. That field's UB
+        # source is therefore dead; next score production starts after inverse.
+        self.ub_negative_kkt = reinterpret(preprocessing.ub_operand_staging, dtype=dtypes.float32, layout=make_layout((32, 64)), physical_layout=make_layout((32, 64)), data_format='nd')
         self.ub_score_complete32 = preprocessing.ub_operand_staging
         self.ub_score_operands_nz = reinterpret(
             preprocessing.ub_operand_staging, layout=make_layout((128, 128)), data_format="nz",
@@ -927,7 +931,10 @@ class GateWeightedScoresAndDiagonalInverse:
             ),
             data_format="nz",
         ).next_write()
-        self.ub_inverse_prefix = Buffer(MemLoc.UB, dtypes.float32, make_layout((16, 32)))
+        # The K-left field was copied first. Current KKT cannot be available
+        # until that field has reached L1 and L0, so its first 2 KiB are dead.
+        # Next score production starts only after the current inverse finishes.
+        self.ub_inverse_prefix = reinterpret(preprocessing.ub_operand_staging, dtype=dtypes.float32, layout=make_layout((16, 32)), physical_layout=make_layout((16, 32)), offset=8320, data_format='nd')
         self.ub_inverse_indices = reinterpret(
             self.ub_inverse_prefix, layout=make_layout((2, 32)), offset=11 * 32 * 4, dtype=dtypes.uint32
         )
@@ -1074,48 +1081,48 @@ class GateWeightedScoresAndDiagonalInverse:
         mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
 
     @jit
-    def prepare_score_operands(self, preprocessing, q, k, chunk_idx, chunk_num, shared_references):
+    def prepare_score_operands(self, preprocessing, q, k, chunk_idx, chunk_num, shared_references, gate_prefix):
         self.pair_preprocessing = preprocessing
         self.scale_value = preprocessing.scale
         self.ub_shared_score_nz = self.ub_score_operands_nz
         destination = self.l1_score_operands.next_write()
         if const_expr(shared_references):
-            self.pack_shared_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 0)
+            self.pack_shared_score_panel(preprocessing.ub_q[(chunk_idx % 2) * 2 + 0], preprocessing.ub_k_fp32_cache, gate_prefix, 0)
         else:
-            self.pack_per16_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 0, destination)
+            self.pack_per16_score_panel(preprocessing.ub_q[(chunk_idx % 2) * 2 + 0], preprocessing.ub_k_fp32_cache, gate_prefix, 0, destination)
         if chunk_idx + 1 < chunk_num:
             preprocessing.prefetch_qk_front(q, k, chunk_idx + 1)
         if const_expr(shared_references):
-            self.pack_shared_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 1)
+            self.pack_shared_score_panel(preprocessing.ub_q[(chunk_idx % 2) * 2 + 1], preprocessing.ub_k_fp32_cache, gate_prefix, 1)
             self.publish_pair_scores(destination)
         else:
-            self.pack_per16_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 1, destination)
+            self.pack_per16_score_panel(preprocessing.ub_q[(chunk_idx % 2) * 2 + 1], preprocessing.ub_k_fp32_cache, gate_prefix, 1, destination)
         if chunk_idx + 1 < chunk_num:
             preprocessing.prefetch_qk_back(q, k, chunk_idx + 1)
 
     @jit
-    def prepare_head_score_operands(self, preprocessing, q, k, sequence_length, shared_references):
+    def prepare_head_score_operands(self, preprocessing, q, k, sequence_length, shared_references, gate_prefix):
         chunk_num = (sequence_length + CHUNK_SIZE - 1) // CHUNK_SIZE
         self.pair_preprocessing = preprocessing
         self.scale_value = preprocessing.scale
         self.ub_shared_score_nz = self.ub_score_operands_nz
         destination = self.l1_score_operands.next_write()
         if const_expr(shared_references):
-            self.pack_shared_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 0)
+            self.pack_shared_score_panel(preprocessing.ub_q[0], preprocessing.ub_k_fp32_cache, gate_prefix, 0)
         else:
-            self.pack_per16_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 0, destination)
+            self.pack_per16_score_panel(preprocessing.ub_q[0], preprocessing.ub_k_fp32_cache, gate_prefix, 0, destination)
         if 1 < chunk_num:
             preprocessing.prefetch_qk_front_geometry(q, k, 1, sequence_length, True)
         if const_expr(shared_references):
-            self.pack_shared_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 1)
+            self.pack_shared_score_panel(preprocessing.ub_q[1], preprocessing.ub_k_fp32_cache, gate_prefix, 1)
             self.publish_pair_scores(destination)
         else:
-            self.pack_per16_score_panel(preprocessing.ub_q_norm, preprocessing.ub_k_fp32_cache, preprocessing.ub_g_cumsum, 1, destination)
+            self.pack_per16_score_panel(preprocessing.ub_q[1], preprocessing.ub_k_fp32_cache, gate_prefix, 1, destination)
         if 1 < chunk_num:
             preprocessing.prefetch_qk_back_geometry(q, k, 1, sequence_length, True)
 
     @jit
-    def pack_shared_score_panel(self, normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, panel_idx):
+    def pack_shared_score_panel(self, q_panel, normalized_k_dhalf, gate_cumsum_dhalf, panel_idx):
         with vf(mode='simd'):
             mask, _ = update_mask(64, elem_bits=32)
             low, _ = update_mask(64, elem_bits=16)
@@ -1125,11 +1132,10 @@ class GateWeightedScoresAndDiagonalInverse:
             for row in dsl_range(0, 32, 1, unroll=2):
                 logical_row = panel_idx * 32 + row
                 off = logical_row * 64
-                rawq = vload_unpack(self.pair_preprocessing.ub_q[panel_idx], row * 64, unpack_mode=UnpackMode.B16_TO_B32)
+                rawq = vload_unpack(q_panel, row * 64, unpack_mode=UnpackMode.B16_TO_B32)
                 rawk = vload_unpack(self.pair_preprocessing.ub_k[panel_idx], row * 64, unpack_mode=UnpackMode.B16_TO_B32)
                 qb = rawq
                 kb = rawk
-                vstore_pack(normalized_q_dhalf, off, qb, mask, pack_mode=PackMode.B32_TO_B16)
                 q = vcast(qb, dtypes.float32, mask=mask)
                 k = vcast(kb, dtypes.float32, mask=mask)
                 vstore(normalized_k_dhalf, off, k, mask)
@@ -1160,7 +1166,7 @@ class GateWeightedScoresAndDiagonalInverse:
             mem_copy(dst, src)
 
     @jit
-    def pack_per16_score_panel(self, normalized_q, normalized_k, cumsum, panel_idx, destination):
+    def pack_per16_score_panel(self, q_panel, normalized_k, cumsum, panel_idx, destination):
         """Bounded per16 references with two D-half writers for each field."""
         for half in range_constexpr(2):
             col_block = panel_idx * 2 + half
@@ -1171,11 +1177,10 @@ class GateWeightedScoresAndDiagonalInverse:
                 for row in dsl_range(0, 16, 1, unroll=2):
                     logical_row = col_block * 16 + row
                     off = logical_row * 64
-                    rawq = vload_unpack(self.pair_preprocessing.ub_q[panel_idx], (half * 16 + row) * 64, unpack_mode=UnpackMode.B16_TO_B32)
+                    rawq = vload_unpack(q_panel, (half * 16 + row) * 64, unpack_mode=UnpackMode.B16_TO_B32)
                     rawk = vload_unpack(self.pair_preprocessing.ub_k[panel_idx], (half * 16 + row) * 64, unpack_mode=UnpackMode.B16_TO_B32)
                     qb = rawq
                     kb = rawk
-                    vstore_pack(normalized_q, off, qb, mask, pack_mode=PackMode.B32_TO_B16)
                     q = vcast(qb, dtypes.float32, mask=mask)
                     k = vcast(kb, dtypes.float32, mask=mask)
                     vstore(normalized_k, off, k, mask)
@@ -1245,10 +1250,10 @@ def run_persistent_sequence(
         vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
         preprocessing.load_chunk_inputs(q, k, v, g, beta, 0)
         preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, 0)
-        scores_and_inverse.prepare_score_operands(preprocessing, q, k, 0, chunk_num, shared_references)
+        scores_and_inverse.prepare_score_operands(preprocessing, q, k, 0, chunk_num, shared_references, preprocessing.gate_slots[0])
         if chunk_num > 1:
             preprocessing.prefetch_gate_and_beta(g, beta, 1)
-        preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
+        preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), preprocessing.gate_slots[0], 0)
     for chunk_idx in range(chunk_num):
         preprocessing.acquire_recurrent_operands()
         if chunk_idx + 1 < chunk_num:
@@ -1270,7 +1275,7 @@ def run_persistent_sequence(
         matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state)
         if chunk_idx + 1 < chunk_num:
             preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, chunk_idx + 1)
-            scores_and_inverse.prepare_score_operands(preprocessing, q, k, chunk_idx + 1, chunk_num, shared_references)
+            scores_and_inverse.prepare_score_operands(preprocessing, q, k, chunk_idx + 1, chunk_num, shared_references, preprocessing.gate_slots[(chunk_idx + 1) % 2])
             if chunk_idx + 2 < chunk_num:
                 preprocessing.prefetch_gate_and_beta(g, beta, chunk_idx + 2)
         elif next_sequence_length > 0:
@@ -1278,7 +1283,7 @@ def run_persistent_sequence(
             # Explicit next geometry never changes the current Cube output geometry.
             preprocessing.load_head(a_log, bias, next_value_head_idx)
             preprocessing.compute_head_norms_and_activations(lower_bound, norm_exchange, block_idx, next_sequence_length)
-            scores_and_inverse.prepare_head_score_operands(preprocessing, next_q, next_k, next_sequence_length, shared_references)
+            scores_and_inverse.prepare_head_score_operands(preprocessing, next_q, next_k, next_sequence_length, shared_references, preprocessing.gate_slots[0])
             if next_sequence_length > CHUNK_SIZE:
                 preprocessing.prefetch_gate_and_beta_geometry(next_g, next_beta, 1, next_sequence_length, True)
         matmul_stage.compute_output_and_state_delta(preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx)
@@ -1287,9 +1292,9 @@ def run_persistent_sequence(
             # Start them before next operands and the old head's Vec update/store.
             matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
         if chunk_idx + 1 < chunk_num:
-            preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
+            preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), preprocessing.gate_slots[(chunk_idx + 1) % 2], chunk_idx + 1)
         elif next_sequence_length > 0:
-            preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
+            preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), preprocessing.gate_slots[0], 0)
             next_head_inputs_prefetched = True
         recurrent_state.update_recurrent_state()
         if chunk_idx + 1 < chunk_num:

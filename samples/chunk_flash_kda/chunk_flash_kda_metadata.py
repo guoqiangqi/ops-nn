@@ -460,7 +460,7 @@ def _estimate_warped_time(schedule_args, group_chunks, producer_cores, value_spl
     if group_chunks < 1 or producer_cores < 1 or consumer_cores < 1:
         return -1
     base = 64 + schedule_args.layout_kind * 8
-    if schedule_args.route_coefficients[base + 7] != 9:
+    if schedule_args.route_coefficients[base + 7] != 9 and schedule_args.route_coefficients[base + 7] != 10:
         return -1
     for index in range(7):
         if schedule_args.route_coefficients[base + index] < 0:
@@ -657,6 +657,22 @@ def _make_warped_plan(schedule_args, uniform_storage, plan):
                             plan[0] = group
                             plan[1] = producers
                             plan[2] = splits
+    # Schema10 contains calibrated finite-pipeline rates. Refine only the
+    # chosen producer/consumer split; legacy layouts keep their original plan.
+    # Geometric candidates
+    # expose shorter publication groups without multiplying the full search.
+    if best_time >= 0 and schedule_args.route_coefficients[64 + schedule_args.layout_kind * 8 + 7] == 10:
+        producers = plan[1]
+        splits = plan[2]
+        window_slots = schedule_args.workspace_slots // (2 * producers) * producers
+        largest_group = min(chunks, window_slots // heads)
+        group = 1
+        while group <= largest_group:
+            time = _estimate_warped_time(schedule_args, group, producers, splits)
+            if time >= 0 and time < best_time:
+                best_time = time
+                plan[0] = group
+            group *= 2
     return best_time
 
 @aicpu_kernel
@@ -1416,7 +1432,7 @@ _ROUTE_PARAMETERS = (
     8938945156, 3279623784, 609505128, 1097590310, 1336332, 23033168, 46066333, 9331343622, 2776638378, 90563745, 1385848, 0, 0, 6, 0, 1,
     10776533242, 3301618910, 614734575, 0, 3251726, 25833237, 52486577, 8500582708, 3065783072, 142721665, 0, 0, 0, 6, 0, 1,
     8383527077, 10983544318, 2944121743, 44268537, 770353232, 482337949, 296236792, 9,
-    4811744859, 14913478444, 2536001012, 452850337, 0, 553432004, 291832338, 9,
+    39116919040, 2123895552, 2614896704, 466938624, 2942942336, 462794752, 244038080, 10,
 )
 
 _DT_ROUTE_PARAMETERS = (
