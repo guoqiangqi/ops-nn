@@ -95,14 +95,19 @@ static aclnnStatus BuildExecutor(QuantMatmulActivationQuantParams& params, aclOp
     const bool transposeX2Before = params.transposeX2;
     CHECK_RET(QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x2, params.transposeX2, executor),
               ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(MxScaleContiguousProcess(params.x1Scale, params.transposeX1 != transposeX1Before, executor),
-              ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(MxScaleContiguousProcess(params.x2Scale, params.transposeX2 != transposeX2Before, executor),
-              ACLNN_ERR_INNER_NULLPTR);
+    op::Shape x1ScaleExpectShape;
+    op::Shape x2ScaleExpectShape;
+    GetExpectedScaleShapes(params, GetMatmulShapeInfo(params), x1ScaleExpectShape, x2ScaleExpectShape);
+    auto ret = MxScaleContiguousProcess(params.x1Scale, params.transposeX1 != transposeX1Before, x1ScaleExpectShape,
+                                        executor, "x1, x1Scale", apiName);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = MxScaleContiguousProcess(params.x2Scale, params.transposeX2 != transposeX2Before, x2ScaleExpectShape,
+                                   executor, "x2, x2Scale", apiName);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     CHECK_RET(CheckGroupSize(params, apiName), ACLNN_ERR_PARAM_INVALID);
 
-    auto ret = CheckParams(params, apiName);
+    ret = CheckParams(params, apiName);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
     return AddQuantMatmulActivationQuantTasks(params, executor);

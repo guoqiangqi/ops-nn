@@ -23,7 +23,7 @@
 
 ## Function
 
-- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. Supported activations are GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid multiplied by a content tensor. x1 uses ND and x2 uses FRACTAL_NZ. See [Constraints](#constraints) for data types and transpose combinations.
+- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. It supports GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid followed by elementwise multiplication with `x3Optional`. x1 uses ND and x2 uses FRACTAL_NZ. See [Constraints](#constraints) for data types and transpose combinations.
 
 - Version evolution: This API adds the optional input `x3Optional` to [aclnnQuantMatmulActivationQuantWeightNz](aclnnQuantMatmulActivationQuantWeightNz_en.md). For `activationType="sigmoid"`, x3Optional is required and is multiplied elementwise with the sigmoid result. For other activations, pass `x3Optional=nullptr`.
 
@@ -73,10 +73,7 @@ Apply the specified activation to $C$ to obtain $A$:
   C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
   $$
 
-- `activationType="sigmoid"`: Compute `A = sigmoid(C) * FP32(x3Optional)` in FP32. `x3Optional` is required in this mode and must be BF16 ND with the same 2D shape as the output. When x3Optional is provided, x1 and x2 must also have 2D logical shapes. Batch dimensions (including size-1 dimensions) and broadcasting are not supported. Other activations require nullptr. The product is rounded to BF16 once before MX quantization, with no BF16 rounding immediately after matmul or sigmoid.
-
-
-`x3Optional` must have the same rank and dimension sizes as output `yOut`. Broadcasting is not supported.
+- `activationType="sigmoid"`: Compute `A = sigmoid(C) * FP32(x3Optional)` in FP32. The product is rounded to BF16 once before MX quantization, with no BF16 rounding immediately after matmul or sigmoid.
 
 All activations above are calculated in FP32. Let $H$ be the output width after activation: $H=N$ for GELU, SiLU, and sigmoid, and $H=N/2$ for SwiGLU.
 
@@ -184,7 +181,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzV2(
 
 - **Parameters**
 
-  All tensor data resides on the device. `biasOptional` and `x3Optional` may be nullptr; all other tensor parameters are required and must be nonempty. `x3Optional` is required for sigmoid and must be BF16 ND with the same 2D shape as the output. When x3Optional is provided, x1 and x2 must also have 2D logical shapes. Batch dimensions (including size-1 dimensions) and broadcasting are not supported. Noncontiguous input views are supported. Other activations require nullptr.
+  All tensor data resides on the device. `biasOptional` and `x3Optional` may be nullptr; all other tensor parameters are required and must be nonempty.
 
   <table style="table-layout: fixed; width: 1500px">
     <colgroup>
@@ -289,11 +286,11 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzV2(
       <tr>
         <td>x3Optional (const aclTensor*)</td>
         <td>Optional input</td>
-        <td>Content tensor multiplied elementwise with sigmoid(C).</td>
+        <td>Tensor multiplied elementwise with sigmoid(C).</td>
         <td>
           <ul>
-            <li>For activationType="sigmoid", supply a BFLOAT16 ND tensor to multiply with the sigmoid result; for other activations, pass nullptr.</li>
-            <li>Its shape must match the 2D output yOut. When x3Optional is provided, x1 and x2 must also have 2D logical shapes. Batch dimensions (including size-1 dimensions), broadcasting, and empty tensors are not supported.</li>
+            <li>Required for activationType="sigmoid"; for other activations, pass nullptr.</li>
+            <li>Must be nonempty. For combined constraints, see <a href="#sigmoid-scenario">Sigmoid Scenario</a>.</li>
           </ul>
         </td>
         <td>BFLOAT16</td>
@@ -466,16 +463,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzV2(
         <td>161002</td>
         <td>A tensor data type, format, shape, broadcast relationship, stride, or accessed storage range violates the constraints; a string parameter is null; or an attribute value or combination is invalid.</td>
       </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-        <td>561101</td>
-        <td>Failed to create the operator executor.</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_NULLPTR</td>
-        <td>561103</td>
-        <td>An internal tensor operation returned a null pointer during tensor creation, preprocessing, operator computation, or result copying.</td>
-      </tr>
     </tbody>
   </table>
 
@@ -529,7 +516,10 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzV2(
 ## Constraints
 
 - x1 and x2 have 2 to 6 logical dimensions, all of which must be known positive integers.
-- Each logical dimension of x1/x2 and the product of the broadcast batch dimensions must not exceed $2^{32}-1$. The number of output elements before activation must not exceed $2^{63}-1$.
+- The size of each logical dimension of x1 and x2 must not exceed $2^{32}-1$. This limit applies to each individual dimension, not the total number of elements in x1 or x2.
+- For each input or output tensor, including scales and any supplied optional tensors, both the logical element count and the storage element count must not exceed $2^{63}-1$. Calculate these counts separately as the products of the dimensions in that tensor's logical shape and storage shape. For NZ tensors, the storage element count includes alignment padding. Count FP4 data in 4-bit elements.
+- The product of the broadcast batch dimensions, `batchSize`, must not exceed $2^{32}-1$. This product excludes M, K, and N; `batchSize` is 1 when there are no batch dimensions.
+- The number of output elements before activation, `batchSize * M * N`, must not exceed $2^{63}-1$, where N is the number of columns in the matrix multiplication output before activation.
 
 ### Data Types and Activations
 
@@ -569,12 +559,21 @@ In the table below, FP8 refers to FLOAT8_E4M3FN or FLOAT8_E5M2, and FP4 refers t
 - `yOut` has shape `(batch, M, H)` and `yScaleOut` has shape `(batch, M, ceil(H/64), 2)`. The activation determines H.
 - `biasOptional` has shape `(N,)`. Only for a 3D output, `(B, 1, N)` is also supported, where B equals the broadcast batch size. For SwiGLU, the biasOptional length remains the pre-activation width N.
 
+### Sigmoid Scenario
+
+For `activationType="sigmoid"`:
+
+- `x1`, `x2`, `x3Optional`, and `yOut` must have 2D logical shapes, with `x3Optional.shape == yOut.shape == (M, N)`.
+- Batch dimensions (including size-1 dimensions) and broadcasting are not supported. The 4D physical storage of NZ weights does not count as batch dimensions.
+- If `biasOptional` is supplied, its shape must be `(N,)`.
+
 ### Layout and Storage
 
 - yOut and yScaleOut support ND and the ND-compatible base formats NCHW, NHWC, HWCN, NCDHW, NDHWC, and NCL. Private formats are not supported. Output shapes must still follow the rules above.
 - ND input and output strides and offsets must be nonnegative. Every access determined by the shape, strides, and offset must be within the underlying storage. Slices with a nonzero offset are supported when these requirements hold. FP4 offsets count logical elements and must be even.
 - x1, both input scales, and biasOptional support [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensor.md). Outputs also support non-contiguous tensors.
 - When a matrix is passed as a view transposing its last two axes, its scale must swap the third-last and second-last axes, leaving the trailing dimension of size 2 unchanged. A transpose view and a true transposeX1/transposeX2 flag apply two transpositions, which cancel each other. The transpose restrictions above apply to the effective transpose state.
+- For contiguous layouts and standard transpose views, each matrix and its scale must use matching view orientations. If either scale axis being exchanged has size 1, the equivalent shape with these two axes swapped is also accepted. The swapped shape must match the required full shape, including the batch dimensions and the final dimension of 2. Setting transposeX1/transposeX2 to true does not itself require a transpose view.
 
 For NZ weights, set the logical shape and the physical storage shape separately. If a contiguous logical matrix has trailing dimensions `(R,C)`, the physical shape is:
 
@@ -592,14 +591,14 @@ $$
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT products</term>:
   - Deterministic computation: aclnnQuantMatmulActivationQuantWeightNzV2 uses a deterministic implementation by default.
-  - Batch consistency: Uses a [batch-consistent implementation](../../../docs/en/context/batch_consistency.md) by default under the following conditions. In the same runtime environment, keep N, K, data types, layouts, and activation/quantization attributes unchanged. For a given token, keep its x1 and x1ScaleOptional data and the corresponding x2, x2Scale, and biasOptional data unchanged. Changing only the batch size, M, or the positions or combinations of tokens preserves bitwise-identical yOut and yScaleOut values for that token. No additional switch is required.
+  - Batch consistency: Uses a [batch-consistent implementation](../../../docs/en/context/batch_consistency.md) by default under the following conditions. In the same runtime environment, keep N, K, data types, layouts, and activation/quantization attributes unchanged. For a given token, keep its x1 and x1ScaleOptional data and the corresponding x2, x2Scale, and biasOptional data unchanged. For `activationType="sigmoid"`, also keep the corresponding x3Optional row data and its token pairing with x1 unchanged. Under these conditions, changing only the batch size, M, or the positions or combinations of tokens preserves bitwise-identical yOut and yScaleOut values for that token. No additional switch is required.
 <!-- end id8 -->
 
 ## Example
 
 ### FP8 (sigmoid + mul)
 
-This example uses FP8 (E4M3FN) matrices, E8M0 input scales, and a BF16 content tensor, with MX quantization, `activationType="sigmoid"`, `roundMode="rint"`, and `scaleAlg=0`. `x3Optional` is a non-null BF16 ND tensor with the same shape as `yOut`, `(M,N)=(5,128)`. Matrix elements are 0.125, input scales are 1, and content elements are 0.5.
+This example uses FP8 (E4M3FN) matrices, E8M0 input scales, and a BF16 tensor `x3Optional`, with MX quantization, `activationType="sigmoid"`, `roundMode="rint"`, and `scaleAlg=0`. `x3Optional` is a non-null BF16 ND tensor with the same shape as `yOut`, `(M,N)=(5,128)`. Matrix elements are 0.125, input scales are 1, and `x3Optional` elements are 0.5.
 
 x2 is created with shape `(N,K)=(128,64)`, converted to NZ with `aclnnTransMatmulWeight`, and used with `transposeX2=true`. `x3Optional` remains in ND format.
 
@@ -720,7 +719,7 @@ int CreateAclTensorX2(const std::vector<T>& hostData, const std::vector<int64_t>
 int AclnnQuantMatmulSigmoidMxQuantWeightNzTest(aclrtStream stream)
 {
     int ret = ACL_SUCCESS;
-    // 2. Construct E4M3FN matrices, E8M0 scales, the BF16 content tensor, and outputs.
+    // 2. Construct E4M3FN matrices, E8M0 scales, the BF16 tensor for elementwise multiplication, and outputs.
     int64_t m = 5;
     int64_t k = 64;
     int64_t n = 128;
@@ -778,7 +777,7 @@ int AclnnQuantMatmulSigmoidMxQuantWeightNzTest(aclrtStream stream)
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2ScaleTensorPtr(x2Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2ScaleDeviceAddrPtr(x2ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // Create the BF16 ND content tensor required by sigmoid + mul.
+    // Create the BF16 ND tensor required for elementwise multiplication after sigmoid.
     ret = CreateAclTensor(x3HostData, outShape, &x3DeviceAddr, aclDataType::ACL_BF16, &x3);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x3TensorPtr(x3, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x3DeviceAddrPtr(x3DeviceAddr, aclrtFree);

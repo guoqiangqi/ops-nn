@@ -442,16 +442,6 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
         <td>161002</td>
         <td>A tensor data type, format, shape, broadcast relationship, stride, or accessed storage range violates the constraints; a string parameter is null; or an attribute value or combination is invalid.</td>
       </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-        <td>561101</td>
-        <td>Failed to create the operator executor.</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_NULLPTR</td>
-        <td>561103</td>
-        <td>An internal tensor operation returned a null pointer during tensor creation, preprocessing, operator computation, or result copying.</td>
-      </tr>
     </tbody>
   </table>
 
@@ -505,7 +495,10 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
 ## Constraints
 
 - x1 and x2 have 2 to 6 logical dimensions, all of which must be known positive integers.
-- Each logical dimension of x1/x2 and the product of the broadcast batch dimensions must not exceed $2^{32}-1$. The number of output elements before activation must not exceed $2^{63}-1$.
+- The size of each logical dimension of x1 and x2 must not exceed $2^{32}-1$. This limit applies to each individual dimension, not the total number of elements in x1 or x2.
+- For each input or output tensor, including scales and any supplied optional tensors, both the logical element count and the storage element count must not exceed $2^{63}-1$. Calculate these counts separately as the products of the dimensions in that tensor's logical shape and storage shape. Count FP4 data in 4-bit elements.
+- The product of the broadcast batch dimensions, `batchSize`, must not exceed $2^{32}-1$. This product excludes M, K, and N; `batchSize` is 1 when there are no batch dimensions.
+- The number of output elements before activation, `batchSize * M * N`, must not exceed $2^{63}-1$, where N is the number of columns in the matrix multiplication output before activation.
 
 ### Data Types and Activations
 
@@ -552,6 +545,7 @@ In the table below, FP8 refers to FLOAT8_E4M3FN or FLOAT8_E5M2, and FP4 refers t
 - ND input and output strides and offsets must be nonnegative. Every access determined by the shape, strides, and offset must be within the underlying storage. Slices with a nonzero offset are supported when these requirements hold. FP4 offsets count logical elements and must be even.
 - x1, x2, both input scales, and biasOptional support [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensor.md). Outputs also support non-contiguous tensors.
 - When a matrix is passed as a view transposing its last two axes, its scale must swap the third-last and second-last axes, leaving the trailing dimension of size 2 unchanged. A transpose view and a true transposeX1/transposeX2 flag apply two transpositions, which cancel each other. The transpose restrictions above apply to the effective transpose state.
+- For contiguous layouts and standard transpose views, each matrix and its scale must use matching view orientations. If either scale axis being exchanged has size 1, the equivalent shape with these two axes swapped is also accepted. The swapped shape must match the required full shape, including the batch dimensions and the final dimension of 2. Setting transposeX1/transposeX2 to true does not itself require a transpose view.
 
 ### Determinism and Batch Consistency
 

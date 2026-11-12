@@ -8,7 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-// Preprocess ND weights to WeightNZ, then run QuantMatmul + sigmoid * BF16 content + MXFP8 quantization.
+// Preprocess ND weights to WeightNZ, then run QuantMatmul + sigmoid + elementwise multiplication with BF16 x3 + MXFP8
+// quantization.
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -121,7 +122,7 @@ int CreateAclTensorX2(const std::vector<T>& hostData, const std::vector<int64_t>
 int AclnnQuantMatmulSigmoidMxQuantWeightNzTest(aclrtStream stream)
 {
     int ret = ACL_SUCCESS;
-    // 2. 构造E4M3FN矩阵、E8M0 scale、BF16内容张量和输出。
+    // 2. 构造E4M3FN矩阵、E8M0 scale、BF16乘法输入张量和输出。
     int64_t m = 5;
     int64_t k = 64;
     int64_t n = 128;
@@ -179,7 +180,7 @@ int AclnnQuantMatmulSigmoidMxQuantWeightNzTest(aclrtStream stream)
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2ScaleTensorPtr(x2Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2ScaleDeviceAddrPtr(x2ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建ND格式的BF16内容张量，sigmoid模式必须传入。
+    // 创建ND格式的BF16乘法输入张量，sigmoid模式必须传入。
     ret = CreateAclTensor(x3HostData, outShape, &x3DeviceAddr, aclDataType::ACL_BF16, &x3);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x3TensorPtr(x3, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x3DeviceAddrPtr(x3DeviceAddr, aclrtFree);
