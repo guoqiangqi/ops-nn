@@ -55,6 +55,7 @@ static op::DataType GetOutputDtype(int64_t dstType)
     }
 }
 
+// 工具：判断两个 tensor 的 shape 是否逐维相等。
 static bool IsShapeEquals(const aclTensor* tensor1, const aclTensor* tensor2)
 {
     auto shape1 = tensor1->GetViewShape();
@@ -245,6 +246,7 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
     return ACLNN_SUCCESS;
 }
 
+// aclnn 第一段入参校验：空指针、dtype、shape、属性取值与模式契约（动态必须给 y_scale、静态不输出），失败按错误码分级上报。
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const aclTensor* groupList,
                                const char* roundMode, int64_t dstType, float dstTypeMax, const aclTensor* y,
                                const aclTensor* amaxOut, const aclTensor* yScaleOutOptional)

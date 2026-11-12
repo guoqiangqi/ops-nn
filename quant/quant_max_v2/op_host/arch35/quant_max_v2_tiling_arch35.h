@@ -31,21 +31,33 @@ enum class RoundMode {
 class QuantMaxV2Regbase {
 public:
     explicit QuantMaxV2Regbase(gert::TilingContext* context) : context_(context) {};
+    // tiling 主入口：平台参数 → 读取输入/输出/属性 → 合法性校验（dtype/attr/shape）→ 计算切分 → 写出 TilingData 与 TilingKey。
     ge::graphStatus DoTiling();
 
 protected:
+    // 获取平台参数：AIV 核数与 UB 大小（经 PlatformAscendC）。
     ge::graphStatus GetPlatform();
+    // 读取算子输入/输出/属性：dtype、shape、roundMode/dstType/dstTypeMax，并标记 hasScale/hasGroupList 场景。
     ge::graphStatus GetOpParam();
+    // 校验 dtype：x/amax 取值与匹配关系、y 与 dstType 一致、scale 为 FP32、groupList 为 INT64。
     ge::graphStatus CheckDtype();
+    // 校验属性：dstType 取值 {34,35,36}、roundMode 与 dstType 匹配（HiF8=round/hybrid，FP8=rint）、dstTypeMax 为 [0,32768] 内有限值。
     ge::graphStatus CheckAttrs();
+    // 校验 shape：x 为 2~8 维；scale/groupList 为 1 维且元素数=numGroups（1~384）；y 与 x 同形；amax/yScale 形状正确；两模式输入契约（动态缺 scale 合法、静态 scale 必给）。
     ge::graphStatus CheckShape(const gert::Shape& xShape, const gert::Shape* scaleShape,
                                const gert::Shape* groupListShape, const gert::Shape& yShape,
                                const gert::Shape& amaxShape, const gert::Shape* yScaleShape) const;
+    // 把字符串 roundMode 映射为枚举（rint/round/hybrid），非法值报错。
     RoundMode GetRoundMode(const std::string& roundMode);
+    // 记录参与 tiling 的输入 shape（合并到 xInputShape_ 供切分使用）。
     void MergeInputShape(const gert::Shape& input);
+    // 切分计算：核间按元素均分（blockFactor/blockTailCoreNum/actualCoreNum），核内按 ubFactor 切 tile，并派生 per-tensor 调度 8 字段。
     ge::graphStatus CalcTiling();
+    // 生成 TilingKey：roundMode(2bit)×quantMode(1bit)×hasGroup(1bit)，选择编译期 kernel 变体。
     void CalcTilingKey();
+    // 计算核内 tile 大小 ubFactor：可用 UB 扣除输出/组矩阵/scale/暂存等缓冲后按每元素字节数取整对齐；分组场景同时求归并矩阵行数与分层门控。
     ge::graphStatus CalcUbFactor();
+    // 把全部切分参数写入 TilingData 结构下发 device 侧。
     ge::graphStatus WriteTilingData();
 
 private:

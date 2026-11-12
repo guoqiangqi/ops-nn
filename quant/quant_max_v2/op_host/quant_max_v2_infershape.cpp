@@ -49,6 +49,7 @@ static ge::DataType GetOutputYDtype(int64_t dst_type)
     }
 }
 
+// 形状推导：y 与 x 同形；amax = [numGroups]（groupList 决定，单张量为 [1]）；y_scale 仅动态输出 [numGroups]。
 static ge::graphStatus InferShape4QuantMaxV2(gert::InferShapeContext* context)
 {
     const gert::Shape* inputXShape = context->GetInputShape(INPUT_X_INDEX);

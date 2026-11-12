@@ -49,6 +49,7 @@ constexpr size_t SYNC_RESERVE_BYTES = 1024 * 1024;
 constexpr int64_t MERGE_SLAB_WORKSPACE_FLOATS = 8; // 分层归并的 [8][groupStride] 暂存区。
 constexpr int64_t MIN_ELEMENTS_PER_VECTOR_CORE = 16384;
 
+// tiling 主入口：平台参数 → 读取输入/输出/属性 → 合法性校验（dtype/attr/shape）→ 计算切分 → 写出 TilingData 与 TilingKey。
 ge::graphStatus QuantMaxV2Regbase::DoTiling()
 {
     // 下层函数已通过 OP_LOGE_FOR_INVALID_* 上报具体错误；这里只记录并返回原错误码，避免重复上报。
@@ -69,6 +70,7 @@ ge::graphStatus QuantMaxV2Regbase::DoTiling()
     return WriteTilingData();
 }
 
+// 获取平台参数：AIV 核数与 UB 大小（经 PlatformAscendC）。
 ge::graphStatus QuantMaxV2Regbase::GetPlatform()
 {
     OP_LOGD(context_->GetNodeName(), "Enter arch3510 QuantMaxV2Tiling");
@@ -93,6 +95,7 @@ ge::graphStatus QuantMaxV2Regbase::GetPlatform()
     return ge::GRAPH_SUCCESS;
 }
 
+// 校验 dtype：x/amax 取值与匹配关系、y 与 dstType 一致、scale 为 FP32、groupList 为 INT64。
 ge::graphStatus QuantMaxV2Regbase::CheckDtype()
 {
     auto xInputDesc = context_->GetInputDesc(INPUT_X_INDEX);
@@ -158,6 +161,7 @@ ge::graphStatus QuantMaxV2Regbase::CheckDtype()
     return ge::GRAPH_SUCCESS;
 }
 
+// 把字符串 roundMode 映射为枚举（rint/round/hybrid），非法值报错。
 RoundMode QuantMaxV2Regbase::GetRoundMode(const std::string& roundMode)
 {
     if (dstType_ == ge::DT_FLOAT8_E5M2 || dstType_ == ge::DT_FLOAT8_E4M3FN) {
@@ -180,6 +184,7 @@ RoundMode QuantMaxV2Regbase::GetRoundMode(const std::string& roundMode)
     return RoundMode::MODE_UNDEFINED;
 }
 
+// 校验属性：dstType 取值 {34,35,36}、roundMode 与 dstType 匹配（HiF8=round/hybrid，FP8=rint）、dstTypeMax 为 [0,32768] 内有限值。
 ge::graphStatus QuantMaxV2Regbase::CheckAttrs()
 {
     auto* attrs = context_->GetAttrs();
@@ -229,6 +234,7 @@ ge::graphStatus QuantMaxV2Regbase::CheckAttrs()
     return ge::GRAPH_SUCCESS;
 }
 
+// 校验 shape：x 为 2~8 维；scale/groupList 为 1 维且元素数=numGroups（1~384）；y 与 x 同形；amax/yScale 形状正确；两模式输入契约（动态缺 scale 合法、静态 scale 必给）。
 ge::graphStatus QuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, const gert::Shape* scaleShape,
                                               const gert::Shape* groupListShape, const gert::Shape& yShape,
                                               const gert::Shape& amaxShape, const gert::Shape* yScaleShape) const
@@ -284,6 +290,7 @@ ge::graphStatus QuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, const g
     return ge::GRAPH_SUCCESS;
 }
 
+// 记录参与 tiling 的输入 shape（合并到 xInputShape_ 供切分使用）。
 void QuantMaxV2Regbase::MergeInputShape(const gert::Shape& input)
 {
     int64_t shape0 = 1;
@@ -304,6 +311,7 @@ void QuantMaxV2Regbase::MergeInputShape(const gert::Shape& input)
     OP_LOGI(context_->GetNodeName(), "merged shape:%ld", shape0);
 }
 
+// 读取算子输入/输出/属性：dtype、shape、roundMode/dstType/dstTypeMax，并标记 hasScale/hasGroupList 场景。
 ge::graphStatus QuantMaxV2Regbase::GetOpParam()
 {
     auto xInput = context_->GetInputShape(INPUT_X_INDEX);
@@ -347,6 +355,7 @@ ge::graphStatus QuantMaxV2Regbase::GetOpParam()
     return ge::GRAPH_SUCCESS;
 }
 
+// 计算核内 tile 大小 ubFactor：可用 UB 扣除输出/组矩阵/scale/暂存等缓冲后按每元素字节数取整对齐；分组场景同时求归并矩阵行数与分层门控。
 ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
 {
     int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
@@ -428,6 +437,7 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     return ge::GRAPH_SUCCESS;
 }
 
+// 切分计算：核间按元素均分（blockFactor/blockTailCoreNum/actualCoreNum），核内按 ubFactor 切 tile，并派生 per-tensor 调度 8 字段。
 ge::graphStatus QuantMaxV2Regbase::CalcTiling()
 {
     int64_t shape = xInputShape_.GetDim(FIRST_DIM);
@@ -459,6 +469,7 @@ ge::graphStatus QuantMaxV2Regbase::CalcTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+// 生成 TilingKey：roundMode(2bit)×quantMode(1bit)×hasGroup(1bit)，选择编译期 kernel 变体。
 void QuantMaxV2Regbase::CalcTilingKey()
 {
     uint32_t roundModeKey = static_cast<uint32_t>(roundMode_);
@@ -470,6 +481,7 @@ void QuantMaxV2Regbase::CalcTilingKey()
     context_->SetTilingKey(tilingKey_);
 }
 
+// 把全部切分参数写入 TilingData 结构下发 device 侧。
 ge::graphStatus QuantMaxV2Regbase::WriteTilingData()
 {
     OP_LOGD(context_->GetNodeName(), "coreNum:%ld, tilingKey:%lu", coreNum_, tilingKey_);
@@ -526,6 +538,7 @@ ge::graphStatus QuantMaxV2Regbase::WriteTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
+// tiling 注册入口（IMPL_OP_OPTILING 绑定）：构造 QuantMaxV2Regbase 并执行 DoTiling。
 static ge::graphStatus TilingForQuantMaxV2(gert::TilingContext* context)
 {
     OP_LOGD("QuantMaxV2Tiling", "Enter TilingForQuantMaxV2Tiling");
