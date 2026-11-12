@@ -34,6 +34,10 @@ ge::graphStatus AdaptiveAvgPool2dGradTilingSimt::DoOpTiling()
 ge::graphStatus AdaptiveAvgPool2dGradTilingSimt::PostTiling()
 {
     int64_t outDataCount = inputData_.nX * inputData_.cX * inputData_.hX * inputData_.wX;
+    if (outDataCount == 0) {
+        context_->SetBlockDim(0);
+        return ge::GRAPH_SUCCESS;
+    }
     int64_t threads = std::min(outDataCount, MAX_THREAD_NUM);
     int64_t blockNum = Ops::Base::CeilDiv(outDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum_));

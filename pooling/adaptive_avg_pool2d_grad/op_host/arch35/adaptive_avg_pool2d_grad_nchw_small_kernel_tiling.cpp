@@ -129,6 +129,9 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoBufferCalculate()
 
 bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
 {
+    if (inputData_.gradShapeSize == 0) {
+        return false;
+    }
     InitializationVars();
 
     const bool preferSimtInputAsGradY = gradInputH > gradOutputH && gradInputW <= gradOutputW &&
