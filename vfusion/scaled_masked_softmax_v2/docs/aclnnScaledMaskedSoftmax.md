@@ -15,7 +15,13 @@
 - 计算公式：
 
   $$
-  y = Softmax((scale * x) * mask, dim = -1)
+  \begin{aligned}
+  z_i &= \begin{cases}
+    -10000.0, & mask_i = \mathrm{true},\\
+    scale \cdot x_i, & mask_i = \mathrm{false}.
+  \end{cases} \\
+  y &= Softmax(z, dim = -1)
+  \end{aligned}
   $$
 
   $$
