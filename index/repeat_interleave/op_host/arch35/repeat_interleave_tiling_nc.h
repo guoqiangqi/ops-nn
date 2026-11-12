@@ -20,6 +20,9 @@
  *           单次填充不跨 alignUnitSize 块 -> NDDMA 描述符层数 dmaLevel 为 1~3。
  * 分核模型: 总行数 = outerCount * K, 行 * 行内 tile 二维切分, 每核处理一段连续行 + 一个行内 tile。
  *           行内 tile 的边界保证是 alignUnitSize 的整数倍, 因此填充起点恒在块边界上。
+ * 写回对齐: 列切分后单次填充小于整行, 走 LoopMode 部分行写回, 要求 blockLen/目的地址/步长
+ *           32B 对齐; 因此列块边界同时是 writeAlignElems(32B 折算元素数)的整数倍,
+ *           行/段边界无法对齐时放弃列切分, 退化为整行写(普通 DataCopyPad 允许非对齐)。
  */
 
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_H_
@@ -108,6 +111,7 @@ private:
     int64_t alignUnitSize_{1};
     int64_t copyBlockSize_{1};
     int64_t dmaLevel_{1};
+    int64_t writeAlignElems_{1};
     int64_t maxFillElems_{1};
     int64_t xInCapacity_{1};
     int64_t xOutCapacity_{1};

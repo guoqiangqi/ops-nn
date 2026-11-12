@@ -36,6 +36,8 @@ static constexpr int64_t NC_MIN_TILE_BYTES = 512;
 static constexpr int64_t NC_MIN_ROW_SPAN_BYTES = 128 * 1024;
 // NDDMA src stride 位域上限(元素单位)
 static constexpr int64_t NC_STRIDE_LIMIT = (1LL << 40);
+// LoopMode 部分行写回要求 blockLen/目的地址/步长按 32B 对齐(MTE 非原子搬运)
+static constexpr int64_t NC_MTE_ALIGN_BYTES = 32;
 
 bool RepeatInterleaveTilingKernelNc::IsCapable() { return context_->InputIsView(INDEX_X_INPUT); }
 
@@ -254,6 +256,8 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
     int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(inputDtype_));
     int64_t repeatElemBytes = static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
     int64_t ubBytes = ubSize_ - NC_UB_RESERVED_BYTES;
+    // 写回对齐粒度: 32B 折算成元素数
+    writeAlignElems_ = std::max<int64_t>(1, NC_MTE_ALIGN_BYTES / elemBytes);
 
     // 先按可用核数决定"希望把每行切成几块", 再反推目标列块大小.
     // 这样整行放得进 UB 时也能切列, 不会退化成"一行一核".
@@ -328,6 +332,21 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
     if (copyBlockSize_ > rowElemCount_) {
         copyBlockSize_ = rowElemCount_;
     }
+
+    // 列切分后单次填充小于整行, 写回走 LoopMode 部分行路径, 填充起点/终点必须 32B 对齐.
+    // 边界由 rowElemCount(行)/colTileElemCount(tile)/段边界决定, 任一无法对齐时放弃列切分,
+    // 退化为整行写(普通 DataCopyPad 允许非对齐).
+    bool writeAlignable = (rowElemCount_ % writeAlignElems_ == 0);
+    if (dmaLevel_ == 1 && tailDimNum_ > 1) {
+        // dmaLevel=1: 填充在段尾被最内层维边界截断, 段边界也须对齐
+        writeAlignable = writeAlignable && (tailDimSize_[tailDimNum_ - 1] % writeAlignElems_ == 0);
+    } else if (dmaLevel_ >= 2) {
+        // dmaLevel>=2: 段边界/填充起点均为 alignUnitSize 的整数倍, 对齐粒度本身对齐即全部对齐
+        writeAlignable = writeAlignable && (alignUnitSize_ % writeAlignElems_ == 0);
+    }
+    if (!writeAlignable) {
+        desiredColTileNum_ = 1;
+    }
 }
 
 void RepeatInterleaveTilingKernelNc::ComputeBufferSizes()
@@ -366,12 +385,16 @@ void RepeatInterleaveTilingKernelNc::ComputeBufferSizes()
 
 void RepeatInterleaveTilingKernelNc::ComputeCoreSplit()
 {
-    // 列切: 行数不足以占满核时, 把每行再切成多个 tile; tile 边界必须是 alignUnitSize 的整数倍
+    // 列切: 行数不足以占满核时, 把每行再切成多个 tile; tile 边界必须是 alignUnitSize 的整数倍,
+    // 且列切分走 LoopMode 部分行写回, 边界同时必须是 writeAlignElems(32B)的整数倍
     if (desiredColTileNum_ <= 1) {
         colTileNum_ = 1;
         colTileElemCount_ = rowElemCount_;
     } else {
-        colTileElemCount_ = CeilDivNc(CeilDivNc(rowElemCount_, desiredColTileNum_), alignUnitSize_) * alignUnitSize_;
+        // dmaLevel=1 时 alignUnitSize 恒为 1, 对齐粒度退化为 writeAlignElems;
+        // 其余场景写回门控已保证 alignUnitSize 是 writeAlignElems 的整数倍
+        int64_t tileAlign = (alignUnitSize_ % writeAlignElems_ == 0) ? alignUnitSize_ : writeAlignElems_;
+        colTileElemCount_ = CeilDivNc(CeilDivNc(rowElemCount_, desiredColTileNum_), tileAlign) * tileAlign;
         if (colTileElemCount_ > rowElemCount_) {
             colTileElemCount_ = rowElemCount_;
         }
@@ -459,6 +482,7 @@ void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
          << ", axisLen=" << axisLen_ << ", axisStride=" << axisStride_ << ", rowCount=" << rowCount_
          << ", rowElemCount=" << rowElemCount_ << ", tailDimNum=" << tailDimNum_ << ", dmaLevel=" << dmaLevel_
          << ", alignUnitSize=" << alignUnitSize_ << ", copyBlockSize=" << copyBlockSize_
+         << ", writeAlignElems=" << writeAlignElems_
          << ", maxFillElems=" << maxFillElems_ << ", xInCapacity=" << xInCapacity_ << ", xOutCapacity=" << xOutCapacity_
          << ", repeatCapacity=" << repeatCapacity_ << ", rowGroupNum=" << rowGroupNum_
          << ", desiredColTileNum=" << desiredColTileNum_ << ", usedCoreNum=" << usedCoreNum_
