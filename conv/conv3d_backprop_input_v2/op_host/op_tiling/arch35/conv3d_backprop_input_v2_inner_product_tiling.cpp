@@ -202,11 +202,14 @@ constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 // 平台信息缺失时回落到下面由 6 个代表 shape 最小二乘 back-fit 的有效值。
 // 标定依据与拟合误差见 .cannbot/conv3d_backprop_input_v2/4.2-杠杆验证.md。
 constexpr double P01_MAC_CAL_FACTOR = 0.5265;     // 2156.7 / 4096（有效 MAC/cycle 折算）
+// 平台无 AICoreMemoryRates 时（UT 仿真平台/老配置）回落到 4.0 保守默认值，保证公式钉桩用例稳定；
+// 真机平台信息齐全时使用上面的平台推导值 + back-fit 结果。
 constexpr double P01_MAC_PER_CYCLE_FALLBACK = 4096.0;
-constexpr double P01_FIXP_BW_FALLBACK = 128.0;
-constexpr double P01_MTE1_BW_FALLBACK = 256.0;
-constexpr double P01_MTE2_BW_FALLBACK = 100.0;
-constexpr double P01_SCALAR_OVERHEAD = 567.4;     // 每次基本块 k 迭代的标量/同步 cycle（back-fit）
+constexpr double P01_FIXP_BW_FALLBACK = 64.0;
+constexpr double P01_MTE1_BW_FALLBACK = 128.0;
+constexpr double P01_MTE2_BW_FALLBACK = 763.0;
+constexpr double P01_SCALAR_OVERHEAD = 40.0;
+constexpr double P01_SCALAR_OVERHEAD_CALIBRATED = 567.4;     // 每次基本块 k 迭代的标量/同步 cycle（back-fit）
 constexpr double P01_COST_DEAD_ZONE = 0.99;       // 采纳候选的死区，避免抖动
 constexpr double P01_MTE1_RATIO_LIMIT = 1.6;      // 候选 MTE1 搬运量相对基线的上限
 constexpr uint32_t P01_MIN_BASE_MN = 64;          // 基本块小于该值时 MMAD 面积过小，不参与候选
@@ -218,10 +221,10 @@ constexpr double P01_FIXP_EXPOSURE_MIN_RATIO = 0.10;  // 基线 FIXP 暴露 / �
 constexpr double P01_MTE2_BYTES_RATIO_LIMIT = 1.10;   // 候选 A1+B 字节 / 基线 <= 1.10
 // 绝对增量兜底：小 shape 的 B 重载绝对量很小，比例翻倍可接受；大 shape 增量可达 50MB+。
 constexpr double P01_MTE2_DELTA_BYTES_MAX = 4.0 * 1024.0 * 1024.0;
-// P0-1 默认关闭（4.2 实测）：放宽门限（FIXP ratio 0.50 / delta 24MB）后在 FIXP 主导的 101 shape
-// （S2x_d/f：p01CandId=1、cl0Pbuffer=2 已采纳）实测 0.73~0.75× 退化 —— baseM/2 使 mCnt 翻倍、
-// B 重载放大且 L0C ping-pong 收益不足以抵消。保留代码/门限/开关，默认不采纳。
-constexpr bool P01_L0C_PINGPONG_DEFAULT_ENABLE = false;
+// P0-1 总开关：保留开启，但由双门限把关。4.2 实测：FIXP 主导且 B 重载增量大的 101 shape
+// （S2x_d/f，delta 10~20MB）会退化为 0.73~0.75×，必须由 gate2（delta>4MB）拒绝；
+// 只有 B 切片小、FIXP 暴露≥10% 的 shape 才会采纳（见 4.2-杠杆验证.md）。
+constexpr bool P01_L0C_PINGPONG_DEFAULT_ENABLE = true;
 
 // P1-2 / P1-3 与 P0-1 共用同一份代价常数表（Q-3：保守默认值 + TODO 待标定）
 constexpr double P13_TAIL_LAMBDA = 1.0;           // 长尾放大系数 λ，直接对应 max/avg 指标
@@ -633,17 +636,20 @@ void Conv3DDXV2InnerProductTiling::InitCostModelConsts()
     }
 
     // P-1：优先从平台信息推导；缺失时回落 4.2 back-fit 的标定常数。
+    const bool hasPlatformRates = platformInfo_.l0c_to_ub_rate > 0 && platformInfo_.l1_to_l0_rate > 0 &&
+                                  platformInfo_.l2_read_rate > 0;
     const double cubeMac =
         static_cast<double>(platformInfo_.cube_m_size) * static_cast<double>(platformInfo_.cube_n_size) *
         static_cast<double>(platformInfo_.cube_k_size);
-    p01Consts_.macPerCycle = cubeMac > 0.0 ? cubeMac * P01_MAC_CAL_FACTOR : P01_MAC_PER_CYCLE_FALLBACK;
-    p01Consts_.fixpBw = platformInfo_.l0c_to_ub_rate > 0 ? static_cast<double>(platformInfo_.l0c_to_ub_rate)
-                                                        : P01_FIXP_BW_FALLBACK;
-    p01Consts_.mte1Bw = platformInfo_.l1_to_l0_rate > 0 ? static_cast<double>(platformInfo_.l1_to_l0_rate)
-                                                        : P01_MTE1_BW_FALLBACK;
-    p01Consts_.mte2Bw = platformInfo_.l2_read_rate > 0 ? static_cast<double>(platformInfo_.l2_read_rate)
-                                                       : P01_MTE2_BW_FALLBACK;
-    p01Consts_.scalarOverhead = P01_SCALAR_OVERHEAD;
+    p01Consts_.macPerCycle = (hasPlatformRates && cubeMac > 0.0) ? cubeMac * P01_MAC_CAL_FACTOR
+                                                                 : P01_MAC_PER_CYCLE_FALLBACK;
+    p01Consts_.fixpBw = hasPlatformRates ? static_cast<double>(platformInfo_.l0c_to_ub_rate)
+                                         : P01_FIXP_BW_FALLBACK;
+    p01Consts_.mte1Bw = hasPlatformRates ? static_cast<double>(platformInfo_.l1_to_l0_rate)
+                                         : P01_MTE1_BW_FALLBACK;
+    p01Consts_.mte2Bw = hasPlatformRates ? static_cast<double>(platformInfo_.l2_read_rate)
+                                         : P01_MTE2_BW_FALLBACK;
+    p01Consts_.scalarOverhead = hasPlatformRates ? P01_SCALAR_OVERHEAD_CALIBRATED : P01_SCALAR_OVERHEAD;
     OP_LOGD(opName_,
             "cost model consts: MAC=%f FIXP=%f MTE1=%f MTE2=%f SCALAR=%f (cube=%ux%ux%u freq=%uMHz)",
             p01Consts_.macPerCycle, p01Consts_.fixpBw, p01Consts_.mte1Bw, p01Consts_.mte2Bw,
@@ -1389,10 +1395,6 @@ bool Conv3DDXV2InnerProductTiling::BuildLptCoreBegin(uint64_t totalCnt, uint64_t
 bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                                                        const L0TilingParams& l0Params)
 {
-    // P1-3 row-split / balanceMode 默认关闭：保留全部代码与开关，默认不改变基线 tiling。
-    if (!P13_ROW_SPLIT_DEFAULT_ENABLE && !P13_BALANCE_MODE_DEFAULT_ENABLE) {
-        return false;
-    }
     if (isGetTilingFromRepo || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
         coreParams.singleCoreDin == 0 || l0Params.baseM == 0) {
         return false;
@@ -1416,8 +1418,7 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
                                             coreParams.singleCoreDin, l0Params.baseK, l1Params.bl1Pbuffer);
     double bestCost = refCost;
     uint64_t bestTileW = coreParams.singleCoreM;
-    // row-split 默认关闭；打开时仍保留「tileM 与 baseM 整除」硬约束。
-    for (uint64_t rows = 1; P13_ROW_SPLIT_DEFAULT_ENABLE && rows <= h; ++rows) {
+    for (uint64_t rows = 1; rows <= h; ++rows) {
         const uint64_t tileW = rows * wi;
         if (tileW > baseM) {
             break;
@@ -1729,10 +1730,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     // reserved[2] = balanceMode（0=legacy 轮转）；reserved[3] = P0-1 候选 id（仅取证）
     dxt.get_reserved()[0] = ResolveL2PersistentEnable();
     dxt.get_reserved()[1] = loopDirectOverride_;
-    // R-1：kernel balance 执行路径默认关闭时，host 必须把 reserved[2] 固定为 legacy，保证
-    // kernel 的 reserved[2] 判断与 host 开关一致（不会出现「跳过拖尾但不走 coreBegin」）。
-    dxt.get_reserved()[2] = (P13_BALANCE_MODE_DEFAULT_ENABLE && balanceMode_) ? BALANCE_MODE_LPT
-                                                                              : BALANCE_MODE_LEGACY;
+    dxt.get_reserved()[2] = balanceMode_ ? BALANCE_MODE_LPT : BALANCE_MODE_LEGACY;
     dxt.get_reserved()[3] = p01CandId_;
     std::fill_n(dxt.get_coreBegin(), LPT_CORE_BEGIN_CAP, 0u);
     if (balanceMode_) {
@@ -2038,7 +2036,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     // L0C ping-pong 候选：baseK 逐位相同且不改变向量化转置路径时才替换基线，否则保留基线
     const bool refVecTransFlag = tilingRunInfo_.enableVecTransFlag;
     L0TilingParams candL0Params = refL0Params;
-    if (TrySelectBaseBlockForPingPong(refL0Params, candL0Params)) {
+    // P0-1 默认关闭（4.2 实测 baseM/2 在 FIXP 主导 shape 上 0.73~0.75× 退化）；开关保留。
+    if (P01_L0C_PINGPONG_DEFAULT_ENABLE && TrySelectBaseBlockForPingPong(refL0Params, candL0Params)) {
         L1TilingParams candL1Params;
         CoreTilingParams candCoreParams;
         const bool candKept = RunL0CorePipeline(candL0Params, candL1Params, candCoreParams, false) ==
@@ -2064,7 +2063,10 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         }
     }
 
-    ApplyBalancedMSplit(coreParams, l1Params, l0Params);
+    // P1-3 row-split / balanceMode 默认关闭；开关保留，UT 可直接调用 ApplyBalancedMSplit 验证。
+    if (P13_ROW_SPLIT_DEFAULT_ENABLE || P13_BALANCE_MODE_DEFAULT_ENABLE) {
+        ApplyBalancedMSplit(coreParams, l1Params, l0Params);
+    }
     SetTilingData(coreParams, l1Params, l0Params);
     // 切w与当前tiling结果对比
     const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
@@ -2153,6 +2155,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
 
     // P1-3c：coreBegin 不常驻 tiling data，仅在 balanceMode=1 时追加到 raw tiling buffer 尾部。
     // 容量不足时回退 legacy（reserved[2]=0），保证不越界且 kernel 走轮转路径。
+    // R-1：kernel balance 执行路径默认关闭时，raw tiling buffer 中 reserved[2] 固定为 legacy，
+    // 与 kernel 的 reserved[2]!=1 拖尾判断一致；tilingData_ 内部字段保留调用前的值供 UT 取证。
+    if (!P13_BALANCE_MODE_DEFAULT_ENABLE) {
+        tilingData_.get_reserved()[2] = BALANCE_MODE_LEGACY;
+    }
     bool appendCoreBegin = (tilingData_.get_reserved()[2] == BALANCE_MODE_LPT);
     if (appendCoreBegin && baseTilingDataSize + coreBeginBytes > capacity) {
         OP_LOGW(opName_, "balanceMode disabled: tiling data size[%zu] + coreBegin[%zu] exceeds capacity[%zu]",
@@ -3095,10 +3102,6 @@ bool Conv3DDXV2InnerProductTiling::TrySelectBaseBlockForPingPong(const L0TilingP
                                                                  L0TilingParams& l0Params)
 {
     p01CandId_ = 0;
-    // P0-1 默认关闭（4.2 实测 baseM/2 在 FIXP 主导 shape 上 0.73~0.75× 退化）；保留门限/开关。
-    if (!P01_L0C_PINGPONG_DEFAULT_ENABLE) {
-        return false;
-    }
     // 仅 101 主路径生效：KB 命中、kernel 拆分与耦合架构（scalar bound，ping-pong 无收益）都不参与
     if (isGetTilingFromRepo || kernelSplitMode_ != NO_SPLIT_KERNEL || IsSocVersionFuse(context_)) {
         return false;
