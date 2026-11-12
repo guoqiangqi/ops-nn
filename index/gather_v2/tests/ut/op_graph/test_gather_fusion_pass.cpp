@@ -309,4 +309,26 @@ TEST_F(GatherToGatherV2FusionPassTest, ascend950UsesCompilationNpuArch)
     EXPECT_FALSE(FindNodeByType(graph, "GatherV2"));
 }
 
+TEST_F(GatherToGatherV2FusionPassTest, gather960FusionSuccess)
+{
+    for (const std::string soc : {"Ascend960DT", "Ascend960PR"}) {
+        fe::PlatformInfo platformInfo;
+        fe::OptionalInfo optionalInfo;
+        platformInfo.str_info.short_soc_version = soc;
+        optionalInfo.soc_version = soc;
+        fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+        Ops::NN::Test::SetPlatformNpuArch(soc);
+        SCOPED_TRACE(soc);
+
+        auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
+        CustomPassContext pass_context;
+        OPS::NN::GatherToGatherV2FusionPass pass;
+        Status status = pass.Run(graph, pass_context);
+        EXPECT_EQ(status, SUCCESS);
+        EXPECT_TRUE(FindNodeByType(graph, "GatherV2"));
+        EXPECT_FALSE(FindNodeByType(graph, "Gather"));
+    }
+}
+
 #endif // GE_COMPILER_VERSION_NUM >= 90000000U

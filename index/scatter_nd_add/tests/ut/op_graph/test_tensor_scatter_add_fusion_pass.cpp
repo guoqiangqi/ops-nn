@@ -314,3 +314,36 @@ TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_int32_success)
     EXPECT_TRUE(FindNodeByType(graph, "TensorMove"));
     EXPECT_TRUE(FindNodeByType(graph, "ScatterNdAdd"));
 }
+
+TEST_F(TensorScatterAddFusionPassTest, scatterNonAliasingAdd960PreservesNativeRoute)
+{
+    for (const std::string soc : {"Ascend960DT", "Ascend960PR"}) {
+        fe::PlatformInfo platformInfo;
+        fe::OptionalInfo optionalInfo;
+        platformInfo.soc_info.ai_core_cnt = 64;
+        platformInfo.str_info.short_soc_version = soc;
+        optionalInfo.soc_version = soc;
+        fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+        const std::string nativeArch = soc == "Ascend960DT" ? "9201" : "9202";
+        for (const std::string arch : {nativeArch, std::string{}}) {
+            Ops::NN::Test::SetPlatformNpuArch(soc, arch);
+            SCOPED_TRACE(soc);
+            SCOPED_TRACE(arch);
+            for (const auto dtype : {DT_FLOAT16, DT_FLOAT, DT_INT32}) {
+                for (const int64_t indexCount : {0L, 2L}) {
+                    SCOPED_TRACE(static_cast<int32_t>(dtype));
+                    SCOPED_TRACE(indexCount);
+                    auto graph = BuildTestGraph("ScatterNonAliasingAdd", dtype, {4, 8}, {indexCount, 1},
+                                                {indexCount, 8});
+                    CustomPassContext context;
+                    OPS::NN::TensorScatterAddFusionPass pass;
+                    EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+                    EXPECT_TRUE(FindNodeByType(graph, "ScatterNonAliasingAdd"));
+                    EXPECT_FALSE(FindNodeByType(graph, "TensorMove"));
+                    EXPECT_FALSE(FindNodeByType(graph, "ScatterNdAdd"));
+                }
+            }
+        }
+    }
+}

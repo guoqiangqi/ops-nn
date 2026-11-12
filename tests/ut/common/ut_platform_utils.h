@@ -37,9 +37,9 @@ inline void SetPlatformNpuArch(const std::string& soc, const std::string& arch)
 inline void SetPlatformNpuArch(const std::string& soc)
 {
     const std::map<std::string, std::string> archBySoc{
-        {"Ascend950", "3510"},   {"Ascend350", "3510"},  {"MC62", "5102"},         {"MC62CM12A", "5102"},
-        {"Ascend960DT", "9201"}, {"Ascend910B", "2201"}, {"Ascend910_93", "2201"}, {"Ascend910", "1001"},
-        {"Ascend910A", "1001"},  {"Ascend310", "1001"}};
+        {"Ascend950", "3510"},   {"Ascend350", "3510"},   {"MC62", "5102"},       {"MC62CM12A", "5102"},
+        {"Ascend960DT", "9201"}, {"Ascend960PR", "9202"}, {"Ascend910B", "2201"}, {"Ascend910_93", "2201"},
+        {"Ascend910", "1001"},   {"Ascend910A", "1001"},  {"Ascend310", "1001"}};
     const auto it = archBySoc.find(soc);
     SetPlatformNpuArch(soc, it == archBySoc.end() ? "" : it->second);
 }

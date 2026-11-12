@@ -11,7 +11,7 @@
 if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
     add_kernel_sources(
         KERNEL_SRC scatter_elements_v2_apt.cpp
-        NPU_ARCH dav_3510 dav_9201 dav_9202
+        COMPUTE_UNITS dav_3510 dav_9201 dav_9202
         AUTO_SYNC false
         OPTIONS "--cce-simd-vf-fusion=false"
     )
