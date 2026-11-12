@@ -419,9 +419,9 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
             uint32_t mainStepKa = blockTiling_.stepKa;
             uint32_t mainStepKb = blockTiling_.stepKb;
             DoStreamkByHWout();
-            // [STEPK-DIVIDE] DoStreamkByHWout会把stepKa/stepKb覆盖为尾轮钳制值(仅用于L1校验及bound计算),
-            // 此处恢复主轮值下发tilingData; 尾轮值由kernel在尾轮入口按 min(stepK, Ceil(singleCoreK, baseK)) 就地派生。
-            if (blockTiling_.streamkType == STREAMK_HWOUT) {
+            // [STEPK-DIVIDE] 有主轮时恢复主轮stepK下发, 避免被尾轮钳制值拖小; 尾轮值由kernel在尾轮入口按
+            // min(stepK, Ceil(singleCoreK, baseK)) 就地派生。纯尾轮(STREAM_K)无主轮, 保持尾轮值下发即可。
+            if (blockTiling_.streamkType == STREAMK_HWOUT && blockTiling_.coreBindDirection != STREAM_K) {
                 blockTiling_.stepKa = mainStepKa;
                 blockTiling_.stepKb = mainStepKb;
             }
