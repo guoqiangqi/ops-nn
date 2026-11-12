@@ -380,17 +380,12 @@ private:
             // FIXPIPE route. Register-fused dequant needs no cast temporary, and pair reduction
             // reuses the two slots batch by batch (one pair in flight). The FP32/FP16 bias
             // columns and two staged FP32 scale rows follow.
-            // The second slot is offset by one bank (256 B): both slots share the 1024 B row
-            // pitch (4-bank interleave period), so without the offset the first/second loads of
-            // the same (row, column block) would serialise on one bank. The offset spreads them
-            // across adjacent banks; the cost is one 256 B gap.
             const uint64_t resultBytes = ringSlotElements_ * sizeof(ResultDType);
+            const uint64_t groupBytes = resultBytes * GroupResultParams::UB_RING_DEPTH;
             for (uint8_t slot = 0; slot < GroupResultParams::UB_RING_DEPTH; ++slot) {
-                const uint64_t slotOffset = slot * (resultBytes + (slot == 0U ? 0UL : SLOT_BANK_SKEW_BYTES));
-                groupResult_[slot] = AscendC::LocalTensor<ResultDType>(AscendC::TPosition::VECCALC, slotOffset,
+                groupResult_[slot] = AscendC::LocalTensor<ResultDType>(AscendC::TPosition::VECCALC, slot * resultBytes,
                                                                        ringSlotElements_);
             }
-            const uint64_t groupBytes = resultBytes * GroupResultParams::UB_RING_DEPTH + SLOT_BANK_SKEW_BYTES;
             accumulation_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
             uint64_t outputOffset = groupBytes + floatBytes;
             output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, outputOffset, ringSlotElements_);
@@ -516,9 +511,6 @@ private:
     static constexpr uint64_t DATA_BLOCK_BYTES = 32UL;
     // Two staged rows cover one pair-reduction batch (groups g and g+1).
     static constexpr uint32_t X2_SCALE_UB_ROWS = 2U;
-    // One UB bank (256 B): offsets the second INT32 group slot so the pair's two loads of the
-    // same (row, column block) land on adjacent banks instead of serialising on one.
-    static constexpr uint64_t SLOT_BANK_SKEW_BYTES = 256UL;
 
     const Params* params_{nullptr};
     AscendC::TPipe* pipe_{nullptr};

@@ -94,9 +94,6 @@ public:
     static constexpr uint64_t MAX_BASE_N_UBDEQUANT = 256UL;
     // Two staged FP32 scale rows on the AIV (one per pair-reduction group slot).
     static constexpr uint64_t SCALE_FP32_UB_ROWS = 2UL;
-    // One UB bank (256 B): the second INT32 group slot is offset by this so the pair's two
-    // same-position loads land on adjacent banks (the 1024 B row pitch serialises them otherwise).
-    static constexpr uint64_t SLOT_BANK_SKEW_BYTES = 256UL;
     // Register lane block in FP32 elements (GetVecLen is 256B); each staged scale row is padded
     // to a full lane block so full-lane tail loads stay in-bounds.
     static constexpr uint64_t SCALE_FP32_UB_LANE_PAD = 64UL;
