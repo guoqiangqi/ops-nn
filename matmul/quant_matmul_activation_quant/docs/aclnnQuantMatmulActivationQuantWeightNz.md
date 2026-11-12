@@ -25,15 +25,17 @@
 
 - 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，输出量化结果及对应的缩放因子（scale）。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）及SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）；x1为ND格式，x2为FRACTAL_NZ格式。数据类型及转置组合见[约束说明](#约束说明)。
 
+- sigmoid激活后需要逐元素相乘时，使用[aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2.md)接口，通过`x3Optional`传入乘数张量。
+
 <!-- npu="950" id7 -->
 
 - 计算流程：先完成MX量化矩阵乘及偏置相加，再计算激活，最后执行动态MX量化。
 
-以下公式省略batch下标，$X_1$、$X_2$表示按转置状态解释后的矩阵，形状分别为$(M,K)$、$(K,N)$。M为左矩阵的行数，K为公共归约维度，N为右矩阵的列数。
+  以下公式省略batch下标，$X_1$、$X_2$ 表示按转置状态解释后的矩阵，形状分别为 $(M,K)$、$(K,N)$。M为左矩阵的行数，K为公共归约维度，N为右矩阵的列数。
 
 ### MX量化矩阵乘
 
-沿K轴每32个元素划为一组，每组矩阵乘结果乘以对应的输入scale，再与偏置累加，得到$C$：
+沿K轴每32个元素划为一组，每组矩阵乘结果乘以对应的输入scale，再与偏置累加，得到 $C$：
 
 $$
 C_{m,n}=\sum_{j=0}^{L-1}\left[
@@ -41,11 +43,11 @@ C_{m,n}=\sum_{j=0}^{L-1}\left[
 S_{1,m,j}\,S_{2,j,n}\right]+b_n
 $$
 
-其中，$g_M$、$g_N$、$g_K$分别为M、N、K方向的分组大小，当前固定为$(1,1,32)$；$L=\lceil K/g_K\rceil$，$g_j=\min(g_K,K-jg_K)$。$S_1$、$S_2$分别表示`x1ScaleOptional`、`x2Scale`中第$j$组的scale，实际存储形状见[形状](#形状)。矩阵乘采用FP32累加，偏置在激活前相加；未传入偏置时，$b_n=0$。
+其中，$g_M$、$g_N$、$g_K$ 分别为M、N、K方向的分组大小，当前固定为 $(1,1,32)$；$L=\lceil K/g_K\rceil$，$g_j=\min(g_K,K-jg_K)$。$S_1$、$S_2$ 分别表示`x1ScaleOptional`、`x2Scale`中第 $j$ 组的scale，实际存储形状见[形状](#形状)。矩阵乘采用FP32累加，偏置在激活前相加；未传入偏置时，$b_n=0$。
 
 ### 激活
 
-对矩阵乘结果$C$应用指定的激活函数，得到$A$：
+对矩阵乘结果 $C$ 应用指定的激活函数，得到 $A$：
 
 - `activationType="gelu_tanh"`：GELU的tanh近似。
 
@@ -65,13 +67,13 @@ $$
   A=\operatorname{SiLU}(C)=\frac{C}{1+e^{-C}}
   $$
 
-- `activationType="swiglu"`：将$C$沿最后一维等分为左半部分$G$和右半部分$U$，对$G$计算SiLU后与$U$逐元素相乘。
+- `activationType="swiglu"`：将 $C$ 沿最后一维等分为左半部分 $G$ 和右半部分 $U$，对 $G$ 计算SiLU后与 $U$ 逐元素相乘。
 
   $$
   C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
   $$
 
-上述激活均在FP32中计算。记激活后的输出宽度为$H$：GELU和SiLU的$H=N$，SwiGLU的$H=N/2$。
+上述激活均在FP32中计算。记激活后的输出宽度为 $H$：GELU和SiLU的 $H=N$，SwiGLU的 $H=N/2$。
 
 ### 动态MX量化
 
@@ -81,7 +83,7 @@ $$
 V_i=\operatorname{BF16}_{RNE}(A_i),\qquad a=\max_i|V_i|,\qquad s=2^e
 $$
 
-每组共用一个scale $s$，按`roundMode`转换为输出数据类型$D$：
+每组共用一个scale $s$，按`roundMode`转换为输出数据类型 $D$：
 
 $$
 Q_i=\begin{cases}
@@ -90,11 +92,11 @@ Q_i=\begin{cases}
 \end{cases},\qquad (yOut)_i=\operatorname{Cast}_{D,\,\mathrm{roundMode}}(Q_i)
 $$
 
-`yScaleOut`使用FLOAT8_E8M0存储scale。第$j$组写入`yScaleOut[..., m, j // 2, j % 2]`，输出形状为`(..., M, ceil(H/64), 2)`。
+`yScaleOut`使用FLOAT8_E8M0存储scale。第 $j$ 组写入`yScaleOut[..., m, j // 2, j % 2]`，输出形状为`(..., M, ceil(H/64), 2)`。
 
 #### scale的计算方法
 
-以下公式适用于$a>0$且有限的情况，令$p=\lfloor\log_2a\rfloor$。
+以下公式适用于 $a>0$ 且有限的情况，令 $p=\lfloor\log_2a\rfloor$。
 
 - `scaleAlg=0`：OCP（Open Compute Project，开放计算项目）共享指数算法，支持FP8和FP4。
 
@@ -102,7 +104,7 @@ $$
   e=\max(-127,p-e_{\max})
   $$
 
-  FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1的$e_{\max}$分别为8、15、2。
+  FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1的 $e_{\max}$ 分别为8、15、2。
 
 - `scaleAlg=1`：按目标类型的最大有限值计算scale，仅支持FP8。
 
@@ -111,11 +113,11 @@ $$
   e=\max(-127,\lceil\log_2S\rceil)
   $$
 
-  FLOAT8_E4M3FN、FLOAT8_E5M2的$F_{\max}$分别为448、57344。
+  FLOAT8_E4M3FN、FLOAT8_E5M2的 $F_{\max}$ 分别为448、57344。
 
-- `scaleAlg=2`：按`dstTypeMax`指定的范围计算scale，仅支持FP4。令$d=\operatorname{FP32}(\mathrm{dstTypeMax})$，传入0时取$d=6$。
+- `scaleAlg=2`：按`dstTypeMax`指定的范围计算scale，仅支持FP4。令 $d=\operatorname{FP32}(\mathrm{dstTypeMax})$，传入0时取 $d=6$。
 
-  当$d=6$或$d=7$时：
+  当 $d=6$ 或 $d=7$ 时：
 
   $$
   e=\max\left(-127,\begin{cases}
@@ -124,17 +126,17 @@ $$
   \end{cases}\right)
   $$
 
-  当$d$为$[6,12]$内的其他值时：
+  当 $d$ 为 $[6,12]$ 内的其他值时：
 
   $$
   S=\operatorname{FP32}\left(a\cdot\operatorname{FP32}(1/d)\right),\qquad
   e=\max(-127,\lceil\log_2S\rceil)
   $$
 
-E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
+E8M0以字节值 $e+127$ 编码 $2^e$。特殊情况如下：
 
-- 全零组的量化结果为0，scale的编码为0；输出scale中无对应数据分组的补齐位置也填入编码0。该编码表示$2^{-127}$。
-- $S=0$时取$e=-127$。算法0，以及算法2中$d=6$或$d=7$的分支，在scale编码为0时将该组量化结果置0。
+- 全零组的量化结果为0，scale的编码为0；输出scale中无对应数据分组的补齐位置也填入编码0。该编码表示 $2^{-127}$。
+- $S=0$ 时取 $e=-127$。算法0，以及算法2中 $d=6$ 或 $d=7$ 的分支，在scale编码为0时将该组量化结果置0。
 - 含NaN或Inf的组，scale的编码为255（NaN）。
 
 <!-- end id7 -->
@@ -176,7 +178,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
 - **参数说明**
 
-  所有Tensor的数据均位于Device侧；除`biasOptional`可为nullptr外，Tensor参数均须提供且不能为空Tensor。
+  所有Tensor的数据均位于Device侧。传入的Tensor均不支持空Tensor，各输入能否传入`nullptr`见下表。
 
   <table style="table-layout: fixed; width: 1500px">
     <colgroup>
@@ -417,7 +419,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口完成入参校验，出现以下场景时报错：
+  第一段接口的参数校验错误如下。
 
   <table style="table-layout: fixed; width: 1000px">
     <colgroup>
@@ -441,20 +443,18 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td>Tensor的数据类型、格式、形状、广播关系、stride或访问范围不满足约束；或字符串参数为空指针、属性取值及组合不合法。</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-        <td>561101</td>
-        <td>创建算子执行器失败。</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_NULLPTR</td>
-        <td>561103</td>
-        <td>内部Tensor创建、预处理、算子计算或结果拷贝失败，返回空指针。</td>
+        <td>
+          <ul>
+            <li>传入了空Tensor，或Tensor的数据类型、格式、形状、广播关系、步长或存储访问范围不满足约束。</li>
+            <li>矩阵与配套MX scale的转置视图不匹配。</li>
+            <li>属性取值或组合不合法，或<code>activationType</code>、<code>quantMode</code>、<code>roundMode</code>为空指针。</li>
+          </ul>
+        </td>
       </tr>
     </tbody>
   </table>
+
+  当前设备架构不受支持时返回`ACLNN_ERR_RUNTIME_ERROR`。创建执行器失败时返回`ACLNN_ERR_INNER_CREATE_EXECUTOR`。准备Tensor视图、将输入转为连续存储或添加计算及拷贝任务时遇到内部空指针，返回`ACLNN_ERR_INNER_NULLPTR`。
 
 ## aclnnQuantMatmulActivationQuantWeightNz
 
@@ -501,12 +501,17 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  执行器运行失败时返回ACLNN_ERR_INNER（561000）。
+  | 返回码/状态码 | 码值 | 描述 |
+  | --- | --- | --- |
+  | ACLNN_ERR_INNER | 561000 | 执行器运行算子失败。 |
 
 ## 约束说明
 
 - x1、x2的逻辑维数为2～6，各维度必须为已知正整数。
-- x1、x2的各逻辑维度及广播后的batch维乘积不超过$2^{32}-1$，激活前输出元素数不超过$2^{63}-1$。
+- 所有输入和输出Tensor（含scale和已传入的可选Tensor）的每个逻辑维度都须在 $[1,2^{32}-1]$ 内。
+- 各存储维度须为正整数。每个Tensor的逻辑元素总数和存储元素总数分别按对应形状的各维乘积计算，均不超过 $2^{63}-1$。NZ存储元素数包含对齐填充。FP4按4位元素计数。
+- 广播后的batch维乘积`batchSize`不超过 $2^{32}-1$。`batchSize`仅计算batch维，不包含M、K、N；无batch维时取1。
+- 激活前输出元素数`batchSize * M * N`不超过 $2^{63}-1$，其中N为激活前矩阵乘输出的列数。
 
 ### 数据类型与激活
 
@@ -551,6 +556,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 - ND输入和输出的stride、offset须非负，shape、stride和offset确定的全部访问位置须位于storage内。支持满足上述条件的非零offset切片；FP4的offset以逻辑元素计数，须为偶数。
 - x1以及两个输入scale、biasOptional支持[非连续Tensor](../../../docs/zh/context/non_contiguous_tensor.md)。输出支持非连续Tensor。
 - 以末两轴的转置视图传入矩阵时，配套scale须交换倒数第3、倒数第2轴，末维2保持不变。若同时使用转置视图并将对应的transposeX1/transposeX2设为true，两次转置相互抵消；上表的转置限制按最终有效转置状态判断。
+- 对于连续布局和标准转置视图，矩阵与配套scale的转置视图状态须一致；scale待交换的两根轴中有长度为1的轴时，也接受交换这两轴后的等价shape；交换后须与要求的完整shape一致，batch维和末维2仍须匹配。显式设置transposeX1/transposeX2为true，并不要求Tensor本身采用转置视图。
 
 对于NZ权重，须分别设置逻辑shape和物理storage shape。连续逻辑矩阵的尾两维为`(R,C)`时，物理形状为：
 
@@ -558,7 +564,7 @@ $$
 (batch2,\lceil C/C_0\rceil,\lceil R/16\rceil,16,C_0)
 $$
 
-- FLOAT8_E4M3FN的$C_0=32$，FLOAT4_E2M1的$C_0=64$；所有维度均以逻辑元素计数。FP8存储字节数为物理shape各维乘积，FP4为该乘积的一半。
+- FLOAT8_E4M3FN的 $C_0=32$，FLOAT4_E2M1的 $C_0=64$；所有维度均以逻辑元素计数。FP8存储字节数为物理shape各维乘积，FP4为该乘积的一半。
 - `transposeX2=false`时`(R,C)=(K,N)`；`transposeX2=true`时`(R,C)=(N,K)`。batch维须与逻辑shape逐维一致，storage shape须逐维匹配上述布局，补齐区域填0。
 - x2仅支持完整NZ存储，offset必须为0。矩阵stride支持`(C,1)`；转置视图的逻辑尾两维为`(R,C)`时，矩阵stride为`(1,R)`，其物理shape按转置前的矩阵计算。batch stride支持按逻辑shape计算的连续跨度（包括PyTorch格式转换后保留的逻辑stride），也兼容按物理NZ存储计算的跨度；所有非单例batch轴须使用同一套约定，不能混用。
 - 可通过`aclnnCalculateMatmulWeightSizeV2`和`aclnnTransMatmulWeight`将ND权重转换为NZ，调用过程见下方示例。

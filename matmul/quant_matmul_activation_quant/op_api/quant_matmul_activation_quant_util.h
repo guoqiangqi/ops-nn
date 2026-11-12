@@ -253,17 +253,19 @@ static inline aclnnStatus CheckNotEmpty(const QuantMatmulActivationQuantParams& 
         (params.bias != nullptr && params.bias->IsEmpty()) || (params.x3 != nullptr && params.x3->IsEmpty()) ||
         params.y->IsEmpty() || params.yScale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            apiName, "x1, x2, x1Scale, x2Scale, bias, y, yScale",
+            apiName, "x1, x2, x1Scale, x2Scale, bias, x3, y, yScale",
             Ops::NN::FormatString(
-                "%s, %s, %s, %s, %s, %s, %s", op::ToString(params.x1->GetViewShape()).GetString(),
+                "%s, %s, %s, %s, %s, %s, %s, %s", op::ToString(params.x1->GetViewShape()).GetString(),
                 op::ToString(params.x2->GetViewShape()).GetString(),
                 params.x1Scale != nullptr ? op::ToString(params.x1Scale->GetViewShape()).GetString() : "null",
                 op::ToString(params.x2Scale->GetViewShape()).GetString(),
                 params.bias != nullptr ? op::ToString(params.bias->GetViewShape()).GetString() : "null",
+                params.x3 != nullptr ? op::ToString(params.x3->GetViewShape()).GetString() : "null",
                 op::ToString(params.y->GetViewShape()).GetString(),
                 op::ToString(params.yScale->GetViewShape()).GetString())
                 .c_str(),
-            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias, y, yScale", "empty")
+            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias, x3, y, yScale",
+                                  "empty")
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -603,8 +605,8 @@ static inline aclnnStatus CheckX3(const QuantMatmulActivationQuantParams& params
 {
     const bool sigmoid = params.activationType != nullptr && std::string(params.activationType) == "sigmoid";
     if (sigmoid != (params.x3 != nullptr)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x3Optional", "invalid presence",
-                                              "x3Optional is required for sigmoid multiplication and must be absent "
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x3", "invalid presence",
+                                              "x3 is required for sigmoid multiplication and must be absent "
                                               "for other activations");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -612,17 +614,16 @@ static inline aclnnStatus CheckX3(const QuantMatmulActivationQuantParams& params
                                  params.x2->GetViewShape().GetDimNum() != MATRIX_DIM_COUNT ||
                                  params.x3->GetViewShape().GetDimNum() != MATRIX_DIM_COUNT ||
                                  params.y->GetViewShape().GetDimNum() != MATRIX_DIM_COUNT)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            apiName, "x1/x2/x3/y ranks", "batch is not supported",
-            "x1, x2, x3 and y must have 2D logical shapes when x3Optional is provided");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x1/x2/x3/y ranks", "batch is not supported",
+                                              "x1, x2, x3 and y must have 2D logical shapes when x3 is provided");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (params.x3 != nullptr &&
         (params.x3->GetDataType() != DataType::DT_BF16 || !IsNdCompatibleBaseFormat(params.x3->GetStorageFormat()) ||
          params.x3->GetViewShape() != params.y->GetViewShape())) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            apiName, "x3Optional", "invalid tensor",
-            "x3Optional must be BF16 with an ND-compatible base format and the same shape as y");
+            apiName, "x3", "invalid tensor",
+            "x3 must be BF16 with an ND-compatible base format and the same shape as y");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -957,26 +958,58 @@ static inline bool PrepareInputViews(QuantMatmulActivationQuantParams& params, a
     return true;
 }
 
-static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, bool transposeScale,
-                                            aclOpExecutor* executor)
+static inline aclnnStatus MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, bool transposeScale,
+                                                   const op::Shape& expectedShape, aclOpExecutor* executor,
+                                                   const char* inputNames, const char* apiName)
 {
     if (mxScaleTensor == nullptr || mxScaleTensor->GetViewShape().GetDimNum() < MX_SCALE_MIN_RANK) {
         OP_LOGD("MX scale tensor is absent or does not require contiguous conversion.");
-        return true;
+        return ACLNN_SUCCESS;
     }
-    CHECK_RET(executor != nullptr, false);
+    CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const auto& scaleShape = mxScaleTensor->GetViewShape();
+    const auto& scaleStrides = mxScaleTensor->GetViewStrides();
+    const auto rowAxis = scaleShape.GetDimNum() - LAST_THIRD_DIM_INDEX;
+    const auto columnAxis = scaleShape.GetDimNum() - LAST_SECOND_DIM_INDEX;
+    const auto pairAxis = scaleShape.GetDimNum() - LAST_FIRST_DIM_INDEX;
+    // Compare recognizable matrix-axis layouts before Contiguous can erase their transpose state.
+    // Singleton axes are equivalent in either order; other strided layouts keep the existing conversion path.
+    if (scaleShape.GetDim(rowAxis) > 1 && scaleShape.GetDim(columnAxis) > 1 &&
+        scaleShape.GetDim(pairAxis) == MX_SCALE_PAIR_SIZE && scaleStrides[pairAxis] == 1) {
+        const bool scaleTransposeView = scaleStrides[rowAxis] == MX_SCALE_PAIR_SIZE &&
+                                        scaleStrides[columnAxis] == MX_SCALE_PAIR_SIZE * scaleShape.GetDim(rowAxis);
+        const bool scaleContiguousView = scaleStrides[columnAxis] == MX_SCALE_PAIR_SIZE &&
+                                         scaleStrides[rowAxis] == MX_SCALE_PAIR_SIZE * scaleShape.GetDim(columnAxis);
+        if ((transposeScale && scaleContiguousView) || (!transposeScale && scaleTransposeView)) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                apiName, inputNames,
+                FormatString("matrix transpose view=%s, scale transpose view=%s", transposeScale ? "true" : "false",
+                             scaleTransposeView ? "true" : "false")
+                    .c_str(),
+                "the matrix and its MX scale must use matching transpose views");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    if (scaleShape.GetDim(rowAxis) == 1 || scaleShape.GetDim(columnAxis) == 1) {
+        // Swapping a singleton axis preserves element order. Normalize only an equivalent full shape;
+        // batch dimensions and the number of scale groups must still match the matrix.
+        auto swappedShape = scaleShape;
+        swappedShape.SetDim(rowAxis, scaleShape.GetDim(columnAxis));
+        swappedShape.SetDim(columnAxis, scaleShape.GetDim(rowAxis));
+        if (scaleShape == expectedShape || swappedShape == expectedShape) {
+            transposeScale = scaleShape != expectedShape;
+        }
+    }
     if (transposeScale) {
-        // Scale axes follow the matrix view normalization, not the scale's own layout.
+        // Follow matrix view normalization, or restore the canonical shape for equivalent singleton axes.
         auto shape = mxScaleTensor->GetViewShape();
         auto strides = mxScaleTensor->GetViewStrides();
-        const auto rowAxis = shape.GetDimNum() - LAST_THIRD_DIM_INDEX;
-        const auto columnAxis = shape.GetDimNum() - LAST_SECOND_DIM_INDEX;
         const auto rowDim = shape.GetDim(rowAxis);
         shape.SetDim(rowAxis, shape.GetDim(columnAxis));
         shape.SetDim(columnAxis, rowDim);
         std::swap(strides[rowAxis], strides[columnAxis]);
         auto scaleView = executor->CreateView(mxScaleTensor, mxScaleTensor->GetStorageShape(), 0);
-        CHECK_RET(scaleView != nullptr, false);
+        CHECK_RET(scaleView != nullptr, ACLNN_ERR_INNER_NULLPTR);
         scaleView->SetViewShape(shape);
         scaleView->SetViewStrides(strides);
         scaleView->SetViewOffset(mxScaleTensor->GetViewOffset());
@@ -985,7 +1018,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, boo
     }
     // Contiguous checks every stride, including the last scale-pair axis, before reusing storage.
     mxScaleTensor = Ops::NN::ContiguousMxScale(mxScaleTensor, executor);
-    return mxScaleTensor != nullptr;
+    return mxScaleTensor != nullptr ? ACLNN_SUCCESS : ACLNN_ERR_INNER_NULLPTR;
 }
 
 // Prepare scales, bias and the left matrix; ND and WeightNZ handle x2 separately.

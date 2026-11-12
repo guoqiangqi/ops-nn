@@ -66,10 +66,14 @@ struct QuantMatmulActivationQuantWeightNzTestParam {
     string x3DtypeStr;
     string x3FormatStr;
     string apiVersion;
+    string x1StrideStr;
+    string x2StrideStr;
+    string x1ScaleStrideStr;
+    string x2ScaleStrideStr;
 };
 
 static TensorDesc BuildTensorDesc(const string& shapeStr, const string& dtypeStr, const string& formatStr,
-                                  const string& storageStr)
+                                  const string& storageStr, const string& strideStr = "")
 {
     if (shapeStr.empty() && dtypeStr.empty()) {
         return TensorDesc();
@@ -78,8 +82,9 @@ static TensorDesc BuildTensorDesc(const string& shapeStr, const string& dtypeStr
     auto dtype = ParseAclDataType(dtypeStr);
     auto format = ParseAclFormat(formatStr);
     auto storage = ParseInt64Vec(storageStr);
-    if (!storage.empty()) {
-        return TensorDesc(shape, dtype, format, {}, 0, storage);
+    auto stride = ParseInt64Vec(strideStr);
+    if (!storage.empty() || !stride.empty()) {
+        return TensorDesc(shape, dtype, format, stride, 0, storage);
     }
     return TensorDesc(shape, dtype, format);
 }
@@ -111,7 +116,7 @@ static vector<QuantMatmulActivationQuantWeightNzTestParam> GetParams()
         }
         vector<string> cols;
         SplitStr2Vec(line, ",", cols);
-        if (cols.size() != 39UL) {
+        if (cols.size() != 43UL) {
             g_csvLoadErrors.push_back("invalid CSV column count: " + line);
             continue;
         }
@@ -157,6 +162,10 @@ static vector<QuantMatmulActivationQuantWeightNzTestParam> GetParams()
         param.x3DtypeStr = Trim(cols[idx++]);
         param.x3FormatStr = Trim(cols[idx++]);
         param.apiVersion = Trim(cols[idx++]);
+        param.x1StrideStr = Trim(cols[idx++]);
+        param.x2StrideStr = Trim(cols[idx++]);
+        param.x1ScaleStrideStr = Trim(cols[idx++]);
+        param.x2ScaleStrideStr = Trim(cols[idx++]);
         if (param.apiVersion != "V1" && param.apiVersion != "V2") {
             g_csvLoadErrors.push_back("invalid API version: " + line);
             continue;
@@ -174,12 +183,14 @@ TEST_P(QuantMatmulActivationQuantWeightNzAclnnTest, CsvTest)
     const auto& param = GetParam();
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
 
-    auto x1Desc = BuildTensorDesc(param.x1ShapeStr, param.x1DtypeStr, param.x1FormatStr, param.x1StorageStr);
-    auto x2Desc = BuildTensorDesc(param.x2ShapeStr, param.x2DtypeStr, param.x2FormatStr, param.x2StorageStr);
+    auto x1Desc = BuildTensorDesc(param.x1ShapeStr, param.x1DtypeStr, param.x1FormatStr, param.x1StorageStr,
+                                  param.x1StrideStr);
+    auto x2Desc = BuildTensorDesc(param.x2ShapeStr, param.x2DtypeStr, param.x2FormatStr, param.x2StorageStr,
+                                  param.x2StrideStr);
     auto x1ScaleDesc = BuildTensorDesc(param.x1ScaleShapeStr, param.x1ScaleDtypeStr, param.x1ScaleFormatStr,
-                                       param.x1ScaleStorageStr);
+                                       param.x1ScaleStorageStr, param.x1ScaleStrideStr);
     auto x2ScaleDesc = BuildTensorDesc(param.x2ScaleShapeStr, param.x2ScaleDtypeStr, param.x2ScaleFormatStr,
-                                       param.x2ScaleStorageStr);
+                                       param.x2ScaleStorageStr, param.x2ScaleStrideStr);
     auto yDesc = BuildTensorDesc(param.yShapeStr, param.yDtypeStr, param.yFormatStr, param.yStorageStr);
     auto yScaleDesc = BuildTensorDesc(param.yScaleShapeStr, param.yScaleDtypeStr, param.yScaleFormatStr, "");
 
