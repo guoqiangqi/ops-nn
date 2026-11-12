@@ -108,10 +108,10 @@ public:
         Duplicate(midRes, static_cast<TX>(0), bufAlign32);
         PipeBarrier<PIPE_V>();
         for (uint32_t loop = 0; loop < oneCoreUbLoop; ++loop) {
-            int64_t startIndex = block_idx * maxIndexNum + loop * rowNumOneUb;
+            int64_t startIndex = blockIdx.x * maxIndexNum + loop * rowNumOneUb;
             int64_t start = startIndex * innerDimSize;
             int64_t remain;
-            if (block_idx == block_num - 1) {
+            if (blockIdx.x == block_num - 1) {
                 remain = inputOuterDimSize - startIndex;
             } else {
                 remain = maxIndexNum - loop * rowNumOneUb;
