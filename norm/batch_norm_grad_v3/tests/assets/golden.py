@@ -177,45 +177,52 @@ def kernel_batch_norm_grad_v3(
     Unlike the ACLNN golden (whose inputs are generated from one forward
     pass), the kernel receives save_mean/save_rstd as real inputs, so the
     backward must be derived from the supplied statistics instead of
-    recomputing them from x. Inference mode mirrors the public API: the
-    running statistics are used with epsilon folded into the recompute.
+    recomputing them from x. Training keeps the batch-statistics cross-term
+    correction; inference uses the running statistics as constants. The A5
+    infer kernels never write dgamma/dbeta, so those goldens are None in
+    inference mode and the comparison skips them.
     """
     data_format = (kwargs.get("input_formats") or ["NCHW"])[0]
     # N?C? describes x/dy; the statistics inputs stay channel-first (C,).
     dy = _channel_first(dy, data_format).to(torch.float64)
     x = _channel_first(x, data_format).to(torch.float64)
     gamma = _as_cpu_tensor(weight).to(torch.float64).reshape(-1)
+    # Channel-first broadcast shapes: (1, C, 1, ...).
+    batch = (1, gamma.numel()) + (1,) * (x.ndim - 2)
     if bool(is_training):
         mean = _as_cpu_tensor(save_mean).to(torch.float64).reshape(-1)
         rstd = _as_cpu_tensor(save_rstd).to(torch.float64).reshape(-1)
-    else:
-        mean = _as_cpu_tensor(running_mean).to(torch.float64).reshape(-1)
-        var = _as_cpu_tensor(running_var).to(torch.float64).reshape(-1)
-        rstd = 1.0 / torch.sqrt(var + float(epsilon))
-    # Channel-first broadcast shapes: (1, C, 1, ...).
-    batch = (1, gamma.numel()) + (1,) * (x.ndim - 2)
-    x_hat = (x - mean.reshape(batch)) * rstd.reshape(batch)
-    # dgamma/dbeta reduce over the batch axis and every spatial axis; only the
-    # channel axis (index 1) survives.
-    reduce_axes = tuple(i for i in range(x.ndim) if i != 1)
-    dbeta = dy.sum(dim=reduce_axes)
-    dgamma = (dy * x_hat).sum(dim=reduce_axes)
-    if bool(is_training):
+        x_hat = (x - mean.reshape(batch)) * rstd.reshape(batch)
+        # dgamma/dbeta reduce over the batch axis and every spatial axis; only
+        # the channel axis (index 1) survives.
+        reduce_axes = tuple(i for i in range(x.ndim) if i != 1)
+        dbeta = dy.sum(dim=reduce_axes)
+        dgamma = (dy * x_hat).sum(dim=reduce_axes)
         # Training statistics are batch-derived, so the backward keeps the
         # cross-term correction (matches the kernel's CalcDx).
         count = x.numel() // max(gamma.numel(), 1)
         correction = (dbeta.reshape(batch) + x_hat * dgamma.reshape(batch)) / count
         dx = (gamma * rstd).reshape(batch) * (dy - correction)
+        outputs = (dx, dgamma, dbeta)
     else:
         # Inference statistics are constants: dx = rstd * gamma * dy (the
-        # kernel's infer path applies exactly this chain rule).
+        # kernel's infer path applies exactly this chain rule). The A5 infer
+        # kernels do not compute dgamma/dbeta at all (the public aclnn path
+        # builds them from L0 ops instead), so those outputs stay unwritten
+        # and are not compared here.
+        var = _as_cpu_tensor(running_var).to(torch.float64).reshape(-1)
+        rstd = 1.0 / torch.sqrt(var + float(epsilon))
         dx = (gamma * rstd).reshape(batch) * dy
+        outputs = (dx, None, None)
     if data_format in ("NHWC", "NDHWC"):
         dx = dx.movedim(1, -1)
+        outputs = (dx, outputs[1], outputs[2])
     output_dtypes = kwargs.get("output_dtypes") or (dy.dtype,) * 3
     return tuple(
         np.asarray(value.to(torch.float32).numpy(), dtype=output_dtype)
-        for value, output_dtype in zip((dx, dgamma, dbeta), output_dtypes)
+        if value is not None
+        else None
+        for value, output_dtype in zip(outputs, output_dtypes)
     )
 
 
