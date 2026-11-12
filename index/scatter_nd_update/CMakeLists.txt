@@ -8,13 +8,17 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# 目标平台按NpuArch匹配，其他平台保留原SoC配置。
+# 950及已有960平台使用NpuArch，其他平台保留原SoC配置。
 set(SUPPORT_NPU_ARCH "dav_3510" "dav_9201")
-set(SUPPORT_TILING_DIR "arch35" "arch35")
+set(SUPPORT_ARCH_TILING_DIR "arch35" "arch35")
 set(SUPPORT_COMPUTE_UNIT "mc62" "ascend910b" "ascend910_93" "ascend350" "kirinx90" "kirin9030" "ascend5162")
-set(SUPPORT_COMPUTE_UNIT_TILING_DIR "arch35" "arch22" "arch22" "arch35" "arch22" "arch22" "arch35")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE scatter_nd_update ACLNNTYPE aclnn_exclude NPU_ARCH ${SUPPORT_NPU_ARCH} TILING_DIR ${SUPPORT_TILING_DIR}
-                    COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} COMPUTE_UNIT_TILING_DIR ${SUPPORT_COMPUTE_UNIT_TILING_DIR} DISABLE_IN_OPP TRUE DEPENDENCIES scatter_nd_add)
+set(SUPPORT_TILING_DIR "arch35" "arch22" "arch22" "arch35" "arch22" "arch22" "arch35")
+if(ASCEND_COMPUTE_UNIT MATCHES "^ascend(950|960dt|960pr)$")
+    set(SUPPORT_PLATFORM_ARGS NPU_ARCH ${SUPPORT_NPU_ARCH} TILING_DIR ${SUPPORT_ARCH_TILING_DIR})
+else()
+    set(SUPPORT_PLATFORM_ARGS COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR})
+endif()
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE scatter_nd_update ACLNNTYPE aclnn_exclude ${SUPPORT_PLATFORM_ARGS} DISABLE_IN_OPP TRUE DEPENDENCIES scatter_nd_add)
 
 # kirinx90/kirin9030 使用 scatter_nd_update.cpp 作为 kernel 入口
 add_kernel_sources(

@@ -12,19 +12,9 @@
 # 显式声明 impl_mode，与 scripts/kernel/binary_config/all_ops_impl_mode.ini 中 ScatterUpdate 的配置保持一致；
 # 否则 add_kernel_sources 默认值是 high_performance,optional，会覆盖兜底，导致 high_precision 与
 # support_out_of_bound_index 两套二进制在 ascend950/ascend350 上丢失（功能回退）。
-if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
-    add_kernel_sources(
-        KERNEL_SRC arch35/scatter_update.cpp
-        NPU_ARCH dav_3510
-        IMPL_MODE high_performance,high_precision,support_out_of_bound_index
-        AUTO_SYNC false
-        OPTIONS "--cce-no-dcache-flush"
-    )
-endif()
-
 add_kernel_sources(
     KERNEL_SRC arch35/scatter_update.cpp
-    COMPUTE_UNITS ascend350
+    COMPUTE_UNITS dav_3510 ascend350
     IMPL_MODE high_performance,high_precision,support_out_of_bound_index
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
@@ -32,7 +22,7 @@ add_kernel_sources(
 # A6(arch92) 使用 arch92 目录下的入口，额外引入 arch92 的 SIMD_SCATTER_DMA 模板
 add_kernel_sources(
     KERNEL_SRC arch92/scatter_update.cpp
-    NPU_ARCH dav_9201
+    COMPUTE_UNITS dav_9201
     IMPL_MODE high_performance,high_precision,support_out_of_bound_index
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"

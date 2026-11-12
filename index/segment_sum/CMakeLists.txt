@@ -8,10 +8,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# 950及已有960平台按NpuArch匹配，其他平台保留原SoC配置。
+# 950及已有960平台使用NpuArch，其他平台保留原SoC配置。
 set(SUPPORT_NPU_ARCH "dav_3510" "dav_9201")
-set(SUPPORT_TILING_DIR "arch35" "arch35")
+set(SUPPORT_ARCH_TILING_DIR "arch35" "arch35")
 set(SUPPORT_COMPUTE_UNIT "ascend350")
-set(SUPPORT_COMPUTE_UNIT_TILING_DIR "arch35")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} NPU_ARCH ${SUPPORT_NPU_ARCH} TILING_DIR ${SUPPORT_TILING_DIR}
-                    COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} COMPUTE_UNIT_TILING_DIR ${SUPPORT_COMPUTE_UNIT_TILING_DIR} OPTYPE segment_sum ACLNNTYPE aclnn_exclude)
+set(SUPPORT_TILING_DIR "arch35")
+if(ASCEND_COMPUTE_UNIT MATCHES "^ascend(950|960dt|960pr)$")
+    set(SUPPORT_PLATFORM_ARGS NPU_ARCH ${SUPPORT_NPU_ARCH} TILING_DIR ${SUPPORT_ARCH_TILING_DIR})
+else()
+    set(SUPPORT_PLATFORM_ARGS COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR})
+endif()
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} ${SUPPORT_PLATFORM_ARGS} OPTYPE segment_sum ACLNNTYPE aclnn_exclude)

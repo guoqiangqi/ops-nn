@@ -9,18 +9,9 @@
 # ----------------------------------------------------------------------------
 
 # A5/A6 均使用 arch35 目录下的 sorted_sparse_segment_mean_grad.cpp 作为 kernel 入口
-if(NOT ASCEND_COMPUTE_UNIT STREQUAL "ascend350")
-    add_kernel_sources(
-        KERNEL_SRC arch35/sorted_sparse_segment_mean_grad.cpp
-        NPU_ARCH dav_3510 dav_9201
-        AUTO_SYNC false
-        OPTIONS "--cce-no-dcache-flush"
-    )
-endif()
-
 add_kernel_sources(
     KERNEL_SRC arch35/sorted_sparse_segment_mean_grad.cpp
-    COMPUTE_UNITS ascend350
+    COMPUTE_UNITS dav_3510 ascend350 dav_9201
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
 )
