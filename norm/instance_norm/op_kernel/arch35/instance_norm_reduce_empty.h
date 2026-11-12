@@ -10,7 +10,10 @@
 
 /*!
  * \file instance_norm_reduce_empty.h
- * \brief
+ * \brief 空张量(reduce empty)兜底 kernel:R==0 且 N*C>0 时,mean 填 0、variance 填 NaN,
+ *        与 add_layer_norm_regbase_reduce_empty 的空归约填充约定(以及 PyTorch CUDA welford
+ *        空归约行为 save_mean=0/save_invstd=NaN)保持一致。mean/variance 各占一个独立队列,
+ *        循环搬出;tiling 侧 perLoopMaxIndicesElements 已按 OUTPUT_NUM=2 减半预留 UB。
  */
 
 #ifndef INSTANCE_NORM_REDUCE_EMPTY_H_
@@ -56,8 +59,9 @@ public:
         varianceGm_.SetGlobalBuffer((__gm__ T_MEAN*)variance + this->perCoreElements_ * blockIdx_,
                                     this->curCoreElements_);
 
-        // init local memory
-        pipe_.InitBuffer(outNanQueue_, BUFFER_NUM, perCorePerLoopElements_ * sizeof(T_MEAN));
+        // init local memory: mean 与 variance 各占一个独立队列 buffer
+        pipe_.InitBuffer(outQueueMean_, BUFFER_NUM, perCorePerLoopElements_ * sizeof(T_MEAN));
+        pipe_.InitBuffer(outQueueVariance_, BUFFER_NUM, perCorePerLoopElements_ * sizeof(T_MEAN));
     }
 
     __aicore__ inline void Process()
@@ -67,32 +71,37 @@ public:
             return;
         }
 
-        LocalTensor<T_MEAN> meanTypeNanLocal = outNanQueue_.AllocTensor<T_MEAN>();
+        LocalTensor<T_MEAN> meanLocal = outQueueMean_.AllocTensor<T_MEAN>();
+        LocalTensor<T_MEAN> varianceLocal = outQueueVariance_.AllocTensor<T_MEAN>();
 
         T_MEAN t_nan = AscendC::NumericLimits<T_MEAN>::QuietNaN();
-        Duplicate(meanTypeNanLocal, t_nan, perCorePerLoopElements_);
+        Duplicate(meanLocal, static_cast<T_MEAN>(0), perCorePerLoopElements_);
+        Duplicate(varianceLocal, t_nan, perCorePerLoopElements_);
 
-        outNanQueue_.EnQue(meanTypeNanLocal);
-        meanTypeNanLocal = outNanQueue_.DeQue<T_MEAN>();
+        outQueueMean_.EnQue(meanLocal);
+        outQueueVariance_.EnQue(varianceLocal);
+        meanLocal = outQueueMean_.DeQue<T_MEAN>();
+        varianceLocal = outQueueVariance_.DeQue<T_MEAN>();
 
         for (uint64_t i = 0; i < coreLoopsNum_; i++) {
             uint64_t perLoopElements = (i == (coreLoopsNum_ - 1)) ? perCoreLastLoopElements_ : perCorePerLoopElements_;
-            CopyOut(i, perLoopElements, meanTypeNanLocal);
+            CopyOut(i, perLoopElements, meanLocal, varianceLocal);
         }
-        outNanQueue_.FreeTensor(meanTypeNanLocal);
+        outQueueMean_.FreeTensor(meanLocal);
+        outQueueVariance_.FreeTensor(varianceLocal);
     }
 
 private:
-    __aicore__ inline void CopyOut(uint64_t process, uint64_t curLoopElements,
-                                   LocalTensor<T_MEAN>& runningMeanTypeNanLocal)
+    __aicore__ inline void CopyOut(uint64_t process, uint64_t curLoopElements, LocalTensor<T_MEAN>& meanLocal,
+                                   LocalTensor<T_MEAN>& varianceLocal)
     {
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = 1;
         copyInParams.blockLen = curLoopElements * sizeof(T_MEAN);
         copyInParams.srcStride = 0;
         copyInParams.dstStride = 0;
-        DataCopyPad(meanGm_[process * this->perCorePerLoopElements_], runningMeanTypeNanLocal, copyInParams);
-        DataCopyPad(varianceGm_[process * this->perCorePerLoopElements_], runningMeanTypeNanLocal, copyInParams);
+        DataCopyPad(meanGm_[process * this->perCorePerLoopElements_], meanLocal, copyInParams);
+        DataCopyPad(varianceGm_[process * this->perCorePerLoopElements_], varianceLocal, copyInParams);
     }
 
     // Constants
@@ -106,7 +115,8 @@ private:
     GlobalTensor<T_MEAN> varianceGm_;
 
     // TQue
-    TQue<QuePosition::VECOUT, 1> outNanQueue_;
+    TQue<QuePosition::VECOUT, 1> outQueueMean_;
+    TQue<QuePosition::VECOUT, 1> outQueueVariance_;
 
     // Variable
     uint64_t usedCoreNum_{0};
