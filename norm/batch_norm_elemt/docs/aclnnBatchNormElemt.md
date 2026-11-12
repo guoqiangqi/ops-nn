@@ -27,21 +27,38 @@
 
 - 计算公式：
 
-  $$
-  y = \frac{(x-E[x])}{\sqrt{Var(x)+ eps}} * weight + bias
-  $$
+  <!-- npu="950" id7 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
 
-  标准差与方差的关系如下:
+    $$
+    y = (x-E[x]) * invstd * weight + bias
+    $$
 
-  $$
-  \frac{1}{S} = \frac{1}{\sqrt{Var(x) + eps}}
-  $$
+    其中：
 
-  其中：
+    - E[x]表示x的均值。
+    - invstd表示x的标准差倒数，直接作为乘子参与计算（语义上对应 \frac{1}{\sqrt{Var(x)+eps}}）。
+    - eps为兼容保留参数，不参与计算（历史实现将eps参与方差反解，在eps为大值、NaN或±inf时存在数值风险）。
+  <!-- end id7 -->
+  <!-- npu="A3,910b,910" id8 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：
 
-  - E[x]表示x的均值。
-  - Var(x)表示x的方差。
-  - S表示x的标准差。
+    $$
+    y = \frac{(x-E[x])}{\sqrt{Var(x)+ eps}} * weight + bias
+    $$
+
+    标准差与方差的关系如下:
+
+    $$
+    \frac{1}{S} = \frac{1}{\sqrt{Var(x) + eps}}
+    $$
+
+    其中：
+
+    - E[x]表示x的均值。
+    - Var(x)表示x的方差。
+    - S表示x的标准差。
+  <!-- end id8 -->
 
 ## 函数原型
 
@@ -137,8 +154,8 @@ aclnnStatus aclnnBatchNormElemt(
     <tr>
       <td>invstd（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入数据标准差倒数，对应公式中的`Var(x) + eps`开平方的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>支持元素值均大于0的场景。</li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td>表示输入数据标准差倒数，参与计算（见计算公式）。</td>
+      <td><ul><li>支持空Tensor。</li><li>支持元素值均大于0的场景（Ascend 950PR&950DT系列产品上元素值可为负，负值按符号语义参与计算）。</li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -147,7 +164,7 @@ aclnnStatus aclnnBatchNormElemt(
     <tr>
       <td>eps（double）</td>
       <td>输入</td>
-      <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`eps`。</td>
+      <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`eps`。（Ascend 950PR&950DT系列产品上为兼容保留参数，不参与计算。）</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -187,9 +204,9 @@ aclnnStatus aclnnBatchNormElemt(
   </tbody>
   </table>
 
-  <!-- npu="910" id7 -->
+  <!-- npu="910" id9 -->
   - <term>Atlas训练系列产品</term>：参数`input`、`weight`、`bias`、`mean`、`invstd`、`output`的数据类型不支持BFLOAT16。
-  <!-- end id7 -->
+  <!-- end id9 -->
 
 - **返回值**
 
@@ -293,12 +310,12 @@ aclnnStatus aclnnBatchNormElemt(
 
 - 确定性计算：
 
-  <!-- npu="A3,910b,910" id8 -->
+  <!-- npu="A3,910b,910" id10 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnBatchNormElemt默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
-  <!-- end id8 -->
-  <!-- npu="950" id9 -->
+  <!-- end id10 -->
+  <!-- npu="950" id11 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnBatchNormElemt默认确定性实现。
-  <!-- end id9 -->
+  <!-- end id11 -->
 
 ## 调用示例
 
