@@ -44,7 +44,18 @@ public:
 protected:
     bool IsCapable() override;
 
+    ge::graphStatus DoOpTiling() override;
+
+    ge::graphStatus AdjustOpTiling() override;
+
     uint64_t GetTilingKey() const override;
+
+    std::vector<size_t> GetWorkspaceSize() const override;
+
+private:
+    bool CanUseMixStreamK() const;
+
+    bool useMixStreamK_{false};
 };
 } // namespace fused_matmul
 } // namespace optiling

@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <ATen/ops/empty.h>
 #include <torch/extension.h>
 
 #include <algorithm>
@@ -99,7 +100,8 @@ at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::op
 
     auto outputOptions = fusedOpType == c10::string_view("16cast32") ? x.options().dtype(at::kFloat) : x.options();
     auto outputShape = InferOutputShape(x, x2);
-    at::Tensor y = at_npu::native::OpPreparation::apply_tensor_without_format(outputShape, outputOptions);
+    // Avoid depending on torch_npu's private allocator ABI.
+    at::Tensor y = at::empty(outputShape, outputOptions);
     std::string fusedOpTypeString(fusedOpType.data(), fusedOpType.size());
     int8_t aclCubeMathType = static_cast<int8_t>(cubeMathType);
     if (NeedFusedAddMulHighPrecision(x, x2, x3, fusedOpType)) {

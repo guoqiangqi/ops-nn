@@ -45,6 +45,7 @@ bool FusedMatMulBatchAswAL1FullLoadBasicTiling::IsCapable()
     if (opType != "relu" && opType != "add" && opType != "mul") {
         return false;
     }
+
     return BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable();
 }
 

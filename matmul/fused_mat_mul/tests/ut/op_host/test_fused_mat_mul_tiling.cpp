@@ -20,6 +20,7 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
+#include "matmul/fused_mat_mul/op_host/op_tiling/arch35/fused_mat_mul_builtin_tiling_strategy.h"
 #include "matmul/fused_mat_mul/op_kernel/arch35/fused_mat_mul_tiling_data.h"
 
 using namespace std;
@@ -260,6 +261,35 @@ static void TestOneParamCase(const TilingTestParam& param)
 
 TEST_P(FusedMatMulTilingRuntime, general_cases) { TestOneParamCase(GetParam()); }
 
+// This exercises the helper only; the current ASWT strategies do not call it.
+TEST(FusedMatMulTilingStrategy, stream_k_mix_yield_requires_single_batch)
+{
+    optiling::matmul_v3_advanced::MatMulV3Args args{};
+    optiling::matmul_v3_advanced::MatMulV3BatchInfo batchInfo{};
+    args.mValue = 256UL;
+    args.nValue = 256UL;
+    args.kValue = 8192UL;
+    args.aDtypeSize = 2UL;
+    EXPECT_FALSE(optiling::fused_matmul::ShouldYieldToStreamKMix(args, 32UL));
+
+    args.batchInfo = &batchInfo;
+    EXPECT_TRUE(optiling::fused_matmul::ShouldYieldToStreamKMix(args, 32UL));
+    batchInfo.batchC = 32UL;
+    EXPECT_FALSE(optiling::fused_matmul::ShouldYieldToStreamKMix(args, 32UL));
+
+    batchInfo.batchC = 1UL;
+    args.mValue = 512UL;
+    args.nValue = 10240UL;
+    args.kValue = 4096UL;
+    // DPSK: 80 MN tiles leave a remainder of 16 on 32 AICs.
+    EXPECT_TRUE(optiling::fused_matmul::ShouldYieldToStreamKMix(args, 32UL));
+
+    args.nValue = 8192UL;
+    // Pure DP: 64 MN tiles leave no remainder on 32 AICs.
+    EXPECT_FALSE(optiling::fused_matmul::ShouldYieldToStreamKMix(args, 32UL));
+}
+
+// basic_test00 and basic_02 retain upstream tiling expectations pending runtime confirmation.
 static TilingTestParam dav3510_cases_params[] = {
     {"FusedMatMul_basic_test00",
      "FusedMatMul",
@@ -290,6 +320,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      0,
      32,
+     // Single-matrix Add/Mul keeps the inherited Basic Stream-K path (Tensor-level key).
      35651618UL,
      "32 4096 1280 8192 256 256 128 256 256 64 8192 2 1 1 1 0 0 16843264 0 256 1 8192 0 8192 1025 "},
     {"FusedMatMul_dav3510_basic_01",
@@ -352,6 +383,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      0,
      32,
+     // Single-matrix Add/Mul keeps the inherited Basic Stream-K path, same as case 0.
      18874402UL,
      "32 4096 1280 8192 256 256 128 256 256 64 8192 2 1 1 1 0 0 16843264 0 256 1 8192 0 8192 1025 "},
     {"FusedMatMul_dav3510_basic_03",
@@ -3469,6 +3501,50 @@ static TilingTestParam dav3510_cases_params[] = {
      {},
      1},
 };
+
+TEST(FusedMatMulBatchStreamKWorkspace, AddAndMulReserveFixedSlotsAndSystemPrefix)
+{
+    const TilingTestParam* baseParam = nullptr;
+    for (const auto& param : dav3510_cases_params) {
+        if (param.case_name == "FusedMatMul_dav3510_bmm_streamk_relu") {
+            baseParam = &param;
+            break;
+        }
+    }
+    ASSERT_NE(baseParam, nullptr);
+
+    const std::initializer_list<int64_t> abShape{2, 256, 4096};
+    const std::initializer_list<int64_t> bShape{2, 4096, 256};
+    const std::initializer_list<int64_t> yShape{2, 256, 256};
+    for (const auto dtype : {ge::DT_BF16, ge::DT_FLOAT16}) {
+        for (const auto* fusedOpType : {"add", "mul"}) {
+            SCOPED_TRACE(testing::Message() << "dtype=" << dtype << ", fused_op_type=" << fusedOpType);
+            TilingTestParam param = *baseParam;
+            param.fused_op_type = fusedOpType;
+            param.trans_a = false;
+            param.trans_b = false;
+            param.has_bias = false;
+            param.x1_shape = abShape;
+            param.x1_orishape = abShape;
+            param.x2_shape = bShape;
+            param.x2_orishape = bShape;
+            param.y_shape = yShape;
+            param.y_orishape = yShape;
+            param.x3_shape = yShape;
+            param.x3_orishape = yShape;
+            param.input_dtype = dtype;
+            param.y_dtype = dtype;
+            param.bias_dtype = dtype;
+            param.expected_status = ge::GRAPH_SUCCESS;
+            param.tiling_data.clear();
+            param.block_dim = 32;
+            param.tiling_key = param.fused_op_type == "add" ? 16782337UL : 33559553UL;
+            // Fixed 256x256 FP32 slots per AIC plus the 20 MiB RPC system workspace.
+            param.workspace_size = 29360128UL;
+            TestOneParamCase(param);
+        }
+    }
+}
 
 INSTANTIATE_TEST_CASE_P(FusedMatMulDav3510, FusedMatMulTilingRuntime, testing::ValuesIn(dav3510_cases_params));
 
