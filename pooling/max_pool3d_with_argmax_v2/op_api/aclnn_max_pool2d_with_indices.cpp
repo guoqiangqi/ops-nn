@@ -113,8 +113,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out, const a
     const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListByNpuArch(isMask, isMask2ND);
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for npu arch %d is not implemented",
-                static_cast<int32_t>(curArch));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for npu arch %d is not implemented", static_cast<int32_t>(curArch));
         return false;
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
