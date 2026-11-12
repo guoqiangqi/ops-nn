@@ -127,7 +127,7 @@ void CheckResources(const PerGroupCase& param, const DequantBmm::QuantBatchMatmu
         EXPECT_LE(mm.baseN, 256U);
     }
     const uint64_t columnUbSize = (param.bias ? 6UL * mm.baseN : 0UL) +
-                                  (fp32Scale ? 2UL * (mm.baseN + 64UL) * sizeof(float) : 0UL);
+                                  (fp32Scale ? 2UL * (mm.baseN + 64UL) * sizeof(float) + 256UL : 0UL);
     EXPECT_LE(ubFactor * tileElements + columnUbSize, UB_BYTES);
     EXPECT_LE(static_cast<uint64_t>(mm.baseM) * mm.baseK * 2UL, L0AB_BYTES);
     EXPECT_LE(static_cast<uint64_t>(mm.baseN) * mm.baseK / pack * 2UL, L0AB_BYTES);
