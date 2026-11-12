@@ -84,11 +84,13 @@ if _TORCHAIR_AVAILABLE:
         IrDef("TransposeQuantBatchMatMul")
         .input(
             "x1",
-            "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_HIFLOAT8, DT_HIFLOAT4",
+            "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_HIFLOAT8"
+            + _HIFLOAT4_IR,
         )
         .input(
             "x2",
-            "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_HIFLOAT8, DT_HIFLOAT4",
+            "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_HIFLOAT8"
+            + _HIFLOAT4_IR,
         )
         .optional_input("bias", "DT_FLOAT, DT_FLOAT16, DT_BF16")
         .optional_input(
