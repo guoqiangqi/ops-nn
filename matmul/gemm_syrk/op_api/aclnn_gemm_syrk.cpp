@@ -182,9 +182,8 @@ static aclnnStatus CheckShape(const GemmSyrkParams& params)
 static aclnnStatus CheckFillMode(const GemmSyrkParams& params)
 {
     const char* fillMode = params.fillMode == nullptr ? "full" : params.fillMode;
-    if (strcmp(fillMode, "full") != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "fillMode only supports \"full\" currently, \"up\"/\"low\" are not implemented, got %s.", fillMode);
+    if (strcmp(fillMode, "full") != 0 && strcmp(fillMode, "up") != 0 && strcmp(fillMode, "low") != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fillMode must be one of \"full\"/\"up\"/\"low\", got %s.", fillMode);
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -240,6 +239,15 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
     CHECK_RET(cContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (k == 0 || alphaValue == 0.0F) {
+        const char* fillMode = params.fillMode == nullptr ? "full" : params.fillMode;
+        if (strcmp(fillMode, "full") != 0) {
+            // The degenerate path (C = beta * C elementwise / all zeros) writes
+            // the complete tensor, which would clobber the triangle that
+            // fill_mode "up"/"low" promises to leave untouched.
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "k == 0 or alpha == 0 is only supported with fillMode \"full\", got fillMode %s.", fillMode);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
         // A @ A^T is the m x m zero matrix: C = beta * C in place.
         if (betaValue != 0.0F) {
             auto scaled = l0op::Muls(cContig, betaValue, executor);
