@@ -174,41 +174,26 @@ void CheckExecutionAttributes(const std::string& name, ge::DataType dtype)
     EXPECT_EQ(pass.RunGraph(graph), ge::GRAPH_NOT_CHANGED);
 }
 
-void CheckRestoreAttributes(const Case& c)
+void CheckKeepdimsAttributes(const Case& c)
 {
     auto graph = Build(c);
     ASSERT_NE(graph, nullptr);
     bool changed = false;
     for (auto node : graph->GetAllNodes()) {
         const auto type = Type(node);
-        if (type == "Reshape" && c.name == "restore_guard_partial_reshape") {
-            int64_t axis = 1;
-            ASSERT_EQ(node.SetAttr("axis", axis), ge::GRAPH_SUCCESS);
-        } else if (type == "Reshape" && c.name == "restore_guard_num_axes") {
-            int64_t numAxes = 1;
-            ASSERT_EQ(node.SetAttr("num_axes", numAxes), ge::GRAPH_SUCCESS);
-        } else if (type == "Reshape" || type == "ExpandDims") {
-            auto source = node.GetInDataNodesAndPortIndexs(1).first;
-            ASSERT_NE(source, nullptr);
-            ge::Tensor value;
-            ASSERT_EQ(source->GetAttr("value", value), ge::GRAPH_SUCCESS);
-            Dims bad = type == "ExpandDims" ? Dims{0} : Dims{1, 2};
-            if (c.name == "restore_guard_two_inferred")
-                bad = {-1, -1};
-            ge::Tensor replacement(value.GetTensorDesc(), reinterpret_cast<const uint8_t*>(bad.data()),
-                                   bad.size() * sizeof(int64_t));
-            ASSERT_EQ(source->SetAttr("value", replacement), ge::GRAPH_SUCCESS);
-        } else if (type == "Unsqueeze" || type == "UnsqueezeV2") {
-            Dims bad{0};
-            ASSERT_EQ(node.SetAttr(type == "Unsqueeze" ? "axes" : "axis", bad), ge::GRAPH_SUCCESS);
-        } else {
+        if (type != "ReduceMean" && type != "ReduceSum" && type != "ReduceMeanD" && type != "ReduceSumD")
             continue;
+        if (c.name.find("wrong_type") != std::string::npos) {
+            int64_t value = 1;
+            ASSERT_EQ(node.SetAttr("keep_dims", value), ge::GRAPH_SUCCESS);
+        } else {
+            bool value = false;
+            ASSERT_EQ(node.SetAttr("keep_dims", value), ge::GRAPH_SUCCESS);
         }
         changed = true;
     }
     ASSERT_TRUE(changed);
-    // Descriptors still look like keepdims. The pass must also prove the actual
-    // operator attributes/constant arguments, without changing a rejected graph.
+    // Keep the original descriptors: shape alone must not bypass the attribute.
     const auto before = Snapshot(*graph);
     ops::RmsNormFusionPass pass;
     EXPECT_EQ(pass.RunGraph(graph), ge::GRAPH_NOT_CHANGED);
@@ -218,8 +203,8 @@ void CheckRestoreAttributes(const Case& c)
 TEST_P(RmsNormFusionPassTest, Contract)
 {
     const auto& c = GetParam();
-    if (c.name.rfind("restore_guard_", 0) == 0) {
-        CheckRestoreAttributes(c);
+    if (c.name.rfind("keepdims_attr_", 0) == 0) {
+        CheckKeepdimsAttributes(c);
         return;
     }
     if (c.name.rfind("stream_", 0) == 0) {
@@ -306,6 +291,7 @@ std::vector<Case> Cases()
             c.name = "restore" + std::to_string(restore) + (atRoot ? "root" : "mean");
             c.restore = restore;
             c.restoreAtRoot = atRoot;
+            c.valid = false;
             cases.push_back(c);
         }
     }
@@ -341,14 +327,20 @@ std::vector<Case> Cases()
     add("gamma_leading_one", [](Case& c) { c.gamma = {1, 64}; });
     add("dynamic_prefix", [](Case& c) { c.dims = {-1, 64}; });
     add("positive_axis", [](Case& c) { c.axes = {1}; });
-    add("scalar_reduction", [](Case& c) {
-        c.dims = {64};
-        c.keep = false;
-    });
-    add("provable_no_restore", [](Case& c) {
-        c.dims = {1, 64};
-        c.keep = false;
-    });
+    add(
+        "scalar_reduction",
+        [](Case& c) {
+            c.dims = {64};
+            c.keep = false;
+        },
+        false);
+    add(
+        "provable_no_restore",
+        [](Case& c) {
+            c.dims = {1, 64};
+            c.keep = false;
+        },
+        false);
     add("shared_constant", [](Case& c) { c.sharedConstant = true; });
     add("epsilon_ones", [](Case& c) { c.epsilonShape = {1, 1}; });
     add("zero_epsilon", [](Case& c) { c.eps = 0; });
@@ -429,15 +421,96 @@ std::vector<Case> Cases()
             c.wrongNormalizedType = true;
         },
         false);
-    for (const auto& name : {"partial_reshape", "num_axes", "reshape_target", "two_inferred"})
-        add(std::string("restore_guard_") + name, [](Case& c) { c.restore = 1; }, false);
-    for (int restore = 2; restore <= 4; ++restore)
-        add("restore_guard_axes_" + std::to_string(restore), [=](Case& c) { c.restore = restore; }, false);
+    for (int mean = 0; mean < 3; ++mean)
+        for (const auto* attr : {"false", "wrong_type"})
+            add(
+                "keepdims_attr_" + std::string(attr) + "_mean" + std::to_string(mean), [=](Case& c) { c.mean = mean; },
+                false);
+    // JD uses a shared FP32 Cast, Pow(2), ReduceMean, Add and R3/R5 RealDiv.
+    // A single row makes keep_dims=false broadcast correctly, yet it must reject.
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16})
+        for (int root : {2, 4})
+            for (int gammaSwap : {0, 8})
+                for (int normalizeSwap : {0, 4}) {
+                    if (root == 4 && normalizeSwap != 0)
+                        continue;
+                    for (bool keep : {true, false})
+                        add(
+                            "jd_r" + std::to_string(root + 1) + "_d" + std::to_string(dtype) + "_s" +
+                                std::to_string(gammaSwap + normalizeSwap) + (keep ? "_keep" : "_no_keep"),
+                            [=](Case& c) {
+                                c.dtype = dtype;
+                                c.dims = {1, 64};
+                                c.square = 2;
+                                c.root = root;
+                                c.casts = 1;
+                                c.realDiv = true;
+                                c.swaps = gammaSwap + normalizeSwap;
+                                c.keep = keep;
+                                c.inferSource = true;
+                            },
+                            keep);
+                }
+    // Guard the complete root/epsilon grammar, both shared and split input
+    // Casts. Positive BF16 controls prevent a blanket low-dtype rejection.
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16})
+        for (int casts : {1, 2})
+            for (int root = 0; root < 6; ++root)
+                for (int epsilon = 0; epsilon < 3; ++epsilon)
+                    for (int nonzero : {0, 1})
+                        add(
+                            "precision_guard_d" + std::to_string(dtype) + "c" + std::to_string(casts) + "r" +
+                                std::to_string(root) + "e" + std::to_string(epsilon) + "p" + std::to_string(nonzero),
+                            [=](Case& c) {
+                                c.dtype = dtype;
+                                c.casts = casts;
+                                c.root = root;
+                                c.epsilon = epsilon;
+                                c.eps = nonzero ? 1e-5F : 0.0F;
+                                c.realDiv = true;
+                                c.inferSource = true;
+                            },
+                            dtype == ge::DT_BF16 && nonzero != 0);
+    // Epsilon=0 is unsafe beyond BF16 output: cover retained T0/T3 paths too.
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+        for (int root = 0; root < 6; ++root)
+            for (int epsilon = 0; epsilon < 3; ++epsilon)
+                for (int nonzero : {0, 1})
+                    add(
+                        "zero_epsilon_guard_d" + std::to_string(dtype) + "r" + std::to_string(root) + "e" +
+                            std::to_string(epsilon) + "p" + std::to_string(nonzero),
+                        [=](Case& c) {
+                            c.dtype = dtype;
+                            c.casts = dtype == ge::DT_FLOAT ? 0 : 3;
+                            c.root = root;
+                            c.epsilon = epsilon;
+                            c.eps = nonzero ? 1e-5F : -0.0F;
+                            c.realDiv = true;
+                            c.inferSource = true;
+                        },
+                        nonzero != 0);
+    for (int casts : {1, 2})
+        for (int root : {2, 4})
+            for (int swaps : {0, 4, 8, 12}) {
+                if (root == 4 && (swaps & 4) != 0)
+                    continue;
+                add("fp32_identity_c" + std::to_string(casts) + "r" + std::to_string(root) + "s" +
+                        std::to_string(swaps),
+                    [=](Case& c) {
+                        c.casts = casts;
+                        c.square = 2;
+                        c.root = root;
+                        c.swaps = swaps;
+                        c.realDiv = true;
+                        c.inferSource = true;
+                    });
+            }
     auto extended = ExtendedUtCases();
     for (auto& c : extended) {
         c.name = "extended_" + c.name;
         cases.push_back(std::move(c));
     }
+    ApplyKnownPrecisionRestrictions(cases);
     return cases;
 }
 INSTANTIATE_TEST_SUITE_P(Variants, RmsNormFusionPassTest, testing::ValuesIn(Cases()),

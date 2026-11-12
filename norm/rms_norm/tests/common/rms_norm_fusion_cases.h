@@ -12,6 +12,17 @@
 #include "rms_norm_fusion_graph_builder.h"
 
 namespace rms_norm_test {
+inline void ApplyKnownPrecisionRestrictions(std::vector<Case>& cases)
+{
+    for (auto& c : cases) {
+        const bool roundBeforeGamma = c.casts == 1 || c.casts == 2;
+        if ((roundBeforeGamma && c.dtype == ge::DT_FLOAT16) || c.eps == 0.0F) {
+            c.valid = false;
+            c.coverage = "unsupported_precision/rejected/" + c.coverage;
+        }
+    }
+}
+
 inline std::vector<Case> ExtendedCases()
 {
     std::vector<Case> cases;
@@ -441,8 +452,8 @@ inline std::vector<Case> ExtendedCases()
             }
         }
     }
-    // K1 must preserve symbolic prefix dimensions through every restore step,
-    // including chains split across scalar epsilon/root operations.
+    // Keep former K1 chains as rejection regressions, including valid dynamic
+    // graphs with restoration split across scalar epsilon/root operations.
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
         for (int casts = dtype == ge::DT_FLOAT ? 0 : 1; casts <= (dtype == ge::DT_FLOAT ? 0 : 3); ++casts) {
             const std::string mode = "d" + std::to_string(dtype) + "c" + std::to_string(casts);
@@ -488,6 +499,12 @@ inline std::vector<Case> ExtendedCases()
         }
     }
     for (auto& c : cases) {
+        // The builder uses keep_dims=false for every restoration fixture.
+        // K1/K2 are outside the supported scope even if broadcasting is valid.
+        if (c.restore != 0 || !c.keep) {
+            c.valid = false;
+            c.coverage = "keep_dims=false/rejected/" + c.coverage;
+        }
         if ((c.dtype == ge::DT_FLOAT16 || c.dtype == ge::DT_BF16) && c.casts == 0)
             c.valid = false;
     }
@@ -571,6 +588,7 @@ inline std::vector<Case> ExtendedCases()
                 c.restore = restore;
             });
     }
+    ApplyKnownPrecisionRestrictions(cases);
     return cases;
 }
 

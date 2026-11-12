@@ -85,7 +85,6 @@ struct Match {
     Edge reduction;
     Edge scale;
     std::map<std::string, ge::GNode> nodes;
-    std::vector<Edge> restores;
     std::vector<Edge> moments;
     Dims axes;
     Dims gammaShape;
@@ -192,37 +191,8 @@ bool Integers(const Edge& edge, Dims& values, Match& match)
     return true;
 }
 
-bool StripRestore(Edge& edge, Match& match)
-{
-    std::set<std::string> visited;
-    while (true) {
-        const bool tensorAxes = Is(edge, "Reshape", 2) || Is(edge, "ExpandDims", 2);
-        const bool attributeAxes = Is(edge, "Unsqueeze", 1) || Is(edge, "UnsqueezeV2", 1);
-        if (!tensorAxes && !attributeAxes) {
-            return true;
-        }
-        if (!visited.insert(Name(*edge.first)).second) {
-            return false;
-        }
-        Dims axes;
-        if (tensorAxes ? !Integers(Input(edge, 1), axes, match) :
-                         edge.first->GetAttr(Is(edge, "UnsqueezeV2", 1) ? "axis" : "axes", axes) != ge::GRAPH_SUCCESS ||
-                             axes.empty()) {
-            return false;
-        }
-        match.restores.push_back(edge);
-        if (!match.Add(edge)) {
-            return false;
-        }
-        edge = Input(edge);
-    }
-}
-
 bool Root(Edge edge, bool inverse, Edge& stable, Match& match)
 {
-    if (!StripRestore(edge, match)) {
-        return false;
-    }
     match.moments.push_back(edge);
     if ((inverse && Is(edge, "Rsqrt", 1)) || (!inverse && Is(edge, "Sqrt", 1))) {
         stable = Input(edge);
@@ -243,9 +213,6 @@ bool Root(Edge edge, bool inverse, Edge& stable, Match& match)
 
 bool Epsilon(Edge edge, Edge& mean, Match& match)
 {
-    if (!StripRestore(edge, match)) {
-        return false;
-    }
     match.moments.push_back(edge);
     if (Is(edge, "Adds", 1)) {
         mean = Input(edge);
@@ -273,9 +240,6 @@ bool Epsilon(Edge edge, Edge& mean, Match& match)
 
 bool Mean(Edge edge, Edge& square, Match& match)
 {
-    if (!StripRestore(edge, match)) {
-        return false;
-    }
     match.moments.push_back(edge);
     const bool div = Is(edge, "Div", 2) || Is(edge, "RealDiv", 2);
     if (div || Is(edge, "Mul", 2)) {
@@ -292,15 +256,24 @@ bool Mean(Edge edge, Edge& square, Match& match)
                 break;
             }
         }
-        if (!found || !StripRestore(edge, match)) {
+        if (!found) {
             return false;
         }
         match.moments.push_back(edge);
     }
     const bool attrAxes = Is(edge, match.sum ? "ReduceSumD" : "ReduceMeanD", 1);
     const bool inputAxes = Is(edge, match.sum ? "ReduceSum" : "ReduceMean", 2);
-    if ((!attrAxes && !inputAxes) || (attrAxes ? edge.first->GetAttr("axes", match.axes) != ge::GRAPH_SUCCESS :
-                                                 !Integers(Input(edge, 1), match.axes, match))) {
+    if (!attrAxes && !inputAxes) {
+        return false;
+    }
+    // Only keep_dims=true is supported, including when false would broadcast.
+    bool keepdims = false;
+    if (edge.first->GetAttr("keep_dims", keepdims) != ge::GRAPH_SUCCESS || !keepdims) {
+        OPS_LOG_D(kPassName, "skip: reduction requires keep_dims=true");
+        return false;
+    }
+    if (attrAxes ? edge.first->GetAttr("axes", match.axes) != ge::GRAPH_SUCCESS :
+                   !Integers(Input(edge, 1), match.axes, match)) {
         return false;
     }
     match.reduction = edge;
@@ -325,7 +298,8 @@ bool Lift(Edge& edge, Match& match)
     }
     ge::TensorDesc src;
     ge::TensorDesc dst;
-    if (!Describe(Input(edge), src) || !Describe(edge, dst) || !Half(src.GetDataType()) ||
+    // Low -> FP32 is exact; FP32 -> FP32 is an identity conversion.
+    if (!Describe(Input(edge), src) || !Describe(edge, dst) || !Floating(src.GetDataType()) ||
         dst.GetDataType() != ge::DT_FLOAT || src.GetShape().GetDims() != dst.GetShape().GetDims() ||
         src.GetFormat() != ge::FORMAT_ND || dst.GetFormat() != ge::FORMAT_ND) {
         return false;
@@ -371,90 +345,6 @@ bool SameDesc(const ge::TensorDesc& a, const ge::TensorDesc& b)
 {
     return a.GetShape().GetDims() == b.GetShape().GetDims() && a.GetDataType() == b.GetDataType() &&
            a.GetFormat() == b.GetFormat();
-}
-
-bool BroadcastScale(const Dims& actual, const Dims& expected)
-{
-    if (actual.size() > expected.size()) {
-        return false;
-    }
-    Dims padded(expected.size() - actual.size(), 1);
-    padded.insert(padded.end(), actual.begin(), actual.end());
-    // Unknown dimensions cannot prove equality after a right-alignment shift.
-    return padded == expected;
-}
-
-// Restoring keepdims may take several nodes. Each intermediate keeps the exact
-// non-reduced prefix and contains only trailing singleton reduction dimensions.
-bool PartialKeepdims(const Dims& shape, const Dims& prefix, size_t rank)
-{
-    return shape.size() >= prefix.size() && shape.size() <= rank &&
-           std::equal(prefix.begin(), prefix.end(), shape.begin()) &&
-           std::all_of(shape.begin() + prefix.size(), shape.end(), [](int64_t dim) { return dim == 1; });
-}
-
-bool RestoreShape(const Edge& restore, const Dims& prefix, size_t rank, Match& match)
-{
-    ge::TensorDesc input;
-    ge::TensorDesc output;
-    if (!Describe(Input(restore), input) || !Describe(restore, output) || input.GetDataType() != output.GetDataType() ||
-        input.GetFormat() != output.GetFormat()) {
-        return false;
-    }
-    const auto before = input.GetShape().GetDims();
-    const auto after = output.GetShape().GetDims();
-    if (!PartialKeepdims(before, prefix, rank) || !PartialKeepdims(after, prefix, rank)) {
-        return false;
-    }
-    Dims values;
-    if (Is(restore, "Reshape", 2)) {
-        int64_t axis = 0;
-        int64_t numAxes = -1;
-        if ((restore.first->HasAttr("axis") && restore.first->GetAttr("axis", axis) != ge::GRAPH_SUCCESS) ||
-            (restore.first->HasAttr("num_axes") && restore.first->GetAttr("num_axes", numAxes) != ge::GRAPH_SUCCESS) ||
-            axis != 0 || numAxes != -1 || !Integers(Input(restore, 1), values, match) ||
-            values.size() != after.size()) {
-            return false;
-        }
-        size_t inferred = 0;
-        for (size_t i = 0; i < values.size(); ++i) {
-            if (values[i] == -1) {
-                ++inferred;
-            } else if (values[i] <= 0 || values[i] != after[i]) {
-                return false;
-            }
-        }
-        // Singleton-only reshaping preserves element count symbolically. One
-        // inferred dimension is unambiguous even when the prefix is dynamic.
-        return inferred <= 1;
-    }
-    if (Is(restore, "ExpandDims", 2) ?
-            (!Integers(Input(restore, 1), values, match) || values.size() != 1) :
-            (restore.first->GetAttr(Is(restore, "UnsqueezeV2", 1) ? "axis" : "axes", values) != ge::GRAPH_SUCCESS ||
-             values.empty())) {
-        return false;
-    }
-    if (before.size() + values.size() != after.size()) {
-        return false;
-    }
-    const auto outputRank = static_cast<int64_t>(after.size());
-    for (auto& axis : values) {
-        if (axis < -outputRank || axis >= outputRank) {
-            return false;
-        }
-        if (axis < 0) {
-            axis += outputRank;
-        }
-    }
-    std::sort(values.begin(), values.end());
-    if (std::adjacent_find(values.begin(), values.end()) != values.end()) {
-        return false;
-    }
-    Dims expected = before;
-    for (auto axis : values) {
-        expected.insert(expected.begin() + axis, 1);
-    }
-    return expected == after;
 }
 
 bool Shapes(Match& match)
@@ -511,25 +401,14 @@ bool Shapes(Match& match)
     }
     Dims keep = dims;
     std::fill(keep.begin() + begin, keep.end(), 1);
-    Dims reduced(dims.begin(), dims.begin() + begin);
-    bool keepdims = false;
     ge::TensorDesc reductionDesc;
-    // The IR default is false; ES can omit attributes equal to their defaults.
-    (void)match.reduction.first->GetAttr("keep_dims", keepdims);
-    if (!Describe(match.reduction, reductionDesc) ||
-        reductionDesc.GetShape().GetDims() != (keepdims ? keep : reduced) ||
-        !BroadcastScale(scale.GetShape().GetDims(), keep)) {
+    if (!Describe(match.reduction, reductionDesc) || reductionDesc.GetShape().GetDims() != keep ||
+        scale.GetShape().GetDims() != keep) {
         return false;
-    }
-    for (const auto& restore : match.restores) {
-        if (!RestoreShape(restore, reduced, keep.size(), match)) {
-            return false;
-        }
     }
     for (const auto& moment : match.moments) {
         ge::TensorDesc desc;
-        if (!Describe(moment, desc) || desc.GetDataType() != match.computeType ||
-            !PartialKeepdims(desc.GetShape().GetDims(), reduced, keep.size())) {
+        if (!Describe(moment, desc) || desc.GetDataType() != match.computeType || desc.GetShape().GetDims() != keep) {
             return false;
         }
     }
@@ -689,10 +568,10 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
         ge::TensorDesc in;
         ge::TensorDesc out;
         if (!Describe(Input(normalized), in) || !Describe(normalized, out) || in.GetDataType() != ge::DT_FLOAT ||
-            !Half(out.GetDataType()) || in.GetShape().GetDims() != out.GetShape().GetDims()) {
+            !Floating(out.GetDataType()) || in.GetShape().GetDims() != out.GetShape().GetDims()) {
             return false;
         }
-        match.downcast = true;
+        match.downcast = Half(out.GetDataType());
         normalizedType = out.GetDataType();
         match.Add(normalized);
         normalized = Input(normalized);
@@ -741,6 +620,20 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
         OPS_LOG_D(kPassName, "skip: axes, gamma or precision shape contract");
         return false;
     }
+    // T2/T4 with an FP16 Cast before gamma lose a rounding point in RmsNorm.
+    // Frozen inputs exceed precision 2.0 even at [1, 4096]. Runtime values are
+    // unavailable here, so reject this dtype/layout rather than a specific shape.
+    if (match.downcast && match.fusedType == ge::DT_FLOAT16) {
+        OPS_LOG_D(kPassName, "skip: unsupported FP16 rounding before gamma");
+        return false;
+    }
+    // Zero epsilon has finite-input counterexamples in BF16 and FP32 paths:
+    // the decomposition yields +/-1 but RmsNorm yields NaN. Preserve the graph
+    // regardless of the final dtype; runtime input magnitude is not provable.
+    if (match.epsilon == 0.0F) {
+        OPS_LOG_D(kPassName, "skip: unsupported zero epsilon");
+        return false;
+    }
     if (!Closed(match) || !ExecutionCompatible(match)) {
         OPS_LOG_D(kPassName, "skip: control, shared statistics or descriptor contract");
         return false;
@@ -751,7 +644,8 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
 bool Boundary(const Match& match, int32_t gammaPort, int32_t scalePort, ge::fusion::SubgraphBoundary& boundary)
 {
     Edge normalized = Input(match.output, 1 - gammaPort);
-    if (match.downcast) {
+    // Candidate has already validated either a low Cast or an FP32 identity.
+    if (Is(normalized, "Cast", 1)) {
         normalized = Input(normalized);
     }
     const std::vector<NodeIo> ports{
