@@ -22,6 +22,7 @@
 #include "../test_quant_batch_matmul_v3_tiling.h"
 #include "../../../../op_host/mx_scale_nz_shape.h"
 #include "../../../../op_host/op_tiling/quant_batch_matmul_v3_tiling_cache_key.h"
+#include "kernel_run_context_facker.h"
 
 static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParamsDav3510 = GetParams("Dav3510");
 
@@ -71,6 +72,7 @@ namespace {
 class MixCapabilityProbe : public optiling::AdaptiveSlidingWindowMixBasicAPITiling {
 public:
     MixCapabilityProbe() : AdaptiveSlidingWindowMixBasicAPITiling(nullptr) {}
+    MixCapabilityProbe(gert::TilingContext* context) : AdaptiveSlidingWindowMixBasicAPITiling(context) {}
     using AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock;
     using AdaptiveSlidingWindowTiling::adaptiveWin_;
     using QuantBatchMatmulV3TilingBase::aicoreParams_;
@@ -509,7 +511,8 @@ TEST(QbmmMixNdCapability, OnlyNewMixRoutesUseCommonBaseBlockForLongK)
 {
     using optiling::BaseBlockCalculator;
     using optiling::BaseBlockMode;
-    MixCapabilityProbe tiling;
+    auto holder = gert::TilingContextFaker().Build();
+    MixCapabilityProbe tiling(holder.GetContext<gert::TilingContext>());
     auto& info = tiling.inputParams_;
     info = MakeNdMixInfo();
     info.opName = "QuantBatchMatmulV3";
