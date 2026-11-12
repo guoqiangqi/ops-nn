@@ -15,23 +15,23 @@
 
 namespace ge {
 /**
-* @brief Performs reduced batch normalization .
+* @brief Computes per-channel raw sums and square sums for batch normalization training.
 
 * @par Inputs:
-* x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW.
-* Indicates the input tensor, that is, the original data to be normalized.
+* x: A tensor of type float16, float32 or bfloat16 containing training activations.
+* Ascend 950PR/950DT supports NCHW rank 2-4, NHWC rank 4 and NCDHW rank 5.
+* The channel axis is 1 for NCHW/NCDHW and 3 for NHWC (zero-based).
 
 * @par Outputs:
-* @li sum: A 1D tensor of type float32 for SUM reduced "x". It represents the sum of the input tensor "x" on the C axis.
-* The shape of sum is consistent with the C axis of "x". Has the same format as "x".
-* @li square_sum: A 1D tensor of type float32 for SUMSQ reduced "x". It represents the sum of squares of the input
-tensor "x" on the C axis.
-* The shape of sum is consistent with the C axis of "x". Has the same format as "x". \n
+* @li sum: A float32 tensor of logical shape [C]. Keeps the C axis and sums "x" over all other axes.
+* Its graph descriptor has the same format as "x".
+* @li square_sum: A float32 tensor of logical shape [C]. Keeps the C axis and sums the squares of "x"
+* over all other axes. Its graph descriptor has the same format as "x".
 
 * @attention Constraints:
-* This operator is a BatchNorm fusion operator for updating the moving
-* averages for training.
-* This operator is used in conjunction with BNTrainingReduce.
+* Squaring and accumulation use float32. This operator produces raw statistics for BNTrainingUpdate;
+* it does not compute normalized outputs or update moving averages itself.
+* The ACLNN entry aclnnBatchNormReduce has a separate contract: NCHW rank 4 input and two ND [C] outputs.
 */
 #ifndef OPS_PROTO_DEF_BNTRAININGREDUCE
 #define OPS_PROTO_DEF_BNTRAININGREDUCE
