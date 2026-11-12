@@ -79,9 +79,34 @@ static __aicore__ inline void PreComputeKParamsChunk(Intf* self, uint64_t curInn
     const uint32_t tailCoutSizeB = DivHkWk<Intf>(self, (self->ctx.stepKbTail - 1) * baseK + tailK);
     const uint64_t tailBoundaryB = self->ctx.kIterStepKbTail;
 
+    // --- coutIdx 除法增量化: DivHkWk(i*baseK) 的操作数每项推进 baseK(等差),
+    // 除数块内恒定(DivHkWk 内部: NO_SPLIT 取 singleShapeHWk_, KS 取
+    // splitHkWkList_[splitIndex_], 均带 >1 守卫)。商每项固定加 quotStep、
+    // 余数累加 remStep 后至多一次进位, 表项内的重复软件除法全部消除;
+    // 每分块头做一次除法取起点商/余。除数<=1 时 divisor=1, 与 DivHkWk
+    // 的 return-a 原样语义一致(quotStep=baseK, remStep=0, 无进位)。 ---
+    uint32_t divWk = self->ctx.singleShapeHWk_;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
+        divWk = self->ctx.splitHkWkList_[self->ctx.splitIndex_];
+    }
+    const uint32_t divisor = (divWk > 1) ? divWk : 1;
+    const uint32_t quotStep = baseK / divisor;
+    const uint32_t remStep = baseK % divisor;
+    // 与原调用点一致的 u32 截断语义: DivHkWk 形参为 uint32_t
+    const uint32_t kAbs0 = static_cast<uint32_t>(startIdx) * baseK;
+    uint32_t coutIdx = kAbs0 / divisor;
+    uint32_t rem = kAbs0 % divisor;
+
     for (uint32_t j = 0; j < chunkSize; j++) {
         const uint64_t i = startIdx + j;
-        const uint32_t coutIdx = DivHkWk<Intf>(self, i * baseK);
+        if (j > 0) {
+            rem += remStep;
+            coutIdx += quotStep;
+            if (rem >= divisor) {
+                rem -= divisor;
+                ++coutIdx;
+            }
+        }
         if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
             kp[j].srcAOff = srcAOff0 + static_cast<uint64_t>(coutIdx) * self->ctx.doHoWo_;
         } else {
