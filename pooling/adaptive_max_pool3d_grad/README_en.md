@@ -53,7 +53,7 @@ English | [简体中文](./README.md)
       <td>argmax</td>
       <td>Input</td>
       <td>Input parameter for the AdaptiveMaxPool3DGrad computation. It denotes the index positions of the maximum elements in the forward input. The data format and shape are consistent with those of input parameter `grad`.</td>
-      <td>INT32</td>
+      <td>INT32 (Atlas A3/A2 products); INT32, INT64 (Ascend 950PR&amp;950DT products)</td>
       <td>NCDHW</td>
     </tr>
     <tr>
