@@ -498,9 +498,13 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::InitBufferCommon(
     convOps->outputGm.SetGlobalBuffer(
         reinterpret_cast<__gm__ typename CONV::OUTPUT_T*>(y + outputStartAddr * sizeof(typename CONV::OUTPUT_T)));
     if constexpr (CONV::IS_WEIGHT_5HD) {
-        convOps->weight5HDRootGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(workspace));
-        convOps->weight5HDGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(
-            workspace + weight5HDStartAddr * sizeof(typename CONV::WEIGHT_T)));
+        if ASCEND_IS_AIC_CONV {
+            convOps->weight5HDGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(
+                workspace + weight5HDStartAddr * sizeof(typename CONV::WEIGHT_T)));
+        }
+        if ASCEND_IS_AIV_CONV {
+            convOps->weight5HDGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(workspace));
+        }
         convOps->filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename CONV::WEIGHT_T*>(filter));
     }
     if constexpr (CONV::IS_EXTEND_CONV2D) {

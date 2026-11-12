@@ -90,8 +90,8 @@ struct Conv3dIntf {
     // 9201/9202 上 weightUbTrans 恒 false（不复用 950 vgather 骨架），WeightUbTrans=OPEN 的模板即 5HD
     // 模式（AIV 转 5HD 到 GM workspace，AIC Nd2Nz 到 L1）；SEL 侧 OPEN 仅存在于 NCDHW weight 组合
     constexpr static bool weightUbTrans = false;
-    constexpr static bool weight5HDFlag =
-        ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) && formatWeight == ConvFormat::NCDHW;
+    constexpr static bool weight5HDFlag = ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) &&
+                                          formatWeight == ConvFormat::NCDHW;
 #else
     constexpr static bool weightUbTrans = false;
     constexpr static bool weight5HDFlag = false;
@@ -224,16 +224,13 @@ public:
         }
     }
 
-    // Weight 5HD 模式专用：桥接 base 的 5HD 区域 GM 到 Intf ctx（与 conv2d_v2 的 Ext::SetWeight5HD 语义一致）。
-    // weight5HDGM = 本块 n 窗口基址（AIC 的 Nd2Nz 按窗口内寻址消费）；
-    // weight5hdRootGM = workspace 根基址（AIV 满核按全局 n 均分落盘消费，寻址与本块窗口无关）。
-    // 双参桥接与 conv2d_v2 / 公共 Ext::SetWeight5HD 同构。
-    __aicore__ inline void SetWeight5HD(const GlobalTensor<WeightT>& weight5HDRoot,
-                                        const GlobalTensor<WeightT>& weight5HD)
+    __aicore__ inline void SetWeight5HD(const GlobalTensor<WeightT>& weight5HD)
     {
         if constexpr (weight5HDFlag) {
-            ctx.weight5hdRootGM.SetGlobalBuffer(weight5HDRoot.GetPhyAddr(0), weight5HDRoot.GetSize());
-            ctx.weight5HDGM.SetGlobalBuffer(weight5HD.GetPhyAddr(0), weight5HD.GetSize());
+            using local = typename Ext::SetWeight5HD;
+            if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, weight5HD)) {
+                local::call(this, weight5HD);
+            }
         }
     }
 

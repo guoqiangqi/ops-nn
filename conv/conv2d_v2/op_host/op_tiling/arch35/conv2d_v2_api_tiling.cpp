@@ -186,21 +186,17 @@ void Conv2dTiling::GetWeightUBTiling(ConvWeightUbTransParams& params)
 
 void Conv2dTiling::GetWeight5HDTiling(ConvWeightUbTransParams& params)
 {
+    uint64_t weight5HDK0 = params.k0 < 16 ? 16 : params.k0;
     uint64_t kernelHxkernelW = params.orgkH * params.orgkW;
     uint64_t alignedHW = AlignB(kernelHxkernelW, params.k0);
-    uint64_t kStep = std::min(params.curKBL1 / kernelHxkernelW, AlignB(params.orgCi, params.k0));
-    // c1 tile 按 k0 粒度切分，kStep 必须为 k0 的倍数（kBL1/hw 不保证）
-    kStep = kStep / params.k0 * params.k0;
-    if (kStep == 0) {
-        return;
-    }
+    uint64_t kStep = std::min(params.curKBL1 / kernelHxkernelW, params.orgCi);
+    kStep = AlignB(kStep, weight5HDK0);
     uint64_t needUbSize = kStep * alignedHW * DTYPE_SIZE_TAB.at(params.weightDtype);
-    while (needUbSize > platformInfo.ubSize / 2 && kStep > params.k0) {
-        needUbSize -= params.k0 * alignedHW * DTYPE_SIZE_TAB.at(params.weightDtype);
-        kStep -= params.k0;
+    while (needUbSize > platformInfo.ubSize / 2 && kStep > weight5HDK0) {
+        needUbSize -= weight5HDK0 * alignedHW * DTYPE_SIZE_TAB.at(params.weightDtype);
+        kStep -= weight5HDK0;
     }
     if (needUbSize > platformInfo.ubSize / 2) {
-        // 单 cout 的一个 cin 段仍放不下（kStep 已减到 k0），不支持 5HD
         return;
     }
     uint64_t nStep = std::max(static_cast<uint64_t>(1), CeilDiv(params.orgCo, platformInfo.aicoreNum));
@@ -332,6 +328,7 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
         bool isWeight5HD = attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
                            kernelHxkernelW > 1 && shapeInfo.orgCi > 64 && shapeInfo.orgCo > 64 &&
                            descInfo.weightType.dtype != ConvDtype::FLOAT8_E4M3FN &&
+                           kernelHxkernelW * cubeInfo.k0 < 65536 &&
                            AlignB(kernelHxkernelW, cubeInfo.k0) * DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) / 32 <=
                                255;
         if (!isWeight5HD) {

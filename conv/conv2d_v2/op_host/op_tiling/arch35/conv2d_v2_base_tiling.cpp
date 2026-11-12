@@ -737,6 +737,7 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
     } else if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
                tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
         context_->SetBlockDim(opInfo_->aicoreNum);
+        context_->SetScheduleMode(1U);
     } else if (flagInfo_.mSplitModeFlag) {
         context_->SetBlockDim(numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim * numBlocksRes.groupDim);
     } else {

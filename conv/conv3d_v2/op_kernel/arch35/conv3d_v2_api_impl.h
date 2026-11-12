@@ -42,6 +42,7 @@ public:
     CONV_REG_IMPL(Config, Conv3dFunc, Init);
     CONV_REG_IMPL(Config, ConvFunc, SetFmap);
     CONV_REG_IMPL(Config, ConvFunc, SetWeight);
+    CONV_REG_IMPL(Config, ConvFunc, SetWeight5HD);
     CONV_REG_IMPL(Config, ConvFunc, SetBias);
     CONV_REG_IMPL(Config, ConvFunc, SetScale);
     CONV_REG_IMPL(Config, Conv3dFunc, SetSingleOutputShape);
@@ -146,14 +147,12 @@ public:
 
         // Used in weight 5HD 模式（NCDHW weight：AIV 转 5HD 到 GM workspace，AIC Nd2Nz 到 L1）
         // GM 基址：AIC 消费 weight5HDGM（SetWeight5HD 桥接，含本块 n 窗口偏移）；AIV 落盘消费
-        // weight5hdRootGM（SetWeight5HD 双参桥接，workspace 根基址——满核全局 n 均分，与本块窗口无关）；
         // 转换源复用 bgm（SetWeight 桥接，InitBufferCommon 已覆盖为无偏移原始基址）
         Conv3dFunc::Weight5HDProcessTools<Intf> weight5HDProcessTools;
-        GlobalTensor<typename Intf::WeightT> weight5hdRootGM;   // AIV 落盘根基址（全局 n 寻址）
-        uint64_t weight5hdAivIdx = 0;                            // 本 AIV 全局索引
-        uint64_t weight5hdAivNum = 0;                            // launch 内全部 AIV 数量
-        uint64_t weight5hdChunkNum = 0;                          // R = weight dk 方向 kBL1 切分次数（Init 算一次存 ctx）
-        uint64_t weight5hdLoadCount = 0;                         // C 侧 BL1 载入计数，到 R 后停 CV 同步
+        uint64_t weight5hdAivIdx = 0;    // 本 AIV 全局索引
+        uint64_t weight5hdAivNum = 0;    // launch 内全部 AIV 数量
+        uint64_t weight5hdChunkNum = 0;  // R = weight dk 方向 kBL1 切分次数（Init 算一次存 ctx）
+        uint64_t weight5hdLoadCount = 0; // C 侧 BL1 载入计数，到 R 后停 CV 同步
         // in 半区/out 半区复用共享 ctx 的 ndUbBuf(VECIN)/nzUbBuf(VECOUT)（conv_config.h），不新增字段
     };
 

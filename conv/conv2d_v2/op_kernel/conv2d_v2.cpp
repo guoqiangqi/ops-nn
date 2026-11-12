@@ -126,15 +126,10 @@ constexpr ConvFormat scaleFormat = ConvFormat::ND;
                                           "InnerBatch == CONV_INNER_BATCH_SINGLE",                                     \
                                           Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling);                          \
             GET_TILING_DATA_WITH_STRUCT(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling, tilingData, tiling);        \
-            if ASCEND_IS_AIC_CONV {                                                                                    \
-                full_mn::Conv2dFullMNKernelPipeline<DTYPE_X, DTYPE_FILTER, DTYPE_Y, biasType::T,                       \
-                                                    Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling, true>           \
-                    pipeline;                                                                                          \
-                pipeline(tilingData, x, filter, bias, y, user);                                                        \
-            }                                                                                                          \
-            if ASCEND_IS_AIV_CONV {                                                                                    \
-                Conv2dFunc::RunWeight5HDVec<DTYPE_FILTER>(tilingData, filter, user);                                   \
-            }                                                                                                          \
+            full_mn::Conv2dFullMNKernelPipeline<DTYPE_X, DTYPE_FILTER, DTYPE_Y, biasType::T,                           \
+                                                Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling>                     \
+                pipeline;                                                                                              \
+            pipeline(tilingData, x, filter, bias, y, user);                                                            \
             return;                                                                                                    \
         }                                                                                                              \
     } while (0)

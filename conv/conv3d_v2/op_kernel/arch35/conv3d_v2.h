@@ -92,7 +92,6 @@ public:
     // Input and output tensor declare
     GlobalTensor<FMAP_T> fmapGm;
     GlobalTensor<WEIGHT_T> filterGm;
-    GlobalTensor<WEIGHT_T> weight5HDRootGm; // 5HD：workspace 转换结果区域（不偏移）
     GlobalTensor<WEIGHT_T> weight5HDGm; // 5HD：workspace 转换结果区域（本块偏移，经 SetWeight5HD 桥接到 Intf ctx）
     GlobalTensor<OUTPUT_T> outputGm;
     GlobalTensor<BIAS_T> biasGm;
@@ -277,10 +276,7 @@ Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CF
 
     conv.SetWeight(filterGm);
     if constexpr (IS_WEIGHT_5HD) {
-        // 桥接 base 的 5HD 区域 GM 到 Intf ctx（与 conv2d_v2 同款双参桥接）：
-        // weight5HDRootGm = workspace 根基址（AIV 满核按全局 n 均分落盘寻址）、
-        // weight5HDGm = 本块 n 窗口偏移（AIC 消费）。两者均由公共 InitBufferCommon 设置。
-        conv.SetWeight5HD(weight5HDRootGm, weight5HDGm);
+        conv.SetWeight5HD(weight5HDGm);
     }
     if (convTilingData->hasBias) {
         conv.SetBias(biasGm);

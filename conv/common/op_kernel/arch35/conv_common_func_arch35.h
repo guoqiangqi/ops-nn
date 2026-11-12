@@ -66,14 +66,12 @@ struct SetWeight {
 
 template <class Intf, uint32_t ImplType>
 struct SetWeight5HD {
-    static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::WeightT>& weight5HDRoot,
-                                       const GlobalTensor<typename Intf::WeightT>& weight5HD)
+    static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::WeightT>& weight5HD)
     {
-        self->ctx.weight5HDRootGM.SetGlobalBuffer(weight5HDRoot.GetPhyAddr(0), weight5HDRoot.GetSize());
         self->ctx.weight5HDGM.SetGlobalBuffer(weight5HD.GetPhyAddr(0), weight5HD.GetSize());
-        // AIV 转换工具在 conv.Init 时按值捕获 GM 张量（早于本桥接、为空），此处回填有效地址。
-        // ctx.bgm 已由前一步 SetWeight 桥接（conv2d_v2.h SetWeight → SetWeight5HD 顺序）。
-        self->ctx.weight5HDProcessTools.BindGm(self->ctx.bgm, self->ctx.weight5HDRootGM);
+        if ASCEND_IS_AIV_CONV {
+            self->ctx.weight5HDProcessTools.BindGm(self->ctx.bgm, self->ctx.weight5HDGM);
+        }
     }
 };
 

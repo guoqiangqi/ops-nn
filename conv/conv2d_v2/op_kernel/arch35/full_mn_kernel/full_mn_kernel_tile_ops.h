@@ -54,41 +54,6 @@ struct LoadAL1SegTool {
     }
 };
 
-// ---- 2. LoadBL1SegTool: weight K-segment NHWC → L1 NZ (Nd2Nz) ----
-template <typename BlockCtx, typename TilingData>
-struct LoadBL1SegTool {
-    using WeightT = typename BlockCtx::WeightType;
-
-    __aicore__ inline void operator()(const BlockCtx& bc, const TilingData& tiling,
-                                      const GlobalTensor<WeightT>& filterGm, uint32_t kBL1Iter,
-                                      LocalTensor<WeightT>& bl1) const
-    {
-        uint32_t cinAligned = static_cast<uint32_t>(AlignB(tiling.cin, BlockCtx::GK0));
-        uint32_t kTotal = cinAligned * tiling.kh * tiling.kw;
-        uint32_t maxKBL1Iter = static_cast<uint32_t>(CeilDiv(kTotal, tiling.kBL1) - 1);
-        bool isTail = (kBL1Iter == maxKBL1Iter);
-        uint32_t dValue = isTail ? tiling.cinBTailInCore : tiling.cinBInCore;
-        uint32_t kernelHxkernelW = tiling.kh * tiling.kw;
-
-        Nd2NzParams instriParams;
-        instriParams.ndNum = kernelHxkernelW;
-        instriParams.nValue = bc.actualCo;
-        instriParams.dValue = dValue;
-        instriParams.srcNdMatrixStride = tiling.cin;
-        instriParams.srcDValue = kernelHxkernelW * tiling.cin;
-        instriParams.dstNzC0Stride = kernelHxkernelW * tiling.nBL1;
-        instriParams.dstNzNStride = 1;
-        instriParams.dstNzMatrixStride = tiling.nBL1 * BlockCtx::GK0;
-
-        uint64_t gmOffset = kBL1Iter * tiling.cinBInCore;
-        DataCopy<WeightT>(bl1, filterGm[gmOffset], instriParams);
-    }
-};
-
-// ---- 2b. LoadBL1Seg5HDTool: weight K-segment 5HD workspace → L1 NZ (Nd2Nz) ----
-// weight5HDGm 为 workspace 5HD 区域基址（无块偏移）；本核 n 窗口由 bc.nIdxStart 计算入 nBase。
-// 段布局契约与主路径 LoadBL1From5HD 一致：[k1=(c1,r)][cout][c0]，
-// C1total = CeilDiv(cin, GK0)、c1PerChunk = kBL1/(hw*GK0)，每 c1 一次 Nd2Nz。
 template <typename BlockCtx, typename TilingData>
 struct LoadBL1Seg5HDTool {
     using WeightT = typename BlockCtx::WeightType;
