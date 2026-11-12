@@ -919,6 +919,16 @@
   </tr>
   <tr>
     <td>control</td>
+    <td><a href="../../control/assert_async/README.md">assert_async</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>断言单元素条件张量非0，为0时打印消息并触发算子失败，语义对齐PyTorch的torch._assert_async。</td>
+  </tr>
+  <tr>
+    <td>control</td>
     <td><a href="../../control/npu_get_float_status/README.md">npu_get_float_status</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2964,9 +2974,9 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算输入self和目标target的二分类逻辑损失函数。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -5978,6 +5988,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>执行带L1/L2正则的近端梯度下降单步更新，显式输出更新后的var_out；本仓提供Ascend950的GE图模式实现，对齐TensorFlow近端梯度下降更新语义。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/sparse_apply_adadelta/README.md">sparse_apply_adadelta</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>稀疏版本的AdaDelta优化器算子，仅更新indices指定的参数行，原地更新var、accum与accum_update（inplace语义）。</td>
   </tr>
     <tr>
     <td>optim</td>
