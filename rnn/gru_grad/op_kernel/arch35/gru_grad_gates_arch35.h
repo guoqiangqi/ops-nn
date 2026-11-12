@@ -209,7 +209,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::ProcessVector(int64_t tIdx)
 }
 
 template <typename DTYPE>
-__aicore__ inline void GruGradKernel<DTYPE>::ProcessVectorTail(int64_t tIdx)
+__aicore__ inline void GruGradKernel<DTYPE>::ProcessVectorTail(int64_t tIdx, bool doPrefetch)
 {
     const int64_t bTile = this->vecBTile_, hTile = this->vecHTile_;
     const bool isReverse = (this->tiling->direction != 0);
@@ -266,7 +266,61 @@ __aicore__ inline void GruGradKernel<DTYPE>::ProcessVectorTail(int64_t tIdx)
             this->DcciRegionPerLine(hp, mCnt * this->H * static_cast<int64_t>(sizeof(DTYPE)));
         }
     }
-    // 门平面预取: 下一拍(tIdx-1)的 r/z/n/hn/dy 的 MTE2 装载(乒乓目标 = 非别名缓冲)
+    if (doPrefetch) {
+        this->PrefetchNextStep(tIdx);
+    }
+    // hp 面预取恒驻 Tail: ubGate 承载交换链 dhfhIn(merged 首步形状)与 bias
+    // 累加器别名, 循环顶(交换后)写会覆写换入数据
+    this->PrefetchNextHp(tIdx);
+}
+
+// dy(t-1)+hp(t-1) 预取(恒驻 Tail): ubNDy 单缓冲无乒乓(与同拍 VF 读冲突),
+// ubGate 承载交换链 dhfhIn/bias 别名——均不可循环顶发射
+template <typename DTYPE>
+__aicore__ inline void GruGradKernel<DTYPE>::PrefetchNextHp(int64_t tIdx)
+{
+    if constexpr (sizeof(DTYPE) != FLOAT_BYTES) {
+        return;
+    }
+    if (tIdx <= 0 || !this->pfCapOk_) {
+        return;
+    }
+    const bool isReverse = (this->tiling->direction != 0);
+    int64_t mStart = 0, mCnt = 0;
+    if (!this->GetCoreRows(mStart, mCnt)) {
+        return;
+    }
+    const int64_t hAlignedFull = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+    const int64_t nextT = tIdx - 1;
+    const int64_t nextGateIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
+    const int64_t nextGhOff = nextGateIdx * B * H;
+    if (this->pfDyCapOk_) { // dy 面(单缓冲, Tail 位序在 VF 读之后安全)
+        CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
+        this->dyPrefetched = true;
+    }
+    if (this->hAlign8Ok_ || this->bandPath_) {
+        if (nextT == 0) {
+            CopyInRow(this->inputGm.initHGm, this->ubGate, mStart * this->H, mCnt, this->H, hAlignedFull, 0);
+        } else {
+            const int64_t prevIdx = isReverse ? (this->T - nextT) : (nextT - 1);
+            CopyInRow(this->inputGm.outputHGm, this->ubGate, prevIdx * this->B * this->H + mStart * this->H, mCnt,
+                      this->H, hAlignedFull, 0);
+        }
+        this->hpPrefetched = true;
+    }
+}
+
+// 门平面预取: 下一拍(tIdx-1)的 r/z/n/hn/dy 的 MTE2 装载(乒乓目标 = 非别名缓冲)。
+// 独立成方法供调用点前移(aivGemm 带域移至循环顶——预取不依赖本拍计算,
+// 原尾贴下一拍 SyncM2toV 使 7-10μs 慢路径排空全暴露, 前移后获整步重叠)。
+template <typename DTYPE>
+__aicore__ inline void GruGradKernel<DTYPE>::PrefetchNextStep(int64_t tIdx)
+{
+    const bool isReverse = (this->tiling->direction != 0);
+    int64_t mStart = 0, mCnt = 0;
+    if (!this->GetCoreRows(mStart, mCnt)) {
+        return;
+    }
     if (tIdx > 0) {
         const int64_t nextGateIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
         int64_t nextGhOff = 0;
@@ -296,23 +350,9 @@ __aicore__ inline void GruGradKernel<DTYPE>::ProcessVectorTail(int64_t tIdx)
                         DataCopyPad(this->ubNNew, this->inputGm.newGateGm[nextGhOff + mStart * H], cp, pp);
                         DataCopyPad(this->ubNReset, this->inputGm.resetGateGm[nextGhOff + mStart * H], cp, pp);
                         DataCopyPad(this->ubNHN, this->inputGm.hNGm[nextGhOff + mStart * H], cp, pp);
-                        if (this->pfDyCapOk_) { // ubNDy 槽位 8KB，超域不预取（GM 回退）
-                            DataCopyPad(this->ubNDy, this->inputGm.dyGm[nextGhOff + mStart * H], cp, pp);
-                            this->dyPrefetched = true;
-                        }
                         this->gatesPrefetched = true;
-                        if (this->hAlign8Ok_) {
-                            const int64_t nextT = tIdx - 1;
-                            if (nextT == 0) {
-                                DataCopyPad(this->ubGate, this->inputGm.initHGm[mStart * this->H], cp, pp);
-                            } else {
-                                const int64_t prevIdx = isReverse ? (this->T - nextT) : (nextT - 1);
-                                DataCopyPad(this->ubGate,
-                                            this->inputGm.outputHGm[prevIdx * this->B * this->H + mStart * this->H], cp,
-                                            pp);
-                            }
-                            this->hpPrefetched = true;
-                        }
+                        // hp 面不在此预取: ubGate 承载交换链 dhfhIn(merged 首步形状)与
+                        // bias 累加器别名, 循环顶写会覆写换入数据——hp 留 Tail(PrefetchNextHp)
                     } else {
                         this->PrefetchFallback(tIdx, isReverse, nextGhOff, mStart, mCnt, hAlignedFull);
                     }
@@ -332,27 +372,8 @@ __aicore__ inline void GruGradKernel<DTYPE>::PrefetchFallback(int64_t tIdx, bool
     CopyInRow(this->inputGm.newGateGm, this->ubNNew, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
     CopyInRow(this->inputGm.resetGateGm, this->ubNReset, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
     CopyInRow(this->inputGm.hNGm, this->ubNHN, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
-    // dy 同窗预取(下一拍 LoadGradH UB 直取)；8KB 槽位容量门
-    if (this->pfDyCapOk_) {
-        CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
-        this->dyPrefetched = true;
-    }
+    // dy 面不在此预取(循环顶调用会与同拍 VF 的 ubNDy 读冲突)——见 PrefetchNextHp(dy+hp 恒驻 Tail)
     this->gatesPrefetched = true;
-    // hp(t-1) 同窗预取至 ubGate（合并路径域——ubGate 的 1.0 常量仅逐门
-    // 遗留路径消费, 其 ComputeDINew 入口自重填）。hp 源与 ReadHPrev 同构:
-    // nextT==0 → initHGm, 否则 outputHGm[prevIdx(nextT)]。
-    if (this->hAlign8Ok_ || this->bandPath_) { // 带路径消费换出 hp(ConsumePrefetchSwaps),
-        // hA≠H 带域(H=20/43)同样需要——原门仅覆盖 merged 域(hAlign8Ok_)
-        const int64_t nextT = tIdx - 1;
-        if (nextT == 0) {
-            CopyInRow(this->inputGm.initHGm, this->ubGate, mStart * this->H, mCnt, this->H, hAlignedFull, 0);
-        } else {
-            const int64_t prevIdx = isReverse ? (this->T - nextT) : (nextT - 1);
-            CopyInRow(this->inputGm.outputHGm, this->ubGate, prevIdx * this->B * this->H + mStart * this->H, mCnt,
-                      this->H, hAlignedFull, 0);
-        }
-        this->hpPrefetched = true;
-    }
 }
 
 template <typename DTYPE>

@@ -89,9 +89,10 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
         return;
     }
     ggsync::VecSignalCube();
-    this->ProcessVectorTail(this->T - 1);
+    this->ProcessVectorTail(this->T - 1, !this->aivGemmDomain_);
     if (this->aivGemmDomain_) {
         this->RunAivGemmStep(this->T - 1); // 首拍 gemmRes(T-1)=dGh(T-1)×w_hh(GM 版, generic 首步输出)
+        this->PrefetchNextStep(this->T - 1); // 首拍预取(T-2 门面)前移至循环前
     }
     for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { // 自次末步 T-2 起倒推（首步 T-1 无 GEMM 前驱，已单独处理）
         const bool isReverse = (this->tiling->direction != 0);
@@ -113,6 +114,10 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
             const int64_t hAbP = ((hAb + 7) / 8) * 8;
             if (this->aivGemmDomain_) {
                 this->RunAivGemmStep(tIdx + 1); // dGh(t+1)×w_hh → ubGemmRes(hA 距==hAbP)
+                // 预取前移: 下一拍门/ dy/hp 在循环顶发射(不依赖本拍计算), 获整步
+                // 时间窗与 VF/M3/matvec 重叠——原尾贴下一拍 SyncM2toV, 7-10μs
+                // 慢路径排空全暴露(域内空转主项)
+                this->PrefetchNextStep(tIdx);
             } else {
                 CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H, mCnt, hAb, hAbP, this->H - hAb);
                 SyncM2toV();
@@ -182,7 +187,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
         // V 管空闲窗口内零关键路径; 管内序保证 Add 在 scatter 后执行。
         this->DcciStepSlices(tIdx);
         ggsync::VecSignalCube();
-        this->ProcessVectorTail(tIdx);
+        this->ProcessVectorTail(tIdx, !this->aivGemmDomain_);
     }
     // 尾步 epilogue: 消费 GEMM(0) 的 B0/B1/C2V（flag 平衡）+ dhPrev(0) 物化（现行 Accumulate 复用，
     // 读 ubHPrev 的 dhFromH(0) + dhPrevF32(0) 全量 M2）

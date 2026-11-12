@@ -241,7 +241,9 @@ private:
 
     __aicore__ inline void ProcessVector(int64_t tIdx);
 
-    __aicore__ inline void ProcessVectorTail(int64_t tIdx);
+    __aicore__ inline void ProcessVectorTail(int64_t tIdx, bool doPrefetch = true);
+    __aicore__ inline void PrefetchNextStep(int64_t tIdx);
+    __aicore__ inline void PrefetchNextHp(int64_t tIdx);
 
     __aicore__ inline void PrefetchFallback(int64_t tIdx, bool isReverse, int64_t nextGhOff, int64_t mStart,
                                             int64_t mCnt, int64_t hAlignedFull);
@@ -382,6 +384,7 @@ private:
     LocalTensor<float> ubTmp, ubTmp2, ubTmp3;
     LocalTensor<float> ubGate;
     LocalTensor<float> ubWHh, ubGemmRes, ubA;
+    LocalTensor<float> ubNDyB; // dy 乒乓 B 半区(aivGemm 域循环顶预取目标)
     LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
     LocalTensor<float> ubNDy; // dy 预取(复用 ubNHPrev 槽位)
     // bias 累加器——ubGate 尾部别名视图（band 路径驻留安全区）
