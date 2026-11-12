@@ -46,6 +46,8 @@ struct Weight5HDCfg {
     uint32_t bUbKStep = 0;
     uint64_t aivNum = 0;
     uint64_t blockDim = 0;
+    uint64_t isRealCore = 1; // 本 AIV 配对的 AIC 是否有真实 n/m 窗口（tiling N/M 分核超配出的空核
+                             // AIC 早退且不带 CV 同步，配对 AIV 须跳过 mode-2 交互，否则死锁）
 };
 
 template <typename WeightT>
@@ -101,7 +103,9 @@ public:
 
     __aicore__ inline void RunVec()
     {
-        const bool isRealCore = aivIdx_ < cfg_.blockDim;
+        // isRealCore：本 AIV 配对的 AIC 是否有真实 n/m 窗口（tiling 分核超配出的空核 AIC 早退且不带
+        // CV 同步）——仅实核参与 mode-2 交互（回执 Wait / READY Set）；转换与 mode-0 barrier 全核参与
+        const bool isRealCore = cfg_.isRealCore != 0U;
         for (uint64_t c = 0; c < kb_; c++) {
             if (c >= WEIGHT_5HD_EVENT_ID_NUM && isRealCore) {
                 CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE_2>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
@@ -334,6 +338,8 @@ private:
         cfg.aivNum = static_cast<uint64_t>(GetBlockNum());
         cfg.blockDim = static_cast<uint64_t>(self->ctx.convTilingData->batchDim * self->ctx.convTilingData->hoDim *
                                              self->ctx.convTilingData->nDim);
+        // 主路径 blockDim = 精确 tile 数（无空核 AIC），恒为实核
+        cfg.isRealCore = static_cast<uint64_t>(GetBlockIdx() < cfg.blockDim);
         cfg.kb_ = Weight5HDVecTools<typename Intf::WeightT>::CalcKB(cfg);
         return cfg;
     }
@@ -364,6 +370,17 @@ __aicore__ inline void RunWeight5HDVec(const TilingData& tiling, GM_ADDR filter,
     cfg.bUbKStep = tiling.bUbKStep;
     cfg.aivNum = static_cast<uint64_t>(GetBlockNum());
     cfg.blockDim = static_cast<uint64_t>(tiling.batchDim * tiling.nDim * tiling.hoDim);
+    // 实核判定（与 full_mn_kernel_scheduler / pipeline 空块判定同式）：tiling 的 N/M 分核可能超配
+    // （如 nDim*singleCoreCo > cout 的尾 n 窗口），超配块的配对 AIC actualCo==0 早退且不带任何
+    // CV 同步——配对 AIV 须跳过 mode-2 交互（回执 Wait/READY Set），否则死锁
+    const uint64_t aivIdx = static_cast<uint64_t>(GetBlockIdx());
+    const uint64_t nxm = static_cast<uint64_t>(tiling.nDim) * tiling.hoDim;
+    const uint64_t nIdx = (aivIdx % nxm) / static_cast<uint64_t>(tiling.hoDim);
+    const uint64_t mIdx = (aivIdx % nxm) % static_cast<uint64_t>(tiling.hoDim);
+    const bool isRealCore = (nIdx * static_cast<uint64_t>(tiling.singleCoreCo) < static_cast<uint64_t>(tiling.cout)) &&
+                            (mIdx * static_cast<uint64_t>(tiling.singleCoreHo) <
+                             static_cast<uint64_t>(tiling.hout) * tiling.wout);
+    cfg.isRealCore = isRealCore ? 1UL : 0UL;
 
     Weight5HDVecTools<WeightT> tools;
     tools.Init(cfg, pipe, ndUbBuf, nzUbBuf);

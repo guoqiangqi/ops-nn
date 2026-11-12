@@ -239,6 +239,12 @@ constexpr uint64_t MAX_OUT_TYPE_SIZE = 4;
 constexpr uint64_t TOTAL_SCALE_BIAS_16_TYPE_SIZE = 10;
 constexpr uint64_t TOTAL_SCALE_BIAS_32_TYPE_SIZE = 8;
 
+constexpr uint64_t WEIGHT_5HD_K_ALIGNED = 16;
+constexpr uint64_t WEIGHT_5HD_USE_BUF_NUM = 2;
+constexpr uint64_t WEIGHT_5HD_C_LIMIT = 64;
+constexpr uint64_t WEIGHT_5HD_K_LIMIT = 65536;
+constexpr uint64_t WEIGHT_5HD_TRANS_RPT_TIMES_LIMIT = 255;
+
 struct AscendApiCubeTypeMap {
 public:
     struct {

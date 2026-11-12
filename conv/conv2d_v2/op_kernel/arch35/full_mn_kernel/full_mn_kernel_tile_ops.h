@@ -21,6 +21,8 @@
 
 namespace full_mn {
 
+constexpr uint64_t ND2NZ_SRC_DVALUE_MAX = 65535; // Nd2NzParams::srcDValue 16 位取值上限
+
 // ---- 1. LoadAL1SegTool: fmap K-segment NCHW → L1 NZ (Dn2Nz) ----
 template <typename BlockCtx, typename TilingData>
 struct LoadAL1SegTool {
@@ -72,14 +74,29 @@ struct LoadBL1Seg5HDTool {
         uint64_t c1Cnt = c1PerChunk < (c1Total - c1Base) ? c1PerChunk : (c1Total - c1Base);
 
         Nd2NzParams nd2nzParams;
-        nd2nzParams.ndNum = 1;
-        nd2nzParams.nValue = bc.actualCo;
         nd2nzParams.dValue = c1Cnt * hw * k0;
-        nd2nzParams.srcNdMatrixStride = 0;
-        nd2nzParams.srcDValue = totalK;
         nd2nzParams.dstNzC0Stride = tiling.nBL1;
-        nd2nzParams.dstNzNStride = 1;
-        nd2nzParams.dstNzMatrixStride = 0;
+        if (totalK <= ND2NZ_SRC_DVALUE_MAX) {
+            // 常规形态：n 作行（N），行距 srcDValue = totalK（16 位上限内），单矩阵一次搬整个 kBL1 切片
+            nd2nzParams.ndNum = 1;
+            nd2nzParams.nValue = bc.actualCo;
+            nd2nzParams.srcNdMatrixStride = 0;
+            nd2nzParams.srcDValue = totalK;
+            nd2nzParams.dstNzNStride = 1;
+            nd2nzParams.dstNzMatrixStride = 0;
+        } else {
+            // 多矩阵形态（ND (B,N,D) → NZ (D1,N,B,D0)）：totalK 超 srcDValue 16 位上限时，大行距转移到
+            // srcNdMatrixStride（3510 宽位宽），B = n（每通道一个矩阵）、N 退化为单行；dst [k1][1][n][c0]
+            // 与常规形态 [k1][n][c0] 完全一致，下游 LoadBL0/Mmad 无感。ndNum ≤ 4095 由 L1 容量约束下
+            // nBL1/actualCo 远小于该上限保证。
+            // 参考 conv3d_v2_instr_base_impl.h / conv3d_backprop_input_v2 LoadToB1Nd2Nz 同款用法。
+            nd2nzParams.ndNum = bc.actualCo;
+            nd2nzParams.srcNdMatrixStride = totalK;
+            nd2nzParams.dstNzMatrixStride = k0;
+            nd2nzParams.nValue = 1;
+            nd2nzParams.srcDValue = nd2nzParams.dValue; // N=1 行距不生效，占位合法值（16 位内）
+            nd2nzParams.dstNzNStride = 1;
+        }
         DataCopy<WeightT>(bl1, weight5HDGm[gmOffset], nd2nzParams);
     }
 };

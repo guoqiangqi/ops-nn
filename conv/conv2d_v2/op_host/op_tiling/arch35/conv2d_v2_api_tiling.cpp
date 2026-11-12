@@ -186,21 +186,21 @@ void Conv2dTiling::GetWeightUBTiling(ConvWeightUbTransParams& params)
 
 void Conv2dTiling::GetWeight5HDTiling(ConvWeightUbTransParams& params)
 {
-    uint64_t weight5HDK0 = params.k0 < 16 ? 16 : params.k0;
+    uint64_t weight5HDK0 = params.k0 < WEIGHT_5HD_K_ALIGNED ? WEIGHT_5HD_K_ALIGNED : params.k0;
     uint64_t kernelHxkernelW = params.orgkH * params.orgkW;
     uint64_t alignedHW = AlignB(kernelHxkernelW, params.k0);
     uint64_t kStep = std::min(params.curKBL1 / kernelHxkernelW, params.orgCi);
     kStep = AlignB(kStep, weight5HDK0);
     uint64_t needUbSize = kStep * alignedHW * DTYPE_SIZE_TAB.at(params.weightDtype);
-    while (needUbSize > platformInfo.ubSize / 2 && kStep > weight5HDK0) {
+    while (needUbSize > platformInfo.ubSize / WEIGHT_5HD_USE_BUF_NUM && kStep > weight5HDK0) {
         needUbSize -= weight5HDK0 * alignedHW * DTYPE_SIZE_TAB.at(params.weightDtype);
         kStep -= weight5HDK0;
     }
-    if (needUbSize > platformInfo.ubSize / 2) {
+    if (needUbSize > platformInfo.ubSize / WEIGHT_5HD_USE_BUF_NUM) {
         return;
     }
     uint64_t nStep = std::max(static_cast<uint64_t>(1), CeilDiv(params.orgCo, platformInfo.aicoreNum));
-    while (nStep > 1 && nStep * needUbSize > platformInfo.ubSize / 2) {
+    while (nStep > 1 && nStep * needUbSize > platformInfo.ubSize / WEIGHT_5HD_USE_BUF_NUM) {
         nStep--;
     }
     params.bUbNStep = static_cast<uint32_t>(nStep);
@@ -326,11 +326,12 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
     uint64_t kernelHxkernelW = shapeInfo.orgkH * shapeInfo.orgkW;
     if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
         bool isWeight5HD = attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
-                           kernelHxkernelW > 1 && shapeInfo.orgCi > 64 && shapeInfo.orgCo > 64 &&
+                           kernelHxkernelW > 1 && shapeInfo.orgCi > WEIGHT_5HD_C_LIMIT &&
+                           shapeInfo.orgCo > WEIGHT_5HD_C_LIMIT && kernelHxkernelW * cubeInfo.k0 < WEIGHT_5HD_K_LIMIT &&
                            descInfo.weightType.dtype != ConvDtype::FLOAT8_E4M3FN &&
-                           kernelHxkernelW * cubeInfo.k0 < 65536 &&
-                           AlignB(kernelHxkernelW, cubeInfo.k0) * DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) / 32 <=
-                               255;
+                           AlignB(kernelHxkernelW, cubeInfo.k0) * DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) /
+                                   C0_SIZE <=
+                               WEIGHT_5HD_TRANS_RPT_TIMES_LIMIT;
         if (!isWeight5HD) {
             return;
         }
