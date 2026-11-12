@@ -2,7 +2,7 @@
 
 English | [简体中文](./README.md)
 
-Covers MXFP8 and MXFP4 computation for GELU (tanh/erf), and MXFP8 computation for SwiGLU, SiLU and sigmoid multiplied by a content input. For operator specifications, see the [README](../README_en.md).
+Covers MXFP8 and MXFP4 computation for GELU (tanh/erf), and MXFP8 computation for SwiGLU, SiLU, and sigmoid followed by elementwise multiplication with `x3`. For operator specifications, see the [README](../README_en.md).
 
 | Directory | Test coverage |
 | --- | --- |
@@ -30,7 +30,7 @@ The cases are driven by [CSV](ut/op_kernel/test_quant_matmul_activation_quant.cs
 
 The CSV covers A/B transposes, FP8/FP4 ND and NZ inputs, `scaleAlg`, `roundMode` and `dstTypeMax`. FP4 `expectedY` contains one unpacked 4-bit code per logical element; the driver packs GM inputs and unpacks outputs.
 
-Sigmoid cases use `x3Pattern=signed_coordinate`: the BF16 content input cycles through `{-2, -0.5, 0, 0.5, 1, 2}` using `(3 * row + col) % 6`, exercising signs, zeros and row/column offsets. `expectedY` and `expectedYScale` contain every output row. Other activations use `x3Pattern=none`.
+Sigmoid cases use `x3Pattern=signed_coordinate`: the BF16 input `x3` cycles through `{-2, -0.5, 0, 0.5, 1, 2}` using `(3 * row + col) % 6`, exercising signs, zeros and row/column offsets. `expectedY` and `expectedYScale` contain every output row. Other activations use `x3Pattern=none`.
 
 ## TTK ST
 
@@ -53,7 +53,7 @@ python3 -m ttk aclnn \
 
 For the other paths, replace the subcommand and CSV according to the table. CPU Golden is used by default; check whether `precision_status` in the result CSV is `PASS`.
 
-Sigmoid cases in the Kernel CSV cover full tiles, multiple tiles with tails, single rows, E4M3FN/BLAS, and E5M2/OCP. They exercise UB buffer reuse for the content input and masked tail computation.
+Sigmoid cases in the Kernel CSV cover full tiles, multiple tiles with tails, single rows, E4M3FN/BLAS, and E5M2/OCP. They exercise UB buffer reuse for `x3` and masked tail computation.
 Sigmoid + mul requires 2D logical shapes for x1, x2, x3, and y, with x3 matching y. Batch dimensions (including size-1 dimensions) and broadcasting are not supported.
 API/Tiling CSVs cover rejection paths for batches on one or both matrix inputs, size-1 batch dimensions, extra x3 dimensions, and x3 supplied with activations other than sigmoid.
 Positive ST cases for sigmoid + mul have no batch dimensions; other activations continue to cover batches with x3 absent.
@@ -85,7 +85,7 @@ Use `--golden-mode NPU` to measure the following reference sequences. QBMM denot
 | Activation | Quantization type | Reference sequence |
 | --- | --- | --- |
 | SiLU | MXFP8 | QBMM(FP32) → SiLU(FP32) → Cast(BF16) → DynamicMxQuant |
-| sigmoid + mul | MXFP8 | QBMM(BF16) → sigmoid(BF16) → mul(BF16 content input, BF16 output) → DynamicMxQuant |
+| sigmoid + mul | MXFP8 | QBMM(BF16) → sigmoid(BF16) → mul(BF16 input `x3`, BF16 output) → DynamicMxQuant |
 | SwiGLU | MXFP8 | QBMM(BF16) → SwigluMxQuant (last-axis split, left-half activation, mode=0) |
 | GELU (tanh/erf) | MXFP8, MXFP4 | QBMM(FP32) → GELU(FP32) → Cast(BF16) → DynamicMxQuant |
 

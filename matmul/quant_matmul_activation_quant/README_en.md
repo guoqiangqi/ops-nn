@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Function: Fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization, producing quantized output and the corresponding scales. Supports the tanh and erf forms of GELU (Gaussian Error Linear Unit), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid with content multiplication. For data type and transpose combinations, see [Constraints](#constraints). For an introduction to MX, see [Quantization Modes](../../docs/en/context/quant_mode_introduction.md).
+- Function: Fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization, producing quantized output and the corresponding scales. Supports the tanh and erf forms of GELU (Gaussian Error Linear Unit), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid followed by elementwise multiplication with `x3`. For data type and transpose combinations, see [Constraints](#constraints). For an introduction to MX, see [Quantization Modes](../../docs/en/context/quant_mode_introduction.md).
 
 - Computation flow: Perform MX quantized matrix multiplication and add bias, apply the activation, and then perform dynamic MX quantization. The formulas for each step are given below.
 
@@ -61,7 +61,7 @@ Apply the specified activation to $C$ to obtain $A$:
   C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
   $$
 
-- `activation_type="sigmoid"`: Apply sigmoid to $C$ and multiply elementwise by the BFLOAT16 content tensor $B$, provided by `x3`.
+- `activation_type="sigmoid"`: Apply sigmoid to $C$ and multiply elementwise by the BFLOAT16 tensor $B$, provided by `x3`.
 
   $$
   A=\operatorname{sigmoid}(C)\odot\operatorname{FP32}(B)
@@ -190,7 +190,7 @@ Both false and true are supported for `transpose_x2`. When x2 uses NZ, K and N m
 
 FP4 supports only GELU and requires $K>2$ and an even N. For FP4 inputs x1 and x2, the innermost dimension in a contiguous storage layout must be even: check K for non-transposed x1 and M for transposed x1; check N for non-transposed x2 and K for transposed x2.
 
-For `activation_type="sigmoid"`, supply BF16 ND `x3` with exactly the shape of `y`. Omit it for other activations. The operator computes `C = BF16_RINT(sigmoid(MatMul_fp32 + bias) * FP32(x3))`, then quantizes C in MX mode.
+For `activation_type="sigmoid"`, supply BF16 ND `x3` with exactly the shape of `y`. Omit it for other activations. The operator computes `V = BF16_RINT(sigmoid(MatMul_fp32 + bias) * FP32(x3))`, then quantizes V in MX mode.
 
 ### Shapes
 
@@ -220,7 +220,6 @@ Nonzero `group_size` values are encoded as `(groupSizeM << 32) | (groupSizeN << 
 | aclnn API | [FP8 (sigmoid + mul) example with NZ weights](examples/arch35/test_aclnn_quant_matmul_sigmoid_mx_quant_weight_nz.cpp), [FP8 (GELU) example with NZ weights](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) | Calls [aclnnQuantMatmulActivationQuantWeightNzV2](docs/aclnnQuantMatmulActivationQuantWeightNzV2_en.md) with x2 in FRACTAL_NZ format. |
 | aclnn API | [Example](docs/aclnnQuantMatmulActivationQuant_en.md#example) | Calls [aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant_en.md) with x2 in ND format. |
 | aclnn API | [Example](docs/aclnnQuantMatmulActivationQuantWeightNz_en.md#example) | Calls [aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz_en.md) with x2 in FRACTAL_NZ format. |
-| GE graph mode | - | Builds and invokes a graph using the [QuantMatmulActivationQuant operator IR](op_graph/quant_matmul_activation_quant_proto.h). |
 | PyTorch API | [FP8 and FP4 examples](docs/torchapi_quant_matmul_activation_quant_en.md#example) | Calls [cann_ops_nn.quant_matmul_activation_quant](docs/torchapi_quant_matmul_activation_quant_en.md). For extension installation, see the [PyTorch extension instructions](../../torch_extension/README_en.md). |
 
 ## References

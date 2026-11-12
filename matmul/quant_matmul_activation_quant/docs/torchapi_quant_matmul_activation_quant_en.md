@@ -25,7 +25,7 @@
 
 The Torch API uses [aclnnQuantMatmulActivationQuantV2](aclnnQuantMatmulActivationQuantV2_en.md) for ND weights and [aclnnQuantMatmulActivationQuantWeightNzV2](aclnnQuantMatmulActivationQuantWeightNzV2_en.md) for FRACTAL_NZ weights, including calls that omit `x3`.
 
-- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. Supported activations are GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid followed by content multiplication. x2 supports ND and FRACTAL_NZ. The returned tensors are `y` and `y_scale`.
+- Description: This API fuses MX (Microscaling) quantized matrix multiplication, activation, and dynamic MX quantization to return the quantized result and its scales. It supports GELU (Gaussian Error Linear Unit, tanh/erf forms), SiLU (Sigmoid Linear Unit), SwiGLU (Swish Gated Linear Unit), and sigmoid followed by elementwise multiplication with `x3`. x2 supports ND and FRACTAL_NZ. The returned tensors are `y` and `y_scale`.
 
 - Computation: Perform MX matrix multiplication and add the bias, apply the activation, and then dynamically quantize the result in MX mode.
 
@@ -71,9 +71,9 @@ Apply the specified activation to $C$ to obtain $A$:
   C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
   $$
 
-All activations above are calculated in FP32. Let $H$ be the output width after activation: $H=N$ for GELU and SiLU, and $H=N/2$ for SwiGLU.
+- `activation_type="sigmoid"`: Compute `A = sigmoid(C) * FP32(x3)`, then round the product to BF16 with RINT before MX quantization. MatMul and sigmoid do not have separate BF16 rounding steps.
 
-For `activation_type="sigmoid"`, compute `A = sigmoid(C) * FP32(x3)`, then round the product to BF16 with RINT before MX quantization. MatMul and sigmoid do not have separate BF16 rounding steps.
+All activations above are calculated in FP32. Let $H$ be the output width after activation: $H=N$ for GELU, SiLU, and sigmoid, and $H=N/2$ for SwiGLU.
 
 ### Dynamic MX Quantization
 
@@ -223,7 +223,7 @@ ND inputs support [non-contiguous tensors](../../../docs/en/context/non_contiguo
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>:
   - Deterministic computation: Supported by default.
-  - Batch consistency: [Batch consistency](../../../docs/en/context/batch_consistency.md) is supported by default under the following conditions. In the same runtime environment, keep N, K, data types, layouts, and activation/quantization attributes unchanged. For a given token, keep its x1 and x1_scale data and the corresponding x2, x2_scale, and bias data unchanged. Changing only the batch size, M, or the positions or combinations of tokens preserves bitwise-identical y and y_scale values for that token. No additional switch is required.
+  - Batch consistency: [Batch consistency](../../../docs/en/context/batch_consistency.md) is supported by default under the following conditions. In the same runtime environment, keep N, K, data types, layouts, and activation/quantization attributes unchanged. For a given token, keep its x1 and x1_scale data and the corresponding x2, x2_scale, and bias data unchanged. For `activation_type="sigmoid"`, also keep the corresponding x3 row data and its token pairing with x1 unchanged. Under these conditions, changing only the batch size, M, or the positions or combinations of tokens preserves bitwise-identical y and y_scale values for that token. No additional switch is required.
 <!-- end id7 -->
 
 ## Example
@@ -267,7 +267,7 @@ print(y.cpu(), y_scale.cpu())
 
 #### FP8 (sigmoid + mul)
 
-This example sets `activation_type="sigmoid"` and uses E4M3FN matrices, E8M0 input scales, and a BF16 ND content tensor `x3`. It demonstrates both ND and NZ weights. `x3` must have the same shape as the output, `(5,128)` in this example. Sigmoid preserves the output width.
+This example sets `activation_type="sigmoid"` and uses E4M3FN matrices, E8M0 input scales, and a BF16 ND tensor `x3`. It demonstrates both ND and NZ weights. `x3` must have the same shape as the output, `(5,128)` in this example. Sigmoid preserves the output width.
 
 Matrix multiplication and sigmoid are computed in FP32. After multiplication by `x3`, the product is rounded to BF16 with RINT before MX quantization. For other activations, omit `x3`.
 

@@ -442,16 +442,6 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
         <td>161002</td>
         <td>Tensor的数据类型、格式、形状、广播关系、stride或访问范围不满足约束；或字符串参数为空指针、属性取值及组合不合法。</td>
       </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
-        <td>561101</td>
-        <td>创建算子执行器失败。</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_INNER_NULLPTR</td>
-        <td>561103</td>
-        <td>内部Tensor创建、预处理、算子计算或结果拷贝失败，返回空指针。</td>
-      </tr>
     </tbody>
   </table>
 
