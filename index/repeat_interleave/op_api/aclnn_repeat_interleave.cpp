@@ -304,6 +304,20 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
     return repeatsTensor;
 }
 
+// 校验输入不含负 stride: 当前框架 Contiguous/AsStrided 链路不支持负 stride 视图
+// (as_strided tiling 拒绝负 output_stride 后错误传播未防护, 会触发段错误),
+// 先行拒绝以保证接口健壮性; 框架支持后可放开。
+static bool HasNegativeStride(const aclTensor* t)
+{
+    const auto& strides = t->GetViewStrides();
+    for (int64_t i = 0; i < static_cast<int64_t>(strides.size()); ++i) {
+        if (strides[i] < 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // 无dim, tensor repeats
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* repeats, const aclTensor* out)
 {
@@ -311,6 +325,12 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* repeats, 
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(repeats, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
+
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(self) || HasNegativeStride(repeats)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self/repeats is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
@@ -341,6 +361,12 @@ static aclnnStatus CheckParamsDim(const aclTensor* self, const aclTensor* repeat
     OP_CHECK_NULL(repeats, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
 
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(self)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, inputDtypeSupportList, return ACLNN_ERR_PARAM_INVALID);
@@ -369,6 +395,12 @@ static aclnnStatus CheckParamsInt(const aclTensor* self, int64_t repeats, const 
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
 
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(self)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, inputDtypeSupportList, return ACLNN_ERR_PARAM_INVALID);
@@ -389,6 +421,12 @@ static aclnnStatus CheckParamsDimInt(const aclTensor* self, int64_t repeats, int
     // 1. 检查参数是否为空指针
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
+
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(self)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
@@ -413,6 +451,12 @@ static aclnnStatus CheckParamsTensor(const aclTensor* repeats, const aclTensor* 
     // 1. 检查参数是否为空指针
     OP_CHECK_NULL(repeats, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
+
+    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
+    if (HasNegativeStride(repeats)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of repeats is not supported yet.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     OP_CHECK_DTYPE_NOT_SUPPORT(repeats, DTYPE_SUPPORT_LIST_REPEATS_TENSOR, return ACLNN_ERR_PARAM_INVALID);
@@ -509,6 +553,43 @@ aclnnStatus aclnnRepeatInterleaveGetWorkspaceSize(const aclTensor* self, const a
     return ACLNN_SUCCESS;
 }
 
+// 判定是否可走 NDDMA 非连续直读路径(跳过 Contiguous 物化, view 直达 kernel)。
+// 条件须与 repeat_interleave_tiling_nc.cpp 的 IsCapable/ValidateNcParams 保持一致, 改动需两处同步。
+// 当前仅覆盖 WithDim(dim==0, tensor repeats) 场景, 其余接口一律 Contiguous 兜底。
+static bool IsNcDirectReadSupported(const aclTensor* x)
+{
+    // 仅 dav-3510/5102 存在 NDDMA 指令
+    const auto arch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (arch != NpuArch::DAV_3510 && arch != NpuArch::DAV_5102) {
+        return false;
+    }
+    if (x->GetViewShape() == x->GetStorageShape()) {
+        return false; // 连续输入走存量路径
+    }
+    const auto& viewShape = x->GetViewShape();
+    const int64_t dimNum = static_cast<int64_t>(viewShape.GetDimNum());
+    if (dimNum < 1 || dimNum > 4) {
+        return false; // NC 模型支持任意 repeat 轴(4D 抽象 outer/K/inner), 最高 4 维
+    }
+    if (x->GetDataType() == op::DataType::DT_BOOL) {
+        return false;
+    }
+    const auto& strides = x->GetViewStrides();
+    if (static_cast<int64_t>(strides.size()) != dimNum) {
+        return false;
+    }
+    for (int64_t i = 0; i < dimNum; ++i) {
+        // stride 非负且 < 2^40; size>1 的维不允许广播 stride
+        if (strides[i] < 0 || strides[i] >= (1LL << 40)) {
+            return false;
+        }
+        if (viewShape.GetDim(i) > 1 && strides[i] == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // 有dim, tensor repeats
 aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, const aclTensor* repeats, int64_t dim,
                                                          int64_t outputSize, aclTensor* out, uint64_t* workspaceSize,
@@ -536,7 +617,21 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
+    int64_t selfDimNum = GetTensorDimNum(self);
+    dim = WrapDim(dim, selfDimNum); // 将负数dim转为正数dim
+
+    // NDDMA 直读: 满足条件时跳过 Contiguous 物化, view 直达 kernel。
+    // 必须用 CreateView 显式声明视图: 直传原 tensor 会被框架按 storage shape 语义处理
+    // (tiling 拿到的 shape 为 storage 且无 stride 元数据, 导致 NC 模板拒绝、
+    //  存量模板 CheckShape 以 x=storage/y=view 语义错位而失败)。
+    const bool ncDirect = IsNcDirectReadSupported(self);
+    const aclTensor* selfContiguous = nullptr;
+    if (ncDirect) {
+        selfContiguous = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
+                                                    self->GetViewStrides(), self->GetViewOffset());
+    } else {
+        selfContiguous = InitializeTensor(self, uniqueExecutor.get());
+    }
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto repeatsContiguous = InitializeTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -545,11 +640,8 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     selfContiguous = CastIfNeeded(selfContiguous, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    int64_t selfDimNum = GetTensorDimNum(self);
-    dim = WrapDim(dim, selfDimNum); // 将负数dim转为正数dim
-
     const aclTensor* repeatInterleaveOut = nullptr;
-    if (IsRepeatInterleaveV2Support(selfContiguous, repeatsContiguous, dim, outputSize)) {
+    if (!ncDirect && IsRepeatInterleaveV2Support(selfContiguous, repeatsContiguous, dim, outputSize)) {
         repeatInterleaveOut = l0op::RepeatInterleaveV2(selfContiguous, repeatsContiguous, dim, outputSize,
                                                        uniqueExecutor.get());
     } else {
