@@ -47,8 +47,6 @@
 #include "conv3d_v2_config.h"
 #include "conv3d_v2_util.h"
 #include "conv3d_v2_instr.h"
-#include "../conv3d_v2_tiling_data.h"
-#include <type_traits>
 
 namespace Conv3dFunc {
 using namespace ConvFunc;
@@ -134,8 +132,8 @@ public:
         }
         dkUbChunks_ = CeilDiv(dkChunk_, dkPerUbChunk_);
 
-        const uint64_t aivIdx = self_->ctx.weight5hdAivIdx;
-        const uint64_t aivNum = self_->ctx.weight5hdAivNum;
+        const uint64_t aivIdx = static_cast<uint64_t>(GetBlockIdx());
+        const uint64_t aivNum = static_cast<uint64_t>(GetBlockNum());
         // 分核（与 conv2d_v2 同款向上取整）：每核步长 = CeilDiv(cout, aivNum)，前面的核均分到整步长；
         // 尾部核 nStart_ 越过 cout 时 nCnt_ = 0（空核无转换负载，仅参与 barrier/通知）
         const uint64_t cout = static_cast<uint64_t>(td->cout);
@@ -197,10 +195,10 @@ public:
 
     // 刷 0 本 UB chunk 的 in-half 区域 [curCoutChunk][curDkChunk][effCoverCnt][rowElems]（V pipe，CopyIn 之前）：
     // in-half 逐 chunk 复用、VecInit 不做初始刷零，每轮整块清零后真实行由 CopyIn 覆写，
-    // [readCnt, effCoverCnt) 行恒为 0（残行补零的 ZeroPadTail 不再需要）。调用方在刷 0 前以
-    // PipeBarrier<PIPE_V> 等上一轮转置读完 in-half（V-to-V 显式同步），刷 0 完成经 V_MTE2 事件
-    // 同步后 CopyIn 才复写。hifloat8/fp8 家族仅支持指针操作（无标量 float 语义），1 字节 dtype
-    // 统一走 uint8 位平面视图刷 0（字节清零对各 float 格式均等价于 0 值填充）。
+    // [readCnt, effCoverCnt) 行恒为 0（残行补零的 ZeroPadTail 不再需要）。调用方在刷 0 后以
+    // PipeBarrier<PIPE_V> 等写入生效、再经 V_MTE2 事件同步后 CopyIn 才复写。
+    // hifloat8/fp8 家族仅支持指针操作（无标量 float 语义），1 字节 dtype 统一走 uint8 位平面刷 0
+    //（字节清零对各 float 格式均等价于 0 值填充）。
     __aicore__ inline void ZeroUbChunk(uint64_t curCoutChunk, uint64_t effCoverCnt, uint64_t curDkChunk)
     {
         const uint64_t elems = curCoutChunk * curDkChunk * effCoverCnt * rowElems_;
@@ -237,19 +235,19 @@ public:
         // 故 m==1 时两 stride 必须置 0。
         const bool singleRepeat = (repeatTimes == 1U);
         const uint32_t srcStride = singleRepeat ? 0U : 1U;
+        TransDataTo5HDParams transParams;
+        transParams.repeatTimes = static_cast<uint8_t>(repeatTimes);
+        transParams.srcRepStride = srcStride;
+        transParams.srcHighHalf = false;
+        transParams.dstHighHalf = false;
+        uint64_t srcList[WEIGHT_5HD_TRANS_CHN];
+        uint64_t dstList[WEIGHT_5HD_TRANS_CHN];
         for (uint64_t nLocal = 0; nLocal < curCoutChunk; ++nLocal) {
             for (uint64_t dkLocal = 0; dkLocal < curDkChunk; ++dkLocal) {
                 // in/out 半区每 (n,dk) 组同尺寸（effCoverCnt×rowElems），同一基址步进
                 const uint64_t ndBase = (nLocal * curDkChunk + dkLocal) * effCoverCnt * rowElems_;
                 for (uint64_t g = 0; g < transCntPerNd; ++g) {
                     const uint64_t srcBase = ndBase + g * WEIGHT_5HD_TRANS_CHN * rowElems_;   // 本组 16 通道行首（in-half）
-                    TransDataTo5HDParams transParams;
-                    transParams.repeatTimes = static_cast<uint8_t>(repeatTimes);
-                    transParams.srcRepStride = srcStride;
-                    transParams.srcHighHalf = false;
-                    transParams.dstHighHalf = false;
-                    uint64_t srcList[WEIGHT_5HD_TRANS_CHN];
-                    uint64_t dstList[WEIGHT_5HD_TRANS_CHN];
                     for (uint64_t i = 0; i < WEIGHT_5HD_TRANS_CHN; ++i) {
                         srcList[i] = static_cast<uint64_t>(inTensor_[srcBase + i * rowElems_].GetPhyAddr());
                     }
@@ -363,12 +361,6 @@ public:
 
         const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2* td = self->ctx.convTilingData;
 
-        // 分核：host 在 5HD 模式 SetBlockDim(aicoreNum) 满核启动，960 1:1（VEC_NUM==1）下 AIV 数 = GetBlockNum()
-        // （与 conv2d_v2 的 MakeCfg 同款接口）；GetBlockIdx() 0..blockNum-1 唯一，各转 cout 的 1/aivNum 段。
-        // bUbNStep 是"核内 UB chunk 的 cout 批数"，与分核无关。
-        self->ctx.weight5hdAivNum = static_cast<uint64_t>(GetBlockNum());
-        self->ctx.weight5hdAivIdx = static_cast<uint64_t>(GetBlockIdx());
-
         // in/out 半区：一个 UB chunk（dkPerUbChunk 片）的数据 = bUbNStep(cout) × cinPerUbChunk(通道) × dkPerUbChunk(片)
         // × rowElems
         const uint64_t hw = td->kh * td->kw;
@@ -454,14 +446,6 @@ public:
     // 等 AIV → Nd2Nz → EnQue → 回执
     __aicore__ inline void BL1SyncLoad(Intf* self, uint64_t kBL1Iter, uint64_t nBL1Iter)
     {
-        // conv 空核（blockIdx ≥ numBlocks）：无计算任务、不消费 BL1——不 Alloc/不等 READY/不 EnQue，
-        // 否则 EnQue 残留会挂收尾（实测 950 上空核 AIC 也会进入本函数；960 空核不应到达此处，门控为兜底）
-        const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2* td = self->ctx.convTilingData;
-        const uint64_t numBlocks = static_cast<uint64_t>(td->batchDim) * td->doDim * td->hoDim * td->nDim *
-                                   td->groupDim;
-        if (static_cast<uint64_t>(GetBlockIdx()) >= numBlocks) {
-            return;
-        }
         self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
         BL1WaitReady(self);
         self->ctx.loadBL1Ins.LoadBL1From5HD(kBL1Iter, nBL1Iter);
@@ -527,10 +511,10 @@ private:
                     const uint64_t curC1Cnt = coverCnt / k0; // 真实 c1 数（coverCnt 是 k0 倍数），整除无截断
 
                     // 一个 UB chunk（curCoutChunk 个 cout × 一个 cin 块 × 一个 dk 块）四段流水：刷 0 → 搬入 → 转置 →
-                    // 搬出。 V-to-V 同步：PipeBarrier 显式等上一轮转置读完 in-half 后才刷 0 覆写； V_MTE2 事件同步后
-                    // CopyIn 才复写真实行
-                    PipeBarrier<PIPE_V>();
+                    // 搬出。 刷 0 覆写 in-half（上轮转置读已由其 V_MTE3 flag 链保证完成）后 PipeBarrier 等写入生效，
+                    // V_MTE2 事件同步后 CopyIn 才复写真实行
                     convertTools_.ZeroUbChunk(curCoutChunk, effCoverCnt, curDkChunk);
+                    PipeBarrier<PIPE_V>();
                     SetFlag<HardEvent::V_MTE2>(convertTools_.evVToMte2_);
                     WaitFlag<HardEvent::V_MTE2>(convertTools_.evVToMte2_);
                     convertTools_.CopyIn(nBase, curCoutChunk, cinBase, readCnt, effCoverCnt, curDkChunk, kdBase);

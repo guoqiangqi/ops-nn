@@ -339,7 +339,8 @@ void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling
     const uint64_t kernelHxkernelW = static_cast<uint64_t>(shapeInfo.orgkH) * shapeInfo.orgkW;
     const bool isWeight5HD = conv_tiling::IsWeight5HDMode3D(
         platformInfo.npuArch, static_cast<uint64_t>(attrInfo.groups), descInfo.weightType.format,
-        descInfo.weightType.dtype, kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo, platformInfo.ubSize);
+        descInfo.outputType.format, descInfo.weightType.dtype, kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo,
+        platformInfo.ubSize);
     if (isWeight5HD) {
         // kBL1 不覆盖：kBL1 是 L1 tiling 的 chunk 粒度（CV 同步一次 = cout × kBL1），
         // 与 UB 的 bUbKStep 独立；一个 chunk 内按 bUbKStep 分多个 UB tile。

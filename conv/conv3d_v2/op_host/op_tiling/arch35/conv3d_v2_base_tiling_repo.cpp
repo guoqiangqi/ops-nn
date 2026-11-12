@@ -189,8 +189,9 @@ void Conv3dBaseTilingV2::SetWeight5HDUbTiling(std::shared_ptr<tuningtiling::Conv
 {
     uint64_t kernelHxkernelW = convRepoTiling->kernelH * convRepoTiling->kernelW;
     bool is5HD = conv_tiling::IsWeight5HDMode3D(apiInputPlatformInfo_.npuArch, convRepoTiling->groups,
-                                                formatMap[descInfo_.weightFormat], dtypeMap[descInfo_.weightDtype],
-                                                kernelHxkernelW, convRepoTiling->orgCi, convRepoTiling->orgCo,
+                                                formatMap[descInfo_.weightFormat], formatMap[descInfo_.outFormat],
+                                                dtypeMap[descInfo_.weightDtype], kernelHxkernelW,
+                                                convRepoTiling->orgCi, convRepoTiling->orgCo,
                                                 apiInputPlatformInfo_.ubSize);
     if (!is5HD) {
         return;

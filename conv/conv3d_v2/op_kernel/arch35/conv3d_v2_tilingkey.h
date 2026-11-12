@@ -48,9 +48,9 @@ ASCENDC_TPL_ARGS_DECL(
 // 等不到 → 设备死锁。故 5HD OPEN 单独成组（与 conv2d_v2 的 CONV2D_WEIGHT_UB_* 同款），覆盖面与
 // 普通组一致（tiling 可产出的组合均有 OPEN 孪生），CLOSE 保持普通组 AIC_ONLY 不变。
 // 其余 arch/格式组为空；int8 预转置（weight 为 FRACTAL_Z_3D）不满足 NCDHW weight 门控，天然 CLOSE。
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && \
-    ((!defined(ASCENDC_TPL_PRE) && !defined(ASCENDC_TPL_KERNEL)) ||             \
-     (defined(FORMAT_X) && FORMAT_X == FORMAT_NCDHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NCDHW))
+#if (!defined(ASCENDC_TPL_PRE) && !defined(ASCENDC_TPL_KERNEL)) ||                                          \
+    (defined(FORMAT_X) && FORMAT_X == FORMAT_NCDHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NCDHW && \
+     defined(FORMAT_Y) && FORMAT_Y == FORMAT_NCDHW)
 #define CONV3D_5HD_ONLY_MN_FULLLOAD_SEL()                                                       \
     ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_AUTO), CONV_COMMON_ONLY_MN_FULLLOAD_SEL(), \
         ASCENDC_TPL_UINT_SEL(BigKernel, ASCENDC_TPL_UI_LIST, CONV_NORMAL_KERNEL),              \

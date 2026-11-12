@@ -27,19 +27,20 @@ namespace conv_tiling {
 // Weight 5HD 模式判定（960，NCDHW weight）：
 // AIV 把 NCDHW 转成 5HD 写 GM workspace，AIC 再 Nd2Nz 读回 L1。api/repo tiling 复用同一判定。
 // 使能条件：960 芯片（npuArch 为 DAV_9201/DAV_9202）+ 非 1×1（无 kh*kw 上界，hw 的预算由 UB 条件承担）
-//           + NCDHW + groups==1 + cout>64 + cin>64
+//           + NCDHW（fmap/weight/output）+ groups==1 + cout>64 + cin>64
 //           + 最小转置组装进半块 UB：c0 × AlignB(kh*kw, k0) × dtypeSize <= ubSize/2（c0 = max(k0, 16)：
 //             16 通道转置组，8 位档整 c1=32 通道；对齐后每行 = m 个 32B DB，m 无上界）。
-// kernel 侧门控：conv3d_v2_tilingkey.h 的 CONV3D_WEIGHT_UB_SEL 同样只在 __NPU_ARCH__ 9201/9202 且
-// NCDHW fmap/weight 组合下生成 OPEN（5HD）模板，其余场景仅 CLOSE。
+// kernel 侧门控：conv3d_v2_tilingkey.h 的 5HD SEL 同样只在 NCDHW fmap/weight/output 组合下生成 OPEN（5HD）
+// 模板，其余场景仅 CLOSE。
 // 5HD 使能与 UB 切分的约束常量（kernel 侧 conv3d_v2_weight_5hd_impl.h 有同名同口径常量）：
 constexpr uint64_t WEIGHT_5HD_TRANS_CHN = 16;      // 5HD 转置通道粒度：TransDataTo5HD 按 16 通道分组
 constexpr uint64_t WEIGHT_5HD_DB_BYTES = 32;            // DataBlock 32 字节：MTE 指令 stride 的计数单位
 constexpr uint64_t WEIGHT_5HD_REPEAT_TIMES_MAX = 255;  // TransDataTo5HD repeatTimes 参数为 uint8
 constexpr uint64_t WEIGHT_5HD_MIN_HW = 2;              // kh*kw >= 2 才使能：1*1 无空间聚合，5HD 转换无收益
 constexpr uint64_t WEIGHT_5HD_MIN_CHANNEL = 64;        // orgCo/orgCi 下限：小通道规模下转换开销大于 AIC 收益
-inline bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat, ConvDtype weightDtype,
-                              uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo, uint64_t ubSize)
+inline bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat, ConvFormat outputFormat,
+                              ConvDtype weightDtype, uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo,
+                              uint64_t ubSize)
 {
     const uint64_t dtypeSize = DTYPE_SIZE_TAB.at(weightDtype);
     // k0 取标准表（fp16/bf16=16、fp32=8、int8/hif8/fp8=32，与 kernel 侧 C0_SIZE/sizeof(WeightT) 同口径）；
@@ -51,7 +52,7 @@ inline bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weigh
     const uint64_t alignHwByte = AlignB(kernelHxkernelW, k0) * dtypeSize;
     // repeatTimes = m（每行占的 DB 数）承担行内 DB 遍历，受指令 uint8 上限 255 约束，超限不使能
     return (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) &&
-           groups == 1 && weightFormat == ConvFormat::NCDHW &&
+           groups == 1 && weightFormat == ConvFormat::NCDHW && outputFormat == ConvFormat::NCDHW &&
            kernelHxkernelW >= WEIGHT_5HD_MIN_HW &&
            orgCo > WEIGHT_5HD_MIN_CHANNEL && orgCi > WEIGHT_5HD_MIN_CHANNEL &&
            c0 * alignHwByte <= ubSize / DOUBLE_BUFFER_NUM &&
