@@ -155,7 +155,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>zeroPointsOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入。表示被融合的量化计算中的zeroPointsOptional输入。仅在quantMode为0时有效，对应公式中的`zeroPointsOptional`。</td>
+      <td>表示被融合的量化计算中的zeroPointsOptional输入。仅在quantMode为0时有效，对应公式中的`zeroPointsOptional`。该参数实际不可缺省：quantMode为0（当前唯一支持的取值）时该参数必须传入有效Tensor指针，传空指针将返回161001；`Optional`后缀为接口历史命名，不代表该参数可缺省。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与`scale`保持一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
@@ -258,7 +258,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。zeroPointsOptional在quantMode为0（当前唯一支持的取值）时等同必选输入，传空指针同样返回该错误码。</td>
     </tr>
     <tr>
       <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
