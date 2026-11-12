@@ -31,12 +31,13 @@ namespace ops {
 #define TQBMM_HIF4_Y
 #define TQBMM_HIF4_FMT
 #endif
-#define TQBMM_W8A8_X1 , ge::DT_INT8, ge::DT_INT8
-#define TQBMM_W8A8_X2 , ge::DT_INT8, ge::DT_INT8
-#define TQBMM_W8A8_F32 , ge::DT_FLOAT, ge::DT_FLOAT
-#define TQBMM_W8A8_Y , ge::DT_BF16, ge::DT_BF16
-#define TQBMM_W8A8_ND , ge::FORMAT_ND, ge::FORMAT_ND
-#define TQBMM_W8A8_X2FMT , ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ
+// INT8 W8A8 只挂 A2/A3 的 OpAICoreConfig，不得并进上面的 A5 共用列表。
+#define TQBMM_W8A8_X1 ge::DT_INT8, ge::DT_INT8
+#define TQBMM_W8A8_X2 ge::DT_INT8, ge::DT_INT8
+#define TQBMM_W8A8_F32 ge::DT_FLOAT, ge::DT_FLOAT
+#define TQBMM_W8A8_Y ge::DT_BF16, ge::DT_BF16
+#define TQBMM_W8A8_ND ge::FORMAT_ND, ge::FORMAT_ND
+#define TQBMM_W8A8_X2FMT ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ
 class TransposeQuantBatchMatMul : public OpDef {
 public:
     explicit TransposeQuantBatchMatMul(const char* name) : OpDef(name)
@@ -74,7 +75,7 @@ public:
                        ge::DT_FLOAT4_E2M1 TQBMM_HIF4_DATA,
                        ge::DT_HIFLOAT8,
                        ge::DT_HIFLOAT8,
-                       ge::DT_HIFLOAT8 TQBMM_W8A8_X1})
+                       ge::DT_HIFLOAT8})
             .Format({ge::FORMAT_ND,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
@@ -106,7 +107,7 @@ public:
                      ge::FORMAT_ND TQBMM_HIF4_FMT,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
-                     ge::FORMAT_ND TQBMM_W8A8_ND})
+                     ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
@@ -138,7 +139,7 @@ public:
                                  ge::FORMAT_ND TQBMM_HIF4_FMT,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
-                                 ge::FORMAT_ND TQBMM_W8A8_ND});
+                                 ge::FORMAT_ND});
 
         this->Input("x2")
             .ParamType(REQUIRED)
@@ -173,7 +174,7 @@ public:
                        ge::DT_FLOAT4_E2M1 TQBMM_HIF4_DATA,
                        ge::DT_HIFLOAT8,
                        ge::DT_HIFLOAT8,
-                       ge::DT_HIFLOAT8 TQBMM_W8A8_X2})
+                       ge::DT_HIFLOAT8})
             .Format({ge::FORMAT_ND,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
@@ -205,7 +206,7 @@ public:
                      ge::FORMAT_FRACTAL_NZ TQBMM_HIF4_FMT,
                      ge::FORMAT_FRACTAL_NZ,
                      ge::FORMAT_FRACTAL_NZ,
-                     ge::FORMAT_FRACTAL_NZ TQBMM_W8A8_X2FMT})
+                     ge::FORMAT_FRACTAL_NZ})
             .UnknownShapeFormat({ge::FORMAT_ND,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
@@ -237,7 +238,7 @@ public:
                                  ge::FORMAT_FRACTAL_NZ TQBMM_HIF4_FMT,
                                  ge::FORMAT_FRACTAL_NZ,
                                  ge::FORMAT_FRACTAL_NZ,
-                                 ge::FORMAT_FRACTAL_NZ TQBMM_W8A8_X2FMT});
+                                 ge::FORMAT_FRACTAL_NZ});
 
         this->Input("bias")
             .ParamType(OPTIONAL)
@@ -272,7 +273,7 @@ public:
                        ge::DT_FLOAT TQBMM_HIF4_BIAS,
                        ge::DT_FLOAT,
                        ge::DT_FLOAT,
-                       ge::DT_FLOAT TQBMM_W8A8_F32})
+                       ge::DT_FLOAT})
             .Format({ge::FORMAT_ND,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
@@ -304,7 +305,7 @@ public:
                      ge::FORMAT_ND TQBMM_HIF4_FMT,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
-                     ge::FORMAT_ND TQBMM_W8A8_ND})
+                     ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
@@ -336,7 +337,7 @@ public:
                                  ge::FORMAT_ND TQBMM_HIF4_FMT,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
-                                 ge::FORMAT_ND TQBMM_W8A8_ND});
+                                 ge::FORMAT_ND});
 
         this->Input("x1_scale")
             .ParamType(OPTIONAL)
@@ -371,7 +372,7 @@ public:
                        ge::DT_FLOAT8_E8M0 TQBMM_HIF4_SCALE,
                        ge::DT_UINT64,
                        ge::DT_UINT64,
-                       ge::DT_UINT64 TQBMM_W8A8_F32})
+                       ge::DT_UINT64})
             .Format({ge::FORMAT_ND,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
@@ -403,7 +404,7 @@ public:
                      ge::FORMAT_ND TQBMM_HIF4_FMT,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
-                     ge::FORMAT_ND TQBMM_W8A8_ND})
+                     ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
@@ -435,7 +436,7 @@ public:
                                  ge::FORMAT_ND TQBMM_HIF4_FMT,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
-                                 ge::FORMAT_ND TQBMM_W8A8_ND});
+                                 ge::FORMAT_ND});
 
         this->Input("x2_scale")
             .ParamType(OPTIONAL)
@@ -470,7 +471,7 @@ public:
                        ge::DT_FLOAT8_E8M0 TQBMM_HIF4_SCALE,
                        ge::DT_UINT64,
                        ge::DT_UINT64,
-                       ge::DT_UINT64 TQBMM_W8A8_F32})
+                       ge::DT_UINT64})
             .Format({ge::FORMAT_ND,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
@@ -502,7 +503,7 @@ public:
                      ge::FORMAT_ND TQBMM_HIF4_FMT,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
-                     ge::FORMAT_ND TQBMM_W8A8_ND})
+                     ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
@@ -534,7 +535,7 @@ public:
                                  ge::FORMAT_ND TQBMM_HIF4_FMT,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
-                                 ge::FORMAT_ND TQBMM_W8A8_ND});
+                                 ge::FORMAT_ND});
 
         this->Output("y")
             .ParamType(REQUIRED)
@@ -545,7 +546,7 @@ public:
                        ge::DT_FLOAT16,           ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,
                        ge::DT_FLOAT16,           ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,
                        ge::DT_HIFLOAT8,          ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16,
-                       ge::DT_BF16 TQBMM_HIF4_Y, ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_HIFLOAT8 TQBMM_W8A8_Y})
+                       ge::DT_BF16 TQBMM_HIF4_Y, ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_HIFLOAT8})
             .Format({ge::FORMAT_ND,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
@@ -577,7 +578,7 @@ public:
                      ge::FORMAT_ND TQBMM_HIF4_FMT,
                      ge::FORMAT_ND,
                      ge::FORMAT_ND,
-                     ge::FORMAT_ND TQBMM_W8A8_ND})
+                     ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
@@ -609,7 +610,7 @@ public:
                                  ge::FORMAT_ND TQBMM_HIF4_FMT,
                                  ge::FORMAT_ND,
                                  ge::FORMAT_ND,
-                                 ge::FORMAT_ND TQBMM_W8A8_ND});
+                                 ge::FORMAT_ND});
 
         this->Attr("dtype").AttrType(REQUIRED).Int();
         this->Attr("group_size").AttrType(OPTIONAL).Int(0);
@@ -628,8 +629,46 @@ public:
         this->AICore().AddConfig("ascend960dt", aicore_config);
         this->AICore().AddConfig("ascend960pr", aicore_config);
         this->AICore().AddConfig("ascend350", aicore_config);
-        this->AICore().AddConfig("ascend910b", aicore_config);
-        this->AICore().AddConfig("ascend910_93", aicore_config);
+
+        OpAICoreConfig a2a3_config;
+        a2a3_config.Input("x1")
+            .ParamType(REQUIRED)
+            .DataType({TQBMM_W8A8_X1})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.Input("x2")
+            .ParamType(REQUIRED)
+            .DataType({TQBMM_W8A8_X2})
+            .Format({TQBMM_W8A8_X2FMT})
+            .UnknownShapeFormat({TQBMM_W8A8_X2FMT});
+        a2a3_config.Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType({TQBMM_W8A8_F32})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.Input("x1_scale")
+            .ParamType(OPTIONAL)
+            .DataType({TQBMM_W8A8_F32})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.Input("x2_scale")
+            .ParamType(OPTIONAL)
+            .DataType({TQBMM_W8A8_F32})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.Output("y")
+            .ParamType(REQUIRED)
+            .DataType({TQBMM_W8A8_Y})
+            .Format({TQBMM_W8A8_ND})
+            .UnknownShapeFormat({TQBMM_W8A8_ND});
+        a2a3_config.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .ExtendCfgInfo("softsync.flag", "true");
+        this->AICore().AddConfig("ascend910b", a2a3_config);
+        this->AICore().AddConfig("ascend910_93", a2a3_config);
     }
 };
 

@@ -1,6 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * Licensed under the CANN Open Software License Agreement Version 2.0.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #ifndef PP_MATMUL_W8A8_CUBE_H
 #define PP_MATMUL_W8A8_CUBE_H
@@ -66,12 +71,11 @@ public:
             l1SlotBytes_ = (tileM + nPad) * l1K_;
             slots = l1SlotBytes_ == 0 ? 0 : HardwareInfo<ArchType::ASCEND_V220>::l1Size / l1SlotBytes_;
         }
-        if (slots < PpW8A8::L1_SLOTS_MIN) {
-            slots = 0;
-        } else if (slots > PpW8A8::L1_SLOTS_MAX) {
+        if (slots > PpW8A8::L1_SLOTS_MAX) {
             slots = PpW8A8::L1_SLOTS_MAX;
         }
-        l1Slots_ = slots;
+        // Tiling already rejects infeasible L1; never store 0 (kt % l1Slots_ would fault).
+        l1Slots_ = slots < 1U ? 1U : slots;
         OnChipBuffer<ArchType::ASCEND_V220> buf;
         l1_ = buf.template GetBuffer<BufferType::ASCEND_CB, int8_t>(0);
         l0a_ = buf.template GetBuffer<BufferType::ASCEND_L0A, int8_t>(0);
@@ -235,6 +239,17 @@ public:
                                        const AscendC::GlobalTensor<int8_t>& b,
                                        uint32_t curM, uint32_t tileN, uint32_t nTiles, uint32_t availN)
     {
+        if (nTiles == 0U) {
+            return;
+        }
+        if (nTiles > 8U) {
+            nTiles = 8U;
+        }
+        constexpr uint32_t L0C_BYTES = 128U * 1024U;
+        while (nTiles > 1U &&
+               static_cast<uint64_t>(nTiles) * l0cSlotElems_ * sizeof(int32_t) > L0C_BYTES) {
+            nTiles--;
+        }
         mRound_ = (curM + 15U) / 16U * 16U;
         uint32_t nCur[8];
         uint32_t nRound[8];
@@ -268,7 +283,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(slot);
             const uint32_t l1KRound = (panelK + 15U) / 16U * 16U;
             uint32_t l0Sequence = 0;
-            for (uint32_t i = 0; i < nTiles; ++i) {
+            for (uint32_t i = 0; i < nTiles && i < 8U; ++i) {
                 auto c = l0c_[i * l0cSlotElems_];
                 for (uint32_t ki = 0; ki < panelK; ki += PpW8A8::L0_K) {
                     const uint32_t remainingPart = panelK - ki;
@@ -352,7 +367,8 @@ private:
         auto a1 = l1_[slot * l1SlotBytes_];
         auto b1 = l1_[slot * l1SlotBytes_ + bL1Offset_];
         gm_to_l1<ArchType::ASCEND_V220, int8_t, DataFormat::ND, DataFormat::NZ>(
-            a1, a[kStart], curM, (curM + 15U) / 16U * 16U, curM, copyK, copyK, batch_ * k_);
+            a1, a[kStart], curM, (curM + 15U) / 16U * 16U, curM, copyK, copyK,
+            static_cast<uint64_t>(batch_) * k_);
         const uint32_t kRound = (copyK + 15U) / 16U * 16U;
         const uint32_t nRound32 = (curN + 31U) / 32U * 32U;
         if (weightNz_) {

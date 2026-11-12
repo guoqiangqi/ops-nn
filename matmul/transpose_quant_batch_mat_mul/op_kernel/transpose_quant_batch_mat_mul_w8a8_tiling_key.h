@@ -76,7 +76,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(PERM_X2, ASCENDC_TPL_UI_LIST, TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2),
                          ASCENDC_TPL_UINT_SEL(QUANT_MODE, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_W8A8),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(TBMMTilingData)), );
+                         ASCENDC_TPL_TILING_STRUCT_SEL(TQBMMW8A8TilingData)), );
 #else
     // 原浮点分支 (FP16/BF16/FP32): AIC_ONLY, 6 条组合
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
@@ -88,7 +88,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(PERM_X2, ASCENDC_TPL_UI_LIST, TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2),
                          ASCENDC_TPL_UINT_SEL(QUANT_MODE, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_NONE),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(TBMMTilingData)),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(TQBMMW8A8TilingData)),
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
                          ASCENDC_TPL_UINT_SEL(BATCH_SPLIT, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE),
@@ -98,7 +98,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(PERM_X2, ASCENDC_TPL_UI_LIST, TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2),
                          ASCENDC_TPL_UINT_SEL(QUANT_MODE, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_NONE),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(TBMMTilingData)),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(TQBMMW8A8TilingData)),
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
                          ASCENDC_TPL_UINT_SEL(BATCH_SPLIT, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE),
@@ -108,7 +108,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(PERM_X2, ASCENDC_TPL_UI_LIST, TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2),
                          ASCENDC_TPL_UINT_SEL(QUANT_MODE, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_NONE),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(TBMMTilingData)),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(TQBMMW8A8TilingData)),
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
                          ASCENDC_TPL_UINT_SEL(BATCH_SPLIT, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE),
@@ -118,7 +118,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(PERM_X2, ASCENDC_TPL_UI_LIST, TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2),
                          ASCENDC_TPL_UINT_SEL(QUANT_MODE, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_NONE),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(TBMMTilingData)),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(TQBMMW8A8TilingData)),
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
                          ASCENDC_TPL_UINT_SEL(BATCH_SPLIT, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE),
@@ -128,7 +128,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(PERM_X2, ASCENDC_TPL_UI_LIST, TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2),
                          ASCENDC_TPL_UINT_SEL(QUANT_MODE, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_NONE),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(PpMatmulTilingData)),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(TQBMMW8A8TilingData)),
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
                          ASCENDC_TPL_UINT_SEL(BATCH_SPLIT, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE),
@@ -138,7 +138,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(PERM_X2, ASCENDC_TPL_UI_LIST, TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_2_1),
                          ASCENDC_TPL_UINT_SEL(QUANT_MODE, ASCENDC_TPL_UI_LIST,
                                               TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_NONE),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(PpMatmulTilingData)), );
+                         ASCENDC_TPL_TILING_STRUCT_SEL(TQBMMW8A8TilingData)), );
 #endif  // ORIG_DTYPE_X1 == DT_INT8
 
 #endif // TRANSPOSE_BATCH_MAT_MUL_TILING_KEY_H

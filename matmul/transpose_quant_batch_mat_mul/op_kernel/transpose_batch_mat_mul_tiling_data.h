@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef TRANSPOSE_BATCH_MAT_MUL_TILING_DATA_H
-#define TRANSPOSE_BATCH_MAT_MUL_TILING_DATA_H
+#ifndef TRANSPOSE_QUANT_BATCH_MAT_MUL_W8A8_TILING_DATA_H
+#define TRANSPOSE_QUANT_BATCH_MAT_MUL_W8A8_TILING_DATA_H
 
 #include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
@@ -31,40 +31,11 @@
 
 #pragma pack(push, 8)
 // 8 means 8 bytes aligned
-struct alignas(8) TBMMTilingData {
+struct alignas(8) TQBMMW8A8TilingData {
     MatmulTilingData matmulTiling;
     MultiBatchInfo multiBatchInfo;
     int32_t batchSplitFactor;
-
-    // -------- W8A8 分支扩展: 内嵌 QBMM pertoken+basic 的完整 TilingData --------
-    // 判定: kernel 侧通过 is_same_v<DTYPE_X1, int8_t> 分发到 W8A8 kernel class;
-    //       进而调 BmmDequantPertokenBasic::Init 时传入 &tilingData->qbmm.
-    // 布局: QuantBatchMatmulV3TilingData (params + matmulTiling + tileL2cacheTiling + adaptiveSlidingWin)
-    // 对齐: QuantBatchMatmulV3TilingData 已经 alignas(8), 放在 TBMMTilingData 末尾兼容原有 bin
     QuantBatchMatmulV3TilingData qbmm;
-};
-#pragma pack(pop)
-
-#pragma pack(push, 8)
-// 8 means 8 bytes aligned
-struct alignas(8) PpMatmulTilingData {
-    uint32_t batch;
-    uint32_t m;
-    uint32_t k;
-    uint32_t n;
-    uint32_t m0;
-    uint32_t k0;
-    uint32_t n0;
-    uint32_t mLoop;
-    uint32_t kLoop;
-    uint32_t nLoop;
-    uint32_t coreLoop;
-    uint32_t swizzleCount;
-    uint32_t tilingKey;
-    uint32_t blockDim;
-    uint32_t swizzleDirect;
-    uint32_t splitk;
-    uint32_t enShuffleK;
 };
 #pragma pack(pop)
 

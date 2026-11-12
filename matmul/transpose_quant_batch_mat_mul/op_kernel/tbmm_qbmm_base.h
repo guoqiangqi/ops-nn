@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_base.h
+ * \file tbmm_qbmm_base.h
  * \brief
  */
-#ifndef QUANT_BATCH_MATMUL_V3_BASE_H
-#define QUANT_BATCH_MATMUL_V3_BASE_H
+#ifndef TBMM_QBMM_BASE_H
+#define TBMM_QBMM_BASE_H
 
 #include "../inc/macro.h"
 #include <cstdint>
@@ -269,7 +269,7 @@ __aicore__ inline uint64_t Align16(uint64_t num) { return (num + 15UL) & 0xFFFFF
 
 __aicore__ inline uint64_t Align32(uint64_t num) { return (num + 31UL) & 0xFFFFFFFFFFFFFFE0UL; }
 
-__aicore__ inline uint64_t Align64(uint64_t num) { return (num + 31UL) & 0xFFFFFFFFFFFFFFC0UL; }
+__aicore__ inline uint64_t Align64(uint64_t num) { return (num + 63UL) & 0xFFFFFFFFFFFFFFC0UL; }
 
 __aicore__ inline constexpr CubeFormat GetFormat(int format)
 {
@@ -747,4 +747,4 @@ __aicore__ inline void QuantBatchMatmulV3Update::CalcGMOffset(QBmmBaseBlockArgs&
 }
 } // namespace AscendC
 
-#endif // QUANT_BATCH_MATMUL_V3_BASE_H
+#endif // TBMM_QBMM_BASE_H

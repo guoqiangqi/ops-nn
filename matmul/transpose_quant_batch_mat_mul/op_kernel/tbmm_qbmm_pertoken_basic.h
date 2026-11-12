@@ -321,6 +321,9 @@ private:
         ka_ = tilingData->matmulTiling.Ka;
 
         l0cBuffers_ = tilingData->matmulTiling.dbL0C;
+        if (l0cBuffers_ == 0) {
+            l0cBuffers_ = 1;
+        }
         baseM_ = tilingData->matmulTiling.baseM;
         baseN_ = tilingData->matmulTiling.baseN;
         batchA_ = tilingData->params.batchA;
@@ -353,8 +356,8 @@ private:
         //   A[M, B, K]: M 行步长 = B*K (batch 内嵌)   → orgKa = batch_ * ka_
         //   W[B, K, N]: 和 QBMM 一致                 → orgKb = ka_
         //   Y[M, B, N]: M 行步长 = B*N              → orgN  = batch_ * n_
-        const uint32_t orgKa = batch_ * ka_;
-        const uint32_t orgN  = batch_ * n_;
+        const uint64_t orgKa = static_cast<uint64_t>(batch_) * ka_;
+        const uint64_t orgN  = static_cast<uint64_t>(batch_) * n_;
         if constexpr (DequantBmm::GetFormat(x1Format) == CubeFormat::NZ &&
                       DequantBmm::GetFormat(x2Format) == CubeFormat::NZ) {
             mm_.SetOrgShape(DequantBmm::Align(m_, BMM_BLOCK_NUM), DequantBmm::Align(n_, BMM_BLOCK_NUM),
@@ -557,7 +560,8 @@ private:
             return;
         }
         if constexpr (DequantBmm::GetFormat(x2Format) == CubeFormat::NZ && !bTrans) {
-            mm_.SetOrgShape(m_, baseN, batch_ * ka_, DequantBmm::Align(ka_, BMM_BLOCK_NUM), batch_ * n_);
+            mm_.SetOrgShape(m_, baseN, static_cast<uint64_t>(batch_) * ka_,
+                            DequantBmm::Align(ka_, BMM_BLOCK_NUM), static_cast<uint64_t>(batch_) * n_);
         }
         mm_.SetSingleShape(baseM, baseN, ka_);
         mm_.SetTail(baseM, baseN, ka_);

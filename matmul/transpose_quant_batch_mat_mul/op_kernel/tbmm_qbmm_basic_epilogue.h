@@ -256,7 +256,7 @@ public:
         Cast(dstLocal, tmpdstLocal, RoundMode::CAST_RINT, curAivM * ubResAlignedN);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID2);
         // ====== Step C: TBMM Y[M, B, N] 的 M 维跨步 = batch_ * n_ ======
-        const uint32_t yRowStride = params.n * params.batch;
+        const uint64_t yRowStride = static_cast<uint64_t>(params.n) * params.batch;
         DequantBmm::SetUb2GmParams<yType>(ub2GmParams, curAivM, curAivN, yRowStride);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID2);
         DequantBmm::CopyUbToGm<yType>(

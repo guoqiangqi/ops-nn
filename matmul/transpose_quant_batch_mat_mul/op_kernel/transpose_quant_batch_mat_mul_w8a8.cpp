@@ -30,7 +30,7 @@ public:
     __aicore__ inline TransposeBatchMatMulW8A8Kernel() = default;
 
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR cGM,
-                                GM_ADDR workspaceGM, const TBMMTilingData* tilingData, AscendC::TPipe* pipe)
+                                GM_ADDR workspaceGM, const TQBMMW8A8TilingData* tilingData, AscendC::TPipe* pipe)
     {
         op_.Init(aGM, bGM, scalesGM, nullptr, biasGM, cGM, workspaceGM, &tilingData->qbmm, pipe);
     }
@@ -63,15 +63,16 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
                                                          GM_ADDR x2_scaleGM, GM_ADDR cGM, GM_ADDR workspaceGM,
                                                          GM_ADDR tilingGM)
 {
+    // IR bias is unused. Host tiling returns GRAPH_FAILED if bias is present.
     (void)biasGM;
     (void)BATCH_SPLIT;
     (void)PP_MAT_MUL_EINSUM_MODE;
     (void)PERM_X1;
     (void)PERM_X2;
     __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
-    REGISTER_TILING_DEFAULT(TBMMTilingData);
+    REGISTER_TILING_DEFAULT(TQBMMW8A8TilingData);
     if constexpr (QUANT_MODE == TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_W8A8) {
-        GET_TILING_DATA_WITH_STRUCT(TBMMTilingData, tilingData, tilingGM);
+        GET_TILING_DATA_WITH_STRUCT(TQBMMW8A8TilingData, tilingData, tilingGM);
         if (tilingData.matmulTiling.matmulRunInfo.transB) {
             TQBMM_W8A8_IMPL(true);
         } else {

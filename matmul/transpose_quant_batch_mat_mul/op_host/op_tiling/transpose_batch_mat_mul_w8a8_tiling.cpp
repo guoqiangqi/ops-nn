@@ -14,7 +14,7 @@
  *
  * 骨架阶段职责：
  *   1. 校验 shape / dtype / perm / batch_split_factor / K-N 对齐 / A2 B*K 上限
- *   2. 填充 TBMMTilingData 的问题规模（matmulTiling 字段）+ w8a8* 扩展字段
+ *   2. 填充 TQBMMW8A8TilingData 的问题规模（matmulTiling 字段）+ w8a8* 扩展字段
  *   3. 预留 workspace（ping-pong 2-slot int32 tile）
  *   4. 不计算真正的 Cube matmul tiling（Step C 补齐）
  *
@@ -77,6 +77,9 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     // x1_scale / x2_scale are optional IR inputs. GetInputShape returns null for them.
     auto shape_ts_desc = context->GetOptionalInputShape(3);  // x1_scale, already transposed to [B, M]
     auto shape_cs_desc = context->GetOptionalInputShape(4);  // x2_scale [B, N]
+    W8A8_CHECK(context->GetOptionalInputShape(2) != nullptr,
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 does not support bias"),
+               return ge::GRAPH_FAILED);
     OP_TILING_CHECK(shape_x1_desc == nullptr || shape_x2_desc == nullptr ||
                         shape_ts_desc == nullptr || shape_cs_desc == nullptr,
                     CUBE_INNER_ERR_REPORT(name_op, "W8A8 shape desc null"), return ge::GRAPH_FAILED);
@@ -92,22 +95,25 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
                CUBE_INNER_ERR_REPORT(name_op, "W8A8 scale rank must be 2 (got ts=%zu, cs=%zu)",
                                      sts.GetDimNum(), scs.GetDimNum()),
                return ge::GRAPH_FAILED);
-    // 校验维度非负和不超 UINT32_MAX（防御项：先 int64 校验再缩窄）
-    constexpr int64_t UINT32_SAFE_MAX = 0xFFFFFFFFLL;
+    // 单维先收窄到 int32，再校验 M*B*K / B*K*N，避免 kernel 32 位乘法溢出。
+    constexpr int64_t INT32_SAFE_MAX = 2147483647LL;
+    auto mulOverflow = [](int64_t a, int64_t b) -> bool {
+        return a > 0 && b > 0 && a > (std::numeric_limits<int64_t>::max() / b);
+    };
     for (size_t i = 0; i < 3; ++i) {
         W8A8_CHECK(sx1.GetDim(i) <= 0 || sx2.GetDim(i) <= 0,
                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 unknown/zero dim in x1/x2 not supported"),
                    return ge::GRAPH_FAILED);
-        W8A8_CHECK(sx1.GetDim(i) > UINT32_SAFE_MAX || sx2.GetDim(i) > UINT32_SAFE_MAX,
-                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 x1/x2 dim exceeds uint32 limit"),
+        W8A8_CHECK(sx1.GetDim(i) > INT32_SAFE_MAX || sx2.GetDim(i) > INT32_SAFE_MAX,
+                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 x1/x2 dim exceeds int32 limit"),
                    return ge::GRAPH_FAILED);
     }
     for (size_t i = 0; i < 2; ++i) {
         W8A8_CHECK(sts.GetDim(i) <= 0 || scs.GetDim(i) <= 0,
                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 unknown/zero dim in scales not supported"),
                    return ge::GRAPH_FAILED);
-        W8A8_CHECK(sts.GetDim(i) > UINT32_SAFE_MAX || scs.GetDim(i) > UINT32_SAFE_MAX,
-                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 scale dim exceeds uint32 limit"),
+        W8A8_CHECK(sts.GetDim(i) > INT32_SAFE_MAX || scs.GetDim(i) > INT32_SAFE_MAX,
+                   CUBE_INNER_ERR_REPORT(name_op, "W8A8 scale dim exceeds int32 limit"),
                    return ge::GRAPH_FAILED);
     }
     // --- attr ---
@@ -144,6 +150,12 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     W8A8_CHECK(scs.GetDim(0) != B64 || scs.GetDim(1) != N64,
                CUBE_INNER_ERR_REPORT(name_op, "W8A8 channel_scale must be [B=%ld, N=%ld]", B64, N64),
                return ge::GRAPH_FAILED);
+    W8A8_CHECK(mulOverflow(M64, B64) || mulOverflow(M64 * B64, K64),
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 M*B*K overflow"), return ge::GRAPH_FAILED);
+    W8A8_CHECK(mulOverflow(B64, K64) || mulOverflow(B64 * K64, N64),
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 B*K*N overflow"), return ge::GRAPH_FAILED);
+    W8A8_CHECK(mulOverflow(M64, B64) || mulOverflow(M64 * B64, N64),
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 M*B*N overflow"), return ge::GRAPH_FAILED);
     const uint32_t M = static_cast<uint32_t>(M64);
     const uint32_t B = static_cast<uint32_t>(B64);
     const uint32_t K = static_cast<uint32_t>(K64);
@@ -173,6 +185,10 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
                     CUBE_INNER_ERR_REPORT(name_op, "W8A8 platform info null"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     const auto socVer = ascendcPlatform.GetSocVersion();
+    W8A8_CHECK(socVer != platform_ascendc::SocVersion::ASCEND910B &&
+                   socVer != platform_ascendc::SocVersion::ASCEND910_93,
+               CUBE_INNER_ERR_REPORT(name_op, "W8A8 INT8 only supports Ascend910B / Ascend910_93"),
+               return ge::GRAPH_FAILED);
     if (socVer == platform_ascendc::SocVersion::ASCEND910B) {
         W8A8_CHECK(static_cast<uint64_t>(B) * K >= W8A8_A2_BATCH_K_LIMIT,
                    CUBE_INNER_ERR_REPORT(name_op, "W8A8 A2 requires B*K < %u (got %u)",
@@ -180,7 +196,7 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
                    return ge::GRAPH_FAILED);
     }
 
-    // --- 填 TBMMTilingData 的 qbmm 子结构 (QuantBatchMatmulV3TilingData) ---
+    // --- 填 TQBMMW8A8TilingData 的 qbmm 子结构 (QuantBatchMatmulV3TilingData) ---
     // 策略: 直接按 QBMM pertoken_basic 的字段要求填, 让 kernel 侧的 BmmDequantPertokenBasic
     // 完全照搬 QBMM 行为 (TBMM delta 已内嵌到 CalcGMOffset/UpdateBatchOffset/epilogue 中).
     //
@@ -194,10 +210,10 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
     auto raw_tiling = context->GetRawTilingData();
     OP_TILING_CHECK(raw_tiling == nullptr,
                     CUBE_INNER_ERR_REPORT(name_op, "W8A8 raw tiling null"), return ge::GRAPH_FAILED);
-    TBMMTilingData* tiling = reinterpret_cast<TBMMTilingData*>(raw_tiling->GetData());
+    TQBMMW8A8TilingData* tiling = reinterpret_cast<TQBMMW8A8TilingData*>(raw_tiling->GetData());
     OP_TILING_CHECK(tiling == nullptr,
                     CUBE_INNER_ERR_REPORT(name_op, "W8A8 tiling data cast null"), return ge::GRAPH_FAILED);
-    memset(tiling, 0, sizeof(TBMMTilingData));
+    memset(tiling, 0, sizeof(TQBMMW8A8TilingData));
     tiling->batchSplitFactor = 1;
     tiling->matmulTiling.matmulRunInfo.transB = bTrans;
 
@@ -383,7 +399,7 @@ ge::graphStatus TransposeBatchMatMulW8A8DoTiling(gert::TilingContext* context)
         static_cast<uint64_t>(TRANSPOSE_BATCH_MAT_MUL_QUANT_MODE_W8A8));
     context->SetTilingKey(key);
 
-    raw_tiling->SetDataSize(sizeof(TBMMTilingData));
+    raw_tiling->SetDataSize(sizeof(TQBMMW8A8TilingData));
     OP_LOGI(name_op, "W8A8 implementation=%s", usePp ? "Pp" : "QBMM");
     OP_LOGI(name_op, "W8A8 L0 buffers: dbL0A=%u dbL0B=%u dbL0C=%u",
         static_cast<uint32_t>(mt.dbL0A), static_cast<uint32_t>(mt.dbL0B), static_cast<uint32_t>(mt.dbL0C));
