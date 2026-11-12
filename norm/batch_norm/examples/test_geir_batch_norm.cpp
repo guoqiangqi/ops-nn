@@ -41,8 +41,8 @@ using std::vector;
 #define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputFormat)                                       \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                   \
     static_assert((inputIndex) >= 1, "input index starts from 1");                                                  \
-    auto placeholder##inputIndex = op::Data("placeholder" + std::to_string(inputIndex))                             \
-                                       .set_attr_index(inputIndex - 1);                                             \
+    std::string placeholder##inputIndex##Name = "placeholder" + std::to_string(inputIndex);                         \
+    auto placeholder##inputIndex = op::Data(placeholder##inputIndex##Name.c_str()).set_attr_index(inputIndex - 1);  \
     TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), inputFormat, \
                                                            inputDtype);                                             \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                \
@@ -171,9 +171,17 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
-    FILE* fp;
-    fp = fopen(bin_file.c_str(), "w");
-    fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    FILE* fp = fopen(bin_file.c_str(), "w");
+    if (fp == nullptr) {
+        LOG_PRINT("open dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
+        return FAILED;
+    }
+    size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    if (written != data_size) {
+        LOG_PRINT("write dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
+        fclose(fp);
+        return FAILED;
+    }
     fclose(fp);
     return SUCCESS;
 }
