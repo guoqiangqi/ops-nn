@@ -292,6 +292,7 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::MergeRowSlots2(__ub
 }
 
 template <typename T, typename TW, uint64_t hasWeight>
+template <bool mergeResult>
 __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ExactRowSum2(__ubuf__ float* srcCe, __ubuf__ float* srcFw,
                                                                           __ubuf__ float* ceHi, __ubuf__ float* ceLo,
                                                                           __ubuf__ float* fwHi, __ubuf__ float* fwLo,
@@ -424,7 +425,9 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ExactRowSum2(__ubuf
             }
         }
         AscendC::PipeBarrier<PIPE_V>();
-        MergeRowSlots2(ceHi, ceLo, fwHi, fwLo, rowHi, rowLo, slotSpan, g, cntMask);
+        if constexpr (mergeResult) {
+            MergeRowSlots2(ceHi, ceLo, fwHi, fwLo, rowHi, rowLo, slotSpan, g, cntMask);
+        }
     }
 }
 

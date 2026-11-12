@@ -25,7 +25,8 @@
 // 故不依赖 binary 匹配区分 weight dtype, 改由 host tiling 按实际 dtype 下发本模板参数。
 #define SOFTMAX_FOCAL_LOSS_TPL_KEY_DECL()                                          \
     ASCENDC_TPL_UINT_DECL(hasWeight, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, 0, 1), \
-        ASCENDC_TPL_UINT_DECL(weightIsHalf, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, 0, 1)
+        ASCENDC_TPL_UINT_DECL(weightIsHalf, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, 0, 1), \
+        ASCENDC_TPL_UINT_DECL(scheduleMode, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, 0, 1, 2)
 
 #define SOFTMAX_FOCAL_LOSS_TPL_KEY_SEL()                        \
     ASCENDC_TPL_UINT_SEL(hasWeight, ASCENDC_TPL_UI_LIST, 0, 1), \
@@ -33,5 +34,13 @@
 
 ASCENDC_TPL_ARGS_DECL(SoftmaxFocalLoss, SOFTMAX_FOCAL_LOSS_TPL_KEY_DECL());
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(SOFTMAX_FOCAL_LOSS_TPL_KEY_SEL()));
+// Append the mode so that the existing weight-only keys remain unchanged.
+// Only the split-row variant needs all participating AIV cores resident for SyncAll.
+ASCENDC_TPL_SEL(
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+                        SOFTMAX_FOCAL_LOSS_TPL_KEY_SEL(),
+                        ASCENDC_TPL_UINT_SEL(scheduleMode, ASCENDC_TPL_UI_LIST, 0, 1)),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
+                        SOFTMAX_FOCAL_LOSS_TPL_KEY_SEL(),
+                        ASCENDC_TPL_UINT_SEL(scheduleMode, ASCENDC_TPL_UI_LIST, 2)));
 #endif // SOFTMAX_FOCAL_LOSS_TILING_KEY_H
