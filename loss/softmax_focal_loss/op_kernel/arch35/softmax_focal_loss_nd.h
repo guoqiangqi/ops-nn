@@ -65,6 +65,13 @@ private:
     __aicore__ inline void CeFwVec(__ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr,
                                    __ubuf__ float* ceAddr, __ubuf__ float* fwAddr, int64_t rows, int64_t len);
     __aicore__ inline void CopyOutRow(int64_t rowGm, int64_t colOff, int64_t rows, int64_t len);
+    __aicore__ inline bool UseExactSum(int64_t len) const;
+    __aicore__ inline void ReduceWithResidual(RegTensor<float>& hi, RegTensor<float>& lo,
+                                             RegTensor<float>& value, MaskReg mask);
+    __aicore__ inline void MultiplyWithResidual(RegTensor<float>& value, RegTensor<float>& ce,
+                                               RegTensor<float>& fw, RegTensor<float>& ceLo,
+                                               RegTensor<float>& fwLo, MaskReg mask);
+    __aicore__ inline void ComputeRowProduct(int64_t rows);
 
     // VF 域内复用: 取一段 pred/target/weight 到 fp32 寄存器 / 由它们算出 ce、fw
     template <bool byAddrReg>
@@ -250,33 +257,11 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ProcessTile(int64_t
         }
     }
 
-    // Combine low cross terms before the final rounding; retain ordinary nonfinite products.
-    AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
-    AscendC::Mul(ceBuf, ceLo, fwAcc, static_cast<int32_t>(rows));
-    AscendC::Mul(fwBuf, fwLo, ceAcc, static_cast<int32_t>(rows));
-    AscendC::Add(ceBuf, ceBuf, fwBuf, static_cast<int32_t>(rows));
-    __ubuf__ float* output = (__ubuf__ float*)rowVal.GetPhyAddr();
-    __ubuf__ float* correction = (__ubuf__ float*)ceBuf.GetPhyAddr();
-    uint16_t repeats = static_cast<uint16_t>((rows + VL_FP32 - 1) / VL_FP32);
-    uint32_t remaining = static_cast<uint32_t>(rows);
-    __VEC_SCOPE__
-    {
-        RegTensor<float> base, low, result, absValue, zero;
-        MaskReg finite;
-        AscendC::Reg::Duplicate(zero, 0.0f);
-        for (uint16_t i = 0; i < repeats; ++i) {
-            MaskReg active = AscendC::Reg::UpdateMask<float>(remaining);
-            AscendC::Reg::LoadAlign(base, output + i * VL_FP32);
-            AscendC::Reg::LoadAlign(low, correction + i * VL_FP32);
-            AscendC::Reg::Abs(absValue, low, active);
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finite, absValue, 3.4028234663852886e38f, active);
-            AscendC::Reg::Select(low, low, zero, finite);
-            AscendC::Reg::Add(result, base, low, active);
-            AscendC::Reg::Abs(absValue, base, active);
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(finite, absValue, 3.4028234663852886e38f, active);
-            AscendC::Reg::Select(result, result, base, finite);
-            AscendC::Reg::StoreAlign(output + i * VL_FP32, result, active);
-        }
+    // y 整行同值 = CE * FW
+    if constexpr (sizeof(T) == sizeof(float)) {
+        ComputeRowProduct(rows);
+    } else {
+        AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
     }
 
     for (int64_t c = 0; c < chunkNum_; ++c) {
