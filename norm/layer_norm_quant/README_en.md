@@ -100,7 +100,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>zeroPointsOptional</td>
       <td>Optional input</td>
-      <td>Denotes the zeroPointsOptional input in the fused quantization computation. It is valid only when quantMode is 0, corresponding to `zeroPointsOptional` in the formula.</td>
+      <td>Denotes the zeroPointsOptional input in the fused quantization computation. It is valid only when quantMode is 0, corresponding to `zeroPointsOptional` in the formula. When quantMode is 0 (the only supported value), a valid tensor pointer is required; passing a null pointer returns 161001. The Optional suffix is legacy naming and does not mean this parameter can be omitted.</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
