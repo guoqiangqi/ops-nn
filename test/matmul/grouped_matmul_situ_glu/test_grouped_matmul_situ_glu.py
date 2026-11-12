@@ -54,8 +54,8 @@ def _golden(x, weight, ends, mul_weight, beta, linear_beta):
         end = ends[expert]
         if end > begin:
             x_e = x[begin:end].float()
-            gate = x_e @ weight[expert].float().T
-            up = x_e @ weight[experts + expert].float().T
+            gate = x_e @ weight[2 * expert].float().T
+            up = x_e @ weight[2 * expert + 1].float().T
             gate_up[0, begin:end] = gate
             gate_up[1, begin:end] = up
             situ_a = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
