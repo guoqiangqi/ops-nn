@@ -186,8 +186,8 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>axis (int64_t)</td>
       <td>Input</td>
-      <td>Indicates the elewise axis on which quantization is performed. Other axes are broadcast. The specified axis cannot exceed the number of dimensions of the input `x1`. Currently, only -1 is supported. Other values do not take effect.</td>
-      <td>-</td>
+      <td>Reserved quantization axis parameter.</td>
+      <td>It currently has no effect. Passing -1 is recommended.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
