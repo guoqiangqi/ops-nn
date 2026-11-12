@@ -121,10 +121,10 @@ void CheckResources(const PerGroupCase& param, const DequantBmm::QuantBatchMatmu
     const uint64_t tileElements = static_cast<uint64_t>(mm.baseM) * mm.baseN;
     // Both routes budget 14 B/elem: FIXPIPE = 2 FP16 slots + acc + castTmp + out;
     // UBDEQUANT = 2 INT32 slots + acc + out (register-fused dequant needs no castTmp).
-    // baseN stays capped at 128 so a single NoQuant ND always covers the tile width.
+    // baseN shares the FIXPIPE 256 cap (NoQuant dstStride 256 = pertile 1:1 template value).
     const uint64_t ubFactor = 14UL;
     if (fp32Scale) {
-        EXPECT_LE(mm.baseN, 128U);
+        EXPECT_LE(mm.baseN, 256U);
     }
     const uint64_t columnUbSize = (param.bias ? 6UL * mm.baseN : 0UL) +
                                   (fp32Scale ? 2UL * (mm.baseN + 64UL) * sizeof(float) : 0UL);

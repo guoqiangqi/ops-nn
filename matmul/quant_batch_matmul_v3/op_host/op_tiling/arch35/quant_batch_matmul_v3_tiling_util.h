@@ -89,8 +89,9 @@ public:
     static constexpr uint64_t UB_BYTES_PER_ELEMENT = 2UL * sizeof(uint16_t) + 2UL * sizeof(float);
     // FP32-scale route: verbatim INT32 slots (+2 B each over the FIXPIPE half slots) plus the
     // staged FP32 scale rows below.
-    // NoQuant's single ND width is one UB bank row; cap the tile so one Fixpipe call suffices.
-    static constexpr uint64_t MAX_BASE_N_UBDEQUANT = 128UL;
+    // NoQuant ND width follows the pertile 1:1 template: dstStride up to UB_FOUR_BANK_STRIDE
+    // (256 elements) is the verified configuration, so the full 256-wide tile is allowed.
+    static constexpr uint64_t MAX_BASE_N_UBDEQUANT = 256UL;
     // Two staged FP32 scale rows on the AIV (one per pair-reduction group slot).
     static constexpr uint64_t SCALE_FP32_UB_ROWS = 2UL;
     // Register lane block in FP32 elements (GetVecLen is 256B); each staged scale row is padded
