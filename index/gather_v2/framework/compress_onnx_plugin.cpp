@@ -12,19 +12,28 @@
  * \file compress_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "index/gather_v2/op_graph/gather_v2_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 using namespace ge;
 namespace domi {
+using json = nlohmann::json;
 
-static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
+// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+static constexpr int32_t ATTR_TYPE_INT = 2;
+
+static Status parseParamsCompress(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     int input = 3;
     int output = 1;
     op_dest.SetAttr("original_type", "ai.onnx::11::Compress");
@@ -33,10 +42,30 @@ static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
     int32_t axis_val = 0;
     int32_t need_flatten = 1;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis_val = attr.i();
-            need_flatten = 0;
+    // 解耦 protobuf：属性改由 op_src 的 "attribute" JSON 字符串解析
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 迁移前逐条扫描属性、无 break：同名 axis 属性后出现者覆盖先出现者
+                for (json& attr : attrs["attribute"]) {
+                    const std::string attr_name = attr.value("name", "");
+                    // 迁移前的 attr.type() 校验：type 与声明不符时按缺失处理
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name == "axis" && attr_type == ATTR_TYPE_INT) {
+                        // GE 序列化会省略值为 0 的 "i" 字段，此时属性取 0，不回落默认值
+                        axis_val = static_cast<int32_t>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        need_flatten = 0;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "parse attribute json failed: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception when parsing attribute json.");
+            return FAILED;
         }
     }
 
@@ -44,7 +73,12 @@ static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
 
     op_dest.SetAttr("need_flatten", need_flatten);
     op_dest.SetAttr("axis_value", scalar_axis);
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     return SUCCESS;
 }
 
@@ -107,7 +141,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::13::Compress"), ge::AscendString("ai.onnx::14::Compress"),
                    ge::AscendString("ai.onnx::15::Compress"), ge::AscendString("ai.onnx::16::Compress"),
                    ge::AscendString("ai.onnx::17::Compress"), ge::AscendString("ai.onnx::18::Compress")})
-    .ParseParamsFn(parseParamsCompress)
+    .ParseParamsByOperatorFn(parseParamsCompress)
     .ParseOpToGraphFn(ParseOpToGraphCompress)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
