@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
@@ -31,7 +31,6 @@ from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 # ---------------------------------------------------------------------------
 # CPU golden implementation (embedded; numpy bit-level kernel emulation)
 # ---------------------------------------------------------------------------
-import numpy as np
 
 try:  # CI installs ml-dtypes; the offline self-check uses the uint8 fallback.
     from ml_dtypes import bfloat16 as _np_bfloat16
@@ -53,7 +52,6 @@ except ImportError:  # pragma: no cover - fallback path
     _np_f4_e1m2 = None
     _np_f4_e2m1 = None
     _np_e8m0 = None
-
 
 
 # ---------------------------------------------------------------------------
@@ -81,14 +79,27 @@ FP4_DST = (40, 41)
 
 # FP8 bit layouts: (mantissa bits, exponent bias, min normal exponent, max code)
 FP8_INFO = {
-    36: {"mant_bits": 3, "exp_bias": 7, "min_exp": -6, "max_norm": 448.0, "max_code": 0x7E},
-    35: {"mant_bits": 2, "exp_bias": 15, "min_exp": -14, "max_norm": 57344.0, "max_code": 0x7B},
+    36: {
+        "mant_bits": 3,
+        "exp_bias": 7,
+        "min_exp": -6,
+        "max_norm": 448.0,
+        "max_code": 0x7E,
+    },
+    35: {
+        "mant_bits": 2,
+        "exp_bias": 15,
+        "min_exp": -14,
+        "max_norm": 57344.0,
+        "max_code": 0x7B,
+    },
 }
 
 # E2M1 magnitude codes, 0..7 -> (0, .5, 1, 1.5, 2, 3, 4, 6); no NaN/Inf in E2M1.
 E2M1_MAGS = np.asarray([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0], dtype=np.float32)
 E1M2_STEP = np.float32(0.25)
 E1M2_MAX_CODE = 7
+
 
 # ---------------------------------------------------------------------------
 # Small numeric helpers (pure numpy bit ops)
@@ -143,7 +154,9 @@ def _input_exponent_fields(values_t_f32, tname):
     """
     u = np.ascontiguousarray(values_t_f32, dtype=np.float32).view(np.uint32)
     if tname == "float16":
-        return (((u >> np.uint32(23)) & np.uint32(0xFF)) << np.uint32(7)).astype(np.uint16)
+        return (((u >> np.uint32(23)) & np.uint32(0xFF)) << np.uint32(7)).astype(
+            np.uint16
+        )
     return ((u >> np.uint32(16)) & np.uint32(BF16_EXP_MASK)).astype(np.uint16)
 
 
@@ -338,12 +351,16 @@ def _situ_float32(x_f32, beta, linear_beta, activate_left):
     gate_div_beta = (gate * inv_beta).astype(np.float32)
     tanh_gate = np.tanh(gate_div_beta).astype(np.float32)
     with np.errstate(over="ignore", invalid="ignore"):
-        sigmoid_gate = (np.float32(1.0) / (np.float32(1.0) + np.exp(-gate))).astype(np.float32)
+        sigmoid_gate = (np.float32(1.0) / (np.float32(1.0) + np.exp(-gate))).astype(
+            np.float32
+        )
     situ_a = ((tanh_gate * sigmoid_gate).astype(np.float32) * beta32).astype(np.float32)
     if linear_beta > 0.0:
         lb32 = np.float32(linear_beta)
         inv_lb = np.float32(1.0) / lb32
-        up = (np.tanh((up * inv_lb).astype(np.float32)).astype(np.float32) * lb32).astype(np.float32)
+        up = (
+            np.tanh((up * inv_lb).astype(np.float32)).astype(np.float32) * lb32
+        ).astype(np.float32)
     return (situ_a * up.astype(np.float32)).astype(np.float32)
 
 
@@ -369,7 +386,9 @@ def _mx_quantize(situ_stored, tname, dst, round_mode):
     expo = np.where(poison | zero, 0, expo)
 
     scale_byte = np.where(
-        zero, np.int32(0x00), np.where(poison, np.int32(0xFF), np.clip(127 + expo, 0, 254))
+        zero,
+        np.int32(0x00),
+        np.where(poison, np.int32(0xFF), np.clip(127 + expo, 0, 254)),
     ).astype(np.uint8)
 
     scaled = np.ldexp(blocks, (-expo)[..., None]).astype(np.float32)
@@ -454,17 +473,17 @@ def situ_mx_quant_golden(
     if x_f32.ndim < 1 or x_f32.shape[-1] % 2 != 0:
         raise ValueError("x last dim must be even, got shape %r" % (x_f32.shape,))
 
-    situ_out = _situ_float32(x_f32, float(beta), float(linear_beta), bool(activate_left))
+    situ_out = _situ_float32(
+        x_f32, float(beta), float(linear_beta), bool(activate_left)
+    )
     # the kernel round-trips the Situ result through the input dtype buffer
     situ_stored = _store_to_input_precision(situ_out, tname)
     y_codes, scale_bytes = _mx_quantize(situ_stored, tname, dst, mode)
     return [_view_output(y_codes, y_name), _view_output(scale_bytes, scale_name)]
 
 
-
 _DST_Y_NAME = {35: "float8_e5m2", 36: "float8_e4m3fn"}
 _TORCH_Y_DTYPE = {35: torch.float8_e5m2, 36: torch.float8_e4m3fn}
-
 
 
 def _input_dtype_name(x):
@@ -473,7 +492,9 @@ def _input_dtype_name(x):
         return "bfloat16"
     if "float16" in text:
         return "float16"
-    raise ValueError("situ_mx_quant ATK: x dtype must be float16/bfloat16, got %r" % (x.dtype,))
+    raise ValueError(
+        "situ_mx_quant ATK: x dtype must be float16/bfloat16, got %r" % (x.dtype,)
+    )
 
 
 def _to_torch_outputs(y, scale, dst_type):
@@ -490,8 +511,17 @@ def _to_torch_outputs(y, scale, dst_type):
 class MethodSituMxQuant(BaseApi):
     """CPU golden + NPU (cann_ops_nn) executor, mirrors the quant sample layout."""
 
-    def golden(self, x, beta=1.0, linear_beta=0.0, activate_left=False, axis=-1,
-               dst_type=36, round_mode="rint", **kwargs):
+    def golden(
+        self,
+        x,
+        beta=1.0,
+        linear_beta=0.0,
+        activate_left=False,
+        axis=-1,
+        dst_type=36,
+        round_mode="rint",
+        **kwargs,
+    ):
         out_dtypes = (_DST_Y_NAME[int(dst_type)], "float8_e8m0")
         y, scale = situ_mx_quant_golden(
             x,

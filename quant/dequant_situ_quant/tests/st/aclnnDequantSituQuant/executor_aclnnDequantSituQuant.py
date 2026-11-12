@@ -21,9 +21,6 @@ Math follows op_kernel/dequant_situ_quant.h:
     cast    : fp32 -> int32(TRUNC) -> fp16(ROUND) -> int8(TRUNC)   (kernel CastFloatToInt8)
 """
 
-import json
-
-import numpy as np
 import torch
 
 from atk.configs.dataset_config import InputDataset
@@ -85,7 +82,11 @@ def _dequant_rows(x_rows, weight_scale, activation_scale, bias, group_idx=None):
 
 def _quant_rows(v, quant_scale, quant_offset, is_dynamic):
     if not is_dynamic:
-        qs = quant_scale.to(torch.float32) if quant_scale is not None else torch.tensor(1.0)
+        qs = (
+            quant_scale.to(torch.float32)
+            if quant_scale is not None
+            else torch.tensor(1.0)
+        )
         y = v / qs
         if quant_offset is not None:
             y = y + quant_offset.to(torch.float32)
@@ -130,7 +131,11 @@ def _golden(
     b = _p(bias)
     qs = _p(quant_scale)
     qo = _p(quant_offset)
-    gi = None if group_index is None else group_index.detach().cpu().to(torch.int64).reshape(-1)
+    gi = (
+        None
+        if group_index is None
+        else group_index.detach().cpu().to(torch.int64).reshape(-1)
+    )
 
     raw_shape = tuple(x.shape)
     if x.dim() > 2:
@@ -149,7 +154,9 @@ def _golden(
     ys = []
     ss = []
     if gi is None:
-        y, s = _process_block(x2, ws, as_, b, qs, qo, beta, linear_beta, activate_left, is_dynamic)
+        y, s = _process_block(
+            x2, ws, as_, b, qs, qo, beta, linear_beta, activate_left, is_dynamic
+        )
         ys.append(y)
         ss.append(s)
     else:
@@ -189,7 +196,9 @@ def _golden(
     return y, s
 
 
-def _process_block(x2, ws, as_, b, qs, qo, beta, linear_beta, activate_left, is_dynamic):
+def _process_block(
+    x2, ws, as_, b, qs, qo, beta, linear_beta, activate_left, is_dynamic
+):
     dq = _dequant_rows(x2, ws, as_, b)
     situ = _situ(dq, beta, linear_beta, activate_left)
     y, s = _quant_rows(situ, qs, qo, is_dynamic)
@@ -225,12 +234,22 @@ class MethodDequantSituQuant(BaseApi):
         torch.npu.synchronize()
         y, s = cann_ops_nn.dequant_situ_quant(
             x.npu(),
-            weight_scale=None if args["weight_scale"] is None else args["weight_scale"].npu(),
-            activation_scale=None if args["activation_scale"] is None else args["activation_scale"].npu(),
+            weight_scale=None
+            if args["weight_scale"] is None
+            else args["weight_scale"].npu(),
+            activation_scale=None
+            if args["activation_scale"] is None
+            else args["activation_scale"].npu(),
             bias=None if args["bias"] is None else args["bias"].npu(),
-            quant_scale=None if args["quant_scale"] is None else args["quant_scale"].npu(),
-            quant_offset=None if args["quant_offset"] is None else args["quant_offset"].npu(),
-            group_index=None if args["group_index"] is None else args["group_index"].npu(),
+            quant_scale=None
+            if args["quant_scale"] is None
+            else args["quant_scale"].npu(),
+            quant_offset=None
+            if args["quant_offset"] is None
+            else args["quant_offset"].npu(),
+            group_index=None
+            if args["group_index"] is None
+            else args["group_index"].npu(),
             beta=float(args["beta"]),
             linear_beta=float(args["linear_beta"]),
             activate_left=bool(args["activate_left"]),
