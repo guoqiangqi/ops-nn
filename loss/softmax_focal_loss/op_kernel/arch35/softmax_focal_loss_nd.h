@@ -81,6 +81,12 @@ private:
                                            uint16_t count, bool plainChunks, bool plainTail);
     __aicore__ inline void MergeCompensated(RegTensor<float>& hi, RegTensor<float>& lo,
                                            RegTensor<float>& partHi, RegTensor<float>& partLo, MaskReg mask);
+    __aicore__ inline void ReduceWithResidual(RegTensor<float>& hi, RegTensor<float>& lo,
+                                             RegTensor<float>& value, MaskReg mask);
+    __aicore__ inline void MultiplyWithResidual(RegTensor<float>& value, RegTensor<float>& ce,
+                                               RegTensor<float>& fw, RegTensor<float>& ceLo,
+                                               RegTensor<float>& fwLo, MaskReg mask);
+    __aicore__ inline void ComputeRowProduct(int64_t rows);
 
     // VF 域内复用: 取一段 pred/target/weight 到 fp32 寄存器 / 由它们算出 ce、fw
     template <bool byAddrReg>
@@ -293,7 +299,11 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ProcessTile(int64_t
     }
 
     // y 整行同值 = CE * FW
-    AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
+    if constexpr (sizeof(T) == sizeof(float)) {
+        ComputeRowProduct(rows);
+    } else {
+        AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
+    }
 
     for (int64_t c = 0; c < chunkNum_; ++c) {
         int64_t colOff = c * colsPerChunk_;

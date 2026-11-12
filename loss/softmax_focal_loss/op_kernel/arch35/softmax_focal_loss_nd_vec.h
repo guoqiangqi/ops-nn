@@ -30,6 +30,80 @@
 namespace SoftmaxFocalLoss {
 
 template <typename T, typename TW, uint64_t hasWeight>
+__aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ReduceWithResidual(
+    RegTensor<float>& hi, RegTensor<float>& lo, RegTensor<float>& value, MaskReg mask)
+{
+    RegTensor<uint32_t> bits;
+    RegTensor<float> high, low, zero;
+    MaskReg number;
+    // Leave 12 significant bits in high, reserving headroom for the 64-lane sum.
+    // Keep the low sum separate: rounding high + low here would lose it again.
+    AscendC::Reg::Duplicate(bits, 0xfffff000U);
+    AscendC::Reg::And((RegTensor<uint32_t>&)high, (RegTensor<uint32_t>&)value, bits, mask);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(number, value, value, mask);
+    AscendC::Reg::Select(high, high, value, number); // Preserve NaNs whose payload is in the cleared bits.
+    AscendC::Reg::Sub(low, value, high, mask);
+    AscendC::Reg::Duplicate(zero, 0.0f);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(number, low, low, mask);
+    AscendC::Reg::Select(low, low, zero, number); // Inf - Inf is a residual, not a new input NaN.
+    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(hi, high, mask);
+    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(lo, low, mask);
+}
+
+template <typename T, typename TW, uint64_t hasWeight>
+__aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::MultiplyWithResidual(
+    RegTensor<float>& value, RegTensor<float>& ce, RegTensor<float>& fw, RegTensor<float>& ceLo,
+    RegTensor<float>& fwLo, MaskReg mask)
+{
+    RegTensor<float> product, error, magnitude, zero;
+    MaskReg finite, nonzero;
+    AscendC::Reg::Mul(product, ce, fw, mask);
+    AscendC::Reg::Muls(error, product, -1.0f, mask);
+    AscendC::Reg::MulAddDst(error, ce, fw, mask);
+    AscendC::Reg::MulAddDst(error, ce, fwLo, mask);
+    AscendC::Reg::MulAddDst(error, ceLo, fw, mask);
+    AscendC::Reg::MulAddDst(error, ceLo, fwLo, mask);
+    // Only the correction is sanitized; keep the main product's NaN/Inf and signed zero.
+    AscendC::Reg::Duplicate(zero, 0.0f);
+    AscendC::Reg::Abs(magnitude, error, mask);
+    AscendC::Reg::Compares<float, AscendC::CMPMODE::LE>(finite, magnitude, 0x1.fffffep127f, mask);
+    AscendC::Reg::Select(error, error, zero, finite);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(nonzero, error, zero, mask);
+    AscendC::Reg::Add(value, product, error, mask);
+    AscendC::Reg::Select(value, value, product, nonzero);
+}
+
+template <typename T, typename TW, uint64_t hasWeight>
+__aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ComputeRowProduct(int64_t rows)
+{
+    LocalTensor<float> accLocal = accBuf_.template Get<float>();
+    if (!UseExactSum(r_ < colsPerChunk_ ? r_ : colsPerChunk_)) {
+        AscendC::Mul(accLocal[3 * accStride_], accLocal, accLocal[accStride_], static_cast<int32_t>(rows));
+        return;
+    }
+    auto acc = (__ubuf__ float*)accLocal.GetPhyAddr();
+    uint32_t remaining = static_cast<uint32_t>(rows);
+    uint16_t repeats = static_cast<uint16_t>((rows + VL_FP32 - 1) / VL_FP32);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> ce, fw, ceLo, fwLo, value;
+        RegTensor<int32_t> indices;
+        AscendC::Reg::Arange(indices, 0);
+        for (uint16_t i = 0; i < repeats; ++i) {
+            MaskReg mask = UpdateMask<float>(remaining);
+            uint32_t offset = i * VL_FP32;
+            // Row accumulators are only 32B-padded; masked gathers avoid full-vector overreads.
+            AscendC::Reg::Gather(ce, acc + offset, (RegTensor<uint32_t>&)indices, mask);
+            AscendC::Reg::Gather(fw, acc + accStride_ + offset, (RegTensor<uint32_t>&)indices, mask);
+            AscendC::Reg::Gather(ceLo, acc + 4 * accStride_ + offset, (RegTensor<uint32_t>&)indices, mask);
+            AscendC::Reg::Gather(fwLo, acc + 5 * accStride_ + offset, (RegTensor<uint32_t>&)indices, mask);
+            MultiplyWithResidual(value, ce, fw, ceLo, fwLo, mask);
+            AscendC::Reg::StoreAlign(acc + 3 * accStride_ + offset, value, mask);
+        }
+    }
+}
+
+template <typename T, typename TW, uint64_t hasWeight>
 template <bool byAddrReg>
 __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::LoadPredTargetWeight(
     RegTensor<float>& p32, RegTensor<float>& t32, RegTensor<float>& w32, __ubuf__ T* predPtr,
@@ -368,6 +442,8 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ExactRowSum2(__ubuf
             RegTensor<float> tR1;
             RegTensor<float> rR1;
             RegTensor<float> vR1;
+            RegTensor<float> blockLo0;
+            RegTensor<float> blockLo1;
             RegTensor<float> zeroReg;
             MaskReg pregFinite;
             MaskReg pregOne = AscendC::Reg::UpdateMask<float>(oneCnt);
@@ -385,9 +461,17 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ExactRowSum2(__ubuf
                     AscendC::Reg::AddrReg offF = AscendC::Reg::CreateAddrReg<float>(i, static_cast<uint32_t>(strideF),
                                                                                     j, vfLen);
                     AscendC::Reg::LoadAlign(vR0, grpSrcCe, offF);
-                    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rR0, vR0, preg);
+                    if constexpr (sizeof(T) == sizeof(float)) {
+                        ReduceWithResidual(rR0, blockLo0, vR0, preg);
+                    } else {
+                        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rR0, vR0, preg);
+                    }
                     AscendC::Reg::LoadAlign(vR1, grpSrcFw, offF);
-                    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rR1, vR1, preg);
+                    if constexpr (sizeof(T) == sizeof(float)) {
+                        ReduceWithResidual(rR1, blockLo1, vR1, preg);
+                    } else {
+                        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rR1, vR1, preg);
+                    }
                     AscendC::Reg::Add(sR0, hi0, rR0, pregMain);
                     AscendC::Reg::Sub(bR0, sR0, hi0, pregMain);
                     AscendC::Reg::Sub(tR0, sR0, bR0, pregMain);
@@ -395,6 +479,9 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ExactRowSum2(__ubuf
                     AscendC::Reg::Sub(eR0, rR0, bR0, pregMain);
                     AscendC::Reg::Add(eR0, tR0, eR0, pregMain);
                     AscendC::Reg::Add(eR0, eR0, lo0, pregMain);
+                    if constexpr (sizeof(T) == sizeof(float)) {
+                        AscendC::Reg::Add(eR0, eR0, blockLo0, pregMain);
+                    }
                     AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, eR0, eR0, pregMain);
                     AscendC::Reg::Select(eR0, eR0, zeroReg, pregFinite);
                     AscendC::Reg::Add(hi0, sR0, eR0, pregMain);
@@ -412,6 +499,9 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ExactRowSum2(__ubuf
                     AscendC::Reg::Sub(eR1, rR1, bR1, pregMain);
                     AscendC::Reg::Add(eR1, tR1, eR1, pregMain);
                     AscendC::Reg::Add(eR1, eR1, lo1, pregMain);
+                    if constexpr (sizeof(T) == sizeof(float)) {
+                        AscendC::Reg::Add(eR1, eR1, blockLo1, pregMain);
+                    }
                     AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(pregFinite, eR1, eR1, pregMain);
                     AscendC::Reg::Select(eR1, eR1, zeroReg, pregFinite);
                     AscendC::Reg::Add(hi1, sR1, eR1, pregMain);
