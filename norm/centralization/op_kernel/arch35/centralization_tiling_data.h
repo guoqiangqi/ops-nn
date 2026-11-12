@@ -45,6 +45,8 @@ struct CentralizationTilingData {
     int64_t largeContiguousSmallInner = 0;
     int64_t largeContiguousReduceTile = 0;
     int64_t irregularVectorizable = 0;
+    int64_t irregularReduceChunks = 1;
+    int64_t irregularPartialStride = 0;
     int64_t irregularKeepOuterRank = 0;
     int64_t irregularVectorInnerCount = 1;
     int64_t irregularVectorTileElements = 0;

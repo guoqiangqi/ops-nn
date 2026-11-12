@@ -527,33 +527,53 @@ private:
         }
     }
 
-    __aicore__ inline void ProcessMultiCoreReduce(uint32_t core, uint32_t /*cores*/)
+    // 修正存量 bug：原实现无任务循环，假设 blockDim == groupCount*coresPerRow
+    // 恰好相等（core/coresPerRow 直接当行号）。taskCount 超过核数时 blockDim 被
+    // clamp，尾部 (row, localCore) 整组静默丢失、输出保持全零（如 72 核上
+    // (64,200000)：taskCount=128>72，行 36-63 全零）。三阶段均改为按 task 轮转。
+    __aicore__ inline void ProcessMultiCoreReduce(uint32_t core, uint32_t cores)
     {
         const uint32_t coresPerRow = static_cast<uint32_t>(tiling_->coresPerRow);
-        const int64_t row = static_cast<int64_t>(core) / static_cast<int64_t>(coresPerRow);
-        if (row >= tiling_->groupCount) {
-            return;
-        }
-        const uint32_t localCore = core % coresPerRow;
+        const int64_t taskCount = tiling_->groupCount * static_cast<int64_t>(coresPerRow);
+        const int64_t nCores = static_cast<int64_t>(cores);
         if constexpr (kUseCompensatedReduce) {
-            const CompensatedSum partial = PartialReduceRowCompensated(static_cast<int64_t>(row), localCore,
-                                                                       coresPerRow);
-            StoreWorkspaceCompensated(static_cast<int64_t>(row), static_cast<int64_t>(localCore), partial);
-            SyncAll();
-            if (localCore == 0) {
-                FinalizeMeanRowCompensated(static_cast<int64_t>(row));
+            for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += nCores) {
+                const uint32_t localCore = static_cast<uint32_t>(task % static_cast<int64_t>(coresPerRow));
+                const CompensatedSum partial = PartialReduceRowCompensated(task / static_cast<int64_t>(coresPerRow),
+                                                                           localCore, coresPerRow);
+                StoreWorkspaceCompensated(task / static_cast<int64_t>(coresPerRow), static_cast<int64_t>(localCore),
+                                           partial);
             }
             SyncAll();
-            SubtractRow(static_cast<int64_t>(row), localCore, coresPerRow);
+            for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += nCores) {
+                if (task % static_cast<int64_t>(coresPerRow) == 0) {
+                    FinalizeMeanRowCompensated(task / static_cast<int64_t>(coresPerRow));
+                }
+            }
+            SyncAll();
+            for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += nCores) {
+                const uint32_t localCore = static_cast<uint32_t>(task % static_cast<int64_t>(coresPerRow));
+                SubtractRow(task / static_cast<int64_t>(coresPerRow), localCore, coresPerRow);
+            }
         } else {
-            const float partial = PartialReduceRow(static_cast<int64_t>(row), localCore, coresPerRow);
-            StoreWorkspaceValue(static_cast<int64_t>(row), static_cast<int64_t>(localCore), partial);
-            SyncAll();
-            if (localCore == 0) {
-                FinalizeMeanRow(static_cast<int64_t>(row));
+            for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += nCores) {
+                const uint32_t localCore = static_cast<uint32_t>(task % static_cast<int64_t>(coresPerRow));
+                const float partial = PartialReduceRow(task / static_cast<int64_t>(coresPerRow), localCore,
+                                                       coresPerRow);
+                StoreWorkspaceValue(task / static_cast<int64_t>(coresPerRow), static_cast<int64_t>(localCore),
+                                    partial);
             }
             SyncAll();
-            SubtractRow(static_cast<int64_t>(row), localCore, coresPerRow);
+            for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += nCores) {
+                if (task % static_cast<int64_t>(coresPerRow) == 0) {
+                    FinalizeMeanRow(task / static_cast<int64_t>(coresPerRow));
+                }
+            }
+            SyncAll();
+            for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += nCores) {
+                const uint32_t localCore = static_cast<uint32_t>(task % static_cast<int64_t>(coresPerRow));
+                SubtractRow(task / static_cast<int64_t>(coresPerRow), localCore, coresPerRow);
+            }
         }
     }
 

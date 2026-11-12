@@ -968,18 +968,56 @@ static void ApplyContiguousGenericPath(CentralizationTilingData* tiling, int64_t
     tiling->rowsPerBatch = 1;
 }
 
-static void ApplyIrregularVectorPath(CentralizationTilingData* tiling, int64_t coreNum, size_t* workspace,
-                                     uint32_t& key, uint32_t& blockDim)
+static void ApplyIrregularVectorPath(gert::TilingContext* context, CentralizationTilingData* tiling, int64_t coreNum,
+                                     size_t* workspace, uint32_t& key, uint32_t& blockDim, uint64_t ubSize)
 {
     key = kGenericKey;
-    blockDim = static_cast<uint32_t>(
-        std::max<int64_t>(1, std::min<int64_t>(coreNum, tiling->irregularVectorTaskCount)));
-    workspace[0] = 0;
     tiling->largePath = 0;
     tiling->irregularVectorizable = (tiling->irregularVectorInnerCount > 1) ? 1 : 2;
     tiling->smallContiguous = 0;
     tiling->rowsPerLoop = 1;
     tiling->rowsPerBatch = 1;
+    tiling->irregularReduceChunks = 1;
+    const int64_t taskCount = tiling->irregularVectorTaskCount;
+    blockDim = static_cast<uint32_t>(std::max<int64_t>(1, std::min<int64_t>(coreNum, taskCount)));
+    workspace[0] = 0;
+    if (tiling->irregularVectorizable != 1 || taskCount >= coreNum || tiling->reduceSegmentCount < 2) {
+        return;
+    }
+    // reduce 分片三阶段（task = (irregularTask, chunk)）：欠并行时按 outer reduce 段切
+    // chunk，partial/mean 落 workspace 后 SyncAll 合并——对齐 Plane 的三段结构。
+    const int64_t chunks = std::min(tiling->reduceSegmentCount, CeilDiv(coreNum, taskCount));
+    if (chunks <= 1) {
+        return;
+    }
+    // partial 块 = 任务内 sum 区镜像：[keepLocal*sumStride+col] sum，[corrBase+...] corr；
+    // 步进按 keepTile × sumStride 上限取 32B 对齐（kernel 侧 Store/Merge 用同一布局）
+    const int64_t strideMax = AlignToVectorElements(
+        std::min(tiling->irregularVectorTileElements, tiling->irregularVectorInnerCount));
+    const int64_t keepMax = tiling->irregularKeepTileElements;
+    const int64_t blockStride = CeilDiv(2 * keepMax * strideMax, static_cast<int64_t>(8)) * 8;
+    const size_t perBuffer = AlignDownBytes(UbUsableBytes(ubSize) / 5);
+    if (blockStride <= 0 || perBuffer < static_cast<size_t>(blockStride) * sizeof(float)) {
+        return;  // 块放不进队列缓冲：退回不分片
+    }
+    int64_t totalTasks = 0;
+    int64_t partialFloats = 0;
+    int64_t meanFloats = 0;
+    if (CheckedMul(context, "irregular parallel task count", taskCount, chunks, kMaxShapeElements, totalTasks) !=
+            GRAPH_SUCCESS ||
+        CheckedMul(context, "irregular partial floats", totalTasks, blockStride, kMaxShapeElements,
+                   partialFloats) != GRAPH_SUCCESS ||
+        CheckedMul(context, "irregular mean floats", taskCount, blockStride, kMaxShapeElements, meanFloats) !=
+            GRAPH_SUCCESS) {
+        return;
+    }
+    const int64_t userBytes = (partialFloats + meanFloats) * static_cast<int64_t>(sizeof(float));
+    workspace[0] = kSystemWorkspaceBytes + static_cast<size_t>(CeilDiv(userBytes, static_cast<int64_t>(32)) * 32);
+    tiling->irregularReduceChunks = chunks;
+    tiling->irregularPartialStride = blockStride;
+    blockDim = static_cast<uint32_t>(std::max<int64_t>(1, std::min<int64_t>(coreNum, totalTasks)));
+    // SyncAll requires every launched core to be co-resident.
+    context->SetScheduleMode(1);
 }
 
 static bool SmallContiguousFitsUb(const CentralizationTilingData* tiling, int64_t blockElements, size_t elementBytes,
@@ -1142,6 +1180,24 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
     tiling->contiguousGeneric = 0;
     tiling->contiguousInnerTileElements = kGenericContiguousTileElements;
     tiling->contiguousInnerTileCount = CeilDiv(tiling->contiguousInnerCount, kGenericContiguousTileElements);
+    // 欠并行时收窄 inner tile 提高任务数：行批化后 GM 流量与 tile 无关（每任务只读
+    // 自己的列带），outer 少 × inner 大的形态由此从少数核扩展到满核（如 (2,20000,1024)
+    // 原 8 任务）。tile 下限 = 32B 行宽；已满并行（任务数 >= coreNum）则保持 256。
+    {
+        const int64_t minTileElements = 32 / static_cast<int64_t>(DataTypeBytes(dtype));
+        int64_t baseContiguousTasks = 0;
+        if (tiling->contiguousInnerCount > minTileElements &&
+            CheckedMul(context, "contiguous base task count", tiling->contiguousOuterCount,
+                       tiling->contiguousInnerTileCount, kMaxShapeElements, baseContiguousTasks) == GRAPH_SUCCESS &&
+            baseContiguousTasks < coreNum) {
+            const int64_t tilesNeeded = CeilDiv(coreNum, tiling->contiguousOuterCount);
+            const int64_t desired = CeilDiv(tiling->contiguousInnerCount, tilesNeeded);
+            const int64_t tile = std::min<int64_t>(kGenericContiguousTileElements,
+                                                  std::max<int64_t>(minTileElements, desired));
+            tiling->contiguousInnerTileElements = tile;
+            tiling->contiguousInnerTileCount = CeilDiv(tiling->contiguousInnerCount, tile);
+        }
+    }
     tiling->largeContiguousSmallInner = 0;
     tiling->largeContiguousReduceTile = 0;
     tiling->irregularVectorizable = 0;
@@ -1200,7 +1256,7 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
     } else if (useContiguousGeneric) {
         ApplyContiguousGenericPath(tiling, coreNum, contiguousTaskCount, lcsiFits, workspace, key, blockDim);
     } else if (useIrregularVector) {
-        ApplyIrregularVectorPath(tiling, coreNum, workspace, key, blockDim);
+        ApplyIrregularVectorPath(context, tiling, coreNum, workspace, key, blockDim, ubSize);
     } else if (tiling->largePath) {
         // LargeTrailing 的 tile 固定 1024 元素；放不下时回退到 Generic large（7020）。
         const bool useLargeTrailing = trailing && LargeTrailingUbFits(elementBytes, ubSize);
