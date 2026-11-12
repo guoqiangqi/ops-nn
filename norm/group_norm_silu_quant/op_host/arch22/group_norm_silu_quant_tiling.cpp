@@ -229,11 +229,14 @@ static ge::graphStatus SetTiling(const gert::TilingContext* context, GroupNormSi
         OP_LOGE(context, "Division by zero!");
         return ge::GRAPH_FAILED;
     }
-    if (tilingData.get_hwNum() >= static_cast<int64_t>(BLOCK_SIZE / xDtypeSize) &&
-        tilingData.get_shapeC() + tilingData.get_numPerCore() <= UPPER_LIMIT_ONE) {
+    // 资料声明 self 支持 2-8 维（第0维N、第1维C），rank2 时 hwNum=1，空间维乘积小于
+    // BLOCK_SIZE/sizeof(dtype) 属于合法输入。kernel 按 elemNum/innerLoopTail 走
+    // CopyInX<false> + DataCopyPad 尾块路径，天然兼容 hwNum < BLOCK_SIZE/sizeof(dtype)，
+    // 这里不再按下限拦截，仅保留大 shape 的上限校验。
+    if (tilingData.get_shapeC() + tilingData.get_numPerCore() <= UPPER_LIMIT_ONE) {
         tilingData.set_tilingKey(static_cast<int64_t>(GroupNormSiluQuantTilingKey::TILINGKEY_HIGH_PERF_B16));
     } else {
-        OP_LOGE(context, "shape is too big or too small, please check input shape!");
+        OP_LOGE(context, "shape is too big, please check input shape!");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
