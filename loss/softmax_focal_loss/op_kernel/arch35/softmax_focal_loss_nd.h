@@ -65,7 +65,8 @@ private:
     __aicore__ inline void ComputeCeFw(int64_t rows, int64_t len);
     __aicore__ inline void CeFwTailSeg(__ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr,
                                        __ubuf__ float* ceAddr, __ubuf__ float* fwAddr, int64_t rowIdx, int64_t strideT,
-                                       int64_t strideW, int64_t strideF, uint32_t doneCols, MaskReg preg);
+                                       int64_t strideW, int64_t strideF, uint32_t doneCols, MaskReg preg,
+                                       MaskReg storeMask);
     __aicore__ inline void CeFwVec(__ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr,
                                    __ubuf__ float* ceAddr, __ubuf__ float* fwAddr, int64_t rows, int64_t len);
     __aicore__ inline void CopyOutRow(int64_t rowGm, int64_t colOff, int64_t rows, int64_t len);
@@ -80,6 +81,12 @@ private:
                                            uint16_t count, bool plainChunks, bool plainTail);
     __aicore__ inline void MergeCompensated(RegTensor<float>& hi, RegTensor<float>& lo,
                                            RegTensor<float>& partHi, RegTensor<float>& partLo, MaskReg mask);
+    __aicore__ inline void ReduceWithResidual(RegTensor<float>& hi, RegTensor<float>& lo,
+                                             RegTensor<float>& value, MaskReg mask);
+    __aicore__ inline void MultiplyWithResidual(RegTensor<float>& value, RegTensor<float>& ce,
+                                               RegTensor<float>& fw, RegTensor<float>& ceLo,
+                                               RegTensor<float>& fwLo, MaskReg mask);
+    __aicore__ inline void ComputeRowProduct(int64_t rows);
 
     // VF 域内复用: 取一段 pred/target/weight 到 fp32 寄存器 / 由它们算出 ce、fw
     template <bool byAddrReg>
@@ -119,9 +126,8 @@ protected:
     constexpr static uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
 
     // pred 的 padding 值取开区间 (0,1) 内的 0.5, target 的 padding 值取 0。
-    // 于是 padding 位上 ce = -log(0.5)*0*w = 0, fw = alpha*exp(gamma*log(0.5))*0 = 0,
-    // 恰为求和的单位元, 对任意 gamma 均成立, 无需再对归约缓冲显式清零。
-    // (不能 pad 0: -log(0)*0 = inf*0 = NaN; 不能 pad 1: gamma=0 时 0*log(0) = NaN)
+    // 极端 gamma/alpha 仍可能让 padding 算出 inf*0；CeFwTailSeg 只计算有效 lane，
+    // 利用 ZEROING 将对齐补齐位置写成求和单位元 0。
     constexpr static float PRED_PAD_VALUE = 0.5f;
     // 行槽粒度 = 一个 32B 块能放的 float 数: StoreAlign 要求 32B 对齐, 单元素偏移是非法地址
     constexpr static uint32_t ROW_SLOT_ELEM = BLOCK_SIZE / sizeof(float);
@@ -293,7 +299,11 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::ProcessTile(int64_t
     }
 
     // y 整行同值 = CE * FW
-    AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
+    if constexpr (sizeof(T) == sizeof(float)) {
+        ComputeRowProduct(rows);
+    } else {
+        AscendC::Mul(rowVal, ceAcc, fwAcc, static_cast<int32_t>(rows));
+    }
 
     for (int64_t c = 0; c < chunkNum_; ++c) {
         int64_t colOff = c * colsPerChunk_;

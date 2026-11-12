@@ -265,7 +265,14 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::MergePartials()
         MaskReg mask = UpdateMask<float>(one);
         AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(ce, accPtr);
         AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(fw, accPtr + 1);
-        AscendC::Reg::Mul(value, ce, fw, mask);
+        if constexpr (sizeof(T) == sizeof(float)) {
+            RegTensor<float> ceLo, fwLo;
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(ceLo, accPtr + accStride_);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(fwLo, accPtr + accStride_ + 1);
+            MultiplyWithResidual(value, ce, fw, ceLo, fwLo, mask);
+        } else {
+            AscendC::Reg::Mul(value, ce, fw, mask);
+        }
         AscendC::Reg::StoreAlign(resultPtr, value, mask);
     }
 }
