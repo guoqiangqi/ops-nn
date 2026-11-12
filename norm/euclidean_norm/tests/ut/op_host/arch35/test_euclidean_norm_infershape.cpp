@@ -32,7 +32,10 @@ std::unique_ptr<uint8_t[]> MakeAxesConstTensor(const std::vector<int32_t>& axes)
     t->MutableStorageShape().SetDim(0, static_cast<int64_t>(axes.size()));
     t->MutableOriginShape().SetDimNum(1);
     t->MutableOriginShape().SetDim(0, static_cast<int64_t>(axes.size()));
-    auto* dataPtr = reinterpret_cast<int32_t*>(holder.get() + sizeof(gert::Tensor));
+    auto* dataPtr = t->GetData<int32_t>();
+    if (!axes.empty() && dataPtr == nullptr) {
+        return nullptr;
+    }
     for (size_t i = 0; i < axes.size(); ++i) {
         dataPtr[i] = axes[i];
     }
@@ -70,6 +73,11 @@ TEST_F(EuclideanNormInfershape, infershape_keepdims_false_reduce_last)
                       .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(keepDims)}})
                       .Build();
 
+    const auto* inputAxes = holder.GetContext<gert::InferShapeContext>()->GetInputTensor(1);
+    ASSERT_NE(inputAxes, nullptr);
+    ASSERT_NE(inputAxes->GetData<int32_t>(), nullptr);
+    ASSERT_EQ(inputAxes->GetShapeSize(), 1);
+    EXPECT_EQ(inputAxes->GetData<int32_t>()[0], 1);
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto* out = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_NE(out, nullptr);

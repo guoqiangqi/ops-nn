@@ -50,7 +50,10 @@ std::unique_ptr<uint8_t[]> MakeAxesConstTensor(const std::vector<int32_t>& axes)
     t->MutableStorageShape().SetDim(0, static_cast<int64_t>(axes.size()));
     t->MutableOriginShape().SetDimNum(1);
     t->MutableOriginShape().SetDim(0, static_cast<int64_t>(axes.size()));
-    auto* dataPtr = reinterpret_cast<int32_t*>(holder.get() + sizeof(gert::Tensor));
+    auto* dataPtr = t->GetData<int32_t>();
+    if (!axes.empty() && dataPtr == nullptr) {
+        return nullptr;
+    }
     for (size_t i = 0; i < axes.size(); ++i) {
         dataPtr[i] = axes[i];
     }
