@@ -46,6 +46,8 @@ constexpr int32_t GROUPS_INDEX = 3;
 constexpr int32_t ENABLE_HF32_INDEX = 5;
 constexpr uint64_t AIV_AIC_RATIO_1 = 1;
 constexpr uint64_t AIV_AIC_RATIO_2 = 2;
+constexpr uint32_t STREAM_K = 1;
+constexpr uint32_t MN_STREAM_K = 2;
 } // namespace
 
 namespace Ops {
@@ -1039,8 +1041,28 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
     dwt.al1Pbuffer = blockTiling_.dbL1A;
     dwt.bl1Pbuffer = blockTiling_.dbL1B;
     dwt.cl0Pbuffer = blockTiling_.dbL0C;
-    tilingData_.dwTiling.bl1Bound = CalBL1Bound(blockTiling_);
-    tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
+    // [STEPK-DIVIDE] 纯尾轮(coreBindDirection==STREAM_K, calRound=0)无主轮, L1 bound按尾轮钳制stepK计算,
+    // 避免A侧按主轮驻留深度预留过大、把B侧挤到高地址; 有主轮时主轮是性能主导方, 按主轮stepK计算。
+    // 尾轮钳制值与kernel侧CalcStreamK尾轮入口派生公式保持一致: min(stepK, CeilDiv(singleCoreK, blockBaseK))。
+    if (blockTiling_.coreBindDirection == STREAM_K) {
+        const uint32_t mainStepKa = blockTiling_.stepKa;
+        const uint32_t mainStepKb = blockTiling_.stepKb;
+        const uint32_t tailStepKa = std::min(mainStepKa,
+            static_cast<uint32_t>(Ops::Base::CeilDiv(blockTiling_.singleCoreK,
+                                                     static_cast<uint64_t>(blockTiling_.blockBaseK))));
+        const uint32_t tailStepKb = std::min(mainStepKb,
+            static_cast<uint32_t>(Ops::Base::CeilDiv(blockTiling_.singleCoreK,
+                                                     static_cast<uint64_t>(blockTiling_.blockBaseK))));
+        blockTiling_.stepKa = tailStepKa;
+        blockTiling_.stepKb = tailStepKb;
+        tilingData_.dwTiling.bl1Bound = CalBL1Bound(blockTiling_);
+        tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
+        blockTiling_.stepKa = mainStepKa;
+        blockTiling_.stepKb = mainStepKb;
+    } else {
+        tilingData_.dwTiling.bl1Bound = CalBL1Bound(blockTiling_);
+        tilingData_.dwTiling.al1Bound = CalAL1Bound(blockTiling_);
+    }
     dwt.singleCoreCout = blockTiling_.singleCoreM;
     dwt.splitWo = static_cast<uint32_t>(blockTiling_.splitWo);
 
