@@ -112,4 +112,4 @@ $$
 | 调用方式   | 调用样例                              | 说明                                |
 |-----------|-------------------------------------|-------------------------------------|
 | aclnn调用 | [test_aclnn_fused_linear_cross_entropy_loss_grad](./examples/test_aclnn_fused_linear_cross_entropy_loss_grad.cpp) | 通过aclnnFusedLinearCrossEntropyLossGrad接口方式调用FusedLinearCrossEntropyLossGrad算子。 |
-| PyTorch接口 | - | 通过torch_npu的npu_fused_linear_cross_entropy_loss_with_max_sum_backward接口调用FusedLinearCrossEntropyLossGrad算子。**需torch_npu 2.12.0及以上版本**（更早版本接口名为fused_linear_cross_entropy_loss_with_max_sum_grad，不含npu_前缀，且旧版backward语义不包含grad链式乘法，与本算子定义不一致，不推荐使用）。 |
+| PyTorch接口 | - | 通过torch_npu的npu_fused_linear_cross_entropy_loss_with_max_sum_backward接口调用FusedLinearCrossEntropyLossGrad算子。**需torch_npu 2.12.0及以上版本**（更早版本接口名为fused_linear_cross_entropy_loss_with_max_sum_grad，不含npu_前缀，且旧版backward语义不包含grad链式乘法，与本算子定义不一致，不推荐使用）。torch_npu接口版本要求与芯片平台无关；**本算子包该实现基于Ascend950（arch35）提供并验证**，其他平台经CANN内置包调用同源实现，版本时点以所用CANN发布包为准。 |
