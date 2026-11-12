@@ -82,10 +82,10 @@ gert::KernelRunContextHolder MakeRangeContext(const std::vector<int64_t>& roisMi
                                               const std::vector<int64_t>& xMinDims = {},
                                               const std::vector<int64_t>& xMaxDims = {})
 {
-    const std::vector<int64_t> defaultXMin =
-        roisMinDims.size() == 3 ? std::vector<int64_t>{roisMinDims[0], 18, 1, 1} : std::vector<int64_t>{-2};
-    const std::vector<int64_t> defaultXMax =
-        roisMaxDims.size() == 3 ? std::vector<int64_t>{roisMaxDims[0], 18, 1, 1} : std::vector<int64_t>{-2};
+    const std::vector<int64_t> defaultXMin = roisMinDims.size() == 3 ? std::vector<int64_t>{roisMinDims[0], 18, 1, 1} :
+                                                                       std::vector<int64_t>{-2};
+    const std::vector<int64_t> defaultXMax = roisMaxDims.size() == 3 ? std::vector<int64_t>{roisMaxDims[0], 18, 1, 1} :
+                                                                       std::vector<int64_t>{-2};
     gert::Shape xMin = MakeShape(xMinDims.empty() ? defaultXMin : xMinDims);
     gert::Shape xMax = MakeShape(xMaxDims.empty() ? defaultXMax : xMaxDims);
     gert::Shape roisMin = MakeShape(roisMinDims);
@@ -121,8 +121,8 @@ void ExpectRangeShape(const gert::Shape* actual, const std::vector<int64_t>& exp
 
 void ExpectShapeRange(const std::vector<int64_t>& roisMin, const std::vector<int64_t>& roisMax,
                       const ge::graphStatus expectedStatus, const std::vector<int64_t>& expectedMin = {},
-                      const std::vector<int64_t>& expectedMax = {},
-                      const std::vector<int64_t>& xMin = {}, const std::vector<int64_t>& xMax = {})
+                      const std::vector<int64_t>& expectedMax = {}, const std::vector<int64_t>& xMin = {},
+                      const std::vector<int64_t>& xMax = {})
 {
     auto holder = MakeRangeContext(roisMin, roisMax, xMin, xMax);
     auto* context = holder.GetContext<gert::InferShapeRangeContext>();
@@ -162,14 +162,14 @@ TEST_F(PSROIPoolingV2Infershape, DynamicRoiCountRange)
 
 TEST_F(PSROIPoolingV2Infershape, BoundedBatchAndRoiRange)
 {
-    ExpectShapeRange({1, 5, 2}, {4, 5, 8}, ge::GRAPH_SUCCESS, {2, 2, 3, 3}, {32, 2, 3, 3},
-                     {1, 18, 1, 1}, {4, 18, 1, 1});
+    ExpectShapeRange({1, 5, 2}, {4, 5, 8}, ge::GRAPH_SUCCESS, {2, 2, 3, 3}, {32, 2, 3, 3}, {1, 18, 1, 1},
+                     {4, 18, 1, 1});
 }
 
 TEST_F(PSROIPoolingV2Infershape, BatchRangeIntersectionTightensOutputRange)
 {
-    ExpectShapeRange({1, 5, 2}, {4, 5, 8}, ge::GRAPH_SUCCESS, {4, 2, 3, 3}, {24, 2, 3, 3},
-                     {2, 18, 1, 1}, {3, 18, 1, 1});
+    ExpectShapeRange({1, 5, 2}, {4, 5, 8}, ge::GRAPH_SUCCESS, {4, 2, 3, 3}, {24, 2, 3, 3}, {2, 18, 1, 1},
+                     {3, 18, 1, 1});
 }
 
 TEST_F(PSROIPoolingV2Infershape, RejectsDisjointBatchRanges)
@@ -192,8 +192,7 @@ TEST_F(PSROIPoolingV2Infershape, RejectsRangeProductOverflow)
 {
     ExpectShapeRange({1, 5, 1}, {std::numeric_limits<int64_t>::max(), 5, 2}, ge::GRAPH_FAILED);
     const int64_t max = std::numeric_limits<int64_t>::max();
-    ExpectShapeRange({max, 5, 2}, {max, 5, 2}, ge::GRAPH_FAILED, {}, {}, {max, 18, 1, 1},
-                     {max, 18, 1, 1});
+    ExpectShapeRange({max, 5, 2}, {max, 5, 2}, ge::GRAPH_FAILED, {}, {}, {max, 18, 1, 1}, {max, 18, 1, 1});
 }
 
 TEST_F(PSROIPoolingV2Infershape, RejectsInvalidRoiRange)

@@ -286,8 +286,7 @@ static ge::graphStatus InferShapeRangePSROIPoolingV2(gert::InferShapeRangeContex
     }
     const bool xUnknownRank = Ops::Base::IsUnknownRank(*xMin) || Ops::Base::IsUnknownRank(*xMax);
     if (!xUnknownRank && (xMin->GetDimNum() != X_RANK || xMax->GetDimNum() != X_RANK)) {
-        const std::string actual = std::to_string(xMin->GetDimNum()) + " and " +
-                                   std::to_string(xMax->GetDimNum());
+        const std::string actual = std::to_string(xMin->GetDimNum()) + " and " + std::to_string(xMax->GetDimNum());
         OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x shape range", actual.c_str(), "4 and 4");
         return GRAPH_FAILED;
     }
@@ -301,8 +300,7 @@ static ge::graphStatus InferShapeRangePSROIPoolingV2(gert::InferShapeRangeContex
     if (!IsValidDimensionRange(minBatch, maxBatch) || !IsValidDimensionRange(minFields, maxFields) ||
         !IsValidDimensionRange(minRoiCount, maxRoiCount) || minFields > 5 ||
         (maxFields != UNKNOWN_DIM && maxFields < 5)) {
-        const std::string actual = "min=" + Ops::Base::ToString(*roisMin) +
-                                   ", max=" + Ops::Base::ToString(*roisMax);
+        const std::string actual = "min=" + Ops::Base::ToString(*roisMin) + ", max=" + Ops::Base::ToString(*roisMax);
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rois shape range", actual.c_str(),
                                               "N and R ranges must be non-negative, and dimension 1 must include 5");
         return GRAPH_FAILED;
@@ -313,12 +311,11 @@ static ge::graphStatus InferShapeRangePSROIPoolingV2(gert::InferShapeRangeContex
         const int64_t xMaxBatch = xMax->GetDim(0);
         if (!IsValidDimensionRange(xMinBatch, xMaxBatch) ||
             !IntersectDimensionRange(minBatch, maxBatch, xMinBatch, xMaxBatch, minBatch, maxBatch)) {
-            const std::string actual = "x min=" + Ops::Base::ToString(*xMin) +
-                                       ", x max=" + Ops::Base::ToString(*xMax) +
+            const std::string actual = "x min=" + Ops::Base::ToString(*xMin) + ", x max=" + Ops::Base::ToString(*xMax) +
                                        ", rois min=" + Ops::Base::ToString(*roisMin) +
                                        ", rois max=" + Ops::Base::ToString(*roisMax);
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x and rois shape ranges",
-                                                   actual.c_str(), "the batch dimension ranges must overlap");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x and rois shape ranges", actual.c_str(),
+                                                   "the batch dimension ranges must overlap");
             return GRAPH_FAILED;
         }
     }
@@ -375,8 +372,6 @@ static ge::graphStatus InferShapePSROIPoolingV2(gert::InferShapeContext* context
 
 } // namespace
 
-IMPL_OP_INFERSHAPE(PSROIPoolingV2)
-    .InferShape(InferShapePSROIPoolingV2)
-    .InferShapeRange(InferShapeRangePSROIPoolingV2);
+IMPL_OP_INFERSHAPE(PSROIPoolingV2).InferShape(InferShapePSROIPoolingV2).InferShapeRange(InferShapeRangePSROIPoolingV2);
 
 } // namespace ops
