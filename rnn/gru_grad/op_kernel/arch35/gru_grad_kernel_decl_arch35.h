@@ -242,6 +242,9 @@ private:
     __aicore__ inline void ProcessVector(int64_t tIdx);
 
     __aicore__ inline void ProcessVectorTail(int64_t tIdx, bool doPrefetch = true);
+    template <int64_t H_T, int64_t ALIGN>
+    __aicore__ inline void BandStepCore(int64_t tIdx, int64_t mStart, int64_t mCnt,
+                                        const DataCopyExtParams& cpBand, bool singleBand);
     __aicore__ inline void PrefetchNextStep(int64_t tIdx);
     __aicore__ inline void PrefetchNextHp(int64_t tIdx);
 
