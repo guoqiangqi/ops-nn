@@ -1,8 +1,7 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -15,14 +14,14 @@
 #include "aclnnop/aclnn_quant_max_v2.h"
 
 #define CHECK_RET(cond, return_expr) \
-    do {                              \
-        if (!(cond)) {                \
-            return_expr;              \
-        }                             \
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
     } while (0)
 
-#define LOG_PRINT(message, ...)      \
-    do {                             \
+#define LOG_PRINT(message, ...)         \
+    do {                                \
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
@@ -93,14 +92,14 @@ int main()
     void* amaxDeviceAddr = nullptr;
     void* yScaleDeviceAddr = nullptr;
     aclTensor* x = nullptr;
-    aclTensor* xScale = nullptr;  // 动态量化：不传（nullptr）
+    aclTensor* xScale = nullptr; // 动态量化：不传（nullptr）
     aclTensor* groupList = nullptr;
     aclTensor* y = nullptr;
-    aclTensor* amax = nullptr;    // 必选输出
-    aclTensor* yScale = nullptr;  // 仅动态量化输出，静态量化传 nullptr
+    aclTensor* amax = nullptr;   // 必选输出
+    aclTensor* yScale = nullptr; // 仅动态量化输出，静态量化传 nullptr
     std::vector<float> xHostData = {1, 2, 3, 4, -1, -2, -3, -4, 5, 6, 7, 8, -5, -6, -7, -8,
-                                    2, 4, 6, 8, 1, 3, 5, 7, 9, 8, 7, 6, 5, 4, 3, 2};
-    std::vector<int64_t> groupListHostData = {4, 8};  // cumsum：前4行一组、后4行一组
+                                    2, 4, 6, 8, 1,  3,  5,  7,  9, 8, 7, 6, 5,  4,  3,  2};
+    std::vector<int64_t> groupListHostData = {4, 8}; // cumsum：前4行一组、后4行一组
     std::vector<float> yHostData(GetShapeSize(yShape), 0);
     std::vector<float> amaxHostData(GetShapeSize(amaxShape), 0);
     std::vector<float> yScaleHostData(GetShapeSize(yScaleShape), 0);
@@ -108,8 +107,7 @@ int main()
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建groupList aclTensor
-    ret = CreateAclTensor(groupListHostData, groupListShape, &groupListDeviceAddr, aclDataType::ACL_INT64,
-                          &groupList);
+    ret = CreateAclTensor(groupListHostData, groupListShape, &groupListDeviceAddr, aclDataType::ACL_INT64, &groupList);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建y aclTensor
     ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
@@ -125,7 +123,7 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     const char* roundMode = "round";
-    int64_t dstType = 34;  // HIFLOAT8
+    int64_t dstType = 34; // HIFLOAT8
     float dstTypeMax = 15.0f;
     // 调用aclnnQuantMaxV2第一段接口
     ret = aclnnQuantMaxV2GetWorkspaceSize(x, xScale, groupList, roundMode, dstType, dstTypeMax, y, amax, yScale,
