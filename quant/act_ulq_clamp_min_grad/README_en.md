@@ -90,6 +90,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - The shapes of the three input tensors must be exactly the same; broadcasting is not supported.
+- Mixed FLOAT16/FLOAT32 inputs are not supported. Only the four data type combinations listed above are supported.
 - When clamp_min_mask is of the BOOL type, y_grad and x_clamped_loss must be of the same floating-point type (both FLOAT16 or both FLOAT32).
 - When clamp_min_mask is of a floating-point type, the three inputs must be of the same floating-point type.
 - The input tensors must be stored contiguously.

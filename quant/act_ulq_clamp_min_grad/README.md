@@ -88,6 +88,7 @@
 ## 约束说明
 
 - 三个输入张量的shape必须完全一致，不支持广播。
+- 不支持FLOAT16与FLOAT32混合输入，仅支持上述四种数据类型组合。
 - 当clamp_min_mask为BOOL类型时，y_grad和x_clamped_loss必须为相同的浮点类型（均为FLOAT16或均为FLOAT32）。
 - 当clamp_min_mask为浮点类型时，三个输入必须为相同的浮点类型。
 - 输入张量必须是连续存储。
