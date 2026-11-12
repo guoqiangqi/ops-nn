@@ -50,9 +50,9 @@ private:
     };
 
     struct MxL0TilePlan {
-        uint32_t madM = 0;
-        uint32_t madN = 0;
-        uint32_t madK = 0;
+        uint32_t mL0 = 0;
+        uint32_t nL0 = 0;
+        uint32_t baseK = 0;
     };
 
     static MxL0TilePlan SelectMxL0TilePlan(uint64_t baseM, uint64_t baseN, uint64_t kL1,

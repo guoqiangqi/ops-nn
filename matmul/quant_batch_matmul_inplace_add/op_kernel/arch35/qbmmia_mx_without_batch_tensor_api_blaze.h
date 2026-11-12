@@ -53,7 +53,7 @@ __aicore__ inline void QbmmiaMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR 
                            qbmmiaTilingData.nBaseTailSplitCnt, qbmmiaTilingData.mTailMain, qbmmiaTilingData.nTailMain},
                           {qbmmiaTilingData.baseM, qbmmiaTilingData.baseN, qbmmiaTilingData.baseK,
                            qbmmiaTilingData.isBias, qbmmiaTilingData.dbL0C, qbmmiaTilingData.weightMustHitL2}};
-    if (qbmmiaTilingData.madM != 0) {
+    if (qbmmiaTilingData.mL0 != 0) {
         using L0Policy = MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, true, KernelMmadWithScaleMxWithoutBatch>;
         using L0Block = Block::BlockMmad<L0Policy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
         using L0Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, L0Block, BlockEpilogue, BlockScheduler>;
@@ -63,9 +63,8 @@ __aicore__ inline void QbmmiaMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR 
             params.schParams,
             {qbmmiaTilingData.baseM, qbmmiaTilingData.baseN, qbmmiaTilingData.baseK,
              qbmmiaTilingData.isBias, qbmmiaTilingData.dbL0C, qbmmiaTilingData.weightMustHitL2}};
-        l0Params.mmadParams.mL0 = qbmmiaTilingData.madM;
-        l0Params.mmadParams.nL0 = qbmmiaTilingData.madN;
-        l0Params.qbmmParams.baseK = qbmmiaTilingData.madK;
+        l0Params.mmadParams.mL0 = qbmmiaTilingData.mL0;
+        l0Params.mmadParams.nL0 = qbmmiaTilingData.nL0;
         L0Kernel{}(l0Params);
     } else {
         MatmulKernel{}(params);

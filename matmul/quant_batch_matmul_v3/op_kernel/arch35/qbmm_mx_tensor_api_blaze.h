@@ -97,7 +97,7 @@ __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bG
         quantBmmTilingData = *static_cast<const DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData*>(
             tilingData);
 
-    if (quantBmmTilingData.madM != 0) {
+    if (quantBmmTilingData.mL0 != 0) {
         QbmmMxL0CPingpongWithoutBatchTensorApiKernel<A_TYPE, B_TYPE, C_TYPE, aLayout, bLayout, cLayout,
             FULL_LOAD_MODE>(aGM, bGM, scale, bias, perTokenScale, cGM, tilingData);
         return;

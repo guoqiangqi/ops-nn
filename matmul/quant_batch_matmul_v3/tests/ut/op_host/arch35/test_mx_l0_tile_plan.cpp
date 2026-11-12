@@ -28,22 +28,22 @@ TEST(MxL0TilePlan, SelectsMOrNAndPreservesFallback)
         return MxTiling::SelectMxL0TilePlan(m, n, k, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, false, true);
     };
     auto plan = choose(128, 128, 256);
-    EXPECT_EQ(plan.madM, 128U);
-    EXPECT_EQ(plan.madN, 128U);
-    EXPECT_EQ(plan.madK, 128U);
+    EXPECT_EQ(plan.mL0, 128U);
+    EXPECT_EQ(plan.nL0, 128U);
+    EXPECT_EQ(plan.baseK, 128U);
     plan = choose(256, 256, 256);
-    EXPECT_EQ(plan.madM, 256U);
-    EXPECT_EQ(plan.madN, 128U);
-    EXPECT_EQ(plan.madK, 128U);
+    EXPECT_EQ(plan.mL0, 256U);
+    EXPECT_EQ(plan.nL0, 128U);
+    EXPECT_EQ(plan.baseK, 128U);
     plan = choose(256, 144, 256);
-    EXPECT_EQ(plan.madM, 128U);
-    EXPECT_EQ(plan.madN, 144U);
-    EXPECT_EQ(plan.madK, 128U);
-    EXPECT_EQ(choose(256, 256, 64).madK, 64U);
-    EXPECT_EQ(choose(0, 128, 256).madM, 0U);
-    EXPECT_EQ(choose(512, 512, 256).madM, 0U);
-    EXPECT_EQ(choose(256, 256, 63).madM, 0U);
-    EXPECT_EQ(MxTiling::SelectMxL0TilePlan(256, 256, 256, 1024, 1024, L0_C_BYTES, false, true).madM, 0U);
+    EXPECT_EQ(plan.mL0, 128U);
+    EXPECT_EQ(plan.nL0, 144U);
+    EXPECT_EQ(plan.baseK, 128U);
+    EXPECT_EQ(choose(256, 256, 64).baseK, 64U);
+    EXPECT_EQ(choose(0, 128, 256).mL0, 0U);
+    EXPECT_EQ(choose(512, 512, 256).mL0, 0U);
+    EXPECT_EQ(choose(256, 256, 63).mL0, 0U);
+    EXPECT_EQ(MxTiling::SelectMxL0TilePlan(256, 256, 256, 1024, 1024, L0_C_BYTES, false, true).mL0, 0U);
 }
 
 TEST(MxL0TilePlan, RespectsResourcesAndAlignment)
@@ -58,26 +58,26 @@ TEST(MxL0TilePlan, RespectsResourcesAndAlignment)
                 for (uint64_t k : {64UL, 128UL, 192UL, 256UL, 384UL, 512UL, 768UL, 1024UL}) {
                     const auto plan = MxTiling::SelectMxL0TilePlan(
                         m, n, k, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, transpose[0], transpose[1]);
-                    if (plan.madM == 0) {
-                        EXPECT_EQ(plan.madN, 0U);
-                        EXPECT_EQ(plan.madK, 0U);
+                    if (plan.mL0 == 0) {
+                        EXPECT_EQ(plan.nL0, 0U);
+                        EXPECT_EQ(plan.baseK, 0U);
                         continue;
                     }
-                    ASSERT_NE(plan.madN, 0U);
-                    ASSERT_NE(plan.madK, 0U);
+                    ASSERT_NE(plan.nL0, 0U);
+                    ASSERT_NE(plan.baseK, 0U);
                     ++selectedCount;
-                    splitMCount += plan.madM < m;
-                    splitNCount += plan.madN < n;
-                    EXPECT_EQ(m % plan.madM, 0UL);
-                    EXPECT_EQ(n % plan.madN, 0UL);
-                    EXPECT_EQ(k % plan.madK, 0UL);
-                    EXPECT_LE((m / plan.madM) * (n / plan.madN), 2UL);
-                    EXPECT_LE(plan.madM * plan.madN * sizeof(float), L0_C_BYTES / 2);
-                    EXPECT_LE(plan.madM * plan.madK, L0_AB_BYTES / 2);
-                    EXPECT_LE(plan.madN * plan.madK, L0_AB_BYTES / 2);
-                    EXPECT_EQ(plan.madM % (transpose[0] ? 32 : 16), 0U);
-                    EXPECT_EQ(plan.madN % (transpose[1] ? 16 : 32), 0U);
-                    EXPECT_EQ(plan.madK % 64, 0U);
+                    splitMCount += plan.mL0 < m;
+                    splitNCount += plan.nL0 < n;
+                    EXPECT_EQ(m % plan.mL0, 0UL);
+                    EXPECT_EQ(n % plan.nL0, 0UL);
+                    EXPECT_EQ(k % plan.baseK, 0UL);
+                    EXPECT_LE((m / plan.mL0) * (n / plan.nL0), 2UL);
+                    EXPECT_LE(plan.mL0 * plan.nL0 * sizeof(float), L0_C_BYTES / 2);
+                    EXPECT_LE(plan.mL0 * plan.baseK, L0_AB_BYTES / 2);
+                    EXPECT_LE(plan.nL0 * plan.baseK, L0_AB_BYTES / 2);
+                    EXPECT_EQ(plan.mL0 % (transpose[0] ? 32 : 16), 0U);
+                    EXPECT_EQ(plan.nL0 % (transpose[1] ? 16 : 32), 0U);
+                    EXPECT_EQ(plan.baseK % 64, 0U);
                 }
             }
         }

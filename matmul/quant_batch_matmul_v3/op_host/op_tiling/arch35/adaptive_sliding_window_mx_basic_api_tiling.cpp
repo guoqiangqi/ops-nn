@@ -784,9 +784,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.nBufferNum = tilingData_.matmulTiling.nBufferNum;
     withoutBatchTilingData_.dbL0C = tilingData_.matmulTiling.dbL0C;
     withoutBatchTilingData_.weightMustHitL2 = tilingData_.matmulTiling.weightMustHitL2;
-    withoutBatchTilingData_.madM = 0;
-    withoutBatchTilingData_.madN = 0;
-    withoutBatchTilingData_.madK = 0;
+    withoutBatchTilingData_.mL0 = 0;
+    withoutBatchTilingData_.nL0 = 0;
     const auto isFp8 = [](ge::DataType dtype) {
         return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
     };
@@ -800,10 +799,11 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
         const auto plan = SelectMxL0TilePlan(withoutBatchTilingData_.baseM, withoutBatchTilingData_.baseN,
             withoutBatchTilingData_.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize, aicoreParams_.l0cSize,
             inputParams_.transA, inputParams_.transB);
-        withoutBatchTilingData_.madM = plan.madM;
-        withoutBatchTilingData_.madN = plan.madN;
-        withoutBatchTilingData_.madK = plan.madK;
-        if (plan.madM != 0) {
+        withoutBatchTilingData_.mL0 = plan.mL0;
+        withoutBatchTilingData_.nL0 = plan.nL0;
+        if (plan.mL0 != 0) {
+            // The existing baseK carries the compute K; keep kAL1/kBL1 unchanged.
+            withoutBatchTilingData_.baseK = plan.baseK;
             withoutBatchTilingData_.dbL0C = 2;
         }
     }
