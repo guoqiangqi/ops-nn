@@ -10,17 +10,7 @@
 
 /*!
  * \file conv2d_v2_weight_5hd_impl.h
- * \brief Weight 5HD 数据通路（唯一实现文件，主路径与 full_mn 特化 kernel 共用）：
- *        全量 NCHW weight --MTE2--> UB(ndTensor) --TransDataTo5HD--> UB(nzTensor) --MTE3--> GM workspace
- *        5HD 区域；全部 aivNum 个 AIV 按 cout 轴 ceil 均分，KB 轮（每轮一个 kBL1 chunk）转换，
- *        每轮 mode-0 全 AIV barrier 后 mode-2 通知配对 AIC；c >= 2 的轮先等回执（双 eventId 奇偶
- *        交替、双向复用、信用量 2）。
- *
- * 结构说明：
- *  - Weight5HDVecTools<WeightT>：与宿主解耦的 AIV 转换载体（主路径与 full_mn 共用；full_mn 无法
- *    构造主路径的 Conv2dIntf，故以参数包驱动）；
- *  - Weight5HDProcessTools<Intf>：主路径包装（Conv2dIntf ctx 取参 + AIC 侧 BL1 同步装载）；
- *  - RunWeight5HDVec：full_mn 场景 AIV 入口（局部 TPipe + TBuf 构造转换载体）。
+ * \brief
  */
 
 #ifndef CONV2D_V2_WEIGHT_5HD_IMPL_H
@@ -79,9 +69,10 @@ public:
     }
 
     // AIV 侧初始化：N 分摊（ceil 均分）、UB 分配、事件获取与预置。仅 Init 阶段调用一次。
+    // GM 张量经 BindGm 晚绑定（主路径桥接在 Init 之后；full_mn 在 Init 后显式绑定），
+    // 编译期杜绝"Init 空捕获"的隐患。
     __aicore__ inline void Init(const Weight5HDCfg<WeightT>& cfg, TPipe& pipe, TBuf<TPosition::VECIN>& ndUbBuf,
-                                TBuf<TPosition::VECOUT>& nzUbBuf, const GlobalTensor<WeightT>& srcGm,
-                                const GlobalTensor<WeightT>& dstGm)
+                                TBuf<TPosition::VECOUT>& nzUbBuf)
     {
         cfg_ = cfg;
         kb_ = CalcKB(cfg);
@@ -103,9 +94,6 @@ public:
         pipe.InitBuffer(nzUbBuf, static_cast<uint32_t>(cfg.bUbNStep * nzSlotSize_ * sizeof(WeightT)));
         ndUbBuf_ = &ndUbBuf;
         nzUbBuf_ = &nzUbBuf;
-        // hif8 时指令操作数为 uint8_t，GM tensor 以位等价类型重建（宿主仍传 WeightT 版，零改动）
-        srcGm_.SetGlobalBuffer(reinterpret_cast<__gm__ Weight5HDT*>(srcGm.GetPhyAddr(0)), srcGm.GetSize());
-        dstGm_.SetGlobalBuffer(reinterpret_cast<__gm__ Weight5HDT*>(dstGm.GetPhyAddr(0)), dstGm.GetSize());
 
         evV2M_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
         evM2V_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
@@ -113,9 +101,9 @@ public:
         evM32M_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_MTE2));
     }
 
-    // 晚绑定 GM 张量：主路径的桥接（SetWeight/SetWeight5HD）发生在 conv.Init 之后，Init 时的按值
-    // 捕获为空张量（地址 0）——MTE 访问即报 invalid GM address；桥接完成后由 SetWeight5HD 回填。
-    // conv3d 为访问时读 ctx（晚绑定，同语义）；full_mn 的局部张量在 Init 前已就绪，不经过本接口。
+    // 晚绑定 GM 张量：主路径的桥接（SetWeight/SetWeight5HD）发生在 conv.Init 之后，Init 时不持有
+    // 有效 GM 地址——桥接完成后由 SetWeight5HD 回填（conv3d 为访问时读 ctx，同语义）；
+    // full_mn 的局部张量在 Init 后显式绑定。未绑定即访问会落在地址 0，MTE 报 invalid GM address。
     __aicore__ inline void BindGm(const GlobalTensor<WeightT>& srcGm, const GlobalTensor<WeightT>& dstGm)
     {
         srcGm_.SetGlobalBuffer(reinterpret_cast<__gm__ Weight5HDT*>(srcGm.GetPhyAddr(0)), srcGm.GetSize());
@@ -125,17 +113,20 @@ public:
     // AIV 主循环：轮数 = KB，每轮真实转换一个 chunk（空闲核仅参与 barrier 与通知）
     __aicore__ inline void RunVec()
     {
+        // 实核判定（conv3d 同款）：aivIdx < blockDim 的 AIV 才有配对 AIC 参与 mode-2 交互；
+        // 空核（若存在）转换份额、参与 mode-0 barrier，但不等回执/不发通知（等了必死锁）
+        const bool isRealCore = aivIdx_ < cfg_.blockDim;
         for (uint64_t c = 0; c < kb_; c++) {
-            if (c >= 2U) {
+            if (c >= 2U && isRealCore) {
                 CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
             }
             if (nOwn_ > 0U) {
                 ConvertChunk(c);
             }
-            // 全 AIV barrier：本 chunk 全部 MTE3 写出落盘后才通知配对 AIC
+            // 全 AIV barrier：本 chunk 全部 MTE3 写出落盘后才通知配对 AIC（mode-0 全核同步，含空核）
             CrossCoreSetFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
             CrossCoreWaitFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
-            if (aivIdx_ < cfg_.blockDim) {
+            if (isRealCore) {
                 CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
             }
         }
@@ -242,30 +233,37 @@ private:
         transParams.dstHighHalf = false;
         transParams.repeatTimes = static_cast<uint16_t>(alignedHW_ / K0);
         transParams.srcRepStride = transParams.repeatTimes > 1U ? 1 : 0;
-        transParams.dstRepStride = transParams.repeatTimes > 1U ? WEIGHT_5HD_DST_REP_STRIDE : 0;
 
         uint64_t srcList[WEIGHT_5HD_ADDR_LIST_SIZE];
         uint64_t dstList[WEIGHT_5HD_ADDR_LIST_SIZE];
         if constexpr (IS_HIF8) {
-            // TransDataTo5HD 不支持 hifloat8_t，以位等价的 uint8_t 调用（b8 模式转置为纯数据重排，位级等价；
-            // srcHighHalf/dstHighHalf 官方仅支持 int8_t/uint8_t，Weight5HDT=uint8_t 后配置合法）。
-            // 每次调用转 16 通道，ch0-15 写 tile 低半部、ch16-31 写高半部，合成 [alignedHW][k0=32] tile
+            // TransDataTo5HD 不支持 hifloat8_t，以位等价的 uint8_t 调用（b8 模式转置为纯数据重排，位级等价）。
+            // b8 一次调用转 16 通道 × 单个 DB 半部（16 hw）：c1 tile [K0=32 hw 行][32 ch] 按四象限拼满
+            // （对照 conv3d validated 实现）——chHalf 选通道半部（决定 srcList 行组 + dstHighHalf）、
+            // posHalf 选 hw 半部（决定 srcHighHalf + dstList 行基址）；rt = alignedHW/K0 = 每行 DB 数，
+            // repeat r 经 dstRepStride（行粒度）步进至行组 [32r, 32r+16) 与 posHalf 行基址拼合。
+            // dstRepStride 单位为 b8 行内半 DB（16B）= 32 半 DB/行组 = 全行宽，故取 32（16bit 档为 16）。
+            transParams.dstRepStride = transParams.repeatTimes > 1U ? 32 : 0;
+            const bool singleRepeat = (transParams.repeatTimes == 1U);
+            transParams.srcRepStride = singleRepeat ? 0U : 1U;
+            transParams.dstRepStride = singleRepeat ? 0U : 32U;
             for (uint64_t c1 = 0; c1 < tileCnt; c1++) {
                 const uint64_t dstTile = c1 * nzTileElems_;
-                for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
-                    dstList[i] = static_cast<uint64_t>(nz[dstTile + i * K0].GetPhyAddr());
-                    srcList[i] = static_cast<uint64_t>(nd[(c1 * K0 + i) * alignedHW_].GetPhyAddr());
+                for (uint64_t chHalf = 0; chHalf < 2U; chHalf++) {
+                    for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
+                        srcList[i] = static_cast<uint64_t>(
+                            nd[(c1 * K0 + chHalf * WEIGHT_5HD_ADDR_LIST_SIZE + i) * alignedHW_].GetPhyAddr());
+                    }
+                    for (uint64_t posHalf = 0; posHalf < 2U; posHalf++) {
+                        transParams.srcHighHalf = (posHalf == 1U);
+                        transParams.dstHighHalf = (chHalf == 1U);
+                        for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
+                            dstList[i] = static_cast<uint64_t>(
+                                nz[dstTile + (posHalf * WEIGHT_5HD_ADDR_LIST_SIZE + i) * K0].GetPhyAddr());
+                        }
+                        TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
+                    }
                 }
-                TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
-                for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
-                    srcList[i] = static_cast<uint64_t>(
-                        nd[(c1 * K0 + WEIGHT_5HD_ADDR_LIST_SIZE + i) * alignedHW_].GetPhyAddr());
-                }
-                transParams.srcHighHalf = true;
-                transParams.dstHighHalf = true;
-                TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
-                transParams.srcHighHalf = false;
-                transParams.dstHighHalf = false;
             }
         } else if constexpr (IS_FP32) {
             // b32 单次调用输出 C0=16（2 个 conv-c1）；dstList 拆分到相邻两个 c1 的 tile
@@ -288,6 +286,7 @@ private:
                 TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
             }
         } else {
+            transParams.dstRepStride = transParams.repeatTimes > 1U ? WEIGHT_5HD_DST_REP_STRIDE : 0;
             for (uint64_t c1 = 0; c1 < tileCnt; c1++) {
                 const uint64_t dstTile = c1 * nzTileElems_;
                 for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
@@ -348,9 +347,9 @@ public:
     // ---------------- [AIV] Init 阶段（仅 Init 调用一次，SetSingleOutputShape 不重入） ----------------
     __aicore__ inline void Weight5HDVecInit(Intf* self)
     {
-        // 转换源复用 ctx.bgm（5HD 场景下 filterGm 在 InitBufferCommon 被覆盖为无偏移全量基址，经 SetWeight 桥接）
-        core_.Init(MakeCfg(self), self->ctx.pipe, self->ctx.ndUbBuf, self->ctx.nzUbBuf, self->ctx.bgm,
-                   self->ctx.weight5HDRootGM);
+        // GM 张量不在此处捕获：ctx.bgm/weight5HDRootGM 由 SetWeight/SetWeight5HD 桥接（Conv2dKernelImpl
+        // 阶段、晚于 conv.Init），经 BindGm 晚绑定回填（见 SetWeight5HD）
+        core_.Init(MakeCfg(self), self->ctx.pipe, self->ctx.ndUbBuf, self->ctx.nzUbBuf);
     }
 
     // ---------------- [AIV] 主循环：轮数 = KB，每轮真实转换一个 chunk ----------------
@@ -437,7 +436,8 @@ __aicore__ inline void RunWeight5HDVec(const TilingData& tiling, GM_ADDR filter,
     cfg.blockDim = static_cast<uint64_t>(tiling.batchDim * tiling.nDim * tiling.hoDim);
 
     Weight5HDVecTools<WeightT> tools;
-    tools.Init(cfg, pipe, ndUbBuf, nzUbBuf, srcGm, dstGm);
+    tools.Init(cfg, pipe, ndUbBuf, nzUbBuf);
+    tools.BindGm(srcGm, dstGm); // full_mn 局部张量在 Init 前已就绪，显式晚绑定（与主路径桥接回填同接口）
     tools.RunVec();
 }
 

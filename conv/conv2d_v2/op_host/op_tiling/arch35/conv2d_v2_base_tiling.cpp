@@ -734,6 +734,9 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
             uint64_t batchBlocks = ConvCeilDiv(shapeInfo_.batch, tilingData_.get_innerBatch());
             context_->SetBlockDim(std::min<uint64_t>(batchBlocks * mBlocks * nBlocks, opInfo_->aicoreNum));
         }
+    } else if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+               tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
+        context_->SetBlockDim(opInfo_->aicoreNum);
     } else if (flagInfo_.mSplitModeFlag) {
         context_->SetBlockDim(numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim * numBlocksRes.groupDim);
     } else {

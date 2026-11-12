@@ -98,25 +98,24 @@ struct LoadBL1Seg5HDTool {
                                       LocalTensor<WeightT>& bl1) const
     {
         constexpr uint32_t k0 = BlockCtx::GK0;
-        const uint64_t hw = static_cast<uint64_t>(tiling.kh) * tiling.kw;
-        const uint64_t c1Total = CeilDiv(static_cast<uint64_t>(tiling.cin), static_cast<uint64_t>(k0));
-        const uint64_t c1PerChunk = static_cast<uint64_t>(tiling.kBL1) / (hw * k0);
-        const uint64_t c1Base = static_cast<uint64_t>(kBL1Iter) * c1PerChunk;
-        const uint64_t c1Cnt = c1PerChunk < (c1Total - c1Base) ? c1PerChunk : (c1Total - c1Base);
-        const uint64_t nBase = static_cast<uint64_t>(bc.nIdxStart) * c1Total * hw * k0;
+        uint64_t hw = static_cast<uint64_t>(tiling.kh * tiling.kw);
+        uint64_t c1Total = CeilDiv(static_cast<uint64_t>(tiling.cin), static_cast<uint64_t>(k0));
+        uint64_t totalK = c1Total * hw * k0;
+        uint64_t gmOffset = bc.nIdxStart * totalK + kBL1Iter * tiling.kBL1;
+        uint64_t c1PerChunk = static_cast<uint64_t>(tiling.kBL1) / (hw * k0);
+        uint64_t c1Base = kBL1Iter * c1PerChunk;
+        uint64_t c1Cnt = c1PerChunk < (c1Total - c1Base) ? c1PerChunk : (c1Total - c1Base);
 
-        Nd2NzParams p;
-        p.ndNum = 1;
-        p.nValue = bc.actualCo; // 行 = 本核 cout 窗口
-        p.dValue = hw * k0;     // 列 = (hw, c0) 平面（源上连续）
-        p.srcNdMatrixStride = 0;
-        p.srcDValue = c1Total * hw * k0; // 5HD 全局 cout 行距（超 65535 场景待 ndNum 拆分实现）
-        p.dstNzC0Stride = tiling.nBL1;   // 32B：相邻 hw 行 → k1 步距
-        p.dstNzNStride = 1;              // 32B：相邻 cout → 1 块
-        p.dstNzMatrixStride = 0;
-        for (uint64_t c = 0; c < c1Cnt; ++c) {
-            DataCopy<WeightT>(bl1[c * hw * tiling.nBL1 * k0], weight5HDGm[nBase + (c1Base + c) * hw * k0], p);
-        }
+        Nd2NzParams nd2nzParams;
+        nd2nzParams.ndNum = 1;
+        nd2nzParams.nValue = bc.actualCo;
+        nd2nzParams.dValue = c1Cnt * hw * k0;
+        nd2nzParams.srcNdMatrixStride = 0;
+        nd2nzParams.srcDValue = totalK;
+        nd2nzParams.dstNzC0Stride = tiling.nBL1;
+        nd2nzParams.dstNzNStride = 1;
+        nd2nzParams.dstNzMatrixStride = 0;
+        DataCopy<WeightT>(bl1, weight5HDGm[gmOffset], nd2nzParams);
     }
 };
 
