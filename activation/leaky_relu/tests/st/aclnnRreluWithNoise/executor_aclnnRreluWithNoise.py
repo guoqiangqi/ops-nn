@@ -27,14 +27,15 @@ import ctypes
 logging = Logger().get_logger()
 
 
-@register("function_RReluWithNoise")
+@register("function_RreluWithNoise")
 class FunctionApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         input_x = input_data.kwargs['x']
-        input_noise = input_data.kwargs['noise']
         input_lower = input_data.kwargs['lower']
         input_upper = input_data.kwargs['upper']
         input_training = input_data.kwargs['training']
+        # noise 由输入占位转为输出：此处构造空张量，torch 参考实现将逐元素斜率写入其中
+        input_noise = torch.zeros_like(input_x)
 
         if input_x.dtype == torch.float16:
            input_noise = input_noise.to(torch.float32)
