@@ -1022,14 +1022,17 @@ const aclTensor* ExecBmmOp(const aclTensor* self, const aclTensor* mat2, const a
     return ExecBmmOpWithBias(self, mat2, nullptr, out, cubeMathType, executor, isBaddbmm);
 }
 
-// 按轴顺序重建视图，保留存储描述和偏移供Tiling识别非连续布局。
+// 按轴顺序重建ND视图，保留存储shape、stride和offset。
 static const aclTensor* CreateTBMMInputView(const aclTensor* tensor, const int64_t* order, aclOpExecutor* executor)
 {
     const auto& shape = tensor->GetViewShape();
     const auto& strides = tensor->GetViewStrides();
     op::Shape viewShape{shape.GetDim(order[0]), shape.GetDim(order[1]), shape.GetDim(order[2])};
     op::Strides viewStrides{strides[order[0]], strides[order[1]], strides[order[2]]};
-    return executor->CreateView(tensor, viewShape, tensor->GetStorageShape(), viewStrides, tensor->GetViewOffset());
+    auto view = executor->CreateView(tensor, viewShape, tensor->GetStorageShape(), viewStrides,
+                                     tensor->GetViewOffset());
+    CHECK_RET(view != nullptr, nullptr);
+    return SetTensorToNDFormat(view);
 }
 
 static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
@@ -1055,13 +1058,10 @@ static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const
     const int64_t permX2NbkList[3] = {0, 2, 1};
     const int64_t permX2KbnList[3] = {1, 0, 2};
     const auto* permX2List = isBNeedSwapInnerTwoDim ? permX2NbkList : permX2KbnList;
-    const int64_t permYList[3] = {0, 1, 2};
+    const int64_t identityPerm[3] = {0, 1, 2};
 
-    auto x1View = self;
-    if (isABNonContiguous) {
-        x1View = CreateTBMMInputView(self, permX1List, executor);
-        CHECK_RET(x1View != nullptr, nullptr);
-    }
+    auto x1View = CreateTBMMInputView(self, isABNonContiguous ? permX1List : identityPerm, executor);
+    CHECK_RET(x1View != nullptr, nullptr);
     auto x2View = CreateTBMMInputView(mat2, permX2List, executor);
     CHECK_RET(x2View != nullptr, nullptr);
 
@@ -1077,7 +1077,7 @@ static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const
 
     auto permX1 = executor->AllocIntArray(permX1List, NUM_THREE);
     auto permX2 = executor->AllocIntArray(permX2List, NUM_THREE);
-    auto permY = executor->AllocIntArray(permYList, NUM_THREE);
+    auto permY = executor->AllocIntArray(identityPerm, NUM_THREE);
     CHECK_RET(permX1 != nullptr && permX2 != nullptr && permY != nullptr, nullptr);
     auto tbmmOut = l0op::TransposeBatchMatMul(x1View, x2View, contiguousBias, nullptr, permX1, permX2, permY,
                                               matmulOpInfo.enableHf32, 1, executor);
