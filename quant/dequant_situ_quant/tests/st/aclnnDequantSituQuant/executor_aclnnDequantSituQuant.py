@@ -126,8 +126,12 @@ def _golden(
 
     ws = _p(weight_scale)
     as_ = _p(activation_scale)
-    if as_ is not None and as_.dim() == 1:
-        as_ = as_.reshape(-1, 1)  # contract: [M] or [M,1]; broadcast per row
+    # contract: activation_scale is [1] (shared scalar) or [M]/[M,1] (per row).
+    # A scalar must stay unscaled/broadcast: slicing it per group would turn the
+    # later groups into an empty [0,1] tensor and break broadcasting.
+    as_is_scalar = as_ is not None and as_.numel() == 1
+    if as_ is not None and not as_is_scalar:
+        as_ = as_.reshape(-1, 1)
     b = _p(bias)
     qs = _p(quant_scale)
     qo = _p(quant_offset)
@@ -168,10 +172,13 @@ def _golden(
                 continue
             end = min(offset + cnt, rows)
             part = x2[offset:end]
+            as_part = (
+                None if as_ is None else (as_ if as_is_scalar else as_[offset:end])
+            )
             y, s = _process_block(
                 part,
                 _group_param(ws, e),
-                as_[offset:end].reshape(-1, 1) if as_ is not None else None,
+                as_part,
                 _group_param(b, e),
                 _group_param(qs, e),
                 _group_param(qo, e),
