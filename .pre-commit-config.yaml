@@ -104,3 +104,14 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  - repo: local
+    hooks:
+      - id: fast-gelu-grad-finite-host
+        name: FastGeluGrad finite input golden regression
+        entry: python activation/fast_gelu_grad/tests/ut/op_kernel/fast_gelu_grad_data/gen_data.py --self-test
+        language: python
+        language_version: python3.9
+        additional_dependencies: [numpy==2.0.2, ml-dtypes==0.5.4]
+        pass_filenames: false
+        files: ^activation/fast_gelu_grad/.*\.(py|h|cpp)$
