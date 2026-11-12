@@ -30,13 +30,15 @@ bool TensorAbsent(const c10::optional<at::Tensor>& tensor) { return !tensor.has_
 } // namespace
 
 std::tuple<at::Tensor, at::Tensor> grouped_situ_mx_quant(const at::Tensor& x,
-                                                         const c10::optional<at::Tensor>& expert_tokens, double beta,
-                                                         double alpha, bool high_precision)
+                                                         const c10::optional<at::Tensor>& expert_tokens,
+                                                         const c10::optional<at::Tensor>& weight, double beta,
+                                                         double alpha, bool high_precision, bool activate_left)
 {
     // 入参校验：设备/维度/数据类型/取值范围；更全的约束由 aclnn 壳防呆拦截。
     // expert_tokens 可选（owner 决策）：不传 = 全行模式（所有行参与计算，由
     // kernel fullRowsMode 处理）；传 = recipes 分组稀疏语义（sum 钳制 + padding 跳行）。
     const bool isGrouped = !TensorAbsent(expert_tokens);
+    const bool hasWeight = !TensorAbsent(weight);
     CheckNpuTensor(x, "x");
     TORCH_CHECK(x.dim() >= 1, "x must be at least 1-dimensional, but got ", x.dim());
     const int64_t lastDim = x.size(x.dim() - 1);
@@ -47,6 +49,9 @@ std::tuple<at::Tensor, at::Tensor> grouped_situ_mx_quant(const at::Tensor& x,
     if (isGrouped) {
         TORCH_CHECK(expert_tokens->scalar_type() == at::kLong, "expert_tokens must be int64, but got ",
                     expert_tokens->scalar_type());
+    }
+    if (hasWeight) {
+        TORCH_CHECK(weight->scalar_type() == at::kFloat, "weight must be float32, but got ", weight->scalar_type());
     }
     TORCH_CHECK(beta > 0.0, "beta must be greater than 0, but got ", beta);
     TORCH_CHECK(alpha > 0.0, "alpha must be greater than 0, but got ", alpha);
@@ -68,7 +73,8 @@ std::tuple<at::Tensor, at::Tensor> grouped_situ_mx_quant(const at::Tensor& x,
 
     // 拉起aclnnGroupedSituMxQuant kernel，入参顺序与aclnn接口定义一致。
     // 注意：aclnn C接口的浮点标量原型为double（勿按文档float截断，否则按ABI错位读参）。
-    ACLNN_CMD(aclnnGroupedSituMxQuant, x, expert_tokens, beta, alpha, high_precision, activate_left, y, mxscale);
+    ACLNN_CMD(aclnnGroupedSituMxQuant, x, expert_tokens, weight, beta, alpha, high_precision, activate_left, y,
+              mxscale);
 
     return std::make_tuple(y, mxscale);
 }

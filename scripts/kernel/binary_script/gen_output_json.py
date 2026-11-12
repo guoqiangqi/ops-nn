@@ -82,6 +82,19 @@ ReuseBinary = [
 ]
 
 
+def _seg_in_base_key(ent, keys):
+    """True if this optional input's dtype segment is already in the base key
+    (opc gen_placeholder mode includes some optional dtypes in the base key)."""
+    if not keys:
+        return False
+    dtype_num = DATA_TYPE_DICT.get(str(ent.get("dtype")).lower())
+    if dtype_num is None:
+        return False
+    seg = "{},2".format(dtype_num)
+    base_parts = keys[0].partition("/")[2].split("/")
+    return seg in base_parts
+
+
 def _optional_input_variant_keys(item, support_info):
     """F3 fix: emit 'optional input instantiated' simplifiedKey variants.
 
@@ -96,12 +109,14 @@ def _optional_input_variant_keys(item, support_info):
     if not any(ent.get("paramType") == "optional" for ent in inputs):
         return []
     ordered = sorted(inputs, key=lambda e: e.get("index", 0))
+    # gen_placeholder already includes some optional dtypes in the base key;
+    # skip those to avoid double-insertion
+    keys = support_info.get("simplifiedKey") or []
     opt_entries = [
         (pos, ent)
         for pos, ent in enumerate(ordered)
-        if ent.get("paramType") == "optional"
+        if ent.get("paramType") == "optional" and not _seg_in_base_key(ent, keys)
     ]
-    keys = support_info.get("simplifiedKey") or []
     variants = []
     from itertools import combinations
 
@@ -133,7 +148,9 @@ def _optional_input_variant_keys(item, support_info):
                         for j in range(pos)
                         if ordered[j].get("paramType") != "optional"
                     )
-                    parts.insert(req_before, seg)
+                    parts.insert(
+                        req_before + 1, seg
+                    )  # +1 for flags segment at parts[0]
                 variants.append(head + "/" + "/".join(parts))
     return variants
 
