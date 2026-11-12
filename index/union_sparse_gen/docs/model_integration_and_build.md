@@ -1,6 +1,6 @@
 # UnionSparseGen 模型接入、编译安装与调用指南
 
-> 适用接口：本期限定X1/Y128/W8/mask1/layout4/sorted=true/residual0。
+> 适用接口：本期限定block_shape=[1,128]/W8/mask0/1/layout4/sorted=true/residual0。
 > 本文的构建命令在 Linux NPU 主机执行。本轮不修改模型路由；未满足本期属性集合的模型输入不能直接调用。
 > 算法与资源见 [完整详设](design.md)，接口事实来源见 [输入契约](aclnnUnionSparseGen.md)。
 
@@ -119,7 +119,7 @@ assert mask[0,0,256:259].cpu().tolist() == [5,4,4]
 assert not mask[0,0,259:].cpu().any()
 ```
 
-默认Y128/W8，三个INT32输出逐位比较。CPU长度检查和H2D发生在公共入口，公共入口计时须包含这些成本。
+默认block_shape=[1,128]/W8，三个INT32输出逐位比较。CPU长度检查和H2D发生在公共入口，公共入口计时须包含这些成本。
 上例Q3/KV259，右下对齐可见长度为257/258/259；输入均是显式选择，算子不追加未选块。
 
 ## 4. 固定槽位调用
@@ -145,14 +145,14 @@ padding行不会参与；不能用有效长度的累加值3定位第二个请求
 g, lmax = 3, 8  # 调用方已有CPU元数据推导，不能从NPU长度同步回读来推导。
 out = torch.ops.cann_ops_nn.union_sparse_gen_launch(
     idx,count,None,None,usedq.npu(),usedkv.npu(),
-    block_x=1,block_y=128,union_size=8,mask_type=1,
+    block_shape=[1,128],union_size=8,mask_type=1,
     is_input_idx_sorted=True,residual_block_mode=0,
     totalq_union_num=g,max_logical_blocks=lmax)
 ```
 
 G=sum ceil(effectiveQ/8)，Lmax=max(1,max ceil(effectiveKV/128))，U=min(8K,Lmax)。
 低层必须传真实G/Lmax，不能传T/8。max属性的所有INT64数值都忽略，也不能补齐缺失实际长度。
-旧G关键字不保留别名，属性位置不变；调用方、Torch和OPP须统一版本重编译。
+旧G关键字不保留别名，本轮block_shape合并后属性位置变更；调用方、Torch和OPP须统一版本重编译。
 
 ## 6. ACLNN与模型适配
 
@@ -174,3 +174,5 @@ ATK交付及命令见[tests/st/aclnnUnionSparseGen](../tests/st/aclnnUnionSparse
 基于实际长度的定位、去重、membership和mask计算全部计时。
 先确认小算子输出正确，再在同输入下测warmup5/repeat50/3组正反窗口，保留占用检查和输入SHA。
 当前结果、包身份、未验证项见[验证摘要](../tests/st/aclnnUnionSparseGen/validation_report.md)，历史报告不冒充新接口验收。
+
+旧causal接入须显式传mask_type=1；新默认0表示非因果，仍保留membership和有效KV边界。X/Y合并为block_shape=[1,128]后须重新编译调用方并配套安装算子包。

@@ -67,7 +67,7 @@ __simt_callee__ __aicore__ inline void ClearExtendedOutput(__ubuf__ UnionSparseG
     asc_syncthreads();
 }
 
-template <typename OffsetT>
+template <typename OffsetT, bool Causal>
 __simt_callee__ __aicore__ inline void WriteExtendedPairs(__ubuf__ UnionSparseGenA5GroupState* s,
                                                           __ubuf__ uint32_t* ids, __ubuf__ uint32_t* bits,
                                                           __gm__ int32_t* idx, __gm__ int32_t* mask, OffsetT count,
@@ -92,7 +92,11 @@ __simt_callee__ __aicore__ inline void WriteExtendedPairs(__ubuf__ UnionSparseGe
             const int32_t block = int32_t(ids[rank]);
             const uint32_t member = bits[rank];
             const OffsetT first = OffsetT(block) * y + token;
-            if (first + 3 <= causalBase && first + 3 < OffsetT(s->kvLen)) {
+            if constexpr (!Causal) {
+                const OffsetT end = OffsetT(s->kvLen);
+                output[i] = make_uint4(first < end ? member : 0U, first + 1 < end ? member : 0U,
+                                       first + 2 < end ? member : 0U, first + 3 < end ? member : 0U);
+            } else if (first + 3 <= causalBase && first + 3 < OffsetT(s->kvLen)) {
                 output[i] = make_uint4(member, member, member, member);
             } else if (first >= OffsetT(s->kvLen) || first >= causalBase + OffsetT(s->rows)) {
                 output[i] = make_uint4(0U, 0U, 0U, 0U);
@@ -112,7 +116,7 @@ __simt_callee__ __aicore__ inline void WriteExtendedPairs(__ubuf__ UnionSparseGe
     asc_syncthreads();
 }
 
-template <typename OffsetT>
+template <typename OffsetT, bool Causal>
 __simt_callee__ __aicore__ inline bool WriteOnlyVirtualTails(__ubuf__ UnionSparseGenA5GroupState* s,
                                                              __ubuf__ uint32_t* ids, __ubuf__ uint32_t* bits,
                                                              __gm__ int32_t* idx, __gm__ int32_t* count,
@@ -139,7 +143,7 @@ __simt_callee__ __aicore__ inline bool WriteOnlyVirtualTails(__ubuf__ UnionSpars
         }
     }
     asc_syncthreads();
-    WriteExtendedPairs(s, ids, bits, idx, mask, OffsetT(s->rank), OffsetT(0), y);
+    WriteExtendedPairs<OffsetT, Causal>(s, ids, bits, idx, mask, OffsetT(s->rank), OffsetT(0), y);
     if (threadIdx.x == 0) {
         count[work] = int32_t(s->rank);
     }
@@ -185,7 +189,7 @@ __simt_callee__ __aicore__ inline int32_t ExtendedPrefix(int32_t value, __ubuf__
     return s->prefix[warp] + inclusive - value;
 }
 
-template <typename OffsetT>
+template <typename OffsetT, bool Causal>
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMembership(
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int32_t* cuQ, __gm__ int32_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* keys,
@@ -195,7 +199,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
     LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
                       residual);
     ClearExtendedOutput(s, idx, mask, capacity, y);
-    if (WriteOnlyVirtualTails(s, keys, bits, idx, count, mask, work, y, residual)) {
+    if (WriteOnlyVirtualTails<OffsetT, Causal>(s, keys, bits, idx, count, mask, work, y, residual)) {
         return;
     }
     const int32_t tid = threadIdx.x;
@@ -223,7 +227,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
     asc_syncthreads();
 }
 
-template <typename OffsetT>
+template <typename OffsetT, bool Causal>
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void CompactRadixMembership(
     __ubuf__ uint32_t* sortedKeys, __ubuf__ uint32_t* sortedBits, __ubuf__ uint32_t* compactKeys,
     __ubuf__ uint32_t* compactBits, __ubuf__ UnionSparseGenA5GroupState* s, __gm__ int32_t* idx, __gm__ int32_t* count,
@@ -256,10 +260,10 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void CompactRadixMem
         count[work] = int32_t(rankBase);
     }
     asc_syncthreads();
-    WriteExtendedPairs(s, compactKeys, compactBits, idx, mask, rankBase, OffsetT(0), y);
+    WriteExtendedPairs<OffsetT, Causal>(s, compactKeys, compactBits, idx, mask, rankBase, OffsetT(0), y);
 }
 
-template <typename OffsetT>
+template <typename OffsetT, bool Causal>
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembership(
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int32_t* cuQ, __gm__ int32_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* table,
@@ -281,7 +285,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
         LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
                           residual);
         ClearExtendedOutput(s, idx, mask, capacity, y);
-        if (WriteOnlyVirtualTails(s, compactKeys, compactBits, idx, count, mask, work, y, residual)) {
+        if (WriteOnlyVirtualTails<OffsetT, Causal>(s, compactKeys, compactBits, idx, count, mask, work, y, residual)) {
             continue;
         }
         OffsetT rankBase = 0;
@@ -337,7 +341,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
                 const OffsetT kept = s->prefix[kThreadNum / 32];
                 asc_syncthreads();
                 if (!retainAll) {
-                    WriteExtendedPairs(s, compactKeys, compactBits, idx, mask, kept, rankBase, y);
+                    WriteExtendedPairs<OffsetT, Causal>(s, compactKeys, compactBits, idx, mask, kept, rankBase, y);
                 }
                 // The barrier above protects prefix reads and compaction.
                 // Streaming writes have their own completion barrier in the writer.
@@ -351,7 +355,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
         }
         asc_syncthreads();
         if (retainAll) {
-            WriteExtendedPairs(s, compactKeys, compactBits, idx, mask, rankBase, OffsetT(0), y);
+            WriteExtendedPairs<OffsetT, Causal>(s, compactKeys, compactBits, idx, mask, rankBase, OffsetT(0), y);
         }
     }
 }

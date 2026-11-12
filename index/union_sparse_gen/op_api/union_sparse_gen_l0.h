@@ -17,9 +17,9 @@
 namespace l0op {
 using UnionSparseGenOutputs = std::array<const aclTensor*, 3>;
 
-UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseIdx, const aclTensor* sparseCount,
+UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseBlockIdx, const aclTensor* sparseBlockCount,
                                      const aclTensor* cuSqlenQ, const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ,
-                                     const aclTensor* seqUsedKv, int64_t blockX, int64_t blockY, int64_t unionSize,
+                                     const aclTensor* seqUsedKv, const aclIntArray* blockShape, int64_t unionSize,
                                      int64_t maskType, int64_t maxUnionSparseCount, int64_t totalqUnionNum,
                                      int64_t maxLogicalBlocks, int64_t maxQSeqlen, int64_t maxKvSeqlen,
                                      int64_t layoutSparsePattern, bool isInputIdxSorted, int64_t residualBlockMode,

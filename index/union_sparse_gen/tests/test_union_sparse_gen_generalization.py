@@ -72,7 +72,7 @@ def make_random_case(batch, heads, top_k, optional, by, u, seed):
                     idx[h, pos] = 123456
         cq.append(cq[-1] + qc)
         ck.append(ck[-1] + kc)
-    options = dict(block_y=by, union_size=u)
+    options = dict(block_shape=[1, by], union_size=u)
     if optional in ("q", "both"):
         options["seq_used_q"] = torch.tensor(sq, dtype=torch.int32)
     if optional in ("kv", "both"):

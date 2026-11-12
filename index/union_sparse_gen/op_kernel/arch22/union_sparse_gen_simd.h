@@ -26,13 +26,13 @@ using UnionSparseGenA2Plan::Execution;
 template <int32_t GroupWidth = 0, int32_t VectorWidth = 0, Execution Mode = Execution::Ordered>
 class UnionSparseGen {
 public:
-    __aicore__ inline void Init(GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuQ, GM_ADDR cuKv, GM_ADDR usedQ,
-                                GM_ADDR usedKv, GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask,
+    __aicore__ inline void Init(GM_ADDR sparseBlockIdx, GM_ADDR sparseBlockCount, GM_ADDR cuQ, GM_ADDR cuKv,
+                                GM_ADDR usedQ, GM_ADDR usedKv, GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask,
                                 GM_ADDR workspace, const UnionSparseGenTilingData& t)
     {
         (void)workspace;
-        input_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseIdx));
-        counts_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseCount));
+        input_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseBlockIdx));
+        counts_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseBlockCount));
         cuQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(cuQ));
         cuKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(cuKv));
         usedQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usedQ));
@@ -47,6 +47,7 @@ public:
         capacity_ = t.unionCapacity;
         width_ = t.unionSize;
         by_ = t.blockY;
+        nonCausal_ = t.maskType == 0;
         usedCore_ = t.usedCoreNum;
         workPerCore_ = t.workPerCore;
         workTail_ = t.workTail;
@@ -197,7 +198,10 @@ private:
                 rows_ = qLen_ - q0_ < Width() ? qLen_ - q0_ : Width();
                 qStart_ = qBase + q0_;
                 logicalBlocks_ = (kvLen_ + by_ - 1) / by_;
-                causal_ = kvLen_ - qLen_ + q0_;
+                // The common writer clips token p against KV and a per-query
+                // visibility base. Noncausal uses KV-1 so every valid token
+                // keeps membership; effective Q/group addressing stay unchanged.
+                visibilityBase_ = nonCausal_ ? kvLen_ - 1 : kvLen_ - qLen_ + q0_;
                 return true;
             }
             requestGroup_ += n;
@@ -246,13 +250,13 @@ private:
             tree_[node] = Winner(tree_[node * 2], tree_[node * 2 + 1]);
         }
     }
-    __aicore__ inline int32_t CausalRank(int32_t n, bool zero)
+    __aicore__ inline int32_t VisibilityRank(int32_t n, bool zero)
     {
         int32_t low = 0, high = n;
         while (low < high) {
             const int32_t mid = (low + high) / 2;
             const int64_t p = int64_t(pairIdx_.GetValue(mid)) * by_;
-            const bool before = zero ? p < causal_ + rows_ : p + by_ - 1 <= causal_;
+            const bool before = zero ? p < visibilityBase_ + rows_ : p + by_ - 1 <= visibilityBase_;
             if (before) {
                 low = mid + 1;
             } else {
@@ -279,8 +283,8 @@ private:
             int32_t boundaryFirst = 0, boundaryEnd = n, zeroAligned = 0;
             // Sorted IDs delimit one full-keep prefix, <=31 transition
             // tokens and an all-zero suffix. No per-block scalar scan.
-            boundaryFirst = CausalRank(n, false);
-            boundaryEnd = CausalRank(n, true);
+            boundaryFirst = VisibilityRank(n, false);
+            boundaryEnd = VisibilityRank(n, true);
             boundary = boundaryFirst < boundaryEnd;
             zeroAligned = (boundaryEnd + 7) / 8 * 8;
             const int32_t end = zeroAligned < n ? zeroAligned : n;
@@ -311,15 +315,15 @@ private:
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
                 for (int32_t i = boundaryFirst; i < boundaryEnd; ++i) {
                     const int64_t p = int64_t(pairIdx_.GetValue(i)) * by_;
-                    if (p + by_ - 1 <= causal_ && p + by_ - 1 < kvLen_) {
+                    if (p + by_ - 1 <= visibilityBase_ && p + by_ - 1 < kvLen_) {
                         continue;
                     }
-                    if (p >= causal_ + rows_ || p >= kvLen_) {
+                    if (p >= visibilityBase_ + rows_ || p >= kvLen_) {
                         continue;
                     }
                     const uint32_t membership = pairMask_.GetValue(i);
                     for (int32_t t = 0; t < by_; ++t) {
-                        const int64_t shift = p + t - causal_;
+                        const int64_t shift = p + t - visibilityBase_;
                         const uint32_t value = p + t >= kvLen_ || shift >= rows_ ?
                                                    0U :
                                                    (shift <= 0 ? membership :
@@ -689,7 +693,7 @@ private:
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
             auto* address = reinterpret_cast<__ubuf__ TableT*>(table.GetPhyAddr());
             for (int32_t row = 0; row < rows_; ++row) {
-                const int64_t visible = causal_ + row + 1;
+                const int64_t visible = kvLen_ - qLen_ + q0_ + row + 1;
                 const int64_t bound = residual_ ? (visible > 0 ? visible / by_ : 0) : logicalBlocks_;
                 const uint32_t bit = 1U << uint32_t(row);
                 const int64_t count = cnt_.GetValue(row);
@@ -845,10 +849,10 @@ private:
     LocalTensor<int32_t> meta_, rowData_, cnt_, pairIdx_;
     LocalTensor<uint32_t> pairMask_, out_, broadcastOffsets_;
     int64_t batch_, totalQ_, topK_, groups_, capacity_, width_, by_, usedCore_, workPerCore_, workTail_;
-    int64_t head_, qStart_, q0_, qLen_, kvLen_, logicalBlocks_, causal_, outputBase_, rank_;
+    int64_t head_, qStart_, q0_, qLen_, kvLen_, logicalBlocks_, visibilityBase_, outputBase_, rank_;
     int64_t metaStart_, request_, requestGroup_, algorithmBytes_;
     int32_t rows_, window_, tile_, buffered_, slot_;
-    bool hasQ_, hasKv_, hasCuQ_, hasCuKv_, residual_, pending_[2], paddingReady_[2];
+    bool hasQ_, hasKv_, hasCuQ_, hasCuKv_, residual_, pending_[2], paddingReady_[2], nonCausal_;
     int32_t pos_[kMaxRows], limit_[kMaxRows], value_[kMaxRows], tree_[2 * kMaxRows];
     bool live_[kMaxRows];
     LocalTensor<uint32_t> stream_;

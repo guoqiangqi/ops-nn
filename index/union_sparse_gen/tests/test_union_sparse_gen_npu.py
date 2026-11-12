@@ -29,14 +29,15 @@ from golden import build_union_sparse_gen_fast
 def test_public_delivery_full_outputs(case_id):
     spec = spec_at(case_id)
     cpu = build_inputs(spec)
-    reference = build_union_sparse_gen_fast(**cpu)
+    reference = build_union_sparse_gen_fast(**cpu, mask_type=1)
     actual = ops.union_sparse_gen(
-        cpu["sparse_idx"].npu(),
-        cpu["sparse_count"].npu(),
+        cpu["sparse_block_idx"].npu(),
+        cpu["sparse_block_count"].npu(),
         cpu["cu_sqlen_q"],
         cpu["cu_sqlen_kv"],
         cpu["seq_used_q"],
         cpu["seq_used_kv"],
+        mask_type=1,
     )
     expected = (
         reference.union_sparse_idx,

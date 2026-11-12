@@ -4,13 +4,38 @@ UnionSparseGen把8行query的块列表合成一个有序并集，同时保存每
 实现先得到紧凑的`(blockId, membership)`，最后才展开128列token mask。
 合并过程处理的是块，writer处理的是token可见性，两部分共用同一套整数语义。
 
-当前正式接口固定X1/Y128/W8/mask1/layout4、输入有序、显式列表mode0，默认Y128。
+当前正式接口固定block_shape=[1,128]/W8/mask0/1/layout4、输入有序、显式列表mode0，默认block_shape=[1,128]。
 本文描述当前可达路径；代码中保留的其他宽度、无序和排序后端不代表接口已开放。
 完整参数与长度校验见[ACLNN](aclnnUnionSparseGen.md)，调用见[Torch](torchapi_union_sparse_gen.md)。
 
+## 两种mask与接口迁移
+
+输入名统一为sparse_block_idx和sparse_block_count；block_shape为ListInt，默认且仅支持[1,128]。
+mask_type默认0=非因果，旧causal调用必须显式传1。两种mask不改变所选块并集与count。
+非因果按每块membership展开，再清零有效KV之外的token，不是把所有mask置1。
+下例块2在非因果时前三列为[5,5,5]，causal时为[5,4,4]；两者其余125列均为0。
+residual_block_mode=0另指显式列表、不补块，与mask_type=0含义不同。
+
+A2只在每组定位后归一化writer的可见边界，复用原有前缀/过渡/零后缀写回：
+
+```text
+mask_type=0: visibilityBase = effectiveKV - 1
+mask_type=1: visibilityBase = effectiveKV - effectiveQ + qLocalStart
+```
+
+writer对token p用`shift=p-visibilityBase`确定可见query位，并始终裁剪`p>=effectiveKV`。
+非因果时，所有有效p都满足shift≤0，所以保留完整membership；KV之外仍为0。
+这没有改写effectiveQ或请求分组，也没有在逐元素循环判断mask_type，不生成两套完整归并kernel。
+隐式尾部的内部代码仍用真实causal位置计算选择规则；本期residual=1仍拒绝。
+A5在WarpMerge和Packed启动时选择编译期writer模式，保留causal归并热循环。
+本次不增加tilingkey，不修改算法门槛、UB配额或同步策略。
+
+这是一次ABI升级：ACLNN/Torch调用方须改参并重编译，与OPP安装包配套。
+不保留block_x/block_y或旧输入名别名。G/Lmax提示的契约不变；GE可选属性不表示C实参可省略。
+
 ## 输入如何定位，输出如何分组
 
-输入为INT32 `sparseIdx[H,T,K]`和`sparseCount[H,T]`。count指定每行有效前缀，
+输入为INT32 `sparseBlockIdx[H,T,K]`和`sparseBlockCount[H,T]`。count指定每行有效前缀，
 前缀非降序、允许重复；其余位置不参与计算。组不跨请求，不把8行当作8个独立请求。
 
 |存储模式|请求起点|有效长度|
@@ -43,7 +68,7 @@ H1、Q3、KV259、K2，输入有效列表为`[0,2]、[0]、[1,2]`，count为`2�
 |1|2|0b100=4|
 |2|0、2|0b101=5|
 
-causal右下对齐：`V(q)=effectiveKV-effectiveQ+qLocal+1`，三个query可见长度为257/258/259。
+显式mask_type=1时causal右下对齐：`V(q)=effectiveKV-effectiveQ+qLocal+1`，三个query可见长度为257/258/259。
 writer对每个块展开128列，同时应用membership、KV尾端和causal：
 
 - 块0：token0～127的mask全为3。

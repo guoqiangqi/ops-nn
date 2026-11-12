@@ -27,6 +27,7 @@ def test_reference_example():
         counts,
         torch.tensor([0, 3], dtype=torch.int32),
         torch.tensor([0, 130], dtype=torch.int32),
+        mask_type=1,
     )
     assert result.union_sparse_idx[0, 0, :2].tolist() == [0, 1]
     assert result.union_sparse_count.tolist() == [[2]]
@@ -45,6 +46,7 @@ def test_duplicates_are_deduplicated():
         counts,
         torch.tensor([0, 3], dtype=torch.int32),
         torch.tensor([0, 130], dtype=torch.int32),
+        mask_type=1,
     )
     assert result.union_sparse_idx[0, 0, :2].tolist() == [0, 1]
     assert result.union_sparse_count.tolist() == [[2]]
@@ -56,6 +58,7 @@ def test_empty_queries_have_zero_groups():
         torch.empty((2, 0), dtype=torch.int32),
         torch.tensor([0], dtype=torch.int32),
         torch.tensor([0], dtype=torch.int32),
+        mask_type=1,
     )
     assert result.union_sparse_idx.shape == (2, 0, 1)
     assert result.union_sparse_count.shape == (2, 0)
@@ -73,6 +76,7 @@ def test_seq_used_limits_query_padding_and_kv_tail():
         seq_used_q=torch.tensor([6, 4], dtype=torch.int32),
         seq_used_kv=torch.tensor([8, 4], dtype=torch.int32),
         union_size=8,
+        mask_type=1,
     )
     assert result.union_sparse_idx.shape == (1, 2, 1)
     assert result.union_sparse_count.tolist() == [[1, 1]]

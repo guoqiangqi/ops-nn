@@ -5,14 +5,40 @@ queries that selected each KV token. It first builds compact `(blockId, membersh
 the 128 token columns in the writer. The merge operates on blocks; the writer handles token visibility.
 Both use the same integer semantics.
 
-The public interface currently supports X1/Y128/W8/mask1/layout4, sorted input, and explicit-list mode 0.
+The public interface currently supports block_shape=[1,128]/W8/mask0/1/layout4, sorted input, and explicit-list mode 0.
 Y128 is the default. Other widths and unordered/sorting backends retained in the source are not public
 capabilities. See [ACLNN](aclnnUnionSparseGen.md) and [Torch](torchapi_union_sparse_gen.md) for parameters
 and length validation.
 
+## Mask modes and interface migration
+
+The input names are sparse_block_idx and sparse_block_count. block_shape is a ListInt with default [1,128];
+this release accepts only that pair. mask_type defaults to 0 (noncausal); pass 1 explicitly for existing causal calls.
+The selected block union and count are identical in both modes. Mode 0 expands each block membership,
+then zeros tokens outside effective KV. It does not set every token to 1. In the example below, its last block
+starts with [5,5,5], while causal mode starts with [5,4,4]; both pad the remaining 125 tokens with zeros.
+
+A2 normalizes the writer visibility base once after locating each group:
+
+```text
+mask_type=0: visibilityBase = effectiveKV - 1
+mask_type=1: visibilityBase = effectiveKV - effectiveQ + qLocalStart
+```
+
+The existing writer computes query bits using `shift=p-visibilityBase` and always clips `p>=effectiveKV`.
+Every valid noncausal token has shift<=0, so its full membership is retained. Effective Q and request grouping
+are unchanged. There is no per-element mask-mode branch or duplicate complete merge kernel. Internal
+virtual-tail selection still uses the actual causal position; residual=1 remains unsupported publicly.
+A5 selects a compile-time writer mode once at launch for WarpMerge and PackedMembership, preserving
+the causal merge loop. No tilingkey, selection threshold, UB quota or synchronization strategy changes.
+
+This is an ABI change: rebuild ACLNN and Torch callers and install matching OPP/bridge versions.
+There are no block_x/block_y or old input-name aliases. G/Lmax hints keep their current semantics;
+GE optional attributes do not make C arguments omittable.
+
 ## Input addressing and output grouping
 
-Inputs are INT32 `sparseIdx[H,T,K]` and `sparseCount[H,T]`. A count specifies a valid, nondecreasing prefix;
+Inputs are INT32 `sparseBlockIdx[H,T,K]` and `sparseBlockCount[H,T]`. A count specifies a valid, nondecreasing prefix;
 duplicates are allowed and the remaining entries are ignored. A group never spans requests. Eight query
 rows are not interpreted as eight separate requests.
 
@@ -49,7 +75,7 @@ All three rows belong to one group: G1/Lmax3/U3.
 | 1 | 2 | 0b100=4 |
 | 2 | 0, 2 | 0b101=5 |
 
-Causal masking is aligned to the bottom right:
+With explicit mask_type=1, causal masking is aligned to the bottom right:
 `V(q)=effectiveKV-effectiveQ+qLocal+1`. The visible lengths are 257, 258, and 259.
 The writer expands each block to 128 columns and applies membership, the KV end, and causal visibility:
 

@@ -15,7 +15,8 @@
 
 namespace UnionSparseGenDfx {
 constexpr const char* kOpName = "UnionSparseGen";
-constexpr const char* kInputNames[] = {"sparseIdx", "sparseCount", "cuSqlenQ", "cuSqlenKv", "seqUsedQ", "seqUsedKv"};
+constexpr const char* kInputNames[] = {"sparseBlockIdx", "sparseBlockCount", "cuSqlenQ",
+                                       "cuSqlenKv",      "seqUsedQ",         "seqUsedKv"};
 
 template <typename Shape>
 inline std::string ShapeText(const Shape& shape)

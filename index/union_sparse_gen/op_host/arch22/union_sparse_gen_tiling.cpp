@@ -101,7 +101,7 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
         return ge::GRAPH_FAILED;
     }
     if (cd.GetDim(0) != sd.GetDim(0) || cd.GetDim(1) != sd.GetDim(1)) {
-        UnionSparseGenDfx::InvalidShape("sparseCount", cd, "[H,T]");
+        UnionSparseGenDfx::InvalidShape("sparseBlockCount", cd, "[H,T]");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 2; i < 6; ++i) {
@@ -118,7 +118,7 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
         UnionSparseGenDfx::InvalidArgument("blockX,blockY,unionSize,maskType",
                                            "actual=" + std::to_string(blockX) + "," + std::to_string(blockY) + "," +
                                                std::to_string(unionSize) + "," + std::to_string(maskType) +
-                                               "; expected 1,128,8,maskType=1");
+                                               "; expected 1,128,8,maskType=0/1");
         return ge::GRAPH_FAILED;
     }
     if ((batch == 0 && numGroups != 0) || numGroups < 0 || maxLogicalBlocks <= 0 || capacity <= 0 ||
@@ -189,9 +189,15 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     const auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* blockX = attrs->GetAttrPointer<int64_t>(0);
-    const int64_t* blockY = attrs->GetAttrPointer<int64_t>(1);
-    const int64_t* unionSize = attrs->GetAttrPointer<int64_t>(2);
+    const auto* blockShape = attrs->GetListInt(UnionSparseGenContract::kBlockShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, blockShape);
+    if (!UnionSparseGenContract::SupportsBlockShape(blockShape->GetData(), blockShape->GetSize())) {
+        UnionSparseGenDfx::InvalidArgument("blockShape", "expected two elements [1,128]");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t* blockX = blockShape->GetData();
+    const int64_t* blockY = blockShape->GetData() + 1;
+    const int64_t* unionSize = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kUnionSize);
     const int64_t* maskType = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaskType);
     OP_CHECK_NULL_WITH_CONTEXT(context, blockX);
     OP_CHECK_NULL_WITH_CONTEXT(context, blockY);
@@ -200,9 +206,11 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
     int64_t capacity = 0;
     int64_t numGroups = 0;
     int64_t maxLogicalBlocks = 0;
-    if (GetAttrInt(context, 4, "max_union_sparse_count", capacity) != ge::GRAPH_SUCCESS ||
-        GetAttrInt(context, 5, "totalq_union_num", numGroups) != ge::GRAPH_SUCCESS ||
-        GetAttrInt(context, 6, "max_logical_blocks", maxLogicalBlocks) != ge::GRAPH_SUCCESS) {
+    if (GetAttrInt(context, UnionSparseGenContract::kCapacity, "max_union_sparse_count", capacity) !=
+            ge::GRAPH_SUCCESS ||
+        GetAttrInt(context, UnionSparseGenContract::kNumGroups, "totalq_union_num", numGroups) != ge::GRAPH_SUCCESS ||
+        GetAttrInt(context, UnionSparseGenContract::kMaxLogical, "max_logical_blocks", maxLogicalBlocks) !=
+            ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (ValidateInputs(context, *blockX, *blockY, *unionSize, *maskType, capacity, numGroups, maxLogicalBlocks) !=
@@ -250,6 +258,7 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
     tiling->maxLogicalBlocks = maxLogicalBlocks;
     tiling->unionCapacity = capacity;
     tiling->unionSize = *unionSize;
+    tiling->maskType = *maskType;
     tiling->blockY = *blockY;
     tiling->usedCoreNum = usedCore;
     tiling->workPerCore = workPerCore;

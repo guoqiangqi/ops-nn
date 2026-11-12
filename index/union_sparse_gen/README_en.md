@@ -6,8 +6,8 @@ within one request. It produces three INT32 outputs:
 Bit i of exactMask indicates whether query i in the group can see that KV token, so sharing a union does
 not expand the selection of an individual query.
 
-The supported attributes are `blockX=1`, `blockY=128`, `unionSize=8`, `maskType=1`,
-`layoutSparsePattern=4`, `isInputIdxSorted=true`, and `residualBlockMode=0`. These are also the defaults.
+The supported attributes are `blockShape=[1,128]`, `unionSize=8`, `maskType=0/1` (default 0),
+`layoutSparsePattern=4`, `isInputIdxSorted=true`, and `residualBlockMode=0`. The defaults are blockShape=[1,128], maskType=0 and the other listed values.
 Other combinations are explicitly rejected. Each valid input prefix must be nondecreasing; duplicate IDs
 are allowed. Unselected blocks are not added automatically.
 

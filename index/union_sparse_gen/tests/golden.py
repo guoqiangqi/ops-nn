@@ -91,25 +91,33 @@ def _reference_lengths(total_q, cu_q, cu_kv, used_q, used_kv):
 
 
 def build_union_sparse_gen(
-    sparse_idx: torch.Tensor,
-    sparse_count: torch.Tensor,
+    sparse_block_idx: torch.Tensor,
+    sparse_block_count: torch.Tensor,
     cu_sqlen_q: torch.Tensor | None = None,
     cu_sqlen_kv: torch.Tensor | None = None,
     *,
     seq_used_q: torch.Tensor | None = None,
     seq_used_kv: torch.Tensor | None = None,
-    block_y: int = 128,
+    block_shape: tuple[int, int] = (1, 128),
     union_size: int = 8,
-    mask_type: int = 1,
+    mask_type: int = 0,
     max_q_seqlen: int = -1,
     max_kv_seqlen: int = -1,
     layout_sparse_pattern: int = 4,
     is_input_idx_sorted: bool = True,
     residual_block_mode: int = 0,
 ) -> UnionSparseGenReference:
-    if sparse_idx.dim() != 3 or sparse_count.shape != sparse_idx.shape[:2]:
-        raise ValueError("sparse_idx must be [H,T,K] and sparse_count [H,T]")
-    if block_y != 128 or union_size != 8 or mask_type != 1:
+    if (
+        sparse_block_idx.dim() != 3
+        or sparse_block_count.shape != sparse_block_idx.shape[:2]
+    ):
+        raise ValueError(
+            "sparse_block_idx must be [H,T,K] and sparse_block_count [H,T]"
+        )
+    if not isinstance(block_shape, (list, tuple)) or tuple(block_shape) != (1, 128):
+        raise ValueError("block_shape must be [1,128]")
+    block_y = block_shape[1]
+    if union_size != 8 or mask_type not in (0, 1):
         raise ValueError("unsupported block/union/mask_type attributes")
     if (
         layout_sparse_pattern != 4
@@ -117,9 +125,9 @@ def build_union_sparse_gen(
         or not is_input_idx_sorted
     ):
         raise ValueError("unsupported sparse layout or residual mode")
-    if sparse_idx.shape[2] <= 0:
+    if sparse_block_idx.shape[2] <= 0:
         raise ValueError("invalid input capacity")
-    heads, total_q, top_k = (int(v) for v in sparse_idx.shape)
+    heads, total_q, top_k = (int(v) for v in sparse_block_idx.shape)
     q_offsets, q_lens, kv_lens = _reference_lengths(
         total_q, cu_sqlen_q, cu_sqlen_kv, seq_used_q, seq_used_kv
     )
@@ -145,11 +153,13 @@ def build_union_sparse_gen(
                 # prefix, independent of vector sorting and compacting algorithms.
                 membership: dict[int, int] = {}
                 for slot in range(rows):
-                    count = max(0, min(top_k, int(sparse_count[head, q_base + slot])))
+                    count = max(
+                        0, min(top_k, int(sparse_block_count[head, q_base + slot]))
+                    )
                     visible = kv_len - q_len + local_start + slot + 1
                     complete = max(0, visible) // block_y
                     bit = 1 << slot
-                    for value in sparse_idx[head, q_base + slot, :count].tolist():
+                    for value in sparse_block_idx[head, q_base + slot, :count].tolist():
                         block = int(value)
                         if 0 <= block < (kv_len + block_y - 1) // block_y and (
                             residual_block_mode == 0 or block < complete
@@ -171,7 +181,10 @@ def build_union_sparse_gen(
                             if (
                                 (membership[block] & (1 << slot))
                                 and token < kv_len
-                                and (token < kv_len - q_len + local_start + slot + 1)
+                                and (
+                                    mask_type == 0
+                                    or token < kv_len - q_len + local_start + slot + 1
+                                )
                             ):
                                 bits |= 1 << slot
                         exact_mask[head, group, rank * block_y + lane] = (
@@ -182,16 +195,16 @@ def build_union_sparse_gen(
 
 
 def build_union_sparse_gen_fast(
-    sparse_idx: torch.Tensor,
-    sparse_count: torch.Tensor,
+    sparse_block_idx: torch.Tensor,
+    sparse_block_count: torch.Tensor,
     cu_sqlen_q: torch.Tensor | None = None,
     cu_sqlen_kv: torch.Tensor | None = None,
     *,
     seq_used_q: torch.Tensor | None = None,
     seq_used_kv: torch.Tensor | None = None,
-    block_y: int = 128,
+    block_shape: tuple[int, int] = (1, 128),
     union_size: int = 8,
-    mask_type: int = 1,
+    mask_type: int = 0,
     max_q_seqlen: int = -1,
     max_kv_seqlen: int = -1,
     layout_sparse_pattern: int = 4,
@@ -204,9 +217,17 @@ def build_union_sparse_gen_fast(
     operator's sorted-input contract. It avoids per-query/per-block Python set
     membership, which makes full-size model dumps practical to validate.
     """
-    if sparse_idx.dim() != 3 or sparse_count.shape != sparse_idx.shape[:2]:
-        raise ValueError("sparse_idx must be [H,T,K] and sparse_count [H,T]")
-    if block_y != 128 or union_size != 8 or mask_type != 1:
+    if (
+        sparse_block_idx.dim() != 3
+        or sparse_block_count.shape != sparse_block_idx.shape[:2]
+    ):
+        raise ValueError(
+            "sparse_block_idx must be [H,T,K] and sparse_block_count [H,T]"
+        )
+    if not isinstance(block_shape, (list, tuple)) or tuple(block_shape) != (1, 128):
+        raise ValueError("block_shape must be [1,128]")
+    block_y = block_shape[1]
+    if union_size != 8 or mask_type not in (0, 1):
         raise ValueError("unsupported block/union/mask_type attributes")
     if (
         layout_sparse_pattern != 4
@@ -214,9 +235,9 @@ def build_union_sparse_gen_fast(
         or not is_input_idx_sorted
     ):
         raise ValueError("unsupported sparse layout or residual mode")
-    if sparse_idx.shape[2] <= 0:
+    if sparse_block_idx.shape[2] <= 0:
         raise ValueError("invalid input capacity")
-    heads, total_q, top_k = (int(v) for v in sparse_idx.shape)
+    heads, total_q, top_k = (int(v) for v in sparse_block_idx.shape)
     q_offsets, q_lens, kv_lens = _reference_lengths(
         total_q, cu_sqlen_q, cu_sqlen_kv, seq_used_q, seq_used_kv
     )
@@ -240,9 +261,11 @@ def build_union_sparse_gen_fast(
             rows = min(union_size, q_len - local_start)
             q_base = q_offsets[request] + local_start
             for head in range(heads):
-                selected = sparse_idx[head, q_base : q_base + rows].to(torch.int64)
+                selected = sparse_block_idx[head, q_base : q_base + rows].to(
+                    torch.int64
+                )
                 counts = (
-                    sparse_count[head, q_base : q_base + rows]
+                    sparse_block_count[head, q_base : q_base + rows]
                     .to(torch.int64)
                     .clamp(0, top_k)
                 )

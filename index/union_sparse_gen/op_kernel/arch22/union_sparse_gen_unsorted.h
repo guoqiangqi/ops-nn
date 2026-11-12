@@ -58,7 +58,7 @@ __aicore__ inline void MergeUnsortedBatch(int32_t stride)
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID5);
     }
     for (int32_t row = 0; row < rows_; ++row) {
-        const int64_t visible = causal_ + row + 1;
+        const int64_t visible = kvLen_ - qLen_ + q0_ + row + 1;
         const int64_t upper = residual_ ? (visible > 0 ? visible / by_ : 0) : logicalBlocks_;
         const int64_t count = cnt_.GetValue(row);
         const int32_t limit = int32_t(count < 0 ? 0 : (count > topK_ ? topK_ : count));

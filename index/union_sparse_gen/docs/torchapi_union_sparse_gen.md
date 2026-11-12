@@ -1,6 +1,6 @@
 # torch_extension.union_sparse_gen 接口评审
 
-> 本期接口：X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128，G名为totalq_union_num；调用方须同步重编译。
+> 本期接口：block_shape=[1,128]/W8/mask0/1/layout4/sorted=true/residual0，默认block_shape=[1,128]，G名为totalq_union_num；调用方须同步重编译。
 
 ## 背景
 
@@ -80,17 +80,16 @@ cann_ops_nn_custom.union_sparse_gen。以下统一使用导入别名 ops。
 
 ```python
 ops.union_sparse_gen(
-    sparse_idx: torch.Tensor,
-    sparse_count: torch.Tensor,
+    sparse_block_idx: torch.Tensor,
+    sparse_block_count: torch.Tensor,
     cu_sqlen_q: Optional[torch.Tensor] = None,
     cu_sqlen_kv: Optional[torch.Tensor] = None,
     seq_used_q: Optional[torch.Tensor] = None,
     seq_used_kv: Optional[torch.Tensor] = None,
     *,
-    block_x: int = 1,
-    block_y: int = 128,
+    block_shape: Tuple[int, int] = (1, 128),
     union_size: int = 8,
-    mask_type: int = 1,
+    mask_type: int = 0,
     max_q_seqlen: int = -1,
     max_kv_seqlen: int = -1,
     layout_sparse_pattern: int = 4,
@@ -106,16 +105,15 @@ query 原始块大小为 1，因此输入第二维逐 query token 排列。
 
 | 参数名 | 类型／默认值 | 使用说明 |
 | :--- | :--- | :--- |
-| sparse_idx | Tensor，必选 | 同一 NPU 上的连续 int32 [H,T,K]；K>0；存放请求内逻辑 KV 块 ID |
-| sparse_count | Tensor，必选 | 与 sparse_idx 同设备的连续 int32 [H,T]；各行有效前缀长度 |
+| sparse_block_idx | Tensor，必选 | 同一 NPU 上的连续 int32 [H,T,K]；K>0；存放请求内逻辑 KV 块 ID |
+| sparse_block_count | Tensor，必选 | 与 sparse_block_idx 同设备的连续 int32 [H,T]；各行有效前缀长度 |
 | cu_sqlen_q | CPU Tensor／None | 前缀模式必传int32/int64 [B+1]，首项0、非降序、末项T；省略时按固定槽位解释 |
 | cu_sqlen_kv | CPU Tensor／None | 前缀模式非空时首项0且非降序；固定模式仅检查描述符、忽略内容，推荐传None |
 | seq_used_q | CPU Tensor／None | int32/int64 [B]；固定模式必传，值须在[0,T/B]内；前缀模式可覆盖cuQ差分 |
 | seq_used_kv | CPU Tensor／None | int32/int64 [B]；固定模式或无cuKV时必传；只在前缀模式有cuKV时按该容量校验 |
-| block_x | int／1 | 仅支持 1 |
-| block_y | int／128 | 仅支持128 |
+| block_shape | ListInt／[1,128] | 两个元素依次表示Q/KV块粒度；本轮仅支持[1,128] |
 | union_size | int／8 | 仅支持8，组不跨请求 |
-| mask_type | int／1 | 当前仅1=causal，右下对齐；0和其他值拒绝 |
+| mask_type | int／0 | 0=非因果；1=右下对齐causal；均保留membership和有效KV边界 |
 | max_q_seqlen | int／-1 | 有Q长度tensor时数值完全忽略，包括-2/0/1；不能替代长度 |
 | max_kv_seqlen | int／-1 | 有KV长度tensor时数值完全忽略，包括-2/0/1；不能替代长度 |
 | layout_sparse_pattern | int／4 | 本轮仅支持 4，即 [KV head,紧密拼接 query,选择槽] |
@@ -133,12 +131,12 @@ cuQ为空时，两侧seqUsed必传，B取seqUsedQ长度，要求T可被B整除�
 有效Q可各不相同，但须在[0,Sq]内；KV不能用Sq限制。B=0要求T=G=0。固定模式兼容的cuKV仅检查描述符，忽略内容。
 调用方必须保证输入按固定槽位展平；不能用有效长度前缀和定位带padding的输入，也不能由Union猜测下游布局。
 
-mask_type替换原布尔开关，默认且仅接受整数1。此处1是Union生成mask的规则，不改变下游消费exactMask的mask_mode=3。
+mask_type默认0=非因果，1=右下对齐causal。旧causal调用必须显式传1；下游消费exactMask的mask_mode=3不是本算子的生成模式。
 max属性只保留ABI参数，在合法长度输入下不再作上界或数值范围检查；实际长度/溢出检查继续保留，缺长度仍拒绝。
 
 ### 返回值
 
-令 Qb/KVb 为有效长度，W=union_size、Y=block_y、R=residual_block_mode：
+令 Qb/KVb 为有效长度，W=union_size、Y=block_shape[1]、R=residual_block_mode：
 
 ```text
 G    = Σb ceil(Qb / W)
@@ -153,13 +151,13 @@ U    = min(W × (K + R), Lmax)
 | exact_mask | [H,G,U×Y]，int32，同输入 NPU | 对应每个并集块的 Y 个 KV token；bit i=1 表示组内 query i 可见 |
 
 exact_mask 是整数位掩码，不是 bool mask 或 softmax additive mask。
-W32 的 bit31 可以使 int32 为负数，不能用大于 0 判断是否存在可见 query。
+掩码按INT32位模式解释。本轮W8只使用低8位，W32未开放；不能把位掩码接口推广成仅判断值大于0的浮点语义。
 所有 padding mask 为 0；partial group 的缺失 query 位为 0。
 U 自动推导，接口没有 max_union_sparse_count 参数。
 
 ### 排序、尾部与 causal 规则
 
-每个有效 query 的可见边界为 `V=KVb-Qb+qLocal+1`，只允许 token<V 且 token<KVb。
+mask_type=1时，每个有效 query 的可见边界为 `V=KVb-Qb+qLocal+1`，只允许 token<V 且 token<KVb。
 例如 Qb=3、KVb=11，query0/1/2 分别可见前 9/10/11 个 KV token。
 
 | 模式 | 行为 |
@@ -179,16 +177,16 @@ U 自动推导，接口没有 max_union_sparse_count 参数。
 
 ```python
 torch.ops.cann_ops_nn.union_sparse_gen_launch(
-    sparse_idx, sparse_count, cu_sqlen_q=None,
+    sparse_block_idx, sparse_block_count, cu_sqlen_q=None,
     cu_sqlen_kv=None, seq_used_q=None, seq_used_kv=None,
-    block_x=1, block_y=128, union_size=8, mask_type=1,
+    block_shape=[1,128], union_size=8, mask_type=0,
     max_q_seqlen=-1, max_kv_seqlen=-1, layout_sparse_pattern=4,
     is_input_idx_sorted=True, residual_block_mode=0,
     totalq_union_num=0, max_logical_blocks=1,
 ) -> (Tensor, Tensor, Tensor)
 ```
 
-- 六个非空 tensor 均须为同一 NPU 上的 int32。sparse_idx、sparse_count、
+- 六个非空 tensor 均须为同一 NPU 上的 int32。sparse_block_idx、sparse_block_count、
   cu_sqlen_q/cu_sqlen_kv 要求连续；长度输入统一准备为连续 tensor 可减少额外搬运。
 - totalq_union_num 必须传实际 G，max_logical_blocks 必须传实际 Lmax；
   schema 的默认 0/1 不是非空输入的自动推导方式。
@@ -244,16 +242,24 @@ union_idx, union_count, exact_mask = ops.union_sparse_gen(idx,count,cuq,cukv)
 ### 固定槽位调用示例
 
 ```python
-# sparse_idx [H,32,K]，两个请求各存16行，有效Q分别为3、9。
+# sparse_block_idx [H,32,K]，两个请求各存16行，有效Q分别为3、9。
 used_q = torch.tensor([3, 9], dtype=torch.int32)
 used_kv = torch.tensor([257, 1024], dtype=torch.int32)
 fixed = ops.union_sparse_gen(
-    sparse_idx, sparse_count, cu_sqlen_q=None,
+    sparse_block_idx, sparse_block_count, cu_sqlen_q=None,
     seq_used_q=used_q, seq_used_kv=used_kv,
-    block_y=128, union_size=8, mask_type=1,
+    block_shape=[1,128], union_size=8, mask_type=1,
     max_q_seqlen=-2, max_kv_seqlen=1,  # 数值忽略
 )
 # 三个输出应与cuQ=[0,16,32]、同一组seqUsed的调用逐位一致；G=1+2=3。
 ```
 
-当前接口仅支持X1/Y128/W8/mask1/layout4/有序/mode0；默认block_y=128，低层G名为totalq_union_num。
+当前接口仅支持block_shape=[1,128]/W8/mask0/1/layout4/有序/mode0；默认block_shape=[1,128]，低层G名为totalq_union_num。
+
+## 本轮迁移
+
+- sparse_idx/sparse_count改名为sparse_block_idx/sparse_block_count；这描述逻辑块，不等同于LightningIndexer的位置级sparse_indices或分数sparse_values。
+- block_x/block_y合并为block_shape=[1,128]。不接受旧关键字别名，旧位置参数也须迁移，Torch桥接与OPP必须统一重编译。
+- mask_type默认由1改为0；已有causal模型、测试和性能对照显式传mask_type=1。非因果仍保留membership及有效KV边界。
+- layout_sparse_pattern=4和residual_block_mode=0与GBSA一致；union_size=8、is_input_idx_sorted=True为Union自身属性，不等同于is_consistent_topk。
+- totalq_union_num/max_logical_blocks保持原契约，公共入口自动计算，低层调用方提供真实几何，未新增长度回读。

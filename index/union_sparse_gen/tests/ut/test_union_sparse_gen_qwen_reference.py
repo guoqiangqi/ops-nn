@@ -38,7 +38,8 @@ def test_composite_contract(y, w, residual):
     opts = dict(
         seq_used_q=uq,
         seq_used_kv=uk,
-        block_y=y,
+        block_shape=[1, y],
+        mask_type=1,
         union_size=w,
         is_input_idx_sorted=True,
         residual_block_mode=residual,
@@ -62,12 +63,11 @@ def test_composite_contract(y, w, residual):
 @pytest.mark.parametrize(
     "opts",
     [
-        *[{"block_y": y} for y in (4, 8, 16)],
+        *[{"block_shape": [1, y]} for y in (4, 8, 16)],
         {"union_size": 16},
         {"union_size": 32},
         {"is_input_idx_sorted": False},
         {"residual_block_mode": 1},
-        {"mask_type": 0},
         {"mask_type": 2},
         {"layout_sparse_pattern": 0},
     ],
@@ -88,10 +88,17 @@ def test_missing_kv_and_maximum_bound():
     idx = torch.zeros((1, 1, 1), dtype=torch.int32)
     count = torch.ones((1, 1), dtype=torch.int32)
     with pytest.raises(ValueError, match="required"):
-        scalar(idx, count, torch.tensor([0, 1]), max_kv_seqlen=16)
+        scalar(idx, count, torch.tensor([0, 1]), max_kv_seqlen=16, mask_type=1)
     same(
-        fast(idx, count, torch.tensor([0, 1]), torch.tensor([0, 16]), max_kv_seqlen=8),
-        scalar(idx, count, torch.tensor([0, 1]), torch.tensor([0, 16])),
+        fast(
+            idx,
+            count,
+            torch.tensor([0, 1]),
+            torch.tensor([0, 16]),
+            max_kv_seqlen=8,
+            mask_type=1,
+        ),
+        scalar(idx, count, torch.tensor([0, 1]), torch.tensor([0, 16]), mask_type=1),
     )
 
 
@@ -113,5 +120,5 @@ def test_old_default_contract():
         for w in [8]:
             same(
                 old.build_union_sparse_meta(*args, block_y=y, union_size=w),
-                scalar(*args, block_y=y, union_size=w),
+                scalar(*args, block_shape=[1, y], union_size=w, mask_type=1),
             )

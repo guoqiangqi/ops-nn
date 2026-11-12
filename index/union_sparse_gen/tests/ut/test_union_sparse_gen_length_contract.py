@@ -40,7 +40,7 @@ def test_fixed_slots_prefix_equivalence_and_manual_outputs(maximum):
     opts = dict(
         seq_used_q=uq,
         seq_used_kv=uk,
-        block_y=128,
+        block_shape=[1, 128],
         mask_type=1,
         max_q_seqlen=maximum,
         max_kv_seqlen=maximum,
@@ -73,7 +73,8 @@ def test_empty_fixed_slots(fn, batch):
         torch.empty((1, 0), dtype=torch.int32),
         seq_used_q=torch.zeros(batch, dtype=torch.int32),
         seq_used_kv=torch.zeros(batch, dtype=torch.int32),
-        block_y=128,
+        block_shape=[1, 128],
+        mask_type=1,
     )
     assert result.union_sparse_idx.shape == (1, 0, 1)
     assert result.exact_mask.shape == (1, 0, 128)
@@ -90,9 +91,9 @@ def test_fixed_slots_invalid_sources(fn):
         (uq, torch.tensor([1])),
     ):
         with pytest.raises(ValueError):
-            fn(idx, cnt, seq_used_q=q, seq_used_kv=k, max_q_seqlen=99999)
+            fn(idx, cnt, seq_used_q=q, seq_used_kv=k, max_q_seqlen=99999, mask_type=1)
     with pytest.raises(ValueError, match="divisible"):
-        fn(idx[:, :31], cnt[:, :31], seq_used_q=uq, seq_used_kv=uk)
-    for mode in (0, 2, 3, -1):
+        fn(idx[:, :31], cnt[:, :31], seq_used_q=uq, seq_used_kv=uk, mask_type=1)
+    for mode in (2, 3, -1):
         with pytest.raises(ValueError, match="mask_type"):
             fn(idx, cnt, seq_used_q=uq, seq_used_kv=uk, mask_type=mode)

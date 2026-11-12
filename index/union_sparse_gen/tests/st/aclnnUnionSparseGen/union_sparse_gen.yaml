@@ -10,7 +10,7 @@ standard:
   acc: equal
   perf: not_key
 inputs:
-  - name: sparse_idx
+  - name: sparse_block_idx
     type: tensor
     required: true
     dtypes:
@@ -25,7 +25,7 @@ inputs:
         values: [3]
       dim_values:
         values: [1]
-  - name: sparse_count
+  - name: sparse_block_count
     type: tensor
     required: true
     dtypes:
@@ -100,14 +100,16 @@ inputs:
         values: [1]
       dim_values:
         values: [1]
-  - name: block_y
-    type: attr
+  - name: block_shape
+    type: attrs
     required: true
+    tuple_numbers:
+      values: [2]
     dtypes:
       values: [int]
     ranges:
       valid:
-        values: [128]
+        values: [1, 128]
       invalid:
         values: []
   - name: union_size
@@ -127,7 +129,7 @@ inputs:
       values: [int]
     ranges:
       valid:
-        values: [1]
+        values: [0, 1]
       invalid:
         values: []
   - name: is_input_idx_sorted

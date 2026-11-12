@@ -12,7 +12,7 @@ import torch
 
 
 def build_inputs(s, device="cpu"):
-    h, k, y, w = s["heads"], s["top_k"], s["block_y"], s["union_size"]
+    h, k, y, w = s["heads"], s["top_k"], s["block_shape"][1], s["union_size"]
     qs, ks = s["q_storage_lengths"], s["kv_storage_lengths"]
     eq, ek = s.get("seq_used_q", qs), s.get("seq_used_kv", ks)
     cq = np.cumsum([0] + qs).astype(np.int32)
@@ -65,8 +65,8 @@ def build_inputs(s, device="cpu"):
                         v = np.sort(v)
                     ix[head, row, :n] = v
     cpu = dict(
-        sparse_idx=torch.from_numpy(ix),
-        sparse_count=torch.from_numpy(ct),
+        sparse_block_idx=torch.from_numpy(ix),
+        sparse_block_count=torch.from_numpy(ct),
         cu_sqlen_q=None if s.get("omit_cu_q") else torch.from_numpy(cq),
         cu_sqlen_kv=None if s.get("omit_cu_kv") else torch.from_numpy(ck),
         seq_used_q=torch.tensor(eq, dtype=torch.int32) if "seq_used_q" in s else None,
@@ -84,7 +84,7 @@ def geometry(s):
     qs = s.get("seq_used_q", s["q_storage_lengths"])
     ks = s.get("seq_used_kv", s["kv_storage_lengths"])
     w = s["union_size"]
-    y = s["block_y"]
+    y = s["block_shape"][1]
     g = sum((q + w - 1) // w for q in qs)
     logical_blocks = max(1, max(((k + y - 1) // y for k in ks), default=0))
     return (

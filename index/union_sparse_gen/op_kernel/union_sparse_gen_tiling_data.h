@@ -27,6 +27,7 @@ struct UnionSparseGenTilingData {
     int64_t unionCapacity = 0;
     int64_t unionSize = 0;
     int64_t blockY = 0;
+    int64_t maskType = 0;
     int64_t usedCoreNum = 0;
     int64_t workPerCore = 0;
     int64_t workTail = 0;

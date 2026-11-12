@@ -22,9 +22,9 @@ class SmallOps:
         self.g, self.logical_blocks, self.u = geometry(s)
         self.h = s["heads"]
         self.w = s["union_size"]
-        self.y = s["block_y"]
+        self.y = s["block_shape"][1]
         self.k = s["top_k"]
-        d = inputs["sparse_idx"].device
+        d = inputs["sparse_block_idx"].device
         # Lengths fit int32, but ceil(KV/Y) and causal token coordinates can
         # cross its bound. Keep the usual cases on their existing int32 path.
         self.wide_coordinates = max(
@@ -59,7 +59,7 @@ class SmallOps:
         self.single_request = len(s["q_storage_lengths"]) == 1
         self.qslots = self.gr[:, None] * self.w + self.rows[None, :]
         self.qindices = self.qslots.clamp(
-            0, max(0, inputs["sparse_idx"].shape[1] - 1)
+            0, max(0, inputs["sparse_block_idx"].shape[1] - 1)
         ).long()
         self.block_ids = (
             torch.arange(self.logical_blocks, device=d, dtype=torch.int32)
@@ -72,7 +72,7 @@ class SmallOps:
         w, y, k = self.w, self.y, self.k
         g, logical_blocks, u, h = self.g, self.logical_blocks, self.u, self.h
         if g == 0:
-            d = x["sparse_idx"].device
+            d = x["sparse_block_idx"].device
             return (
                 torch.empty((h, 0, u), dtype=torch.int32, device=d),
                 torch.empty((h, 0), dtype=torch.int32, device=d),
@@ -82,8 +82,8 @@ class SmallOps:
         if cq is None:
             batch = x["seq_used_q"].numel()
             cq = torch.arange(
-                batch + 1, dtype=torch.int32, device=x["sparse_idx"].device
-            ) * (x["sparse_idx"].shape[1] // batch if batch else 0)
+                batch + 1, dtype=torch.int32, device=x["sparse_block_idx"].device
+            ) * (x["sparse_block_idx"].shape[1] // batch if batch else 0)
         ck = x["cu_sqlen_kv"]
         eq = x["seq_used_q"] if x["seq_used_q"] is not None else cq[1:] - cq[:-1]
         ek = x["seq_used_kv"] if x["seq_used_kv"] is not None else ck[1:] - ck[:-1]
@@ -105,15 +105,19 @@ class SmallOps:
             qlocal = first[:, None] + self.rows[None, :]
             qglobal = (
                 (cq[req, None] + qlocal)
-                .clamp(0, max(0, x["sparse_idx"].shape[1] - 1))
+                .clamp(0, max(0, x["sparse_block_idx"].shape[1] - 1))
                 .long()
             )
             qlength = eq[req]
             klength = ek[req]
         active = qlocal < qlength[:, None]
-        ids = x["sparse_idx"].index_select(1, qglobal.reshape(-1)).reshape(h, g, w, k)
+        ids = (
+            x["sparse_block_idx"]
+            .index_select(1, qglobal.reshape(-1))
+            .reshape(h, g, w, k)
+        )
         count = (
-            x["sparse_count"]
+            x["sparse_block_count"]
             .index_select(1, qglobal.reshape(-1))
             .reshape(h, g, w)
             .clamp(0, k)
@@ -188,10 +192,15 @@ class SmallOps:
         membership = membership[:, :, :u]
         coordinate_idx = idx.long() if self.wide_coordinates else idx
         token = coordinate_idx[:, :, :, None] * y + self.tokens
-        offset = klength - qlength + first
-        cut = (token - offset[None, :, None, None]).clamp(0, w)
-        causal = self.causal_masks.index_select(0, cut.reshape(-1)).reshape(cut.shape)
-        mask = torch.bitwise_and(membership[:, :, :, None], causal)
+        if self.s.get("mask_type", 0) == 1:
+            offset = klength - qlength + first
+            cut = (token - offset[None, :, None, None]).clamp(0, w)
+            causal = self.causal_masks.index_select(0, cut.reshape(-1)).reshape(
+                cut.shape
+            )
+            mask = torch.bitwise_and(membership[:, :, :, None], causal)
+        else:
+            mask = membership[:, :, :, None].expand(h, g, u, y)
         mask = torch.where(
             (idx[:, :, :, None] >= 0) & (token < klength[None, :, None, None]), mask, 0
         )

@@ -1,6 +1,6 @@
 # UnionSparseGen系统测试
 
-当前属性固定X1/Y128/W8/mask1/layout4/sorted=true/residual0，默认Y128。精度为equal：
+当前属性固定block_shape=[1,128]/W8/mask0/1/layout4/sorted=true/residual0，默认block_shape=[1,128]。精度为equal：
 三个完整INT32输出及padding逐位一致，不采用浮点容差。支持范围见[ACLNN](../../../docs/aclnnUnionSparseGen.md)。
 
 ## 交付与用例
@@ -30,7 +30,7 @@
 |资源/长域|16|184–199；L65536、Q16384/K16及Q2048/K512|
 
 所有正例保持相同支持集合，不通过改变被忽略max凑数。count在[0,K]内，前缀非降序，padding=-1。
-mode0仍可显式选择不完整末块，causal全零块仍保留。负向属性另验，不计入200项。
+residual_block_mode=0仍可显式选择不完整末块，causal全零块仍保留。负向属性另验，不计入200项。
 
 ## 运行
 
@@ -66,3 +66,5 @@ sort与16MiB预算内dense均先比较三个完整输出，按两窗合并样本
 不逐窗挑快样本。A2排序键只在精确FP32整数范围使用，A5采用int32排序，超范围不做近似。
 每窗warmup5/repeat50/3组，先融合→小算子再反向，保存事件/wall time、输入/输出SHA及二进制身份。
 每窗前后检查物理卡PID，外部进程插入则保留无效窗口退出。合成输入不等于模型dump或attention端到端。
+
+当前冻结200项显式使用mask_type=1，保留旧causal迁移对照；mode0/1及新默认值另由每key目标用例和CPU手工边界验证。block_shape在ATK中使用原生attrs列表，每个元素单独配置，避免将[1,128]误解为整数随机区间。

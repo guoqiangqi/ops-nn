@@ -23,11 +23,20 @@ def check(idx, count, cq, ck, *, block_y, union_size, sq=None, sk=None):
         ck,
         seq_used_q=sq,
         seq_used_kv=sk,
-        block_y=block_y,
+        block_shape=[1, block_y],
         union_size=union_size,
+        mask_type=1,
     )
     actual = ops.union_sparse_gen(
-        idx.npu(), count.npu(), cq, ck, sq, sk, block_y=block_y, union_size=union_size
+        idx.npu(),
+        count.npu(),
+        cq,
+        ck,
+        sq,
+        sk,
+        block_shape=[1, block_y],
+        union_size=union_size,
+        mask_type=1,
     )
     for got, want in zip(
         actual,
@@ -115,8 +124,7 @@ def test_meta_shape(block_y):
         torch.empty((2,), device="meta", dtype=torch.int32),
         None,
         None,
-        1,
-        block_y,
+        [1, block_y],
         8,
         1,
         -1,
@@ -132,13 +140,14 @@ def test_meta_shape(block_y):
 
 @pytest.mark.parametrize("block_y", [0, 1, 4, 8, 16, 32, 64, 127, 256])
 def test_reject_unsupported_block_y(block_y):
-    with pytest.raises(RuntimeError, match="block_y"):
+    with pytest.raises(RuntimeError, match="block_shape"):
         ops.union_sparse_gen(
             torch.zeros((1, 1, 1), dtype=torch.int32).npu(),
             torch.ones((1, 1), dtype=torch.int32).npu(),
             torch.tensor([0, 1], dtype=torch.int32),
             torch.tensor([0, 1], dtype=torch.int32),
-            block_y=block_y,
+            block_shape=[1, block_y],
+            mask_type=1,
         )
 
 
@@ -149,6 +158,7 @@ def test_reject_metadata_cast_overflow():
             torch.ones((1, 1), dtype=torch.int32).npu(),
             torch.tensor([0, 1], dtype=torch.int64),
             torch.tensor([0, 2147483648], dtype=torch.int64),
+            mask_type=1,
         )
 
 
@@ -160,4 +170,5 @@ def test_meta_rejects_output_byte_overflow():
             torch.empty((2,), device="meta", dtype=torch.int32),
             torch.empty((2,), device="meta", dtype=torch.int32),
             totalq_union_num=1 << 60,
+            mask_type=1,
         )

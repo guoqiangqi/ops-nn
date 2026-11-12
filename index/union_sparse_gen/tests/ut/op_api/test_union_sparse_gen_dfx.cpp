@@ -25,6 +25,8 @@ struct Arguments {
     int64_t x = 1, y = 128, w = 8, maxq = -1, maxkv = -1, layout = 4, residual = 0, groups = 1, logical = 256;
     int64_t mask = 1;
     bool sorted = true;
+    bool nullShape = false;
+    size_t shapeSize = 2;
     uint64_t bytes = 0;
     aclOpExecutor* executor = nullptr;
 };
@@ -66,10 +68,15 @@ int main(int argc, char** argv)
         auto original = a.tensors;
         mutate(a);
         (void)aclGetRecentErrMsg();
+        const int64_t shapeData[] = {a.x, a.y, 1};
+        auto* blockShape = a.nullShape ? nullptr : aclCreateIntArray(shapeData, a.shapeSize);
         const int status = aclnnUnionSparseGenGetWorkspaceSize(
-            a.tensors[0], a.tensors[1], a.tensors[2], a.tensors[3], a.tensors[4], a.tensors[5], a.x, a.y, a.w, a.mask,
+            a.tensors[0], a.tensors[1], a.tensors[2], a.tensors[3], a.tensors[4], a.tensors[5], blockShape, a.w, a.mask,
             a.maxq, a.maxkv, a.layout, a.sorted, a.residual, a.groups, a.logical, a.tensors[6], a.tensors[7],
             a.tensors[8], nullResult == 1 ? nullptr : &a.bytes, nullResult == 2 ? nullptr : &a.executor);
+        if (blockShape != nullptr) {
+            aclDestroyIntArray(blockShape);
+        }
         const char* text = aclGetRecentErrMsg();
         const std::string message = text ? text : "";
         const bool okay = status == expectedCode && message.find(expectedText) != std::string::npos &&
@@ -84,8 +91,8 @@ int main(int argc, char** argv)
             std::exit(1);
         ++passed;
     };
-    const char* names[] = {"sparseIdx", "sparseCount",    "cuSqlenQ",         "cuSqlenKv", "seqUsedQ",
-                           "seqUsedKv", "unionSparseIdx", "unionSparseCount", "exactMask"};
+    const char* names[] = {"sparseBlockIdx", "sparseBlockCount", "cuSqlenQ",         "cuSqlenKv", "seqUsedQ",
+                           "seqUsedKv",      "unionSparseIdx",   "unionSparseCount", "exactMask"};
     for (int i : {0, 1, 6, 7, 8})
         run(names[i], names[i], ACLNN_ERR_PARAM_NULLPTR, [=](Arguments& a) { a.tensors[i] = nullptr; });
     run("missingFixedQ", "cuSqlenQ,seqUsedQ,seqUsedKv", ACLNN_ERR_PARAM_INVALID,
@@ -97,6 +104,10 @@ int main(int argc, char** argv)
         a.maxq = a.maxkv = -2;
         a.layout = 0;
     });
+    run("nullBlockShape", "blockShape", ACLNN_ERR_PARAM_NULLPTR, [](Arguments& a) { a.nullShape = true; });
+    for (size_t size : {0, 1, 3}) {
+        run("blockShapeLength", "blockShape", ACLNN_ERR_PARAM_INVALID, [=](Arguments& a) { a.shapeSize = size; });
+    }
     run("maskType2", "maskType", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.mask = 2; });
     run("workspaceSize", "workspaceSize", ACLNN_ERR_PARAM_NULLPTR, [](Arguments&) {}, 1);
     run("executor", "executor", ACLNN_ERR_PARAM_NULLPTR, [](Arguments&) {}, 2);
@@ -114,15 +125,15 @@ int main(int argc, char** argv)
             [=](Arguments& a) { a.tensors[i] = Tensor(kShapes[i], ACL_INT32, ACL_FORMAT_FRACTAL_NZ); }, 0, "EZ0017");
     }
     for (int64_t y : {4, 8, 16})
-        run("unsupportedY", "blockY", ACLNN_ERR_PARAM_INVALID, [=](Arguments& a) { a.y = y; });
+        run("unsupportedY", "blockShape", ACLNN_ERR_PARAM_INVALID, [=](Arguments& a) { a.y = y; });
     for (int64_t w : {16, 32})
         run("unsupportedW", "unionSize", ACLNN_ERR_PARAM_INVALID, [=](Arguments& a) { a.w = w; });
     run("unsorted", "isInputIdxSorted", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.sorted = false; });
     run("tailMode", "residualBlockMode", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.residual = 1; });
-    run("blockX", "blockX", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.x = 2; });
-    run("blockY", "blockY", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.y = 3; });
+    run("blockX", "blockShape", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.x = 2; });
+    run("blockY", "blockShape", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.y = 3; });
     run("unionSize", "unionSize", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.w = 4; });
-    run("maskType", "maskType", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.mask = 0; });
+    run("maskType", "maskType", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) { a.mask = 3; });
     run("ignoredMaxQ", "layoutSparsePattern", ACLNN_ERR_PARAM_INVALID, [](Arguments& a) {
         a.maxq = -2;
         a.layout = 0;

@@ -4,7 +4,7 @@
 `unionSparseIdx[H,G,U]`、`unionSparseCount[H,G]`、`exactMask[H,G,U×128]`。
 exactMask的第i位表示组内query i是否可见该KV token，避免并集扩大单行的可见集合。
 
-当前支持`blockX=1、blockY=128、unionSize=8、maskType=1、layoutSparsePattern=4、
+当前支持`blockShape=[1,128]、unionSize=8、maskType=0/1（默认0）、layoutSparsePattern=4、
 isInputIdxSorted=true、residualBlockMode=0`，默认值即此集合。其他属性组合明确拒绝。
 输入有效前缀需非降序，允许重复，不自动补入未选块。
 

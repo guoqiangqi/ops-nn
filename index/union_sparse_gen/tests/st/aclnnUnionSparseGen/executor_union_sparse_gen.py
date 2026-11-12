@@ -33,14 +33,14 @@ from golden import build_union_sparse_gen, build_union_sparse_gen_fast
 def reference(s, x, fast=True):
     fn = build_union_sparse_gen_fast if fast else build_union_sparse_gen
     r = fn(
-        x["sparse_idx"],
-        x["sparse_count"],
+        x["sparse_block_idx"],
+        x["sparse_block_count"],
         x["cu_sqlen_q"],
         x["cu_sqlen_kv"],
         seq_used_q=x["seq_used_q"],
         seq_used_kv=x["seq_used_kv"],
-        block_y=s["block_y"],
-        mask_type=s.get("mask_type", 1),
+        block_shape=s["block_shape"],
+        mask_type=s.get("mask_type", 0),
         union_size=s["union_size"],
         is_input_idx_sorted=s["is_input_idx_sorted"],
         residual_block_mode=s["residual_block_mode"],
@@ -51,16 +51,15 @@ def reference(s, x, fast=True):
 def fused(s, x):
     g, logical_blocks, _ = geometry(s)
     return torch.ops.cann_ops_nn.union_sparse_gen_launch(
-        x["sparse_idx"],
-        x["sparse_count"],
+        x["sparse_block_idx"],
+        x["sparse_block_count"],
         x["cu_sqlen_q"],
         x["cu_sqlen_kv"],
         x["seq_used_q"],
         x["seq_used_kv"],
-        1,
-        s["block_y"],
+        s["block_shape"],
         s["union_size"],
-        s.get("mask_type", 1),
+        s.get("mask_type", 0),
         -1,
         -1,
         4,
@@ -99,7 +98,7 @@ class FunctionApi(BaseApi):
                         f"ATK {name} shape/dtype does not match case_id={spec_id}"
                     )
         for name in (
-            "block_y",
+            "block_shape",
             "union_size",
             "mask_type",
             "is_input_idx_sorted",

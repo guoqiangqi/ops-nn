@@ -16,10 +16,15 @@
 #include <limits>
 
 namespace UnionSparseGenContract {
-// The first seven GE attrs are internal geometry and the original block attrs.
-constexpr size_t kMaskType = 3, kMaxQ = 7, kMaxKv = 8, kLayout = 9, kSorted = 10, kResidual = 11;
-enum class MaskType : int64_t { Causal = 1 };
-inline bool SupportsMask(int64_t type) { return type == static_cast<int64_t>(MaskType::Causal); }
+// Shared GE attribute order; keep OpDef, L0, InferShape and tiling in sync.
+constexpr size_t kBlockShape = 0, kUnionSize = 1, kMaskType = 2, kCapacity = 3, kNumGroups = 4, kMaxLogical = 5,
+                 kMaxQ = 6, kMaxKv = 7, kLayout = 8, kSorted = 9, kResidual = 10;
+enum class MaskType : int64_t { NonCausal = 0, Causal = 1 };
+inline bool SupportsMask(int64_t type) { return type == 0 || type == 1; }
+inline bool SupportsBlockShape(const int64_t* data, size_t size)
+{
+    return size == 2 && data != nullptr && data[0] == 1 && data[1] == 128;
+}
 inline bool SupportsSpec(int64_t x, int64_t y, int64_t w, int64_t mask, int64_t layout, bool sorted, int64_t residual)
 {
     return x == 1 && y == 128 && w == 8 && SupportsMask(mask) && layout == 4 && sorted && residual == 0;

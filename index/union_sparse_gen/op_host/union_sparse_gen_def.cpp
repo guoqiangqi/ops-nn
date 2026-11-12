@@ -14,13 +14,13 @@ class UnionSparseGen : public OpDef {
 public:
     explicit UnionSparseGen(const char* name) : OpDef(name)
     {
-        this->Input("sparse_idx")
+        this->Input("sparse_block_idx")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT32})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        this->Input("sparse_count")
+        this->Input("sparse_block_count")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT32})
             .Format({ge::FORMAT_ND})
@@ -67,10 +67,9 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
 
-        this->Attr("block_x").AttrType(OPTIONAL).Int(1);
-        this->Attr("block_y").AttrType(OPTIONAL).Int(128);
+        this->Attr("block_shape").AttrType(OPTIONAL).ListInt({1, 128});
         this->Attr("union_size").AttrType(OPTIONAL).Int(8);
-        this->Attr("mask_type").AttrType(OPTIONAL).Int(1);
+        this->Attr("mask_type").AttrType(OPTIONAL).Int(0);
         this->Attr("max_union_sparse_count").AttrType(REQUIRED).Int();
         this->Attr("totalq_union_num").AttrType(REQUIRED).Int();
         this->Attr("max_logical_blocks").AttrType(REQUIRED).Int();

@@ -26,7 +26,12 @@ TEST(UnionSparseGenContract, PrefixAndFixedBatchGeometry)
     EXPECT_FALSE(BatchSize(31, -1, 2, batch));
     EXPECT_FALSE(BatchSize(32, -1, -1, batch));
     EXPECT_TRUE(SupportsMask(1));
-    EXPECT_FALSE(SupportsMask(0));
+    EXPECT_TRUE(SupportsMask(0));
+    const int64_t shape[] = {1, 128};
+    EXPECT_TRUE(SupportsBlockShape(shape, 2));
+    EXPECT_FALSE(SupportsBlockShape(nullptr, 2));
+    EXPECT_FALSE(SupportsBlockShape(shape, 1));
+    EXPECT_FALSE(SupportsBlockShape(shape, 3));
     EXPECT_FALSE(SupportsMask(2));
     EXPECT_TRUE(SupportsSpec(1, 128, 8, 1, 4, true, 0));
     EXPECT_FALSE(SupportsSpec(1, 8, 8, 1, 4, true, 0));

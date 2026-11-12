@@ -26,12 +26,11 @@ FAMILY_COUNTS = {
 }
 MSS_CASES = {"a2": [72, 1], "a5": [72, 125]}
 REJECTED_SPECS = [
-    *[{"block_y": y} for y in (4, 8, 16)],
+    *[{"block_shape": [1, y]} for y in (4, 8, 16)],
     {"union_size": 16},
     {"union_size": 32},
     {"is_input_idx_sorted": False},
     {"residual_block_mode": 1},
-    {"mask_type": 0},
     {"mask_type": 2},
     {"layout_sparse_pattern": 0},
 ]
@@ -157,7 +156,7 @@ def spec_at(index):
         kv_storage_lengths=ks,
         top_k=k,
         union_size=8,
-        block_y=128,
+        block_shape=[1, 128],
         mask_type=1,
         is_input_idx_sorted=True,
         residual_block_mode=0,
@@ -174,8 +173,8 @@ def case_config(index):
     q = sum(s["q_storage_lengths"])
     k = s["top_k"]
     shapes = {
-        "sparse_idx": [h, q, k],
-        "sparse_count": [h, q],
+        "sparse_block_idx": [h, q, k],
+        "sparse_block_count": [h, q],
         "cu_sqlen_q": [b + 1],
         "cu_sqlen_kv": [b + 1],
         "seq_used_q": [b],
@@ -195,23 +194,40 @@ def case_config(index):
     ]
     # Explicit attributes expose the generated contract in ATK reports.
     for n, v in [
-        ("block_y", s["block_y"]),
+        ("block_shape", s["block_shape"]),
         ("union_size", s["union_size"]),
         ("mask_type", s["mask_type"]),
         ("is_input_idx_sorted", s["is_input_idx_sorted"]),
         ("residual_block_mode", s["residual_block_mode"]),
         ("case_id", index),
     ]:
-        inputs.append(
-            dict(
-                name=n,
-                type="attr",
-                required=True,
-                dtype="bool" if isinstance(v, bool) else "int",
-                range_values=v,
-                backward=False,
+        if isinstance(v, list):
+            # ATK represents an integer-list attribute as per-element attrs,
+            # rather than interpreting [1,128] as a scalar random interval.
+            inputs.append(
+                [
+                    dict(
+                        name=n,
+                        type="attrs",
+                        required=True,
+                        dtype="int",
+                        range_values=value,
+                        backward=False,
+                    )
+                    for value in v
+                ]
             )
-        )
+        else:
+            inputs.append(
+                dict(
+                    name=n,
+                    type="attr",
+                    required=True,
+                    dtype="bool" if isinstance(v, bool) else "int",
+                    range_values=v,
+                    backward=False,
+                )
+            )
     return dict(
         id=index,
         default_seed=s["seed"],
@@ -271,7 +287,7 @@ def main():
         json.dumps(REJECTED_SPECS, indent=2) + "\n", encoding="utf8", newline="\n"
     )
     print(
-        "accuracy=200, Y128/W8/sorted/mode0=200, shared accuracy/performance matrix=200, MSS=2/A2 2/A5"
+        "accuracy=200, Y128/W8/sorted/mask1/residual0=200, shared accuracy/performance matrix=200, MSS=2/A2 2/A5"
     )
 
 

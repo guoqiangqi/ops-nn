@@ -98,9 +98,12 @@ int Run(int64_t blockY)
     CHECK_RET(CreateTensor(unionCountHost, unionCountShape, &unionCountDevice, &unionCount) == ACL_SUCCESS, return 4);
     CHECK_RET(CreateTensor(maskHost, maskShape, &maskDevice, &exactMask) == ACL_SUCCESS, return 4);
 
+    const int64_t shapeData[] = {1, blockY};
+    auto* blockShape = aclCreateIntArray(shapeData, 2);
+    CHECK_RET(blockShape != nullptr, return 4);
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnUnionSparseGenGetWorkspaceSize(sparse, count, qLengths, kvLengths, seqQ, seqKv, 1, blockY, 8,
+    auto ret = aclnnUnionSparseGenGetWorkspaceSize(sparse, count, qLengths, kvLengths, seqQ, seqKv, blockShape, 8,
                                                    int64_t{1}, -1, -1, 4, true, 0, 1, 1, unionIdx, unionCount,
                                                    exactMask, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, return 5);
@@ -149,6 +152,7 @@ int Run(int64_t blockY)
     if (workspace != nullptr) {
         aclrtFree(workspace);
     }
+    aclDestroyIntArray(blockShape);
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();

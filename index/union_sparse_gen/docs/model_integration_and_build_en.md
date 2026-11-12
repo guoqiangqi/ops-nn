@@ -1,6 +1,6 @@
 # UnionSparseGen Model Integration, Build, and Invocation Guide
 
-> This release supports X1/Y128/W8/mask1/layout4/sorted=true/residual0 only.
+> This release supports block_shape=[1,128]/W8/mask0/1/layout4/sorted=true/residual0 only.
 > Run build commands on a Linux NPU host. Model routing is not changed. Inputs outside the supported set
 > cannot call the operator directly. See the [design](design_en.md) for algorithms/resources and the
 > [input contract](aclnnUnionSparseGen.md) for interface details.
@@ -154,14 +154,14 @@ are ignored in fixed-slot mode.
 g, lmax = 3, 8  # Derived from existing CPU metadata, not by synchronously reading NPU lengths.
 out = torch.ops.cann_ops_nn.union_sparse_gen_launch(
     idx,count,None,None,usedq.npu(),usedkv.npu(),
-    block_x=1,block_y=128,union_size=8,mask_type=1,
+    block_shape=[1,128],union_size=8,mask_type=1,
     is_input_idx_sorted=True,residual_block_mode=0,
     totalq_union_num=g,max_logical_blocks=lmax)
 ```
 
 `G=sum ceil(effectiveQ/8)`, `Lmax=max(1,max ceil(effectiveKV/128))`, and `U=min(8K,Lmax)`.
 Supply actual G/Lmax, not T/8. All INT64 numeric values of max attributes are ignored and cannot replace
-missing actual lengths. Old G keywords have no aliases; attribute positions are unchanged. Rebuild the
+missing actual lengths. Old G keywords have no aliases; attribute positions change when block_shape replaces X/Y. Rebuild the
 caller, Torch extension, and OPP against the same interface version.
 
 ## 6. ACLNN and model adaptation
@@ -193,3 +193,5 @@ Validate the small-operator outputs first, then use identical inputs with warmup
 forward and reverse windows. Retain occupancy checks and input SHAs. See the
 [validation summary](../tests/st/aclnnUnionSparseGen/validation_report.md) for results, package identity, and
 unverified areas. Historical reports are not substitutes for acceptance of a new interface.
+
+Existing causal integrations must explicitly pass mask_type=1. The new default is 0 (noncausal), which still preserves membership and the effective KV boundary. Rebuild the caller and install a matching operator package after replacing X/Y with block_shape=[1,128].
