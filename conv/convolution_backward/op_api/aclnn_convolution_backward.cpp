@@ -2695,8 +2695,7 @@ static int64_t GetDw1x1L2CacheLimitMultiplier(int64_t batchDim)
     return DW1X1_MM_L2_BASE_MULTIPLIER;
 }
 
-static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& inputTensor,
-                                     int64_t l2CacheLimitMultiplier)
+static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& inputTensor, int64_t l2CacheLimitMultiplier)
 {
     op::Shape weightShape = inputTensor.weight->GetViewShape();
     op::Shape inputShape = inputTensor.input->GetViewShape();
@@ -2771,13 +2770,13 @@ static bool CheckDw1x1TransToMmBase(const ConvolutionBackwardInputTensor& inputT
 // fp32输入(降精度/HF32模式除外)时容易性能劣化, 不允许转matmul;
 // Ascend960(DAV_9201/9202)放开该拦截, 后续硬件迭代在此对soc单独判断
 static bool CheckDw1x1MmFp32Dtype(const ConvolutionBackwardInputTensor& inputTensor,
-                                 const ConvolutionBackwardParams& params)
+                                  const ConvolutionBackwardParams& params)
 {
     if (l0op::IsSocVersion960()) {
         return true;
     }
-    return CalcPromoteType(inputTensor) != DataType::DT_FLOAT ||
-           params.cubeMathType == ALLOW_FP32_DOWN_PRECISION || params.cubeMathType == USE_HF32;
+    return CalcPromoteType(inputTensor) != DataType::DT_FLOAT || params.cubeMathType == ALLOW_FP32_DOWN_PRECISION ||
+           params.cubeMathType == USE_HF32;
 }
 
 // N*Co*Cin过大时ReduceSum开销显著, 超过阈值不允许转batchN matmul;
