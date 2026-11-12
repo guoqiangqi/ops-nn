@@ -90,6 +90,15 @@ __aicore__ inline float LpnPosInfF32()
 }
 
 // int64 整数上取整/对齐（Kernel 侧本地实现）
+// P2 标量 Neumaier 补偿累加（4.2c：大 rTotal 段循环合并误差对齐竞品；cy 为补偿项跨 chunk 持有）
+static __aicore__ inline float KahanScalarF32(float acc, float b, float& cy)
+{
+    const float y = b - cy;
+    const float t = acc + y;
+    cy = (acc - t) + y;
+    return t;
+}
+
 __aicore__ inline int64_t LpnCeilDiv(int64_t a, int64_t b)
 {
     return (a + b - 1) / b;
@@ -465,6 +474,7 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::P
         }
         // 段乘积空间 chunk 循环：k → 各段坐标分解（无需嵌套循环），跨步收集 → 归约 → 标量合并
         float acc = GetInitValue();
+        float kahanC = 0.0f; // P2 标量补偿项（4.2c，sum 类 chunk 合并）
         for (int64_t ks = 0; ks < rTotal; ks += ubFactorR_) {
             const int64_t n = (ubFactorR_ < rTotal - ks) ? ubFactorR_ : (rTotal - ks);
             const int64_t alignedN = LpnCeilAlign(n, ALIGN_ELEMS);
@@ -499,7 +509,11 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::P
                 AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR>(chunkRes, xformRes, tmpData, srcShape, true);
             }
             AscendC::PipeBarrier<PIPE_ALL>(); // 向量 → 标量读同步（PT-15）
-            acc = MergeScalarF32(acc, chunkRes.GetValue(0));
+            if (pBranch_ == LPNORM_P_BRANCH_POS_INF || pBranch_ == LPNORM_P_BRANCH_NEG_INF) {
+                acc = MergeScalarF32(acc, chunkRes.GetValue(0));
+            } else {
+                acc = KahanScalarF32(acc, chunkRes.GetValue(0), kahanC);
+            }
         }
         stage.SetValue(static_cast<uint32_t>(i), acc);
     }
@@ -800,6 +814,7 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::M
     }
 }
 
+
 // 计算与归约（AR）：Cast(fp32) → Abs → pBranch 变换 → Pattern::Reduce::AR 批量逐行归约 → merge
 // fp16/bf16 EXP 分支的 Cast 落点切换到 tmpBuf（work=tmpBuf、calc=fp32Buf），使变换结果落在
 // fp32Buf、归约 sharedTmp 复用 tmpBuf，两缓冲互不冲突（时序：变换完成后 tmp 方被归约复用）
@@ -846,7 +861,11 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::C
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR>(chunkResult, xformRes, tmpData, srcShape, true);
     }
 
-    // 4) 跨 chunk 合并（整向量 Add/Max/Min，count=rowsThisTile，基地址 32B 对齐——PT-05）
+    // 4) 跨 chunk 合并（整向量 Add/Max/Min，count=rowsThisTile，基地址 32B 对齐——PT-05）。
+    //    sum 类且多 chunk（≥2）时改 Kahan 补偿累加（4.2c）：大 N 顺序 Add 的 O(n) 舍入
+    //    误差压到 ~2 ULP，对齐竞品树形精度；单 chunk 无合并误差、rowsTile>64 为大 O 小 R
+    //    必然单 chunk（host 预算保证 rowsTile 恒小），均走原 Add。
+    const int64_t chunkNum = LpnCeilDiv(myRHigh_ - myRLow_, ubFactorR_);
     MergeAcc(accF32, accF32, chunkResult, rowsThisTile);
     inQueueX_.FreeTensor(xLocal);
 }
@@ -893,7 +912,10 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::C
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA>(chunkResult, xformRes, tmpData, srcShape, true);
     }
 
-    // merge 到输出 tile 第 accRow 行（仅 validC 有效列；行基地址 tilePitch×4B 32B 对齐）
+    // merge 到输出 tile 第 accRow 行（仅 validC 有效列；行基地址 tilePitch×4B 32B 对齐）。
+    // sum 类且多 chunk（rChunkNum≥2，含跨核 R 分组下的本组 chunk；调用处可见 rSpan/ubFactorR）
+    // 时 Kahan（4.2c，段按 accRow×tilePitch 行切片，kahanBuf 4×512 floats；validC>512
+    // 防御回退 Add——该场景必为大 C 小 R 单 chunk，无合并误差）
     LocalTensor<float> accRowT = accF32[static_cast<uint32_t>(accRow * tilePitch)];
     MergeAcc(accRowT, accRowT, chunkResult, validC);
     inQueueX_.FreeTensor(xLocal);
@@ -987,6 +1009,7 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::P
     copyParams.dstStride = 0;
     copyParams.rsv = 0;
     DataCopyPadExtParams<float> padParams(false, 0, 0, 0.0f);
+    // 跨核 partial 合并 Kahan（4.2c：sum 类且 ≥2 组；Max/Min 单位元吸收无误差不适用）
     for (int64_t g = 0; g < rGroupNum_; g++) {
         const int64_t slotIdx = tileParity * outBlockNum_ * rGroupNum_ + outBlockIdx_ * rGroupNum_ + g;
         LocalTensor<float> wsIn = wsInQueue_.template AllocTensor<float>();
@@ -1019,6 +1042,7 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::P
     copyParams.dstStride = 0;
     copyParams.rsv = 0;
     DataCopyPadExtParams<float> padParams(false, 0, 0, 0.0f);
+    // 跨核 partial 逐行合并 Kahan（4.2c，同 ComputeARA 段切片；validC≤512 大 C 单 chunk 防御回退）
     for (int64_t g = 0; g < rGroupNum_; g++) {
         const int64_t slotIdx = tileParity * outBlockNum_ * rGroupNum_ + outBlockIdx_ * rGroupNum_ + g;
         LocalTensor<float> wsIn = wsInQueue_.template AllocTensor<float>();

@@ -267,12 +267,19 @@ static ge::graphStatus BuildMergedSegments(gert::TilingContext* context, const g
 //   （含安全余量：迭代一实测可用上界 245644B（253952 − 系统 ~8.3KB），本式保证 kernel 分配
 //     ≤ ubAvail − 736B，恒低于该上界 ≥600B）
 static void SolveUbTilingAR(uint64_t ubSize, int64_t rSpan, int64_t typeSize, int64_t ubBlockElems, int64_t bufNum,
-    int64_t bFactor, bool isZeroBranch, bool isCrossCore, int64_t* ubR, int64_t* rowsTile)
+    int64_t bFactor, bool isZeroBranch, bool isCrossCore, int32_t pBranch, int64_t* ubR, int64_t* rowsTile)
 {
-    const int64_t ubAvail = static_cast<int64_t>(ubSize) - UB_FIXED_RESERVE - (256 * bufNum + 1024);
+    const int64_t ubAvail = static_cast<int64_t>(ubSize) - UB_FIXED_RESERVE - (256 * bufNum + 1024 + 8192); // +8KB kahanBuf（4.2c）
     const int64_t perElemBytes = bufNum * typeSize + 8 + (isZeroBranch ? 5 : 0);
     const int64_t outPerRowBytes = 8 + typeSize + (isCrossCore ? 8 : 0);
     int64_t ubRCap = (ubAvail - outPerRowBytes) / perElemBytes;
+    // sum 类分支（非 ±inf 非计数）chunk 内 Pattern 树形深度收敛（4.2c 配套）：树形舍入误差
+    // ~log2(chunk)×ULP/2，chunk=20K 时 ~0.03（L1 cross_check 比值线超限实测）；cap 1024 后
+    // log2=10 层 ≈0.008，与竞品分块树形同级。±inf/计数无累加舍入不受影响；性能代价为
+    // 大 R 场景 MTE 搬运块变小（后续可两级树形恢复，DESIGN §9.1 债务 D4）。
+    if (!isZeroBranch && pBranch != LPNORM_P_BRANCH_POS_INF && pBranch != LPNORM_P_BRANCH_NEG_INF) {
+        ubRCap = std::min<int64_t>(ubRCap, 1024);
+    }
     if (ubRCap < 1) {
         ubRCap = 1; // 防御（正常 UB 容量远大于单块）
     }
@@ -304,7 +311,7 @@ static void SolveUbTilingARA(uint64_t ubSize, int64_t rSpan, int64_t cLength, in
     int64_t bufNum, int64_t bFactor, bool isZeroBranch, bool isCrossCore, int64_t* rChunk, int64_t* bTile,
     int64_t* ubFactorC, int64_t* rAlignedCols)
 {
-    const int64_t ubAvail = static_cast<int64_t>(ubSize) - UB_FIXED_RESERVE - (256 * bufNum + 1024);
+    const int64_t ubAvail = static_cast<int64_t>(ubSize) - UB_FIXED_RESERVE - (256 * bufNum + 1024 + 8192); // +8KB kahanBuf（4.2c）
     const int64_t localUbFactorC = std::min(ARA_C_TILE_MAX, cLength);
     const int64_t localAlignedCols = CeilAlign(localUbFactorC, ubBlockElems);
     const int64_t perElemBytes = bufNum * typeSize + 8 + (isZeroBranch ? 5 : 0);
@@ -425,7 +432,7 @@ static ge::graphStatus LpNormReduceV2TilingFunc(gert::TilingContext* context)
         // 输出全 0（spec boundary）。bLength 展平为 O=oTotal（线性输出元素数，覆盖 P1/P2 形态）
         int64_t solveR = 1; // dummy R：仅保证缓冲区有界
         int64_t solveB = 1;
-        SolveUbTilingAR(ubSize, solveR, typeSize, ubBlockElems, 1, ms.oTotal, false, false, &solveR, &solveB);
+        SolveUbTilingAR(ubSize, solveR, typeSize, ubBlockElems, 1, ms.oTotal, false, false, pBranch, &solveR, &solveB);
         tiling->segNum = 1; // 快速路径按 AR 置零口径（kernel segNum≥2 才走 P2）
         tiling->bLength = ms.oTotal;
         tiling->rLength = 0; // 归约空集语义（kernel 置零路径不读 rLength，字段口径统一）
@@ -528,7 +535,7 @@ static ge::graphStatus LpNormReduceV2TilingFunc(gert::TilingContext* context)
         if (layout == 0) {
             int64_t ubR1 = 1;
             int64_t rowsTile1 = 1;
-            SolveUbTilingAR(ubSize, rSpan, typeSize, ubBlockElems, 1, bFactor, isZeroBranch, crossCore,
+            SolveUbTilingAR(ubSize, rSpan, typeSize, ubBlockElems, 1, bFactor, isZeroBranch, crossCore, pBranch,
                 &ubR1, &rowsTile1);
             estChunks = CeilDiv(bFactor, rowsTile1) * CeilDiv(rSpan, ubR1);
         } else {
@@ -545,7 +552,7 @@ static ge::graphStatus LpNormReduceV2TilingFunc(gert::TilingContext* context)
 
         // 第二遍：按最终 bufNum 求解 tile 参数
         if (layout == 0) {
-            SolveUbTilingAR(ubSize, rSpan, typeSize, ubBlockElems, bufNum, bFactor, isZeroBranch, crossCore,
+            SolveUbTilingAR(ubSize, rSpan, typeSize, ubBlockElems, bufNum, bFactor, isZeroBranch, crossCore, pBranch,
                 &ubFactorR, &rowsTile);
             bTile = 1;
             ubFactorC = 1;
