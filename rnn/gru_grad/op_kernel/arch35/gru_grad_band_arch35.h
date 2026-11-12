@@ -98,8 +98,20 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
         if (mCnt > 0) {
             this->ConsumePrefetchSwaps();
             // 带 0: gemmRes M2 + 折叠 VF（与 AIC 带1 GEMM 重叠窗口）
-            CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H, mCnt, hAb, hAb, this->H - hAb);
+            // hAbP: gemmRes staging 行距 32B 对齐(hAb≠align8 时奇数行 LoadAlign 错位
+            // → AICORE EXCEPTION 507015, T100B64 实证); VF 宽度参数同步取 hAbP,
+            // pad 通道闭环 garbage 不入有效 lanes(全 elementwise, 无跨拍归约)。
+            const int64_t hAbP = ((hAb + 7) / 8) * 8;
+            CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H, mCnt, hAb, hAbP, this->H - hAb);
             SyncM2toV();
+            // 首带迭代(tIdx=T-2)的 dhFromH(T-1) 位置按首步路径分派:
+            //   merged 首步(hAlign8) → dhFromHInHp_=true, 经换出在 ubGate;
+            //   generic 首步(hA≠H)   → dhFromHInHp_=false, 留于 ubDHPrevFromH(hA 距)。
+            // 读/写同缓冲(后者 _hpSave 亦为 ubDHPrevFromH)按 chunk 先读后写, V 管内序安全。
+            __ubuf__ float* dhfhIn =
+                (tIdx == this->T - 2 && !this->dhFromHInHp_)
+                    ? (__ubuf__ float*)this->ubDHPrevFromH.GetPhyAddr()
+                    : (__ubuf__ float*)this->ubGate.GetPhyAddr();
             asc_vf_call<GateGradsBandVF<float>>(
                 (__ubuf__ float*)this->ubTmp.GetPhyAddr(),         // dGi staging 全宽
                 (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),        // dGh staging 全宽
@@ -107,13 +119,13 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
                 (__ubuf__ float*)this->ubDHPrevFromH.GetPhyAddr(), // hp 保留带写
                 (__ubuf__ float*)this->ubTmp3.GetPhyAddr(),        // gemmRes 带紧凑
                 (__ubuf__ float*)this->ubNDy.GetPhyAddr(),         // dy(t) 带
-                (__ubuf__ float*)this->ubGate.GetPhyAddr(),        // dhFromH(t+1) 带（换出缓冲）
+                dhfhIn,                                            // dhFromH(t+1) 带
                 (__ubuf__ float*)this->ubUpdate.GetPhyAddr(),      // z
                 (__ubuf__ float*)this->ubNew.GetPhyAddr(),         // n
                 (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),       // hp(t)
                 (__ubuf__ float*)this->ubHN.GetPhyAddr(),          // hn
                 (__ubuf__ float*)this->ubReset.GetPhyAddr(),       // r
-                static_cast<uint32_t>(mCnt), static_cast<uint32_t>(hA), static_cast<uint32_t>(hAb), 0, vfVL);
+                static_cast<uint32_t>(mCnt), static_cast<uint32_t>(hA), static_cast<uint32_t>(hAbP), 0, vfVL);
             SyncVtoM2(); // 带0 VF 的 ubTmp3 读 → 带1 M2 写 WAR（V→M2 定向）
         }
         if (!singleBand) ggsync::VecWaitCubeBand1(); // B1——末带 Fixpipe 落地（早于 C2V）; 单带时无带1
@@ -161,6 +173,9 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     ggsync::VecWaitCubeBand();
     if (!singleBand) ggsync::VecWaitCubeBand1(); // 单带时无带1
     ggsync::VecWaitCube();
+    // 带 VF 的 dhFromH(0) 落 ubHPrev(dhfhOut)——epilogue Accumulate 的缓冲选择
+    // 须按带路径覆盖(首步 generic 留下的 dhFromHInHp_=false 指向 ubDHPrevFromH 已过期)
+    this->dhFromHInHp_ = true;
     this->AccumulateDhPrev(0);
     this->VecProcessFinalize();
 }

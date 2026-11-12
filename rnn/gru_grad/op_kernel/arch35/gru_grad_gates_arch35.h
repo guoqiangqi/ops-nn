@@ -341,7 +341,8 @@ __aicore__ inline void GruGradKernel<DTYPE>::PrefetchFallback(int64_t tIdx, bool
     // hp(t-1) 同窗预取至 ubGate（合并路径域——ubGate 的 1.0 常量仅逐门
     // 遗留路径消费, 其 ComputeDINew 入口自重填）。hp 源与 ReadHPrev 同构:
     // nextT==0 → initHGm, 否则 outputHGm[prevIdx(nextT)]。
-    if (this->hAlign8Ok_) {
+    if (this->hAlign8Ok_ || this->bandPath_) { // 带路径消费换出 hp(ConsumePrefetchSwaps),
+        // hA≠H 带域(H=20/43)同样需要——原门仅覆盖 merged 域(hAlign8Ok_)
         const int64_t nextT = tIdx - 1;
         if (nextT == 0) {
             CopyInRow(this->inputGm.initHGm, this->ubGate, mStart * this->H, mCnt, this->H, hAlignedFull, 0);
