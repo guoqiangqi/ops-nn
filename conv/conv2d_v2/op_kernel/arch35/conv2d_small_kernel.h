@@ -220,6 +220,17 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 {
     tiling_ = &tiling;
 
+    // HF32 mode: set before any compute. 按tiling的hf32Enable显式使能/清零,
+    // 与Conv2dBase/depthwise_simplify路径保持一致; 不显式清零时控制寄存器位会
+    // 残留上一次kernel的值, 导致本kernel的L0A/L0B取数是否做HF32舍入不可复现.
+    if (tiling.hf32Enable) {
+        SetHF32Mode(tiling.hf32Enable);
+        SetHF32TransMode(tiling.hf32TransMode);
+    } else {
+        SetHF32Mode(0);
+        SetHF32TransMode(0);
+    }
+
     uint32_t blockIdx = GetBlockIdx();
     if constexpr (IsHwMode) {
         uint32_t totalBlocks = tiling_->batchDim * tiling_->nDim * tiling_->hoDim * tiling_->woDim;
