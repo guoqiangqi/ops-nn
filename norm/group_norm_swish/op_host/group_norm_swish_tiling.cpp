@@ -272,9 +272,7 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     const float* epsilon = attrs->GetAttrPointer<float>(ATTR_IDX_EPSILON);
     OP_CHECK_NULL_WITH_CONTEXT(context, epsilon);
-    // The aclnn api takes eps as a double while the attr is stored as Float: a negative underflow (e.g. -1e-50)
-    // narrows to -0.0f, which "< 0" cannot catch, so std::signbit is used to reject negative zero as well.
-    OP_CHECK_IF(!std::isfinite(*epsilon) || std::signbit(*epsilon),
+    OP_CHECK_IF(!std::isfinite(*epsilon) || *epsilon < 0.0f,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "eps", std::to_string(*epsilon),
                                                       "eps must be a finite value and not less than 0."),
                 return ge::GRAPH_FAILED);

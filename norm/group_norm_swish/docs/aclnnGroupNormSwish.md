@@ -155,7 +155,7 @@ aclnnStatus aclnnGroupNormSwish(
        <td>eps（double）</td>
        <td>输入</td>
        <td>防止产生除0的偏移，yOut和rstdOut计算公式中的eps值。</td>
-       <td>建议值1e-5。转换为float后需为有限值且不小于0（负零视为非法）。</td>
+       <td>建议值1e-5。转换为float后需为有限值且不小于0，允许正零和负零。</td>
        <td>-</td>
        <td>-</td>
        <td>-</td>
@@ -286,7 +286,7 @@ aclnnStatus aclnnGroupNormSwish(
       <td>numGroups小于或等于0。</td>
     </tr>
     <tr>
-      <td>eps转换为float后为非有限值（NaN或Inf）或小于0（含负零，负数double下溢转float后即为-0.0）。</td>
+      <td>eps转换为float后为非有限值（NaN或Inf）或小于0。</td>
     </tr>
     <tr>
       <td>activateSwish为true时，swishScale转换为float后为非有限值（NaN或Inf）。</td>

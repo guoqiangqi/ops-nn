@@ -1594,10 +1594,9 @@ TEST_F(GroupNormSwishTiling, group_norm_swish_tiling_eps_invalid_failed)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // eps 为 NaN/Inf/负数/负零时，tiling 必须返回失败(issue cann/ops-nn#8559)
-    // 负零用例覆盖负数 double 下溢场景：aclnn 接口 eps 为 double，attr 存 Float，-1e-50 收窄后即为 -0.0f
+    // eps 为 NaN/Inf/负数时，tiling 必须返回失败(issue cann/ops-nn#8559)
     const std::vector<float> invalidEpsList = {std::numeric_limits<float>::quiet_NaN(),
-                                               std::numeric_limits<float>::infinity(), -1.0f, -0.0f};
+                                               std::numeric_limits<float>::infinity(), -1.0f};
     for (const float eps : invalidEpsList) {
         uint32_t N = 1024;
         uint32_t C = 32;
@@ -1649,8 +1648,8 @@ TEST_F(GroupNormSwishTiling, group_norm_swish_tiling_eps_invalid_failed)
         EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED) << "invalid eps: " << eps;
     }
 
-    // eps 为合法零值 +0.0f 时，tiling 仍应成功(issue cann/ops-nn#8559)
-    {
+    // eps 为正零或负零时，tiling 仍应成功(issue cann/ops-nn#8559)
+    for (const float eps : {0.0f, -0.0f}) {
         uint32_t N = 1024;
         uint32_t C = 32;
         uint32_t H = 1;
@@ -1683,7 +1682,7 @@ TEST_F(GroupNormSwishTiling, group_norm_swish_tiling_eps_invalid_failed)
                           .NodeAttrs({
                               {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(G)},
                               {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                              {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.0f)},
+                              {"eps", Ops::NN::AnyValue::CreateFrom<float>(eps)},
                               {"activate_swish", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                               {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
                           })
@@ -1698,7 +1697,7 @@ TEST_F(GroupNormSwishTiling, group_norm_swish_tiling_eps_invalid_failed)
         tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
         tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS) << "valid eps: 0.0f";
+        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS) << "valid eps: " << eps;
     }
 }
 
