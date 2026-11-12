@@ -14,10 +14,9 @@
  */
 
 #include "adaptive_sliding_window_mx_basic_api_tiling.h"
-#include "mx_l1_three_buffer_plan.h"
-#include "mx_l0_tile_plan.h"
 
 #include <algorithm>
+#include <limits>
 
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
@@ -277,6 +276,83 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
         SetWithoutBatchTilingData();
     }
     return ge::GRAPH_SUCCESS;
+}
+
+// Native FP8, FP32 accumulation. No case-shape whitelist; capacities come from platform info.
+AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL0TilePlan(
+    uint64_t baseM, uint64_t baseN, uint64_t kL1,
+    uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes,
+    bool transA, bool transB)
+{
+    constexpr uint64_t K_ALIGN = 64;
+    constexpr uint64_t MAX_TILE_DIM = std::numeric_limits<uint16_t>::max();
+    constexpr uint64_t MIN_K_WINDOW = 256;
+    if (baseM == 0 || baseN == 0 || kL1 == 0 || kL1 % K_ALIGN != 0 ||
+        baseM > MAX_TILE_DIM || baseN > MAX_TILE_DIM || baseM * baseN * sizeof(float) > l0cBytes) {
+        return {};
+    }
+    const uint64_t mAlign = transA ? 32 : 16;
+    const uint64_t nAlign = transB ? 16 : 32;
+    // Prefer no split, then split N, then split M.
+    const uint64_t splitFactors[][2] = {{1, 1}, {1, 2}, {2, 1}};
+    for (const auto& split : splitFactors) {
+        if (baseM % split[0] != 0 || baseN % split[1] != 0) {
+            continue;
+        }
+        const uint64_t m = baseM / split[0];
+        const uint64_t n = baseN / split[1];
+        if (m % mAlign != 0 || n % nAlign != 0 || m * n * sizeof(float) > l0cBytes / 2) {
+            continue;
+        }
+        uint64_t k = std::min({l0aBytes / (2 * m), l0bBytes / (2 * n), std::max(K_ALIGN, kL1 / 2)});
+        k = k / K_ALIGN * K_ALIGN;
+        while (k != 0 && kL1 % k != 0) {
+            k -= K_ALIGN;
+        }
+        // Avoid excessively small compute K; this is a performance threshold.
+        if (k && k <= MAX_TILE_DIM && k >= std::min(kL1, MIN_K_WINDOW) / 2) {
+            return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
+        }
+    }
+    return {};
+}
+
+// Native MXFP8 only. Keep the existing half-L1 layout and scale double buffering.
+// Capacity calculation only; on failure scaleKL1 is unchanged. Candidate selection belongs to Host.
+bool AdaptiveSlidingWindowMXBasicAPITiling::TryComputeMxThreeBufferScaleKL1(
+    uint64_t l1Bytes, uint64_t baseM, uint64_t baseN, uint64_t kL1, uint64_t k, uint64_t& scaleKL1)
+{
+    constexpr uint64_t ALIGN_K = 64;
+    constexpr uint64_t SCALE_PAIR_BYTES = 2;
+    // Limit repeated scale loads; short K may use fewer than four blocks.
+    constexpr uint64_t MIN_SCALE_BLOCKS = 4;
+    if (baseM == 0 || baseN == 0 || k == 0 || kL1 == 0 || kL1 % ALIGN_K != 0 ||
+        baseM > l1Bytes || baseN > l1Bytes || l1Bytes > std::numeric_limits<uint32_t>::max()) {
+        return false;
+    }
+    const uint64_t outer = baseM + baseN;
+    // Division before multiplication also prevents overflow for invalid candidates.
+    if (kL1 >= l1Bytes / outer) {
+        return false;
+    }
+    const uint64_t abBytes = outer * kL1;
+    const uint64_t halfL1 = l1Bytes / 2;
+    if (abBytes >= halfL1 || abBytes >= l1Bytes / 3) {
+        return false;
+    }
+    // End of the existing layout is max(L/2, 2D+S) + D+S.
+    const uint64_t maxScaleBytes = std::min((l1Bytes - 3 * abBytes) / 2, halfL1 - abBytes);
+    const uint64_t maxScaleBlocks = (maxScaleBytes / (outer * SCALE_PAIR_BYTES) * ALIGN_K) / kL1;
+    const uint64_t kBlocks = k / kL1 + (k % kL1 != 0);
+    if (maxScaleBlocks < std::min(MIN_SCALE_BLOCKS, kBlocks)) {
+        return false;
+    }
+    const uint64_t selectedScaleKL1 = std::min(kBlocks, maxScaleBlocks) * kL1;
+    if (selectedScaleKL1 > std::numeric_limits<uint32_t>::max()) {
+        return false;
+    }
+    scaleKL1 = selectedScaleKL1;
+    return true;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum()
@@ -727,7 +803,9 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
         withoutBatchTilingData_.madM = plan.madM;
         withoutBatchTilingData_.madN = plan.madN;
         withoutBatchTilingData_.madK = plan.madK;
-        if (plan.madM != 0) { withoutBatchTilingData_.dbL0C = 2; }
+        if (plan.madM != 0) {
+            withoutBatchTilingData_.dbL0C = 2;
+        }
     }
 }
 

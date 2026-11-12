@@ -9,18 +9,30 @@
  */
 
 #include <gtest/gtest.h>
-#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/mx_l1_three_buffer_plan.h"
+#include <algorithm>
+#include <cstdint>
+
+#define private public
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
+#undef private
+
+namespace {
+using MxTiling = optiling::AdaptiveSlidingWindowMXBasicAPITiling;
+} // namespace
 
 TEST(MxL1ThreeBufferPlan, CoversShortKAndPreservesFallback)
 {
-    uint64_t window = 777;
-    EXPECT_TRUE(optiling::TryComputeMxThreeBufferScaleKL1(524288, 128, 256, 256, 513, window));
+    uint64_t window = 6144;
+    EXPECT_TRUE(MxTiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 256, 6144, window));
+    EXPECT_EQ(window, 4096UL);
+    window = 777;
+    EXPECT_TRUE(MxTiling::TryComputeMxThreeBufferScaleKL1(524288, 128, 256, 256, 513, window));
     EXPECT_EQ(window, 768UL);
     window = 777;
-    EXPECT_FALSE(optiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 512, 7168, window));
+    EXPECT_FALSE(MxTiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 512, 7168, window));
     EXPECT_EQ(window, 777UL);
-    EXPECT_FALSE(optiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 0, 7168, window));
-    EXPECT_FALSE(optiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 255, 7168, window));
+    EXPECT_FALSE(MxTiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 0, 7168, window));
+    EXPECT_FALSE(MxTiling::TryComputeMxThreeBufferScaleKL1(524288, 256, 256, 255, 7168, window));
     EXPECT_EQ(window, 777UL);
 }
 
@@ -42,7 +54,7 @@ TEST(MxL1ThreeBufferPlan, MatchesIndependentAddressEnumeration)
                             }
                         }
                         uint64_t window = 777;
-                        const bool selected = optiling::TryComputeMxThreeBufferScaleKL1(l1, m, n, kl1, k, window);
+                        const bool selected = MxTiling::TryComputeMxThreeBufferScaleKL1(l1, m, n, kl1, k, window);
                         EXPECT_EQ(selected, expected != 0) << l1 << "/" << m << "/" << n << "/" << kl1 << "/" << k;
                         EXPECT_EQ(window, expected != 0 ? expected : 777UL);
                     }

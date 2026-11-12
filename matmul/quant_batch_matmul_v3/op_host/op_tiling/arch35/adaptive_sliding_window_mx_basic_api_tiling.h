@@ -49,6 +49,18 @@ private:
         uint32_t l1BufferNum;
     };
 
+    struct MxL0TilePlan {
+        uint32_t madM = 0;
+        uint32_t madN = 0;
+        uint32_t madK = 0;
+    };
+
+    static MxL0TilePlan SelectMxL0TilePlan(uint64_t baseM, uint64_t baseN, uint64_t kL1,
+                                         uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes,
+                                         bool transA, bool transB);
+    static bool TryComputeMxThreeBufferScaleKL1(uint64_t l1Bytes, uint64_t baseM, uint64_t baseN,
+                                              uint64_t kL1, uint64_t k, uint64_t& scaleKL1);
+
     void CalculateNBufferNum();
     uint64_t DeriveScaleKL1(uint32_t& scaleFactorA, uint64_t stepKa, uint32_t& scaleFactorB, uint64_t stepKb,
                             uint64_t baseK) const;

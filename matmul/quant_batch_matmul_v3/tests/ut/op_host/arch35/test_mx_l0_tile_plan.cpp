@@ -9,38 +9,80 @@
  */
 
 #include <gtest/gtest.h>
-#include <cstddef>
+#include <algorithm>
+#include <cstdint>
 
-#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/mx_l0_tile_plan.h"
-#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/mx_l1_three_buffer_plan.h"
-TEST(MxL0TilePlan, SelectsMOrNAndRespectsResources) {
-    using optiling::SelectMxL0TilePlan;
-    auto choose=[](unsigned m,unsigned n,unsigned k,bool ta=false,bool tb=true) {
-        return SelectMxL0TilePlan(m,n,k,65536,65536,262144,ta,tb);
+#define private public
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
+#undef private
+
+namespace {
+using MxTiling = optiling::AdaptiveSlidingWindowMXBasicAPITiling;
+constexpr uint64_t L0_AB_BYTES = 65536;
+constexpr uint64_t L0_C_BYTES = 262144;
+} // namespace
+
+TEST(MxL0TilePlan, SelectsMOrNAndPreservesFallback)
+{
+    const auto choose = [](uint64_t m, uint64_t n, uint64_t k) {
+        return MxTiling::SelectMxL0TilePlan(m, n, k, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, false, true);
     };
-    auto p=choose(128,128,256); ASSERT_TRUE(p.madM==128 && p.madN==128 && p.madK==128);
-    p=choose(256,256,256); ASSERT_TRUE(p.madM==256 && p.madN==128 && p.madK==128);
-    p=choose(256,144,256); ASSERT_TRUE(p.madM==128 && p.madN==144 && p.madK==128);
-    p=choose(256,256,64); ASSERT_TRUE(p.madK==64);
-    ASSERT_TRUE(choose(0,128,256).madM==0);
-    ASSERT_TRUE(choose(512,512,256).madM==0);
-    ASSERT_TRUE(choose(256,256,63).madM==0);
-    ASSERT_TRUE(SelectMxL0TilePlan(256,256,256,1024,1024,262144,false,true).madM==0);
-    unsigned count=0,splitM=0,splitN=0;
-    for(bool ta:{false,true}) for(bool tb:{false,true})
-    for(unsigned m=16;m<=512;m+=16) for(unsigned n=16;n<=512;n+=16)
-    for(unsigned k:{64,128,192,256,384,512,768,1024}) {
-        p=choose(m,n,k,ta,tb); if(!p.madM) {ASSERT_TRUE(!p.madN && !p.madK);continue;}
-        ++count; splitM+=p.madM<m; splitN+=p.madN<n;
-        ASSERT_TRUE(m%p.madM==0 && n%p.madN==0 && k%p.madK==0);
-        ASSERT_TRUE((m/p.madM)*(n/p.madN)<=2);
-        ASSERT_TRUE(p.madM*p.madN*4<=131072);
-        ASSERT_TRUE(p.madM*p.madK<=32768 && p.madN*p.madK<=32768);
-        ASSERT_TRUE(p.madM%(ta?32:16)==0 && p.madN%(tb?16:32)==0);
-        ASSERT_TRUE(p.madK%64==0);
-    }
-    uint64_t sk=6144;
-    ASSERT_TRUE(optiling::TryComputeMxThreeBufferScaleKL1(524288,256,256,256,6144,sk) && sk==4096);
-    ASSERT_TRUE(count>0 && splitM>0 && splitN>0);
+    auto plan = choose(128, 128, 256);
+    EXPECT_EQ(plan.madM, 128U);
+    EXPECT_EQ(plan.madN, 128U);
+    EXPECT_EQ(plan.madK, 128U);
+    plan = choose(256, 256, 256);
+    EXPECT_EQ(plan.madM, 256U);
+    EXPECT_EQ(plan.madN, 128U);
+    EXPECT_EQ(plan.madK, 128U);
+    plan = choose(256, 144, 256);
+    EXPECT_EQ(plan.madM, 128U);
+    EXPECT_EQ(plan.madN, 144U);
+    EXPECT_EQ(plan.madK, 128U);
+    EXPECT_EQ(choose(256, 256, 64).madK, 64U);
+    EXPECT_EQ(choose(0, 128, 256).madM, 0U);
+    EXPECT_EQ(choose(512, 512, 256).madM, 0U);
+    EXPECT_EQ(choose(256, 256, 63).madM, 0U);
+    EXPECT_EQ(MxTiling::SelectMxL0TilePlan(256, 256, 256, 1024, 1024, L0_C_BYTES, false, true).madM, 0U);
+}
 
+TEST(MxL0TilePlan, RespectsResourcesAndAlignment)
+{
+    uint32_t selectedCount = 0;
+    uint32_t splitMCount = 0;
+    uint32_t splitNCount = 0;
+    const bool transposePairs[][2] = {{false, false}, {false, true}, {true, false}, {true, true}};
+    for (const auto& transpose : transposePairs) {
+        for (uint64_t m = 16; m <= 512; m += 16) {
+            for (uint64_t n = 16; n <= 512; n += 16) {
+                for (uint64_t k : {64UL, 128UL, 192UL, 256UL, 384UL, 512UL, 768UL, 1024UL}) {
+                    const auto plan = MxTiling::SelectMxL0TilePlan(
+                        m, n, k, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, transpose[0], transpose[1]);
+                    if (plan.madM == 0) {
+                        EXPECT_EQ(plan.madN, 0U);
+                        EXPECT_EQ(plan.madK, 0U);
+                        continue;
+                    }
+                    ASSERT_NE(plan.madN, 0U);
+                    ASSERT_NE(plan.madK, 0U);
+                    ++selectedCount;
+                    splitMCount += plan.madM < m;
+                    splitNCount += plan.madN < n;
+                    EXPECT_EQ(m % plan.madM, 0UL);
+                    EXPECT_EQ(n % plan.madN, 0UL);
+                    EXPECT_EQ(k % plan.madK, 0UL);
+                    EXPECT_LE((m / plan.madM) * (n / plan.madN), 2UL);
+                    EXPECT_LE(plan.madM * plan.madN * sizeof(float), L0_C_BYTES / 2);
+                    EXPECT_LE(plan.madM * plan.madK, L0_AB_BYTES / 2);
+                    EXPECT_LE(plan.madN * plan.madK, L0_AB_BYTES / 2);
+                    EXPECT_EQ(plan.madM % (transpose[0] ? 32 : 16), 0U);
+                    EXPECT_EQ(plan.madN % (transpose[1] ? 16 : 32), 0U);
+                    EXPECT_EQ(plan.madK % 64, 0U);
+                }
+            }
+        }
+    }
+    EXPECT_GT(selectedCount, 0U);
+    EXPECT_GT(splitMCount, 0U);
+    EXPECT_GT(splitNCount, 0U);
 }
