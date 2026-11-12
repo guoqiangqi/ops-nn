@@ -18,6 +18,11 @@
 #include "conv3d_dx_block_base.h"
 #include "../../../inc/macro.h"
 
+// 与 conv3d_bp_func_arch35.h 保持一致：P1-2 kernel 侧能力（B1 驻留 / LOOP_NMD auto）默认编译期关闭。
+#ifndef CONV3D_DX_P12_KERNEL_ENABLE
+#define CONV3D_DX_P12_KERNEL_ENABLE 0
+#endif
+
 namespace AscendC {
 constexpr uint8_t LOOP_DNM = 1;
 constexpr uint8_t LOOP_DMN = 2;
@@ -216,10 +221,14 @@ protected:
         const auto* tiling = this->tiling_;
         // P1-2c：reserved[1] 为任务序开关（0=auto, 1=强制 LOOP_NMD, 2=legacy 四分支）
         const uint8_t ov = tiling->reserved[1];
+#if CONV3D_DX_P12_KERNEL_ENABLE
         if (ov == 1) {
             this->loopDirect_ = LOOP_NMD;
             return;
         }
+#else
+        (void)ov;
+#endif
         // 1.Kernel>1时右矩阵格式转换Bound,有效带宽不到1T,先沿着N走位;Kerenel=1沿着窄的方向走位
         // 2.M方向尽可能按照滑窗叠加的方向来分基本块，优先复用D的滑窗OverLap, 其次时H滑窗在L1边界的叠加
         if (tiling->dk > 1) {
@@ -234,10 +243,12 @@ protected:
         // auto：同波次共享 B 的条件（group==1 是 L2 收益成立的前提）。
         // 必须仅在 P1-2 真正启用（singleCoreDin>1 且 B1 单缓冲）时才改任务序；否则 legacy 形状
         // 保持基线任务序，未启用优化的路径零行为差异。
+#if CONV3D_DX_P12_KERNEL_ENABLE
         if (ov == 0 && tiling->singleCoreDin > 1 && tiling->bl1Pbuffer == 1 && tiling->group == 1 &&
             this->nCnt_ > 1 && this->mCnt_ * this->dinCnt_ >= static_cast<uint64_t>(GetBlockNum())) {
             this->loopDirect_ = LOOP_NMD;
         }
+#endif
     }
 
     __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx)
@@ -287,6 +298,7 @@ protected:
             this->nCoreIdx_ = basicBlockIdx / this->mCnt_;
             basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
             this->mCoreIdx_ = basicBlockIdx;
+#if CONV3D_DX_P12_KERNEL_ENABLE
         } else if (this->loopDirect_ == LOOP_NMD) {
             // n 最外、din 次、m 最快
             const uint64_t dmCnt = this->dinCnt_ * this->mCnt_;
@@ -299,6 +311,7 @@ protected:
                 this->dCoreIdx_ = 0;
             }
             this->mCoreIdx_ = basicBlockIdx;
+#endif
         }
     }
 
@@ -387,6 +400,7 @@ protected:
         this->fullLoadBiasFlag_ = false;
     }
 
+#if CONV3D_DX_P12_KERNEL_ENABLE
     // P1-2b：按 (batch, group, n) 计算 B1 身份，用于跨基本块驻留门控
     __aicore__ inline void PrepareB1Residency()
     {
@@ -402,6 +416,7 @@ protected:
                  this->nCoreIdx_);
         }
     }
+#endif
 
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum)
     {
@@ -414,16 +429,24 @@ protected:
         uint64_t begin = blockIdx;
         uint64_t end = blockIdx + this->calRound_ * blockNum;
         uint64_t step = blockNum;
+#if CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
         // P1-3c：balanceMode(reserved[2])==1 时改走 coreBegin[] 连续区间，仅重写 begin/end/step。
-        // 循环体只有一份且直接内联在循环内（与基线结构一致），未启用优化路径无函数调用/I-cache 代价。
+        // coreBegin 不常驻 tiling data：host 在 balanceMode 时把它追加到 raw tiling buffer 尾部，
+        // tiling->coreBeginOffset 给出偏移。循环体只有一份且直接内联，未启用路径无额外函数/I-cache 代价。
         if (unlikely(tiling->reserved[2] == 1)) {
-            if (unlikely(blockIdx + 1 >= CORE_BEGIN_CAP)) {
+            const uint32_t coreBeginOffset = tiling->coreBeginOffset;
+            if (unlikely(blockIdx + 1 >= CORE_BEGIN_CAP) || unlikely(coreBeginOffset == 0) ||
+                unlikely(this->rawTilingPtr_ == nullptr)) {
                 return;
             }
-            begin = static_cast<uint64_t>(tiling->coreBegin[blockIdx]);
-            end = static_cast<uint64_t>(tiling->coreBegin[blockIdx + 1]);
+            const __gm__ uint8_t* coreBeginGm = this->rawTilingPtr_ + coreBeginOffset;
+            begin = static_cast<uint64_t>(
+                *reinterpret_cast<const __gm__ uint32_t*>(coreBeginGm + blockIdx * sizeof(uint32_t)));
+            end = static_cast<uint64_t>(
+                *reinterpret_cast<const __gm__ uint32_t*>(coreBeginGm + (blockIdx + 1) * sizeof(uint32_t)));
             step = 1;
         }
+#endif
         bool waitVecTrans = true;
         for (uint64_t basicIdx = begin; basicIdx < end; basicIdx += step) {
             const bool waitNow = waitVecTrans; // 对应基线 j==0
@@ -445,9 +468,11 @@ protected:
                     }
                 }
             }
+#if CONV3D_DX_P12_KERNEL_ENABLE
             if (unlikely(this->singleShapeDin_ > 1)) {
                 this->PrepareB1Residency(); // 未启用 din 合并时 p12ResidentActive_ 恒为 0（Init 已置 0）
             }
+#endif
             this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
             this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
             this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * singleCoreM,

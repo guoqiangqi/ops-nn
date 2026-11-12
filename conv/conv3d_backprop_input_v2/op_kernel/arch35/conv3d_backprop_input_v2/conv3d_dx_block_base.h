@@ -15,6 +15,14 @@
 #ifndef CONV3D_DX_BLOCK_BASE_H
 #define CONV3D_DX_BLOCK_BASE_H
 
+// P1-3c balanceMode（LPT 连续分段）kernel 侧能力开关（保留代码，默认关闭）。
+// 4.1b 定向实测未能在 101 路径上构造出 balanceMode=1（LPT max/avg 无法越过 1% 死区），
+// 其 kernel 侧 coreBegin 分支与 raw tiling 指针只会抬高未启用路径的固定开销，默认编译期关闭。
+// 置 1 可恢复 coreBegin 连续分段执行（host 侧仍会按 balanceMode 生成并追加 coreBegin）。
+#ifndef CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
+#define CONV3D_DX_P13_BALANCE_KERNEL_ENABLE 0
+#endif
+
 #include "conv3d_bp_input.h"
 #include "basic_api/kernel_basic_intf.h"
 #include "kernel_type.h"
@@ -135,7 +143,21 @@ protected:
 #endif
 
     const Conv3DBackpropInputArch35TilingData* tiling_;
+#if CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
+    // P1-3c：raw tiling buffer 指针。coreBegin 表不常驻 tiling data，仅 balanceMode=1 时由 host
+    // 追加到常驻结构之后，kernel 按 tiling->coreBeginOffset 从这里读取。
+    GM_ADDR rawTilingPtr_ = nullptr;
 
+public:
+    __aicore__ inline void SetRawTilingPtr(GM_ADDR ptr) { rawTilingPtr_ = ptr; }
+
+protected:
+#else
+public:
+    __aicore__ inline void SetRawTilingPtr(GM_ADDR) {}
+
+protected:
+#endif
     __aicore__ inline void InitBlockStride()
     {
         const auto* tiling = tiling_;
