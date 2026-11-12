@@ -168,7 +168,8 @@ public:
         if (curBlockIdx >= realBlockNum) {
             return;
         }
-        blockMmadOp.Init(problemShape_, blockInfo, tailK, params.schParams.tilingData->baseK, loopK, hasBias_);
+        blockMmadOp.Init(problemShape_, blockInfo, tailK, params.schParams.tilingData->baseK, loopK, hasBias_,
+                         params.schParams.tilingData->mr, params.schParams.tilingData->ns);
         int64_t tileNum = bs.GetTileNum();
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             int64_t tileIdxN = tileIdx % nTileNum;

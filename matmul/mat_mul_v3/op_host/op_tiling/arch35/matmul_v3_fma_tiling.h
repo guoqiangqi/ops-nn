@@ -27,23 +27,33 @@ public:
 protected:
     bool IsCapable() override;
 
-    void CalcBasicBlock();
-
     ge::graphStatus DoOpTiling() override;
 
     uint64_t GetTilingKey() const override;
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
+    ge::graphStatus GetTilingDataProcess(MatMulFmaTilingData& tilingData) const override;
+
+    // baseM求解: min(UB上限, 分满核上限)后落8网格(transA的A tile行距%8为硬约束, 8同时覆盖MR=4/8对齐)
+    uint64_t CalcBaseM(uint64_t m, uint64_t n) const;
+
 private:
-    static constexpr uint64_t BASE = 64;
-    // baseN固定为内核NR=2寄存器分块行宽(2倍regbase宽度64)
-    static constexpr uint64_t FMA_BASE_N = 128;
-    // 宽n路径baseN(4倍regbase宽度): MR=4 x NS动态, 仅NN/TN布局且N>128时选用
-    static constexpr uint64_t FMA_BASE_N_WIDE = 256;
-    // 宽n路径baseM上限(UB预算: A乒乓+B乒乓+C乒乓+Out+bias <= 248KB)
-    static constexpr uint64_t FMA_BASE_M_WIDE = 32;
-    static constexpr uint64_t FMA_BASE_K = BASE;
+    // 计算体64宽子块单元(regbase 256B, fp32一次64个数); baseN四档均为其倍数
+    static constexpr uint64_t FMA_SUB_UNIT = 64;
+    // baseN=64档MR(m方向寄存器分块行数): (MR=8, NS=1), 寄存器17个
+    static constexpr uint64_t FMA_MR_NARROW = 8;
+    // baseN>=128档MR: (MR=4, NS=baseN/64), 寄存器(NS=4时)24个低于regbase干净预算25
+    static constexpr uint64_t FMA_MR_WIDE = 4;
+    // baseN档位上限(n>256为多n-tile, 满宽tile恒256)
+    static constexpr uint64_t FMA_BASE_N_MAX = 256;
+    static constexpr uint64_t FMA_BASE_K = FMA_SUB_UNIT;
+    // baseM对齐网格与下限
+    static constexpr uint64_t FMA_BASE_M_ALIGN = 8;
+    // UB预算(3510的TOTAL_UB_SIZE=248KB)
+    static constexpr uint64_t FMA_UB_BUDGET = 248 * 1024;
+    // transB staging行距(元素数, 与kernel的FMA_BSTRIDE一致)
+    static constexpr uint64_t FMA_BSTRIDE = 72;
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling

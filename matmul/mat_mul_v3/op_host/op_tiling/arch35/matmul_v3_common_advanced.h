@@ -166,6 +166,9 @@ struct MatMulV3RunInfo {
     uint64_t baseM = 1UL;
     uint64_t baseN = 1UL;
     uint64_t baseK = 1UL;
+    // FMA模板专用: 计算体模板参数(经MatMulFmaTilingData下发), baseN=64为(MR=8,NS=1), 其余MR=4/NS=baseN/64
+    uint64_t mr = 4UL;
+    uint64_t ns = 1UL;
     uint64_t stepKa = 1UL;
     uint64_t stepKb = 1UL;
     uint64_t depthA1 = 1UL;

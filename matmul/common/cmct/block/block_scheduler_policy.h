@@ -37,6 +37,7 @@ struct BuiltInFlatQuantScheduler {};
 struct BuiltInRotateQuantScheduler {};
 struct BuiltInMulScheduler {};
 struct BuiltInVectorScheduler {};
+struct BuiltInVectorFmaScheduler {};
 struct BuiltInStreamKSchedulerQbmm {};
 } // namespace Gemm
 } // namespace Cmct
