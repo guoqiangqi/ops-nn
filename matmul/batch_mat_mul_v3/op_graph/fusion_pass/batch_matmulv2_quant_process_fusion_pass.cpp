@@ -60,6 +60,33 @@ bool IsUnknownShape(const ge::Shape& shape)
         return dim == ge::UNKNOWN_DIM || dim == ge::UNKNOWN_DIM_NUM || dim < 0;
     });
 }
+
+// 老 UtilPlatform::isTiny：Intrinsic_set_l1 支持 f16 不支持 f32（Tiny 产品 L1 无 fp32 能力），
+// 数据源与 conv2d_quant_process_fusion_pass 的 IsTinyProduct 同为 PlatformInfoManager。
+bool IsTinyProduct()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optiInfo) != 0) {
+        return false;
+    }
+    const auto& intrinsicMap = platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_set_l1"];
+    const bool supportFp16 = std::find(intrinsicMap.begin(), intrinsicMap.end(), "f16") != intrinsicMap.end();
+    const bool supportFp32 = std::find(intrinsicMap.begin(), intrinsicMap.end(), "f32") != intrinsicMap.end();
+    return supportFp16 && !supportFp32;
+}
+
+// 老 UtilPlatform::isNano：UB block size 为 16 的 Nano 产品特性。
+bool IsNanoProduct()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optiInfo) != 0) {
+        return false;
+    }
+    constexpr uint64_t kNanoBlockSize = 16U;
+    return platformInfo.ai_core_spec.ubblock_size == kNanoBlockSize;
+}
 } // namespace
 
 ge::Status BatchMatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
@@ -122,6 +149,13 @@ std::vector<int64_t> BatchMatmulV2QuantProcessFusionPass::GetBiasShape(const ge:
         return {};
     }
     const auto filterDims = weightDesc.GetShape().GetDims();
+    // 防护：Tiny 产品放行 <2 维权重后，下方 dims[size-2] 为负索引（原版为 UB）；
+    // 此处安全返回空 shape，由调用方 ProcessBiasInput 走 FAILED 路径。
+    if (filterDims.size() < kWeightDimSize) {
+        OPS_LOG_W(kPassName, "Node[%s] weight dim num %zu less than 2, bias shape is undefined.",
+                  NodeNameOf(*cubeNode).c_str(), filterDims.size());
+        return {};
+    }
     std::vector<int64_t> biasShape;
     if (filterDims.size() >= kWeightWithBatchDimSize) {
         int64_t batch = 1;
@@ -178,11 +212,15 @@ ge::Status BatchMatmulV2QuantProcessFusionPass::GetQuantProcessMode(const ge::GN
         OPS_LOG_E(kPassName, "Node[%s] get weight input desc failed.", NodeNameOf(*cubeNode).c_str());
         return ge::FAILED;
     }
-    // ops-nn 仓不含 canndev 的 tiny/nano 平台，等价保留非 tiny/nano 平台的校验：权重必须为 2 维
-    // （canndev 中 nano 平台允许 >= 2 维的分支在本仓平台域内不可达）
-    if (weightDesc.GetShape().GetDims().size() != kWeightDimSize) {
-        OPS_LOG_E(kPassName, "Dim size of weight should equal 2 in this platform, but now is %zu.",
-                  weightDesc.GetShape().GetDims().size());
+    // 老 canndev 逐字三分支语义：标准平台权重必须 2 维；Nano 产品（ubblock_size==16）允许 >=2 维
+    // （3 维走 GetBiasShape 的 batch 维路径）；Tiny 产品（L1 仅 f16）不做维数限制。
+    const size_t weightDimNum = weightDesc.GetShape().GetDims().size();
+    if (weightDimNum != kWeightDimSize && !IsTinyProduct() && !IsNanoProduct()) {
+        OPS_LOG_E(kPassName, "Dim size of weight should equal 2 in this platform, but now is %zu.", weightDimNum);
+        return ge::FAILED;
+    }
+    if (weightDimNum < kWeightDimSize && IsNanoProduct()) {
+        OPS_LOG_E(kPassName, "Dim size of weight should >= 2 in nano platform, but now is %zu.", weightDimNum);
         return ge::FAILED;
     }
     if (IsUnknownShape(weightDesc.GetShape())) {

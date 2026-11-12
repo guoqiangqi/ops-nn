@@ -43,6 +43,30 @@ void SetPlatform(const std::string& soc)
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
+// Nano 产品特性注入：ubblock_size == 16（对齐老 UtilPlatform::isNano 判定源）
+void SetNanoPlatform(const std::string& soc)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    platformInfo.str_info.short_soc_version = soc;
+    optionalInfo.soc_version = soc;
+    platformInfo.ai_core_spec.ubblock_size = 16U;
+    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+}
+
+// Tiny 产品特性注入：Intrinsic_set_l1 仅 f16（对齐老 UtilPlatform::isTiny 判定源）
+void SetTinyPlatform(const std::string& soc)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    platformInfo.str_info.short_soc_version = soc;
+    optionalInfo.soc_version = soc;
+    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_set_l1"] = {"f16"};
+    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+}
+
 class BatchMatmulV2QuantTestGraph {
 public:
     explicit BatchMatmulV2QuantTestGraph(const std::string& name) : builder_(name.c_str())
@@ -592,4 +616,68 @@ TEST(BatchMatmulV2QuantProcessFusionPassTest, processBiasInputWithBatchTranspose
     TensorDesc biasDesc;
     EXPECT_EQ(biasConst->GetOutputDesc(kOutPort, biasDesc), GRAPH_SUCCESS);
     EXPECT_EQ(biasDesc.GetShape().GetDims(), std::vector<int64_t>({2, 8}));
+}
+
+TEST(BatchMatmulV2QuantProcessFusionPassTest, nanoPlatform3dWeightBiasOptimizeSuccess)
+{
+    // Nano 产品（ubblock_size==16）放行 >=2 维权重：3 维走完整 BIAS_OPTIMIZE，补零 bias 带 batch 维
+    SetNanoPlatform("Ascend950");
+    BatchMatmulV2QuantTestGraph tg("bmmv2_nano_3d");
+    BatchMatmulV2QuantGraphOptions opt;
+    opt.weightDims = {2, 8, 16}; // batch=2, co=16
+    auto graph = BuildBatchMatmulV2QuantGraph(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    ProbeBatchMatmulV2QuantProcessFusionPass pass;
+    pass.cubeSupported = true;
+    CustomPassContext passContext;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    EXPECT_EQ(CountByType(graph, "QuantBiasOptimization"), 1);
+    EXPECT_EQ(CountByName(graph, "quant"), 1);
+    EXPECT_EQ(CountByName(graph, "dequant"), 1);
+    const GNodePtr hostOp = FindByType(graph, "QuantBiasOptimization");
+    ASSERT_NE(hostOp, nullptr);
+    Tensor biasTensor;
+    EXPECT_EQ(hostOp->GetInputConstData(0, biasTensor), GRAPH_SUCCESS);
+    ASSERT_NE(biasTensor.GetData(), nullptr);
+    // Nano 3 维权重全流程：补零 bias shape 为 {batch, co} = {2, 16}（batch 维真实激活）
+    EXPECT_EQ(biasTensor.GetSize(), 2U * 16U * sizeof(int32_t));
+    for (size_t i = 0; i < biasTensor.GetSize(); ++i) {
+        EXPECT_EQ(biasTensor.GetData()[i], 0U);
+    }
+}
+
+TEST(BatchMatmulV2QuantProcessFusionPassTest, tinyPlatform3dWeightBiasOptimizeSuccess)
+{
+    // Tiny 产品（Intrinsic_set_l1 仅 f16）不做维数限制：3 维权重放行走 BIAS_OPTIMIZE
+    SetTinyPlatform("Ascend950");
+    BatchMatmulV2QuantTestGraph tg("bmmv2_tiny_3d");
+    BatchMatmulV2QuantGraphOptions opt;
+    opt.weightDims = {2, 8, 16};
+    auto graph = BuildBatchMatmulV2QuantGraph(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    ProbeBatchMatmulV2QuantProcessFusionPass pass;
+    pass.cubeSupported = true;
+    CustomPassContext passContext;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    EXPECT_EQ(CountByType(graph, "QuantBiasOptimization"), 1);
+    const GNodePtr biasConst = FindByName(graph, "cube_quant_bias");
+    ASSERT_NE(biasConst, nullptr);
+    TensorDesc biasDesc;
+    EXPECT_EQ(biasConst->GetOutputDesc(kOutPort, biasDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(biasDesc.GetShape().GetDims(), std::vector<int64_t>({2, 16}));
+}
+
+TEST(BatchMatmulV2QuantProcessFusionPassTest, nanoPlatform1dWeightFailed)
+{
+    // Nano 产品下 1 维权重（dims<2）仍拒绝：Run 返回 FAILED
+    SetNanoPlatform("Ascend950");
+    BatchMatmulV2QuantTestGraph tg("bmmv2_nano_1d");
+    BatchMatmulV2QuantGraphOptions opt;
+    opt.weightDims = {16};
+    auto graph = BuildBatchMatmulV2QuantGraph(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    ProbeBatchMatmulV2QuantProcessFusionPass pass;
+    pass.cubeSupported = true;
+    CustomPassContext passContext;
+    EXPECT_EQ(pass.Run(graph, passContext), FAILED);
 }
