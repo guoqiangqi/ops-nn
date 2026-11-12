@@ -11,7 +11,7 @@
 ## 功能说明
 
 - 算子功能：计算 BatchNorm 的反向传播梯度，输出输入 x 的梯度以及对 scale、offset 的梯度。
-- 输入 y_backprop、x 支持 FLOAT、FLOAT16、BF16，其余输入输出为 FLOAT。
+- 输入 y_backprop、x 与输出 x_backprop 支持 FLOAT、FLOAT16、BF16，其余输入输出为 FLOAT。
 
 ## 参数说明
 
@@ -21,7 +21,7 @@
 | x | 输入 | 前向计算的输入。 | FLOAT、FLOAT16、BF16 | NCDHW、NCHW、NHWC、NDHWC |
 | scale | 输入 | 前向计算的缩放参数。 | FLOAT | ND |
 | reserve_space_1 | 输入 | 前向保留的均值。 | FLOAT | ND |
-| reserve_space_2 | 输入 | 前向保留的方差。 | FLOAT | ND |
+| reserve_space_2 | 输入 | BatchNorm 前向保存的中间量：训练模式下为 x 的逆标准差，推理模式下为 x 的运行方差。 | FLOAT | ND |
 | reserve_space_3 | 可选输入 | 前向保留的中间结果。 | FLOAT | ND |
 | x_backprop | 输出 | 输入 x 的梯度。 | FLOAT、FLOAT16、BF16 | NCDHW、NCHW、NHWC、NDHWC |
 | scale_backprop | 输出 | scale 的梯度。 | FLOAT | ND |

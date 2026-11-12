@@ -13,7 +13,7 @@ The table above is based on the CANN package installed on this machine: the `ops
 ## Function Description
 
 - Operator function: computes the gradients of BatchNorm for backpropagation, producing the gradient of input x and the gradients of scale and offset.
-- Inputs y_backprop and x support FLOAT, FLOAT16 and BF16; the remaining inputs and outputs are FLOAT.
+- Inputs y_backprop and x, and output x_backprop, support FLOAT, FLOAT16 and BF16; the remaining inputs and outputs are FLOAT.
 
 ## Parameter Description
 
@@ -23,7 +23,7 @@ The table above is based on the CANN package installed on this machine: the `ops
 | x | Input | Input of the forward computation. | FLOAT, FLOAT16, BF16 | NCDHW, NCHW, NHWC, NDHWC |
 | scale | Input | Scale parameter of the forward computation. | FLOAT | ND |
 | reserve_space_1 | Input | Mean reserved by the forward computation. | FLOAT | ND |
-| reserve_space_2 | Input | Variance reserved by the forward computation. | FLOAT | ND |
+| reserve_space_2 | Input | Intermediate value saved by the BatchNorm forward pass: the saved inverse standard deviation of x in training mode, and the running variance of x in inference mode. | FLOAT | ND |
 | reserve_space_3 | Optional input | Intermediate result reserved by the forward computation. | FLOAT | ND |
 | x_backprop | Output | Gradient of input x. | FLOAT, FLOAT16, BF16 | NCDHW, NCHW, NHWC, NDHWC |
 | scale_backprop | Output | Gradient of scale. | FLOAT | ND |
