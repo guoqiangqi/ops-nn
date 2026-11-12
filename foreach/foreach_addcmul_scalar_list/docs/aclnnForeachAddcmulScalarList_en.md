@@ -22,6 +22,8 @@
 <!-- npu="910" id6 -->
 - <term>Atlas training products</term>: Not supported
 <!-- end id6 -->
+- <term>Kirin X90 processor series products</term>: Supported (BFLOAT16 is not supported)
+- <term>Kirin 9030 processor series products</term>: Supported (BFLOAT16 is not supported)
 
 ## Function
 
@@ -250,6 +252,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- The maximum number of tensors in a list is 128.
 - deterministic computation:
   - aclnnForeachAddcmulScalarList defaults to a deterministic implementation.
 
