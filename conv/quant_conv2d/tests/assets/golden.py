@@ -238,8 +238,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
     else:
         out = out.astype(dtype_ref)
 
-    if output_dtype == FP32_STR and enable_hf32:
-        out = simulate_hf32_precision(out, short_soc_version)
+    # 注意: quant_conv2d为int8量化卷积, 不涉及HF32; 此处不做输出HF32截断
 
     return out
 
