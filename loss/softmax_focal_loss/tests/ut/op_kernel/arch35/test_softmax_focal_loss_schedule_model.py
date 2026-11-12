@@ -171,6 +171,39 @@ class SoftmaxFocalLossScheduleModel(unittest.TestCase):
                 error_bound = 16 * np.finfo(np.float32).eps * np.abs(values.astype(np.float64)).sum(0)
                 self.assertTrue(np.all(np.abs(expected[0] - reference) <= error_bound))
 
+    def test_issue_384_and_l0_020_tail_padding_cannot_inject_nan(self):
+        rng = np.random.default_rng(42)
+        cases = (
+            ("384", np.float32, np.finfo(np.float32).tiny, -840.1202454591839,
+             2.6167944635061098e38, True, (7, 65, 2382)),
+            # Only the last vector/chunk needs replay: every preceding valid term is zero.
+            ("L0_020", np.float16, 6.103515625e-05, -355.8479215796559,
+             -5.235125367761064, False, (44, 129146668 % 8192, 129146668 % 10624)),
+        )
+        for name, dtype, value, gamma, alpha, has_weight, lengths in cases:
+            for length in lengths:
+                with self.subTest(case=name, length=length):
+                    pred = np.full(length, value, dtype)
+                    target = np.zeros(length, np.int32)
+                    weight = rng.uniform(0, 0.001, length).astype(np.float32) if has_weight else None
+                    padding = (-length) % 8
+                    old_ce, old_fw = terms(np.pad(pred, (0, padding), constant_values=0.5),
+                                           np.pad(target, (0, padding)),
+                                           np.pad(weight, (0, padding)) if has_weight else None, gamma, alpha)
+                    self.assertTrue(np.isnan(old_fw[length:]).all())
+                    self.assertTrue(np.isnan(old_ce.sum() * old_fw.sum()))
+                    # ZEROING + the aligned store mask writes zero padding, without computing it.
+                    ce, fw = terms(pred, target, weight, gamma, alpha)
+                    ce, fw = np.pad(ce, (0, padding)), np.pad(fw, (0, padding))
+                    self.assertEqual(float(ce.sum() * fw.sum()), 0.0)
+                    np.testing.assert_array_equal(ce[length:], np.zeros(padding, np.float32))
+                    np.testing.assert_array_equal(fw[length:], np.zeros(padding, np.float32))
+                    # Real invalid inputs still propagate, even with target=0.
+                    pred[:2] = [0.0, 1.0]
+                    ce, fw = terms(pred, target, weight, gamma, alpha)
+                    self.assertTrue(np.isnan(ce[0]))
+                    self.assertTrue(np.isnan(fw[1]))
+
     def test_split_row_keeps_zero_overflow_nan_and_infinity_behavior(self):
         for special in (np.float32(0), np.float32(-0.0), np.float32(np.inf),
                         np.float32(-np.inf), np.float32(np.nan), np.finfo(np.float32).max):

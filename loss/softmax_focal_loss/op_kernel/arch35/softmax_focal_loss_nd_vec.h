@@ -111,7 +111,7 @@ template <typename T, typename TW, uint64_t hasWeight>
 __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwTailSeg(
     __ubuf__ T* predAddr, __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr, __ubuf__ float* ceAddr,
     __ubuf__ float* fwAddr, int64_t rowIdx, int64_t strideT, int64_t strideW, int64_t strideF, uint32_t doneCols,
-    MaskReg preg)
+    MaskReg preg, MaskReg storeMask)
 {
     RegTensor<float> p32;
     RegTensor<float> t32;
@@ -129,8 +129,8 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwTailSeg(
     LoadPredTargetWeight<false>(p32, t32, w32, predTail, targetTail, weightTail, dummy, dummy, dummy, preg);
     CeFwOfSeg(ceReg, fwReg, p32, t32, w32, gamma_, alpha_, preg);
 
-    AscendC::Reg::StoreAlign(ceTail, ceReg, preg);
-    AscendC::Reg::StoreAlign(fwTail, fwReg, preg);
+    AscendC::Reg::StoreAlign(ceTail, ceReg, storeMask);
+    AscendC::Reg::StoreAlign(fwTail, fwReg, storeMask);
 }
 
 template <typename T, typename TW, uint64_t hasWeight>
@@ -147,7 +147,7 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwVec(__ubuf__ T*
     uint16_t repeatTimes = static_cast<uint16_t>(len / vfLen);
     uint32_t tailNum = static_cast<uint32_t>(len % vfLen);
     uint16_t tailLoop = tailNum != 0 ? 1 : 0;
-    // 末段按对齐长度参与计算与落盘: padding 位上 ce/fw 恒为 0, 正好是求和单位元
+    // Calculate valid tail lanes only; ZEROING supplies zeros for the aligned reduction padding.
     uint32_t tailAlign = static_cast<uint32_t>(strideF - repeatTimes * vfLen);
     float gamma = gamma_;
     float alpha = alpha_;
@@ -161,7 +161,8 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwVec(__ubuf__ T*
         RegTensor<float> fwReg;
 
         MaskReg pregMain = AscendC::Reg::CreateMask<float, MaskPattern::ALL>();
-        MaskReg pregTail = UpdateMask<float>(tailAlign);
+        MaskReg pregTail = UpdateMask<float>(tailNum);
+        MaskReg pregTailStore = UpdateMask<float>(tailAlign);
 
         for (uint16_t i = 0; i < aTimes; ++i) {
             for (uint16_t j = 0; j < repeatTimes; ++j) {
@@ -181,7 +182,7 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwVec(__ubuf__ T*
 
             for (uint16_t k = 0; k < tailLoop; ++k) {
                 CeFwTailSeg(predAddr, targetAddr, weightAddr, ceAddr, fwAddr, i, strideT, strideW, strideF,
-                            repeatTimes * vfLen, pregTail);
+                            repeatTimes * vfLen, pregTail, pregTailStore);
             }
         }
     }
