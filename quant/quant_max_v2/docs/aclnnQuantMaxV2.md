@@ -102,7 +102,7 @@ aclnnStatus aclnnQuantMaxV2(
   | --- | --- | --- | --- | --- | --- | --- | --- |
   | x（aclTensor\*） | 输入 | 表示待量化张量，对应公式中的 `x`。 | 支持空Tensor。 | FLOAT32、FLOAT16、BFLOAT16 | ND | 2-8 | √ |
   | xScaleOptional（aclTensor\*） | 可选输入 | 表示量化缩放因子 `s` 的倒数。 | `nullptr` ：表示 动态量化，量化系数按本组 `amax` 现算。<br>非`nullptr`：表示静态量化。<br>不支持空Tensor。 | FLOAT32 | ND | 1 | √ |
-  | groupListOptional（aclTensor\*） | 可选输入 | 表示输入x在0轴上每个group的偏移（cumsum模式），对应公式中group_list。 | 表示量化分组的累计结束位置。要求每个值在 `[0, x.shape[0]]` 范围内、非递减（允许相等，即空 group），且最后一个数必须与x的0轴大小相等；PyTorch 接口（`cann_ops_nn.quant_max`）对该约束做校验并抛出异常，aclnn C 接口要求调用方自行保证。<br> `nullptr`： 表示 Per-Tensor（整个 tensor 视为单组）。<br>非`nullptr`: 表示Per-Group。<br>shape为[num_groups]，num_groups取值范围为1-384。<br>不支持空Tensor。 | INT64 | ND | 1 | √ |
+  | groupListOptional（aclTensor\*） | 可选输入 | 表示输入x在0轴上每个group的偏移（cumsum模式），对应公式中group_list。 | 表示量化分组的累计结束位置。要求每个值在 `[0, x.shape[0]]` 范围内、非递减（允许相等，即空 group），且最后一个数必须与x的0轴大小相等；与 V1 一致，该数值约束由调用方保证，aclnn C 接口与 PyTorch 接口（`cann_ops_nn.quant_max`）均不做校验（避免同步 D2H 开销），违反约束的结果未定义。<br> `nullptr`： 表示 Per-Tensor（整个 tensor 视为单组）。<br>非`nullptr`: 表示Per-Group。<br>shape为[num_groups]，num_groups取值范围为1-384。<br>不支持空Tensor。 | INT64 | ND | 1 | √ |
   | roundMode（const char\*） | 输入 | 表示量化结果转换到目标类型时使用的舍入模式（必选属性）。 | `dstType=34` 支持 `"round"`、`"hybrid"`；`dstType=35/36` 仅支持 `"rint"`。 | - | - | - | - |
   | dstType（int64_t） | 输入 | 表示 `yOut` 的目标数据类型（必选属性）。 | 支持取值 `34` = HIFLOAT8、`35` = FLOAT8_E5M2、`36` = FLOAT8_E4M3FN。 | - | - | - | - |
   | dstTypeMax（float） | 输入 | 表示目标类型的最大有限值。 | 默认值 `15.0`，取值范围 `0 ~ 32768`。仅 Dynamic 模式生效（Static 模式下不参与系数计算）。 | - | - | - | - |
@@ -135,7 +135,6 @@ aclnnStatus aclnnQuantMaxV2(
   | ACLNN_ERR_PARAM_INVALID | 161002 | `dstTypeMax` 超出 `0 ~ 32768`。 |
   | ACLNN_ERR_PARAM_INVALID | 161002 | `x` 的维度数不在 2~8，或 `yOut` 的 shape 与 `x` 不一致。 |
   | ACLNN_ERR_PARAM_INVALID | 161002 | `groupListOptional` 的维度数不为 1，或 `numGroups` 不在 `1 ~ 384`。 |
-  | ACLNN_ERR_PARAM_INVALID | - | `groupListOptional` 的值不在 `[0, x.shape[0]]` 内、非递减，或末值不等于 x 的 0 轴大小（PyTorch 接口校验抛出；C 接口由调用方保证）。 |
   | ACLNN_ERR_PARAM_INVALID | 161002 | 同时传入 `xScaleOptional` 与 `groupListOptional` 时两者 `numGroups` 不一致。 |
 
 

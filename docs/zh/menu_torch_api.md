@@ -26,3 +26,4 @@
 - [fused_matmul](../../matmul/fused_mat_mul/docs/torchapi_fused_matmul.md)
 - [transpose_quant_batch_mat_mul](../../matmul/transpose_quant_batch_mat_mul/docs/torchapi_transpose_quant_batch_mat_mul.md)
 - [gemm_syrk](../../matmul/gemm_syrk/docs/torchapi_gemm_syrk.md)
+- [quant_max](../../quant/quant_max_v2/docs/torchapi_quant_max.md)
