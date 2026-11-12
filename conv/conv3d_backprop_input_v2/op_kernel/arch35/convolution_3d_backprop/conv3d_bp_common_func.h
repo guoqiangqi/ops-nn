@@ -351,8 +351,11 @@ static __aicore__ inline void ComputeForKIterMte1Pipelined(Intf* self, LocalTens
     //   MMAD(k)发射后才换手, 避免覆盖MMAD(k)未消费的槽位;
     // - mmad_.k保存/恢复: UpdateL1KParams(k+1)会将其覆盖为k+1窗口的值, 而MMAD(k)
     //   发射时按值捕获, 故issue段前保存、Wait返回后恢复;
-    // - Set<MTE1_M>(k+1)是MTE1队列序事件, 紧跟k+1装载入队(先于k+2装载),
-    //   否则会连带等待后续装载;
+    // - Set<MTE1_M>(k+1)是MTE1队列序事件, 必须在MMAD(k)发射之后再入队:
+    //   装载A/B(k+1)提前入队本身安全(实测), 但Set(k+1)若在标量Wait(k)阻塞期间
+    //   提前入队, 会在事件通道上越过未完成的Wait(k), 触发硬件事件时序问题,
+    //   导致MMAD(k)读取到未完成的L0数据(pad位表现为~1e-6级未初始化残渣);
+    //   Set晚入队不产生引擎空转(装载已提前, Set只在队列中被顺次执行);
     // - slot等待点前移到issue(k+1)前, 等待的仍是同一slot由两迭代前的MMAD释放
     //   (与原版阻塞关系同构, 无新增依赖);
     // - CalcL0KIdx用迭代k的step值推进(与原版末尾推进语义一致)。
@@ -430,9 +433,6 @@ static __aicore__ inline void ComputeForKIterMte1Pipelined(Intf* self, LocalTens
                 ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0aN);
             }
             ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0bN, kIdx + 1);
-            if ASCEND_IS_AIC_SCALAR {
-                SetFlag<HardEvent::MTE1_M>(nextFlag);
-            }
         }
         if ASCEND_IS_AIC_SCALAR {
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
@@ -443,6 +443,7 @@ static __aicore__ inline void ComputeForKIterMte1Pipelined(Intf* self, LocalTens
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
             if (issued) {
+                SetFlag<HardEvent::MTE1_M>(nextFlag);
                 l0a = l0aN;
                 l0b = l0bN;
             }
