@@ -104,3 +104,13 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  - repo: local
+    hooks:
+      - id: threshold-backward-golden-tests
+        name: Threshold backward golden host tests
+        entry: env TORCH_DEVICE_BACKEND_AUTOLOAD=0 python activation/threshold_grad_v2_d/tests/host/test_aclnn_golden_selection.py
+        language: python
+        additional_dependencies: ["numpy==1.26.4", "torch==2.7.1"]
+        pass_filenames: false
+        files: ^activation/threshold_grad_v2_d/
