@@ -167,18 +167,14 @@ Status Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionPreImpl(GraphPtr& graph
                       OP_LOGD(convDescInfo.nodeNameStr, "GetPostCubeNodeList failed, no fusion."),
                       return CONV_NOT_CHANGED);
 
+    if (npuArch == Ops::Base::DAV_5162) {
+        TruncatePostCubePass(postCubeUtils.m_matchpasses_);
+    }
     SelectPostCubePassByWhiteList(postCubeUtils.m_matchpasses_);
 
     FUSION_PASS_CHECK(postCubeUtils.SelectPostCubeNodeList(true) != GRAPH_SUCCESS,
                       OP_LOGD(convDescInfo.nodeNameStr, "SelectPostCubeNodeList failed, no fusion."),
                       return CONV_NOT_CHANGED);
-
-    if (npuArch == Ops::Base::DAV_5162) {
-        auto convOutputNodes = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
-        FUSION_PASS_CHECK(convOutputNodes.size() != 1,
-                          OP_LOGD(convDescInfo.nodeNameStr, "DAV_5162 only support single output, skip fusion."),
-                          return CONV_NOT_CHANGED);
-    }
 
     float leakySlope = 0.0f;
     bool hasLeakyRelu = false;
@@ -513,6 +509,44 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::IsScaleEnable(const std::vector<Asc
            std::find(postCubeFusionOp.begin(), postCubeFusionOp.end(), ConvFusionUtils::ASCEND_DEQUANT) !=
                postCubeFusionOp.end() ||
            std::find(postCubeFusionOp.begin(), postCubeFusionOp.end(), ASCEND_REQUANT) != postCubeFusionOp.end();
+}
+
+void Conv2DPostCubeToExtendConv2DFusionPass::TruncatePostCubePass(std::vector<ops::PostCubePassInfo>& matchLists) const
+{
+    std::vector<ops::PostCubePassInfo> trimmedLists;
+    for (auto& postCubePass : matchLists) {
+        const uint32_t nodeNum = static_cast<uint32_t>(postCubePass.m_opnodes.size());
+        uint32_t cutIndex = nodeNum;
+        std::vector<AscendString> nodeTypeList;
+        for (uint32_t index = 0; index < nodeNum; ++index) {
+            auto curNode = postCubePass.m_opnodes[index].GetNode();
+            if (curNode == nullptr) {
+                cutIndex = 0;
+                break;
+            }
+            AscendString nodeType;
+            if (curNode->GetType(nodeType) != GRAPH_SUCCESS) {
+                cutIndex = 0;
+                break;
+            }
+
+            bool unsupported = std::find(SUPPORTED_NODE_TYPES.begin(), SUPPORTED_NODE_TYPES.end(), nodeType) ==
+                               SUPPORTED_NODE_TYPES.end();
+            bool multiOutput = (index + 1 < nodeNum) && curNode->GetOutDataNodesAndPortIndexs(OUTPUT_INDEX).size() > 1;
+            if (unsupported || multiOutput) {
+                cutIndex = index;
+                break;
+            }
+        }
+
+        if (cutIndex > 1) {
+            ops::PostCubePassInfo trimmedPass = postCubePass;
+            trimmedPass.m_opnodes.resize(cutIndex);
+            trimmedLists.push_back(trimmedPass);
+            OP_LOGD(convDescInfo.nodeNameStr, "Trim post cube pass to %u nodes to keep single output.", cutIndex);
+        }
+    }
+    matchLists = std::move(trimmedLists);
 }
 
 void Conv2DPostCubeToExtendConv2DFusionPass::SelectPostCubePassByWhiteList(
