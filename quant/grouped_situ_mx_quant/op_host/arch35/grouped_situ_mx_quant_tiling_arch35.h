@@ -90,6 +90,7 @@ private:
     int64_t chunkElements_ = 0;    // min(EPR, MAX_TILE_COLS) = whole-row chunk
     int64_t expertTokenCount_ = 0; // expert_tokens length (values stay on device)
     int64_t fullRowsMode_ = 0;     // 1 = optional expert_tokens absent -> all rows valid
+    int64_t hasWeight_ = 0;        // 1 = optional weight input instantiated
     int64_t scaleColNum_ = 0;      // e8m0 scales per row (even aligned)
     int64_t blockDim_ = 1;         // min(coreNum, totalRows)
 

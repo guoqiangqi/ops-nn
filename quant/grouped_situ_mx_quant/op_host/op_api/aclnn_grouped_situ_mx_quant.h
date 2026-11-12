@@ -29,6 +29,10 @@ extern "C" {
  * 与两个小算子串联 npu_situ_and_mul_sparse -> npu_dynamic_mx_quant(dst=e4m3fn)
  * 逐位一致（有效行范围内）。
  *
+ * @param [in] weight: npu device侧的aclTensor，可选输入，数据类型FLOAT32，
+ * 每个元素为对应token（行）的缩放因子，元素个数 = N（与x展开后的总行数一致，
+ * 按全局行号索引）。存在时激活结果按 act = T(fp32(act) * w[row]) 缩放后
+ * 再做MX量化；不传（nullptr）则不做缩放。
  * @param [in] x: npu device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16，
  * shape支持1维及以上，最后一维必须为正偶数（EPR=x.shape[-1]/2，EPR不可超过3072），
  * 不支持空Tensor，数据格式支持ND/NCL/NCHW/NCDHW。
@@ -56,10 +60,10 @@ extern "C" {
  * @see aclnnGroupedSituMxQuant
  */
 ACLNN_API aclnnStatus aclnnGroupedSituMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* expertTokens,
-                                                              double beta, double alpha, bool highPrecision,
-                                                              bool activateLeft, const aclTensor* yOut,
-                                                              const aclTensor* mxscaleOut, uint64_t* workspaceSize,
-                                                              aclOpExecutor** executor);
+                                                              const aclTensor* weight, double beta, double alpha,
+                                                              bool highPrecision, bool activateLeft,
+                                                              const aclTensor* yOut, const aclTensor* mxscaleOut,
+                                                              uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnGroupedSituMxQuant的第二段接口，执行器下发。
