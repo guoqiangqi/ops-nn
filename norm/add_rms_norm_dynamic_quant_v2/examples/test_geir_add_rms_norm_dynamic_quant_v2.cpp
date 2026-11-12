@@ -105,6 +105,45 @@ string GetTime()
     return tmp;
 }
 
+static uint16_t FloatToHalfBits(float f)
+{
+    uint32_t x = 0;
+    (void)memcpy(&x, &f, sizeof(x));
+    uint32_t sign = (x >> 16) & 0x8000U;
+    int32_t exp = static_cast<int32_t>((x >> 23) & 0xFFU) - 127 + 15;
+    uint32_t mant = x & 0x7FFFFFU;
+    if (((x >> 23) & 0xFFU) == 0xFFU) {
+        return static_cast<uint16_t>(sign | 0x7C00U | (mant != 0U ? 0x0200U : 0U));
+    }
+    if (exp <= 0) {
+        return static_cast<uint16_t>(sign);
+    }
+    if (exp >= 0x1F) {
+        return static_cast<uint16_t>(sign | 0x7C00U);
+    }
+    uint32_t m = mant >> 13;
+    uint32_t rem = mant & 0x1FFFU;
+    if (rem > 0x1000U || (rem == 0x1000U && (m & 1U) != 0U)) {
+        ++m;
+        if (m == 0x400U) {
+            m = 0U;
+            ++exp;
+            if (exp >= 0x1F) {
+                return static_cast<uint16_t>(sign | 0x7C00U);
+            }
+        }
+    }
+    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exp) << 10) | m);
+}
+
+static uint16_t FloatToBf16Bits(float f)
+{
+    uint32_t x = 0;
+    (void)memcpy(&x, &f, sizeof(x));
+    uint32_t rounded = x + 0x7FFFU + ((x >> 16) & 1U);
+    return static_cast<uint16_t>(rounded >> 16);
+}
+
 uint32_t GetDataTypeSize(DataType dt)
 {
     uint32_t dilation = 1;
@@ -133,6 +172,10 @@ uint32_t GetDataTypeSize(DataType dt)
         dilation = eightByte;
     } else if (dt == ge::DT_INT8) {
         dilation = oneByte;
+    } else if (dt == ge::DT_UINT8) {
+        dilation = oneByte;
+    } else if (dt == ge::DT_DOUBLE) {
+        dilation = eightByte;
     }
     return dilation;
 }
@@ -164,11 +207,47 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
         size *= shapes[i];
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[data_len];
-    for (uint32_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+    // 按字节数分配，并按目标 dtype 的元素宽度写入，避免用 int32 布局冒充 DT_INT8/DT_UINT8/DT_BF16
+    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
+    if (pData == nullptr) {
+        return FAILED;
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    for (uint32_t i = 0; i < size; ++i) {
+        // 按元素宽度写入：data_len 已按 GetDataTypeSize 精确分配，写入步长必须与之一致，
+        // 否则非 4 字节 dtype（INT8/UINT8/BOOL/FLOAT16/BF16/INT16/UINT16/INT64）会越界或错位
+        switch (GetDataTypeSize(data_type)) {
+            case 1:
+                pData[i] = static_cast<uint8_t>(value);
+                break;
+            case 2:
+                if (data_type == DT_FLOAT16) {
+                    reinterpret_cast<uint16_t*>(pData)[i] = FloatToHalfBits(static_cast<float>(value));
+                } else if (data_type == DT_BF16) {
+                    reinterpret_cast<uint16_t*>(pData)[i] = FloatToBf16Bits(static_cast<float>(value));
+                } else {
+                    reinterpret_cast<int16_t*>(pData)[i] = static_cast<int16_t>(value);
+                }
+                break;
+            case 4:
+                if (data_type == DT_FLOAT) {
+                    reinterpret_cast<float*>(pData)[i] = static_cast<float>(value);
+                } else {
+                    reinterpret_cast<int32_t*>(pData)[i] = value;
+                }
+                break;
+            case 8:
+                if (data_type == DT_DOUBLE) {
+                    reinterpret_cast<double*>(pData)[i] = static_cast<double>(value);
+                } else {
+                    reinterpret_cast<int64_t*>(pData)[i] = value;
+                }
+                break;
+            default:
+                delete[] pData;
+                return FAILED;
+        }
+    }
+    input_tensor = Tensor(input_tensor_desc, pData, data_len);
     return SUCCESS;
 }
 
