@@ -19,6 +19,7 @@
 #define _CELU_V2_TILING_DATA_H_
 
 struct CeluV2TilingData {
+    int64_t totalDataNum;
     int64_t smallCoreDataNum;
     int64_t bigCoreDataNum;
     int64_t finalBigTileNum;

@@ -175,6 +175,7 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
                                static_cast<int64_t>(tileDataNum) * static_cast<int64_t>(bigTileNum);
     uint32_t bigTailDataNum = (bigTailDataNum_i <= 0) ? tileDataNum : static_cast<uint32_t>(bigTailDataNum_i);
 
+    tiling->totalDataNum = totalIdx;
     tiling->smallCoreDataNum = static_cast<int64_t>(smallCoreDataNum);
     tiling->bigCoreDataNum = static_cast<int64_t>(bigCoreDataNum);
     tiling->tileDataNum = static_cast<int64_t>(tileDataNum);
