@@ -66,17 +66,24 @@ const std::tuple<aclTensor*, aclTensor*> FusedLinearCrossEntropyLossGrad(
     if (input->IsEmpty() || weight->IsEmpty()) {
         auto gradInput = std::get<0>(out);
         auto gradWeight = std::get<1>(out);
+        // Both outputs are required by the aclnn caller. A missing tensor here means
+        // allocation failed, even when its shape has no elements to initialize.
+        OP_CHECK(gradInput != nullptr && gradWeight != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Failed to allocate outputs for empty input."),
+                 return errorRes);
         // The replacements are freshly allocated by the executor and not shared with any other
         // consumer, so exposing them through the non-const output tuple is safe.
-        if (gradInput != nullptr && !gradInput->IsEmpty()) {
+        if (!gradInput->IsEmpty()) {
             gradInput = const_cast<aclTensor*>(Ops::NN::CreateZeroFilledTensor(
                 gradInput->GetViewShape(), gradInput->GetDataType(), executor));
         }
-        if (gradWeight != nullptr && !gradWeight->IsEmpty()) {
+        if (!gradWeight->IsEmpty()) {
             gradWeight = const_cast<aclTensor*>(Ops::NN::CreateZeroFilledTensor(
                 gradWeight->GetViewShape(), gradWeight->GetDataType(), executor));
         }
-        OP_CHECK(gradInput != nullptr && gradWeight != nullptr,
+        // Only a non-empty output is replaced, so check creation for those outputs.
+        OP_CHECK((std::get<0>(out)->IsEmpty() || gradInput != nullptr) &&
+                     (std::get<1>(out)->IsEmpty() || gradWeight != nullptr),
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
                                         "Failed to create zero-filled outputs for empty input."),
                  return errorRes);
