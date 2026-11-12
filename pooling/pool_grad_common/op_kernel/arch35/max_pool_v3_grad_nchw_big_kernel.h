@@ -314,16 +314,10 @@ private:
 
     __aicore__ inline void ForwardComputeTileInt()
     {
+        // argmax初始化与所有写入统一走V pipe(标量前向经StoreArgmaxSimdVf单元素VF存储),
+        // V->V同pipe按序, 后向gather(V)无需跨pipe同步; b64标量后向读经V_S事件
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
-        if constexpr (IS_B64_DTYPE) {
-            // 64位dtype前向为标量写, argmax初始化同样走标量, 避免向量写与标量写的乱序
-            for (int64_t i = 0; i < Base::argmaxBufferSize_ / static_cast<int64_t>(sizeof(int32_t)); ++i) {
-                argmaxLocal.SetValue(i, -1);
-            }
-        } else {
-            Duplicate(argmaxLocal, int32_t(-1), Base::argmaxBufferSize_ / sizeof(int32_t));
-            PipeBarrier<PIPE_ALL>();
-        }
+        Duplicate(argmaxLocal, int32_t(-1), Base::argmaxBufferSize_ / sizeof(int32_t));
 
         const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxActual_;
         for (int64_t highIdx = 0; highIdx < Base::highAxisActual_; ++highIdx) {
@@ -345,7 +339,6 @@ private:
                     } else {
                         SplitKernelProcessInt(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     }
-                    PipeBarrier<PIPE_ALL>();
                 }
             }
         }
@@ -378,7 +371,6 @@ private:
                 const int64_t curhFactor = (hLoop == hLoops - 1) ? hTail : hFactor;
                 Base::CopyInMultiRows(inputOffset, curkW, curhFactor);
                 ComputeArgmax<true, false>(curkW * curhFactor, ((curkW > 0) ? curkW : 1), kernelOffset, bufferOffset);
-                PipeBarrier<PIPE_ALL>();
                 inputOffset += curhFactor * Base::wOutput_;
                 kernelOffset += curhFactor * Base::wOutput_;
             }
@@ -395,7 +387,6 @@ private:
                     const int64_t curFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
                     Base::CopyInSingleRow(inputOffset, curFactor);
                     ComputeArgmax<true, true>(curFactor, ((curkW > 0) ? curkW : 1), kernelOffset, bufferOffset);
-                    PipeBarrier<PIPE_ALL>();
                     inputOffset += curFactor;
                     kernelOffset += curFactor;
                 }
@@ -407,7 +398,7 @@ private:
     {
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
         if constexpr (IS_B64_DTYPE) {
-            // 64位dtype: 标量维护跨chunk的运行最大值
+            // 64位dtype: maxVal与argmax槽均由标量前向merge读写(S->S), 保持SetValue
             LocalTensor<TYPE_ORIG_X> maxValLocal = Base::maxValBuf_.template Get<TYPE_ORIG_X>();
             maxValLocal.SetValue(0, Traits::MinVal());
             argmaxLocal.SetValue(bufferOffset, static_cast<int32_t>(initIndex));
@@ -417,10 +408,10 @@ private:
         __local_mem__ int32_t* argmaxAddr = (__local_mem__ int32_t*)argmaxLocal.GetPhyAddr();
         __local_mem__ WideT* maxValAddr = (__local_mem__ WideT*)Base::maxValBuf_.template Get<WideT>().GetPhyAddr();
 
+        // 与其后的MERGE读同为V pipe, 按序执行无需barrier
         InitMergeBufferSimdVf((__ubuf__ int32_t*)argmaxAddr, (__ubuf__ WideT*)maxValAddr,
                               static_cast<uint32_t>(bufferOffset), static_cast<int32_t>(initIndex),
                               static_cast<WideT>(Traits::WideMin()));
-        PipeBarrier<PIPE_ALL>();
     }
 
     /*
@@ -464,7 +455,11 @@ private:
             curKw, curOriginIndex, static_cast<uint32_t>(bufferOffset), repeatTimes, Base::wOutput_,
             static_cast<WideT>(Traits::WideMin()));
 
-        PipeBarrier<PIPE_ALL>();
+        // VF读input须排空后才能FreeTensor供下下个窗口MTE2复写(V->S同步:
+        // S侧等待V队列越过标记, clipped_swiglu同款事件模式; 此前PipeBarrier的位置)
+        event_t eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventVToS);
+        WaitFlag<HardEvent::V_S>(eventVToS);
         Base::inputQue_.FreeTensor(xLocal);
     }
 
@@ -691,16 +686,41 @@ private:
             flatIdx += (bestOffset / curKw) * Base::wOutput_ + bestOffset % curKw;
         }
 
+        // argmax写: b64后向为标量读(S->S同pipe), 走SetValue;
+        // b8后向为向量gather, 走V pipe(单元素VF存储)与gather同为V免跨pipe同步;
+        // maxVal仅在标量前向内读写(S->S), 保持SetValue
         if constexpr (MERGE) {
             if (best > maxValLocal.GetValue(0)) {
                 maxValLocal.SetValue(0, best);
-                argmaxLocal.SetValue(bufferOffset, static_cast<int32_t>(flatIdx));
+                if constexpr (IS_B64_DTYPE) {
+                    argmaxLocal.SetValue(bufferOffset, static_cast<int32_t>(flatIdx));
+                } else {
+                    StoreArgmaxSimdVf((__ubuf__ int32_t*)argmaxLocal.GetPhyAddr(),
+                                      static_cast<uint32_t>(bufferOffset), static_cast<int32_t>(flatIdx));
+                }
             }
         } else {
-            argmaxLocal.SetValue(bufferOffset, static_cast<int32_t>(flatIdx));
+            if constexpr (IS_B64_DTYPE) {
+                argmaxLocal.SetValue(bufferOffset, static_cast<int32_t>(flatIdx));
+            } else {
+                StoreArgmaxSimdVf((__ubuf__ int32_t*)argmaxLocal.GetPhyAddr(),
+                                  static_cast<uint32_t>(bufferOffset), static_cast<int32_t>(flatIdx));
+            }
         }
 
         Base::inputQue_.FreeTensor(xLocal);
+    }
+
+    /*
+     * 功能：argmax槽的单元素VF存储。标量前向计算flat后经此写入,
+     *       使argmax全链路(Duplicate init/本写入/后向gather)统一在V pipe。
+     */
+    __simd_vf__ inline void StoreArgmaxSimdVf(__ubuf__ int32_t* argmaxAddr, uint32_t bufferOffset, int32_t flatIdx)
+    {
+        AscendC::Reg::RegTensor<int32_t> flatReg;
+        AscendC::Reg::Duplicate(flatReg, flatIdx);
+        AscendC::Reg::MaskReg pregOne = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::VL1>();
+        StoreOneElementVF<int32_t, int32_t>(argmaxAddr, flatReg, pregOne, bufferOffset);
     }
 
     /*
@@ -713,14 +733,15 @@ private:
 
         LocalTensor<TYPE_ORIG_X> yLocal = Base::outputQue_.template AllocTensor<TYPE_ORIG_X>();
         Duplicate(yLocal, TYPE_ORIG_X(0), calcCount);
-        PipeBarrier<PIPE_ALL>();
 
         if constexpr (IS_B64_DTYPE) {
-            // 前向标量写argmax对vector可见后才能gather
-            event_t eventSVToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-            SetFlag<HardEvent::S_V>(eventSVToV);
-            WaitFlag<HardEvent::S_V>(eventSVToV);
+            // b64: y Duplicate(V pipe)清零须先于标量回散写入完成(V->S同步,
+            // clipped_swiglu同款事件模式); argmax为S写(S->S同pipe无需同步)
+            event_t eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eventVToS);
+            WaitFlag<HardEvent::V_S>(eventVToS);
         }
+        // 其余dtype: argmax/y的Duplicate/前向VF写/后向VF gather全在V pipe按序执行(与小核一致)
 
         LocalTensor<TYPE_ORIG_X> gradLocal = Base::gradQue_.template DeQue<TYPE_ORIG_X>();
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
@@ -730,10 +751,16 @@ private:
 
         if constexpr (IS_B64_DTYPE) {
             BackwardComputeInt64Scalar(yLocal, gradLocal, argmaxLocal);
+            // b64标量写y后须S->MTE3同步: VECOUT队列EnQue按V->MTE3置事件,
+            // 不覆盖标量写入, CopyOut(MTE3)可能读到清零后的y(与adaptive_max_pool3d
+            // NaNIndicesCopy同款S_MTE3事件模式)
+            event_t eventSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+            SetFlag<HardEvent::S_MTE3>(eventSToMTE3);
+            WaitFlag<HardEvent::S_MTE3>(eventSToMTE3);
         } else {
+            // 向量回散: EnQue自带V->MTE3事件保证store对CopyOut可见(与小核一致)
             BackwardComputeInt(yAddr, gradAddr, argmaxAddr);
         }
-        PipeBarrier<PIPE_ALL>();
 
         Base::outputQue_.EnQue(yLocal);
         Base::gradQue_.FreeTensor(gradLocal);
