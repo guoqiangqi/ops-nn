@@ -64,14 +64,14 @@
     <tr>
       <td>scaleValue</td>
       <td>可选属性</td>
-      <td>对应公式中的scaleValue。默认值1.0；须为有限值（float32 可表示的有限范围），NaN/±Inf 报错。</td>
-      <td>FLOAT</td>
+      <td>对应公式中的scaleValue。默认值1.0。ACLNN 形参为 double，内部按 float32 使用；请传入 float32 可表示的有限值，NaN/±Inf 报错，超出 float32 范围的有限值会被转换（可能为 inf），不在契约保证范围内。</td>
+      <td>DOUBLE（内部按 FLOAT32 使用）</td>
       <td>-</td>
     </tr>
     <tr>
       <td>innerPrecisionMode</td>
       <td>可选属性</td>
-      <td>精度模式参数。默认值0，保留字段，当前仅支持0。</td>
+      <td>精度模式参数。默认值0，保留 int64 字段，当前仅支持0。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -92,12 +92,12 @@
 > 参数表中的 `attenMaskOptional`、`relativePosBias`、`scaleValue`、`innerPrecisionMode` 为 ACLNN C 头参数名；对应 IR/OpDef 名为 `atten_mask`、`relative_pos_bias`、`scale_value`、`inner_precision_mode`。
 
 - x 仅支持 FLOAT、FLOAT16、BFLOAT16；attenMaskOptional（非空时）、relativePosBias、out 的 dtype 必须与 x 一致。
-- scaleValue 必须为有限值（float32 可表示的有限范围），NaN/±Inf 报错；innerPrecisionMode 仅支持 0。
+- scaleValue 的 ACLNN 形参为 double，内部按 float32 使用；传入须为 float32 可表示的有限值，NaN/±Inf 报错，超出 float32 范围的有限值会被转换（可能为 inf），不在契约保证范围内；innerPrecisionMode 为 int64 保留字段，默认 0，仅支持 0。
 - x 为 4 维 (B*W, N, S1, S2) 且提供 attenMaskOptional 时，按 mask 的 W 轴对 D=B*W 做整除分解（要求 D%W==0）；B>1 时该合并轴分解规则由本约束定义。
 - 空 tensor 不支持，调用方不应依赖其行为：若输出张量为 0 元素，ACLNN 框架会在 tiling 前短路并直接返回成功，不执行 kernel，也不校验输出与 x 的形状/元素数是否一致；若 attenMaskOptional 或 relativePosBias 为 0 元素而输出非空，host tiling 的 0 维校验返回 ACLNN_ERR_INNER_TILING_ERROR(561002)。
 - 设备侧 UB 必须能容纳文档“minComputeSize”给出的下界。
 - 动态 Shape/动态 Rank：OpDef 开启 DynamicShapeSupportFlag/DynamicRankSupportFlag，但公开文档未承诺 -1/-2 描述符的具体语义；未知维输入由 tiling 按实际运行期 shape 处理，无法确定时拒绝。
-- 错误码约定：ACLNN 入口的数据类型/格式/shape 非法返回 ACLNN_ERR_PARAM_INVALID(161002)，tiling 越界返回 ACLNN_ERR_INNER_TILING_ERROR(561002)，必选指针为空返回 ACLNN_ERR_PARAM_NULLPTR(161001)；Kernel/GEIR 入口沿用框架属性校验错误，无独立错误码契约。
+- 错误码约定：ACLNN 执行器对 x/relativePosBias/out 不在支持域的数据类型、需布局转换的数据格式（如 FRACTAL_NZ）返回 ACLNN_ERR_PARAM_INVALID(161002)；x 与 attenMaskOptional/relativePosBias/out 的 dtype 不一致（含 attenMaskOptional 使用不支持类型）、shape/维度/尺寸或 tiling/UB 越界返回 ACLNN_ERR_INNER_TILING_ERROR(561002)；必选指针为空返回 ACLNN_ERR_PARAM_NULLPTR(161001)。Kernel/GEIR 入口沿用框架属性校验错误，无独立错误码契约。
 
 ## 调用说明
 

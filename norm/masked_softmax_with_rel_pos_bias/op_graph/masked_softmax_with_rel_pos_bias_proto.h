@@ -23,10 +23,10 @@ namespace ge {
 * @brief swin_transformer model specific structure.Operator only supports swin_transformer.
 
 * @par Inputs:
-* Three inputs, including:
+* Three inputs (atten_mask is optional), including:
 * @li x: An ND Tensor. Must be one of the following types: float16, float, bfloat16,
          the shape should be (B*W, N, S1, S2) or (B, W, N, S1, S2).
-* @li atten_mask: An ND Tensor. Must be one of the following types: float16, float, bfloat16,
+* @li atten_mask (optional): An ND Tensor. Must be one of the following types: float16, float, bfloat16,
                   the shape should be (W, S1, S2) or (W, 1, S1, S2) or (1, W, 1, S1, S2)
 * @li relative_pos_bias: An ND Tensor. Must be one of the following types: float16, float, bfloat16.
                          the shape sholud be (N, S1, S2) or (1, N, S1, S2) or (1, 1, N, S1, S2)

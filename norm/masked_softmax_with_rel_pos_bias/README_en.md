@@ -66,16 +66,16 @@ English | [简体中文](./README.md)
     <tr>
       <td>scaleValue</td>
       <td>Optional attribute</td>
-      <td>Corresponds to scaleValue in the formula.</td>
-      <td>DOUBLE</td>
-      <td>ND</td>
+      <td>Corresponds to scaleValue in the formula. Default: 1.0. The ACLNN parameter is double and is used as float32 internally; pass a finite value representable by float32. NaN/±Inf is rejected; finite values outside the float32 range are converted (possibly to inf) and are outside the guaranteed contract.</td>
+      <td>DOUBLE (used as FLOAT32 internally)</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>innerPrecisionMode</td>
       <td>Optional attribute</td>
-      <td>Precision mode parameter.</td>
+      <td>Precision mode parameter. Default: 0; reserved int64 field; only 0 is supported.</td>
       <td>INT64</td>
-      <td>ND</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>out</td>
@@ -94,12 +94,12 @@ English | [简体中文](./README.md)
 > In the parameter table, `attenMaskOptional`, `relativePosBias`, `scaleValue`, and `innerPrecisionMode` are ACLNN C-header parameter names; the corresponding IR/OpDef names are `atten_mask`, `relative_pos_bias`, `scale_value`, and `inner_precision_mode`.
 
 - x supports only FLOAT, FLOAT16, and BFLOAT16; the dtype of attenMaskOptional (when not null), relativePosBias, and out must be the same as that of x.
-- scaleValue must be finite (a float32-representable finite value); NaN/±Inf are rejected. innerPrecisionMode supports only 0.
+- scaleValue is a double in the ACLNN signature and is used as float32 internally; pass a finite value representable by float32. NaN/±Inf is rejected; finite values outside the float32 range are converted (possibly to inf) and are outside the guaranteed contract. innerPrecisionMode is a reserved int64 field; its default is 0 and only 0 is supported.
 - For 4D x (B*W, N, S1, S2) with attenMaskOptional, the W axis of the mask divides the D=B*W axis (D%W==0); this defines the merged-axis decomposition rule when B>1.
 - Empty tensors are not supported; callers must not rely on their behavior. If the output tensor has 0 elements, the ACLNN framework short-circuits before tiling and returns success without launching the kernel, and does not validate that the output shape/element count matches x. If attenMaskOptional or relativePosBias has 0 elements while the output is non-empty, the host tiling zero-dimension check returns ACLNN_ERR_INNER_TILING_ERROR(561002).
 - The device UB must be able to hold the lower bound given by "minComputeSize" in the operator document.
 - Dynamic Shape/Rank: the OpDef enables DynamicShapeSupportFlag/DynamicRankSupportFlag, but the public document does not promise specific semantics for -1/-2 descriptors; unknown dimensions are handled by tiling with the actual runtime shape and rejected when they cannot be determined.
-- Error codes: the ACLNN entry returns ACLNN_ERR_PARAM_INVALID(161002) for invalid dtype/format/shape, ACLNN_ERR_INNER_TILING_ERROR(561002) for tiling/UB range violations, and ACLNN_ERR_PARAM_NULLPTR(161001) for null required pointers; the Kernel/GEIR entries follow the framework attribute-validation errors and have no separate error-code contract.
+- Error codes: the ACLNN executor returns ACLNN_ERR_PARAM_INVALID(161002) for unsupported data types of x/relativePosBias/out and for data formats requiring a layout conversion (such as FRACTAL_NZ); it returns ACLNN_ERR_INNER_TILING_ERROR(561002) when the dtype of x differs from attenMaskOptional/relativePosBias/out (including an unsupported attenMaskOptional dtype), or when shape/rank/size or tiling/UB limits are violated; null required pointers return ACLNN_ERR_PARAM_NULLPTR(161001). The Kernel/GEIR entries follow the framework attribute-validation errors and have no separate error-code contract.
 
 ## Invocation Description
 
