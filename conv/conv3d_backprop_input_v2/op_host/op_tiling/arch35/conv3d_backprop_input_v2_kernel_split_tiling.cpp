@@ -890,8 +890,8 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         // N方向按 n0 缩小。仅命中 totalCnt<coreNum 的用例, 分核充分的场景不进入, 不改变其它用例行为。
         // 仅当cube侧是真正瓶颈(核间并行度不足)时才扩核。1x1 kernel无vector transpose必然安全;
         // kernel>1且cout较大(如1280)时走vector/workspace路径,扩核收益被AIV掩盖且会扰动tiling, 不处理。
-        if (kernelSplitMode_ == KERNEL_SPLIT_HW && totalCnt < static_cast<uint64_t>(coreNum_) &&
-            runInfo_.dedx_w > 0 && runInfo_.stride_w > 0 &&
+        if (kernelSplitMode_ == KERNEL_SPLIT_HW && totalCnt < static_cast<uint64_t>(coreNum_) && runInfo_.dedx_w > 0 &&
+            runInfo_.stride_w > 0 &&
             (kernelSplitPara_.maxSplitKw == 1U || runInfo_.dedy_cout_g <= BASIC_BLOCK_SIZE_512)) {
             const uint32_t splitWi = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_w),
                                                         static_cast<uint32_t>(runInfo_.stride_w));
@@ -908,8 +908,7 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
                 totalCnt = batchDepth * groupCnt * mCnt * nCnt;
                 while (mCnt * nCnt < targetMNCnt && l0Params.baseM > stepM) {
                     l0Params.baseM -= stepM;
-                    mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi,
-                                              static_cast<uint64_t>(l0Params.baseM));
+                    mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
                     totalCnt = batchDepth * groupCnt * mCnt * nCnt;
                 }
             }
