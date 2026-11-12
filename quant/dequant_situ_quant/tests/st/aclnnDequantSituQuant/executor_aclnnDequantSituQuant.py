@@ -205,6 +205,48 @@ def _process_block(
     return _cast_to_int8(y), s
 
 
+# Optional tensor slots of aclnnDequantSituQuant, in aclnn/op_def positional order.
+# The ATK json keeps these slots for every case (fixed input order); a slot marked
+# absent by the dataset is not materialised (ATK passes None for range "default").
+_OPTIONAL_SLOTS = (
+    "weightScaleOptional",
+    "activationScaleOptional",
+    "biasOptional",
+    "quantScaleOptional",
+    "quantOffsetOptional",
+    "groupIndexOptional",
+)
+
+
+def _forbidden_optional_slots(x_dtype, quant_mode):
+    """Optional inputs that MUST be absent for the current x dtype / quant mode.
+
+    Hard host constraints (op_host/dequant_situ_quant_tiling.cpp):
+      INT8        : activation_scale / group_index absent; dynamic -> quant_offset absent
+      INT32       : quant_scale / quant_offset absent
+      BF16 / FP16 : all optional inputs except group_index absent
+    This is defence-in-depth on top of the dataset encoding: even if an ATK
+    version/JSON change materialises one of these tensors, they are forced null
+    so the aclnn/tiling validation always sees the contract-compliant input set.
+    """
+    text = str(x_dtype).lower()
+    is_static = str(quant_mode).strip().lower() == "static"
+    if "int8" in text:
+        absent = {"activationScaleOptional", "groupIndexOptional"}
+        if not is_static:
+            absent.add("quantOffsetOptional")
+        return absent
+    if "int32" in text:
+        return {"quantScaleOptional", "quantOffsetOptional"}
+    return {
+        "weightScaleOptional",
+        "activationScaleOptional",
+        "biasOptional",
+        "quantScaleOptional",
+        "quantOffsetOptional",
+    }
+
+
 @register("ascend_method_dequant_situ_quant")
 class MethodDequantSituQuant(BaseApi):
     """CPU golden + NPU (cann_ops_nn) executor, mirrors the dequant_swiglu_quant sample."""
@@ -214,19 +256,26 @@ class MethodDequantSituQuant(BaseApi):
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         kw = input_data.kwargs
+        x = kw["x"]
+        quant_mode = str(kw.get("quantModeOptional", "dynamic"))
+        forbidden = _forbidden_optional_slots(x.dtype, quant_mode)
+
+        def _pick(name):
+            # Forbidden slots are always null; the rest keep the dataset value.
+            return None if name in forbidden else kw.get(name)
+
         args = dict(
-            weight_scale=kw.get("weightScaleOptional"),
-            activation_scale=kw.get("activationScaleOptional"),
-            bias=kw.get("biasOptional"),
-            quant_scale=kw.get("quantScaleOptional"),
-            quant_offset=kw.get("quantOffsetOptional"),
-            group_index=kw.get("groupIndexOptional"),
+            weight_scale=_pick("weightScaleOptional"),
+            activation_scale=_pick("activationScaleOptional"),
+            bias=_pick("biasOptional"),
+            quant_scale=_pick("quantScaleOptional"),
+            quant_offset=_pick("quantOffsetOptional"),
+            group_index=_pick("groupIndexOptional"),
             beta=kw.get("beta", 4.0),
             linear_beta=kw.get("linearBeta", 25.0),
             activate_left=kw.get("activateLeft", True),
-            quant_type=kw.get("quantModeOptional", "dynamic"),
+            quant_type=quant_mode,
         )
-        x = kw["x"]
         if self.device in ("cpu", "gpu"):
             return _golden(x, **args)
         import cann_ops_nn
@@ -270,18 +319,14 @@ class AclnnDequantSituQuantApi(AclnnBaseApi):
 
         null_tensor_ptr = ctypes.cast(ctypes.c_void_p(None), ctypes.POINTER(AclTensor))
         kw = input_data.kwargs
-        opt_names = (
-            "weightScaleOptional",
-            "activationScaleOptional",
-            "biasOptional",
-            "quantScaleOptional",
-            "quantOffsetOptional",
-            "groupIndexOptional",
-        )
         self.quant_mode = kw.get("quantModeOptional", "dynamic")
+        forbidden = _forbidden_optional_slots(kw["x"].dtype, self.quant_mode)
         input_args, output_packages = super().init_by_input_data(input_data)
-        for idx, name in enumerate(opt_names, start=1):
-            if kw.get(name) is None:
+        # The json keeps a fixed 7-tensor argument layout, so the six optional
+        # slots map to input_args[1..6] in _OPTIONAL_SLOTS order. Null a slot when
+        # it is contract-forbidden for this dtype/mode or was not materialised.
+        for idx, name in enumerate(_OPTIONAL_SLOTS, start=1):
+            if name in forbidden or kw.get(name) is None:
                 input_args[idx] = null_tensor_ptr
         return input_args, output_packages
 
