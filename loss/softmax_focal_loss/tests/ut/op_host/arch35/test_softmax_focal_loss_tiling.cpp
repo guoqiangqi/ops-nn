@@ -23,6 +23,8 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "op_common/op_host/util/platform_util.h"
 #include "../../../../op_kernel/arch35/softmax_focal_loss_tiling_data.h"
 
 using namespace ut_util;
@@ -33,6 +35,15 @@ class SoftmaxFocalLossTiling : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "SoftmaxFocalLossTiling SetUp" << std::endl; }
     static void TearDownTestCase() { std::cout << "SoftmaxFocalLossTiling TearDown" << std::endl; }
+};
+
+struct SoftmaxFocalLossTilingResult {
+    SoftmaxFocalLossArch35TilingData data;
+    size_t workspaceBytes = 0;
+    size_t systemWorkspaceBytes = 0;
+    int64_t vectorElements = 0;
+    int64_t hardwareCores = 0;
+    uint64_t availableUbBytes = 0;
 };
 
 static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos,
@@ -52,7 +63,8 @@ static ge::graphStatus DoSoftmaxFocalLossTilingCase(std::initializer_list<int64_
                                                     std::initializer_list<int64_t> targetShapeOv = {},
                                                     std::initializer_list<int64_t> weightShapeOv = {},
                                                     bool withReductionAttr = true, float* gammaOut = nullptr,
-                                                    float* alphaOut = nullptr)
+                                                    float* alphaOut = nullptr,
+                                                    SoftmaxFocalLossTilingResult* result = nullptr)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -164,6 +176,23 @@ static ge::graphStatus DoSoftmaxFocalLossTilingCase(std::initializer_list<int64_
             if (alphaOut != nullptr) {
                 *alphaOut = td->alpha;
             }
+            if (result != nullptr) {
+                result->data = *td;
+            }
+        }
+        if (result != nullptr) {
+            EXPECT_NE(raw, nullptr);
+            if (raw != nullptr) {
+                EXPECT_GE(raw->GetDataSize(), sizeof(SoftmaxFocalLossArch35TilingData));
+            }
+            auto platform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+            uint64_t ubSize = 0;
+            platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+            result->availableUbBytes = ubSize - 32 * 1024;
+            result->hardwareCores = platform.GetCoreNumAiv();
+            result->vectorElements = Ops::Base::GetVRegSize(tilingContext) / sizeof(float);
+            result->systemWorkspaceBytes = platform.GetLibApiWorkSpaceSize();
+            result->workspaceBytes = tilingContext->GetWorkspaceSizes(1)[0];
         }
     }
     return ret;
@@ -303,4 +332,158 @@ TEST_F(SoftmaxFocalLossTiling, test_tiling_reduction_absent_rejected_as_mean)
     EXPECT_EQ(DoSoftmaxFocalLossTilingCase({32, 128}, ge::DT_FLOAT, ge::DT_FLOAT, true, 2.0f, 0.25f, "none", tilingKey,
                                            blockDim, {}, {}, false),
               ge::GRAPH_FAILED);
+}
+
+TEST_F(SoftmaxFocalLossTiling, test_issue_44_single_column_contiguous_tiles)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    SoftmaxFocalLossTilingResult result;
+    ASSERT_EQ(DoSoftmaxFocalLossTilingCase({4, 6, 9, 7, 4, 7, 6, 1}, ge::DT_FLOAT16, ge::DT_FLOAT, true,
+                                         2.0f, 0.25f, "none", tilingKey, blockDim, {}, {}, true, nullptr,
+                                         nullptr, &result),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingKey, (1ULL << 16) | 1ULL);
+    EXPECT_EQ(result.data.a, 254016);
+    EXPECT_EQ(result.data.r, 1);
+    EXPECT_EQ(result.data.colsPerChunk, 1);
+    EXPECT_EQ(result.data.chunkNum, 1);
+    EXPECT_EQ(blockDim, result.data.realCoreNum);
+    EXPECT_LE(blockDim, result.hardwareCores);
+    ASSERT_GT(result.vectorElements, 0);
+    EXPECT_EQ(result.data.blockFactor % result.vectorElements, 0);
+    EXPECT_EQ(result.data.rowsPerTile % result.vectorElements, 0);
+    EXPECT_EQ(result.data.blockFactor * (blockDim - 1) + result.data.tailBlockFactor, result.data.a);
+    EXPECT_LE(result.data.rowsPerTile, result.data.blockFactor);
+    // pred fp16 + target int32 + weight fp32 + y fp16 + yF32 = 16 bytes/element.
+    EXPECT_LE(static_cast<uint64_t>(result.data.rowsPerTile) * 16, result.availableUbBytes);
+    EXPECT_EQ(result.workspaceBytes, 0U);
+}
+
+TEST_F(SoftmaxFocalLossTiling, test_single_column_route_boundary)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    SoftmaxFocalLossTilingResult result;
+    ASSERT_EQ(DoSoftmaxFocalLossTilingCase({1, 1}, ge::DT_FLOAT16, ge::DT_FLOAT, false, 2.0f, 0.25f, "none",
+                                         tilingKey, blockDim, {}, {}, true, nullptr, nullptr, &result),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingKey, 0U);
+    const int64_t vectorElements = result.vectorElements;
+    ASSERT_GT(vectorElements, 1);
+    for (int64_t rows : {vectorElements - 1, vectorElements, vectorElements + 1}) {
+        ASSERT_EQ(DoSoftmaxFocalLossTilingCase({rows, 1}, ge::DT_FLOAT16, ge::DT_FLOAT, false, 2.0f, 0.25f,
+                                             "none", tilingKey, blockDim, {}, {}, true, nullptr, nullptr, &result),
+                  ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tilingKey, rows < vectorElements ? 0ULL : (1ULL << 16));
+        EXPECT_EQ(result.workspaceBytes, 0U);
+        if (rows >= vectorElements) {
+            EXPECT_EQ(result.data.blockFactor % vectorElements, 0);
+            EXPECT_EQ(result.data.blockFactor * (blockDim - 1) + result.data.tailBlockFactor, rows);
+            EXPECT_GT(result.data.tailBlockFactor, 0);
+            EXPECT_LE(result.data.tailBlockFactor, result.data.blockFactor);
+        }
+    }
+}
+
+TEST_F(SoftmaxFocalLossTiling, test_single_column_ub_budget_all_dtypes)
+{
+    for (auto predType : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (auto weightType : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+            for (bool hasWeight : {false, true}) {
+                uint64_t tilingKey = 0;
+                uint32_t blockDim = 0;
+                SoftmaxFocalLossTilingResult result;
+                ASSERT_EQ(DoSoftmaxFocalLossTilingCase({1000001, 1}, predType, weightType, hasWeight, 2.0f, 0.25f,
+                                                     "none", tilingKey, blockDim, {}, {}, true, nullptr, nullptr,
+                                                     &result),
+                          ge::GRAPH_SUCCESS);
+                const int64_t predBytes = predType == ge::DT_FLOAT16 ? 2 : 4;
+                const int64_t weightBytes = hasWeight ? (weightType == ge::DT_FLOAT16 ? 2 : 4) : 0;
+                const uint64_t bytesPerElement = 2 * predBytes + 4 + weightBytes + 4;
+                EXPECT_EQ(tilingKey, (1ULL << 16) | static_cast<uint64_t>(hasWeight) |
+                                        (static_cast<uint64_t>(hasWeight && weightType == ge::DT_FLOAT16) << 8));
+                ASSERT_GT(result.vectorElements, 0);
+                EXPECT_EQ(result.data.rowsPerTile % result.vectorElements, 0);
+                EXPECT_LE(result.data.rowsPerTile * bytesPerElement, result.availableUbBytes);
+                EXPECT_LE(result.data.rowsPerTile, result.data.blockFactor);
+                EXPECT_EQ(result.data.blockFactor * (blockDim - 1) + result.data.tailBlockFactor, 1000001);
+                EXPECT_EQ(result.workspaceBytes, 0U);
+            }
+        }
+    }
+}
+
+TEST_F(SoftmaxFocalLossTiling, test_issue_44_parallel_row_preserves_column_chunks)
+{
+    uint64_t parallelKey = 0;
+    uint64_t originalKey = 0;
+    uint32_t parallelBlocks = 0;
+    uint32_t originalBlocks = 0;
+    SoftmaxFocalLossTilingResult parallel;
+    SoftmaxFocalLossTilingResult original;
+    ASSERT_EQ(DoSoftmaxFocalLossTilingCase({8374558}, ge::DT_FLOAT16, ge::DT_FLOAT16, false, 2.0f, 0.25f, "none",
+                                         parallelKey, parallelBlocks, {}, {}, true, nullptr, nullptr, &parallel),
+              ge::GRAPH_SUCCESS);
+    // Two rows still use the old schedule, with the same one-row UB budget.
+    ASSERT_EQ(DoSoftmaxFocalLossTilingCase({2, 8374558}, ge::DT_FLOAT16, ge::DT_FLOAT16, false, 2.0f, 0.25f,
+                                         "none", originalKey, originalBlocks, {}, {}, true, nullptr, nullptr, &original),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(parallelKey, 2ULL << 16);
+    EXPECT_EQ(originalKey, 0U);
+    EXPECT_EQ(parallelBlocks, parallel.hardwareCores);
+    EXPECT_EQ(originalBlocks, 2U);
+    EXPECT_EQ(parallel.data.rowsPerTile, original.data.rowsPerTile);
+    EXPECT_EQ(parallel.data.colsPerChunk, original.data.colsPerChunk);
+    EXPECT_EQ(parallel.data.chunkNum, original.data.chunkNum);
+    EXPECT_EQ(parallel.data.blockFactor, 1);
+    EXPECT_EQ(parallel.data.tailBlockFactor, 1);
+    EXPECT_EQ(parallel.workspaceBytes, static_cast<size_t>(parallel.data.chunkNum) * 128 +
+                                           parallel.systemWorkspaceBytes);
+    EXPECT_EQ(original.workspaceBytes, 0U);
+}
+
+TEST_F(SoftmaxFocalLossTiling, test_parallel_row_minimum_work_boundary)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    SoftmaxFocalLossTilingResult result;
+    ASSERT_EQ(DoSoftmaxFocalLossTilingCase({8374558}, ge::DT_FLOAT16, ge::DT_FLOAT16, false, 2.0f, 0.25f, "none",
+                                         tilingKey, blockDim, {}, {}, true, nullptr, nullptr, &result),
+              ge::GRAPH_SUCCESS);
+    const int64_t chunkWidth = result.data.colsPerChunk;
+    const int64_t minChunks = 2 * result.hardwareCores;
+    const int64_t lastSerialLength = chunkWidth * (minChunks - 1);
+    for (int64_t length : {lastSerialLength, lastSerialLength + 1}) {
+        ASSERT_EQ(DoSoftmaxFocalLossTilingCase({length}, ge::DT_FLOAT16, ge::DT_FLOAT16, false, 2.0f, 0.25f,
+                                             "none", tilingKey, blockDim, {}, {}, true, nullptr, nullptr, &result),
+                  ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.data.colsPerChunk, chunkWidth);
+        if (length == lastSerialLength) {
+            EXPECT_EQ(tilingKey, 0U);
+            EXPECT_EQ(blockDim, 1U);
+            EXPECT_EQ(result.workspaceBytes, 0U);
+        } else {
+            EXPECT_EQ(tilingKey, 2ULL << 16);
+            EXPECT_EQ(blockDim, result.hardwareCores);
+            EXPECT_EQ(result.data.chunkNum, minChunks);
+        }
+    }
+}
+
+TEST_F(SoftmaxFocalLossTiling, test_generic_schedule_keeps_existing_keys_and_core_split)
+{
+    for (auto weightType : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        uint64_t tilingKey = 0;
+        uint32_t blockDim = 0;
+        SoftmaxFocalLossTilingResult result;
+        ASSERT_EQ(DoSoftmaxFocalLossTilingCase({1000, 96}, ge::DT_FLOAT, weightType, true, 2.0f, 0.25f, "none",
+                                             tilingKey, blockDim, {}, {}, true, nullptr, nullptr, &result),
+                  ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tilingKey, weightType == ge::DT_FLOAT16 ? 257ULL : 1ULL);
+        EXPECT_EQ(blockDim, 63U);
+        EXPECT_EQ(result.data.blockFactor, 16);
+        EXPECT_EQ(result.data.tailBlockFactor, 8);
+        EXPECT_EQ(result.workspaceBytes, 0U);
+    }
 }

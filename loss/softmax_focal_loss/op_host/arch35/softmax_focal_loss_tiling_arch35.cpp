@@ -56,6 +56,11 @@ constexpr int64_t CE_FW_NUM = 2; // ce 与 fw 两个行标量
 // SIMD/SIMT 共用的 dcache, 与参照算子一致预留
 constexpr uint64_t SIMD_SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 constexpr int32_t TILING_ITER = 2;
+constexpr uint64_t SCHEDULE_SINGLE_COLUMN = 1;
+constexpr uint64_t SCHEDULE_PARALLEL_ROW = 2;
+constexpr int64_t MIN_CHUNKS_PER_CORE = 2;
+// Each original column chunk publishes ceHi / fwHi / ceLo / fwLo in separate 32B slots.
+constexpr size_t PARTIAL_BYTES_PER_CHUNK = 4 * UB_BLOCK_BYTES;
 
 // 本算子不做跨样本归约: 输出 shape 恒等于 pred(infershape 钉死), 一行内所有元素同值 = Σce × Σfw,
 // 装不下 mean/sum 需要的标量。A2(canndev softmax_focal_loss.py:211) 同样只放行 "none", 其余取值报错。
@@ -83,6 +88,7 @@ public:
 private:
     ge::graphStatus CheckInput();
     ge::graphStatus CalUbSplit();
+    ge::graphStatus CalSingleColumnSplit();
     void CalCoreSplit();
     void PrintTilingData();
 
@@ -96,6 +102,7 @@ private:
     int64_t weightDtypeLen_ = 0;
     uint64_t hasWeight_ = 0;
     uint64_t weightIsHalf_ = 0;
+    uint64_t scheduleMode_ = 0;
 };
 
 ge::graphStatus SoftmaxFocalLossTiling::CheckInput()
@@ -164,6 +171,29 @@ void SoftmaxFocalLossTiling::CalCoreSplit()
     tilingData_->tailBlockFactor = a - blockFactor * (realCoreNum - 1);
 }
 
+ge::graphStatus SoftmaxFocalLossTiling::CalSingleColumnSplit()
+{
+    // Contiguous rows become vector lanes. Keep every core's output start aligned,
+    // including fp16, so only the final core may end in a partial 32B block.
+    int64_t rowUnits = Ops::Base::CeilDiv(tilingData_->a, vlFp32_);
+    tilingData_->blockFactor = Ops::Base::CeilDiv(rowUnits, coreNum_) * vlFp32_;
+    tilingData_->realCoreNum = Ops::Base::CeilDiv(tilingData_->a, tilingData_->blockFactor);
+    tilingData_->tailBlockFactor =
+        tilingData_->a - tilingData_->blockFactor * (tilingData_->realCoreNum - 1);
+
+    // pred(T), target(int32), optional weight(TW), output(T), and output fp32 scratch.
+    // No row accumulators or reduction buffers are allocated by this specialization.
+    int64_t bytesPerElem = 2 * predDtypeLen_ + TARGET_BUF_BYTES + weightDtypeLen_ + DTYPE_LEN_FP32;
+    int64_t tile = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_) / bytesPerElem, vlFp32_);
+    OP_CHECK_IF((tile < vlFp32_),
+                OP_LOGE(context_->GetNodeName(), "ub size %lu is too small for a single-column tile", ubSize_),
+                return ge::GRAPH_FAILED);
+    tilingData_->rowsPerTile = std::min(tile, tilingData_->blockFactor);
+    tilingData_->colsPerChunk = 1;
+    tilingData_->chunkNum = 1;
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SoftmaxFocalLossTiling::CalUbSplit()
 {
     int64_t r = tilingData_->r;
@@ -219,6 +249,7 @@ ge::graphStatus SoftmaxFocalLossTiling::CalUbSplit()
 void SoftmaxFocalLossTiling::PrintTilingData()
 {
     auto nodeName = context_->GetNodeName();
+    OP_LOGD(nodeName, "SoftmaxFocalLoss tiling: scheduleMode=%lu", scheduleMode_);
     OP_LOGD(nodeName, "SoftmaxFocalLoss tiling: a=%ld r=%ld realCoreNum=%ld blockFactor=%ld tailBlockFactor=%ld",
             tilingData_->a, tilingData_->r, tilingData_->realCoreNum, tilingData_->blockFactor,
             tilingData_->tailBlockFactor);
@@ -304,12 +335,24 @@ ge::graphStatus SoftmaxFocalLossTiling::DoTiling()
         return ge::GRAPH_FAILED;
     }
 
-    CalCoreSplit();
-    OP_CHECK_IF((CalUbSplit() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalUbSplit failed"),
-                return ge::GRAPH_FAILED);
+    if (tilingData_->r == 1 && tilingData_->a >= vlFp32_) {
+        scheduleMode_ = SCHEDULE_SINGLE_COLUMN;
+        OP_CHECK_IF((CalSingleColumnSplit() != ge::GRAPH_SUCCESS),
+                    OP_LOGE(context_->GetNodeName(), "CalSingleColumnSplit failed"), return ge::GRAPH_FAILED);
+    } else {
+        CalCoreSplit();
+        OP_CHECK_IF((CalUbSplit() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalUbSplit failed"),
+                    return ge::GRAPH_FAILED);
+        // Preserve the original column boundaries and reduction order. Only the
+        // ownership of sufficiently many column chunks changes across cores.
+        if (tilingData_->a == 1 && coreNum_ > 1 && tilingData_->chunkNum >= MIN_CHUNKS_PER_CORE * coreNum_) {
+            scheduleMode_ = SCHEDULE_PARALLEL_ROW;
+            tilingData_->realCoreNum = coreNum_;
+        }
+    }
     PrintTilingData();
 
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(hasWeight_, weightIsHalf_);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(hasWeight_, weightIsHalf_, scheduleMode_);
     context_->SetTilingKey(tilingKey);
     // 空 tensor 时不进核, 但 blockDim 必须合法
     context_->SetBlockDim(tilingData_->realCoreNum > 0 ? tilingData_->realCoreNum : 1);
@@ -318,6 +361,11 @@ ge::graphStatus SoftmaxFocalLossTiling::DoTiling()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = 0;
+    if (scheduleMode_ == SCHEDULE_PARALLEL_ROW) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+        workspaces[0] = static_cast<size_t>(tilingData_->chunkNum) * PARTIAL_BYTES_PER_CHUNK +
+                        ascendcPlatform.GetLibApiWorkSpaceSize();
+    }
     return ge::GRAPH_SUCCESS;
 }
 
