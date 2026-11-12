@@ -501,36 +501,68 @@ class _FlashKDATrain(torch.autograd.Function):
         metadata = flash_kda_grad_metadata(
             **_metadata_arguments(q, v, ctx.layout, offsets)
         )
-        dq, dk, dv, dh0, dg, dbeta, dA, dBias = _reference_backward(
-            _reference_qk_to_input_layout(saved.q_norm, q, metadata, ctx.layout)
-            if ctx.use_qk_l2norm_in_kernel
-            else q,
-            _reference_qk_to_input_layout(saved.k_norm, k, metadata, ctx.layout)
-            if ctx.use_qk_l2norm_in_kernel
-            else k,
+        lengths = [
+            item[1] for item in metadata_module.metadata_host_info(metadata).sequences
+        ]
+        packed = _reference_forward_arguments(
+            dict(
+                q=q,
+                v=v,
+                layout=ctx.layout,
+                q_norm=saved.q_norm,
+                k_norm=saved.k_norm,
+                q_rtsd=saved.q_rstd,
+                k_rstd=saved.k_rstd,
+                beta_sigmoid=saved.beta_sigmoid,
+                Aqk=saved.Aqk,
+                Akk=saved.Akk,
+                w=saved.w,
+                u=saved.u,
+                qg=saved.qg,
+                kg=saved.kg,
+                v_new=saved.v_new,
+                g_cumsum=saved.g_cumsum,
+                chunk_states=saved.chunk_states,
+            ),
+            lengths,
+        )
+        forward_outputs = (
+            saved.out,
+            saved.final_state,
+            *(
+                packed[name]
+                for name in (
+                    "q_norm",
+                    "k_norm",
+                    "q_rtsd",
+                    "k_rstd",
+                    "beta_sigmoid",
+                    "Aqk",
+                    "Akk",
+                    "w",
+                    "u",
+                    "qg",
+                    "kg",
+                    "v_new",
+                    "g_cumsum",
+                    "chunk_states",
+                )
+            ),
+        )
+        dq, dk, dv, dh0, dg, dbeta, dA, dBias = integration.flash_kda_grad_from_forward(
+            q,
+            k,
             v,
             g,
             beta,
             do,
             dht,
-            saved.Aqk,
-            saved.Akk,
+            forward_outputs,
+            A_log,
+            dt_bias,
             metadata,
-            None,  # initial_state is unused with saved caches
-            saved.chunk_states,
-            saved.w,
-            saved.u,
-            saved.v_new,
-            saved.qg,
-            saved.kg,
-            saved.g_cumsum,
-            disable_recompute=True,
-            q_rtsd=saved.q_rstd,
-            k_rstd=saved.k_rstd,
-            beta_sigmoid=saved.beta_sigmoid,
-            A_log=A_log,
-            dt_bias=dt_bias,
             scale=ctx.scale,
+            disable_recompute=True,
             use_qk_l2norm_in_kernel=ctx.use_qk_l2norm_in_kernel,
             use_gate_in_kernel=ctx.use_gate_in_kernel,
             use_beta_sigmoid_in_kernel=ctx.use_beta_sigmoid_in_kernel,
@@ -4709,6 +4741,7 @@ def test_full_train_backward_npu(
     seed=391,
     beta_zero=False,
     qk_scale=1.0,
+    gradient_scale=1.0,
 ):
     pytest.importorskip("torch_npu")
     torch.manual_seed(seed)
@@ -4768,6 +4801,10 @@ def test_full_train_backward_npu(
     )
     seed_out = torch.randn_like(ref_out).bfloat16() if seed_kind != "final" else None
     seed_final = torch.randn_like(ref_final) if seed_kind != "output" else None
+    if seed_out is not None:
+        seed_out = (seed_out.float() * gradient_scale).to(seed_out.dtype)
+    if seed_final is not None:
+        seed_final = seed_final * gradient_scale
     cpu_inputs = (*physical_cpu, h0_cpu) + tuple(
         x for x in (a_cpu, bias_cpu) if x is not None
     )
@@ -4829,12 +4866,39 @@ def test_full_train_backward_npu(
         quantized_raw_qk = not norm and fused_gate and fused_beta
         _assert_precision(
             name,
-            got,
-            want,
+            got.float() / gradient_scale,
+            want.float() / gradient_scale,
             max_relative_l2=0.06 if name == "dq" and quantized_raw_qk else 0.05,
             min_atol=5e-3 if name == "dq" and not norm else 4e-3,
         )
     if not norm:
+        # The default FP32 schedule is checked against token autograd above.
+        # Compare the Cube schedule separately to its BF16-cache model.
+        with pytest.MonkeyPatch.context() as cube_scope:
+            cube_scope.setattr(
+                integration, "_use_precision_token_replay", lambda *args: False
+            )
+            cube_out, cube_final = flash_kda_train(
+                *physical_npu,
+                h0_npu,
+                a_npu,
+                bias_npu,
+                cu_seqlens=offsets,
+                scale=scale,
+                layout=layout,
+                chunk_size=64,
+                use_qk_l2norm_in_kernel=norm,
+                use_gate_in_kernel=fused_gate,
+                use_beta_sigmoid_in_kernel=fused_beta,
+                allow_neg_eigval=beta_factor == 2.0,
+                lower_bound=lower_bound,
+            )
+            cube_objective = 0
+            if seed_out is not None:
+                cube_objective = cube_objective + (cube_out * seed_out.npu()).sum()
+            if seed_final is not None:
+                cube_objective = cube_objective + (cube_final * seed_final.npu()).sum()
+            cube_actual = torch.autograd.grad(cube_objective, npu_inputs)
         staged_cache = flash_kda_fwd(
             *physical_cpu,
             h0_cpu,
@@ -4881,13 +4945,13 @@ def test_full_train_backward_npu(
         )
         _assert_precision(
             "dq versus quantized cache",
-            actual[0],
+            cube_actual[0],
             staged_gradients[0],
             max_relative_l2=0.01,
         )
         staged_beta = staged_gradients[5].float()
         beta_relative = (
-            (actual[4].cpu().float() - staged_beta).norm() / staged_beta.norm()
+            (cube_actual[4].cpu().float() - staged_beta).norm() / staged_beta.norm()
         ).item()
         assert beta_relative < 0.02, (
             f"dbeta versus quantized cache: rel_l2={beta_relative:.6g}"
@@ -5215,6 +5279,7 @@ def test_zero_upstream_gradients_return_zero(layout):
 
 @pytest.mark.whitebox
 @pytest.mark.npu
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_public_backward_dispatches_one_compute_kernel(monkeypatch):
     pytest.importorskip("torch_npu")
     torch.manual_seed(928)
@@ -5603,16 +5668,27 @@ def test_padded_ragged_backward_matches_token_autograd(layout, length_source):
     )
 
     device_inputs = tuple(tensor.detach().npu() for tensor in cpu_inputs)
-    state, a_log_npu, bias_npu = (tensor.detach().npu() for tensor in (h0, a_log, bias))
+    a_log_npu, bias_npu = (tensor.detach().npu() for tensor in (a_log, bias))
     cache = flash_kda_fwd(
-        *(packed(tensor) for tensor in device_inputs),
-        state,
-        a_log_npu,
-        bias_npu,
+        *(packed(tensor) for tensor in cpu_inputs),
+        h0.detach(),
+        a_log.detach(),
+        bias.detach(),
         cu_seqlens=offsets,
         scale=scale,
         lower_bound=-0.7,
         layout="TND",
+    )
+    # These are mathematical reference caches, not the production forward.
+    # Construct them on CPU: device-side strided packing/matmul in the PyTorch
+    # reference can corrupt U/v_new and feed unrelated errors into backward.
+    cache = FlashKDAForward(
+        **{
+            name: tensor.detach().to(device_inputs[0].device)
+            if isinstance(tensor, torch.Tensor)
+            else tensor
+            for name, tensor in vars(cache).items()
+        }
     )
     metadata = _metadata(device_inputs[0], device_inputs[2], layout, offsets)
     explicit_lengths = (
@@ -5673,11 +5749,13 @@ def test_padded_ragged_backward_matches_token_autograd(layout, length_source):
 @pytest.mark.whitebox
 @pytest.mark.npu
 @pytest.mark.parametrize("layout,core_num", [("BNSD", 4), ("BSND", 32)])
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_fused_stage_one_workspace_reuse_matches_saved_cache_golden(
     monkeypatch, layout, core_num
 ):
     """Repeated chunk/head reuse and a one-row tail must preserve all gradients."""
     pytest.importorskip("torch_npu")
+    core_num = min(core_num, integration._device_block_num())
     monkeypatch.setattr(integration, "_device_block_num", lambda ref=None: core_num)
     torch.manual_seed(941)
     length, heads, scale = 2113, 2, 128**-0.5
@@ -7497,7 +7575,7 @@ def _execute_recompute_preprocess(
     module, q, k, v, g, beta, alpha, bias, bound, fused_gate, beta_cached
 ):
     rows = q.shape[0]
-    operands = torch.empty((6, 64, 128), dtype=torch.bfloat16)
+    operands = torch.empty((8, 64, 128), dtype=torch.bfloat16)
     gamma = torch.empty((64, 128))
     qg, kg = torch.empty_like(q), torch.empty_like(k)
     for part in range(2):
@@ -7519,8 +7597,8 @@ def _execute_recompute_preprocess(
             ub_k_norm=padded(k[:, half]),
             ub_v_raw=padded(v[:, half]),
             ub_recurrent_operands_nz=SimpleNamespace(
-                values=torch.empty(6, 64, 64, dtype=torch.bfloat16),
-                physical_stride=(1024,),
+                values=torch.empty(8, 64, 64, dtype=torch.bfloat16),
+                physical_layout=SimpleNamespace(stride=(1024,)),
             ),
             saved_qg_nd=torch.empty(64, 64, dtype=torch.bfloat16),
             saved_kg_nd=torch.empty(64, 64, dtype=torch.bfloat16),
@@ -7593,7 +7671,8 @@ def test_recompute_vector_math(
     )
     high = expected.bfloat16()
     residual = (expected[2:] - high[2:].float()).bfloat16()
-    expected = torch.cat((high, residual), dim=0)
+    remainder = (expected[2:] - high[2:].float() - residual.float()).bfloat16()
+    expected = torch.cat((high, residual, remainder), dim=0)
     operands, actual_gamma, qg, kg = _execute_recompute_preprocess(
         recompute_vector_cpu,
         q,
@@ -7650,11 +7729,11 @@ def test_recompute_state_recurrence_matches_forward(recompute_vector_cpu, zero_i
                 gamma_ub=decay[half],
                 ub_state_fp32=state[:, half].clone(),
                 ub_state_delta=SimpleNamespace(
-                    consume=lambda: delta[:, half].contiguous()
+                    next_read=lambda: delta[:, half].contiguous()
                 ),
                 ub_state_nz=SimpleNamespace(
                     values=torch.empty(128, 64, dtype=torch.bfloat16),
-                    physical_stride=(1024,),
+                    physical_layout=SimpleNamespace(stride=(1024,)),
                 ),
             )
             module._State.update_recurrent_state.fn(vector)
@@ -7673,20 +7752,28 @@ def test_fused_phases_publish_caches_for_the_selected_owners():
         if isinstance(node, ast.ClassDef) and node.name == "_RecomputeBackwardKernel"
     )
     body = next(node for node in kernel.body if isinstance(node, ast.FunctionDef))
+    phase_body = body.body
+    while len(phase_body) == 1 and isinstance(phase_body[0], ast.With):
+        phase_body = phase_body[0].body
     calls = [
         node.value
-        for node in body.body
+        for node in phase_body
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
     ]
     assert [ast.unparse(call.func) for call in calls] == [
         "_initialize_backward_gradients",
         "_recompute_tracks",
-        "_sync_cube_vector_handoff",
         "_backward_template(staged)",
     ]
     assert calls[-1].args[-1].value is True
     assert calls[1].args[-1].value is True  # common chunk/value schedule
-    assert ast.unparse(calls[-2]) == "_sync_cube_vector_handoff(2, grid=True)"
+    joins = [node for node in ast.walk(body) if isinstance(node, ast.Call)
+             and ast.unparse(node.func) == "_sync_cube_vector_handoff"]
+    assert len(joins) == 2
+    assert all(join.args[0].value == 2 for join in joins)
+    keyword_sets = [{kw.arg: kw.value.value for kw in join.keywords} for join in joins]
+    assert {"grid": True} in keyword_sets
+    assert {"grid": True, "reset_sync_id": True} in keyword_sets
 
 
 @pytest.mark.ascendc_toolchain
@@ -7722,6 +7809,7 @@ def test_recompute_compiles_to_ascendc(monkeypatch, beta_fp32, gate_fp32):
 )
 @pytest.mark.parametrize("fused_beta", (False, True))
 @pytest.mark.parametrize("head_mode", ("grouped", "balanced"))
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_recompute_backward_matches_saved_cache_on_npu(
     layout, bound, g_dtype, beta_dtype, fused_beta, head_mode, monkeypatch
 ):
@@ -7957,6 +8045,7 @@ def test_recompute_backward_matches_saved_cache_on_npu(
 @pytest.mark.parametrize(
     "head_mode", ("staged_bn16", "staged_bn16_zero", "staged_unsplit")
 )
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_staged_recompute_value_shards_match_forward_npu(
     monkeypatch, layout, head_mode
 ):
@@ -7971,6 +8060,7 @@ def test_staged_recompute_value_shards_match_forward_npu(
 @pytest.mark.parametrize(
     "kind,bound", (("full", -0.7), ("mixed", -0.7), ("mixed", None))
 )
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_rebalanced_persistent_saved_recompute_and_modulo_npu(
     monkeypatch, layout, grouped, kind, bound
 ):
@@ -8800,12 +8890,15 @@ def test_export_collects_beta_and_chunk_path_variants_without_launch(monkeypatch
     variants = list(integration._backward_variants())
     assert len(variants) == 36
     assert set(variants) == expected_variants
-    assert len(calls) == len(closed) == 72
+    assert len(calls) == len(closed) == 78
     for args, variant in zip(calls[:36], variants):
         specs, scalars = integration.backward_dynamic_compile_request(*variant)
         assert args == (*specs, *scalars)
-    for args, variant in zip(calls[36:], variants):
+    for args, variant in zip(calls[36:72], variants):
         specs, scalars = integration._recompute_dynamic_compile_request(*variant)
+        assert args == (*specs, *scalars)
+    for args, variant in zip(calls[72:], integration._scalar_replay_variants()):
+        specs, scalars = integration._scalar_replay_compile_request(*variant)
         assert args == (*specs, *scalars)
 
 
@@ -8870,10 +8963,13 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
     variants = list(integration._backward_variants())
     expected = [
         (recompute, variant) for recompute in (False, True) for variant in variants
-    ]
+    ] + [("scalar", variant) for variant in integration._scalar_replay_variants()]
     monkeypatch.setattr(integration, "_close_backward_program", lambda entry: None)
     monkeypatch.setattr(
         integration, "_recompute_dynamic_compile_request", lambda *v: (v, ())
+    )
+    monkeypatch.setattr(
+        integration, "_scalar_replay_compile_request", lambda *v: (v, ())
     )
     seen = []
     for shard in range(shards):
@@ -8890,13 +8986,13 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
             integration.cannbotdsl,
             "compile",
             lambda fn, *args: (
-                calls.append((True, args)) or SimpleNamespace(close=lambda: None)
+                calls.append(("scalar" if fn is integration._run_scalar_gradient_replay else True, args)) or SimpleNamespace(close=lambda: None)
             ),
         )
         integration.export_flash_kda_grad()
         assert calls == expected[shard::shards]
         seen.extend(shard + i * shards for i in range(len(calls)))
-    assert sorted(seen) == list(range(72))
+    assert sorted(seen) == list(range(78))
 
 
 @pytest.mark.parametrize("shard", ["bad", "0/0", "-1/8", "8/8", "0/73", "0/1/2"])
@@ -9327,7 +9423,7 @@ def test_missing_metadata_obeys_native_policy(tmp_path, monkeypatch):
 @pytest.mark.whitebox
 @pytest.mark.ascendc_toolchain
 def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
-    """The production parallel build must publish all 72 loadable providers."""
+    """Publish 72 main and 6 parameter-replay providers, all loadable."""
     import subprocess
     import sys
 
@@ -9351,7 +9447,7 @@ def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
     inventory = json.loads(
         (native / "operators/flash_kda_grad/operator.json").read_text()
     )
-    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 72
+    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 78
     for entry in index.values():
         descriptor = json.loads((native / entry["descriptor"]).read_text())
         program = integration.cannbotdsl.load(str(native / descriptor["binary"]))
@@ -9806,6 +9902,217 @@ def test_bounded_gate_runtime_span_matches_token_autograd(lower_bound, has_bias)
 
 
 @pytest.mark.npu
+@pytest.mark.parametrize(
+    "layout,lengths,has_bias,lower_bound",
+    [
+        ("TND", [64, 97, 35], True, -5.0),
+        ("TND", [128, 128], True, -5.0),
+        ("BSND", [65, 65], False, -5.0),
+        ("BNSD", [65, 65], True, -0.06),
+    ],
+)
+@pytest.mark.usefixtures("cube_backward_schedule")
+def test_mixed_full_chunk_epilogue_matches_token_autograd(
+    monkeypatch, layout, lengths, has_bias, lower_bound
+):
+    """Exercise complete chunks, resident gradients and masked-tail handoffs."""
+    pytest.importorskip("torch_npu")
+    # Four equal-head owners per sequence give a balanced persistent plan on
+    # every supported device. Small-head tests otherwise select staged work.
+    monkeypatch.setattr(integration, "_device_block_num", lambda *_: 4)
+    select_template = integration._select_backward_template
+    selected = []
+
+    def checked_template(*args):
+        strategy = select_template(*args)
+        selected.append(strategy)
+        return strategy
+
+    monkeypatch.setattr(integration, "_select_backward_template", checked_template)
+    test_full_train_backward_npu(
+        layout,
+        lengths,
+        4,
+        4,
+        True,
+        True,
+        True,
+        1.0,
+        lower_bound,
+        "both",
+        has_bias,
+    )
+    assert selected == ["persistent"]
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("layout", ["TND", "BNSD", "BSND"])
+@pytest.mark.parametrize("tail", [1, 2, 8, 9, 31, 32, 33, 63])
+@pytest.mark.parametrize("norm", [True, False])
+@pytest.mark.usefixtures("cube_backward_schedule")
+def test_mixed_tail_half_boundary_matches_token_autograd(
+    monkeypatch, layout, tail, norm
+):
+    """Check both AIV terminal ownership and parameter reductions at a tail."""
+    monkeypatch.setattr(integration, "_device_block_num", lambda *_: 4)
+    launches = []
+    original = integration._launch_backward_program
+
+    def checked_launch(*args, **kwargs):
+        config = args[3]
+        assert config[11] and config[12] and not config[13] and not config[14]
+        launches.append(config)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(integration, "_launch_backward_program", checked_launch)
+    lengths = [64, tail] if layout == "TND" else [64 + tail, 64 + tail]
+    test_full_train_backward_npu(
+        layout, lengths, 4, 4, norm, True, True, 1.0, -5.0, "both", True,
+        qk_scale=1.0 if norm else 0.1,
+    )
+    assert launches
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("gradient_scale", [1e-20, 1e-8, 1.0, 1e4])
+@pytest.mark.parametrize("layout", ["TND", "BSND", "BNSD"])
+def test_persistent_loss_scaling_matches_token_autograd(monkeypatch, gradient_scale, layout):
+    """Keep the same normalized accuracy requirement at small and large losses."""
+    monkeypatch.setattr(integration, "_device_block_num", lambda *_: 4)
+    lengths = [64, 97, 35] if layout == "TND" else [97, 97]
+    test_full_train_backward_npu(
+        layout, lengths, 4, 4, True, True, True, 1.0, -5.0, "both", True,
+        gradient_scale=gradient_scale,
+    )
+
+
+@integration.kernel
+def _tail_gradient_copy_cast(
+    source, scratch, output, token, state, product, valid: integration.dtypes.int64
+):
+    # Match Stage 2's mixed kernel: one Cube block has two AIV partners.
+    post = integration.StageTwoReversePostVector()
+    integration.StageTwoMatmul().compute_token_state(
+        token, state, post.result.next_write(), True
+    )
+    post.finish_token_gradient(product, 1.0)
+    integration._sync_cube_vector_handoff(0)
+    vector = integration.StageTwoVector()
+    cast = integration.BackwardCastVector(128, rows=16)
+    row = integration.get_subblock_id() * 32
+    vector.copy_window(source, row, scratch, row, max(0, min(32, valid - row)), 128, True)
+    cast.run(scratch, output, True)
+
+
+@integration.host
+def _run_tail_gradient_copy_cast(source, scratch, output, token, state, product, valid: int):
+    _tail_gradient_copy_cast[1](source, scratch, output, token, state, product, valid)
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("length", [17, 31, 33, 49])
+def test_tail_gradient_copy_cast_preserves_rows(length):
+    """A tail's conversion must not read the paired AIV's pending GM stores."""
+    pytest.importorskip("torch_npu")
+    source_cpu = torch.arange(64 * 128, dtype=torch.float32).reshape(64, 128) / 64
+    expected = source_cpu.bfloat16()
+    expected[length:] = 0
+    source = source_cpu.npu()
+    scratch = torch.empty_like(source)
+    output = torch.empty_like(source, dtype=torch.bfloat16)
+    token = source.bfloat16()
+    state = torch.eye(128, dtype=torch.bfloat16).npu()
+    product = torch.empty_like(source)
+    for _ in range(32):
+        scratch.fill_(-16384.0)
+        _run_tail_gradient_copy_cast(source, scratch, output, token, state, product, length)
+        torch.testing.assert_close(output.cpu(), expected, rtol=0, atol=0)
+
+
+@integration.kernel
+def _guarded_causal_tile(q, k, gamma, beta, a, lower, dq, dk, dg, db, scratch):
+    with integration._SharedCubeScope():
+        with integration._StageOneScratchScope(panel_results=True):
+            shared = integration.StageOneVector(batch_rows=True, fuse_base=True)
+            delta = integration.DirectCausalDeltaVector(shared, adjacent_decay=True)
+            delta.process_chunk(
+                q, k, gamma, beta, a, lower, dq, dk, dg, db, scratch,
+                128**-0.5, 0, 64,
+            )
+
+
+@integration.host
+def _run_guarded_causal_tile(q, k, gamma, beta, a, lower, dq, dk, dg, db, scratch):
+    _guarded_causal_tile[1](q, k, gamma, beta, a, lower, dq, dk, dg, db, scratch)
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize(
+    "decay,qk_factor,coefficient_factor,beta_factor,spread,fast",
+    [
+        (2.5, 1.0, 1.0, 1.0, 0.0, True),
+        (4.5, 1.0, 1.0, 1.0, 0.0, True),
+        (2.5, 4.0, 1.0, 1.0, 0.0, True),
+        (2.5, 1.0, 100.0, 1.0, 0.0, True),
+        (2.5, 1.0, 1e-8, 1.0, 0.0, True),
+        (2.5, 1.0, 1e-20, 1.0, 0.0, True),
+        (2.5, 1.0, 1e4, 1.0, 0.0, True),
+        (2.5, 1e3, 1.0, 1.0, 0.0, False),
+        (2.5, 1.0, 1e28, 1.0, 0.0, True),
+        (2.5, 1.0, 1.0, 3.0, 0.0, False),
+        (2.5, 1.0, 1.0, 1.0, 0.2, False),
+    ],
+)
+def test_guarded_causal_contraction_matches_relative_gate_formula(
+    decay, qk_factor, coefficient_factor, beta_factor, spread, fast
+):
+    """Check all four contractions and each numerical-range fallback."""
+    pytest.importorskip("torch_npu")
+    generator = torch.Generator().manual_seed(73)
+    q, k = (
+        (F.normalize(torch.randn(64, 128, generator=generator), dim=-1)
+         * qk_factor).bfloat16()
+        for _ in range(2)
+    )
+    gamma = -(decay + torch.randn(64, 128, generator=generator) * 0.01).cumsum(0)
+    gamma[:, 64:] -= torch.arange(1, 65)[:, None] * spread
+    beta = torch.sigmoid(torch.randn(64, generator=generator)) * beta_factor
+    a = torch.randn(64, 64, generator=generator) * (0.01 * coefficient_factor)
+    lower = torch.randn(64, 64, generator=generator) * (0.001 * coefficient_factor)
+    weight = (gamma[:, None, :] - gamma[None, :, :]).clamp_max(0).exp()
+    causal_a = (a * 128**-0.5).tril()
+    causal_lower = -lower.tril(-1)
+    expected_dq = torch.einsum("ij,ijd,jd->id", causal_a, weight, k.float())
+    row_key = torch.einsum("ij,ijd,jd->id", causal_lower, weight, k.float())
+    column_key = (
+        weight * (
+            causal_a[:, :, None] * q.float()[:, None, :]
+            + causal_lower[:, :, None] * beta[:, None, None] * k.float()[:, None, :]
+        )
+    ).sum(0)
+    expected = (
+        expected_dq,
+        column_key + beta[:, None] * row_key,
+        q.float() * expected_dq
+        + k.float() * beta[:, None] * row_key - k.float() * column_key,
+        (k.float() * row_key).sum(-1),
+    )
+    inputs = tuple(t.npu() for t in (q, k, gamma, beta, a, lower))
+    outputs = tuple(torch.empty_like(inputs[2]) for _ in range(3)) + (
+        torch.empty_like(inputs[3]),
+    )
+    scratch = torch.empty_like(inputs[2])
+    _run_guarded_causal_tile(*inputs, *outputs, scratch)
+    torch.npu.synchronize()
+    for actual, reference in zip(outputs, expected):
+        actual = actual.cpu()
+        assert torch.isfinite(actual).all()
+        relative_l2 = (actual - reference).double().norm() / reference.double().norm()
+        assert relative_l2 < 0.01
+    assert bool((scratch.cpu()[1:3, 0] == 1).all()) == fast
+
+
+@pytest.mark.npu
 @pytest.mark.parametrize("layout", ["TND", "BNSD", "BSND"])
 @pytest.mark.parametrize("has_bias", [True, False])
 def test_bounded_gate_raw_beta_matches_token_autograd(layout, has_bias):
@@ -9885,15 +10192,17 @@ def test_causal_factorization_matches_autograd_with_zero_beta():
 
 @pytest.mark.npu
 @pytest.mark.parametrize("length", [65, 64], ids=["full-and-tail", "aligned"])
+@pytest.mark.usefixtures("cube_backward_schedule")
 def test_restored_cube_causal_small_npu(monkeypatch, length):
     """Use enough equal heads to select persistent Cube, then check all gradients."""
+    heads = integration._device_block_num()
     launches = []
     original = integration._launch_backward_program
 
     def launch(*args, **kwargs):
         config = args[3]
         launches.append(config)
-        print(f"restored Cube small: T={length} N=32, config={config}", flush=True)
+        print(f"restored Cube small: T={length} N={heads}, config={config}", flush=True)
         assert config[14] and not config[13]
         return original(*args, **kwargs)
 
@@ -9903,13 +10212,13 @@ def test_restored_cube_causal_small_npu(monkeypatch, length):
     def random(*shape):
         return torch.randn(shape, generator=generator, dtype=torch.float32)
 
-    q, k = (random(length, 32, 128).bfloat16() for _ in range(2))
-    v, g = ((0.2 * random(length, 32, 128)).bfloat16() for _ in range(2))
-    beta = random(length, 32).bfloat16()
-    h0 = 0.02 * random(1, 32, 128, 128)
-    a_log = torch.linspace(-3.8, -3.2, 32, dtype=torch.float32)
-    bias = 0.1 * random(32, 128)
-    do = (0.1 * random(length, 32, 128)).bfloat16()
+    q, k = (random(length, heads, 128).bfloat16() for _ in range(2))
+    v, g = ((0.2 * random(length, heads, 128)).bfloat16() for _ in range(2))
+    beta = random(length, heads).bfloat16()
+    h0 = 0.02 * random(1, heads, 128, 128)
+    a_log = torch.linspace(-3.8, -3.2, heads, dtype=torch.float32)
+    bias = 0.1 * random(heads, 128)
+    do = (0.1 * random(length, heads, 128)).bfloat16()
     dht = 0.02 * random(*h0.shape)
     offsets = torch.tensor([0, length], dtype=torch.int32)
     attrs = dict(
@@ -9957,6 +10266,162 @@ def test_restored_cube_causal_small_npu(monkeypatch, length):
     for name, got, index in zip(_BIN_OUTPUT_NAMES, actual, (0, 1, 2, 5, 3, 4, 6, 7)):
         _assert_precision(name, got, expected[index])
     assert launches
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("layout", ("TND", "BSND", "BNSD"))
+@pytest.mark.parametrize("grouped", (False, True), ids=("persistent", "gqa-staged"))
+@pytest.mark.parametrize("fused_beta", (False, True))
+@pytest.mark.parametrize("matrix", ("Akk", "Aqk", "both"))
+@pytest.mark.parametrize("saved", (True, False), ids=("saved", "recompute"))
+def test_backward_ignores_poisoned_akk_padding_npu(
+    monkeypatch, layout, grouped, fused_beta, matrix, saved
+):
+    """Every Cube cache consumer must ignore both undefined matrix axes."""
+    # Exercise the Cube consumers even when these small shapes would normally
+    # use the independent FP32 precision path.
+    monkeypatch.setattr(integration, "_use_precision_token_replay", lambda *args: False)
+    pytest.importorskip("torch_npu")
+    if not torch.npu.is_available():
+        pytest.skip("Ascend NPU is unavailable")
+    heads = 4 if grouped else integration._device_block_num()
+    query_heads = 1 if grouped else heads
+    lengths = (2, 7, 8, 9, 17, 64, 65)
+    tokens, batch, storage = sum(lengths), len(lengths), max(lengths)
+    generator = torch.Generator().manual_seed(20261111)
+
+    def random(*shape):
+        return torch.randn(shape, generator=generator)
+
+    q, k = ((random(tokens, query_heads, 128) * 0.03).bfloat16() for _ in range(2))
+    v = (random(tokens, heads, 128) * 0.04).bfloat16()
+    g = (random(tokens, heads, 128) * 0.4).bfloat16()
+    beta = random(tokens, heads).bfloat16()
+    if not fused_beta:
+        beta = torch.sigmoid(beta.float()).bfloat16()
+    h0 = random(batch, heads, 128, 128) * 0.01
+    a_log = torch.linspace(0.2, 2.76, heads)
+    bias = random(heads, 128) * 0.1
+    offsets = torch.tensor(
+        [0, *torch.tensor(lengths).cumsum(0).tolist()], dtype=torch.int32
+    )
+    attrs = dict(
+        scale=128**-0.5,
+        lower_bound=-5.0,
+        use_qk_l2norm_in_kernel=True,
+        use_gate_in_kernel=True,
+        use_beta_sigmoid_in_kernel=fused_beta,
+        allow_neg_eigval=False,
+    )
+    cache = flash_kda_fwd(
+        q,
+        k,
+        v,
+        g,
+        beta,
+        h0,
+        a_log,
+        bias,
+        cu_seqlens=offsets,
+        layout="TND",
+        **attrs,
+    )
+
+    def physical(tensor):
+        if layout == "TND":
+            return tensor
+        padded = tensor.new_zeros((batch, storage, *tensor.shape[1:]))
+        start = 0
+        for sequence, length in enumerate(lengths):
+            padded[sequence, :length] = tensor[start : start + length]
+            start += length
+        return padded.transpose(1, 2).contiguous() if layout == "BNSD" else padded
+
+    values = dict(
+        q=physical(cache.q_norm),
+        k=physical(cache.k_norm),
+        v=physical(v),
+        g=physical(g),
+        beta=physical(beta),
+        do=physical((random(tokens, heads, 128) * 2e-5).bfloat16()),
+        dht=random(*h0.shape) * 1e-5,
+    )
+    values.update(
+        {
+            name: getattr(cache, "q_rstd" if name == "q_rtsd" else name)
+            for name in _PROFILE_INPUT_NAMES[7:]
+        }
+    )
+    values = _reference_forward_arguments(dict(values, layout=layout), lengths)
+    values.pop("layout")
+    clean_matrices = {name: values[name] for name in ("Aqk", "Akk")}
+    device_values = {
+        name: None if tensor is None else tensor.npu()
+        for name, tensor in values.items()
+    }
+    device_values["initial_state"] = None if saved else h0.npu()
+    if not saved:
+        for name in (*_RECOMPUTE_CACHE_NAMES, "chunk_states"):
+            device_values[name] = None
+    metadata = flash_kda_grad_metadata(
+        **_metadata_arguments(
+            device_values["q"], device_values["v"], layout, offsets.npu()
+        )
+    )
+    expected_strategy = "staged" if grouped else "persistent"
+    assert (
+        integration._select_backward_template(
+            device_values["q"],
+            device_values["v"],
+            layout,
+            metadata,
+            integration._device_block_num(device_values["q"]),
+        )
+        == expected_strategy
+    )
+    kwargs = dict(
+        metadata=metadata,
+        A_log=a_log.npu(),
+        dt_bias=bias.npu(),
+        disable_recompute=saved,
+        layout=layout,
+        **attrs,
+    )
+    expected = tuple(
+        _precision_to_cpu(tensor)
+        for tensor in flash_kda_grad_npu(**device_values, **kwargs)
+    )
+    for poison in (float("nan"), float("inf")):
+        for name, clean in clean_matrices.items():
+            if matrix not in (name, "both"):
+                device_values[name] = clean.npu()
+                continue
+            poisoned = torch.full_like(clean, poison)
+            start = 0
+            for sequence, length in enumerate(lengths):
+                for chunk in range((length + 63) // 64):
+                    live = min(64, length - chunk * 64)
+                    if layout == "TND":
+                        slot = start // 64 + sequence + chunk
+                        poisoned[slot, :, :live, :live] = clean[slot, :, :live, :live]
+                    else:
+                        poisoned[sequence, :, chunk, :live, :live] = clean[
+                            sequence, :, chunk, :live, :live
+                        ]
+                start += length
+            device_values[name] = poisoned.npu()
+        actual = flash_kda_grad_npu(**device_values, **kwargs)
+        for index, (name, got, want) in enumerate(
+            zip(_BIN_OUTPUT_NAMES, actual, expected)
+        ):
+            got = _precision_to_cpu(got)
+            if layout != "TND" and index in (0, 1, 2, 4, 5):
+                if layout == "BNSD":
+                    got, want = got.transpose(1, 2), want.transpose(1, 2)
+                got = torch.cat([got[b, :n] for b, n in enumerate(lengths)])
+                want = torch.cat([want[b, :n] for b, n in enumerate(lengths)])
+            assert torch.isfinite(got).all(), name
+            _assert_precision(name, got, want)
 
 
 def _equal_head_token_reference(
@@ -10136,6 +10601,8 @@ def metadata_x86(tmp_path_factory):
 @pytest.fixture
 def host_sequence_metadata(monkeypatch, metadata_x86):
     """Emulate NPU placement/streams while executing the real portable kernel."""
+    # Dynamo discovers device APIs once; do so before replacing torch.npu.
+    importlib.import_module("torch._dynamo")
     module = load_sample("flash_kda_grad/flash_kda_grad_metadata.py")
     integration = load_sample("flash_kda_grad/flash_kda_grad.py")
     device = SimpleNamespace(type="npu", index=0)
@@ -10147,6 +10614,10 @@ def host_sequence_metadata(monkeypatch, metadata_x86):
     monkeypatch.setattr(module, "_launch_metadata", metadata_x86)
     monkeypatch.setattr(module, "wait_metadata_ready", lambda metadata: None)
     monkeypatch.setattr(integration, "wait_metadata_ready", lambda metadata: None)
+    # These CPU fixtures inspect Cube host preparation; FP32 replay has
+    # separate real-device numerical coverage and cannot allocate on this
+    # deliberately emulated NPU device.
+    monkeypatch.setattr(integration, "_use_precision_token_replay", lambda *args: False)
     return module
 
 
@@ -10767,7 +11238,7 @@ def _reference(weights, heads, cores):
         return sum(loads) * 10 >= max(loads) * cores * 9
 
     if (
-        balanced(modulo)
+        sum(modulo) * 100 >= max(modulo) * cores * 99
         or owners < cores
         or sum(modulo) * 10 < max(weights) * cores * 9
     ):
@@ -10782,7 +11253,7 @@ def _reference(weights, heads, cores):
         )
         queues[core].append(owner)
         loads[core] += weights[owner // heads]
-    if not balanced(loads):
+    if max(loads) >= max(modulo) or not balanced(loads):
         return modulo, modulo, ()
     offsets = [0]
     for queue in queues:
@@ -10808,6 +11279,7 @@ def test_metadata_schedule_matches_independent_reference(metadata_x86, cores):
         weights = [max((n + 63) // 64, 1) * ratio for n in lengths]
         expected = _reference(weights, heads, cores)
         plan = metadata.backward_schedule(table, heads, heads * ratio, cores)
+        assert max(plan.loads) <= max(plan.modulo_loads)
         assert (plan.modulo_loads, plan.loads, plan.words) == expected
         assert plan.strategy == (
             "persistent"
@@ -10833,6 +11305,16 @@ def test_metadata_preserves_ninety_percent_admission(metadata_x86, heads, expect
     plan = metadata.backward_schedule(table, heads, heads, 32)
     assert plan.strategy == expected
     assert not plan.words
+
+
+def test_owner_rebalance_improves_an_already_admitted_modulo_plan(metadata_x86):
+    """Keep 90% admission, while reducing the longest owner queue further."""
+    table = _table(metadata_x86, [767, 127, 191, 319], 96)
+    plan = metadata.backward_schedule(table, 96, 96, 28)
+    assert sum(plan.modulo_loads) >= 0.9 * 28 * max(plan.modulo_loads)
+    assert plan.strategy == "persistent" and plan.words
+    assert max(plan.modulo_loads) == 83 and max(plan.loads) == 76
+    assert sorted(plan.words[29:]) == list(range(4 * 96))
 
 
 def test_ragged_t8192_b32_n96_keeps_balanced_modulo(metadata_x86):
@@ -11469,3 +11951,212 @@ if __name__ == "__main__":
     if "--compare-bin" in sys.argv:
         raise SystemExit(_bin_compare_main())
     _profile_main()
+
+
+@pytest.mark.parametrize(
+    "heads,chunks,negative,cores,expected",
+    [
+        (96, 1, False, 32, False),
+        (4, 128, False, 32, True),
+        (4, 129, False, 32, False),
+        (4, 129, True, 32, True),
+        (32, 16, False, 32, True),
+        (32, 17, False, 32, False),
+        (32, 1, True, 8, False),
+    ],
+)
+def test_precision_replay_selection_uses_dimensions_and_flags(
+    monkeypatch, heads, chunks, negative, cores, expected
+):
+    q = torch.empty(1, heads, 128)
+    monkeypatch.setattr(
+        torch.Tensor, "device", property(lambda tensor: SimpleNamespace(type="npu"))
+    )
+    monkeypatch.setattr(
+        integration._metadata,
+        "metadata_host_info",
+        lambda metadata: SimpleNamespace(
+            header={integration.HEADER_CHUNK_COUNT: chunks}
+        ),
+    )
+    assert (
+        integration._use_precision_token_replay(q, q, object(), "TND", negative, cores)
+        is expected
+    )
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("kind", ("near-unit-eigenvalue", "softplus-negative-tail"))
+def test_precision_replay_preserves_tiny_gradients_and_ignores_bad_tracks_npu(kind):
+    """Use FP64 to resolve cancellation and saturated sigmoid derivatives."""
+    pytest.importorskip("torch_npu")
+    if not torch.npu.is_available():
+        pytest.skip("Ascend NPU is unavailable")
+    if ttk_golden is None:
+        pytest.skip("token reference is unavailable")
+    generator = torch.Generator().manual_seed(202611112)
+    length, heads = 129, 2
+    offsets = torch.tensor([0, 128, 129], dtype=torch.int32)
+    q, k = (
+        torch.randn(length, heads, 128, generator=generator).bfloat16()
+        for _ in range(2)
+    )
+    repeated = kind == "near-unit-eigenvalue"
+    if repeated:
+        q.zero_()
+        q[..., :112] = 1
+        k.copy_(q)
+    v = torch.full((length, heads, 128), 0.04, dtype=torch.bfloat16)
+    g = torch.full_like(v, -8.0 if repeated else -20.0)
+    beta = torch.full((length, heads), 20.0 if repeated else 0.0, dtype=torch.float32)
+    h0 = torch.zeros(2, heads, 128, 128)
+    a_log = torch.full((heads,), 2.765625 if repeated else 8.0)
+    bias = torch.zeros(heads, 128)
+    do = (torch.randn(v.shape, generator=generator) * 0.01).bfloat16()
+    dht = torch.zeros_like(h0)
+    attrs = dict(
+        scale=128**-0.5,
+        lower_bound=-5.0 if repeated else None,
+        use_qk_l2norm_in_kernel=True,
+        use_gate_in_kernel=True,
+        use_beta_sigmoid_in_kernel=True,
+        allow_neg_eigval=repeated,
+    )
+    cache = flash_kda_fwd(
+        q, k, v, g, beta, h0, a_log, bias, cu_seqlens=offsets, layout="TND", **attrs
+    )
+    values = dict(q=cache.q_norm, k=cache.k_norm, v=v, g=g, beta=beta, do=do, dht=dht)
+    values.update(
+        {
+            name: getattr(cache, "q_rstd" if name == "q_rtsd" else name)
+            for name in _PROFILE_INPUT_NAMES[7:]
+        }
+    )
+    values = _reference_forward_arguments(dict(values, layout="TND"), [128, 1])
+    values.pop("layout")
+    for name in (
+        "Aqk",
+        "Akk",
+        "w",
+        "u",
+        "v_new",
+        "qg",
+        "kg",
+        "g_cumsum",
+        "chunk_states",
+    ):
+        values[name] = torch.full_like(values[name], float("nan"))
+    for sequence, start in enumerate((0, 128)):
+        values["chunk_states"][start // 64 + sequence] = h0[sequence]
+    device_values = {name: value.npu() for name, value in values.items()}
+    metadata = flash_kda_grad_metadata(
+        **_metadata_arguments(
+            device_values["q"], device_values["v"], "TND", offsets.npu()
+        )
+    )
+    actual = flash_kda_grad_npu(
+        **device_values,
+        metadata=metadata,
+        A_log=a_log.npu(),
+        dt_bias=bias.npu(),
+        layout="TND",
+        **attrs,
+    )
+    expected = ttk_golden.token_golden_backward(
+        q,
+        k,
+        v,
+        g,
+        beta,
+        a_log,
+        bias,
+        h0,
+        do,
+        dht,
+        cu_seqlens=offsets,
+        layout="TND",
+        dtype=torch.float64,
+        gate_mode="bounded" if repeated else "softplus",
+        **attrs,
+    )
+    for name, got, want in zip(_BIN_OUTPUT_NAMES, actual, expected):
+        assert torch.isfinite(got).all(), name
+        _assert_precision(name, got, want)
+
+
+@pytest.fixture
+def cube_backward_schedule(monkeypatch):
+    """Keep tests of Cube launch counts/workspaces on the Cube schedule.
+
+    Public default-dispatch precision is covered by full training tests and
+    the FP64 replay regressions; this fixture preserves every existing Cube
+    assertion instead of weakening it when another schedule is selected.
+    """
+    monkeypatch.setattr(integration, "_use_precision_token_replay", lambda *args: False)
+
+
+@pytest.mark.parametrize("enabled", (False, True))
+@pytest.mark.parametrize("fails", (False, True))
+def test_from_forward_original_inputs_are_private_and_call_scoped(
+    monkeypatch, enabled, fails
+):
+    q = torch.zeros(2, 1, 128, dtype=torch.bfloat16)
+    k = torch.ones_like(q)
+    qn, kn = q.clone(), k.clone()
+    outputs = (None, None, qn, kn, *(None for _ in range(12)))
+    metadata = object()
+    monkeypatch.setattr(
+        integration, "_resolve_backward_metadata", lambda *args: metadata
+    )
+    observed = []
+
+    def low_level(*args, **kwargs):
+        observed.append(integration._PRECISION_ORIGINAL_QK.get())
+        assert args[0] is (qn if enabled else q)
+        assert args[1] is (kn if enabled else k)
+        if fails:
+            raise RuntimeError("scoped test exception")
+        return "result"
+
+    monkeypatch.setattr(integration, "flash_kda_grad_npu", low_level)
+    outer = object()
+    token = integration._PRECISION_ORIGINAL_QK.set(outer)
+    try:
+        if fails:
+            with pytest.raises(RuntimeError, match="scoped test exception"):
+                integration.flash_kda_grad_from_forward(
+                    q,
+                    k,
+                    q,
+                    q,
+                    q[..., 0],
+                    q,
+                    torch.empty(1, 1, 128, 128),
+                    outputs,
+                    None,
+                    None,
+                    metadata,
+                    use_qk_l2norm_in_kernel=enabled,
+                )
+        else:
+            assert (
+                integration.flash_kda_grad_from_forward(
+                    q,
+                    k,
+                    q,
+                    q,
+                    q[..., 0],
+                    q,
+                    torch.empty(1, 1, 128, 128),
+                    outputs,
+                    None,
+                    None,
+                    metadata,
+                    use_qk_l2norm_in_kernel=enabled,
+                )
+                == "result"
+            )
+        assert observed[0] == ((q, k) if enabled else None)
+        assert integration._PRECISION_ORIGINAL_QK.get() is outer
+    finally:
+        integration._PRECISION_ORIGINAL_QK.reset(token)

@@ -46,14 +46,21 @@ from cannbotdsl import (
 from cannbotdsl import make_layout
 from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.lang.jit import jit
+from cannbotdsl.lang.control_flow import range as drange
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops.reg import (
+    vmin,
     PackMode,
     RoundingMode,
     UnpackMode,
     create_mask,
     update_mask,
     vadd,
+    vabs,
+    vmax,
+    vles,
+    vreduce_min,
+    vreduce_max,
     vadds,
     vcast,
     vdiv,
@@ -85,6 +92,7 @@ from cannbotdsl.ops.reg import (
     vstore_pack,
     vstore_strided,
     vsub,
+    vsqrt,
 )
 from cannbotdsl.ops.arch import (
     get_block_idx,
@@ -94,6 +102,7 @@ from cannbotdsl.ops.arch import (
 )
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import copy_options, mem_copy
+from cannbotdsl.ops.scalar import load_bypass
 from cannbotdsl.ops.sync import (
     onchip_rewind,
     cube_sync_all,
@@ -184,11 +193,26 @@ class BackwardCastVector:
         )
 
     @jit
-    def run(self, gm_source, gm_destination):
+    def run(
+        self, gm_source, gm_destination, contiguous_partition: Constexpr[bool] = False
+    ):
+        if const_expr(contiguous_partition):
+            # The preceding copy_window publishes through GM, outside this
+            # RingBuffer's dependency chain. Retire this AIV's stores before
+            # loading its own half; no paired-AIV or Cube barrier is needed.
+            vec_sync_all()
         if self.rows > 1 and gm_source.shape[-2] % self.rows == 0:
-            for group in range(
+            for group_index in range(
                 get_subblock_id(), gm_source.shape[-2] // self.rows, get_subblock_dim()
             ):
+                group = group_index
+                if const_expr(contiguous_partition):
+                    # Match copy_window's consecutive half-chunk ownership.
+                    # Interleaving 16-row groups would read the other AIV's
+                    # pending GM writes before the following Cube handoff.
+                    group = (group_index % get_subblock_dim()) * (
+                        gm_source.shape[-2] // self.rows // get_subblock_dim()
+                    ) + group_index // get_subblock_dim()
                 mem_copy(
                     self.source.next_write(),
                     tile_slice(gm_source, (self.rows, self.width), (group, 0)),
@@ -411,12 +435,12 @@ class StageTwoReversePostVector:
 class StageTwoOutputVector:
     """Mask the AIV-owned half of the causal output matrix."""
 
-    def __init__(self):
+    def __init__(self, double_buffer=True):
         self.matrix_in = RingBuffer(
             MemLoc.UB,
             dtypes.float32,
             make_layout((CHUNK_SIZE // 2, CHUNK_SIZE)),
-            depth=2,
+            depth=2 if double_buffer else 1,
         )
         self.matrix_out = RingBuffer(
             MemLoc.UB,
@@ -548,6 +572,570 @@ def _load_zero_padded(destination, source):
         )
 
 
+@jit
+def _load_valid_half(destination, source, valid):
+    """Load this AIV's live token rows and zero its remaining operand rows."""
+    half = CHUNK_SIZE // 2
+    active = max(0, min(half, valid - get_subblock_id() * half))
+    if active == half:
+        mem_copy(destination, source)
+    else:
+        _load_zero_padded(destination, source[:active, None])
+
+
+class FusedBaseNorm:
+    def __init__(self, shared):
+        self.s = shared
+        self.q = shared.batch_fp32[0]
+        self.k = shared.batch_fp32[1]
+        self.g = shared.batch_fp32[2]
+        self.qnorm = shared.batch_bf16[0]
+        self.knorm = shared.batch_bf16[1]
+        self.gamma = shared.wy_diagonal_residual[0]
+        self.dqg = shared.wy_diagonal_residual[1]
+        fp = shared.value_gradient.next_read()
+        low = shared.value_output.next_read()
+        shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+        self.dkb = tile_slice(fp, shape, (0, 0))
+        self.dkg = (
+            shared.resident_dkg
+            if shared.resident_dkg is not None
+            else tile_slice(fp, shape, (1, 0))
+        )
+        self.qg = tile_slice(low, shape, (0, 0))
+        self.kg = tile_slice(low, shape, (1, 0))
+        if shared.compact_memory:
+            # Each row's normalized operands retire before its output stores.
+            # Keep outputs on the BF16 arena, independent of the FP32 loads.
+            self.qout = self.qnorm
+            self.kout = self.knorm
+        else:
+            self.qout = tile_slice(low, shape, (2, 0))
+            self.kout = tile_slice(low, shape, (3, 0))
+        self.qstd = reinterpret(
+            fp,
+            offset=(16384 if shared.value_partition else 32768),
+            layout=make_layout((CHUNK_SIZE // 2, 8)),
+        )
+        self.kstd = reinterpret(
+            fp,
+            offset=(17408 if shared.value_partition else 33792),
+            layout=make_layout((CHUNK_SIZE // 2, 8)),
+        )
+        if shared.split_fp32:
+            self.qstd = reinterpret(
+                shared.norm_std[:2, None], layout=make_layout((CHUNK_SIZE // 2, 8))
+            )
+            self.kstd = reinterpret(
+                shared.norm_std[2:4, None], layout=make_layout((CHUNK_SIZE // 2, 8))
+            )
+
+    @jit
+    def process(
+        self,
+        gm_gamma,
+        gm_dqg,
+        gm_gate_pair,
+        chunk,
+        gm_qstd,
+        gm_kstd,
+        gm_public_q,
+        gm_public_k,
+        batch,
+        head,
+        row_start,
+        use_norm,
+        valid_rows,
+        resident_dqg=None,
+        row_gate: Constexpr[bool] = False,
+        base_ready=0,
+        gate_context=None,
+    ):
+        shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+        row_tile = (chunk * 2 + get_subblock_id(), 0)
+        if base_ready == 0:
+            _load_valid_half(
+                self.gamma, tile_slice(gm_gamma, shape, row_tile), valid_rows
+            )
+        if base_ready != 3:
+            if const_expr(resident_dqg is None):
+                mem_copy(self.dqg, tile_slice(gm_dqg, shape, row_tile))
+            else:
+                self.dqg = resident_dqg
+        first = get_subblock_id() * (CHUNK_SIZE // 2)
+        active = max(0, min(CHUNK_SIZE // 2, valid_rows - first))
+        public_row = row_start + first
+        if use_norm:
+            if base_ready != 3:
+                q_dst = tile_slice(self.qstd, (CHUNK_SIZE // 2, 1), (0, 0))
+                k_dst = tile_slice(self.kstd, (CHUNK_SIZE // 2, 1), (0, 0))
+                q_src = _token_rows_tile(
+                    gm_qstd[batch, head, None, None], public_row, CHUNK_SIZE // 2, 1
+                )
+                k_src = _token_rows_tile(
+                    gm_kstd[batch, head, None, None], public_row, CHUNK_SIZE // 2, 1
+                )
+                if active == CHUNK_SIZE // 2:
+                    mem_copy(q_dst, q_src)
+                    mem_copy(k_dst, k_src)
+                else:
+                    _load_zero_padded(q_dst, q_src[:active, None])
+                    _load_zero_padded(k_dst, k_src[:active, None])
+            self._base_without_norm(first, valid_rows)
+            if const_expr(gate_context is not None):
+                self.prepare_gate(
+                    gate_context[0],
+                    gate_context[1],
+                    gate_context[2],
+                    gate_context[3],
+                    gate_context[4],
+                    gate_context[5],
+                    gate_context[6],
+                    gate_context[7],
+                )
+            self._norm_only()
+        else:
+            self._compute(first, valid_rows, False)
+            if const_expr(gate_context is not None):
+                self.prepare_gate(
+                    gate_context[0],
+                    gate_context[1],
+                    gate_context[2],
+                    gate_context[3],
+                    gate_context[4],
+                    gate_context[5],
+                    gate_context[6],
+                    gate_context[7],
+                )
+        if const_expr(not row_gate):
+            mem_copy(tile_slice(gm_gate_pair, shape, row_tile), self.g)
+        if active > 0:
+            mem_copy(
+                _token_rows_tile(
+                    gm_public_q[batch, head, None, None],
+                    public_row,
+                    CHUNK_SIZE // 2,
+                    SUPPORTED_HEAD_DIM,
+                )[:active, None],
+                self.qout[:active, None],
+            )
+            mem_copy(
+                _token_rows_tile(
+                    gm_public_k[batch, head, None, None],
+                    public_row,
+                    CHUNK_SIZE // 2,
+                    SUPPORTED_HEAD_DIM,
+                )[:active, None],
+                self.kout[:active, None],
+            )
+
+    @jit
+    def _half(self,row,half,first,valid,terminal,last_g,last_dg,beta,mask,norm:Constexpr[bool]):
+        offset=row*SUPPORTED_HEAD_DIM+half*D_HALF
+        key=vcast(vload_unpack(self.knorm,offset,unpack_mode=UnpackMode.B16_TO_B32),dtypes.float32,mask=mask)
+        query=vdups(0.0,dtypes.float32,mask=mask)
+        if const_expr(norm):
+            query=vcast(vload_unpack(self.qnorm,offset,unpack_mode=UnpackMode.B16_TO_B32),dtypes.float32,mask=mask)
+        qg=vcast(vload_unpack(self.qg,offset,unpack_mode=UnpackMode.B16_TO_B32),dtypes.float32,mask=mask)
+        kg=vcast(vload_unpack(self.kg,offset,unpack_mode=UnpackMode.B16_TO_B32),dtypes.float32,mask=mask)
+        gamma=vload(self.gamma,offset)
+        e=vexp(gamma,mask=mask)
+        dkt=vmul(beta,vload(self.dkb,offset),mask=mask)
+        dqg=vload(self.dqg,offset)
+        dkg=vload(self.dkg,offset)
+        kr=vmul(kg,dkg,mask=mask)
+        rho=vexp(vsub(last_g,gamma,mask=mask),mask=mask)
+        qgrad=vmul(e,dqg,mask=mask)
+        kgrad=vadd(vmul(e,dkt,mask=mask),vmul(rho,dkg,mask=mask),mask=mask)
+        ktilde=vmul(e,key,mask=mask)
+        gbase=vsub(vadd(vmul(qg,dqg,mask=mask),vmul(ktilde,dkt,mask=mask),mask=mask),kr,mask=mask)
+        terminal=vadd(terminal,kr,mask=mask)
+        gtail=vadd(vadd(gbase,terminal,mask=mask),vmul(e,last_dg,mask=mask),mask=mask)
+        if const_expr(self.s.defer_terminal_prefix and self.s.prefetch_tokens):
+            # The gate join supplies AIV 0's terminal partial to every live
+            # row. Defer it here too when the tail ends in the first half.
+            initial_half=veqs(vdups(first,dtypes.int32,mask=mask),0,mask=mask)
+            gtail=vselect(vsub(gtail,terminal,mask=mask),gtail,cond_mask=initial_half)
+        is_last=veqs(vdups(first+row,dtypes.int32,mask=mask),valid-1,mask=mask)
+        gbase=vselect(gtail,gbase,cond_mask=is_last)
+        ggrad=vadd(gbase,vload(self.g,offset),mask=mask)
+        qgrad=vadd(qgrad,vload(self.q,offset),mask=mask)
+        kgrad=vadd(kgrad,vload(self.k,offset),mask=mask)
+        return qgrad,kgrad,ggrad,terminal,query,key
+
+    @jit
+    def _base_without_norm(self, first, valid):
+        with vf(mode="simd"):
+            mask = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=mask)
+            for half in (0, 1):
+                terminal = vload(self.s.fused_terminal, half * D_HALF)
+                lg = vload(self.s.fp32_rows[0], half * D_HALF)
+                dg = vload(self.s.fp32_rows[1], half * D_HALF)
+                for row in drange(CHUNK_SIZE // 2, unroll=1):
+                    beta = vload_broadcast(self.s.beta_tile, first + row)
+                    q, k, g, terminal, _, _ = self._half(
+                        row, half, first, valid, terminal, lg, dg, beta, mask, False
+                    )
+                    offset = row * SUPPORTED_HEAD_DIM + half * D_HALF
+                    active = vlts(
+                        vdups(first + row, dtypes.int32, mask=mask), valid, mask=mask
+                    )
+                    vstore(self.g, offset, vselect(g, zero, cond_mask=active), mask)
+                    vstore(self.q, offset, vadd(zero, q, mask=mask), mask)
+                    vstore(self.k, offset, vadd(zero, k, mask=mask), mask)
+                vstore(self.s.fused_terminal, half * D_HALF, terminal, mask)
+            vmem_bar("vst_vld")
+
+    @jit
+    def _norm_only(self):
+        with vf(mode="simd"):
+            mask = create_mask(pattern="all")
+            for row in drange(CHUNK_SIZE // 2, unroll=1):
+                offset = row * SUPPORTED_HEAD_DIM
+                q0 = vload(self.q, offset)
+                q1 = vload(self.q, offset + D_HALF)
+                k0 = vload(self.k, offset)
+                k1 = vload(self.k, offset + D_HALF)
+                qn0 = vcast(
+                    vload_unpack(self.qnorm, offset, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=mask,
+                )
+                qn1 = vcast(
+                    vload_unpack(
+                        self.qnorm, offset + D_HALF, unpack_mode=UnpackMode.B16_TO_B32
+                    ),
+                    dtypes.float32,
+                    mask=mask,
+                )
+                kn0 = vcast(
+                    vload_unpack(self.knorm, offset, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=mask,
+                )
+                kn1 = vcast(
+                    vload_unpack(
+                        self.knorm, offset + D_HALF, unpack_mode=UnpackMode.B16_TO_B32
+                    ),
+                    dtypes.float32,
+                    mask=mask,
+                )
+                qdot = vmuls(
+                    vdup(
+                        vreduce_sum(
+                            vmadd(qn0, q0, vmul(qn1, q1, mask=mask), mask=mask),
+                            mask=mask,
+                        ),
+                        mask=mask,
+                    ),
+                    -1.0,
+                    mask=mask,
+                )
+                kdot = vmuls(
+                    vdup(
+                        vreduce_sum(
+                            vmadd(kn0, k0, vmul(kn1, k1, mask=mask), mask=mask),
+                            mask=mask,
+                        ),
+                        mask=mask,
+                    ),
+                    -1.0,
+                    mask=mask,
+                )
+                qs = vload_broadcast(self.qstd, row * 8)
+                ks = vload_broadcast(self.kstd, row * 8)
+                q0 = vmul(vmadd(qn0, qdot, q0, mask=mask), qs, mask=mask)
+                q1 = vmul(vmadd(qn1, qdot, q1, mask=mask), qs, mask=mask)
+                k0 = vmul(vmadd(kn0, kdot, k0, mask=mask), ks, mask=mask)
+                k1 = vmul(vmadd(kn1, kdot, k1, mask=mask), ks, mask=mask)
+                vstore_pack(
+                    self.qout,
+                    offset,
+                    vcast(q0, dtypes.bfloat16, mask=mask),
+                    mask,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+                vstore_pack(
+                    self.qout,
+                    offset + D_HALF,
+                    vcast(q1, dtypes.bfloat16, mask=mask),
+                    mask,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+                vstore_pack(
+                    self.kout,
+                    offset,
+                    vcast(k0, dtypes.bfloat16, mask=mask),
+                    mask,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+                vstore_pack(
+                    self.kout,
+                    offset + D_HALF,
+                    vcast(k1, dtypes.bfloat16, mask=mask),
+                    mask,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+            vmem_bar("vst_vld")
+
+    @jit
+    def _compute(self,first,valid,norm:Constexpr[bool]):
+        with vf(mode="simd"):
+            mask=create_mask(pattern="all")
+            t0=vload(self.s.fused_terminal,0)
+            t1=vload(self.s.fused_terminal,D_HALF)
+            lg0=vload(self.s.fp32_rows[0],0)
+            lg1=vload(self.s.fp32_rows[0],D_HALF)
+            dg0=vload(self.s.fp32_rows[1],0)
+            dg1=vload(self.s.fp32_rows[1],D_HALF)
+            zero=vdups(0.0,dtypes.float32,mask=mask)
+            for row in drange(CHUNK_SIZE//2,unroll=2):
+                beta=vload_broadcast(self.s.beta_tile,first+row)
+                q0,k0,g0,t0,qn0,kn0=self._half(row,0,first,valid,t0,lg0,dg0,beta,mask,norm)
+                q1,k1,g1,t1,qn1,kn1=self._half(row,1,first,valid,t1,lg1,dg1,beta,mask,norm)
+                offset=row*SUPPORTED_HEAD_DIM
+                active=vlts(vdups(first+row,dtypes.int32,mask=mask),valid,mask=mask)
+                g0=vselect(g0,zero,cond_mask=active)
+                g1=vselect(g1,zero,cond_mask=active)
+                vstore(self.g,offset,g0,mask)
+                vstore(self.g,offset+D_HALF,g1,mask)
+                q0=vadd(zero,q0,mask=mask);q1=vadd(zero,q1,mask=mask)
+                k0=vadd(zero,k0,mask=mask);k1=vadd(zero,k1,mask=mask)
+                if const_expr(norm):
+                    qdot=vdup(vreduce_sum(vmadd(qn0,q0,vmul(qn1,q1,mask=mask),mask=mask),mask=mask),mask=mask)
+                    kdot=vdup(vreduce_sum(vmadd(kn0,k0,vmul(kn1,k1,mask=mask),mask=mask),mask=mask),mask=mask)
+                    qdot=vmuls(qdot,-1.0,mask=mask)
+                    kdot=vmuls(kdot,-1.0,mask=mask)
+                    qs=vload_broadcast(self.qstd,row*8)
+                    ks=vload_broadcast(self.kstd,row*8)
+                    q0=vmul(vmadd(qn0,qdot,q0,mask=mask),qs,mask=mask)
+                    q1=vmul(vmadd(qn1,qdot,q1,mask=mask),qs,mask=mask)
+                    k0=vmul(vmadd(kn0,kdot,k0,mask=mask),ks,mask=mask)
+                    k1=vmul(vmadd(kn1,kdot,k1,mask=mask),ks,mask=mask)
+                vstore_pack(self.qout,offset,vcast(q0,dtypes.bfloat16,mask=mask),mask,pack_mode=PackMode.B32_TO_B16)
+                vstore_pack(self.qout,offset+D_HALF,vcast(q1,dtypes.bfloat16,mask=mask),mask,pack_mode=PackMode.B32_TO_B16)
+                vstore_pack(self.kout,offset,vcast(k0,dtypes.bfloat16,mask=mask),mask,pack_mode=PackMode.B32_TO_B16)
+                vstore_pack(self.kout,offset+D_HALF,vcast(k1,dtypes.bfloat16,mask=mask),mask,pack_mode=PackMode.B32_TO_B16)
+            vstore(self.s.fused_terminal,0,t0,mask)
+            vstore(self.s.fused_terminal,D_HALF,t1,mask)
+            vmem_bar("vst_vld")
+
+    @jit
+    def prepare_gate(self,gm_raw,gm_bias,gm_exchange,chunk,row_start,valid,head,has_bias):
+        first=get_subblock_id()*(CHUNK_SIZE//2)
+        active=max(0,min(CHUNK_SIZE//2,valid-first))
+        shape=(CHUNK_SIZE//2,SUPPORTED_HEAD_DIM)
+        self.raw=reinterpret(self.s.value_gradient.next_write(),dtype=gm_raw.dtype,layout=make_layout(shape))
+        self.bias=self.s.fp32_rows[2]
+        raw_src=_token_rows_tile(gm_raw,row_start+first,CHUNK_SIZE//2,SUPPORTED_HEAD_DIM)
+        if active==CHUNK_SIZE//2:
+            mem_copy(self.raw,raw_src)
+        else:
+            _load_zero_padded(self.raw,raw_src[:active,None])
+        if has_bias:
+            mem_copy(self.bias,tile_slice(gm_bias,(1,SUPPORTED_HEAD_DIM),(head,0)))
+        else:
+            with vf(mode="simd"):
+                mask=create_mask(pattern="all")
+                zero=vdups(0.0,dtypes.float32,mask=mask)
+                for half in range(2):
+                    vstore(self.bias,half*D_HALF,zero,mask)
+                vmem_bar("vst_vld")
+        if const_expr(self.s.defer_terminal_prefix):
+            # Exchange the already-computed terminal partial at the gate join.
+            # This avoids loading the first half's KG/dKg again on AIV 1.
+            if get_subblock_id()==0:
+                mem_copy(tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+4,0)),self.s.fused_terminal)
+        if get_subblock_id()==1:
+            self._gate_suffix()
+            mem_copy(tile_slice(gm_exchange,(1,SUPPORTED_HEAD_DIM),(chunk*CHUNK_SIZE+3,0)),self.s.fused_terminal)
+
+    @jit
+    def _gate_suffix(self):
+        with vf(mode="simd"):
+            mask=create_mask(pattern="all")
+            for half in range(2):
+                running=vdups(0.0,dtypes.float32,mask=mask)
+                for reverse_row in range(CHUNK_SIZE//2):
+                    row=CHUNK_SIZE//2-1-reverse_row
+                    running=vadd(running,vload(self.g,row*SUPPORTED_HEAD_DIM+half*D_HALF),mask=mask)
+                vstore(self.s.fused_terminal,half*D_HALF,running,mask)
+            vmem_bar("vst_vld")
+
+    @jit
+    def prefetch_gate_suffix(self, gm_exchange, chunk):
+        if get_subblock_id() == 0:
+            if const_expr(self.s.defer_terminal_prefix):
+                mem_copy(
+                    self.s.fp32_rows[0],
+                    tile_slice(
+                        gm_exchange,
+                        (1, SUPPORTED_HEAD_DIM),
+                        (chunk * CHUNK_SIZE + 3, 0),
+                    ),
+                )
+            else:
+                mem_copy(
+                    self.s.fused_terminal,
+                    tile_slice(
+                        gm_exchange,
+                        (1, SUPPORTED_HEAD_DIM),
+                        (chunk * CHUNK_SIZE + 3, 0),
+                    ),
+                )
+        else:
+            if const_expr(self.s.defer_terminal_prefix):
+                mem_copy(
+                    self.s.fp32_rows[0],
+                    tile_slice(
+                        gm_exchange,
+                        (1, SUPPORTED_HEAD_DIM),
+                        (chunk * CHUNK_SIZE + 4, 0),
+                    ),
+                )
+
+    @jit
+    def finish_gate(
+        self,
+        gm_raw,
+        gm_bias,
+        gm_exchange,
+        gm_output,
+        gm_dA,
+        gm_dBias,
+        chunk,
+        row_start,
+        valid,
+        head,
+        has_bias,
+        alog: dtypes.float32,
+        lower_bound: dtypes.float32,
+        suffix_ready: Constexpr[bool] = False,
+    ):
+        shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+        self.raw = reinterpret(
+            self.s.value_gradient.next_read(),
+            dtype=gm_raw.dtype,
+            layout=make_layout(shape),
+        )
+        self.bias = self.s.fp32_rows[2]
+        if const_expr(not suffix_ready):
+            self.prefetch_gate_suffix(gm_exchange, chunk)
+        if get_subblock_id() == 0:
+            self._gate_compute(alog, lower_bound, True, valid)
+        else:
+            self._gate_compute(alog, lower_bound, False, valid)
+        first = get_subblock_id() * (CHUNK_SIZE // 2)
+        active = max(0, min(CHUNK_SIZE // 2, valid - first))
+        if active > 0:
+            mem_copy(
+                _token_rows_tile(
+                    gm_output, row_start + first, CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM
+                )[:active, None],
+                self.raw[:active, None],
+            )
+        if has_bias:
+            mem_copy(
+                tile_slice(gm_dBias, (1, SUPPORTED_HEAD_DIM), (head, 0)),
+                self.s.gate_task_bias_sum,
+                options=copy_options(atomic_add=True),
+            )
+        mem_copy(
+            tile_slice(gm_dA, (1, 8), (head, 0)),
+            self.s.gate_task_alog_sum,
+            options=copy_options(atomic_add=True),
+        )
+
+    @jit
+    def _gate_compute(
+        self,
+        alog: dtypes.float32,
+        lower_bound: dtypes.float32,
+        has_suffix: Constexpr[bool],
+        valid=CHUNK_SIZE,
+    ):
+        with vf(mode="simd"):
+            mask = create_mask(pattern="all")
+            one, _ = update_mask(1, elem_bits=32)
+            zero = vdups(0.0, dtypes.float32, mask=mask)
+            alpha = vexp(vdups(alog, dtypes.float32, mask=mask), mask=mask)
+            alog_sum = zero
+            for half in range(2):
+                running = zero
+                if const_expr(self.s.defer_terminal_prefix):
+                    # The omitted terminal partial belongs to the last gate
+                    # row, so it contributes to every reverse-scan result.
+                    running = vload(self.s.fp32_rows[0], half * D_HALF)
+                    if const_expr(has_suffix):
+                        running = vadd(
+                            running,
+                            vload(self.s.fused_terminal, half * D_HALF),
+                            mask=mask,
+                        )
+                else:
+                    if const_expr(has_suffix):
+                        running = vload(self.s.fused_terminal, half * D_HALF)
+                bias = vload(self.bias, half * D_HALF)
+                bias_sum = zero
+                for reverse_row in range(CHUNK_SIZE // 2):
+                    row = CHUNK_SIZE // 2 - 1 - reverse_row
+                    offset = row * SUPPORTED_HEAD_DIM + half * D_HALF
+                    running = vadd(running, vload(self.g, offset), mask=mask)
+                    if const_expr(self.raw.dtype == dtypes.float32):
+                        raw = vload(self.raw, offset)
+                    else:
+                        raw = vcast(
+                            vload_unpack(
+                                self.raw, offset, unpack_mode=UnpackMode.B16_TO_B32
+                            ),
+                            dtypes.float32,
+                            mask=mask,
+                        )
+                    x = vmul(alpha, vadd(raw, bias, mask=mask), mask=mask)
+                    tiny = vexp(
+                        vsub(
+                            vmins(x, 0.0, mask=mask),
+                            vmaxs(x, 0.0, mask=mask),
+                            mask=mask,
+                        ),
+                        mask=mask,
+                    )
+                    denom = vadds(tiny, 1.0, mask=mask)
+                    derivative = vdiv(tiny, vmul(denom, denom, mask=mask), mask=mask)
+                    dz = vmuls(
+                        vmul(running, derivative, mask=mask), lower_bound, mask=mask
+                    )
+                    if const_expr(self.s.prefetch_tokens):
+                        # Padded tail rows must not enter the parameter atomics.
+                        live = vlts(
+                            vdups(
+                                get_subblock_id() * (CHUNK_SIZE // 2) + row,
+                                dtypes.int32,
+                                mask=mask,
+                            ),
+                            valid,
+                            mask=mask,
+                        )
+                        dz = vselect(dz, zero, cond_mask=live)
+                    grad = vmul(alpha, dz, mask=mask)
+                    bias_sum = vadd(bias_sum, grad, mask=mask)
+                    alog_sum = vmadd(dz, x, alog_sum, mask=mask)
+                    if const_expr(self.raw.dtype == dtypes.float32):
+                        vstore(self.raw, offset, grad, mask)
+                    else:
+                        vstore_pack(
+                            self.raw,
+                            offset,
+                            vcast(grad, dtypes.bfloat16, mask=mask),
+                            mask,
+                            pack_mode=PackMode.B32_TO_B16,
+                        )
+                vstore(self.s.gate_task_bias_sum, half * D_HALF, bias_sum, mask)
+            vstore_first(self.s.gate_task_alog_sum, 0, vreduce_sum(alog_sum, mask=mask))
+            vmem_bar("vst_vld")
+
+
 class StageTwoVector:
     """Load tail-safe cache rows and publish compact stage-two gradients."""
 
@@ -660,6 +1248,13 @@ _STAGE_ONE_SCRATCH_SCOPE = ContextVar("kdag_stage_one_scratch", default=None)
 class _SharedCubeScope:
     def __enter__(self):
         maximum = SUPPORTED_HEAD_DIM
+        combined_accumulator = RingBuffer(
+            MemLoc.L0C,
+            dtypes.float32,
+            make_layout((256, 128)),
+            depth=1,
+            data_format="nz",
+        ).next_write()
         resources = {
             MemLoc.L0A: RingBuffer(
                 MemLoc.L0A,
@@ -672,21 +1267,23 @@ class _SharedCubeScope:
             MemLoc.L0B: RingBuffer(
                 MemLoc.L0B,
                 dtypes.bfloat16,
-                make_layout((maximum, maximum)),
+                make_layout((2 * maximum, maximum)),
                 depth=1,
                 data_format="nz",
-                physical_layout=make_layout((maximum // 16, maximum // 16, 16, 16)),
+                physical_layout=make_layout((maximum // 16, 2 * maximum // 16, 16, 16)),
             ).next_write(),
-            # W and U coexist during reconstruction. Separate column panels
-            # keep their NZ storage disjoint, including for short matrices.
-            MemLoc.L0C: RingBuffer(
-                MemLoc.L0C,
-                dtypes.float32,
-                make_layout((maximum, 2 * maximum)),
-                depth=1,
-                data_format="nz",
-                physical_layout=make_layout((2 * maximum // 16, maximum // 16, 16, 16)),
-            ).next_write(),
+            MemLoc.L0C: tuple(
+                (
+                    reinterpret(
+                        combined_accumulator,
+                        offset=i * 65536,
+                        dtype=dtypes.float32,
+                        data_format="nz",
+                        layout=make_layout((128, 128)),
+                    )
+                    for i in range(2)
+                )
+            ),
         }
         self.token = _CUBE_SCRATCH_SCOPE.set(resources)
 
@@ -708,8 +1305,34 @@ class _FixedScratchSlot:
 class _StageOneScratchScope:
     """Allocate shared full/tail temporaries after Stage 2 has retired."""
 
-    def __init__(self, resident_dr=None, resident_dw=None, resident_dqg=None):
-        self.has_resident_gradients = resident_dqg is not None
+    def __init__(
+        self,
+        resident_dr=None,
+        resident_dw=None,
+        resident_dqg=None,
+        panel_results=False,
+        preserve_state=False,
+        state_cache_rows=VALUE_DIM // 2,
+        prefetch_tokens=False,
+        value_partition=True,
+        resident_dkg=None,
+        split_fp32=False,
+    ):
+        self.panel_results = panel_results
+        self.preserve_state = preserve_state
+        self.state_cache_rows = state_cache_rows
+        self.prefetch_tokens = prefetch_tokens
+        self.value_partition = prefetch_tokens and value_partition
+        self.split_fp32 = (
+            split_fp32
+            and self.value_partition
+            and resident_dr is not None
+            and resident_dw is not None
+        )
+        self.has_resident_gradients = any(
+            t is not None for t in (resident_dqg, resident_dr, resident_dw)
+        )
+        self.resident_dkg = resident_dkg
         self.resident_dqg = resident_dqg
         self.resident_dr = resident_dr
         self.resident_dw = resident_dw
@@ -722,13 +1345,24 @@ class _StageOneScratchScope:
         half = CHUNK_SIZE // 2
         if self.has_resident_gradients:
             # The Stage 2 handoff rewinds address allocation, including live
-            # plain Buffer reservations. Re-declare the identical three leading
-            # slots in the new epoch before allocating any Stage 1 scratch.
-            # These aliases retain the bytes at 0/16/32 KiB; no copy or cast is
-            # needed. Keep their order identical to run_persistent_flash_kda_grad.
-            self.resident_dqg, self.resident_dr, self.resident_dw = tuple(
-                Buffer(MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM)))
-                for _ in range(3)
+            # plain Buffer reservations. Re-declare the active leading slots
+            # before Stage 1 scratch, in the same dQG/dR/dW order as the owner
+            # loop. Mixed tails retain dR/dW; complete tracks retain all three.
+            if self.resident_dqg is not None:
+                self.resident_dqg = Buffer(
+                    MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM))
+                )
+            if self.resident_dr is not None:
+                self.resident_dr = Buffer(
+                    MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM))
+                )
+            if self.resident_dw is not None:
+                self.resident_dw = Buffer(
+                    MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM))
+                )
+        if self.resident_dkg is not None:
+            self.resident_dkg = Buffer(
+                MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM))
             )
         fields = [
             ("fp32", dtypes.float32, (self.fp32_rows, SUPPORTED_HEAD_DIM)),
@@ -740,15 +1374,94 @@ class _StageOneScratchScope:
             (
                 "value_gradient",
                 dtypes.float32,
-                (max(3 * half, 12 * CAUSAL_BATCH_ROWS), VALUE_DIM),
+                (
+                    (
+                        2 * half
+                        if self.value_partition
+                        else max(3 * half, 12 * CAUSAL_BATCH_ROWS)
+                    ),
+                    VALUE_DIM,
+                ),
             ),
-            ("value_output", dtypes.bfloat16, (2 * CHUNK_SIZE, VALUE_DIM)),
+            (
+                "value_output",
+                dtypes.bfloat16,
+                ((CHUNK_SIZE if self.panel_results else 2 * CHUNK_SIZE), VALUE_DIM),
+            ),
         ]
-        pool = {}
-        for name, dtype, shape in fields:
-            pool[(name, dtype, shape)] = RingBuffer(
-                MemLoc.UB, dtype, make_layout(shape), depth=1
-            ).next_write()
+        if self.split_fp32:
+            fields = [field for field in fields if field[0] != "fp32"]
+            fields = [
+                ("fp32_meta0", dtypes.float32, (8, SUPPORTED_HEAD_DIM)),
+                ("norm_std", dtypes.float32, (4, SUPPORTED_HEAD_DIM)),
+                ("fp32_meta1", dtypes.float32, (3, SUPPORTED_HEAD_DIM)),
+                ("fp32_qk", dtypes.float32, (2 * half, SUPPORTED_HEAD_DIM)),
+                ("fp32_gamma", dtypes.float32, (half, SUPPORTED_HEAD_DIM)),
+                *fields,
+            ]
+        if self.panel_results:
+            fields.append(("panel_results", dtypes.float32, (3 * CHUNK_SIZE, D_HALF)))
+        pool = {
+            "compact_memory": self.panel_results,
+            "prefetch_tokens": self.prefetch_tokens,
+            "value_partition": self.value_partition,
+            "split_fp32": self.split_fp32,
+            "resident_dkg": self.resident_dkg,
+        }
+        if self.panel_results:
+            groups = (
+                (
+                    ("fp32_meta0",),
+                    ("norm_std",),
+                    ("fp32_meta1",),
+                    ("fp32_qk",),
+                    ("fp32_gamma",),
+                )
+                if self.split_fp32
+                else (("fp32",),)
+            )
+            groups = (
+                *groups,
+                ("value_gradient",),
+                ("bf16",),
+                ("value_output",),
+                ("terminal", "batch_scalar", "scalars", "low_scalars"),
+                ("panel_results",),
+            )
+            for group in groups:
+                sizes = [
+                    math.prod(shape) * (4 if dtype == dtypes.float32 else 2)
+                    for name, dtype, shape in fields
+                    if name in group
+                ]
+                # Stage 2 retains its leading FP32 state rows at this address.
+                # Reserve them after the optional resident-gradient prefix.
+                prefix = (
+                    self.state_cache_rows * D_HALF * FP32_ELEMENT_BYTES
+                    if self.preserve_state
+                    and ("fp32" in group or "fp32_meta0" in group)
+                    else 0
+                )
+                arena = RingBuffer(
+                    MemLoc.UB,
+                    dtypes.uint8,
+                    make_layout((sum(sizes) + prefix,)),
+                    depth=1,
+                ).next_write()
+                offset = prefix
+                for name, dtype, shape in fields:
+                    if name in group:
+                        pool[(name, dtype, shape)] = reinterpret(
+                            arena, offset=offset, dtype=dtype, layout=make_layout(shape)
+                        )
+                        offset += math.prod(shape) * (
+                            4 if dtype == dtypes.float32 else 2
+                        )
+        else:
+            for name, dtype, shape in fields:
+                pool[(name, dtype, shape)] = RingBuffer(
+                    MemLoc.UB, dtype, make_layout(shape), depth=1
+                ).next_write()
         self.token = _STAGE_ONE_SCRATCH_SCOPE.set(pool)
         return self
 
@@ -779,7 +1492,7 @@ def _cube_scratch_view(mem_loc, dtype, layout, physical_layout, data_format, slo
     tensor = resources[mem_loc]
     if mem_loc == MemLoc.L0C:
         assert slot in (0, 1)
-        tensor = tile_slice(tensor, (maximum, maximum), (0, slot))
+        tensor = tensor[slot]
     else:
         assert slot == 0
     return reinterpret(
@@ -983,29 +1696,18 @@ def _stage_two_cast_packed_nz(dst, src, scratch, rows, cols):
     else:
         with vf(mode="simd"):
             for row in range(rows):
-                for col in range(0, cols, D_HALF):
-                    mask, _ = update_mask(min(D_HALF, cols - col), elem_bits=32)
-                    value = vcast(
-                        vload(src, row * src_stride + col),
-                        dtypes.bfloat16,
-                        mask=mask,
-                        rounding=RoundingMode.RN,
-                    )
-                    vstore_pack(
-                        scratch, col, value, mask, pack_mode=PackMode.B32_TO_B16
-                    )
-                vmem_bar("vst_vld")
-                for col in range(0, cols, KEY_DIM):
-                    mask16, _ = update_mask(min(KEY_DIM, cols - col), elem_bits=16)
-                    vstore_strided(
-                        dst,
-                        row * NZ_BLOCK_WIDTH + (col // NZ_BLOCK_WIDTH) * nz_stride,
-                        vload(scratch, col),
-                        mask16,
-                        block_stride=nz_stride // NZ_BLOCK_WIDTH,
-                        repeat_stride=0,
-                    )
-                vmem_bar("vst_vld")
+                for col in drange(0, cols, D_HALF, unroll_full=True):
+                    count = min(D_HALF, cols - col)
+                    mask, _ = update_mask(count, elem_bits=32)
+                    mask16, _ = update_mask(count, elem_bits=16)
+                    value = vcast(vload(src, row * src_stride + col), dtypes.bfloat16,
+                                  mask=mask, rounding=RoundingMode.RN)
+                    packed = vreinterpret(vpack(vreinterpret_lanes(value, dtypes.uint32),
+                                               dtypes.uint16), dtypes.bfloat16)
+                    vstore_strided(dst, row * NZ_BLOCK_WIDTH + (col // NZ_BLOCK_WIDTH) * nz_stride,
+                                   packed, mask16, block_stride=nz_stride // NZ_BLOCK_WIDTH,
+                                   repeat_stride=0)
+            vmem_bar("vst_vld")
 
 
 class StageTwoMatmulResources:
@@ -1601,6 +2303,7 @@ def _finish_track_chunk(
                 tile_slice(
                     gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)
                 ),
+                True,  # Preserve the preceding copy_window's AIV row ownership.
             )
             d_gate_last = tile_slice(
                 d_gate_destination, (1, KEY_DIM), (gradient_slot, 0)
@@ -1716,10 +2419,26 @@ def _finish_track_chunk(
 # ---------------------------------------------------------------------------
 
 
+@jit
+def _prefetch_stage_two_tokens(cache,qg,kg,w,value,output):
+    """Fill the retained Cube-only L1 pool for the next reverse-scan chunk."""
+    for destination,source in zip(cache,(qg,kg,w,value,output)):
+        mem_copy(destination,source)
+
+
 class StageOneMatmul:
     """Cube contractions for WY, inverse, and causal gradients."""
 
-    def __init__(self, causal_results=None, causal_l1=None, stacked_matrix=None):
+    def __init__(
+        self,
+        causal_results=None,
+        causal_l1=None,
+        stacked_matrix=None,
+        wy_results=None,
+        weighted_resident=False,
+        token_prefetch=False,
+    ):
+        self.wy_results = wy_results
         self.stacked_matrix = stacked_matrix
         self.use_stacked = stacked_matrix is not None
         self.causal_l1 = causal_l1
@@ -1751,9 +2470,54 @@ class StageOneMatmul:
         )
         # Stage 1 runs after Stage 2 in the fused kernel. These addresses
         # reuse its L0 range and stay disjoint within Stage 1.
-        self.inverse_l1 = RingBuffer(
-            MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
-        )
+        self.token_cache = None
+        if token_prefetch:
+            # Match StageTwoTrack's leading token pool. Stage 1 only uses the
+            # inverse tile after this prefix, preserving the prefetched bytes.
+            token_bytes = 5 * CHUNK_SIZE * KEY_DIM * BF16_ELEMENT_BYTES
+            # StageTwo retains FP32 high/low state then the saved BF16 state.
+            saved_offset = token_bytes + 2 * VALUE_DIM * KEY_DIM * BF16_ELEMENT_BYTES
+            token_bytes = saved_offset + VALUE_DIM * KEY_DIM * BF16_ELEMENT_BYTES
+            inverse_bytes = CHUNK_SIZE * CHUNK_SIZE * BF16_ELEMENT_BYTES
+            storage = RingBuffer(
+                MemLoc.L1,
+                dtypes.uint8,
+                make_layout((token_bytes + inverse_bytes,)),
+                depth=1,
+                data_format="nd",
+            ).next_write()
+            tokens = reinterpret(
+                storage,
+                dtype=dtypes.bfloat16,
+                layout=make_layout((5 * CHUNK_SIZE, KEY_DIM)),
+                data_format="nz",
+            )
+            self.token_cache = tuple(
+                tokens[i * CHUNK_SIZE : (i + 1) * CHUNK_SIZE, None] for i in range(5)
+            )
+            self.saved_cache = reinterpret(
+                storage,
+                offset=saved_offset,
+                dtype=dtypes.bfloat16,
+                layout=make_layout((VALUE_DIM, KEY_DIM)),
+                data_format="nz",
+            )
+            self.inverse_l1 = _FixedScratchSlot(
+                reinterpret(
+                    storage,
+                    offset=token_bytes,
+                    dtype=dtypes.bfloat16,
+                    layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)),
+                    data_format="nz",
+                )
+            )
+        else:
+            self.inverse_l1 = RingBuffer(
+                MemLoc.L1,
+                dtypes.bfloat16,
+                make_layout((CHUNK_SIZE, CHUNK_SIZE)),
+                depth=1,
+            )
         self.gradient_l1 = RingBuffer(
             MemLoc.L1,
             dtypes.bfloat16,
@@ -1771,12 +2535,17 @@ class StageOneMatmul:
             if self.use_stacked
             else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, SUPPORTED_HEAD_DIM))
         )
-        self.pair_left_l1 = RingBuffer(
-            MemLoc.L1,
-            dtypes.bfloat16,
+        self.gradient_l0c_alt = _cube_ring(
+            MemLoc.L0C,
+            dtypes.float32,
             make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
             depth=1,
+            _slot=1,
         )
+        # Weighted-gradient products retire this tile before the inverse chain.
+        self.pair_left_l1 = self.gradient_l1
+        self.weighted_resident = weighted_resident
+        self.weighted_l1 = None
         self.pair_right_l1 = RingBuffer(
             MemLoc.L1,
             dtypes.bfloat16,
@@ -1812,33 +2581,51 @@ class StageOneMatmul:
             if self.use_stacked
             else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, CHUNK_SIZE))
         )
-        self.matrix_l1 = RingBuffer(
-            MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
-        )
-        self.feature_l1 = RingBuffer(
-            MemLoc.L1,
-            dtypes.bfloat16,
-            make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-            depth=1,
-        )
-        self.matrix_l0a = _MatrixSlotView(
-            self._operand_a_storage, (CHUNK_SIZE, CHUNK_SIZE)
-        )
-        self.feature_l0b = _MatrixSlotView(
-            self._operand_b_storage, (SUPPORTED_HEAD_DIM, CHUNK_SIZE)
-        )
-        self.causal_result_l0c = (
-            self.shared_c
-            if self.use_stacked
-            else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, SUPPORTED_HEAD_DIM))
-        )
+        if not token_prefetch:
+            # The centered path uses its own causal operands. Avoid reserving
+            # unused legacy Buffer IDs alongside the retained token pool.
+            self.matrix_l1 = RingBuffer(
+                MemLoc.L1,
+                dtypes.bfloat16,
+                make_layout((CHUNK_SIZE, CHUNK_SIZE)),
+                depth=1,
+            )
+            self.feature_l1 = RingBuffer(
+                MemLoc.L1,
+                dtypes.bfloat16,
+                make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+                depth=1,
+            )
+            self.matrix_l0a = _MatrixSlotView(
+                self._operand_a_storage, (CHUNK_SIZE, CHUNK_SIZE)
+            )
+            self.feature_l0b = _MatrixSlotView(
+                self._operand_b_storage, (SUPPORTED_HEAD_DIM, CHUNK_SIZE)
+            )
+            self.causal_result_l0c = (
+                self.shared_c
+                if self.use_stacked
+                else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, SUPPORTED_HEAD_DIM))
+            )
 
-    def compute_weighted_beta_gradient(self, gm_inverse, gm_gradient, gm_result):
-        mem_copy(self.inverse_l1.next_write(), gm_inverse)
+    @jit
+    def compute_weighted_beta_gradient(
+        self,
+        gm_inverse,
+        gm_gradient,
+        gm_result,
+        reuse_inverse: Constexpr[bool] = False,
+        inner_rows=CHUNK_SIZE,
+    ):
+        gradient = self.gradient_l0c_alt if reuse_inverse else self.gradient_l0c
+        if not reuse_inverse:
+            mem_copy(self.inverse_l1.next_write(), gm_inverse)
         mem_copy(self.gradient_l1.next_write(), gm_gradient)
-        mem_copy(
-            self.inverse_l0a.next_write(), permute(self.inverse_l1.next_read(), (1, 0))
-        )
+        if not reuse_inverse:
+            mem_copy(
+                self.inverse_l0a.next_write(),
+                permute(self.inverse_l1.next_read(), (1, 0)),
+            )
         mem_copy(
             self.gradient_l0b.next_write(),
             permute(self.gradient_l1.next_read(), (1, 0)),
@@ -1846,27 +2633,103 @@ class StageOneMatmul:
         matmul(
             (
                 reinterpret(
-                    self.gradient_l0c.next_write(),
+                    gradient.next_write(),
                     data_format="nz",
                     layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
                 )
                 if self.use_stacked
-                else self.gradient_l0c.next_write()
+                else gradient.next_write()
             ),
-            self.inverse_l0a.next_read(),
-            self.gradient_l0b.next_read(),
+            self.inverse_l0a.next_read()[None, :inner_rows],
+            self.gradient_l0b.next_read()[None, :inner_rows],
+            init=True,
+        )
+        if const_expr(self.wy_results is None) or reuse_inverse:
+            mem_copy(
+                gm_result,
+                (
+                    reinterpret(
+                        gradient.next_read(),
+                        data_format="nz",
+                        layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+                    )
+                    if self.use_stacked
+                    else gradient.next_read()
+                ),
+            )
+        if self.wy_results is not None:
+            result = reinterpret(
+                gradient.next_read(),
+                data_format="nz",
+                layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+            )
+            mem_copy(
+                self.wy_results[1 if reuse_inverse else 0], result.partition(dim=0)
+            )
+
+    def compute_associated_key_gradient(self, gm_result):
+        if self.token_cache is None:
+            return
+        # Saved H is value-by-key: dW=-dR H, so P^T dW=-(P^T dR) H.
+        source = reinterpret(
+            self.gradient_l0c.next_read(),
+            data_format="nz",
+            layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+        )
+        mem_copy(self.gradient_l1.next_write(), source)
+        mem_copy(self.pair_left_l0a.next_write(), self.gradient_l1.next_read())
+        b = reinterpret(
+            self._operand_b_storage.next_write(),
+            data_format="nz",
+            layout=make_layout((KEY_DIM, VALUE_DIM)),
+        )
+        mem_copy(b, permute(self.saved_cache, (1, 0)))
+        result = reinterpret(
+            self.gradient_l0c_alt.next_write(),
+            data_format="nz",
+            layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+        )
+        matmul(
+            result,
+            self.pair_left_l0a.next_read(),
+            reinterpret(
+                self._operand_b_storage.next_read(),
+                data_format="nz",
+                layout=make_layout((KEY_DIM, VALUE_DIM)),
+            ),
+            init=True,
+        )
+        # The retained saved-state operand already contains the negative sign.
+        if self.wy_results is None:
+            mem_copy(gm_result, result)
+        if self.wy_results is not None:
+            mem_copy(self.wy_results[1], result.partition(dim=0))
+
+    def compute_corrected_inverse_chain(self, gm_result):
+        if self.token_cache is None:
+            return
+        # dW=-dR H and Vnew=U-W H^T reduce the inverse derivative to
+        # (P^T dR) Vnew^T. Preserve the saved BF16 Vnew contraction.
+        result = reinterpret(
+            self.gradient_l0c.next_read(),
+            data_format="nz",
+            layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+        )
+        mem_copy(self.pair_left_l1.next_write(), result)
+        mem_copy(self.pair_left_l0a.next_write(), self.pair_left_l1.next_read())
+        mem_copy(self.pair_right_l0b.next_write(), self.token_cache[3])
+        matmul(
+            self.pair_l0c.next_write(),
+            self.pair_left_l0a.next_read(),
+            self.pair_right_l0b.next_read(),
             init=True,
         )
         mem_copy(
             gm_result,
-            (
-                reinterpret(
-                    self.gradient_l0c.next_read(),
-                    data_format="nz",
-                    layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-                )
-                if self.use_stacked
-                else self.gradient_l0c.next_read()
+            reinterpret(
+                self.pair_l0c.next_read(),
+                data_format="nz",
+                layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)),
             ),
         )
 
@@ -1891,9 +2754,13 @@ class StageOneMatmul:
             else self.pair_l0c.next_write()
         )
         mem_copy(self.pair_left_l1.next_write(), gm_d_v_new_low)
-        mem_copy(self.pair_right_l1.next_write(), gm_weighted_v)
+        if self.weighted_l1 is None:
+            mem_copy(self.pair_right_l1.next_write(), gm_weighted_v)
+            weighted_v = self.pair_right_l1.next_read()
+        else:
+            weighted_v = self.weighted_l1[0]
         mem_copy(self.pair_left_l0a.next_write(), self.pair_left_l1.next_read())
-        mem_copy(self.pair_right_l0b.next_write(), self.pair_right_l1.next_read())
+        mem_copy(self.pair_right_l0b.next_write(), weighted_v)
         matmul(
             pair_sum,
             self.pair_left_l0a.next_read(),
@@ -1901,9 +2768,13 @@ class StageOneMatmul:
             init=True,
         )
         mem_copy(self.pair_left_l1.next_write(), gm_d_w_low)
-        mem_copy(self.pair_right_l1.next_write(), gm_weighted_k)
+        if self.weighted_l1 is None:
+            mem_copy(self.pair_right_l1.next_write(), gm_weighted_k)
+            weighted_k = self.pair_right_l1.next_read()
+        else:
+            weighted_k = self.weighted_l1[1]
         mem_copy(self.pair_left_l0a.next_write(), self.pair_left_l1.next_read())
-        mem_copy(self.pair_right_l0b.next_write(), self.pair_right_l1.next_read())
+        mem_copy(self.pair_right_l0b.next_write(), weighted_k)
         matmul(
             pair_sum,
             self.pair_left_l0a.next_read(),
@@ -1922,8 +2793,7 @@ class StageOneMatmul:
                 else self.pair_l0c.next_read()
             ),
         )
-        mem_copy(self.left_l1.next_write(), gm_inverse)
-        mem_copy(self.left_l0a.next_write(), permute(self.left_l1.next_read(), (1, 0)))
+        mem_copy(self.left_l0a.next_write(), permute(self.inverse_l1.next_read(), (1, 0)))
         mem_copy(
             self.right_l0b.next_write(), permute(self.right_l1.next_read(), (1, 0))
         )
@@ -1953,9 +2823,8 @@ class StageOneMatmul:
                 else self.inverse_result_l0c.next_read()
             ),
         )
-        mem_copy(self.right_l1.next_write(), gm_inverse)
         mem_copy(self.left_l0a.next_write(), self.left_l1.next_read())
-        mem_copy(self.right_l0b.next_write(), self.right_l1.next_read())
+        mem_copy(self.right_l0b.next_write(), self.inverse_l1.next_read())
         matmul(
             (
                 reinterpret(
@@ -2233,6 +3102,14 @@ class StageOneVector:
         resident_dr=None,
         resident_dw=None,
     ):
+        scope = _STAGE_ONE_SCRATCH_SCOPE.get()
+        self.compact_memory = scope is not None and scope.get("compact_memory", False)
+        self.prefetch_tokens = scope is not None and scope.get("prefetch_tokens", False)
+        self.value_partition = (
+            scope.get("value_partition", False) if scope is not None else False
+        )
+        self.resident_dkg = scope.get("resident_dkg") if scope is not None else None
+        self.split_fp32 = scope.get("split_fp32", False) if scope is not None else False
         self.direct_results = direct_results
         self.fuse_base = fuse_base
         if fuse_base:
@@ -2280,6 +3157,7 @@ class StageOneVector:
                 )
         self.batch_rows = batch_rows
         self.cache_causal_inputs = False
+        self.defer_terminal_prefix = False
         self.correct_wy_diagonal = batch_rows
         batch_height = CHUNK_SIZE // 2
         fp32_capacity = 15 + (3 * batch_height if batch_rows else 0)
@@ -2287,13 +3165,24 @@ class StageOneVector:
             fp32_capacity += batch_height if resident_dr is None else 0
             fp32_capacity += batch_height if resident_dw is None else 0
         bf16_capacity = 8 + (2 * batch_height if batch_rows else 0)
-        fp32_storage = _stage_one_scratch(
-            "fp32", dtypes.float32, (fp32_capacity, SUPPORTED_HEAD_DIM)
-        )
+        if self.split_fp32:
+            fp32_storage = _stage_one_scratch(
+                "fp32_meta0", dtypes.float32, (8, SUPPORTED_HEAD_DIM)
+            )
+            self.norm_std = _stage_one_scratch(
+                "norm_std", dtypes.float32, (4, SUPPORTED_HEAD_DIM)
+            )
+            meta1 = _stage_one_scratch(
+                "fp32_meta1", dtypes.float32, (3, SUPPORTED_HEAD_DIM)
+            )
+        else:
+            fp32_storage = _stage_one_scratch(
+                "fp32", dtypes.float32, (fp32_capacity, SUPPORTED_HEAD_DIM)
+            )
         bf16_storage = _stage_one_scratch(
             "bf16", dtypes.bfloat16, (bf16_capacity, SUPPORTED_HEAD_DIM)
         )
-        fp32_row_pool = fp32_storage[:15, None]
+        fp32_row_pool = fp32_storage[: 8 if self.split_fp32 else 15, None]
         bf16_row_pool = bf16_storage[:8, None]
         offset = 15
         if self.correct_wy_diagonal:
@@ -2307,12 +3196,26 @@ class StageOneVector:
                 offset += batch_height
             self.wy_diagonal_residual = (residual_v, residual_w)
         if batch_rows:
-            self.batch_fp32 = tuple(
-                fp32_storage[
-                    offset + i * batch_height : offset + (i + 1) * batch_height, None
-                ]
-                for i in range(3)
-            )
+            if self.split_fp32:
+                qk = _stage_one_scratch(
+                    "fp32_qk", dtypes.float32, (2 * batch_height, SUPPORTED_HEAD_DIM)
+                )
+                gamma = _stage_one_scratch(
+                    "fp32_gamma", dtypes.float32, (batch_height, SUPPORTED_HEAD_DIM)
+                )
+                self.batch_fp32 = (
+                    qk[:batch_height, None],
+                    qk[batch_height : 2 * batch_height, None],
+                    gamma,
+                )
+            else:
+                self.batch_fp32 = tuple(
+                    fp32_storage[
+                        offset + i * batch_height : offset + (i + 1) * batch_height,
+                        None,
+                    ]
+                    for i in range(3)
+                )
             self.batch_bf16 = tuple(
                 bf16_storage[8 + i * batch_height : 8 + (i + 1) * batch_height, None]
                 for i in range(2)
@@ -2324,10 +3227,26 @@ class StageOneVector:
             tile_slice(bf16_row_pool, (1, SUPPORTED_HEAD_DIM), (index, 0))
             for index in range(8)
         )
-        self.fp32_rows = tuple(
-            tile_slice(fp32_row_pool, (1, SUPPORTED_HEAD_DIM), (index, 0))
-            for index in range(15)
-        )
+        if self.split_fp32:
+            self.fp32_rows = (
+                tuple(
+                    tile_slice(fp32_row_pool, (1, SUPPORTED_HEAD_DIM), (index, 0))
+                    for index in range(8)
+                )
+                + tuple(
+                    tile_slice(self.norm_std, (1, SUPPORTED_HEAD_DIM), (index, 0))
+                    for index in range(4)
+                )
+                + tuple(
+                    tile_slice(meta1, (1, SUPPORTED_HEAD_DIM), (index, 0))
+                    for index in range(3)
+                )
+            )
+        else:
+            self.fp32_rows = tuple(
+                tile_slice(fp32_row_pool, (1, SUPPORTED_HEAD_DIM), (index, 0))
+                for index in range(15)
+            )
         scalar_storage = _stage_one_scratch(
             "scalars", dtypes.float32, (1, 5 * CHUNK_SIZE + 16 + 592)
         )
@@ -2370,13 +3289,25 @@ class StageOneVector:
             _stage_one_scratch(
                 "value_gradient",
                 dtypes.float32,
-                (max(3 * CHUNK_SIZE // 2, 12 * CAUSAL_BATCH_ROWS), VALUE_DIM),
+                (
+                    (
+                        CHUNK_SIZE
+                        if self.value_partition
+                        else max(3 * CHUNK_SIZE // 2, 12 * CAUSAL_BATCH_ROWS)
+                    ),
+                    VALUE_DIM,
+                ),
             )
         )
-        output_rows = 2 * CHUNK_SIZE if direct_results or fuse_base else CHUNK_SIZE
+        output_rows = (
+            CHUNK_SIZE
+            if self.compact_memory
+            else (2 * CHUNK_SIZE if direct_results or fuse_base else CHUNK_SIZE)
+        )
+        low_capacity = CHUNK_SIZE if self.compact_memory else 2 * CHUNK_SIZE
         self.value_output = _FixedScratchSlot(
             _stage_one_scratch(
-                "value_output", dtypes.bfloat16, (2 * CHUNK_SIZE, VALUE_DIM)
+                "value_output", dtypes.bfloat16, (low_capacity, VALUE_DIM)
             )[:output_rows, None]
         )
         # Scalar accumulators are disjoint views of one fixed slot. This keeps
@@ -2421,6 +3352,7 @@ class StageOneVector:
         wy_residual: Constexpr[int] = -1,
         valid_rows: dtypes.int64 = CHUNK_SIZE // 2,
         resident=None,
+        column_limit: dtypes.int64 = CHUNK_SIZE,
     ):
         """Copy up to 32 live rows per AIV, preserving strides and zeroing the tail."""
         rows = CHUNK_SIZE // 2
@@ -2432,6 +3364,32 @@ class StageOneVector:
             read = reinterpret(
                 self.value_output.next_read(), layout=make_layout((rows, width))
             )
+            if const_expr(width == CHUNK_SIZE):
+                if column_limit < CHUNK_SIZE:
+                    # Invalid inverse columns are not public cache values.
+                    with vf(mode="simd"):
+                        full = create_mask(pattern="all")
+                        live, _ = update_mask(column_limit, elem_bits=32)
+                        zero = vdups(0.0, dtypes.float32, mask=full)
+                        for row in range(rows):
+                            value = vcast(
+                                vload_unpack(
+                                    read,
+                                    row * width,
+                                    unpack_mode=UnpackMode.B16_TO_B32,
+                                ),
+                                dtypes.float32,
+                                mask=full,
+                            )
+                            value = vselect(value, zero, cond_mask=live)
+                            vstore_pack(
+                                read,
+                                row * width,
+                                vcast(value, dtypes.bfloat16, mask=full),
+                                full,
+                                pack_mode=PackMode.B32_TO_B16,
+                            )
+                        vmem_bar("vst_vld")
             mem_copy(
                 tile_slice(gm_destination, (rows, width), (destination_row // rows, 0)),
                 read,
@@ -3812,6 +4770,7 @@ class StageOneVector:
         use_l2norm: dtypes.int64,
         resident_pair: Constexpr[bool] = False,
         valid_rows: dtypes.int64 = CHUNK_SIZE,
+        partial_batches: Constexpr[bool] = False,
     ):
         # Process complete row groups for a sole Q/K contributor.
         # AIVs own disjoint consecutive 32-row ranges. GM views retain each
@@ -3828,7 +4787,13 @@ class StageOneVector:
             first_row = (
                 get_subblock_id() * (CHUNK_SIZE // 2) + group * self.head_batch_rows
             )
-            if first_row + self.head_batch_rows <= valid_rows:
+            required_rows = self.head_batch_rows
+            if const_expr(partial_batches):
+                required_rows = 1
+            if first_row + required_rows <= valid_rows:
+                active_rows = self.head_batch_rows
+                if const_expr(partial_batches):
+                    active_rows = min(self.head_batch_rows, valid_rows - first_row)
                 flat_tile = (
                     flat_chunk * (CHUNK_SIZE // self.head_batch_rows)
                     + first_row // self.head_batch_rows
@@ -3883,24 +4848,32 @@ class StageOneVector:
                     (0, 0),
                 )
                 if use_l2norm:
-                    mem_copy(
-                        q_rstd_tile,
-                        _token_rows_tile(
-                            gm_q_rstd[effective_batch, effective_head, None, None],
-                            effective_row,
-                            self.head_batch_rows,
-                            1,
-                        ),
-                    )
-                    mem_copy(
-                        k_rstd_tile,
-                        _token_rows_tile(
-                            gm_k_rstd[effective_batch, effective_head, None, None],
-                            effective_row,
-                            self.head_batch_rows,
-                            1,
-                        ),
-                    )
+                    if const_expr(partial_batches):
+                        q_std_source=gm_q_rstd[effective_batch,effective_head,None,None]
+                        k_std_source=gm_k_rstd[effective_batch,effective_head,None,None]
+                        q_std_window=q_std_source[None,None,effective_row:effective_row+active_rows,None]
+                        k_std_window=k_std_source[None,None,effective_row:effective_row+active_rows,None]
+                        _load_zero_padded(q_rstd_tile,tile_slice(q_std_window,(self.head_batch_rows,1),(0,0))[:active_rows,None])
+                        _load_zero_padded(k_rstd_tile,tile_slice(k_std_window,(self.head_batch_rows,1),(0,0))[:active_rows,None])
+                    else:
+                            mem_copy(
+                                q_rstd_tile,
+                                _token_rows_tile(
+                                    gm_q_rstd[effective_batch, effective_head, None, None],
+                                    effective_row,
+                                    self.head_batch_rows,
+                                    1,
+                                ),
+                            )
+                            mem_copy(
+                                k_rstd_tile,
+                                _token_rows_tile(
+                                    gm_k_rstd[effective_batch, effective_head, None, None],
+                                    effective_row,
+                                    self.head_batch_rows,
+                                    1,
+                                ),
+                            )
                 low_write = self.value_output.next_write()
                 if use_l2norm and not resident_pair:
                     mem_copy(
@@ -4003,8 +4976,8 @@ class StageOneVector:
                         raw_row,
                         self.head_batch_rows,
                         SUPPORTED_HEAD_DIM,
-                    ),
-                    self._head_batch_plane(low_rows, 2),
+                    )[:active_rows, None],
+                    self._head_batch_plane(low_rows, 2)[:active_rows, None],
                 )
                 mem_copy(
                     _token_rows_tile(
@@ -4012,8 +4985,8 @@ class StageOneVector:
                         raw_row,
                         self.head_batch_rows,
                         SUPPORTED_HEAD_DIM,
-                    ),
-                    self._head_batch_plane(low_rows, 3),
+                    )[:active_rows, None],
+                    self._head_batch_plane(low_rows, 3)[:active_rows, None],
                 )
 
     @jit
@@ -4057,13 +5030,14 @@ class StageOneVector:
         bias = self.fp32_rows[2]
         shape = (CHUNK_SIZE, D_HALF)
         fp_write = self.value_gradient.next_write()
-        self._load_gate_window(
-            reinterpret(fp_write, layout=make_layout(shape)),
-            gm_d_gate_base,
-            flat_chunk * CHUNK_SIZE,
-            valid_rows,
-            raw_half,
-        )
+        if const_expr(not self.fuse_base):
+            self._load_gate_window(
+                reinterpret(fp_write, layout=make_layout(shape)),
+                gm_d_gate_base,
+                flat_chunk * CHUNK_SIZE,
+                valid_rows,
+                raw_half,
+            )
         self._load_gate_window(
             reinterpret(
                 fp_write,
@@ -4198,12 +5172,22 @@ class StageOneVector:
 
     @jit
     def prefetch_fused_base(
-        self, gm_qg, gm_kg, gm_gamma, gm_dkbeta, gm_dkg, gm_dgamma, chunk
+        self,
+        gm_qg,
+        gm_kg,
+        gm_gamma,
+        gm_dkbeta,
+        gm_dkg,
+        gm_dgamma,
+        chunk,
+        valid_rows=CHUNK_SIZE,
+        base_ready=0,
+        retained_dkb=None,
     ):
         # Causal operands and dV have released these depth-one UB slots.
         # The full cached causal combine does not read or write either slot.
         self._reset_fused_terminal()
-        if get_subblock_id() == 1:
+        if get_subblock_id() == 1 and not self.defer_terminal_prefix:
             shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
             mem_copy(
                 reinterpret(self.value_output.next_write(), layout=make_layout(shape)),
@@ -4221,23 +5205,41 @@ class StageOneVector:
             )
         shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
         tile = chunk * 2 + get_subblock_id()
-        fp = self.value_gradient.next_write()
-        low = self.value_output.next_write()
-        mem_copy(tile_slice(fp, shape, (0, 0)), tile_slice(gm_dkbeta, shape, (tile, 0)))
-        mem_copy(tile_slice(fp, shape, (1, 0)), tile_slice(gm_dkg, shape, (tile, 0)))
-        mem_copy(tile_slice(low, shape, (0, 0)), tile_slice(gm_qg, shape, (tile, 0)))
-        mem_copy(tile_slice(low, shape, (1, 0)), tile_slice(gm_kg, shape, (tile, 0)))
         mem_copy(
             self.fp32_rows[0],
             tile_slice(
                 gm_gamma,
                 (1, SUPPORTED_HEAD_DIM),
-                (chunk * CHUNK_SIZE + CHUNK_SIZE - 1, 0),
+                (chunk * CHUNK_SIZE + valid_rows - 1, 0),
             ),
         )
         mem_copy(
             self.fp32_rows[1],
             tile_slice(gm_dgamma, (1, SUPPORTED_HEAD_DIM), (chunk, 0)),
+        )
+
+        fp = self.value_gradient.next_write()
+        low = self.value_output.next_write()
+        if const_expr(retained_dkb is None):
+            mem_copy(
+                tile_slice(fp, shape, (0, 0)), tile_slice(gm_dkbeta, shape, (tile, 0))
+            )
+        else:
+            mem_copy(tile_slice(fp, shape, (0, 0)), retained_dkb)
+        if base_ready == 0:
+            if const_expr(self.resident_dkg is None):
+                mem_copy(
+                    tile_slice(fp, shape, (1, 0)), tile_slice(gm_dkg, shape, (tile, 0))
+                )
+        _load_valid_half(
+            tile_slice(low, shape, (0, 0)),
+            tile_slice(gm_qg, shape, (tile, 0)),
+            valid_rows,
+        )
+        _load_valid_half(
+            tile_slice(low, shape, (1, 0)),
+            tile_slice(gm_kg, shape, (tile, 0)),
+            valid_rows,
         )
 
     @jit
@@ -4254,6 +5256,7 @@ class StageOneVector:
         gm_gate_pair,
         chunk,
         resident_dqg=None,
+        valid_rows=CHUNK_SIZE,
     ):
         # Prefetch is complete at the causal handoff. The causal cache has
         # overwritten gamma with inverse exponents; reload raw gamma now.
@@ -4264,6 +5267,15 @@ class StageOneVector:
             self.wy_diagonal_residual[0],
             tile_slice(gm_gamma, shape, (chunk * 2 + get_subblock_id(), 0)),
         )
+        if const_expr(resident_dqg is None):
+            # Mixed full/tail launches publish Stage 2 gradients through GM.
+            # The causal contraction has retired this private tile, so it can
+            # hold dQG while the full-chunk epilogue combines the base terms.
+            resident_dqg = self.wy_diagonal_residual[1]
+            mem_copy(
+                resident_dqg,
+                tile_slice(gm_dqg, shape, (chunk * 2 + get_subblock_id(), 0)),
+            )
         self._fuse_base_batch(
             self.batch_bf16[1],
             tile_slice(low, shape, (0, 0)),
@@ -4278,6 +5290,7 @@ class StageOneVector:
             self.batch_fp32[0],
             self.batch_fp32[1],
             self.batch_fp32[2],
+            valid_rows,
         )
         mem_copy(
             tile_slice(gm_gate_pair, shape, (chunk * 2 + get_subblock_id(), 0)),
@@ -4328,6 +5341,7 @@ class StageOneVector:
         out_q,
         out_k,
         out_g,
+        valid_rows: dtypes.int64,
     ):
         with vf(mode="simd"):
             mask = create_mask(pattern="all")
@@ -4380,7 +5394,7 @@ class StageOneVector:
                     )
                     terminal = vadd(terminal, kr_term, mask=mask)
                     last_row = veqs(
-                        vdups(token, dtypes.int32, mask=mask), CHUNK_SIZE - 1, mask=mask
+                        vdups(token, dtypes.int32, mask=mask), valid_rows - 1, mask=mask
                     )
                     old_ggrad = ggrad
                     ggrad = vadd(ggrad, terminal, mask=mask)
@@ -4411,9 +5425,32 @@ class StageOneVector:
 class StageOneWyOperandVector:
     """Form beta-weighted BF16 operands for the four WY Cube products."""
 
-    def __init__(self, shared: StageOneVector):
+    def __init__(self, shared: StageOneVector, weighted_l1=None):
+        self.weighted_l1 = weighted_l1
+        self.raw_cache = (
+            reinterpret(
+                shared.wy_diagonal_residual[1],
+                dtype=dtypes.bfloat16,
+                layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+                data_format="nd",
+            )
+            if shared.prefetch_tokens
+            else None
+        )
         self.batch_values, self.batch_keys = shared.batch_bf16
-        self.batch_gamma = shared.batch_fp32[0]
+        self.batch_gamma = shared.batch_fp32[2]
+        shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+        low = shared.value_output.next_write()
+        self.weighted_values = tile_slice(low, shape, (0, 0))
+        self.weighted_keys = tile_slice(low, shape, (1, 0))
+        if weighted_l1 is not None:
+            # A partitioned UB-to-L1 transfer requires packed NZ source rows.
+            self.weighted_values = reinterpret(
+                low, layout=make_layout(shape), data_format="nz"
+            )
+            self.weighted_keys = reinterpret(
+                low, offset=8192, layout=make_layout(shape), data_format="nz"
+            )
         self.beta = shared.beta_values
 
     @jit
@@ -4426,32 +5463,63 @@ class StageOneWyOperandVector:
         gm_weighted_values,
         gm_weighted_keys,
         chunk,
+        valid_rows=CHUNK_SIZE,
+        skip_weights: Constexpr[bool] = False,
     ):
         shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
         row_tile = chunk * 2 + get_subblock_id()
         mem_copy(self.beta.next_write(), tile_slice(gm_beta, (CHUNK_SIZE,), (chunk,)))
-        mem_copy(self.batch_values, tile_slice(gm_values, shape, (row_tile, 0)))
-        mem_copy(self.batch_keys, tile_slice(gm_keys, shape, (row_tile, 0)))
-        mem_copy(self.batch_gamma, tile_slice(gm_gamma, shape, (row_tile, 0)))
-        self._weight_chunk(
-            self.batch_values,
-            self.batch_keys,
-            self.batch_gamma,
-            self.beta.next_read(),
-            get_subblock_id() * (CHUNK_SIZE // 2),
+        if const_expr(self.raw_cache is not None):
+            mem_copy(self.batch_values, self.raw_cache[: CHUNK_SIZE // 2, None])
+            mem_copy(
+                self.batch_keys, self.raw_cache[CHUNK_SIZE // 2 : CHUNK_SIZE, None]
+            )
+        else:
+            _load_valid_half(
+                self.batch_values,
+                tile_slice(gm_values, shape, (row_tile, 0)),
+                valid_rows,
+            )
+            _load_valid_half(
+                self.batch_keys, tile_slice(gm_keys, shape, (row_tile, 0)), valid_rows
+            )
+        _load_valid_half(
+            self.batch_gamma, tile_slice(gm_gamma, shape, (row_tile, 0)), valid_rows
         )
-        mem_copy(
-            tile_slice(gm_weighted_values, shape, (row_tile, 0)), self.batch_values
-        )
-        mem_copy(tile_slice(gm_weighted_keys, shape, (row_tile, 0)), self.batch_keys)
+        if const_expr(not skip_weights):
+            self._weight_chunk(
+                self.batch_values,
+                self.batch_keys,
+                self.batch_gamma,
+                self.beta.next_read(),
+                get_subblock_id() * (CHUNK_SIZE // 2),
+            )
+            if const_expr(self.weighted_l1 is not None):
+                mem_copy(
+                    self.weighted_l1[0].partition(dim=0, part_id=get_subblock_id()),
+                    self.weighted_values,
+                )
+                mem_copy(
+                    self.weighted_l1[1].partition(dim=0, part_id=get_subblock_id()),
+                    self.weighted_keys,
+                )
+            else:
+                mem_copy(
+                    tile_slice(gm_weighted_values, shape, (row_tile, 0)),
+                    self.weighted_values,
+                )
+                mem_copy(
+                    tile_slice(gm_weighted_keys, shape, (row_tile, 0)),
+                    self.weighted_keys,
+                )
 
     @jit
     def _weight_chunk(self, values, keys, gamma, beta, token_start):
         with vf(mode="simd"):
             full = create_mask(pattern="all")
-            for row in range(CHUNK_SIZE // 2):
+            for row in drange(CHUNK_SIZE // 2,unroll=4):
                 factor = vload_broadcast(beta, token_start + row)
-                for half in range(2):
+                for half in drange(2, unroll_full=True):
                     offset = row * SUPPORTED_HEAD_DIM + half * LANES
                     value = vcast(
                         vload_unpack(values, offset, unpack_mode=UnpackMode.B16_TO_B32),
@@ -4466,31 +5534,87 @@ class StageOneWyOperandVector:
                     gate = vexp(vload(gamma, offset), mask=full)
                     value_product = vmul(factor, value, mask=full)
                     key_product = vmul(factor, vmul(gate, key, mask=full), mask=full)
-                    vstore_pack(
-                        values,
-                        offset,
-                        vcast(value_product, dtypes.bfloat16, mask=full),
-                        full,
-                        pack_mode=PackMode.B32_TO_B16,
-                    )
-                    vstore_pack(
-                        keys,
-                        offset,
-                        vcast(key_product, dtypes.bfloat16, mask=full),
-                        full,
-                        pack_mode=PackMode.B32_TO_B16,
-                    )
+                    if const_expr(self.weighted_l1 is not None):
+                        self._store_weighted(self.weighted_values,row,half,value_product,full)
+                    else:
+                        vstore_pack(
+                            self.weighted_values,
+                            offset,
+                            vcast(value_product, dtypes.bfloat16, mask=full),
+                            full,
+                            pack_mode=PackMode.B32_TO_B16,
+                        )
+                    if const_expr(self.weighted_l1 is not None):
+                        self._store_weighted(self.weighted_keys,row,half,key_product,full)
+                    else:
+                        vstore_pack(
+                            self.weighted_keys,
+                            offset,
+                            vcast(key_product, dtypes.bfloat16, mask=full),
+                            full,
+                            pack_mode=PackMode.B32_TO_B16,
+                        )
             vmem_bar("vst_vld")
+
+
+    @jit
+    def _store_weighted(self, destination, row, half, value, mask):
+        high = vcast(value, dtypes.bfloat16, mask=mask)
+        packed_mask, _ = update_mask(D_HALF, elem_bits=16)
+        packed = vreinterpret(
+            vpack(vreinterpret_lanes(high, dtypes.uint32), dtypes.uint16),
+            dtypes.bfloat16,
+        )
+        vstore_strided(
+            destination, row * 16 + half * 2048, packed, packed_mask,
+            block_stride=32, repeat_stride=0,
+        )
 
 
 class StageOneWyResultVector:
     """Reduce the two beta-gradient branches after the WY Cube products."""
 
-    def __init__(self, shared: StageOneVector):
+    def __init__(
+        self,
+        shared: StageOneVector,
+        cache_causal=False,
+        reuse_operands=False,
+        resident_gradients=False,
+    ):
+        self.uniform_eligible = 0
+        self.raw_query_cache = None
+        self.cached_query_ready = False
         self.diagonal_value, self.diagonal_key = shared.wy_diagonal_residual
+        self.resident_gradients = resident_gradients
+        self.key_cache = shared.prefetch_tokens
         self.block_fp32 = shared.batch_fp32
+        shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+        self.wy_fp32 = tuple(
+            (
+                tile_slice(shared.value_gradient.next_read(), shape, (i, 0))
+                for i in range(2)
+            )
+        )
+        self.causal_query = shared.batch_fp32[0]
+        self.causal_key = shared.batch_fp32[1]
         self.block_bf16 = shared.batch_bf16
         self.block_beta = shared.batch_scalar
+        self.reuse_operands = reuse_operands
+        self.cache_causal = cache_causal
+        self.raw_query = reinterpret(
+            shared.value_output.next_write(),
+            dtype=dtypes.bfloat16,
+            layout=make_layout((CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)),
+        )
+        self.range_flag = shared.fp32_rows[12]
+        self.cached_beta = shared.beta_tile
+        self.source_beta = shared.beta_values.next_read()
+        self.value_out = reinterpret(
+            shared.value_output.next_write(),
+            offset=8192,
+            dtype=dtypes.bfloat16,
+            layout=make_layout((CHUNK_SIZE // 2, VALUE_DIM)),
+        )
 
     @jit
     def process_chunk(
@@ -4503,6 +5627,10 @@ class StageOneWyResultVector:
         gm_d_beta,
         chunk,
         diagonal_ready=0,
+        gm_query=None,
+        gm_flags=None,
+        gm_value_out=None,
+        valid_rows=CHUNK_SIZE,
     ):
         """Reduce WY beta rows, optionally restoring the FP32 identity contribution."""
         half_rows = CHUNK_SIZE // 2
@@ -4510,22 +5638,78 @@ class StageOneWyResultVector:
         shape = (half_rows, SUPPORTED_HEAD_DIM)
         d_value, d_key, gamma = self.block_fp32
         values, keys = self.block_bf16
-        mem_copy(d_value, tile_slice(gm_d_value, shape, (row_tile, 0)))
-        mem_copy(d_key, tile_slice(gm_d_key, shape, (row_tile, 0)))
-        mem_copy(values, tile_slice(gm_values, shape, (row_tile, 0)))
-        mem_copy(keys, tile_slice(gm_keys, shape, (row_tile, 0)))
-        mem_copy(gamma, tile_slice(gm_gamma, shape, (row_tile, 0)))
+        if const_expr(self.resident_gradients):
+            d_value, d_key = self.wy_fp32
+        else:
+            mem_copy(d_value, tile_slice(gm_d_value, shape, (row_tile, 0)))
+            mem_copy(d_key, tile_slice(gm_d_key, shape, (row_tile, 0)))
+        if const_expr(not self.reuse_operands):
+            mem_copy(values, tile_slice(gm_values, shape, (row_tile, 0)))
+            mem_copy(keys, tile_slice(gm_keys, shape, (row_tile, 0)))
+            mem_copy(gamma, tile_slice(gm_gamma, shape, (row_tile, 0)))
+        if const_expr(self.cache_causal):
+            if const_expr(self.raw_query_cache is not None):
+                if self.cached_query_ready:
+                    mem_copy(self.raw_query, self.raw_query_cache)
+                else:
+                    _load_valid_half(
+                        self.raw_query,
+                        tile_slice(gm_query, shape, (row_tile, 0)),
+                        valid_rows,
+                    )
+            else:
+                _load_valid_half(
+                    self.raw_query,
+                    tile_slice(gm_query, shape, (row_tile, 0)),
+                    valid_rows,
+                )
         self._reduce_beta_chunk(
-            d_value, d_key, values, keys, gamma, self.block_beta, diagonal_ready
+            d_value,
+            d_key,
+            values,
+            keys,
+            gamma,
+            self.block_beta,
+            diagonal_ready,
+            valid_rows,
         )
+        if const_expr(self.cache_causal):
+            active = max(0, min(half_rows, valid_rows - get_subblock_id() * half_rows))
+            if active > 0:
+                mem_copy(
+                    tile_slice(gm_value_out, shape, (row_tile, 0))[:active, None],
+                    self.value_out[:active, None],
+                )
         mem_copy(tile_slice(gm_d_beta, (half_rows,), (row_tile,)), self.block_beta)
+        if const_expr(self.cache_causal):
+            if self.uniform_eligible == 0:
+                mem_copy(
+                    tile_slice(
+                        gm_flags,
+                        (1, SUPPORTED_HEAD_DIM),
+                        (chunk * CHUNK_SIZE + 1 + get_subblock_id(), 0),
+                    ),
+                    self.range_flag,
+                )
 
     @jit
     def _reduce_beta_chunk(
-        self, d_value, d_key, values, keys, gamma, out, diagonal_ready=0
+        self,
+        d_value,
+        d_key,
+        values,
+        keys,
+        gamma,
+        out,
+        diagonal_ready=0,
+        valid_rows=CHUNK_SIZE,
     ):
         # Runtime switches are resolved on the scalar side of the VF boundary.
-        if diagonal_ready:
+        if diagonal_ready == 2:
+            self._reduce_beta_chunk_constexpr(
+                d_value, d_key, values, keys, gamma, out, 2, valid_rows
+            )
+        elif diagonal_ready:
             self._reduce_beta_chunk_constexpr(
                 d_value,
                 d_key,
@@ -4534,6 +5718,7 @@ class StageOneWyResultVector:
                 gamma,
                 out,
                 True,
+                valid_rows,
             )
         else:
             self._reduce_beta_chunk_constexpr(
@@ -4544,6 +5729,7 @@ class StageOneWyResultVector:
                 gamma,
                 out,
                 False,
+                valid_rows,
             )
 
     @jit
@@ -4556,16 +5742,45 @@ class StageOneWyResultVector:
         gamma,
         out,
         diagonal_ready: Constexpr[bool] = 0,
+        valid_rows=CHUNK_SIZE,
     ):
-        dv_stride, dk_stride = d_value.physical_layout.stride[0], d_key.physical_layout.stride[0]
-        v_stride, k_stride = values.physical_layout.stride[0], keys.physical_layout.stride[0]
+        if self.uniform_eligible:
+            self._reduce_beta_chunk_uniform(
+                d_value, d_key, values, keys, gamma, out, diagonal_ready, valid_rows
+            )
+        else:
+            self._reduce_beta_chunk_guarded(
+                d_value, d_key, values, keys, gamma, out, diagonal_ready, valid_rows
+            )
+
+
+    @jit
+    def _reduce_beta_chunk_uniform(
+        self,
+        d_value,
+        d_key,
+        values,
+        keys,
+        gamma,
+        out,
+        diagonal_ready: Constexpr[bool] = 0,
+        valid_rows=CHUNK_SIZE,
+    ):
+        dv_stride, dk_stride = (
+            d_value.physical_layout.stride[0],
+            d_key.physical_layout.stride[0],
+        )
+        v_stride, k_stride = (
+            values.physical_layout.stride[0],
+            keys.physical_layout.stride[0],
+        )
         g_stride = gamma.physical_layout.stride[0]
         with vf(mode="simd"):
             full = create_mask(pattern="all")
             one, _ = update_mask(1, elem_bits=32)
-            for row in range(CHUNK_SIZE // 2):
-                total = vdups(0.0, dtypes.float32, mask=one)
-                for half in range(2):
+            for row in drange(CHUNK_SIZE // 2, unroll=4):
+                total = vdups(0.0, dtypes.float32, mask=full)
+                for half in drange(2, unroll_full=True):
                     offset = half * LANES
                     value = vcast(
                         vload_unpack(
@@ -4588,26 +5803,239 @@ class StageOneWyResultVector:
                     gate = vexp(vload(gamma, row * g_stride + offset), mask=full)
                     d_value_row = vload(d_value, row * dv_stride + offset)
                     d_key_row = vload(d_key, row * dk_stride + offset)
+                    if const_expr(self.cache_causal):
+                        token = get_subblock_id() * (CHUNK_SIZE // 2) + row
+                        dv = vmul(
+                            d_value_row,
+                            vload_broadcast(self.source_beta, token),
+                            mask=full,
+                        )
+                        live = vlts(
+                            vdups(token, dtypes.int32, mask=full), valid_rows, mask=full
+                        )
+                        dv = vselect(
+                            dv, vdups(0.0, dtypes.float32, mask=full), cond_mask=live
+                        )
+                        vstore_pack(
+                            self.value_out,
+                            row * VALUE_DIM + offset,
+                            vcast(dv, dtypes.bfloat16, mask=full),
+                            full,
+                            pack_mode=PackMode.B32_TO_B16,
+                        )
                     if const_expr(diagonal_ready != 0):
                         d_value_row = vadd(
                             d_value_row,
                             vload(
-                                self.diagonal_value,
-                                row * SUPPORTED_HEAD_DIM + offset,
+                                self.diagonal_value, row * SUPPORTED_HEAD_DIM + offset
                             ),
                             mask=full,
                         )
+                    if const_expr(diagonal_ready == 1):
                         d_key_row = vadd(
                             d_key_row,
                             vload(self.diagonal_key, row * SUPPORTED_HEAD_DIM + offset),
                             mask=full,
                         )
-                    value_term = vmul(d_value_row, value, mask=full)
-                    key_term = vmul(d_key_row, vmul(gate, key, mask=full), mask=full)
-                    total = vadd(total, vreduce_sum(value_term, mask=full), mask=one)
-                    total = vadd(total, vreduce_sum(key_term, mask=full), mask=one)
-                vstore_first(out, row, total)
-                vmem_bar("vst_vld")
+                    total = vmadd(d_value_row, value, total, mask=full)
+                    total = vmadd(
+                        d_key_row, vmul(gate, key, mask=full), total, mask=full
+                    )
+                    if const_expr(self.cache_causal):
+                        raw_q = vload_unpack(
+                            self.raw_query,
+                            row * SUPPORTED_HEAD_DIM + offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        )
+                        query = vcast(raw_q, dtypes.float32, mask=full)
+                        if const_expr(self.key_cache):
+                            vstore(
+                                self.causal_query,
+                                row * SUPPORTED_HEAD_DIM + offset,
+                                d_key_row,
+                                full,
+                            )
+                        else:
+                            vstore(
+                                self.causal_query,
+                                row * SUPPORTED_HEAD_DIM + offset,
+                                query,
+                                full,
+                            )
+                        vstore_pack(
+                            values,
+                            row * v_stride + offset,
+                            raw_q,
+                            full,
+                            pack_mode=PackMode.B32_TO_B16,
+                        )
+                vstore_first(out, row, vreduce_sum(total, mask=full))
+                if const_expr(self.cache_causal):
+                    pass
+            if const_expr(self.cache_causal):
+                beta = vload(self.source_beta, 0)
+                vstore(self.cached_beta, 0, beta, full)
+                zero = vdups(0.0, dtypes.float32, mask=full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def _reduce_beta_chunk_guarded(
+        self,
+        d_value,
+        d_key,
+        values,
+        keys,
+        gamma,
+        out,
+        diagonal_ready: Constexpr[bool] = 0,
+        valid_rows=CHUNK_SIZE,
+    ):
+        dv_stride, dk_stride = (
+            d_value.physical_layout.stride[0],
+            d_key.physical_layout.stride[0],
+        )
+        v_stride, k_stride = (
+            values.physical_layout.stride[0],
+            keys.physical_layout.stride[0],
+        )
+        g_stride = gamma.physical_layout.stride[0]
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            one, _ = update_mask(1, elem_bits=32)
+            maximum_qk = vdups(0.0, dtypes.float32, mask=full)
+            maximum_span = maximum_qk
+            for row in drange(CHUNK_SIZE // 2, unroll=4):
+                total = vdups(0.0, dtypes.float32, mask=full)
+                for half in drange(2, unroll_full=True):
+                    offset = half * LANES
+                    value = vcast(
+                        vload_unpack(
+                            values,
+                            row * v_stride + offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    key = vcast(
+                        vload_unpack(
+                            keys,
+                            row * k_stride + offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    gate = vexp(vload(gamma, row * g_stride + offset), mask=full)
+                    d_value_row = vload(d_value, row * dv_stride + offset)
+                    d_key_row = vload(d_key, row * dk_stride + offset)
+                    if const_expr(self.cache_causal):
+                        token = get_subblock_id() * (CHUNK_SIZE // 2) + row
+                        dv = vmul(
+                            d_value_row,
+                            vload_broadcast(self.source_beta, token),
+                            mask=full,
+                        )
+                        live = vlts(
+                            vdups(token, dtypes.int32, mask=full), valid_rows, mask=full
+                        )
+                        dv = vselect(
+                            dv, vdups(0.0, dtypes.float32, mask=full), cond_mask=live
+                        )
+                        vstore_pack(
+                            self.value_out,
+                            row * VALUE_DIM + offset,
+                            vcast(dv, dtypes.bfloat16, mask=full),
+                            full,
+                            pack_mode=PackMode.B32_TO_B16,
+                        )
+                    if const_expr(diagonal_ready != 0):
+                        d_value_row = vadd(
+                            d_value_row,
+                            vload(
+                                self.diagonal_value, row * SUPPORTED_HEAD_DIM + offset
+                            ),
+                            mask=full,
+                        )
+                    if const_expr(diagonal_ready == 1):
+                        d_key_row = vadd(
+                            d_key_row,
+                            vload(self.diagonal_key, row * SUPPORTED_HEAD_DIM + offset),
+                            mask=full,
+                        )
+                    total = vmadd(d_value_row, value, total, mask=full)
+                    total = vmadd(
+                        d_key_row, vmul(gate, key, mask=full), total, mask=full
+                    )
+                    if const_expr(self.cache_causal):
+                        raw_q = vload_unpack(
+                            self.raw_query,
+                            row * SUPPORTED_HEAD_DIM + offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        )
+                        query = vcast(raw_q, dtypes.float32, mask=full)
+                        maximum_qk = vmax(maximum_qk, vabs(query, mask=full), mask=full)
+                        maximum_qk = vmax(maximum_qk, vabs(key, mask=full), mask=full)
+                        reference = vload_broadcast(gamma, row * g_stride)
+                        maximum_span = vmax(
+                            maximum_span,
+                            vabs(
+                                vsub(
+                                    vload(gamma, row * g_stride + offset),
+                                    reference,
+                                    mask=full,
+                                ),
+                                mask=full,
+                            ),
+                            mask=full,
+                        )
+                        if const_expr(self.key_cache):
+                            vstore(
+                                self.causal_query,
+                                row * SUPPORTED_HEAD_DIM + offset,
+                                d_key_row,
+                                full,
+                            )
+                        else:
+                            vstore(
+                                self.causal_query,
+                                row * SUPPORTED_HEAD_DIM + offset,
+                                query,
+                                full,
+                            )
+                        vstore(
+                            self.causal_key,
+                            row * SUPPORTED_HEAD_DIM + offset,
+                            key,
+                            full,
+                        )
+                        vstore_pack(
+                            values,
+                            row * v_stride + offset,
+                            raw_q,
+                            full,
+                            pack_mode=PackMode.B32_TO_B16,
+                        )
+                vstore_first(out, row, vreduce_sum(total, mask=full))
+                if const_expr(self.cache_causal):
+                    vstore_first(
+                        self.range_flag, 8 + row, vload_broadcast(gamma, row * g_stride)
+                    )
+            if const_expr(self.cache_causal):
+                beta = vload(self.source_beta, 0)
+                vstore(self.cached_beta, 0, beta, full)
+                zero = vdups(0.0, dtypes.float32, mask=full)
+                safe = vselect(
+                    vdups(1.0, dtypes.float32, mask=full),
+                    zero,
+                    cond_mask=vles(maximum_span, 8.0, mask=full),
+                )
+                safe = vselect(safe, zero, cond_mask=vles(maximum_qk, 64.0, mask=full))
+                safe = vselect(
+                    safe, zero, cond_mask=vles(vabs(beta, mask=full), 2.0, mask=full)
+                )
+                vstore_first(self.range_flag, 0, vreduce_min(safe, mask=full))
+            vmem_bar("vst_vld")
 
 
 class BaseGradientVector:
@@ -4951,6 +6379,8 @@ class BetaCombineVector:
     """Combine FP32 beta branches and round only for BF16 outputs."""
 
     def __init__(self, shared: StageOneVector):
+        self.wy_owned = shared.batch_scalar
+        self.partial_beta = shared.partial_beta
         self.beta = shared.beta_values
         self.d_beta_wy = shared.beta_gradient
         self.d_beta_out = shared.bf16_scalars
@@ -5072,13 +6502,1407 @@ class BetaCombineVector:
                     pack_mode=PackMode.B32_TO_B16,
                 )
 
+    @jit
+    def process_owned_rows(self,gm_wy,gm_out,chunk,valid,fused:dtypes.int64,inverse_factor:dtypes.float32):
+        rows=CHUNK_SIZE//2
+        first=get_subblock_id()*rows
+        wy=self.wy_owned
+        output=self.beta_gradient_sum.view(CHUNK_SIZE)[:rows,]
+        if const_expr(gm_out.dtype!=dtypes.float32):
+            output=self.d_beta_out.next_write().view(CHUNK_SIZE)[:rows,]
+        if fused:
+            self._combine_owned(wy,self.beta.next_read(),output,first,max(0,min(rows,valid-first)),inverse_factor,True)
+        else:
+            self._combine_owned(wy,self.beta.next_read(),output,first,max(0,min(rows,valid-first)),inverse_factor,False)
+        mem_copy(tile_slice(gm_out,(rows,),(chunk*2+get_subblock_id(),)),output)
+
+    @jit
+    def _combine_owned(self,wy,beta,output,first,active,inverse_factor:dtypes.float32,fused:Constexpr[bool]):
+        with vf(mode="simd"):
+            half,_=update_mask(CHUNK_SIZE//2,elem_bits=32)
+            total=vadd(vload(wy,0),vload(self.partial_beta,first),mask=half)
+            if const_expr(fused):
+                activated=vload(beta,first)
+                derivative=vmul(activated,vadds(vmuls(activated,-inverse_factor,mask=half),1.0,mask=half),mask=half)
+                total=vmul(total,derivative,mask=half)
+            mask,_=update_mask(active,elem_bits=32)
+            total=vselect(total,vdups(0.0,dtypes.float32,mask=half),cond_mask=mask)
+            if const_expr(output.dtype==dtypes.float32):
+                vstore(output,0,total,half)
+            else:
+                vstore_pack(output,0,vcast(total,dtypes.bfloat16,mask=half),half,pack_mode=PackMode.B32_TO_B16)
+            vmem_bar("vst_vld")
+
+
+class CenteredCausalMatmul:
+    """Each AIV publishes and consumes 32 rows with all 128 features."""
+
+    def __init__(self, shared, masked=False):
+        self.shared = shared
+        self.masked = masked
+        self.norm_context = None
+        self.local_scale = shared.prefetch_tokens
+        self.compact_features = shared.prefetch_tokens and shared.fuse_base
+        shape = make_layout((CHUNK_SIZE // 2, 2 * D_HALF))
+        self.q = reinterpret(shared.batch_fp32[0], layout=shape)
+        self.k = reinterpret(shared.batch_fp32[1], layout=shape)
+        self.g = reinterpret(shared.batch_fp32[2], layout=shape)
+        self.dq = reinterpret(shared.wy_diagonal_residual[0], layout=shape)
+        self.dk = reinterpret(shared.wy_diagonal_residual[1], layout=shape)
+        self.beta = shared.beta_tile
+        # Coefficients have retired before this slot becomes the forward cache.
+        self.forward = (
+            self.k
+            if self.compact_features
+            else reinterpret(
+                shared.value_output.next_write(), dtype=dtypes.float32, layout=shape
+            )
+        )
+        # Reserve this root with the common Stage 1 arena. Allocating it after
+        # a rewind could overlap still-live Q/K/G caches or exhaust Buffer IDs.
+        results = _stage_one_scratch(
+            "panel_results", dtypes.float32, (3 * CHUNK_SIZE, D_HALF)
+        )
+        results = reinterpret(
+            results, layout=make_layout((3 * CHUNK_SIZE // 2, 2 * D_HALF))
+        )
+        self.query_result = results[: CHUNK_SIZE // 2, None]
+        self.key_result = results[CHUNK_SIZE // 2 : CHUNK_SIZE, None]
+        self.col_result = results[CHUNK_SIZE : 3 * CHUNK_SIZE // 2, None]
+        self.range_flag = shared.fp32_rows[12]
+        self.common_gamma = shared.fp32_rows[13]
+        self.diagonal = shared.fp32_rows[14]
+        # One L1 allocation shares synchronization IDs across the operands.
+        pool = RingBuffer(
+            MemLoc.L1,
+            dtypes.bfloat16,
+            make_layout((8 * CHUNK_SIZE, 2 * D_HALF)),
+            depth=1,
+        ).next_write()
+        self.coefficients = tile_slice(pool, (2 * CHUNK_SIZE, CHUNK_SIZE), (0, 0))
+        self.key_high = pool[2 * CHUNK_SIZE : 3 * CHUNK_SIZE, None]
+        self.key_low = pool[3 * CHUNK_SIZE : 4 * CHUNK_SIZE, None]
+        self.query_beta_high = pool[4 * CHUNK_SIZE : 6 * CHUNK_SIZE, None]
+        self.query_beta_low = pool[6 * CHUNK_SIZE : 8 * CHUNK_SIZE, None]
+        self.features = (
+            self.key_high,
+            pool[4 * CHUNK_SIZE : 5 * CHUNK_SIZE, None],
+            pool[5 * CHUNK_SIZE : 6 * CHUNK_SIZE, None],
+        )
+
+    @jit
+    def prepare_and_check_range(
+        self,
+        coefficients,
+        lower,
+        gm_flags,
+        chunk,
+        valid,
+        gm_gamma,
+        scale: dtypes.float32,
+        prepared: Constexpr[bool] = False,
+    ):
+        flag = self.range_flag
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            maximum_qk = zero
+            maximum_coeff = zero
+            span = zero
+            if const_expr(self.local_scale and prepared):
+                for local_row in drange(CHUNK_SIZE // 2, unroll=2):
+                    row = get_subblock_id() * (CHUNK_SIZE // 2) + local_row
+                    a = vmuls(vload(coefficients, row * CHUNK_SIZE), scale, mask=full)
+                    causal, _ = update_mask(row, elem_bits=32)
+                    l = vselect(
+                        vneg(vload(lower, row * CHUNK_SIZE), mask=full),
+                        zero,
+                        cond_mask=causal,
+                    )
+                    vstore(coefficients, row * CHUNK_SIZE, a, full)
+                    vstore(lower, row * CHUNK_SIZE, l, full)
+                    maximum_coeff = vmax(maximum_coeff, vabs(a, mask=full), mask=full)
+                    maximum_coeff = vmax(maximum_coeff, vabs(l, mask=full), mask=full)
+            else:
+                for row in range(CHUNK_SIZE):
+                    if const_expr(not prepared):
+                        gamma_row = vload(self.g, row * D_HALF)
+                        gamma_common = vload_broadcast(self.g, (row // 2) * 2 * D_HALF)
+                        span = vmax(
+                            span,
+                            vabs(vsub(gamma_row, gamma_common, mask=full), mask=full),
+                            mask=full,
+                        )
+                        maximum_qk = vmax(
+                            maximum_qk,
+                            vabs(vload(self.q, row * D_HALF), mask=full),
+                            mask=full,
+                        )
+                        maximum_qk = vmax(
+                            maximum_qk,
+                            vabs(vload(self.k, row * D_HALF), mask=full),
+                            mask=full,
+                        )
+                    a = vmuls(vload(coefficients, row * CHUNK_SIZE), scale, mask=full)
+                    causal, _ = update_mask(row, elem_bits=32)
+                    l = vselect(
+                        vneg(vload(lower, row * CHUNK_SIZE), mask=full),
+                        zero,
+                        cond_mask=causal,
+                    )
+                    vstore(coefficients, row * CHUNK_SIZE, a, full)
+                    vstore(lower, row * CHUNK_SIZE, l, full)
+                    maximum_coeff = vmax(maximum_coeff, vabs(a, mask=full), mask=full)
+                    maximum_coeff = vmax(maximum_coeff, vabs(l, mask=full), mask=full)
+            maximum = vmaxs(vreduce_max(maximum_coeff, mask=full), 1e-30, mask=full)
+            vstore_first(self.diagonal, 0, vmuls(maximum, 1.0 / 16.0, mask=full))
+            vstore_first(
+                self.diagonal,
+                8,
+                vdiv(vdups(16.0, dtypes.float32, mask=full), maximum, mask=full),
+            )
+            if const_expr(not prepared):
+                safe = vselect(
+                    vdups(1.0, dtypes.float32, mask=full),
+                    zero,
+                    cond_mask=vles(span, 8.0, mask=full),
+                )
+                safe = vselect(safe, zero, cond_mask=vles(maximum_qk, 64.0, mask=full))
+                safe = vselect(
+                    safe,
+                    zero,
+                    cond_mask=vles(
+                        vabs(vload(self.beta, 0), mask=full), 2.0, mask=full
+                    ),
+                )
+                vstore_first(flag, 0, vreduce_min(safe, mask=full))
+                for row in drange(CHUNK_SIZE // 2, unroll=2):
+                    vstore_first(
+                        flag, 8 + row, vload_broadcast(self.g, row * 2 * D_HALF)
+                    )
+            vmem_bar("vst_vld")
+        # Publish on different cache lines; scalar.load_bypass consumes these
+        # flags on Cube and both AIVs after the handoff.
+        if const_expr(not prepared):
+            mem_copy(
+                tile_slice(
+                    gm_flags,
+                    (1, 2 * D_HALF),
+                    (chunk * CHUNK_SIZE + 1 + get_subblock_id(), 0),
+                ),
+                flag,
+            )
+            _sync_cube_vector_handoff(0, reset_sync_id=True)
+
+    @jit
+    def _store_bf16(self, destination, row, value, mask, half=0):
+        packed_mask, _ = update_mask(D_HALF, elem_bits=16)
+        packed = vreinterpret(
+            vpack(vreinterpret_lanes(value, dtypes.uint32), dtypes.uint16),
+            dtypes.bfloat16,
+        )
+        vstore_strided(
+            destination, row * 16 + half * 4 * destination.physical_layout.stride[0], packed, packed_mask,
+            block_stride=destination.physical_layout.stride[0] // 16,
+            repeat_stride=0,
+        )
+
+    @jit
+    def _split_store(self, high, low, row, value, mask, half):
+        hi = vcast(value, dtypes.bfloat16, mask=mask, rounding=RoundingMode.RN)
+        residual = vsub(value, vcast(hi, dtypes.float32, mask=mask), mask=mask)
+        lo = vcast(residual, dtypes.bfloat16, mask=mask, rounding=RoundingMode.RN)
+        self._store_bf16(high, row, hi, mask, half)
+        self._store_bf16(low, row, lo, mask, half)
+
+    @jit
+    def _publish_coefficients(self, a, lower, valid):
+        work = self.shared.value_gradient.next_write()
+        planes = tuple(
+            reinterpret(
+                work, offset=16384 + i * 4096, dtype=dtypes.bfloat16,
+                data_format="nz", layout=make_layout((CHUNK_SIZE // 2, CHUNK_SIZE)),
+            )
+            for i in range(2)
+        )
+        first = get_subblock_id() * (CHUNK_SIZE // 2)
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            scale = vload_broadcast(self.diagonal, 8)
+            gamma_columns = vload(self.common_gamma, 0)
+            for row in drange(CHUNK_SIZE // 2,unroll=2):
+                token = first + row
+                causal, _ = update_mask(token + 1, elem_bits=32)
+                delta = vsub(vload_broadcast(self.common_gamma, token), gamma_columns, mask=full)
+                delta = vselect(delta, zero, cond_mask=causal)
+                decay = vexp(delta, mask=full)
+                a_value = vmul(vselect(vload(a, token * CHUNK_SIZE), zero, cond_mask=causal), decay, mask=full)
+                l_value = vmul(vload(lower, token * CHUNK_SIZE), decay, mask=full)
+                if const_expr(self.masked):
+                    active = vlts(vdups(token, dtypes.int32, mask=full), valid, mask=full)
+                    a_value = vselect(a_value, zero, cond_mask=active)
+                    l_value = vselect(l_value, zero, cond_mask=active)
+                a_high = vcast(vmul(a_value, scale, mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
+                l_high = vcast(vmul(l_value, scale, mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
+                self._store_bf16(planes[0], row, a_high, full)
+                self._store_bf16(planes[1], row, l_high, full)
+            vmem_bar("vst_vld")
+        mem_copy(tile_slice(self.coefficients, (CHUNK_SIZE // 2, CHUNK_SIZE), (get_subblock_id(), 0)), planes[0])
+        mem_copy(tile_slice(self.coefficients, (CHUNK_SIZE // 2, CHUNK_SIZE), (2 + get_subblock_id(), 0)), planes[1])
+
+    @jit
+    def _publish_features(self, valid):
+        work = self.shared.value_gradient.next_write()
+        planes = tuple(
+            reinterpret(
+                work,
+                offset=i * CHUNK_SIZE * D_HALF * 2,
+                dtype=dtypes.bfloat16,
+                data_format="nz",
+                layout=make_layout((CHUNK_SIZE // 2, 2 * D_HALF)),
+            )
+            for i in range(3)
+        )
+        first = get_subblock_id() * (CHUNK_SIZE // 2)
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            active = full
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            row_factor = vload_broadcast(self.diagonal, 0)
+            for row in drange(CHUNK_SIZE // 2, unroll=2):
+                reference = vload_broadcast(self.g, row * 2 * D_HALF)
+                for half in drange(2, unroll_full=True):
+                    offset = row * 2 * D_HALF + half * D_HALF
+                    shifted = vsub(vload(self.g, offset), reference, mask=full)
+                    if const_expr(self.masked):
+                        active = vlts(
+                            vdups(first + row, dtypes.int32, mask=full),
+                            valid,
+                            mask=full,
+                        )
+                        shifted = vselect(shifted, zero, cond_mask=active)
+                    inverse = vexp(
+                        vmul(
+                            shifted, vdups(-1.0, dtypes.float32, mask=full), mask=full
+                        ),
+                        mask=full,
+                    )
+                    forward = vexp(shifted, mask=full)
+                    if const_expr(self.masked):
+                        inverse = vselect(inverse, zero, cond_mask=active)
+                        forward = vselect(forward, zero, cond_mask=active)
+                    if const_expr(self.compact_features):
+                        qi = vcast(
+                            vload_unpack(
+                                self.shared.batch_bf16[0],
+                                offset,
+                                unpack_mode=UnpackMode.B16_TO_B32,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                    else:
+                        qi = vload(self.q, offset)
+                    ki = vload(self.k, offset)
+                    vstore(self.g, offset, inverse, full)
+                    vstore(self.forward, offset, forward, full)
+                    khi = vcast(
+                        vmul(ki, inverse, mask=full),
+                        dtypes.bfloat16,
+                        mask=full,
+                        rounding=RoundingMode.RN,
+                    )
+                    qvalue = vmul(qi, forward, mask=full)
+                    if const_expr(self.local_scale):
+                        qvalue = vmul(qvalue, row_factor, mask=full)
+                    qhi = vcast(
+                        qvalue, dtypes.bfloat16, mask=full, rounding=RoundingMode.RN
+                    )
+                    bk = vmul(
+                        vmul(ki, vload_broadcast(self.beta, first + row), mask=full),
+                        forward,
+                        mask=full,
+                    )
+                    if const_expr(self.local_scale):
+                        bk = vmul(bk, row_factor, mask=full)
+                    bkhi = vcast(
+                        bk, dtypes.bfloat16, mask=full, rounding=RoundingMode.RN
+                    )
+                    self._store_bf16(planes[0], row, khi, full, half)
+                    self._store_bf16(planes[1], row, qhi, full, half)
+                    self._store_bf16(planes[2], row, bkhi, full, half)
+                    if const_expr(not self.compact_features):
+                        vstore(
+                            self.q, offset, vcast(qhi, dtypes.float32, mask=full), full
+                        )
+            vmem_bar("vst_vld")
+        for destination, source in zip(self.features, planes):
+            mem_copy(
+                tile_slice(
+                    destination, (CHUNK_SIZE // 2, 2 * D_HALF), (get_subblock_id(), 0)
+                ),
+                source,
+            )
+        _sync_cube_vector_handoff(1, reset_sync_id=True)
+
+    def _feature_operand(self, source):
+        operand = _cube_ring(
+            MemLoc.L0B, dtypes.bfloat16, make_layout((2 * D_HALF, source.shape[0])), depth=1
+        )
+        mem_copy(operand.next_write(), permute(source, (1, 0)))
+        return operand.next_read()
+
+    @jit
+    def _compute_cube(self):
+        row_a = _cube_ring(MemLoc.L0A, dtypes.bfloat16, make_layout((2 * CHUNK_SIZE, CHUNK_SIZE)), depth=1)
+        row_c = _cube_ring(MemLoc.L0C, dtypes.float32, make_layout((2 * CHUNK_SIZE, 2 * D_HALF)), depth=1)
+        mem_copy(row_a.next_write(), self.coefficients)
+        a = row_a.next_read()
+        result = row_c.next_write()
+        matmul(result, a, self._feature_operand(self.key_high), init=True)
+        row_output = row_c.next_read()
+        query_slice = tile_slice(row_output, (CHUNK_SIZE, 2 * D_HALF), (0, 0))
+        key_slice = tile_slice(row_output, (CHUNK_SIZE, 2 * D_HALF), (1, 0))
+        # Re-anchor the partition to 64 rows while retaining the parent NZ
+        # column stride. A compact reinterpret would mix A and L results.
+        query_output = reinterpret(
+            query_slice, layout=make_layout((CHUNK_SIZE, 2 * D_HALF)),
+            physical_layout=query_slice.physical_layout, data_format="nz",
+        )
+        key_output = reinterpret(
+            key_slice, layout=make_layout((CHUNK_SIZE, 2 * D_HALF)),
+            physical_layout=key_slice.physical_layout, data_format="nz",
+        )
+        mem_copy(self.query_result, query_output.partition(dim=0))
+        mem_copy(self.key_result, key_output.partition(dim=0))
+        col_a = _cube_ring(MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, 2 * CHUNK_SIZE)), depth=1)
+        col_c = _cube_ring(MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, 2 * D_HALF)), depth=1,_slot=1)
+        mem_copy(col_a.next_write(), permute(self.coefficients, (1, 0)))
+        a = col_a.next_read()
+        result = col_c.next_write()
+        matmul(result, a, self._feature_operand(self.query_beta_high), init=True)
+        mem_copy(self.col_result, col_c.next_read().partition(dim=0))
+
+    @jit
+    def _prefetch_base(self, gm_dkb, gm_dkg, gm_gamma, chunk, valid):
+        if const_expr(self.norm_context is not None):
+            ctx = self.norm_context
+            self.shared.prefetch_fused_base(
+                ctx[8],
+                ctx[9],
+                gm_gamma,
+                gm_dkb,
+                gm_dkg,
+                ctx[11],
+                chunk,
+                valid,
+                0,
+                retained_dkb=self.q,
+            )
+            shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+            tile = (chunk * 2 + get_subblock_id(), 0)
+            norm = FusedBaseNorm(self.shared)
+            mem_copy(norm.dqg, tile_slice(ctx[10], shape, tile))
+            first = get_subblock_id() * (CHUNK_SIZE // 2)
+            active = max(0, min(CHUNK_SIZE // 2, valid - first))
+            if ctx[7]:
+                q_dst = tile_slice(norm.qstd, (CHUNK_SIZE // 2, 1), (0, 0))
+                k_dst = tile_slice(norm.kstd, (CHUNK_SIZE // 2, 1), (0, 0))
+                q_src = _token_rows_tile(
+                    ctx[0][ctx[4], ctx[5], None, None],
+                    ctx[6] + first,
+                    CHUNK_SIZE // 2,
+                    1,
+                )
+                k_src = _token_rows_tile(
+                    ctx[1][ctx[4], ctx[5], None, None],
+                    ctx[6] + first,
+                    CHUNK_SIZE // 2,
+                    1,
+                )
+                if active == CHUNK_SIZE // 2:
+                    mem_copy(q_dst, q_src)
+                    mem_copy(k_dst, k_src)
+                else:
+                    _load_zero_padded(q_dst, q_src[:active, None])
+                    _load_zero_padded(k_dst, k_src[:active, None])
+
+    @jit
+    def compute(
+        self,
+        coefficients,
+        lower,
+        valid,
+        gm_flags,
+        chunk,
+        gm_dkb=None,
+        gm_dkg=None,
+        gm_gamma=None,
+    ):
+        for owner in range(2):
+            mem_copy(
+                tile_slice(self.common_gamma, (1, CHUNK_SIZE // 2), (0, owner)),
+                gm_flags[
+                    chunk * CHUNK_SIZE + 1 + owner : chunk * CHUNK_SIZE + 2 + owner,
+                    8 : 8 + CHUNK_SIZE // 2,
+                ],
+            )
+        self._publish_coefficients(coefficients, lower, valid)
+        if const_expr(
+            self.shared.fuse_base and gm_dkb is not None and gm_dkg is not None
+        ):
+            mem_copy(self.shared.wy_diagonal_residual[0], self.g)
+        self._publish_features(valid)
+        self._compute_cube()
+        if const_expr(self.compact_features and self.norm_context is not None):
+            self._prefetch_base(gm_dkb, gm_dkg, gm_gamma, chunk, valid)
+        else:
+            if const_expr(
+                self.shared.fuse_base and gm_dkb is not None and gm_dkg is not None
+            ):
+                # Feature publication has retired these slots. Start the base
+                # loads while Cube produces the causal contractions; its vector
+                # combine only consumes the separate panel and Q/K/G caches.
+                shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+                tile = (chunk * 2 + get_subblock_id(), 0)
+                fp = self.shared.value_gradient.next_write()
+                mem_copy(tile_slice(fp, shape, (1, 0)), tile_slice(gm_dkg, shape, tile))
+
+        first = get_subblock_id() * (CHUNK_SIZE // 2)
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            one, _ = update_mask(1, elem_bits=32)
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            vstore(self.shared.partial_beta, 0, zero, full)
+            factor = vload_broadcast(self.diagonal, 0)
+            for row in drange(CHUNK_SIZE // 2, unroll=2):
+                beta_sum = zero
+                for half in drange(2, unroll_full=True):
+                    offset = row * 2 * D_HALF + half * D_HALF
+                    forward = vload(self.forward, offset)
+                    inverse = vload(self.g, offset)
+                    dq = vmul(
+                        vmul(forward, vload(self.query_result, offset), mask=full),
+                        factor,
+                        mask=full,
+                    )
+                    kr = vmul(
+                        vmul(forward, vload(self.key_result, offset), mask=full),
+                        factor,
+                        mask=full,
+                    )
+                    if const_expr(self.local_scale):
+                        col = vmul(inverse, vload(self.col_result, offset), mask=full)
+                    else:
+                        col = vmul(
+                            vmul(inverse, vload(self.col_result, offset), mask=full),
+                            factor,
+                            mask=full,
+                        )
+                    key_row = vmul(
+                        vload_broadcast(self.beta, first + row), kr, mask=full
+                    )
+                    if const_expr(self.compact_features):
+                        raw_q = vcast(
+                            vload_unpack(
+                                self.shared.batch_bf16[0],
+                                offset,
+                                unpack_mode=UnpackMode.B16_TO_B32,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                        k = vcast(
+                            vload_unpack(
+                                self.shared.batch_bf16[1],
+                                offset,
+                                unpack_mode=UnpackMode.B16_TO_B32,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                        qvalue = vmul(raw_q, forward, mask=full)
+                        if const_expr(self.local_scale):
+                            qvalue = vmul(qvalue, factor, mask=full)
+                        q = vcast(
+                            vcast(
+                                qvalue,
+                                dtypes.bfloat16,
+                                mask=full,
+                                rounding=RoundingMode.RN,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                    else:
+                        q = vload(self.q, offset)
+                        k = vload(self.k, offset)
+                    raw_forward = vload(self.forward, offset)
+                    raw_inverse = vload(self.g, offset)
+                    k_inverse_high = vcast(
+                        vcast(
+                            vmul(k, raw_inverse, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    bk = vmul(
+                        vmul(k, vload_broadcast(self.beta, first + row), mask=full),
+                        raw_forward,
+                        mask=full,
+                    )
+                    if const_expr(self.local_scale):
+                        bk = vmul(bk, factor, mask=full)
+                    bk_high = vcast(
+                        vcast(bk, dtypes.bfloat16, mask=full, rounding=RoundingMode.RN),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    dg = vsub(
+                        vadd(
+                            vmul(q, vload(self.query_result, offset), mask=full),
+                            vmul(bk_high, vload(self.key_result, offset), mask=full),
+                            mask=full,
+                        ),
+                        vmul(k_inverse_high, vload(self.col_result, offset), mask=full),
+                        mask=full,
+                    )
+                    if const_expr(not self.local_scale):
+                        dg = vmul(dg, factor, mask=full)
+                    # The raw row caches retire here. Their gradients remain
+                    # in the same row ownership for the fused base/norm work.
+                    vstore(self.q, offset, dq, full)
+                    vstore(self.k, offset, vadd(key_row, col, mask=full), full)
+                    vstore(self.g, offset, dg, full)
+                    beta_sum = vmadd(k, kr, beta_sum, mask=full)
+                vstore_first(
+                    self.shared.partial_beta,
+                    first + row,
+                    vreduce_sum(beta_sum, mask=full),
+                )
+            vmem_bar("vst_vld")
+
+        ready = dtypes.int32(1)
+        if const_expr(self.compact_features and self.norm_context is not None):
+            ready = 3
+        return ready
+
+
+class _BinnedCausalMatmul(CenteredCausalMatmul):
+    """Two per-feature exponent bins for normalized, bounded-gate inputs.
+
+    Each bin spans at most half of a 64-token gate range. Centering it bounds
+    the relevant feature exponents by 63 * 5 / 4 = 78.75, below BF16 overflow.
+    Causal masks exclude future keys before scaling. FP32 accumulation and
+    derivatives formed from the rounded BF16 features preserve cancellations.
+    The caller retains the existing guarded recurrence for other modes.
+    """
+
+    def __init__(self, parent):
+        for name, value in parent.__dict__.items():
+            setattr(self, name, value)
+        self.local_scale = False
+        self.norm_context = None
+        self.raw_gamma = self.shared.wy_diagonal_residual[0]
+        anchor = self.coefficients
+        self.coefficients = reinterpret(
+            anchor,
+            dtype=dtypes.bfloat16,
+            data_format="nz",
+            layout=make_layout((128, 64)),
+        )
+        self.keys_combined = reinterpret(
+            anchor,
+            offset=16384,
+            dtype=dtypes.bfloat16,
+            data_format="nz",
+            layout=make_layout((64, 256)),
+        )
+        self.queries_combined = reinterpret(
+            anchor,
+            offset=49152,
+            dtype=dtypes.bfloat16,
+            data_format="nz",
+            layout=make_layout((128, 256)),
+        )
+        self.features = (
+            tile_slice(self.keys_combined, (64, 128), (0, 0)),
+            tile_slice(self.queries_combined, (64, 128), (0, 0)),
+            tile_slice(self.queries_combined, (64, 128), (1, 0)),
+        )
+        self.second_features = (
+            tile_slice(self.keys_combined, (64, 128), (0, 1)),
+            tile_slice(self.queries_combined, (64, 128), (0, 1)),
+            tile_slice(self.queries_combined, (64, 128), (1, 1)),
+        )
+        self.column_results = (self.query_result, self.key_result)
+
+    @jit
+    def run(self, a, lower, gm_g, gm_dkb, gm_dkg, scale, chunk, valid):
+        shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+        tile = (chunk * 2 + get_subblock_id(), 0)
+        mem_copy(tile_slice(gm_dkb, shape, tile), self.q)
+        vec_sync_all()
+        mem_copy(self.raw_gamma, self.g)
+        self.normalize_coefficients(a, lower, valid, scale)
+        mem_copy(
+            self.common_gamma,
+            tile_slice(gm_g, (1, SUPPORTED_HEAD_DIM), (chunk * CHUNK_SIZE, 0)),
+        )
+        mem_copy(
+            self.range_flag,
+            tile_slice(
+                gm_g, (1, SUPPORTED_HEAD_DIM), (chunk * CHUNK_SIZE + valid - 1, 0)
+            ),
+        )
+        self.center_reference()
+        self.publish_coefficients(a, lower, valid, scale)
+        if valid == CHUNK_SIZE:
+            self.publish_features(valid, True)
+        else:
+            self.publish_features(valid, False)
+        _sync_cube_vector_handoff(1, reset_sync_id=True)
+        rows = self.row_product()
+        self.copy_rows(rows, 0)
+        self.combine_rows(0)
+        self.copy_rows(rows, 1)
+        self.combine_rows(1)
+        columns = self.column_product()
+        self.copy_columns(columns)
+        self.combine_columns()
+        fp = self.shared.value_gradient.next_write()
+        if const_expr(self.shared.resident_dkg is None):
+            mem_copy(tile_slice(fp, shape, (1, 0)), tile_slice(gm_dkg, shape, tile))
+        return dtypes.int32(1)
+
+    @jit
+    def center_reference(self):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for half in (0, 1):
+                center = vmuls(
+                    vadd(
+                        vload(self.common_gamma, half * D_HALF),
+                        vload(self.range_flag, half * D_HALF),
+                        mask=full,
+                    ),
+                    0.5,
+                    mask=full,
+                )
+                vstore(
+                    self.range_flag,
+                    half * D_HALF,
+                    vmuls(
+                        vsub(center, vload(self.range_flag, half * D_HALF), mask=full),
+                        0.5,
+                        mask=full,
+                    ),
+                    full,
+                )
+                vstore(self.common_gamma, half * D_HALF, center, full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def row_product(self):
+        roots = _CUBE_SCRATCH_SCOPE.get()
+        a = reinterpret(
+            roots[MemLoc.L0A],
+            dtype=dtypes.bfloat16,
+            data_format="nz",
+            layout=make_layout((128, 64)),
+        )
+        b = reinterpret(
+            roots[MemLoc.L0B],
+            dtype=dtypes.bfloat16,
+            data_format="nz",
+            layout=make_layout((256, 64)),
+        )
+        c = reinterpret(
+            roots[MemLoc.L0C][0],
+            dtype=dtypes.float32,
+            data_format="nz",
+            layout=make_layout((128, 256)),
+        )
+        mem_copy(a, self.coefficients)
+        mem_copy(b, permute(self.keys_combined, (1, 0)))
+        matmul(c, a, b, init=True)
+        return c
+
+    @jit
+    def copy_rows(self, c, part: Constexpr[int]):
+        q = tile_slice(c, (64, 128), (0, part))
+        k = tile_slice(c, (64, 128), (1, part))
+        qo = reinterpret(
+            q,
+            layout=make_layout((64, 128)),
+            physical_layout=q.physical_layout,
+            data_format="nz",
+        )
+        ko = reinterpret(
+            k,
+            layout=make_layout((64, 128)),
+            physical_layout=k.physical_layout,
+            data_format="nz",
+        )
+        mem_copy(self.query_result, qo.partition(dim=0))
+        mem_copy(self.key_result, ko.partition(dim=0))
+
+    @jit
+    def column_product(self):
+        cube_sync_all()
+        roots = _CUBE_SCRATCH_SCOPE.get()
+        a = reinterpret(
+            roots[MemLoc.L0A],
+            dtype=dtypes.bfloat16,
+            data_format="nz",
+            layout=make_layout((64, 128)),
+        )
+        b = reinterpret(
+            roots[MemLoc.L0B],
+            dtype=dtypes.bfloat16,
+            data_format="nz",
+            layout=make_layout((256, 128)),
+        )
+        c = reinterpret(
+            roots[MemLoc.L0C][1],
+            dtype=dtypes.float32,
+            data_format="nz",
+            layout=make_layout((64, 256)),
+        )
+        mem_copy(a, permute(self.coefficients, (1, 0)))
+        mem_copy(b, permute(self.queries_combined, (1, 0)))
+        matmul(c, a, b, init=True)
+        return c
+
+    @jit
+    def combine_rows(self, part: Constexpr[int]):
+        work = self.shared.value_gradient.next_write()
+        kr_cache = tile_slice(work, (32, 128), (0, 0))
+        gate_cache = tile_slice(work, (32, 128), (1, 0))
+        forward_cache = self.q
+        if const_expr(part == 1):
+            forward_cache = self.g
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            first = get_subblock_id() * 32
+            factor = vload_broadcast(self.diagonal, 0)
+            for row in range(32):
+                beta_sum = zero
+                beta = vload_broadcast(self.beta, first + row)
+                for half in (0, 1):
+                    offset = row * 128 + half * 64
+                    forward = vload(forward_cache, offset)
+                    rq = vload(self.query_result, offset)
+                    rk = vload(self.key_result, offset)
+                    q = vcast(
+                        vload_unpack(
+                            self.shared.batch_bf16[0],
+                            offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    k = vcast(
+                        vload_unpack(
+                            self.shared.batch_bf16[1],
+                            offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    dq = vmul(vmul(forward, rq, mask=full), factor, mask=full)
+                    kr = vmul(vmul(forward, rk, mask=full), factor, mask=full)
+                    qhi = vcast(
+                        vcast(
+                            vmul(q, forward, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    bkhi = vcast(
+                        vcast(
+                            vmul(vmul(k, beta, mask=full), forward, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    gate = vmul(
+                        vmadd(qhi, rq, vmul(bkhi, rk, mask=full), mask=full),
+                        factor,
+                        mask=full,
+                    )
+                    if const_expr(part == 1):
+                        dq = vadd(vload(self.q, offset), dq, mask=full)
+                        kr = vadd(vload(kr_cache, offset), kr, mask=full)
+                        gate = vadd(vload(gate_cache, offset), gate, mask=full)
+                        vstore(self.g, offset, gate, full)
+                        vstore(kr_cache, offset, vmul(beta, kr, mask=full), full)
+                        beta_sum = vmadd(k, kr, beta_sum, mask=full)
+                    else:
+                        vstore(kr_cache, offset, kr, full)
+                        vstore(gate_cache, offset, gate, full)
+                    vstore(self.q, offset, dq, full)
+                if const_expr(part == 1):
+                    vstore_first(
+                        self.shared.partial_beta,
+                        first + row,
+                        vreduce_sum(beta_sum, mask=full),
+                    )
+            vmem_bar("vst_vld")
+
+    @jit
+    def publish_features(self, valid, all_valid: Constexpr[bool] = False):
+        work = self.shared.value_gradient.next_write()
+        work2 = self.shared.value_output.next_write()
+        planes = tuple(
+            (
+                reinterpret(
+                    work,
+                    offset=i * 8192,
+                    dtype=dtypes.bfloat16,
+                    data_format="nz",
+                    layout=make_layout((32, 128)),
+                )
+                for i in range(4)
+            )
+        ) + tuple(
+            (
+                reinterpret(
+                    work2,
+                    offset=i * 8192,
+                    dtype=dtypes.bfloat16,
+                    data_format="nz",
+                    layout=make_layout((32, 128)),
+                )
+                for i in range(2)
+            )
+        )
+        first = get_subblock_id() * 32
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            for row in drange(32, unroll=2):
+                beta = vload_broadcast(self.beta, first + row)
+                for half in (0, 1):
+                    offset = row * 128 + half * 64
+                    quarter = vload(self.range_flag, half * 64)
+                    shifted = vsub(
+                        vload(self.raw_gamma, offset),
+                        vload(self.common_gamma, half * 64),
+                        mask=full,
+                    )
+                    live = vlts(
+                        vdups(first + row, dtypes.int32, mask=full), valid, mask=full
+                    )
+                    upper = vges(shifted, 0.0, mask=full)
+                    s0 = vsub(shifted, quarter, mask=full)
+                    s1 = vadd(shifted, quarter, mask=full)
+                    if const_expr(all_valid):
+                        f0 = vexp(vmin(s0, quarter, mask=full), mask=full)
+                        f1 = vexp(vmin(s1, quarter, mask=full), mask=full)
+                        inv = vexp(
+                            vneg(vselect(s0, s1, cond_mask=upper), mask=full), mask=full
+                        )
+                    else:
+                        f0 = vselect(
+                            vexp(
+                                vselect(
+                                    vmin(s0, quarter, mask=full), zero, cond_mask=live
+                                ),
+                                mask=full,
+                            ),
+                            zero,
+                            cond_mask=live,
+                        )
+                        f1 = vselect(
+                            vexp(
+                                vselect(
+                                    vmin(s1, quarter, mask=full), zero, cond_mask=live
+                                ),
+                                mask=full,
+                            ),
+                            zero,
+                            cond_mask=live,
+                        )
+                        inv = vselect(
+                            vexp(
+                                vselect(
+                                    vneg(vselect(s0, s1, cond_mask=upper), mask=full),
+                                    zero,
+                                    cond_mask=live,
+                                ),
+                                mask=full,
+                            ),
+                            zero,
+                            cond_mask=live,
+                        )
+                    i0 = vselect(inv, zero, cond_mask=upper)
+                    i1 = vselect(zero, inv, cond_mask=upper)
+                    vstore(self.q, offset, f0, full)
+                    vstore(self.g, offset, f1, full)
+                    vstore(self.k, offset, i0, full)
+                    vstore(self.shared.wy_diagonal_residual[1], offset, i1, full)
+                    q = vcast(
+                        vload_unpack(
+                            self.shared.batch_bf16[0],
+                            offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    k = vcast(
+                        vload_unpack(
+                            self.shared.batch_bf16[1],
+                            offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    bk = vmul(k, beta, mask=full)
+                    self._store_bf16(
+                        planes[0],
+                        row,
+                        vcast(
+                            vmul(k, i0, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        full,
+                        half,
+                    )
+                    self._store_bf16(
+                        planes[1],
+                        row,
+                        vcast(
+                            vmul(q, f0, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        full,
+                        half,
+                    )
+                    self._store_bf16(
+                        planes[2],
+                        row,
+                        vcast(
+                            vmul(bk, f0, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        full,
+                        half,
+                    )
+                    self._store_bf16(
+                        planes[3],
+                        row,
+                        vcast(
+                            vmul(k, i1, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        full,
+                        half,
+                    )
+                    self._store_bf16(
+                        planes[4],
+                        row,
+                        vcast(
+                            vmul(q, f1, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        full,
+                        half,
+                    )
+                    self._store_bf16(
+                        planes[5],
+                        row,
+                        vcast(
+                            vmul(bk, f1, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        full,
+                        half,
+                    )
+            vmem_bar("vst_vld")
+        for destination, plane in zip(self.features + self.second_features, planes):
+            mem_copy(tile_slice(destination, (32, 128), (get_subblock_id(), 0)), plane)
+
+    @jit
+    def normalize_coefficients(self, coefficients, lower, valid, scale: dtypes.float32):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            maximum_coeff = zero
+            for row in range(valid):
+                causal_a, _ = update_mask(row + 1, elem_bits=32)
+                causal_l, _ = update_mask(row, elem_bits=32)
+                a = vselect(
+                    vmuls(vload(coefficients, row * 64), scale, mask=full),
+                    zero,
+                    cond_mask=causal_a,
+                )
+                l = vselect(vload(lower, row * 64), zero, cond_mask=causal_l)
+                maximum_coeff = vmax(maximum_coeff, vabs(a, mask=full), mask=full)
+                maximum_coeff = vmax(maximum_coeff, vabs(l, mask=full), mask=full)
+            maximum = vmaxs(vreduce_max(maximum_coeff, mask=full), 1e-30, mask=full)
+            vstore_first(self.diagonal, 0, vmuls(maximum, 1.0 / 16.0, mask=full))
+            vstore_first(
+                self.diagonal,
+                8,
+                vdiv(vdups(16.0, dtypes.float32, mask=full), maximum, mask=full),
+            )
+            vmem_bar("vst_vld")
+
+    @jit
+    def publish_coefficients(self, a, lower, valid, attention_scale: dtypes.float32):
+        work = self.shared.value_gradient.next_write()
+        planes = tuple(
+            (
+                reinterpret(
+                    work,
+                    offset=16384 + i * 4096,
+                    dtype=dtypes.bfloat16,
+                    data_format="nz",
+                    layout=make_layout((CHUNK_SIZE // 2, CHUNK_SIZE)),
+                )
+                for i in range(2)
+            )
+        )
+        first = get_subblock_id() * (CHUNK_SIZE // 2)
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            scale = vload_broadcast(self.diagonal, 8)
+            for row in range(CHUNK_SIZE // 2):
+                token = first + row
+                causal, _ = update_mask(token + 1, elem_bits=32)
+                active = causal
+                live = vlts(vdups(token, dtypes.int32, mask=full), valid, mask=full)
+                av = vselect(
+                    vmuls(vload(a, token * CHUNK_SIZE), attention_scale, mask=full),
+                    zero,
+                    cond_mask=active,
+                )
+                strict, _ = update_mask(token, elem_bits=32)
+                lv = vselect(
+                    vneg(vload(lower, token * CHUNK_SIZE), mask=full),
+                    zero,
+                    cond_mask=strict,
+                )
+                av = vselect(av, zero, cond_mask=live)
+                lv = vselect(lv, zero, cond_mask=live)
+                self._store_bf16(
+                    planes[0],
+                    row,
+                    vcast(
+                        vmul(av, scale, mask=full),
+                        dtypes.bfloat16,
+                        mask=full,
+                        rounding=RoundingMode.RN,
+                    ),
+                    full,
+                )
+                self._store_bf16(
+                    planes[1],
+                    row,
+                    vcast(
+                        vmul(lv, scale, mask=full),
+                        dtypes.bfloat16,
+                        mask=full,
+                        rounding=RoundingMode.RN,
+                    ),
+                    full,
+                )
+            vmem_bar("vst_vld")
+        mem_copy(
+            tile_slice(
+                self.coefficients, (CHUNK_SIZE // 2, CHUNK_SIZE), (get_subblock_id(), 0)
+            ),
+            planes[0],
+        )
+        mem_copy(
+            tile_slice(
+                self.coefficients,
+                (CHUNK_SIZE // 2, CHUNK_SIZE),
+                (2 + get_subblock_id(), 0),
+            ),
+            planes[1],
+        )
+
+    @jit
+    def copy_columns(self, c):
+        for part in (0, 1):
+            piece = tile_slice(c, (64, 128), (0, part))
+            out = reinterpret(
+                piece,
+                layout=make_layout((64, 128)),
+                physical_layout=piece.physical_layout,
+                data_format="nz",
+            )
+            mem_copy(self.column_results[part], out.partition(dim=0))
+
+    @jit
+    def combine_columns(self):
+        kr_cache = tile_slice(
+            self.shared.value_gradient.next_write(), (32, 128), (0, 0)
+        )
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            factor = vload_broadcast(self.diagonal, 0)
+            for row in range(32):
+                for half in (0, 1):
+                    offset = row * 128 + half * 64
+                    i0 = vload(self.k, offset)
+                    i1 = vload(self.shared.wy_diagonal_residual[1], offset)
+                    c0 = vload(self.column_results[0], offset)
+                    c1 = vload(self.column_results[1], offset)
+                    k = vcast(
+                        vload_unpack(
+                            self.shared.batch_bf16[1],
+                            offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    k0 = vcast(
+                        vcast(
+                            vmul(k, i0, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    k1 = vcast(
+                        vcast(
+                            vmul(k, i1, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    dk = vmul(
+                        vmadd(i0, c0, vmul(i1, c1, mask=full), mask=full),
+                        factor,
+                        mask=full,
+                    )
+                    gate = vmul(
+                        vmadd(k0, c0, vmul(k1, c1, mask=full), mask=full),
+                        factor,
+                        mask=full,
+                    )
+                    vstore(
+                        self.k,
+                        offset,
+                        vadd(vload(kr_cache, offset), dk, mask=full),
+                        full,
+                    )
+                    vstore(
+                        self.g,
+                        offset,
+                        vsub(vload(self.g, offset), gate, mask=full),
+                        full,
+                    )
+            vmem_bar("vst_vld")
+
+    @jit
+    def short_rows_math(self, a, lower, scale, valid):
+        self.clear_short_rows(a, lower, scale, valid)
+        if get_subblock_id() == 0:
+            self.short_rows_active(a, lower, scale, valid)
+
+    @jit
+    def run_short(self, a, lower, gm_g, gm_dkb, gm_dkg, scale, chunk, valid):
+        shape = (32, 128)
+        tile = (chunk * 2 + get_subblock_id(), 0)
+        mem_copy(tile_slice(gm_dkb, shape, tile), self.q)
+        vec_sync_all()
+        self.short_rows_math(a, lower, scale, valid)
+        mem_copy(self.q, self.shared.wy_diagonal_residual[0])
+        mem_copy(self.k, self.shared.wy_diagonal_residual[1])
+        mem_copy(self.shared.wy_diagonal_residual[0], self.g)
+        dg = tile_slice(self.shared.value_gradient.next_read(), shape, (1, 0))
+        mem_copy(self.g, dg)
+        if const_expr(self.shared.resident_dkg is None):
+            mem_copy(dg, tile_slice(gm_dkg, shape, tile))
+        return dtypes.int32(1)
+
+    @jit
+    def clear_short_rows(self, a, lower, scale, valid):
+        dq_out = self.shared.wy_diagonal_residual[0]
+        dk_out = self.shared.wy_diagonal_residual[1]
+        dg_out = tile_slice(self.shared.value_gradient.next_write(), (32, 128), (1, 0))
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            vstore(self.shared.partial_beta, 0, zero, full)
+            for row in range(32):
+                for half in (0, 1):
+                    offset = row * 128 + half * 64
+                    vstore(dq_out, offset, zero, full)
+                    vstore(dk_out, offset, zero, full)
+                    vstore(dg_out, offset, zero, full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def short_rows_active(self, a, lower, scale, valid):
+        dq_out = self.shared.wy_diagonal_residual[0]
+        dk_out = self.shared.wy_diagonal_residual[1]
+        dg_out = tile_slice(self.shared.value_gradient.next_write(), (32, 128), (1, 0))
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            for row in range(valid):
+                beta = vload_broadcast(self.beta, row)
+                beta_sum = zero
+                for half in (0, 1):
+                    offset = row * 128 + half * 64
+                    qi = vcast(
+                        vload_unpack(
+                            self.shared.batch_bf16[0],
+                            offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    ki = vcast(
+                        vload_unpack(
+                            self.shared.batch_bf16[1],
+                            offset,
+                            unpack_mode=UnpackMode.B16_TO_B32,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    gi = vload(self.g, offset)
+                    dq = zero
+                    kr = zero
+                    column = zero
+                    for previous in range(row):
+                        j = previous * 128 + half * 64
+                        kj = vcast(
+                            vload_unpack(
+                                self.shared.batch_bf16[1],
+                                j,
+                                unpack_mode=UnpackMode.B16_TO_B32,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                        decay = vexp(vsub(gi, vload(self.g, j), mask=full), mask=full)
+                        weighted = vmul(decay, kj, mask=full)
+                        aa = vmuls(
+                            vload_broadcast(a, row * 64 + previous), scale, mask=full
+                        )
+                        ll = vneg(
+                            vload_broadcast(lower, row * 64 + previous), mask=full
+                        )
+                        dq = vmadd(aa, weighted, dq, mask=full)
+                        kr = vmadd(ll, weighted, kr, mask=full)
+                    for future in range(row + 1, valid):
+                        j = future * 128 + half * 64
+                        qj = vcast(
+                            vload_unpack(
+                                self.shared.batch_bf16[0],
+                                j,
+                                unpack_mode=UnpackMode.B16_TO_B32,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                        kj = vcast(
+                            vload_unpack(
+                                self.shared.batch_bf16[1],
+                                j,
+                                unpack_mode=UnpackMode.B16_TO_B32,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                        decay = vexp(vsub(vload(self.g, j), gi, mask=full), mask=full)
+                        aa = vmuls(
+                            vload_broadcast(a, future * 64 + row), scale, mask=full
+                        )
+                        ll = vneg(vload_broadcast(lower, future * 64 + row), mask=full)
+                        bk = vmul(vload_broadcast(self.beta, future), kj, mask=full)
+                        contribution = vmadd(aa, qj, vmul(ll, bk, mask=full), mask=full)
+                        column = vmadd(decay, contribution, column, mask=full)
+                    key_row = vmul(beta, kr, mask=full)
+                    dg = vsub(
+                        vmadd(qi, dq, vmul(ki, key_row, mask=full), mask=full),
+                        vmul(ki, column, mask=full),
+                        mask=full,
+                    )
+                    diagonal = vmuls(
+                        vload_broadcast(a, row * 64 + row), scale, mask=full
+                    )
+                    vstore(dq_out, offset, vmadd(diagonal, ki, dq, mask=full), full)
+                    vstore(
+                        dk_out,
+                        offset,
+                        vmadd(
+                            diagonal, qi, vadd(key_row, column, mask=full), mask=full
+                        ),
+                        full,
+                    )
+                    vstore(dg_out, offset, dg, full)
+                    beta_sum = vmadd(ki, kr, beta_sum, mask=full)
+                vstore_first(
+                    self.shared.partial_beta, row, vreduce_sum(beta_sum, mask=full)
+                )
+            vmem_bar("vst_vld")
+
 
 class DirectCausalDeltaVector:
-    """Relative-gate contractions; each AIV owns 64 feature lanes."""
+    """Guarded row contractions with a 64-feature direct fallback."""
 
-    def __init__(self, shared, adjacent_decay=False):
+    def __init__(
+        self,
+        shared,
+        adjacent_decay=False,
+        panel_causal=False,
+        resident_row_output=False,
+        prepared_inputs=False,
+    ):
+        self.uniform_eligible = 0
         self.shared = shared
         self.adjacent_decay = adjacent_decay
+        self.resident_row_output = resident_row_output
+        self.prepared_inputs = prepared_inputs
+        self.panel_causal = adjacent_decay or panel_causal
+        if self.panel_causal:
+            self.panel = CenteredCausalMatmul(
+                shared, masked=not adjacent_decay or shared.prefetch_tokens
+            )
+            self.column_panel = _BinnedCausalMatmul(self.panel)
         self.query = shared.batch_fp32[0]
         self.key = shared.batch_fp32[1]
         self.gamma = shared.batch_fp32[2]
@@ -5104,33 +7928,58 @@ class DirectCausalDeltaVector:
         scale,
         chunk,
         valid,
+        gm_dkb=None,
+        gm_dkg=None,
+        gm_gamma=None,
     ):
         feature = get_subblock_id()
         q = reinterpret(self.query, layout=make_layout((CHUNK_SIZE, D_HALF)))
         k = reinterpret(self.key, layout=make_layout((CHUNK_SIZE, D_HALF)))
         g = reinterpret(self.gamma, layout=make_layout((CHUNK_SIZE, D_HALF)))
-        if const_expr(gm_q.dtype == dtypes.float32):
-            mem_copy(q, tile_slice(gm_q, (CHUNK_SIZE, D_HALF), (chunk, feature)))
-            mem_copy(k, tile_slice(gm_k, (CHUNK_SIZE, D_HALF), (chunk, feature)))
+        if const_expr(self.panel_causal):
+            load_shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+            load_index = (chunk * 2 + feature, 0)
         else:
-            raw_q = self.shared.batch_bf16[0].reinterpret(
-                dtype=dtypes.bfloat16, layout=make_layout((CHUNK_SIZE, D_HALF))
-            )
-            raw_k = self.shared.batch_bf16[1].reinterpret(
-                dtype=dtypes.bfloat16, layout=make_layout((CHUNK_SIZE, D_HALF))
-            )
-            mem_copy(raw_q, tile_slice(gm_q, (CHUNK_SIZE, D_HALF), (chunk, feature)))
-            mem_copy(raw_k, tile_slice(gm_k, (CHUNK_SIZE, D_HALF), (chunk, feature)))
-            self._convert_qk(raw_q, raw_k, q, k)
-        mem_copy(g, tile_slice(gm_g, (CHUNK_SIZE, D_HALF), (chunk, feature)))
-        if const_expr(gm_b.dtype == dtypes.float32):
-            mem_copy(self.beta, tile_slice(gm_b, (CHUNK_SIZE,), (chunk,)))
-        else:
+            load_shape = (CHUNK_SIZE, D_HALF)
+            load_index = (chunk, feature)
+        if const_expr(not self.prepared_inputs):
+            if const_expr(gm_q.dtype == dtypes.float32):
+                mem_copy(
+                    reinterpret(q, layout=make_layout(load_shape)),
+                    tile_slice(gm_q, load_shape, load_index),
+                )
+                mem_copy(
+                    reinterpret(k, layout=make_layout(load_shape)),
+                    tile_slice(gm_k, load_shape, load_index),
+                )
+            else:
+                raw_q = self.shared.batch_bf16[0].reinterpret(
+                    dtype=dtypes.bfloat16, layout=make_layout((CHUNK_SIZE, D_HALF))
+                )
+                raw_k = self.shared.batch_bf16[1].reinterpret(
+                    dtype=dtypes.bfloat16, layout=make_layout((CHUNK_SIZE, D_HALF))
+                )
+                mem_copy(
+                    reinterpret(raw_q, layout=make_layout(load_shape)),
+                    tile_slice(gm_q, load_shape, load_index),
+                )
+                mem_copy(
+                    reinterpret(raw_k, layout=make_layout(load_shape)),
+                    tile_slice(gm_k, load_shape, load_index),
+                )
+                self._convert_qk(raw_q, raw_k, q, k)
             mem_copy(
-                self.shared.bf16_scalars.next_write(),
-                tile_slice(gm_b, (CHUNK_SIZE,), (chunk,)),
+                reinterpret(g, layout=make_layout(load_shape)),
+                tile_slice(gm_g, load_shape, load_index),
             )
-            self._convert_beta(self.shared.bf16_scalars.next_read())
+            if const_expr(gm_b.dtype == dtypes.float32):
+                mem_copy(self.beta, tile_slice(gm_b, (CHUNK_SIZE,), (chunk,)))
+            else:
+                mem_copy(
+                    self.shared.bf16_scalars.next_write(),
+                    tile_slice(gm_b, (CHUNK_SIZE,), (chunk,)),
+                )
+                self._convert_beta(self.shared.bf16_scalars.next_read())
         work = reinterpret(
             self.shared.value_gradient.next_write(),
             layout=make_layout((2 * CHUNK_SIZE, D_HALF)),
@@ -5145,68 +7994,297 @@ class DirectCausalDeltaVector:
         coefficients = self.shared.value_output.next_read().reinterpret(
             dtype=dtypes.float32, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE))
         )
-        self._prepare_coefficients(coefficients, lower, scale, valid)
-        # Only the aligned-only caller enables this specialization. That path
-        # already guarantees built-in nonpositive gates and 64 valid rows.
-        # Masked/external-gate paths keep the original direct contraction,
-        # without introducing a runtime branch or a short-row setup cost.
-        self._compute(
-            q,
-            k,
-            g,
-            coefficients,
-            lower,
-            dg,
-            self.partial_beta,
-            valid,
-            self.adjacent_decay,
-        )
-        mem_copy(
-            tile_slice(gm_dq, (CHUNK_SIZE, D_HALF), (chunk, feature)),
-            reinterpret(self.dq, layout=make_layout((CHUNK_SIZE, D_HALF))),
-        )
-        mem_copy(
-            tile_slice(gm_dk, (CHUNK_SIZE, D_HALF), (chunk, feature)),
-            reinterpret(self.dk, layout=make_layout((CHUNK_SIZE, D_HALF))),
-        )
-        mem_copy(
-            tile_slice(gm_dg, (CHUNK_SIZE, D_HALF), (chunk, feature)),
-            tile_slice(
-                reinterpret(
-                    self.shared.value_gradient.next_read(),
-                    layout=make_layout((2 * CHUNK_SIZE, D_HALF)),
-                ),
-                (CHUNK_SIZE, D_HALF),
-                (1, 0),
-            ),
-        )
-        mem_copy(
-            tile_slice(gm_partial, (1, CHUNK_SIZE), (chunk * CHUNK_SIZE, feature)),
-            self.partial_beta,
-        )
-        if const_expr(self.shared.fuse_base):
-            # Cube already retired at the WY join. Only the paired AIV's
-            # feature partials are needed by this reduction and row exchange.
-            vec_sync_all()
-            vec_sync_block_arrive(PIPE.MTE3, 1, mode=1)
-            vec_sync_block_wait(PIPE.S, 1, mode=1)
-            onchip_rewind(reset_sync_id=True)
+        row_ready = dtypes.int32(0)
+        if const_expr(not self.panel_causal):
+            self._prepare_coefficients(coefficients, lower, scale, valid)
+        if const_expr(self.prepared_inputs and self.shared.prefetch_tokens):
+            if self.uniform_eligible:
+                if valid <= 8:
+                    row_ready = self.column_panel.run_short(
+                        coefficients, lower, gm_g, gm_dkb, gm_dkg, scale, chunk, valid
+                    )
+                else:
+                    row_ready = self.column_panel.run(
+                        coefficients, lower, gm_g, gm_dkb, gm_dkg, scale, chunk, valid
+                    )
+            elif const_expr(self.panel_causal):
+                if valid >= 24:
+                    if const_expr(not self.prepared_inputs):
+                        self.panel.prepare_and_check_range(
+                            coefficients,
+                            lower,
+                            gm_partial,
+                            chunk,
+                            valid,
+                            gm_g,
+                            scale,
+                            self.prepared_inputs,
+                        )
+                    flags = gm_partial.view(dtype=dtypes.uint32)
+                    safe_first = load_bypass(flags.ptr((chunk * CHUNK_SIZE + 1, 0)))
+                    safe_second = load_bypass(flags.ptr((chunk * CHUNK_SIZE + 2, 0)))
+                    if safe_first == 1065353216 and safe_second == 1065353216:
+                        if const_expr(self.prepared_inputs):
+                            self.panel.prepare_and_check_range(
+                                coefficients,
+                                lower,
+                                gm_partial,
+                                chunk,
+                                valid,
+                                gm_g,
+                                scale,
+                                True,
+                            )
+                        row_ready = self.panel.compute(
+                            coefficients,
+                            lower,
+                            valid,
+                            gm_partial,
+                            chunk,
+                            gm_dkb,
+                            gm_dkg,
+                            gm_gamma,
+                        )
+                    else:
+                        if const_expr(self.prepared_inputs):
+                            self._prepare_coefficients(
+                                coefficients, lower, scale, valid
+                            )
+                        if const_expr(
+                            self.prepared_inputs and self.shared.prefetch_tokens
+                        ):
+                            shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+                            mem_copy(
+                                tile_slice(
+                                    gm_dkb, shape, (chunk * 2 + get_subblock_id(), 0)
+                                ),
+                                self.query,
+                            )
+                            vec_sync_all()
+                        self._reload_features(gm_q, gm_k, gm_g, q, k, g, chunk, feature)
+                        self._compute(
+                            q,
+                            k,
+                            g,
+                            coefficients,
+                            lower,
+                            dg,
+                            self.partial_beta,
+                            valid,
+                            self.adjacent_decay,
+                        )
+                else:
+                    self._prepare_coefficients(coefficients, lower, scale, valid)
+                    if const_expr(self.prepared_inputs and self.shared.prefetch_tokens):
+                        shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+                        mem_copy(
+                            tile_slice(
+                                gm_dkb, shape, (chunk * 2 + get_subblock_id(), 0)
+                            ),
+                            self.query,
+                        )
+                        vec_sync_all()
+                    self._reload_features(gm_q, gm_k, gm_g, q, k, g, chunk, feature)
+                    self._compute(
+                        q,
+                        k,
+                        g,
+                        coefficients,
+                        lower,
+                        dg,
+                        self.partial_beta,
+                        valid,
+                        self.adjacent_decay,
+                    )
+            else:
+                self._compute(
+                    q,
+                    k,
+                    g,
+                    coefficients,
+                    lower,
+                    dg,
+                    self.partial_beta,
+                    valid,
+                    self.adjacent_decay,
+                )
+        elif const_expr(self.panel_causal):
+            if valid >= 24:
+                if const_expr(not self.prepared_inputs):
+                    self.panel.prepare_and_check_range(
+                        coefficients,
+                        lower,
+                        gm_partial,
+                        chunk,
+                        valid,
+                        gm_g,
+                        scale,
+                        self.prepared_inputs,
+                    )
+                flags = gm_partial.view(dtype=dtypes.uint32)
+                safe_first = load_bypass(flags.ptr((chunk * CHUNK_SIZE + 1, 0)))
+                safe_second = load_bypass(flags.ptr((chunk * CHUNK_SIZE + 2, 0)))
+                if safe_first == 1065353216 and safe_second == 1065353216:
+                    if const_expr(self.prepared_inputs):
+                        self.panel.prepare_and_check_range(
+                            coefficients,
+                            lower,
+                            gm_partial,
+                            chunk,
+                            valid,
+                            gm_g,
+                            scale,
+                            True,
+                        )
+                    row_ready = self.panel.compute(
+                        coefficients,
+                        lower,
+                        valid,
+                        gm_partial,
+                        chunk,
+                        gm_dkb,
+                        gm_dkg,
+                        gm_gamma,
+                    )
+                else:
+                    if const_expr(self.prepared_inputs):
+                        self._prepare_coefficients(coefficients, lower, scale, valid)
+                    if const_expr(self.prepared_inputs and self.shared.prefetch_tokens):
+                        shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+                        mem_copy(
+                            tile_slice(
+                                gm_dkb, shape, (chunk * 2 + get_subblock_id(), 0)
+                            ),
+                            self.query,
+                        )
+                        vec_sync_all()
+                    self._reload_features(gm_q, gm_k, gm_g, q, k, g, chunk, feature)
+                    self._compute(
+                        q,
+                        k,
+                        g,
+                        coefficients,
+                        lower,
+                        dg,
+                        self.partial_beta,
+                        valid,
+                        self.adjacent_decay,
+                    )
+            else:
+                self._prepare_coefficients(coefficients, lower, scale, valid)
+                if const_expr(self.prepared_inputs and self.shared.prefetch_tokens):
+                    shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+                    mem_copy(
+                        tile_slice(gm_dkb, shape, (chunk * 2 + get_subblock_id(), 0)),
+                        self.query,
+                    )
+                    vec_sync_all()
+                self._reload_features(gm_q, gm_k, gm_g, q, k, g, chunk, feature)
+                self._compute(
+                    q,
+                    k,
+                    g,
+                    coefficients,
+                    lower,
+                    dg,
+                    self.partial_beta,
+                    valid,
+                    self.adjacent_decay,
+                )
         else:
-            _sync_cube_vector_handoff(1, reset_sync_id=True)
-        if get_subblock_id() == 0:
+            self._compute(
+                q,
+                k,
+                g,
+                coefficients,
+                lower,
+                dg,
+                self.partial_beta,
+                valid,
+                self.adjacent_decay,
+            )
+        if row_ready >= 1:
+            if const_expr(not self.resident_row_output):
+                row_shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+                row_tile = (chunk * 2 + feature, 0)
+                mem_copy(
+                    tile_slice(gm_dq, row_shape, row_tile), self.shared.batch_fp32[0]
+                )
+                mem_copy(
+                    tile_slice(gm_dk, row_shape, row_tile), self.shared.batch_fp32[1]
+                )
+                mem_copy(
+                    tile_slice(gm_dg, row_shape, row_tile), self.shared.batch_fp32[2]
+                )
+        else:
             mem_copy(
-                self.shared.fp32_rows[0],
+                tile_slice(gm_dq, (CHUNK_SIZE, D_HALF), (chunk, feature)),
+                reinterpret(self.dq, layout=make_layout((CHUNK_SIZE, D_HALF))),
+            )
+            mem_copy(
+                tile_slice(gm_dk, (CHUNK_SIZE, D_HALF), (chunk, feature)),
+                reinterpret(self.dk, layout=make_layout((CHUNK_SIZE, D_HALF))),
+            )
+            mem_copy(
+                tile_slice(gm_dg, (CHUNK_SIZE, D_HALF), (chunk, feature)),
                 tile_slice(
-                    gm_partial, (1, SUPPORTED_HEAD_DIM), (chunk * CHUNK_SIZE, 0)
+                    reinterpret(
+                        self.shared.value_gradient.next_read(),
+                        layout=make_layout((2 * CHUNK_SIZE, D_HALF)),
+                    ),
+                    (CHUNK_SIZE, D_HALF),
+                    (1, 0),
                 ),
             )
-            self._sum_beta(
-                self.shared.fp32_rows[0], self.shared.beta_gradient.next_write()
-            )
+        combine_partial = dtypes.int32(1)
+        if const_expr(self.resident_row_output and self.shared.fuse_base):
+            if row_ready:
+                combine_partial = 0
+        if combine_partial:
             mem_copy(
-                tile_slice(gm_db, (CHUNK_SIZE,), (chunk,)),
-                self.shared.beta_gradient.next_read(),
+                tile_slice(gm_partial, (1, CHUNK_SIZE), (chunk * CHUNK_SIZE, feature)),
+                self.partial_beta,
             )
+            if const_expr(self.shared.fuse_base):
+                vec_sync_all()
+                vec_sync_block_arrive(PIPE.MTE3, 1, mode=1)
+                vec_sync_block_wait(PIPE.S, 1, mode=1)
+                onchip_rewind(reset_sync_id=True)
+            else:
+                _sync_cube_vector_handoff(1, reset_sync_id=True)
+            if get_subblock_id() == 0:
+                mem_copy(
+                    self.shared.fp32_rows[0],
+                    tile_slice(
+                        gm_partial, (1, SUPPORTED_HEAD_DIM), (chunk * CHUNK_SIZE, 0)
+                    ),
+                )
+                self._sum_beta(
+                    self.shared.fp32_rows[0], self.shared.beta_gradient.next_write()
+                )
+                mem_copy(
+                    tile_slice(gm_db, (CHUNK_SIZE,), (chunk,)),
+                    self.shared.beta_gradient.next_read(),
+                )
+        return row_ready
+
+    @jit
+    def _reload_features(self, gm_q, gm_k, gm_g, q, k, g, chunk, feature):
+        # The direct recurrence visits all tokens for one feature half.
+        if const_expr(gm_q.dtype == dtypes.float32):
+            mem_copy(q, tile_slice(gm_q, (CHUNK_SIZE, D_HALF), (chunk, feature)))
+            mem_copy(k, tile_slice(gm_k, (CHUNK_SIZE, D_HALF), (chunk, feature)))
+        else:
+            raw_q = self.shared.batch_bf16[0].reinterpret(
+                dtype=dtypes.bfloat16, layout=make_layout((CHUNK_SIZE, D_HALF))
+            )
+            raw_k = self.shared.batch_bf16[1].reinterpret(
+                dtype=dtypes.bfloat16, layout=make_layout((CHUNK_SIZE, D_HALF))
+            )
+            mem_copy(raw_q, tile_slice(gm_q, (CHUNK_SIZE, D_HALF), (chunk, feature)))
+            mem_copy(raw_k, tile_slice(gm_k, (CHUNK_SIZE, D_HALF), (chunk, feature)))
+            self._convert_qk(raw_q, raw_k, q, k)
+        mem_copy(g, tile_slice(gm_g, (CHUNK_SIZE, D_HALF), (chunk, feature)))
 
     @jit
     def _convert_qk(self, raw_q, raw_k, q, k):
@@ -8529,6 +11607,7 @@ class StageOneProcess:
         resident_dw=None,
         adjacent_decay=False,
         cube_causal=False,
+        panel_causal=False,
     ):
         self.vector = StageOneVector(
             batch_rows=True,
@@ -8537,23 +11616,74 @@ class StageOneProcess:
             resident_dw=resident_dw,
             direct_results=cube_causal,
         )
+        self.vector.defer_terminal_prefix = (
+            fuse_base and adjacent_decay and not cube_causal
+        )
         self.cube_causal = cube_causal
+        resident_wy = fuse_base and not cube_causal and self.vector.prefetch_tokens
+        wy_results = None
+        if resident_wy:
+            shape = (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)
+            # Causal results have no live values during WY. Reuse their
+            # Cube-produced arena so feature preparation cannot overwrite
+            # these gradients through the shared vector workspace.
+            panel = _stage_one_scratch(
+                "panel_results", dtypes.float32, (3 * CHUNK_SIZE, D_HALF)
+            )
+            wy_results = tuple(
+                tile_slice(
+                    reinterpret(
+                        panel,
+                        layout=make_layout((3 * CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)),
+                    ),
+                    shape,
+                    (i, 0),
+                )
+                for i in range(2)
+            )
         self.matmul = StageOneMatmul(
             self.vector.causal_results,
             self.vector.causal_l1,
             self.vector.stacked_matrix,
+            wy_results,
+            weighted_resident=fuse_base
+            and (adjacent_decay or panel_causal)
+            and not cube_causal,
+            token_prefetch=self.vector.prefetch_tokens,
+        )
+        self.associate = (
+            self.matmul.token_cache is not None and not self.matmul.direct_results
         )
         self.vector.cache_causal_inputs = cube_causal
         if cube_causal:
             self.inverse_mask = StageOneInverseMaskVector(self.vector)
             self.causal_operands = StageOneCausalOperandVector(False, self.vector)
             self.causal_result = StageOneCausalResultVector(False, self.vector)
-        self.wy_operands = StageOneWyOperandVector(self.vector)
-        self.wy_result = StageOneWyResultVector(self.vector)
+        reuse_causal = adjacent_decay and fuse_base and not cube_causal
+        self.wy_result = StageOneWyResultVector(
+            self.vector, reuse_causal, True, resident_wy
+        )
+        if resident_wy:
+            self.wy_result.wy_fp32 = wy_results
         self.base_gradient = BaseGradientVector(self.vector)
         self.value_beta = ValueBetaEpilogueVector(self.vector)
         self.beta_combine = BetaCombineVector(self.vector)
-        self.direct_delta = DirectCausalDeltaVector(self.vector, adjacent_decay)
+        self.direct_delta = DirectCausalDeltaVector(
+            self.vector,
+            adjacent_decay and not cube_causal,
+            panel_causal,
+            fuse_base,
+            reuse_causal,
+        )
+
+        if self.matmul.weighted_resident:
+            # The causal feature pool is idle throughout the WY chain. Its
+            # existing synchronization resource also covers these operands.
+            self.matmul.weighted_l1 = (
+                self.direct_delta.panel.features[0],
+                self.direct_delta.panel.features[1],
+            )
+        self.wy_operands = StageOneWyOperandVector(self.vector, self.matmul.weighted_l1)
 
     @jit
     def process_chunk(
@@ -8595,31 +11725,63 @@ class StageOneProcess:
         valid_rows,
         diagonal_ready=0,
     ):
-        # These two contractions consume only prepared StageTwo gradients
-        # and Akk. They can execute while AIV constructs weighted V/K.
+        row_ready = dtypes.int32(0)
         inverse = tile_slice(gm_inverse, (CHUNK_SIZE, CHUNK_SIZE), (chunk, 0))
+        inner_rows = dtypes.int64(CHUNK_SIZE)
+        if const_expr(self.associate):
+            if self.direct_delta.uniform_eligible:
+                inner_rows = valid_rows
         self.matmul.compute_weighted_beta_gradient(
             inverse,
             tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
             tile_slice(gm_d_beta_v, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
+            inner_rows=inner_rows,
         )
-        self.matmul.compute_weighted_beta_gradient(
-            inverse,
-            tile_slice(gm_d_w_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
-            tile_slice(gm_d_beta_k, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
-        )
+        if const_expr(self.associate):
+            self.matmul.compute_associated_key_gradient(
+                tile_slice(gm_d_beta_k, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0))
+            )
+        else:
+            self.matmul.compute_weighted_beta_gradient(
+                inverse,
+                tile_slice(gm_d_w_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
+                tile_slice(gm_d_beta_k, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
+                True,
+            )
         self.wy_operands.process_chunk(
-            gm_values, gm_keys, gm_gamma, gm_beta, gm_weighted_v, gm_weighted_k, chunk
+            gm_values,
+            gm_keys,
+            gm_gamma,
+            gm_beta,
+            gm_weighted_v,
+            gm_weighted_k,
+            chunk,
+            valid_rows,
+            self.associate,
         )
-        _sync_cube_vector_handoff(0, reset_sync_id=True)
-        self.matmul.compute_inverse_chain(
-            inverse,
-            tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
-            tile_slice(gm_d_w_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
-            tile_slice(gm_weighted_v, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
-            tile_slice(gm_weighted_k, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
-            tile_slice(gm_d_lower_unmasked, (CHUNK_SIZE, CHUNK_SIZE), (chunk, 0)),
-        )
+        if const_expr(self.matmul.weighted_l1 is None):
+            _sync_cube_vector_handoff(0, reset_sync_id=True)
+        else:
+            cube_sync_all()
+            cube_sync_block_arrive(PIPE.MTE3, 8, mode=2)
+            vec_sync_block_wait(PIPE.S, 8, mode=2)
+        if const_expr(self.associate):
+            self.matmul.compute_corrected_inverse_chain(
+                tile_slice(gm_d_lower_unmasked, (CHUNK_SIZE, CHUNK_SIZE), (chunk, 0))
+            )
+        else:
+            self.matmul.compute_inverse_chain(
+                inverse,
+                tile_slice(
+                    gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)
+                ),
+                tile_slice(gm_d_w_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
+                tile_slice(gm_weighted_v, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
+                tile_slice(gm_weighted_k, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
+                tile_slice(gm_d_lower_unmasked, (CHUNK_SIZE, CHUNK_SIZE), (chunk, 0)),
+            )
+        if const_expr(self.associate):
+            diagonal_ready = diagonal_ready * 2
         self.wy_result.process_chunk(
             gm_d_beta_v,
             gm_d_beta_k,
@@ -8629,6 +11791,10 @@ class StageOneProcess:
             gm_d_beta_wy,
             chunk,
             diagonal_ready,
+            gm_query,
+            gm_d_beta_matrix,
+            gm_d_value,
+            valid_rows,
         )
         if const_expr(not self.vector.fuse_base):
             self.base_gradient.process_chunk(
@@ -8649,87 +11815,90 @@ class StageOneProcess:
             )
         _sync_cube_vector_handoff(1, reset_sync_id=True)
         if const_expr(self.cube_causal):
-            # Preserve the validated full-chunk pipeline and resource ownership.
-            # The legacy GM-only arguments are unused in the resident specialization.
             self.inverse_mask.process_chunk(
                 gm_d_lower_unmasked, None, chunk, valid_rows
             )
             self.vector.load_causal_cache(gm_query, gm_keys, gm_gamma, chunk)
             _sync_cube_vector_handoff(3, reset_sync_id=True)
             self.causal_operands.process_chunk_pair(
-                gm_query,  # gm_query
-                gm_keys,  # gm_key
-                gm_gamma,  # gm_gamma
-                gm_beta,  # gm_beta
-                gm_d_Aqk,  # gm_d_Aqk
-                None,  # gm_d_lower
-                None,  # gm_query_exp
-                None,  # gm_key_exp
-                None,  # gm_key_inverse_exp
-                None,  # gm_query_exp_low
-                None,  # gm_key_exp_low
-                None,  # gm_key_inverse_exp_low
-                None,  # gm_d_output_matrix
-                None,  # gm_d_inverse_matrix
-                None,  # gm_d_inverse_unweighted
-                scale,  # scale
-                chunk,  # chunk
-                valid_rows,  # valid
-                0,  # block_start
-                CHUNK_SIZE,  # block_end
-                0,  # midpoint
+                gm_query,
+                gm_keys,
+                gm_gamma,
+                gm_beta,
+                gm_d_Aqk,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                scale,
+                chunk,
+                valid_rows,
+                0,
+                CHUNK_SIZE,
+                0,
             )
             _sync_cube_vector_handoff(1, reset_sync_id=True)
             self.matmul.compute_causal(
-                None,  # gm_output_matrix
-                None,  # gm_inverse_matrix
-                None,  # gm_inverse_unweighted
-                None,  # gm_query_exp
-                None,  # gm_key_exp
-                None,  # gm_key_inverse_exp
-                None,  # gm_d_query_exp
-                None,  # gm_d_key_row_exp
-                None,  # gm_d_key_col_output
-                None,  # gm_d_key_col_inverse
-                None,  # gm_d_beta_matrix
-                None,  # gm_query_exp_low
-                None,  # gm_key_exp_low
-                None,  # gm_key_inverse_exp_low
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
-            # Retire FIXPIPE before shared channels are reused by the new schedule.
             _sync_cube_vector_handoff(2, reset_sync_id=True)
-            self.value_beta.process_chunk(
-                gm_beta, gm_d_beta_v, gm_d_value, chunk, valid_rows
-            )
+            if const_expr(not self.wy_result.cache_causal):
+                self.value_beta.process_chunk(
+                    gm_beta, gm_d_beta_v, gm_d_value, chunk, valid_rows
+                )
             if const_expr(self.vector.fuse_base):
                 self.vector.prefetch_fused_base(
-                    gm_qg, gm_kg, gm_gamma, gm_d_beta_k, gm_d_kg, gm_d_gate_last, chunk
+                    gm_qg,
+                    gm_kg,
+                    gm_gamma,
+                    gm_d_beta_k,
+                    gm_d_kg,
+                    gm_d_gate_last,
+                    chunk,
+                    valid_rows,
                 )
             self.causal_result.process_chunk(
-                gm_query,  # gm_query
-                gm_keys,  # gm_key
-                gm_gamma,  # gm_gamma
-                None,  # gm_d_query_exp
-                None,  # gm_d_key_row_exp
-                None,  # gm_d_key_col_output
-                None,  # gm_d_key_col_inverse
-                None,  # gm_d_beta_matrix
-                gm_d_query_pair,  # gm_d_query
-                gm_d_key_pair,  # gm_d_key
-                gm_d_gate_pair,  # gm_d_gate
-                gm_d_beta_pair,  # gm_d_beta
-                chunk,  # chunk
-                valid_rows,  # valid
-                0,  # block_start
-                CHUNK_SIZE,  # block_end
-                0,  # midpoint
-                True,  # retain_head
+                gm_query,
+                gm_keys,
+                gm_gamma,
+                None,
+                None,
+                None,
+                None,
+                None,
+                gm_d_query_pair,
+                gm_d_key_pair,
+                gm_d_gate_pair,
+                gm_d_beta_pair,
+                chunk,
+                valid_rows,
+                0,
+                CHUNK_SIZE,
+                0,
+                True,
             )
             _sync_cube_vector_handoff(3, reset_sync_id=True)
         else:
-            # Cube completion is already published. Mask and round coefficients
-            # at their consumer instead of writing an intermediate through GM.
-            self.direct_delta.process_chunk(
+            row_ready = self.direct_delta.process_chunk(
                 gm_query,
                 gm_keys,
                 gm_gamma,
@@ -8744,26 +11913,40 @@ class StageOneProcess:
                 scale,
                 chunk,
                 valid_rows,
+                gm_d_beta_k,
+                gm_d_kg,
+                gm_gamma,
             )
-            self.value_beta.process_chunk(
-                gm_beta, gm_d_beta_v, gm_d_value, chunk, valid_rows
-            )
-            if const_expr(self.vector.fuse_base):
-                self.vector.prefetch_fused_base(
-                    gm_qg, gm_kg, gm_gamma, gm_d_beta_k, gm_d_kg, gm_d_gate_last, chunk
+            if const_expr(not self.wy_result.cache_causal):
+                self.value_beta.process_chunk(
+                    gm_beta, gm_d_beta_v, gm_d_value, chunk, valid_rows
                 )
             if const_expr(self.vector.fuse_base):
-                # Direct's beta handoff already published both feature owners'
-                # gradients and retired every Cube consumer. The full epilogue
-                # only needs this AIV's local writes before its beta readback;
-                # the final chunk handoff still protects shared-UB reuse.
+                if row_ready != 3:
+                    self.vector.prefetch_fused_base(
+                        gm_qg,
+                        gm_kg,
+                        gm_gamma,
+                        gm_d_beta_k,
+                        gm_d_kg,
+                        gm_d_gate_last,
+                        chunk,
+                        valid_rows,
+                        row_ready,
+                    )
+            if const_expr(self.vector.fuse_base):
                 vec_sync_all()
                 onchip_rewind(reset_sync_id=True)
             else:
                 _sync_cube_vector_handoff(3, reset_sync_id=True)
-        if get_subblock_id() == 0:
-            # Both AIVs own disjoint token rows. Merge each row's WY and
-            # causal terms once, then write in the requested gradient dtype.
+        owned = dtypes.int32(0)
+        if const_expr(self.vector.fuse_base):
+            owned = row_ready
+        if owned:
+            self.beta_combine.process_owned_rows(
+                gm_d_beta_wy, gm_d_beta, chunk, valid_rows, fused_beta, inverse_factor
+            )
+        elif get_subblock_id() == 0:
             self.beta_combine.process_chunk_single_pair(
                 gm_beta,
                 gm_d_beta_wy,
@@ -8776,6 +11959,9 @@ class StageOneProcess:
             )
         if const_expr(not self.vector.fuse_base):
             _sync_cube_vector_handoff(0, reset_sync_id=True)
+        return row_ready
+
+
 
 
 @jit
@@ -8852,8 +12038,16 @@ def _finish_masked_track_chunk(
     selected_task: dtypes.int64,
     selected_chunk: dtypes.int64,
     staged: Constexpr[bool] = False,
+    panel_causal: Constexpr[bool] = False,
+    resident_dr=None,
+    resident_dw=None,
 ):
-    process = StageOneProcess()
+    process = StageOneProcess(
+        fuse_base=panel_causal,
+        panel_causal=panel_causal,
+        resident_dr=resident_dr,
+        resident_dw=resident_dw,
+    )
     vector = process.vector
     block_idx = get_block_idx()
     task = selected_task
@@ -8952,6 +12146,7 @@ def _finish_masked_track_chunk(
                 destination_row,
                 CHUNK_SIZE,
                 valid_rows=max(0, min(CHUNK_SIZE // 2, valid_rows - half_start)),
+                column_limit=valid_rows,
             )
             vector.load_full_chunk_rows(
                 qg_source,
@@ -9039,7 +12234,7 @@ def _finish_masked_track_chunk(
                         beta_source, raw_row_start, gm_beta, scratch_chunk, valid_rows
                     )
             _sync_cube_vector_handoff(0, reset_sync_id=True)
-            process.process_chunk(
+            row_ready = process.process_chunk(
                 gm_inverse,
                 gm_values,
                 gm_keys,
@@ -9077,72 +12272,94 @@ def _finish_masked_track_chunk(
                 valid_rows,
                 diagonal_ready,
             )
-            _sync_cube_vector_handoff(1, reset_sync_id=True)
-            vector.begin_gate_chunk()
-            alog = 0.0
-            if fused_gate:
-                alog = gm_A_log[value_head]
-            first_half = get_subblock_id()
-            half_stride = get_subblock_dim()
-            for half in range(first_half, 2, half_stride):
-                vector.begin_gate_half()
-                gate_rows = valid_rows
+            if const_expr(panel_causal):
+                row_shape=(CHUNK_SIZE//2,SUPPORTED_HEAD_DIM)
+                row_tile=(scratch_chunk*2+get_subblock_id(),0)
+                if row_ready == 0:
+                    mem_copy(vector.batch_fp32[0],tile_slice(gm_d_query_pair,row_shape,row_tile))
+                    mem_copy(vector.batch_fp32[1],tile_slice(gm_d_key_pair,row_shape,row_tile))
+                    mem_copy(vector.batch_fp32[2],tile_slice(gm_d_gate_pair,row_shape,row_tile))
+                    mem_copy(vector.batch_bf16[0],tile_slice(gm_query,row_shape,row_tile))
+                    mem_copy(vector.batch_bf16[1],tile_slice(gm_keys,row_shape,row_tile))
+                FusedBaseNorm(vector).process(
+                    gm_gamma,gm_d_qg,gm_d_gate_pair,scratch_chunk,
+                    gm_q_rstd,gm_k_rstd,gm_public_d_query,gm_public_d_key,
+                    raw_batch,qk_head,raw_row_start,use_l2norm,valid_rows,row_gate=True,
+                )
+            if const_expr(panel_causal):
+                FusedBaseNorm(vector).prepare_gate(raw_gate_source,gm_dt_bias,gm_d_gate_pair,scratch_chunk,raw_row_start,valid_rows,value_head,has_bias)
+                vec_sync_all()
+                vec_sync_block_arrive(PIPE.MTE3,0,mode=1)
+                vec_sync_block_wait(PIPE.S,0,mode=1)
+                onchip_rewind(reset_sync_id=True)
+                FusedBaseNorm(vector).finish_gate(raw_gate_source,gm_dt_bias,gm_d_gate_pair,gate_destination,gm_public_dA,gm_public_dBias,scratch_chunk,raw_row_start,valid_rows,value_head,has_bias,gm_A_log[value_head],lower_bound)
+            else:
+                _sync_cube_vector_handoff(1, reset_sync_id=True)
+                vector.begin_gate_chunk()
+                alog = 0.0
                 if fused_gate:
-                    if valid_rows == CHUNK_SIZE:
-                        vector.gate_full_chunk(
+                    alog = gm_A_log[value_head]
+                first_half = get_subblock_id()
+                half_stride = get_subblock_dim()
+                for half in range(first_half, 2, half_stride):
+                    vector.begin_gate_half()
+                    gate_rows = valid_rows
+                    if fused_gate:
+                        if valid_rows == CHUNK_SIZE:
+                            vector.gate_full_chunk(
+                                gm_d_gate_base,
+                                gm_d_gate_pair,
+                                raw_gate_source,
+                                gm_dt_bias,
+                                gate_destination,
+                                scratch_chunk,
+                                raw_row_start,
+                                half,
+                                value_head,
+                                alog,
+                                has_bias,
+                                softplus,
+                                lower_bound,
+                            )
+                            gate_rows = 0
+                        else:
+                            vector.gate_padded_chunk(
+                                gm_d_gate_base,
+                                gm_d_gate_pair,
+                                raw_gate_source,
+                                gm_dt_bias,
+                                gate_destination,
+                                scratch_chunk,
+                                raw_row_start,
+                                valid_rows,
+                                half,
+                                value_head,
+                                alog,
+                                has_bias,
+                                softplus,
+                                lower_bound,
+                            )
+                            gate_rows = 0
+                    for reverse_row in range(gate_rows):
+                        row = valid_rows - reverse_row - 1
+                        vector.gate_row(
                             gm_d_gate_base,
                             gm_d_gate_pair,
                             raw_gate_source,
                             gm_dt_bias,
                             gate_destination,
-                            scratch_chunk,
-                            raw_row_start,
+                            scratch_chunk * CHUNK_SIZE + row,
+                            raw_row_start + row,
                             half,
                             value_head,
                             alog,
+                            fused_gate,
                             has_bias,
                             softplus,
                             lower_bound,
                         )
-                        gate_rows = 0
-                    else:
-                        vector.gate_padded_chunk(
-                            gm_d_gate_base,
-                            gm_d_gate_pair,
-                            raw_gate_source,
-                            gm_dt_bias,
-                            gate_destination,
-                            scratch_chunk,
-                            raw_row_start,
-                            valid_rows,
-                            half,
-                            value_head,
-                            alog,
-                            has_bias,
-                            softplus,
-                            lower_bound,
-                        )
-                        gate_rows = 0
-                for reverse_row in range(gate_rows):
-                    row = valid_rows - reverse_row - 1
-                    vector.gate_row(
-                        gm_d_gate_base,
-                        gm_d_gate_pair,
-                        raw_gate_source,
-                        gm_dt_bias,
-                        gate_destination,
-                        scratch_chunk * CHUNK_SIZE + row,
-                        raw_row_start + row,
-                        half,
-                        value_head,
-                        alog,
-                        fused_gate,
-                        has_bias,
-                        softplus,
-                        lower_bound,
-                    )
-                if fused_gate:
-                    vector.accumulate_gate_chunk(half)
+                    if fused_gate:
+                        vector.accumulate_gate_chunk(half)
             half_start = get_subblock_id() * (CHUNK_SIZE // 2)
             vector.store_value_window(
                 gm_d_value,
@@ -9179,7 +12396,9 @@ def _finish_masked_track_chunk(
                 # Consume the just-produced rows before the next chunk.
                 head_output_rows = valid_rows
                 head_output_start = 0
-                if valid_rows == CHUNK_SIZE:
+                if const_expr(panel_causal):
+                    head_output_rows=0
+                elif valid_rows == CHUNK_SIZE:
                     vector.finish_single_head_chunk(
                         gm_d_query_base,
                         gm_d_query_pair,
@@ -9253,7 +12472,7 @@ def _finish_masked_track_chunk(
                         use_l2norm,
                     )
             _sync_cube_vector_handoff(2, reset_sync_id=True)
-    if fused_gate:
+    if fused_gate and not panel_causal:
         if chunk < chunks:
             if recompute_single_chunk_alog:
                 # Short sequences replace only dA by the FP32 chunk JVP.
@@ -12259,7 +15478,7 @@ class _RecomputeBackwardKernel:
             # Reconstruct chunk products and FP32 state with one common schedule.
             # Publish every cache before either backward template changes owners.
             if const_expr(
-                use_full_chunks and needs_masked_chunks and cube_causal and not staged
+                use_full_chunks and needs_masked_chunks and not staged
             ):
                 # Reconstruction has drained and published its GM caches. Only
                 # the persistent full/tail Cube path needs a fresh ID epoch.
@@ -12782,6 +16001,1785 @@ def _export_recompute_programs(shard=(0, 1)):
         program.close()
 
 
+_PRECISION_ORIGINAL_QK = ContextVar("kdag_precision_original_qk", default=None)
+
+SCALAR_REPLAY_PARTS = 8
+SCALAR_REPLAY_ROWS = VALUE_DIM // SCALAR_REPLAY_PARTS
+
+
+class TokenReplayBuffers:
+    """Chunked BF16 input staging and FP32 token-state arithmetic.
+
+    Existing inverse norms constrain candidate BF16 inputs. The candidate
+    midpoint and its total energy refine normalized operands without changing
+    the public input contract or assuming that lost bits can be recovered.
+    """
+
+    def __init__(self, gate_dtype, beta_dtype, output_dtype):
+        self.state = Buffer(
+            MemLoc.UB, dtypes.float32, make_layout((SCALAR_REPLAY_ROWS, 128))
+        )
+        self.tangent = Buffer(
+            MemLoc.UB, dtypes.float32, make_layout((SCALAR_REPLAY_ROWS, 128))
+        )
+        self.values = Buffer(MemLoc.UB, dtypes.float32, make_layout((2, 128)))
+        self.prepared = Buffer(MemLoc.UB, dtypes.float32, make_layout((4, 128)))
+        self.q = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1
+        ).next_write()
+        self.k = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1
+        ).next_write()
+        self.v = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1
+        ).next_write()
+        self.do = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((64, 128)), depth=1
+        ).next_write()
+        self.g = RingBuffer(
+            MemLoc.UB, gate_dtype, make_layout((64, 128)), depth=1
+        ).next_write()
+        # Unpacked BF16 loads span 64 elements even when only lane zero is used.
+        self.beta = RingBuffer(
+            MemLoc.UB, beta_dtype, make_layout((64, 1)), depth=1
+        ).next_write()
+        self.bias = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
+        self.seed = RingBuffer(
+            MemLoc.UB, dtypes.float32, make_layout((16, 128)), depth=1
+        ).next_write()
+        self.loss = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 8)))
+        self.beta_out = Buffer(MemLoc.UB, output_dtype, make_layout((64, 1)))
+        self.beta_acc = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 64)))
+        self.gate_jacobian = None
+        self.raw_estimate = None
+
+    @jit
+    def copy_rows(
+        self,
+        destination,
+        source,
+        start: dtypes.int64,
+        count: dtypes.int64,
+        width: Constexpr[int],
+    ):
+        window = source[None, None, start : start + count, None]
+        mem_copy(
+            destination[:count, None],
+            tile_slice(window, (64, width), (0, 0))[:count, None],
+        )
+
+    @jit
+    def load_chunk(
+        self,
+        q,
+        k,
+        v,
+        g,
+        do,
+        beta,
+        qstd,
+        kstd,
+        start: dtypes.int64,
+        count: dtypes.int64,
+        norm: dtypes.int64,
+    ):
+        self.copy_rows(self.q, q, start, count, 128)
+        self.copy_rows(self.k, k, start, count, 128)
+        self.copy_rows(self.v, v, start, count, 128)
+        self.copy_rows(self.g, g, start, count, 128)
+        self.copy_rows(self.do, do, start, count, 128)
+        self.copy_rows(self.beta, beta, start, count, 1)
+        if norm:
+            qnorm = reinterpret(self.seed, offset=0, layout=make_layout((64, 1)))
+            knorm = reinterpret(self.seed, offset=256, layout=make_layout((64, 1)))
+            self.copy_rows(qnorm, qstd, start, count, 1)
+            self.copy_rows(knorm, kstd, start, count, 1)
+        else:
+            with vf(mode="simd"):
+                full = create_mask(pattern="all")
+                ones = vdups(1.0, dtypes.float32, mask=full)
+                vstore(self.seed, 0, ones, full)
+                vstore(self.seed, 64, ones, full)
+                vmem_bar("vst_vld")
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            if const_expr(self.beta.dtype == dtypes.float32):
+                activated = vload(self.beta, 0)
+            else:
+                activated = vcast(
+                    vload_unpack(self.beta, 0, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
+            vstore(self.seed, 128, activated, full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def zero(self, reset_loss: Constexpr[bool]):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            if const_expr(reset_loss):
+                mask, _ = update_mask(8, elem_bits=32)
+                vstore(self.loss, 0, zero, mask)
+                vstore(self.bias, 0, zero, full)
+                vstore(self.bias, 64, zero, full)
+            else:
+                for row in range(SCALAR_REPLAY_ROWS):
+                    vstore(self.tangent, row * 128, zero, full)
+                    vstore(self.tangent, row * 128 + 64, zero, full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def prepare(
+        self,
+        token_row: dtypes.int64,
+        norm: Constexpr[bool],
+        alog: dtypes.float32,
+        bound: dtypes.float32,
+        mode: dtypes.int64,
+    ):
+        """Refine quantized normalized Q/K and form exp(g) and d(g)/dA_log."""
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            qs = vload_broadcast(self.seed, token_row)
+            ks = vload_broadcast(self.seed, 64 + token_row)
+            for half in range(2):
+                off = half * 64
+                input_off = token_row * 128 + off
+                q = vcast(
+                    vload_unpack(self.q, input_off, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
+                k = vcast(
+                    vload_unpack(self.k, input_off, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
+                if const_expr(norm):
+                    # The original inputs were BF16. Enumerate the nearest
+                    # BF16 value and its two neighbours, retaining only those
+                    # which reproduce the saved normalized BF16 cache. Their
+                    # midpoint reduces uncertainty without assuming lost bits
+                    # are recoverable or adding original inputs to the ABI.
+                    qnear = vcast(
+                        vcast(
+                            vdiv(q, qs, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    knear = vcast(
+                        vcast(
+                            vdiv(k, ks, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                            rounding=RoundingMode.RN,
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                    qbits = vreinterpret_lanes(qnear, dtypes.int32)
+                    kbits = vreinterpret_lanes(knear, dtypes.int32)
+                    zero = vdups(0.0, dtypes.float32, mask=full)
+                    ones = vdups(1.0, dtypes.float32, mask=full)
+                    qsum = zero
+                    ksum = zero
+                    qcount = zero
+                    kcount = zero
+                    for neighbour in drange(3, unroll_full=True):
+                        shift = (neighbour - 1) * 65536
+                        qc = vreinterpret_lanes(
+                            vadds(qbits, shift, mask=full), dtypes.float32
+                        )
+                        kc = vreinterpret_lanes(
+                            vadds(kbits, shift, mask=full), dtypes.float32
+                        )
+                        qr = vcast(
+                            vcast(
+                                vmul(qc, qs, mask=full),
+                                dtypes.bfloat16,
+                                mask=full,
+                                rounding=RoundingMode.RN,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                        kr = vcast(
+                            vcast(
+                                vmul(kc, ks, mask=full),
+                                dtypes.bfloat16,
+                                mask=full,
+                                rounding=RoundingMode.RN,
+                            ),
+                            dtypes.float32,
+                            mask=full,
+                        )
+                        qm = veqs(vsub(qr, q, mask=full), 0.0, mask=full)
+                        km = veqs(vsub(kr, k, mask=full), 0.0, mask=full)
+                        qsum = vadd(qsum, vselect(qc, zero, cond_mask=qm), mask=full)
+                        ksum = vadd(ksum, vselect(kc, zero, cond_mask=km), mask=full)
+                        qcount = vadd(
+                            qcount, vselect(ones, zero, cond_mask=qm), mask=full
+                        )
+                        kcount = vadd(
+                            kcount, vselect(ones, zero, cond_mask=km), mask=full
+                        )
+                    qestimate = vmul(
+                        vdiv(qsum, vmaxs(qcount, 1.0, mask=full), mask=full),
+                        qs,
+                        mask=full,
+                    )
+                    kestimate = vmul(
+                        vdiv(ksum, vmaxs(kcount, 1.0, mask=full), mask=full),
+                        ks,
+                        mask=full,
+                    )
+                    q = vselect(q, qestimate, cond_mask=veqs(qcount, 0.0, mask=full))
+                    k = vselect(k, kestimate, cond_mask=veqs(kcount, 0.0, mask=full))
+                if const_expr(self.g.dtype == dtypes.float32):
+                    raw = vload(self.g, input_off)
+                else:
+                    raw = vcast(
+                        vload_unpack(
+                            self.g, input_off, unpack_mode=UnpackMode.B16_TO_B32
+                        ),
+                        dtypes.float32,
+                        mask=full,
+                    )
+                pre = vadd(raw, vload(self.bias, off), mask=full)
+                alpha = vexp(vdups(alog, dtypes.float32, mask=full), mask=full)
+                soft = veqs(vdups(mode, dtypes.int32, mask=full), 2, mask=full)
+                fused = vges(vdups(mode, dtypes.int32, mask=full), 1, mask=full)
+                x = vselect(pre, vmul(alpha, pre, mask=full), cond_mask=soft)
+                neg = vmins(x, 0.0, mask=full)
+                pos = vmaxs(x, 0.0, mask=full)
+                tiny = vexp(vsub(neg, pos, mask=full), mask=full)
+                sig = vdiv(
+                    vselect(
+                        tiny,
+                        vdups(1.0, dtypes.float32, mask=full),
+                        cond_mask=vlts(x, 0.0, mask=full),
+                    ),
+                    vadds(tiny, 1.0, mask=full),
+                    mask=full,
+                )
+                # log(1+t) loses the entire negative softplus tail when
+                # 1+t rounds to 1. Preserve it before multiplying by exp(A).
+                tail_log = vlog(vadds(tiny, 1.0, mask=full), mask=full)
+                series = vmul(
+                    tiny,
+                    vadds(
+                        vmuls(
+                            vmul(
+                                tiny,
+                                vadds(
+                                    vmuls(
+                                        vmul(
+                                            tiny,
+                                            vadds(
+                                                vmuls(tiny, -0.25, mask=full),
+                                                1.0 / 3.0,
+                                                mask=full,
+                                            ),
+                                            mask=full,
+                                        ),
+                                        -1.0,
+                                        mask=full,
+                                    ),
+                                    0.5,
+                                    mask=full,
+                                ),
+                                mask=full,
+                            ),
+                            -1.0,
+                            mask=full,
+                        ),
+                        1.0,
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                tail_log = vselect(
+                    series, tail_log, cond_mask=vlts(tiny, 0.01, mask=full)
+                )
+                step = vselect(
+                    vmuls(
+                        vmul(
+                            alpha,
+                            vadd(
+                                pos,
+                                tail_log,
+                                mask=full,
+                            ),
+                            mask=full,
+                        ),
+                        -1.0,
+                        mask=full,
+                    ),
+                    vmuls(sig, bound, mask=full),
+                    cond_mask=soft,
+                )
+                deriv = vselect(
+                    step,
+                    vmuls(
+                        vmul(
+                            vmul(
+                                sig,
+                                vadds(vmuls(sig, -1.0, mask=full), 1.0, mask=full),
+                                mask=full,
+                            ),
+                            x,
+                            mask=full,
+                        ),
+                        bound,
+                        mask=full,
+                    ),
+                    cond_mask=soft,
+                )
+                step = vselect(step, raw, cond_mask=fused)
+                deriv = vselect(
+                    deriv, vdups(0.0, dtypes.float32, mask=full), cond_mask=fused
+                )
+                val = vcast(
+                    vload_unpack(self.v, input_off, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
+                dout = vcast(
+                    vload_unpack(self.do, input_off, unpack_mode=UnpackMode.B16_TO_B32),
+                    dtypes.float32,
+                    mask=full,
+                )
+                vstore(self.values, off, val, full)
+                vstore(self.values, 128 + off, dout, full)
+                vstore(self.prepared, off, q, full)
+                vstore(self.prepared, 128 + off, k, full)
+                vstore(self.prepared, 256 + off, vexp(step, mask=full), full)
+                vstore(self.prepared, 384 + off, deriv, full)
+                if const_expr(self.raw_estimate is not None):
+                    if const_expr(norm):
+                        qr = vdiv(qsum, vmaxs(qcount, 1.0, mask=full), mask=full)
+                        kr = vdiv(ksum, vmaxs(kcount, 1.0, mask=full), mask=full)
+                    else:
+                        qr, kr = q, k
+                    vstore(self.raw_estimate, off, qr, full)
+                    vstore(self.raw_estimate, 128 + off, kr, full)
+                if const_expr(self.gate_jacobian is not None):
+                    jac = vselect(
+                        vmuls(vmul(alpha, sig, mask=full), -1.0, mask=full),
+                        vmuls(
+                            vmul(
+                                vmul(
+                                    sig,
+                                    vadds(vmuls(sig, -1.0, mask=full), 1.0, mask=full),
+                                    mask=full,
+                                ),
+                                alpha,
+                                mask=full,
+                            ),
+                            bound,
+                            mask=full,
+                        ),
+                        cond_mask=soft,
+                    )
+                    jac = vselect(
+                        jac, vdups(1.0, dtypes.float32, mask=full), cond_mask=fused
+                    )
+                    vstore(self.gate_jacobian, off, jac, full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def forward(self, value_start: dtypes.int64, token_row: dtypes.int64):
+        """Advance one FP32 state; keep every contraction in FP32."""
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            one, _ = update_mask(1, elem_bits=32)
+            beta = vload_broadcast(self.seed, 128 + token_row)
+            for row in range(SCALAR_REPLAY_ROWS):
+                off = row * 128
+                s0 = vmul(vload(self.state, off), vload(self.prepared, 256), mask=full)
+                s1 = vmul(
+                    vload(self.state, off + 64), vload(self.prepared, 320), mask=full
+                )
+                prediction = vdup(
+                    vadd(
+                        vreduce_sum(
+                            vmul(s0, vload(self.prepared, 128), mask=full), mask=full
+                        ),
+                        vreduce_sum(
+                            vmul(s1, vload(self.prepared, 192), mask=full), mask=full
+                        ),
+                        mask=one,
+                    ),
+                    mask=full,
+                )
+                update = vmul(
+                    beta,
+                    vsub(
+                        vload_broadcast(self.values, value_start + row),
+                        prediction,
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                vstore(
+                    self.state,
+                    off,
+                    vadd(
+                        s0,
+                        vmul(vload(self.prepared, 128), update, mask=full),
+                        mask=full,
+                    ),
+                    full,
+                )
+                vstore(
+                    self.state,
+                    off + 64,
+                    vadd(
+                        s1,
+                        vmul(vload(self.prepared, 192), update, mask=full),
+                        mask=full,
+                    ),
+                    full,
+                )
+                vmem_bar("vst_vld")
+
+    @jit
+    def cast_beta(self):
+        """Pack the whole beta tile; scalar BF16 stores need aligned addresses."""
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            value = vload(self.beta_acc, 0)
+            if const_expr(self.beta_out.dtype == dtypes.float32):
+                vstore(self.beta_out, 0, value, full)
+            else:
+                vstore_pack(
+                    self.beta_out,
+                    0,
+                    vcast(value, dtypes.bfloat16, mask=full),
+                    full,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+            vmem_bar("vst_vld")
+
+
+class TokenGradientReplay(TokenReplayBuffers):
+    """Cache-independent FP32 recurrence for numerically sensitive small work.
+
+    Keep one checkpoint per 64 tokens and one per-core tile of token states.
+    Forward caches other than the initial state and inverse norms are ignored;
+    poisoned/ill-conditioned intermediate caches cannot contaminate the replay.
+    """
+
+    def __init__(self, gate_dtype, beta_dtype, output_dtype):
+        super().__init__(gate_dtype, beta_dtype, output_dtype)
+        self.gate_jacobian = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
+        self.raw_estimate = Buffer(MemLoc.UB, dtypes.float32, make_layout((2, 128)))
+        self.beta_jacobian = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 64)))
+        self.gradients = Buffer(MemLoc.UB, dtypes.float32, make_layout((3, 128)))
+        self.bias_gradient = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
+        self.value_gradient = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 64)))
+        self.value_output = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, 64)))
+
+    @jit
+    def activate_beta(self, fused: dtypes.int64, inverse_factor: dtypes.float32):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            raw = vload(self.seed, 128)
+            tail = vexp(vmuls(vabs(raw, mask=full), -1.0, mask=full), mask=full)
+            denom = vadds(tail, 1.0, mask=full)
+            inv = vdups(inverse_factor, dtypes.float32, mask=full)
+            sigmoid = vdiv(
+                vselect(
+                    tail,
+                    vdups(1.0, dtypes.float32, mask=full),
+                    cond_mask=vlts(raw, 0.0, mask=full),
+                ),
+                denom,
+                mask=full,
+            )
+            derivative = vdiv(
+                tail, vmul(inv, vmul(denom, denom, mask=full), mask=full), mask=full
+            )
+            flag = veqs(vdups(fused, dtypes.int32, mask=full), 1, mask=full)
+            value = vselect(vdiv(sigmoid, inv, mask=full), raw, cond_mask=flag)
+            derivative = vselect(
+                derivative, vdups(1.0, dtypes.float32, mask=full), cond_mask=flag
+            )
+            vstore(self.seed, 128, value, full)
+            vstore(self.beta_jacobian, 0, derivative, full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def prepare_token(
+        self,
+        row: dtypes.int64,
+        norm: dtypes.int64,
+        alog: dtypes.float32,
+        lower: dtypes.float32,
+        mode: dtypes.int64,
+    ):
+        if norm == 1:
+            self.prepare(row, True, alog, lower, mode)
+            self.refine_energy(row)
+        else:
+            self.prepare(row, False, alog, lower, mode)
+            if norm == 2:
+                self.normalize_original(row)
+
+    @jit
+    def normalize_original(self, row: dtypes.int64):
+        """Use the wrapper's existing BF16 Q/K before normalization rounding."""
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for source in range(2):
+                off = source * 128
+                inv = vload_broadcast(self.seed, source * 64 + row)
+                x0 = vmul(vload(self.raw_estimate, off), inv, mask=full)
+                x1 = vmul(vload(self.raw_estimate, off + 64), inv, mask=full)
+                energy = vdup(
+                    vadd(
+                        vreduce_sum(vmul(x0, x0, mask=full), mask=full),
+                        vreduce_sum(vmul(x1, x1, mask=full), mask=full),
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                target = vmaxs(
+                    vadds(
+                        vmuls(vmul(inv, inv, mask=full), -1e-6, mask=full),
+                        1.0,
+                        mask=full,
+                    ),
+                    0.0,
+                    mask=full,
+                )
+                factor = vsqrt(
+                    vdiv(target, vmaxs(energy, 1e-30, mask=full), mask=full), mask=full
+                )
+                vstore(self.prepared, off, vmul(x0, factor, mask=full), full)
+                vstore(self.prepared, off + 64, vmul(x1, factor, mask=full), full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def refine_energy(self, local_row: dtypes.int64):
+        # The saved inverse norm constrains the total energy as well as each
+        # BF16 candidate. Preserve its epsilon when refining the midpoint.
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for source in range(2):
+                off = source * 128
+                inv = vload_broadcast(self.seed, source * 64 + local_row)
+                target = vmaxs(
+                    vadds(
+                        vmuls(vmul(inv, inv, mask=full), -1e-6, mask=full),
+                        1.0,
+                        mask=full,
+                    ),
+                    0.0,
+                    mask=full,
+                )
+                x0 = vload(self.prepared, off)
+                x1 = vload(self.prepared, off + 64)
+                energy = vdup(
+                    vadd(
+                        vreduce_sum(vmul(x0, x0, mask=full), mask=full),
+                        vreduce_sum(vmul(x1, x1, mask=full), mask=full),
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                factor = vsqrt(
+                    vdiv(target, vmaxs(energy, 1e-30, mask=full), mask=full), mask=full
+                )
+                vstore(self.prepared, off, vmul(x0, factor, mask=full), full)
+                vstore(self.prepared, off + 64, vmul(x1, factor, mask=full), full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def clear_parameters(self):
+        self.zero(True)
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            vstore(self.bias_gradient, 0, zero, full)
+            vstore(self.bias_gradient, 64, zero, full)
+            vmem_bar("vst_vld")
+
+    @jit
+    def clear_state(self):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for row in range(SCALAR_REPLAY_ROWS):
+                vstore(
+                    self.state, row * 128, vdups(0.0, dtypes.float32, mask=full), full
+                )
+                vstore(
+                    self.state,
+                    row * 128 + 64,
+                    vdups(0.0, dtypes.float32, mask=full),
+                    full,
+                )
+            vmem_bar("vst_vld")
+
+    @jit
+    def reverse_all(
+        self,
+        local_row: dtypes.int64,
+        value_start: dtypes.int64,
+        scale: dtypes.float32,
+        fused_beta: dtypes.int64,
+        inverse_factor: dtypes.float32,
+        mode: dtypes.int64,
+    ):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            one, _ = update_mask(1, elem_bits=32)
+            zero = vdups(0.0, dtypes.float32, mask=full)
+            q0, q1 = zero, zero
+            k0, k1 = zero, zero
+            g0, g1 = zero, zero
+            bsum = vdups(0.0, dtypes.float32, mask=one)
+            beta = vload_broadcast(self.seed, 128 + local_row)
+            key0, key1 = vload(self.prepared, 128), vload(self.prepared, 192)
+            decay0, decay1 = vload(self.prepared, 256), vload(self.prepared, 320)
+            query0, query1 = vload(self.prepared, 0), vload(self.prepared, 64)
+            for row in range(SCALAR_REPLAY_ROWS):
+                off = row * 128
+                before0 = vmul(vload(self.state, off), decay0, mask=full)
+                before1 = vmul(vload(self.state, off + 64), decay1, mask=full)
+                prediction = vdup(
+                    vadd(
+                        vreduce_sum(vmul(before0, key0, mask=full), mask=full),
+                        vreduce_sum(vmul(before1, key1, mask=full), mask=full),
+                        mask=one,
+                    ),
+                    mask=full,
+                )
+                residual = vsub(
+                    vload_broadcast(self.values, value_start + row),
+                    prediction,
+                    mask=full,
+                )
+                update = vmul(beta, residual, mask=full)
+                upstream = vmuls(
+                    vload_broadcast(self.values, 128 + value_start + row),
+                    scale,
+                    mask=full,
+                )
+                q0 = vadd(
+                    q0,
+                    vmul(
+                        vadd(before0, vmul(key0, update, mask=full), mask=full),
+                        upstream,
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                q1 = vadd(
+                    q1,
+                    vmul(
+                        vadd(before1, vmul(key1, update, mask=full), mask=full),
+                        upstream,
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                adj0 = vadd(
+                    vload(self.tangent, off),
+                    vmul(query0, upstream, mask=full),
+                    mask=full,
+                )
+                adj1 = vadd(
+                    vload(self.tangent, off + 64),
+                    vmul(query1, upstream, mask=full),
+                    mask=full,
+                )
+                du = vdup(
+                    vadd(
+                        vreduce_sum(vmul(adj0, key0, mask=full), mask=full),
+                        vreduce_sum(vmul(adj1, key1, mask=full), mask=full),
+                        mask=one,
+                    ),
+                    mask=full,
+                )
+                dp = vmuls(vmul(beta, du, mask=full), -1.0, mask=full)
+                k0 = vadd(
+                    k0,
+                    vadd(
+                        vmul(adj0, update, mask=full),
+                        vmul(before0, dp, mask=full),
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                k1 = vadd(
+                    k1,
+                    vadd(
+                        vmul(adj1, update, mask=full),
+                        vmul(before1, dp, mask=full),
+                        mask=full,
+                    ),
+                    mask=full,
+                )
+                bsum = vadd(bsum, vmul(du, residual, mask=one), mask=one)
+                vstore_first(self.value_gradient, row, vmul(beta, du, mask=one))
+                adj0 = vadd(adj0, vmul(key0, dp, mask=full), mask=full)
+                adj1 = vadd(adj1, vmul(key1, dp, mask=full), mask=full)
+                g0 = vadd(g0, vmul(adj0, before0, mask=full), mask=full)
+                g1 = vadd(g1, vmul(adj1, before1, mask=full), mask=full)
+                vstore(self.tangent, off, vmul(adj0, decay0, mask=full), full)
+                vstore(self.tangent, off + 64, vmul(adj1, decay1, mask=full), full)
+                vmem_bar("vst_vld")
+            loss = vload_broadcast(self.loss, 0)
+            alog0 = vmul(g0, vload(self.prepared, 384), mask=full)
+            alog1 = vmul(g1, vload(self.prepared, 448), mask=full)
+            loss = vadd(
+                loss,
+                vadd(
+                    vreduce_sum(alog0, mask=full),
+                    vreduce_sum(alog1, mask=full),
+                    mask=one,
+                ),
+                mask=one,
+            )
+            g0 = vmul(g0, vload(self.gate_jacobian, 0), mask=full)
+            g1 = vmul(g1, vload(self.gate_jacobian, 64), mask=full)
+            vstore(
+                self.bias_gradient,
+                0,
+                vadd(vload(self.bias_gradient, 0), g0, mask=full),
+                full,
+            )
+            vstore(
+                self.bias_gradient,
+                64,
+                vadd(vload(self.bias_gradient, 64), g1, mask=full),
+                full,
+            )
+            vstore(self.gradients, 0, q0, full)
+            vstore(self.gradients, 64, q1, full)
+            vstore(self.gradients, 128, k0, full)
+            vstore(self.gradients, 192, k1, full)
+            vstore(self.gradients, 256, g0, full)
+            vstore(self.gradients, 320, g1, full)
+            bsum = vmul(bsum, vload_broadcast(self.beta_jacobian, local_row), mask=one)
+            vstore_first(self.beta_acc, local_row, bsum)
+            vstore_first(self.loss, 0, loss)
+            vmem_bar("vst_vld")
+            vstore_pack(
+                self.value_output,
+                0,
+                vcast(vload(self.value_gradient, 0), dtypes.bfloat16, mask=full),
+                full,
+                pack_mode=PackMode.B32_TO_B16,
+            )
+            vmem_bar("vst_vld")
+
+
+@kernel
+def _full_token_gradient_replay(
+    q,
+    k,
+    v,
+    g,
+    beta,
+    qstd,
+    kstd,
+    alog,
+    bias,
+    seed,
+    do,
+    dht,
+    metadata,
+    initial,
+    checkpoints,
+    history,
+    parts,
+    beta_parts,
+    alog_parts,
+    bias_parts,
+    dv,
+    dh0,
+    scale: dtypes.float32,
+    lower: dtypes.float32,
+    mode: dtypes.int64,
+    norm: dtypes.int64,
+    has_bias: dtypes.int64,
+    fused_beta: dtypes.int64,
+    inverse_factor: dtypes.float32,
+    padded: dtypes.int64,
+    initial_mode: dtypes.int64,
+):
+    replay = TokenGradientReplay(g.dtype, beta.dtype, beta_parts.dtype)
+    nv = v.shape[1]
+    batch = dht.shape[0]
+    for task in range(get_block_idx(), nv * SCALAR_REPLAY_PARTS, get_block_num()):
+        head = task // SCALAR_REPLAY_PARTS
+        part = task % SCALAR_REPLAY_PARTS
+        value_start = part * SCALAR_REPLAY_ROWS
+        qhead = head // (nv // q.shape[1])
+        replay.clear_parameters()
+        if has_bias:
+            mem_copy(replay.bias, tile_slice(bias, (1, 128), (head, 0)))
+        log_alpha = dtypes.float32(0.0)
+        if mode > 0:
+            log_alpha = alog[head]
+        for sequence in range(batch):
+            record = HEADER_WORDS + (sequence * nv + head) * TASK_WORDS
+            length = dtypes.int64(metadata[record + TASK_LENGTH])
+            compact_start = dtypes.int64(metadata[record + TASK_COMPACT_TOKEN_START])
+            raw_batch, start = dtypes.int64(0), compact_start
+            seed_batch, seed_chunk = dtypes.int64(0), _tnd_chunk_index(
+                compact_start, sequence, 0
+            )
+            if padded:
+                raw_batch, start, seed_batch, seed_chunk = sequence, 0, sequence, 0
+            replay.clear_state()
+            if initial_mode == 1:
+                mem_copy(
+                    replay.state[:SCALAR_REPLAY_ROWS, None],
+                    tile_slice(
+                        initial[sequence, head, None, None],
+                        (SCALAR_REPLAY_ROWS, 128),
+                        (part, 0),
+                    ),
+                )
+            if initial_mode == 2 and length > 0:
+                mem_copy(
+                    replay.state[:SCALAR_REPLAY_ROWS, None],
+                    tile_slice(
+                        seed[seed_batch, head, seed_chunk, None, None],
+                        (SCALAR_REPLAY_ROWS, 128),
+                        (part, 0),
+                    ),
+                )
+            qsource, ksource = (
+                q[raw_batch, qhead, None, None],
+                k[raw_batch, qhead, None, None],
+            )
+            vsource, gsource = (
+                v[raw_batch, head, None, None],
+                g[raw_batch, head, None, None],
+            )
+            bsource, dsource = (
+                beta[raw_batch, head, None, None],
+                do[raw_batch, head, None, None],
+            )
+            qs, ks = (
+                qstd[raw_batch, qhead, None, None],
+                kstd[raw_batch, qhead, None, None],
+            )
+            for chunk in range((length + 63) // 64):
+                count = min(64, length - chunk * 64)
+                row = start + chunk * 64
+                cp = _tnd_chunk_index(compact_start, sequence, chunk)
+                mem_copy(
+                    tile_slice(
+                        checkpoints[0, head, cp, None, None],
+                        (SCALAR_REPLAY_ROWS, 128),
+                        (part, 0),
+                    ),
+                    replay.state[:SCALAR_REPLAY_ROWS, None],
+                )
+                replay.load_chunk(
+                    qsource,
+                    ksource,
+                    vsource,
+                    gsource,
+                    dsource,
+                    bsource,
+                    qs,
+                    ks,
+                    row,
+                    count,
+                    norm,
+                )
+                replay.activate_beta(fused_beta, inverse_factor)
+                for token in range(count):
+                    replay.prepare_token(token, norm, log_alpha, lower, mode)
+                    replay.forward(value_start, token)
+            vec_sync_all()
+            mem_copy(
+                replay.tangent[:SCALAR_REPLAY_ROWS, None],
+                tile_slice(
+                    dht[sequence, head, None, None],
+                    (SCALAR_REPLAY_ROWS, 128),
+                    (part, 0),
+                ),
+            )
+            for reverse_chunk in range((length + 63) // 64):
+                chunk = (length + 63) // 64 - reverse_chunk - 1
+                count = min(64, length - chunk * 64)
+                row = start + chunk * 64
+                cp = _tnd_chunk_index(compact_start, sequence, chunk)
+                mem_copy(
+                    replay.state[:SCALAR_REPLAY_ROWS, None],
+                    tile_slice(
+                        checkpoints[0, head, cp, None, None],
+                        (SCALAR_REPLAY_ROWS, 128),
+                        (part, 0),
+                    ),
+                )
+                replay.load_chunk(
+                    qsource,
+                    ksource,
+                    vsource,
+                    gsource,
+                    dsource,
+                    bsource,
+                    qs,
+                    ks,
+                    row,
+                    count,
+                    norm,
+                )
+                replay.activate_beta(fused_beta, inverse_factor)
+                for token in range(count):
+                    mem_copy(
+                        tile_slice(
+                            history[get_block_idx(), token, None, None],
+                            (SCALAR_REPLAY_ROWS, 128),
+                            (0, 0),
+                        ),
+                        replay.state[:SCALAR_REPLAY_ROWS, None],
+                    )
+                    replay.prepare_token(token, norm, log_alpha, lower, mode)
+                    replay.forward(value_start, token)
+                vec_sync_all()
+                for reverse_token in range(count):
+                    token = count - reverse_token - 1
+                    mem_copy(
+                        replay.state[:SCALAR_REPLAY_ROWS, None],
+                        tile_slice(
+                            history[get_block_idx(), token, None, None],
+                            (SCALAR_REPLAY_ROWS, 128),
+                            (0, 0),
+                        ),
+                    )
+                    replay.prepare_token(token, norm, log_alpha, lower, mode)
+                    replay.reverse_all(
+                        token, value_start, scale, fused_beta, inverse_factor, mode
+                    )
+                    for kind in range(3):
+                        mem_copy(
+                            tile_slice(
+                                parts[part, kind, raw_batch, head, None, None],
+                                (1, 128),
+                                (row + token, 0),
+                            ),
+                            tile_slice(replay.gradients, (1, 128), (kind, 0)),
+                        )
+                    mem_copy(
+                        tile_slice(
+                            dv[raw_batch, head, None, None],
+                            (1, SCALAR_REPLAY_ROWS),
+                            (row + token, part),
+                        ),
+                        replay.value_output[None, :SCALAR_REPLAY_ROWS],
+                    )
+                beta_destination = beta_parts[part, raw_batch, head, None, None]
+                beta_window = beta_destination[
+                    None, None, None, row : row + count, None
+                ]
+                mem_copy(
+                    tile_slice(beta_window, (64, 1), (0, 0))[:count, None],
+                    replay.beta_acc.view(64, 1)[:count, None],
+                )
+            mem_copy(
+                tile_slice(
+                    dh0[sequence, head, None, None],
+                    (SCALAR_REPLAY_ROWS, 128),
+                    (part, 0),
+                ),
+                replay.tangent[:SCALAR_REPLAY_ROWS, None],
+            )
+            if padded:
+                with vf(mode="simd"):
+                    full = create_mask(pattern="all")
+                    vstore_pack(
+                        replay.value_output,
+                        0,
+                        vcast(
+                            vdups(0.0, dtypes.float32, mask=full),
+                            dtypes.bfloat16,
+                            mask=full,
+                        ),
+                        full,
+                        pack_mode=PackMode.B32_TO_B16,
+                    )
+                    vmem_bar("vst_vld")
+                for token in range(length, v.shape[2]):
+                    mem_copy(
+                        tile_slice(
+                            dv[raw_batch, head, None, None],
+                            (1, SCALAR_REPLAY_ROWS),
+                            (token, part),
+                        ),
+                        replay.value_output[None, :SCALAR_REPLAY_ROWS],
+                    )
+        mem_copy(
+            tile_slice(alog_parts[part, None, None], (1, 8), (head, 0)), replay.loss
+        )
+        mem_copy(
+            tile_slice(bias_parts[part, None, None], (1, 128), (head, 0)),
+            replay.bias_gradient,
+        )
+
+
+class TokenReplayReduction(TokenGradientReplay):
+    def __init__(self, gate_dtype, beta_dtype, output_dtype):
+        super().__init__(gate_dtype, beta_dtype, output_dtype)
+        self.output_qk = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((2, 128)))
+        self.partial = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
+
+    @jit
+    def clear_gradient(self, kind: dtypes.int64):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            vstore(
+                self.gradients, kind * 128, vdups(0.0, dtypes.float32, mask=full), full
+            )
+            vstore(
+                self.gradients,
+                kind * 128 + 64,
+                vdups(0.0, dtypes.float32, mask=full),
+                full,
+            )
+            vmem_bar("vst_vld")
+
+    @jit
+    def add_gradient(self, kind: dtypes.int64):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for half in range(2):
+                off = half * 64
+                vstore(
+                    self.gradients,
+                    kind * 128 + off,
+                    vadd(
+                        vload(self.gradients, kind * 128 + off),
+                        vload(self.partial, off),
+                        mask=full,
+                    ),
+                    full,
+                )
+            vmem_bar("vst_vld")
+
+    @jit
+    def finish_query_key(self, norm: Constexpr[bool]):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for kind in range(2):
+                x0, x1 = vload(self.gradients, kind * 128), vload(
+                    self.gradients, kind * 128 + 64
+                )
+                if const_expr(norm):
+                    # Form the projection in estimated raw-input coordinates.
+                    # Split its dot product at BF16 precision, then retain the
+                    # epsilon radial derivative separately from the cancelling
+                    # tangent. Parallel Q/K must not create a rounding gradient.
+                    n0, n1 = vload(self.raw_estimate, kind * 128), vload(
+                        self.raw_estimate, kind * 128 + 64
+                    )
+                    hi0 = vcast(
+                        vcast(x0, dtypes.bfloat16, mask=full), dtypes.float32, mask=full
+                    )
+                    hi1 = vcast(
+                        vcast(x1, dtypes.bfloat16, mask=full), dtypes.float32, mask=full
+                    )
+                    energy = vdup(
+                        vadd(
+                            vreduce_sum(vmul(n0, n0, mask=full), mask=full),
+                            vreduce_sum(vmul(n1, n1, mask=full), mask=full),
+                            mask=full,
+                        ),
+                        mask=full,
+                    )
+                    energy = vmaxs(energy, 1e-30, mask=full)
+                    high = vdup(
+                        vadd(
+                            vreduce_sum(vmul(n0, hi0, mask=full), mask=full),
+                            vreduce_sum(vmul(n1, hi1, mask=full), mask=full),
+                            mask=full,
+                        ),
+                        mask=full,
+                    )
+                    low = vdup(
+                        vadd(
+                            vreduce_sum(
+                                vmul(n0, vsub(x0, hi0, mask=full), mask=full), mask=full
+                            ),
+                            vreduce_sum(
+                                vmul(n1, vsub(x1, hi1, mask=full), mask=full), mask=full
+                            ),
+                            mask=full,
+                        ),
+                        mask=full,
+                    )
+                    high = vdiv(high, energy, mask=full)
+                    low = vdiv(low, energy, mask=full)
+                    tangent0 = vsub(
+                        vsub(x0, vmul(n0, high, mask=full), mask=full),
+                        vmul(n0, low, mask=full),
+                        mask=full,
+                    )
+                    tangent1 = vsub(
+                        vsub(x1, vmul(n1, high, mask=full), mask=full),
+                        vmul(n1, low, mask=full),
+                        mask=full,
+                    )
+                    inv = vload_broadcast(self.seed, kind * 64)
+                    radial = vmuls(
+                        vmul(
+                            vmul(inv, inv, mask=full),
+                            vadd(high, low, mask=full),
+                            mask=full,
+                        ),
+                        1e-6,
+                        mask=full,
+                    )
+                    x0 = vmul(
+                        vadd(tangent0, vmul(n0, radial, mask=full), mask=full),
+                        inv,
+                        mask=full,
+                    )
+                    x1 = vmul(
+                        vadd(tangent1, vmul(n1, radial, mask=full), mask=full),
+                        inv,
+                        mask=full,
+                    )
+                vstore_pack(
+                    self.output_qk,
+                    kind * 128,
+                    vcast(x0, dtypes.bfloat16, mask=full),
+                    full,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+                vstore_pack(
+                    self.output_qk,
+                    kind * 128 + 64,
+                    vcast(x1, dtypes.bfloat16, mask=full),
+                    full,
+                    pack_mode=PackMode.B32_TO_B16,
+                )
+            vmem_bar("vst_vld")
+
+    @jit
+    def finish_gate(self):
+        with vf(mode="simd"):
+            full = create_mask(pattern="all")
+            for half in range(2):
+                off = half * 64
+                x = vload(self.gradients, 256 + off)
+                if const_expr(self.g.dtype == dtypes.float32):
+                    vstore(self.g, off, x, full)
+                else:
+                    vstore_pack(
+                        self.g,
+                        off,
+                        vcast(x, dtypes.bfloat16, mask=full),
+                        full,
+                        pack_mode=PackMode.B32_TO_B16,
+                    )
+            vmem_bar("vst_vld")
+
+    @jit
+    def add_beta(self, local_row: dtypes.int64, first: Constexpr[bool]):
+        with vf(mode="simd"):
+            one, _ = update_mask(1, elem_bits=32)
+            x = vload(self.partial, 0)
+            if const_expr(not first):
+                x = vadd(x, vload_broadcast(self.beta_acc, local_row), mask=one)
+            vstore_first(self.beta_acc, local_row, x)
+            vmem_bar("vst_vld")
+
+
+@kernel
+def _reduce_full_token_gradient_replay(
+    q,
+    k,
+    v,
+    g,
+    beta,
+    qstd,
+    kstd,
+    alog,
+    bias,
+    do,
+    metadata,
+    parts,
+    beta_parts,
+    alog_parts,
+    bias_parts,
+    dq,
+    dk,
+    dg,
+    dbeta,
+    dA,
+    dBias,
+    lower: dtypes.float32,
+    mode: dtypes.int64,
+    norm: dtypes.int64,
+    has_bias: dtypes.int64,
+    padded: dtypes.int64,
+):
+    reduce = TokenReplayReduction(g.dtype, beta.dtype, dbeta.dtype)
+    nv, nq = v.shape[1], q.shape[1]
+    batch = (metadata.shape[0] - HEADER_WORDS) // TASK_WORDS // nv
+    groups = nv // nq
+    for qhead in range(get_block_idx(), nq, get_block_num()):
+        for sequence in range(batch):
+            record = HEADER_WORDS + (sequence * nv + qhead * groups) * TASK_WORDS
+            length = dtypes.int64(metadata[record + TASK_LENGTH])
+            raw_batch, start = dtypes.int64(0), dtypes.int64(
+                metadata[record + TASK_COMPACT_TOKEN_START]
+            )
+            if padded:
+                raw_batch, start = sequence, 0
+            stop = length
+            if padded:
+                stop = q.shape[2]
+            for token in range(stop):
+                row = start + token
+                reduce.clear_gradient(0)
+                reduce.clear_gradient(1)
+                if token < length:
+                    for group in range(groups):
+                        head = qhead * groups + group
+                        for part in range(SCALAR_REPLAY_PARTS):
+                            for kind in range(2):
+                                mem_copy(
+                                    reduce.partial,
+                                    tile_slice(
+                                        parts[part, kind, raw_batch, head, None, None],
+                                        (1, 128),
+                                        (row, 0),
+                                    ),
+                                )
+                                reduce.add_gradient(kind)
+                    if norm:
+                        head = qhead * groups
+                        reduce.load_chunk(
+                            q[raw_batch, qhead, None, None],
+                            k[raw_batch, qhead, None, None],
+                            v[raw_batch, head, None, None],
+                            g[raw_batch, head, None, None],
+                            do[raw_batch, head, None, None],
+                            beta[raw_batch, head, None, None],
+                            qstd[raw_batch, qhead, None, None],
+                            kstd[raw_batch, qhead, None, None],
+                            row,
+                            1,
+                            norm,
+                        )
+                        reduce.prepare_token(0, norm, 0.0, lower, mode)
+                        reduce.finish_query_key(True)
+                    else:
+                        reduce.finish_query_key(False)
+                else:
+                    reduce.finish_query_key(False)
+                mem_copy(
+                    tile_slice(dq[raw_batch, qhead, None, None], (1, 128), (row, 0)),
+                    tile_slice(reduce.output_qk, (1, 128), (0, 0)),
+                )
+                mem_copy(
+                    tile_slice(dk[raw_batch, qhead, None, None], (1, 128), (row, 0)),
+                    tile_slice(reduce.output_qk, (1, 128), (1, 0)),
+                )
+    for head in range(get_block_idx(), nv, get_block_num()):
+        if mode > 0:
+            reduce.clear_parameters()
+            for part in range(SCALAR_REPLAY_PARTS):
+                mem_copy(
+                    tile_slice(reduce.partial, (1, 8), (0, 0)),
+                    tile_slice(alog_parts[part, None, None], (1, 8), (head, 0)),
+                )
+                with vf(mode="simd"):
+                    mask, _ = update_mask(8, elem_bits=32)
+                    vstore(
+                        reduce.loss,
+                        0,
+                        vadd(
+                            vload(reduce.loss, 0), vload(reduce.partial, 0), mask=mask
+                        ),
+                        mask,
+                    )
+                    vmem_bar("vst_vld")
+                if has_bias:
+                    mem_copy(
+                        reduce.partial,
+                        tile_slice(bias_parts[part, None, None], (1, 128), (head, 0)),
+                    )
+                    with vf(mode="simd"):
+                        full = create_mask(pattern="all")
+                        for half in range(2):
+                            off = half * 64
+                            vstore(
+                                reduce.bias_gradient,
+                                off,
+                                vadd(
+                                    vload(reduce.bias_gradient, off),
+                                    vload(reduce.partial, off),
+                                    mask=full,
+                                ),
+                                full,
+                            )
+                        vmem_bar("vst_vld")
+            mem_copy(tile_slice(dA, (1, 8), (head, 0)), reduce.loss)
+            if has_bias:
+                mem_copy(tile_slice(dBias, (1, 128), (head, 0)), reduce.bias_gradient)
+        for sequence in range(batch):
+            record = HEADER_WORDS + (sequence * nv + head) * TASK_WORDS
+            length = dtypes.int64(metadata[record + TASK_LENGTH])
+            raw_batch, start = dtypes.int64(0), dtypes.int64(
+                metadata[record + TASK_COMPACT_TOKEN_START]
+            )
+            if padded:
+                raw_batch, start = sequence, 0
+            stop = length
+            if padded:
+                stop = v.shape[2]
+            for chunk in range((stop + 63) // 64):
+                count = min(64, stop - chunk * 64)
+                for token in range(count):
+                    relative_row = chunk * 64 + token
+                    row = start + relative_row
+                    reduce.clear_gradient(2)
+                    with vf(mode="simd"):
+                        one, _ = update_mask(1, elem_bits=32)
+                        vstore_first(
+                            reduce.beta_acc, token, vdups(0.0, dtypes.float32, mask=one)
+                        )
+                        vmem_bar("vst_vld")
+                    if relative_row < length:
+                        for part in range(SCALAR_REPLAY_PARTS):
+                            mem_copy(
+                                reduce.partial,
+                                tile_slice(
+                                    parts[part, 2, raw_batch, head, None, None],
+                                    (1, 128),
+                                    (row, 0),
+                                ),
+                            )
+                            reduce.add_gradient(2)
+                            mem_copy(
+                                tile_slice(reduce.partial, (1, 1), (0, 0)),
+                                tile_slice(
+                                    beta_parts[part, raw_batch, head, None, None],
+                                    (1, 1),
+                                    (row, 0),
+                                ),
+                            )
+                            reduce.add_beta(token, False)
+                    reduce.finish_gate()
+                    mem_copy(
+                        tile_slice(dg[raw_batch, head, None, None], (1, 128), (row, 0)),
+                        tile_slice(reduce.g, (1, 128), (0, 0)),
+                    )
+                reduce.cast_beta()
+                destination = dbeta[raw_batch, head, None, None]
+                first = start + chunk * 64
+                window = destination[None, None, first : first + count, None]
+                mem_copy(
+                    tile_slice(window, (64, 1), (0, 0))[:count, None],
+                    reduce.beta_out[:count, None],
+                )
+
+
+@host
+def _run_scalar_gradient_replay(
+    q,
+    k,
+    v,
+    g,
+    beta,
+    qstd,
+    kstd,
+    alog,
+    bias,
+    seed,
+    do,
+    dht,
+    metadata,
+    initial,
+    checkpoints,
+    history,
+    parts,
+    beta_parts,
+    alog_parts,
+    bias_parts,
+    dv,
+    dh0,
+    dq,
+    dk,
+    dg,
+    dbeta,
+    dA,
+    dBias,
+    scale: float,
+    lower: float,
+    mode: int,
+    norm: int,
+    has_bias: int,
+    fused_beta: int,
+    inverse_factor: float,
+    padded: int,
+    initial_mode: int,
+    cores: int,
+    reduction_cores: int,
+):
+    _full_token_gradient_replay[cores](
+        q,
+        k,
+        v,
+        g,
+        beta,
+        qstd,
+        kstd,
+        alog,
+        bias,
+        seed,
+        do,
+        dht,
+        metadata,
+        initial,
+        checkpoints,
+        history,
+        parts,
+        beta_parts,
+        alog_parts,
+        bias_parts,
+        dv,
+        dh0,
+        scale,
+        lower,
+        mode,
+        norm,
+        has_bias,
+        fused_beta,
+        inverse_factor,
+        padded,
+        initial_mode,
+    )
+    _reduce_full_token_gradient_replay[reduction_cores](
+        q,
+        k,
+        v,
+        g,
+        beta,
+        qstd,
+        kstd,
+        alog,
+        bias,
+        do,
+        metadata,
+        parts,
+        beta_parts,
+        alog_parts,
+        bias_parts,
+        dq,
+        dk,
+        dg,
+        dbeta,
+        dA,
+        dBias,
+        lower,
+        mode,
+        norm,
+        has_bias,
+        padded,
+    )
+
+
+def _scalar_replay_compile_request(gate_fp32=False, beta_fp32=True, output_fp32=False):
+    dim, spec = cannbotdsl.Dim, cannbotdsl.TensorSpec
+    p, length, nq, nv, batch, seed_p, seed_c, cp, meta, cores = (
+        dim("RP"),
+        dim("RL", min=0),
+        dim("RNQ"),
+        dim("RNV"),
+        dim("RB"),
+        dim("RSP"),
+        dim("RSC", min=0),
+        dim("RCP"),
+        dim("RMETA", min=8),
+        dim("RCORES", min=1, max=64),
+    )
+    bf, fp = dtypes.bfloat16, dtypes.float32
+
+    def rows(dtype, heads=nv, width=128):
+        return spec((p, heads, length, width), dtype)
+
+    tensors = (
+        rows(bf, nq),
+        rows(bf, nq),
+        rows(bf),
+        rows(fp if gate_fp32 else bf),
+        rows(fp if beta_fp32 else bf, width=1),
+        rows(fp, nq, 1),
+        rows(fp, nq, 1),
+        spec((nv,), fp),
+        spec((nv, 128), fp),
+        spec((seed_p, nv, seed_c, 128, 128), fp),
+        rows(bf),
+        spec((batch, nv, 128, 128), fp),
+        spec((meta,), dtypes.int32),
+        spec((batch, nv, 128, 128), fp),
+        spec((1, nv, cp, 128, 128), fp),
+        spec((cores, 64, SCALAR_REPLAY_ROWS, 128), fp),
+        spec((SCALAR_REPLAY_PARTS, 3, p, nv, length, 128), fp),
+        spec((SCALAR_REPLAY_PARTS, p, nv, length, 1), fp),
+        spec((SCALAR_REPLAY_PARTS, nv, 8), fp),
+        spec((SCALAR_REPLAY_PARTS, nv, 128), fp),
+        rows(bf),
+        spec((batch, nv, 128, 128), fp),
+        rows(bf, nq),
+        rows(bf, nq),
+        rows(fp if gate_fp32 else bf),
+        rows(fp if output_fp32 else bf, width=1),
+        spec((nv, 8), fp),
+        spec((nv, 128), fp),
+    )
+    # Public/cache views retain their original physical layouts and strides.
+    tensors = tuple(
+        (
+            spec(
+                t.shape,
+                t.dtype,
+                stride=tuple(dim(f"RT{i}S{a}", min=0) for a in range(len(t.shape) - 1))
+                + (1,),
+            )
+            if i in (0, 1, 2, 3, 4, 5, 6, 9, 10, 16, 17, 20, 21, 22, 23, 24, 25)
+            else t
+        )
+        for i, t in enumerate(tensors)
+    )
+    types = (
+        dtypes.float32,
+        dtypes.float32,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.float32,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.int64,
+        dtypes.int64,
+    )
+    return tensors, types
+
+
+_SCALAR_REPLAY_PROGRAMS = {}
+
+
+def _scalar_replay_variants():
+    for gate_fp32 in (False, True):
+        for beta_fp32, output_fp32 in ((False, False), (True, False), (True, True)):
+            yield gate_fp32, beta_fp32, output_fp32
+
+
+def _launch_scalar_replay(device, arguments, scalars, cores, reduction_cores):
+    flags = (
+        arguments[3].dtype == torch.float32,
+        arguments[4].dtype == torch.float32,
+        arguments[25].dtype == torch.float32,
+    )
+    key = (cannbotdsl.compile, str(device), *flags)
+    with torch.npu.device(device), _BACKWARD_PROGRAM_LOCK:
+        entry = _SCALAR_REPLAY_PROGRAMS.get(key)
+        if entry is None:
+            specs, types = _scalar_replay_compile_request(*flags)
+            program = cannbotdsl.compile(_run_scalar_gradient_replay, *specs, *types)
+            entry = _BackwardProgramEntry(
+                None, _cache_backward_program_abi(program), []
+            )
+            _SCALAR_REPLAY_PROGRAMS[key] = entry
+        stream = torch.npu.current_stream(device)
+        for tensor in arguments:
+            tensor.record_stream(stream)
+        event = torch.npu.Event()
+        lease = _BackwardWorkspaceLease(
+            event, device, arguments, stream, event_recorded=False
+        )
+        _BACKWARD_WORKSPACE_LEASES[id(lease)] = lease
+        try:
+            entry.program(*arguments, *scalars, cores, reduction_cores)
+            event.record(stream)
+            lease.event_recorded = True
+            entry.pending_events.append(event)
+            entry.pending_events[:] = [e for e in entry.pending_events if not e.query()]
+            _queue_backward_workspace_retirement(lease)
+        except Exception:
+            try:
+                stream.synchronize()
+            except Exception as error:
+                lease.error = error
+                entry.pending_events.append(stream)
+                raise
+            _release_backward_workspace_lease(lease)
+            raise
+
+
+def _precision_token_backward(
+    q,
+    k,
+    v,
+    g,
+    beta,
+    do,
+    dht,
+    chunk_states,
+    qr,
+    kr,
+    activated_beta,
+    alog,
+    bias,
+    metadata,
+    initial_state,
+    scale,
+    lower,
+    norm,
+    gate,
+    fused_beta,
+    negative,
+    layout,
+    saved,
+    core_num,
+):
+    dht = dht.contiguous()
+    if initial_state is not None:
+        initial_state = initial_state.contiguous()
+    original_qk = _PRECISION_ORIGINAL_QK.get()
+    raw_norm = bool(norm and original_qk is not None)
+    if raw_norm:
+        q, k = (value.contiguous() for value in original_qk)
+
+    def canonical(tensor, scalar=False):
+        if scalar:
+            tensor = tensor.unsqueeze(-1)
+        if tensor.ndim == 3:
+            return tensor.unsqueeze(0).transpose(1, 2)
+        return tensor.transpose(1, 2) if layout == "BSND" else tensor
+
+    qc, kc, vc, gc, dc = (canonical(x) for x in (q, k, v, g, do))
+    p, nv, length, _ = vc.shape
+    batch = dht.shape[0]
+    placeholder = lambda shape: torch.empty(shape, device=q.device, dtype=torch.float32)
+    if norm:
+        qs, ks = (
+            canonical(_forward_token_view(x, layout), scalar=True) for x in (qr, kr)
+        )
+    else:
+        qs, ks = placeholder((*qc.shape[:-1], 1)), placeholder((*kc.shape[:-1], 1))
+    bc = canonical(beta, scalar=True)
+    ac = alog if gate else placeholder((nv,))
+    biasc = bias if gate and bias is not None else placeholder((nv, 128))
+    if saved:
+        seed = (
+            chunk_states.unsqueeze(0).transpose(1, 2)
+            if layout == "TND"
+            else chunk_states
+        )
+    else:
+        seed = placeholder((1, nv, 1, 128, 128))
+    initial_mode = 1 if initial_state is not None else 2 if saved else 0
+    initial = initial_state if initial_state is not None else dht
+    cp = (p * length + 63) // 64 + batch
+    checkpoints = placeholder((1, nv, cp, 128, 128))
+    cores = min(2 * core_num, nv * SCALAR_REPLAY_PARTS)
+    history = placeholder((cores, 64, SCALAR_REPLAY_ROWS, 128))
+    parts = placeholder((SCALAR_REPLAY_PARTS, 3, p, nv, length, 128))
+    bparts = placeholder((SCALAR_REPLAY_PARTS, p, nv, length, 1))
+    aparts = placeholder((SCALAR_REPLAY_PARTS, nv, 8))
+    biasparts = placeholder((SCALAR_REPLAY_PARTS, nv, 128))
+    dq, dk, dv, dg, db = (torch.empty_like(x) for x in (q, k, v, g, beta))
+    dh = torch.empty_like(dht)
+    da = placeholder((nv, 8))
+    dbias = placeholder((nv, 128))
+    arguments = (
+        qc,
+        kc,
+        vc,
+        gc,
+        bc,
+        qs,
+        ks,
+        ac,
+        biasc,
+        seed,
+        dc,
+        dht,
+        metadata,
+        initial,
+        checkpoints,
+        history,
+        parts,
+        bparts,
+        aparts,
+        biasparts,
+        canonical(dv),
+        dh,
+        canonical(dq),
+        canonical(dk),
+        canonical(dg),
+        canonical(db, scalar=True),
+        da,
+        dbias,
+    )
+    scalars = (
+        float(scale),
+        0.0 if lower is None else float(lower),
+        (2 if lower is None else 1) if gate else 0,
+        2 if raw_norm else int(norm),
+        int(gate and bias is not None),
+        int(fused_beta),
+        0.5 if negative else 1.0,
+        int(layout != "TND"),
+        initial_mode,
+    )
+    _launch_scalar_replay(q.device, arguments, scalars, cores, min(core_num, nv))
+    return (
+        dq,
+        dk,
+        dv,
+        dh,
+        dg,
+        db,
+        da[:, 0] if gate else None,
+        dbias if gate and bias is not None else None,
+    )
+
+
+def _clear_scalar_replay_programs():
+    with _BACKWARD_PROGRAM_LOCK:
+        for entry in _SCALAR_REPLAY_PROGRAMS.values():
+            _close_backward_program(entry)
+        _SCALAR_REPLAY_PROGRAMS.clear()
+
+
+atexit.register(_clear_scalar_replay_programs)
+
+
+def _use_precision_token_replay(query, values, metadata, layout, negative, cores):
+    """Choose from dimensions/flags only; the common 96-head path stays Cube."""
+    if not isinstance(query, torch.Tensor) or query.device.type not in {
+        "npu",
+        "privateuseone",
+    }:
+        return False
+    heads = values.shape[2] if layout == "BSND" else values.shape[1]
+    if heads > cores:
+        return False
+    chunks = _metadata.metadata_host_info(metadata).header[HEADER_CHUNK_COUNT]
+    return chunks * heads <= 512 or negative
+
 @torch.no_grad()
 def flash_kda_grad_npu(
     q: torch.Tensor,
@@ -12855,6 +17853,14 @@ def flash_kda_grad_npu(
     int32 [B] ``seqused``. metadata is a required int32 snapshot built by
     flash_kda_grad_metadata; any explicit lengths must agree with it.
     Both ``do`` and ``dht`` must be tensors; pass zeros for an absent gradient.
+    Small workloads (at most 512 chunk/head tiles and a head count no
+    larger than the core count), and low-head-count negative-eigenvalue
+    workloads, use an FP32 token recurrence. It reconstructs normalized
+    BF16 inputs using existing inverse norms and replays every derivative
+    without consuming ill-conditioned forward intermediates. One FP32 state
+    checkpoint per chunk bounds workspace, and compensation preserves tiny
+    normalization and sigmoid derivatives. Larger workloads retain the
+    persistent/staged Cube kernel.
     """
     if scale is not None:
         try:
@@ -12896,6 +17902,21 @@ def flash_kda_grad_npu(
         disable_recompute,
         initial_state,
     )
+    # Small head counts cannot amortize Cube packing, and BF16 forward
+    # intermediates are ill-conditioned at beta=2 / near-zero decay. Replay
+    # these workloads from the existing input/norm/initial-state contract.
+    precision_cores = _device_block_num(q)
+    if _use_precision_token_replay(
+        q, v, metadata, layout, allow_neg_eigval, precision_cores
+    ):
+        return _precision_token_backward(
+            q, k, v, g, beta, do, dht, chunk_states, q_rtsd, k_rstd,
+            beta_sigmoid, A_log, dt_bias, metadata, initial_state,
+            q.shape[-1] ** -0.5 if scale is None else scale, lower_bound,
+            use_qk_l2norm_in_kernel, use_gate_in_kernel,
+            use_beta_sigmoid_in_kernel, allow_neg_eigval, layout,
+            disable_recompute, precision_cores,
+        )
     Aqk = _forward_matrix_view(Aqk, v, layout)
     Akk = _forward_matrix_view(Akk, v, layout)
     if use_beta_sigmoid_in_kernel:
@@ -12914,7 +17935,7 @@ def flash_kda_grad_npu(
         )
     scale = q.shape[-1] ** -0.5 if scale is None else float(scale)
     _reap_backward_workspaces()
-    core_num = _device_block_num(q)
+    core_num = precision_cores
     selected_template = _select_backward_template(q, v, layout, metadata, core_num)
     staged = selected_template == "staged"
     # All local causal contractions use direct gate differences. This legacy
@@ -13099,42 +18120,58 @@ def flash_kda_grad_from_forward(
     chunk_states = (
         chunk_states_fp32 if chunk_states_fp32 is not None else saved_chunk_states
     )
+    original_qk = (q, k)
     if use_qk_l2norm_in_kernel:
         q = _forward_qk_to_input_layout(q_norm, q, layout)
         k = _forward_qk_to_input_layout(k_norm, k, layout)
-    return flash_kda_grad_npu(
-        q,
-        k,
-        v,
-        g,
-        beta,
-        do,
-        dht,
-        Aqk,
-        Akk,
-        metadata,
-        initial_state=initial_state,
-        chunk_states=chunk_states,
-        w=w,
-        u=u,
-        v_new=v_new,
-        qg=qg,
-        kg=kg,
-        g_cumsum=g_cumsum,
-        q_rtsd=q_rtsd,
-        k_rstd=k_rstd,
-        beta_sigmoid=beta_activated,
-        A_log=A_log,
-        dt_bias=dt_bias,
-        scale=scale,
-        use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel,
-        use_gate_in_kernel=use_gate_in_kernel,
-        use_beta_sigmoid_in_kernel=use_beta_sigmoid_in_kernel,
-        allow_neg_eigval=allow_neg_eigval,
-        lower_bound=lower_bound,
-        layout=layout,
-        disable_recompute=disable_recompute,
-    )
+    if not (
+        use_qk_l2norm_in_kernel
+        and all(isinstance(value, torch.Tensor) for value in original_qk)
+        and original_qk[0].dtype == torch.bfloat16
+        and original_qk[1].dtype == torch.bfloat16
+        and original_qk[0].device == q.device
+        and original_qk[1].device == k.device
+    ):
+        original_qk = None
+    # Scope original inputs to this wrapper call. The public low-level ABI
+    # continues to accept normalized caches and existing inverse norms.
+    token = _PRECISION_ORIGINAL_QK.set(original_qk)
+    try:
+        return flash_kda_grad_npu(
+            q,
+            k,
+            v,
+            g,
+            beta,
+            do,
+            dht,
+            Aqk,
+            Akk,
+            metadata,
+            initial_state=initial_state,
+            chunk_states=chunk_states,
+            w=w,
+            u=u,
+            v_new=v_new,
+            qg=qg,
+            kg=kg,
+            g_cumsum=g_cumsum,
+            q_rtsd=q_rtsd,
+            k_rstd=k_rstd,
+            beta_sigmoid=beta_activated,
+            A_log=A_log,
+            dt_bias=dt_bias,
+            scale=scale,
+            use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel,
+            use_gate_in_kernel=use_gate_in_kernel,
+            use_beta_sigmoid_in_kernel=use_beta_sigmoid_in_kernel,
+            allow_neg_eigval=allow_neg_eigval,
+            lower_bound=lower_bound,
+            layout=layout,
+            disable_recompute=disable_recompute,
+        )
+    finally:
+        _PRECISION_ORIGINAL_QK.reset(token)
 
 
 from cannbotdsl import aot  # noqa: E402 - Keep the existing module initialization order.
@@ -13153,6 +18190,14 @@ def export_flash_kda_grad():
         for entry in entries:
             _close_backward_program(entry)
     _export_recompute_programs(shard)
+    # Precision replay has independent gate, activated-beta and output dtypes.
+    # Keep one shared shard numbering space with the 72 main providers.
+    for index, variant in enumerate(_scalar_replay_variants(), start=72):
+        if index % shard[1] == shard[0]:
+            specs, scalars = _scalar_replay_compile_request(*variant)
+            program = cannbotdsl.compile(_run_scalar_gradient_replay, *specs, *scalars)
+            program.close()
+
 
 
 __all__ = ["flash_kda_grad_npu", "flash_kda_grad_from_forward"]

@@ -50,7 +50,7 @@ $$
 
 重算实现位于反向目录的 [flash_kda_grad_recompute.py](flash_kda_grad_recompute.py)，不调用或导入前向实现。以 STC 的 FP32 参考计算及 `cross_check L2` 为精度标准：原始 g、beta 和已保存的 beta 激活缓存保留输入精度；`W/U` 的乘法输入和 FP32 递推状态使用 BF16 主值、残差两组 Cube 乘积补偿，最终存储的 token 缓存仍为 BF16。复用已保留的 `Akk`、归一化 Q/K 和 beta 激活缓存；padded 布局的无效 token 缓存统一清零。
 
-两种反向调度共用分阶段重建：先按 chunk 分核计算 `qg/kg/g_cumsum/W/U`，全核同步并回收片上资源后，按 value 维分片递推 `chunk_states/v_new`。先读取已舍入的 BF16 U，再用 FP32 减去补偿后的 `W @ H`，将 `v_new` 舍入到 BF16，并以 FP32 乘法、加法更新状态。复用已有 metadata 和 `_staged_chunk_start` 等分核接口；重建结束后全核同步，再进入原有 persistent 或 staged backward。整个过程仍只下发一个计算 kernel。
+两种反向调度共用分阶段重建：先按 chunk 分核计算 `qg/kg/g_cumsum/W/U`，全核同步并回收片上资源后，按 value 维分片递推 `chunk_states/v_new`。先读取已舍入的 BF16 U，再用 FP32 减去补偿后的 `W @ H`，将 `v_new` 舍入到 BF16，并以 FP32 乘法、加法更新状态。复用已有 metadata 和 `_staged_chunk_start` 等分核接口；重建结束后全核同步，再进入原有 persistent 或 staged backward。
 
 带尾块的重算调用使用 staged backward，使重建和反向阶段之间的通道获取、释放路径保持确定；保存缓存模式和无尾块的 persistent 重算调度不受影响。
 

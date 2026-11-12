@@ -17,14 +17,19 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import importlib
+import importlib.metadata
+import json
 import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 try:
@@ -199,7 +204,376 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=PROJECT / ".build",
         help="root for intermediate artifacts, separated by selection",
     )
+    parser.add_argument(
+        "--jobs",
+        type=compile_jobs,
+        default="auto",
+        help="KDAG-only build processes: auto (resource-limited), or a positive integer; 1 keeps serial export",
+    )
+    parser.add_argument("--_flash-kda-worker", type=Path, help=argparse.SUPPRESS)
     return parser.parse_args(argv)
+
+
+def compile_jobs(value: str) -> int | str:
+    if value == "auto":
+        return value
+    try:
+        count = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            "jobs must be auto or a positive integer"
+        ) from error
+    if count < 1:
+        raise argparse.ArgumentTypeError("jobs must be auto or a positive integer")
+    return count
+
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def _cgroup_directories(controller: str) -> set[Path]:
+    """Probe v1/v2 membership and ancestors, including namespace-mounted roots."""
+    root = Path("/sys/fs/cgroup")
+    bases = [root, root / controller]
+    if controller == "cpu":
+        bases.append(root / "cpu,cpuacct")
+    result = set(bases)
+    for line in _read_text(Path("/proc/self/cgroup")).splitlines():
+        _, names, relative = line.split(":", 2)
+        if names and controller not in names.split(","):
+            continue
+        for base in bases:
+            current = base.joinpath(
+                *(part for part in Path(relative).parts if part not in ("/", ".", ".."))
+            )
+            while current != base:
+                result.add(current)
+                current = current.parent
+    return result
+
+
+def native_build_resources() -> tuple[int, int | None]:
+    """Bound CPU by affinity/quota and memory by host availability/cgroup headroom."""
+    cpus = os.cpu_count() or 1
+    try:
+        cpus = min(cpus, len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        pass
+    for directory in _cgroup_directories("cpu"):
+        limits = _read_text(directory / "cpu.max").split()
+        if not limits:
+            limits = [
+                _read_text(directory / "cpu.cfs_quota_us"),
+                _read_text(directory / "cpu.cfs_period_us"),
+            ]
+        try:
+            quota, period = map(int, limits)
+            if quota > 0 and period > 0:
+                cpus = min(cpus, max(1, quota // period))
+        except ValueError:
+            pass
+    available = None
+    for line in _read_text(Path("/proc/meminfo")).splitlines():
+        if line.startswith("MemAvailable:"):
+            available = int(line.split()[1]) * 1024
+    for directory in _cgroup_directories("memory"):
+        for limit_name, usage_name in [
+            ("memory.max", "memory.current"),
+            ("memory.limit_in_bytes", "memory.usage_in_bytes"),
+        ]:
+            try:
+                limit = int(_read_text(directory / limit_name))
+                used = int(_read_text(directory / usage_name))
+            except ValueError:
+                continue
+            headroom = max(0, limit - used)
+            available = headroom if available is None else min(available, headroom)
+    return max(1, cpus), available
+
+
+def native_compile_jobs(requested: int | str) -> int:
+    cpus, memory = native_build_resources()
+    # Leave room for compiler subprocesses and other users. Unknown memory is
+    # deliberately conservative; --jobs 1 always retains the original route.
+    memory_jobs = (
+        max(1, (memory - 2 * 1024**3) // (4 * 1024**3)) if memory is not None else 1
+    )
+    resource_limit = min(32, cpus, memory_jobs)
+    count = (
+        min(resource_limit, max(1, cpus // 4))
+        if requested == "auto"
+        else min(resource_limit, requested)
+    )
+    print(
+        f"KDAG compile processes: {count} (requested={requested}, available CPUs={cpus}, memory limit={memory_jobs})",
+        flush=True,
+    )
+    return count
+
+
+def flash_kda_compile_schedule(sources: Path, jobs: int) -> list[list[int]]:
+    """LPT scheduling over the existing 72 shards, covering all 78 Providers."""
+    source = sources / "flash_kda_grad.py"
+    node = next(
+        n
+        for n in ast.parse(source.read_text()).body
+        if isinstance(n, ast.FunctionDef) and n.name == "_backward_variants"
+    )
+    namespace = {}
+    exec(
+        compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"),
+        namespace,
+    )
+    variants = list(namespace["_backward_variants"]())
+    if len(variants) != 36:
+        raise ValueError(
+            "KDAG Native schedule requires the 36 saved/36 recompute export contract"
+        )
+    weights = []
+    for index, variant in enumerate(variants + variants):
+        _, full, masked, _, staged, _, cube_causal = variant
+        cost = 4 if full and masked else 2 if masked else 1
+        # Mixed Cube-causal lowering is substantially heavier. Without this
+        # distinction, two workers receive opposite halves of each pair and
+        # all expensive Cube-causal variants can accumulate on one worker.
+        if full and masked and cube_causal:
+            cost *= 2
+        if index >= 36:
+            cost *= 2
+        if staged:
+            cost += 1
+        # With shard count 72, shards 0-5 also export parameter replay 72-77.
+        weights.append(cost + (2 if index < 6 else 0))
+    schedule, loads = [[] for _ in range(jobs)], [0] * jobs
+    for index in sorted(range(72), key=lambda i: (-weights[i], i)):
+        worker = min(range(jobs), key=lambda i: (loads[i], i))
+        schedule[worker].append(index)
+        loads[worker] += weights[index]
+    return schedule
+
+
+def run_flash_kda_worker(job_file: Path) -> int:
+    job = json.loads(job_file.read_text())
+    configure_intermediate_environment(Path(job["work"]))
+    os.environ["CANNBOTDSL_CACHE_DIR"] = job["cache"]
+    import torch
+
+    torch.set_num_threads(1)
+    from cannbotdsl.aot import build
+
+    records = []
+    for shard in job["shards"]:
+        os.environ["CANNBOTDSL_FLASH_KDA_GRAD_EXPORT_SHARD"] = f"{shard}/72"
+        started = time.monotonic()
+        build(
+            collectors=Path(job["sources"]),
+            operators=["flash_kda_grad"],
+            target=job["target"],
+            output=Path(job["output"]) / str(shard),
+        )
+        records.append(dict(shard=shard, seconds=time.monotonic() - started))
+        job_file.with_suffix(".result.json").write_text(json.dumps(records, indent=2))
+        print(f"Completed KDAG Native shard {shard}/72", flush=True)
+    return 0
+
+
+def merge_flash_kda_native(parts: list[Path], output: Path) -> Path:
+    """Verify every shard, then regenerate the SDK's standard package manifests."""
+    header, index, files, sources = None, {}, {}, []
+    requests = 0
+    operator_path = "operators/flash_kda_grad/operator.json"
+    for part in parts:
+        manifest = json.loads((part / "manifest.json").read_text())
+        current = {k: v for k, v in manifest.items() if k != "files"}
+        if header is None:
+            header = current
+        if current != header or current["index"] != "index.json":
+            raise ValueError("Incompatible KDAG Native shard manifest")
+        if not {"index.json", operator_path} <= manifest["files"].keys():
+            raise ValueError("Unlisted KDAG Native package inventory")
+        for relative, digest in manifest["files"].items():
+            path = Path(relative)
+            if path.is_absolute() or ".." in path.parts:
+                raise ValueError("Invalid KDAG Native artifact path")
+            artifact = part / path
+            if hashlib.sha256(artifact.read_bytes()).hexdigest() != digest:
+                raise ValueError(f"Corrupted KDAG Native artifact: {artifact}")
+            if relative not in ("index.json", operator_path):
+                if relative in files:
+                    raise ValueError(f"Duplicate KDAG Native artifact: {relative}")
+                files[relative] = artifact
+        shard_index = json.loads((part / "index.json").read_text())
+        task = json.loads((part / operator_path).read_text())
+        if (
+            task["name"] != "flash_kda_grad"
+            or task["variants"] != shard_index
+            or set(task["artifacts"]) != set(shard_index)
+            or task["requests"] != len(shard_index)
+        ):
+            raise ValueError("Inconsistent KDAG Native shard inventory")
+        for key, entry in shard_index.items():
+            if key in index:
+                raise ValueError(f"Duplicate KDAG Provider: {key}")
+            if entry["descriptor"] not in manifest["files"]:
+                raise ValueError("Unlisted KDAG Native Provider descriptor")
+            descriptor = json.loads((part / entry["descriptor"]).read_text())
+            if (
+                descriptor["binary_key"] != key
+                or descriptor["target"] != header["target"]
+            ):
+                raise ValueError("Inconsistent KDAG Native Provider identity")
+            for relative in (
+                entry["descriptor"],
+                descriptor["binary"],
+                descriptor["sidecar"],
+            ):
+                if relative not in manifest["files"]:
+                    raise ValueError("Unlisted KDAG Native Provider artifact")
+            index[key] = entry
+        requests += task["requests"]
+        for source in task["sources"]:
+            if source not in sources:
+                sources.append(source)
+    if requests != 78 or len(index) != 78:
+        raise ValueError(
+            f"Incomplete KDAG Native export: requests={requests}, providers={len(index)}; expected 78"
+        )
+    output.mkdir()
+    for relative, source in files.items():
+        destination = output / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+    index = dict(sorted(index.items()))
+    (output / "index.json").write_text(json.dumps(index, sort_keys=True))
+    (output / operator_path).write_text(
+        json.dumps(
+            dict(
+                name="flash_kda_grad",
+                requests=requests,
+                artifacts=list(index),
+                variants=index,
+                sources=sources,
+            ),
+            sort_keys=True,
+        )
+    )
+    manifest = dict(
+        header,
+        files={
+            str(f.relative_to(output)): hashlib.sha256(f.read_bytes()).hexdigest()
+            for f in sorted(output.rglob("*"))
+            if f.is_file()
+        },
+    )
+    (output / "manifest.json").write_text(json.dumps(manifest, sort_keys=True))
+    return output
+
+
+def build_flash_kda_parallel(
+    sources: Path, output: Path, work: Path, target: str, jobs: int
+) -> Path:
+    schedule = flash_kda_compile_schedule(sources, jobs)
+    worker_root = work / "native-workers"
+    worker_root.mkdir(exist_ok=True)
+    parts = output.parent.parent / "native-shards"
+    parts.mkdir()
+    processes, logs = [], []
+    try:
+        for worker, shards in enumerate(schedule):
+            job_file = worker_root / f"worker-{worker}.json"
+            job_file.write_text(
+                json.dumps(
+                    dict(
+                        sources=str(sources),
+                        work=str(worker_root / str(worker)),
+                        cache=str(work / "cache"),
+                        target=target,
+                        output=str(parts),
+                        shards=shards,
+                    )
+                )
+            )
+            log = (worker_root / f"worker-{worker}.log").open("w")
+            logs.append(log)
+            environment = dict(
+                os.environ,
+                OMP_NUM_THREADS="1",
+                MKL_NUM_THREADS="1",
+                OPENBLAS_NUM_THREADS="1",
+                NUMEXPR_NUM_THREADS="1",
+            )
+            processes.append(
+                subprocess.Popen(
+                    [
+                        sys.executable,
+                        str(PROJECT / "build.py"),
+                        "--_flash-kda-worker",
+                        str(job_file),
+                    ],
+                    env=environment,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            )
+        pending = set(range(len(processes)))
+        while pending:
+            for worker in list(pending):
+                code = processes[worker].poll()
+                if code is None:
+                    continue
+                if code:
+                    raise RuntimeError(
+                        f"KDAG Native worker {worker} exited {code}; see {worker_root / f'worker-{worker}.log'}"
+                    )
+                pending.remove(worker)
+            if pending:
+                time.sleep(0.1)
+    except BaseException:
+        # Workers own process groups so compiler children are also reclaimed.
+        for process in processes:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        for process in processes:
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+        raise
+    finally:
+        for log in logs:
+            log.close()
+    return merge_flash_kda_native([parts / str(i) for i in range(72)], output)
+
+
+def build_native(
+    sources: Path,
+    selected: list[str],
+    output: Path,
+    work: Path,
+    target: str,
+    requested_jobs: int | str,
+) -> Path:
+    from cannbotdsl.aot import build
+
+    # Other operators and explicitly selected partial exports keep their route.
+    partial = os.environ.get("CANNBOTDSL_FLASH_KDA_GRAD_EXPORT_SHARD", "0/1") != "0/1"
+    if selected == ["flash_kda_grad"] and not partial:
+        jobs = native_compile_jobs(requested_jobs)
+        if jobs > 1:
+            return build_flash_kda_parallel(sources, output, work, target, jobs)
+    return build(collectors=sources, operators=selected, target=target, output=output)
 
 
 def choose_operators(
@@ -366,10 +740,6 @@ def publish(final: Path, destination: Path, work: Path) -> None:
 
 
 # MC2 communication resources accompany the standard Native publication.
-import hashlib
-import importlib.metadata
-import json
-
 _mc2_KERNEL_VARIANTS = ('tp8_mb8_single_mc2',)
 
 _mc2_SOURCE_MODULE = 'mega_recurrent_kda_replayssm_mc2.py'
@@ -509,6 +879,8 @@ def verify_wheel_contents(wheels: Path, staged_ops: Path, selected: list[str]) -
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args._flash_kda_worker:
+        return run_flash_kda_worker(args._flash_kda_worker)
     try:
         operators, groups = load_catalog()
         if args.list:
@@ -539,8 +911,6 @@ def main(argv: list[str] | None = None) -> int:
 
     configure_intermediate_environment(work)
 
-    from cannbotdsl.aot import build
-
     # Keep partial Native outputs and compiler diagnostics when a build fails.
     stage = Path(tempfile.mkdtemp(prefix="native-build-", dir=work))
     try:
@@ -557,16 +927,14 @@ def main(argv: list[str] | None = None) -> int:
 
         final = stage / "final"
         final.mkdir()
-        exported = build(
-            collectors=sources,
-            operators=selected,
-            target=args.target,
-            output=final / "native",
+        exported = build_native(
+            sources, selected, final / "native", work, args.target, args.jobs
         )
         shutil.copytree(exported, package / "src" / "ops" / "_native")
         if "mega_recurrent_kda_replayssm_mc2" in selected:
-            _stage_mc2_communication(OPS_ROOT / "mega_recurrent_kda_replayssm_mc2",
-                                     package / "src" / "ops")
+            _stage_mc2_communication(
+                OPS_ROOT / "mega_recurrent_kda_replayssm_mc2", package / "src" / "ops"
+            )
             validate_mc2_package(package / "src" / "ops")
         build_aicpu_metadata(
             selected, final / "aicpu", stage / "aicpu-work", args.target

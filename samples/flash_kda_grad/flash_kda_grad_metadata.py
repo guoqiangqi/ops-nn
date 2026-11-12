@@ -400,12 +400,12 @@ def _build_persistent_owner_plan(weights, heads, cores):
     original = _PersistentOwnerPlan(modulo, modulo)
     owners = len(weights) * heads
     # Empty sequences still transmit dht/clear padding; weights are positive.
-    # Skip sorting when modulo is sufficient, each owner already has its own
+    # Skip sorting when modulo is within 1% of ideal, each owner has its own
     # core, or an indivisible owner rules out the 90% admission target.
     # Fewer owners than cores only skips planning; admission uses balance.
     # Planning has no owner-count ceiling.
     if (
-        original.balanced
+        sum(modulo) * 100 >= max(modulo) * len(modulo) * 99
         or owners < cores
         or sum(modulo) * 10 < max(weights) * cores * 9
     ):
@@ -424,7 +424,7 @@ def _build_persistent_owner_plan(weights, heads, cores):
             loads[core] = load + weight
             heapq.heapreplace(heap, (loads[core], count + 1, core))
     # The greedy plan is admitted solely by the 90% estimated balance target.
-    if sum(loads) * 10 < max(loads) * cores * 9:
+    if max(loads) >= max(modulo) or sum(loads) * 10 < max(loads) * cores * 9:
         return original
     offsets = [0]
     for count in counts:
