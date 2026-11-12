@@ -42,7 +42,9 @@ using std::string;
 using std::vector;
 #define ADD_INPUT(inputIndex, intputName, intputDtype, inputShape)                                                \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                 \
-    auto placeholder##inputIndex = op::Data("placeholder" + std::to_string(inputIndex)).set_attr_index(0);        \
+    static_assert((inputIndex) >= 1, "input index starts from 1");                                                \
+    auto placeholder##inputIndex = op::Data("placeholder" + std::to_string(inputIndex))                           \
+                                       .set_attr_index(inputIndex - 1);                                           \
     TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND, \
                                                            intputDtype);                                          \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                              \
