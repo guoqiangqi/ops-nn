@@ -67,6 +67,8 @@ struct Conv3DBpFilterV2TilingTestParam {
     uint32_t block_dim;
     uint64_t tiling_key;
     std::string tiling_data;
+    // DLoad 等 hf32 模板开关（末位新增，既有用例缺省 false 不受影响）
+    bool enable_hf32 = false;
 };
 
 class Conv3DBackpropFilterV2TilingRunTime3 : public testing::TestWithParam<Conv3DBpFilterV2TilingTestParam> {};
@@ -155,7 +157,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
                                   {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
                                   {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
                                   {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
                                   {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
                                                          std::vector<int64_t>{0, 0, 0, 0, 0})},
                                   {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
@@ -221,6 +223,19 @@ const string COMPILE_INFO_STR_950_CV_BAD = R"({"_pattern": "Conv3d_backprop_filt
                           "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32,
                           "cube_core_cnt": 32, "vector_core_cnt": 32, "core_type_list": "CubeCore,VectorCore"}
+                          })";
+
+// 960（A6，NpuArch 9201）64 核档
+const string COMPILE_INFO_STR_960 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
+                          "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
+                          "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
+                          "intrinsic_fix_pipe_l0c2out_f322bf16": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
+                          "Intrinsic_fix_pipe_pre_conv_cast": true,
+                          "Intrinsic_data_move_l12bt": true,
+                          "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64,
+                          "cube_core_cnt": 64, "vector_core_cnt": 128, "core_type_list": "CubeCore,VectorCore"}
                           })";
 
 Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
@@ -1368,7 +1383,40 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      false,
      32,
      0,
-     ""}};
+     ""},
+
+    // DLoad 固定档 950 侧基线（baseM=128）：hf32 3D 立方档 dy[8,384,6,6,6] fmap 同型
+    {"conv3d_bp_filter_dload_hf32_3d_950",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {8, 384, 6, 6, 6},
+     {8, 384, 6, 6, 6},
+     {384, 384, 3, 3, 3},
+     {384, 384, 3, 3, 3},
+     {8, 384, 6, 6, 6},
+     {8, 384, 6, 6, 6},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT,
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "",
+     0,
+     true,
+     true,
+     32,
+     2,
+     "8 384 384 24 24 6 6 6 6 6 6 3 3 3 1 1 1 1 1 1 1 1 1 1 1 1 1 1 8 2 2 1 1 1 128 16 144 16 8 16 1 1 0 96 2048 1 1 "
+     "1 128 2 6 0 32 128 144 16 1 0 16 0 1 0 ",
+     true}};
 
 static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam* params, size_t testcase_num, size_t thread_idx,
                        size_t thread_num)
@@ -1432,4 +1480,46 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, tf_padding_same_recal_when_pads_neg
 }
 
 INSTANTIATE_TEST_CASE_P(CONV3DDW950, Conv3DBackpropFilterV2TilingRunTime3, testing::ValuesIn(cases_params_950));
+
+// DLoad 960 专用档（baseM=64）：64 核均摊 144/288/576 块为 2.25/4.5/9，
+// 且 dhwk=27 时 L0C 单块 110KB ≤ 半区 128KB 打开 pingpong（详见 DLOAD_BASE_M_960）
+Conv3DBpFilterV2TilingTestParam cases_params_960[] = {
+    {"conv3d_bp_filter_dload_hf32_3d_960",
+     "9201",
+     "9201",
+     COMPILE_INFO_STR_960,
+     {8, 384, 6, 6, 6},
+     {8, 384, 6, 6, 6},
+     {384, 384, 3, 3, 3},
+     {384, 384, 3, 3, 3},
+     {8, 384, 6, 6, 6},
+     {8, 384, 6, 6, 6},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT,
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "",
+     0,
+     true,
+     true,
+     64,
+     2,
+     "8 384 384 24 24 6 6 6 6 6 6 3 3 3 1 1 1 1 1 1 1 1 1 1 1 1 1 1 8 2 2 1 1 1 64 16 144 16 8 16 1 1 0 96 1024 1 1 "
+     "1 64 2 6 0 64 64 144 16 1 0 16 0 1 0 ",
+     true}};
+
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, cases_params_960_thread)
+{
+    TestMultiThread(cases_params_960, sizeof(cases_params_960) / sizeof(Conv3DBpFilterV2TilingTestParam), 1);
+}
+
+INSTANTIATE_TEST_CASE_P(CONV3DDW960, Conv3DBackpropFilterV2TilingRunTime3, testing::ValuesIn(cases_params_960));
 } // namespace

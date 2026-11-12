@@ -26,6 +26,12 @@ public:
     // baseM=128（cout 块宽）、baseN=144（=16 cin × 3×3 hkwk，mmad N 轴）
     static constexpr uint32_t DLOAD_BASE_K = 16;
     static constexpr uint32_t DLOAD_BASE_M = 128;
+    // 960（A6，64 核）专用 cout 块宽：块数 144/288/576 对 64 核均摊 2.25/4.5/9，
+    // 尾轮膨胀（+33%/+11%/0）优于 baseM=128 的 +78%/+33%/+11%；且 dhwk=27 时
+    // L0C 单块 64×16×27×4=110KB ≤ L0C 半区 128KB，kernel 侧 l0cPingpong 门
+    // （conv_bp_dload_compute.h Init）打开，块尾 fixpipe 与下一块 Mmad 重叠。
+    // 950（32 核）维持 128 不变：m=64 均摊 4.5 与 96 档打平但 Mmad 粒度减半
+    static constexpr uint32_t DLOAD_BASE_M_960 = 64;
     static constexpr uint32_t DLOAD_BASE_N_PER_HKWK = 16; // baseN/hkwk = cin 块宽 16
     static constexpr uint32_t DLOAD_KERNEL_SIZE_3 = 3;
 
