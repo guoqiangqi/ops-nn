@@ -12,6 +12,8 @@
 #include "anti_mx_quant.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "log/log.h"
+#include <string>
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -80,11 +82,13 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
         return false;
     }
 
-    if (xShape != yShape) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shape of y should be same with shape of x. x:%s, y:%s.",
-                op::ToString(xShape).GetString(), op::ToString(yShape).GetString());
-        return false;
-    }
+    // y和x的shape必须一致
+    OP_CHECK(xShape == yShape,
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                 "aclnnAntiMxQuant", "y,x",
+                 (std::string(op::ToString(yShape).GetString()) + ", " + op::ToString(xShape).GetString()).c_str(),
+                 "shapes of y and x should be the same"),
+             return false);
 
     // x dim num check
     OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
@@ -119,11 +123,13 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     axisScaledSize = (axisScaledSize + 1) / MXSCALE_TAIL_DIM;
     expectedMxscaleShape.SetDim(axisChange, axisScaledSize);
     expectedMxscaleShape.AppendDim(MXSCALE_TAIL_DIM);
-    if (mxscaleShape != expectedMxscaleShape) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shape of mxscale is illegal. mxscale:%s, expected:%s.",
-                op::ToString(mxscaleShape).GetString(), op::ToString(expectedMxscaleShape).GetString());
-        return false;
-    }
+    // mxscale与期望形状必须一致
+    const std::string expectedShapeStr = op::ToString(expectedMxscaleShape).GetString();
+    OP_CHECK(
+        mxscaleShape == expectedMxscaleShape,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnAntiMxQuant", "mxscale", op::ToString(mxscaleShape).GetString(),
+                                              ("shape of mxscale should be " + expectedShapeStr).c_str()),
+        return false);
 
     OP_LOGD("CheckShape end");
     return true;
@@ -169,8 +175,8 @@ aclnnStatus aclnnAntiMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     auto ret = CheckParams(x, mxscale, axis, dstType, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空Tensor处理
-    if (x->IsEmpty() || mxscale->IsEmpty()) {
+    // 空Tensor处理，CheckShape已保证mxscale为空时x必为空
+    if (x->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
