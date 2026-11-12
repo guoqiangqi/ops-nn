@@ -317,13 +317,26 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         // A1 仅在 l0aKIdx==0(A窗口头)时发射, 目标 kIdx+stepKa(下一窗口头)
         // B1 仅在 l0bKIdx==0(B窗口头)时发射, 目标 kIdx+stepKb(下一窗口头)
         // 与原 ComputeL1APreLoad/BPreLoad 的 loadFlag=(l0aKIdx/l0bKIdx==0) 语义等价
+        // [fix] 跨分块预读守卫: 预读目标(kIdx+stepK)越过当前分块覆盖范围时,
+        // kp[ni] 还是上一轮的残留表项(下一块的重填要到 kIdx 对齐 32 才发生)——
+        // 读到全局 k 相差 32 的偏移/尺寸, 该窗口装载源数据全错。
+        // 越界时现场计算单个表项(每 32 迭代至多发生一次, 除法开销摊销可忽略)。
         {
+            const uint64_t chunkStart = kIdx - static_cast<uint64_t>(ki);
+            const uint64_t chunkEnd = chunkStart + KFAST_MAX_KITER;
             if ASCEND_IS_AIC_SCALAR {
                 if (l0aKIdx == 0) {
                     const uint64_t nextA1KIdx = kIdx + curStepKa;
                     if (nextA1KIdx < kIter) {
-                        const uint32_t ni = static_cast<uint32_t>(nextA1KIdx % KFAST_MAX_KITER);
-                        IssueA1LoadFast<Intf>(self, kp[ni].srcAOff, kp[ni].coutSizeA, dn2NzA, dstAOff, needZeroInit);
+                        if (nextA1KIdx >= chunkEnd) {
+                            KFastParamEntry tmp;
+                            PreComputeKParamsChunk<Intf>(self, curInnerKdIdx, srcAOff0, &tmp, 1, nextA1KIdx);
+                            IssueA1LoadFast<Intf>(self, tmp.srcAOff, tmp.coutSizeA, dn2NzA, dstAOff, needZeroInit);
+                        } else {
+                            const uint32_t ni = static_cast<uint32_t>(nextA1KIdx % KFAST_MAX_KITER);
+                            IssueA1LoadFast<Intf>(self, kp[ni].srcAOff, kp[ni].coutSizeA, dn2NzA, dstAOff,
+                                                  needZeroInit);
+                        }
                     } else if (isLastKd && self->ctx.isLastIter_ != 0 &&
                                Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
                         CrossBlockPreloadA1<Intf, false>(self, kIdx);
@@ -332,8 +345,14 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 if (l0bKIdx == 0 && (likely(!featuresActive) || likely(self->ctx.b1KeepActive_ == 0))) {
                     const uint64_t nextB1KIdx = kIdx + curStepKb;
                     if (nextB1KIdx < kIter) {
-                        const uint32_t ni = static_cast<uint32_t>(nextB1KIdx % KFAST_MAX_KITER);
-                        IssueB1LoadFast<Intf>(self, kp[ni].srcBOff, kp[ni].coutSizeB);
+                        if (nextB1KIdx >= chunkEnd) {
+                            KFastParamEntry tmp;
+                            PreComputeKParamsChunk<Intf>(self, curInnerKdIdx, srcAOff0, &tmp, 1, nextB1KIdx);
+                            IssueB1LoadFast<Intf>(self, tmp.srcBOff, tmp.coutSizeB);
+                        } else {
+                            const uint32_t ni = static_cast<uint32_t>(nextB1KIdx % KFAST_MAX_KITER);
+                            IssueB1LoadFast<Intf>(self, kp[ni].srcBOff, kp[ni].coutSizeB);
+                        }
                     }
                 }
             }
