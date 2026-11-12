@@ -73,6 +73,8 @@ class SigmoidCrossEntropyWithLogitsGradKernelSpec:
         p = torch.from_numpy(_to_float32(predict))
         t = torch.from_numpy(_to_float32(target))
         d = torch.from_numpy(_to_float32(dout))
+        # dout 只需元素总数与 predict 相等，shape 可能不同；reshape 到 predict shape 后逐元素计算
+        d = d.reshape(p.shape)
         grad = (torch.sigmoid(p) - t) * d
         return [_cast_back(grad.numpy(), orig_dtype)]
 
@@ -89,6 +91,8 @@ class SigmoidCrossEntropyWithLogitsGradKernelSpec:
             p = predict.float() if predict.dtype != torch.float32 else predict
             t = target.float() if target.dtype != torch.float32 else target
             d = dout.float() if dout.dtype != torch.float32 else dout
+            # dout 只需元素总数与 predict 相等，shape 可能不同；reshape 到 predict shape 后逐元素计算
+            d = d.reshape(p.shape)
             grad = (torch.sigmoid(p) - t) * d
             if orig_dtype == torch.float16:
                 grad = grad.to(torch.float16)
