@@ -156,6 +156,12 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
     if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16) {
         return ge::GRAPH_SUCCESS;
     }
+    // FP16 and FP32 recurrence and reductions use the Cube/wide implementation
+    // so the complete backward chain keeps FP32 accumulation until the public
+    // output boundary. BF16 retains the regbase-small numerical contract.
+    if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT) {
+        return ge::GRAPH_SUCCESS;
+    }
     const int64_t dtypeSize = (dtype == ge::DT_FLOAT) ? FP32_ELEMENT_BYTES : NARROW_ELEMENT_BYTES;
 
     const gert::Shape& xShape = xShapePtr->GetStorageShape();
