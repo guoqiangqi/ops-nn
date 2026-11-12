@@ -84,26 +84,22 @@
 </div>
 
 <h2 id="sec1">1. 背景与问题</h2>
-<p>Case：<code>x=32×256×5×5</code>（NCHW）、<code>filter=128×256×1×1</code>、groups=1、910B 类 20 核平台。BB 路径推演结果（修改前）：</p>
+<p>Case：<code>x=32×256×5×5</code>（NCHW）、<code>filter=128×256×1×1</code>、groups=1、8 核平台。BB 路径推演结果（修改前）：</p>
 <ul>
     <li>innerBatch=16（容量贪心最大）→ 32 个 batch 打包成 2 个基本块 → fCut=2 → FW/BatchMDim 全部被卡死 → <strong>batchDim=2、BlockDim=2</strong>；</li>
-    <li><strong>实测 8 核（batchDim=8、innerBatch=4）性能最优</strong>——当前算法无法到达该组合。</li>
+    <li><strong>实测满核 8 核（batchDim=8、innerBatch=4）性能最优</strong>——当前算法无法到达该组合。</li>
 </ul>
 <div class="diagram">
     <div class="var-row"><div class="fnode n-bad hl">现状：BlockDim=2<br><small>innerBatch=16、每核 M=400</small></div></div>
     <div class="coregrid">
         <span class="corecell on">核0</span><span class="corecell on">核1</span>
         <span class="corecell">2</span><span class="corecell">3</span><span class="corecell">4</span><span class="corecell">5</span><span class="corecell">6</span><span class="corecell">7</span>
-        <span class="corecell">8</span><span class="corecell">9</span><span class="corecell">10</span><span class="corecell">11</span><span class="corecell">12</span><span class="corecell">13</span><span class="corecell">14</span>
-        <span class="corecell">15</span><span class="corecell">16</span><span class="corecell">17</span><span class="corecell">18</span><span class="corecell">19</span>
     </div>
-    <div class="var-row" style="margin-top:12px"><div class="fnode n-kern hl">实测最优：BlockDim=8<br><small>innerBatch=4、每核 M=128</small></div></div>
+    <div class="var-row" style="margin-top:12px"><div class="fnode n-kern hl">实测最优：BlockDim=8（满核）<br><small>innerBatch=4、每核 M=128</small></div></div>
     <div class="coregrid">
         <span class="corecell on2">核0</span><span class="corecell on2">核1</span><span class="corecell on2">核2</span><span class="corecell on2">核3</span><span class="corecell on2">核4</span><span class="corecell on2">核5</span><span class="corecell on2">核6</span><span class="corecell on2">核7</span>
-        <span class="corecell">8</span><span class="corecell">9</span><span class="corecell">10</span><span class="corecell">11</span><span class="corecell">12</span><span class="corecell">13</span><span class="corecell">14</span>
-        <span class="corecell">15</span><span class="corecell">16</span><span class="corecell">17</span><span class="corecell">18</span><span class="corecell">19</span>
     </div>
-    <div class="caption">图 1：20 核平台上的核占用对比——贪心打包把任务空间塌缩到 2 块，18 个核空转</div>
+    <div class="caption">图 1：8 核平台上的核占用对比——贪心打包把任务空间塌缩到 2 块，6 个核空转</div>
 </div>
 
 <h2 id="sec2">2. 根因分析</h2>
@@ -129,7 +125,7 @@
     <tr>
         <td>方案 2：先分核后 innerBatch（对齐公式化）</td>
         <td>把 BB 改成公式化的顺序</td>
-        <td>fCut/FW 候选/batchCut 全以 innerBatch 为粒度构造，等于重写；且对本 case 结果<strong>更差</strong>：分核会切到 batchDim≈20 → innerBatch 被 singleCoreBatch=2 封顶 → 每核 M=64 小块 + 权重 stream 20 次——从"核饥饿"变成"过度切分"，同样错过 (8,4) 最优点</td>
+        <td>fCut/FW 候选/batchCut 全以 innerBatch 为粒度构造，对调等于重写 BB 分核链路；且在多核平台上会<strong>过度切分</strong>（如 20 核：分核切到 batchDim≈20 → innerBatch 被 singleCoreBatch=2 封顶 → 每核 M=64 小块 + 权重 stream 20 次）——从"核饥饿"变成"小块低效"</td>
         <td>不采用</td>
     </tr>
     <tr>
@@ -158,10 +154,11 @@
 </div>
 <h3>4.2 代码改动</h3>
 <p>位置：<span class="file-ref">conv/common/op_host/op_tiling/arch35/conv_basic_block.cpp</span> <code>ConvBasicBlock::EnableInnerBatch</code>，插入在 fCut 计算与原有二值检查之间：</p>
-<div class="diff-add"><span class="plus">+</span>    // Capacity-max packing may collapse the packed block count and leave most cores idle. Keep at
-<span class="plus">+</span>    // least aicoreNum * 2 / 5 basic blocks by shrinking innerBatch to the largest batch group that fits.
+<div class="diff-add"><span class="plus">+</span>    // Capacity-max packing may collapse the packed block count and leave most cores idle. Keep
+<span class="plus">+</span>    // enough basic blocks to fill the AI cores by shrinking innerBatch to the largest batch group
+<span class="plus">+</span>    // that fits.
 <span class="plus">+</span>    uint64_t targetCores = max(static_cast&lt;uint64_t&gt;(CONST_VALUE_1),
-<span class="plus">+</span>                               static_cast&lt;uint64_t&gt;(params_.aicoreNum) * CONST_VALUE_2 / CONST_VALUE_5);
+<span class="plus">+</span>                               min(static_cast&lt;uint64_t&gt;(params_.aicoreNum), params_.shapeInfo.batch));
 <span class="plus">+</span>    if (fCut * nCut &lt; targetCores) {
 <span class="plus">+</span>        innerBatch = static_cast&lt;uint32_t&gt;(
 <span class="plus">+</span>            min(static_cast&lt;uint64_t&gt;(innerBatch), params_.shapeInfo.batch / targetCores));
@@ -174,7 +171,7 @@
 <ul>
     <li><strong>触发条件</strong>：<code>fCut × nCut &lt; targetCores</code>——M/N 维已经提供足够块数（mCut/nCut 大）时不触发，打包保持最大值（保护存量受益场景）；</li>
     <li><strong>收缩公式</strong>：<code>innerBatch = min(innerBatch, batch / targetCores)</code>（整除向下取整）。数学保证：<code>CeilDiv(batch, floor(batch/T)) ≥ T</code>，即收缩后 batchCut 必然 ≥ targetCores；</li>
-    <li><strong>targetCores = max(1, aicoreNum × 2/5)</strong>：见第 6 章；</li>
+    <li><strong>targetCores = max(1, min(aicoreNum, batch))</strong>：满核目标——打包后的任务数要能铺满全部 AI Core；与 batch 取 min 避免 batch &lt; 核数时除出 0（该场景收缩后 innerBatch=1 → 关闭打包，等效于"每核 1 batch 直接铺核"）。见第 6 章；</li>
     <li><strong>原有二值检查保留</strong>：处理 batch ≤ aicoreNum 的退化场景（每核本可分到 ≤1 个 batch → 不打包直接铺核）。</li>
 </ul>
 
@@ -182,10 +179,10 @@
 <table>
     <tr><th>步骤</th><th>修改前</th><th>修改后</th></tr>
     <tr><td>容量最大 innerBatch</td><td>16</td><td>16（cap 前）</td></tr>
-    <tr><td>fCut × nCut</td><td>2 × 1 = 2</td><td>2 × 1 = 2 &lt; targetCores=8 → 触发 cap</td></tr>
+    <tr><td>fCut × nCut</td><td>2 × 1 = 2</td><td>2 × 1 = 2 &lt; targetCores = min(8, 32) = 8 → 触发 cap</td></tr>
     <tr><td>cap 后 innerBatch</td><td>—</td><td>min(16, 32/8) = <b>4</b></td></tr>
     <tr><td>batchCut</td><td>2</td><td><b>8</b></td></tr>
-    <tr><td>FW 决策</td><td>(fDim=2, nDim=1)（全候选 util=0.1 卡死，fwDimDiff 最小者胜）</td><td>候选 {(4,1),(8,1),(20,1),…}：fActive=max 8 → util 0.4 并列 → fwDimDiff 最小 → <b>(fDim=8, nDim=1)</b></td></tr>
+    <tr><td>FW 决策</td><td>(fDim=2, nDim=1)（全候选 fActive 被 fCut=2 卡死，util=0.25 并列，fwDimDiff 最小者胜）</td><td>候选 {(8,1),(7,1),(6,1),(5,1)}：fDim=8 时 fActive=8 → util=1.0 直接胜出 → <b>(fDim=8, nDim=1)</b></td></tr>
     <tr><td>BatchMDim 决策</td><td>唯一候选 (1,2)</td><td>唯一候选 <b>(mDim=1, batchDim=8)</b>，cost = 1×1 + 1/8 = 1.125</td></tr>
     <tr><td>最终结果</td><td>batchDim=2、BlockDim=2、每核 M=400</td><td><b>batchDim=8、BlockDim=8、innerBatch=4、每核 M=128</b>——正好命中实测最优点</td></tr>
 </table>
@@ -194,10 +191,10 @@
 <h2 id="sec6">6. targetCores 取值依据与校准计划</h2>
 <table>
     <tr><th>取法</th><th>公式</th><th>本 case 代入</th><th>依据 / 适用性</th></tr>
-    <tr><td><b>利用率比例（已实现）</b></td><td><code>aicoreNum × 2/5</code></td><td>20×0.4 = <b>8</b></td><td>锚定实测最优点（8/20=0.4）；随平台核数线性缩放（40 核 → 16）</td></tr>
-    <tr><td>每核 M 下限（备选）</td><td><code>innerBatch × AlignB(ho·wo, m0) ≥ M_floor</code>（M_floor≈128=8×m0）</td><td>4×32=128 → innerBatch ≥ 4，与上法在本 case 重合</td><td>按形状缩放而非平台；128 行 M 是 m0 对齐浪费（单 batch 22% → ×4 后 10.7%）与 prologue/fixpipe 尾部开销的经验界</td></tr>
+    <tr><td><b>满核目标（已实现）</b></td><td><code>min(aicoreNum, batch)</code></td><td>min(8, 32) = <b>8</b></td><td>锚定实测最优（8 核平台满核 8/8 最优）；batch &lt; 核数时收缩后 innerBatch=1 → 关闭打包、直接铺核（每核 ≤1 batch 无打包空间，行为合理）</td></tr>
+    <tr><td>每核 M 下限（备选）</td><td><code>innerBatch × AlignB(ho·wo, m0) ≥ M_floor</code>（M_floor≈128=8×m0）</td><td>4×32=128 → innerBatch ≥ 4，与满核目标在本 case 重合</td><td>按形状缩放而非平台；128 行 M 是 m0 对齐浪费（单 batch 22% → ×4 后 10.7%）与 prologue/fixpipe 尾部开销的经验界</td></tr>
 </table>
-<div class="note"><strong>校准计划</strong>：当前 0.4 是单点实测数据。上线前建议跑 (batchDim × innerBatch) 扫描矩阵——batch ∈ {8, 16, 32, 64, 128} × ho·wo ∈ {小(≤64), 大} × co ∈ {64, 128, 256}，每格取最优组合，验证 0.4 与 M_floor=128 哪个假设更稳，必要时把常量改为按 shape 自适应（如两种取法取 max）。</div>
+<div class="note"><strong>校准计划</strong>：满核是当前唯一实测锚点（8 核平台 8/8 最优）。注意多核平台上满核收缩可能过猛——如 20 核、batch=32 时 innerBatch = 32/20 = 1 → 打包被禁用，退化为每核 M=32 小块。上线前建议跑 (batchDim × innerBatch) 扫描矩阵——batch ∈ {8, 16, 32, 64, 128} × ho·wo ∈ {小(≤64), 大} × co ∈ {64, 128, 256}，每格取最优组合，验证满核目标与 M_floor=128 哪个更稳；若多核平台发现满核过猛，再引入比例因子或"两种取法取 max"的混合目标。</div>
 
 <h2 id="sec7">7. 影响面分析</h2>
 <table>
@@ -220,7 +217,7 @@
             <li>目标 case（32×256×5×5 / 128×256×1×1）：确认 tiling 日志输出 innerBatch=4、batchDim=8、BlockDim=8，性能对齐实测最优；</li>
             <li>回归：conv2d_v2 / quant_conv2d / extend_conv2d UT 全量 + ST 精度全过；</li>
             <li>性能守护：挑历史上 innerBatch 大值胜出的 shape（大 HW、大 co、batch 适中的 1x1/小核场景）做 A/B，确认 cap 未触发或触发后不劣化；</li>
-            <li>扫描矩阵（第 6 章）校准 0.4 常量。</li>
+            <li>扫描矩阵（第 6 章）校准满核目标（多核平台若过猛，引入比例因子或 M_floor 混合目标）。</li>
         </ol>
     </li>
 </ul>

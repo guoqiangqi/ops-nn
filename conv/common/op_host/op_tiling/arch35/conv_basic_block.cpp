@@ -177,10 +177,11 @@ void ConvBasicBlock::EnableInnerBatch(int64_t availableL1Size)
                         params_.convOpsConstParams.m0,
                     bbInfo_.mTile),
         innerBatch);
-    // Capacity-max packing may collapse the packed block count and leave most cores idle. Keep at
-    // least aicoreNum * 2 / 5 basic blocks by shrinking innerBatch to the largest batch group that fits.
+    // Capacity-max packing may collapse the packed block count and leave most cores idle. Keep
+    // enough basic blocks to fill the AI cores by shrinking innerBatch to the largest batch group
+    // that fits.
     uint64_t targetCores = max(static_cast<uint64_t>(CONST_VALUE_1),
-                               static_cast<uint64_t>(params_.aicoreNum) * CONST_VALUE_2 / CONST_VALUE_5);
+                               min(static_cast<uint64_t>(params_.aicoreNum), params_.shapeInfo.batch));
     if (fCut * nCut < targetCores) {
         innerBatch = static_cast<uint32_t>(
             min(static_cast<uint64_t>(innerBatch), params_.shapeInfo.batch / targetCores));
