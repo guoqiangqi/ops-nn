@@ -16,7 +16,7 @@
  * (e4m3fn, blocksize=32) tail-axis dynamic quantization of dynamic_mx_quant.
  * Input x holds the gate/up halves concatenated on the last axis (2*EPR);
  * the fused op computes the sparse SiTU activation act[.., EPR] in registers
- * (never spilled to GM) and quantizes it to y(fp8_e4m3fn) + mxscale(e8m0)
+ * (never spilled to GM) and quantizes it to y(fp8_e4m3fn) + y_scale(e8m0)
  * with group_size=32 along the last axis. Bit-identical to the two small ops
  * chained (npu_situ_and_mul_sparse -> npu_dynamic_mx_quant, dst=e4m3fn).
  */
@@ -30,7 +30,7 @@ public:
     explicit GroupedSituMxQuant(const char* name) : OpDef(name)
     {
         // dtype 组合（2种）：
-        // x(FLOAT16/BFLOAT16) → y(FLOAT8_E4M3FN)，mxscale(FLOAT8_E8M0)，expert_tokens(INT64)
+        // x(FLOAT16/BFLOAT16) → y(FLOAT8_E4M3FN)，y_scale(FLOAT8_E8M0)，group_index(INT64)
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_BF16})
@@ -39,7 +39,7 @@ public:
             .AutoContiguous();
         // Optional input (owner decision): absent -> whole-tensor mode (all rows
         // processed, validRows = totalRows); present -> recipes grouped semantics.
-        this->Input("expert_tokens")
+        this->Input("group_index")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_INT64, ge::DT_INT64})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
@@ -58,19 +58,27 @@ public:
             .DataType({ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("mxscale")
+        this->Output("y_scale")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
         this->Attr("beta").AttrType(OPTIONAL).Float(1.0f);
-        this->Attr("alpha").AttrType(OPTIONAL).Float(1.0f);
+        this->Attr("linear_beta").AttrType(OPTIONAL).Float(1.0f);
         this->Attr("high_precision").AttrType(OPTIONAL).Bool(false);
         // activate_left (owner decision, mirrors situ_mx_quant normal path):
         //   true  -> gate = first half, up = second half (recipes original caliber)
         //   false -> gate = second half, up = first half (situ normal default, new)
         this->Attr("activate_left").AttrType(OPTIONAL).Bool(false);
+        // Extension attrs (situ_mx_quant caliber): validated-only for now —
+        // each currently supports exactly one value, so none of them reaches
+        // the tiling data or the kernel (single-variant code path).
+        this->Attr("axis").AttrType(OPTIONAL).Int(-1);
+        this->Attr("quant_mode").AttrType(OPTIONAL).Int(0);
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_FLOAT8_E4M3FN);
+        this->Attr("dst_type_max").AttrType(OPTIONAL).Float(0.0f);
+        this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
 
         // Ascend 950 (arch35) configuration using Regbase
         OpAICoreConfig regbaseCfg;

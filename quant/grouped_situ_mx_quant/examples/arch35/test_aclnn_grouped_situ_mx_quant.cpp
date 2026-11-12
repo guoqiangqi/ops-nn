@@ -10,12 +10,12 @@
 
 /*!
  * \file test_aclnn_situ_mx_quant_grouped.cpp
- * \brief Onboard test for the grouped path of SituMxQuant (expert_tokens present),
+ * \brief Onboard test for the grouped path of SituMxQuant (group_index present),
  *        merged from cann-recipes-infer GroupedSituMxQuant. CPU reference follows the
- *        recipes kernel semantics exactly: gate = first half, up = alpha*tanh(up/alpha),
+ *        recipes kernel semantics exactly: gate = first half, up = linearBeta*tanh(up/linearBeta),
  *        exp/Div direct evaluation, optional intermediate round-trip (high_precision),
  *        then OCP MXFP8-e4m3fn quantization (group=32). Padding rows beyond
- *        sum(expert_tokens) must stay untouched (sentinel checked).
+ *        sum(group_index) must stay untouched (sentinel checked).
  */
 
 #include <iostream>
@@ -192,7 +192,7 @@ float E8M0ToFloat(uint8_t e8m0)
 //   gate = x[row, c]            (FIRST half; activate_left is forced on grouped)
 //   up   = x[row, c + EPR]      (second half)
 //   gateBranch = beta * (2/(1+exp(-2*gate/beta)) - 1) * sigmoid(gate)
-//   upBranch   = alpha * (2/(1+exp(-2*up/alpha)) - 1)
+//   upBranch   = linearBeta * (2/(1+exp(-2*up/linearBeta)) - 1)
 //   high_precision == false (kRoundToInput=true): each branch is first rounded to
 //       bf16 and back to fp32 before the multiply (round-trip);
 //   high_precision == true: no intermediate round-trip.
@@ -200,8 +200,8 @@ float E8M0ToFloat(uint8_t e8m0)
 // Quantization: identical OCP e4m3fn algorithm as the normal path (emax=8).
 
 void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows, int64_t colNum, float beta,
-                           float alpha, bool highPrecision, const std::vector<int64_t>& expertTokens,
-                           std::vector<uint8_t>& yFp8, std::vector<uint8_t>& mxscaleE8M0)
+                           float linearBeta, bool highPrecision, const std::vector<int64_t>& groupIndex,
+                           std::vector<uint8_t>& yFp8, std::vector<uint8_t>& y_scaleE8M0)
 {
     const int64_t epr = colNum / 2;
     const int64_t blockSize = 32;
@@ -210,7 +210,7 @@ void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows
     const int32_t emax = 8;
 
     int64_t validRows = 0;
-    for (auto t : expertTokens) {
+    for (auto t : groupIndex) {
         validRows += t;
     }
     validRows = std::min(validRows, totalRows);
@@ -220,7 +220,9 @@ void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows
         float sigmoidResult = 1.0f / (1.0f + std::exp(-g));
         return tanhResult * sigmoidResult;
     };
-    auto UpBranch = [alpha](float u) { return alpha * (2.0f / (1.0f + std::exp(-2.0f * u / alpha)) - 1.0f); };
+    auto UpBranch = [linearBeta](float u) {
+        return linearBeta * (2.0f / (1.0f + std::exp(-2.0f * u / linearBeta)) - 1.0f);
+    };
 
     for (int64_t r = 0; r < validRows; r++) {
         std::vector<float> act(epr);
@@ -267,7 +269,7 @@ void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows
                     recipScale = std::ldexp(1.0f, -sharedExp);
                 }
             }
-            mxscaleE8M0[r * scaleColNum + g] = e8m0;
+            y_scaleE8M0[r * scaleColNum + g] = e8m0;
 
             for (int64_t c = start; c < end; c++) {
                 // kernel multiplies in the bf16 domain: act(bf16) * recip(bf16) rounds
@@ -284,9 +286,9 @@ void CpuGroupedSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows
 struct GroupedTestConfig {
     int64_t totalRows;
     int64_t colNum; // x last dim = 2 * EPR
-    std::vector<int64_t> expertTokens;
+    std::vector<int64_t> groupIndex;
     float beta;
-    float alpha; // maps to aclnn linearBeta
+    float linearBeta; // maps to aclnn linearBeta
     bool highPrecision;
     const char* desc;
 };
@@ -299,9 +301,9 @@ int RunGroupedTest(int32_t deviceId, aclrtStream stream, const GroupedTestConfig
     const int64_t scaleColNum = (groupCount + 1) / 2 * 2;
 
     std::vector<int64_t> xShape = {cfg.totalRows, cfg.colNum};
-    std::vector<int64_t> tokensShape = {static_cast<int64_t>(cfg.expertTokens.size())};
+    std::vector<int64_t> tokensShape = {static_cast<int64_t>(cfg.groupIndex.size())};
     std::vector<int64_t> yShape = {cfg.totalRows, epr};
-    std::vector<int64_t> mxscaleShape = {cfg.totalRows, scaleColNum / 2, 2};
+    std::vector<int64_t> y_scaleShape = {cfg.totalRows, scaleColNum / 2, 2};
 
     // deterministic pseudo-random bf16 input in [-2, 2]
     std::vector<uint16_t> xHost(cfg.totalRows * cfg.colNum);
@@ -312,7 +314,7 @@ int RunGroupedTest(int32_t deviceId, aclrtStream stream, const GroupedTestConfig
         v = FloatToBf16(f);
     }
 
-    // prefill y/mxscale with sentinel bytes to verify padding rows stay untouched
+    // prefill y/y_scale with sentinel bytes to verify padding rows stay untouched
     std::vector<uint8_t> yHost(cfg.totalRows * epr, 0xA5);
     std::vector<uint8_t> scaleHost(cfg.totalRows * scaleColNum, 0xA5);
 
@@ -321,23 +323,23 @@ int RunGroupedTest(int32_t deviceId, aclrtStream stream, const GroupedTestConfig
     void* yDevice = nullptr;
     void* scaleDevice = nullptr;
     aclTensor* x = nullptr;
-    aclTensor* expertTokens = nullptr;
+    aclTensor* groupIndex = nullptr;
     aclTensor* y = nullptr;
-    aclTensor* mxscale = nullptr;
+    aclTensor* y_scale = nullptr;
 
     int ret = CreateAclTensor(xHost, xShape, &xDevice, ACL_BF16, &x);
     CHECK_RET(ret == 0, return ret);
-    ret = CreateAclTensor(cfg.expertTokens, tokensShape, &tokensDevice, ACL_INT64, &expertTokens);
+    ret = CreateAclTensor(cfg.groupIndex, tokensShape, &tokensDevice, ACL_INT64, &groupIndex);
     CHECK_RET(ret == 0, return ret);
     ret = CreateAclTensor(yHost, yShape, &yDevice, ACL_FLOAT8_E4M3FN, &y);
     CHECK_RET(ret == 0, return ret);
-    ret = CreateAclTensor(scaleHost, mxscaleShape, &scaleDevice, ACL_FLOAT8_E8M0, &mxscale);
+    ret = CreateAclTensor(scaleHost, y_scaleShape, &scaleDevice, ACL_FLOAT8_E8M0, &y_scale);
     CHECK_RET(ret == 0, return ret);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnGroupedSituMxQuantGetWorkspaceSize(x, expertTokens, nullptr, cfg.beta, cfg.alpha, cfg.highPrecision,
-                                                  true, y, mxscale, &workspaceSize, &executor);
+    ret = aclnnGroupedSituMxQuantGetWorkspaceSize(x, groupIndex, nullptr, cfg.beta, cfg.linearBeta, cfg.highPrecision,
+                                                  true, -1, 0, 36, 0.0, "rint", y, y_scale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGroupedSituMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
               return 1);
 
@@ -359,11 +361,11 @@ int RunGroupedTest(int32_t deviceId, aclrtStream stream, const GroupedTestConfig
 
     std::vector<uint8_t> yRef(cfg.totalRows * epr, 0xA5);
     std::vector<uint8_t> scaleRef(cfg.totalRows * scaleColNum, 0xA5);
-    CpuGroupedSituMxQuant(xHost, cfg.totalRows, cfg.colNum, cfg.beta, cfg.alpha, cfg.highPrecision, cfg.expertTokens,
+    CpuGroupedSituMxQuant(xHost, cfg.totalRows, cfg.colNum, cfg.beta, cfg.linearBeta, cfg.highPrecision, cfg.groupIndex,
                           yRef, scaleRef);
 
     int64_t validRows = 0;
-    for (auto t : cfg.expertTokens) {
+    for (auto t : cfg.groupIndex) {
         validRows += t;
     }
     validRows = std::min(validRows, cfg.totalRows);
@@ -423,9 +425,9 @@ int RunGroupedTest(int32_t deviceId, aclrtStream stream, const GroupedTestConfig
     LOG_PRINT("  -> %s\n", passed ? "PASS" : "FAIL");
 
     aclDestroyTensor(x);
-    aclDestroyTensor(expertTokens);
+    aclDestroyTensor(groupIndex);
     aclDestroyTensor(y);
-    aclDestroyTensor(mxscale);
+    aclDestroyTensor(y_scale);
     aclrtFree(xDevice);
     aclrtFree(tokensDevice);
     aclrtFree(yDevice);
@@ -437,8 +439,8 @@ int RunGroupedTest(int32_t deviceId, aclrtStream stream, const GroupedTestConfig
 }
 
 // negative probe: illegal params must be rejected at stage 1 (ACLNN_ERR_PARAM_INVALID)
-int RunNegativeProbe(double beta, double alpha, bool badYDtype, bool emptyTokens, bool oddLastDim, bool eprTooLarge,
-                     const char* desc)
+int RunNegativeProbe(double beta, double linearBeta, bool badYDtype, bool emptyTokens, bool oddLastDim,
+                     bool eprTooLarge, const char* desc)
 {
     LOG_PRINT("  probe: %s\n", desc);
     std::vector<int64_t> xShape = {4, oddLastDim ? 127 : (eprTooLarge ? 8192 : 256)};
@@ -470,8 +472,8 @@ int RunNegativeProbe(double beta, double alpha, bool badYDtype, bool emptyTokens
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnGroupedSituMxQuantGetWorkspaceSize(x, tokens, nullptr, beta, alpha, false, true, y, scale,
-                                                       &workspaceSize, &executor);
+    auto ret = aclnnGroupedSituMxQuantGetWorkspaceSize(x, tokens, nullptr, beta, linearBeta, false, true, -1, 0, 36,
+                                                       0.0, "rint", y, scale, &workspaceSize, &executor);
     bool passed = (ret == ACLNN_ERR_PARAM_INVALID);
     LOG_PRINT("    -> %s (ret=%d)\n", passed ? "PASS" : "FAIL", static_cast<int>(ret));
 
@@ -505,7 +507,7 @@ int main(int argc, char** argv)
 
     // NOTE (recipes inherited limits, kept verbatim by the port):
     //  - EPR < 128 (groupCount < 4): the masked PACK_B16 scale store silently drops
-    //    sub-8B payloads, mxscale stays uninitialized. Cases stay >= 128.
+    //    sub-8B payloads, y_scale stays uninitialized. Cases stay >= 128.
     //  - EPR > 3072 is NOT rejected (recipes caliber): the whole-row CopyIn cap
     //    is an upstream-caller assumption, not an enforced limit.
     std::vector<GroupedTestConfig> tests = {
@@ -526,8 +528,8 @@ int main(int argc, char** argv)
     int probeFailed = 0;
     probeFailed += RunNegativeProbe(0.0, 2.0, false, false, false, false, "beta=0 rejected");
     probeFailed += RunNegativeProbe(-1.0, 2.0, false, false, false, false, "beta<0 rejected");
-    probeFailed += RunNegativeProbe(1.0, 0.0, false, false, false, false, "alpha=0 rejected");
-    probeFailed += RunNegativeProbe(1.0, -1.0, false, false, false, false, "alpha<0 rejected");
+    probeFailed += RunNegativeProbe(1.0, 0.0, false, false, false, false, "linearBeta=0 rejected");
+    probeFailed += RunNegativeProbe(1.0, -1.0, false, false, false, false, "linearBeta<0 rejected");
     probeFailed += RunNegativeProbe(1.0, 2.0, true, false, false, false, "y dtype e5m2 rejected");
     probeFailed += RunNegativeProbe(1.0, 2.0, false, false, true, false, "odd last dim rejected");
 

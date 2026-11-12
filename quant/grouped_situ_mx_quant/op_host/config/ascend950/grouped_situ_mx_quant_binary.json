@@ -16,7 +16,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "expert_tokens",
+          "name": "group_index",
           "index": 1,
           "dtype": "int64",
           "format": "ND",
@@ -51,7 +51,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale",
+          "name": "y_scale",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -69,7 +69,7 @@
           "value": null
         },
         {
-          "name": "alpha",
+          "name": "linear_beta",
           "dtype": "float",
           "value": null
         },
@@ -81,6 +81,31 @@
         {
           "name": "activate_left",
           "dtype": "bool",
+          "value": null
+        },
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "quant_mode",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "dst_type",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "dst_type_max",
+          "dtype": "float",
+          "value": null
+        },
+        {
+          "name": "round_mode",
+          "dtype": "string",
           "value": null
         }
       ]
@@ -100,7 +125,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "expert_tokens",
+          "name": "group_index",
           "index": 1,
           "dtype": "int64",
           "format": "ND",
@@ -135,7 +160,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale",
+          "name": "y_scale",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -153,7 +178,7 @@
           "value": null
         },
         {
-          "name": "alpha",
+          "name": "linear_beta",
           "dtype": "float",
           "value": null
         },
@@ -165,6 +190,31 @@
         {
           "name": "activate_left",
           "dtype": "bool",
+          "value": null
+        },
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "quant_mode",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "dst_type",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "dst_type_max",
+          "dtype": "float",
+          "value": null
+        },
+        {
+          "name": "round_mode",
+          "dtype": "string",
           "value": null
         }
       ]

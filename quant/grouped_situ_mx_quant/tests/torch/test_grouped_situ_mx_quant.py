@@ -46,7 +46,7 @@ def bf16_roundtrip(t: torch.Tensor) -> torch.Tensor:
     return t.to(torch.bfloat16).to(torch.float32)
 
 
-def cpu_reference(x_bf16: torch.Tensor, expert_tokens, beta, alpha, high_precision):
+def cpu_reference(x_bf16: torch.Tensor, group_index, beta, linear_beta, high_precision):
     """recipes GroupedSituMxQuant semantics on CPU (mirrors the C++ example reference)."""
     total_rows, col_num = x_bf16.shape
     epr = col_num // 2
@@ -54,13 +54,13 @@ def cpu_reference(x_bf16: torch.Tensor, expert_tokens, beta, alpha, high_precisi
     scale_col_num = (group_count + 1) // 2 * 2
     emax = 8
 
-    valid_rows = min(int(sum(expert_tokens)), total_rows)
+    valid_rows = min(int(sum(group_index)), total_rows)
 
     x = x_bf16.to(torch.float32)
     gate = x[:, :epr]
     up = x[:, epr:]
     gate_branch = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
-    up_branch = alpha * torch.tanh(up / alpha)
+    up_branch = linear_beta * torch.tanh(up / linear_beta)
     if not high_precision:
         gate_branch = bf16_roundtrip(gate_branch)
         up_branch = bf16_roundtrip(up_branch)
@@ -112,7 +112,7 @@ def fp8_close(a: int, b: int) -> bool:
     return False
 
 
-def run_case(name, total_rows, epr, expert_tokens, beta, alpha, high_precision):
+def run_case(name, total_rows, epr, group_index, beta, linear_beta, high_precision):
     print(f"\n--- {name} ---")
     col_num = epr * 2
     x = (
@@ -120,24 +120,24 @@ def run_case(name, total_rows, epr, expert_tokens, beta, alpha, high_precision):
         .to(torch.bfloat16)
         .npu()
     )
-    tokens = torch.tensor(expert_tokens, dtype=torch.int64).npu()
+    tokens = torch.tensor(group_index, dtype=torch.int64).npu()
 
-    y, mxscale = grouped_situ_mx_quant(
-        x, tokens, beta=beta, alpha=alpha, high_precision=high_precision
+    y, y_scale = grouped_situ_mx_quant(
+        x, tokens, beta=beta, linear_beta=linear_beta, high_precision=high_precision
     )
     torch.npu.synchronize()
 
-    assert y.dtype == torch.float8_e4m3fn and mxscale.dtype == torch.float8_e8m0fnu, (
+    assert y.dtype == torch.float8_e4m3fn and y_scale.dtype == torch.float8_e8m0fnu, (
         "output dtype mismatch"
     )
 
     y_ref, scale_ref = cpu_reference(
-        x.cpu(), expert_tokens, beta, alpha, high_precision
+        x.cpu(), group_index, beta, linear_beta, high_precision
     )
     y_got = y.cpu().view(torch.uint8)
-    scale_got = mxscale.cpu().view(torch.uint8).reshape(total_rows, -1)
+    scale_got = y_scale.cpu().view(torch.uint8).reshape(total_rows, -1)
 
-    valid_rows = min(int(sum(expert_tokens)), total_rows)
+    valid_rows = min(int(sum(group_index)), total_rows)
     group_count = (epr + 31) // 32
     scale_col_num = (group_count + 1) // 2 * 2
 
@@ -175,8 +175,11 @@ def run_negative():
     x = torch.randn(4, 256, dtype=torch.float16).npu()
     tokens = torch.tensor([2, 2], dtype=torch.int64).npu()
     cases = [
-        ("beta=0", lambda: grouped_situ_mx_quant(x, tokens, beta=0.0, alpha=2.0)),
-        ("alpha=0", lambda: grouped_situ_mx_quant(x, tokens, beta=1.0, alpha=0.0)),
+        ("beta=0", lambda: grouped_situ_mx_quant(x, tokens, beta=0.0, linear_beta=2.0)),
+        (
+            "linear_beta=0",
+            lambda: grouped_situ_mx_quant(x, tokens, beta=1.0, linear_beta=0.0),
+        ),
         (
             "odd last dim",
             lambda: grouped_situ_mx_quant(
@@ -188,6 +191,17 @@ def run_negative():
             lambda: grouped_situ_mx_quant(
                 torch.randn(4, 256, dtype=torch.float32).npu(), tokens
             ),
+        ),
+        ("axis=0", lambda: grouped_situ_mx_quant(x, tokens, axis=0)),
+        ("quant_mode=1", lambda: grouped_situ_mx_quant(x, tokens, quant_mode=1)),
+        ("dst_type=40", lambda: grouped_situ_mx_quant(x, tokens, dst_type=40)),
+        (
+            "dst_type_max=-1",
+            lambda: grouped_situ_mx_quant(x, tokens, dst_type_max=-1.0),
+        ),
+        (
+            "round_mode=floor",
+            lambda: grouped_situ_mx_quant(x, tokens, round_mode="floor"),
         ),
     ]
     for name, fn in cases:

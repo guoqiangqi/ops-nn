@@ -30,17 +30,17 @@ namespace ops {
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1;
 constexpr int64_t UNKNOWN_RANK_DIM = -2;
 constexpr size_t INDEX_INPUT_X = 0;
-constexpr size_t INDEX_INPUT_EXPERT_TOKENS = 1;
+constexpr size_t INDEX_INPUT_GROUP_INDEX = 1;
 constexpr size_t INDEX_OUTPUT_Y = 0;
-constexpr size_t INDEX_OUTPUT_MXSCALE = 1;
+constexpr size_t INDEX_OUTPUT_Y_SCALE = 1;
 
 constexpr int64_t SPLIT_NUM = 2;
 constexpr int64_t BLOCK_SIZE = 32; // MXFP8 group size, fixed
-constexpr int64_t ALIGN_NUM = 2;   // mxscale last axis interleave factor
+constexpr int64_t ALIGN_NUM = 2;   // y_scale last axis interleave factor
 
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<ge::DataType> SCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
-static const std::initializer_list<ge::DataType> EXPERT_TOKENS_DTYPE_SET = {ge::DT_INT64};
+static const std::initializer_list<ge::DataType> GROUP_INDEX_DTYPE_SET = {ge::DT_INT64};
 
 static void ReportFrameworkError(gert::InferShapeContext* context, const std::string& reason)
 {
@@ -70,9 +70,9 @@ graphStatus InferShapeForGroupedSituMxQuant(gert::InferShapeContext* context)
                              "and context construction.");
         return ge::GRAPH_FAILED;
     };
-    gert::Shape* mxscaleShape = context->GetOutputShape(INDEX_OUTPUT_MXSCALE);
-    if (mxscaleShape == nullptr) {
-        ReportFrameworkError(context, "InferShape framework object mxscaleShape is unavailable; check the operator "
+    gert::Shape* y_scaleShape = context->GetOutputShape(INDEX_OUTPUT_Y_SCALE);
+    if (y_scaleShape == nullptr) {
+        ReportFrameworkError(context, "InferShape framework object y_scaleShape is unavailable; check the operator "
                                       "registration and context construction.");
         return ge::GRAPH_FAILED;
     };
@@ -101,15 +101,15 @@ graphStatus InferShapeForGroupedSituMxQuant(gert::InferShapeContext* context)
     *yShape = *xShape;
     yShape->SetDim(lastDimIdx, epr);
 
-    // mxscale: x.shape[:-1] + [ceil(ceil(EPR/32)/2), 2]
-    *mxscaleShape = *xShape;
+    // y_scale: x.shape[:-1] + [ceil(ceil(EPR/32)/2), 2]
+    *y_scaleShape = *xShape;
     int64_t scaleDim = UNKNOWN_DIM_VALUE_;
     if (epr != UNKNOWN_DIM_VALUE_) {
         scaleDim = (epr + BLOCK_SIZE - 1) / BLOCK_SIZE;    // group count = ceil(EPR/32)
         scaleDim = (scaleDim + ALIGN_NUM - 1) / ALIGN_NUM; // interleave halve
     }
-    mxscaleShape->SetDim(lastDimIdx, scaleDim);
-    mxscaleShape->AppendDim(ALIGN_NUM);
+    y_scaleShape->SetDim(lastDimIdx, scaleDim);
+    y_scaleShape->AppendDim(ALIGN_NUM);
 
     OP_LOGI(context->GetNodeName(), "End to do InferShapeForGroupedSituMxQuant");
     return ge::GRAPH_SUCCESS;
@@ -118,9 +118,9 @@ graphStatus InferShapeForGroupedSituMxQuant(gert::InferShapeContext* context)
 graphStatus InferDataTypeForGroupedSituMxQuant(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForGroupedSituMxQuant");
-    // recipes caliber: y is always e4m3fn and mxscale is always e8m0 (fixed dtypes)
+    // recipes caliber: y is always e4m3fn and y_scale is always e8m0 (fixed dtypes)
     context->SetOutputDataType(INDEX_OUTPUT_Y, ge::DT_FLOAT8_E4M3FN);
-    context->SetOutputDataType(INDEX_OUTPUT_MXSCALE, ge::DT_FLOAT8_E8M0);
+    context->SetOutputDataType(INDEX_OUTPUT_Y_SCALE, ge::DT_FLOAT8_E8M0);
     OP_LOGI(context->GetNodeName(), "End to do InferDataTypeForGroupedSituMxQuant");
     return ge::GRAPH_SUCCESS;
 }
