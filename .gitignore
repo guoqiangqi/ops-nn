@@ -76,3 +76,4 @@ oat_reports/
 log/
 .claude/
 .opencode/
+.cache/
