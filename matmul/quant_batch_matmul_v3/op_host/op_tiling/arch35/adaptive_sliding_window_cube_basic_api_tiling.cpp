@@ -168,9 +168,9 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::CalcBasicBlock()
         compileInfo_.npuArch != NpuArch::DAV_9202) {
         return AdaptiveSlidingWindowTiling::CalcBasicBlock();
     }
-    BaseBlockMode mode = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) ?
-                             BaseBlockMode::LOAD_BALANCE :
-                             BaseBlockMode::CUBE_BASIC;
+    const ArchCapabilities& capabilities = GetArchCapabilities(compileInfo_.npuArch);
+    const BaseBlockMode mode = capabilities.useLoadBalanceBaseBlock ? BaseBlockMode::LOAD_BALANCE :
+                                                                      BaseBlockMode::CUBE_BASIC;
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), context_->GetPlatformInfo());
     if (!calculator.Compute(mode)) {
         return false;
@@ -245,7 +245,7 @@ ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum()
 {
-    if (compileInfo_.npuArch != Ops::Base::DAV_3510) {
+    if (!GetArchCapabilities(compileInfo_.npuArch).useAdaptiveL1Plan) {
         CalculateLegacyNBufferNum();
         return;
     }
@@ -325,10 +325,11 @@ AdaptiveSlidingWindowCubeBasicAPITiling::CubeL1Plan AdaptiveSlidingWindowCubeBas
     }
 
     // Candidates 2-4 only pay off when the roofline is MTE2-bound; A-full-load is always treated as bound.
-    const bool isMte2Bound = ctx.isAFullLoad ||
-                             IsMte2Bound(
-                                 qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION,
-                                 qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION);
+    const PerfModelParams perfModel = GetPerfModelParams();
+    const bool isMte2Bound =
+        ctx.isAFullLoad ||
+        IsMte2Bound(perfModel.hbmBwTbps * qmmv3_tiling_const::MTE2_BW_UTILIZATION,
+                    perfModel.l2BwTbps * qmmv3_tiling_const::MTE2_BW_UTILIZATION);
     if (!isMte2Bound) {
         return plan;
     }
@@ -535,7 +536,7 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
                                       aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                                       adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
     bool selectAFullLoad = isAFullLoadCandidate;
-    if (selectAFullLoad && compileInfo_.npuArch == Ops::Base::DAV_3510) {
+    if (selectAFullLoad && GetArchCapabilities(compileInfo_.npuArch).useAdaptiveAFullLoad) {
         const bool aFullSelectsMultiBuffer = CanSelectMultiBufferByL1Plan(true, realBaseMSize, adaptiveWin_.baseN);
         if (!aFullSelectsMultiBuffer) {
             const bool nonFullSelectsMultiBuffer = CanSelectMultiBufferByL1Plan(false, adaptiveWin_.baseM,

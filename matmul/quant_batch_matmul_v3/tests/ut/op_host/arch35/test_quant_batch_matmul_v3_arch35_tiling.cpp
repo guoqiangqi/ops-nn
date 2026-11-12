@@ -154,8 +154,11 @@ public:
         inputParams_.scaleDtype = inputParams_.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
         inputParams_.isMxPerGroup = true;
         compileInfo_.npuArch = Ops::Base::DAV_3510;
+        aicoreParams_.l0cSize = 512 * 1024;
+        adaptiveWin_.baseM = adaptiveWin_.baseN = 256;
     }
     using AdaptiveSlidingWindowTiling::adaptiveWin_;
+    using AdaptiveSlidingWindowTiling::GetPerfModelParams;
     using QuantBatchMatmulV3TilingBase::aicoreParams_;
     using QuantBatchMatmulV3TilingBase::compileInfo_;
     using QuantBatchMatmulV3TilingBase::inputParams_;
@@ -350,23 +353,24 @@ TEST(QuantBatchMatmulMxState, PingpongScaleFactorNeverGrowsAndHandlesZeroStep)
     EXPECT_EQ(factor, 1U);
 }
 
-TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyOnArch35)
+TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyWhenSelected)
 {
     MxStateProbe tiling;
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
     tiling.inputParams_.kSize = 8192;
     uint32_t factorA = 64;
     uint32_t factorB = 32;
-    const bool pingpong = optiling::IsMxL0CPingpong(tiling.inputParams_);
-    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), pingpong ? 2048U : 8192U);
-    EXPECT_EQ(factorA, pingpong ? 16U : 64U);
-    EXPECT_EQ(factorB, pingpong ? 8U : 32U);
+    const bool pingpong3510 = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.GetPerfModelParams());
+    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), pingpong3510 ? 2048U : 8192U);
+    EXPECT_EQ(factorA, pingpong3510 ? 16U : 64U);
+    EXPECT_EQ(factorB, pingpong3510 ? 8U : 32U);
     tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
     factorA = 64;
     factorB = 32;
-    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 8192U);
-    EXPECT_EQ(factorA, 64U);
-    EXPECT_EQ(factorB, 32U);
+    const bool pingpong9201 = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.GetPerfModelParams());
+    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), pingpong9201 ? 2048U : 8192U);
+    EXPECT_EQ(factorA, pingpong9201 ? 16U : 64U);
+    EXPECT_EQ(factorB, pingpong9201 ? 8U : 32U);
 }
 
 TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)

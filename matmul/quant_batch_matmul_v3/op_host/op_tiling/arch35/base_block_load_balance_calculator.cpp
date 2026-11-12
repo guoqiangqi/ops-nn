@@ -34,45 +34,12 @@ constexpr uint64_t LB_AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
 // Fallback baseK candidates ordered from large to small.
 const std::vector<uint64_t> LB_BASE_K_CANDIDATE = {256UL, 128UL, 64UL, 32UL};
-// Platform spec defaults when the platform info does not provide the entries (v120/950-like values).
-constexpr uint64_t LB_DEFAULT_FREQ_MHZ = 1650UL;
-constexpr uint64_t LB_DEFAULT_DDR_RATE = 31UL;
-constexpr uint64_t LB_DEFAULT_L2_RATE = 100UL;
-constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
-constexpr uint64_t LB_KB_SIZE = 1024UL;
 // 9202(960PR) doubles the mmad N-direction fragmentation for hif4/mxfp4 inputs
 constexpr uint64_t LB_COMPUTE_POWER_DOUBLE = 2UL;
 constexpr uint64_t FP32_OUTPUT_TIMES = 4;
 constexpr uint64_t FP16_OUTPUT_TIMES = 2;
 constexpr uint64_t PING_PONG_TIMES = 2;
 constexpr uint64_t UB_ALIGN_SIZE = 32;
-
-// 平台规格字符串转数值，非法/负值/未完全解析时回退默认值
-int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
-{
-    if (str.empty()) {
-        return defaultValue;
-    }
-    try {
-        size_t pos = 0;
-        long long parsed = std::stoll(str, &pos, 10); // 10: 十进制
-        if (pos != str.size() || parsed < 0) {
-            return defaultValue;
-        }
-        return static_cast<int64_t>(parsed);
-    } catch (const std::exception&) {
-        return defaultValue;
-    }
-}
-
-// 平台规格字符串转正数值：在 LbStrToIntWithDefault 基础上，解析结果为 0 同样视为非法并回退默认值。
-// 平台信息返回 cube_freq/ai_core_cnt/ddr_rate/l2_rate 为 0 时，hbmBw/computePower 会变为 0，
-// cubeBoundEdge 计算将产生 Inf/NaN 使基本块搜索结果不可预测，因此 0 值必须回退默认规格。
-int64_t LbStrToPositiveIntWithDefault(const std::string& str, int64_t defaultValue)
-{
-    int64_t parsed = LbStrToIntWithDefault(str, defaultValue);
-    return parsed > 0 ? parsed : defaultValue;
-}
 } // namespace
 
 namespace optiling {
@@ -258,24 +225,10 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
     if (platformInfo_ == nullptr) {
         return false;
     }
-    std::string coreCntStr = std::to_string(LB_DEFAULT_CORE_CNT);
-    std::string ddrRateStr = std::to_string(LB_DEFAULT_DDR_RATE);
-    std::string l2RateStr = std::to_string(LB_DEFAULT_L2_RATE);
-    std::string freqStr = std::to_string(LB_DEFAULT_FREQ_MHZ);
-
-    (void)platformInfo_->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
-    (void)platformInfo_->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
-    (void)platformInfo_->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
-    (void)platformInfo_->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
-
-    outInfo.freq = static_cast<double>(LbStrToPositiveIntWithDefault(freqStr, LB_DEFAULT_FREQ_MHZ)) /
-                   static_cast<double>(GHZ_TO_MHZ);
-    // 解析结果（含字符串 "0"）为 0 时统一回退默认规格，保证 hbmBw/l2Bw/computePower 恒大于 0
-    int64_t coreCnt = LbStrToPositiveIntWithDefault(coreCntStr, LB_DEFAULT_CORE_CNT);
-    int64_t ddrRate = LbStrToPositiveIntWithDefault(ddrRateStr, LB_DEFAULT_DDR_RATE);
-    int64_t l2Rate = LbStrToPositiveIntWithDefault(l2RateStr, LB_DEFAULT_L2_RATE);
-    outInfo.hbmBw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(ddrRate) / LB_KB_SIZE;
-    outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
+    // 归一化性能模型：平台值缺失/为 0 时按架构默认值回退，保证带宽与频率恒大于 0。
+    outInfo.freq = perfModel_.cubeFreqMhz / static_cast<double>(GHZ_TO_MHZ);
+    outInfo.hbmBw = perfModel_.hbmBwTbps;
+    outInfo.l2Bw = perfModel_.l2BwTbps;
 
     // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
     if (compileInfo_.npuArch == NpuArch::DAV_9202 &&
@@ -399,13 +352,18 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         return false;
     }
 
+    // L0C ping-pong 需要 2x L0C 空间；先按该约束收窄初始基块，后续候选搜索共用同一约束。
+    if (!LimitBaseBlockByL0CPingpong(baseBlockInit.baseM, baseBlockInit.baseN)) {
+        OP_LOGW(inputParams_.opName, "L0C ping-pong space cannot hold one aligned base block, keep the origin tile.");
+    }
     bool curIsAFullLoad = IsBalanceAFullLoad(baseBlockInit.baseM, baseBlockInit.baseN);
     uint64_t curM = baseBlockInit.baseM;
     uint64_t curN = baseBlockInit.baseN;
     uint64_t curTotalBlockCnt = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, curM) *
                                 ops::CeilDiv(inputParams_.nSize, curN);
-    // 计算达10轮及以上，避免局部最优，用默认基本块。
-    if (!isUbOverflow && ops::CeilDiv(curTotalBlockCnt, static_cast<uint64_t>(compileInfo_.aicNum)) >= 10UL) {
+    // 块数达到搜索上限时避免局部最优，用默认基本块。
+    const uint64_t maxSearchBlocks = GetArchCapabilities(compileInfo_.npuArch).maxSearchBlocks;
+    if (!isUbOverflow && (maxSearchBlocks == 0UL || curTotalBlockCnt >= maxSearchBlocks)) {
         baseBlockRes_ = baseBlockInit;
         return true;
     }
@@ -438,12 +396,16 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
 
     double cubeBoundEdge = (socSpecAdjustBalanceInfo.l2Bw / computePower) +
                            (1 - socSpecAdjustBalanceInfo.l2Bw / socSpecAdjustBalanceInfo.hbmBw) * cmRange;
+    // L0C ping-pong 模板需要双份 L0C 输出空间，候选块按加倍后的占用过滤。
+    const uint64_t l0cAreaDivisor = requireL0CPingpongSpace_ ?
+                                        qmmv3_tiling_const::DATA_SIZE_L0C * qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
+                                        qmmv3_tiling_const::DATA_SIZE_L0C;
     // 考虑scale的影响
     double cubeBoundParam = (static_cast<double>(curM) + curN) / (static_cast<double>(curM) * curN);
     double balanceRate = GetBalanceRate(curM, curN);
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlign) {
         uint64_t curMaxBaseN = std::min(
-            maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM, baseNAlign));
+            maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / l0cAreaDivisor / curBaseM, baseNAlign));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlign) {
             // 与初始检查共用 enableMixUbCheck_ 开关，非 Mix 模板不按 Mix 的 UB 布局排除候选。
             if (enableMixUbCheck_ && IsBasicBlockUbOverflow(curBaseM, curBaseN)) {
@@ -473,6 +435,38 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     GetBaseK(baseBlockInit);
     baseBlockRes_ = baseBlockInit;
     return ValidateBaseBlock();
+}
+
+bool BaseBlockCalculator::LimitBaseBlockByL0CPingpong(uint64_t& baseM, uint64_t& baseN) const
+{
+    if (!requireL0CPingpongSpace_) {
+        return true;
+    }
+    constexpr uint64_t l0cAreaDivisor =
+        qmmv3_tiling_const::DATA_SIZE_L0C * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    if (baseM == 0UL || baseN == 0UL) {
+        return false;
+    }
+    const uint64_t maxBaseArea = compileInfo_.l0cSize / l0cAreaDivisor;
+    if (baseM * baseN <= maxBaseArea) {
+        return true;
+    }
+    const uint64_t baseMAlign = GetBaseMAlignSize();
+    const uint64_t baseNAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+    // 先压缩较大的一边以尽量保持基块形状均衡，仍放不下时再压缩另一边。
+    if (baseN >= baseM) {
+        baseN = std::max(baseNAlign, ops::FloorAlign(maxBaseArea / baseM, baseNAlign));
+    } else {
+        baseM = std::max(baseMAlign, ops::FloorAlign(maxBaseArea / baseN, baseMAlign));
+    }
+    if (baseM * baseN > maxBaseArea) {
+        if (baseN >= baseM) {
+            baseM = std::max(baseMAlign, ops::FloorAlign(maxBaseArea / baseN, baseMAlign));
+        } else {
+            baseN = std::max(baseNAlign, ops::FloorAlign(maxBaseArea / baseM, baseNAlign));
+        }
+    }
+    return baseM * baseN <= maxBaseArea;
 }
 
 } // namespace optiling

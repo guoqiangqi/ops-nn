@@ -73,6 +73,10 @@ private:
     void NormalizeSingleRoundTailSplitBasicBlock();
     void AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step, uint32_t baseK) const;
     bool IsHif4BlazeCapable() const;
+    bool IsMxL0CPingpongCapable() const;
+    bool IsL0CPingpongSpaceFit(uint64_t baseM, uint64_t baseN) const;
+    // 当前基块下是否实际走 ping-pong 模板（能力位 + 开关 + 形状门控 + L0C 容量）。
+    bool UseMxL0CPingpong() const;
 
 protected:
     void ResetTilingData() override;

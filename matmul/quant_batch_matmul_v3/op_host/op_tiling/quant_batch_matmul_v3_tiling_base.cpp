@@ -971,6 +971,14 @@ void QuantBatchMatmulV3TilingBase::InitCompileInfo()
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", platformRes);
     compileInfo_.supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
     compileInfo_.npuArch = compileInfo_.supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch();
+    // 归一化性能模型：平台字段缺失/为 0 时按架构默认值回退。
+    compileInfo_.hbmBwTbps = 0.0;
+    compileInfo_.l2BwTbps = 0.0;
+    compileInfo_.cubeFreqMhz = 0.0;
+    const PerfModelParams perfModel = GetPerfModel(compileInfo_, platformInfoPtr);
+    compileInfo_.hbmBwTbps = perfModel.hbmBwTbps;
+    compileInfo_.l2BwTbps = perfModel.l2BwTbps;
+    compileInfo_.cubeFreqMhz = perfModel.cubeFreqMhz;
     TilingPrepareForOpCache(context_);
     compileInfoInit_ = true;
 }

@@ -24,6 +24,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "graph/types.h"
+#include "platform/platform_infos_def.h"
 
 #include "../quant_batch_matmul_v3_compile_info.h"
 #include "../quant_batch_matmul_v3_tiling_base.h"
@@ -68,7 +69,7 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
-// Fixed Ascend 950 theoretical parameters used by the DAV_3510 performance models.
+// Fixed Ascend 950 theoretical parameters used as the DAV_3510 performance-model defaults.
 constexpr double DAV_3510_MAX_HBM_BW_TBPS = 4.0;
 constexpr double DAV_3510_MAX_L2_BW_TBPS = 5.2;
 constexpr double MTE2_BW_UTILIZATION = 0.9;
@@ -76,7 +77,52 @@ constexpr double MTE2_BW_UTILIZATION = 0.9;
 constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
 constexpr double DAV_3510_CUBE_FREQ_MHZ = 1650.0;
 constexpr uint64_t B8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
+// Ascend960 (DAV_9201/9202) default performance-model values used when the platform info is unavailable.
+constexpr double DAV_9201_MAX_HBM_BW_TBPS = 7.5;
+constexpr double DAV_9201_MAX_L2_BW_TBPS = 13.0;
+constexpr double DAV_9201_CUBE_FREQ_MHZ = 1800.0;
+// Nominal core counts used when the platform does not report ai_core_cnt.
+constexpr uint32_t DAV_3510_CORE_NUM = 32U;
+constexpr uint32_t DAV_9201_CORE_NUM = 64U;
 } // namespace qmmv3_tiling_const
+
+// Performance-model parameters shared by every arch35 tiling cost model. Bandwidth values are in TB/s
+// and cubeFreqMhz in MHz; the per-core B8 MMAD MAC count is arch invariant and stays a constant.
+struct PerfModelParams {
+    double hbmBwTbps = qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS;
+    double l2BwTbps = qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS;
+    double cubeFreqMhz = qmmv3_tiling_const::DAV_3510_CUBE_FREQ_MHZ;
+    uint32_t aicNum = qmmv3_tiling_const::DAV_3510_CORE_NUM;
+};
+
+// B8 cube throughput in TFLOPS. macScale doubles the K-direction throughput for 4-bit MX inputs.
+inline double GetCubeThroughputTflops(const PerfModelParams& perfModel, uint64_t macScale = 1UL)
+{
+    return 2.0 * static_cast<double>(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE * macScale) *
+           static_cast<double>(perfModel.aicNum) * perfModel.cubeFreqMhz / 1000000.0;
+}
+
+// Per-architecture capability description consumed by the arch35 tiling templates.
+struct ArchCapabilities {
+    uint32_t aivNumPerAic = 2U;
+    bool useLoadBalanceBaseBlock = false;
+    bool useAdaptiveL1Plan = true;
+    bool useAdaptiveAFullLoad = true;
+    bool normalizeTailSplit = true;
+    bool useMxL0CPingpong = false;
+    bool useDedicatedChecker = false;
+    uint64_t maxSearchBlocks = 320UL;
+    PerfModelParams perfModel;
+};
+
+// Arch default performance model; aicNum == 0 falls back to the arch nominal core count.
+PerfModelParams GetArchDefaultPerfModel(NpuArch npuArch, uint32_t aicNum);
+// Platform-provided performance model with per-arch fallback for missing/invalid fields.
+PerfModelParams GetPerfModel(const QuantBatchMatmulV3CompileInfo& compileInfo, fe::PlatFormInfos* platformInfo);
+// Capability table lookup; templates must query this instead of comparing npuArch directly.
+const ArchCapabilities& GetArchCapabilities(NpuArch npuArch);
+// Tiling feature switch read from an environment variable: "1" enables, "0" disables, otherwise defaultValue.
+bool IsTilingFeatureEnabled(const char* featureName, bool defaultValue);
 
 class X2PerGroupConfig {
 public:
@@ -265,7 +311,10 @@ inline bool IsHif4BasicApiCapable(const QuantBatchMatmulInfo& inputParams)
     return inputParams.isHif4PerGroup && inputParams.bFormat == ge::FORMAT_ND;
 }
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);
+bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const PerfModelParams& perfModel);
+// Capability + feature switch + shape predicate, shared by every MX L0C ping-pong decision site.
+bool IsMxL0CPingpongEnabled(NpuArch npuArch, const QuantBatchMatmulInfo& inputParams,
+                            const PerfModelParams& perfModel);
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {

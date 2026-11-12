@@ -30,6 +30,7 @@
 #include "../../../../op_host/op_tiling/arch35/tiling_cost_evaluator.h"
 #include "../../../../op_host/op_tiling/arch35/l1_tiling_data_calculator.h"
 #include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_perblock_basic_api_tiling.h"
+#include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 #undef protected
 #undef private
 
@@ -112,7 +113,7 @@ TEST_F(QuantBatchMatmulV3LoadBalance, ReadsBandwidthAndComputePowerInExpectedUni
     EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, 16.0);
 }
 
-TEST_F(QuantBatchMatmulV3LoadBalance, InvalidPlatformValuesUsePositiveDefaults)
+TEST_F(QuantBatchMatmulV3LoadBalance, InvalidPlatformValuesFallBackToArchDefaults)
 {
     // Include missing, zero, negative, trailing garbage, invalid and overflowing values.
     for (const std::string value : {"", "0", "-1", "12MHz", "bad", "999999999999999999999999"}) {
@@ -121,10 +122,11 @@ TEST_F(QuantBatchMatmulV3LoadBalance, InvalidPlatformValuesUsePositiveDefaults)
         BaseBlockCalculator calculator(params, info, 1, &platform);
         SocSpecifyParams specs;
         ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
-        EXPECT_DOUBLE_EQ(specs.freq, 1.65);
-        EXPECT_DOUBLE_EQ(specs.hbmBw, 1.65 * 32 * 31 / 1024);
-        EXPECT_DOUBLE_EQ(specs.l2Bw, 1.65 * 32 * 100 / 1024);
-        EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, 13.2);
+        // DAV_9201 defaults: 7.5 TB/s HBM, 13 TB/s L2 and an 1800 MHz cube.
+        EXPECT_DOUBLE_EQ(specs.freq, 1.8);
+        EXPECT_DOUBLE_EQ(specs.hbmBw, 7.5);
+        EXPECT_DOUBLE_EQ(specs.l2Bw, 13.0);
+        EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, 14.4);
         EXPECT_TRUE(std::isfinite(specs.l2Bw / specs.singleCoreComputePower));
     }
 }
@@ -144,7 +146,7 @@ TEST_F(QuantBatchMatmulV3LoadBalance, Only9202FourBitGroupsDoubleMmadN)
             ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
             const bool doubled = arch == NpuArch::DAV_9202 && mode != 0;
             EXPECT_EQ(specs.mmadFracN, doubled ? 32 : 16);
-            EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, doubled ? 26.4 : 13.2);
+            EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, doubled ? 28.8 : 14.4);
         }
     }
 }
@@ -188,6 +190,164 @@ TEST_F(QuantBatchMatmulV3LoadBalance, ManyRoundsKeepPlainTile)
     EXPECT_EQ(calculator.GetOutput().baseM, plain.baseM);
     EXPECT_EQ(calculator.GetOutput().baseN, plain.baseN);
     EXPECT_EQ(calculator.GetOutput().baseK, plain.baseK);
+}
+
+TEST(QuantBatchMatmulV3PerfModel, ArchDefaultsCoverDav3510AndDav9201)
+{
+    QuantBatchMatmulV3CompileInfo info{};
+    info.npuArch = NpuArch::DAV_3510;
+    info.aicNum = 32;
+    PerfModelParams perfModel = GetPerfModel(info, nullptr);
+    EXPECT_DOUBLE_EQ(perfModel.hbmBwTbps, 4.0);
+    EXPECT_DOUBLE_EQ(perfModel.l2BwTbps, 5.2);
+    EXPECT_DOUBLE_EQ(perfModel.cubeFreqMhz, 1650.0);
+    EXPECT_NEAR(GetCubeThroughputTflops(perfModel), 865.0752, 1e-6);
+    EXPECT_NEAR(GetCubeThroughputTflops(perfModel, 2UL), 1730.1504, 1e-6);
+
+    info.npuArch = NpuArch::DAV_9201;
+    info.aicNum = 64;
+    perfModel = GetPerfModel(info, nullptr);
+    EXPECT_DOUBLE_EQ(perfModel.hbmBwTbps, 7.5);
+    EXPECT_DOUBLE_EQ(perfModel.l2BwTbps, 13.0);
+    EXPECT_DOUBLE_EQ(perfModel.cubeFreqMhz, 1800.0);
+    EXPECT_EQ(perfModel.aicNum, 64U);
+    EXPECT_NEAR(GetCubeThroughputTflops(perfModel), 1887.4368, 1e-6);
+
+    // Missing ai_core_cnt uses the DAV_9201 nominal 64 cores.
+    info.aicNum = 0;
+    perfModel = GetPerfModel(info, nullptr);
+    EXPECT_EQ(perfModel.aicNum, 64U);
+}
+
+TEST(QuantBatchMatmulV3PerfModel, CachedCompileInfoOverridesPlatformQuery)
+{
+    fe::PlatFormInfos platform;
+    platform.Init();
+    std::map<std::string, std::string> soc{{"ai_core_cnt", "24"}};
+    std::map<std::string, std::string> rates{{"ddr_rate", "40"}, {"l2_rate", "120"}};
+    std::map<std::string, std::string> core{{"cube_freq", "2000"}};
+    platform.SetPlatformRes("SoCInfo", soc);
+    platform.SetPlatformRes("AICoreMemoryRates", rates);
+    platform.SetPlatformRes("AICoreSpec", core);
+
+    QuantBatchMatmulV3CompileInfo info{};
+    info.npuArch = NpuArch::DAV_9201;
+    info.aicNum = 32;
+    PerfModelParams perfModel = GetPerfModel(info, &platform);
+    EXPECT_DOUBLE_EQ(perfModel.hbmBwTbps, 1.875);
+    EXPECT_DOUBLE_EQ(perfModel.l2BwTbps, 5.625);
+    EXPECT_DOUBLE_EQ(perfModel.cubeFreqMhz, 2000.0);
+
+    // Cached TilingParse values win over a second platform query.
+    info.hbmBwTbps = 7.5;
+    info.l2BwTbps = 13.0;
+    info.cubeFreqMhz = 1800.0;
+    perfModel = GetPerfModel(info, &platform);
+    EXPECT_DOUBLE_EQ(perfModel.hbmBwTbps, 7.5);
+    EXPECT_DOUBLE_EQ(perfModel.l2BwTbps, 13.0);
+    EXPECT_DOUBLE_EQ(perfModel.cubeFreqMhz, 1800.0);
+}
+
+TEST(QuantBatchMatmulV3Caps, CapabilityTableMatchesArchitecture)
+{
+    const ArchCapabilities& dav3510 = GetArchCapabilities(NpuArch::DAV_3510);
+    EXPECT_EQ(dav3510.aivNumPerAic, 2U);
+    EXPECT_FALSE(dav3510.useLoadBalanceBaseBlock);
+    EXPECT_TRUE(dav3510.useAdaptiveL1Plan);
+    EXPECT_TRUE(dav3510.useAdaptiveAFullLoad);
+    EXPECT_TRUE(dav3510.normalizeTailSplit);
+    EXPECT_TRUE(dav3510.useMxL0CPingpong);
+    EXPECT_FALSE(dav3510.useDedicatedChecker);
+
+    const ArchCapabilities& dav9201 = GetArchCapabilities(NpuArch::DAV_9201);
+    EXPECT_EQ(dav9201.aivNumPerAic, 1U);
+    EXPECT_TRUE(dav9201.useLoadBalanceBaseBlock);
+    EXPECT_FALSE(dav9201.useAdaptiveL1Plan);
+    EXPECT_FALSE(dav9201.useAdaptiveAFullLoad);
+    EXPECT_FALSE(dav9201.normalizeTailSplit);
+    EXPECT_TRUE(dav9201.useMxL0CPingpong);
+    EXPECT_TRUE(dav9201.useDedicatedChecker);
+
+    const ArchCapabilities& dav9202 = GetArchCapabilities(NpuArch::DAV_9202);
+    EXPECT_TRUE(dav9202.useLoadBalanceBaseBlock);
+    EXPECT_FALSE(dav9202.useMxL0CPingpong);
+}
+
+TEST(QuantBatchMatmulV3Caps, FeatureSwitchFallsBackWhenUnset)
+{
+    EXPECT_TRUE(IsTilingFeatureEnabled("QBMM_V3_UT_MISSING_SWITCH", true));
+    EXPECT_FALSE(IsTilingFeatureEnabled("QBMM_V3_UT_MISSING_SWITCH", false));
+    EXPECT_TRUE(IsTilingFeatureEnabled(nullptr, true));
+}
+
+TEST_F(QuantBatchMatmulV3LoadBalance, PingpongSpaceHalvesTheL0CCandidateArea)
+{
+    params.mSize = params.nSize = 2048;
+    params.kSize = 1024;
+    params.aDtype = params.bDtype = ge::DT_FLOAT8_E4M3FN;
+    params.scaleDtype = params.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+    params.isMxPerGroup = true;
+    SetSpecs("64", "40", "120", "1650");
+    BaseBlockCalculator pingpongCalculator(params, info, 1, &platform, false, true);
+    ASSERT_TRUE(pingpongCalculator.Compute(BaseBlockMode::LOAD_BALANCE));
+    const BaseBlockRes& tile = pingpongCalculator.GetOutput();
+    EXPECT_GT(tile.baseM, 0U);
+    EXPECT_GT(tile.baseN, 0U);
+    // 2 * baseM * baseN * sizeof(float) must fit L0C for the ping-pong kernel.
+    EXPECT_LE(tile.baseM * tile.baseN * 2 * sizeof(float), info.l0cSize);
+}
+
+class MxPingpongProbe : public AdaptiveSlidingWindowMXBasicAPITiling {
+public:
+    MxPingpongProbe() : AdaptiveSlidingWindowMXBasicAPITiling(nullptr) {}
+    using AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType;
+    using AdaptiveSlidingWindowTiling::adaptiveWin_;
+    using AdaptiveSlidingWindowTiling::basicTiling_;
+    using AdaptiveSlidingWindowTiling::isAFullLoad_;
+    using AdaptiveSlidingWindowTiling::GetPerfModelParams;
+    using QuantBatchMatmulV3TilingBase::aicoreParams_;
+    using QuantBatchMatmulV3TilingBase::compileInfo_;
+    using QuantBatchMatmulV3TilingBase::inputParams_;
+};
+
+TEST(QuantBatchMatmulV3MxPingpong, KernelTypeFollowsTheArchitectureCapability)
+{
+    MxPingpongProbe tiling;
+    auto& input = tiling.inputParams_;
+    input.Reset();
+    input.opName = "MxPingpongProbe";
+    input.mSize = input.nSize = 4096;
+    input.kSize = 8192;
+    input.aDtype = input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    input.cDtype = ge::DT_BF16;
+    input.scaleDtype = input.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+    input.isMxPerGroup = true;
+    tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
+    tiling.compileInfo_.aicNum = 64;
+    tiling.aicoreParams_.l0cSize = 512 * 1024;
+    tiling.adaptiveWin_.baseM = tiling.adaptiveWin_.baseN = 256;
+    tiling.basicTiling_.baseM = tiling.basicTiling_.baseN = 256;
+    tiling.basicTiling_.dbL0c = 2;
+
+    const bool pingpong =
+        IsMxL0CPingpongEnabled(NpuArch::DAV_9201, input, tiling.GetPerfModelParams());
+    EXPECT_EQ(tiling.GetKernelType(),
+              pingpong ? static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG) :
+                         static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
+    tiling.isAFullLoad_ = true;
+    EXPECT_EQ(tiling.GetKernelType(),
+              pingpong ? static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG) :
+                         static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI));
+    tiling.isAFullLoad_ = false;
+
+    // The ping-pong template requires the second L0C buffer.
+    tiling.basicTiling_.dbL0c = 1;
+    EXPECT_EQ(tiling.GetKernelType(), static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
+
+    // DAV_9202 keeps the legacy path in this phase.
+    tiling.basicTiling_.dbL0c = 2;
+    tiling.compileInfo_.npuArch = NpuArch::DAV_9202;
+    EXPECT_EQ(tiling.GetKernelType(), static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
 }
 
 TEST_F(QuantBatchMatmulV3LoadBalance, RejectsUnsupportedArchitectureAndEmptySearchBounds)

@@ -106,6 +106,8 @@ protected:
     double EstimateMte2LoadTimeUs(const Mte2LoadEstimate& estimate, double gmBandwidthTbps,
                                   double l2BandwidthTbps) const;
     double EstimateMatmulMacTimeUs(uint64_t kAlignSize) const;
+    // 归一化性能模型，按当前 compileInfo_ 与平台信息解析。
+    PerfModelParams GetPerfModelParams() const;
     virtual bool CalcBasicBlock();
     virtual void CalcTailBasicBlock();
     virtual void CalcTailBasicBlockAfullLoad();

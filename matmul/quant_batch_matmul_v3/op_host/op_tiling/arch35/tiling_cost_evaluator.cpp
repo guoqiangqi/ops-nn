@@ -383,6 +383,10 @@ void TilingCostEvaluator::EvaluateAicTime(const CaseInfo& caseInfo, const QuantB
     } else if (!isMmadlongerMte1 && !isMte2longerMte1) {
         // mte1为瓶颈：mte2首次加载 + mte1全量 + mmad末尾块
         totalTime = mte2TimeForFirstKl1 + res.mte1TotalTime + oneBlockMmadtime;
+    } else {
+        // 混合瓶颈：mmad 总量最长但单块不占优（或 mte2/mte1 交叉），按最慢分段加首次 kL1 搬运估算。
+        totalTime = mte2TimeForFirstKl1 +
+                    std::max(res.mmadTotalTime, std::max(res.mte1TotalTime, res.mte2TotalTime));
     }
 
     // 4. fixp是否成为瓶颈
