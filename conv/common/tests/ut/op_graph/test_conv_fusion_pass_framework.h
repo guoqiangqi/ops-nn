@@ -22,6 +22,7 @@
 #include "ge/es_graph_builder.h"
 #include "ge/fusion/graph_rewriter.h"
 #include "mmpa/mmpa_api.h"
+#include "acl/acl_platform.h"
 #include "op_common/op_host/util/op_const_def.h"
 #include "platform/platform_info.h"
 #include "platform/platform_infos_def.h"
@@ -128,6 +129,10 @@ struct SocConfig {
     {
         return SocConfig("Ascend950", "Ascend950PR_9589", "fuse", static_cast<int32_t>(Ops::Base::DAV_3510));
     }
+    static SocConfig Dav5162()
+    {
+        return SocConfig("Ascend5162", "Ascend5162A", "fuse", static_cast<int32_t>(Ops::Base::DAV_5162));
+    }
 
     void Apply() const
     {
@@ -158,6 +163,28 @@ struct SocConfig {
             std::map<std::string, std::string> socInfoRes = {{"cube_vector_combine", cubeVectorCombine}};
             platFormInfos.SetPlatformRes("SoCInfo", socInfoRes);
             PlatformInfoManager::Instance().UpdatePlatformInfos(socVersion, platFormInfos);
+        }
+
+        // TODO(temp debug): 临时调试 5162 平台信息注册与 arch 解析，定位后删除
+        if (shortSocVersion == "Ascend5162") {
+            std::cout << "[5162DBG] Apply shortSoc=" << shortSocVersion << " socVersion=" << socVersion
+                      << " archType=" << archType << std::endl;
+            for (const auto& item : PlatformInfoManager::Instance().platform_info_map_) {
+                std::cout << "[5162DBG] map key=" << item.first
+                          << " shortSoc=" << item.second.str_info.short_soc_version
+                          << " archType=" << item.second.soc_info.arch_type << std::endl;
+            }
+            PlatformInfo dbgInfo;
+            OptionalInfo dbgOpti;
+            const auto probeRet = PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(dbgInfo, dbgOpti);
+            std::cout << "[5162DBG] probe ret=" << probeRet << " probeSocVersion=" << dbgOpti.soc_version << std::endl;
+            if (probeRet == GRAPH_SUCCESS) {
+                std::cout << "[5162DBG] probe shortSoc=" << dbgInfo.str_info.short_soc_version
+                          << " probeArchType=" << dbgInfo.soc_info.arch_type << std::endl;
+            }
+            char npuArchStr[64] = {0};
+            const auto devRet = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr));
+            std::cout << "[5162DBG] aclplatformGetDeviceInfo ret=" << devRet << " archStr=" << npuArchStr << std::endl;
         }
     }
 
@@ -517,6 +544,49 @@ struct LeakyReluConfig : public NodeConfig {
     }
 };
 
+struct PReluConfig : public NodeConfig {
+    PReluConfig()
+    {
+        name = "PRelu";
+        opType = "PRelu";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"weight", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static PReluConfig Basic(std::string nodeName, DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+                             const std::vector<int64_t>& shape = {1, 3, 244, 244},
+                             const std::vector<int64_t>& slopeShape = {3})
+    {
+        PReluConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, format, shape, nodeName + "_x")
+            .AddInput(DT_FLOAT, FORMAT_ND, slopeShape, nodeName + "_weight")
+            .AddOutput(dataType, format, shape, nodeName + "_y");
+        return config;
+    }
+};
+
+struct Relu6Config : public NodeConfig {
+    Relu6Config()
+    {
+        name = "Relu6";
+        opType = "Relu6";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static Relu6Config Basic(std::string nodeName, DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+                             const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        Relu6Config config;
+        config.SetName(nodeName)
+            .AddInput(dataType, format, shape, nodeName + "_x")
+            .AddOutput(dataType, format, shape, nodeName + "_y");
+        return config;
+    }
+};
+
 struct PostCubeConfig : public NodeConfig {
     PostCubeConfig()
     {
@@ -583,10 +653,30 @@ struct PostCubeConfig : public NodeConfig {
         return *this;
     }
 
+    PostCubeConfig& WithClip0(DataType dataType = DT_FLOAT16, const std::vector<int64_t>& shape = {1})
+    {
+        clipValue0Tensor = TensorInfo(dataType, FORMAT_ND, shape, this->name + "_clip_value_0");
+        clipValue0Tensor.enabled = true;
+        clipValue0Tensor.slot = 4; // clip_value_0 端口号
+        this->AddInput(clipValue0Tensor);
+        return *this;
+    }
+
+    PostCubeConfig& WithClip1(DataType dataType = DT_FLOAT16, const std::vector<int64_t>& shape = {1})
+    {
+        clipValue1Tensor = TensorInfo(dataType, FORMAT_ND, shape, this->name + "_clip_value_1");
+        clipValue1Tensor.enabled = true;
+        clipValue1Tensor.slot = 7; // clip_value_1 端口号
+        this->AddInput(clipValue1Tensor);
+        return *this;
+    }
+
     TensorInfo quantScale0Tensor;
     TensorInfo reluWeight0Tensor;
     TensorInfo quantScale1Tensor;
     TensorInfo reluWeight1Tensor;
+    TensorInfo clipValue0Tensor;
+    TensorInfo clipValue1Tensor;
 };
 
 inline TensorDesc BuildTensorDesc(DataType dtype, Format format, const std::vector<int64_t>& shape,
@@ -938,6 +1028,12 @@ public:
     TestGraph& SetSocFuse()
     {
         SetSoc(SocConfig::FuseSoc());
+        return *this;
+    }
+
+    TestGraph& SetSocDav5162()
+    {
+        SetSoc(SocConfig::Dav5162());
         return *this;
     }
 
