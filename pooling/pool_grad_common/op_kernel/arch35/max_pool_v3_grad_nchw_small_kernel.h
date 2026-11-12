@@ -586,7 +586,7 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::P
         Base::wArgmaxAligned_ = CeilDivision(Base::wArgmaxActual_, rowAlignElem) * rowAlignElem;
         Base::wOutputAligned_ = CeilDivision(Base::wOutputActual_, rowAlignElem) * rowAlignElem;
         if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
-            Base::ProcessNoArgmaxBlock();
+            Base::ProcessNoArgmaxBlock(loopNum);
             continue;
         }
         if (isIdentity) {

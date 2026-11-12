@@ -295,7 +295,7 @@ private:
 
             if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
                 Base::InitBackwardStageBuffers();
-                Base::ProcessNoArgmaxBlock();
+                Base::ProcessNoArgmaxBlock(loopNum);
                 Base::backwardBufPool_.Reset();
                 continue;
             }
