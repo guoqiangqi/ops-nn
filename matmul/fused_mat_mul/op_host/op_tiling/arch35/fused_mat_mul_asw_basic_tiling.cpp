@@ -134,6 +134,8 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
             return false;
         }
     }
+
+    // StreamK has already had priority; keep ASWT available when its admission fails.
     OP_LOGI(args_.opName, "FusedMatMul tiling enable state basic api");
     return true;
 }
@@ -281,7 +283,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     }
     // add/mul融合需AIV参与, OTF模板无AIV流水: 重映射1V2.
     if (IsAddMulOpType(opType) && fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD &&
-        l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY && !isSplitK_) {
+        l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
         // 重映射1V2并统一FP32累加器+splitM双AIV(B16累加器+DUAL_DST_SPLIT_M存在设备侧缺口):
         // INNER保留attr原值(默认1=高性能): 累加器类型由kernel组装侧按1V2组合强制FP32,
         // 融合域随用户语义——ip=1时融合前acc先舍回输出dtype, 恢复legacy bf16累加精度
@@ -303,8 +305,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
     if ((opType == "relu" || opType.empty() || opType == "sigmoid") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
-    } else if (IsAddMulOpType(opType) && !isSplitK_) {
-        // splitK的add/mul保持BASIC(remap也排除了splitK; TENSOR侧无splitK处理).
+    } else if (IsAddMulOpType(opType)) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
     }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
