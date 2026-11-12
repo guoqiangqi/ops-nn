@@ -25,6 +25,7 @@ using namespace AscendC;
 #define CONV3D_DX_INPUT_RUN_OP(...)                           \
     do {                                                      \
         __VA_ARGS__ op;                                       \
+        op.SetRawTilingPtr(tiling);                           \
         op.Init(filter, out_backprop, y, usrWsp, tilingData); \
         op.Process();                                         \
     } while (0)

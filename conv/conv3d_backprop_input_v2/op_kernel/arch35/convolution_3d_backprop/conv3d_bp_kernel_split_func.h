@@ -18,6 +18,11 @@
 
 #include "conv3d_bp_common_func.h"
 
+// 与 conv3d_bp_func_arch35.h 保持一致：P1-2 kernel 侧能力（B1 驻留）默认编译期关闭。
+#ifndef CONV3D_DX_P12_KERNEL_ENABLE
+#define CONV3D_DX_P12_KERNEL_ENABLE 0
+#endif
+
 DECLARE_CHECK_IMPL(SetKernelSplitParams);
 DECLARE_CHECK_IMPL(SetSingleShapeParams);
 DECLARE_CHECK_IMPL(FreeB1Tensor);
@@ -332,8 +337,12 @@ struct FreeB1Tensor {
                 self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
             }
         } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+#if CONV3D_DX_P12_KERNEL_ENABLE
             // P1-2b：驻留态在 kernel 尾必须归还（驻留期间 isLoadB1_==false）
             const bool p12Held = self->ctx.p12ResidentActive_ != 0 && !self->ctx.isLoadB1_;
+#else
+            const bool p12Held = false;
+#endif
             // c04场景和group>1（包括enlarge>1）场景不支持calRound间不释放B矩阵
             if (p12Held || (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
                             !Intf::conv3dConfig.enableC04Flag && self->ctx.curEnableFullLoad_ &&
