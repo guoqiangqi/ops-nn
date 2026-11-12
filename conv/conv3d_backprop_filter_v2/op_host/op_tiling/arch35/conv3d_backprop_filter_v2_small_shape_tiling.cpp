@@ -94,73 +94,83 @@ uint64_t Conv3DBackpropFilterV2SmallShapeTiling::CalTotalCnt() const
     return mCnt * nCnt * runInfo_.kd * runInfo_.real_g;
 }
 
-void Conv3DBackpropFilterV2SmallShapeTiling::InitSingleWoSplit()
-{
-    blockTiling_.splitWo = runInfo_.wo;
-    blockTiling_.splitWi = runInfo_.wi;
-    blockTiling_.tailWo = 0;
-    blockTiling_.tailWi = 0;
-}
+// void Conv3DBackpropFilterV2SmallShapeTiling::InitSingleWoSplit()
+// {
+//     blockTiling_.splitWo = runInfo_.wo;
+//     blockTiling_.splitWi = runInfo_.wi;
+//     blockTiling_.tailWo = 0;
+//     blockTiling_.tailWi = 0;
+// }
 
-void Conv3DBackpropFilterV2SmallShapeTiling::AdjustBaseBlock4FillCore()
-{
-    if (blockTiling_.groupEnlarge) {
-        return;
-    }
-    if (CalTotalCnt() >= platformInfo_.core_num) {
-        return;
-    }
+// void Conv3DBackpropFilterV2SmallShapeTiling::AdjustBaseBlock4FillCore()
+// {
+//     if (blockTiling_.groupEnlarge) {
+//         return;
+//     }
+//     if (CalTotalCnt() >= platformInfo_.core_num) {
+//         return;
+//     }
 
-    BasicBlockTilingParamsArch35 originConfig = blockTiling_;
-    BasicBlockTilingParamsArch35 bestConfig = blockTiling_;
-    uint64_t bestTotalCnt = CalTotalCnt();
-    uint64_t bestBlockArea = blockTiling_.singleCoreM * blockTiling_.singleCoreN;
+//     BasicBlockTilingParamsArch35 originConfig = blockTiling_;
+//     BasicBlockTilingParamsArch35 bestConfig = blockTiling_;
+//     uint64_t bestTotalCnt = CalTotalCnt();
+//     uint64_t bestBlockArea = blockTiling_.singleCoreM * blockTiling_.singleCoreN;
 
-    // M候选：16对齐、不超过mValue与基本块上限；N候选：kh*kw*16对齐（保证核内nIter_=1）、不超过nValue与基本块上限
-    uint64_t alignedHkWk16 = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * BLOCK_CUBE;
-    uint64_t maxCandM = std::min(Ops::Base::CeilAlign(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE)),
-                                 static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    uint64_t maxCandN = std::min(mmInfo_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    maxCandN = std::max(maxCandN / alignedHkWk16 * alignedHkWk16, alignedHkWk16);
+//     // M候选：16对齐、不超过mValue与基本块上限；N候选：kh*kw*16对齐（保证核内nIter_=1）、不超过nValue与基本块上限
+//     uint64_t alignedHkWk16 = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * BLOCK_CUBE;
+//     uint64_t maxCandM = std::min(Ops::Base::CeilAlign(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE)),
+//                                  static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+//     uint64_t maxCandN = std::min(mmInfo_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+//     maxCandN = std::max(maxCandN / alignedHkWk16 * alignedHkWk16, alignedHkWk16);
 
-    for (uint64_t candM = maxCandM; candM >= BLOCK_CUBE; candM -= BLOCK_CUBE) {
-        for (uint64_t candN = maxCandN; candN >= alignedHkWk16; candN -= alignedHkWk16) {
-            if (candM * candN * L0C_DTYPE_BYTE > platformInfo_.l0c_size) {
-                continue;
-            }
-            blockTiling_ = originConfig;
-            blockTiling_.blockBaseM = static_cast<uint32_t>(candM);
-            blockTiling_.blockBaseN = static_cast<uint32_t>(candN);
-            blockTiling_.blockBaseK = static_cast<uint32_t>(GetBaseK(candM, candN));
-            blockTiling_.dbL0C = (candM * candN * L0C_DTYPE_BYTE * DB_ON <= platformInfo_.l0c_size) ? DB_ON : DB_OFF;
-            SetStepK4SplitMN();
-            if (IsCurBlockL1Invalid()) {
-                continue;
-            }
-            uint64_t totalCnt = CalTotalCnt();
-            if (totalCnt > platformInfo_.core_num) {
-                continue;
-            }
-            uint64_t blockArea = blockTiling_.singleCoreM * blockTiling_.singleCoreN;
-            if (totalCnt > bestTotalCnt || (totalCnt == bestTotalCnt && blockArea > bestBlockArea)) {
-                bestTotalCnt = totalCnt;
-                bestBlockArea = blockArea;
-                bestConfig = blockTiling_;
-            }
-        }
-    }
-    blockTiling_ = bestConfig;
-}
+//     for (uint64_t candM = maxCandM; candM >= BLOCK_CUBE; candM -= BLOCK_CUBE) {
+//         for (uint64_t candN = maxCandN; candN >= alignedHkWk16; candN -= alignedHkWk16) {
+//             if (candM * candN * L0C_DTYPE_BYTE > platformInfo_.l0c_size) {
+//                 continue;
+//             }
+//             blockTiling_ = originConfig;
+//             blockTiling_.blockBaseM = static_cast<uint32_t>(candM);
+//             blockTiling_.blockBaseN = static_cast<uint32_t>(candN);
+//             blockTiling_.blockBaseK = static_cast<uint32_t>(GetBaseK(candM, candN));
+//             blockTiling_.dbL0C = (candM * candN * L0C_DTYPE_BYTE * DB_ON <= platformInfo_.l0c_size) ? DB_ON : DB_OFF;
+//             SetStepK4SplitMN();
+//             if (IsCurBlockL1Invalid()) {
+//                 continue;
+//             }
+//             uint64_t totalCnt = CalTotalCnt();
+//             if (totalCnt > platformInfo_.core_num) {
+//                 continue;
+//             }
+//             uint64_t blockArea = blockTiling_.singleCoreM * blockTiling_.singleCoreN;
+//             if (totalCnt > bestTotalCnt || (totalCnt == bestTotalCnt && blockArea > bestBlockArea)) {
+//                 bestTotalCnt = totalCnt;
+//                 bestBlockArea = blockArea;
+//                 bestConfig = blockTiling_;
+//             }
+//         }
+//     }
+//     blockTiling_ = bestConfig;
+// }
 
 ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
 {
     // 单轮W搬入：splitWo=wo，CalAL1Bound对splitWo==wo走不切分支
-    InitSingleWoSplit();
+    // InitSingleWoSplit();
 
+    // if (!MultiCoreSplitMN()) {
+    //     return ge::GRAPH_PARAM_INVALID;
+    // }
+
+    // 按stream_k的tiling方式计算tilingdata，然后进一步限制small_shape准入
+    InitSplitWOI();
     if (!MultiCoreSplitMN()) {
         return ge::GRAPH_PARAM_INVALID;
     }
-    // 通用tiling为满足L1/LOAD3D限制可能切kernel或切W，均破坏“每核单轮搬入”，回退streamk
+
+    AdjustSmallCaseBaseBlock();
+    DoStreamKTiling();
+
+    // 1、通用tiling为满足L1/LOAD3D限制可能切kernel或切W，均破坏“每核单轮搬入”，回退streamk
     if (blockTiling_.isSplitKernelHW || blockTiling_.splitWo != runInfo_.wo) {
         OP_LOGD(opName_,
                 "The split kernel[%u] or splitWo[%u] != wo[%u] scenario cannot be admitted small shape tiling.",
@@ -168,7 +178,7 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    AdjustBaseBlock4FillCore();
+    // AdjustBaseBlock4FillCore();
 
     uint64_t totalCnt = CalTotalCnt();
     if (totalCnt > platformInfo_.core_num) {
@@ -186,11 +196,16 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
     }
 
     // 小shape专属取值：核间不切K、每核恰好一个基本块（blockDim=totalCnt，无空闲核）、核内batchdout全量
-    blockTiling_.streamkType = NO_STREAMK_CALC;
-    blockTiling_.coreStreamK = 0;
+    if (blockTiling_.streamkType != NO_STREAMK_CALC) {
+        OP_LOGD(opName_, "StreamkType is not NO_STREAMK_CALC scenario cannot be admitted small shape tiling.");
+        return ge::GRAPH_PARAM_INVALID;
+    }
+    // blockTiling_.streamkType = NO_STREAMK_CALC;
+    // blockTiling_.coreStreamK = 0;
+    // blockTiling_.coreBindDirection = TPL_SMALL_SHAPE;
+    // blockTiling_.singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
+    // blockTiling_.usedCoreNum = static_cast<uint32_t>(totalCnt);
     blockTiling_.coreBindDirection = TPL_SMALL_SHAPE;
-    blockTiling_.singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
-    blockTiling_.usedCoreNum = static_cast<uint32_t>(totalCnt);
     OP_LOGD(opName_,
             "SmallShape tiling: totalCnt[%lu], usedCoreNum[%u], singleCoreM[%lu], singleCoreN[%lu], "
             "singleCoreK[%lu], singleCoreBatchDout[%lu].",
