@@ -149,7 +149,8 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
             *outShape = inferredShape;
         }
     }
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s", Ops::Base::ToString(*inShape).c_str());
+    OP_LOGI(context->GetNodeName(), "[InferShape] merged var/accum shape=%s",
+            Ops::Base::ToString(inferredShape).c_str());
     return ge::GRAPH_SUCCESS;
 }
 
