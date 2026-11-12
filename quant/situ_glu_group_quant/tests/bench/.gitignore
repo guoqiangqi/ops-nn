@@ -1,0 +1,5 @@
+cases/
+out_*/
+__pycache__/
+*.log
+bench_opsnn
