@@ -181,7 +181,6 @@ public:
         uint32_t l1ComputePong = l1pong_;
         uint32_t l1LoadedPong = l1pong_;
 
-        WaitFlag<HardEvent::FIX_M>(l0cId);
         for (uint32_t loadIdx = 0; loadIdx <= shape.batch; loadIdx++) {
             if (loadIdx < shape.batch) {
                 const uint32_t l1LoadPong = l1pong_;
@@ -203,6 +202,12 @@ public:
                 LocalTensor<SrcT> al1Compute;
                 GetL1Buf(l1ComputePong != 0, bl1HalfBytes, bl1HalfElems, al1Elems, bl1Compute, al1Compute);
                 WaitFlag<HardEvent::MTE2_MTE1>(l1ComputePong);
+                if (loadIdx == 1) {
+                    // 上一块 fixpipe 的 L0C 释放等后移至首个 Mmad 前：排空期间本块
+                    // batch0/1 预载（只触 L1/L0A/L0B）先行重叠；块内其余 Mmad 前
+                    // 不再等——每块 Wait/Set 恒各一次，配平不变
+                    WaitFlag<HardEvent::FIX_M>(l0cId);
+                }
                 IterateKL0(shape, loadIdx - 1, cinAlign16, coutAlign16, howoWin, al1Compute, bl1Compute, l0c);
                 SetFlag<HardEvent::MTE1_MTE2>(l1ComputePong);
                 l1ComputePong = l1LoadedPong;
