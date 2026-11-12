@@ -316,10 +316,11 @@ def _resolve_input_dtype_name(x, kwargs):
         candidates.append(str(names[0]))
     for candidate in candidates:
         text = candidate.lower()
-        if "float16" in text:
-            return "float16"
-        if "bfloat16" in text:
+        # NB: "bfloat16" contains "float16" as a substring -- check it first.
+        if "bfloat16" in text or text.endswith("bf16"):
             return "bfloat16"
+        if "float16" in text or text.endswith("fp16"):
+            return "float16"
     if np.asarray(x).dtype == np.float16:
         return "float16"
     raise ValueError(

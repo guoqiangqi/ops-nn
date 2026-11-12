@@ -14,7 +14,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      2
     ],
@@ -113,7 +113,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      4
@@ -213,7 +213,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      8
@@ -313,7 +313,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      16
@@ -413,7 +413,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -514,7 +514,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -616,7 +616,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      64
@@ -716,7 +716,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -819,7 +819,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      96
     ],
@@ -918,7 +918,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      128
@@ -1018,7 +1018,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      130
@@ -1118,7 +1118,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      192
@@ -1218,7 +1218,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -1319,7 +1319,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -1421,7 +1421,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      258
@@ -1521,7 +1521,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -1624,7 +1624,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      510
     ],
@@ -1723,7 +1723,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      512
@@ -1823,7 +1823,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      514
@@ -1923,7 +1923,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      768
@@ -2023,7 +2023,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -2124,7 +2124,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -2226,7 +2226,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      4
@@ -2326,7 +2326,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -2429,7 +2429,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      16
     ],
@@ -2528,7 +2528,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      32
@@ -2628,7 +2628,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      62
@@ -2728,7 +2728,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      64
@@ -2828,7 +2828,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -2929,7 +2929,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -3031,7 +3031,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      128
@@ -3131,7 +3131,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -3234,7 +3234,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      192
     ],
@@ -3333,7 +3333,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      254
@@ -3433,7 +3433,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      256
@@ -3533,7 +3533,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      258
@@ -3633,7 +3633,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -3734,7 +3734,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -3836,7 +3836,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      512
@@ -3936,7 +3936,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -4039,7 +4039,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      768
     ],
@@ -4138,7 +4138,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      1024
@@ -4238,7 +4238,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      2
@@ -4338,7 +4338,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      4
@@ -4438,7 +4438,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -4539,7 +4539,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -4641,7 +4641,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      32
@@ -4741,7 +4741,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -4844,7 +4844,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      64
     ],
@@ -4943,7 +4943,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      66
@@ -5043,7 +5043,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      96
@@ -5143,7 +5143,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      128
@@ -5243,7 +5243,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -5344,7 +5344,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -5446,7 +5446,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      254
@@ -5546,7 +5546,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -5649,7 +5649,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      258
     ],
@@ -5748,7 +5748,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      384
@@ -5848,7 +5848,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      510
@@ -5948,7 +5948,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      512
@@ -6048,7 +6048,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -6149,7 +6149,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -6251,7 +6251,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      1024
@@ -6351,7 +6351,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -6454,7 +6454,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      4
     ],
@@ -6553,7 +6553,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      8
@@ -6653,7 +6653,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      16
@@ -6753,7 +6753,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      32
@@ -6853,7 +6853,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -6954,7 +6954,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -7056,7 +7056,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      66
@@ -7156,7 +7156,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -7259,7 +7259,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      128
     ],
@@ -7358,7 +7358,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      130
@@ -7458,7 +7458,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      192
@@ -7558,7 +7558,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      254
@@ -7658,7 +7658,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -7759,7 +7759,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -7861,7 +7861,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      384
@@ -7961,7 +7961,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -8064,7 +8064,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      512
     ],
@@ -8163,7 +8163,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      514
@@ -8263,7 +8263,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      768
@@ -8363,7 +8363,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1024
@@ -8463,7 +8463,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -8564,7 +8564,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -8666,7 +8666,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      8
@@ -8766,7 +8766,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -8869,7 +8869,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      32
     ],
@@ -8968,7 +8968,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      62
@@ -9068,7 +9068,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      64
@@ -9168,7 +9168,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      66
@@ -9268,7 +9268,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -9369,7 +9369,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -9471,7 +9471,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      130
@@ -9571,7 +9571,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -9674,7 +9674,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      254
     ],
@@ -9773,7 +9773,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      256
@@ -9873,7 +9873,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      258
@@ -9973,7 +9973,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      384
@@ -10073,7 +10073,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -10174,7 +10174,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -10276,7 +10276,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      514
@@ -10376,7 +10376,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -10479,7 +10479,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1024
     ],
@@ -10578,7 +10578,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      2
@@ -10678,7 +10678,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      4
@@ -10778,7 +10778,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      8
@@ -10878,7 +10878,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -10979,7 +10979,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -11081,7 +11081,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      62
@@ -11181,7 +11181,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -11284,7 +11284,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      66
     ],
@@ -11383,7 +11383,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      96
@@ -11483,7 +11483,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      128
@@ -11583,7 +11583,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      130
@@ -11683,7 +11683,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -11784,7 +11784,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -11886,7 +11886,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      256
@@ -11986,7 +11986,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -12089,7 +12089,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      384
     ],
@@ -12188,7 +12188,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      510
@@ -12288,7 +12288,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      512
@@ -12388,7 +12388,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      514
@@ -12488,7 +12488,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -12589,7 +12589,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -12691,7 +12691,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      2
@@ -12791,7 +12791,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -12894,7 +12894,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      8
     ],
@@ -12993,7 +12993,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      16
@@ -13093,7 +13093,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      32
@@ -13193,7 +13193,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      62
@@ -13293,7 +13293,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -13394,7 +13394,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -13496,7 +13496,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      96
@@ -13596,7 +13596,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -13699,7 +13699,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      130
     ],
@@ -13798,7 +13798,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      192
@@ -13898,7 +13898,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      254
@@ -13998,7 +13998,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      256
@@ -14098,7 +14098,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -14199,7 +14199,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -14301,7 +14301,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      510
@@ -14401,7 +14401,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -14504,7 +14504,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      514
     ],
@@ -14603,7 +14603,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      768
@@ -14703,7 +14703,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      1024
@@ -14803,7 +14803,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      2
@@ -14903,7 +14903,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -15004,7 +15004,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -15106,7 +15106,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      16
@@ -15206,7 +15206,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -15309,7 +15309,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      62
     ],
@@ -15408,7 +15408,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      64
@@ -15508,7 +15508,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      66
@@ -15608,7 +15608,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      96
@@ -15708,7 +15708,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -15809,7 +15809,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -15911,7 +15911,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      192
@@ -16011,7 +16011,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -16114,7 +16114,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      256
     ],
@@ -16213,7 +16213,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      258
@@ -16313,7 +16313,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      384
@@ -16413,7 +16413,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      510
@@ -16513,7 +16513,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -16614,7 +16614,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -16716,7 +16716,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      768
@@ -16816,7 +16816,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -16919,7 +16919,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      2
     ],
@@ -17018,7 +17018,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      4
@@ -17118,7 +17118,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      8
@@ -17218,7 +17218,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      16
@@ -17318,7 +17318,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -17419,7 +17419,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -17521,7 +17521,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      64
@@ -17621,7 +17621,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -17724,7 +17724,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      96
     ],
@@ -17823,7 +17823,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      128
@@ -17923,7 +17923,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      130
@@ -18023,7 +18023,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      192
@@ -18123,7 +18123,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -18224,7 +18224,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -18326,7 +18326,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      258
@@ -18426,7 +18426,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -18529,7 +18529,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      510
     ],
@@ -18628,7 +18628,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      512
@@ -18728,7 +18728,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      514
@@ -18828,7 +18828,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      768
@@ -18928,7 +18928,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -19029,7 +19029,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -19131,7 +19131,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      4
@@ -19231,7 +19231,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
@@ -19334,7 +19334,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      16
     ],
@@ -19433,7 +19433,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      32
@@ -19533,7 +19533,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      62
@@ -19633,7 +19633,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      64
@@ -19733,7 +19733,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      1,
      2,
@@ -19834,7 +19834,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      2,
      3,
@@ -19936,7 +19936,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "float16",
+    "dtype": "fp16",
     "shape": [
      3,
      128
@@ -20036,7 +20036,7 @@
     "name": "x",
     "type": "tensor",
     "required": true,
-    "dtype": "bfloat16",
+    "dtype": "bf16",
     "shape": [
      4,
      1,
