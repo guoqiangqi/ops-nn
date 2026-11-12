@@ -340,14 +340,22 @@ static __aicore__ inline void ComputeForKIterMte1Pipelined(Intf* self, LocalTens
                                                            uint64_t curInnerKdIdx, int64_t curDoutIdx, bool isFirstDk,
                                                            uint8_t& l0PingPongFlag, bool isLastKd)
 {
-    // MTE1发射提前一迭代的软件流水: 原循环是lockstep——每迭代先等本迭代MTE1装载
-    // 物理完成再发MMAD, 下一迭代的load3d/load2dv2要等一整圈标量往返后才入队,
-    // MTE1引擎在相邻两组装载之间空转(空转=MMAD发射+循环回边+K参数更新+L1簿记+
-    // MTE2预载发射+slot等待+装载参数计算)。本版把迭代k+1的L0装载发射挪到迭代k的
-    // MMAD发射之后: MTE1 k+1在MTE1 k仍在执行时入队, 引擎背靠背。
-    // 协议要点: Set<MTE1_M>是MTE1队列序事件, 必须紧跟本迭代装载入队之后、下一
-    // 迭代装载入队之前, 否则会连带等待下一迭代的装载; slot等待点(Wait<M_MTE1>)
-    // 随装载发射前移一个迭代位, 等待的仍是同一slot由两个迭代前的MMAD释放。
+    // MTE1发射提前一迭代的软件流水(真issue-ahead): 原循环的阻塞点
+    // Wait<MTE1_M>(k) 夹在装载k与装载k+1的发射之间——MTE1引擎要等"装载k物理
+    // 完成 + MMAD k发射 + 下一迭代头部标量(MMAD发射+循环回边+K参数更新+L1簿记+
+    // MTE2预载发射+slot等待+装载参数计算)"之后才收到下一组装载, 引擎在相邻两组
+    // 装载之间空转这段往返。本版把迭代k+1的[头部+slot等待+装载发射+Set]整体
+    // 挪到Wait<MTE1_M>(k)之前: 装载k+1在装载k仍在执行时入队, 引擎背靠背。
+    // 依赖处理:
+    // - tensor双缓冲: issue(k+1)的Get存入l0aN/l0bN, MMAD(k)仍用当前对l0a/l0b,
+    //   MMAD(k)发射后才换手, 避免覆盖MMAD(k)未消费的槽位;
+    // - mmad_.k保存/恢复: UpdateL1KParams(k+1)会将其覆盖为k+1窗口的值, 而MMAD(k)
+    //   发射时按值捕获, 故issue段前保存、Wait返回后恢复;
+    // - Set<MTE1_M>(k+1)是MTE1队列序事件, 紧跟k+1装载入队(先于k+2装载),
+    //   否则会连带等待后续装载;
+    // - slot等待点前移到issue(k+1)前, 等待的仍是同一slot由两迭代前的MMAD释放
+    //   (与原版阻塞关系同构, 无新增依赖);
+    // - CalcL0KIdx用迭代k的step值推进(与原版末尾推进语义一致)。
     uint32_t curStepKa = self->ctx.curStepKa_;
     uint32_t curStepKb = self->ctx.curStepKb_;
     const uint64_t kIter = self->ctx.kIter_;
@@ -358,6 +366,8 @@ static __aicore__ inline void ComputeForKIterMte1Pipelined(Intf* self, LocalTens
     const bool bl1PP = self->ctx.tiling_->bl1Pbuffer > 1;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
+    LocalTensor<typename Intf::SrcAT> l0aN;
+    LocalTensor<typename Intf::SrcBT> l0bN;
 
     // ---- prologue: 迭代0的头部 + slot等待 + MTE1 0装载发射 + Set<MTE1_M> ----
     UpdateL1KParams<Intf>(self, 0, curStepKa, curStepKb);
@@ -384,18 +394,19 @@ static __aicore__ inline void ComputeForKIterMte1Pipelined(Intf* self, LocalTens
         SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
     }
 
-    // ---- 主循环: 每迭代 = [等MTE1 k完成→MMAD k→释放slot] + [迭代k+1头部+装载发射] ----
+    // ---- 主循环: 每迭代 = [issue(k+1)段(在Wait(k)之前!)] + [Wait(k)→MMAD(k)→换手] ----
+    // 真issue-ahead: 装载k+1在装载k仍在执行时入队(在阻塞点Wait<MTE1_M>(k)之前),
+    // MTE1引擎背靠背消除相邻装载组之间的标量往返空转。
     for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
-        if ASCEND_IS_AIC_SCALAR {
-            WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
-            CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
-            MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
-            SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
-            l0PingPongFlag ^= enableL0PP;
-        }
-        CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
-
-        if (kIdx + 1 < kIter) {
+        const uint8_t nextFlag = l0PingPongFlag ^ enableL0PP;
+        const bool issued = (kIdx + 1 < kIter);
+        uint32_t mmadKCur = 0;
+        if (issued) {
+            // 推进到k+1(用迭代k的step值, 与原版末尾推进语义一致)
+            CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+            // mmad_.k当前是k窗口的值(上迭代UpdateL1KParams(k)设置),
+            // 本段UpdateL1KParams(k+1)会覆盖它, 而MMAD(k)发射时按值捕获, 先保存
+            mmadKCur = self->ctx.mmad_.k;
             // 迭代k+1的头部: K参数/尾部切换、L1簿记、下一窗口MTE2预载
             UpdateL1KParams<Intf>(self, kIdx + 1, curStepKa, curStepKb);
             ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx + 1, curDoutIdx, l0aKIdx, al1PP);
@@ -405,22 +416,37 @@ static __aicore__ inline void ComputeForKIterMte1Pipelined(Intf* self, LocalTens
             if (hasBias) {
                 ComputeBTBias<Intf>(self);
             }
-            // 迭代k+1的L0装载发射: slot(k+1)由迭代k-1的MMAD释放(此刻通常已就绪)
+            // 迭代k+1的L0装载发射: 装入下一对tensor(l0aN/l0bN, 不覆盖MMAD(k)要用的当前对);
+            // slot(k+1)由迭代k-1的MMAD释放(两迭代回溯, 与原版阻塞关系同构)
             if ASCEND_IS_AIC_SCALAR {
-                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
-                l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
-                l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
-                if (l0PingPongFlag) {
-                    l0a = l0a[l0aPPAddr];
-                    l0b = l0b[l0bPPAddr];
+                WaitFlag<HardEvent::M_MTE1>(nextFlag & 1);
+                l0aN = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+                l0bN = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+                if (nextFlag) {
+                    l0aN = l0aN[l0aPPAddr];
+                    l0bN = l0bN[l0bPPAddr];
                 }
                 UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
-                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0aN);
             }
-            ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx + 1);
+            ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0bN, kIdx + 1);
             if ASCEND_IS_AIC_SCALAR {
-                SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+                SetFlag<HardEvent::MTE1_M>(nextFlag);
             }
+        }
+        if ASCEND_IS_AIC_SCALAR {
+            WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            if (issued) {
+                self->ctx.mmad_.k = mmadKCur; // 恢复k窗口值供MMAD(k)捕获
+            }
+            CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
+            MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
+            SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+            if (issued) {
+                l0a = l0aN;
+                l0b = l0bN;
+            }
+            l0PingPongFlag = nextFlag;
         }
     }
 }
