@@ -192,10 +192,6 @@ void Conv3dBaseTilingV2::SetWeight5HDUbTiling(std::shared_ptr<tuningtiling::Conv
                                                 formatMap[descInfo_.weightFormat], dtypeMap[descInfo_.weightDtype],
                                                 kernelHxkernelW, convRepoTiling->orgCi, convRepoTiling->orgCo,
                                                 apiInputPlatformInfo_.ubSize);
-    OP_LOGD(paramInfo_.nodeType.c_str(),
-            "conv3d weight 5hd mode check(repo): selected=%d, kBL1=%lu, khkw=%lu, orgCi=%lu, orgCo=%lu.",
-            static_cast<int>(is5HD), convRepoTiling->kBL1, kernelHxkernelW, convRepoTiling->orgCi,
-            convRepoTiling->orgCo);
     if (!is5HD) {
         return;
     }
@@ -203,8 +199,6 @@ void Conv3dBaseTilingV2::SetWeight5HDUbTiling(std::shared_ptr<tuningtiling::Conv
                                        convOpsConstParams_.k0, convRepoTiling->kBL1,
                                        dtypeMap[descInfo_.weightDtype], apiInputPlatformInfo_.ubSize,
                                        tilingData_.bUbKStep, tilingData_.bUbNStep);
-    OP_LOGD(paramInfo_.nodeType.c_str(), "conv3d weight 5hd(repo): bUbKStep=%u, bUbNStep=%u, kBL1=%lu.",
-            tilingData_.bUbKStep, tilingData_.bUbNStep, convRepoTiling->kBL1);
 }
 
 uint32_t Conv3dBaseTilingV2::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling)

@@ -61,6 +61,10 @@ constexpr uint16_t WEIGHT_5HD_SYNC_MODE = 2;
 constexpr uint16_t WEIGHT_5HD_SYNC_ID_BASE = 9;
 // mode-0 全 AIV barrier 固定 id（仅 AIV 侧使用）
 constexpr uint16_t WEIGHT_5HD_BARRIER_ID = 8;
+// 5HD 转置组宽：TransDataTo5HD 每次处理 16 源通道行（host 侧 conv3d_v2_api_tiling.h 有同名常量）
+constexpr uint64_t WEIGHT_5HD_TRANS_CHN = 16;
+// DataBlock 32 字节：TransDataTo5HD src/dstRepStride 与 DataCopyPad stride 的计数单位
+constexpr uint64_t WEIGHT_5HD_DB_BYTES = 32;
 
 // 尾块收敛：本次实际处理量 = min(step, total - offset)；窗口越过有效范围（offset ≥ total）时收 0
 __aicore__ inline uint64_t CalcTailSize(uint64_t step, uint64_t total, uint64_t offset)
@@ -91,8 +95,8 @@ public:
 
         // ---- K 方向（cin × kd）切分，双形态（全局 K 序 = dk→c1→hw，与 GM 5HD 布局、AIC 的 K 线性消费一致）----
         // case2（kBL1 ≥ cinAlign×hw）：chunk = 整数个 dk 片、cin 完整（dk 对齐结构）。
-        // case1（kBL1 < cinAlign×hw）：chunk = 单个 dk 片内的连续 ci 段（子 d 片；host 放行已保证
-        //   kBL1 % (hw×groupAlign)==0，ciStart_ 恒 groupAlign 对齐——c1 tile 列与 16 通道转置组不劈开）。
+        // case1（kBL1 < cinAlign×hw）：chunk = 单个 dk 片内的连续 ci 段（子 d 片；pass（cinPerUbChunk）
+        //   16 对齐、段内步进不劈转置组，段尾 ragged 行由 effCoverCnt 补零占位兜住）。
         // 两形态下 chunk 的 K 段在全 K 序均为连续 [chunk×kBL1, (chunk+1)×kBL1)，AIC 侧 K 线性消费无感。
         // dkPerChunk_：一个 chunk 覆盖的深度片数（case2 = kBL1/(cinAlign×hw)；case1 恒 1）；
         // dkStart_：本 chunk 深度起点；dkChunk_：实际深度片数（尾 chunk 收窄）
@@ -105,8 +109,9 @@ public:
         // 兜住尾块）
         const uint64_t cinAlign = AlignB(static_cast<uint64_t>(td->cin), static_cast<uint64_t>(k0));
         cinAlign_ = cinAlign;
-        const uint64_t groupCinAlign = AlignB(static_cast<uint64_t>(td->cin), k0 > 16 ? k0 : 16);
-        dkPerUbChunk_ = CeilDiv(static_cast<uint64_t>(td->bUbKStep), groupCinAlign);
+        const uint64_t transdata5hdCinAlign = AlignB(static_cast<uint64_t>(td->cin),
+                                              k0 > WEIGHT_5HD_TRANS_CHN ? k0 : WEIGHT_5HD_TRANS_CHN);
+        dkPerUbChunk_ = CeilDiv(static_cast<uint64_t>(td->bUbKStep), transdata5hdCinAlign);
         cinPerUbChunk_ = static_cast<uint64_t>(td->bUbKStep) / dkPerUbChunk_;
         const uint64_t rowsPerSlice = cinAlign * hw;
         if (static_cast<uint64_t>(td->kBL1) >= rowsPerSlice) {
@@ -156,9 +161,9 @@ public:
         // 搬出（不分档预置）：blockLen 单位=字节。
         copyOutParams_.blockLen = static_cast<uint32_t>(hw * k0 * dtype);
         // srcStride/dstStride 均为"前一块尾 → 后一块头"的空隙，UB 侧单位=DataBlock(32B)、GM 侧单位=字节：
-        // 源 UB out 半区每个 c1 tile 占 k0*rowElems 元素，其中 [hw, rowElems) 是转置产出的 pos pad 行，空隙即 pad
-        // 部分； 目的 GM 5HD [n][dk][c1][hw][c0] c1 tile 紧密排列，空隙 = 0。
-        copyOutParams_.srcStride = static_cast<int64_t>((rowElems_ - hw) * k0 * dtype / 32);
+        // 源 UB out 半区每个 c1 tile 占 k0*rowElems 元素，其中 [hw, rowElems) 是转置产出的 pos pad 行，空隙即 pad 部分；
+        // 目的 GM 5HD [n][dk][c1][hw][c0] c1 tile 紧密排列，空隙 = 0。
+        copyOutParams_.srcStride = static_cast<int64_t>((rowElems_ - hw) * k0 * dtype / WEIGHT_5HD_DB_BYTES);
         copyOutParams_.dstStride = 0;
 
         evVToMte2_ = static_cast<event_t>(self_->ctx.pipe.FetchEventID(HardEvent::V_MTE2));
@@ -224,8 +229,8 @@ public:
     __aicore__ inline void TransTo5HD(uint64_t curCoutChunk, uint64_t effCoverCnt, uint64_t curDkChunk)
     {
         const uint64_t k0 = Intf::k0;
-        const uint64_t repeatTimes = rowElems_ / (32U / Intf::sizeOfWeight); // m = 每行 DB 数
-        const uint64_t groupsPerNd = effCoverCnt / 16U;
+        const uint64_t repeatTimes = rowElems_ / (32U / Intf::sizeOfWeight);  // m = 每行 DB 数
+        const uint64_t transCntPerNd = effCoverCnt / WEIGHT_5HD_TRANS_CHN;
         // 官方语义（atlasascendc_api_07_0200）：repeatTimes==1 时源/目的有效起始位置 = 列表起始 +
         // src/dstRepStride——stride 非 0 会把读写整体偏移 stride×DB（曾致源偏 1 DB、目的偏一个组宽，
         // 每 (n,dk) 组首槽永不落盘）；repeatTimes>1 时首 repeat 落列表起始、后续 repeat 才步进 stride。
@@ -236,16 +241,16 @@ public:
             for (uint64_t dkLocal = 0; dkLocal < curDkChunk; ++dkLocal) {
                 // in/out 半区每 (n,dk) 组同尺寸（effCoverCnt×rowElems），同一基址步进
                 const uint64_t ndBase = (nLocal * curDkChunk + dkLocal) * effCoverCnt * rowElems_;
-                for (uint64_t g = 0; g < groupsPerNd; ++g) {
-                    const uint64_t srcBase = ndBase + g * 16U * rowElems_; // 本组 16 通道行首（in-half）
+                for (uint64_t g = 0; g < transCntPerNd; ++g) {
+                    const uint64_t srcBase = ndBase + g * WEIGHT_5HD_TRANS_CHN * rowElems_;   // 本组 16 通道行首（in-half）
                     TransDataTo5HDParams transParams;
                     transParams.repeatTimes = static_cast<uint8_t>(repeatTimes);
                     transParams.srcRepStride = srcStride;
                     transParams.srcHighHalf = false;
                     transParams.dstHighHalf = false;
-                    uint64_t srcList[16];
-                    uint64_t dstList[16];
-                    for (uint64_t i = 0; i < 16U; ++i) {
+                    uint64_t srcList[WEIGHT_5HD_TRANS_CHN];
+                    uint64_t dstList[WEIGHT_5HD_TRANS_CHN];
+                    for (uint64_t i = 0; i < WEIGHT_5HD_TRANS_CHN; ++i) {
                         srcList[i] = static_cast<uint64_t>(inTensor_[srcBase + i * rowElems_].GetPhyAddr());
                     }
                     if constexpr (Intf::sizeOfWeight == 4) {
@@ -267,9 +272,9 @@ public:
                         const uint64_t c1Base = ndBase + (g / 2U) * rowElems_ * k0;
                         for (uint64_t posHalf = 0; posHalf < 2U; ++posHalf) {
                             transParams.srcHighHalf = (posHalf == 1U);
-                            for (uint64_t i = 0; i < 16U; ++i) {
+                            for (uint64_t i = 0; i < WEIGHT_5HD_TRANS_CHN; ++i) {
                                 dstList[i] = static_cast<uint64_t>(
-                                    outTensor_[c1Base + (posHalf * 16U + i) * k0].GetPhyAddr());
+                                    outTensor_[c1Base + (posHalf * WEIGHT_5HD_TRANS_CHN + i) * k0].GetPhyAddr());
                             }
                             TransDataTo5HD<uint8_t>(dstList, srcList, transParams);
                         }
@@ -277,7 +282,7 @@ public:
                         // 16bit：组 = 1 个 c1，1 次调用
                         transParams.dstRepStride = singleRepeat ? 0 : 16;
                         const uint64_t c1Base = ndBase + g * rowElems_ * k0;
-                        for (uint64_t i = 0; i < 16U; ++i) {
+                        for (uint64_t i = 0; i < WEIGHT_5HD_TRANS_CHN; ++i) {
                             dstList[i] = static_cast<uint64_t>(outTensor_[c1Base + i * k0].GetPhyAddr());
                         }
                         TransDataTo5HD<typename Intf::WeightT>(dstList, srcList, transParams);
@@ -370,8 +375,10 @@ public:
         const uint64_t alignHwByte = AlignB(hw * Intf::sizeOfWeight, 32U);
         const uint64_t rowElems = alignHwByte / Intf::sizeOfWeight;
         // 反解基准 = 16 对齐的完整 cin（host 搜索的 cinSplit 一律 16 对齐；fp32 下按 k0=8 基准会错误拆分）
-        const uint64_t groupCinAlign = AlignB(static_cast<uint64_t>(td->cin), Intf::k0 > 16 ? Intf::k0 : 16);
-        const uint64_t dkPerUbChunk = CeilDiv(static_cast<uint64_t>(td->bUbKStep), groupCinAlign);
+        const uint64_t transdata5hdCinAlign = AlignB(static_cast<uint64_t>(td->cin),
+                                                     Intf::k0 > WEIGHT_5HD_TRANS_CHN ? Intf::k0
+                                                                                     : WEIGHT_5HD_TRANS_CHN);
+        const uint64_t dkPerUbChunk = CeilDiv(static_cast<uint64_t>(td->bUbKStep), transdata5hdCinAlign);
         const uint64_t cinPerUbChunk = static_cast<uint64_t>(td->bUbKStep) / dkPerUbChunk;
         // UB 半区一次放 dkPerUbChunk 片：[cout][dk][cin][rowElems]，故 = bUbNStep × cinPerUbChunk × dkPerUbChunk ×
         // rowElems
