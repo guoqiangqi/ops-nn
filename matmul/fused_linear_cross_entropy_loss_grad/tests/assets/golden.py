@@ -241,7 +241,6 @@ def _fused_grad_torch(
     import torch
 
     BT = input.shape[0]
-    V = weight.shape[0]
 
     if softmax is not None and softmax.dim() >= 2:
         grad_logits = softmax.clone()
@@ -275,7 +274,6 @@ def _fused_grad_torch(
     return [input_grad.to(out_dtype), weight_grad.to(out_dtype)]
 
 
-
 class FusedLinearCrossEntropyLossGradKernelSpec:
     """kernel spec → cross_check L1 (三方深度验证, 需 GPU xpu_server)"""
 
@@ -285,8 +283,6 @@ class FusedLinearCrossEntropyLossGradKernelSpec:
         if len(args) >= 9 or "labelSmoothing" in kwargs or "targetMask" in kwargs:
             return aclnn_fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
         return fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
-
-
 
     third_party = {"torch": _fused_grad_torch}
 
@@ -324,15 +320,39 @@ class FusedLinearCrossEntropyLossGradE2eSpec:
     默认 stat_rel_err 快速验证; 更严格对比通过 --compare 显式指定."""
 
     @staticmethod
-    def golden(grad, input, weight, target_mask, masked_target,
-               label_smoothing=0.0, logits_max=None, sum_exp_logits=None, softmax=None, **kwargs):
+    def golden(
+        grad,
+        input,
+        weight,
+        target_mask,
+        masked_target,
+        label_smoothing=0.0,
+        logits_max=None,
+        sum_exp_logits=None,
+        softmax=None,
+        **kwargs,
+    ):
         import torch_npu as _tn
-        if not hasattr(_tn, "npu_fused_linear_cross_entropy_loss_with_max_sum_backward"):
-            return ["UNSUPPORTED: torch_npu >= 2.12 required "
-                    "(old API lacks grad chain multiplication, see README PyTorch table)"]
+
+        if not hasattr(
+            _tn, "npu_fused_linear_cross_entropy_loss_with_max_sum_backward"
+        ):
+            return [
+                "UNSUPPORTED: torch_npu >= 2.12 required "
+                "(old API lacks grad chain multiplication, see README PyTorch table)"
+            ]
         return e2e_fused_linear_cross_entropy_loss_grad_golden(
-            grad, input, weight, target_mask, masked_target,
-            label_smoothing, logits_max, sum_exp_logits, softmax, **kwargs)
+            grad,
+            input,
+            weight,
+            target_mask,
+            masked_target,
+            label_smoothing,
+            logits_max,
+            sum_exp_logits,
+            softmax,
+            **kwargs,
+        )
 
     third_party = {"torch": _fused_grad_torch}
     # mix_tolerance: 大 shape(V=19392) 下 kernel V 分块累加路径与 golden 参考
@@ -340,9 +360,24 @@ class FusedLinearCrossEntropyLossGradE2eSpec:
     # stat_rel_err 对近零值不适用; cross_check 因 golden==third_party 分母为零不适用。
     # mix_tolerance 的 atol=0.01 可兜底绝对差, rtol=0.01 覆盖非零区域。
     tolerance = {
-        "float32": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01, "required_matched_ratio": 0.9},
-        "float16": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01, "required_matched_ratio": 0.9},
-        "bfloat16": {"standard": "mix_tolerance", "rtol": 0.01, "atol": 0.01, "required_matched_ratio": 0.9},
+        "float32": {
+            "standard": "mix_tolerance",
+            "rtol": 0.01,
+            "atol": 0.01,
+            "required_matched_ratio": 0.9,
+        },
+        "float16": {
+            "standard": "mix_tolerance",
+            "rtol": 0.01,
+            "atol": 0.01,
+            "required_matched_ratio": 0.9,
+        },
+        "bfloat16": {
+            "standard": "mix_tolerance",
+            "rtol": 0.01,
+            "atol": 0.01,
+            "required_matched_ratio": 0.9,
+        },
     }
 
 
