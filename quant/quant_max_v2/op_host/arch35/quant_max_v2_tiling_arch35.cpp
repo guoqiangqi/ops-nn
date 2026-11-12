@@ -364,11 +364,13 @@ ge::graphStatus QuantMaxV2Regbase::GetOpParam()
 // tmpBuffer（常驻缓冲逐项）：
 //   scaleSize（G×4B 对齐 32B）+ groupListSize（G×8B 对齐 32B，分组才有）+ maxSize（G×4B 对齐 32B，
 //   本核逐组最大值）+ groupMaxSize（跨核归并矩阵 = mergeRows×groupStride×4B + 256B VF 余量，
-//   groupStride = G 向上对齐到 8；mergeRows 静态且 G>=64 时取 ceil(cores/8)——分层归并只读片段行，
-//   否则取全核数）+ amaxSize（G×4B 对齐 32B）+（动态模式再加一份 scaleSize 作 y_scale 输出缓冲）。
+//   groupStride = G 向上对齐到 8；mergeRows 静态且 G>=64 时取 max(ceil(cores/8), 8)——分层归并
+//   一阶段每核只读片段行（ceil(cores/8)），二阶段归并核读全部有效片段行（<= 8 片），队列须同时
+//   容纳两者；否则取全核数）+ amaxSize（G×4B 对齐 32B）+（动态模式再加一份 scaleSize 作 y_scale
+//   输出缓冲）。
 // 三个分支修正：
-//   1) 静态 G>=64 分层：mergeRows 用 ceil(cores/8) 而非全核数，归并队列按实际读取行数收窄
-//      （g384 静态由此多出约 57% 空间给 tile）；
+//   1) 静态 G>=64 分层：mergeRows 用 max(ceil(cores/8), 8) 而非全核数，归并队列按实际读取行数收窄
+//      （g384 静态由此多出约 50% 空间给 tile）；下界 8 保证二阶段归并核读全部片段行不越界；
 //   2) 动态 bf16：ubFactor 封顶 8192（限制单次 MTE2 搬运长度，4 输入缓冲覆盖搬运延迟），并进入
 //      不动点迭代——tile 变小则 bf16 位级最大值 16 位暂存区 tileBufferSize =
 //      ceil(maxTileCount/128)×128×2B（maxTileCount = ceil(blockFactor/ubFactor) + G 段数）变大，
@@ -396,8 +398,11 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     constexpr int64_t MERGE_SLAB_MIN_GROUPS_HOST = 64;
     const bool mergeHierarchicalHost = hasScale_ && numGroupsLocal >= MERGE_SLAB_MIN_GROUPS_HOST &&
                                        coreNum_ > MERGE_SLAB_COUNT_HOST;
-    const int64_t mergeRows = mergeHierarchicalHost ? (coreNum_ + MERGE_SLAB_COUNT_HOST - 1) / MERGE_SLAB_COUNT_HOST :
-                                                      coreNum_;
+    // 分层归并的归并队列必须同时容纳两个阶段的读取行数：一阶段每核读 ceil(cores/8) 行，
+    // 二阶段归并核读 ceil(cores/ceil(cores/8)) 行（恒 <= MERGE_SLAB_COUNT）。取两者上界，
+    // 与 kernel Init 的分配公式保持同源。
+    const int64_t slabRowsHost = (coreNum_ + MERGE_SLAB_COUNT_HOST - 1) / MERGE_SLAB_COUNT_HOST;
+    const int64_t mergeRows = mergeHierarchicalHost ? std::max(slabRowsHost, MERGE_SLAB_COUNT_HOST) : coreNum_;
     int64_t groupMaxSize = mergeRows * groupStride * BYTES_OF_TMP_AMAX_TYPE + VREG_BYTES;
     int64_t amaxSize = ((numGroupsLocal * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
@@ -416,6 +421,8 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     ubFactor_ = (ubFactor_ / alignElem) * alignElem;
 
     bf16TileMaxBufferSize_ = 0;
+    // 仅动态 bf16 走位级暂存链（首遍逐 tile 16 位最大值），需要封顶 ubFactor 并联立求解暂存区；
+    // 静态路与其它 dtype 无此链，ubFactor 维持通用预算。
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
         // 限制单次 MTE2 搬运长度，使四个输入缓冲覆盖搬运延迟；G=1 时组段额外开销退化为一个尾块，与 kernel
         // 暂存区分配一致。

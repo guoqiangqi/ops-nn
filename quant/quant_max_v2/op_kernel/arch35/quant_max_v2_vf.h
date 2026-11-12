@@ -30,34 +30,34 @@ constexpr int16_t B16_SHIFT_BITS = 16;
 constexpr uint16_t VF_UNROLL_FACTOR = 4;
 
 template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool DualChain = false>
-__simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
+__simd_vf__ inline void GroupedQuantComputeVf(const __ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength);
 
-__simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
+__simd_vf__ inline void GroupedQuantBf16TileMaxVf(const __ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
                                                   uint32_t dataCount, uint32_t tileMaxCount, uint32_t vectorLengthB16);
 
 template <typename T, typename U, uint64_t RoundMode>
-__simd_vf__ inline void GroupedQuantBf16GroupMaxVf(__ubuf__ uint16_t* tileMaxAddr, __ubuf__ float* groupMaxAddr,
+__simd_vf__ inline void GroupedQuantBf16GroupMaxVf(const __ubuf__ uint16_t* tileMaxAddr, __ubuf__ float* groupMaxAddr,
                                                    uint32_t count, uint32_t vectorLengthB16);
 
-__simd_vf__ inline void GroupedQuantMergeSingleGroupVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
+__simd_vf__ inline void GroupedQuantMergeSingleGroupVf(const __ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                        uint32_t count, uint32_t vectorLength);
 
-__simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
+__simd_vf__ inline void GroupedQuantMergeScaleVf(const __ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                  uint32_t numGroups, uint16_t actualCoreNum, int64_t groupStride,
                                                  uint32_t vectorLength);
 
-__simd_vf__ inline void GroupedQuantMergeAmaxVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
+__simd_vf__ inline void GroupedQuantMergeAmaxVf(const __ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                 uint32_t numGroups, uint16_t actualCoreNum, int64_t groupStride,
                                                 uint32_t vectorLength);
 
 template <typename T, typename U, uint64_t RoundMode>
-__simd_vf__ inline void GroupedQuantCastAmaxVf(__ubuf__ float* mergedAddr, __ubuf__ T* amaxAddr, uint32_t numGroups,
+__simd_vf__ inline void GroupedQuantCastAmaxVf(const __ubuf__ float* mergedAddr, __ubuf__ T* amaxAddr, uint32_t numGroups,
                                                uint32_t vectorLength);
 
 template <typename T, typename U, uint64_t RoundMode>
-__simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
+__simd_vf__ inline void GroupedQuantEmitYScaleVf(const __ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength);
 
 template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax, bool DualChain>
@@ -65,16 +65,27 @@ template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeM
 // 计算：
 //   WriteY      y[i] = Cast(x[i] * scaleValue, dstType, roundMode)，逐向量量化写 outAddr；
 //   ComputeMax  组内绝对值最大值续接归约 max(groupMax, max(|x[0..dataCount)|))，结果写 maxAddr[groupIndex]（首元素单 lane 存储）。
+// 参数：
+//   xAddr         输入 tile 首地址（UB，只读）；bf16/fp16 经 UNPACK_B16 装载（每个 32 位槽承载一个 16 位元素）。
+//   outAddr       y 输出 tile 首地址（UB）；WriteY=false 时调用方传 nullptr，本函数不访问。
+//   maxAddr       组最大值数组（UB，float，按 groupIndex 寻址）；ComputeMax=true 时先读旧值广播续接、
+//                 归约后写回同槽；仅量化时调用方仍传值但不访问。
+//   scaleValue    标量量化系数（乘性），由调用方标量传入：静态=外部给定 scale[g]，动态二遍=dstTypeMax/amax[g]。
+//   dataCount     本 tile 元素数；尾块为实际长度（<vectorLength），尾部向量使用精确掩码。
+//   groupIndex    组号，仅用于 maxAddr 寻址；tensor 路恒为 0。
+//   vectorLength  fp32 域向量长度（lane 数 = VF_BYTES/sizeof(float)）；16 位输入按 UNPACK 布局以同长度消费。
 // 模板组合（三种实例化场景）：
 //   <true, true>  静态单趟：量化与求最大值同路，配对环双链 + bf16 位级 abs/max 支路；
-//   <false, true> 动态第一遍（仅求最大值）：fp32 走四路独立累加链；bf16 走专用 GroupedQuantBf16TileMaxVf，不经过此实例；
+//   <false, true> 动态第一遍（仅求最大值）：fp32 走四路独立累加链；fp16 走通用单链（else 分支）；
+//                 bf16 不经过此实例，改走专用 GroupedQuantBf16TileMaxVf（位级 16 位暂存）；
 //   <true, false> 动态第二遍（仅量化）：scaleValue = dstTypeMax / amax[g]，amax 为 0 时 scaleValue = 0，y 输出全零；
 //   DualChain     仅 <true,false> + bf16 生效：配对环（双 Load→Cast→Mul→Cast→Store）编译期分离实例化，单链变体不承担配对环寄存器压力。
-// 输入 xAddr 只读；scaleValue 由调用方标量传入；尾部向量使用精确掩码。
-__simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
+__simd_vf__ inline void GroupedQuantComputeVf(const __ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength)
 {
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ T* xRd = (__ubuf__ T*)xAddr;
     uint16_t vfLoopNum = (dataCount + vectorLength - 1) / vectorLength;
 
     AscendC::Reg::RegTensor<T> vregX;
@@ -111,6 +122,12 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
     }
 
     uint32_t count = dataCount;
+    // 首遍（仅求最大值）的 fp32 专属分支：输入天然在 fp32 域，四路 Max 累加零转换成本。
+    // bf16 首遍不会到达此分支——调用方（regbase Compute）在入口即改道专用
+    // GroupedQuantBf16TileMaxVf：若仿此在 fp32 域累加，需先逐元素 bf16→fp32 加宽 Cast 再
+    // Abs/Max，向量指令数大增；位级链直接在 16 位域清符号位比较（位模式保序），同等四路
+    // ILP 之外还把逐 tile 结果压成 16 位暂存（组收尾一次 Cast），故独立成函数。
+    // fp16 首遍仅需一条加宽 Cast，走下方通用单链。
     if constexpr (ComputeMax && !WriteY && IsSameType<T, float>::value) {
         // FP32 首遍用四路累积打破 Max 串行依赖；整向量掩码移出循环，仅尾部使用精确掩码。
         uint32_t fullCount = vectorLength;
@@ -127,39 +144,43 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
 
         const uint16_t unroll4 = (fullLoops / VF_UNROLL_FACTOR) * VF_UNROLL_FACTOR;
         for (uint16_t block = 0; block < unroll4; block += VF_UNROLL_FACTOR) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xAddr + block * vectorLength);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + block * vectorLength);
             AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
                                                                            vregFloatAbsT, maskFull);
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                              xAddr + (block + 1) * vectorLength);
+                                                                              xRd + (block + 1) * vectorLength);
             AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc1, vregAcc1, vregFloatAbsT, maskFull);
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                              xAddr + (block + 2) * vectorLength);
+                                                                              xRd + (block + 2) * vectorLength);
             AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc2, vregAcc2, vregFloatAbsT, maskFull);
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                              xAddr + (block + 3) * vectorLength);
+                                                                              xRd + (block + 3) * vectorLength);
             AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc3, vregAcc3, vregFloatAbsT, maskFull);
         }
         // 剩余整向量使用单路累积。
         for (uint16_t i = unroll4; i < fullLoops; ++i) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xAddr + i * vectorLength);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + i * vectorLength);
             AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
                                                                            vregFloatAbsT, maskFull);
         }
-        // 尾向量使用精确掩码。
-        if (tailCount != 0) {
-            mask = AscendC::Reg::UpdateMask<float>(tailCount);
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                              xAddr + fullLoops * vectorLength);
-            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
-            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                           vregFloatAbsT, mask);
-        }
+        // 尾向量统一以掩码处理，不在 VF 体内引入运行时分支（KERNEL-13）：tailCount==0 时掩码为空，
+        // Abs/Max 不改变累加器。空掩码仍会发起一次整向量装载，故地址在无尾量时回退到最后一个
+        // 整向量，保证不越过 tile 的 UB 缓冲区；无整向量（dataCount < vectorLength）时从首元素装载。
+        const uint32_t tailOffset = tailCount != 0 ? fullLoops * vectorLength :
+                                    (fullLoops != 0 ? (fullLoops - 1) * vectorLength : 0);
+        // UpdateMask 为 POST_UPDATE 语义（入参被改写成剩余计数），必须传副本，否则其后的 tailCount
+        // 判断/复算会读到被消耗后的值。
+        uint32_t tailMaskCount = tailCount;
+        mask = AscendC::Reg::UpdateMask<float>(tailMaskCount);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + tailOffset);
+        AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                       vregFloatAbsT, mask);
         // 合并四路结果，再统一归约和存储。
         AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32, vregAcc1,
                                                                        maskAll);
@@ -193,15 +214,15 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                 // fp32 输入：原生装载即用，无需类型转换。
                 if constexpr (IsSameType<T, float>::value) {
                     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                                      xAddr + i * vectorLength);
+                                                                                      xRd + i * vectorLength);
                     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX1,
-                                                                                      xAddr + (i + 1) * vectorLength);
+                                                                                      xRd + (i + 1) * vectorLength);
                 // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
                 } else if constexpr (IsSameType<T, half>::value) {
                     AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
-                                                                                           xAddr + i * vectorLength);
+                                                                                           xRd + i * vectorLength);
                     AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregX1, xAddr + (i + 1) * vectorLength);
+                        vregX1, xRd + (i + 1) * vectorLength);
                     AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
                         vregFloatX, vregX, maskFull);
                     AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
@@ -209,9 +230,9 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                 // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
                 } else {
                     AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregX, xAddr + i * vectorLength);
+                        vregX, xRd + i * vectorLength);
                     AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregX1, xAddr + (i + 1) * vectorLength);
+                        vregX1, xRd + (i + 1) * vectorLength);
                     // UNPACK_B16 每个32位槽承载一个BF16；左移16位直接构造FP32位模式。
                     // 仅改变静态双路输入展开，乘法和输出Cast仍使用原FP32路径。
                     AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
@@ -286,9 +307,9 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             const uint16_t pairedLoops = (fullLoops / 2) * 2;
             for (uint16_t i = 0; i < pairedLoops; i += 2) {
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    vregX, xAddr + i * vectorLength);
+                    vregX, xRd + i * vectorLength);
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    vregX1, xAddr + (i + 1) * vectorLength);
+                    vregX1, xRd + (i + 1) * vectorLength);
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, maskFull);
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
@@ -325,16 +346,16 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
         for (uint16_t i = firstSingleLoop; i < fullLoops; ++i) {
             // fp32 输入：原生装载即用，无需类型转换。
             if constexpr (IsSameType<T, float>::value) {
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xAddr + i * vectorLength);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + i * vectorLength);
             // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
             } else if constexpr (IsSameType<T, half>::value) {
-                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xAddr + i * vectorLength);
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + i * vectorLength);
                 AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
                     vregFloatX, vregX, maskFull);
             // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
             } else {
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
-                                                                                             xAddr + i * vectorLength);
+                                                                                             xRd + i * vectorLength);
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, maskFull);
             }
@@ -373,27 +394,31 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                 }
             }
         }
-        // 尾向量：最后一个不足整向量的块，以剩余元素数生成精确掩码处理。
-        if (tailCount != 0) {
-            mask = AscendC::Reg::UpdateMask<float>(tailCount);
+        // 尾向量统一以掩码处理（KERNEL-13：VF 体内不允许运行时分支）：tailCount==0 时掩码为空，
+        // 装载仍会发起但所有运算不改变状态；地址在无尾量时回退到最后一个整向量，保证不越界。
+        // 注意：UpdateMask 为 POST_UPDATE 语义（入参被改写成剩余计数），地址必须先由原始 tailCount
+        // 算出，并把副本交给 UpdateMask，否则尾块会落到前一个向量的位置（整块量化结果错位）。
+        const uint32_t tailOffset = tailCount != 0 ? fullLoops * vectorLength :
+                                    (fullLoops != 0 ? (fullLoops - 1) * vectorLength : 0);
+        uint32_t tailMaskCount = tailCount;
+        mask = AscendC::Reg::UpdateMask<float>(tailMaskCount);
+        {
             // fp32 输入：原生装载即用，无需类型转换。
             if constexpr (IsSameType<T, float>::value) {
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                                  xAddr + fullLoops * vectorLength);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + tailOffset);
             // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
             } else if constexpr (IsSameType<T, half>::value) {
-                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    vregX, xAddr + fullLoops * vectorLength);
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + tailOffset);
                 AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(vregFloatX,
                                                                                                           vregX, mask);
             // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
             } else {
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    vregX, xAddr + fullLoops * vectorLength);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
+                                                                                            xRd + tailOffset);
                 AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, mask);
             }
-            // 位级最大值更新（单路，尾向量精确掩码）。
+            // 位级最大值更新（单路，尾向量掩码；空掩码时不改变累加器）。
             if constexpr (staticBf16Bits) {
                 AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, mask);
                 AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, vregBitsAbs,
@@ -404,27 +429,24 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
                 AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
                                                                                vregFloatAbsT, mask);
             }
-            // 量化写出（尾向量）：以剩余元素数的精确掩码写出。
+            // 量化写出（尾向量）：以剩余元素数的掩码写出，空掩码不落任何字节。
             if constexpr (WriteY) {
                 AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
                 // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
                     AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                         vregY, vregFloatY, mask);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + fullLoops * vectorLength,
-                                                                                vregY, mask);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
                 // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
                 } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
                     AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
                         vregY, vregFloatY, mask);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + fullLoops * vectorLength,
-                                                                                vregY, mask);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
                 // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
                 } else {
                     AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
                         vregY, vregFloatY, mask);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + fullLoops * vectorLength,
-                                                                                vregY, mask);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
                 }
             }
         }
@@ -450,9 +472,12 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
 // 动态 bf16 第一遍 tile 级绝对值最大值（位级实现）。
 // 计算：tileMaxAddr[tileMaxCount] = max(|x[0..dataCount)|)
 // 实现要点：清符号位后按 uint16 位模式比较（非负 bf16 位模式与数值同序，免 fp32 转换），结果以 16 位暂存；四路独立累加链打破 Max 串行依赖；尾向量用精确掩码，防 UB 旧填充值参与最大值计算。
-__simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
+__simd_vf__ inline void GroupedQuantBf16TileMaxVf(const __ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
                                                   uint32_t dataCount, uint32_t tileMaxCount, uint32_t vectorLengthB16)
 {
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ uint16_t* xRd = (__ubuf__ uint16_t*)xAddr;
+
     const uint16_t loopNum = (dataCount + vectorLengthB16 - 1) / vectorLengthB16;
 
     AscendC::Reg::RegTensor<uint16_t> vregInput;
@@ -477,22 +502,22 @@ __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ub
     uint16_t fullLoopNum = ((dataCount / vectorLengthB16) / VF_UNROLL_FACTOR) * VF_UNROLL_FACTOR;
     for (uint16_t block = 0; block < fullLoopNum; block += VF_UNROLL_FACTOR) {
         AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                             xAddr + block * vectorLengthB16);
+                                                                             xRd + block * vectorLengthB16);
         AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
         AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregAbs,
                                                                           maskFull);
         AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                             xAddr + (block + 1) * vectorLengthB16);
+                                                                             xRd + (block + 1) * vectorLengthB16);
         AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
         AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax1, vregTileMax1, vregAbs,
                                                                           maskFull);
         AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                             xAddr + (block + 2) * vectorLengthB16);
+                                                                             xRd + (block + 2) * vectorLengthB16);
         AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
         AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax2, vregTileMax2, vregAbs,
                                                                           maskFull);
         AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                             xAddr + (block + 3) * vectorLengthB16);
+                                                                             xRd + (block + 3) * vectorLengthB16);
         AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
         AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3, vregAbs,
                                                                           maskFull);
@@ -502,7 +527,7 @@ __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ub
         // 最多剩三个整向量和一个尾向量；尾部必须使用精确掩码，防止 UB 旧填充值参与最大值计算。
         uint32_t remaining = static_cast<uint32_t>(dataCount - i * vectorLengthB16);
         mask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
-        AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, xAddr + i * vectorLengthB16);
+        AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, xRd + i * vectorLengthB16);
         AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, mask);
         AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregAbs, mask);
     }
@@ -522,9 +547,12 @@ template <typename T, typename U, uint64_t RoundMode>
 // 动态 bf16 第一遍收尾：本组内全部 tile 的 16 位最大值归约为组最大值。
 // 计算：groupMaxAddr[0] = (float)max(tileMax[0..count))
 // 16 位最大值经 Cast 到 fp32 后单 lane 存储，供 MergeScale 跨核归并消费。
-__simd_vf__ inline void GroupedQuantBf16GroupMaxVf(__ubuf__ uint16_t* tileMaxAddr, __ubuf__ float* groupMaxAddr,
+__simd_vf__ inline void GroupedQuantBf16GroupMaxVf(const __ubuf__ uint16_t* tileMaxAddr, __ubuf__ float* groupMaxAddr,
                                                    uint32_t count, uint32_t vectorLengthB16)
 {
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ uint16_t* tileMaxRd = (__ubuf__ uint16_t*)tileMaxAddr;
+
     AscendC::Reg::RegTensor<uint16_t> vregInput;
     AscendC::Reg::RegTensor<uint16_t> vregTileMax;
     AscendC::Reg::RegTensor<bfloat16_t> vregTileMaxBf16;
@@ -539,7 +567,7 @@ __simd_vf__ inline void GroupedQuantBf16GroupMaxVf(__ubuf__ uint16_t* tileMaxAdd
         uint32_t remaining = count - i * vectorLengthB16;
         tileMask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
         AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                             tileMaxAddr + i * vectorLengthB16);
+                                                                             tileMaxRd + i * vectorLengthB16);
         AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax, vregTileMax, vregInput,
                                                                           tileMask);
     }
@@ -553,9 +581,12 @@ __simd_vf__ inline void GroupedQuantBf16GroupMaxVf(__ubuf__ uint16_t* tileMaxAdd
 // 单组（G=1）跨核归并：各核的部分最大值在核间矩阵中连续存放。
 // 计算：mergedAddr[0] = max(groupMax[0..count))
 // 动态 per-tensor 场景：各核各写一个元素，归并核合成全局 amax。
-__simd_vf__ inline void GroupedQuantMergeSingleGroupVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
+__simd_vf__ inline void GroupedQuantMergeSingleGroupVf(const __ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                        uint32_t count, uint32_t vectorLength)
 {
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ float* groupMaxRd = (__ubuf__ float*)groupMaxAddr;
+
     AscendC::Reg::RegTensor<float> vregMax;
     AscendC::Reg::RegTensor<float> vregPart;
     AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
@@ -564,7 +595,7 @@ __simd_vf__ inline void GroupedQuantMergeSingleGroupVf(__ubuf__ float* groupMaxA
     uint16_t loops = (count + vectorLength - 1) / vectorLength;
     for (uint16_t i = 0; i < loops; ++i) {
         mask = AscendC::Reg::UpdateMask<float>(count);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregPart, groupMaxAddr + i * vectorLength);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregPart, groupMaxRd + i * vectorLength);
         AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregMax, vregMax, vregPart, mask);
     }
     AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregMax, vregMax, maskAll);
@@ -576,10 +607,13 @@ __simd_vf__ inline void GroupedQuantMergeSingleGroupVf(__ubuf__ float* groupMaxA
 // 动态 G>=8 跨核归并各组的逐组最大值（MergeScale 按需归并路径）。
 // 计算：merged[g] = max over cores(groupMax[core * groupStride + g])，g = 0..numGroups-1
 // 按需归并：core0/core1 归并全量组段，其余核只归并本核实际覆盖的组段；四路展开（4 核一组）打破跨核 Max 串行链，剩余不足 4 核用单链续接（Max 结合律保证等价）。归并结果供 EmitYScale 与 amax 输出消费。
-__simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
+__simd_vf__ inline void GroupedQuantMergeScaleVf(const __ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                  uint32_t numGroups, uint16_t actualCoreNum, int64_t groupStride,
                                                  uint32_t vectorLength)
 {
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ float* groupMaxRd = (__ubuf__ float*)groupMaxAddr;
+
     AscendC::Reg::RegTensor<float> vregMax;
     AscendC::Reg::RegTensor<float> vregMax1;
     AscendC::Reg::RegTensor<float> vregMax2;
@@ -597,22 +631,22 @@ __simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, _
         uint16_t fullCoreNum = (actualCoreNum / VF_UNROLL_FACTOR) * VF_UNROLL_FACTOR;
         for (uint16_t core = 0; core < fullCoreNum; core += VF_UNROLL_FACTOR) {
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                vregPart, groupMaxAddr + core * groupStride + i * vectorLength);
+                vregPart, groupMaxRd + core * groupStride + i * vectorLength);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax, vregMax, vregPart, mask);
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                vregPart, groupMaxAddr + (core + 1) * groupStride + i * vectorLength);
+                vregPart, groupMaxRd + (core + 1) * groupStride + i * vectorLength);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax1, vregMax1, vregPart, mask);
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                vregPart, groupMaxAddr + (core + 2) * groupStride + i * vectorLength);
+                vregPart, groupMaxRd + (core + 2) * groupStride + i * vectorLength);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax2, vregMax2, vregPart, mask);
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                vregPart, groupMaxAddr + (core + 3) * groupStride + i * vectorLength);
+                vregPart, groupMaxRd + (core + 3) * groupStride + i * vectorLength);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax3, vregMax3, vregPart, mask);
         }
         for (uint16_t core = fullCoreNum; core < actualCoreNum; ++core) {
             // VF 内不增加运行时分支；最多三个剩余核使用单链归约，Max 满足结合律。
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                vregPart, groupMaxAddr + core * groupStride + i * vectorLength);
+                vregPart, groupMaxRd + core * groupStride + i * vectorLength);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax, vregMax, vregPart, mask);
         }
         AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax, vregMax, vregMax1, mask);
@@ -625,10 +659,13 @@ __simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, _
 // 静态/动态 G>=8 跨步归并各核的逐组最大值（单链版本，amax 输出路径）。
 // 计算：merged[g] = max over cores(groupMax[core * groupStride + g])，g = 0..numGroups-1
 // 与 GroupedQuantMergeScaleVf 相同的核 x 组跨步布局，单链实现；静态 G>=64 分层归并时，core0 对 8 个 slab 行的最终归并也复用本接口。
-__simd_vf__ inline void GroupedQuantMergeAmaxVf(__ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
+__simd_vf__ inline void GroupedQuantMergeAmaxVf(const __ubuf__ float* groupMaxAddr, __ubuf__ float* mergedAddr,
                                                 uint32_t numGroups, uint16_t actualCoreNum, int64_t groupStride,
                                                 uint32_t vectorLength)
 {
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ float* groupMaxRd = (__ubuf__ float*)groupMaxAddr;
+
     AscendC::Reg::RegTensor<float> vregMax;
     AscendC::Reg::RegTensor<float> vregPart;
     AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
@@ -639,7 +676,7 @@ __simd_vf__ inline void GroupedQuantMergeAmaxVf(__ubuf__ float* groupMaxAddr, __
         AscendC::Reg::Duplicate<float>(vregMax, 0.0f, mask);
         for (uint16_t core = 0; core < actualCoreNum; ++core) {
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                vregPart, groupMaxAddr + core * groupStride + i * vectorLength);
+                vregPart, groupMaxRd + core * groupStride + i * vectorLength);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax, vregMax, vregPart, mask);
         }
         AscendC::Reg::StoreAlign<float>(mergedAddr + i * vectorLength, vregMax, mask);
@@ -650,9 +687,12 @@ template <typename T, typename U, uint64_t RoundMode>
 // amax 输出转换：将归并后的 fp32 逐组最大值落盘为输出 dtype。
 // 计算：amax[g] = (T)merged[g]，g = 0..numGroups-1
 // fp32 直存；half/bf16 先 Cast（RINT 语义）再 PACK_B32 打包存储。
-__simd_vf__ inline void GroupedQuantCastAmaxVf(__ubuf__ float* mergedAddr, __ubuf__ T* amaxAddr, uint32_t numGroups,
+__simd_vf__ inline void GroupedQuantCastAmaxVf(const __ubuf__ float* mergedAddr, __ubuf__ T* amaxAddr, uint32_t numGroups,
                                                uint32_t vectorLength)
 {
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ float* mergedRd = (__ubuf__ float*)mergedAddr;
+
     AscendC::Reg::RegTensor<float> vregFloat;
     AscendC::Reg::RegTensor<T> vregOut;
     AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
@@ -661,7 +701,7 @@ __simd_vf__ inline void GroupedQuantCastAmaxVf(__ubuf__ float* mergedAddr, __ubu
     uint16_t vfLoopNum = (numGroups + vectorLength - 1) / vectorLength;
     for (uint16_t i = 0; i < vfLoopNum; ++i) {
         mask = AscendC::Reg::UpdateMask<float>(count);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloat, mergedAddr + i * vectorLength);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloat, mergedRd + i * vectorLength);
         // 半精度输出：fp32 最大值先 Cast 到 T（RINT 语义）再 PACK_B32 打包存储。
         if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
             AscendC::Reg::Cast<T, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_X_DETYPE>(
@@ -678,9 +718,12 @@ template <typename T, typename U, uint64_t RoundMode>
 // 动态收尾 y_scale 输出（core1 执行）：把每组 amax 换算成量化系数。
 // 计算：yScale[g] = max(amax[g], 0) * invDstTypeMax（即 amax[g] / dstTypeMax）
 // amax 恒非负，钳零为防御性语义；invDstTypeMax 经模板标量传入，乘倒数替代除法，输出满足反量化关系 x ≈ y * y_scale。
-__simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
+__simd_vf__ inline void GroupedQuantEmitYScaleVf(const __ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
                                                  uint32_t numGroups, float invDstTypeMax, uint32_t vectorLength)
 {
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ float* amaxRd = (__ubuf__ float*)amaxAddr;
+
     AscendC::Reg::RegTensor<float> vregAmax;
     AscendC::Reg::RegTensor<float> vregScale;
     AscendC::Reg::RegTensor<float> vregZero;
@@ -694,7 +737,7 @@ __simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubu
         // 逐轮更新剩余数量，保持尾掩码精确；固定数量会使最后一块读取越过 groupStride 填充区。
         uint32_t remaining = numGroups - i * vectorLength;
         mask = AscendC::Reg::UpdateMask<float>(remaining);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregAmax, amaxAddr + i * vectorLength);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregAmax, amaxRd + i * vectorLength);
         AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregAmax, vregAmax, vregZero, mask);
         AscendC::Reg::Mul(vregScale, vregAmax, vregInv, mask);
         AscendC::Reg::StoreAlign<float>(yScaleAddr + i * vectorLength, vregScale, mask);

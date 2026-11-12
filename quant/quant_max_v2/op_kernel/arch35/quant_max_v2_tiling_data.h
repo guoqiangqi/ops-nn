@@ -35,6 +35,9 @@ struct QuantMaxV2TilingData {
     int64_t tensorTailLoopTail;
     int64_t tensorTailTileCount;
     int64_t tensorTailCoreStart;
+    // 动态 bf16 位级 tile 最大值 16 位暂存区的字节上限；仅 TENSOR 路消费。
+    // Host 在 CalcUbFactor 内与 ubFactor 联立做不动点求解（tile 越小 tile 数越多、暂存越大），
+    // 收敛后下发，kernel 侧不再现场推导（GROUP 路用同公式在 Init 内自算）。
     int64_t tensorBf16TileMaxBufferSize;
 };
 

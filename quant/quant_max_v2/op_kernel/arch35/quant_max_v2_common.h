@@ -27,7 +27,9 @@ constexpr int64_t DUAL_CHAIN_MAX_TILES_PER_CORE = 64;
 constexpr int64_t RETAINED_TAIL_NUM = 3;
 using namespace Ops::Base;
 
-// 倒数除法开关：开启后用 Host 预计算的倒数做乘法高位求商，并以余数修正，保持整数除法精确。
+// 向量/标量除法策略：true 时用 Host 预计算的倒数做乘法高位求商并以余数修正（结果与整数除法逐位等价）；
+// false 时直接用整数除法。当前取 false——分母是每核固定的 ubFactor，除法只发生在每组/每核入口的
+// 标量段（每组一次、每核一次），不在 tile 热环内，倒数版在实测中未带来可分辨的收益。
 constexpr bool QUANT_MAX_V2_USE_RECIPROCAL_DIVISION = false;
 
 // Host 预计算 floor(2^32 / divisor)。对非负 32 位分子，乘法高位得到的商最多少 1；通过余数修正，保持 tile 和 offset
@@ -60,6 +62,8 @@ public:
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
         RoundMode::UNKNOWN};
 
+    // bf16→fp32 加宽为无损转换（位模式左移 16 位即得），用于双链/归并前的数值域抬升，
+    // 不涉及舍入与饱和，SatMode/RoundMode 均 UNKNOWN。
     constexpr static AscendC::Reg::CastTrait CAST_TRAIT_BF16_TO_FP32 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
         RoundMode::UNKNOWN};
@@ -85,11 +89,6 @@ public:
     }();
 
     static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_FP8E4M3 = []() {
-        return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                       AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-    }();
-
-    static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_BF16 = []() {
         return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
                                        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     }();

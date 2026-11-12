@@ -153,6 +153,9 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     pipe_.InitBuffer(maxBuf_,
                      ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
     pipe_.InitBuffer(yScaleBuf_, groupStride_ * sizeof(float));
+    // 动态 bf16 专用：位级 tile 最大值的 16 位暂存区。容量取本核 tile 数上界——
+    // ceil(blockFactor/ubFactor) 基础 tile 数 + 相交组段数（每组首/尾可能各带一个短 tile），
+    // 再对齐到 16 位向量宽度；Host 侧 CalcUbFactor 用同一公式做不动点求解，保证 UB 装得下。
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         // Host 按展平元素分核。
         const int64_t maxCoreElements = tilingData_->blockFactor;
@@ -272,6 +275,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
             continue;
         }
 
+        // bf16 首遍每组开始时复位暂存游标：每 tile 追加一个 16 位最大值，组收尾一次性归约。
         if constexpr (!Reverse && IsSameType<T, bfloat16_t>::value) {
             tileMaxCount_ = 0;
         }
@@ -316,6 +320,9 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
                 }
             }
         } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+            // bf16 首遍不走通用 Compute<false,true>：改走位级 tile max + 16 位暂存链
+            // （见 ComputeDynamicBf16Max），消除逐元素的 bf16→fp32 加宽与 float 归并开销；
+            // tile 调度结构与通用正序一致（三块预取）。
             constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
             for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
@@ -380,6 +387,7 @@ template <bool WriteY, bool ComputeMax>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_GROUP>::Compute(
     int64_t dataCount, int64_t groupIndex)
 {
+    // bf16 首遍（仅求最大值）整体改道位级实现，不经本函数的通用 fp32 归并链。
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
         ComputeDynamicBf16Max(dataCount);
         return;
@@ -487,8 +495,10 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     }
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
     if (numGroups_ == 1) {
-        // 单组矩阵行连续且按 32 字节对齐。
-        DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
+        // 单组矩阵行连续；统一用 DataCopyPad 按字节长度搬运，避免依赖 32B 对齐前提。
+        DataCopyExtParams singleCopyParams{1, static_cast<uint32_t>(actualCoreNum_ * groupStride_ * sizeof(float)),
+                                           0, 0, 0};
+        DataCopyPad<float>(groupMax, coreGroupMaxGm_, singleCopyParams, {false, 0, 0, 0});
     } else {
         DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
                                      static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
@@ -732,6 +742,8 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     pipe_.InitBuffer(scaleBuf_, sizeof(float));
     pipe_.InitBuffer(maxBuf_, groupStride_ * sizeof(float));
     pipe_.InitBuffer(yScaleBuf_, groupStride_ * sizeof(float));
+    // 动态 bf16 专用：位级 tile 最大值 16 位暂存区。单段无组簿记，容量直接取 Host
+    // 不动点解出的 tensorBf16TileMaxBufferSize（见 tiling CalcUbFactor），不再现场推导。
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         pipe_.InitBuffer(bf16TileMaxBuf_, tilingData_->tensorBf16TileMaxBufferSize);
     }
@@ -762,6 +774,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     const int64_t loopTail = loopTail_;
     const int64_t tileCount = tileCount_;
 
+    // bf16 首遍开始时复位暂存游标（tensor 路仅一组，全程一次收尾）。
     if constexpr (!Reverse && IsSameType<T, bfloat16_t>::value) {
         tileMaxCount_ = 0;
     }
@@ -800,6 +813,8 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
             }
         }
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        // bf16 首遍不走通用 Compute<false,true>：改走位级 tile max + 16 位暂存链
+        // （见 ComputeDynamicBf16Max）；tile 调度结构与通用正序一致（三块预取）。
         constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
         for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
             const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
@@ -860,12 +875,15 @@ template <bool WriteY, bool ComputeMax>
 __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC, TPL_GROUP_MODE_TENSOR>::Compute(
     int64_t dataCount)
 {
+    // bf16 首遍（仅求最大值）整体改道位级实现，不经本函数的通用 fp32 归并链。
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
         ComputeDynamicBf16Max(dataCount);
         return;
     }
 
     LocalTensor<T> xLocal;
+    // bf16 二遍反向起始块优先取首遍保留的尾部输入（保留机制仅随 bf16 首遍的专用链落地，
+    // fp16/fp32 首遍走标准队列即时释放，无可复用缓冲）。
     if constexpr (WriteY && IsSameType<T, bfloat16_t>::value) {
         if (retainedTailCount_ > 0) {
             xLocal = retainedTail_[--retainedTailCount_];
@@ -882,6 +900,8 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
         outAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
     }
 
+    // 双链在 tensor 路预注册逐例门判负关闭（实测 -0.6~-1.7pt 不过门），恒走单链
+    // （DualChain 取默认 false）；组路门控见 GROUP base 的 Compute。
     asc_vf_call<GroupedQuantComputeVf<T, U, RoundMode, WriteY, ComputeMax>>(
         (__ubuf__ T*)xLocal.GetPhyAddr(), outAddr, (__ubuf__ float*)maxLocal_.GetPhyAddr(), scaleValue_,
         static_cast<uint32_t>(dataCount), 0, vectorLength_);
@@ -920,6 +940,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
         static_cast<uint32_t>(dataCount), static_cast<uint32_t>(tileMaxCount_), vectorLengthB16);
 
     ++tileMaxCount_;
+    // 首遍最后 RETAINED_TAIL_NUM 块恰是二遍反向的前几块：输入缓冲保留不释放，二遍直接消费免 GM 重读。
     if (tileMaxCount_ + RETAINED_TAIL_NUM > tileCount_) {
         retainedTail_[retainedTailCount_++] = xLocal;
     } else {
@@ -933,11 +954,9 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
-    constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
-    // 核内段的起点满足 32 字节对齐时使用快速搬运；不同类型的 blockFactor 不保证均对齐，必须运行时校验。
-    if (xLen % alignElements == 0 && xInOffset % alignElements == 0) {
-        DataCopy<T>(xLocal, xGm_[xInOffset], xLen);
-    } else if (xLen == ubFactor_) {
+    // 统一使用 DataCopyPad 按字节长度搬运：blockFactor 不保证 32B 对齐，Pad 版自行处理，
+    // 不再需要运行时对齐判定分支。整 tile 复用预置参数，尾 tile 按实际长度构造。
+    if (xLen == ubFactor_) {
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
         DataCopyPad<T>(xLocal, xGm_[xInOffset], fullInParams_, padParams);
     } else {
@@ -972,7 +991,9 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
     }
     // 不分组路径的核间矩阵连续且按 32 字节对齐。
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
-    DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
+    // 跨核矩阵按字节长度整段搬运；DataCopyPad 自行处理对齐，不依赖 32B 前提。
+    DataCopyExtParams mergeCopyParams{1, static_cast<uint32_t>(actualCoreNum_ * groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(groupMax, coreGroupMaxGm_, mergeCopyParams, {false, 0, 0, 0});
     inQueueGroupMax_.EnQue(groupMax);
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
@@ -984,6 +1005,7 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_DYNAMIC,
         const int64_t loopTailN2 = loopTail_;
         const int64_t tileCountN2 = tileCount_;
         constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
+        // 二遍倒序起始的 retained 块已在 UB，预发种子从其后继块继续。
         issuedPrefetchCount_ = retainedTailCount_;
         for (int64_t prefetchIdx = issuedPrefetchCount_; prefetchIdx < tileCountN2 && prefetchIdx < prefetchDepth; ++prefetchIdx) {
             const int64_t seedIdx = tileCountN2 - 1 - prefetchIdx;
@@ -1185,10 +1207,14 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_,
                      ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
-    // 归并核最多读 ceil(cores/8) 行，最终读 8 行；归并队列按该上限分配。Host 的 CalcUbFactor
-    // 使用相同条件，保守按总核数估算。
+    // 分层归并下归并队列要被两个阶段共用：MergeAmaxSlab 每核读 ceil(cores/8) 行；MergeAmax 的
+    // 终归并（core0）读全部有效片段行 ceil(cores/ceil(cores/8))（恒 <= MERGE_SLAB_COUNT 片）。
+    // 因此行容量取两者上界 max(ceil(cores/8), MERGE_SLAB_COUNT)——9~56 核区间 ceil(cores/8) < 8，
+    // 若只按前者分配会让终归并的 DataCopy 越过队列尾部（SEC-2.1/GEN-1.1）。Host CalcUbFactor 的
+    // groupMaxSize 预算使用同一公式，两侧不得单独改动。
     const bool mergeHierarchical = numGroups_ >= MERGE_SLAB_MIN_GROUPS && actualCoreNum_ > MERGE_SLAB_COUNT;
-    const int64_t mergeRows = mergeHierarchical ? (actualCoreNum_ + MERGE_SLAB_COUNT - 1) / MERGE_SLAB_COUNT :
+    const int64_t slabRows = (actualCoreNum_ + MERGE_SLAB_COUNT - 1) / MERGE_SLAB_COUNT;
+    const int64_t mergeRows = mergeHierarchical ? (slabRows > MERGE_SLAB_COUNT ? slabRows : MERGE_SLAB_COUNT) :
                                                   actualCoreNum_;
     pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, mergeRows * groupStride_ * sizeof(float) + VF_BYTES);
     pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE,
@@ -1399,7 +1425,8 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
 
     LocalTensor<float> slabLocal = maxBuf_.Get<float>();
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
-    DataCopy<float>(groupMax, coreGroupMaxGm_[slabStart * groupStride_], slabLen * groupStride_);
+    DataCopyExtParams slabReadParams{1, static_cast<uint32_t>(slabLen * groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(groupMax, coreGroupMaxGm_[slabStart * groupStride_], slabReadParams, {false, 0, 0, 0});
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
@@ -1451,13 +1478,16 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
         if (coreIdx_ >= 1) {
             return;
         }
-        // 核 0 连续读入 8 个片段的逐组最大值，并完成最终归并。
+        // 核 0 连续读入有效片段的逐组最大值，并完成最终归并。
         LocalTensor<float> merged = maxBuf_.Get<float>();
         LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
         int32_t slabCount = (actualCoreNum_ + MERGE_SLAB_COUNT - 1) / MERGE_SLAB_COUNT;
-        // 有效片段数；尾部片段可能没有数据。
+        // 有效片段数；尾部片段可能没有数据。恒有 effectiveSlabCount <= MERGE_SLAB_COUNT <= mergeRows，
+        // 归并队列按该上界分配，读取长度不会越过队列尾部。
         int32_t effectiveSlabCount = static_cast<int32_t>((actualCoreNum_ + slabCount - 1) / slabCount);
-        DataCopy<float>(groupMax, slabMaxGm_, effectiveSlabCount * groupStride_);
+        DataCopyExtParams finalCopyParams{1, static_cast<uint32_t>(effectiveSlabCount * groupStride_ * sizeof(float)),
+                                          0, 0, 0};
+        DataCopyPad<float>(groupMax, slabMaxGm_, finalCopyParams, {false, 0, 0, 0});
         inQueueGroupMax_.EnQue(groupMax);
         groupMax = inQueueGroupMax_.DeQue<float>();
         int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
@@ -1494,7 +1524,9 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
     // 核间矩阵连续，单次搬运替代逐核描述符；groupStride 按 8 个 float 对齐。
-    DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
+    // 跨核矩阵按字节长度整段搬运；DataCopyPad 自行处理对齐，不依赖 32B 前提。
+    DataCopyExtParams mergeCopyParams{1, static_cast<uint32_t>(actualCoreNum_ * groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(groupMax, coreGroupMaxGm_, mergeCopyParams, {false, 0, 0, 0});
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
@@ -1739,11 +1771,9 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
-    constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
-    // 核内段满足 32 字节对齐时使用快速搬运；不同类型的 blockFactor 不保证均对齐，必须校验。
-    if (xLen % alignElements == 0 && xInOffset % alignElements == 0) {
-        DataCopy<T>(xLocal, xGm_[xInOffset], xLen);
-    } else if (xLen == ubFactor_) {
+    // 统一使用 DataCopyPad 按字节长度搬运：blockFactor 不保证 32B 对齐，Pad 版自行处理，
+    // 不再需要运行时对齐判定分支。整 tile 复用预置参数，尾 tile 按实际长度构造。
+    if (xLen == ubFactor_) {
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
         DataCopyPad<T>(xLocal, xGm_[xInOffset], fullInParams_, padParams);
     } else {
@@ -1795,7 +1825,9 @@ __aicore__ inline void QuantMaxV2Kernel<T, U, RoundMode, TPL_QUANT_MODE_STATIC, 
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
-    DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
+    // 跨核矩阵按字节长度整段搬运；DataCopyPad 自行处理对齐，不依赖 32B 前提。
+    DataCopyExtParams mergeCopyParams{1, static_cast<uint32_t>(actualCoreNum_ * groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(groupMax, coreGroupMaxGm_, mergeCopyParams, {false, 0, 0, 0});
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);

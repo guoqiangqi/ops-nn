@@ -154,6 +154,42 @@ def make_cases():
             ),
         )
     )
+
+    # 分层归并覆盖：静态分组 G>=64 且实际参战核数落在 9~56（终归并读 ceil(cores/ceil(cores/8))
+    # 行、片段阶段读 ceil(cores/8) 行，两者不等，是归并队列容量的边界区间）。行数取 8*核数，
+    # 使 workCores = ceil(rows*2048/16384) 恰为目标核数：rows = 8N 时 shape/16384 = N。
+    for cores in (9, 16, 24, 40, 48, 56):
+        rows = 8 * cores
+        cases.append(
+            (
+                "static_group",
+                36,
+                (
+                    f"static_group_slab_cores{cores}",
+                    (rows, 2048),
+                    torch.bfloat16,
+                    [0.125] * 64,
+                    [((index + 1) * rows) // 64 for index in range(64)],
+                ),
+            )
+        )
+    # fp32 变体：同一分层归并路径的另一种输入类型（覆盖 fp32 的 VF 归并分支）。
+    for cores in (9, 40):
+        rows = 8 * cores
+        cases.append(
+            (
+                "static_group",
+                36,
+                (
+                    f"static_group_slab_fp32_cores{cores}",
+                    (rows, 2048),
+                    torch.float32,
+                    [0.25] * 64,
+                    [((index + 1) * rows) // 64 for index in range(64)],
+                ),
+            )
+        )
+
     return cases
 
 
