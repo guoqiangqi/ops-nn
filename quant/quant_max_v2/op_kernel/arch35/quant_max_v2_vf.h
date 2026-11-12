@@ -34,6 +34,22 @@ __simd_vf__ inline void GroupedQuantComputeVf(const __ubuf__ T* xAddr, __ubuf__ 
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
                                               uint32_t vectorLength);
 
+__simd_callee__ inline void GroupedQuantFp32MaxVf(const __ubuf__ float* xAddr, __ubuf__ float* maxAddr,
+                                              uint32_t dataCount, int64_t groupIndex, uint32_t vectorLength);
+
+template <typename T, typename U, uint64_t RoundMode>
+__simd_callee__ inline void GroupedQuantWidenMaxVf(const __ubuf__ T* xAddr, __ubuf__ float* maxAddr, uint32_t dataCount,
+                                               int64_t groupIndex, uint32_t vectorLength);
+
+template <typename T, typename U, uint64_t RoundMode>
+__simd_callee__ inline void GroupedQuantQuantMaxVf(const __ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
+                                               float scaleValue, uint32_t dataCount, int64_t groupIndex,
+                                               uint32_t vectorLength);
+
+template <typename T, typename U, uint64_t RoundMode, bool DualChain>
+__simd_callee__ inline void GroupedQuantQuantOnlyVf(const __ubuf__ T* xAddr, __ubuf__ U* outAddr, float scaleValue,
+                                                uint32_t dataCount, uint32_t vectorLength);
+
 __simd_vf__ inline void GroupedQuantBf16TileMaxVf(const __ubuf__ uint16_t* xAddr, __ubuf__ uint16_t* tileMaxAddr,
                                                   uint32_t dataCount, uint32_t tileMaxCount, uint32_t vectorLengthB16);
 
@@ -80,18 +96,195 @@ template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeM
 //                 bf16 不经过此实例，改走专用 GroupedQuantBf16TileMaxVf（位级 16 位暂存）；
 //   <true, false> 动态第二遍（仅量化）：scaleValue = dstTypeMax / amax[g]，amax 为 0 时 scaleValue = 0，y 输出全零；
 //   DualChain     仅 <true,false> + bf16 生效：配对环（双 Load→Cast→Mul→Cast→Store）编译期分离实例化，单链变体不承担配对环寄存器压力。
-__simd_vf__ inline void GroupedQuantComputeVf(const __ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
-                                              float scaleValue, uint32_t dataCount, int64_t groupIndex,
-                                              uint32_t vectorLength)
+__simd_vf__ inline void GroupedQuantComputeVf(const __ubuf__ T* xAddr, __ubuf__ U* outAddr,
+                                              __ubuf__ float* maxAddr, float scaleValue, uint32_t dataCount,
+                                              int64_t groupIndex, uint32_t vectorLength)
+{
+    // 按编译期场景分派到四个职责函数，本函数只做转发（各场景的寄存器/循环形态见各自文档）。
+    if constexpr (WriteY && ComputeMax) {
+        GroupedQuantQuantMaxVf<T, U, RoundMode>(xAddr, outAddr, maxAddr, scaleValue, dataCount, groupIndex,
+                                                vectorLength);
+    } else if constexpr (WriteY) {
+        GroupedQuantQuantOnlyVf<T, U, RoundMode, DualChain>(xAddr, outAddr, scaleValue, dataCount, vectorLength);
+    } else if constexpr (IsSameType<T, float>::value) {
+        GroupedQuantFp32MaxVf((const __ubuf__ float*)xAddr, maxAddr, dataCount, groupIndex, vectorLength);
+    } else {
+        GroupedQuantWidenMaxVf<T, U, RoundMode>(xAddr, maxAddr, dataCount, groupIndex, vectorLength);
+    }
+}
+
+// 动态第一遍（fp32 输入，仅求最大值）：四路独立累加链打破 Max 串行依赖。
+// 计算：maxAddr[groupIndex] = max(旧值, max(|x[0..dataCount)|))
+// fp32 输入天然在 fp32 域，四路 Max 累加零转换成本；其余 dtype 不走本函数
+// （fp16 走 GroupedQuantWidenMaxVf，bf16 走 GroupedQuantBf16TileMaxVf 位级链）。
+__simd_callee__ inline void GroupedQuantFp32MaxVf(const __ubuf__ float* xAddr, __ubuf__ float* maxAddr,
+                                              uint32_t dataCount, int64_t groupIndex, uint32_t vectorLength)
+{
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ float* xRd = (__ubuf__ float*)xAddr;
+    AscendC::Reg::RegTensor<float> vregFloatX;
+    AscendC::Reg::RegTensor<float> vregFloatAbsT;
+    AscendC::Reg::RegTensor<float> vregTileMaxFp32;
+    AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
+    uint32_t countOne = 1;
+    AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(countOne);
+
+    // 广播加载前一 tile 写入的最大值以续接归约；前一 VF 存储先于本次向量加载，VF 内不执行标量 UB 访问。
+    // 本组函数均求最大值，装载无条件执行（原 ComputeMax 门控在本层恒真）。
+    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32, maxAddr + groupIndex);
+    // FP32 首遍用四路累积打破 Max 串行依赖；整向量掩码移出循环，仅尾部使用精确掩码。
+    uint32_t fullCount = vectorLength;
+    AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
+    const uint16_t fullLoops = static_cast<uint16_t>(dataCount / vectorLength);
+    uint32_t tailCount = dataCount % vectorLength;
+    AscendC::Reg::RegTensor<float> vregAcc1;
+    AscendC::Reg::RegTensor<float> vregAcc2;
+    AscendC::Reg::RegTensor<float> vregAcc3;
+    // 四路累积均从广播的组最大值开始。
+    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregAcc1, maxAddr + groupIndex);
+    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregAcc2, maxAddr + groupIndex);
+    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregAcc3, maxAddr + groupIndex);
+
+    const uint16_t unroll4 = (fullLoops / VF_UNROLL_FACTOR) * VF_UNROLL_FACTOR;
+    for (uint16_t block = 0; block < unroll4; block += VF_UNROLL_FACTOR) {
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + block * vectorLength);
+        AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                       vregFloatAbsT, maskFull);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                          xRd + (block + 1) * vectorLength);
+        AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc1, vregAcc1, vregFloatAbsT, maskFull);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                          xRd + (block + 2) * vectorLength);
+        AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc2, vregAcc2, vregFloatAbsT, maskFull);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                          xRd + (block + 3) * vectorLength);
+        AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc3, vregAcc3, vregFloatAbsT, maskFull);
+    }
+    // 剩余整向量使用单路累积。
+    for (uint16_t i = unroll4; i < fullLoops; ++i) {
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + i * vectorLength);
+        AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                       vregFloatAbsT, maskFull);
+    }
+    // 尾向量统一以掩码处理，不在 VF 体内引入运行时分支（KERNEL-13）：tailCount==0 时掩码为空，
+    // Abs/Max 不改变累加器。空掩码仍会发起一次整向量装载，故地址在无尾量时回退到最后一个
+    // 整向量，保证不越过 tile 的 UB 缓冲区；无整向量（dataCount < vectorLength）时从首元素装载。
+    const uint32_t tailOffset = tailCount != 0 ? fullLoops * vectorLength :
+                                (fullLoops != 0 ? (fullLoops - 1) * vectorLength : 0);
+    // UpdateMask 为 POST_UPDATE 语义（入参被改写成剩余计数），必须传副本，否则其后的 tailCount
+    // 判断/复算会读到被消耗后的值。
+    uint32_t tailMaskCount = tailCount;
+    mask = AscendC::Reg::UpdateMask<float>(tailMaskCount);
+    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + tailOffset);
+    AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
+    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                   vregFloatAbsT, mask);
+    // 合并四路结果，再统一归约和存储。
+    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32, vregAcc1,
+                                                                   maskAll);
+    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc2, vregAcc2, vregAcc3, maskAll);
+    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32, vregAcc2,
+                                                                   maskAll);
+    // 求最大值收尾：跨 lane 归约（Reduce MAX）成单值后写回 maxAddr[groupIndex]（单 lane 存储）。
+    // 本组函数无位级暂存（bf16 位级支路在 GroupedQuantQuantMaxVf / Bf16TileMaxVf 内），直接归约 fp32。
+    AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, maskAll);
+    AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + groupIndex,
+                                                                                    vregTileMaxFp32, maskOne);
+}
+
+// 动态第一遍（fp16 输入，仅求最大值）：UNPACK_B16 装载 + 一条加宽 Cast 后单路 Abs/Max。
+// 计算：maxAddr[groupIndex] = max(旧值, max(|x[0..dataCount)|))
+// 与 fp32 分支的区别只在装载：fp16 需先加宽到 fp32 域；未做四路累加（单条 Cast 后
+// Max 依赖链已由装载延迟摊薄，实测无额外收益）。
+template <typename T, typename U, uint64_t RoundMode>
+__simd_callee__ inline void GroupedQuantWidenMaxVf(const __ubuf__ T* xAddr, __ubuf__ float* maxAddr,
+                                               uint32_t dataCount, int64_t groupIndex, uint32_t vectorLength)
 {
     // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
     __ubuf__ T* xRd = (__ubuf__ T*)xAddr;
-    uint16_t vfLoopNum = (dataCount + vectorLength - 1) / vectorLength;
-
     AscendC::Reg::RegTensor<T> vregX;
     AscendC::Reg::RegTensor<float> vregFloatAbsT;
     AscendC::Reg::RegTensor<float> vregTileMaxFp32;
-    constexpr bool staticBf16Bits = WriteY && ComputeMax && IsSameType<T, bfloat16_t>::value;
+    AscendC::Reg::RegTensor<float> vregFloatX;
+    AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
+    uint32_t countOne = 1;
+    AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(countOne);
+
+    // 广播加载前一 tile 写入的最大值以续接归约；前一 VF 存储先于本次向量加载，VF 内不执行标量 UB 访问。
+    // 本组函数均求最大值，装载无条件执行（原 ComputeMax 门控在本层恒真）。
+    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32, maxAddr + groupIndex);
+
+    const uint16_t fullLoops = static_cast<uint16_t>(dataCount / vectorLength);
+    uint32_t tailCount = dataCount % vectorLength;
+    uint32_t fullCount = vectorLength;
+    AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
+    for (uint16_t i = 0; i < fullLoops; ++i) {
+        AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + i * vectorLength);
+        // fp16 用半精度加宽 trait；bf16 实例化在调用方被改道、不会执行，但保持与原三路装载逐位一致。
+        if constexpr (IsSameType<T, half>::value) {
+            AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(vregFloatX,
+                                                                                                     vregX, maskFull);
+        } else {
+            AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                vregFloatX, (AscendC::Reg::RegTensor<bfloat16_t>&)vregX, maskFull);
+        }
+        AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                       vregFloatAbsT, maskFull);
+    }
+    // 尾向量统一以掩码处理，不在 VF 体内引入运行时分支（KERNEL-13）：tailCount==0 时掩码为空，
+    // Abs/Max 不改变累加器。空掩码仍会发起一次整向量装载，故地址在无尾量时回退到最后一个
+    // 整向量，保证不越过 tile 的 UB 缓冲区；无整向量（dataCount < vectorLength）时从首元素装载。
+    // 注意：UpdateMask 为 POST_UPDATE 语义（入参被改写成剩余计数），地址须先由原始 tailCount
+    // 算出，并把副本交给 UpdateMask。
+    const uint32_t tailOffset = tailCount != 0 ? fullLoops * vectorLength :
+                                (fullLoops != 0 ? (fullLoops - 1) * vectorLength : 0);
+    uint32_t tailMaskCount = tailCount;
+    mask = AscendC::Reg::UpdateMask<float>(tailMaskCount);
+    AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + tailOffset);
+    if constexpr (IsSameType<T, half>::value) {
+        AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(vregFloatX, vregX,
+                                                                                                 mask);
+    } else {
+        AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+            vregFloatX, (AscendC::Reg::RegTensor<bfloat16_t>&)vregX, mask);
+    }
+    AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
+    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                   vregFloatAbsT, mask);
+    // 求最大值收尾：跨 lane 归约（Reduce MAX）成单值后写回 maxAddr[groupIndex]（单 lane 存储）。
+    // 本组函数无位级暂存（bf16 位级支路在 GroupedQuantQuantMaxVf / Bf16TileMaxVf 内），直接归约 fp32。
+    AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, maskAll);
+    AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + groupIndex,
+                                                                                    vregTileMaxFp32, maskOne);
+}
+
+// 静态单趟（量化 + 求最大值同路）：配对环双链使加载与计算重叠，bf16 走位级 abs/max 支路。
+// 计算：y[i] = Cast(x[i] * scaleValue, dstType, roundMode)；maxAddr[groupIndex] =
+//       max(旧值, max(|x[0..dataCount)|))
+// 配对环对全 dtype 生效（两路最大值链交替推进）；bf16 的位级支路省去 fp32 域加宽比较，
+// 结果以 16 位位模式暂存、收尾一次性还原。
+template <typename T, typename U, uint64_t RoundMode>
+__simd_callee__ inline void GroupedQuantQuantMaxVf(const __ubuf__ T* xAddr, __ubuf__ U* outAddr,
+                                               __ubuf__ float* maxAddr, float scaleValue, uint32_t dataCount,
+                                               int64_t groupIndex, uint32_t vectorLength)
+{
+    // 本特化恒为量化 + 求最大值（原 WriteY/ComputeMax 模板参在本函数内为常量）。
+    constexpr bool WriteY = true;
+    constexpr bool ComputeMax = true;
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ T* xRd = (__ubuf__ T*)xAddr;
+    AscendC::Reg::RegTensor<T> vregX;
+    AscendC::Reg::RegTensor<float> vregFloatAbsT;
+    AscendC::Reg::RegTensor<float> vregTileMaxFp32;
+    constexpr bool staticBf16Bits = IsSameType<T, bfloat16_t>::value;
     AscendC::Reg::RegTensor<uint32_t> vregBitsMax;
     AscendC::Reg::RegTensor<uint32_t> vregBitsMax1;
     AscendC::Reg::RegTensor<uint32_t> vregBitsAbs;
@@ -100,16 +293,14 @@ __simd_vf__ inline void GroupedQuantComputeVf(const __ubuf__ T* xAddr, __ubuf__ 
     AscendC::Reg::RegTensor<float> vregS;
     AscendC::Reg::RegTensor<float> vregFloatY;
     AscendC::Reg::RegTensor<U> vregY;
-
     AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
     AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
     uint32_t countOne = 1;
     AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(countOne);
 
-    if constexpr (ComputeMax) {
-        // 广播加载前一 tile 写入的最大值以续接归约；前一 VF 存储先于本次向量加载，VF 内不执行标量 UB 访问。
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32, maxAddr + groupIndex);
-    }
+    // 广播加载前一 tile 写入的最大值以续接归约；前一 VF 存储先于本次向量加载，VF 内不执行标量 UB 访问。
+    // 本组函数均求最大值，装载无条件执行（原 ComputeMax 门控在本层恒真）。
+    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32, maxAddr + groupIndex);
     if constexpr (staticBf16Bits) {
         // DIST_UNPACK_B16 将 BF16 数据放在 B32 通道低半部；前一非负最大值可精确表示为 BF16。
         AscendC::Reg::ShiftRights(vregBitsMax, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32,
@@ -121,337 +312,219 @@ __simd_vf__ inline void GroupedQuantComputeVf(const __ubuf__ T* xAddr, __ubuf__ 
         AscendC::Reg::Duplicate<float>(vregS, scaleValue, mask);
     }
 
-    uint32_t count = dataCount;
-    // 首遍（仅求最大值）的 fp32 专属分支：输入天然在 fp32 域，四路 Max 累加零转换成本。
-    // bf16 首遍不会到达此分支——调用方（regbase Compute）在入口即改道专用
-    // GroupedQuantBf16TileMaxVf：若仿此在 fp32 域累加，需先逐元素 bf16→fp32 加宽 Cast 再
-    // Abs/Max，向量指令数大增；位级链直接在 16 位域清符号位比较（位模式保序），同等四路
-    // ILP 之外还把逐 tile 结果压成 16 位暂存（组收尾一次 Cast），故独立成函数。
-    // fp16 首遍仅需一条加宽 Cast，走下方通用单链。
-    if constexpr (ComputeMax && !WriteY && IsSameType<T, float>::value) {
-        // FP32 首遍用四路累积打破 Max 串行依赖；整向量掩码移出循环，仅尾部使用精确掩码。
-        uint32_t fullCount = vectorLength;
-        AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
-        const uint16_t fullLoops = static_cast<uint16_t>(dataCount / vectorLength);
-        uint32_t tailCount = dataCount % vectorLength;
-        AscendC::Reg::RegTensor<float> vregAcc1;
-        AscendC::Reg::RegTensor<float> vregAcc2;
-        AscendC::Reg::RegTensor<float> vregAcc3;
-        // 四路累积均从广播的组最大值开始。
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregAcc1, maxAddr + groupIndex);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregAcc2, maxAddr + groupIndex);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregAcc3, maxAddr + groupIndex);
-
-        const uint16_t unroll4 = (fullLoops / VF_UNROLL_FACTOR) * VF_UNROLL_FACTOR;
-        for (uint16_t block = 0; block < unroll4; block += VF_UNROLL_FACTOR) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + block * vectorLength);
+    const uint16_t fullLoops = static_cast<uint16_t>(dataCount / vectorLength);
+    uint32_t tailCount = dataCount % vectorLength;
+    uint32_t fullCount = vectorLength;
+    AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
+    uint16_t firstSingleLoop = 0;
+    // 静态量化使用两条独立加载/计算链，使加载与计算重叠；每条最大值链交替推进，保留原类型转换和存储规则。
+    AscendC::Reg::RegTensor<T> vregX1;
+    AscendC::Reg::RegTensor<float> vregFloatX1;
+    AscendC::Reg::RegTensor<float> vregFloatAbs1;
+    AscendC::Reg::RegTensor<float> vregTileMaxFp32_1;
+    AscendC::Reg::RegTensor<float> vregFloatY1;
+    AscendC::Reg::RegTensor<U> vregY1;
+    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32_1,
+                                                                         maxAddr + groupIndex);
+    // 第二路链的位级初值：与主路同法右移取高半字。
+    if constexpr (staticBf16Bits) {
+        AscendC::Reg::ShiftRights(vregBitsMax1, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32_1,
+                                  static_cast<int16_t>(B16_SHIFT_BITS), maskAll);
+    }
+    const uint16_t pairedLoops = (fullLoops / 2) * 2;
+    for (uint16_t i = 0; i < pairedLoops; i += 2) {
+        // fp32 输入：原生装载即用，无需类型转换。
+        if constexpr (IsSameType<T, float>::value) {
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                              xRd + i * vectorLength);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX1,
+                                                                              xRd + (i + 1) * vectorLength);
+        // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
+        } else if constexpr (IsSameType<T, half>::value) {
+            AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
+                                                                                   xRd + i * vectorLength);
+            AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                vregX1, xRd + (i + 1) * vectorLength);
+            AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
+                vregFloatX, vregX, maskFull);
+            AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
+                vregFloatX1, vregX1, maskFull);
+        // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
+        } else {
+            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                vregX, xRd + i * vectorLength);
+            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                vregX1, xRd + (i + 1) * vectorLength);
+            // UNPACK_B16 每个32位槽承载一个BF16；左移16位直接构造FP32位模式。
+            // 仅改变静态双路输入展开，乘法和输出Cast仍使用原FP32路径。
+            AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
+                                     (AscendC::Reg::RegTensor<uint32_t>&)vregX, static_cast<int16_t>(B16_SHIFT_BITS),
+                                     maskFull);
+            AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX1,
+                                     (AscendC::Reg::RegTensor<uint32_t>&)vregX1, static_cast<int16_t>(B16_SHIFT_BITS),
+                                     maskFull);
+        }
+        // 位级最大值更新（配对环双路）：清符号位后按位模式比较，免除 fp32 域转换。
+        if constexpr (staticBf16Bits) {
+            AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
+            AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax,
+                                                                              vregBitsAbs, maskFull);
+            AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX1, vregBitsMask, maskFull);
+            AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax1, vregBitsMax1,
+                                                                              vregBitsAbs, maskFull);
+        // fp32 域最大值更新（配对环双路）：Abs 后 Max，两路各自推进。
+        } else {
             AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+            AscendC::Reg::Abs<float>(vregFloatAbs1, vregFloatX1, maskFull);
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
                                                                            vregFloatAbsT, maskFull);
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                              xRd + (block + 1) * vectorLength);
-            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
-            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc1, vregAcc1, vregFloatAbsT, maskFull);
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                              xRd + (block + 2) * vectorLength);
-            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
-            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc2, vregAcc2, vregFloatAbsT, maskFull);
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                              xRd + (block + 3) * vectorLength);
-            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
-            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc3, vregAcc3, vregFloatAbsT, maskFull);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32_1, vregTileMaxFp32_1,
+                                                                           vregFloatAbs1, maskFull);
         }
-        // 剩余整向量使用单路累积。
-        for (uint16_t i = unroll4; i < fullLoops; ++i) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + i * vectorLength);
-            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
-            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                           vregFloatAbsT, maskFull);
+        AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+        AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
+        // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
+        if constexpr (IsSameType<U, hifloat8_t>::value) {
+            AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                vregY, vregFloatY, maskFull);
+            AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                vregY1, vregFloatY1, maskFull);
+        // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
+        } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+            AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                vregY, vregFloatY, maskFull);
+            AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                vregY1, vregFloatY1, maskFull);
+        // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
+        } else {
+            AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                vregY, vregFloatY, maskFull);
+            AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                vregY1, vregFloatY1, maskFull);
         }
-        // 尾向量统一以掩码处理，不在 VF 体内引入运行时分支（KERNEL-13）：tailCount==0 时掩码为空，
-        // Abs/Max 不改变累加器。空掩码仍会发起一次整向量装载，故地址在无尾量时回退到最后一个
-        // 整向量，保证不越过 tile 的 UB 缓冲区；无整向量（dataCount < vectorLength）时从首元素装载。
-        const uint32_t tailOffset = tailCount != 0 ? fullLoops * vectorLength :
-                                    (fullLoops != 0 ? (fullLoops - 1) * vectorLength : 0);
-        // UpdateMask 为 POST_UPDATE 语义（入参被改写成剩余计数），必须传副本，否则其后的 tailCount
-        // 判断/复算会读到被消耗后的值。
-        uint32_t tailMaskCount = tailCount;
-        mask = AscendC::Reg::UpdateMask<float>(tailMaskCount);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + tailOffset);
-        AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
-        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                       vregFloatAbsT, mask);
-        // 合并四路结果，再统一归约和存储。
-        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32, vregAcc1,
-                                                                       maskAll);
-        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc2, vregAcc2, vregAcc3, maskAll);
-        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32, vregAcc2,
-                                                                       maskAll);
+        AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                    maskFull);
+        AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + (i + 1) * vectorLength, vregY1,
+                                                                    maskFull);
+    }
+    // 位级双路最大值合并为单路。
+    if constexpr (staticBf16Bits) {
+        AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax,
+                                                                          vregBitsMax1, maskAll);
+    // fp32 域双路最大值合并为单路。
     } else {
-        // 整向量掩码移出循环，尾向量使用精确掩码；此循环用于静态量化和动态第二遍的各类型 tile。
-        const uint16_t fullLoops = static_cast<uint16_t>(dataCount / vectorLength);
-        uint32_t tailCount = dataCount % vectorLength;
-        uint32_t fullCount = vectorLength;
-        AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
-        uint16_t firstSingleLoop = 0;
-        if constexpr (WriteY && ComputeMax) {
-            // 静态量化使用两条独立加载/计算链，使加载与计算重叠；每条最大值链交替推进，保留原类型转换和存储规则。
-            AscendC::Reg::RegTensor<T> vregX1;
-            AscendC::Reg::RegTensor<float> vregFloatX1;
-            AscendC::Reg::RegTensor<float> vregFloatAbs1;
-            AscendC::Reg::RegTensor<float> vregTileMaxFp32_1;
-            AscendC::Reg::RegTensor<float> vregFloatY1;
-            AscendC::Reg::RegTensor<U> vregY1;
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregTileMaxFp32_1,
-                                                                                 maxAddr + groupIndex);
-            // 第二路链的位级初值：与主路同法右移取高半字。
-            if constexpr (staticBf16Bits) {
-                AscendC::Reg::ShiftRights(vregBitsMax1, (AscendC::Reg::RegTensor<uint32_t>&)vregTileMaxFp32_1,
-                                          static_cast<int16_t>(B16_SHIFT_BITS), maskAll);
-            }
-            const uint16_t pairedLoops = (fullLoops / 2) * 2;
-            for (uint16_t i = 0; i < pairedLoops; i += 2) {
-                // fp32 输入：原生装载即用，无需类型转换。
-                if constexpr (IsSameType<T, float>::value) {
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                                      xRd + i * vectorLength);
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX1,
-                                                                                      xRd + (i + 1) * vectorLength);
-                // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
-                } else if constexpr (IsSameType<T, half>::value) {
-                    AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
-                                                                                           xRd + i * vectorLength);
-                    AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregX1, xRd + (i + 1) * vectorLength);
-                    AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
-                        vregFloatX, vregX, maskFull);
-                    AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
-                        vregFloatX1, vregX1, maskFull);
-                // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
-                } else {
-                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregX, xRd + i * vectorLength);
-                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregX1, xRd + (i + 1) * vectorLength);
-                    // UNPACK_B16 每个32位槽承载一个BF16；左移16位直接构造FP32位模式。
-                    // 仅改变静态双路输入展开，乘法和输出Cast仍使用原FP32路径。
-                    AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX,
-                                             (AscendC::Reg::RegTensor<uint32_t>&)vregX, static_cast<int16_t>(B16_SHIFT_BITS),
-                                             maskFull);
-                    AscendC::Reg::ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)vregFloatX1,
-                                             (AscendC::Reg::RegTensor<uint32_t>&)vregX1, static_cast<int16_t>(B16_SHIFT_BITS),
-                                             maskFull);
-                }
-                // 位级最大值更新（配对环双路）：清符号位后按位模式比较，免除 fp32 域转换。
-                if constexpr (staticBf16Bits) {
-                    AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
-                    AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax,
-                                                                                      vregBitsAbs, maskFull);
-                    AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX1, vregBitsMask, maskFull);
-                    AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax1, vregBitsMax1,
-                                                                                      vregBitsAbs, maskFull);
-                // fp32 域最大值更新（配对环双路）：Abs 后 Max，两路各自推进。
-                } else {
-                    AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
-                    AscendC::Reg::Abs<float>(vregFloatAbs1, vregFloatX1, maskFull);
-                    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                                   vregFloatAbsT, maskFull);
-                    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32_1, vregTileMaxFp32_1,
-                                                                                   vregFloatAbs1, maskFull);
-                }
-                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
-                AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
-                // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
-                if constexpr (IsSameType<U, hifloat8_t>::value) {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                        vregY, vregFloatY, maskFull);
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                        vregY1, vregFloatY1, maskFull);
-                // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
-                } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
-                        vregY, vregFloatY, maskFull);
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
-                        vregY1, vregFloatY1, maskFull);
-                // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
-                } else {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
-                        vregY, vregFloatY, maskFull);
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
-                        vregY1, vregFloatY1, maskFull);
-                }
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                       vregTileMaxFp32_1, maskAll);
+    }
+    firstSingleLoop = pairedLoops;
+    // 静态最多剩一个整向量；动态继续原循环。
+    for (uint16_t i = firstSingleLoop; i < fullLoops; ++i) {
+        // fp32 输入：原生装载即用，无需类型转换。
+        if constexpr (IsSameType<T, float>::value) {
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + i * vectorLength);
+        // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
+        } else if constexpr (IsSameType<T, half>::value) {
+            AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + i * vectorLength);
+            AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
+                vregFloatX, vregX, maskFull);
+        // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
+        } else {
+            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
+                                                                                         xRd + i * vectorLength);
+            AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                vregFloatX, vregX, maskFull);
+        }
+        // 位级最大值更新（单路整向量）。
+        if constexpr (staticBf16Bits) {
+            AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
+            AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, vregBitsAbs,
+                                                                              maskFull);
+        // fp32 域最大值更新：Abs 后 Max 续接累加。
+        } else if constexpr (ComputeMax) {
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                           vregFloatAbsT, maskFull);
+        }
+        // 量化写出：乘系数后按目标类型 Cast 并打包存储。
+        if constexpr (WriteY) {
+            AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+            // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
+            if constexpr (IsSameType<U, hifloat8_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                    vregY, vregFloatY, maskFull);
                 AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
                                                                             maskFull);
-                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + (i + 1) * vectorLength, vregY1,
-                                                                            maskFull);
-            }
-            // 位级双路最大值合并为单路。
-            if constexpr (staticBf16Bits) {
-                AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax,
-                                                                                  vregBitsMax1, maskAll);
-            // fp32 域双路最大值合并为单路。
-            } else {
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                               vregTileMaxFp32_1, maskAll);
-            }
-            firstSingleLoop = pairedLoops;
-        } else if constexpr (WriteY && !ComputeMax && DualChain && IsSameType<T, bfloat16_t>::value) {
-            // 动态第二遍的 BF16 双链软件流水：两条独立的加载→转换→乘→转换→存储链，
-            // 使第 i+1 个向量的加载与第 i 个向量的运算重叠；形态与静态配对环一致，只是去掉最大值链。
-            // 按模板参数分离实例化，单链变体不承担配对环的寄存器压力。
-            // FP16 保持单链（vec 是 U 的分子，配对会降 2~4pt）；FP32 保持单链（vec 不在关键路径上）。
-            AscendC::Reg::RegTensor<bfloat16_t> vregX1;
-            AscendC::Reg::RegTensor<float> vregFloatX1;
-            AscendC::Reg::RegTensor<float> vregFloatY1;
-            AscendC::Reg::RegTensor<U> vregY1;
-            const uint16_t pairedLoops = (fullLoops / 2) * 2;
-            for (uint16_t i = 0; i < pairedLoops; i += 2) {
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    vregX, xRd + i * vectorLength);
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    vregX1, xRd + (i + 1) * vectorLength);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX, vregX, maskFull);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX1, vregX1, maskFull);
-                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
-                AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
-                // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
-                if constexpr (IsSameType<U, hifloat8_t>::value) {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                        vregY, vregFloatY, maskFull);
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                        vregY1, vregFloatY1, maskFull);
-                // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
-                } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
-                        vregY, vregFloatY, maskFull);
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
-                        vregY1, vregFloatY1, maskFull);
-                // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
-                } else {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
-                        vregY, vregFloatY, maskFull);
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
-                        vregY1, vregFloatY1, maskFull);
-                }
+            // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
+            } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                    vregY, vregFloatY, maskFull);
                 AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
                                                                             maskFull);
-                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + (i + 1) * vectorLength, vregY1,
+            // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
+            } else {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                    vregY, vregFloatY, maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
                                                                             maskFull);
             }
-            firstSingleLoop = pairedLoops;
         }
-        // 静态最多剩一个整向量；动态继续原循环。
-        for (uint16_t i = firstSingleLoop; i < fullLoops; ++i) {
-            // fp32 输入：原生装载即用，无需类型转换。
-            if constexpr (IsSameType<T, float>::value) {
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + i * vectorLength);
-            // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
-            } else if constexpr (IsSameType<T, half>::value) {
-                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + i * vectorLength);
-                AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
-                    vregFloatX, vregX, maskFull);
-            // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
+    }
+    // 尾向量统一以掩码处理（KERNEL-13：VF 体内不允许运行时分支）：tailCount==0 时掩码为空，
+    // 装载仍会发起但所有运算不改变状态；地址在无尾量时回退到最后一个整向量，保证不越界。
+    // 注意：UpdateMask 为 POST_UPDATE 语义（入参被改写成剩余计数），地址必须先由原始 tailCount
+    // 算出，并把副本交给 UpdateMask，否则尾块会落到前一个向量的位置（整块量化结果错位）。
+    const uint32_t tailOffset = tailCount != 0 ? fullLoops * vectorLength :
+                                (fullLoops != 0 ? (fullLoops - 1) * vectorLength : 0);
+    uint32_t tailMaskCount = tailCount;
+    mask = AscendC::Reg::UpdateMask<float>(tailMaskCount);
+    {
+        // fp32 输入：原生装载即用，无需类型转换。
+        if constexpr (IsSameType<T, float>::value) {
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + tailOffset);
+        // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
+        } else if constexpr (IsSameType<T, half>::value) {
+            AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + tailOffset);
+            AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(vregFloatX,
+                                                                                                      vregX, mask);
+        // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
+        } else {
+            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
+                                                                                        xRd + tailOffset);
+            AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                vregFloatX, vregX, mask);
+        }
+        // 位级最大值更新（单路，尾向量掩码；空掩码时不改变累加器）。
+        if constexpr (staticBf16Bits) {
+            AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, mask);
+            AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, vregBitsAbs,
+                                                                              mask);
+        // fp32 域最大值更新：Abs 后 Max 续接累加。
+        } else if constexpr (ComputeMax) {
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                           vregFloatAbsT, mask);
+        }
+        // 量化写出（尾向量）：以剩余元素数的掩码写出，空掩码不落任何字节。
+        if constexpr (WriteY) {
+            AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
+            // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
+            if constexpr (IsSameType<U, hifloat8_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                    vregY, vregFloatY, mask);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
+            // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
+            } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                    vregY, vregFloatY, mask);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
+            // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
             } else {
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
-                                                                                             xRd + i * vectorLength);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX, vregX, maskFull);
-            }
-            // 位级最大值更新（单路整向量）。
-            if constexpr (staticBf16Bits) {
-                AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
-                AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, vregBitsAbs,
-                                                                                  maskFull);
-            // fp32 域最大值更新：Abs 后 Max 续接累加。
-            } else if constexpr (ComputeMax) {
-                AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                               vregFloatAbsT, maskFull);
-            }
-            // 量化写出：乘系数后按目标类型 Cast 并打包存储。
-            if constexpr (WriteY) {
-                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
-                // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
-                if constexpr (IsSameType<U, hifloat8_t>::value) {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                        vregY, vregFloatY, maskFull);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
-                                                                                maskFull);
-                // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
-                } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
-                        vregY, vregFloatY, maskFull);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
-                                                                                maskFull);
-                // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
-                } else {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
-                        vregY, vregFloatY, maskFull);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
-                                                                                maskFull);
-                }
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                    vregY, vregFloatY, mask);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
             }
         }
-        // 尾向量统一以掩码处理（KERNEL-13：VF 体内不允许运行时分支）：tailCount==0 时掩码为空，
-        // 装载仍会发起但所有运算不改变状态；地址在无尾量时回退到最后一个整向量，保证不越界。
-        // 注意：UpdateMask 为 POST_UPDATE 语义（入参被改写成剩余计数），地址必须先由原始 tailCount
-        // 算出，并把副本交给 UpdateMask，否则尾块会落到前一个向量的位置（整块量化结果错位）。
-        const uint32_t tailOffset = tailCount != 0 ? fullLoops * vectorLength :
-                                    (fullLoops != 0 ? (fullLoops - 1) * vectorLength : 0);
-        uint32_t tailMaskCount = tailCount;
-        mask = AscendC::Reg::UpdateMask<float>(tailMaskCount);
-        {
-            // fp32 输入：原生装载即用，无需类型转换。
-            if constexpr (IsSameType<T, float>::value) {
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + tailOffset);
-            // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
-            } else if constexpr (IsSameType<T, half>::value) {
-                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + tailOffset);
-                AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(vregFloatX,
-                                                                                                          vregX, mask);
-            // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
-            } else {
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
-                                                                                            xRd + tailOffset);
-                AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    vregFloatX, vregX, mask);
-            }
-            // 位级最大值更新（单路，尾向量掩码；空掩码时不改变累加器）。
-            if constexpr (staticBf16Bits) {
-                AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, mask);
-                AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, vregBitsAbs,
-                                                                                  mask);
-            // fp32 域最大值更新：Abs 后 Max 续接累加。
-            } else if constexpr (ComputeMax) {
-                AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                               vregFloatAbsT, mask);
-            }
-            // 量化写出（尾向量）：以剩余元素数的掩码写出，空掩码不落任何字节。
-            if constexpr (WriteY) {
-                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
-                // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
-                if constexpr (IsSameType<U, hifloat8_t>::value) {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                        vregY, vregFloatY, mask);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
-                // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
-                } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
-                        vregY, vregFloatY, mask);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
-                // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
-                } else {
-                    AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
-                        vregY, vregFloatY, mask);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
-                }
-            }
-        }
-    } // 非四路归约路径。
-
+    }
     // 位级最大值结果左移 16 位还原 BF16 位模式（非负最大值可被 BF16 精确表示）。
     if constexpr (staticBf16Bits) {
         AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregBitsMax, vregBitsMax, maskAll);
@@ -468,6 +541,202 @@ __simd_vf__ inline void GroupedQuantComputeVf(const __ubuf__ T* xAddr, __ubuf__ 
                                                                                 maskOne);
     }
 }
+
+// 动态第二遍（仅量化）：scaleValue = dstTypeMax / amax[g]（amax 为 0 时系数 0，y 输出全零）。
+// 计算：y[i] = Cast(x[i] * scaleValue, dstType, roundMode)
+// DualChain 仅 bf16 生效（双 Load→Cast→Mul→Cast→Store，配对环编译期分离实例化）；
+// fp16/fp32 保持单链（fp16 的 vec 是 U 的分子，配对会降 2~4pt；fp32 不在关键路径上）。
+template <typename T, typename U, uint64_t RoundMode, bool DualChain>
+__simd_callee__ inline void GroupedQuantQuantOnlyVf(const __ubuf__ T* xAddr, __ubuf__ U* outAddr, float scaleValue,
+                                                uint32_t dataCount, uint32_t vectorLength)
+{
+    // 本特化恒为仅量化（原 WriteY/ComputeMax 模板参在本函数内为常量）。
+    constexpr bool WriteY = true;
+    constexpr bool ComputeMax = false;
+    // AscendC 的 LoadAlign 形参为非 const 指针：以只读别名转回；本函数不得经该别名写入。
+    __ubuf__ T* xRd = (__ubuf__ T*)xAddr;
+    AscendC::Reg::RegTensor<T> vregX;
+    // 复用单链/尾块循环的原文：位级支路在本场景恒为编译期假，变量仅为满足其声明需要。
+    constexpr bool staticBf16Bits = false;
+    AscendC::Reg::RegTensor<uint32_t> vregBitsMax;
+    AscendC::Reg::RegTensor<uint32_t> vregBitsAbs;
+    AscendC::Reg::RegTensor<uint32_t> vregBitsMask;
+    AscendC::Reg::RegTensor<float> vregFloatAbsT;
+    AscendC::Reg::RegTensor<float> vregTileMaxFp32;
+    AscendC::Reg::RegTensor<float> vregFloatX;
+    AscendC::Reg::RegTensor<float> vregS;
+    AscendC::Reg::RegTensor<float> vregFloatY;
+    AscendC::Reg::RegTensor<U> vregY;
+    AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
+    // 量化路径：把量化系数 scaleValue 广播进向量寄存器。
+    if constexpr (WriteY) {
+        AscendC::Reg::Duplicate<float>(vregS, scaleValue, mask);
+    }
+
+    const uint16_t fullLoops = static_cast<uint16_t>(dataCount / vectorLength);
+    uint32_t tailCount = dataCount % vectorLength;
+    uint32_t fullCount = vectorLength;
+    AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
+    uint16_t firstSingleLoop = 0;
+    // 双链仅 bf16 + DualChain 实例化存在；其余 dtype 走下方单链（配对会降 fp16 的 vec 利用率，fp32 不在关键路径）。
+    if constexpr (DualChain && IsSameType<T, bfloat16_t>::value) {
+        // 动态第二遍的 BF16 双链软件流水：两条独立的加载→转换→乘→转换→存储链，
+        // 使第 i+1 个向量的加载与第 i 个向量的运算重叠；形态与静态配对环一致，只是去掉最大值链。
+        // 按模板参数分离实例化，单链变体不承担配对环的寄存器压力。
+        // FP16 保持单链（vec 是 U 的分子，配对会降 2~4pt）；FP32 保持单链（vec 不在关键路径上）。
+        AscendC::Reg::RegTensor<bfloat16_t> vregX1;
+        AscendC::Reg::RegTensor<float> vregFloatX1;
+        AscendC::Reg::RegTensor<float> vregFloatY1;
+        AscendC::Reg::RegTensor<U> vregY1;
+        const uint16_t pairedLoops = (fullLoops / 2) * 2;
+        for (uint16_t i = 0; i < pairedLoops; i += 2) {
+            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                vregX, xRd + i * vectorLength);
+            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                vregX1, xRd + (i + 1) * vectorLength);
+            AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                vregFloatX, vregX, maskFull);
+            AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                vregFloatX1, vregX1, maskFull);
+            AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+            AscendC::Reg::Mul(vregFloatY1, vregFloatX1, vregS, maskFull);
+            // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
+            if constexpr (IsSameType<U, hifloat8_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                    vregY, vregFloatY, maskFull);
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                    vregY1, vregFloatY1, maskFull);
+            // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
+            } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                    vregY, vregFloatY, maskFull);
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                    vregY1, vregFloatY1, maskFull);
+            // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
+            } else {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                    vregY, vregFloatY, maskFull);
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                    vregY1, vregFloatY1, maskFull);
+            }
+            AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                        maskFull);
+            AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + (i + 1) * vectorLength, vregY1,
+                                                                        maskFull);
+        }
+        firstSingleLoop = pairedLoops;
+    }
+    // 静态最多剩一个整向量；动态继续原循环。
+    for (uint16_t i = firstSingleLoop; i < fullLoops; ++i) {
+        // fp32 输入：原生装载即用，无需类型转换。
+        if constexpr (IsSameType<T, float>::value) {
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + i * vectorLength);
+        // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
+        } else if constexpr (IsSameType<T, half>::value) {
+            AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + i * vectorLength);
+            AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
+                vregFloatX, vregX, maskFull);
+        // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
+        } else {
+            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
+                                                                                         xRd + i * vectorLength);
+            AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                vregFloatX, vregX, maskFull);
+        }
+        // 位级最大值更新（单路整向量）。
+        if constexpr (staticBf16Bits) {
+            AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, maskFull);
+            AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, vregBitsAbs,
+                                                                              maskFull);
+        // fp32 域最大值更新：Abs 后 Max 续接累加。
+        } else if constexpr (ComputeMax) {
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                           vregFloatAbsT, maskFull);
+        }
+        // 量化写出：乘系数后按目标类型 Cast 并打包存储。
+        if constexpr (WriteY) {
+            AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+            // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
+            if constexpr (IsSameType<U, hifloat8_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                    vregY, vregFloatY, maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                            maskFull);
+            // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
+            } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                    vregY, vregFloatY, maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                            maskFull);
+            // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
+            } else {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                    vregY, vregFloatY, maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + i * vectorLength, vregY,
+                                                                            maskFull);
+            }
+        }
+    }
+    // 尾向量统一以掩码处理（KERNEL-13：VF 体内不允许运行时分支）：tailCount==0 时掩码为空，
+    // 装载仍会发起但所有运算不改变状态；地址在无尾量时回退到最后一个整向量，保证不越界。
+    // 注意：UpdateMask 为 POST_UPDATE 语义（入参被改写成剩余计数），地址必须先由原始 tailCount
+    // 算出，并把副本交给 UpdateMask，否则尾块会落到前一个向量的位置（整块量化结果错位）。
+    const uint32_t tailOffset = tailCount != 0 ? fullLoops * vectorLength :
+                                (fullLoops != 0 ? (fullLoops - 1) * vectorLength : 0);
+    uint32_t tailMaskCount = tailCount;
+    mask = AscendC::Reg::UpdateMask<float>(tailMaskCount);
+    {
+        // fp32 输入：原生装载即用，无需类型转换。
+        if constexpr (IsSameType<T, float>::value) {
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xRd + tailOffset);
+        // fp16 输入：UNPACK_B16 装载（32 位槽承载一个 half，保证 lane 对齐）后 Cast 到 fp32。
+        } else if constexpr (IsSameType<T, half>::value) {
+            AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xRd + tailOffset);
+            AscendC::Reg::Cast<float, half, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(vregFloatX,
+                                                                                                      vregX, mask);
+        // bf16 输入：UNPACK_B16 装载后处理（配对环内直接移位构造 fp32 位模式）。
+        } else {
+            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
+                                                                                        xRd + tailOffset);
+            AscendC::Reg::Cast<float, bfloat16_t, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
+                vregFloatX, vregX, mask);
+        }
+        // 位级最大值更新（单路，尾向量掩码；空掩码时不改变累加器）。
+        if constexpr (staticBf16Bits) {
+            AscendC::Reg::And(vregBitsAbs, (AscendC::Reg::RegTensor<uint32_t>&)vregX, vregBitsMask, mask);
+            AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(vregBitsMax, vregBitsMax, vregBitsAbs,
+                                                                              mask);
+        // fp32 域最大值更新：Abs 后 Max 续接累加。
+        } else if constexpr (ComputeMax) {
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                           vregFloatAbsT, mask);
+        }
+        // 量化写出（尾向量）：以剩余元素数的掩码写出，空掩码不落任何字节。
+        if constexpr (WriteY) {
+            AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
+            // 目标类型 HiF8：fp32 乘积按 roundMode（round/hybrid）Cast 到目标类型。
+            if constexpr (IsSameType<U, hifloat8_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                    vregY, vregFloatY, mask);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
+            // 目标类型 E5M2：fp32 乘积按 RINT Cast 到目标类型。
+            } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
+                    vregY, vregFloatY, mask);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
+            // 目标类型 E4M3：fp32 乘积按 RINT Cast 到目标类型（其余 FP8 目标）。
+            } else {
+                AscendC::Reg::Cast<U, float, QuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
+                    vregY, vregFloatY, mask);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outAddr + tailOffset, vregY, mask);
+            }
+        }
+    }
+}
+
 
 // 动态 bf16 第一遍 tile 级绝对值最大值（位级实现）。
 // 计算：tileMaxAddr[tileMaxCount] = max(|x[0..dataCount)|)
