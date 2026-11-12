@@ -988,9 +988,9 @@ endfunction()
 # 2.调用asc_opc工具 算子名.py 中auto_sync与compile_option中的配置项。
 # 格式如下所示：
 # [KERNEL_SRC op_name.cpp]          算子入口文件，缺省为算子名.cpp
-# [COMPUTE_UNITS ascendxx]          soc版本，支持配置多个unit，缺省为配置所有的soc（兼容参数，
-#                                    内部逐项转换为npuArch后统一按arch匹配；与NPU_ARCH互斥）
-# [NPU_ARCH dav_2201]                   npuArch版本，支持配置多个，缺省为全部支持
+# [COMPUTE_UNITS ascendxx/dav_xxxx] 支持的芯片，支持soc版本（ascend950等）与npuArch版本（dav_3510等）混配，
+#                                    可配置多个，缺省为配置所有的soc；函数内逐项将soc转换为npuArch后统一按
+#                                    arch匹配（同arch的soc共享过滤结果，如ascend950与ascend350同为dav_3510）
 # [SIMPLIFIED_KEY 0/None]           缺省为0，最终的编译参数则是--simplified_key_mode=0，若设置为None，则不会携带该参数
 # [AUTO_SYNC false]                 同步选项，缺省为true
 # [IMPL_MODE high_performance]      高性能模式，缺省为high_performance[,optional] [optional]是可选的
@@ -1001,7 +1001,7 @@ function(add_kernel_sources)
   endif()
 
   set(oneValueArgs KERNEL_SRC SIMPLIFIED_KEY AUTO_SYNC IMPL_MODE)
-  set(multiValueArgs COMPUTE_UNITS NPU_ARCH OPTIONS)
+  set(multiValueArgs COMPUTE_UNITS OPTIONS)
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
   # 兼容两种调用位置：在 op_kernel 目录内调用（旧）或在算子顶层调用（新）
@@ -1013,18 +1013,24 @@ function(add_kernel_sources)
   get_filename_component(OP_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(op_name ${OP_DIR} NAME)
 
-  # 支持芯片过滤：优先 NPU_ARCH（npuArch 列表），兼容旧 COMPUTE_UNITS（soc 列表，逐项转换为
-  # npuArch）；当前构建芯片同样转换为 npuArch 后统一按 arch 匹配，未配置时视为全部支持。
-  # 注意 arch 化后同 arch 的 soc 共享过滤结果（如 ascend950 与 ascend350 同为 dav_3510）
+  # 支持芯片过滤：仅 COMPUTE_UNITS 参数，支持 soc（ascend950 等）与 npuArch（dav_3510 等）混配，
+  # 函数内逐项将 soc 转换为 npuArch 后统一按 arch 匹配；当前构建芯片同样转换为 npuArch 后参与
+  # 匹配，未配置时视为全部支持。注意 arch 化后同 arch 的 soc 共享过滤结果（如 ascend950 与
+  # ascend350 同为 dav_3510）
   set(_arch_list "")
-  if(MODULE_NPU_ARCH)
-    set(_arch_list "${MODULE_NPU_ARCH}")
+  if(MODULE_COMPUTE_UNITS)
+    foreach(_unit IN LISTS MODULE_COMPUTE_UNITS)
+      get_npu_arch_by_soc_version("${_unit}" _unit_arch)
+      if(_unit_arch)
+        list(APPEND _arch_list "${_unit_arch}")
+      else()
+        string(TOLOWER "${_unit}" _unit_lower)
+        list(APPEND _arch_list "${_unit_lower}")
+      endif()
+    endforeach()
+    list(REMOVE_DUPLICATES _arch_list)
     get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_arch)
     if(NOT "${_cur_arch}" IN_LIST _arch_list)
-      return()
-    endif()
-  elseif(MODULE_COMPUTE_UNITS)
-     if(NOT "${ASCEND_COMPUTE_UNIT}" IN_LIST MODULE_COMPUTE_UNITS)
       return()
     endif()
   else()
