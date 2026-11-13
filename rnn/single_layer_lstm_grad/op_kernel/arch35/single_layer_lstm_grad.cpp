@@ -49,7 +49,7 @@ static_assert(LSTM_GRAD_REGBASE_SMALL_TASK_KEY == LSTM_GRAD_TILING_KEY_REGBASE_S
 
 #define GENERAL_OP_IMPL(templateClass, ...)                                                                        \
     do {                                                                                                           \
-        templateClass<__VA_ARGS__> op;                                                                             \
+        templateClass<__VA_ARGS__, true> op;                                                                       \
         REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), op.dwMM, dwMMTiling, op.dgateMM, dgateMMTiling);            \
         op.Init(x, w, b, y, init_h, init_c, h, c, dy, dh, dc, i, j, f, o, tanhct, seq_length, dw, db, dx, dh_prev, \
                 dc_prev, &tiling_data, workspace, &pipe);                                                          \
