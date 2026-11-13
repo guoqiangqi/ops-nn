@@ -199,18 +199,16 @@ class TorchLpNormReduceV2:
 
         p, dims = _parameters(x.shape, self.p, self.axes)
         calc = x.to(torch.float32) if x.dtype in (torch.float16, torch.bfloat16) else x
-        a = torch.abs(calc)
-        branch = _classify_branch(p)
-        if branch == "max":
-            y = torch.amax(a, dim=dims, keepdim=self.keepdim)
-        elif branch == "min":
-            y = torch.amin(a, dim=dims, keepdim=self.keepdim)
-        elif branch == "count":
-            y = (a != 0).to(calc.dtype).sum(dim=dims, keepdim=self.keepdim)
-        elif branch == "sum":
-            y = torch.sum(a, dim=dims, keepdim=self.keepdim)
+        # 三方参考 = torch 官方 Lp 范数接口（torch.linalg.vector_norm，权威口径）。
+        # 语义映射：LpNormReduceV2 输出 sum|x|^p（不开根号）——
+        #   ord=inf/-inf/0/1 时 vector_norm 语义即 max|x|/min|x|/非零计数/sum|x|（无根号）；
+        #   其他 p：vector_norm(ord=p) = (sum|x|^p)^(1/p) → **p 还原 sum|x|^p（一次 pow）。
+        # fp16/bf16 先升 fp32 与算子 dtype 路径一致。
+        if math.isinf(p) or p in (0.0, 1.0):
+            y = torch.linalg.vector_norm(calc, ord=p, dim=dims, keepdim=self.keepdim)
         else:
-            y = torch.sum(torch.pow(a, p), dim=dims, keepdim=self.keepdim)
+            vn = torch.linalg.vector_norm(calc, ord=p, dim=dims, keepdim=self.keepdim)
+            y = vn.pow(p)
         if y.ndim == 0:
             # 全归约 keepdim=false：标量以 (1,) 承载（与算子 infershape/GE 数据
             # 回拷口径一致；TTK flat 元素比对不受影响）。
