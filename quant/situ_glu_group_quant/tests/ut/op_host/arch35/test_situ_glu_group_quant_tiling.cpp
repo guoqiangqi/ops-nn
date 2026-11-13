@@ -372,3 +372,39 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_group_list_type_out_of_ran
                     1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, "rint",
                     /*groupListType=*/2);
 }
+
+// ---- EPR lower bound / 32-alignment guards (owner decision, onboard-proven
+// failure modes inherited from recipes: EPR=64 leaves y_scale uninitialized,
+// EPR=129 faults the AIV in the non-32B-aligned CopyIn else-branch) ----
+TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_epr_below_128)
+{
+    // x last dim 128 -> EPR=64 < 128
+    gert::StorageShape xShape = {{8, 128}, {8, 128}};
+    gert::StorageShape yShape = {{8, 64}, {8, 64}};
+    gert::StorageShape y_scaleShape = {{8, 1, 2}, {8, 1, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_epr_96_below_128)
+{
+    // multiple of 32 but still below the groupCount>=4 floor
+    gert::StorageShape xShape = {{8, 192}, {8, 192}};
+    gert::StorageShape yShape = {{8, 96}, {8, 96}};
+    gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_epr_not_multiple_of_32)
+{
+    // x last dim 258 -> EPR=129, non-32B-aligned CopyIn else-branch
+    gert::StorageShape xShape = {{8, 258}, {8, 258}};
+    gert::StorageShape yShape = {{8, 129}, {8, 129}};
+    gert::StorageShape y_scaleShape = {{8, 3, 2}, {8, 3, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+}

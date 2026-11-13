@@ -34,7 +34,8 @@ extern "C" {
  * 按全局行号索引）。存在时激活结果按 act = T(fp32(act) * w[row]) 缩放后
  * 再做MX量化；不传（nullptr）则不做缩放。
  * @param [in] x: npu device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16，
- * shape支持1维及以上，最后一维必须为正偶数（EPR=x.shape[-1]/2，EPR不可超过3072），
+ * shape支持1维及以上，最后一维必须为正偶数（EPR=x.shape[-1]/2，EPR须为32的倍数且在
+ * [128, 3072]内，由tiling防呆校验），
  * 不支持空Tensor，数据格式支持ND/NCL/NCHW/NCDHW。
  * @param [in] groupIndex: npu device侧的aclTensor，必选输入，数据类型INT64，
  * 非空，第i个元素为专家i分到的token行数；kernel逐元素累加得到有效行数

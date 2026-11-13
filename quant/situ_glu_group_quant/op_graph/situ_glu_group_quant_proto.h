@@ -30,7 +30,8 @@ namespace ge {
  *
  * @par Inputs:
  * @li x: An input tensor of type float16 or bfloat16. The last dimension holds the
- * concatenated gate/up halves (2*EPR) and must be positive and even (EPR in [128, 3072]).
+ * concatenated gate/up halves (2*EPR) and must be positive and even; EPR must be a multiple
+ * of 32 in [128, 3072] (enforced by tiling).
  * @li weight: An optional float32 tensor of per-token scalar scales, length N
  * (= totalRows, global row index). Present: act = T(fp32(act) * w[row]) is
  * applied between activation and quantization. Absent: no scaling.

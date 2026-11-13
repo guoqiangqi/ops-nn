@@ -59,6 +59,10 @@ constexpr int64_t INDEX_INPUT_WEIGHT = 2;
 // chunk-sized buffer, so EPR must not exceed this cap (onboard-found overrun).
 constexpr int64_t MAX_TILE_COLS = 3072;
 constexpr int64_t QUANT_BLOCK_SIZE = 32;
+// Minimum EPR: groupCount >= 4 keeps the masked PACK_B16 scale store effective;
+// below it the store silently drops the sub-8B payload and y_scale stays
+// uninitialized (onboard-found at EPR=64, garbage identical on recipes).
+constexpr int64_t MIN_TILE_COLS = 128;
 // Per activation element (one gate/up column) UB budget, T is 2 bytes:
 //   gate+up in-queue (double buf): 2*2*2 = 8
 //   activation staging (bf16/fp16): 2
@@ -358,6 +362,28 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::CalculateTiling()
                     context_->GetNodeName(), "x", std::to_string(inputInfo_.lastDim),
                     ("EPR (x last dim / 2) must not exceed " + std::to_string(MAX_TILE_COLS) +
                      " (whole-row chunk cap), but got " + std::to_string(epr_) + ".")),
+                return ge::GRAPH_FAILED);
+
+    // Owner decision (onboard-verified fix-forward, deliberate deviation from
+    // recipes which crashes / silently corrupts on both points):
+    //   1. EPR not a multiple of 32: the CopyIn else-branch moves epr*2 bytes
+    //      (not 32B-aligned; onboard-found EPR=129 faults the AIV with MTE
+    //      error 80 on both this port and recipes), and the kernel
+    //      groupCount = EPR/32 truncates the tail group.
+    //   2. EPR < 128: groupCount < 4 lets the masked PACK_B16 scale store drop
+    //      the sub-8B payload — onboard-found EPR=64 leaves y_scale
+    //      uninitialized on both this port and recipes.
+    OP_CHECK_IF((epr_ % QUANT_BLOCK_SIZE != 0),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(inputInfo_.lastDim),
+                    ("EPR (x last dim / 2) must be a multiple of " + std::to_string(QUANT_BLOCK_SIZE) + ", but got " +
+                     std::to_string(epr_) + ".")),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((epr_ < MIN_TILE_COLS),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(inputInfo_.lastDim),
+                    ("EPR (x last dim / 2) must be at least " + std::to_string(MIN_TILE_COLS) +
+                     " (keeps the y_scale store effective), but got " + std::to_string(epr_) + ".")),
                 return ge::GRAPH_FAILED);
 
     // e8m0 scales per row: ceil(EPR/32) groups, rounded up to even (interleaved layout)

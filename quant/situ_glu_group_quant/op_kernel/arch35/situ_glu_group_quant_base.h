@@ -30,15 +30,16 @@
  *   2. Reg::ReduceDataBlock<Reg::ReduceType::MAX> fully qualified (the unqualified
  *      spelling depends on a newer CANN header alias; see port doc).
  *
- * KNOWN LIMITATIONS (inherited verbatim from recipes, upstream MoE scenarios never
- * reach them; see docs/port_situ_glu_group_quant.md):
+ * KNOWN LIMITATIONS (inherited verbatim from recipes; both points below are now
+ * REJECTED by the host tiling (EPR must be a multiple of 32 in [128, 3072]),
+ * kept here as the kernel-side rationale; see docs/port_situ_glu_group_quant.md):
  *   1. groupCount_ = epr_ / QUANT_BLOCK truncates: when EPR is not a multiple of
  *      32, the tail group is not quantized while CopyOut still writes the whole
  *      row (tail bytes are uninitialized UB data).
  *   2. When groupCount < 4 (EPR < 128) the masked PACK_B16 scale store silently
  *      drops the sub-8B payload and y_scale stays uninitialized (onboard-found).
  *   The tiling enforces EPR <= 3072 (whole-row CopyIn buffer limit, onboard-found
- *   overrun); an EPR >= 128 guard is deliberately left to a follow-up decision.
+ *   overrun) plus EPR % 32 == 0 and EPR >= 128 (owner decision).
  */
 
 #ifndef SITU_GLU_GROUP_QUANT_BASE_H
