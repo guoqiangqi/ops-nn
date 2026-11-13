@@ -274,6 +274,57 @@ private:
     const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData_;
 
 private:
+    /*
+     * 功能: 大核整型死tile输出(全零)落盘。
+     * 说明: 不复用基类ProcessNoArgmaxBlock, 差异有二——
+     *   1) MTE3_S事件排空: 前一tile的y拷出(MTE3,异步)未读完后, 本tile清零不得抢入
+     *      同一双缓冲槽(基类free-event经S侧SetFlag立即置位, 不保证MTE3排空);
+     *   2) GM落点从Init期稳定成员+loopNum本地重算: hAxisIndex_/wAxisIndex_等每tile
+     *      重算成员存在store->load延迟可见性, 前tile为FULL时本tile读到前tile值,
+     *      零填拷贝落错区域会抹掉前tile输出(基类CopyOut直读成员受此影响)。
+     */
+    __aicore__ inline void ProcessNoArgmaxBlockInt(int64_t loopNum)
+    {
+        const uint32_t calcCount = static_cast<uint32_t>(Base::outputBufferSize_) / sizeof(TYPE_ORIG_X);
+        const int64_t baseBlockIdx = Base::blockIdx_ * Base::normalCoreProcessNum_ + loopNum;
+        const int64_t highIdx = baseBlockIdx / (Base::hOutputOuter_ * Base::wOutputOuter_);
+        const int64_t tempTail = baseBlockIdx % (Base::hOutputOuter_ * Base::wOutputOuter_);
+        const int64_t hIdx = tempTail / Base::wOutputOuter_;
+        const int64_t wIdx = tempTail % Base::wOutputOuter_;
+        const int64_t hOutAct = (hIdx == Base::hOutputOuter_ - 1) ? Base::hOutputTail_ : Base::hOutputInner_;
+        const int64_t wOutAct = (wIdx == Base::wOutputOuter_ - 1) ? Base::wOutputTail_ : Base::wOutputInner_;
+        const int64_t highAct = (highIdx == Base::highAxisOuter_ - 1) ? Base::highAxisTail_ : Base::highAxisInner_;
+        const int64_t wAligned = (wOutAct + Base::MAX_DATA_NUM_IN_ONE_BLOCK - 1) /
+                                 Base::MAX_DATA_NUM_IN_ONE_BLOCK * Base::MAX_DATA_NUM_IN_ONE_BLOCK;
+
+        {
+            event_t eventMte3Drain = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+            SetFlag<HardEvent::MTE3_S>(eventMte3Drain);
+            WaitFlag<HardEvent::MTE3_S>(eventMte3Drain);
+        }
+        LocalTensor<TYPE_ORIG_X> yLocal = Base::outputQue_.template AllocTensor<TYPE_ORIG_X>();
+        Duplicate(yLocal, TYPE_ORIG_X(0), calcCount);
+        Base::outputQue_.EnQue(yLocal);
+        LocalTensor<TYPE_ORIG_X> yOut = Base::outputQue_.template DeQue<TYPE_ORIG_X>();
+        const int64_t outPlane = Base::hOutput_ * Base::wOutput_;
+        const int64_t gmOff = highIdx * Base::highAxisInner_ * outPlane +
+                              hIdx * Base::hOutputInner_ * Base::wOutput_ + wIdx * Base::wOutputInner_;
+        LoopModeParams lp;
+        lp.loop1Size = highAct;
+        lp.loop1SrcStride = hOutAct * wAligned * sizeof(TYPE_ORIG_X);
+        lp.loop1DstStride = outPlane * sizeof(TYPE_ORIG_X);
+        lp.loop2Size = 1;
+        lp.loop2SrcStride = 0;
+        lp.loop2DstStride = 0;
+        SetLoopModePara(lp, DataCopyMVType::UB_TO_OUT);
+        DataCopyExtParams cp = {static_cast<uint16_t>(hOutAct),
+                                static_cast<uint32_t>(wOutAct * sizeof(TYPE_ORIG_X)), 0,
+                                static_cast<uint32_t>((Base::wOutput_ - wOutAct) * sizeof(TYPE_ORIG_X)), 0};
+        DataCopyPad(Base::yGm_[gmOff], yOut, cp);
+        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+        Base::outputQue_.FreeTensor(yOut);
+    }
+
     __aicore__ inline void ProcessInt()
     {
         if (Base::blockIdx_ >= Base::usedCoreNum_) {
@@ -295,7 +346,7 @@ private:
 
             if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
                 Base::InitBackwardStageBuffers();
-                Base::ProcessNoArgmaxBlock(loopNum);
+                ProcessNoArgmaxBlockInt(loopNum);
                 Base::backwardBufPool_.Reset();
                 continue;
             }

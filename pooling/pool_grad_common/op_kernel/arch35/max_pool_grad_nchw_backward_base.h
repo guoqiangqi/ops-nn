@@ -47,7 +47,7 @@ protected:
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void CopyInGrad();
     __aicore__ inline void CopyOut();
-    __aicore__ inline void ProcessNoArgmaxBlock(int64_t loopNum);
+    __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void BackwardCompute(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
                                            __local_mem__ int32_t* argmaxAddr);
     template <const bool IS_OVERLAP>
@@ -149,52 +149,13 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::CopyOut(
 }
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::ProcessNoArgmaxBlock(int64_t loopNum)
+__aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
 {
     uint32_t calcCount = static_cast<uint32_t>(outputBufferSize_) / sizeof(T1);
-    // 死tile的GM落点坐标从Init期稳定成员+loopNum本地重算:
-    // hAxisIndex_/wAxisIndex_等每tile重算成员存在store->load延迟可见性
-    // (前tile为FULL时本tile读取到前一tile值, 零填拷贝落错区域抹掉前一tile输出)
-    const int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
-    const int64_t highIdx = baseBlockIdx / (hOutputOuter_ * wOutputOuter_);
-    const int64_t tempTail = baseBlockIdx % (hOutputOuter_ * wOutputOuter_);
-    const int64_t hIdx = tempTail / wOutputOuter_;
-    const int64_t wIdx = tempTail % wOutputOuter_;
-    const int64_t hOutAct = (hIdx == hOutputOuter_ - 1) ? hOutputTail_ : hOutputInner_;
-    const int64_t wOutAct = (wIdx == wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
-    const int64_t highAct = (highIdx == highAxisOuter_ - 1) ? highAxisTail_ : highAxisInner_;
-    const int64_t wAligned = (wOutAct + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
-                             MAX_DATA_NUM_IN_ONE_BLOCK;
-
-    // 事件式窄域MTE3排空(替代PipeBarrier<PIPE_ALL>): MTE3_S=MTE3置位/S等待,
-    // SetFlag入MTE3队列, S侧Wait等待前序MTE3(含前一tile的y拷出)完成,
-    // 防止本tile清零抢占同一双缓冲槽(MTE3尚未读取)
-    {
-        event_t eventMte3Drain = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-        SetFlag<HardEvent::MTE3_S>(eventMte3Drain);
-        WaitFlag<HardEvent::MTE3_S>(eventMte3Drain);
-    }
     LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
     Duplicate(yLocal, T1(0), calcCount);
     outputQue_.EnQue(yLocal);
-    LocalTensor<T1> yOut = outputQue_.template DeQue<T1>();
-    const int64_t outPlane = hOutput_ * wOutput_;
-    const int64_t gmOff = highIdx * highAxisInner_ * outPlane + hIdx * hOutputInner_ * wOutput_ +
-                          wIdx * wOutputInner_;
-    LoopModeParams lp;
-    lp.loop1Size = highAct;
-    lp.loop1SrcStride = hOutAct * wAligned * sizeof(T1);
-    lp.loop1DstStride = outPlane * sizeof(T1);
-    lp.loop2Size = 1;
-    lp.loop2SrcStride = 0;
-    lp.loop2DstStride = 0;
-    SetLoopModePara(lp, DataCopyMVType::UB_TO_OUT);
-    DataCopyExtParams cp = {static_cast<uint16_t>(hOutAct),
-                            static_cast<uint32_t>(wOutAct * sizeof(T1)), 0,
-                            static_cast<uint32_t>((wOutput_ - wOutAct) * sizeof(T1)), 0};
-    DataCopyPad(yGm_[gmOff], yOut, cp);
-    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-    outputQue_.FreeTensor(yOut);
+    CopyOut();
 }
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
