@@ -25,14 +25,14 @@ struct ShapeCase {
     int64_t totalQ = 32;
     int64_t batch = 2;
     int64_t maxQ = 16;
-    int64_t capacity = 8;
+    int64_t topK = 16;
     int64_t groups = 3;
     int64_t logical = 8;
 };
 
 ge::graphStatus Infer(const ShapeCase& c, std::array<gert::Shape, 3>& outputs)
 {
-    gert::Shape indices{2, c.totalQ, 16};
+    gert::Shape indices{2, c.totalQ, c.topK};
     gert::Shape counts{2, c.totalQ};
     gert::Shape prefix{c.batch + 1};
     gert::Shape used{c.batch};
@@ -54,7 +54,7 @@ ge::graphStatus Infer(const ShapeCase& c, std::array<gert::Shape, 3>& outputs)
         .NodeAttrs({{"block_shape", AnyValue::CreateFrom<std::vector<int64_t>>({1, 128})},
                     {"union_size", AnyValue::CreateFrom<int64_t>(8)},
                     {"mask_type", AnyValue::CreateFrom<int64_t>(c.maskType)},
-                    {"max_union_sparse_count", AnyValue::CreateFrom<int64_t>(c.capacity)},
+
                     {"totalq_union_num", AnyValue::CreateFrom<int64_t>(c.groups)},
                     {"max_logical_blocks", AnyValue::CreateFrom<int64_t>(c.logical)},
                     {"max_q_seqlen", AnyValue::CreateFrom<int64_t>(c.maxQ)},
@@ -109,10 +109,23 @@ TEST(UnionSparseGenInferShape, FixedSlotsRequirePositiveWidth)
     EXPECT_EQ(Infer(c, outputs), ge::GRAPH_FAILED);
 }
 
-TEST(UnionSparseGenInferShape, RejectsInconsistentCapacity)
+TEST(UnionSparseGenInferShape, DerivesCapacityFromInputAndLogicalDomain)
+{
+    for (int64_t logical : {1, 8, 127, 128, 129, 2048}) {
+        ShapeCase c;
+        c.logical = logical;
+        std::array<gert::Shape, 3> outputs;
+        ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+        const int64_t capacity = logical < 128 ? logical : 128;
+        EXPECT_EQ(outputs[0], (gert::Shape{2, 3, capacity}));
+        EXPECT_EQ(outputs[2], (gert::Shape{2, 3, capacity * 128}));
+    }
+}
+
+TEST(UnionSparseGenInferShape, RejectsInvalidLogicalDomain)
 {
     ShapeCase c;
-    c.capacity = 7;
+    c.logical = 0;
     std::array<gert::Shape, 3> outputs;
     EXPECT_EQ(Infer(c, outputs), ge::GRAPH_FAILED);
 }
@@ -126,7 +139,6 @@ TEST(UnionSparseGenInferShape, EmptyFixedBatch)
     c.batch = 0;
     c.groups = 0;
     c.logical = 1;
-    c.capacity = 1;
     std::array<gert::Shape, 3> outputs;
     ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
     EXPECT_EQ(outputs[0], (gert::Shape{2, 0, 1}));

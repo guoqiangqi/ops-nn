@@ -70,7 +70,6 @@ public:
         this->Attr("block_shape").AttrType(OPTIONAL).ListInt({1, 128});
         this->Attr("union_size").AttrType(OPTIONAL).Int(8);
         this->Attr("mask_type").AttrType(OPTIONAL).Int(0);
-        this->Attr("max_union_sparse_count").AttrType(REQUIRED).Int();
         this->Attr("totalq_union_num").AttrType(REQUIRED).Int();
         this->Attr("max_logical_blocks").AttrType(REQUIRED).Int();
 

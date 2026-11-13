@@ -14,7 +14,6 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term> | × |
 | <term>Atlas training products</term> | × |
 
-
 ## Function
 
 Merges explicitly selected KV blocks from adjacent queries in one request into a sorted unique union. Returns union indices, counts and a token-wise mask that preserves each query's selection.

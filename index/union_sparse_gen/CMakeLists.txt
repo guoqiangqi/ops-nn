@@ -13,3 +13,10 @@ add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
     NPU_ARCH dav_2201 dav_3510
     TILING_DIR arch22 arch35)
+
+add_kernel_sources(
+    KERNEL_SRC union_sparse_gen.cpp
+    COMPUTE_UNITS ascend910b ascend910_93 ascend950
+    SIMPLIFIED_KEY 0
+    AUTO_SYNC false
+    IMPL_MODE high_performance,optional)

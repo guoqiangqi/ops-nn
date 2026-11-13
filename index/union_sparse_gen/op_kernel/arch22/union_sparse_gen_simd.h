@@ -664,7 +664,8 @@ private:
     {
         if constexpr (Mode == Execution::MembershipAdaptive) {
             // Host proves full sort residency; request-local lengths stay dynamic.
-            if (logicalBlocks_ > UnionSparseGenA2Plan::kSmallMembershipDomainBlocks) {
+            if (logicalBlocks_ > UnionSparseGenA2Plan::kSmallMembershipDomainBlocks &&
+                logicalBlocks_ <= kVectorMaxLogicalBlocks) {
                 MergeUnsortedBatch(int32_t(UnionSparseGenA2Plan::MembershipSortStride(topK_, residual_)));
                 return;
             }
@@ -775,16 +776,17 @@ private:
         }
         // Vector preprocessing validates and deduplicates its own input. Avoid
         // priming scalar cursors (and re-reading their first GM windows) first.
+        const bool vectorKeysValid = logicalBlocks_ <= kVectorMaxLogicalBlocks;
         bool vectorDone = entries == 0;
         if constexpr (VectorWidth > 0) {
             const bool residentVector = CanVectorResident();
-            if (entries >= 512 && countActive > 1) {
+            if (vectorKeysValid && entries >= 512 && countActive > 1) {
                 for (int32_t r = 0; r < Width(); ++r) {
                     inputRuns += (int64_t(limit_[r]) + kVectorLanes - 1) / kVectorLanes;
                     packedProposals += (int64_t(limit_[r]) + 7) / 8 * 8;
                 }
             }
-            if (entries >= 512 && countActive > 1 &&
+            if (vectorKeysValid && entries >= 512 && countActive > 1 &&
                 (residentVector ? PreferVectorWork(entries, countActive, inputRuns, packedProposals, false) :
                                   PreferStreamingVectorWork(entries, countActive, inputRuns, packedProposals))) {
                 if (residentVector) {
@@ -826,7 +828,8 @@ private:
                 // A table-ineligible request may use exact resident proposals only
                 // when both proposal buffers fit. The ordinary table/tree region
                 // keeps its previously measured dispatch; no preprocessing pass.
-                else if (tableBytes > algorithmBytes_ && entries >= 512 && proposalFits && proposals < 65536) {
+                else if (vectorKeysValid && tableBytes > algorithmBytes_ && entries >= 512 && proposalFits &&
+                         proposals < 65536) {
                     VectorMerge();
                 } else {
                     Tree();

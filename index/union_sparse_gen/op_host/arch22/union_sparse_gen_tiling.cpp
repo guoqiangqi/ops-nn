@@ -60,7 +60,7 @@ ge::graphStatus GetAttrInt(const gert::TilingContext* context, size_t index, con
 }
 
 ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t blockX, int64_t blockY, int64_t unionSize,
-                               int64_t maskType, int64_t capacity, int64_t numGroups, int64_t maxLogicalBlocks)
+                               int64_t maskType, int64_t& capacity, int64_t numGroups, int64_t maxLogicalBlocks)
 {
     const auto* lengthAttrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, lengthAttrs);
@@ -130,16 +130,11 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
                                                      "; expected 1,128,8,maskType=0/1");
         return ge::GRAPH_FAILED;
     }
-    if ((batch == 0 && numGroups != 0) || numGroups < 0 || maxLogicalBlocks <= 0 || capacity <= 0 ||
-        sd.GetDim(2) <= 0) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "totalqUnionNum,maxLogicalBlocks,capacity,K",
+    if ((batch == 0 && numGroups != 0) || numGroups < 0 || maxLogicalBlocks <= 0 || sd.GetDim(2) <= 0) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "totalqUnionNum,maxLogicalBlocks,K",
                                                  "actual=" + std::to_string(numGroups) + "," +
-                                                     std::to_string(maxLogicalBlocks) + "," + std::to_string(capacity) +
-                                                     "," + std::to_string(sd.GetDim(2)) + "; expected >=0,>0,>0,>0");
-        return ge::GRAPH_FAILED;
-    }
-    if (capacity > std::numeric_limits<int64_t>::max() / blockY) {
-        OP_LOGE_FOR_INVALID_VALUE(kOpName, "capacity", std::to_string(capacity), "capacity*blockY <= INT64_MAX");
+                                                     std::to_string(maxLogicalBlocks) + "," +
+                                                     std::to_string(sd.GetDim(2)) + "; expected >=0,>0,>0");
         return ge::GRAPH_FAILED;
     }
     if (maxLogicalBlocks > std::numeric_limits<int32_t>::max()) {
@@ -150,11 +145,10 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
     const auto* residual = contractAttrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kResidual);
     const auto* layout = contractAttrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kLayout);
     const auto* sorted = contractAttrs->GetAttrPointer<bool>(UnionSparseGenContract::kSorted);
-    int64_t expectedCapacity = 0;
     if (residual == nullptr || layout == nullptr || sorted == nullptr ||
         !UnionSparseGenContract::SupportsSpec(blockX, blockY, unionSize, maskType, *layout, *sorted, *residual) ||
-        !UnionSparseGenContract::Capacity(sd.GetDim(2), unionSize, maxLogicalBlocks, *residual, expectedCapacity) ||
-        capacity != expectedCapacity ||
+        !UnionSparseGenContract::Capacity(sd.GetDim(2), unionSize, maxLogicalBlocks, *residual, capacity) ||
+        capacity > std::numeric_limits<int64_t>::max() / blockY ||
         !UnionSparseGenContract::OutputFits(sd.GetDim(0), numGroups, capacity, blockY)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             kOpName, "length/layout/capacity contract",
@@ -215,9 +209,7 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
     int64_t capacity = 0;
     int64_t numGroups = 0;
     int64_t maxLogicalBlocks = 0;
-    if (GetAttrInt(context, UnionSparseGenContract::kCapacity, "max_union_sparse_count", capacity) !=
-            ge::GRAPH_SUCCESS ||
-        GetAttrInt(context, UnionSparseGenContract::kNumGroups, "totalq_union_num", numGroups) != ge::GRAPH_SUCCESS ||
+    if (GetAttrInt(context, UnionSparseGenContract::kNumGroups, "totalq_union_num", numGroups) != ge::GRAPH_SUCCESS ||
         GetAttrInt(context, UnionSparseGenContract::kMaxLogical, "max_logical_blocks", maxLogicalBlocks) !=
             ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;

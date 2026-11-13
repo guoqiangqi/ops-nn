@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "union_sparse_gen_l0.h"
+#include "../op_host/union_sparse_gen_contract.h"
 
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
@@ -21,20 +22,27 @@ OP_TYPE_REGISTER(UnionSparseGen);
 UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseBlockIdx, const aclTensor* sparseBlockCount,
                                      const aclTensor* cuSqlenQ, const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ,
                                      const aclTensor* seqUsedKv, const aclIntArray* blockShape, int64_t unionSize,
-                                     int64_t maskType, int64_t maxUnionSparseCount, int64_t totalqUnionNum,
-                                     int64_t maxLogicalBlocks, int64_t maxQSeqlen, int64_t maxKvSeqlen,
-                                     int64_t layoutSparsePattern, bool isInputIdxSorted, int64_t residualBlockMode,
-                                     aclOpExecutor* executor, aclnnStatus& status)
+                                     int64_t maskType, int64_t totalqUnionNum, int64_t maxLogicalBlocks,
+                                     int64_t maxQSeqlen, int64_t maxKvSeqlen, int64_t layoutSparsePattern,
+                                     bool isInputIdxSorted, int64_t residualBlockMode, aclOpExecutor* executor,
+                                     aclnnStatus& status)
 {
     const int64_t blockY = blockShape->GetData()[1];
     status = ACLNN_SUCCESS;
+    int64_t capacity = 0;
+    if (!UnionSparseGenContract::Capacity(sparseBlockIdx->GetViewShape().GetDim(2), unionSize, maxLogicalBlocks,
+                                          residualBlockMode, capacity)) {
+        status = ACLNN_ERR_PARAM_INVALID;
+        OP_LOGE(status, "Invalid UnionSparseGen output capacity geometry.");
+        return UnionSparseGenOutputs{nullptr, nullptr, nullptr};
+    }
     L0_DFX(UnionSparseGen, sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockShape,
-           unionSize, maskType, maxUnionSparseCount, totalqUnionNum, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen,
-           layoutSparsePattern, isInputIdxSorted, residualBlockMode);
+           unionSize, maskType, totalqUnionNum, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen, layoutSparsePattern,
+           isInputIdxSorted, residualBlockMode);
     const auto heads = sparseBlockIdx->GetViewShape().GetDim(0);
-    Shape unionShape({heads, totalqUnionNum, maxUnionSparseCount});
+    Shape unionShape({heads, totalqUnionNum, capacity});
     Shape countShape({heads, totalqUnionNum});
-    Shape maskShape({heads, totalqUnionNum, maxUnionSparseCount * blockY});
+    Shape maskShape({heads, totalqUnionNum, capacity * blockY});
     const aclTensor* unionIdx = executor->AllocTensor(unionShape, DataType::DT_INT32, Format::FORMAT_ND);
     const aclTensor* unionCount = executor->AllocTensor(countShape, DataType::DT_INT32, Format::FORMAT_ND);
     const aclTensor* exactMask = executor->AllocTensor(maskShape, DataType::DT_INT32, Format::FORMAT_ND);
@@ -46,8 +54,8 @@ UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseBlockIdx, const aclT
     const auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         UnionSparseGen, OP_INPUT(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv),
         OP_OUTPUT(unionIdx, unionCount, exactMask),
-        OP_ATTR(blockShape, unionSize, maskType, maxUnionSparseCount, totalqUnionNum, maxLogicalBlocks, maxQSeqlen,
-                maxKvSeqlen, layoutSparsePattern, isInputIdxSorted, residualBlockMode));
+        OP_ATTR(blockShape, unionSize, maskType, totalqUnionNum, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen,
+                layoutSparsePattern, isInputIdxSorted, residualBlockMode));
     if (ret != ACLNN_SUCCESS) {
         status = ret;
         // The launcher already reports its cause. Add log context without

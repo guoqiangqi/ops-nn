@@ -14,6 +14,9 @@ static constexpr int32_t kVectorStride = kVectorLanes + 8;
 static constexpr int32_t kVectorBitmapBytes = (kVectorLanes + 255) / 256 * 32;
 static constexpr int32_t kVectorScratchBytes = UnionSparseGenA2Plan::VectorScratchBytes(kVectorLanes);
 static constexpr uint32_t kVectorKey = 0x7effffffU;
+// Keep every encoded ID in the positive normal FP32 range. The integer
+// merge remains valid beyond this limit; FP32 sort/filter does not.
+static constexpr int64_t kVectorMaxLogicalBlocks = int64_t(kVectorKey) - 0x00800000U + 1;
 
 __aicore__ inline bool CanVectorResident()
 {

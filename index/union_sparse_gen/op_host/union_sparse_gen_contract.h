@@ -17,8 +17,8 @@
 
 namespace UnionSparseGenContract {
 // Shared GE attribute order; keep OpDef, L0, InferShape and tiling in sync.
-constexpr size_t kBlockShape = 0, kUnionSize = 1, kMaskType = 2, kCapacity = 3, kNumGroups = 4, kMaxLogical = 5,
-                 kMaxQ = 6, kMaxKv = 7, kLayout = 8, kSorted = 9, kResidual = 10;
+constexpr size_t kBlockShape = 0, kUnionSize = 1, kMaskType = 2, kNumGroups = 3, kMaxLogical = 4, kMaxQ = 5, kMaxKv = 6,
+                 kLayout = 7, kSorted = 8, kResidual = 9;
 enum class MaskType : int64_t { NonCausal = 0, Causal = 1 };
 inline bool SupportsMask(int64_t type) { return type == 0 || type == 1; }
 inline bool SupportsBlockShape(const int64_t* data, size_t size)
