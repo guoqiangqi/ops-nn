@@ -243,49 +243,6 @@ ge::graphStatus SituGluTiling::CheckAndGetXAndAttrs()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SituGluTiling::CheckYContiguous(const gert::StorageShape& shapeY) const
-{
-    const gert::Shape& storageShape = shapeY.GetStorageShape();
-    int64_t yDims = storageShape.GetDimNum();
-    if (storageShape.GetShapeSize() <= 0) {
-        return ge::GRAPH_SUCCESS; // 空Tensor无写入，连续性无意义
-    }
-    // 1) 带padding的视图：storage shape与原始shape不一致
-    const gert::Shape& originShape = shapeY.GetOriginShape();
-    bool shapeMismatch = (static_cast<int64_t>(originShape.GetDimNum()) != yDims);
-    for (int64_t i = 0; !shapeMismatch && i < yDims; ++i) {
-        shapeMismatch = (originShape.GetDim(i) != storageShape.GetDim(i));
-    }
-    OP_CHECK_IF(shapeMismatch,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "y", "non-contiguous view",
-                    "out must be a contiguous tensor: the kernel writes out with the contiguous layout of its shape, "
-                    "view strides/padding are not supported"),
-                return ge::GRAPH_FAILED);
-    // 2) 视图strides与连续布局不一致
-    const gert::Stride* yStride = context_->GetOutputStride(Y_INDEX);
-    if (yStride == nullptr || yStride->GetDimNum() != static_cast<size_t>(yDims)) {
-        return ge::GRAPH_SUCCESS;
-    }
-    int64_t expectedStride = 1;
-    bool isContiguous = true;
-    for (int64_t i = yDims - 1; i >= 0; --i) {
-        int64_t dimSize = storageShape.GetDim(i);
-        if (dimSize > 1 && yStride->GetStride(i) != expectedStride) {
-            isContiguous = false;
-            break;
-        }
-        expectedStride *= dimSize;
-    }
-    OP_CHECK_IF(!isContiguous,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "y", "non-contiguous strides",
-                    "out must be a contiguous tensor: the kernel writes out with the contiguous layout of its shape, "
-                    "view strides are not supported"),
-                return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus SituGluTiling::CheckY() const
 {
     auto shapeY = context_->GetOutputShape(Y_INDEX);
@@ -350,10 +307,6 @@ ge::graphStatus SituGluTiling::CheckY() const
                  std::to_string(inputShapeX.GetDim(i)) + ", but get " + std::to_string(inputShapeY.GetDim(i)) + ".")),
             return ge::GRAPH_FAILED);
     }
-    // 内核按连续合轴几何直写out（不支持视图strides），out必须为连续Tensor
-    OP_CHECK_IF(CheckYContiguous(*shapeY) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check out contiguous failed."),
-                return ge::GRAPH_FAILED);
     OP_CHECK_IF((yDtype != xDtype_),
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x,y",
                                                        std::to_string(static_cast<int>(xDtype_)) + "," +
