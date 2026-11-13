@@ -24,7 +24,7 @@
 #define TILING_BIAS_BROADCAST_OFFSET 2
 #define TILING_QUANT_MODE_STRIDE 10
 
-#define SUCCESSOR_NUMBER_OF_ONE 1
+#define KERNEL_BUFFER_NUM 1
 
 // Scales is a required input; DTYPE_SCALES is always injected by the build script.
 #ifdef DTYPE_SCALES
@@ -32,11 +32,11 @@
 #define DTYPE_SCALES DTYPE_X1
 #endif
 
-#define RUN_STATIC_QUANT_KERNEL(tilingKeyNum, KernelClass, optStatus)                                        \
-    do {                                                                                                     \
-        KernelClass<DTYPE_X1, DTYPE_SCALES, tilingKeyNum, optStatus, SUCCESSOR_NUMBER_OF_ONE> qalnOp(&pipe); \
-        qalnOp.Init(x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, usrWorkspace, tilingData);          \
-        qalnOp.Process();                                                                                    \
+#define RUN_STATIC_QUANT_KERNEL(tilingKeyNum, KernelClass, optStatus)                                  \
+    do {                                                                                               \
+        KernelClass<DTYPE_X1, DTYPE_SCALES, tilingKeyNum, optStatus, KERNEL_BUFFER_NUM> qalnOp(&pipe); \
+        qalnOp.Init(x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, usrWorkspace, tilingData);    \
+        qalnOp.Process();                                                                              \
     } while (0)
 
 #define CREATE_STATIC_QUANT_KERNEL(tilingKeyNum, KernelClass)                \

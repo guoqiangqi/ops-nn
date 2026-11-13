@@ -33,6 +33,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -151,7 +152,13 @@ int32_t GenFp32Tensor(int64_t elemNum, float (*gen)(int64_t), const string& dump
     }
     desc.SetRealDimCnt(1);
     uint64_t dataLen = static_cast<uint64_t>(elemNum) * sizeof(float);
-    std::vector<float> data(static_cast<size_t>(elemNum));
+    std::vector<float> data;
+    try {
+        data.resize(static_cast<size_t>(elemNum));
+    } catch (const std::bad_alloc&) {
+        printf("[AB] allocation failed for %lld fp32 elements\n", static_cast<long long>(elemNum));
+        return FAILED;
+    }
     for (int64_t i = 0; i < elemNum; i++) {
         data[static_cast<size_t>(i)] = gen(i);
     }
@@ -302,21 +309,32 @@ std::unique_ptr<uint8_t[]> ReadBin(const string& path, uint64_t expectedBytes)
         return {};
     }
     if (fseek(fp, 0, SEEK_END) != 0) {
+        printf("[CASE] cannot seek %s\n", path.c_str());
         fclose(fp);
         return {};
     }
     long sz = ftell(fp);
     if (sz <= 0 || static_cast<uint64_t>(sz) != expectedBytes || fseek(fp, 0, SEEK_SET) != 0) {
-        if (sz > 0 && static_cast<uint64_t>(sz) != expectedBytes) {
+        if (sz <= 0) {
+            printf("[CASE] cannot determine nonzero size for %s\n", path.c_str());
+        } else if (static_cast<uint64_t>(sz) != expectedBytes) {
             printf("[CASE] %s size mismatch: file %lld bytes, expect %llu\n", path.c_str(), static_cast<long long>(sz),
                    static_cast<unsigned long long>(expectedBytes));
+        } else {
+            printf("[CASE] cannot rewind %s\n", path.c_str());
         }
         fclose(fp);
         return {};
     }
     size_t bytesToRead = static_cast<size_t>(expectedBytes);
     auto buffer = std::unique_ptr<uint8_t[]>(new (std::nothrow) uint8_t[bytesToRead]);
-    if (buffer == nullptr || fread(buffer.get(), 1, bytesToRead, fp) != bytesToRead) {
+    if (buffer == nullptr) {
+        printf("[CASE] allocation failed while reading %s (%zu bytes)\n", path.c_str(), bytesToRead);
+        fclose(fp);
+        return {};
+    }
+    if (fread(buffer.get(), 1, bytesToRead, fp) != bytesToRead) {
+        printf("[CASE] failed to read %s (%zu bytes)\n", path.c_str(), bytesToRead);
         fclose(fp);
         return {};
     }
@@ -621,6 +639,11 @@ int main(int argc, char* argv[])
     const char* envCols = getenv("QALN_COLS");
     const char* envPrefix = getenv("QALN_PREFIX");
     const char* envCaseDir = getenv("QALN_CASE_DIR");
+    if (envCaseDir != nullptr && (envRows != nullptr || envCols != nullptr || argc > 1)) {
+        printf("[CASE] replay mode reads shape, zero_points, and epsilon from manifest; do not pass generate-mode "
+               "arguments or QALN_ROWS/QALN_COLS\n");
+        return FAILED;
+    }
     if (envRows != nullptr && !ParseInt64(envRows, rows)) {
         printf("[AB] invalid QALN_ROWS\n");
         return FAILED;

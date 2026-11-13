@@ -60,6 +60,8 @@ using AscendC::Reg::Truncate;
 
 constexpr uint32_t QALN_VL_FP32 = GetVecLen() / sizeof(float);
 constexpr uint32_t QALN_BLOCK_SIZE = GetDataBlockSizeInBytes();
+static_assert(QALN_VL_FP32 == static_cast<uint32_t>(AddLayerNorm::VL_FP32),
+              "QALN and AddLayerNorm must use the same FP32 vector length");
 
 constexpr AscendC::Reg::CastTrait QUANT_CAST_TRAIT_F32_TO_F16 = {
     AscendC::Reg::RegLayout::ZERO,
@@ -157,7 +159,7 @@ template <bool NEED_MAX = true>
 __simd_callee__ inline void ComputeRstdNewtonRaphsonResidual(RegTensor<float>& var, RegTensor<float>& rstd,
                                                              MaskReg& preg, float epsilon)
 {
-    constexpr float posInf = __builtin_inff();
+    constexpr float maxFinite = __FLT_MAX__;
     constexpr float scalar1 = -0.5F;
     constexpr float scalar2 = 1.5F;
     constexpr float scalar3 = 0.5F;
@@ -177,7 +179,7 @@ __simd_callee__ inline void ComputeRstdNewtonRaphsonResidual(RegTensor<float>& v
     MaskReg cmpZero;
     MaskReg cmpInf;
 
-    Duplicate(scalarInf, posInf, preg);
+    Duplicate(scalarInf, maxFinite, preg);
     Duplicate(scalarZero, 0.0F, preg);
     Duplicate(one, 1.0F, preg);
     Duplicate(half, scalar3, preg);
@@ -201,7 +203,7 @@ __simd_callee__ inline void ComputeRstdNewtonRaphsonResidual(RegTensor<float>& v
     Mula(correction, var, reciprocal, preg);
     Mul(correction, correction, rstd, preg);
     Mula(rstd, correction, half, preg);
-    CompareScalar(cmpZero, var, posInf, preg);
+    CompareScalar(cmpZero, var, maxFinite, preg);
     Select(rstd, scalarZero, rstd, cmpZero);
     CompareScalar(cmpInf, var, 0.0F, preg);
     Select(rstd, scalarInf, rstd, cmpInf);
@@ -453,8 +455,7 @@ __aicore__ inline void WelfordFinalizeAlignVarPart(__ubuf__ float* tmpMeanAddr, 
 
 // Mean reduction of VFWelfordParallelFinalizeAlign: dichotomy tree over dichotomyAddAddr, the
 // power-of-two rounding correction, and the lane-0 store to meanAddr. Scope-owning phase like the
-// parts above; the scope-less factory helper NormCommon::DichotomyAdd is called from inside this
-// scope (family convention, cf. master's monolithic driver).
+// parts above; reduction stays inside this VF scope through the residual-order helper.
 __simd_vf__ inline void WelfordFinalizeAlignMeanReducePartVf(__ubuf__ float* dichotomyAddAddr, __ubuf__ float* meanAddr,
                                                              uint16_t dichotomyAddK, uint16_t innerLoopCountOrigin,
                                                              uint32_t dichotomyAddLastNum, float scaleCorrection)

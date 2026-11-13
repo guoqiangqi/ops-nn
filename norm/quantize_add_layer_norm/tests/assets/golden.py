@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -37,6 +37,18 @@ _QUANT_DTYPES = {
     torch.float32: (torch.float32,),
     torch.bfloat16: (torch.bfloat16, torch.float32),
 }
+
+
+def _matches_gamma_layout(shape, x_shape, gamma_shape):
+    if shape == gamma_shape:
+        return True
+    if len(shape) != len(x_shape) or len(shape) < len(gamma_shape):
+        return False
+    leading_dims = shape[: len(shape) - len(gamma_shape)]
+    return (
+        all(dim == 1 for dim in leading_dims)
+        and shape[-len(gamma_shape) :] == gamma_shape
+    )
 
 
 def _validate(
@@ -91,8 +103,8 @@ def _validate(
         or tuple(beta.shape) != gamma_shape
     ):
         raise ValueError("x2, gamma, or beta shape mismatch")
-    if tuple(bias.shape) != gamma_shape:
-        raise ValueError("bias must match gamma")
+    if tuple(bias.shape) not in (gamma_shape, x_shape):
+        raise ValueError("bias must match gamma or x1")
     if any(tensor.dtype != x1.dtype for tensor in (x2, gamma, beta, bias)):
         raise TypeError("x1, x2, gamma, beta, and bias must have the same dtype")
 
@@ -118,8 +130,13 @@ def _validate(
             raise ValueError(
                 "per-tensor quantization parameters must contain one element or match gamma"
             )
-    elif any(tuple(tensor.shape) != gamma_shape for tensor in quant_params):
-        raise ValueError("per-channel quantization parameters must match gamma")
+    elif any(
+        not _matches_gamma_layout(tuple(tensor.shape), x_shape, gamma_shape)
+        for tensor in quant_params
+    ):
+        raise ValueError(
+            "per-channel quantization parameters must match gamma or use leading singleton dimensions"
+        )
     if (
         axis not in (_AXIS_PER_CHANNEL_MUL, _AXIS_PER_TENSOR_MUL)
         and torch.any(scales == 0).item()
@@ -128,19 +145,30 @@ def _validate(
 
 
 def _compute(
-    x1, x2, gamma, beta, bias, scales, zero_points, axis, epsilon, additional_output
+    x1,
+    x2,
+    gamma,
+    beta,
+    bias,
+    scales,
+    zero_points,
+    axis,
+    epsilon,
+    additional_output,
+    promote=False,
 ):
+    compute_dtype = x1.dtype if promote and x1.dtype == torch.float64 else torch.float32
     residual = (
-        x1.contiguous().to(torch.float32) + x2.contiguous().to(torch.float32)
-    ) + bias.to(torch.float32)
+        x1.contiguous().to(compute_dtype) + x2.contiguous().to(compute_dtype)
+    ) + bias.to(compute_dtype)
     normalized = functional.layer_norm(
         residual,
         normalized_shape=tuple(gamma.shape),
-        weight=gamma.to(torch.float32),
-        bias=beta.to(torch.float32),
+        weight=gamma.to(compute_dtype),
+        bias=beta.to(compute_dtype),
         eps=epsilon,
     )
-    scale = scales.to(torch.float32)
+    scale = scales.to(compute_dtype)
     if axis == _AXIS_PER_TENSOR_MUL:
         scale = scale.reshape(-1)[0]
     else:
@@ -151,7 +179,7 @@ def _compute(
         else normalized / scale
     )
     if zero_points is not None:
-        offset = zero_points.to(torch.float32)
+        offset = zero_points.to(compute_dtype)
         if axis == _AXIS_PER_TENSOR_MUL:
             offset = offset.reshape(-1)[0]
         else:
@@ -193,7 +221,7 @@ def _torch_to_numpy(value, dtype):
 
 
 class QuantizeAddLayerNormTestSpec:
-    """Shared Kernel/GEIR TestSpec with an independent Torch provider."""
+    """Shared Kernel/GEIR TestSpec with a separately executed Torch provider."""
 
     def golden(
         x1,
@@ -216,7 +244,7 @@ class QuantizeAddLayerNormTestSpec:
         ]
         promote = kwargs.get("golden_mode", "Enable") == "Promote"
         _validate(*inputs, dtype, axis, epsilon, additional_output, promote=promote)
-        outputs = _compute(*inputs, axis, epsilon, additional_output)
+        outputs = _compute(*inputs, axis, epsilon, additional_output, promote=promote)
         return [
             _torch_to_numpy(outputs[0], np.int8),
             _torch_to_numpy(outputs[1], x1.dtype),

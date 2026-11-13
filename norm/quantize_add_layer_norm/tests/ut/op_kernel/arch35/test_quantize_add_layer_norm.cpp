@@ -14,7 +14,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iomanip>
-#include <iostream>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -74,14 +73,15 @@ std::string FormatFloat(float value)
     return stream.str();
 }
 
-int RunGoldenCompare(const std::string& mode, float epsilon, bool hasZeroPoints, bool outputX)
+int RunGoldenCompare(const std::string& mode, float epsilon, bool hasZeroPoints, bool outputX, bool biasBroadcast)
 {
     std::string command = "cd " + std::string(TEST_DATA_DIR) + " && python3 compare_data.py float32 " + mode + " " +
-                          FormatFloat(epsilon) + " " + (hasZeroPoints ? "1" : "0") + " " + (outputX ? "1" : "0");
+                          FormatFloat(epsilon) + " " + (hasZeroPoints ? "1" : "0") + " " + (outputX ? "1" : "0") + " " +
+                          (biasBroadcast ? "1" : "0");
     return std::system(command.c_str());
 }
 
-template <bool isWelford, uint32_t quantMode>
+template <bool isWelford, uint32_t quantMode, bool isBiasBroadcast>
 void RunModeAndCompare(uint64_t tilingKey, const std::string& mode, uint32_t blockDim, size_t elementCount,
                        const GmBuffer& x1, const GmBuffer& x2, const GmBuffer& gamma, const GmBuffer& beta,
                        const GmBuffer& bias, const GmBuffer& scales, const GmBuffer& zeroPoints,
@@ -101,9 +101,9 @@ void RunModeAndCompare(uint64_t tilingKey, const std::string& mode, uint32_t blo
     tilingData->outputX = outputX ? 1 : 0;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF((quantize_add_layer_norm<isWelford, false, quantMode, false, false>), blockDim, x1.Get(), x2.Get(),
-                gamma.Get(), beta.Get(), bias.Get(), scaleInput, zeroPointInput, y.Get(), x.Get(), workspace.Get(),
-                tiling.Get());
+    ICPU_RUN_KF((quantize_add_layer_norm<isWelford, isBiasBroadcast, quantMode, false, false>), blockDim, x1.Get(),
+                x2.Get(), gamma.Get(), beta.Get(), bias.Get(), scaleInput, zeroPointInput, y.Get(), x.Get(),
+                workspace.Get(), tiling.Get());
 
     if (outputX) {
         bool completed = true;
@@ -119,11 +119,11 @@ void RunModeAndCompare(uint64_t tilingKey, const std::string& mode, uint32_t blo
     }
     EXPECT_TRUE(
         WriteFile(std::string(TEST_DATA_DIR) + "/float32_output_y.bin", y.Get(), elementCount * sizeof(int8_t)));
-    EXPECT_EQ(RunGoldenCompare(mode, epsilon, hasZeroPoints, outputX), 0)
+    EXPECT_EQ(RunGoldenCompare(mode, epsilon, hasZeroPoints, outputX, isBiasBroadcast), 0)
         << "golden comparison failed for mode " << mode;
 }
 
-template <bool isWelford>
+template <bool isWelford, bool isBiasBroadcast = false>
 void RunKernelCase(const KernelCase& testCase, float epsilon = TEST_EPSILON)
 {
     const size_t elementCount = static_cast<size_t>(testCase.rows) * testCase.cols;
@@ -196,18 +196,18 @@ void RunKernelCase(const KernelCase& testCase, float epsilon = TEST_EPSILON)
     tilingData->outputX = 1;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
-    RunModeAndCompare<isWelford, QALN_QUANT_MODE_MUL>(testCase.tilingKeys[0], "mul", testCase.blockDim, elementCount,
-                                                      x1, x2, gamma, beta, bias, scales, zeroPoints, scalarScale,
-                                                      scalarZeroPoint, y, x, workspace, tiling, epsilon);
-    RunModeAndCompare<isWelford, QALN_QUANT_MODE_DIV>(testCase.tilingKeys[1], "div", testCase.blockDim, elementCount,
-                                                      x1, x2, gamma, beta, bias, scales, zeroPoints, scalarScale,
-                                                      scalarZeroPoint, y, x, workspace, tiling, epsilon);
-    RunModeAndCompare<isWelford, QALN_QUANT_MODE_PER_TENSOR>(
+    RunModeAndCompare<isWelford, QALN_QUANT_MODE_MUL, isBiasBroadcast>(
+        testCase.tilingKeys[0], "mul", testCase.blockDim, elementCount, x1, x2, gamma, beta, bias, scales, zeroPoints,
+        scalarScale, scalarZeroPoint, y, x, workspace, tiling, epsilon);
+    RunModeAndCompare<isWelford, QALN_QUANT_MODE_DIV, isBiasBroadcast>(
+        testCase.tilingKeys[1], "div", testCase.blockDim, elementCount, x1, x2, gamma, beta, bias, scales, zeroPoints,
+        scalarScale, scalarZeroPoint, y, x, workspace, tiling, epsilon);
+    RunModeAndCompare<isWelford, QALN_QUANT_MODE_PER_TENSOR, isBiasBroadcast>(
         testCase.tilingKeys[2], "per_tensor", testCase.blockDim, elementCount, x1, x2, gamma, beta, bias, scales,
         zeroPoints, scalarScale, scalarZeroPoint, y, x, workspace, tiling, epsilon);
-    RunModeAndCompare<isWelford, QALN_QUANT_MODE_DIV>(testCase.tilingKeys[1], "div", testCase.blockDim, elementCount,
-                                                      x1, x2, gamma, beta, bias, scales, zeroPoints, scalarScale,
-                                                      scalarZeroPoint, y, x, workspace, tiling, epsilon, false, false);
+    RunModeAndCompare<isWelford, QALN_QUANT_MODE_DIV, isBiasBroadcast>(
+        testCase.tilingKeys[1], "div", testCase.blockDim, elementCount, x1, x2, gamma, beta, bias, scales, zeroPoints,
+        scalarScale, scalarZeroPoint, y, x, workspace, tiling, epsilon, false, false);
 }
 } // namespace
 
@@ -218,6 +218,16 @@ TEST_F(QuantizeAddLayerNormArch35Test, FullLoad) { RunKernelCase<false>({8, 800,
 TEST_F(QuantizeAddLayerNormArch35Test, FullLoadSmallCols)
 {
     RunKernelCase<false>({4, 32, 32, 1, 4, 1, TEST_VL_FP32, 0, 1, {0, 4, 8}});
+}
+
+TEST_F(QuantizeAddLayerNormArch35Test, FullLoadVectorBoundary)
+{
+    RunKernelCase<false>({4, 64, 64, 1, 4, 1, TEST_VL_FP32, 0, 1, {0, 4, 8}});
+}
+
+TEST_F(QuantizeAddLayerNormArch35Test, FullLoadBroadcastBias)
+{
+    RunKernelCase<false, true>({4, 64, 64, 1, 4, 1, TEST_VL_FP32, 0, 1, {2, 6, 10}});
 }
 
 TEST_F(QuantizeAddLayerNormArch35Test, FullLoadH1MinSubnormalEpsilon)

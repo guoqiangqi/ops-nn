@@ -45,7 +45,7 @@ static constexpr int AXIS_IDX = 1;
 static constexpr int EPS_IDX = 2;
 static constexpr int X_OUT_ATTR_IDX = 3;
 
-enum class BiasType { NO_BIAS, BROADCAST_BIAS, ELEWISE_BIAS };
+enum class BiasType { NO_BIAS, BROADCAST_BIAS, ELEMENTWISE_BIAS };
 enum class UbTilingPolicy { FULL_LOAD, WELFORD };
 enum class QuantMode { MUL_MODE, PER_CHANNEL, PER_TENSOR };
 

@@ -16,7 +16,6 @@
 #include "op_host/tiling_util.h"
 
 namespace optiling {
-using namespace Ops::NN::OpTiling;
 // Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
 static void ReportTilingStageError(const char* opName, const std::string& reason)
 {

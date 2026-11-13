@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -11,7 +11,7 @@
 """Compare kernel output with an independent NumPy FP32 reference.
 
 Usage:
-    python3 compare_data.py 'float32' <mode> [epsilon]
+    python3 compare_data.py 'float32' <mode> [epsilon] [has_zero_points] [check_x] [bias_broadcast]
 """
 
 import math
@@ -34,7 +34,9 @@ def first_mismatch(actual, expected):
     return int(indices[0]) if indices.size else None
 
 
-def main(dtype, mode, epsilon, has_zero_points=True, check_x=True):
+def main(
+    dtype, mode, epsilon, has_zero_points=True, check_x=True, bias_broadcast=False
+):
     if dtype != "float32":
         raise ValueError("kernel UT comparison supports float32 only")
     if mode not in {"mul", "div", "per_tensor"}:
@@ -43,8 +45,10 @@ def main(dtype, mode, epsilon, has_zero_points=True, check_x=True):
         raise TypeError("epsilon must be a number")
     if not math.isfinite(epsilon) or epsilon <= 0:
         raise ValueError("epsilon must be finite and positive")
-    if type(has_zero_points) is not bool or type(check_x) is not bool:
-        raise TypeError("has_zero_points and check_x must be bool")
+    if any(
+        type(flag) is not bool for flag in (has_zero_points, check_x, bias_broadcast)
+    ):
+        raise TypeError("has_zero_points, check_x, and bias_broadcast must be bool")
 
     prefix = f"{dtype}_"
     x1 = load_tensor(prefix + "input_x1.bin", np.float32)
@@ -59,9 +63,11 @@ def main(dtype, mode, epsilon, has_zero_points=True, check_x=True):
     if cols == 0 or x1.size % cols != 0:
         raise ValueError("input size is incompatible with gamma")
     shape = (x1.size // cols, cols)
+    if bias_broadcast:
+        bias = bias[:cols]
     for name, tensor, expected_size in (
         ("x2", x2, x1.size),
-        ("bias", bias, x1.size),
+        ("bias", bias, cols if bias_broadcast else x1.size),
         ("beta", beta, cols),
         ("scales", scales, cols),
         ("zero_points", zero_points, cols),
@@ -71,7 +77,12 @@ def main(dtype, mode, epsilon, has_zero_points=True, check_x=True):
                 f"{name} has {tensor.size} elements, expected {expected_size}"
             )
 
-    x = (x1.reshape(shape) + x2.reshape(shape) + bias.reshape(shape)).astype(np.float32)
+    bias_shape = (1, cols) if bias_broadcast else shape
+    x = (
+        x1.reshape(shape)
+        + x2.reshape(shape)
+        + bias[: np.prod(bias_shape)].reshape(bias_shape)
+    ).astype(np.float32)
     mean = np.mean(x, axis=-1, keepdims=True, dtype=np.float32)
     centered = (x - mean).astype(np.float32)
     variance = np.mean(centered * centered, axis=-1, keepdims=True, dtype=np.float32)
@@ -82,6 +93,8 @@ def main(dtype, mode, epsilon, has_zero_points=True, check_x=True):
     if mode == "per_tensor":
         quantized_fp = normalized * scales[0]
     elif mode == "div":
+        if np.any(scales == 0):
+            raise ValueError("division scales must be nonzero")
         quantized_fp = normalized / scales
     else:
         quantized_fp = normalized * scales
@@ -137,7 +150,7 @@ def parse_epsilon(value):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (3, 4, 5, 6):
+    if len(sys.argv) not in (3, 4, 5, 6, 7):
         print(__doc__)
         sys.exit(1)
     main(
@@ -146,4 +159,5 @@ if __name__ == "__main__":
         parse_epsilon(sys.argv[3]) if len(sys.argv) >= 4 else 1e-5,
         parse_flag(sys.argv[4], "has_zero_points") if len(sys.argv) >= 5 else True,
         parse_flag(sys.argv[5], "check_x") if len(sys.argv) >= 6 else True,
+        parse_flag(sys.argv[6], "bias_broadcast") if len(sys.argv) >= 7 else False,
     )

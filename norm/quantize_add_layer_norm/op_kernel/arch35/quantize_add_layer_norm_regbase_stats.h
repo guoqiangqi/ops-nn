@@ -478,7 +478,7 @@ __simd_vf__ inline void VarPhaseVf(__ubuf__ float* x32Addr, __ubuf__ float* mean
     LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
 }
 
-template <typename X1_TYPE, int32_t TILING_KEY>
+template <typename X1_TYPE>
 __aicore__ inline void VFCalcVarPhase(const MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ float* binaryAddAddr,
                                       uint16_t row, float colsNumFp, int64_t binaryAddRemainder,
                                       uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop,
@@ -518,9 +518,9 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
         VFCalcMeanPhase<X1_TYPE, TILING_KEY>(
             localAddr, binaryAddAddr, k, colsNumFp, binaryAddRemainder, binaryAddRemainderLoop, binaryAddQuotientLoop,
             binaryAddLoopMean, binaryAddKLoop, binaryAddOffset, binaryAddLastNum, colsPerLoopAlign, vlFp32);
-        VFCalcVarPhase<X1_TYPE, TILING_KEY>(
-            localAddr, binaryAddAddr, k, colsNumFp, binaryAddRemainder, binaryAddRemainderLoop, binaryAddQuotientLoop,
-            binaryAddLoopVar, binaryAddKLoop, binaryAddOffset, binaryAddLastNum, colsPerLoopAlign, vlFp32);
+        VFCalcVarPhase<X1_TYPE>(localAddr, binaryAddAddr, k, colsNumFp, binaryAddRemainder, binaryAddRemainderLoop,
+                                binaryAddQuotientLoop, binaryAddLoopVar, binaryAddKLoop, binaryAddOffset,
+                                binaryAddLastNum, colsPerLoopAlign, vlFp32);
     }
 }
 

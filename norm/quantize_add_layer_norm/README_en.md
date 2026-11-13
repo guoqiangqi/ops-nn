@@ -89,21 +89,21 @@ English | [简体中文](./README.md)
     <tr>
       <td>bias</td>
       <td>Input</td>
-      <td>Offset used for the addition computation, corresponding to `bias` in the formula. The shape is the same as the shape of `gamma`.</td>
+      <td>Offset used for the addition computation, corresponding to `bias` in the formula. On Ascend 950, its shape can match either `gamma` or `x1`.</td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales</td>
       <td>Input</td>
-      <td>Scale factor of quantization, corresponding to `scales` in the formula. The shape is the same as the shape of `gamma`.</td>
+      <td>Scale factor of quantization, corresponding to `scales` in the formula. Public axis=-1 mode accepts the `gamma` shape or leading singleton dimensions followed by the `gamma` shape.</td>
       <td>FLOAT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points</td>
       <td>Optional input</td>
-      <td>Offset tensor for obtaining y during quantization, corresponding to `zero_points` in the formula. The shape is the same as the shape of `gamma`.</td>
+      <td>Offset tensor for obtaining y during quantization, corresponding to `zero_points` in the formula. Its shape follows the same rule as `scales`.</td>
       <td>FLOAT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -118,7 +118,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>axis</td>
       <td>Optional attribute</td>
-      <td><ul><li>Element-wise axis to quantize; other axes are broadcast. The public interface supports only -1. The implementation retains internal compatibility modes, while other values fall back to -1 and are not public feature commitments.</li><li>Default value: -1.</li></ul></td>
+      <td><ul><li>Quantization mode. The public interface supports only -1 (per-channel division). The implementation retains internal compatibility modes -65535 (multiplication) and 65535 (per-tensor scalar multiplication); other values fall back to -1. Internal modes are not public feature commitments.</li><li>Default value: -1.</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -163,6 +163,7 @@ English | [简体中文](./README.md)
   - If `x1` is FLOAT16 or FLOAT32, `scales` and `zero_points` must be FLOAT32.
   - If `x1` is BFLOAT16, `scales` and `zero_points` can be BFLOAT16 or FLOAT32.
 - If `zero_points` is present, its data type must be the same as that of `scales`.
+- Internal compatibility mode `axis=65535` accepts single-element `scales`/`zero_points`; a `gamma`-shaped tensor is also accepted for compatibility, but only its first element is consumed.
 
 ## Invocation Description
 

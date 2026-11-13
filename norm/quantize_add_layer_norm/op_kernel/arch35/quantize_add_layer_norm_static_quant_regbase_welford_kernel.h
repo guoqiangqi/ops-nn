@@ -210,7 +210,7 @@ public:
     static __aicore__ inline void VFCalcYQuant(LocalTensor<X1_TYPE>& x1Local, LocalTensor<X1_TYPE>& x2Local,
                                                LocalTensor<X1_TYPE>& biasLocal, LocalTensor<X1_TYPE>& betaLocal,
                                                LocalTensor<X1_TYPE>& gammaLocal, LocalTensor<SCALE_TYPE>& scaleLocal,
-                                               LocalTensor<SCALE_TYPE>& offsetLocal, float mean, float rstd,
+                                               LocalTensor<SCALE_TYPE>& offsetLocal, float negMean, float rstd,
                                                LocalTensor<int8_t>& yLocal, uint32_t colsCount, uint32_t vlFp32)
     {
         __ubuf__ X1_TYPE* x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
@@ -230,8 +230,8 @@ public:
 
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
         asc_vf_call<WelfordYQuantVf<X1_TYPE, SCALE_TYPE, TILING_KEY, OPT_CODE>>(
-            x1Addr, x2Addr, biasAddr, betaAddr, gammaAddr, scaleAddr, offsetAddr, quantOutAddr, mean, rstd, colsCount,
-            vlFp32, colsLoopCount);
+            x1Addr, x2Addr, biasAddr, betaAddr, gammaAddr, scaleAddr, offsetAddr, quantOutAddr, negMean, rstd,
+            colsCount, vlFp32, colsLoopCount);
     }
 
     __aicore__ inline void Process()
@@ -252,7 +252,7 @@ public:
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventId);
             WaitFlag<HardEvent::V_S>(eventId);
-            float mean = meanLocal(0) * float(-1.0);
+            float negMean = meanLocal(0) * float(-1.0);
             float rstd = rstdLocal(0);
 
             // Keep allocation and data movement outside the VF math region so MTE and VF ownership
@@ -278,7 +278,7 @@ public:
                               inputOffsetTemp, biasOffset, inputOffsetGamma, copyLen);
 
                 LocalTensor<int8_t> yLocal = yQueue_.template AllocTensor<int8_t>();
-                VFCalcYQuant(x1Local, x2Local, biasLocal, betaLocal, gammaLocal, scaleLocal, offsetLocal, mean, rstd,
+                VFCalcYQuant(x1Local, x2Local, biasLocal, betaLocal, gammaLocal, scaleLocal, offsetLocal, negMean, rstd,
                              yLocal, copyLen, QALN_VL_FP32);
 
                 QuantChunkPost(yLocal, x1Local, x2Local, biasLocal, gammaLocal, betaLocal, scaleLocal, offsetLocal,

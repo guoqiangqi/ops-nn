@@ -87,21 +87,21 @@
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>表示用于加法计算的偏移量，对应公式中的`bias`。shape与`gamma`的shape保持一致。</td>
+      <td>表示用于加法计算的偏移量，对应公式中的`bias`。在Ascend 950上，shape可以与`gamma`或`x1`保持一致。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales</td>
       <td>输入</td>
-      <td>表示量化的缩放因子，对应公式中的`scales`。shape与`gamma`的shape保持一致。</td>
+      <td>表示量化的缩放因子，对应公式中的`scales`。公开axis=-1模式支持`gamma` shape或在其前增加值为1的维度。</td>
       <td>FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y的offset张量，对应公式中的`zero_points`。shape与`gamma`的shape保持一致。</td>
+      <td>表示量化过程中得到y的offset张量，对应公式中的`zero_points`。shape规则与`scales`一致。</td>
       <td>FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -116,7 +116,7 @@
     <tr>
       <td>axis</td>
       <td>可选属性</td>
-      <td><ul><li>表示需要进行量化的element-wise轴，其他的轴做broadcast。公开接口仅支持-1；实现保留内部兼容模式，其他值按-1兼容处理，不构成公开功能承诺。</li><li>默认值为-1。</li></ul></td>
+      <td><ul><li>表示量化模式。公开接口仅支持-1（per-channel除法）；实现保留-65535（乘法）和65535（per-tensor标量乘法）内部兼容模式，其他值按-1处理。内部兼容模式不构成公开功能承诺。</li><li>默认值为-1。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -161,6 +161,7 @@
   - 当`x1`为FLOAT16或FLOAT32时，`scales`和`zero_points`必须为FLOAT32。
   - 当`x1`为BFLOAT16时，`scales`和`zero_points`支持BFLOAT16或FLOAT32。
 - `zero_points`存在时，其数据类型必须与`scales`相同。
+- 内部`axis=65535`兼容模式接受单元素`scales`/`zero_points`，并兼容`gamma` shape但只读取首元素。
 
 ## 调用说明
 

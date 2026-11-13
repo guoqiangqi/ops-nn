@@ -20,6 +20,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "base/err_mgr.h"
+#include "../../../op_host/arch35/quantize_add_layer_norm_tiling_arch35.h"
 
 using namespace ut_util;
 using namespace std;
@@ -257,13 +258,14 @@ static void RunRegbaseTilingCase(gert::StorageShape& input_shape, gert::StorageS
                                  ge::DataType xDtype, ge::DataType scaleDtype, uint32_t expectedKey,
                                  uint32_t expectedBlockDim, gert::StorageShape* bias_shape = nullptr,
                                  int64_t dtype = static_cast<int64_t>(ge::DT_INT8), float epsilon = 1e-5F,
-                                 uint32_t vecRegWidth = 256, ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS)
+                                 uint32_t vecRegWidth = 256, ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS,
+                                 bool hasZeroPoints = true, bool additionalOutput = true)
 {
     gert::StorageShape& bias_ref = (bias_shape != nullptr) ? *bias_shape : gamma_shape;
+    gert::StorageShape* zero_point_shape = hasZeroPoints ? &quant_shape : nullptr;
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     std::map<std::string, std::string> npuarchs = {{"NpuArch", "3510"}};
     std::string compile_info_string = R"({
       "hardware_info": {
@@ -294,7 +296,7 @@ static void RunRegbaseTilingCase(gert::StorageShape& input_shape, gert::StorageS
                       .NodeIoNum(7, 2)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_shape, &input_shape, &gamma_shape, &gamma_shape, &bias_ref, &quant_shape,
-                                    &quant_shape})
+                                    zero_point_shape})
                       .OutputShapes(std::vector<gert::StorageShape*>{&out_shape, &out_shape})
                       .CompileInfo(&DUMMY_COMPILE_INFO)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -310,7 +312,7 @@ static void RunRegbaseTilingCase(gert::StorageShape& input_shape, gert::StorageS
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
                                   {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
                                   {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
-                                  {"additional_output", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                                  {"additional_output", Ops::NN::AnyValue::CreateFrom<bool>(additionalOutput)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -330,6 +332,18 @@ static void RunRegbaseTilingCase(gert::StorageShape& input_shape, gert::StorageS
     }
     ASSERT_EQ(tiling_context->GetTilingKey(), expectedKey);
     ASSERT_EQ(tiling_context->GetBlockDim(), expectedBlockDim);
+    auto* rawTilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_GE(rawTilingData->GetDataSize(), sizeof(QuantizeAddLayerNormRegbaseTilingData));
+    const auto* actualTiling = reinterpret_cast<const QuantizeAddLayerNormRegbaseTilingData*>(rawTilingData->GetData());
+    ASSERT_NE(actualTiling, nullptr);
+    const gert::Shape& inputStorageShape = input_shape.GetStorageShape();
+    ASSERT_GT(inputStorageShape.GetDimNum(), 0U);
+    EXPECT_EQ(actualTiling->cols, inputStorageShape.GetDim(inputStorageShape.GetDimNum() - 1));
+    EXPECT_GT(actualTiling->rowsPerCore, 0);
+    EXPECT_GT(actualTiling->colsPerLoop, 0);
+    EXPECT_FLOAT_EQ(actualTiling->eps, epsilon);
+    EXPECT_EQ(actualTiling->outputX, additionalOutput ? 1U : 0U);
 }
 
 // full_load + per_channel(div, axis=-1) + brc bias, fp16 -> key 6
@@ -435,6 +449,41 @@ TEST_F(QuantizeAddLayerNormRegbaseTiling, quantize_add_layer_norm_tiling_regbase
     gert::StorageShape gamma_shape = {{768}, {768}};
     gert::StorageShape out_shape = {{1, 1024, 768}, {1, 1024, 768}};
     RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -1, ge::DT_BF16, ge::DT_BF16, 6, 64);
+}
+
+TEST_F(QuantizeAddLayerNormRegbaseTiling, quantize_add_layer_norm_tiling_regbase_fullload_bf16_fp32_quant)
+{
+    gert::StorageShape input_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    gert::StorageShape gamma_shape = {{768}, {768}};
+    gert::StorageShape out_shape = input_shape;
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -1, ge::DT_BF16, ge::DT_FLOAT, 6, 64);
+}
+
+TEST_F(QuantizeAddLayerNormRegbaseTiling, quantize_add_layer_norm_tiling_regbase_leading_singleton_quant)
+{
+    gert::StorageShape input_shape = {{2, 3, 768}, {2, 3, 768}};
+    gert::StorageShape gamma_shape = {{768}, {768}};
+    gert::StorageShape quant_shape = {{1, 1, 768}, {1, 1, 768}};
+    gert::StorageShape out_shape = input_shape;
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, quant_shape, -1, ge::DT_FLOAT16, ge::DT_FLOAT, 6, 6);
+}
+
+TEST_F(QuantizeAddLayerNormRegbaseTiling, quantize_add_layer_norm_tiling_regbase_without_zero_points)
+{
+    gert::StorageShape input_shape = {{2, 768}, {2, 768}};
+    gert::StorageShape gamma_shape = {{768}, {768}};
+    gert::StorageShape out_shape = input_shape;
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -1, ge::DT_FLOAT16, ge::DT_FLOAT, 6, 2,
+                         nullptr, static_cast<int64_t>(ge::DT_INT8), 1e-5F, 256, ge::GRAPH_SUCCESS, false);
+}
+
+TEST_F(QuantizeAddLayerNormRegbaseTiling, quantize_add_layer_norm_tiling_regbase_without_additional_output)
+{
+    gert::StorageShape input_shape = {{2, 768}, {2, 768}};
+    gert::StorageShape gamma_shape = {{768}, {768}};
+    gert::StorageShape out_shape = input_shape;
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -1, ge::DT_FLOAT16, ge::DT_FLOAT, 6, 2,
+                         nullptr, static_cast<int64_t>(ge::DT_INT8), 1e-5F, 256, ge::GRAPH_SUCCESS, true, false);
 }
 
 // full_load + per_channel(div) + brc bias, fp32 x with fp32 scales -> key 6
@@ -585,6 +634,9 @@ static ge::graphStatus RunQalnTilingErrCase(ge::DataType xDtype, float eps, uint
 
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    if (param == nullptr || workspace_size_holder == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
@@ -613,6 +665,9 @@ static ge::graphStatus RunQalnTilingErrCase(ge::DataType xDtype, float eps, uint
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    if (tiling_context == nullptr || tiling_context->GetPlatformInfo() == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");

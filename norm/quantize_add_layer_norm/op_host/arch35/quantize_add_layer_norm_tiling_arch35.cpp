@@ -52,7 +52,6 @@ constexpr size_t DEFAULT_WORKSPACE_SIZE = 32;
 // axis magic numbers (same as 910b tiling)
 constexpr int64_t AXIS_VALUE_FOR_PER_TENSOR = 65535;
 constexpr int64_t AXIS_VALUE_FOR_MUL_DIV_MODE = -65535;
-constexpr int64_t AXIS_VALUE_FOR_PER_CHANNEL = -1;
 
 static int64_t inline FindFloorPowerTwo(int64_t num)
 {
@@ -323,7 +322,7 @@ bool QuantizeAddLayerNormRegbaseTiling::GetShapeInfo()
     // weights = gamma + beta + (bias if 1D)
     this->weightTensorNums_ = BASE_WEIGHT_TENSOR_COUNT;
     size_t biasDimNum = biasShape.GetDimNum();
-    this->biasType_ = (biasDimNum == gammaDimNum) ? BiasType::BROADCAST_BIAS : BiasType::ELEWISE_BIAS;
+    this->biasType_ = (biasDimNum == gammaDimNum) ? BiasType::BROADCAST_BIAS : BiasType::ELEMENTWISE_BIAS;
     this->weightTensorNums_ += (biasDimNum == 1) ? 1 : 0;
 
     int64_t numRow = 1;
@@ -394,7 +393,7 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckStcQuantFullLoadTiling()
     // Inputs are x1/x2; outputs are y/x.
     int64_t inOutCols = (this->dtSizeX1_ * RESIDUAL_INPUT_COUNT + sizeof(int8_t) + this->dtSizeX1_) * this->bufferNum_ *
                         this->colsAligned_;
-    inOutCols += (this->biasType_ == BiasType::ELEWISE_BIAS) ?
+    inOutCols += (this->biasType_ == BiasType::ELEMENTWISE_BIAS) ?
                      (this->dtSizeX1_ * 1 * this->bufferNum_ * this->colsAligned_) :
                      0;
     int64_t tmpBufsCols = sizeof(float) * this->colsAligned_ + sizeof(float) * 1 + sizeof(float) * 1;
@@ -421,7 +420,7 @@ bool QuantizeAddLayerNormRegbaseTiling::CheckStcQuantWelfordTiling()
     // Inputs are x1/x2; outputs are y/x.
     int64_t elewiseSliceNums = this->bufferNum_ * this->dtSizeX1_ * (RESIDUAL_INPUT_COUNT + 1) +
                                this->bufferNum_ * sizeof(int8_t);
-    elewiseSliceNums += (this->biasType_ == BiasType::ELEWISE_BIAS) ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
+    elewiseSliceNums += (this->biasType_ == BiasType::ELEMENTWISE_BIAS) ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
     // Temporary buffers hold mean, variance, and binary reduction data.
     int64_t tmpSliceNums = sizeof(float) * (MEAN_VAR_BUFFER_COUNT + 1);
 
