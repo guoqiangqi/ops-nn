@@ -21,9 +21,12 @@
 #include "norm/layer_norm/op_host/arch35/layer_norm_tiling_arch35.h"
 
 namespace {
+// Expected parameter mode values in serialized transpose tiling data.
+constexpr uint32_t TRANSPOSE_PARAM_SAME = 0;
+constexpr uint32_t TRANSPOSE_PARAM_BRC_P = 1;
+constexpr uint32_t TRANSPOSE_PARAM_TILE_PARAMS = 2;
 constexpr uint32_t CORE_COUNT = 56;
 constexpr uint64_t UB_BYTES = 253952;
-using LayerNormV3::TransposeParamMode;
 struct TransposeData {
     uint64_t a;
     uint64_t aBlockFactor;
@@ -149,7 +152,7 @@ TEST_F(LayerNormV3Tiling, TransposeAllDtypesAtBoundary)
             auto result = RunTiling(op, {505, 16}, -1, -1, type.x, type.params);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
             EXPECT_EQ(result.key, type.key);
-            EXPECT_EQ(result.transpose.paramMode, static_cast<uint32_t>(TransposeParamMode::SAME));
+            EXPECT_EQ(result.transpose.paramMode, TRANSPOSE_PARAM_SAME);
             EXPECT_GT(result.blocks, 0U);
             EXPECT_LE(result.blocks, CORE_COUNT);
         }
@@ -200,34 +203,29 @@ TEST_F(LayerNormV3Tiling, DifferentParameterAxesUseTransposeModes)
             auto result = RunTiling(op, {7, 2, 3}, axes.first, axes.second);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
             EXPECT_EQ(result.key, 1000U);
-            const auto mode = axes.first < axes.second ? TransposeParamMode::BRC_P : TransposeParamMode::FULL_PARAMS;
-            EXPECT_EQ(result.transpose.paramMode, static_cast<uint32_t>(mode));
+            const auto mode = axes.first < axes.second ? TRANSPOSE_PARAM_BRC_P : TRANSPOSE_PARAM_TILE_PARAMS;
+            EXPECT_EQ(result.transpose.paramMode, mode);
             EXPECT_EQ(result.transpose.paramR, 3U);
         }
     }
 }
 
-TEST_F(LayerNormV3Tiling, FullParameterBoundaryAndBudget)
+TEST_F(LayerNormV3Tiling, TiledParametersUseAvailableBudget)
 {
     for (const char* op : TestOperators()) {
-        for (int64_t b : {512, 513}) {
+        for (int64_t b : {512, 513, 8193}) {
             const auto result = RunTiling(op, {113, b, 16}, 2, 1);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
             ASSERT_EQ(result.key, 1000U);
             const auto& td = result.transpose;
-            const auto mode = b == 512 ? TransposeParamMode::FULL_PARAMS : TransposeParamMode::TILE_PARAMS;
-            EXPECT_EQ(td.paramMode, static_cast<uint32_t>(mode));
+            EXPECT_EQ(td.paramMode, TRANSPOSE_PARAM_TILE_PARAMS);
             EXPECT_EQ(td.paramRows, static_cast<uint64_t>(b));
-            const uint64_t paramSlots = b == 512 ? 1 : 2;
+            EXPECT_EQ(td.tileA, 384U);
+            EXPECT_EQ(td.paramStride, td.tileA);
+            EXPECT_EQ(td.paramAlign, td.r * td.tileA);
             const uint64_t baseBytes = td.tileA * (2 * (td.r + td.rAlign) * sizeof(float) + td.rAlign * sizeof(float) +
                                                    4 * sizeof(float));
-            EXPECT_LE(baseBytes + 2 * paramSlots * td.paramAlign * sizeof(float), UB_BYTES);
-            if (b == 512) {
-                EXPECT_GE(td.paramStride, td.paramRows + 64 - 1);
-            } else {
-                EXPECT_LE(td.tileA, td.paramRows);
-                EXPECT_EQ(td.paramStride, td.tileA);
-            }
+            EXPECT_LE(baseBytes + 4 * td.paramAlign * sizeof(float), UB_BYTES);
         }
     }
 }
@@ -236,17 +234,29 @@ TEST_F(LayerNormV3Tiling, ParameterModesCoverAllDtypes)
 {
     for (const char* op : TestOperators()) {
         for (const auto& type : TYPES) {
-            for (int64_t b : {3, 8193}) {
-                const auto result = RunTiling(op, {17, b, 3}, 2, 1, type.x, type.params);
+            for (int64_t b : {2, 3, 63, 64, 65, 8193}) {
+                const auto result = RunTiling(op, {113, b, 3}, 2, 1, type.x, type.params);
                 ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-                EXPECT_EQ(result.key, type.key);
-                const auto mode = b == 3 ? TransposeParamMode::FULL_PARAMS : TransposeParamMode::TILE_PARAMS;
-                EXPECT_EQ(result.transpose.paramMode, static_cast<uint32_t>(mode));
-                if (b == 3) {
-                    const uint32_t loadLen = type.params == ge::DT_FLOAT ? 64 : 128;
-                    EXPECT_GE(result.transpose.paramStride, b + loadLen - 1);
+                ASSERT_EQ(result.key, type.key);
+                const auto& td = result.transpose;
+                EXPECT_EQ(td.paramMode, TRANSPOSE_PARAM_TILE_PARAMS);
+                EXPECT_EQ(td.paramRows, static_cast<uint64_t>(b));
+                EXPECT_GT(td.tileA, 0U);
+                EXPECT_EQ(td.tileA % 64, 0U);
+                EXPECT_EQ(td.paramStride, td.tileA);
+                EXPECT_EQ(td.paramAlign, td.r * td.tileA);
+                if (b < 64) {
+                    EXPECT_GT(td.tileA, td.paramRows);
                 }
+                const uint64_t xBytes = type.x == ge::DT_FLOAT ? 4 : 2;
+                const uint64_t paramBytes = type.params == ge::DT_FLOAT ? 4 : 2;
+                const uint64_t baseBytes = td.tileA * (2 * (td.r * 4 + td.rAlign * xBytes) + td.rAlign * 4 + 16);
+                EXPECT_LE(baseBytes + 4 * td.paramAlign * paramBytes, UB_BYTES);
             }
+            const auto broadcast = RunTiling(op, {113, 2, 3}, 1, 2, type.x, type.params);
+            ASSERT_EQ(broadcast.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(broadcast.key, type.key);
+            EXPECT_EQ(broadcast.transpose.paramMode, TRANSPOSE_PARAM_BRC_P);
         }
     }
 }
@@ -257,7 +267,7 @@ TEST_F(LayerNormV3Tiling, ROneWithRowParametersUsesTranspose)
         const auto result = RunTiling(op, {7, 3, 1}, 2, 1);
         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(result.key, 1000U);
-        EXPECT_EQ(result.transpose.paramMode, static_cast<uint32_t>(TransposeParamMode::FULL_PARAMS));
+        EXPECT_EQ(result.transpose.paramMode, TRANSPOSE_PARAM_TILE_PARAMS);
     }
 }
 
@@ -267,7 +277,7 @@ TEST_F(LayerNormV3Tiling, UnitDimensionsKeepSameParameterMode)
         const auto result = RunTiling(op, {17, 1, 3}, 2, 1);
         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(result.key, 1000U);
-        EXPECT_EQ(result.transpose.paramMode, static_cast<uint32_t>(TransposeParamMode::SAME));
+        EXPECT_EQ(result.transpose.paramMode, TRANSPOSE_PARAM_SAME);
     }
 }
 

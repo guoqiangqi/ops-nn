@@ -12,10 +12,14 @@
 #define LAYER_NORM_V3_REGBASE_TRANSPOSE_H
 
 #include "layer_norm_v3_common.h"
-#include "layer_norm_v3_transpose_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace LayerNormV3 {
+// Keep parameter mode values in sync with the transpose host tiling.
+constexpr uint32_t TRANSPOSE_PARAM_SAME = 0;
+constexpr uint32_t TRANSPOSE_PARAM_BRC_P = 1;
+constexpr uint32_t TRANSPOSE_PARAM_TILE_PARAMS = 2;
+
 using AscendC::Reg::Div;
 using AscendC::Reg::Duplicate;
 using AscendC::Reg::LoadAlign;
@@ -31,13 +35,30 @@ using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
-template <typename T, typename U, typename M, bool IsOutRstd, TransposeParamMode PARAM_MODE>
+// Gather uses element indices and a 32B-aligned base; count is at most VL_B32.
+template <typename T>
+__aicore__ inline void GatherRegForDtype(__ubuf__ T* src, RegTensor<float>& dst, RegTensor<uint32_t>& index,
+                                         MaskReg& mask, uint32_t count)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        AscendC::Reg::Gather(dst, src, index, mask);
+    } else {
+        RegTensor<uint16_t> indexB16;
+        RegTensor<T> packed, unpacked;
+        MaskReg loadMask = UpdateMask<T>(count);
+        AscendC::Reg::Pack(indexB16, index);
+        AscendC::Reg::Gather(packed, src, indexB16, loadMask);
+        AscendC::Reg::UnPack((RegTensor<uint32_t>&)unpacked, (RegTensor<uint16_t>&)packed);
+        AscendC::Reg::Cast<float, T, castTraitB162B32>(dst, unpacked, mask);
+    }
+}
+
+template <typename T, typename U, typename M, bool IsOutRstd, uint32_t PARAM_MODE>
 class LayerNormV3RegbaseTranspose {
     static constexpr uint32_t TRANSPOSE_SIZE = NCHW_CONV_ADDR_LIST_SIZE;
     static constexpr uint32_t B16_PER_B32 = sizeof(float) / sizeof(uint16_t);
     static constexpr uint32_t B32_TRANSPOSE_COLS = TRANSPOSE_SIZE / B16_PER_B32;
-    static constexpr uint32_t PARAM_BUFFER_COUNT = PARAM_MODE == TransposeParamMode::TILE_PARAMS ? DOUBLE_BUFFER : 1;
-    static constexpr uint32_t PERIODIC_COPY_DIMS = 3;
+    static constexpr uint32_t PARAM_BUFFER_COUNT = PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS ? DOUBLE_BUFFER : 1;
 
 public:
     __aicore__ inline LayerNormV3RegbaseTranspose(const LayerNormV3TilingDataRegBaseTranspose* tiling, TPipe* pipe)
@@ -83,31 +104,27 @@ public:
         const uint64_t tileCount = (rows + tileA_ - 1) / tileA_;
         const uint32_t tailA = rows - (tileCount - 1) * tileA_;
         NdDmaDci();
-        if constexpr (PARAM_MODE != TransposeParamMode::TILE_PARAMS) {
+        if constexpr (PARAM_MODE != TRANSPOSE_PARAM_TILE_PARAMS) {
             CopyInParams(0, 0);
             paramsLocal_ = paramsQueue_.template DeQue<U>();
         }
         for (uint64_t idx = 0; idx < tileCount; ++idx) {
             const uint64_t row = begin + idx * tileA_;
             const uint32_t curA = idx + 1 == tileCount ? tailA : tileA_;
-            if constexpr (PARAM_MODE == TransposeParamMode::TILE_PARAMS) {
+            if constexpr (PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS) {
                 CopyInParams(row, curA);
                 paramsLocal_ = paramsQueue_.template DeQue<U>();
             }
             CopyInX(row, curA);
             ComputeMeanRstd(curA);
-            uint32_t paramStart = 0;
-            if constexpr (PARAM_MODE == TransposeParamMode::FULL_PARAMS) {
-                paramStart = static_cast<int64_t>(row) % static_cast<int64_t>(td_->paramRows);
-            }
-            ComputeOutput(paramStart, curA);
-            if constexpr (PARAM_MODE == TransposeParamMode::TILE_PARAMS) {
+            ComputeOutput(curA);
+            if constexpr (PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS) {
                 paramsQueue_.FreeTensor(paramsLocal_);
             }
             CopyOutY(row, curA);
             CopyOutMeanLastout(row, curA);
         }
-        if constexpr (PARAM_MODE != TransposeParamMode::TILE_PARAMS) {
+        if constexpr (PARAM_MODE != TRANSPOSE_PARAM_TILE_PARAMS) {
             paramsQueue_.FreeTensor(paramsLocal_);
         }
     }
@@ -116,12 +133,12 @@ private:
     __aicore__ inline void CopyInParams(uint64_t row, uint32_t curA)
     {
         LocalTensor<U> params = paramsQueue_.template AllocTensor<U>();
-        if constexpr (PARAM_MODE == TransposeParamMode::SAME) {
+        if constexpr (PARAM_MODE == TRANSPOSE_PARAM_SAME) {
             DataCopyExtParams copy{1, static_cast<uint32_t>(r_ * sizeof(U)), 0, 0, 0};
             DataCopyPadExtParams<U> pad{false, 0, 0, 0};
             DataCopyPad(params, gammaGm_, copy, pad);
             DataCopyPad(params[paramAlign_], betaGm_, copy, pad);
-        } else if constexpr (PARAM_MODE == TransposeParamMode::BRC_P) {
+        } else if constexpr (PARAM_MODE == TRANSPOSE_PARAM_BRC_P) {
             static constexpr NdDmaConfig config = {false};
             NdDmaLoopInfo<NUM_TWO> loop;
             loop.loopSrcStride[0] = 1;
@@ -133,57 +150,50 @@ private:
             NdDmaParams<U, NUM_TWO> copy{loop, 0};
             DataCopy<U, NUM_TWO, config>(params, gammaGm_, copy);
             DataCopy<U, NUM_TWO, config>(params[paramAlign_], betaGm_, copy);
-        } else if constexpr (PARAM_MODE == TransposeParamMode::FULL_PARAMS) {
-            CopyFullParams(params);
         } else {
             const int64_t startB = static_cast<int64_t>(row) % static_cast<int64_t>(td_->paramRows);
             const uint32_t first = td_->paramRows - startB < curA ? td_->paramRows - startB : curA;
-            CopyParamRows(params, startB, 0, first);
-            if (first < curA) {
-                CopyParamRows(params, 0, first, curA - first);
+            if (first == curA) {
+                // A single continuous AR segment needs no NdDma layout conversion.
+                DataCopyExtParams copy{1, static_cast<uint32_t>(curA * r_ * sizeof(U)), 0, 0, 0};
+                DataCopyPadExtParams<U> pad{false, 0, 0, 0};
+                const int64_t offset = startB * r_;
+                DataCopyPad(params, gammaGm_[offset], copy, pad);
+                DataCopyPad(params[paramAlign_], betaGm_[offset], copy, pad);
+            } else {
+                // NdDma preserves compact AR at unaligned period boundaries without padding.
+                CopyParamRows(params, startB, 0, first);
+                const uint32_t periods = (curA - first) / td_->paramRows;
+                uint32_t copied = first;
+                if (periods != 0) {
+                    CopyParamRows(params, 0, copied, td_->paramRows, periods);
+                    copied += periods * td_->paramRows;
+                }
+                if (copied < curA) {
+                    CopyParamRows(params, 0, copied, curA - copied);
+                }
             }
         }
         paramsQueue_.EnQue(params);
     }
 
-    __aicore__ inline void CopyParamRows(const LocalTensor<U>& params, int64_t srcRow, uint32_t dstRow, uint32_t count)
+    __aicore__ inline void CopyParamRows(const LocalTensor<U>& params, int64_t srcRow, uint32_t dstRow,
+                                        uint32_t count, uint32_t periods = 1)
     {
         static constexpr NdDmaConfig config = {false};
+        const uint32_t elements = count * r_;
         NdDmaLoopInfo<NUM_TWO> loop;
         loop.loopSrcStride[0] = 1;
-        loop.loopSrcStride[1] = r_;
-        loop.loopDstStride[0] = td_->paramStride;
-        loop.loopDstStride[1] = 1;
-        loop.loopSize[0] = r_;
-        loop.loopSize[1] = count;
+        loop.loopSrcStride[1] = 0;
+        loop.loopDstStride[0] = 1;
+        loop.loopDstStride[1] = elements;
+        loop.loopSize[0] = elements;
+        loop.loopSize[1] = periods;
         NdDmaParams<U, NUM_TWO> copy{loop, 0};
         const int64_t offset = srcRow * r_;
-        DataCopy<U, NUM_TWO, config>(params[dstRow], gammaGm_[offset], copy);
-        DataCopy<U, NUM_TWO, config>(params[paramAlign_ + dstRow], betaGm_[offset], copy);
-    }
-
-    __aicore__ inline void CopyFullParams(const LocalTensor<U>& params)
-    {
-        static constexpr NdDmaConfig config = {false};
-        const uint32_t b = td_->paramRows;
-        const uint32_t periods = td_->paramStride / b;
-        NdDmaLoopInfo<PERIODIC_COPY_DIMS> loop;
-        loop.loopSrcStride[0] = 1;
-        loop.loopSrcStride[1] = r_;
-        loop.loopSrcStride[2] = 0;
-        loop.loopDstStride[0] = td_->paramStride;
-        loop.loopDstStride[1] = 1;
-        loop.loopDstStride[2] = b;
-        loop.loopSize[0] = r_;
-        loop.loopSize[1] = b;
-        loop.loopSize[2] = periods;
-        NdDmaParams<U, PERIODIC_COPY_DIMS> copy{loop, 0};
-        DataCopy<U, PERIODIC_COPY_DIMS, config>(params, gammaGm_, copy);
-        DataCopy<U, PERIODIC_COPY_DIMS, config>(params[paramAlign_], betaGm_, copy);
-        const uint32_t remainder = td_->paramStride % b;
-        if (remainder != 0) {
-            CopyParamRows(params, 0, periods * b, remainder);
-        }
+        const uint32_t dstOffset = dstRow * r_;
+        DataCopy<U, NUM_TWO, config>(params[dstOffset], gammaGm_[offset], copy);
+        DataCopy<U, NUM_TWO, config>(params[paramAlign_ + dstOffset], betaGm_[offset], copy);
     }
 
     __aicore__ inline void CopyInX(uint64_t row, uint32_t curA)
@@ -215,14 +225,10 @@ private:
         CalculateMeanRstd(xLocal_, meanLocal_, lastoutLocal_, curA);
     }
 
-    __aicore__ inline void ComputeOutput(uint32_t paramStart, uint32_t curA)
+    __aicore__ inline void ComputeOutput(uint32_t curA)
     {
         LocalTensor<T> tempY = tempBuf_.Get<T>();
-        uint32_t paramStep = 0;
-        if constexpr (PARAM_MODE == TransposeParamMode::FULL_PARAMS) {
-            paramStep = VL_B32 % static_cast<uint32_t>(td_->paramRows);
-        }
-        Normalize(tempY, lastoutLocal_, paramStart, paramStep, curA);
+        Normalize(tempY, lastoutLocal_, curA);
         xQueue_.FreeTensor(xLocal_);
         CastOutput(meanLocal_, curA);
         CastOutput(lastoutLocal_, curA);
@@ -317,8 +323,7 @@ private:
         }
     }
 
-    __aicore__ inline void Normalize(const LocalTensor<T>& y, const LocalTensor<float>& lastout, uint32_t paramStart,
-                                     uint32_t paramStep, uint32_t curA)
+    __aicore__ inline void Normalize(const LocalTensor<T>& y, const LocalTensor<float>& lastout, uint32_t curA)
     {
         __ubuf__ float* xSubMeanAddr = (__ubuf__ float*)xLocal_.GetPhyAddr();
         __ubuf__ float* lastoutAddr = (__ubuf__ float*)lastout.GetPhyAddr();
@@ -329,17 +334,17 @@ private:
         const uint16_t rLoops = r_;
         const uint16_t aLoops = (curA + VL_B32 - 1) / VL_B32;
         const float epsilon = td_->epsilon;
-        const uint32_t paramStride = td_->paramStride;
-        uint32_t paramRows = 1;
-        if constexpr (PARAM_MODE == TransposeParamMode::FULL_PARAMS) {
-            paramRows = td_->paramRows;
-        }
         uint32_t maskCount = curA;
         __VEC_SCOPE__
         {
             RegTensor<float> xSubMeanReg, yReg, varianceReg, rstdReg, gammaReg, betaReg;
+            RegTensor<uint32_t> paramRowOffsets, paramIndex;
             MaskReg mask;
-            uint32_t paramOffset = paramStart;
+            if constexpr (PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS) {
+                AscendC::Reg::Arange((RegTensor<int32_t>&)paramRowOffsets, 0);
+                MaskReg all = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::Muls(paramRowOffsets, paramRowOffsets, static_cast<uint32_t>(rLoops), all);
+            }
             for (uint16_t a = 0; a < aLoops; ++a) {
                 mask = UpdateMask<float>(maskCount);
                 const uint32_t aOffset = a * VL_B32;
@@ -353,24 +358,19 @@ private:
                     const uint32_t index = r * stride + aOffset;
                     LoadAlign(xSubMeanReg, xSubMeanAddr + index);
                     Mul(yReg, xSubMeanReg, rstdReg, mask);
-                    if constexpr (PARAM_MODE == TransposeParamMode::FULL_PARAMS) {
-                        NormCommon::LoadTensorUnAlignForDtypeT<U>(gamma + r * paramStride + paramOffset, gammaReg, mask,
-                                                                  VL_B32);
-                        NormCommon::LoadTensorUnAlignForDtypeT<U>(beta + r * paramStride + paramOffset, betaReg, mask,
-                                                                  VL_B32);
-                    } else if constexpr (PARAM_MODE == TransposeParamMode::TILE_PARAMS) {
-                        LoadRegForDtype<U>(gamma, gammaReg, mask, index);
-                        LoadRegForDtype<U>(beta, betaReg, mask, index);
+                    if constexpr (PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS) {
+                        // Batch bases stay 32B aligned; column offsets belong in the element indices.
+                        const uint32_t paramBase = aOffset * rLoops;
+                        AscendC::Reg::Adds(paramIndex, paramRowOffsets, static_cast<uint32_t>(r), mask);
+                        const uint32_t active = curA - aOffset < VL_B32 ? curA - aOffset : VL_B32;
+                        GatherRegForDtype(gamma + paramBase, gammaReg, paramIndex, mask, active);
+                        GatherRegForDtype(beta + paramBase, betaReg, paramIndex, mask, active);
                     } else {
                         LoadRegForDtype<U, LoadDist::DIST_BRC_B32, LoadDist::DIST_BRC_B16>(gamma, gammaReg, mask, r);
                         LoadRegForDtype<U, LoadDist::DIST_BRC_B32, LoadDist::DIST_BRC_B16>(beta, betaReg, mask, r);
                     }
                     MulDstAdd(yReg, gammaReg, betaReg, mask);
                     StoreRegForDtype<T>(yAddr, yReg, mask, index);
-                }
-                if constexpr (PARAM_MODE == TransposeParamMode::FULL_PARAMS) {
-                    paramOffset += paramStep;
-                    paramOffset -= static_cast<uint32_t>(paramOffset >= paramRows) * paramRows;
                 }
             }
         }
