@@ -65,7 +65,6 @@ protected:
     ge::graphStatus GetShapeAttrsInfoInner();
     ge::graphStatus CheckAndGetXAndAttrs();
     ge::graphStatus CheckY() const;
-    ge::graphStatus CheckYContiguous(const gert::StorageShape& shapeY) const;
     ge::graphStatus CountMaxPair();
 
 private:
