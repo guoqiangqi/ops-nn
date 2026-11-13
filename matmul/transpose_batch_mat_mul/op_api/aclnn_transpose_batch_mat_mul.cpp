@@ -173,14 +173,15 @@ namespace {
 static bool CheckPermLimit(const aclIntArray* perm_x1, const aclIntArray* perm_x2, const aclIntArray* perm_y)
 {
     auto x1_support_transpose = ((*perm_x1)[0] == 1 && (*perm_x1)[1] == 0 && (*perm_x1)[2] == 2) ||
-                                ((*perm_x1)[0] == 0 && (*perm_x1)[1] == 1 && (*perm_x1)[2] == 2);
+                                ((*perm_x1)[0] == 0 && (*perm_x1)[1] == 1 && (*perm_x1)[2] == 2) ||
+                                ((*perm_x1)[0] == 0 && (*perm_x1)[1] == 2 && (*perm_x1)[2] == 1);
     auto x2_support_transpose = ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 1 && (*perm_x2)[2] == 2) ||
                                 ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 2 && (*perm_x2)[2] == 1);
     auto x2_kbn_support = ((*perm_x2)[0] == 1 && (*perm_x2)[1] == 0 && (*perm_x2)[2] == 2);
     auto y_support_transpose = ((*perm_y)[0] == 1 && (*perm_y)[1] == 0 && (*perm_y)[2] == 2) ||
                                ((*perm_y)[0] == 0 && (*perm_y)[1] == 1 && (*perm_y)[2] == 2);
     if (!x1_support_transpose) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 should be [0, 1, 2] or [1, 0, 2].");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 should be [0, 1, 2], [1, 0, 2] or [0, 2, 1].");
         return false;
     }
     if (!x2_support_transpose && !x2_kbn_support) {
@@ -306,13 +307,18 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
     const bool is3510Series = IsNpuArch3510Series();
     const bool isBatchFirstY = ((*perm_y)[0] == 0 && (*perm_y)[1] == 1 && (*perm_y)[2] == 2);
     const bool isKbnX2 = ((*perm_x2)[0] == 1 && (*perm_x2)[1] == 0 && (*perm_x2)[2] == 2);
+    const bool isTransposedA = ((*perm_x1)[0] == 0 && (*perm_x1)[1] == 2 && (*perm_x1)[2] == 1);
+    if ((isKbnX2 || isTransposedA) && npuArch != NpuArch::DAV_3510) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kbn input and transposed A are only supported on DAV_3510.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (bias != nullptr && npuArch != NpuArch::DAV_3510) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias is only supported on DAV_3510.");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (!is3510Series && (isBatchFirstY || isKbnX2)) {
+    if (!is3510Series && isBatchFirstY) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "bmn output and kbn input are only supported on 3510 series npu arch, "
+                "bmn output is only supported on 3510 series npu arch, "
                 "current arch is [%d].",
                 static_cast<int>(npuArch));
         return ACLNN_ERR_PARAM_INVALID;
@@ -327,6 +333,10 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
     // bmn输出(perm_y=[0,1,2])与scale/batchSplitFactor互斥
     if (isBatchFirstY && (scale != nullptr || batch_split_factor != 1)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y [0, 1, 2] is exclusive with scale or batchSplitFactor.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (isTransposedA && !isBatchFirstY) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "transposed A requires bmn output.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     // KBN 输入只接入 ND/BMN 的 MatMul kernel。
@@ -391,7 +401,11 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x1 preprocess failed, reformat return nullptr."),
              return nullptr);
 
-    auto contiguousX2 = l0op::Contiguous(x2, executor);
+    // NBK视图直接传给tiling，其他输入沿用原转连续流程。
+    bool needSwapX2 = false;
+    const bool keepX2View = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && (*perm_y)[0] == 0 &&
+                            (*perm_x2)[1] == 2 && Ops::NN::IsTransposeNonContiguous(x2, needSwapX2) && !needSwapX2;
+    auto contiguousX2 = keepX2View ? x2 : l0op::Contiguous(x2, executor);
     OP_CHECK(contiguousX2 != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x2 preprocess failed, contiguous return nullptr."),
              return nullptr);

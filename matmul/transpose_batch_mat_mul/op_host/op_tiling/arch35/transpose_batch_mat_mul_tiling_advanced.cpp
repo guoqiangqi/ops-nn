@@ -299,9 +299,9 @@ static ge::graphStatus TBMMCheckLayout(gert::TilingContext* context, const char*
     if (permX1[M_IDX] != KA_IDX || permX1[KA_IDX] != M_IDX) {
         return ge::GRAPH_SUCCESS;
     }
-    // A内轴转置只由B单非连续路由使用，kernel组合仅注册ND/bmn/不分batch。
-    if (!isDav3510 || !isBatchFirstY || isNzWeight) {
-        OP_LOGE(opName, "Transposed A requires DAV_3510, ND, bmn output, and no scale or batch split.");
+    // A内轴转置使用BMN浮点模板，支持ND和原合法WeightNz输入。
+    if (!isDav3510 || !isBatchFirstY) {
+        OP_LOGE(opName, "Transposed A requires DAV_3510, bmn output, and no scale or batch split.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

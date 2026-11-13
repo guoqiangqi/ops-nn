@@ -12,7 +12,7 @@
  * \file transpose_batch_mat_mul_iterbatch_kernel.h
  * \brief TBMM TensorAPI(Blaze) iterbatch wrapper, 对应batch_mat_mul_v3_iterbatch.h:
  *        等batch场景L1装载iterBatchL1个batch + L0按iterBatchL0分批mmad,
- *        支持x1 mbk非连续(PERM_X1=[1,0,2]) / x2 nbk非连续视图 / bmn输出(permY=[0,1,2])
+ *        支持x1 mbk非连续(PERM_X1=[1,0,2]) / x2 nbk/kbn非连续视图 / bmn输出(permY=[0,1,2])
  */
 
 #ifndef TRANSPOSE_BATCH_MAT_MUL_ITERBATCH_KERNEL_H

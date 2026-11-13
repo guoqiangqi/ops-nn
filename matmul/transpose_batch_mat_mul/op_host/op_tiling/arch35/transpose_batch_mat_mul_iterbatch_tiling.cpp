@@ -29,14 +29,13 @@ MM_REGISTER_TILING_TEMPLATE(TransposeBatchMatMul, TransposeBatchMatMulIterBatchT
 bool TransposeBatchMatMulIterBatchTiling::IsCapable()
 {
     // 等 batch、共享列 bias、无 scale 和 A/Y 的 ND 格式已由公共校验保证。
+    if (args_.cType == ge::DT_INT8) {
+        return false;
+    }
     const auto* permY = static_cast<const int64_t*>(
         context_->GetAttrs()->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetData());
     if (permY[BATCH_IDX] != 0L || permY[M_IDX] != 1L || permY[N_IDX] != 2L) {
         OP_LOGD(args_.opName, "IterBatch only supports permY=[0,1,2] bmn output.");
-        return false;
-    }
-    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGD(args_.opName, "[iterbatch] The NZ format is not supported in this strategy.");
         return false;
     }
     if (batchInfo_->batchC <= compileInfo_.aicNum) {
