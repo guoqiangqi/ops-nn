@@ -220,20 +220,30 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
                                                   "dynamic quantization must output yScale");
             return ACLNN_ERR_PARAM_INVALID;
         }
-    } else if (yScaleOutOptional->GetDataType() != DataType::DT_FLOAT ||
-               yScaleOutOptional->GetViewShape().GetDimNum() != 1 ||
-               yScaleOutOptional->GetViewShape().GetDim(0) != groups) {
-        // 静态模式容许传入 yScale，但不会写入；仅校验已传入张量的形状和类型。
+    } else if (isDynamic) {
+        // 动态模式：yScale 必须为 FLOAT [num_groups] 且连续（框架 ViewCopy 不支持非连续输出视图，
+        // 回写会静默丢失，此处显式拒绝并给出可操作信息）。
+        if (yScaleOutOptional->GetDataType() != DataType::DT_FLOAT ||
+            yScaleOutOptional->GetViewShape().GetDimNum() != 1 ||
+            yScaleOutOptional->GetViewShape().GetDim(0) != groups) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale",
+                                                  op::ToString(yScaleOutOptional->GetViewShape()).GetString(),
+                                                  "yScale must be FLOAT [num_groups]");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (!IsContiguous(yScaleOutOptional)) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale", "non-contiguous view",
+                                                  "yScale must be contiguous; non-contiguous output views are not "
+                                                  "supported by the framework copy-back path");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    } else {
+        // 静态模式：y_scale 不输出，非空一律拒绝（不写值的「容忍」会造成三处 shape 契约互斥：
+        // 本层按 [num_groups] 校验、InferShape 推导 [0]、tiling 要求 dim0==0，任何非空 shape
+        // 都会在某一层失败）。与 tiling/InferShape 统一为「静态只接受 nullptr」。
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale",
-                                              op::ToString(yScaleOutOptional->GetViewShape()).GetString(),
-                                              "yScale must be FLOAT [num_groups]");
-        return ACLNN_ERR_PARAM_INVALID;
-    } else if (!IsContiguous(yScaleOutOptional)) {
-        // 动态模式的 y_scale 需要连续：框架 ViewCopy 不支持非连续输出视图，回写会静默丢失
-        // （P1 修复后回写目标已改为调用方张量，此处显式拒绝并给出可操作信息）。
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale", "non-contiguous view",
-                                              "yScale must be contiguous; non-contiguous output views are not "
-                                              "supported by the framework copy-back path");
+                                              yScaleOutOptional == nullptr ? "nullptr" : "non-null tensor",
+                                              "static quantization does not output yScale; pass nullptr");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
