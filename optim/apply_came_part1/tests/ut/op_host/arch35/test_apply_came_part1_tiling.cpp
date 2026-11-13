@@ -120,14 +120,14 @@ TEST(ApplyCamePart1Tiling, UbPlannerSelectsTileAndBoundsLiveBuffers)
 
 TEST(ApplyCamePart1Tiling, Width2DirectRUsesOneSharedBoundary)
 {
-    EXPECT_EQ(ApplyCamePart1Width2MaxChunkRows(64), 2048);
-    EXPECT_EQ(ApplyCamePart1Width2MaxChunkRows(128), 8192);
-    EXPECT_FALSE(ApplyCamePart1UseDirectWidth2R(2047, 2, 1, 64));
-    EXPECT_TRUE(ApplyCamePart1UseDirectWidth2R(2048, 2, 1, 64));
-    EXPECT_FALSE(ApplyCamePart1UseDirectWidth2R(8191, 2, 1, 128));
-    EXPECT_TRUE(ApplyCamePart1UseDirectWidth2R(8192, 2, 1, 128));
-    EXPECT_FALSE(ApplyCamePart1UseDirectWidth2R(8192, 3, 1, 128));
-    EXPECT_FALSE(ApplyCamePart1UseDirectWidth2R(8192, 2, 2, 128));
+    EXPECT_EQ(optiling::ApplyCamePart1Width2MaxChunkRows(64), 2048);
+    EXPECT_EQ(optiling::ApplyCamePart1Width2MaxChunkRows(128), 8192);
+    EXPECT_FALSE(optiling::ApplyCamePart1UseDirectWidth2R(2047, 2, 1, 64));
+    EXPECT_TRUE(optiling::ApplyCamePart1UseDirectWidth2R(2048, 2, 1, 64));
+    EXPECT_FALSE(optiling::ApplyCamePart1UseDirectWidth2R(8191, 2, 1, 128));
+    EXPECT_TRUE(optiling::ApplyCamePart1UseDirectWidth2R(8192, 2, 1, 128));
+    EXPECT_FALSE(optiling::ApplyCamePart1UseDirectWidth2R(8192, 3, 1, 128));
+    EXPECT_FALSE(optiling::ApplyCamePart1UseDirectWidth2R(8192, 2, 2, 128));
 }
 
 TEST(ApplyCamePart1Tiling, LargeTilesUsePlannedArenaForEachDtype)

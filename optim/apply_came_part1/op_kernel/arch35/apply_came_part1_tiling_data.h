@@ -12,13 +12,24 @@
 
 #include <cstdint>
 
-inline constexpr int64_t ApplyCamePart1Width2MaxChunkRows(int64_t tileSize) { return tileSize * tileSize / 2; }
+#ifdef __CCE_AICORE__
+#define APPLY_CAME_PART1_HOST_AICORE __aicore__ inline
+#else
+#define APPLY_CAME_PART1_HOST_AICORE inline
+#endif
 
-inline constexpr bool ApplyCamePart1UseDirectWidth2R(int64_t rowCount, int64_t columnCount, int64_t columnCoreCount,
-                                                     int64_t tileSize)
+APPLY_CAME_PART1_HOST_AICORE constexpr int64_t ApplyCamePart1Width2MaxChunkRows(int64_t tileSize)
+{
+    return tileSize * tileSize / 2;
+}
+
+APPLY_CAME_PART1_HOST_AICORE constexpr bool ApplyCamePart1UseDirectWidth2R(int64_t rowCount, int64_t columnCount,
+                                                                           int64_t columnCoreCount, int64_t tileSize)
 {
     return columnCount == 2 && columnCoreCount == 1 && rowCount >= ApplyCamePart1Width2MaxChunkRows(tileSize);
 }
+
+#undef APPLY_CAME_PART1_HOST_AICORE
 
 struct ApplyCamePart1TilingData {
     int64_t N = 0;
