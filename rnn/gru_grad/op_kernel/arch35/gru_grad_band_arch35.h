@@ -94,53 +94,10 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
         this->RunAivGemmStep(this->T - 1); // 首拍 gemmRes(T-1)=dGh(T-1)×w_hh(GM 版, generic 首步输出)
         this->PrefetchNextStep(this->T - 1); // 首拍预取(T-2 门面)前移至循环前
     }
-    // Scalar P8/constant_folding: H 值 switch 分发至 BandStepCore<H_T, ALIGN>(H 乘法链编译期折叠)
-    const int64_t hA_rt = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
-    switch (this->H) {
-    case 8:  for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { this->BandStepCore<8, 8>(tIdx, mStart, mCnt, cpBand, true); } break;
-    case 16: for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { this->BandStepCore<16, 8>(tIdx, mStart, mCnt, cpBand, true); } break;
-    case 20: for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { this->BandStepCore<20, 8>(tIdx, mStart, mCnt, cpBand, true); } break;
-    case 32: for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { this->BandStepCore<32, 8>(tIdx, mStart, mCnt, cpBand, true); } break;
-    case 43: for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { this->BandStepCore<43, 8>(tIdx, mStart, mCnt, cpBand, true); } break;
-    case 64: for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { this->BandStepCore<64, 8>(tIdx, mStart, mCnt, cpBand, true); } break;
-    default: for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { this->BandStepCore<0, 8>(tIdx, mStart, mCnt, cpBand, true); } break;
-    }
-    // 尾步 epilogue: 消费 GEMM(0) 的 B0/B1/C2V（flag 平衡）+ dhPrev(0) 物化（现行 Accumulate 复用，
-    // 读 ubHPrev 的 dhFromH(0) + dhPrevF32(0) 全量 M2）
-    if (this->aivGemmDomain_) {
-        this->RunAivGemmStep(0); // gemmRes(0)=dGh(0)×w_hh → ubGemmRes(Accumulate 消费)
-    } else {
-        ggsync::VecWaitCubeBand();
-        if (!singleBand) ggsync::VecWaitCubeBand1(); // 单带时无带1
-        ggsync::VecWaitCube();
-    }
-    // 带 VF 的 dhFromH(0) 落 ubHPrev(dhfhOut)——epilogue Accumulate 的缓冲选择
-    // 须按带路径覆盖(首步 generic 留下的 dhFromHInHp_=false 指向 ubDHPrevFromH 已过期)
-    this->dhFromHInHp_ = true;
-    this->AccumulateDhPrev(0);
-    this->VecProcessFinalize();
-}
-
-// 带化 M3: per-gate CopyOutRow——每个门独立从 hA-padded staging 读正确偏移,
-// 写 GM 正确列偏移。解决 hA≠H 时门边界与连续读不对齐的根本问题(H=20/43 实证:
-// [drp 24|dzp 24|dhn 24] 连续读 [0,60) 拿到 [drp 20|pad 4|dzp 20|pad 4|dhn 12])
-// 每 gate: CopyOutRow(gm[gmOffGi+gH], ub[g×hA], rows, H, gmStride=2H, rowAlign=hA)
-
-// Scalar P8/constant_folding: H 值模板化——band 循环体内全部 H/hA/ALIGN 乘法链
-// 编译期折叠(matmul 族 constant_folding 模式, 950PR 实测 aic_scalar_time -44%)。
-// H_T=0 退化为运行时 hA 路径(非基准 H 形状兜底)。
-template <typename DTYPE>
-template <int64_t H_T, int64_t ALIGN>
-__aicore__ inline void GruGradKernel<DTYPE>::BandStepCore(int64_t tIdx, int64_t mStart, int64_t mCnt,
-                                                          const DataCopyExtParams& cpBand, bool singleBand)
-{
+    for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { // 自次末步 T-2 起倒推（首步 T-1 无 GEMM 前驱，已单独处理）
         const bool isReverse = (this->tiling->direction != 0);
-        constexpr int64_t hA = (H_T > 0) ? ((H_T + ALIGN - 1) / ALIGN) * ALIGN : 0; // H 乘法链编译期折叠
-        const int64_t hAb = H_T; // 单带域: hAb=H(双带走运行时路径不进本模板)
-        const int64_t hAbP = (hAb + 7) / 8 * 8;
-        const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
         const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
-        const int64_t gmOffGi = (gateIdx * this->B + mStart) * H_T * GRU_GATE_SIZE;
+        const int64_t gmOffGi = (gateIdx * this->B + mStart) * this->H * GRU_GATE_SIZE;
         // aivGemm 域: gemmRes(t+1) 已由上一拍循环尾的 staging matvec 写入 ubGemmRes
         // (首拍由循环前 GM matvec 供 dGh(T-1))——无 B0 等待/AIC 往返/跨步串行链。
         // aivGemm 域: gemmRes(t+1)=dGh(t+1)×w_hh 由 matvec 直供 ubGemmRes(行距 hA),
@@ -162,12 +119,12 @@ __aicore__ inline void GruGradKernel<DTYPE>::BandStepCore(int64_t tIdx, int64_t 
                 // 慢路径排空全暴露(域内空转主项)
                 this->PrefetchNextStep(tIdx);
             } else {
-                CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * H_T, mCnt, hAb, hAbP, H_T - hAb);
+                CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H, mCnt, hAb, hAbP, this->H - hAb);
                 SyncM2toV();
             }
             // 首带迭代(tIdx=T-2)的 dhFromH(T-1) 位置按首步路径分派:
             //   merged 首步(hAlign8) → dhFromHInHp_=true, 经换出在 ubGate;
-            //   generic 首步(hA≠H_T)   → dhFromHInHp_=false, 留于 ubDHPrevFromH(hA 距)。
+            //   generic 首步(hA≠H)   → dhFromHInHp_=false, 留于 ubDHPrevFromH(hA 距)。
             // 读/写同缓冲(后者 _hpSave 亦为 ubDHPrevFromH)按 chunk 先读后写, V 管内序安全。
             __ubuf__ float* dhfhIn =
                 (tIdx == this->T - 2 && !this->dhFromHInHp_)
@@ -193,7 +150,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::BandStepCore(int64_t tIdx, int64_t 
         if (!singleBand) ggsync::VecWaitCubeBand1(); // B1——末带 Fixpipe 落地（早于 C2V）; 单带时无带1
         if (!singleBand && mCnt > 0) {
             // 带 1 gemmRes M2 预发射：装载延迟藏进 B1→C2V 间隔（band1 关键段缩短）
-            CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * H_T + hAb, mCnt, hAb, hAb, H_T - hAb);
+            CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H + hAb, mCnt, hAb, hAb, this->H - hAb);
         }
         if (!this->aivGemmDomain_) {
             ggsync::VecWaitCube(); // C2V: GEMM(t+1) 全就绪(域内无 AIC 逐步 set, 跳过)
@@ -231,8 +188,27 @@ __aicore__ inline void GruGradKernel<DTYPE>::BandStepCore(int64_t tIdx, int64_t 
         this->DcciStepSlices(tIdx);
         ggsync::VecSignalCube();
         this->ProcessVectorTail(tIdx, !this->aivGemmDomain_);
+    }
+    // 尾步 epilogue: 消费 GEMM(0) 的 B0/B1/C2V（flag 平衡）+ dhPrev(0) 物化（现行 Accumulate 复用，
+    // 读 ubHPrev 的 dhFromH(0) + dhPrevF32(0) 全量 M2）
+    if (this->aivGemmDomain_) {
+        this->RunAivGemmStep(0); // gemmRes(0)=dGh(0)×w_hh → ubGemmRes(Accumulate 消费)
+    } else {
+        ggsync::VecWaitCubeBand();
+        if (!singleBand) ggsync::VecWaitCubeBand1(); // 单带时无带1
+        ggsync::VecWaitCube();
+    }
+    // 带 VF 的 dhFromH(0) 落 ubHPrev(dhfhOut)——epilogue Accumulate 的缓冲选择
+    // 须按带路径覆盖(首步 generic 留下的 dhFromHInHp_=false 指向 ubDHPrevFromH 已过期)
+    this->dhFromHInHp_ = true;
+    this->AccumulateDhPrev(0);
+    this->VecProcessFinalize();
 }
 
+// 带化 M3: per-gate CopyOutRow——每个门独立从 hA-padded staging 读正确偏移,
+// 写 GM 正确列偏移。解决 hA≠H 时门边界与连续读不对齐的根本问题(H=20/43 实证:
+// [drp 24|dzp 24|dhn 24] 连续读 [0,60) 拿到 [drp 20|pad 4|dzp 20|pad 4|dhn 12])
+// 每 gate: CopyOutRow(gm[gmOffGi+gH], ub[g×hA], rows, H, gmStride=2H, rowAlign=hA)
 // H==hA 时退化为原始连续写(无 pad, 序无影响)。
 template <typename DTYPE>
 __aicore__ inline void GruGradKernel<DTYPE>::M3BandPlanes(int64_t gmOffGi, const DataCopyExtParams& cpBand,
