@@ -100,8 +100,8 @@ aclnnStatus aclnnForeachAddScalarList(
       <td>scalars (aclScalarList*)</td>
       <td>Input</td>
       <td>Indicates the input scalars for the addition operation. They correspond to `scalars` in the corresponding formula.</td>
-      <td><ul><li>The number of elements equals the number of tensors in `x`.</li><li>The data type has a certain correspondence with the data type of input `x`:<ul><li>If the data type of `x` is FLOAT32, FLOAT16, or BFLOAT16, the data type of `scalars` supports only FLOAT32.</li><li>If the data type of `x` is INT32, the data type of `scalars` supports only INT64.</li></ul></li></ul></td>
-      <td>FLOAT32, INT64</td>
+      <td><ul><li>The number of elements equals the number of tensors in `x`.</li><li>The data type has a certain correspondence with the data type of input `x`:<ul><li>If the data type of `x` is FLOAT32, FLOAT16, or BFLOAT16, the data type of `scalars` supports FLOAT32 (the aclnn API additionally supports DOUBLE, which is internally converted to FLOAT32 for computation).</li><li>If the data type of `x` is INT32, the data type of `scalars` supports only INT64.</li></ul></li></ul></td>
+      <td>FLOAT32, DOUBLE, INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -110,11 +110,11 @@ aclnnStatus aclnnForeachAddScalarList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list for the addition operation. Corresponds to `y` in the corresponding formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of `x`, and the shape size is greater than or equal to that of `x`.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The number of tensors is greater than or equal to that of input parameter `x`, and the extra tensors will not be written.</li><li>The data type and data format are the same as those of `x`, and the shape size is greater than or equal to that of `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16, INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -164,12 +164,17 @@ aclnnStatus aclnnForeachAddScalarList(
       <td>x, scalars, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>The data type of x, scalars, or out is not within the supported range.</td>
     </tr>
     <tr>
       <td>The data types of x and out are inconsistent.</td>
+    </tr>
+    <tr>
+      <td>The number of tensors in out is less than that of input parameter `x`.</td>
+    </tr>    <tr>
+      <td>The number of elements in scalars is inconsistent with the number of tensors in `x`.</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -229,6 +234,14 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- The constraint on the tensor list length between `out` and `x` varies by product:
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A2 series products</term> and <term>Atlas A3 series products</term>: The tensor list length (number of tensors) of `out` must be greater than or equal to that of `x`, and the extra tensors will not be written.
+  <!-- end id7 -->
+
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT products</term>: The tensor list length (number of tensors) of `x` and `out` must be the same.
+  <!-- end id8 -->
 - Deterministic computation:
   - aclnnForeachAddScalarList defaults to a deterministic implementation.
 

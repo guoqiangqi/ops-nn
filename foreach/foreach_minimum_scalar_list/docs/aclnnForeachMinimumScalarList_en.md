@@ -100,8 +100,8 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td>scalars (aclScalarList*)</td>
       <td>Input</td>
       <td>Input scalar list for the minimum operation, corresponding to `scalars` in the corresponding formula.</td>
-      <td><ul><li>The number of elements equals the number of tensors in `x`.</li><li>The data type corresponds to the data type of input `x` as follows:<ul><li>When the data type of input `x` is FLOAT32, FLOAT16, or BFLOAT16, the data type of `scalars` can be FLOAT32 or DOUBLE.</li><li>When the data type of input `x` is INT32, the data type of `scalars` supports only INT64.</li></ul></li></ul></td>
-      <td>FLOAT32, INT64, DOUBLE</td>
+      <td><ul><li>The number of elements equals the number of tensors in `x`.</li><li>The data type corresponds to the data type of input `x` as follows:<ul><li>When the data type of input `x` is FLOAT32, FLOAT16, or BFLOAT16, the data type of `scalars` supports FLOAT32 (the aclnn API additionally supports DOUBLE, which is internally converted to FLOAT32 for computation).</li><li>When the data type of input `x` is INT32, the data type of `scalars` supports only INT64.</li></ul></li></ul></td>
+      <td>FLOAT32, DOUBLE, INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -110,11 +110,11 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list of the minimum operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input `x`, and the shape size is greater than or equal to the shape size of input `x`.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input `x`, and the shape size is greater than or equal to the shape size of input `x`.</li><li>The number of tensors is greater than or equal to that of input parameter `x`, and the extra tensors will not be written.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -164,10 +164,12 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>x, scalars, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>The data types of x, scalars, or out are not within the supported range.</td>
     </tr>
+    <tr><td>The number of tensors in out is less than that of input parameter `x`.</td></tr>
+    <tr><td>The number of elements in scalars is inconsistent with the number of tensors in `x`.</td></tr>
     <tr>
       <td>The data types of x and out are inconsistent.</td>
     </tr>
@@ -229,6 +231,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- The number of tensors in `out` is greater than or equal to that of input parameter `x`, and the extra tensors will not be written.
 - Deterministic computation:
   - aclnnForeachMinimumScalarList defaults to a deterministic implementation.
 
