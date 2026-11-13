@@ -99,10 +99,6 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
             OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "required input shape");
             return ge::GRAPH_FAILED;
         }
-        if (shape->GetDimNum() > 8) {
-            OP_LOGE(context->GetNodeName(), "Input/output rank must not exceed 8, got %zu", shape->GetDimNum());
-            return ge::GRAPH_FAILED;
-        }
     }
     const gert::Shape inferredShape = InferVarShape(*inShape, *accumShape);
     bool scalarShapeIsDynamic = false;

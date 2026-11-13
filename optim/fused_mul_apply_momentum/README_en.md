@@ -51,7 +51,7 @@ The following constraints describe the Ascend 950PR/950DT implementation.
 - Only the three single-element parameters broadcast. The three main tensors do not broadcast with one another.
 - The public format is ND. No separate NCHW format registration is added.
 - Valid empty main tensors are supported and produce empty outputs; all parameter constraints still apply.
-- Original and storage shapes of all inputs and outputs have at most eight dimensions. Scalars have rank zero. Dynamic dimensions (-1) and unknown rank (-2) are concretized before execution and remain subject to the same limit.
+- The operator does not impose an input/output rank limit. Inputs remain subject to framework tensor representation, shape constraints, dtype requirements, and available resources.
 - No additional floating-point value range is imposed. NaN, Inf and subnormal behavior follows the target product's floating-point operations.
 - Identical inputs produce deterministic results. use_locking provides no extra cross-stream or cross-call synchronization.
 

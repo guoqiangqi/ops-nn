@@ -204,12 +204,14 @@ TEST_F(FusedMulApplyMomentumInferShape, legacy_unknown_dimension_completion)
     CheckDynamicRanks({2, 3}, {3, 2}, ge::GRAPH_SUCCESS, {2, 3});
 }
 
-TEST_F(FusedMulApplyMomentumInferShape, rank9_rejected_before_empty_graph_folding)
+TEST_F(FusedMulApplyMomentumInferShape, rank9_inputs_and_scalars_are_allowed)
 {
-    CheckDynamicRanks({1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::GRAPH_FAILED, {});
-    CheckDynamicRanks({0, 1, 1, 1, 1, 1, 1, 1, 1}, {0, 1, 1, 1, 1, 1, 1, 1, 1}, ge::GRAPH_FAILED, {});
+    CheckDynamicRanks({1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::GRAPH_SUCCESS,
+                      {1, 1, 1, 1, 1, 1, 1, 1, 1});
+    CheckDynamicRanks({0, 1, 1, 1, 1, 1, 1, 1, 1}, {0, 1, 1, 1, 1, 1, 1, 1, 1}, ge::GRAPH_SUCCESS,
+                      {0, 1, 1, 1, 1, 1, 1, 1, 1});
     for (int port : {2, 4, 5}) {
-        CheckScalarBoundary({1, 1, 1, 1, 1, 1, 1, 1, 1}, port, ge::GRAPH_FAILED);
+        CheckScalarBoundary({1, 1, 1, 1, 1, 1, 1, 1, 1}, port, ge::GRAPH_SUCCESS);
     }
 }
 

@@ -336,12 +336,6 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     for (size_t i = 0; i < numInputs + numOutputs; ++i) {
         const auto* shape = i < numInputs ? ctx_->GetInputShape(i) : ctx_->GetOutputShape(i - numInputs);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
-        for (const auto* dims : {&shape->GetOriginShape(), &shape->GetStorageShape()}) {
-            if (dims->GetDimNum() > 8) {
-                OP_LOGE(opName, "Input/output rank must not exceed 8, got %zu", dims->GetDimNum());
-                return ge::GRAPH_FAILED;
-            }
-        }
     }
 
     // Read input shapes
@@ -468,6 +462,15 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
 
     PadAndSqueeze(rawInputShapes_, rawOutputShapes_, maxBroShape_, normalInputShapes_, normalOutputShapes_);
     rank_ = static_cast<int64_t>(maxBroShape_.size());
+    // Elementwise inputs can be flattened without changing their element pairing.
+    // Fixed-size tiling metadata limits the internal representation, not the input rank.
+    if (rank_ > kMaxRank) {
+        const int64_t elements = ctx_->GetInputShape(0)->GetStorageShape().GetShapeSize();
+        maxBroShape_ = {elements};
+        normalInputShapes_ = {{elements}, {elements}, {1}, {elements}, {1}, {1}};
+        normalOutputShapes_ = {{elements}, {elements}};
+        rank_ = 1;
+    }
 
     OP_LOGI(opName, "GetShapeInfo done rank %ld dtype %ld ub %llu core %lu", rank_, dtypeSize_,
             static_cast<unsigned long long>(ubSize_), static_cast<unsigned long>(coreNum_));
