@@ -13,9 +13,11 @@
 
 """Self-contained Add + RMSNorm + MX quantization reference for Ascend 950.
 
-Inputs and RMSNorm arithmetic use fp32. The normalized value is explicitly
-rounded to the original x1 storage dtype before MX quantization. TTK's Promote
-mode must not remove this operator-defined intermediate conversion.
+Inputs, reductions and affine arithmetic use fp32. The reciprocal square root
+of the fp32 variance-plus-epsilon is evaluated in fp64 and rounded back to fp32
+before use, avoiding an extra rounding error at cancellation points. The
+normalized value is rounded to the original x1 storage dtype before MX
+quantization. TTK's Promote mode must preserve this intermediate conversion.
 
 The MX encoding helpers come from quant/dynamic_mx_quant/tests/assets/golden.py
 at the frozen baseline 7429363a. The OCP exponent rule and RMSNorm calculation
@@ -386,6 +388,16 @@ def _np_to_torch_fp32(arr):
 _CHUNK_THRESHOLD = 200_000_000
 
 
+def _rms_norm_fp32(x, gamma, epsilon):
+    """Use one fp32 rstd for both normalization and the optional output."""
+    variance = torch.sum(x * x, dim=-1, keepdim=True) * (1.0 / x.shape[-1])
+    # Add epsilon in fp32 first. Only rsqrt is promoted: promoting the addition
+    # or affine operations would change the reference's intermediate rounding.
+    denominator = variance + float(epsilon)
+    rstd = torch.rsqrt(denominator.to(torch.float64)).to(torch.float32)
+    return (x * rstd) * gamma, rstd
+
+
 def _golden_chunked(
     x1,
     x2,
@@ -441,16 +453,10 @@ def _golden_chunked(
             x = x1_t + x2_t
         x_out_c = x.numpy().astype(in_dtype)
 
-        normed = torch.nn.functional.rms_norm(
-            x, [norm_dim], weight=gamma_t, eps=float(epsilon)
-        )
+        normed, rstd = _rms_norm_fp32(x, gamma_t, epsilon)
         if beta_t is not None:
             normed = normed + beta_t
         normed_f = _to_fp32(normed.numpy().astype(in_dtype))
-
-        inv_norm = 1.0 / float(norm_dim) if norm_dim != 0 else 0.0
-        var = torch.sum(x * x, dim=-1, keepdim=True) * inv_norm
-        rstd = torch.rsqrt(var + float(epsilon))
 
         scale_c, ele_c = _mx_quantize(
             normed_f,
@@ -462,7 +468,7 @@ def _golden_chunked(
         )
         rstd_c = rstd.numpy().astype(np.float32) if output_rstd else None
 
-        del x1_t, x2_t, x, normed, normed_f, var, rstd
+        del x1_t, x2_t, x, normed, normed_f, rstd
         return x_out_c, scale_c, ele_c, rstd_c
 
     # First chunk: determine output element-shapes, then pre-allocate full arrays.
@@ -578,9 +584,7 @@ def add_rms_norm_dynamic_mx_quant_golden(
 
     x_out = x.numpy().astype(in_dtype)
 
-    normed = torch.nn.functional.rms_norm(
-        x, [norm_dim], weight=gamma_t, eps=float(epsilon)
-    )
+    normed, rstd = _rms_norm_fp32(x, gamma_t, epsilon)
     if beta is not None:
         normed = normed + _np_to_torch_fp32(beta)
 
@@ -588,10 +592,6 @@ def add_rms_norm_dynamic_mx_quant_golden(
     # fp32 registers, then StoreTensorForDtypeTOut<T_X> casts to fp16/bf16 (T_X) for
     # MxQuant input. The golden must match this path — quantizing from fp16, not fp32.
     normed_f = _to_fp32(normed.numpy().astype(in_dtype))
-
-    inv_norm = 1.0 / float(norm_dim)
-    var = torch.sum(x * x, dim=-1, keepdim=True) * inv_norm
-    rstd = torch.rsqrt(var + float(epsilon))
 
     dst_type_str = DATA_TYPE_INT_TO_STR[dst_type]
     scale_array, ele_array = _mx_quantize(
@@ -730,7 +730,8 @@ def _torch_device_reference(
         summed = x3.float() + summed
     summed = summed + x2.float()
     variance = torch.mean(summed * summed, dim=-1, keepdim=True)
-    reciprocal = torch.reciprocal(torch.sqrt(variance + float(epsilon)))
+    denominator = variance + float(epsilon)
+    reciprocal = torch.reciprocal(torch.sqrt(denominator.double())).float()
     normalized = (summed * reciprocal) * gamma.float()
     if beta is not None:
         normalized = normalized + beta.float()
@@ -872,7 +873,10 @@ def _independent_reference(
         summed = extra.astype(np.float32) + summed
     summed = summed + b.astype(np.float32)
     variance = np.mean(np.square(summed), axis=-1, keepdims=True, dtype=np.float32)
-    reciprocal = np.reciprocal(np.sqrt(variance + np.float32(epsilon)))
+    denominator = variance + np.float32(epsilon)
+    reciprocal = np.reciprocal(np.sqrt(denominator.astype(np.float64))).astype(
+        np.float32
+    )
     normalized = (summed * reciprocal) * g.astype(np.float32)
     if bias is not None:
         normalized = normalized + bias.astype(np.float32)
