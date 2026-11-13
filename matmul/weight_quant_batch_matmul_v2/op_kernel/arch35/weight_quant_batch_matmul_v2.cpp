@@ -610,7 +610,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                   SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT && ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT &&
                   ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT && SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_VC) {
         INVOKE_WEIGHT_QUANT_BMM_OP_ASWVC_IMPL(WeightQuantBatchMatmulV2ASWVCKernel, false, false, QuantType::PER_GROUP,
-                                              false, QuantType::NONE);
+                                              HAS_ANTIQUANT_OFFSET, QuantType::NONE);
     }
 #endif
 #endif
