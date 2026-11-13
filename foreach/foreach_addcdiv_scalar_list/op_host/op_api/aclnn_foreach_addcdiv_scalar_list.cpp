@@ -155,9 +155,12 @@ static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorLi
                                                             (std::to_string(x3->Size())).c_str(), reason.c_str()}));
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (x1->Size() != out->Size()) {
-        const std::string reason = (std::string("Tensor lists must have equal lengths; x1=") +
-                                    std::to_string(x1->Size()) + ", out=" + std::to_string(out->Size()));
+    // out 的 Tensor 个数需大于等于 x1 的 Tensor 个数，多出的 out 块不写入
+    if (out->Size() < x1->Size()) {
+        const std::string
+            reason = (std::string(
+                          "The out tensorlist must contain at least as many tensors as the x1 tensorlist; out=") +
+                      std::to_string(out->Size()) + ", x1=" + std::to_string(x1->Size()));
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG("EZ0038",
                                   (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),

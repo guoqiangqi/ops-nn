@@ -166,10 +166,11 @@ static inline bool ForeachAddcdivScalarV2CheckShape(const aclTensorList* self, c
         return false;
     }
 
-    // tensorlist size检查
-    if (self->Size() != out->Size()) {
-        const std::string reason = (("Tensor lists must have the same number of tensors, got " +
-                                     std::to_string(self->Size()) + " and " + std::to_string(out->Size())));
+    // tensorlist size检查：out 的 Tensor 个数需大于等于 x1（self）的 Tensor 个数，多出的 out 块不写入
+    if (out->Size() < self->Size()) {
+        const std::string
+            reason = ("The out tensorlist must contain at least as many tensors as the x1 tensorlist, but got out=" +
+                      std::to_string(out->Size()) + " and x1=" + std::to_string(self->Size()) + ".");
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG("EZ0038",
                                   (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),

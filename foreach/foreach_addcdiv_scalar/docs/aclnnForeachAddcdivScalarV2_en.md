@@ -130,7 +130,7 @@ aclnnStatus aclnnForeachAddcdivScalarV2(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list of the mixed operation. Corresponds to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are not supported.</li><li>All tensors in this parameter must have the same data type.</li><li>The data type and data format are the same as those of input `x1`, and the shape size is greater than or equal to the shape size of `x1`.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>All tensors in this parameter must have the same data type.</li><li>The number of tensors is greater than or equal to that of input `x1`, and the extra tensors will not be written.</li><li>The data type and data format are the same as those of input `x1`, and the shape size is greater than or equal to the shape size of `x1`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -200,6 +200,9 @@ aclnnStatus aclnnForeachAddcdivScalarV2(
     <tr>
       <td>The dimensions of the tensors in x1, x2, x3, or out exceed 8.</td>
     </tr>
+    <tr>
+      <td>The number of tensors in out is less than that of input parameter `x1`.</td>
+    </tr>
   </tbody></table>
 
 ## aclnnForeachAddcdivScalarV2
@@ -247,6 +250,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- The number of tensors in `out` is greater than or equal to that of input parameter `x1`, and the extra tensors will not be written.
 - Deterministic computation:
   - aclnnForeachAddcdivScalarV2 defaults to a deterministic implementation.
 

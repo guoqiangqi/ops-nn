@@ -131,7 +131,7 @@ aclnnStatus aclnnForeachAddcdivScalar(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list of the mixed operation. `y` in the corresponding formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The data types of all tensors in this parameter must be consistent.</li><li>The data type and data format are consistent with those of input parameter `x1`, and the shape size is greater than or equal to the shape size of input parameter `x1`.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The data types of all tensors in this parameter must be consistent.</li><li>The number of tensors must be greater than or equal to that of input parameter `x1`, and the extra tensors will not be written.</li><li>The data type and data format are consistent with those of input parameter `x1`, and the shape size is greater than or equal to the shape size of input parameter `x1`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -185,12 +185,15 @@ aclnnStatus aclnnForeachAddcdivScalar(
       <td>The input x1, x2, x3, scalar, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>The data type of x1, x2, x3, scalar, or out is not in the supported range.</td>
     </tr>
     <tr>
       <td>The data types of x1, x2, x3, and out are inconsistent.</td>
+    </tr>
+    <tr>
+      <td>The number of tensors in out is less than that of input parameter `x1`.</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -253,6 +256,7 @@ aclnnStatus aclnnForeachAddcdivScalar(
 
 ## Constraints
 
+- The number of tensors in `out` is greater than or equal to that of input parameter `x1`, and the extra tensors will not be written.
 - Deterministic computation:
   - aclnnForeachAddcdivScalar defaults to a deterministic implementation.
 

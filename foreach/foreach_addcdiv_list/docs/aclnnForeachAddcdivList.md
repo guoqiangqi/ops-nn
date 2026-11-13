@@ -128,7 +128,7 @@ aclnnStatus aclnnForeachAddcdivList(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示混合运算的输出张量列表。对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>Tensor个数大于等于入参`x1`的Tensor个数，多出的Tensor不会被写入计算结果。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -182,8 +182,8 @@ aclnnStatus aclnnForeachAddcdivList(
       <td>传入的x1、x2、x3、scalars、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>x1、x2、x3、scalars、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -191,6 +191,9 @@ aclnnStatus aclnnForeachAddcdivList(
     </tr>
     <tr>
       <td>x1、x2、x3、out中存在空指针Tensor。</td>
+    </tr>
+    <tr>
+      <td>out的Tensor个数小于入参`x1`的Tensor个数。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -256,6 +259,7 @@ aclnnStatus aclnnForeachAddcdivList(
 
 ## 约束说明
 
+- `out`的Tensor个数大于等于入参`x1`的Tensor个数，多出的Tensor不会被写入计算结果。
 - 确定性计算：
   - aclnnForeachAddcdivList默认确定性实现。
 
