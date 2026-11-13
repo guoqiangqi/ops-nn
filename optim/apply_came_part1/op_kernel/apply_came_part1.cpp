@@ -63,8 +63,8 @@ __global__ __aicore__ void apply_came_part1(GM_ADDR grad, GM_ADDR eps, GM_ADDR s
         ApplyCamePart1::ApplyCamePart1FP32<float> op;
         op.InitOnce(grad, eps, sum_grad_r, sum_grad_c, sum_grad_rc, userWS, &tilingData);
         ApplyCamePart1::ApplyCamePart1Post<float> opPost;
-        const bool directWidth2R = tilingData.M == 2 && tilingData.mCoreNum == 1 &&
-                                   tilingData.N >= tilingData.tileSize * tilingData.tileSize / 2;
+        const bool directWidth2R = ApplyCamePart1UseDirectWidth2R(tilingData.N, tilingData.M, tilingData.mCoreNum,
+                                                                  tilingData.tileSize);
         // The zeroing helpers reuse the shared UB arena. Load eps for the post
         // phase only after zeroing, otherwise a long-lived scalar can be lost
         // when the compiler spills it into the reused arena.
@@ -81,6 +81,8 @@ __global__ __aicore__ void apply_came_part1(GM_ADDR grad, GM_ADDR eps, GM_ADDR s
                 op.Process();
             }
             SyncAll();
+            // R and C are intentionally finalized by independent shard
+            // leaders. ProcessBatch below owns only the scalar RC reduction.
             if (active && isRowPostBlock && !directWidth2R) {
                 opPost.ProcessRShard(batchIdx, rowShardIdx);
             }

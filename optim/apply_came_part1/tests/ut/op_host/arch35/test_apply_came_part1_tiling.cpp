@@ -105,6 +105,7 @@ TEST(ApplyCamePart1Tiling, UbPlannerSelectsTileAndBoundsLiveBuffers)
                                                 plan.sumGradCQueueBytes + plan.sumGradRCQueueBytes +
                                                 plan.syncWorkQueueBytes);
             EXPECT_EQ(plan.gradQueueBytes, plan.tile * plan.tile * dtypeBytes);
+            EXPECT_EQ(plan.epsQueueBytes, dtypeBytes == sizeof(float) ? 8 * sizeof(float) : 0);
             EXPECT_EQ(plan.sumGradRQueueBytes, 2 * plan.tile * sizeof(float));
             EXPECT_EQ(plan.sumGradCQueueBytes, 2 * plan.tile * sizeof(float));
             EXPECT_LE(plan.producerPeakBytes, plan.arenaBytes);
@@ -115,6 +116,18 @@ TEST(ApplyCamePart1Tiling, UbPlannerSelectsTileAndBoundsLiveBuffers)
             EXPECT_LE((plan.postElements / (6 * plan.tile)) * 6 * plan.tile * sizeof(float) + 64, plan.arenaBytes);
         }
     }
+}
+
+TEST(ApplyCamePart1Tiling, Width2DirectRUsesOneSharedBoundary)
+{
+    EXPECT_EQ(ApplyCamePart1Width2MaxChunkRows(64), 2048);
+    EXPECT_EQ(ApplyCamePart1Width2MaxChunkRows(128), 8192);
+    EXPECT_FALSE(ApplyCamePart1UseDirectWidth2R(2047, 2, 1, 64));
+    EXPECT_TRUE(ApplyCamePart1UseDirectWidth2R(2048, 2, 1, 64));
+    EXPECT_FALSE(ApplyCamePart1UseDirectWidth2R(8191, 2, 1, 128));
+    EXPECT_TRUE(ApplyCamePart1UseDirectWidth2R(8192, 2, 1, 128));
+    EXPECT_FALSE(ApplyCamePart1UseDirectWidth2R(8192, 3, 1, 128));
+    EXPECT_FALSE(ApplyCamePart1UseDirectWidth2R(8192, 2, 2, 128));
 }
 
 TEST(ApplyCamePart1Tiling, LargeTilesUsePlannedArenaForEachDtype)

@@ -49,7 +49,9 @@ inline Plan MakePlan(uint64_t ub, uint64_t dtypeBytes, uint64_t cores)
         // R and C both publish compensated high/low pairs.  Keep both
         // components alive until the post reduction adds eps and rounds once.
         const uint64_t gradQueueBytes = t * t * dtypeBytes;
-        constexpr uint64_t epsQueueBytes = 8 * 4;
+        // FP16/BF16 add eps once in the compensated post reduction.  Only the
+        // FP32 width-2 direct-R path consumes eps in the producer kernel.
+        const uint64_t epsQueueBytes = dtypeBytes == sizeof(float) ? 8 * sizeof(float) : 0;
         const uint64_t sumGradRQueueBytes = 2 * t * 4;
         const uint64_t sumGradCQueueBytes = 2 * t * 4;
         constexpr uint64_t sumGradRCQueueBytes = 2 * 8 * 4;

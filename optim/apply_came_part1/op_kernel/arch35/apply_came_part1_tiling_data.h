@@ -12,6 +12,14 @@
 
 #include <cstdint>
 
+inline constexpr int64_t ApplyCamePart1Width2MaxChunkRows(int64_t tileSize) { return tileSize * tileSize / 2; }
+
+inline constexpr bool ApplyCamePart1UseDirectWidth2R(int64_t rowCount, int64_t columnCount, int64_t columnCoreCount,
+                                                     int64_t tileSize)
+{
+    return columnCount == 2 && columnCoreCount == 1 && rowCount >= ApplyCamePart1Width2MaxChunkRows(tileSize);
+}
+
 struct ApplyCamePart1TilingData {
     int64_t N = 0;
     int64_t M = 0;

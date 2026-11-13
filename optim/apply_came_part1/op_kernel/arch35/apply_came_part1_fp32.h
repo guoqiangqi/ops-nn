@@ -472,9 +472,9 @@ __aicore__ inline void ApplyCamePart1FP32<T>::CopyOut(int64_t nLoopIdx, int64_t 
     const int64_t globalColumnTileIdx = columnTileStart_ + mLoopIdx;
     int64_t offset = (nCoreIdx * nLoopNormCore_ + nLoopIdx) * totalColumnTileCount + globalColumnTileIdx;
 
-    CopyOutReductionWorkspaceApplyCamePart1(sumGradRCQueue_, sumGradCQueue_, workspaceSumGradRC_,
-                                            workspaceSumGradRCLow_, workspaceSumGradC_, workspaceSumGradCLow_, offset,
-                                            ONCE_ONE_SIZE8, ONCE_HANDLE_NUM64, ONCE_HANDLE_NUM64);
+    CopyOutReductionWorkspaceApplyCamePart1(
+        sumGradRCQueue_, sumGradCQueue_, workspaceSumGradRC_, workspaceSumGradRCLow_, workspaceSumGradC_,
+        workspaceSumGradCLow_, offset, ONCE_ONE_SIZE8, ONCE_HANDLE_NUM64, M == 2 ? ONCE_ONE_SIZE8 : ONCE_HANDLE_NUM64);
 }
 
 template <typename T>
@@ -499,10 +499,10 @@ __aicore__ inline void ApplyCamePart1FP32<T>::ProcessWidth2()
 {
     const int64_t nCoreIdx = blockIdxLocal_ / mCoreNum_;
     const int64_t rowsInCore = (nCoreIdx == nCoreNum_ - 1) ? nTailCoreNum_ : nNormalCoreNum_;
-    const int64_t maxChunkRows = ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64 / 2;
+    const int64_t maxChunkRows = ApplyCamePart1Width2MaxChunkRows(ONCE_HANDLE_NUM64);
     const int64_t maxChunkTiles = maxChunkRows / ONCE_HANDLE_NUM64;
     const int64_t cWorkspaceSlotSize = ONCE_ONE_SIZE8;
-    const bool directR = N >= maxChunkRows;
+    const bool directR = ApplyCamePart1UseDirectWidth2R(N, M, mCoreNum_, ONCE_HANDLE_NUM64);
     LocalTensor<float> values = phaseArena_.Get<float>();
     LocalTensor<float> rowResults = phaseArena_.Get<float>()[ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64];
     LocalTensor<float> compactC = rowResults;

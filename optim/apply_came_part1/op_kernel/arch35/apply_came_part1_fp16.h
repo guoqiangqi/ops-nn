@@ -57,14 +57,12 @@ private:
     int64_t arenaBytes_{0};
     TPipe pipe;
     TQue<QuePosition::VECIN, 1> gradQueue_;
-    TQue<QuePosition::VECIN, 1> epsQueue_;
 
     TQue<QuePosition::VECOUT, 1> sumGradRQueue_;
     TQue<QuePosition::VECOUT, 1> sumGradCQueue_;
     TQue<QuePosition::VECOUT, 1> sumGradRCQueue_;
 
     GlobalTensor<T> gmGrad_;
-    GlobalTensor<float> gmEps_;
     GlobalTensor<float> gmSumGradR_;
     GlobalTensor<float> gmSumGradC_;
     GlobalTensor<float> gmSumGradRC_;
@@ -173,11 +171,10 @@ __aicore__ inline void ApplyCamePart1FP16<T>::InitOnce(GM_ADDR grad, GM_ADDR eps
         gmSumGradR_, gmSumGradC_, gmSumGradRC_, workspaceSumGradR_, workspaceSumGradRLow_, workspaceSumGradRC_,
         workspaceSumGradRCLow_, workspaceSumGradC_, workspaceSumGradCLow_, sum_grad_r, sum_grad_c, sum_grad_rc,
         workspaceAddr_, M, mCoreNum_, nCoreNum_, nLoopNormCore_, nLoopTailCore_, ONCE_HANDLE_NUM64, groupIdx_);
-    gmEps_.SetGlobalBuffer((__gm__ float*)eps, 1);
+    (void)eps;
 
     // buffer申请初始化
     pipe.InitBuffer(gradQueue_, 1, tilingData->gradQueueBytes);
-    pipe.InitBuffer(epsQueue_, 1, tilingData->epsQueueBytes);
 
     pipe.InitBuffer(sumGradRQueue_, 1, tilingData->sumGradRQueueBytes);
     pipe.InitBuffer(sumGradCQueue_, 1, tilingData->sumGradCQueueBytes);
@@ -302,7 +299,6 @@ template <typename T>
 __aicore__ inline void ApplyCamePart1FP16<T>::CopyIn(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes)
 {
     LocalTensor<T> gradLocal = gradQueue_.AllocTensor<T>();
-    LocalTensor<float> epsLocal = epsQueue_.AllocTensor<float>();
 
     const int64_t tileColumns = coreColumns_ - mLoopIdx * ONCE_HANDLE_NUM64;
     if (tileColumns < ONCE_HANDLE_NUM64) {
@@ -311,16 +307,13 @@ __aicore__ inline void ApplyCamePart1FP16<T>::CopyIn(int64_t nLoopIdx, int64_t m
         CopyInNormal(nLoopIdx, mLoopIdx, curRepeatTimes, gradLocal);
     }
 
-    DataCopyPad(epsLocal, gmEps_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
     gradQueue_.EnQue(gradLocal);
-    epsQueue_.EnQue(epsLocal);
 }
 
 template <typename T>
 __aicore__ inline void ApplyCamePart1FP16<T>::Compute(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes)
 {
     LocalTensor<T> gradLocal = gradQueue_.DeQue<T>();
-    LocalTensor<float> epsLocal = epsQueue_.DeQue<float>();
 
     LocalTensor<float> gradCastTmpUb = phaseArena_
                                            .Get<float>()[ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64 + 2 * ONCE_HANDLE_NUM64];
@@ -334,20 +327,12 @@ __aicore__ inline void ApplyCamePart1FP16<T>::Compute(int64_t nLoopIdx, int64_t 
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
     WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
 
-    event_t eventIdMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
-    WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
-    float eps = epsLocal.GetValue(0);
-
     int64_t calCount = curRepeatTimes * ONCE_HANDLE_NUM64;
     Cast(gradCastTmpUb, gradLocal, RoundMode::CAST_NONE, calCount);
     PipeBarrier<PIPE_V>();
     Duplicate(gradSqrtTmpUb, (float)0.0, ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64);
     PipeBarrier<PIPE_V>();
     Mul(gradSqrtTmpUb, gradCastTmpUb, gradCastTmpUb, calCount);
-
-    PipeBarrier<PIPE_V>();
-    (void)eps;
 
     PipeBarrier<PIPE_V>();
     (void)accuComTmpUb;
@@ -377,7 +362,6 @@ __aicore__ inline void ApplyCamePart1FP16<T>::Compute(int64_t nLoopIdx, int64_t 
     sumGradRCQueue_.EnQue<float>(sumGradRCLocal);
 
     gradQueue_.FreeTensor(gradLocal);
-    epsQueue_.FreeTensor(epsLocal);
 }
 
 template <typename T>
