@@ -203,7 +203,9 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 
     // FmPartload: FM not fullload L1, Weight fullload L1, NZ format, FP16*FP16, INT8*INT8 or FP16*INT8.
     // Multiple batches per core use four FM buffers when L1 permits, otherwise the kernel serializes them.
-    bool fmPartloadCond = !al1Fullload && bl1Fullload && groupOk;
+    // InnerBatch>1 falls back to the legacy framework: FmPartload/Parallelism do
+    // not support innerbatch — the base class (FullLoadProcessor) is the only path.
+    bool fmPartloadCond = !al1Fullload && bl1Fullload && groupOk && tilingData_.get_innerBatch() == 1;
     bool dtypeFmPartloadOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
                               descInfo_.weightDtype == ge::DataType::DT_FLOAT16) ||
                              (descInfo_.fMapDtype == ge::DataType::DT_INT8 &&
@@ -242,6 +244,11 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
     if (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) {
         return true;
     }
+    // Defensive: innerBatch>1 is only produced by the M-mode tiling algorithms
+    // (EnableInnerBatchBasicBlock / CalFormulaicInnerBatch); HW-mode never sets it.
+    if (tilingData_.get_innerBatch() > 1 && !flagInfo_.mSplitModeFlag) {
+        return true;
+    }
     if (flagInfo_.disContinuousFlag) {
         return true;
     }
@@ -259,9 +266,8 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
         return true;
     }
 
-    if (tilingData_.get_innerBatch() > 1) {
-        return true;
-    }
+    // InnerBatch shapes are no longer blocked here: the small-kernel base class
+    // handles the M-mode batch-folded path (Phase 1: FullLoadProcessor only).
     return false;
 }
 
