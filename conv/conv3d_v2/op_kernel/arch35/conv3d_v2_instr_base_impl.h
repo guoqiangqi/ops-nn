@@ -291,19 +291,11 @@ public:
         } else {
             // totalK 超 srcDValue 16 位上限：n 行距转移到 srcNdMatrixStride（B=n、N=1），dst 与常规形态一致
             nd2nzParams.ndNum = curNBL1;
-<<<<<<< HEAD
-            nd2nzParams.srcNdMatrixStride = totalK; // 矩阵（n）间距 = 5HD 每 n 行距（大步距走矩阵步距）
-            nd2nzParams.dstNzMatrixStride = k0;     // dst 相邻 n 间距（元素）= c0
-            nd2nzParams.nValue = 1;                 // N 退化单行（矩阵内 = 一个 n 的 K 窗口）
-            nd2nzParams.srcDValue = curKBL1;        // N=1 行距不生效，占位合法值（16 位内）
-            nd2nzParams.dstNzNStride = 1;           // N=1 不生效
-=======
             nd2nzParams.srcNdMatrixStride = totalK;
             nd2nzParams.dstNzMatrixStride = k0;
             nd2nzParams.nValue = 1;
             nd2nzParams.srcDValue = curKBL1;
             nd2nzParams.dstNzNStride = 1;
->>>>>>> 7d2eda02a (trim comments)
         }
         DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.weight5HDGM[nBase], nd2nzParams);
     }
