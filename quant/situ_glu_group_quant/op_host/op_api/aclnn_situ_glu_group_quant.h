@@ -57,6 +57,9 @@ extern "C" {
  * @param [in] dstTypeMax: host侧的double类型，目标数据类型数值上限，取值>=0，默认0。
  * @param [in] roundMode: host侧的char*类型，舍入模式：rint/round/floor。
  * 当前仅支持rint，默认rint。
+ * @param [in] groupListType: host侧的int64_t类型，group_index的语义模式：
+ * 0=cumsum模式（元素为组结束偏移，预留未实现，会被拒绝），
+ * 1=count模式（元素为每组的行数，当前语义）。默认0，当前必须显式传1。
  * @param [out] yOut: npu device侧的aclTensor，量化后的输出，数据类型FLOAT8_E4M3FN，
  * shape为x.shape[:-1]+[EPR]。
  * @param [out] yScaleOut: npu device侧的aclTensor，MX量化的scale，
@@ -71,9 +74,9 @@ ACLNN_API aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x,
                                                              const aclTensor* weight, double beta, double linearBeta,
                                                              bool highPrecision, bool activateLeft, int64_t axis,
                                                              int64_t quantMode, int64_t dstType, double dstTypeMax,
-                                                             const char* roundMode, const aclTensor* yOut,
-                                                             const aclTensor* yScaleOut, uint64_t* workspaceSize,
-                                                             aclOpExecutor** executor);
+                                                             const char* roundMode, int64_t groupListType,
+                                                             const aclTensor* yOut, const aclTensor* yScaleOut,
+                                                             uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnSituGluGroupQuant的第二段接口，执行器下发。

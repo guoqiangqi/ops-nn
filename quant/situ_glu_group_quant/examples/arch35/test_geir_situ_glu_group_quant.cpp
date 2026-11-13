@@ -269,6 +269,9 @@ int RunGraphCase(ge::Session* session, uint32_t graphId, int64_t totalRows, int6
     opNode.set_attr_linear_beta(linearBeta);
     opNode.set_attr_high_precision(highPrecision);
     opNode.set_attr_activate_left(true); // keep recipes direction in the geir example
+    // group_list_type defaults to 0 (cumsum, reserved) and would be rejected by
+    // the host tiling; the example runs the supported count mode explicitly.
+    opNode.set_attr_group_list_type(1);
 
     TensorDesc yDesc(ge::Shape({totalRows, epr}), FORMAT_ND, DT_FLOAT8_E4M3FN);
     opNode.update_output_desc_y(yDesc);

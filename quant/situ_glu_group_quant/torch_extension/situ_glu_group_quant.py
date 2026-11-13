@@ -56,7 +56,8 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
             "int quant_mode=0, "
             "int dst_type=36, "
             "float dst_type_max=0.0, "
-            "str round_mode='rint'"
+            "str round_mode='rint', "
+            "int group_list_type=0"
             ") -> (Tensor y, Tensor y_scale)"
         )
 
@@ -76,6 +77,7 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
             dst_type: int = 36,
             dst_type_max: float = 0.0,
             round_mode: str = "rint",
+            group_list_type: int = 0,
         ) -> Tuple[torch.Tensor, torch.Tensor]:
             torch._check(
                 x.dim() >= 1,
@@ -128,6 +130,11 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
                 round_mode == "rint",
                 lambda: f'round_mode only supports "rint" currently, but got "{round_mode}"',
             )
+            torch._check(
+                group_list_type == 1,
+                lambda: "group_list_type=0 (cumsum mode) is reserved and not supported yet, "
+                f"pass 1 (count mode) instead, but got {group_list_type}",
+            )
 
             y_shape = list(x.shape)
             y_shape[-1] = epr
@@ -161,6 +168,7 @@ def situ_glu_group_quant(
     dst_type: int = 36,
     dst_type_max: float = 0.0,
     round_mode: str = "rint",
+    group_list_type: int = 0,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """
     NPU 上的 SituGluGroupQuant —— 稀疏 SiTU 激活 + MXFP8 量化融合算子
@@ -195,6 +203,8 @@ def situ_glu_group_quant(
             当前仅支持 36（FLOAT8_E4M3FN）。默认 36。
         dst_type_max (float, optional): 目标数据类型数值上限，取值 >= 0。默认 0。
         round_mode (str, optional): 舍入模式 rint/round/floor，当前仅支持 rint。默认 "rint"。
+        group_list_type (int, optional): group_index 语义：0=cumsum 模式（预留未实现，会被拒绝），
+            1=count 模式（当前语义）。默认 0，当前必须显式传 1。
 
     Returns:
         Tuple[torch.Tensor, torch.Tensor]:
@@ -216,4 +226,5 @@ def situ_glu_group_quant(
         dst_type,
         dst_type_max,
         round_mode,
+        group_list_type,
     )

@@ -218,6 +218,7 @@ class AclnnSituGluGroupQuantSpec:
         dstType=36,
         dstTypeMax=0.0,
         roundMode="rint",
+        groupListType=1,
         yOut=None,
         yScaleOut=None,
         **kwargs,
@@ -235,6 +236,11 @@ class AclnnSituGluGroupQuantSpec:
         if roundMode != "rint":
             raise ValueError(
                 f"round_mode only supports rint currently, but got {roundMode}"
+            )
+        if groupListType != 1:
+            raise ValueError(
+                "group_list_type=0 (cumsum mode) is reserved and not supported yet, pass 1, but got "
+                f"{groupListType}"
             )
         y, mx = _reference(
             x,
