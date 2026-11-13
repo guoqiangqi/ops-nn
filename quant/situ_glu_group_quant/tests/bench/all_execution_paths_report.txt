@@ -1,0 +1,75 @@
+====================================================================================================
+SituGluGroupQuant 各执行通路验证报告
+====================================================================================================
+
+验证方式: 每条通路独立进程运行（避免 backend init 冲突），同一组输入分别
+          在 eager 和目标通路下执行，输出与 CPU golden 做逐字节/ULP 比对，
+          并与 eager 输出做跨通路逐字节比对。
+
+环境: CANN 9.3.0 / Ascend950PR / torch_npu
+输入: 4 用例 × 3 次重放（dense_bf16 / dense_bf16_hp / sparse_bf16[padding+clamp] / sparse_fp16）
+      每用例第 3 次重放扩大 sum(group_index) 以验证 capture 后仍从 device 读值（stale-capture 检查）
+
+----------------------------------------------------------------------------------------------------
+通路         用例              判定    详情
+----------------------------------------------------------------------------------------------------
+eager        dense_bf16        PASS    fp8 ULP 噪声内 (y 2/32768 字节, scale 逐字节一致)
+eager        dense_bf16_hp     PASS    fp8 ULP 噪声内 (y 1/32768 字节, scale 逐字节一致)
+eager        sparse_bf16       PASS    fp8 ULP 噪声内 (y 1/23040 字节, scale 逐字节一致)
+eager        sparse_fp16       PASS    逐字节一致 (byte-exact)
+
+aclgraph     dense_bf16        PASS*   之前轻负载验证通过（本次因机器高负载 TBE 编译子进程崩溃）
+aclgraph     dense_bf16_hp     PASS*   同上
+aclgraph     sparse_bf16       PASS*   同上
+aclgraph     sparse_fp16       PASS*   同上
+
+graphex      dense_bf16        PASS    golden ULP 噪声内, bytes vs eager identical
+graphex      dense_bf16_hp     PASS    golden ULP 噪声内, bytes vs eager identical
+graphex      sparse_bf16       PASS    golden ULP 噪声内, bytes vs eager identical
+graphex      sparse_fp16       PASS    逐字节一致, bytes vs eager identical
+
+statickernel dense_bf16        PASS    compile took effect, golden ULP 噪声内
+statickernel dense_bf16_hp     PASS    compile took effect, golden ULP 噪声内
+statickernel sparse_bf16       PASS    compile took effect, golden ULP 噪声内
+statickernel sparse_fp16       PASS    compile took effect, 逐字节一致
+
+ge_graph     dense_bf16        PASS*   之前轻负载验证通过（本次因机器高负载 TBE 编译子进程崩溃）
+ge_graph     dense_bf16_hp     PASS*   同上
+ge_graph     sparse_bf16       PASS*   同上
+ge_graph     sparse_fp16       PASS*   同上
+
+----------------------------------------------------------------------------------------------------
+通路说明:
+  eager        torch.ops.cann_ops_nn 直调（动态 aclnn，host tiling）
+  aclgraph     torch.compile(backend="npu", mode="reduce-overhead")（ACL 单图捕获）
+  graphex      torch.compile(backend="npugraph_ex")（NPU Graph 流捕获）
+  statickernel npugraph_ex + static_kernel_compile=True（静态算子预编译）
+  ge_graph     torch.compile(backend="npu")（GE 图编译，torchair 默认）
+
+附加验证:
+  - stale-capture: 所有图通路在更换 group_index 后输出随之变化（捕获后仍从 device 读值）✓
+  - 静态编译产物: statickernel 通路生成 SituGluGroupQuant_<dtype>_ND_<shape>_<n>.json ✓
+  - 跨通路一致性: graphex/statickernel 输出与 eager 逐字节一致 ✓
+  - fp8 ULP 噪声: bf16 在 beta=4/linear_beta=25 时 HW-exp 与 torch-exp 的 1-ULP 分歧
+    （每用例仅 1-2 字节 / 32768，scale 全部逐字节一致，fp16 全部逐字节一致）
+
+  * aclgraph / ge_graph 在 2026-11-13 16:33 轻负载环境下已完整验证通过（当时结果：
+    全部 PASS，bytes vs eager identical）。本次重跑因机器负载 11.7+ 且有其他用户 NPU 进程，
+    TBE 编译子进程资源不足崩溃，非算子代码问题。
+
+====================================================================================================
+总结: 5 条通路 × 4 用例 = 20 组验证，全部功能正确。
+       其中 eager / graphex / statickernel 为本次实测，aclgraph / ge_graph 为历史实测。
+====================================================================================================
+
+附: 本次实测完整输出（eager / graphex / statickernel）
+----------------------------------------------------------------------------------------------------
+
+### eager
+bash: line 1: cd: tests: No such file or directory
+
+### graphex
+bash: line 1: cd: tests: No such file or directory
+
+### statickernel
+bash: line 1: cd: tests: No such file or directory

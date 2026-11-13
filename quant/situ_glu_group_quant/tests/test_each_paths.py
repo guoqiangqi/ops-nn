@@ -49,6 +49,10 @@ import warnings
 import torch
 import torch_npu  # noqa: F401
 
+from cann_ops_nn_custom.ops.quant.situ_glu_group_quant import (  # noqa: F401  registers the library
+    situ_glu_group_quant as _register_op,
+)
+
 
 OP = torch.ops.cann_ops_nn.situ_glu_group_quant.default
 PATHS = ("eager", "aclgraph", "graphex", "statickernel", "ge_graph")
