@@ -131,7 +131,7 @@ aclnnStatus aclnnForeachAddcdivScalarList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Represents the output tensor list of the mixed operation. Corresponds to `y` in the corresponding formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>All tensors in this parameter have the same data type.</li><li>The length of the tensor list is the same as that of `x1`.</li><li>The data type and data format are consistent with input parameter `x1`, and the shape size (total number of elements) is the same as that of the tensor at the corresponding position of `x1`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>All tensors in this parameter have the same data type.</li><li>The number of tensors is greater than or equal to that of input parameter `x1`, and the extra tensors will not be written.</li><li>The data type and data format are consistent with input parameter `x1`, and the shape size (total number of elements) is the same as that of the tensor at the corresponding position of `x1`.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
@@ -185,8 +185,8 @@ aclnnStatus aclnnForeachAddcdivScalarList(
       <td>The input x1, x2, x3, scalars, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>The data types of x1, x2, x3, scalars, and out are not within the supported range.</td>
     </tr>
     <tr>
@@ -206,6 +206,9 @@ aclnnStatus aclnnForeachAddcdivScalarList(
     </tr>
     <tr>
       <td>The number of elements in scalars is inconsistent with the number of tensors in x1.</td>
+    </tr>
+    <tr>
+      <td>The number of tensors in out is less than that of input parameter `x1`.</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_NULLPTR</td>
@@ -261,6 +264,7 @@ aclnnStatus aclnnForeachAddcdivScalarList(
 
 - Deterministic computation:
   - aclnnForeachAddcdivScalarList defaults to a deterministic implementation.
+- The number of tensors in `out` is greater than or equal to that of input parameter `x1`, and the extra tensors will not be written.
 - A single tensor list can contain no more than 256 tensors; the operator execution fails when the limit is exceeded.
 - An empty tensor list (a tensor list containing 0 tensors) is a valid input: when `x1`, `x2`, `x3`, and `out` are all empty tensor lists, `scalars` contains 0 elements, the API returns success, no computation is performed, and `out` is not modified.
 

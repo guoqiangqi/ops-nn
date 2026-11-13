@@ -151,8 +151,18 @@ static inline bool ForeachAddScalarV2CheckDtypeValid(const aclTensorList* self, 
 
 static inline bool ForeachAddScalarV2CheckShape(const aclTensorList* self, const aclTensorList* out)
 {
-    // tensorlist size检查
-    OP_CHECK_TENSORLIST_SIZE_EQUAL(self, out, return false);
+    // tensorlist size检查：out 的 Tensor 个数需大于等于 x（self）的 Tensor 个数，多出的 out 块不写入
+    if (out->Size() < self->Size()) {
+        const std::string
+            reason = ("The out tensorlist must contain at least as many tensors as the x tensorlist, but got out=" +
+                      std::to_string(out->Size()) + " and x=" + std::to_string(self->Size()) + ".");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0038",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                                  (std::vector<const char*>{"out", "aclnnForeachAddScalarV2",
+                                                            (std::to_string(out->Size())).c_str(), reason.c_str()}));
+        return false;
+    }
     // tensor 维度检查
     for (uint64_t i = 0; i < self->Size(); i++) {
         OP_CHECK_MAX_DIM((*self)[i], MAX_SUPPORT_DIMS_NUMS, return false);
