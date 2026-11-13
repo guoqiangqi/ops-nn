@@ -598,16 +598,18 @@ class ChunkMatmul:
         k_l0b_source = preprocessing.operand_tiles[K_RESTORED_OPERAND_INDEX].permute(1, 0)
         k_l0b = k_l0b.reinterpret(layout=make_layout(k_l0b_source.shape))
         mem_copy(k_l0b, k_l0b_source)
-        causal_scores_l0a = self.l0a_recurrent.next_write()
-        causal_scores_l0a_source = scores_and_inverse.mqk_l1.next_read()
-        causal_scores_l0a = causal_scores_l0a.reinterpret(layout=make_layout(causal_scores_l0a_source.shape))
-        mem_copy(causal_scores_l0a, causal_scores_l0a_source)
         u_l1 = recurrent_state.u_l1.next_read()
         u_l0a = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((SUPPORTED_HEAD_DIM, CHUNK_SIZE)), data_format='nz')
         u_l0a_source = u_l1.permute(1, 0)
         u_l0a = u_l0a[tuple(map(slice, u_l0a_source.shape))]
         mem_copy(u_l0a, u_l0a_source)
         matmul(self.l0c_state, u_l0a, k_l0b, init=True)
+        # Start delta once U/K are ready; load causal scores into the other
+        # L0A slot during that MMA rather than delaying its issue.
+        causal_scores_l0a = self.l0a_recurrent.next_write()
+        causal_scores_l0a_source = scores_and_inverse.mqk_l1.next_read()
+        causal_scores_l0a = causal_scores_l0a.reinterpret(layout=make_layout(causal_scores_l0a_source.shape))
+        mem_copy(causal_scores_l0a, causal_scores_l0a_source)
         u_l0b = self.l0b_recurrent.next_write()
         u_l0b_source = u_l1.permute(1, 0)
         u_l0b = u_l0b.reinterpret(layout=make_layout(u_l0b_source.shape))
