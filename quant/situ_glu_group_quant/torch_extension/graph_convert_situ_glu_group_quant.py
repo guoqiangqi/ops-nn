@@ -27,6 +27,9 @@ except ImportError:
 MAX_EPR = 3072
 
 if _TORCHAIR_AVAILABLE:
+    # standalone torchair exposes attr.String while the torch_npu-bundled
+    # variant names it attr.Str — support both.
+    _StrAttr = getattr(attr, "String", None) or attr.Str
 
     def SituGluGroupQuant(
         x: Tensor,
@@ -83,7 +86,7 @@ if _TORCHAIR_AVAILABLE:
                 "quant_mode": attr.Int(quant_mode),
                 "dst_type": attr.Int(dst_type),
                 "dst_type_max": attr.Float(dst_type_max),
-                "round_mode": attr.String(round_mode),
+                "round_mode": _StrAttr(round_mode),
                 "group_list_type": attr.Int(group_list_type),
             },
             outputs=["y", "y_scale"],
@@ -99,7 +102,7 @@ if _TORCHAIR_AVAILABLE:
             .attr("quant_mode", attr.Int(0))
             .attr("dst_type", attr.Int(36))
             .attr("dst_type_max", attr.Float(0.0))
-            .attr("round_mode", attr.String("rint"))
+            .attr("round_mode", _StrAttr("rint"))
             .attr("group_list_type", attr.Int(0))
             .output("y", "DT_FLOAT8_E4M3FN")
             .output("y_scale", "DT_FLOAT8_E8M0"),
