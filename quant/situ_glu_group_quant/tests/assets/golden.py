@@ -170,7 +170,7 @@ def _reference(
     return y, mx
 
 
-def customize_inputs(x, groupIndex, weight=None, *unused_attrs, **kwargs):
+def customize_inputs(x, weight, groupIndex=None, *unused_attrs, **kwargs):
     """TTK 输入修补钩子（参照 fused_adam 的 customize_inputs）。
 
     修补规则（随机输入 -> 合法输入）：
@@ -185,7 +185,7 @@ def customize_inputs(x, groupIndex, weight=None, *unused_attrs, **kwargs):
     rows = xt.numel() // xt.shape[-1]
 
     if groupIndex is None:
-        return x, groupIndex, weight
+        return x, weight, groupIndex
     tk = _to_torch(groupIndex)
     n = tk.numel()
     base = rows // n
@@ -195,10 +195,10 @@ def customize_inputs(x, groupIndex, weight=None, *unused_attrs, **kwargs):
 
     if torch.is_tensor(groupIndex):
         groupIndex.copy_(tgt.to(groupIndex.dtype))
-        return x, groupIndex, weight
+        return x, weight, groupIndex
     arr = np.asarray(groupIndex)
     arr[...] = tgt.numpy().astype(arr.dtype)
-    return x, arr, weight
+    return x, weight, arr
 
 
 class AclnnSituGluGroupQuantSpec:
@@ -207,8 +207,8 @@ class AclnnSituGluGroupQuantSpec:
     @staticmethod
     def golden(
         x,
-        groupIndex=None,
         weight=None,
+        groupIndex=None,
         beta=1.0,
         linear_beta=1.0,
         highPrecision=False,

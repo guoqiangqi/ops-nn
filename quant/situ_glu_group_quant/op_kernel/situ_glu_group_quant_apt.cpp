@@ -30,7 +30,7 @@ using namespace SituGluGroupQuantOp;
 
 template <uint64_t groupIndexMode, uint64_t weightMode, uint64_t highPrecisionMode, uint64_t activateLeftMode,
           uint64_t groupListTypeMode>
-__global__ __aicore__ void situ_glu_group_quant(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y,
+__global__ __aicore__ void situ_glu_group_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y,
                                                 GM_ADDR y_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);

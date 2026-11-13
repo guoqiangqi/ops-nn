@@ -131,7 +131,7 @@ def run_case(name, total_rows, epr, group_index, beta, linear_beta, high_precisi
 
     y, y_scale = situ_glu_group_quant(
         x,
-        tokens,
+        group_index=tokens,
         beta=beta,
         linear_beta=linear_beta,
         high_precision=high_precision,
@@ -190,22 +190,22 @@ def run_negative():
     cases = [
         (
             "group_list_type=0 (cumsum reserved)",
-            lambda: situ_glu_group_quant(x, tokens, group_list_type=0),
+            lambda: situ_glu_group_quant(x, group_index=tokens, group_list_type=0),
         ),
         (
             "group_list_type=2 (invalid)",
-            lambda: situ_glu_group_quant(x, tokens, group_list_type=2),
+            lambda: situ_glu_group_quant(x, group_index=tokens, group_list_type=2),
         ),
         (
             "beta=0",
             lambda: situ_glu_group_quant(
-                x, tokens, group_list_type=1, beta=0.0, linear_beta=2.0
+                x, group_index=tokens, group_list_type=1, beta=0.0, linear_beta=2.0
             ),
         ),
         (
             "linear_beta=0",
             lambda: situ_glu_group_quant(
-                x, tokens, group_list_type=1, beta=1.0, linear_beta=0.0
+                x, group_index=tokens, group_list_type=1, beta=1.0, linear_beta=0.0
             ),
         ),
         (
@@ -220,25 +220,34 @@ def run_negative():
                 torch.randn(4, 256, dtype=torch.float32).npu(), tokens
             ),
         ),
-        ("axis=0", lambda: situ_glu_group_quant(x, tokens, group_list_type=1, axis=0)),
+        (
+            "axis=0",
+            lambda: situ_glu_group_quant(
+                x, group_index=tokens, group_list_type=1, axis=0
+            ),
+        ),
         (
             "quant_mode=1",
-            lambda: situ_glu_group_quant(x, tokens, group_list_type=1, quant_mode=1),
+            lambda: situ_glu_group_quant(
+                x, group_index=tokens, group_list_type=1, quant_mode=1
+            ),
         ),
         (
             "dst_type=40",
-            lambda: situ_glu_group_quant(x, tokens, group_list_type=1, dst_type=40),
+            lambda: situ_glu_group_quant(
+                x, group_index=tokens, group_list_type=1, dst_type=40
+            ),
         ),
         (
             "dst_type_max=-1",
             lambda: situ_glu_group_quant(
-                x, tokens, group_list_type=1, dst_type_max=-1.0
+                x, group_index=tokens, group_list_type=1, dst_type_max=-1.0
             ),
         ),
         (
             "round_mode=floor",
             lambda: situ_glu_group_quant(
-                x, tokens, group_list_type=1, round_mode="floor"
+                x, group_index=tokens, group_list_type=1, round_mode="floor"
             ),
         ),
     ]

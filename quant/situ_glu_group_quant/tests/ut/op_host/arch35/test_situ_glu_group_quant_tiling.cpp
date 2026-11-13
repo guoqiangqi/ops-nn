@@ -89,8 +89,8 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
     ASSERT_NE(param, nullptr);
     gert::TilingContextFaker holderBuilder;
     holderBuilder.SetOpType(op_type)
-        .NodeIoNum(2, 2)
-        .IrInstanceNum(tokensAbsent ? std::vector<uint32_t>{1, 0} : std::vector<uint32_t>{1, 1})
+        .NodeIoNum(3, 2)
+        .IrInstanceNum(tokensAbsent ? std::vector<uint32_t>{1, 0, 0} : std::vector<uint32_t>{1, 0, 1})
         .InputShapes(tokensAbsent ? std::vector<void*>{&xShape} : std::vector<void*>{&xShape, &tokensShape})
         .OutputShapes({&yShape, &y_scaleShape})
         .CompileInfo(&compile_info)
@@ -111,7 +111,7 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
         .TilingData(param.get())
         .Workspace(ws_size);
     if (!tokensAbsent) {
-        holderBuilder.NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
+        holderBuilder.NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     auto holder = holderBuilder.Build();
 

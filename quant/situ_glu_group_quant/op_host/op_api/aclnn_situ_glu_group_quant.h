@@ -71,13 +71,11 @@ extern "C" {
  *
  * @see aclnnSituGluGroupQuant
  */
-ACLNN_API aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* groupIndex,
-                                                             const aclTensor* weight, double beta, double linearBeta,
-                                                             bool highPrecision, bool activateLeft, int64_t axis,
-                                                             int64_t quantMode, int64_t dstType, double dstTypeMax,
-                                                             const char* roundMode, int64_t groupListType,
-                                                             const aclTensor* yOut, const aclTensor* yScaleOut,
-                                                             uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(
+    const aclTensor* x, const aclTensor* weight, const aclTensor* groupIndex, double beta, double linearBeta,
+    bool highPrecision, bool activateLeft, int64_t axis, int64_t quantMode, int64_t dstType, double dstTypeMax,
+    const char* roundMode, int64_t groupListType, const aclTensor* yOut, const aclTensor* yScaleOut,
+    uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnSituGluGroupQuant的第二段接口，执行器下发。

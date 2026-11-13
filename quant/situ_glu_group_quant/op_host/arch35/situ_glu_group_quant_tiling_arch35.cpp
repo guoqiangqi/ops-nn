@@ -51,8 +51,8 @@ constexpr int64_t DTYPE_FP8_E4M3FN = 36; // DT_FLOAT8_E4M3FN
 constexpr int64_t DTYPE_FP4_E2M1 = 40;   // DT_FLOAT4_E2M1
 constexpr int64_t DTYPE_FP4_E1M2 = 41;   // DT_FLOAT4_E1M2
 
-constexpr int64_t INDEX_INPUT_GROUP_INDEX = 1;
-constexpr int64_t INDEX_INPUT_WEIGHT = 2;
+constexpr int64_t INDEX_INPUT_WEIGHT = 1;
+constexpr int64_t INDEX_INPUT_GROUP_INDEX = 2;
 
 // Whole-row chunk: min(EPR, 3072). 3072 = 96 * 32 keeps the quant group (32)
 // boundaries aligned to the chunk. The kernel CopyIn moves the whole row into a

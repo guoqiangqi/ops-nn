@@ -226,7 +226,7 @@ int RunCase(const std::string& caseDir, const std::string& outDir, aclrtStream s
         int64_t wNum = (int64_t)(wBytes / sizeof(float));
         wTensor = MakeAclTensor({wNum}, ACL_FLOAT, wDev);
     }
-    ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, tokens, wTensor, meta.beta, meta.linearBeta, meta.highPrecision,
+    ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, wTensor, tokens, meta.beta, meta.linearBeta, meta.highPrecision,
                                                  meta.activateLeft, -1, 0, 36, 0.0, "rint", 1, y, mx, &wsSize, &exec);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("  -> FAIL stage1 ret=%d\n", static_cast<int>(ret));

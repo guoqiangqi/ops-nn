@@ -37,19 +37,19 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // Optional input (owner decision): absent -> whole-tensor mode (all rows
-        // processed, validRows = totalRows); present -> recipes grouped semantics.
-        this->Input("group_index")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_INT64, ge::DT_INT64})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         // Optional input (owner decision): per-token FP32 scalar scale, length N
         // (= totalRows, global row index). Present -> act = T(fp32(act) * w[row])
         // applied between activation and quantization; absent -> no scaling.
         this->Input("weight")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        // Optional input (owner decision): absent -> whole-tensor mode (all rows
+        // processed, validRows = totalRows); present -> recipes grouped semantics.
+        this->Input("group_index")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_INT64, ge::DT_INT64})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 

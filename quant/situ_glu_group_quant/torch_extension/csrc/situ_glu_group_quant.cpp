@@ -29,10 +29,12 @@ void CheckNpuTensor(const at::Tensor& tensor, const char* name)
 bool TensorAbsent(const c10::optional<at::Tensor>& tensor) { return !tensor.has_value() || !tensor->defined(); }
 } // namespace
 
-std::tuple<at::Tensor, at::Tensor> situ_glu_group_quant(
-    const at::Tensor& x, const c10::optional<at::Tensor>& group_index, const c10::optional<at::Tensor>& weight,
-    double beta, double linearBeta, bool high_precision, bool activate_left, int64_t axis, int64_t quant_mode,
-    int64_t dst_type, double dst_type_max, std::string round_mode, int64_t group_list_type)
+std::tuple<at::Tensor, at::Tensor> situ_glu_group_quant(const at::Tensor& x, const c10::optional<at::Tensor>& weight,
+                                                        const c10::optional<at::Tensor>& group_index, double beta,
+                                                        double linearBeta, bool high_precision, bool activate_left,
+                                                        int64_t axis, int64_t quant_mode, int64_t dst_type,
+                                                        double dst_type_max, std::string round_mode,
+                                                        int64_t group_list_type)
 {
     // 入参校验：设备/维度/数据类型/取值范围；更全的约束由 aclnn 壳防呆拦截。
     // group_index 可选（owner 决策）：不传 = 全行模式（所有行参与计算，由
@@ -85,7 +87,7 @@ std::tuple<at::Tensor, at::Tensor> situ_glu_group_quant(
     // 拉起aclnnSituGluGroupQuant kernel，入参顺序与aclnn接口定义一致。
     // 注意：aclnn C接口的浮点标量原型为double（勿按文档float截断，否则按ABI错位读参）。
     char* roundModePtr = const_cast<char*>(round_mode.data());
-    ACLNN_CMD(aclnnSituGluGroupQuant, x, group_index, weight, beta, linearBeta, high_precision, activate_left, axis,
+    ACLNN_CMD(aclnnSituGluGroupQuant, x, weight, group_index, beta, linearBeta, high_precision, activate_left, axis,
               quant_mode, dst_type, dst_type_max, roundModePtr, group_list_type, y, y_scale);
 
     return std::make_tuple(y, y_scale);

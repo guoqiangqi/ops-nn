@@ -46,7 +46,7 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
         return (
             "situ_glu_group_quant("
             "Tensor x, "
-            "Tensor? group_index=None, Tensor? weight=None, "
+            "Tensor? weight=None, Tensor? group_index=None, "
             "*, "
             "float beta=1.0, "
             "float linear_beta=1.0, "
@@ -65,8 +65,8 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
         @impl(get_as_library(), self.name, "Meta")
         def situ_glu_group_quant_meta(
             x: torch.Tensor,
-            group_index: torch.Tensor = None,
             weight: torch.Tensor = None,
+            group_index: torch.Tensor = None,
             *,
             beta: float = 1.0,
             linear_beta: float = 1.0,
@@ -156,8 +156,8 @@ builder._ensure_initialized()
 @impl(get_as_library(), builder.name, "PrivateUse1")
 def situ_glu_group_quant(
     x: torch.Tensor,
-    group_index: torch.Tensor = None,
     weight: torch.Tensor = None,
+    group_index: torch.Tensor = None,
     *,
     beta: float = 1.0,
     linear_beta: float = 1.0,
@@ -215,8 +215,8 @@ def situ_glu_group_quant(
     op_module = builder.load()
     return op_module.situ_glu_group_quant(
         x,
-        group_index,
         weight,
+        group_index,
         beta,
         linear_beta,
         high_precision,

@@ -45,7 +45,7 @@ static const std::initializer_list<op::DataType> GROUP_INDEX_DTYPE_SUPPORT_LIST 
 static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<op::DataType> MXSCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E8M0};
 
-static bool CheckNotNull(const aclTensor* x, const aclTensor* groupIndex, const aclTensor* weight,
+static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclTensor* groupIndex,
                          const aclTensor* yOut, const aclTensor* yScaleOut)
 {
     // groupIndex / weight are OPTIONAL: nullptr = whole-tensor mode / no scaling
@@ -78,7 +78,7 @@ static bool CheckScalarParams(double beta, double linearBeta)
     return true;
 }
 
-static bool CheckDtypeValid(const aclTensor* x, const aclTensor* groupIndex, const aclTensor* weight,
+static bool CheckDtypeValid(const aclTensor* x, const aclTensor* weight, const aclTensor* groupIndex,
                             const aclTensor* yOut, const aclTensor* yScaleOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(x, X_DTYPE_SUPPORT_LIST, return false);
@@ -94,7 +94,7 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* groupIndex, con
     return true;
 }
 
-static bool CheckFormat(const aclTensor* x, const aclTensor* groupIndex, const aclTensor* weight, const aclTensor* yOut,
+static bool CheckFormat(const aclTensor* x, const aclTensor* weight, const aclTensor* groupIndex, const aclTensor* yOut,
                         const aclTensor* yScaleOut)
 {
     // torch_npu对3/4/5维连续Tensor会推导NCL/NCHW/NCDHW格式标签，其连续存储与ND字节布局一致，
@@ -183,13 +183,13 @@ static bool CheckShape(const aclTensor* x, const aclTensor* groupIndex, const ac
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* groupIndex, const aclTensor* weight, double beta,
+static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* weight, const aclTensor* groupIndex, double beta,
                                double linearBeta, int64_t axis, int64_t quantMode, int64_t dstType, double dstTypeMax,
                                const char* roundMode, int64_t groupListType, const aclTensor* yOut,
                                const aclTensor* yScaleOut)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(x, groupIndex, weight, yOut, yScaleOut), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(x, weight, groupIndex, yOut, yScaleOut), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查host侧标量参数：beta/linearBeta
     CHECK_RET(CheckScalarParams(beta, linearBeta), ACLNN_ERR_PARAM_INVALID);
@@ -219,10 +219,10 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* groupIndex, 
     (void)dstType;
 
     // 4. 检查输入/输出的数据类型是否在API支持的数据类型范围之内
-    CHECK_RET(CheckDtypeValid(x, groupIndex, weight, yOut, yScaleOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(x, weight, groupIndex, yOut, yScaleOut), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查format是否符合要求
-    CHECK_RET(CheckFormat(x, groupIndex, weight, yOut, yScaleOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(x, weight, groupIndex, yOut, yScaleOut), ACLNN_ERR_PARAM_INVALID);
 
     // 6. 检查shape/空tensor是否符合约束
     CHECK_RET(CheckShape(x, groupIndex, yOut, yScaleOut), ACLNN_ERR_PARAM_INVALID);
@@ -230,8 +230,8 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* groupIndex, 
 }
 } // namespace
 
-aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* groupIndex,
-                                                   const aclTensor* weight, double beta, double linearBeta,
+aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* weight,
+                                                   const aclTensor* groupIndex, double beta, double linearBeta,
                                                    bool highPrecision, bool activateLeft, int64_t axis,
                                                    int64_t quantMode, int64_t dstType, double dstTypeMax,
                                                    const char* roundMode, int64_t groupListType, const aclTensor* yOut,
@@ -239,11 +239,11 @@ aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const acl
                                                    aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    auto ret = CheckParams(x, groupIndex, weight, beta, linearBeta, axis, quantMode, dstType, dstTypeMax, roundMode,
+    auto ret = CheckParams(x, weight, groupIndex, beta, linearBeta, axis, quantMode, dstType, dstTypeMax, roundMode,
                            groupListType, yOut, yScaleOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     return aclnnInnerSituGluGroupQuantGetWorkspaceSize(
-        x, groupIndex, weight, beta, linearBeta, highPrecision, activateLeft, axis, quantMode, dstType, dstTypeMax,
+        x, weight, groupIndex, beta, linearBeta, highPrecision, activateLeft, axis, quantMode, dstType, dstTypeMax,
         const_cast<char*>(roundMode), groupListType, yOut, yScaleOut, workspaceSize, executor);
 }
 

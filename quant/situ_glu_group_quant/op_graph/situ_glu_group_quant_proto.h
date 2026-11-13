@@ -83,8 +83,8 @@ namespace ge {
  */
 REG_OP(SituGluGroupQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
-    .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN}))
     .OUTPUT(y_scale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(beta, Float, 1.0f)

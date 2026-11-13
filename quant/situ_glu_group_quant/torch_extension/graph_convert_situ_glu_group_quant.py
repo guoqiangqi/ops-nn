@@ -33,8 +33,8 @@ if _TORCHAIR_AVAILABLE:
 
     def SituGluGroupQuant(
         x: Tensor,
-        group_index: Tensor = None,
         weight: Tensor = None,
+        group_index: Tensor = None,
         *,
         beta: float = 1.0,
         linear_beta: float = 1.0,
@@ -70,10 +70,10 @@ if _TORCHAIR_AVAILABLE:
             .OP_END_FACTORY_REG(SituGluGroupQuant)
         """
         inputs = {"x": x}
-        if group_index is not None:
-            inputs["group_index"] = group_index
         if weight is not None:
             inputs["weight"] = weight
+        if group_index is not None:
+            inputs["group_index"] = group_index
         return ge_op(
             op_type="SituGluGroupQuant",
             inputs=inputs,
@@ -92,8 +92,8 @@ if _TORCHAIR_AVAILABLE:
             outputs=["y", "y_scale"],
             ir=IrDef("SituGluGroupQuant")
             .input("x", "DT_FLOAT16, DT_BF16")
-            .input("group_index", "DT_INT64")
             .input("weight", "DT_FLOAT")
+            .input("group_index", "DT_INT64")
             .attr("beta", attr.Float(1.0))
             .attr("linear_beta", attr.Float(1.0))
             .attr("high_precision", attr.Bool(False))
@@ -111,8 +111,8 @@ if _TORCHAIR_AVAILABLE:
     @register_fx_node_ge_converter(torch.ops.cann_ops_nn.situ_glu_group_quant.default)
     def convert_situ_glu_group_quant(
         x: Tensor,
-        group_index: Tensor = None,
         weight: Tensor = None,
+        group_index: Tensor = None,
         *,
         beta: float = 1.0,
         linear_beta: float = 1.0,
@@ -129,8 +129,8 @@ if _TORCHAIR_AVAILABLE:
         """situ_glu_group_quant 图模式 Converter，参数顺序与 schema 一致。"""
         return SituGluGroupQuant(
             x,
-            group_index,
             weight,
+            group_index,
             beta=beta,
             linear_beta=linear_beta,
             high_precision=high_precision,

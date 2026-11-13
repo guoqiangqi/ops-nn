@@ -338,7 +338,7 @@ int RunGroupedTest(int32_t deviceId, aclrtStream stream, const GroupedTestConfig
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, groupIndex, nullptr, cfg.beta, cfg.linearBeta, cfg.highPrecision,
+    ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, nullptr, groupIndex, cfg.beta, cfg.linearBeta, cfg.highPrecision,
                                                  true, -1, 0, 36, 0.0, "rint", 1, y, y_scale, &workspaceSize,
                                                  &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGroupQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -473,7 +473,7 @@ int RunNegativeProbe(double beta, double linearBeta, bool badYDtype, bool emptyT
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, tokens, nullptr, beta, linearBeta, false, true, -1, 0, 36, 0.0,
+    auto ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, nullptr, tokens, beta, linearBeta, false, true, -1, 0, 36, 0.0,
                                                       "rint", 1, y, scale, &workspaceSize, &executor);
     bool passed = (ret == ACLNN_ERR_PARAM_INVALID);
     LOG_PRINT("    -> %s (ret=%d)\n", passed ? "PASS" : "FAIL", static_cast<int>(ret));
