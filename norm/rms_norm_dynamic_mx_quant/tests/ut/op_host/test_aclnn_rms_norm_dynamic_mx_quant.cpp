@@ -978,12 +978,13 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_beta_di
 TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_gamma_wrong_dimension_returns_error)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
-    auto tensor_desc_x = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    // x用3维保证空维检测循环能进入（循环次数=x rank-gamma rank，gamma须为1维才不会抵消）
+    auto tensor_desc_x = TensorDesc({0, 1, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     // gamma应为1维，这里给2维 → 非法
     auto tensor_desc_gamma = TensorDesc({1, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto tensor_desc_y = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
-    auto tensor_desc_mxscale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
-    auto tensor_desc_rstd = TensorDesc({0, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({0, 1, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({0, 1, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto tensor_desc_rstd = TensorDesc({0, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
 
     double epsilon = 1e-6;
     int64_t scaleAlg = 0;
