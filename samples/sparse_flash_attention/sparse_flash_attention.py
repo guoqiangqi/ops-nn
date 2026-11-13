@@ -6,1556 +6,2442 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-
-"""Sparse Flash Attention for MLA-absorb.
-
-The kernel gathers sparse KV rows, computes tiled QK attention with online
-softmax, and accumulates the absorbed Value output. It supports FP16/BF16,
-BSND/TND queries, and BSND/TND/PA_BSND KV storage.
-"""
-
-from __future__ import annotations
-from cannbotdsl.lang.host import host
+import math
+import os
+import threading
+from types import SimpleNamespace
+from typing import Optional
 import cannbotdsl
-
 import torch
 
-from sparse_flash_attention_validation import (
-    DIM_NOPE,
-    DIM_ROPE,
-    INT64_MAX,
-    SPARSE_MODE_DENSE,
-    SPARSE_MODE_RIGHT_DOWN_CAUSAL,
-    SUPPORTED_ATTENTION_MODE,
-    SUPPORTED_SPARSE_BLOCK_SIZE,
-    validate_sparse_flash_attention_args,
-)
-
-from cannbotdsl import (
-    ChannelKind,
-    MemLoc,
-    PIPE,
-    Tensor,
-    dtypes,
-    make_copy_engine,
-    matmul,
-    mem_copy,
-)
-from cannbotdsl import reg as rr
-from cannbotdsl.buffer import Buffer
-from cannbotdsl.channel import Channel
+from cannbotdsl.aot import export
+from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.lang.constexpr import const_expr, range_constexpr
+from cannbotdsl.ops.arch import get_subblock_id, get_block_idx
+from cannbotdsl import dtypes
+from cannbotdsl import Dim, ProfileSpec, TensorSpec, host
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.kernel import kernel
-from cannbotdsl.lang.vf import vf
-from cannbotdsl.ops.arch import get_block_idx, get_subblock_id
-from cannbotdsl.ops.sync import (
-    cube_sync_block_wait,
-    vec_sync_block_arrive,
-)
+from cannbotdsl.ops.matmul import matmul
+from cannbotdsl.ops.cube import set_mmad_direction
+from cannbotdsl.ops.memcpy import copy_options, mem_copy
+from cannbotdsl import MemLoc, PIPE, Tensor, is_aic, CArray, datastruct, make_layout
 from cannbotdsl.tensor import (
-    make_tiler,
-    reinterpret,
     tile_slice,
+    reinterpret,
 )
-from cannbotdsl.types.delay_line import DelayLineGroup
+from cannbotdsl.buffer import Buffer
+from cannbotdsl.lang.vf import vf
+from cannbotdsl.ops.sync import (
+    cube_sync_block_arrive,
+    cube_sync_intra_wait,
+    global_sync_all,
+    dci,
+    vec_sync_block_wait,
+    vec_sync_all,
+    vec_sync_intra_arrive,
+)
+from cannbotdsl.ops.sync import onchip_rewind
+from cannbotdsl.ops import reg as rr
+
+# Query hardware directly; the attention entry does not require a metadata kernel.
+AIC_CORE_MAX_NUM = 36
 
 
-INT32_MAX = 2_147_483_647
-
-INVALID_SPARSE_INDEX = -1
-EMPTY_QUERY_ID = -1
-
-TILE_M = 64
-TILE_S2 = 128
-CUBE_K_TILE = 128
-GATHER_CHUNK_ROWS = 16
-AIV_ROW_CAPACITY = 32
-AIV_COUNT = 2
-SPARSE_INDEX_PAIR_SIZE = 2
-DIM_QK = DIM_NOPE + DIM_ROPE
-
-PIPELINE_SLOT_COUNT = 3
-PIPELINE_STAGE_COUNT = 4
-PIPELINE_DRAIN_TICKS = PIPELINE_STAGE_COUNT - 1
-
-BYTES_PER_16BIT_ELEMENT = 2
-NZ_BLOCK_BYTES = 32
-VECTOR_REGISTER_BITS = 2048
-FP32_BITS = 32
-VL_T = VECTOR_REGISTER_BITS // FP32_BITS
-SOFTMAX_NEG_INF = -1.0e30
-EMPTY_SOFTMAX_THRESHOLD = -1.0e29
+def _get_cube_core_num(device=None):
+    return int(torch.npu.get_device_properties(device).cube_core_num)
 
 
-@jit
-def _copy_kv_token(stage, key_token, rope_token, row):
-    """Copy one sparse KV row with NoPE followed by RoPE in UB."""
-    dst = tile_slice(stage, (1, DIM_QK), (row, 0))
-    mem_copy(tile_slice(dst[None, :DIM_NOPE], (1, DIM_NOPE), (0, 0)), key_token)
-    mem_copy(tile_slice(dst[None, DIM_NOPE:DIM_QK], (1, DIM_ROPE), (0, 0)), rope_token)
+_ADDR_VEC_OVERRIDE = None
+_Q_DTYPE_OVERRIDE = None
+_PA_NARROW_OVERRIDE = True
+_PA_INPUT_ELEMS = 20992
+_PA_OUTPUT_ELEMS = 5760
+_NZ_ROW = 16
+
+# Compile-time shape contract.
+D = 512  # V/output dimension.
+D_QK = 576
+N2 = 1  # KV heads; the query-to-KV head ratio is 64.
+TILE_N = 128  # KV tokens per S2 task.
+
+KV_ROW_BYTES_ORI = 1024
+KV_ROW_BYTES_ROPE = 128
+# Empirical midpoint for the selected-KV payload upper bound, not hardware L2
+# capacity or a measured transition point.
+_KV_NOALLOC_THRESHOLD_BYTES = 256 * 1024 * 1024
+# Empirical prefill reuse threshold per batch; cache hints do not affect math.
+_KV_L2_PREFILL_MIN_QUERIES = 128
+
+# Preserve the existing GM bytes per Cube: its size encodes the launch grid.
+# This allocation is not used for split-query partial results.
+_LAUNCH_BYTES_PER_CORE = 263168
+
+# BF16/FP16 KV is laid out in UB then written directly to the shared L1 ring.
+
+_TILE_ROWS = 16  # Rows per dequantization subtile and per NZ face.
+# Sentinel beyond every valid query index; prevents reads past the final cu_q span.
+_ADDR_M_INF = 1 << 40
 
 
-@jit
-def _copy_kv_token_no_rope(stage, key_token, row):
-    """Copy one sparse K row when RoPE is disabled."""
-    dst = tile_slice(stage, (1, DIM_NOPE), (row, 0))
-    mem_copy(dst, key_token)
+TILE = 64
+
+# L1 per AIC: KV 432 KiB + Q/reserved tail 72 KiB + bank gap 4 KiB = 508 KiB.
+# KV remains live through QK/PV; P aliases the KV rope area after QK.
+_KV_RING = 3  # KV slots shared by QK and PV.
 
 
-@jit
-def _copy_kv_pair(stage, key0, key1, rope0, rope1, pair_index):
-    """Copy two sparse KV rows together, separately for NoPE and RoPE."""
-    key_dst = tile_slice(
-        stage[None, :DIM_NOPE], (SPARSE_INDEX_PAIR_SIZE, DIM_NOPE),
-        (pair_index, 0),
+# Cross-core RingBuffer slots occupy sync ids below 9. The address-table
+# publication barrier uses id 9; AIV1's intra-core token is offset by 16.
+_AIV1_ID_OFFSET = 16
+
+_COMBINE_DIM = 576
+
+# Rank contracts and hardware limits (not tensor data values).
+_TENSOR_RANK_1D = 1
+_TENSOR_RANK_2D = 2
+_TENSOR_RANK_3D = 3
+_TENSOR_RANK_4D = 4
+_MAX_PA_BLOCK_SIZE = 1024
+# UB/GM paired-copy source stride is encoded in an unsigned 39-bit field.
+_DMA_SOURCE_STRIDE_MAX_BYTES = (1 << 39) - 1
+
+_COMPILED_KERNELS = {}
+_COMPILED_KERNEL_LOCK = threading.Lock()
+
+
+def _q_storage_dtype():
+    """ASC Q_T governs Q, dequantized KV, P and the final output."""
+    return dtypes.float16 if _Q_DTYPE_OVERRIDE == "float16" else dtypes.bfloat16
+
+
+def _addr_vec_mode():
+    return _ADDR_VEC_OVERRIDE or "off"
+
+
+def _addr_tab_w(k):
+    return ((k + 127) // 128) * 128
+
+
+def _pa_input_view(slot, begin, count):
+    return reinterpret(slot, layout=make_layout((1, _PA_INPUT_ELEMS)))[0:1, begin:begin+count]
+
+
+def _i64(gm, *idx):
+    raw = gm[idx] if len(idx) > 1 else gm[idx[0]]
+    # Extend int32 GM indices to int64 before physical-address multiplication.
+    return dtypes.int64(raw)
+
+
+class Kvcache:
+    """Resolve PA_BSND block-table indices to physical pages and row offsets.
+
+    Block-table values are global physical page indices; batch selects the table.
+    Runtime page sizes need not be powers of two.
+    """
+
+    @jit
+    def pa_blk_off(self, gm_block_table, s2_idx, bo_idx, bs):
+        # Common page size avoids runtime division; all other sizes remain valid.
+        blk = dtypes.int64(0)
+        off = dtypes.int64(0)
+        if bs == 128:
+            blk = s2_idx // 128
+            off = s2_idx % 128
+        else:
+            blk = s2_idx // bs
+            off = s2_idx % bs
+        return _i64(gm_block_table, bo_idx, blk), off
+
+
+def _rope_p_alias_ring(kv_ring, heads):
+    """Give P a producer/consumer identity over ordinary allocated KV rope.
+
+    No storage is allocated and no on-chip-space/manual placement is used.
+    The source allocation remains owned by the KV ring, including rewind.
+    The independent resource prevents auto-sync from merging QK and PV reads.
+    """
+    from cannbotdsl._mlir import ir
+    from cannbotdsl._mlir.dialects import cannir
+    from cannbotdsl.core.ir_transport import unwrap_operand
+    from cannbotdsl.buffer import _captured_layout_policy
+
+    slots = tuple(
+        reinterpret(
+            Tensor._from_ir(value),
+            layout=make_layout((heads, 64)),
+            offset=64 * 512 * 2,
+            data_format="nz",
+        )
+        for value in kv_ring._slot_storage_values
     )
-    rope_dst = tile_slice(
-        stage[None, DIM_NOPE:DIM_QK], (SPARSE_INDEX_PAIR_SIZE, DIM_ROPE),
-        (pair_index, 0),
+    alias = object.__new__(RingBuffer)
+    alias._depth, alias._mem_loc = len(slots), MemLoc.L1
+    alias._size_bytes, alias._alignment = ((heads + 15) // 16 * 16) * 64 * 2, 512
+    alias._layout_policy = _captured_layout_policy(slots[0])
+    alias._logical_layout_value = unwrap_operand(slots[0].layout)
+    alias._physical_layout_value = unwrap_operand(slots[0].physical_layout)
+    alias._layout_ir_value = unwrap_operand(slots[0])
+    alias._resource = cannir.RingBufferResourceOp.build_generic(
+        results=[ir.NoneType.get()], operands=[]
+    ).results[0]
+    bound = []
+    for index, slot in enumerate(slots):
+        marker = cannir.RingBufferSlotOp.build_generic(
+            results=[unwrap_operand(slot).type],
+            operands=[unwrap_operand(slot), alias._resource],
+            attributes={
+                "slot": ir.IntegerAttr.get(ir.IntegerType.get_signless(64), index)
+            },
+        )
+        bound.append(unwrap_operand(marker.results[0]))
+    alias._root_ir_value = alias._ir_value = cannir.MakeRingBufferOp.build_generic(
+        operands=bound
+    ).results[0]
+    return alias
+
+
+def _head_c_view(tensor, rows, cols):
+    return reinterpret(
+        tensor, layout=make_layout((rows, cols)), data_format=tensor.data_format
     )
-    mem_copy(key_dst, (key0, key1), axis=0)
-    mem_copy(rope_dst, (rope0, rope1), axis=0)
 
 
-@jit
-def _copy_kv_pair_no_rope(stage, key0, key1, pair_index):
-    """Copy two sparse K rows when RoPE is disabled."""
-    dst = tile_slice(
-        stage, (SPARSE_INDEX_PAIR_SIZE, DIM_NOPE), (pair_index, 0)
-    )
-    mem_copy(dst, (key0, key1), axis=0)
+def _head_nz_view(tensor, rows, cols):
+    return reinterpret(tensor, layout=make_layout((rows, cols)), data_format="nz")
 
 
-@jit
-def _clamp_nonneg(value: int) -> int:
-    """Clamp a dynamic mask length before converting it to an unsigned value."""
-    return 0 if value < 0 else value
+class Matmul:
+    """Load Q/KV into L1, compute QK and PV, and send results through FIXPIPE.
 
+    Q uses two head halves for M64, or D384/D192 segments for M48.
+    Lower/upper KV each use three [64,576] slots, with P aliasing the rope area.
+    C1/C2 share four L0A and four L0B slots. QK has one [64,128]
+    accumulator; PV has eight independent [64,64] accumulators.
+    """
 
-def _nz_params(p_ub):
-    """Derive NZ fractal addressing from p_ub physical layout stride."""
-    s = p_ub.physical_stride
-    s_n1, s_m1, s_m0, s_n0 = s[0], s[1], s[2], s[3]
-    m0 = s_m1 // s_m0
-    n0 = s_m0 // s_n0
-    return m0, s_m1, s_m0, s_n1 // n0
-
-
-class _StableOnlineSoftmaxVector:
-    def __init__(
-        self,
-        tile_vec_m,
-        tile_n,
-        tile_d,
-        subblock_idx,
-        dtype_16=dtypes.float16,
-        preload_num=PIPELINE_SLOT_COUNT,
-    ):
+    def __init__(self, tile_cube_m, tile_vec_m, tile_n, general_heads=False):
+        self.tile_cube_m = tile_cube_m
         self.tile_vec_m = tile_vec_m
-        self.tile_m = tile_vec_m * 2
+        self.tile_n = tile_n
+        self.tile_d = D
+
+        self.q_lower_heads_l1 = Buffer(
+            MemLoc.L1,
+            _q_storage_dtype(),
+            make_layout(
+                (tile_cube_m, 384)
+                if general_heads or tile_cube_m % 32 != 0
+                else (tile_vec_m, D_QK)
+            ),
+            data_format="nz",
+        )
+        self.kv_channels = [
+            RingBuffer(
+                MemLoc.L1,
+                _q_storage_dtype(),
+                make_layout((tile_n // 2 * D_QK,)),
+                data_format="nd",
+                depth=_KV_RING,
+            )
+        ]
+        # Ordinary allocation preserves rewind management and the 4 KiB bank gap.
+        self.l1_pad = Buffer(
+            MemLoc.L1, dtypes.uint8, make_layout((4096,)), data_format="nd"
+        )
+        self.kv_channels.append(
+            RingBuffer(
+                MemLoc.L1,
+                _q_storage_dtype(),
+                make_layout((tile_n // 2 * D_QK,)),
+                data_format="nd",
+                depth=_KV_RING,
+            )
+        )
+        self.q_upper_heads_l1 = Buffer(
+            MemLoc.L1,
+            _q_storage_dtype(),
+            make_layout(
+                (tile_cube_m, 192)
+                if general_heads or tile_cube_m % 32 != 0
+                else (tile_vec_m, D_QK)
+            ),
+            data_format="nz",
+        )
+        # Preserve the N96 tail reservation. M>48 already has a full M64 Q footprint.
+        if tile_cube_m % 32 != 0 and tile_cube_m <= 48:
+            self.q_tail_pad = Buffer(
+                MemLoc.L1, dtypes.uint8, make_layout((18432,)), data_format="nd"
+            )
+        self.p_channels = [
+            _rope_p_alias_ring(channel, tile_cube_m) for channel in self.kv_channels
+        ]
+        self.l0a = RingBuffer(
+            MemLoc.L0A,
+            _q_storage_dtype(),
+            make_layout((tile_cube_m, 128)),
+            depth=4,
+            data_format="nz",
+            physical_layout=make_layout(
+                (8, (tile_cube_m + 15) // 16, 16, 16),
+                stride=(((tile_cube_m + 15) // 16 * 16) * 16, 256, 16, 1),
+            ),
+        )
+        self.l0b = [
+            Buffer(
+                MemLoc.L0B,
+                dtype=_q_storage_dtype(),
+                data_format="nz",
+                layout=make_layout((tile_n, 64)),
+                physical_layout=make_layout(
+                    (4, tile_n // 16, 16, 16), stride=(tile_n * 16, 256, 16, 1)
+                ),
+            )
+            for _ in range(4)
+        ]
+        self.l0c_pv = [
+            Buffer(MemLoc.L0C, dtypes.float32, make_layout((tile_cube_m, TILE)))
+            for _ in range(8)
+        ]
+        self.l0c_qk = Buffer(
+            MemLoc.L0C, dtypes.float32, make_layout((tile_cube_m, tile_n))
+        )
+
+    @jit
+    def load_q(self, q_tile_gm, qr_tile_gm):
+        q = q_tile_gm.view(self.tile_cube_m, D)
+        qr = qr_tile_gm.view(self.tile_cube_m, 64)
+        if const_expr(self.general_heads or self.tile_cube_m % 32 != 0):
+            rows = self.valid_heads
+            mem_copy(self.q_lower_heads_l1[0:rows, 0:384], q[0:rows, 0:384], copy_options(l2_cache_ctl=4))
+            mem_copy(self.q_upper_heads_l1[0:rows, 0:128], q[0:rows, 384:512], copy_options(l2_cache_ctl=4))
+            mem_copy(self.q_upper_heads_l1[0:rows, 128:192], qr[0:rows, 0:64], copy_options(l2_cache_ctl=4))
+        else:
+            for half in range_constexpr(2):
+                target = self.q_lower_heads_l1 if half == 0 else self.q_upper_heads_l1
+                lo = half * self.tile_vec_m
+                hi = lo + self.tile_vec_m
+                mem_copy(target[0:self.tile_vec_m, 0:512], q[lo:hi, 0:512], copy_options(l2_cache_ctl=4))
+                mem_copy(target[0:self.tile_vec_m, 512:576], qr[lo:hi, 0:64], copy_options(l2_cache_ctl=4))
+
+
+
+    @jit
+    def bmm1_fanout_q(self, kv_lower_rows_l1, kv_upper_rows_l1):
+        self.bmm1_heads(
+            kv_lower_rows_l1,
+            kv_upper_rows_l1,
+            self.valid_heads if const_expr(self.general_heads) else self.front_heads,
+        )
+
+    @jit
+    def bmm1_heads(self, kv_lower_rows_l1, kv_upper_rows_l1, actual_heads):
+        set_mmad_direction("m")
+        q_lo, q_hi = self.q_lower_heads_l1, self.q_upper_heads_l1
+        for col in range_constexpr(9):
+            a_raw = self.l0a.next_write()
+            a_slot = reinterpret(
+                a_raw, layout=make_layout((self.tile_cube_m, 64)), data_format="nz"
+            )
+            if const_expr(self.general_heads):
+                a_slot = reinterpret(
+                    a_raw,
+                    layout=make_layout((actual_heads, 64)),
+                    data_format="nz",
+                    physical_layout=make_layout(
+                        (4, (actual_heads + 15) // 16, 16, 16),
+                        stride=(((actual_heads + 15) // 16) * 256, 256, 16, 1),
+                    ),
+                )
+                source = q_lo if const_expr(col < 6) else q_hi
+                source_col = col if const_expr(col < 6) else col - 6
+                mem_copy(
+                    a_slot,
+                    tile_slice(source, (self.tile_cube_m, 64), (0, source_col))[
+                        0:actual_heads, 0:64
+                    ],
+                )
+            elif const_expr(self.tile_cube_m % 32 != 0):
+                if const_expr(col < 6):
+                    mem_copy(a_slot, tile_slice(q_lo, (self.tile_cube_m, 64), (0, col)))
+                else:
+                    mem_copy(
+                        a_slot, tile_slice(q_hi, (self.tile_cube_m, 64), (0, col - 6))
+                    )
+            else:
+                q_col = col
+                # Slice the full L0 tile so both halves retain its physical pitch.
+                mem_copy(
+                    tile_slice(a_slot, (self.tile_vec_m, 64), (0, 0)),
+                    tile_slice(q_lo, (self.tile_vec_m, 64), (0, q_col)),
+                )
+                mem_copy(
+                    tile_slice(a_slot, (self.tile_vec_m, 64), (1, 0)),
+                    tile_slice(q_hi, (self.tile_vec_m, 64), (0, q_col)),
+                )
+            b_slot = reinterpret(
+                self.l0b[col % 4],
+                layout=make_layout((self.tile_n, 64)),
+                data_format="nz",
+            )
+            mem_copy(
+                tile_slice(b_slot, (self.tile_n // 2, 64), (0, 0)),
+                tile_slice(
+                    reinterpret(
+                        kv_lower_rows_l1,
+                        layout=make_layout((self.tile_n // 2, D_QK)),
+                        data_format="nz",
+                    ),
+                    (self.tile_n // 2, 64),
+                    (0, col),
+                ),
+            )
+            mem_copy(
+                tile_slice(b_slot, (self.tile_n // 2, 64), (1, 0)),
+                tile_slice(
+                    reinterpret(
+                        kv_upper_rows_l1,
+                        layout=make_layout((self.tile_n // 2, D_QK)),
+                        data_format="nz",
+                    ),
+                    (self.tile_n // 2, 64),
+                    (0, col),
+                ),
+            )
+            if const_expr(self.general_heads):
+                matmul(
+                    _head_c_view(self.l0c_qk, actual_heads, self.tile_n),
+                    _head_nz_view(a_slot, actual_heads, 64),
+                    b_slot,
+                    init=(col == 0),
+                    unit_flag=3 if col == 8 else 2,
+                )
+            else:
+                matmul(
+                    self.l0c_qk,
+                    a_slot,
+                    b_slot,
+                    init=(col == 0),
+                    unit_flag=3 if col == 8 else 2,
+                )
+
+    def store_s(self, buf_score):
+        if const_expr(self.general_heads):
+            view = _head_c_view(self.l0c_qk, self.valid_heads, self.tile_n)
+            mem_copy(
+                buf_score[0 : (self.valid_heads + 1) // 2, 0 : self.tile_n],
+                view.partition(dim=0),
+                options=copy_options(unit_flag=3),
+            )
+        else:
+            mem_copy(
+                buf_score,
+                self.l0c_qk.partition(dim=0),
+                options=copy_options(unit_flag=3),
+            )
+
+    @jit
+    def compute_pv_fanout(
+        self, p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first
+    ):
+        self.pv_heads(
+            p_l1,
+            results,
+            kv_lower_rows_l1,
+            kv_upper_rows_l1,
+            is_first,
+            self.valid_heads if const_expr(self.general_heads) else self.front_heads,
+        )
+
+    @jit
+    def pv_heads(
+        self, p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first, actual_heads
+    ):
+        set_mmad_direction("n")
+        a_slot = self.l0a.next_write()
+        if const_expr(self.general_heads):
+            a_slot = reinterpret(
+                a_slot,
+                layout=make_layout((actual_heads, self.tile_n)),
+                data_format="nz",
+                physical_layout=make_layout(
+                    (self.tile_n // 16, (actual_heads + 15) // 16, 16, 16),
+                    stride=(((actual_heads + 15) // 16) * 256, 256, 16, 1),
+                ),
+            )
+        for col in range_constexpr(8):
+            b_slot = reinterpret(
+                self.l0b[col % 4],
+                layout=make_layout((64, self.tile_n)),
+                data_format="nz",
+            )
+            mem_copy(
+                reinterpret(
+                    b_slot,
+                    layout=make_layout((64, self.tile_n // 2)),
+                    offset=0,
+                    data_format="nz",
+                ),
+                tile_slice(
+                    reinterpret(
+                        kv_lower_rows_l1,
+                        layout=make_layout((self.tile_n // 2, D_QK)),
+                        data_format="nz",
+                    ),
+                    (self.tile_n // 2, 64),
+                    (0, col),
+                ).permute(1, 0),
+            )
+            mem_copy(
+                reinterpret(
+                    b_slot,
+                    layout=make_layout((64, self.tile_n // 2)),
+                    offset=64 * (self.tile_n // 2) * 2,
+                    data_format="nz",
+                ),
+                tile_slice(
+                    reinterpret(
+                        kv_upper_rows_l1,
+                        layout=make_layout((self.tile_n // 2, D_QK)),
+                        data_format="nz",
+                    ),
+                    (self.tile_n // 2, 64),
+                    (0, col),
+                ).permute(1, 0),
+            )
+            if const_expr(col == 0):
+                for p_half in range_constexpr(2):
+                    mem_copy(
+                        a_slot[
+                            0:actual_heads,
+                            p_half * (self.tile_n // 2) : (p_half + 1)
+                            * (self.tile_n // 2),
+                        ]
+                        if const_expr(self.general_heads)
+                        else tile_slice(
+                            a_slot, (self.tile_cube_m, self.tile_n // 2), (0, p_half)
+                        ),
+                        p_l1[p_half][0:actual_heads, 0 : self.tile_n // 2]
+                        if const_expr(self.general_heads)
+                        else p_l1[p_half],
+                    )
+            if const_expr(self.general_heads):
+                matmul(
+                    _head_c_view(self.l0c_pv[col], actual_heads, 64),
+                    _head_nz_view(a_slot, actual_heads, self.tile_n),
+                    b_slot,
+                    init=True,
+                    unit_flag=0,
+                )
+            else:
+                matmul(self.l0c_pv[col], a_slot, b_slot, init=True, unit_flag=0)
+            acc_target, pv_target = results[(col // 4) * 2], results[(col // 4) * 2 + 1]
+            if is_first == 1:
+                mem_copy(
+                    tile_slice(acc_target, (self.tile_vec_m, 64), (0, col % 4))[
+                        0 : (actual_heads + 1) // 2, 0:64
+                    ]
+                    if const_expr(self.general_heads)
+                    else tile_slice(acc_target, (self.tile_vec_m, 64), (0, col % 4)),
+                    _head_c_view(self.l0c_pv[col], actual_heads, 64).partition(dim=0)
+                    if const_expr(self.general_heads)
+                    else self.l0c_pv[col].partition(dim=0),
+                    options=copy_options(unit_flag=0),
+                )
+            else:
+                mem_copy(
+                    tile_slice(pv_target, (self.tile_vec_m, 64), (0, col % 4))[
+                        0 : (actual_heads + 1) // 2, 0:64
+                    ]
+                    if const_expr(self.general_heads)
+                    else tile_slice(pv_target, (self.tile_vec_m, 64), (0, col % 4)),
+                    _head_c_view(self.l0c_pv[col], actual_heads, 64).partition(dim=0)
+                    if const_expr(self.general_heads)
+                    else self.l0c_pv[col].partition(dim=0),
+                    options=copy_options(unit_flag=0),
+                )
+
+
+class Vector:
+    """Compute online softmax and output accumulation for this AIV head tile.
+
+    For old state (m,l,o) and scaled scores s:
+      m_new = max(m, max(s)); alpha = exp(m-m_new); p = exp(s-m_new).
+      l_new = alpha*l + sum(p); o_new = alpha*o + Q_T(p) @ KV.
+    Only valid columns contribute to max, exponent/P and denominator.
+    Sinks seed (m=sink,l=1,o=0) without a value contribution. Final output is
+    Q_T(o/l), with max/sum statistics. A zero sink still contributes exp(0)=1.
+    Double-buffer max/sum by nonempty query and alpha by tick. The two output
+    halves serve consecutive queries, with copy completion before reuse.
+    """
+
+    def __init__(self, tile_vec_m, tile_n, tile_d, subblock_idx, sinks_span):
+        self.sinks_span = sinks_span
+        self.tile_vec_m = tile_vec_m
         self.tile_n = tile_n
         self.tile_d = tile_d
         self.subblock_idx = subblock_idx
-        self.dtype_16 = dtype_16
 
+        # Double-buffer max/sum by query and exp by task tick.
         self.sm_max_tb = [
-            Buffer(MemLoc.UB, (tile_vec_m, 1), dtypes.float32)
-            for _ in range(preload_num)
+            Buffer(
+                MemLoc.UB,
+                dtypes.float32,
+                make_layout(((32 if tile_vec_m == 24 else tile_vec_m), 2)),
+            )
+            for _ in range(2)
         ]
         self.sm_sum_tb = [
-            Buffer(MemLoc.UB, (tile_vec_m, 1), dtypes.float32)
-            for _ in range(preload_num)
+            Buffer(
+                MemLoc.UB,
+                dtypes.float32,
+                make_layout(((32 if tile_vec_m == 24 else tile_vec_m), 2)),
+            )
+            for _ in range(2)
         ]
         self.sm_exp_tb = [
-            Buffer(MemLoc.UB, (tile_vec_m, 1), dtypes.float32)
-            for _ in range(preload_num)
+            Buffer(
+                MemLoc.UB,
+                dtypes.float32,
+                make_layout(((32 if tile_vec_m == 24 else tile_vec_m), 2)),
+            )
+            for _ in range(2)
         ]
 
-        self.tmp_new_max = Buffer(MemLoc.UB, (tile_vec_m, 1), dtypes.float32)
-        self.tmp_sum = Buffer(MemLoc.UB, (tile_vec_m, 1), dtypes.float32)
-        self.res_o = Buffer(MemLoc.UB, (tile_vec_m, tile_d), dtypes.float32)
+        self.lse_ub = Buffer(MemLoc.UB, dtypes.float32, make_layout((tile_vec_m, 1)))
+        # Main-loop output views are bound independently for each 256-column half.
 
-        # Address NZ data with its padded physical stride.
-        p_n1_pad = NZ_BLOCK_BYTES // BYTES_PER_16BIT_ELEMENT
-        self.p_ub = Channel(
+        self.sinks_ub = Buffer(
             MemLoc.UB,
-            shape=(tile_vec_m, tile_n),
-            dtype=self.dtype_16,
-            depth=2,
-            data_format="nz",
-            n1_pad=p_n1_pad,
+            dtypes.float32,
+            make_layout((1, 64 if tile_vec_m == 24 else self.sinks_span)),
         )
-        self.o_ub = Channel(
-            MemLoc.UB, shape=(tile_vec_m, tile_d), dtype=self.dtype_16, depth=1
-        ).produce()
 
-    @jit
-    def softmax_first(self, qk_ch, actual_n, scale, m_axis_triple: int):
-        """Initialize running max/sum and unnormalized weights for the first tile."""
-        sm_max = self.sm_max_tb[m_axis_triple]
-        sm_sum = self.sm_sum_tb[m_axis_triple]
-
-        p_ub = self.p_ub.produce()
-        tile_n = self.tile_n
-        m0, s_m1, s_m0, block_stride = _nz_params(p_ub)
-        with vf(mode="simd"):
-            # The score buffer keeps a fixed TILE_S2 row pitch for dynamic N.
-            rows = self.tile_vec_m
-            src_row_stride = self.tile_n
-            for row in range(rows):
-                full, _ = rr.update_mask(VL_T, elem_bits=32)
-                half0_mask, _ = rr.update_mask(actual_n, elem_bits=32)
-                half1_mask, _ = rr.update_mask(
-                    _clamp_nonneg(actual_n - VL_T), elem_bits=32
-                )
-                self._pass_a_row(
-                    qk_ch,
-                    scale,
-                    sm_max,
-                    row,
-                    src_row_stride,
-                    VL_T,
-                    half0_mask,
-                    half1_mask,
-                    full,
-                )
-            rr.vmem_bar("vst_vld")
-            self._softmax_fold_loop(
-                qk_ch,
-                p_ub,
-                sm_max,
-                sm_sum,
-                actual_n,
-                rows,
-                src_row_stride,
-                tile_n,
-                m0,
-                s_m1,
-                s_m0,
-                block_stride,
+    def bind_result(self, results):
+        self.result_views = results
+        self.out_halves = [
+            reinterpret(
+                results[half * 2 + 1],
+                _q_storage_dtype(),
+                layout=make_layout((self.tile_vec_m, 256), stride=(512, 1)),
             )
+            for half in range(2)
+        ]
 
     @jit
-    def softmax_rest(
-        self, qk_ch, actual_n, scale, m_axis_triple: int, tile_triple: int
-    ):
-        """Non-first n-tile: rescale running max/sum, P = exp(S - new_max)."""
-        sm_max = self.sm_max_tb[m_axis_triple]
-        sm_sum = self.sm_sum_tb[m_axis_triple]
-        sm_exp = self.sm_exp_tb[tile_triple]
-
-        p_ub = self.p_ub.produce()
-        tile_n = self.tile_n
-        m0, s_m1, s_m0, block_stride = _nz_params(p_ub)
-        with vf(mode="simd"):
-            # The score buffer keeps a fixed TILE_S2 row pitch for dynamic N.
-            rows = self.tile_vec_m
-            src_row_stride = self.tile_n
-            rowmask, _ = rr.update_mask(rows, elem_bits=32)
-            for row in range(rows):
-                full, _ = rr.update_mask(VL_T, elem_bits=32)
-                half0_mask, _ = rr.update_mask(actual_n, elem_bits=32)
-                half1_mask, _ = rr.update_mask(
-                    _clamp_nonneg(actual_n - VL_T), elem_bits=32
-                )
-                self._pass_a_row(
-                    qk_ch,
-                    scale,
-                    self.tmp_new_max,
-                    row,
-                    src_row_stride,
-                    VL_T,
-                    half0_mask,
-                    half1_mask,
-                    full,
-                )
-            rr.vmem_bar("vst_vld")
-            nm = rr.vmax(
-                rr.vload(sm_max, 0), rr.vload(self.tmp_new_max, 0), mask=rowmask
-            )
-            rr.vstore(self.tmp_new_max, 0, nm, rowmask)
-            rr.vmem_bar("vst_vld")
-            self._softmax_fold_loop(
-                qk_ch,
-                p_ub,
-                self.tmp_new_max,
-                self.tmp_sum,
-                actual_n,
-                rows,
-                src_row_stride,
-                tile_n,
-                m0,
-                s_m1,
-                s_m0,
-                block_stride,
-            )
-            self._softmax_rest_tail(sm_max, sm_sum, sm_exp, rowmask)
-
-    def store_p(self, p_l1_ch):
-        """p_ub -> the explicit per-AIV M tile of the shared L1 slot."""
-        mem_copy(p_l1_ch, self.p_ub.consume(),
-                 engine=make_copy_engine(split_axis=0), part_id=self.subblock_idx)
-
-    def init_o(self, pv_ch):
-        """First PV tile: initialize the FP32 output accumulator directly."""
-        mem_copy(reinterpret(self.res_o, shape=(self.tile_vec_m, self.tile_d)), pv_ch)
-
-    @jit
-    def update_o(self, pv_ch, sm_exp_buf):
-        """Non-first PV tile: res_o = res_o * exp(old_max-new_max) + P_i @ V_i."""
-        with vf(mode="simd"):
-            for row in range(self.tile_vec_m):
-                exp_b = rr.vload_broadcast(sm_exp_buf, row)
-                base = row * self.tile_d
-                for col in tuple(range(0, self.tile_d, VL_T)):
-                    off = base + col
-                    mask, _ = rr.update_mask(self.tile_d - col, elem_bits=32)
-                    pre = rr.vload(self.res_o, off)
-                    cur = rr.vload(pv_ch, off)
-                    o = rr.vmadd(pre, exp_b, cur, mask=mask)
-                    rr.vstore(self.res_o, off, o, mask)
-
-    @jit
-    def _softmax_fold_loop(
+    def softmax_rest_full(
         self,
-        qk_ch,
-        p_ub,
-        max_buf,
-        sum_dst,
-        actual_n,
-        rows,
-        src_row_stride,
-        tile_n,
-        m0,
-        s_m1,
-        s_m0,
-        block_stride,
-    ):
-        """Write unnormalized weight rows and their exponential sums."""
-        for row in range(rows):
-            full, _ = rr.update_mask(VL_T, elem_bits=32)
-            b16_full, _ = rr.update_mask(tile_n, elem_bits=16)
-            ve_mask, _ = rr.update_mask((actual_n + 1) // 2, elem_bits=32)
-            vo_mask, _ = rr.update_mask(actual_n // 2, elem_bits=32)
-            b16, _ = rr.update_mask(actual_n, elem_bits=16)
-            base = row * src_row_stride
-            nz_off = (row // m0) * s_m1 + (row % m0) * s_m0
-            ve, vo = self._softmax_fold_row(
-                qk_ch,
-                p_ub,
-                base,
-                nz_off,
-                max_buf,
-                row,
-                ve_mask,
-                vo_mask,
-                b16,
-                b16_full,
-                block_stride,
-            )
-            rsum = rr.vreduce_sum(rr.vadd(ve, vo, mask=full), mask=ve_mask)
-            rr.vstore_first(sum_dst, row, rsum)
-        rr.vmem_bar("vst_vld")
-
-    def _softmax_fold_row(
-        self,
-        qk_ch,
-        p_ub,
-        base,
-        nz_off,
-        max_brc_buf,
-        row,
-        ve_mask,
-        vo_mask,
-        b16,
-        b16_full,
-        block_stride,
-    ):
-        """Store unnormalized NZ weights and return the FP32 exponential halves."""
-        mx = rr.vload_broadcast(max_brc_buf, row)
-        ve, vo = rr.vload_deinterleave(qk_ch, base, width="b32")
-        ve = rr.vexp_sub(ve, mx, mask=ve_mask)
-        vo = rr.vexp_sub(vo, mx, mask=vo_mask)
-        he = rr.vcast(ve, self.dtype_16, mask=ve_mask, reg_layout=rr.RegLayout.ZERO)
-        ho = rr.vcast(vo, self.dtype_16, mask=vo_mask, reg_layout=rr.RegLayout.ONE)
-        merged = rr.vbitwise_or(he, ho, mask=b16)
-        rr.vstore_strided(
-            p_ub,
-            nz_off,
-            merged,
-            b16_full,
-            block_stride=block_stride,
-            repeat_stride=0,
-        )
-        return ve, vo
-
-    def _softmax_rest_tail(self, sm_max, sm_sum, sm_exp, rowmask):
-        """Online-softmax running-state update."""
-        old_max = rr.vload(sm_max, 0)
-        new_max = rr.vload(self.tmp_new_max, 0)
-        se = rr.vexp_sub(old_max, new_max, mask=rowmask)  # exp(old-new)
-        rr.vstore(sm_exp, 0, se, rowmask)
-        rr.vstore(sm_max, 0, new_max, rowmask)
-        old_sum = rr.vload(sm_sum, 0)
-        new_sum = rr.vload(self.tmp_sum, 0)
-        ss = rr.vmadd(old_sum, se, new_sum, mask=rowmask)
-        rr.vstore(sm_sum, 0, ss, rowmask)
-
-
-class _SFAOnlineSoftmaxVector(_StableOnlineSoftmaxVector):
-    """Online softmax with tail-safe maxima for signed scores."""
-
-    @jit
-    def finish_o_cast(self, pv_ch, sm_sum_buf, output_heads, output_head, sm_exp_buf=None):
-        """Normalize the final PV result and cast it to the output type."""
-        with vf(mode="simd"):
-            full, _ = rr.update_mask(64, elem_bits=32)
-            zero = rr.vdups(0.0, dtypes.float32, mask=full)
-            one = rr.vdups(1.0, dtypes.float32, mask=full)
-            for row in range(self.tile_vec_m):
-                sum_b = rr.vload_broadcast(sm_sum_buf, row)
-                is_zero = rr.veqs(sum_b, 0.0, mask=full)
-                safe_sum = rr.vselect(one, sum_b, cond_mask=is_zero)
-                if const_expr(sm_exp_buf is not None):
-                    exp_b = rr.vload_broadcast(sm_exp_buf, row)
-                for col in tuple(range(0, self.tile_d, 64)):
-                    off = row * self.tile_d + col
-                    cur = rr.vload(pv_ch, off)
-                    if const_expr(sm_exp_buf is not None):
-                        pre = rr.vload(self.res_o, off)
-                        cur = rr.vmadd(pre, exp_b, cur, mask=full)
-                    val = rr.vdiv(cur, safe_sum, mask=full)
-                    val = rr.vselect(zero, val, cond_mask=is_zero)
-                    packed = rr.vcast(val, self.dtype_16, mask=full)
-                    rr.vstore_pack(self.o_ub, off, packed, full,
-                                   pack_mode="b32_to_b16")
-
-        # Keep the UB producer and GM consumer in the same JIT region.
-        for part in tuple(range((output_heads.shape[0] + TILE_M - 1) // TILE_M)):
-            for sub in (0, 1):
-                rows = min(
-                    AIV_ROW_CAPACITY,
-                    max(0, output_heads.shape[0] - part * TILE_M - sub * AIV_ROW_CAPACITY),
-                )
-                if const_expr(rows > 0):
-                    row_start = part * TILE_M + sub * AIV_ROW_CAPACITY
-                    if output_head == part * TILE_M and self.subblock_idx == sub:
-                        dst = tile_slice(output_heads[row_start:row_start + rows, None],
-                                        (rows, self.tile_d), (0, 0))
-                        mem_copy(dst, reinterpret(self.o_ub, shape=(rows, self.tile_d)))
-
-    def _pass_a_row(
-        self,
-        qk_ch,
+        job,
+        tile,
         scale,
-        sm_max_dst,
-        row,
-        row_stride,
-        vector_lanes,
-        half0_mask,
-        half1_mask,
-        full_mask,
+        first,
+        all_valid,
+        buf_score,
+        buf_p,
+        valid_tile_kv_rows,
+        has_sink,
     ):
-        base = row * row_stride
-        v0 = rr.vmuls(rr.vload(qk_ch, base), scale, mask=half0_mask)
-        v1 = rr.vmuls(rr.vload(qk_ch, base + vector_lanes), scale, mask=half1_mask)
-        rr.vstore(qk_ch, base, v0, half0_mask)
-        rr.vstore(qk_ch, base + vector_lanes, v1, half1_mask)
-        neg_inf = rr.vdups(SOFTMAX_NEG_INF, dtypes.float32, mask=full_mask)
-        max0 = rr.vselect(v0, neg_inf, cond_mask=half0_mask)
-        max1 = rr.vselect(v1, neg_inf, cond_mask=half1_mask)
-        rmax = rr.vreduce_max(rr.vmax(max0, max1, mask=full_mask), mask=full_mask)
-        # Initialize an empty first tile without replacing later running maxima.
-        if sm_max_dst is not self.tmp_new_max:
-            zeros = rr.vdups(0.0, dtypes.float32, mask=full_mask)
-            all_masked = rr.vles(rmax, EMPTY_SOFTMAX_THRESHOLD, mask=full_mask)
-            rmax = rr.vselect(zeros, rmax, cond_mask=all_masked)
-        rr.vstore_first(sm_max_dst, row, rmax)
+        sm_max = self.sm_max_tb[job % 2]
+        sm_sum = self.sm_sum_tb[job % 2]
+        sm_exp = self.sm_exp_tb[tile % 2]
+        # VF softmax: reduce QK scores, update online state and pack Q_T P in NZ order.
+        with vf(mode="simd"):
+            mask = rr.full_mask(elem_bits=32)
+            mask16 = rr.full_mask(elem_bits=16)
+            state_mask, _ = rr.update_mask(2 * self.tile_vec_m, elem_bits=32)
+            heads_mask, _ = rr.update_mask(self.tile_vec_m, elem_bits=32)
+            # Keep two FP32 copies per head for the interleaved online softmax state.
+            two_lanes, _ = rr.update_mask(2, elem_bits=32)
+            softmax_state_offset = 0
+            if const_expr(first and has_sink):
+                sink = rr.vload(self.sinks_ub)
+                neg_inf = rr.veqs(
+                    rr.vreinterpret(sink, dtypes.uint32), 0xFF800000, mask=heads_mask
+                )
+                pos_inf = rr.veqs(
+                    rr.vreinterpret(sink, dtypes.uint32), 0x7F800000, mask=heads_mask
+                )
+                unscaled_sink_reg = rr.vmuls(sink, 1.0 / scale, mask=heads_mask)
+                unscaled_sink_reg = rr.vdups(
+                    (-3.4028234663852886e38),
+                    dtypes.float32,
+                    mask=neg_inf,
+                    mode="merging",
+                    merge=unscaled_sink_reg,
+                )
+                unscaled_sink_reg = rr.vdups(
+                    -(-3.4028234663852886e38),
+                    dtypes.float32,
+                    mask=pos_inf,
+                    mode="merging",
+                    merge=unscaled_sink_reg,
+                )
+                replicated, unused = rr.vinterleave(
+                    unscaled_sink_reg, unscaled_sink_reg
+                )
+                rr.vstore(sm_max, softmax_state_offset, replicated, state_mask)
+                initial_sum = rr.vdups(1.0, dtypes.float32)
+                initial_sum = rr.vdups(
+                    0.0, dtypes.float32, mask=neg_inf, mode="merging", merge=initial_sum
+                )
+                replicated, unused = rr.vinterleave(initial_sum, initial_sum)
+                rr.vstore(sm_sum, softmax_state_offset, replicated, state_mask)
+                # Order these state stores before the following state loads.
+                rr.vmem_bar("vst_vld")
+            if const_expr(not first or has_sink):
+                old_max = rr.vload(sm_max, softmax_state_offset)
+                rr.vmem_bar("vld_vst")
+                old_sum = rr.vload(sm_sum, softmax_state_offset)
+                old_max = rr.vmuls(old_max, scale, mask=state_mask)
 
-
-def _native_head_tile(gm, layout, query_id, head_offset, rows):
-    """Fix one physical token in native BSND/TND storage; tile the G,D axes."""
-    if const_expr(layout == "BSND"):
-        span = gm[query_id // gm.shape[1], query_id % gm.shape[1], None, None]
-    else:
-        span = gm[query_id, None, None]
-    base = tile_slice(span, (gm.shape[-2], gm.shape[-1]), (0, 0))
-    return tile_slice(base[head_offset:, None],
-                     (rows, gm.shape[-1]), (0, 0))
-
-
-def _align16_py(value: int) -> int:
-    return (value + 15) // 16 * 16
-
-
-def _bounded_local(buffer, shape, capacity, offset=0, stride=None):
-    # Preserve the allocation pitch while narrowing the runtime extent.
-    root = reinterpret(buffer, shape=capacity, offset=offset, stride=stride)
-    return reinterpret(root, shape=make_tiler(shape, alignment=(1, 1)), stride=stride)
-
-
-class _SparseMatmul:
-    """Cube matmul stages and their L1/L0 buffers."""
-
-    def __init__(self, group_size: int, dtype_16, has_rope: bool):
-        self.group_size = group_size
-        self.has_rope = has_rope
-
-        self.nd2nz = make_copy_engine(format_transform="nd2nz")
-        self.fixpipe = make_copy_engine(split_axis=0)
-
-        # QK produces each K slot; PV consumes it after the final L1 read.
-        self.right_root = Channel(
-            MemLoc.L1, (TILE_S2, DIM_NOPE), dtype_16,
-            depth=PIPELINE_SLOT_COUNT,
-        )
-        self.k_rope_l1 = None
-        if has_rope:
-            self.k_rope_l1 = Channel(
-                MemLoc.L1, (TILE_S2, DIM_ROPE), dtype_16,
-                depth=1,
-            ).produce()
-        self.q_nope_l1 = Channel(
-            MemLoc.L1, (group_size, DIM_NOPE), dtype_16,
-            depth=1,
-        ).produce()
-        self.q_rope_l1 = None
-        if has_rope:
-            self.q_rope_l1 = Channel(
-                MemLoc.L1, (group_size, DIM_ROPE), dtype_16,
-                depth=1,
-            ).produce()
-
-        # L0A/L0B/L0C double buffers: 32 KiB / 64 KiB / 256 KiB total.
-        self.l0a = Channel(
-            MemLoc.L0A, (TILE_M, TILE_S2), dtype_16, depth=2
-        )
-        self.l0b = Channel(
-            MemLoc.L0B, (TILE_S2, TILE_S2), dtype_16, depth=2
-        )
-        self.l0c = Channel(
-            MemLoc.L0C, (TILE_M, DIM_NOPE), dtypes.float32, depth=2
-        )
-
-    def load_q(self, query_token, query_rope_token):
-        mem_copy(self.q_nope_l1, query_token, engine=self.nd2nz)
-        if const_expr(self.has_rope):
-            mem_copy(self.q_rope_l1, query_rope_token, engine=self.nd2nz)
-
-    def load_sparse_kv(self, workspace_tile, valid_n):
-        engine = make_copy_engine(format_transform="nd2nz")
-        nope = tile_slice(workspace_tile[0:valid_n, 0:DIM_NOPE],
-                         (TILE_S2, DIM_NOPE), (0, 0))
-        slot = self.right_root.produce()
-        mem_copy(slot, nope, engine=engine)
-        if const_expr(self.has_rope):
-            rope = tile_slice(workspace_tile[0:valid_n, DIM_NOPE:DIM_QK],
-                             (TILE_S2, DIM_ROPE), (0, 0))
-            mem_copy(self.k_rope_l1, rope, engine=engine)
-        return slot
-
-    def compute_qk(self, right_slot, valid_n):
-        """Accumulate four NoPE chunks and an optional 64-feature RoPE tail."""
-        m = self.group_size
-        score = _bounded_local(
-            self.l0c.produce(), (m, valid_n), (m, TILE_S2)
-        )
-        # L1 retains the TILE_S2 pitch when valid_n is smaller.
-        for feature in (0, 128, 256, 384):
-            width = 128
-            q = reinterpret(
-                self.q_nope_l1, shape=(m, width),
-                offset=_align16_py(m) * feature * BYTES_PER_16BIT_ELEMENT,
+            neg_inf_reg = rr.vreinterpret(
+                rr.vdups(0xFF800000, dtypes.uint32), dtypes.float32
             )
-            k_root = reinterpret(
-                right_slot, shape=(TILE_S2, width),
-                offset=TILE_S2 * feature * BYTES_PER_16BIT_ELEMENT,
+            if const_expr(not all_valid):
+                even_index_reg = rr.vmuls(rr.varange(0, dtypes.int32), 2, mask=mask)
+                odd_index_reg = rr.vadds(even_index_reg, 1, mask=mask)
+                invalid_even = rr.vges(
+                    even_index_reg, dtypes.int32(valid_tile_kv_rows), mask=mask
+                )
+                invalid_odd = rr.vges(
+                    odd_index_reg, dtypes.int32(valid_tile_kv_rows), mask=mask
+                )
+            max_cursor = rr.vstore_unalign_begin(sm_max)
+            # Explicit int32 loop values select the VF scalar ABI.
+            for query_head_row in cannbotdsl.range(
+                dtypes.int32(0),
+                dtypes.int32(self.valid_heads)
+                if const_expr(self.general_heads)
+                else dtypes.int32(self.tile_vec_m),
+                dtypes.int32(1),
+                unroll=1,
+            ):
+                score_even_reg, score_odd_reg = rr.vload_deinterleave(
+                    buf_score, query_head_row * TILE_N
+                )
+                if const_expr(not all_valid):
+                    score_even_reg = rr.vselect(
+                        neg_inf_reg, score_even_reg, cond_mask=invalid_even
+                    )
+                    score_odd_reg = rr.vselect(
+                        neg_inf_reg, score_odd_reg, cond_mask=invalid_odd
+                    )
+                row_max_reg = rr.vmax(
+                    rr.vreduce_max(score_even_reg, mask=mask),
+                    rr.vreduce_max(score_odd_reg, mask=mask),
+                    mask=mask,
+                )
+                row_max_reg = rr.vdup(row_max_reg, mask=mask)
+                if const_expr(first and not has_sink):
+                    prior_max_reg = rr.vdups((-3.4028234663852886e38), dtypes.float32)
+                else:
+                    prior_max_reg = rr.vload_broadcast(
+                        sm_max, softmax_state_offset + 2 * query_head_row
+                    )
+                row_max_reg = rr.vmax(row_max_reg, prior_max_reg, mask=mask)
+                squeezed = rr.vsqueeze_and_storeunalign_init(
+                    row_max_reg, mask=two_lanes
+                )
+                rr.vsqueeze_and_storeunalign(
+                    sm_max, softmax_state_offset, squeezed, max_cursor
+                )
+            rr.vsqueeze_and_storeunalign_finalize(
+                sm_max, softmax_state_offset, max_cursor
             )
-            k = _bounded_local(k_root, (valid_n, width), (TILE_S2, width))
-            a = reinterpret(self.l0a.produce(), shape=(m, width))
-            # QK uses L0B as (N, K); PV loads its L0B operand transposed.
-            b = _bounded_local(
-                self.l0b.produce(), (valid_n, width), (TILE_S2, width)
+            rr.vmem_bar("vst_vld")
+            if const_expr(not first or has_sink):
+                row_max_reg = rr.vmuls(
+                    rr.vload(sm_max, softmax_state_offset),
+                    scale,
+                    mask=state_mask,
+                )
+                rescale_factor_reg = rr.vexp_sub(old_max, row_max_reg, mask=state_mask)
+                rr.vstore(
+                    sm_exp,
+                    0,
+                    rescale_factor_reg,
+                    state_mask,
+                )
+            sum_cursor = rr.vstore_unalign_begin(sm_sum)
+            for query_head_row in cannbotdsl.range(
+                dtypes.int32(0),
+                dtypes.int32(self.valid_heads)
+                if const_expr(self.general_heads)
+                else dtypes.int32(self.tile_vec_m),
+                dtypes.int32(1),
+                unroll=1,
+            ):
+                score_even_reg, score_odd_reg = rr.vload_deinterleave(
+                    buf_score, query_head_row * TILE_N
+                )
+                if const_expr(not all_valid):
+                    score_even_reg = rr.vselect(
+                        neg_inf_reg, score_even_reg, cond_mask=invalid_even
+                    )
+                    score_odd_reg = rr.vselect(
+                        neg_inf_reg, score_odd_reg, cond_mask=invalid_odd
+                    )
+                row_max_reg = rr.vmuls(
+                    rr.vload_broadcast(
+                        sm_max, softmax_state_offset + 2 * query_head_row
+                    ),
+                    scale,
+                    mask=mask,
+                )
+                exp_even_reg = rr.vexp_sub(
+                    rr.vmuls(score_even_reg, scale, mask=mask), row_max_reg, mask=mask
+                )
+                exp_odd_reg = rr.vexp_sub(
+                    rr.vmuls(score_odd_reg, scale, mask=mask), row_max_reg, mask=mask
+                )
+                row_sum_reg = rr.vadd(
+                    rr.vreduce_sum(exp_even_reg, mask=mask),
+                    rr.vreduce_sum(exp_odd_reg, mask=mask),
+                    mask=mask,
+                )
+                row_sum_reg = rr.vdup(row_sum_reg, mask=mask)
+                squeezed = rr.vsqueeze_and_storeunalign_init(
+                    row_sum_reg, mask=two_lanes
+                )
+                rr.vsqueeze_and_storeunalign(
+                    sm_sum, softmax_state_offset, squeezed, sum_cursor
+                )
+                p_even_reg = rr.vcast(
+                    exp_even_reg,
+                    _q_storage_dtype(),
+                    mask=mask,
+                    rounding="rn",
+                    reg_layout=rr.RegLayout.ZERO,
+                )
+                p_odd_reg = rr.vcast(
+                    exp_odd_reg,
+                    _q_storage_dtype(),
+                    mask=mask,
+                    rounding="rn",
+                    reg_layout=rr.RegLayout.ONE,
+                )
+                packed_p_reg = rr.vadd(p_even_reg, p_odd_reg, mask=mask16)
+                rr.vstore_strided(
+                    buf_p,
+                    query_head_row * _NZ_ROW,
+                    packed_p_reg,
+                    mask16,
+                    block_stride=self.tile_vec_m + 1,
+                    repeat_stride=0,
+                )
+            rr.vsqueeze_and_storeunalign_finalize(
+                sm_sum, softmax_state_offset, sum_cursor
             )
-            mem_copy(a, q)
-            mem_copy(b, k)
-            matmul(score, a, b, init=(feature == 0))
-        if const_expr(self.has_rope):
-            q = reinterpret(self.q_rope_l1, shape=(m, DIM_ROPE))
-            k_root = reinterpret(self.k_rope_l1, shape=(TILE_S2, DIM_ROPE))
-            k = _bounded_local(
-                k_root, (valid_n, DIM_ROPE), (TILE_S2, DIM_ROPE)
-            )
-            a = reinterpret(self.l0a.produce(), shape=(m, DIM_ROPE))
-            b = _bounded_local(
-                self.l0b.produce(), (valid_n, DIM_ROPE),
-                (TILE_S2, DIM_ROPE)
-            )
-            mem_copy(a, q)
-            mem_copy(b, k)
-            matmul(score, a, b, init=False)
+            if const_expr(not first or has_sink):
+                rr.vmem_bar("vst_vld")
+                row_sum_reg = rr.vmadd(
+                    old_sum,
+                    rescale_factor_reg,
+                    rr.vload(sm_sum, softmax_state_offset),
+                    mask=state_mask,
+                )
+                rr.vstore(sm_sum, softmax_state_offset, row_sum_reg, state_mask)
 
-    def compute_pv(self, right_slot, p_l1, valid_n):
-        """[G,valid_n] @ [valid_n,512], retaining static NZ storage pitch."""
-        m = self.group_size
-        p = _bounded_local(p_l1, (m, valid_n), (m, TILE_S2))
-        a = _bounded_local(
-            self.l0a.produce(), (m, valid_n), (m, TILE_S2)
-        )
-        mem_copy(a, p)
-        output = self.l0c.produce()
-        for feature in (0, 128, 256, 384):
-            v_root = reinterpret(
-                right_slot, shape=(TILE_S2, TILE_S2),
-                offset=TILE_S2 * feature * BYTES_PER_16BIT_ELEMENT,
+    @jit
+    def finalize_softmax_state(self, sum_idx: int, scale):
+        # Compact duplicated head state; retain scaled max/sum for statistics.
+        sm_max = self.sm_max_tb[sum_idx]
+        sm_sum = self.sm_sum_tb[sum_idx]
+        with vf(mode="simd"):
+            mask, _ = rr.update_mask(self.tile_vec_m, elem_bits=32)
+            maximum = rr.vload(sm_max, 0)
+            total = rr.vload(sm_sum, 0)
+            maximum, unused = rr.vdeinterleave(maximum, maximum)
+            total, unused = rr.vdeinterleave(total, total)
+            rr.vstore(sm_max, 0, rr.vmuls(maximum, scale, mask=mask), mask)
+            rr.vstore(sm_sum, 0, total, mask)
+            rr.vmem_bar("vst_vld")
+
+    @jit
+    def update_o(
+        self, half, first, last, exp_idx: int, sum_idx: int, pack_output=False
+    ):
+        sm_exp = self.sm_exp_tb[exp_idx]
+        sm_sum = self.sm_sum_tb[sum_idx]
+        accumulator = self.result_views[half * 2]
+        partial = self.result_views[half * 2 + 1]
+        out = self.out_halves[half]
+        with vf(mode="simd"):
+            mask = rr.full_mask(elem_bits=32)
+            for row in range(
+                self.valid_heads if const_expr(self.general_heads) else self.tile_vec_m
+            ):
+                alpha = rr.vdups(1.0, dtypes.float32)
+                denorm = rr.vdups(1.0, dtypes.float32)
+                if const_expr(not first):
+                    alpha = rr.vload_broadcast(sm_exp, row * 2)
+                if const_expr(last):
+                    denorm = rr.vdiv(
+                        rr.vdups(1.0, dtypes.float32),
+                        rr.vload_broadcast(sm_sum, row),
+                        mask=mask,
+                    )
+                for col in range_constexpr(4):
+                    offset = row * 256 + col * 64
+                    if const_expr(first):
+                        value = rr.vload(accumulator, offset)
+                    else:
+                        value = rr.vload(partial, offset)
+                        old = rr.vmul(rr.vload(accumulator, offset), alpha, mask=mask)
+                        value = rr.vadd(old, value, mask=mask)
+                    if const_expr(last):
+                        value = rr.vmul(value, denorm, mask=mask)
+                    if const_expr(pack_output):
+                        packed = rr.vcast(
+                            value, _q_storage_dtype(), mask=mask, rounding="rn"
+                        )
+                        rr.vstore_pack(
+                            out,
+                            row * 512 + col * 64,
+                            packed,
+                            mask,
+                            pack_mode=rr.PackMode.B32_TO_B16,
+                        )
+                    else:
+                        rr.vstore(accumulator, offset, value, mask)
+
+    @jit
+    def finalize_general(self, out, start, half, sum_idx, lse, enable_lse):
+        if self.valid_heads > 0:
+            mem_copy(
+                out[start : start + self.valid_heads, half * 256 : (half + 1) * 256],
+                self.out_halves[half][0 : self.valid_heads, 0:256],
+                options=copy_options(l2_cache_ctl=4),
             )
-            v = _bounded_local(
-                v_root, (valid_n, TILE_S2), (TILE_S2, TILE_S2)
-            )
-            b = _bounded_local(
-                self.l0b.produce(), (valid_n, TILE_S2),
-                (TILE_S2, TILE_S2),
-            )
-            mem_copy(b, v, transpose=True)
-            dst = reinterpret(output, shape=(m, TILE_S2), offset=TILE_M * feature * 4)
-            matmul(dst, a, b, init=True)
+            if const_expr(half == 0):
+                if enable_lse != 0:
+                    for statistic in range_constexpr(2):
+                        source = (
+                            self.sm_max_tb[sum_idx]
+                            if const_expr(statistic == 0)
+                            else self.sm_sum_tb[sum_idx]
+                        )
+                        with vf(mode="simd"):
+                            mk, _ = rr.update_mask(self.valid_heads, elem_bits=32)
+                            rr.vstore(self.lse_ub, 0, rr.vload(source, 0), mk)
+                        base = start + statistic * (lse.shape[0] // 2)
+                        mem_copy(
+                            lse[base : base + self.valid_heads,],
+                            reinterpret(
+                                self.lse_ub, layout=make_layout((self.tile_vec_m,))
+                            )[0 : self.valid_heads,],
+                        )
 
-    def store_score(self, qk_ub, valid_n):
-        """Split L0C score rows across AIVs while preserving TILE_S2 pitch."""
-        mem_copy(_bounded_local(qk_ub.produce(), (self.group_size // 2, valid_n),
-                                (self.group_size // 2, TILE_S2), stride=(TILE_S2, 1)),
-                 _bounded_local(self.l0c.consume(), (self.group_size, valid_n),
-                                      (self.group_size, TILE_S2)),
-                 engine=self.fixpipe,
-                 actual=(self.group_size, valid_n))
+    @jit
+    def empty_general(self, out, start, lse, enable_lse):
+        if self.valid_heads > 0:
+            zero = Buffer(MemLoc.UB, _q_storage_dtype(), make_layout((1, 512)))
+            with vf(mode="simd"):
+                zero_mask = rr.full_mask(elem_bits=16)
+                for col in range(0, 512, 128):
+                    rr.vstore(
+                        zero,
+                        col,
+                        rr.vdups(0.0, _q_storage_dtype(), mask=zero_mask),
+                        zero_mask,
+                    )
+            for row in range(self.valid_heads):
+                mem_copy(out[start + row : start + row + 1, 0:512], zero)
+            if enable_lse != 0:
+                for statistic in range_constexpr(2):
+                    with vf(mode="simd"):
+                        stats_mask, _ = rr.update_mask(self.valid_heads, elem_bits=32)
+                        val = (
+                            rr.vreinterpret_lanes(
+                                rr.vdups(0xFF800000, dtypes.uint32), dtypes.float32
+                            )
+                            if const_expr(statistic == 0)
+                            else rr.vdups(0.0, dtypes.float32)
+                        )
+                        rr.vstore(self.lse_ub, 0, val, stats_mask)
+                    base = start + statistic * (lse.shape[0] // 2)
+                    mem_copy(
+                        lse[base : base + self.valid_heads,],
+                        reinterpret(
+                            self.lse_ub, layout=make_layout((self.tile_vec_m,))
+                        )[0 : self.valid_heads,],
+                    )
 
-    def store_pv(self, pv_ub):
-        """L0C PV result -> the cross-core pv_ub Channel, all G rows."""
-        mem_copy(pv_ub, self.l0c.consume(), engine=self.fixpipe,
-                 actual=(self.group_size, DIM_NOPE))
-
-
-@kernel(profile=cannbotdsl.ProfileSpec(
-    name="SparseFlashAttention_DSL", op_type="SparseFlashAttention_DSL",
-    inputs=("query",), outputs=("output",),
-))
-class _SparseFlashAttentionKernel:
-    """Process the query rows assigned to one AIC head group."""
-
-    def __init__(
+    @jit
+    def finalize_o(
         self,
-        group_size: int,
-        sparse_count: int,
-        head_chunks: int,
-        queries_per_group: int,
-        dtype_16,
-        use_sinks: bool,
-        return_lse: bool,
-        layout_query: str = "BSND",
-        head_count: int = 64,
-        total_queries: int = 1,
-        layout_kv: str = "BSND",
-        batch_count: int = 1,
-        sparse_mode: int = 0,
-        has_rope: bool = True,
+        o_tile_gm,
+        half,
+        sum_idx: int,
+        lse_gm=None,
+        lse_base=None,
+        enable_lse: dtypes.int32 = 0,
     ):
-        self.group_size = group_size
-        self.vec_m = (group_size + 1) // 2
-        self.sparse_count = sparse_count
-        self.head_chunks = head_chunks
-        self.queries_per_group = queries_per_group
-        self.dtype_16 = dtype_16
-        self.use_sinks = use_sinks
-        self.return_lse = return_lse
-        self.layout_query = layout_query
-        self.layout_kv = layout_kv
-        self.batch_count = batch_count
-        self.sparse_mode = sparse_mode
-        self.has_rope = has_rope
-        self.qk_dim = DIM_QK if has_rope else DIM_NOPE
-        self.head_count = head_count
-        self.total_queries = total_queries
+        # Copy each completed half immediately. The output RingBuffer owns the
+        # V-to-MTE3 dependency and protects this alias from the next PV write.
+        if const_expr(half == 0 and lse_gm is not None):
+            if enable_lse != 0:
+                self._finalize_lse_vf(lse_gm, lse_base, sum_idx)
+        heads = tile_slice(
+            o_tile_gm, (self.tile_vec_m, self.tile_d), (self.subblock_idx, 0)
+        )
+        mem_copy(
+            tile_slice(heads, (self.tile_vec_m, 256), (0, half)),
+            self.out_halves[half],
+            options=copy_options(l2_cache_ctl=4),
+        )
+
+    @jit
+    def finalize_empty(
+        self, o_tile_gm, lse_gm=None, lse_base=None, enable_lse: dtypes.int32 = 0, has_sink=False, visible=True
+    ):
+        # ASC SFA empty-row statistics follow query visibility and optional sinks.
+        half = tile_slice(
+            o_tile_gm, (self.tile_vec_m, self.tile_d), (self.subblock_idx, 0)
+        )
+        empty_out = Buffer(MemLoc.UB, _q_storage_dtype(), make_layout((1, self.tile_d)))
+        with vf(mode="simd"):
+            full, _ = rr.update_mask(128, elem_bits=16)
+            zero = rr.vdups(0.0, _q_storage_dtype(), mask=full)
+            for col in range(0, self.tile_d, 128):
+                rr.vstore(empty_out, col, zero, full)
+        for row in range(self.tile_vec_m):
+            mem_copy(tile_slice(half, (1, self.tile_d), (row, 0)), empty_out)
+        if enable_lse != 0:
+            for statistic in range_constexpr(2):
+                with vf(mode="simd"):
+                    mask, _ = rr.update_mask(self.tile_vec_m, elem_bits=32)
+                    value = rr.vdups(0.0, dtypes.float32)
+                    if const_expr(has_sink):
+                        if visible:
+                            value = rr.vload(self.sinks_ub) if const_expr(statistic == 0) else rr.vdups(1.0, dtypes.float32)
+                    rr.vstore(self.lse_ub, 0, value, mask)
+                mem_copy(
+                    tile_slice(
+                        lse_gm,
+                        (self.tile_vec_m,),
+                        (
+                            lse_base
+                            + statistic * (lse_gm.shape[0] // (2 * self.tile_vec_m)),
+                        ),
+                    ),
+                    reinterpret(self.lse_ub, layout=make_layout((self.tile_vec_m,))),
+                )
+
+    @jit
+    def _finalize_lse_vf(self, lse_gm, lse_base, sum_idx: int):
+        for statistic in range_constexpr(2):
+            source = (
+                self.sm_max_tb[sum_idx]
+                if const_expr(statistic == 0)
+                else self.sm_sum_tb[sum_idx]
+            )
+            with vf(mode="simd"):
+                mask, _ = rr.update_mask(self.tile_vec_m, elem_bits=32)
+                rr.vstore(self.lse_ub, 0, rr.vload(source, 0), mask)
+            mem_copy(
+                tile_slice(
+                    lse_gm,
+                    (self.tile_vec_m,),
+                    (
+                        lse_base
+                        + statistic * (lse_gm.shape[0] // (2 * self.tile_vec_m)),
+                    ),
+                ),
+                reinterpret(self.lse_ub, layout=make_layout((self.tile_vec_m,))),
+            )
+
+    @jit
+    def _cast_output(self):
+        # Cast FP32 res_o in place to the first 32 KiB Q_T output view.
+        # Each 64-element read precedes its packed write; that write ends before
+        # the next unread FP32 chunk, preserving forward traversal safety.
+        with vf(mode="simd"):
+            full = rr.full_mask()
+            for offset in range(0, self.tile_vec_m * self.tile_d, 64):
+                value = rr.vload(self.res_o, offset)
+                result = rr.vcast(value, _q_storage_dtype(), mask=full)
+                rr.vstore_pack(
+                    self.out_view,
+                    offset,
+                    result,
+                    full,
+                    pack_mode=rr.PackMode.B32_TO_B16,
+                )
+
+
+@datastruct
+class PipelineRingState:
+    clock: CArray[dtypes.int64, 1]
+    metadata: CArray[dtypes.int64, 64]
+
+
+class SlotMajorDelayLineGroup:
+    def __init__(self):
+        self.state = PipelineRingState(clock=[0], metadata=[0] * 64)
+        self.fields = ("m", "n", "t", "last", "first", "sum_slot", "valid", "ori_tiles")
+
+    def push(self, **kwargs):
+        metadata_slot_offset = self.state.clock[0] % 8 * 8
+        for i, field in enumerate(self.fields):
+            self.state.metadata[metadata_slot_offset + i] = dtypes.int64(kwargs[field])
+
+    def tap(self, lag):
+        metadata_slot_offset = (self.state.clock[0] + 8 - lag) % 8 * 8
+        return SimpleNamespace(
+            **{
+                field: self.state.metadata[metadata_slot_offset + i]
+                for i, field in enumerate(self.fields)
+            }
+        )
+
+    def advance(self):
+        self.state.clock[0] = (self.state.clock[0] + 1) % 8
+
+
+@kernel(profile=ProfileSpec(name="sparse_flash_attention"))
+class SfaKernel:
+    """Device attention pipeline; tensor views and launch live in _run_qsfa."""
+
+    def __init__(self, tile_cube_m, tile_vec_m, tile_n, head_groups=1, total_heads=64):
+        self.tile_cube_m = tile_cube_m
+        self.tile_vec_m = tile_vec_m
+        # N96 ORI: process the same 32 rows in one VF/MTE3 operation.
+        # Two NZ33 output slots retain one padding row per face; UB ends at 260448 B.
+        self._v0_rows = 32 if (tile_vec_m == 16 or tile_vec_m == 24) else 16
+        self.tile_n = tile_n
+        self.tile_d = D
+        self.head_groups = head_groups
+        self.total_heads = total_heads
+        self.general_heads = total_heads not in (64, 96, 128)
+        self.group_heads = (total_heads + head_groups - 1) // head_groups
+        # Cross-core chains: QK (AIC to AIV, depth 1), P (AIV to AIC, depth 1),
+        # and PV (AIC to AIV, depth 1). UB shapes cover one AIV; P covers both halves.
 
         self.block_idx = get_block_idx()
         self.subblock_idx = get_subblock_id()
+        self._head_group = self.block_idx % head_groups
 
-        self.matmul = _SparseMatmul(
-            group_size,
-            dtype_16,
-            has_rope,
-        )
-        self.vector = _SFAOnlineSoftmaxVector(
-            self.vec_m,
-            TILE_S2,
-            DIM_NOPE,
-            self.subblock_idx,
-            dtype_16=dtype_16,
-            preload_num=PIPELINE_SLOT_COUNT,
-        )
+        self.sinks_span = tile_vec_m
 
-        self.qk_ub = Channel(
-            MemLoc.UB,
-            (self.vec_m, TILE_S2),
-            dtypes.float32,
-            depth=2,
-            kind=ChannelKind.CrossCore,
+        self.matmul = Matmul(tile_cube_m, tile_vec_m, tile_n, self.general_heads)
+        self.matmul.front_heads = self.group_heads
+        self.matmul.back_heads = (
+            total_heads - self.group_heads if head_groups == 2 else self.group_heads
         )
-        self.pv_ub = Channel(
-            MemLoc.UB,
-            (self.vec_m, DIM_NOPE),
-            dtypes.float32,
-            depth=1,
-            kind=ChannelKind.CrossCore,
-        )
-        # Both AIV partitions form one P tile for the AIC.
-        self.p_channel = Channel(
-            MemLoc.L1, (group_size, TILE_S2), dtype_16,
-            depth=1, kind=ChannelKind.CrossCore,
-        )
-
-        # Ping-pong sparse loads with workspace stores on Vec0.
-        self.stage0 = Channel(
-            MemLoc.UB, (GATHER_CHUNK_ROWS, self.qk_dim), dtype_16, depth=2
-        )
-
-        # Channels order GM transfers around Vec1 softmax state updates.
-        self.sink_state = Channel(
-            MemLoc.UB, (self.vec_m, 1), dtypes.float32, depth=1
-        ).produce()
-        self.lse_max_state = Channel(
-            MemLoc.UB, (self.vec_m, 1), dtypes.float32, depth=1
-        ).produce()
-        self.lse_sum_state = Channel(
-            MemLoc.UB, (self.vec_m, 1), dtypes.float32, depth=1
-        ).produce()
+        self.kvcache = Kvcache()
 
     def __call__(
         self,
-        output: Tensor,
-        query: Tensor,
-        key: Tensor,
-        indices: Tensor,
-        query_rope: Tensor,
-        key_rope: Tensor,
-        sinks: Tensor,
-        maxima: Tensor,
-        sums: Tensor,
-        workspace: Tensor,
-        table: Tensor,
-        cu_q: Tensor,
-        cu_kv: Tensor,
-        used_q: Tensor,
-        used_kv: Tensor,
-        scale: float,
+        out_gm: Tensor,
+        q_gm: Tensor,
+        sinks_gm: Tensor,
+        pa_phys_gm: Tensor = None,
+        pa_bt_gm: Tensor = None,
+        ws_gm: Tensor = None,
+        ori_idx_gm: Tensor = None,
+        cu_seqlens_q: Tensor = None,
+        softmax_lse: Tensor = None,
+        ori_topk_length: Tensor = None,
+        actual_kv_gm: Tensor = None,
+        softmax_scale: dtypes.float32 = 1.0,
+        batch_consistency: dtypes.int32 = 0,
+        sparse_mode: dtypes.int32 = 0,
+        q_s1: dtypes.int32 = 0,
+        q_actual_provided: dtypes.int32 = 1,
+        dynamic_flags: dtypes.int32 = 0,
+        addr_ws_gm: Tensor = None,
+        query_rope_gm: Tensor = None,
+        key_rope_gm: Tensor = None,
+        pa_rows: dtypes.int32 = 1,
+        pa_window: dtypes.int32 = 128,
     ):
-        # Map this core to a query group and a head tile.
-        core_group = self.block_idx // self.head_chunks
-        head_offset = self.block_idx % self.head_chunks * TILE_M
-
-        # Determine the query range assigned to this core.
-        first_query = core_group * self.queries_per_group
-        query_end = min(first_query + self.queries_per_group, self.total_queries)
-        current_query = first_query
-        query_count = query_end - first_query
-
-        # Initialize sparse-block traversal and sequence-boundary state.
-        sparse_idx = dtypes.int64(0)
-        is_first_block = dtypes.int64(1)
-        batch = dtypes.int64(0)
-        sparse_end = dtypes.int64(0)
-        is_query_active = dtypes.int64(0)
-
-        # Nonempty tasks cover at most one KV tile; EMPTY_QUERY_ID marks a bubble.
-        task_pipeline = DelayLineGroup(
-            PIPELINE_STAGE_COUNT,
-            "query_id",
-            "valid_kv_count",
-            "is_first_block",
-            "is_last_block",
-            "is_query_active",
+        # Scalar GM reads are cached. Reused allocations may contain old input
+        # lines from earlier launches; invalidate before reading this invocation.
+        dci()
+        # Workspace capacity encodes the launch grid.
+        self._b_rt = cu_seqlens_q.shape[1]
+        self._scale = softmax_scale
+        self._batch_consistency = batch_consistency
+        self._ori_page_stride = pa_phys_gm.stride[0]
+        self._pa_bs_rt = pa_phys_gm.shape[1]
+        self.head_start = self._head_group * self.group_heads
+        self.valid_cube_heads = min(
+            self.group_heads, self.total_heads - self.head_start
         )
-        # Each tick gathers a new KV tile while older tiles move through
-        # QK, softmax/PV, and output. The final three ticks drain the pipeline.
-        max_gather_tasks = query_count * (
-            (self.sparse_count + TILE_S2 - 1) // TILE_S2
+        self.vec_heads = (self.valid_cube_heads + 1) // 2
+        self.vec_head_start = self.head_start + self.subblock_idx * self.vec_heads
+        self.valid_vec_heads = max(
+            0,
+            min(
+                self.vec_heads,
+                self.valid_cube_heads - self.subblock_idx * self.vec_heads,
+            ),
         )
-        for tick in range(max_gather_tasks + PIPELINE_DRAIN_TICKS):
-            # Stage 0: gather a KV tile and register its task.
-            if current_query < query_end:
-                # A new Query needs its batch and valid sparse range.
-                if is_first_block != 0:
-                    sparse_idx = 0
-                    is_query_active = 0
-                    sparse_end = 0
-                    (
-                        batch,
-                        unused_kv_length,
-                        unused_kv_end,
-                        planned_sparse_end,
-                        is_query_active,
-                    ) = self._prepare_sparse_query(
-                        query, key, table, cu_q, cu_kv,
-                        used_q, used_kv, current_query,
-                    )
-                    sparse_end = self._find_valid_end(
-                        indices, current_query, planned_sparse_end,
-                    )
+        self.matmul.general_heads = self.general_heads
+        self.matmul.head_start = self.head_start
+        self.matmul.valid_heads = self.valid_cube_heads
+        self.matmul.head_group = self._head_group
+        self.matmul.total_heads = self.total_heads
+        self._qr = query_rope_gm
+        self._kr = key_rope_gm
+        self._q = q_gm
+        self._sinks = sinks_gm
+        self._out = out_gm
+        self._lse = softmax_lse
+        self._ori_topk_length = ori_topk_length
 
-                # Gather at most one TILE_S2-sized block.
-                valid_kv_count = dtypes.int64(0)
-                if sparse_idx < sparse_end:
-                    valid_kv_count, sparse_idx = self._stage_gather(
-                        tick % PIPELINE_SLOT_COUNT,
-                        current_query,
-                        sparse_idx,
-                        sparse_end,
-                        batch,
-                        key,
-                        key_rope,
-                        indices,
-                        table,
-                        cu_kv,
-                        workspace,
-                    )
+        self._cu_q = cu_seqlens_q
+        self._q_s1 = q_s1
+        self._q_actual_provided = q_actual_provided
+        self._dynamic_flags = dynamic_flags
+        self._actual_kv = actual_kv_gm
+        self._sparse_mode = sparse_mode
 
-                # The last block lets the gather stage move to the next Query.
-                is_last_block = 1 if sparse_idx >= sparse_end else 0
-                task_pipeline.push(
-                    query_id=current_query,
-                    valid_kv_count=valid_kv_count,
-                    is_first_block=is_first_block,
-                    is_last_block=is_last_block,
-                    is_query_active=is_query_active,
-                )
-                is_first_block = 0
-                if is_last_block != 0:
-                    current_query += 1
-                    is_first_block = 1
-            else:
-                # Fill unused ticks so older tasks can finish the pipeline.
-                task_pipeline.push(
-                    query_id=EMPTY_QUERY_ID,
-                    valid_kv_count=0,
-                    is_first_block=0,
-                    is_last_block=0,
-                    is_query_active=0,
-                )
+        self._pa_phys, self._pa_bt = pa_phys_gm, pa_bt_gm
+        self._ori_idx = ori_idx_gm
+        if const_expr(_addr_vec_mode() != "off"):
+            self.pa_rows = pa_rows
+            self.pa_window = pa_window
+            self.pa_narrow = _PA_NARROW_OVERRIDE
+            self.pa_cols = _addr_tab_w(self._ori_idx.shape[1])
+            self.pa_bt_width = max(64, ((self._pa_bt.shape[1] + 7) // 8) * 8)
+            self.pa_index_offset = self.pa_bt_width
+            self.pa_length_offset = self.pa_index_offset + ((pa_rows * pa_window + 7) // 8) * 8
+            self.pa_input_ring = RingBuffer(MemLoc.UB, dtypes.int32, make_layout((1, _PA_INPUT_ELEMS)), depth=2)
+            self.pa_output_ring = RingBuffer(MemLoc.UB, dtypes.int64, make_layout((1, _PA_OUTPUT_ELEMS)), depth=2)
+            self._addr_tab = addr_ws_gm.view(dtypes.uint32 if const_expr(self.pa_narrow) else dtypes.int64).view(self._ori_idx.shape[0], 2 * self.pa_cols)
 
-            # Stage 1: compute QK for the tile gathered one tick ago.
-            if tick >= 1:
-                qk_task = task_pipeline.tap(1)
-                if qk_task.query_id >= 0 and qk_task.valid_kv_count > 0:
-                    if qk_task.is_first_block != 0:
-                        query_rope_tile = None
-                        if const_expr(self.has_rope):
-                            query_rope_tile = self._query_tile(
-                                query_rope, qk_task.query_id, head_offset,
-                            )
-                        self.matmul.load_q(
-                            self._query_tile(
-                                query, qk_task.query_id, head_offset,
-                            ),
-                            query_rope_tile,
-                        )
-                    self._stage_qk(
-                        (tick - 1) % PIPELINE_SLOT_COUNT,
-                        workspace,
-                        qk_task.valid_kv_count,
-                    )
-
-            # Stage 2: update online softmax and compute PV for the tile
-            # gathered two ticks ago.
-            if tick >= 2:
-                compute_task = task_pipeline.tap(2)
-                if compute_task.query_id >= 0:
-                    state_slot = compute_task.query_id % PIPELINE_SLOT_COUNT
-                    if compute_task.is_first_block != 0:
-                        self._init_query_state(
-                            sinks,
-                            head_offset,
-                            (
-                                compute_task.valid_kv_count
-                                if compute_task.is_query_active != 0
-                                else -1
-                            ),
-                            state_slot,
-                        )
-                    if compute_task.valid_kv_count > 0:
-                        self._stage_softmax(
-                            compute_task.is_first_block,
-                            compute_task.valid_kv_count,
-                            (tick - 2) % PIPELINE_SLOT_COUNT,
-                            state_slot,
-                            scale,
-                        )
-                        self._stage_pv(compute_task.valid_kv_count)
-
-            # Stage 3: accumulate or finalize the tile gathered three ticks ago.
-            if tick >= 3:
-                output_task = task_pipeline.tap(3)
-                if output_task.query_id >= 0:
-                    self._stage_output(
-                        output_task.is_first_block,
-                        output_task.is_last_block,
-                        output_task.valid_kv_count,
-                        (tick - 3) % PIPELINE_SLOT_COUNT,
-                        output_task.query_id,
-                        head_offset,
-                        output,
-                        maxima,
-                        sums,
-                    )
-
-            task_pipeline.advance()
-
-    @jit
-    def _fill_softmax_sum_one(self, state_slot=0):
-        with vf(mode="simd"):
-            mask, _ = rr.update_mask(self.vec_m, elem_bits=32)
-            ones = rr.vdups(1.0, dtypes.float32, mask=mask)
-            rr.vstore(self.vector.sm_sum_tb[state_slot], 0, ones, mask)
-
-    @jit
-    def _store_softmax_state(self, max_token, sum_token, state_slot=0):
-        mem_copy(reinterpret(self.lse_max_state, shape=(self.vec_m, 1)),
-                 self.vector.sm_max_tb[state_slot])
-        mem_copy(max_token, reinterpret(self.lse_max_state, shape=(self.vec_m, 1)),
-                 engine=make_copy_engine(split_axis=0), part_id=self.subblock_idx)
-        mem_copy(reinterpret(self.lse_sum_state, shape=(self.vec_m, 1)),
-                 self.vector.sm_sum_tb[state_slot])
-        mem_copy(sum_token, reinterpret(self.lse_sum_state, shape=(self.vec_m, 1)),
-                 engine=make_copy_engine(split_axis=0), part_id=self.subblock_idx)
-
-    @jit
-    def _kv_token(self, gm, token):
-        """Select one physical KV row without flattening paged strides."""
-        if const_expr(self.layout_kv == "TND"):
-            span = gm[token, None, None]
+        # ASC arch35 InitCalcParamsEach: each query is one basic task (S2 is
+        # not a scheduling weight). Split-G pairs share the same query interval.
+        # Fixed ceil-sized chunks differ from metadata's quotient/remainder plan.
+        total_rows = dtypes.int64(0)
+        if (self._dynamic_flags % 2) != 0:
+            total_rows = dtypes.int64(self._ori_idx.shape[0])
         else:
-            span = gm[token // gm.shape[1], token % gm.shape[1], None, None]
-        return tile_slice(span, (1, gm.shape[-1]), (0, 0))
-
-    @jit
-    def _workspace_tile(self, workspace, task_slot):
-        """Return one slot from this block's GM workspace ring."""
-        return tile_slice(workspace, (TILE_S2, self.qk_dim),
-            (self.block_idx * PIPELINE_SLOT_COUNT + task_slot, 0))
-
-    @jit
-    def _find_valid_end(self, indices, query_id, planned_end):
-        """Find the first padding entry in a valid-prefix sparse row."""
-        lo = dtypes.int64(0)
-        hi = planned_end
-        while lo < hi:
-            mid = (lo + hi) // 2
-            if dtypes.int64(indices[query_id, mid]) == INVALID_SPARSE_INDEX:
-                hi = mid
+            total_rows = _i64(self._cu_q, 0, self._b_rt - 1)
+        logical_cores = (ws_gm.shape[0] // _LAUNCH_BYTES_PER_CORE) // self.head_groups
+        rows_per_core = (total_rows + logical_cores - 1) // logical_cores
+        logical_core = self.block_idx // self.head_groups
+        self._m_start = min(logical_core * rows_per_core, total_rows)
+        m_end = min(self._m_start + rows_per_core, total_rows)
+        row_count = m_end - self._m_start
+        bn2_start = self._batch_of(self._m_start)
+        bn2_end = self._batch_of(m_end)
+        if const_expr(_addr_vec_mode() != "off"):
+            if not is_aic():
+                self.pa_precompute(row_count)
+            if const_expr(self.head_groups == 2):
+                global_sync_all(flag_ids=(10, 11, 12))
             else:
-                lo = mid + 1
-        return lo
+                if is_aic():
+                    cube_sync_intra_wait(PIPE.MTE1, 15)
+                    cube_sync_intra_wait(PIPE.MTE1, 31)
+                    cube_sync_block_arrive(PIPE.MTE1, 9, mode=2)
+            onchip_rewind(reset_sync_id=False)
 
-    @jit
-    def _stage_gather(
-        self, slot, query_id, sparse_idx, sparse_end, batch,
-        key, key_rope, indices, table, cu_kv, workspace,
-    ):
-        """Gather one sparse tile using disjoint, pair-aligned AIV ranges."""
-        workspace_tile = self._workspace_tile(workspace, slot)
-        tile_rows = min(TILE_S2, sparse_end - sparse_idx)
-        rows_per_aiv_round = AIV_COUNT * SPARSE_INDEX_PAIR_SIZE
-        pair_loops = (
-            tile_rows + rows_per_aiv_round - 1
-        ) // rows_per_aiv_round
-        split = min(pair_loops * SPARSE_INDEX_PAIR_SIZE, tile_rows)
-        local_start = 0 if self.subblock_idx == 0 else split
-        local_end = split if self.subblock_idx == 0 else tile_rows
-        local_cursor = local_start
-        while local_cursor < local_end:
-            chunk_rows = min(GATHER_CHUNK_ROWS, local_end - local_cursor)
-            stage = self.stage0.produce()
-            row = dtypes.int64(0)
-            while row < chunk_rows:
-                index_pos = sparse_idx + local_cursor + row
-                kv_idx0 = dtypes.int64(indices[query_id, index_pos])
-                token0 = self._kv_address(
-                    key, table, cu_kv, batch, kv_idx0
-                )
-                if row + SPARSE_INDEX_PAIR_SIZE <= chunk_rows:
-                    kv_idx1 = dtypes.int64(indices[query_id, index_pos + 1])
-                    token1 = self._kv_address(
-                        key, table, cu_kv, batch, kv_idx1
+        self._setup_main_ub()
+
+        if is_aic():
+            self.pipeline_cube(row_count)
+        else:
+            self.pipeline_vector(row_count)
+
+        # Empty queries never enter the delay line. Write their outputs after
+        # draining so the shared output buffer cannot disturb pending PVs.
+        for m_seq in range(0, row_count):
+            m_idx = self._m_idx(m_seq)
+            if self._n_end_rt(m_idx) == 0:
+                if const_expr(self.general_heads):
+                    start = m_idx * self.total_heads + self.vec_head_start
+                    self.vector.empty_general(
+                        self._out, start, self._lse, (self._dynamic_flags // 2) % 2
                     )
-                    token_gap = (
-                        token1 - token0 if token0 < token1 else token0 - token1
-                    )
-                    source_gap_bytes = (
-                        token_gap - 1
-                    ) * DIM_NOPE * BYTES_PER_16BIT_ELEMENT
-                    if source_gap_bytes >= 0 and source_gap_bytes < INT32_MAX:
-                        first_token = token0 if token0 < token1 else token1
-                        second_token = token1 if token0 < token1 else token0
-                        pair_index = row // SPARSE_INDEX_PAIR_SIZE
-                        if const_expr(self.has_rope):
-                            _copy_kv_pair(
-                                stage,
-                                self._kv_token(key, first_token),
-                                self._kv_token(key, second_token),
-                                self._kv_token(key_rope, first_token),
-                                self._kv_token(key_rope, second_token),
-                                pair_index,
-                            )
-                        else:
-                            _copy_kv_pair_no_rope(
-                                stage,
-                                self._kv_token(key, first_token),
-                                self._kv_token(key, second_token),
-                                pair_index,
-                            )
-                    else:
-                        if const_expr(self.has_rope):
-                            _copy_kv_token(
-                                stage, self._kv_token(key, token0),
-                                self._kv_token(key_rope, token0), row,
-                            )
-                            _copy_kv_token(
-                                stage, self._kv_token(key, token1),
-                                self._kv_token(key_rope, token1), row + 1,
-                            )
-                        else:
-                            _copy_kv_token_no_rope(
-                                stage, self._kv_token(key, token0), row
-                            )
-                            _copy_kv_token_no_rope(
-                                stage, self._kv_token(key, token1), row + 1
-                            )
-                    row += SPARSE_INDEX_PAIR_SIZE
                 else:
-                    if const_expr(self.has_rope):
-                        _copy_kv_token(
-                            stage, self._kv_token(key, token0),
-                            self._kv_token(key_rope, token0), row,
-                        )
-                    else:
-                        _copy_kv_token_no_rope(
-                            stage, self._kv_token(key, token0), row
-                        )
-                    row += 1
-            ready = self.stage0.consume()
-            dst = tile_slice(
-                workspace_tile[local_cursor:local_cursor + chunk_rows, None],
-                (GATHER_CHUNK_ROWS, self.qk_dim), (0, 0),
-            )
-            mem_copy(
-                dst,
-                _bounded_local(ready, (chunk_rows, self.qk_dim),
-                               (GATHER_CHUNK_ROWS, self.qk_dim),
-                               stride=(self.qk_dim, 1)),
-            )
-            local_cursor += chunk_rows
-        if tile_rows > 0:
-            # Notify AIC after the AIV workspace write completes.
-            vec_sync_block_arrive(PIPE.MTE3, slot, mode=2)
-        return tile_rows, sparse_idx + tile_rows
+                    o_tile = tile_slice(
+                        self._out,
+                        (self.tile_cube_m, self.tile_d),
+                        (self._q_tile(m_seq), 0),
+                    )
+                    lse_base = (
+                        self._q_tile(m_seq) * 2 + self.subblock_idx
+                        if const_expr(self._lse is not None)
+                        else None
+                    )
+                    self.vector.finalize_empty(
+                        o_tile, self._lse, lse_base, (self._dynamic_flags // 2) % 2,
+                        self._sinks is not None, self._query_visible(self._m_idx(m_seq)) > 0
+                    )
 
     @jit
-    def _stage_qk(self, slot, workspace, valid_n):
-        """Compute QK scores from the gathered KV tile."""
-        # Wait for the AIV workspace write before reading it on AIC.
-        cube_sync_block_wait(PIPE.S, slot, mode=2)
-        workspace_tile = self._workspace_tile(workspace, slot)
-        shared_k = self.matmul.load_sparse_kv(workspace_tile, valid_n)
-        self.matmul.compute_qk(shared_k, valid_n)
-        self.matmul.store_score(self.qk_ub, valid_n)
-
-    @jit
-    def _store_p(self):
-        self.vector.store_p(self.p_channel.produce())
-
-    @jit
-    def _stage_pv(self, valid_n):
-        shared_k = self.matmul.right_root.consume()
-        self.matmul.compute_pv(shared_k, self.p_channel.consume(), valid_n)
-        self.matmul.store_pv(self.pv_ub.produce())
-
-    @jit
-    def _cross_init_state(self, state_slot, valid_count):
-        """Reset running softmax max and sum for one state slot."""
-        with vf(mode="simd"):
-            rows, _ = rr.update_mask(self.vec_m, elem_bits=32)
-            zero = rr.vdups(0.0, dtypes.float32, mask=rows)
-            initial = rr.vdups(
-                SOFTMAX_NEG_INF if valid_count > 0 else 0.0,
+    def _setup_main_ub(self):
+        # Allocate only after address-prepass storage is dead. L1/L0 and their
+        # cross-core protocols remain live across rewind; do not reset IDs.
+        self._ori_l2_hint = self.kv_l2_hints()
+        tile_vec_m, tile_n = self.tile_vec_m, self.tile_n
+        # 两个 256 列半区分别交接，每个 channel 的前/后 32 行为累加区/部分结果。
+        self.result_channels = [
+            RingBuffer(
+                MemLoc.UB,
                 dtypes.float32,
-                mask=rows,
+                make_layout((2 * tile_vec_m, 256)),
+                depth=1,
+                data_format="nd",
             )
-            rr.vstore(self.vector.sm_max_tb[state_slot], 0, initial, rows)
-            rr.vstore(self.vector.sm_sum_tb[state_slot], 0, zero, rows)
+            for half in range(2)
+        ]
+        self.qk_ub = RingBuffer(
+            MemLoc.UB,
+            dtypes.float32,
+            make_layout((tile_vec_m, tile_n)),
+            depth=1,
+            data_format="nd",
+        )
+        self.p_out = Buffer(
+            MemLoc.UB, _q_storage_dtype(), make_layout(((tile_vec_m + 1) * tile_n,))
+        )
+        self.vector = Vector(
+            tile_vec_m,
+            tile_n,
+            self.tile_d,
+            self.subblock_idx,
+            sinks_span=self.sinks_span,
+        )
+
+        self.vector.general_heads = self.general_heads
+        self.vector.valid_heads = self.valid_vec_heads
+        if const_expr(self.general_heads and self._sinks is not None):
+            if self.valid_vec_heads > 0:
+                mem_copy(
+                    self.vector.sinks_ub[0:1, 0 : self.valid_vec_heads],
+                    self._sinks[
+                        0:1,
+                        self.vec_head_start : self.vec_head_start
+                        + self.valid_vec_heads,
+                    ],
+                )
+        elif const_expr(self._sinks is not None):
+            mem_copy(
+                tile_slice(self.vector.sinks_ub, (1, self.sinks_span), (0, 0)),
+                tile_slice(
+                    self._sinks,
+                    (1, self.sinks_span),
+                    (0, self._head_group * 2 + self.subblock_idx),
+                ),
+            )
+
+        # The existing scalar PA path accepts runtime page sizes and does not
+        # allocate an on-chip buffer proportional to the block-table capacity.
+        ch_rows = _TILE_ROWS
+        # N96: two previous-tile halves plus the next lower half can be live.
+        # Other head counts retain the original two-slot allocation and schedule.
+        self.raw_kv_ring = RingBuffer(
+            MemLoc.UB,
+            _q_storage_dtype(),
+            make_layout((2 * ch_rows, _COMBINE_DIM)),
+            depth=3 if tile_vec_m == 16 or tile_vec_m == 24 else 2,
+        )
+        # DMA and VF share one typed 576-column RingBuffer.
+        # Do not create a second typed RingBuffer for the same slot.
+        self._v0_out = RingBuffer(
+            MemLoc.UB,
+            _q_storage_dtype(),
+            make_layout((D_QK // 16, self._v0_rows + 1, 16)),
+            depth=1,
+        )
+
+    # m_seq is core-local; m_idx is global. Tick increases across queries.
+    # Gather and softmax use the same valid sparse prefix.
+    # S2 start values are sparse-index column offsets, not token values.
+
+    def _m_idx(self, m_seq: int):
+        # Map the local query index using the kernel-computed query start.
+        return self._m_start + m_seq
+
+    def _q_tile(self, m_seq: int):
+        return self._m_idx(m_seq) * self.head_groups + self._head_group
 
     @jit
-    def _query_tile(self, gm, query_id, head_offset):
-        return _native_head_tile(gm, self.layout_query, query_id, head_offset, TILE_M)
-
-    @jit
-    def _output_tile(self, gm, query_id, head_offset, rows):
-        return _native_head_tile(gm, self.layout_query, query_id, head_offset, rows)
-
-    @jit
-    def _sequence_length(self, cu, used, batch, capacity, packed):
-        """Prefer the used length; otherwise use the packed length or capacity."""
-        length = capacity
-        if const_expr(packed):
-            length = dtypes.int64(cu[batch + 1]) - dtypes.int64(cu[batch])
-        if const_expr(used is not None):
-            length = dtypes.int64(used[batch])
+    def _bsnd_query_length(self, batch: int):
+        # None actualQ uses storage S1; the placeholder values are never read.
+        length = dtypes.int64(self._q_s1)
+        if self._q_actual_provided != 0:
+            length = _i64(self._cu_q, 0, batch)
         return length
 
     @jit
-    def _q_length(self, query, cu, used, batch):
-        capacity = query.shape[1] if self.layout_query == "BSND" else query.shape[0]
-        return self._sequence_length(cu, used, batch, capacity, self.layout_query == "TND")
-
-    @jit
-    def _kv_capacity(self, key, table):
-        """Return the logical KV capacity for the active storage layout."""
-        if const_expr(self.layout_kv == "BSND"):
-            capacity = key.shape[1]
-        elif const_expr(self.layout_kv == "PA_BSND"):
-            capacity = table.shape[1] * key.shape[1]
+    def _batch_of(self, m_idx: int):
+        result = dtypes.int64(0)
+        if (self._dynamic_flags % 2) != 0:
+            result = m_idx // dtypes.int64(self._q_s1)
         else:
-            capacity = key.shape[0]
-        return capacity
+            lo, hi = dtypes.int64(0), dtypes.int64(self._b_rt)
+            while lo < hi:
+                mid = (lo + hi) // 2
+                take = _i64(self._cu_q, 0, mid) <= m_idx
+                lo = mid + 1 if take else lo
+                hi = hi if take else mid
+            result = lo
+        return result
 
     @jit
-    def _kv_length(self, key, table, cu, used, batch):
-        capacity = self._kv_capacity(key, table)
-        return self._sequence_length(cu, used, batch, capacity, self.layout_kv == "TND")
-
-    @jit
-    def _query_coords(self, query, cu, query_id):
-        """Map a flattened Query ID to its batch and position."""
-        batch = dtypes.int64(0)
-        position = query_id
-        if const_expr(self.layout_query == "BSND"):
-            batch = query_id // query.shape[1]
-            position = query_id % query.shape[1]
-        else:
-            # Repeated boundaries represent empty packed sequences.
-            for b in range(self.batch_count):
-                if query_id >= dtypes.int64(cu[b]) and query_id < dtypes.int64(cu[b + 1]):
-                    batch = b
-                    position = query_id - dtypes.int64(cu[b])
-        return batch, position
-
-    @jit
-    def _kv_address(self, key, table, cu, batch, kv_idx):
-        """Map one logical KV position to a physical row."""
-        token = kv_idx
-        if const_expr(self.layout_kv == "BSND"):
-            token = batch * key.shape[1] + kv_idx
-        elif const_expr(self.layout_kv == "TND"):
-            token = dtypes.int64(cu[batch]) + kv_idx
-        else:
-            page = dtypes.int64(table[batch, kv_idx // key.shape[1]])
-            token = page * key.shape[1] + kv_idx % key.shape[1]
-        return token
-
-    @jit
-    def _prepare_sparse_query(self, query, key, table, cu_q, cu_kv,
-                              used_q, used_kv, query_id):
-        """Resolve this Query's batch, visible KV limit, and sparse scan bound."""
-        batch, position = self._query_coords(query, cu_q, query_id)
-        q_length = self._q_length(query, cu_q, used_q, batch)
-        kv_length = self._kv_length(key, table, cu_kv, used_kv, batch)
-        kv_end = kv_length
-        if const_expr(self.sparse_mode == SPARSE_MODE_RIGHT_DOWN_CAUSAL):
-            kv_end = kv_length - q_length + position + 1
-        is_query_active = 1 if position < q_length and kv_end >= 0 else 0
-        if const_expr(self.sparse_mode == SPARSE_MODE_RIGHT_DOWN_CAUSAL):
-            if kv_end == 0:
-                is_query_active = 0
-        sparse_end = (
-            min(self.sparse_count, kv_end) if is_query_active != 0 else 0
-        )
-        return batch, kv_length, kv_end, sparse_end, is_query_active
-
-    @jit
-    def _init_query_state(self, sinks, head_offset, count, state_slot):
-        """Initialize a Query's softmax state and optional sink."""
-        self._cross_init_state(state_slot, count)
-        if const_expr(self.use_sinks):
-            # A negative count marks an inactive Query: do not load its sink.
-            if count >= 0:
-                # Limit sink loads to valid rows in a partial head group.
-                for part in tuple(range(self.head_chunks)):
-                    for sub in (0, 1):
-                        rows = min(
-                            AIV_ROW_CAPACITY,
-                            max(0, self.head_count - part * TILE_M - sub * AIV_ROW_CAPACITY),
-                        )
-                        if const_expr(rows > 0):
-                            row_start = part * TILE_M + sub * AIV_ROW_CAPACITY
-                            if head_offset == part * TILE_M and self.subblock_idx == sub:
-                                source = tile_slice(
-                                    sinks[row_start:row_start + rows, None],
-                                    (rows, 1),
-                                    (0, 0),
-                                )
-                                mem_copy(
-                                    reinterpret(self.sink_state, shape=(rows, 1)),
-                                    source,
-                                )
-                                mem_copy(
-                                    reinterpret(
-                                        self.vector.sm_max_tb[state_slot],
-                                        shape=(rows, 1),
-                                    ),
-                                    reinterpret(self.sink_state, shape=(rows, 1)),
-                                )
-                self._fill_softmax_sum_one(state_slot)
-
-    @jit
-    def _emit_stats(self, maxima, sums, query_id, head_offset, state_slot):
-        if const_expr(self.return_lse):
-            mb = tile_slice(maxima[query_id, None, None], (maxima.shape[1], 1), (0, 0))
-            sb = tile_slice(sums[query_id, None, None], (sums.shape[1], 1), (0, 0))
-            self._store_softmax_state(
-                tile_slice(mb, (TILE_M, 1), (head_offset // TILE_M, 0)),
-                tile_slice(sb, (TILE_M, 1), (head_offset // TILE_M, 0)), state_slot)
-
-    @jit
-    def _write_empty_query(self, output, query_id, head_offset):
-        zero_row = Channel(MemLoc.UB, (1, DIM_NOPE), self.dtype_16, depth=1).produce()
-        for row in range(AIV_ROW_CAPACITY):
-            head = head_offset + self.subblock_idx * AIV_ROW_CAPACITY + row
-            if head < self.head_count:
-                with vf(mode="simd"):
-                    mask, _ = rr.update_mask(128, elem_bits=16)
-                    bits = rr.vdups(0, dtypes.uint16, mask=mask)
-                    value = rr.vreinterpret(bits, self.dtype_16)
-                    for col in tuple(range(0, DIM_NOPE, 128)):
-                        rr.vstore(zero_row, col, value, mask)
-                mem_copy(self._output_tile(output, query_id, head, 1), zero_row)
-
-    @jit
-    def _stage_softmax(self, first, valid_n, slot, state_slot, scale):
-        """Update online softmax and stage unnormalized weights for PV."""
-        qk = self.qk_ub.consume()
-        if const_expr(not self.use_sinks):
-            if first != 0:
-                self.vector.softmax_first(
-                    qk, valid_n, scale, state_slot
-                )
+    def _bound_after(self, batch: int, b_last: int):
+        bound = dtypes.int64(_ADDR_M_INF)
+        if batch < b_last:
+            if (self._dynamic_flags % 2) != 0:
+                bound = (batch + 1) * dtypes.int64(self._q_s1)
             else:
-                self.vector.softmax_rest(
-                    qk, valid_n, scale, state_slot, slot
-                )
-        else:
-            self.vector.softmax_rest(
-                qk, valid_n, scale, state_slot, slot
+                bound = _i64(self._cu_q, 0, batch)
+        return bound
+
+    @jit
+    def _ori_valid_w(self, m_idx: int):
+        return self._ori_width_for_batch(m_idx, self._batch_of(m_idx))
+
+    @jit
+    def _ori_width_for_batch(self, m_idx: int, batch: int):
+        # Move the former AICPU length normalization into the attention kernel.
+        # Queries with an empty causal window still own a scheduling task and
+        # are zeroed after the original pipeline drains.
+        limit = dtypes.int64(self._ori_idx.shape[1])
+        visible = _i64(self._actual_kv, batch)
+        if (self._dynamic_flags % 2) != 0:
+            q_position = m_idx - batch * dtypes.int64(self._q_s1)
+            q_length = self._bsnd_query_length(batch)
+            if self._sparse_mode == 3:
+                visible = visible - q_length + q_position + 1
+            # Keep all storage tasks; actualQ padding and mask-empty rows drain to zero.
+            if q_position >= q_length:
+                visible = dtypes.int64(0)
+        elif self._sparse_mode == 3:
+            q_begin = dtypes.int64(0)
+            if batch > 0:
+                q_begin = _i64(self._cu_q, 0, batch - 1)
+            q_end = _i64(self._cu_q, 0, batch)
+            visible = visible - (q_end - q_begin) + (m_idx - q_begin) + 1
+        limit = min(limit, visible)
+        if const_expr(self._ori_topk_length is not None):
+            limit = min(limit, _i64(self._ori_topk_length, m_idx))
+        limit = max(limit, dtypes.int64(0))
+        if limit > 0:
+            if _i64(self._ori_idx, m_idx, limit - 1) < 0:
+                lo, hi = dtypes.int64(0), limit
+                while lo < hi:
+                    mid = (lo + hi) // 2
+                    missing = _i64(self._ori_idx, m_idx, mid) < 0
+                    hi = mid if missing else hi
+                    lo = lo if missing else mid + 1
+                limit = lo
+        return limit
+
+    @jit
+    def _addr_write_effective_lengths(self, lens, first, nr, batch):
+        # Existing address UB owns a length lane per staged row. Populate it on
+        # device; retain vectorized page/address arithmetic and the same buffers.
+        for row in range(nr):
+            width = dtypes.int32(self._ori_width_for_batch(first + row, batch))
+            with vf(mode="simd"):
+                one, _ = rr.update_mask(1, elem_bits=32)
+                value = rr.vdups(width, dtypes.int32)
+                # Width rows are 4B apart, so StoreAlign is invalid after row0.
+                cursor = rr.vstore_unalign_begin(lens)
+                packed = rr.vsqueeze_and_storeunalign_init(value, mask=one)
+                rr.vsqueeze_and_storeunalign(lens, row, packed, cursor)
+                rr.vsqueeze_and_storeunalign_finalize(lens, row, cursor)
+
+    def _ori_tiles_rt(self, m_idx: int):
+        w = self._ori_valid_w(m_idx)
+        return (w + self.tile_n - 1) // self.tile_n
+
+    def _n_end_rt(self, m_idx: int):
+        return self._ori_tiles_rt(m_idx)
+
+    def _kv_nd_to_nz_vf(self, raw, out):
+        with vf(mode="simd"):
+            full, _ = rr.update_mask(128, elem_bits=16)
+            tail, _ = rr.update_mask(64, elem_bits=16)
+            for row in range(self._v0_rows):
+                for col in range_constexpr(4):
+                    value = rr.vload_strided(raw, row * 576 + col * 128, full, block_stride=1, repeat_stride=0)
+                    self._v0_store(out, row, col * 128, value, full)
+                value = rr.vload_strided(raw, row * 576 + 512, tail, block_stride=1, repeat_stride=0)
+                self._v0_store(out, row, 512, value, tail)
+
+    def _v0_store(self, out, i, col, val, mask):
+        # i is the token row and col the D column; offsets use BF16 elements.
+        # NZ(rows+1): each face includes one padding row to retain bank skew.
+        # All stores retain the original per-row BF16 conversion and feature order.
+        rr.vstore_strided(
+            out,
+            (col // 16) * ((self._v0_rows + 1) * _NZ_ROW) + i * _NZ_ROW,
+            val,
+            mask,
+            block_stride=self._v0_rows + 1,
+            repeat_stride=0,
+        )
+
+    @jit
+    def kv_l2_hints(self):
+        ori_hint = dtypes.int32(0)
+        # Bound selected KV bytes from existing shapes; promote before multiplying.
+        selected_kv_upperbound_bytes = min(
+            dtypes.int64(self._ori_idx.shape[0]) * dtypes.int64(self._ori_idx.shape[1]),
+            dtypes.int64(self._pa_phys.shape[0]) * dtypes.int64(self._pa_phys.shape[1]),
+        ) * dtypes.int64(KV_ROW_BYTES_ORI)
+        if selected_kv_upperbound_bytes >= dtypes.int64(_KV_NOALLOC_THRESHOLD_BYTES):
+            # For a large upper bound, require at most one query in every batch.
+            if self._ori_idx.shape[0] <= 1:
+                ori_hint = dtypes.int32(4)
+            elif dtypes.int64(self._ori_idx.shape[0]) <= dtypes.int64(self._b_rt):
+                longest_q = dtypes.int64(0)
+                for batch in range(self._b_rt):
+                    q_span = dtypes.int64(0)
+                    if (self._dynamic_flags % 2) != 0:
+                        q_span = self._bsnd_query_length(batch)
+                    else:
+                        q_begin = dtypes.int64(0)
+                        if batch > 0:
+                            q_begin = _i64(self._cu_q, 0, batch - 1)
+                        q_span = _i64(self._cu_q, 0, batch) - q_begin
+                    longest_q = max(longest_q, q_span)
+                if longest_q <= 1:
+                    ori_hint = dtypes.int32(4)
+        return ori_hint
+
+    @jit
+    def gather_batch(self, raw_half, half, kv_pool, blk_table, blk_size,
+                     s2_start: int, n_real, idx_tab=None, idx_row=None, batch=None):
+        raw_bytes = reinterpret(raw_half, dtype=dtypes.uint8, layout=make_layout((32, 1152)))
+        key_bytes = kv_pool.view((kv_pool.shape[0]-1)*kv_pool.stride[0] + blk_size*1024)
+        rope_bytes = self._kr.view((self._kr.shape[0]-1)*self._kr.stride[0] + blk_size*128)
+        for chunk in range_constexpr(2):
+            key_addrs = []
+            rope_addrs = []
+            pair_key_lo = []
+            pair_key_hi = []
+            pair_rope_lo = []
+            pair_rope_hi = []
+            all_pairs_ok = dtypes.int32(1)
+            for pair in range_constexpr(8):
+                token_row = half * 64 + self.subblock_idx * 32 + chunk * 16 + pair * 2
+                c0 = s2_start + min(token_row, n_real - 1)
+                c1 = s2_start + min(token_row + 1, n_real - 1)
+                a0, a1 = dtypes.int64(0), dtypes.int64(0)
+                r0, r1 = dtypes.int64(0), dtypes.int64(0)
+                if const_expr(_addr_vec_mode() != "off"):
+                    a0, a1 = self.pa_load_pair(idx_row, c0, c1, 0)
+                    r0, r1 = self.pa_load_pair(idx_row, c0, c1, self.pa_cols)
+                else:
+                    i0, i1 = _i64(idx_tab, idx_row, c0), _i64(idx_tab, idx_row, c1)
+                    p0, o0 = self.kvcache.pa_blk_off(blk_table, i0, batch, blk_size)
+                    p1, o1 = self.kvcache.pa_blk_off(blk_table, i1, batch, blk_size)
+                    a0, a1 = p0*kv_pool.stride[0]+o0*1024, p1*kv_pool.stride[0]+o1*1024
+                    r0, r1 = p0*self._kr.stride[0]+o0*128, p1*self._kr.stride[0]+o1*128
+                # Both sides must use one token permutation.
+                ka, kb = min(a0, a1), max(a0, a1)
+                ra = r0 if a0 <= a1 else r1
+                rb = r1 if a0 <= a1 else r0
+                kgap, rgap = kb-ka-1024, rb-ra-128
+                key_addrs.append(a0)
+                key_addrs.append(a1)
+                rope_addrs.append(r0)
+                rope_addrs.append(r1)
+                pair_key_lo.append(ka)
+                pair_key_hi.append(kb)
+                pair_rope_lo.append(ra)
+                pair_rope_hi.append(rb)
+                all_pairs_ok = all_pairs_ok if kgap >= 0 and kgap <= _DMA_SOURCE_STRIDE_MAX_BYTES and rgap >= 0 and rgap <= _DMA_SOURCE_STRIDE_MAX_BYTES else dtypes.int32(0)
+            all_pairs_ok = dtypes.int32(0) if self._batch_consistency != 0 else all_pairs_ok
+            if all_pairs_ok != 0:
+                for pair in range_constexpr(8):
+                    row = chunk * 16 + pair * 2
+                    ka,kb = pair_key_lo[pair],pair_key_hi[pair]
+                    ra,rb = pair_rope_lo[pair],pair_rope_hi[pair]
+                    mem_copy(raw_bytes[row:row+2, 0:1024],
+                             (key_bytes[ka:ka+1024,].view(1,1024), key_bytes[kb:kb+1024,].view(1,1024)),
+                             copy_options(l2_cache_ctl=self._ori_l2_hint))
+                    mem_copy(raw_bytes[row:row+2, 1024:1152],
+                             (rope_bytes[ra:ra+128,].view(1,128), rope_bytes[rb:rb+128,].view(1,128)),
+                             copy_options(l2_cache_ctl=self._ori_l2_hint))
+            else:
+                for lane in range_constexpr(16):
+                    row = chunk * 16 + lane
+                    ka,ra = key_addrs[lane],rope_addrs[lane]
+                    mem_copy(raw_bytes[row:row+1,0:1024], key_bytes[ka:ka+1024,].view(1,1024), copy_options(l2_cache_ctl=self._ori_l2_hint))
+                    mem_copy(raw_bytes[row:row+1,1024:1152], rope_bytes[ra:ra+128,].view(1,128), copy_options(l2_cache_ctl=self._ori_l2_hint))
+
+    @jit
+    def copy_kv_nz_batch(self, raw_half, half, kv_lower_rows_l1, kv_upper_rows_l1):
+        # Consume all 32 gathered rows; N96 publishes one NZ33 tile per AIV.
+        subtile_rows = self._v0_rows
+        for chunk in range_constexpr(2 * _TILE_ROWS // self._v0_rows):
+            v0_out = self._v0_out.next_write()
+            rslot_bytes = tile_slice(
+                raw_half, (self._v0_rows, _COMBINE_DIM), (chunk, 0)
             )
-        self._store_p()
+
+            self._kv_nd_to_nz_vf(rslot_bytes, v0_out)
+            # NZ faces become one regular strided UB-to-L1 copy.
+            src = reinterpret(
+                v0_out,
+                layout=make_layout(
+                    (D_QK // 16, subtile_rows * 16),
+                    stride=((self._v0_rows + 1) * _NZ_ROW, 1),
+                ),
+            )
+            lt = self.subblock_idx * (2 * _TILE_ROWS // self._v0_rows) + chunk
+            if half == 0:
+                l1_nd = reinterpret(
+                    kv_lower_rows_l1,
+                    layout=make_layout((D_QK // 16, self.tile_n // 2 * 16)),
+                    data_format="nd",
+                )
+                dst = tile_slice(l1_nd, (D_QK // 16, subtile_rows * 16), (0, lt))
+                mem_copy(dst, src)
+            else:
+                l1_nd = reinterpret(
+                    kv_upper_rows_l1,
+                    layout=make_layout((D_QK // 16, self.tile_n // 2 * 16)),
+                    data_format="nd",
+                )
+                dst = tile_slice(l1_nd, (D_QK // 16, subtile_rows * 16), (0, lt))
+                mem_copy(dst, src)
 
     @jit
-    def _stage_output(self, first, last, valid_n, slot, query_id,
-                       head_offset, output, maxima, sums):
-        """Accumulate or finalize one PV tile, then close the Query if needed."""
-        state_slot = query_id % PIPELINE_SLOT_COUNT
-        dst = self._output_tile(output, query_id, 0, self.head_count)
-        if valid_n > 0:
-            pv = self.pv_ub.consume()
-            if last != 0:
-                if first != 0:
-                    self.vector.finish_o_cast(
-                        pv, self.vector.sm_sum_tb[state_slot],
-                        dst, head_offset,
-                    )
-                else:
-                    self.vector.finish_o_cast(
-                        pv, self.vector.sm_sum_tb[state_slot],
-                        dst, head_offset, self.vector.sm_exp_tb[slot],
-                    )
-            elif first != 0:
-                self.vector.init_o(pv)
-            else:
-                self.vector.update_o(pv, self.vector.sm_exp_tb[slot])
-        if last != 0:
-            if valid_n == 0:
-                if first != 0:
-                    self._write_empty_query(output, query_id, head_offset)
-                else:
-                    # An empty final task can carry only the list terminator.
-                    self.vector.finish_o_cast(
-                        self.vector.res_o, self.vector.sm_sum_tb[state_slot],
-                        dst, head_offset,
-                    )
-            self._emit_stats(maxima, sums, query_id, head_offset, state_slot)
+    def _query_visible(self, m_idx):
+        batch = self._batch_of(m_idx)
+        visible = _i64(self._actual_kv, batch)
+        if (self._dynamic_flags % 2) != 0:
+            position = m_idx - batch * dtypes.int64(self._q_s1)
+            q_length = self._bsnd_query_length(batch)
+            if self._sparse_mode == 3:
+                visible = visible - q_length + position + 1
+            if position >= q_length:
+                visible = dtypes.int64(0)
+        elif self._sparse_mode == 3:
+            start = dtypes.int64(0)
+            if batch > 0:
+                start = _i64(self._cu_q, 0, batch - 1)
+            end = _i64(self._cu_q, 0, batch)
+            visible = visible - (end - start) + (m_idx - start) + 1
+        return visible
 
+    @jit
+    def pa_load_group(self, first, nr, batch, col):
+        slot = self.pa_input_ring.next_write()
+        bt = _pa_input_view(slot, 0, self._pa_bt.shape[1])
+        mem_copy(bt, self._pa_bt[batch:batch+1, 0:self._pa_bt.shape[1]])
+        width = self._ori_idx.shape[1]
+        if self.pa_window == width:
+            sp = _pa_input_view(slot, self.pa_index_offset, nr * width)
+            mem_copy(sp, self._ori_idx[first:first+nr, 0:width].view(1, nr * width))
+        lengths = _pa_input_view(slot, self.pa_length_offset, 24)
+        for row in range(nr):
+            valid = self._ori_width_for_batch(first + row, batch)
+            count = max(dtypes.int64(0), min(dtypes.int64(self.pa_window), valid-col))
+            lengths[0, row] = dtypes.int32(count)
+            if self.pa_window != width:
+                copy_cols = min(dtypes.int64(self.pa_window), width-col)
+                if count > 0:
+                    sp = _pa_input_view(slot, self.pa_index_offset + row*self.pa_window, copy_cols)
+                    mem_copy(sp, self._ori_idx[first+row:first+row+1, col:col+copy_cols])
 
-class _SparseFlashAttentionLauncher:
-    """Hold JIT launch configuration for native-layout tensors."""
-
-    def __init__(
-        self,
-        heads,
-        sparse_count,
-        total_queries,
-        head_chunks,
-        queries_per_group,
-        dtype,
-        block_dim,
-        use_sinks,
-        return_lse,
-        layout_query,
-        layout_kv,
-        batch,
-        sparse_mode,
-        has_rope=True,
-    ):
-        self.heads = heads
-        self.sparse_count = sparse_count
-        self.total_queries = total_queries
-        self.head_chunks = head_chunks
-        self.queries_per_group = queries_per_group
-        self.dtype = dtype
-        self.block_dim = block_dim
-        self.use_sinks = use_sinks
-        self.return_lse = return_lse
-        self.layout_query = layout_query
-        self.layout_kv = layout_kv
-        self.batch = batch
-        self.sparse_mode = sparse_mode
-        self.has_rope = has_rope
-
-    # Keep this argument order aligned with the kernel and launcher call sites.
-    @host
-    def launch(
-        self,
-        output: Tensor,
-        query: Tensor,
-        key: Tensor,
-        indices: Tensor,
-        query_rope: Tensor,
-        key_rope: Tensor,
-        sinks: Tensor,
-        maxima: Tensor,
-        sums: Tensor,
-        workspace: Tensor,
-        table: Tensor,
-        cu_q: Tensor,
-        cu_kv: Tensor,
-        used_q: Tensor,
-        used_kv: Tensor,
-        scale: float,
-    ):
-        op = _SparseFlashAttentionKernel(
-            TILE_M,
-            self.sparse_count,
-            self.head_chunks,
-            self.queries_per_group,
-            self.dtype,
-            self.use_sinks,
-            self.return_lse,
-            self.layout_query,
-            self.heads,
-            self.total_queries,
-            self.layout_kv,
-            self.batch,
-            self.sparse_mode,
-            self.has_rope,
-        )
-        op[self.block_dim](
-            output,
-            query,
-            key,
-            indices,
-            query_rope,
-            key_rope,
-            sinks,
-            maxima,
-            sums,
-            workspace,
-            table,
-            cu_q,
-            cu_kv,
-            used_q,
-            used_kv,
-            scale,
-        )
-
-
-def sparse_flash_attention(
-    query,
-    key,
-    value,
-    sparse_indices,
-    block_table=None,
-    query_rope=None,
-    key_rope=None,
-    sinks=None,
-    cu_seqlens_q=None,
-    cu_seqlens_kv=None,
-    seqused_q=None,
-    seqused_kv=None,
-    scale_value=1.0,
-    sparse_block_size=SUPPORTED_SPARSE_BLOCK_SIZE,
-    layout_query="BSND",
-    layout_kv="BSND",
-    sparse_mode=SPARSE_MODE_DENSE,
-    pre_tokens=INT64_MAX,
-    next_tokens=INT64_MAX,
-    attention_mode=SUPPORTED_ATTENTION_MODE,
-    return_softmax_lse=False,
-):
-    """Run sparse MLA attention for valid-prefix, minus-one-padded indices."""
-    validate_sparse_flash_attention_args(
-        query=query,
-        key=key,
-        value=value,
-        sparse_indices=sparse_indices,
-        block_table=block_table,
-        query_rope=query_rope,
-        key_rope=key_rope,
-        sinks=sinks,
-        cu_seqlens_q=cu_seqlens_q,
-        cu_seqlens_kv=cu_seqlens_kv,
-        seqused_q=seqused_q,
-        seqused_kv=seqused_kv,
-        sparse_block_size=sparse_block_size,
-        layout_query=layout_query,
-        layout_kv=layout_kv,
-        sparse_mode=sparse_mode,
-        pre_tokens=pre_tokens,
-        next_tokens=next_tokens,
-        attention_mode=attention_mode,
-        return_softmax_lse=return_softmax_lse,
-    )
-
-    return _native_sparse_launch(
-        query,
-        key,
-        query_rope,
-        key_rope,
-        sparse_indices,
-        block_table,
-        cu_seqlens_q,
-        cu_seqlens_kv,
-        seqused_q,
-        seqused_kv,
-        sinks,
-        scale_value,
-        return_softmax_lse,
-        layout_query,
-        layout_kv,
-        sparse_mode,
-    )
-
-
-def _calculate_core_partition(total, heads, core_num):
-    """Return head-chunk count, queries per group, and launch block count."""
-    head_chunks = (heads + TILE_M - 1) // TILE_M
-    core_groups = core_num // head_chunks
-    if core_groups == 0:
-        raise ValueError(
-            f"Head tiles ({head_chunks}) exceed available cube cores ({core_num})"
-        )
-    queries_per_group = (total + core_groups - 1) // core_groups
-    used_core_groups = (total + queries_per_group - 1) // queries_per_group
-    block_dim = used_core_groups * head_chunks
-    return head_chunks, queries_per_group, block_dim
-
-
-def _native_sparse_launch(
-    query,
-    key,
-    query_rope,
-    key_rope,
-    sparse_indices,
-    table,
-    cu_q,
-    cu_kv,
-    used_q,
-    used_kv,
-    sinks,
-    scale,
-    return_lse,
-    layout,
-    layout_kv,
-    sparse_mode,
-):
-    """Allocate outputs and workspace, then launch the configured kernel."""
-    has_rope = query_rope is not None
-    batch = query.shape[0] if layout == "BSND" else cu_q.numel() - 1
-    total = query.shape[0] * query.shape[1] if layout == "BSND" else query.shape[0]
-    heads = query.shape[-2]
-    index_capacity = sparse_indices.shape[-1]
-    indices = sparse_indices.view(total, index_capacity)
-    core_num = torch.npu.get_device_properties(query.device).cube_core_num
-    head_chunks, queries_per_group, block_dim = _calculate_core_partition(
-        total, heads, core_num
-    )
-
-    output = torch.empty(query.shape, dtype=query.dtype, device=query.device)
-
-    # Reserve padded max/sum output buffers for all head tiles.
-    state_shape = (total, head_chunks * TILE_M, 1)
-    max_out = torch.empty(state_shape, dtype=torch.float32, device=query.device)
-    sum_out = torch.empty(state_shape, dtype=torch.float32, device=query.device)
-
-    sink_view = None if sinks is None else sinks.view(heads, 1)
-    # Each core reuses its three workspace slots across pipeline ticks.
-    qk_dim = DIM_QK if has_rope else DIM_NOPE
-    workspace = torch.empty(
-        (block_dim * PIPELINE_SLOT_COUNT * TILE_S2, qk_dim),
-        dtype=query.dtype,
-        device=query.device,
-    )
-    launcher = _SparseFlashAttentionLauncher(
-        heads,
-        index_capacity,
-        total,
-        head_chunks,
-        queries_per_group,
-        dtypes.bfloat16 if query.dtype == torch.bfloat16 else dtypes.float16,
-        block_dim,
-        sinks is not None,
-        return_lse,
-        layout,
-        layout_kv,
-        batch,
-        sparse_mode,
-        has_rope,
-    )
-    launcher.launch(
-        output,
-        query,
-        key,
-        indices,
-        query_rope,
-        key_rope,
-        sink_view,
-        max_out,
-        sum_out,
-        workspace,
-        table,
-        cu_q,
-        cu_kv,
-        used_q,
-        used_kv,
-        scale,
-    )
-
-    if return_lse:
-        max_out = max_out[:, :heads, 0]
-        sum_out = sum_out[:, :heads, 0]
-        if layout == "BSND":
-            # Restore [B, 1, S1, H] stats from the flattened query axis.
-            max_out = max_out.view(batch, query.shape[1], heads).unsqueeze(1)
-            sum_out = sum_out.view(batch, query.shape[1], heads).unsqueeze(1)
+    def pa_store_byte_offsets(self, out, offset, page, in_page,
+                              stride_low, stride_high, row_bytes, mask):
+        page = rr.vreinterpret(page, dtypes.uint32)
+        row_offset = rr.vmuls(in_page, row_bytes, mask=mask)
+        if const_expr(self.pa_narrow):
+            value = rr.vadd(rr.vmul(page, stride_low, mask=mask), row_offset, mask=mask)
+            rr.vstore(out, offset, value, mask)
         else:
-            max_out = max_out.unsqueeze(0)
-            sum_out = sum_out.unsqueeze(0)
-    else:
-        max_out = torch.empty((0,), dtype=torch.float32, device=query.device)
-        sum_out = torch.empty((0,), dtype=torch.float32, device=query.device)
-    return output, max_out, sum_out
+            low, high = rr.vmull(page, stride_low, dtypes.uint32, mask=mask)
+            carry, low = rr.vaddco(low, row_offset, mask=mask)
+            unused, high = rr.vaddc(high, rr.vmul(page, stride_high, mask=mask), carry, mask=mask)
+            rr.vstore_interleave(out, offset*2, low, high)
+
+    @jit
+    def pa_compute_store_group(self, first, nr, col):
+        slot = self.pa_input_ring.next_read()
+        out = self.pa_output_ring.next_write()
+        words = reinterpret(out, dtype=dtypes.uint32, layout=make_layout((1, _PA_OUTPUT_ELEMS*2)))
+        sp = _pa_input_view(slot, self.pa_index_offset, self.pa_rows*self.pa_window)
+        lengths = _pa_input_view(slot, self.pa_length_offset, 24)
+        bt = _pa_input_view(slot, 0, self.pa_bt_width)
+        win = dtypes.int32(self.pa_window)
+        win_cols = (win+127)//128*128
+        cols = win_cols * 2
+        page_size = dtypes.uint32(self._pa_bs_rt)
+        reciprocal = dtypes.uint32((dtypes.int64(4294967296)+self._pa_bs_rt-1)//self._pa_bs_rt)
+        ks = dtypes.int64(self._pa_phys.stride[0])
+        rs = dtypes.int64(self._kr.stride[0])
+        klo, khi = dtypes.uint32(ks), dtypes.uint32(ks//4294967296)
+        rlo, rhi = dtypes.uint32(rs), dtypes.uint32(rs//4294967296)
+        with vf(mode="simd"):
+            mask = rr.full_mask(elem_bits=32)
+            lane = rr.varange(0, dtypes.uint32)
+            kl = rr.vdups(klo, dtypes.uint32)
+            kh = rr.vdups(khi, dtypes.uint32)
+            rl = rr.vdups(rlo, dtypes.uint32)
+            rh = rr.vdups(rhi, dtypes.uint32)
+            for row in cannbotdsl.range(dtypes.int32(0), dtypes.int32(nr), dtypes.int32(1), unroll=1):
+                length = rr.vload_broadcast(lengths, row)
+                active = rr.vgts(length, 0, mask=mask)
+                last = rr.vreinterpret(rr.vadds(rr.vmaxs(length, 1, mask=mask), -1, mask=mask), dtypes.uint32)
+                for chunk in cannbotdsl.range(dtypes.int32(0), win_cols//64, dtypes.int32(1), unroll=1):
+                    column = rr.vmin(rr.vadds(lane, chunk*64, mask=mask), last, mask=mask)
+                    source = rr.vadds(column, row*win, mask=mask)
+                    raw = rr.vgather(sp, source, mask=active)
+                    logical = rr.vreinterpret(rr.vmaxs(raw, 0, mask=mask), dtypes.uint32)
+                    logical = rr.vselect(logical, rr.vdups(0, dtypes.uint32), cond_mask=active)
+                    page = logical
+                    in_page = rr.vdups(0, dtypes.uint32)
+                    if page_size != dtypes.uint32(1):
+                        unused, page = rr.vmull(logical, rr.vdups(reciprocal, dtypes.uint32), dtypes.uint32, mask=mask)
+                        product = rr.vmuls(page, page_size, mask=mask)
+                        page = rr.vselect(rr.vsub(page, rr.vdups(1,dtypes.uint32), mask=mask), page, cond_mask=rr.vgt(product,logical,mask=mask))
+                        in_page = rr.vsub(logical,rr.vmuls(page,page_size,mask=mask),mask=mask)
+                    physical = rr.vgather(bt,page,mask=active)
+                    physical = rr.vselect(rr.vreinterpret(physical,dtypes.uint32),rr.vdups(0,dtypes.uint32),cond_mask=active)
+                    self.pa_store_byte_offsets(words,row*cols+chunk*64,physical,in_page,kl,kh,1024,mask)
+                    self.pa_store_byte_offsets(words,row*cols+win_cols+chunk*64,physical,in_page,rl,rh,128,mask)
+        ready = self.pa_output_ring.next_read()
+        source = reinterpret(ready, dtype=dtypes.uint32 if const_expr(self.pa_narrow) else dtypes.int64, layout=make_layout((nr, cols)))
+        if self.pa_window == self._ori_idx.shape[1]:
+            mem_copy(self._addr_tab[first:first+nr, 0:2*self.pa_cols], source)
+        else:
+            count = min(dtypes.int64(win_cols), self.pa_cols-col)
+            mem_copy(self._addr_tab[first:first+nr,col:col+count],source[0:nr,0:count])
+            mem_copy(self._addr_tab[first:first+nr,self.pa_cols+col:self.pa_cols+col+count],source[0:nr,win_cols:win_cols+count])
+
+    @jit
+    def pa_precompute(self, m_count):
+        worker = dtypes.int64(self._head_group*2+self.subblock_idx)
+        workers = 2*self.head_groups
+        per, tail = m_count//workers, m_count%workers
+        current = per*worker+min(worker,tail)
+        end = current+per+(dtypes.int64(1) if worker<tail else dtypes.int64(0))
+        while current < end:
+            first = self._m_idx(current)
+            batch = self._batch_of(first)
+            bound = self._bound_after(batch,dtypes.int64(self._b_rt))
+            nr = min(dtypes.int64(self.pa_rows), min(end-current,bound-first))
+            col = dtypes.int64(0)
+            while col < self._ori_idx.shape[1]:
+                self.pa_load_group(first,nr,batch,col)
+                self.pa_compute_store_group(first,nr,col)
+                col = col+self.pa_window
+            current = current+nr
+        if const_expr(self.head_groups == 2):
+            vec_sync_all()
+        else:
+            vec_sync_intra_arrive(PIPE.MTE3,15)
+            vec_sync_block_wait(PIPE.S,9,mode=2)
+
+    @jit
+    def pa_load_pair(self, row, col0, col1, side):
+        a0, a1 = dtypes.int64(0), dtypes.int64(0)
+        if const_expr(self.pa_narrow):
+            if col0 % 2 == 0 and col1 == col0+1:
+                packed = self._addr_tab.view(dtypes.uint64).view(self._ori_idx.shape[0],self.pa_cols)[row,(side+col0)//2]
+                a0 = dtypes.int64(dtypes.uint32(packed))
+                a1 = dtypes.int64(packed//dtypes.uint64(4294967296))
+            else:
+                a0 = dtypes.int64(self._addr_tab[row,side+col0])
+                a1 = dtypes.int64(self._addr_tab[row,side+col1])
+        else:
+            a0 = dtypes.int64(self._addr_tab[row,side+col0])
+            a1 = dtypes.int64(self._addr_tab[row,side+col1])
+        return a0,a1
+
+
+    @jit
+    def gather_kv(self, m_seq: int, n, half, actual_n):
+        # 每次选择一个32-token原始KV槽，保持原有生产游标。
+        raw_half = self.raw_kv_ring.next_write()
+        m_idx = self._m_idx(m_seq)
+        # Only scalar addressing needs a per-tile batch lookup.
+        batch = None
+        if const_expr(_addr_vec_mode() == "off"):
+            batch = self._batch_of(m_idx)
+
+        self.gather_batch(
+            raw_half,
+            half,
+            self._pa_phys,
+            self._pa_bt,
+            self._pa_bs_rt,
+            n * self.tile_n,
+            actual_n,
+            idx_tab=self._ori_idx,
+            idx_row=m_idx,
+            batch=batch,
+        )
+
+    @jit
+    def stage_kv_nz(self, half, kv_lower_rows_l1, kv_upper_rows_l1):
+        # 每半块消费一次原始KV槽，保持原有流水顺序。
+        raw_half = self.raw_kv_ring.next_read()
+        self.copy_kv_nz_batch(raw_half, half, kv_lower_rows_l1, kv_upper_rows_l1)
+
+    @jit
+    def stage_softmax(
+        self,
+        tick: int,
+        is_first: int,
+        job: int,
+        is_last: int,
+        score,
+        p_l1_write,
+        actual_n,
+    ):
+        if actual_n == self.tile_n:
+            if is_first == 1:
+                self.vector.softmax_rest_full(
+                    job,
+                    tick,
+                    self._scale,
+                    True,
+                    True,
+                    score,
+                    self.p_out,
+                    actual_n,
+                    self._sinks is not None,
+                )
+            else:
+                self.vector.softmax_rest_full(
+                    job,
+                    tick,
+                    self._scale,
+                    False,
+                    True,
+                    score,
+                    self.p_out,
+                    actual_n,
+                    True,
+                )
+        else:
+            if is_first == 1:
+                self.vector.softmax_rest_full(
+                    job,
+                    tick,
+                    self._scale,
+                    True,
+                    False,
+                    score,
+                    self.p_out,
+                    actual_n,
+                    self._sinks is not None,
+                )
+            else:
+                self.vector.softmax_rest_full(
+                    job,
+                    tick,
+                    self._scale,
+                    False,
+                    False,
+                    score,
+                    self.p_out,
+                    actual_n,
+                    True,
+                )
+        if const_expr(self.general_heads):
+            source = self.p_out.view(self.tile_n // 16, (self.tile_vec_m + 1) * 16)
+            for p_half in range_constexpr(2):
+                dst = reinterpret(
+                    p_l1_write[p_half],
+                    layout=make_layout((4, ((self.tile_cube_m + 15) // 16) * 256)),
+                    data_format="nd",
+                )
+                for head in range(self.valid_vec_heads):
+                    src = reinterpret(
+                        self.p_out,
+                        layout=make_layout(
+                            (4, 16), stride=((self.tile_vec_m + 1) * 16, 1)
+                        ),
+                        offset=(p_half * 4 * (self.tile_vec_m + 1) * 16 + head * 16)
+                        * 2,
+                        data_format="nd",
+                    )
+                    offset = (self.subblock_idx * self.vec_heads + head) * 16
+                    target = reinterpret(
+                        p_l1_write[p_half],
+                        layout=make_layout(
+                            (4, 16), stride=(((self.tile_cube_m + 15) // 16) * 256, 1)
+                        ),
+                        offset=offset * 2,
+                        data_format="nd",
+                    )
+                    mem_copy(target, src)
+
+        else:
+            source = self.p_out.view(self.tile_n // 16, (self.tile_vec_m + 1) * 16)
+            for p_half in range_constexpr(2):
+                src = source[p_half * 4 : p_half * 4 + 4, 0 : self.tile_vec_m * 16]
+                dst = tile_slice(
+                    reinterpret(
+                        p_l1_write[p_half],
+                        layout=make_layout(
+                            (4, ((self.tile_cube_m + 15) // 16 * 16) * 16)
+                        ),
+                        data_format="nd",
+                    ),
+                    (4, self.tile_vec_m * 16),
+                    (0, self.subblock_idx),
+                )
+                mem_copy(dst, src)
+        if is_last == 1:
+            self.vector.finalize_softmax_state(job, self._scale)
+
+    def next_p(self, write):
+        return (
+            (
+                self.matmul.p_channels[0].next_write(),
+                self.matmul.p_channels[1].next_write(),
+            )
+            if write
+            else (
+                self.matmul.p_channels[0].next_read(),
+                self.matmul.p_channels[1].next_read(),
+            )
+        )
+
+    def next_kv(self, write):
+        return (
+            (
+                self.matmul.kv_channels[0].next_write(),
+                self.matmul.kv_channels[1].next_write(),
+            )
+            if write
+            else (
+                self.matmul.kv_channels[0].next_read(),
+                self.matmul.kv_channels[1].next_read(),
+            )
+        )
+
+    def next_result(self, write):
+        lo = (
+            self.result_channels[0].next_write()
+            if write
+            else self.result_channels[0].next_read()
+        )
+        hi = (
+            self.result_channels[1].next_write()
+            if write
+            else self.result_channels[1].next_read()
+        )
+        return (
+            tile_slice(lo, (self.tile_vec_m, 256), (0, 0)),
+            tile_slice(lo, (self.tile_vec_m, 256), (1, 0)),
+            tile_slice(hi, (self.tile_vec_m, 256), (0, 0)),
+            tile_slice(hi, (self.tile_vec_m, 256), (1, 0)),
+        )
+
+    @jit
+    def matmul_qk(self, kv_lower_rows_l1, kv_upper_rows_l1):
+        self.matmul.bmm1_fanout_q(kv_lower_rows_l1, kv_upper_rows_l1)
+        self.matmul.store_s(self.qk_ub.next_write())
+
+    @jit
+    def cube_pv(self, kv_lower_rows_l1, kv_upper_rows_l1, is_first: int):
+        self.matmul.compute_pv_fanout(
+            self.next_p(False),
+            self.next_result(True),
+            kv_lower_rows_l1,
+            kv_upper_rows_l1,
+            is_first,
+        )
+
+    @jit
+    def query_tile_range(self, m_seq, row_count):
+        # Simple partitioning always executes complete query rows.
+        return dtypes.int64(0), self._n_end_rt(self._m_idx(m_seq))
+
+    @jit
+    def next_query(self, m_seq, row_count):
+        stop = row_count
+        while m_seq < stop:
+            begin, end = self.query_tile_range(m_seq, row_count)
+            stop = m_seq if end > begin else stop
+            m_seq = m_seq if end > begin else m_seq + 1
+        return m_seq
+
+    def query_view(self, m_seq):
+        start = self._m_idx(m_seq) * self.total_heads + self.head_start
+        return self._q[start:start+self.tile_cube_m, 0:D]
+
+    def query_rope_view(self, m_seq):
+        start = self._m_idx(m_seq) * self.total_heads + self.head_start
+        return self._qr[start:start+self.tile_cube_m, 0:64]
+
+    @jit
+    def pipeline_cube(self, row_count):
+        m_seq = self.next_query(dtypes.int64(0), row_count)
+        if m_seq < row_count:
+            begin, end = self.query_tile_range(m_seq, row_count)
+            self.matmul.load_q(self.query_view(m_seq), self.query_rope_view(m_seq))
+            kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(False)
+            self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1)
+            active_rows = dtypes.int64(0)
+            if const_expr(_addr_vec_mode() == "pipe"):
+                active_rows = self._pipe_active_queries
+                if active_rows < 0:
+                    active_rows = dtypes.int64(0)
+                    for row in range(row_count):
+                        row_begin, row_end = self.query_tile_range(row, row_count)
+                        active_rows += 1 if row_end > row_begin else 0
+            else:
+                for row in range(row_count):
+                    row_begin, row_end = self.query_tile_range(row, row_count)
+                    active_rows += 1 if row_end > row_begin else 0
+            for _ in range(active_rows):
+                next_m = self.next_query(m_seq + 1, row_count)
+                for n in range(begin, end - 1):
+                    previous_kv_lower_rows_l1, previous_kv_upper_rows_l1 = (
+                        kv_lower_rows_l1,
+                        kv_upper_rows_l1,
+                    )
+                    kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(False)
+                    self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1)
+                    self.cube_pv(
+                        previous_kv_lower_rows_l1,
+                        previous_kv_upper_rows_l1,
+                        1 if n == begin else 0,
+                    )
+                previous_kv_lower_rows_l1, previous_kv_upper_rows_l1 = (
+                    kv_lower_rows_l1,
+                    kv_upper_rows_l1,
+                )
+                if next_m < row_count:
+                    self.matmul.load_q(self.query_view(next_m), self.query_rope_view(next_m))
+                    kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(False)
+                    self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1)
+                self.cube_pv(
+                    previous_kv_lower_rows_l1,
+                    previous_kv_upper_rows_l1,
+                    1 if end - begin == 1 else 0,
+                )
+                m_seq = next_m
+                if m_seq < row_count:
+                    begin, end = self.query_tile_range(m_seq, row_count)
+
+    @jit
+    def run_vector_pipeline_step(
+        self, delay, tick, draining, kv_lower_rows_l1, kv_upper_rows_l1
+    ):
+        # N96 gathers t while consuming t-1; math taps remain 1/3/4.
+        # The lower read frees one of three raw slots before the upper prefetch.
+        prefetch = delay.tap(0)
+        score = self.qk_ub.next_read()
+        results = self.next_result(False)
+        kv_stage = delay.tap(1)
+        softmax = delay.tap(3)
+        update = delay.tap(4)
+        if tick >= 1 and kv_stage.n >= 0:
+            if const_expr(self.tile_vec_m != 16 and self.tile_vec_m != 24):
+                self.gather_kv(kv_stage.m, kv_stage.n, 0, kv_stage.valid)
+            self.stage_kv_nz(0, kv_lower_rows_l1, kv_upper_rows_l1)
+        if const_expr(self.tile_vec_m == 16 or self.tile_vec_m == 24):
+            if not draining and prefetch.n >= 0:
+                self.gather_kv(prefetch.m, prefetch.n, 0, prefetch.valid)
+        if tick >= 3 and softmax.n >= 0:
+            p_l1_write = self.next_p(True)
+            self.stage_softmax(
+                softmax.t,
+                softmax.first,
+                softmax.sum_slot,
+                softmax.last,
+                score,
+                p_l1_write,
+                softmax.valid,
+            )
+        if const_expr(self.tile_vec_m == 16 or self.tile_vec_m == 24):
+            if not draining and prefetch.n >= 0:
+                self.gather_kv(prefetch.m, prefetch.n, 1, prefetch.valid)
+        if tick >= 1 and kv_stage.n >= 0:
+            if const_expr(self.tile_vec_m != 16 and self.tile_vec_m != 24):
+                self.gather_kv(kv_stage.m, kv_stage.n, 1, kv_stage.valid)
+            self.stage_kv_nz(1, kv_lower_rows_l1, kv_upper_rows_l1)
+            kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(True)
+        if tick >= 4 and update.n >= 0:
+            self.vector.bind_result(results)
+            if update.first == 1:
+                for half in range_constexpr(2):
+                    with vf(mode="simd"):
+                        mask, _ = rr.update_mask(1, elem_bits=32)
+                        value = rr.vload(results[half * 2], 0)
+                        rr.vstore(results[half * 2], 0, value, mask)
+            for half in range_constexpr(2):
+                self.stage_update(
+                    update.t, update.m, update.last, update.first, update.sum_slot, half
+                )
+        delay.advance()
+        return kv_lower_rows_l1, kv_upper_rows_l1
+
+    @jit
+    def pipeline_vector(self, row_count):
+        delay = SlotMajorDelayLineGroup()
+        tick = dtypes.int64(0)
+        job = dtypes.int64(0)
+        kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(True)
+        for m_seq in range(row_count):
+            begin, end = self.query_tile_range(m_seq, row_count)
+            m_idx = self._m_idx(m_seq)
+            ori_length = self._ori_valid_w(m_idx)
+            ori_tiles = (ori_length + self.tile_n - 1) // self.tile_n
+            for n in range(begin, end):
+                valid = min(self.tile_n, ori_length - n * self.tile_n)
+                delay.push(
+                    m=m_seq,
+                    n=n,
+                    t=tick,
+                    last=1 if n == end - 1 else 0,
+                    first=1 if n == begin else 0,
+                    sum_slot=job % 2,
+                    valid=valid,
+                    ori_tiles=ori_tiles,
+                )
+                kv_lower_rows_l1, kv_upper_rows_l1 = self.run_vector_pipeline_step(
+                    delay, tick, False, kv_lower_rows_l1, kv_upper_rows_l1
+                )
+                tick = tick + 1
+            job = job + (1 if end > begin else 0)
+        for _ in range(4):
+            delay.push(
+                m=0, n=-1, t=tick, last=0, first=0, sum_slot=0, valid=0, ori_tiles=0
+            )
+            kv_lower_rows_l1, kv_upper_rows_l1 = self.run_vector_pipeline_step(
+                delay, tick, True, kv_lower_rows_l1, kv_upper_rows_l1
+            )
+            tick = tick + 1
+
+    @jit
+    def stage_update(
+        self, tick: int, m_seq: int, is_last: int, is_first: int, sum_slot: int, half
+    ):
+        # At the final tile, normalize O and write the complete query output.
+        # Empty rows bypass the pipeline and are finalized after draining.
+        exp_idx = tick % 2
+        sum_idx = sum_slot
+
+        m_idx = self._m_idx(m_seq)  # noqa: F841 - preserve validated DSL binding
+        o_row_tile = self._q_tile(m_seq)
+        lse_tile_base = (
+            (o_row_tile * (self.tile_cube_m // self.tile_vec_m) + self.subblock_idx)
+            if const_expr(self._lse is not None)
+            else None
+        )
+        # Statistics coordinates follow the actual per-Cube/per-Vec head tiles.
+        if is_last == 1:
+            if is_first == 1:
+                self.vector.update_o(half, True, True, exp_idx, sum_idx, True)
+            else:
+                self.vector.update_o(half, False, True, exp_idx, sum_idx, True)
+            if const_expr(self.general_heads):
+                start = self._m_idx(m_seq) * self.total_heads + self.vec_head_start
+                self.vector.finalize_general(
+                    self._out,
+                    start,
+                    half,
+                    sum_idx,
+                    self._lse,
+                    (self._dynamic_flags // 2) % 2,
+                )
+            else:
+                o_tile_gm = tile_slice(
+                    self._out, (self.tile_cube_m, self.tile_d), (o_row_tile, 0)
+                )
+                self.vector.finalize_o(
+                    o_tile_gm,
+                    half,
+                    sum_idx,
+                    lse_gm=self._lse,
+                    lse_base=lse_tile_base,
+                    enable_lse=(self._dynamic_flags // 2) % 2,
+                )
+
+        else:
+            if is_first == 1:
+                pass
+            else:
+                self.vector.update_o(half, False, False, exp_idx, sum_idx, False)
+
+
+def _batch_consistency_enabled():
+    """Enable batch consistency at torch_npu deterministic level 3.
+
+    This selects per-row sparse KV copies instead of paired-row DMA.
+    """
+    try:
+        import torch_npu
+
+        return int(torch_npu.npu._get_deterministic_level()) == 3
+    except (AttributeError, ImportError):
+        return False
+
+
+def _validate_pa_side(kv, block_table, *, name, row_bytes):
+    if not isinstance(kv, torch.Tensor) or not isinstance(block_table, torch.Tensor):
+        raise TypeError(
+            f"Invalid input: {name} and {name}_block_table must be torch.Tensor"
+        )
+    if (
+        kv.dtype != torch.uint8
+        or kv.dim() != _TENSOR_RANK_4D
+        or int(kv.shape[2]) != N2
+        or int(kv.shape[-1]) != row_bytes
+    ):
+        side = "FP8/INT8"
+        raise ValueError(
+            f"Invalid input: {name} must be a uint8 [blocknum, blocksize, 1, {row_bytes}] "
+            f"tensor ({side} byte view); got shape {tuple(kv.shape)}, "
+            f"dtype {kv.dtype}"
+        )
+    if int(kv.shape[0]) <= 0 or int(kv.shape[1]) <= 0:
+        raise ValueError(f"Invalid input: {name} must be non-empty")
+    if (
+        block_table.dtype != torch.int32
+        or block_table.dim() != _TENSOR_RANK_2D
+        or int(block_table.shape[0]) <= 0
+        or int(block_table.shape[1]) <= 0
+    ):
+        raise ValueError(
+            f"Invalid input: {name}_block_table must be a non-empty int32 "
+            f"[batch, num_blocks] tensor"
+        )
+    bs = int(kv.shape[1])
+    strides = tuple(kv.stride())
+    page_stride = int(
+        kv.stride(0)
+    )  # The uint8 page stride is measured in bytes, independently of page length.
+    if strides[1:] != (N2 * row_bytes, row_bytes, 1):
+        raise ValueError(
+            f"Invalid input: {name} only supports axis-0 non-contiguity; "
+            f"page dimensions must be contiguous, got strides {strides}"
+        )
+    if page_stride < bs * N2 * row_bytes:
+        raise ValueError(
+            f"Invalid input: {name} page stride must be at least {bs * N2 * row_bytes} "
+            "bytes (positive, non-overlapping pages)"
+        )
+    if bs > _MAX_PA_BLOCK_SIZE:
+        raise ValueError("PA block size must be in 1..1024")
+
+
+def _validate_indices(idx, *, name, rows):
+    if not isinstance(idx, torch.Tensor) or idx.dtype != torch.int32:
+        raise ValueError(f"Invalid input: {name} must be an int32 torch.Tensor")
+    if (
+        idx.dim() != _TENSOR_RANK_3D
+        or int(idx.shape[0]) != rows
+        or int(idx.shape[1]) != N2
+    ):
+        raise ValueError(
+            f"Invalid input: {name} must be int32 with shape [T1, 1, K] "
+            f"(one row per query token, {rows} rows)"
+        )
+    k = int(idx.shape[2])
+    if k <= 0:
+        raise ValueError(f"Invalid input: {name} must have at least one index column")
+
+
+def _validate_lengths(x, *, name, rows):
+    if x is None:
+        return
+    if not isinstance(x, torch.Tensor) or x.dtype != torch.int32:
+        raise ValueError(f"Invalid input: {name} must be an int32 torch.Tensor")
+    if x.dim() != _TENSOR_RANK_2D or int(x.shape[0]) != rows or int(x.shape[1]) != N2:
+        raise ValueError(f"Invalid input: {name} must be int32 with shape [T1, 1]")
+
+
+def construct_workspace(device_tensor, addr_bytes=0):
+    # Preserve the launch-grid encoding in the per-Cube workspace allocation.
+    blocks = _get_cube_core_num(device_tensor.device)
+    if not 0 < blocks <= AIC_CORE_MAX_NUM:
+        raise ValueError(
+            f"Invalid input: core count must be in 1..{AIC_CORE_MAX_NUM}, got {blocks}"
+        )
+    ws_bytes = blocks * _LAUNCH_BYTES_PER_CORE
+    # Allocation only: avoid a zeros device op during ACLGraph capture.
+    # Append the prepass row-index table to the same device allocation.
+    # The kernel writes and reads the table without host staging or H2D copies.
+    return torch.empty(
+        ws_bytes + addr_bytes, dtype=torch.uint8, device=device_tensor.device
+    )
+
+
+def _kernel_head_tile(total_heads):
+    heads = (total_heads + _kernel_head_groups(total_heads) - 1) // _kernel_head_groups(
+        total_heads
+    )
+    return heads
+
+
+def _kernel_head_groups(total_heads):
+    return 2 if total_heads > 64 else 1
+
+
+@host
+def _run_sfa(q_gm: Tensor, qr_gm: Tensor, key_gm: Tensor, kr_gm: Tensor,
+             idx_gm: Tensor, bt_gm: Tensor, out_gm: Tensor, sinks_gm: Tensor,
+             cu_q_gm: Tensor, actual_kv_gm: Tensor, workspace_gm: Tensor,
+             lse_gm: Tensor, scale: dtypes.float32, consistency: dtypes.int32,
+             sparse_mode: dtypes.int32, q_s1: dtypes.int32,
+             q_actual_provided: dtypes.int32, flags: dtypes.int32,
+             pa_rows: dtypes.int32, pa_window: dtypes.int32,
+             addr_gm: Tensor = None):
+    rows = q_gm.shape[0]*q_gm.shape[1]
+    sinks = sinks_gm.view(1,q_gm.shape[1]) if const_expr(sinks_gm is not None) else None
+    op = SfaKernel(_kernel_head_tile(q_gm.shape[1]), (_kernel_head_tile(q_gm.shape[1])+1)//2,
+                    TILE_N, _kernel_head_groups(q_gm.shape[1]), q_gm.shape[1])
+    blocks = workspace_gm.shape[0]//_LAUNCH_BYTES_PER_CORE
+    op[blocks](out_gm.view(rows,D),q_gm.view(rows,D),sinks,key_gm,bt_gm,workspace_gm,
+               idx_gm.view(idx_gm.shape[0],idx_gm.shape[2]),cu_q_gm.view(1,cu_q_gm.shape[0]),
+               lse_gm.view(2*lse_gm.shape[1]*lse_gm.shape[2]),None,actual_kv_gm,
+               scale,consistency,sparse_mode,q_s1,q_actual_provided,flags,addr_gm,
+               qr_gm.view(rows,64),kr_gm,pa_rows,pa_window)
+
+
+def _pa_configuration(key, rope, table, indices):
+    k = indices.shape[-1]
+    bt = max(64, (table.shape[1]+7)//8*8)
+    spans = [(x.shape[0]-1)*x.stride(0)*x.element_size()+x.shape[1]*x.shape[-1]*x.element_size() for x in (key,rope)]
+    narrow = max(spans) <= 2**32 and os.environ.get('SFA_PA_OFFSET_WIDTH','auto') != '64'
+    size = 4 if narrow else 8
+    cols = _addr_tab_w(k)
+    rows = min(18 if narrow else 9, (_PA_INPUT_ELEMS-bt-64)//k, 46080//(2*cols*size))
+    window = k
+    if rows < 1:
+        rows = 1
+        window = min(k, min(_PA_INPUT_ELEMS-bt-64,46080//(2*size))//128*128)
+    forced_window = int(os.environ.get('SFA_PA_WINDOW','0'))
+    if forced_window:
+        if forced_window % 128 or forced_window <= 0:
+            raise ValueError('SFA_PA_WINDOW must be a positive multiple of 128')
+        window = min(window,forced_window)
+    if window <= 0:
+        return 'off',narrow,1,128
+    packed = bt+(rows*window+7)//8*8+24
+    if packed > _PA_INPUT_ELEMS or rows*2*_addr_tab_w(window)*size > 46080:
+        raise ValueError('PA staging exceeds fixed SMLA slot capacity')
+    mode = 'off' if os.environ.get('SFA_PA_MODE','auto') == 'off' else 'vector'
+    return mode,narrow,rows,window
+
+
+def _compile_sfa(heads,dtype,has_sink,mode,narrow):
+    qtype = _q_storage_dtype()
+    rows,batch = Dim('T',min=1),Dim('B',min=1)
+    bs,pages = Dim('BS',min=1,max=1024),Dim('PAGES',min=1)
+    k,bt = Dim('K',min=1),Dim('BT',min=1)
+    ks,rs = Dim('KS',min=1),Dim('RS',min=1)
+    ws = Dim('WS',min=_LAUNCH_BYTES_PER_CORE,multiple_of=_LAUNCH_BYTES_PER_CORE)
+    specs = [TensorSpec((rows,heads,512),qtype),TensorSpec((rows,heads,64),qtype),
+             TensorSpec((pages,bs,1,1024),dtypes.uint8,stride=(ks,1024,1024,1)),
+             TensorSpec((pages,bs,1,128),dtypes.uint8,stride=(rs,128,128,1)),
+             TensorSpec((rows,1,k),dtypes.int32),TensorSpec((batch,bt),dtypes.int32),
+             TensorSpec((rows,heads,512),qtype),
+             TensorSpec((heads,),dtypes.float32) if has_sink else None,
+             TensorSpec((batch,),dtypes.int32),TensorSpec((batch,),dtypes.int32),
+             TensorSpec((ws,),dtypes.uint8),TensorSpec((2,Dim('STATS_ROWS',min=1),heads),dtypes.float32),
+             dtypes.float32,*([dtypes.int32]*7),
+             TensorSpec((Dim('ADDR',min=1),),dtypes.uint8) if mode!='off' else None]
+    return cannbotdsl.compile(_run_sfa,*specs)
+
+
+def _get_compiled_sfa(heads,dtype,has_sink,mode,narrow):
+    key = heads,dtype,has_sink,mode,narrow
+    with _COMPILED_KERNEL_LOCK:
+        if key not in _COMPILED_KERNELS:
+            global _Q_DTYPE_OVERRIDE,_ADDR_VEC_OVERRIDE,_PA_NARROW_OVERRIDE
+            old = _Q_DTYPE_OVERRIDE,_ADDR_VEC_OVERRIDE,_PA_NARROW_OVERRIDE
+            _Q_DTYPE_OVERRIDE,_ADDR_VEC_OVERRIDE,_PA_NARROW_OVERRIDE = dtype,mode,narrow
+            try:
+                _COMPILED_KERNELS[key] = _compile_sfa(*key)
+            finally:
+                _Q_DTYPE_OVERRIDE,_ADDR_VEC_OVERRIDE,_PA_NARROW_OVERRIDE = old
+        return _COMPILED_KERNELS[key]
+
+
+def sparse_flash_attention(query,key,value,sparse_indices,scale_value,*,
+                           block_table=None,actual_seq_lengths_query=None,actual_seq_lengths_kv=None,
+                           query_rope=None,key_rope=None,sinks=None,sparse_block_size=1,
+                           layout_query='BSND',layout_kv='BSND',sparse_mode=3,
+                           pre_tokens=(1<<63)-1,next_tokens=(1<<63)-1,
+                           attention_mode=2,return_softmax_lse=False):
+    """QSFA-derived ASC SFA, split RoPE, paged BF16/FP16 KV, no host data preprocessing."""
+    if layout_query not in ('BSND','TND') or layout_kv!='PA_BSND':
+        raise ValueError('requires BSND/TND Q and PA_BSND KV')
+    if (sparse_block_size,attention_mode)!=(1,2) or sparse_mode not in (0,3):
+        raise ValueError('requires sparse_block_size=1, attention_mode=2, sparse_mode=0/3')
+    if pre_tokens!=(1<<63)-1 or next_tokens!=(1<<63)-1:
+        raise ValueError('pre_tokens/next_tokens must be INT64_MAX')
+    if not math.isfinite(scale_value) or scale_value<=0:
+        raise ValueError('scale must be finite and positive')
+    if query.dtype not in (torch.bfloat16,torch.float16) or query.shape[-1]!=512:
+        raise ValueError('query requires BF16/FP16 and 512 NoPE dimensions')
+    heads=query.shape[-2]
+    if heads not in (64,128):
+        raise ValueError('experimental first acceptance stage enables N64/N128 only')
+    device=query.device
+    if query_rope is None or query_rope.shape!=query.shape[:-1]+(64,) or query_rope.dtype!=query.dtype:
+        raise ValueError('query_rope must match Q with 64 features')
+    if key.dtype!=query.dtype or key.ndim!=4 or key.shape[2:]!=(1,512):
+        raise ValueError('key must be [pages,page_size,1,512] in Q dtype')
+    if key_rope is None or key_rope.shape!=key.shape[:-1]+(64,) or key_rope.dtype!=query.dtype:
+        raise ValueError('key_rope must match K with 64 features')
+    if value is not None and (value.shape!=key.shape or value.dtype!=key.dtype):
+        raise ValueError('MLA value must match key shape and dtype')
+    _validate_pa_side(key.view(torch.uint8),block_table,name='key',row_bytes=1024)
+    _validate_pa_side(key_rope.view(torch.uint8),block_table,name='key_rope',row_bytes=128)
+    batch=block_table.shape[0]
+    s1=query.shape[1] if layout_query=='BSND' else 0
+    expected_rank=4 if layout_query=='BSND' else 3
+    if query.ndim!=expected_rank or (layout_query=='BSND' and query.shape[0]!=batch):
+        raise ValueError('invalid query layout shape')
+    rows=query.numel()//(heads*512)
+    if sparse_indices.shape!=query.shape[:-2]+(1,sparse_indices.shape[-1]):
+        raise ValueError('invalid sparse_indices shape')
+    idx=sparse_indices.contiguous().view(rows,1,-1)
+    _validate_indices(idx,name='sparse_indices',rows=rows)
+    if actual_seq_lengths_kv is None or (layout_query=='TND' and actual_seq_lengths_query is None):
+        raise ValueError('PA requires actualKV; TND requires cumulative actualQ')
+    for name,x in [('actualQ',actual_seq_lengths_query),('actualKV',actual_seq_lengths_kv)]:
+        if x is not None and (x.dtype!=torch.int32 or tuple(x.shape)!=(batch,) or x.device!=device):
+            raise ValueError(name+' must be int32[B] on Q device')
+    if sinks is not None and (sinks.dtype!=torch.float32 or tuple(sinks.shape)!=(heads,)):
+        raise ValueError('sinks must be FP32[N1]')
+    for x in (query_rope,key,key_rope,value,sparse_indices,block_table,sinks):
+        if x is not None and x.device!=device:
+            raise ValueError('all tensors must be on Q device')
+    mode,narrow,pa_rows,window=_pa_configuration(key,key_rope,block_table,idx)
+    size=4 if narrow else 8
+    addr_bytes=rows*2*_addr_tab_w(idx.shape[-1])*size if mode!='off' else 0
+    whole=construct_workspace(query,addr_bytes)
+    ws=whole[:-addr_bytes] if addr_bytes else whole
+    addr=whole[-addr_bytes:] if addr_bytes else None
+    out=torch.empty(query.shape,device=device,dtype=query.dtype)
+    stats=torch.empty((2,rows,heads),device=device,dtype=torch.float32) if return_softmax_lse else whole[:2*heads*4].view(torch.float32).view(2,1,heads)
+    actual_q_provided=actual_seq_lengths_query is not None
+    cu_q=actual_seq_lengths_query if actual_q_provided else actual_seq_lengths_kv
+    dtype='float16' if query.dtype==torch.float16 else 'bfloat16'
+    compiled=_get_compiled_sfa(heads,dtype,sinks is not None,mode,narrow)
+    args=[query.contiguous().view(rows,heads,512),query_rope.contiguous().view(rows,heads,64),
+          key.view(torch.uint8),key_rope.view(torch.uint8),idx,block_table.contiguous(),out.view(rows,heads,512),
+          sinks.contiguous() if sinks is not None else None,cu_q.contiguous(),actual_seq_lengths_kv.contiguous(),ws,stats,
+          float(scale_value),int(_batch_consistency_enabled()),int(sparse_mode),s1,int(actual_q_provided),
+          (1 if layout_query=='BSND' else 0)|(2 if return_softmax_lse else 0),pa_rows,window,addr]
+    compiled(*(x for x in args if x is not None))
+    global _LAST_PA_CONFIG,_LAST_ADDR_TABLE
+    _LAST_PA_CONFIG=dict(mode=mode,narrow=narrow,rows=pa_rows,window=window,bytes=addr_bytes)
+    _LAST_ADDR_TABLE=addr
+    if not return_softmax_lse:
+        empty=torch.empty((0,),device=device,dtype=torch.float32)
+        return out,empty,empty
+    shape=(batch,1,s1,heads) if layout_query=='BSND' else (1,rows,heads)
+    return out,stats[0].view(shape),stats[1].view(shape)
+
+
+def clear_caches():
+    with _COMPILED_KERNEL_LOCK:
+        for compiled in _COMPILED_KERNELS.values():
+            compiled.close()
+        _COMPILED_KERNELS.clear()
