@@ -36,13 +36,18 @@ extern "C" __global__ __aicore__ void union_sparse_gen(GM_ADDR sparseBlockIdx, G
                 exactMask, workspace, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A2_KEY_ORDERED_BATCH_512)) {
-        UnionSparseGenArch22::UnionSparseGen<8, UnionSparseGenArch22::kAdaptiveVectorWidth> op;
+        UnionSparseGenArch22::UnionSparseGen<UnionSparseGenA2Plan::kMinGroupWidth,
+                                             UnionSparseGenArch22::kAdaptiveVectorWidth>
+            op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A2_KEY_ORDERED_BATCH_256)) {
-        UnionSparseGenArch22::UnionSparseGen<
-            8, (UnionSparseGenArch22::kAdaptiveVectorWidth > 256 ? 256 : UnionSparseGenArch22::kAdaptiveVectorWidth)>
+        UnionSparseGenArch22::UnionSparseGen<UnionSparseGenA2Plan::kMinGroupWidth,
+                                             (UnionSparseGenArch22::kAdaptiveVectorWidth >
+                                                      UnionSparseGenA2Plan::kDefaultVectorLanes ?
+                                                  UnionSparseGenA2Plan::kDefaultVectorLanes :
+                                                  UnionSparseGenArch22::kAdaptiveVectorWidth)>
             op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
@@ -60,17 +65,17 @@ extern "C" __global__ __aicore__ void union_sparse_gen(GM_ADDR sparseBlockIdx, G
     }
 #else
     if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_8)) {
-        UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::WarpMerge, 8> op;
+        UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::WarpMerge, UnionSparseGenA5Plan::kMinGroupWidth> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_16)) {
-        UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::WarpMerge, 16> op;
+        UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::WarpMerge, UnionSparseGenA5Plan::kHalfWarpLanes> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_32)) {
-        UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::WarpMerge, 32> op;
+        UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::WarpMerge, UnionSparseGenA5Plan::kWarpLanes> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();

@@ -11,11 +11,12 @@
 #define UNION_SPARSE_GEN_L0_H
 
 #include <array>
+#include "../op_host/union_sparse_gen_contract.h"
 
 #include "opdev/op_executor.h"
 
 namespace l0op {
-using UnionSparseGenOutputs = std::array<const aclTensor*, 3>;
+using UnionSparseGenOutputs = std::array<const aclTensor*, UnionSparseGenContract::kOutputCount>;
 
 UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseBlockIdx, const aclTensor* sparseBlockCount,
                                      const aclTensor* cuSqlenQ, const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ,

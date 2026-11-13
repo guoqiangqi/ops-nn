@@ -17,6 +17,7 @@
 
 namespace {
 using AnyValue = Ops::NN::AnyValue;
+constexpr size_t kOutputCount = 3;
 
 struct ShapeCase {
     bool qPrefix = true;
@@ -30,7 +31,22 @@ struct ShapeCase {
     int64_t logical = 8;
 };
 
-ge::graphStatus Infer(const ShapeCase& c, std::array<gert::Shape, 3>& outputs)
+void SetFixtureAttributes(gert::InferShapeContextFaker& faker, const ShapeCase& c)
+{
+    faker.NodeAttrs({{"block_shape", AnyValue::CreateFrom<std::vector<int64_t>>({1, 128})},
+                     {"union_size", AnyValue::CreateFrom<int64_t>(8)},
+                     {"mask_type", AnyValue::CreateFrom<int64_t>(c.maskType)},
+
+                     {"totalq_union_num", AnyValue::CreateFrom<int64_t>(c.groups)},
+                     {"max_logical_blocks", AnyValue::CreateFrom<int64_t>(c.logical)},
+                     {"max_q_seqlen", AnyValue::CreateFrom<int64_t>(c.maxQ)},
+                     {"max_kv_seqlen", AnyValue::CreateFrom<int64_t>(-1)},
+                     {"layout_sparse_pattern", AnyValue::CreateFrom<int64_t>(4)},
+                     {"is_input_idx_sorted", AnyValue::CreateFrom<bool>(true)},
+                     {"residual_block_mode", AnyValue::CreateFrom<int64_t>(0)}});
+}
+
+ge::graphStatus Infer(const ShapeCase& c, std::array<gert::Shape, kOutputCount>& outputs)
 {
     gert::Shape indices{2, c.totalQ, c.topK};
     gert::Shape counts{2, c.totalQ};
@@ -47,25 +63,15 @@ ge::graphStatus Infer(const ShapeCase& c, std::array<gert::Shape, 3>& outputs)
     inputs.insert(inputs.end(), {&used, &used});
     types.insert(types.end(), {ge::DT_INT32, ge::DT_INT32});
     gert::InferShapeContextFaker faker;
-    faker.NodeIoNum(inputs.size(), 3)
+    faker.NodeIoNum(inputs.size(), kOutputCount)
         .IrInstanceNum({1, 1, uint32_t(c.qPrefix), uint32_t(c.kvPrefix), 1, 1}, {1, 1, 1})
         .InputShapes(inputs)
-        .OutputShapes({&outputs[0], &outputs[1], &outputs[2]})
-        .NodeAttrs({{"block_shape", AnyValue::CreateFrom<std::vector<int64_t>>({1, 128})},
-                    {"union_size", AnyValue::CreateFrom<int64_t>(8)},
-                    {"mask_type", AnyValue::CreateFrom<int64_t>(c.maskType)},
-
-                    {"totalq_union_num", AnyValue::CreateFrom<int64_t>(c.groups)},
-                    {"max_logical_blocks", AnyValue::CreateFrom<int64_t>(c.logical)},
-                    {"max_q_seqlen", AnyValue::CreateFrom<int64_t>(c.maxQ)},
-                    {"max_kv_seqlen", AnyValue::CreateFrom<int64_t>(-1)},
-                    {"layout_sparse_pattern", AnyValue::CreateFrom<int64_t>(4)},
-                    {"is_input_idx_sorted", AnyValue::CreateFrom<bool>(true)},
-                    {"residual_block_mode", AnyValue::CreateFrom<int64_t>(0)}});
+        .OutputShapes({&outputs[0], &outputs[1], &outputs[2]});
+    SetFixtureAttributes(faker, c);
     for (size_t i = 0; i < types.size(); ++i) {
         faker.NodeInputTd(i, types[i], ge::FORMAT_ND, ge::FORMAT_ND);
     }
-    for (int32_t i = 0; i < 3; ++i) {
+    for (size_t i = 0; i < kOutputCount; ++i) {
         faker.NodeOutputTd(i, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     auto holder = faker.Build();
@@ -90,7 +96,7 @@ TEST_P(UnionSparseGenLengthShape, IndependentPrefixModes)
 {
     ShapeCase c;
     std::tie(c.qPrefix, c.kvPrefix, c.maskType) = GetParam();
-    std::array<gert::Shape, 3> outputs;
+    std::array<gert::Shape, kOutputCount> outputs;
     ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
     EXPECT_EQ(outputs[0], (gert::Shape{2, 3, 8}));
     EXPECT_EQ(outputs[1], (gert::Shape{2, 3}));
@@ -105,7 +111,7 @@ TEST(UnionSparseGenInferShape, FixedSlotsRequirePositiveWidth)
     ShapeCase c;
     c.qPrefix = false;
     c.maxQ = -1;
-    std::array<gert::Shape, 3> outputs;
+    std::array<gert::Shape, kOutputCount> outputs;
     EXPECT_EQ(Infer(c, outputs), ge::GRAPH_FAILED);
 }
 
@@ -114,7 +120,7 @@ TEST(UnionSparseGenInferShape, DerivesCapacityFromInputAndLogicalDomain)
     for (int64_t logical : {1, 8, 127, 128, 129, 2048}) {
         ShapeCase c;
         c.logical = logical;
-        std::array<gert::Shape, 3> outputs;
+        std::array<gert::Shape, kOutputCount> outputs;
         ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
         const int64_t capacity = logical < 128 ? logical : 128;
         EXPECT_EQ(outputs[0], (gert::Shape{2, 3, capacity}));
@@ -126,7 +132,7 @@ TEST(UnionSparseGenInferShape, RejectsInvalidLogicalDomain)
 {
     ShapeCase c;
     c.logical = 0;
-    std::array<gert::Shape, 3> outputs;
+    std::array<gert::Shape, kOutputCount> outputs;
     EXPECT_EQ(Infer(c, outputs), ge::GRAPH_FAILED);
 }
 
@@ -139,7 +145,7 @@ TEST(UnionSparseGenInferShape, EmptyFixedBatch)
     c.batch = 0;
     c.groups = 0;
     c.logical = 1;
-    std::array<gert::Shape, 3> outputs;
+    std::array<gert::Shape, kOutputCount> outputs;
     ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
     EXPECT_EQ(outputs[0], (gert::Shape{2, 0, 1}));
     EXPECT_EQ(outputs[2], (gert::Shape{2, 0, 128}));
@@ -157,7 +163,7 @@ TEST(UnionSparseGenInferShape, Int64PrefixesKeepInt32Outputs)
     for (int32_t i = 0; i < 6; ++i) {
         faker.NodeInputTd(i, inputs[i], ge::FORMAT_ND, ge::FORMAT_ND);
     }
-    for (int32_t i = 0; i < 3; ++i) {
+    for (size_t i = 0; i < kOutputCount; ++i) {
         faker.NodeOutputTd(i, outputs[i], ge::FORMAT_ND, ge::FORMAT_ND);
     }
     auto holder = faker.Build();

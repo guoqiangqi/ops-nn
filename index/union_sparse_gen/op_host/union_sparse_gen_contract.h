@@ -19,22 +19,42 @@ namespace UnionSparseGenContract {
 // Shared GE attribute order; keep OpDef, L0, InferShape and tiling in sync.
 constexpr size_t kBlockShape = 0, kUnionSize = 1, kMaskType = 2, kNumGroups = 3, kMaxLogical = 4, kMaxQ = 5, kMaxKv = 6,
                  kLayout = 7, kSorted = 8, kResidual = 9;
+// Tensor positions and axes are protocol roles, not arbitrary array offsets.
+constexpr size_t kSparseIdxInput = 0, kSparseCountInput = 1, kCuQInput = 2, kCuKvInput = 3;
+constexpr size_t kUsedQInput = 4, kUsedKvInput = 5, kInputCount = 6;
+constexpr size_t kFirstOptionalInput = kCuQInput, kFirstUsedLengthInput = kUsedQInput;
+constexpr size_t kUnionIdxOutput = 0, kUnionCountOutput = 1, kExactMaskOutput = 2, kOutputCount = 3;
+constexpr size_t kHeadAxis = 0, kQueryAxis = 1, kSparseEntryAxis = 2;
+constexpr size_t kGroupAxis = 1, kUnionEntryAxis = 2, kMaskTokenAxis = 2, kLengthAxis = 0;
+constexpr size_t kSparseIdxRank = 3, kSparseCountRank = 2, kLengthRank = 1;
+constexpr size_t kUnionIdxRank = 3, kUnionCountRank = 2, kExactMaskRank = 3;
+constexpr size_t kBlockXAxis = 0, kBlockYAxis = 1;
+constexpr int64_t kIndexElementBytes = sizeof(int32_t);
+constexpr int64_t kExplicitBlocks = 0, kUnspecifiedMaxSeqLen = -1;
+constexpr int64_t kDefaultMaskType = 0;
+constexpr size_t kInputRanks[kInputCount] = {kSparseIdxRank, kSparseCountRank, kLengthRank,
+                                             kLengthRank,    kLengthRank,      kLengthRank};
+constexpr size_t kOutputRanks[kOutputCount] = {kUnionIdxRank, kUnionCountRank, kExactMaskRank};
+constexpr bool IsPrefixInput(size_t index) { return index == kCuQInput || index == kCuKvInput; }
 // Public specification and length element sizes, shared by all host entry points.
 constexpr size_t kBlockShapeDimensions = 2;
 constexpr int64_t kSupportedBlockX = 1, kSupportedBlockY = 128, kSupportedUnionSize = 8;
 constexpr int64_t kSparsePatternLayout = 4;
 constexpr int64_t kPrefixElementBytes = sizeof(int64_t), kUsedLengthElementBytes = sizeof(int32_t);
 enum class MaskType : int64_t { NonCausal = 0, Causal = 1 };
-inline bool SupportsMask(int64_t type) { return type == 0 || type == 1; }
+inline bool SupportsMask(int64_t type)
+{
+    return type == static_cast<int64_t>(MaskType::NonCausal) || type == static_cast<int64_t>(MaskType::Causal);
+}
 inline bool SupportsBlockShape(const int64_t* data, size_t size)
 {
-    return size == kBlockShapeDimensions && data != nullptr && data[0] == kSupportedBlockX &&
-           data[1] == kSupportedBlockY;
+    return size == kBlockShapeDimensions && data != nullptr && data[kBlockXAxis] == kSupportedBlockX &&
+           data[kBlockYAxis] == kSupportedBlockY;
 }
 inline bool SupportsSpec(int64_t x, int64_t y, int64_t w, int64_t mask, int64_t layout, bool sorted, int64_t residual)
 {
     return x == kSupportedBlockX && y == kSupportedBlockY && w == kSupportedUnionSize && SupportsMask(mask) &&
-           layout == kSparsePatternLayout && sorted && residual == 0;
+           layout == kSparsePatternLayout && sorted && residual == kExplicitBlocks;
 }
 inline bool Attributes(int64_t layout) { return layout == kSparsePatternLayout; }
 // A negative descriptor size denotes an absent optional input. Values stay on Device.
@@ -74,7 +94,7 @@ inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, i
 inline bool Capacity(int64_t k, int64_t width, int64_t logical, int64_t residual, int64_t& capacity)
 {
     if (k <= 0 || width != kSupportedUnionSize || logical <= 0 || logical > std::numeric_limits<int32_t>::max() ||
-        residual != 0 || k > std::numeric_limits<int64_t>::max() / width - residual) {
+        residual != kExplicitBlocks || k > std::numeric_limits<int64_t>::max() / width - residual) {
         return false;
     }
     capacity = std::min(width * (k + residual), logical);

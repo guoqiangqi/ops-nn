@@ -16,6 +16,8 @@
 
 using namespace op;
 
+namespace Contract = UnionSparseGenContract;
+
 namespace l0op {
 OP_TYPE_REGISTER(UnionSparseGen);
 
@@ -27,11 +29,11 @@ UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseBlockIdx, const aclT
                                      bool isInputIdxSorted, int64_t residualBlockMode, aclOpExecutor* executor,
                                      aclnnStatus& status)
 {
-    const int64_t blockY = blockShape->GetData()[1];
+    const int64_t blockY = blockShape->GetData()[Contract::kBlockYAxis];
     status = ACLNN_SUCCESS;
     int64_t capacity = 0;
-    if (!UnionSparseGenContract::Capacity(sparseBlockIdx->GetViewShape().GetDim(2), unionSize, maxLogicalBlocks,
-                                          residualBlockMode, capacity)) {
+    if (!Contract::Capacity(sparseBlockIdx->GetViewShape().GetDim(Contract::kSparseEntryAxis), unionSize,
+                            maxLogicalBlocks, residualBlockMode, capacity)) {
         status = ACLNN_ERR_PARAM_INVALID;
         OP_LOGE(status, "Invalid UnionSparseGen output capacity geometry.");
         return UnionSparseGenOutputs{nullptr, nullptr, nullptr};
@@ -39,7 +41,7 @@ UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseBlockIdx, const aclT
     L0_DFX(UnionSparseGen, sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockShape,
            unionSize, maskType, totalqUnionNum, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen, layoutSparsePattern,
            isInputIdxSorted, residualBlockMode);
-    const auto heads = sparseBlockIdx->GetViewShape().GetDim(0);
+    const auto heads = sparseBlockIdx->GetViewShape().GetDim(Contract::kHeadAxis);
     Shape unionShape({heads, totalqUnionNum, capacity});
     Shape countShape({heads, totalqUnionNum});
     Shape maskShape({heads, totalqUnionNum, capacity * blockY});

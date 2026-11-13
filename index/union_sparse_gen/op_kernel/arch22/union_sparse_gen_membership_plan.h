@@ -10,17 +10,19 @@
 #ifndef UNION_SPARSE_GEN_ARCH22_MEMBERSHIP_PLAN_H
 #define UNION_SPARSE_GEN_ARCH22_MEMBERSHIP_PLAN_H
 #include <cstdint>
+#include "../union_sparse_gen_tiling_data.h"
 
 namespace UnionSparseGenA2Plan {
 // Hardware units and record layout; keep byte counts separate from element counts.
-constexpr int32_t kWordBytes = sizeof(uint32_t);
-constexpr int32_t kHalfwordBytes = sizeof(uint16_t);
-constexpr int32_t kBitsPerByte = 8;
-constexpr int32_t kBitsPerWord = kWordBytes * kBitsPerByte;
-constexpr int32_t kBitsPerHalfword = kHalfwordBytes * kBitsPerByte;
-constexpr int32_t kHalfwordsPerWord = kWordBytes / kHalfwordBytes;
-constexpr int32_t kDmaBlockBytes = 32;
-constexpr int32_t kDmaWords = kDmaBlockBytes / kWordBytes;
+using UnionSparseGenUnits::kBitsPerByte;
+using UnionSparseGenUnits::kBitsPerHalfword;
+using UnionSparseGenUnits::kBitsPerWord;
+using UnionSparseGenUnits::kDmaBlockBytes;
+using UnionSparseGenUnits::kDmaWords;
+using UnionSparseGenUnits::kHalfwordBytes;
+using UnionSparseGenUnits::kHalfwordsPerWord;
+using UnionSparseGenUnits::kKiB;
+using UnionSparseGenUnits::kWordBytes;
 constexpr int32_t kVectorRepeatBytes = 256;
 constexpr int32_t kVectorRepeatBlocks = kVectorRepeatBytes / kDmaBlockBytes;
 constexpr int32_t kCompareLanes = kVectorRepeatBytes / kWordBytes;
@@ -86,6 +88,24 @@ constexpr int64_t kResidentRunWork = 32;
 constexpr int64_t kVectorRowWork = 32;
 constexpr int64_t kVectorTileWork = 6;
 constexpr int64_t kStreamingWorkPenalty = 2;
+
+// Resource policy and compaction layout. Keep equal-valued roles distinct.
+constexpr int32_t kMinGroupWidth = 8;
+constexpr int32_t kNarrowBlockY = 8;
+constexpr int32_t kWideVectorLanes = 512;
+constexpr int32_t kBudgetShrinkFactor = 2;
+constexpr int32_t kSmallKMax = 128;
+constexpr int32_t kCostInputCap = 512;
+constexpr int32_t kDirectInputWindow = 128, kWideGroupInputWindow = 128;
+constexpr int32_t kVectorInputWindow = 256;
+constexpr int32_t kLargeOutputBytes = 32 * kKiB, kSmallOutputBytes = 16 * kKiB;
+constexpr int32_t kCompilerReserveBytes = 16 * kKiB;
+constexpr int32_t kCountBytes = kMaxGroupWidth * kWordBytes;
+constexpr int32_t kMinOutputBytes = kKiB;
+constexpr int32_t kMinMembershipBytes = 1280;
+constexpr int32_t kTableScratchBytes = kKiB, kTableGuardBytes = 512;
+constexpr int32_t kCompactionHalfVector = 2; // ID and int32 value vectors precede the half staging vector.
+constexpr uint32_t kAllQueryBits = 0xFFFFFFFFU;
 
 enum class Execution { Ordered, MembershipTable, MembershipAdaptive };
 

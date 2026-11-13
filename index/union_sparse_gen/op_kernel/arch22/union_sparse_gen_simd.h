@@ -20,7 +20,7 @@ constexpr int32_t kMetaWindow = kUnionSparseGenMetaWindow;
 constexpr int32_t kMetaPrefixStride = kUnionSparseGenPrefixStride;
 constexpr int32_t kMaxRows = Plan::kMaxGroupWidth;
 constexpr int32_t kTableUnroll = 2;
-constexpr int32_t kAdaptiveVectorWidth = 512;
+constexpr int32_t kAdaptiveVectorWidth = Plan::kWideVectorLanes;
 // Measured work crossover: larger domains prefer sorting when its UB fits.
 using UnionSparseGenA2Plan::Execution;
 
@@ -169,7 +169,8 @@ private:
                 const int64_t shift = p + t - visibilityBase_;
                 const uint32_t value = p + t >= kvLen_ || shift >= rows_ ?
                                            0U :
-                                           (shift <= 0 ? membership : membership & (0xffffffffU << uint32_t(shift)));
+                                           (shift <= 0 ? membership :
+                                                         membership & (Plan::kAllQueryBits << uint32_t(shift)));
                 out_.SetValue(i * by_ + t, value);
             }
         }
@@ -408,7 +409,7 @@ private:
     __aicore__ inline void Write(GlobalTensor<int32_t> dst, LocalTensor<int32_t> src, uint32_t n)
     {
         if (n) {
-            DataCopyPad(dst, src, DataCopyExtParams{1, n * 4U, 0, 0, 0});
+            DataCopyPad(dst, src, DataCopyExtParams{1, n * uint32_t(Plan::kWordBytes), 0, 0, 0});
         }
     }
 
@@ -673,10 +674,13 @@ private:
     template <typename TableT>
     __aicore__ inline void CompactTableRange(LocalTensor<TableT> table, int32_t length, int64_t base)
     {
-        const int32_t aligned = (length + 63) / 64 * 64 + 64;
+        const int32_t aligned = (length + Plan::kTableAlignmentBlocks - 1) / Plan::kTableAlignmentBlocks *
+                                    Plan::kTableAlignmentBlocks +
+                                Plan::kTableAlignmentBlocks;
         LocalTensor<uint8_t> selected = table[aligned].template ReinterpretCast<uint8_t>();
-        if (length <= 128) {
-            Duplicate(selected.ReinterpretCast<uint16_t>(), uint16_t(0), uint32_t(16));
+        if (length <= Plan::kSmallMembershipDomainBlocks) {
+            Duplicate(selected.ReinterpretCast<uint16_t>(), uint16_t(0),
+                      uint32_t(Plan::kDmaBlockBytes / Plan::kHalfwordBytes));
             PipeBarrier<PIPE_V>();
         }
         // The input windows are dead after the table update. Reuse their UB for
@@ -690,20 +694,24 @@ private:
             if constexpr (sizeof(TableT) == 1) {
                 // W8 membership is exactly representable in half; expand only
                 // the current compaction tile, preserving a byte per block.
-                auto halves = rowData_[2 * tile_].ReinterpretCast<half>();
+                auto halves = rowData_[Plan::kCompactionHalfVector * tile_].ReinterpretCast<half>();
                 values = rowData_[tile_].ReinterpretCast<uint32_t>();
-                Cast(halves, table[start], RoundMode::CAST_NONE, uint32_t((n + 63) / 64 * 64));
+                Cast(halves, table[start], RoundMode::CAST_NONE,
+                     uint32_t((n + Plan::kCompareLanes - 1) / Plan::kCompareLanes * Plan::kCompareLanes));
                 PipeBarrier<PIPE_V>();
-                Cast(values.ReinterpretCast<int32_t>(), halves, RoundMode::CAST_RINT, uint32_t((n + 63) / 64 * 64));
+                Cast(values.ReinterpretCast<int32_t>(), halves, RoundMode::CAST_RINT,
+                     uint32_t((n + Plan::kCompareLanes - 1) / Plan::kCompareLanes * Plan::kCompareLanes));
                 PipeBarrier<PIPE_V>();
             }
             // All rounded reads remain inside the initialized table, including
             // a last tile shorter than64 lanes. GatherMask consumes actual n.
             CompareScalar(selected, values.ReinterpretCast<int32_t>(), int32_t(0), CMPMODE::EQ,
-                          uint32_t((n + 63) / 64 * 64));
+                          uint32_t((n + Plan::kCompareLanes - 1) / Plan::kCompareLanes * Plan::kCompareLanes));
             PipeBarrier<PIPE_V>();
             auto shorts = selected.ReinterpretCast<uint16_t>();
-            Not(shorts, shorts, uint32_t((n + 63) / 64 * 4));
+            Not(shorts, shorts,
+                uint32_t((n + Plan::kCompareLanes - 1) / Plan::kCompareLanes *
+                         (Plan::kCompareLanes / Plan::kBitsPerHalfword)));
             PipeBarrier<PIPE_V>();
             CreateVecIndex(rowData_, int32_t(base + start), uint32_t(n));
             PipeBarrier<PIPE_V>();
@@ -908,7 +916,7 @@ private:
             }
         }
         // Membership width follows the group width, not a model shape.
-        if (Width() == 8) {
+        if (Width() == Plan::kMinGroupWidth) {
             MergeMembershipTyped<uint8_t>();
         } else {
             MergeMembershipTyped<uint32_t>();
@@ -918,17 +926,22 @@ private:
     __aicore__ inline void MergeMembershipTyped()
     {
         BeginGroupMerge();
-        const int64_t chunkCapacity = ((algorithmBytes_ - 1024) / sizeof(TableT) / 64) * 64;
+        const int64_t chunkCapacity = ((algorithmBytes_ - Plan::kTableScratchBytes) / sizeof(TableT) /
+                                       Plan::kTableAlignmentBlocks) *
+                                      Plan::kTableAlignmentBlocks;
         auto table = algorithmBuf_.Get<TableT>();
         for (int64_t base = 0; base < logicalBlocks_; base += chunkCapacity) {
             const int32_t length = int32_t(logicalBlocks_ - base < chunkCapacity ? logicalBlocks_ - base :
                                                                                    chunkCapacity);
-            const int32_t aligned = (length + 63) / 64 * 64 + 64;
+            const int32_t aligned = (length + Plan::kTableAlignmentBlocks - 1) / Plan::kTableAlignmentBlocks *
+                                        Plan::kTableAlignmentBlocks +
+                                    Plan::kTableAlignmentBlocks;
             SetFlag<HardEvent::S_V>(EVENT_ID0);
             WaitFlag<HardEvent::S_V>(EVENT_ID0);
             // Table, rounded read guard and compaction bitmap are all initialized.
             Duplicate(table.template ReinterpretCast<uint32_t>(), uint32_t(0),
-                      uint32_t((aligned * sizeof(TableT) + 512 + 31) / 32 * 8));
+                      uint32_t((aligned * sizeof(TableT) + Plan::kTableGuardBytes + Plan::kDmaBlockBytes - 1) /
+                               Plan::kDmaBlockBytes * Plan::kDmaWords));
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
             AccumulateMembershipChunk(table, base, length);
@@ -968,11 +981,12 @@ private:
     int64_t metaStart_, request_, requestGroup_, algorithmBytes_;
     int32_t rows_, window_, tile_, buffered_, slot_;
     int32_t kvPrefixOffset_, usedMetaOffset_, usedKvOffset_;
-    bool hasQ_, hasKv_, hasCuQ_, hasCuKv_, residual_, pending_[2], paddingReady_[2], nonCausal_;
-    int32_t pos_[kMaxRows], limit_[kMaxRows], value_[kMaxRows], tree_[2 * kMaxRows];
+    bool hasQ_, hasKv_, hasCuQ_, hasCuKv_, residual_, pending_[Plan::kOutputSlots], paddingReady_[Plan::kOutputSlots],
+        nonCausal_;
+    int32_t pos_[kMaxRows], limit_[kMaxRows], value_[kMaxRows], tree_[Plan::kBinaryTreeArity * kMaxRows];
     bool live_[kMaxRows];
     LocalTensor<uint32_t> stream_;
-    int32_t streamLength_[43], streamOffset_[43], streamLeaf_;
+    int32_t streamLength_[Plan::kStreamNodeCount], streamOffset_[Plan::kStreamNodeCount], streamLeaf_;
     bool vectorOffsetsReady_;
     int64_t vectorScratchOffset_;
 };

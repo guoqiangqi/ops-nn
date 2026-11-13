@@ -21,6 +21,24 @@
     } while (0)
 
 namespace {
+constexpr int64_t kSampleBlockY = 128;
+constexpr size_t kBlockShapeDimensions = 2;
+constexpr int64_t kSampleUnionSize = 8, kSampleLayout = 4;
+constexpr int64_t kCausalMask = 1, kExplicitBlocks = 0, kUnspecifiedMaxSeqLen = -1;
+constexpr int32_t kFirstQueryBit = 1 << 0, kSecondQueryBit = 1 << 1;
+enum SampleStatus {
+    kInitFailed = 1,
+    kSetDeviceFailed = 2,
+    kCreateStreamFailed = 3,
+    kCreateTensorFailed = 4,
+    kWorkspaceQueryFailed = 5,
+    kWorkspaceAllocFailed = 6,
+    kLaunchFailed = 7,
+    kSynchronizeFailed = 8,
+    kReadbackFailed = 9,
+    kOutputMismatch = 10
+};
+
 int64_t ShapeSize(const std::vector<int64_t>& shape)
 {
     int64_t size = 1;
@@ -42,35 +60,15 @@ int CreateTensor(const std::vector<T>& host, const std::vector<int64_t>& shape, 
     for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
         strides[static_cast<size_t>(i)] = shape[static_cast<size_t>(i + 1)] * strides[static_cast<size_t>(i + 1)];
     }
-    *tensor = aclCreateTensor(shape.data(), shape.size(), sizeof(T) == 8 ? ACL_INT64 : ACL_INT32, strides.data(), 0,
-                              ACL_FORMAT_ND, shape.data(), shape.size(), *device);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), sizeof(T) == sizeof(int64_t) ? ACL_INT64 : ACL_INT32,
+                              strides.data(), 0, ACL_FORMAT_ND, shape.data(), shape.size(), *device);
     return *tensor == nullptr ? ACL_ERROR_FAILURE : ACL_SUCCESS;
 }
 
-int Run(int64_t blockY)
-{
-    aclrtStream stream = nullptr;
-    CHECK_RET(aclInit(nullptr) == ACL_SUCCESS, return 1);
-    CHECK_RET(aclrtSetDevice(0) == ACL_SUCCESS, return 2);
-    CHECK_RET(aclrtCreateStream(&stream) == ACL_SUCCESS, return 3);
-
-    const std::vector<int64_t> sparseShape = {1, 3, 2};
-    const std::vector<int64_t> countShape = {1, 3};
-    const std::vector<int64_t> lengthShape = {2};
-    const std::vector<int64_t> seqShape = {1};
-    const std::vector<int64_t> unionShape = {1, 1, 1};
-    const std::vector<int64_t> unionCountShape = {1, 1};
-    const std::vector<int64_t> maskShape = {1, 1, blockY};
-    const std::vector<int32_t> sparseHost = {0, -1, 0, 1, 1, -1};
-    const std::vector<int32_t> countHost = {1, 2, 1};
-    const std::vector<int64_t> qHost = {0, 3};
-    const std::vector<int64_t> kvHost = {0, static_cast<int32_t>(blockY + 2)};
-    const std::vector<int32_t> seqQHost = {2};
-    const std::vector<int32_t> seqKvHost = {static_cast<int32_t>(blockY)};
-    std::vector<int32_t> unionHost(ShapeSize(unionShape), 0);
-    std::vector<int32_t> unionCountHost(ShapeSize(unionCountShape), 0);
-    std::vector<int32_t> maskHost(ShapeSize(maskShape), 0);
-
+struct SampleData {
+    explicit SampleData(int64_t y) : blockY(y), maskHost(static_cast<size_t>(y), 0) {}
+    int64_t blockY;
+    std::vector<int32_t> unionHost{0}, unionCountHost{0}, maskHost;
     void* sparseDevice = nullptr;
     void* countDevice = nullptr;
     void* qDevice = nullptr;
@@ -80,6 +78,7 @@ int Run(int64_t blockY)
     void* unionDevice = nullptr;
     void* unionCountDevice = nullptr;
     void* maskDevice = nullptr;
+    void* workspace = nullptr;
     aclTensor* sparse = nullptr;
     aclTensor* count = nullptr;
     aclTensor* qLengths = nullptr;
@@ -89,82 +88,149 @@ int Run(int64_t blockY)
     aclTensor* unionIdx = nullptr;
     aclTensor* unionCount = nullptr;
     aclTensor* exactMask = nullptr;
-    CHECK_RET(CreateTensor(sparseHost, sparseShape, &sparseDevice, &sparse) == ACL_SUCCESS, return 4);
-    CHECK_RET(CreateTensor(countHost, countShape, &countDevice, &count) == ACL_SUCCESS, return 4);
-    CHECK_RET(CreateTensor(qHost, lengthShape, &qDevice, &qLengths) == ACL_SUCCESS, return 4);
-    CHECK_RET(CreateTensor(kvHost, lengthShape, &kvDevice, &kvLengths) == ACL_SUCCESS, return 4);
-    CHECK_RET(CreateTensor(seqQHost, seqShape, &seqQDevice, &seqQ) == ACL_SUCCESS, return 4);
-    CHECK_RET(CreateTensor(seqKvHost, seqShape, &seqKvDevice, &seqKv) == ACL_SUCCESS, return 4);
-    CHECK_RET(CreateTensor(unionHost, unionShape, &unionDevice, &unionIdx) == ACL_SUCCESS, return 4);
-    CHECK_RET(CreateTensor(unionCountHost, unionCountShape, &unionCountDevice, &unionCount) == ACL_SUCCESS, return 4);
-    CHECK_RET(CreateTensor(maskHost, maskShape, &maskDevice, &exactMask) == ACL_SUCCESS, return 4);
+    aclIntArray* blockShape = nullptr;
+};
 
-    const int64_t shapeData[] = {1, blockY};
-    auto* blockShape = aclCreateIntArray(shapeData, 2);
-    CHECK_RET(blockShape != nullptr, return 4);
+int CreateSampleTensors(SampleData& sample)
+{
+    // One head, three stored Q rows, two valid entries per row at most.
+    // seqUsedQ keeps two rows; seqUsedKv keeps exactly one complete KV block.
+    const std::vector<int64_t> sparseShape = {1, 3, 2};
+    const std::vector<int64_t> countShape = {1, 3};
+    const std::vector<int64_t> lengthShape = {2};
+    const std::vector<int64_t> seqShape = {1};
+    const std::vector<int64_t> unionShape = {1, 1, 1};
+    const std::vector<int64_t> unionCountShape = {1, 1};
+    const std::vector<int64_t> maskShape = {1, 1, sample.blockY};
+    const std::vector<int32_t> sparseHost = {0, -1, 0, 1, 1, -1};
+    const std::vector<int32_t> countHost = {1, 2, 1};
+    const std::vector<int64_t> qHost = {0, 3};
+    const std::vector<int64_t> kvHost = {0, static_cast<int32_t>(sample.blockY + 2)};
+    const std::vector<int32_t> seqQHost = {2};
+    const std::vector<int32_t> seqKvHost = {static_cast<int32_t>(sample.blockY)};
+
+    CHECK_RET(CreateTensor(sparseHost, sparseShape, &sample.sparseDevice, &sample.sparse) == ACL_SUCCESS,
+              return kCreateTensorFailed);
+    CHECK_RET(CreateTensor(countHost, countShape, &sample.countDevice, &sample.count) == ACL_SUCCESS,
+              return kCreateTensorFailed);
+    CHECK_RET(CreateTensor(qHost, lengthShape, &sample.qDevice, &sample.qLengths) == ACL_SUCCESS,
+              return kCreateTensorFailed);
+    CHECK_RET(CreateTensor(kvHost, lengthShape, &sample.kvDevice, &sample.kvLengths) == ACL_SUCCESS,
+              return kCreateTensorFailed);
+    CHECK_RET(CreateTensor(seqQHost, seqShape, &sample.seqQDevice, &sample.seqQ) == ACL_SUCCESS,
+              return kCreateTensorFailed);
+    CHECK_RET(CreateTensor(seqKvHost, seqShape, &sample.seqKvDevice, &sample.seqKv) == ACL_SUCCESS,
+              return kCreateTensorFailed);
+    CHECK_RET(CreateTensor(sample.unionHost, unionShape, &sample.unionDevice, &sample.unionIdx) == ACL_SUCCESS,
+              return kCreateTensorFailed);
+    CHECK_RET(CreateTensor(sample.unionCountHost, unionCountShape, &sample.unionCountDevice, &sample.unionCount) ==
+                  ACL_SUCCESS,
+              return kCreateTensorFailed);
+    CHECK_RET(CreateTensor(sample.maskHost, maskShape, &sample.maskDevice, &sample.exactMask) == ACL_SUCCESS,
+              return kCreateTensorFailed);
+
+    const int64_t shapeData[] = {1, sample.blockY};
+    sample.blockShape = aclCreateIntArray(shapeData, kBlockShapeDimensions);
+    CHECK_RET(sample.blockShape != nullptr, return kCreateTensorFailed);
+    return ACL_SUCCESS;
+}
+
+int ExecuteSample(SampleData& sample, aclrtStream stream)
+{
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnUnionSparseGenGetWorkspaceSize(sparse, count, qLengths, kvLengths, seqQ, seqKv, blockShape, 8,
-                                                   int64_t{1}, -1, -1, 4, true, 0, 1, 1, unionIdx, unionCount,
-                                                   exactMask, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, return 5);
-    void* workspace = nullptr;
+    auto ret = aclnnUnionSparseGenGetWorkspaceSize(
+        sample.sparse, sample.count, sample.qLengths, sample.kvLengths, sample.seqQ, sample.seqKv, sample.blockShape,
+        kSampleUnionSize, kCausalMask, kUnspecifiedMaxSeqLen, kUnspecifiedMaxSeqLen, kSampleLayout, true,
+        kExplicitBlocks, 1, 1, sample.unionIdx, sample.unionCount, sample.exactMask, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, return kWorkspaceQueryFailed);
     if (workspaceSize > 0) {
-        CHECK_RET(aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return 6);
+        CHECK_RET(aclrtMalloc(&sample.workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS,
+                  return kWorkspaceAllocFailed);
     }
-    CHECK_RET(aclnnUnionSparseGen(workspace, workspaceSize, executor, stream) == ACL_SUCCESS, return 7);
-    CHECK_RET(aclrtSynchronizeStream(stream) == ACL_SUCCESS, return 8);
-    CHECK_RET(aclrtMemcpy(unionHost.data(), unionHost.size() * sizeof(int32_t), unionDevice,
-                          unionHost.size() * sizeof(int32_t), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
-              return 9);
-    CHECK_RET(aclrtMemcpy(unionCountHost.data(), unionCountHost.size() * sizeof(int32_t), unionCountDevice,
-                          unionCountHost.size() * sizeof(int32_t), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
-              return 9);
-    CHECK_RET(aclrtMemcpy(maskHost.data(), maskHost.size() * sizeof(int32_t), maskDevice,
-                          maskHost.size() * sizeof(int32_t), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
-              return 9);
-    printf("observed union_count=%d union_prefix=[%d] mask_prefix=[%d]\n", unionCountHost[0], unionHost[0],
-           maskHost[0]);
+    CHECK_RET(aclnnUnionSparseGen(sample.workspace, workspaceSize, executor, stream) == ACL_SUCCESS,
+              return kLaunchFailed);
+    CHECK_RET(aclrtSynchronizeStream(stream) == ACL_SUCCESS, return kSynchronizeFailed);
+    return ACL_SUCCESS;
+}
 
-    bool ok = unionCountHost[0] == 1 && unionHost[0] == 0;
-    for (int64_t i = 0; i < blockY - 1; ++i) {
-        ok = ok && maskHost[static_cast<size_t>(i)] == 3;
-    }
-    ok = ok && maskHost[static_cast<size_t>(blockY - 1)] == 2;
+int ReadSampleOutputs(SampleData& sample, bool& ok)
+{
+    CHECK_RET(aclrtMemcpy(sample.unionHost.data(), sample.unionHost.size() * sizeof(int32_t), sample.unionDevice,
+                          sample.unionHost.size() * sizeof(int32_t), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
+              return kReadbackFailed);
+    CHECK_RET(aclrtMemcpy(sample.unionCountHost.data(), sample.unionCountHost.size() * sizeof(int32_t),
+                          sample.unionCountDevice, sample.unionCountHost.size() * sizeof(int32_t),
+                          ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
+              return kReadbackFailed);
+    CHECK_RET(aclrtMemcpy(sample.maskHost.data(), sample.maskHost.size() * sizeof(int32_t), sample.maskDevice,
+                          sample.maskHost.size() * sizeof(int32_t), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
+              return kReadbackFailed);
+    printf("observed union_count=%d union_prefix=[%d] mask_prefix=[%d]\n", sample.unionCountHost[0],
+           sample.unionHost[0], sample.maskHost[0]);
 
-    aclDestroyTensor(sparse);
-    aclDestroyTensor(count);
-    aclDestroyTensor(qLengths);
-    aclDestroyTensor(kvLengths);
-    aclDestroyTensor(seqQ);
-    aclDestroyTensor(seqKv);
-    aclDestroyTensor(unionIdx);
-    aclDestroyTensor(unionCount);
-    aclDestroyTensor(exactMask);
-    aclrtFree(sparseDevice);
-    aclrtFree(countDevice);
-    aclrtFree(qDevice);
-    aclrtFree(kvDevice);
-    aclrtFree(seqQDevice);
-    aclrtFree(seqKvDevice);
-    aclrtFree(unionDevice);
-    aclrtFree(unionCountDevice);
-    aclrtFree(maskDevice);
-    if (workspace != nullptr) {
-        aclrtFree(workspace);
+    ok = sample.unionCountHost[0] == 1 && sample.unionHost[0] == 0;
+    for (int64_t i = 0; i < sample.blockY - 1; ++i) {
+        ok = ok && sample.maskHost[static_cast<size_t>(i)] == (kFirstQueryBit | kSecondQueryBit);
     }
-    aclDestroyIntArray(blockShape);
+    ok = ok && sample.maskHost[static_cast<size_t>(sample.blockY - 1)] == kSecondQueryBit;
+
+    return ACL_SUCCESS;
+}
+
+void ReleaseSample(SampleData& sample, aclrtStream stream)
+{
+    aclDestroyTensor(sample.sparse);
+    aclDestroyTensor(sample.count);
+    aclDestroyTensor(sample.qLengths);
+    aclDestroyTensor(sample.kvLengths);
+    aclDestroyTensor(sample.seqQ);
+    aclDestroyTensor(sample.seqKv);
+    aclDestroyTensor(sample.unionIdx);
+    aclDestroyTensor(sample.unionCount);
+    aclDestroyTensor(sample.exactMask);
+    aclrtFree(sample.sparseDevice);
+    aclrtFree(sample.countDevice);
+    aclrtFree(sample.qDevice);
+    aclrtFree(sample.kvDevice);
+    aclrtFree(sample.seqQDevice);
+    aclrtFree(sample.seqKvDevice);
+    aclrtFree(sample.unionDevice);
+    aclrtFree(sample.unionCountDevice);
+    aclrtFree(sample.maskDevice);
+    if (sample.workspace != nullptr) {
+        aclrtFree(sample.workspace);
+    }
+    aclDestroyIntArray(sample.blockShape);
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
+}
+
+int Run(int64_t blockY)
+{
+    aclrtStream stream = nullptr;
+    CHECK_RET(aclInit(nullptr) == ACL_SUCCESS, return kInitFailed);
+    CHECK_RET(aclrtSetDevice(0) == ACL_SUCCESS, return kSetDeviceFailed);
+    CHECK_RET(aclrtCreateStream(&stream) == ACL_SUCCESS, return kCreateStreamFailed);
+
+    SampleData sample(blockY);
+    CHECK_RET(CreateSampleTensors(sample) == ACL_SUCCESS, return kCreateTensorFailed);
+    const auto executeStatus = ExecuteSample(sample, stream);
+    CHECK_RET(executeStatus == ACL_SUCCESS, return executeStatus);
+    bool ok = false;
+    const auto readStatus = ReadSampleOutputs(sample, ok);
+    CHECK_RET(readStatus == ACL_SUCCESS, return readStatus);
+    ReleaseSample(sample, stream);
     if (!ok) {
         printf("UnionSparseGen mismatch\n");
-        return 10;
+        return kOutputMismatch;
     }
-    printf("UnionSparseGen OK: union_count=%d, union=[%d], mask_prefix=[%d]\n", unionCountHost[0], unionHost[0],
-           maskHost[0]);
+    printf("UnionSparseGen OK: union_count=%d, union=[%d], mask_prefix=[%d]\n", sample.unionCountHost[0],
+           sample.unionHost[0], sample.maskHost[0]);
     return 0;
 }
+
 } // namespace
 
-int main() { return Run(128); }
+int main() { return Run(kSampleBlockY); }

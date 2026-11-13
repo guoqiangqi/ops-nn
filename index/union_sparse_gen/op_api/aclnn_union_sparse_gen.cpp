@@ -29,6 +29,8 @@
 
 using namespace op;
 
+namespace Contract = UnionSparseGenContract;
+
 namespace {
 using namespace UnionSparseGenDfx;
 constexpr const char* kOpName = "UnionSparseGen";
@@ -61,30 +63,28 @@ aclnnStatus CheckTensor(const aclTensor* tensor, const char* name, size_t rank, 
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparseBlockCount, const aclTensor* cuSqlenQ,
-                        const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ, const aclTensor* seqUsedKv,
-                        const aclIntArray* blockShape, int64_t unionSize, int64_t maskType, int64_t maxQSeqlen,
-                        int64_t maxKvSeqlen, int64_t layout, int64_t residual, int64_t groups, int64_t logical,
-                        bool sorted, aclTensor* unionIdx, aclTensor* unionCount, aclTensor* mask)
+aclnnStatus CheckInputTensors(const aclTensor* const inputs[Contract::kInputCount])
 {
-    if (blockShape == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(kOpName, "blockShape");
-        return ACLNN_ERR_PARAM_NULLPTR;
-    }
-    if (!UnionSparseGenContract::SupportsBlockShape(blockShape->GetData(), blockShape->Size())) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected two elements [1,128]");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    const int64_t blockY = blockShape->GetData()[1];
-    const aclTensor* inputs[] = {sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv};
-    constexpr size_t ranks[] = {3, 2, 1, 1, 1, 1};
-    for (size_t i = 0; i < 6; ++i) {
-        const auto status = CheckTensor(inputs[i], kInputNames[i], ranks[i], i >= 2,
-                                        (i == 2 || i == 3) ? DataType::DT_INT64 : DataType::DT_INT32);
+    for (size_t i = 0; i < Contract::kInputCount; ++i) {
+        const auto status = CheckTensor(inputs[i], kInputNames[i], Contract::kInputRanks[i],
+                                        i >= Contract::kFirstOptionalInput,
+                                        (Contract::IsPrefixInput(i)) ? DataType::DT_INT64 : DataType::DT_INT32);
         if (status != ACLNN_SUCCESS) {
             return status;
         }
     }
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus CheckLengthInputs(const aclTensor* const inputs[Contract::kInputCount], int64_t maxQSeqlen,
+                              int64_t maxKvSeqlen, int64_t& batch)
+{
+    const auto* sparseBlockIdx = inputs[Contract::kSparseIdxInput];
+    const auto* sparseBlockCount = inputs[Contract::kSparseCountInput];
+    const auto* cuSqlenQ = inputs[Contract::kCuQInput];
+    const auto* cuSqlenKv = inputs[Contract::kCuKvInput];
+    const auto* seqUsedQ = inputs[Contract::kUsedQInput];
+    const auto* seqUsedKv = inputs[Contract::kUsedKvInput];
     if (cuSqlenQ == nullptr && seqUsedQ == nullptr) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,seqUsedKv",
                                                  "fixed Q slots require seqUsedQ when cuSqlenQ is null");
@@ -96,45 +96,50 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
         return ACLNN_ERR_PARAM_INVALID;
     }
     const auto& sd = sparseBlockIdx->GetViewShape();
-    if (!UnionSparseGenContract::InputFits(sd.GetDim(0), sd.GetDim(1), sd.GetDim(2))) {
+    if (!Contract::InputFits(sd.GetDim(Contract::kHeadAxis), sd.GetDim(Contract::kQueryAxis),
+                             sd.GetDim(Contract::kSparseEntryAxis))) {
         OP_LOGE_FOR_INVALID_SHAPE(kOpName, "sparseBlockIdx", ShapeText(sd),
                                   "nonnegative [H,T,K] with int32 byte extent <= INT64_MAX");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    int64_t batch = 0;
-    if (!UnionSparseGenContract::LengthGeometry(sd.GetDim(1), cuSqlenQ ? cuSqlenQ->GetViewShape().GetDim(0) : -1,
-                                                seqUsedQ ? seqUsedQ->GetViewShape().GetDim(0) : -1, maxQSeqlen,
-                                                maxKvSeqlen, batch)) {
+    if (!Contract::LengthGeometry(sd.GetDim(Contract::kQueryAxis), cuSqlenQ ? cuSqlenQ->GetViewShape().GetDim(0) : -1,
+                                  seqUsedQ ? seqUsedQ->GetViewShape().GetDim(0) : -1, maxQSeqlen, maxKvSeqlen, batch)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             kOpName, "cuSqlenQ,seqUsedQ,T",
             "prefix requires [B+1]; fixed Q requires maxQ>0 and T=B*maxQ; max attrs must be >=-1");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    const Shape countShape({sd.GetDim(0), sd.GetDim(1)});
+    const Shape countShape({sd.GetDim(Contract::kHeadAxis), sd.GetDim(Contract::kQueryAxis)});
     if (sparseBlockCount->GetViewShape() != countShape) {
         OP_LOGE_FOR_INVALID_SHAPE(kOpName, "sparseBlockCount", ShapeText(sparseBlockCount->GetViewShape()),
                                   ShapeText(countShape));
         return ACLNN_ERR_PARAM_INVALID;
     }
-    for (size_t i = 3; i < 6; ++i) {
-        const int64_t expected = i == 3 ? batch + 1 : batch;
+    for (size_t i = Contract::kCuKvInput; i < Contract::kInputCount; ++i) {
+        const int64_t expected = i == Contract::kCuKvInput ? batch + 1 : batch;
         if (inputs[i] != nullptr && inputs[i]->GetViewShape().GetDim(0) != expected) {
             OP_LOGE_FOR_INVALID_SHAPE(kOpName, kInputNames[i], ShapeText(inputs[i]->GetViewShape()),
                                       "[" + std::to_string(expected) + "]");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    const bool valid[] = {unionSize == 8,
-                          UnionSparseGenContract::SupportsMask(maskType),
-                          layout == 4,
-                          residual == 0,
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus CheckScalarAttributes(int64_t unionSize, int64_t maskType, int64_t layout, int64_t residual, bool sorted,
+                                  int64_t groups, int64_t logical, int64_t topK, int64_t batch)
+{
+    const bool valid[] = {unionSize == Contract::kSupportedUnionSize,
+                          Contract::SupportsMask(maskType),
+                          layout == Contract::kSparsePatternLayout,
+                          residual == Contract::kExplicitBlocks,
                           sorted,
                           groups >= 0 && (batch != 0 || groups == 0),
                           logical > 0 && logical <= std::numeric_limits<int32_t>::max(),
-                          sd.GetDim(2) > 0};
+                          topK > 0};
     const char* names[] = {"unionSize",        "maskType",       "layoutSparsePattern", "residualBlockMode",
                            "isInputIdxSorted", "totalqUnionNum", "maxLogicalBlocks",    "K"};
-    const int64_t values[] = {unionSize, maskType, layout, residual, sorted, groups, logical, sd.GetDim(2)};
+    const int64_t values[] = {unionSize, maskType, layout, residual, sorted, groups, logical, topK};
     const char* expected[] = {"8", "0 (noncausal) or 1 (causal)", "4", "0", "true", ">= 0", "[1,INT32_MAX]", "> 0"};
     for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i) {
         if (!valid[i]) {
@@ -142,28 +147,30 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    int64_t capacity = 0;
-    if (!UnionSparseGenContract::Capacity(sd.GetDim(2), unionSize, logical, residual, capacity)) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-            kOpName, "K,unionSize,residualBlockMode",
-            "K=" + std::to_string(sd.GetDim(2)) + ", unionSize=" + std::to_string(unionSize) +
-                ", residualBlockMode=" + std::to_string(residual) + "; unionSize*(K+residualBlockMode) must fit int64");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus CheckOutputs(const Shape& sd, int64_t blockY, int64_t groups, int64_t capacity, aclTensor* unionIdx,
+                         aclTensor* unionCount, aclTensor* mask)
+{
     if (capacity > std::numeric_limits<int64_t>::max() / blockY ||
-        !UnionSparseGenContract::OutputFits(sd.GetDim(0), groups, capacity, blockY)) {
+        !Contract::OutputFits(sd.GetDim(Contract::kHeadAxis), groups, capacity, blockY)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             kOpName, "output geometry",
-            "H=" + std::to_string(sd.GetDim(0)) + ", G=" + std::to_string(groups) + ", U=" + std::to_string(capacity) +
-                ", blockY=" + std::to_string(blockY) + "; all int32 output byte extents and dimensions must fit int64");
+            "H=" + std::to_string(sd.GetDim(Contract::kHeadAxis)) + ", G=" + std::to_string(groups) +
+                ", U=" + std::to_string(capacity) + ", blockY=" + std::to_string(blockY) +
+                "; all int32 output byte extents and dimensions must fit int64");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const aclTensor* outputs[] = {unionIdx, unionCount, mask};
     const char* outputNames[] = {"unionSparseIdx", "unionSparseCount", "exactMask"};
-    const Shape shapes[] = {Shape({sd.GetDim(0), groups, capacity}), Shape({sd.GetDim(0), groups}),
-                            Shape({sd.GetDim(0), groups, capacity * blockY})};
-    for (size_t i = 0; i < 3; ++i) {
-        const auto status = CheckTensor(outputs[i], outputNames[i], i == 1 ? 2 : 3);
+    const Shape shapes[] = {Shape({sd.GetDim(Contract::kHeadAxis), groups, capacity}),
+                            Shape({sd.GetDim(Contract::kHeadAxis), groups}),
+                            Shape({sd.GetDim(Contract::kHeadAxis), groups, capacity * blockY})};
+    for (size_t i = 0; i < Contract::kOutputCount; ++i) {
+        const auto status = CheckTensor(
+            outputs[i], outputNames[i],
+            i == Contract::kUnionCountOutput ? Contract::kUnionCountRank : Contract::kUnionIdxRank);
         if (status != ACLNN_SUCCESS) {
             return status;
         }
@@ -173,6 +180,98 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparseBlockCount, const aclTensor* cuSqlenQ,
+                        const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ, const aclTensor* seqUsedKv,
+                        const aclIntArray* blockShape, int64_t unionSize, int64_t maskType, int64_t maxQSeqlen,
+                        int64_t maxKvSeqlen, int64_t layout, int64_t residual, int64_t groups, int64_t logical,
+                        bool sorted, aclTensor* unionIdx, aclTensor* unionCount, aclTensor* mask)
+{
+    if (blockShape == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(kOpName, "blockShape");
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+    if (!Contract::SupportsBlockShape(blockShape->GetData(), blockShape->Size())) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected two elements [1,128]");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    const int64_t blockY = blockShape->GetData()[Contract::kBlockYAxis];
+    const aclTensor* inputs[] = {sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv};
+    auto status = CheckInputTensors(inputs);
+    if (status != ACLNN_SUCCESS) {
+        return status;
+    }
+    int64_t batch = 0;
+    status = CheckLengthInputs(inputs, maxQSeqlen, maxKvSeqlen, batch);
+    if (status != ACLNN_SUCCESS) {
+        return status;
+    }
+    const auto& sd = sparseBlockIdx->GetViewShape();
+    status = CheckScalarAttributes(unionSize, maskType, layout, residual, sorted, groups, logical,
+                                   sd.GetDim(Contract::kSparseEntryAxis), batch);
+    if (status != ACLNN_SUCCESS) {
+        return status;
+    }
+    int64_t capacity = 0;
+    if (!Contract::Capacity(sd.GetDim(Contract::kSparseEntryAxis), unionSize, logical, residual, capacity)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            kOpName, "K,unionSize,residualBlockMode",
+            "K=" + std::to_string(sd.GetDim(Contract::kSparseEntryAxis)) + ", unionSize=" + std::to_string(unionSize) +
+                ", residualBlockMode=" + std::to_string(residual) + "; unionSize*(K+residualBlockMode) must fit int64");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return CheckOutputs(sd, blockY, groups, capacity, unionIdx, unionCount, mask);
+}
+aclnnStatus MakeContiguous(const aclTensor* const inputs[Contract::kInputCount], aclOpExecutor* executor,
+                           const aclTensor* contiguous[Contract::kInputCount])
+{
+    const auto* sparseBlockIdx = inputs[Contract::kSparseIdxInput];
+    const auto* sparseBlockCount = inputs[Contract::kSparseCountInput];
+    const auto* cuSqlenQOptional = inputs[Contract::kCuQInput];
+    const auto* cuSqlenKvOptional = inputs[Contract::kCuKvInput];
+    const auto* seqUsedQOptional = inputs[Contract::kUsedQInput];
+    const auto* seqUsedKvOptional = inputs[Contract::kUsedKvInput];
+    auto sparseIdxContiguous = l0op::Contiguous(sparseBlockIdx, executor);
+    auto sparseCountContiguous = l0op::Contiguous(sparseBlockCount, executor);
+    auto cuQContiguous = cuSqlenQOptional == nullptr ? nullptr : l0op::Contiguous(cuSqlenQOptional, executor);
+    auto cuKvContiguous = cuSqlenKvOptional == nullptr ? nullptr : l0op::Contiguous(cuSqlenKvOptional, executor);
+    CHECK_RET(sparseIdxContiguous != nullptr && sparseCountContiguous != nullptr &&
+                  (cuSqlenQOptional == nullptr || cuQContiguous != nullptr) &&
+                  (cuSqlenKvOptional == nullptr || cuKvContiguous != nullptr),
+              ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* seqQContiguous = seqUsedQOptional;
+    const aclTensor* seqKvContiguous = seqUsedKvOptional;
+    if (seqQContiguous != nullptr) {
+        seqQContiguous = l0op::Contiguous(seqQContiguous, executor);
+        CHECK_RET(seqQContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    if (seqKvContiguous != nullptr) {
+        seqKvContiguous = l0op::Contiguous(seqKvContiguous, executor);
+        CHECK_RET(seqKvContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    contiguous[Contract::kSparseIdxInput] = sparseIdxContiguous;
+    contiguous[Contract::kSparseCountInput] = sparseCountContiguous;
+    contiguous[Contract::kCuQInput] = cuQContiguous;
+    contiguous[Contract::kCuKvInput] = cuKvContiguous;
+    contiguous[Contract::kUsedQInput] = seqQContiguous;
+    contiguous[Contract::kUsedKvInput] = seqKvContiguous;
+    return ACLNN_SUCCESS;
+}
+aclnnStatus CopyOutputs(const l0op::UnionSparseGenOutputs& outputs, aclTensor* unionSparseIdx,
+                        aclTensor* unionSparseCount, aclTensor* exactMask, aclOpExecutor* executor)
+{
+    CHECK_RET(outputs[Contract::kUnionIdxOutput] != nullptr && outputs[Contract::kUnionCountOutput] != nullptr &&
+                  outputs[Contract::kExactMaskOutput] != nullptr,
+              ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(l0op::ViewCopy(outputs[Contract::kUnionIdxOutput], unionSparseIdx, executor) != nullptr,
+              ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(l0op::ViewCopy(outputs[Contract::kUnionCountOutput], unionSparseCount, executor) != nullptr,
+              ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(l0op::ViewCopy(outputs[Contract::kExactMaskOutput], exactMask, executor) != nullptr,
+              ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 } // namespace
@@ -212,39 +311,27 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(const aclTensor* sparseBlockIdx,
         return ACLNN_SUCCESS;
     }
 
-    auto sparseIdxContiguous = l0op::Contiguous(sparseBlockIdx, uniqueExecutor.get());
-    auto sparseCountContiguous = l0op::Contiguous(sparseBlockCount, uniqueExecutor.get());
-    auto cuQContiguous = cuSqlenQOptional == nullptr ? nullptr :
-                                                       l0op::Contiguous(cuSqlenQOptional, uniqueExecutor.get());
-    auto cuKvContiguous = cuSqlenKvOptional == nullptr ? nullptr :
-                                                         l0op::Contiguous(cuSqlenKvOptional, uniqueExecutor.get());
-    CHECK_RET(sparseIdxContiguous != nullptr && sparseCountContiguous != nullptr &&
-                  (cuSqlenQOptional == nullptr || cuQContiguous != nullptr) &&
-                  (cuSqlenKvOptional == nullptr || cuKvContiguous != nullptr),
-              ACLNN_ERR_INNER_NULLPTR);
-    const aclTensor* seqQContiguous = seqUsedQOptional;
-    const aclTensor* seqKvContiguous = seqUsedKvOptional;
-    if (seqQContiguous != nullptr) {
-        seqQContiguous = l0op::Contiguous(seqQContiguous, uniqueExecutor.get());
-        CHECK_RET(seqQContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
-    if (seqKvContiguous != nullptr) {
-        seqKvContiguous = l0op::Contiguous(seqKvContiguous, uniqueExecutor.get());
-        CHECK_RET(seqKvContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* inputs[] = {sparseBlockIdx,    sparseBlockCount, cuSqlenQOptional,
+                                 cuSqlenKvOptional, seqUsedQOptional, seqUsedKvOptional};
+    const aclTensor* contiguous[Contract::kInputCount] = {};
+    const auto contiguousStatus = MakeContiguous(inputs, uniqueExecutor.get(), contiguous);
+    if (contiguousStatus != ACLNN_SUCCESS) {
+        return contiguousStatus;
     }
 
     aclnnStatus launchStatus = ACLNN_SUCCESS;
     const auto outputs = l0op::UnionSparseGen(
-        sparseIdxContiguous, sparseCountContiguous, cuQContiguous, cuKvContiguous, seqQContiguous, seqKvContiguous,
+        contiguous[Contract::kSparseIdxInput], contiguous[Contract::kSparseCountInput], contiguous[Contract::kCuQInput],
+        contiguous[Contract::kCuKvInput], contiguous[Contract::kUsedQInput], contiguous[Contract::kUsedKvInput],
         blockShape, unionSize, maskType, totalqUnionNum, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen, layoutSparsePattern,
         isInputIdxSorted, residualBlockMode, uniqueExecutor.get(), launchStatus);
     if (launchStatus != ACLNN_SUCCESS) {
         return launchStatus;
     }
-    CHECK_RET(outputs[0] != nullptr && outputs[1] != nullptr && outputs[2] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(l0op::ViewCopy(outputs[0], unionSparseIdx, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(l0op::ViewCopy(outputs[1], unionSparseCount, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(l0op::ViewCopy(outputs[2], exactMask, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const auto copyStatus = CopyOutputs(outputs, unionSparseIdx, unionSparseCount, exactMask, uniqueExecutor.get());
+    if (copyStatus != ACLNN_SUCCESS) {
+        return copyStatus;
+    }
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;

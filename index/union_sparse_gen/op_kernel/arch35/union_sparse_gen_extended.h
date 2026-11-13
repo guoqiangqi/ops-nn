@@ -16,7 +16,7 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
 {
     const int32_t tid = threadIdx.x;
     auto* stateWords = reinterpret_cast<__ubuf__ uint32_t*>(s);
-    for (int32_t i = tid; i < sizeof(*s) / 4; i += kThreadNum) {
+    for (int32_t i = tid; i < sizeof(*s) / Plan::kWordBytes; i += kThreadNum) {
         stateWords[i] = 0U;
     }
     asc_syncthreads();
@@ -61,7 +61,7 @@ __simt_callee__ __aicore__ inline void ClearExtendedOutput(__ubuf__ UnionSparseG
     }
     auto* vectors = reinterpret_cast<__gm__ uint4*>(mask + base * y);
     const uint4 zero = make_uint4(0U, 0U, 0U, 0U);
-    for (OffsetT i = tid; i < capacity * y / 4; i += kThreadNum) {
+    for (OffsetT i = tid; i < capacity * y / Plan::kVectorWords; i += kThreadNum) {
         vectors[i] = zero;
     }
     asc_syncthreads();
@@ -83,12 +83,12 @@ __simt_callee__ __aicore__ inline void WriteExtendedPairs(__ubuf__ UnionSparseGe
         // Consecutive threads write consecutive four-token vectors. Membership
         // remains packed until writeback; only diagonal vectors need per-token masks.
         auto* output = reinterpret_cast<__gm__ uint4*>(mask + base * y);
-        const int32_t vectorShift = __builtin_ctz(uint32_t(y)) - 2;
+        const int32_t vectorShift = __builtin_ctz(uint32_t(y)) - Plan::kVectorShift;
         const OffsetT vectorMask = (OffsetT(1) << vectorShift) - 1;
         const OffsetT causalBase = OffsetT(s->kvLen) - OffsetT(s->qLen) + OffsetT(s->local);
         for (OffsetT i = threadIdx.x; i < (count << vectorShift); i += kThreadNum) {
             const OffsetT rank = i >> vectorShift;
-            const int32_t token = int32_t(i & vectorMask) * 4;
+            const int32_t token = int32_t(i & vectorMask) * Plan::kVectorWords;
             const int32_t block = int32_t(ids[rank]);
             const uint32_t member = bits[rank];
             const OffsetT first = OffsetT(block) * y + token;
@@ -96,7 +96,8 @@ __simt_callee__ __aicore__ inline void WriteExtendedPairs(__ubuf__ UnionSparseGe
                 const OffsetT end = OffsetT(s->kvLen);
                 output[i] = make_uint4(first < end ? member : 0U, first + 1 < end ? member : 0U,
                                        first + 2 < end ? member : 0U, first + 3 < end ? member : 0U);
-            } else if (first + 3 <= causalBase && first + 3 < OffsetT(s->kvLen)) {
+            } else if (first + (Plan::kVectorWords - 1) <= causalBase &&
+                       first + (Plan::kVectorWords - 1) < OffsetT(s->kvLen)) {
                 output[i] = make_uint4(member, member, member, member);
             } else if (first >= OffsetT(s->kvLen) || first >= causalBase + OffsetT(s->rows)) {
                 output[i] = make_uint4(0U, 0U, 0U, 0U);
@@ -164,26 +165,26 @@ __simt_callee__ __aicore__ inline bool ExtendedBlockValid(__ubuf__ UnionSparseGe
 // Block-wide exclusive prefix for small nonnegative integer counts.
 __simt_callee__ __aicore__ inline int32_t ExtendedPrefix(int32_t value, __ubuf__ UnionSparseGenA5GroupState* s)
 {
-    const int32_t tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
+    const int32_t tid = threadIdx.x, lane = tid & Plan::kWarpLaneMask, warp = tid >> Plan::kWarpShift;
     int32_t inclusive = value;
-    for (int32_t delta = 1; delta < 32; delta *= 2) {
+    for (int32_t delta = 1; delta < Plan::kWarpLanes; delta *= Plan::kBinaryScanRadix) {
         const int32_t other = asc_shfl_up(inclusive, delta);
         if (lane >= delta) {
             inclusive += other;
         }
     }
-    if (lane == 31) {
+    if (lane == Plan::kWarpLanes - 1) {
         s->prefix[warp] = inclusive;
     }
     asc_syncthreads();
     if (tid == 0) {
         int32_t sum = 0;
-        for (int32_t w = 0; w < kThreadNum / 32; ++w) {
+        for (int32_t w = 0; w < kThreadNum / Plan::kWarpLanes; ++w) {
             const int32_t n = s->prefix[w];
             s->prefix[w] = sum;
             sum += n;
         }
-        s->prefix[kThreadNum / 32] = sum;
+        s->prefix[kThreadNum / Plan::kWarpLanes] = sum;
     }
     asc_syncthreads();
     return s->prefix[warp] + inclusive - value;
@@ -210,18 +211,18 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
         for (int64_t col = tid; col < s->counts[row]; col += kThreadNum) {
             const int32_t block = input[(s->head * totalQ + s->qStart + row) * topK + col];
             const bool valid = ExtendedBlockValid(s, row, block, yShift, residual);
-            keys[start + col] = valid ? uint32_t(block) : 0xFFFFFFFFU;
+            keys[start + col] = valid ? uint32_t(block) : Plan::kInvalidSortKey;
             bits[start + col] = valid ? 1U << uint32_t(row) : 0U;
         }
         if (residual && tid == 0) {
             const int64_t visible = s->kvLen - s->qLen + s->local + row + 1;
             const bool tail = visible > 0 && (visible & (y - 1)) != 0;
-            keys[start + s->counts[row]] = tail ? uint32_t(visible >> yShift) : 0xFFFFFFFFU;
+            keys[start + s->counts[row]] = tail ? uint32_t(visible >> yShift) : Plan::kInvalidSortKey;
             bits[start + s->counts[row]] = tail ? 1U << uint32_t(row) : 0U;
         }
     }
     for (int64_t i = s->recordCount + tid; i < allocated; i += kThreadNum) {
-        keys[i] = 0xFFFFFFFFU;
+        keys[i] = Plan::kInvalidSortKey;
         bits[i] = 0U;
     }
     asc_syncthreads();
@@ -241,8 +242,8 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void CompactRadixMem
     OffsetT rankBase = 0;
     for (OffsetT slab = 0; slab < s->recordCount; slab += kThreadNum) {
         const OffsetT i = slab + tid;
-        const uint32_t key = i < s->recordCount ? sortedKeys[i] : 0xFFFFFFFFU;
-        const bool valid = key != 0xFFFFFFFFU;
+        const uint32_t key = i < s->recordCount ? sortedKeys[i] : Plan::kInvalidSortKey;
+        const bool valid = key != Plan::kInvalidSortKey;
         const bool head = valid && (i == 0 || key != sortedKeys[i - 1]);
         const int32_t before = ExtendedPrefix(head ? 1 : 0, s);
         if (valid) {
@@ -252,7 +253,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void CompactRadixMem
             }
             asc_atomic_or(compactBits + rank, sortedBits[i]);
         }
-        rankBase += s->prefix[kThreadNum / 32];
+        rankBase += s->prefix[kThreadNum / Plan::kWarpLanes];
         asc_syncthreads();
     }
     if (tid == 0) {
@@ -293,7 +294,7 @@ __simt_callee__ __aicore__ inline void AccumulatePackedChunk(__ubuf__ UnionSpars
             }
             const OffsetT local = OffsetT(block) - base;
             asc_atomic_or(table + (local >> packShift), 1U << uint32_t(row + ((local & (pack - 1)) << groupShift)));
-            asc_atomic_or(presence + local / 32, 1U << uint32_t(local % 32));
+            asc_atomic_or(presence + local / Plan::kBitsPerWord, 1U << uint32_t(local % Plan::kBitsPerWord));
         }
         if (residual && tid == 0) {
             const int64_t visible = s->kvLen - s->qLen + s->local + row + 1;
@@ -301,7 +302,7 @@ __simt_callee__ __aicore__ inline void AccumulatePackedChunk(__ubuf__ UnionSpars
             if (visible > 0 && (visible & (y - 1)) != 0 && block >= base && block < base + length) {
                 const OffsetT local = OffsetT(block) - base;
                 asc_atomic_or(table + (local >> packShift), 1U << uint32_t(row + ((local & (pack - 1)) << groupShift)));
-                asc_atomic_or(presence + local / 32, 1U << uint32_t(local % 32));
+                asc_atomic_or(presence + local / Plan::kBitsPerWord, 1U << uint32_t(local % Plan::kBitsPerWord));
             }
         }
     }
@@ -324,13 +325,13 @@ __simt_callee__ __aicore__ inline OffsetT CompactPackedSlab(__ubuf__ UnionSparse
     OffsetT rank = retainAll ? rankBase + before : before;
     while (remaining) {
         const uint32_t bit = __builtin_ctz(remaining);
-        const OffsetT local = wordIndex * 32 + bit;
+        const OffsetT local = wordIndex * Plan::kBitsPerWord + bit;
         compactKeys[rank] = uint32_t(base + local);
         compactBits[rank++] = (table[local >> packShift] >> uint32_t(((local & (pack - 1)) << groupShift))) &
                               memberMask;
         remaining &= remaining - 1;
     }
-    const OffsetT kept = s->prefix[kThreadNum / 32];
+    const OffsetT kept = s->prefix[kThreadNum / Plan::kWarpLanes];
 
     return kept;
 }
@@ -347,12 +348,14 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
     // All supported block/group widths are powers of two. Keep per-entry
     // filtering and packed-table addressing free of runtime integer division.
     const int32_t tid = threadIdx.x, groupShift = __builtin_ctz(uint32_t(width));
-    const int32_t packShift = 5 - groupShift, pack = 1 << packShift;
+    const int32_t packShift = Plan::kWordShift - groupShift, pack = 1 << packShift;
     const int32_t yShift = __builtin_ctz(uint32_t(y));
-    const uint32_t memberMask = width == 32 ? 0xFFFFFFFFU : (1U << uint32_t(width)) - 1U;
+    const uint32_t memberMask = width == Plan::kBitsPerWord ? Plan::kAllQueryBits : (1U << uint32_t(width)) - 1U;
     const bool retainAll = compactCapacity >= capacity;
     const OffsetT slabWords = retainAll ? kThreadNum :
-                                          (compactCapacity / 32 < kThreadNum ? compactCapacity / 32 : kThreadNum);
+                                          (compactCapacity / Plan::kBitsPerWord < kThreadNum ?
+                                               compactCapacity / Plan::kBitsPerWord :
+                                               kThreadNum);
     for (OffsetT work = startWork; work < startWork + workCount; ++work) {
         LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
                           residual);
@@ -363,7 +366,8 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
         OffsetT rankBase = 0;
         for (OffsetT base = 0; base < s->logical; base += chunkCapacity) {
             const OffsetT length = s->logical - base < chunkCapacity ? s->logical - base : chunkCapacity;
-            const OffsetT tableWords = ((length + pack - 1) >> packShift), bitmapWords = (length + 31) / 32;
+            const OffsetT tableWords = ((length + pack - 1) >> packShift),
+                          bitmapWords = (length + Plan::kBitsPerWord - 1) / Plan::kBitsPerWord;
             ClearPackedChunk(table, presence, tableWords, bitmapWords);
             asc_syncthreads();
             AccumulatePackedChunk(s, input, table, presence, base, length, totalQ, topK, y, groupShift, packShift, pack,

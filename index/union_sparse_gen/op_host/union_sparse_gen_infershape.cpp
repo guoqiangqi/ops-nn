@@ -15,13 +15,11 @@
 
 using namespace ge;
 
+namespace Contract = UnionSparseGenContract;
+
 namespace ops {
 namespace {
 constexpr const char* kOpName = "UnionSparseGen";
-constexpr size_t kSparseIdx = 0;
-constexpr size_t kSparseCount = 1;
-constexpr size_t kCuSqlenQ = 2;
-constexpr size_t kCuSqlenKv = 3;
 
 graphStatus CheckInputShape(const gert::InferShapeContext* context, size_t index, size_t rank)
 {
@@ -36,20 +34,21 @@ graphStatus CheckInputShape(const gert::InferShapeContext* context, size_t index
 }
 } // namespace
 
-static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
+struct InferredGeometry {
+    int64_t heads = 0, groups = 0, capacity = 0;
+    int64_t blockX = 0, blockY = 0, unionSize = 0, maskType = 0;
+};
+
+static graphStatus CheckLengthGeometry(gert::InferShapeContext* context, int64_t& batch,
+                                       const gert::RuntimeAttrs*& attrs)
 {
-    OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    if (CheckInputShape(context, kSparseIdx, 3) != GRAPH_SUCCESS ||
-        CheckInputShape(context, kSparseCount, 2) != GRAPH_SUCCESS) {
-        return GRAPH_FAILED;
-    }
-    const auto* qShape = context->GetOptionalInputShape(kCuSqlenQ);
-    const auto* kvShape = context->GetOptionalInputShape(kCuSqlenKv);
-    const auto* usedQShape = context->GetOptionalInputShape(4);
-    const auto* usedKvShape = context->GetOptionalInputShape(5);
-    for (size_t i = 2; i < 6; ++i) {
+    const auto* qShape = context->GetOptionalInputShape(Contract::kCuQInput);
+    const auto* kvShape = context->GetOptionalInputShape(Contract::kCuKvInput);
+    const auto* usedQShape = context->GetOptionalInputShape(Contract::kUsedQInput);
+    const auto* usedKvShape = context->GetOptionalInputShape(Contract::kUsedKvInput);
+    for (size_t i = Contract::kFirstOptionalInput; i < Contract::kInputCount; ++i) {
         const auto* shape = context->GetOptionalInputShape(i);
-        if (shape != nullptr && shape->GetDimNum() != 1) {
+        if (shape != nullptr && shape->GetDimNum() != Contract::kLengthRank) {
             OP_LOGE_FOR_INVALID_SHAPE(kOpName, UnionSparseGenDfx::kInputNames[i], UnionSparseGenDfx::ShapeText(*shape),
                                       "rank-1 length tensor");
             return GRAPH_FAILED;
@@ -60,43 +59,49 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
                                                  "fixed Q requires seqUsedQ; KV requires cuSqlenKv or seqUsedKv");
         return GRAPH_FAILED;
     }
-    const gert::RuntimeAttrs* attrs = context->GetAttrs();
+    attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const auto* maxQ = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaxQ);
-    const auto* maxKv = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaxKv);
+    const auto* maxQ = attrs->GetAttrPointer<int64_t>(Contract::kMaxQ);
+    const auto* maxKv = attrs->GetAttrPointer<int64_t>(Contract::kMaxKv);
     OP_CHECK_NULL_WITH_CONTEXT(context, maxQ);
     OP_CHECK_NULL_WITH_CONTEXT(context, maxKv);
-    int64_t batch = 0;
-    if (!UnionSparseGenContract::LengthGeometry(context->GetInputShape(kSparseIdx)->GetDim(1),
-                                                qShape ? qShape->GetDim(0) : -1,
-                                                usedQShape ? usedQShape->GetDim(0) : -1, *maxQ, *maxKv, batch)) {
+    if (!Contract::LengthGeometry(context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kQueryAxis),
+                                  qShape ? qShape->GetDim(Contract::kLengthAxis) : -1,
+                                  usedQShape ? usedQShape->GetDim(Contract::kLengthAxis) : -1, *maxQ, *maxKv, batch)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,T",
                                                  "invalid prefix/fixed-slot batch geometry");
         return GRAPH_FAILED;
     }
-    for (size_t i = 2; i < 6; ++i) {
+    for (size_t i = Contract::kFirstOptionalInput; i < Contract::kInputCount; ++i) {
         const auto* shape = context->GetOptionalInputShape(i);
-        if (shape != nullptr && shape->GetDim(0) != batch + (i < 4 ? 1 : 0)) {
+        if (shape != nullptr &&
+            shape->GetDim(Contract::kLengthAxis) != batch + (i < Contract::kFirstUsedLengthInput ? 1 : 0)) {
             OP_LOGE_FOR_INVALID_SHAPE(kOpName, UnionSparseGenDfx::kInputNames[i], UnionSparseGenDfx::ShapeText(*shape),
                                       "matching batch length");
             return GRAPH_FAILED;
         }
     }
-    const int64_t* maskType = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaskType);
+    return GRAPH_SUCCESS;
+}
+
+static graphStatus ReadGeometryAttributes(gert::InferShapeContext* context, const gert::RuntimeAttrs* attrs,
+                                          int64_t batch, InferredGeometry& geometry)
+{
+    const int64_t* maskType = attrs->GetAttrPointer<int64_t>(Contract::kMaskType);
     OP_CHECK_NULL_WITH_CONTEXT(context, maskType);
-    if (!UnionSparseGenContract::SupportsMask(*maskType)) {
+    if (!Contract::SupportsMask(*maskType)) {
         OP_LOGE_FOR_INVALID_VALUE(kOpName, "maskType", std::to_string(*maskType), "0 (noncausal) or 1 (causal)");
         return GRAPH_FAILED;
     }
-    const auto* blockShape = attrs->GetListInt(UnionSparseGenContract::kBlockShape);
+    const auto* blockShape = attrs->GetListInt(Contract::kBlockShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, blockShape);
-    if (!UnionSparseGenContract::SupportsBlockShape(blockShape->GetData(), blockShape->GetSize())) {
+    if (!Contract::SupportsBlockShape(blockShape->GetData(), blockShape->GetSize())) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected two elements [1,128]");
         return GRAPH_FAILED;
     }
-    const int64_t* blockY = blockShape->GetData() + 1;
-    const int64_t* unionSize = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kUnionSize);
-    const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kNumGroups);
+    const int64_t* blockY = blockShape->GetData() + Contract::kBlockYAxis;
+    const int64_t* unionSize = attrs->GetAttrPointer<int64_t>(Contract::kUnionSize);
+    const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(Contract::kNumGroups);
     OP_CHECK_NULL_WITH_CONTEXT(context, blockY);
     OP_CHECK_NULL_WITH_CONTEXT(context, unionSize);
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
@@ -104,67 +109,102 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
         OP_LOGE_FOR_INVALID_VALUE(kOpName, "totalqUnionNum", std::to_string(*numGroups), "G>=0; B=0 requires G=0");
         return GRAPH_FAILED;
     }
-    const auto* logical = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaxLogical);
-    const auto* layout = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kLayout);
-    const auto* residual = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kResidual);
-    const auto* x = blockShape->GetData();
-    const auto* sorted = attrs->GetAttrPointer<bool>(UnionSparseGenContract::kSorted);
-    int64_t capacity = 0;
-    if (!logical || !layout || !residual || !x || !sorted ||
-        !UnionSparseGenContract::SupportsSpec(*x, *blockY, *unionSize, *maskType, *layout, *sorted, *residual) ||
-        !UnionSparseGenContract::Capacity(context->GetInputShape(kSparseIdx)->GetDim(2), *unionSize, *logical,
-                                          *residual, capacity) ||
-        capacity > std::numeric_limits<int64_t>::max() / *blockY) {
+    geometry.blockX = blockShape->GetData()[Contract::kBlockXAxis];
+    geometry.blockY = *blockY;
+    geometry.unionSize = *unionSize;
+    geometry.maskType = *maskType;
+    geometry.groups = *numGroups;
+    return GRAPH_SUCCESS;
+}
+
+static graphStatus CheckCapacityGeometry(gert::InferShapeContext* context, const gert::RuntimeAttrs* attrs,
+                                         InferredGeometry& geometry)
+{
+    const auto* logical = attrs->GetAttrPointer<int64_t>(Contract::kMaxLogical);
+    const auto* layout = attrs->GetAttrPointer<int64_t>(Contract::kLayout);
+    const auto* residual = attrs->GetAttrPointer<int64_t>(Contract::kResidual);
+    const auto* sorted = attrs->GetAttrPointer<bool>(Contract::kSorted);
+    int64_t& capacity = geometry.capacity;
+    if (!logical || !layout || !residual || !sorted ||
+        !Contract::SupportsSpec(geometry.blockX, geometry.blockY, geometry.unionSize, geometry.maskType, *layout,
+                                *sorted, *residual) ||
+        !Contract::Capacity(context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kSparseEntryAxis),
+                            geometry.unionSize, *logical, *residual, capacity) ||
+        capacity > std::numeric_limits<int64_t>::max() / geometry.blockY) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             kOpName, "length/layout/capacity contract",
             "layoutSparsePattern=" + (layout ? std::to_string(*layout) : "absent") +
                 ", residualBlockMode=" + (residual ? std::to_string(*residual) : "absent") + ", maxLogicalBlocks=" +
-                (logical ? std::to_string(*logical) : "absent") + ", W=" + std::to_string(*unionSize) +
-                ", K=" + std::to_string(context->GetInputShape(kSparseIdx)->GetDim(2)) +
+                (logical ? std::to_string(*logical) : "absent") + ", W=" + std::to_string(geometry.unionSize) + ", K=" +
+                std::to_string(context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kSparseEntryAxis)) +
                 ", capacity=" + std::to_string(capacity) +
                 "; expected X=1, Y=128, W=8, layout=4, sorted=true, residual=0, K>0, 1<=Lmax<=INT32_MAX, "
                 "U=min(W*(K+residual),Lmax)");
         return GRAPH_FAILED;
     }
 
-    const gert::Shape* sparseShape = context->GetInputShape(kSparseIdx);
-    const int64_t heads = sparseShape->GetDim(0);
-    if (!UnionSparseGenContract::InputFits(heads, sparseShape->GetDim(1), sparseShape->GetDim(2)) ||
-        !UnionSparseGenContract::OutputFits(heads, *numGroups, capacity, *blockY)) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-            kOpName, "geometry",
-            "sparseBlockIdx=" + UnionSparseGenDfx::ShapeText(*sparseShape) + ", G=" + std::to_string(*numGroups) +
-                ", U=" + std::to_string(capacity) + ", Y=" + std::to_string(*blockY) +
-                "; dimensions must be nonnegative and int32 byte extents must fit int64");
-        return GRAPH_FAILED;
-    }
-    gert::Shape* unionShape = context->GetOutputShape(0);
-    gert::Shape* countShape = context->GetOutputShape(1);
-    gert::Shape* maskShape = context->GetOutputShape(2);
+    return GRAPH_SUCCESS;
+}
+
+static graphStatus SetOutputGeometry(gert::InferShapeContext* context, const InferredGeometry& geometry)
+{
+    gert::Shape* unionShape = context->GetOutputShape(Contract::kUnionIdxOutput);
+    gert::Shape* countShape = context->GetOutputShape(Contract::kUnionCountOutput);
+    gert::Shape* maskShape = context->GetOutputShape(Contract::kExactMaskOutput);
     OP_CHECK_NULL_WITH_CONTEXT(context, unionShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, countShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, maskShape);
 
-    unionShape->SetDimNum(3);
-    unionShape->SetDim(0, heads);
-    unionShape->SetDim(1, *numGroups);
-    unionShape->SetDim(2, capacity);
-    countShape->SetDimNum(2);
-    countShape->SetDim(0, heads);
-    countShape->SetDim(1, *numGroups);
-    maskShape->SetDimNum(3);
-    maskShape->SetDim(0, heads);
-    maskShape->SetDim(1, *numGroups);
-    maskShape->SetDim(2, capacity * *blockY);
+    unionShape->SetDimNum(Contract::kUnionIdxRank);
+    unionShape->SetDim(Contract::kHeadAxis, geometry.heads);
+    unionShape->SetDim(Contract::kGroupAxis, geometry.groups);
+    unionShape->SetDim(Contract::kUnionEntryAxis, geometry.capacity);
+    countShape->SetDimNum(Contract::kUnionCountRank);
+    countShape->SetDim(Contract::kHeadAxis, geometry.heads);
+    countShape->SetDim(Contract::kGroupAxis, geometry.groups);
+    maskShape->SetDimNum(Contract::kExactMaskRank);
+    maskShape->SetDim(Contract::kHeadAxis, geometry.heads);
+    maskShape->SetDim(Contract::kGroupAxis, geometry.groups);
+    maskShape->SetDim(Contract::kMaskTokenAxis, geometry.capacity * geometry.blockY);
     return GRAPH_SUCCESS;
+}
+
+static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    if (CheckInputShape(context, Contract::kSparseIdxInput, Contract::kSparseIdxRank) != GRAPH_SUCCESS ||
+        CheckInputShape(context, Contract::kSparseCountInput, Contract::kSparseCountRank) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+    const gert::RuntimeAttrs* attrs = nullptr;
+    int64_t batch = 0;
+    InferredGeometry geometry;
+    if (CheckLengthGeometry(context, batch, attrs) != GRAPH_SUCCESS ||
+        ReadGeometryAttributes(context, attrs, batch, geometry) != GRAPH_SUCCESS ||
+        CheckCapacityGeometry(context, attrs, geometry) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+    const gert::Shape* sparseShape = context->GetInputShape(Contract::kSparseIdxInput);
+    geometry.heads = sparseShape->GetDim(Contract::kHeadAxis);
+    if (!Contract::InputFits(geometry.heads, sparseShape->GetDim(Contract::kQueryAxis),
+                             sparseShape->GetDim(Contract::kSparseEntryAxis)) ||
+        !Contract::OutputFits(geometry.heads, geometry.groups, geometry.capacity, geometry.blockY)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            kOpName, "geometry",
+            "sparseBlockIdx=" + UnionSparseGenDfx::ShapeText(*sparseShape) + ", G=" + std::to_string(geometry.groups) +
+                ", U=" + std::to_string(geometry.capacity) + ", Y=" + std::to_string(geometry.blockY) +
+                "; dimensions must be nonnegative and int32 byte extents must fit int64");
+        return GRAPH_FAILED;
+    }
+    return SetOutputGeometry(context, geometry);
 }
 
 static graphStatus InferDataTypeUnionSparseGen(gert::InferDataTypeContext* context)
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    context->SetOutputDataType(0, DT_INT32);
-    context->SetOutputDataType(1, DT_INT32);
-    context->SetOutputDataType(2, DT_INT32);
+    context->SetOutputDataType(Contract::kUnionIdxOutput, DT_INT32);
+    context->SetOutputDataType(Contract::kUnionCountOutput, DT_INT32);
+    context->SetOutputDataType(Contract::kExactMaskOutput, DT_INT32);
     return GRAPH_SUCCESS;
 }
 

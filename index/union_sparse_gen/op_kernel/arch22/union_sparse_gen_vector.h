@@ -26,7 +26,8 @@ static constexpr int32_t kVectorScratchBytes = UnionSparseGenA2Plan::VectorScrat
 static constexpr uint32_t kVectorKey = 0x7effffffU;
 // Keep every encoded ID in the positive normal FP32 range. The integer
 // merge remains valid beyond this limit; FP32 sort/filter does not.
-static constexpr int64_t kVectorMaxLogicalBlocks = int64_t(kVectorKey) - 0x00800000U + 1;
+static constexpr uint32_t kFp32MinNormalBits = 0x00800000U;
+static constexpr int64_t kVectorMaxLogicalBlocks = int64_t(kVectorKey) - kFp32MinNormalBits + 1;
 
 __aicore__ inline bool CanVectorResident()
 {
@@ -558,10 +559,11 @@ __aicore__ inline void VectorResident()
 __aicore__ inline int32_t VectorLeafSize()
 {
     int32_t leaf = window_ < kVectorLanes ? window_ : kVectorLanes;
-    const int32_t levels = Width() <= Plan::kNarrowCascadeMaxWidth ? 3 : Plan::kMergeFanIn;
+    const int32_t levels = Width() <= Plan::kNarrowCascadeMaxWidth ? Plan::kNarrowCascadeLevels :
+                                                                     Plan::kWideCascadeLevels;
     while (leaf >= Plan::kSort32Elements &&
            Width() * leaf * (Plan::kPairWords * Plan::kWordBytes) * levels + kVectorScratchBytes > algorithmBytes_) {
-        leaf /= 2;
+        leaf /= Plan::kBudgetShrinkFactor;
     }
     return leaf >= Plan::kSort32Elements ? leaf : 0;
 }
@@ -657,7 +659,7 @@ __aicore__ inline void MergeVectorStreams(int32_t node, int32_t first, int32_t c
 __aicore__ inline void VectorStream()
 {
     streamLeaf_ = VectorLeafSize();
-    const int32_t words = int32_t(Width()) * streamLeaf_ * 2 *
+    const int32_t words = int32_t(Width()) * streamLeaf_ * Plan::kPairWords *
                           (Width() <= Plan::kNarrowCascadeMaxWidth ? Plan::kNarrowCascadeLevels :
                                                                      Plan::kWideCascadeLevels);
     stream_ = algorithmBuf_.Get<uint32_t>();

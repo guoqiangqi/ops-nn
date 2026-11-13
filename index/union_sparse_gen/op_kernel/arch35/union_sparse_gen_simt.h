@@ -18,8 +18,9 @@
 
 namespace UnionSparseGenNs {
 using namespace AscendC;
+namespace Plan = UnionSparseGenA5Plan;
 
-constexpr int32_t kThreadNum = 512;
+constexpr int32_t kThreadNum = Plan::kThreadNum;
 
 template <typename OffsetT>
 __simt_callee__ __aicore__ inline uint32_t BuildCausalQueryMask(int32_t block, int32_t lane, OffsetT kvLen,
@@ -38,9 +39,10 @@ __simt_callee__ __aicore__ inline uint32_t BuildCausalQueryMask(int32_t block, i
     if (firstSlot >= rows) {
         return 0U;
     }
-    const uint32_t rowMask = rows == 32 ? 0xFFFFFFFFU :
-                                          ((static_cast<uint32_t>(1) << static_cast<uint32_t>(rows)) - 1U);
-    return rowMask & (0xFFFFFFFFU << static_cast<uint32_t>(firstSlot));
+    const uint32_t rowMask = rows == Plan::kBitsPerWord ?
+                                 Plan::kAllQueryBits :
+                                 ((static_cast<uint32_t>(1) << static_cast<uint32_t>(rows)) - 1U);
+    return rowMask & (Plan::kAllQueryBits << static_cast<uint32_t>(firstSlot));
 }
 
 template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth, int32_t BlockY, bool Causal>
@@ -56,14 +58,14 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
     // One lane maps to one query row. A warp is split into 1, 2, or 4
     // independent 32-, 16-, or 8-lane merge subgroups.
     constexpr int32_t kInactiveBlock = 0x7FFFFFFF;
-    constexpr int32_t kGroupsPerWarp = 32 / GroupWidth;
+    constexpr int32_t kGroupsPerWarp = Plan::kWarpLanes / GroupWidth;
     const OffsetT tid = static_cast<OffsetT>(threadIdx.x);
-    const int32_t lane = static_cast<int32_t>(tid & 31);
-    const OffsetT warp = tid >> 5;
+    const int32_t lane = static_cast<int32_t>(tid & Plan::kWarpLaneMask);
+    const OffsetT warp = tid >> Plan::kWarpShift;
     const int32_t subgroup = lane / GroupWidth;
     const int32_t subgroupLane = lane - subgroup * GroupWidth;
     const OffsetT subgroupId = warp * kGroupsPerWarp + static_cast<OffsetT>(subgroup);
-    const OffsetT subgroupStride = static_cast<OffsetT>((ThreadNum / 32) * kGroupsPerWarp);
+    const OffsetT subgroupStride = static_cast<OffsetT>((ThreadNum / Plan::kWarpLanes) * kGroupsPerWarp);
     __gm__ uint32_t* exactMaskWords = reinterpret_cast<__gm__ uint32_t*>(exactMask);
 
     for (OffsetT workId = workStart + subgroupId; workId < workStart + workCount; workId += subgroupStride) {
@@ -142,18 +144,18 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
             current = next;
 
             int32_t block = current;
-            int32_t other = asc_shfl_xor(block, 1, GroupWidth);
+            int32_t other = asc_shfl_xor(block, Plan::kPairShuffleDistance, GroupWidth);
             block = other < block ? other : block;
-            other = asc_shfl_xor(block, 2, GroupWidth);
+            other = asc_shfl_xor(block, Plan::kQuadShuffleDistance, GroupWidth);
             block = other < block ? other : block;
-            other = asc_shfl_xor(block, 4, GroupWidth);
+            other = asc_shfl_xor(block, Plan::kOctetShuffleDistance, GroupWidth);
             block = other < block ? other : block;
-            if constexpr (GroupWidth >= 16) {
-                other = asc_shfl_xor(block, 8, GroupWidth);
+            if constexpr (GroupWidth >= Plan::kHalfWarpLanes) {
+                other = asc_shfl_xor(block, Plan::kHalfWarpShuffleDistance, GroupWidth);
                 block = other < block ? other : block;
             }
-            if constexpr (GroupWidth == 32) {
-                other = asc_shfl_xor(block, 16, GroupWidth);
+            if constexpr (GroupWidth == Plan::kWarpLanes) {
+                other = asc_shfl_xor(block, Plan::kFullWarpShuffleDistance, GroupWidth);
                 block = other < block ? other : block;
             }
             if (block == kInactiveBlock) {
@@ -161,7 +163,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
             }
             const uint32_t warpBallot = asc_ballot(current == block);
             uint32_t blockMask = 0U;
-            if constexpr (GroupWidth == 32) {
+            if constexpr (GroupWidth == Plan::kWarpLanes) {
                 blockMask = warpBallot;
             } else {
                 blockMask = (warpBallot >> static_cast<uint32_t>(subgroup * GroupWidth)) &
@@ -175,7 +177,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
                 if (first + blockY <= kvLen) {
                     const uint4 fill = make_uint4(blockMask, blockMask, blockMask, blockMask);
                     auto* output = reinterpret_cast<__gm__ uint4*>(exactMaskWords + maskBase + rank * blockY);
-                    for (int32_t vector = subgroupLane; vector < BlockY / 4; vector += GroupWidth) {
+                    for (int32_t vector = subgroupLane; vector < BlockY / Plan::kVectorWords; vector += GroupWidth) {
                         output[vector] = fill;
                     }
                 } else {
@@ -183,13 +185,13 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
                         exactMaskWords[maskBase + rank * blockY + token] = first + token < kvLen ? blockMask : 0U;
                     }
                 }
-            } else if constexpr (BlockY <= 8) {
+            } else if constexpr (BlockY <= Plan::kNarrowBlockY) {
                 if (subgroupLane < BlockY) {
                     const uint32_t causalMask = BuildCausalQueryMask(block, subgroupLane, kvLen, qLen, qLocalStart,
                                                                      rows, BlockY);
                     exactMaskWords[maskBase + rank * blockY + subgroupLane] = blockMask & causalMask;
                 }
-            } else if constexpr (BlockY == 16) {
+            } else if constexpr (BlockY == Plan::kMediumBlockY) {
                 // A block-wide branch costs more than the short scalar writer here.
                 for (int32_t token = subgroupLane; token < BlockY; token += GroupWidth) {
                     const uint32_t causalMask = BuildCausalQueryMask(block, token, kvLen, qLen, qLocalStart, rows,
@@ -206,7 +208,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
                     const uint32_t value = allAllowed ? blockMask : 0U;
                     const uint4 fill = make_uint4(value, value, value, value);
                     auto* blockOutput = reinterpret_cast<__gm__ uint4*>(exactMaskWords + maskBase + rank * blockY);
-                    for (int32_t vector = subgroupLane; vector < BlockY / 4; vector += GroupWidth) {
+                    for (int32_t vector = subgroupLane; vector < BlockY / Plan::kVectorWords; vector += GroupWidth) {
                         blockOutput[vector] = fill;
                     }
                 } else {
@@ -236,7 +238,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
         }
         const OffsetT tailMaskElements = tailRanks * blockY;
         const OffsetT activeMaskElements = rank * blockY;
-        const OffsetT tailMaskVectors = tailMaskElements >> 2;
+        const OffsetT tailMaskVectors = tailMaskElements >> Plan::kVectorShift;
         __gm__ uint4* tailMask = reinterpret_cast<__gm__ uint4*>(exactMaskWords + maskBase + activeMaskElements);
         const uint4 zero = make_uint4(0U, 0U, 0U, 0U);
         for (OffsetT i = subgroupLane; i < tailMaskVectors; i += GroupWidth) {
@@ -294,7 +296,8 @@ public:
                 LaunchMembership<int64_t>(start, count);
             }
         } else {
-            static_assert(OrderedWidth == 8 || OrderedWidth == 16 || OrderedWidth == 32);
+            static_assert(OrderedWidth == Plan::kMinGroupWidth || OrderedWidth == Plan::kHalfWarpLanes ||
+                          OrderedWidth == Plan::kWarpLanes);
             LaunchWarpMergeWidth<OrderedWidth>(start, count);
         }
         PipeBarrier<PIPE_ALL>();
@@ -315,12 +318,13 @@ private:
                                                  __ubuf__ UnionSparseGenA5GroupState* state)
     {
         const uint32_t n = uint32_t(plan_->radixCapacity);
-        auto keys = scratch, bits = scratch[n], sortedKeys = scratch[2 * n], sortedBits = scratch[3 * n];
+        auto keys = scratch, bits = scratch[Plan::kInputMemberPlane * n],
+             sortedKeys = scratch[Plan::kSortedKeyPlane * n], sortedBits = scratch[Plan::kSortedMemberPlane * n];
         keys.SetSize(n);
         bits.SetSize(n);
         sortedKeys.SetSize(n);
         sortedBits.SetSize(n);
-        auto temporary = extendedScratchBuffer_.Get<uint8_t>()[n * 16];
+        auto temporary = extendedScratchBuffer_.Get<uint8_t>()[n * Plan::kRadixRecordBytes];
         temporary.SetSize(uint32_t(plan_->radixTmpBytes));
         for (int64_t work = start; work < start + count; ++work) {
             asc_vf_call<PrepareRadixMembership<OffsetT, Causal>>(
@@ -354,8 +358,8 @@ private:
     __aicore__ inline void LaunchPackedMembership(int64_t start, int64_t count, LocalTensor<uint32_t> scratch,
                                                   __ubuf__ UnionSparseGenA5GroupState* state)
     {
-        const int64_t tableWords = plan_->tableBlockCapacity * tiling_->unionSize / 32;
-        const int64_t bitmapWords = plan_->tableBlockCapacity / 32;
+        const int64_t tableWords = plan_->tableBlockCapacity * tiling_->unionSize / Plan::kBitsPerWord;
+        const int64_t bitmapWords = plan_->tableBlockCapacity / Plan::kBitsPerWord;
         auto* table = reinterpret_cast<__ubuf__ uint32_t*>(scratch.GetPhyAddr());
         auto* presence = table + tableWords;
         auto* keys = presence + bitmapWords;
@@ -400,14 +404,14 @@ private:
     template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth>
     __aicore__ inline void LaunchWarpMergeTyped(int64_t start, int64_t count)
     {
-        if (tiling_->blockY == 4) {
-            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, 4>(start, count);
-        } else if (tiling_->blockY == 8) {
-            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, 8>(start, count);
-        } else if (tiling_->blockY == 16) {
-            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, 16>(start, count);
+        if (tiling_->blockY == Plan::kGatherBlockY) {
+            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, Plan::kGatherBlockY>(start, count);
+        } else if (tiling_->blockY == Plan::kNarrowBlockY) {
+            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, Plan::kNarrowBlockY>(start, count);
+        } else if (tiling_->blockY == Plan::kMediumBlockY) {
+            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, Plan::kMediumBlockY>(start, count);
         } else {
-            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, 128>(start, count);
+            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, Plan::kWideBlockY>(start, count);
         }
     }
 

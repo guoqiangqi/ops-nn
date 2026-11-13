@@ -12,6 +12,19 @@
 
 #include <cstdint>
 
+// Physical storage units shared by host budgeting and both device backends.
+namespace UnionSparseGenUnits {
+constexpr int32_t kBitsPerByte = 8;
+constexpr int32_t kWordBytes = sizeof(uint32_t), kHalfwordBytes = sizeof(uint16_t);
+constexpr int32_t kPrefixBytes = sizeof(int64_t);
+constexpr int32_t kBitsPerWord = kWordBytes * kBitsPerByte;
+constexpr int32_t kBitsPerHalfword = kHalfwordBytes * kBitsPerByte;
+constexpr int32_t kHalfwordsPerWord = kWordBytes / kHalfwordBytes;
+constexpr int32_t kDmaBlockBytes = 32;
+constexpr int32_t kDmaWords = kDmaBlockBytes / kWordBytes;
+constexpr int32_t kKiB = 1024;
+} // namespace UnionSparseGenUnits
+
 // A cached window has 128 requests and 129 prefix elements. INT64 DMA pads
 // that prefix to 132 elements; INT32 used lengths need exactly 128 elements.
 constexpr int64_t kUnionSparseGenMetaWindow = 128;

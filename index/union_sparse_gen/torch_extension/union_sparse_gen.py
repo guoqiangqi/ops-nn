@@ -12,12 +12,24 @@ from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 
+_SUPPORTED_BLOCK_SHAPE = (1, 128)
+_SUPPORTED_UNION_SIZE = 8
+_SUPPORTED_LAYOUT = 4
+_EXPLICIT_BLOCK_MODE = 0
+_SPARSE_IDX_RANK = 3
+_COUNT_RANK = 2
+_SPARSE_ENTRY_AXIS = 2
+_INT32_BYTES = 4
+_INT32_MAX = torch.iinfo(torch.int32).max
+_INT64_MAX = torch.iinfo(torch.int64).max
+
+
 def _capacity(k, width, logical, residual):
     torch._check(
-        width == 8
-        and residual == 0
-        and 0 < k <= 9223372036854775807 // width - residual
-        and 0 < logical <= 2147483647,
+        width == _SUPPORTED_UNION_SIZE
+        and residual == _EXPLICIT_BLOCK_MODE
+        and 0 < k <= _INT64_MAX // width - residual
+        and 0 < logical <= _INT32_MAX,
         lambda: "invalid width, residual mode, input capacity, or logical block bound",
     )
     return min(width * (k + residual), logical)
@@ -62,15 +74,15 @@ class UnionSparseGenOpBuilder(OpBuilder):
         ):
             torch._check(
                 isinstance(block_shape, (list, tuple))
-                and tuple(block_shape) == (1, 128)
-                and union_size == 8
+                and tuple(block_shape) == _SUPPORTED_BLOCK_SHAPE
+                and union_size == _SUPPORTED_UNION_SIZE
                 and mask_type in (0, 1)
                 and is_input_idx_sorted
-                and residual_block_mode == 0,
+                and residual_block_mode == _EXPLICIT_BLOCK_MODE,
                 lambda: "unsupported block/mask_type attributes",
             )
             torch._check(
-                layout_sparse_pattern == 4,
+                layout_sparse_pattern == _SUPPORTED_LAYOUT,
                 lambda: "unsupported layout",
             )
             torch._check(
@@ -78,16 +90,16 @@ class UnionSparseGenOpBuilder(OpBuilder):
                 lambda: "KV lengths required",
             )
             torch._check(
-                sparse_block_idx.dim() == 3 and totalq_union_num >= 0,
+                sparse_block_idx.dim() == _SPARSE_IDX_RANK and totalq_union_num >= 0,
                 lambda: "invalid input/groups",
             )
             torch._check(
-                sparse_block_idx.numel() <= 9223372036854775807 // 4,
+                sparse_block_idx.numel() <= _INT64_MAX // _INT32_BYTES,
                 lambda: "input byte size overflow",
             )
             torch._check(
                 sparse_block_idx.shape[0] > 0
-                and sparse_block_count.shape == sparse_block_idx.shape[:2]
+                and sparse_block_count.shape == sparse_block_idx.shape[:_COUNT_RANK]
                 and sparse_block_idx.dtype == torch.int32
                 and sparse_block_count.dtype == torch.int32,
                 lambda: "sparse tensors must be int32 [H,T,K] and [H,T], with H > 0",
@@ -98,7 +110,7 @@ class UnionSparseGenOpBuilder(OpBuilder):
             )
             if cu_sqlen_q is None:
                 torch._check(
-                    0 < max_q_seqlen <= 2147483647,
+                    0 < max_q_seqlen <= _INT32_MAX,
                     lambda: "fixed Q requires positive max_q_seqlen",
                 )
                 torch._check(
@@ -140,14 +152,14 @@ class UnionSparseGenOpBuilder(OpBuilder):
                 batch != 0 or totalq_union_num == 0, lambda: "B=0 requires G=0"
             )
             capacity = _capacity(
-                sparse_block_idx.shape[2],
+                sparse_block_idx.shape[_SPARSE_ENTRY_AXIS],
                 union_size,
                 max_logical_blocks,
                 residual_block_mode,
             )
             torch._check(
                 sparse_block_idx.shape[0] * totalq_union_num * capacity * block_shape[1]
-                <= 9223372036854775807 // 4,
+                <= _INT64_MAX // _INT32_BYTES,
                 lambda: "output byte size overflow",
             )
             options = dict(dtype=torch.int32, device="meta")
@@ -198,12 +210,12 @@ def union_sparse_gen_launch(
     )
     torch._check(
         isinstance(block_shape, (list, tuple))
-        and tuple(block_shape) == (1, 128)
-        and union_size == 8
+        and tuple(block_shape) == _SUPPORTED_BLOCK_SHAPE
+        and union_size == _SUPPORTED_UNION_SIZE
         and mask_type in (0, 1)
-        and layout_sparse_pattern == 4
+        and layout_sparse_pattern == _SUPPORTED_LAYOUT
         and is_input_idx_sorted
-        and residual_block_mode == 0,
+        and residual_block_mode == _EXPLICIT_BLOCK_MODE,
         lambda: "supported spec: block_shape=[1,128]/W8/mask0/1/layout4/sorted=true/residual0",
     )
     return union_sparse_gen_builder.load().union_sparse_gen_launch(
@@ -241,11 +253,7 @@ def _cpu_lengths(name: str, tensor: torch.Tensor) -> list[int]:
         all(
             0
             <= value
-            <= (
-                9223372036854775807
-                if name in ("cu_sqlen_q", "cu_sqlen_kv")
-                else 2147483647
-            )
+            <= (_INT64_MAX if name in ("cu_sqlen_q", "cu_sqlen_kv") else _INT32_MAX)
             for value in values
         ),
         lambda: f"{name} values must fit nonnegative {'int64' if name.startswith('cu_') else 'int32'}",
@@ -259,7 +267,7 @@ def _cpu_geometry_lengths(total_q, cu_q, cu_kv, used_q, used_kv, max_q=-1, max_k
     if cu_q is None:
         if used_q is None:
             torch._check(False, lambda: "fixed Q slots require seq_used_q")
-        if not 0 < max_q <= 2147483647:
+        if not 0 < max_q <= _INT32_MAX:
             torch._check(False, lambda: "fixed Q slots require positive max_q_seqlen")
         q_lens = _cpu_lengths("seq_used_q", used_q)
         batch = len(q_lens)
@@ -338,26 +346,27 @@ def union_sparse_gen(
         lambda: "sparse_block_idx and sparse_block_count must be int32",
     )
     torch._check(
-        sparse_block_idx.dim() == 3, lambda: "sparse_block_idx must be [H,T,K]"
+        sparse_block_idx.dim() == _SPARSE_IDX_RANK,
+        lambda: "sparse_block_idx must be [H,T,K]",
     )
     torch._check(
-        sparse_block_idx.numel() <= 9223372036854775807 // 4,
+        sparse_block_idx.numel() <= _INT64_MAX // _INT32_BYTES,
         lambda: "input byte size overflow",
     )
     torch._check(
-        sparse_block_count.shape == sparse_block_idx.shape[:2],
+        sparse_block_count.shape == sparse_block_idx.shape[:_COUNT_RANK],
         lambda: "sparse_block_count must be [H,T]",
     )
     # Validate scalar attributes together: separate symbolic checks add measurable
     # eager-call overhead for short kernels. Fake/host validation stays independent.
     torch._check(
         isinstance(block_shape, (list, tuple))
-        and tuple(block_shape) == (1, 128)
-        and union_size == 8
+        and tuple(block_shape) == _SUPPORTED_BLOCK_SHAPE
+        and union_size == _SUPPORTED_UNION_SIZE
         and mask_type in (0, 1)
         and is_input_idx_sorted
-        and layout_sparse_pattern == 4
-        and residual_block_mode == 0,
+        and layout_sparse_pattern == _SUPPORTED_LAYOUT
+        and residual_block_mode == _EXPLICIT_BLOCK_MODE,
         lambda: (
             f"unsupported attributes: block_shape={block_shape}, union_size={union_size}, "
             f"mask_type={mask_type}, layout_sparse_pattern={layout_sparse_pattern}, "
@@ -382,11 +391,14 @@ def union_sparse_gen(
         ),
     )
     capacity = _capacity(
-        sparse_block_idx.shape[2], union_size, max_logical_blocks, residual_block_mode
+        sparse_block_idx.shape[_SPARSE_ENTRY_AXIS],
+        union_size,
+        max_logical_blocks,
+        residual_block_mode,
     )
     torch._check(
         sparse_block_idx.shape[0] * num_groups * capacity * block_shape[1]
-        <= 9223372036854775807 // 4,
+        <= _INT64_MAX // _INT32_BYTES,
         lambda: "output byte size overflow",
     )
 
