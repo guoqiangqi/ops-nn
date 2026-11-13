@@ -57,10 +57,17 @@ def cpu_reference(x_bf16: torch.Tensor, group_index, beta, linear_beta, high_pre
     valid_rows = min(int(sum(group_index)), total_rows)
 
     x = x_bf16.to(torch.float32)
-    gate = x[:, :epr]
-    up = x[:, epr:]
-    gate_branch = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
-    up_branch = linear_beta * torch.tanh(up / linear_beta)
+    # activate_left=False (op default): gate = SECOND half, up = FIRST half.
+    gate = x[:, epr:]
+    up = x[:, :epr]
+    # exp-composed chains mirror the kernel instruction sequence; torch.tanh /
+    # torch.sigmoid builtins differ numerically and flip bf16 round boundaries.
+    gate_branch = (
+        beta
+        * (2.0 / (1.0 + torch.exp(-2.0 * gate / beta)) - 1.0)
+        * (1.0 / (1.0 + torch.exp(-gate)))
+    )
+    up_branch = linear_beta * (2.0 / (1.0 + torch.exp(-2.0 * up / linear_beta)) - 1.0)
     if not high_precision:
         gate_branch = bf16_roundtrip(gate_branch)
         up_branch = bf16_roundtrip(up_branch)
@@ -123,7 +130,13 @@ def run_case(name, total_rows, epr, group_index, beta, linear_beta, high_precisi
     tokens = torch.tensor(group_index, dtype=torch.int64).npu()
 
     y, y_scale = situ_glu_group_quant(
-        x, tokens, beta=beta, linear_beta=linear_beta, high_precision=high_precision
+        x,
+        tokens,
+        beta=beta,
+        linear_beta=linear_beta,
+        high_precision=high_precision,
+        activate_left=False,
+        group_list_type=1,
     )
     torch.npu.synchronize()
 
@@ -175,10 +188,25 @@ def run_negative():
     x = torch.randn(4, 256, dtype=torch.float16).npu()
     tokens = torch.tensor([2, 2], dtype=torch.int64).npu()
     cases = [
-        ("beta=0", lambda: situ_glu_group_quant(x, tokens, beta=0.0, linear_beta=2.0)),
+        (
+            "group_list_type=0 (cumsum reserved)",
+            lambda: situ_glu_group_quant(x, tokens, group_list_type=0),
+        ),
+        (
+            "group_list_type=2 (invalid)",
+            lambda: situ_glu_group_quant(x, tokens, group_list_type=2),
+        ),
+        (
+            "beta=0",
+            lambda: situ_glu_group_quant(
+                x, tokens, group_list_type=1, beta=0.0, linear_beta=2.0
+            ),
+        ),
         (
             "linear_beta=0",
-            lambda: situ_glu_group_quant(x, tokens, beta=1.0, linear_beta=0.0),
+            lambda: situ_glu_group_quant(
+                x, tokens, group_list_type=1, beta=1.0, linear_beta=0.0
+            ),
         ),
         (
             "odd last dim",
@@ -192,16 +220,26 @@ def run_negative():
                 torch.randn(4, 256, dtype=torch.float32).npu(), tokens
             ),
         ),
-        ("axis=0", lambda: situ_glu_group_quant(x, tokens, axis=0)),
-        ("quant_mode=1", lambda: situ_glu_group_quant(x, tokens, quant_mode=1)),
-        ("dst_type=40", lambda: situ_glu_group_quant(x, tokens, dst_type=40)),
+        ("axis=0", lambda: situ_glu_group_quant(x, tokens, group_list_type=1, axis=0)),
+        (
+            "quant_mode=1",
+            lambda: situ_glu_group_quant(x, tokens, group_list_type=1, quant_mode=1),
+        ),
+        (
+            "dst_type=40",
+            lambda: situ_glu_group_quant(x, tokens, group_list_type=1, dst_type=40),
+        ),
         (
             "dst_type_max=-1",
-            lambda: situ_glu_group_quant(x, tokens, dst_type_max=-1.0),
+            lambda: situ_glu_group_quant(
+                x, tokens, group_list_type=1, dst_type_max=-1.0
+            ),
         ),
         (
             "round_mode=floor",
-            lambda: situ_glu_group_quant(x, tokens, round_mode="floor"),
+            lambda: situ_glu_group_quant(
+                x, tokens, group_list_type=1, round_mode="floor"
+            ),
         ),
     ]
     for name, fn in cases:
@@ -237,7 +275,7 @@ if __name__ == "__main__":
         "T5: 3 experts uneven, EPR=128, hp=True", 16, 128, [3, 5, 8], 1.0, 0.8, True
     )
     rc += run_case(
-        "T6: EPR=3072 (recipes chunk boundary), fp16", 4, 3072, [4], 1.0, 2.0, False
+        "T6: EPR=3072 (recipes chunk boundary)", 4, 3072, [4], 1.0, 2.0, False
     )
     rc += run_negative()
     print(

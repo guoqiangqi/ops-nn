@@ -89,8 +89,8 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_bf16_basic)
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
-        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_HIGH_PERFORMANCE, TPL_ACTIVATE_NOT_LEFT>(
-            x, groupIndex, weight, y, y_scale, workspace, tiling);
+        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_HIGH_PERFORMANCE, TPL_ACTIVATE_NOT_LEFT,
+                               TPL_GROUP_LIST_COUNT>(x, groupIndex, weight, y, y_scale, workspace, tiling);
     };
 
     uint32_t blockDim = 24;
@@ -145,8 +145,8 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_padding_rows)
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
-        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_HIGH_PRECISION, TPL_ACTIVATE_NOT_LEFT>(
-            x, groupIndex, weight, y, y_scale, workspace, tiling);
+        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_HIGH_PRECISION, TPL_ACTIVATE_NOT_LEFT,
+                               TPL_GROUP_LIST_COUNT>(x, groupIndex, weight, y, y_scale, workspace, tiling);
     };
 
     uint32_t blockDim = 24;
@@ -194,8 +194,8 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_epr_3072)
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
-        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_HIGH_PERFORMANCE, TPL_ACTIVATE_NOT_LEFT>(
-            x, groupIndex, weight, y, y_scale, workspace, tiling);
+        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_HIGH_PERFORMANCE, TPL_ACTIVATE_NOT_LEFT,
+                               TPL_GROUP_LIST_COUNT>(x, groupIndex, weight, y, y_scale, workspace, tiling);
     };
 
     uint32_t blockDim = 24;

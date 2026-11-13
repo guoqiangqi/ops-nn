@@ -107,6 +107,11 @@
           "name": "round_mode",
           "dtype": "string",
           "value": null
+        },
+        {
+          "name": "group_list_type",
+          "dtype": "int",
+          "value": null
         }
       ]
     },
@@ -215,6 +220,11 @@
         {
           "name": "round_mode",
           "dtype": "string",
+          "value": null
+        },
+        {
+          "name": "group_list_type",
+          "dtype": "int",
           "value": null
         }
       ]

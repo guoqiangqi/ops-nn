@@ -69,6 +69,9 @@ struct SituGluGroupQuantAttrParam {
     int64_t dstType{36};
     float dstTypeMax{0.0f};
     std::string roundMode{"rint"};
+    // group_list_type: 0=cumsum (reserved), 1=count (only supported). Default 0,
+    // so a missing attr is rejected together with an explicit 0.
+    int64_t groupListType{0};
 };
 
 // ==================== Tiling Class ====================

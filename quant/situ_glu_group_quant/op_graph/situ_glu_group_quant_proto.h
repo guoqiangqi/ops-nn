@@ -59,6 +59,10 @@ namespace ge {
  * Defaults to 0.
  * @li round_mode: An optional string. Rounding mode: rint/round/floor. Currently only
  * supports "rint". Defaults to "rint".
+ * @li group_list_type: An optional int. Semantics of group_index: 0 = cumsum mode
+ * (each element is a group end offset; RESERVED and rejected until implemented),
+ * 1 = count mode (each element is a per-group row count; current semantics).
+ * Defaults to 0, so callers must explicitly pass 1 today.
  *
  * @par Outputs:
  * @li y: Quantized output, dtype float8_e4m3fn. Shape is x.shape[:-1] + [EPR].
@@ -91,6 +95,7 @@ REG_OP(SituGluGroupQuant)
     .ATTR(dst_type, Int, DT_FLOAT8_E4M3FN)
     .ATTR(dst_type_max, Float, 0.0f)
     .ATTR(round_mode, String, "rint")
+    .ATTR(group_list_type, Int, 0)
     .OP_END_FACTORY_REG(SituGluGroupQuant)
 
 } // namespace ge

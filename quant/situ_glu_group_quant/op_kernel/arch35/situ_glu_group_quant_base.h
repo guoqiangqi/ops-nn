@@ -143,7 +143,7 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
 // ---------------------------------------------------------------------------
 // Fused kernel class.
 // ---------------------------------------------------------------------------
-template <typename T, bool hasGroupIndex, bool hasWeight, bool kHighPrecision, bool kActivateLeft>
+template <typename T, bool hasGroupIndex, bool hasWeight, bool kHighPrecision, bool kActivateLeft, bool kGroupListCount>
 class SituGluGroupQuantKernel {
     using U = fp8_e4m3fn_t;
 
@@ -196,7 +196,13 @@ public:
         // present -> recipes grouped semantics (sum + clamp, padding skipped).
         int64_t validRows = totalRows;
         if constexpr (hasGroupIndex) {
-            validRows = LoadValidRows(totalRows);
+            if constexpr (kGroupListCount) {
+                validRows = LoadValidRows(totalRows);
+            } else {
+                // cumsum mode (group_list_type=0) is reserved: the host tiling
+                // rejects it, so this instance is unreachable; process nothing.
+                validRows = 0;
+            }
         }
         const int64_t block = GetBlockIdx();
         const int64_t blockCount = GetBlockNum();
