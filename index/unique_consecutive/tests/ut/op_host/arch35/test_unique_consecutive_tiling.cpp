@@ -319,5 +319,6 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_003)
     ASSERT_EQ(tiling_key, 11);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 1);
+    ASSERT_EQ(*reinterpret_cast<const size_t*>(ws_size->GetData()), 0U);
     // dlog_setlevel((0, 3, 0));
 }
