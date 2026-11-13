@@ -117,6 +117,9 @@ class LpNormReduceV2 {
     static constexpr int64_t VEC_LOAD_MARGIN_BYTES = 256;
     // ws 队列/累计器槽位下界（8 fp32 元素 = 32B，PT-10 PT10_SCALAR_SLOT_ELEMS 同款）
     static constexpr int64_t WS_SLOT_MIN_ELEMS = 8;
+    // 二分累加路数（4.2d）：chunk 分组路数上限 + Phase2 partial 容量下限。
+    // 64×slot×4B ≤ 64×128×4B = 32KB（rowsTile 二分场景 ≤29 → 实际 ≤ 7.3KB）。
+    static constexpr int64_t PAIRWISE_LANES = 64;
 
 public:
     __aicore__ inline LpNormReduceV2(){};
@@ -172,6 +175,9 @@ private:
     // ---- P2 多段 R 路径专用（DESIGN §4.3，迭代三；roles 见 Init P2 分支）----
     TBuf<TPosition::VECCALC> p2GatherBuf_;    // 原始值跨步收集（D_T_X，标量写 → Cast fp32）
     TBuf<TPosition::VECCALC> p2TmpBuf_;       // Pattern AR 归约 sharedTmp（专用，规避与乒乓 calc 别名分析）
+    // 二分累加缓冲（4.2d）：AR chunk 路 + Phase2 跨核 partial 共用，LANES×slot fp32。
+    // chunk 路段 [0, LANES×slot)；Phase2 段 [0, rGroupNum×slot)（rGroupNum≤18 < LANES）。
+    TBuf<TPosition::VECCALC> pwBuf_;
 
     GlobalTensor<D_T_X> xGm_;
     GlobalTensor<D_T_X> yGm_;
@@ -325,6 +331,9 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::I
             pipe_.InitBuffer(maskBuf_, tileElems); // 1B/元素（PT-05）
         }
         pipe_.InitBuffer(chunkResultBuf_, (rowsTile_ + 8) * sizeof(float));
+        // 二分累加缓冲（4.2d）：LANES=64 路 × 32B 对齐 slot；rowsTile 大 O 小 R（chunkNum=1）时不启用
+        // 但缓冲统一预留，host 预算已计入（+32KB 上界，rowsTile≤29 时实占 ≤7.3KB）
+        pipe_.InitBuffer(pwBuf_, (PAIRWISE_LANES + 1) * 32 * sizeof(float));
         if constexpr (CROSS_CORE == 1) {
             // outQueueY 复用为 Phase1 fp32 累计器载体（PT-10 单 VECOUT 模式），槽 ≥32B；
             // fp16/bf16 累计器（globalResultBuf_）Phase1 经 DataCopy(UB→UB) 拷入队列自有张量后落盘
@@ -592,11 +601,47 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::P
         AscendC::Duplicate(accF32, GetInitValue(), static_cast<int32_t>(rowsThisTile));
         const int64_t rSpan = myRHigh_ - myRLow_;
         const int64_t chunkNum = LpnCeilDiv(rSpan, ubFactorR_);
-        for (int64_t c = 0; c < chunkNum; c++) {
-            const int64_t validLen = (ubFactorR_ < rSpan - c * ubFactorR_) ? ubFactorR_ : (rSpan - c * ubFactorR_);
-            const int64_t alignedCols = LpnCeilAlign(validLen, ALIGN_ELEMS);
-            CopyInAR(tileRow0, rowsThisTile, myRLow_ + c * ubFactorR_, validLen, alignedCols);
-            ComputeAR(rowsThisTile, alignedCols, accF32);
+        // 二分累加（4.2d）：chunk 部分和先入 PAIRWISE_LANES 路分组累加器（按 chunk 序轮转），
+        // chunk 循环后原地两两合并（log2(L) 轮）→ 顺序链长 chunkNum 收敛为 chunkNum/L + log2(L)，
+        // 大 N 累加误差从 O(√chunkNum·ULP) 降到 ~O(√(log)·ULP)，对齐竞品树形精度。
+        // 仅 sum 类且 chunkNum≥2 启用（max/min 无舍入、单 chunk 无合并误差）。
+        const bool usePairwiseChunk = (chunkNum >= 2) && (pBranch_ != LPNORM_P_BRANCH_POS_INF) &&
+            (pBranch_ != LPNORM_P_BRANCH_NEG_INF);
+        constexpr int64_t LANES = PAIRWISE_LANES; // 64 路（缓冲 64×slot×4B ≤ 16KB）
+        if (usePairwiseChunk) {
+            const int64_t slot = LpnCeilAlign(rowsThisTile, 8); // 32B 对齐段
+            LocalTensor<float> pw = pwBuf_.Get<float>();
+            AscendC::Duplicate(pw, GetInitValue(), static_cast<int32_t>((LANES + 1) * slot));
+            // 单 chunk 部分和载体（第 LANES 段）：每轮置初值后由 ComputeAR merge 进本 chunk 值
+            LocalTensor<float> chunkTemp = pw[static_cast<uint32_t>(LANES * slot)];
+            for (int64_t c = 0; c < chunkNum; c++) {
+                const int64_t validLen = (ubFactorR_ < rSpan - c * ubFactorR_) ? ubFactorR_ : (rSpan - c * ubFactorR_);
+                const int64_t alignedCols = LpnCeilAlign(validLen, ALIGN_ELEMS);
+                CopyInAR(tileRow0, rowsThisTile, myRLow_ + c * ubFactorR_, validLen, alignedCols);
+                AscendC::Duplicate(chunkTemp, GetInitValue(), static_cast<int32_t>(rowsThisTile));
+                ComputeAR(rowsThisTile, alignedCols, chunkTemp); // chunkResult merge → 本 chunk 部分和
+                LocalTensor<float> laneT = pw[static_cast<uint32_t>((c % LANES) * slot)];
+                AscendC::Add(laneT, laneT, chunkTemp, static_cast<int32_t>(rowsThisTile));
+            }
+            // 原地两两合并 LANES 路 → accF32
+            int64_t stride = 1;
+            int64_t live = (chunkNum < LANES) ? chunkNum : LANES;
+            while (stride < live) {
+                for (int64_t i = 0; i + stride < live; i += 2 * stride) {
+                    LocalTensor<float> lo = pw[static_cast<uint32_t>(i * slot)];
+                    LocalTensor<float> hi = pw[static_cast<uint32_t>((i + stride) * slot)];
+                    AscendC::Add(lo, lo, hi, static_cast<int32_t>(rowsThisTile));
+                }
+                stride *= 2;
+            }
+            AscendC::Copy(accF32, pw, static_cast<int32_t>(rowsThisTile));
+        } else {
+            for (int64_t c = 0; c < chunkNum; c++) {
+                const int64_t validLen = (ubFactorR_ < rSpan - c * ubFactorR_) ? ubFactorR_ : (rSpan - c * ubFactorR_);
+                const int64_t alignedCols = LpnCeilAlign(validLen, ALIGN_ELEMS);
+                CopyInAR(tileRow0, rowsThisTile, myRLow_ + c * ubFactorR_, validLen, alignedCols);
+                ComputeAR(rowsThisTile, alignedCols, accF32);
+            }
         }
 
         if constexpr (CROSS_CORE == 1) {
@@ -1009,15 +1054,37 @@ __aicore__ inline void LpNormReduceV2<D_T_X, CROSS_CORE, LAYOUT, BUFFER_MODE>::P
     copyParams.dstStride = 0;
     copyParams.rsv = 0;
     DataCopyPadExtParams<float> padParams(false, 0, 0, 0.0f);
-    // 跨核 partial 合并 Kahan（4.2c：sum 类且 ≥2 组；Max/Min 单位元吸收无误差不适用）
+    // 跨核 partial 二分合并（4.2d）：所有 partial 先入 pwBuf（g×slot 段），再原地两两合并
+    // ——sum 类时顺序链 rGroupNum 收敛为 log2(rGroupNum)；Max/Min 单位元吸收无差异走原路。
+    const bool usePwPhase2 = (rGroupNum_ >= 2) && (pBranch_ != LPNORM_P_BRANCH_POS_INF) &&
+        (pBranch_ != LPNORM_P_BRANCH_NEG_INF) && (rGroupNum_ <= PAIRWISE_LANES);
+    LocalTensor<float> pwP2 = pwBuf_.Get<float>();
+    const int64_t slotP2 = LpnCeilAlign(rowsThisTile, 8);
     for (int64_t g = 0; g < rGroupNum_; g++) {
         const int64_t slotIdx = tileParity * outBlockNum_ * rGroupNum_ + outBlockIdx_ * rGroupNum_ + g;
         LocalTensor<float> wsIn = wsInQueue_.template AllocTensor<float>();
         AscendC::DataCopyPad(wsIn, wsGm_[slotIdx * slotStrideElems_], copyParams, padParams);
         wsInQueue_.template EnQue<float>(wsIn);
         LocalTensor<float> wsL = wsInQueue_.template DeQue<float>();
-        MergeAcc(acc2, acc2, wsL, rowsThisTile);
+        if (usePwPhase2) {
+            LocalTensor<float> dst = pwP2[static_cast<uint32_t>(g * slotP2)];
+            AscendC::Copy(dst, wsL, static_cast<int32_t>(rowsThisTile));
+        } else {
+            MergeAcc(acc2, acc2, wsL, rowsThisTile);
+        }
         wsInQueue_.FreeTensor(wsL);
+    }
+    if (usePwPhase2) {
+        int64_t stride = 1;
+        while (stride < rGroupNum_) {
+            for (int64_t i = 0; i + stride < rGroupNum_; i += 2 * stride) {
+                LocalTensor<float> lo = pwP2[static_cast<uint32_t>(i * slotP2)];
+                LocalTensor<float> hi = pwP2[static_cast<uint32_t>((i + stride) * slotP2)];
+                MergeAcc(lo, lo, hi, rowsThisTile);
+            }
+            stride *= 2;
+        }
+        AscendC::Copy(acc2, pwP2, static_cast<int32_t>(rowsThisTile));
     }
     EpilogueOutAR(rowStart_ + tileRow0, rowsThisTile, acc2);
 }

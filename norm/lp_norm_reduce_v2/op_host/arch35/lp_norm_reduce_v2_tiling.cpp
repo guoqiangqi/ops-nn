@@ -269,7 +269,7 @@ static ge::graphStatus BuildMergedSegments(gert::TilingContext* context, const g
 static void SolveUbTilingAR(uint64_t ubSize, int64_t rSpan, int64_t typeSize, int64_t ubBlockElems, int64_t bufNum,
     int64_t bFactor, bool isZeroBranch, bool isCrossCore, int32_t pBranch, int64_t* ubR, int64_t* rowsTile)
 {
-    const int64_t ubAvail = static_cast<int64_t>(ubSize) - UB_FIXED_RESERVE - (256 * bufNum + 1024 + 8192); // +8KB kahanBuf（4.2c）
+    const int64_t ubAvail = static_cast<int64_t>(ubSize) - UB_FIXED_RESERVE - (256 * bufNum + 1024 + 8192 + 8192); // +8KB kahanBuf（4.2c）
     const int64_t perElemBytes = bufNum * typeSize + 8 + (isZeroBranch ? 5 : 0);
     const int64_t outPerRowBytes = 8 + typeSize + (isCrossCore ? 8 : 0);
     int64_t ubRCap = (ubAvail - outPerRowBytes) / perElemBytes;
@@ -311,7 +311,7 @@ static void SolveUbTilingARA(uint64_t ubSize, int64_t rSpan, int64_t cLength, in
     int64_t bufNum, int64_t bFactor, bool isZeroBranch, bool isCrossCore, int64_t* rChunk, int64_t* bTile,
     int64_t* ubFactorC, int64_t* rAlignedCols)
 {
-    const int64_t ubAvail = static_cast<int64_t>(ubSize) - UB_FIXED_RESERVE - (256 * bufNum + 1024 + 8192); // +8KB kahanBuf（4.2c）
+    const int64_t ubAvail = static_cast<int64_t>(ubSize) - UB_FIXED_RESERVE - (256 * bufNum + 1024 + 8192 + 8192); // +8KB kahanBuf（4.2c）
     const int64_t localUbFactorC = std::min(ARA_C_TILE_MAX, cLength);
     const int64_t localAlignedCols = CeilAlign(localUbFactorC, ubBlockElems);
     const int64_t perElemBytes = bufNum * typeSize + 8 + (isZeroBranch ? 5 : 0);
