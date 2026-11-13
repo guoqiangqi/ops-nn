@@ -13,3 +13,8 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 if (TARGET ${OPHOST_NAME}_tiling_obj)
     target_sources(${OPHOST_NAME}_tiling_obj PRIVATE op_host/unique_consecutive_def.cpp)
 endif()
+
+add_kernel_sources(
+    KERNEL_SRC arch35/unique_consecutive
+    COMPUTE_UNITS ascend950 ascend350 ascend960dt
+)

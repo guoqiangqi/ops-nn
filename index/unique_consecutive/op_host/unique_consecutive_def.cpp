@@ -91,7 +91,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "unique_consecutive_apt");
+            .ExtendCfgInfo("opFile.value", "unique_consecutive");
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);

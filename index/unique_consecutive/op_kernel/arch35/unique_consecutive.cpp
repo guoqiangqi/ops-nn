@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file unique_consecutive_apt.cpp
+ * \file unique_consecutive.cpp
  * \brief
  */
 
-#include "./arch35/unique_consecutive_single_core_kernel.h"
-#include "./arch35/unique_consecutive_multi_core_kernel.h"
+#include "unique_consecutive_single_core_kernel.h"
+#include "unique_consecutive_multi_core_kernel.h"
 
 template <template <typename, typename, typename, bool, bool> class KERNEL_CLASS, typename ORIGIN_TYPE,
           typename INPUT_TYPE, typename DTYPE_COUNT, bool COUNT_OUT, bool ISINT64>
