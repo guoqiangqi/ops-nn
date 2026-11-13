@@ -25,9 +25,6 @@ namespace Conv3dFunc {
 using namespace AscendC;
 using namespace conv;
 
-// Nd2Nz srcDValue（源行距）的 16 位上限；超限需改用 ndNum 多矩阵形态（大步距转移到 srcNdMatrixStride）
-constexpr uint64_t ND2NZ_SRC_DVALUE_MAX = 65535;
-
 template <class Intf>
 class LoadAL1ToolsBase {
 public:
@@ -269,8 +266,8 @@ public:
         const uint64_t hw = td->kernelHxkernelW;
         const uint64_t kd = td->kernelD;
         const uint64_t k0 = Intf::k0;
-        const uint64_t c1Total = CeilDiv(static_cast<uint64_t>(td->cin), k0);   // 原 cin/k0 为 floor，尾 c1 丢失
-        const uint64_t totalK = c1Total * kd * hw * k0;   // = AlignB(cin,k0) × kd × hw，一个 n 的 K 跨度
+        const uint64_t c1Total = CeilDiv(static_cast<uint64_t>(td->cin), k0); // 原 cin/k0 为 floor，尾 c1 丢失
+        const uint64_t totalK = c1Total * kd * hw * k0; // = AlignB(cin,k0) × kd × hw，一个 n 的 K 跨度
 
         // 尾块收敛：nBL1 / kBL1
         uint64_t curNBL1;
@@ -285,21 +282,22 @@ public:
         // K 循环天然覆盖补零 c1（conv3d_v2_common_func.h:46-63）；补零 c1 参与 mmad 无害（fmap 侧同样补零）。
         const uint64_t alignTail = (c1Total * kd * hw * k0) % static_cast<uint64_t>(td->kBL1);
         const uint64_t kBL1TailAligned = (alignTail == 0) ? static_cast<uint64_t>(td->kBL1) : alignTail;
-        const uint64_t curKBL1 = (kBL1Iter == self_->ctx.maxKBL1Iter) ? kBL1TailAligned : static_cast<uint64_t>(td->kBL1);
+        const uint64_t curKBL1 = (kBL1Iter == self_->ctx.maxKBL1Iter) ? kBL1TailAligned :
+                                                                        static_cast<uint64_t>(td->kBL1);
 
         // 本 block 的 n 窗口块偏移已由 InitBufferCommon 烘焙进 weight5HDGM 基址
         // （CalcStartAddrMMode/HWode 的 IS_WEIGHT_5HD 块算 weight5HDStartAddr），此处不再叠加
         const uint64_t nBase = nBL1Iter * td->nBL1 * totalK + kBL1Iter * td->kBL1;
 
         Nd2NzParams nd2nzParams;
-        nd2nzParams.dValue = curKBL1;          // 列 D = 一次装载的 K 量（尾块收敛）
-        nd2nzParams.dstNzC0Stride = td->nBL1;  // 相邻 k1 → 行步距（32B 块单位）
+        nd2nzParams.dValue = curKBL1;         // 列 D = 一次装载的 K 量（尾块收敛）
+        nd2nzParams.dstNzC0Stride = td->nBL1; // 相邻 k1 → 行步距（32B 块单位）
         if (totalK <= ND2NZ_SRC_DVALUE_MAX) {
             // 常规形态：n 作行（N），行距 srcDValue = totalK（16 位上限内）
             nd2nzParams.ndNum = 1;
-            nd2nzParams.nValue = curNBL1;          // 行 N = 一次装载的 COUT（尾块收敛）
+            nd2nzParams.nValue = curNBL1; // 行 N = 一次装载的 COUT（尾块收敛）
             nd2nzParams.srcNdMatrixStride = 0;
-            nd2nzParams.srcDValue = totalK;        // = CIN × kd × hw，5HD-3D 一个 n 的 K 跨度
+            nd2nzParams.srcDValue = totalK; // = CIN × kd × hw，5HD-3D 一个 n 的 K 跨度
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 0;
         } else {
@@ -309,11 +307,11 @@ public:
             //   dst [k1][1][n][c0] 与常规形态 [k1][n][c0] 完全一致，下游 LoadBL0/Mmad 无感。
             // 参考 conv3d_backprop_input_v2 的 LoadToB1Nd2Nz 同款用法。
             nd2nzParams.ndNum = curNBL1;
-            nd2nzParams.srcNdMatrixStride = totalK;   // 矩阵（n）间距 = 5HD 每 n 行距（大步距走矩阵步距）
-            nd2nzParams.dstNzMatrixStride = k0;       // dst 相邻 n 间距（元素）= c0
-            nd2nzParams.nValue = 1;                    // N 退化单行（矩阵内 = 一个 n 的 K 窗口）
-            nd2nzParams.srcDValue = curKBL1;           // N=1 行距不生效，占位合法值（16 位内）
-            nd2nzParams.dstNzNStride = 1;              // N=1 不生效
+            nd2nzParams.srcNdMatrixStride = totalK; // 矩阵（n）间距 = 5HD 每 n 行距（大步距走矩阵步距）
+            nd2nzParams.dstNzMatrixStride = k0;     // dst 相邻 n 间距（元素）= c0
+            nd2nzParams.nValue = 1;                 // N 退化单行（矩阵内 = 一个 n 的 K 窗口）
+            nd2nzParams.srcDValue = curKBL1;        // N=1 行距不生效，占位合法值（16 位内）
+            nd2nzParams.dstNzNStride = 1;           // N=1 不生效
         }
         DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.weight5HDGM[nBase], nd2nzParams);
     }

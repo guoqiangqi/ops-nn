@@ -23,8 +23,6 @@ namespace Conv2dFunc {
 using namespace AscendC;
 using namespace conv;
 
-constexpr uint64_t ND2NZ_SRC_DVALUE_MAX = 65535; // Nd2NzParams::srcDValue 16 位取值上限
-
 template <class Intf>
 class LoadAL1ToolsBase {
 public:
@@ -342,10 +340,6 @@ public:
                                                                           self_->ctx.convTilingData->nBL1;
         }
 
-        // host 侧 kBL1Tail 按 (singleCoreCi * hw) % kBL1 真实口径计算，而 5HD 落盘与 L0 侧 K 循环均按对齐
-        // extent（AlignB(singleCoreCi,k0)*hw，见 common_func InitKDirectionValue）口径：真实尾块作 dValue
-        // 会少覆盖补零 c1 区间，L0 端将读到陈旧数据。路径内自算对齐尾块，不改共享字段
-        // （标准 Dn2Nz 路径按真实口径 + 指令补零仍正常）。
         const uint64_t totalKAlign = AlignB(static_cast<uint64_t>(self_->ctx.singleCoreCi), k0) * hw;
         const uint64_t alignTail = totalKAlign % self_->ctx.convTilingData->kBL1;
         const uint64_t kBL1TailAligned = alignTail == 0 ? self_->ctx.convTilingData->kBL1 : alignTail;
@@ -354,7 +348,6 @@ public:
         nd2nzParams.dValue = kBL1Iter == self_->ctx.maxKBL1Iter ? kBL1TailAligned : self_->ctx.convTilingData->kBL1;
         nd2nzParams.dstNzC0Stride = self_->ctx.convTilingData->nBL1;
         if (totalK <= ND2NZ_SRC_DVALUE_MAX) {
-            // 常规形态：n 作行（N），行距 srcDValue = totalK（16 位上限内），单矩阵一次搬整个 kBL1 切片
             nd2nzParams.ndNum = 1;
             nd2nzParams.nValue = self_->ctx.currentNBL1;
             nd2nzParams.srcNdMatrixStride = 0;
@@ -362,16 +355,11 @@ public:
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 0;
         } else {
-            // 多矩阵形态（ND (B,N,D) → NZ (D1,N,B,D0)）：totalK 超 srcDValue 16 位上限时，大行距转移到
-            // srcNdMatrixStride（3510 宽位宽），B = n（每通道一个矩阵）、N 退化为单行；dst [k1][1][n][c0]
-            // 与常规形态 [k1][n][c0] 完全一致，下游 LoadBL0/Mmad 无感。ndNum ≤ 4095 由 L1 容量约束下
-            // nBL1 远小于该上限保证。
-            // 参考 conv3d_v2_instr_base_impl.h / conv3d_backprop_input_v2 LoadToB1Nd2Nz 同款用法。
             nd2nzParams.ndNum = self_->ctx.currentNBL1;
             nd2nzParams.srcNdMatrixStride = totalK;
             nd2nzParams.dstNzMatrixStride = k0;
             nd2nzParams.nValue = 1;
-            nd2nzParams.srcDValue = nd2nzParams.dValue; // N=1 行距不生效，占位合法值（16 位内）
+            nd2nzParams.srcDValue = nd2nzParams.dValue;
             nd2nzParams.dstNzNStride = 1;
         }
         DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.weight5HDGM[bL1GmOffset], nd2nzParams);
