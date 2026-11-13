@@ -179,21 +179,21 @@ private:
 protected:
     uint32_t aivNum{0};
     ge::DataType dataType{ge::DT_FLOAT};
-    int64_t b_{0};
-    int64_t w_{0};
-    int64_t n_{0};
-    int64_t s1_{0};
-    int64_t s2_{0};
-    int64_t att_b_{0};
-    int64_t att_w_{0};
-    int64_t att_n_{0};
-    int64_t att_s1_{0};
-    int64_t att_s2_{0};
-    int64_t bias_b_{0};
-    int64_t bias_w_{0};
-    int64_t bias_n_{0};
-    int64_t bias_s1_{0};
-    int64_t bias_s2_{0};
+    uint32_t b_{0};
+    uint32_t w_{0};
+    uint32_t n_{0};
+    uint32_t s1_{0};
+    uint32_t s2_{0};
+    uint32_t att_b_{0};
+    uint32_t att_w_{0};
+    uint32_t att_n_{0};
+    uint32_t att_s1_{0};
+    uint32_t att_s2_{0};
+    uint32_t bias_b_{0};
+    uint32_t bias_w_{0};
+    uint32_t bias_n_{0};
+    uint32_t bias_s1_{0};
+    uint32_t bias_s2_{0};
     uint32_t dtypeSize{0};
     int32_t alignNum{0};
     bool isAligned{false};
@@ -258,34 +258,33 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::CheckOutShape()
 
 ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetXTensorDims(const gert::StorageShape* x_shape)
 {
+    const auto& raw_shape = x_shape->GetStorageShape();
+    for (size_t i = 0; i < raw_shape.GetDimNum(); ++i) {
+        if (raw_shape.GetDim(i) > static_cast<int64_t>(UINT32_MAX)) {
+            OP_LOGE(context_, "Do tiling failed, %s dim %zu exceeds uint32 limit: %lld", "x", i,
+                    static_cast<long long>(raw_shape.GetDim(i)));
+            return ge::GRAPH_FAILED;
+        }
+    }
     if (x_shape->GetStorageShape().GetDimNum() == 5) { // 5 is for 5 dim
-        b_ = x_shape->GetStorageShape().GetDim(DIM_0);
-        w_ = x_shape->GetStorageShape().GetDim(DIM_1);
-        n_ = x_shape->GetStorageShape().GetDim(DIM_2);
-        s1_ = x_shape->GetStorageShape().GetDim(DIM_3);
-        s2_ = x_shape->GetStorageShape().GetDim(DIM_4);
+        b_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_0));
+        w_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_1));
+        n_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_2));
+        s1_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_3));
+        s2_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_4));
     } else if (x_shape->GetStorageShape().GetDimNum() == 4) { // 4 is for 4 dim
-        b_ = x_shape->GetStorageShape().GetDim(DIM_0);
+        b_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_0));
         w_ = 1;
-        n_ = x_shape->GetStorageShape().GetDim(DIM_1);
-        s1_ = x_shape->GetStorageShape().GetDim(DIM_2);
-        s2_ = x_shape->GetStorageShape().GetDim(DIM_3);
+        n_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_1));
+        s1_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_2));
+        s2_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_3));
     } else {
         OP_LOGE(context_, "Do tiling failed, x dim num only support 4 or 5, but got dim num is %zu",
                 x_shape->GetStorageShape().GetDimNum());
         return ge::GRAPH_FAILED;
     }
     if (b_ == 0 || w_ == 0 || n_ == 0 || s1_ == 0 || s2_ == 0) {
-        OP_LOGE(context_, "Do tiling failed, b_[%ld]), w_[%ld], n_[%ld], s1[%ld], s2_[%ld]", static_cast<long>(b_),
-                static_cast<long>(w_), static_cast<long>(n_), static_cast<long>(s1_), static_cast<long>(s2_));
-        return ge::GRAPH_FAILED;
-    }
-    if (b_ > static_cast<int64_t>(UINT32_MAX) || w_ > static_cast<int64_t>(UINT32_MAX) ||
-        n_ > static_cast<int64_t>(UINT32_MAX) || s1_ > static_cast<int64_t>(UINT32_MAX) ||
-        s2_ > static_cast<int64_t>(UINT32_MAX)) {
-        OP_LOGE(context_, "Do tiling failed, x dims exceed uint32 limit: b[%ld] w[%ld] n[%ld] s1[%ld] s2[%ld]",
-                static_cast<long>(b_), static_cast<long>(w_), static_cast<long>(n_), static_cast<long>(s1_),
-                static_cast<long>(s2_));
+        OP_LOGE(context_, "Do tiling failed, b_[%u]), w_[%u], n_[%u], s1[%u], s2_[%u]", b_, w_, n_, s1_, s2_);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -293,47 +292,45 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetXTensorDims(const gert
 
 ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetAttenMaskTensorDims(const gert::StorageShape* attention_shape)
 {
+    const auto& raw_shape = attention_shape->GetStorageShape();
+    for (size_t i = 0; i < raw_shape.GetDimNum(); ++i) {
+        if (raw_shape.GetDim(i) > static_cast<int64_t>(UINT32_MAX)) {
+            OP_LOGE(context_, "Do tiling failed, %s dim %zu exceeds uint32 limit: %lld", "atten_mask", i,
+                    static_cast<long long>(raw_shape.GetDim(i)));
+            return ge::GRAPH_FAILED;
+        }
+    }
     auto attenDimNum = attention_shape->GetStorageShape().GetDimNum();
     if (attenDimNum == DIM_3) {
         // atten是三维，空shape校验，x和s1和s2对应
         att_b_ = 1;
-        att_w_ = attention_shape->GetStorageShape().GetDim(DIM_0);
+        att_w_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_0));
         att_n_ = 1;
-        att_s1_ = attention_shape->GetStorageShape().GetDim(DIM_1);
-        att_s2_ = attention_shape->GetStorageShape().GetDim(DIM_2);
+        att_s1_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_1));
+        att_s2_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_2));
     } else if (attenDimNum == DIM_4) {
         // atten是四维，空shape校验，x和s1和s2对应
         att_b_ = 1;
-        att_w_ = attention_shape->GetStorageShape().GetDim(DIM_0);
-        att_n_ = attention_shape->GetStorageShape().GetDim(DIM_1);
-        att_s1_ = attention_shape->GetStorageShape().GetDim(DIM_2);
-        att_s2_ = attention_shape->GetStorageShape().GetDim(DIM_3);
+        att_w_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_0));
+        att_n_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_1));
+        att_s1_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_2));
+        att_s2_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_3));
     } else if (attenDimNum == DIM_5) {
         // atten是五维，空shape校验，x和s1和s2对应
-        att_b_ = attention_shape->GetStorageShape().GetDim(DIM_0);
-        att_w_ = attention_shape->GetStorageShape().GetDim(DIM_1);
-        att_n_ = attention_shape->GetStorageShape().GetDim(DIM_2);
-        att_s1_ = attention_shape->GetStorageShape().GetDim(DIM_3);
-        att_s2_ = attention_shape->GetStorageShape().GetDim(DIM_4);
+        att_b_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_0));
+        att_w_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_1));
+        att_n_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_2));
+        att_s1_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_3));
+        att_s2_ = static_cast<uint32_t>(attention_shape->GetStorageShape().GetDim(DIM_4));
     }
 
     if (att_b_ != 1 || att_n_ != 1) {
-        OP_LOGE(context_, "Do tiling failed, att_b_[%ld]), att_n_[%ld]", static_cast<long>(att_b_),
-                static_cast<long>(att_n_));
+        OP_LOGE(context_, "Do tiling failed, att_b_[%u]), att_n_[%u]", att_b_, att_n_);
         return ge::GRAPH_FAILED;
     }
     if (att_b_ == 0 || att_w_ == 0 || att_n_ == 0 || att_s1_ == 0 || att_s2_ == 0) {
-        OP_LOGE(context_, "Do tiling failed,  att_b_[%ld],  att_w_[%ld], att_n_[%ld], att_s1_[%ld], att_s2_[%ld]",
-                static_cast<long>(att_b_), static_cast<long>(att_w_), static_cast<long>(att_n_),
-                static_cast<long>(att_s1_), static_cast<long>(att_s2_));
-        return ge::GRAPH_FAILED;
-    }
-    if (att_b_ > static_cast<int64_t>(UINT32_MAX) || att_w_ > static_cast<int64_t>(UINT32_MAX) ||
-        att_n_ > static_cast<int64_t>(UINT32_MAX) || att_s1_ > static_cast<int64_t>(UINT32_MAX) ||
-        att_s2_ > static_cast<int64_t>(UINT32_MAX)) {
-        OP_LOGE(context_, "Do tiling failed, atten_mask dims exceed uint32 limit: b[%ld] w[%ld] n[%ld] s1[%ld] s2[%ld]",
-                static_cast<long>(att_b_), static_cast<long>(att_w_), static_cast<long>(att_n_),
-                static_cast<long>(att_s1_), static_cast<long>(att_s2_));
+        OP_LOGE(context_, "Do tiling failed,  att_b_[%u],  att_w_[%u], att_n_[%u], att_s1_[%u], att_s2_[%u]", att_b_,
+                att_w_, att_n_, att_s1_, att_s2_);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -348,27 +345,35 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetBiasTensorDims()
         OP_LOGD(context_, "Do tiling, the bias shape is null");
     }
     OP_CHECK_NULL_WITH_CONTEXT(context_, bias_shape);
+    const auto& raw_bias_shape = bias_shape->GetStorageShape();
+    for (size_t i = 0; i < raw_bias_shape.GetDimNum(); ++i) {
+        if (raw_bias_shape.GetDim(i) > static_cast<int64_t>(UINT32_MAX)) {
+            OP_LOGE(context_, "Do tiling failed, bias dim %zu exceeds uint32 limit: %lld", i,
+                    static_cast<long long>(raw_bias_shape.GetDim(i)));
+            return ge::GRAPH_FAILED;
+        }
+    }
     auto biasDimNum = bias_shape->GetStorageShape().GetDimNum();
     if (biasDimNum == DIM_3) {
         // bias是三维，空shape校验，x和s1和s2对应
         bias_b_ = 1;
         bias_w_ = 1;
-        bias_n_ = bias_shape->GetStorageShape().GetDim(DIM_0);
-        bias_s1_ = bias_shape->GetStorageShape().GetDim(DIM_1);
-        bias_s2_ = bias_shape->GetStorageShape().GetDim(DIM_2);
+        bias_n_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_0));
+        bias_s1_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_1));
+        bias_s2_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_2));
     } else if (biasDimNum == DIM_4) {
         bias_b_ = 1;
-        bias_w_ = bias_shape->GetStorageShape().GetDim(DIM_0);
-        bias_n_ = bias_shape->GetStorageShape().GetDim(DIM_1);
-        bias_s1_ = bias_shape->GetStorageShape().GetDim(DIM_2);
-        bias_s2_ = bias_shape->GetStorageShape().GetDim(DIM_3);
+        bias_w_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_0));
+        bias_n_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_1));
+        bias_s1_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_2));
+        bias_s2_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_3));
     } else if (biasDimNum == DIM_5) {
         // bias是五维，空shape校验，x和s1和s2对应
-        bias_b_ = bias_shape->GetStorageShape().GetDim(DIM_0);
-        bias_w_ = bias_shape->GetStorageShape().GetDim(DIM_1);
-        bias_n_ = bias_shape->GetStorageShape().GetDim(DIM_2);
-        bias_s1_ = bias_shape->GetStorageShape().GetDim(DIM_3);
-        bias_s2_ = bias_shape->GetStorageShape().GetDim(DIM_4);
+        bias_b_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_0));
+        bias_w_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_1));
+        bias_n_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_2));
+        bias_s1_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_3));
+        bias_s2_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_4));
     }
     if (bias_b_ != 1 || bias_w_ != 1) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "relative_pos_bias",
@@ -392,15 +397,6 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetBiasTensorDims()
                                                "the N, S1 and S2 dims of relative_pos_bias must match x");
         return ge::GRAPH_FAILED;
     }
-    if (bias_b_ > static_cast<int64_t>(UINT32_MAX) || bias_w_ > static_cast<int64_t>(UINT32_MAX) ||
-        bias_n_ > static_cast<int64_t>(UINT32_MAX) || bias_s1_ > static_cast<int64_t>(UINT32_MAX) ||
-        bias_s2_ > static_cast<int64_t>(UINT32_MAX)) {
-        OP_LOGE(context_,
-                "Do tiling failed, relative_pos_bias dims exceed uint32 limit: b[%ld] w[%ld] n[%ld] s1[%ld] s2[%ld]",
-                static_cast<long>(bias_b_), static_cast<long>(bias_w_), static_cast<long>(bias_n_),
-                static_cast<long>(bias_s1_), static_cast<long>(bias_s2_));
-        return ge::GRAPH_FAILED;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -417,12 +413,11 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetTensorDims()
     dataType = xDesc->GetDataType();
     dtypeSize = static_cast<uint32_t>(ge::GetSizeByDataType(dataType));
     alignNum = BYTE_BLOCK / dtypeSize;
-    s2AlignedSize = (static_cast<uint32_t>(s2_) + static_cast<uint32_t>(alignNum) - 1) /
-                    static_cast<uint32_t>(alignNum) * static_cast<uint32_t>(alignNum);
+    s2AlignedSize = (s2_ + alignNum - 1) / alignNum * alignNum;
     if (s2AlignedSize == s2_) {
         isAligned = true;
     }
-    wns1s2 = static_cast<uint32_t>(w_ * n_ * s1_ * s2_);
+    wns1s2 = w_ * n_ * s1_ * s2_;
     auto attenMaskTensor = context_->GetOptionalInputTensor(1);
     existAtten = false;
     if (attenMaskTensor != nullptr) {
@@ -447,9 +442,9 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetTensorDims()
         }
 
         if (!(w_ == att_w_ && s1_ == att_s1_ && s2_ == att_s2_)) {
-            OP_LOGE(context_, "Do tiling failed, w_[%ld], att_w_[%ld], s1_[%ld], att_s1_[%ld], s2_[%ld], att_s2_[%ld]",
-                    static_cast<long>(w_), static_cast<long>(att_w_), static_cast<long>(s1_),
-                    static_cast<long>(att_s1_), static_cast<long>(s2_), static_cast<long>(att_s2_));
+            OP_LOGE(context_, "Do tiling failed, w_[%u], att_w_[%u], s1_[%u], att_s1_[%u], s2_[%u], att_s2_[%u]",
+                    w_, att_w_, s1_,
+                    att_s1_, s2_, att_s2_);
             return ge::GRAPH_FAILED;
         }
     }
@@ -538,7 +533,7 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetShapeAttrsInfo()
     const int64_t* innerPrecisionModeAttr = attrs->GetAttrPointer<int64_t>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, innerPrecisionModeAttr);
     if (*innerPrecisionModeAttr != 0) {
-        OP_LOGE(context_, "Do tiling failed, inner_precision_mode only support 0 now, but got %ld.",
+        OP_LOGE(context_, "Do tiling failed, inner_precision_mode only support 0 now, but got %u.",
                 static_cast<long>(*innerPrecisionModeAttr));
         return ge::GRAPH_FAILED;
     }
@@ -940,8 +935,8 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBWTiling::DoOpTiling()
 {
     const int64_t bTimesW = static_cast<int64_t>(b_) * static_cast<int64_t>(w_);
     int64_t singleCoreSize = bTimesW / aivNum;
-    OP_LOGD(context_, "b_[%ld], w_[%ld], aivNum[%u], singleCoreSize[%ld].", static_cast<long>(b_),
-            static_cast<long>(w_), aivNum, static_cast<long>(singleCoreSize));
+    OP_LOGD(context_, "b_[%u], w_[%u], aivNum[%u], singleCoreSize[%u].", b_,
+            w_, aivNum, static_cast<long>(singleCoreSize));
     int64_t tailSize = bTimesW - singleCoreSize * aivNum;
     int64_t tailStartCoreIdx = aivNum;
     if (tailSize != 0) {
@@ -949,7 +944,7 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBWTiling::DoOpTiling()
         singleCoreSize += 1;
     }
 
-    OP_LOGD(context_, "tailSize[%ld], tailStartCoreIdx[%ld], singleCoreSize[%ld].", tailSize, tailStartCoreIdx,
+    OP_LOGD(context_, "tailSize[%u], tailStartCoreIdx[%u], singleCoreSize[%u].", tailSize, tailStartCoreIdx,
             singleCoreSize);
 
     tilingData.set_tailStartCoreIdx(tailStartCoreIdx);
