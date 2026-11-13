@@ -145,7 +145,9 @@ class _L2NormalizeGradCompose:
         axes = _resolve_axis(self.dim, x.dim())
         xw, yw, dyw = _tp_widen(x), _tp_widen(y), _tp_widen(dy)
         sq, s = _reduce_pair(xw * xw, yw * dyw, axes)
-        n = torch.clamp(torch.sqrt(sq), min=float(torch.tensor(self.eps, dtype=xw.dtype)))
+        n = torch.clamp(
+            torch.sqrt(sq), min=float(torch.tensor(self.eps, dtype=xw.dtype))
+        )
         return [((dyw - yw * s) / n).to(dy.dtype)]
 
 
