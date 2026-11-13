@@ -41,7 +41,7 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Stor
 }
 
 template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::MergePartials()
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::MergePartials(int64_t row)
 {
     LocalTensor<float> acc = accBuf_.template Get<float>();
     Duplicate(acc, 0.0f, static_cast<int32_t>(8 * accStride_));
@@ -54,7 +54,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Merg
         int64_t count = chunkNum_ - first;
         count = count > batchChunks ? batchChunks : count;
         LocalTensor<float> parts = predQue_.template AllocTensor<float>();
-        DataCopy(parts, partialGm_[first * 8 * ROW_SLOT_ELEM], static_cast<uint32_t>(count * 8 * ROW_SLOT_ELEM));
+        DataCopy(parts, partialGm_[(row * chunkNum_ + first) * 8 * ROW_SLOT_ELEM],
+                 static_cast<uint32_t>(count * 8 * ROW_SLOT_ELEM));
         predQue_.template EnQue<float>(parts);
         parts = predQue_.template DeQue<float>();
         auto data = (__ubuf__ float*)parts.GetPhyAddr();
@@ -78,10 +79,13 @@ template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
 __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::ProcessSplitRow()
 {
     int64_t block = static_cast<int64_t>(GetBlockIdx());
-    int64_t baseChunks = chunkNum_ / realCoreNum_;
-    int64_t extraCores = chunkNum_ % realCoreNum_;
-    int64_t first = block * baseChunks + (block < extraCores ? block : extraCores);
-    int64_t count = baseChunks + (block < extraCores ? 1 : 0);
+    int64_t coresPerRow = realCoreNum_ / a_;
+    int64_t row = block / coresPerRow;
+    int64_t rowCore = block % coresPerRow;
+    int64_t baseChunks = chunkNum_ / coresPerRow;
+    int64_t extraCores = chunkNum_ % coresPerRow;
+    int64_t first = rowCore * baseChunks + (rowCore < extraCores ? rowCore : extraCores);
+    int64_t count = baseChunks + (rowCore < extraCores ? 1 : 0);
     LocalTensor<float> acc = accBuf_.template Get<float>();
     LocalTensor<float> wf = wfBuf_.template Get<float>();
     LocalTensor<float> wd = wdBuf_.template Get<float>();
@@ -91,23 +95,23 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Proc
         int64_t len = r_ - chunk * colsPerChunk_;
         len = len > colsPerChunk_ ? colsPerChunk_ : len;
         Duplicate(acc, 0.0f, static_cast<int32_t>(8 * accStride_));
-        CopyIn(0, chunk * colsPerChunk_, 1, len);
+        CopyIn(row, chunk * colsPerChunk_, 1, len);
         ComputeSums(1, len);
         ExactRowSum4((__ubuf__ float*)wf.GetPhyAddr(), (__ubuf__ float*)wd.GetPhyAddr(),
                      (__ubuf__ float*)ce.GetPhyAddr(), (__ubuf__ float*)wt.GetPhyAddr(),
                      (__ubuf__ float*)acc.GetPhyAddr(), 1, len);
-        StorePartial(chunk);
+        StorePartial(row * chunkNum_ + chunk);
     }
     // All launched cores publish disjoint chunks before any core reads the row sums.
     PipeBarrier<PIPE_MTE3>();
     SyncAll();
-    MergePartials();
+    MergePartials(row);
     for (int64_t chunk = first; chunk < first + count; ++chunk) {
         int64_t len = r_ - chunk * colsPerChunk_;
         len = len > colsPerChunk_ ? colsPerChunk_ : len;
-        CopyIn(0, chunk * colsPerChunk_, 1, len);
+        CopyIn(row, chunk * colsPerChunk_, 1, len);
         ComputeGrad(1, len);
-        CopyOut(0, chunk * colsPerChunk_, 1, len);
+        CopyOut(row, chunk * colsPerChunk_, 1, len);
     }
 }
 

@@ -55,7 +55,7 @@ public:
 
 private:
     __aicore__ inline void StorePartial(int64_t chunk);
-    __aicore__ inline void MergePartials();
+    __aicore__ inline void MergePartials(int64_t row);
     __aicore__ inline void ProcessSplitRow();
     __aicore__ inline void ProcessTile(int64_t rowGm, int64_t rows);
     __aicore__ inline void CopyIn(int64_t rowGm, int64_t colOff, int64_t rows, int64_t len);
