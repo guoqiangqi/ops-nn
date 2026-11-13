@@ -29,14 +29,47 @@
 
 相较于 `aclnnGroupedQuantMax`，V2接口支持"scale系数可选、grouplist分组可选、动态量化输出 `yScale`"三项能力，`amax` 升级为必选输出，并新增属性 `dstTypeMax`。
 
-本算子支持静态量化与动态量化两种模式、Per-Group Per-Tensor 与 Per-Tensor（Per-Group 退化为单组）两类实现，其组合关系如下：
+本算子支持静态量化与动态量化两种模式、Per-Group 与 Per-Tensor（不传 groupListOptional 时 Per-Group 退化为单组）两类实现，其组合关系如下：
 
-| `xScaleOptional` | `groupListOptional` | 模式             | 输出                                              |
-| :----------------: | :-----------------: |  ---------------- | ------------------------------------------------- |
-| 不传（`nullptr`）  | 不传（`nullptr`）   | Dynamic Per-Tensor | `y` + `amax[1]`（必选） + `yScaleOutOptional[1]`（必选） |
-| 传               | 不传（`nullptr`）   | Static Per-Tensor |  `y` + `amax[1]`（必选） + `yScaleOutOptional`（不输出，传 `nullptr`）           |
-| 不传（`nullptr`）  | 传                  | Dynamic Per-Group Per-Tensor |  `y` + `amax[G]`（必选） + `yScaleOutOptional[G]`（必选）           |
-| 传               | 传                  | Static Per-Group Per-Tensor |  `y` + `amax[G]`（必选） + `yScaleOutOptional`（不输出，传 `nullptr`）           |
+<table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <col style="width: 180px">
+  <col style="width: 180px">
+  <col style="width: 240px">
+  <col style="width: 500px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>xScaleOptional</th>
+      <th>groupListOptional</th>
+      <th>模式</th>
+      <th>输出</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>不传（<code>nullptr</code>）</td>
+      <td>不传（<code>nullptr</code>）</td>
+      <td>Dynamic Per-Tensor</td>
+      <td><code>y</code> + <code>amax[1]</code>（必选）+ <code>yScaleOutOptional[1]</code>（必选）</td>
+    </tr>
+    <tr>
+      <td>传</td>
+      <td>不传（<code>nullptr</code>）</td>
+      <td>Static Per-Tensor</td>
+      <td><code>y</code> + <code>amax[1]</code>（必选）+ <code>yScaleOutOptional</code>（不输出，传 <code>nullptr</code>）</td>
+    </tr>
+    <tr>
+      <td>不传（<code>nullptr</code>）</td>
+      <td>传</td>
+      <td>Dynamic Per-Group</td>
+      <td><code>y</code> + <code>amax[G]</code>（必选）+ <code>yScaleOutOptional[G]</code>（必选）</td>
+    </tr>
+    <tr>
+      <td>传</td>
+      <td>传</td>
+      <td>Static Per-Group</td>
+      <td><code>y</code> + <code>amax[G]</code>（必选）+ <code>yScaleOutOptional</code>（不输出，传 <code>nullptr</code>）</td>
+    </tr>
+  </tbody></table>
 
 - 计算公式：
 
@@ -106,19 +139,139 @@ aclnnStatus aclnnQuantMaxV2(
 
 - **参数说明**
 
-  | 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度(shape) | 非连续Tensor |
-  | --- | --- | --- | --- | --- | --- | --- | --- |
-  | x（aclTensor\*） | 输入 | 表示待量化张量，对应公式中的 `x`。 | 支持空Tensor。 | FLOAT32、FLOAT16、BFLOAT16 | ND | 2-8 | √ |
-  | xScaleOptional（aclTensor\*） | 可选输入 | 表示量化缩放因子 `s` 的倒数。 | `nullptr` ：表示 动态量化，量化系数按本组 `amax` 现算。<br>非`nullptr`：表示静态量化。<br>不支持空Tensor。 | FLOAT32 | ND | 1 | √ |
-  | groupListOptional（aclTensor\*） | 可选输入 | 表示输入x在0轴上每个group的偏移（cumsum模式），对应公式中group_list。 | 表示量化分组的累计结束位置。要求每个值在 `[0, x.shape[0]]` 范围内、非递减（允许相等，即空 group），且最后一个数必须与x的0轴大小相等；与 V1 一致，该数值约束由调用方保证，aclnn C 接口与 PyTorch 接口（`cann_ops_nn.quant_max`）均不做校验（避免同步 D2H 开销），违反约束的结果未定义。<br> `nullptr`： 表示 Per-Tensor（整个 tensor 视为单组）。<br>非`nullptr`: 表示Per-Group。<br>shape为[num_groups]，num_groups取值范围为1-384。<br>不支持空Tensor。 | INT64 | ND | 1 | √ |
-  | roundMode（const char\*） | 输入 | 表示量化结果转换到目标类型时使用的舍入模式（必选属性）。 | `dstType=34` 支持 `"round"`、`"hybrid"`；`dstType=35/36` 仅支持 `"rint"`。 | - | - | - | - |
-  | dstType（int64_t） | 输入 | 表示 `yOut` 的目标数据类型（必选属性）。 | 支持取值 `34` = HIFLOAT8、`35` = FLOAT8_E5M2、`36` = FLOAT8_E4M3FN。 | - | - | - | - |
-  | dstTypeMax（float） | 输入 | 表示目标类型的最大有限值。 | 默认值 `15.0`，取值范围 `0 ~ 32768`。仅 Dynamic 模式生效（Static 模式下不参与系数计算）。 | - | - | - | - |
-  | yOut（aclTensor\*） | 输出 | 表示量化结果，对应公式中的 `y`。 | shape 与 `x` 完全一致；dtype 由 `dstType` 决定。 | HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN | ND（与 `x` 相同） | 2-8 | √ |
-  | amaxOut（aclTensor\*） | 输出 | 表示量化前分组的 `x` 绝对值最大值。 | 必选输出。shape 必须为 `[numGroups]`（Per-Tensor 为 `[1]`）。数据类型必须与 `x` 一致。 | FLOAT32、FLOAT16、BFLOAT16 | ND | 1 | √ |
-  | yScaleOutOptional（aclTensor\*） | 可选输出 | 表示 `y` 的量化系数（`yScale = 1/q`，动态量化下为 `amax/dstTypeMax`）。 | 仅动态量化（不传 `xScaleOptional`）时输出，shape 必须为 `[numGroups]`（Per-Tensor 为 `[1]`）；静态量化传 `nullptr`。 | FLOAT32 | ND | 1 | √ |
-  | workspaceSize（uint64_t\*） | 输出 | 返回需要在Device侧申请的workspace大小。 | - | - | - | - | - |
-  | executor（aclOpExecutor\*\*） | 输出 | 返回op执行器，包含了算子计算流程。 | - | - | - | - | - |
+  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
+    <col style="width: 180px">
+    <col style="width: 120px">
+    <col style="width: 300px">
+    <col style="width: 350px">
+    <col style="width: 250px">
+    <col style="width: 100px">
+    <col style="width: 100px">
+    <col style="width: 100px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>x（aclTensor*）</td>
+        <td>输入</td>
+        <td>表示待量化张量，对应公式中的 <code>x</code>。</td>
+        <td><ul><li>支持空Tensor。</li></ul></td>
+        <td>FLOAT32、FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+        <td>2-8</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>xScaleOptional（aclTensor*）</td>
+        <td>可选输入</td>
+        <td>表示量化缩放因子 <code>s</code> 的倒数。</td>
+        <td><ul><li><code>nullptr</code>：表示动态量化，量化系数按本组 <code>amax</code> 现算。</li></ul><ul><li>非<code>nullptr</code>：表示静态量化。</li></ul><ul><li>不支持空Tensor。</li></ul></td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>groupListOptional（aclTensor*）</td>
+        <td>可选输入</td>
+        <td>表示输入x在0轴上每个group的偏移（cumsum模式），对应公式中group_list。</td>
+        <td><ul><li>表示量化分组的累计结束位置，要求每个值在 <code>[0, x.shape[0]]</code> 范围内、非递减（允许相等，即空 group），且最后一个数必须与x的0轴大小相等；与V1一致，该数值约束由调用方保证，aclnn C接口与PyTorch接口（<code>cann_ops_nn.quant_max</code>）均不做校验（避免同步D2H开销），违反约束的结果未定义。</li></ul><ul><li><code>nullptr</code>：表示Per-Tensor（整个tensor视为单组）。</li></ul><ul><li>非<code>nullptr</code>：表示Per-Group。</li></ul><ul><li>shape为[num_groups]，num_groups取值范围为1-384。</li></ul><ul><li>不支持空Tensor。</li></ul></td>
+        <td>INT64</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>roundMode（const char*）</td>
+        <td>输入</td>
+        <td>表示量化结果转换到目标类型时使用的舍入模式（必选属性）。</td>
+        <td><ul><li><code>dstType=34</code> 支持 "round"、"hybrid"。</li></ul><ul><li><code>dstType=35/36</code> 仅支持 "rint"。</li></ul></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>dstType（int64_t）</td>
+        <td>输入</td>
+        <td>表示 <code>yOut</code> 的目标数据类型（必选属性）。</td>
+        <td><ul><li>支持取值 <code>34</code> = HIFLOAT8、<code>35</code> = FLOAT8_E5M2、<code>36</code> = FLOAT8_E4M3FN。</li></ul></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>dstTypeMax（float）</td>
+        <td>输入</td>
+        <td>表示目标类型的最大有限值。</td>
+        <td><ul><li>默认值 <code>15.0</code>，取值范围 <code>0 ~ 32768</code>。</li></ul><ul><li>仅 Dynamic 模式生效（Static 模式下不参与系数计算）。</li></ul></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>yOut（aclTensor*）</td>
+        <td>输出</td>
+        <td>表示量化结果，对应公式中的 <code>y</code>。</td>
+        <td><ul><li>shape 与 <code>x</code> 完全一致。</li></ul><ul><li>dtype 由 <code>dstType</code> 决定。</li></ul></td>
+        <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
+        <td>ND（与 <code>x</code> 相同）</td>
+        <td>2-8</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>amaxOut（aclTensor*）</td>
+        <td>输出</td>
+        <td>表示量化前分组的 <code>x</code> 绝对值最大值。</td>
+        <td><ul><li>必选输出。</li></ul><ul><li>shape 必须为 <code>[numGroups]</code>（Per-Tensor 为 <code>[1]</code>）。</li></ul><ul><li>数据类型必须与 <code>x</code> 一致。</li></ul></td>
+        <td>FLOAT32、FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>yScaleOutOptional（aclTensor*）</td>
+        <td>可选输出</td>
+        <td>表示 <code>y</code> 的量化系数（<code>yScale = 1/q</code>，动态量化下为 <code>amax/dstTypeMax</code>）。</td>
+        <td><ul><li>仅动态量化（不传 <code>xScaleOptional</code>）时输出，shape 必须为 <code>[numGroups]</code>（Per-Tensor 为 <code>[1]</code>）。</li></ul><ul><li>静态量化传 <code>nullptr</code>。</li></ul><ul><li>支持非连续视图（内部 Contiguous 计算 + ViewCopy 按原 strides 回写）。</li></ul></td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize（uint64_t*）</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td><ul><li>-</li></ul></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor（aclOpExecutor**）</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td><ul><li>-</li></ul></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
 
 - **返回值**
 
@@ -126,31 +279,100 @@ aclnnStatus aclnnQuantMaxV2(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  | 返回值 | 错误码 | 描述 |
-  | --- | --- | --- |
-  | ACLNN_ERR_PARAM_NULLPTR | 161001 | `x`、`yOut`、`amaxOut`、`roundMode` 存在空指针。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | `x` 或 `amaxOut` 的数据类型不在支持的范围之内。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | `xScaleOptional` 的数据类型非 FLOAT32、`groupListOptional` 的数据类型非 INT64。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | `amaxOut` 为 `nullptr`，或 `amaxOut` 的 shape 不为 `[numGroups]`（Per-Tensor 为 `[1]`）。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | `amaxOut` 的数据类型与 `x` 不一致。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | `yScaleOutOptional` 的数据类型非 FLOAT32。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | 不传 `xScaleOptional`（Dynamic）但 `yScaleOutOptional` 为 `nullptr`，或 `yScaleOutOptional` 的 shape 不为 `[numGroups]`（Per-Tensor 为 `[1]`）。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | `dstType` 不在 `{34, 35, 36}`，或 `roundMode` 与 `dstType` 不匹配。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | `dstTypeMax` 超出 `0 ~ 32768`。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | `x` 的维度数不在 2~8，或 `yOut` 的 shape 与 `x` 不一致。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | `groupListOptional` 的维度数不为 1，或 `numGroups` 不在 `1 ~ 384`。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | 同时传入 `xScaleOptional` 与 `groupListOptional` 时两者 `numGroups` 不一致。 |
+  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+    <col style="width: 300px">
+    <col style="width: 150px">
+    <col style="width: 550px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>返回值</th>
+        <th>错误码</th>
+        <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>ACLNN_ERR_PARAM_NULLPTR</td>
+        <td>161001</td>
+        <td><code>x</code>、<code>yOut</code>、<code>amaxOut</code>、<code>roundMode</code> 存在空指针。</td>
+      </tr>
+      <tr>
+        <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+        <td>161002</td>
+        <td><code>x</code> 或 <code>amaxOut</code> 的数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td><code>xScaleOptional</code> 的数据类型非 FLOAT32、<code>groupListOptional</code> 的数据类型非 INT64。</td>
+      </tr>
+      <tr>
+        <td><code>amaxOut</code> 为 <code>nullptr</code>，或 <code>amaxOut</code> 的 shape 不为 <code>[numGroups]</code>（Per-Tensor 为 <code>[1]</code>）。</td>
+      </tr>
+      <tr>
+        <td><code>amaxOut</code> 的数据类型与 <code>x</code> 不一致。</td>
+      </tr>
+      <tr>
+        <td><code>yScaleOutOptional</code> 的数据类型非 FLOAT32。</td>
+      </tr>
+      <tr>
+        <td>不传 <code>xScaleOptional</code>（Dynamic）但 <code>yScaleOutOptional</code> 为 <code>nullptr</code>，或 <code>yScaleOutOptional</code> 的 shape 不为 <code>[numGroups]</code>（Per-Tensor 为 <code>[1]</code>）。</td>
+      </tr>
+      <tr>
+        <td>传入 <code>xScaleOptional</code>（Static）但 <code>yScaleOutOptional</code> 非 <code>nullptr</code>（静态量化不输出 <code>yScale</code>）。</td>
+      </tr>
+      <tr>
+        <td><code>dstType</code> 不在 <code>{34, 35, 36}</code>，或 <code>roundMode</code> 与 <code>dstType</code> 不匹配。</td>
+      </tr>
+      <tr>
+        <td><code>dstTypeMax</code> 超出 <code>0 ~ 32768</code>。</td>
+      </tr>
+      <tr>
+        <td><code>x</code> 的维度数不在 2~8，或 <code>yOut</code> 的 shape 与 <code>x</code> 不一致。</td>
+      </tr>
+      <tr>
+        <td><code>groupListOptional</code> 的维度数不为 1，或 <code>numGroups</code> 不在 <code>1 ~ 384</code>。</td>
+      </tr>
+      <tr>
+        <td>同时传入 <code>xScaleOptional</code> 与 <code>groupListOptional</code> 时两者 <code>numGroups</code> 不一致。</td>
+      </tr>
+    </tbody></table>
 
 ## aclnnQuantMaxV2
 
 - **参数说明**
 
-  | 参数名 | 输入/输出 | 描述 |
-  | --- | --- | --- |
-  | workspace | 输入 | 在Device侧申请的workspace内存地址。 |
-  | workspaceSize | 输入 | 在Device侧申请的workspace大小，由第一段接口aclnnQuantMaxV2GetWorkspaceSize获取。 |
-  | executor | 输入 | op执行器，包含了算子计算流程。 |
-  | stream | 输入 | 指定执行任务的AscendCL Stream流。 |
+  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+    <col style="width: 180px">
+    <col style="width: 120px">
+    <col style="width: 700px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>workspace</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace大小，由第一段接口aclnnQuantMaxV2GetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输入</td>
+        <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+        <td>stream</td>
+        <td>输入</td>
+        <td>指定执行任务的AscendCL Stream流。</td>
+      </tr>
+    </tbody></table>
 
 - **返回值**
 
@@ -236,7 +458,7 @@ aclnnStatus aclnnQuantMaxV2(
       CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
       // 2.构造输入与输出，需要根据API的接口自定义构造
-      // 例：Dynamic Per-Group Per-Tensor，x shape [T, H] = [8, 4]，G = 2
+      // 例：Dynamic Per-Group，x shape [T, H] = [8, 4]，G = 2
       std::vector<int64_t> xShape = {8, 4};
       std::vector<int64_t> groupListShape = {2};
       std::vector<int64_t> yShape = {8, 4};
@@ -330,94 +552,3 @@ aclnnStatus aclnnQuantMaxV2(
       return 0;
   }
   ```
-
-## 实现说明（不对外，代码上库评审需要，md上gitee前删除）
-
-> <font color="#FF0000">**（暂时只对内，md文件上传gitee前需删除！！）**</font>
-
-### 计算图一
-
-场景：Per-Group / Per-Tensor，通用的分组量化计算主通路（内部按静态/动态模板与 Per-Tensor fast path 展开）。
-
-```mermaid
-graph LR
-    A[(x)]
-    B[(xScaleOptional)]
-    C[(groupListOptional)]
-    K([loop::QuantMaxV2])
-    Y[(yOut)]
-    Z[(amaxOut)]
-    S[(yScaleOutOptional)]
-    A --> K
-    B -.-> K
-    C -.-> K
-    K --> Y
-    K -.-> Z
-    K -.-> S
-```
-
-## 附录（不对外，代码上库评审需要，md上gitee前删除）
-
-> <font color="#FF0000">**（暂时只对内，md文件上传gitee前需删除！！）**</font>
-
-### 1. 归属领域
-
-ops-nn，quant类
-
-### 2. Pytorch AtenIR
-
-```text
-- func: quant_max(Tensor x, Tensor? x_scale=None, Tensor? group_list=None, *, str round_mode, int dst_type, float dst_type_max=15.0) -> (Tensor y, Tensor? y_scale, Tensor amax)
-
-参考：
-aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor *x, const aclTensor *xScaleOptional, const aclTensor *groupListOptional, const char *roundMode, int64_t dstType, float dstTypeMax, const aclTensor *yOut, const aclTensor *amaxOut, const aclTensor *yScaleOutOptional, uint64_t *workspaceSize, aclOpExecutor **executor)
-```
-
-### 3. AtenIR参数描述
-
-| 类型 | 名称 | 描述 | GPU支持的数据类型 | CPU支持的数据类型 |
-| ---- | ---- | ---- | ----------------- | ----------------- |
-| 输入 | x | 待量化输入张量 | FLOAT、FLOAT16、BFLOAT16 | FLOAT、FLOAT16、BFLOAT16 |
-| 输入 | x_scale | 量化系数的倒数（可选） | FLOAT | FLOAT |
-| 输入 | group_list | 分组累计结束位置（可选） | INT64 | INT64 |
-| 属性 | round_mode | 舍入模式 | STRING | STRING |
-| 属性 | dst_type | 目标量化类型 | INT64 | INT64 |
-| 属性 | dst_type_max | 目标类型最大有限值 | FLOAT | FLOAT |
-| 输出 | y | 量化结果 | HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN | - |
-| 输出 | amax | 逐组最大值（必选） | FLOAT、FLOAT16、BFLOAT16 | - |
-| 输出 | y_scale | 本组量化系数（可选） | FLOAT | - |
-
-### 4. HostAPI接口约束
-
-| **功能维度** | **已支持** | **应支持但未支持** |
-| ------------ | ---------- | ------------------ |
-| 数据类型 | FLOAT、FLOAT16、BFLOAT16（x）；FLOAT32（xScale、yScale）；INT64（groupList）；HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN（y） | NA |
-| 数据格式 | ND | NA |
-| 空Tensor | x 支持空Tensor；xScaleOptional、groupListOptional 不支持空Tensor | NA |
-| 非连续Tensor | 支持输入非连续、支持输出非连续 | NA |
-
-### 5. HostAPI异常处理
-
-以下场景会出现参数校验异常：
-
-1. 传入的 x、yOut、roundMode 是空指针时。
-2. x 或 amaxOut 的数据类型和数据格式不在支持的范围之内。
-3. xScaleOptional 的数据类型非 FLOAT32、groupListOptional 的数据类型非 INT64。
-4. amaxOut 为 nullptr，或 amaxOut 的 shape 不为 [numGroups]（Per-Tensor 为 [1]），或 amaxOut 的数据类型与 x 不一致。
-5. dstType 不在 {34, 35, 36}，或 roundMode 与 dstType 不匹配。
-6. dstTypeMax 超出 0 ~ 32768。
-7. x 的维度数不在 2~8，或 yOut 的 shape 与 x 不一致。
-8. groupListOptional 的维度数不为 1，或 numGroups 不在 1 ~ 384，或 groupListOptional 的值不在 [0, x.shape[0]] 内、非递减、末值不等于 x 的 0 轴大小。
-9. 同时传入 xScaleOptional 与 groupListOptional 时两者 numGroups 不一致。
-10. 不传 xScaleOptional（Dynamic）但 yScaleOutOptional 为 nullptr，或 yScaleOutOptional 的 shape 不为 [numGroups]（Per-Tensor 为 [1]）。
-11. yScaleOutOptional 的数据类型非 FLOAT32。
-
-### 6. 兼容性说明
-
-1. 功能兼容性：兼容 Pytorch 框架定义；功能上完全收编 `aclnnGroupedQuantMax`（V1）；
-2. 平台兼容性：支持 <term>Ascend 950PR&950DT系列产品</term>，功能无差异；
-3. 接口兼容性：新增接口（因新增 dstTypeMax 属性，无法与 `aclnnGroupedQuantMax` 兼容，新增 V2）；
-4. 行为兼容性：新增接口；
-5. 性能兼容性：新增接口；
-6. 资源兼容性：新增接口；
-7. 错误处理兼容性：新增接口。

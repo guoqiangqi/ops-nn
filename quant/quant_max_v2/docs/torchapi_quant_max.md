@@ -84,22 +84,123 @@ torch.ops.cann_ops_nn.quant_max(
 
 ## 参数说明
 
-| 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
-| --- | --- | --- | --- | --- | --- |
-| x | Tensor | 必选 | 待量化张量，对应公式中的 `x`。 | float32、float16、bfloat16 | 2-8 维 |
-| scale | Tensor | 可选 | 量化系数 `s` 的倒数，对应公式中的 `scale`。`None` 表示动态量化（系数按本组 `amax` 现算）；传入表示静态量化。 | float32 | `[numGroups]`（Per-Tensor 为 `[1]`） |
-| group_list | Tensor | 可选 | 输入 `x` 在 dim-0 上各分组的累计结束位置（cumsum 语义），对应公式中的 `group_list`。`None` 表示 Per-Tensor。 | int64 | `[numGroups]`，`numGroups ∈ [1, 384]` |
-| round_mode | str | 必选 | 量化结果转换到目标类型时的舍入模式。`dst_type=34` 支持 `"round"`、`"hybrid"`；`dst_type=35/36` 仅 `"rint"`。 | - | - |
-| dst_type | int | 必选 | 量化输出类型：`34` = HIFLOAT8、`35` = FLOAT8_E5M2、`36` = FLOAT8_E4M3FN。 | - | - |
-| dst_type_max | float | 可选 | 目标类型最大有限值，仅动态量化参与系数计算，取值 `0 ~ 32768`，默认 `15.0`。 | - | - |
+<table style="undefined;table-layout: fixed; width:1501px"><colgroup>
+<col style="width: 147px">
+<col style="width: 132px">
+<col style="width: 132px">
+<col style="width: 480px">
+<col style="width: 330px">
+<col style="width: 280px">
+</colgroup>
+<thead>
+<tr>
+    <th>参数名</th>
+    <th>参数类型</th>
+    <th>可选/必选</th>
+    <th>描述</th>
+    <th>数据类型</th>
+    <th>维度(shape)</th>
+</tr>
+</thead>
+<tbody>
+    <tr>
+        <td>x</td>
+        <td>Tensor</td>
+        <td>必选</td>
+        <td>待量化张量，对应公式中的 <code>x</code>。</td>
+        <td>float32、float16、bfloat16</td>
+        <td>2-8 维</td>
+    </tr>
+    <tr>
+        <td>scale</td>
+        <td>Tensor</td>
+        <td>可选</td>
+        <td>量化系数 <code>s</code> 的倒数，对应公式中的 <code>scale</code>。<code>None</code> 表示动态量化（系数按本组 <code>amax</code> 现算）；传入表示静态量化。</td>
+        <td>float32</td>
+        <td><code>[numGroups]</code>（Per-Tensor 为 <code>[1]</code>）</td>
+    </tr>
+    <tr>
+        <td>group_list</td>
+        <td>Tensor</td>
+        <td>可选</td>
+        <td>输入 <code>x</code> 在 dim-0 上各分组的累计结束位置（cumsum 语义），对应公式中的 <code>group_list</code>。<code>None</code> 表示 Per-Tensor。</td>
+        <td>int64</td>
+        <td><code>[numGroups]</code>，<code>numGroups ∈ [1, 384]</code></td>
+    </tr>
+    <tr>
+        <td>round_mode</td>
+        <td>str</td>
+        <td>必选</td>
+        <td>量化结果转换到目标类型时的舍入模式。<code>dst_type=34</code> 支持 <code>"round"</code>、<code>"hybrid"</code>；<code>dst_type=35/36</code> 仅 <code>"rint"</code>。</td>
+        <td>-</td>
+        <td>-</td>
+    </tr>
+    <tr>
+        <td>dst_type</td>
+        <td>int</td>
+        <td>必选</td>
+        <td>量化输出类型：<code>34</code> = HIFLOAT8、<code>35</code> = FLOAT8_E5M2、<code>36</code> = FLOAT8_E4M3FN。</td>
+        <td>-</td>
+        <td>-</td>
+    </tr>
+    <tr>
+        <td>dst_type_max</td>
+        <td>float</td>
+        <td>可选</td>
+        <td>目标类型最大有限值，仅动态量化参与系数计算，取值 <code>0 ~ 32768</code>，默认 <code>15.0</code>。</td>
+        <td>-</td>
+        <td>-</td>
+    </tr>
+</tbody>
+</table>
 
 ## 返回值说明
 
-| 输出名 | 输出类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
-| --- | --- | --- | --- | --- | --- |
-| y | Tensor | 必选 | 量化结果，对应公式中的 `y`，shape 与 `x` 一致。`dst_type=34` 时为承载 HIFLOAT8 位模式的 `torch.uint8`（PyTorch 无原生 HIFLOAT8 类型）。 | uint8（34）、float8_e5m2（35）、float8_e4m3fn（36） | 与 `x` 相同 |
-| y_scale | Tensor | 可选 | `y` 的量化系数（`1/q`，动态量化下为 `amax/dstTypeMax`），满足 `x ≈ y × y_scale`。仅动态量化输出；静态量化返回 shape 为 `[0]` 的占位张量（不写入）。 | float32 | `[numGroups]`（静态为 `[0]` 占位） |
-| amax | Tensor | 必选 | 各组 `x` 的绝对值最大值，对应公式中的 `amax`，恒输出。 | 与 `x` 一致 | `[numGroups]`（Per-Tensor 为 `[1]`） |
+<table style="undefined;table-layout: fixed; width:1501px"><colgroup>
+<col style="width: 147px">
+<col style="width: 132px">
+<col style="width: 132px">
+<col style="width: 480px">
+<col style="width: 330px">
+<col style="width: 280px">
+</colgroup>
+<thead>
+<tr>
+    <th>输出名</th>
+    <th>输出类型</th>
+    <th>可选/必选</th>
+    <th>描述</th>
+    <th>数据类型</th>
+    <th>维度(shape)</th>
+</tr>
+</thead>
+<tbody>
+    <tr>
+        <td>y</td>
+        <td>Tensor</td>
+        <td>必选</td>
+        <td>量化结果，对应公式中的 <code>y</code>，shape 与 <code>x</code> 一致。<code>dst_type=34</code> 时为承载 HIFLOAT8 位模式的 <code>torch.uint8</code>（PyTorch 无原生 HIFLOAT8 类型）。</td>
+        <td>uint8（34）、float8_e5m2（35）、float8_e4m3fn（36）</td>
+        <td>与 <code>x</code> 相同</td>
+    </tr>
+    <tr>
+        <td>y_scale</td>
+        <td>Tensor</td>
+        <td>可选</td>
+        <td><code>y</code> 的量化系数（<code>1/q</code>，动态量化下为 <code>amax/dstTypeMax</code>），满足 <code>x ≈ y × y_scale</code>。仅动态量化输出；静态量化返回 shape 为 <code>[0]</code> 的占位张量（不写入）。</td>
+        <td>float32</td>
+        <td><code>[numGroups]</code>（静态为 <code>[0]</code> 占位）</td>
+    </tr>
+    <tr>
+        <td>amax</td>
+        <td>Tensor</td>
+        <td>必选</td>
+        <td>各组 <code>x</code> 的绝对值最大值，对应公式中的 <code>amax</code>，恒输出。</td>
+        <td>与 <code>x</code> 一致</td>
+        <td><code>[numGroups]</code>（Per-Tensor 为 <code>[1]</code>）</td>
+    </tr>
+</tbody>
+</table>
 
 ## 约束说明
 
@@ -109,11 +210,11 @@ torch.ops.cann_ops_nn.quant_max(
 - 该接口支持训练、推理场景下使用。
 - 支持单算子模式（eager）与 aclgraph 捕获/重放（`torch.npu.graph`）；**不支持 TorchAir（GE）图模式**（`torch.compile(backend="npu")`）——当前交付形态的 vendor 算子信息未提供图编译所需的 kernel-lib 与 op_select_format 字段，GE 图编译会退回 TBE 动态编译并失败。
 
-## 确定性计算
+## 确定性/Batch一致性
 
 默认支持确定性计算。
 
-## 调用示例
+## 调用说明
 
 - 单算子模式调用（eager）
 

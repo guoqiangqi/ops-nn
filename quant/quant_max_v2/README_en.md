@@ -66,17 +66,86 @@
 
 ## Parameters
 
-| Parameter | Input/Output/Attribute | Description | Data Type | Data Format |
-|---|---|---|---|---|
-| x | Input | Input tensor to be quantized, corresponding to x in the formulas. Supports 2-8 dimensions and empty tensors. | FLOAT32, FLOAT16, BFLOAT16 | ND |
-| scale | Optional input | Reciprocal `1/s` of the quantization scale coefficient s. `nullptr` means dynamic quantization (the coefficient is computed on the fly from the amax of the group); a non-null value means static quantization. Shape is [numGroups] ([1] for Per-Tensor). | FLOAT32 | ND |
-| group_list | Optional input | Cumulative end position of each group of x along axis 0 (cumsum semantics). `nullptr` means Per-Tensor; a non-null value means Per-Group, with shape [numGroups]; num_groups ranges from 1 to 384. | INT64 | ND |
-| y | Output | Quantization result, corresponding to y in the formulas. Shape is exactly the same as x; dtype is determined by dst_type. | HIFLOAT8, FLOAT8_E5M2, FLOAT8_E4M3FN | ND |
-| amax | Output | Maximum absolute value of x per group before quantization (required output). Shape is [numGroups] ([1] for Per-Tensor); dtype is the same as x. | FLOAT32, FLOAT16, BFLOAT16 | ND |
-| y_scale | Optional output | Quantization coefficient of y (`y_scale = 1/q`, equal to `amax/dstTypeMax` for dynamic quantization). Output only for dynamic quantization, with shape [numGroups] ([1] for Per-Tensor); pass `nullptr` for static quantization. | FLOAT32 | ND |
-| round_mode | Attribute | Rounding mode used when converting the quantization result to the destination type (required). dst_type=34 supports "round" and "hybrid"; dst_type=35/36 only supports "rint". | string | - |
-| dst_type | Attribute | Destination data type of y (required). 34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN. | int | - |
-| dst_type_max | Attribute | Maximum finite value of the destination type, default 15.0, valid range 0~32768. Only participates in coefficient computation for dynamic quantization. | float | - |
+<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+  <col style="width: 100px">
+  <col style="width: 150px">
+  <col style="width: 280px">
+  <col style="width: 330px">
+  <col style="width: 120px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>Parameter</th>
+      <th>Input/Output/Attribute</th>
+      <th>Description</th>
+      <th>Data Type</th>
+      <th>Data Format</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>Input</td>
+      <td>Input tensor to be quantized, corresponding to x in the formulas. Supports 2-8 dimensions and empty tensors.</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>scale</td>
+      <td>Optional input</td>
+      <td>Reciprocal <code>1/s</code> of the quantization scale coefficient s. <code>nullptr</code> means dynamic quantization (the coefficient is computed on the fly from the amax of the group); a non-null value means static quantization. Shape is [numGroups] ([1] for Per-Tensor).</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>group_list</td>
+      <td>Optional input</td>
+      <td>Cumulative end position of each group of x along axis 0 (cumsum semantics). <code>nullptr</code> means Per-Tensor; a non-null value means Per-Group, with shape [numGroups]; num_groups ranges from 1 to 384.</td>
+      <td>INT64</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>y</td>
+      <td>Output</td>
+      <td>Quantization result, corresponding to y in the formulas. Shape is exactly the same as x; dtype is determined by dst_type.</td>
+      <td>HIFLOAT8, FLOAT8_E5M2, FLOAT8_E4M3FN</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>amax</td>
+      <td>Output</td>
+      <td>Maximum absolute value of x per group before quantization (required output). Shape is [numGroups] ([1] for Per-Tensor); dtype is the same as x.</td>
+      <td>FLOAT32, FLOAT16, BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>y_scale</td>
+      <td>Optional output</td>
+      <td>Quantization coefficient of y (<code>y_scale = 1/q</code>, equal to <code>amax/dstTypeMax</code> for dynamic quantization). Output only for dynamic quantization, with shape [numGroups] ([1] for Per-Tensor); pass <code>nullptr</code> for static quantization.</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>round_mode</td>
+      <td>Attribute</td>
+      <td>Rounding mode used when converting the quantization result to the destination type (required). dst_type=34 supports "round" and "hybrid"; dst_type=35/36 only supports "rint".</td>
+      <td>string</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dst_type</td>
+      <td>Attribute</td>
+      <td>Destination data type of y (required). 34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN.</td>
+      <td>int</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dst_type_max</td>
+      <td>Attribute</td>
+      <td>Maximum finite value of the destination type, default 15.0, valid range 0~32768. Only participates in coefficient computation for dynamic quantization.</td>
+      <td>float</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
 ## Constraints
 

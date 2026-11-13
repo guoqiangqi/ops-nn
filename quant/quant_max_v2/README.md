@@ -66,17 +66,86 @@
 
 ## 参数说明
 
-| 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
-|---|---|---|---|---|
-| x | 输入 | 待量化的输入张量，对应公式中的 x。支持 2-8 维，支持空 Tensor。 | FLOAT32、FLOAT16、BFLOAT16 | ND |
-| scale | 可选输入 | 量化缩放系数 s 的倒数 `1/s`。`nullptr` 表示动态量化（系数按本组 amax 现算）；非空表示静态量化。shape 为 [numGroups]（Per-Tensor 为 [1]）。 | FLOAT32 | ND |
-| group_list | 可选输入 | x 在 0 轴上每个 group 的累计结束位置（cumsum 语义）。`nullptr` 表示 Per-Tensor；非空表示 Per-Group，shape 为 [numGroups]，num_groups 取值范围 1~384。 | INT64 | ND |
-| y | 输出 | 量化结果，对应公式中的 y。shape 与 x 完全一致，dtype 由 dst_type 决定。 | HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN | ND |
-| amax | 输出 | 量化前分组的 x 绝对值最大值（必选输出）。shape 为 [numGroups]（Per-Tensor 为 [1]），dtype 与 x 一致。 | FLOAT32、FLOAT16、BFLOAT16 | ND |
-| y_scale | 可选输出 | y 的量化系数（`y_scale = 1/q`，动态量化下为 `amax/dstTypeMax`）。仅动态量化输出，shape 为 [numGroups]（Per-Tensor 为 [1]）；静态量化传 `nullptr`。 | FLOAT32 | ND |
-| round_mode | 属性 | 量化结果转换到目标类型时的舍入模式（必选）。dst_type=34 支持 "round"、"hybrid"；dst_type=35/36 仅支持 "rint"。 | string | - |
-| dst_type | 属性 | y 的目标数据类型（必选）。34=HIFLOAT8、35=FLOAT8_E5M2、36=FLOAT8_E4M3FN。 | int | - |
-| dst_type_max | 属性 | 目标类型的最大有限值，默认 15.0，取值范围 0~32768。仅动态量化参与系数计算。 | float | - |
+<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+  <col style="width: 100px">
+  <col style="width: 150px">
+  <col style="width: 280px">
+  <col style="width: 330px">
+  <col style="width: 120px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>待量化的输入张量，对应公式中的 x。支持 2-8 维，支持空 Tensor。</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>scale</td>
+      <td>可选输入</td>
+      <td>量化缩放系数 s 的倒数 <code>1/s</code>。<code>nullptr</code> 表示动态量化（系数按本组 amax 现算）；非空表示静态量化。shape 为 [numGroups]（Per-Tensor 为 [1]）。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>group_list</td>
+      <td>可选输入</td>
+      <td>x 在 0 轴上每个 group 的累计结束位置（cumsum 语义）。<code>nullptr</code> 表示 Per-Tensor；非空表示 Per-Group，shape 为 [numGroups]，num_groups 取值范围 1~384。</td>
+      <td>INT64</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>量化结果，对应公式中的 y。shape 与 x 完全一致，dtype 由 dst_type 决定。</td>
+      <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>amax</td>
+      <td>输出</td>
+      <td>量化前分组的 x 绝对值最大值（必选输出）。shape 为 [numGroups]（Per-Tensor 为 [1]），dtype 与 x 一致。</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>y_scale</td>
+      <td>可选输出</td>
+      <td>y 的量化系数（<code>y_scale = 1/q</code>，动态量化下为 <code>amax/dstTypeMax</code>）。仅动态量化输出，shape 为 [numGroups]（Per-Tensor 为 [1]）；静态量化传 <code>nullptr</code>。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>round_mode</td>
+      <td>属性</td>
+      <td>量化结果转换到目标类型时的舍入模式（必选）。dst_type=34 支持 "round"、"hybrid"；dst_type=35/36 仅支持 "rint"。</td>
+      <td>string</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dst_type</td>
+      <td>属性</td>
+      <td>y 的目标数据类型（必选）。34=HIFLOAT8、35=FLOAT8_E5M2、36=FLOAT8_E4M3FN。</td>
+      <td>int</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dst_type_max</td>
+      <td>属性</td>
+      <td>目标类型的最大有限值，默认 15.0，取值范围 0~32768。仅动态量化参与系数计算。</td>
+      <td>float</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
 ## 约束说明
 
