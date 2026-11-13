@@ -33,6 +33,9 @@ using namespace ge;
 using std::string;
 using std::vector;
 
+// Both outputs are always FP32, including when the input is FP16.
+constexpr DataType OUTPUT_DTYPE = DT_FLOAT;
+
 string GetTime()
 {
     time_t timep;
@@ -145,7 +148,7 @@ bool CheckOutputs(const ExampleOptions& options, const vector<Tensor>& outputs)
     for (size_t outputIndex = 0; outputIndex < outputs.size(); ++outputIndex) {
         const auto desc = outputs[outputIndex].GetTensorDesc();
         const auto& expected = outputIndex == 0 ? sums : squares;
-        if (desc.GetDataType() != DT_FLOAT || desc.GetFormat() != FORMAT_ND ||
+        if (desc.GetDataType() != OUTPUT_DTYPE || desc.GetFormat() != FORMAT_ND ||
             desc.GetShape().GetDims() != expectedShape || outputs[outputIndex].GetData() == nullptr ||
             outputs[outputIndex].GetSize() != expected.size() * sizeof(float)) {
             printf("Output %zu has an unexpected descriptor or buffer size\n", outputIndex);
@@ -200,7 +203,7 @@ int32_t RunExample(const ExampleOptions& options)
     vector<int64_t> outputShape(options.shape.size(), 1);
     outputShape[0] = options.shape[0];
     outputShape[channelAxis] = options.shape[channelAxis];
-    TensorDesc outputDesc(ge::Shape(outputShape), FORMAT_ND, DT_FLOAT);
+    TensorDesc outputDesc(ge::Shape(outputShape), FORMAT_ND, OUTPUT_DTYPE);
     outputDesc.SetOriginFormat(FORMAT_ND);
     if (reduceOp.update_output_desc_sum(outputDesc) != ge::GRAPH_SUCCESS ||
         reduceOp.update_output_desc_square_sum(outputDesc) != ge::GRAPH_SUCCESS) {
