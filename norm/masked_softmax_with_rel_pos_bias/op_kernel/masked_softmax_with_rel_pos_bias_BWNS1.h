@@ -21,30 +21,6 @@
 namespace MaskedSoftmaxWithRelPosBias {
 constexpr int32_t DOUBLE_NUM = 2;
 
-__aicore__ inline uint32_t Bwns1SoftMaxMMinRows(uint32_t alignedK)
-{
-    switch (alignedK) {
-        case 8:
-            return 8;
-        case 16:
-            return 4;
-        case 32:
-            return 2;
-        case 64:
-            return 1;
-        default:
-            return 1;
-    }
-}
-
-__aicore__ inline uint32_t Bwns1RoundUpRows(uint32_t rows, uint32_t align)
-{
-    if (align <= 1) {
-        return rows;
-    }
-    return ((rows + align - 1) / align) * align;
-}
-
 using namespace AscendC;
 template <typename T, bool existAtten, bool existMuls>
 class MaskedSoftmaxWithRelPosBiasBWNS1 {
@@ -70,10 +46,6 @@ public:
         stackNum = tilingData->stackNum;
         loopCount = batchSize / stackNum;
         loopTailSize = batchSize - loopCount * stackNum;
-        // 所有 dtype 统一按 fast path 的 M 粒度补齐；host 已按对齐后的行数
-        // 重新校验 UB 预算（半精度 CastBuff 随行数线性增长）。
-        alignM = Bwns1SoftMaxMMinRows(tilingData->s2Aligned);
-        padStackNum = Bwns1RoundUpRows(stackNum, alignM);
 
         w_ = tilingData->w;
         n_ = tilingData->n;
@@ -85,9 +57,8 @@ public:
         s2AlignedSize = tilingData->s2Aligned;
         s2AlignedDtypeSize = s2AlignedSize * sizeof(T);
         mulNAndS1 = n_ * s1_;
-        // 缓冲区按补齐后的行数分配；实际拷贝/写回仍使用真实行数。
-        mulLoopStepSizeAndS2AlignedSize = padStackNum * s2AlignedSize;
-        mulLoopStepSizeAndS2_ = padStackNum * s2_;
+        mulLoopStepSizeAndS2AlignedSize = stackNum * s2AlignedSize;
+        mulLoopStepSizeAndS2_ = stackNum * s2_;
         mulLoopTailSizeAnds2AlignedSize = loopTailSize * s2AlignedSize;
 
         scaleValue = tilingData->scaleValue;
@@ -99,7 +70,7 @@ public:
         attenMaskGm.SetGlobalBuffer((__gm__ T*)attenMask);
         biasGm.SetGlobalBuffer((__gm__ T*)bias);
 
-        auto bufferSize = padStackNum * s2AlignedDtypeSize;
+        auto bufferSize = stackNum * s2AlignedDtypeSize;
         pipe.InitBuffer(vecInQueue, BUFFER_NUM, bufferSize);
         pipe.InitBuffer(vecOutQueue, BUFFER_NUM, bufferSize);
         pipe.InitBuffer(maskQueue, BUFFER_NUM, DOUBLE_NUM * bufferSize);
@@ -127,31 +98,32 @@ public:
 private:
     __aicore__ inline void ProcessAlignedSize()
     {
-        SoftMaxShapeInfo softmaxShapeInfo{padStackNum, s2AlignedSize, padStackNum, s2_};
+        SoftMaxShapeInfo softmaxShapeInfo{stackNum, s2AlignedSize, stackNum, s2_};
         int64_t loopOffset = 0;
         for (uint32_t i = 0; i < loopCount; i++) {
-            CopyIn(loopOffset, stackNum, stackNum * s2AlignedSize, padStackNum);
+            CopyIn(loopOffset, stackNum, mulLoopStepSizeAndS2AlignedSize);
             Compute(softmaxShapeInfo, tilingData->softmaxTilingData, mulLoopStepSizeAndS2AlignedSize);
-            CopyOut(loopOffset, stackNum * s2AlignedSize);
+            CopyOut(loopOffset, mulLoopStepSizeAndS2AlignedSize);
             loopOffset += stackNum;
         }
 
         if (loopTailSize > 0) {
             loopOffset = stackNum * loopCount;
-            // 尾核 batchSize 与 host 的 loopTailSize 可能不同；统一补到主 tiling
-            CopyIn(loopOffset, loopTailSize, loopTailSize * s2AlignedSize, padStackNum);
-            Compute(softmaxShapeInfo, tilingData->softmaxTilingData, mulLoopStepSizeAndS2AlignedSize);
-            CopyOut(loopOffset, loopTailSize * s2AlignedSize);
+            CopyIn(loopOffset, loopTailSize, mulLoopTailSizeAnds2AlignedSize);
+            softmaxShapeInfo.srcM = loopTailSize;
+            softmaxShapeInfo.oriSrcM = loopTailSize;
+            Compute(softmaxShapeInfo, tilingData->tailSoftmaxTilingData, mulLoopTailSizeAnds2AlignedSize);
+            CopyOut(loopOffset, mulLoopTailSizeAnds2AlignedSize);
         }
     }
 
 #if (__CCE_AICORE__ > 200)
     __aicore__ inline void ProcessNotAlignedSize()
     {
-        SoftMaxShapeInfo softmaxShapeInfo{padStackNum, s2AlignedSize, padStackNum, s2_};
+        SoftMaxShapeInfo softmaxShapeInfo{stackNum, s2AlignedSize, stackNum, s2_};
         int64_t loopOffset = 0;
         for (uint32_t i = 0; i < loopCount; i++) {
-            CopyInPad(loopOffset, stackNum, padStackNum);
+            CopyInPad(loopOffset, stackNum);
             Compute(softmaxShapeInfo, tilingData->softmaxTilingData, mulLoopStepSizeAndS2AlignedSize);
             CopyOutPad(loopOffset, stackNum);
             loopOffset += stackNum;
@@ -159,15 +131,17 @@ private:
 
         if (loopTailSize > 0) {
             loopOffset = stackNum * loopCount;
-            CopyInPad(loopOffset, loopTailSize, padStackNum);
-            // 尾核行数与 host 的 loopTailSize 可能不同；统一补到主 tiling
-            Compute(softmaxShapeInfo, tilingData->softmaxTilingData, mulLoopStepSizeAndS2AlignedSize);
+            CopyInPad(loopOffset, loopTailSize);
+            softmaxShapeInfo.srcM = loopTailSize;
+            softmaxShapeInfo.oriSrcM = loopTailSize;
+            LocalTensor<T> yLocal = vecOutQueue.AllocTensor<T>();
+            Compute(softmaxShapeInfo, tilingData->tailSoftmaxTilingData, mulLoopTailSizeAnds2AlignedSize);
             CopyOutPad(loopOffset, loopTailSize);
         }
     }
 #endif
 
-    __aicore__ inline void CopyIn(int64_t loopOffset, uint32_t num, uint32_t mulNumAndS2, uint32_t padRows)
+    __aicore__ inline void CopyIn(int64_t loopOffset, uint32_t num, uint32_t mulNumAndS2)
     {
         LocalTensor<T> xLocal = vecInQueue.AllocTensor<T>();
         LocalTensor<T> maskLocal = maskQueue.AllocTensor<T>();
@@ -194,13 +168,6 @@ private:
 
             biasGmOffset = (localOffset + tmpS1) % (mulNAndS1);
             DataCopy(maskLocal[mulLoopStepSizeAndS2_ + tmpS1 * s2_], biasGm[biasGmOffset * s2_], tailNum * s2_);
-        }
-        if (padRows > num) {
-            const uint32_t padStart = num * s2AlignedSize;
-            const uint32_t padCount = (padRows - num) * s2AlignedSize;
-            Duplicate<T>(xLocal[padStart], (T)0, padCount);
-            Duplicate<T>(maskLocal[padStart], (T)0, padCount);
-            Duplicate<T>(maskLocal[mulLoopStepSizeAndS2AlignedSize + padStart], (T)0, padCount);
         }
         vecInQueue.EnQue(xLocal);
         maskQueue.EnQue(maskLocal);
@@ -288,7 +255,7 @@ private:
     }
 
 #if (__CCE_AICORE__ > 200)
-    __aicore__ inline void CopyInPad(int64_t loopOffset, uint32_t num, uint32_t padRows)
+    __aicore__ inline void CopyInPad(int64_t loopOffset, uint32_t num)
     {
         LocalTensor<T> xLocal = vecInQueue.AllocTensor<T>();
         LocalTensor<T> maskLocal = maskQueue.AllocTensor<T>();
@@ -330,13 +297,6 @@ private:
                         tailCopyParamsMask, padParamsNormal);
         }
 
-        if (padRows > num) {
-            const uint32_t padStart = num * s2AlignedSize;
-            const uint32_t padCount = (padRows - num) * s2AlignedSize;
-            Duplicate<T>(xLocal[padStart], (T)0, padCount);
-            Duplicate<T>(maskLocal[padStart], (T)0, padCount);
-            Duplicate<T>(maskLocal[mulLoopStepSizeAndS2AlignedSize + padStart], (T)0, padCount);
-        }
         vecInQueue.EnQue(xLocal);
         maskQueue.EnQue(maskLocal);
     }
@@ -359,8 +319,6 @@ private:
     uint32_t offset, batchSize, w_, n_, s1_, s2_, s2DtypeSize;
     uint32_t s2AlignedSize, s2AlignedDtypeSize;
     uint32_t stackNum, loopCount, loopTailSize;
-    uint32_t alignM{1};
-    uint32_t padStackNum{0};
     GlobalTensor<T> xGm, yGm, attenMaskGm, biasGm;
     // 一些常量
     uint32_t subS2AndS2Aligned, mulNAndS1, mulLoopStepSizeAndS2AlignedSize, mulLoopStepSizeAndS2_,
