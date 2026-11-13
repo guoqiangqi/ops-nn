@@ -23,10 +23,10 @@
 namespace small_conv {
 
 template <typename FmapT, typename WeightT, typename BiasT, typename OutputT, typename Output1T, bool IsNHWCin,
-          bool IsNHWCout, ConvFormat WeightFmt, bool IsHwMode, typename TilingData>
+          bool IsNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode, typename TilingData>
 struct FullLoadPipeline {
     using Traits = SmallTraits<FmapT, WeightT, BiasT, OutputT, Output1T>;
-    using BlockCtxT = BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt>;
+    using BlockCtxT = BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt, InnerBatchMode>;
     using Scheme = typename SchemeSelect<IsHwMode, HwScheme<BlockCtxT, TilingData>,
                                          MScheme<BlockCtxT, TilingData>>::Type;
 

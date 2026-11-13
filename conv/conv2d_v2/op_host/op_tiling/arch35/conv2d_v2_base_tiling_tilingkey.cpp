@@ -168,6 +168,16 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         return CONV_NOT_SMALL_KERNEL;
     }
 
+    if (tilingData_.get_innerBatch() > 1) {
+        // Defensive: innerBatch>1 is only produced by the M-mode tiling algorithms
+        // (EnableInnerBatchBasicBlock / CalFormulaicInnerBatch); HW-mode never sets it.
+        // Both algorithms only enable the fold when mDim == 1 (the M range already
+        // covers the whole map), so no extra M-range check is needed here.
+        if (!flagInfo_.mSplitModeFlag) {
+            return CONV_NOT_SMALL_KERNEL;
+        }
+    }
+
     // For group conv, ci/co are per optimized-group; NORMAL_CONV leaves groupOpt=0.
     uint64_t groupOpt = optGroupInfo_.groupOpt == 0 ? static_cast<uint64_t>(attrInfo_.groups) : optGroupInfo_.groupOpt;
     uint64_t ci1 = ConvCeilDiv(shapeInfo_.ci / groupOpt, convOpsConstParams_.k0);
@@ -203,7 +213,9 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 
     // FmPartload: FM not fullload L1, Weight fullload L1, NZ format, FP16*FP16, INT8*INT8 or FP16*INT8.
     // Multiple batches per core use four FM buffers when L1 permits, otherwise the kernel serializes them.
-    bool fmPartloadCond = !al1Fullload && bl1Fullload && groupOk;
+    // InnerBatch>1 falls back to the legacy framework: FmPartload/Parallelism do
+    // not support innerbatch — the base class (FullLoadProcessor) is the only path.
+    bool fmPartloadCond = !al1Fullload && bl1Fullload && groupOk && tilingData_.get_innerBatch() == 1;
     bool dtypeFmPartloadOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
                               descInfo_.weightDtype == ge::DataType::DT_FLOAT16) ||
                              (descInfo_.fMapDtype == ge::DataType::DT_INT8 &&
@@ -259,9 +271,8 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
         return true;
     }
 
-    if (tilingData_.get_innerBatch() > 1) {
-        return true;
-    }
+    // InnerBatch shapes are no longer blocked here: the small-kernel base class
+    // handles the M-mode batch-folded path (Phase 1: FullLoadProcessor only).
     return false;
 }
 
