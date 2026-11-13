@@ -97,6 +97,7 @@ for _name, _target in _all_ops.items():
 # the public function name (e.g. quant_max_v2/ directory → quant_max function).
 try:
     from .quant.quant_max_v2 import quant_max as _fn_quant_max
+
     globals()["quant_max"] = _fn_quant_max
 except (ImportError, RuntimeError):
     pass

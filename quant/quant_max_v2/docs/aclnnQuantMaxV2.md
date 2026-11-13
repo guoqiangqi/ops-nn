@@ -4,7 +4,6 @@
 
 ## 产品支持情况
 
-
 | 产品                                                     | 是否支持 |
 | :------------------------------------------------------- | :------: |
 | <term>Ascend 950PR/Ascend 950DT</term>                   |    √    |
@@ -68,7 +67,6 @@
 
   其中，`yScaleOutOptional` 为动态量化下 `y` 的量化系数（`yScale[g] = 1/q_g`，即 `amax[g] / dstTypeMax`；`a_g = 0` 时 `q_g = 0`，对应取 `yScale[g] = 0`），满足 `x ≈ y × yScale`；静态量化不输出 `yScaleOutOptional`（传 `nullptr`）。
 
-
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnQuantMaxV2GetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnQuantMaxV2"接口执行计算。
@@ -114,10 +112,6 @@ aclnnStatus aclnnQuantMaxV2(
   | workspaceSize（uint64_t\*） | 输出 | 返回需要在Device侧申请的workspace大小。 | - | - | - | - | - |
   | executor（aclOpExecutor\*\*） | 输出 | 返回op执行器，包含了算子计算流程。 | - | - | - | - | - |
 
-
-
-
-
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -139,7 +133,6 @@ aclnnStatus aclnnQuantMaxV2(
   | ACLNN_ERR_PARAM_INVALID | 161002 | `groupListOptional` 的维度数不为 1，或 `numGroups` 不在 `1 ~ 384`。 |
   | ACLNN_ERR_PARAM_INVALID | 161002 | 同时传入 `xScaleOptional` 与 `groupListOptional` 时两者 `numGroups` 不一致。 |
 
-
 ## aclnnQuantMaxV2
 
 - **参数说明**
@@ -159,7 +152,6 @@ aclnnStatus aclnnQuantMaxV2(
 
 - 确定性计算：
   - <term>Ascend 950PR/Ascend 950DT</term>：aclnnQuantMaxV2默认为确定性实现。
-
 
 ## 调用示例
 
@@ -366,7 +358,7 @@ ops-nn，quant类
 
 ### 2. Pytorch AtenIR
 
-```
+```text
 - func: quant_max(Tensor x, Tensor? x_scale=None, Tensor? group_list=None, *, str round_mode, int dst_type, float dst_type_max=15.0) -> (Tensor y, Tensor? y_scale, Tensor amax)
 
 参考：
