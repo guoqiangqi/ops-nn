@@ -10,11 +10,10 @@
 #ifndef UNION_SPARSE_GEN_DFX_H
 #define UNION_SPARSE_GEN_DFX_H
 
+#include <cstddef>
 #include <string>
-#include "log/log.h"
 
 namespace UnionSparseGenDfx {
-constexpr const char* kOpName = "UnionSparseGen";
 constexpr const char* kInputNames[] = {"sparseBlockIdx", "sparseBlockCount", "cuSqlenQ",
                                        "cuSqlenKv",      "seqUsedQ",         "seqUsedKv"};
 
@@ -22,26 +21,11 @@ template <typename Shape>
 inline std::string ShapeText(const Shape& shape)
 {
     std::string text = "[";
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+    for (std::size_t i = 0; i < shape.GetDimNum(); ++i) {
         text += (i == 0 ? "" : ",") + std::to_string(shape.GetDim(i));
     }
     return text + "]";
 }
 
-inline void InvalidValue(const char* name, int64_t actual, const char* expected)
-{
-    OP_LOGE_FOR_INVALID_VALUE(kOpName, name, std::to_string(actual), expected);
-}
-
-inline void InvalidArgument(const char* name, const std::string& reason)
-{
-    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, name, reason);
-}
-
-template <typename Shape>
-inline void InvalidShape(const char* name, const Shape& actual, const std::string& expected)
-{
-    OP_LOGE_FOR_INVALID_SHAPE(kOpName, name, ShapeText(actual), expected);
-}
 } // namespace UnionSparseGenDfx
 #endif

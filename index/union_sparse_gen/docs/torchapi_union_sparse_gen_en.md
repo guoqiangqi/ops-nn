@@ -66,7 +66,6 @@ Indices are ascending and unique, with -1 padding. Mask padding and out-of-range
 - Both max attributes must be at least -1. Positive maxQ bounds effective Q and, in fixed Q storage, must not exceed INT32_MAX. maxKV neither supplies nor limits effective KV.
 - CPU lengths are validated before transfer. cu prefixes are converted to NPU INT64; seqUsed lengths are converted to NPU INT32. No separate Q/KV layout attribute is used.
 - The public wrapper derives G/Lmax/U from CPU lengths and allocates outputs. Calls include validation and metadata transfers; first use may JIT-compile the C++ bridge and requires a working C++ compiler and ninja. If ninja is missing, install it in the active Python environment with `python -m pip install ninja`.
-- Device validation covers A2 and Ascend 950PR. There is no separate A3/950DT device-validation or attention end-to-end result.
 
 ## Low-Level API
 

@@ -14,44 +14,83 @@
 | <term>Atlas推理系列产品</term> | x |
 | <term>Atlas训练系列产品</term> | x |
 
-实机验证覆盖Atlas A2和Ascend 950PR；Atlas A3及Ascend 950DT没有单独实机验证结论。
-
 ## 功能说明
 
-- **接口功能**：将每个请求内相邻query显式选择的逻辑KV块求升序去重并集，输出实际并集块数和逐token的query membership位掩码。
+将同一请求内最多`unionSize`行query显式选中的KV块合成一份升序去重列表，同时输出并集块数，以及逐KV token记录query选择关系的位掩码。算子不执行attention计算，也不自动补入未选择的块。
 
-- **计算公式**：
+设输入`sparseBlockIdx`的shape为`[H,T,K]`。H为稀疏head数，T为Q存储行总数，K为每行块编号容量；B为请求数，$W=\text{unionSize}$，$Y=\text{blockShape}[1]$。请求b的有效Q/KV长度分别为$Q_b$、$KV_b$，由长度输入按约束说明中的优先级确定。
 
-  对KV头h、请求b的一组query，令组内query i的显式选中合法块集合为S_i，按升序排列其并集：
+**1. 按请求分组。** 每个请求单独按W行分组，不跨请求。请求b的第j组包含$n=\min(W,Q_b-jW)$个有效query，组内第i行在请求内的位置为$q_i=jW+i$。令$A_b$为该请求的Q存储起点，则输入行号为$r_i=A_b+q_i$。
 
-  ```text
-  D = sort(∪i S_i)
-  unionSparseIdx[h,g,r] = D[r]
-  unionSparseCount[h,g] = |D|
-  p = D[r] × Y + t
-  C_0(i,p) = 1
-  C_1(i,p) = [p < KV_b - Q_b + q_i + 1]
-  exactMask[h,g,r×Y+t] = OR_i (2^i × [D[r]∈S_i] × [0≤p<KV_b] × C_maskType(i,p))
-  ```
+$$
+G_b=\left\lceil\frac{Q_b}{W}\right\rceil,\qquad
+F_b=\sum_{a=0}^{b-1}G_a,\qquad
+g=F_b+j,\qquad G=\sum_{b=0}^{B-1}G_b
+$$
 
-  q_i是请求内query位置，i是组内位编号，Y=blockShape[1]。
-  Q_b、KV_b是有效长度，优先取seqUsed，否则取对应cuSqlen差分。
-  maskType=0只保留membership与有效KV边界；maskType=1增加右下对齐causal，最后一个query可见最后一个有效KVtoken。
-  两种mask均不改变D和count，合法但全零mask的块仍保留。并集之外idx填-1，mask填0。
+其中$0\le j<G_b$、$0\le i<n$；g是第二输出维中的全局组号。Q有效长度为0的请求不产生输出组。
 
-  令H为KV头数、T为Q存储行总数、B为请求数、K为输入最后一维容量，输出几何为：
+**2. 计算合法块并集。** 令$L_b=\lceil KV_b/Y\rceil$，并按`sparseBlockCount`读取每行的有效前缀。只将$0\le d<L_b$的逻辑块编号纳入集合，重复编号只保留一次：
 
-  ```text
-  G = Σ_b ceil(Q_b / unionSize)
-  Lmax = max(1, max_b ceil(KV_b / Y))
-  U = min(unionSize × K, Lmax)
-  unionSparseIdx   : [H,G,U]
-  unionSparseCount : [H,G]
-  exactMask        : [H,G,U×Y]
-  ```
+$$
+c_i=\min\bigl(K,\max(0,\text{sparseBlockCount}[h,r_i])\bigr)
+$$
 
-  例如Q3、KV259，三行分别选择[0,2]、[0]、[1,2]，得到D=[0,1,2]，count=3。
-  块0/1的mask分别为128个3/4。块2的前三个token在maskType=0时为[5,5,5]，在maskType=1时为[5,4,4]；其余125列均为0。
+$$
+S_i=\{\,d=\text{sparseBlockIdx}[h,r_i,k]\mid 0\le k<c_i,\ 0\le d<L_b\,\}
+$$
+
+$$
+D=\bigcup_{i=0}^{n-1}S_i,\qquad
+(d_0,\ldots,d_{C-1})=\operatorname{sort}(D),\qquad C=|D|
+$$
+
+$\text{unionSparseCount}[h,g]=C$，$\text{unionSparseIdx}[h,g,r]=d_r$（$0\le r<C$）。块编号相对于请求自身的KV起点，不是全局token位置。
+
+**3. 保留每个query的选择关系。** 一个INT32中的第i位对应组内query i。对同一块，将选择它的query位按位或；这称为该块的归属位（membership）：
+
+$$
+\operatorname{membership}(d)=\bigvee_{i=0}^{n-1}\left(2^i[d\in S_i]\right)
+$$
+
+方括号表示条件成立取1，否则取0；$\bigvee$表示按位或。重复选择不会增加权重，也不会改变其他query的位。
+
+**4. 展开token掩码。** 对输出块$d_r$中的第t个token（$0\le t<Y$），其请求内KV位置为$p=Yd_r+t$。两种mask分别为：
+
+$$
+C_0(i,p)=1,\qquad
+C_1(i,p)=[p<KV_b-Q_b+q_i+1]
+$$
+
+$$
+\text{exactMask}[h,g,Yr+t]
+=\bigvee_{i=0}^{n-1}
+\left(2^i[d_r\in S_i][0\le p<KV_b]C_m(i,p)\right),\qquad m=\text{maskType}
+$$
+
+`maskType=0`保留query选择关系与有效KV边界，不是把mask全置为1。`maskType=1`再应用右下对齐因果约束：请求内query i可见的KV token数为$KV_b-Q_b+q_i+1$；该值不为正时，没有可见token。
+
+mask类型不改变块并集或count。合法选中块即使掩码全为0，仍保留在输出块列表中。
+
+**5. 确定输出容量并补齐。** 容量仅由有效长度和输入容量推导，不依赖实际块重叠率：
+
+$$
+L_{\max}=\max\bigl(\{1\}\cup\{L_b\mid 0\le b<B\}\bigr),\qquad
+U=\min(WK,L_{\max})
+$$
+
+| 输出 | shape | 补齐规则 |
+|---|---|---|
+| unionSparseIdx | $[H,G,U]$ | 第C项及之后填-1。 |
+| unionSparseCount | $[H,G]$ | 保存实际并集块数C。 |
+| exactMask | $[H,G,U\times Y]$ | 未使用块对应的Y列填0；KV尾块中越界的token也为0。 |
+
+例如Q3、KV259，三行分别选择`[0,2]`、`[0]`、`[1,2]`，则输出块列表为`[0,1,2]`，count为3，三个块的归属位分别为3、4、5。块2覆盖KV位置256～383，只有前三个token有效：
+
+| mask类型 | 块2前三列 | 块2其余125列 |
+|---|---|---|
+| 0（非因果） | `[5,5,5]` | 全0。 |
+| 1（右下对齐因果） | `[5,4,4]` | 全0。 |
 
 ## 函数原型
 

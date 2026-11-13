@@ -14,13 +14,14 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term> | × |
 | <term>Atlas training products</term> | × |
 
-Device validation covers Atlas A2 and Ascend 950PR. Atlas A3 and Ascend 950DT have no separate device-validation result.
 
 ## Function
 
 Merges explicitly selected KV blocks from adjacent queries in one request into a sorted unique union. Returns union indices, counts and a token-wise mask that preserves each query's selection.
 
 ## Parameters
+
+The table uses parameter names and tensor types from the operator prototype. See the respective API documents for ACLNN camelCase names and length-tensor conversion in the public Torch entry point.
 
 | Parameter | Input/Output/Attribute | Description | Data type | Format |
 |---|---|---|---|---|

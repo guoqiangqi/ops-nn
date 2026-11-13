@@ -29,6 +29,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
     TORCH_CHECK((!cuSqlenQ.has_value() || cuSqlenQ->device() == sparseBlockIdx.device()), "cu_sqlen_q device mismatch");
     TORCH_CHECK((!cuSqlenKv.has_value() || cuSqlenKv->device() == sparseBlockIdx.device()),
                 "cu_sqlen_kv device mismatch");
+    TORCH_CHECK((!seqUsedQ.has_value() || seqUsedQ->device() == sparseBlockIdx.device()), "seq_used_q device mismatch");
+    TORCH_CHECK((!seqUsedKv.has_value() || seqUsedKv->device() == sparseBlockIdx.device()),
+                "seq_used_kv device mismatch");
     TORCH_CHECK(sparseBlockIdx.scalar_type() == at::kInt, "sparse_block_idx must be int32");
     TORCH_CHECK(sparseBlockCount.scalar_type() == at::kInt, "sparse_block_count must be int32");
     TORCH_CHECK((!cuSqlenQ.has_value() || cuSqlenQ->scalar_type() == at::kLong), "cu_sqlen_q must be int64");

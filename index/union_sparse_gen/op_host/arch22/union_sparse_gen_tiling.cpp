@@ -79,8 +79,8 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
         OP_CHECK_NULL_WITH_CONTEXT(context, shape);
         const auto dtype = (i == 2 || i == 3) ? ge::DT_INT64 : ge::DT_INT32;
         if (desc->GetDataType() != dtype || shape->GetStorageShape().GetDimNum() != ranks[i]) {
-            UnionSparseGenDfx::InvalidArgument(
-                UnionSparseGenDfx::kInputNames[i],
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                kOpName, UnionSparseGenDfx::kInputNames[i],
                 (i == 2 || i == 3 ? "expected DT_INT64 rank " : "expected DT_INT32 rank ") + std::to_string(ranks[i]) +
                     ", got " + UnionSparseGenDfx::ShapeText(shape->GetStorageShape()));
             return ge::GRAPH_FAILED;
@@ -93,8 +93,8 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
     const auto* usedQShape = context->GetOptionalInputShape(4);
     const auto* usedKvShape = context->GetOptionalInputShape(5);
     if ((qShape == nullptr && usedQShape == nullptr) || (kvShape == nullptr && usedKvShape == nullptr)) {
-        UnionSparseGenDfx::InvalidArgument("cuSqlenQ,seqUsedQ,cuSqlenKv,seqUsedKv",
-                                           "fixed Q requires seqUsedQ; KV requires cuSqlenKv or seqUsedKv");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,cuSqlenKv,seqUsedKv",
+                                                 "fixed Q requires seqUsedQ; KV requires cuSqlenKv or seqUsedKv");
         return ge::GRAPH_FAILED;
     }
     const auto& sd = sparseShape->GetStorageShape();
@@ -104,45 +104,46 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
         !UnionSparseGenContract::LengthGeometry(sd.GetDim(1), qShape ? qShape->GetStorageShape().GetDim(0) : -1,
                                                 usedQShape ? usedQShape->GetStorageShape().GetDim(0) : -1, *maxQ,
                                                 *maxKv, batch)) {
-        UnionSparseGenDfx::InvalidArgument("cuSqlenQ,seqUsedQ,T",
-                                           "invalid input bytes or prefix/fixed-slot batch geometry");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,T",
+                                                 "invalid input bytes or prefix/fixed-slot batch geometry");
         return ge::GRAPH_FAILED;
     }
     if (cd.GetDim(0) != sd.GetDim(0) || cd.GetDim(1) != sd.GetDim(1)) {
-        UnionSparseGenDfx::InvalidShape("sparseBlockCount", cd, "[H,T]");
+        OP_LOGE_FOR_INVALID_SHAPE(kOpName, "sparseBlockCount", UnionSparseGenDfx::ShapeText(cd), "[H,T]");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 2; i < 6; ++i) {
         const auto* shape = context->GetOptionalInputShape(i);
         const int64_t expected = i < 4 ? batch + 1 : batch;
         if (shape != nullptr && shape->GetStorageShape().GetDim(0) != expected) {
-            UnionSparseGenDfx::InvalidShape(UnionSparseGenDfx::kInputNames[i], shape->GetStorageShape(),
-                                            "[" + std::to_string(expected) + "]");
+            OP_LOGE_FOR_INVALID_SHAPE(kOpName, UnionSparseGenDfx::kInputNames[i],
+                                      UnionSparseGenDfx::ShapeText(shape->GetStorageShape()),
+                                      "[" + std::to_string(expected) + "]");
             return ge::GRAPH_FAILED;
         }
     }
     if (blockX != kRequiredBlockX || blockY != 128 || unionSize != 8 ||
         !UnionSparseGenContract::SupportsMask(maskType)) {
-        UnionSparseGenDfx::InvalidArgument("blockX,blockY,unionSize,maskType",
-                                           "actual=" + std::to_string(blockX) + "," + std::to_string(blockY) + "," +
-                                               std::to_string(unionSize) + "," + std::to_string(maskType) +
-                                               "; expected 1,128,8,maskType=0/1");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockX,blockY,unionSize,maskType",
+                                                 "actual=" + std::to_string(blockX) + "," + std::to_string(blockY) +
+                                                     "," + std::to_string(unionSize) + "," + std::to_string(maskType) +
+                                                     "; expected 1,128,8,maskType=0/1");
         return ge::GRAPH_FAILED;
     }
     if ((batch == 0 && numGroups != 0) || numGroups < 0 || maxLogicalBlocks <= 0 || capacity <= 0 ||
         sd.GetDim(2) <= 0) {
-        UnionSparseGenDfx::InvalidArgument("totalqUnionNum,maxLogicalBlocks,capacity,K",
-                                           "actual=" + std::to_string(numGroups) + "," +
-                                               std::to_string(maxLogicalBlocks) + "," + std::to_string(capacity) + "," +
-                                               std::to_string(sd.GetDim(2)) + "; expected >=0,>0,>0,>0");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "totalqUnionNum,maxLogicalBlocks,capacity,K",
+                                                 "actual=" + std::to_string(numGroups) + "," +
+                                                     std::to_string(maxLogicalBlocks) + "," + std::to_string(capacity) +
+                                                     "," + std::to_string(sd.GetDim(2)) + "; expected >=0,>0,>0,>0");
         return ge::GRAPH_FAILED;
     }
     if (capacity > std::numeric_limits<int64_t>::max() / blockY) {
-        UnionSparseGenDfx::InvalidValue("capacity", capacity, "capacity*blockY <= INT64_MAX");
+        OP_LOGE_FOR_INVALID_VALUE(kOpName, "capacity", std::to_string(capacity), "capacity*blockY <= INT64_MAX");
         return ge::GRAPH_FAILED;
     }
     if (maxLogicalBlocks > std::numeric_limits<int32_t>::max()) {
-        UnionSparseGenDfx::InvalidValue("maxLogicalBlocks", maxLogicalBlocks, "[1,INT32_MAX]");
+        OP_LOGE_FOR_INVALID_VALUE(kOpName, "maxLogicalBlocks", std::to_string(maxLogicalBlocks), "[1,INT32_MAX]");
         return ge::GRAPH_FAILED;
     }
     const auto* contractAttrs = context->GetAttrs();
@@ -155,8 +156,8 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
         !UnionSparseGenContract::Capacity(sd.GetDim(2), unionSize, maxLogicalBlocks, *residual, expectedCapacity) ||
         capacity != expectedCapacity ||
         !UnionSparseGenContract::OutputFits(sd.GetDim(0), numGroups, capacity, blockY)) {
-        UnionSparseGenDfx::InvalidArgument(
-            "length/layout/capacity contract",
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            kOpName, "length/layout/capacity contract",
             "layoutSparsePattern=" + (layout ? std::to_string(*layout) : "absent") + ", residualBlockMode=" +
                 (residual ? std::to_string(*residual) : "absent") + ", capacity=" + std::to_string(capacity) +
                 ", H=" + std::to_string(sd.GetDim(0)) + ", G=" + std::to_string(numGroups) +
@@ -179,13 +180,13 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
         maskOutput->GetStorageShape().GetDim(0) != sd.GetDim(0) ||
         maskOutput->GetStorageShape().GetDim(1) != numGroups ||
         maskOutput->GetStorageShape().GetDim(2) != capacity * blockY) {
-        UnionSparseGenDfx::InvalidArgument(
-            "output shapes", "unionSparseIdx=" + UnionSparseGenDfx::ShapeText(unionOutput->GetStorageShape()) +
-                                 ", unionSparseCount=" + UnionSparseGenDfx::ShapeText(countOutput->GetStorageShape()) +
-                                 ", exactMask=" + UnionSparseGenDfx::ShapeText(maskOutput->GetStorageShape()) +
-                                 "; expected [H,G,U], [H,G], [H,G,U*Y] with H=" + std::to_string(sd.GetDim(0)) +
-                                 ", G=" + std::to_string(numGroups) + ", U=" + std::to_string(capacity) +
-                                 ", Y=" + std::to_string(blockY));
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            kOpName, "output shapes",
+            "unionSparseIdx=" + UnionSparseGenDfx::ShapeText(unionOutput->GetStorageShape()) +
+                ", unionSparseCount=" + UnionSparseGenDfx::ShapeText(countOutput->GetStorageShape()) +
+                ", exactMask=" + UnionSparseGenDfx::ShapeText(maskOutput->GetStorageShape()) +
+                "; expected [H,G,U], [H,G], [H,G,U*Y] with H=" + std::to_string(sd.GetDim(0)) + ", G=" +
+                std::to_string(numGroups) + ", U=" + std::to_string(capacity) + ", Y=" + std::to_string(blockY));
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -200,7 +201,7 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
     const auto* blockShape = attrs->GetListInt(UnionSparseGenContract::kBlockShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, blockShape);
     if (!UnionSparseGenContract::SupportsBlockShape(blockShape->GetData(), blockShape->GetSize())) {
-        UnionSparseGenDfx::InvalidArgument("blockShape", "expected two elements [1,128]");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected two elements [1,128]");
         return ge::GRAPH_FAILED;
     }
     const int64_t* blockX = blockShape->GetData();

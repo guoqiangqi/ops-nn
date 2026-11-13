@@ -14,31 +14,83 @@ English | [简体中文](./aclnnUnionSparseGen.md)
 | <term>Atlas inference products</term> | × |
 | <term>Atlas training products</term> | × |
 
-Device validation covers Atlas A2 and Ascend 950PR. Atlas A3 and Ascend 950DT have no separate device-validation result.
-
 ## Function
 
-Builds the sorted unique union of explicit KV block selections from adjacent queries in one request, and returns its count and an exact per-token query bit mask.
+Builds a sorted unique union of the explicit KV block selections from at most `unionSize` adjacent query rows in one request. It also returns the union count and a per-KV-token bit mask that preserves each query's selections. It does not compute attention or append unselected blocks.
 
-For head h and group g in request b, let S_i contain the legal selected blocks for query i in that group. With Y=blockShape[1], request-local query position q_i and effective lengths Q_b/KV_b:
+Let `sparseBlockIdx` have shape `[H,T,K]`: H is the number of sparse heads, T is the number of stored Q rows, and K is the block capacity per row. B is the number of requests, $W=\text{unionSize}$, and $Y=\text{blockShape}[1]$. The effective Q/KV lengths of request b are $Q_b$ and $KV_b$, determined by the length-input precedence in Constraints.
 
-```text
-D = sort(∪i S_i)
-unionSparseIdx[h,g,r] = D[r]
-unionSparseCount[h,g] = |D|
-p = D[r] × Y + t
-C_0(i,p) = 1
-C_1(i,p) = [p < KV_b - Q_b + q_i + 1]
-exactMask[h,g,r×Y+t] = OR_i (2^i × [D[r]∈S_i] × [0≤p<KV_b] × C_maskType(i,p))
-G = Σ_b ceil(Q_b / unionSize)
-Lmax = max(1, max_b ceil(KV_b / Y))
-U = min(unionSize × K, Lmax)
-unionSparseIdx   : [H,G,U]
-unionSparseCount : [H,G]
-exactMask        : [H,G,U×Y]
-```
+**1. Group queries within each request.** Request b is split into groups of at most W rows. Its group j has $n=\min(W,Q_b-jW)$ valid queries. Query i in this group has request-local position $q_i=jW+i$. If $A_b$ is the request's Q storage start, its input row is $r_i=A_b+q_i$.
 
-H is the number of KV heads; T is the number of stored query rows; B is the number of requests; K is the input's final-dimension capacity. Query groups do not cross requests. Legal blocks remain in the union even when their causal mask is all zero. Index padding is -1 and mask padding is 0. Noncausal masks preserve query membership and the KV boundary, rather than filling all bits with ones.
+$$
+G_b=\left\lceil\frac{Q_b}{W}\right\rceil,\qquad
+F_b=\sum_{a=0}^{b-1}G_a,\qquad
+g=F_b+j,\qquad G=\sum_{b=0}^{B-1}G_b
+$$
+
+Here $0\le j<G_b$, $0\le i<n$, and g is the global group index in the second output dimension. A request with zero effective Q length produces no output group.
+
+**2. Compute the union of legal blocks.** Let $L_b=\lceil KV_b/Y\rceil$. Read only the valid prefix specified by `sparseBlockCount`, retain logical block IDs in $[0,L_b)$, and remove duplicates:
+
+$$
+c_i=\min\bigl(K,\max(0,\text{sparseBlockCount}[h,r_i])\bigr)
+$$
+
+$$
+S_i=\{\,d=\text{sparseBlockIdx}[h,r_i,k]\mid 0\le k<c_i,\ 0\le d<L_b\,\}
+$$
+
+$$
+D=\bigcup_{i=0}^{n-1}S_i,\qquad
+(d_0,\ldots,d_{C-1})=\operatorname{sort}(D),\qquad C=|D|
+$$
+
+Then $\text{unionSparseCount}[h,g]=C$ and $\text{unionSparseIdx}[h,g,r]=d_r$ for $0\le r<C$. Block IDs are relative to the request's KV start, not global token positions.
+
+**3. Preserve each query's selections.** Bit i of an INT32 corresponds to query i within the group. Combine the bits of all queries selecting a block using bitwise OR; this is the block's membership:
+
+$$
+\operatorname{membership}(d)=\bigvee_{i=0}^{n-1}\left(2^i[d\in S_i]\right)
+$$
+
+Square brackets evaluate to 1 when the condition is true and 0 otherwise; $\bigvee$ denotes bitwise OR. Repeated selections do not add weight or alter another query's bit.
+
+**4. Expand token masks.** Token t of output block $d_r$, with $0\le t<Y$, has request-local KV position $p=Yd_r+t$. The two mask modes are:
+
+$$
+C_0(i,p)=1,\qquad
+C_1(i,p)=[p<KV_b-Q_b+q_i+1]
+$$
+
+$$
+\text{exactMask}[h,g,Yr+t]
+=\bigvee_{i=0}^{n-1}
+\left(2^i[d_r\in S_i][0\le p<KV_b]C_m(i,p)\right),\qquad m=\text{maskType}
+$$
+
+`maskType=0` preserves query membership and the effective KV boundary; it does not fill the mask with ones. `maskType=1` additionally applies bottom-right causal alignment: query i can see the first $KV_b-Q_b+q_i+1$ KV tokens. A nonpositive boundary leaves no visible tokens.
+
+The mask mode does not change the union or count. A legal selected block stays in the output list even when all of its mask values are zero.
+
+**5. Derive output capacity and padding.** Capacity depends on effective lengths and input capacity, not the actual overlap between block lists:
+
+$$
+L_{\max}=\max\bigl(\{1\}\cup\{L_b\mid 0\le b<B\}\bigr),\qquad
+U=\min(WK,L_{\max})
+$$
+
+| Output | Shape | Padding |
+|---|---|---|
+| unionSparseIdx | $[H,G,U]$ | Entries at or after C are -1. |
+| unionSparseCount | $[H,G]$ | Stores the actual union count C. |
+| exactMask | $[H,G,U\times Y]$ | The Y columns of unused blocks are zero, as are out-of-range tokens in the KV tail block. |
+
+For Q3/KV259 and three input lists `[0,2]`, `[0]`, `[1,2]`, the output list is `[0,1,2]`, the count is 3, and the block membership values are 3, 4, and 5. Block 2 covers KV positions 256 through 383; only its first three tokens are valid:
+
+| Mask mode | First three columns of block 2 | Remaining 125 columns |
+|---|---|---|
+| 0 (noncausal) | `[5,5,5]` | All zero. |
+| 1 (bottom-right causal) | `[5,4,4]` | All zero. |
 
 ## Function Prototype
 
@@ -139,7 +191,7 @@ Returns ACLNN_SUCCESS on successful submission, otherwise an ACLNN error code.
 - seqUsed values cannot exceed their corresponding prefix capacities. Both max attributes must be at least -1. Positive maxQSeqlen also bounds effective Q in prefix mode. maxKvSeqlen neither supplies nor limits effective KV. KV_b need not be greater than or equal to Q_b.
 - totalqUnionNum equals G, maxLogicalBlocks equals Lmax in [1,INT32_MAX], and all three preallocated outputs match the formulas above. Capacity cannot be silently truncated. Output G=0 is supported.
 - Callers guarantee valid device length contents and agreement with G/Lmax; ACLNN does not read back device lengths. The public Python wrapper validates CPU length values before transfer.
-- Output values are deterministic. Only the lower eight query bits are used in this release. Out-of-range tail tokens and padding have zero masks.
+- aclnnUnionSparseGen defaults to a deterministic implementation. Only the lower eight query bits are used in this release. Out-of-range tail tokens and padding have zero masks.
 
 ## Example
 

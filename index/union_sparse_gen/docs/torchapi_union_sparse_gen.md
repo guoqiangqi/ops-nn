@@ -66,7 +66,6 @@ U = min(8K, Lmax)
 - 两个max须≥-1；正maxQ约束有效Q，无cuQ时还须≤INT32_MAX。maxKV不替代或限制实际KV长度。
 - CPU长度校验后，cu转为NPU INT64，seqUsed转为NPU INT32。不新增Q/KV布局参数。
 - 公共入口根据CPU长度计算G/Lmax/U并分配输出，调用成本包含校验和长度下发；首次调用可能JIT编译C++桥接，需可用的C++编译器与ninja；缺少ninja时，在当前Python环境执行`python -m pip install ninja`。
-- 实机验证覆盖A2和Ascend 950PR；没有单独的A3/950DT实机或attention端到端验证结论。
 
 ## 低层接口
 
