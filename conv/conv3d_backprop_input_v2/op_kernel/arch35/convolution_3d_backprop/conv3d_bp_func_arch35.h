@@ -500,7 +500,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     const uint32_t strideD = self->ctx.tiling_->strideD;
     const int64_t strideDMulDout = self->ctx.tiling_->dout * strideD;
     const bool strideDgtOne = strideD > 1;
-    // 重构版 V2 K 循环(参数预计算+精简循环体), 不满足准入的模板走原路径
+    // 重构版 V2 K 循环(参数寄存器化+精简循环体), 不满足准入的模板走原路径
     // 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
     // stepK 尾部切换: kIterStepKaTail==0 时整个K循环是一个尾窗, 必须从 kIdx=0 切换
     // stepKa/stepKb 与 tailK/baseK 可不相等
@@ -528,7 +528,8 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
                                   self->ctx.tiling_->backpropPadRight >= 0) ||
                                  (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW);
-            // kIter 下限门: 表项过少时预计算摊不回参数计算开销(分块表按块重填, 无上限)。
+            // kIter 下限门: 过少时块入口的参数设置(Phase1 Calc + 窗口尺寸除法)
+            // 摊不回精简循环的每迭代收益, 原路径更省。
             // ksCoutFullLoad 的窗口尺寸语义(curCoutSize=singleCoreCout 等全载分支)只在
             // 原路径 ComputeForKIter<true> 的模板分派里生效, V2 固定按非全载窗口数学
             // 预计算, 必须在准入排除(V2 内部对该语义硬编码 false)。
