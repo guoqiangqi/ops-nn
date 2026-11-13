@@ -44,6 +44,8 @@ constexpr int32_t BLOCK_CUBE = 16;
 constexpr uint32_t FP32_DATA_SIZE = 4;
 constexpr int32_t FMAP_H_NUM = 2;
 constexpr int32_t BUFFER_NUM_DB = 2;
+// P1-3c：coreBegin[] 容量（需 C+1 项，C = 核数；本机 36 核，留足余量且 68*4B 为 8 的倍数）
+constexpr uint32_t LPT_CORE_BEGIN_CAP = 68;
 
 // DataCopyPad 硬件约束
 // 详情见：https://asc.gitcode.com/api/SIMD-API/basic_api/cube_compute_ISASI/cube_compute_load/DataCopyPad_GMToL1.html
@@ -118,6 +120,15 @@ protected:
     void Reset();
     ge::graphStatus GetShapeAttrsInfoBase();
     ge::graphStatus SetCoreMemSizeInfo();
+    // 4.2：由 platformInfo 推导代价模型硬件吞吐（缺失时回落标定常数）
+    void InitCostModelConsts();
+    struct BlockCostConsts {
+        double macPerCycle = 4096.0;
+        double fixpBw = 128.0;
+        double mte1Bw = 256.0;
+        double mte2Bw = 100.0;
+        double scalarOverhead = 567.4;
+    };
     bool GetShapeFormatInfo();
     bool IsLoadB1FractalZ() const;
     bool AnalyzeDtype() const;
@@ -131,7 +142,7 @@ protected:
     bool UpdateIsBiasFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CalcBL1Size(const L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t& bL1Size);
     void SetSingleCoreInfoCore(CoreTilingParams& coreParams, L0TilingParams& l0Params, uint64_t hwI, uint32_t kernelDHW,
-                               uint64_t kSCnt);
+                               uint64_t kSCnt, uint32_t sDin = 1);
 
     virtual void InitBaseMNK(L0TilingParams& l0Params);
     virtual bool InitL1Params(L1TilingParams& l1Params, const L0TilingParams& l0Params);
@@ -159,6 +170,26 @@ protected:
     virtual void UpdateL0CBufferMode(L0TilingParams& l0Params);
     void SetCommonTilingData(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                              const L0TilingParams& l0Params);
+    // L0C ping-pong 基本块候选，candId: 0 为基线，1 为 (baseM/2, baseN)，2 为 (baseM, baseN/2)
+    struct BaseBlockCand {
+        uint32_t baseM = 0;
+        uint32_t baseN = 0;
+        uint8_t candId = 0;
+        double cost = 0.0;
+    };
+    // 基本块代价分解（P0-1 采纳门限使用）：total 与 EstBlockCost 完全一致，exposure 为 FIXP 暴露
+    // 部分，mte2Bytes 为一个核在 N 方向并行任务上搬运的 A1+B 字节总量。
+    struct BlockCostParts {
+        double total = 0.0;
+        double exposure = 0.0;
+        double mte2Bytes = 0.0;
+    };
+    double EstBlockCost(uint32_t baseM, uint32_t baseN, uint32_t baseK) const;
+    BlockCostParts EstBlockCostParts(uint32_t baseM, uint32_t baseN, uint32_t baseK) const;
+    bool TrySelectBaseBlockForPingPong(const L0TilingParams& refL0Params, L0TilingParams& l0Params);
+    bool RecomputeCl0AfterCoreInfo(L0TilingParams& l0Params);
+    ge::graphStatus RunL0CorePipeline(L0TilingParams& l0Params, L1TilingParams& l1Params,
+                                      CoreTilingParams& coreParams, bool reportError);
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
     void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CloseL0PingPong(L0TilingParams& l0Params);
@@ -195,9 +226,35 @@ protected:
     uint64_t GetLocalWSplitL1Width(uint64_t baseM) const;
     uint64_t GetStrategyCriticalWork(uint64_t baseM, uint64_t singleCoreCin, uint64_t singleCoreM) const;
     bool IsBalancedMSplitCapable();
+    bool IsRowAlignedMSplitCapable();
     bool IsBalancedMBusinessAdmitted() const;
     void InitLocalWBaseMNK(L0TilingParams& l0Params);
-    bool ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params);
+    bool ApplyBalancedMSplit(CoreTilingParams& coreParams, const L1TilingParams& l1Params,
+                             const L0TilingParams& l0Params);
+    // P1-3 关闭时的默认路径（master 既有行对齐 M 切分）
+    bool ApplyBalancedMSplitLegacy(CoreTilingParams& coreParams, const L0TilingParams& l0Params);
+
+    // P1-2 / P1-3 共享的代价模型（时间量纲，单位 cycle）：单任务(基本块)成本 + 长尾放大项。
+    // 与 P0-1 的 EstBlockCost 共用同一份常数表（P01_*）。
+    double EstCandidateCost(uint64_t tileM, uint32_t baseN, uint32_t sDin, uint32_t baseK,
+                            uint32_t bl1Pbuffer) const;
+    // P1-3c：LPT + 二分生成 coreBegin[] 连续分段；成功返回 true 并写 coreBegin_。
+    bool BuildLptCoreBegin(uint64_t totalCnt, uint64_t usedCoreNum, uint64_t mCnt, uint64_t nCnt, uint64_t dinCnt,
+                           uint64_t singleCoreM, uint64_t singleCoreCin, uint64_t singleCoreDin, uint32_t baseK);
+    // P1-2 硬前置：B 切片（baseN × kValue）是否能完整驻留单个 L1 buffer。
+    bool CanB1ResideInL1(const L0TilingParams& l0Params) const;
+    // P1-2：主动把 B1 降为单缓冲（失败回退），并据此选择 singleCoreDin。
+    bool TryForceBl1SingleBuffer(L1TilingParams& l1Params, const L0TilingParams& l0Params);
+    uint32_t SelectSingleCoreDin(const L1TilingParams& l1Params, const L0TilingParams& l0Params,
+                                 const CoreTilingParams& coreParams) const;
+    void ApplySingleCoreDin(CoreTilingParams& coreParams, const L1TilingParams& l1Params,
+                            L0TilingParams& l0Params);
+    void ResetSingleCoreDin();
+    uint64_t GetL2Size() const;
+    // O-9：L2 PERSISTENT 运行期开关（默认关）。l2PersistentOverride_ < 0 时跟随环境变量，
+    // >=0 时直接生效（0=强制关，>0=强制开），供 UT/调测做单元级注入。
+    bool IsL2PersistentSwitchOn() const;
+    uint8_t ResolveL2PersistentEnable() const;
     std::shared_ptr<tuningtiling::TuningTilingDef> GetKnowledgeTiling();
     bool GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize);
     void TranslateRunInfoData();
@@ -231,6 +288,24 @@ protected:
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     bool enableLocalWSplit_ = false;
     uint64_t localWSplitTileW_ = 0;
+    uint8_t p01CandId_ = 0;
+    // P1-2：B1 单缓冲强制是否生效、以及选定后的 singleCoreDin
+    bool p12Bl1Forced_ = false;
+    // 本次 TryForceBl1SingleBuffer 是否真的把 DB_ON 改成了 DB_OFF（用于 sDin=1 时恢复基线）
+    bool p12Bl1Toggled_ = false;
+    uint32_t p12SingleCoreDin_ = 1;
+    // P1-2c：LOOP_NMD 任务序开关（0=auto，1=强制 NMD，2=legacy 四分支），写入 reserved[1]
+    uint8_t loopDirectOverride_ = 0;
+    // P1-3c：balanceMode（reserved[2]）与 LPT 连续分段表
+    bool balanceMode_ = false;
+    double lptMaxAvgRatio_ = 1.0;
+    uint32_t coreBegin_[LPT_CORE_BEGIN_CAP] = {0};
+    // O-9：L2 PERSISTENT 运行期开关注入位（-1 = 未指定，跟随环境变量；0 = 强制关；1 = 强制开）
+    int8_t l2PersistentOverride_ = -1;
+    // 环境变量查询缓存（每个 tiling 实例一次；mutable 以适配 const 查询）
+    mutable int8_t l2EnvOn_ = -1;
+    // 4.2：代价模型常数（platformInfo 推导 + back-fit 回落）
+    BlockCostConsts p01Consts_;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;

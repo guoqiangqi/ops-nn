@@ -15,11 +15,27 @@
 #ifndef CONV3D_DX_BLOCK_BASE_H
 #define CONV3D_DX_BLOCK_BASE_H
 
+// P1-3c balanceMode（LPT 连续分段）kernel 侧能力开关（保留代码，默认关闭）。
+// 4.1b 定向实测未能在 101 路径上构造出 balanceMode=1（LPT max/avg 无法越过 1% 死区），
+// 其 kernel 侧 coreBegin 分支与 raw tiling 指针只会抬高未启用路径的固定开销，默认编译期关闭。
+// 置 1 可恢复 coreBegin 连续分段执行（host 侧仍会按 balanceMode 生成并追加 coreBegin）。
+#ifndef CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
+#define CONV3D_DX_P13_BALANCE_KERNEL_ENABLE 0
+#endif
+
 #include "conv3d_bp_input.h"
 #include "basic_api/kernel_basic_intf.h"
 #include "kernel_type.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "lib/matmul_intf.h"
+
+// P-3：常驻 tiling data 必须与 master 完全一致（352B / 88 词），禁止再引入常驻字段；
+// balanceMode=1 时 coreBegin[68] 追加在 raw buffer 尾部：352 + 68*4 = 624B，且 624 % 8 == 0。
+// 越界保护见 kernel 侧 CalBasicBlockCore 的 CORE_BEGIN_CAP 校验与 host PostTiling 的容量检查。
+static_assert(sizeof(Conv3DBackpropInputArch35TilingData) == 352,
+              "resident tiling data must stay 352B (master-compatible); append coreBegin at runtime instead");
+static_assert((352U + 68U * sizeof(uint32_t)) % 8U == 0,
+              "appended coreBegin must keep the raw tiling buffer 8-byte aligned (624 % 8 == 0)");
 
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS int32_t
@@ -135,7 +151,22 @@ protected:
 #endif
 
     const Conv3DBackpropInputArch35TilingData* tiling_;
+#if CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
+    // P1-3c：raw tiling buffer 指针。coreBegin 表不常驻 tiling data（常驻结构 352B，与 master 一致，
+    // 无独立 offset 字段）；仅 balanceMode=1 时由 host 追加到 raw buffer 尾部（追加后 624B），
+    // kernel 以 sizeof(Conv3DBackpropInputArch35TilingData) 定位。
+    GM_ADDR rawTilingPtr_ = nullptr;
 
+public:
+    __aicore__ inline void SetRawTilingPtr(GM_ADDR ptr) { rawTilingPtr_ = ptr; }
+
+protected:
+#else
+public:
+    __aicore__ inline void SetRawTilingPtr(GM_ADDR) {}
+
+protected:
+#endif
     __aicore__ inline void InitBlockStride()
     {
         const auto* tiling = tiling_;

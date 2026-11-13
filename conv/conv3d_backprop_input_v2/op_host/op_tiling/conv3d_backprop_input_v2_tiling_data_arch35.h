@@ -114,6 +114,17 @@ TILING_DATA_FIELD_DEF(uint8_t, quantMode1);
 TILING_DATA_FIELD_DEF(uint8_t, loadB1FractalZ);
 TILING_DATA_FIELD_DEF(uint8_t, enableLocalW);
 TILING_DATA_FIELD_DEF_ARR(uint8_t, 4, reserved);
+// P1-3c：LPT 连续分段表（C+1 项，末位为 totalCnt；reserved[2]==0 时全 0 = legacy 轮转）。
+// 该表不序列化进常驻 tiling data（避免每次 kernel 启动多拷 272B）；host 仅在 balanceMode=1 时
+// 追加到 raw tiling buffer 尾部，kernel 按 sizeof(TilingData) 定位。get_coreBegin() 仅供 host 侧
+// （UT/取证）使用。常驻结构与 master 完全一致（352B），不新增任何序列化字段。
+ public:
+    static constexpr uint32_t CORE_BEGIN_CAP = 68;
+    uint32_t *get_coreBegin() { return coreBeginScratch_; }
+    const uint32_t *get_coreBegin() const { return coreBeginScratch_; }
+ private:
+    uint32_t coreBeginScratch_[CORE_BEGIN_CAP] = {0};
+ public:
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseMode);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseStrategy);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseDense);

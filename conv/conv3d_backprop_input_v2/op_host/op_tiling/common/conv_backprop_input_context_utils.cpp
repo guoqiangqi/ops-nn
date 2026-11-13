@@ -1969,7 +1969,17 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
         OP_LOGW(context, "params is invalid");
         return false;
     }
-    SetInitOutput(runInfoV2, opType, otherParams);
+    // 覆盖性精确判定需要 offsetX，此处提前取值（后续各 arch 实现会写入同值）
+    const auto attrs = context->GetAttrs();
+    if (attrs != nullptr && attrs->GetAttrNum() > K_OFFSET_X_CONV3D_TRANSPOSE_IDX) {
+        const auto offsetX = attrs->GetAttrPointer<int64_t>(K_OFFSET_X_CONV3D_TRANSPOSE_IDX);
+        runInfoV2.offsetX = (offsetX != nullptr) ? static_cast<int8_t>(*offsetX) : 0;
+    }
+    if (UseArch35OutputCoverage(context, opType)) {
+        SetInitOutputArch35(runInfoV2, otherParams);
+    } else {
+        SetInitOutput(runInfoV2, opType, otherParams);
+    }
     // group扩维在单独的transdata算子中完成时，cin1_g和cout1_g为扩以后的属性，否则是常规值
     if (runInfoV2.real_g == 1 && !IsArchAfter35(context) && !IsSocVersionFuse(context)) {
         runInfoV2.dedy_cout1_g = otherParams.a_shape.c1;

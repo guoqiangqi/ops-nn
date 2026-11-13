@@ -16,6 +16,14 @@
 #ifndef CONV3D_BP_FUNC_ADVANCE_H
 #define CONV3D_BP_FUNC_ADVANCE_H
 
+// P1-2 kernel 侧能力开关（保留代码，默认关闭）。4.1b 实测 P1-2 的 B1 跨 din 驻留 / L2 PERSISTENT
+// 在代表性 shape 上均无收益（S1 因 B 切片 > L1 被 host 硬门拒绝），而 kernel 侧分支/代码会抬高
+// 未启用路径的固定开销；默认编译期关闭后可让 singleCoreDin=1/legacy 路径零额外代码。
+// 置 1 可恢复 B1 驻留、LOOP_NMD auto 与 L2 hint 的 kernel 实现（host 侧开关保持不变）。
+#ifndef CONV3D_DX_P12_KERNEL_ENABLE
+#define CONV3D_DX_P12_KERNEL_ENABLE 0
+#endif
+
 #include "conv3d_bp_common_func.h"
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
@@ -277,6 +285,11 @@ __aicore__ inline void InitParamsPart2(Intf* self)
     self->ctx.isLoadB1_ = true;
     self->ctx.isFreeA1_ = false;
     self->ctx.isFreeB1_ = false;
+#if CONV3D_DX_P12_KERNEL_ENABLE
+    self->ctx.p12ResidentActive_ = 0;
+    self->ctx.b1ResidentKey_ = 0;
+    self->ctx.b1CurrentKey_ = 0;
+#endif
     self->ctx.isLastKSegment_ = false;
     self->ctx.needComputeFlag_ = true;
     self->ctx.realMSize_ = 0;
@@ -869,7 +882,12 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
         bool suppressB1Free = self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
                               self->ctx.curEnableFullLoad_ && !Intf::conv3dConfig.enableC04Flag &&
                               self->ctx.tiling_->group == 1;
+        // P1-2b：B1 驻留期间不释放（身份变化或 kernel 尾才释放，见 FreeB1Tensor）
+#if CONV3D_DX_P12_KERNEL_ENABLE
+        self->ctx.isFreeB1_ = isLastMNIter && isLastDIter && !suppressB1Free && self->ctx.p12ResidentActive_ == 0;
+#else
         self->ctx.isFreeB1_ = isLastMNIter && isLastDIter && !suppressB1Free;
+#endif
     }
 }
 
@@ -1035,6 +1053,16 @@ struct SetWeight {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::SrcBT>& weight)
     {
+        // P1-2d（O6）：filter 常驻 L2，由 reserved[0] 开关控制（host 默认关 + 容量门限）。
+        // 只对 weightGlobal_ 的一次性拷贝打标记，不做还原、不重复开关。
+#if CONV3D_DX_P12_KERNEL_ENABLE && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        if (self->ctx.tiling_->reserved[0] == 1) {
+            GlobalTensor<typename Intf::SrcBT> hinted = weight;
+            hinted.template SetL2CacheHint<AscendC::CacheRwMode::READ>(AscendC::CacheMode::CACHE_MODE_PERSISTENT);
+            self->ctx.weightGlobal_ = hinted;
+            return;
+        }
+#endif
         self->ctx.weightGlobal_ = weight;
     }
 };
@@ -1162,6 +1190,24 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
             self->ctx.isFreeB1_ = false;
         }
     } else {
+#if CONV3D_DX_P12_KERNEL_ENABLE
+        // P1-2b：B1 全载驻留时，若本基本块的 B 身份（batch, group, n）与驻留 buffer 一致则跳过重载
+        if (unlikely(self->ctx.p12ResidentActive_ != 0)) {
+            if (!self->ctx.isLoadB1_ && self->ctx.b1ResidentKey_ == self->ctx.b1CurrentKey_) {
+                self->ctx.isLoadB1_ = false;
+                self->ctx.isFreeB1_ = false;
+                return;
+            }
+            if (!self->ctx.isLoadB1_) {
+                // 身份变化：先释放旧驻留 buffer（与上次 alloc 配对），再重载
+                self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+                self->ctx.isLoadB1_ = true;
+            }
+            self->ctx.b1ResidentKey_ = self->ctx.b1CurrentKey_;
+            self->ctx.isFreeB1_ = false;
+            return;
+        }
+#endif
         if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 || Intf::conv3dConfig.enableC04Flag ||
             !self->ctx.curEnableFullLoad_ || self->ctx.tiling_->group != 1) {
             self->ctx.isLoadB1_ = true;
@@ -1198,6 +1244,8 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf* self, bool hasBi
 template <class Intf>
 static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 {
+#if !CONV3D_DX_P12_KERNEL_ENABLE
+    // P1-2 kernel 能力默认关闭：直接走基线迭代序（m→n→din），对 singleShapeDin_ 任意取值都正确。
     if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
         self->ctx.curMIdx_ = 0;
         if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
@@ -1208,6 +1256,39 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
         }
     }
     return true;
+#else
+    // 未启用 P1-2 din 合并（singleShapeDin_==1）时必须与基线迭代顺序逐指令一致，
+    // 这里提前返回走基线分支，避免热路径新增任何 din 相关比较/赋值。
+    if (self->ctx.singleShapeDin_ <= 1) {
+        if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
+            self->ctx.curMIdx_ = 0;
+            if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
+                self->ctx.curNIdx_ = 0;
+                if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    // P1-2b：din 最快、m 次、n 最慢，令同一 n 下的相邻任务连续收敛 din，B1 可跨任务驻留。
+    if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+        self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
+        if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
+            self->ctx.curMIdx_ = 0;
+            if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
+                // 迭代结束（本核无更多任务）。此处必须保持基线的终态约定 m=0、n=0、
+                // curDinIdx_ 越过 din 区间：下游按「curDinIdx_ 越界」判定本核已无 din 任务并跳过
+                // 写回（见 impl/conv_bp_input_sub_func_splitk_cast.h 的 CastToDstType），
+                // 若在此把 din 回绕到起点，splitK/UB 累加场景会多写一块 y，造成输出越界。
+                self->ctx.curNIdx_ = 0;
+                self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_;
+                return false;
+            }
+        }
+    }
+    return true;
+#endif
 }
 
 template <class Intf, bool sync>
