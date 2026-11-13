@@ -78,7 +78,8 @@ inline void LocateFlatOffset(int64_t flatOffset, uint16_t tensorCount, const int
     tensorOffset = tensorDataCountList[tensorIndex] - 1;
 }
 
-template <uint32_t INPUT_FLOW_COUNT, uint32_t EXTRA_FLOAT_BUFFER_COUNT = 0U, bool USE_OUTPUT_DTYPE = false>
+template <uint32_t INPUT_FLOW_COUNT, uint32_t EXTRA_FLOAT_BUFFER_COUNT = 0U, bool USE_OUTPUT_DTYPE = false,
+          bool MICRO_TENSOR_PARALLEL = false>
 ge::graphStatus Build(gert::TilingContext* context)
 {
     static_assert(INPUT_FLOW_COUNT > 0U, "a flat foreach tiler needs at least one input flow");
@@ -100,6 +101,32 @@ ge::graphStatus Build(gert::TilingContext* context)
     }
 
     uint16_t tensorCount = static_cast<uint16_t>(computeNodeInfo->GetInputInstanceInfo(0)->GetInstanceNum());
+    if (tensorCount == 0U) {
+        ForeachFlatTilingData* emptyTilingData = context->GetTilingData<ForeachFlatTilingData>();
+        if (emptyTilingData == nullptr) {
+            OP_LOGE(context, "tiling data storage is null");
+            return ge::GRAPH_FAILED;
+        }
+        *emptyTilingData = ForeachFlatTilingData{};
+        // Keep a non-zero, block-aligned tile so the kernel can still build its UB queues;
+        // the dispatcher skips every tensor because tensorEndOffsetList[0] is negative.
+        emptyTilingData->tileElems = DMA_ALIGN_BYTES;
+        emptyTilingData->tensorEndOffsetList[0] = -1;
+        context->SetBlockDim(1U);
+        if (context->SetLocalMemorySize(static_cast<uint32_t>(ubSize)) != ge::GRAPH_SUCCESS) {
+            OP_LOGE(context, "failed to set local memory size");
+            return ge::GRAPH_FAILED;
+        }
+        size_t* emptyWorkspaceSizes = context->GetWorkspaceSizes(1);
+        if (emptyWorkspaceSizes == nullptr) {
+            OP_LOGE(context, "workspace size storage is null");
+            return ge::GRAPH_FAILED;
+        }
+        emptyWorkspaceSizes[0] = WORKSPACE_BYTES;
+        context->SetTilingKey(0);
+        return ge::GRAPH_SUCCESS;
+    }
+
     ge::DataType dataType = context->GetDynamicInputDesc(0, 0)->GetDataType();
     uint32_t storageBytes = GetStorageBytes(dataType);
     if (storageBytes == 0U) {
@@ -150,11 +177,22 @@ ge::graphStatus Build(gert::TilingContext* context)
     tilingData->tileElems = static_cast<uint32_t>(tileElements);
 
     int64_t elementsPerBlock = MIN_CORE_WORK_BYTES / std::max(storageBytes, outputStorageBytes);
+    const int64_t maxCoreCount = static_cast<int64_t>(std::min<uint64_t>(platformCoreNum, FOREACH_FLAT_MAX_CORE_COUNT));
     int64_t coreCount = 1;
     if (totalDataCount > 0) {
-        coreCount = std::min<int64_t>(
-            static_cast<int64_t>(std::min<uint64_t>(platformCoreNum, FOREACH_FLAT_MAX_CORE_COUNT)),
-            CeilDiv(totalDataCount, elementsPerBlock));
+        coreCount = std::min<int64_t>(maxCoreCount, CeilDiv(totalDataCount, elementsPerBlock));
+        if constexpr (MICRO_TENSOR_PARALLEL) {
+            // Lists of many tiny tensors leave most cores idle under the byte-based split
+            // (e.g. 100 x 1-element tensors still get a single core). Spread whole tensors
+            // over the available cores by shrinking the per-block element quota.
+            const int64_t tensorCount64 = static_cast<int64_t>(tensorCount);
+            if (coreCount < maxCoreCount && tensorCount64 > coreCount) {
+                int64_t microCoreCount = std::min<int64_t>(maxCoreCount, tensorCount64);
+                int64_t microElementsPerBlock = std::max<int64_t>(1, CeilDiv(totalDataCount, microCoreCount));
+                elementsPerBlock = microElementsPerBlock;
+                coreCount = std::min<int64_t>(microCoreCount, CeilDiv(totalDataCount, microElementsPerBlock));
+            }
+        }
     }
 
     if (totalDataCount == 0) {
