@@ -14,8 +14,8 @@
  *        面向 1952 CV 耦合架构（MIXCORE，C:V=1:1）：与 cube 计算同核发射，
  *        仅使用核内硬事件同步，无 AIV/AIC 跨核 flag。
  *        数据流（单个 L1 chunk）：
- *        MTE2: GM(int4 NZ 块条带) -> UB低bit区；GM(fp32 scale 行段) -> UB scale区
- *        V:    scale F32->F16 Cast；VF: UNPACK4解包 -> S4->F16 Cast -> Mul(group scale)
+ *        MTE2: GM(int4 NZ 块条带) -> UB低bit区；GM(scale/offset 行段) -> UB scale/offset区
+ *        V:    VF: UNPACK4解包 -> S4->F16 Cast -> Add(group offset, 可选) -> Mul(group scale)
  *              -> NZ 布局写 UB staging（K 尾块 pad 行置零）
  *        MTE3: UB staging -> L1(TSCM) B 区（与 LoadData2D 期望的紧凑 NZ 布局一致）
  *        布局约定（bTrans=false，逻辑 (K, N)）：
@@ -80,11 +80,12 @@ __aicore__ inline uint32_t CeilDivAsU32(uint64_t a, uint64_t b)
     return DivAsU32(a + b - 1, b);
 }
 
-template <typename xType, typename wType>
+template <typename xType, typename wType, bool hasAntiQuantOffset>
 __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t kAlignCur, uint64_t kGmOffset,
                                                      uint64_t groupSize, uint64_t scaleRowPitch,
                                                      __local_mem__ int8_t* weightLowBitAddr,
                                                      __local_mem__ xType* scaleF16Addr,
+                                                     __local_mem__ xType* offsetF16Addr,
                                                      __local_mem__ xType* weightF16Addr)
 {
     using WRegT = typename RegTensorActualT<wType>::T;
@@ -93,6 +94,7 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
     __VEC_SCOPE__
     {
         Reg::RegTensor<xType> scaleVreg;
+        Reg::RegTensor<xType> offsetVreg;
         Reg::RegTensor<WRegT> wS4Vreg;
         Reg::RegTensor<xType> wF16Vreg;
         Reg::MaskReg maskAll = Reg::CreateMask<xType, Reg::MaskPattern::ALL>();
@@ -106,6 +108,11 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
                 // DIST_BLK：读取 16 个 n 的该 group scale，广播到 256B 向量
                 Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(
                     scaleVreg, scaleF16Addr + groupRow * scaleRowPitch + n1Idx * BLOCK_CUBE);
+                if constexpr (hasAntiQuantOffset) {
+                    // offset 与 scale 同为 pergroup 行段 [G, N]，按相同方式广播
+                    Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(
+                        offsetVreg, offsetF16Addr + groupRow * scaleRowPitch + n1Idx * BLOCK_CUBE);
+                }
                 for (; kPos < segEnd; kPos += ASWVC_K_ROWS_PER_VEC) {
                     // 128 个 int4（8 k行 x 16 n列）= 64 字节连续
                     Reg::DataCopy<WRegT, Reg::LoadDist::DIST_UNPACK4_B8>(
@@ -113,6 +120,10 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
                         (__local_mem__ WRegT*)(weightLowBitAddr + n1Idx * kAlignCur * ASWVC_BYTES_PER_KROW_INT4 +
                                                kPos * ASWVC_BYTES_PER_KROW_INT4));
                     Reg::Cast<xType, WRegT, castTraitS4ToF16>(wF16Vreg, wS4Vreg, maskAll);
+                    if constexpr (hasAntiQuantOffset) {
+                        // ANTIQUANT(weight) = (weight + offset) * scale
+                        Reg::Add(wF16Vreg, wF16Vreg, offsetVreg, maskAll);
+                    }
                     Reg::Mul(wF16Vreg, wF16Vreg, scaleVreg, maskAll);
                     // NZ 布局写 staging：n1 块外层（每块 kAlignCur*16 个元素）、k 行主序、n0 内层
                     Reg::DataCopy<xType, Reg::StoreDist::DIST_NORM_B16>(
@@ -123,13 +134,13 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
     }
 }
 
-template <typename xType, typename wType, typename scaleType>
+template <typename xType, typename wType, typename scaleType, bool hasAntiQuantOffset>
 class WeightQuantBatchMatmulV2ASWVCVecCompute {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2ASWVCVecCompute() {}
 
     __aicore__ inline void Init(const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams* tiling);
-    __aicore__ inline void UpdateGlobalAddr(GM_ADDR weight, GM_ADDR antiquantScale,
+    __aicore__ inline void UpdateGlobalAddr(GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
                                             wqbmmv2_tiling::L2CacheMode l2CacheDisable);
     // 产出一个 L1 chunk：nOffset 为本 tile 的 n 起始（16 对齐），singleN 为条带宽度
     __aicore__ inline void DequantChunk(const LocalTensor<xType>& bL1, uint64_t bL1BufElems, uint64_t l1BufId,
@@ -139,14 +150,21 @@ public:
 private:
     __aicore__ inline void CopyWeightNzGmToUb(uint64_t kGmOffset, uint64_t kAlignCur, uint64_t nStart, uint64_t nLen,
                                               uint64_t batchBOffset);
+    // scale/offset 的 GM 布局一致（pergroup 行段 [G, N]），共用搬运逻辑
+    __aicore__ inline void CopyScaleOffsetGmToUb(const GlobalTensor<scaleType>& paramGlobal,
+                                                 const LocalTensor<scaleType>& ubParam, uint64_t kGmOffset,
+                                                 uint64_t curK, uint64_t nStart, uint64_t nLen);
     __aicore__ inline void CopyScaleGmToUb(uint64_t kGmOffset, uint64_t curK, uint64_t nStart, uint64_t nLen);
+    __aicore__ inline void CopyOffsetGmToUb(uint64_t kGmOffset, uint64_t curK, uint64_t nStart, uint64_t nLen);
 
     const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams* tiling_ = nullptr;
     GlobalTensor<wType> wGlobal_;
     GlobalTensor<scaleType> scaleGlobal_;
+    GlobalTensor<scaleType> offsetGlobal_;
 
     LocalTensor<int8_t> ubWeightLowBit_; // int4 原文（NZ 块布局），双 buffer
-    LocalTensor<scaleType> ubScale_;     // fp16 scale 行段，双 buffer
+    LocalTensor<scaleType> ubScale_;     // scale 行段，双 buffer
+    LocalTensor<scaleType> ubOffset_;    // offset 行段（hasAntiQuantOffset 时分配），双 buffer
     LocalTensor<xType> ubWeightF16_;     // 反量化结果 staging（紧凑 NZ），单 buffer
 
     uint64_t kL1_ = 1;          // A/B 在 L1 单 buffer 的 K 长度（与 cube 侧 InitMmad 一致）
@@ -159,8 +177,8 @@ private:
     uint64_t vecLoopCnt_ = 0;   // chunk 计数，驱动 UB buffer 轮转
 };
 
-template <typename xType, typename wType, typename scaleType>
-__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::Init(
+template <typename xType, typename wType, typename scaleType, bool hasAntiQuantOffset>
+__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType, hasAntiQuantOffset>::Init(
     const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams* tiling)
 {
     tiling_ = tiling;
@@ -180,7 +198,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     // 一个 chunk 覆盖的最多 group 行数（chunk 起点可能不在 group 边界，+1 兜底）
     scaleSingleElems_ = (CeilDivAsU32(kL1_, groupSize_) + 1) * nMax_;
 
-    // UB 布局（字节）：[F16 staging][int4 低bit x2][scaleF16 x2]
+    // UB 布局（字节）：[F16 staging][int4 低bit x2][scale x2][offset x2（hasAntiQuantOffset 时）]
     uint64_t offset = 0;
     uint64_t f16StageBytes = nMax_ * kL1_ * sizeof(xType);
     ubWeightF16_ = LocalTensor<xType>(TPosition::LCM, offset, f16StageBytes);
@@ -190,16 +208,23 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     offset += lowBitBytes;
     uint64_t scaleBytes = DOUBLE_BUFFER_NUM * scaleSingleElems_ * sizeof(scaleType);
     ubScale_ = LocalTensor<scaleType>(TPosition::LCM, offset, scaleBytes);
+    offset += scaleBytes;
+    if constexpr (hasAntiQuantOffset) {
+        ubOffset_ = LocalTensor<scaleType>(TPosition::LCM, offset, scaleBytes);
+    }
     vecLoopCnt_ = 0;
 }
 
-template <typename xType, typename wType, typename scaleType>
+template <typename xType, typename wType, typename scaleType, bool hasAntiQuantOffset>
 __aicore__ inline void
-WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::UpdateGlobalAddr(
-    GM_ADDR weight, GM_ADDR antiquantScale, wqbmmv2_tiling::L2CacheMode l2CacheDisable)
+WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType, hasAntiQuantOffset>::UpdateGlobalAddr(
+    GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, wqbmmv2_tiling::L2CacheMode l2CacheDisable)
 {
     wGlobal_.SetGlobalBuffer((__gm__ wType*)weight);
     scaleGlobal_.SetGlobalBuffer((__gm__ scaleType*)antiquantScale);
+    if constexpr (hasAntiQuantOffset) {
+        offsetGlobal_.SetGlobalBuffer((__gm__ scaleType*)antiquantOffset);
+    }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     if (l2CacheDisable == wqbmmv2_tiling::L2CacheMode::ALL_L2_CACHE_DISABLE ||
         l2CacheDisable == wqbmmv2_tiling::L2CacheMode::B_L2_CACHE_DISABLE) {
@@ -208,8 +233,8 @@ WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::UpdateGlobalAd
 #endif
 }
 
-template <typename xType, typename wType, typename scaleType>
-__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::CopyWeightNzGmToUb(
+template <typename xType, typename wType, typename scaleType, bool hasAntiQuantOffset>
+__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType, hasAntiQuantOffset>::CopyWeightNzGmToUb(
     uint64_t kGmOffset, uint64_t kAlignCur, uint64_t nStart, uint64_t nLen, uint64_t batchBOffset)
 {
     // GM NZ (n1, k1, k0, n0)：固定 n1 后 K 条带连续，每 n1 搬 kAlignCur*8 字节
@@ -227,11 +252,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     DataCopyPad(ubWeightLowBit_[ubOffset].template ReinterpretCast<wType>(), wGlobal_[gmOffset], intriParams, padParams);
 }
 
-template <typename xType, typename wType, typename scaleType>
-__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::CopyScaleGmToUb(
-    uint64_t kGmOffset, uint64_t curK, uint64_t nStart, uint64_t nLen)
+template <typename xType, typename wType, typename scaleType, bool hasAntiQuantOffset>
+__aicore__ inline void
+WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType, hasAntiQuantOffset>::CopyScaleOffsetGmToUb(
+    const GlobalTensor<scaleType>& paramGlobal, const LocalTensor<scaleType>& ubParam, uint64_t kGmOffset,
+    uint64_t curK, uint64_t nStart, uint64_t nLen)
 {
-    // scale GM 为 [ceil(k/groupSize), n] 行主序，搬本 chunk 覆盖的 group 行段（行内连续、无跳写）
+    // scale/offset GM 为 [ceil(k/groupSize), n] 行主序，搬本 chunk 覆盖的 group 行段（行内连续、无跳写）
     uint64_t gLo = DivAsU32(kGmOffset, groupSize_);
     uint64_t groupCnt = CeilDivAsU32(kGmOffset + curK, groupSize_) - gLo;
     DataCopyExtParams intriParams;
@@ -242,11 +269,25 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     DataCopyPadExtParams<scaleType> padParams;
     uint64_t gmOffset = gLo * nSize_ + nStart;
     uint64_t ubOffset = (vecLoopCnt_ & 1) * scaleSingleElems_;
-    DataCopyPad(ubScale_[ubOffset], scaleGlobal_[gmOffset], intriParams, padParams);
+    DataCopyPad(ubParam[ubOffset], paramGlobal[gmOffset], intriParams, padParams);
 }
 
-template <typename xType, typename wType, typename scaleType>
-__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::DequantChunk(
+template <typename xType, typename wType, typename scaleType, bool hasAntiQuantOffset>
+__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType, hasAntiQuantOffset>::
+    CopyScaleGmToUb(uint64_t kGmOffset, uint64_t curK, uint64_t nStart, uint64_t nLen)
+{
+    CopyScaleOffsetGmToUb(scaleGlobal_, ubScale_, kGmOffset, curK, nStart, nLen);
+}
+
+template <typename xType, typename wType, typename scaleType, bool hasAntiQuantOffset>
+__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType, hasAntiQuantOffset>::
+    CopyOffsetGmToUb(uint64_t kGmOffset, uint64_t curK, uint64_t nStart, uint64_t nLen)
+{
+    CopyScaleOffsetGmToUb(offsetGlobal_, ubOffset_, kGmOffset, curK, nStart, nLen);
+}
+
+template <typename xType, typename wType, typename scaleType, bool hasAntiQuantOffset>
+__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType, hasAntiQuantOffset>::DequantChunk(
     const LocalTensor<xType>& bL1, uint64_t bL1BufElems, uint64_t l1BufId, uint64_t kGmOffset, uint64_t curK,
     uint64_t nOffset, uint64_t singleN, uint64_t batchBOffset)
 {
@@ -260,20 +301,27 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     if (vecLoopCnt_ >= DOUBLE_BUFFER_NUM) {
         WaitFlag<HardEvent::V_MTE2>(ASWVC_EVT_V_MTE2_BUF0 + bufId);
     }
-    // 2. MTE2：weight NZ 块条带与 scale 行段搬入 UB
+    // 2. MTE2：weight NZ 块条带与 scale/offset 行段搬入 UB
     CopyWeightNzGmToUb(kGmOffset, kAlignCur, nOffset, nLen, batchBOffset);
     CopyScaleGmToUb(kGmOffset, curK, nOffset, nLen);
+    if constexpr (hasAntiQuantOffset) {
+        CopyOffsetGmToUb(kGmOffset, curK, nOffset, nLen);
+    }
     AscendC::SetFlag<HardEvent::MTE2_V>(ASWVC_EVT_MTE2_V);
     AscendC::WaitFlag<HardEvent::MTE2_V>(ASWVC_EVT_MTE2_V);
     // 3. 等 MTE3 搬完上一 chunk 的 staging（首轮免等）
     if (vecLoopCnt_ >= 1) {
         WaitFlag<HardEvent::MTE3_V>(ASWVC_EVT_MTE3_V_STAGING);
     }
-    // 4. V：pergroup 反量化（int4 解包 -> F16 -> mul scale -> NZ 布局写 staging）
-    ASWVCAntiQuantInt4NzPergroupVf<xType, wType>(
+    // 4. V：pergroup 反量化（int4 解包 -> F16 -> Add offset(可选) -> Mul scale -> NZ 布局写 staging）
+    __local_mem__ xType* offsetF16Addr = nullptr;
+    if constexpr (hasAntiQuantOffset) {
+        offsetF16Addr = (__local_mem__ xType*)ubOffset_[bufId * scaleSingleElems_].GetPhyAddr();
+    }
+    ASWVCAntiQuantInt4NzPergroupVf<xType, wType, hasAntiQuantOffset>(
         n1Cnt, kAlignCur, kGmOffset, groupSize_, nLen,
         (__local_mem__ int8_t*)ubWeightLowBit_[bufId * (nMax_ * kL1_ / 2)].GetPhyAddr(),
-        (__local_mem__ xType*)ubScale_[bufId * scaleSingleElems_].GetPhyAddr(),
+        (__local_mem__ xType*)ubScale_[bufId * scaleSingleElems_].GetPhyAddr(), offsetF16Addr,
         (__local_mem__ xType*)ubWeightF16_.GetPhyAddr());
     // 5. K 尾块置零：pad 行（curK..kAlignCur）写 0，保证 mmad 全 16 行块累加不受 GM pad 垃圾污染
     if (kAlignCur > curK) {

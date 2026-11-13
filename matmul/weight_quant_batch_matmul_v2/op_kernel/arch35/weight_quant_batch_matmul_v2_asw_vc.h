@@ -13,7 +13,7 @@
  * \brief ASW-VC kernel（vector 反量化 + 内联手写指令版 mmad），运行于 1952 CV 耦合架构
  *        （MIXCORE，C:V=1:1，无 ASCEND_IS_AIV / ASCEND_IS_AIC 之分，V 与 C 流水同核并行）。
  *        场景：A16W4 pergroup（x fp16 ND，weight int4 FRACTAL_NZ，scale fp16 [ceil(k/gs), n]，
- *        无转置）。单核内数据流：
+ *        无转置，antiquantOffset 为可选输入，形状/dtype 与 scale 一致，按 (w+offset)*scale 反量化）。单核内数据流：
  *        V 路径: GM(int4 NZ + fp16 scale) -> UB -> 反量化(F16) -> MTE3 -> L1(TSCM) B 区
  *        C 路径: GM(x) -> L1(Nd2Nz) -> L0(LoadData2D) -> Mmad(F16xF16) -> L0C -> Fixpipe(NoQuant) -> GM。
  *        A 侧流水 / L0C 乒乓 / bias / 尾块 / 多 batch 逻辑与 ASW kernel 一致；
@@ -153,7 +153,7 @@ private:
     uint32_t blockIdx_;
     const VCTiling* tiling_ = nullptr;
     WeightQuantBmmAswBlock<VCTiling> block_;
-    WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType> vecCompute_;
+    WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType, hasAntiQuantOffset> vecCompute_;
     // GM基址
     GlobalTensor<xType> aGlobal_;
     GlobalTensor<yType> cGlobal_;
@@ -228,9 +228,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     bL1_ = AscendC::LocalTensor<dequantType>(AscendC::TPosition::TSCM, bL1ByteOffset_, bL1Bytes);
     isFirstTile_ = true;
     block_.Init(tiling_, blockIdx_);
-    // V 路径：反量化模块（weight/scale GM 地址）
+    // V 路径：反量化模块（weight/scale/offset GM 地址；offset 为可选输入，按 hasAntiQuantOffset 消费）
     vecCompute_.Init(tiling_);
-    vecCompute_.UpdateGlobalAddr(weight, antiquantScale, tiling_->l2CacheDisable);
+    vecCompute_.UpdateGlobalAddr(weight, antiquantScale, antiquantOffset, tiling_->l2CacheDisable);
     // C 路径：x/bias/y GM 地址与 mmad 资源
     aGlobal_.SetGlobalBuffer((__gm__ xType*)x);
     cGlobal_.SetGlobalBuffer((__gm__ yType*)y);

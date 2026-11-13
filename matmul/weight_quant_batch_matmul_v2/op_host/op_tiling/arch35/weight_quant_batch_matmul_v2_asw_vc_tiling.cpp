@@ -174,7 +174,7 @@ uint64_t WeightQuantBatchMatmulV2TilingASWVC::GetTilingKey() const
     bool transB = false;
     uint64_t antiquantType = static_cast<uint64_t>(matmulInfoPtr_->antiQuantType);
     uint64_t quantType = static_cast<uint64_t>(QuantType::NONE);
-    bool hasAntiquantOffset = false;
+    bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
     bool hasBias = matmulInfoPtr_->hasBias;
     bool isBiasFp32 = matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias;
     bool isWeightNz = true;
