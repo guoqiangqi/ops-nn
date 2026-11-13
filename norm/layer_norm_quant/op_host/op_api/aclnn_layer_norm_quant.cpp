@@ -61,6 +61,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     } else if (socVersion == SocVersion::ASCEND310P) {
         return DTYPE_SUPPORT_310P_LIST;
     } else {
+        // CheckPlatform 已拒绝支持范围外的平台，此分支为防御兜底，正常不可达。
         return DTYPE_SUPPORT_910B_LIST;
     }
 }
@@ -68,10 +69,16 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
 static inline bool CheckPlatform()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    OP_CHECK(
-        Ops::NN::AclnnUtil::IsRegbase(curArch),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for npuArch %u is not implemented.", static_cast<uint32_t>(curArch)),
-        return false);
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    // 与 GetDtypeSupportList 的支持范围保持一致：RegBase 架构 + 910B/910_93/310P。
+    // 不在范围内的平台按接口文档错误码表返回 161002，而不是在 dtype 检查中被静默回退。
+    bool regbase = Ops::NN::AclnnUtil::IsRegbase(curArch);
+    bool supported = regbase || socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+                     socVersion == SocVersion::ASCEND310P;
+    OP_CHECK(supported,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for npuArch %u (socVersion %d) is not implemented.",
+                     static_cast<uint32_t>(curArch), static_cast<int32_t>(socVersion)),
+             return false);
     return true;
 }
 
@@ -171,6 +178,8 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const
                                const aclTensor* scale, const aclTensor* zeroPointsOptional, int quantMode,
                                aclTensor* res, aclTensor* scaleOut)
 {
+    // 0. 检查硬件平台是否在支持范围内（错误码表 161002 "硬件平台不在支持的产品范围内" 的实现支撑）
+    CHECK_RET(CheckPlatform(), ACLNN_ERR_PARAM_INVALID);
     // 1. 检查数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtype(x, gamma, beta, scale, zeroPointsOptional, res, scaleOut), ACLNN_ERR_PARAM_INVALID);
     // 2. 检查入参间的shape关系
