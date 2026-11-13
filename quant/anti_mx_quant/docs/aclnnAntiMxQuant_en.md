@@ -106,8 +106,8 @@ aclnnStatus aclnnAntiMxQuant(
     <tr>
       <td>axis (int64_t)</td>
       <td>Input</td>
-      <td>Specifies the dequantization axis.</td>
-      <td>Value range: [-D, D-1], where D is the number of dimensions of input x.</td>
+      <td>Specifies the dequantization axis. Only the tail axis is supported (axis=-1 or the equivalent last dimension).</td>
+      <td>Only the tail axis is supported: axis=-1 or the equivalent last dimension (D-1), where D is the number of dimensions of input x.</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -192,7 +192,7 @@ aclnnStatus aclnnAntiMxQuant(
     <td>The dimension of x, mxscale, or y is not within the supported range.</td>
   </tr>
   <tr>
-    <td>The value of axis or dstType is not currently supported.</td>
+    <td>The value of axis or dstType is not currently supported (a non-tail axis is rejected during Host tiling).</td>
   </tr>
   <tr>
     <td>The data type of y does not satisfy the corresponding relationship with dstType.</td>
@@ -256,7 +256,7 @@ aclnnStatus aclnnAntiMxQuant(
   - `aclnnAntiMxQuant` defaults to a deterministic implementation.
 - Constraints on the shapes of x and mxscale are as follows:
   - If the data type of input x is float4_e2m1 or float4_e1m2, x.shape[-1] must be an even number.
-  - axis_change = axis if axis >= 0 else axis + rank(x).
+  - axis currently supports only the tail axis: axis=-1 or the equivalent last dimension (axis_change = rank(x) - 1).
   - mxscale.shape[axis_change] = (ceil(x.shape[axis] / 32) + 2 - 1) / 2.
   - mxscale.shape[-1] = 2.
   - rank(mxscale) = rank(x) + 1.

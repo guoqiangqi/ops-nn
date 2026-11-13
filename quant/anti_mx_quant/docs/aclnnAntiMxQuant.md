@@ -104,8 +104,8 @@ aclnnStatus aclnnAntiMxQuant(
     <tr>
       <td>axis (int64_t)</td>
       <td>输入</td>
-      <td>指定反量化轴。</td>
-      <td>输入范围为[-D, D-1]，其中D为输入x的维度数。</td>
+      <td>指定反量化轴。当前仅支持尾轴（axis=-1 或等价的最后一维）。</td>
+      <td>当前仅支持尾轴，输入为-1或等价的最后一维（D-1），其中D为输入x的维度数。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnAntiMxQuant(
     <td>x、mxscale、y的维度不在支持的范围之内。</td>
   </tr>
   <tr>
-    <td>axis、dstType不符合当前支持的值。</td>
+    <td>axis或dstType不符合当前支持的值（非尾轴在Host tiling阶段被拒绝）。</td>
   </tr>
   <tr>
     <td>y的数据类型和dstType不符合对应关系。</td>
@@ -254,7 +254,7 @@ aclnnStatus aclnnAntiMxQuant(
   - `aclnnAntiMxQuant`默认确定性实现。
 - 关于x、mxscale的shape约束说明如下：
   - 如果输入x的数据类型是float4_e2m1或float4_e1m2，x.shape[-1]必须是偶数。
-  - axis_change = axis if axis >= 0 else axis + rank(x)。
+  - axis当前仅支持尾轴：axis=-1或等价的最后一维（axis_change = rank(x) - 1）。
   - mxscale.shape[axis_change] = (ceil(x.shape[axis] / 32) + 2 - 1) / 2。
   - mxscale.shape[-1] = 2。
   - rank(mxscale) = rank(x) + 1。
