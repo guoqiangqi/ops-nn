@@ -1,0 +1,304 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1370" viewBox="0 0 1920 1370">
+<rect width="100%" height="100%" fill="white"/>
+<text x="32" y="46" font-family="Microsoft YaHei,Arial,sans-serif" font-size="32" font-weight="700" fill="#273746">ChunkFlashKDA · 4 个真实 C32 的上板流水</text>
+<text x="32" y="83" font-family="Microsoft YaHei,Arial,sans-serif" font-size="21" font-weight="400" fill="#273746">BSND [1, 128, 12, 128] · persistent · 32 AIC / 64 AIV · FP32 状态每 32 token 更新</text>
+<text x="32" y="120" font-family="Microsoft YaHei,Arial,sans-serif" font-size="20" font-weight="400" fill="#273746">一条 head 的采样核组；横轴保留硬件原始时间。色块表示对应流水线实际活动，不是人为画出的任务条。</text>
+<line x1="255.0" y1="172" x2="255.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="246.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">0</text>
+<line x1="416.0" y1="172" x2="416.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="407.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">2</text>
+<line x1="577.0" y1="172" x2="577.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="568.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">4</text>
+<line x1="738.0" y1="172" x2="738.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="729.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">6</text>
+<line x1="899.0" y1="172" x2="899.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="890.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">8</text>
+<line x1="1060.0" y1="172" x2="1060.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1051.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">10</text>
+<line x1="1221.0" y1="172" x2="1221.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1212.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">12</text>
+<line x1="1382.0" y1="172" x2="1382.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1373.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">14</text>
+<line x1="1543.0" y1="172" x2="1543.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1534.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">16</text>
+<line x1="1704.0" y1="172" x2="1704.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1695.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">18</text>
+<line x1="1865.0" y1="172" x2="1865.0" y2="459" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1856.0" y="482" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">20</text>
+<text x="32" y="198" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">Cube</text>
+<rect x="1272.0809" y="184.0000" width="11.0748" height="20" fill="#245d91"><title>Cube: 12.634545 + 0.137576 μs</title></rect>
+<rect x="1285.0097" y="184.0000" width="11.0748" height="20" fill="#245d91"><title>Cube: 12.795152 + 0.137576 μs</title></rect>
+<rect x="1338.0909" y="184.0000" width="6.9767" height="20" fill="#245d91"><title>Cube: 13.454545 + 0.086667 μs</title></rect>
+<rect x="1348.7754" y="184.0000" width="6.9767" height="20" fill="#245d91"><title>Cube: 13.587273 + 0.086667 μs</title></rect>
+<rect x="1360.8261" y="184.0000" width="9.5136" height="20" fill="#245d91"><title>Cube: 13.736970 + 0.118182 μs</title></rect>
+<rect x="1375.7063" y="184.0000" width="18.8809" height="20" fill="#245d91"><title>Cube: 13.921818 + 0.234545 μs</title></rect>
+<rect x="1395.2703" y="184.0000" width="12.6361" height="20" fill="#245d91"><title>Cube: 14.164848 + 0.156970 μs</title></rect>
+<rect x="1420.7864" y="184.0000" width="8.5379" height="20" fill="#245d91"><title>Cube: 14.481818 + 0.106061 μs</title></rect>
+<rect x="1447.0830" y="184.0000" width="6.9767" height="20" fill="#245d91"><title>Cube: 14.808485 + 0.086667 μs</title></rect>
+<rect x="1459.8166" y="184.0000" width="9.5136" height="20" fill="#245d91"><title>Cube: 14.966666 + 0.118182 μs</title></rect>
+<rect x="1474.6970" y="184.0000" width="18.8809" height="20" fill="#245d91"><title>Cube: 15.151515 + 0.234545 μs</title></rect>
+<rect x="1496.8955" y="184.0000" width="14.1973" height="20" fill="#245d91"><title>Cube: 15.427273 + 0.176364 μs</title></rect>
+<rect x="1515.1421" y="184.0000" width="11.0748" height="20" fill="#245d91"><title>Cube: 15.653939 + 0.137576 μs</title></rect>
+<rect x="1546.1712" y="184.0000" width="11.0748" height="20" fill="#245d91"><title>Cube: 16.039394 + 0.137576 μs</title></rect>
+<rect x="1606.6682" y="184.0000" width="6.9767" height="20" fill="#245d91"><title>Cube: 16.790909 + 0.086667 μs</title></rect>
+<rect x="1617.3527" y="184.0000" width="6.9767" height="20" fill="#245d91"><title>Cube: 16.923635 + 0.086667 μs</title></rect>
+<rect x="1629.4034" y="184.0000" width="9.5136" height="20" fill="#245d91"><title>Cube: 17.073334 + 0.118182 μs</title></rect>
+<rect x="1644.2837" y="184.0000" width="18.8809" height="20" fill="#245d91"><title>Cube: 17.258183 + 0.234545 μs</title></rect>
+<rect x="1663.8477" y="184.0000" width="20.0030" height="20" fill="#245d91"><title>Cube: 17.501213 + 0.248485 μs</title></rect>
+<rect x="1709.3667" y="184.0000" width="6.9767" height="20" fill="#245d91"><title>Cube: 18.066668 + 0.086667 μs</title></rect>
+<rect x="1724.7837" y="184.0000" width="9.5136" height="20" fill="#245d91"><title>Cube: 18.258183 + 0.118182 μs</title></rect>
+<rect x="1739.6639" y="184.0000" width="18.8809" height="20" fill="#245d91"><title>Cube: 18.443029 + 0.234545 μs</title></rect>
+<rect x="1759.2278" y="184.0000" width="14.1973" height="20" fill="#245d91"><title>Cube: 18.686060 + 0.176364 μs</title></rect>
+<text x="32" y="229" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">L1 → L0</text>
+<rect x="1267.0558" y="215.0000" width="6.1473" height="20" fill="#d28b24"><title>L1 → L0: 12.572122 + 0.076364 μs</title></rect>
+<rect x="1279.1063" y="215.0000" width="6.1473" height="20" fill="#d28b24"><title>L1 → L0: 12.721818 + 0.076364 μs</title></rect>
+<rect x="1307.1106" y="215.0000" width="1.5612" height="20" fill="#d28b24"><title>L1 → L0: 13.069697 + 0.019394 μs</title></rect>
+<rect x="1335.9930" y="215.0000" width="2.0979" height="20" fill="#d28b24"><title>L1 → L0: 13.428485 + 0.026061 μs</title></rect>
+<rect x="1346.3361" y="215.0000" width="1.8052" height="20" fill="#d28b24"><title>L1 → L0: 13.556970 + 0.022424 μs</title></rect>
+<rect x="1357.0206" y="215.0000" width="11.3676" height="20" fill="#d28b24"><title>L1 → L0: 13.689697 + 0.141212 μs</title></rect>
+<rect x="1372.3400" y="215.0000" width="6.1473" height="20" fill="#d28b24"><title>L1 → L0: 13.880000 + 0.076364 μs</title></rect>
+<rect x="1391.9040" y="215.0000" width="2.7321" height="20" fill="#d28b24"><title>L1 → L0: 14.123031 + 0.033939 μs</title></rect>
+<rect x="1416.9809" y="215.0000" width="4.8788" height="20" fill="#d28b24"><title>L1 → L0: 14.434546 + 0.060606 μs</title></rect>
+<rect x="1444.6924" y="215.0000" width="1.8052" height="20" fill="#d28b24"><title>L1 → L0: 14.778788 + 0.022424 μs</title></rect>
+<rect x="1456.0112" y="215.0000" width="11.3676" height="20" fill="#d28b24"><title>L1 → L0: 14.919394 + 0.141212 μs</title></rect>
+<rect x="1471.3306" y="215.0000" width="6.1473" height="20" fill="#d28b24"><title>L1 → L0: 15.109697 + 0.076364 μs</title></rect>
+<rect x="1493.5291" y="215.0000" width="5.8545" height="20" fill="#d28b24"><title>L1 → L0: 15.385454 + 0.072727 μs</title></rect>
+<rect x="1510.1170" y="215.0000" width="6.1473" height="20" fill="#d28b24"><title>L1 → L0: 15.591516 + 0.076364 μs</title></rect>
+<rect x="1522.1676" y="215.0000" width="6.1473" height="20" fill="#d28b24"><title>L1 → L0: 15.741212 + 0.076364 μs</title></rect>
+<rect x="1579.3958" y="215.0000" width="1.7076" height="20" fill="#d28b24"><title>L1 → L0: 16.452122 + 0.021212 μs</title></rect>
+<rect x="1604.4727" y="215.0000" width="2.1955" height="20" fill="#d28b24"><title>L1 → L0: 16.763636 + 0.027273 μs</title></rect>
+<rect x="1614.9133" y="215.0000" width="1.8052" height="20" fill="#d28b24"><title>L1 → L0: 16.893333 + 0.022424 μs</title></rect>
+<rect x="1625.5978" y="215.0000" width="11.3676" height="20" fill="#d28b24"><title>L1 → L0: 17.026060 + 0.141212 μs</title></rect>
+<rect x="1640.9173" y="215.0000" width="6.1473" height="20" fill="#d28b24"><title>L1 → L0: 17.216364 + 0.076364 μs</title></rect>
+<rect x="1660.4813" y="215.0000" width="5.5130" height="20" fill="#d28b24"><title>L1 → L0: 17.459394 + 0.068485 μs</title></rect>
+<rect x="1674.7761" y="215.0000" width="2.0979" height="20" fill="#d28b24"><title>L1 → L0: 17.636971 + 0.026061 μs</title></rect>
+<rect x="1706.9761" y="215.0000" width="1.8052" height="20" fill="#d28b24"><title>L1 → L0: 18.036970 + 0.022424 μs</title></rect>
+<rect x="1718.3437" y="215.0000" width="14.0021" height="20" fill="#d28b24"><title>L1 → L0: 18.178183 + 0.173939 μs</title></rect>
+<rect x="1736.2976" y="215.0000" width="6.1473" height="20" fill="#d28b24"><title>L1 → L0: 18.401213 + 0.076364 μs</title></rect>
+<rect x="1755.8616" y="215.0000" width="4.9764" height="20" fill="#d28b24"><title>L1 → L0: 18.644243 + 0.061818 μs</title></rect>
+<text x="32" y="260" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">Fixpipe</text>
+<rect x="489.8161" y="246.0000" width="0.5367" height="20" fill="#27836c"><title>Fixpipe: 2.916970 + 0.006667 μs</title></rect>
+<rect x="1279.0576" y="246.0000" width="6.2936" height="20" fill="#27836c"><title>Fixpipe: 12.721212 + 0.078182 μs</title></rect>
+<rect x="1291.9863" y="246.0000" width="6.3912" height="20" fill="#27836c"><title>Fixpipe: 12.881818 + 0.079394 μs</title></rect>
+<rect x="1343.3600" y="246.0000" width="2.5858" height="20" fill="#27836c"><title>Fixpipe: 13.520000 + 0.032121 μs</title></rect>
+<rect x="1354.0445" y="246.0000" width="2.5858" height="20" fill="#27836c"><title>Fixpipe: 13.652727 + 0.032121 μs</title></rect>
+<rect x="1367.0221" y="246.0000" width="4.9276" height="20" fill="#27836c"><title>Fixpipe: 13.813939 + 0.061212 μs</title></rect>
+<rect x="1386.5861" y="246.0000" width="4.9276" height="20" fill="#27836c"><title>Fixpipe: 14.056970 + 0.061212 μs</title></rect>
+<rect x="1406.1988" y="246.0000" width="16.1000" height="20" fill="#27836c"><title>Fixpipe: 14.300606 + 0.200000 μs</title></rect>
+<rect x="1427.0312" y="246.0000" width="17.2709" height="20" fill="#27836c"><title>Fixpipe: 14.559394 + 0.214545 μs</title></rect>
+<rect x="1452.3521" y="246.0000" width="3.2688" height="20" fill="#27836c"><title>Fixpipe: 14.873940 + 0.040606 μs</title></rect>
+<rect x="1466.0127" y="246.0000" width="4.9276" height="20" fill="#27836c"><title>Fixpipe: 15.043636 + 0.061212 μs</title></rect>
+<rect x="1485.5767" y="246.0000" width="7.5621" height="20" fill="#27836c"><title>Fixpipe: 15.286667 + 0.093939 μs</title></rect>
+<rect x="1507.8239" y="246.0000" width="39.5182" height="20" fill="#27836c"><title>Fixpipe: 15.563030 + 0.490909 μs</title></rect>
+<rect x="1553.1479" y="246.0000" width="6.2936" height="20" fill="#27836c"><title>Fixpipe: 16.126060 + 0.078182 μs</title></rect>
+<rect x="1611.9372" y="246.0000" width="2.5858" height="20" fill="#27836c"><title>Fixpipe: 16.856363 + 0.032121 μs</title></rect>
+<rect x="1622.6217" y="246.0000" width="2.5858" height="20" fill="#27836c"><title>Fixpipe: 16.989090 + 0.032121 μs</title></rect>
+<rect x="1635.5994" y="246.0000" width="4.9276" height="20" fill="#27836c"><title>Fixpipe: 17.150303 + 0.061212 μs</title></rect>
+<rect x="1655.1633" y="246.0000" width="4.9276" height="20" fill="#27836c"><title>Fixpipe: 17.393333 + 0.061212 μs</title></rect>
+<rect x="1674.7761" y="246.0000" width="31.8097" height="20" fill="#27836c"><title>Fixpipe: 17.636971 + 0.395152 μs</title></rect>
+<rect x="1714.6358" y="246.0000" width="3.3176" height="20" fill="#27836c"><title>Fixpipe: 18.132122 + 0.041212 μs</title></rect>
+<rect x="1730.9797" y="246.0000" width="4.9276" height="20" fill="#27836c"><title>Fixpipe: 18.335152 + 0.061212 μs</title></rect>
+<rect x="1750.5437" y="246.0000" width="4.9276" height="20" fill="#27836c"><title>Fixpipe: 18.578182 + 0.061212 μs</title></rect>
+<rect x="1770.1563" y="246.0000" width="29.9070" height="20" fill="#27836c"><title>Fixpipe: 18.821817 + 0.371515 μs</title></rect>
+<text x="32" y="291" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV0 Vector</text>
+<rect x="879.4849" y="277.0000" width="13.1727" height="20" fill="#9168a5"><title>AIV0 Vector: 7.757576 + 0.163636 μs</title></rect>
+<rect x="1096.6397" y="277.0000" width="80.1585" height="20" fill="#9168a5"><title>AIV0 Vector: 10.455152 + 0.995758 μs</title></rect>
+<rect x="1283.9364" y="277.0000" width="54.3985" height="20" fill="#9168a5"><title>AIV0 Vector: 12.781818 + 0.675758 μs</title></rect>
+<rect x="1424.2503" y="277.0000" width="102.4545" height="20" fill="#9168a5"><title>AIV0 Vector: 14.524849 + 1.272727 μs</title></rect>
+<rect x="1528.9491" y="277.0000" width="21.2227" height="20" fill="#9168a5"><title>AIV0 Vector: 15.825455 + 0.263636 μs</title></rect>
+<rect x="1556.5631" y="277.0000" width="50.2515" height="20" fill="#9168a5"><title>AIV0 Vector: 16.168486 + 0.624242 μs</title></rect>
+<rect x="1690.4857" y="277.0000" width="21.3203" height="20" fill="#9168a5"><title>AIV0 Vector: 17.832121 + 0.264848 μs</title></rect>
+<rect x="1785.8661" y="277.0000" width="21.3203" height="20" fill="#9168a5"><title>AIV0 Vector: 19.016970 + 0.264848 μs</title></rect>
+<text x="32" y="322" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV0 MTE2</text>
+<rect x="775.4203" y="308.0000" width="103.3327" height="20" fill="#b2a03b"><title>AIV0 MTE2: 6.464849 + 1.283636 μs</title></rect>
+<rect x="893.0967" y="308.0000" width="329.6597" height="20" fill="#b2a03b"><title>AIV0 MTE2: 7.926667 + 4.095151 μs</title></rect>
+<text x="32" y="353" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV0 MTE3</text>
+<rect x="893.0479" y="339.0000" width="7.6597" height="20" fill="#718a9e"><title>AIV0 MTE3: 7.926061 + 0.095152 μs</title></rect>
+<rect x="1135.3772" y="339.0000" width="22.8327" height="20" fill="#718a9e"><title>AIV0 MTE3: 10.936363 + 0.283636 μs</title></rect>
+<rect x="1177.2373" y="339.0000" width="13.9533" height="20" fill="#718a9e"><title>AIV0 MTE3: 11.456364 + 0.173333 μs</title></rect>
+<rect x="1303.7931" y="339.0000" width="2.6345" height="20" fill="#718a9e"><title>AIV0 MTE3: 13.028485 + 0.032727 μs</title></rect>
+<rect x="1332.5779" y="339.0000" width="2.7321" height="20" fill="#718a9e"><title>AIV0 MTE3: 13.386061 + 0.033939 μs</title></rect>
+<rect x="1338.7252" y="339.0000" width="2.1955" height="20" fill="#718a9e"><title>AIV0 MTE3: 13.462424 + 0.027273 μs</title></rect>
+<rect x="1445.9609" y="339.0000" width="9.0745" height="20" fill="#718a9e"><title>AIV0 MTE3: 14.794545 + 0.112727 μs</title></rect>
+<rect x="1485.8694" y="339.0000" width="22.1497" height="20" fill="#718a9e"><title>AIV0 MTE3: 15.290303 + 0.275152 μs</title></rect>
+<rect x="1527.1439" y="339.0000" width="38.2985" height="20" fill="#718a9e"><title>AIV0 MTE3: 15.803030 + 0.475758 μs</title></rect>
+<rect x="1576.5172" y="339.0000" width="2.1955" height="20" fill="#718a9e"><title>AIV0 MTE3: 16.416363 + 0.027273 μs</title></rect>
+<rect x="1601.0576" y="339.0000" width="2.7321" height="20" fill="#718a9e"><title>AIV0 MTE3: 16.721212 + 0.033939 μs</title></rect>
+<rect x="1607.2048" y="339.0000" width="2.1955" height="20" fill="#718a9e"><title>AIV0 MTE3: 16.797575 + 0.027273 μs</title></rect>
+<rect x="1712.1964" y="339.0000" width="9.3673" height="20" fill="#718a9e"><title>AIV0 MTE3: 18.101818 + 0.116364 μs</title></rect>
+<rect x="1807.6742" y="339.0000" width="41.4697" height="20" fill="#718a9e"><title>AIV0 MTE3: 19.287878 + 0.515152 μs</title></rect>
+<text x="32" y="384" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV1 Vector</text>
+<rect x="890.9988" y="370.0000" width="12.8800" height="20" fill="#b66d9e"><title>AIV1 Vector: 7.900606 + 0.160000 μs</title></rect>
+<rect x="1206.2172" y="370.0000" width="79.1827" height="20" fill="#b66d9e"><title>AIV1 Vector: 11.816363 + 0.983636 μs</title></rect>
+<rect x="1301.4512" y="370.0000" width="112.0170" height="20" fill="#b66d9e"><title>AIV1 Vector: 12.999393 + 1.391515 μs</title></rect>
+<rect x="1425.4700" y="370.0000" width="124.2627" height="20" fill="#b66d9e"><title>AIV1 Vector: 14.540000 + 1.543636 μs</title></rect>
+<rect x="1558.0267" y="370.0000" width="51.1297" height="20" fill="#b66d9e"><title>AIV1 Vector: 16.186666 + 0.635152 μs</title></rect>
+<rect x="1691.7055" y="370.0000" width="21.1739" height="20" fill="#b66d9e"><title>AIV1 Vector: 17.847273 + 0.263030 μs</title></rect>
+<rect x="1787.0858" y="370.0000" width="21.1739" height="20" fill="#b66d9e"><title>AIV1 Vector: 19.032122 + 0.263030 μs</title></rect>
+<text x="32" y="415" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV1 MTE2</text>
+<rect x="776.1521" y="401.0000" width="114.1148" height="20" fill="#bfa14a"><title>AIV1 MTE2: 6.473939 + 1.417576 μs</title></rect>
+<rect x="904.3179" y="401.0000" width="305.1682" height="20" fill="#bfa14a"><title>AIV1 MTE2: 8.066061 + 3.790909 μs</title></rect>
+<rect x="1227.4400" y="401.0000" width="181.0030" height="20" fill="#bfa14a"><title>AIV1 MTE2: 12.080000 + 2.248485 μs</title></rect>
+<text x="32" y="446" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV1 MTE3</text>
+<rect x="904.2691" y="432.0000" width="7.6597" height="20" fill="#93a6b5"><title>AIV1 MTE3: 8.065454 + 0.095152 μs</title></rect>
+<rect x="1244.9549" y="432.0000" width="21.5155" height="20" fill="#93a6b5"><title>AIV1 MTE3: 12.297576 + 0.267273 μs</title></rect>
+<rect x="1285.8391" y="432.0000" width="14.9291" height="20" fill="#93a6b5"><title>AIV1 MTE3: 12.805454 + 0.185455 μs</title></rect>
+<rect x="1321.6006" y="432.0000" width="2.6345" height="20" fill="#93a6b5"><title>AIV1 MTE3: 13.249697 + 0.032727 μs</title></rect>
+<rect x="1407.0769" y="432.0000" width="2.7321" height="20" fill="#93a6b5"><title>AIV1 MTE3: 14.311515 + 0.033939 μs</title></rect>
+<rect x="1413.8585" y="432.0000" width="2.5370" height="20" fill="#93a6b5"><title>AIV1 MTE3: 14.395758 + 0.031515 μs</title></rect>
+<rect x="1447.0342" y="432.0000" width="8.5867" height="20" fill="#93a6b5"><title>AIV1 MTE3: 14.807878 + 0.106667 μs</title></rect>
+<rect x="1487.4794" y="432.0000" width="22.0521" height="20" fill="#93a6b5"><title>AIV1 MTE3: 15.310303 + 0.273939 μs</title></rect>
+<rect x="1528.9491" y="432.0000" width="34.6882" height="20" fill="#93a6b5"><title>AIV1 MTE3: 15.825455 + 0.430909 μs</title></rect>
+<rect x="1578.0784" y="432.0000" width="2.1955" height="20" fill="#93a6b5"><title>AIV1 MTE3: 16.435757 + 0.027273 μs</title></rect>
+<rect x="1602.7651" y="432.0000" width="2.5858" height="20" fill="#93a6b5"><title>AIV1 MTE3: 16.742424 + 0.032121 μs</title></rect>
+<rect x="1609.5466" y="432.0000" width="2.1955" height="20" fill="#93a6b5"><title>AIV1 MTE3: 16.826666 + 0.027273 μs</title></rect>
+<rect x="1713.2698" y="432.0000" width="9.3185" height="20" fill="#93a6b5"><title>AIV1 MTE3: 18.115152 + 0.115758 μs</title></rect>
+<rect x="1808.7476" y="432.0000" width="44.2506" height="20" fill="#93a6b5"><title>AIV1 MTE3: 19.301212 + 0.549697 μs</title></rect>
+<text x="1760" y="514" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">时间 / μs</text>
+<line x1="255.0" y1="592" x2="255.0" y2="879" stroke="#e0e6eb" stroke-width="1"/>
+<text x="246.0" y="902" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">12</text>
+<line x1="485.0" y1="592" x2="485.0" y2="879" stroke="#e0e6eb" stroke-width="1"/>
+<text x="476.0" y="902" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">13</text>
+<line x1="715.0" y1="592" x2="715.0" y2="879" stroke="#e0e6eb" stroke-width="1"/>
+<text x="706.0" y="902" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">14</text>
+<line x1="945.0" y1="592" x2="945.0" y2="879" stroke="#e0e6eb" stroke-width="1"/>
+<text x="936.0" y="902" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">15</text>
+<line x1="1175.0" y1="592" x2="1175.0" y2="879" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1166.0" y="902" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">16</text>
+<line x1="1405.0" y1="592" x2="1405.0" y2="879" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1396.0" y="902" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">17</text>
+<line x1="1635.0" y1="592" x2="1635.0" y2="879" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1626.0" y="902" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">18</text>
+<line x1="1865.0" y1="592" x2="1865.0" y2="879" stroke="#e0e6eb" stroke-width="1"/>
+<text x="1856.0" y="902" font-family="Microsoft YaHei,Arial,sans-serif" font-size="17" font-weight="400" fill="#273746">19</text>
+<text x="32" y="618" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">Cube</text>
+<rect x="400.9454" y="604.0000" width="31.6424" height="20" fill="#245d91"><title>Cube: 12.634545 + 0.137576 μs</title></rect>
+<rect x="437.8849" y="604.0000" width="31.6424" height="20" fill="#245d91"><title>Cube: 12.795152 + 0.137576 μs</title></rect>
+<rect x="589.5454" y="604.0000" width="19.9333" height="20" fill="#245d91"><title>Cube: 13.454545 + 0.086667 μs</title></rect>
+<rect x="620.0727" y="604.0000" width="19.9333" height="20" fill="#245d91"><title>Cube: 13.587273 + 0.086667 μs</title></rect>
+<rect x="654.5031" y="604.0000" width="27.1818" height="20" fill="#245d91"><title>Cube: 13.736970 + 0.118182 μs</title></rect>
+<rect x="697.0181" y="604.0000" width="53.9455" height="20" fill="#245d91"><title>Cube: 13.921818 + 0.234545 μs</title></rect>
+<rect x="752.9151" y="604.0000" width="36.1030" height="20" fill="#245d91"><title>Cube: 14.164848 + 0.156970 μs</title></rect>
+<rect x="825.8182" y="604.0000" width="24.3939" height="20" fill="#245d91"><title>Cube: 14.481818 + 0.106061 μs</title></rect>
+<rect x="900.9516" y="604.0000" width="19.9333" height="20" fill="#245d91"><title>Cube: 14.808485 + 0.086667 μs</title></rect>
+<rect x="937.3332" y="604.0000" width="27.1818" height="20" fill="#245d91"><title>Cube: 14.966666 + 0.118182 μs</title></rect>
+<rect x="979.8485" y="604.0000" width="53.9455" height="20" fill="#245d91"><title>Cube: 15.151515 + 0.234545 μs</title></rect>
+<rect x="1043.2727" y="604.0000" width="40.5636" height="20" fill="#245d91"><title>Cube: 15.427273 + 0.176364 μs</title></rect>
+<rect x="1095.4060" y="604.0000" width="31.6424" height="20" fill="#245d91"><title>Cube: 15.653939 + 0.137576 μs</title></rect>
+<rect x="1184.0607" y="604.0000" width="31.6424" height="20" fill="#245d91"><title>Cube: 16.039394 + 0.137576 μs</title></rect>
+<rect x="1356.9090" y="604.0000" width="19.9333" height="20" fill="#245d91"><title>Cube: 16.790909 + 0.086667 μs</title></rect>
+<rect x="1387.4362" y="604.0000" width="19.9333" height="20" fill="#245d91"><title>Cube: 16.923635 + 0.086667 μs</title></rect>
+<rect x="1421.8668" y="604.0000" width="27.1818" height="20" fill="#245d91"><title>Cube: 17.073334 + 0.118182 μs</title></rect>
+<rect x="1464.3820" y="604.0000" width="53.9455" height="20" fill="#245d91"><title>Cube: 17.258183 + 0.234545 μs</title></rect>
+<rect x="1520.2790" y="604.0000" width="57.1515" height="20" fill="#245d91"><title>Cube: 17.501213 + 0.248485 μs</title></rect>
+<rect x="1650.3335" y="604.0000" width="19.9333" height="20" fill="#245d91"><title>Cube: 18.066668 + 0.086667 μs</title></rect>
+<rect x="1694.3820" y="604.0000" width="27.1818" height="20" fill="#245d91"><title>Cube: 18.258183 + 0.118182 μs</title></rect>
+<rect x="1736.8968" y="604.0000" width="53.9455" height="20" fill="#245d91"><title>Cube: 18.443029 + 0.234545 μs</title></rect>
+<rect x="1792.7938" y="604.0000" width="40.5636" height="20" fill="#245d91"><title>Cube: 18.686060 + 0.176364 μs</title></rect>
+<text x="32" y="649" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">L1 → L0</text>
+<rect x="386.5880" y="635.0000" width="17.5636" height="20" fill="#d28b24"><title>L1 → L0: 12.572122 + 0.076364 μs</title></rect>
+<rect x="421.0181" y="635.0000" width="17.5636" height="20" fill="#d28b24"><title>L1 → L0: 12.721818 + 0.076364 μs</title></rect>
+<rect x="501.0304" y="635.0000" width="4.4606" height="20" fill="#d28b24"><title>L1 → L0: 13.069697 + 0.019394 μs</title></rect>
+<rect x="583.5515" y="635.0000" width="5.9939" height="20" fill="#d28b24"><title>L1 → L0: 13.428485 + 0.026061 μs</title></rect>
+<rect x="613.1030" y="635.0000" width="5.1576" height="20" fill="#d28b24"><title>L1 → L0: 13.556970 + 0.022424 μs</title></rect>
+<rect x="643.6304" y="635.0000" width="32.4788" height="20" fill="#d28b24"><title>L1 → L0: 13.689697 + 0.141212 μs</title></rect>
+<rect x="687.4000" y="635.0000" width="17.5636" height="20" fill="#d28b24"><title>L1 → L0: 13.880000 + 0.076364 μs</title></rect>
+<rect x="743.2971" y="635.0000" width="7.8061" height="20" fill="#d28b24"><title>L1 → L0: 14.123031 + 0.033939 μs</title></rect>
+<rect x="814.9455" y="635.0000" width="13.9394" height="20" fill="#d28b24"><title>L1 → L0: 14.434546 + 0.060606 μs</title></rect>
+<rect x="894.1212" y="635.0000" width="5.1576" height="20" fill="#d28b24"><title>L1 → L0: 14.778788 + 0.022424 μs</title></rect>
+<rect x="926.4605" y="635.0000" width="32.4788" height="20" fill="#d28b24"><title>L1 → L0: 14.919394 + 0.141212 μs</title></rect>
+<rect x="970.2304" y="635.0000" width="17.5636" height="20" fill="#d28b24"><title>L1 → L0: 15.109697 + 0.076364 μs</title></rect>
+<rect x="1033.6545" y="635.0000" width="16.7273" height="20" fill="#d28b24"><title>L1 → L0: 15.385454 + 0.072727 μs</title></rect>
+<rect x="1081.0486" y="635.0000" width="17.5636" height="20" fill="#d28b24"><title>L1 → L0: 15.591516 + 0.076364 μs</title></rect>
+<rect x="1115.4787" y="635.0000" width="17.5636" height="20" fill="#d28b24"><title>L1 → L0: 15.741212 + 0.076364 μs</title></rect>
+<rect x="1278.9880" y="635.0000" width="4.8788" height="20" fill="#d28b24"><title>L1 → L0: 16.452122 + 0.021212 μs</title></rect>
+<rect x="1350.6362" y="635.0000" width="6.2727" height="20" fill="#d28b24"><title>L1 → L0: 16.763636 + 0.027273 μs</title></rect>
+<rect x="1380.4667" y="635.0000" width="5.1576" height="20" fill="#d28b24"><title>L1 → L0: 16.893333 + 0.022424 μs</title></rect>
+<rect x="1410.9938" y="635.0000" width="32.4788" height="20" fill="#d28b24"><title>L1 → L0: 17.026060 + 0.141212 μs</title></rect>
+<rect x="1454.7637" y="635.0000" width="17.5636" height="20" fill="#d28b24"><title>L1 → L0: 17.216364 + 0.076364 μs</title></rect>
+<rect x="1510.6607" y="635.0000" width="15.7515" height="20" fill="#d28b24"><title>L1 → L0: 17.459394 + 0.068485 μs</title></rect>
+<rect x="1551.5032" y="635.0000" width="5.9939" height="20" fill="#d28b24"><title>L1 → L0: 17.636971 + 0.026061 μs</title></rect>
+<rect x="1643.5031" y="635.0000" width="5.1576" height="20" fill="#d28b24"><title>L1 → L0: 18.036970 + 0.022424 μs</title></rect>
+<rect x="1675.9820" y="635.0000" width="40.0061" height="20" fill="#d28b24"><title>L1 → L0: 18.178183 + 0.173939 μs</title></rect>
+<rect x="1727.2789" y="635.0000" width="17.5636" height="20" fill="#d28b24"><title>L1 → L0: 18.401213 + 0.076364 μs</title></rect>
+<rect x="1783.1759" y="635.0000" width="14.2182" height="20" fill="#d28b24"><title>L1 → L0: 18.644243 + 0.061818 μs</title></rect>
+<text x="32" y="680" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">Fixpipe</text>
+<rect x="420.8788" y="666.0000" width="17.9818" height="20" fill="#27836c"><title>Fixpipe: 12.721212 + 0.078182 μs</title></rect>
+<rect x="457.8181" y="666.0000" width="18.2606" height="20" fill="#27836c"><title>Fixpipe: 12.881818 + 0.079394 μs</title></rect>
+<rect x="604.6001" y="666.0000" width="7.3879" height="20" fill="#27836c"><title>Fixpipe: 13.520000 + 0.032121 μs</title></rect>
+<rect x="635.1272" y="666.0000" width="7.3879" height="20" fill="#27836c"><title>Fixpipe: 13.652727 + 0.032121 μs</title></rect>
+<rect x="672.2060" y="666.0000" width="14.0788" height="20" fill="#27836c"><title>Fixpipe: 13.813939 + 0.061212 μs</title></rect>
+<rect x="728.1030" y="666.0000" width="14.0788" height="20" fill="#27836c"><title>Fixpipe: 14.056970 + 0.061212 μs</title></rect>
+<rect x="784.1393" y="666.0000" width="46.0000" height="20" fill="#27836c"><title>Fixpipe: 14.300606 + 0.200000 μs</title></rect>
+<rect x="843.6606" y="666.0000" width="49.3455" height="20" fill="#27836c"><title>Fixpipe: 14.559394 + 0.214545 μs</title></rect>
+<rect x="916.0061" y="666.0000" width="9.3394" height="20" fill="#27836c"><title>Fixpipe: 14.873940 + 0.040606 μs</title></rect>
+<rect x="955.0364" y="666.0000" width="14.0788" height="20" fill="#27836c"><title>Fixpipe: 15.043636 + 0.061212 μs</title></rect>
+<rect x="1010.9334" y="666.0000" width="21.6061" height="20" fill="#27836c"><title>Fixpipe: 15.286667 + 0.093939 μs</title></rect>
+<rect x="1074.4970" y="666.0000" width="112.9091" height="20" fill="#27836c"><title>Fixpipe: 15.563030 + 0.490909 μs</title></rect>
+<rect x="1203.9939" y="666.0000" width="17.9818" height="20" fill="#27836c"><title>Fixpipe: 16.126060 + 0.078182 μs</title></rect>
+<rect x="1371.9636" y="666.0000" width="7.3879" height="20" fill="#27836c"><title>Fixpipe: 16.856363 + 0.032121 μs</title></rect>
+<rect x="1402.4907" y="666.0000" width="7.3879" height="20" fill="#27836c"><title>Fixpipe: 16.989090 + 0.032121 μs</title></rect>
+<rect x="1439.5697" y="666.0000" width="14.0788" height="20" fill="#27836c"><title>Fixpipe: 17.150303 + 0.061212 μs</title></rect>
+<rect x="1495.4667" y="666.0000" width="14.0788" height="20" fill="#27836c"><title>Fixpipe: 17.393333 + 0.061212 μs</title></rect>
+<rect x="1551.5032" y="666.0000" width="90.8849" height="20" fill="#27836c"><title>Fixpipe: 17.636971 + 0.395152 μs</title></rect>
+<rect x="1665.3881" y="666.0000" width="9.4788" height="20" fill="#27836c"><title>Fixpipe: 18.132122 + 0.041212 μs</title></rect>
+<rect x="1712.0849" y="666.0000" width="14.0788" height="20" fill="#27836c"><title>Fixpipe: 18.335152 + 0.061212 μs</title></rect>
+<rect x="1767.9819" y="666.0000" width="14.0788" height="20" fill="#27836c"><title>Fixpipe: 18.578182 + 0.061212 μs</title></rect>
+<rect x="1824.0180" y="666.0000" width="40.9820" height="20" fill="#27836c"><title>Fixpipe: 18.821817 + 0.371515 μs</title></rect>
+<text x="32" y="711" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV0 Vector</text>
+<rect x="434.8182" y="697.0000" width="155.4242" height="20" fill="#9168a5"><title>AIV0 Vector: 12.781818 + 0.675758 μs</title></rect>
+<rect x="835.7153" y="697.0000" width="292.7273" height="20" fill="#9168a5"><title>AIV0 Vector: 14.524849 + 1.272727 μs</title></rect>
+<rect x="1134.8546" y="697.0000" width="60.6364" height="20" fill="#9168a5"><title>AIV0 Vector: 15.825455 + 0.263636 μs</title></rect>
+<rect x="1213.7517" y="697.0000" width="143.5758" height="20" fill="#9168a5"><title>AIV0 Vector: 16.168486 + 0.624242 μs</title></rect>
+<rect x="1596.3878" y="697.0000" width="60.9151" height="20" fill="#9168a5"><title>AIV0 Vector: 17.832121 + 0.264848 μs</title></rect>
+<text x="32" y="742" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV0 MTE2</text>
+<rect x="255.0000" y="728.0000" width="5.0182" height="20" fill="#b2a03b"><title>AIV0 MTE2: 7.926667 + 4.095151 μs</title></rect>
+<text x="32" y="773" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV0 MTE3</text>
+<rect x="491.5516" y="759.0000" width="7.5273" height="20" fill="#718a9e"><title>AIV0 MTE3: 13.028485 + 0.032727 μs</title></rect>
+<rect x="573.7940" y="759.0000" width="7.8061" height="20" fill="#718a9e"><title>AIV0 MTE3: 13.386061 + 0.033939 μs</title></rect>
+<rect x="591.3576" y="759.0000" width="6.2727" height="20" fill="#718a9e"><title>AIV0 MTE3: 13.462424 + 0.027273 μs</title></rect>
+<rect x="897.7454" y="759.0000" width="25.9273" height="20" fill="#718a9e"><title>AIV0 MTE3: 14.794545 + 0.112727 μs</title></rect>
+<rect x="1011.7697" y="759.0000" width="63.2848" height="20" fill="#718a9e"><title>AIV0 MTE3: 15.290303 + 0.275152 μs</title></rect>
+<rect x="1129.6969" y="759.0000" width="109.4242" height="20" fill="#718a9e"><title>AIV0 MTE3: 15.803030 + 0.475758 μs</title></rect>
+<rect x="1270.7634" y="759.0000" width="6.2727" height="20" fill="#718a9e"><title>AIV0 MTE3: 16.416363 + 0.027273 μs</title></rect>
+<rect x="1340.8788" y="759.0000" width="7.8061" height="20" fill="#718a9e"><title>AIV0 MTE3: 16.721212 + 0.033939 μs</title></rect>
+<rect x="1358.4422" y="759.0000" width="6.2727" height="20" fill="#718a9e"><title>AIV0 MTE3: 16.797575 + 0.027273 μs</title></rect>
+<rect x="1658.4182" y="759.0000" width="26.7636" height="20" fill="#718a9e"><title>AIV0 MTE3: 18.101818 + 0.116364 μs</title></rect>
+<text x="32" y="804" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV1 Vector</text>
+<rect x="255.0000" y="790.0000" width="183.9999" height="20" fill="#b66d9e"><title>AIV1 Vector: 11.816363 + 0.983636 μs</title></rect>
+<rect x="484.8605" y="790.0000" width="320.0485" height="20" fill="#b66d9e"><title>AIV1 Vector: 12.999393 + 1.391515 μs</title></rect>
+<rect x="839.2000" y="790.0000" width="355.0364" height="20" fill="#b66d9e"><title>AIV1 Vector: 14.540000 + 1.543636 μs</title></rect>
+<rect x="1217.9333" y="790.0000" width="146.0848" height="20" fill="#b66d9e"><title>AIV1 Vector: 16.186666 + 0.635152 μs</title></rect>
+<rect x="1599.8728" y="790.0000" width="60.4970" height="20" fill="#b66d9e"><title>AIV1 Vector: 17.847273 + 0.263030 μs</title></rect>
+<text x="32" y="835" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV1 MTE2</text>
+<rect x="273.4000" y="821.0000" width="517.1515" height="20" fill="#bfa14a"><title>AIV1 MTE2: 12.080000 + 2.248485 μs</title></rect>
+<text x="32" y="866" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">AIV1 MTE3</text>
+<rect x="323.4425" y="852.0000" width="61.4727" height="20" fill="#93a6b5"><title>AIV1 MTE3: 12.297576 + 0.267273 μs</title></rect>
+<rect x="440.2545" y="852.0000" width="42.6545" height="20" fill="#93a6b5"><title>AIV1 MTE3: 12.805454 + 0.185455 μs</title></rect>
+<rect x="542.4302" y="852.0000" width="7.5273" height="20" fill="#93a6b5"><title>AIV1 MTE3: 13.249697 + 0.032727 μs</title></rect>
+<rect x="786.6484" y="852.0000" width="7.8061" height="20" fill="#93a6b5"><title>AIV1 MTE3: 14.311515 + 0.033939 μs</title></rect>
+<rect x="806.0243" y="852.0000" width="7.2485" height="20" fill="#93a6b5"><title>AIV1 MTE3: 14.395758 + 0.031515 μs</title></rect>
+<rect x="900.8121" y="852.0000" width="24.5333" height="20" fill="#93a6b5"><title>AIV1 MTE3: 14.807878 + 0.106667 μs</title></rect>
+<rect x="1016.3696" y="852.0000" width="63.0061" height="20" fill="#93a6b5"><title>AIV1 MTE3: 15.310303 + 0.273939 μs</title></rect>
+<rect x="1134.8546" y="852.0000" width="99.1091" height="20" fill="#93a6b5"><title>AIV1 MTE3: 15.825455 + 0.430909 μs</title></rect>
+<rect x="1275.2240" y="852.0000" width="6.2727" height="20" fill="#93a6b5"><title>AIV1 MTE3: 16.435757 + 0.027273 μs</title></rect>
+<rect x="1345.7575" y="852.0000" width="7.3879" height="20" fill="#93a6b5"><title>AIV1 MTE3: 16.742424 + 0.032121 μs</title></rect>
+<rect x="1365.1332" y="852.0000" width="6.2727" height="20" fill="#93a6b5"><title>AIV1 MTE3: 16.826666 + 0.027273 μs</title></rect>
+<rect x="1661.4850" y="852.0000" width="26.6242" height="20" fill="#93a6b5"><title>AIV1 MTE3: 18.115152 + 0.115758 μs</title></rect>
+<text x="1760" y="934" font-family="Microsoft YaHei,Arial,sans-serif" font-size="18" font-weight="400" fill="#273746">时间 / μs</text>
+<text x="32" y="550" font-family="Microsoft YaHei,Arial,sans-serif" font-size="24" font-weight="700" fill="#273746">计算区间放大：同一次采样、相同相对时间；保留真实空隙</text>
+<text x="32" y="969" font-family="Microsoft YaHei,Arial,sans-serif" font-size="24" font-weight="700" fill="#273746">源码中的计算阶段（以下为依赖顺序，不是按时间比例绘制）</text>
+<text x="32" y="1013" font-family="Microsoft YaHei,Arial,sans-serif" font-size="21" font-weight="700" fill="#273746">局部 score</text>
+<text x="235" y="1012" font-family="Microsoft YaHei,Arial,sans-serif" font-size="19" font-weight="400" fill="#273746">每个 C32：KKT、QKT 都是 32×128×32；两个 C32 独立，K/KT 与 Q 按 L0 双缓冲交接。</text>
+<text x="32" y="1060" font-family="Microsoft YaHei,Arial,sans-serif" font-size="21" font-weight="700" fill="#273746">块内求解</text>
+<text x="235" y="1059" font-family="Microsoft YaHei,Arial,sans-serif" font-size="19" font-weight="400" fill="#273746">Vector 求两个 16×16 对角块，Cube 组合为一个 C32 的逆；后一块组合可与前块结果写出交错。</text>
+<text x="32" y="1107" font-family="Microsoft YaHei,Arial,sans-serif" font-size="21" font-weight="700" fill="#273746">W / Upre</text>
+<text x="235" y="1106" font-family="Microsoft YaHei,Arial,sans-serif" font-size="19" font-weight="400" fill="#273746">逆与 beta 加权操作数相乘，各为 32×32×128；这些局部结果不依赖最新递推状态。</text>
+<text x="32" y="1154" font-family="Microsoft YaHei,Arial,sans-serif" font-size="21" font-weight="700" fill="#273746">状态乘积</text>
+<text x="235" y="1153" font-family="Microsoft YaHei,Arial,sans-serif" font-size="19" font-weight="400" fill="#273746">W·S、Q·S 各为 32×128×128；必须读取前一个 C32 更新后的状态。</text>
+<text x="32" y="1201" font-family="Microsoft YaHei,Arial,sans-serif" font-size="21" font-weight="700" fill="#273746">输出 / ΔS</text>
+<text x="235" y="1200" font-family="Microsoft YaHei,Arial,sans-serif" font-size="19" font-weight="400" fill="#273746">生成输出和 128×128 FP32 状态增量；Vector 更新状态并发布下一 C32 所需的 BF16 快照。</text>
+<text x="32" y="1262" font-family="Microsoft YaHei,Arial,sans-serif" font-size="19" font-weight="400" fill="#273746">局部求逆时两个 AIV 可各负责一个 C32；状态更新时两个 AIV 协作处理同一 C32 的状态分片。</text>
+<text x="32" y="1299" font-family="Microsoft YaHei,Arial,sans-serif" font-size="19" font-weight="400" fill="#273746">PipeTimeline 会合并相邻活动，不能把每个 Vector 色块指定为单一函数；空白也不能直接当作 barrier 耗时。</text>
+<text x="32" y="1336" font-family="Microsoft YaHei,Arial,sans-serif" font-size="19" font-weight="400" fill="#273746">这是四块短调用的流水观察，长序列性能与 aic_mac_ratio 使用独立的完整调用测量。</text>
+</svg>

@@ -18,7 +18,6 @@ from cannbotdsl import (
     aot,
     dtypes,
 )
-from cannbotdsl.lang.constexpr import const_expr
 from cannbotdsl.lang.host import host
 from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.ops.arch import get_block_num
@@ -27,7 +26,6 @@ import torch
 from .chunk_flash_kda_metadata import (
     ABI_VERSION,
     HEADER_ABI_VERSION,
-    HEADER_HAS_CU,
     HEADER_CORE_NUM,
     HEADER_MAGIC,
     HEADER_STATUS,
@@ -43,8 +41,8 @@ from .chunk_flash_kda_metadata import (
     HEADER_GATE_CHUNK_SIZE,
 )
 from .chunk_flash_kda_staged import (
-    StageOneVector,
-    run_staged_flash_kda,
+    StageOneVectorRow32Pipeline1 as StageOneVector,
+    run_staged_pipeline1 as run_staged_flash_kda,
 )
 from .chunk_flash_kda_warped import run_warped_flash_kda
 from .chunk_flash_kda_persistent import (
@@ -55,7 +53,8 @@ from .chunk_flash_kda_metadata import (
     _device_block_num,
 )
 
-CHUNK_SIZE = 64
+CHUNK_SIZE = 32
+PAIR_SIZE = 2 * CHUNK_SIZE
 
 SUPPORTED_HEAD_DIM = 128
 
@@ -72,28 +71,12 @@ class chunk_flash_kda_kernel:
         if (gm_metadata[HEADER_MAGIC] == MAGIC and gm_metadata[HEADER_ABI_VERSION] == ABI_VERSION and (gm_metadata[HEADER_STATUS] == STATUS_OK) and (gm_metadata[HEADER_CORE_NUM] == block_num) and (gm_metadata[HEADER_TEMPLATE] == TEMPLATE_STAGED or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT or gm_metadata[HEADER_TEMPLATE] == TEMPLATE_WARPED)) and gm_metadata[HEADER_GATE_CHUNK_SIZE] == dtypes.int64(lower_bound):
             selected_template = gm_metadata[HEADER_TEMPLATE]
             if selected_template == TEMPLATE_STAGED:
-                if const_expr(self.guard_padded):
-                    if gm_metadata[HEADER_HAS_CU] == 1:
-                        onchip_rewind(reset_sync_id=True)
-                        run_staged_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVector)
-                    else:
-                        onchip_rewind(reset_sync_id=True)
-                        run_staged_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=self.vector_type)
-                else:
-                    onchip_rewind(reset_sync_id=True)
-                    run_staged_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=self.vector_type)
+                onchip_rewind(reset_sync_id=True)
+                run_staged_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVector)
             elif selected_template == TEMPLATE_WARPED:
-                if const_expr(self.guard_padded):
-                    if gm_metadata[HEADER_HAS_CU] == 1:
-                        onchip_rewind(reset_sync_id=True)
-                        run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVector)
-                    else:
-                        onchip_rewind(reset_sync_id=True)
-                        run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=self.vector_type)
-                else:
-                    onchip_rewind(reset_sync_id=True)
-                    run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=self.vector_type)
-            else:
+                onchip_rewind(reset_sync_id=True)
+                run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVector, pipeline1=True)
+            elif selected_template == TEMPLATE_PERSISTENT:
                 onchip_rewind(reset_sync_id=True)
                 run_persistent_flash_kda(gm_Q, gm_K, gm_V, gm_g, gm_beta, gm_state_in, gm_A_log, gm_dt_bias, gm_identity16, gm_qk_exchange, gm_O, gm_state_out, gm_metadata, scale_value, lower_bound, dtypes.int64(lower_bound))
 
@@ -123,8 +106,8 @@ def _compile_staged_entry(entry, method='run'):
     n_v = cannbotdsl.Dim('NV')
     metadata_capacity = cannbotdsl.Dim('META')
     core_num = cannbotdsl.Dim('CORE_NUM', min=1, max=MAX_AIC_CORES)
-    scratch_tokens = WORKSPACE_SLOTS * CHUNK_SIZE
-    gamma_rows = WORKSPACE_SLOTS * SUPPORTED_HEAD_DIM
+    scratch_tokens = WORKSPACE_SLOTS * PAIR_SIZE
+    gamma_rows = 2 * WORKSPACE_SLOTS * SUPPORTED_HEAD_DIM
     fake = cannbotdsl.TensorSpec
     qk_spec = _sequence_spec(dtypes.bfloat16, physical_batches, storage_length, n_qk, SUPPORTED_HEAD_DIM, 'QK')
     v_spec = _sequence_spec(dtypes.bfloat16, physical_batches, storage_length, n_v, SUPPORTED_HEAD_DIM, 'V')
@@ -132,7 +115,7 @@ def _compile_staged_entry(entry, method='run'):
     beta_spec = _sequence_spec(dtypes.float32, physical_batches, storage_length, n_v, 1, 'BETA')
     output_spec = _sequence_spec(dtypes.bfloat16, physical_batches, output_length, n_v, SUPPORTED_HEAD_DIM, 'OUT')
     state_spec = fake((batch, n_v, SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), dtypes.float32)
-    return cannbotdsl.compile(getattr(entry(), method), qk_spec, v_spec, qk_spec, beta_spec, gate_spec, fake((core_num, 2, 6, CHUNK_SIZE), dtypes.float32), fake((n_v,), dtypes.float32), fake((n_v, SUPPORTED_HEAD_DIM), dtypes.float32), fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16), fake((gamma_rows, 1), dtypes.float32), fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16), fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16), fake((scratch_tokens, CHUNK_SIZE), dtypes.bfloat16), fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16), output_spec, state_spec, state_spec, fake((16, 16), dtypes.float16), fake((metadata_capacity,), dtypes.int32), dtypes.float32, dtypes.float32, dtypes.int64)
+    return cannbotdsl.compile(getattr(entry(), method), qk_spec, v_spec, qk_spec, beta_spec, gate_spec, fake((core_num, 2, 6, PAIR_SIZE), dtypes.float32), fake((n_v,), dtypes.float32), fake((n_v, SUPPORTED_HEAD_DIM), dtypes.float32), fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16), fake((gamma_rows, 1), dtypes.float32), fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16), fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16), fake((scratch_tokens, CHUNK_SIZE), dtypes.bfloat16), fake((scratch_tokens, SUPPORTED_HEAD_DIM), dtypes.bfloat16), output_spec, state_spec, state_spec, fake((16, 16), dtypes.float16), fake((metadata_capacity,), dtypes.int32), dtypes.float32, dtypes.float32, dtypes.int64)
 
 @compile_cache
 def _compile_chunk_flash_kda():
@@ -166,7 +149,7 @@ def chunk_flash_kda(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, g_cumsum:
         v_logical = torch.as_strided(v, (1, n_v, storage_length, dim), (storage_length * n_v * dim, dim, n_v * dim, 1))
         g_logical = torch.as_strided(g_cumsum, (1, n_v, storage_length, dim), (storage_length * n_v * dim, dim, n_v * dim, 1))
         beta_logical = torch.as_strided(beta, (1, n_v, storage_length, 1), (storage_length * n_v, 1, n_v, 1))
-        padded_length = (storage_length + CHUNK_SIZE - 1) // CHUNK_SIZE * CHUNK_SIZE
+        padded_length = (storage_length + PAIR_SIZE - 1) // PAIR_SIZE * PAIR_SIZE
         out_stage_storage = torch.empty(padded_length, n_v, dim, dtype=torch.bfloat16, device=q.device)
         out = out_stage_storage[:storage_length]
         out_stage = torch.as_strided(out_stage_storage, (1, n_v, padded_length, dim), (padded_length * n_v * dim, dim, n_v * dim, 1))
@@ -190,7 +173,7 @@ def chunk_flash_kda(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, g_cumsum:
             g_logical = g_cumsum.transpose(1, 2)
             beta_logical = beta.unsqueeze(-1).transpose(1, 2)
         assert physical_batches == batch, 'padded storage batch must match initial_state'
-        padded_length = (storage_length + CHUNK_SIZE - 1) // CHUNK_SIZE * CHUNK_SIZE
+        padded_length = (storage_length + PAIR_SIZE - 1) // PAIR_SIZE * PAIR_SIZE
         if layout_qkv == 'BNSD':
             out_stage_storage = torch.empty(batch, n_v, padded_length, dim, dtype=torch.bfloat16, device=q.device)
             out = out_stage_storage[:, :, :storage_length, :]
@@ -218,11 +201,11 @@ def chunk_flash_kda(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, g_cumsum:
     assert metadata.device == q.device, 'all inputs must be on the same device'
     assert q.device.type in ('npu', 'privateuseone'), 'ChunkFlashKDA requires NPU tensors'
     core_num = _device_block_num(q)
-    exchange = torch.empty((core_num, 2, 6, CHUNK_SIZE), dtype=torch.float32, device=q.device)
-    scratch_tokens = WORKSPACE_SLOTS * CHUNK_SIZE
+    exchange = torch.empty((core_num, 2, 6, PAIR_SIZE), dtype=torch.float32, device=q.device)
+    scratch_tokens = WORKSPACE_SLOTS * PAIR_SIZE
     qd, w = (torch.empty((scratch_tokens, SUPPORTED_HEAD_DIM), dtype=torch.bfloat16, device=q.device) for _ in range(2))
     kr, u = (torch.empty((scratch_tokens, SUPPORTED_HEAD_DIM), dtype=torch.bfloat16, device=q.device) for _ in range(2))
-    gamma = torch.empty((WORKSPACE_SLOTS * SUPPORTED_HEAD_DIM, 1), dtype=torch.float32, device=q.device)
+    gamma = torch.empty((2 * WORKSPACE_SLOTS * SUPPORTED_HEAD_DIM, 1), dtype=torch.float32, device=q.device)
     mqk = torch.empty((scratch_tokens, CHUNK_SIZE), dtype=torch.bfloat16, device=q.device)
     final_state = torch.empty_like(initial_state)
     identity = _identity16(str(q.device))
@@ -253,7 +236,7 @@ def _chunk_flash_kda_meta(q, k, v, g_cumsum, beta, initial_state, layout_qkv, me
     sequence_axis = {"TND": 0, "BNSD": 2, "BSND": 1}[layout_qkv]
     length = v.shape[sequence_axis]
     padded_shape = list(v.shape)
-    padded_shape[sequence_axis] = (length + CHUNK_SIZE - 1) // CHUNK_SIZE * CHUNK_SIZE
+    padded_shape[sequence_axis] = (length + PAIR_SIZE - 1) // PAIR_SIZE * PAIR_SIZE
     storage = torch.empty(padded_shape, dtype=v.dtype, device="meta")
     if layout_qkv == "BNSD":
         out = storage[:, :, :length, :]

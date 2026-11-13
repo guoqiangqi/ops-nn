@@ -34,13 +34,15 @@ os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 
 MAGIC = 0x4B444132
 
-ABI_VERSION = 6
+ABI_VERSION = 8
 
 MAX_AIC_CORES = 64
 
 WORKSPACE_SLOTS = 861
 
-CHUNK_SIZE = 64
+CHUNK_SIZE = 32
+
+PAIR_SIZE = 2 * CHUNK_SIZE
 
 ROUND_FIXED_WORDS = 5 + MAX_AIC_CORES * 4
 
@@ -163,17 +165,14 @@ def _stage1_task_cost(valid_row_num):
     return cost
 
 def _stage2_task_cost(candidate_idx, chunk_num):
-    item_init = 352
-    chunk_cost = 1839
+    item_init = 1674
+    chunk_cost = 2351
     if candidate_idx == 1:
-        item_init = 133
-        chunk_cost = 1186
+        chunk_cost = 1481
     elif candidate_idx == 2:
-        item_init = 19
-        chunk_cost = 884
+        chunk_cost = 1046
     elif candidate_idx == 3:
-        item_init = 65
-        chunk_cost = 729
+        chunk_cost = 828
     return item_init + chunk_num * chunk_cost
 
 def round_record_words(active_batch_num: int) -> int:
@@ -199,7 +198,7 @@ def metadata_capacity_upper_bound(
         raise ValueError("batch must be positive")
     if storage_length <= 0:
         raise ValueError("storage_length must be positive")
-    storage_chunk_num = (storage_length + CHUNK_SIZE - 1) // CHUNK_SIZE
+    storage_chunk_num = (storage_length + PAIR_SIZE - 1) // PAIR_SIZE
     if is_packed:
         chunk_entries = storage_chunk_num + batch - 1
     else:
@@ -256,12 +255,22 @@ class FlashKDAMetadataArgs:
 
     gate_chunk_size: U32
 
+def _staged_working_slots(active_batch_num, value_heads, workspace_slots, core_num):
+    active_heads = active_batch_num * value_heads
+    budget = 576
+    if active_heads < core_num:
+        budget = 384
+    return min(workspace_slots, max(budget, active_heads))
+
+
 def _select_group_num(
     remaining_chunk_num,
     active_batch_num,
     value_heads,
     workspace_slots,
+    core_num,
 ):
+    workspace_slots = _staged_working_slots(active_batch_num, value_heads, workspace_slots, core_num)
     max_remaining_chunk_num = 0
     for active_idx in range(0, active_batch_num):
         if remaining_chunk_num[active_idx] > max_remaining_chunk_num:
@@ -343,8 +352,8 @@ def _partition_costs(
 def _chunk_batch_precedes(cu_seqlens, left_batch, right_batch):
     left_length = cu_seqlens[left_batch + 1] - cu_seqlens[left_batch]
     right_length = cu_seqlens[right_batch + 1] - cu_seqlens[right_batch]
-    left_chunks = (left_length + CHUNK_SIZE - 1) // CHUNK_SIZE
-    right_chunks = (right_length + CHUNK_SIZE - 1) // CHUNK_SIZE
+    left_chunks = (left_length + PAIR_SIZE - 1) // PAIR_SIZE
+    right_chunks = (right_length + PAIR_SIZE - 1) // PAIR_SIZE
     precedes = 0
     if left_chunks > right_chunks:
         precedes = 1
@@ -389,18 +398,24 @@ def _route_rounds(schedule_args, max_group, remaining_chunks):
             length = schedule_args.storage_length
             if schedule_args.has_cu == 1:
                 length = schedule_args.cu_seqlens[batch + 1] - schedule_args.cu_seqlens[batch]
-            chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
+            chunks = (length + PAIR_SIZE - 1) // PAIR_SIZE
             remaining_chunks[local_batch] = chunks
             longest = max(longest, chunks)
         while longest > 0:
+            active_batch_num = 0
+            for local_batch in range(batch_count):
+                if remaining_chunks[local_batch] > 0:
+                    active_batch_num += 1
+            working_slots = _staged_working_slots(active_batch_num, schedule_args.value_heads,
+                                                  schedule_args.workspace_slots, schedule_args.core_num)
             low = 1
-            high = min(max_group, min(longest, batches_per_set))
+            high = min(max_group, min(longest, working_slots // schedule_args.value_heads))
             while low < high:
                 middle = (low + high + 1) // 2
                 chunk_count = 0
                 for local_batch in range(batch_count):
                     chunk_count += min(remaining_chunks[local_batch], middle)
-                if chunk_count <= schedule_args.workspace_slots // schedule_args.value_heads:
+                if chunk_count <= working_slots // schedule_args.value_heads:
                     low = middle
                 else:
                     high = middle - 1
@@ -443,7 +458,7 @@ def _route_persistent_loads(schedule_args, uniform_chunks, core_chunks, core_row
         length = schedule_args.storage_length
         if schedule_args.has_cu == 1:
             length = schedule_args.cu_seqlens[batch + 1] - schedule_args.cu_seqlens[batch]
-        chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
+        chunks = (length + PAIR_SIZE - 1) // PAIR_SIZE
         for head in range(schedule_args.value_heads):
             selected_core = 0
             for core in range(1, schedule_args.core_num):
@@ -466,7 +481,7 @@ def _estimate_warped_time(schedule_args, group_chunks, producer_cores, value_spl
         if schedule_args.route_coefficients[base + index] < 0:
             return -1
     head_count = schedule_args.batch * schedule_args.value_heads
-    chunks = (schedule_args.storage_length - 1) // CHUNK_SIZE + 1
+    chunks = (schedule_args.storage_length - 1) // PAIR_SIZE + 1
     rounds = (chunks - 1) // group_chunks + 1
     tail_chunks = chunks - (rounds - 1) * group_chunks
     consumer_items = (head_count * value_splits - 1) // consumer_cores + 1
@@ -500,106 +515,77 @@ def _estimate_warped_time(schedule_args, group_chunks, producer_cores, value_spl
         time = _route_add_cost(time, max(producer, consumer), rounds - 2)
         time = _route_add_cost(time, max(producer_tail, consumer), 1)
         time = _route_add_cost(time, consumer_tail, 1)
-    return _route_add_cost(0, time, CHUNK_SIZE)
+    return _route_add_cost(0, time, PAIR_SIZE)
 
-def _select_route_from_model(
-    schedule_args, staged_peak, total_chunks, total_rows, query_rows,
-    persistent_peak, core_rows, max_group, remaining_chunks, warped_time,
-):
-    # Nonnegative costs in fs; evaluate both times multiplied by 64.
-    if staged_peak < 1 or total_chunks < 1 or total_rows < 1 or query_rows < 1 or persistent_peak < 1:
+def _select_route_from_model(schedule_args, staged_peak, total_chunks, total_rows, query_rows,
+                             persistent_peak, core_rows, max_group, remaining_chunks, warped_time):
+    if total_chunks < 1 or persistent_peak < 1:
         return TEMPLATE_STAGED
-    parallel_chunks = (total_chunks - 1) // schedule_args.core_num + 1
-    head_count = schedule_args.batch * schedule_args.value_heads
     rounds = _route_rounds(schedule_args, max_group, remaining_chunks)
-    if (parallel_chunks > 144115188075855871 or staged_peak > 144115188075855871
-        or persistent_peak > 144115188075855871 or rounds > 144115188075855871
-        or head_count > 144115188075855871):
-        return TEMPLATE_STAGED
-    base = schedule_args.layout_kind * 16
-    # Keep the legacy model outside the supported uniform warped domain.
-    if warped_time >= 0 and schedule_args.route_coefficients[base + 15] > 0:
-        base += 32
-    schema = schedule_args.route_coefficients[base + 13]
-    if schema != 6 and schema != 7:
-        return TEMPLATE_STAGED
-    for index in range(13):
-        if schedule_args.route_coefficients[base + index] < 0:
-            return TEMPLATE_STAGED
-    staged = 0
-    for index in range(5):
-        quantity = 64
-        if index == 1:
-            quantity = parallel_chunks * 64
-        elif index == 2:
-            quantity = staged_peak * 64
-        elif index == 3:
-            quantity = rounds * 64
-        elif index == 4:
-            quantity = query_rows
-        staged = _route_add_cost(staged, schedule_args.route_coefficients[base + index], quantity)
-        if staged < 0:
-            return TEMPLATE_STAGED
-    compute = _route_add_cost(0, schedule_args.route_coefficients[base + 5], parallel_chunks * 64)
-    memory = _route_add_cost(0, schedule_args.route_coefficients[base + 6], total_rows)
-    if compute < 0 or memory < 0:
-        return TEMPLATE_STAGED
-    staged = _route_add_cost(staged, max(compute, memory), 1)
+    parallel = (total_chunks - 1) // schedule_args.core_num + 1
+    staged = _route_add_cost(schedule_args.route_coefficients[3], schedule_args.route_coefficients[5], parallel)
+    staged = _route_add_cost(staged, schedule_args.route_coefficients[4], rounds)
     if staged < 0:
         return TEMPLATE_STAGED
-    persistent = 0
-    for index in range(7, 11):
-        quantity = 64
-        if index == 8:
-            quantity = persistent_peak * 64
-        elif index == 9:
-            quantity = head_count * 64
-        elif index == 10:
-            quantity = query_rows
-        persistent = _route_add_cost(persistent, schedule_args.route_coefficients[base + index], quantity)
-        if persistent < 0:
-            return TEMPLATE_STAGED
-    previous_rows = 0
+    heads = schedule_args.batch * schedule_args.value_heads
+    longest = 0
+    first = 0
+    uniform = 1
+    for batch in range(schedule_args.batch):
+        length = schedule_args.storage_length
+        if schedule_args.has_cu == 1:
+            length = schedule_args.cu_seqlens[batch + 1] - schedule_args.cu_seqlens[batch]
+        chunks = (length + PAIR_SIZE - 1) // PAIR_SIZE
+        if batch == 0:
+            first = chunks
+        elif chunks != first:
+            uniform = 0
+        longest = max(longest, chunks)
+    base = 64 + schedule_args.layout_kind * 8
+    consumer = -1
+    for candidate in range(4):
+        splits = 1 << candidate
+        items = (heads * splits - 1) // schedule_args.core_num + 1
+        pairs = max(longest, (total_chunks * splits - 1) // schedule_args.core_num + 1)
+        if uniform == 1:
+            pairs = items * longest
+        pair_cost = schedule_args.route_coefficients[base + 5] + schedule_args.route_coefficients[base + 6] * 8 // splits // 2
+        cost = _route_add_cost(0, schedule_args.route_coefficients[base + 4], items)
+        cost = _route_add_cost(cost, pair_cost, pairs)
+        if cost >= 0 and (consumer < 0 or cost < consumer):
+            consumer = cost
+    staged = _route_add_cost(staged, consumer, 1)
+    if staged < 0:
+        return TEMPLATE_STAGED
+    persistent = schedule_args.route_coefficients[0]
+    previous = 0
     for phase in range(schedule_args.core_num):
         next_rows = 0
-        active_cores = 0
+        active = 0
         for core in range(schedule_args.core_num):
             rows = core_rows[core]
-            if rows > previous_rows:
-                active_cores += 1
+            if rows > previous:
+                active += 1
                 if next_rows == 0 or rows < next_rows:
                     next_rows = rows
         if next_rows == 0:
             break
-        memory = _route_add_cost(0, schedule_args.route_coefficients[base + 12], active_cores)
-        if memory < 0:
-            return TEMPLATE_STAGED
-        cost = max(schedule_args.route_coefficients[base + 11], memory)
-        persistent = _route_add_cost(persistent, cost, next_rows - previous_rows)
+        row_cost = max(schedule_args.route_coefficients[1], schedule_args.route_coefficients[2] * active)
+        persistent = _route_add_cost(persistent, row_cost, next_rows - previous)
         if persistent < 0:
             return TEMPLATE_STAGED
-        previous_rows = next_rows
-    margin = schedule_args.route_coefficients[base + 14]
-    if margin < 0 or margin >= 1000000:
-        return TEMPLATE_STAGED
-    required_gain = (staged // 1000000) * margin + (staged % 1000000) * margin // 1000000
-    selected_template = TEMPLATE_STAGED
+        previous = next_rows
+    selected = TEMPLATE_STAGED
     selected_time = staged
-    if persistent < staged - required_gain:
-        selected_template = TEMPLATE_PERSISTENT
+    if persistent < staged - staged // 20:
+        selected = TEMPLATE_PERSISTENT
         selected_time = persistent
-    # Zero keeps legacy 32-word coefficient tables valid and disables template 3.
-    warped_margin = schedule_args.route_coefficients[base + 15] - 1
-    if warped_time >= 0 and warped_margin >= 0 and warped_margin < 1000000:
-        warped = warped_time
-        required_gain = (selected_time // 1000000) * warped_margin
-        required_gain += (selected_time % 1000000) * warped_margin // 1000000
-        if warped >= 0 and warped < selected_time - required_gain:
-            selected_template = TEMPLATE_WARPED
-    return selected_template
+    scaled_selected = _route_add_cost(0, selected_time, PAIR_SIZE)
+    if scaled_selected >= 0 and warped_time >= 0 and warped_time < scaled_selected - scaled_selected // 50:
+        selected = TEMPLATE_WARPED
+    return selected
 
 def _make_warped_plan(schedule_args, uniform_storage, plan):
-    # Minimize finite-pipeline completion time; no per-core-count split table.
     if uniform_storage == 0 or schedule_args.core_num < 2 or schedule_args.core_num > MAX_AIC_CORES:
         return -1
     if schedule_args.storage_length > 2147483647:
@@ -609,7 +595,23 @@ def _make_warped_plan(schedule_args, uniform_storage, plan):
     if schedule_args.has_cu != 0 and schedule_args.batch != 1:
         return -1
     heads = schedule_args.batch * schedule_args.value_heads
-    chunks = (schedule_args.storage_length - 1) // CHUNK_SIZE + 1
+    chunks = (schedule_args.storage_length - 1) // PAIR_SIZE + 1
+    if schedule_args.calibration_enabled == 0:
+        producers = max(1, schedule_args.core_num // 2)
+        consumers = schedule_args.core_num - producers
+        splits = 1
+        while splits < 4 and heads * splits < consumers:
+            splits *= 2
+        if heads * splits < consumers:
+            producers = schedule_args.core_num - heads * splits
+        window_slots = schedule_args.workspace_slots // (2 * producers) * producers
+        largest_group = min(chunks, window_slots // heads)
+        if largest_group < 1:
+            return -1
+        plan[0] = min(largest_group, (chunks + 1) // 2)
+        plan[1] = producers
+        plan[2] = splits
+        return 0
     best_time = -1
     for producers in range(1, schedule_args.core_num):
         consumers = schedule_args.core_num - producers
@@ -648,8 +650,6 @@ def _make_warped_plan(schedule_args, uniform_storage, plan):
             if valid_group == 1:
                 for split_choice in range(3):
                     splits = 1 << split_choice
-                    # Every consumer needs a real head/column chain. Idle consumers
-                    # waste producer capacity and force the conservative wait range.
                     if consumers <= heads * splits:
                         time = _estimate_warped_time(schedule_args, group, producers, splits)
                         if time >= 0 and (best_time < 0 or time < best_time):
@@ -657,21 +657,17 @@ def _make_warped_plan(schedule_args, uniform_storage, plan):
                             plan[0] = group
                             plan[1] = producers
                             plan[2] = splits
-    # Schema10 contains calibrated finite-pipeline rates. Refine only the
-    # chosen producer/consumer split; legacy layouts keep their original plan.
-    # Geometric candidates
-    # expose shorter publication groups without multiplying the full search.
-    if best_time >= 0 and schedule_args.route_coefficients[64 + schedule_args.layout_kind * 8 + 7] == 10:
-        producers = plan[1]
-        splits = plan[2]
-        window_slots = schedule_args.workspace_slots // (2 * producers) * producers
-        largest_group = min(chunks, window_slots // heads)
         group = 1
         while group <= largest_group:
-            time = _estimate_warped_time(schedule_args, group, producers, splits)
-            if time >= 0 and time < best_time:
-                best_time = time
-                plan[0] = group
+            for split_choice in range(3):
+                splits = 1 << split_choice
+                if consumers <= heads * splits:
+                    time = _estimate_warped_time(schedule_args, group, producers, splits)
+                    if time >= 0 and (best_time < 0 or time < best_time):
+                        best_time = time
+                        plan[0] = group
+                        plan[1] = producers
+                        plan[2] = splits
             group *= 2
     return best_time
 
@@ -753,7 +749,7 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
         elif a.is_packed == 0 and valid_seq_len > a.storage_length:
             status = STATUS_BAD_PADDED_LENGTH
         else:
-            current_chunk_num = (valid_seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE
+            current_chunk_num = (valid_seq_len + PAIR_SIZE - 1) // PAIR_SIZE
             if batch_idx == 0:
                 first_chunk_num = current_chunk_num
             elif current_chunk_num != first_chunk_num:
@@ -803,7 +799,7 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
         if a.metadata_word_capacity < WARPED_WORDS:
             a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
             return STATUS_OK
-        chunks = (a.storage_length - 1) // CHUNK_SIZE + 1
+        chunks = (a.storage_length - 1) // PAIR_SIZE + 1
         a.metadata[HEADER_STAGE12_ROUND_NUM] = (chunks - 1) // warped_group_num + 1
         a.metadata[WARPED_GROUP_CHUNKS] = warped_group_num
         a.metadata[WARPED_SEQUENCE_LENGTH] = a.storage_length
@@ -862,7 +858,7 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
                 storage_batch_idx = 0
             else:
                 token_start = 0
-            chunk_num = (valid_seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE
+            chunk_num = (valid_seq_len + PAIR_SIZE - 1) // PAIR_SIZE
             for value_head_idx in range(0, a.value_heads):
                 selected_core = 0
                 for core_idx in range(1, a.core_num):
@@ -911,8 +907,8 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
                 chunk_num_by_batch[local_batch_idx] = 0
                 tail_row_num_by_batch[local_batch_idx] = 0
             else:
-                chunk_num_by_batch[local_batch_idx] = (valid_seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE
-                tail_row_num_by_batch[local_batch_idx] = (valid_seq_len - 1) % CHUNK_SIZE + 1
+                chunk_num_by_batch[local_batch_idx] = (valid_seq_len + PAIR_SIZE - 1) // PAIR_SIZE
+                tail_row_num_by_batch[local_batch_idx] = (valid_seq_len - 1) % PAIR_SIZE + 1
         chunk_start = 0
         while True:
             active_batch_num = 0
@@ -923,7 +919,7 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
                     active_batch_num += 1
             if active_batch_num == 0:
                 break
-            group_num = _select_group_num(remaining_chunk_num, active_batch_num, a.value_heads, a.workspace_slots)
+            group_num = _select_group_num(remaining_chunk_num, active_batch_num, a.value_heads, a.workspace_slots, a.core_num)
             stage12_round_num += 1
             total_active_batch_entries += active_batch_num
             chunk_start += group_num
@@ -957,8 +953,8 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
                 valid_seq_len = token_end - token_start
             valid_seq_len_by_batch[local_batch_idx] = valid_seq_len
             token_start_by_batch[local_batch_idx] = token_start
-            chunk_num_by_batch[local_batch_idx] = (valid_seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE
-            tail_row_num_by_batch[local_batch_idx] = (valid_seq_len - 1) % CHUNK_SIZE + 1
+            chunk_num_by_batch[local_batch_idx] = (valid_seq_len + PAIR_SIZE - 1) // PAIR_SIZE
+            tail_row_num_by_batch[local_batch_idx] = (valid_seq_len - 1) % PAIR_SIZE + 1
         chunk_start = 0
         while True:
             active_batch_num = 0
@@ -969,7 +965,7 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
                     active_batch_num += 1
             if active_batch_num == 0:
                 break
-            group_num = _select_group_num(remaining_chunk_num, active_batch_num, a.value_heads, a.workspace_slots)
+            group_num = _select_group_num(remaining_chunk_num, active_batch_num, a.value_heads, a.workspace_slots, a.core_num)
             for active_idx in range(0, active_batch_num):
                 current_chunk_num = remaining_chunk_num[active_idx]
                 if current_chunk_num > group_num:
@@ -1022,7 +1018,7 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
                     for local_chunk_idx in range(0, chunk_num_per_group[active_idx]):
                         global_chunk_idx = chunk_start + local_chunk_idx
                         stage1_cost = 4930
-                        if global_chunk_idx + 1 == chunk_num_by_batch[local_batch_idx] and tail_row_num_by_batch[local_batch_idx] < CHUNK_SIZE:
+                        if global_chunk_idx + 1 == chunk_num_by_batch[local_batch_idx] and tail_row_num_by_batch[local_batch_idx] < PAIR_SIZE:
                             stage1_cost = _stage1_task_cost(tail_row_num_by_batch[local_batch_idx])
                         stage1_task_costs[stage1_task_idx] = stage1_cost
                         stage1_task_idx += 1
@@ -1238,7 +1234,7 @@ def decode_metadata(raw: Sequence[int]) -> dict[str, object]:
             raise ValueError('warped metadata has invalid dimensions')
         if not 1 <= producers < header['core_num'] or splits not in (1, 2, 4):
             raise ValueError('warped metadata has invalid core or column partitions')
-        chunks = (length - 1) // CHUNK_SIZE + 1
+        chunks = (length - 1) // PAIR_SIZE + 1
         window_slots = WORKSPACE_SLOTS // (2 * producers) * producers
         if group > min(chunks, window_slots // heads) or header['stage12_round_num'] != (chunks - 1) // group + 1:
             raise ValueError('warped metadata group plan is inconsistent')
@@ -1426,23 +1422,16 @@ def clear_metadata_caches():
                 close()
         _AICPU_COMPILED = None
 
-_ROUTE_PARAMETERS = (
-    9186814023, 3370564786, 626406153, 1128025498, 1373387, 23671856, 47343712, 9356401945, 2784094742, 90806944, 1389569, 0, 0, 6, 49308, 1,
-    11215843015, 3436210752, 639794481, 0, 3384284, 26886339, 54626213, 9689783166, 3494674921, 162687905, 0, 0, 0, 6, 9144, 1,
-    8938945156, 3279623784, 609505128, 1097590310, 1336332, 23033168, 46066333, 9331343622, 2776638378, 90563745, 1385848, 0, 0, 6, 0, 1,
-    10776533242, 3301618910, 614734575, 0, 3251726, 25833237, 52486577, 8500582708, 3065783072, 142721665, 0, 0, 0, 6, 0, 1,
-    8383527077, 10983544318, 2944121743, 44268537, 770353232, 482337949, 296236792, 9,
-    39116919040, 2123895552, 2614896704, 466938624, 2942942336, 462794752, 244038080, 10,
+# Effective service costs in fs; counts refer to scheduling pairs of C32.
+_C32_EXECUTION_COSTS = (
+    15000000000, 55780000, 1894500, 10000000000, 2500000000, 4000000000,
 )
 
-_DT_ROUTE_PARAMETERS = (
-    0, 841493061, 532419893, 11710626189, 1162927, 1209759570, 121657864, 10225836548, 2753011972, 0, 388072, 36292141, 3475842, 7, 0, 1,
-    10144697961, 4777475466, 700198041, 0, 4107235, 0, 0, 9689783166, 3494674921, 162687905, 0, 0, 0, 7, 0, 1,
-    0, 849966651, 537781206, 11828548781, 1174637, 1221941497, 122882923, 10211105832, 2749046151, 0, 387513, 36239861, 3470835, 7, 0, 1,
-    9516323177, 4481552894, 656826932, 0, 3852828, 0, 0, 8574927305, 3092595870, 143969884, 0, 0, 0, 7, 0, 1,
-    5947216513, 7840346440, 3098763214, 14668444, 1596307787, 464269157, 298645911, 9,
-    11236705350, 10321321226, 3092517976, 680490, 1242335107, 509114545, 285123958, 9,
+_C32_WARPED_COSTS = (
+    30000000000, 0, 3695755975, 0, 1673856497, 610866820, 434926879, 10,
 )
+
+_ROUTE_PARAMETERS = _C32_EXECUTION_COSTS + (0,) * (64 - len(_C32_EXECUTION_COSTS)) + _C32_WARPED_COSTS * 2
 
 _ROUTE_TENSORS = {}
 
@@ -1456,8 +1445,7 @@ def _get_route_parameters(device):
         with _ROUTE_PARAMETER_LOCK:
             tensor = _ROUTE_TENSORS.get(key)
             if tensor is None:
-                device_name = torch.npu.get_device_properties(device).name.upper()
-                parameters = _DT_ROUTE_PARAMETERS if device_name.startswith("ASCEND950DT") else _ROUTE_PARAMETERS
+                parameters = _ROUTE_PARAMETERS
                 tensor = torch.tensor(parameters, dtype=torch.int64).to(device=device, non_blocking=True)
                 _ROUTE_TENSORS[key] = tensor
         tensor.record_stream(stream)

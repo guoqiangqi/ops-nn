@@ -74,7 +74,11 @@ from .chunk_flash_kda_metadata import (
     WORKSPACE_SLOTS,
 )
 from .chunk_flash_kda_staged import (
+    PAIR_SIZE,
     CHUNK_SIZE,
+    StageTwoMatmul,
+    _StageTwoSeedResources,
+    _run_stage2_seed_shared_body,
     STAGE2_BOUNDARY_FLAG_ID,
     StageOneVector,
     StageOneVectorRow32Pipeline1,
@@ -161,7 +165,7 @@ def _run_warped_groups(
     block_idx = get_block_idx()
     block_num = get_block_num()
     seq_len = gm_V.shape[2]
-    chunks_total = (seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE
+    chunks_total = (seq_len + PAIR_SIZE - 1) // PAIR_SIZE
     batch_count = gm_V.shape[0]
     head_total = batch_count * gm_V.shape[1]
     group_chunks = dtypes.int64(gm_metadata[WARPED_GROUP_CHUNKS])
@@ -203,7 +207,7 @@ def _run_warped_groups(
             task_start = block_idx * task_count // producer_core_num
             task_end = (block_idx + 1) * task_count // producer_core_num
             tail_group = group_start + group_count == chunks_total
-            tail_rows = seq_len - (chunks_total - 1) * CHUNK_SIZE
+            tail_rows = seq_len - (chunks_total - 1) * PAIR_SIZE
             if const_expr(pipeline1):
                 _run_stage1_body_pipeline1_fast(
                     tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange,
@@ -225,81 +229,116 @@ def _run_warped_groups(
             cube_store_bypass(flags.ptr(slot * producer_core_num + block_idx), dtypes.int32(group_idx + 1))
             _rewind_buffers()
     else:
-        onchip_rewind(reset_sync_id=False)
-        consumer = block_idx - producer_core_num
-        for group_idx in range(0, groups_total):
-            slot = group_idx % 2
-            group_start = group_idx * group_chunks
-            group_count = group_chunks
-            if group_start + group_count > chunks_total:
-                group_count = chunks_total - group_start
-            ready_first = 0
-            ready_end = producer_core_num
-            if consumer_items >= consumer_core_num and head_total * group_count >= producer_core_num:
-                item_first = consumer * consumer_items // consumer_core_num
-                item_end = (consumer + 1) * consumer_items // consumer_core_num
-                first_task = (item_first // dv_splits) * group_count
-                end_task = ((item_end - 1) // dv_splits + 1) * group_count
-                ready_first = ((first_task + 1) * producer_core_num - 1) // (head_total * group_count)
-                ready_end = (end_task * producer_core_num + head_total * group_count - 1) // (head_total * group_count)
-            _warped_wait_all(flags, slot * producer_core_num + ready_first, ready_end - ready_first, group_idx + 1)
+        if dv_splits == 1 and consumer_items == consumer_core_num and seq_len % CHUNK_SIZE == 0:
+            onchip_rewind(reset_sync_id=True)
+            consumer = block_idx - producer_core_num
             resources = _StageTwoResources()
-            if dv_splits == 4:
-                _run_stage2_body(
+            seed_resources = _StageTwoSeedResources(dv_base=128)
+            seed_resources.produce_seed_identity(resources.u_l1, get_subblock_id())
+            identity_seed = resources.u_l1.next_read()[0:CHUNK_SIZE, 0:CHUNK_SIZE]
+            resident_matmul = StageTwoMatmul(dv_base=128, shared=resources.matmul)
+            resident_matmul.load_seed_identity(identity_seed)
+            for group_idx in range(0, groups_total):
+                slot = group_idx % 2
+                group_start = group_idx * group_chunks
+                group_count = min(group_chunks, chunks_total - group_start)
+                ready_first = 0
+                ready_end = producer_core_num
+                if head_total * group_count >= producer_core_num:
+                    first_task = consumer * group_count
+                    end_task = (consumer + 1) * group_count
+                    ready_first = ((first_task + 1) * producer_core_num - 1) // (head_total * group_count)
+                    ready_end = (end_task * producer_core_num + head_total * group_count - 1) // (head_total * group_count)
+                _warped_wait_all(flags, slot * producer_core_num + ready_first, ready_end - ready_first, group_idx + 1)
+                _run_stage2_seed_shared_body(
                     gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
                     gm_state_in, gm_state_out, gm_Mqk,
-                    workspace_task_base=slot * slot_stride, dv_base=32, head_base=0,
-                    head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                    group_start=group_start, group_count=group_count, eff_group=group_count,
-                    logical_core_num=block_num, item_start=consumer * (head_total * 4) // consumer_core_num, item_end=(consumer + 1) * (head_total * 4) // consumer_core_num,
+                    workspace_task_base=slot * slot_stride * 2, dv_base=128, head_base=0,
+                    head_count=head_total, chunks_total=(seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE, seq_len=seq_len,
+                    group_start=group_start * 2, group_count=min(group_count * 2, (seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE - group_start * 2), eff_group=group_count * 2,
+                    logical_core_num=block_num, item_start=consumer, item_end=consumer + 1,
                     resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                    seed_resources=seed_resources, retain_state=True, final_group=group_idx + 1 == groups_total,
                 )
-            elif dv_splits == 2:
-                if seq_len % CHUNK_SIZE == 0:
-                    _run_stage2_seed_body(
-                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                        gm_state_in, gm_state_out, gm_Mqk,
-                        workspace_task_base=slot * slot_stride, dv_base=64, head_base=0,
-                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                        group_start=group_start, group_count=group_count, eff_group=group_count,
-                        logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num,
-                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                    )
-                else:
+                _warped_pair_finish()
+                release_index = 2 * producer_core_num + slot * consumer_core_num + consumer
+                cube_store_bypass(flags.ptr(release_index), dtypes.int32(group_idx + 1))
+        else:
+            onchip_rewind(reset_sync_id=False)
+            consumer = block_idx - producer_core_num
+            for group_idx in range(0, groups_total):
+                slot = group_idx % 2
+                group_start = group_idx * group_chunks
+                group_count = group_chunks
+                if group_start + group_count > chunks_total:
+                    group_count = chunks_total - group_start
+                ready_first = 0
+                ready_end = producer_core_num
+                if consumer_items >= consumer_core_num and head_total * group_count >= producer_core_num:
+                    item_first = consumer * consumer_items // consumer_core_num
+                    item_end = (consumer + 1) * consumer_items // consumer_core_num
+                    first_task = (item_first // dv_splits) * group_count
+                    end_task = ((item_end - 1) // dv_splits + 1) * group_count
+                    ready_first = ((first_task + 1) * producer_core_num - 1) // (head_total * group_count)
+                    ready_end = (end_task * producer_core_num + head_total * group_count - 1) // (head_total * group_count)
+                _warped_wait_all(flags, slot * producer_core_num + ready_first, ready_end - ready_first, group_idx + 1)
+                resources = _StageTwoResources()
+                if dv_splits == 4:
                     _run_stage2_body(
                         gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
                         gm_state_in, gm_state_out, gm_Mqk,
-                        workspace_task_base=slot * slot_stride, dv_base=64, head_base=0,
-                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                        group_start=group_start, group_count=group_count, eff_group=group_count,
-                        logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num,
+                        workspace_task_base=slot * slot_stride * 2, dv_base=32, head_base=0,
+                        head_count=head_total, chunks_total=(seq_len + 31) // 32, seq_len=seq_len,
+                        group_start=group_start * 2, group_count=min(group_count * 2, (seq_len + 31) // 32 - group_start * 2), eff_group=group_count * 2,
+                        logical_core_num=block_num, item_start=consumer * (head_total * 4) // consumer_core_num, item_end=(consumer + 1) * (head_total * 4) // consumer_core_num,
                         resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
                     )
-            else:
-                if seq_len % CHUNK_SIZE == 0:
-                    _run_stage2_seed_body(
-                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                        gm_state_in, gm_state_out, gm_Mqk,
-                        workspace_task_base=slot * slot_stride, dv_base=128, head_base=0,
-                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                        group_start=group_start, group_count=group_count, eff_group=group_count,
-                        logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num,
-                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                    )
+                elif dv_splits == 2:
+                    if seq_len % PAIR_SIZE == 0:
+                        _run_stage2_seed_body(
+                            gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                            gm_state_in, gm_state_out, gm_Mqk,
+                            workspace_task_base=slot * slot_stride * 2, dv_base=64, head_base=0,
+                            head_count=head_total, chunks_total=(seq_len + 31) // 32, seq_len=seq_len,
+                            group_start=group_start * 2, group_count=min(group_count * 2, (seq_len + 31) // 32 - group_start * 2), eff_group=group_count * 2,
+                            logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num,
+                            resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                        )
+                    else:
+                        _run_stage2_body(
+                            gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                            gm_state_in, gm_state_out, gm_Mqk,
+                            workspace_task_base=slot * slot_stride * 2, dv_base=64, head_base=0,
+                            head_count=head_total, chunks_total=(seq_len + 31) // 32, seq_len=seq_len,
+                            group_start=group_start * 2, group_count=min(group_count * 2, (seq_len + 31) // 32 - group_start * 2), eff_group=group_count * 2,
+                            logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num,
+                            resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                        )
                 else:
-                    _run_stage2_body(
-                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                        gm_state_in, gm_state_out, gm_Mqk,
-                        workspace_task_base=slot * slot_stride, dv_base=128, head_base=0,
-                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                        group_start=group_start, group_count=group_count, eff_group=group_count,
-                        logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num,
-                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                    )
-            _warped_pair_finish()
-            release_index = 2 * producer_core_num + slot * consumer_core_num + consumer
-            cube_store_bypass(flags.ptr(release_index), dtypes.int32(group_idx + 1))
-            _rewind_buffers()
+                    if seq_len % PAIR_SIZE == 0:
+                        _run_stage2_seed_body(
+                            gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                            gm_state_in, gm_state_out, gm_Mqk,
+                            workspace_task_base=slot * slot_stride * 2, dv_base=128, head_base=0,
+                            head_count=head_total, chunks_total=(seq_len + 31) // 32, seq_len=seq_len,
+                            group_start=group_start * 2, group_count=min(group_count * 2, (seq_len + 31) // 32 - group_start * 2), eff_group=group_count * 2,
+                            logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num,
+                            resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                        )
+                    else:
+                        _run_stage2_body(
+                            gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                            gm_state_in, gm_state_out, gm_Mqk,
+                            workspace_task_base=slot * slot_stride * 2, dv_base=128, head_base=0,
+                            head_count=head_total, chunks_total=(seq_len + 31) // 32, seq_len=seq_len,
+                            group_start=group_start * 2, group_count=min(group_count * 2, (seq_len + 31) // 32 - group_start * 2), eff_group=group_count * 2,
+                            logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num,
+                            resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                        )
+                _warped_pair_finish()
+                release_index = 2 * producer_core_num + slot * consumer_core_num + consumer
+                cube_store_bypass(flags.ptr(release_index), dtypes.int32(group_idx + 1))
+                _rewind_buffers()
 
 @jit
 def _warped_required_workspace(gm_V, gm_metadata):
@@ -307,7 +346,7 @@ def _warped_required_workspace(gm_V, gm_metadata):
     required = dtypes.int64(862)
     if heads >= 1 and heads <= 384:
         group = dtypes.int64(gm_metadata[WARPED_GROUP_CHUNKS])
-        chunks = (gm_V.shape[2] + CHUNK_SIZE - 1) // CHUNK_SIZE
+        chunks = (gm_V.shape[2] + PAIR_SIZE - 1) // PAIR_SIZE
         first = chunks
         if first > group:
             first = group
@@ -347,7 +386,7 @@ def run_warped_flash_kda(
     pipeline1: bool = False,
 ):
     head_count = gm_V.shape[0] * gm_V.shape[1]
-    chunks_total = (gm_V.shape[2] + CHUNK_SIZE - 1) // CHUNK_SIZE
+    chunks_total = (gm_V.shape[2] + PAIR_SIZE - 1) // PAIR_SIZE
     if (
         get_block_num() >= 2 and get_block_num() <= MAX_AIC_CORES
         and head_count >= 1 and head_count <= 384
@@ -367,7 +406,7 @@ def run_warped_flash_kda(
         and gm_metadata[WARPED_GROUP_CHUNKS] >= 1
         and gm_metadata[WARPED_GROUP_CHUNKS] <= (WORKSPACE_SLOTS // (2 * gm_metadata[WARPED_PRODUCER_CORES]) * gm_metadata[WARPED_PRODUCER_CORES]) // head_count
         and gm_metadata[HEADER_STAGE12_ROUND_NUM] == (chunks_total - 1) // gm_metadata[WARPED_GROUP_CHUNKS] + 1
-        and gm_w.shape[0] >= _warped_required_workspace(gm_V, gm_metadata) * CHUNK_SIZE
+        and gm_w.shape[0] >= _warped_required_workspace(gm_V, gm_metadata) * PAIR_SIZE
     ):
         onchip_rewind(reset_sync_id=True)
         _run_warped_groups(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=vector_type, pipeline1=pipeline1)

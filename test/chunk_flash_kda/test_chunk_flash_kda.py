@@ -37,23 +37,38 @@ def make_inputs(lengths, heads, query_heads, gate_strength, seed=20261110, chunk
 
 
 def reference(q, k, v, gate, beta, initial, lengths):
-    """S_t = diag(exp(g_t)) S + k_t outer beta_t(v_t - k_t^T S)."""
+    """Independent FP32 C32 block recurrence; no implementation dtype emulation."""
     heads = v.shape[1]
     repeat = heads // q.shape[1]
     q = q.float().repeat_interleave(repeat, 1)
     k = k.float().repeat_interleave(repeat, 1)
-    state = initial.transpose(-1, -2).contiguous().clone()
+    values = v.float()
     output = torch.zeros_like(v)
-    for b, length in enumerate(lengths):
-        current = state[b]
-        for t in range(length):
-            current = current * gate[b, :, t].exp().unsqueeze(-1)
-            prediction = torch.einsum('hd,hdv->hv', k[b, :, t], current)
-            delta = (v[b, :, t].float() - prediction) * beta[b, :, t, None]
-            current = current + k[b, :, t, :, None] * delta[:, None, :]
-            output[b, :, t] = torch.einsum('hd,hdv->hv', q[b, :, t], current).to(torch.bfloat16)
-        state[b] = current
-    return output, state.transpose(-1, -2).contiguous()
+    state = initial.float().clone()
+    for batch, length in enumerate(lengths):
+        current = state[batch]
+        for start in range(0, length, 32):
+            stop = min(start + 32, length)
+            rows = stop - start
+            prefix = gate[batch, :, start:stop].float().cumsum(1)
+            query = q[batch, :, start:stop]
+            key = k[batch, :, start:stop]
+            weight = beta[batch, :, start:stop].float()
+            lower = torch.ones(rows, rows, dtype=torch.bool).tril()
+            differences = prefix[:, :, None, :] - prefix[:, None, :, :]
+            decay = torch.exp(torch.where(lower[None, :, :, None], differences, -torch.inf))
+            kk = (key[:, :, None, :] * key[:, None, :, :] * decay).sum(-1)
+            qk = (query[:, :, None, :] * key[:, None, :, :] * decay).sum(-1)
+            system = torch.eye(rows)[None] + (kk * weight[:, :, None]).tril(-1)
+            key_state = torch.einsum('ntd,nvd->ntv', key * prefix.exp(), current)
+            right = weight[:, :, None] * (values[batch, :, start:stop] - key_state)
+            delta = torch.linalg.solve_triangular(system, right, upper=False, unitriangular=True)
+            previous = torch.einsum('ntd,nvd->ntv', query * prefix.exp(), current)
+            output[batch, :, start:stop] = (previous + qk @ delta).to(v.dtype)
+            restored_key = key * torch.exp(prefix[:, -1:, :] - prefix)
+            current = current * prefix[:, -1, :].exp()[:, None, :] + torch.einsum('ntv,ntd->nvd', delta, restored_key)
+        state[batch] = current
+    return output, state
 
 
 def storage(x, layout, lengths):
