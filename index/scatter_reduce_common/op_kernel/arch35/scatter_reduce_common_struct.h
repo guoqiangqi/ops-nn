@@ -43,6 +43,30 @@ constexpr uint64_t TPL_ADDR_64 = 1; // index address needs uint64
 // 避免 host 写 1+8、内核写 8 的两份字面量。
 constexpr uint64_t SORT_PREFETCH_DEPTH = 8;
 
+// 分桶路径的 UB 布局常量。从前只存在于 op_kernel 的 bucket.h 里, 于是 host 判不了这条路可行,
+// pathId 只能报"原子/排序"二选一(注释自承 L1_054 报 3 而实际走原子)。搬到共享头: host 据此判
+// 可行性与几何并下发, 内核据此开缓冲, 一份账本。
+constexpr uint64_t BKT_RESERVE_BYTES = 8UL * UB_BLOCK_BYTES;
+// 以下四个是**流式搬运的摊销尺寸**, 不是按 UB 反解的容量量 —— 二者的区别要说清, 否则后人会误以为
+// 它们该像 sortTile 那样反解:
+//   它们每个 tile 的 DMA 量已远超突发摊销点(P3 是 IDX_TILE*(keySz+rowBytes), int32+ss=7 档约 65KB),
+//   再加大收益为零, 却要从 bucketRows 手里抢 UB —— 而 bucketRows 才是容量关键量(窗口越大桶越少、
+//   游标竞争越小), 所以把余量留给它才是对的。往下减到约 256 条以下才会开始受固定开销支配。
+//   即: 取值落在曲线的平坦区, 不是调出来的数。
+// 唯一有约束力的条件是"P1/P3 的 UB 布局装不装得下", 这一条由 host 的 ResolveBucketPlan 逐式校验。
+constexpr uint64_t BKT_IDX_TILE = 2048UL;  // P1/P3 的 idx+updates 搬运条数
+constexpr uint64_t BKT_SCAN_TILE = 4096UL; // 计数表流读条数
+constexpr uint64_t BKT_GRAN_STAGE = 512UL; // P3 的 granule 暂存槽数
+constexpr uint64_t BKT_GRAN_READ = 1024UL; // P4 的 granule 读回条数
+constexpr uint64_t BKT_GRAN_BYTES = 32UL;  // granule 载荷: row(int32) + sliceSize x ACC_T, 填到 32B
+constexpr uint64_t BKT_MAX_SLICE = 7UL;    // 超过则 granule 载荷装不下宽切片
+// 分桶的 acc 域宽度恒 4 字节: half->float、sizeof==4 原生、其余 ->int32(见 bucket.h 的 ACC_T)。
+constexpr uint64_t BKT_ACC_BYTES = 4UL;
+
+// 排序相位每元素的 UB 字节: 键 + 排序结果 + Sort 载荷(uint32) + 全局位置(int64)。
+// 与基线一致 —— 界外条目的剔除是"排完再切片"(界外必然落在前缀/后缀), 不需要任何额外缓冲。
+constexpr uint64_t SortUbBytesPerElem(uint64_t keyBytes) { return keyBytes * 2UL + sizeof(uint32_t) + sizeof(int64_t); }
+
 // 排序折叠路径的 UB 账本: host 反解 chunkW 容量与内核开 buffer 共用这一份式子
 // (此前两处各写一遍, 改一边即错配)。
 struct SortFoldBufPlan {
@@ -78,7 +102,17 @@ struct ScatterReduceSimtTilingData {
     // ↓ 原子/分桶路径的规格, 一律由 host 按实测 UB 反解下发, 内核不再写死任何预算常量。
     uint64_t atomicTile;  // 原子路径每轮搬入的索引数(idx + updates 两块缓冲由此定)
     uint64_t atomicSlots; // 一批在飞的 granule 槽数(批末等待由此摊薄)
-    uint64_t bucketRows; // 分桶路径的桶内 var 行数(= UB 窗口 / 切片字节, 向下取 2 的幂), 0 表示不走分桶
+    // 分桶路径的几何, 全部由 host 一次判定并下发(此前 host 另算一份 bucketRows 下发、内核自己
+    // 反推一套, 两份算式并存且下发值无人读)。rows == 0 表示 host 判定这条路不可行。
+    uint64_t bucketRows;  // 桶内 var 行数(2 的幂, 桶号 = row >> log2(rows))
+    uint64_t bucketNum;   // 桶数 = ceil(varFirstDim / bucketRows)
+    uint64_t bktBaseOff;  // workspace: 桶基址表的字节偏移
+    uint64_t bktPairsOff; // workspace: (row,value) 对区的字节偏移
+    // 排序路径的单核搬运字节(makespan)。分桶的成本**本质上依赖命中分布**(单个桶不可再分, 最重的核
+    // 至少要吃掉 maxBkt 个 granule), host 静态估不准, 所以不让 host 独裁选路: host 只算这条全静态的
+    // 排序侧成本并下发, 内核在 P2 拿到真实 total/maxBkt 后代入分桶侧成本与它比。
+    // 这替代了从前的 "maxBkt > 8 x 均值" —— 那个 8 是魔数, 且比的是均衡度而不是成本。
+    uint64_t sortMakespanBytes;
     // 分桶路径的 UB 预算(字节)。必须由 host 下发而不能在内核里用 bucketRows*rowBytes 反推 ——
     // bucketRows 被向下取到 2 的幂(为了让"行号→桶号"退化成一次移位), 反推会把预算算小最多一半,
     // 于是暂存深度被压到门槛以下、该进分桶的用例被挡回老路(L1_086 实测 D 算成 3 而真值是 7)。
@@ -104,6 +138,14 @@ struct ScatterReduceSimtTilingData {
     // M 多大都切成若干片依次排序+折叠, 没有隐含上限。
     // 片长由 host 按固定预算反解下发, 内核不自推(与 ubUsable/atomic* 同一范式)。
     uint64_t sortChunkM;
+    // 排序 scratch 各区的定位长度 padM = P2*runLen0(按片长算)。由 host 下发, 内核不再复刻那套推导。
+    uint64_t sortPadM;
+    // 变长 run 的长度表 [P2] 与前缀表 [P2+1] 占的 workspace 字节。
+    // 界外条目在局部排序**装载那一刻**就被丢掉(那一遍读本来就要做, 在固有下界内), 于是各 run 长度
+    // 不再等于 runLen0。归并树按 (base,len) 走, 每轮搬的是界内条目数而不是全量 M。
+    // 没有判据、没有阈值: 界外条目在任何形态下都不该进排序, 不需要判。
+    uint64_t runLenBytes;
+    uint64_t runPreBytes;
     // 选路由 host 判定并下发, 内核只照此执行 —— 入口条件集中在一处、可审计, 且结果随 tiling data
     // 出现在跑批输出里, 可以逐例证明"这条用例确实走了那条路"(此前只能靠耗时反推, 曾因此漏掉
     // uint8 门控没放行、优化代码全是死代码的问题)。

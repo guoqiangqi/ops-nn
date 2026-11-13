@@ -352,211 +352,302 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Nar
 // Phase 1 of every sort-based reducer: produce, in GM, sortedIdx[M] (ascending int32 keys) + originPos[M]
 // (original update slot per sorted slot), then SyncAll. M<=sortTile: one core, one AscendC::Sort (fast path,
 // already optimal for small M). M>sortTile: a TRUE PARALLEL MERGE SORT -- all P2 (=largest pow2<=blockNum)
-// cores sort an equal chunk in parallel, then a binary merge tree where, EVERY round, every core produces its
-// own contiguous runLen0-wide slice of the round output via a merge-path co-rank (so the merge runs on all
 // cores too, not just core 0). Chunks pad to runLen0 with INT32_MAX so all runs share a length and a core's
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::RowOf(ADDR_T k)
 {
     // 排序 key 就是索引真值(不再折算低位), 故行号直接取 key, 无需经 originPos 回读原始索引。
-    //
-    // 这一点顺带消掉了补齐哨兵的隐患: 归并把每个 run 的尾部补到 runLen0, 补齐项 key = SENT
-    // (索引类型最大值)。当输入里真的含有该值(用例集的 ixI64MAX 注入 2^63-1)时, 补齐项与真实项
-    // key 相等、可能被排进 [0, M) —— 若行号仍走 originPos(补齐项被置 0), 就会把第 0 条更新重复
-    // 应用一次。改读 key 后, 补齐项返回 SENT, 必然 >= varFirstDim, 被消费端的越界守卫跳过。
-    // originPos 仍用于取 updates 行, 但那只发生在越界守卫之后。
+    // 界外条目已在装载时丢弃, 故这里读到的 key 必然在界内; 消费端的越界守卫因此成为冗余保险。
     return static_cast<ADDR_T>(sortedIdxGm_.GetValue(k));
 }
 
+// ======================= 变长 run 的归并排序(装载即过滤) =======================
+// 固有下界里"每条索引读一次"是必付的; 界外条目(idx<0 或 >=varFirstDim)既不参与归约也不改变结果,
+// 它们唯一的作用是在归并树里被搬 nRounds 遍 —— 那是下界外的自造流量。
+// 所以在那一次必付的读发生的瞬间就把它们丢掉: 不是新增相位, 也不是一个判据(界外条目在任何形态下
+// 都不该进排序)。代价是 run 不再等长, 归并树因此按 (base,len) 走, 每轮搬的是界内条目数而非 M。
+// 各轮的 (base,len) 由同一张长度表的前缀唯一确定, 且前缀在轮间稳定:
+//   第 rr 轮第 i 个 run: base = pre[i<<rr], len = pre[(i+1)<<rr] - pre[i<<rr]
+//   第 rr 轮 pair p 的输出基址 = pre[p<<(rr+1)] (正好等于它左 run 的输入基址)
+// 故只需一张表、发布一次; 唯一的特例是第 0 轮 —— 它的输入还在槽位上(i*runLen0)。
+
+// 排序几何: run 数 P2(>= blockNum 的 2 的幂, 升到每个 run 装得进一次 Sort)、run 长、归并轮数。
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortIndices(ADDR_T base, ADDR_T M)
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortGeometry(ADDR_T n, ADDR_T& P2,
+                                                                                          ADDR_T& runLen0,
+                                                                                          ADDR_T& nRounds) const
 {
     const ADDR_T blockN = static_cast<ADDR_T>(tiling_.blockNum);
-
-    // ---------- small-M fast path: a single AscendC::Sort on core 0 ----------
-    if (M <= static_cast<ADDR_T>(tiling_.sortTile)) {
-        SortIndicesSmallM(base, M);
-        return;
-    }
-
-    // ---------- large M: parallel merge sort ----------
-    ADDR_T P2 = 1; // number of runs = largest pow2 <= blockNum ...
+    P2 = 1;
     while (P2 * 2 <= blockN) {
         P2 *= 2;
     }
-    while ((M + P2 - 1) / P2 > static_cast<ADDR_T>(tiling_.sortTile)) {
+    while ((n + P2 - 1) / P2 > static_cast<ADDR_T>(tiling_.sortTile)) {
         P2 *= 2;
-    } // ... raised so each chunk fits one Sort
-    const ADDR_T runLen0 = (M + P2 - 1) / P2; // padded chunk length (every run is this long)
+    }
+    runLen0 = (n + P2 - 1) / P2;
+    nRounds = 0;
+    for (ADDR_T q = P2; q > 1; q /= 2) {
+        nRounds++;
+    }
+}
+
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortIndices(ADDR_T base, ADDR_T M,
+                                                                                           ADDR_T varFirstDim)
+{
+    // ---------- small-M fast path: a single AscendC::Sort on core 0 ----------
+    if (M <= static_cast<ADDR_T>(tiling_.sortTile)) {
+        return SortIndicesSmallM(base, M, varFirstDim);
+    }
+    ADDR_T P2 = 0;
+    ADDR_T runLen0 = 0;
     ADDR_T nRounds = 0;
-    {
-        ADDR_T q = P2;
-        while (q > 1) {
-            q /= 2;
-            nRounds++;
+    SortGeometry(M, P2, runLen0, nRounds);
+    // ping-pong A(scratch)=sel 0, B(sortedIdx/origin)=sel 1. Pick start so the last round lands in B.
+    const int curSel = ((nRounds & 1) == 0) ? 1 : 0;
+    SortLocalRuns(base, M, P2, runLen0, curSel, varFirstDim);
+    const ADDR_T count = BuildRunPrefix(P2);
+    SortMergeTree(count, P2, runLen0, nRounds, curSel);
+    return count;
+}
+
+// 0 号核把长度表扫成前缀并落盘, 随后一次集合同步。只由单核写, 故不存在"相邻核写同一条 cache line
+// 互相吞字节"的风险(那是本文件里 DataCopyPad 取代标量写的同一个理由)。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::BuildRunPrefix(ADDR_T P2)
+{
+    if (blockIdx_ == 0) {
+        TBuf<TPosition::VECCALC> bOne;
+        pipe_.InitBuffer(bOne, 32);
+        LocalTensor<int64_t> oneUb = bOne.Get<int64_t>();
+        const event_t s2m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
+        const event_t m3s = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_S));
+        DataCopyExtParams cp1{1, static_cast<uint32_t>(sizeof(int64_t)), 0, 0, 0};
+        ADDR_T acc = 0;
+        for (ADDR_T i = 0; i <= P2; i++) {
+            oneUb.SetValue(0, static_cast<int64_t>(acc));
+            SetFlag<HardEvent::S_MTE3>(s2m3);
+            WaitFlag<HardEvent::S_MTE3>(s2m3);
+            DataCopyPad(runPreGm_[i], oneUb, cp1);
+            SetFlag<HardEvent::MTE3_S>(m3s);
+            WaitFlag<HardEvent::MTE3_S>(m3s);
+            if (i < P2) {
+                acc += static_cast<ADDR_T>(runLenGm_.GetValue(i));
+            }
+        }
+        pipe_.Reset();
+    }
+    AscendC::DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE, AscendC::DcciDst::CACHELINE_OUT>(
+        runPreGm_);
+    AscendC::SyncAll();
+    return static_cast<ADDR_T>(runPreGm_.GetValue(P2));
+}
+
+// 第 rr 轮第 i 个 run 的 (基址, 长度)。rr==0 的输入还在槽位上, 之后各轮都是连续布局。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::RunSpan(ADDR_T i, ADDR_T rr,
+                                                                                     ADDR_T runLen0, ADDR_T& base,
+                                                                                     ADDR_T& len) const
+{
+    const ADDR_T lo = static_cast<ADDR_T>(runPreGm_.GetValue(i << rr));
+    const ADDR_T hi = static_cast<ADDR_T>(runPreGm_.GetValue((i + 1) << rr));
+    len = hi - lo;
+    base = (rr == 0) ? (i * runLen0) : lo;
+}
+
+// 缓冲与基线逐块相同(键 / 排序结果 / Sort 载荷 / 全局位置) + 一块 32B 的长度暂存。
+// 界外条目的剔除不需要任何额外缓冲: 排完序它们必成前缀(<0)与后缀(>=varFirstDim), 取中间一段即可。
+#define SCATTER_SORT_DECL_BUFS()                                                      \
+    constexpr int32_t shiftOff = 32 / sizeof(INDICES_T);                              \
+    constexpr uint32_t SORT_PAD = 2 * 32;                                             \
+    const uint32_t tPad = (static_cast<uint32_t>(tiling_.sortTile) + 31) / 32 * 32;   \
+    TBuf<TPosition::VECCALC> bKey, bSorted, bOrigin, bPos64, bLen;                    \
+    pipe_.InitBuffer(bKey, tPad * sizeof(INDICES_T) + SORT_PAD);                      \
+    pipe_.InitBuffer(bSorted, (tPad + shiftOff) * sizeof(INDICES_T) + SORT_PAD);      \
+    pipe_.InitBuffer(bOrigin, tPad * sizeof(uint32_t) + SORT_PAD);                    \
+    pipe_.InitBuffer(bPos64, tPad * sizeof(int64_t) + SORT_PAD);                      \
+    pipe_.InitBuffer(bLen, 32);                                                       \
+    LocalTensor<INDICES_T> keyUb = bKey.template Get<INDICES_T>();                    \
+    LocalTensor<uint32_t> originUb = bOrigin.template Get<uint32_t>();                \
+    LocalTensor<int64_t> pos64Ub = bPos64.template Get<int64_t>();                    \
+    LocalTensor<int32_t> lenUb = bLen.template Get<int32_t>();                        \
+    LocalTensor<INDICES_T> shiftSorted = bSorted.template Get<INDICES_T>()[shiftOff]; \
+    DataCopyPadExtParams<INDICES_T> padIdx{false, 0, 0, 0};                           \
+    const event_t e2v = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));  \
+    const event_t v2s = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));     \
+    const event_t v2m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3)); \
+    const event_t s2m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3)); \
+    const event_t m3s = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_S));  \
+    const event_t m3v = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_V))
+
+// DataCopyPad 的 UB 源地址需 32B 对齐, 故切片边界向外对齐到这么多个元素。
+// 多带进来的界外条目每个 run 不超过 2*(该值-1) 条, 由折叠侧**既有**的越界守卫接住。
+#define SCATTER_SLICE_ALIGN ((32 / sizeof(INDICES_T) > 4U) ? (32 / sizeof(INDICES_T)) : 4U)
+
+// 已排好的键上二分: 第一个 >= bound 的下标。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::LowerBoundKey(
+    const LocalTensor<INDICES_T>& keys, ADDR_T n, int64_t bound) const
+{
+    ADDR_T lo = 0;
+    ADDR_T hi = n;
+    while (lo < hi) {
+        const ADDR_T mid = (lo + hi) / 2;
+        if (static_cast<int64_t>(keys.GetValue(static_cast<uint32_t>(mid))) < bound) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
-    // ping-pong A(scratch)=sel 0, B(sortedIdx/origin)=sel 1. Pick start so the last round lands in B.
-    int curSel = ((nRounds & 1) == 0) ? 1 : 0;
-
-    SortLocalRuns(base, M, P2, runLen0, curSel);
-    SortMergeTree(M, P2, runLen0, nRounds, curSel);
-    // result is in buffer curSel == 1 (sortedIdx/originPos) by the start-parity choice.
+    return lo;
 }
 
-// SortIndices small-M fast path: core 0 runs one AscendC::Sort, writes sortedIdx/originPos, then the
-// collective DCCI + SyncAll (so every core's phase-3 scalar reads see fresh data).
+// small-M 快路: 0 号核一次 Sort(与基线逐条同序), 排完取中间一段连续的界内区间写回。
+// 真实长度经长度表第 0 项发布给各核。
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortIndicesSmallM(ADDR_T base, ADDR_T M)
+__aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortIndicesSmallM(ADDR_T base, ADDR_T M,
+                                                                                                 ADDR_T varFirstDim)
 {
-    constexpr int32_t shiftOff = 32 / sizeof(INDICES_T);
-    constexpr uint32_t SORT_PAD = 2 * 32;
-    const uint32_t tPad = (static_cast<uint32_t>(tiling_.sortTile) + 31) / 32 * 32;
     if (blockIdx_ == 0) {
-        TBuf<TPosition::VECCALC> bKey, bSorted, bOrigin, bPos64;
-        pipe_.InitBuffer(bKey, tPad * sizeof(INDICES_T) + SORT_PAD);
-        pipe_.InitBuffer(bSorted, (tPad + shiftOff) * sizeof(INDICES_T) + SORT_PAD);
-        pipe_.InitBuffer(bOrigin, tPad * sizeof(uint32_t) + SORT_PAD);
-        pipe_.InitBuffer(bPos64, tPad * sizeof(int64_t) + SORT_PAD);
-        LocalTensor<INDICES_T> keyUb = bKey.Get<INDICES_T>();
-        LocalTensor<uint32_t> originUb = bOrigin.Get<uint32_t>(); // Sort 的载荷: 分片内局部位置 <= sortTile
-        LocalTensor<int64_t> pos64Ub = bPos64.Get<int64_t>();     // 全局位置: 0..M-1, M 可超 2^32
-        LocalTensor<INDICES_T> shiftSorted = bSorted.Get<INDICES_T>()[shiftOff];
-        DataCopyPadExtParams<INDICES_T> padIdx{false, 0, 0, 0};
-        const event_t e2v = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
-        const event_t v2m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
-        DataCopyExtParams cpIdx{1, static_cast<uint32_t>(M * sizeof(INDICES_T)), 0, 0, 0};
-        // key 就是索引真值本身(AscendC::Sort 支持 int64 key)。不再折算低位 + 第二趟分区:
-        // 折算会让不同真值撞同一 key, 相同真值因此可能被切成多段, 是历史上设备死等的根因。
-        DataCopyPad(keyUb, idxGm_[base], cpIdx, padIdx);
-        SetFlag<HardEvent::MTE2_V>(e2v);
-        WaitFlag<HardEvent::MTE2_V>(e2v);
-        AscendC::Sort<INDICES_T, true, scatterSortConfig>(shiftSorted, originUb, keyUb, static_cast<uint32_t>(M));
-        // key 与 position 元素宽度不同(key 是索引真值, position 恒 4 字节), 必须各用各的字节数。
-        DataCopyExtParams cpKey{1, static_cast<uint32_t>(M * sizeof(INDICES_T)), 0, 0, 0};
-        DataCopyExtParams cpPos{1, static_cast<uint32_t>(M * sizeof(int64_t)), 0, 0, 0};
-        // 位置下标展宽到 64 位再落盘: GM 的位置数组是 int64, 才能表示 M >= 2^32 的下标。
-        // ⚠️ Cast 是 V 管道写 pos64Ub, 必须排在 V->MTE3 同步**之前**, 否则 MTE3 可能搬到未写完的缓冲。
-        Cast(pos64Ub, originUb.template ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, static_cast<int32_t>(M));
-        PipeBarrier<PIPE_V>();
-        // 片内局部位置 -> 全局位置(base + local): 折叠阶段按它取 updates 行。
-        Adds(pos64Ub, pos64Ub, static_cast<int64_t>(base), static_cast<int32_t>(M));
-        PipeBarrier<PIPE_V>();
-        SetFlag<HardEvent::V_MTE3>(v2m3);
-        WaitFlag<HardEvent::V_MTE3>(v2m3);
-        DataCopyPad(sortedIdxGm_, shiftSorted, cpKey);
-        DataCopyPad(originPosGm_, pos64Ub, cpPos);
+        SCATTER_SORT_DECL_BUFS();
+        ADDR_T loA = 0;
+        ADDR_T lenOut = 0;
+        if (M > 0) {
+            SortRunAndSlice(base, 0, M, varFirstDim, keyUb, originUb, pos64Ub, shiftSorted, padIdx, e2v, v2s, loA,
+                            lenOut);
+        }
+        if (lenOut > 0) {
+            DataCopyExtParams cpKey{1, static_cast<uint32_t>(lenOut * sizeof(INDICES_T)), 0, 0, 0};
+            DataCopyExtParams cpPos{1, static_cast<uint32_t>(lenOut * sizeof(int64_t)), 0, 0, 0};
+            SetFlag<HardEvent::V_MTE3>(v2m3);
+            WaitFlag<HardEvent::V_MTE3>(v2m3);
+            DataCopyPad(sortedIdxGm_, shiftSorted[loA], cpKey);
+            DataCopyPad(originPosGm_, pos64Ub[loA], cpPos);
+            SetFlag<HardEvent::MTE3_S>(m3s);
+            WaitFlag<HardEvent::MTE3_S>(m3s);
+        }
+        PublishRunLen(0, lenOut, lenUb, s2m3, m3s);
+        pipe_.Reset();
     }
-    // core 0 wrote sortedIdx/originPos via MTE3; phase 3 reads them with scalar GetValue on EVERY core.
-    // Without flushing core 0's writes to GM and invalidating the other cores' stale cache lines, those
-    // scalar reads can return stale data -> a few wrong originPos -> ~99% precision (same hazard the
-    // merge-sort path guards at line 277; the single-core fast path needs it too).
     AscendC::DataCacheCleanAndInvalid<INDICES_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
                                       AscendC::DcciDst::CACHELINE_OUT>(sortedIdxGm_);
+    AscendC::DataCacheCleanAndInvalid<int32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE, AscendC::DcciDst::CACHELINE_OUT>(
+        runLenGm_);
     AscendC::SyncAll();
+    return static_cast<ADDR_T>(runLenGm_.GetValue(0));
 }
 
-// SortIndices large-M phase 2: each core sorts its runLen0-wide chunks (runs r = blockIdx_, blockIdx_+blockN,
-// ...), pads each run's tail to runLen0 with SENT, writes them to the curSel buffer, then DCCI + SyncAll.
+// 一个 run: 搬入 -> Sort -> 位置展宽加基址(以上与基线逐条同序) -> 二分出界内区间 -> 向外对齐到 32B。
+// 界外条目排完必成前缀(<0)与后缀(>=varFirstDim), 所以"剔除"就是取中间一段, 不需要压缩原语。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortRunAndSlice(
+    ADDR_T base, ADDR_T cs, ADDR_T cl, ADDR_T varFirstDim, LocalTensor<INDICES_T>& keyUb,
+    LocalTensor<uint32_t>& originUb, LocalTensor<int64_t>& pos64Ub, LocalTensor<INDICES_T>& shiftSorted,
+    DataCopyPadExtParams<INDICES_T>& padIdx, event_t e2v, event_t v2s, ADDR_T& loA, ADDR_T& lenOut)
+{
+    DataCopyExtParams cpIdx{1, static_cast<uint32_t>(cl * sizeof(INDICES_T)), 0, 0, 0};
+    DataCopyPad(keyUb, idxGm_[base + cs], cpIdx, padIdx);
+    SetFlag<HardEvent::MTE2_V>(e2v);
+    WaitFlag<HardEvent::MTE2_V>(e2v);
+    AscendC::Sort<INDICES_T, true, scatterSortConfig>(shiftSorted, originUb, keyUb, static_cast<uint32_t>(cl));
+    // 局部位置(<= runLen0, 32 位足够) -> 全局位置(base+cs+local, 可超 2^32): 展宽后再加基址,
+    // 加法与存储都在 64 位, 这是 M >= 2^32 不回绕的关键一步。
+    Cast(pos64Ub, originUb.template ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, static_cast<int32_t>(cl));
+    PipeBarrier<PIPE_V>();
+    Adds(pos64Ub, pos64Ub, static_cast<int64_t>(base + cs), static_cast<int32_t>(cl));
+    PipeBarrier<PIPE_V>();
+    SetFlag<HardEvent::V_S>(v2s);
+    WaitFlag<HardEvent::V_S>(v2s);
+    const ADDR_T AL = static_cast<ADDR_T>(SCATTER_SLICE_ALIGN);
+    const ADDR_T lo = LowerBoundKey(shiftSorted, cl, 0);
+    const ADDR_T hi = LowerBoundKey(shiftSorted, cl, static_cast<int64_t>(varFirstDim));
+    loA = lo / AL * AL;
+    ADDR_T hiA = (hi + AL - 1) / AL * AL;
+    if (hiA > cl) {
+        hiA = cl;
+    }
+    lenOut = (hiA > loA) ? (hiA - loA) : 0;
+}
+
+// 长度一律用 DataCopyPad 精确写: 标量 SetValue 走 L1 读改写整条 cache line, 相邻核会互吞字节。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::PublishRunLen(ADDR_T r, ADDR_T lenOut,
+                                                                                           LocalTensor<int32_t>& lenUb,
+                                                                                           event_t s2m3, event_t m3s)
+{
+    lenUb.SetValue(0, static_cast<int32_t>(lenOut));
+    DataCopyExtParams cpLen{1, static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
+    SetFlag<HardEvent::S_MTE3>(s2m3);
+    WaitFlag<HardEvent::S_MTE3>(s2m3);
+    DataCopyPad(runLenGm_[r], lenUb, cpLen);
+    SetFlag<HardEvent::MTE3_S>(m3s);
+    WaitFlag<HardEvent::MTE3_S>(m3s);
+}
+
+// 大 M 第 2 阶段: 各核排自己的 run(r = blockIdx_, blockIdx_+blockN, ...), 排完切出界内区间写回槽位,
+// 并把真实长度发布到长度表。
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortLocalRuns(ADDR_T base, ADDR_T M,
                                                                                            ADDR_T P2, ADDR_T runLen0,
-                                                                                           int curSel)
+                                                                                           int curSel,
+                                                                                           ADDR_T varFirstDim)
 {
-    constexpr int32_t shiftOff = 32 / sizeof(INDICES_T);
-    constexpr uint32_t SORT_PAD = 2 * 32;
-    const uint32_t tPad = (static_cast<uint32_t>(tiling_.sortTile) + 31) / 32 * 32;
-    // 补齐哨兵: 取索引类型的最大值, 排在所有真实索引之后。key 即索引真值, 故哨兵随类型走。
-    constexpr INDICES_T SENT = (sizeof(INDICES_T) == 8) ? static_cast<INDICES_T>(9223372036854775807LL) :
-                                                          static_cast<INDICES_T>(2147483647);
     const ADDR_T blockN = static_cast<ADDR_T>(tiling_.blockNum);
-
-    // ---- local sort: core handles runs r = blockIdx_, blockIdx_+blockN, ... ; pad tail to runLen0 with SENT ----
     {
-        TBuf<TPosition::VECCALC> bKey, bSorted, bOrigin, bPos64;
-        pipe_.InitBuffer(bKey, tPad * sizeof(INDICES_T) + SORT_PAD);
-        pipe_.InitBuffer(bSorted, (tPad + shiftOff) * sizeof(INDICES_T) + SORT_PAD);
-        pipe_.InitBuffer(bOrigin, tPad * sizeof(uint32_t) + SORT_PAD);
-        pipe_.InitBuffer(bPos64, tPad * sizeof(int64_t) + SORT_PAD);
-        LocalTensor<INDICES_T> keyUb = bKey.Get<INDICES_T>();
-        LocalTensor<uint32_t> originUb = bOrigin.Get<uint32_t>(); // Sort 的载荷: 分片内局部位置 <= sortTile
-        LocalTensor<int64_t> pos64Ub = bPos64.Get<int64_t>();     // 全局位置: 0..M-1, M 可超 2^32
-        LocalTensor<INDICES_T> shiftSorted = bSorted.Get<INDICES_T>()[shiftOff];
-        DataCopyPadExtParams<INDICES_T> padIdx{false, 0, 0, 0};
-        const event_t e2v = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
-        const event_t v2s = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
-        const event_t s2m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
-        const event_t m3m2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_MTE2));
-        // 循环尾除了 MTE3->MTE2(保护下一轮输入搬入), 还必须挡住下一轮对 shiftSorted/originUb 的写:
-        // 下一轮用 V(Sort/Adds) 和 S(补 SENT) 写这两个 UB, 而本轮的 DataCopyPad(MTE3) 仍在读它们。
-        // 只发 MTE3->MTE2 只同步了 MTE2 管道, V/S 会跑在前面覆盖缓冲 -> 写出坏的排序键/位置。
-        const event_t m3v = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_V));
-        const event_t m3s2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_S));
+        SCATTER_SORT_DECL_BUFS();
         for (ADDR_T r = static_cast<ADDR_T>(blockIdx_); r < P2; r += blockN) {
             const ADDR_T cs = r * runLen0;
             const ADDR_T cl = (cs >= M) ? 0 : ((M - cs < runLen0) ? (M - cs) : runLen0);
+            ADDR_T loA = 0;
+            ADDR_T lenOut = 0;
             if (cl > 0) {
-                DataCopyExtParams cpIdx{1, static_cast<uint32_t>(cl * sizeof(INDICES_T)), 0, 0, 0};
-                DataCopyPad(keyUb, idxGm_[base + cs], cpIdx, padIdx);
-                SetFlag<HardEvent::MTE2_V>(e2v);
-                WaitFlag<HardEvent::MTE2_V>(e2v);
-                AscendC::Sort<INDICES_T, true, scatterSortConfig>(shiftSorted, originUb, keyUb,
-                                                                  static_cast<uint32_t>(cl));
-                // 局部位置(<= runLen0, 32 位足够) -> 全局位置(cs + local, 可超 2^32)。
-                // 展宽后再加基址, 加法与存储都在 64 位, 这是 M >= 2^32 不回绕的关键一步。
-                Cast(pos64Ub, originUb.template ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-                     static_cast<int32_t>(cl));
-                PipeBarrier<PIPE_V>();
-                Adds(pos64Ub, pos64Ub, static_cast<int64_t>(base + cs), static_cast<int32_t>(cl));
-                PipeBarrier<PIPE_V>();
+                SortRunAndSlice(base, cs, cl, varFirstDim, keyUb, originUb, pos64Ub, shiftSorted, padIdx, e2v, v2s, loA,
+                                lenOut);
             }
-            SetFlag<HardEvent::V_S>(v2s);
-            WaitFlag<HardEvent::V_S>(v2s);
-            for (ADDR_T p = cl; p < runLen0; p++) {
-                shiftSorted.SetValue(p, SENT);
-                pos64Ub.SetValue(p, 0);
+            if (lenOut > 0) {
+                DataCopyExtParams cpKey{1, static_cast<uint32_t>(lenOut * sizeof(INDICES_T)), 0, 0, 0};
+                DataCopyExtParams cpPos{1, static_cast<uint32_t>(lenOut * sizeof(int64_t)), 0, 0, 0};
+                SetFlag<HardEvent::V_MTE3>(v2m3);
+                WaitFlag<HardEvent::V_MTE3>(v2m3);
+                if (curSel == 1) {
+                    DataCopyPad(sortedIdxGm_[cs], shiftSorted[loA], cpKey);
+                    DataCopyPad(originPosGm_[cs], pos64Ub[loA], cpPos);
+                } else {
+                    DataCopyPad(scratchKeysGm_[cs], shiftSorted[loA], cpKey);
+                    DataCopyPad(scratchPosGm_[cs], pos64Ub[loA], cpPos);
+                }
+                // 本轮 MTE3 读完 shiftSorted/pos64Ub 之前, 不许下一轮的 V/MTE2 覆写它们
+                SetFlag<HardEvent::MTE3_V>(m3v);
+                WaitFlag<HardEvent::MTE3_V>(m3v);
             }
-            DataCopyExtParams cpKey{1, static_cast<uint32_t>(runLen0 * sizeof(INDICES_T)), 0, 0, 0};
-            DataCopyExtParams cpPos{1, static_cast<uint32_t>(runLen0 * sizeof(int64_t)), 0, 0, 0};
-            SetFlag<HardEvent::S_MTE3>(s2m3);
-            WaitFlag<HardEvent::S_MTE3>(s2m3);
-            if (curSel == 1) {
-                DataCopyPad(sortedIdxGm_[cs], shiftSorted, cpKey);
-                DataCopyPad(originPosGm_[cs], pos64Ub, cpPos);
-            } else {
-                DataCopyPad(scratchKeysGm_[cs], shiftSorted, cpKey);
-                DataCopyPad(scratchPosGm_[cs], pos64Ub, cpPos);
-            }
-            SetFlag<HardEvent::MTE3_MTE2>(m3m2);
-            WaitFlag<HardEvent::MTE3_MTE2>(m3m2);
-            // 本轮 MTE3 读完 shiftSorted/originUb 之前, 不许下一轮的 V(Sort/Adds) 和 S(补SENT) 覆写它们
-            SetFlag<HardEvent::MTE3_V>(m3v);
-            WaitFlag<HardEvent::MTE3_V>(m3v);
-            SetFlag<HardEvent::MTE3_S>(m3s2);
-            WaitFlag<HardEvent::MTE3_S>(m3s2);
+            PublishRunLen(r, lenOut, lenUb, s2m3, m3s);
         }
     }
-    // flush this core's runs to GM + invalidate stale lines so other cores' scalar reads next see fresh data
     AscendC::DataCacheCleanAndInvalid<INDICES_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
                                       AscendC::DcciDst::CACHELINE_OUT>(sortedIdxGm_);
+    AscendC::DataCacheCleanAndInvalid<int32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE, AscendC::DcciDst::CACHELINE_OUT>(
+        runLenGm_);
     AscendC::SyncAll();
 }
 
-// SortIndices large-M merge tree: each round, each core produces its own slice [s*runLen0,(s+1)*runLen0) of
-// the round output via a merge-path co-rank, ping-pongs the curSel buffer, DCCI + SyncAll per round.
+// 大 M 归并树(变长 run): 每轮对每个 pair 按 runLen0 宽切片, 切片在全部 pair 上顺序编号后轮转分核 ——
+// 切片不跨 pair, 分核又与 pair 大小无关, 故每核拿到的输出恒为 count/blockNum 上下一片。
+// 每轮搬运量 = count 条(不是 M 条), 这正是本次要消掉的那部分下界外字节。
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortMergeTree(ADDR_T M, ADDR_T P2,
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortMergeTree(ADDR_T count, ADDR_T P2,
                                                                                            ADDR_T runLen0,
                                                                                            ADDR_T nRounds, int curSel)
 {
     constexpr uint32_t SORT_PAD = 2 * 32;
     const uint32_t tPad = (static_cast<uint32_t>(tiling_.sortTile) + 31) / 32 * 32;
-    // 补齐哨兵: 取索引类型的最大值, 排在所有真实索引之后。key 即索引真值, 故哨兵随类型走。
     constexpr INDICES_T SENT = (sizeof(INDICES_T) == 8) ? static_cast<INDICES_T>(9223372036854775807LL) :
                                                           static_cast<INDICES_T>(2147483647);
     const ADDR_T blockN = static_cast<ADDR_T>(tiling_.blockNum);
-
-    // ---- merge tree: each round, each core produces its slice [s*runLen0,(s+1)*runLen0) via merge-path ----
+    if (count == 0) {
+        return; // 全部索引越界: 无条目可归并。count 来自共享前缀, 全核同值, 故早退一致
+    }
+    const ADDR_T W = runLen0; // 输出切片宽度
     TBuf<TPosition::VECCALC> bOK, bOP;
     pipe_.InitBuffer(bOK, tPad * sizeof(INDICES_T) + SORT_PAD);
     pipe_.InitBuffer(bOP, tPad * sizeof(int64_t) + SORT_PAD);
@@ -565,68 +656,78 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     const event_t s2m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
     const event_t m3s = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_S));
     for (ADDR_T rr = 0; rr < nRounds; rr++) {
-        const ADDR_T curRunLen = runLen0 << rr;
-        const ADDR_T pairOut = curRunLen * 2;
         GlobalTensor<INDICES_T> ck = (curSel == 1) ? sortedIdxGm_ : scratchKeysGm_;
         GlobalTensor<int64_t> cp = (curSel == 1) ? originPosGm_ : scratchPosGm_;
-        for (ADDR_T s = static_cast<ADDR_T>(blockIdx_); s < P2; s += blockN) {
-            const ADDR_T oBase = s * runLen0;
-            const ADDR_T pairBase = (oBase / pairOut) * pairOut;
-            const ADDR_T leftBase = pairBase;
-            const ADDR_T rightBase = pairBase + curRunLen;
-            const ADDR_T localLo = oBase - pairBase;
-            // merge-path co-rank: largest i in [iMin,iMax] with left[i-1] <= right[localLo-i]
-            ADDR_T iMin = (localLo > curRunLen) ? (localLo - curRunLen) : 0;
-            ADDR_T iMax = (localLo < curRunLen) ? localLo : curRunLen;
-            while (iMin < iMax) {
-                const ADDR_T mid = (iMin + iMax + 1) / 2;
-                const INDICES_T lp = ck.GetValue(leftBase + mid - 1);
-                const ADDR_T rj = localLo - mid;
-                const INDICES_T rv = (rj >= curRunLen) ? SENT : ck.GetValue(rightBase + rj);
-                if (lp <= rv) {
-                    iMin = mid;
-                } else {
-                    iMax = mid - 1;
+        const ADDR_T nPair = P2 >> (rr + 1);
+        ADDR_T t = 0; // 全局切片序号, 用于轮转分核
+        for (ADDR_T pp = 0; pp < nPair; pp++) {
+            ADDR_T lb = 0;
+            ADDR_T ll = 0;
+            ADDR_T rb = 0;
+            ADDR_T rl = 0;
+            RunSpan(2 * pp, rr, runLen0, lb, ll);
+            RunSpan(2 * pp + 1, rr, runLen0, rb, rl);
+            const ADDR_T oTot = ll + rl;
+            const ADDR_T oBase = static_cast<ADDR_T>(runPreGm_.GetValue(pp << (rr + 1)));
+            const ADDR_T nsp = (oTot + W - 1) / W;
+            for (ADDR_T j = 0; j < nsp; j++, t++) {
+                if (t % blockN != static_cast<ADDR_T>(blockIdx_)) {
+                    continue;
                 }
-            }
-            ADDR_T li = leftBase + iMin;
-            ADDR_T ri = rightBase + (localLo - iMin);
-            const ADDR_T lend = leftBase + curRunLen;
-            const ADDR_T rend = rightBase + curRunLen;
-            for (ADDR_T o = 0; o < runLen0; o++) {
-                bool takeL;
-                if (li >= lend) {
-                    takeL = false;
-                } else if (ri >= rend) {
-                    takeL = true;
-                } else {
-                    takeL = (ck.GetValue(li) <= ck.GetValue(ri));
+                const ADDR_T localLo = j * W;
+                const ADDR_T outN = (oTot - localLo < W) ? (oTot - localLo) : W;
+                // merge-path co-rank: largest i in [iMin,iMax] with left[i-1] <= right[localLo-i]
+                ADDR_T iMin = (localLo > rl) ? (localLo - rl) : 0;
+                ADDR_T iMax = (localLo < ll) ? localLo : ll;
+                while (iMin < iMax) {
+                    const ADDR_T mid = (iMin + iMax + 1) / 2;
+                    const INDICES_T lp = ck.GetValue(lb + mid - 1);
+                    const ADDR_T rj = localLo - mid;
+                    const INDICES_T rv = (rj >= rl) ? SENT : ck.GetValue(rb + rj);
+                    if (lp <= rv) {
+                        iMin = mid;
+                    } else {
+                        iMax = mid - 1;
+                    }
                 }
-                if (takeL) {
-                    okUb.SetValue(o, ck.GetValue(li));
-                    opUb.SetValue(o, cp.GetValue(li));
-                    li++;
-                } else {
-                    okUb.SetValue(o, ck.GetValue(ri));
-                    opUb.SetValue(o, cp.GetValue(ri));
-                    ri++;
+                ADDR_T li = lb + iMin;
+                ADDR_T ri = rb + (localLo - iMin);
+                const ADDR_T lend = lb + ll;
+                const ADDR_T rend = rb + rl;
+                for (ADDR_T o = 0; o < outN; o++) {
+                    bool takeL;
+                    if (li >= lend) {
+                        takeL = false;
+                    } else if (ri >= rend) {
+                        takeL = true;
+                    } else {
+                        takeL = (ck.GetValue(li) <= ck.GetValue(ri));
+                    }
+                    if (takeL) {
+                        okUb.SetValue(o, ck.GetValue(li));
+                        opUb.SetValue(o, cp.GetValue(li));
+                        li++;
+                    } else {
+                        okUb.SetValue(o, ck.GetValue(ri));
+                        opUb.SetValue(o, cp.GetValue(ri));
+                        ri++;
+                    }
                 }
+                DataCopyExtParams cpSK{1, static_cast<uint32_t>(outN * sizeof(INDICES_T)), 0, 0, 0};
+                DataCopyExtParams cpSP{1, static_cast<uint32_t>(outN * sizeof(int64_t)), 0, 0, 0};
+                SetFlag<HardEvent::S_MTE3>(s2m3);
+                WaitFlag<HardEvent::S_MTE3>(s2m3);
+                if (curSel == 1) { // out is the other buffer (scratch)
+                    DataCopyPad(scratchKeysGm_[oBase + localLo], okUb, cpSK);
+                    DataCopyPad(scratchPosGm_[oBase + localLo], opUb, cpSP);
+                } else {
+                    DataCopyPad(sortedIdxGm_[oBase + localLo], okUb, cpSK);
+                    DataCopyPad(originPosGm_[oBase + localLo], opUb, cpSP);
+                }
+                SetFlag<HardEvent::MTE3_S>(m3s);
+                WaitFlag<HardEvent::MTE3_S>(m3s);
             }
-            DataCopyExtParams cpSK{1, static_cast<uint32_t>(runLen0 * sizeof(INDICES_T)), 0, 0, 0};
-            DataCopyExtParams cpSP{1, static_cast<uint32_t>(runLen0 * sizeof(int64_t)), 0, 0, 0};
-            SetFlag<HardEvent::S_MTE3>(s2m3);
-            WaitFlag<HardEvent::S_MTE3>(s2m3);
-            if (curSel == 1) { // out is the other buffer (scratch)
-                DataCopyPad(scratchKeysGm_[oBase], okUb, cpSK);
-                DataCopyPad(scratchPosGm_[oBase], opUb, cpSP);
-            } else {
-                DataCopyPad(sortedIdxGm_[oBase], okUb, cpSK);
-                DataCopyPad(originPosGm_[oBase], opUb, cpSP);
-            }
-            SetFlag<HardEvent::MTE3_S>(m3s);
-            WaitFlag<HardEvent::MTE3_S>(m3s);
         }
-        // flush this round's writes to GM + invalidate, so the next round's cross-core scalar reads are fresh
         AscendC::DataCacheCleanAndInvalid<INDICES_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
                                           AscendC::DcciDst::CACHELINE_OUT>(sortedIdxGm_);
         curSel ^= 1;
@@ -683,7 +784,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     // preserved through int32 wrapping). int8/uint8 widen/narrow via Reg (high-level Cast i8<->i32 is
     // broken on this device); fp16 via Cast; fp32/int32 are native.
     using ACC = AccT;
-    SortIndices(base, M);
+    // 界外条目在装载时已被丢弃, 故这里起 M 就是界内条目数(折叠与分核都按它)。
+    M = SortIndices(base, M, varFirstDim);
     pipe_.Reset(); // free phase-1 sort/merge UB before the phase-3 buffers (else they coexist -> UB overflow)
 
     // 轴选择由 host 按搬运量模型下发; 此处按真实片长兜可行性 —— 每核不足 2 个位置时位置切分无出口。
@@ -1036,8 +1138,9 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                                                                                                     ADDR_T varFirstDim)
 {
     using ACC = AccT;
-    SortIndices(base, M); // integer /0 keeps var (a no-op) so DIV is order-independent -- no within-segment sort
-    pipe_.Reset();        // free phase-1 sort/merge UB before the phase-3 buffers (else they coexist -> UB overflow)
+    M = SortIndices(
+        base, M, varFirstDim); // integer /0 keeps var (a no-op) so DIV is order-independent -- no within-segment sort
+    pipe_.Reset(); // free phase-1 sort/merge UB before the phase-3 buffers (else they coexist -> UB overflow)
 
     const ADDR_T bn = static_cast<ADDR_T>(tiling_.blockNum);
     const ADDR_T posBegin = static_cast<ADDR_T>(blockIdx_) * M / bn; // count-balanced position range
@@ -1124,7 +1227,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     ADDR_T base, ADDR_T M, ADDR_T varFirstDim)
 {
     constexpr bool isFloat = AscendC::IsSameType<PARAMS_T, half>::value || AscendC::IsSameType<PARAMS_T, float>::value;
-    SortIndices(base, M); // Phase 1: sort indices into sortedIdxGm_ / originPosGm_, then collective SyncAll
+    M = SortIndices(base, M,
+                    varFirstDim); // Phase 1: sort indices into sortedIdxGm_ / originPosGm_, then collective SyncAll
     pipe_.Reset();
     // MULTI-CORE fold (row-ownership): each core folds the rows whose segment STARTS in its count-balanced
     // position range, WHOLE (no cross-core combine). The expensive O(M) product is parallelised across cores.
