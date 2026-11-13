@@ -45,26 +45,24 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using LayoutC = C_LAYOUT;
     using LayoutBias = LayoutC;
 
-    // 定义shape的形状，tuple保存 m n k batch splitBatch
-    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
+    // BMN使用普通MatMul shape；MBN保留TBMM的splitBatch轴。
+    using ProblemShape = AscendC::Std::conditional_t<PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2,
+                                                     asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>,
+                                                     asc::te::shape<int64_t, int64_t, int64_t, int64_t>>;
 
     static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
     static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
     // 定义scheduler类型
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
                                                                          isNDFormat>;
-    // bmn 使用 MatMul basic；mbn、batch 拆分和 scale 沿用 TBMM 专用入口。
-    using KernelSchedule = AscendC::Std::conditional_t<PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2,
-                                                       Blaze::Gemm::KernelMmadMultiBlockBasic,
-                                                       Blaze::Gemm::KernelMmadMultiBlockTBMM>;
     // 原 TBMM 的 A-only MBK 布局继续沿用 PERM_X1 策略。
     constexpr uint64_t nonContiguousType = NON_CONTIGUOUS_TYPE == TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS &&
                                                    PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
                                                static_cast<uint64_t>(
                                                    Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
                                                NON_CONTIGUOUS_TYPE;
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<FULL_LOAD_MODE, FUSED_OP_TYPE, KernelSchedule,
-                                                              nonContiguousType>;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
+        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockBasic, nonContiguousType>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
@@ -74,10 +72,16 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
+    const auto& cubeTiling = tilingData.matMulTilingData.tCubeTiling;
+    ProblemShape problemShape;
+    if constexpr (PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2) {
+        problemShape = ProblemShape{cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll,
+                                    tilingData.batchSplitFactor};
+    } else {
+        problemShape = ProblemShape{cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll};
+    }
     Params params = {
-        {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
-         tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll,
-         tilingData.batchSplitFactor}, // problemShape
+        problemShape,
         {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),

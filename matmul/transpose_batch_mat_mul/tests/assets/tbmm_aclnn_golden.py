@@ -71,7 +71,8 @@ class AclnnTransposeBatchMatMulTestSpec:
         if (
             scale is not None
             and hasattr(scale, "dtype")
-            and scale.dtype in (torch.int64, torch.int32)
+            and scale.dtype
+            in (torch.int64, torch.int32, getattr(torch, "uint64", torch.int64))
         ):
             scale_np = scale.detach().cpu().numpy()
             fp32_scale = np.random.uniform(low=-5, high=5, size=scale_np.shape).astype(
@@ -122,7 +123,7 @@ class AclnnTransposeBatchMatMulTestSpec:
         )
 
 
-class AclnnTransposeBatchMatMulWeightNzTestSpec:
+class AclnnTransposeBatchMatMulWeightNzTestSpec(AclnnTransposeBatchMatMulTestSpec):
     @staticmethod
     def golden(
         x1,

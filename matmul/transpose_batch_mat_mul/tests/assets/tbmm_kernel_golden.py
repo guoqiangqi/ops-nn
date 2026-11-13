@@ -71,6 +71,9 @@ def _kernel_compute(
         x2_t = x2
 
     mm_out = np.matmul(x1_t, x2_t)
+    if bias is not None:
+        # Apply the shared logical-N bias before output permutation, batch split or quantization.
+        mm_out = mm_out + bias.astype(comp_dtype).reshape(1, 1, x2_t.shape[-1])
 
     if scale is not None:
         if scale.dtype in (np.int64, np.uint64):
@@ -91,11 +94,6 @@ def _kernel_compute(
         mm_out = mm_out.reshape(batch_split_factor, M, inner_batch * N)
     else:
         mm_out = np.transpose(mm_out, axes=list(perm_y))
-
-    if bias is not None and scale is None:
-        # bias is (N,), added along the last(N) axis after output layout is applied
-        b_np = bias.astype(comp_dtype)
-        mm_out = mm_out + b_np.reshape((1,) * (mm_out.ndim - 1) + (mm_out.shape[-1],))
 
     output_dtypes = kwargs.get("output_dtypes", None)
     if output_dtypes is not None:
