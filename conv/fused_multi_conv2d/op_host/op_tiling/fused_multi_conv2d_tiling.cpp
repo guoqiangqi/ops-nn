@@ -407,10 +407,10 @@ inline ComputeTileChoice PickComputeTile(int reductionLength, int kAlignment, in
 // 写入 kernel 共用参数；geometry 为推导结果，chunksPerCore 为每核任务上限，flat 接收扁平字段。
 inline void Flatten(const ConvTilingGeometry& geometry, int chunksPerCore, FlatGeom& flat)
 {
-    flat.n = geometry.inputs.batchSize;
-    flat.ci = geometry.inputs.inputChannels;
-    flat.hi = geometry.inputs.inputHeight;
-    flat.wi = geometry.inputs.inputWidth;
+    flat.batch = geometry.inputs.batchSize;
+    flat.cin = geometry.inputs.inputChannels;
+    flat.hin = geometry.inputs.inputHeight;
+    flat.win = geometry.inputs.inputWidth;
     flat.cout1 = geometry.inputs.outputChannels1;
     flat.cout2 = geometry.inputs.outputChannels2;
     flat.kh1 = geometry.inputs.kernelHeight1;

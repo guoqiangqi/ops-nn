@@ -96,10 +96,10 @@ FC2D_GEOM_CE FmLoadSpec MakeFmLoadSpec(int inputChannels, int channelBlock, int 
 }
 
 struct FlatGeom {
-    int n;               // 批次数。
-    int ci;              // 输入通道数。
-    int hi;              // 输入高度。
-    int wi;              // 输入宽度。
+    int batch;            // 批次数。
+    int cin;              // 输入通道数。
+    int hin;              // 输入高度。
+    int win;              // 输入宽度。
     int cout1;           // 第一层输出通道数。
     int cout2;           // 第二层输出通道数。
     int kh1;             // 第一层卷积核高度。
@@ -171,10 +171,10 @@ struct FlatGeom {
 };
 
 #define FC2D_FLAT_FIELDS(X)             \
-    X(n, batch)                         \
-    X(ci, cin)                          \
-    X(hi, hin)                          \
-    X(wi, win)                          \
+    X(batch, batch)                     \
+    X(cin, cin)                         \
+    X(hin, hin)                         \
+    X(win, win)                         \
     X(cout1, cout1)                     \
     X(cout2, cout2)                     \
     X(kh1, kh1)                         \
@@ -273,7 +273,8 @@ struct BandLite {
 };
 
 // 反推当前输入窗口及补边；geometry 为整体几何，rowBand/columnSegment 为输出块坐标，window 为计算结果。
-FC2D_GEOM_FN void MakeBandWindow(const FlatGeom& geometry, int rowBand, int columnSegment, BandLite& window)
+template <typename GeomT>
+FC2D_GEOM_FN void MakeBandWindow(const GeomT& geometry, int rowBand, int columnSegment, BandLite& window)
 {
     window.outRow0 = rowBand * geometry.hb;
 
@@ -289,7 +290,7 @@ FC2D_GEOM_FN void MakeBandWindow(const FlatGeom& geometry, int rowBand, int colu
     const int requiredInputRows = geometry.stride1 * (window.midReal - 1) + geometry.kh1;
     window.xRow0 = MaxI(0, rawInputRow);
     window.padT1 = window.xRow0 - rawInputRow;
-    const int inputRowEnd = MinI(geometry.hi, rawInputRow + requiredInputRows);
+    const int inputRowEnd = MinI(geometry.hin, rawInputRow + requiredInputRows);
     window.xRows = inputRowEnd - window.xRow0;
     window.padB1 = rawInputRow + requiredInputRows - inputRowEnd;
 
@@ -308,7 +309,7 @@ FC2D_GEOM_FN void MakeBandWindow(const FlatGeom& geometry, int rowBand, int colu
     const int rawInputColumnBegin = window.midCol0 * geometry.stride1 - geometry.padW1;
     const int rawInputColumnEnd = (midColumnEnd - 1) * geometry.stride1 - geometry.padW1 + geometry.kw1;
     window.xCol0 = MaxI(0, rawInputColumnBegin);
-    const int inputColumnEnd = MinI(geometry.wi, rawInputColumnEnd);
+    const int inputColumnEnd = MinI(geometry.win, rawInputColumnEnd);
     window.padL1 = window.xCol0 - rawInputColumnBegin;
     window.padR1 = rawInputColumnEnd - inputColumnEnd;
     window.wIn = inputColumnEnd - window.xCol0;
@@ -316,8 +317,10 @@ FC2D_GEOM_FN void MakeBandWindow(const FlatGeom& geometry, int rowBand, int colu
     window.conv1MPerBand = window.midReal * window.wSub;
 }
 
-// 生成当前输出块的窗口和 M 分块；geometry 为整体几何，rowBand/columnSegment 为块坐标，window 为计算结果。
-FC2D_GEOM_FN void MakeBandLite(const FlatGeom& geometry, int rowBand, int columnSegment, BandLite& window)
+// 生成当前输出块的窗口和 M 分块；geometry 为整体几何（FlatGeom 或 tiling 结构），rowBand/columnSegment
+// 为块坐标，window 为计算结果。模板化以支持 kernel 侧直接携带 tiling 常量结构。
+template <typename GeomT>
+FC2D_GEOM_FN void MakeBandLite(const GeomT& geometry, int rowBand, int columnSegment, BandLite& window)
 {
     MakeBandWindow(geometry, rowBand, columnSegment, window);
     window.conv1Tile = MakeTileSpec(window.conv1MPerBand, geometry.mMax1, 1);

@@ -27,28 +27,10 @@ __aicore__ inline GM_ADDR TensorListAt(GM_ADDR list, uint32_t index)
     return reinterpret_cast<GM_ADDR>(addresses[index]);
 }
 
-// 解码主机参数；tilingData 包含几何、缓存地址、两层定标及偏置/激活开关。
-template <typename TilingData>
-__aicore__ inline FusedMultiConv2d::KernelArgs BuildKernelArguments(const TilingData& tilingData)
-{
-    FusedMultiConv2d::KernelArgs kernelArguments;
-
-#define FC2D_GET_FIELD(member, name) kernelArguments.geometry.member = (int)tilingData.name;
-    FC2D_FLAT_FIELDS(FC2D_GET_FIELD)
-#undef FC2D_GET_FIELD
-
-    kernelArguments.fixedShift1 = (uint8_t)tilingData.fixedShift1;
-    kernelArguments.fixedShift2 = (uint8_t)tilingData.fixedShift2;
-    kernelArguments.hasBias1 = tilingData.hasBias1 != 0;
-    kernelArguments.hasBias2 = tilingData.hasBias2 != 0;
-    kernelArguments.relu1 = tilingData.relu1 != 0;
-    kernelArguments.relu2 = tilingData.relu2 != 0;
-
-    return kernelArguments;
-}
-
 // 执行融合卷积；x/y 为输入/输出，filters/bias/scale 为两层权重/偏置/定标列表，
 // relu_weight 为预留输入，workspace 为系统工作区，tiling 为主机参数。
+// tilingData 以 const 引用整链传入执行器（不拷贝为 KernelArgs），配合
+// FORCE_TILING_CONST_PROPAGATION 使 tiling 字段可实例化为编译期常量。
 extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias, GM_ADDR scale,
                                                          GM_ADDR relu_weight, GM_ADDR y, GM_ADDR workspace,
                                                          GM_ADDR tiling)
@@ -79,13 +61,11 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
         }
     }
 
-    const auto kernelArguments = BuildKernelArguments(tilingData);
-
     // key 固定两层的权重与 L0C 策略，避免在每个 K 段内兼顾所有执行路径。
-#define FC2D_RUN_PROFILE(key, mask)                                                                          \
-    if (TILING_KEY_IS(key)) {                                                                                \
-        FusedMultiConv2d::FusedMultiConv2dKernel<FusedMultiConv2d::DefaultCfg, mask>(                        \
-            x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, kernelArguments); \
+#define FC2D_RUN_PROFILE(key, mask)                                                                     \
+    if (TILING_KEY_IS(key)) {                                                                           \
+        FusedMultiConv2d::FusedMultiConv2dKernel<FusedMultiConv2d::DefaultCfg, mask>(                   \
+            x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, tilingData); \
     }
     FC2D_RUN_PROFILE(1, 0)
     FC2D_RUN_PROFILE(2, 1)
@@ -106,6 +86,6 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
 #undef FC2D_RUN_PROFILE
     if (TILING_KEY_IS(0)) {
         FusedMultiConv2d::FusedMultiConv2dKernel<FusedMultiConv2d::DefaultCfg>(
-            x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, kernelArguments);
+            x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, tilingData);
     }
 }
