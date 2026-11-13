@@ -1,7 +1,5 @@
 # aclnnForeachAddScalar
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_add_scalar)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -113,7 +111,7 @@ aclnnStatus aclnnForeachAddScalar(
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32、INT16、INT8、UINT8</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -181,12 +179,15 @@ aclnnStatus aclnnForeachAddScalar(
       <td>传入的x、scalar、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>x、scalar、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>x与out的tensorList长度（包含的Tensor个数）不一致。</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>

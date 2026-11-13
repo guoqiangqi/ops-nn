@@ -14,10 +14,12 @@
  */
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
 #include "acl/acl_rt.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "exe_graph/runtime/shape.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_context.h"
@@ -53,6 +55,11 @@ constexpr uint8_t L1_FOUR_BUFFER = 4U;
 constexpr uint32_t NUM_HALF = 2U;
 // Mix/per-block templates require the AIC:AIV core ratio to be 1:2.
 constexpr uint32_t CORE_RATIO = 2U;
+// Sliding window length of the ASW block schedulers for non-DAV_9201/9202 archs.
+// The value is written into SlidingWindowParams.windowLen and delivered to the kernel via tiling data;
+// the kernel-side schedulers (qbmm_asw_block.h and cmct/block/block_scheduler_qbmm.h) consume it directly
+// instead of deriving WINDOW_LEN from __NPU_ARCH__. DAV_9201/9202 derive it adaptively from the AI core
+// count in GetAswWindowLen.
 constexpr uint64_t WINDOW_LEN = 4UL;
 constexpr uint32_t BATCH_DIM_NUM = 4U;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
@@ -62,14 +69,33 @@ constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 // Fixed Ascend 950 theoretical parameters used by the DAV_3510 performance models.
-constexpr double ASCEND_950_MAX_HBM_BW_TBPS = 4.0;
-constexpr double ASCEND_950_MAX_L2_BW_TBPS = 5.2;
+constexpr double DAV_3510_MAX_HBM_BW_TBPS = 4.0;
+constexpr double DAV_3510_MAX_L2_BW_TBPS = 5.2;
 constexpr double MTE2_BW_UTILIZATION = 0.9;
 // One TB/s transfers 10^6 bytes per microsecond.
 constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
-constexpr double ASCEND_950_CUBE_FREQ_MHZ = 1650.0;
+constexpr double DAV_3510_CUBE_FREQ_MHZ = 1650.0;
 constexpr uint64_t B8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
 } // namespace qmmv3_tiling_const
+
+class X2PerGroupConfig {
+public:
+    static constexpr uint64_t CUBE_BLOCK = 16UL;
+    static constexpr uint64_t DATA_BLOCK = 32UL;
+    static constexpr uint64_t GROUP_ALIGN = 64UL;
+    static constexpr uint64_t MIN_GROUP_SIZE = GROUP_ALIGN;
+    static constexpr uint64_t MAX_GROUP_SIZE = 0xFFFFUL;
+    static constexpr uint64_t ACC_BYTES = sizeof(float);
+    static constexpr uint64_t UB_BYTES_PER_ELEMENT = 2UL * sizeof(uint16_t) + 2UL * sizeof(float);
+    static constexpr uint64_t W4_STREAM_SCALE_ROWS = 2UL;
+    static constexpr uint64_t W8_STREAM_SCALE_ROWS = 4UL;
+    static constexpr uint64_t MAX_BASE_M = 256UL; // Retained tile-search bound.
+    static constexpr uint64_t MAX_BASE_N = 256UL; // Half of the 4 KiB uint64 scale capacity.
+    static constexpr uint64_t FULL_LOAD_MAX_BYTES = 256UL * 1024UL;
+    static constexpr uint64_t FULL_LOAD_BUFFER_COUNT = 4UL;
+    static constexpr uint64_t FULL_LOAD_MIN_COPY_BYTES = 32UL * 1024UL;
+    static constexpr uint64_t BUFFER_COUNT = 2UL;
+};
 
 struct BasicRunInfoTiling {
     uint32_t usedCoreNum = 1;
@@ -98,6 +124,23 @@ enum class BatchMode : uint32_t { WITH_BATCH = 0, WITHOUT_BATCH = 1 };
 
 enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL = 2 };
 
+// ASW sliding window length for the given NPU arch, aligned with the kernel-side block schedulers.
+// DAV_9201/9202 derive it from the AI core count: the largest divisor of aicNum not exceeding
+// sqrt(aicNum), aligned with BaseBlockCalculator::CalShortWinLen; other archs use the fixed WINDOW_LEN.
+inline uint64_t GetAswWindowLen(NpuArch npuArch, uint64_t aicNum)
+{
+    if (npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
+        return qmmv3_tiling_const::WINDOW_LEN;
+    }
+    const float sqrtNum = std::sqrt(aicNum * 1.0f);
+    for (uint32_t i = static_cast<uint32_t>(std::floor(sqrtNum)); i >= 1U; i--) {
+        if (aicNum % i == 0UL) {
+            return static_cast<uint64_t>(i);
+        }
+    }
+    return 1UL;
+}
+
 inline bool IsTensorapiCapable()
 {
     char pkgName[] = "asc-devkit";
@@ -109,8 +152,13 @@ inline bool IsTensorapiCapable()
 
 inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ||
+        dtype == Ops::NN::DT_HIFLOAT4) {
         return size + size;
+    }
+    if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+        // hif4_scale 为 4Byte
+        return size / HIF4_SCALE_BYTES;
     }
     uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
     return dtypeSize == 0UL ? 0UL : size / dtypeSize;
@@ -118,10 +166,48 @@ inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 
 inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
 {
-    if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4) {
+    if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4 ||
+        dtype == Ops::NN::DT_HIFLOAT4) {
         return (shape + 1UL) >> 1UL;
     }
+    if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+        // hif4_scale 为 4Byte
+        return shape * HIF4_SCALE_BYTES;
+    }
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+}
+
+// MX 与 hif4 均为 per-group scale 量化（32/64 元素一组），公共分支统一走此谓词。
+inline bool HasPerGroupScale(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isMxPerGroup || inputParams.isHif4PerGroup;
+}
+
+// Pergroup 量化模式统一分发：hif4 走 HIF4_PERGROUP_MODE，MX 走 MX_PERGROUP_MODE。
+inline BasicQuantMode GetPergroupQuantMode(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isHif4PerGroup ? BasicQuantMode::HIF4_PERGROUP_MODE : BasicQuantMode::MX_PERGROUP_MODE;
+}
+
+// hif4 每 64 个 K 元素共享 1 个 scale；MX 每 32 个 K 元素共享 1 个 scale（等价每 64 元素 2 个）。
+inline uint64_t GetScaleGroupSize(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isHif4PerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE : qmmv3_tiling_const::MX_GROUP_SIZE;
+}
+
+// baseK 覆盖的 scale 元素个数：hif4 为 CeilDiv(baseK, 64)，MX 为 2 * CeilDiv(baseK, 64)。
+inline uint64_t GetScaleBaseK(const QuantBatchMatmulInfo& inputParams, uint64_t baseK)
+{
+    if (inputParams.isHif4PerGroup) {
+        return ops::CeilDiv(baseK, qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
+    }
+    return ops::CeilAlign(ops::CeilDiv(baseK, qmmv3_tiling_const::MX_GROUP_SIZE),
+                          qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE);
+}
+
+inline uint64_t GetScaleMultiBase(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isHif4PerGroup ? 1UL : qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 }
 
 inline bool IsBInnerAxisAligned(const QuantBatchMatmulInfo& inputParams)
@@ -172,6 +258,11 @@ inline bool IsMxBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
     bool isMxfp4 = inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1 &&
                    inputParams.bDtype == ge::DT_FLOAT4_E2M1;
     return isMxfp8 || isMxfp4;
+}
+
+inline bool IsHif4BasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isHif4PerGroup && inputParams.bFormat == ge::FORMAT_ND;
 }
 
 bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);

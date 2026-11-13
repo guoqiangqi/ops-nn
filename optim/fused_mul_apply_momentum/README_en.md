@@ -1,8 +1,10 @@
 # FusedMulApplyMomentum
 
+English | [简体中文](./README.md)
+
 ## Product support
 
-The check marks describe operator availability in the CANN software stack. The Ascend C implementation in this directory targets Ascend 950PR/950DT products.
+The check marks describe operator availability in the CANN software stack. The parameters and constraints in this document describe Ascend 950PR/950DT products.
 
 | Product | Supported |
 |---|:---:|

@@ -1,7 +1,5 @@
 # aclnnDynamicQuantV3
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/dynamic_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -359,12 +357,12 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 
 void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
   auto size = GetShapeSize(shape);
-  std::vector<float> resultData(size, 0);
+  std::vector<int8_t> resultData(size, 0);
   auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]),
                          *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result to host failed\n"); return);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("output result[%ld] is: %d\n", i, static_cast<int32_t>(resultData[i]));
   }
 }
 
@@ -507,6 +505,7 @@ int main() {
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
   aclDestroyTensor(smooth);
+  aclDestroyTensor(group);
   aclDestroyTensor(y);
   aclDestroyTensor(scale);
   aclDestroyTensor(offset);
@@ -514,6 +513,7 @@ int main() {
   // 7. 释放device资源
   aclrtFree(xDeviceAddr);
   aclrtFree(smoothDeviceAddr);
+  aclrtFree(groupDeviceAddr);
   aclrtFree(yDeviceAddr);
   aclrtFree(scaleDeviceAddr);
   aclrtFree(offsetDeviceAddr);

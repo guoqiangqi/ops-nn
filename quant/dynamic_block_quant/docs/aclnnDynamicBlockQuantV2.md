@@ -1,7 +1,5 @@
 # aclnnDynamicBlockQuantV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/dynamic_block_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -211,10 +209,11 @@ aclnnStatus aclnnDynamicBlockQuantV2(
 
   <!-- npu="A3,910b" id7 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - 参数`x`的数据类型仅支持FLOAT16、BFLOAT16。
     - 参数`roundModeOptional`只支持rint。
     - 参数`dstType`仅支持取值2，代表INT8。
     - 参数`rowBlockSize`仅支持取值1。
-    - 参数`colBlockSize`仅支持取值1或128。
+    - 参数`colBlockSize`仅支持取值128。
     - 参数`dstTypeMax`仅支持取值0。
     - 参数`yOut`的数据类型仅支持INT8。
   <!-- end id7 -->
@@ -253,12 +252,9 @@ aclnnStatus aclnnDynamicBlockQuantV2(
       <td>传入的x、yOut或scaleOut为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="1">161002</td>
       <td>输入或输出数据格式或数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>输入或输出数据的shape不在支持的范围之内。</td>
     </tr>
   </tbody></table>
 
@@ -513,11 +509,11 @@ aclnnStatus aclnnDynamicBlockQuantV2(
 
   void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
     auto size = GetShapeSize(shape);
-    std::vector<float> resultData(size, 0);
+    std::vector<int8_t> resultData(size, 0);
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
-      LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);
+      LOG_PRINT("result[%ld] is: %d\n", i, static_cast<int32_t>(resultData[i]));
     }
   }
 
@@ -575,8 +571,8 @@ aclnnStatus aclnnDynamicBlockQuantV2(
     aclTensor* y = nullptr;
     aclTensor* scale = nullptr;
 
-    std::vector<float> xHostData = {1, 2, 3, 4, 5, 6, 7, 8};
-    std::vector<float> yHostData(8, 0);
+    std::vector<aclFloat16> xHostData = {1, 2, 3, 4, 5, 6, 7, 8};
+    std::vector<int8_t> yHostData(8, 0);
     std::vector<float> scaleHostData = {0, 0, 0, 0};
 
     // 创建x aclTensor

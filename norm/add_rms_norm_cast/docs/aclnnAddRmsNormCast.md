@@ -1,7 +1,5 @@
 # aclnnAddRmsNormCast
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_rms_norm_cast)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -220,8 +218,8 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>

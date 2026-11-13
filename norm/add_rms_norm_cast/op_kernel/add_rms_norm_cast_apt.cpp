@@ -27,7 +27,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_cast(GM_ADDR x1, GM_ADDR x2, 
 {
     TPipe pipe;
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920)
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     if (TILING_KEY_IS(8200)) {
         // 空张量(reduce empty):归一化维为 0 且行数 > 0,仅 rstd 按行填 NaN。使用独立 tiling data(32B),
@@ -47,7 +47,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_cast(GM_ADDR x1, GM_ADDR x2, 
             op.Process();
         } else if (TILING_KEY_IS(101)) {
             KernelAddRmsNormCastRegBaseSpiltReduce<DTYPE_X1> op(&pipe);
-            op.Init(x1, x2, gamma, y1, y2, rstd, x, workspace, tilingData);
+            op.Init(x1, x2, gamma, y1, y2, rstd, x, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(102)) {
             KernelAddRmsNormCastRegBaseSingleN<DTYPE_X1> op(&pipe);

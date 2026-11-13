@@ -39,10 +39,11 @@ const ge::AscendString INPUT_SIZE = "input_size";
 const ge::AscendString CONSTANT = "constant";
 const ge::AscendString EXPLICIT = "EXPLICIT";
 const ge::AscendString SAME = "SAME";
+const ge::AscendString SAME_UPPER = "SAME_UPPER";
+const ge::AscendString SAME_LOWER = "SAME_LOWER";
 const ge::AscendString NOTSET = "NOTSET";
 
 const std::string FUSION_NAME = "PadConv2dFusionPass";
-const std::string DN2NZ_INTRINSIC = "Intrinsic_data_move_out2l1_dn2nz";
 
 // Only DAV_3510 needs a dedicated branch, unlisted socs keep the original behavior as DAV_RESV.
 const std::map<std::string, NpuArch> SOC_LIST = {{"Ascend950", NpuArch::DAV_3510}, {"Ascend350", NpuArch::DAV_3510}};
@@ -58,6 +59,7 @@ constexpr size_t DIM_NUM4 = 4;
 constexpr size_t DIRECTION_COUNT = 2;
 constexpr size_t SINGLE_CONSUMER_CNT = 1;
 constexpr int64_t SINGLE_CUBE_CNT = 1;
+constexpr int64_t VALUE_2 = 2;
 constexpr int64_t MIN_PADDING_VALUE = 0;
 constexpr int64_t MAX_PADDING_VALUE = 255;
 constexpr uint32_t PLATFORM_INFO_OK = 0;
@@ -82,13 +84,13 @@ private:
     bool CheckPadV3ConstantValue() const;
     bool ExtractPaddingsData(const ge::Tensor& padTensor, std::vector<int64_t>& padValue) const;
     bool ValidateAndComputePads(const ge::GNode& convNode);
+    bool CalcSamePaddingForConv(const ge::GNode& convNode, std::vector<int64_t>& convPads, bool sameLower) const;
     bool CheckFilterHeight() const;
     bool DiscoverAndCheckBackward();
     bool HandleBackwardPath(ge::Graph& graph);
     bool UpdateCubeNodes(ge::Graph& graph, ge::GNode& convNode);
     bool SetPaddingAttrs(ge::GNode& cubeNode) const;
 
-    bool hasDn2Nz = false;
     ge::GNodePtr padNode = nullptr;
     std::vector<std::vector<int64_t>> paddings = {};
     std::vector<int64_t> combinedPads = {};

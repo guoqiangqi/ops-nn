@@ -16,6 +16,8 @@
 #include "aclnn_foreach_add_scalar_v2.h"
 #include <iostream>
 #include "foreach_add_scalar_v2.h"
+#include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
+#include "../../foreach_utils/op_host/foreach_null_check_helper.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
@@ -23,6 +25,9 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 
@@ -57,7 +62,6 @@ static inline bool ForeachAddScalarV2CheckNotNull(const aclTensorList* self, con
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(scalar, return false);
     OP_CHECK_NULL(out, return false);
-    OP_CHECK_TENSORLIST_SIZE_EQUAL(self, out, return false);
     return true;
 }
 
@@ -66,7 +70,18 @@ static inline bool ForeachAddScalarV2CheckFormat(const aclTensorList* self, cons
     for (uint64_t i = 0; i < self->Size(); i++) {
         // self格式不能是私有格式
         if (IsPrivateFormat((*self)[i]->GetStorageFormat()) || IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s",
+                                   "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0035", (std::vector<const char*>{"param_name", "op_name", "incorrect_format", "reason"}),
+                (std::vector<const char*>{
+                    std::string((IsPrivateFormat((*self)[i]->GetStorageFormat()) ? "x" : "out")).c_str(),
+                    "aclnnForeachAddScalarV2",
+                    (std::to_string(static_cast<int>((IsPrivateFormat((*self)[i]->GetStorageFormat()) ?
+                                                          (*self)[i]->GetStorageFormat() :
+                                                          (*out)[i]->GetStorageFormat()))))
+                        .c_str(),
+                    "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW."}));
             return false;
         }
     }
@@ -80,8 +95,12 @@ static const std::initializer_list<DataType>& ForeachAddScalarV2GetDtypeSupportL
     } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
         return FOREACH_ADD_SCALAR_V2_TENSOR_DTYPE_SUPPORT_LIST_910B;
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented",
-                static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
+        const std::string reason = (("support for " +
+                                     std::to_string(static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch())) +
+                                     " is not implemented"));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
+                                  (std::vector<const char*>{"ForeachAddScalar", "AiCore", reason.c_str()}));
         return EMPTY_LIST;
     }
 }
@@ -91,8 +110,8 @@ static inline bool ForeachAddScalarV2CheckDtypeValid(const aclTensorList* self, 
 {
     const auto& dtypeSupportList = ForeachAddScalarV2GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %u is not implemented",
-                static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %u is not implemented",
+                               static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
         return false;
     }
 
@@ -150,6 +169,10 @@ static inline aclnnStatus ForeachAddScalarV2CheckParams(const aclTensorList* sel
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(ForeachAddScalarV2CheckNotNull(self, scalar, out), ACLNN_ERR_PARAM_NULLPTR);
+    // Check every entry in tensor lists is not null, to avoid null pointer
+    // dereference in CheckDtypeValid/CheckShape/CheckFormat.
+    CHECK_RET(CheckTensorListNotNull(self, "self"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(ForeachAddScalarV2CheckDtypeValid(self, out, scalar), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查shape是否满足约束
@@ -178,15 +201,14 @@ static aclnnStatus ExecForeachAddScalarV2GetWorkspaceSize(const aclTensorList* x
         return ACLNN_SUCCESS;
     }
 
-    // self如果非连续，需要转连续
-    std::vector<const aclTensor*> tensorsVec;
-    for (size_t i = 0; i < x->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x)[i], uniqueExecutor.get());
-        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensorsVec.push_back(secondContiguous);
-    }
-    auto contiguousTensors = uniqueExecutor.get()->AllocTensorList(tensorsVec.data(), tensorsVec.size());
+    // 输入如果非连续，需要转连续（空tensor直接用，保持索引一致）
+    auto contiguousTensors = ForeachMakeContiguousTensorList(x, uniqueExecutor.get());
     CHECK_RET(contiguousTensors != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 输出如果非连续，需要转连续作为kernel输出buffer；连续/空则直接使用
+    auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
+    CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     // sclar to tensor
     const aclTensor* otherTensor;
     if ((*x)[0]->GetDataType() == DataType::DT_BF16) {
@@ -201,9 +223,13 @@ static aclnnStatus ExecForeachAddScalarV2GetWorkspaceSize(const aclTensorList* x
         otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, (*x)[0]->GetDataType());
     }
     CHECK_RET(otherTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    // 调用l0算子ForeachAddScalarV2进行计算
-    auto result = l0op::ForeachAddScalarV2(contiguousTensors, otherTensor, out, uniqueExecutor.get());
+    // 调用l0算子ForeachAddScalarV2进行计算，输出到连续buffer
+    auto result = l0op::ForeachAddScalarV2(contiguousTensors, otherTensor, contiguousOut, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_INVALID);
+
+    // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）
+    CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
+
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);

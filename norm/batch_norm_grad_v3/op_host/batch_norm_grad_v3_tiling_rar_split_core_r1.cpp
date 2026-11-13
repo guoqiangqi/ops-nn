@@ -20,6 +20,14 @@
 using namespace AscendC;
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成E89999/EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "BatchNormGradV3", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 static constexpr uint64_t BATCH_NORM_GRAD_V3_RAR_SPLIT_CORE_R1_TILING_KEY = 1000;
 static constexpr int64_t A_SPLIT_CORE_TEMPLATE_ENABLE_FACTOR = 4; // a > usedCore/4 走A分核
 static constexpr int64_t R1_SPLIT_CORE_TEMPLATE_ENABLE_FACTOR = 5;
@@ -258,9 +266,14 @@ ge::graphStatus BatchNormGradV3RARSplitCoreR1::DoOpTilingStage1()
     int64_t weightBaseLen = weightDtype == ge::DT_FLOAT ? blockFp32Nums_ : blockFp16Nums_;
 
     // 计算公式: ubSize >= aInnerStg1 * sizeof(float) * usedCoreNums_ * DOUBLE_BUFFER * 2 +
-    // aInnerStg1 * DOUBLE_BUFFER * 2 * (sizeof(float) + sizeof(DTYPE_WEIGHT))
-    int64_t factorMax = ubSize / (DOUBLE_BUFFER * CONST_TWO * weightBaseLen *
-                                  (FLOAT32_BYTES * usedCoreNums_ + (FLOAT32_BYTES + weightDtypeSize)));
+    // aInnerStg1 * DOUBLE_BUFFER * (2 * sizeof(float) + 2 * sizeof(DTYPE_WEIGHT)) +
+    // aInnerStg1 * sizeof(float)
+    // (float-in×2·usedCores + float-out×2 + weight-out×2 各双缓冲; rstdInQue_ 单缓冲,
+    //  其 aInnerStg1 项不乘 DOUBLE_BUFFER, 与 kernel InitBuffer(rstdInQue_, 1, ...) 一致)
+    int64_t factorMax = ubSize / (DOUBLE_BUFFER * weightBaseLen *
+                                      (CONST_TWO * FLOAT32_BYTES * usedCoreNums_ + CONST_TWO * FLOAT32_BYTES +
+                                       CONST_TWO * weightDtypeSize) +
+                                  weightBaseLen * FLOAT32_BYTES);
 
     OP_TILING_CHECK(factorMax <= 0,
                     OP_LOGI(context_->GetNodeName(),
@@ -295,7 +308,7 @@ ge::graphStatus BatchNormGradV3RARSplitCoreR1::DoOpTilingStage2()
     // 计算公式: ubsize >= r0Inner * r1InnerInner * aInner * sizeof(DTYPE_DY) * DOUBLE_BUFFER * 3 + aInnerAligned
     // * sizeof(float) * DOUBLE_BUFFER * 5 切r0
     int64_t factorMax = (ubSize - aInnerAligned * FLOAT32_BYTES * DOUBLE_BUFFER * SMALL_SHAPES_STG2) / dyBaseLen_ /
-                        (DOUBLE_BUFFER * FLOAT32_BYTES * BIG_SHAPES_STG2);
+                        (DOUBLE_BUFFER * dyDtypeSize_ * BIG_SHAPES_STG2);
 
     OP_TILING_CHECK(factorMax <= 0,
                     OP_LOGI(context_->GetNodeName(),
@@ -355,7 +368,11 @@ ge::graphStatus BatchNormGradV3RARSplitCoreR1::GetWorkspaceSize()
     OP_LOGI(context_->GetNodeName(), "Workspace size: %ld", workspaceSize_);
 
     size_t* workspaces = context_->GetWorkspaceSizes(CONST_ONE);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    OP_CHECK_IF(workspaces == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "PostTiling: GetWorkspaceSizes(1) returned null; required output-slot count is "
+                                       "1. Check the TilingContext construction, not the user device allocation"),
+                return ge::GRAPH_FAILED);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
@@ -364,6 +381,7 @@ ge::graphStatus BatchNormGradV3RARSplitCoreR1::PostTiling()
 {
     context_->SetBlockDim(usedCoreNums_);
     context_->SetScheduleMode(CONST_ONE); // Set to batch mode, all cores start simultaneously
+    tilingData_.set_outputMask(outputMask_);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;

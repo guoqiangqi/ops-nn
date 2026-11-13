@@ -23,12 +23,12 @@ namespace optiling {
 namespace conv_ops_tiling {
 using conv_tiling::DTYPE_TO_STR;
 
-#define OPS_CHECK_NOT_NULL_WITH_CONTEXT(context, ptr)                                                \
-    if ((ptr) != nullptr) {                                                                          \
-        const char* name = ((context)->GetNodeName() == nullptr) ? "nil" : (context)->GetNodeName(); \
-        OP_LOGE_WITHOUT_REPORT(name, "%s not support now, must be nullptr!", #ptr);                  \
-        REPORT_INNER_ERR_MSG("EZ9999", "op[%s], %s not support now, must be nullptr!", name, #ptr);  \
-        return ge::GRAPH_FAILED;                                                                     \
+#define OPS_CHECK_NOT_NULL_WITH_CONTEXT(context, ptr)                                                    \
+    if ((ptr) != nullptr) {                                                                              \
+        const char* nodeType = ((context)->GetNodeType() == nullptr) ? "nil" : (context)->GetNodeType(); \
+        OP_LOGE_WITHOUT_REPORT(nodeType, "%s not support now, must be nullptr!", #ptr);                  \
+        REPORT_INNER_ERR_MSG("EZ9999", "op[%s], %s not support now, must be nullptr!", nodeType, #ptr);  \
+        return ge::GRAPH_FAILED;                                                                         \
     }
 
 constexpr uint32_t FORMAT_NCHW_N_INDEX = 0;
@@ -48,6 +48,8 @@ constexpr uint32_t ATTR_DATAFORMAT_INDEX = 4;
 constexpr uint32_t ATTR_PAD_MODE_INDEX = 6;
 constexpr uint32_t ATTR_ENABLE_HF32_INDEX = 7;
 constexpr uint32_t ATTR_FIXED_SHIFT_VALUE_INDEX = 9;
+constexpr uint32_t ATTR_TOTAL_SHAPE_INDEX = 10;
+constexpr uint32_t ATTR_TOTAL_SHAPE_EXTENDCONV_INDEX = 16;
 
 constexpr uint32_t ATTR_QUANT_DTYPE_INDEX = 0;
 constexpr uint32_t ATTR_QUANT_STRIDE_INDEX = 1;
@@ -119,6 +121,8 @@ struct Conv2dOriginFormatAixsPosInfo {
     uint32_t hIndex = 0;
     uint32_t wIndex = 0;
 };
+
+inline bool IsArch5162(const NpuArch shortSoc) { return shortSoc == Ops::Base::DAV_5162; }
 
 // the function used by judgeing operation type
 inline bool isQuantConv2D(const string& nodeType) { return nodeType == "QuantConv2D"; }

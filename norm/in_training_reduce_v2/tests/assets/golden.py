@@ -11,7 +11,8 @@
 
 """INTrainingReduceV2 multi-path golden in the TestSpec format.
 
-The operator keeps N and C and reduces every spatial axis (dimension 2 onward):
+The operator keeps N and C and reduces the spatial axes
+(NHWC: H/W; NDHWC: D/H/W; otherwise dimension 2 onward):
 
     sum        = sum(x)
     square_sum = sum(x * x)
@@ -20,10 +21,10 @@ Only one registration key is needed: kernel and GEIR both resolve the snake-case
 operator name and share :class:`INTrainingReduceV2KernelSpec`.  The legacy
 ``__golden__`` entry remains available and calls the same Torch computation core.
 
-The reference math uses Torch competitor operators rather than a NumPy formula.
-As an ``in_training`` large-reduction operator, its CPU true-value core computes
-in FP64.  Promote mode also exposes FP64 outputs to cross-check; no promoted
-FP64 input is ever cast downward.
+The TestSpec reference computes both statistics in FP64 and preserves FP64
+outputs independently of the comparison mode.  TTK's FP16-to-FP32 input promotion
+alone is insufficient for this operator's FP32 accumulation and outputs.  The
+legacy entry retains its historical FP32 output contract outside Promote mode.
 """
 
 import numpy as np
@@ -41,7 +42,8 @@ __golden__ = {
 
 
 _TOL = {
-    # Both outputs are fixed FP32 according to in_training_reduce_v2_def.cpp.
+    # Cover registered input dtypes; both outputs use the FP32 criterion.
+    "float16": {"standard": "cross_check", "level": "L1"},
     "float32": {"standard": "cross_check", "level": "L1"},
 }
 
@@ -53,24 +55,40 @@ def _kernel_compute_input(x):
     return x
 
 
-def _true_value_input(x):
-    """Use the in_training-family FP64 true-value convention."""
-    if x.dtype == torch.float64:
-        return x
-    return x.to(torch.float64)
+def _input_format(kwargs, default="ND"):
+    for key in ("input_ori_formats", "input_formats"):
+        formats = kwargs.get(key)
+        if formats:
+            value = formats[0]
+            while isinstance(value, (list, tuple)):
+                value = value[0]
+            return str(value).upper()
+    return default
+
+
+def _spatial_dims(rank, kwargs, default="ND"):
+    layout = _input_format(kwargs, default)
+    if layout in ("NHWC", "NDHWC"):
+        expected_rank = 4 if layout == "NHWC" else 5
+        if rank != expected_rank:
+            raise ValueError(f"{layout} input must have rank {expected_rank}")
+        return tuple(range(1, rank - 1))
+    return tuple(range(2, rank))
 
 
 def _compute(x, **kwargs):
     """Return ``[sum, square_sum]`` as Torch tensors in def.cpp output order.
 
-    This is the sole true-value computation core used by both the TestSpec and
-    the compatibility ``__golden__`` entry.  Long spatial reductions follow
-    the instance/in_training family convention and accumulate in FP64.  This
-    is an upward true-value choice, not an override that lowers Promote input.
+    Promote mode widens the supplied input values before both squaring and
+    reduction, including when TTK has only promoted FP16 input to FP32.
+    In other modes only the kernel's FP16-to-FP32 computation cast is needed.
     """
-    del kwargs  # INTrainingReduceV2 has no attributes.
-    x_compute = _true_value_input(x)
-    reduce_dims = tuple(range(2, x_compute.ndim))
+    x_compute = (
+        x.to(torch.float64)
+        if kwargs.get("golden_mode") == "Promote"
+        else _kernel_compute_input(x)
+    )
+    reduce_dims = _spatial_dims(x_compute.ndim, kwargs)
 
     if not reduce_dims:
         # A rank-2 ND input has no spatial dimension, so each (N, C) row has R=1.
@@ -107,8 +125,9 @@ def _kernel_golden(x, **kwargs):
     result = []
     for index, output in enumerate(outputs):
         array = output.detach().cpu().contiguous().numpy()
-        if index < len(output_dtypes):
-            array = array.astype(output_dtypes[index], copy=False)
+        if kwargs.get("golden_mode") != "Promote":
+            dtype = output_dtypes[index] if index < len(output_dtypes) else "float32"
+            array = array.astype(dtype, copy=False)
         result.append(np.ascontiguousarray(array))
     return result
 
@@ -131,13 +150,18 @@ class _INTrainingReduceV2Compose:
     """
 
     def __init__(self, **kwargs):
-        del kwargs  # The proto declares no attributes.
+        self.input_format = _input_format(kwargs)
 
     def __call__(self, x, **kwargs):
-        del kwargs
         x_compute = _kernel_compute_input(x)
 
-        if x_compute.ndim > 2:
+        if _input_format(kwargs, self.input_format) in ("NHWC", "NDHWC"):
+            dims = _spatial_dims(x_compute.ndim, kwargs, self.input_format)
+            sum_out = torch.sum(x_compute, dim=dims, keepdim=True)
+            square_sum_out = torch.sum(
+                torch.mul(x_compute, x_compute), dim=dims, keepdim=True
+            )
+        elif x_compute.ndim > 2:
             rows = torch.reshape(x_compute, (*x_compute.shape[:2], -1))
             # Kernel sum path: ReduceSum over the original x lanes.
             sum_out = torch.sum(rows, dim=-1, keepdim=True)
@@ -159,44 +183,15 @@ class _INTrainingReduceV2Compose:
         ]
 
 
-class _INTrainingReduceV2TensorFlowCompose:
-    """Independent TensorFlow reduction used by the remote TF endpoint."""
-
-    def __init__(self, **kwargs):
-        del kwargs
-
-    def __call__(self, x, **kwargs):
-        del kwargs
-        import tensorflow as tf
-
-        x_compute = (
-            tf.cast(x, tf.float32) if x.dtype in (tf.float16, tf.bfloat16) else x
-        )
-        rank = x_compute.shape.rank
-        if rank is None:
-            raise ValueError("INTrainingReduceV2 requires a statically known rank")
-        if rank > 2:
-            reduce_axes = tuple(range(2, rank))
-            sum_out = tf.reduce_sum(x_compute, axis=reduce_axes, keepdims=True)
-            square_sum_out = tf.reduce_sum(
-                tf.square(x_compute), axis=reduce_axes, keepdims=True
-            )
-        else:
-            sum_out = tf.identity(x_compute)
-            square_sum_out = tf.square(x_compute)
-        return [tf.cast(sum_out, tf.float32), tf.cast(square_sum_out, tf.float32)]
-
-
 class INTrainingReduceV2KernelSpec:
     """Shared kernel/GEIR TestSpec; parameters follow def.cpp (``x`` only)."""
 
     def golden(x, **kwargs):
-        return _kernel_golden(x, **kwargs)
+        reference_kwargs = dict(kwargs)
+        reference_kwargs["golden_mode"] = "Promote"
+        return _kernel_golden(x, **reference_kwargs)
 
-    third_party = {
-        "torch": _INTrainingReduceV2Compose,
-        "tf": _INTrainingReduceV2TensorFlowCompose,
-    }
+    third_party = {"torch": _INTrainingReduceV2Compose}
     tolerance = _TOL
 
 

@@ -19,8 +19,14 @@
 using namespace AscendC;
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成E89999/EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "BatchNormGradV3", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 
-constexpr uint64_t STAGE0_R_ELEM_NUM = 4; // mainX, foldX, mainDy, foldDy
 constexpr uint64_t STAGE0_A_ELEM_NUM = 4; // mean, rstd, dbeta, dgamma
 constexpr uint64_t STAGE2_A_ELEM_NUM = 5; // mean, rstd, dbeta, dgamma, gamma
 constexpr uint64_t STAGE2_R_ELEM_NUM = 3; // dy, x, dx
@@ -28,6 +34,10 @@ constexpr uint64_t DOUBLE_BUFF = 2;
 constexpr uint64_t WORKSPACE_NUM = 2;
 constexpr uint64_t ULONG_BIT_LEN = 64;
 constexpr int64_t R_LOOP_FACTOR = 64;
+constexpr int64_t MIN_OWN_CORES_FINE_GRAIN = 6;
+constexpr int64_t WIDE_C_MIN_CHANNEL_VECTORS = 4;
+constexpr int64_t WIDE_C_MIN_R_LOOPS = 2;
+constexpr int64_t WIDE_C_TILE_VECTOR_COUNT = 2;
 // R轴足够长(>LONG_R_FACTOR*coreNum)时即便切A的备选模板能填满核，切R仍更优。
 // 16 来自Ascend950实测标定:R更短时切A那路的固定开销摊薄后两者基本持平，更长时切R稳定胜出。
 constexpr int64_t LONG_R_FACTOR = 16;
@@ -37,6 +47,10 @@ constexpr uint64_t BNG_V3_RA_SPLIT_R_TILING_KEY = 50000000;
 // fused子变体:stage0载入的dy/x在stage2复用，省第二遍GM重读。次高位区分(对齐RAR家族31/32惯例)。
 constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY = 51000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY = 52000000;
+constexpr uint64_t BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY = 53000000;
+constexpr int64_t RC_PACKED_MAX_CHANNELS = 32;
+constexpr int64_t RC_PACKED_VECTOR_ELEMENTS = 64;
+constexpr int64_t RC_PACKED_MIN_GROUPS_PER_CORE = 4;
 constexpr size_t BNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
 constexpr int64_t CONST_ONE = 1;
 // fused kernel InitBuffer 的 input queue 深度(与 kernel 内 BUFFER_NUM / C128_FUSED_INPUT_BUFFER 一致):
@@ -49,8 +63,28 @@ constexpr int64_t A_LOOP_TIMES_PAIR = 2;        // fused-pair:A 轴两次循环(
 constexpr uint64_t PAIRED_BUFFER_NUM = 2;       // 成对张量各占一份缓冲(dy/x、dbeta/dgamma、mean/rstd 段)
 constexpr uint64_t MERGED_ADIM_QUEUE_NUM = 5; // fused aDim 队列合计:meanInQue(×2)+gammaInQue(×1)+dbetaWsOutQue(×2)
 
+namespace {
+// Packing must amortize its wrapper work without stealing the normal fused
+// single-tile path. The comparison uses the normal per-core R partition.
+bool CanUsePackedRASplitR(int64_t rows, int64_t channels, uint32_t cores, ge::DataType dtype)
+{
+    if (rows <= 0 || channels < 1 || channels > RC_PACKED_MAX_CHANNELS || cores == 0) {
+        return false;
+    }
+    constexpr int64_t fp32MinRTiles = 4;
+    constexpr int64_t halfMinRTiles = 2;
+    int64_t normalRows = std::max(R_LOOP_FACTOR, Ops::Base::CeilDiv(rows, static_cast<int64_t>(cores)));
+    int64_t minTiles = dtype == ge::DT_FLOAT ? fp32MinRTiles : halfMinRTiles;
+    return normalRows > minTiles * R_LOOP_FACTOR;
+}
+} // namespace
+
 int64_t BatchNormGradV3TilingRASplitR::CalcBlockFactor() const
 {
+    if (packed_) {
+        return std::max(RC_PACKED_MIN_GROUPS_PER_CORE * rowsPerGroup_,
+                        Ops::Base::CeilAlign(Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum)), rowsPerGroup_));
+    }
     return std::max(R_LOOP_FACTOR, Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum)));
 }
 
@@ -58,57 +92,100 @@ int64_t BatchNormGradV3TilingRASplitR::CalcUsedCoreNum() const { return Ops::Bas
 
 bool BatchNormGradV3TilingRASplitR::IsCapable()
 {
-    if (r0Dim != 1 || r1Dim < R_LOOP_FACTOR || r1Dim < aDim) {
+    if (r0Dim != 1 || r1Dim < R_LOOP_FACTOR || aDim <= 0 || coreNum == 0 || blockSize == 0 || vlFp32 == 0) {
         return false;
     }
-    // 估一下:若本切R模板不接管,会按调度优先级接手同一 shape 的另一路模板(RA_RECOMPUTE / RA_ALL_LOAD)
-    // 能用多少核 —— 它们只沿 A(通道)轴切核。下面用与它们相同的公式算出其可用核数 rivalCores,
-    // 再与切R自己能用的核数比较,据此决定该不该把这个 shape 调度到切R模板。
-    int64_t dtypeSize = (dyDtype == ge::DataType::DT_FLOAT) ? static_cast<int64_t>(FLOAT_BYTE_SIZE) :
-                                                              static_cast<int64_t>(sizeof(uint16_t));
-    // aFactor恒>=blockSize/dtypeSize>=1，无需再判零
+    int64_t packedGroups = 0;
+    if (CanUsePackedRAFullLoad(packedGroups) || PreferVectorRAFullLoad()) {
+        return false;
+    }
+    if (CanUsePackedRASplitR(r1Dim, aDim, coreNum, dyDtype)) {
+        return true;
+    }
+
+    int64_t dtypeSize = ge::GetSizeByDataType(dyDtype);
     int64_t aFactor = std::max(Ops::Base::CeilDiv(aDim, static_cast<int64_t>(coreNum)),
                                static_cast<int64_t>(blockSize) / dtypeSize);
     int64_t rivalCores = Ops::Base::CeilDiv(aDim, aFactor);
-    // 【重要】必须同时比自己能用几个核:blockFactor 有 R_LOOP_FACTOR 下限,r1Dim < R_LOOP_FACTOR*coreNum 时
-    // 切R自己也填不满核。只判"切A那路填不满(rivalCores<coreNum)"会把 ownCores < rivalCores 的存量 shape
-    // 抢过来反而更慢(如 NCHW(256,256,1,1):切A 32 核、切R 仅 4 核)。
     int64_t ownCores = CalcUsedCoreNum();
-    // 自己比切A那路能用更多核 且 rivalCores 至少 2 → 调度到切R模板; 或 R足够长(只切A不切R必慢)。
-    // rivalCores>=2 这条是上板标定加的:rivalCores 仅 1 时是单核全载,小/中 R 下它反而更快
-    // (切R 的 workspace 往返 + 2×SyncAll 固定开销吃光多核收益;实测 C=1/C=8 小 R +15~52% 回退),
-    // 此时只靠第二分支(R 足够长)接管,不在第一分支抢。
-    if ((rivalCores >= MIN_RIVAL_CORES && rivalCores < static_cast<int64_t>(coreNum) && ownCores > rivalCores) ||
-        r1Dim > LONG_R_FACTOR * static_cast<int64_t>(coreNum)) {
-        return true;
+    int64_t inputVectorElements = static_cast<int64_t>(Ops::Base::GetVRegSize(context_)) / dtypeSize;
+    bool narrowRows = aFactor < inputVectorElements;
+    if (r1Dim >= aDim) {
+        // Preserve the existing core-utilization and long-R selections.
+        if ((rivalCores >= MIN_RIVAL_CORES && rivalCores < static_cast<int64_t>(coreNum) && ownCores > rivalCores) ||
+            r1Dim > LONG_R_FACTOR * static_cast<int64_t>(coreNum)) {
+            return true;
+        }
+        return narrowRows && ownCores >= MIN_OWN_CORES_FINE_GRAIN;
     }
-    return false;
+
+    // R<C can still benefit from wider copies. Keep resident FullLoad blocks:
+    // their one-pass reuse beats the cross-core stages on short reductions.
+    constexpr int64_t minCoreOccupancyDivisor = 4;
+    constexpr int64_t alignedHalfMinRDivisor = 4;
+    constexpr int64_t defaultMinRDivisor = 2;
+    if (!narrowRows || ownCores < MIN_OWN_CORES_FINE_GRAIN ||
+        ownCores < Ops::Base::CeilDiv(static_cast<int64_t>(coreNum), minCoreOccupancyDivisor)) {
+        return false;
+    }
+    // Aligned half-precision rows retain more of the wider-copy benefit.
+    bool alignedHalfRow = dtypeSize == static_cast<int64_t>(sizeof(uint16_t)) &&
+                          blockSize >= static_cast<uint64_t>(dtypeSize) &&
+                          static_cast<uint64_t>(aDim) % (blockSize / dtypeSize) == 0;
+    int64_t minR = Ops::Base::CeilDiv(aDim, alignedHalfRow ? alignedHalfMinRDivisor : defaultMinRDivisor);
+    if (r1Dim < minR) {
+        return false;
+    }
+    int64_t rivalBlockFactor = Ops::Base::CeilDiv(aDim, rivalCores);
+    return CalcRAFullLoadLoopFactor(rivalBlockFactor) < rivalBlockFactor;
 }
 
 ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
 {
     dyTypeSize_ = ge::GetSizeByDataType(dyDtype);
+    // Select the existing internal layout after Split-R admission succeeds.
+    packed_ = CanUsePackedRASplitR(r1Dim, aDim, coreNum, dyDtype);
+    constexpr int PACKED_GROUP_GROWTH_FACTOR = 2;
+    rowsPerGroup_ = 1;
+    if (packed_) {
+        while (rowsPerGroup_ * PACKED_GROUP_GROWTH_FACTOR * aDim <= RC_PACKED_VECTOR_ELEMENTS) {
+            rowsPerGroup_ *= PACKED_GROUP_GROWTH_FACTOR;
+        }
+    }
     blockFactor_ = CalcBlockFactor();
     usedCoreNum_ = CalcUsedCoreNum();
     tailBlockFactor_ = (r1Dim % blockFactor_ == 0) ? blockFactor_ : r1Dim % blockFactor_;
-    aFactor_ = std::min(Ops::Base::GetVRegSize(context_) / dyTypeSize_, aDim);
+    int64_t vectorChannels = Ops::Base::GetVRegSize(context_) / dyTypeSize_;
+    aFactor_ = std::min(vectorChannels, aDim);
+    // Wider copies amortize unaligned channel strides; keep the original tile
+    // for aligned strides, where the paired measurements show no stable gain.
+    if (!packed_ && dyTypeSize_ == FLOAT_BYTE_SIZE && aDim % static_cast<int64_t>(blockSize / dyTypeSize_) != 0 &&
+        aDim > WIDE_C_MIN_CHANNEL_VECTORS * vectorChannels && blockFactor_ >= WIDE_C_MIN_R_LOOPS * R_LOOP_FACTOR) {
+        aFactor_ = std::min(WIDE_C_TILE_VECTOR_COUNT * vectorChannels, aDim);
+    }
     aFactorAlign_ = Ops::Base::CeilAlign(aFactor_, static_cast<int64_t>(blockSize / dyTypeSize_));
     aLoopTimes_ = Ops::Base::CeilDiv(aDim, aFactorAlign_);
     aFactorTail_ = (aDim % aFactorAlign_ == 0) ? aFactorAlign_ : aDim % aFactorAlign_;
 
+    if (packed_) {
+        aFactor_ = aDim;
+        aFactorAlign_ = RC_PACKED_VECTOR_ELEMENTS;
+        aLoopTimes_ = 1;
+        aFactorTail_ = aDim;
+    }
+
     OP_TILING_CHECK(ge::GRAPH_SUCCESS != Stage0Stage1UbTiling(),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed Stage0Stage1UbTiling."),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "failed Stage0Stage1UbTiling."),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(ge::GRAPH_SUCCESS != Stage2UbTiling(),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed Stage2UbTiling."),
-                    return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "failed Stage2UbTiling."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus BatchNormGradV3TilingRASplitR::Stage0Stage1UbTiling()
 {
     // 一次计算一个tiling块
-    rLoopFactor_ = std::min(R_LOOP_FACTOR, blockFactor_);
+    rLoopFactor_ = std::min(R_LOOP_FACTOR * rowsPerGroup_, blockFactor_);
     binaryBlockCnt_ = Ops::Base::CeilDiv(blockFactor_, rLoopFactor_);
     binaryFoldPoint_ = (binaryBlockCnt_ <= 1) ? 1 : 1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(binaryBlockCnt_ - 1));
     cacheBuffCnt_ = ULONG_BIT_LEN - __builtin_clzl(binaryBlockCnt_);
@@ -119,18 +196,21 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage0Stage1UbTiling()
     lastCoreLoopTail_ = (tailBlockFactor_ % rLoopFactor_) == 0 ? rLoopFactor_ : tailBlockFactor_ % rLoopFactor_;
 
     // 校验UB是否越界
-    uint64_t rElemUbSize = Ops::Base::CeilAlign(
-        aFactorAlign_ * rLoopFactor_ * STAGE0_R_ELEM_NUM * dyTypeSize_ * DOUBLE_BUFF, blockSize / dyTypeSize_);
+    // Two double-buffered input queues plus two single-buffered fp32 temporaries.
+    uint64_t rElemUbSize = Ops::Base::CeilDiv(rLoopFactor_, rowsPerGroup_) * aFactorAlign_ *
+                           (4 * dyTypeSize_ + 2 * FLOAT_BYTE_SIZE);
     // kernel Stage0InitBuffer 开了 dbetaCacheBuffer_ + dgammaCacheBuffer_ 两份,此处按 2 份计
     uint64_t cacheBuffSize = PAIRED_BUFFER_NUM * Ops::Base::CeilAlign(cacheBuffCnt_ * aFactorAlign_ * FLOAT_BYTE_SIZE,
                                                                       blockSize / FLOAT_BYTE_SIZE);
     uint64_t aElemUbSize = Ops::Base::CeilAlign(aFactorAlign_ * STAGE0_A_ELEM_NUM * DOUBLE_BUFF * FLOAT_BYTE_SIZE,
                                                 blockSize / FLOAT_BYTE_SIZE);
     uint64_t oneStepUbSize = rElemUbSize + cacheBuffSize + aElemUbSize;
-    OP_TILING_CHECK(ubSize < oneStepUbSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "ubSize %ld less than oneStepUbSize: %ld.",
-                                                    ubSize, oneStepUbSize),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ubSize < oneStepUbSize,
+        ReportTilingStageError(context_->GetNodeName(), "Stage0Stage1UbTiling: ubSize " + std::to_string(ubSize) +
+                                                            " bytes is less than oneStepUbSize " +
+                                                            std::to_string(oneStepUbSize) + " bytes"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -140,11 +220,14 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
                                                 blockSize / FLOAT_BYTE_SIZE);
     uint64_t rElemUbSize = Ops::Base::CeilAlign(aFactorAlign_ * STAGE2_R_ELEM_NUM * dyTypeSize_ * DOUBLE_BUFF,
                                                 blockSize / dyTypeSize_);
-    OP_TILING_CHECK(ubSize < aElemUbSize + rElemUbSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "ubSize %ld less than oneTileUbSize: %ld.",
-                                                    ubSize, aElemUbSize + rElemUbSize),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ubSize < aElemUbSize + rElemUbSize,
+        ReportTilingStageError(context_->GetNodeName(), "Stage2UbTiling: ubSize " + std::to_string(ubSize) +
+                                                            " bytes is less than oneTileUbSize " +
+                                                            std::to_string(aElemUbSize + rElemUbSize) + " bytes"),
+        return ge::GRAPH_FAILED);
     int64_t dxLoopFactor = Ops::Base::FloorDiv(ubSize - aElemUbSize, rElemUbSize);
+    dxLoopFactor *= rowsPerGroup_;
     dxLoopFactor_ = std::min(blockFactor_, dxLoopFactor);
     dxLoopTimes_ = Ops::Base::CeilDiv(blockFactor_, dxLoopFactor_),
     dxLoopTail_ = (blockFactor_ % dxLoopFactor_ == 0) ? dxLoopFactor_ : blockFactor_ % dxLoopFactor_;
@@ -157,6 +240,9 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
 
 uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
 {
+    if (packed_) {
+        return BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY;
+    }
     // fused快速路径触发条件(各核行数一致 binaryBlockCnt==2)：
     //  - single(aLoopTimes==1, C≤aFactor): dtype无关,fp32/fp16/bf16均可(只驻留1个tile,UB~224KB放得下)；
     //  - pair(aLoopTimes==2): 仅fp32。fp16/bf16的aFactor=128→aFactorAlign=128使所有buffer翻倍,
@@ -187,6 +273,7 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
                                  alignBlk(aDimSize) + // meanInQue_(×2) + gammaInQue_(×1) + dbetaWsOutQue_(×2)
                              PAIRED_BUFFER_NUM *
                                  alignBlk(aDimSize * cacheBuffCnt_) + // dbetaCacheBuffer_ + dgammaCacheBuffer_
+                             alignBlk(aDimSize) +                     // rstdInQue_(跨核归约终点 rstd 加载)
                              alignBlk(stage1InSize) + // dbetaWsInQue_(dbeta+dgamma,0 号核全核归约)
                              PAIRED_BUFFER_NUM * alignBlk(aDimSize) + // dbetaOutQue_(dbeta+dgamma 输出,0 号核)
                              alignBlk(static_cast<uint64_t>(blockFactor_) * aFactorAlign_ * dyTypeSize_); // dxOutQue_
@@ -210,7 +297,11 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::GetWorkspaceSize()
     workspaceSize_ = BNG_WORKSPACE_RESERVED + usedCoreNum_ * aDim * FLOAT_BYTE_SIZE * WORKSPACE_NUM;
     OP_LOGI(context_->GetNodeName(), "Workspace size: %ld", workspaceSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    OP_CHECK_IF(workspaces == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "PostTiling: GetWorkspaceSizes(1) returned null; required output-slot count is "
+                                       "1. Check the TilingContext construction, not the user device allocation"),
+                return ge::GRAPH_FAILED);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
@@ -265,6 +356,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::PostTiling()
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(CONST_ONE);
+    tilingData_.set_outputMask(outputMask_);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     PrintTilingData();

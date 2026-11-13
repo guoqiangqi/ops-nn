@@ -1,7 +1,5 @@
 # aclnnRepeatInterleaveGrad
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/repeat_interleave_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -80,7 +78,7 @@
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度（shape）</th>
-      <th>非连续张量Tensor</th>
+      <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
     <tr>

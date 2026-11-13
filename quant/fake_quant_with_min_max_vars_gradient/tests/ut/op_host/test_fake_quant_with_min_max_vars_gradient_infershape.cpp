@@ -16,7 +16,8 @@
  *
  * Schema (aligned to spec.yaml and op_host def.cpp):
  *   Inputs  (4): gradients(float32,ND), x(float32,ND), min(float32,shape(1,)), max(float32,shape(1,))
- *   Outputs (3): backprops_wrt_x(float32,ND), backprop_wrt_min(float32,shape(1,)), backprop_wrt_max(float32,shape(1,))
+ *   Outputs (3): backprops_wrt_x(float32,ND), backprops_wrt_min(float32,shape(1,)),
+ *                backprops_wrt_max(float32,shape(1,))
  *   Attrs   (2): num_bits(int,[2,16],default=8), narrow_range(bool,default=false)
  *
  * Test coverage:
@@ -127,11 +128,11 @@ TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_case_0_3d)
     EXPECT_EQ(outYDims[1], 3);
     EXPECT_EQ(outYDims[2], 4);
 
-    // backprop_wrt_min shape = (1,)
+    // backprops_wrt_min shape = (1,)
     ASSERT_EQ(outMinDims.size(), 1u);
     EXPECT_EQ(outMinDims[0], 1);
 
-    // backprop_wrt_max shape = (1,)
+    // backprops_wrt_max shape = (1,)
     ASSERT_EQ(outMaxDims.size(), 1u);
     EXPECT_EQ(outMaxDims[0], 1);
 }
@@ -500,6 +501,126 @@ TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_fail_5_max_rank)
     std::vector<int64_t> outYDims, outMinDims, outMaxDims;
 
     EXPECT_EQ(RunInferShape(gradShape, xShape, minShape, maxShape, outYDims, outMinDims, outMaxDims), ge::GRAPH_FAILED);
+}
+
+// ============================================================
+// InferShape: dynamic shape descriptor cases (unknown dim -1 / unknown rank -2)
+// ============================================================
+
+// dyn_0: min/max declared with unknown dim (-1,) — exempted, deferred to runtime
+TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_dyn_0_min_max_unknown_dim)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FakeQuantWithMinMaxVarsGradient"), nullptr);
+
+    gert::StorageShape gradShape = {{4, 256}, {4, 256}};
+    gert::StorageShape xShape = {{4, 256}, {4, 256}};
+    gert::StorageShape minShape = {{-1}, {-1}};
+    gert::StorageShape maxShape = {{-1}, {-1}};
+    std::vector<int64_t> outYDims, outMinDims, outMaxDims;
+
+    ASSERT_EQ(RunInferShape(gradShape, xShape, minShape, maxShape, outYDims, outMinDims, outMaxDims),
+              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(outYDims.size(), 2u);
+    EXPECT_EQ(outYDims[0], 4);
+    EXPECT_EQ(outYDims[1], 256);
+    ASSERT_EQ(outMinDims.size(), 1u);
+    EXPECT_EQ(outMinDims[0], -1);
+    ASSERT_EQ(outMaxDims.size(), 1u);
+    EXPECT_EQ(outMaxDims[0], -1);
+}
+
+// dyn_1: min/max declared with unknown rank (-2,) — exempted, deferred to runtime
+TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_dyn_1_min_max_unknown_rank)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FakeQuantWithMinMaxVarsGradient"), nullptr);
+
+    gert::StorageShape gradShape = {{4, 256}, {4, 256}};
+    gert::StorageShape xShape = {{4, 256}, {4, 256}};
+    gert::StorageShape minShape = {{-2}, {-2}};
+    gert::StorageShape maxShape = {{-2}, {-2}};
+    std::vector<int64_t> outYDims, outMinDims, outMaxDims;
+
+    ASSERT_EQ(RunInferShape(gradShape, xShape, minShape, maxShape, outYDims, outMinDims, outMaxDims),
+              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(outYDims.size(), 2u);
+    ASSERT_EQ(outMinDims.size(), 1u);
+    EXPECT_EQ(outMinDims[0], -2);
+    ASSERT_EQ(outMaxDims.size(), 1u);
+    EXPECT_EQ(outMaxDims[0], -2);
+}
+
+// dyn_2: gradients carries unknown dim, x concrete — per-dim comparison exempted, y propagates x
+TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_dyn_2_grad_unknown_dim)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FakeQuantWithMinMaxVarsGradient"), nullptr);
+
+    gert::StorageShape gradShape = {{-1, 256}, {-1, 256}};
+    gert::StorageShape xShape = {{4, 256}, {4, 256}};
+    gert::StorageShape minShape = {{1}, {1}};
+    gert::StorageShape maxShape = {{1}, {1}};
+    std::vector<int64_t> outYDims, outMinDims, outMaxDims;
+
+    ASSERT_EQ(RunInferShape(gradShape, xShape, minShape, maxShape, outYDims, outMinDims, outMaxDims),
+              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(outYDims.size(), 2u);
+    EXPECT_EQ(outYDims[0], 4);
+    EXPECT_EQ(outYDims[1], 256);
+}
+
+// dyn_3: x declared with unknown rank (-2,) — equality check skipped, y propagates (-2,)
+TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_dyn_3_x_unknown_rank)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FakeQuantWithMinMaxVarsGradient"), nullptr);
+
+    gert::StorageShape gradShape = {{-2}, {-2}};
+    gert::StorageShape xShape = {{-2}, {-2}};
+    gert::StorageShape minShape = {{1}, {1}};
+    gert::StorageShape maxShape = {{1}, {1}};
+    std::vector<int64_t> outYDims, outMinDims, outMaxDims;
+
+    ASSERT_EQ(RunInferShape(gradShape, xShape, minShape, maxShape, outYDims, outMinDims, outMaxDims),
+              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(outYDims.size(), 1u);
+    EXPECT_EQ(outYDims[0], -2);
+    ASSERT_EQ(outMinDims.size(), 1u);
+    EXPECT_EQ(outMinDims[0], 1);
+    ASSERT_EQ(outMaxDims.size(), 1u);
+    EXPECT_EQ(outMaxDims[0], 1);
+}
+
+// dyn_4 (guard): unknown dim on gradients does not exempt a concrete mismatch on another dim
+TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_dyn_4_guard_concrete_mismatch)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FakeQuantWithMinMaxVarsGradient"), nullptr);
+
+    gert::StorageShape gradShape = {{-1, 4}, {-1, 4}};
+    gert::StorageShape xShape = {{4, 256}, {4, 256}};
+    gert::StorageShape minShape = {{1}, {1}};
+    gert::StorageShape maxShape = {{1}, {1}};
+    std::vector<int64_t> outYDims, outMinDims, outMaxDims;
+
+    EXPECT_EQ(RunInferShape(gradShape, xShape, minShape, maxShape, outYDims, outMinDims, outMaxDims), ge::GRAPH_FAILED);
+}
+
+// scalar_0: min/max fed as rank-0 scalars (TF-native graphs) — accepted, outputs follow
+// the input shape (scalar in -> scalar out), aligned with the canndev baseline
+TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_scalar_min_max)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FakeQuantWithMinMaxVarsGradient"), nullptr);
+
+    gert::StorageShape gradShape = {{4, 256}, {4, 256}};
+    gert::StorageShape xShape = {{4, 256}, {4, 256}};
+    gert::StorageShape minShape = {{}, {}};
+    gert::StorageShape maxShape = {{}, {}};
+    std::vector<int64_t> outYDims, outMinDims, outMaxDims;
+
+    ASSERT_EQ(RunInferShape(gradShape, xShape, minShape, maxShape, outYDims, outMinDims, outMaxDims),
+              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(outYDims.size(), 2u);
+    EXPECT_EQ(outYDims[0], 4);
+    EXPECT_EQ(outYDims[1], 256);
+    ASSERT_EQ(outMinDims.size(), 0u);
+    ASSERT_EQ(outMaxDims.size(), 0u);
 }
 
 // ============================================================

@@ -1,7 +1,5 @@
 # aclnnGroupNormBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/group_norm_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -147,7 +145,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示每个channel的缩放系数，对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>元素数量需与`C`相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>可选输入：允许传空指针，为空时按γ=1代入计算。</li><li>数据类型与`mean`相同。</li><li>元素数量需与`C`相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -404,7 +402,7 @@ aclnnStatus aclnnGroupNormBackward(
 - 确定性计算：
 
   <!-- npu="A3,910b,910" id10 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnGroupNormBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnGroupNormBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id10 -->
   <!-- npu="950" id11 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnGroupNormBackward默认确定性实现。

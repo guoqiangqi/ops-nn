@@ -63,10 +63,9 @@ void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExec
         OP_LOGW("IndexCheck received null input, skip.");
         return;
     }
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
-        !Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGD("IndexCheck only support ASCEND910B, ASCEND910_93 and ASCEND950, skip.");
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch != NpuArch::DAV_2201 && !Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        OP_LOGD("IndexCheck is not supported on current platform, skip.");
         return;
     }
 
@@ -103,7 +102,9 @@ void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExec
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(IndexCheck, OP_INPUT(bounds, indices));
 
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexCheckAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "IndexCheckAiCore ADD_TO_LAUNCHER_LIST_AICORE failed. ret: %d.", ret),
+             return);
 }
 
 } // namespace l0op
