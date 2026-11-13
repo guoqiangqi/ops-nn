@@ -1476,6 +1476,42 @@ class TorchNpuQuantMatmulTestSpec:
 
 
 # ============================================================================
+# V5 entry (delegates to the v4 golden; loaded lazily to break the v3<->v4 import cycle)
+# ============================================================================
+
+
+class AclnnQuantMatmulV5TestSpec:
+    _impl = None
+
+    @classmethod
+    def _load(cls):
+        if cls._impl is None:
+            import importlib.util
+
+            path = os.path.normpath(
+                os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)),
+                    "../../../quant_batch_matmul_v4/tests/assets/qbmmv4_aclnn_golden.py",
+                )
+            )
+            spec = importlib.util.spec_from_file_location(
+                "qbmmv4_aclnn_golden_for_v3", path
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            cls._impl = module.AclnnQuantMatmulV5TestSpec
+        return cls._impl
+
+    @staticmethod
+    def golden(*args, **kwargs):
+        return AclnnQuantMatmulV5TestSpec._load().golden(*args, **kwargs)
+
+    @staticmethod
+    def customize_inputs(*args, **kwargs):
+        return AclnnQuantMatmulV5TestSpec._load().customize_inputs(*args, **kwargs)
+
+
+# ============================================================================
 # TTK spec registry
 # ============================================================================
 
@@ -1484,6 +1520,7 @@ __spec__ = {
     "quant_batch_matmul_v3": "QuantBatchMatmulV3TestSpec",
     "aclnnQuantMatmulV3": "AclnnQuantMatmulV3TestSpec",
     "aclnnQuantMatmulV4": "AclnnQuantMatmulV4TestSpec",
+    "aclnnQuantMatmulV5": "AclnnQuantMatmulV5TestSpec",
     "aclnnQuantMatmulWeightNz": "AclnnQuantMatmulWeightNzTestSpec",
     "torch_npu.npu_quant_matmul": "TorchNpuQuantMatmulTestSpec",
 }
