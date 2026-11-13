@@ -105,7 +105,7 @@ aclnnStatus aclnnForeachAddScalarV2(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示加法运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>Tensor个数大于等于入参`x`的Tensor个数，多出的Tensor不会被写入计算结果。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32、INT16、INT8、UINT8</td>
       <td>ND</td>
       <td>0-8</td>
@@ -196,7 +196,7 @@ aclnnStatus aclnnForeachAddScalarV2(
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>
     <tr>
-      <td>x与out的tensorList长度（包含的Tensor个数）不一致。</td>
+      <td>out的Tensor个数小于入参`x`的Tensor个数。</td>
     </tr>
   </tbody></table>
 
@@ -245,6 +245,7 @@ aclnnStatus aclnnForeachAddScalarV2(
 
 ## 约束说明
 
+- `out`的Tensor个数大于等于入参`x`的Tensor个数，多出的Tensor不会被写入计算结果。
 - 确定性计算：
   - aclnnForeachAddScalarV2默认确定性实现。
 

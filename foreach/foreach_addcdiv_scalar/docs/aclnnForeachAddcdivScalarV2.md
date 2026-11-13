@@ -128,7 +128,7 @@ aclnnStatus aclnnForeachAddcdivScalarV2(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示混合运算的输出张量列表。对应公式中的`y`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>Tensor个数大于等于入参`x1`的Tensor个数，多出的Tensor不会被写入计算结果。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -182,8 +182,8 @@ aclnnStatus aclnnForeachAddcdivScalarV2(
       <td>传入的x1、x2、x3、scalar、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>x1、x2、x3、scalar和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -203,6 +203,9 @@ aclnnStatus aclnnForeachAddcdivScalarV2(
     </tr>
     <tr>
       <td>x1、x2、x3、out的数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>out的Tensor个数小于入参`x1`的Tensor个数。</td>
     </tr>
   </tbody></table>
 
@@ -251,7 +254,7 @@ aclnnStatus aclnnForeachAddcdivScalarV2(
 
 ## 约束说明
 
-- `x1`、`x2`、`x3`、`out`的Tensor列表长度必须一致，单个Tensor列表中Tensor的数量不超过256个。
+- `x1`、`x2`、`x3`的Tensor列表长度必须一致；`out`的Tensor个数大于等于入参`x1`的Tensor个数，多出的Tensor不会被写入计算结果。单个Tensor列表中Tensor的数量不超过256个。
 - 确定性计算：
   - aclnnForeachAddcdivScalarV2默认确定性实现。
 

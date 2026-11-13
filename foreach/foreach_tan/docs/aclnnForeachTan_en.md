@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachTan(
       <td>x (aclTensorList*)</td>
       <td>Input</td>
       <td>Indicates the list of input tensors for the tangent operation, corresponding to `x` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The data types of all tensors in this parameter must be the same.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The number of tensors in the list is in [0, 256]; an empty list returns success without computation.</li><li>The data types of all tensors in this parameter must be the same.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -151,21 +151,18 @@ aclnnStatus aclnnForeachTan(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type of x or out is not supported.</td>
     </tr>
+    <tr><td>The data types of x and out are inconsistent.</td></tr>
+    <tr><td>The data types of the tensors in x or out are inconsistent.</td></tr>
+    <tr><td>The dimension of a tensor in x or out exceeds 8.</td></tr>
+    <tr><td>The shapes of x and out do not meet the constraints.</td></tr>
     <tr>
-      <td>The data types of x and out are inconsistent.</td></tr>
-    <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
-      <td>The shapes of x and out do not meet the constraints.</td>
-    </tr>
-    <tr>
-      <td>The data types of tensors in x or out are inconsistent.</td></tr>
-    <tr>
-      <td>The dimension of a tensor in x or out exceeds 8.</td>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>The number of tensors in a single tensor list of x or out exceeds 256.</td>
     </tr>
   </tbody></table>
 
@@ -214,6 +211,7 @@ aclnnStatus aclnnForeachTan(
 
 ## Constraints
 
+- The number of tensors in a single list of x or out must not exceed 256.
 - When the input value range is within [-65504, 65504], the functional precision requirement is met. Precision cannot be guaranteed beyond this range.
 - Deterministic computation:
   - aclnnForeachTan defaults to a deterministic implementation.

@@ -146,11 +146,10 @@ static inline bool CheckScalar(const aclTensor* scalar)
 static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
                               const aclTensorList* out)
 {
-    if (x1->Size() != x2->Size() || x1->Size() != x3->Size() || x1->Size() != out->Size()) {
+    if (x1->Size() != x2->Size() || x1->Size() != x3->Size()) {
         const bool x2Mismatch = x1->Size() != x2->Size();
-        const bool x3Mismatch = x1->Size() != x3->Size();
-        const char* parameter = x2Mismatch ? "x2" : (x3Mismatch ? "x3" : "out");
-        const auto actualSize = x2Mismatch ? x2->Size() : (x3Mismatch ? x3->Size() : out->Size());
+        const char* parameter = x2Mismatch ? "x2" : "x3";
+        const auto actualSize = x2Mismatch ? x2->Size() : x3->Size();
         const std::string reason = (("Tensor lists must have the same number of tensors; x2=" +
                                      std::to_string(x2->Size()) + ", x1=" + std::to_string(x1->Size()) + ", x3=" +
                                      std::to_string(x3->Size()) + ", out=" + std::to_string(out->Size()) + "."));
@@ -159,6 +158,18 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
                                   (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
                                   (std::vector<const char*>{std::string(parameter).c_str(), "aclnnForeachAddcdivScalar",
                                                             (std::to_string(actualSize)).c_str(), reason.c_str()}));
+        return false;
+    }
+    // out 的 Tensor 个数需大于等于 x1 的 Tensor 个数，多出的 out 块不写入
+    if (out->Size() < x1->Size()) {
+        const std::string
+            reason = ("The out tensorlist must contain at least as many tensors as the x1 tensorlist, but got out=" +
+                      std::to_string(out->Size()) + " and x1=" + std::to_string(x1->Size()) + ".");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0038",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                                  (std::vector<const char*>{"out", "aclnnForeachAddcdivScalar",
+                                                            (std::to_string(out->Size())).c_str(), reason.c_str()}));
         return false;
     }
 
