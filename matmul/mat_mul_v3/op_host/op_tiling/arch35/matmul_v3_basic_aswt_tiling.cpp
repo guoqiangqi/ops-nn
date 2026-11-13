@@ -372,7 +372,11 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
             // baseM/baseN计算完成后同步mL1/nL1，tiling下发时直接使用
             runInfo_.mL1 = std::min(ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16), runInfo_.baseM * runInfo_.stepM);
             runInfo_.nL1 = std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * runInfo_.stepN);
-            if (runInfo_.mL1 == BASIC_BLOCK_SIZE_256) {
+            // K门控：K整除kL1时L1驻留满载收益能覆盖MTE1翻倍开销；K≥1024时尾块占比小可忽略。
+            // 小尾块(K%kL1≤64且K<1024)时l0cdb净劣化10-16%（实测4096x4096: K=288 +11%, K=320 +16%）
+            const uint64_t kL1 = runInfo_.baseK * std::min(runInfo_.stepKa, 4UL);
+            const bool isKL1Aligned = (args_.kValue % kL1 == 0UL) || (args_.kValue >= 1024UL);
+            if (runInfo_.mL1 == BASIC_BLOCK_SIZE_256 && isKL1Aligned) {
                 // mL1为256时baseM减半，L1内仍驻留256行A矩阵，同时开启L0C双缓冲
                 runInfo_.baseM = runInfo_.mL1 / DB_SIZE;
             }
