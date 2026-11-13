@@ -115,6 +115,7 @@ void ExpectSetterFailure(uint32_t missingOutput)
     auto roisShape = MakeStorageShape({2, 5, 4});
     auto yShape = MakeStorageShape({8, 2, 3, 3});
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("PSROIPoolingV2")
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1}, {1})
                       .InputShapes({&xShape, &roisShape})

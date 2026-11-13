@@ -13,7 +13,6 @@
 #include <gtest/gtest.h>
 
 #include <limits>
-#include <string>
 #include <vector>
 
 #include "any_value.h"
@@ -160,6 +159,18 @@ TEST_F(PSROIPoolingV2Infershape, DynamicRoiCountRange)
     ExpectShapeRange({1, 5, 1}, {1, 5, -1}, ge::GRAPH_SUCCESS, {1, 2, 3, 3}, {-1, 2, 3, 3});
 }
 
+TEST_F(PSROIPoolingV2Infershape, UnknownDimensionLowerBounds)
+{
+    ExpectShapeRange({-1, 5, -1}, {-1, 5, -1}, ge::GRAPH_SUCCESS, {0, 2, 3, 3}, {-1, 2, 3, 3}, {-1, 18, -1, -1},
+                     {-1, 18, -1, -1});
+}
+
+TEST_F(PSROIPoolingV2Infershape, UnknownXBatchDoesNotConstrainRoisRange)
+{
+    ExpectShapeRange({2, 5, 1}, {4, 5, 3}, ge::GRAPH_SUCCESS, {2, 2, 3, 3}, {12, 2, 3, 3}, {-1, 18, 1, 1},
+                     {-1, 18, 1, 1});
+}
+
 TEST_F(PSROIPoolingV2Infershape, BoundedBatchAndRoiRange)
 {
     ExpectShapeRange({1, 5, 2}, {4, 5, 8}, ge::GRAPH_SUCCESS, {2, 2, 3, 3}, {32, 2, 3, 3}, {1, 18, 1, 1},
@@ -201,6 +212,13 @@ TEST_F(PSROIPoolingV2Infershape, RejectsInvalidRoiRange)
     ExpectShapeRange({1, 5}, {1, 5}, ge::GRAPH_FAILED);
     ExpectShapeRange({1, 6, 1}, {1, -1, 1}, ge::GRAPH_FAILED);
     ExpectShapeRange({1, 1, 1}, {1, 4, 1}, ge::GRAPH_FAILED);
+}
+
+TEST_F(PSROIPoolingV2Infershape, RejectsInvalidKnownXDimensions)
+{
+    ExpectShapeRange({1, 5, 1}, {1, 5, 1}, ge::GRAPH_FAILED, {}, {}, {1, 17, 8, 8}, {1, 17, 8, 8});
+    ExpectShapeRange({1, 5, 1}, {1, 5, 1}, ge::GRAPH_FAILED, {}, {}, {1, 18, 0, 8}, {1, 18, 0, 8});
+    ExpectShapeRange({1, 5, 1}, {1, 5, 1}, ge::GRAPH_FAILED, {}, {}, {1, 18, 8, 0}, {1, 18, 8, 0});
 }
 
 TEST_F(PSROIPoolingV2Infershape, UnknownRankRangePreservesA2LegacyBounds)
