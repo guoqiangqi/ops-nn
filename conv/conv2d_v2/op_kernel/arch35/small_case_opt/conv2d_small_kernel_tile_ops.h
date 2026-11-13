@@ -305,6 +305,73 @@ struct LoadBiasToBTTool {
     }
 };
 
+// ---------------------------------------------------- innerbatch fmap L1 load
+// Only the full-load base class routes innerbatch (M-mode), so the fold load
+// lives here instead of stretching the schemes' LoadFmapWindow interface: the
+// group's curIb maps load in ONE instruction — 1x1 merges the maps into ONE
+// big NZ matrix via the destination strides (the source stays ib separate
+// matrices: NCHW rows are contiguous only inside one channel plane, NHWC rows
+// are cin apart, so maps can never form one contiguous run); MULTI keeps
+// per-map matrices. The group channel offset is already folded into fmapGm's
+// base (setupFmapGmBatch); curCin is the group's channel step.
+template <typename BlockCtx, typename TilingData>
+struct LoadFmapIbTool {
+    __aicore__ inline void operator()(const BlockCtx& blockCtx, const TilingData& tiling,
+                                      const GlobalTensor<typename BlockCtx::FmapT>& fmapGm,
+                                      LocalTensor<typename BlockCtx::FmapT>& al1, uint32_t curHi,
+                                      uint32_t hiLoadOff, uint32_t curWi) const
+    {
+        const uint32_t ib = blockCtx.curIb;
+        const uint32_t rows = curHi * curWi;
+        const uint32_t curCin = blockCtx.groupCinStep;
+        if constexpr (BlockCtx::isNHWCin) {
+            Nd2NzParams copyParams;
+            // Source-side shape is identical for both scenarios: ib separate
+            // matrices, one per map (rows x curCin), maps cin*hin*win apart in GM.
+            copyParams.ndNum = ib;
+            copyParams.nValue = rows;
+            copyParams.dValue = curCin;
+            copyParams.srcDValue = static_cast<uint32_t>(tiling.cin);
+            copyParams.srcNdMatrixStride = static_cast<uint32_t>(tiling.cin) * tiling.hin * tiling.win;
+            copyParams.dstNzNStride = 1;
+            if constexpr (BlockCtx::isKernel1x1Ib()) {
+                // 1x1 merged destination: ONE big NZ matrix — the maps' rows pack
+                // contiguously inside each K0 block (C0 stride spans all maps).
+                copyParams.dstNzC0Stride = ib * rows;
+                copyParams.dstNzMatrixStride = rows * BlockCtx::GK0Fmap;
+            } else {
+                // MULTI destination: each map keeps its own NZ matrix (fmap-k0 sized).
+                copyParams.dstNzC0Stride = rows;
+                copyParams.dstNzMatrixStride = blockCtx.cinAlignedFmap * rows;
+            }
+            uint64_t gmOff = static_cast<uint64_t>(hiLoadOff) * curWi * tiling.cin;
+            DataCopy(al1, fmapGm[gmOff], copyParams);
+        } else {
+            Dn2NzParams copyParams;
+            // Source-side shape is identical for both scenarios: ib separate
+            // matrices, one per map (rows x curCin), maps cin*hin*win apart in GM.
+            copyParams.dnNum = ib;
+            copyParams.nValue = rows;
+            copyParams.dValue = curCin;
+            copyParams.srcDValue = static_cast<uint32_t>(tiling.hin * tiling.win);
+            copyParams.srcDnMatrixStride = static_cast<uint32_t>(tiling.cin) * tiling.hin * tiling.win;
+            copyParams.dstNzNStride = 1;
+            if constexpr (BlockCtx::isKernel1x1Ib()) {
+                // 1x1 merged destination: ONE big NZ matrix — the maps' rows pack
+                // contiguously inside each K0 block (C0 stride spans all maps).
+                copyParams.dstNzC0Stride = ib * rows;
+                copyParams.dstNzMatrixStride = rows * BlockCtx::GK0Fmap;
+            } else {
+                // MULTI destination: each map keeps its own NZ matrix (fmap-k0 sized).
+                copyParams.dstNzC0Stride = rows;
+                copyParams.dstNzMatrixStride = blockCtx.cinAlignedFmap * rows;
+            }
+            uint64_t gmOff = static_cast<uint64_t>(hiLoadOff) * curWi;
+            DataCopy(al1, fmapGm[gmOff], copyParams);
+        }
+    }
+};
+
 // ------------------------------------------------------------- Load3D setup
 // Block-level Load3D context (full-load keeps the whole block window in L1).
 // posM is the mode-specific block start position (M-mode: mIdxStart % wout;
@@ -317,10 +384,20 @@ struct SetupLoad3DBaseTool {
     {
         uint8_t padList[PAD_LIST_NUM] = {static_cast<uint8_t>(r.padLeft), static_cast<uint8_t>(r.padRight),
                                          static_cast<uint8_t>(r.padTop), static_cast<uint8_t>(PAD_BOTTOM_VALUE)};
-        Load3DSetFMatrixCal(r.curHi, r.orgWin, padList);
+        // Innerbatch 1x1: the curIb (tail-group aware) maps of the group merge
+        // into ONE big FMatrix/image — FMatrix rows and the Load3D M extension
+        // span all maps. MULTI: per-map windows, the map loop lives in the Mmad.
+        if constexpr (BlockCtx::isInnerBatch() && BlockCtx::isKernel1x1Ib()) {
+            Load3DSetFMatrixCal(r.curHi * blockCtx.curIb, r.orgWin, padList);
+        } else {
+            Load3DSetFMatrixCal(r.curHi, r.orgWin, padList);
+        }
         Load3DSetPaddingCal(tiling.offsetx);
 
         Load3DCtx c;
+        // Innerbatch uses the FMAP k0 aligned cin (A16W8 parity: the L1 fmap NZ
+        // matrix k extent aligns to C0/sizeof(FmapT), not the weight k0).
+        uint32_t cinForL3d = BlockCtx::isInnerBatch() ? blockCtx.cinAlignedFmap : blockCtx.cinAligned;
         c.xtBase = ((static_cast<uint64_t>(tiling.strideW) & MASK_6) << 0) |
                    ((static_cast<uint64_t>(tiling.kw) & MASK_8) << KERNELW_OFFSET) |
                    ((static_cast<uint64_t>(tiling.kh) & MASK_8) << KERNELH_OFFSET) |
@@ -329,9 +406,16 @@ struct SetupLoad3DBaseTool {
                    ((static_cast<uint64_t>(tiling.kh) & NINTH_BIT_MASK) << KERNELH_HIGHEST_BIT_OFFSET) |
                    ((static_cast<uint64_t>(tiling.dilationW) & MASK_8) << DILATIONW_OFFSET) |
                    ((static_cast<uint64_t>(tiling.dilationH) & MASK_8) << DILATIONH_OFFSET) |
-                   ((static_cast<uint64_t>(blockCtx.cinAligned) & MASK_16) << CIN_OFFSET);
-        c.xmTmp = ((static_cast<uint64_t>(AlignB(blockCtx.actualM, GM0)) & MASK_16) << MSTEP_OFFSET) |
-                  ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+                   ((static_cast<uint64_t>(cinForL3d) & MASK_16) << CIN_OFFSET);
+        if constexpr (BlockCtx::isInnerBatch() && BlockCtx::isKernel1x1Ib()) {
+            // Merged M spans the group's maps (host gates the full-map M, mIdxStart == 0).
+            uint32_t mExt = blockCtx.curIb * blockCtx.actualM;
+            c.xmTmp = ((static_cast<uint64_t>(mExt) & MASK_16) << MSTEP_OFFSET) |
+                      ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+        } else {
+            c.xmTmp = ((static_cast<uint64_t>(AlignB(blockCtx.actualM, GM0)) & MASK_16) << MSTEP_OFFSET) |
+                      ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+        }
         return c;
     }
 };
@@ -339,8 +423,10 @@ struct SetupLoad3DBaseTool {
 // ------------------------------------------------------------------ L0 loads
 template <typename BlockCtx>
 struct LoadAL0Tool {
+    // al0 is a handle: const ref accepts both lvalues and the offset-shifted
+    // temporaries (al0[elemOff]) used by the innerbatch MULTI per-map loads.
     __aicore__ inline void operator()(const LocalTensor<typename BlockCtx::FmapT>& al1,
-                                      LocalTensor<typename BlockCtx::FmapT>& al0, uint32_t kOff, uint32_t curK,
+                                      const LocalTensor<typename BlockCtx::FmapT>& al0, uint32_t kOff, uint32_t curK,
                                       const Load3DCtx& c) const
     {
         using FmapT = typename BlockCtx::FmapT;
@@ -380,14 +466,24 @@ struct LoadBL0Tool {
 // family macro).
 template <typename BlockCtx, typename TilingData>
 struct InitMmadParamsTool {
-    __aicore__ inline void operator()(const TilingData& tiling, MmadParams& mmadParams, uint32_t m, uint32_t n) const
+    __aicore__ inline void operator()(const TilingData& tiling, MmadParams& mmadParams, uint32_t m, uint32_t n,
+                                      uint32_t ib = 1, bool isKernel1x1Ib = false) const
     {
 #if defined(__DAV_35_FAMILY__)
         if constexpr (AscendC::IsSameType<typename BlockCtx::FmapT, half>::value) {
             mmadParams.fixShiftVal = tiling.fixedShiftValue;
         }
 #endif
-        mmadParams.m = m;
+        if (isKernel1x1Ib) {
+            // KERNEL_1X1_MULTI: one Mmad on the merged matrix covers all maps
+            // (m = ib * per-map rows, unaligned — legacy parity).
+            mmadParams.m = ib * m;
+#if defined(__DAV_35_FAMILY__)
+            mmadParams.disableGemv = true;
+#endif
+        } else {
+            mmadParams.m = m;
+        }
         mmadParams.n = n;
         mmadParams.cmatrixInitVal = !(tiling.hasBias);
         mmadParams.cmatrixSource = (tiling.hasBias != 0);
@@ -446,14 +542,6 @@ struct CopyOutTool {
         uint8_t quantMode = IsOutput0 ? tiling.quantMode0 : tiling.quantMode1;
         uint32_t scaleL1OffBytes = IsOutput0 ? l1.scale0L1OffBytes : l1.scale1L1OffBytes;
         uint32_t reluWeightL1OffBytes = IsOutput0 ? l1.reluWeight0L1OffBytes : l1.reluWeight1L1OffBytes;
-        // Unit-flag protocol: only the LAST fixpipe of a unit may flip; with
-        // dual output that is the output-1 fixpipe (legacy behaviour).
-        uint32_t unitFlag;
-        if constexpr (IsOutput0) {
-            unitFlag = (tiling.dualOutput == 1) ? UNIT_FLAG_ENABLE_ONLY : UNIT_FLAG_ENABLE_WITH_FLIP;
-        } else {
-            unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
-        }
 
         constexpr CO2Layout Layout = BlockCtx::isNHWCout ? CO2Layout::ROW_MAJOR : CO2Layout::COLUMN_MAJOR;
         uint64_t hwOut = static_cast<uint64_t>(tiling.hout) * tiling.wout;
@@ -462,6 +550,17 @@ struct CopyOutTool {
 
         GlobalTensor<OutputT> outputGm;
         FixpipeParamsArch3510<Layout> fixpipeParams;
+        // Legacy parity: innerbatch keeps the L0C unit read/write state machine
+        // DISABLED on the fixpipe side too (legacy skips the unitFlag assignment
+        // entirely when isInnerBatchFlag) — the folded dnNum=maps fixpipe must
+        // not flip the unit state after reading.
+        if constexpr (!BlockCtx::isInnerBatch()) {
+            if constexpr (IsOutput0) {
+                fixpipeParams.unitFlag = (tiling.dualOutput == 1) ? UNIT_FLAG_ENABLE_ONLY : UNIT_FLAG_ENABLE_WITH_FLIP;
+            } else {
+                fixpipeParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
+            }
+        }
 #if defined(__DAV_35_FAMILY__)
         if constexpr (AscendC::IsSameType<typename BlockCtx::WeightT, half>::value) {
             fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - tiling.fixedShiftValue;
@@ -476,7 +575,6 @@ struct CopyOutTool {
         } else {
             fixpipeParams.quantPre = GetQuantPreInt32<OutputT, FixpipeIdx>(tiling);
         }
-        fixpipeParams.unitFlag = unitFlag;
 
         uint64_t outOff;
         if constexpr (BlockCtx::isNHWCout) {
@@ -484,19 +582,50 @@ struct CopyOutTool {
             outOff = static_cast<uint64_t>(outOffset) * effectiveCout;
             outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutputT*>(yAddr) + batchOutOff + nOutOff);
             fixpipeParams.dstStride = static_cast<uint32_t>(effectiveCout);
-            fixpipeParams.params.ndNum = fpDnNum;
-            fixpipeParams.params.srcNdStride = (fpDnNum == 1) ? 0 : AlignB(curM, GM0);
-            fixpipeParams.params.dstNdStride = fpDstDnStride * effectiveCout;
+            if constexpr (BlockCtx::isInnerBatch()) {
+                // Batch-folded Fixpipe: one instruction writes all maps of the
+                // group (nd dim iterates maps); strides mirror legacy CopyOutInnerBatch.
+                fixpipeParams.params.ndNum = fpDnNum;
+                if constexpr (BlockCtx::isKernel1x1Ib()) {
+                    fixpipeParams.srcStride = AlignB(fpDnNum * curM, GM0);
+                    fixpipeParams.params.srcNdStride = curM;
+                } else {
+                    fixpipeParams.srcStride = curMAlign;
+                    fixpipeParams.params.srcNdStride = curMAlign * CeilDiv(actualCo, GM0);
+                }
+                fixpipeParams.params.dstNdStride = fpDstDnStride * effectiveCout;
+            } else {
+                fixpipeParams.params.ndNum = fpDnNum;
+                fixpipeParams.params.srcNdStride = (fpDnNum == 1) ? 0 : AlignB(curM, GM0);
+                fixpipeParams.params.dstNdStride = fpDstDnStride * effectiveCout;
+            }
         } else {
             uint64_t nOutOff = (groupCoutOff + blockCtx.nIdxStart + nOff) * hwOut;
             outOff = static_cast<uint64_t>(outOffset);
             outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutputT*>(yAddr) + batchOutOff + nOutOff);
             fixpipeParams.dstStride = static_cast<uint32_t>(hwOut);
-            fixpipeParams.params.dnNum = fpDnNum;
-            fixpipeParams.params.srcNzMatrixStride = (fpDnNum == 1) ? (curMAlign * CeilDiv(actualCo, GM0)) :
-                                                                      AlignB(curM, GM0);
-            fixpipeParams.params.dstDnMatrixStride = fpDstDnStride;
-            fixpipeParams.params.srcNzC0Stride = 1;
+            if constexpr (BlockCtx::isInnerBatch()) {
+                fixpipeParams.params.dnNum = fpDnNum;
+                if constexpr (BlockCtx::isKernel1x1Ib()) {
+                    // Merged L0C matrix: maps pack contiguously at 49-row (curM,
+                    // deliberately NOT M0-aligned — legacy InnerBatchParamsCHW uses
+                    // the unaligned per-map m) intervals; srcStride carries the
+                    // M0-aligned whole-matrix extent.
+                    fixpipeParams.srcStride = AlignB(fpDnNum * curM, GM0);
+                    fixpipeParams.params.srcNzMatrixStride = curM;
+                } else {
+                    fixpipeParams.srcStride = curMAlign;
+                    fixpipeParams.params.srcNzMatrixStride = curMAlign * CeilDiv(actualCo, GM0);
+                }
+                fixpipeParams.params.srcNzC0Stride = 1;
+                fixpipeParams.params.dstDnMatrixStride = fpDstDnStride;
+            } else {
+                fixpipeParams.params.dnNum = fpDnNum;
+                fixpipeParams.params.srcNzMatrixStride = (fpDnNum == 1) ? (curMAlign * CeilDiv(actualCo, GM0)) :
+                                                                          AlignB(curM, GM0);
+                fixpipeParams.params.dstDnMatrixStride = fpDstDnStride;
+                fixpipeParams.params.srcNzC0Stride = 1;
+            }
         }
 
 #if defined(__DAV_35_FAMILY__)
