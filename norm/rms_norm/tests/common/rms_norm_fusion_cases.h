@@ -15,9 +15,13 @@ namespace rms_norm_test {
 inline void ApplyKnownPrecisionRestrictions(std::vector<Case>& cases)
 {
     for (auto& c : cases) {
-        const bool roundBeforeGamma = c.casts == 1 || c.casts == 2;
+        // Scope exclusions remain negative tests, not fusion coverage.
+        if (c.epsilon != 0 || c.gammaMode != 1 || c.downcastScale) {
+            c.valid = false;
+            c.coverage = "out_of_scope/rejected/" + c.coverage;
+        }
         const bool lowType = c.dtype == ge::DT_FLOAT16 || c.dtype == ge::DT_BF16;
-        if ((roundBeforeGamma && lowType) || c.eps < std::numeric_limits<float>::min()) {
+        if ((c.casts == 0 && lowType) || c.eps < std::numeric_limits<float>::min()) {
             c.valid = false;
             c.coverage = "unsupported_precision/rejected/" + c.coverage;
         }
@@ -27,24 +31,22 @@ inline void ApplyKnownPrecisionRestrictions(std::vector<Case>& cases)
 inline std::vector<Case> ExtendedCases()
 {
     std::vector<Case> cases;
-    // Exhaustive core grammar: 3 Q x 3 A x 3 E x 6 R x 16 operand orders.
+    // Exhaustive in-scope core: 3 Q x 3 A x E1 x 6 R x 16 operand orders.
     for (int q = 0; q < 3; ++q)
         for (int a = 0; a < 3; ++a)
-            for (int e = 0; e < 3; ++e)
-                for (int r = 0; r < 6; ++r)
-                    for (int swap = 0; swap < 16; ++swap) {
-                        Case c;
-                        c.name = "grid_q" + std::to_string(q) + "a" + std::to_string(a) + "e" + std::to_string(e) +
-                                 "r" + std::to_string(r) + "s" + std::to_string(swap);
-                        c.square = q;
-                        c.mean = a;
-                        c.epsilon = e;
-                        c.root = r;
-                        c.swaps = swap;
-                        c.coverage = "Q/A/E/R/G1/K0/T0/orders";
-                        c.device = swap == (q * 6 + a * 2 + r + e * 3) % 16;
-                        cases.push_back(c);
-                    }
+            for (int r = 0; r < 6; ++r)
+                for (int swap = 0; swap < 16; ++swap) {
+                    Case c;
+                    c.name = "grid_q" + std::to_string(q) + "a" + std::to_string(a) + "e0r" + std::to_string(r) + "s" +
+                             std::to_string(swap);
+                    c.square = q;
+                    c.mean = a;
+                    c.root = r;
+                    c.swaps = swap;
+                    c.coverage = "Q/A/E1/R/G1/K0/T0/orders";
+                    c.device = swap == (q * 6 + a * 2 + r) % 16;
+                    cases.push_back(c);
+                }
     auto add = [&](std::string name, auto change, bool valid = true, bool device = true) {
         Case c;
         c.name = std::move(name);
@@ -54,6 +56,30 @@ inline std::vector<Case> ExtendedCases()
         change(c);
         cases.push_back(std::move(c));
     };
+    // JD checks the normalized Cast's FP32 input, not equality of X, its
+    // destination and gamma. Cover the three dtype boundaries independently.
+    for (auto xType : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+        for (auto castType : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+            for (auto gammaType : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+                for (int root : {2, 4})
+                    for (int swaps : {0, 4, 8, 12}) {
+                        if (root == 4 && (swaps & 4) != 0)
+                            continue;
+                        add("jd_x" + std::to_string(xType) + "c" + std::to_string(castType) + "g" +
+                                std::to_string(gammaType) + "r" + std::to_string(root + 1) + "s" +
+                                std::to_string(swaps),
+                            [=](Case& c) {
+                                c.dtype = xType;
+                                c.gammaDtype = gammaType;
+                                c.normalizedCastType = castType;
+                                c.casts = 1;
+                                c.square = 2;
+                                c.root = root;
+                                c.swaps = swaps;
+                                c.realDiv = true;
+                                c.inferSource = true;
+                            });
+                    }
     for (int q = 0; q < 3; ++q)
         for (int a = 0; a < 3; ++a)
             for (int r = 0; r < 6; ++r)

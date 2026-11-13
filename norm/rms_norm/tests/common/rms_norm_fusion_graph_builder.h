@@ -76,7 +76,41 @@ struct Case {
     Dims runtimeDims{};
     Dims residualShape{};
     ge::DataType dtype = ge::DT_FLOAT;
+    // Independent JD boundaries; undefined preserves the legacy fixture layout.
+    ge::DataType gammaDtype = ge::DT_UNDEFINED;
+    ge::DataType normalizedCastType = ge::DT_UNDEFINED;
 };
+
+inline ge::DataType GammaDtype(const Case& c)
+{
+    return c.gammaDtype != ge::DT_UNDEFINED ? c.gammaDtype : (c.casts == 3 ? ge::DT_FLOAT : c.dtype);
+}
+
+inline ge::DataType NormalizedCastDtype(const Case& c)
+{
+    return c.wrongNormalizedType                    ? ge::DT_BF16 :
+           c.normalizedCastType != ge::DT_UNDEFINED ? c.normalizedCastType :
+                                                      c.dtype;
+}
+
+inline ge::DataType GammaMulDtype(const Case& c)
+{
+    if (c.gammaMode != 1) {
+        return c.casts == 3 ? ge::DT_FLOAT : c.dtype;
+    }
+    const auto normalized = (c.casts == 1 || c.casts == 2) && !c.downcastScale ? NormalizedCastDtype(c) :
+                            c.downcastScale || c.casts == 0                    ? c.dtype :
+                                                                                 ge::DT_FLOAT;
+    return normalized == GammaDtype(c) ? normalized : ge::DT_FLOAT;
+}
+
+inline ge::DataType OutputDtype(const Case& c)
+{
+    if (c.outputCasts != 0) {
+        return c.outputCasts % 2 == 1 ? ge::DT_FLOAT : c.dtype;
+    }
+    return c.casts == 3 ? c.dtype : GammaMulDtype(c);
+}
 
 // Test constants use the same storage dtype as the arithmetic graph. Explicit
 // IEEE conversion keeps T1 fixtures valid without an implicit promotion to FP32.
@@ -161,9 +195,9 @@ inline ge::GraphPtr Build(const Case& c)
 {
     ge::es::EsGraphBuilder builder(c.name.c_str());
     auto x = builder.CreateInput(0, "x", c.dtype, ge::FORMAT_ND, c.dims);
-    auto gamma = builder.CreateInput(1, "gamma", c.casts == 3 ? ge::DT_FLOAT : c.dtype, ge::FORMAT_ND, c.gamma);
+    auto gamma = builder.CreateInput(1, "gamma", GammaDtype(c), ge::FORMAT_ND, c.gamma);
     Describe(x, c.dims, c.dtype);
-    Describe(gamma, c.gamma, c.casts == 3 ? ge::DT_FLOAT : c.dtype);
+    Describe(gamma, c.gamma, GammaDtype(c));
     auto computeX = c.casts != 0 ? ge::es::Cast(x, ge::DT_FLOAT) : x;
     const auto computeType = c.casts != 0 ? ge::DT_FLOAT : c.dtype;
     const auto constantType = c.typedConstants ? computeType : ge::DT_FLOAT;
@@ -304,7 +338,7 @@ inline ge::GraphPtr Build(const Case& c)
                                       ge::es::Mul(normalizedX, scale);
     Describe(normalized, c.dims, normalizedDtype);
     if ((c.casts == 1 || c.casts == 2) && !c.downcastScale) {
-        const auto normalizedType = c.wrongNormalizedType ? ge::DT_BF16 : c.dtype;
+        const auto normalizedType = NormalizedCastDtype(c);
         normalized = ge::es::Cast(normalized, normalizedType);
         Describe(normalized, c.dims, normalizedType);
     }
@@ -315,7 +349,7 @@ inline ge::GraphPtr Build(const Case& c)
         Describe(weightedScale, c.dims, computeType);
         y = ge::es::Mul(computeX, weightedScale);
     }
-    Describe(y, c.dims, c.casts == 3 ? ge::DT_FLOAT : c.dtype);
+    Describe(y, c.dims, GammaMulDtype(c));
     if (c.lowPrecision != 0) {
         ge::graphStatus status;
         if (c.lowPrecision == 3) {
@@ -340,7 +374,7 @@ inline ge::GraphPtr Build(const Case& c)
         Describe(y, c.dims, dtype);
     }
     const auto normOutput = y;
-    const auto outputDtype = c.outputCasts % 2 == 1 ? ge::DT_FLOAT : c.dtype;
+    const auto outputDtype = OutputDtype(c);
     if (c.residual) {
         const auto shape = c.residualShape.empty() ? c.dims : c.residualShape;
         auto residual = builder.CreateInput(2, "residual", outputDtype, ge::FORMAT_ND, shape);

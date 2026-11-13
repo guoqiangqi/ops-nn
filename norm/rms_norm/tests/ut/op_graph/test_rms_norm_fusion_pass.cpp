@@ -234,6 +234,16 @@ TEST_P(RmsNormFusionPassTest, Contract)
     }
     const auto originalCount = graph->GetAllNodes().size();
     const auto originalGraph = Snapshot(*graph);
+    std::vector<ge::TensorDesc> originalOutputs;
+    for (const auto& node : graph->GetAllNodes()) {
+        if (Type(node) != "NetOutput")
+            continue;
+        for (size_t i = 0; i < node.GetInputsSize(); ++i) {
+            ge::TensorDesc desc;
+            ASSERT_EQ(node.GetInputDesc(i, desc), ge::GRAPH_SUCCESS);
+            originalOutputs.push_back(desc);
+        }
+    }
 
     const bool expectedFusion = c.valid && ExpectedPlatformEnabled();
     ops::RmsNormFusionPass pass;
@@ -249,10 +259,25 @@ TEST_P(RmsNormFusionPassTest, Contract)
         ge::TensorDesc y;
         ASSERT_EQ(node.GetOutputDesc(0, y), ge::GRAPH_SUCCESS);
         EXPECT_EQ(y.GetShape().GetDims(), c.dims);
-        EXPECT_EQ(y.GetDataType(), c.casts == 3 ? ge::DT_FLOAT : c.dtype);
+        EXPECT_EQ(y.GetDataType(), ge::DT_FLOAT);
         EXPECT_EQ(y.GetFormat(), ge::FORMAT_ND);
     }
     EXPECT_EQ(norms, expectedFusion ? (c.repeat == 0 ? 1U : 2U) : 0U);
+    size_t outputIndex = 0;
+    for (const auto& node : graph->GetAllNodes()) {
+        if (Type(node) != "NetOutput")
+            continue;
+        for (size_t i = 0; i < node.GetInputsSize(); ++i) {
+            ASSERT_LT(outputIndex, originalOutputs.size());
+            ge::TensorDesc desc;
+            ASSERT_EQ(node.GetInputDesc(i, desc), ge::GRAPH_SUCCESS);
+            EXPECT_EQ(desc.GetDataType(), originalOutputs[outputIndex].GetDataType());
+            EXPECT_EQ(desc.GetShape().GetDims(), originalOutputs[outputIndex].GetShape().GetDims());
+            EXPECT_EQ(desc.GetFormat(), originalOutputs[outputIndex].GetFormat());
+            ++outputIndex;
+        }
+    }
+    EXPECT_EQ(outputIndex, originalOutputs.size());
     if (!expectedFusion) {
         EXPECT_EQ(graph->GetAllNodes().size(), originalCount);
         EXPECT_EQ(Snapshot(*graph), originalGraph);
@@ -271,7 +296,7 @@ std::vector<Case> Cases()
                 c.square = q;
                 c.mean = a;
                 c.root = r;
-                c.epsilon = (q + a + r) % 3;
+                c.epsilon = 0;
                 c.swaps = (q * 6 + a * 2 + r) % 16;
                 c.name = "q" + std::to_string(q) + "a" + std::to_string(a) + "r" + std::to_string(r);
                 cases.push_back(c);
@@ -311,6 +336,21 @@ std::vector<Case> Cases()
         c.valid = valid;
         cases.push_back(std::move(c));
     };
+    // E2/E3 are deliberately outside the updated scope. Exercise rejection
+    // across every root and both AddV2 input orders without weakening E1 tests.
+    for (int epsilon : {1, 2})
+        for (int root = 0; root < 6; ++root)
+            for (int swaps : {0, 2})
+                add(
+                    "excluded_e" + std::to_string(epsilon + 1) + "r" + std::to_string(root) + "s" +
+                        std::to_string(swaps),
+                    [=](Case& c) {
+                        c.epsilon = epsilon;
+                        c.root = root;
+                        c.swaps = swaps;
+                        c.inferSource = true;
+                    },
+                    false);
     add("interleaved_callbacks", [](Case&) {});
     for (const auto* name : {"stream_same", "stream_conflict", "stream_partial", "stream_wrong_type", "null_graph"})
         add(name, [](Case&) {});
@@ -414,13 +454,13 @@ std::vector<Case> Cases()
         },
         false);
     add(
-        "different_cast_target",
+        "independent_cast_target",
         [](Case& c) {
             c.dtype = ge::DT_FLOAT16;
             c.casts = 1;
             c.wrongNormalizedType = true;
         },
-        false);
+        true);
     for (int mean = 0; mean < 3; ++mean)
         for (const auto* attr : {"false", "wrong_type"})
             add(
@@ -451,8 +491,8 @@ std::vector<Case> Cases()
                             },
                             keep);
                 }
-    // Both low dtypes lose a rounding point in T2/T4. Cover every root and
-    // epsilon spelling with shared and split input Casts; T3 controls follow.
+    // T2/T4 retain the rounding point before gamma. Normal E1 epsilon enables
+    // these layouts; zero epsilon and E2/E3 remain rejection regressions.
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16})
         for (int casts : {1, 2})
             for (int root = 0; root < 6; ++root)
@@ -470,7 +510,7 @@ std::vector<Case> Cases()
                                 c.realDiv = true;
                                 c.inferSource = true;
                             },
-                            false);
+                            nonzero != 0);
     // Epsilon=0 is unsafe beyond BF16 output: cover retained T0/T3 paths too.
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
         for (int root = 0; root < 6; ++root)

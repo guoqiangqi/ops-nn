@@ -89,13 +89,16 @@ struct Match {
     Dims axes;
     Dims gammaShape;
     ge::DataType computeType = ge::DT_UNDEFINED;
-    ge::DataType fusedType = ge::DT_UNDEFINED;
+    ge::DataType normalizedType = ge::DT_UNDEFINED;
     float epsilon = 0.0F;
     double factor = 0.0;
     ge::DataType factorType = ge::DT_UNDEFINED;
     bool sum = false;
     bool divide = false;
     bool downcast = false;
+    bool retainGamma = false;
+    bool normalizeDivide = false;
+    bool normalizeRealDiv = false;
 
     bool Add(const Edge& edge)
     {
@@ -214,12 +217,9 @@ bool Root(Edge edge, bool inverse, Edge& stable, Match& match)
 bool Epsilon(Edge edge, Edge& mean, Match& match)
 {
     match.moments.push_back(edge);
-    if (Is(edge, "Adds", 1)) {
-        mean = Input(edge);
-        return edge.first->GetAttr("value", match.epsilon) == ge::GRAPH_SUCCESS && std::isfinite(match.epsilon) &&
-               match.epsilon >= 0 && match.Add(edge);
-    }
-    if (!Is(edge, "Add", 2) && !Is(edge, "AddV2", 2)) {
+    // E1 only: the actual GE node must be Add with one constant input.
+    // Keep both input orders; AddV2 and attribute-based Adds are out of scope.
+    if (!Is(edge, "Add", 2)) {
         return false;
     }
     for (int32_t port = 0; port < 2; ++port) {
@@ -412,9 +412,14 @@ bool Shapes(Match& match)
             return false;
         }
     }
-    match.fusedType = match.downcast ? x.GetDataType() : match.computeType;
-    return Floating(match.fusedType) && y.GetDataType() == match.fusedType && gamma.GetDataType() == match.fusedType &&
-           (!match.downcast || (Half(x.GetDataType()) && match.computeType == ge::DT_FLOAT));
+    if (!Floating(match.normalizedType) || !Floating(gamma.GetDataType())) {
+        return false;
+    }
+    // Mul promotes differing FP32/FP16/BF16 inputs to FP32. The original X,
+    // normalized Cast target and gamma are independent dtype boundaries.
+    const auto outputType = match.normalizedType == gamma.GetDataType() ? match.normalizedType : ge::DT_FLOAT;
+    match.retainGamma = match.normalizedType != ge::DT_FLOAT || gamma.GetDataType() != ge::DT_FLOAT;
+    return y.GetDataType() == outputType;
 }
 
 bool ResidualAdd(const Edge& output, const Edge& consumer, size_t prefixRank)
@@ -464,9 +469,9 @@ bool OutputConsumers(const Match& match)
                 return false;
             }
             if (type == "Add" || type == "AddV2") {
-                // T2/T4 round the normalized value before multiplying gamma.
-                // RmsNorm removes that rounding; residual cancellation can
-                // amplify the difference beyond the output precision contract.
+                // Preserve the existing low-Cast residual guard until a dedicated
+                // cancellation regression covers the remaining rstd differences.
+                // Keeping the Cast alone is not a proof for arbitrary residuals.
                 if (match.downcast || Half(match.computeType) || !ResidualAdd(output, consumer, prefixRank)) {
                     return false;
                 }
@@ -562,7 +567,6 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
     match.output = output;
     match.gamma = Input(output, gammaPort);
     Edge normalized = Input(output, 1 - gammaPort);
-    ge::DataType normalizedType = ge::DT_UNDEFINED;
     match.Add(output);
     if (Is(normalized, "Cast", 1)) {
         ge::TensorDesc in;
@@ -572,11 +576,13 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
             return false;
         }
         match.downcast = Half(out.GetDataType());
-        normalizedType = out.GetDataType();
+        match.normalizedType = out.GetDataType();
         match.Add(normalized);
         normalized = Input(normalized);
     }
     const bool divide = Is(normalized, "Div", 2) || Is(normalized, "RealDiv", 2);
+    match.normalizeDivide = divide;
+    match.normalizeRealDiv = Is(normalized, "RealDiv", 2);
     if ((!divide && !Is(normalized, "Mul", 2)) || (divide && scalePort != 1)) {
         return false;
     }
@@ -592,6 +598,9 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
         return false;
     }
     match.computeType = compute.GetDataType();
+    if (match.normalizedType == ge::DT_UNDEFINED) {
+        match.normalizedType = match.computeType;
+    }
     match.scale = Input(normalized, scalePort);
     Edge x = Input(normalized, 1 - scalePort);
     match.computeX = x;
@@ -612,19 +621,8 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
         return false;
     }
     match.x = x;
-    ge::TensorDesc originalX;
-    if (match.downcast && (!Describe(x, originalX) || originalX.GetDataType() != normalizedType)) {
-        return false;
-    }
     if (!Shapes(match)) {
         OPS_LOG_D(kPassName, "skip: axes, gamma or precision shape contract");
-        return false;
-    }
-    // T2/T4 lose the FP16/BF16 rounding point before gamma. FP16 frozen inputs
-    // and BF16 subnormal inputs with a large gamma exceed precision 2.0.
-    // Runtime values are unavailable here; preserve both low-dtype layouts.
-    if (match.downcast) {
-        OPS_LOG_D(kPassName, "skip: unsupported low-precision rounding before gamma");
         return false;
     }
     // Zero and positive subnormal epsilon can produce NaN in RmsNorm while
@@ -682,18 +680,15 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match)
         }
     }
     auto gamma = inputs[2];
-    if (descs[2].GetShape().GetDims() != match.gammaShape) {
+    if (!match.retainGamma && descs[2].GetShape().GetDims() != match.gammaShape) {
         gamma = ge::es::Reshape(gamma, builder.CreateVector(match.gammaShape));
     }
-    // A proven low -> FP32 input conversion is exact. Recover the low input for
-    // T2/T4 without including a shared Cast in the pattern's cyclic boundary.
-    // GE's cast cleanup subsequently removes the redundant round trip.
-    ge::TensorDesc originalX;
-    if (!Describe(match.x, originalX)) {
-        return nullptr;
+    if (match.retainGamma) {
+        // Fuse normalization in FP32, then retain the source Cast and gamma Mul.
+        // A shape-sized Fill avoids allocating a large weight vector in the pass.
+        gamma = ge::es::Fill(builder.CreateVector(match.gammaShape), builder.CreateScalar(1.0F));
     }
-    const auto x = match.downcast ? ge::es::Cast(inputs[0], originalX.GetDataType()) : inputs[0];
-    const auto norm = ge::es::RmsNorm(x, gamma, match.epsilon);
+    const auto norm = ge::es::RmsNorm(inputs[0], gamma, match.epsilon);
     if (norm.y.GetProducer() == nullptr) {
         return nullptr;
     }
@@ -705,8 +700,25 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match)
     if (normNode.SetAttr("epsilon", requestedEpsilon) != ge::GRAPH_SUCCESS) {
         return nullptr;
     }
-    const auto outputNode = normNode;
-    std::vector<ge::es::EsTensorHolder> outputs{norm.y};
+    auto y = norm.y;
+    if (match.retainGamma) {
+        // Division and multiplication differ on subnormal inputs even before
+        // the low Cast. Keep the source division for R5/R6 in these layouts.
+        if (match.normalizeDivide) {
+            const auto rms = ge::es::Reciprocal(norm.rstd);
+            y = match.normalizeRealDiv ? ge::es::RealDiv(inputs[0], rms) : ge::es::Div(inputs[0], rms);
+        }
+        if (match.downcast) {
+            y = ge::es::Cast(y, match.normalizedType);
+        }
+        // Keep the original gamma shape, dtype and ordered input ports.
+        y = Same(Input(match.output), match.gamma) ? ge::es::Mul(inputs[2], y) : ge::es::Mul(y, inputs[2]);
+    }
+    if (y.GetProducer() == nullptr) {
+        return nullptr;
+    }
+    const auto outputNode = *y.GetProducer();
+    std::vector<ge::es::EsTensorHolder> outputs{y};
     auto replacement = builder.BuildAndReset(outputs);
     if (replacement == nullptr) {
         return nullptr;
