@@ -20,7 +20,6 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
-#include "../../op_kernel/arch35/layer_norm_v3_transpose_common.h"
 
 namespace optiling {
 constexpr uint64_t LN_TEMPLATE_KEY_WEIGHT = 100;
