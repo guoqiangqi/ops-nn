@@ -8,7 +8,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""Public TensorFlow MomentumOptimizer reference; no final dtype downcast."""
+"""TensorFlow multiply and ApplyMomentum reference; no final dtype downcast."""
 
 from typing import ClassVar
 import numpy
@@ -71,14 +71,23 @@ def _build_graph(shapes, dtypes, use_nesterov, device):
             use_resource=False,
         )
         grad = tf.multiply(x1, tf.reshape(x2, ()))
-        optimizer = tf.compat.v1.train.MomentumOptimizer(
-            tf.reshape(lr, ()),
-            tf.reshape(momentum, ()),
+        slot = tf.compat.v1.get_variable(
+            "momentum",
+            shape=shapes[0],
+            dtype=tf.as_dtype(dtypes[0]),
+            initializer=tf.zeros_initializer(),
+            trainable=False,
+            use_resource=False,
+        )
+        train = tf.raw_ops.ApplyMomentum(
+            var=variable,
+            accum=slot,
+            lr=tf.cast(tf.reshape(lr, ()), variable.dtype.base_dtype),
+            grad=grad,
+            momentum=tf.cast(tf.reshape(momentum, ()), variable.dtype.base_dtype),
             use_nesterov=bool(use_nesterov),
             use_locking=False,
         )
-        train = optimizer.apply_gradients([(grad, variable)])
-        slot = optimizer.get_slot(variable, "momentum")
         initialize = tf.compat.v1.global_variables_initializer()
         seeds = [variable.assign(var), slot.assign(accum)]
     return graph, feeds, variable, slot, initialize, seeds, train
