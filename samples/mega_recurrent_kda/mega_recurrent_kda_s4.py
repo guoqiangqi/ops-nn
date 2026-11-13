@@ -22,7 +22,7 @@ from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.sync import cube_sync_all, vec_sync_all, global_sync_all, onchip_rewind
 from cannbotdsl.tensor import ceil_div, tile_slice, make_tiler
 if __package__:
-    from .mega_recurrent_kda_common import Schedule
+    from .mega_recurrent_kda_common import Schedule, _QKWorkspace, _qk_data, _qk_tile, _qk_view
     from .mega_recurrent_kda_frontend import (ProjectionScheduleOperationsFrontendOperations,
         N384ProjectionStage, N256ProjectionStage, ConvSiluStage, ProjectionStage,
         S4ProjectionStage)
@@ -30,7 +30,7 @@ if __package__:
         prefetch_recurrent_item, prefetch_checkpoint_state, run_recurrent_wave,
         publish_vector_grid_to_cube)
 else:
-    from mega_recurrent_kda_common import Schedule
+    from mega_recurrent_kda_common import Schedule, _QKWorkspace, _qk_data, _qk_tile, _qk_view
     from mega_recurrent_kda_frontend import (ProjectionScheduleOperationsFrontendOperations,
         N384ProjectionStage, N256ProjectionStage, ConvSiluStage, ProjectionStage,
         S4ProjectionStage)
@@ -39,8 +39,8 @@ else:
         publish_vector_grid_to_cube)
 
 class S4RecurrentStage(RecurrentStage):
-    def __init__(self, state_buffer_depth=1, preactivated_beta=False):
-        super().__init__(128, 12, Schedule(), state_buffer_depth=state_buffer_depth, preactivated_beta=preactivated_beta)
+    def __init__(self, state_buffer_depth=1, preactivated_beta=False, precomputed_qk_norms=False):
+        super().__init__(128, 12, Schedule(), state_buffer_depth=state_buffer_depth, preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms)
 
 class S4Projection(ProjectionScheduleOperationsFrontendOperations):
     def __init__(self, heads, width, qkv_only=False):
@@ -116,8 +116,8 @@ class S4Projection(ProjectionScheduleOperationsFrontendOperations):
         full = rows // tile_m * tile_m
         if full > 0:
             self.main(
-                q[0:full, None],
-                k[0:full, None],
+                _qk_view(q, 0, full, 0, _qk_data(q).shape[1]),
+                _qk_view(k, 0, full, 0, _qk_data(k).shape[1]),
                 v[0:full, None],
                 gate[0:full, None],
                 x[0:full, None],
@@ -134,8 +134,8 @@ class S4Projection(ProjectionScheduleOperationsFrontendOperations):
             global_sync_all()
             onchip_rewind(reset_sync_id=True)
             self.main(
-                q[full:rows, None],
-                k[full:rows, None],
+                _qk_view(q, full, rows, 0, _qk_data(q).shape[1]),
+                _qk_view(k, full, rows, 0, _qk_data(k).shape[1]),
                 v[full:rows, None],
                 gate[full:rows, None],
                 x[full:rows, None],
@@ -383,13 +383,14 @@ class S4PersistentOutput(OutputProjectionStage):
 
     @jit
     def project(self,out,q,weight,heads,chunk):
+        q = _qk_data(q)
         valid = out.shape[0]-chunk*self.row_count
         if valid > self.row_count:
             valid = self.row_count
         c = self.l0c.next_write().reinterpret(layout=make_layout((valid,256)),data_format="nz")
         for kc in range(6):
             a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape),data_format="nz")
-            mem_copy(a[0:valid,None],q[chunk*self.row_count:chunk*self.row_count+valid,kc*256:(kc+1)*256],options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+            mem_copy(a[0:valid,None],_qk_view(q, chunk*self.row_count, chunk*self.row_count+valid, kc*256, (kc+1)*256),options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             b = self.b_l1.next_write()
             mem_copy(b,tile_slice(weight,(256,256),(get_block_idx(),kc)),options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
             for ks in range(4):
@@ -413,8 +414,9 @@ class S4HeadStreamOutput(OutputProjectionStage):
 
     @jit
     def accumulate_panel(self,q,panel,chunk,valid):
+        q = _qk_data(q)
         a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape),data_format="nz")
-        mem_copy(a[0:valid,None],q[chunk*128:chunk*128+valid,panel*256:(panel+1)*256],options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+        mem_copy(a[0:valid,None],_qk_view(q, chunk*128, chunk*128+valid, panel*256, (panel+1)*256),options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
         b = self.b_l1.next_read()
         c = self.accumulator.reinterpret(layout=make_layout((valid,224)),data_format="nz")
         for ks in range(4):
@@ -453,7 +455,7 @@ def _s4_head_backend(
 ):
     """Runtime batch windows share the same six head-pair output panels."""
     onchip_rewind(reset_sync_id=True)
-    recurrent = S4RecurrentStage(state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
+    recurrent = S4RecurrentStage(state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
     recurrent.load_policy = dtypes.int32(4)
     output_gate = OutputGateStage()
     recurrent.load_gate_params(alog, bias)
@@ -550,7 +552,7 @@ def _s4_head_backend(
 @jit
 def _s4_prefetch_backend(out,q,k,v,decay,gate,beta,gamma,wo,alog,bias,initial,u,rk,rd,scale,lower,eps,publish_rows):
     onchip_rewind(reset_sync_id=True)
-    recurrent = S4RecurrentStage(state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
+    recurrent = S4RecurrentStage(state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
     recurrent.load_policy = dtypes.int32(4)
     output_gate = OutputGateStage()
     output = S4PersistentOutput(publish_rows)

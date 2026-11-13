@@ -68,6 +68,7 @@ if __package__:
         S4_SEQUENCE_LENGTH,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
         TP4_HEADS,
@@ -90,6 +91,7 @@ else:
         S4_SEQUENCE_LENGTH,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
         TP4_HEADS,
@@ -136,8 +138,9 @@ def prefetch_recurrent_item(recurrent_stage, output_gate_stage, q_workspace_gm, 
     batch_index, value_head = idx2crd(
         _recurrent_item_index(item, batch_size, num_heads, nb_group_batch), [batch_size, num_heads])
     base = batch_index * seq_len
-    recurrent_stage.prefetch_inputs(tile_slice(k_workspace_gm, (1, TILE), (base, value_head)),
-        tile_slice(q_workspace_gm, (1, TILE), (base, value_head)),
+    recurrent_stage.prefetch_norms(_qk_tile(q_workspace_gm, (1, TILE), (base, value_head), 1, TILE))
+    recurrent_stage.prefetch_inputs(_qk_tile(k_workspace_gm, (1, TILE), (base, value_head), 1, TILE),
+        _qk_tile(q_workspace_gm, (1, TILE), (base, value_head), 1, TILE),
         tile_slice(decay_workspace_gm, (1, TILE), (base, value_head)),
         tile_slice(v_workspace_gm, (1, row_block), (base, value_head)),
         tile_slice(beta_workspace_gm, (1, 1), (base, value_head)))
@@ -176,7 +179,7 @@ def run_recurrent_wave(recurrent_stage, output_gate_stage, q_workspace_gm, k_wor
             recurrent_stage.load_state(
                 tile_slice(_checkpoint_head(initial_state_gm, batch_index, value_head), (row_block, TILE), (0, 0)))
         for token in range(seq_len):
-            recurrent_stage.normalize_qk(scale_value)
+            recurrent_stage.normalize_qk(scale_value, token)
             recurrent_stage.publish_replay_k(tile_slice(
                 replay_head(replay_k_gm, batch_index, value_head), (1, TILE), (token, 0)))
             recurrent_stage.activate_g_beta(lower_bound, value_head)
@@ -184,8 +187,8 @@ def run_recurrent_wave(recurrent_stage, output_gate_stage, q_workspace_gm, k_wor
                 replay_head(replay_decay_gm, batch_index, value_head), (1, TILE), (token, 0)))
             if token + 1 < seq_len:
                 next_row = base + token + 1
-                recurrent_stage.prefetch_inputs(tile_slice(k_workspace_gm, (1, TILE), (next_row, value_head)),
-                    tile_slice(q_workspace_gm, (1, TILE), (next_row, value_head)),
+                recurrent_stage.prefetch_inputs(_qk_tile(k_workspace_gm, (1, TILE), (next_row, value_head), 1, TILE),
+                    _qk_tile(q_workspace_gm, (1, TILE), (next_row, value_head), 1, TILE),
                     tile_slice(decay_workspace_gm, (1, TILE), (next_row, value_head)),
                     tile_slice(v_workspace_gm, (1, row_block), (next_row, value_head)),
                     tile_slice(beta_workspace_gm, (1, 1), (next_row, value_head)))
@@ -208,7 +211,7 @@ def run_recurrent_wave(recurrent_stage, output_gate_stage, q_workspace_gm, k_wor
                 replay_head(replay_u_gm, batch_index, value_head), (1, row_block), (token, 0)))
             recurrent_stage.update_state()
             output_gate_stage.apply_and_store(
-                tile_slice(q_workspace_gm, (1, row_block), (base + token, value_head)), rms_norm_eps, recurrent_stage.out)
+                _qk_tile(q_workspace_gm, (1, row_block), (base + token, value_head), 1, row_block), rms_norm_eps, recurrent_stage.out)
             if next_item_stride > 0:
                 if token + 1 == seq_len:
                     next_item = item + next_item_stride
@@ -235,52 +238,69 @@ class _RecurrentMath:
     """使用调度提供的状态、向量和记录缓冲区执行递推算术。"""
 
     @jit
-    def normalize_qk(self, scale_value: float):
+    def normalize_qk(self, scale_value: float, token=0):
         raw_query = self.raw_query.next_read()
         raw_key = self.raw_key.next_read()
         replay_k = self.replay_k.next_write()
-        with vf(mode="simd"):
-            full, _ = update_mask(VL, elem_bits=32)
-            query_pre_bf16 = vload_unpack(raw_query, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            query_pre = vcast(query_pre_bf16, dtypes.float32, mask=full)
-            query_post_bf16 = vload_unpack(raw_query, VL, unpack_mode=UnpackMode.B16_TO_B32)
-            query_post = vcast(query_post_bf16, dtypes.float32, mask=full)
-            key_pre_bf16 = vload_unpack(raw_key, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            key_pre = vcast(key_pre_bf16, dtypes.float32, mask=full)
-            key_post_bf16 = vload_unpack(raw_key, VL, unpack_mode=UnpackMode.B16_TO_B32)
-            key_post = vcast(key_post_bf16, dtypes.float32, mask=full)
-            query_pre_square = vmul(query_pre, query_pre, mask=full)
-            query_pre_sum = vreduce_sum(query_pre_square, mask=full)
-            query_post_square = vmul(query_post, query_post, mask=full)
-            query_post_sum = vreduce_sum(query_post_square, mask=full)
-            key_pre_square = vmul(key_pre, key_pre, mask=full)
-            key_pre_sum = vreduce_sum(key_pre_square, mask=full)
-            key_post_square = vmul(key_post, key_post, mask=full)
-            key_post_sum = vreduce_sum(key_post_square, mask=full)
-            lane0, _ = update_mask(1, elem_bits=32)
-            query_sum = vadd(query_pre_sum, query_post_sum, mask=lane0)
-            key_sum = vadd(key_pre_sum, key_post_sum, mask=lane0)
-            query_sum_eps = vadds(query_sum, 1e-6, mask=lane0)
-            query_norm = vsqrt(query_sum_eps, mask=lane0)
-            key_sum_eps = vadds(key_sum, 1e-6, mask=lane0)
-            key_norm = vsqrt(key_sum_eps, mask=lane0)
-            full, _ = update_mask(VL, elem_bits=32)
-            query_denom = vdup(query_norm, mask=full)
-            key_denom = vdup(key_norm, mask=full)
-            query_pre = vdiv(query_pre, query_denom, mask=full)
-            query_pre = vmuls(query_pre, scale_value, mask=full)
-            vstore(self.query, 0, query_pre, full)
-            query_post = vdiv(query_post, query_denom, mask=full)
-            query_post = vmuls(query_post, scale_value, mask=full)
-            vstore(self.query, VL, query_post, full)
-            key_pre = vdiv(key_pre, key_denom, mask=full)
-            vstore(self.key, 0, key_pre, full)
-            key_pre_fp16 = vcast(key_pre, dtypes.float16, mask=full)
-            vstore_pack(replay_k, 0, key_pre_fp16, full, pack_mode=PackMode.B32_TO_B16)
-            key_post = vdiv(key_post, key_denom, mask=full)
-            vstore(self.key, VL, key_post, full)
-            key_post_fp16 = vcast(key_post, dtypes.float16, mask=full)
-            vstore_pack(replay_k, VL, key_post_fp16, full, pack_mode=PackMode.B32_TO_B16)
+        if const_expr(self.precomputed_qk_norms):
+            with vf(mode="simd"):
+                full, _ = update_mask(VL, elem_bits=32)
+                query_norm = vload_broadcast(self.qk_norm_cache, token)
+                key_norm = vload_broadcast(self.qk_norm_cache, 8 + token)
+                for segment in dsl_range(0, 2, 1, unroll=2):
+                    offset = segment * VL
+                    query = vcast(vload_unpack(raw_query, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+                    key = vcast(vload_unpack(raw_key, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+                    query = vdiv(query, query_norm, mask=full)
+                    query = vmuls(query, scale_value, mask=full)
+                    key = vdiv(key, key_norm, mask=full)
+                    vstore(self.query, offset, query, full)
+                    vstore(self.key, offset, key, full)
+                    key_fp16 = vcast(key, dtypes.float16, mask=full)
+                    vstore_pack(replay_k, offset, key_fp16, full, pack_mode=PackMode.B32_TO_B16)
+        else:
+            with vf(mode="simd"):
+                full, _ = update_mask(VL, elem_bits=32)
+                query_pre_bf16 = vload_unpack(raw_query, 0, unpack_mode=UnpackMode.B16_TO_B32)
+                query_pre = vcast(query_pre_bf16, dtypes.float32, mask=full)
+                query_post_bf16 = vload_unpack(raw_query, VL, unpack_mode=UnpackMode.B16_TO_B32)
+                query_post = vcast(query_post_bf16, dtypes.float32, mask=full)
+                key_pre_bf16 = vload_unpack(raw_key, 0, unpack_mode=UnpackMode.B16_TO_B32)
+                key_pre = vcast(key_pre_bf16, dtypes.float32, mask=full)
+                key_post_bf16 = vload_unpack(raw_key, VL, unpack_mode=UnpackMode.B16_TO_B32)
+                key_post = vcast(key_post_bf16, dtypes.float32, mask=full)
+                query_pre_square = vmul(query_pre, query_pre, mask=full)
+                query_pre_sum = vreduce_sum(query_pre_square, mask=full)
+                query_post_square = vmul(query_post, query_post, mask=full)
+                query_post_sum = vreduce_sum(query_post_square, mask=full)
+                key_pre_square = vmul(key_pre, key_pre, mask=full)
+                key_pre_sum = vreduce_sum(key_pre_square, mask=full)
+                key_post_square = vmul(key_post, key_post, mask=full)
+                key_post_sum = vreduce_sum(key_post_square, mask=full)
+                lane0, _ = update_mask(1, elem_bits=32)
+                query_sum = vadd(query_pre_sum, query_post_sum, mask=lane0)
+                key_sum = vadd(key_pre_sum, key_post_sum, mask=lane0)
+                query_sum_eps = vadds(query_sum, 1e-6, mask=lane0)
+                query_norm = vsqrt(query_sum_eps, mask=lane0)
+                key_sum_eps = vadds(key_sum, 1e-6, mask=lane0)
+                key_norm = vsqrt(key_sum_eps, mask=lane0)
+                full, _ = update_mask(VL, elem_bits=32)
+                query_denom = vdup(query_norm, mask=full)
+                key_denom = vdup(key_norm, mask=full)
+                query_pre = vdiv(query_pre, query_denom, mask=full)
+                query_pre = vmuls(query_pre, scale_value, mask=full)
+                vstore(self.query, 0, query_pre, full)
+                query_post = vdiv(query_post, query_denom, mask=full)
+                query_post = vmuls(query_post, scale_value, mask=full)
+                vstore(self.query, VL, query_post, full)
+                key_pre = vdiv(key_pre, key_denom, mask=full)
+                vstore(self.key, 0, key_pre, full)
+                key_pre_fp16 = vcast(key_pre, dtypes.float16, mask=full)
+                vstore_pack(replay_k, 0, key_pre_fp16, full, pack_mode=PackMode.B32_TO_B16)
+                key_post = vdiv(key_post, key_denom, mask=full)
+                vstore(self.key, VL, key_post, full)
+                key_post_fp16 = vcast(key_post, dtypes.float16, mask=full)
+                vstore_pack(replay_k, VL, key_post_fp16, full, pack_mode=PackMode.B32_TO_B16)
 
     @jit
     def activate_g_beta(self, lower_bound: float, value_head):
@@ -408,7 +428,9 @@ class RecurrentKDAStage(_RecurrentMath):
         num_heads: int,
         state_key_unroll: int = KDA_STATE_KEY_UNROLL,
         state_update_unroll: int = KDA_STATE_UPDATE_UNROLL,
-        state_buffer_depth: int = 1, preactivated_beta: bool = False):
+        state_buffer_depth: int = 1, preactivated_beta: bool = False, precomputed_qk_norms: bool = False):
+        self.precomputed_qk_norms = bool(precomputed_qk_norms)
+        self.qk_norm_cache = Buffer(MemLoc.UB, dtypes.float32, make_layout((16,))) if precomputed_qk_norms else None
         self.row_block = row_block
         self.num_heads = int(num_heads)
         self.state_key_unroll = int(state_key_unroll)
@@ -444,9 +466,15 @@ class RecurrentKDAStage(_RecurrentMath):
     def load_state(self, state_gm):
         mem_copy(self.state, state_gm, options=copy_options(l2_cache_ctl=2))
 
+    @jit
+    def prefetch_norms(self, raw_query_gm):
+        if const_expr(isinstance(raw_query_gm, _QKWorkspace)):
+            mem_copy(self.qk_norm_cache, raw_query_gm.norms[raw_query_gm.head0, raw_query_gm.row0 // raw_query_gm.sequence, None].view((16,)))
+
+    @jit
     def prefetch_inputs(self, raw_key_gm, raw_query_gm, raw_g_gm, value_gm, raw_beta_gm):
-        mem_copy(self.raw_query.next_write(), raw_query_gm)
-        mem_copy(self.raw_key.next_write(), raw_key_gm)
+        mem_copy(self.raw_query.next_write(), _qk_data(raw_query_gm))
+        mem_copy(self.raw_key.next_write(), _qk_data(raw_key_gm))
         mem_copy(self.raw_g.next_write(), raw_g_gm)
         mem_copy(tile_slice(self.raw_beta.next_write(), (1, 1), (0, 0)), raw_beta_gm)
         mem_copy(self.value.next_write(), value_gm)
@@ -515,7 +543,7 @@ class OutputGateStage:
                 final_output = vmul(normalized, activated_gate, mask=full)
                 final_bf16 = vcast(final_output, dtypes.bfloat16, mask=full)
                 vstore_pack(output_slot, offset, final_bf16, full, pack_mode=PackMode.B32_TO_B16)
-        mem_copy(output_gm, output_slot)
+        mem_copy(_qk_data(output_gm), output_slot)
 
 
 class OutputProjectionStage:
@@ -581,6 +609,7 @@ class OutputProjectionStage:
     @jit
     def project(self, out_gm: Tensor, gated_workspace_gm: Tensor, weight_gm: Tensor, k_tiles: int, row_tile: int):
         """计算分配给各 AIC 的输出分块。"""
+        gated_workspace_gm = _qk_data(gated_workspace_gm)
         tile_count = ceil_div(out_gm.shape[1], self.tile_width)
         wave_start = row_tile * self.row_count
         wave_end = wave_start + self.row_count
@@ -653,9 +682,9 @@ class RecurrentStage(RecurrentKDAStage):
         row_block,
         num_heads,
         config,
-        state_buffer_depth: int = 1, preactivated_beta: bool = False):
+        state_buffer_depth: int = 1, preactivated_beta: bool = False, precomputed_qk_norms: bool = False):
         super().__init__(row_block, num_heads, state_key_unroll=4,
-            state_update_unroll=config.state_update_unroll, state_buffer_depth=state_buffer_depth, preactivated_beta=preactivated_beta)
+            state_update_unroll=config.state_update_unroll, state_buffer_depth=state_buffer_depth, preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms)
         self.store_policy = config.state_store_l2_cache_ctl
         self.load_policy = config.state_load_l2_cache_ctl
 
@@ -719,6 +748,7 @@ class TP4HeadOutputStage:
 
     @jit
     def accumulate(self, out, gated, weight, first_head, last_head):
+        gated = _qk_data(gated)
         tensors = (out, gated, weight)
         head_range = (first_head, last_head)
         column = get_block_idx()
@@ -730,8 +760,8 @@ class TP4HeadOutputStage:
 
 
 class TP4DynamicRecurrentStage(RecurrentStage):
-    def __init__(self, preactivated_beta=False):
-        super().__init__(128, TP4_HEADS, Schedule(), preactivated_beta=preactivated_beta)
+    def __init__(self, preactivated_beta=False, precomputed_qk_norms=False):
+        super().__init__(128, TP4_HEADS, Schedule(), preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms)
 
     @jit
     def load_gate_params(self, a_log_gm, dt_bias_gm):
@@ -743,6 +773,7 @@ class TP4DynamicRecurrentStage(RecurrentStage):
 class DynamicOutputStage(OutputProjectionStage):
     @jit
     def project(self, out_gm, gated_workspace_gm, weight_gm, k_tiles, row_tile):
+        gated_workspace_gm = _qk_data(gated_workspace_gm)
         tile_count = ceil_div(out_gm.shape[1], self.tile_width)
         wave_start = row_tile * self.row_count
         valid = out_gm.shape[0] - wave_start
@@ -801,6 +832,7 @@ class S4OutputProjectionStage(OutputProjectionStage):
 
     @jit
     def project(self, out, gated, weight, heads, chunk):
+        gated = _qk_data(gated)
         start = chunk * self.row_count
         wave = gated[start:start + self.row_count, None]
         for column in range(get_block_idx(), HIDDEN_SIZE // self.tile_width, get_block_num()):
@@ -842,7 +874,7 @@ class TP4HeadPanelBackend:
         batch = replay_decay.indices.shape[0]
         stride = 2 * get_block_num()
         total = batch * self.heads
-        recurrent = RecurrentStage(128, self.heads, self.config, preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = RecurrentStage(128, self.heads, self.config, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         output = TP4HeadOutputStage(self.rows, self.heads)
         recurrent.load_gate_params(alog, bias)
@@ -872,6 +904,7 @@ class TP4BackendSchedule:
     @jit
     def project_template(self, out, q, wo, n, chunk, width, rows, heads, resident_input, resident_weight):
         # 声明当前分支的资源前，先完成上一个 Cube 阶段。
+        q = _qk_data(q)
         cube_sync_all()
         onchip_rewind(reset_sync_id=True)
         output = DynamicOutputStage(width, rows, kc=384 if resident_weight else 256, row_capacity=rows,
@@ -886,6 +919,7 @@ class TP4BackendSchedule:
 
     @jit
     def project_output(self, out, q, wo, n, chunk):
+        q = _qk_data(q)
         if q.shape[0] == 32:
             self.project_template(out, q, wo, n, chunk, 256, 32, TP4_HEADS, False, False)
         elif q.shape[0] == 64:
@@ -903,7 +937,7 @@ class TP4BackendSchedule:
         stride = 2 * core_count
         total = replay_decay.indices.shape[0] * n
         slots = ceil_div(total, stride)
-        recurrent = TP4DynamicRecurrentStage(preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = TP4DynamicRecurrentStage(preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         publish_rows = 128
         if q.shape[0] == 32:
@@ -949,7 +983,7 @@ class TP4S4BackendSchedule:
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, rows, policy):
-        recurrent = RecurrentStage(128, self.heads, Schedule(), preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = RecurrentStage(128, self.heads, Schedule(), preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         recurrent.load_gate_params(alog, bias)
         output_gate.load_gamma(gamma)
@@ -964,6 +998,7 @@ class TP4S4BackendSchedule:
 
     @jit
     def project_output(self, out, gated, weight, rows, policy):
+        gated = _qk_data(gated)
         stage = S4OutputProjectionStage(rows, self.heads)
         stage.weight_l2_cache_ctl = policy
         for chunk in range(out.shape[0] // rows):
@@ -994,19 +1029,20 @@ def _run_raw_recurrent_item(recurrent, context, batch, head, raw, item, *,
         recurrent.state = recurrent.state_ring.next_read()
     else:
         recurrent.load_state(tile_slice(_checkpoint_head(initial, batch, head), (128, 128), (0, 0)))
-    recurrent.prefetch_inputs(tile_slice(k, (1, 128), (base, head)),
-        tile_slice(q, (1, 128), (base, head)),
+    recurrent.prefetch_norms(_qk_tile(q, (1, 128), (base, head), 1, 128))
+    recurrent.prefetch_inputs(_qk_tile(k, (1, 128), (base, head), 1, 128),
+        _qk_tile(q, (1, 128), (base, head), 1, 128),
         tile_slice(decay, (1, 128), (base, head)),
         tile_slice(v, (1, 128), (base, head)),
         tile_slice(beta, (1, 1), (base, head)))
     for token in range(8):
-        recurrent.normalize_qk(scale)
+        recurrent.normalize_qk(scale, token)
         recurrent.publish_replay_k(tile_slice(replay_head(replay_k, batch, head), (1, 128), (token, 0)))
         recurrent.activate_g_beta(lower, head)
         recurrent.publish_replay_decay(tile_slice(replay_head(replay_decay, batch, head), (1, 128), (token, 0)))
         if token + 1 < 8:
-            recurrent.prefetch_inputs(tile_slice(k, (1, 128), (base + token + 1, head)),
-                tile_slice(q, (1, 128), (base + token + 1, head)),
+            recurrent.prefetch_inputs(_qk_tile(k, (1, 128), (base + token + 1, head), 1, 128),
+                _qk_tile(q, (1, 128), (base + token + 1, head), 1, 128),
                 tile_slice(decay, (1, 128), (base + token + 1, head)),
                 tile_slice(v, (1, 128), (base + token + 1, head)),
                 tile_slice(beta, (1, 1), (base + token + 1, head)))
@@ -1070,7 +1106,7 @@ def _store_raw_gated_item(output_gate, context, batch, head, item):
     for token in range(8):
         if token + 1 < 8:
             output_gate.issue_gate(tile_slice(gate, (1, 128), (batch * 8 + token + 1, head)))
-        output_gate.apply_and_store(tile_slice(q, (1, 128), (batch * 8 + token, head)), eps,
+        output_gate.apply_and_store(_qk_tile(q, (1, 128), (batch * 8 + token, head), 1, 128), eps,
             tile_slice(raw, (1, 128), (item // 64 * 8 + token, 0)))
 
 
@@ -1080,17 +1116,18 @@ def run_s4_raw_item(recurrent, context, batch, head, raw, item):
     q, k, v, decay, beta, initial, replay_u, replay_k, replay_decay, scale, lower = context
     recurrent.load_state(_checkpoint_head(initial, batch, head))
     base = batch * 4
-    recurrent.prefetch_inputs(tile_slice(k, (1, 128), (base, head)),
-        tile_slice(q, (1, 128), (base, head)), tile_slice(decay, (1, 128), (base, head)),
+    recurrent.prefetch_norms(_qk_tile(q, (1, 128), (base, head), 1, 128))
+    recurrent.prefetch_inputs(_qk_tile(k, (1, 128), (base, head), 1, 128),
+        _qk_tile(q, (1, 128), (base, head), 1, 128), tile_slice(decay, (1, 128), (base, head)),
         tile_slice(v, (1, 128), (base, head)), tile_slice(beta, (1, 1), (base, head)))
     for token in range(4):
-        recurrent.normalize_qk(scale)
+        recurrent.normalize_qk(scale, token)
         recurrent.publish_replay_k(tile_slice(replay_head(replay_k, batch, head), (1, 128), (token, 0)))
         recurrent.activate_g_beta(lower, head)
         recurrent.publish_replay_decay(tile_slice(replay_head(replay_decay, batch, head), (1, 128), (token, 0)))
         if token + 1 < 4:
-            recurrent.prefetch_inputs(tile_slice(k, (1, 128), (base + token + 1, head)),
-                tile_slice(q, (1, 128), (base + token + 1, head)),
+            recurrent.prefetch_inputs(_qk_tile(k, (1, 128), (base + token + 1, head), 1, 128),
+                _qk_tile(q, (1, 128), (base + token + 1, head), 1, 128),
                 tile_slice(decay, (1, 128), (base + token + 1, head)),
                 tile_slice(v, (1, 128), (base + token + 1, head)),
                 tile_slice(beta, (1, 1), (base + token + 1, head)))
@@ -1124,7 +1161,7 @@ class SequenceRecurrentStage:
             for token in range(start, end):
                 self.recurrent.prefetch_inputs(tile_slice(convout, (1, 128), (token, self.heads + head)), tile_slice(convout, (1, 128), (token, head)), tile_slice(decay, (1, 128), (token, head)), tile_slice(convout, (1, 128), (token, 2 * self.heads + head)), tile_slice(beta, (1, 1), (token, head)))
                 self.output_gate.issue_gate(tile_slice(z, (1, 128), (token, head)))
-                self.recurrent.normalize_qk(scale)
+                self.recurrent.normalize_qk(scale, token)
                 self.recurrent.publish_replay_k(tile_slice(replay_head(replay_k, batch, head), (1, 128), (token - start, 0)))
                 self.recurrent.activate_g_beta(lower, head)
                 self.recurrent.publish_replay_decay(tile_slice(replay_head(replay_decay, batch, head), (1, 128), (token - start, 0)))
@@ -1146,7 +1183,7 @@ class TP4TPScheduleBackendOperations:
         total = replay_decay.indices.shape[0] * self.num_heads
         slots = ceil_div(total, 64)
         recurrent = RecurrentStage(128, self.num_heads, self.config,
-            state_buffer_depth=1, preactivated_beta=beta.dtype == dtypes.float32)
+            state_buffer_depth=1, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         self._configure_recurrent(recurrent)
         output_gate = OutputGateStage()
         resident = False
@@ -1231,6 +1268,7 @@ class TP8HeadOutputStage:
 
     @jit
     def accumulate(self, out, gated, weight, first_head, last_head):
+        gated = _qk_data(gated)
         tensors = (out, gated, weight)
         head_range = (first_head, last_head)
         column = get_block_idx()
@@ -1242,8 +1280,8 @@ class TP8HeadOutputStage:
 
 
 class TP8DynamicRecurrentStage(RecurrentStage):
-    def __init__(self, preactivated_beta=False):
-        super().__init__(128, RECURRENT_HEAD_CAPACITY, Schedule(), preactivated_beta=preactivated_beta)
+    def __init__(self, preactivated_beta=False, precomputed_qk_norms=False):
+        super().__init__(128, RECURRENT_HEAD_CAPACITY, Schedule(), preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms)
 
     @jit
     def load_gate_params(self, a_log_gm, dt_bias_gm):
@@ -1268,7 +1306,7 @@ class TP8HeadPanelBackend:
         batch = replay_decay.indices.shape[0]
         stride = 2 * get_block_num()
         total = batch * self.heads
-        recurrent = RecurrentStage(128, self.heads, self.config, preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = RecurrentStage(128, self.heads, self.config, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         output = TP8HeadOutputStage(self.rows, self.heads)
         recurrent.load_gate_params(alog, bias)
@@ -1298,6 +1336,7 @@ class TP8BackendSchedule:
     @jit
     def project_template(self, out, q, wo, n, chunk, width, rows, heads, resident_input, resident_weight):
         # 声明当前分支的资源前，先完成上一个 Cube 阶段。
+        q = _qk_data(q)
         cube_sync_all()
         onchip_rewind(reset_sync_id=True)
         output = DynamicOutputStage(width, rows, kc=384 if resident_weight else 256, row_capacity=rows,
@@ -1312,6 +1351,7 @@ class TP8BackendSchedule:
 
     @jit
     def project_output(self, out, q, wo, n, chunk):
+        q = _qk_data(q)
         if q.shape[0] == 32:
             self.project_template(out, q, wo, n, chunk, 256, 32, TP8_HEADS, False, False)
         elif q.shape[0] == 64:
@@ -1329,7 +1369,7 @@ class TP8BackendSchedule:
         stride = 2 * core_count
         total = replay_decay.indices.shape[0] * n
         slots = ceil_div(total, stride)
-        recurrent = TP8DynamicRecurrentStage(preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = TP8DynamicRecurrentStage(preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         publish_rows = 128
         if q.shape[0] == 32:
@@ -1372,7 +1412,7 @@ class S4PipelinedBackendSchedule(TP4S4BackendSchedule):
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, rows, policy):
-        recurrent = RecurrentStage(128, self.heads, Schedule(), state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = RecurrentStage(128, self.heads, Schedule(), state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         stage = S4OutputProjectionStage(rows, self.heads)
         stage.weight_l2_cache_ctl = policy
@@ -1420,8 +1460,9 @@ class _HeadStreamOutput(OutputProjectionStage):
 
     @jit
     def accumulate_panel(self, q, panel, chunk):
+        q = _qk_data(q)
         a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
-        mem_copy(a, tile_slice(q, (256, 256), (chunk, panel)),
+        mem_copy(a, _qk_tile(q, (256, 256), (chunk, panel), 256, 256),
             options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
         b = self.b_l1.next_read()
         for ks in range(4):
@@ -1473,7 +1514,7 @@ class TP8TPScheduleBackendOperations:
         total = replay_decay.indices.shape[0] * self.num_heads
         slots = ceil_div(total, 64)
         recurrent = RecurrentStage(128, self.num_heads, self.config,
-            state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
+            state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         self._configure_recurrent(recurrent)
         output_gate = OutputGateStage()
         resident = False
@@ -1578,6 +1619,7 @@ class _TiledOutputProjectionStage:
     @jit
     def project(self, out_gm: Tensor, gated_workspace_gm: Tensor, weight_gm: Tensor, k_tiles: int, row_tile: int):
         """计算分配给各 AIC 的输出分块。"""
+        gated_workspace_gm = _qk_data(gated_workspace_gm)
         tile_count = ceil_div(out_gm.shape[1], self.tile_width)
         wave_start = row_tile * self.row_count
         wave_end = wave_start + self.row_count
@@ -1629,6 +1671,7 @@ class S4TP16Output:
 
     @jit
     def execute(self, out, gated, weight, rows, policy):
+        gated = _qk_data(gated)
         if get_block_num() >= 28:
             # 将驻留 A 的容量限制为 M64，为完整的 N256xK768 权重分片
             # 留出空间，保持在原有 TP16 的 L1 容量预算内。
@@ -1638,6 +1681,7 @@ class S4TP16Output:
 
     @jit
     def project(self, out, gated, weight, rows, policy, resident):
+        gated = _qk_data(gated)
         stage = S4OutputProjectionStage(rows, TP16_HEADS, resident)
         stage.weight_l2_cache_ctl = policy
         stage.prefetch_weight(weight)
@@ -1654,7 +1698,7 @@ class TP16S4BackendSchedule:
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, rows, policy):
-        recurrent = RecurrentStage(128, self.heads, Schedule(), preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = RecurrentStage(128, self.heads, Schedule(), preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         recurrent.load_gate_params(alog, bias)
         output_gate.load_gamma(gamma)
@@ -1669,6 +1713,7 @@ class TP16S4BackendSchedule:
 
     @jit
     def project_output(self, out, gated, weight, rows, policy):
+        gated = _qk_data(gated)
         self.tp16_output.execute(out, gated, weight, rows, policy)
 
 
@@ -1690,7 +1735,7 @@ class GridScheduleBackendOperations:
         block_idx = get_block_idx()
         subblock_idx = get_subblock_id()
         recurrent_stage = RecurrentKDAStage(TILE, self.num_heads, state_key_unroll=KDA_STATE_KEY_UNROLL,
-            state_update_unroll=KDA_STATE_UPDATE_UNROLL, preactivated_beta=beta_workspace_gm.dtype == dtypes.float32)
+            state_update_unroll=KDA_STATE_UPDATE_UNROLL, preactivated_beta=beta_workspace_gm.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q_workspace_gm, _QKWorkspace))
         output_gate_stage = OutputGateStage()
         if const_expr(self.block_num == 8):
             output_projection_stage = _TiledOutputProjectionStage(self.output_tile_width, chunk_rows, kc=384,

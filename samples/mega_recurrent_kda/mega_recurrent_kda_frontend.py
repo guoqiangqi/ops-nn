@@ -22,6 +22,7 @@ from cannbotdsl.ops.reg import (
     PackMode,
     UnpackMode,
     update_mask,
+    vreduce_sum, vsqrt, vdup, vmuls, vstore_first,
     vadd,
     vadds,
     vcast,
@@ -63,6 +64,8 @@ if __package__:
         ReplayPool,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _publish_scalar_norms,
+        _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
         VL,
@@ -86,6 +89,8 @@ else:
         ReplayPool,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _publish_scalar_norms,
+        _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
         VL,
@@ -236,11 +241,14 @@ class _ResidentN384ProjectionStage:
                 value = vcast(vload(self.projection_fp32, offset), dtypes.bfloat16, mask=full)
                 vstore_pack(self.projection_bf16, offset, value, full, pack_mode=PackMode.B32_TO_B16)
 
-    @staticmethod
-    def publish(workspace_gm, m_group, output_head, subblock_idx, source):
-        whole_tile = tile_slice(workspace_gm, (TILE, TILE), (m_group, output_head))
-        out_half = tile_slice(whole_tile, make_tiler((TILE // 2, TILE), alignment=(1, 1)), (subblock_idx, 0))
-        mem_copy(out_half, source)
+    def publish(self, workspace_gm, m_group, output_head, subblock_idx, source, norm_source=None):
+        whole_tile = _qk_tile(workspace_gm, (TILE, TILE), (m_group, output_head), TILE, TILE)
+        out_half = _qk_tile(whole_tile, make_tiler((TILE // 2, TILE), alignment=(1, 1)), (subblock_idx, 0), TILE // 2, TILE)
+        if const_expr(isinstance(out_half, _QKWorkspace)):
+            mem_copy(out_half.data, source)
+            _publish_scalar_norms(out_half, norm_source)
+        else:
+            mem_copy(out_half, source)
 
 
 class LowRankDecayStage:
@@ -285,6 +293,8 @@ class ConvSiluStage:
         self.weight = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * CONV_KERNEL, TILE)))
         self.output_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((row_capacity * TILE,))).view(self.row_block, TILE)
         self.raw_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((row_capacity * TILE,))).view(self.row_block, TILE)
+        # One FP32 denominator per row; S8 sequences occupy 32-byte rows.
+        self.norms = Buffer(MemLoc.UB, dtypes.float32, make_layout((row_capacity,))) if self.seq_len == S8_SEQUENCE_LENGTH else None
         self.weight_ch = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CONV_KERNEL, TILE)), depth=1).next_write()
 
     @jit
@@ -348,6 +358,80 @@ class ConvSiluStage:
             vmem_bar("vst_vld")
 
     @jit
+    def convolve_with_norms(self, local_batch, raw_projection, weight_ub):
+        with vf(mode="simd"):
+            full, _ = update_mask(VL, elem_bits=32)
+            x0_pre = vcast(vload_unpack(self.window, 0 * TILE + 0, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            x1_pre = vcast(vload_unpack(self.window, 1 * TILE + 0, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            x2_pre = vcast(vload_unpack(self.window, 2 * TILE + 0, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            w0_pre = vcast(vload_unpack(weight_ub, 0 * TILE + 0, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            w1_pre = vcast(vload_unpack(weight_ub, 1 * TILE + 0, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            w2_pre = vcast(vload_unpack(weight_ub, 2 * TILE + 0, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            w3_pre = vcast(vload_unpack(weight_ub, 3 * TILE + 0, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            x0_post = vcast(vload_unpack(self.window, 0 * TILE + VL, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            x1_post = vcast(vload_unpack(self.window, 1 * TILE + VL, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            x2_post = vcast(vload_unpack(self.window, 2 * TILE + VL, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            w0_post = vcast(vload_unpack(weight_ub, 0 * TILE + VL, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            w1_post = vcast(vload_unpack(weight_ub, 1 * TILE + VL, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            w2_post = vcast(vload_unpack(weight_ub, 2 * TILE + VL, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            w3_post = vcast(vload_unpack(weight_ub, 3 * TILE + VL, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+            for token in range(self.seq_len):
+                offset = (local_batch * self.seq_len + token) * TILE
+                x3_pre = vload(raw_projection, offset + 0)
+                raw_pre = vcast(x3_pre, dtypes.bfloat16, mask=full)
+                product1_pre = vmul(x1_pre, w1_pre, mask=full)
+                product01_pre = vmadd(x0_pre, w0_pre, product1_pre, mask=full)
+                product3_pre = vmul(x3_pre, w3_pre, mask=full)
+                product23_pre = vmadd(x2_pre, w2_pre, product3_pre, mask=full)
+                acc_pre = vadd(product01_pre, product23_pre, mask=full)
+                denominator_pre = vadds(vexp(vneg(acc_pre, mask=full), mask=full), 1.0, mask=full)
+                activated_pre = vdiv(acc_pre, denominator_pre, mask=full)
+                rounded_pre = vcast(activated_pre, dtypes.bfloat16, mask=full)
+                value_pre = vcast(rounded_pre, dtypes.float32, mask=full)
+                sum_pre = vreduce_sum(vmul(value_pre, value_pre, mask=full), mask=full)
+                vstore_pack(self.raw_bf16, offset + 0, raw_pre, full, pack_mode=PackMode.B32_TO_B16)
+                x3_post = vload(raw_projection, offset + VL)
+                raw_post = vcast(x3_post, dtypes.bfloat16, mask=full)
+                product1_post = vmul(x1_post, w1_post, mask=full)
+                product01_post = vmadd(x0_post, w0_post, product1_post, mask=full)
+                product3_post = vmul(x3_post, w3_post, mask=full)
+                product23_post = vmadd(x2_post, w2_post, product3_post, mask=full)
+                acc_post = vadd(product01_post, product23_post, mask=full)
+                denominator_post = vadds(vexp(vneg(acc_post, mask=full), mask=full), 1.0, mask=full)
+                activated_post = vdiv(acc_post, denominator_post, mask=full)
+                rounded_post = vcast(activated_post, dtypes.bfloat16, mask=full)
+                value_post = vcast(rounded_post, dtypes.float32, mask=full)
+                sum_post = vreduce_sum(vmul(value_post, value_post, mask=full), mask=full)
+                vstore_pack(self.raw_bf16, offset + VL, raw_post, full, pack_mode=PackMode.B32_TO_B16)
+                lane0, _ = update_mask(1, elem_bits=32)
+                total = vadd(sum_pre, sum_post, mask=lane0)
+                norm = vsqrt(vadds(total, 1e-6, mask=lane0), mask=lane0)
+                full, _ = update_mask(VL, elem_bits=32)
+                vstore_first(self.norms, local_batch * 8 + token, norm)
+                denominator = vdup(norm, mask=full)
+                vstore_pack(self.output_bf16, offset + 0, rounded_pre, full, pack_mode=PackMode.B32_TO_B16)
+                x0_pre = x1_pre
+                x1_pre = x2_pre
+                x2_pre = vcast(raw_pre, dtypes.float32, mask=full)
+                vstore_pack(self.output_bf16, offset + VL, rounded_post, full, pack_mode=PackMode.B32_TO_B16)
+                x0_post = x1_post
+                x1_post = x2_post
+                x2_post = vcast(raw_post, dtypes.float32, mask=full)
+            final_0_pre = vcast(x0_pre, dtypes.bfloat16, mask=full)
+            vstore_pack(self.window, 0 * TILE + 0, final_0_pre, full, pack_mode=PackMode.B32_TO_B16)
+            final_1_pre = vcast(x1_pre, dtypes.bfloat16, mask=full)
+            vstore_pack(self.window, 1 * TILE + 0, final_1_pre, full, pack_mode=PackMode.B32_TO_B16)
+            final_2_pre = vcast(x2_pre, dtypes.bfloat16, mask=full)
+            vstore_pack(self.window, 2 * TILE + 0, final_2_pre, full, pack_mode=PackMode.B32_TO_B16)
+            final_0_post = vcast(x0_post, dtypes.bfloat16, mask=full)
+            vstore_pack(self.window, 0 * TILE + VL, final_0_post, full, pack_mode=PackMode.B32_TO_B16)
+            final_1_post = vcast(x1_post, dtypes.bfloat16, mask=full)
+            vstore_pack(self.window, 1 * TILE + VL, final_1_post, full, pack_mode=PackMode.B32_TO_B16)
+            final_2_post = vcast(x2_post, dtypes.bfloat16, mask=full)
+            vstore_pack(self.window, 2 * TILE + VL, final_2_post, full, pack_mode=PackMode.B32_TO_B16)
+            vmem_bar("vst_vld")
+
+    @jit
     def zero_sequence(self, local_batch: int):
         with vf(mode="simd"):
             full_bf16, _ = update_mask(TILE, elem_bits=16)
@@ -356,6 +440,31 @@ class ConvSiluStage:
                 local_row = local_batch * self.seq_len + token
                 vstore(self.output_bf16, local_row * TILE, zero, full_bf16)
             vmem_bar("vst_vld")
+
+
+
+
+@jit
+def _convolve_qkv_with_norms(conv_stage, local_batch, raw, weight, q, k, projection, output_row, head):
+    if const_expr(isinstance(q, _QKWorkspace)):
+        if projection < 2:
+            conv_stage.convolve_with_norms(local_batch, raw, weight)
+        else:
+            conv_stage.convolve_sequence(local_batch, raw, weight)
+    else:
+        conv_stage.convolve_sequence(local_batch, raw, weight)
+
+
+@jit
+def _zero_qkv_with_norms(conv_stage, local_batch, q, k, projection, output_row, head):
+    conv_stage.zero_sequence(local_batch)
+    if const_expr(isinstance(q, _QKWorkspace)):
+        if projection < 2:
+            with vf(mode="simd"):
+                full, _ = update_mask(VL, elem_bits=32)
+                norm = vdups(0.001, dtypes.float32)
+                for token in range(conv_stage.seq_len):
+                    vstore_first(conv_stage.norms, local_batch * 8 + token, norm)
 
 
 class _BaseProjection384(_Projection384Operations):
@@ -923,14 +1032,14 @@ class TP4GridScheduleFrontendOperations:
                         batch_index = batch_start + subblock_idx * batches_per_subblock + local_batch
                         cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
                         if cache_index < 0:
-                            conv_stage.zero_sequence(local_batch)
+                            _zero_qkv_with_norms(conv_stage, local_batch, q_workspace_gm, k_workspace_gm, candidate_head // self.num_heads, subblock_idx * projection_stage.row_block + local_batch * self.seq_len, candidate_head % self.num_heads)
                         else:
                             history_view = tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0))
                             conv_stage.install_history(history_view)
                             state_view = _conv_slot(conv_state_gm, cache_index)
                             for cache_row in range(2):
                                 mem_copy(tile_slice(state_view, (1, TILE), (cache_row, candidate_head)), tile_slice(history_view, (1, TILE), (cache_row + 1, 0)))
-                            conv_stage.convolve_sequence(local_batch, projection_stage.projection_fp32, tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (0, 0)))
+                            _convolve_qkv_with_norms(conv_stage, local_batch, projection_stage.projection_fp32, tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (0, 0)), q_workspace_gm, k_workspace_gm, candidate_head // self.num_heads, subblock_idx * projection_stage.row_block + local_batch * self.seq_len, candidate_head % self.num_heads)
                     vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     for local_batch in range(batches_per_subblock):
@@ -942,9 +1051,9 @@ class TP4GridScheduleFrontendOperations:
                                 mem_copy(tile_slice(state_view, (1, TILE), (cache_token + 2, candidate_head)), tile_slice(conv_stage.raw_bf16, (1, TILE), (local_batch * self.seq_len + cache_token, 0)))
             vec_sync_all()
             if projection_head < self.num_heads:
-                projection_stage.publish_source(tile_slice(q_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head)), conv_stage.output_bf16, subblock_idx)
+                projection_stage.publish_source(_qk_tile(q_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head), projection_stage.row_capacity, TILE), conv_stage.output_bf16, subblock_idx, norm_source=conv_stage.norms)
             elif projection_head < 2 * self.num_heads:
-                projection_stage.publish_source(tile_slice(k_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head - self.num_heads)), conv_stage.output_bf16, subblock_idx)
+                projection_stage.publish_source(_qk_tile(k_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head - self.num_heads), projection_stage.row_capacity, TILE), conv_stage.output_bf16, subblock_idx, norm_source=conv_stage.norms)
             else:
                 projection_stage.publish_source(tile_slice(v_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head - 2 * self.num_heads)), conv_stage.output_bf16, subblock_idx)
         else:
@@ -980,21 +1089,21 @@ class TP4GridScheduleFrontendOperations:
                 batch_index = batch_base + local_batch
                 cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
                 if cache_index < 0:
-                    conv_stage.zero_sequence(local_batch)
+                    _zero_qkv_with_norms(conv_stage, local_batch, q_workspace_gm, k_workspace_gm, projection, m_group * (2 * projection_stage.projection_fp32.shape[0]) + subblock_idx * projection_stage.projection_fp32.shape[0] + local_batch * self.seq_len, value_head)
                 else:
                     history_view = tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0))
                     conv_stage.install_history(history_view)
                     state_view = _conv_slot(conv_state_gm, cache_index)
                     mem_copy(tile_slice(state_view[0:2, None], (2, TILE), (0, logical_n)), tile_slice(history_view[1:3, None], (2, TILE), (0, 0)))
-                    conv_stage.convolve_sequence(local_batch, projection_stage.projection_fp32, weight_ub)
+                    _convolve_qkv_with_norms(conv_stage, local_batch, projection_stage.projection_fp32, weight_ub, q_workspace_gm, k_workspace_gm, projection, m_group * (2 * projection_stage.projection_fp32.shape[0]) + subblock_idx * projection_stage.projection_fp32.shape[0] + local_batch * self.seq_len, value_head)
                     vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     mem_copy(tile_slice(state_view[2:2 + self.seq_len, None], (self.seq_len, TILE), (0, logical_n)), tile_slice(conv_stage.raw_bf16, (self.seq_len, TILE), (local_batch, 0)))
             vec_sync_all()
             if projection == 0:
-                projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
+                projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
             elif projection == 1:
-                projection_stage.publish(k_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
+                projection_stage.publish(k_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
             else:
                 projection_stage.publish(v_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
         else:
@@ -1040,7 +1149,7 @@ class TPScheduleFrontendOperations:
                 if batch_index < conv_state_indices_gm.shape[0]:
                     cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
                     if cache_index < 0:
-                        conv_stage.zero_sequence(local_batch)
+                        _zero_qkv_with_norms(conv_stage, local_batch, q_workspace_gm, k_workspace_gm, projection, m_group * (2 * projection_stage.projection_fp32.shape[0]) + subblock_idx * projection_stage.projection_fp32.shape[0] + local_batch * self.seq_len, value_head)
                     else:
                         history_view = tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0))
                         conv_stage.install_history(history_view)
@@ -1048,7 +1157,7 @@ class TPScheduleFrontendOperations:
                         mem_copy(
                             tile_slice(state_view[0:2, None], (2, TILE), (0, logical_n)),
                             tile_slice(history_view[1:3, None], (2, TILE), (0, 0)))
-                        conv_stage.convolve_sequence(local_batch, projection_stage.projection_fp32, weight_ub)
+                        _convolve_qkv_with_norms(conv_stage, local_batch, projection_stage.projection_fp32, weight_ub, q_workspace_gm, k_workspace_gm, projection, m_group * (2 * projection_stage.projection_fp32.shape[0]) + subblock_idx * projection_stage.projection_fp32.shape[0] + local_batch * self.seq_len, value_head)
                         vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                         vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                         mem_copy(
@@ -1057,9 +1166,9 @@ class TPScheduleFrontendOperations:
                             tile_slice(conv_stage.raw_bf16, (self.seq_len, TILE), (local_batch, 0)))
             vec_sync_all()
             if projection == 0:
-                projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
+                projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
             elif projection == 1:
-                projection_stage.publish(k_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
+                projection_stage.publish(k_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
             else:
                 projection_stage.publish(v_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
         else:
@@ -1157,8 +1266,8 @@ class TPScheduleFrontendOperations:
                     self.main_rows, 0, self.config.main_weight_l2_cache_ctl, row_capacity=self.main_rows)
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.main_rows // 2)
                 self._run_qkvg_task(projection, convolution, tile_slice(x, (self.main_rows, HIDDEN_SIZE), (group, 0)),
-                    tile_slice(q, (self.main_rows, self.num_heads * TILE), (group, 0)),
-                    tile_slice(k, (self.main_rows, self.num_heads * TILE), (group, 0)),
+                    _qk_tile(q, (self.main_rows, self.num_heads * TILE), (group, 0), self.main_rows, self.num_heads * TILE),
+                    _qk_tile(k, (self.main_rows, self.num_heads * TILE), (group, 0), self.main_rows, self.num_heads * TILE),
                     tile_slice(v, (self.main_rows, self.num_heads * TILE), (group, 0)),
                     tile_slice(gate, (self.main_rows, self.num_heads * TILE), (group, 0)), wqkv, wz, conv,
                     state_indices, conv_accepted, wc, 0 if head < 3 * self.num_heads else 1,
@@ -1385,7 +1494,7 @@ class ProjectionScheduleOperationsFrontendOperations:
                 if batch_index < conv_state_indices_gm.shape[0]:
                     cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
                     if cache_index < 0:
-                        conv_stage.zero_sequence(local_batch)
+                        _zero_qkv_with_norms(conv_stage, local_batch, q_workspace_gm, k_workspace_gm, projection, m_group * (2 * projection_stage.projection_fp32.shape[0]) + subblock_idx * projection_stage.projection_fp32.shape[0] + local_batch * self.seq_len, value_head)
                     else:
                         history_view = tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0))
                         conv_stage.install_history(history_view)
@@ -1393,7 +1502,7 @@ class ProjectionScheduleOperationsFrontendOperations:
                         mem_copy(
                             tile_slice(state_view[0:2, None], (2, TILE), (0, logical_n)),
                             tile_slice(history_view[1:3, None], (2, TILE), (0, 0)))
-                        conv_stage.convolve_sequence(local_batch, projection_stage.projection_fp32, weight_ub)
+                        _convolve_qkv_with_norms(conv_stage, local_batch, projection_stage.projection_fp32, weight_ub, q_workspace_gm, k_workspace_gm, projection, m_group * (2 * projection_stage.projection_fp32.shape[0]) + subblock_idx * projection_stage.projection_fp32.shape[0] + local_batch * self.seq_len, value_head)
                         vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                         vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                         mem_copy(
@@ -1402,9 +1511,9 @@ class ProjectionScheduleOperationsFrontendOperations:
                             tile_slice(conv_stage.raw_bf16, (self.seq_len, TILE), (local_batch, 0)))
             vec_sync_all()
             if projection == 0:
-                projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
+                projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
             elif projection == 1:
-                projection_stage.publish(k_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
+                projection_stage.publish(k_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
             else:
                 projection_stage.publish(v_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
         else:
@@ -1513,8 +1622,8 @@ class MultiCoreProjectionSchedule(
                     projection,
                     convolution,
                     tile_slice(x, make_tiler((self.main_rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0)),
-                    tile_slice(q, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0)),
-                    tile_slice(k, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0)),
+                    _qk_tile(q, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0), self.main_rows, self.num_heads * TILE),
+                    _qk_tile(k, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0), self.main_rows, self.num_heads * TILE),
                     tile_slice(v, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0)),
                     tile_slice(
                         gate, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0)),
@@ -1685,7 +1794,7 @@ class S4ProjectionScheduleFrontendOperations:
         hidden = tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0))
         tile = make_tiler((rows, self.heads * TILE), alignment=(16, 16))
         self.run_qkvg_task(projection, convolution, hidden,
-            tile_slice(q, tile, (group, 0)), tile_slice(k, tile, (group, 0)),
+            _qk_tile(q, tile, (group, 0), rows, self.heads * TILE), _qk_tile(k, tile, (group, 0), rows, self.heads * TILE),
             tile_slice(v, tile, (group, 0)), tile_slice(gate, tile, (group, 0)),
             wqkv, wz, conv, indices, accepted, wc,
             0 if head < 3 * self.heads else 1,
@@ -1729,7 +1838,7 @@ class S4ProjectionScheduleFrontendOperations:
                         batch_index = batch_start + subblock_idx * batches_per_subblock + local_batch
                         cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
                         if cache_index < 0:
-                            conv_stage.zero_sequence(local_batch)
+                            _zero_qkv_with_norms(conv_stage, local_batch, q_workspace_gm, k_workspace_gm, candidate_head // self.num_heads, subblock_idx * projection_stage.row_block + local_batch * self.seq_len, candidate_head % self.num_heads)
                         else:
                             history_view = tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0))
                             conv_stage.install_history(history_view)
@@ -1738,8 +1847,7 @@ class S4ProjectionScheduleFrontendOperations:
                                 mem_copy(
                                     tile_slice(state_view, (1, TILE), (cache_row, candidate_head)),
                                     tile_slice(history_view, (1, TILE), (cache_row + 1, 0)))
-                            conv_stage.convolve_sequence(local_batch, projection_stage.projection_fp32,
-                                tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (0, 0)))
+                            _convolve_qkv_with_norms(conv_stage, local_batch, projection_stage.projection_fp32, tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (0, 0)), q_workspace_gm, k_workspace_gm, candidate_head // self.num_heads, subblock_idx * projection_stage.row_block + local_batch * self.seq_len, candidate_head % self.num_heads)
                     vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     for local_batch in range(batches_per_subblock):
@@ -1755,14 +1863,14 @@ class S4ProjectionScheduleFrontendOperations:
             vec_sync_all()
             if projection_head < self.num_heads:
                 projection_stage.publish_source(
-                    tile_slice(q_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head)),
-                    conv_stage.output_bf16, subblock_idx)
+                    _qk_tile(q_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head), projection_stage.row_capacity, TILE),
+                    conv_stage.output_bf16, subblock_idx, norm_source=conv_stage.norms)
             elif projection_head < 2 * self.num_heads:
                 projection_stage.publish_source(
-                    tile_slice(
-                        k_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head - self.num_heads)),
+                    _qk_tile(
+                        k_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head - self.num_heads), projection_stage.row_capacity, TILE),
                     conv_stage.output_bf16,
-                    subblock_idx)
+                    subblock_idx, norm_source=conv_stage.norms)
             else:
                 projection_stage.publish_source(
                     tile_slice(
@@ -1873,8 +1981,8 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                     projection,
                     convolution,
                     tile_slice(x, make_tiler((self.main_rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0)),
-                    tile_slice(q, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0)),
-                    tile_slice(k, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0)),
+                    _qk_tile(q, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0), self.main_rows, self.num_heads * TILE),
+                    _qk_tile(k, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0), self.main_rows, self.num_heads * TILE),
                     tile_slice(v, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0)),
                     tile_slice(
                         gate, make_tiler((self.main_rows, self.num_heads * TILE), alignment=(16, 16)), (group, 0)),
@@ -2360,7 +2468,7 @@ class TP16GridScheduleFrontendOperations:
                         batch_index = batch_start + subblock_idx * batches_per_subblock + local_batch
                         cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
                         if cache_index < 0:
-                            conv_stage.zero_sequence(local_batch)
+                            _zero_qkv_with_norms(conv_stage, local_batch, q_workspace_gm, k_workspace_gm, candidate_head // self.num_heads, subblock_idx * projection_stage.row_block + local_batch * self.seq_len, candidate_head % self.num_heads)
                         else:
                             history_view = tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0))
                             conv_stage.install_history(history_view)
@@ -2369,8 +2477,7 @@ class TP16GridScheduleFrontendOperations:
                                 mem_copy(
                                     tile_slice(state_view, (1, TILE), (cache_row, candidate_head)),
                                     tile_slice(history_view, (1, TILE), (cache_row + 1, 0)))
-                            conv_stage.convolve_sequence(local_batch, projection_stage.projection_fp32,
-                                tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (0, 0)))
+                            _convolve_qkv_with_norms(conv_stage, local_batch, projection_stage.projection_fp32, tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (0, 0)), q_workspace_gm, k_workspace_gm, candidate_head // self.num_heads, subblock_idx * projection_stage.row_block + local_batch * self.seq_len, candidate_head % self.num_heads)
                     vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     for local_batch in range(batches_per_subblock):
@@ -2386,14 +2493,14 @@ class TP16GridScheduleFrontendOperations:
             vec_sync_all()
             if projection_head < self.num_heads:
                 projection_stage.publish_source(
-                    tile_slice(q_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head)),
-                    conv_stage.output_bf16, subblock_idx)
+                    _qk_tile(q_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head), projection_stage.row_capacity, TILE),
+                    conv_stage.output_bf16, subblock_idx, norm_source=conv_stage.norms)
             elif projection_head < 2 * self.num_heads:
                 projection_stage.publish_source(
-                    tile_slice(
-                        k_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head - self.num_heads)),
+                    _qk_tile(
+                        k_workspace_gm, (projection_stage.row_capacity, TILE), (0, projection_head - self.num_heads), projection_stage.row_capacity, TILE),
                     conv_stage.output_bf16,
-                    subblock_idx)
+                    subblock_idx, norm_source=conv_stage.norms)
             else:
                 projection_stage.publish_source(
                     tile_slice(
@@ -2421,8 +2528,8 @@ class TP16GridScheduleFrontendOperations:
         qkv_tile = make_tiler((rows, self.num_heads * TILE), alignment=(16, 16))
         if projection_kind < 2:
             self._run_qkvg_task(projection_stage, conv_stage, tile_slice(hidden_gm, hidden_tile, (row_tile, 0)),
-                tile_slice(q_workspace_gm, qkv_tile, (row_tile, 0)),
-                tile_slice(k_workspace_gm, qkv_tile, (row_tile, 0)),
+                _qk_tile(q_workspace_gm, qkv_tile, (row_tile, 0), rows, self.num_heads * TILE),
+                _qk_tile(k_workspace_gm, qkv_tile, (row_tile, 0), rows, self.num_heads * TILE),
                 tile_slice(v_workspace_gm, qkv_tile, (row_tile, 0)),
                 tile_slice(output_gate_workspace_gm, qkv_tile, (row_tile, 0)), qkv_weight_gm, output_gate_weight_gm,
                 conv_state_gm, conv_state_indices_gm, conv_accepted_gm, conv_weight_gm, projection_kind,
@@ -2469,7 +2576,7 @@ class TP16GridScheduleFrontendOperations:
                 batch_index = batch_base + local_batch
                 cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
                 if cache_index < 0:
-                    conv_stage.zero_sequence(local_batch)
+                    _zero_qkv_with_norms(conv_stage, local_batch, q_workspace_gm, k_workspace_gm, projection, m_group * (2 * projection_stage.projection_fp32.shape[0]) + subblock_idx * projection_stage.projection_fp32.shape[0] + local_batch * self.seq_len, value_head)
                 else:
                     history_view = tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0))
                     conv_stage.install_history(history_view)
@@ -2477,7 +2584,7 @@ class TP16GridScheduleFrontendOperations:
                     mem_copy(
                         tile_slice(state_view[0:2, None], (2, TILE), (0, logical_n)),
                         tile_slice(history_view[1:3, None], (2, TILE), (0, 0)))
-                    conv_stage.convolve_sequence(local_batch, projection_stage.projection_fp32, weight_ub)
+                    _convolve_qkv_with_norms(conv_stage, local_batch, projection_stage.projection_fp32, weight_ub, q_workspace_gm, k_workspace_gm, projection, m_group * (2 * projection_stage.projection_fp32.shape[0]) + subblock_idx * projection_stage.projection_fp32.shape[0] + local_batch * self.seq_len, value_head)
                     vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                     mem_copy(
@@ -2485,9 +2592,9 @@ class TP16GridScheduleFrontendOperations:
                         tile_slice(conv_stage.raw_bf16, (self.seq_len, TILE), (local_batch, 0)))
             vec_sync_all()
             if projection == 0:
-                projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
+                projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
             elif projection == 1:
-                projection_stage.publish(k_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
+                projection_stage.publish(k_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
             else:
                 projection_stage.publish(v_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16)
         else:
@@ -2723,7 +2830,7 @@ class TP16GridScheduleFrontendOperations:
                 projection = task - group * PROJECTION_TASK_COUNT
                 batch_start = group * 16
                 self._run_qkvg_task(projection_stage, conv_stage, tile_slice(hidden_gm, hidden_tile, (group, 0)),
-                    tile_slice(q_workspace_gm, qkv_tile, (group, 0)), tile_slice(k_workspace_gm, qkv_tile, (group, 0)),
+                    _qk_tile(q_workspace_gm, qkv_tile, (group, 0), 128, self.num_heads * TILE), _qk_tile(k_workspace_gm, qkv_tile, (group, 0), 128, self.num_heads * TILE),
                     tile_slice(v_workspace_gm, qkv_tile, (group, 0)),
                     tile_slice(output_gate_workspace_gm, qkv_tile, (group, 0)), qkv_weight_gm, output_gate_weight_gm,
                     conv_state_gm, conv_state_indices_gm, conv_accepted_gm, conv_weight_gm,
@@ -2945,7 +3052,7 @@ class TP16GridScheduleFrontendOperations:
                             batch_index = subblock_idx * batches_per_subblock + local_batch
                             cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
                             if cache_index < 0:
-                                conv_stage.zero_sequence(local_batch)
+                                _zero_qkv_with_norms(conv_stage, local_batch, q_workspace_gm, k_workspace_gm, projection_head // self.num_heads, subblock_idx * projection_stage.row_block + local_batch * self.seq_len, projection_head % self.num_heads)
                             else:
                                 history_view = tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0))
                                 conv_stage.install_history(history_view)
@@ -2954,8 +3061,7 @@ class TP16GridScheduleFrontendOperations:
                                     mem_copy(
                                         tile_slice(state_view, (1, TILE), (cache_row, projection_head)),
                                         tile_slice(history_view, (1, TILE), (cache_row + 1, 0)))
-                                conv_stage.convolve_sequence(local_batch, projection_stage.projection_fp32,
-                                    tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (0, 0)))
+                                _convolve_qkv_with_norms(conv_stage, local_batch, projection_stage.projection_fp32, tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (0, 0)), q_workspace_gm, k_workspace_gm, projection_head // self.num_heads, subblock_idx * projection_stage.row_block + local_batch * self.seq_len, projection_head % self.num_heads)
                         vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                         vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                         for local_batch in range(batches_per_subblock):
@@ -2971,11 +3077,11 @@ class TP16GridScheduleFrontendOperations:
                 vec_sync_all()
                 if n_idx < self.num_heads:
                     projection_stage.publish_source(
-                        tile_slice(q_workspace_gm, (128, TILE), (0, n_idx)), conv_stage.output_bf16, subblock_idx)
+                        _qk_tile(q_workspace_gm, (128, TILE), (0, n_idx), 128, TILE), conv_stage.output_bf16, subblock_idx, norm_source=conv_stage.norms)
                 elif n_idx < 2 * self.num_heads:
                     projection_stage.publish_source(
-                        tile_slice(k_workspace_gm, (128, TILE), (0, n_idx - self.num_heads)), conv_stage.output_bf16,
-                        subblock_idx)
+                        _qk_tile(k_workspace_gm, (128, TILE), (0, n_idx - self.num_heads), 128, TILE), conv_stage.output_bf16,
+                        subblock_idx, norm_source=conv_stage.norms)
                 else:
                     projection_stage.publish_source(
                         tile_slice(v_workspace_gm, (128, TILE), (0, n_idx - 2 * self.num_heads)),

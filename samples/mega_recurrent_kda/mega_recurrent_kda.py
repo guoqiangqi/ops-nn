@@ -87,6 +87,7 @@ if __package__:
         S4_SEQUENCE_LENGTH,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
         TP16_TP_DEGREE,
@@ -167,6 +168,7 @@ else:
         S4_SEQUENCE_LENGTH,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
         TP16_TP_DEGREE,
@@ -784,7 +786,7 @@ class TP4DelayedProjectionSchedule:
         context = _RawRecurrentContext(q, k, v, decay, beta, initial, replay_u, replay_k, replay_decay, scale, lower)
         for chunk in range(x.shape[0] // self.publish_rows):
             config = Schedule(state_load_l2_cache_ctl=2)
-            recurrent = RecurrentStage(128, self.heads, config, state_buffer_depth=1, preactivated_beta=beta.dtype == dtypes.float32)
+            recurrent = RecurrentStage(128, self.heads, config, state_buffer_depth=1, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
             output_gate = OutputGateStage()
             raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((ceil_div(self.publish_rows // 8 * self.heads, 64) * 8, 128)))
             gate_context = _RawGateContext(q, gate, raw, eps)
@@ -847,7 +849,7 @@ class S4DelayedGateSchedule:
         for head in range(get_block_idx(), TP4_HEADS, get_block_num()):
             projection.project_to_gm(x, wz, gate[None, head * 128:(head + 1) * 128], head, 56)
         raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((S4_DELAYED_RAW_ROW_COUNT, 128)))
-        recurrent = RecurrentStage(128, TP4_HEADS, Schedule(state_load_l2_cache_ctl=4), preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = RecurrentStage(128, TP4_HEADS, Schedule(state_load_l2_cache_ctl=4), preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         recurrent.load_gate_params(alog, bias)
         output_gate.load_gamma(gamma)
@@ -869,7 +871,7 @@ class S4DelayedGateSchedule:
             for token in range(4):
                 if token + 1 < 4:
                     output_gate.issue_gate(tile_slice(gate, (1, 128), (batch * 4 + token + 1, head)))
-                output_gate.apply_and_store(tile_slice(q, (1, 128), (batch * 4 + token, head)),
+                output_gate.apply_and_store(_qk_tile(q, (1, 128), (batch * 4 + token, head), 1, 128),
                     eps, tile_slice(raw, (1, 128), (item // 64 * 4 + token, 0)))
         publish_vector_grid_to_cube(3, 4, ack_flag=5)
         onchip_rewind(reset_sync_id=True)
@@ -1055,6 +1057,12 @@ class TP4TPOptimizedKernel:
         indices, accepted, wc, replay_u, replay_k, replay_decay,
         checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
         record_s, scale, lower, eps, main_rows, width, policy, selector):
+        sequence = self.sequence
+        if const_expr(sequence == S8_SEQUENCE_LENGTH):
+            norms = norm[D * D:,].view((q.shape[1] // D, q.shape[0] // sequence, 16))
+            q = _QKWorkspace(q, norms, 0, 0, sequence, 0)
+            k = _QKWorkspace(k, norms, 0, 0, sequence, 8)
+            norm = norm[0:D * D,].view((D, D))
         initial = _CheckpointPool(checkpoint, indices, checkpoint_stride0)
         conv = _ConvPool(conv, conv_stride0, conv_length, 3 * TP4_HEADS * TILE)
         u = ReplayPool(replay_u, indices, u_stride0, TP4_HEADS, record_s)
@@ -1428,7 +1436,7 @@ class TP8DelayedProjectionSchedule:
         context = _RawRecurrentContext(q, k, v, decay, beta, initial, replay_u, replay_k, replay_decay, scale, lower)
         for chunk in range(x.shape[0] // self.publish_rows):
             config = Schedule(state_load_l2_cache_ctl=4)
-            recurrent = RecurrentStage(128, self.heads, config, state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
+            recurrent = RecurrentStage(128, self.heads, config, state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
             output_gate = OutputGateStage()
             raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((ceil_div(self.publish_rows // 8 * self.heads, 64) * 8, 128)))
             gate_context = _RawGateContext(q, gate, raw, eps)
@@ -1497,7 +1505,7 @@ class _HeadStreamSchedule(TP8DelayedProjectionSchedule):
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
         context = _RawRecurrentContext(q, k, v, decay, beta, initial, replay_u, replay_k, replay_decay, scale, lower)
-        recurrent = RecurrentStage(128, TP8_HEADS, Schedule(state_load_l2_cache_ctl=4), state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = RecurrentStage(128, TP8_HEADS, Schedule(state_load_l2_cache_ctl=4), state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((48, 128)))
         gate_context = _RawGateContext(q, gate, raw, eps)
@@ -1554,7 +1562,7 @@ def _execute_stream_prefix_tail(stages, out, q, k, v, decay, gate, beta, fa, nor
     prefix_batch = prefix_rows // 8
     total_rows = x.shape[0]
     total_batch = initial.indices.shape[0]
-    stages.delayed.execute(out[0:prefix_rows, None], q[0:prefix_rows, None], k[0:prefix_rows, None],
+    stages.delayed.execute(out[0:prefix_rows, None], _qk_view(q, 0, prefix_rows, 0, _qk_data(q).shape[1]), _qk_view(k, 0, prefix_rows, 0, _qk_data(k).shape[1]),
         v[0:prefix_rows, None], decay[0:prefix_rows, None], gate[0:prefix_rows, None],
         beta[0:prefix_rows, None], fa[0:prefix_rows, None], norm, x[0:prefix_rows, None],
         wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, _checkpoint_batches(initial, 0, prefix_batch),
@@ -1569,8 +1577,8 @@ def _execute_stream_prefix_tail(stages, out, q, k, v, decay, gate, beta, fa, nor
     onchip_rewind(reset_sync_id=True)
     # Conv 池始终使用全局坐标。只有 batch 索引向量以及
     # 互不重叠的状态、replay 和行视图会偏移到尾部。
-    stages.tail32.execute(out[prefix_rows:total_rows, None], q[prefix_rows:total_rows, None],
-        k[prefix_rows:total_rows, None], v[prefix_rows:total_rows, None], decay[prefix_rows:total_rows, None],
+    stages.tail32.execute(out[prefix_rows:total_rows, None], _qk_view(q, prefix_rows, total_rows, 0, _qk_data(q).shape[1]),
+        _qk_view(k, prefix_rows, total_rows, 0, _qk_data(k).shape[1]), v[prefix_rows:total_rows, None], decay[prefix_rows:total_rows, None],
         gate[prefix_rows:total_rows, None], beta[prefix_rows:total_rows, None], fa[prefix_rows:total_rows, None],
         norm, x[prefix_rows:total_rows, None], wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
         _checkpoint_batches(initial, prefix_batch, total_batch), replay_batches(replay_u, prefix_batch, total_batch),
@@ -1828,6 +1836,12 @@ class TP8TPOptimizedKernel:
         indices, accepted, wc, replay_u, replay_k, replay_decay,
         checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
         record_s, scale, lower, eps, main_rows, width, policy, selector):
+        sequence = self.sequence
+        if const_expr(sequence == S8_SEQUENCE_LENGTH):
+            norms = norm[D * D:,].view((q.shape[1] // D, q.shape[0] // sequence, 16))
+            q = _QKWorkspace(q, norms, 0, 0, sequence, 0)
+            k = _QKWorkspace(k, norms, 0, 0, sequence, 8)
+            norm = norm[0:D * D,].view((D, D))
         if const_expr(self.sequence == S4_SEQUENCE_LENGTH):
             out = out.view((out.shape[0]*out.shape[1],HIDDEN_SIZE))
             x = x.view((x.shape[0]*x.shape[1],HIDDEN_SIZE))
@@ -1993,7 +2007,7 @@ class TP16GridSchedule(TP16GridScheduleFrontendOperations, GridScheduleBackendOp
             block_idx = group_idx * RECURRENT_CORES_PER_CORE_GROUP + local_idx if local_idx < RECURRENT_CORES_PER_CORE_GROUP else COMPACT_RECURRENT_CORE_COUNT + group_idx * 4 + local_idx - RECURRENT_CORES_PER_CORE_GROUP
         recurrent_active = block_idx < recurrent_lanes // 2
         recurrent_stage = RecurrentKDAStage(state_row_block, self.num_heads, state_key_unroll=KDA_STATE_KEY_UNROLL,
-            state_update_unroll=KDA_STATE_UPDATE_UNROLL, preactivated_beta=beta_workspace_gm.dtype == dtypes.float32)
+            state_update_unroll=KDA_STATE_UPDATE_UNROLL, preactivated_beta=beta_workspace_gm.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q_workspace_gm, _QKWorkspace))
         output_gate_stage = OutputGateStage()
         output_projection_stage = _TiledOutputProjectionStage(self.output_tile_width, self.recurrent_wave_rows,
             kc=OPROJ_KS * 2 if self.output_weight_resident else OPROJ_KC, tiles_per_core=self.output_tiles_per_core,
@@ -2121,7 +2135,7 @@ def _run_tp16_grid(grid, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa,
     alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps):
     """B16 的紧凑缓冲区保持静态形状，更大的 batch 沿用原有任务池。"""
     if replay_decay.indices.shape[0] == 16:
-        grid.execute(out[0:128, None], q[0:128, None], k[0:128, None], v[0:128, None], decay[0:128, None],
+        grid.execute(out[0:128, None], _qk_view(q, 0, 128, 0, _qk_data(q).shape[1]), _qk_view(k, 0, 128, 0, _qk_data(k).shape[1]), v[0:128, None], decay[0:128, None],
             gate[0:128, None], beta[0:128, None], fa[0:128, None], norm, x[0:128, None], wqkv, wa, wb, wbeta, wz,
             gamma, wo, alog, bias, initial, replay_batches(replay_u, 0, 16),
             replay_batches(replay_k, 0, 16), replay_batches(replay_decay, 0, 16), conv, state_indices[0:16,],
@@ -2232,7 +2246,7 @@ class _ResidentDelayedZSchedule(TP16GridSchedule):
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
         resources = _ResidentDelayedZResources()
-        recurrent = RecurrentKDAStage(128, TP16_HEADS, state_key_unroll=4, state_update_unroll=2, preactivated_beta=beta.dtype == dtypes.float32)
+        recurrent = RecurrentKDAStage(128, TP16_HEADS, state_key_unroll=4, state_update_unroll=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((48, 128)))
         resources.output.prefetch_weight(wo)
@@ -2367,6 +2381,12 @@ class TP16TPOptimizedKernel:
         indices, accepted, wc, replay_u, replay_k, replay_decay,
         checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
         record_s, scale, lower, eps, main_rows, width, policy, selector):
+        sequence = self.sequence
+        if const_expr(sequence == S8_SEQUENCE_LENGTH):
+            norms = norm[D * D:,].view((q.shape[1] // D, q.shape[0] // sequence, 16))
+            q = _QKWorkspace(q, norms, 0, 0, sequence, 0)
+            k = _QKWorkspace(k, norms, 0, 0, sequence, 8)
+            norm = norm[0:D * D,].view((D, D))
         initial = _CheckpointPool(checkpoint, indices, checkpoint_stride0)
         conv = _ConvPool(conv, conv_stride0, conv_length, 3 * TP16_HEADS * TILE)
         u = ReplayPool(replay_u, indices, u_stride0, TP16_HEADS, record_s)
@@ -2450,7 +2470,7 @@ def _optimized_specification(sequence, heads, tp):
     nd = lambda shape,dt=bf:TensorSpec(shape,dt)
     nz = lambda shape:TensorSpec(shape,bf,storage_format='nz')
     return (nd((rows,HIDDEN_SIZE)),*(nd((rows,p)) for _ in range(5)),
-        nd((rows,beta_width),fp if (tp == TP8_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH) or (tp != TP8_TP_DEGREE and sequence == S8_SEQUENCE_LENGTH) else bf),nd((rows,D)),nd((D,D),fp),nd((rows,HIDDEN_SIZE)),
+        nd((rows,beta_width),fp if (tp == TP8_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH) or (tp != TP8_TP_DEGREE and sequence == S8_SEQUENCE_LENGTH) else bf),nd((rows,D)),(nd((D*D+(rows//sequence)*heads*16,),fp) if sequence == S8_SEQUENCE_LENGTH else nd((D,D),fp)),nd((rows,HIDDEN_SIZE)),
         nz((3*p,HIDDEN_SIZE)),nz((D,HIDDEN_SIZE)),nz((p,D)),nz((heads,HIDDEN_SIZE)),
         nz((p,HIDDEN_SIZE)),nd((D,),fp),nz((HIDDEN_SIZE,p)),nd((heads,),fp),nd((heads,D),fp),
         nd((cp,),fp),nd((cv,)),nd((b,),dtypes.int32),nd((b,),dtypes.int32),nd((3,heads,CONV_KERNEL,D)),
@@ -2555,7 +2575,7 @@ class _TPImplementation:
             else:
                 if self.tp != TP8_TP_DEGREE and sequence == S8_SEQUENCE_LENGTH:
                     views[5] = torch.empty((rows, beta_width), dtype=torch.float32, device=x.device)
-                norm = torch.empty((D, D), dtype=torch.float32, device=x.device)
+                norm = torch.empty((D * D + (rows // sequence) * self.heads * 16,) if sequence == S8_SEQUENCE_LENGTH else (D, D), dtype=torch.float32, device=x.device)
             views = tuple(views)
             self._workspaces[key] = (views, norm, raw_beta)
         views, norm, raw_beta = self._workspaces[key]

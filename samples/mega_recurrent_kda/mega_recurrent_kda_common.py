@@ -155,6 +155,57 @@ def _publish_activated_beta(target, accumulator, rows, width, capacity, drain_af
         cube_sync_all()
 
 
+class _QKWorkspace(NamedTuple):
+    data: Tensor
+    norms: Tensor
+    row0: int
+    head0: int
+    sequence: int
+    norm_offset: int
+
+    @property
+    def shape(self):
+        return self.data.shape
+
+    def view(self, shape):
+        return _QKWorkspace(self.data.view(shape), self.norms, self.row0, self.head0, self.sequence, self.norm_offset)
+
+
+@jit
+def _qk_data(workspace):
+    if const_expr(isinstance(workspace, _QKWorkspace)):
+        return workspace.data
+    return workspace
+
+
+@jit
+def _qk_tile(workspace, tiler, coordinates, nominal_rows, nominal_columns):
+    if const_expr(isinstance(workspace, _QKWorkspace)):
+        data = tile_slice(workspace.data, tiler, coordinates)
+        return _QKWorkspace(data, workspace.norms, workspace.row0 + coordinates[0] * nominal_rows,
+            workspace.head0 + coordinates[1] * (nominal_columns // TILE), workspace.sequence, workspace.norm_offset)
+    return tile_slice(workspace, tiler, coordinates)
+
+
+@jit
+def _qk_view(workspace, row_start, row_end, column_start, column_end):
+    if const_expr(isinstance(workspace, _QKWorkspace)):
+        return _QKWorkspace(workspace.data[row_start:row_end, column_start:column_end],
+            workspace.norms, workspace.row0 + row_start,
+            workspace.head0 + column_start // TILE, workspace.sequence, workspace.norm_offset)
+    return workspace[row_start:row_end, column_start:column_end]
+
+
+@jit
+def _publish_scalar_norms(target, source):
+    rows = target.data.shape[0]
+    batches = rows // target.sequence
+    begin = target.row0 // target.sequence
+    norm_target = target.norms[target.head0, begin:begin + batches, None].view((batches, 16))[None, target.norm_offset:target.norm_offset + target.sequence]
+    norm_source = source.view((source.shape[0] // 8, 8))[0:batches, 0:target.sequence]
+    mem_copy(norm_target, norm_source)
+
+
 class _ProjectionOperations:
     """为缓冲区布局各异的计算阶段提供共用投影操作。"""
 
@@ -249,15 +300,19 @@ class _ProjectionOperations:
         else:
             mem_copy(workspace_tile[0:self.row_count, 0:self.tile_width], accumulator)
 
-    def publish(self, workspace_tile, subblock_idx):
-        out_half = tile_slice(
-            workspace_tile, make_tiler((self.row_block, self.tile_width), alignment=(1, 1)), (subblock_idx, 0))
+    def publish(self, workspace_tile, subblock_idx, norm_source=None):
+        out_half = _qk_tile(
+            workspace_tile, make_tiler((self.row_block, self.tile_width), alignment=(1, 1)), (subblock_idx, 0), self.row_block, self.tile_width)
         mem_copy(out_half, self.projection_bf16)
 
-    def publish_source(self, workspace_tile, source, subblock_idx):
-        out_half = tile_slice(
-            workspace_tile, make_tiler((self.row_block, self.tile_width), alignment=(1, 1)), (subblock_idx, 0))
-        mem_copy(out_half, source)
+    def publish_source(self, workspace_tile, source, subblock_idx, norm_source=None):
+        out_half = _qk_tile(
+            workspace_tile, make_tiler((self.row_block, self.tile_width), alignment=(1, 1)), (subblock_idx, 0), self.row_block, self.tile_width)
+        if const_expr(isinstance(out_half, _QKWorkspace)):
+            mem_copy(out_half.data, source)
+            _publish_scalar_norms(out_half, norm_source)
+        else:
+            mem_copy(out_half, source)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -401,23 +456,30 @@ class _Projection384Operations:
                 vstore_pack(self.projection_bf16, offset, value, full, pack_mode=PackMode.B32_TO_B16)
 
     @jit
-    def publish(self, workspace_gm, m_group, output_head, subblock_idx, source):
+    def publish(self, workspace_gm, m_group, output_head, subblock_idx, source, norm_source=None):
         if const_expr(self.allow_tail):
             start = m_group * self.rows + subblock_idx * (self.rows // 2)
             valid = workspace_gm.shape[0] - start
             if valid > self.rows // 2:
                 valid = self.rows // 2
             if valid > 0:
-                mem_copy(
-                    workspace_gm[start: start + valid, output_head * TILE: (output_head + 1) * TILE],
-                    source[0:valid, None])
+                target = _qk_view(workspace_gm, start, start + valid, output_head * TILE, (output_head + 1) * TILE)
+                if const_expr(isinstance(target, _QKWorkspace)):
+                    mem_copy(target.data, source[0:valid, None])
+                    _publish_scalar_norms(target, norm_source)
+                else:
+                    mem_copy(target, source[0:valid, None])
         else:
-            self.publish_full(workspace_gm, m_group, output_head, subblock_idx, source)
+            self.publish_full(workspace_gm, m_group, output_head, subblock_idx, source, norm_source=norm_source)
 
-    def publish_full(self, workspace_gm, m_group, output_head, subblock_idx, source):
-        whole_tile = tile_slice(workspace_gm, (self.rows, TILE), (m_group, output_head))
-        out_half = tile_slice(whole_tile, make_tiler((self.rows // 2, TILE), alignment=(1, 1)), (subblock_idx, 0))
-        mem_copy(out_half, source)
+    def publish_full(self, workspace_gm, m_group, output_head, subblock_idx, source, norm_source=None):
+        whole_tile = _qk_tile(workspace_gm, (self.rows, TILE), (m_group, output_head), self.rows, TILE)
+        out_half = _qk_tile(whole_tile, make_tiler((self.rows // 2, TILE), alignment=(1, 1)), (subblock_idx, 0), self.rows // 2, TILE)
+        if const_expr(isinstance(out_half, _QKWorkspace)):
+            mem_copy(out_half.data, source)
+            _publish_scalar_norms(out_half, norm_source)
+        else:
+            mem_copy(out_half, source)
 
 
 class _Core32ProjectionOperations(_Projection384Operations):
@@ -464,10 +526,14 @@ class _Core32ProjectionOperations(_Projection384Operations):
                     mem_copy(self.projection_half2, self.l0c2.partition(dim=0))
 
 
-    def publish_full(self, workspace_gm, m_group, output_head, subblock_idx, source):
-        whole_tile = tile_slice(workspace_gm, make_tiler((self.rows, TILE), alignment=(16, 16)), (m_group, output_head))
-        out_half = tile_slice(whole_tile, make_tiler((self.rows // 2, TILE), alignment=(1, 1)), (subblock_idx, 0))
-        mem_copy(out_half, source)
+    def publish_full(self, workspace_gm, m_group, output_head, subblock_idx, source, norm_source=None):
+        whole_tile = _qk_tile(workspace_gm, make_tiler((self.rows, TILE), alignment=(16, 16)), (m_group, output_head), self.rows, TILE)
+        out_half = _qk_tile(whole_tile, make_tiler((self.rows // 2, TILE), alignment=(1, 1)), (subblock_idx, 0), self.rows // 2, TILE)
+        if const_expr(isinstance(out_half, _QKWorkspace)):
+            mem_copy(out_half.data, source)
+            _publish_scalar_norms(out_half, norm_source)
+        else:
+            mem_copy(out_half, source)
 
 
     @jit
