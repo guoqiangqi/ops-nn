@@ -20,33 +20,16 @@
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "graph/utils/type_utils.h"
-#include "../../op_kernel/arch35/foreach_sign_tiling_data.h"
-#include "../../op_kernel/arch35/foreach_sign_tiling_key.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_tiling.h"
 
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-constexpr uint32_t DCACHE_SIZE = 128 * 1024;
-constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int64_t MAX_TENSOR_COUNT = 256;
 constexpr size_t MAX_DIM_NUM = 8U;
-constexpr int64_t ALIGN_SIZE = 32;
-constexpr int64_t MIN_PER_CORE_ELEMENTS = 1024;
 
 struct ForeachSignCompileInfo {};
-
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
-{
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is invalid"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
 
 static bool IsSupportedInputDtype(ge::DataType dtype)
 {
@@ -141,13 +124,6 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
 
 static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "ForeachSignTilingFunc begin.");
-
-    uint64_t ubSize = 0;
-    int64_t maxCoreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, maxCoreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
-
     auto computeNodeInfo = context->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfo);
     auto xInstanceInfo = computeNodeInfo->GetInputInstanceInfo(0);
@@ -163,74 +139,8 @@ static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
     if (ValidateForeachSign(context, tensorNum) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-
-    ge::DataType xDtype = ge::DT_FLOAT;
-    if (tensorNum > 0) {
-        auto xDesc = context->GetDynamicInputDesc(0, 0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
-        xDtype = xDesc->GetDataType();
-    }
-
-    int64_t maxTensorElements = 0;
-    for (int32_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto shape = shapePtr->GetStorageShape();
-        int64_t elemCount = shape.GetShapeSize();
-        maxTensorElements = std::max(maxTensorElements, elemCount);
-    }
-
-    int64_t perCoreElements = std::max(MIN_PER_CORE_ELEMENTS, Ops::Base::CeilDiv(maxTensorElements, maxCoreNum));
-    perCoreElements = Ops::Base::CeilAlign(perCoreElements, ALIGN_SIZE);
-    int32_t needCoreNum = static_cast<int32_t>(
-        std::min(maxCoreNum, Ops::Base::CeilDiv(maxTensorElements, perCoreElements)));
-    needCoreNum = std::max(1, needCoreNum);
-
-    ForeachSignTilingData* tiling = context->GetTilingData<ForeachSignTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ForeachSignTilingData), 0, sizeof(ForeachSignTilingData)) != EOK,
-                OP_LOGE(context, "memset_s tiling data failed"), return ge::GRAPH_FAILED);
-
-    tiling->tensorNum = tensorNum;
-    tiling->needCoreNum = needCoreNum;
-    for (int32_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto shape = shapePtr->GetStorageShape();
-        tiling->tensorElements[i] = shape.GetShapeSize();
-    }
-
-    uint64_t tilingKey = 0;
-    if (xDtype == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_FLOAT);
-    } else if (xDtype == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_FLOAT16);
-    } else if (xDtype == ge::DT_INT8) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_INT8);
-    } else if (xDtype == ge::DT_INT32) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_INT32);
-    } else if (xDtype == ge::DT_INT64) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_INT64);
-    } else if (xDtype == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_BF16);
-    } else {
-        OP_LOGE(context, "Unsupported x dtype");
-        return ge::GRAPH_FAILED;
-    }
-    context->SetTilingKey(tilingKey);
-
-    size_t* wsSizes = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, wsSizes);
-    wsSizes[0] = static_cast<size_t>(ASCENDC_TOOLS_WORKSPACE);
-
-    context->SetBlockDim(needCoreNum);
-    context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
-
-    OP_LOGD(context->GetNodeName(),
-            "ForeachSignTilingFunc end. tensorNum=%d, "
-            "needCoreNum=%d, tilingKey=%lu, maxTensorElements=%ld",
-            tensorNum, needCoreNum, tilingKey, maxTensorElements);
-    return ge::GRAPH_SUCCESS;
+    // arch35/SIMD: flat RegBase transport; the scratch handles BF16/INT32/INT64/INT8/UINT8.
+    return ForeachFlatRegbaseTiling::Build<1, 2U, false, true>(context);
 }
 
 static ge::graphStatus TilingParseForForeachSign([[maybe_unused]] gert::TilingParseContext* context)

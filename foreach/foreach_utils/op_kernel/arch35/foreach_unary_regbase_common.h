@@ -90,7 +90,7 @@ __simd_vf__ inline void UnaryNativeVF(__ubuf__ T* inputAddr, __ubuf__ T* outputA
  */
 template <typename T, typename Operation>
 struct UnaryRegComputePolicy {
-    static constexpr bool kUsesExtraUb = false;
+    static constexpr uint32_t kExtraFloatBuffers = 0U;
 
     __aicore__ static inline void Run(LocalTensor<T> input, LocalTensor<T> output, uint32_t dataCount)
     {

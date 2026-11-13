@@ -77,8 +77,8 @@ public:
         tileElements_ = tileElements;
         pipe->InitBuffer(inputQueue_, BUFFER_NUM, tileElements_ * sizeof(InT));
         pipe->InitBuffer(outputQueue_, BUFFER_NUM, tileElements_ * sizeof(OutT));
-        if constexpr (ComputePolicy::kUsesExtraUb) {
-            pipe->InitBuffer(extraBuf_, tileElements_ * sizeof(float));
+        if constexpr (ComputePolicy::kExtraFloatBuffers > 0U) {
+            pipe->InitBuffer(extraBuf_, tileElements_ * sizeof(float) * ComputePolicy::kExtraFloatBuffers);
         }
     }
 
@@ -120,7 +120,7 @@ private:
     {
         LocalTensor<InT> inputLocal = inputQueue_.template DeQue<InT>();
         LocalTensor<OutT> outputLocal = outputQueue_.template AllocTensor<OutT>();
-        if constexpr (ComputePolicy::kUsesExtraUb) {
+        if constexpr (ComputePolicy::kExtraFloatBuffers > 0U) {
             ComputePolicy::Run(inputLocal, outputLocal, extraBuf_.template Get<float>(), dataCount);
         } else {
             ComputePolicy::Run(inputLocal, outputLocal, dataCount);

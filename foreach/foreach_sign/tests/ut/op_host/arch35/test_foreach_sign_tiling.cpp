@@ -19,8 +19,7 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "ut_op_util.h"
-#include "../../../../op_kernel/arch35/foreach_sign_tiling_data.h"
-#include "../../../../op_kernel/arch35/foreach_sign_tiling_key.h"
+#include "../../../../../foreach_utils/op_kernel/arch35/foreach_flat_tiling_data.h"
 
 using namespace ut_util;
 
@@ -83,32 +82,14 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     EXPECT_EQ(ctx->GetTilingKey(), expectKey);
 }
 
-TEST_F(ForeachSignTilingTest, foreach_sign_float32)
-{
-    DoCase({4, 4}, ge::DT_FLOAT, GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_FLOAT));
-}
+TEST_F(ForeachSignTilingTest, foreach_sign_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
 
-TEST_F(ForeachSignTilingTest, foreach_sign_float16)
-{
-    DoCase({4, 4}, ge::DT_FLOAT16, GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_FLOAT16));
-}
+TEST_F(ForeachSignTilingTest, foreach_sign_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 0); }
 
-TEST_F(ForeachSignTilingTest, foreach_sign_bfloat16)
-{
-    DoCase({4, 4}, ge::DT_BF16, GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_BF16));
-}
+TEST_F(ForeachSignTilingTest, foreach_sign_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 0); }
 
-TEST_F(ForeachSignTilingTest, foreach_sign_int8)
-{
-    DoCase({4, 4}, ge::DT_INT8, GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_INT8));
-}
+TEST_F(ForeachSignTilingTest, foreach_sign_int8) { DoCase({4, 4}, ge::DT_INT8, 0); }
 
-TEST_F(ForeachSignTilingTest, foreach_sign_int32)
-{
-    DoCase({4, 4}, ge::DT_INT32, GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_INT32));
-}
+TEST_F(ForeachSignTilingTest, foreach_sign_int32) { DoCase({4, 4}, ge::DT_INT32, 0); }
 
-TEST_F(ForeachSignTilingTest, foreach_sign_int64)
-{
-    DoCase({4, 4}, ge::DT_INT64, GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_INT64));
-}
+TEST_F(ForeachSignTilingTest, foreach_sign_int64) { DoCase({4, 4}, ge::DT_INT64, 0); }

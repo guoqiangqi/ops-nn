@@ -36,7 +36,9 @@ struct ExpOperation {
 
 template <typename X_T, typename Y_T>
 struct ExpPolicy {
-    static constexpr bool kUsesExtraUb = IsSameType<X_T, int8_t>::value || IsSameType<X_T, uint8_t>::value;
+    static constexpr uint32_t kExtraFloatBuffers = (IsSameType<X_T, int8_t>::value || IsSameType<X_T, uint8_t>::value) ?
+                                                       1U :
+                                                       0U;
 
     __aicore__ static inline void Run(LocalTensor<X_T> input, LocalTensor<Y_T> output, uint32_t dataCount)
     {
