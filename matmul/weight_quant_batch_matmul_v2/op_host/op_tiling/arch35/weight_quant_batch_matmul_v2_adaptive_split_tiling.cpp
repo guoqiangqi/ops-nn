@@ -65,6 +65,7 @@ constexpr int32_t ADAPTIVE_SPLIT_PRIORITY = 7;
 constexpr std::array<int64_t, 4> SUPPORTED_GROUP_SIZE{32L, 64L, 128L, 256L};
 constexpr uint64_t SUPPORT_C0_SIZE = 16;
 constexpr uint64_t BLAZE_NT_VF_K = 256;
+constexpr uint64_t B8_CACHE_LINE_ELEMENTS = 128;
 
 bool WeightQuantBatchMatmulV2TilingAS::IsDav960Blaze() const
 {
@@ -73,10 +74,6 @@ bool WeightQuantBatchMatmulV2TilingAS::IsDav960Blaze() const
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAS::CheckBlazePlatform()
 {
-    if (context_->GetPlatformInfo() != nullptr) {
-        const auto platform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-        compileInfoPtr_->socVersion = platform.GetSocVersion();
-    }
     // These minima match the current Blaze B8 buffer layout and AS base tiles.
     // In particular, do not replace a reported DT UB size with the A5 workaround.
     constexpr uint64_t BLAZE_UB_BYTES = 248UL * KILOBYTE;
@@ -148,17 +145,21 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::CheckBlazeTile() const
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus WeightQuantBatchMatmulV2TilingAS::FitDav960BlazeTile(bool tailResplit)
+ge::graphStatus WeightQuantBatchMatmulV2TilingAS::FitDav960BlazeTile()
 {
-    auto& tile = tilingData_->matmulTiling;
     const bool transB = matmulInfoPtr_->transB;
+    // 这种场景下就是highPerf，与CheckHighPerfScene()保持一致，只是单独拎出一个判断条件
+    const bool highPerfFlag = transB && matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL;
+    ComputeCubeTiling(highPerfFlag);
+    auto& tile = tilingData_->matmulTiling;
     const uint64_t initialN = l1NMaxSize_;
+    const uint64_t initialM = tile.baseM;
     const uint64_t initialK = tile.baseK;
     const uint64_t initialStepKb = tile.stepKb;
-    const uint64_t initialStepKa = tile.stepKa;
-    const uint64_t initialDepthA1 = tile.depthA1;
-    tilingData_->aPreloadSize = 0;
-    tilingData_->weightL2Cacheable = 1;
+    const uint32_t initialBlocksM = tilingData_->cubeNumBlocksM;
+    const uint32_t initialBlocksN = tilingData_->cubeNumBlocksN;
+    const bool preferFullA = tile.stepKa > tile.stepKb;
+    const uint64_t elemSize = GetSizeByDataType(matmulInfoPtr_->aDtype);
     // Retain the original Cube K tile first. NT also needs complete 256-wide VF
     // reads to stay inside each row of the UB input slot.
     for (uint64_t baseK = initialK; baseK >= BLOCK_CUBE; baseK /= 2) {
@@ -172,36 +173,62 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::FitDav960BlazeTile(bool tailRe
             tile.baseK = baseK;
             tile.stepKb = stepKb;
             tile.depthB1 = DOUBLE_BUFFER_NUM * stepKb;
-            tile.stepKa = baseK == initialK ? initialStepKa : ops::CeilDiv(initialK * initialStepKa, baseK);
-            tile.depthA1 = baseK == initialK ? initialDepthA1 : tile.stepKa;
-            if (tile.stepKa <= tile.stepKb) {
-                tile.stepKa = tile.stepKb;
-                tile.depthA1 = tile.stepKa * DOUBLE_BUFFER_NUM;
-            }
+            const uint64_t fullStepKa = ops::CeilDiv(matmulInfoPtr_->kSize, baseK);
             for (uint64_t n = initialN; n >= BLOCK_CUBE; n -= BLOCK_CUBE) {
                 l1NMaxSize_ = n;
-                tilingData_->cubeNumBlocksN = std::min<uint64_t>(
-                    compileInfoPtr_->aicNum, ops::CeilDiv(matmulInfoPtr_->nSize, n));
-                tilingData_->cubeNumBlocksM = std::min<uint64_t>(
-                    ops::CeilDiv(matmulInfoPtr_->mSize, static_cast<uint64_t>(tile.baseM)),
-                    compileInfoPtr_->aicNum / tilingData_->cubeNumBlocksN);
+                tilingData_->cubeNumBlocksM = initialBlocksM;
+                tilingData_->cubeNumBlocksN = initialBlocksN;
+                if (n < initialN) {
+                    tilingData_->cubeNumBlocksN = std::min<uint64_t>(
+                        compileInfoPtr_->aicNum,
+                        std::max<uint64_t>(initialBlocksN, ops::CeilDiv(matmulInfoPtr_->nSize, n)));
+                    tilingData_->cubeNumBlocksM = std::min(initialBlocksM,
+                        compileInfoPtr_->aicNum / tilingData_->cubeNumBlocksN);
+                }
                 tile.singleCoreM = ops::CeilDiv(matmulInfoPtr_->mSize,
                     static_cast<uint64_t>(tilingData_->cubeNumBlocksM));
+                tile.baseM = std::min(initialM, ops::CeilAlign(static_cast<uint64_t>(tile.singleCoreM),
+                    static_cast<uint64_t>(BLOCK_CUBE)));
                 tile.baseN = tile.singleCoreN = std::min(n, ops::CeilAlign(
                     ops::CeilDiv(matmulInfoPtr_->nSize, static_cast<uint64_t>(tilingData_->cubeNumBlocksN)),
                     static_cast<uint64_t>(BLOCK_CUBE)));
-                tile.shareL0CSize = tile.baseM * tile.baseN * sizeof(float);
-                if (tailResplit) {
+                if (highPerfFlag) {
                     algorithmSubCategory_ = OptimizationAlgorithmSubCategory::N_FIRST_TAIL_RESPLIT;
                     ResplitTail();
-                    SetInnerSize();
                 } else {
                     ComputeBasicTiling();
                     if (!transB) {
                         mte2Config_ = Mte2Configuration::MTE2_INNER_SIZE_256_BUF_NUM_2;
                     }
                 }
+                // ResplitTail can leave a nominal main block size with no main blocks.
+                if (tilingData_->mainBlockCount == 0) {
+                    tilingData_->mainBlockL1Size = 0;
+                }
+                if (tilingData_->firstTailBlockCount == 0) {
+                    tilingData_->firstTailBlockL1Size = 0;
+                }
+                if (highPerfFlag) {
+                    SetInnerSize();
+                }
+                tile.shareL0CSize = tile.baseM * tile.baseN * sizeof(float);
+
+                // Ka > Kb tells Blaze to load all of A. A streamed tile uses Kb on both sides.
+                const uint64_t fullABytes = tile.baseM * baseK * fullStepKa * elemSize;
+                const uint64_t bl1AndBiasBytes = GetWeightL1AndBiasBytes(
+                    tile.baseN, baseK, stepKb, elemSize, matmulInfoPtr_->hasBias);
+                const bool fullA = preferFullA && fullStepKa > stepKb && fullABytes + bl1AndBiasBytes <= L1_MAX_SIZE;
+                tile.stepKa = fullA ? fullStepKa : stepKb;
+                tile.depthA1 = fullA ? fullStepKa : DOUBLE_BUFFER_NUM * stepKb;
+                if (highPerfFlag) {
+                    tilingData_->aPreloadSize = 0;
+                    SetPreLoad();
+                }
                 if (CheckBlazeTile() == ge::GRAPH_SUCCESS) {
+                    if (highPerfFlag) {
+                        tilingData_->weightL2Cacheable = tilingData_->cubeNumBlocksM > 1 ||
+                                                        tilingData_->kSize % B8_CACHE_LINE_ELEMENTS != 0;
+                    }
                     return ge::GRAPH_SUCCESS;
                 }
                 if (!transB) {
@@ -301,12 +328,13 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::InstantiateTilingData()
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAS::DoOpTiling()
 {
-    if (IsDav960Blaze() && CheckBlazePlatform() != ge::GRAPH_SUCCESS) {
+    const bool dav960Blaze = IsDav960Blaze();
+    if (dav960Blaze && CheckBlazePlatform() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(opName_, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
-    if (IsDav960Blaze() && matmulInfoPtr_->transB) {
+    if (dav960Blaze && matmulInfoPtr_->transB) {
         l1NMaxSize_ = 128UL;
     } else if (compileInfoPtr_->socVersion != SocVersion::ASCEND910_55) {
         // dav3510上默认给L1的n轴大小为256
@@ -323,12 +351,11 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::DoOpTiling()
     weightMxFp4Flag_ = CheckWeightMicroscalingFp4Scene();
     weightInt4Flag_ = matmulInfoPtr_->bDtype == ge::DT_INT4;
     nzSceneFlag_ = matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ && !matmulInfoPtr_->transB;
-    const bool highPerfFlag = IsDav960Blaze() ?
-        (matmulInfoPtr_->transB && matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL) : CheckHighPerfScene();
-    ComputeCubeTiling(highPerfFlag);
-    if (IsDav960Blaze()) {
-        return FitDav960BlazeTile(highPerfFlag);
+    if (dav960Blaze) {
+        return FitDav960BlazeTile();
     }
+    const bool highPerfFlag = CheckHighPerfScene();
+    ComputeCubeTiling(highPerfFlag);
     if (compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
         ComputeBasicTiling();
     } else {
@@ -356,7 +383,7 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeCubeTiling(bool highPerfFlag)
 {
     SetDefaultMatmulTiling();
     ComputeCubeSplit(highPerfFlag);
-    if (compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
+    if (!IsDav960Blaze() && compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
         SetAttrs();
     }
     OptimizeMatmulTiling();
@@ -393,7 +420,7 @@ void WeightQuantBatchMatmulV2TilingAS::SetDefaultMatmulTiling()
     tilingData_->matmulTiling.baseN = tilingData_->matmulTiling.singleCoreN;
     tilingData_->matmulTiling.baseK = (compileInfoPtr_->l0aSize >> 1) / GetSizeByDataType(matmulInfoPtr_->aDtype) /
                                       tilingData_->matmulTiling.singleCoreN;
-    if (compileInfoPtr_->socVersion == SocVersion::ASCEND910_55 && matmulInfoPtr_->transB) {
+    if (!IsDav960Blaze() && compileInfoPtr_->socVersion == SocVersion::ASCEND910_55 && matmulInfoPtr_->transB) {
         tilingData_->matmulTiling
             .baseK = (compileInfoPtr_->l0aSize >> 1) / GetSizeByDataType(matmulInfoPtr_->aDtype) /
                      // 910_55上转置情况下singleCoreN为128，会导致算出的baseK增大为128，超L0A，故此处baseK除以2缩小为64
@@ -427,7 +454,7 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeCubeSplit(bool highPerfFlag)
     if (highPerfFlag) {
         ComputeHighPerfSceneCubeSplit();
         // m方向有切分场景或非cacheline对齐，启用缓存
-        int32_t minCacheLine = 128; // 缓存大小128B，对应4bit为128个元素
+        uint64_t minCacheLine = B8_CACHE_LINE_ELEMENTS; // 缓存行大小128B，8bit权重对应128个元素
         if (weightMxFp4Flag_ || weightInt4Flag_) {
             minCacheLine = 256; // 缓存大小128B，对应4bit为256个元素
         }
@@ -528,7 +555,7 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeHighPerfSceneCubeSplit()
 void WeightQuantBatchMatmulV2TilingAS::EnlargeBaseK(uint64_t l0aMaxBaseK)
 {
     // 910_55不走basek放大的优化方案
-    if (compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
+    if (!IsDav960Blaze() && compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
         return;
     }
     // 根据理论需要处理的N推算L0B上K的最大值

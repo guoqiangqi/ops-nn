@@ -402,6 +402,34 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, CompileInfoOnlyAndInvalidResource)
     }
 }
 
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHif8KeepsCubeSplitAndTailSelector)
+{
+    for (int32_t arch : {9201, 9202}) {
+        SCOPED_TRACE(arch);
+        const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, ge::DT_HIFLOAT8, true,
+                                     false, 64, true, 376 * 1024, false, ge::DT_FLOAT16, 18, 160);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.key, 42016774U); // 960DT, NT per-channel, tail-resplit, 512/4.
+        EXPECT_EQ(result.blockDim, 4U);
+        wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams data{};
+        ASSERT_EQ(result.data.size(), sizeof(data));
+        std::memcpy(&data, result.data.data(), sizeof(data));
+        EXPECT_EQ(data.cubeNumBlocksM, 1U);
+        EXPECT_EQ(data.cubeNumBlocksN, 4U);
+        EXPECT_EQ(data.matmulTiling.baseN, 16U);
+        EXPECT_EQ(data.matmulTiling.stepKa, data.matmulTiling.stepKb);
+        EXPECT_EQ(data.matmulTiling.depthA1, 2U * data.matmulTiling.stepKa);
+        EXPECT_EQ(data.matmulTiling.depthB1, 2U * data.matmulTiling.stepKb);
+        EXPECT_EQ(data.mainBlockL1Size, 0U);
+        EXPECT_EQ(data.mainBlockCount, 0U);
+        EXPECT_EQ(data.firstTailBlockL1Size, 16U);
+        EXPECT_EQ(data.firstTailBlockCount, 4U);
+        EXPECT_EQ(data.secondTailBlockL1Size, 0U);
+        EXPECT_EQ(data.secondTailBlockCount, 0U);
+        EXPECT_EQ(data.aPreloadSize, 768U); // ceil(18 * 160 / 4) aligned to 64 FP16 elements.
+    }
+}
+
 TEST(WeightQuantBatchMatmulV2Dav9201Blaze, PackedScaleKeepsAsw)
 {
     const auto result = RunRoute(9201, true, true, ge::DT_UINT64);

@@ -63,7 +63,7 @@ private:
     bool IsDav960Blaze() const;
     ge::graphStatus CheckBlazePlatform();
     ge::graphStatus CheckBlazeTile() const;
-    ge::graphStatus FitDav960BlazeTile(bool tailResplit);
+    ge::graphStatus FitDav960BlazeTile();
 
     bool CheckHighPerfScene() const;
     bool CheckWeightMicroscalingFp4Scene() const;
