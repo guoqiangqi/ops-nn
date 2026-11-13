@@ -158,7 +158,6 @@ public:
 private:
     MaxPoolV3GradNHWCInputInfo nhwcInputData;
     MaxPoolV3GradNHWCTilingImpl nhwcBase;
-    MaxPoolV3GradNHWCTilingData* tilingData_ = context_->GetTilingData<MaxPoolV3GradNHWCTilingData>();
     int64_t isCheckRange_ = 0;
 
     ge::graphStatus GetShapeAttrsInfo() override;

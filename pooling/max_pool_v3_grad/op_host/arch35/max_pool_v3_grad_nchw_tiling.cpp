@@ -28,6 +28,8 @@ bool IsIdentityTiling(const MaxPoolGradWithArgmaxInputInfoCommon& input, int64_t
 // 大核分块加载的前向双缓冲常量(tiling_base不再持有, 大核分支专用)
 constexpr int64_t BIG_DOUBLE_BUFFER = 2;
 constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
+// 大核 kernel Init 始终额外申请 help buffer
+constexpr int64_t BIG_HELP_BUFFER_SIZE = 4096;
 } // namespace
 
 void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
@@ -58,7 +60,7 @@ void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
 
         const int64_t fullKernelBytes = inputData->hKernel * inputData->wKernel * baseData.inputBytes;
         const int64_t forwardInputAvailableBytes = std::max<int64_t>(
-            0, baseData.availableUb - splitData.argmaxBufferSize - BIG_MERGE_BUF_ALIGN);
+            0, baseData.availableUb - splitData.argmaxBufferSize - BIG_HELP_BUFFER_SIZE - BIG_MERGE_BUF_ALIGN);
 
         if (fullKernelBytes <= forwardInputAvailableBytes) {
             splitData.inputBufferSize = fullKernelBytes;
@@ -76,7 +78,8 @@ void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
         const int64_t backwardStageBufferSize = splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
                                                 splitData.outputBufferSize * BIG_DOUBLE_BUFFER;
 
-        splitData.totalBufferSize = splitData.argmaxBufferSize +
+        // 大核 Init 始终额外申请 help buffer，tiling 的 UB 账必须计入，否则可能超出实际 UB。
+        splitData.totalBufferSize = splitData.argmaxBufferSize + BIG_HELP_BUFFER_SIZE +
                                     std::max<int64_t>(forwardStageBufferSize, backwardStageBufferSize);
         return;
     }
