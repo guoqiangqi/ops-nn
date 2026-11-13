@@ -267,7 +267,7 @@ aclnnStatus aclnnFusedSgd(
       <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的paramsRef、gradsRef、momentumBufferListOptionalRef、gradScaleOptional是空指针。</td>
+      <td>paramsRef、gradsRef为空指针，或其中元素及非空momentumBufferListOptionalRef中的元素存在空指针。</td>
       </tr>
       <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
@@ -276,7 +276,6 @@ aclnnStatus aclnnFusedSgd(
       <li>paramsRef、gradsRef与momentumBufferListOptionalRef及其中各个tensor的数据类型不同。</li>
       <li>paramsRef、gradsRef与momentumBufferListOptionalRef中tensor的shape维度大于8。</li>
       <li>paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中相同索引tensor的shape不同。</li>
-      <li>paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中有空指针。</li>
       <li>lr、momentum、weightDecay、dampening的值小于0。</li>
       </ul></td>
       </tr>
