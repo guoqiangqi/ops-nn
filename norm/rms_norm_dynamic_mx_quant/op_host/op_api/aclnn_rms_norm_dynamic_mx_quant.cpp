@@ -78,9 +78,9 @@ static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT4_E2M1,  op::DataType::DT_FLOAT4_E1M2,
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
 
-static int64_t CeilDivInt(int64_t num, int64_t rnd)
+static int64_t CeilDivInt(int64_t dividend, int64_t divisor)
 {
-    return (num <= 0) ? 0 : (num + rnd - 1) / rnd;
+    return (dividend <= 0) ? 0 : (dividend + divisor - 1) / divisor;
 }
 
 static bool IsFp4Dtype(const aclTensor* yOut)
@@ -326,12 +326,12 @@ aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(const aclTensor* x, const
             // 非法参数需报参数错误，不能因输入为空就静默返回成功。
             CHECK_RET(RmsNormDynamicMxQuantACLNN::CheckDtypeValid(x, gamma, beta, yOut, mxscaleOut, outputRstd,
                                                                   rstdOut),
-                      ACLNN_ERR_INNER_NULLPTR);
+                      ACLNN_ERR_PARAM_INVALID);
             CHECK_RET(RmsNormDynamicMxQuantACLNN::CheckShapeValid(x, gamma, beta, yOut, mxscaleOut, outputRstd,
                                                                   rstdOut),
-                      ACLNN_ERR_INNER_NULLPTR);
+                      ACLNN_ERR_PARAM_INVALID);
             CHECK_RET(RmsNormDynamicMxQuantACLNN::CheckAttrValid(yOut, scaleAlg, roundMode, dstType),
-                      ACLNN_ERR_INNER_NULLPTR);
+                      ACLNN_ERR_PARAM_INVALID);
             OP_LOGW("Got empty tensor in aclnnRmsNormDynamicMxQuant!");
             *workspaceSize = 0;
             uniqueExecutor.ReleaseTo(executor);

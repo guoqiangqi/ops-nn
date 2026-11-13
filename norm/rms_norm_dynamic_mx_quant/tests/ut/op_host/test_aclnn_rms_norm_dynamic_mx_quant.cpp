@@ -754,7 +754,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_illegal
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + x非法dtype（DOUBLE不在支持列表）：应报参数错误
@@ -780,7 +780,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_illegal
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + yOut shape与x不一致：应报参数错误
@@ -807,7 +807,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_y_shape
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + mxscaleOut shape非法：应报参数错误
@@ -834,7 +834,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_mxscale
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + 非法round_mode（fp8仅支持rint）：应报参数错误
@@ -861,7 +861,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_illegal
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + dstType与yOut dtype不匹配：应报参数错误
@@ -888,7 +888,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_dst_typ
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + outputRstd=true时rstdOut shape非法（尾维不为1）：应报参数错误
@@ -915,7 +915,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_rstd_sh
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + beta dtype与gamma不一致：应报参数错误
@@ -943,7 +943,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_beta_dt
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + beta维度与x尾轴不一致：应报参数错误
@@ -971,7 +971,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_beta_di
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + gamma rank不为1：应报参数错误
@@ -998,7 +998,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_gamma_w
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + x rank超上限（8维）：应报参数错误
@@ -1025,7 +1025,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_x_rank_
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + mxscaleOut rank错误（应为x rank+1）：应报参数错误
@@ -1052,7 +1052,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_mxscale
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + y为fp4时scaleAlg=1（fp4仅支持cublas方案以外的0）：应报参数错误
@@ -1079,7 +1079,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_fp4_sca
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + mxscaleOut dtype非法：应报参数错误
@@ -1106,7 +1106,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_mxscale
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + yOut dtype非法（FLOAT不在支持列表）：应报参数错误
@@ -1133,7 +1133,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_y_dtype
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + outputRstd=true时rstdOut dtype非法：应报参数错误
@@ -1160,7 +1160,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_rstd_dt
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + 非法scaleAlg（不在{0,1}）：应报参数错误
@@ -1187,7 +1187,7 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_illegal
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空进空出 + 合法参数组合（带beta、fp4、round模式）：校验通过后应直接返回成功
@@ -1210,6 +1210,34 @@ TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_fp4_wit
     auto ut = OP_API_UT(
         aclnnRmsNormDynamicMxQuant,
         INPUT(tensor_desc_x, tensor_desc_gamma, tensor_desc_beta, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+        OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(workspace_size, 0);
+}
+
+// 空进空出 + outputRstd=false（rstdOut为无效输出，不校验其dtype/shape）：应直接返回成功
+TEST_F(l2_rms_norm_dynamic_mx_quant_test, ascend950_case_empty_outer_dim_no_rstd_returns_success)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_desc_x = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    auto tensor_desc_mxscale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    // outputRstd=false时rstdOut为无效输出，传空占位
+    auto tensor_desc_rstd = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    double epsilon = 1e-6;
+    int64_t scaleAlg = 0;
+    char* roundMode = const_cast<char*>("rint");
+    int64_t dstType = GE_DT_FLOAT8_E4M3FN;
+    bool outputRstd = false;
+
+    auto ut = OP_API_UT(
+        aclnnRmsNormDynamicMxQuant,
+        INPUT(tensor_desc_x, tensor_desc_gamma, nullptr, epsilon, scaleAlg, roundMode, dstType, outputRstd),
         OUTPUT(tensor_desc_y, tensor_desc_mxscale, tensor_desc_rstd));
 
     uint64_t workspace_size = 0;

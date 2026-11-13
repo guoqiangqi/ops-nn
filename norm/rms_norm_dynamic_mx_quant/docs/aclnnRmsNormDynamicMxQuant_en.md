@@ -274,7 +274,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
   The first-phase API checks required pointers. For an x with an empty dimension outside the trailing axis (in which
   case all outputs are empty tensors), the shape, dtype, and attribute constraints are still validated after the
-  pointer check: an illegal parameter combination returns a parameter error (561103), and validation success returns
+  pointer check: an illegal parameter combination returns a parameter error (161002), and validation success returns
   directly without launching computation. Scenarios without early return (including an empty trailing axis of x)
   continue with the following checks and report errors as follows:
 
@@ -300,8 +300,8 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>When outputRstd is True, the passed-in rstdOut is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_INNER_NULLPTR</td>
-      <td rowspan="8">561103</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>The dimension count and data type of the input or output parameters are out of range, or the data type of dstType does not match that of yOut.</td>
     </tr>
     <tr>
