@@ -40,12 +40,18 @@ public:
     int64_t loopK_{0};
     int64_t mTileNum_{0};
     int64_t nTileNum_{0};
+    // 尾波均摊: 满波tile数/尾波tile行数(见MatMulFmaTilingData)
+    int64_t mTileFull_{0};
+    int64_t baseMTail_{0};
 
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
 
     struct Params {
         const TilingDataT_* tilingData;
+        // 尾波均摊(FMA专用, TO_MULTI_MUL不传保持默认即uniform行为)
+        uint32_t mTileFull = 0;
+        uint32_t baseMTail = 0;
     };
 
 public:
@@ -58,11 +64,23 @@ public:
         m_ = shape.m;
         n_ = shape.n;
         k_ = shape.k;
-        tailM_ = m_ % baseM_ == 0 ? baseM_ : m_ % baseM_;
+        // 尾波均摊: 满波tile[0, mTileFull)行数baseM, 其后尾波tile行数baseMTail(末tile为余量tailM);
+        // mTileFull=0且baseMTail=baseM(或baseMTail=0)时为原uniform切分, tile序即波序(满波tile在前)
+        mTileFull_ = static_cast<int64_t>(params.mTileFull);
+        baseMTail_ = params.baseMTail > 0 ? static_cast<int64_t>(params.baseMTail) : baseM_;
+        int64_t spreadRows = m_ - mTileFull_ * baseM_;
+        if (mTileFull_ == 0 || spreadRows < 0) {
+            // 防御: 非法输入退化为uniform
+            mTileFull_ = 0;
+            baseMTail_ = baseM_;
+            spreadRows = m_;
+        }
+        const int64_t spreadTileNum = spreadRows > 0 ? CeilDiv(spreadRows, baseMTail_) : 0;
+        mTileNum_ = mTileFull_ + spreadTileNum;
+        tailM_ = spreadRows > 0 ? (spreadRows - (spreadTileNum - 1) * baseMTail_) : baseM_;
         tailN_ = n_ % baseN_ == 0 ? baseN_ : n_ % baseN_;
         tailK_ = k_ % baseK_ == 0 ? baseK_ : k_ % baseK_;
         loopK_ = CeilDiv(k_, baseK_);
-        mTileNum_ = CeilDiv(m_, baseM_);
         nTileNum_ = CeilDiv(n_, baseN_);
     }
 
@@ -73,6 +91,24 @@ public:
     __aicore__ inline TupleShape GetBlockInfo() { return {baseM_, baseN_, mTileNum_, nTileNum_}; }
 
     __aicore__ inline TupleShape GetTailInfo() { return {tailM_, tailN_, tailK_, loopK_}; }
+
+    // tileIdxM的实际行数: 满波tile为baseM, 尾波tile为baseMTail(末tile为余量tailM)
+    __aicore__ inline int64_t TileRows(int64_t tileIdxM)
+    {
+        if (tileIdxM < mTileFull_) {
+            return baseM_;
+        }
+        return (tileIdxM == mTileNum_ - 1) ? tailM_ : baseMTail_;
+    }
+
+    // tileIdxM的行偏移(GM侧A/C的m向基准): 满波/尾波单独累计, 非均匀步进
+    __aicore__ inline int64_t TileRowOffset(int64_t tileIdxM)
+    {
+        if (tileIdxM < mTileFull_) {
+            return tileIdxM * baseM_;
+        }
+        return mTileFull_ * baseM_ + (tileIdxM - mTileFull_) * baseMTail_;
+    }
 };
 
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>

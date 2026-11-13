@@ -50,42 +50,6 @@ bool MatMulV3FmaTiling::IsCapable()
     return true;
 }
 
-uint64_t MatMulV3FmaTiling::CalcBaseM(uint64_t m, uint64_t n) const
-{
-    // UB上限(元素粒度, 布局公式与block_mmad_fma_mul.h的operator()一致):
-    //   NN/TN: 2*A(baseM*baseK) + 2*B(baseK*baseN) + 2*C + Out(3*baseM*baseN) + bias(baseN)
-    //   NT/TT: 2*A + staging(baseN*BSTRIDE) + 2*C(2*baseM*baseN) + BT(baseK*baseN) + idx(baseN) + bias(baseN)
-    constexpr uint64_t bytesPerElem = 4UL;
-    const uint64_t fixedElems = args_.isBTrans ? (runInfo_.baseN * FMA_BSTRIDE + FMA_BASE_K * runInfo_.baseN +
-                                                  2UL * runInfo_.baseN) :
-                                                 (2UL * FMA_BASE_K * runInfo_.baseN + runInfo_.baseN);
-    const uint64_t slopeElems = args_.isBTrans ? (2UL * FMA_BASE_K + 2UL * runInfo_.baseN) :
-                                                 (2UL * FMA_BASE_K + 3UL * runInfo_.baseN);
-    const uint64_t ubCap = (FMA_UB_BUDGET / bytesPerElem - fixedElems) / slopeElems;
-    // 分满核上限: mCore*nCore >= aivNum => baseM <= m / CeilDiv(aivNum, nCore)
-    const uint64_t nCore = ops::CeilDiv(n, runInfo_.baseN);
-    const uint64_t mCoreMin = std::max(1UL, ops::CeilDiv(compileInfo_.aivNum, nCore));
-    const uint64_t fillCap = ops::CeilDiv(m, mCoreMin);
-    // 落8网格后下限8: transA的A tile行距(=baseM*4B, CopyInA的dstStride以32B为单位)要求%8(硬),
-    // 8同时覆盖MR=4/8的满tile分组对齐(软)
-    const uint64_t cap = std::min(ubCap, fillCap);
-    // 分波量化makespan感知选型: W(b)=CeilDiv(CeilDiv(m,b)*nCore, aivNum)*b(每tile代价近似∝baseM),
-    // 同W取大b(tile数少, B的GM重搬量小)。纯取cap顶格会被波数量化反噬: tile数对核数取整的余波
-    // 使大baseM的尾波空转(如m=8000/n=192: b=48三波144行单位 vs b=32四波128, 差12.5%);
-    // 同理小m时(tile数<核数)W=b随b单调增, 枚举自动选小b填满核
-    uint64_t bestBaseM = FMA_BASE_M_ALIGN;
-    uint64_t bestMakespan = UINT64_MAX;
-    for (uint64_t b = FMA_BASE_M_ALIGN; b <= cap; b += FMA_BASE_M_ALIGN) {
-        const uint64_t tiles = ops::CeilDiv(m, b) * nCore;
-        const uint64_t makespan = ops::CeilDiv(tiles, compileInfo_.aivNum) * b;
-        if (makespan <= bestMakespan) {
-            bestMakespan = makespan;
-            bestBaseM = b;
-        }
-    }
-    return bestBaseM;
-}
-
 ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
 {
     uint64_t m = args_.mValue;
@@ -97,11 +61,44 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
     runInfo_.mr = (runInfo_.baseN == FMA_SUB_UNIT) ? FMA_MR_NARROW : FMA_MR_WIDE;
     runInfo_.ns = runInfo_.baseN / FMA_SUB_UNIT;
     runInfo_.baseK = FMA_BASE_K;
-    // baseM按剩余UB空间与分满核取小后落8网格
-    runInfo_.baseM = CalcBaseM(m, n);
-    uint64_t mCore = ops::CeilDiv(m, runInfo_.baseM);
-    uint64_t nCore = ops::CeilDiv(n, runInfo_.baseN);
-    runInfo_.usedCoreNum = std::min(mCore * nCore, compileInfo_.aivNum);
+    // 满波tile行数取UB上限(元素粒度, 布局公式与block_mmad_fma_mul.h的operator()一致):
+    //   NN/TN: 2*A(baseM*baseK) + 2*B(baseK*baseN) + 2*C + Out(3*baseM*baseN) + bias(baseN)
+    //   NT/TT: 2*A + staging(baseN*BSTRIDE) + 2*C(2*baseM*baseN) + BT(baseK*baseN) + idx(baseN) + bias(baseN);
+    // 8对齐为transA的A tile行距硬约束(CopyInA的dstStride以32B为单位), 下限8
+    constexpr uint64_t bytesPerElem = 4UL;
+    const uint64_t fixedElems = args_.isBTrans ? (runInfo_.baseN * FMA_BSTRIDE + FMA_BASE_K * runInfo_.baseN +
+                                                  2UL * runInfo_.baseN) :
+                                                 (2UL * FMA_BASE_K * runInfo_.baseN + runInfo_.baseN);
+    const uint64_t slopeElems = args_.isBTrans ? (2UL * FMA_BASE_K + 2UL * runInfo_.baseN) :
+                                                 (2UL * FMA_BASE_K + 3UL * runInfo_.baseN);
+    const uint64_t ubCap = (FMA_UB_BUDGET / bytesPerElem - fixedElems) / slopeElems;
+    runInfo_.baseM = std::max(FMA_BASE_M_ALIGN, ubCap / FMA_BASE_M_ALIGN * FMA_BASE_M_ALIGN);
+    // 尾波均摊: F个满波(每波aivNum个baseM行tile)后, 剩余R行按baseMTail切tile填满尾波所有核,
+    // 消除尾波空转(uniform的量化损失随m取值波动2%~30%, 本方案墙钟恒定=F*baseM+baseMTail≈ceil(m/aivNum));
+    // baseM选择与墙钟无关(大baseM只减少tile数即B的GM重搬), 故满波恒取UB上限
+    const uint64_t aivNum = compileInfo_.aivNum;
+    const uint64_t nCore = ops::CeilDiv(n, runInfo_.baseN);
+    const uint64_t fullWaves = m / (aivNum * runInfo_.baseM);
+    const uint64_t remainRows = m - fullWaves * aivNum * runInfo_.baseM;
+    runInfo_.mTileFull = fullWaves * aivNum;
+    if (remainRows == 0UL) {
+        runInfo_.baseMTail = runInfo_.baseM; // 恰好整除: 无尾波
+    } else {
+        // 尾波单核m槽位(多n-tile时每核承担nCore个tile); baseMTail=ceil(R/槽位), buffer约束≤baseM
+        const uint64_t mSlots = std::max(1UL, aivNum / nCore);
+        uint64_t baseMTail = std::min(ops::CeilDiv(remainRows, mSlots), runInfo_.baseM);
+        // 尾行慢路径取舍: 非MR倍数的余行走逐行循环(+47%行时), 对齐到MR倍数则tile变大;
+        // 代价比较(整数比例47:100), 仅当慢行代价超过对齐增量时对齐划算(如MR=4且余3行)
+        const uint64_t rem = baseMTail % runInfo_.mr;
+        const uint64_t delta = (rem == 0UL) ? 0UL : (runInfo_.mr - rem);
+        if (delta > 0UL && 47UL * rem > 100UL * delta && baseMTail + delta <= runInfo_.baseM) {
+            baseMTail += delta;
+        }
+        runInfo_.baseMTail = baseMTail;
+    }
+    const uint64_t spreadTiles = remainRows == 0UL ? 0UL : ops::CeilDiv(remainRows, runInfo_.baseMTail);
+    const uint64_t mTileNum = runInfo_.mTileFull + spreadTiles;
+    runInfo_.usedCoreNum = std::min(mTileNum * nCore, aivNum);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -129,6 +126,8 @@ ge::graphStatus MatMulV3FmaTiling::GetTilingDataProcess(MatMulFmaTilingData& til
     MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     tilingData.mr = runInfo_.mr;
     tilingData.ns = runInfo_.ns;
+    tilingData.mTileFull = runInfo_.mTileFull;
+    tilingData.baseMTail = runInfo_.baseMTail;
     return ge::GRAPH_SUCCESS;
 }
 } // namespace matmul_v3_advanced

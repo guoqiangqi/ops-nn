@@ -173,6 +173,9 @@ struct MatMulV3RunInfo {
     // FMA模板专用: 计算体模板参数(经MatMulFmaTilingData下发), baseN=64为(MR=8,NS=1), 其余MR=4/NS=baseN/64
     uint64_t mr = 4UL;
     uint64_t ns = 1UL;
+    // FMA尾波均摊: 满波tile数/尾波tile行数(经MatMulFmaTilingData下发)
+    uint64_t mTileFull = 0UL;
+    uint64_t baseMTail = 0UL;
     uint64_t stepKa = 1UL;
     uint64_t stepKb = 1UL;
     uint64_t depthA1 = 1UL;
