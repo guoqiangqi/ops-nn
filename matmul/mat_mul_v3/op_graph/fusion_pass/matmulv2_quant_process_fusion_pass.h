@@ -26,6 +26,10 @@ namespace ops {
  *               /          /
  *              /          /
  *           bias      deq_scale
+ *
+ * 说明: CheckOpSupported 使用基类默认实现(GeUtils::CheckNodeSupportOnAicore 查算子信息库,
+ * 与 canndev 旧 fe CheckOpSupported 语义等价)。不同于 dwconv2d 因 950 包缺 depthwise TBE
+ * 实现需 intrinsic 特判兜底, 本算子实现齐全(ops-info 可查), 无需覆写。
  */
 class __attribute__((visibility("default"))) MatmulV2QuantProcessFusionPass : public ge::fusion::FusionBasePass,
                                                                               public BiasOptimizeQuantRollbackBase {
