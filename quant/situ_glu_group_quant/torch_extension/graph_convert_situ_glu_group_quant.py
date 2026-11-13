@@ -42,6 +42,7 @@ if _TORCHAIR_AVAILABLE:
         dst_type: int = 36,
         dst_type_max: float = 0.0,
         round_mode: str = "rint",
+        group_list_type: int = 0,
     ):
         """
         SituGluGroupQuant 的 GE op 封装，REG_OP 的 IR 定义如下（独立移植自
@@ -62,6 +63,7 @@ if _TORCHAIR_AVAILABLE:
             .ATTR(dst_type, Int, 36)
             .ATTR(dst_type_max, Float, 0.0f)
             .ATTR(round_mode, String, "rint")
+            .ATTR(group_list_type, Int, 0)
             .OP_END_FACTORY_REG(SituGluGroupQuant)
         """
         inputs = {"x": x}
@@ -82,6 +84,7 @@ if _TORCHAIR_AVAILABLE:
                 "dst_type": attr.Int(dst_type),
                 "dst_type_max": attr.Float(dst_type_max),
                 "round_mode": attr.String(round_mode),
+                "group_list_type": attr.Int(group_list_type),
             },
             outputs=["y", "y_scale"],
             ir=IrDef("SituGluGroupQuant")
@@ -97,6 +100,7 @@ if _TORCHAIR_AVAILABLE:
             .attr("dst_type", attr.Int(36))
             .attr("dst_type_max", attr.Float(0.0))
             .attr("round_mode", attr.String("rint"))
+            .attr("group_list_type", attr.Int(0))
             .output("y", "DT_FLOAT8_E4M3FN")
             .output("y_scale", "DT_FLOAT8_E8M0"),
         )
@@ -116,6 +120,7 @@ if _TORCHAIR_AVAILABLE:
         dst_type: int = 36,
         dst_type_max: float = 0.0,
         round_mode: str = "rint",
+        group_list_type: int = 0,
         meta_outputs: TensorSpec = None,
     ):
         """situ_glu_group_quant 图模式 Converter，参数顺序与 schema 一致。"""
@@ -132,6 +137,7 @@ if _TORCHAIR_AVAILABLE:
             dst_type=dst_type,
             dst_type_max=dst_type_max,
             round_mode=round_mode,
+            group_list_type=group_list_type,
         )
 
 else:

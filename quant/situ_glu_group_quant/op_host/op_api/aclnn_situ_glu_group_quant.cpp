@@ -185,7 +185,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* groupIndex, const ac
 
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* groupIndex, const aclTensor* weight, double beta,
                                double linearBeta, int64_t axis, int64_t quantMode, int64_t dstType, double dstTypeMax,
-                               const char* roundMode, const aclTensor* yOut, const aclTensor* yScaleOut)
+                               const char* roundMode, int64_t groupListType, const aclTensor* yOut,
+                               const aclTensor* yScaleOut)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(x, groupIndex, weight, yOut, yScaleOut), ACLNN_ERR_PARAM_NULLPTR);
@@ -201,6 +202,16 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* groupIndex, 
     }
     if (dstTypeMax < 0.0) {
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be >= 0, but got %f.", dstTypeMax);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (groupListType != 0 && groupListType != 1) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "Invalid groupListType: %ld, only 0(cumsum), 1(count).",
+                               groupListType);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (groupListType != 1) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID,
+                               "groupListType=0 (cumsum mode) is reserved and not supported yet, pass 1 instead.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     (void)axis;
@@ -223,17 +234,17 @@ aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const acl
                                                    const aclTensor* weight, double beta, double linearBeta,
                                                    bool highPrecision, bool activateLeft, int64_t axis,
                                                    int64_t quantMode, int64_t dstType, double dstTypeMax,
-                                                   const char* roundMode, const aclTensor* yOut,
+                                                   const char* roundMode, int64_t groupListType, const aclTensor* yOut,
                                                    const aclTensor* yScaleOut, uint64_t* workspaceSize,
                                                    aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     auto ret = CheckParams(x, groupIndex, weight, beta, linearBeta, axis, quantMode, dstType, dstTypeMax, roundMode,
-                           yOut, yScaleOut);
+                           groupListType, yOut, yScaleOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     return aclnnInnerSituGluGroupQuantGetWorkspaceSize(
         x, groupIndex, weight, beta, linearBeta, highPrecision, activateLeft, axis, quantMode, dstType, dstTypeMax,
-        const_cast<char*>(roundMode), yOut, yScaleOut, workspaceSize, executor);
+        const_cast<char*>(roundMode), groupListType, yOut, yScaleOut, workspaceSize, executor);
 }
 
 aclnnStatus aclnnSituGluGroupQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
