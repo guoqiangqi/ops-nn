@@ -76,11 +76,12 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- Inputs and outputs support non-contiguous tensors.
 
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn interface  | [test_aclnn_foreach_minimum_scalar_list](examples/test_aclnn_foreach_minimum_scalar_list.cpp) | Invokes the ForeachMinimumScalarList operator through the [aclnnForeachMinimumScalarList](docs/aclnnForeachMinimumScalarList_en.md) interface. |
+| PyTorch API | [test_torch_foreach_clamp_max](examples/test_torch_foreach_clamp_max.py) | Verifies the inplace/outplace behavior of the Scalar, ScalarList, and List overloads through `torch._foreach_clamp_max` / `torch._foreach_clamp_max_`. |
 | Graph mode | -  | Invokes the ForeachMinimumScalarList operator through the [operator IR](op_graph/foreach_minimum_scalar_list_proto.h) graph construction method.         |

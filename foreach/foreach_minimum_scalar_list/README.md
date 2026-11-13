@@ -74,11 +74,12 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 输入、输出均支持非连续Tensor。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_foreach_minimum_scalar_list](examples/test_aclnn_foreach_minimum_scalar_list.cpp) | 通过[aclnnForeachMinimumScalarList](docs/aclnnForeachMinimumScalarList.md)接口方式调用ForeachMinimumScalarList算子。 |
+| torch接口 | [test_torch_foreach_clamp_max](examples/test_torch_foreach_clamp_max.py) | 通过`torch._foreach_clamp_max`/`torch._foreach_clamp_max_`验证Scalar、ScalarList、List重载的inplace/outplace行为。 |
 | 图模式 | -  | 通过[算子IR](op_graph/foreach_minimum_scalar_list_proto.h)构图方式调用ForeachMinimumScalarList算子。         |
