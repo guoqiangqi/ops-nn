@@ -58,7 +58,7 @@
     <tr>
       <td>axis</td>
       <td>属性</td>
-      <td>指定反量化轴。</td>
+      <td>指定反量化轴。当前仅支持尾轴（axis=-1 或等价的最后一维）。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -82,7 +82,7 @@
 
 - 关于x、mxscale的shape约束说明如下：
   - 如果输入x的数据类型是float4_e2m1或float4_e1m2，x.shape[-1]必须是偶数。
-  - axis_change = axis if axis >= 0 else axis + rank(x)。
+  - axis当前仅支持尾轴：axis=-1或等价的最后一维（axis_change = rank(x) - 1）。
   - mxscale.shape[axis_change] = (ceil(x.shape[axis] / 32) + 2 - 1) / 2。
   - mxscale.shape[-1] = 2。
   - rank(mxscale) = rank(x) + 1。
