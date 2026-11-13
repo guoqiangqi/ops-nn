@@ -81,6 +81,8 @@ torch.ops.cann_ops_nn.union_sparse_gen_launch(
 
 所有非空Tensor输入均须位于同一NPU；cu必须INT64，其余输入INT32。调用方传入准确的G/Lmax并保证Device长度值合法；低层接口不回读长度。G=0表示实际空任务，不表示自动推导；Fake/Meta仅使用传入几何，不计算长度内容。容量始终自动计算。
 
+低层`totalq_union_num`与`max_logical_blocks`的默认值均为`-1`，用于检测参数遗漏，不表示自动推导。省略任意一个参数或传入负G、非正Lmax时，在输出分配和kernel启动前报错；Lmax还须不超过INT32_MAX。公共`union_sparse_gen`入口仍自动计算并显式传入准确几何，调用方式不变。
+
 ## 调用示例
 
 安装Torch扩展及其匹配的ACLNN算子包后：

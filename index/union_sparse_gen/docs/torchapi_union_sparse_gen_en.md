@@ -81,6 +81,8 @@ torch.ops.cann_ops_nn.union_sparse_gen_launch(
 
 All non-null tensor inputs must be on the same NPU. cu inputs must be INT64; other inputs are INT32. The caller supplies exact G and Lmax and guarantees valid device length values. The low-level API does not read back device lengths. G=0 denotes a real empty task, not automatic inference. Fake/Meta uses the supplied geometry and does not compute length values. Output capacity is always derived.
 
+The low-level defaults for both `totalq_union_num` and `max_logical_blocks` are `-1`. This sentinel detects omitted arguments; it does not request automatic inference. Omitting either argument, supplying a negative G, or supplying a nonpositive Lmax raises an error before output allocation and kernel launch. Lmax must also be at most INT32_MAX. The public `union_sparse_gen` wrapper continues to compute and pass exact geometry automatically; its calling convention is unchanged.
+
 ## Example
 
 With the extension and its matching ACLNN operator package installed:

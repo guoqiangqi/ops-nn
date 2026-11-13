@@ -35,6 +35,16 @@ def _capacity(k, width, logical, residual):
     return min(width * (k + residual), logical)
 
 
+def _check_geometry(groups, logical):
+    torch._check(
+        groups >= 0 and 0 < logical <= _INT32_MAX,
+        lambda: (
+            "totalq_union_num and max_logical_blocks must be explicitly provided: "
+            "G >= 0 and 1 <= Lmax <= INT32_MAX; -1 does not request automatic inference"
+        ),
+    )
+
+
 class UnionSparseGenOpBuilder(OpBuilder):
     def __init__(self):
         super().__init__("union_sparse_gen_launch")
@@ -49,7 +59,7 @@ class UnionSparseGenOpBuilder(OpBuilder):
             "int[] block_shape=[1,128], int union_size=8, int mask_type=0, "
             "int max_q_seqlen=-1, int max_kv_seqlen=-1, int layout_sparse_pattern=4, "
             "bool is_input_idx_sorted=True, int residual_block_mode=0, "
-            "int totalq_union_num=0, int max_logical_blocks=1) -> (Tensor, Tensor, Tensor)"
+            "int totalq_union_num=-1, int max_logical_blocks=-1) -> (Tensor, Tensor, Tensor)"
         )
 
     def register_meta(self):
@@ -69,9 +79,10 @@ class UnionSparseGenOpBuilder(OpBuilder):
             layout_sparse_pattern=4,
             is_input_idx_sorted=True,
             residual_block_mode=0,
-            totalq_union_num=0,
-            max_logical_blocks=1,
+            totalq_union_num=-1,
+            max_logical_blocks=-1,
         ):
+            _check_geometry(totalq_union_num, max_logical_blocks)
             torch._check(
                 isinstance(block_shape, (list, tuple))
                 and tuple(block_shape) == _SUPPORTED_BLOCK_SHAPE
@@ -90,7 +101,7 @@ class UnionSparseGenOpBuilder(OpBuilder):
                 lambda: "KV lengths required",
             )
             torch._check(
-                sparse_block_idx.dim() == _SPARSE_IDX_RANK and totalq_union_num >= 0,
+                sparse_block_idx.dim() == _SPARSE_IDX_RANK,
                 lambda: "invalid input/groups",
             )
             torch._check(
@@ -201,9 +212,10 @@ def union_sparse_gen_launch(
     layout_sparse_pattern=4,
     is_input_idx_sorted=True,
     residual_block_mode=0,
-    totalq_union_num=0,
-    max_logical_blocks=1,
+    totalq_union_num=-1,
+    max_logical_blocks=-1,
 ):
+    _check_geometry(totalq_union_num, max_logical_blocks)
     torch._check(
         sparse_block_idx.device.type in ("npu", "privateuseone"),
         lambda: "sparse_block_idx must be an NPU tensor",

@@ -61,6 +61,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
                     layoutSparsePattern == kSparsePatternLayout && isInputIdxSorted &&
                     residualBlockMode == kExplicitBlocks,
                 "supported spec: block_shape=[1,128]/W8/mask0/1/layout4/sorted=true/residual0");
+    TORCH_CHECK(totalqUnionNum >= 0 && maxLogicalBlocks > 0 && maxLogicalBlocks <= std::numeric_limits<int32_t>::max(),
+                "totalq_union_num and max_logical_blocks must be explicitly provided: "
+                "G >= 0 and 1 <= Lmax <= INT32_MAX; -1 does not request automatic inference");
     const int64_t blockY = blockShape[kBlockYAxis];
     TORCH_CHECK(sparseBlockIdx.dim() == kSparseIdxRank && sparseBlockIdx.size(kSparseEntryAxis) > 0 &&
                     sparseBlockIdx.size(kSparseEntryAxis) <=
@@ -72,14 +75,11 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
         unionSize * (sparseBlockIdx.size(kSparseEntryAxis) + residualBlockMode), maxLogicalBlocks);
     TORCH_CHECK(blockY > 0 && maxUnionSparseCount <= std::numeric_limits<int64_t>::max() / blockY,
                 "mask shape overflow");
-    TORCH_CHECK(sparseBlockIdx.size(kHeadAxis) >= 0 && totalqUnionNum >= 0 &&
+    TORCH_CHECK(sparseBlockIdx.size(kHeadAxis) >= 0 &&
                     (sparseBlockIdx.size(kHeadAxis) == 0 ||
                      totalqUnionNum <= std::numeric_limits<int64_t>::max() / sparseBlockIdx.size(kHeadAxis) /
                                            kIndexBytes / blockY / std::max<int64_t>(1, maxUnionSparseCount)),
                 "output byte size overflow");
-    TORCH_CHECK(totalqUnionNum >= 0 && maxLogicalBlocks > 0 && maxUnionSparseCount > 0,
-                "invalid UnionSparseGen scalar attributes");
-
     const auto heads = sparseBlockIdx.size(kHeadAxis);
     at::TensorOptions options = at::TensorOptions().dtype(at::kInt).device(sparseBlockIdx.device());
     at::Tensor unionIdx = at::empty({heads, totalqUnionNum, maxUnionSparseCount}, options);
