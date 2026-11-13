@@ -533,10 +533,10 @@ aclnnStatus aclnnInplaceScatterReduce(
     - `self/src/out` 的数据类型仅支持 `FLOAT32`。
     - `includeSelf=false` 且输入非空时，将 `dim` 归一化为非负轴 `d`：`d=0` 时，除首轴和末轴外，`self/index/src` 的各维大小分别相同；`d>0` 时，除第 0 轴和第 `d` 轴外，各维大小分别相同。
   - `reduce=3(max)`：
-    - `self/src/out` 的数据类型仅支持 `FLOAT32`、`FLOAT16` 和 `BFLOAT16`。
-    - 支持一维或二维输入，`dim` 为首轴或等价负轴，`index` 的数据类型为 `INT64`，`index` 与 `src` 同形；二维输入的 `src` 列数与 `self` 相同。
+    - `self/src/out` 的数据类型支持 `FLOAT32`、`FLOAT16` 和 `BFLOAT16`。
+    - 支持一维向量和二维矩阵。一维时 `dim` 为 0 或 -1；二维时 `dim` 为 0 或 -2。`index` 使用 `INT64` 类型，形状与 `src` 相同；二维时 `src` 与 `self` 的列数相同。
     - `index` 非空时，`self/src` 的各维大小及各自元素总数均不超过 4294967295。
-    - 传播 NaN，保留无穷值；相等零值保留先参与规约值的符号。
+    - 参与比较的值中出现 NaN，结果为 NaN；正负无穷按大小正常比较；+0 与 -0 相等时，保留先参与比较的零值符号。
 <!-- end id8 -->
 
 ## 调用示例

@@ -535,10 +535,10 @@ aclnnStatus aclnnInplaceScatterReduce(
     - The data type of `self/src/out` must be `FLOAT32`.
     - For nonempty inputs with `includeSelf=false`, normalize `dim` to a nonnegative axis `d`. If `d=0`, `self/index/src` sizes must match on every axis except the first and last axes. If `d>0`, their sizes must match on every axis except axis 0 and axis `d`.
   - `reduce=3(max)`:
-    - The data types of `self/src/out` must be `FLOAT32`, `FLOAT16`, or `BFLOAT16`.
-    - Inputs must be one- or two-dimensional, `dim` must select the first axis or its negative equivalent, `index` must be `INT64`, and `index/src` shapes must match. For two-dimensional inputs, `self/src` column counts must match.
+    - The supported data types of `self/src/out` are `FLOAT32`, `FLOAT16`, and `BFLOAT16`.
+    - Supports one-dimensional vectors and two-dimensional matrices. For one-dimensional inputs, `dim` is 0 or -1; for two-dimensional inputs, `dim` is 0 or -2. `index` uses the `INT64` data type and has the same shape as `src`. For two-dimensional inputs, `src` and `self` have the same number of columns.
     - For nonempty `index`, each `self/src` dimension and the element count of each tensor must be at most 4294967295.
-    - NaN values are propagated and infinities are preserved. Equal zeros retain the sign of the first value participating in the reduction.
+    - If any value being compared is NaN, the result is NaN. Positive and negative infinity are compared according to their values. When +0 and -0 compare equal, the sign of the first zero being compared is retained.
 <!-- end id8 -->
 
 ## Example
