@@ -114,7 +114,19 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclTensor* s
     return true;
 }
 
-static inline bool CheckShape(const aclTensorList* self, const aclTensorList* out)
+static inline bool CheckScalarShape(const aclTensor* scalar)
+{
+    // scalar 维度不超过8维，且只含一个元素（与 arch35 tiling 契约对齐）
+    OP_CHECK_MAX_DIM(scalar, MAX_SUPPORT_DIMS_NUMS, return false);
+    if (scalar->GetViewShape().GetShapeSize() != 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The scalar tensor must contain exactly one element, but got %ld.",
+                scalar->GetViewShape().GetShapeSize());
+        return false;
+    }
+    return true;
+}
+
+static inline bool CheckShape(const aclTensorList* self, const aclTensor* scalar, const aclTensorList* out)
 {
     // tensor 维度检查
     for (uint64_t k = 0; k < self->Size(); k++) {
@@ -124,6 +136,11 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
     // self和out的shape必须一致
     for (uint64_t k = 0; k < self->Size(); k++) {
         OP_CHECK_SHAPE_NOT_EQUAL((*self)[k], (*out)[k], return false);
+    }
+
+    // scalar维度与元素个数检查
+    if (!CheckScalarShape(scalar)) {
+        return false;
     }
     return true;
 }
@@ -144,7 +161,7 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclTensor
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, scalar, out), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查shape是否满足约束
-    CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(self, scalar, out), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查Format是否满足约束
     CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
