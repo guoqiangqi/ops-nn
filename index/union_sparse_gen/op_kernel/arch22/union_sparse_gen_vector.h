@@ -10,8 +10,18 @@
 // Included in UnionSparseGen's private class scope. Production eligibility
 // includes full UB budgeting and a conservative request-local cost model.
 static constexpr int32_t kVectorLanes = VectorWidth != 0 ? VectorWidth : UnionSparseGenA2Plan::kDefaultVectorLanes;
-static constexpr int32_t kVectorStride = kVectorLanes + 8;
-static constexpr int32_t kVectorBitmapBytes = (kVectorLanes + 255) / 256 * 32;
+static constexpr int32_t kVectorStride = kVectorLanes + Plan::kDmaWords;
+// Scratch: six lane arrays, interleaved-pair offsets, then prefix-shift tables.
+static constexpr int32_t kEncodedVector = 2, kShiftedKeyVector = 3, kShiftedMemberVector = 4;
+static constexpr int32_t kCombinedMemberVector = 5, kPackingVector = 6;
+static constexpr int32_t kBasePrefixStages = 6, kBaseShiftTables = 8;
+static constexpr int32_t kExtendedPrefixStages = kBasePrefixStages + Plan::kExtraPrefixTables;
+static constexpr int32_t kExtendedShiftTables = kBaseShiftTables + Plan::kExtraPrefixTables;
+static constexpr int32_t kIdentityShiftTable = kBaseShiftTables - 1;
+static constexpr int32_t kExtendedShiftBias = 2; // Skip next-key and identity tables.
+static constexpr int32_t kSelectionBitmaps = 3, kDifferentBitmap = 2;
+static constexpr int32_t kVectorBitmapBytes = (kVectorLanes + Plan::kDmaBlockBytes * Plan::kBitsPerByte - 1) /
+                                              (Plan::kDmaBlockBytes * Plan::kBitsPerByte) * Plan::kDmaBlockBytes;
 static constexpr int32_t kVectorScratchBytes = UnionSparseGenA2Plan::VectorScratchBytes(kVectorLanes);
 static constexpr uint32_t kVectorKey = 0x7effffffU;
 // Keep every encoded ID in the positive normal FP32 range. The integer
@@ -21,9 +31,10 @@ static constexpr int64_t kVectorMaxLogicalBlocks = int64_t(kVectorKey) - 0x00800
 __aicore__ inline bool CanVectorResident()
 {
     const int64_t runs = Width() * ((topK_ + kVectorLanes - 1) / kVectorLanes);
-    return tile_ >= 8 && Width() * window_ >= 2 * kVectorLanes && runs <= 128 &&
-           algorithmBytes_ >= kVectorScratchBytes &&
-           ((topK_ + 7) / 8 * 8) <= (algorithmBytes_ - kVectorScratchBytes) / (Width() * 16);
+    return tile_ >= Plan::kDmaWords && Width() * window_ >= Plan::kInputPrefetchSlots * kVectorLanes &&
+           runs <= Plan::kMaxResidentRuns && algorithmBytes_ >= kVectorScratchBytes &&
+           ((topK_ + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords) <=
+               (algorithmBytes_ - kVectorScratchBytes) / (Width() * Plan::kResidentRecordBytes);
 }
 __aicore__ inline float KeyFloat(uint32_t word)
 {
@@ -40,18 +51,18 @@ __aicore__ inline void InitVectorOffsets(LocalTensor<uint32_t> scratch, int64_t 
         return;
     }
     vectorScratchOffset_ = layoutWords;
-    auto packing = scratch[6 * kVectorStride];
-    auto shifts = packing[2 * kVectorLanes];
+    auto packing = scratch[kPackingVector * kVectorStride];
+    auto shifts = packing[Plan::kPairWords * kVectorLanes];
     for (int32_t i = 0; i < kVectorLanes; ++i) {
-        packing.SetValue(2 * i, uint32_t(i * 4));
-        packing.SetValue(2 * i + 1, uint32_t((kVectorStride + i) * 4));
+        packing.SetValue(Plan::kPairWords * i, uint32_t(i * Plan::kWordBytes));
+        packing.SetValue(Plan::kPairWords * i + 1, uint32_t((kVectorStride + i) * Plan::kWordBytes));
         // Table0 shifts to the next key; the other tables shift backwards.
-        shifts.SetValue(i, uint32_t((i + 1) * 4));
-        shifts.SetValue(7 * kVectorLanes + i, uint32_t(i * 4));
-        for (int32_t stage = 0; stage < 6; ++stage) {
+        shifts.SetValue(i, uint32_t((i + 1) * Plan::kWordBytes));
+        shifts.SetValue(kIdentityShiftTable * kVectorLanes + i, uint32_t(i * Plan::kWordBytes));
+        for (int32_t stage = 0; stage < kBasePrefixStages; ++stage) {
             const int32_t distance = 1 << stage;
             shifts.SetValue((stage + 1) * kVectorLanes + i,
-                            uint32_t((i >= distance ? i - distance : kVectorLanes) * 4));
+                            uint32_t((i >= distance ? i - distance : kVectorLanes) * Plan::kWordBytes));
         }
     }
     vectorOffsetsReady_ = true;
@@ -62,10 +73,85 @@ __aicore__ inline void QueueVectorInput(int32_t slot, int64_t offset, int32_t n)
     // input slot is disjoint and can arrive while current vector work runs.
     SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
     WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
-    DataCopyPad(rowData_[slot * kVectorLanes], input_[offset], DataCopyExtParams{1, uint32_t(n * 4), 0, 0, 0},
+    DataCopyPad(rowData_[slot * kVectorLanes], input_[offset],
+                DataCopyExtParams{1, uint32_t(n * Plan::kWordBytes), 0, 0, 0},
                 DataCopyPadExtParams<int32_t>{false, 0, 0, 0});
     SetFlag<HardEvent::MTE2_V>(slot == 0 ? EVENT_ID3 : EVENT_ID4);
 }
+__aicore__ inline LocalTensor<int32_t> LoadVectorWindow(int64_t inputOffset, int32_t n, int32_t inputSlot,
+                                                        int32_t residentOffset)
+{
+    auto ids = rowData_;
+    if (residentOffset >= 0) {
+        ids = rowData_[residentOffset];
+    } else if (inputSlot >= 0) {
+        ids = rowData_[inputSlot * kVectorLanes];
+        WaitFlag<HardEvent::MTE2_V>(inputSlot == 0 ? EVENT_ID3 : EVENT_ID4);
+    } else {
+        SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::V_MTE2>(EVENT_ID0);
+        SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        CopyInput(ids, input_[inputOffset], n);
+        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+    }
+
+    return ids;
+}
+
+template <bool Unsorted = false>
+__aicore__ inline void FilterVectorWindow(LocalTensor<uint32_t> scratch, LocalTensor<int32_t> ids, int32_t n,
+                                          uint32_t& previous, int64_t blockLimit)
+{
+    auto encoded = scratch[kEncodedVector * kVectorStride];
+    auto shiftedKeys = scratch[kShiftedKeyVector * kVectorStride];
+    auto packing = scratch[kPackingVector * kVectorStride];
+    auto shifts = packing[Plan::kPairWords * kVectorLanes];
+    auto selected = shifts[(Unsorted ? kExtendedShiftTables : kBaseShiftTables) * kVectorLanes]
+                        .ReinterpretCast<uint8_t>();
+    auto valid = selected[kVectorBitmapBytes];
+    auto different = selected[kDifferentBitmap * kVectorBitmapBytes];
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
+    Duplicate(encoded.ReinterpretCast<int32_t>(), int32_t(kVectorKey), kVectorStride);
+    PipeBarrier<PIPE_V>();
+    // Vector int32 subtraction preserves all key bits, including
+    // modulo encodings of invalid inputs; it is not a float cast.
+    Sub(encoded.ReinterpretCast<int32_t>(), encoded.ReinterpretCast<int32_t>(), ids, n);
+    PipeBarrier<PIPE_V>();
+    // Legal IDs map bijectively to this positive finite-normal
+    // interval. Every negative/out-of-range int32 maps outside it
+    // (or to a NaN, whose ordered comparison is false).
+    // dav_c220 L2 comparison emits count*sizeof(T)/256 repeats.
+    // Round initialized input to64 lanes; GatherMask still consumes
+    // only actual n. Otherwise a one-ID tail reuses a stale bitmap.
+    const uint32_t compared = uint32_t((n + Plan::kCompareLanes - 1) / Plan::kCompareLanes * Plan::kCompareLanes);
+    CompareScalar(selected, encoded.ReinterpretCast<float>(),
+                  KeyFloat(kVectorKey - uint32_t((blockLimit < 0 ? logicalBlocks_ : blockLimit) - 1)), CMPMODE::GE,
+                  compared);
+    CompareScalar(valid, encoded.ReinterpretCast<float>(), KeyFloat(kVectorKey), CMPMODE::LE, compared);
+    PipeBarrier<PIPE_V>();
+    And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(), valid.ReinterpretCast<uint16_t>(),
+        kVectorLanes / Plan::kBitsPerHalfword);
+    Gather(shiftedKeys, encoded, shifts[kVectorLanes], 0, kVectorLanes);
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
+    shiftedKeys.SetValue(0, previous);
+    previous = encoded.GetValue(n - 1);
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
+    Compare(different, encoded.ReinterpretCast<int32_t>(), shiftedKeys.ReinterpretCast<int32_t>(), CMPMODE::EQ,
+            compared);
+    PipeBarrier<PIPE_V>();
+    Not(different.ReinterpretCast<uint16_t>(), different.ReinterpretCast<uint16_t>(),
+        kVectorLanes / Plan::kBitsPerHalfword);
+    PipeBarrier<PIPE_V>();
+    And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(),
+        different.ReinterpretCast<uint16_t>(), kVectorLanes / Plan::kBitsPerHalfword);
+    PipeBarrier<PIPE_V>();
+}
+
 template <bool Unsorted = false>
 __aicore__ inline int32_t PackVectorWindow(LocalTensor<uint32_t> packed, LocalTensor<uint32_t> scratch,
                                            int64_t inputOffset, int32_t n, int32_t capacity, uint32_t bit,
@@ -74,83 +160,30 @@ __aicore__ inline int32_t PackVectorWindow(LocalTensor<uint32_t> packed, LocalTe
 {
     auto keys = scratch;
     auto members = scratch[kVectorStride];
-    auto encoded = scratch[2 * kVectorStride];
-    auto shiftedKeys = scratch[3 * kVectorStride];
-    auto shiftedBits = scratch[4 * kVectorStride];
-    auto combined = scratch[5 * kVectorStride];
-    auto packing = scratch[6 * kVectorStride];
-    auto shifts = packing[2 * kVectorLanes];
-    auto selected = shifts[(Unsorted ? 11 : 8) * kVectorLanes].ReinterpretCast<uint8_t>();
-    auto valid = selected[kVectorBitmapBytes];
-    auto different = selected[2 * kVectorBitmapBytes];
+    auto encoded = scratch[kEncodedVector * kVectorStride];
+    auto packing = scratch[kPackingVector * kVectorStride];
+    auto shifts = packing[Plan::kPairWords * kVectorLanes];
+    auto selected = shifts[(Unsorted ? kExtendedShiftTables : kBaseShiftTables) * kVectorLanes]
+                        .ReinterpretCast<uint8_t>();
     uint64_t kept = 0;
-    Duplicate(selected.ReinterpretCast<uint16_t>(), uint16_t(0), 3 * kVectorBitmapBytes / 2);
+    Duplicate(selected.ReinterpretCast<uint16_t>(), uint16_t(0),
+              kSelectionBitmaps * kVectorBitmapBytes / Plan::kHalfwordBytes);
     Duplicate(keys, uint32_t(0), kVectorStride);
     Duplicate(members, bit, kVectorLanes);
     if (n != 0) {
-        auto ids = rowData_;
-        if (residentOffset >= 0) {
-            ids = rowData_[residentOffset];
-        } else if (inputSlot >= 0) {
-            ids = rowData_[inputSlot * kVectorLanes];
-            WaitFlag<HardEvent::MTE2_V>(inputSlot == 0 ? EVENT_ID3 : EVENT_ID4);
-        } else {
-            SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
-            WaitFlag<HardEvent::V_MTE2>(EVENT_ID0);
-            SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
-            WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
-            CopyInput(ids, input_[inputOffset], n);
-            SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
-        }
-        SetFlag<HardEvent::S_V>(EVENT_ID0);
-        WaitFlag<HardEvent::S_V>(EVENT_ID0);
-        Duplicate(encoded.ReinterpretCast<int32_t>(), int32_t(kVectorKey), kVectorStride);
-        PipeBarrier<PIPE_V>();
-        // Vector int32 subtraction preserves all key bits, including
-        // modulo encodings of invalid inputs; it is not a float cast.
-        Sub(encoded.ReinterpretCast<int32_t>(), encoded.ReinterpretCast<int32_t>(), ids, n);
-        PipeBarrier<PIPE_V>();
-        // Legal IDs map bijectively to this positive finite-normal
-        // interval. Every negative/out-of-range int32 maps outside it
-        // (or to a NaN, whose ordered comparison is false).
-        // dav_c220 L2 comparison emits count*sizeof(T)/256 repeats.
-        // Round initialized input to64 lanes; GatherMask still consumes
-        // only actual n. Otherwise a one-ID tail reuses a stale bitmap.
-        const uint32_t compared = uint32_t((n + 63) / 64 * 64);
-        CompareScalar(selected, encoded.ReinterpretCast<float>(),
-                      KeyFloat(kVectorKey - uint32_t((blockLimit < 0 ? logicalBlocks_ : blockLimit) - 1)), CMPMODE::GE,
-                      compared);
-        CompareScalar(valid, encoded.ReinterpretCast<float>(), KeyFloat(kVectorKey), CMPMODE::LE, compared);
-        PipeBarrier<PIPE_V>();
-        And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(),
-            valid.ReinterpretCast<uint16_t>(), kVectorLanes / 16);
-        Gather(shiftedKeys, encoded, shifts[kVectorLanes], 0, kVectorLanes);
-        SetFlag<HardEvent::V_S>(EVENT_ID0);
-        WaitFlag<HardEvent::V_S>(EVENT_ID0);
-        shiftedKeys.SetValue(0, previous);
-        previous = encoded.GetValue(n - 1);
-        SetFlag<HardEvent::S_V>(EVENT_ID0);
-        WaitFlag<HardEvent::S_V>(EVENT_ID0);
-        Compare(different, encoded.ReinterpretCast<int32_t>(), shiftedKeys.ReinterpretCast<int32_t>(), CMPMODE::EQ,
-                compared);
-        PipeBarrier<PIPE_V>();
-        Not(different.ReinterpretCast<uint16_t>(), different.ReinterpretCast<uint16_t>(), kVectorLanes / 16);
-        PipeBarrier<PIPE_V>();
-        And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(),
-            different.ReinterpretCast<uint16_t>(), kVectorLanes / 16);
-        PipeBarrier<PIPE_V>();
-
-        GatherMask(keys, encoded, selected.ReinterpretCast<uint32_t>(), true, uint32_t(n), GatherMaskParams{1, 1, 8, 8},
-                   kept);
+        auto ids = LoadVectorWindow(inputOffset, n, inputSlot, residentOffset);
+        FilterVectorWindow<Unsorted>(scratch, ids, n, previous, blockLimit);
+        GatherMask(keys, encoded, selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
+                   GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, kept);
     }
     PipeBarrier<PIPE_V>();
-    Gather(packed, keys, packing, 0, uint32_t(capacity * 2));
+    Gather(packed, keys, packing, 0, uint32_t(capacity * Plan::kPairWords));
     PipeBarrier<PIPE_V>();
     SetFlag<HardEvent::V_S>(EVENT_ID0);
     WaitFlag<HardEvent::V_S>(EVENT_ID0);
     return int32_t(kept);
 }
+
 // Append compacted pairs in aligned vector batches. At most seven old tail
 // elements are carried scalarly; all new IDs/memberships move through Gather.
 // Stage buffers contain an eight-word guard before their compacted payload.
@@ -160,21 +193,22 @@ __aicore__ inline void AppendVectorPairs(LocalTensor<uint32_t> idx, LocalTensor<
     if (buffered_ + count > tile_) {
         Flush(buffered_);
     }
-    const int32_t prefix = buffered_ % 8, aligned = buffered_ - prefix;
+    const int32_t prefix = buffered_ % Plan::kDmaWords, aligned = buffered_ - prefix;
     // ReduceVectorPart completed V->S before this sole call site. If Flush
     // ran above, buffered_ (and therefore prefix) is zero: no scalar prefix
     // read can depend on the vector work issued by Flush.
     for (int32_t j = 0; j < prefix; ++j) {
-        idx.SetValue(8 - prefix + j, uint32_t(pairIdx_.GetValue(aligned + j)));
-        bits.SetValue(8 - prefix + j, pairMask_.GetValue(aligned + j));
+        idx.SetValue(Plan::kDmaWords - prefix + j, uint32_t(pairIdx_.GetValue(aligned + j)));
+        bits.SetValue(Plan::kDmaWords - prefix + j, pairMask_.GetValue(aligned + j));
     }
     SetFlag<HardEvent::S_V>(EVENT_ID0);
     WaitFlag<HardEvent::S_V>(EVENT_ID0);
     for (int32_t i = 0; i < prefix + count; i += kVectorLanes) {
         const int32_t n = prefix + count - i < kVectorLanes ? prefix + count - i : kVectorLanes;
-        Gather(pairIdx_[aligned + i].ReinterpretCast<uint32_t>(), idx, linear, uint32_t((8 - prefix + i) * 4),
+        Gather(pairIdx_[aligned + i].ReinterpretCast<uint32_t>(), idx, linear,
+               uint32_t((Plan::kDmaWords - prefix + i) * Plan::kWordBytes), uint32_t(n));
+        Gather(pairMask_[aligned + i], bits, linear, uint32_t((Plan::kDmaWords - prefix + i) * Plan::kWordBytes),
                uint32_t(n));
-        Gather(pairMask_[aligned + i], bits, linear, uint32_t((8 - prefix + i) * 4), uint32_t(n));
     }
     SetFlag<HardEvent::V_S>(EVENT_ID0);
     WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -184,28 +218,25 @@ __aicore__ inline void AppendVectorPairs(LocalTensor<uint32_t> idx, LocalTensor<
     }
 }
 template <bool Unsorted = false>
-__aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n, LocalTensor<uint32_t> scratch,
-                                        uint32_t& pendingKey, uint32_t& pendingBits)
+__aicore__ inline bool LoadVectorReduction(LocalTensor<uint32_t> packed, LocalTensor<uint32_t> scratch, int32_t n,
+                                           uint32_t pendingKey, uint32_t pendingBits)
 {
     auto keys = scratch;
     auto members = scratch[kVectorStride];
-    auto encoded = scratch[2 * kVectorStride];
-    auto shiftedKeys = scratch[3 * kVectorStride];
-    auto shiftedBits = scratch[4 * kVectorStride];
-    auto combined = scratch[5 * kVectorStride];
-    auto packing = scratch[6 * kVectorStride];
-    auto shifts = packing[2 * kVectorLanes];
-    auto selected = shifts[(Unsorted ? 11 : 8) * kVectorLanes].ReinterpretCast<uint8_t>();
-    auto valid = selected[kVectorBitmapBytes];
-    auto different = selected[2 * kVectorBitmapBytes];
-    const uint32_t compared = uint32_t((n + 63) / 64 * 64);
+    auto shifts = scratch[kPackingVector * kVectorStride + Plan::kPairWords * kVectorLanes];
+    auto selected = shifts[(Unsorted ? kExtendedShiftTables : kBaseShiftTables) * kVectorLanes]
+                        .ReinterpretCast<uint8_t>();
+    auto shiftedKeys = scratch[kShiftedKeyVector * kVectorStride];
     uint64_t extracted = 0;
-    Duplicate(selected.ReinterpretCast<uint16_t>(), uint16_t(0), 3 * kVectorBitmapBytes / 2);
+    Duplicate(selected.ReinterpretCast<uint16_t>(), uint16_t(0),
+              kSelectionBitmaps * kVectorBitmapBytes / Plan::kHalfwordBytes);
     Duplicate(keys, uint32_t(0), kVectorStride);
     Duplicate(members, uint32_t(0), kVectorStride);
     PipeBarrier<PIPE_V>();
-    GatherMask(keys, packed, uint8_t(1), true, uint32_t(n * 2), GatherMaskParams{1, 1, 8, 8}, extracted);
-    GatherMask(members, packed, uint8_t(2), true, uint32_t(n * 2), GatherMaskParams{1, 1, 8, 8}, extracted);
+    GatherMask(keys, packed, uint8_t(Plan::kGatherKeyPattern), true, uint32_t(n * Plan::kPairWords),
+               GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, extracted);
+    GatherMask(members, packed, uint8_t(Plan::kGatherMemberPattern), true, uint32_t(n * Plan::kPairWords),
+               GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, extracted);
     SetFlag<HardEvent::V_S>(EVENT_ID0);
     WaitFlag<HardEvent::V_S>(EVENT_ID0);
     if (keys.GetValue(0) == 0) {
@@ -222,7 +253,20 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
     WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Duplicate(shiftedKeys, uint32_t(0), kVectorStride);
     PipeBarrier<PIPE_V>();
-    uint32_t lastKey = 0;
+
+    return true;
+}
+
+template <bool Unsorted = false>
+__aicore__ inline bool PrepareVectorRunCheck(LocalTensor<uint32_t> scratch, int32_t n, uint32_t& lastKey)
+{
+    auto keys = scratch;
+    auto members = scratch[kVectorStride];
+    auto shifts = scratch[kPackingVector * kVectorStride + Plan::kPairWords * kVectorLanes];
+    auto selected = shifts[(Unsorted ? kExtendedShiftTables : kBaseShiftTables) * kVectorLanes]
+                        .ReinterpretCast<uint8_t>();
+    auto valid = selected[kVectorBitmapBytes];
+    const uint32_t compared = uint32_t((n + Plan::kCompareLanes - 1) / Plan::kCompareLanes * Plan::kCompareLanes);
     bool checkRuns = false;
     if constexpr (Unsorted) {
         lastKey = keys.GetValue(n - 1);
@@ -230,15 +274,57 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
         if (checkRuns) {
             CompareScalar(valid, keys.ReinterpretCast<int32_t>(), int32_t(0), CMPMODE::EQ, compared);
             PipeBarrier<PIPE_V>();
-            Not(valid.ReinterpretCast<uint16_t>(), valid.ReinterpretCast<uint16_t>(), kVectorLanes / 16);
+            Not(valid.ReinterpretCast<uint16_t>(), valid.ReinterpretCast<uint16_t>(),
+                kVectorLanes / Plan::kBitsPerHalfword);
             PipeBarrier<PIPE_V>();
         }
     }
+
+    return checkRuns;
+}
+
+__aicore__ inline bool HasSpanningVectorRun(LocalTensor<uint8_t> selected, LocalTensor<uint8_t> valid, int32_t n)
+{
+    PipeBarrier<PIPE_V>();
+    And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(), valid.ReinterpretCast<uint16_t>(),
+        kVectorLanes / Plan::kBitsPerHalfword);
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
+    auto flags = selected.ReinterpretCast<uint32_t>();
+    uint32_t spanning = 0;
+    for (int32_t word = 0; word < (n + Plan::kBitsPerWord - 1) / Plan::kBitsPerWord; ++word) {
+        spanning |= flags.GetValue(word);
+    }
+    // No live equal key spans this distance: prior prefix stages
+    // already completed every run, including the incoming carry.
+    if (spanning == 0) {
+        return false;
+    }
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
+
+    return true;
+}
+
+template <bool Unsorted = false>
+__aicore__ inline void AccumulateVectorMembership(LocalTensor<uint32_t> scratch, int32_t n, bool checkRuns)
+{
+    auto keys = scratch;
+    auto members = scratch[kVectorStride];
+    auto shifts = scratch[kPackingVector * kVectorStride + Plan::kPairWords * kVectorLanes];
+    auto selected = shifts[(Unsorted ? kExtendedShiftTables : kBaseShiftTables) * kVectorLanes]
+                        .ReinterpretCast<uint8_t>();
+    auto valid = selected[kVectorBitmapBytes];
+    const uint32_t compared = uint32_t((n + Plan::kCompareLanes - 1) / Plan::kCompareLanes * Plan::kCompareLanes);
+    auto shiftedKeys = scratch[kShiftedKeyVector * kVectorStride];
+    auto shiftedBits = scratch[kShiftedMemberVector * kVectorStride];
+    auto combined = scratch[kCombinedMemberVector * kVectorStride];
     // Legacy sorted input is deduplicated per row and needs log2(W) steps.
     // Unsorted proposals may have arbitrary duplicate runs and scan the whole
     // tile. Carry preserves the OR when a run crosses a tile boundary.
     for (int32_t stage = 0; (1 << stage) < (Unsorted ? n : Width()); ++stage) {
-        auto offsets = shifts[(Unsorted && stage >= 6 ? stage + 2 : stage + 1) * kVectorLanes];
+        auto offsets = shifts[(Unsorted && stage >= kBasePrefixStages ? stage + kExtendedShiftBias : stage + 1) *
+                              kVectorLanes];
         Gather(shiftedKeys, keys, offsets, 0, uint32_t(n));
         Gather(shiftedBits, members, offsets, 0, uint32_t(n));
         PipeBarrier<PIPE_V>();
@@ -246,44 +332,26 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
                 compared);
         if constexpr (Unsorted) {
             if (checkRuns && (1 << stage) >= Width()) {
-                PipeBarrier<PIPE_V>();
-                And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(),
-                    valid.ReinterpretCast<uint16_t>(), kVectorLanes / 16);
-                SetFlag<HardEvent::V_S>(EVENT_ID0);
-                WaitFlag<HardEvent::V_S>(EVENT_ID0);
-                auto flags = selected.ReinterpretCast<uint32_t>();
-                uint32_t spanning = 0;
-                for (int32_t word = 0; word < (n + 31) / 32; ++word) {
-                    spanning |= flags.GetValue(word);
-                }
-                // No live equal key spans this distance: prior prefix stages
-                // already completed every run, including the incoming carry.
-                if (spanning == 0) {
+                if (!HasSpanningVectorRun(selected, valid, n)) {
                     break;
                 }
-                SetFlag<HardEvent::S_V>(EVENT_ID0);
-                WaitFlag<HardEvent::S_V>(EVENT_ID0);
             }
         }
         Or(combined.ReinterpretCast<uint16_t>(), members.ReinterpretCast<uint16_t>(),
-           shiftedBits.ReinterpretCast<uint16_t>(), uint32_t(n * 2));
+           shiftedBits.ReinterpretCast<uint16_t>(), uint32_t(n * Plan::kHalfwordsPerWord));
         PipeBarrier<PIPE_V>();
         Select(members.ReinterpretCast<float>(), selected, combined.ReinterpretCast<float>(),
                members.ReinterpretCast<float>(), SELMODE::VSEL_TENSOR_TENSOR_MODE, uint32_t(n));
         PipeBarrier<PIPE_V>();
     }
-    Gather(shiftedKeys, keys, shifts, 0, uint32_t(n));
-    PipeBarrier<PIPE_V>();
-    Compare(selected, keys.ReinterpretCast<int32_t>(), shiftedKeys.ReinterpretCast<int32_t>(), CMPMODE::EQ, compared);
-    CompareScalar(valid, keys.ReinterpretCast<int32_t>(), int32_t(0), CMPMODE::EQ, compared);
-    PipeBarrier<PIPE_V>();
-    Not(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(), kVectorLanes / 16);
-    Not(valid.ReinterpretCast<uint16_t>(), valid.ReinterpretCast<uint16_t>(), kVectorLanes / 16);
-    PipeBarrier<PIPE_V>();
-    And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(), valid.ReinterpretCast<uint16_t>(),
-        kVectorLanes / 16);
-    SetFlag<HardEvent::V_S>(EVENT_ID0);
-    WaitFlag<HardEvent::V_S>(EVENT_ID0);
+}
+
+template <bool Unsorted = false>
+__aicore__ inline void SaveVectorCarry(LocalTensor<uint32_t> scratch, LocalTensor<uint8_t> selected, int32_t n,
+                                       uint32_t lastKey, uint32_t& pendingKey, uint32_t& pendingBits)
+{
+    auto keys = scratch;
+    auto members = scratch[kVectorStride];
     if constexpr (Unsorted) {
         pendingKey = lastKey;
     } else {
@@ -291,10 +359,40 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
     }
     pendingBits = members.GetValue(n - 1);
     auto flags = selected.ReinterpretCast<uint32_t>();
-    const int32_t word = (n - 1) / 32;
-    flags.SetValue(word, flags.GetValue(word) & ~(1U << uint32_t((n - 1) % 32)));
+    const int32_t word = (n - 1) / Plan::kBitsPerWord;
+    flags.SetValue(word, flags.GetValue(word) & ~(1U << uint32_t((n - 1) % Plan::kBitsPerWord)));
     SetFlag<HardEvent::S_V>(EVENT_ID0);
     WaitFlag<HardEvent::S_V>(EVENT_ID0);
+}
+
+template <bool Unsorted = false>
+__aicore__ inline void CompactVectorReduction(LocalTensor<uint32_t> scratch, int32_t n, uint32_t lastKey,
+                                              uint32_t& pendingKey, uint32_t& pendingBits)
+{
+    auto keys = scratch;
+    auto members = scratch[kVectorStride];
+    auto shifts = scratch[kPackingVector * kVectorStride + Plan::kPairWords * kVectorLanes];
+    auto selected = shifts[(Unsorted ? kExtendedShiftTables : kBaseShiftTables) * kVectorLanes]
+                        .ReinterpretCast<uint8_t>();
+    auto encoded = scratch[kEncodedVector * kVectorStride];
+    auto shiftedKeys = scratch[kShiftedKeyVector * kVectorStride];
+    auto shiftedBits = scratch[kShiftedMemberVector * kVectorStride];
+    auto valid = selected[kVectorBitmapBytes];
+    const uint32_t compared = uint32_t((n + Plan::kCompareLanes - 1) / Plan::kCompareLanes * Plan::kCompareLanes);
+    Gather(shiftedKeys, keys, shifts, 0, uint32_t(n));
+    PipeBarrier<PIPE_V>();
+    Compare(selected, keys.ReinterpretCast<int32_t>(), shiftedKeys.ReinterpretCast<int32_t>(), CMPMODE::EQ, compared);
+    CompareScalar(valid, keys.ReinterpretCast<int32_t>(), int32_t(0), CMPMODE::EQ, compared);
+    PipeBarrier<PIPE_V>();
+    Not(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(),
+        kVectorLanes / Plan::kBitsPerHalfword);
+    Not(valid.ReinterpretCast<uint16_t>(), valid.ReinterpretCast<uint16_t>(), kVectorLanes / Plan::kBitsPerHalfword);
+    PipeBarrier<PIPE_V>();
+    And(selected.ReinterpretCast<uint16_t>(), selected.ReinterpretCast<uint16_t>(), valid.ReinterpretCast<uint16_t>(),
+        kVectorLanes / Plan::kBitsPerHalfword);
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
+    SaveVectorCarry<Unsorted>(scratch, selected, n, lastKey, pendingKey, pendingBits);
     Duplicate(encoded.ReinterpretCast<int32_t>(), int32_t(kVectorKey), kVectorLanes);
     PipeBarrier<PIPE_V>();
     Sub(encoded.ReinterpretCast<int32_t>(), encoded.ReinterpretCast<int32_t>(), keys.ReinterpretCast<int32_t>(),
@@ -306,30 +404,51 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
     Duplicate(shiftedKeys, uint32_t(0), kVectorStride);
     Duplicate(shiftedBits, uint32_t(0), kVectorStride);
     PipeBarrier<PIPE_V>();
-    GatherMask(shiftedKeys[8].ReinterpretCast<int32_t>(), encoded.ReinterpretCast<int32_t>(),
-               selected.ReinterpretCast<uint32_t>(), true, uint32_t(n), GatherMaskParams{1, 1, 8, 8}, kept);
-    GatherMask(shiftedBits[8], members, selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
-               GatherMaskParams{1, 1, 8, 8}, keptBits);
+    GatherMask(shiftedKeys[Plan::kDmaWords].ReinterpretCast<int32_t>(), encoded.ReinterpretCast<int32_t>(),
+               selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
+               GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, kept);
+    GatherMask(shiftedBits[Plan::kDmaWords], members, selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
+               GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, keptBits);
     SetFlag<HardEvent::V_S>(EVENT_ID0);
     WaitFlag<HardEvent::V_S>(EVENT_ID0);
     if (kept != 0) {
-        AppendVectorPairs(shiftedKeys, shiftedBits, shifts[7 * kVectorLanes], int32_t(kept));
+        AppendVectorPairs(shiftedKeys, shiftedBits, shifts[kIdentityShiftTable * kVectorLanes], int32_t(kept));
     }
+}
 
+template <bool Unsorted = false>
+__aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n, LocalTensor<uint32_t> scratch,
+                                        uint32_t& pendingKey, uint32_t& pendingBits)
+{
+    if (!LoadVectorReduction<Unsorted>(packed, scratch, n, pendingKey, pendingBits)) {
+        return false;
+    }
+    uint32_t lastKey = 0;
+    const bool checkRuns = PrepareVectorRunCheck<Unsorted>(scratch, n, lastKey);
+    AccumulateVectorMembership<Unsorted>(scratch, n, checkRuns);
+    CompactVectorReduction<Unsorted>(scratch, n, lastKey, pendingKey, pendingBits);
     return true;
 }
-__aicore__ inline void VectorResident()
+
+__aicore__ inline void PrefetchNextVectorInput(int32_t row, int32_t at, int32_t limit, int32_t inputSlot)
 {
-    const int32_t chunks = (topK_ + kVectorLanes - 1) / kVectorLanes;
-    const int32_t allocated = int32_t(Width() * ((topK_ + 7) / 8 * 8));
-    auto source = algorithmBuf_.Get<uint32_t>();
-    auto destination = source[allocated * 2];
-    auto scratch = source[allocated * 4];
-    InitVectorOffsets(scratch, int64_t(allocated) * 4);
-    SetFlag<HardEvent::S_V>(EVENT_ID0);
-    WaitFlag<HardEvent::S_V>(EVENT_ID0);
-    int32_t lengths[128], runs = 0, proposals = 0;
-    const bool prefetch = Width() * window_ >= 2 * kVectorLanes;
+    int32_t nextRow = row, nextAt = at + kVectorLanes;
+    if (nextAt >= limit) {
+        ++nextRow;
+        nextAt = 0;
+        while (nextRow < Width() && limit_[nextRow] == 0) {
+            ++nextRow;
+        }
+    }
+    if (nextRow < Width()) {
+        const int32_t nextN = limit_[nextRow] - nextAt < kVectorLanes ? limit_[nextRow] - nextAt : kVectorLanes;
+        QueueVectorInput(inputSlot ^ 1, (head_ * totalQ_ + qStart_ + nextRow) * topK_ + nextAt, nextN);
+    }
+}
+
+__aicore__ inline void PackResidentRows(LocalTensor<uint32_t> source, LocalTensor<uint32_t> scratch, int32_t* lengths,
+                                        int32_t& runs, int32_t& proposals, bool prefetch)
+{
     int32_t inputSlot = 0;
     if (prefetch) {
         int32_t first = 0;
@@ -348,22 +467,10 @@ __aicore__ inline void VectorResident()
         for (int32_t at = 0; at < limit; at += kVectorLanes) {
             const int32_t n = limit - at < kVectorLanes ? limit - at : kVectorLanes;
             if (prefetch) {
-                int32_t nextRow = row, nextAt = at + kVectorLanes;
-                if (nextAt >= limit) {
-                    ++nextRow;
-                    nextAt = 0;
-                    while (nextRow < Width() && limit_[nextRow] == 0) {
-                        ++nextRow;
-                    }
-                }
-                if (nextRow < Width()) {
-                    const int32_t nextN = limit_[nextRow] - nextAt < kVectorLanes ? limit_[nextRow] - nextAt :
-                                                                                    kVectorLanes;
-                    QueueVectorInput(inputSlot ^ 1, (head_ * totalQ_ + qStart_ + nextRow) * topK_ + nextAt, nextN);
-                }
+                PrefetchNextVectorInput(row, at, limit, inputSlot);
             }
-            const int32_t capacity = (n + 7) / 8 * 8;
-            auto packed = source[proposals * 2];
+            const int32_t capacity = (n + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords;
+            auto packed = source[proposals * Plan::kPairWords];
             if (PackVectorWindow(packed, scratch, base + at, n, capacity, 1U << uint32_t(row), previous,
                                  prefetch ? inputSlot : -1)) {
                 lengths[runs++] = capacity;
@@ -372,26 +479,28 @@ __aicore__ inline void VectorResident()
             inputSlot ^= 1;
         }
     }
-    if (runs == 0) {
-        return;
-    }
-    auto src = source.ReinterpretCast<float>();
-    auto dst = destination.ReinterpretCast<float>();
+}
+
+__aicore__ inline LocalTensor<float> MergeResidentRuns(LocalTensor<float> src, LocalTensor<float> dst, int32_t* lengths,
+                                                       int32_t runs)
+{
     while (runs > 1) {
-        const int32_t next = (runs + 3) / 4;
+        const int32_t next = (runs + Plan::kMergeFanIn - 1) / Plan::kMergeFanIn;
         int32_t sourceOffset = 0, destinationOffset = 0;
         for (int32_t group = 0; group < next; ++group) {
-            const int32_t count = runs - group * 4 < 4 ? runs - group * 4 : 4;
-            uint16_t lens[4] = {};
-            int32_t offsets[4] = {}, length = 0;
+            const int32_t count = runs - group * Plan::kMergeFanIn < Plan::kMergeFanIn ?
+                                      runs - group * Plan::kMergeFanIn :
+                                      Plan::kMergeFanIn;
+            uint16_t lens[Plan::kMergeFanIn] = {};
+            int32_t offsets[Plan::kMergeFanIn] = {}, length = 0;
             for (int32_t i = 0; i < count; ++i) {
                 offsets[i] = sourceOffset;
-                lens[i] = uint16_t(lengths[group * 4 + i]);
-                sourceOffset += int32_t(lens[i]) * 2;
+                lens[i] = uint16_t(lengths[group * Plan::kMergeFanIn + i]);
+                sourceOffset += int32_t(lens[i]) * Plan::kPairWords;
                 length += lens[i];
             }
             if (count == 1) {
-                DataCopy(dst[destinationOffset], src[offsets[0]], uint32_t(length * 2));
+                DataCopy(dst[destinationOffset], src[offsets[0]], uint32_t(length * Plan::kPairWords));
             } else {
                 auto a = src[offsets[0]], b = src[offsets[1]];
                 auto c = src[offsets[count > 2 ? 2 : 0]], d = src[offsets[count > 3 ? 3 : 0]];
@@ -399,7 +508,7 @@ __aicore__ inline void VectorResident()
                         MrgSort4Info(lens, false, uint16_t((1U << count) - 1), 1));
             }
             lengths[group] = length;
-            destinationOffset += length * 2;
+            destinationOffset += length * Plan::kPairWords;
         }
         PipeBarrier<PIPE_V>();
         auto temporary = src;
@@ -407,12 +516,18 @@ __aicore__ inline void VectorResident()
         dst = temporary;
         runs = next;
     }
-    auto sorted = src.ReinterpretCast<uint32_t>();
+
+    return src;
+}
+
+__aicore__ inline void EmitResidentRuns(LocalTensor<uint32_t> sorted, LocalTensor<uint32_t> scratch, int32_t proposals)
+{
     uint32_t pendingKey = 0, pendingBits = 0;
     const int32_t outputChunk = tile_ < kVectorLanes ? tile_ : kVectorLanes;
     for (int32_t at = 0; at < proposals; at += outputChunk) {
-        if (!ReduceVectorPart(sorted[at * 2], proposals - at < outputChunk ? proposals - at : outputChunk, scratch,
-                              pendingKey, pendingBits)) {
+        if (!ReduceVectorPart(sorted[at * Plan::kPairWords],
+                              proposals - at < outputChunk ? proposals - at : outputChunk, scratch, pendingKey,
+                              pendingBits)) {
             break;
         }
     }
@@ -420,15 +535,35 @@ __aicore__ inline void VectorResident()
         Emit(int32_t(kVectorKey - pendingKey), pendingBits);
     }
 }
+__aicore__ inline void VectorResident()
+{
+    const int32_t allocated = int32_t(Width() * ((topK_ + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords));
+    auto source = algorithmBuf_.Get<uint32_t>();
+    auto destination = source[allocated * Plan::kPairWords];
+    auto scratch = source[allocated * Plan::kResidentRecordWords];
+    InitVectorOffsets(scratch, int64_t(allocated) * Plan::kResidentRecordWords);
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
+    int32_t lengths[Plan::kMaxResidentRuns], runs = 0, proposals = 0;
+    const bool prefetch = Width() * window_ >= Plan::kInputPrefetchSlots * kVectorLanes;
+    PackResidentRows(source, scratch, lengths, runs, proposals, prefetch);
+    if (runs == 0) {
+        return;
+    }
+    LocalTensor<float> sorted = MergeResidentRuns(source.ReinterpretCast<float>(), destination.ReinterpretCast<float>(),
+                                                  lengths, runs);
+    EmitResidentRuns(sorted.ReinterpretCast<uint32_t>(), scratch, proposals);
+}
 
 __aicore__ inline int32_t VectorLeafSize()
 {
     int32_t leaf = window_ < kVectorLanes ? window_ : kVectorLanes;
-    const int32_t levels = Width() <= 16 ? 3 : 4;
-    while (leaf >= 32 && Width() * leaf * 8 * levels + kVectorScratchBytes > algorithmBytes_) {
+    const int32_t levels = Width() <= Plan::kNarrowCascadeMaxWidth ? 3 : Plan::kMergeFanIn;
+    while (leaf >= Plan::kSort32Elements &&
+           Width() * leaf * (Plan::kPairWords * Plan::kWordBytes) * levels + kVectorScratchBytes > algorithmBytes_) {
         leaf /= 2;
     }
-    return leaf >= 32 ? leaf : 0;
+    return leaf >= Plan::kSort32Elements ? leaf : 0;
 }
 // Recreate the view from the owning buffer rather than copying uninitialized
 // LocalTensor shape metadata through a long-lived private tensor member.
@@ -448,33 +583,40 @@ __aicore__ inline void FillVectorLeaf(int32_t row)
     streamLength_[row] = kept;
     streamOffset_[row] = 0;
 }
+__aicore__ inline void AlignVectorStreamSuffix(int32_t base, int32_t offset, int32_t n)
+{
+    auto temporary = VectorScratch()[kCombinedMemberVector * kVectorStride];
+    auto linear = VectorScratch()[kPackingVector * kVectorStride + Plan::kPairWords * kVectorLanes +
+                                  kIdentityShiftTable * kVectorLanes];
+    // Read an unaligned suffix through Gather into a disjoint aligned
+    // tile, then copy back. No overlapping UB-to-UB DMA or per-ID scalar.
+    if (offset != 0) {
+        for (int32_t i = 0; i < n * Plan::kPairWords; i += kVectorLanes) {
+            const int32_t words = n * Plan::kPairWords - i < kVectorLanes ? n * Plan::kPairWords - i : kVectorLanes;
+            Duplicate(temporary, uint32_t(0), kVectorLanes);
+            PipeBarrier<PIPE_V>();
+            Gather(temporary, stream_[base], linear, uint32_t((offset * Plan::kPairWords + i) * Plan::kWordBytes),
+                   uint32_t(words));
+            PipeBarrier<PIPE_V>();
+            DataCopy(stream_[base + i], temporary,
+                     uint32_t((words + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords));
+            PipeBarrier<PIPE_V>();
+        }
+    }
+}
 __aicore__ inline void MergeVectorStreams(int32_t node, int32_t first, int32_t children)
 {
-    int32_t sources[4] = {};
-    uint16_t lens[4] = {};
+    int32_t sources[Plan::kMergeFanIn] = {};
+    uint16_t lens[Plan::kMergeFanIn] = {};
     int32_t active = 0;
     auto floats = stream_.ReinterpretCast<float>();
-    auto temporary = VectorScratch()[5 * kVectorStride];
-    auto linear = VectorScratch()[6 * kVectorStride + 2 * kVectorLanes + 7 * kVectorLanes];
     for (int32_t child = first; child < first + children; ++child) {
         const int32_t n = streamLength_[child];
         if (n == 0) {
             continue;
         }
         const int32_t base = StreamStart(child), offset = streamOffset_[child];
-        // Read an unaligned suffix through Gather into a disjoint aligned
-        // tile, then copy back. No overlapping UB-to-UB DMA or per-ID scalar.
-        if (offset != 0) {
-            for (int32_t i = 0; i < n * 2; i += kVectorLanes) {
-                const int32_t words = n * 2 - i < kVectorLanes ? n * 2 - i : kVectorLanes;
-                Duplicate(temporary, uint32_t(0), kVectorLanes);
-                PipeBarrier<PIPE_V>();
-                Gather(temporary, stream_[base], linear, uint32_t((offset * 2 + i) * 4), uint32_t(words));
-                PipeBarrier<PIPE_V>();
-                DataCopy(stream_[base + i], temporary, uint32_t((words + 7) / 8 * 8));
-                PipeBarrier<PIPE_V>();
-            }
-        }
+        AlignVectorStreamSuffix(base, offset, n);
         streamOffset_[child] = 0;
         sources[active] = child;
         lens[active++] = uint16_t(n);
@@ -486,7 +628,8 @@ __aicore__ inline void MergeVectorStreams(int32_t node, int32_t first, int32_t c
     }
     const int32_t destination = StreamStart(node);
     if (active == 1) {
-        DataCopy(stream_[destination], stream_[StreamStart(sources[0])], uint32_t((lens[0] * 2 + 7) / 8 * 8));
+        DataCopy(stream_[destination], stream_[StreamStart(sources[0])],
+                 uint32_t((lens[0] * Plan::kPairWords + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords));
         PipeBarrier<PIPE_V>();
         streamLength_[node] = lens[0];
         streamLength_[sources[0]] = 0;
@@ -498,7 +641,7 @@ __aicore__ inline void MergeVectorStreams(int32_t node, int32_t first, int32_t c
     MrgSort(floats[destination], MrgSortSrcList<float>(a, b, c, d),
             MrgSort4Info(lens, true, uint16_t((1U << active) - 1), 1));
     PipeBarrier<PIPE_V>();
-    uint16_t consumed[4] = {};
+    uint16_t consumed[Plan::kMergeFanIn] = {};
     GetMrgSortResult(consumed[0], consumed[1], consumed[2], consumed[3]);
     SetFlag<HardEvent::V_S>(EVENT_ID0);
     WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -510,17 +653,20 @@ __aicore__ inline void MergeVectorStreams(int32_t node, int32_t first, int32_t c
     }
     streamLength_[node] = n;
 }
+
 __aicore__ inline void VectorStream()
 {
     streamLeaf_ = VectorLeafSize();
-    const int32_t words = int32_t(Width()) * streamLeaf_ * 2 * (Width() <= 16 ? 3 : 4);
+    const int32_t words = int32_t(Width()) * streamLeaf_ * 2 *
+                          (Width() <= Plan::kNarrowCascadeMaxWidth ? Plan::kNarrowCascadeLevels :
+                                                                     Plan::kWideCascadeLevels);
     stream_ = algorithmBuf_.Get<uint32_t>();
     InitVectorOffsets(algorithmBuf_.Get<uint32_t>()[words], words);
     SetFlag<HardEvent::S_V>(EVENT_ID0);
     WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Duplicate(stream_, uint32_t(0), uint32_t(words));
     PipeBarrier<PIPE_V>();
-    for (int32_t i = 0; i < 43; ++i) {
+    for (int32_t i = 0; i < Plan::kStreamNodeCount; ++i) {
         streamLength_[i] = 0;
         streamOffset_[i] = 0;
     }
@@ -528,18 +674,18 @@ __aicore__ inline void VectorStream()
         pos_[r] = 0;
         value_[r] = 0;
     }
-    const int32_t root = Width() <= 16 ? 40 : 42;
+    const int32_t root = Width() <= Plan::kNarrowCascadeMaxWidth ? Plan::kStreamLevel2Begin : Plan::kStreamRoot;
     uint32_t pendingKey = 0, pendingBits = 0;
     while (true) {
-        if (Width() <= 16) {
+        if (Width() <= Plan::kNarrowCascadeMaxWidth) {
             FillLevel2(0);
         } else {
-            for (int32_t i = 0; i < 2; ++i) {
-                if (streamLength_[40 + i] == 0) {
+            for (int32_t i = 0; i < Plan::kStreamLevel2Count; ++i) {
+                if (streamLength_[Plan::kStreamLevel2Begin + i] == 0) {
                     FillLevel2(i);
                 }
             }
-            MergeVectorStreams(42, 40, 2);
+            MergeVectorStreams(Plan::kStreamRoot, Plan::kStreamLevel2Begin, Plan::kStreamLevel2Count);
         }
         const int32_t n = streamLength_[root];
         if (n == 0) {
@@ -549,7 +695,7 @@ __aicore__ inline void VectorStream()
         const int32_t tile = tile_ < kVectorLanes ? tile_ : kVectorLanes;
         for (int32_t i = 0; i < n; i += tile) {
             const int32_t count = n - i < tile ? n - i : tile;
-            ReduceVectorPart(stream_[base + i * 2], count, VectorScratch(), pendingKey, pendingBits);
+            ReduceVectorPart(stream_[base + i * Plan::kPairWords], count, VectorScratch(), pendingKey, pendingBits);
         }
         streamLength_[root] = 0;
     }
@@ -565,12 +711,16 @@ __aicore__ inline bool PreferVectorStream(int64_t entries, int32_t active)
     // resource regions retain the existing exact fallback, with no shape ban.
     // W8 streaming already consumes min(tile_, kVectorLanes) output chunks.
     // Its UB/work gates also apply when a scalar table fits.
-    if (Width() > 16 || (Width() != 8 && tile_ < kVectorLanes) || entries < Width() * kVectorLanes) {
+    if (Width() > Plan::kNarrowCascadeMaxWidth || (Width() != Plan::kPreferredStreamWidth && tile_ < kVectorLanes) ||
+        entries < Width() * kVectorLanes) {
         return false;
     }
-    const int64_t length = (logicalBlocks_ + 63) / 64 * 64 + 64;
-    const int64_t tableBytes = length * 4 + (length / 8 + 31) / 32 * 32;
-    return Width() == 8 || tableBytes > algorithmBytes_ || !PreferTable(entries, active);
+    const int64_t length = (logicalBlocks_ + Plan::kTableAlignmentBlocks - 1) / Plan::kTableAlignmentBlocks *
+                               Plan::kTableAlignmentBlocks +
+                           Plan::kTableAlignmentBlocks;
+    const int64_t tableBytes = length * Plan::kWordBytes + (length / Plan::kBitsPerByte + Plan::kDmaBlockBytes - 1) /
+                                                               Plan::kDmaBlockBytes * Plan::kDmaBlockBytes;
+    return Width() == Plan::kPreferredStreamWidth || tableBytes > algorithmBytes_ || !PreferTable(entries, active);
 }
 
 __aicore__ inline bool PreferVectorWork(int64_t entries, int32_t active, int64_t inputRuns, int64_t proposals,
@@ -580,25 +730,31 @@ __aicore__ inline bool PreferVectorWork(int64_t entries, int32_t active, int64_t
     // come from the existing O(W) metadata pass, including their cost. The
     // common full-output term prevents padding-heavy calls from claiming a
     // large benefit solely from the algorithm core. Require a10% margin.
-    const int64_t length = (logicalBlocks_ + 63) / 64 * 64 + 64;
-    const int64_t tableBytes = length * 4 + (length / 8 + 31) / 32 * 32;
+    const int64_t length = (logicalBlocks_ + Plan::kTableAlignmentBlocks - 1) / Plan::kTableAlignmentBlocks *
+                               Plan::kTableAlignmentBlocks +
+                           Plan::kTableAlignmentBlocks;
+    const int64_t tableBytes = length * Plan::kWordBytes + (length / Plan::kBitsPerByte + Plan::kDmaBlockBytes - 1) /
+                                                               Plan::kDmaBlockBytes * Plan::kDmaBlockBytes;
     // Calibrate the shared batched writer in coarser units than scalar ID work.
     // Larger public group widths use the shared direct merge layout.
-    const int64_t common = 256 + capacity_ * (by_ + 1) / 128;
+    const int64_t common = Plan::kWriterBaseWork + capacity_ * (by_ + 1) / Plan::kWriterWorkScale;
     // Use the cheaper scan lower bound when full-output work dominates.
     // Repeated rows can terminate the old merge cheaply in that region;
     // applying that bound globally incorrectly rejects useful streaming.
-    const int64_t scalar = common + (tableBytes <= algorithmBytes_ && PreferTable(entries, active) ?
-                                         TableWork(entries, active) :
-                                         (common > 4 * entries ? entries : 2 * entries));
+    const int64_t scalar = common +
+                           (tableBytes <= algorithmBytes_ && PreferTable(entries, active) ?
+                                TableWork(entries, active) :
+                                (common > Plan::kOutputDominanceRatio * entries ? entries :
+                                                                                  Plan::kScalarEntryWork * entries));
     const int64_t vectorTiles = (proposals + kVectorLanes - 1) / kVectorLanes;
     // Resident tails pay per-run setup plus occupied lanes, not a full tile.
-    const int64_t runWork = streaming ? 64 * inputRuns : 32 * (inputRuns + vectorTiles);
-    int64_t vector = 32 * active + runWork + 6 * vectorTiles;
+    const int64_t runWork = streaming ? Plan::kStreamingRunWork * inputRuns :
+                                        Plan::kResidentRunWork * (inputRuns + vectorTiles);
+    int64_t vector = Plan::kVectorRowWork * active + runWork + Plan::kVectorTileWork * vectorTiles;
     if (streaming) {
-        vector *= 2;
+        vector *= Plan::kStreamingWorkPenalty;
     }
-    return 10 * (common + vector) < 9 * scalar;
+    return Plan::kWorkComparisonScale * (common + vector) < Plan::kPreferredWorkScale * scalar;
 }
 
 // Streaming has a larger live state: isolate its scalar planning so those

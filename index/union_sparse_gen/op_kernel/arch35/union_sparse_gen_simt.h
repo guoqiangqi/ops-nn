@@ -52,6 +52,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
     OffsetT /*blockY*/, bool hasSeqUsedQ, bool hasSeqUsedKv)
 {
     constexpr OffsetT blockY = BlockY;
+    // Keep cursor/collective/writer control flow visible in one SIMT scope.
     // One lane maps to one query row. A warp is split into 1, 2, or 4
     // independent 32-, 16-, or 8-lane merge subgroups.
     constexpr int32_t kInactiveBlock = 0x7FFFFFFF;
@@ -68,6 +69,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
     for (OffsetT workId = workStart + subgroupId; workId < workStart + workCount; workId += subgroupStride) {
         const OffsetT head = workId / numGroups;
         const OffsetT globalGroup = workId - head * numGroups;
+        // Locate the request and its effective lengths.
         OffsetT remaining = globalGroup;
         OffsetT request = 0;
         OffsetT qStart = 0;
@@ -122,6 +124,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
             count = count < 0 ? 0 : (static_cast<OffsetT>(count) > topK ? static_cast<int32_t>(topK) : count);
         }
 
+        // Advance sorted row cursors together with subgroup selection and writeback.
         int32_t current = kInactiveBlock;
         OffsetT rank = 0;
         while (true) {
@@ -226,6 +229,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
         if (subgroupLane == 0) {
             unionCount[groupLinear] = static_cast<int32_t>(rank);
         }
+        // Fill the unused output capacity after the final emitted block.
         const OffsetT tailRanks = unionCapacity - rank;
         for (OffsetT i = subgroupLane; i < tailRanks; i += GroupWidth) {
             unionIdx[unionBase + rank + i] = -1;
@@ -307,61 +311,72 @@ private:
         }
     }
     template <typename OffsetT, bool Causal>
+    __aicore__ inline void LaunchRadixMembership(int64_t start, int64_t count, LocalTensor<uint32_t> scratch,
+                                                 __ubuf__ UnionSparseGenA5GroupState* state)
+    {
+        const uint32_t n = uint32_t(plan_->radixCapacity);
+        auto keys = scratch, bits = scratch[n], sortedKeys = scratch[2 * n], sortedBits = scratch[3 * n];
+        keys.SetSize(n);
+        bits.SetSize(n);
+        sortedKeys.SetSize(n);
+        sortedBits.SetSize(n);
+        auto temporary = extendedScratchBuffer_.Get<uint8_t>()[n * 16];
+        temporary.SetSize(uint32_t(plan_->radixTmpBytes));
+        for (int64_t work = start; work < start + count; ++work) {
+            asc_vf_call<PrepareRadixMembership<OffsetT, Causal>>(
+                dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
+                unionCount_, exactMask_, reinterpret_cast<__ubuf__ uint32_t*>(keys.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, OffsetT(work),
+                OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ),
+                OffsetT(tiling_->topK), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize),
+                OffsetT(tiling_->blockY), OffsetT(n), tiling_->residualBlockMode != 0);
+            PipeBarrier<PIPE_ALL>();
+            SetFlag<HardEvent::V_S>(EVENT_ID0);
+            WaitFlag<HardEvent::V_S>(EVENT_ID0);
+            auto stateWords = extendedStateBuffer_.Get<int64_t>();
+            if (stateWords.GetValue(kUnionSparseGenA5InputCountWord) == 0) {
+                continue;
+            }
+            const uint32_t actual = uint32_t(stateWords.GetValue(kUnionSparseGenA5RecordCountWord));
+            AscendC::Sort<uint32_t, uint32_t, true, kUnionRadixConfig>(sortedKeys, sortedBits, keys, bits, temporary,
+                                                                       actual);
+            PipeBarrier<PIPE_ALL>();
+            asc_vf_call<CompactRadixMembership<OffsetT, Causal>>(
+                dim3(kThreadNum), reinterpret_cast<__ubuf__ uint32_t*>(sortedKeys.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ uint32_t*>(sortedBits.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ uint32_t*>(keys.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, unionIdx_, unionCount_, exactMask_,
+                OffsetT(work), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->blockY));
+            PipeBarrier<PIPE_ALL>();
+        }
+    }
+    template <typename OffsetT, bool Causal>
+    __aicore__ inline void LaunchPackedMembership(int64_t start, int64_t count, LocalTensor<uint32_t> scratch,
+                                                  __ubuf__ UnionSparseGenA5GroupState* state)
+    {
+        const int64_t tableWords = plan_->tableBlockCapacity * tiling_->unionSize / 32;
+        const int64_t bitmapWords = plan_->tableBlockCapacity / 32;
+        auto* table = reinterpret_cast<__ubuf__ uint32_t*>(scratch.GetPhyAddr());
+        auto* presence = table + tableWords;
+        auto* keys = presence + bitmapWords;
+        auto* bits = keys + plan_->compactCapacity;
+        asc_vf_call<PackedMembership<OffsetT, Causal>>(
+            dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
+            unionCount_, exactMask_, table, presence, keys, bits, state, OffsetT(start), OffsetT(count),
+            OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ), OffsetT(tiling_->topK),
+            OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize), OffsetT(tiling_->blockY),
+            OffsetT(plan_->tableBlockCapacity), OffsetT(plan_->compactCapacity), tiling_->residualBlockMode != 0);
+    }
+    template <typename OffsetT, bool Causal>
     __aicore__ inline void LaunchMembershipMode(int64_t start, int64_t count)
     {
         auto stateTensor = extendedStateBuffer_.Get<uint8_t>();
         auto* state = reinterpret_cast<__ubuf__ UnionSparseGenA5GroupState*>(stateTensor.GetPhyAddr());
         auto scratch = extendedScratchBuffer_.Get<uint32_t>();
         if constexpr (Algorithm == UnionSparseGenA5Algorithm::RadixMembership) {
-            const uint32_t n = uint32_t(plan_->radixCapacity);
-            auto keys = scratch, bits = scratch[n], sortedKeys = scratch[2 * n], sortedBits = scratch[3 * n];
-            keys.SetSize(n);
-            bits.SetSize(n);
-            sortedKeys.SetSize(n);
-            sortedBits.SetSize(n);
-            auto temporary = extendedScratchBuffer_.Get<uint8_t>()[n * 16];
-            temporary.SetSize(uint32_t(plan_->radixTmpBytes));
-            for (int64_t work = start; work < start + count; ++work) {
-                asc_vf_call<PrepareRadixMembership<OffsetT, Causal>>(
-                    dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
-                    unionCount_, exactMask_, reinterpret_cast<__ubuf__ uint32_t*>(keys.GetPhyAddr()),
-                    reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, OffsetT(work),
-                    OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ),
-                    OffsetT(tiling_->topK), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize),
-                    OffsetT(tiling_->blockY), OffsetT(n), tiling_->residualBlockMode != 0);
-                PipeBarrier<PIPE_ALL>();
-                SetFlag<HardEvent::V_S>(EVENT_ID0);
-                WaitFlag<HardEvent::V_S>(EVENT_ID0);
-                auto stateWords = extendedStateBuffer_.Get<int64_t>();
-                if (stateWords.GetValue(kUnionSparseGenA5InputCountWord) == 0) {
-                    continue;
-                }
-                const uint32_t actual = uint32_t(stateWords.GetValue(kUnionSparseGenA5RecordCountWord));
-                AscendC::Sort<uint32_t, uint32_t, true, kUnionRadixConfig>(sortedKeys, sortedBits, keys, bits,
-                                                                           temporary, actual);
-                PipeBarrier<PIPE_ALL>();
-                asc_vf_call<CompactRadixMembership<OffsetT, Causal>>(
-                    dim3(kThreadNum), reinterpret_cast<__ubuf__ uint32_t*>(sortedKeys.GetPhyAddr()),
-                    reinterpret_cast<__ubuf__ uint32_t*>(sortedBits.GetPhyAddr()),
-                    reinterpret_cast<__ubuf__ uint32_t*>(keys.GetPhyAddr()),
-                    reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, unionIdx_, unionCount_, exactMask_,
-                    OffsetT(work), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->blockY));
-                PipeBarrier<PIPE_ALL>();
-            }
+            LaunchRadixMembership<OffsetT, Causal>(start, count, scratch, state);
         } else {
-            const int64_t tableWords = plan_->tableBlockCapacity * tiling_->unionSize / 32;
-            const int64_t bitmapWords = plan_->tableBlockCapacity / 32;
-            auto* table = reinterpret_cast<__ubuf__ uint32_t*>(scratch.GetPhyAddr());
-            auto* presence = table + tableWords;
-            auto* keys = presence + bitmapWords;
-            auto* bits = keys + plan_->compactCapacity;
-            asc_vf_call<PackedMembership<OffsetT, Causal>>(
-                dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
-                unionCount_, exactMask_, table, presence, keys, bits, state, OffsetT(start), OffsetT(count),
-                OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ),
-                OffsetT(tiling_->topK), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize),
-                OffsetT(tiling_->blockY), OffsetT(plan_->tableBlockCapacity), OffsetT(plan_->compactCapacity),
-                tiling_->residualBlockMode != 0);
+            LaunchPackedMembership<OffsetT, Causal>(start, count, scratch, state);
         }
     }
     template <int32_t GroupWidth>

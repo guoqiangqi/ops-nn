@@ -263,6 +263,78 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void CompactRadixMem
     WriteExtendedPairs<OffsetT, Causal>(s, compactKeys, compactBits, idx, mask, rankBase, OffsetT(0), y);
 }
 
+template <typename OffsetT>
+__simt_callee__ __aicore__ inline void ClearPackedChunk(__ubuf__ uint32_t* table, __ubuf__ uint32_t* presence,
+                                                        OffsetT tableWords, OffsetT bitmapWords)
+{
+    const int32_t tid = threadIdx.x;
+    for (OffsetT i = tid; i < tableWords; i += kThreadNum) {
+        table[i] = 0U;
+    }
+    for (OffsetT i = tid; i < bitmapWords; i += kThreadNum) {
+        presence[i] = 0U;
+    }
+}
+
+template <typename OffsetT>
+__simt_callee__ __aicore__ inline void AccumulatePackedChunk(__ubuf__ UnionSparseGenA5GroupState* s,
+                                                             __gm__ int32_t* input, __ubuf__ uint32_t* table,
+                                                             __ubuf__ uint32_t* presence, OffsetT base, OffsetT length,
+                                                             OffsetT totalQ, OffsetT topK, OffsetT y,
+                                                             int32_t groupShift, int32_t packShift, int32_t pack,
+                                                             int32_t yShift, bool residual)
+{
+    const int32_t tid = threadIdx.x;
+    for (int32_t row = 0; row < s->rows; ++row) {
+        for (int64_t col = tid; col < s->counts[row]; col += kThreadNum) {
+            const int32_t block = input[(s->head * totalQ + s->qStart + row) * topK + col];
+            if (!ExtendedBlockValid(s, row, block, yShift, residual) || block < base || block >= base + length) {
+                continue;
+            }
+            const OffsetT local = OffsetT(block) - base;
+            asc_atomic_or(table + (local >> packShift), 1U << uint32_t(row + ((local & (pack - 1)) << groupShift)));
+            asc_atomic_or(presence + local / 32, 1U << uint32_t(local % 32));
+        }
+        if (residual && tid == 0) {
+            const int64_t visible = s->kvLen - s->qLen + s->local + row + 1;
+            const int64_t block = visible >> yShift;
+            if (visible > 0 && (visible & (y - 1)) != 0 && block >= base && block < base + length) {
+                const OffsetT local = OffsetT(block) - base;
+                asc_atomic_or(table + (local >> packShift), 1U << uint32_t(row + ((local & (pack - 1)) << groupShift)));
+                asc_atomic_or(presence + local / 32, 1U << uint32_t(local % 32));
+            }
+        }
+    }
+}
+
+template <typename OffsetT>
+__simt_callee__ __aicore__ inline OffsetT CompactPackedSlab(__ubuf__ UnionSparseGenA5GroupState* s,
+                                                            __ubuf__ uint32_t* table, __ubuf__ uint32_t* presence,
+                                                            __ubuf__ uint32_t* compactKeys,
+                                                            __ubuf__ uint32_t* compactBits, OffsetT base, OffsetT slab,
+                                                            OffsetT slabWords, OffsetT bitmapWords, OffsetT rankBase,
+                                                            int32_t groupShift, int32_t packShift, int32_t pack,
+                                                            uint32_t memberMask, bool retainAll)
+{
+    const int32_t tid = threadIdx.x;
+    const OffsetT wordIndex = slab + tid;
+    const uint32_t word = tid < slabWords && wordIndex < bitmapWords ? presence[wordIndex] : 0U;
+    const int32_t before = ExtendedPrefix(__builtin_popcount(word), s);
+    uint32_t remaining = word;
+    OffsetT rank = retainAll ? rankBase + before : before;
+    while (remaining) {
+        const uint32_t bit = __builtin_ctz(remaining);
+        const OffsetT local = wordIndex * 32 + bit;
+        compactKeys[rank] = uint32_t(base + local);
+        compactBits[rank++] = (table[local >> packShift] >> uint32_t(((local & (pack - 1)) << groupShift))) &
+                              memberMask;
+        remaining &= remaining - 1;
+    }
+    const OffsetT kept = s->prefix[kThreadNum / 32];
+
+    return kept;
+}
+
 template <typename OffsetT, bool Causal>
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembership(
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
@@ -292,53 +364,15 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
         for (OffsetT base = 0; base < s->logical; base += chunkCapacity) {
             const OffsetT length = s->logical - base < chunkCapacity ? s->logical - base : chunkCapacity;
             const OffsetT tableWords = ((length + pack - 1) >> packShift), bitmapWords = (length + 31) / 32;
-            for (OffsetT i = tid; i < tableWords; i += kThreadNum) {
-                table[i] = 0U;
-            }
-            for (OffsetT i = tid; i < bitmapWords; i += kThreadNum) {
-                presence[i] = 0U;
-            }
+            ClearPackedChunk(table, presence, tableWords, bitmapWords);
             asc_syncthreads();
-            for (int32_t row = 0; row < s->rows; ++row) {
-                for (int64_t col = tid; col < s->counts[row]; col += kThreadNum) {
-                    const int32_t block = input[(s->head * totalQ + s->qStart + row) * topK + col];
-                    if (!ExtendedBlockValid(s, row, block, yShift, residual) || block < base ||
-                        block >= base + length) {
-                        continue;
-                    }
-                    const OffsetT local = OffsetT(block) - base;
-                    asc_atomic_or(table + (local >> packShift),
-                                  1U << uint32_t(row + ((local & (pack - 1)) << groupShift)));
-                    asc_atomic_or(presence + local / 32, 1U << uint32_t(local % 32));
-                }
-                if (residual && tid == 0) {
-                    const int64_t visible = s->kvLen - s->qLen + s->local + row + 1;
-                    const int64_t block = visible >> yShift;
-                    if (visible > 0 && (visible & (y - 1)) != 0 && block >= base && block < base + length) {
-                        const OffsetT local = OffsetT(block) - base;
-                        asc_atomic_or(table + (local >> packShift),
-                                      1U << uint32_t(row + ((local & (pack - 1)) << groupShift)));
-                        asc_atomic_or(presence + local / 32, 1U << uint32_t(local % 32));
-                    }
-                }
-            }
+            AccumulatePackedChunk(s, input, table, presence, base, length, totalQ, topK, y, groupShift, packShift, pack,
+                                  yShift, residual);
             asc_syncthreads();
             for (OffsetT slab = 0; slab < bitmapWords; slab += slabWords) {
-                const OffsetT wordIndex = slab + tid;
-                const uint32_t word = tid < slabWords && wordIndex < bitmapWords ? presence[wordIndex] : 0U;
-                const int32_t before = ExtendedPrefix(__builtin_popcount(word), s);
-                uint32_t remaining = word;
-                OffsetT rank = retainAll ? rankBase + before : before;
-                while (remaining) {
-                    const uint32_t bit = __builtin_ctz(remaining);
-                    const OffsetT local = wordIndex * 32 + bit;
-                    compactKeys[rank] = uint32_t(base + local);
-                    compactBits[rank++] = (table[local >> packShift] >>
-                                           uint32_t(((local & (pack - 1)) << groupShift))) &
-                                          memberMask;
-                    remaining &= remaining - 1;
-                }
-                const OffsetT kept = s->prefix[kThreadNum / 32];
+                const OffsetT kept = CompactPackedSlab(s, table, presence, compactKeys, compactBits, base, slab,
+                                                       slabWords, bitmapWords, rankBase, groupShift, packShift, pack,
+                                                       memberMask, retainAll);
                 asc_syncthreads();
                 if (!retainAll) {
                     WriteExtendedPairs<OffsetT, Causal>(s, compactKeys, compactBits, idx, mask, kept, rankBase, y);

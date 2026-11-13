@@ -12,11 +12,81 @@
 #include <cstdint>
 
 namespace UnionSparseGenA2Plan {
-constexpr int64_t kSmallMembershipDomainBlocks = 128;
-constexpr int64_t kMaxSort32Records = 32 * 255;
+// Hardware units and record layout; keep byte counts separate from element counts.
+constexpr int32_t kWordBytes = sizeof(uint32_t);
+constexpr int32_t kHalfwordBytes = sizeof(uint16_t);
+constexpr int32_t kBitsPerByte = 8;
+constexpr int32_t kBitsPerWord = kWordBytes * kBitsPerByte;
+constexpr int32_t kBitsPerHalfword = kHalfwordBytes * kBitsPerByte;
+constexpr int32_t kHalfwordsPerWord = kWordBytes / kHalfwordBytes;
+constexpr int32_t kDmaBlockBytes = 32;
+constexpr int32_t kDmaWords = kDmaBlockBytes / kWordBytes;
+constexpr int32_t kVectorRepeatBytes = 256;
+constexpr int32_t kVectorRepeatBlocks = kVectorRepeatBytes / kDmaBlockBytes;
+constexpr int32_t kCompareLanes = kVectorRepeatBytes / kWordBytes;
+constexpr int32_t kPairWords = 2; // Encoded block key followed by query membership.
+constexpr int32_t kSortBuffers = 2;
+constexpr int32_t kInputPrefetchSlots = 2;
+constexpr int32_t kResidentRecordWords = kPairWords * kSortBuffers;
+constexpr int32_t kResidentRecordBytes = kResidentRecordWords * kWordBytes;
+constexpr int32_t kOutputSlots = 2;
+constexpr int32_t kPrefixWords = sizeof(int64_t) / sizeof(int32_t);
+constexpr int32_t kBroadcastLanes = 8;
+constexpr int32_t kGatherBlockY = 4;
+constexpr int32_t kGatherKeyPattern = 1;
+constexpr int32_t kGatherMemberPattern = 2;
+constexpr int32_t kSort32Elements = 32;
+constexpr int32_t kSort32MaxRepeats = 255;
+constexpr int64_t kMaxSort32Records = kSort32Elements * kSort32MaxRepeats;
+constexpr int32_t kMergeFanIn = 4;
+constexpr int32_t kBinaryTreeArity = 2;
+constexpr int32_t kMaxGroupWidth = 32;
 constexpr int32_t kDefaultVectorLanes = 256;
-constexpr int64_t VectorScratchBytes(int64_t lanes) { return lanes * 64 + 1024; }
-constexpr int64_t kMembershipSortScratchBytes = VectorScratchBytes(kDefaultVectorLanes) + 3 * kDefaultVectorLanes * 4;
+constexpr int32_t kMaxResidentRuns = 128;
+constexpr int64_t kMrgSortCountLimit = 65536; // The hardware merge length is uint16_t.
+constexpr int32_t kTableAlignmentBlocks = 64;
+constexpr int32_t kExtraPrefixTables = 3;
+constexpr int32_t kScratchWordsPerLane = 16;
+constexpr int32_t kFixedScratchBytes = 1024;
+constexpr int64_t VectorScratchBytes(int64_t lanes)
+{
+    return lanes * (kScratchWordsPerLane * kWordBytes) + kFixedScratchBytes;
+}
+constexpr int64_t kMembershipSortScratchBytes = VectorScratchBytes(kDefaultVectorLanes) +
+                                                kExtraPrefixTables * kDefaultVectorLanes * kWordBytes;
+
+// Four-way cascade: 32 row leaves, 8 first-level nodes, 2 second-level nodes, root.
+constexpr int32_t kStreamLevel1Begin = kMaxGroupWidth;
+constexpr int32_t kStreamLevel1Count = kMaxGroupWidth / kMergeFanIn;
+constexpr int32_t kStreamLevel2Begin = kStreamLevel1Begin + kStreamLevel1Count;
+constexpr int32_t kStreamLevel2Count = kStreamLevel1Count / kMergeFanIn;
+constexpr int32_t kStreamRoot = kStreamLevel2Begin + kStreamLevel2Count;
+constexpr int32_t kStreamNodeCount = kStreamRoot + 1;
+constexpr int32_t kNarrowCascadeMaxWidth = 16;
+constexpr int32_t kStreamLevel2Depth = 2;
+constexpr int32_t kStreamRootDepth = 3;
+constexpr int32_t kNarrowCascadeLevels = kStreamLevel2Depth + 1;
+constexpr int32_t kWideCascadeLevels = kStreamRootDepth + 1;
+
+// Measured work coefficients, not hardware limits. Preserve the calibrated margin.
+constexpr int64_t kSmallMembershipDomainBlocks = 128;
+constexpr int64_t kMinBatchedEntries = 512;
+constexpr int32_t kPreferredStreamWidth = 8;
+constexpr int64_t kWorkComparisonScale = 10;
+constexpr int64_t kPreferredWorkScale = 9;
+constexpr int64_t kScalarEntryWork = 2;
+constexpr int64_t kTableScanBlocksPerWork = 8;
+constexpr int64_t kSmallTableRowWork = 8;
+constexpr int64_t kLargeTableRowWork = 64;
+constexpr int64_t kWriterBaseWork = 256;
+constexpr int64_t kWriterWorkScale = 128;
+constexpr int64_t kOutputDominanceRatio = 4;
+constexpr int64_t kStreamingRunWork = 64;
+constexpr int64_t kResidentRunWork = 32;
+constexpr int64_t kVectorRowWork = 32;
+constexpr int64_t kVectorTileWork = 6;
+constexpr int64_t kStreamingWorkPenalty = 2;
+
 enum class Execution { Ordered, MembershipTable, MembershipAdaptive };
 
 // Bound K before rounding/multiplying, including extreme legal storage strides.
@@ -29,10 +99,10 @@ __aicore__
     if (topK <= 0 || width <= 0 || residual < 0 || residual > 1 || topK > kMaxSort32Records - residual) {
         return false;
     }
-    const int64_t stride = (topK + residual + 31) / 32 * 32;
+    const int64_t stride = (topK + residual + kSort32Elements - 1) / kSort32Elements * kSort32Elements;
     return stride <= kMaxSort32Records && width <= kMaxSort32Records / stride &&
            algorithmBytes >= kMembershipSortScratchBytes &&
-           stride <= (algorithmBytes - kMembershipSortScratchBytes) / width / 16;
+           stride <= (algorithmBytes - kMembershipSortScratchBytes) / width / kResidentRecordBytes;
 }
 #if defined(__CCE_AICORE__)
 __aicore__
@@ -40,7 +110,7 @@ __aicore__
     constexpr int64_t
     MembershipSortStride(int64_t topK, int64_t residual)
 {
-    return (topK + residual + 31) / 32 * 32;
+    return (topK + residual + kSort32Elements - 1) / kSort32Elements * kSort32Elements;
 }
 } // namespace UnionSparseGenA2Plan
 #endif

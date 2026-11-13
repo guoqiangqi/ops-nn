@@ -15,9 +15,10 @@
 
 namespace UnionSparseGenArch22 {
 using namespace AscendC;
+namespace Plan = UnionSparseGenA2Plan;
 constexpr int32_t kMetaWindow = kUnionSparseGenMetaWindow;
 constexpr int32_t kMetaPrefixStride = kUnionSparseGenPrefixStride;
-constexpr int32_t kMaxRows = 32;
+constexpr int32_t kMaxRows = Plan::kMaxGroupWidth;
 constexpr int32_t kTableUnroll = 2;
 constexpr int32_t kAdaptiveVectorWidth = 512;
 // Measured work crossover: larger domains prefer sorting when its UB fits.
@@ -31,67 +32,10 @@ public:
                                 GM_ADDR workspace, const UnionSparseGenTilingData& t)
     {
         (void)workspace;
-        input_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseBlockIdx));
-        counts_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseBlockCount));
-        cuQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(cuQ));
-        cuKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(cuKv));
-        usedQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usedQ));
-        usedKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usedKv));
-        indices_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(unionIdx));
-        outCounts_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(unionCount));
-        mask_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(exactMask));
-        batch_ = t.batchSize;
-        totalQ_ = t.totalQ;
-        topK_ = t.topK;
-        groups_ = t.numGroups;
-        capacity_ = t.unionCapacity;
-        width_ = t.unionSize;
-        by_ = t.blockY;
-        nonCausal_ = t.maskType == 0;
-        usedCore_ = t.usedCoreNum;
-        workPerCore_ = t.workPerCore;
-        workTail_ = t.workTail;
-        hasQ_ = t.hasSeqUsedQ != 0;
-        hasKv_ = t.hasSeqUsedKv != 0;
-        hasCuQ_ = cuQ != nullptr;
-        hasCuKv_ = t.hasCuSqlenKv != 0;
-        residual_ = t.residualBlockMode != 0;
-        window_ = t.simdInputWindow;
-        tile_ = t.simdTileBlocks;
-        algorithmBytes_ = t.simdAlgorithmBytes;
-        pipe_.InitBuffer(metaBuf_, UnionSparseGenMetadataBytes(hasCuQ_, hasQ_, hasKv_));
-        pipe_.InitBuffer(inputBuf_, InputRows() * window_ * sizeof(int32_t));
-        pipe_.InitBuffer(countBuf_, kMaxRows * sizeof(int32_t));
-        pipe_.InitBuffer(pairBuf_, 2 * tile_ * 2 * sizeof(int32_t));
-        pipe_.InitBuffer(outputBuf_, 2 * tile_ * by_ * sizeof(int32_t));
-        pipe_.InitBuffer(algorithmBuf_, algorithmBytes_ > 0 ? algorithmBytes_ : 32);
-        if (by_ == 4) {
-            pipe_.InitBuffer(broadcastBuf_, tile_ * 4 * sizeof(uint32_t));
-            broadcastOffsets_ = broadcastBuf_.Get<uint32_t>();
-            for (int32_t i = 0; i < tile_ * 4; ++i) {
-                broadcastOffsets_.SetValue(i, uint32_t(i / 4 * 4));
-            }
-        }
-        // Keep initialized full-buffer handles; derive subviews at each copy/read.
-        // Persisting conditional LocalTensor subviews leaves private handle state
-        // uninitialized in the instrumented device build.
-        const int32_t prefixWindows = int32_t(hasCuQ_) + int32_t(!hasKv_);
-        prefix_ = metaBuf_.Get<int64_t>();
-        meta_ = metaBuf_.Get<int32_t>();
-        kvPrefixOffset_ = hasCuQ_ ? kMetaPrefixStride : 0;
-        usedMetaOffset_ = prefixWindows * 2 * kMetaPrefixStride;
-        usedKvOffset_ = usedMetaOffset_ + (hasQ_ ? kMetaWindow : 0);
-        rowData_ = inputBuf_.Get<int32_t>();
-        cnt_ = countBuf_.Get<int32_t>();
-        metaStart_ = -1;
-        request_ = 0;
-        requestGroup_ = 0;
-        pending_[0] = false;
-        pending_[1] = false;
-        paddingReady_[0] = false;
-        paddingReady_[1] = false;
-        vectorOffsetsReady_ = false;
-        vectorScratchOffset_ = -1;
+        BindGlobalBuffers(sparseBlockIdx, sparseBlockCount, cuQ, cuKv, usedQ, usedKv, unionIdx, unionCount, exactMask);
+        LoadPlan(t, cuQ);
+        InitBuffers();
+        InitViewsAndState();
     }
 
     __aicore__ inline void Process() { ProcessGroups<Mode != Execution::Ordered>(); }
@@ -129,6 +73,329 @@ public:
     }
 
 private:
+    __aicore__ inline void BindGlobalBuffers(GM_ADDR sparseBlockIdx, GM_ADDR sparseBlockCount, GM_ADDR cuQ,
+                                             GM_ADDR cuKv, GM_ADDR usedQ, GM_ADDR usedKv, GM_ADDR unionIdx,
+                                             GM_ADDR unionCount, GM_ADDR exactMask)
+    {
+        input_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseBlockIdx));
+        counts_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseBlockCount));
+        cuQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(cuQ));
+        cuKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(cuKv));
+        usedQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usedQ));
+        usedKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usedKv));
+        indices_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(unionIdx));
+        outCounts_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(unionCount));
+        mask_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(exactMask));
+    }
+
+    __aicore__ inline void LoadPlan(const UnionSparseGenTilingData& t, GM_ADDR cuQ)
+    {
+        batch_ = t.batchSize;
+        totalQ_ = t.totalQ;
+        topK_ = t.topK;
+        groups_ = t.numGroups;
+        capacity_ = t.unionCapacity;
+        width_ = t.unionSize;
+        by_ = t.blockY;
+        nonCausal_ = t.maskType == 0;
+        usedCore_ = t.usedCoreNum;
+        workPerCore_ = t.workPerCore;
+        workTail_ = t.workTail;
+        hasQ_ = t.hasSeqUsedQ != 0;
+        hasKv_ = t.hasSeqUsedKv != 0;
+        hasCuQ_ = cuQ != nullptr;
+        hasCuKv_ = t.hasCuSqlenKv != 0;
+        residual_ = t.residualBlockMode != 0;
+        window_ = t.simdInputWindow;
+        tile_ = t.simdTileBlocks;
+        algorithmBytes_ = t.simdAlgorithmBytes;
+    }
+
+    __aicore__ inline void InitBuffers()
+    {
+        pipe_.InitBuffer(metaBuf_, UnionSparseGenMetadataBytes(hasCuQ_, hasQ_, hasKv_));
+        pipe_.InitBuffer(inputBuf_, InputRows() * window_ * sizeof(int32_t));
+        pipe_.InitBuffer(countBuf_, kMaxRows * sizeof(int32_t));
+        pipe_.InitBuffer(pairBuf_, Plan::kOutputSlots * tile_ * Plan::kPairWords * sizeof(int32_t));
+        pipe_.InitBuffer(outputBuf_, Plan::kOutputSlots * tile_ * by_ * sizeof(int32_t));
+        pipe_.InitBuffer(algorithmBuf_, algorithmBytes_ > 0 ? algorithmBytes_ : Plan::kDmaBlockBytes);
+        if (by_ == Plan::kGatherBlockY) {
+            pipe_.InitBuffer(broadcastBuf_, tile_ * Plan::kGatherBlockY * sizeof(uint32_t));
+            broadcastOffsets_ = broadcastBuf_.Get<uint32_t>();
+            for (int32_t i = 0; i < tile_ * Plan::kGatherBlockY; ++i) {
+                broadcastOffsets_.SetValue(i, uint32_t(i / Plan::kGatherBlockY * Plan::kWordBytes));
+            }
+        }
+    }
+
+    __aicore__ inline void InitViewsAndState()
+    {
+        // Keep initialized full-buffer handles; derive subviews at each copy/read.
+        // Persisting conditional LocalTensor subviews leaves private handle state
+        // uninitialized in the instrumented device build.
+        const int32_t prefixWindows = int32_t(hasCuQ_) + int32_t(!hasKv_);
+        prefix_ = metaBuf_.Get<int64_t>();
+        meta_ = metaBuf_.Get<int32_t>();
+        kvPrefixOffset_ = hasCuQ_ ? kMetaPrefixStride : 0;
+        usedMetaOffset_ = prefixWindows * Plan::kPrefixWords * kMetaPrefixStride;
+        usedKvOffset_ = usedMetaOffset_ + (hasQ_ ? kMetaWindow : 0);
+        rowData_ = inputBuf_.Get<int32_t>();
+        cnt_ = countBuf_.Get<int32_t>();
+        metaStart_ = -1;
+        request_ = 0;
+        requestGroup_ = 0;
+        pending_[0] = false;
+        pending_[1] = false;
+        paddingReady_[0] = false;
+        paddingReady_[1] = false;
+        vectorOffsetsReady_ = false;
+        vectorScratchOffset_ = -1;
+    }
+
+    __aicore__ inline void ApplyBoundaryMask(int32_t boundaryFirst, int32_t boundaryEnd)
+    {
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        for (int32_t i = boundaryFirst; i < boundaryEnd; ++i) {
+            const int64_t p = int64_t(pairIdx_.GetValue(i)) * by_;
+            if (p + by_ - 1 <= visibilityBase_ && p + by_ - 1 < kvLen_) {
+                continue;
+            }
+            if (p >= visibilityBase_ + rows_ || p >= kvLen_) {
+                continue;
+            }
+            const uint32_t membership = pairMask_.GetValue(i);
+            for (int32_t t = 0; t < by_; ++t) {
+                const int64_t shift = p + t - visibilityBase_;
+                const uint32_t value = p + t >= kvLen_ || shift >= rows_ ?
+                                           0U :
+                                           (shift <= 0 ? membership : membership & (0xffffffffU << uint32_t(shift)));
+                out_.SetValue(i * by_ + t, value);
+            }
+        }
+    }
+
+    __aicore__ inline void PreparePaddingTile(int32_t n)
+    {
+        // A fully padded slot is immutable across subsequent padding DMA
+        // reads, including the next group. Valid writes invalidate it.
+        if (!paddingReady_[slot_]) {
+            SetFlag<HardEvent::S_V>(EVENT_ID0);
+            WaitFlag<HardEvent::S_V>(EVENT_ID0);
+            Duplicate(pairIdx_, int32_t(-1), uint32_t(n));
+            Duplicate(out_, uint32_t(0), uint32_t(n * by_));
+            paddingReady_[slot_] = n == tile_;
+        }
+    }
+
+    __aicore__ inline void ExpandOutputMask(int32_t n)
+    {
+        paddingReady_[slot_] = false;
+        bool boundary = false;
+        int32_t boundaryFirst = 0, boundaryEnd = n, zeroAligned = 0;
+        // Sorted IDs delimit one full-keep prefix, <=31 transition
+        // tokens and an all-zero suffix. No per-block scalar scan.
+        boundaryFirst = VisibilityRank(n, false);
+        boundaryEnd = VisibilityRank(n, true);
+        boundary = boundaryFirst < boundaryEnd;
+        zeroAligned = (boundaryEnd + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords;
+        const int32_t end = zeroAligned < n ? zeroAligned : n;
+        for (int32_t i = boundaryEnd; i < end; ++i) {
+            pairMask_.SetValue(i, 0U);
+        }
+        const int32_t aligned = (n + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords;
+        for (int32_t i = n; i < aligned; ++i) {
+            pairMask_.SetValue(i, 0U);
+        }
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        if (zeroAligned < aligned) {
+            Duplicate(pairMask_[zeroAligned], uint32_t(0), uint32_t(aligned - zeroAligned));
+            PipeBarrier<PIPE_V>();
+        }
+        if (by_ == Plan::kGatherBlockY) {
+            Gather(out_, pairMask_, broadcastOffsets_, 0, uint32_t(aligned * Plan::kGatherBlockY));
+        } else {
+            const int32_t parts = by_ / Plan::kBroadcastLanes;
+            for (int32_t part = 0; part < parts; ++part) {
+                Brcb(out_[part * Plan::kBroadcastLanes], pairMask_, uint8_t(aligned / Plan::kBroadcastLanes),
+                     BrcbRepeatParams{uint16_t(parts), uint16_t(parts * Plan::kBroadcastLanes)});
+            }
+        }
+        if (boundary) {
+            ApplyBoundaryMask(boundaryFirst, boundaryEnd);
+        }
+    }
+
+    __aicore__ inline void BeginGroupMerge()
+    {
+        rank_ = 0;
+        buffered_ = 0;
+        slot_ = 0;
+        BeginTile();
+        SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+        CopyInput(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
+        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+    }
+
+    __aicore__ inline void FinishGroupCount()
+    {
+        const int64_t count = rank_;
+        while (rank_ < capacity_) {
+            const int32_t n = capacity_ - rank_ < tile_ ? capacity_ - rank_ : tile_;
+            Flush(n, true);
+        }
+        WaitSlot(0);
+        WaitSlot(1);
+        cnt_.SetValue(0, int32_t(count));
+        SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        Write(outCounts_[outputBase_ / capacity_], cnt_, 1);
+        SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+    }
+
+    template <typename TableT>
+    __aicore__ inline void AccumulateMembershipChunk(LocalTensor<TableT> table, int64_t base, int32_t length)
+    {
+        auto* address = reinterpret_cast<__ubuf__ TableT*>(table.GetPhyAddr());
+        for (int32_t row = 0; row < rows_; ++row) {
+            const int64_t visible = kvLen_ - qLen_ + q0_ + row + 1;
+            const int64_t bound = residual_ ? (visible > 0 ? visible / by_ : 0) : logicalBlocks_;
+            const uint32_t bit = 1U << uint32_t(row);
+            const int64_t count = cnt_.GetValue(row);
+            const int32_t limit = int32_t(count < 0 ? 0 : (count > topK_ ? topK_ : count));
+            const int64_t inputBase = (head_ * totalQ_ + qStart_ + row) * topK_;
+            const int32_t readWindow = int32_t(InputRows()) * window_;
+            for (int64_t at = 0; at < limit; at += readWindow) {
+                const int32_t n = int32_t(limit - at < readWindow ? limit - at : readWindow);
+                SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
+                WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
+                CopyInput(rowData_, input_[inputBase + at], n);
+                SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                auto* values = reinterpret_cast<__ubuf__ int32_t*>(rowData_.GetPhyAddr());
+                UpdateMembership(values, n, address, uint32_t(base), uint32_t(length), uint32_t(bound), bit);
+            }
+            if (residual_ && visible > 0 && visible % by_ != 0) {
+                const int64_t tail = visible / by_;
+                if (tail >= base && tail < base + length) {
+                    address[tail - base] |= TableT(bit);
+                }
+            }
+        }
+    }
+
+    __aicore__ inline int64_t LoadMergeLimits(int32_t& countActive)
+    {
+        countActive = 0;
+        int64_t entries = 0;
+        for (int32_t r = 0; r < Width(); ++r) {
+            pos_[r] = 0;
+            limit_[r] = r < rows_ ? cnt_.GetValue(r) : 0;
+            if (limit_[r] < 0) {
+                limit_[r] = 0;
+            }
+            if (limit_[r] > topK_) {
+                limit_[r] = topK_;
+            }
+            entries += limit_[r];
+            if constexpr (VectorWidth > 0) {
+                countActive += limit_[r] != 0;
+            }
+        }
+
+        return entries;
+    }
+
+    __aicore__ inline bool TryBatchedVectorMerge(int64_t entries, int32_t countActive)
+    {
+        const bool vectorKeysValid = logicalBlocks_ <= kVectorMaxLogicalBlocks;
+        int64_t inputRuns = 0, packedProposals = 0;
+        bool vectorDone = entries == 0;
+
+        const bool residentVector = CanVectorResident();
+        if (vectorKeysValid && entries >= Plan::kMinBatchedEntries && countActive > 1) {
+            for (int32_t r = 0; r < Width(); ++r) {
+                inputRuns += (int64_t(limit_[r]) + kVectorLanes - 1) / kVectorLanes;
+                packedProposals += (int64_t(limit_[r]) + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords;
+            }
+        }
+        if (vectorKeysValid && entries >= Plan::kMinBatchedEntries && countActive > 1 &&
+            (residentVector ? PreferVectorWork(entries, countActive, inputRuns, packedProposals, false) :
+                              PreferStreamingVectorWork(entries, countActive, inputRuns, packedProposals))) {
+            if (residentVector) {
+                VectorResident();
+                vectorDone = true;
+            } else if (PreferVectorStream(entries, countActive) && VectorLeafSize() != 0) {
+                VectorStream();
+                vectorDone = true;
+            }
+        }
+
+        return vectorDone;
+    }
+
+    __aicore__ inline void MergeMultipleRows(int64_t entries, int32_t active)
+    {
+        const bool vectorKeysValid = logicalBlocks_ <= kVectorMaxLogicalBlocks;
+
+        // Bound the rounded proposal extent before multiplying it. A very
+        // large legal storage K can otherwise overflow an ineligible plan.
+        const int64_t maxProposalRow = algorithmBytes_ / (Width() * Plan::kResidentRecordBytes) /
+                                       Plan::kSort32Elements * Plan::kSort32Elements;
+        const bool proposalFits = topK_ <= maxProposalRow;
+        const int64_t proposals = proposalFits ? Width() * ((topK_ + Plan::kSort32Elements - 1) /
+                                                            Plan::kSort32Elements * Plan::kSort32Elements) :
+                                                 0;
+        const int64_t tableLength = (logicalBlocks_ + Plan::kTableAlignmentBlocks - 1) / Plan::kTableAlignmentBlocks *
+                                        Plan::kTableAlignmentBlocks +
+                                    Plan::kTableAlignmentBlocks;
+        const int64_t tableBytes = tableLength * Plan::kWordBytes +
+                                   ((tableLength / Plan::kBitsPerByte + Plan::kDmaBlockBytes - 1) /
+                                    Plan::kDmaBlockBytes * Plan::kDmaBlockBytes);
+        if (PreferTable(entries, active) && tableBytes <= algorithmBytes_) {
+            Table();
+        }
+        // A table-ineligible request may use exact resident proposals only
+        // when both proposal buffers fit. The ordinary table/tree region
+        // keeps its previously measured dispatch; no preprocessing pass.
+        else if (vectorKeysValid && tableBytes > algorithmBytes_ && entries >= Plan::kMinBatchedEntries &&
+                 proposalFits && proposals < Plan::kMrgSortCountLimit) {
+            VectorMerge();
+        } else {
+            Tree();
+        }
+    }
+
+    __aicore__ inline void MergeScalarRows(int64_t entries)
+    {
+        int32_t active = 0, single = -1;
+
+        for (int32_t r = 0; r < Width(); ++r) {
+            Next(r);
+            if (live_[r]) {
+                ++active;
+                single = r;
+            }
+        }
+        if (active == 1) {
+            while (live_[single]) {
+                const int32_t id = value_[single];
+                Emit(id, 1U << uint32_t(single));
+                do {
+                    Next(single);
+                } while (live_[single] && value_[single] == id);
+            }
+        } else if (active > 1) {
+            MergeMultipleRows(entries, active);
+        }
+    }
+
     __aicore__ inline int64_t Width() const { return GroupWidth == 0 ? width_ : int64_t(GroupWidth); }
     __aicore__ inline int64_t InputRows() const { return VectorWidth == 0 ? kMaxRows : Width(); }
     template <typename T>
@@ -159,8 +426,8 @@ private:
     {
         WaitSlot(slot_);
         auto pairs = pairBuf_.Get<int32_t>();
-        pairIdx_ = pairs[slot_ * tile_ * 2];
-        pairMask_ = pairs[slot_ * tile_ * 2 + tile_].ReinterpretCast<uint32_t>();
+        pairIdx_ = pairs[slot_ * tile_ * Plan::kPairWords];
+        pairMask_ = pairs[slot_ * tile_ * Plan::kPairWords + tile_].ReinterpretCast<uint32_t>();
         out_ = outputBuf_.Get<uint32_t>()[slot_ * tile_ * by_];
     }
     __aicore__ inline void LoadMeta(int64_t request)
@@ -257,7 +524,7 @@ private:
         int32_t node = Width() + row;
         tree_[node] = live_[row] ? row : -1;
         for (node >>= 1; node; node >>= 1) {
-            tree_[node] = Winner(tree_[node * 2], tree_[node * 2 + 1]);
+            tree_[node] = Winner(tree_[node * Plan::kBinaryTreeArity], tree_[node * Plan::kBinaryTreeArity + 1]);
         }
     }
     __aicore__ inline int32_t VisibilityRank(int32_t n, bool zero)
@@ -278,70 +545,9 @@ private:
     __aicore__ inline void Flush(int32_t n, bool padding = false)
     {
         if (padding) {
-            // A fully padded slot is immutable across subsequent padding DMA
-            // reads, including the next group. Valid writes invalidate it.
-            if (!paddingReady_[slot_]) {
-                SetFlag<HardEvent::S_V>(EVENT_ID0);
-                WaitFlag<HardEvent::S_V>(EVENT_ID0);
-                Duplicate(pairIdx_, int32_t(-1), uint32_t(n));
-                Duplicate(out_, uint32_t(0), uint32_t(n * by_));
-                paddingReady_[slot_] = n == tile_;
-            }
+            PreparePaddingTile(n);
         } else {
-            paddingReady_[slot_] = false;
-            bool boundary = false;
-            int32_t boundaryFirst = 0, boundaryEnd = n, zeroAligned = 0;
-            // Sorted IDs delimit one full-keep prefix, <=31 transition
-            // tokens and an all-zero suffix. No per-block scalar scan.
-            boundaryFirst = VisibilityRank(n, false);
-            boundaryEnd = VisibilityRank(n, true);
-            boundary = boundaryFirst < boundaryEnd;
-            zeroAligned = (boundaryEnd + 7) / 8 * 8;
-            const int32_t end = zeroAligned < n ? zeroAligned : n;
-            for (int32_t i = boundaryEnd; i < end; ++i) {
-                pairMask_.SetValue(i, 0U);
-            }
-            const int32_t aligned = (n + 7) / 8 * 8;
-            for (int32_t i = n; i < aligned; ++i) {
-                pairMask_.SetValue(i, 0U);
-            }
-            SetFlag<HardEvent::S_V>(EVENT_ID0);
-            WaitFlag<HardEvent::S_V>(EVENT_ID0);
-            if (zeroAligned < aligned) {
-                Duplicate(pairMask_[zeroAligned], uint32_t(0), uint32_t(aligned - zeroAligned));
-                PipeBarrier<PIPE_V>();
-            }
-            if (by_ == 4) {
-                Gather(out_, pairMask_, broadcastOffsets_, 0, uint32_t(aligned * 4));
-            } else {
-                const int32_t parts = by_ / 8;
-                for (int32_t part = 0; part < parts; ++part) {
-                    Brcb(out_[part * 8], pairMask_, uint8_t(aligned / 8),
-                         BrcbRepeatParams{uint16_t(parts), uint16_t(parts * 8)});
-                }
-            }
-            if (boundary) {
-                SetFlag<HardEvent::V_S>(EVENT_ID0);
-                WaitFlag<HardEvent::V_S>(EVENT_ID0);
-                for (int32_t i = boundaryFirst; i < boundaryEnd; ++i) {
-                    const int64_t p = int64_t(pairIdx_.GetValue(i)) * by_;
-                    if (p + by_ - 1 <= visibilityBase_ && p + by_ - 1 < kvLen_) {
-                        continue;
-                    }
-                    if (p >= visibilityBase_ + rows_ || p >= kvLen_) {
-                        continue;
-                    }
-                    const uint32_t membership = pairMask_.GetValue(i);
-                    for (int32_t t = 0; t < by_; ++t) {
-                        const int64_t shift = p + t - visibilityBase_;
-                        const uint32_t value = p + t >= kvLen_ || shift >= rows_ ?
-                                                   0U :
-                                                   (shift <= 0 ? membership :
-                                                                 membership & (0xffffffffU << uint32_t(shift)));
-                        out_.SetValue(i * by_ + t, value);
-                    }
-                }
-            }
+            ExpandOutputMask(n);
         }
         SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
@@ -373,7 +579,7 @@ private:
             tree_[Width() + r] = live_[r] ? r : -1;
         }
         for (int32_t p = Width() - 1; p > 0; --p) {
-            tree_[p] = Winner(tree_[2 * p], tree_[2 * p + 1]);
+            tree_[p] = Winner(tree_[Plan::kBinaryTreeArity * p], tree_[Plan::kBinaryTreeArity * p + 1]);
         }
         while (tree_[1] >= 0) {
             const int32_t id = value_[tree_[1]];
@@ -451,7 +657,10 @@ private:
         }
         auto table = algorithmBuf_.Get<uint32_t>();
         // Bitmap reads can round beyond the logical domain; initialize the guard too.
-        Duplicate(table, uint32_t(0), uint32_t((logicalBlocks_ + 63) / 64 * 64 + 64));
+        Duplicate(table, uint32_t(0),
+                  uint32_t((logicalBlocks_ + Plan::kTableAlignmentBlocks - 1) / Plan::kTableAlignmentBlocks *
+                               Plan::kTableAlignmentBlocks +
+                           Plan::kTableAlignmentBlocks));
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
         TableFast(table);
@@ -500,10 +709,10 @@ private:
             PipeBarrier<PIPE_V>();
             uint64_t indicesCount = 0, membershipCount = 0;
             GatherMask(pairIdx_, rowData_, selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
-                       GatherMaskParams{1, 1, 8, 8}, indicesCount);
+                       GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, indicesCount);
             PipeBarrier<PIPE_V>();
             GatherMask(pairMask_, values, selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
-                       GatherMaskParams{1, 1, 8, 8}, membershipCount);
+                       GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, membershipCount);
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
             ResetMask();
@@ -515,17 +724,10 @@ private:
         }
     }
 
-    __aicore__ inline void VectorMerge()
+    __aicore__ inline void BuildScalarProposals(LocalTensor<float> src, int32_t runLength, int32_t total)
     {
-        if constexpr (VectorWidth > 0) {
-            vectorOffsetsReady_ = false;
-        }
-        const int32_t runLength = (topK_ + 31) / 32 * 32;
-        const int32_t total = Width() * runLength;
-        auto src = algorithmBuf_.Get<float>();
-        auto dst = src[total * 2];
         auto words = src.ReinterpretCast<uint32_t>();
-        Duplicate(words, uint32_t(0), total * 2);
+        Duplicate(words, uint32_t(0), total * Plan::kPairWords);
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
         for (int32_t r = 0; r < Width(); ++r) {
@@ -533,8 +735,8 @@ private:
             while (live_[r]) {
                 const int32_t id = value_[r];
                 // Exact finite-positive float bit encoding, not a numeric cast.
-                words.SetValue((r * runLength + j) * 2, 0x7effffffU - uint32_t(id));
-                words.SetValue((r * runLength + j) * 2 + 1, 1U << uint32_t(r));
+                words.SetValue((r * runLength + j) * Plan::kPairWords, kVectorKey - uint32_t(id));
+                words.SetValue((r * runLength + j) * Plan::kPairWords + 1, 1U << uint32_t(r));
                 ++j;
                 do {
                     Next(r);
@@ -543,41 +745,66 @@ private:
         }
         SetFlag<HardEvent::S_V>(EVENT_ID0);
         WaitFlag<HardEvent::S_V>(EVENT_ID0);
+    }
+    __aicore__ inline LocalTensor<float> MergeScalarProposals(LocalTensor<float> src, LocalTensor<float> dst,
+                                                              int32_t runLength)
+    {
         int32_t runs = Width(), run = runLength;
         while (runs > 1) {
-            const int32_t nextRuns = (runs + 3) / 4;
+            const int32_t nextRuns = (runs + Plan::kMergeFanIn - 1) / Plan::kMergeFanIn;
             for (int32_t p = 0; p < nextRuns; ++p) {
-                const int32_t n = runs - p * 4 < 4 ? runs - p * 4 : 4;
-                uint16_t lens[4] = {};
+                const int32_t n = runs - p * Plan::kMergeFanIn < Plan::kMergeFanIn ? runs - p * Plan::kMergeFanIn :
+                                                                                     Plan::kMergeFanIn;
+                uint16_t lens[Plan::kMergeFanIn] = {};
                 for (int32_t s = 0; s < n; ++s) {
                     lens[s] = run;
                 }
-                auto first = src[p * 4 * run * 2];
-                MrgSortSrcList<float> list(first, src[(p * 4 + (n > 1 ? 1 : 0)) * run * 2],
-                                           src[(p * 4 + (n > 2 ? 2 : 0)) * run * 2],
-                                           src[(p * 4 + (n > 3 ? 3 : 0)) * run * 2]);
-                MrgSort(dst[p * 4 * run * 2], list, MrgSort4Info(lens, false, uint16_t((1U << n) - 1), 1));
+                auto first = src[p * Plan::kMergeFanIn * run * Plan::kPairWords];
+                MrgSortSrcList<float> list(first,
+                                           src[(p * Plan::kMergeFanIn + (n > 1 ? 1 : 0)) * run * Plan::kPairWords],
+                                           src[(p * Plan::kMergeFanIn + (n > 2 ? 2 : 0)) * run * Plan::kPairWords],
+                                           src[(p * Plan::kMergeFanIn + (n > 3 ? 3 : 0)) * run * Plan::kPairWords]);
+                MrgSort(dst[p * Plan::kMergeFanIn * run * Plan::kPairWords], list,
+                        MrgSort4Info(lens, false, uint16_t((1U << n) - 1), 1));
             }
             PipeBarrier<PIPE_V>();
             auto tmp = src;
             src = dst;
             dst = tmp;
             runs = nextRuns;
-            run *= 4;
+            run *= Plan::kMergeFanIn;
         }
+
+        return src;
+    }
+    __aicore__ inline void EmitScalarProposals(LocalTensor<float> src, int32_t total)
+    {
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
-        words = src.ReinterpretCast<uint32_t>();
+        auto words = src.ReinterpretCast<uint32_t>();
         int32_t at = 0;
-        while (at < total && words.GetValue(at * 2) != 0) {
-            const uint32_t key = words.GetValue(at * 2);
+        while (at < total && words.GetValue(at * Plan::kPairWords) != 0) {
+            const uint32_t key = words.GetValue(at * Plan::kPairWords);
             uint32_t bits = 0;
             do {
-                bits |= words.GetValue(at * 2 + 1);
+                bits |= words.GetValue(at * Plan::kPairWords + 1);
                 ++at;
-            } while (at < total && words.GetValue(at * 2) == key);
-            Emit(int32_t(0x7effffffU - key), bits);
+            } while (at < total && words.GetValue(at * Plan::kPairWords) == key);
+            Emit(int32_t(kVectorKey - key), bits);
         }
+    }
+    __aicore__ inline void VectorMerge()
+    {
+        if constexpr (VectorWidth > 0) {
+            vectorOffsetsReady_ = false;
+        }
+        const int32_t runLength = (topK_ + Plan::kSort32Elements - 1) / Plan::kSort32Elements * Plan::kSort32Elements;
+        const int32_t total = Width() * runLength;
+        auto src = algorithmBuf_.Get<float>();
+        auto dst = src[total * Plan::kPairWords];
+        BuildScalarProposals(src, runLength, total);
+        auto sorted = MergeScalarProposals(src, dst, runLength);
+        EmitScalarProposals(sorted, total);
     }
     // Fixed-window proposal cascade. Each level exposes a sorted prefix and
     // resumes exactly at the four hardware-reported consumption counts. Leaves
@@ -586,16 +813,19 @@ private:
     // No global scratch, full-U intermediate, recursion or floating conversion.
     __aicore__ inline int32_t StreamStart(int32_t node)
     {
-        if (node < 32) {
-            return node * streamLeaf_ * 2;
+        if (node < Plan::kStreamLevel1Begin) {
+            return node * streamLeaf_ * Plan::kPairWords;
         }
-        if (node < 40) {
-            return Width() * streamLeaf_ * 2 + (node - 32) * streamLeaf_ * 8;
+        if (node < Plan::kStreamLevel2Begin) {
+            return Width() * streamLeaf_ * Plan::kPairWords +
+                   (node - Plan::kStreamLevel1Begin) * streamLeaf_ * (Plan::kPairWords * Plan::kMergeFanIn);
         }
-        if (node < 42) {
-            return Width() * streamLeaf_ * 4 + (node - 40) * streamLeaf_ * 32;
+        if (node < Plan::kStreamRoot) {
+            return Width() * streamLeaf_ * (Plan::kPairWords * Plan::kStreamLevel2Depth) +
+                   (node - Plan::kStreamLevel2Begin) * streamLeaf_ *
+                       (Plan::kPairWords * Plan::kMergeFanIn * Plan::kMergeFanIn);
         }
-        return Width() * streamLeaf_ * 6;
+        return Width() * streamLeaf_ * (Plan::kPairWords * Plan::kStreamRootDepth);
     }
     __aicore__ inline void FillLeaf(int32_t row) { FillVectorLeaf(row); }
     __aicore__ inline void MergeStreams(int32_t node, int32_t first, int32_t children)
@@ -604,40 +834,47 @@ private:
     }
     __aicore__ inline void FillLevel1(int32_t group)
     {
-        for (int32_t r = group * 4; r < group * 4 + 4; ++r) {
+        for (int32_t r = group * Plan::kMergeFanIn; r < group * Plan::kMergeFanIn + Plan::kMergeFanIn; ++r) {
             if (streamLength_[r] == 0) {
                 FillLeaf(r);
             }
         }
-        MergeStreams(32 + group, group * 4, 4);
+        MergeStreams(Plan::kStreamLevel1Begin + group, group * Plan::kMergeFanIn, Plan::kMergeFanIn);
     }
     __aicore__ inline void FillLevel2(int32_t group)
     {
-        const int32_t available = Width() / 4 - group * 4;
-        const int32_t n = available < 4 ? available : 4;
-        for (int32_t i = group * 4; i < group * 4 + n; ++i) {
-            if (streamLength_[32 + i] == 0) {
+        const int32_t available = Width() / Plan::kMergeFanIn - group * Plan::kMergeFanIn;
+        const int32_t n = available < Plan::kMergeFanIn ? available : Plan::kMergeFanIn;
+        for (int32_t i = group * Plan::kMergeFanIn; i < group * Plan::kMergeFanIn + n; ++i) {
+            if (streamLength_[Plan::kStreamLevel1Begin + i] == 0) {
                 FillLevel1(i);
             }
         }
-        MergeStreams(40 + group, 32 + group * 4, n);
+        MergeStreams(Plan::kStreamLevel2Begin + group, Plan::kStreamLevel1Begin + group * Plan::kMergeFanIn, n);
     }
 
     __aicore__ inline int64_t TableWork(int64_t entries, int32_t active) const
     {
         // The short-domain calibration accounts for at most two 64-ID blocks.
         // Both table/tree and vector/table decisions use the same estimate.
-        if (logicalBlocks_ <= 128) {
-            return entries + ((logicalBlocks_ + 63) / 64 * 64 + 64) / 8 + 8 * active;
+        if (logicalBlocks_ <= Plan::kSmallMembershipDomainBlocks) {
+            return entries +
+                   ((logicalBlocks_ + Plan::kTableAlignmentBlocks - 1) / Plan::kTableAlignmentBlocks *
+                        Plan::kTableAlignmentBlocks +
+                    Plan::kTableAlignmentBlocks) /
+                       Plan::kTableScanBlocksPerWork +
+                   Plan::kSmallTableRowWork * active;
         }
-        return entries + (logicalBlocks_ + 7) / 8 + 64 * active;
+        return entries + (logicalBlocks_ + Plan::kTableScanBlocksPerWork - 1) / Plan::kTableScanBlocksPerWork +
+               Plan::kLargeTableRowWork * active;
     }
     __aicore__ inline bool PreferTable(int64_t entries, int32_t active)
     {
-        if (logicalBlocks_ > 128 && entries < 512) {
+        if (logicalBlocks_ > Plan::kSmallMembershipDomainBlocks && entries < Plan::kMinBatchedEntries) {
             return false;
         }
-        return 10 * TableWork(entries, active) < 9 * (2 * entries);
+        return Plan::kWorkComparisonScale * TableWork(entries, active) <
+               Plan::kPreferredWorkScale * (Plan::kScalarEntryWork * entries);
     }
 #include "union_sparse_gen_unsorted.h"
     template <typename TableT>
@@ -680,15 +917,7 @@ private:
     template <typename TableT>
     __aicore__ inline void MergeMembershipTyped()
     {
-        rank_ = 0;
-        buffered_ = 0;
-        slot_ = 0;
-        BeginTile();
-        SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
-        WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
-        CopyInput(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
-        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        BeginGroupMerge();
         const int64_t chunkCapacity = ((algorithmBytes_ - 1024) / sizeof(TableT) / 64) * 64;
         auto table = algorithmBuf_.Get<TableT>();
         for (int64_t base = 0; base < logicalBlocks_; base += chunkCapacity) {
@@ -702,158 +931,29 @@ private:
                       uint32_t((aligned * sizeof(TableT) + 512 + 31) / 32 * 8));
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
-            auto* address = reinterpret_cast<__ubuf__ TableT*>(table.GetPhyAddr());
-            for (int32_t row = 0; row < rows_; ++row) {
-                const int64_t visible = kvLen_ - qLen_ + q0_ + row + 1;
-                const int64_t bound = residual_ ? (visible > 0 ? visible / by_ : 0) : logicalBlocks_;
-                const uint32_t bit = 1U << uint32_t(row);
-                const int64_t count = cnt_.GetValue(row);
-                const int32_t limit = int32_t(count < 0 ? 0 : (count > topK_ ? topK_ : count));
-                const int64_t inputBase = (head_ * totalQ_ + qStart_ + row) * topK_;
-                const int32_t readWindow = int32_t(InputRows()) * window_;
-                for (int64_t at = 0; at < limit; at += readWindow) {
-                    const int32_t n = int32_t(limit - at < readWindow ? limit - at : readWindow);
-                    SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
-                    WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
-                    CopyInput(rowData_, input_[inputBase + at], n);
-                    SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
-                    WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
-                    auto* values = reinterpret_cast<__ubuf__ int32_t*>(rowData_.GetPhyAddr());
-                    UpdateMembership(values, n, address, uint32_t(base), uint32_t(length), uint32_t(bound), bit);
-                }
-                if (residual_ && visible > 0 && visible % by_ != 0) {
-                    const int64_t tail = visible / by_;
-                    if (tail >= base && tail < base + length) {
-                        address[tail - base] |= TableT(bit);
-                    }
-                }
-            }
+            AccumulateMembershipChunk(table, base, length);
             CompactTableRange(table, length, base);
         }
-        const int64_t count = rank_;
-        while (rank_ < capacity_) {
-            const int32_t n = capacity_ - rank_ < tile_ ? capacity_ - rank_ : tile_;
-            Flush(n, true);
-        }
-        WaitSlot(0);
-        WaitSlot(1);
-        cnt_.SetValue(0, int32_t(count));
-        SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
-        WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
-        Write(outCounts_[outputBase_ / capacity_], cnt_, 1);
-        SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-        SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+        FinishGroupCount();
     }
 
     __aicore__ inline void Merge()
     {
-        rank_ = 0;
-        buffered_ = 0;
-        slot_ = 0;
-        BeginTile();
-        SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
-        WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
-        CopyInput(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
-        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
-        int32_t active = 0, single = -1, countActive = 0;
-        int64_t entries = 0, inputRuns = 0, packedProposals = 0;
-        for (int32_t r = 0; r < Width(); ++r) {
-            pos_[r] = 0;
-            limit_[r] = r < rows_ ? cnt_.GetValue(r) : 0;
-            if (limit_[r] < 0) {
-                limit_[r] = 0;
-            }
-            if (limit_[r] > topK_) {
-                limit_[r] = topK_;
-            }
-            entries += limit_[r];
-            if constexpr (VectorWidth > 0) {
-                countActive += limit_[r] != 0;
-            }
-        }
-        // Vector preprocessing validates and deduplicates its own input. Avoid
-        // priming scalar cursors (and re-reading their first GM windows) first.
-        const bool vectorKeysValid = logicalBlocks_ <= kVectorMaxLogicalBlocks;
+        BeginGroupMerge();
+        int32_t countActive = 0;
+        const int64_t entries = LoadMergeLimits(countActive);
+        // Vector preprocessing validates/deduplicates before any scalar cursor is primed.
         bool vectorDone = entries == 0;
         if constexpr (VectorWidth > 0) {
-            const bool residentVector = CanVectorResident();
-            if (vectorKeysValid && entries >= 512 && countActive > 1) {
-                for (int32_t r = 0; r < Width(); ++r) {
-                    inputRuns += (int64_t(limit_[r]) + kVectorLanes - 1) / kVectorLanes;
-                    packedProposals += (int64_t(limit_[r]) + 7) / 8 * 8;
-                }
-            }
-            if (vectorKeysValid && entries >= 512 && countActive > 1 &&
-                (residentVector ? PreferVectorWork(entries, countActive, inputRuns, packedProposals, false) :
-                                  PreferStreamingVectorWork(entries, countActive, inputRuns, packedProposals))) {
-                if (residentVector) {
-                    VectorResident();
-                    vectorDone = true;
-                } else if (PreferVectorStream(entries, countActive) && VectorLeafSize() != 0) {
-                    VectorStream();
-                    vectorDone = true;
-                }
-            }
-        } // optional batched vector preparation
+            vectorDone = TryBatchedVectorMerge(entries, countActive);
+        }
         if (!vectorDone) {
-            for (int32_t r = 0; r < Width(); ++r) {
-                Next(r);
-                if (live_[r]) {
-                    ++active;
-                    single = r;
-                }
-            }
-            if (active == 1) {
-                while (live_[single]) {
-                    const int32_t id = value_[single];
-                    Emit(id, 1U << uint32_t(single));
-                    do {
-                        Next(single);
-                    } while (live_[single] && value_[single] == id);
-                }
-            } else if (active > 1) {
-                // Bound the rounded proposal extent before multiplying it. A very
-                // large legal storage K can otherwise overflow an ineligible plan.
-                const int64_t maxProposalRow = algorithmBytes_ / (Width() * 16) / 32 * 32;
-                const bool proposalFits = topK_ <= maxProposalRow;
-                const int64_t proposals = proposalFits ? Width() * ((topK_ + 31) / 32 * 32) : 0;
-                const int64_t tableLength = (logicalBlocks_ + 63) / 64 * 64 + 64;
-                const int64_t tableBytes = tableLength * 4 + ((tableLength / 8 + 31) / 32 * 32);
-                if (PreferTable(entries, active) && tableBytes <= algorithmBytes_) {
-                    Table();
-                }
-                // A table-ineligible request may use exact resident proposals only
-                // when both proposal buffers fit. The ordinary table/tree region
-                // keeps its previously measured dispatch; no preprocessing pass.
-                else if (vectorKeysValid && tableBytes > algorithmBytes_ && entries >= 512 && proposalFits &&
-                         proposals < 65536) {
-                    VectorMerge();
-                } else {
-                    Tree();
-                }
-            }
-        } // direct merge
+            MergeScalarRows(entries);
+        }
         if (buffered_) {
             Flush(buffered_);
         }
-        const int64_t count = rank_;
-        while (rank_ < capacity_) {
-            const int32_t n = capacity_ - rank_ < tile_ ? capacity_ - rank_ : tile_;
-            Flush(n, true);
-        }
-        WaitSlot(0);
-        WaitSlot(1);
-        cnt_.SetValue(0, int32_t(count));
-        SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
-        WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
-        Write(outCounts_[outputBase_ / capacity_], cnt_, 1);
-        SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-        SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+        FinishGroupCount();
     }
 
     TPipe pipe_;

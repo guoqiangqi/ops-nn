@@ -19,17 +19,24 @@ namespace UnionSparseGenContract {
 // Shared GE attribute order; keep OpDef, L0, InferShape and tiling in sync.
 constexpr size_t kBlockShape = 0, kUnionSize = 1, kMaskType = 2, kNumGroups = 3, kMaxLogical = 4, kMaxQ = 5, kMaxKv = 6,
                  kLayout = 7, kSorted = 8, kResidual = 9;
+// Public specification and length element sizes, shared by all host entry points.
+constexpr size_t kBlockShapeDimensions = 2;
+constexpr int64_t kSupportedBlockX = 1, kSupportedBlockY = 128, kSupportedUnionSize = 8;
+constexpr int64_t kSparsePatternLayout = 4;
+constexpr int64_t kPrefixElementBytes = sizeof(int64_t), kUsedLengthElementBytes = sizeof(int32_t);
 enum class MaskType : int64_t { NonCausal = 0, Causal = 1 };
 inline bool SupportsMask(int64_t type) { return type == 0 || type == 1; }
 inline bool SupportsBlockShape(const int64_t* data, size_t size)
 {
-    return size == 2 && data != nullptr && data[0] == 1 && data[1] == 128;
+    return size == kBlockShapeDimensions && data != nullptr && data[0] == kSupportedBlockX &&
+           data[1] == kSupportedBlockY;
 }
 inline bool SupportsSpec(int64_t x, int64_t y, int64_t w, int64_t mask, int64_t layout, bool sorted, int64_t residual)
 {
-    return x == 1 && y == 128 && w == 8 && SupportsMask(mask) && layout == 4 && sorted && residual == 0;
+    return x == kSupportedBlockX && y == kSupportedBlockY && w == kSupportedUnionSize && SupportsMask(mask) &&
+           layout == kSparsePatternLayout && sorted && residual == 0;
 }
-inline bool Attributes(int64_t layout) { return layout == 4; }
+inline bool Attributes(int64_t layout) { return layout == kSparsePatternLayout; }
 // A negative descriptor size denotes an absent optional input. Values stay on Device.
 inline bool BatchSize(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t& batch)
 {
@@ -37,13 +44,13 @@ inline bool BatchSize(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_
         return false;
     }
     if (cuQSize >= 0) {
-        if (cuQSize < 1 || cuQSize > std::numeric_limits<int64_t>::max() / 8) {
+        if (cuQSize < 1 || cuQSize > std::numeric_limits<int64_t>::max() / kPrefixElementBytes) {
             return false;
         }
         batch = cuQSize - 1;
         return true;
     }
-    if (usedQSize < 0 || usedQSize > std::numeric_limits<int64_t>::max() / 4 - 1) {
+    if (usedQSize < 0 || usedQSize > std::numeric_limits<int64_t>::max() / kUsedLengthElementBytes - 1) {
         return false;
     }
     batch = usedQSize;
@@ -66,8 +73,8 @@ inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, i
 }
 inline bool Capacity(int64_t k, int64_t width, int64_t logical, int64_t residual, int64_t& capacity)
 {
-    if (k <= 0 || width != 8 || logical <= 0 || logical > std::numeric_limits<int32_t>::max() || residual != 0 ||
-        k > std::numeric_limits<int64_t>::max() / width - residual) {
+    if (k <= 0 || width != kSupportedUnionSize || logical <= 0 || logical > std::numeric_limits<int32_t>::max() ||
+        residual != 0 || k > std::numeric_limits<int64_t>::max() / width - residual) {
         return false;
     }
     capacity = std::min(width * (k + residual), logical);
