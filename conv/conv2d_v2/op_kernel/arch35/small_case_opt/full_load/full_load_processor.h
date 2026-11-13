@@ -39,6 +39,7 @@ struct FullLoadProcessor {
 
     Scheme scheme_;
     ComputeL1LayoutTool<BlockCtx, TilingData> l1Layout_;
+    LoadFmapIbTool<BlockCtx, TilingData> loadFmapIb_;
     SetupGmTool<BlockCtx, TilingData> setupGm_;
     LoadWeightL1Tool<BlockCtx, TilingData> loadWeight_;
     LoadBiasScaleL1Tool<BlockCtx, TilingData> loadBiasScale_;
@@ -56,12 +57,19 @@ struct FullLoadProcessor {
 
         FmapRange blockWindow = scheme_.ResolveBlockWindow(blockCtx, tiling);
         uint32_t al1ElemPerBuf = blockWindow.curHi * blockWindow.orgWin * blockCtx.cinAligned;
+        if constexpr (BlockCtx::isInnerBatch()) {
+            // The folded group's AL1 holds innerBatch maps at once (1x1: ONE big
+            // merged NZ matrix; MULTI: per-map matrices). Each map is rows *
+            // cinAlignedFmap (fmap-k0 aligned, A16W8 parity).
+            al1ElemPerBuf = blockCtx.innerBatch * blockWindow.curHi * blockWindow.orgWin * blockCtx.cinAlignedFmap;
+        }
         uint32_t bl1ElemCount = blockCtx.k1Total * blockCtx.n1PerCore * GN0 * GK0;
 
         // enableBatchDoubleBuffer: only when the complete two-buffer layout
         // (fmap x2 + weight + bias/scale/relu tails) fits in L1.
         L1Layout l1Two = l1Layout_(tiling, 2, al1ElemPerBuf, bl1ElemCount);
-        bool enableBatchDoubleBuffer = (blockCtx.singleCoreBatch > 1) && (l1Two.endBytes <= TOTAL_L1_SIZE);
+        bool enableBatchDoubleBuffer = (blockCtx.singleCoreBatch > 1) && !BlockCtx::isInnerBatch() &&
+                                       (l1Two.endBytes <= TOTAL_L1_SIZE);
         L1Layout l1Layout = enableBatchDoubleBuffer ? l1Two : l1Layout_(tiling, 1, al1ElemPerBuf, bl1ElemCount);
 
         LocalTensor<FmapT> al1(TPosition::A1, 0, l1Layout.al1ElemCount);
@@ -136,6 +144,32 @@ private:
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
                 ProcessChunks(blockCtx, tiling, l1Layout, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, kL0MaxIter,
                               y, y1, groupPlan.groupCoutOff, needLoadBias, al1, bl1, ctx, l0pp);
+            } else if constexpr (BlockCtx::isInnerBatch()) {
+                // Innerbatch: per group iteration reload the group's folded fmap
+                // (the AL1 only holds ONE group) and recompute the Load3D ctx
+                // (the tail group has fewer maps), then one chunk/N pass per group.
+                loadWeight_(blockCtx, tiling, filterGm, bl1);
+                SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+                WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+                for (uint32_t groupIdx = 0; groupIdx < blockCtx.ddr2l1LoopBatch; groupIdx++) {
+                    blockCtx.curIb = (groupIdx + 1 == blockCtx.ddr2l1LoopBatch) ? blockCtx.innerBatchTail :
+                                                                                  blockCtx.innerBatch;
+                    blockCtx.curBatchIdx = blockCtx.batchStart + groupIdx * blockCtx.innerBatch;
+                    GlobalTensor<FmapT> fmapGmG;
+                    setupFmapGmBatch(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, fmapGmG);
+                    loadFmapIb_(blockCtx, tiling, fmapGmG, al1, blockWindow.curHi, blockWindow.hiStart,
+                                blockWindow.curWi);
+                    SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+                    WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+                    Load3DCtx ctxG = setupLoad3d_(blockCtx, tiling, blockWindow,
+                                                  scheme_.BlockBasePosM(blockCtx, tiling));
+                    ProcessChunks(blockCtx, tiling, l1Layout, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
+                                  kL0MaxIter, y, y1, groupPlan.groupCoutOff, needLoadBias, al1, bl1, ctxG, l0pp);
+                    if (groupIdx + 1 < blockCtx.ddr2l1LoopBatch) {
+                        SetFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
+                        WaitFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
+                    }
+                }
             } else if (!enableBatchDoubleBuffer) {
                 loadWeight_(blockCtx, tiling, filterGm, bl1);
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
@@ -204,14 +238,22 @@ private:
     }
 
     // K-loop: accumulates one output chunk over all K0 blocks.
+    // Innerbatch: 1x1 mode issues ONE Mmad on the merged matrix (m = ib * curM,
+    // unaligned per-map rows — the maps pack contiguously, legacy parity);
+    // MULTI mode loops per map on per-map aligned L0A/L0C strides.
     __aicore__ inline void MmadAccumulateTile(const BlockCtx& blockCtx, const TilingData& tiling,
                                               LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
-                                              LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
+                                              LocalTensor<L0cT>& cl0, uint32_t curM, uint32_t curMAlign, uint32_t mmadN,
                                               uint32_t kL0MaxIter, const Load3DCtx& ctx, const L1Layout& l1Layout,
                                               bool& needLoadBias, uint32_t nOff, uint32_t curN, uint32_t& l0pp) const
     {
         MmadParams mmadParams;
-        initMmadParams_(tiling, mmadParams, curMAlign, mmadN);
+        const bool isKernel1x1Ib = BlockCtx::isKernel1x1Ib();
+        const uint32_t ib = BlockCtx::isInnerBatch() ? blockCtx.curIb : 1;
+        initMmadParams_(tiling, mmadParams, isKernel1x1Ib ? curM : curMAlign, mmadN, ib, isKernel1x1Ib);
+        if (BlockCtx::isInnerBatch() && !isKernel1x1Ib) {
+            mmadParams.m = curMAlign; // MULTI: per-map m, Mmad loops per map
+        }
         const bool isNSplit = tiling.nL0 < tiling.nBL1;
         for (uint32_t kl0 = 0; kl0 < kL0MaxIter; kl0++) {
             uint32_t kOff = kl0 * tiling.kL0;
@@ -228,7 +270,19 @@ private:
             LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BlockCtx::BL0_BUF_ELEMS);
 
             WaitFlag<HardEvent::M_MTE1>(ev);
-            loadAl0_(al1, al0, kOff, curKAL0, ctx);
+            if constexpr (BlockCtx::isInnerBatch() && !BlockCtx::isKernel1x1Ib()) {
+                // MULTI: the maps keep separate AL1 matrices — load each map's
+                // chunk window into its own L0A slice (the maps' m0-aligned
+                // chunks tile the ping-pong buffer, which the host's L0A budget
+                // sized for innerBatch * mL0 * kL0).
+                uint32_t srcBatchStride = curMAlign * tiling.kL0;
+                uint32_t mapAl1Elems = l1Layout.al1ElemCount / blockCtx.innerBatch;
+                for (uint32_t b = 0; b < ib; b++) {
+                    loadAl0_(al1[b * mapAl1Elems], al0[b * srcBatchStride], kOff, curKAL0, ctx);
+                }
+            } else {
+                loadAl0_(al1, al0, kOff, curKAL0, ctx);
+            }
             loadBl0_(blockCtx, bl0, bl1, kOff, curK, nOff, mmadN);
             if (tiling.hasBias) {
                 if (needLoadBias) {
@@ -246,8 +300,23 @@ private:
             WaitFlag<HardEvent::MTE1_M>(ev);
 
             mmadParams.k = curKAL0;
-            mmadParams.unitFlag = (kl0 == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-            Mmad(cl0, al0, bl0, mmadParams);
+            const bool lastKl0 = (kl0 == kL0MaxIter - 1);
+            if constexpr (BlockCtx::isInnerBatch() && BlockCtx::isKernel1x1Ib()) {
+                // 1x1: one Mmad on the merged matrix covers all maps.
+                mmadParams.unitFlag = lastKl0 ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+                Mmad(cl0, al0, bl0, mmadParams);
+            } else if constexpr (BlockCtx::isInnerBatch()) {
+                // MULTI: per-map Mmad; only the very last Mmad flips the L0C unit.
+                uint32_t srcBatchStride = curMAlign * tiling.kL0;
+                uint32_t dstBatchStride = curMAlign * mmadParams.n;
+                for (uint32_t b = 0; b < ib; b++) {
+                    mmadParams.unitFlag = (lastKl0 && b + 1 == ib) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+                    Mmad(cl0[b * dstBatchStride], al0[b * srcBatchStride], bl0, mmadParams);
+                }
+            } else {
+                mmadParams.unitFlag = lastKl0 ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+                Mmad(cl0, al0, bl0, mmadParams);
+            }
             mmadParams.cmatrixInitVal = false;
             mmadParams.cmatrixSource = false;
             SetFlag<HardEvent::M_MTE1>(ev);
@@ -268,11 +337,34 @@ private:
         for (bool more = scheme_.ChunkFirst(blockCtx, tiling, chunkIter, chunk); more;
              more = scheme_.ChunkNext(blockCtx, tiling, chunkIter, chunk)) {
             // The block window stays resident in L1; the chunk selects its
-            // output range via the block-window-relative POSM.
-            ctx.xmTmp = ((static_cast<uint64_t>(chunk.curMAlign) & MASK_16) << MSTEP_OFFSET) |
-                        ((static_cast<uint64_t>(chunk.blockWinPosM) & MASK_16) << POSM_OFFSET);
-            SetLoadDataRepeatWithStride(
-                LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(chunk.curMAlign / GM0)));
+            // output range via the block-window-relative POSM. Innerbatch 1x1:
+            // the merged matrix spans all maps in M — one window from map
+            // position 0 (host gates the full-map M, mIdxStart == 0).
+            if constexpr (BlockCtx::isInnerBatch() && BlockCtx::isKernel1x1Ib()) {
+                uint32_t mExtension = blockCtx.curIb * chunk.curM;
+                ctx.xmTmp = ((static_cast<uint64_t>(mExtension) & MASK_16) << MSTEP_OFFSET) |
+                            ((static_cast<uint64_t>(chunk.blockWinPosM) & MASK_16) << POSM_OFFSET);
+                SetLoadDataRepeatWithStride(
+                    LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(AlignB(mExtension, GM0) / GM0)));
+            } else {
+                ctx.xmTmp = ((static_cast<uint64_t>(chunk.curMAlign) & MASK_16) << MSTEP_OFFSET) |
+                            ((static_cast<uint64_t>(chunk.blockWinPosM) & MASK_16) << POSM_OFFSET);
+                SetLoadDataRepeatWithStride(
+                    LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(chunk.curMAlign / GM0)));
+            }
+
+            // Innerbatch CopyOut: one Fixpipe writes all maps (dn/nd dim iterates
+            // the maps). NCHW: fpDstDnStride = hwOut * effectiveCout; NHWC:
+            // fpDstDnStride = hwOut (dstNdStride = fpDstDnStride * effectiveCout).
+            uint32_t fpDnNum = chunk.fpDnNum;
+            uint32_t fpDstDnStride = chunk.fpDstDnStride;
+            if constexpr (BlockCtx::isInnerBatch()) {
+                uint64_t hwOut = static_cast<uint64_t>(tiling.hout) * tiling.wout;
+                uint64_t effectiveCout = (tiling.strideWriteDstStride != 0) ? tiling.total_shape_cout : tiling.cout;
+                fpDnNum = blockCtx.curIb;
+                fpDstDnStride = BlockCtx::isNHWCout ? static_cast<uint32_t>(hwOut) :
+                                                      static_cast<uint32_t>(hwOut * effectiveCout);
+            }
 
             if (needLoadBias) {
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
@@ -284,16 +376,15 @@ private:
                     curN = blockCtx.actualCo - nOff;
                 uint32_t curMmadN = static_cast<uint32_t>(AlignB(curN, GN0));
                 LocalTensor<L0cT> cl0(TPosition::CO1, 0, BlockCtx::L0C_ELEMS);
-                MmadAccumulateTile(blockCtx, tiling, al1, bl1, cl0, chunk.curMAlign, curMmadN, kL0MaxIter, ctx,
-                                   l1Layout, needLoadBias, nOff, curN, l0pp);
+                MmadAccumulateTile(blockCtx, tiling, al1, bl1, cl0, chunk.curM, chunk.curMAlign, curMmadN, kL0MaxIter,
+                                   ctx, l1Layout, needLoadBias, nOff, curN, l0pp);
                 copyOut_.template DoCopyOut<OutputT, 0>(blockCtx, tiling, y, cl0, l1Layout, chunk.outOff, chunk.fpMSize,
-                                                        chunk.curMAlign, curN, chunk.fpDnNum, chunk.fpDstDnStride, nOff,
+                                                        chunk.curMAlign, curN, fpDnNum, fpDstDnStride, nOff,
                                                         groupCoutOff, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
                 if (tiling.dualOutput) {
-                    copyOut_.template DoCopyOut<Output1T, 1>(blockCtx, tiling, y1, cl0, l1Layout, chunk.outOff,
-                                                             chunk.fpMSize, chunk.curMAlign, curN, chunk.fpDnNum,
-                                                             chunk.fpDstDnStride, nOff, groupCoutOff, scale0Gm,
-                                                             scale1Gm, reluWeight0Gm, reluWeight1Gm);
+                    copyOut_.template DoCopyOut<Output1T, 1>(
+                        blockCtx, tiling, y1, cl0, l1Layout, chunk.outOff, chunk.fpMSize, chunk.curMAlign, curN,
+                        fpDnNum, fpDstDnStride, nOff, groupCoutOff, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
                 }
             }
         }
