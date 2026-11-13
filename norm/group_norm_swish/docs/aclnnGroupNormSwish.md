@@ -258,15 +258,12 @@ aclnnStatus aclnnGroupNormSwish(
       <td>传入的x、gamma、beta、yOut、meanOut、rstdOut是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>x、gamma、beta、yOut、meanOut、rstdOut数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>输入输出参数的数据类型组合不满足支持要求。gamma与beta需一致，且与x相同或为FLOAT；yOut与x一致，meanOut、rstdOut与gamma一致。</td>
-    </tr>
-    <tr>
-      <td>x、gamma、beta、yOut、meanOut、rstdOut的数据格式不是ND。</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -336,6 +333,8 @@ aclnnStatus aclnnGroupNormSwish(
 
 ## 约束说明
 
+- 数据格式
+  - 请按参数表使用ND格式。本接口不承诺对所有非ND格式入参返回错误，返回成功不代表该格式受支持。
 - 确定性计算
   - aclnnGroupNormSwish默认确定性实现。
 
