@@ -75,7 +75,8 @@ protected:
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
-    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T1);
+    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK =
+        BLOCK_SIZE / sizeof(T1) > BLOCK_SIZE / sizeof(int32_t) ? BLOCK_SIZE / sizeof(T1) : BLOCK_SIZE / sizeof(int32_t);
     constexpr static uint16_t vlArgmax_ = platform::GetVRegSize() / sizeof(int32_t);
 };
 
