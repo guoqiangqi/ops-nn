@@ -343,8 +343,8 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_52)
     // dtype 变化：atten+muls 的 fp32/bf16 超限落到 BW，而 fp16 仍走 B；
     // 无 atten 时 fp32 走 B、fp16/bf16 走 BW。因此按 dtype 给出期望 key
     // （顺序 fp32/fp16/bf16）。Ascend950（UB=253952）上 fp32 也会走 B。
-    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, {401, 5011, 5021});
-    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, {402, 5012, 5022});
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, {5001, 5011, 5021});
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, {5002, 5012, 5022});
     testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, false, {5003, 5013, 5023});
     testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, false, {5004, 5014, 5024});
 }
