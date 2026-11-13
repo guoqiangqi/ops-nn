@@ -108,10 +108,10 @@ struct UnaryRegComputePolicy {
 };
 
 template <typename T, typename Tiling, typename Operation>
-using UnaryApplyKernel = ForeachFlatRegbase::FlatUnaryKernel<T, Tiling, UnaryRegComputePolicy<T, Operation>>;
+using UnaryApplyKernel = ForeachFlatRegbase::FlatUnaryKernel<T, T, Tiling, UnaryRegComputePolicy<T, Operation>>;
 
 template <typename T, typename Tiling, typename ComputePolicy>
-using UnaryCustomComputeKernel = ForeachFlatRegbase::FlatUnaryKernel<T, Tiling, ComputePolicy>;
+using UnaryCustomComputeKernel = ForeachFlatRegbase::FlatUnaryKernel<T, T, Tiling, ComputePolicy>;
 
 // Compatibility alias for unary operators migrated before the two extension
 // points were named explicitly. New simple unary operators should prefer

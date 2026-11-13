@@ -69,23 +69,24 @@ private:
  * allocates exactly one double-buffered queue per input/output flow. ComputePolicy
  * receives LocalTensor handles only and therefore cannot add TBuf/UB allocations.
  */
-template <typename T, typename ComputePolicy>
+template <typename InT, typename OutT, typename ComputePolicy>
 class TypedUnaryMover {
 public:
-    static_assert(!ComputePolicy::kUsesExtraUb, "flat RegBase compute policies must not allocate extra UB");
-
     __aicore__ inline void Init(uint32_t tileElements, TPipe* pipe)
     {
         tileElements_ = tileElements;
-        pipe->InitBuffer(inputQueue_, BUFFER_NUM, tileElements_ * sizeof(T));
-        pipe->InitBuffer(outputQueue_, BUFFER_NUM, tileElements_ * sizeof(T));
+        pipe->InitBuffer(inputQueue_, BUFFER_NUM, tileElements_ * sizeof(InT));
+        pipe->InitBuffer(outputQueue_, BUFFER_NUM, tileElements_ * sizeof(OutT));
+        if constexpr (ComputePolicy::kUsesExtraUb) {
+            pipe->InitBuffer(extraBuf_, tileElements_ * sizeof(float));
+        }
     }
 
     __aicore__ inline void ProcessTensor(ListTensorDesc& inputDesc, ListTensorDesc& outputDesc, uint16_t tensorIdx,
                                          int64_t cursorStart, int64_t dataCount)
     {
-        inputGlobal_.SetGlobalBuffer(inputDesc.GetDataPtr<__gm__ T>(tensorIdx) + cursorStart);
-        outputGlobal_.SetGlobalBuffer(outputDesc.GetDataPtr<__gm__ T>(tensorIdx) + cursorStart);
+        inputGlobal_.SetGlobalBuffer(inputDesc.GetDataPtr<__gm__ InT>(tensorIdx) + cursorStart);
+        outputGlobal_.SetGlobalBuffer(outputDesc.GetDataPtr<__gm__ OutT>(tensorIdx) + cursorStart);
         int64_t tileOffset = 0;
         while (tileOffset < dataCount) {
             uint32_t currentCount = static_cast<uint32_t>(
@@ -100,15 +101,15 @@ public:
 private:
     __aicore__ inline void CopyIn(int64_t tileOffset, uint32_t dataCount)
     {
-        LocalTensor<T> inputLocal = inputQueue_.template AllocTensor<T>();
-        DataCopyPadExtParams<T> padParams;
+        LocalTensor<InT> inputLocal = inputQueue_.template AllocTensor<InT>();
+        DataCopyPadExtParams<InT> padParams;
         padParams.isPad = false;
         padParams.leftPadding = 0;
         padParams.rightPadding = 0;
         padParams.paddingValue = 0;
         DataCopyExtParams copyParams;
         copyParams.blockCount = 1;
-        copyParams.blockLen = dataCount * sizeof(T);
+        copyParams.blockLen = dataCount * sizeof(InT);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
         DataCopyPad(inputLocal, inputGlobal_[tileOffset], copyParams, padParams);
@@ -117,19 +118,23 @@ private:
 
     __aicore__ inline void Compute(uint32_t dataCount)
     {
-        LocalTensor<T> inputLocal = inputQueue_.template DeQue<T>();
-        LocalTensor<T> outputLocal = outputQueue_.template AllocTensor<T>();
-        ComputePolicy::Run(inputLocal, outputLocal, dataCount);
+        LocalTensor<InT> inputLocal = inputQueue_.template DeQue<InT>();
+        LocalTensor<OutT> outputLocal = outputQueue_.template AllocTensor<OutT>();
+        if constexpr (ComputePolicy::kUsesExtraUb) {
+            ComputePolicy::Run(inputLocal, outputLocal, extraBuf_.template Get<float>(), dataCount);
+        } else {
+            ComputePolicy::Run(inputLocal, outputLocal, dataCount);
+        }
         inputQueue_.FreeTensor(inputLocal);
         outputQueue_.EnQue(outputLocal);
     }
 
     __aicore__ inline void CopyOut(int64_t tileOffset, uint32_t dataCount)
     {
-        LocalTensor<T> outputLocal = outputQueue_.template DeQue<T>();
+        LocalTensor<OutT> outputLocal = outputQueue_.template DeQue<OutT>();
         DataCopyExtParams copyParams;
         copyParams.blockCount = 1;
-        copyParams.blockLen = dataCount * sizeof(T);
+        copyParams.blockLen = dataCount * sizeof(OutT);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
         DataCopyPad(outputGlobal_[tileOffset], outputLocal, copyParams);
@@ -139,8 +144,9 @@ private:
     static constexpr int32_t BUFFER_NUM = 2;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueue_;
-    GlobalTensor<T> inputGlobal_;
-    GlobalTensor<T> outputGlobal_;
+    GlobalTensor<InT> inputGlobal_;
+    GlobalTensor<OutT> outputGlobal_;
+    TBuf<QuePosition::VECCALC> extraBuf_;
     uint32_t tileElements_ = 0;
 };
 
@@ -148,7 +154,7 @@ private:
  * Reusable Flow<1> kernel facade. The Host template may be shared by Flow<M>;
  * this facade deliberately specializes only the unary transport implemented here.
  */
-template <typename T, typename Tiling, typename ComputePolicy>
+template <typename InT, typename OutT, typename Tiling, typename ComputePolicy>
 class FlatUnaryKernel {
 public:
     __aicore__ inline void Init(const Tiling* tilingData, TPipe* pipe)
@@ -161,7 +167,7 @@ public:
 
 private:
     TensorListUnaryDispatcher<Tiling> dispatcher_;
-    TypedUnaryMover<T, ComputePolicy> mover_;
+    TypedUnaryMover<InT, OutT, ComputePolicy> mover_;
 };
 } // namespace ForeachFlatRegbase
 

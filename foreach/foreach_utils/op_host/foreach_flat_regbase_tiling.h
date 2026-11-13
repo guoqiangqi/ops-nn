@@ -163,7 +163,7 @@ ge::graphStatus Build(gert::TilingContext* context)
 
     uint64_t bytesPerElement = static_cast<uint64_t>(BUFFER_DEPTH) *
                                (static_cast<uint64_t>(INPUT_FLOW_COUNT) * storageBytes + outputStorageBytes);
-    if (storageBytes == sizeof(uint16_t)) {
+    if constexpr (EXTRA_FLOAT_BUFFER_COUNT > 0U) {
         bytesPerElement += static_cast<uint64_t>(EXTRA_FLOAT_BUFFER_COUNT) * sizeof(float);
     }
     uint64_t rawTileElements = ubSize / bytesPerElement;
