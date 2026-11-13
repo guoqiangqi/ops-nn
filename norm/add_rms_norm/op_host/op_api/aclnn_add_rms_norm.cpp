@@ -154,6 +154,14 @@ static bool CheckGammaAndRstdShape(AddRmsNormInputTensor& inputTensor, AddRmsNor
         return true;
     }
 
+    if (mode == AddRmsNormACLNN::PRE_RMS_NORM_MODE) {
+        op::Shape expectedGammaShape;
+        expectedGammaShape.AppendDim(1);
+        expectedGammaShape.AppendDim(xShape.GetDim(xDimNum - 1));
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.gamma, expectedGammaShape, return false);
+        return true;
+    }
+
     return true;
 }
 
@@ -186,9 +194,7 @@ static bool CheckShapeDim(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTe
     if (mode == AddRmsNormACLNN::POST_RMS_NORM_MODE) {
         OP_CHECK_MAX_DIM(inputTensor.gamma, DIM_TWO, return false);
     }
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        CHECK_RET(CheckGammaAndRstdShape(inputTensor, outputTensor, mode), false);
-    }
+    CHECK_RET(CheckGammaAndRstdShape(inputTensor, outputTensor, mode), false);
     return true;
 }
 
