@@ -299,7 +299,7 @@ aclnnStatus aclnnThnnFusedGruCellBackward(
 
 ## torch（aten 层）约束与 CUDA 实现对标
 
-经 torch 侧调用（`nn.GRUCell` → `aten::gru_cell` → `aten::_thnn_fused_gru_cell` / `aten::_thnn_fused_gru_cell_backward`，由 op-plugin 注册 NPU 实现）时的入参约束按 CUDA 参考实现对齐，异常矩阵已逐用例真机对拍（GPU torch 2.14.1 CUDA 实现为基准，38 用例）：
+经 torch 侧调用（`nn.GRUCell` → `aten::gru_cell` → `aten::_thnn_fused_gru_cell` / `aten::_thnn_fused_gru_cell_backward`，由 op-plugin 注册 NPU 实现）时的入参约束按 CUDA 参考实现对齐，异常矩阵已逐用例真机对拍（GPU torch 2.14.1 CUDA 实现为基准，41 用例）：
 
 | 约束项 | CUDA 行为（实测基准） | NPU 对齐 |
 |---|---|---|
