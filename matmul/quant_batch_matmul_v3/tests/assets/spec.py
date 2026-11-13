@@ -867,7 +867,8 @@ def _kernel_qbmm(
 # ============================================================================
 
 
-def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale, **kwargs):
+def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale,
+                           y_scale=None, **kwargs):
     """ACLNN 模式的 customize_inputs 核心逻辑（in-place 修改）。
 
     与 kernel 模式的 customize_inputs 逻辑一致：
@@ -887,17 +888,19 @@ def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale, **kwargs
             _util.write_back(tensor, cleaned)
 
     # 2. UINT64 scale 合理化重新生成（in-place write_back）
-    if scale is not None:
-        if isinstance(scale, np.ndarray):
-            scale_dt = _util.dtype_to_str(scale.dtype)
+    for tensor in [scale, y_scale]:
+        if tensor is None:
+            continue
+        if isinstance(tensor, np.ndarray):
+            scale_dt = _util.dtype_to_str(tensor.dtype)
         else:
-            scale_dt = str(scale.dtype).replace("torch.", "")
+            scale_dt = str(tensor.dtype).replace("torch.", "")
         if scale_dt in ("uint64", "int64"):
-            scale_shape = tuple(scale.shape)
+            scale_shape = tuple(tensor.shape)
             new_scale = _util.generate_u64_scale(scale_shape)
             if scale_dt == "int64":
                 new_scale = new_scale.astype(np.int64)
-            _util.write_back(scale, new_scale)
+            _util.write_back(tensor, new_scale)
 
 
 # ============================================================================
@@ -1413,6 +1416,17 @@ class TorchNpuQuantMatmulTestSpec:
             x1, x2, scale, offset, pertoken_scale, bias
         )
 
+        if x1_dtype == 290:
+            x1_np = np.ascontiguousarray(x1_np).view(_util.np_hif8)
+        if x2_dtype == 290:
+            x2_np = np.ascontiguousarray(x2_np).view(_util.np_hif8)
+        if (
+            _util.dtype_to_str(x1_np.dtype) == "int32"
+            and _util.dtype_to_str(x2_np.dtype) == "int32"
+        ):
+            x1_np = _util.unpack_int32_to_int4(x1_np, -1)
+            x2_np = _util.unpack_int32_to_int4(x2_np, -1)
+
         # fp4 uint8 载体解码（x1_dtype/x2_dtype=296），逻辑 M/N 从 scale 获取。
         # pertoken 约定 (M,G,2)：M 在 -3；scale 约定 (G,N,2)：N 在 -2（低维约定取不到时为 None）
         if pertoken_np is None or pertoken_np.ndim < 2:
@@ -1438,6 +1452,23 @@ class TorchNpuQuantMatmulTestSpec:
             )
             x2_np = _decode_fp4_carrier(
                 x2_np, x2_dtype, b_axis, n_expect if b_axis == -1 else logical_k
+            )
+
+        if y_scale is not None:
+            (y_scale_np,) = _util.to_numpy(y_scale)
+            return _load_v4_aclnn_module()._v4_compute(
+                x1_np,
+                x2_np,
+                bias_np,
+                None,
+                scale_np,
+                y_scale_np,
+                None,
+                False,
+                False,
+                group_size,
+                out_dtype,
+                **kwargs,
             )
 
         deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
@@ -1498,13 +1529,35 @@ class TorchNpuQuantMatmulTestSpec:
         无需改写 storage，golden 直接消费 view 值即可。
         """
         _customize_inputs_impl(
-            x1, x2, scale, offset, bias, pertoken_scale, **kwargs
+            x1, x2, scale, offset, bias, pertoken_scale, y_scale=y_scale, **kwargs
         )
 
 
 # ============================================================================
 # V5 entry (delegates to the v4 golden; loaded lazily to break the v3<->v4 import cycle)
 # ============================================================================
+
+_V4_ACLNN_MODULE = None
+
+
+def _load_v4_aclnn_module():
+    global _V4_ACLNN_MODULE
+    if _V4_ACLNN_MODULE is None:
+        import importlib.util
+
+        path = os.path.normpath(
+            os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "../../../quant_batch_matmul_v4/tests/assets/qbmmv4_aclnn_golden.py",
+            )
+        )
+        spec = importlib.util.spec_from_file_location(
+            "qbmmv4_aclnn_golden_for_v3_e2e", path
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _V4_ACLNN_MODULE = module
+    return _V4_ACLNN_MODULE
 
 
 class AclnnQuantMatmulV5TestSpec:
