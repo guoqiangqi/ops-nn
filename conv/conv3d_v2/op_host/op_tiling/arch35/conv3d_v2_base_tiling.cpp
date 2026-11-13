@@ -358,11 +358,6 @@ ge::graphStatus Conv3dBaseTilingV2::GetWorkspaceSize()
     // 系统 workspace 大小从接口获取（等价于 MIN_WORKSPACE_SIZE，GetUserWorkspace 会在 kernel 侧偏移掉这块）
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     workspaces[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
-    // 5HD 中间 weight 缓冲：AIV 将 NCDHW 转成 5HD（NDC1HWC0）写入 user workspace，AIC 通过 Nd2Nz
-    // 从该区域搬运到 L1。布局按补齐通道数 c1Total=CeilDiv(CIN,k0) 计（尾 c1 的补零通道也会落盘），
-    // 故元素数 = COUT * AlignB(CIN, k0) * KD * KH * KW（k0 与 kernel 侧 C0_SIZE/dtypeSize 一致）。
-    // 判定与 conv2d_v2 同款（tilingKeyPara_.weightUbTrans 已在 DoOpTiling/DoLibApiTiling 定稿，
-    // 框架序：tiling → GetWorkspaceSize → PostTiling；OPEN 已隐含 NCDHW weight，soc 冗余防御保留）
     if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
         tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
         const gert::StorageShape* weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
@@ -399,10 +394,6 @@ ge::graphStatus Conv3dBaseTilingV2::PostTiling()
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(sizeof(tilingData_));
-    // Weight 5HD 模式（960）：满核启动（与 conv2d_v2 的 ASWT-9201 同款）——AIV 满核均分 cout 转换、
-    // mode-0 全核 barrier 需要全部 AIV 参与；blockIdx ≥ numBlocks 的空核 AIC 无任务自然空转
-    //（kernel 侧 5HD 对空核不发 READY、不等 RECEIPT，见 conv3d_v2_weight_5hd_impl.h）。
-    // 判 5HD 用 tilingKeyPara_.weightUbTrans（SetTilingKey 已定稿，含 soc：非 9201/9202 源头恒 CLOSE）
     if (tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
         context_->SetBlockDim(opInfo_->aicoreNum);
     } else if (flagInfo_.mSplitModeFlag) {

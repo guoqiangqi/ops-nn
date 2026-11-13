@@ -153,7 +153,6 @@ uint64_t Conv3dV2BaseTilingKey::GetOutputOrderVal()
 
 uint64_t Conv3dV2BaseTilingKey::GetWeightUbTransVal()
 {
-    // bUbKStep/bUbNStep 仅在 weight 5HD 模式下非 0（由 host SetUbTiling 写入真实 UB 切分尺寸）
     if (tilingData_.bUbNStep > 0 && tilingData_.bUbKStep > 0) {
         return WEIGHT_UB_TRANS_OPEN;
     }

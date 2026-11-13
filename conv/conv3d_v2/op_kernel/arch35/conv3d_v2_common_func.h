@@ -115,7 +115,6 @@ struct Init {
             InitSubApiParams<Intf>(self);
 
             if constexpr (Intf::weight5HDFlag) {
-                // AIC 侧：算一次 R 存 ctx.weight5hdChunkNum（供 BL1ReadDone 回执门控）
                 self->ctx.weight5HDProcessTools.Weight5HDInitKValue(self);
             }
 

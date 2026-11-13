@@ -86,9 +86,6 @@ struct Conv3dIntf {
     constexpr static bool c04Flag = false;
     constexpr static bool c04NDFlag = false;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    // Weight 5HD 数据通路（NCDHW weight，M/HW 模式均可，host 侧 IsWeight5HDMode3D 条件保证），与 conv2d_v2 对齐：
-    // 9201/9202 上 weightUbTrans 恒 false（不复用 950 vgather 骨架），WeightUbTrans=OPEN 的模板即 5HD
-    // 模式（AIV 转 5HD 到 GM workspace，AIC Nd2Nz 到 L1）；SEL 侧 OPEN 仅存在于 NCDHW weight 组合
     constexpr static bool weightUbTrans = false;
     constexpr static bool weight5HDFlag = ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) &&
                                           formatWeight == ConvFormat::NCDHW;

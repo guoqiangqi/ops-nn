@@ -24,9 +24,6 @@
 #include "conv/conv3d_v2/op_kernel/conv3d_v2_tiling_data.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_api_strategy.h"
 namespace conv_tiling {
-// Weight 5HD 模式判定（960，NCDHW weight/output，实现见 conv3d_v2_api_tiling.cpp）：
-// AIV 把 NCDHW 转成 5HD 写 GM workspace，AIC 再 Nd2Nz 读回 L1。api/repo tiling 复用同一判定。
-// UB 切分搜索（判定命中后调用）同文件实现，写入 bUbKStep/bUbNStep。
 bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat, ConvFormat outputFormat,
                        ConvDtype weightDtype, uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo,
                        uint64_t ubSize);

@@ -46,8 +46,6 @@ class Conv3dV2Base {
 public:
     __aicore__ inline Conv3dV2Base() {}
 
-    // workspace 置于末位并给默认值：非 5HD 调用方（conv3dv2_template/quant_conv3d 等）保持原调用形态不变，
-    // 仅 5HD 路径（960，WeightUbTrans=OPEN）需要显式传 user workspace（公共 InitBufferCommon 设置 5HD 区域基址）。
     __aicore__ inline void RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                              const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& convTilingData,
                                              const ExtendParams* extendParams = nullptr, GM_ADDR workspace = nullptr);
@@ -73,15 +71,11 @@ public:
     using SCALE_T = typename SCALE_TYPE::T;
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    // 与 conv2d_v2 对齐：公共 InitBufferCommon 按 IS_WEIGHT_5HD 设置 base 的
-    // weight5HDGm（user workspace 5HD 区域基址，经 SetWeight5HD 桥接）并将 filterGm
-    // 覆盖为原始 weight 基址（经 SetWeight 桥接到 ctx.bgm，作 AIV 转换源）
     constexpr static bool IS_WEIGHT_5HD = CONV_CFG::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) &&
-                                          !IsSameType<WEIGHT_T, fp8_e4m3fn_t>::value;  // fp8 不走 5HD
+                                          !IsSameType<WEIGHT_T, fp8_e4m3fn_t>::value;
 #else
     constexpr static bool IS_WEIGHT_5HD = false;
 #endif
-    // 公共 CalcStartAddrMMode/HWode 的 weight5HDStartAddr 公式引用 convOps->k0（与 Conv2dBase 对齐）
     constexpr static uint8_t k0 = SINGLE_BLOCK_SIZE / sizeof(WEIGHT_T);
 
     // Conv3D API
@@ -93,7 +87,8 @@ public:
     // Input and output tensor declare
     GlobalTensor<FMAP_T> fmapGm;
     GlobalTensor<WEIGHT_T> filterGm;
-    GlobalTensor<WEIGHT_T> weight5HDGm; // 5HD：workspace 转换结果区域（本块偏移，经 SetWeight5HD 桥接到 Intf ctx）
+    GlobalTensor<WEIGHT_T> weight5HDGm;
+
     GlobalTensor<OUTPUT_T> outputGm;
     GlobalTensor<BIAS_T> biasGm;
     GlobalTensor<SCALE_T> scaleGm;
@@ -139,14 +134,6 @@ Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CF
     GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& convTilingData,
     const ExtendParams* extendParams, GM_ADDR workspace)
 {
-    // Weight 5HD（WeightUbTrans=OPEN）满核启动下 tiles < blockDim 的 block 为空 AIC：无任何计算
-    // 任务，但主线 Init/迭代骨架在空核上的队列簿记存在缺陷（errcode 271：空核 × bias × 每块内层
-    // d 迭代≥3，conv3dv2_w5hd_{bf16,fp16,hif8}_k222_bias 与 hif8_c65 实测；hif8 quant-class Intf
-    // 在 4352 变体同样触发）。空核 AIC 整体跳过 conv 体——baseConv3d 不构造，无未初始化队列的
-    // 析构问题；AIV 半边不受影响（5HD 转换/barrier 按 AIV 自身判定，空块 AIV 本就跳过 mode-2）。
-    // 非 5HD 变体 constexpr 剔除、字节不变；非 5HD 恒有 blockDim==tiles，gate 逻辑上亦不触发。
-    // numBlocks 与 conv3d_v2_weight_5hd_impl.h 空核门控同公式（hoDim 口径）；==0 时不开 gate
-    //（5HD 不与 mSplit 共存的既有假设，退化现状而非全跳）。
     if constexpr (IS_WEIGHT_5HD) {
         if ASCEND_IS_AIC {
             const uint64_t numBlocks = static_cast<uint64_t>(convTilingData.batchDim) * convTilingData.doDim *
@@ -270,8 +257,6 @@ __aicore__ inline void Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TY
     }
     convCommon.InitBufferCommon(x, filter, bias, y, extendParams, workspace);
 
-    // Weight 5HD 模式：GM 基址（workspace 5HD 区域含本块 n 窗口偏移 + 原始 filter）已由公共
-    // InitBufferCommon 按 IS_WEIGHT_5HD 设置到 base 的 weight5HDGm/filterGm，无需额外传参。
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
