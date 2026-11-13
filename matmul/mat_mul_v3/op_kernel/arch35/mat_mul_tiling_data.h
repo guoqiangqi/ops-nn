@@ -237,7 +237,9 @@ struct MatMulToVectorBasicTilingData {
 
 // FMA专用tilingdata: 前7字段与MatMulToVectorBasicTilingData布局一致, 追加计算体模板参数;
 // MR/NS由host的tiling策略产出下发(kernel按其分发到编译期模板实例, 多n-tile的尾tile由kernel按tailN裁剪NS):
-// baseN=64 -> (MR=8, NS=1); baseN=128/192/256 -> MR=4, NS=baseN/64
+// baseN=64 -> (MR=8, NS=1); baseN=128/192/256 -> MR=4, NS=baseN/64;
+// 尾波均摊: 满波tile[0, mTileFull)行数=baseM(buffer尺寸, UB按其分配), 其后尾波tile行数=baseMTail(末tile为余量),
+// 由host计算baseMTail=ceil(剩余行数/核数)填满尾波所有核; mTileFull=0且baseMTail=baseM时退化为uniform切分
 #pragma pack(push, 8)
 struct MatMulFmaTilingData {
     uint32_t usedCoreNum = 1;
@@ -249,5 +251,7 @@ struct MatMulFmaTilingData {
     uint32_t baseK = 0;
     uint32_t mr = 4;
     uint32_t ns = 1;
+    uint32_t mTileFull = 0;
+    uint32_t baseMTail = 0;
 };
 #pragma pack(pop)

@@ -57,10 +57,10 @@ __aicore__ inline void MatMulFmaMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR b
     // 定义Kernel类型
     using MatmulKernel = Kernel::KernelMatmulFmaMul<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    Params params = {{tilingData.m, tilingData.n, tilingData.k, batch}, // shape
-                     {aGM, bGM, yGM, biasGM},                           // gm addr
-                     {},                                                // epilogue and fusion args
-                     {&tilingData}};
+    Params params = {{tilingData.m, tilingData.n, tilingData.k, batch},          // shape
+                     {aGM, bGM, yGM, biasGM},                                    // gm addr
+                     {},                                                         // epilogue and fusion args
+                     {&tilingData, tilingData.mTileFull, tilingData.baseMTail}}; // schParams(含尾波均摊)
 
     MatmulKernel mm;
     mm(params);
