@@ -555,7 +555,7 @@ protected:
 
 private:
     // matmul_tiling::DataType::DT_HIFLOAT4 仅新版 CANN 提供。旧版 CANN 的枚举中没有该成员，
-    // 直接引用会编译失败；这里用编译期探测决定是否注册该映射（旧版跳过，新版正常注册）。
+    // 直接引用CI会编译失败；这里用编译期探测决定是否注册该映射（旧版跳过，新版正常注册）。
     template <typename T, typename = void>
     struct Hif4DtypeProvider {
         static void Add(std::map<ge::DataType, matmul_tiling::DataType>&) {}
