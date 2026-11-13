@@ -16,7 +16,6 @@
 #include <cmath>
 #include <cfloat>
 #include <cstdint>
-#include <limits>
 #include <sstream>
 #include <algorithm>
 #include <numeric>
@@ -120,6 +119,9 @@ static constexpr int32_t B_BF16_ATTEN_MULS_NOT_ALIGEND = 5121;
 static constexpr int32_t B_BF16_ATTEN_NOT_ALIGEND = 5122;
 static constexpr int32_t B_BF16_MULS_NOT_ALIGEND = 5123;
 static constexpr int32_t B_BF16_NULL_NOT_ALIGEND = 5124;
+static constexpr int32_t ONES2_FLOAT = 100;
+static constexpr int32_t ONES2_FLOAT16 = 110;
+static constexpr int32_t ONES2_BF16 = 120;
 
 static constexpr int32_t DOUBLE_NUM = 2;
 
@@ -221,22 +223,11 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetPlatformInfo()
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     aicoreParams_.ubSize = ubSizePlatForm;
-    // 平台信息异常时 aivNum/ubSize 可能为 0；后续多处按 aivNum 取模/除法、
-    // 按 ubSize 做容量核算，必须先拦截并给出可定位的诊断。
-    if (aivNum == 0) {
-        OP_LOGE(context_, "Do tiling failed, platform vector core num is 0, platform info is invalid.");
-        return ge::GRAPH_FAILED;
-    }
-    if (aicoreParams_.ubSize == 0) {
-        OP_LOGE(context_, "Do tiling failed, platform UB size is 0, platform info is invalid.");
-        return ge::GRAPH_FAILED;
-    }
     socVersion = ascendcPlatform.GetSocVersion();
     if ((!isAligned) && (socVersion == platform_ascendc::SocVersion::ASCEND310P)) {
         OP_LOGE(context_, "Do tiling failed, s2 is not aligned.");
         return ge::GRAPH_FAILED;
     }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -431,66 +422,14 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetTensorDims()
     auto xDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     dataType = xDesc->GetDataType();
-    // 先做 dtype 白名单，再派生 dtypeSize/alignNum：DT_INT4/DT_UNDEFINED 等
-    // 尺寸编码会让 alignNum 为 0，若先做 (s2_+alignNum-1)/alignNum 会整数除零。
-    if (dataType != ge::DT_FLOAT16 && dataType != ge::DT_BF16 && dataType != ge::DT_FLOAT) {
-        OP_LOGE(context_, "Do tiling failed, x dtype not support, x dtype is %d.", static_cast<int32_t>(dataType));
-        return ge::GRAPH_FAILED;
-    }
-    const int32_t elementSize = static_cast<int32_t>(ge::GetSizeByDataType(dataType));
-    if (elementSize <= 0) {
-        OP_LOGE(context_, "Do tiling failed, x dtype size is invalid, x dtype is %d.", static_cast<int32_t>(dataType));
-        return ge::GRAPH_FAILED;
-    }
-    dtypeSize = static_cast<uint32_t>(elementSize);
-    alignNum = BYTE_BLOCK / elementSize;
-    if (alignNum <= 0) {
-        OP_LOGE(context_, "Do tiling failed, alignNum is invalid, elementSize is %d.", elementSize);
-        return ge::GRAPH_FAILED;
-    }
+    dtypeSize = static_cast<uint32_t>(ge::GetSizeByDataType(dataType));
+    alignNum = BYTE_BLOCK / dtypeSize;
     s2AlignedSize = (static_cast<uint32_t>(s2_) + static_cast<uint32_t>(alignNum) - 1) /
                     static_cast<uint32_t>(alignNum) * static_cast<uint32_t>(alignNum);
     if (s2AlignedSize == s2_) {
         isAligned = true;
     }
-    // tilingData 中所有形状派生量均为 uint32；任一中间量越界都必须拒绝，
-    // 否则 kernel 的偏移/对齐尺寸会静默回绕。
-    const uint64_t wns1s2_64 = static_cast<uint64_t>(w_) * n_ * s1_ * s2_;
-    const uint64_t wns1_64 = static_cast<uint64_t>(w_) * n_ * s1_;
-    const uint64_t ws1s2_64 = static_cast<uint64_t>(w_) * s1_ * s2_;
-    const uint64_t ns1s2_64 = static_cast<uint64_t>(n_) * s1_ * s2_;
-    const uint64_t ws1_64 = static_cast<uint64_t>(w_) * s1_;
-    const uint64_t ns1_64 = static_cast<uint64_t>(n_) * s1_;
-    const uint64_t s1s2_64 = static_cast<uint64_t>(s1_) * s2_;
-    const uint64_t wns1s2Aligned_64 = static_cast<uint64_t>(w_) * n_ * s1_ * s2AlignedSize;
-    const uint64_t s1s2Aligned_64 = static_cast<uint64_t>(s1_) * s2AlignedSize;
-    const uint64_t ns1s2Aligned_64 = static_cast<uint64_t>(n_) * s1_ * s2AlignedSize;
-    const uint64_t s2DtypeSize_64 = static_cast<uint64_t>(s2_) * dtypeSize;
-    const uint64_t maxUint32 = static_cast<uint64_t>(UINT32_MAX);
-    if (wns1s2_64 > maxUint32 || wns1_64 > maxUint32 || ws1s2_64 > maxUint32 || ns1s2_64 > maxUint32 ||
-        ws1_64 > maxUint32 || ns1_64 > maxUint32 || s1s2_64 > maxUint32 || wns1s2Aligned_64 > maxUint32 ||
-        s1s2Aligned_64 > maxUint32 || ns1s2Aligned_64 > maxUint32 || s2DtypeSize_64 > maxUint32) {
-        OP_LOGE(context_,
-                "Do tiling failed, shape products exceed uint32 limit: b[%ld] w[%ld] n[%ld] s1[%ld] s2[%ld] "
-                "s2Aligned[%u], total elements[%llu].",
-                static_cast<long>(b_), static_cast<long>(w_), static_cast<long>(n_), static_cast<long>(s1_),
-                static_cast<long>(s2_), s2AlignedSize, static_cast<unsigned long long>(wns1s2_64));
-        return ge::GRAPH_FAILED;
-    }
-    wns1s2 = static_cast<uint32_t>(wns1s2_64);
-    // 非对齐路径使用 DataCopyPad，DataCopyParams 的 blockCount/blockLen 为
-    // uint16_t：s2 字节数、mask/bias 行数在此处提前拦截，避免静默截断。
-    if (!isAligned) {
-        const uint16_t maxCopyValue = std::numeric_limits<uint16_t>::max();
-        if (s2DtypeSize_64 > maxCopyValue || ws1_64 > maxCopyValue || ns1_64 > maxCopyValue) {
-            OP_LOGE(context_,
-                    "Do tiling failed, non-aligned DataCopyPad params exceed uint16 limit: s2DtypeSize[%llu] "
-                    "ws1[%llu] ns1[%llu].",
-                    static_cast<unsigned long long>(s2DtypeSize_64), static_cast<unsigned long long>(ws1_64),
-                    static_cast<unsigned long long>(ns1_64));
-            return ge::GRAPH_FAILED;
-        }
-    }
+    wns1s2 = static_cast<uint32_t>(w_ * n_ * s1_ * s2_);
     auto attenMaskTensor = context_->GetOptionalInputTensor(1);
     existAtten = false;
     if (attenMaskTensor != nullptr) {
@@ -502,7 +441,7 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetTensorDims()
             return ge::GRAPH_FAILED;
         }
         if (x_shape->GetStorageShape().GetDimNum() == 4) { // 4 is for 4 dim
-            if (att_w_ == 0 || (b_ % att_w_) != 0) {
+            if ((b_ / att_w_) == 0) {
                 OP_LOGE(context_,
                         "Do tiling failed,  x shape %s and attenMask shape %s is not compatible, please check it.",
                         Ops::Base::ToString(x_shape->GetStorageShape()).c_str(),
@@ -1670,39 +1609,94 @@ void MaskedSoftmaxWithRelPosBiasBWNS1Tiling::SetDate()
     tilingData.SetDataPtr(context_->GetRawTilingData()->GetData());
 }
 
+class MaskedSoftmaxWithRelPosBiasONES2Tiling : public MaskedSoftmaxWithRelPosBiasBaseTiling {
+public:
+    explicit MaskedSoftmaxWithRelPosBiasONES2Tiling(gert::TilingContext* context)
+        : MaskedSoftmaxWithRelPosBiasBaseTiling(context)
+    {}
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus PostTiling() override;
+
+    void SetDate();
+};
+
+// 需要根据切分规则判断Ub能否用满
+bool MaskedSoftmaxWithRelPosBiasONES2Tiling::IsCapable()
+{
+    if (s2_ == 1) {
+        OP_LOGD(context_, "Do tiling ONES2 success, S2 is %u, dtypeSize is %u.", s2_, dtypeSize);
+        return true;
+    } else {
+        OP_LOGD(context_, "Do tiling ONES2 failed, S2 is %u, dtypeSize is %u.", s2_, dtypeSize);
+        return false;
+    }
+}
+
+ge::graphStatus MaskedSoftmaxWithRelPosBiasONES2Tiling::DoOpTiling()
+{
+    int64_t totalSize = static_cast<int64_t>(b_) * w_ * n_ * s1_;
+    int64_t singleCoreSize = totalSize / aivNum;
+    int64_t tailSize = totalSize - singleCoreSize * aivNum;
+    int64_t tailStartCoreIdx = aivNum;
+    if (tailSize != 0) {
+        tailStartCoreIdx = tailSize;
+        singleCoreSize += 1;
+    }
+
+    tilingData.set_tailStartCoreIdx(tailStartCoreIdx);
+    tilingData.set_singleCoreSize(singleCoreSize);
+
+    uint32_t stackNum = aicoreParams_.ubSize / dtypeSize;
+    stackNum = std::min(
+        {stackNum, static_cast<uint32_t>(singleCoreSize), 65535 / dtypeSize}); // 65535 is for datacopypad limit
+    tilingData.set_stackNum(stackNum);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t MaskedSoftmaxWithRelPosBiasONES2Tiling::GetTilingKey() const
+{
+    if (dataType == ge::DT_FLOAT) {
+        return ONES2_FLOAT;
+    }
+
+    if (dataType == ge::DT_FLOAT16) {
+        return ONES2_FLOAT16;
+    }
+
+    if (dataType == ge::DT_BF16) {
+        return ONES2_BF16;
+    }
+    return 0;
+}
+
+ge::graphStatus MaskedSoftmaxWithRelPosBiasONES2Tiling::PostTiling()
+{
+    tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize()); // already check capcity in CheckContext
+    context_->SetBlockDim(std::min(aivNum, static_cast<uint32_t>(static_cast<uint64_t>(b_) * w_ * n_ * s1_)));
+    return ge::GRAPH_SUCCESS;
+}
+
+void MaskedSoftmaxWithRelPosBiasONES2Tiling::SetDate()
+{
+    tilingData.SetDataPtr(context_->GetRawTilingData()->GetData());
+}
+
 REGISTER_TILING_TEMPLATE("MaskedSoftmaxWithRelPosBias", MaskedSoftmaxWithRelPosBiasBTiling, 100);
 REGISTER_TILING_TEMPLATE("MaskedSoftmaxWithRelPosBias", MaskedSoftmaxWithRelPosBiasBWTiling, 101);
 REGISTER_TILING_TEMPLATE("MaskedSoftmaxWithRelPosBias", MaskedSoftmaxWithRelPosBiasS1BiasTiling, 103);
 REGISTER_TILING_TEMPLATE("MaskedSoftmaxWithRelPosBias", MaskedSoftmaxWithRelPosBiasBWNTiling, 102);
 REGISTER_TILING_TEMPLATE("MaskedSoftmaxWithRelPosBias", MaskedSoftmaxWithRelPosBiasBWNS1Tiling, 104);
 
-// arch35（DAV_3510，覆盖 Ascend950/350）使用独立的 tiling 注册表；旧架构继续
-// 使用上面的默认注册表。两套注册各自完整，入口按实际 NpuArch 选择。
-static const int32_t MASKED_SOFTMAX_ARCH35 = static_cast<int32_t>(NpuArch::DAV_3510);
-REGISTER_TILING_TEMPLATE_WITH_ARCH(MaskedSoftmaxWithRelPosBias, MaskedSoftmaxWithRelPosBiasBTiling,
-                                   MASKED_SOFTMAX_ARCH35, 100);
-REGISTER_TILING_TEMPLATE_WITH_ARCH(MaskedSoftmaxWithRelPosBias, MaskedSoftmaxWithRelPosBiasBWTiling,
-                                   MASKED_SOFTMAX_ARCH35, 101);
-REGISTER_TILING_TEMPLATE_WITH_ARCH(MaskedSoftmaxWithRelPosBias, MaskedSoftmaxWithRelPosBiasS1BiasTiling,
-                                   MASKED_SOFTMAX_ARCH35, 103);
-REGISTER_TILING_TEMPLATE_WITH_ARCH(MaskedSoftmaxWithRelPosBias, MaskedSoftmaxWithRelPosBiasBWNTiling,
-                                   MASKED_SOFTMAX_ARCH35, 102);
-REGISTER_TILING_TEMPLATE_WITH_ARCH(MaskedSoftmaxWithRelPosBias, MaskedSoftmaxWithRelPosBiasBWNS1Tiling,
-                                   MASKED_SOFTMAX_ARCH35, 104);
-
 static ge::graphStatus TilingMaskedSoftmaxWithRelPosBias(gert::TilingContext* context)
 {
-    // arch35 走独立注册表；arch 已注册但 tiling 失败时直接返回失败，不回退旧表，
-    // 避免静默使用错误分支。其他架构保持原有默认注册表行为。
-    int32_t arch = static_cast<int32_t>(NpuArch::DAV_RESV);
-    auto platformInfoPtr = context->GetPlatformInfo();
-    if (platformInfoPtr != nullptr) {
-        arch = static_cast<int32_t>(platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch());
-    }
-    if (arch == MASKED_SOFTMAX_ARCH35) {
-        return Ops::NN::Optiling::TilingRegistryArch::GetInstance().DoTilingImpl(context);
-    }
-    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+    auto resultCode = Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+    return resultCode;
 }
 
 static ge::graphStatus TilingPrepareForMaskedSoftmaxWithRelPosBias(gert::TilingParseContext* context)

@@ -20,6 +20,31 @@
 
 namespace MaskedSoftmaxWithRelPosBias {
 
+__aicore__ inline uint32_t SoftMaxMMinRows(uint32_t alignedK)
+{
+    // SoftMax ND fast path: factorRow = 64 / srcK，srcK 取 8/16/32/64。
+    switch (alignedK) {
+        case 8:
+            return 8;
+        case 16:
+            return 4;
+        case 32:
+            return 2;
+        case 64:
+            return 1;
+        default:
+            return 1;
+    }
+}
+
+__aicore__ inline uint32_t RoundUpRows(uint32_t rows, uint32_t align)
+{
+    if (align <= 1) {
+        return rows;
+    }
+    return ((rows + align - 1) / align) * align;
+}
+
 using namespace AscendC;
 template <typename T, bool existMuls, bool isAligend>
 class MaskedSoftmaxWithRelPosBiasBS1Bias {
@@ -45,6 +70,10 @@ public:
         s2Aligned = tilingData->s2Aligned;
         s2DtypeSize = tilingData->s2DtypeSize;
         stackNum = tilingData->stackNum;
+        // arch35 的 SoftMax ND fast path 按 64/srcK 行整组装载；M 小于该粒度时
+        // 会读入相邻 UB。把每次调用的 M 对齐到该粒度（补行、只写回真实行）。
+        alignM = SoftMaxMMinRows(s2Aligned);
+        padStackNum = (stackNum == 0) ? alignM : RoundUpRows(stackNum, alignM);
         // 全局 GM 偏移可能超过 2^32 元素：用 64 位计算，避免回绕
         int64_t xOffset = static_cast<int64_t>(s1StartOffset) * static_cast<int64_t>(s2_);
         // 因为每个核上处理的batchSize不一样，所以不能放到host侧计算
@@ -70,16 +99,19 @@ public:
         if (batchSize == 0) {
             return;
         }
-        uint32_t elementNum = tilingData->xCopyEleNum;
-        SoftMaxShapeInfo softmaxShapeInfo{stackNum, s2Aligned, stackNum, s2_};
+        uint32_t realEleNum = tilingData->xCopyEleNum;
         LocalTensor<uint8_t> softmaxSharedTmpBuffer = softmaxBuffer.Get<uint8_t>();
         int64_t offset = 0;
         uint32_t loopNum = tilingData->loopNum;
-        for (uint32_t loopCount = 0; loopCount < loopNum; loopCount++) {
-            CopyIn(offset, stackNum, elementNum);
-            Compute(softmaxSharedTmpBuffer, softmaxShapeInfo, tilingData->softmaxTilingData, elementNum);
-            CopyOut(offset, stackNum, elementNum);
-            offset += stackNum;
+        if (stackNum != 0) {
+            const uint32_t padEleNum = padStackNum * s2Aligned;
+            SoftMaxShapeInfo padShapeInfo{padStackNum, s2Aligned, padStackNum, s2_};
+            for (uint32_t loopCount = 0; loopCount < loopNum; loopCount++) {
+                CopyIn(offset, stackNum, realEleNum, padStackNum);
+                Compute(softmaxSharedTmpBuffer, padShapeInfo, tilingData->softmaxTilingData, padEleNum);
+                CopyOut(offset, stackNum, realEleNum);
+                offset += stackNum;
+            }
         }
 
         uint32_t tailNum = batchSize - stackNum * loopNum;
@@ -87,20 +119,22 @@ public:
         if (tailNum != 0) {
             if (stackNum != 0) {
                 offset = stackNum * loopNum;
-                elementNum = tailNum * s2Aligned;
-                CopyIn(offset, tailNum, elementNum);
-                softmaxShapeInfo.srcM = tailNum;
-                softmaxShapeInfo.oriSrcM = tailNum;
-                Compute(softmaxSharedTmpBuffer, softmaxShapeInfo, tilingData->tailSoftmaxTilingData, elementNum);
-                CopyOut(offset, tailNum, elementNum);
+                // 尾核 batchSize 为 singleCoreSize-1，与 host 的 loopTailNum 可能不同；
+                // 统一补到主 tiling 的 M 上并复用主 tiling，避免尾块 tiling 与实际
+                // 尾行数不匹配（同时满足 SoftMax fast path 的 M 对齐要求）。
+                const uint32_t tailEleNum = tailNum * s2Aligned;
+                const uint32_t padTailEleNum = padStackNum * s2Aligned;
+                CopyIn(offset, tailNum, tailEleNum, padStackNum);
+                SoftMaxShapeInfo tailShapeInfo{padStackNum, s2Aligned, padStackNum, s2_};
+                Compute(softmaxSharedTmpBuffer, tailShapeInfo, tilingData->softmaxTilingData, padTailEleNum);
+                CopyOut(offset, tailNum, tailEleNum);
             } else {
-                elementNum = s2Aligned;
-                softmaxShapeInfo.srcM = 1;
-                softmaxShapeInfo.oriSrcM = 1;
+                const uint32_t padEleNum = alignM * s2Aligned;
+                SoftMaxShapeInfo rowShapeInfo{alignM, s2Aligned, alignM, s2_};
                 for (uint32_t loopCount = 0; loopCount < tailNum; loopCount++) {
-                    CopyIn(offset, 1, elementNum);
-                    Compute(softmaxSharedTmpBuffer, softmaxShapeInfo, tilingData->tailSoftmaxTilingData, elementNum);
-                    CopyOut(offset, 1, elementNum);
+                    CopyIn(offset, 1, s2Aligned, alignM);
+                    Compute(softmaxSharedTmpBuffer, rowShapeInfo, tilingData->tailSoftmaxTilingData, padEleNum);
+                    CopyOut(offset, 1, s2Aligned);
                     offset++;
                 }
             }
@@ -108,7 +142,7 @@ public:
     }
 
 protected:
-    __aicore__ inline void CopyIn(int64_t offset, uint32_t stackNum, uint32_t copyEleNum)
+    __aicore__ inline void CopyIn(int64_t offset, uint32_t stackNum, uint32_t copyEleNum, uint32_t padRows)
     {
         LocalTensor<T> xLocal = vecInQueue.AllocTensor<T>();
         LocalTensor<T> biasLocal = maskQueue.AllocTensor<T>();
@@ -121,6 +155,10 @@ protected:
             } else {
                 DataCopy(biasLocal, biasGm[ns1Offset * s2_], tmpNS1 * s2_);
                 DataCopy(biasLocal[tmpNS1 * s2_], biasGm, (stackNum - tmpNS1) * s2_);
+            }
+            if (padRows > stackNum) {
+                Duplicate<T>(xLocal[stackNum * s2Aligned], (T)0, (padRows - stackNum) * s2Aligned);
+                Duplicate<T>(biasLocal[stackNum * s2Aligned], (T)0, (padRows - stackNum) * s2Aligned);
             }
         } else {
 #if (__CCE_AICORE__ > 200)
@@ -137,6 +175,10 @@ protected:
                 DataCopyParams bais2copyParamsLast{static_cast<uint16_t>(stackNum - tmpNS1),
                                                    static_cast<uint16_t>(s2DtypeSize), (uint16_t)(0), (uint16_t)(0)};
                 DataCopyPad(biasLocal[tmpNS1 * s2Aligned], biasGm, bais2copyParamsLast, padParamsNormal);
+            }
+            if (padRows > stackNum) {
+                Duplicate<T>(xLocal[stackNum * s2Aligned], (T)0, (padRows - stackNum) * s2Aligned);
+                Duplicate<T>(biasLocal[stackNum * s2Aligned], (T)0, (padRows - stackNum) * s2Aligned);
             }
 #endif
         }
@@ -240,6 +282,8 @@ protected:
     uint32_t stackNum{0};
     uint32_t s1StartOffset{0};
     uint32_t batchSize{0};
+    uint32_t alignM{1};
+    uint32_t padStackNum{0};
     GlobalTensor<T> xGm, yGm, biasGm;
     const MaskedSoftmaxWithRelPosBiasTilingData* __restrict__ tilingData;
 };
