@@ -13,6 +13,8 @@
  * \brief NCHW small-kernel tiling template for MaxPoolV3Grad.
  */
 
+#include <algorithm>
+
 #include "op_host/tiling_templates_registry.h"
 #include "max_pool_v3_grad_nchw_tiling.h"
 
@@ -23,10 +25,62 @@ bool IsIdentityTiling(const MaxPoolGradWithArgmaxInputInfoCommon& input, int64_t
 {
     return input.hKernel == 1 && input.wKernel == 1 && input.hStride == 1 && input.wStride == 1 && isPad == 0;
 }
+// 大核分块加载的前向双缓冲常量(tiling_base不再持有, 大核分支专用)
+constexpr int64_t BIG_DOUBLE_BUFFER = 2;
+constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 } // namespace
 
 void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
 {
+    // 统一tiling模板: 按ksize元素数分流大小核两套缓冲公式, 与kernel入口的运行时分发阈值一致。
+    // 大核(ksize元素数达阈值): 前向按窗口重算argmax, 缓冲按argmax tile组织;
+    // 小核: 整窗装载布局。
+    if (inputData->hKernel * inputData->wKernel >= KSIZE_THRESHOLD) {
+        const int64_t hArgmaxBigInner = std::min<int64_t>(
+            inputData->hGrad, Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride));
+        const int64_t wArgmaxBigInner = std::min<int64_t>(
+            inputData->wGrad, Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride));
+
+        const int64_t wArgmaxBigAligned = Ops::Base::CeilAlign(wArgmaxBigInner, baseData.maxDataNumInOneBlock);
+        const int64_t wOutputBigAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
+
+        const int64_t gradPlaneSizeHW = hArgmaxBigInner * wArgmaxBigAligned;
+        const int64_t argmaxPlaneSizeHW = hArgmaxBigInner * wArgmaxBigInner;
+        const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputBigAligned;
+
+        splitData.gradBufferSize = splitData.highAxisInner * gradPlaneSizeHW * baseData.inputBytes;
+        splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
+        // kernel侧整型按原dtype位宽累加(等价int64累加+截断), float按float累加
+        const bool isFpCompute = inputData->inputDtype == ge::DT_FLOAT || inputData->inputDtype == ge::DT_FLOAT16 ||
+                                 inputData->inputDtype == ge::DT_BF16;
+        const int64_t outputBytes = isFpCompute ? FLOAT32_SIZE : baseData.inputBytes;
+        splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * outputBytes;
+
+        const int64_t fullKernelBytes = inputData->hKernel * inputData->wKernel * baseData.inputBytes;
+        const int64_t forwardInputAvailableBytes = std::max<int64_t>(
+            0, baseData.availableUb - splitData.argmaxBufferSize - BIG_MERGE_BUF_ALIGN);
+
+        if (fullKernelBytes <= forwardInputAvailableBytes) {
+            splitData.inputBufferSize = fullKernelBytes;
+        } else {
+            // 整窗放不下需分块加载: 前向stage为inputBufferSize双缓冲, 若按全部可用UB取值
+            // 则totalBufferSize(约2倍可用UB)必然超UB, CheckUBSize恒失败、split路径不可达。
+            // 故按双缓冲约束取半, 使前向stage恒不超过可用UB。
+            const int64_t stageAvailBytes =
+                std::max<int64_t>(0, (forwardInputAvailableBytes - BIG_MERGE_BUF_ALIGN) / BIG_DOUBLE_BUFFER);
+            const int64_t maxLoadCount = std::max<int64_t>(1, stageAvailBytes / baseData.inputBytes);
+            splitData.inputBufferSize = maxLoadCount * baseData.inputBytes;
+        }
+
+        const int64_t forwardStageBufferSize = splitData.inputBufferSize * BIG_DOUBLE_BUFFER + BIG_MERGE_BUF_ALIGN;
+        const int64_t backwardStageBufferSize = splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
+                                                splitData.outputBufferSize * BIG_DOUBLE_BUFFER;
+
+        splitData.totalBufferSize = splitData.argmaxBufferSize +
+                                    std::max<int64_t>(forwardStageBufferSize, backwardStageBufferSize);
+        return;
+    }
+
     // splitData.hOutputInner/wOutputInner 是 out_grad（= orig_input）的 tile 尺寸；
     // hArgmaxInner/wArgmaxInner 是这个输入 tile 会影响到的池化输出（argmax）行/列数。
     // 因此 grad/argmax buffer 按 ceil((inputTile + kernelSpan - 1) / stride) 估算，
@@ -92,9 +146,7 @@ bool MaxPoolV3GradNCHWTiling::IsCapable()
         inputData.isInt32Meet != 0) {
         return false;
     }
-    if (inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD) {
-        return false;
-    }
+    // 统一模板承接全部ksize: 大小核实现由kernel入口按tiling key运行时分发
     if (inputData.nX <= 0 || inputData.cX <= 0 || inputData.hX <= 0 || inputData.wX <= 0 || inputData.hGrad <= 0 ||
         inputData.wGrad <= 0) {
         return false;
@@ -129,6 +181,11 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
     const auto baseData = commonTiling.GetBaseData();
     const auto splitData = commonTiling.GetSplitData();
 
+    // 大核走独立缓冲布局(整窗/分块加载), 以下小核专属的写入范围与u16索引校验不适用
+    if (inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD) {
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (!IsIdentityTiling(inputData, baseData.isPad)) {
         // 兜底校验：inputBufferSize 必须覆盖 kernel 按输入行/列窗口可能写入的最大范围。
         const int64_t hArgmaxInner =
@@ -161,7 +218,9 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
 
 uint64_t MaxPoolV3GradNCHWTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(TPL_NCHW_SMALL_KERNEL, TPL_NCHW_FORMAT, TPL_INT32,
+    const uint64_t kernelMode =
+        (inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD) ? TPL_NCHW_BIG_KERNEL : TPL_NCHW_SMALL_KERNEL;
+    return GET_TPL_TILING_KEY(kernelMode, TPL_NCHW_FORMAT, TPL_INT32,
                               static_cast<uint64_t>(commonTiling.GetSplitData().isCheckRange));
 }
 

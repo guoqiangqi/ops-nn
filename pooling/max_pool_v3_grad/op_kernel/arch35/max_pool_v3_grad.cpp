@@ -13,7 +13,7 @@
  * \brief Kernel entry for MaxPoolV3Grad.
  *
  * MaxPoolV3Grad only adds attributes on top of MaxPoolGrad.  The host tiling
- * path normalizes those attributes to the common SIMT, NCHW small-kernel or
+ * path normalizes those attributes to the common SIMT, NCHW small/big-kernel or
  * NHWC fast-path tiling data, so the MaxPoolGrad implementations are reused
  * as-is, including their NaN-propagate max-selection semantics.
  *
@@ -27,6 +27,7 @@
 #include "../pool_grad_common/arch35/max_pool_grad_struct.h"
 #include "../pool_grad_common/arch35/max_pool_grad_simt.h"
 #include "../pool_grad_common/arch35/max_pool_v3_grad_nchw_small_kernel.h"
+#include "../pool_grad_common/arch35/max_pool_v3_grad_nchw_big_kernel.h"
 
 #include "max_pool_v3_grad_nhwc_impl_gather.h"
 #include "max_pool_v3_grad_nhwc_big_kernel.h"
@@ -39,6 +40,7 @@ using MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCSmallKernel;
 using MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCTilingData;
 using namespace PoolGradNameSpace;
 using MaxPoolV3GradNCHWSmallKernelNameSpace::PoolGradNCHWSmallKernelV3;
+using MaxPoolV3GradNCHWBigKernelNameSpace::PoolGradNCHWBigKernelV3;
 
 template <uint64_t KERNEL_MODE = TPL_SIMT_KERNEL, uint64_t FORMAT = TPL_NCHW_FORMAT, uint64_t INDICES_DTYPE = TPL_INT32,
           uint64_t IS_CHECK_RANGE = TPL_NO_CHECK_RANGE>
@@ -53,11 +55,11 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
 
-    // BIG 模式当前未配置；构建系统仍会实例化该模板组合，这里允许其编译通过，
-    // 运行时 tiling 只会下发 SIMT、NCHW small-kernel 或 NHWC fast-path key。
+    // 大小核分发在tiling侧完成: kernelMode按ksize元素数阈值(KSIZE_THRESHOLD=128)
+    // 下发TPL_NCHW_BIG_KERNEL或TPL_NCHW_SMALL_KERNEL, kernel入口按KERNEL_MODE静态分发。
     static_assert(KERNEL_MODE == TPL_SIMT_KERNEL || KERNEL_MODE == TPL_NCHW_SMALL_KERNEL ||
                       KERNEL_MODE == TPL_NCHW_BIG_KERNEL || KERNEL_MODE == TPL_NHWC_KERNEL,
-                  "MaxPoolV3Grad supports SIMT, NCHW small-kernel, reserved NCHW big-kernel or NHWC fast-path mode");
+                  "MaxPoolV3Grad supports SIMT, NCHW small-kernel, NCHW big-kernel or NHWC fast-path mode");
 
     if constexpr (KERNEL_MODE == TPL_SIMT_KERNEL) {
         if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr) {
@@ -100,6 +102,17 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
             op.Init(orig_input, orig_output, grad, out_grad);
             op.Process();
         }
+    } else if constexpr (KERNEL_MODE == TPL_NCHW_BIG_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
+
+        if constexpr (IS_CHECK_RANGE == TPL_CHECK_RANGE) {
+            PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, true> op(pipe, tilingData);
+            op.Init(orig_input, orig_output, grad, out_grad);
+            op.Process();
+        } else if constexpr (IS_CHECK_RANGE == TPL_NO_CHECK_RANGE) {
+            PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, false> op(pipe, tilingData);
+            op.Init(orig_input, orig_output, grad, out_grad);
+            op.Process();
+        }
     }
-    // TPL_NCHW_BIG_KERNEL 当前未配置，MaxPoolV3Grad 只使用 SIMT、NCHW small-kernel 与 NHWC 快速通道模式。
 }
