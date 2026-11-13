@@ -133,8 +133,11 @@ static void DoLogSigmoidGradTilingCase(std::initializer_list<int64_t>& inputShap
     // workspaces nullptr return failed
     EXPECT_EQ(tilingFunc(tiling_context), ge::GRAPH_SUCCESS);
 
-    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    EXPECT_EQ(tiling_data_result, expectStr);
+    // expectStr 为空时跳过 golden 比对
+    if (!expectStr.empty()) {
+        auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+        EXPECT_EQ(tiling_data_result, expectStr);
+    }
 }
 
 TEST_F(LogSigmoidGradTiling, test_tiling_failed_empty_tensor_001)
@@ -373,4 +376,24 @@ TEST_F(LogSigmoidGradTiling, test_tiling_fp32_6d_010)
     std::initializer_list<int64_t> outputShape = {2, 4, 6, 8, 10, 12};
     std::string expectStr = "46080 154618823296 ";
     DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT, expectStr);
+}
+
+// 广播: grads {128} × features {32,128} -> {32,128}, tiling 正常出 tiling data
+TEST_F(LogSigmoidGradTiling, test_tiling_broadcast_lowrank_010)
+{
+    std::initializer_list<int64_t> inputShape1 = {128};
+    std::initializer_list<int64_t> inputShape2 = {32, 128};
+    std::initializer_list<int64_t> outputShape = {32, 128};
+    std::string expectStr = "";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16, expectStr);
+}
+
+// 广播: grads {32,1} × features {32,128} -> {32,128}
+TEST_F(LogSigmoidGradTiling, test_tiling_broadcast_dim1_011)
+{
+    std::initializer_list<int64_t> inputShape1 = {32, 1};
+    std::initializer_list<int64_t> inputShape2 = {32, 128};
+    std::initializer_list<int64_t> outputShape = {32, 128};
+    std::string expectStr = "";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16, expectStr);
 }
