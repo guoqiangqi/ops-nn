@@ -26,6 +26,7 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/aclnn_util.h"
+#include "log/log.h"
 
 #include "rms_norm_dynamic_mx_quant.h"
 #include "aclnn_rms_norm_dynamic_mx_quant.h"
@@ -59,6 +60,7 @@ namespace RmsNormDynamicMxQuantACLNN {
 // 空Tensor早返回场景的参数校验。dtype/shape/attr是静态约束，与tensor是否为空无关，
 // 空Tensor不豁免校验：非法参数需返回错误码，不能因输入为空就静默返回成功。
 // 规则与tiling层CheckDtype/CheckShape保持一致，仅校验不放松、不收紧。
+constexpr const char* ACLNN_OP_NAME = "aclnnRmsNormDynamicMxQuant";
 constexpr int64_t DST_TYPE_FLOAT8_E5M2 = 35;
 constexpr int64_t DST_TYPE_FLOAT8_E4M3FN = 36;
 constexpr int64_t DST_TYPE_FLOAT4_E2M1 = 40;
@@ -111,13 +113,15 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* gamma, const ac
     OP_CHECK_DTYPE_NOT_SUPPORT(x, X_DTYPE_SUPPORT_LIST, return false);
     // gamma dtype默认与x一致，不一致时须显式为FLOAT
     if (gamma->GetDataType() != x->GetDataType() && gamma->GetDataType() != op::DataType::DT_FLOAT) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Tensor gamma not implemented for %s, should be the same as x(%s) or float.",
-                 op::ToString(gamma->GetDataType()).GetString(), op::ToString(x->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ACLNN_OP_NAME, "gamma",
+                                              op::ToString(gamma->GetDataType()).GetString(),
+                                              "dtype of gamma should be the same as x or float.");
         return false;
     }
     if (beta != nullptr && beta->GetDataType() != gamma->GetDataType()) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Expected beta to have same dtype as gamma, but found %s and %s.",
-                op::ToString(beta->GetDataType()).GetString(), op::ToString(gamma->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ACLNN_OP_NAME, "beta",
+                                              op::ToString(beta->GetDataType()).GetString(),
+                                              "dtype of beta should be the same as gamma.");
         return false;
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(yOut, Y_DTYPE_SUPPORT_LIST, return false);
@@ -135,23 +139,23 @@ static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const ac
     auto xShape = x->GetViewShape();
     size_t xDimNum = xShape.GetDimNum();
     if (xDimNum < MIN_X_DIM_NUM || xDimNum > MAX_X_DIM_NUM) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim num of x is %zu, should be in range [%zu, %zu].", xDimNum,
-                MIN_X_DIM_NUM, MAX_X_DIM_NUM);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ACLNN_OP_NAME, "x", std::to_string(xDimNum),
+                                                 "the dim num of x should be in range [1, 7].");
         return false;
     }
     int64_t xLastDim = xShape.GetDim(xDimNum - 1);
 
     OP_CHECK_WRONG_DIMENSION(gamma, 1, return false);
     if (xLastDim >= 0 && gamma->GetViewShape().GetDim(0) != xLastDim) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim of gamma is %ld, should be %ld, same as x's last dim.",
-                gamma->GetViewShape().GetDim(0), xLastDim);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_OP_NAME, "gamma", std::to_string(gamma->GetViewShape().GetDim(0)),
+                                               "the dim of gamma should be the same as x's last dim.");
         return false;
     }
     if (beta != nullptr) {
         OP_CHECK_WRONG_DIMENSION(beta, 1, return false);
         if (xLastDim >= 0 && beta->GetViewShape().GetDim(0) != xLastDim) {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim of beta is %ld, should be %ld, same as x's last dim.",
-                    beta->GetViewShape().GetDim(0), xLastDim);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_OP_NAME, "beta", std::to_string(beta->GetViewShape().GetDim(0)),
+                                                  "the dim of beta should be the same as x's last dim.");
             return false;
         }
     }
@@ -161,22 +165,25 @@ static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const ac
     // mxscale: rank = x rank + 1；前xDimNum-1维与x一致；倒数第二维=ceil(ceil(xLast/32)/2)；最后一维=2
     auto scaleShape = mxscaleOut->GetViewShape();
     if (scaleShape.GetDimNum() != xDimNum + 1) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim num of mxscaleOut is %zu, should be %zu.",
-                scaleShape.GetDimNum(), xDimNum + 1);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ACLNN_OP_NAME, "mxscaleOut", std::to_string(scaleShape.GetDimNum()),
+                                                 "the dim num of mxscaleOut should be one more than x's.");
         return false;
     }
     for (size_t i = 0; i < xDimNum - 1; ++i) {
         if (scaleShape.GetDim(i) != xShape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "mxscaleOut dim[%zu] is %ld, should be %ld, same as x's dim.", i,
-                    scaleShape.GetDim(i), xShape.GetDim(i));
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_OP_NAME, "mxscaleOut", std::to_string(scaleShape.GetDim(i)),
+                                                  "mxscaleOut dim should be the same as x's dim.");
             return false;
         }
     }
     if (xLastDim >= 0) {
         int64_t expectScaleDim = CeilDivInt(CeilDivInt(xLastDim, MX_BLOCK_SIZE), ALIGN_TWO);
         if (scaleShape.GetDim(xDimNum - 1) != expectScaleDim || scaleShape.GetDim(xDimNum) != MXSCALE_LAST_DIM) {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "mxscaleOut last two dims are (%ld, %ld), should be (%ld, %ld).",
-                    scaleShape.GetDim(xDimNum - 1), scaleShape.GetDim(xDimNum), expectScaleDim, MXSCALE_LAST_DIM);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_OP_NAME, "mxscaleOut",
+                std::string("(") + std::to_string(scaleShape.GetDim(xDimNum - 1)) + ", " +
+                    std::to_string(scaleShape.GetDim(xDimNum)) + ")",
+                "the last two dims of mxscaleOut should be (ceil(ceil(xLastDim / 32) / 2), 2).");
             return false;
         }
     }
@@ -184,27 +191,29 @@ static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const ac
     if (outputRstd) {
         auto rstdShape = rstdOut->GetViewShape();
         if (rstdShape.GetDimNum() != xDimNum) {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The dim num of rstdOut is %zu, should be %zu.", rstdShape.GetDimNum(),
-                    xDimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ACLNN_OP_NAME, "rstdOut", std::to_string(rstdShape.GetDimNum()),
+                                                     "the dim num of rstdOut should be the same as x's.");
             return false;
         }
         for (size_t i = 0; i < xDimNum - 1; ++i) {
             if (rstdShape.GetDim(i) != xShape.GetDim(i)) {
-                OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "rstdOut dim[%zu] is %ld, should be %ld, same as x's dim.", i,
-                        rstdShape.GetDim(i), xShape.GetDim(i));
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_OP_NAME, "rstdOut", std::to_string(rstdShape.GetDim(i)),
+                                                      "rstdOut dim should be the same as x's dim.");
                 return false;
             }
         }
         if (rstdShape.GetDim(xDimNum - 1) != RSTD_LAST_DIM) {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The last dim of rstdOut is %ld, should be 1.",
-                    rstdShape.GetDim(xDimNum - 1));
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_OP_NAME, "rstdOut",
+                                                  std::to_string(rstdShape.GetDim(xDimNum - 1)),
+                                                  "the last dim of rstdOut should be 1.");
             return false;
         }
     }
 
     // yOut为fp4时x尾轴须为偶数
     if (IsFp4Dtype(yOut) && xLastDim >= 0 && xLastDim % 2 != 0) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The last dim of x is %ld, should be even when y dtype is fp4.", xLastDim);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ACLNN_OP_NAME, "x", std::to_string(xLastDim),
+                                              "the last dim of x should be even when y dtype is fp4.");
         return false;
     }
     return true;
@@ -214,29 +223,32 @@ static bool CheckAttrValid(const aclTensor* yOut, int64_t scaleAlg, const char* 
 {
     int64_t expectDstType = DstTypeOfYDtype(yOut);
     if (dstType != expectDstType) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dst_type is %ld, should be %ld to match yOut dtype %s.", dstType,
-                expectDstType, op::ToString(yOut->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_VALUE(ACLNN_OP_NAME, "dst_type", std::to_string(dstType).c_str(),
+                                  std::to_string(expectDstType).c_str());
         return false;
     }
     if (scaleAlg != 0 && scaleAlg != 1) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "scale_alg is %ld, should be 0 or 1.", scaleAlg);
+        OP_LOGE_FOR_INVALID_VALUE(ACLNN_OP_NAME, "scale_alg", std::to_string(scaleAlg).c_str(), "0 or 1");
         return false;
     }
     std::string roundModeStr(roundMode);
     if (roundModeStr != "rint" && roundModeStr != "round" && roundModeStr != "floor") {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "round_mode is %s, should be rint, round or floor.", roundMode);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_OP_NAME, "round_mode", roundMode,
+                                              "round_mode should be rint, round or floor.");
         return false;
     }
     if (IsFp4Dtype(yOut)) {
         // 暂不支持fp4的cublas方案，scale_alg只能为0
         if (scaleAlg != 0) {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "scale_alg is %ld, should be 0 when y dtype is fp4.", scaleAlg);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_OP_NAME, "scale_alg", std::to_string(scaleAlg).c_str(),
+                                                  "scale_alg should be 0 when y dtype is fp4.");
             return false;
         }
     } else {
         // y为fp8时仅支持rint
         if (roundModeStr != "rint") {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "round_mode is %s, should be rint when y dtype is fp8.", roundMode);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_OP_NAME, "round_mode", roundMode,
+                                                  "round_mode should be rint when y dtype is fp8.");
             return false;
         }
     }
