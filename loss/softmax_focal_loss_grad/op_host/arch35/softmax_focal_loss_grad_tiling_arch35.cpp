@@ -364,10 +364,15 @@ ge::graphStatus SoftmaxFocalLossGradTiling::DoTiling()
     CalCoreSplit();
     OP_CHECK_IF((CalUbSplit() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalUbSplit failed"),
                 return ge::GRAPH_FAILED);
+    // Only a long single row has enough column tiles to amortize cross-core synchronization.
+    const bool splitRow = tilingData_->a == 1 && coreNum_ > 1 && tilingData_->chunkNum >= 2 * coreNum_;
+    if (splitRow) {
+        tilingData_->realCoreNum = coreNum_;
+    }
     PrintTilingData();
 
     const uint64_t gammaMode = tilingData_->gamma == 1.0f ? 1 : (tilingData_->gamma == 2.0f ? 2 : 0);
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(hasWeight_, gammaMode);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(hasWeight_, gammaMode, static_cast<uint64_t>(splitRow));
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(tilingData_->realCoreNum > 0 ? tilingData_->realCoreNum : 1);
     context_->SetScheduleMode(1);
@@ -375,6 +380,9 @@ ge::graphStatus SoftmaxFocalLossGradTiling::DoTiling()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = WORKSPACE_SIZE;
+    if (splitRow) {
+        workspaces[0] += static_cast<size_t>(tilingData_->chunkNum) * 8 * UB_BLOCK_BYTES;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
