@@ -2876,8 +2876,12 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
     if (!CheckDw1x1TransToMmBase(inputTensor, params)) {
         return Dw1x1TransToMmMode::NONE;
     }
-    // 是否是超大shape,超过l2cache进行拦截
-    if (IsGreaterL2CacheForDw1x1(inputTensor)) {
+    // stride>1时matmul读gradOutput全量+input下采样切片(数据量为input的1/4~1/8)，conv路径同样跨stride访存，
+    // 与stride=1零拷贝路径标定的L2拦截/fp32劣化口径不同，stride=1路径保持原有拦截
+    bool hasStridedDim = (*params.stride)[CONV3D_ATTR_D_IDX] > 1 || (*params.stride)[CONV3D_ATTR_H_IDX] > 1 ||
+                         (*params.stride)[CONV3D_ATTR_W_IDX] > 1;
+    // 是否是超大shape,超过l2cache进行拦截(仅stride=1路径)
+    if (!hasStridedDim && IsGreaterL2CacheForDw1x1(inputTensor)) {
         OP_LOGD("Dw1x1TransToMm return NONE: shape exceeds L2Cache limit");
         return Dw1x1TransToMmMode::NONE;
     }
@@ -2888,9 +2892,9 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
         OP_LOGD("Dw1x1TransToMm return BATCH_1: batch=1, 1x1 dw trans to matmul");
         return Dw1x1TransToMmMode::BATCH_1;
     }
-    // fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外)
-    if (CalcPromoteType(inputTensor) == DataType::DT_FLOAT && params.cubeMathType != ALLOW_FP32_DOWN_PRECISION &&
-        params.cubeMathType != USE_HF32) {
+    // fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外)(仅stride=1路径)
+    if (!hasStridedDim && CalcPromoteType(inputTensor) == DataType::DT_FLOAT &&
+        params.cubeMathType != ALLOW_FP32_DOWN_PRECISION && params.cubeMathType != USE_HF32) {
         OP_LOGD("Dw1x1TransToMm return NONE: not support fp32 input");
         return Dw1x1TransToMmMode::NONE;
     }
