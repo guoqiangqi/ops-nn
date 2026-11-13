@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -13,9 +13,13 @@
  * \brief Kernel entry for MaxPoolV3Grad.
  *
  * MaxPoolV3Grad only adds attributes on top of MaxPoolGrad.  The host tiling
- * path normalizes those attributes to the common SIMT or NCHW small-kernel
- * tiling data, so the MaxPoolGrad implementations are reused as-is, including
- * their NaN-propagate max-selection semantics.
+ * path normalizes those attributes to the common SIMT, NCHW small-kernel or
+ * NHWC fast-path tiling data, so the MaxPoolGrad implementations are reused
+ * as-is, including their NaN-propagate max-selection semantics.
+ *
+ * NHWC 快速通道(参考 max_pool3d_grad NDHWC 实现去除 D 维): kernelMode = TPL_NHWC_KERNEL,
+ * 运行时按 tilingData.isBigKernel 分流小C小kernel / 小C大kernel(共用 BackwardBase 反向),
+ * 小kernel 内部再按 isBigC 分流大C标量通道。
  */
 
 #include "kernel_operator.h"
@@ -24,9 +28,15 @@
 #include "../pool_grad_common/arch35/max_pool_grad_simt.h"
 #include "../pool_grad_common/arch35/max_pool_v3_grad_nchw_small_kernel.h"
 
+#include "max_pool_v3_grad_nhwc_impl_gather.h"
+#include "max_pool_v3_grad_nhwc_big_kernel.h"
+
 using namespace AscendC;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData;
+using MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCBigKernel;
+using MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCSmallKernel;
+using MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCTilingData;
 using namespace PoolGradNameSpace;
 using MaxPoolV3GradNCHWSmallKernelNameSpace::PoolGradNCHWSmallKernelV3;
 
@@ -44,10 +54,10 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
 
     // BIG 模式当前未配置；构建系统仍会实例化该模板组合，这里允许其编译通过，
-    // 运行时 tiling 只会下发 SIMT 或 NCHW small-kernel key。
-    static_assert(
-        KERNEL_MODE == TPL_SIMT_KERNEL || KERNEL_MODE == TPL_NCHW_SMALL_KERNEL || KERNEL_MODE == TPL_NCHW_BIG_KERNEL,
-        "MaxPoolV3Grad supports SIMT, NCHW small-kernel or reserved NCHW big-kernel mode");
+    // 运行时 tiling 只会下发 SIMT、NCHW small-kernel 或 NHWC fast-path key。
+    static_assert(KERNEL_MODE == TPL_SIMT_KERNEL || KERNEL_MODE == TPL_NCHW_SMALL_KERNEL ||
+                      KERNEL_MODE == TPL_NCHW_BIG_KERNEL || KERNEL_MODE == TPL_NHWC_KERNEL,
+                  "MaxPoolV3Grad supports SIMT, NCHW small-kernel, reserved NCHW big-kernel or NHWC fast-path mode");
 
     if constexpr (KERNEL_MODE == TPL_SIMT_KERNEL) {
         if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr) {
@@ -64,6 +74,20 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
             op.Init(orig_input, orig_output, grad, out_grad, workspace);
             op.Process();
         }
+    } else if constexpr (KERNEL_MODE == TPL_NHWC_KERNEL && FORMAT == TPL_NHWC_FORMAT && INDICES_DTYPE == TPL_INT32 &&
+                         (std::is_same_v<DTYPE_ORIG_INPUT, float> || std::is_same_v<DTYPE_ORIG_INPUT, half> ||
+                          std::is_same_v<DTYPE_ORIG_INPUT, bfloat16_t>)) {
+        // NHWC 快速通道仅支持 fp32/fp16/bf16(与 host 侧 IsCapable 一致), 其余 dtype 由 SIMT 兜底
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolV3GradNHWCTilingData, tilingData, tiling);
+        if (tilingData.isBigKernel) {
+            MaxPoolV3GradNHWCBigKernel<DTYPE_ORIG_INPUT, int32_t, IS_CHECK_RANGE> op;
+            op.Init(orig_input, orig_output, grad, out_grad, tilingData, pipe);
+            op.Process();
+        } else {
+            MaxPoolV3GradNHWCSmallKernel<DTYPE_ORIG_INPUT, int32_t, IS_CHECK_RANGE> op;
+            op.Init(orig_input, orig_output, grad, out_grad, tilingData, pipe);
+            op.Process();
+        }
     } else if constexpr (KERNEL_MODE == TPL_NCHW_SMALL_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
 
@@ -77,5 +101,5 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
             op.Process();
         }
     }
-    // TPL_NCHW_BIG_KERNEL 当前未配置，MaxPoolV3Grad 只使用 SIMT 与 NCHW small-kernel 两种模式。
+    // TPL_NCHW_BIG_KERNEL 当前未配置，MaxPoolV3Grad 只使用 SIMT、NCHW small-kernel 与 NHWC 快速通道模式。
 }

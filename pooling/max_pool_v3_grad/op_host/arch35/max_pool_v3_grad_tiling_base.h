@@ -69,6 +69,8 @@ public:
     int64_t coreNum_{0};
     int64_t ubSize_{0};
     int64_t inputHW_{0};
+    int64_t padBottom_{0};
+    int64_t padRight_{0};
     int64_t totalInputElements_{0};
     int64_t totalOutputElements_{0};
 

@@ -143,7 +143,8 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& p
 
 ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, int64_t kernelSize, int64_t stride,
                               const std::string& paddingMode, int64_t explicitPadBefore, int64_t explicitPadAfter,
-                              bool ceilMode, int64_t& effectivePadBefore, int64_t& outputSize)
+                              bool ceilMode, int64_t& effectivePadBefore, int64_t& effectivePadAfter,
+                              int64_t& outputSize)
 {
     if (paddingMode == "SAME") {
         outputSize = Ops::Base::CeilDiv(inputSize, stride);
@@ -159,7 +160,9 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
             return ge::GRAPH_FAILED;
         }
 
-        effectivePadBefore = std::max(totalPadding, static_cast<int64_t>(0)) / 2;
+        totalPadding = std::max(totalPadding, static_cast<int64_t>(0));
+        effectivePadBefore = totalPadding / 2;
+        effectivePadAfter = totalPadding - effectivePadBefore;
         return ge::GRAPH_SUCCESS;
     }
 
@@ -203,6 +206,24 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
     }
 
     effectivePadBefore = padBefore;
+    effectivePadAfter = padAfter;
+    // Ceil mode can retain a partial last window even without explicit pads.
+    // Include its implicit trailing padding so NHWC reserves the padded input
+    // buffer and clips GM loads to the valid input extent.
+    if (useCeilMode && outputSize > 0) {
+        int64_t lastWindowStart = 0;
+        int64_t requiredSize = 0;
+        int64_t inputWithPadBefore = 0;
+        int64_t requiredPadAfter = 0;
+        if (ge::MulOverflow(outputSize - 1, stride, lastWindowStart) ||
+            ge::AddOverflow(lastWindowStart, kernelSize, requiredSize) ||
+            ge::AddOverflow(inputSize, padBefore, inputWithPadBefore) ||
+            SubOverflow(requiredSize, inputWithPadBefore, requiredPadAfter)) {
+            OP_LOGE(context->GetNodeName(), "Overflow occurred while computing ceil-mode padding.");
+            return ge::GRAPH_FAILED;
+        }
+        effectivePadAfter = std::max(effectivePadAfter, requiredPadAfter);
+    }
 
     outputSize = std::max(outputSize, static_cast<int64_t>(0));
     return ge::GRAPH_SUCCESS;
@@ -211,15 +232,16 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
 ge::graphStatus ComputePoolParams(gert::TilingContext* context, int64_t inputHeight, int64_t inputWidth,
                                   int64_t kernelHeight, int64_t kernelWidth, int64_t strideHeight, int64_t strideWidth,
                                   const std::string& paddingMode, const int64_t* pads, bool ceilMode, int64_t& padTop,
-                                  int64_t& padLeft, int64_t& outputHeight, int64_t& outputWidth)
+                                  int64_t& padBottom, int64_t& padLeft, int64_t& padRight, int64_t& outputHeight,
+                                  int64_t& outputWidth)
 {
     if (ComputeOneDim(context, inputHeight, kernelHeight, strideHeight, paddingMode, pads[0], pads[1], ceilMode, padTop,
-                      outputHeight) != ge::GRAPH_SUCCESS) {
+                      padBottom, outputHeight) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
     if (ComputeOneDim(context, inputWidth, kernelWidth, strideWidth, paddingMode, pads[2], pads[3], ceilMode, padLeft,
-                      outputWidth) != ge::GRAPH_SUCCESS) {
+                      padRight, outputWidth) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
@@ -340,7 +362,7 @@ ge::graphStatus MaxPoolV3GradTilingBase::GetShapeAttrsInfo()
     const int64_t strideHeight = strides[heightIndex];
     const int64_t strideWidth = strides[widthIndex];
 
-    int64_t padTop = 0, padLeft = 0;
+    int64_t padTop = 0, padBottom = 0, padLeft = 0, padRight = 0;
 
     int64_t inputHW = 0, outputHW = 0, nc = 0, totalInputElements = 0, totalOutputElements = 0;
 
@@ -371,10 +393,12 @@ ge::graphStatus MaxPoolV3GradTilingBase::GetShapeAttrsInfo()
             computedOutputHeight = 1;
             computedOutputWidth = 1;
             padTop = 0;
+            padBottom = 0;
             padLeft = 0;
+            padRight = 0;
         } else if (ComputePoolParams(context_, inputHeight, inputWidth, kernelHeight, kernelWidth, strideHeight,
-                                     strideWidth, paddingMode, pads, ceilMode, padTop, padLeft, computedOutputHeight,
-                                     computedOutputWidth) != ge::GRAPH_SUCCESS) {
+                                     strideWidth, paddingMode, pads, ceilMode, padTop, padBottom, padLeft, padRight,
+                                     computedOutputHeight, computedOutputWidth) != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
 
@@ -390,6 +414,8 @@ ge::graphStatus MaxPoolV3GradTilingBase::GetShapeAttrsInfo()
 
     inputData.hPad = padTop;
     inputData.wPad = padLeft;
+    padBottom_ = padBottom;
+    padRight_ = padRight;
     inputData.hStride = strideHeight;
     inputData.wStride = strideWidth;
     inputData.hKernel = kernelHeight;
