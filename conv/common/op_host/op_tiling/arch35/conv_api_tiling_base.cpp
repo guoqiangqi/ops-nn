@@ -35,6 +35,7 @@ ConvTilingBase::ConvTilingBase(const PlatformInfo& platform)
     platformInfo.btSize = platform.btSize;
     platformInfo.fbSize = platform.fbSize;
     platformInfo.aivPerAic = platform.aivPerAic;
+    platformInfo.aicoreNum = platform.aicoreNum;
 }
 
 void ConvTilingBase::SetNodeType(string inType) { nodeType = inType; }
