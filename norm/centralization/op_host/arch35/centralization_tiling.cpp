@@ -45,6 +45,7 @@ constexpr size_t kSystemWorkspaceBytes = 16UL * 1024UL * 1024UL;
 // UB 预留：TPipe 元数据、事件与对齐开销不参与 buffer 均分。
 constexpr size_t kUbReservedBytes = 8UL * 1024UL;
 constexpr size_t kUbAlignBytes = 32UL;
+constexpr uint32_t kZeroFillKey = 9000;
 constexpr uint32_t kEmptyKey = 8000;
 constexpr uint32_t kFastKey = 7000;
 constexpr uint32_t kGenericKey = 0;
@@ -1343,6 +1344,14 @@ static ge::graphStatus CentralizationTilingFunc(gert::TilingContext* context)
     int64_t coreNum = 0;
     if (GetPlatform(context, ubSize, coreNum) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
+    }
+    // reduceRank == 0（空 axes 或全部 reduce 维为 1 被吸收）：mean(x)==x，y ≡ 0。
+    // 短路到填零 kernel——只写不读，消灭 empty-axes 族的全部输入带宽与计算。
+    if (tiling->reduceRank == 0 && totalCount > 0) {
+        context->SetTilingKey(kZeroFillKey);
+        context->SetBlockDim(static_cast<uint32_t>(std::min<int64_t>(coreNum,
+            CeilDiv(totalCount, static_cast<int64_t>(32768)))));
+        return GRAPH_SUCCESS;
     }
     return ConfigurePath(context, tiling, dtype, coreNum, ubSize, trailing, continuousAxes, totalCount);
 }

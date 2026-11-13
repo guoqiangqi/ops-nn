@@ -426,13 +426,13 @@ TEST(CentralizationTiling, LayoutNormalizeTrailingOneLiftsToFast)
 
 TEST(CentralizationTiling, LayoutNormalizeSingletonReduceAbsorbed)
 {
-    // [K,R1,K] -> [K]：单元素归约并入 y=0 语义（reduceRank=0, reduceCount=1）
+    // [K,R1,K] -> [K]：单元素归约并入 y=0 语义（reduceRank=0, reduceCount=1），走零填
     auto r = RunTiling({4, 1, 8}, ge::DT_FLOAT, {1});
     ASSERT_TRUE(r.ok);
     EXPECT_EQ(r.td.reduceRank, 0);
     EXPECT_EQ(r.td.reduceCount, 1);
     EXPECT_EQ(r.td.groupCount, 32);
-    EXPECT_EQ(r.key, 7000U);
+    EXPECT_EQ(r.key, 9000U);
 }
 
 TEST(CentralizationTiling, LayoutNormalizeKeepOneBridgesReduceSegments)
@@ -521,4 +521,16 @@ TEST(CentralizationTiling, AxesOmittedEqualsExplicitMinusOne)
     EXPECT_EQ(empty.td.reduceCount, 1);
     EXPECT_EQ(empty.td.groupCount, 6);
     EXPECT_EQ(empty.key, 7000U);
+}
+
+TEST(CentralizationTiling, ZeroFillKey)
+{
+    // reduceRank=0：空 axes 或全 1 归约维 -> 零填 kernel（key 9000）
+    auto a = RunTiling({2, 3, 4}, ge::DT_FLOAT, {});
+    ASSERT_TRUE(a.ok);
+    EXPECT_EQ(a.key, 9000U);
+
+    auto b = RunTiling({4, 1, 8}, ge::DT_FLOAT, {1});
+    ASSERT_TRUE(b.ok);
+    EXPECT_EQ(b.key, 9000U);
 }
