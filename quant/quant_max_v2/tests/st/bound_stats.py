@@ -43,10 +43,19 @@ import csv
 import glob
 import json
 import statistics as st
-import sys
 
-METRIC_KEYS = ("dur", "aiv_time", "vec_r", "mte2_r", "scal_r", "mte3_r", "U", "S",
-                "eff_freq_gHz", "busy_frac")
+METRIC_KEYS = (
+    "dur",
+    "aiv_time",
+    "vec_r",
+    "mte2_r",
+    "scal_r",
+    "mte3_r",
+    "U",
+    "S",
+    "eff_freq_gHz",
+    "busy_frac",
+)
 CONSERVATION_KEYS = ("dur", "mte2_us", "vec_scal_us", "mte3_us")
 
 
@@ -159,7 +168,9 @@ def summarize(stats, skip, mode, freq_gHz, warmup):
     block["U_q1"] = round(pct(sorted_u, 0.25), 4) if sorted_u else None
     block["U_q3"] = round(pct(sorted_u, 0.75), 4) if sorted_u else None
     n = len(sorted_u)
-    block["U_q1_index"] = sorted_u[n // 4] if n >= 4 else (sorted_u[0] if sorted_u else None)
+    block["U_q1_index"] = (
+        sorted_u[n // 4] if n >= 4 else (sorted_u[0] if sorted_u else None)
+    )
     block["U_min"] = sorted_u[0] if sorted_u else None
     block["U_max"] = sorted_u[-1] if sorted_u else None
     best_u = max(hot, key=lambda s: s["U"])

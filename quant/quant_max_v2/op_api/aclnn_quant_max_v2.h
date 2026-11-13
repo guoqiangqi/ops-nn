@@ -41,12 +41,11 @@ extern "C" {
 //   yScaleOutOptional  动态模式必传（[num_groups] FLOAT，= amax/dstTypeMax，供反量化用）；
 //                      静态模式传 nullptr 或非空张量均可，非空时不写值。
 //   workspaceSize/executor  出参：workspace 字节数与执行计划句柄。
-ACLNN_API aclnnStatus
-    aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* xScaleOptional,
-                                    const aclTensor* groupListOptional, const char* roundMode, int64_t dstType,
-                                    float dstTypeMax, const aclTensor* yOut, const aclTensor* amaxOut,
-                                    const aclTensor* yScaleOutOptional, uint64_t* workspaceSize,
-                                    aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* xScaleOptional,
+                                                      const aclTensor* groupListOptional, const char* roundMode,
+                                                      int64_t dstType, float dstTypeMax, const aclTensor* yOut,
+                                                      const aclTensor* amaxOut, const aclTensor* yScaleOutOptional,
+                                                      uint64_t* workspaceSize, aclOpExecutor** executor);
 
 // 两段式调用第二步：在指定 stream 上执行 GetWorkspaceSize 生成的执行计划。
 // workspace 由调用方按 workspaceSize 申请；executor 与 stream 须来自同一上下文。

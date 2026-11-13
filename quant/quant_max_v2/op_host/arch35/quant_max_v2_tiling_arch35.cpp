@@ -49,7 +49,8 @@ constexpr size_t SYNC_RESERVE_BYTES = 1024 * 1024;
 constexpr int64_t MERGE_SLAB_WORKSPACE_FLOATS = 8; // 分层归并的 [8][groupStride] 暂存区。
 constexpr int64_t MIN_ELEMENTS_PER_VECTOR_CORE = 16384;
 
-// tiling 主入口：平台参数 → 读取输入/输出/属性 → 合法性校验（dtype/attr/shape）→ 计算切分 → 写出 TilingData 与 TilingKey。
+// tiling 主入口：平台参数 → 读取输入/输出/属性 → 合法性校验（dtype/attr/shape）→ 计算切分 → 写出 TilingData 与
+// TilingKey。
 ge::graphStatus QuantMaxV2Regbase::DoTiling()
 {
     // 下层函数已通过 OP_LOGE_FOR_INVALID_* 上报具体错误；这里只记录并返回原错误码，避免重复上报。
@@ -184,7 +185,8 @@ RoundMode QuantMaxV2Regbase::GetRoundMode(const std::string& roundMode)
     return RoundMode::MODE_UNDEFINED;
 }
 
-// 校验属性：dstType 取值 {34,35,36}、roundMode 与 dstType 匹配（HiF8=round/hybrid，FP8=rint）、dstTypeMax 为 [0,32768] 内有限值。
+// 校验属性：dstType 取值 {34,35,36}、roundMode 与 dstType 匹配（HiF8=round/hybrid，FP8=rint）、dstTypeMax 为 [0,32768]
+// 内有限值。
 ge::graphStatus QuantMaxV2Regbase::CheckAttrs()
 {
     auto* attrs = context_->GetAttrs();
@@ -234,7 +236,8 @@ ge::graphStatus QuantMaxV2Regbase::CheckAttrs()
     return ge::GRAPH_SUCCESS;
 }
 
-// 校验 shape：x 为 2~8 维；scale/groupList 为 1 维且元素数=numGroups（1~384）；y 与 x 同形；amax/yScale 形状正确；两模式输入契约（动态缺 scale 合法、静态 scale 必给）。
+// 校验 shape：x 为 2~8 维；scale/groupList 为 1 维且元素数=numGroups（1~384）；y 与 x 同形；amax/yScale
+// 形状正确；两模式输入契约（动态缺 scale 合法、静态 scale 必给）。
 ge::graphStatus QuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, const gert::Shape* scaleShape,
                                               const gert::Shape* groupListShape, const gert::Shape& yShape,
                                               const gert::Shape& amaxShape, const gert::Shape* yScaleShape) const
@@ -463,7 +466,8 @@ ge::graphStatus QuantMaxV2Regbase::CalcUbFactor()
     return ge::GRAPH_SUCCESS;
 }
 
-// 切分计算：核间按元素均分（blockFactor/blockTailCoreNum/actualCoreNum），核内按 ubFactor 切 tile，并派生 per-tensor 调度 8 字段。
+// 切分计算：核间按元素均分（blockFactor/blockTailCoreNum/actualCoreNum），核内按 ubFactor 切 tile，并派生 per-tensor
+// 调度 8 字段。
 ge::graphStatus QuantMaxV2Regbase::CalcTiling()
 {
     int64_t shape = xInputShape_.GetDim(FIRST_DIM);

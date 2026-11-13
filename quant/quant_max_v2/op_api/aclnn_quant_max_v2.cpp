@@ -20,6 +20,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "opdev/shape_utils.h"
+#include "opdev/tensor_view_utils.h" // IsContiguous（y_scale 连续性校验）
 #include <string>
 #include <cstring>
 #include <cmath>
@@ -227,6 +228,13 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
                                               op::ToString(yScaleOutOptional->GetViewShape()).GetString(),
                                               "yScale must be FLOAT [num_groups]");
         return ACLNN_ERR_PARAM_INVALID;
+    } else if (!IsContiguous(yScaleOutOptional)) {
+        // 动态模式的 y_scale 需要连续：框架 ViewCopy 不支持非连续输出视图，回写会静默丢失
+        // （P1 修复后回写目标已改为调用方张量，此处显式拒绝并给出可操作信息）。
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale", "non-contiguous view",
+                                              "yScale must be contiguous; non-contiguous output views are not "
+                                              "supported by the framework copy-back path");
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     // amax 的数据类型必须与 x 相同。
@@ -246,7 +254,8 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
     return ACLNN_SUCCESS;
 }
 
-// aclnn 第一段入参校验：空指针、dtype、shape、属性取值与模式契约（动态必须给 y_scale、静态不输出），失败按错误码分级上报。
+// aclnn 第一段入参校验：空指针、dtype、shape、属性取值与模式契约（动态必须给
+// y_scale、静态不输出），失败按错误码分级上报。
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const aclTensor* groupList,
                                const char* roundMode, int64_t dstType, float dstTypeMax, const aclTensor* y,
                                const aclTensor* amaxOut, const aclTensor* yScaleOutOptional)
@@ -338,8 +347,9 @@ aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor*
     auto viewCopyResultAmax = l0op::ViewCopy(amaxComputeOut, amaxOut, uniqueExecutor.get());
     CHECK_RET(viewCopyResultAmax != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // 动态模式：y_scale 回写到调用方原始张量（yScaleOutOptional）；连续性已在 CheckOutputParams 校验。
     if (xScaleOptional == nullptr) {
-        auto viewCopyResultYScale = l0op::ViewCopy(yScaleComputeOut, yScaleContiguous, uniqueExecutor.get());
+        auto viewCopyResultYScale = l0op::ViewCopy(yScaleComputeOut, yScaleOutOptional, uniqueExecutor.get());
         CHECK_RET(viewCopyResultYScale != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 

@@ -185,9 +185,7 @@ def main():
             outputs = run_target(hot_x, scale, groups)
             torch.npu.synchronize()
             del outputs, hot_x
-            print(
-                f"PROFILE_ITER {iteration + 1}/{NEW_PROTOCOL_MEASURED}", flush=True
-            )
+            print(f"PROFILE_ITER {iteration + 1}/{NEW_PROTOCOL_MEASURED}", flush=True)
         print(
             f"PROFILE_COMPLETE case={args.case} calls={NEW_PROTOCOL_MEASURED} "
             f"protocol=new best_kept={NEW_PROTOCOL_BEST}",

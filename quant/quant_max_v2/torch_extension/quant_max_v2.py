@@ -46,9 +46,11 @@ class QuantMaxV2OpBuilder(OpBuilder):
             torch._check(x.dim() >= 2 and x.dim() <= 8, lambda: "x rank must be 2..8")
             torch._check(dst_type in _OUTPUT_DTYPES, lambda: "unsupported dst_type")
             groups = 1 if group_list is None else group_list.numel()
+            # 第二输出与 C++ 实现保持一致：动态为 [groups] fp32，静态为 [0] fp32 占位张量
+            # （而非 None），使 eager / Meta / 编译路径的输出结构相同。
             return (
                 torch.empty_like(x, dtype=_OUTPUT_DTYPES[dst_type]),
-                x.new_empty((groups,), dtype=torch.float32) if scale is None else None,
+                x.new_empty((groups,) if scale is None else (0,), dtype=torch.float32),
                 x.new_empty((groups,)),
             )
 
