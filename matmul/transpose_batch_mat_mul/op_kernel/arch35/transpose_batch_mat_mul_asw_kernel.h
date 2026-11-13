@@ -45,10 +45,8 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using LayoutC = C_LAYOUT;
     using LayoutBias = LayoutC;
 
-    // BMN使用普通MatMul shape；MBN保留TBMM的splitBatch轴。
-    using ProblemShape = AscendC::Std::conditional_t<PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2,
-                                                     asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>,
-                                                     asc::te::shape<int64_t, int64_t, int64_t, int64_t>>;
+    // m, n, k, batch, splitBatch; output layout is selected independently.
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
 
     static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
     static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
@@ -62,7 +60,8 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
                                                    Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
                                                NON_CONTIGUOUS_TYPE;
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
-        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockBasic, nonContiguousType>;
+        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockBasic, nonContiguousType,
+        Blaze::Gemm::MatmulOutputMode::OVERWRITE, PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
@@ -73,15 +72,8 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     const auto& cubeTiling = tilingData.matMulTilingData.tCubeTiling;
-    ProblemShape problemShape;
-    if constexpr (PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2) {
-        problemShape = ProblemShape{cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll,
-                                    tilingData.batchSplitFactor};
-    } else {
-        problemShape = ProblemShape{cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll};
-    }
     Params params = {
-        problemShape,
+        {cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll, tilingData.batchSplitFactor},
         {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
