@@ -22,6 +22,7 @@
 #include "union_sparse_gen_l0.h"
 #include "../op_host/union_sparse_gen_contract.h"
 #include "../op_host/union_sparse_gen_dfx.h"
+#include "log/log.h"
 #include "opdev/data_type_utils.h"
 
 #include <limits>
@@ -30,6 +31,7 @@ using namespace op;
 
 namespace {
 using namespace UnionSparseGenDfx;
+constexpr const char* kOpName = "UnionSparseGen";
 
 aclnnStatus CheckTensor(const aclTensor* tensor, const char* name, size_t rank, bool optional = false,
                         DataType dtype = DataType::DT_INT32)
@@ -70,7 +72,7 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
         return ACLNN_ERR_PARAM_NULLPTR;
     }
     if (!UnionSparseGenContract::SupportsBlockShape(blockShape->GetData(), blockShape->Size())) {
-        InvalidArgument("blockShape", "expected two elements [1,128]");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected two elements [1,128]");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const int64_t blockY = blockShape->GetData()[1];
@@ -84,35 +86,41 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
         }
     }
     if (cuSqlenQ == nullptr && seqUsedQ == nullptr) {
-        InvalidArgument("cuSqlenQ,seqUsedQ,seqUsedKv", "fixed Q slots require seqUsedQ when cuSqlenQ is null");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,seqUsedKv",
+                                                 "fixed Q slots require seqUsedQ when cuSqlenQ is null");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (cuSqlenKv == nullptr && seqUsedKv == nullptr) {
-        InvalidArgument("cuSqlenKv,seqUsedKv", "both are null; provide cuSqlenKv or seqUsedKv");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenKv,seqUsedKv",
+                                                 "both are null; provide cuSqlenKv or seqUsedKv");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const auto& sd = sparseBlockIdx->GetViewShape();
     if (!UnionSparseGenContract::InputFits(sd.GetDim(0), sd.GetDim(1), sd.GetDim(2))) {
-        InvalidShape("sparseBlockIdx", sd, "nonnegative [H,T,K] with int32 byte extent <= INT64_MAX");
+        OP_LOGE_FOR_INVALID_SHAPE(kOpName, "sparseBlockIdx", ShapeText(sd),
+                                  "nonnegative [H,T,K] with int32 byte extent <= INT64_MAX");
         return ACLNN_ERR_PARAM_INVALID;
     }
     int64_t batch = 0;
     if (!UnionSparseGenContract::LengthGeometry(sd.GetDim(1), cuSqlenQ ? cuSqlenQ->GetViewShape().GetDim(0) : -1,
                                                 seqUsedQ ? seqUsedQ->GetViewShape().GetDim(0) : -1, maxQSeqlen,
                                                 maxKvSeqlen, batch)) {
-        InvalidArgument("cuSqlenQ,seqUsedQ,T",
-                        "prefix requires [B+1]; fixed Q requires maxQ>0 and T=B*maxQ; max attrs must be >=-1");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            kOpName, "cuSqlenQ,seqUsedQ,T",
+            "prefix requires [B+1]; fixed Q requires maxQ>0 and T=B*maxQ; max attrs must be >=-1");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const Shape countShape({sd.GetDim(0), sd.GetDim(1)});
     if (sparseBlockCount->GetViewShape() != countShape) {
-        InvalidShape("sparseBlockCount", sparseBlockCount->GetViewShape(), ShapeText(countShape));
+        OP_LOGE_FOR_INVALID_SHAPE(kOpName, "sparseBlockCount", ShapeText(sparseBlockCount->GetViewShape()),
+                                  ShapeText(countShape));
         return ACLNN_ERR_PARAM_INVALID;
     }
     for (size_t i = 3; i < 6; ++i) {
         const int64_t expected = i == 3 ? batch + 1 : batch;
         if (inputs[i] != nullptr && inputs[i]->GetViewShape().GetDim(0) != expected) {
-            InvalidShape(kInputNames[i], inputs[i]->GetViewShape(), "[" + std::to_string(expected) + "]");
+            OP_LOGE_FOR_INVALID_SHAPE(kOpName, kInputNames[i], ShapeText(inputs[i]->GetViewShape()),
+                                      "[" + std::to_string(expected) + "]");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -130,23 +138,23 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
     const char* expected[] = {"8", "0 (noncausal) or 1 (causal)", "4", "0", "true", ">= 0", "[1,INT32_MAX]", "> 0"};
     for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i) {
         if (!valid[i]) {
-            InvalidValue(names[i], values[i], expected[i]);
+            OP_LOGE_FOR_INVALID_VALUE(kOpName, names[i], std::to_string(values[i]), expected[i]);
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
     if (!UnionSparseGenContract::Capacity(sd.GetDim(2), unionSize, logical, residual, capacity)) {
-        InvalidArgument("K,unionSize,residualBlockMode", "K=" + std::to_string(sd.GetDim(2)) +
-                                                             ", unionSize=" + std::to_string(unionSize) +
-                                                             ", residualBlockMode=" + std::to_string(residual) +
-                                                             "; unionSize*(K+residualBlockMode) must fit int64");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            kOpName, "K,unionSize,residualBlockMode",
+            "K=" + std::to_string(sd.GetDim(2)) + ", unionSize=" + std::to_string(unionSize) +
+                ", residualBlockMode=" + std::to_string(residual) + "; unionSize*(K+residualBlockMode) must fit int64");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (capacity > std::numeric_limits<int64_t>::max() / blockY ||
         !UnionSparseGenContract::OutputFits(sd.GetDim(0), groups, capacity, blockY)) {
-        InvalidArgument("output geometry", "H=" + std::to_string(sd.GetDim(0)) + ", G=" + std::to_string(groups) +
-                                               ", U=" + std::to_string(capacity) +
-                                               ", blockY=" + std::to_string(blockY) +
-                                               "; all int32 output byte extents and dimensions must fit int64");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            kOpName, "output geometry",
+            "H=" + std::to_string(sd.GetDim(0)) + ", G=" + std::to_string(groups) + ", U=" + std::to_string(capacity) +
+                ", blockY=" + std::to_string(blockY) + "; all int32 output byte extents and dimensions must fit int64");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const aclTensor* outputs[] = {unionIdx, unionCount, mask};
@@ -159,7 +167,8 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
             return status;
         }
         if (outputs[i]->GetViewShape() != shapes[i]) {
-            InvalidShape(outputNames[i], outputs[i]->GetViewShape(), ShapeText(shapes[i]));
+            OP_LOGE_FOR_INVALID_SHAPE(kOpName, outputNames[i], ShapeText(outputs[i]->GetViewShape()),
+                                      ShapeText(shapes[i]));
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
