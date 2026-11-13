@@ -21,31 +21,17 @@
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "graph/utils/type_utils.h"
-#include "../../op_kernel/arch35/foreach_tanh_tiling_data.h"
-#include "../../op_kernel/arch35/foreach_tanh_tiling_key.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_tiling.h"
 
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-constexpr uint32_t WS_SYS_SIZE = 0U;
-constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int32_t INPUT_IDX = 0;
+constexpr int32_t MAX_TENSOR_NUM = 256;
 constexpr size_t MAX_DIM_NUM = 8U;
 
 struct ForeachTanhCompileInfo {};
-
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
-{
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
 
 static bool IsSupportedInputDtype(ge::DataType dtype)
 {
@@ -139,93 +125,24 @@ static ge::graphStatus ValidateForeachTanh(gert::TilingContext* context, int32_t
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
-{
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
-    return ge::GRAPH_SUCCESS;
-}
-
 static ge::graphStatus ForeachTanhTilingFunc(gert::TilingContext* context)
 {
-    uint64_t ubSize = 0;
-    int64_t maxCoreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, maxCoreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
     auto computeNodeInfo = context->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfo);
     auto xInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xInstanceInfo);
     uint64_t instanceNum = xInstanceInfo->GetInstanceNum();
-    OP_CHECK_IF(instanceNum > static_cast<uint64_t>(FOREACH_TANH_MAX_TENSOR_NUM),
-                OP_LOGE_FOR_INVALID_TENSORNUM(
-                    context->GetNodeName(), "x", static_cast<int64_t>(instanceNum),
-                    ("within the range [0, " + std::to_string(FOREACH_TANH_MAX_TENSOR_NUM) + "]").c_str()),
+    OP_CHECK_IF(instanceNum > static_cast<uint64_t>(MAX_TENSOR_NUM),
+                OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(instanceNum),
+                                              ("within the range [0, " + std::to_string(MAX_TENSOR_NUM) + "]").c_str()),
                 return ge::GRAPH_FAILED);
     int32_t tensorNum = static_cast<int32_t>(instanceNum);
 
     if (ValidateForeachTanh(context, tensorNum) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-
-    // 空列表（tensorNum==0）与 arch22/aclnn 同口径：跳过逐实例读取，走 maxTensorElements==0 分支按 no-op 成功
-    ge::DataType dataType = ge::DT_FLOAT;
-    if (tensorNum > 0) {
-        auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX, 0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-        dataType = inputDesc->GetDataType();
-    }
-
-    int64_t maxTensorElements = 0;
-    for (int32_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(INPUT_IDX, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto shape = shapePtr->GetStorageShape();
-        int64_t elemCount = shape.GetShapeSize();
-        maxTensorElements = std::max(maxTensorElements, elemCount);
-    }
-
-    int64_t perCoreElements = std::max(static_cast<int64_t>(1024), Ops::Base::CeilDiv(maxTensorElements, maxCoreNum));
-    perCoreElements = Ops::Base::CeilAlign(perCoreElements, static_cast<int64_t>(32));
-    int32_t needCoreNum = std::max(
-        1, static_cast<int32_t>(std::min(maxCoreNum, Ops::Base::CeilDiv(maxTensorElements, perCoreElements))));
-
-    ForeachTanhTilingData* tiling = context->GetTilingData<ForeachTanhTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ForeachTanhTilingData), 0, sizeof(ForeachTanhTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    tiling->tensorNum = tensorNum;
-    tiling->needCoreNum = needCoreNum;
-    for (int32_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(INPUT_IDX, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto shape = shapePtr->GetStorageShape();
-        tiling->tensorElements[i] = shape.GetShapeSize();
-    }
-
-    uint64_t tilingKey = 0;
-    if (dataType == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_TANH_SCH_MODE_FLOAT);
-    } else if (dataType == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_TANH_SCH_MODE_FLOAT16);
-    } else if (dataType == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_TANH_SCH_MODE_BF16);
-    } else {
-        OP_LOGE(context, "unsupported dtype");
-        return ge::GRAPH_FAILED;
-    }
-    context->SetTilingKey(tilingKey);
-
-    context->SetBlockDim(needCoreNum);
-    context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
-
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
-
-    return ge::GRAPH_SUCCESS;
+    // arch35/SIMD: flat RegBase transport; BF16 uses a two-region FP32 scratch.
+    return ForeachFlatRegbaseTiling::Build<1, 2U, false, true>(context);
 }
 
 static ge::graphStatus TilingParseForForeachTanh([[maybe_unused]] gert::TilingParseContext* context)
