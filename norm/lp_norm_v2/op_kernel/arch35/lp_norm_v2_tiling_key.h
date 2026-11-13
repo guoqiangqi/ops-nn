@@ -20,41 +20,78 @@
 
 #include "atvoss/reduce/reduce_tiling_key_decl.h"
 #include "atvoss/reduce/reduce_tiling_key_decl_batch_invariant.h"
+#if defined(ASCENDC_TPL_ENABLE_DETERMINISTIC_LEVEL) && ASCENDC_TPL_ENABLE_DETERMINISTIC_LEVEL
+#include "lp_norm_v2_reduce_selector.h"
+#endif
 
 ASCENDC_TPL_ARGS_DECL(LpNormV2, REDUCE_TPL_KEY_DECL_BATCH_INVARIANT(),
                       ASCENDC_TPL_UINT_DECL(TemplateNum, LP_NORM_V2_BIT_WIDTH, ASCENDC_TPL_UI_RANGE, 1, 0, 6));
 
+#define LPNORM_LEGACY_SELECTORS()                                                               \
+    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_EMPTY_BATCH_INVARIANT(),                            \
+                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),     \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_A_BATCH_INVARIANT(),                            \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_AR_NORMAL_BATCH_INVARIANT(),                    \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_AR_GROUP_BATCH_INVARIANT(),                     \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARA_NORMAL_BATCH_INVARIANT(),                   \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARA_GROUP_BATCH_INVARIANT(),                    \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARAR_NORMAL_BATCH_INVARIANT(),                  \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARAR_GROUP_BATCH_INVARIANT(),                   \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARAR_NORMAL_BATCH_INVARIANT(),              \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARAR_GROUP_BATCH_INVARIANT(),               \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARARA_NORMAL_BATCH_INVARIANT(),             \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)), \
+        ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARARA_GROUP_BATCH_INVARIANT(),              \
+                             ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6))
+
+#if defined(ASCENDC_TPL_ENABLE_DETERMINISTIC_LEVEL) && ASCENDC_TPL_ENABLE_DETERMINISTIC_LEVEL && \
+    defined(ASCENDC_TPL_LEGACY_DECL)
+// This declaration explicitly assigns all untagged selectors to legacy output.
+ASCENDC_TPL_LEGACY_DECL();
+// Keep the algorithm range and deterministic-level grouping common to all Reduce modes.
+#define LPNORM_INSTANCE(selector, batch, ...) \
+    ASCENDC_TPL_ARGS_SEL(selector(batch, __VA_ARGS__), ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6))
+
+#define LPNORM_LEVEL_GROUPS(selector) \
+    LPNORM_INSTANCE(selector, C0, 0), LPNORM_INSTANCE(selector, C0, 1, 2), LPNORM_INSTANCE(selector, C1, 3)
+
 ASCENDC_TPL_SEL(
     // Empty
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_EMPTY_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
+    LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_EMPTY),
     // A
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_A_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
+    LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_A),
     // AR
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_AR_NORMAL_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_AR_GROUP_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
+    LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_AR_NORMAL), LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_AR_GROUP),
     // ARA
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARA_NORMAL_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARA_GROUP_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
+    LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_ARA_NORMAL), LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_ARA_GROUP),
     // ARAR
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARAR_NORMAL_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARAR_GROUP_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
+    LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_ARAR_NORMAL), LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_ARAR_GROUP),
     // ARARARAR
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARAR_NORMAL_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARAR_GROUP_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
+    LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_ARARARAR_NORMAL), LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_ARARARAR_GROUP),
     // ARARARARA
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARARA_NORMAL_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARARA_GROUP_BATCH_INVARIANT(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)));
+    LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_ARARARARA_NORMAL), LPNORM_LEVEL_GROUPS(LPNORM_REDUCE_ARARARARA_GROUP),
+    // Untagged declarations own the real boolean compatibility instance set.
+    LPNORM_LEGACY_SELECTORS());
+
+#undef LPNORM_LEVEL_GROUPS
+#undef LPNORM_INSTANCE
+
+#else
+// The framework enables level selection only after checking the actual SDK header.
+// Old tools leave the single task switch disabled: keep the
+// original unsplit selectors, including both BatchInvariant values.
+ASCENDC_TPL_SEL(LPNORM_LEGACY_SELECTORS());
+#endif
+
+#undef LPNORM_LEGACY_SELECTORS
 
 #endif
