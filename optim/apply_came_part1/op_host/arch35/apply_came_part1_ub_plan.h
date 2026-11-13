@@ -18,6 +18,19 @@ struct Plan {
     uint64_t producerPeakBytes = 0;
     uint64_t postElements = 0;
     uint64_t directElements = 0;
+    uint64_t gradQueueBytes = 0;
+    uint64_t epsQueueBytes = 0;
+    uint64_t sumGradRQueueBytes = 0;
+    uint64_t sumGradCQueueBytes = 0;
+    uint64_t sumGradRCQueueBytes = 0;
+    uint64_t syncWorkQueueBytes = 0;
+    uint64_t directGradQueueBytes = 0;
+    uint64_t directEpsQueueBytes = 0;
+    uint64_t directSumGradRQueueBytes = 0;
+    uint64_t directSumGradCQueueBytes = 0;
+    uint64_t directCastOutputBytes = 0;
+    uint64_t directValueBytes = 0;
+    uint64_t directReduceBytes = 0;
 };
 constexpr uint64_t kReserveBytes = 8192;
 constexpr uint64_t AlignDown(uint64_t n, uint64_t a) { return n / a * a; }
@@ -33,7 +46,16 @@ inline Plan MakePlan(uint64_t ub, uint64_t dtypeBytes, uint64_t cores)
         return p;
     // Power-of-two tiles preserve alignment and the vector reduction contract.
     for (uint64_t t = 64; t <= 128; t *= 2) {
-        const uint64_t fixed = t * t * dtypeBytes + 32 + 2 * t * 4 + 16 * 4 + cores * 32;
+        // R and C both publish compensated high/low pairs.  Keep both
+        // components alive until the post reduction adds eps and rounds once.
+        const uint64_t gradQueueBytes = t * t * dtypeBytes;
+        constexpr uint64_t epsQueueBytes = 8 * 4;
+        const uint64_t sumGradRQueueBytes = 2 * t * 4;
+        const uint64_t sumGradCQueueBytes = 2 * t * 4;
+        constexpr uint64_t sumGradRCQueueBytes = 2 * 8 * 4;
+        const uint64_t syncWorkQueueBytes = cores * 8 * sizeof(int32_t);
+        const uint64_t fixed = gradQueueBytes + epsQueueBytes + sumGradRQueueBytes + sumGradCQueueBytes +
+                               sumGradRCQueueBytes + syncWorkQueueBytes;
         const uint64_t work = t * t > 12 * t ? t * t : 12 * t;
         const uint64_t producerPeak = (t * t + 2 * t + work) * 4;
         if (ub <= kReserveBytes + fixed)
@@ -42,20 +64,35 @@ inline Plan MakePlan(uint64_t ub, uint64_t dtypeBytes, uint64_t cores)
         if (arena < producerPeak || arena <= 64)
             continue;
         const uint64_t post = AlignDown((arena - 64) / 4, t);
-        if (post < 2 * t || post < 6 * 8)
+        if (post < 6 * t)
             continue;
         p.tile = t;
         p.persistentBytes = fixed;
         p.arenaBytes = arena;
         p.producerPeakBytes = producerPeak;
         p.postElements = post;
+        p.gradQueueBytes = gradQueueBytes;
+        p.epsQueueBytes = epsQueueBytes;
+        p.sumGradRQueueBytes = sumGradRQueueBytes;
+        p.sumGradCQueueBytes = sumGradCQueueBytes;
+        p.sumGradRCQueueBytes = sumGradRCQueueBytes;
+        p.syncWorkQueueBytes = syncWorkQueueBytes;
     }
     // Direct: cast and output have disjoint lifetimes and share one slot.
     // grad(T), values(FP32), cast/output(FP32), plus fixed queue/scratch slots.
-    constexpr uint64_t fixedDirect = 32 + 2 * 64 * 4 + 12 * 64 * 4 + (2 * 32 + 3 * 8) * 4;
+    // The direct R queue carries one 64-element high row and one 64-element
+    // low row concurrently. Count both rows in the peak live set.
+    constexpr uint64_t fixedDirect = 32 + 5 * 64 * 4 + 12 * 64 * 4 + (2 * 32 + 3 * 8) * 4;
     if (ub > kReserveBytes + fixedDirect) {
         const uint64_t count = AlignDown((ub - kReserveBytes - fixedDirect) / (dtypeBytes + 8), 64);
         p.directElements = count < 8192 ? count : 8192;
+        p.directGradQueueBytes = p.directElements * dtypeBytes;
+        p.directEpsQueueBytes = 8 * sizeof(float);
+        p.directSumGradRQueueBytes = 2 * 64 * sizeof(float);
+        p.directSumGradCQueueBytes = 2 * 64 * sizeof(float);
+        p.directCastOutputBytes = (p.directElements + 2 * 32 + 3 * 8) * sizeof(float);
+        p.directValueBytes = p.directElements * sizeof(float);
+        p.directReduceBytes = 12 * 64 * sizeof(float);
     }
     return p;
 }
