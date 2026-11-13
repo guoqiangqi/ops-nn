@@ -14,11 +14,14 @@
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
-using LayerNormV3::TransposeParamMode;
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
 
 namespace {
+// Keep parameter mode values in sync with the transpose kernel.
+constexpr uint32_t TRANSPOSE_PARAM_SAME = 0;
+constexpr uint32_t TRANSPOSE_PARAM_BRC_P = 1;
+constexpr uint32_t TRANSPOSE_PARAM_TILE_PARAMS = 2;
 constexpr uint64_t NUM_TWO = 2;
 constexpr uint64_t BFP32_SIZE = sizeof(float);
 constexpr uint64_t B16_SIZE = BFP32_SIZE / NUM_TWO;
@@ -59,39 +62,25 @@ ge::graphStatus LayerNormV3RegBaseTransposeTiling::DoOpTiling()
     const uint64_t tempBytesPerA = rAlign * BFP32_SIZE;
     const uint64_t bytesPerA = BUFFER_COUNT * (r * BFP32_SIZE + rAlign * xBytes) + tempBytesPerA +
                                NUM_TWO * BUFFER_COUNT * BFP32_SIZE;
-    uint64_t paramsSize = NUM_TWO * paramAlign * paramBytes;
+    const uint64_t paramsSize = NUM_TWO * paramAlign * paramBytes;
     const uint64_t rowsPerCore = CeilDiv(commonParams.colSize, commonParams.coreNum);
     const uint64_t repeatLimit = TRANSPOSE_ROWS * TRANSPOSE_MAX_REPEATS / aAlignment * aAlignment;
     const uint64_t b = commonParams.paramsToNormSize;
     uint64_t paramStride = 0;
     uint64_t maxTileA = 0;
-    auto paramMode = commonParams.normToParamsSize == 1 ? TransposeParamMode::SAME : TransposeParamMode::BRC_P;
+    auto paramMode = commonParams.normToParamsSize == 1 ? TRANSPOSE_PARAM_SAME : TRANSPOSE_PARAM_BRC_P;
     if (b == 1) {
         maxTileA = std::min((commonParams.ubSizePlatForm - paramsSize) / bytesPerA, repeatLimit);
     } else {
-        paramMode = TransposeParamMode::TILE_PARAMS;
-        if (b <= repeatLimit) {
-            const uint64_t paramLoadLen = aAlignment * BFP32_SIZE / paramBytes;
-            paramStride = CeilAlign(b + paramLoadLen - 1, blockBytes / paramBytes);
-            paramsSize = NUM_TWO * r * paramStride * paramBytes;
-            if (paramsSize < commonParams.ubSizePlatForm) {
-                maxTileA = std::min((commonParams.ubSizePlatForm - paramsSize) / bytesPerA, repeatLimit);
-                if (b <= maxTileA / aAlignment * aAlignment) {
-                    paramMode = TransposeParamMode::FULL_PARAMS;
-                    paramAlign = r * paramStride;
-                }
-            }
-        }
-        if (paramMode == TransposeParamMode::TILE_PARAMS) {
-            const uint64_t tileBytesPerA = bytesPerA + NUM_TWO * BUFFER_COUNT * r * paramBytes;
-            maxTileA = std::min({commonParams.ubSizePlatForm / tileBytesPerA, repeatLimit, b});
-        }
+        paramMode = TRANSPOSE_PARAM_TILE_PARAMS;
+        const uint64_t tileBytesPerA = bytesPerA + NUM_TWO * BUFFER_COUNT * r * paramBytes;
+        maxTileA = std::min(commonParams.ubSizePlatForm / tileBytesPerA, repeatLimit);
     }
     const uint64_t tileA = std::min(maxTileA / aAlignment * aAlignment, CeilAlign(rowsPerCore, aAlignment));
     if (tileA == 0) {
         return ge::GRAPH_PARAM_INVALID;
     }
-    if (paramMode == TransposeParamMode::TILE_PARAMS) {
+    if (paramMode == TRANSPOSE_PARAM_TILE_PARAMS) {
         paramStride = tileA;
         paramAlign = r * tileA;
     }
@@ -106,7 +95,7 @@ ge::graphStatus LayerNormV3RegBaseTransposeTiling::DoOpTiling()
     td_.set_paramRows(b);
     td_.set_paramR(r / commonParams.normToParamsSize);
     td_.set_paramStride(paramStride);
-    td_.set_paramMode(static_cast<uint32_t>(paramMode));
+    td_.set_paramMode(paramMode);
     return ge::GRAPH_SUCCESS;
 }
 
