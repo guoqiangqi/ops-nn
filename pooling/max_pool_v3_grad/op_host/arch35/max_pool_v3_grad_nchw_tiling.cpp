@@ -191,7 +191,11 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
 
 uint64_t MaxPoolV3GradNCHWTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(TPL_NCHW_SMALL_KERNEL, TPL_NCHW_FORMAT, TPL_INT32,
+    // 大小核分发在tiling侧完成: kernelMode按ksize元素数阈值(KSIZE_THRESHOLD=128)下发,
+    // kernel入口按KERNEL_MODE静态分发到对应模板, 不再在kernel内运行时判ksize
+    const uint64_t kernelMode =
+        (inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD) ? TPL_NCHW_BIG_KERNEL : TPL_NCHW_SMALL_KERNEL;
+    return GET_TPL_TILING_KEY(kernelMode, TPL_NCHW_FORMAT, TPL_INT32,
                               static_cast<uint64_t>(commonTiling.GetSplitData().isCheckRange));
 }
 

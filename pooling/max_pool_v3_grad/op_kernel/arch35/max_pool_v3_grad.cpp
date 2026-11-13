@@ -45,11 +45,11 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
 
-    // BIG 模式当前未配置；构建系统仍会实例化该模板组合，这里允许其编译通过，
-    // 运行时 tiling 只会下发 SIMT 或 NCHW small-kernel key。
+    // 大小核分发在tiling侧完成: kernelMode按ksize元素数阈值(KSIZE_THRESHOLD=128)
+    // 下发TPL_NCHW_BIG_KERNEL或TPL_NCHW_SMALL_KERNEL, kernel入口按KERNEL_MODE静态分发
     static_assert(
         KERNEL_MODE == TPL_SIMT_KERNEL || KERNEL_MODE == TPL_NCHW_SMALL_KERNEL || KERNEL_MODE == TPL_NCHW_BIG_KERNEL,
-        "MaxPoolV3Grad supports SIMT, NCHW small-kernel or reserved NCHW big-kernel mode");
+        "MaxPoolV3Grad supports SIMT, NCHW small-kernel or NCHW big-kernel mode");
 
     if constexpr (KERNEL_MODE == TPL_SIMT_KERNEL) {
         if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr) {
@@ -67,34 +67,28 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
             op.Process();
         }
     } else if constexpr (KERNEL_MODE == TPL_NCHW_SMALL_KERNEL) {
-        // 统一tiling模板: 大小核实现按tiling数据中的ksize在kernel入口运行时分发,
-        // tiling侧DoBufferCalculate按同一阈值分流缓冲公式
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
-        const bool isBigKernel =
-            tilingData.hKernel * tilingData.wKernel >= MaxPoolV3GradNCHWBigKernelNameSpace::V3_GRAD_KSIZE_THRESHOLD;
 
         if constexpr (IS_CHECK_RANGE == TPL_CHECK_RANGE) {
-            if (isBigKernel) {
-                PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, true> op(pipe, tilingData);
-                op.Init(orig_input, orig_output, grad, out_grad);
-                op.Process();
-            } else {
-                PoolGradNCHWSmallKernelV3<DTYPE_ORIG_INPUT, true> op(pipe, tilingData);
-                op.Init(orig_input, orig_output, grad, out_grad);
-                op.Process();
-            }
+            PoolGradNCHWSmallKernelV3<DTYPE_ORIG_INPUT, true> op(pipe, tilingData);
+            op.Init(orig_input, orig_output, grad, out_grad);
+            op.Process();
         } else if constexpr (IS_CHECK_RANGE == TPL_NO_CHECK_RANGE) {
-            if (isBigKernel) {
-                PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, false> op(pipe, tilingData);
-                op.Init(orig_input, orig_output, grad, out_grad);
-                op.Process();
-            } else {
-                PoolGradNCHWSmallKernelV3<DTYPE_ORIG_INPUT, false> op(pipe, tilingData);
-                op.Init(orig_input, orig_output, grad, out_grad);
-                op.Process();
-            }
+            PoolGradNCHWSmallKernelV3<DTYPE_ORIG_INPUT, false> op(pipe, tilingData);
+            op.Init(orig_input, orig_output, grad, out_grad);
+            op.Process();
+        }
+    } else if constexpr (KERNEL_MODE == TPL_NCHW_BIG_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
+
+        if constexpr (IS_CHECK_RANGE == TPL_CHECK_RANGE) {
+            PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, true> op(pipe, tilingData);
+            op.Init(orig_input, orig_output, grad, out_grad);
+            op.Process();
+        } else if constexpr (IS_CHECK_RANGE == TPL_NO_CHECK_RANGE) {
+            PoolGradNCHWBigKernelV3<DTYPE_ORIG_INPUT, false> op(pipe, tilingData);
+            op.Init(orig_input, orig_output, grad, out_grad);
+            op.Process();
         }
     }
-    // TPL_NCHW_BIG_KERNEL 模式保留编译但tiling不再下发: 统一tiling模板走SMALL key,
-    // 大核实现由SMALL分支内按ksize运行时分发。
 }
