@@ -19,8 +19,7 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "ut_op_util.h"
-#include "../../../../op_kernel/arch35/foreach_asin_tiling_data.h"
-#include "../../../../op_kernel/arch35/foreach_asin_tiling_key.h"
+#include "../../../../../foreach_utils/op_kernel/arch35/foreach_flat_tiling_data.h"
 
 using namespace ut_util;
 
@@ -85,7 +84,7 @@ TEST_F(ForeachAsinTilingTest, test_tiling_float16)
     tilingCtx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
 
     EXPECT_EQ(tilingFn(tilingCtx), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tilingCtx->GetTilingKey(), GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP16));
+    ASSERT_EQ(tilingCtx->GetTilingKey(), 0);
 }
 
 TEST_F(ForeachAsinTilingTest, test_tiling_float32)
@@ -143,7 +142,7 @@ TEST_F(ForeachAsinTilingTest, test_tiling_float32)
     tilingCtx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
 
     EXPECT_EQ(tilingFn(tilingCtx), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tilingCtx->GetTilingKey(), GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP32));
+    ASSERT_EQ(tilingCtx->GetTilingKey(), 0);
 }
 
 TEST_F(ForeachAsinTilingTest, test_tiling_bfloat16)
@@ -201,5 +200,5 @@ TEST_F(ForeachAsinTilingTest, test_tiling_bfloat16)
     tilingCtx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
 
     EXPECT_EQ(tilingFn(tilingCtx), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tilingCtx->GetTilingKey(), GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_BF16));
+    ASSERT_EQ(tilingCtx->GetTilingKey(), 0);
 }

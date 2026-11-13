@@ -21,17 +21,13 @@
 #include "platform/platform_info.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
-#include "foreach/foreach_asin/op_kernel/arch35/foreach_asin_tiling_data.h"
-#include "foreach/foreach_asin/op_kernel/arch35/foreach_asin_tiling_key.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_tiling.h"
 
 using namespace AscendC;
 
 namespace optiling {
 
-constexpr int64_t DCACHE_SIZE = 128 * 1024;
-constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16M
-constexpr int64_t MIN_PER_CORE_ELEMENTS = 1024;
-constexpr int32_t ALIGN_SIZE = 32;
+constexpr int32_t MAX_TENSOR_NUM = 256;
 constexpr size_t MAX_DIM_NUM = 8U;
 
 struct ForeachAsinCompileInfo {
@@ -52,10 +48,9 @@ static ge::graphStatus ValidateForeachAsin(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
     uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
     // 校验 x 的 Tensor 数量不超过 256，空列表放行
-    OP_CHECK_IF(tensorNum > static_cast<uint64_t>(FOREACH_ASIN_MAX_TENSOR_NUM),
-                OP_LOGE_FOR_INVALID_TENSORNUM(
-                    context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
-                    ("within the range [0, " + std::to_string(FOREACH_ASIN_MAX_TENSOR_NUM) + "]").c_str()),
+    OP_CHECK_IF(tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM),
+                OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+                                              ("within the range [0, " + std::to_string(MAX_TENSOR_NUM) + "]").c_str()),
                 return ge::GRAPH_FAILED);
     // 校验 x 与 y 的 Tensor 数量一致
     OP_CHECK_IF(context->GetComputeNodeOutputNum() != tensorNum,
@@ -151,135 +146,15 @@ static ge::graphStatus ValidateForeachAsin(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
-{
-    auto compileInfo = reinterpret_cast<const ForeachAsinCompileInfo*>(context->GetCompileInfo());
-    if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
-        coreNum = compileInfo->coreNum;
-        ubSize = compileInfo->ubSize;
-        return ge::GRAPH_SUCCESS;
-    }
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    if (platformInfoPtr != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-        coreNum = ascendcPlatform.GetCoreNumAiv();
-        uint64_t ub = 0;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
-        ubSize = static_cast<int64_t>(ub);
-        if (coreNum > 0 && ubSize > 0) {
-            return ge::GRAPH_SUCCESS;
-        }
-    }
-    return ge::GRAPH_FAILED;
-}
-
 /**
  * @brief Tiling 主函数：计算切分参数并设置 tiling data
  */
 static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
 {
-    // 1. 获取平台信息
-    int64_t maxCoreNum = 0;
-    int64_t ubSize = 0;
-    OP_CHECK_IF(GetPlatformInfoFallback(context, maxCoreNum, ubSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE), OP_LOGE(context, "ub size less than DCache Size"), return ge::GRAPH_FAILED);
-    int64_t ubSizeActual = ubSize - DCACHE_SIZE;
-
     OP_CHECK_IF(ValidateForeachAsin(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateForeachAsin failed"),
                 return ge::GRAPH_FAILED);
-
-    // 2. 获取输入 tensor 列表信息
-    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
-    auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
-    uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
-
-    if (tensorNum == 0) {
-        ForeachAsinTilingData* emptyTilingData = context->GetTilingData<ForeachAsinTilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, emptyTilingData);
-        emptyTilingData->tensorNum = 0;
-        emptyTilingData->tensorCumulativeOffset[0] = 0;
-        emptyTilingData->totalElements = 0;
-        emptyTilingData->perCoreElements = MIN_PER_CORE_ELEMENTS;
-        emptyTilingData->needCoreNum = 1;
-        context->SetTilingKey(GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP32));
-        context->SetBlockDim(emptyTilingData->needCoreNum);
-        auto emptyWorkspaces = context->GetWorkspaceSizes(1);
-        OP_CHECK_NULL_WITH_CONTEXT(context, emptyWorkspaces);
-        emptyWorkspaces[0] = ASCENDC_TOOLS_WORKSPACE;
-        OP_LOGI(context, "ForeachAsin tiling: empty tensor list, skip computation.");
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // 3. 初始化 tiling data
-    ForeachAsinTilingData* tilingData = context->GetTilingData<ForeachAsinTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
-    tilingData->tensorNum = static_cast<int32_t>(tensorNum);
-    tilingData->tensorCumulativeOffset[0] = 0;
-    tilingData->totalElements = 0;
-
-    // 4. 计算每个 tensor 的元素数和累计偏移量
-    for (int32_t i = 0; i < tilingData->tensorNum; i++) {
-        auto tensorShapePtr = context->GetDynamicInputShape(0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, tensorShapePtr);
-        auto tensorShape = tensorShapePtr->GetStorageShape();
-        int64_t numel = tensorShape.GetShapeSize();
-        tilingData->totalElements += numel;
-        tilingData->tensorCumulativeOffset[i + 1] = tilingData->totalElements;
-    }
-
-    // 5. 计算核切分参数
-    if (tilingData->totalElements == 0) {
-        tilingData->perCoreElements = MIN_PER_CORE_ELEMENTS;
-        tilingData->needCoreNum = 1;
-    } else {
-        tilingData->perCoreElements = std::max(MIN_PER_CORE_ELEMENTS,
-                                               (tilingData->totalElements + maxCoreNum - 1) / maxCoreNum);
-        // 对齐到 32
-        tilingData->perCoreElements = ((tilingData->perCoreElements + ALIGN_SIZE - 1) / ALIGN_SIZE) * ALIGN_SIZE;
-        tilingData->needCoreNum = static_cast<int32_t>((tilingData->totalElements + tilingData->perCoreElements - 1) /
-                                                       tilingData->perCoreElements);
-    }
-
-    // 6. 根据数据类型确定 tiling key
-    auto inputDesc = context->GetDynamicInputDesc(0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    auto dtype = inputDesc->GetDataType();
-
-    uint64_t tilingKey = 0;
-    if (dtype == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP32);
-    } else if (dtype == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP16);
-    } else if (dtype == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_BF16);
-    } else {
-        OP_LOGE(context, "Unsupported dtype: %d", static_cast<int>(dtype));
-        return ge::GRAPH_FAILED;
-    }
-    context->SetTilingKey(tilingKey);
-
-    // 7. 设置核数和 workspace
-    context->SetBlockDim(tilingData->needCoreNum);
-    auto workspaces = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    workspaces[0] = ASCENDC_TOOLS_WORKSPACE;
-
-    // 8. 设置本地内存大小
-    auto res = context->SetLocalMemorySize(ubSizeActual);
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize = %ld failed.", ubSizeActual),
-                return ge::GRAPH_FAILED);
-
-    // 9. 打印 tiling 信息
-    OP_LOGI(context,
-            "ForeachAsin tiling: tensorNum=%d, totalElements=%ld, "
-            "perCoreElements=%ld, needCoreNum=%d, tilingKey=%lu",
-            tilingData->tensorNum, tilingData->totalElements, tilingData->perCoreElements, tilingData->needCoreNum,
-            tilingKey);
-
-    return ge::GRAPH_SUCCESS;
+    // arch35/SIMD: flat RegBase transport; BF16 uses a two-region FP32 scratch.
+    return ForeachFlatRegbaseTiling::Build<1, 2U, false, true>(context);
 }
 
 /**
