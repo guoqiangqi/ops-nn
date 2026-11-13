@@ -119,6 +119,21 @@ TEST_F(l2_situ_glu_test, Ascend910B_f32_normal_noncontiguous)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
+// 正常用例：out 为非连续视图（行间隙），ViewCopy 按视图布局搬运
+TEST_F(l2_situ_glu_test, Ascend910B_f32_normal_noncontiguous_out)
+{
+    auto tensor_x = TensorDesc({2, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out_tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {8, 1}, 0, {2, 8});
+    int64_t dim = -1;
+    double beta = 1.0;
+    double linearBeta = 0.0;
+    bool activateLeft = true;
+    auto ut = OP_API_UT(aclnnSituGlu, INPUT(tensor_x, dim, beta, linearBeta, activateLeft), OUTPUT(out_tensor_desc));
+    uint64_t workspace_size = 5;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
 // 异常用例：x 为空指针
 TEST_F(l2_situ_glu_test, Ascend910B_f32_abnormal_null_x)
 {
