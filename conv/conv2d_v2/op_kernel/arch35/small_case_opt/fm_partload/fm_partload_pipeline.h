@@ -24,7 +24,9 @@ template <typename FmapT, typename WeightT, typename BiasT, typename OutputT, ty
           bool IsNHWCout, ConvFormat WeightFmt, bool IsHwMode, typename TilingData>
 struct FmPartloadPipeline {
     using Traits = SmallTraits<FmapT, WeightT, BiasT, OutputT, Output1T>;
-    using BlockCtxT = BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt>;
+    // Innerbatch never routes here (host fmPartloadCond / dispatch isParallelism
+    // gate): the block context is fixed to the no-fold SINGLE mode.
+    using BlockCtxT = BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt, SK_IB_SINGLE>;
     using Scheme = typename SchemeSelect<IsHwMode, HwScheme<BlockCtxT, TilingData>,
                                          MScheme<BlockCtxT, TilingData>>::Type;
 

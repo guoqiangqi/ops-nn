@@ -168,6 +168,23 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         return CONV_NOT_SMALL_KERNEL;
     }
 
+    if (tilingData_.get_innerBatch() > 1) {
+        // Defensive: innerBatch>1 is only produced by the M-mode tiling algorithms
+        // (EnableInnerBatchBasicBlock / CalFormulaicInnerBatch); HW-mode never sets it.
+        if (!flagInfo_.mSplitModeFlag) {
+            return CONV_NOT_SMALL_KERNEL;
+        }
+
+        // KERNEL_1X1_MULTI folds the maps into ONE big NZ matrix and reads them
+        // with a single Load3D window starting at map position 0, so the core must
+        // own the full-map M range (no M split across cores).
+        bool kernel1x1InnerBatch = GetEnableInnerBatch() == CONV_INNER_BATCH_KERNEL_1X1_MULTI;
+        uint64_t fullMapM = static_cast<uint64_t>(tilingData_.get_hout()) * tilingData_.get_wout();
+        if (kernel1x1InnerBatch && tilingData_.get_singleCoreHo() < fullMapM) {
+            return CONV_NOT_SMALL_KERNEL;
+        }
+    }
+
     // For group conv, ci/co are per optimized-group; NORMAL_CONV leaves groupOpt=0.
     uint64_t groupOpt = optGroupInfo_.groupOpt == 0 ? static_cast<uint64_t>(attrInfo_.groups) : optGroupInfo_.groupOpt;
     uint64_t ci1 = ConvCeilDiv(shapeInfo_.ci / groupOpt, convOpsConstParams_.k0);
@@ -179,6 +196,31 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
                                ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
     uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(shapeInfo_.co / groupOpt, numBlocksRes.nDim),
                                           convOpsConstParams_.n0);
+
+    if (tilingData_.get_innerBatch() > 1) {
+        // The small kernel keeps the folded group's FULL K resident in AL1
+        // (innerBatch maps x window rows x fmap-k0-aligned ci) together with the
+        // weight/bias residents, while the M-mode tiling sized innerBatch against
+        // the legacy kernel's K-chunked double-buffered fmap (rows x kL0 per
+        // map). Re-check the group actually fits L1; otherwise fall back to the
+        // legacy kernel whose K-chunked layout matches that budget.
+        uint64_t fMapDtypeSize = static_cast<uint64_t>(dtypeSizeTab.at(descInfo_.fMapDtype));
+        uint64_t weightDtypeSize = static_cast<uint64_t>(dtypeSizeTab.at(descInfo_.weightDtype));
+        uint64_t k0Fmap = convOpsConstParams_.k0 * weightDtypeSize / fMapDtypeSize;
+        uint64_t ciAlignedFmap = ConvAlignB(tilingData_.get_singleCoreCi(), k0Fmap);
+        uint64_t windowRows = static_cast<uint64_t>(tilingData_.get_hin() + tilingData_.get_padTop() +
+                                                    tilingData_.get_padBottom()) * tilingData_.get_win();
+        uint64_t al1Need = static_cast<uint64_t>(tilingData_.get_innerBatch()) * windowRows * ciAlignedFmap *
+                           fMapDtypeSize;
+        uint64_t weightL1 = static_cast<uint64_t>(tilingData_.get_kBL1()) * singleCoreNSize * weightDtypeSize;
+        uint64_t biasL1 = tilingData_.get_hasBias() != 0 ?
+                              ConvAlignB(tilingData_.get_singleCoreCo(), convOpsConstParams_.n0) *
+                                  sizeof(int32_t) :
+                              0;
+        if (al1Need + weightL1 + biasL1 > apiInputPlatformInfo.l1Size) {
+            return CONV_NOT_SMALL_KERNEL;
+        }
+    }
 
     bool kAL1FullloadFlag = tilingData_.get_kAL1() == fmpKSize;
     bool kBL1FullloadFlag = tilingData_.get_kBL1() == weightKSize;
@@ -203,7 +245,9 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 
     // FmPartload: FM not fullload L1, Weight fullload L1, NZ format, FP16*FP16, INT8*INT8 or FP16*INT8.
     // Multiple batches per core use four FM buffers when L1 permits, otherwise the kernel serializes them.
-    bool fmPartloadCond = !al1Fullload && bl1Fullload && groupOk;
+    // InnerBatch>1 falls back to the legacy framework: FmPartload/Parallelism do
+    // not support innerbatch — the base class (FullLoadProcessor) is the only path.
+    bool fmPartloadCond = !al1Fullload && bl1Fullload && groupOk && tilingData_.get_innerBatch() == 1;
     bool dtypeFmPartloadOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
                               descInfo_.weightDtype == ge::DataType::DT_FLOAT16) ||
                              (descInfo_.fMapDtype == ge::DataType::DT_INT8 &&
@@ -259,9 +303,8 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
         return true;
     }
 
-    if (tilingData_.get_innerBatch() > 1) {
-        return true;
-    }
+    // InnerBatch shapes are no longer blocked here: the small-kernel base class
+    // handles the M-mode batch-folded path (Phase 1: FullLoadProcessor only).
     return false;
 }
 
