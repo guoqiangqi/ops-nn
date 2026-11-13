@@ -128,6 +128,11 @@ bool UniqueConsecutiveTilingHelper::GetShapeInfo()
     this->dataTypeX_ = context_->GetInputDesc(0)->GetDataType();
     this->dtSizeX_ = GetSizeByDataType(this->dataTypeX_);
     this->totalSize_ = context_->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    OP_CHECK_IF(this->retCounts_ && this->outIdxDtype_ == ge::DataType::DT_INT32 && this->totalSize_ > INT32_MAX,
+                OP_LOGE(context_->GetNodeName(),
+                        "out_idx INT32 requires totalSize <= INT32_MAX when return_counts=true, but totalSize=%ld.",
+                        this->totalSize_),
+                return false);
     this->isInt64_ = (this->totalSize_ > INT32_MAX) ? true : false;
 
     OP_LOGI("GetShapeInfo", "dataTypeX=%d, dtSizeX=%ld, totalSize=%ld", static_cast<int32_t>(this->dataTypeX_),
