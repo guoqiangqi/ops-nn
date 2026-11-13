@@ -1472,8 +1472,15 @@ static ge::graphStatus InferDataTypeConv3DV2(gert::InferDataTypeContext* context
     OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("Conv3DV2", "context is null."), return ge::GRAPH_FAILED);
 
     const ge::DataType xDtype = context->GetInputDataType(X_IDX_CONV);
-    context->SetOutputDataType(Y_IDX_CONV, xDtype);
-    OP_LOGD(context->GetNodeName(), "Set y dtype: %s success.", DTypeToStr(xDtype).c_str());
+
+    // int8 输入时，输出应为 float16（与 op_info 中 INT8 kernel 的输出一致）
+    if (xDtype == ge::DT_INT8) {
+        context->SetOutputDataType(Y_IDX_CONV, ge::DT_FLOAT16);
+        OP_LOGD(context->GetNodeName(), "Set y dtype: DT_FLOAT16 for int8 input.");
+    } else {
+        context->SetOutputDataType(Y_IDX_CONV, xDtype);
+        OP_LOGD(context->GetNodeName(), "Set y dtype: %s success.", DTypeToStr(xDtype).c_str());
+    }
     return ge::GRAPH_SUCCESS;
 }
 
