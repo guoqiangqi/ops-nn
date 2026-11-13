@@ -74,13 +74,5 @@ static ge::graphStatus InferShapeForAdam(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForAdam(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(1));
-    context->SetOutputDataType(1, context->GetInputDataType(2));
-    context->SetOutputDataType(2, context->GetInputDataType(3));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(AdamApplyOneAssign).InferShape(InferShapeForAdam).InferDataType(InferDataTypeForAdam);
+IMPL_OP_INFERSHAPE(AdamApplyOneAssign).InferShape(InferShapeForAdam);
 } // namespace ops
