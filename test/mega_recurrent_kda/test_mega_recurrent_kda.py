@@ -548,6 +548,10 @@ CASES=[
  dict(id='P06',mode='Mega',B=3,N=6,S=17,layout='TH',lengths=[1,9,17],capacity=20,cores=28,backend='variable_length'),
  dict(id='P07',mode='Mega',B=2,N=12,S=11,layout='TH',lengths=[3,11],cores=28,backend='variable_length'),
  dict(id='P08',mode='Mega',B=1,N=24,S=33,cores=28,backend='variable_length'),
+ dict(id='P09',mode='Mega',B=8,N=12,S=4,capacity=7,cores=32,backend='optimized_s4'),
+ dict(id='P10',mode='Mega',B=24,N=12,S=4,capacity=7,cores=32,backend='optimized_s4'),
+ dict(id='P11',mode='Mega',B=12,N=24,S=8,capacity=11,cores=32,backend='optimized_s8'),
+ dict(id='P12',mode='Mega',B=48,N=6,S=8,capacity=11,cores=32,backend='optimized_s8'),
 ]
 
 

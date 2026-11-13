@@ -39,8 +39,8 @@ else:
         publish_vector_grid_to_cube)
 
 class S4RecurrentStage(RecurrentStage):
-    def __init__(self, state_buffer_depth=1):
-        super().__init__(128, 12, Schedule(), state_buffer_depth=state_buffer_depth)
+    def __init__(self, state_buffer_depth=1, preactivated_beta=False):
+        super().__init__(128, 12, Schedule(), state_buffer_depth=state_buffer_depth, preactivated_beta=preactivated_beta)
 
 class S4Projection(ProjectionScheduleOperationsFrontendOperations):
     def __init__(self, heads, width, qkv_only=False):
@@ -280,6 +280,8 @@ class S4BetaK256(ProjectionStage):
     """Keep the full NZ beta allocation resident; use the reference K256/K128 walk."""
     def __init__(self, rows, width):
         super().__init__(rows,0,0,tile_width=width,row_capacity=64)
+        # S4Auxiliary drains Cube and Vector after each publication.
+        self.drain_beta_copy = False
 
     @jit
     def matmul_hidden(self,hidden,weight,column,k_tiles):
@@ -451,7 +453,7 @@ def _s4_head_backend(
 ):
     """Runtime batch windows share the same six head-pair output panels."""
     onchip_rewind(reset_sync_id=True)
-    recurrent = S4RecurrentStage(state_buffer_depth=2)
+    recurrent = S4RecurrentStage(state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
     recurrent.load_policy = dtypes.int32(4)
     output_gate = OutputGateStage()
     recurrent.load_gate_params(alog, bias)
@@ -548,7 +550,7 @@ def _s4_head_backend(
 @jit
 def _s4_prefetch_backend(out,q,k,v,decay,gate,beta,gamma,wo,alog,bias,initial,u,rk,rd,scale,lower,eps,publish_rows):
     onchip_rewind(reset_sync_id=True)
-    recurrent = S4RecurrentStage(state_buffer_depth=2)
+    recurrent = S4RecurrentStage(state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
     recurrent.load_policy = dtypes.int32(4)
     output_gate = OutputGateStage()
     output = S4PersistentOutput(publish_rows)

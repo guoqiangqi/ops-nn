@@ -19,7 +19,10 @@ from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import copy_options, mem_copy
-from cannbotdsl.ops.reg import PackMode, update_mask, vcast, vload, vstore_pack
+from cannbotdsl.ops.reg import PackMode, update_mask, vcast, vload, vstore_pack, vneg, vexp, vadds, vdiv, vdups, vstore
+from cannbotdsl.ops.arch import get_subblock_id
+from cannbotdsl.ring_buffer import RingBuffer
+from cannbotdsl.ops.sync import cube_sync_all
 from cannbotdsl.ops.sync import vec_sync_all
 from cannbotdsl.tensor import make_tiler, tile_slice
 from typing import NamedTuple
@@ -125,10 +128,38 @@ def _physical_span(tensor):
     return tensor.as_strided((span,), (1,))
 
 
+@jit
+def _publish_activated_beta(target, accumulator, rows, width, capacity, drain_after_copy=True):
+    # Apply sigmoid directly to the FP32 projection accumulator.
+    raw_storage = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((capacity // 2, width)), depth=1).next_write()
+    beta_storage = Buffer(MemLoc.UB, dtypes.float32, make_layout((capacity // 2, width)))
+    raw = raw_storage[0:rows // 2, 0:width]
+    activated = beta_storage[0:rows // 2, 0:width]
+    mem_copy(raw, accumulator.partition(dim=0))
+    with vf(mode="simd"):
+        full, _ = update_mask(VL, elem_bits=32)
+        one = vdups(1.0, dtypes.float32)
+        for segment in range(rows // 2 * width // VL):
+            offset = segment * VL
+            projected = vload(raw, offset)
+            beta = vneg(projected, mask=full)
+            beta = vexp(beta, mask=full)
+            beta = vadds(beta, 1.0, mask=full)
+            beta = vdiv(one, beta, mask=full)
+            vstore(activated, offset, beta, full)
+    vec_sync_all()
+    half = tile_slice(target, make_tiler((rows // 2, width), alignment=(1, 1)), (get_subblock_id(), 0))
+    mem_copy(half, activated)
+    if const_expr(drain_after_copy):
+        vec_sync_all()
+        cube_sync_all()
+
+
 class _ProjectionOperations:
     """为缓冲区布局各异的计算阶段提供共用投影操作。"""
 
     projection_fp32: object
+    drain_beta_copy = True
 
     @jit
     def matmul_hidden(self, hidden_gm: Tensor, weight_gm: Tensor, output_tile, k_tiles):
@@ -206,13 +237,17 @@ class _ProjectionOperations:
 
     @jit
     def project_to_gm(self, hidden_gm, weight_gm, workspace_tile, n_idx, k_tiles):
-        """通过 Fixpipe 将完整投影舍入为 BF16，无需 AIV 再做类型转换。"""
+        """发布投影；FP32 beta 工作区由配对 AIV 完成 sigmoid。"""
         self.matmul_hidden(hidden_gm, weight_gm, n_idx, k_tiles)
         self.publish_result(workspace_tile)
 
     @jit
     def publish_result(self, workspace_tile):
-        mem_copy(workspace_tile[0:self.row_count, 0:self.tile_width], self.l0c.next_read().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz"))
+        accumulator = self.l0c.next_read().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        if const_expr(workspace_tile.dtype == dtypes.float32):
+            _publish_activated_beta(workspace_tile, accumulator, self.row_count, self.tile_width, self.row_capacity, self.drain_beta_copy)
+        else:
+            mem_copy(workspace_tile[0:self.row_count, 0:self.tile_width], accumulator)
 
     def publish(self, workspace_tile, subblock_idx):
         out_half = tile_slice(
@@ -306,6 +341,7 @@ class _Projection384Operations:
     """为缓冲区布局各异的计算阶段提供共用投影操作。"""
 
     projection_fp32: object
+    drain_beta_copy = True
 
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):

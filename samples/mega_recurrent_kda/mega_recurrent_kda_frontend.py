@@ -70,6 +70,7 @@ if __package__:
         _DynamicProjectionOperations,
         _Projection384Operations,
         _ProjectionOperations,
+        _publish_activated_beta,
         _conv_slot,
         _copy_weight_with_policy,
     )
@@ -92,6 +93,7 @@ else:
         _DynamicProjectionOperations,
         _Projection384Operations,
         _ProjectionOperations,
+        _publish_activated_beta,
         _conv_slot,
         _copy_weight_with_policy,
     )
@@ -2267,7 +2269,10 @@ class BetaZSharedStage:
                 mem_copy(lb_slot, tile_slice(beta_l1, (16, 128), (0, kc * 2 + ks)))
                 matmul(self.cb, la_slot, lb_slot, init=kc == 0 and ks == 0)
         mem_copy(z_gm[0:self.rows, None], self.cz)
-        mem_copy(beta_gm[0:self.rows, None], self.cb)
+        if const_expr(beta_gm.dtype == dtypes.float32):
+            _publish_activated_beta(beta_gm, self.cb, self.rows, 16, 128)
+        else:
+            mem_copy(beta_gm[0:self.rows, None], self.cb)
         cube_sync_all()
 
 

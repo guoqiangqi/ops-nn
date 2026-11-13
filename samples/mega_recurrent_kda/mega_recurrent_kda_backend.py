@@ -320,12 +320,15 @@ class _RecurrentMath:
             vstore(self.decay_exp, VL, decay_exp_post, full)
             vstore(replay_decay, VL, decay_exp_post, full)
 
-            beta_logit_bf16 = vload_unpack(raw_beta, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            beta_logit = vcast(beta_logit_bf16, dtypes.float32, mask=full)
-            beta = vneg(beta_logit, mask=full)
-            beta = vexp(beta, mask=full)
-            beta = vadds(beta, 1.0, mask=full)
-            beta = vdiv(one, beta, mask=full)
+            if const_expr(raw_beta.dtype == dtypes.float32):
+                beta = vload(raw_beta, 0)
+            else:
+                beta_logit_bf16 = vload_unpack(raw_beta, 0, unpack_mode=UnpackMode.B16_TO_B32)
+                beta_logit = vcast(beta_logit_bf16, dtypes.float32, mask=full)
+                beta = vneg(beta_logit, mask=full)
+                beta = vexp(beta, mask=full)
+                beta = vadds(beta, 1.0, mask=full)
+                beta = vdiv(one, beta, mask=full)
             vstore(self.ub_beta, 0, beta, full)
             value_bf16 = vload_unpack(value_slot, 0, unpack_mode=UnpackMode.B16_TO_B32)
             value = vcast(value_bf16, dtypes.float32, mask=full)
@@ -405,7 +408,7 @@ class RecurrentKDAStage(_RecurrentMath):
         num_heads: int,
         state_key_unroll: int = KDA_STATE_KEY_UNROLL,
         state_update_unroll: int = KDA_STATE_UPDATE_UNROLL,
-        state_buffer_depth: int = 1):
+        state_buffer_depth: int = 1, preactivated_beta: bool = False):
         self.row_block = row_block
         self.num_heads = int(num_heads)
         self.state_key_unroll = int(state_key_unroll)
@@ -430,7 +433,7 @@ class RecurrentKDAStage(_RecurrentMath):
         self.raw_query = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, TILE)), depth=2)
         self.raw_key = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, TILE)), depth=2)
         self.raw_g = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, TILE)), depth=2)
-        self.raw_beta = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, VL)), depth=2)
+        self.raw_beta = RingBuffer(MemLoc.UB, dtypes.float32 if preactivated_beta else dtypes.bfloat16, make_layout((1, VL)), depth=2)
         self.dt_bias = Buffer(MemLoc.UB, dtypes.float32, make_layout((self.num_heads, TILE)))
         self.a_log = Buffer(MemLoc.UB, dtypes.float32, make_layout((self.num_heads,)))
 
@@ -650,9 +653,9 @@ class RecurrentStage(RecurrentKDAStage):
         row_block,
         num_heads,
         config,
-        state_buffer_depth: int = 1):
+        state_buffer_depth: int = 1, preactivated_beta: bool = False):
         super().__init__(row_block, num_heads, state_key_unroll=4,
-            state_update_unroll=config.state_update_unroll, state_buffer_depth=state_buffer_depth)
+            state_update_unroll=config.state_update_unroll, state_buffer_depth=state_buffer_depth, preactivated_beta=preactivated_beta)
         self.store_policy = config.state_store_l2_cache_ctl
         self.load_policy = config.state_load_l2_cache_ctl
 
@@ -727,8 +730,8 @@ class TP4HeadOutputStage:
 
 
 class TP4DynamicRecurrentStage(RecurrentStage):
-    def __init__(self):
-        super().__init__(128, TP4_HEADS, Schedule())
+    def __init__(self, preactivated_beta=False):
+        super().__init__(128, TP4_HEADS, Schedule(), preactivated_beta=preactivated_beta)
 
     @jit
     def load_gate_params(self, a_log_gm, dt_bias_gm):
@@ -839,7 +842,7 @@ class TP4HeadPanelBackend:
         batch = replay_decay.indices.shape[0]
         stride = 2 * get_block_num()
         total = batch * self.heads
-        recurrent = RecurrentStage(128, self.heads, self.config)
+        recurrent = RecurrentStage(128, self.heads, self.config, preactivated_beta=beta.dtype == dtypes.float32)
         output_gate = OutputGateStage()
         output = TP4HeadOutputStage(self.rows, self.heads)
         recurrent.load_gate_params(alog, bias)
@@ -900,7 +903,7 @@ class TP4BackendSchedule:
         stride = 2 * core_count
         total = replay_decay.indices.shape[0] * n
         slots = ceil_div(total, stride)
-        recurrent = TP4DynamicRecurrentStage()
+        recurrent = TP4DynamicRecurrentStage(preactivated_beta=beta.dtype == dtypes.float32)
         output_gate = OutputGateStage()
         publish_rows = 128
         if q.shape[0] == 32:
@@ -946,7 +949,7 @@ class TP4S4BackendSchedule:
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, rows, policy):
-        recurrent = RecurrentStage(128, self.heads, Schedule())
+        recurrent = RecurrentStage(128, self.heads, Schedule(), preactivated_beta=beta.dtype == dtypes.float32)
         output_gate = OutputGateStage()
         recurrent.load_gate_params(alog, bias)
         output_gate.load_gamma(gamma)
@@ -1102,7 +1105,7 @@ class SequenceRecurrentStage:
 
     def __init__(self, heads):
         self.heads = int(heads)
-        self.recurrent = RecurrentKDAStage(128, self.heads)
+        self.recurrent = RecurrentKDAStage(128, self.heads, preactivated_beta=False)
         self.output_gate = OutputGateStage()
 
     @jit
@@ -1143,7 +1146,7 @@ class TP4TPScheduleBackendOperations:
         total = replay_decay.indices.shape[0] * self.num_heads
         slots = ceil_div(total, 64)
         recurrent = RecurrentStage(128, self.num_heads, self.config,
-            state_buffer_depth=1)
+            state_buffer_depth=1, preactivated_beta=beta.dtype == dtypes.float32)
         self._configure_recurrent(recurrent)
         output_gate = OutputGateStage()
         resident = False
@@ -1239,8 +1242,8 @@ class TP8HeadOutputStage:
 
 
 class TP8DynamicRecurrentStage(RecurrentStage):
-    def __init__(self):
-        super().__init__(128, RECURRENT_HEAD_CAPACITY, Schedule())
+    def __init__(self, preactivated_beta=False):
+        super().__init__(128, RECURRENT_HEAD_CAPACITY, Schedule(), preactivated_beta=preactivated_beta)
 
     @jit
     def load_gate_params(self, a_log_gm, dt_bias_gm):
@@ -1265,7 +1268,7 @@ class TP8HeadPanelBackend:
         batch = replay_decay.indices.shape[0]
         stride = 2 * get_block_num()
         total = batch * self.heads
-        recurrent = RecurrentStage(128, self.heads, self.config)
+        recurrent = RecurrentStage(128, self.heads, self.config, preactivated_beta=beta.dtype == dtypes.float32)
         output_gate = OutputGateStage()
         output = TP8HeadOutputStage(self.rows, self.heads)
         recurrent.load_gate_params(alog, bias)
@@ -1326,7 +1329,7 @@ class TP8BackendSchedule:
         stride = 2 * core_count
         total = replay_decay.indices.shape[0] * n
         slots = ceil_div(total, stride)
-        recurrent = TP8DynamicRecurrentStage()
+        recurrent = TP8DynamicRecurrentStage(preactivated_beta=beta.dtype == dtypes.float32)
         output_gate = OutputGateStage()
         publish_rows = 128
         if q.shape[0] == 32:
@@ -1369,7 +1372,7 @@ class S4PipelinedBackendSchedule(TP4S4BackendSchedule):
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, rows, policy):
-        recurrent = RecurrentStage(128, self.heads, Schedule(), state_buffer_depth=2)
+        recurrent = RecurrentStage(128, self.heads, Schedule(), state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
         output_gate = OutputGateStage()
         stage = S4OutputProjectionStage(rows, self.heads)
         stage.weight_l2_cache_ctl = policy
@@ -1470,7 +1473,7 @@ class TP8TPScheduleBackendOperations:
         total = replay_decay.indices.shape[0] * self.num_heads
         slots = ceil_div(total, 64)
         recurrent = RecurrentStage(128, self.num_heads, self.config,
-            state_buffer_depth=2)
+            state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32)
         self._configure_recurrent(recurrent)
         output_gate = OutputGateStage()
         resident = False
@@ -1651,7 +1654,7 @@ class TP16S4BackendSchedule:
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, rows, policy):
-        recurrent = RecurrentStage(128, self.heads, Schedule())
+        recurrent = RecurrentStage(128, self.heads, Schedule(), preactivated_beta=beta.dtype == dtypes.float32)
         output_gate = OutputGateStage()
         recurrent.load_gate_params(alog, bias)
         output_gate.load_gamma(gamma)
@@ -1687,7 +1690,7 @@ class GridScheduleBackendOperations:
         block_idx = get_block_idx()
         subblock_idx = get_subblock_id()
         recurrent_stage = RecurrentKDAStage(TILE, self.num_heads, state_key_unroll=KDA_STATE_KEY_UNROLL,
-            state_update_unroll=KDA_STATE_UPDATE_UNROLL)
+            state_update_unroll=KDA_STATE_UPDATE_UNROLL, preactivated_beta=beta_workspace_gm.dtype == dtypes.float32)
         output_gate_stage = OutputGateStage()
         if const_expr(self.block_num == 8):
             output_projection_stage = _TiledOutputProjectionStage(self.output_tile_width, chunk_rows, kc=384,
