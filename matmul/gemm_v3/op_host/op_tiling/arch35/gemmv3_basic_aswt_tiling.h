@@ -27,7 +27,8 @@ public:
     ~GemmV3BasicAswtTiling() override = default;
 
 protected:
-    bool IsCapable() override { return true; };
+    // Blaze(TENSOR_LEVEL) 分支仅支持 ND 输入（kernel 侧 layoutB 无 NZ 分支），
+    bool IsCapable() override { return args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND; }
     ge::graphStatus DoOpTiling() override;
 };
 } // namespace matmul_v3_advanced
