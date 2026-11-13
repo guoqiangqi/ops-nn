@@ -64,8 +64,9 @@ static ge::graphStatus InferDataType4QuantMaxV2(gert::InferDataTypeContext* cont
         return ge::GRAPH_FAILED;
     }
 
-    const auto scaleDtype = context->GetInputDataType(1);
-    const auto groupListDtype = context->GetInputDataType(2);
+    // 可选输入使用 IR 索引访问，避免 scale 缺省后将 group_list 错认成 scale。
+    const auto scaleDtype = context->GetOptionalInputDataType(1);
+    const auto groupListDtype = context->GetOptionalInputDataType(2);
     if (scaleDtype != ge::DT_UNDEFINED && scaleDtype != ge::DT_FLOAT) {
         OP_LOGE("QuantMaxV2", "scale dtype must be FLOAT, got %d.", static_cast<int32_t>(scaleDtype));
         return ge::GRAPH_FAILED;
