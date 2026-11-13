@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                     | 是否支持 |
-| :------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                   |    √    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> |    ×    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×    |
-| <term>Atlas 200I/500 A2 推理产品</term>                  |    ×    |
-| <term>Atlas 推理系列产品</term>                          |    ×    |
-| <term>Atlas 训练系列产品</term>                          |    ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -149,13 +159,13 @@ aclnnStatus aclnnQuantMaxV2(
 ## 约束说明
 
 - 确定性计算：
-  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnQuantMaxV2默认为确定性实现。
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnQuantMaxV2默认为确定性实现。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
 
   ```cpp
   #include <iostream>
@@ -405,7 +415,7 @@ aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor *x, const aclTensor 
 ### 6. 兼容性说明
 
 1. 功能兼容性：兼容 Pytorch 框架定义；功能上完全收编 `aclnnGroupedQuantMax`（V1）；
-2. 平台兼容性：支持 Ascend 950PR/Ascend 950DT，功能无差异；
+2. 平台兼容性：支持 <term>Ascend 950PR&950DT系列产品</term>，功能无差异；
 3. 接口兼容性：新增接口（因新增 dstTypeMax 属性，无法与 `aclnnGroupedQuantMax` 兼容，新增 V2）；
 4. 行为兼容性：新增接口；
 5. 性能兼容性：新增接口；

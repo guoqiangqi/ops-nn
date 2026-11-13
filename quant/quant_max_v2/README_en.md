@@ -6,12 +6,12 @@
 
 | Product | Supported |
 | :----------------------------------------- | :------:|
-| <term>Ascend 950PR/Ascend 950DT series</term> | √ |
-| <term>Atlas A3 series</term> | × |
-| <term>Atlas A2 series</term> | × |
+| <term>Ascend 950PR&950DT products</term> | √ |
+| <term>Atlas A3 products</term> | × |
+| <term>Atlas A2 products</term> | × |
 | <term>Atlas 200I/500 A2 inference products</term> | × |
-| <term>Atlas inference series</term> | × |
-| <term>Atlas training series</term> | × |
+| <term>Atlas inference products</term> | × |
+| <term>Atlas training products</term> | × |
 
 ## Function Description
 
@@ -84,7 +84,7 @@
 - Requirements on `group_list` values: every value must be within `[0, x.shape[0]]`, non-decreasing (equal values are allowed, meaning an empty group), and the last value must equal the size of axis 0 of x. The PyTorch interface (`cann_ops_nn.quant_max`) validates this constraint and raises an exception; the aclnn C interface requires the caller to guarantee it.
 - `dst_type_max` only takes effect for `dst_type=34` (HIFLOAT8); when `dst_type` is `35`/`36` the dynamic coefficient is derived from the maximum value of the type (57344/448) and the passed value does not participate in the computation (range validation still applies).
 - The value of `dst_type_max` must be a finite value within 0~32768, otherwise the first-stage interface reports an error.
-- Deterministic computation: aclnnQuantMaxV2 is deterministic by default on <term>Ascend 950PR/Ascend 950DT</term>.
+- Deterministic computation: aclnnQuantMaxV2 is deterministic by default on <term>Ascend 950PR&950DT products</term>.
 
 ## Usage
 

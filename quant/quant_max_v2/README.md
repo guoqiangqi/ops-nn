@@ -84,7 +84,7 @@
 - `group_list` 的值要求：每个值在 `[0, x.shape[0]]` 范围内、非递减（允许相等，即空 group），且最后一个数必须等于 x 的 0 轴大小。PyTorch 接口（`cann_ops_nn.quant_max`）对该约束做校验并抛出异常，aclnn C 接口要求调用方自行保证。
 - `dst_type_max` 仅对 `dst_type=34`（HIFLOAT8）生效；`dst_type` 为 `35`/`36` 时按类型最大值（57344/448）推导动态系数，传入值不参与计算（范围校验恒生效）。
 - `dst_type_max` 取值需为 0~32768 内的有限值，否则第一段接口报错。
-- 确定性计算：<term>Ascend 950PR/Ascend 950DT</term> 上 aclnnQuantMaxV2 默认为确定性实现。
+- 确定性计算：<term>Ascend 950PR&950DT系列产品</term> 上 aclnnQuantMaxV2 默认为确定性实现。
 
 ## 调用说明
 
