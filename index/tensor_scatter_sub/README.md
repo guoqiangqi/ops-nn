@@ -5,8 +5,13 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT系列产品</term>                     |     √    |
-| <term>Atlas推理系列产品</term>                               |     ×     |
-| <term>Atlas训练系列产品</term>                               |     ×     |
+| <term>Atlas A3系列产品</term>    |    √     |
+| <term>Atlas A2系列产品</term>    |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                               |    ×     |
+| <term>Atlas训练系列产品</term>                               |    ×     |
+
+> 说明：Ascend 950PR/950DT 由本目录 kernel 直接支持；Atlas A2/A3 系列产品通过图模式融合规则（TensorScatterSubFusionPass，融合为 TensorMove + ScatterNdSub）支持，无独立 kernel。
 
 ## 功能说明
 

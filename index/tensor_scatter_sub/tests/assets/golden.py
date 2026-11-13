@@ -90,22 +90,6 @@ TTK 第5轮回调修复（golden 二次对齐标杆 _tf_scatter_nd_sub_any_k）�
 - 现有 TensorScatterSubTestSpec 不动；保持纯 TF 计算、不引入 numpy
   数值计算
 
-第10轮（G2 容差显式化 + GF-3 惰性导入）：
-- TensorScatterSubTestSpec.tolerance 的 float32 条目显式声明
-  max_abs_error_limit=512：同点高深度重复索引串行累减（N=65536 条
-  slice 类形态）的 float32 顺序累减固有舍入噪声为 sqrt(N)×ULP 量级
-  随机游走（实测 ~191 ULP≈382.5，末值幅值 ~3.3e7 处 ULP=2.0），超过
-  mix_tolerance 动态上限 32×ULP=64.0——该深度下动态上限结构性过严。
-  TTK 语义：显式 max_abs_error_limit 完全替代动态式；512=2×sqrt(65536)
-  覆盖噪声并留余量。float16/int 条目与 rtol/atol/匹配率不变；E2E 双
-  Spec 无深累减用例，tolerance 保持原动态上限（与 Kernel Spec 的差异
-  仅此一项，类内"完全一致"注释以本条为准）。
-- import tensorflow 由模块顶层移入全部 8 个实际使用它的函数体（惰性
-  导入）：模块加载期（TTK 读 __spec__/类定义）不再触发 TF 初始化，
-  消除 aclnn 同进程加载竞品框架的 SIGSEGV 风险暴露面；
-  TF_CPP_MIN_LOG_LEVEL 仍在模块级、先于任何惰性导入执行。数值路径
-  零变化（交叉验证 bit-exact 复跑对账）。
-
 容差策略（值保持 SE §5.5）：
 - float16: rtol=1e-3/atol=1e-8；float32: rtol=1e-4/atol=1e-8
   （TestSpec dict 仅声明 rtol/atol、无 standard；CSV 为纯元组 ((rtol, atol),)）

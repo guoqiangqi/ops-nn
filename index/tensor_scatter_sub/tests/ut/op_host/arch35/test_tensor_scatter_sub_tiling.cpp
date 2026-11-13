@@ -321,29 +321,26 @@ TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_indices_last_dim_exceeds_x
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
-// ===== T13 看护用例（H1 守卫族：P3 溢出防护 + P18 负维防御，commit 379f6411a；边界口径 D-010） =====
+// ===== tiling 溢出/负维守卫看护用例 =====
 // 大维常量：2^62（GetShapeSize 乘积溢出构造哨兵）、2^40（numSlices 累乘溢出）
 static constexpr int64_t HUGE_DIM_62 = static_cast<int64_t>(1) << 62;
 static constexpr int64_t HUGE_DIM_40 = static_cast<int64_t>(1) << 40;
 
-// H1-C1 看护：x 维度乘积溢出 int64，gert::Shape::GetShapeSize 返回 kInvalidDimValue(INT64_MIN)
-// 哨兵写入 tiling 前被拒绝（tiling.cpp:316-320，EZ0009），不再像修复前那样无条件 GRAPH_SUCCESS
+// 哨兵形态：x 维度乘积超 int64，GetShapeSize 返回 kInvalidDimValue，须拒绝
 TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_x_shape_size_sentinel_overflow_fail)
 {
     auto result = DoTensorScatterSubTilingCase({HUGE_DIM_62, HUGE_DIM_62}, {1, 2}, {1}, ge::DT_FLOAT, ge::DT_INT32);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
-// H1-C1 看护（负维乘积形态）：x 含负维时 GetShapeSize 乘积为负（如 (2,-1) -> -2，非哨兵），
-// 同样按 <0 拒绝（D-010：==0 放行、<0 拒绝——负维乘积与哨兵一并覆盖）
+// 负维乘积形态：x 含负维时 GetShapeSize 乘积为负（如 (2,-1) -> -2，非哨兵），同样须拒绝
 TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_x_negative_shape_product_fail)
 {
     auto result = DoTensorScatterSubTilingCase({2, -1}, {1, 2}, {1}, ge::DT_FLOAT, ge::DT_INT32);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
-// H1-C1 边界看护（D-010 防误拒回归）：空 tensor（x 含 0 维，GetShapeSize 早退 0）为合法形态，
-// 修复后必须照常放行且 tiling 数据正确（==0 放行，非哨兵）
+// 空 tensor 边界：x 含 0 维为合法形态，须放行且 tiling 数据正确
 TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_x_empty_tensor_zero_dim_ok)
 {
     auto result = DoTensorScatterSubTilingCase({0}, {4, 1}, {4}, ge::DT_FLOAT, ge::DT_INT32);
@@ -357,8 +354,7 @@ TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_x_empty_tensor_zero_dim_ok
     EXPECT_EQ(result.xStrides[0], 1);
 }
 
-// H1-C2 看护：indices.shape[:-1] 乘积（numSlices）溢出 int64 被拒绝（tiling.cpp:239-244，EZ0009），
-// 修复前无守卫累乘回绕值会写入 tiling
+// indices.shape[:-1] 乘积（numSlices）溢出 int64，须拒绝
 TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_numslices_overflow_fail)
 {
     auto result = DoTensorScatterSubTilingCase({2, 3}, {HUGE_DIM_40, HUGE_DIM_40, 2}, {HUGE_DIM_40, HUGE_DIM_40},
@@ -366,7 +362,7 @@ TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_numslices_overflow_fail)
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
-// H1-C2 边界看护：空 indices (0,K>=1) 形态 numSlices=0 照常放行（P8 板端实证形态不变，D-004）
+// 空 indices (0,K>=1) 形态 numSlices=0，照常放行且 tiling 数据正确
 TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_empty_indices_zero_slices_ok)
 {
     auto result = DoTensorScatterSubTilingCase({3, 4}, {0, 2}, {0}, ge::DT_FLOAT, ge::DT_INT32);
@@ -381,8 +377,7 @@ TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_empty_indices_zero_slices_
     EXPECT_EQ(result.xStrides[1], 1);
 }
 
-// H1-C3 看护：x.shape[K:] 乘积（sliceSize）溢出被拒绝（tiling.cpp:247-252，EZ0009）。
-// 与 C1 的差异面：x 含 0 维时 GetShapeSize 早退 0（C1 放行），x.shape[1:] 乘积仍可溢出——本守卫拦截
+// x.shape[K:] 乘积（sliceSize）溢出 int64，须拒绝；x 含 0 维时 GetShapeSize 早退 0，此处单独拦截 sliceSize 溢出
 TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_slicesize_overflow_fail)
 {
     auto result = DoTensorScatterSubTilingCase({0, HUGE_DIM_62, HUGE_DIM_62}, {5, 1}, {5, HUGE_DIM_62, HUGE_DIM_62},
@@ -390,9 +385,8 @@ TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_slicesize_overflow_fail)
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
-// H1-C4 看护：xStrides 累乘溢出被拒绝（tiling.cpp:257-262，EZ0009）。
-// 与 C1/C3 的差异面：x=(0,2^62,2^62)、K=2 时 GetShapeSize=0（C1 放行）、sliceSize=x[2:]（C3 放行），
-// 但 xStrides[0]=xStrides[1]*x[1]=2^62*2^62 溢出——本守卫拦截
+// xStrides 累乘溢出 int64，须拒绝；x=(0,2^62,2^62)、K=2 时 GetShapeSize=0、sliceSize=x[2:]
+// 不触发溢出，xStrides[0]=2^62*2^62 溢出——本用例拦截
 TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_xstrides_overflow_fail)
 {
     auto result = DoTensorScatterSubTilingCase({0, HUGE_DIM_62, HUGE_DIM_62}, {3, 2}, {3, HUGE_DIM_62}, ge::DT_FLOAT,
@@ -400,16 +394,14 @@ TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_xstrides_overflow_fail)
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
-// H1-C5 看护（P18）：indices 末维为负（未知维 -1 到达 tiling）被拒绝（tiling.cpp:137-141，EZ0012），
-// 修复前静默放行 return GRAPH_SUCCESS
+// indices 末维为负（未知维到达 tiling）时须拒绝
 TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_indices_last_dim_negative_fail)
 {
     auto result = DoTensorScatterSubTilingCase({4, 5, 6}, {3, -1}, {3, 5, 6}, ge::DT_FLOAT, ge::DT_INT32);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
-// H1 边界看护（空分支覆盖）：x 空且 indices 空（(0,K>=1) 形态）→ totalXElements==0 且 numSlices==0，
-// ComputeScatterCoreNum 空 SetBlockDim(1) 分支（tiling.cpp:269-271，基线未覆盖行）+ 整链 SUCCESS
+// x 与 indices 均空（(0,K>=1) 形态）：totalXElements==0 且 numSlices==0，须放行且整链 SUCCESS
 TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_x_and_indices_both_empty_ok)
 {
     auto result = DoTensorScatterSubTilingCase({0}, {0, 1}, {0}, ge::DT_FLOAT, ge::DT_INT32);

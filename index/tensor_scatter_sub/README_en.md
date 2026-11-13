@@ -7,8 +7,13 @@ English | [简体中文](./README.md)
 | Product                                                         | Support |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT products</term>                     |     √    |
-| <term>Atlas inference products</term>                               |     ×     |
-| <term>Atlas training products</term>                               |     ×     |
+| <term>Atlas A3 products</term>    |    √     |
+| <term>Atlas A2 products</term>    |    √     |
+| <term>Atlas 200I/500 A2 inference products</term>                      |    ×     |
+| <term>Atlas inference products</term>                               |    ×     |
+| <term>Atlas training products</term>                               |    ×     |
+
+> Note: Ascend 950PR/950DT is directly supported by the kernel in this directory. Atlas A2/A3 products are supported through the graph-mode fusion rule (TensorScatterSubFusionPass, fused into TensorMove + ScatterNdSub), without an independent kernel.
 
 ## Function
 

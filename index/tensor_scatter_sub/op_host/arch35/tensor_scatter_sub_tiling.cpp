@@ -131,9 +131,6 @@ static ge::graphStatus ValidateShape(gert::TilingContext* context)
                                                          "indices last dim must be at least 1"),
                 return ge::GRAPH_FAILED);
 
-    // P18 hardening: a negative (unknown) last dim reaching tiling is rejected instead of being silently
-    // accepted; the framework resolves dynamic dims to concrete non-negative values before tiling, and an
-    // unresolved negative dim would poison ComputeScatterShapes products (GetDim out-of-range sentinel).
     OP_CHECK_IF(indicesLastDim < 0,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     context->GetNodeName(), "indices", (std::to_string(indicesLastDim)).c_str(),
@@ -224,9 +221,6 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// P3 hardening: numSlices/sliceSize/xStrides are int64 products of shape dims; each multiply is guarded by
-// ge::MulOverflow (same helper gert::Shape::GetShapeSize itself uses) so an overflowing product is rejected
-// instead of wrapping around and being written into tiling data as a bogus value.
 static ge::graphStatus ComputeScatterShapes(gert::TilingContext* context, const gert::Shape& xShape,
                                             const gert::Shape& indicesShape, int64_t& numSlices, int64_t& sliceSize,
                                             int64_t& indicesLastDim, int64_t& xRank, int64_t xStrides[MAX_VAR_RANK])
@@ -311,8 +305,6 @@ static ge::graphStatus TensorScatterSubTilingFunc(gert::TilingContext* context)
     auto xShape = EnsureNotScalar(context->GetInputShape(kXIdx)->GetStorageShape());
     auto indicesShape = EnsureNotScalar(context->GetInputShape(kIndicesIdx)->GetStorageShape());
     int64_t totalXElements = xShape.GetShapeSize();
-    // P3 hardening: GetShapeSize returns kInvalidDimValue (INT64_MIN) on int64 overflow; any negative
-    // product (e.g. from an unresolved negative dim) is equally rejected. Zero (empty tensor) stays legal.
     OP_CHECK_IF(totalXElements < 0,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
