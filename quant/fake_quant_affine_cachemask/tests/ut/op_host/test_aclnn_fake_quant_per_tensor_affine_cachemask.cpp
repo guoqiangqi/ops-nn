@@ -49,6 +49,41 @@ TEST_F(fake_quant_per_tensor_affine_cachemask_test, case_norm_float32)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
+TEST_F(fake_quant_per_tensor_affine_cachemask_test, case_null_tensor_params)
+{
+    auto selfDesc = TensorDesc({1, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scaleDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto zeroPointDesc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+    auto outDesc = TensorDesc({1, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto maskDesc = TensorDesc({1, 2}, ACL_BOOL, ACL_FORMAT_ND);
+
+    float fakeQuantEnabled = 1.0f;
+    int64_t quantMin = -10;
+    int64_t quantMax = 10;
+    auto expectParamNullptr = [](auto&& ut) {
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
+    };
+
+    expectParamNullptr(OP_API_UT(aclnnFakeQuantPerTensorAffineCachemask,
+                                 INPUT((aclTensor*)nullptr, scaleDesc, zeroPointDesc, fakeQuantEnabled, quantMin,
+                                       quantMax),
+                                 OUTPUT(outDesc, maskDesc)));
+    expectParamNullptr(OP_API_UT(aclnnFakeQuantPerTensorAffineCachemask,
+                                 INPUT(selfDesc, (aclTensor*)nullptr, zeroPointDesc, fakeQuantEnabled, quantMin,
+                                       quantMax),
+                                 OUTPUT(outDesc, maskDesc)));
+    expectParamNullptr(OP_API_UT(aclnnFakeQuantPerTensorAffineCachemask,
+                                 INPUT(selfDesc, scaleDesc, (aclTensor*)nullptr, fakeQuantEnabled, quantMin, quantMax),
+                                 OUTPUT(outDesc, maskDesc)));
+    expectParamNullptr(OP_API_UT(aclnnFakeQuantPerTensorAffineCachemask,
+                                 INPUT(selfDesc, scaleDesc, zeroPointDesc, fakeQuantEnabled, quantMin, quantMax),
+                                 OUTPUT((aclTensor*)nullptr, maskDesc)));
+    expectParamNullptr(OP_API_UT(aclnnFakeQuantPerTensorAffineCachemask,
+                                 INPUT(selfDesc, scaleDesc, zeroPointDesc, fakeQuantEnabled, quantMin, quantMax),
+                                 OUTPUT(outDesc, (aclTensor*)nullptr)));
+}
+
 TEST_F(fake_quant_per_tensor_affine_cachemask_test, case_norm_fake_quant_enabled)
 {
     auto selfDesc = TensorDesc({1, 2}, ACL_FLOAT, ACL_FORMAT_ND);
