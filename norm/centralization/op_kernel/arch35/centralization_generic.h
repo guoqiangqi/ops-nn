@@ -123,6 +123,15 @@ private:
         return (elements + blockElements - 1) / blockElements * blockElements;
     }
 
+    // 窄列行距：valid < 64 lane 时从向量对齐（64 元素）压到 32B 块对齐（4-16 元素），
+    // UB 密度提升 4-16x——每批多处理 4-16x 行，队列操作次数同比例减少。
+    // AccumulateRowsSmallInnerKahan / CentralizeRowsSmallInnerHiLo 的掩码向量加载
+    // 不依赖 64-lane 对齐（preg 按 activeCount 截断），仅要求地址可寻址。
+    __aicore__ inline int64_t OptimalRowStride(int64_t validElements) const
+    {
+        return validElements < V_LENGTH ? AlignToBlock(validElements) : AlignToVector(validElements);
+    }
+
     __aicore__ inline int64_t AlignToVector(int64_t elements) const
     {
         return (elements + V_LENGTH - 1) / V_LENGTH * V_LENGTH;

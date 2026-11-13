@@ -751,7 +751,7 @@ __aicore__ inline void StorePlanePartials(int64_t o, int64_t localCore, LocalTen
 __aicore__ inline void MergePlaneMeans(int64_t o, int64_t inner, int64_t coresPerRow, int64_t rc)
 {
     LocalTensor<float> sum = sumBuf_.Get<float>();
-    const int64_t rowStride = AlignToVector(inner);
+    const int64_t rowStride = OptimalRowStride(inner);
     const int64_t corrOffset = rowStride;
     const int64_t partialFloats = PlanePartialStride(inner);
     const int64_t meanFloats = PlaneAlignedFloats(2 * rowStride);
@@ -804,7 +804,7 @@ __aicore__ inline void ProcessLargePlane(uint32_t core, uint32_t cores)
     const int64_t inner = tiling_->contiguousInnerCount;
     const int64_t rc = tiling_->reduceCount;
     const int64_t coresPerRow = tiling_->coresPerRow;
-    const int64_t rowStride = AlignToVector(inner);
+    const int64_t rowStride = OptimalRowStride(inner);
     const int64_t bufferElements = static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T));
     constexpr int64_t kMaxAbiRows = 65535;
     const int64_t rowBudget = bufferElements / rowStride > 0 ? bufferElements / rowStride : 1;

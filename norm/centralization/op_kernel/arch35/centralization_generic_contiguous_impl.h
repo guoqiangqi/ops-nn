@@ -276,8 +276,8 @@ __aicore__ inline void ProcessLargeContiguousSmallInnerTask(int64_t outer)
 {
     const int64_t innerCount = tiling_->contiguousInnerCount;
     const int64_t reduceTile = tiling_->largeContiguousReduceTile;
-    const int64_t rowStride = AlignToVector(innerCount);
-    const int64_t base = ContiguousBase(outer, 0);
+    const int64_t rowStride = OptimalRowStride(innerCount);
+    const int64_t planeBase = outer * tiling_->reduceCount * innerCount;
     LocalTensor<float> sum = sumBuf_.Get<float>();
     const int64_t corrOffset = AlignToVector(innerCount);
     ZeroSumTile(sum, innerCount);
@@ -286,7 +286,7 @@ __aicore__ inline void ProcessLargeContiguousSmallInnerTask(int64_t outer)
 
     for (int64_t reduceOffset = 0; reduceOffset < tiling_->reduceCount; reduceOffset += reduceTile) {
         const int64_t validRows = Min(reduceTile, tiling_->reduceCount - reduceOffset);
-        CopyInRowsPadded(base + reduceOffset * innerCount, validRows, innerCount, rowStride);
+        CopyInRowsPadded(planeBase + reduceOffset * innerCount, validRows, innerCount, rowStride);
         LocalTensor<T> input = inQueue_.DeQue<T>();
         AccumulateRowsSmallInnerKahan(input, sum, 0, corrOffset, validRows, innerCount, rowStride);
         PipeBarrier<PIPE_V>();
@@ -298,7 +298,7 @@ __aicore__ inline void ProcessLargeContiguousSmallInnerTask(int64_t outer)
 
     for (int64_t reduceOffset = 0; reduceOffset < tiling_->reduceCount; reduceOffset += reduceTile) {
         const int64_t validRows = Min(reduceTile, tiling_->reduceCount - reduceOffset);
-        const int64_t gmOffset = base + reduceOffset * innerCount;
+        const int64_t gmOffset = planeBase + reduceOffset * innerCount;
         CopyInRowsPadded(gmOffset, validRows, innerCount, rowStride);
         LocalTensor<T> input = inQueue_.DeQue<T>();
         LocalTensor<T> output = outQueue_.AllocTensor<T>();
@@ -373,7 +373,7 @@ __aicore__ inline void ProcessContiguousTask(int64_t outer, int64_t innerOffset,
 
     const int64_t base = ContiguousBase(outer, innerOffset);
     const int64_t innerCount = tiling_->contiguousInnerCount;
-    const int64_t rowStride = AlignToVector(validElements);
+    const int64_t rowStride = OptimalRowStride(validElements);
     const int64_t bufferElements = static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T));
     // 行批条件：UB 能放下整行即可。GM 侧行缝用字节粒度 srcStride 表达（DataCopyPad
     // GM 侧单位为字节，无对齐约束）；UB 侧 gap 由 rowStride(64 元素对齐)保证 32B 整除。

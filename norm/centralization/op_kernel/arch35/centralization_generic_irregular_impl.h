@@ -31,7 +31,7 @@ __aicore__ inline void AccumulateIrregularVectorTile(int64_t keepBase, int64_t k
 {
     const int64_t innerCount = tiling_->irregularVectorInnerCount;
     const int64_t lastDim = tiling_->reduceDims[tiling_->reduceRank - 1];
-    const int64_t rowStride = AlignToVector(validElements);
+    const int64_t rowStride = OptimalRowStride(validElements);
     const int64_t bufferElements = static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T));
     constexpr int64_t kMaxAbiRows = 65535;
     const int64_t rowBudget = bufferElements / rowStride > 0 ? bufferElements / rowStride : 1;
@@ -92,7 +92,7 @@ __aicore__ inline void WriteIrregularVectorTile(int64_t keepBase, int64_t keepSt
 {
     const int64_t innerCount = tiling_->irregularVectorInnerCount;
     const int64_t lastDim = tiling_->reduceDims[tiling_->reduceRank - 1];
-    const int64_t rowStride = AlignToVector(validElements);
+    const int64_t rowStride = OptimalRowStride(validElements);
     const int64_t bufferElements = static_cast<int64_t>(tiling_->genericInputBufferBytes / sizeof(T));
     constexpr int64_t kMaxAbiRows = 65535;
     const int64_t rowBudget = bufferElements / rowStride > 0 ? bufferElements / rowStride : 1;
