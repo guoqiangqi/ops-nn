@@ -29,6 +29,14 @@
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "lib/matmul_intf.h"
 
+// P-3：常驻 tiling data 必须与 master 完全一致（352B / 88 词），禁止再引入常驻字段；
+// balanceMode=1 时 coreBegin[68] 追加在 raw buffer 尾部：352 + 68*4 = 624B，且 624 % 8 == 0。
+// 越界保护见 kernel 侧 CalBasicBlockCore 的 CORE_BEGIN_CAP 校验与 host PostTiling 的容量检查。
+static_assert(sizeof(Conv3DBackpropInputArch35TilingData) == 352,
+              "resident tiling data must stay 352B (master-compatible); append coreBegin at runtime instead");
+static_assert((352U + 68U * sizeof(uint32_t)) % 8U == 0,
+              "appended coreBegin must keep the raw tiling buffer 8-byte aligned (624 % 8 == 0)");
+
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS int32_t
 #define FORMAT_BIAS FORMAT_MAX // FORMAT_MAX意为数据格式不支持，用以表达不带bias输入场景
@@ -144,8 +152,9 @@ protected:
 
     const Conv3DBackpropInputArch35TilingData* tiling_;
 #if CONV3D_DX_P13_BALANCE_KERNEL_ENABLE
-    // P1-3c：raw tiling buffer 指针。coreBegin 表不常驻 tiling data，仅 balanceMode=1 时由 host
-    // 追加到常驻结构之后，kernel 按 tiling->coreBeginOffset 从这里读取。
+    // P1-3c：raw tiling buffer 指针。coreBegin 表不常驻 tiling data（常驻结构 352B，与 master 一致，
+    // 无独立 offset 字段）；仅 balanceMode=1 时由 host 追加到 raw buffer 尾部（追加后 624B），
+    // kernel 以 sizeof(Conv3DBackpropInputArch35TilingData) 定位。
     GM_ADDR rawTilingPtr_ = nullptr;
 
 public:
