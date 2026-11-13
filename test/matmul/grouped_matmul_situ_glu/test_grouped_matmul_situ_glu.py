@@ -45,8 +45,8 @@ def _device():
 
 
 def _golden(x, weight, ends, mul_weight, beta, linear_beta):
-    m, n = x.shape[0], weight.shape[1]
-    experts = weight.shape[0] // 2
+    m, n = x.shape[0], weight.shape[2]
+    experts = weight.shape[0]
     out = torch.zeros((m, n), dtype=torch.float32)
     gate_up = torch.zeros((2, m, n), dtype=torch.float32)
     begin = 0
@@ -54,8 +54,8 @@ def _golden(x, weight, ends, mul_weight, beta, linear_beta):
         end = ends[expert]
         if end > begin:
             x_e = x[begin:end].float()
-            gate = x_e @ weight[2 * expert].float().T
-            up = x_e @ weight[2 * expert + 1].float().T
+            gate = x_e @ weight[expert, 0].float().T
+            up = x_e @ weight[expert, 1].float().T
             gate_up[0, begin:end] = gate
             gate_up[1, begin:end] = up
             situ_a = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
@@ -161,7 +161,7 @@ def test_grouped_matmul_situ_glu_precision(spec):
     torch.manual_seed(20261106)
     m, k, n, experts = spec["m"], spec["k"], spec["n"], spec["experts"]
     x = torch.randn(m, k, dtype=torch.bfloat16, device=device)
-    weight = torch.randn(2 * experts, n, k, dtype=torch.bfloat16, device=device)
+    weight = torch.randn(experts, 2, n, k, dtype=torch.bfloat16, device=device)
     group_list = torch.tensor(spec["groups"], dtype=torch.int64, device=device)
     mul_weight = (
         torch.rand(m, dtype=torch.float32, device=device) if spec["use_mul"] else None
@@ -195,7 +195,7 @@ def test_grouped_matmul_situ_glu_precision(spec):
 def test_grouped_matmul_situ_glu_input_contract():
     device = _device()
     x = torch.randn(32, 64, dtype=torch.bfloat16, device=device)
-    weight = torch.randn(2, 32, 64, dtype=torch.bfloat16, device=device)
+    weight = torch.randn(1, 2, 32, 64, dtype=torch.bfloat16, device=device)
     group_list = torch.tensor([32], dtype=torch.int64, device=device)
 
     with pytest.raises(TypeError):
@@ -203,7 +203,13 @@ def test_grouped_matmul_situ_glu_input_contract():
     with pytest.raises(ValueError):
         grouped_matmul_situ_glu(
             x,
-            torch.randn(2, 32, 32, dtype=torch.bfloat16, device=device),
+            torch.randn(1, 2, 32, 32, dtype=torch.bfloat16, device=device),
+            group_list,
+        )
+    with pytest.raises(ValueError):
+        grouped_matmul_situ_glu(
+            x,
+            torch.randn(2, 32, 64, dtype=torch.bfloat16, device=device),
             group_list,
         )
     with pytest.raises(ValueError):
@@ -218,7 +224,7 @@ def test_grouped_matmul_situ_glu_int32_group_list():
     torch.manual_seed(20261106)
     m, k, n, experts = 100, 256, 128, 2
     x = torch.randn(m, k, dtype=torch.bfloat16, device=device)
-    weight = torch.randn(2 * experts, n, k, dtype=torch.bfloat16, device=device)
+    weight = torch.randn(experts, 2, n, k, dtype=torch.bfloat16, device=device)
     group_list = torch.tensor([50, 100], dtype=torch.int32, device=device)
     result = grouped_matmul_situ_glu(
         x, weight, group_list, group_list_type=1, return_gate_up=True
