@@ -228,6 +228,7 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetPlatformInfo()
         OP_LOGE(context_, "Do tiling failed, s2 is not aligned.");
         return ge::GRAPH_FAILED;
     }
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -314,9 +315,6 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetAttenMaskTensorDims(co
         att_n_ = attention_shape->GetStorageShape().GetDim(DIM_2);
         att_s1_ = attention_shape->GetStorageShape().GetDim(DIM_3);
         att_s2_ = attention_shape->GetStorageShape().GetDim(DIM_4);
-    } else {
-        OP_LOGE(context_, "Do tiling failed, atten_mask rank only supports 3/4/5, but got %zu.", attenDimNum);
-        return ge::GRAPH_FAILED;
     }
 
     if (att_b_ != 1 || att_n_ != 1) {
@@ -371,11 +369,6 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetBiasTensorDims()
         bias_n_ = bias_shape->GetStorageShape().GetDim(DIM_2);
         bias_s1_ = bias_shape->GetStorageShape().GetDim(DIM_3);
         bias_s2_ = bias_shape->GetStorageShape().GetDim(DIM_4);
-    } else {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "relative_pos_bias",
-                                              Ops::Base::ToString(bias_shape->GetStorageShape()).c_str(),
-                                              "relative_pos_bias rank only supports 3/4/5");
-        return ge::GRAPH_FAILED;
     }
     if (bias_b_ != 1 || bias_w_ != 1) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "relative_pos_bias",
