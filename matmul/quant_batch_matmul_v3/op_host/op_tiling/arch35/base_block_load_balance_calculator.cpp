@@ -23,6 +23,7 @@
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "util/math_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 // L0C size for which M/N of one 256x256 tile must be split to keep baseK in L0A.
@@ -40,7 +41,7 @@ constexpr uint64_t LB_DEFAULT_DDR_RATE = 31UL;
 constexpr uint64_t LB_DEFAULT_L2_RATE = 100UL;
 constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
 constexpr uint64_t LB_KB_SIZE = 1024UL;
-// 9202(960PR) doubles the mmad N-direction fragmentation for hif4/mxfp4 inputs
+// DAV_9202 doubles the mmad N-direction fragmentation for hif4/mxfp4 inputs
 constexpr uint64_t LB_COMPUTE_POWER_DOUBLE = 2UL;
 constexpr uint64_t FP32_OUTPUT_TIMES = 4;
 constexpr uint64_t FP16_OUTPUT_TIMES = 2;
@@ -77,7 +78,7 @@ int64_t LbStrToPositiveIntWithDefault(const std::string& str, int64_t defaultVal
 
 namespace optiling {
 
-// ---- DAV_9201/9202(960DT/960PR) load-balance base-block search ----
+// ---- DAV_9201/DAV_9202 load-balance base-block search ----
 
 bool BaseBlockCalculator::IsMxKOdd() const
 {
@@ -278,7 +279,7 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
     outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
 
     // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
-    if (compileInfo_.npuArch == NpuArch::DAV_9202 &&
+    if (compileInfo_.npuArch == Ops::Base::DAV_9202 &&
         (inputParams_.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ||
          (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
         outInfo.mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
@@ -378,7 +379,7 @@ bool BaseBlockCalculator::RecalcBaseMByUb(uint64_t& baseM, uint64_t baseN, bool&
 
 bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
 {
-    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
+    if (compileInfo_.npuArch != Ops::Base::DAV_9201 && compileInfo_.npuArch != Ops::Base::DAV_9202) {
         OP_LOGE(inputParams_.opName, "ComputeBaseBlockLoadBalance isn't supported on this platform.");
         return false;
     }
