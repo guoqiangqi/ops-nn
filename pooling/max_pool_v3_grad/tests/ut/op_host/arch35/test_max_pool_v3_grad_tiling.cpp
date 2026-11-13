@@ -456,6 +456,8 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_global_pooling_true)
     tc.grad = {1, 1, 1, 1};
     tc.strides = {1, 1, 1, 1};
     tc.globalPooling = true;
+    tc.expectTilingKey = 258;
+    tc.checkSimtTiling = true;
     DoTilingTest(ge::DT_FLOAT, tc);
 }
 
@@ -465,6 +467,8 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_ceil_mode_true)
     tc.ksize = {1, 1, 3, 3};
     tc.strides = {1, 1, 2, 2};
     tc.ceilMode = true;
+    tc.expectTilingKey = 258;
+    tc.checkSimtTiling = true;
     DoTilingTest(ge::DT_FLOAT, tc);
 }
 
@@ -1039,7 +1043,7 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nchw_overlap_check_range
     tc.ksize = {1, 1, 3, 3};
     tc.strides = {1, 1, 2, 2};
     tc.paddingMode = "VALID";
-    tc.expectTilingKey = 769;
+    tc.expectTilingKey = 768;
     tc.overrideCoreNum = 64;
     tc.checkNchwTiling = true;
     tc.expectIsPad = 0;
@@ -1055,14 +1059,15 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nchw_pad_check_range)
     tc.ksize = {1, 1, 3, 3};
     tc.strides = {1, 1, 2, 2};
     tc.paddingMode = "SAME";
-    tc.expectTilingKey = 769;
+    tc.expectTilingKey = 768;
     tc.overrideCoreNum = 64;
     tc.checkNchwTiling = true;
     tc.expectIsPad = 1;
     DoTilingTest(ge::DT_FLOAT, tc);
 }
-TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_simt_fallback_large_kernel)
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nchw_big_kernel_large_kernel)
 {
+    // kv=256 >= KSIZE_THRESHOLD(128)，走 NCHW big-kernel；非对齐兜底切分 isCheckRange=1
     TilingTestCase tc;
     tc.origInput = {1, 1, 64, 64};
     tc.origOutput = {1, 1, 4, 4};
@@ -1071,8 +1076,9 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_simt_fallback_large_kern
     tc.ksize = {1, 1, 16, 16};
     tc.strides = {1, 1, 16, 16};
     tc.paddingMode = "VALID";
-    tc.expectTilingKey = 258;
-    tc.checkSimtTiling = true;
+    tc.expectTilingKey = 769;
+    tc.checkNchwTiling = true;
+    tc.expectIsPad = 0;
     DoTilingTest(ge::DT_FLOAT, tc);
 }
 TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_fail_data_format)

@@ -20,11 +20,9 @@
 
 namespace optiling {
 
+// FLOAT32_SIZE / DOUBLE_BUFFER / KERNEL_OFFSET 由 max_pool_v3_grad_tiling_base.h 统一提供，
+// 此处不再重复定义，避免同一命名空间下的重定义冲突。
 static constexpr int64_t FLOAT16_SIZE = 2;
-static constexpr int64_t FLOAT32_SIZE = 4;
-static constexpr int64_t DOUBLE_BUFFER = 2;
-static constexpr int64_t KERNEL_OFFSET = 1;
-static constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
 static constexpr int64_t BATCH_LIMIT = 256;
 static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 static constexpr int64_t UB_RESERVED_SIZE = 5120;
@@ -630,7 +628,7 @@ bool MaxPoolV3GradNHWCSmallKernelTiling::IsCapable()
     }
 
     auto& split = nhwcBase.GetSplitData();
-    split.isBigKernel = (kv >= BIG_KERNEL_THRESHOLD) ? 1 : 0;
+    split.isBigKernel = (kv >= KSIZE_THRESHOLD) ? 1 : 0;
 
     split.nOutputInner = 1;
     split.hOutputInner = 1;
