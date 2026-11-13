@@ -882,20 +882,17 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::ComputeSum1Sum2(const LocalTe
                                                                    float& sum2)
 {
     if (this->C_G_ == 1) {
-        // The reduction is produced by the vector pipeline.  Wait for it
-        // before reading the scalar result, then publish the scalar products
-        // before the following vector dx calculation.
-        TEventID eventIDVToS0 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
-        SetFlag<HardEvent::V_S>(eventIDVToS0);
-        WaitFlag<HardEvent::V_S>(eventIDVToS0);
+        TEventID eventIDSToV0 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+        SetFlag<HardEvent::S_V>(eventIDSToV0);
+        WaitFlag<HardEvent::S_V>(eventIDSToV0);
         float dbeta = dbetaTensor.GetValue(0);
         float ds = dsTensor.GetValue(0);
         float gamma = gammaTensor.GetValue(0);
         sum1 = ds * gamma;
         sum2 = dbeta * gamma;
-        TEventID eventIDSToV1 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
-        SetFlag<HardEvent::S_V>(eventIDSToV1);
-        WaitFlag<HardEvent::S_V>(eventIDSToV1);
+        TEventID eventIDVtoS1 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventIDVtoS1);
+        WaitFlag<HardEvent::V_S>(eventIDVtoS1);
     } else if (this->C_G_ <= VecLen_) {
         VFComputeSum1Sum2(dbetaTensor, dsTensor, gammaTensor, sum1, sum2);
     } else {

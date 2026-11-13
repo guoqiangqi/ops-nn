@@ -14,6 +14,7 @@
  */
 
 #include "arch35/group_norm_grad_g_full_load.h"
+#include "arch35/group_norm_grad_g_full_load_950.h"
 #include "arch35/group_norm_grad_c_full_load.h"
 #include "arch35/group_norm_grad_recompute.h"
 #include "arch35/group_norm_grad_small_ng_c_full_load.h"
@@ -63,7 +64,11 @@ extern "C" __global__ __aicore__ void group_norm_grad(GM_ADDR dy, GM_ADDR mean, 
     GET_TILING_DATA_WITH_STRUCT(GroupNormGradRegBaseTilingData, tiling_data_in, tilingdata);
     const GroupNormGradRegBaseTilingData* __restrict tiling_data = &tiling_data_in;
     TPipe pipe;
-    if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_FLOAT_FLOAT)) {
+    if (TILING_KEY_IS(1101)) {
+        GroupNormGradGFullLoad950<float, float> opFP32;
+        opFP32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP32.Process();
+    } else if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_FLOAT_FLOAT)) {
         GroupNormGradSmallNGCFullLoad<float, float> opFP32Det;
         opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
         opFP32Det.Process();
