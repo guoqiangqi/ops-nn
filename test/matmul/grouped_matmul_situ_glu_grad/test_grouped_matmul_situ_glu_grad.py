@@ -242,7 +242,7 @@ def test_forward_train_backward_integration():
     torch.manual_seed(20261106)
     m, k, n, experts = 128, 256, 128, 2
     x = torch.randn(m, k, dtype=torch.bfloat16, device=device)
-    weight = torch.randn(2 * experts, n, k, dtype=torch.bfloat16, device=device)
+    weight = torch.randn(experts, 2, n, k, dtype=torch.bfloat16, device=device)
     group_list = torch.tensor([64, 64], dtype=torch.int64, device=device)
     mul_weight = torch.rand(m, dtype=torch.float32, device=device)
     _, gate_up = grouped_matmul_situ_glu(

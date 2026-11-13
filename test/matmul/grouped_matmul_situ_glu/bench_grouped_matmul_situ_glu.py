@@ -83,12 +83,12 @@ def main():
     m, k, n, experts = 7683, 3584, 3072, 7
     counts = [m // experts + (1 if i < m % experts else 0) for i in range(experts)]
     x = torch.randn(m, k, dtype=torch.bfloat16, device=device)
-    weight = torch.randn(2 * experts, n, k, dtype=torch.bfloat16, device=device)
+    weight = torch.randn(experts, 2, n, k, dtype=torch.bfloat16, device=device)
     group_list = torch.tensor(counts, dtype=torch.int64, device=device)
     mul_weight = torch.rand(m, dtype=torch.float32, device=device)
 
-    wg = weight[:experts].transpose(1, 2).contiguous()
-    wu = weight[experts:].transpose(1, 2).contiguous()
+    wg = weight[:, 0].transpose(1, 2).contiguous()
+    wu = weight[:, 1].transpose(1, 2).contiguous()
     wgu = torch.cat((wg, wu), dim=2).contiguous()
 
     fused_ms = _time(

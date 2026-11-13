@@ -531,8 +531,8 @@ class SituGluMatmulKernel:
             m_e = end - begin
             if m_e > 0:
                 a_elem = gm_a[begin:end, None].flatten(0, -2)
-                gate_b_elem = gm_b[2 * expert, None, None].flatten(0, -2)
-                up_b_elem = gm_b[2 * expert + 1, None, None].flatten(0, -2)
+                gate_b_elem = gm_b[expert, 0, None, None].flatten(0, -2)
+                up_b_elem = gm_b[expert, 1, None, None].flatten(0, -2)
                 m_tiles = ceil_div(m_e, tiling.base_m)
                 total_tiles = m_tiles * self.n_tiles
                 for tile_idx in range(block_idx, total_tiles, block_num):
@@ -713,7 +713,9 @@ def _compiled_fused(
         has_gate_up=has_gate_up,
     )
     a_spec = TensorSpec((m, k), a_dtype, stride=(k, 1))
-    b_spec = TensorSpec((2 * experts, n, k), b_dtype, stride=(n * k, k, 1))
+    b_spec = TensorSpec(
+        (experts, 2, n, k), b_dtype, stride=(2 * n * k, n * k, k, 1)
+    )
     ends_spec = TensorSpec((experts,), dtypes.int64, stride=(1,))
     out_spec = TensorSpec((m, n), dtypes.bfloat16, stride=(n, 1))
     mul_spec = TensorSpec((m, 1), dtypes.float32, stride=(1, 1))
@@ -747,18 +749,18 @@ def _fused_matmul_situ_glu(
     has_mul: bool = True,
     has_gate_up: bool = False,
 ) -> torch.Tensor:
-    """Compute ``SiTU-GLU(a @ b[2*expert].T) * mul_weight[token]``.
+    """Compute ``SiTU-GLU(a @ b[expert, 0/1].T) * mul_weight[token]``.
 
-    ``a`` is ``(M,K)``. ``b`` is ``(2E,N,K)`` in E2 layout: slice ``2*e`` is
-    expert ``e``'s gate weight and slice ``2*e+1`` is its up weight, so one
-    rank can hold the complete weights of the experts assigned to it. ``ends``
-    is the cumulative expert boundary ``(E,)``. The whole grouped computation
-    is one kernel launch; the returned tensor is ``(M,N)`` BF16. When
-    ``has_gate_up`` is true, the pre-activation gate/up values are written to
-    ``gate_up`` of shape ``(2,M,N)``.
+    ``a`` is ``(M,K)``. ``b`` is ``(E,2,N,K)``: ``b[e, 0]`` is expert ``e``'s
+    gate weight and ``b[e, 1]`` is its up weight, so one rank can hold the
+    complete weights of the experts assigned to it. ``ends`` is the cumulative
+    expert boundary ``(E,)``. The whole grouped computation is one kernel
+    launch; the returned tensor is ``(M,N)`` BF16. When ``has_gate_up`` is
+    true, the pre-activation gate/up values are written to ``gate_up`` of
+    shape ``(2,M,N)``.
     """
-    if a.dim() != 2 or b.dim() != 3:
-        raise ValueError("a must be 2-D and b must be 3-D")
+    if a.dim() != 2 or b.dim() != 4:
+        raise ValueError("a must be 2-D and b must be 4-D")
     if a.dtype not in (torch.float16, torch.bfloat16) or b.dtype != a.dtype:
         raise TypeError("a and b must be fp16/bf16 with the same dtype")
     if not a.is_contiguous() or not b.is_contiguous():
@@ -766,10 +768,9 @@ def _fused_matmul_situ_glu(
     if a.device.type != "npu" or b.device != a.device:
         raise ValueError("a and b must be NPU tensors on the same device")
     m, k = a.shape
-    two_e, n, bk = b.shape
-    if bk != k or two_e % 2 != 0:
-        raise ValueError("b must be (2E,N,K) with the same K")
-    experts = two_e // 2
+    experts, two, n, bk = b.shape
+    if bk != k or two != 2:
+        raise ValueError("b must be (E,2,N,K) with the same K and 2 in dim 1")
     if ends.dtype != torch.int64 or ends.shape != (experts,):
         raise ValueError("ends must be int64 with shape (E,)")
     if ends.device != a.device:
@@ -885,8 +886,8 @@ def _run_grouped_situ_glu(
         raise TypeError("x and weight must be torch.Tensor objects")
     if not isinstance(group_list, torch.Tensor):
         raise TypeError("group_list must be a torch.Tensor")
-    if x.dim() != 2 or weight.dim() != 3:
-        raise ValueError("x must be 2D and weight must be 3D")
+    if x.dim() != 2 or weight.dim() != 4:
+        raise ValueError("x must be 2D and weight must be 4D (E,2,N,K)")
     if x.dtype != torch.bfloat16 or weight.dtype != torch.bfloat16:
         raise TypeError("x and weight must be bfloat16")
     if x.device.type != "npu":
@@ -896,10 +897,9 @@ def _run_grouped_situ_glu(
     if not x.is_contiguous() or not weight.is_contiguous():
         raise ValueError("x and weight must be contiguous")
     m, k = x.shape
-    two_e, n, wk = weight.shape
-    if m <= 0 or k <= 0 or n <= 0 or two_e % 2 != 0:
-        raise ValueError("M/K/N must be positive and weight must be (2E,N,K)")
-    experts = two_e // 2
+    experts, two, n, wk = weight.shape
+    if m <= 0 or k <= 0 or n <= 0 or experts <= 0 or two != 2:
+        raise ValueError("M/K/N must be positive and weight must be (E,2,N,K)")
     if wk != k:
         raise ValueError("weight K must match x K")
     if group_list.dtype not in (torch.int64, torch.int32) or group_list.dim() != 1:
@@ -961,9 +961,8 @@ def grouped_matmul_situ_glu(
 ):
     """SiTU-GLU forward: ``SiTU-GLU(X @ W) * mul_weight``.
 
-    ``weight`` is ``(2E,N,K)`` BF16 in E2 layout: slice ``2*e`` is the SiTU
-    (gate) branch of expert ``e`` and slice ``2*e+1`` is its linear (up)
-    branch.
+    ``weight`` is ``(E,2,N,K)`` BF16: ``weight[e, 0]`` is the SiTU (gate)
+    branch of expert ``e`` and ``weight[e, 1]`` is its linear (up) branch.
 
     The default is the training form: returns ``(y, gate_up)`` where
     ``gate_up`` is the ``(2,M,N)`` pre-activation value consumed by
@@ -1031,7 +1030,7 @@ def _grouped_matmul_situ_glu_meta(
 ):
     del group_list, mul_weight, beta, linear_beta, group_list_type
     del return_gate_up
-    m, n = x.shape[0], weight.shape[1]
+    m, n = x.shape[0], weight.shape[2]
     return (
         torch.empty((m, n), dtype=torch.bfloat16, device="meta"),
         torch.empty((2, m, n), dtype=torch.bfloat16, device="meta"),

@@ -17,8 +17,8 @@ y_i      = situ_a_i * up'_i * mul_weight[token]
 ```
 
 - M 轴分组：`group_list` 把 M 行划分给 E 个专家，支持 count(0) / cumsum(1)。
-- `weight` 为合并后的 `(2E,N,K)`，按专家交错（E2 布局）：第 `2e` 片是专家 e 的
-  SiTU 分支，第 `2e+1` 片是其线性分支；这样每个 rank 分到的专家权重是完整的。
+- `weight` 为 `(E,2,N,K)`：`weight[e, 0]` 是专家 e 的 SiTU 分支，`weight[e, 1]`
+  是其线性分支；这样每个 rank 分到的专家权重是完整的。
 - `mul_weight` 可选，dtype float32、shape `(M)`。
 - 名字保持 `grouped_matmul_situ_glu`；默认返回 `(y, gate_up)`；`return_gate_up`
   属性只支持 `True`，没有 `_train` 名字。
@@ -44,7 +44,7 @@ from grouped_matmul_situ_glu import grouped_matmul_situ_glu
 M, K, N, E = 512, 1024, 256, 4
 x = torch.randn(M, K, dtype=torch.bfloat16, device="npu")
 weight = torch.randn(
-    2 * E, N, K, dtype=torch.bfloat16, device="npu"
+    E, 2, N, K, dtype=torch.bfloat16, device="npu"
 )  # [e0.gate, e0.up, e1.gate, e1.up, ...]
 group_list = torch.tensor([128, 128, 128, 128], dtype=torch.int64, device="npu")
 mul_weight = torch.rand(M, dtype=torch.float32, device="npu")
@@ -62,7 +62,7 @@ print(gate_up.shape)  # (2, 512, 256)
 | 参数 | shape | dtype | 说明 |
 | :--- | :--- | :--- | :--- |
 | `x` | `(M,K)` | bfloat16 | 激活矩阵，NPU contiguous |
-| `weight` | `(2E,N,K)` | bfloat16 | E2 布局：`2e` 片为专家 e 的 SiTU 分支，`2e+1` 片为线性分支 |
+| `weight` | `(E,2,N,K)` | bfloat16 | `weight[e,0]` 为专家 e 的 SiTU 分支，`weight[e,1]` 为线性分支 |
 | `group_list` | `(E,)` | int32/int64 | cumsum 或 count |
 | `mul_weight` | `(M,)` 或 None | float32 | 逐行权重 |
 | `beta` | - | float | 正有限数 |
