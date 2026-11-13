@@ -297,6 +297,24 @@ aclnnStatus aclnnThnnFusedGruCellBackward(
 
 - <term>Ascend 950PR&950DT系列产品</term>：仅支持该产品型号，不支持其他产品。
 
+## torch（aten 层）约束与 CUDA 实现对标
+
+经 torch 侧调用（`nn.GRUCell` → `aten::gru_cell` → `aten::_thnn_fused_gru_cell` / `aten::_thnn_fused_gru_cell_backward`，由 op-plugin 注册 NPU 实现）时的入参约束按 CUDA 参考实现对齐，异常矩阵已逐用例真机对拍（GPU torch 2.14.1 CUDA 实现为基准，38 用例）：
+
+| 约束项 | CUDA 行为（实测基准） | NPU 对齐 |
+|---|---|---|
+| 反向：grad_hy / workspace 须 2D，workspace 须 (B, 5H) 且 B 维与 grad_hy 一致 | 拒绝，报维度/尺寸错误 | 对齐（PR 5993 反向入参校验，消息语义一致） |
+| 反向：has_bias=false | bias 两路输出返回 undefined（None） | 对齐 |
+| 反向：dtype 一致性、跨设备、None workspace | 拒绝 | 对齐（None workspace 用显式消息替代 CUDA 的 sym_strides 崩溃，行为同拒） |
+| 前向：gates/hx 须 2D、gates 同形、hx.numel()==gates.numel()/3、bias 1D 且元素数==门宽、bias 须双有或双无 | 拒绝（消息含其参数编号，如 `#5 'prev_hidden'`） | 由插件前向入参校验对齐（见 `修复补丁`：修复前 3D gates 曾触发 composite 回退越界崩溃、2D bias 曾静默广播、单边 bias 曾放行） |
+| dtype 覆盖：fp32 / fp16 / bf16 | 支持，计算结果与 NPU 数值对拍一致（含 inf/nan/极大极小传播位型） | 对齐 |
+
+**有意差异（按裁定）**：
+
+- fp64：CUDA 支持计算，NPU 不支持（显式拒绝）——按范围决策不纳入。
+- 前向 workspace 惰性构造：仅训练态（grad mode 且有输入 requires_grad）构造 (B, 5H)；推理态返回 undefined 以省内存。CUDA 恒构造。反向所需 workspace 仅存在于训练态前向，语义等价。
+
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
