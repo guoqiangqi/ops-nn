@@ -50,8 +50,7 @@ private:
     uint64_t SelectSmallKernelCoreM(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
                                     uint64_t maxMByBuffer) const;
     uint64_t SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
-                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C,
-                                                 uint64_t l1FixedForA1);
+                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C, uint64_t l1FixedForA1);
     bool HasSupportedSmallKernelDimensions() const;
     bool HasSupportedSmallKernelFormats() const;
     bool HasSupportedSmallKernelPadding() const;

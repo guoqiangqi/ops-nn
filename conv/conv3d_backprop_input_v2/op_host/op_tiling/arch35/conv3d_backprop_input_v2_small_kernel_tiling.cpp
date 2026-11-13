@@ -185,12 +185,12 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
 
 uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth,
                                                                           uint64_t coreNum, uint64_t m0, uint64_t maxM,
-                                                                          uint64_t maxSingleCoreMByL0C, uint64_t l1FixedForA1)
+                                                                          uint64_t maxSingleCoreMByL0C,
+                                                                          uint64_t l1FixedForA1)
 {
-    uint64_t bestSingleCoreM = SelectSmallKernelCoreM(
-        hwI, batchDepth, coreNum, m0,
-        std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF),
-                  CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1)}));
+    uint64_t bestSingleCoreM = SelectSmallKernelCoreM(hwI, batchDepth, coreNum, m0,
+                                                      std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF),
+                                                                CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1)}));
     uint64_t baseMCnt = Ops::Base::CeilDiv(hwI, bestSingleCoreM);
     uint64_t baseTotalCnt = batchDepth * baseMCnt;
     uint64_t baseUsedCoreNum = std::min(baseTotalCnt, coreNum);
@@ -300,8 +300,7 @@ void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0Til
         uint64_t b1Avail = platformInfo_.l1_size - CalcSmallKernelBiasScaleSize() - a1Bytes;
         uint64_t segD1 = b1Avail / TWO / blockBytes;
         segD1 = std::max(segD1, ONE_U64);
-        tilingRunInfo_.kValueSegment =
-            segD1 * tilingRunInfo_.k0 * runInfo_.kernel_h * runInfo_.kernel_w;
+        tilingRunInfo_.kValueSegment = segD1 * tilingRunInfo_.k0 * runInfo_.kernel_h * runInfo_.kernel_w;
     }
 }
 
@@ -365,8 +364,7 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelMinSegBytes() const
     // B1 分段最小粒度：一个 cout/c0 块 = c0 通道 x hkWk x cinAlign 元素（k0==c0 恒成立）
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
-    return static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * tilingRunInfo_.k0 * cinAlign *
-           dtypeByteL0b_;
+    return static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * tilingRunInfo_.k0 * cinAlign * dtypeByteL0b_;
 }
 
 uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
@@ -464,8 +462,8 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     uint64_t maxMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, DB_OFF);
     uint64_t maxMByL0A = CalcSmallKernelMaxMByL0A(DB_OFF);
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-    uint64_t maxSingleCoreM =
-        CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF, CalcSmallKernelL1FixedSize());
+    uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF,
+                                                     CalcSmallKernelL1FixedSize());
     uint64_t l1UsedSize = CalcSmallKernelL1FixedSize() + CalcSmallKernelA1Size(maxSingleCoreM);
     if (maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 &&
         l1UsedSize <= platformInfo_.l1_size) {

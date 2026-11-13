@@ -141,7 +141,8 @@ __aicore__ inline void LoadWeightL1Seg(const LocalTensor<filterType>& b1, uint32
                                        uint32_t curNAlign, uint32_t coutStart, uint32_t segCout)
 {
     // B1 非全载（L1B 分段）段装载：Dn2Nz 参数与 LoadWeightL1 非 FZ 分支逐字段一致，
-    // 仅两处差异：dValue 取段内有效 cout；srcOffset 前移 coutStart*cin*hkWk（GM 布局 [cout][hkwk][cin]）。
+    // 仅两处差异：dValue 取段内有效 cout；srcOffset 前移 coutStart*cin*hkWk。
+    // GM 布局 [cout][hkwk][cin]（NDHWC 滤波；D 轴恒等于 1：kd=1，cout 块步长 = hkWk*cin，不含 kd）。
     // 段边界落在 cout/c0 块粒度 ⇒ 段内布局与全量前缀同构（dst 侧 [cout/c0][hkwk][cinAlign][c0] 不变）。
     // 注意：b1 必须是显式 (offset, size=b1SegElemCount_) 构造的段缓冲张量（镜像 A1 先例），
     // 禁止经父张量 operator[] 切片（其语义 dataLen-=offset，会放大或清零清零长度）。

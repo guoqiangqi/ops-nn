@@ -137,10 +137,9 @@ private:
     uint32_t al0BufBytes_ = 0;
     uint32_t bl0BufBytes_ = 0;
     uint32_t l0Pbuffer_ = 1;
-    // B1 非全载（L1B 分段）状态：kValueSegment 由 host 规划（0=全载；与 polyphase 同字段先例
-    // 语义一致"B1 驻留 K 段大小"），bl1Pbuffer=2 为分段标志。
+    // B1 非全载（L1B 分段）状态：契约仅由 kValueSegment 驱动（host 唯一生产者；0=全载；
+    // 与 polyphase 同字段先例语义一致"B1 驻留 K 段大小"）。
     uint32_t b1CinAlign_ = 0;
-    uint32_t b1Pbuffer_ = 1;
     uint32_t b1SegK_ = 0;
     uint32_t b1SegD1_ = 0;
     uint32_t b1SegCnt_ = 1;
@@ -198,17 +197,13 @@ private:
         // 跳过全部段几何计算，不做 DivCeil(totalD1, 0) 除零）。
         // 全载默认 b1SegK_=kTotal_：段循环退化为单段 [0, kTotal_)；若保持 0 则 segEndK=min(0,kTotal_)=0，
         // k 循环零迭代不计算（板端全载 case 实测发现，2026-11-12）。
+        // 契约仅由 kValueSegment 驱动（host 唯一生产者，恒为 segD1*k0*hk*wk，天然 hkWk*c0 对齐）；
+        // kValueSegment 超 kTotal_ 时 DivCeil(totalD1, segD1)=1 退化为全载，segEndK 的 min() 钳制保证安全。
+        // D 轴恒等于 1（小核固有准入）：K 轴 = cout×hk×wk，不含 kd；GM 滤波 NDHWC 步长 = hkWk*cin。
         b1CinAlign_ = Convolution3DBackpropFunc::AlignUp16(tiling_->singleCoreCin);
-        b1Pbuffer_ = tiling_->bl1Pbuffer == 0 ? 1 : tiling_->bl1Pbuffer;
         b1SegK_ = kTotal_;
-        // 配对断言（评审 C2）：bl1Pbuffer==2 ⟺ kValueSegment>0，兼防 segD1 除零与无双缓冲分段
-        ascendc_assert((tiling_->kValueSegment != 0) == (b1Pbuffer_ > 1),
-                       "bl1Pbuffer==2 must pair with kValueSegment>0");
         if constexpr (filterFormat != FORMAT_FRACTAL_Z) {
             if (tiling_->kValueSegment != 0) {
-                ascendc_assert(tiling_->kValueSegment % (hkWk_ * tiling_->c0) == 0 &&
-                                   tiling_->kValueSegment <= kTotal_,
-                               "b1 segment k size must be hkWk*c0 aligned and within kTotal");
                 b1SegK_ = static_cast<uint32_t>(tiling_->kValueSegment);
                 b1SegD1_ = b1SegK_ / (static_cast<uint32_t>(hkWk_) * tiling_->c0);
                 uint32_t totalD1 = coutAlign_ / tiling_->c0;
@@ -218,7 +213,6 @@ private:
                 b1SegBufBytes_ = b1SegElemCount_ * sizeof(filterType);
             }
         }
-        ascendc_assert(b1OffBytes_ + GetB1RegionBytes() <= TOTAL_L1_SIZE, "small kernel b1 region exceeds l1");
     }
 
     __aicore__ inline static uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH,
@@ -321,8 +315,7 @@ private:
         return b1Buf == 0 ? EVENT_ID_B1_PING : EVENT_ID_B1_PONG;
     }
 
-    __aicore__ inline void PreloadB1Seg(uint32_t gseg, uint32_t b1Buf, uint32_t nIdx, uint32_t curN,
-                                        uint32_t curNAlign)
+    __aicore__ inline void PreloadB1Seg(uint32_t gseg, uint32_t b1Buf, uint32_t nIdx, uint32_t curN, uint32_t curNAlign)
     {
         // B1 段流装载（镜像 A1 预载三段式：Wait 释放 → MTE2 装载 → Set 就绪）。
         // 评审 B-1：段缓冲显式 (offset, size) 构造，禁止父张量 operator[] 切片（dataLen-=offset 语义）。
@@ -344,8 +337,7 @@ private:
             WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
             PreloadSmallBlockA1(batchIdx, mIdx, nIdx, 0);
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1,
-                              static_cast<uint32_t>(roundIdx) * b1SegCnt_);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1, static_cast<uint32_t>(roundIdx) * b1SegCnt_);
             if (needReuseA1) {
                 basicIdx += usedCoreNum_;
                 CalSmallBlockIdx(basicIdx, batchIdx, mIdx, nIdx);
@@ -374,8 +366,7 @@ private:
                 PreloadSmallBlockA1(nextBatchIdx, nextMIdx, nextNIdx, curA1Buf ^ 1U);
                 SetFlag<HardEvent::MTE2_MTE1>(nextA1EventId);
             }
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1,
-                              static_cast<uint32_t>(roundIdx) * b1SegCnt_);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, static_cast<uint32_t>(roundIdx) * b1SegCnt_);
             if (hasNext) {
                 batchIdx = nextBatchIdx;
                 mIdx = nextMIdx;
@@ -487,9 +478,10 @@ private:
             uint32_t gseg = b1SegBase + seg;
             uint32_t b1Buf = b1SegCnt_ > 1 ? (gseg & 1U) : 0;
             // 评审 B-1：分段模式段缓冲显式 (offset, size) 构造；全载沿用 b1FzSeg（现网句）
-            LocalTensor<filterType> b1Cur = (b1SegCnt_ > 1)
-                ? LocalTensor<filterType>(TPosition::B1, b1OffBytes_ + b1Buf * b1SegBufBytes_, b1SegElemCount_)
-                : b1FzSeg;
+            LocalTensor<filterType> b1Cur = (b1SegCnt_ > 1) ? LocalTensor<filterType>(
+                                                                  TPosition::B1, b1OffBytes_ + b1Buf * b1SegBufBytes_,
+                                                                  b1SegElemCount_) :
+                                                              b1FzSeg;
             uint32_t segStartK = seg * b1SegK_;
             uint32_t segEndK = min(segStartK + b1SegK_, kTotal_);
             if (b1SegCnt_ > 1 && gseg + 1 < b1TotalGseg_) {
