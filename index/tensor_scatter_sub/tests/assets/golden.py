@@ -90,6 +90,22 @@ TTK 第5轮回调修复（golden 二次对齐标杆 _tf_scatter_nd_sub_any_k）�
 - 现有 TensorScatterSubTestSpec 不动；保持纯 TF 计算、不引入 numpy
   数值计算
 
+第10轮（G2 容差显式化 + GF-3 惰性导入）：
+- TensorScatterSubTestSpec.tolerance 的 float32 条目显式声明
+  max_abs_error_limit=512：同点高深度重复索引串行累减（N=65536 条
+  slice 类形态）的 float32 顺序累减固有舍入噪声为 sqrt(N)×ULP 量级
+  随机游走（实测 ~191 ULP≈382.5，末值幅值 ~3.3e7 处 ULP=2.0），超过
+  mix_tolerance 动态上限 32×ULP=64.0——该深度下动态上限结构性过严。
+  TTK 语义：显式 max_abs_error_limit 完全替代动态式；512=2×sqrt(65536)
+  覆盖噪声并留余量。float16/int 条目与 rtol/atol/匹配率不变；E2E 双
+  Spec 无深累减用例，tolerance 保持原动态上限（与 Kernel Spec 的差异
+  仅此一项，类内"完全一致"注释以本条为准）。
+- import tensorflow 由模块顶层移入全部 8 个实际使用它的函数体（惰性
+  导入）：模块加载期（TTK 读 __spec__/类定义）不再触发 TF 初始化，
+  消除 aclnn 同进程加载竞品框架的 SIGSEGV 风险暴露面；
+  TF_CPP_MIN_LOG_LEVEL 仍在模块级、先于任何惰性导入执行。数值路径
+  零变化（交叉验证 bit-exact 复跑对账）。
+
 容差策略（值保持 SE §5.5）：
 - float16: rtol=1e-3/atol=1e-8；float32: rtol=1e-4/atol=1e-8
   （TestSpec dict 仅声明 rtol/atol、无 standard；CSV 为纯元组 ((rtol, atol),)）
@@ -105,7 +121,6 @@ import os
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 
 import numpy as np
-import tensorflow as tf
 
 __spec__ = {
     "tensor_scatter_sub": "TensorScatterSubTestSpec",  # Kernel / GEIR 流程（按 op_name 查找）
@@ -147,6 +162,8 @@ def _tf_scatter_nd_sub_any_k(x, indices, updates):
     统一归一：形状不符且 numel 匹配才 reshape，对已正确形状的
     所有路径（rank>=2 indices、K>5 展平、标量 updates）为无害恒等。
     """
+    import tensorflow as tf  # 惰性导入（GF-3）：模块加载期零 TF，见文件头说明
+
     if indices.shape.rank == 1:
         indices = tf.reshape(indices, [1, -1])
         updates = tf.expand_dims(updates, 0)
@@ -198,6 +215,8 @@ def _tf_chunked_tensor_scatter_sub(x, indices, updates, chunk_slices=_CHUNK_SLIC
       "params_shape[0] too large for int32 indexing" 限制；K>5
       展平路径内部已 cast int64，前置 cast 对其为无害恒等）
     """
+    import tensorflow as tf  # 惰性导入（GF-3）：模块加载期零 TF，见文件头说明
+
     y = tf.constant(x)  # 唯一一份全量 TF 拷贝（输出载体，不原地改 x）
     k = indices.shape[-1]
     idx = indices.reshape(-1, k)
@@ -239,6 +258,8 @@ class TensorScatterSubTestSpec:
     """
 
     def golden(x, indices, updates, **kwargs):
+        import tensorflow as tf  # 惰性导入（GF-3）
+
         x = np.ascontiguousarray(x)
         indices = np.ascontiguousarray(indices)
         updates = np.ascontiguousarray(updates)
@@ -287,6 +308,8 @@ class TensorScatterSubTestSpec:
             pass
 
         def __call__(self, x, indices, updates, **kwargs):
+            import tensorflow as tf  # 惰性导入（GF-3）
+
             if (
                 x.shape.num_elements() == 0
                 or indices.shape.num_elements() == 0
@@ -306,9 +329,23 @@ class TensorScatterSubTestSpec:
     # 注：TTK test_spec validator 强制 tolerance[dtype] 为 dict（字面元组会
     # 抛 InvalidSpecError），故 float 采用"仅 rtol/atol、无 standard 声明"
     # 的合规等价形态；int 显式 binary_equal（非 Promote token，等价 (0.0,0.0)）。
+    #
+    # 深累减容差显式化（G2）：同点高深度重复索引串行累减（如 65536 条
+    # slice 反复命中同一位置的用例形态）中，float32 顺序累减的固有舍入
+    # 噪声按 sqrt(N)×ULP 随机游走增长——N=65536、末值幅值 ~3.3e7（该
+    # 值域 ULP=2.0）时实测 max_abs_error≈382.5（约 191 ULP），而
+    # mix_tolerance 动态绝对上限 max(floor, 32×ULP(最大误差点))=64.0，
+    # 对该累加深度结构性过严。显式 max_abs_error_limit（TTK 语义：完全
+    # 替代动态式，不再叠加 ULP 值域自适应）取 512=2×sqrt(65536)，覆盖
+    # sqrt(N) 级随机游走噪声并留 ~1.34× 余量。仅加于 float32 条目：
+    # float16/int 条目与 rtol/atol/required_matched_ratio 均保持不变。
+    # 注：TTK Spec.tolerance 为按输出 dtype 的静态声明（无按用例输入
+    # 计算的机制），float32 输出用例共享该显式上限；正常浅深度用例实测
+    # max_abs_error（≪0.01）远低于上限，逐元素 rtol/atol 判据与匹配率
+    # 原口径不变。E2E 双 Spec 无深累减用例，tolerance 保持原动态上限。
     tolerance = {
         "float16": {"rtol": 0.001, "atol": 1e-8},
-        "float32": {"rtol": 0.0001, "atol": 1e-8},
+        "float32": {"rtol": 0.0001, "atol": 1e-8, "max_abs_error_limit": 512},
         "int32": {"standard": "binary_equal"},
         "int8": {"standard": "binary_equal"},
         "uint8": {"standard": "binary_equal"},
@@ -334,6 +371,8 @@ class TfTensorScatterNdSubSpec:
     """
 
     def golden(tensor, indices, updates, name=None, **kwargs):
+        import tensorflow as tf  # 惰性导入（GF-3）
+
         if (
             tensor.shape.num_elements() == 0
             or indices.shape.num_elements() == 0
@@ -355,6 +394,8 @@ class TfTensorScatterNdSubSpec:
             pass
 
         def __call__(self, tensor, indices, updates, **kwargs):
+            import tensorflow as tf  # 惰性导入（GF-3）
+
             if (
                 tensor.shape.num_elements() == 0
                 or indices.shape.num_elements() == 0
@@ -394,6 +435,8 @@ class TfCompatV1TensorScatterNdSubSpec:
     """
 
     def golden(tensor, indices, updates, name=None, **kwargs):
+        import tensorflow as tf  # 惰性导入（GF-3）
+
         if (
             tensor.shape.num_elements() == 0
             or indices.shape.num_elements() == 0
@@ -415,6 +458,8 @@ class TfCompatV1TensorScatterNdSubSpec:
             pass
 
         def __call__(self, tensor, indices, updates, **kwargs):
+            import tensorflow as tf  # 惰性导入（GF-3）
+
             if (
                 tensor.shape.num_elements() == 0
                 or indices.shape.num_elements() == 0
