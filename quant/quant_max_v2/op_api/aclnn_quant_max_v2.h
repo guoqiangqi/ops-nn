@@ -38,7 +38,8 @@ extern "C" {
 //   yOut               量化输出，形状同 x，dtype 由 dstType 决定；支持非连续（内部 Contiguous
 //                      + ViewCopy 回写）。
 //   amaxOut            必选输出，[num_groups]，dtype 同 x，记录各组 |x| 最大值。
-//   yScaleOutOptional  动态模式必传（[num_groups] FLOAT，= amax/dstTypeMax，供反量化用）；
+//   yScaleOutOptional  动态模式必传（[num_groups] FLOAT，= amax/dstTypeMax，供反量化用），
+//                      支持非连续视图（内部 Contiguous 计算 + ViewCopy 按原 strides 回写）；
 //                      静态模式必须传 nullptr（不输出 y_scale，非空会被拒绝）。
 //   workspaceSize/executor  出参：workspace 字节数与执行计划句柄。
 ACLNN_API aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* xScaleOptional,

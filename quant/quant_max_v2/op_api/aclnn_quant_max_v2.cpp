@@ -20,7 +20,6 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "opdev/shape_utils.h"
-#include "opdev/tensor_view_utils.h" // IsContiguous（y_scale 连续性校验）
 #include <string>
 #include <cstring>
 #include <cmath>
@@ -221,20 +220,13 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else if (isDynamic) {
-        // 动态模式：yScale 必须为 FLOAT [num_groups] 且连续（框架 ViewCopy 不支持非连续输出视图，
-        // 回写会静默丢失，此处显式拒绝并给出可操作信息）。
+        // 动态模式：yScale 必须为 FLOAT [num_groups]；支持非连续视图（内部 Contiguous + ViewCopy 回写）。
         if (yScaleOutOptional->GetDataType() != DataType::DT_FLOAT ||
             yScaleOutOptional->GetViewShape().GetDimNum() != 1 ||
             yScaleOutOptional->GetViewShape().GetDim(0) != groups) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale",
                                                   op::ToString(yScaleOutOptional->GetViewShape()).GetString(),
                                                   "yScale must be FLOAT [num_groups]");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (!IsContiguous(yScaleOutOptional)) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(K_OP_NAME, "yScale", "non-contiguous view",
-                                                  "yScale must be contiguous; non-contiguous output views are not "
-                                                  "supported by the framework copy-back path");
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else {
