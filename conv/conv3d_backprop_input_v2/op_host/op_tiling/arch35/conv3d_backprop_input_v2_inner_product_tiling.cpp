@@ -1944,8 +1944,10 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateMaxBaseM(uint32_t baseN)
 
 bool Conv3DDXV2InnerProductTiling::IsHugeMTinyNBaseMExpand() const
 {
-    // 仅在纯 InnerProduct 主路径触发, 其余路径/形状返回 false, 保持原 512 行为
-    if (tilingRunInfo_.enableSplitKernelFlag) { // 非 Pure InnerProduct (KernelSplit/SmallKernel) 不处理
+    // 仅在纯 InnerProduct 主路径触发, 其余路径/形状返回 false, 保持原 512 行为。
+    // KernelSplit/SmallKernel 走独立 tiling 不经过此处; FullLoad/SmallShape 复用本路径,
+    // 显式排除以保持原 512 行为(纯 InnerProduct 下 enableFullLoadTiling 恒为 false)。
+    if (tilingRunInfo_.enableSplitKernelFlag || tilingRunInfo_.enableFullLoadTiling) {
         return false;
     }
     // 小N: cin 对齐后仍只有单 n0 块 (决定 baseN == n0, 原 512 cap 的触发条件)

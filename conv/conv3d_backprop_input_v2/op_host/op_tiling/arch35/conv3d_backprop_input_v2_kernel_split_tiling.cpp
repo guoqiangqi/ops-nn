@@ -24,6 +24,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_key.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
@@ -32,24 +33,6 @@ namespace {
 constexpr uint32_t KERNEL_SPLIT_HW = 1;
 constexpr uint32_t KERNEL_SPLIT_H = 2;
 constexpr uint32_t CV_FUSE_COUT1_LIMIT = 2;
-
-uint32_t GcdU32(uint32_t a, uint32_t b)
-{
-    while (b != 0U) {
-        uint32_t t = a % b;
-        a = b;
-        b = t;
-    }
-    return a;
-}
-
-uint32_t LcmU32(uint32_t a, uint32_t b)
-{
-    if (a == 0U || b == 0U) {
-        return 0U;
-    }
-    return a / GcdU32(a, b) * b;
-}
 } // namespace
 
 namespace Ops {
@@ -899,7 +882,8 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
             const uint32_t m0 = static_cast<uint32_t>(tilingRunInfo_.m0);
             const uint32_t n0 = static_cast<uint32_t>(tilingRunInfo_.n0);
             // M方向: 保证 baseM 同时是 splitWi 与 m0 的倍数, 以 LCM 为步进递减(仅当 baseM 有下调空间, 绝不增大 baseM)
-            const uint32_t stepM = std::max(LcmU32(splitWi, m0), m0);
+            const uint32_t stepM = static_cast<uint32_t>(
+                MathUtil::Lcm(static_cast<int32_t>(splitWi), static_cast<int32_t>(m0)));
             if (l0Params.baseM > stepM) {
                 uint32_t alignedBaseM = static_cast<uint32_t>((l0Params.baseM / stepM) * stepM);
                 alignedBaseM = std::max(alignedBaseM, stepM);
