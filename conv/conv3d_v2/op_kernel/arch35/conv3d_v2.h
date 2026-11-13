@@ -76,7 +76,8 @@ public:
     // 与 conv2d_v2 对齐：公共 InitBufferCommon 按 IS_WEIGHT_5HD 设置 base 的
     // weight5HDGm（user workspace 5HD 区域基址，经 SetWeight5HD 桥接）并将 filterGm
     // 覆盖为原始 weight 基址（经 SetWeight 桥接到 ctx.bgm，作 AIV 转换源）
-    constexpr static bool IS_WEIGHT_5HD = CONV_CFG::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN);
+    constexpr static bool IS_WEIGHT_5HD = CONV_CFG::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) &&
+                                          !IsSameType<WEIGHT_T, fp8_e4m3fn_t>::value;  // fp8 不走 5HD
 #else
     constexpr static bool IS_WEIGHT_5HD = false;
 #endif

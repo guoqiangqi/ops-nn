@@ -24,7 +24,7 @@
  *
  * 搬入/转置/搬出（UB 一次放 dkPerUbChunk 片）：
  *   - 源 NCDHW [n][cin][dk][hw]，搬入 srcStride=(kd-1)*hw 收拢 ci；in 半区 [cout][dk][cin][rowElems]，
- *     (n,dk) 组步长 = effCoverCnt = ceil(coverCnt/16)*16（尾 chunk ragged 行补零占位，防转置组跨组边界）；
+ *     (n,dk) 组步长 = cinCoverAligned = ceil(cinCover/16)*16（尾 chunk ragged 行补零占位，防转置组跨组边界）；
  *   - 转置统一 16 通道组 + repeat 遍历行内 DB（repeatTimes = m、srcRepStride = 1 DB，无 j-loop、无跨组批）：
  *     fp16 一组一 c1 单发；fp32 一组两 c1、dstList 交错路由把指令按 pos 交织的输出拆到两个连续 c1 区；
  *     int8 一组半 c1 两发（pos 低/高半），srcHighHalf = pos 半、dstHighHalf = 通道组槽位，1B 统一 uint8 位平面；
@@ -85,7 +85,7 @@ public:
         self_ = self;
         const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2* td = self_->ctx.convTilingData;
         const uint64_t hw = td->kh * td->kw;
-        kd_ = td->kd;
+        kdTotal_ = td->kd;
         const uint64_t k0 = Intf::k0;
         const uint64_t dtype = Intf::sizeOfWeight;
         const uint64_t alignHwByte = AlignB(hw * dtype, 32U);
@@ -94,7 +94,7 @@ public:
         // ---- K 方向（cin × kd）切分，双形态（全局 K 序 = dk→c1→hw，与 GM 5HD 布局、AIC 的 K 线性消费一致）----
         // case2（kBL1 ≥ cinAlign×hw）：chunk = 整数个 dk 片、cin 完整（dk 对齐结构）。
         // case1（kBL1 < cinAlign×hw）：chunk = 单个 dk 片内的连续 ci 段（子 d 片；pass（cinPerUbChunk）
-        //   16 对齐、段内步进不劈转置组，段尾 ragged 行由 effCoverCnt 补零占位兜住）。
+        //   16 对齐、段内步进不劈转置组，段尾 ragged 行由 cinCoverAligned 补零占位兜住）。
         // 两形态下 chunk 的 K 段在全 K 序均为连续 [chunk×kBL1, (chunk+1)×kBL1)，AIC 侧 K 线性消费无感。
         // dkPerChunk_：一个 chunk 覆盖的深度片数（case2 = kBL1/(cinAlign×hw)；case1 恒 1）；
         // dkStart_：本 chunk 深度起点；dkChunk_：实际深度片数（尾 chunk 收窄）
@@ -102,33 +102,28 @@ public:
         //   反解 bUbKStep = cinPerUbChunk_ × dkPerUbChunk_（基准 = 16 对齐的完整 cin：host 搜索的 cinSplit 一律
         //   16 对齐——fp32 下若按 k0=8 基准反解，bUbKStep 会被错误拆分）：dkPerUbChunk_==1 → 切 cin；>1 → 切 kd（cin
         //   完整）
-        // ciStart_/ciSpan_：chunk 覆盖的 ci 段起点/宽度（case2 = 0/cinAlign；case1 = 段内定位/尾 chunk 收窄）
+        // cinStart_/cinSpan_：chunk 覆盖的 ci 段起点/宽度（case2 = 0/cinAlign；case1 = 段内定位/尾 chunk 收窄）
         // cinUbChunks_  ：chunk 内 ci 段方向几个 UB chunk；dkUbChunks_：chunk 内 dk 方向几个 UB chunk（CeilDiv
         // 兜住尾块）
         const uint64_t cinAlign = AlignB(static_cast<uint64_t>(td->cin), static_cast<uint64_t>(k0));
-        cinAlign_ = cinAlign;
-        const uint64_t transdata5hdCinAlign = AlignB(static_cast<uint64_t>(td->cin),
-                                              k0 > WEIGHT_5HD_TRANS_CHN ? k0 : WEIGHT_5HD_TRANS_CHN);
-        dkPerUbChunk_ = CeilDiv(static_cast<uint64_t>(td->bUbKStep), transdata5hdCinAlign);
-        cinPerUbChunk_ = static_cast<uint64_t>(td->bUbKStep) / dkPerUbChunk_;
         const uint64_t rowsPerSlice = cinAlign * hw;
         if (static_cast<uint64_t>(td->kBL1) >= rowsPerSlice) {
             // case2：dk 对齐 chunk
             dkPerChunk_ = static_cast<uint64_t>(td->kBL1) / rowsPerSlice;
             dkStart_ = chunk * dkPerChunk_;
-            dkChunk_ = CalcTailSize(dkPerChunk_, kd_, dkStart_);
-            ciStart_ = 0;
-            ciSpan_ = cinAlign;
-            cinUbChunks_ = CeilDiv(cinAlign, cinPerUbChunk_);
+            dkChunk_ = CalcTailSize(dkPerChunk_, kdTotal_, dkStart_);
+            cinStart_ = 0;
+            cinSpan_ = cinAlign;
+            cinUbChunks_ = CeilDiv(cinSpan_, cinPerUbChunk_);
         } else {
             // case1：子 d 片 chunk——本 chunk 的 K 段 [chunk×kBL1, ...) 反解为 (dk, ci 段)
             dkStart_ = (chunk * static_cast<uint64_t>(td->kBL1)) / rowsPerSlice;
-            ciStart_ = ((chunk * static_cast<uint64_t>(td->kBL1)) % rowsPerSlice) / hw;
-            const uint64_t ciSpanFull = static_cast<uint64_t>(td->kBL1) / hw;
-            ciSpan_ = (ciStart_ + ciSpanFull > cinAlign) ? (cinAlign - ciStart_) : ciSpanFull; // 尾 chunk 收窄
+            cinStart_ = ((chunk * static_cast<uint64_t>(td->kBL1)) % rowsPerSlice) / hw;
+            const uint64_t cinSpanFull = static_cast<uint64_t>(td->kBL1) / hw;
+            cinSpan_ = (cinStart_ + cinSpanFull > cinAlign) ? (cinAlign - cinStart_) : cinSpanFull; // 尾 chunk 收窄
             dkPerChunk_ = 1;
             dkChunk_ = 1;
-            cinUbChunks_ = CeilDiv(ciSpan_, cinPerUbChunk_);
+            cinUbChunks_ = CeilDiv(cinSpan_, cinPerUbChunk_);
         }
         dkUbChunks_ = CeilDiv(dkChunk_, dkPerUbChunk_);
 
@@ -146,11 +141,11 @@ public:
         outTensor_ = self_->ctx.nzUbBuf.template Get<typename Intf::WeightT>();
 
         // 搬入：源 NCDHW 布局 [n][cin][dk][hw]，固定 dk 时相邻 cin 通道间隔 kd*hw 个元素。
-        // blockLen=hw（一块 = 一个 cin 通道的一行）；blockCount 在 CopyIn 里动态设为"真实通道数 readCnt"；
+        // blockLen=hw（一块 = 一个 cin 通道的一行）；blockCount 在 CopyIn 里动态设为"真实通道数 cinRead"；
         // srcStride=(kd-1)*hw 是相邻块之间的空隙（src=GM → 单位=字节）：把源上间隔 kd*hw 的离散 cin 行，收拢成 UB
         // 里连续的 c1。
         copyInParams_.blockLen = static_cast<uint32_t>(hw * dtype);
-        copyInParams_.srcStride = static_cast<int64_t>((kd_ - 1U) * hw * dtype);
+        copyInParams_.srcStride = static_cast<int64_t>((kdTotal_ - 1U) * hw * dtype);
         copyInParams_.dstStride = 0;
         padParams_.isPad = true;
         padParams_.rightPadding = static_cast<uint8_t>((alignHwByte - hw * dtype) / dtype);
@@ -169,39 +164,39 @@ public:
         evVToMte3_ = static_cast<event_t>(self_->ctx.pipe.FetchEventID(HardEvent::V_MTE3));
     }
 
-    // 搬入一个 UB chunk（curCoutChunk 个 cout × readCnt 个真实 cin 通道 × curDkChunk 个 dk 片）到 in 半区
-    // [cout][dk][cin][rowElems]。readCnt 按真实 cin 收窄（唯一保留真实口径的读取量，防 GM 越界读）；
-    // 组步长按 effCoverCnt = ceil(coverCnt/16)*16 排布（fp32 尾组补零凑满 16 行的额外行也占位，
-    // 下一 (n,dk) 组基址按 effCoverCnt 步进才不与补零行/下一组重叠，保证转置组不跨 (n,dk) 边界）。
-    __aicore__ inline void CopyIn(uint64_t nBase, uint64_t curCoutChunk, uint64_t cinBase, uint64_t readCnt,
-                                  uint64_t effCoverCnt, uint64_t curDkChunk, uint64_t kdBase)
+    // 搬入一个 UB chunk（curCoutChunk 个 cout × cinRead 个真实 cin 通道 × curDkChunk 个 dk 片）到 in 半区
+    // [cout][dk][cin][rowElems]。cinRead 按真实 cin 收窄（唯一保留真实口径的读取量，防 GM 越界读）；
+    // 组步长按 cinCoverAligned = ceil(cinCover/16)*16 排布（fp32 尾组补零凑满 16 行的额外行也占位，
+    // 下一 (n,dk) 组基址按 cinCoverAligned 步进才不与补零行/下一组重叠，保证转置组不跨 (n,dk) 边界）。
+    __aicore__ inline void CopyIn(uint64_t nBase, uint64_t curCoutChunk, uint64_t cinBase, uint64_t cinRead,
+                                  uint64_t cinCoverAligned, uint64_t curDkChunk, uint64_t kdBase)
     {
         const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2* td = self_->ctx.convTilingData;
         const uint64_t hw = td->kh * td->kw;
-        copyInParams_.blockCount = static_cast<uint16_t>(readCnt);
+        copyInParams_.blockCount = static_cast<uint16_t>(cinRead);
         for (uint64_t nLocal = 0; nLocal < curCoutChunk; ++nLocal) {
             const uint64_t n = nBase + nLocal;
             for (uint64_t dkLocal = 0; dkLocal < curDkChunk; ++dkLocal) {
                 const uint64_t dk = kdBase + dkLocal;
-                // 搬入一个 (n,dk) 片：目的地址按 effCoverCnt 步进（为补零行留位，UB 布局 [cout][dk][cin][rowElems]），
-                // 源地址按真实 cin 定位 NCDHW [n][cin][dk][hw]（n*cin + cinBase 通道起点、kd_+dk 深度片、hw 行首），
-                // blockCount=readCnt 只搬真实通道防 GM 越界；[readCnt,effCoverCnt) 行由 CopyIn 前的 ZeroUbChunk 预刷
+                // 搬入一个 (n,dk) 片：目的地址按 cinCoverAligned 步进（为补零行留位，UB 布局 [cout][dk][cin][rowElems]），
+                // 源地址按真实 cin 定位 NCDHW [n][cin][dk][hw]（n*cin + cinBase 通道起点、kdTotal_+dk 深度片、hw 行首），
+                // blockCount=cinRead 只搬真实通道防 GM 越界；[cinRead,cinCoverAligned) 行由 CopyIn 前的 ZeroUbChunk 预刷
                 // 0。
-                DataCopyPad(inTensor_[((nLocal * curDkChunk + dkLocal) * effCoverCnt) * rowElems_],
-                            self_->ctx.bgm[((n * td->cin + cinBase) * kd_ + dk) * hw], copyInParams_, padParams_);
+                DataCopyPad(inTensor_[((nLocal * curDkChunk + dkLocal) * cinCoverAligned) * rowElems_],
+                            self_->ctx.bgm[((n * td->cin + cinBase) * kdTotal_ + dk) * hw], copyInParams_, padParams_);
             }
         }
     }
 
-    // 刷 0 本 UB chunk 的 in-half 区域 [curCoutChunk][curDkChunk][effCoverCnt][rowElems]（V pipe，CopyIn 之前）：
+    // 刷 0 本 UB chunk 的 in-half 区域 [curCoutChunk][curDkChunk][cinCoverAligned][rowElems]（V pipe，CopyIn 之前）：
     // in-half 逐 chunk 复用、VecInit 不做初始刷零，每轮整块清零后真实行由 CopyIn 覆写，
-    // [readCnt, effCoverCnt) 行恒为 0（残行补零的 ZeroPadTail 不再需要）。调用方在刷 0 后以
+    // [cinRead, cinCoverAligned) 行恒为 0（残行补零的 ZeroPadTail 不再需要）。调用方在刷 0 后以
     // PipeBarrier<PIPE_V> 等写入生效、再经 V_MTE2 事件同步后 CopyIn 才复写。
     // hifloat8/fp8 家族仅支持指针操作（无标量 float 语义），1 字节 dtype 统一走 uint8 位平面刷 0
     //（字节清零对各 float 格式均等价于 0 值填充）。
-    __aicore__ inline void ZeroUbChunk(uint64_t curCoutChunk, uint64_t effCoverCnt, uint64_t curDkChunk)
+    __aicore__ inline void ZeroUbChunk(uint64_t curCoutChunk, uint64_t cinCoverAligned, uint64_t curDkChunk)
     {
-        const uint64_t elems = curCoutChunk * curDkChunk * effCoverCnt * rowElems_;
+        const uint64_t elems = curCoutChunk * curDkChunk * cinCoverAligned * rowElems_;
         if constexpr (Intf::sizeOfWeight == 1) {
             LocalTensor<uint8_t> inBytes = self_->ctx.ndUbBuf.template Get<uint8_t>();
             Duplicate<uint8_t>(inBytes, 0, elems);
@@ -213,7 +208,7 @@ public:
     // 转置一个 UB chunk。分档调度：
     // - 2B/4B（k0=16/8）：16 通道一组（fp16=1 c1/组，fp32=2 c1/组交织），按组批（≤255），j-loop 处理行内多 DB。
     // - 1B（k0=32）：半 c1 一调用，4m 象限 (chHalf,j,h) 拼一个 c1，同参跨 c1 批。
-    // effCoverCnt = ceil(coverCnt/16)*16（fp32 尾块 coverCnt 非 16 倍数时补零凑满；其余档 = coverCnt）：
+    // cinCoverAligned = ceil(cinCover/16)*16（fp32 尾块 cinCover 非 16 倍数时补零凑满；其余档 = cinCover）：
     // in-half 每 (n,dk) 组的行步长（CopyIn 同口径），保证 16 行转置组不跨 (n,dk) 边界。
     // 转置统一 16 通道组 + repeat 遍历行内 DB：repeatTimes = m（每行 DB 数，tiling 保证 ≤255）、
     // srcRepStride = 1 DB（每 repeat 16 条源地址同时步进 1 个 DB），组循环显式（不做跨组批）。
@@ -224,11 +219,11 @@ public:
     // - 8bit（k0=32）：组 = 半个 c1，每 16 通道组 2 次调用（pos 低/高半），srcHighHalf = pos 半、
     //   dstHighHalf = 通道组槽位（组 A 低半、组 B 高半），dstRepStride = 32 DB；1B 统一 uint8 位平面。
     // out-half 布局统一 [c1][rowElems pos][k0 ch] 连续，CopyOut 整块搬不分档。
-    __aicore__ inline void TransTo5HD(uint64_t curCoutChunk, uint64_t effCoverCnt, uint64_t curDkChunk)
+    __aicore__ inline void TransTo5HD(uint64_t curCoutChunk, uint64_t cinCoverAligned, uint64_t curDkChunk)
     {
         const uint64_t k0 = Intf::k0;
         const uint64_t repeatTimes = rowElems_ / (32U / Intf::sizeOfWeight);  // m = 每行 DB 数
-        const uint64_t transCntPerNd = effCoverCnt / WEIGHT_5HD_TRANS_CHN;
+        const uint64_t transCntPerNd = cinCoverAligned / WEIGHT_5HD_TRANS_CHN;
         // 官方语义（atlasascendc_api_07_0200）：repeatTimes==1 时源/目的有效起始位置 = 列表起始 +
         // src/dstRepStride——stride 非 0 会把读写整体偏移 stride×DB（曾致源偏 1 DB、目的偏一个组宽，
         // 每 (n,dk) 组首槽永不落盘）；repeatTimes>1 时首 repeat 落列表起始、后续 repeat 才步进 stride。
@@ -244,8 +239,8 @@ public:
         uint64_t dstList[WEIGHT_5HD_TRANS_CHN];
         for (uint64_t nLocal = 0; nLocal < curCoutChunk; ++nLocal) {
             for (uint64_t dkLocal = 0; dkLocal < curDkChunk; ++dkLocal) {
-                // in/out 半区每 (n,dk) 组同尺寸（effCoverCnt×rowElems），同一基址步进
-                const uint64_t ndBase = (nLocal * curDkChunk + dkLocal) * effCoverCnt * rowElems_;
+                // in/out 半区每 (n,dk) 组同尺寸（cinCoverAligned×rowElems），同一基址步进
+                const uint64_t ndBase = (nLocal * curDkChunk + dkLocal) * cinCoverAligned * rowElems_;
                 for (uint64_t g = 0; g < transCntPerNd; ++g) {
                     const uint64_t srcBase = ndBase + g * WEIGHT_5HD_TRANS_CHN * rowElems_;   // 本组 16 通道行首（in-half）
                     for (uint64_t i = 0; i < WEIGHT_5HD_TRANS_CHN; ++i) {
@@ -294,12 +289,12 @@ public:
     // 连续布局）。dav_9201 实现核对：blockLen 单位=字节；srcStride/dstStride 单位看操作数位置——
     // UB 侧=DataBlock(32B) 数、GM 侧=字节；间隔=前块尾到后块头。
     // 一次 DataCopyPad 搬整个 (n,dk) 片（curC1Cnt 个 c1 tile）：块尾 pos pad 行被 srcStride 跳过、块背靠背、
-    // GM c1 紧凑。curC1Cnt 按真实覆盖口径（coverCnt/k0）收敛——fp32 尾 chunk 16 对齐补出的越界零 c1
-    // （超出 c1Total，GM 无位置、AIC 永不读）自动截断不搬；out 半区 (n,dk) 组步长仍按 effCoverCnt
+    // GM c1 紧凑。curC1Cnt 按真实覆盖口径（cinCover/k0）收敛——fp32 尾 chunk 16 对齐补出的越界零 c1
+    // （超出 c1Total，GM 无位置、AIC 永不读）自动截断不搬；out 半区 (n,dk) 组步长仍按 cinCoverAligned
     // （ragged 尾 chunk 的 out 区域含越界零 c1 槽位，比 curC1Cnt×k0 大）。
     // 注：UB→GM 的 ExtParams 搬出只有 DataCopyPad 重载（无同名 DataCopy）。
     __aicore__ inline void CopyOut(uint64_t nBase, uint64_t curCoutChunk, uint64_t cinBase, uint64_t curC1Cnt,
-                                   uint64_t curDkChunk, uint64_t kdBase, uint64_t effCoverCnt)
+                                   uint64_t curDkChunk, uint64_t kdBase, uint64_t cinCoverAligned)
     {
         const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2* td = self_->ctx.convTilingData;
         const uint64_t hw = td->kh * td->kw;
@@ -310,24 +305,24 @@ public:
             const uint64_t n = nBase + nLocal;
             for (uint64_t dkLocal = 0; dkLocal < curDkChunk; ++dkLocal) {
                 const uint64_t dk = kdBase + dkLocal;
-                DataCopyPad(self_->ctx.weight5HDGM[((n * kd_ + dk) * c1Total + (cinBase / k0)) * hw * k0],
-                            outTensor_[((nLocal * curDkChunk + dkLocal) * effCoverCnt) * rowElems_], copyOutParams_);
+                DataCopyPad(self_->ctx.weight5HDGM[((n * kdTotal_ + dk) * c1Total + (cinBase / k0)) * hw * k0],
+                            outTensor_[((nLocal * curDkChunk + dkLocal) * cinCoverAligned) * rowElems_], copyOutParams_);
             }
         }
     }
 
     // 供 ConvertChunk 循环直接读的调度量
-    uint64_t kd_ = 0;
+    uint64_t kdTotal_ = 0;
     uint64_t dkPerChunk_ = 0;    // 一个 chunk 的深度片数
-    uint64_t dkStart_ = 0;       // 本 chunk 的深度起点
+    uint64_t dkStart_ = 0;       // 本 chunk 深度起点
     uint64_t dkChunk_ = 0;       // 本 chunk 的实际深度片数（尾 chunk 收窄）
-    uint64_t dkPerUbChunk_ = 0;  // 一个 UB chunk 的深度片数（= bUbKStep 反解）
-    uint64_t cinPerUbChunk_ = 0; // 一个 UB chunk 的 cin 通道数（= bUbKStep 反解）
-    uint64_t cinUbChunks_ = 0; // chunk 内 ci 段方向 UB chunk 数（case2 覆盖完整 cin，case1 覆盖 ciSpan_ 段）
+    uint64_t transdata5hdCinAlign_ = 0; // cin 对齐到 max(k0,16) 的通道数（bUbKStep 反解基准，VecInit 算一次）
+    uint64_t dkPerUbChunk_ = 0;  // 一个 UB chunk 的深度片数（= bUbKStep 反解，VecInit 算一次）
+    uint64_t cinPerUbChunk_ = 0; // 一个 UB chunk 的 cin 通道数（= bUbKStep 反解，VecInit 算一次）
+    uint64_t cinUbChunks_ = 0; // chunk 内 ci 段方向 UB chunk 数（case2 覆盖完整 cin，case1 覆盖 cinSpan_ 段）
     uint64_t dkUbChunks_ = 0; // chunk 内 dk 方向 UB chunk 数（CeilDiv 兜住尾块）
-    uint64_t ciStart_ = 0; // 本 chunk 覆盖的 ci 段起点（case2 恒 0；case1 = K 段在 dk 片内的通道偏移）
-    uint64_t ciSpan_ = 0; // 本 chunk 覆盖的 ci 段宽度（case2 = cinAlign_；case1 = 段宽，尾 chunk 收窄）
-    uint64_t cinAlign_ = 0; // cin 对齐到 k0 的通道数（尾块覆盖范围/补零的基准）
+    uint64_t cinStart_ = 0; // 本 chunk 覆盖的 ci 段起点（case2 恒 0；case1 = K 段在 dk 片内的通道偏移）
+    uint64_t cinSpan_ = 0; // 本 chunk 覆盖的 ci 段宽度（case2 = AlignB(cin,k0)；case1 = 段宽，尾 chunk 收窄）
     uint64_t nStart_ = 0;   // 本 AIV 的 cout 窗口起点
     uint64_t nCnt_ = 0;     // 本 AIV 的 cout 窗口大小
     uint64_t bUbNStep_ = 0; // 一个 UB chunk 的 cout 批数（host 搜出）
@@ -366,16 +361,18 @@ public:
         const uint64_t hw = td->kh * td->kw;
         const uint64_t alignHwByte = AlignB(hw * Intf::sizeOfWeight, 32U);
         const uint64_t rowElems = alignHwByte / Intf::sizeOfWeight;
-        // 反解基准 = 16 对齐的完整 cin（host 搜索的 cinSplit 一律 16 对齐；fp32 下按 k0=8 基准会错误拆分）
-        const uint64_t transdata5hdCinAlign = AlignB(static_cast<uint64_t>(td->cin),
+        // 反解基准 = 16 对齐的完整 cin（host 搜索的 cinSplit 一律 16 对齐；fp32 下按 k0=8 基准会错误拆分）。
+        // bUbKStep chunk 无关——反解一次存 ConvertTools 成员，SetParams 直接用
+        convertTools_.transdata5hdCinAlign_ = AlignB(static_cast<uint64_t>(td->cin),
                                                      Intf::k0 > WEIGHT_5HD_TRANS_CHN ? Intf::k0
                                                                                      : WEIGHT_5HD_TRANS_CHN);
-        const uint64_t dkPerUbChunk = CeilDiv(static_cast<uint64_t>(td->bUbKStep), transdata5hdCinAlign);
-        const uint64_t cinPerUbChunk = static_cast<uint64_t>(td->bUbKStep) / dkPerUbChunk;
-        // UB 半区一次放 dkPerUbChunk 片：[cout][dk][cin][rowElems]，故 = bUbNStep × cinPerUbChunk × dkPerUbChunk ×
+        convertTools_.dkPerUbChunk_ = CeilDiv(static_cast<uint64_t>(td->bUbKStep),
+                                              convertTools_.transdata5hdCinAlign_);
+        convertTools_.cinPerUbChunk_ = static_cast<uint64_t>(td->bUbKStep) / convertTools_.dkPerUbChunk_;
+        // UB 半区一次放 dkPerUbChunk 片：[cout][dk][cin][rowElems]，故 = bUbNStep × cinPerUbChunk_ × dkPerUbChunk_ ×
         // rowElems
-        // （cinPerUbChunk 恒 16 对齐；尾 chunk 的 ragged 行数由 ConvertChunk 的 effCoverCnt 收敛，不超本预算）
-        const uint64_t ubElems = td->bUbNStep * cinPerUbChunk * dkPerUbChunk * rowElems;
+        // （cinPerUbChunk_ 恒 16 对齐；尾 chunk 的 ragged 行数由 ConvertChunk 的 cinCoverAligned 收敛，不超本预算）
+        const uint64_t ubElems = td->bUbNStep * convertTools_.cinPerUbChunk_ * convertTools_.dkPerUbChunk_ * rowElems;
         self->ctx.pipe.InitBuffer(self->ctx.ndUbBuf, ubElems * Intf::sizeOfWeight);
         self->ctx.pipe.InitBuffer(self->ctx.nzUbBuf, ubElems * Intf::sizeOfWeight);
     }
@@ -478,11 +475,11 @@ private:
         }
         const uint64_t k0 = Intf::k0;
         const uint64_t cin = self->ctx.convTilingData->cin; // 真实 cin（仅 CopyIn 读取量用；覆盖范围按本 chunk 的
-                                                            // ciSpan_，case2 恒 = cinAlign_）
+                                                            // cinSpan_，case2 恒 = AlignB(cin,k0)）
 
         // 三层循环：cout 批（最外层，每批 bUbNStep 个 cout）→ dk 方向 UB chunk → cin 方向 UB chunk。
         // dk 外置：固定 (n,dk) 后连续扫 c1 块，CopyOut 目的地址在 dk 切片内连续（5HD 落盘局部性好）。
-        // 单个 UB chunk 的负载 = curCoutChunk 个 cout × 一个 cin 块（effCoverCnt 通道）× 一个 dk 块（curDkChunk 片）。
+        // 单个 UB chunk 的负载 = curCoutChunk 个 cout × 一个 cin 块（cinCoverAligned 通道）× 一个 dk 块（curDkChunk 片）。
         for (uint64_t nLocal = 0; nLocal < convertTools_.nCnt_; nLocal += convertTools_.bUbNStep_) {
             // nBase：本批 cout 起点；curCoutChunk：本批实际 cout 数（尾批收窄，≤ bUbNStep_）
             const uint64_t nBase = convertTools_.nStart_ + nLocal;
@@ -497,35 +494,35 @@ private:
 
                 for (uint64_t cinLocal = 0; cinLocal < convertTools_.cinUbChunks_; ++cinLocal) {
                     // cinBase：当前 cin 方向 UB chunk 的起始通道号（case2 从 0 切完整 cin；case1 从本 chunk
-                    // 的 ci 段起点 ciStart_ 切——全局通道口径，CopyIn 源/CopyOut 目的据此定位）。
-                    // coverCnt：转置/写出覆盖的通道数（按本 chunk 的 ciSpan_ 收窄，恒为 k0 倍数——尾块用补零通道补满
-                    // c1）； readCnt：CopyIn 实际读取的真实通道数（唯一保留真实 cin 口径的地方，防 GM 越界读）。
-                    const uint64_t cinBase = convertTools_.ciStart_ + cinLocal * convertTools_.cinPerUbChunk_;
-                    const uint64_t coverCnt = CalcTailSize(convertTools_.cinPerUbChunk_, convertTools_.ciSpan_,
+                    // 的 ci 段起点 cinStart_ 切——全局通道口径，CopyIn 源/CopyOut 目的据此定位）。
+                    // cinCover：转置/写出覆盖的通道数（按本 chunk 的 cinSpan_ 收窄，恒为 k0 倍数——尾块用补零通道补满
+                    // c1）； cinRead：CopyIn 实际读取的真实通道数（唯一保留真实 cin 口径的地方，防 GM 越界读）。
+                    const uint64_t cinBase = convertTools_.cinStart_ + cinLocal * convertTools_.cinPerUbChunk_;
+                    const uint64_t cinCover = CalcTailSize(convertTools_.cinPerUbChunk_, convertTools_.cinSpan_,
                                                            cinLocal * convertTools_.cinPerUbChunk_);
-                    const uint64_t readCnt = CalcTailSize(convertTools_.cinPerUbChunk_, cin, cinBase);
-                    // effCoverCnt = ceil(coverCnt/16)*16：fp32 尾组不足 2 个 c1 时凑满 16 行（假 b 半区全零、
-                    // 不落 GM）；fp16（k0=16）/int8（k0=32）下 coverCnt 本就是 16/32 倍数，恒等。
+                    const uint64_t cinRead = CalcTailSize(convertTools_.cinPerUbChunk_, cin, cinBase);
+                    // cinCoverAligned = ceil(cinCover/16)*16：fp32 尾组不足 2 个 c1 时凑满 16 行（假 b 半区全零、
+                    // 不落 GM）；fp16（k0=16）/int8（k0=32）下 cinCover 本就是 16/32 倍数，恒等。
                     // in-half (n,dk) 组步长、补零范围、转置组数、out-half 组定位（fp32）四者统一用该口径。
-                    const uint64_t effCoverCnt = (coverCnt + 15U) / 16U * 16U;
-                    const uint64_t curC1Cnt = coverCnt / k0; // 真实 c1 数（coverCnt 是 k0 倍数），整除无截断
+                    const uint64_t cinCoverAligned = (cinCover + 15U) / 16U * 16U;
+                    const uint64_t curC1Cnt = cinCover / k0; // 真实 c1 数（cinCover 是 k0 倍数），整除无截断
 
                     // 一个 UB chunk（curCoutChunk 个 cout × 一个 cin 块 × 一个 dk 块）四段流水：刷 0 → 搬入 → 转置 →
                     // 搬出。 刷 0 覆写 in-half（上轮转置读已由其 V_MTE3 flag 链保证完成）后 PipeBarrier 等写入生效，
                     // V_MTE2 事件同步后 CopyIn 才复写真实行
-                    convertTools_.ZeroUbChunk(curCoutChunk, effCoverCnt, curDkChunk);
+                    convertTools_.ZeroUbChunk(curCoutChunk, cinCoverAligned, curDkChunk);
                     PipeBarrier<PIPE_V>();
                     SetFlag<HardEvent::V_MTE2>(convertTools_.evVToMte2_);
                     WaitFlag<HardEvent::V_MTE2>(convertTools_.evVToMte2_);
-                    convertTools_.CopyIn(nBase, curCoutChunk, cinBase, readCnt, effCoverCnt, curDkChunk, kdBase);
+                    convertTools_.CopyIn(nBase, curCoutChunk, cinBase, cinRead, cinCoverAligned, curDkChunk, kdBase);
 
                     SetFlag<HardEvent::MTE2_V>(convertTools_.evMte2ToV_);
                     WaitFlag<HardEvent::MTE2_V>(convertTools_.evMte2ToV_);
-                    convertTools_.TransTo5HD(curCoutChunk, effCoverCnt, curDkChunk);
+                    convertTools_.TransTo5HD(curCoutChunk, cinCoverAligned, curDkChunk);
 
                     SetFlag<HardEvent::V_MTE3>(convertTools_.evVToMte3_);
                     WaitFlag<HardEvent::V_MTE3>(convertTools_.evVToMte3_);
-                    convertTools_.CopyOut(nBase, curCoutChunk, cinBase, curC1Cnt, curDkChunk, kdBase, effCoverCnt);
+                    convertTools_.CopyOut(nBase, curCoutChunk, cinBase, curC1Cnt, curDkChunk, kdBase, cinCoverAligned);
                 }
             }
         }
