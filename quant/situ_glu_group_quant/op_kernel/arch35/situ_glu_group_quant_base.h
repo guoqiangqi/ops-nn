@@ -166,7 +166,6 @@ public:
             groupIndexGm_.SetGlobalBuffer((__gm__ int64_t*)groupIndex);
         }
         if constexpr (hasWeight) {
-            weightGm_.SetGlobalBuffer((__gm__ float*)weight);
             weightRawPtr_ = (__gm__ const float*)weight;
         }
         yGm_.SetGlobalBuffer((__gm__ uint8_t*)y);
@@ -207,9 +206,9 @@ public:
         const int64_t block = GetBlockIdx();
         const int64_t blockCount = GetBlockNum();
         for (int64_t row = block; row < validRows; row += blockCount) {
-            // per-token weight scalar: 32B-aligned GM->UB copy (8 fp32 covering
-            // the target row) with a full Alloc/EnQue/DeQue/Free pairing per
-            // row; DeQue provides the MTE->scalar sync before GetValue.
+            // per-token weight scalar: direct GM read per row (recipes-expert_tokens
+            // GetValue caliber; onboard-verified). Applied between activation
+            // and quantization inside the activation VF (kHasWeight).
             float wVal = 1.0f;
             if constexpr (hasWeight) {
                 wVal = weightRawPtr_[row];
@@ -320,7 +319,6 @@ private:
     int64_t scaleColNum_ = 0;
     GlobalTensor<T> xGm_;
     GlobalTensor<int64_t> groupIndexGm_;
-    GlobalTensor<float> weightGm_;
     __gm__ const float* weightRawPtr_ = nullptr;
 
     GlobalTensor<uint8_t> yGm_;

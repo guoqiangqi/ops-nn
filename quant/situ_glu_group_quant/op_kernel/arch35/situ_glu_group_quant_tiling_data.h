@@ -21,19 +21,22 @@
 #include <cstdint>
 
 struct SituGluGroupQuantTilingData {
-    // --- SiTU activation fields (mirror situ_and_mul_sparse) ---
+    // Kernel-read fields (consumed by the kernel body):
     int64_t totalElements;        // total activation elements = totalRows * EPR
     int64_t outputElementsPerRow; // EPR = x_last / 2
     int64_t groupIndexCount;      // number of experts (group_index length)
-    int64_t fullRowsMode;         // 1 = group_index absent: all rows valid; 0 = grouped
+    int64_t fullRowsMode;         // [host-diag-only] 1 = group_index absent: all rows valid; 0 = grouped
     int64_t chunkElements;        // min(EPR, MAX_TILE_COLS) = whole-row chunk
     float beta;
     float linearBeta;
-    int32_t highPrecision; // recipes high_precision round-trip switch
-    // --- MXFP8 quantization fields ---
-    int32_t blockSize;    // group_size, fixed 32
-    int64_t scaleColNum;  // e8m0 scales per row = ceil(EPR/32) rounded up to even
-    int64_t activateLeft; // 1 = gate first half (recipes); 0 = gate second half (situ normal)
-    int64_t hasWeight;    // 1 = optional weight input present (per-token fp32 scale)
+    int32_t highPrecision; // [host-diag-only] recipes high_precision round-trip switch
+    int32_t blockSize;     // [host-diag-only] group_size, fixed 32
+    int64_t scaleColNum;   // e8m0 scales per row = ceil(EPR/32) rounded up to even
+    int64_t activateLeft;  // [host-diag-only] 1 = gate first half (recipes); 0 = gate second half (situ normal)
+    int64_t hasWeight;     // [host-diag-only] 1 = optional weight input present (per-token fp32 scale)
+    // [host-diag-only] fields: the kernel no longer reads them — presence /
+    // direction / precision are compile-time via the TPL tiling-key dimensions.
+    // The host still fills them for logging and UT asserts. Keep the layout
+    // stable: UT mocks mirror this struct field-by-field.
 };
 #endif // SITU_GLU_GROUP_QUANT_TILING_DATA_H
