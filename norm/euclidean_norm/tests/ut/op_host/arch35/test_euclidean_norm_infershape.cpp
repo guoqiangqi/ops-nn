@@ -230,3 +230,96 @@ TEST_F(EuclideanNormInfershape, infershape_empty_axes_zero_dim_identity)
     EXPECT_EQ(out->GetDim(4), 1);
     EXPECT_EQ(out->GetDim(5), 1);
 }
+
+// ────────────────────────────────────────────────────────────────────────────
+// 用例 7（FR-09 看护）：pattern 轴数上限两门一致化（MAX_PATTERN_RANK=9）
+//   rank-10 交替归约（预处理后 pattern=10 > 9）→ infershape 拒绝（修复前放行，两门不一致）；
+//   rank-9 交替归约（pattern=9 达上限）→ 放行；
+//   rank-10 全归约（合轴后 pattern=2）→ 放行（限制对象是交替段数，非原始 rank）。
+// ────────────────────────────────────────────────────────────────────────────
+TEST_F(EuclideanNormInfershape, infershape_rank10_alternating_rejected)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    const std::vector<int64_t> shape10 = {2, 3, 2, 3, 2, 3, 2, 3, 2, 3};
+    const std::vector<int32_t> axesAlt10 = {1, 3, 5, 7, 9};
+    {
+        gert::StorageShape xShape = {{}, {}};
+        xShape.MutableStorageShape().SetDimNum(shape10.size());
+        xShape.MutableOriginShape().SetDimNum(shape10.size());
+        for (size_t i = 0; i < shape10.size(); ++i) {
+            xShape.MutableStorageShape().SetDim(i, shape10[i]);
+            xShape.MutableOriginShape().SetDim(i, shape10[i]);
+        }
+        gert::StorageShape outShape;
+        auto axesHolder = MakeAxesConstTensor(axesAlt10);
+        auto* axesTensor = reinterpret_cast<gert::Tensor*>(axesHolder.get());
+        auto holder = gert::InferShapeContextFaker()
+                          .SetOpType("EuclideanNorm")
+                          .NodeIoNum(2, 1)
+                          .IrInstanceNum({1, 1})
+                          .InputShapes(std::vector<void*>{static_cast<void*>(&xShape), static_cast<void*>(axesTensor)})
+                          .OutputShapes({&outShape})
+                          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                          .Build();
+        EXPECT_NE(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    }
+    {
+        // rank-9 交替（pattern=9 达上限）→ 放行
+        const std::vector<int64_t> shape9 = {2, 3, 2, 3, 2, 3, 2, 3, 2};
+        const std::vector<int32_t> axesAlt9 = {1, 3, 5, 7};
+        gert::StorageShape xShape = {{}, {}};
+        xShape.MutableStorageShape().SetDimNum(shape9.size());
+        xShape.MutableOriginShape().SetDimNum(shape9.size());
+        for (size_t i = 0; i < shape9.size(); ++i) {
+            xShape.MutableStorageShape().SetDim(i, shape9[i]);
+            xShape.MutableOriginShape().SetDim(i, shape9[i]);
+        }
+        gert::StorageShape outShape;
+        auto axesHolder = MakeAxesConstTensor(axesAlt9);
+        auto* axesTensor = reinterpret_cast<gert::Tensor*>(axesHolder.get());
+        auto holder = gert::InferShapeContextFaker()
+                          .SetOpType("EuclideanNorm")
+                          .NodeIoNum(2, 1)
+                          .IrInstanceNum({1, 1})
+                          .InputShapes(std::vector<void*>{static_cast<void*>(&xShape), static_cast<void*>(axesTensor)})
+                          .OutputShapes({&outShape})
+                          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                          .Build();
+        EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    }
+    {
+        // rank-10 全归约（合轴后 pattern=2）→ 放行
+        const std::vector<int64_t> shape10b = {2, 3, 2, 3, 2, 3, 2, 3, 2, 3};
+        const std::vector<int32_t> axesFull10 = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+        gert::StorageShape xShape = {{}, {}};
+        xShape.MutableStorageShape().SetDimNum(shape10b.size());
+        xShape.MutableOriginShape().SetDimNum(shape10b.size());
+        for (size_t i = 0; i < shape10b.size(); ++i) {
+            xShape.MutableStorageShape().SetDim(i, shape10b[i]);
+            xShape.MutableOriginShape().SetDim(i, shape10b[i]);
+        }
+        gert::StorageShape outShape;
+        auto axesHolder = MakeAxesConstTensor(axesFull10);
+        auto* axesTensor = reinterpret_cast<gert::Tensor*>(axesHolder.get());
+        auto holder = gert::InferShapeContextFaker()
+                          .SetOpType("EuclideanNorm")
+                          .NodeIoNum(2, 1)
+                          .IrInstanceNum({1, 1})
+                          .InputShapes(std::vector<void*>{static_cast<void*>(&xShape), static_cast<void*>(axesTensor)})
+                          .OutputShapes({&outShape})
+                          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                          .Build();
+        EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    }
+}

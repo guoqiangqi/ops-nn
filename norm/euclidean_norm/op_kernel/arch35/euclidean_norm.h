@@ -812,8 +812,8 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoCopyInTile(int64_t
 
     if (K >= 2) {
         extParams.blockCount = static_cast<uint16_t>(ubAxes[1].ubSize);
-        extParams.srcStride = static_cast<uint32_t>(ubAxes[1].gmStride * dtBytes -
-                                                    static_cast<int64_t>(extParams.blockLen));
+        // arch35 ABI 的 srcStride 为 int64_t；GM 块间隔可超 uint32 范围，直赋避免窄化回绕
+        extParams.srcStride = ubAxes[1].gmStride * dtBytes - static_cast<int64_t>(extParams.blockLen);
     } else {
         extParams.blockCount = 1;
         extParams.srcStride = 0;

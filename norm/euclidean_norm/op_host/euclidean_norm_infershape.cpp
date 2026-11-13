@@ -31,6 +31,7 @@
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
 #include "log/log.h"
+#include "../op_kernel/arch35/euclidean_norm_tiling_data.h" // MAX_PATTERN_RANK（与 tiling 门同上限）
 
 using namespace ge;
 
@@ -42,6 +43,7 @@ constexpr size_t kInputAxesIdx = 1;
 constexpr size_t kOutputYIdx = 0;
 constexpr size_t kAttrKeepDimsIdx = 0;
 constexpr bool kKeepDimsDefault = false; // op_def: Attr("keep_dims").AttrType(OPTIONAL).Bool(false)
+constexpr int32_t kMinAxisNum = 2;       // 与 tiling::kMinAxisNum 一致
 } // namespace
 
 // 解析 axes tensor 内容到 int64 数组：
@@ -123,6 +125,74 @@ static ge::graphStatus HandleScalarInput(gert::InferShapeContext* context, const
     return GRAPH_SUCCESS;
 }
 
+// FR-09 两门一致化：重放 tiling 侧 4 步 pattern 预处理（去 1 / 合轴 / 补 leading A / 补 R 增广，
+// 与 euclidean_norm_tiling_arch35.cpp 的 DropSizeOneAxes/FuseAxis/PadLeadingOneA/PadRIfPureA
+// 逐步同构），计算预处理后的 pattern 轴数。infershape 此前无该上限校验：rank-10 交替归约
+// 被 tiling 门（MAX_PATTERN_RANK）拒绝而 infershape 放行——两门不一致；现收紧到同拒。
+static int64_t CountPatternAxesAfterPreprocess(const std::vector<int64_t>& xDims, const std::vector<int64_t>& axes)
+{
+    std::vector<int64_t> shape = xDims;
+    std::vector<bool> isR(xDims.size(), false);
+    for (int64_t a : axes) {
+        isR[static_cast<size_t>(a)] = true;
+    }
+    // 1) 去 1：size==1 的轴整根删除；全删后保留 1 根 A=1 占位
+    {
+        std::vector<int64_t> newShape;
+        std::vector<bool> newIsR;
+        for (size_t i = 0; i < shape.size(); ++i) {
+            if (shape[i] != 1) {
+                newShape.push_back(shape[i]);
+                newIsR.push_back(isR[i]);
+            }
+        }
+        if (newShape.empty()) {
+            newShape.push_back(1);
+            newIsR.push_back(false);
+        }
+        shape = std::move(newShape);
+        isR = std::move(newIsR);
+    }
+    // 2) 合轴：连续同类型合并为 1 根
+    {
+        std::vector<int64_t> fused;
+        std::vector<bool> fusedIsR;
+        for (size_t i = 0; i < shape.size(); ++i) {
+            if (!fused.empty() && fusedIsR.back() == isR[i]) {
+                fused.back() *= shape[i];
+            } else {
+                fused.push_back(shape[i]);
+                fusedIsR.push_back(isR[i]);
+            }
+        }
+        shape = std::move(fused);
+        isR = std::move(fusedIsR);
+    }
+    // 3) 补 leading A：第 0 轴是 R → 前置一根 A=1
+    if (!shape.empty() && isR.front()) {
+        shape.insert(shape.begin(), 1);
+        isR.insert(isR.begin(), false);
+    }
+    // 4) 补 R 增广：无 R 轴（纯 A 退化）——A=1 全退化末尾补 R=1；否则前置 [A=1, R=1]
+    bool hasR = false;
+    for (bool b : isR) {
+        if (b) {
+            hasR = true;
+            break;
+        }
+    }
+    if (!hasR) {
+        if (shape.size() == 1 && shape[0] == 1) {
+            shape.push_back(1);
+            isR.push_back(true);
+        } else {
+            shape.insert(shape.begin(), {1, 1});
+            isR.insert(isR.begin(), {false, true});
+        }
+    }
+    return static_cast<int64_t>(shape.size());
+}
+
 static ge::graphStatus InferShape4EuclideanNorm(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin InferShape4EuclideanNorm");
@@ -167,6 +237,21 @@ static ge::graphStatus InferShape4EuclideanNorm(gert::InferShapeContext* context
     if (!LoadAxesFromTensor(axesTensor, xRank, axes, errMsg)) {
         OP_LOGE(context->GetNodeName(), "%s; xRank=%ld, axes size=%ld", errMsg.c_str(), xRank,
                 axesTensor->GetShapeSize());
+        return GRAPH_FAILED;
+    }
+
+    // 4b) FR-09 两门一致化：pattern 轴数上限与 tiling 门（MAX_PATTERN_RANK）一致，
+    //     消除 rank-10 交替归约 infershape 放行 / tiling 拒绝的两门不一致（收紧方向；
+    //     全归约/合轴后 ≤MAX_PATTERN_RANK 的任意 rank 输入不受影响）
+    std::vector<int64_t> xDims;
+    xDims.reserve(xShape->GetDimNum());
+    for (size_t i = 0; i < xShape->GetDimNum(); ++i) {
+        xDims.push_back(xShape->GetDim(i));
+    }
+    const int64_t patternAxisNum = CountPatternAxesAfterPreprocess(xDims, axes);
+    if (patternAxisNum < kMinAxisNum || patternAxisNum > MAX_PATTERN_RANK) {
+        OP_LOGE(context->GetNodeName(), "axisNum=%ld out of [%d, %d] after pattern preprocessing", patternAxisNum,
+                kMinAxisNum, MAX_PATTERN_RANK);
         return GRAPH_FAILED;
     }
 
