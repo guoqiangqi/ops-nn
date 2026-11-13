@@ -38,6 +38,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../
 import matmul_golden_util as _util
 
 
+def _fast_int_matmul(x1, x2):
+    """整数 matmul：numpy int32 GEMM 比 torch int32 慢 30 倍以上，且结果完全一致。
+
+    torch.matmul 的 int32 路径支持 broadcast batch 与非连续输入，结果与
+    np.matmul(int32) 逐元素相同；int8 本身不能直接用 torch.matmul（会按 int8
+    溢出），必须先提升到 int32。
+    """
+    a = np.ascontiguousarray(x1, dtype=np.int32)
+    b = np.ascontiguousarray(x2, dtype=np.int32)
+    return torch.matmul(torch.from_numpy(a), torch.from_numpy(b)).numpy()
+
+
 # ============================================================================
 # V3 quantization input dtype constants
 # ============================================================================
@@ -241,10 +253,11 @@ def compute_mx(
     4. + bias (FP32 opt)
     5. cast 到 y_dtype
     """
-    x2_scale_mx = x2_scale.copy().astype(np.float32)
-    x1_scale_mx = x1_scale.copy().astype(np.float32)
-    x1 = x1.astype(np.float32)
-    x2 = x2.astype(np.float32)
+    # asarray 在 dtype 已匹配时不复制，避免大 tensor 的整块拷贝。
+    x2_scale_mx = np.asarray(x2_scale, dtype=np.float32)
+    x1_scale_mx = np.asarray(x1_scale, dtype=np.float32)
+    x1 = np.asarray(x1, dtype=np.float32)
+    x2 = np.asarray(x2, dtype=np.float32)
 
     # scale 布局（与 tiling AnalyzeMxGroupInfo 约定一致）：非 batch 维 3 维，随输入声明
     # 朝向镜像、K 轴位置放 K/64 组对（末维 pair=2）：
@@ -335,10 +348,10 @@ def compute_perblock(
 
     注: B-B 不支持 bias；仅 FP8/HIF8 可走 PerBlock（INT8/INT4 走 V4）
     """
-    x1 = x1.astype(np.float32)
-    x2 = x2.astype(np.float32)
-    x1_scale_fp32 = x1_scale.astype(np.float32)
-    x2_scale_fp32 = x2_scale.astype(np.float32)
+    x1 = np.asarray(x1, dtype=np.float32)
+    x2 = np.asarray(x2, dtype=np.float32)
+    x1_scale_fp32 = np.asarray(x1_scale, dtype=np.float32)
+    x2_scale_fp32 = np.asarray(x2_scale, dtype=np.float32)
 
     if transpose_x1:
         x1 = np.transpose(x1, _util.gen_axes_for_transpose(len(x1.shape) - 2, [1, 0]))
@@ -404,30 +417,31 @@ def compute_perblock(
     x2_scale_n_expanded = np.repeat(x2_scale_fp32, group_size_n, axis=-1)
     x2_scale_n_expanded = x2_scale_n_expanded[..., :n]
 
-    has_batch = x1.ndim > 2
-    if has_batch:
+    k_loops = _util.ceil_div(k, group_size_k)
+    if x1.ndim > 2:
         y = np.zeros((batch_all, m, n), dtype=np.float32)
         for i in range(batch_all):
-            for k_idx in range(_util.ceil_div(k, group_size_k)):
+            for k_idx in range(k_loops):
                 k_start = k_idx * group_size_k
                 k_end = min((k_idx + 1) * group_size_k, k)
-                x1_scale_col = np.expand_dims(x1_scale_m_expanded[i, :, k_idx], axis=1)
-                x2_scale_row = np.expand_dims(x2_scale_n_expanded[i, k_idx, :], axis=0)
-                scale_col_row = x1_scale_col * x2_scale_row
+                scale_col_row = (
+                    x1_scale_m_expanded[i, :, k_idx, None]
+                    * x2_scale_n_expanded[i, k_idx, None, :]
+                )
                 y[i] += (
                     np.matmul(x1[i, :, k_start:k_end], x2[i, k_start:k_end, :])
                     * scale_col_row
                 )
-        if batch_out:
-            y = y.reshape(batch_out + [m, n])
+        y = y.reshape(batch_out + [m, n])
     else:
         y = np.zeros((m, n), dtype=np.float32)
-        for k_idx in range(_util.ceil_div(k, group_size_k)):
+        for k_idx in range(k_loops):
             k_start = k_idx * group_size_k
             k_end = min((k_idx + 1) * group_size_k, k)
-            x1_scale_col = np.expand_dims(x1_scale_m_expanded[:, k_idx], axis=1)
-            x2_scale_row = np.expand_dims(x2_scale_n_expanded[k_idx, :], axis=0)
-            scale_col_row = x1_scale_col * x2_scale_row
+            scale_col_row = (
+                x1_scale_m_expanded[:, k_idx, None]
+                * x2_scale_n_expanded[k_idx, None, :]
+            )
             y += np.matmul(x1[:, k_start:k_end], x2[k_start:k_end, :]) * scale_col_row
 
     if bias is not None:
@@ -451,16 +465,19 @@ def compute_pertoken(
     if bias is not None and bias_dtype == "int32":
         out = out + bias
 
-    out = out.astype(np.float32)
-    x1_scale_slice = np.expand_dims(x1_scale, axis=1).astype(np.float32)
-    out = out * x2_scale.astype(np.float32) * x1_scale_slice
+    if out.dtype != np.float32:
+        out = out.astype(np.float32)
+    x1_scale_slice = np.asarray(x1_scale, dtype=np.float32)[:, None]
+    out = out * np.asarray(x2_scale, dtype=np.float32) * x1_scale_slice
 
     if not is_bias_vec and bias is not None and bias_dtype in FLOAT_BIAS_DTYPE:
-        out = out + bias.astype(np.float32)
+        out = out + np.asarray(bias, dtype=np.float32)
     if is_bias_vec and bias is not None:
-        return _util.cast_output_dtype(out + bias.astype(np.float32), y_dtype)
+        return _util.cast_output_dtype(
+            out + np.asarray(bias, dtype=np.float32), y_dtype
+        )
     if y_dtype == "float32":
-        return out.astype(np.float32)
+        return out
     return _util.cast_output_dtype(out, y_dtype)
 
 
@@ -507,13 +524,16 @@ def compute_tc(
         elif bias_dtype in FLOAT_BIAS_DTYPE:
             out = out.astype(np.float32) + bias.astype(np.float32)
 
-    out = out.astype(np.float32)
+    if out.dtype != np.float32:
+        out = out.astype(np.float32)
 
     if pertoken_scale is not None:
         if do_merge_trunc and not is_bias_vec:
             # Cube 路径: merge + 19-bit 截断 (qbmm_cube_on_the_fly.h:159-162)
             # IsNonMxCubeBasicApiCapable 排除 IsFp8OrHif8TTFloatBiasMix 场景
-            merged = x2_scale.astype(np.float32) * pertoken_scale.astype(np.float32)
+            merged = np.asarray(x2_scale, dtype=np.float32) * np.asarray(
+                pertoken_scale, dtype=np.float32
+            )
             merged = _util.scale_generate(merged)
             if merged.ndim == 1:
                 merged = np.expand_dims(merged, axis=0)
@@ -524,18 +544,22 @@ def compute_tc(
                 x2_scale = _util.scale_generate(x2_scale)
             if x2_scale.ndim == 1:
                 x2_scale = np.expand_dims(x2_scale, axis=0)
-            out = out * x2_scale.astype(np.float32) * pertoken_scale.astype(np.float32)
+            out = out * np.asarray(x2_scale, dtype=np.float32) * np.asarray(
+                pertoken_scale, dtype=np.float32
+            )
     else:
         if do_scale_gen:
             x2_scale = _util.scale_generate(x2_scale)
         if x2_scale.ndim == 1:
             x2_scale = np.expand_dims(x2_scale, axis=0)
-        out = out * x2_scale.astype(np.float32)
+        out = out * np.asarray(x2_scale, dtype=np.float32)
 
     if is_bias_vec and bias is not None:
-        return _util.cast_output_dtype(out + bias.astype(np.float32), y_dtype)
+        return _util.cast_output_dtype(
+            out + np.asarray(bias, dtype=np.float32), y_dtype
+        )
     if y_dtype == "float32":
-        return out.astype(np.float32)
+        return out
     return _util.cast_output_dtype(out, y_dtype)
 
 
@@ -555,8 +579,9 @@ def compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype):
     if bias is not None and bias_dtype == "int32":
         out = out + bias
 
-    out = out.astype(np.float32)
-    out = _util.f32_2_s9(out * x2_scale.astype(np.float32))
+    if out.dtype != np.float32:
+        out = out.astype(np.float32)
+    out = _util.f32_2_s9(out * np.asarray(x2_scale, dtype=np.float32))
     if offset is not None:
         out = _util.f32_2_s9(out) + _util.f32_2_s9(offset)
     return np.clip(out, -128, 127).astype(np.int8)
@@ -577,8 +602,10 @@ def compute_int32(matmul_out, bias, bias_dtype):
         if bias_dtype == "int32":
             out = out + bias
         else:
-            out = out.astype(np.float32) + bias.astype(np.float32)
-    return out.astype(np.int32)
+            out = out.astype(np.float32) + np.asarray(bias, dtype=np.float32)
+    if out.dtype != np.int32:
+        out = out.astype(np.int32)
+    return out
 
 
 # ============================================================================
@@ -693,10 +720,10 @@ def qbmmv3_kernel_compute(
         )
     else:
         # T-C / K-C 模式：先做 matmul
-        if x1_dtype in INT_QUANT_INPUT_DTYPE and x2_dtype in INT_QUANT_INPUT_DTYPE:
-            x1 = x1.astype(np.int32)
-            x2 = x2.astype(np.int32)
-        else:
+        int_input = (
+            x1_dtype in INT_QUANT_INPUT_DTYPE and x2_dtype in INT_QUANT_INPUT_DTYPE
+        )
+        if not int_input:
             x1 = x1.astype(np.float32)
             x2 = x2.astype(np.float32)
 
@@ -713,7 +740,7 @@ def qbmmv3_kernel_compute(
                 + [len(x2.shape) - 1, len(x2.shape) - 2],
             )
 
-        matmul_out = np.matmul(x1, x2)
+        matmul_out = _fast_int_matmul(x1, x2) if int_input else np.matmul(x1, x2)
 
         # 根据输出 dtype 和量化模式选择 compute 函数
         if y_dtype == "int8":
