@@ -35,10 +35,6 @@ protected:
 
     ge::graphStatus GetTilingDataProcess(MatMulFmaTilingData& tilingData) const override;
 
-    // baseM求解: 8网格枚举取分波量化makespan最优(W=CeilDiv(CeilDiv(m,b)*nCore,aivNum)*b, 每tile代价∝baseM),
-    // 同W取大b减少tile数(B的GM重搬少); 约束=min(UB上限, 分满核上限), 下限8(transA行距%8硬约束+MR对齐)
-    uint64_t CalcBaseM(uint64_t m, uint64_t n) const;
-
 private:
     // 计算体64宽子块单元(regbase 256B, fp32一次64个数); baseN四档均为其倍数
     static constexpr uint64_t FMA_SUB_UNIT = 64;
@@ -49,7 +45,7 @@ private:
     // baseN档位上限(n>256为多n-tile, 满宽tile恒256)
     static constexpr uint64_t FMA_BASE_N_MAX = 256;
     static constexpr uint64_t FMA_BASE_K = FMA_SUB_UNIT;
-    // baseM对齐网格与下限
+    // 满波tile行数baseM的对齐网格与下限(尾波tile行数baseMTail无对齐约束, 仅按慢行代价微调)
     static constexpr uint64_t FMA_BASE_M_ALIGN = 8;
     // UB预算(3510的TOTAL_UB_SIZE=248KB)
     static constexpr uint64_t FMA_UB_BUDGET = 248 * 1024;
