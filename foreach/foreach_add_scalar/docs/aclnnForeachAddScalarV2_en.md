@@ -107,7 +107,7 @@ aclnnStatus aclnnForeachAddScalarV2(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list of the addition operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the shape size is greater than or equal to the shape size of input parameter `x`.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The number of tensors is greater than or equal to that of input parameter `x`, and the extra tensors will not be written.</li><li>The data type and data format are the same as those of input parameter `x`, and the shape size is greater than or equal to the shape size of input parameter `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16, INT32, INT16, INT8, UINT8</td>
       <td>ND</td>
       <td>0-8</td>
@@ -181,8 +181,8 @@ aclnnStatus aclnnForeachAddScalarV2(
       <td>x, scalar, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>The data types of x, scalar, and out are not within the supported range.</td>
     </tr>
     <tr>
@@ -190,12 +190,15 @@ aclnnStatus aclnnForeachAddScalarV2(
     </tr>
     <tr>
       <td>The shapes of x and out do not satisfy the constraints.</td>
+    </tr>
     <tr>
       <td>The data types of tensors in x or out are inconsistent.</td>
     </tr>
     <tr>
       <td>The dimensions of tensors in x or out exceed 8.</td>
     </tr>
+    <tr>
+      <td>The number of tensors in out is less than that of input parameter `x`.</td>
     </tr>
   </tbody></table>
 
@@ -244,6 +247,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- The number of tensors in `out` is greater than or equal to that of input parameter `x`, and the extra tensors will not be written.
 - Deterministic computation:
   - aclnnForeachAddScalarV2 defaults to a deterministic implementation.
 

@@ -100,7 +100,7 @@ aclnnStatus aclnnForeachSubScalarList(
       <td>scalars (aclScalarList*)</td>
       <td>Input</td>
       <td>Represents the second input scalar list of the subtraction, corresponding to `scalars` in the formula.</td>
-      <td><ul><li>The number of elements equals the number of tensors in `x`.</li><li>The data type has a specific relationship with the data type of input parameter `x`:<ul><li>If the data type of input parameter `x` is FLOAT32, FLOAT16, or BFLOAT16, the data type of `scalars` supports only FLOAT32.</li><li>If the data type of input parameter `x` is INT32, the data type of `scalars` supports only INT64.</li></ul></li></ul></td>
+      <td><ul><li>The number of elements equals the number of tensors in `x`.</li><li>The data type has a specific relationship with the data type of input parameter `x`:<ul><li>If the data type of input parameter `x` is FLOAT32, FLOAT16, or BFLOAT16, the data type of `scalars` supports FLOAT32 (the aclnn API additionally supports DOUBLE, which is internally converted to FLOAT32 for computation).</li><li>If the data type of input parameter `x` is INT32, the data type of `scalars` supports only INT64.</li></ul></li></ul></td>
       <td>FLOAT32, INT64</td>
       <td>-</td>
       <td>-</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnForeachSubScalarList(
       <td>FLOAT32, FLOAT16, BFLOAT16, INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
