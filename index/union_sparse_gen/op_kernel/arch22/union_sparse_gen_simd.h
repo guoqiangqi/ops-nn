@@ -15,8 +15,8 @@
 
 namespace UnionSparseGenArch22 {
 using namespace AscendC;
-constexpr int32_t kMetaWindow = 128;
-constexpr int32_t kMetaStride = 136;
+constexpr int32_t kMetaWindow = kUnionSparseGenMetaWindow;
+constexpr int32_t kMetaPrefixStride = kUnionSparseGenPrefixStride;
 constexpr int32_t kMaxRows = 32;
 constexpr int32_t kTableUnroll = 2;
 constexpr int32_t kAdaptiveVectorWidth = 512;
@@ -33,8 +33,8 @@ public:
         (void)workspace;
         input_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseBlockIdx));
         counts_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseBlockCount));
-        cuQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(cuQ));
-        cuKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(cuKv));
+        cuQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(cuQ));
+        cuKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(cuKv));
         usedQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usedQ));
         usedKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usedKv));
         indices_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(unionIdx));
@@ -54,12 +54,12 @@ public:
         hasQ_ = t.hasSeqUsedQ != 0;
         hasKv_ = t.hasSeqUsedKv != 0;
         hasCuQ_ = cuQ != nullptr;
-        hasCuKv_ = hasCuQ_ && t.hasCuSqlenKv != 0;
+        hasCuKv_ = t.hasCuSqlenKv != 0;
         residual_ = t.residualBlockMode != 0;
         window_ = t.simdInputWindow;
         tile_ = t.simdTileBlocks;
         algorithmBytes_ = t.simdAlgorithmBytes;
-        pipe_.InitBuffer(metaBuf_, 4 * kMetaStride * sizeof(int32_t));
+        pipe_.InitBuffer(metaBuf_, UnionSparseGenMetadataBytes(hasCuQ_, hasQ_, hasKv_));
         pipe_.InitBuffer(inputBuf_, InputRows() * window_ * sizeof(int32_t));
         pipe_.InitBuffer(countBuf_, kMaxRows * sizeof(int32_t));
         pipe_.InitBuffer(pairBuf_, 2 * tile_ * 2 * sizeof(int32_t));
@@ -72,7 +72,15 @@ public:
                 broadcastOffsets_.SetValue(i, uint32_t(i / 4 * 4));
             }
         }
+        // Keep initialized full-buffer handles; derive subviews at each copy/read.
+        // Persisting conditional LocalTensor subviews leaves private handle state
+        // uninitialized in the instrumented device build.
+        const int32_t prefixWindows = int32_t(hasCuQ_) + int32_t(!hasKv_);
+        prefix_ = metaBuf_.Get<int64_t>();
         meta_ = metaBuf_.Get<int32_t>();
+        kvPrefixOffset_ = hasCuQ_ ? kMetaPrefixStride : 0;
+        usedMetaOffset_ = prefixWindows * 2 * kMetaPrefixStride;
+        usedKvOffset_ = usedMetaOffset_ + (hasQ_ ? kMetaWindow : 0);
         rowData_ = inputBuf_.Get<int32_t>();
         cnt_ = countBuf_.Get<int32_t>();
         metaStart_ = -1;
@@ -123,10 +131,12 @@ public:
 private:
     __aicore__ inline int64_t Width() const { return GroupWidth == 0 ? width_ : int64_t(GroupWidth); }
     __aicore__ inline int64_t InputRows() const { return VectorWidth == 0 ? kMaxRows : Width(); }
-    __aicore__ inline void CopyInput(LocalTensor<int32_t> dst, GlobalTensor<int32_t> src, uint32_t n)
+    template <typename T>
+    __aicore__ inline void CopyInput(LocalTensor<T> dst, GlobalTensor<T> src, uint32_t n)
     {
         // All UB destinations are 32-byte aligned. GM addresses need only element alignment.
-        DataCopyPad(dst, src, DataCopyExtParams{1, n * 4U, 0, 0, 0}, DataCopyPadExtParams<int32_t>{false, 0, 0, 0});
+        DataCopyPad(dst, src, DataCopyExtParams{1, n * uint32_t(sizeof(T)), 0, 0, 0},
+                    DataCopyPadExtParams<T>{false, 0, 0, 0});
     }
     __aicore__ inline void Write(GlobalTensor<int32_t> dst, LocalTensor<int32_t> src, uint32_t n)
     {
@@ -160,20 +170,20 @@ private:
             return;
         }
         const int32_t n = batch_ - start < kMetaWindow ? batch_ - start : kMetaWindow;
-        // All four windows are disjoint; release old scalar reads once.
+        // The allocated windows are disjoint; release old scalar reads once.
         SetFlag<HardEvent::S_MTE2>(EVENT_ID0);
         WaitFlag<HardEvent::S_MTE2>(EVENT_ID0);
         if (hasCuQ_) {
-            CopyInput(meta_, cuQ_[start], n + 1);
+            CopyInput(prefix_, cuQ_[start], n + 1);
         }
-        if (hasCuKv_) {
-            CopyInput(meta_[kMetaStride], cuKv_[start], n + 1);
+        if (!hasKv_ && hasCuKv_) {
+            CopyInput(prefix_[kvPrefixOffset_], cuKv_[start], n + 1);
         }
         if (hasQ_) {
-            CopyInput(meta_[kMetaStride * 2], usedQ_[start], n);
+            CopyInput(meta_[usedMetaOffset_], usedQ_[start], n);
         }
         if (hasKv_) {
-            CopyInput(meta_[kMetaStride * 3], usedKv_[start], n);
+            CopyInput(meta_[usedKvOffset_], usedKv_[start], n);
         }
         SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
         metaStart_ = start;
@@ -188,10 +198,10 @@ private:
         while (request_ < batch_) {
             LoadMeta(request_);
             const int32_t r = request_ - metaStart_;
-            const int64_t qBase = hasCuQ_ ? meta_.GetValue(r) : request_ * (totalQ_ / batch_);
-            qLen_ = hasQ_ ? meta_.GetValue(2 * kMetaStride + r) : int64_t(meta_.GetValue(r + 1)) - qBase;
-            kvLen_ = hasKv_ ? meta_.GetValue(3 * kMetaStride + r) :
-                              int64_t(meta_.GetValue(kMetaStride + r + 1)) - meta_.GetValue(kMetaStride + r);
+            const int64_t qBase = hasCuQ_ ? prefix_.GetValue(r) : request_ * (totalQ_ / batch_);
+            qLen_ = hasQ_ ? meta_.GetValue(usedMetaOffset_ + r) : prefix_.GetValue(r + 1) - qBase;
+            kvLen_ = hasKv_ ? meta_.GetValue(usedKvOffset_ + r) :
+                              prefix_.GetValue(kvPrefixOffset_ + r + 1) - prefix_.GetValue(kvPrefixOffset_ + r);
             const int64_t n = (qLen_ + Width() - 1) / Width();
             if (target < requestGroup_ + n) {
                 q0_ = (target - requestGroup_) * Width();
@@ -845,13 +855,16 @@ private:
 
     TPipe pipe_;
     TBuf<TPosition::VECCALC> metaBuf_, inputBuf_, countBuf_, pairBuf_, outputBuf_, algorithmBuf_, broadcastBuf_;
-    GlobalTensor<int32_t> input_, counts_, cuQ_, cuKv_, usedQ_, usedKv_, indices_, outCounts_, mask_;
+    GlobalTensor<int32_t> input_, counts_, usedQ_, usedKv_, indices_, outCounts_, mask_;
+    GlobalTensor<int64_t> cuQ_, cuKv_;
+    LocalTensor<int64_t> prefix_;
     LocalTensor<int32_t> meta_, rowData_, cnt_, pairIdx_;
     LocalTensor<uint32_t> pairMask_, out_, broadcastOffsets_;
     int64_t batch_, totalQ_, topK_, groups_, capacity_, width_, by_, usedCore_, workPerCore_, workTail_;
     int64_t head_, qStart_, q0_, qLen_, kvLen_, logicalBlocks_, visibilityBase_, outputBase_, rank_;
     int64_t metaStart_, request_, requestGroup_, algorithmBytes_;
     int32_t rows_, window_, tile_, buffered_, slot_;
+    int32_t kvPrefixOffset_, usedMetaOffset_, usedKvOffset_;
     bool hasQ_, hasKv_, hasCuQ_, hasCuKv_, residual_, pending_[2], paddingReady_[2], nonCausal_;
     int32_t pos_[kMaxRows], limit_[kMaxRows], value_[kMaxRows], tree_[2 * kMaxRows];
     bool live_[kMaxRows];

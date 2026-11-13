@@ -60,6 +60,12 @@ ge::graphStatus GetAttrInt(const gert::TilingContext* context, size_t index, con
 ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t blockX, int64_t blockY, int64_t unionSize,
                                int64_t maskType, int64_t capacity, int64_t numGroups, int64_t maxLogicalBlocks)
 {
+    const auto* lengthAttrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, lengthAttrs);
+    const auto* maxQ = lengthAttrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaxQ);
+    const auto* maxKv = lengthAttrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaxKv);
+    OP_CHECK_NULL_WITH_CONTEXT(context, maxQ);
+    OP_CHECK_NULL_WITH_CONTEXT(context, maxKv);
     constexpr size_t ranks[] = {3, 2, 1, 1, 1, 1};
     for (size_t i = 0; i < 6; ++i) {
         const auto* desc = i >= 2 ? context->GetOptionalInputDesc(i) : context->GetInputDesc(i);
@@ -69,10 +75,12 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         const auto* shape = i >= 2 ? context->GetOptionalInputShape(i) : context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shape);
-        if (desc->GetDataType() != ge::DT_INT32 || shape->GetStorageShape().GetDimNum() != ranks[i]) {
-            UnionSparseGenDfx::InvalidArgument(UnionSparseGenDfx::kInputNames[i],
-                                               "expected DT_INT32 rank " + std::to_string(ranks[i]) + ", got " +
-                                                   UnionSparseGenDfx::ShapeText(shape->GetStorageShape()));
+        const auto dtype = (i == 2 || i == 3) ? ge::DT_INT64 : ge::DT_INT32;
+        if (desc->GetDataType() != dtype || shape->GetStorageShape().GetDimNum() != ranks[i]) {
+            UnionSparseGenDfx::InvalidArgument(
+                UnionSparseGenDfx::kInputNames[i],
+                (i == 2 || i == 3 ? "expected DT_INT64 rank " : "expected DT_INT32 rank ") + std::to_string(ranks[i]) +
+                    ", got " + UnionSparseGenDfx::ShapeText(shape->GetStorageShape()));
             return ge::GRAPH_FAILED;
         }
     }
@@ -82,18 +90,18 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
     const auto* kvShape = context->GetOptionalInputShape(3);
     const auto* usedQShape = context->GetOptionalInputShape(4);
     const auto* usedKvShape = context->GetOptionalInputShape(5);
-    if ((qShape == nullptr && (usedQShape == nullptr || usedKvShape == nullptr)) ||
-        (kvShape == nullptr && usedKvShape == nullptr)) {
+    if ((qShape == nullptr && usedQShape == nullptr) || (kvShape == nullptr && usedKvShape == nullptr)) {
         UnionSparseGenDfx::InvalidArgument("cuSqlenQ,seqUsedQ,cuSqlenKv,seqUsedKv",
-                                           "fixed slots require seqUsedQ/Kv; prefix mode requires a KV length input");
+                                           "fixed Q requires seqUsedQ; KV requires cuSqlenKv or seqUsedKv");
         return ge::GRAPH_FAILED;
     }
     const auto& sd = sparseShape->GetStorageShape();
     const auto& cd = countShape->GetStorageShape();
     int64_t batch = 0;
     if (!UnionSparseGenContract::InputFits(sd.GetDim(0), sd.GetDim(1), sd.GetDim(2)) ||
-        !UnionSparseGenContract::BatchSize(sd.GetDim(1), qShape ? qShape->GetStorageShape().GetDim(0) : -1,
-                                           usedQShape ? usedQShape->GetStorageShape().GetDim(0) : -1, batch)) {
+        !UnionSparseGenContract::LengthGeometry(sd.GetDim(1), qShape ? qShape->GetStorageShape().GetDim(0) : -1,
+                                                usedQShape ? usedQShape->GetStorageShape().GetDim(0) : -1, *maxQ,
+                                                *maxKv, batch)) {
         UnionSparseGenDfx::InvalidArgument("cuSqlenQ,seqUsedQ,T",
                                            "invalid input bytes or prefix/fixed-slot batch geometry");
         return ge::GRAPH_FAILED;
@@ -349,21 +357,23 @@ static ge::graphStatus TilingUnionSparseGen(gert::TilingContext* context)
         }
     }
 
-    const char* planName = "ORDERED_WARP_MERGE";
-    uint64_t tilingKey = UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W8;
+    const char* planName = "ORDERED_SUBGROUP_8";
+    uint64_t tilingKey = UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_8;
     if (algorithm == UnionSparseGenA5Algorithm::WarpMerge) {
         // Group width changes subgroup scheduling and the compiled SIMT state.
         if (*unionSizePtr == 16) {
-            tilingKey = UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W16;
+            tilingKey = UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_16;
+            planName = "ORDERED_SUBGROUP_16";
         } else if (*unionSizePtr == 32) {
-            tilingKey = UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W32;
+            tilingKey = UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_32;
+            planName = "ORDERED_SUBGROUP_32";
         }
     } else if (algorithm == UnionSparseGenA5Algorithm::PackedMembership) {
-        planName = "PACKED_MEMBERSHIP";
-        tilingKey = UNION_SPARSE_GEN_A5_KEY_PACKED_MEMBERSHIP;
+        planName = "PACKED_TABLE";
+        tilingKey = UNION_SPARSE_GEN_A5_KEY_PACKED_TABLE;
     } else if (algorithm == UnionSparseGenA5Algorithm::RadixMembership) {
-        planName = "RADIX_MEMBERSHIP";
-        tilingKey = UNION_SPARSE_GEN_A5_KEY_RADIX_MEMBERSHIP;
+        planName = "RADIX_SORT";
+        tilingKey = UNION_SPARSE_GEN_A5_KEY_RADIX_SORT;
     }
     context->SetTilingKey(tilingKey);
     OP_LOGI(kOpName,

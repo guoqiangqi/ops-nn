@@ -31,8 +31,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
                 "cu_sqlen_kv device mismatch");
     TORCH_CHECK(sparseBlockIdx.scalar_type() == at::kInt, "sparse_block_idx must be int32");
     TORCH_CHECK(sparseBlockCount.scalar_type() == at::kInt, "sparse_block_count must be int32");
-    TORCH_CHECK((!cuSqlenQ.has_value() || cuSqlenQ->scalar_type() == at::kInt), "cu_sqlen_q must be int32");
-    TORCH_CHECK((!cuSqlenKv.has_value() || cuSqlenKv->scalar_type() == at::kInt), "cu_sqlen_kv must be int32");
+    TORCH_CHECK((!cuSqlenQ.has_value() || cuSqlenQ->scalar_type() == at::kLong), "cu_sqlen_q must be int64");
+    TORCH_CHECK((!cuSqlenKv.has_value() || cuSqlenKv->scalar_type() == at::kLong), "cu_sqlen_kv must be int64");
     TORCH_CHECK(sparseBlockIdx.is_contiguous(), "sparse_block_idx must be contiguous");
     TORCH_CHECK(sparseBlockCount.is_contiguous(), "sparse_block_count must be contiguous");
     TORCH_CHECK((!cuSqlenQ.has_value() || cuSqlenQ->is_contiguous()), "cu_sqlen_q must be contiguous");

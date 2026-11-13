@@ -30,56 +30,56 @@ extern "C" __global__ __aicore__ void union_sparse_gen(GM_ADDR sparseBlockIdx, G
 #endif
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 300
-    if (TILING_KEY_IS(UNION_SPARSE_GEN_KEY_ORDERED_MERGE)) {
+    if (TILING_KEY_IS(UNION_SPARSE_GEN_A2_KEY_ORDERED_GENERAL)) {
         UnionSparseGenArch22::UnionSparseGen<> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_KEY_ORDERED_VECTOR512)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A2_KEY_ORDERED_BATCH_512)) {
         UnionSparseGenArch22::UnionSparseGen<8, UnionSparseGenArch22::kAdaptiveVectorWidth> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_KEY_ORDERED_VECTOR256)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A2_KEY_ORDERED_BATCH_256)) {
         UnionSparseGenArch22::UnionSparseGen<
             8, (UnionSparseGenArch22::kAdaptiveVectorWidth > 256 ? 256 : UnionSparseGenArch22::kAdaptiveVectorWidth)>
             op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_KEY_MEMBERSHIP_TABLE)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A2_KEY_MEMBERSHIP_TABLE)) {
         UnionSparseGenArch22::UnionSparseGen<0, 0, UnionSparseGenA2Plan::Execution::MembershipTable> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_KEY_MEMBERSHIP_ADAPTIVE)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A2_KEY_MEMBERSHIP_ADAPTIVE)) {
         UnionSparseGenArch22::UnionSparseGen<0, 0, UnionSparseGenA2Plan::Execution::MembershipAdaptive> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
     }
 #else
-    if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W8)) {
+    if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_8)) {
         UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::WarpMerge, 8> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W16)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_16)) {
         UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::WarpMerge, 16> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W32)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_32)) {
         UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::WarpMerge, 32> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_PACKED_MEMBERSHIP)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_PACKED_TABLE)) {
         UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::PackedMembership> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_RADIX_MEMBERSHIP)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_GEN_A5_KEY_RADIX_SORT)) {
         UnionSparseGenNs::UnionSparseGen<UnionSparseGenA5Algorithm::RadixMembership> op;
         op.Init(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount,
                 exactMask, workspace, tilingData);

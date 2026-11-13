@@ -10,12 +10,17 @@
 #ifndef UNION_SPARSE_GEN_ARCH22_TILING_KEY_H
 #define UNION_SPARSE_GEN_ARCH22_TILING_KEY_H
 
-// Major algorithm families and the existing ordered vector resource layouts.
-// CANN extracts preprocessed numeric literals; share these names with host.
-#define UNION_SPARSE_GEN_KEY_ORDERED_MERGE 0
-#define UNION_SPARSE_GEN_KEY_ORDERED_VECTOR256 8
-#define UNION_SPARSE_GEN_KEY_ORDERED_VECTOR512 108
-#define UNION_SPARSE_GEN_KEY_MEMBERSHIP_TABLE 1
-#define UNION_SPARSE_GEN_KEY_MEMBERSHIP_ADAPTIVE 2
+// A2 execution families and compiled resource layouts, shared by host and device.
+// Keep literal values: CANN extracts these constants from the preprocessed entry.
+// ORDERED_GENERAL permits single-row, tree, table and resource-dependent vector
+// processing. ORDERED_BATCH_* enables eight-row batched vector preparation;
+// 256/512 is the compiled vector-window limit, not K or a promise of vector work.
+#define UNION_SPARSE_GEN_A2_KEY_ORDERED_GENERAL 0
+#define UNION_SPARSE_GEN_A2_KEY_ORDERED_BATCH_256 8
+#define UNION_SPARSE_GEN_A2_KEY_ORDERED_BATCH_512 108
+// Membership keys and BATCH_512 are retained but unreachable through the current
+// public Y128/W8/sorted/explicit-list contract.
+#define UNION_SPARSE_GEN_A2_KEY_MEMBERSHIP_TABLE 1
+#define UNION_SPARSE_GEN_A2_KEY_MEMBERSHIP_ADAPTIVE 2
 
 #endif

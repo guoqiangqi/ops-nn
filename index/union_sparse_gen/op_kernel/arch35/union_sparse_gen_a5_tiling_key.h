@@ -10,11 +10,16 @@
 #ifndef UNION_SPARSE_GEN_ARCH35_TILING_KEY_H
 #define UNION_SPARSE_GEN_ARCH35_TILING_KEY_H
 
-#define UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W8 0
-#define UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W16 16
-#define UNION_SPARSE_GEN_A5_KEY_ORDERED_WARP_MERGE_W32 32
-#define UNION_SPARSE_GEN_A5_KEY_PACKED_MEMBERSHIP 1
-#define UNION_SPARSE_GEN_A5_KEY_RADIX_MEMBERSHIP 2
+// A5 algorithm and cooperation scope, shared by host and device. A subgroup has
+// 8/16/32 threads; the number does not denote the input capacity K.
+// Current public W8 uses SUBGROUP_8 or PACKED_TABLE only. Wider subgroups and
+// RADIX_SORT remain reserved implementations, not additional public capability.
+// Keep numeric literals for CANN's preprocessed kernel-key extraction.
+#define UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_8 0
+#define UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_16 16
+#define UNION_SPARSE_GEN_A5_KEY_ORDERED_SUBGROUP_32 32
+#define UNION_SPARSE_GEN_A5_KEY_PACKED_TABLE 1
+#define UNION_SPARSE_GEN_A5_KEY_RADIX_SORT 2
 
 enum class UnionSparseGenA5Algorithm { WarpMerge, PackedMembership, RadixMembership };
 #endif

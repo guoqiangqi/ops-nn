@@ -17,8 +17,9 @@
 extern "C" {
 #endif
 
-// cuSqlenQOptional may be null only for equal-capacity slots; then both seqUsed tensors are required.
-// maxQSeqlen/maxKvSeqlen numeric values are ignored with valid length inputs.
+// INT64 cu prefixes select variable storage independently; INT32 seqUsed gives effective lengths.
+// Without cuQ, seqUsedQ and maxQSeqlen > 0 are required, with T=B*maxQSeqlen.
+// Without cuKv, seqUsedKv is required. Both max attrs must be >=-1; positive maxQ bounds effective Q.
 ACLNN_API aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
     const aclTensor* sparseBlockIdx, const aclTensor* sparseBlockCount, const aclTensor* cuSqlenQOptional,
     const aclTensor* cuSqlenKvOptional, const aclTensor* seqUsedQOptional, const aclTensor* seqUsedKvOptional,

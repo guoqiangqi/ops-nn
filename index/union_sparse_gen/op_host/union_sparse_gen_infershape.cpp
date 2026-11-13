@@ -54,16 +54,21 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
             return GRAPH_FAILED;
         }
     }
-    if ((qShape == nullptr && (usedQShape == nullptr || usedKvShape == nullptr)) ||
-        (kvShape == nullptr && usedKvShape == nullptr)) {
+    if ((qShape == nullptr && usedQShape == nullptr) || (kvShape == nullptr && usedKvShape == nullptr)) {
         UnionSparseGenDfx::InvalidArgument("length inputs",
-                                           "fixed slots require seqUsedQ/Kv; KV needs a real length input");
+                                           "fixed Q requires seqUsedQ; KV requires cuSqlenKv or seqUsedKv");
         return GRAPH_FAILED;
     }
+    const gert::RuntimeAttrs* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const auto* maxQ = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaxQ);
+    const auto* maxKv = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaxKv);
+    OP_CHECK_NULL_WITH_CONTEXT(context, maxQ);
+    OP_CHECK_NULL_WITH_CONTEXT(context, maxKv);
     int64_t batch = 0;
-    if (!UnionSparseGenContract::BatchSize(context->GetInputShape(kSparseIdx)->GetDim(1),
-                                           qShape ? qShape->GetDim(0) : -1, usedQShape ? usedQShape->GetDim(0) : -1,
-                                           batch)) {
+    if (!UnionSparseGenContract::LengthGeometry(context->GetInputShape(kSparseIdx)->GetDim(1),
+                                                qShape ? qShape->GetDim(0) : -1,
+                                                usedQShape ? usedQShape->GetDim(0) : -1, *maxQ, *maxKv, batch)) {
         UnionSparseGenDfx::InvalidArgument("cuSqlenQ,seqUsedQ,T", "invalid prefix/fixed-slot batch geometry");
         return GRAPH_FAILED;
     }
@@ -74,8 +79,6 @@ static graphStatus InferShapeUnionSparseGen(gert::InferShapeContext* context)
             return GRAPH_FAILED;
         }
     }
-    const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* maskType = attrs->GetAttrPointer<int64_t>(UnionSparseGenContract::kMaskType);
     OP_CHECK_NULL_WITH_CONTEXT(context, maskType);
     if (!UnionSparseGenContract::SupportsMask(*maskType)) {

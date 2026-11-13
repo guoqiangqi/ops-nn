@@ -28,13 +28,13 @@ public:
             .AutoContiguous();
         this->Input("cu_sqlen_q")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_INT32})
+            .DataType({ge::DT_INT64})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
         this->Input("cu_sqlen_kv")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_INT32})
+            .DataType({ge::DT_INT64})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();

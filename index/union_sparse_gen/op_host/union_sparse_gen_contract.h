@@ -37,7 +37,7 @@ inline bool BatchSize(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_
         return false;
     }
     if (cuQSize >= 0) {
-        if (cuQSize < 1 || cuQSize > std::numeric_limits<int64_t>::max() / 4) {
+        if (cuQSize < 1 || cuQSize > std::numeric_limits<int64_t>::max() / 8) {
             return false;
         }
         batch = cuQSize - 1;
@@ -48,6 +48,21 @@ inline bool BatchSize(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_
     }
     batch = usedQSize;
     return batch == 0 ? totalQ == 0 : totalQ % batch == 0;
+}
+// Prefix presence selects variable storage; absent Q prefix requires a fixed slot capacity.
+// Effective lengths are device tensor values: callers guarantee the stated bounds;
+// the public CPU-metadata entry also checks those values without device readback.
+inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t maxQ, int64_t maxKv,
+                           int64_t& batch)
+{
+    if (maxQ < -1 || maxKv < -1 || !BatchSize(totalQ, cuQSize, usedQSize, batch)) {
+        return false;
+    }
+    if (cuQSize >= 0) {
+        return true;
+    }
+    return maxQ > 0 && maxQ <= std::numeric_limits<int32_t>::max() &&
+           (batch == 0 ? totalQ == 0 : totalQ / batch == maxQ);
 }
 inline bool Capacity(int64_t k, int64_t width, int64_t logical, int64_t residual, int64_t& capacity)
 {

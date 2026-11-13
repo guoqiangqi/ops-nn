@@ -45,8 +45,8 @@ __simt_callee__ __aicore__ inline uint32_t BuildCausalQueryMask(int32_t block, i
 
 template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth, int32_t BlockY, bool Causal>
 __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWarpMergeCore(
-    __gm__ int32_t* sparseBlockIdx, __gm__ int32_t* sparseBlockCount, __gm__ int32_t* cuSqlenQ,
-    __gm__ int32_t* cuSqlenKv, __gm__ int32_t* seqUsedQ, __gm__ int32_t* seqUsedKv, __gm__ int32_t* unionIdx,
+    __gm__ int32_t* sparseBlockIdx, __gm__ int32_t* sparseBlockCount, __gm__ int64_t* cuSqlenQ,
+    __gm__ int64_t* cuSqlenKv, __gm__ int32_t* seqUsedQ, __gm__ int32_t* seqUsedKv, __gm__ int32_t* unionIdx,
     __gm__ int32_t* unionCount, __gm__ int32_t* exactMask, OffsetT workStart, OffsetT workCount, OffsetT numGroups,
     OffsetT batchSize, OffsetT totalQ, OffsetT topK, OffsetT maxLogicalBlocks, OffsetT unionCapacity, OffsetT unionSize,
     OffsetT /*blockY*/, bool hasSeqUsedQ, bool hasSeqUsedKv)
@@ -75,8 +75,9 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
         OffsetT localGroup = 0;
         for (OffsetT batch = 0; batch < batchSize; ++batch) {
             qStart = cuSqlenQ != nullptr ? static_cast<OffsetT>(cuSqlenQ[batch]) : batch * (totalQ / batchSize);
-            const OffsetT qCapacity = cuSqlenQ != nullptr ? static_cast<OffsetT>(cuSqlenQ[batch + 1]) - qStart :
-                                                            totalQ / batchSize;
+            const OffsetT qCapacity = cuSqlenQ != nullptr ?
+                                          static_cast<OffsetT>(cuSqlenQ[batch + 1] - cuSqlenQ[batch]) :
+                                          totalQ / batchSize;
             if constexpr (HasAnySeqUsed) {
                 qLen = hasSeqUsedQ ? static_cast<OffsetT>(seqUsedQ[batch]) : qCapacity;
             } else {
@@ -96,10 +97,10 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
             if (hasSeqUsedKv) {
                 kvLen = static_cast<OffsetT>(seqUsedKv[request]);
             } else {
-                kvLen = static_cast<OffsetT>(cuSqlenKv[request + 1]) - static_cast<OffsetT>(cuSqlenKv[request]);
+                kvLen = static_cast<OffsetT>(cuSqlenKv[request + 1] - cuSqlenKv[request]);
             }
         } else {
-            kvLen = static_cast<OffsetT>(cuSqlenKv[request + 1]) - static_cast<OffsetT>(cuSqlenKv[request]);
+            kvLen = static_cast<OffsetT>(cuSqlenKv[request + 1] - cuSqlenKv[request]);
         }
         const OffsetT requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
         const OffsetT effectiveLogicalBlocks = requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks :
@@ -254,8 +255,8 @@ public:
         plan_ = &payload;
         sparseIdx_ = reinterpret_cast<__gm__ int32_t*>(sparseBlockIdx);
         sparseCount_ = reinterpret_cast<__gm__ int32_t*>(sparseBlockCount);
-        cuSqlenQ_ = reinterpret_cast<__gm__ int32_t*>(cuSqlenQ);
-        cuSqlenKv_ = reinterpret_cast<__gm__ int32_t*>(cuSqlenKv);
+        cuSqlenQ_ = reinterpret_cast<__gm__ int64_t*>(cuSqlenQ);
+        cuSqlenKv_ = reinterpret_cast<__gm__ int64_t*>(cuSqlenKv);
         seqUsedQ_ = reinterpret_cast<__gm__ int32_t*>(seqUsedQ);
         seqUsedKv_ = reinterpret_cast<__gm__ int32_t*>(seqUsedKv);
         unionIdx_ = reinterpret_cast<__gm__ int32_t*>(unionIdx);
@@ -420,8 +421,8 @@ private:
 private:
     __gm__ int32_t* sparseIdx_ = nullptr;
     __gm__ int32_t* sparseCount_ = nullptr;
-    __gm__ int32_t* cuSqlenQ_ = nullptr;
-    __gm__ int32_t* cuSqlenKv_ = nullptr;
+    __gm__ int64_t* cuSqlenQ_ = nullptr;
+    __gm__ int64_t* cuSqlenKv_ = nullptr;
     __gm__ int32_t* seqUsedQ_ = nullptr;
     __gm__ int32_t* seqUsedKv_ = nullptr;
     __gm__ int32_t* unionIdx_ = nullptr;

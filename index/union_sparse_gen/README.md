@@ -1,32 +1,60 @@
 # UnionSparseGen
 
-对同一请求内相邻query选择的逻辑KV块求升序去重并集，并生成三个INT32输出：
-`unionSparseIdx[H,G,U]`、`unionSparseCount[H,G]`、`exactMask[H,G,U×128]`。
-exactMask的第i位表示组内query i是否可见该KV token，避免并集扩大单行的可见集合。
+简体中文 | [English](./README_en.md)
 
-当前支持`blockShape=[1,128]、unionSize=8、maskType=0/1（默认0）、layoutSparsePattern=4、
-isInputIdxSorted=true、residualBlockMode=0`，默认值即此集合。其他属性组合明确拒绝。
-输入有效前缀需非降序，允许重复，不自动补入未选块。
+## 产品支持情况
 
-有cuQ按前缀定位；省略cuQ时两侧seqUsed必传，按B个等容量槽位定位。
-实际长度优先seqUsed，max属性数值忽略，不能替代缺失的实际长度。
-G=Σceil(effectiveQ/8)，Lmax=max(1,max ceil(effectiveKV/128))，U=min(8K,Lmax)。
-低层G名为`totalqUnionNum / totalq_union_num`，不保留旧关键字别名。
+| 产品 | 是否支持 |
+|---|:---:|
+| <term>Ascend 960PR&960DT系列产品</term> | × |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term> | √ |
+| <term>Atlas A2系列产品</term> | √ |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
 
-|目录|内容|
-|---|---|
-|op_api / op_graph|ACLNN、L0及图原型|
-|op_host / op_kernel|A2/A5 tiling及设备实现|
-|torch_extension|公共Python、Fake及原生Torch桥接|
-|examples|ACLNN调用示例|
-|tests/ut、tests/test_*.py|CPU参考、参数校验及设备回归|
-|tests/st/aclnnUnionSparseGen|ATK YAML、generator、executor、200项配置及全NPU拼接性能基线|
+实机验证覆盖Atlas A2和Ascend 950PR；Atlas A3及Ascend 950DT没有单独实机验证结论。
 
-- [ACLNN接口](docs/aclnnUnionSparseGen.md)：正式参数、长度契约、错误码和C++示例。
-- [Torch接口](docs/torchapi_union_sparse_gen.md)：公共/低层入口、Fake、迁移与调用。
-- [完整设计](docs/design.md)：数据流、A2/A5算法选择、UB、写回及同步约束。
-- [编译安装与模型接入](docs/model_integration_and_build.md)：隔离安装和本期可执行示例。
-- [ST交付与复现](tests/st/aclnnUnionSparseGen/README.md)、[验证摘要](tests/st/aclnnUnionSparseGen/validation_report.md)。
+## 功能说明
 
-原始Qwen Y4无序TopK和隐式尾部不属于当前集合，不能直接接入；下游attention须单独验收。
-本算子不封装attention，不修改模型路由。A3没有实机验证结论。
+将同一请求内相邻query显式选择的逻辑KV块合并为升序去重并集，输出并集索引、块数及逐token位掩码，保留每个query原有的选择关系。
+
+## 参数说明
+
+| 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
+|---|---|---|---|---|
+| sparse_block_idx | 输入 | [H,T,K]，每行显式选择的逻辑KV块ID。 | INT32 | ND |
+| sparse_block_count | 输入 | [H,T]，每行有效前缀长度。 | INT32 | ND |
+| cu_sqlen_q | 可选输入 | [B+1]，Q存储位置前缀和。 | INT64 | ND |
+| cu_sqlen_kv | 可选输入 | [B+1]，KV存储长度前缀和。 | INT64 | ND |
+| seq_used_q | 可选输入 | [B]，各请求的有效Q长度。 | INT32 | ND |
+| seq_used_kv | 可选输入 | [B]，各请求的有效KV长度。 | INT32 | ND |
+| union_sparse_idx | 输出 | [H,G,U]，升序去重并集，padding为-1。 | INT32 | ND |
+| union_sparse_count | 输出 | [H,G]，各组实际并集块数。 | INT32 | ND |
+| exact_mask | 输出 | [H,G,U×128]，逐token的query位掩码，padding为0。 | INT32 | ND |
+| block_shape | 属性 | Q/KV块粒度，默认且仅支持[1,128]。 | ListInt | - |
+| union_size | 属性 | 每组query数，默认且仅支持8。 | INT64 | - |
+| mask_type | 属性 | 0为非因果，1为右下对齐causal，默认0。 | INT64 | - |
+| max_q_seqlen | 属性 | 默认-1；正值为有效Q上界，无cuQ时还指定槽宽。 | INT64 | - |
+| max_kv_seqlen | 属性 | 默认-1；不替代或约束实际KV长度。 | INT64 | - |
+| layout_sparse_pattern | 属性 | 稀疏模式布局，默认且仅支持4。 | INT64 | - |
+| is_input_idx_sorted | 属性 | 有效前缀有序承诺，默认且仅支持true。 | BOOL | - |
+| residual_block_mode | 属性 | 默认且仅支持0，按显式列表处理。 | INT64 | - |
+| totalq_union_num | 属性 | 总分组数G，低层调用必传，公共Python自动计算。 | INT64 | - |
+| max_logical_blocks | 属性 | 最大逻辑块数Lmax，低层必传，公共Python自动计算。 | INT64 | - |
+
+## 约束说明
+
+- 仅支持[1,128]块、8行分组、有序显式列表和mask类型0/1。输入允许重复，不隐式补尾部块。
+- Q/KV分别按cu是否传入解析。无cuQ时seqUsedQ与正maxQ必传，T=B×maxQ；无cuKV时seqUsedKV必传。
+- 有效长度优先seqUsed，否则取前缀差分；等宽槽位的有效长度仍可不同。不新增Q/KV布局属性。
+- G=Σceil(effectiveQ/8)，Lmax=max(1,max ceil(effectiveKV/128))，U=min(8K,Lmax)，分组不跨请求。
+- idx/count及输出为INT32，cu前缀为INT64。低层调用方提供合法的Device长度与G/Lmax，接口不回读Device长度。
+
+## 调用说明
+
+| 调用方式 | 样例代码 | 说明 |
+|---|---|---|
+| aclnn API | [test_aclnn_union_sparse_gen](./examples/test_aclnn_union_sparse_gen.cpp) | 通过[aclnnUnionSparseGen](./docs/aclnnUnionSparseGen.md)调用。 |
+| PyTorch扩展 | - | 通过[Torch接口](./docs/torchapi_union_sparse_gen.md)调用。 |

@@ -12,6 +12,33 @@
 
 #include <cstdint>
 
+// A cached window has 128 requests and 129 prefix elements. INT64 DMA pads
+// that prefix to 132 elements; INT32 used lengths need exactly 128 elements.
+constexpr int64_t kUnionSparseGenMetaWindow = 128;
+constexpr int64_t kUnionSparseGenPrefixStride = 132;
+constexpr int64_t kUnionSparseGenLegacyMetaBudget = 2176;
+#if defined(__CCE_AICORE__)
+__aicore__
+#endif
+    constexpr int64_t
+    UnionSparseGenMetadataBytes(bool hasCuQ, bool hasUsedQ, bool hasUsedKv)
+{
+    return (hasCuQ ? kUnionSparseGenPrefixStride * sizeof(int64_t) : 0) +
+           (hasUsedQ ? kUnionSparseGenMetaWindow * sizeof(int32_t) : 0) +
+           (hasUsedKv ? kUnionSparseGenMetaWindow * sizeof(int32_t) : kUnionSparseGenPrefixStride * sizeof(int64_t));
+}
+// Preserve the previous algorithm resource ceiling when actual metadata shrinks.
+// This floor is budget only: kernel InitBuffer allocates the consumed windows.
+#if defined(__CCE_AICORE__)
+__aicore__
+#endif
+    constexpr int64_t
+    UnionSparseGenMetadataBudgetBytes(bool hasCuQ, bool hasUsedQ, bool hasUsedKv)
+{
+    const int64_t bytes = UnionSparseGenMetadataBytes(hasCuQ, hasUsedQ, hasUsedKv);
+    return bytes > kUnionSparseGenLegacyMetaBudget ? bytes : kUnionSparseGenLegacyMetaBudget;
+}
+
 struct UnionSparseGenCompileInfo {
     int64_t coreNum = 0;
     int64_t ubSize = 0;

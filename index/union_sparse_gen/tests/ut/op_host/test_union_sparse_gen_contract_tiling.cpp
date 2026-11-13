@@ -11,6 +11,7 @@
 #include <limits>
 #include "../../../op_host/union_sparse_gen_contract.h"
 #include "../../../op_kernel/arch22/union_sparse_gen_membership_plan.h"
+#include "../../../op_kernel/union_sparse_gen_tiling_data.h"
 
 namespace {
 using namespace UnionSparseGenContract;
@@ -38,6 +39,39 @@ TEST(UnionSparseGenContract, PrefixAndFixedBatchGeometry)
     EXPECT_FALSE(SupportsSpec(1, 128, 8, 1, 4, false, 0));
     EXPECT_TRUE(Attributes(4));
     EXPECT_FALSE(Attributes(0));
+}
+
+TEST(UnionSparseGenContract, MetadataBudgetIncludesOnlyConsumedWindows)
+{
+    EXPECT_EQ(UnionSparseGenMetadataBytes(true, false, false), 2112);
+    EXPECT_EQ(UnionSparseGenMetadataBytes(true, true, true), 2080);
+    EXPECT_EQ(UnionSparseGenMetadataBytes(true, true, false), 2624);
+    EXPECT_EQ(UnionSparseGenMetadataBytes(true, false, true), 1568);
+    EXPECT_EQ(UnionSparseGenMetadataBytes(false, true, true), 1024);
+    EXPECT_EQ(UnionSparseGenMetadataBytes(false, true, false), 1568);
+    EXPECT_EQ(UnionSparseGenMetadataBudgetBytes(true, false, false), 2176);
+    EXPECT_EQ(UnionSparseGenMetadataBudgetBytes(true, true, false), 2624);
+    EXPECT_EQ(UnionSparseGenMetadataBudgetBytes(false, true, true), 2176);
+    // Measured device reports 196352B, not the rounded 192KiB illustration.
+    // The largest aligned resident K must still fit with only usedQ present.
+    constexpr int64_t fixed = 16384 + 128 + 8192 + 65536 + 1024;
+    const int64_t algorithm = (196352 - fixed - UnionSparseGenMetadataBudgetBytes(true, true, false)) / 32 * 32;
+    EXPECT_EQ(algorithm, 102464);
+    EXPECT_GE(algorithm, 8 * 664 * 16 + UnionSparseGenA2Plan::VectorScratchBytes(256));
+}
+
+TEST(UnionSparseGenContract, LengthModesAndMaxima)
+{
+    int64_t batch = -1;
+    EXPECT_TRUE(LengthGeometry(32, 3, 2, -1, -1, batch));
+    EXPECT_EQ(batch, 2);
+    EXPECT_TRUE(LengthGeometry(32, -1, 2, 16, -1, batch));
+    EXPECT_FALSE(LengthGeometry(32, -1, 2, -1, -1, batch));
+    EXPECT_FALSE(LengthGeometry(32, -1, 2, 0, -1, batch));
+    EXPECT_FALSE(LengthGeometry(32, -1, 2, 8, -1, batch));
+    EXPECT_FALSE(LengthGeometry(32, 3, 2, -2, -1, batch));
+    EXPECT_FALSE(LengthGeometry(32, 3, 2, -1, -2, batch));
+    EXPECT_TRUE(LengthGeometry(0, -1, 0, 1, -1, batch));
 }
 
 TEST(UnionSparseGenContract, DeliveryCapacityRejectsVirtualTail)

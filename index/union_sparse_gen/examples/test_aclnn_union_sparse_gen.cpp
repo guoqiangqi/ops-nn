@@ -30,9 +30,10 @@ int64_t ShapeSize(const std::vector<int64_t>& shape)
     return size;
 }
 
-int CreateTensor(const std::vector<int32_t>& host, const std::vector<int64_t>& shape, void** device, aclTensor** tensor)
+template <typename T>
+int CreateTensor(const std::vector<T>& host, const std::vector<int64_t>& shape, void** device, aclTensor** tensor)
 {
-    const auto bytes = static_cast<size_t>(ShapeSize(shape)) * sizeof(int32_t);
+    const auto bytes = static_cast<size_t>(ShapeSize(shape)) * sizeof(T);
     auto ret = aclrtMalloc(device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = aclrtMemcpy(*device, bytes, host.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
@@ -41,8 +42,8 @@ int CreateTensor(const std::vector<int32_t>& host, const std::vector<int64_t>& s
     for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
         strides[static_cast<size_t>(i)] = shape[static_cast<size_t>(i + 1)] * strides[static_cast<size_t>(i + 1)];
     }
-    *tensor = aclCreateTensor(shape.data(), shape.size(), ACL_INT32, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
-                              shape.size(), *device);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), sizeof(T) == 8 ? ACL_INT64 : ACL_INT32, strides.data(), 0,
+                              ACL_FORMAT_ND, shape.data(), shape.size(), *device);
     return *tensor == nullptr ? ACL_ERROR_FAILURE : ACL_SUCCESS;
 }
 
@@ -62,8 +63,8 @@ int Run(int64_t blockY)
     const std::vector<int64_t> maskShape = {1, 1, blockY};
     const std::vector<int32_t> sparseHost = {0, -1, 0, 1, 1, -1};
     const std::vector<int32_t> countHost = {1, 2, 1};
-    const std::vector<int32_t> qHost = {0, 3};
-    const std::vector<int32_t> kvHost = {0, static_cast<int32_t>(blockY + 2)};
+    const std::vector<int64_t> qHost = {0, 3};
+    const std::vector<int64_t> kvHost = {0, static_cast<int32_t>(blockY + 2)};
     const std::vector<int32_t> seqQHost = {2};
     const std::vector<int32_t> seqKvHost = {static_cast<int32_t>(blockY)};
     std::vector<int32_t> unionHost(ShapeSize(unionShape), 0);

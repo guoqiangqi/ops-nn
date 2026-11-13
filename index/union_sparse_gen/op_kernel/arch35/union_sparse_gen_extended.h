@@ -9,7 +9,7 @@
  */
 // Included in UnionSparseGenNs after BuildCausalQueryMask.
 __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGenA5GroupState* s, __gm__ int32_t* counts,
-                                                         __gm__ int32_t* cuQ, __gm__ int32_t* cuKv,
+                                                         __gm__ int64_t* cuQ, __gm__ int64_t* cuKv,
                                                          __gm__ int32_t* usedQ, __gm__ int32_t* usedKv, int64_t work,
                                                          int64_t groups, int64_t batch, int64_t totalQ, int64_t topK,
                                                          int64_t capacity, int64_t width, int64_t y, bool residual)
@@ -191,7 +191,7 @@ __simt_callee__ __aicore__ inline int32_t ExtendedPrefix(int32_t value, __ubuf__
 
 template <typename OffsetT, bool Causal>
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMembership(
-    __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int32_t* cuQ, __gm__ int32_t* cuKv, __gm__ int32_t* usedQ,
+    __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* keys,
     __ubuf__ uint32_t* bits, __ubuf__ UnionSparseGenA5GroupState* s, OffsetT work, OffsetT groups, OffsetT batch,
     OffsetT totalQ, OffsetT topK, OffsetT capacity, OffsetT width, OffsetT y, OffsetT allocated, bool residual)
@@ -265,7 +265,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void CompactRadixMem
 
 template <typename OffsetT, bool Causal>
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembership(
-    __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int32_t* cuQ, __gm__ int32_t* cuKv, __gm__ int32_t* usedQ,
+    __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* table,
     __ubuf__ uint32_t* presence, __ubuf__ uint32_t* compactKeys, __ubuf__ uint32_t* compactBits,
     __ubuf__ UnionSparseGenA5GroupState* s, OffsetT startWork, OffsetT workCount, OffsetT groups, OffsetT batch,

@@ -31,7 +31,8 @@ using namespace op;
 namespace {
 using namespace UnionSparseGenDfx;
 
-aclnnStatus CheckTensor(const aclTensor* tensor, const char* name, size_t rank, bool optional = false)
+aclnnStatus CheckTensor(const aclTensor* tensor, const char* name, size_t rank, bool optional = false,
+                        DataType dtype = DataType::DT_INT32)
 {
     if (tensor == nullptr) {
         if (optional) {
@@ -40,8 +41,9 @@ aclnnStatus CheckTensor(const aclTensor* tensor, const char* name, size_t rank, 
         OP_LOGE_WITH_INVALID_INPUT(kOpName, name);
         return ACLNN_ERR_PARAM_NULLPTR;
     }
-    if (tensor->GetDataType() != DataType::DT_INT32) {
-        OP_LOGE_FOR_INVALID_DTYPE(kOpName, name, op::ToString(tensor->GetDataType()).GetString(), "DT_INT32");
+    if (tensor->GetDataType() != dtype) {
+        OP_LOGE_FOR_INVALID_DTYPE(kOpName, name, op::ToString(tensor->GetDataType()).GetString(),
+                                  op::ToString(dtype).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (IsPrivateFormat(tensor->GetStorageFormat())) {
@@ -75,14 +77,14 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
     const aclTensor* inputs[] = {sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv};
     constexpr size_t ranks[] = {3, 2, 1, 1, 1, 1};
     for (size_t i = 0; i < 6; ++i) {
-        const auto status = CheckTensor(inputs[i], kInputNames[i], ranks[i], i >= 2);
+        const auto status = CheckTensor(inputs[i], kInputNames[i], ranks[i], i >= 2,
+                                        (i == 2 || i == 3) ? DataType::DT_INT64 : DataType::DT_INT32);
         if (status != ACLNN_SUCCESS) {
             return status;
         }
     }
-    if (cuSqlenQ == nullptr && (seqUsedQ == nullptr || seqUsedKv == nullptr)) {
-        InvalidArgument("cuSqlenQ,seqUsedQ,seqUsedKv",
-                        "fixed slots require seqUsedQ and seqUsedKv when cuSqlenQ is null");
+    if (cuSqlenQ == nullptr && seqUsedQ == nullptr) {
+        InvalidArgument("cuSqlenQ,seqUsedQ,seqUsedKv", "fixed Q slots require seqUsedQ when cuSqlenQ is null");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (cuSqlenKv == nullptr && seqUsedKv == nullptr) {
@@ -95,10 +97,11 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
         return ACLNN_ERR_PARAM_INVALID;
     }
     int64_t batch = 0;
-    if (!UnionSparseGenContract::BatchSize(sd.GetDim(1), cuSqlenQ ? cuSqlenQ->GetViewShape().GetDim(0) : -1,
-                                           seqUsedQ ? seqUsedQ->GetViewShape().GetDim(0) : -1, batch)) {
+    if (!UnionSparseGenContract::LengthGeometry(sd.GetDim(1), cuSqlenQ ? cuSqlenQ->GetViewShape().GetDim(0) : -1,
+                                                seqUsedQ ? seqUsedQ->GetViewShape().GetDim(0) : -1, maxQSeqlen,
+                                                maxKvSeqlen, batch)) {
         InvalidArgument("cuSqlenQ,seqUsedQ,T",
-                        "prefix requires [B+1]; fixed slots require T divisible by B (T=0 when B=0)");
+                        "prefix requires [B+1]; fixed Q requires maxQ>0 and T=B*maxQ; max attrs must be >=-1");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const Shape countShape({sd.GetDim(0), sd.GetDim(1)});
@@ -204,12 +207,11 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(const aclTensor* sparseBlockIdx,
     auto sparseCountContiguous = l0op::Contiguous(sparseBlockCount, uniqueExecutor.get());
     auto cuQContiguous = cuSqlenQOptional == nullptr ? nullptr :
                                                        l0op::Contiguous(cuSqlenQOptional, uniqueExecutor.get());
-    auto cuKvContiguous = cuSqlenQOptional == nullptr || cuSqlenKvOptional == nullptr ?
-                              nullptr :
-                              l0op::Contiguous(cuSqlenKvOptional, uniqueExecutor.get());
+    auto cuKvContiguous = cuSqlenKvOptional == nullptr ? nullptr :
+                                                         l0op::Contiguous(cuSqlenKvOptional, uniqueExecutor.get());
     CHECK_RET(sparseIdxContiguous != nullptr && sparseCountContiguous != nullptr &&
                   (cuSqlenQOptional == nullptr || cuQContiguous != nullptr) &&
-                  (cuSqlenQOptional == nullptr || cuSqlenKvOptional == nullptr || cuKvContiguous != nullptr),
+                  (cuSqlenKvOptional == nullptr || cuKvContiguous != nullptr),
               ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* seqQContiguous = seqUsedQOptional;
     const aclTensor* seqKvContiguous = seqUsedKvOptional;

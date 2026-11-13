@@ -1,38 +1,60 @@
 # UnionSparseGen
 
-UnionSparseGen forms the sorted, deduplicated union of the logical KV blocks selected by adjacent queries
-within one request. It produces three INT32 outputs:
-`unionSparseIdx[H,G,U]`, `unionSparseCount[H,G]`, and `exactMask[H,G,U×128]`.
-Bit i of exactMask indicates whether query i in the group can see that KV token, so sharing a union does
-not expand the selection of an individual query.
+English | [简体中文](./README.md)
 
-The supported attributes are `blockShape=[1,128]`, `unionSize=8`, `maskType=0/1` (default 0),
-`layoutSparsePattern=4`, `isInputIdxSorted=true`, and `residualBlockMode=0`. The defaults are blockShape=[1,128], maskType=0 and the other listed values.
-Other combinations are explicitly rejected. Each valid input prefix must be nondecreasing; duplicate IDs
-are allowed. Unselected blocks are not added automatically.
+## Applicable Products
 
-When cuQ is present, it specifies query storage boundaries. Without cuQ, both seqUsed tensors are required
-and storage consists of B equally sized slots. Effective lengths prefer seqUsed. The numeric values of the
-max attributes are ignored and cannot replace missing actual lengths.
-`G=Σceil(effectiveQ/8)`, `Lmax=max(1,max ceil(effectiveKV/128))`, and `U=min(8K,Lmax)`.
-The low-level G parameter is named `totalqUnionNum / totalq_union_num`; old keyword aliases are not retained.
+| Product | Support |
+|---|:---:|
+| <term>Ascend 960PR&960DT products</term> | × |
+| <term>Ascend 950PR&950DT products</term> | √ |
+| <term>Atlas A3 products</term> | √ |
+| <term>Atlas A2 products</term> | √ |
+| <term>Atlas 200I/500 A2 inference products</term> | × |
+| <term>Atlas inference products</term> | × |
+| <term>Atlas training products</term> | × |
 
-| Directory | Contents |
-|---|---|
-| op_api / op_graph | ACLNN, L0, and graph prototype |
-| op_host / op_kernel | A2/A5 tiling and device implementations |
-| torch_extension | Public Python API, Fake implementation, and native Torch bridge |
-| examples | ACLNN example |
-| tests/ut, tests/test_*.py | CPU references, validation, and device regression tests |
-| tests/st/aclnnUnionSparseGen | ATK YAML, generator, executor, 200-case configuration, and all-NPU composition baseline |
+Device validation covers Atlas A2 and Ascend 950PR. Atlas A3 and Ascend 950DT have no separate device-validation result.
 
-- [ACLNN interface](docs/aclnnUnionSparseGen.md): parameters, length contract, error codes, and C++ examples.
-- [Torch interface](docs/torchapi_union_sparse_gen.md): public/low-level APIs, Fake, migration, and calls.
-- [Design](docs/design_en.md): data flow, A2/A5 algorithms, UB, output writing, and synchronization.
-- [Build and model integration](docs/model_integration_and_build_en.md): isolated installation and runnable examples.
-- [ST delivery and reproduction](tests/st/aclnnUnionSparseGen/README.md),
-  [validation summary](tests/st/aclnnUnionSparseGen/validation_report.md).
+## Function
 
-Raw Qwen Y4 unordered TopK and implicit tails are outside the current supported set and cannot be passed
-directly. Downstream attention requires separate acceptance. This operator does not wrap attention or change
-model routing. There are no A3 hardware validation conclusions.
+Merges explicitly selected KV blocks from adjacent queries in one request into a sorted unique union. Returns union indices, counts and a token-wise mask that preserves each query's selection.
+
+## Parameters
+
+| Parameter | Input/Output/Attribute | Description | Data type | Format |
+|---|---|---|---|---|
+| sparse_block_idx | Input | [H,T,K] logical KV block IDs selected by each query. | INT32 | ND |
+| sparse_block_count | Input | [H,T] valid prefix length of each input row. | INT32 | ND |
+| cu_sqlen_q | Optional input | [B+1] prefix sum of Q storage lengths. | INT64 | ND |
+| cu_sqlen_kv | Optional input | [B+1] prefix sum of KV storage lengths. | INT64 | ND |
+| seq_used_q | Optional input | [B] effective Q length of each request. | INT32 | ND |
+| seq_used_kv | Optional input | [B] effective KV length of each request. | INT32 | ND |
+| union_sparse_idx | Output | [H,G,U] sorted unique block union, padded with -1. | INT32 | ND |
+| union_sparse_count | Output | [H,G] number of union blocks in each group. | INT32 | ND |
+| exact_mask | Output | [H,G,U×128] per-token query bit mask, padded with 0. | INT32 | ND |
+| block_shape | Attribute | Q/KV block sizes. Default and supported value: [1,128]. | ListInt | - |
+| union_size | Attribute | Queries per group. Default and supported value: 8. | INT64 | - |
+| mask_type | Attribute | 0: noncausal; 1: bottom-right causal. Default: 0. | INT64 | - |
+| max_q_seqlen | Attribute | Default: -1. Positive values bound effective Q and specify fixed Q slot width without cuQ. | INT64 | - |
+| max_kv_seqlen | Attribute | Default: -1. Does not supply or bound effective KV length. | INT64 | - |
+| layout_sparse_pattern | Attribute | Sparse pattern layout. Default and supported value: 4. | INT64 | - |
+| is_input_idx_sorted | Attribute | Promises sorted valid input prefixes. Default and supported value: true. | BOOL | - |
+| residual_block_mode | Attribute | Default and supported value: 0, explicit selected-block lists. | INT64 | - |
+| totalq_union_num | Attribute | Total group count G. Required by low-level calls; derived by the public Python API. | INT64 | - |
+| max_logical_blocks | Attribute | Maximum logical block count Lmax. Required by low-level calls; derived by the public Python API. | INT64 | - |
+
+## Constraints
+
+- Supports [1,128] blocks, groups of 8, sorted explicit lists and mask types 0/1. Input duplicates are allowed; no implicit tail block is added.
+- Q and KV resolve their prefix inputs independently. Without cuQ, seqUsedQ and positive maxQ are required, and T=B×maxQ. Without cuKV, seqUsedKV is required.
+- Effective lengths prefer seqUsed over prefix differences. Fixed slots can have different effective lengths. No separate Q/KV layout attribute is used.
+- G=Σceil(effectiveQ/8), Lmax=max(1,max ceil(effectiveKV/128)), U=min(8K,Lmax). Groups do not cross requests.
+- Indices/counts and outputs are INT32; cu prefixes are INT64. Low-level callers provide correct device lengths and G/Lmax without a device-to-host readback.
+
+## Invocation Description
+
+| Invocation method | Sample | Description |
+|---|---|---|
+| aclnn API | [test_aclnn_union_sparse_gen](./examples/test_aclnn_union_sparse_gen.cpp) | [aclnnUnionSparseGen](./docs/aclnnUnionSparseGen_en.md). |
+| PyTorch extension | - | [Torch API](./docs/torchapi_union_sparse_gen_en.md). |
