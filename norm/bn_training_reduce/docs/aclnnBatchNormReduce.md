@@ -219,7 +219,7 @@ aclnnStatus aclnnBatchNormReduce(
 - 支持非连续输入和输出；输出保持调用方提供的shape、stride和storage offset。
 - 支持空Tensor：C=0时输出为空；C>0且N、H、W中任一维为0时，两个输出均为`[C]`全零Tensor。
 - 确定性计算：
-  - aclnnBatchNormReduce默认非确定性实现，支持通过aclrtCtxSetSysParamOpt在当前Context开启确定性。
+  - aclnnBatchNormReduce默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 ## 调用示例
 

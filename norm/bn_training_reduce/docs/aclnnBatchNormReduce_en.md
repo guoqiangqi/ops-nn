@@ -221,7 +221,7 @@ aclnnStatus aclnnBatchNormReduce(
 - Non-contiguous inputs and outputs are supported. Output shapes, strides, and storage offsets remain as provided by the caller.
 - Empty tensors are supported: when C = 0, the outputs are empty; when C > 0 and any of N, H, or W is zero, both outputs are all-zero tensors of shape `[C]`.
 - Deterministic computation:
-  - aclnnBatchNormReduce defaults to a non-deterministic implementation. Deterministic computation can be enabled in the current context through aclrtCtxSetSysParamOpt.
+  - aclnnBatchNormReduce defaults to a non-deterministic implementation. Deterministic computation can be enabled through aclrtCtxSetSysParamOpt.
 
 ## Example
 

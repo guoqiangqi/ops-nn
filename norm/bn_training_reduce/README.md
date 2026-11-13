@@ -72,7 +72,7 @@
 - <term>Ascend 950PR&950DT系列产品</term>：
   - x支持NCHW格式的2～4维Tensor、NHWC格式的4维Tensor和NCDHW格式的5维Tensor。
   - sum和square_sum的shape均为一维[C]，其中C为x的通道维大小，数据格式与x相同。
-  - 支持动态shape和动态rank。
+  - 图模式支持动态shape和动态rank。
   - 支持空Tensor。C = 0时输出为空Tensor；C > 0且归约集合为空时，两个输出均为shape [C]的全零Tensor。
 
 ## 调用说明

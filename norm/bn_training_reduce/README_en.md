@@ -74,7 +74,7 @@ The formulas use 4D NCHW as an example. All other supported ranks and data forma
 - <term>Ascend 950PR&950DT products</term>:
   - x supports NCHW tensors with 2 to 4 dimensions, NHWC tensors with 4 dimensions, and NCDHW tensors with 5 dimensions.
   - sum and square_sum both have a 1D shape [C], where C is the channel dimension of x. Their data formats are the same as x.
-  - Dynamic shapes and dynamic ranks are supported.
+  - Graph mode supports dynamic shapes and dynamic ranks.
   - Empty tensors are supported. When C = 0, the outputs are empty tensors. When C > 0 and the reduction set is empty, both outputs are all-zero tensors of shape [C].
 
 ## Invocation Description
