@@ -5,6 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas A3系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -153,20 +154,25 @@ aclnnStatus aclnnSiluBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的gradOutput、self或gradInput是空指针。</td>
+      <td>传入的gradOutput、self或gradInput是空指针；或workspaceSize、executor是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>gradOutput、self或gradInput的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>gradOutput、self和gradInput的数据类型不同。</td>
     </tr>
     <tr>
-      <td>gradOutput、self和gradInput的shape不同。</td>
+      <td>gradOutput、self和gradInput的shape不同（本接口不支持广播）。</td>
+    </tr>
+    <tr>
+      <td>gradOutput、self或gradInput的维度数超过8维（rank &gt; 8）。</td>
     </tr>
   </tbody></table>
+
+  说明：本接口的shape与数据类型约束均在aclnnSiluBackwardGetWorkspaceSize的入参校验中完成，不满足约束时统一返回161002（ACLNN_ERR_PARAM_INVALID），不会因输入shape或数据类型不满足契约而返回561001（ACLNN_ERR_INNER_INFERSHAPE_ERROR）或561002（ACLNN_ERR_INNER_TILING_ERROR）。
 
 ## aclnnSiluBackward
 
@@ -212,7 +218,20 @@ aclnnStatus aclnnSiluBackward(
 
 ## 约束说明
 
-无。
+- **输入约束**：
+  - gradOutput、self与gradInput的数据类型必须一致，且均在BFLOAT16、FLOAT16、FLOAT范围内；本接口不支持混合精度。
+  - gradOutput、self与gradInput的shape必须完全一致，本接口不支持广播；三张量的维度数均为0-8，超过8维返回161002。
+  - 支持空Tensor。任一输入为空Tensor时，接口直接返回成功，workspaceSize为0。
+- **广播与混合精度**：本接口不支持广播，也不支持混合精度；gradOutput、self与gradInput的shape与数据类型必须完全一致。该约束在所有支持产品上一致，不随产品型号或运行硬件架构变化。
+- **确定性计算**：本接口默认确定性实现。
+- **32B对齐预算机制**：
+  - Kernel以32B为基本访存块。Tiling会将输入总字节数向上取整到32B的整数倍作为总预算，再按核数均摊；kernel按该预算长度访存。因此，当张量总字节数不是32B的整数倍时，最后一个核的访问长度会向上对齐，最多超出31B。
+  - 多出的写访问落在接口内部申请的连续临时输出中，不会写到用户传入的gradInput存储范围之外；多出的读访问位于输入Tensor逻辑末尾之后，读取内容不参与有效结果。请在输入Tensor的存储末尾预留至少32B的对齐空间；通过aclrtMalloc等CANN运行时接口分配的Device内存通常按更大粒度对齐，可覆盖该对齐范围。
+  - 本资料“调用示例”中三张量shape均为{2,3}、数据类型为FLOAT，总字节数为24B，不是32B的整数倍，属于上述对齐预算路径，计算结果仍然正确。
+- **workspace行为**：
+  - gradInput为连续Tensor时，无需额外的用户workspace，GetWorkspaceSize返回的workspaceSize通常为0；请仍以实际返回值为准。
+  - gradInput为非连续Tensor时，接口内部先申请连续的临时输出完成计算，再通过ViewCopy按gradInput的shape与strides回写，此时GetWorkspaceSize会返回ViewCopy所需的workspace（随shape/stride变化，不是固定值；例如一个shape为{2,4096}、strides为{8192,1}的FLOAT视图实测返回33280字节）。请始终按第一段接口返回的workspaceSize申请Device内存，不要假定其为0。
+- **精度与舍入**：FLOAT16、BFLOAT16输入在kernel内先转换为FLOAT参与计算，输出再按CAST_RINT（就近舍入到偶数，RNE）转换回原数据类型；FLOAT输出直接返回FLOAT计算结果，无额外舍入。因此FLOAT16、BFLOAT16输出的误差相对于“以更高精度计算后一次性RNE量化”的标杆不超过1 ulp。
 
 ## 调用示例
 
