@@ -71,7 +71,7 @@
 - use_locking 属性为接口兼容保留，默认false；当前Ascend C实现不提供跨调用或跨stream的额外互斥保护。
 - 算子默认确定性实现，相同输入产生相同输出。
 - 输入的 shape、dtype、format 及标量参数均合法时，支持主张量为空 Tensor，输出为同 shape 的空 Tensor。
-- 算子不设置算子级rank上限；实际输入仍须满足框架Tensor表示能力、shape关系、dtype和资源约束。
+- 算子不限制输入输出的维数。
 - Kernel直接处理具体shape。图模式可用-1描述动态维度、-2描述未知rank，执行时需具体化并满足上述输入约束。
 
 - 不额外限制浮点输入值域；NaN、Inf及非规格化数按目标产品的浮点运算行为处理。
