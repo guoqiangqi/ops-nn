@@ -3276,8 +3276,8 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_w1b1_dilation2)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// cover aclnn_convolution_backward.cpp L2500-L2503: 950 3D 1x1x1 kernel + stride=2
-// Is1x1DwTransToMm stride != 1
+// cover aclnn_convolution_backward.cpp: 950 3D 1x1x1 kernel + stride=2 batch=1
+// GetDw1x1TransToMmMode BATCH_1 + GetDw1x1StridedInput 下采样切片转matmul
 TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_1x1dw_stride2)
 {
     op::NpuArchManager archManager(NpuArch::DAV_3510);
@@ -3310,7 +3310,143 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_1x1dw_stride2)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// cover aclnn_convolution_backward.cpp L2364-L2366/L2467-L2470: 1x1x1 kernel shape L2Cache
+// cover aclnn_convolution_backward.cpp: 950 3D 1x1x1 kernel + stride=2 batch>1
+// GetDw1x1TransToMmMode BATCH_N + GetDw1x1StridedInput 下采样切片转batch matmul + ReduceSum
+TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_1x1dw_stride2_batchN)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    auto input_tensor_desc = TensorDesc({2, 16, 2, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto weight_tensor_desc = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto grad_output_tensor_desc = TensorDesc({2, 16, 2, 5, 5}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 2, 2});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
+    bool transposed = false;
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    int groups = 1;
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, false});
+    auto gradInput = TensorDesc({2, 16, 2, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradWeight = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    int8_t cubeMathType = 0;
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+        OUTPUT(gradInput, gradWeight, gradBias));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// cover aclnn_convolution_backward.cpp: 950 3D 1x1x1 kernel + strideD=2
+// GetDw1x1TransToMmMode BATCH_1，仅D维下采样切片
+TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_1x1dw_stride2_dimD)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    auto input_tensor_desc = TensorDesc({1, 16, 4, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto weight_tensor_desc = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto grad_output_tensor_desc = TensorDesc({1, 16, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{2, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
+    bool transposed = false;
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    int groups = 1;
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, false});
+    auto gradInput = TensorDesc({1, 16, 4, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradWeight = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    int8_t cubeMathType = 0;
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+        OUTPUT(gradInput, gradWeight, gradBias));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// cover aclnn_convolution_backward.cpp: 950 3D 1x1x1 kernel + stride=2 奇数空间维
+// CheckDw1x1TransToMmBase 空间维不可被stride整除，回退dw计算路径
+TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_1x1dw_stride2_odd_dim)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    auto input_tensor_desc = TensorDesc({1, 16, 2, 9, 9}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto weight_tensor_desc = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto grad_output_tensor_desc = TensorDesc({1, 16, 2, 5, 5}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 2, 2});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
+    bool transposed = false;
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    int groups = 1;
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, false});
+    auto gradInput = TensorDesc({1, 16, 2, 9, 9}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradWeight = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    int8_t cubeMathType = 0;
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+        OUTPUT(gradInput, gradWeight, gradBias));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// cover aclnn_convolution_backward.cpp: 960 3D 1x1x1 kernel + stride=2 batch>1
+// GetDw1x1TransToMmMode BATCH_N + GetDw1x1StridedInput 下采样切片转batch matmul
+TEST_F(convolution_backward_test, ascend960_test_Conv3DBackward_1x1dw_stride2_batchN)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_9201);
+    auto input_tensor_desc = TensorDesc({2, 16, 2, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto weight_tensor_desc = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto grad_output_tensor_desc = TensorDesc({2, 16, 2, 5, 5}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 2, 2});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
+    bool transposed = false;
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    int groups = 1;
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, false});
+    auto gradInput = TensorDesc({2, 16, 2, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradWeight = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    int8_t cubeMathType = 0;
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+        OUTPUT(gradInput, gradWeight, gradBias));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// cover aclnn_convolution_backward.cpp L3364-L3366/L2767-L2810: 1x1x1 kernel shape L2Cache
 // (128MB) IsGreaterL2Cache / IsGreaterL2CacheForDw1x1 , matmul cube
 TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_w1b1_l2_exceed)
 {
