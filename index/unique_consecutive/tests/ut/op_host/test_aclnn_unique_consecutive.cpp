@@ -147,8 +147,8 @@ TEST_F(l2_unique_consecutive_test, case_021_DTYPE_UNCONSISTENT_BETWEEN_INVERSE_O
 {
     vector<float> raw_value = {0, 1, 2, 2, 3, 1, 1, 1, 4, 4};
     auto self = TensorDesc({10}, ACL_FLOAT, ACL_FORMAT_ND).Value(raw_value);
-    auto output = TensorDesc({3, 5}, ACL_INT32, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto indices = TensorDesc({10}, ACL_INT64, ACL_FORMAT_ND);
+    auto output = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto indices = TensorDesc({10}, ACL_INT32, ACL_FORMAT_ND);
     auto counts = TensorDesc({10}, ACL_INT64, ACL_FORMAT_ND);
 
     bool return_inverse = true;
@@ -160,6 +160,30 @@ TEST_F(l2_unique_consecutive_test, case_021_DTYPE_UNCONSISTENT_BETWEEN_INVERSE_O
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_unique_consecutive_test, case_027_DTYPE_INT32_OUT)
+{
+    vector<float> raw_value = {0, 1, 2, 2, 3, 1, 1, 1, 4, 4};
+    auto self = TensorDesc({10}, ACL_FLOAT, ACL_FORMAT_ND).Value(raw_value);
+    auto output = TensorDesc({10}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto indices = TensorDesc({10}, ACL_INT32, ACL_FORMAT_ND);
+    auto counts = TensorDesc({10}, ACL_INT32, ACL_FORMAT_ND);
+
+    bool return_inverse = false;
+    bool return_counts = true;
+    auto ut = OP_API_UT(aclnnUniqueConsecutive, INPUT(self, return_inverse, return_counts, NoneN),
+                        OUTPUT(output, indices, counts));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+
+    return_counts = false;
+    auto dummyUt = OP_API_UT(aclnnUniqueConsecutive, INPUT(self, return_inverse, return_counts, NoneN),
+                             OUTPUT(output, indices, counts));
+    workspaceSize = 0;
+    aclRet = dummyUt.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 // 测试shape维度大于8

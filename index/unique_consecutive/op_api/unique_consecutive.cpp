@@ -94,12 +94,7 @@ aclnnStatus UniqueConsecutive(const aclTensor* self, bool returnInverse, bool re
     L0_DFX(UniqueConsecutive, self, returnInverse, returnCounts, dim, valueOut, inverseOut, countsOut);
 
     if (CheckSupport4Aicore(self, returnInverse, dim, valueOut, inverseOut, countsOut)) {
-        op::DataType outIdxType = op::DataType::DT_INT64;
-        if (returnInverse) {
-            outIdxType = inverseOut->GetDataType();
-        } else if (returnCounts) {
-            outIdxType = countsOut->GetDataType();
-        }
+        op::DataType outIdxType = countsOut->GetDataType();
         return UniqueConsecutiveAiCore(self, returnInverse, returnCounts, dim, valueOut, inverseOut, countsOut,
                                        outIdxType, executor);
     }
