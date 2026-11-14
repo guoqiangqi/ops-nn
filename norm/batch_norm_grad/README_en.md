@@ -8,7 +8,7 @@ English | [简体中文](./README.md)
 | :--- | :---: |
 | <term>Ascend 950PR&950DT products</term> | √ |
 
-The repository has `batch_norm_grad_binary.json` under each of `op_host/config/ascend350`, `op_host/config/ascend950`, `op_host/config/ascend960dt` and `op_host/config/ascend960pr`. Per the operator README template, support status follows what a user sees after installing the CANN package, not the platforms open-sourced in the repository; the local CANN package only confirms `ascend950`, so the table lists that row only.
+Note: This table is determined by the operator registration/delivery support for the <term>Ascend 950PR&950DT products</term>; other products are not yet covered by the support scope of this table.
 
 ## Function Description
 
