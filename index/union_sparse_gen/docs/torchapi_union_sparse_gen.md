@@ -1,6 +1,6 @@
 # union_sparse_gen
 
-简体中文 | [English](./torchapi_union_sparse_gen_en.md)
+[查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/union_sparse_gen)。
 
 ## 功能说明
 

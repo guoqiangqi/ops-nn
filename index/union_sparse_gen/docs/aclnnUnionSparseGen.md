@@ -1,7 +1,5 @@
 # aclnnUnionSparseGen
 
-简体中文 | [English](./aclnnUnionSparseGen_en.md)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->

@@ -6,7 +6,6 @@ English | [简体中文](./README.md)
 
 | Product | Support |
 |---|:---:|
-| <term>Ascend 960PR&960DT products</term> | × |
 | <term>Ascend 950PR&950DT products</term> | √ |
 | <term>Atlas A3 products</term> | √ |
 | <term>Atlas A2 products</term> | √ |
@@ -56,5 +55,5 @@ The table uses parameter names and tensor types from the operator prototype. See
 
 | Invocation method | Sample | Description |
 |---|---|---|
-| aclnn API | [test_aclnn_union_sparse_gen](./examples/test_aclnn_union_sparse_gen.cpp) | [aclnnUnionSparseGen](./docs/aclnnUnionSparseGen_en.md). |
-| PyTorch extension | - | [Torch API](./docs/torchapi_union_sparse_gen_en.md). |
+| aclnn API | [test_aclnn_union_sparse_gen](./examples/test_aclnn_union_sparse_gen.cpp) | [aclnnUnionSparseGen](./docs/aclnnUnionSparseGen.md). |
+| PyTorch extension | - | [Torch API](./docs/torchapi_union_sparse_gen.md). |
