@@ -66,6 +66,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   <col style="width: 300px">
   <col style="width: 328px">
   <col style="width: 101px">
+  <col style="width: 120px">
   <col style="width: 146px">
   </colgroup>
   <thead>
@@ -76,76 +77,85 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
+      <th>维度(shape)</th>
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>待计算入参，对应公式中的x。</td>
       <td>shape为4维(B*W, N, S1, S2)或5维(B, W, N, S1, S2)</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
+      <td>4-5</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>attenMaskOptional</td>
-      <td>输入</td>
-      <td>待计算入参，对应公式中的attenMaskOptional。</td>
+      <td>attenMaskOptional（aclTensor*）</td>
+      <td>可选输入</td>
+      <td>待计算入参，对应公式中的attenMaskOptional；不需要时为空指针。</td>
       <td>shape为3维(W, S1, S2)、4维(W, 1, S1, S2)或5维(1, W, 1, S1, S2)；允许传nullptr，传nullptr时按无mask计算</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
+      <td>3-5</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>relativePosBias</td>
+      <td>relativePosBias（aclTensor*）</td>
       <td>输入</td>
       <td>待计算入参，对应公式中的relativePosBias。</td>
       <td>shape为3维(N, S1, S2)、4维(1, N, S1, S2)或5维(1, 1, N, S1, S2)</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
+      <td>3-5</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>scaleValue</td>
+      <td>scaleValue（double）</td>
       <td>输入</td>
-      <td>待计算入参，对应公式中的scaleValue。</td>
+      <td>待计算入参，对应公式中的scaleValue。默认值1.0，须为float32可表示的有限值。</td>
       <td>无</td>
       <td>DOUBLE</td>
-      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>innerPrecisionMode</td>
+      <td>innerPrecisionMode（int64_t）</td>
       <td>输入</td>
-      <td>精度模式参数。保留字段，当前仅支持取值0。</td>
+      <td>精度模式参数。默认值0，保留字段，当前仅支持取值0。</td>
       <td>无</td>
       <td>INT64</td>
-      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>待计算出参，对应公式中的out。</td>
       <td>shape与x相同，仅支持连续tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
+      <td>4-5</td>
       <td>×</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
+      <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -177,17 +187,17 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x、relativePosBias或out是空指针。</td>
+      <td>传入的x、relativePosBias或out是空指针（attenMaskOptional 为可选输入，允许为空指针）。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>传入的x、attenMaskOptional（非空时）、relativePosBias或out的数据类型不在支持的范围之内，或与x的数据类型不一致。</td>
+      <td>传入的x、relativePosBias或out的数据类型不在支持范围内，或数据格式需要布局转换而不被支持（如FRACTAL_NZ；NCHW等与ND同布局的格式按ND接受）。attenMaskOptional的dtype/format不在本行单独判定。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>输入或输出的shape不匹配或者不在支持的维度范围内。</td>
+      <td>输入或输出的shape不匹配、维度/尺寸越界、tiling/UB超限；x与attenMaskOptional/relativePosBias/out的数据类型不一致（含attenMaskOptional使用不支持类型，由host tiling的CheckDtypeConsistency拒绝）；空输入（attenMaskOptional/relativePosBias）的0维拒绝。输出为空时框架短路返回成功（见“空tensor约束”）。</td>
     </tr>
   </tbody></table>
 
@@ -241,13 +251,26 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
 - 数据类型约束：
   - x仅支持FLOAT、FLOAT16、BFLOAT16；attenMaskOptional（非空时）、relativePosBias、out的数据类型必须与x一致，不一致时算子报错。
 
+- Shape约束：
+  - x 为 4 维 (B*W, N, S1, S2) 且提供 attenMaskOptional 时，mask 的 W 轴须整除 D=B*W（D%W==0）。
+
 - 属性值域约束：
-  - scaleValue必须为有限值（支持NaN、+Inf、-Inf以外的任意DOUBLE值），传入NaN或±Inf时算子报错。
-  - innerPrecisionMode为保留字段，当前仅支持取值0，传入其他值时算子报错。
+  - scaleValue 的 ACLNN 形参为 double，内部按 float32 保存与计算；请传入 float32 可表示的有限值。NaN 或 ±Inf 会报错；超出 float32 范围的有限值会被转换为 float32（可能溢出为 inf），不在契约保证范围内。
+  - innerPrecisionMode 为 int64 保留字段，默认值 0，当前仅支持取值 0；传入其他值时报错。
 
 - 非连续Tensor支持：
   - x、attenMaskOptional、relativePosBias支持非连续Tensor（即strides不满足连续存储条件的Tensor），传入后由框架自动转为连续Tensor再参与计算。
   - out不支持非连续Tensor，仅支持连续Tensor。
+
+- 空tensor约束：
+  - 空tensor不支持，调用方不应依赖其行为：若输出张量为0元素，ACLNN框架会在tiling前短路并直接返回成功，不执行kernel，也不校验输出与x的形状/元素数是否一致；若attenMaskOptional或relativePosBias为0元素而输出非空，host tiling的0维校验返回ACLNN_ERR_INNER_TILING_ERROR(561002)。
+
+- 数据格式约束：
+  - 本算子按连续 ND 内存解释输入/输出；x、relativePosBias、out 的逻辑格式标注为 NCHW 等与 ND 同布局的格式会被接受（不做格式元数据校验）；需要布局转换的格式（如 FRACTAL_NZ）由 ACLNN 执行器返回 161002。
+  - attenMaskOptional 的格式未单独校验：框架归一化后可参与计算，未归一化时按 ND 解释，存在数值风险。
+
+- 动态Shape/Rank：
+  - OpDef开启DynamicShapeSupportFlag/DynamicRankSupportFlag；-1/-2描述符由tiling按运行期实际shape处理，无法确定时拒绝。公开文档不承诺未知维描述符的具体数值语义。
 
 <!-- npu="310p" id8 -->
 - <term>Atlas推理系列产品</term>：不支持入参x的最后一个维度S2非32Byte对齐的场景。
@@ -288,6 +311,10 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   <!-- npu="A3,910b" id9 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：如果为BFLOAT16类型，其与FLOAT16类型的公式保持一致。
   <!-- end id9 -->
+
+  <!-- npu="950" id10 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：如果为BFLOAT16类型，其与FLOAT16类型的公式保持一致（minComputeSize 按 s2AlignedSize*16 + softMaskMinTmpSize 估算）。
+  <!-- end id10 -->
 
 ## 调用示例
 
