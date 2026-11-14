@@ -2192,6 +2192,16 @@ class StageTwoMatmul:
         matmul(self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_chunk.next_read(), self.l0b_state, init=False)
 
 
+    def preload_w_and_q_operands(self, w_l1, q_l1):
+        mem_copy(self.l0a_chunk.next_write(), w_l1.next_read())
+        mem_copy(self.l0a_chunk.next_write(), q_l1.next_read())
+
+    def accumulate_preloaded_w_state_seed(self):
+        matmul(self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_chunk.next_read(), self.l0b_state, init=False)
+
+    def compute_preloaded_q_state(self):
+        matmul(self.l0c_o[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_chunk.next_read(), self.l0b_state, init=True)
+
     def publish_seeded_u(self, u_l1):
         mem_copy(u_l1.next_write(), self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base])
 
@@ -3203,11 +3213,19 @@ def _run_stage2_seed_shared_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm
                     next_mqk_tile = tile_slice(gm_Mqk, (CHUNK_SIZE, CHUNK_SIZE), (next_linear, 0))
                     s2_matmul.load_k_restored(k_restored_l1, next_k_restored_chunk)
                     s2_matmul.load_mqk(mqk_l1, next_mqk_tile)
-                s2_matmul.load_state(state_l1)
-                s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1)
-                s2_matmul.accumulate_w_state_seed(w_l1)
-                s2_matmul.publish_seeded_u(u_l1)
-                s2_matmul.compute_q_state(q_l1)
+                if const_expr(retain_state):
+                    s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1)
+                    s2_matmul.preload_w_and_q_operands(w_l1, q_l1)
+                    s2_matmul.load_state(state_l1)
+                    s2_matmul.accumulate_preloaded_w_state_seed()
+                    s2_matmul.publish_seeded_u(u_l1)
+                    s2_matmul.compute_preloaded_q_state()
+                else:
+                    s2_matmul.load_state(state_l1)
+                    s2_matmul.seed_u_pre_fp32(seed_resources.u_pre_l1)
+                    s2_matmul.accumulate_w_state_seed(w_l1)
+                    s2_matmul.publish_seeded_u(u_l1)
+                    s2_matmul.compute_q_state(q_l1)
                 s2_matmul.load_k_restored_operand(k_restored_l1, valid_rows)
                 s2_matmul.load_mqk_operand(mqk_l1, valid_rows)
                 u_slot = u_l1.next_read()
