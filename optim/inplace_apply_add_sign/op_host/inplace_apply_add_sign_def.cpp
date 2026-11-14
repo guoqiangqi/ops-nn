@@ -28,7 +28,7 @@ class InplaceApplyAddSign : public OpDef {
 public:
     explicit InplaceApplyAddSign(const char* name) : OpDef(name)
     {
-        // —— Input 声明：7 输入，DataType 按 proto.md §2 三行 dtype 组合(BF16/FP16/FP32)展开 ——
+        // —— Input 声明：7 输入，DataType 按 proto.h REG_OP 三行 dtype 组合(BF16/FP16/FP32)展开 ——
         // var / m / grad：tensor 输入，无值依赖
         this->Input("var")
             .ParamType(REQUIRED)
@@ -40,7 +40,8 @@ public:
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        // lr / alpha / sign_decay / beta：标量输入(rank=0)
+        // lr / alpha / sign_decay / beta：标量输入（单元素标量张量，元素总数为1：接受 rank=0 与 (1,)/(1,1)
+        // 等形态，元素总数不为1时拒绝）
         this->Input("lr")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})

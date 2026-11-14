@@ -25,7 +25,9 @@ $$
 var_{out} = var - lr \times (alpha + sign\_decay \times sign(grad) \times sign(m_{out})) \times grad
 $$
 
-其中`sign(x)`遵循numpy.sign语义：x>0返回+1，x<0返回-1，x==0返回0，NaN返回0。var与m原地写回，lr、alpha、sign_decay、beta为rank=0标量输入，按numpy广播规则参与计算。
+其中`sign(x)`：x>0返回+1，x<0返回-1，x==0返回0，NaN返回0。var与m原地写回，lr、alpha、sign_decay、beta为单元素标量张量（元素总数为1），按numpy广播规则参与计算。
+
+FP16/BF16输入在内部提升至FP32计算后，以IEEE 754 round-to-nearest-even（CAST_RINT）舍回原类型写回。
 
 ## 参数说明
 
@@ -64,28 +66,28 @@ $$
 <tr>
 <td>lr</td>
 <td>输入</td>
-<td>学习率，对应公式中lr，rank=0标量。</td>
+<td>学习率，对应公式中lr，单元素标量张量（元素总数为1）。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>alpha</td>
 <td>输入</td>
-<td>步长增量基准值，对应公式中alpha，rank=0标量。</td>
+<td>步长增量基准值，对应公式中alpha，单元素标量张量（元素总数为1）。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>sign_decay</td>
 <td>输入</td>
-<td>sign一致性的衰减权重，对应公式中sign_decay，rank=0标量。</td>
+<td>sign一致性的衰减权重，对应公式中sign_decay，单元素标量张量（元素总数为1）。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>beta</td>
 <td>输入</td>
-<td>动量衰减系数，对应公式中beta，rank=0标量。</td>
+<td>动量衰减系数，对应公式中beta，单元素标量张量（元素总数为1）。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
 <td>ND</td>
 </tr>
@@ -93,6 +95,20 @@ $$
 <td>grad</td>
 <td>输入</td>
 <td>当前step梯度，对应公式中grad。</td>
+<td>BFLOAT16、FLOAT16、FLOAT</td>
+<td>ND</td>
+</tr>
+<tr>
+<td>var</td>
+<td>输出</td>
+<td>更新后的可训练变量，对应公式中var_out，与输入var同shape同dtype，原地写回。</td>
+<td>BFLOAT16、FLOAT16、FLOAT</td>
+<td>ND</td>
+</tr>
+<tr>
+<td>m</td>
+<td>输出</td>
+<td>更新后的一阶动量缓冲区，对应公式中m_out，与输入m同shape同dtype，原地写回。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
 <td>ND</td>
 </tr>
@@ -108,10 +124,13 @@ $$
 
 ## 约束说明
 
-- use_locking属性在Ascend单算子执行模式下true与false行为一致，仅用于接口对齐TensorFlow。
-- var、m、grad三个张量输入必须具有相同的shape与数据类型。
-- lr、alpha、sign_decay、beta必须为标量：接受rank=0标量，也接受shape为(1,)的标量张量。
+- use_locking属性仅用于接口对齐TensorFlow。
+- var、m、grad三个张量输入必须具有相同的shape与数据类型；lr、alpha、sign_decay、beta四个标量输入的数据类型必须与var一致。
+- lr、alpha、sign_decay、beta必须为单元素标量张量（元素总数为1）：接受rank=0标量与任意元素总数为1的形态（如(1,)、(1,1)等），元素总数不为1时拒绝。
 - 张量输入的维度范围为0-8。
+- var、m、grad的元素总数上限为4294966783（UINT32_MAX-512），超出时拒绝执行。
+- var、m、grad支持元素总数为0的空张量输入：算子直接成功返回。
+- 动态Shape与动态Rank输入的shape/rank约束在运行时按实际输入校验。
 
 ## 调用说明
 
