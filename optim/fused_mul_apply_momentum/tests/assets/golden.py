@@ -94,11 +94,12 @@ def _build_graph(shapes, dtypes, use_nesterov, device):
 
 
 class _TensorFlowMomentum:
-    def __init__(self, *, use_nesterov=False, **kwargs):
+    def __init__(self, *, use_nesterov=False, _ttk_geir_output_dtype=None, **kwargs):
         self.use_nesterov = use_nesterov
+        self.output_dtype = _ttk_geir_output_dtype
 
     def __call__(self, var, accum, lr, x1, momentum, x2, **kwargs):
-        return _compute(
+        outputs = _compute(
             var,
             accum,
             lr,
@@ -108,6 +109,14 @@ class _TensorFlowMomentum:
             kwargs.get("use_nesterov", self.use_nesterov),
             "/GPU:0",
         )
+        output_dtype = kwargs.get("_ttk_geir_output_dtype", self.output_dtype)
+        if output_dtype is not None:
+            with tf.device("/GPU:0"):
+                return [
+                    tf.cast(value, tf.as_dtype(output_dtype)).numpy()
+                    for value in outputs
+                ]
+        return outputs
 
 
 def _geir_reference_inputs(*, inputs, input_dtypes, testcase_name):
@@ -116,6 +125,7 @@ def _geir_reference_inputs(*, inputs, input_dtypes, testcase_name):
     from pathlib import Path
 
     if testcase_name not in {
+        "FusedMulApplyMomentum_L2_exc_dtype_001",
         "FusedMulApplyMomentum_L2_exc_dtype_004",
         "FusedMulApplyMomentum_L2_exc_dtype_007",
         "FusedMulApplyMomentum_L2_exc_dtype_010",
@@ -132,11 +142,16 @@ def _geir_reference_inputs(*, inputs, input_dtypes, testcase_name):
     if tuple(input_dtypes) != tuple(policy["input_dtypes"]):
         raise ValueError("GEIR inputs no longer match the verified dtype policy")
     dtype = policy["compute_dtype"]
-    return {
+    prepared = {
         "inputs": tuple(numpy.asarray(value).astype(dtype) for value in inputs),
         "input_dtypes": (dtype,) * len(inputs),
-        "output_dtypes": (dtype, dtype),
+        "output_dtypes": (policy.get("output_dtype", dtype),) * 2,
     }
+    if policy.get("output_dtype"):
+        prepared["third_party_attributes"] = {
+            "_ttk_geir_output_dtype": policy["output_dtype"]
+        }
+    return prepared
 
 
 class FusedMulApplyMomentumTestSpec:

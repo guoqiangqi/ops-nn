@@ -117,5 +117,23 @@
       "geir": "pass"
     },
     "evidence": "FMAM_五条GEIR混合dtype_隔离适配补验_20261114.md"
+  },
+  "FusedMulApplyMomentum_L2_exc_dtype_001": {
+    "compute_dtype": "float32",
+    "output_dtype": "bfloat16",
+    "reference_adapter": "input_cast_before_promote",
+    "input_dtypes": [
+      "bfloat16",
+      "bfloat16",
+      "bfloat16",
+      "bfloat16",
+      "bfloat16",
+      "bfloat16"
+    ],
+    "expected": {
+      "kernel": "reject",
+      "geir": "pass"
+    },
+    "evidence": "FMAM_GEIR_BF16_001_参考链补验_20261114.md"
   }
 }
