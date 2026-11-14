@@ -147,6 +147,9 @@ ge::graphStatus SituGluGradTiling::GetShapeAttrsInfoInner()
                 OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check x and attrs failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckGradY() != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check grad_y param failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckGradXContiguous() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check grad_x contiguous failed."),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -262,6 +265,56 @@ ge::graphStatus SituGluGradTiling::CheckGradY() const
                                                        std::to_string(static_cast<int>(xDtype_)) + "," +
                                                            std::to_string(static_cast<int>(descGradY->GetDataType())),
                                                        "grad_y dtype should be the same as x, please check."),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SituGluGradTiling::CheckGradXContiguous() const
+{
+    auto shapeGradX = context_->GetOutputShape(GRADX_INDEX);
+    OP_CHECK_IF(shapeGradX == nullptr,
+                OP_LOGE_WITH_INVALID_INPUT(
+                    ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_glu_grad" :
+                                                                                     (context_)->GetNodeName()),
+                    "grad_x"),
+                return ge::GRAPH_FAILED);
+    const gert::Shape& storageShape = shapeGradX->GetStorageShape();
+    int64_t gradXDims = storageShape.GetDimNum();
+    if (storageShape.GetShapeSize() <= 0) {
+        return ge::GRAPH_SUCCESS; // 空Tensor无写入，连续性无意义
+    }
+    // 带padding的视图：storage shape与原始shape不一致
+    const gert::Shape& originShape = shapeGradX->GetOriginShape();
+    bool shapeMismatch = (static_cast<int64_t>(originShape.GetDimNum()) != gradXDims);
+    for (int64_t i = 0; !shapeMismatch && i < gradXDims; ++i) {
+        shapeMismatch = (originShape.GetDim(i) != storageShape.GetDim(i));
+    }
+    OP_CHECK_IF(shapeMismatch,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "grad_x", "non-contiguous view",
+                    "grad_x does not support non-contiguous tensor: the kernel writes grad_x with the contiguous "
+                    "layout of its shape, view strides/padding are not supported"),
+                return ge::GRAPH_FAILED);
+    // 视图strides与连续布局不一致
+    const gert::Stride* gradXStride = context_->GetOutputStride(GRADX_INDEX);
+    if (gradXStride == nullptr || gradXStride->GetDimNum() != static_cast<size_t>(gradXDims)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    int64_t expectedStride = 1;
+    bool isContiguous = true;
+    for (int64_t i = gradXDims - 1; i >= 0; --i) {
+        int64_t dimSize = storageShape.GetDim(i);
+        if (dimSize > 1 && gradXStride->GetStride(i) != expectedStride) {
+            isContiguous = false;
+            break;
+        }
+        expectedStride *= dimSize;
+    }
+    OP_CHECK_IF(!isContiguous,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "grad_x", "non-contiguous strides",
+                    "grad_x does not support non-contiguous tensor: the kernel writes grad_x with the contiguous "
+                    "layout of its shape, view strides are not supported"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

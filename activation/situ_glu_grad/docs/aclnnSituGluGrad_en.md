@@ -260,11 +260,13 @@ aclnnStatus aclnnSituGluGrad(
       <td>gradY, x, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>The data type of gradY, x, or out is not supported.</td>
     </tr>
     <tr>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
       <td>The shape dimension of gradY, x, or out is not supported.</td>
     </tr>
     <tr>
@@ -275,6 +277,9 @@ aclnnStatus aclnnSituGluGrad(
     </tr>
     <tr>
       <td>The data type of gradY does not match that of x.</td>
+    </tr>
+    <tr>
+      <td>out is a non-contiguous tensor.</td>
     </tr>
   </tbody></table>
 

@@ -121,7 +121,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- Non-contiguous tensors are supported.
+- Non-contiguous input tensors are supported, while the output grad_x does not support non-contiguous tensors.
 - beta, linear_beta, activate_left, and dim must have the same values as those in the forward SituGlu invocation; otherwise the gradient result is incorrect.
 
 ## Invocation Description

@@ -263,8 +263,8 @@ aclnnStatus aclnnSituGluGrad(
       <td>gradY、x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
       <td>gradY、x或out的shape维度不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -275,6 +275,9 @@ aclnnStatus aclnnSituGluGrad(
     </tr>
     <tr>
       <td>gradY的数据类型与x不匹配。</td>
+    </tr>
+    <tr>
+      <td>out为非连续Tensor。</td>
     </tr>
   </tbody></table>
 

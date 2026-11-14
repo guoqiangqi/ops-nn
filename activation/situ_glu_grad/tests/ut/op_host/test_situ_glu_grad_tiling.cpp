@@ -25,6 +25,7 @@ struct TilingCase {
     int64_t rows;
     int64_t columns;
     int64_t otherColumns;
+    int64_t gradXStorageColumns; // != columns 表示带padding的非连续出参视图
     int64_t dim;
     ge::DataType dtype;
     ge::DataType otherDtype;
@@ -56,7 +57,7 @@ TEST_P(SituGluGradTilingTest, ValidatesInputsAndWritesTilingData)
 
     gert::StorageShape xShape = {{test.rows, test.columns}, {test.rows, test.columns}};
     gert::StorageShape otherShape = {{test.rows, test.otherColumns}, {test.rows, test.otherColumns}};
-    gert::StorageShape gradXShape = {{test.rows, test.columns}, {test.rows, test.columns}};
+    gert::StorageShape gradXShape = {{test.rows, test.columns}, {test.rows, test.gradXStorageColumns}};
     optiling::SituGluGradCompileInfo compileInfo{};
     compileInfo.coreNum = 40;
     compileInfo.ubSize = 196608;
@@ -94,11 +95,12 @@ TEST_P(SituGluGradTilingTest, ValidatesInputsAndWritesTilingData)
 
 INSTANTIATE_TEST_SUITE_P(
     InputValidation, SituGluGradTilingTest,
-    testing::Values(TilingCase{"Valid", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true},
-                    TilingCase{"DimOutOfRange", 4, 8, 4, 2, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-                    TilingCase{"OddSplit", 4, 7, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-                    TilingCase{"UnsupportedInputDtype", 4, 8, 4, -1, ge::DT_INT32, ge::DT_INT32, false},
-                    TilingCase{"GradSplitMismatch", 4, 8, 3, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-                    TilingCase{"GradDtypeMismatch", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT, false}),
+    testing::Values(TilingCase{"Valid", 4, 8, 4, 8, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true},
+                    TilingCase{"DimOutOfRange", 4, 8, 4, 8, 2, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
+                    TilingCase{"OddSplit", 4, 7, 4, 7, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
+                    TilingCase{"UnsupportedInputDtype", 4, 8, 4, 8, -1, ge::DT_INT32, ge::DT_INT32, false},
+                    TilingCase{"GradSplitMismatch", 4, 8, 3, 8, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
+                    TilingCase{"GradDtypeMismatch", 4, 8, 4, 8, -1, ge::DT_FLOAT16, ge::DT_FLOAT, false},
+                    TilingCase{"PaddedGradXView", 4, 8, 4, 16, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false}),
     [](const testing::TestParamInfo<TilingCase>& info) { return info.param.name; });
 } // namespace
