@@ -25,6 +25,7 @@
 #include "kernel_operator.h"
 #include "arch35/l2_normalize_grad_regbase_dx_full_load.h"
 #include "arch35/l2_normalize_grad_regbase_dx_split_d.h"
+#include "arch35/l2_normalize_grad_regbase_dx_cross_core.h"
 #include "arch35/l2_normalize_grad_regbase_dx_strided.h"
 #include "arch35/l2_normalize_grad_regbase_dx_strided_split.h"
 #include "arch35/l2_normalize_grad_empty.h"
@@ -51,7 +52,7 @@ extern "C" __global__ __aicore__ void l2_normalize_grad(GM_ADDR x, GM_ADDR y, GM
         op.Init(x, y, dy, dx);
         op.Process();
     } else if (TILING_KEY_IS(7040)) {
-        L2NormalizeGrad::RegbaseDxSplitD<DTYPE_X, true> op(&pipe, tilingData);
+        L2NormalizeGrad::RegbaseDxCrossCore<DTYPE_X> op(&pipe, tilingData);
         op.Init(x, y, dy, dx, AscendC::GetUserWorkspace(workspace));
         op.Process();
     } else if (TILING_KEY_IS(7020)) {
