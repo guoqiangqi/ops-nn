@@ -106,6 +106,7 @@ if __package__:
         replay_batches,
     )
     from .mega_recurrent_kda_frontend import (
+        _MXFP8QKVWeightPreparationKernel,
         Core32ProjectionSchedule,
         MultiCoreProjectionSchedule,
         ProjectionScheduleOperationsFrontendOperations,
@@ -188,6 +189,7 @@ else:
         replay_batches,
     )
     from mega_recurrent_kda_frontend import (
+        _MXFP8QKVWeightPreparationKernel,
         Core32ProjectionSchedule,
         MultiCoreProjectionSchedule,
         ProjectionScheduleOperationsFrontendOperations,
@@ -291,7 +293,7 @@ class InputValidation:
         for actual, expected in zip(tensor.shape, shape):
             if expected is not None:
                 InputValidation.require(actual == expected, f'{name} must have shape {shape_label}')
-        label = {torch.float16: 'FP16', torch.float32: 'FP32', torch.bfloat16: 'BF16', torch.int32: 'int32', torch.int64: 'int64'}[dtype]
+        label = {torch.float16: 'FP16', torch.float32: 'FP32', torch.bfloat16: 'BF16', torch.int32: 'int32', torch.int64: 'int64', torch.float8_e4m3fn: 'E4M3', torch.float8_e8m0fnu: 'E8M0', torch.uint8: 'uint8'}[dtype]
         if name == 'hidden_states':
             InputValidation.require(tensor.dtype == torch.bfloat16 and tensor.is_contiguous(), 'hidden_states must be contiguous BF16')
         InputValidation.require(tensor.dtype == dtype, f'{name} must have dtype {label}')
@@ -375,7 +377,23 @@ class InputValidation:
         InputValidation.require((n == TP16_HEADS) | (n == TP8_HEADS) | (n == TP4_HEADS), 'TP4/8/16 requires N=24/12/6')
         p = n * D
         device = x.device
-        entries = [('qkv_projection_weight', (3 * p, HIDDEN_SIZE), torch.bfloat16), ('decay_projection_a_weight', (D, HIDDEN_SIZE), torch.bfloat16), ('decay_projection_b_weight', (p, D), torch.bfloat16), ('beta_projection_weight', (n, HIDDEN_SIZE), torch.bfloat16), ('output_gate_projection_weight', (p, HIDDEN_SIZE), torch.bfloat16), ('output_norm_weight', (D,), torch.float32), ('output_projection_weight', (HIDDEN_SIZE, p), torch.bfloat16), ('state_indices', (batch,), torch.int32), ('conv_num_accepted_tokens', (batch,), torch.int32), ('A_log', (n,), torch.float32), ('dt_bias', (n, D), torch.float32)]
+        qkv = a['qkv_projection_weight']
+        if not isinstance(qkv, torch.Tensor):
+            raise TypeError('qkv_projection_weight must be a torch.Tensor')
+        mx_scale = a.get('mx_scale')
+        if qkv.dtype == torch.bfloat16:
+            InputValidation.require(mx_scale is None, 'BF16 qkv_projection_weight requires mx_scale=None')
+        elif qkv.dtype == torch.float8_e4m3fn:
+            if not isinstance(mx_scale, torch.Tensor):
+                raise TypeError('E4M3 qkv_projection_weight requires Tensor mx_scale')
+            InputValidation.require(mx_scale.dtype in (torch.uint8, torch.float8_e8m0fnu), 'mx_scale requires E8M0 or uint8 exponent bytes')
+            InputValidation.require(mx_scale.ndim in (2, 3), 'mx_scale requires [3*P,H/32] or [3*P,H/64,2]')
+            shape = (3*p, HIDDEN_SIZE//32) if mx_scale.ndim == 2 else (3*p, HIDDEN_SIZE//64, 2)
+            InputValidation.tensor_metadata('mx_scale', mx_scale, shape, mx_scale.dtype, device)
+            InputValidation.require(not qkv.requires_grad and not mx_scale.requires_grad, 'MX QKV preparation is inference-only')
+        else:
+            raise TypeError('qkv_projection_weight requires BF16 or E4M3')
+        entries = [('qkv_projection_weight', (3 * p, HIDDEN_SIZE), qkv.dtype), ('decay_projection_a_weight', (D, HIDDEN_SIZE), torch.bfloat16), ('decay_projection_b_weight', (p, D), torch.bfloat16), ('beta_projection_weight', (n, HIDDEN_SIZE), torch.bfloat16), ('output_gate_projection_weight', (p, HIDDEN_SIZE), torch.bfloat16), ('output_norm_weight', (D,), torch.float32), ('output_projection_weight', (HIDDEN_SIZE, p), torch.bfloat16), ('state_indices', (batch,), torch.int32), ('conv_num_accepted_tokens', (batch,), torch.int32), ('A_log', (n,), torch.float32), ('dt_bias', (n, D), torch.float32)]
         for name, shape, dt in entries:
             InputValidation.tensor_metadata(name, a[name], shape, dt, device)
         conv = a['conv_state']
@@ -460,11 +478,13 @@ class InputValidation:
         InputValidation.validate_aliases(tensors, writable)
         import torch_npu
         nz_weights = ('qkv_projection_weight', 'decay_projection_a_weight', 'decay_projection_b_weight', 'beta_projection_weight', 'output_gate_projection_weight', 'output_projection_weight')
+        if 'mx_scale' in tensors:
+            nz_weights = tuple(name for name in nz_weights if name != 'qkv_projection_weight')
         for name, tensor in tensors.items():
             if name not in nz_weights:
                 InputValidation.require(torch_npu.get_npu_format(tensor) in (0, 2), f'{name} requires ND storage; paged-state addressing does not support blocked physical formats')
         if 'hidden_states' in tensors:
-            for name in ('qkv_projection_weight', 'decay_projection_a_weight', 'decay_projection_b_weight', 'beta_projection_weight', 'output_gate_projection_weight', 'output_projection_weight'):
+            for name in nz_weights:
                 InputValidation.require(torch_npu.get_npu_format(tensors[name]) == 29, f'{name} requires BF16 FRACTAL_NZ storage')
             return resolve_core_count(tensors['hidden_states'])
 
@@ -1100,6 +1120,17 @@ class TP4TPOptimizedKernel:
             checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
             record_s,scale,lower,eps,main_rows,width,policy,selector)
 
+    @host
+    def run_mxfp8(self, out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+        alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+        checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+        record_s,scale,lower,eps,main_rows,width,policy,selector,cores,mx_scale,qkv_bf16,qkv_bf16_address):
+        _MXFP8QKVWeightPreparationKernel(3*TP4_HEADS*D)[2*cores](wqkv,mx_scale,qkv_bf16_address)
+        self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,qkv_bf16,wa,wb,wbeta,wz,gamma,wo,
+            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps,main_rows,width,policy,selector)
+
 
 class TP4VariableLengthKDAKernel:
     """当前 TP 的变长兜底内核，PA 记录池使用各自独立的步长。"""
@@ -1133,6 +1164,22 @@ class TP4VariableLengthKDAKernel:
         alog,bias,replay_u,replay_k,replay_decay,raw,fa,decay,beta,z,convolved,gated,
         conv_stride0,checkpoint_stride0,u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,cores):
         self.project[cores](raw,x,wqkv)
+        self.project[cores](fa,x,wa)
+        self.project[cores](decay,fa,wb)
+        self.project[cores](beta,x,wbeta)
+        self.project[cores](z,x,wz)
+        self.convolve[2*cores](convolved,raw,conv,indices,accepted,cu,wc,conv_stride0)
+        self.recurrent[2*cores](gated,convolved,decay,beta,z,gamma,alog,bias,checkpoint,indices,cu,
+            replay_u,replay_k,replay_decay,checkpoint_stride0,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps)
+        self.project[cores](out,gated,wo)
+
+    @host
+    def run_mxfp8(self,out,x,wqkv,wa,wb,wbeta,wz,gamma,wo,wc,conv,checkpoint,indices,accepted,cu,
+        alog,bias,replay_u,replay_k,replay_decay,raw,fa,decay,beta,z,convolved,gated,
+        conv_stride0,checkpoint_stride0,u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,cores,mx_scale,qkv_bf16,qkv_bf16_address):
+        _MXFP8QKVWeightPreparationKernel(3*TP4_HEADS*D)[2*cores](wqkv,mx_scale,qkv_bf16_address)
+        self.project[cores](raw,x,qkv_bf16)
         self.project[cores](fa,x,wa)
         self.project[cores](decay,fa,wb)
         self.project[cores](beta,x,wbeta)
@@ -1823,6 +1870,27 @@ class TP8S4OptimizedKernel:
                 u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
                 main_rows,width,policy,selector,auxiliary_rows,publish_rows)
 
+    @host
+    def run_mxfp8(self,out,q,k,v,decay,gate,beta,fa,norm,x,
+        wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
+        replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
+        u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
+        main_rows,width,policy,selector,auxiliary_rows,publish_rows,cores,raw_beta,mx_scale,qkv_bf16,qkv_bf16_address):
+        _MXFP8QKVWeightPreparationKernel(3*TP8_HEADS*D)[2*cores](wqkv,mx_scale,qkv_bf16_address)
+        if selector != 3:
+            raw_projection = TP8TPOptimizedKernel(S4_SEQUENCE_LENGTH)
+            raw_projection.device[cores](out,q,k,v,decay,gate,raw_beta,fa,norm,x,
+                qkv_bf16,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
+                replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
+                u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
+                main_rows,width,policy,selector)
+        else:
+            self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,
+                qkv_bf16,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
+                replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
+                u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
+                main_rows,width,policy,selector,auxiliary_rows,publish_rows)
+
 
 class TP8TPOptimizedKernel:
     """实现单个 TP，为 S8 和 S4 分别缓存编译后的可调用对象。"""
@@ -1886,6 +1954,17 @@ class TP8TPOptimizedKernel:
             checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
             record_s,scale,lower,eps,main_rows,width,policy,selector)
 
+    @host
+    def run_mxfp8(self, out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+        alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+        checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+        record_s,scale,lower,eps,main_rows,width,policy,selector,cores,mx_scale,qkv_bf16,qkv_bf16_address):
+        _MXFP8QKVWeightPreparationKernel(3*TP8_HEADS*D)[2*cores](wqkv,mx_scale,qkv_bf16_address)
+        self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,qkv_bf16,wa,wb,wbeta,wz,gamma,wo,
+            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps,main_rows,width,policy,selector)
+
 
 class TP8VariableLengthKDAKernel:
     """当前 TP 的变长兜底内核，PA 记录池使用各自独立的步长。"""
@@ -1919,6 +1998,22 @@ class TP8VariableLengthKDAKernel:
         alog,bias,replay_u,replay_k,replay_decay,raw,fa,decay,beta,z,convolved,gated,
         conv_stride0,checkpoint_stride0,u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,cores):
         self.project[cores](raw,x,wqkv)
+        self.project[cores](fa,x,wa)
+        self.project[cores](decay,fa,wb)
+        self.project[cores](beta,x,wbeta)
+        self.project[cores](z,x,wz)
+        self.convolve[2*cores](convolved,raw,conv,indices,accepted,cu,wc,conv_stride0)
+        self.recurrent[2*cores](gated,convolved,decay,beta,z,gamma,alog,bias,checkpoint,indices,cu,
+            replay_u,replay_k,replay_decay,checkpoint_stride0,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps)
+        self.project[cores](out,gated,wo)
+
+    @host
+    def run_mxfp8(self,out,x,wqkv,wa,wb,wbeta,wz,gamma,wo,wc,conv,checkpoint,indices,accepted,cu,
+        alog,bias,replay_u,replay_k,replay_decay,raw,fa,decay,beta,z,convolved,gated,
+        conv_stride0,checkpoint_stride0,u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,cores,mx_scale,qkv_bf16,qkv_bf16_address):
+        _MXFP8QKVWeightPreparationKernel(3*TP8_HEADS*D)[2*cores](wqkv,mx_scale,qkv_bf16_address)
+        self.project[cores](raw,x,qkv_bf16)
         self.project[cores](fa,x,wa)
         self.project[cores](decay,fa,wb)
         self.project[cores](beta,x,wbeta)
@@ -2419,6 +2514,17 @@ class TP16TPOptimizedKernel:
             checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
             record_s,scale,lower,eps,main_rows,width,policy,selector)
 
+    @host
+    def run_mxfp8(self, out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+        alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+        checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+        record_s,scale,lower,eps,main_rows,width,policy,selector,cores,mx_scale,qkv_bf16,qkv_bf16_address):
+        _MXFP8QKVWeightPreparationKernel(3*TP16_HEADS*D)[2*cores](wqkv,mx_scale,qkv_bf16_address)
+        self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,qkv_bf16,wa,wb,wbeta,wz,gamma,wo,
+            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps,main_rows,width,policy,selector)
+
 
 class TP16VariableLengthKDAKernel:
     """当前 TP 的变长兜底内核，PA 记录池使用各自独立的步长。"""
@@ -2452,6 +2558,22 @@ class TP16VariableLengthKDAKernel:
         alog,bias,replay_u,replay_k,replay_decay,raw,fa,decay,beta,z,convolved,gated,
         conv_stride0,checkpoint_stride0,u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,cores):
         self.project[cores](raw,x,wqkv)
+        self.project[cores](fa,x,wa)
+        self.project[cores](decay,fa,wb)
+        self.project[cores](beta,x,wbeta)
+        self.project[cores](z,x,wz)
+        self.convolve[2*cores](convolved,raw,conv,indices,accepted,cu,wc,conv_stride0)
+        self.recurrent[2*cores](gated,convolved,decay,beta,z,gamma,alog,bias,checkpoint,indices,cu,
+            replay_u,replay_k,replay_decay,checkpoint_stride0,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps)
+        self.project[cores](out,gated,wo)
+
+    @host
+    def run_mxfp8(self,out,x,wqkv,wa,wb,wbeta,wz,gamma,wo,wc,conv,checkpoint,indices,accepted,cu,
+        alog,bias,replay_u,replay_k,replay_decay,raw,fa,decay,beta,z,convolved,gated,
+        conv_stride0,checkpoint_stride0,u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,cores,mx_scale,qkv_bf16,qkv_bf16_address):
+        _MXFP8QKVWeightPreparationKernel(3*TP16_HEADS*D)[2*cores](wqkv,mx_scale,qkv_bf16_address)
+        self.project[cores](raw,x,qkv_bf16)
         self.project[cores](fa,x,wa)
         self.project[cores](decay,fa,wb)
         self.project[cores](beta,x,wbeta)
@@ -2517,11 +2639,11 @@ def _variable_specification(heads):
         dtypes.float32, dtypes.float32, dtypes.float32, dtypes.int64)
 
 
-def _compiled_handle(impl, sequence, device):
+def _compiled_handle(impl, sequence, device, mxfp8=False):
     """从当前 TP 实例的缓存取句柄，首次使用时编译。"""
-    key = (sequence, device)
+    key = (sequence, device, True) if mxfp8 else (sequence, device)
     if key not in impl._compiled:
-        impl._compiled[key] = impl._compile(sequence)
+        impl._compiled[key] = impl._compile(sequence, mxfp8=mxfp8)
     return impl._compiled[key]
 
 
@@ -2537,16 +2659,20 @@ class _TPImplementation:
         self.variable_kernel = variable_kernel
         self._compiled = {}
         self._workspaces = {}
+        self._mx_qkv_workspaces = {}
 
-    def _compile(self, sequence):
+    def _compile(self, sequence, mxfp8=False):
         if sequence:
-            run = self.optimized_kernel(sequence).run
+            target = self.optimized_kernel(sequence)
+            run = target.run
             spec = _optimized_specification(sequence, self.heads, self.tp)
         else:
-            run = self.variable_kernel().run
+            target = self.variable_kernel()
+            run = target.run
             spec = _variable_specification(self.heads)
         if self.tp == TP8_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH:
-            run = TP8S4OptimizedKernel().run
+            target = TP8S4OptimizedKernel()
+            run = target.run
             spec = list(spec)
             logical_batch = cannbotdsl.Dim('batch',min=8,max=256,multiple_of=8)
             spec[0] = TensorSpec((logical_batch,4,HIDDEN_SIZE),dtypes.bfloat16)
@@ -2563,10 +2689,31 @@ class _TPImplementation:
                 spec[index] = TensorSpec((blocks,TP8_HEADS,capacity,TILE),dtype,
                     stride=(cannbotdsl.Dim('pa_'+label+'_stride',min=1),capacity*TILE,TILE,1))
             spec = (*spec[:-1], dtypes.int64, dtypes.int64, spec[-1], TensorSpec(spec[6].shape,dtypes.bfloat16))
+        if mxfp8:
+            spec = list(spec)
+            weight_index = 10 if sequence else 2
+            bf16_spec = spec[weight_index]
+            spec[weight_index] = TensorSpec((3*self.heads*D, HIDDEN_SIZE), dtypes.uint8)
+            spec.extend((TensorSpec((3*self.heads*D, HIDDEN_SIZE//32), dtypes.uint8), bf16_spec, dtypes.int64))
+            run = target.run_mxfp8
         return cannbotdsl.compile(run, *spec)
 
-    def compiled_handle(self, sequence, device):
-        return _compiled_handle(self, sequence, device)
+    def compiled_handle(self, sequence, device, mxfp8=False):
+        return _compiled_handle(self, sequence, device, mxfp8=mxfp8)
+
+    def _qkv_arguments(self, arguments):
+        weight = arguments['qkv_projection_weight']
+        mx_scale = arguments.get('mx_scale')
+        if mx_scale is None:
+            return weight, ()
+        import torch_npu
+        if weight.device not in self._mx_qkv_workspaces:
+            self._mx_qkv_workspaces[weight.device] = torch_npu.npu_format_cast(torch.empty(
+                (3*self.heads*D, HIDDEN_SIZE), dtype=torch.bfloat16, device=weight.device), 29)
+        bf16_weight = self._mx_qkv_workspaces[weight.device]
+        # Cache allocation only. The compiled MX entry decodes the current inputs on every invocation/replay.
+        return weight.view(torch.uint8), (mx_scale.view(torch.uint8).reshape(3*self.heads*D, HIDDEN_SIZE//32),
+            bf16_weight, bf16_weight.data_ptr())
 
     def execute_optimized(self, a, batch, sequence, cores):
         rows = batch * sequence
@@ -2613,8 +2760,9 @@ class _TPImplementation:
         public_shapes = self.tp == TP8_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH
         out_argument = out.view((batch,sequence,HIDDEN_SIZE)) if public_shapes else out
         hidden_argument = x.view((batch,sequence,HIDDEN_SIZE)) if public_shapes else x
-        self.compiled_handle(sequence, x.device)(
-            out_argument, *views, norm, hidden_argument, a['qkv_projection_weight'], a['decay_projection_a_weight'],
+        qkv_weight, mx_arguments = self._qkv_arguments(a)
+        call_arguments = (
+            out_argument, *views, norm, hidden_argument, qkv_weight, a['decay_projection_a_weight'],
             a['decay_projection_b_weight'], a['beta_projection_weight'], a['output_gate_projection_weight'],
             a['output_norm_weight'], a['output_projection_weight'], a['A_log'], a['dt_bias'],
             pool_argument(a['checkpoint_state']), pool_argument(a['conv_state']),
@@ -2624,7 +2772,11 @@ class _TPImplementation:
             a['replay_u'].stride(0), a['replay_k'].stride(0), a['replay_decay'].stride(0), a['replay_u'].shape[2],
             a['scale'], a['lower_bound'], a['rms_norm_eps'], *geometry, cores, *((raw_beta,) if public_shapes else ()),
         )
-        return out.view(a['hidden_states'].shape), (views, norm, out)
+        if mx_arguments:
+            self.compiled_handle(sequence, x.device, True)(*call_arguments, *mx_arguments)
+        else:
+            self.compiled_handle(sequence, x.device)(*call_arguments)
+        return out.view(a['hidden_states'].shape), (views, norm, out, *mx_arguments)
 
     def execute_variable(self, a, prefix, cores):
         import torch_npu
@@ -2655,8 +2807,9 @@ class _TPImplementation:
         z = work(p)
         convolved = work(3 * p)
         gated = work(p)
-        self.compiled_handle(0, x.device)(
-            out, padded, a['qkv_projection_weight'], a['decay_projection_a_weight'],
+        qkv_weight, mx_arguments = self._qkv_arguments(a)
+        call_arguments = (
+            out, padded, qkv_weight, a['decay_projection_a_weight'],
             a['decay_projection_b_weight'], beta_weight, a['output_gate_projection_weight'],
             a['output_norm_weight'], a['output_projection_weight'], wc, _physical_span(a['conv_state']),
             _physical_span(a['checkpoint_state']), a['state_indices'], a['conv_num_accepted_tokens'], cu,
@@ -2666,12 +2819,17 @@ class _TPImplementation:
             a['replay_k'].stride(0), a['replay_decay'].stride(0), a['replay_u'].shape[2],
             a['scale'], a['lower_bound'], a['rms_norm_eps'], cores,
         )
-        keep = (padded, beta_weight, cu, wc, raw, fa, decay, beta, z, convolved, gated, out)
+        if mx_arguments:
+            self.compiled_handle(0, x.device, True)(*call_arguments, *mx_arguments)
+        else:
+            self.compiled_handle(0, x.device)(*call_arguments)
+        keep = (padded, beta_weight, cu, wc, raw, fa, decay, beta, z, convolved, gated, out, *mx_arguments)
         return out[:total].view(x.shape), keep
 
     def export_kernels(self):
         for sequence in (S8_SEQUENCE_LENGTH, S4_SEQUENCE_LENGTH, 0):
             self._compile(sequence).close()
+            self._compile(sequence, mxfp8=True).close()
 
 
 def _make_implementation_lookup():
@@ -2739,13 +2897,15 @@ def mega_recurrent_kda(hidden_states: torch.Tensor, qkv_projection_weight: torch
     conv_state: torch.Tensor, checkpoint_state: torch.Tensor, replay_u: torch.Tensor, replay_k: torch.Tensor,
     replay_decay: torch.Tensor, state_indices: torch.Tensor, conv_num_accepted_tokens: torch.Tensor,
     A_log: torch.Tensor, dt_bias: torch.Tensor, scale: float, lower_bound: float, rms_norm_eps: float=1e-5,
-    cu_seqlens: torch.Tensor | None=None):
+    cu_seqlens: torch.Tensor | None=None, mx_scale: torch.Tensor | None=None):
     """通过 PA 状态池和记录池回放 BSH/TH 序列。
 
     所有池均有 block_num 个块，并通过 state_indices[b] 寻址。
     仅第 0 轴允许非连续，各池独立使用自己的 stride(0)。
     replay 形状为 [block_num,N,S,D]；U、K、decay 分别为 FP32、FP16、FP32。
     当前 D=128。S 表示记录的 token 容量，必须覆盖每个请求的序列长度。
+    BF16 NZ QKV 使用 mx_scale=None；E4M3 ND QKV 必须传入 E8M0/uint8 mx_scale。
+    MX 编译入口在 AIV 按 group32 scale 生成 BF16 NZ，再执行相同 BF16 MegaKDA。
     块 0 是有效块，checkpoint_state 保持只读。
     返回 (out,conv_state,replay_u,replay_k,replay_decay)，后四项与同名输入互为别名。
     """
@@ -2755,7 +2915,7 @@ def mega_recurrent_kda(hidden_states: torch.Tensor, qkv_projection_weight: torch
 
 @export('mega_recurrent_kda')
 def export_mega_recurrent_kda():
-    """统一导出三个 TP 的 S8、S4 和变长内核，各变体仅导出一次。"""
+    """统一导出三个 TP 的 BF16/MX S8、S4 和变长入口，各变体仅导出一次。"""
     for heads in SUPPORTED_HEAD_COUNTS:
         implementation(heads).export_kernels()
 
@@ -2769,14 +2929,14 @@ _graph_library.define("mega_recurrent_kda(Tensor hidden_states, Tensor qkv_proje
     "Tensor conv1d_weight, Tensor(a!) conv_state, Tensor checkpoint_state, Tensor(b!) replay_u, "
     "Tensor(c!) replay_k, Tensor(d!) replay_decay, Tensor state_indices, Tensor conv_num_accepted_tokens, "
     "Tensor A_log, Tensor dt_bias, float scale, float lower_bound, float rms_norm_eps=1e-5, "
-    "Tensor? cu_seqlens=None) -> (Tensor, Tensor(a!), Tensor(b!), Tensor(c!), Tensor(d!))")
+    "Tensor? cu_seqlens=None, Tensor? mx_scale=None) -> (Tensor, Tensor(a!), Tensor(b!), Tensor(c!), Tensor(d!))")
 
 
 @torch.library.impl(_graph_library,"mega_recurrent_kda","Meta")
 def _mega_recurrent_kda_meta(hidden_states,qkv_projection_weight,decay_projection_a_weight,
     decay_projection_b_weight,beta_projection_weight,output_gate_projection_weight,output_norm_weight,
     output_projection_weight,conv1d_weight,conv_state,checkpoint_state,replay_u,replay_k,replay_decay,
-    state_indices,conv_num_accepted_tokens,A_log,dt_bias,scale,lower_bound,rms_norm_eps=1e-5,cu_seqlens=None):
+    state_indices,conv_num_accepted_tokens,A_log,dt_bias,scale,lower_bound,rms_norm_eps=1e-5,cu_seqlens=None,mx_scale=None):
     InputValidation.mega_metadata(locals())
     return torch.empty_like(hidden_states,device='meta'),conv_state,replay_u,replay_k,replay_decay
 

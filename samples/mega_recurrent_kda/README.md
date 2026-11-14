@@ -26,7 +26,7 @@
 
 [mega_recurrent_kda.py](mega_recurrent_kda.py) 管理公开接口、输入校验、TP 调度、
 主投影分块几何、内核下发、工作区和编译缓存。
-[mega_recurrent_kda_frontend.py](mega_recurrent_kda_frontend.py) 实现主投影、卷积和辅助投影阶段。
+[mega_recurrent_kda_frontend.py](mega_recurrent_kda_frontend.py) 实现 MX QKV 权重准备、主投影、卷积和辅助投影阶段。
 [mega_recurrent_kda_backend.py](mega_recurrent_kda_backend.py) 实现递推计算、任务映射、记录发布、
 门控和输出投影。
 [mega_recurrent_kda_common.py](mega_recurrent_kda_common.py) 提供 PA 池视图和寻址、
@@ -56,7 +56,7 @@ TP8 S4 在 32 AIC、模型 batch 1～16 下使用同一 Native provider。模型
 保留原有 N128 主辅并行 device 路径；模型 batch 3～8 在每 32 个实际 batch 的窗口内
 按 head 对发布结果，OProj 以 N224 分配 32 个输出列块，并保留 FP32 累加器；模型
 batch 9～16 按 R128/R256 发布输出，并使用双槽 checkpoint 预取。前端分块与辅助
-任务轮转由运行时整数参数选择。每次调用只启动一个 mixed kernel。
+任务轮转由运行时整数参数选择。BF16 路径每次调用只启动一个 mixed kernel；MX 路径在同一个编译入口中先启动 AIV 权重准备核，再启动该 mixed kernel。
 
 TP8 S4 的 profiling 显式声明全部输入及返回张量，并省略内部工作区。hidden/out
 显示 `[B,4,7168]`；Conv、checkpoint、U/K/decay 显示原始 PA 池逻辑维度，Native
@@ -92,6 +92,7 @@ def mega_recurrent_kda(
     lower_bound: float,
     rms_norm_eps: float = 1e-5,
     cu_seqlens: torch.Tensor | None = None,
+    mx_scale: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     ...
 ```
@@ -105,7 +106,8 @@ def mega_recurrent_kda(
 | 参数 | 类型/格式 | shape | 语义 |
 |---|---|---|---|
 | `hidden_states` | BF16 / ND | `[B,seq_len,H]` 或 `[total_tokens,H]` | BSH 或 TH 输入。 |
-| `qkv_projection_weight` | BF16 / NZ | `[3*P,H]` | Q、K、V 投影权重。 |
+| `qkv_projection_weight` | BF16 / NZ 或 E4M3 / ND | `[3*P,H]` | BF16 权重直接计算；E4M3 权重必须同时传入 `mx_scale`。 |
+| `mx_scale` | E8M0/uint8 / ND 或 None | `[3*P,H/32]` 或 `[3*P,H/64,2]` | E8M0 指数字节，每 32 个输入通道共享一个 scale；BF16 路径必须为 None。 |
 | `decay_projection_a_weight` | BF16 / NZ | `[D,H]` | 第一级 decay 投影。 |
 | `decay_projection_b_weight` | BF16 / NZ | `[P,D]` | 第二级 decay 投影。 |
 | `beta_projection_weight` | BF16 / NZ | `[N,H]` | beta 投影。 |
@@ -214,49 +216,46 @@ out, conv_state, replay_u, replay_k, replay_decay = mega_recurrent_kda(
 
 返回的后四项就是同名输入对象。Commit 应使用本轮生成的记录及相同 `state_indices`。
 Native 仅保留统一导出入口 `mega_recurrent_kda`，按 TP16、TP8、TP4 顺序导出；
-每个 TP 分别导出 S8、S4、变长三个变体，合计九个编译入口，每个仅导出一次。
+每个 TP 分别导出 BF16 和 MX 两种权重路径的 S8、S4、变长变体，合计十八个编译入口，每个仅导出一次。
 打包时包含统一入口、三个 TP 文件以及公共辅助、递推基本块和流水编排模块，支持包内导入及平铺源码加载。各 TP 的 Kernel profile 标识保持不变。原生工作区、PA 步长等参数属于内部 ABI，不属于公开接口。
 
 ### 入口职责
 
 `InputValidation` 负责参数和存储约束校验，`KDAExecutionGuard.serialized` 负责调用串行化、前次异步事件等待和对象引用保留。Mega 与 Commit 继续共享同一把锁和待完成事件状态。各 TP 文件保留自身的调度、缓冲区分配、工作区和编译缓存。
 
-## MXFP8 QKV 权重准备（独立 AIV 前置阶段）
+## MXFP8 / BF16 双路径
 
-目标运行环境为 `wjf` 中的 `cannbot-dsl==0.8.0`。其他 DSL 版本下的验证与性能数据仅作历史参考，不能代替该环境验证。
-
-前端模块 `mega_recurrent_kda_frontend.py` 提供 `dequantize_qkv_mxfp8(qkv_weight, mx_scale, *, nz=True)`。
-它将 E4M3 QKV 权重和每 32 个输入通道共享的 E8M0 scale 在 Vector/AIV 上反量化，
-生成 BF16 allocation root，默认再通过标准 NPU format cast 转为 NZ。
-既有 BF16 MegaKDA/ReplaySSM 接口、递推算术和 TP/core 调度保持不变。
+运行环境为 `wjf_dsl080` 中的 `cannbot-dsl==0.8.0`。新增参数 `mx_scale` 位于公开函数和 Torch schema 的末尾，默认 None，原 BF16 调用方式保持兼容。
 
 ```python
-from mega_recurrent_kda.mega_recurrent_kda_frontend import dequantize_qkv_mxfp8
+# bf16_arguments 包含原有 MegaKDA 参数，QKV 为 BF16 NZ。
+result_b = mega_recurrent_kda(**bf16_arguments)  # mx_scale=None
 
-# qkv_mx: E4M3 ND [3*N*128,7168]
-# mx_scale: E8M0/uint8 ND [3*N*128,224] 或 [3*N*128,112,2]
-# 在模型权重准备阶段调用，固定权重准备一次后复用；不放入图捕获区。
-qkv_bf16_nz = dequantize_qkv_mxfp8(qkv_mx, mx_scale)
-# 将 qkv_bf16_nz 传给现有 mega_recurrent_kda 或
-# mega_recurrent_kda_replayssm 的 qkv_projection_weight。
+# 只替换同源 QKV 权重，其他输入及其精度保持一致。
+mx_arguments = dict(bf16_arguments, qkv_projection_weight=qkv_e4m3_nd)
+result_a = mega_recurrent_kda(**mx_arguments, mx_scale=scale_e8m0_nd)
 ```
 
-对输出行 `o`、输入列 `i`，计算
-`BF16(decode_E4M3(qkv[o,i]) * 2**(uint8(mx_scale[o,i//32])-127))`。
-paired scale 只将相邻两个 group32 scale 打包，按同一行主序展平，不重新分组。
-支持 TP4/8/16 对应的 N=24/12/6。只量化 QKV 权重，hidden states 和其余权重保持原有精度。
+两条路径都经过 `InputValidation`、相同 TP/序列长度调度和 BF16 后端。MX 路径的
+各 TP 的 S4/S8/变长 kernel 同时保留 BF16 `run` 与新增的 `run_mxfp8` 真实编译入口：
+它们接收 FP8 QKV、`mx_scale`、内部 BF16 NZ workspace 及其地址，先调用 frontend 的
+AIV 解码核，再在同一 Host 入口中直接下发相同的 BF16 device kernel。调用方无需先调用辅助函数或做格式转换。
 
-实现按 4096 个元素分块，在 AIV 内执行 `GM -> UB -> SIMT Vector -> UB -> GM`；
-E4M3 按符号、指数和尾数显式解码，包含 subnormal；E8M0 指数字节 255 和
-E4M3 NaN 编码传播 NaN。BF16 舍入发生在 FP32 解码/scale 运算之后。
-元数据检查不读取设备值。编译句柄按元素数、有效 AIV 配额和设备缓存，不缓存权重内容；
-权重或 scale 更新后，调用方须重新准备 BF16 权重。
+AIV 按 16x256 个元素分块读取 ND QKV，并按 group32 读取 scale；计算
+`BF16(decode_E4M3(qkv[o,i]) * 2**(uint8(mx_scale[o,i//32])-127))`，按 NZ 的
+`[H/16,(3*P)/16,16,16]` 物理顺序写入内部 BF16 allocation。scale 的 paired 布局
+仅打包相邻两个 group32 指数字节，展平后语义相同。E4M3 subnormal、NaN 以及
+E8M0 字节 255 的传播由同一套显式解码算术处理。
 
-`test_mega_recurrent_kda_frontend.py` 包含元数据拒绝检查，以及全部 E4M3 字节编码与两种 scale 布局的
-独立 CPU 公式校验。AIV 路径另用外置适配 probe 验证；指定原始 probe 的 eager 模式
-及仅移除不支持 TorchAir 选项的兼容副本也已验证。原始 probe 在 CPU 反量化，
-不覆盖本 AIV helper。各 A/B 检查独立保留状态，并比较零上下文、共同 BF16 历史和 Commit 后状态。
-验证日志、性能数据和执行状态不保存在源码仓库。
+BF16 和 MX 使用独立编译句柄缓存。仅缓存句柄与 workspace 分配，不缓存反量化内容；
+每次 MX 调用和图重放都读取当前 FP8 权重和 `mx_scale`，权重或 scale 原位更新会生效。
+workspace 生命周期沿用原有串行化/事件保护；第一次调用先 warmup，再捕获图。
+支持 TP4/8/16 及 S4、S8、变长路由，hidden states 和其余权重不量化。
+
+`test/mega_recurrent_kda/test_mega_recurrent_kda.py` 统一包含参数拦截、Meta 路径、
+全部 E4M3 编码的独立 CPU 解码参考、正式入口 MX/BF16 精确对比，以及捕获后更新 scale 的重放检查。
+ReplaySSM 保留原接口；指定历史 probe 调用 ReplaySSM，不能替代现代 MegaKDA 新入口的测试。
+原始日志、编译证据和性能结果保存在仓库外。
 
 
 ## TP8 S4 batch=5 辅助投影调度优化
