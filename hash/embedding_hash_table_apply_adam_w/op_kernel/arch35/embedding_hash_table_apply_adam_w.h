@@ -18,6 +18,10 @@
 #include "simt_api/vector_functions.h"
 
 static constexpr uint8_t VALID_FLAG_MASK = 0b00000001;
+// handle 结构跨算子契约（与 init 算子侧定义一致，勿单独改动）：
+// [0]=表地址 [2]=有效条目数 [4]=未导出数 [6]=表容量 [7]=容量记录魔数。
+// 调用方需保证 handle 结构不小于 8 个 int64（64 字节）。
+constexpr int64_t HANDLE_CAPACITY_MAGIC = 0x4861736843617031LL; // "HashCap1"
 // fp32 合并访存分派窗口，与 tiling 侧 IsMergeFp32Dim 逐字一致（布局契约，两侧必须同改）：
 // 主窗口偶数 dim∈[6,128]\{26,62}（26/62 实测 0.975x 回退）+ 高窗口偶数 dim>736
 // （合并 VF 仅在 >736 反超纯布局：768:1.08x/1024:1.22x；257~736 由 tiling 切 probe
@@ -364,6 +368,23 @@ public:
         xLoopSize_ = (embeddingDim_ + blockX_ - 1) / blockX_;
 
         gmTableIn_.SetGlobalBuffer((__gm__ int64_t*)tableIn);
+        // handle 结构容量记录（init 算子建表时写入 [6]=容量、[7]=魔数）：校验通过则以
+        // 记录的真实容量为准，纠正 table_size 属性与真实容量不一致（传大越界读写、
+        // 传小静默漏更新）。魔数不匹配的旧表/未清零内存按属性回退，保持兼容。
+        {
+            __gm__ int64_t* handleStruct = reinterpret_cast<__gm__ int64_t*>(gmTableIn_.GetValue(0));
+            if (handleStruct[7] == HANDLE_CAPACITY_MAGIC) {
+                // m/v/max_grad_norm 按调用方传入的 table_size 分配（tiling 已校验其
+                // shape == table_size*dim），探测与写入范围取 min(记录容量, 属性) 防越界：
+                // 属性偏大（真实容量更小）时按真实容量探测，防 hash 落点越过表内存；
+                // 属性偏小时 m/v 行数不足，探测范围保持属性值，防 mOut 写越界。
+                int64_t recordedCapacity = handleStruct[6];
+                if (recordedCapacity > 0 && recordedCapacity <= 0xFFFFFFFFLL &&
+                    recordedCapacity < static_cast<int64_t>(tableSize_)) {
+                    tableSize_ = static_cast<uint32_t>(recordedCapacity);
+                }
+            }
+        }
         gmKeys_.SetGlobalBuffer((__gm__ int64_t*)keys);
         gmM_.SetGlobalBuffer((__gm__ T*)m);
         gmV_.SetGlobalBuffer((__gm__ T*)v);

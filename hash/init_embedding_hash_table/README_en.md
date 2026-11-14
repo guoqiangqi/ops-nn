@@ -81,7 +81,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- On table creation the capacity and a magic number are written to handle[6]/[7] for runtime verification by ApplyAdamW. The handle structure pointed to by table_handle must be no smaller than 8 int64 values (64 bytes).
 
 ## Invocation Description
 

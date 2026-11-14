@@ -24,6 +24,13 @@ namespace InitEmbeddingHashTable {
 using namespace AscendC;
 constexpr uint32_t THREAD_NUM = 512;
 
+// handle 结构跨算子契约：[0]=表地址 [2]=有效条目数 [4]=未导出数；本算子建表时写入
+// [6]=表容量(bucket_size)、[7]=容量记录魔数。使用方（如 ApplyAdamW）校验 [7] 为魔数
+// 且 [6] 合法后以 [6] 为准纠正 table_size 属性，防属性与真实容量不一致导致越界/漏更新。
+// 旧调用方未清零的 handle 内存不会恰好等于魔数，按属性回退保持兼容。
+// 调用方需保证 handle 结构不小于 8 个 int64（64 字节）。
+constexpr int64_t HANDLE_CAPACITY_MAGIC = 0x4861736843617031LL; // "HashCap1"
+
 constexpr int64_t DEFAULT_KEY = -1;
 constexpr int64_t DEFAULT_COUNTER = 0;
 constexpr int64_t DEFAULT_FLAG = 0;
@@ -145,6 +152,9 @@ public:
         sampledValuesGm.SetGlobalBuffer((__gm__ Tvalue*)(sampledValues));
         __gm__ int64_t* table = reinterpret_cast<__gm__ int64_t*>(reinterpret_cast<__gm__ uint8_t*>(tableHanldeGm(0)));
         outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(*table));
+        // 记录表容量到 handle[6]/[7]（多核并发写同值，幂等安全）
+        table[6] = bucketSize;
+        table[7] = HANDLE_CAPACITY_MAGIC;
         this->initializerMode = initializerMode;
         this->bucketSize = bucketSize;
         this->embeddingDim = embeddingDim;

@@ -79,7 +79,7 @@
 
 ## 约束说明
 
-无
+- 建表时向 handle[6]/[7] 写入容量与魔数，供 ApplyAdamW 运行时对账。table_handle 指向的 handle 结构不得小于 8 个 int64（64 字节）。
 
 ## 调用说明
 
