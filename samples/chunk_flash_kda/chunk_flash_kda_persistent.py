@@ -512,18 +512,15 @@ class ChunkMatmul:
             mem_copy(destination, output, options=copy_options(l2_cache_ctl=4))
 
 
-    def prepare_pair_identity_l1(self, gm_identity16):
-        """构造 packed 64x64 identity。"""
-        identity_write = self.packed_identity_l1
-        self.zero_fp16_l1(identity_write)
+    def prepare_chunk_identity_l1(self, gm_identity16):
+        identity = reinterpret(self.packed_identity_l1, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)),
+                               physical_layout=make_layout((2, 2, 16, 16)), data_format="nz")
+        cube_fill_l1_zero(identity, repeat=64, blk_num=1, dst_gap=0)
         cube_sync_pipe(PIPE.MTE2)
-        for diagonal_tile in range_constexpr(DIAGONAL_BLOCK_COUNT):
-            mem_copy(
-                tile_slice(identity_write, (16, 16), (diagonal_tile, diagonal_tile)),
-                tile_slice(gm_identity16, (16, 16), (0, 0)),
-            )
-        return self.packed_identity_l1
-
+        for diagonal_tile in range_constexpr(2):
+            mem_copy(tile_slice(identity, (16, 16), (diagonal_tile, diagonal_tile)),
+                     tile_slice(gm_identity16, (16, 16), (0, 0)))
+        return identity
 
     @jit
     def compute_shared_kkt_and_qkt(self, scores_and_inverse):
@@ -1038,7 +1035,7 @@ def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: T
     recurrent_state = RecurrentStateUpdate(subblock_idx)
     matmul_stage = ChunkMatmul()
     scores_and_inverse = GateWeightedScoresAndDiagonalInverse(subblock_idx, preprocessing)
-    packed_identity = matmul_stage.prepare_pair_identity_l1(identity)
+    packed_identity = matmul_stage.prepare_chunk_identity_l1(identity)
     matmul_stage.zero_fp16_l1(matmul_stage.zero_l1)
     if metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_CORE_NUM] == core_num and (metadata[HEADER_MAGIC] == MAGIC) and (metadata[HEADER_ABI_VERSION] == ABI_VERSION) and (metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT):
         task = metadata[HEADER_WORDS + block_idx]

@@ -3505,6 +3505,16 @@ def _init_stage_one_resources(self, *, scale_value, subblock_idx):
 class StageOneMatmulPipeline1(StageOneMatmul):
     """Original P1 inverse composition and early score publication."""
 
+    def prepare_chunk_identity_l1(self, gm_identity16):
+        identity = reinterpret(self.packed_identity_l1, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)),
+                               physical_layout=make_layout((2, 2, 16, 16)), data_format="nz")
+        cube_fill_l1_zero(identity, repeat=64, blk_num=1, dst_gap=0)
+        cube_sync_pipe(PIPE.MTE2)
+        for diagonal_tile in range_constexpr(2):
+            mem_copy(tile_slice(identity, (16, 16), (diagonal_tile, diagonal_tile)),
+                     tile_slice(gm_identity16, (16, 16), (0, 0)))
+        return identity
+
     @jit
     def issue_kkt_complete32_scores(self, vector, source):
         mem_copy(self.score_rhs[0], source[0:32, 256:384])
@@ -3751,8 +3761,7 @@ def _run_stage1_body_pipeline1_fast(tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_
         vector = vector_type(scale_value=scale_value, subblock_idx=subblock_idx)
         task_indices = Array(dtypes.int64, 2)
         task_valid_row_counts = Array(dtypes.int64, 2)
-        identity = stage1_matmul.prepare_packed64_identity_l1(gm_identity16)
-        stage1_matmul.zero_half_l1(stage1_matmul.zero_l1)
+        identity = stage1_matmul.prepare_chunk_identity_l1(gm_identity16)
         pipeline_tick = 0
         issued_task_count = 0
         qk_halves_prefetched = False
