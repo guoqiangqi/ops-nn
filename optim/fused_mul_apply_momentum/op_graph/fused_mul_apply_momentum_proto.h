@@ -14,7 +14,7 @@
  * \brief GE IR 图模式原型（REG_OP，6 输入 / 2 输出 + use_nesterov/use_locking 属性）
  *
  * CANN 图模式融合训练算子，将梯度缩放（Mul）与带动量的参数更新（ApplyMomentum）融合为单次逐元素更新。
- * 双输出分别为更新后的var和accum；同名端口不强制输入输出使用相同地址。
+ * 双输出分别为更新后的var和accum。
  */
 
 #ifndef FUSED_MUL_APPLY_MOMENTUM_PROTO_H_

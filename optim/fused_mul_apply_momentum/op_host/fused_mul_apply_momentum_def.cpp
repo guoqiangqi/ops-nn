@@ -18,7 +18,7 @@
  * dtype scope：2 dtype 通路（FP16/FP32），dtype 组合按各输入 DataType 列表逐列对应：
  *   列0 FP16 通路：所有输入/输出均为 FP16（运算按 FP16 边界回存）
  *   列1 FP32 通路：所有输入/输出均为 FP32
- * 输出var和accum；端口同名不强制地址复用。
+ * 输出var和accum。
  *
  * 公式（标准动量，use_nesterov=false）：
  *   grad      = x1 * x2

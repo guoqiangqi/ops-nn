@@ -386,7 +386,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         }
     }
 
-    // Read output shapes (inplace: output[i] = input[i])
+    // Read output shapes
     for (size_t i = 0; i < numOutputs && i < 2; ++i) {
         rawOutputShapes_.push_back(rawInputShapes_[i]);
     }
