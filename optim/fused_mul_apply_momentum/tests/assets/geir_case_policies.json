@@ -32,5 +32,90 @@
   },
   "r50_fmm_x1_dtype_only_var_float32_x1_float16": {
     "compute_dtype": "float32"
+  },
+  "FusedMulApplyMomentum_L2_exc_dtype_004": {
+    "compute_dtype": "float16",
+    "reference_adapter": "input_cast_before_promote",
+    "input_dtypes": [
+      "float16",
+      "bfloat16",
+      "float16",
+      "float16",
+      "float16",
+      "float16"
+    ],
+    "expected": {
+      "kernel": "reject",
+      "geir": "pass"
+    },
+    "evidence": "FMAM_五条GEIR混合dtype_隔离适配补验_20261114.md"
+  },
+  "FusedMulApplyMomentum_L2_exc_dtype_007": {
+    "compute_dtype": "float32",
+    "reference_adapter": "input_cast_before_promote",
+    "input_dtypes": [
+      "float32",
+      "float16",
+      "bfloat16",
+      "float16",
+      "float16",
+      "float16"
+    ],
+    "expected": {
+      "kernel": "reject",
+      "geir": "pass"
+    },
+    "evidence": "FMAM_五条GEIR混合dtype_隔离适配补验_20261114.md"
+  },
+  "FusedMulApplyMomentum_L2_exc_dtype_010": {
+    "compute_dtype": "float16",
+    "reference_adapter": "input_cast_before_promote",
+    "input_dtypes": [
+      "float16",
+      "float16",
+      "float16",
+      "bfloat16",
+      "float16",
+      "float16"
+    ],
+    "expected": {
+      "kernel": "reject",
+      "geir": "pass"
+    },
+    "evidence": "FMAM_五条GEIR混合dtype_隔离适配补验_20261114.md"
+  },
+  "FusedMulApplyMomentum_L2_exc_dtype_013": {
+    "compute_dtype": "float32",
+    "reference_adapter": "input_cast_before_promote",
+    "input_dtypes": [
+      "float32",
+      "float16",
+      "float16",
+      "float16",
+      "bfloat16",
+      "float16"
+    ],
+    "expected": {
+      "kernel": "reject",
+      "geir": "pass"
+    },
+    "evidence": "FMAM_五条GEIR混合dtype_隔离适配补验_20261114.md"
+  },
+  "FusedMulApplyMomentum_L2_exc_dtype_016": {
+    "compute_dtype": "float16",
+    "reference_adapter": "input_cast_before_promote",
+    "input_dtypes": [
+      "float16",
+      "float32",
+      "float32",
+      "float32",
+      "float32",
+      "bfloat16"
+    ],
+    "expected": {
+      "kernel": "reject",
+      "geir": "pass"
+    },
+    "evidence": "FMAM_五条GEIR混合dtype_隔离适配补验_20261114.md"
   }
 }

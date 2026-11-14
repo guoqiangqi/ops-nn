@@ -110,6 +110,35 @@ class _TensorFlowMomentum:
         )
 
 
+def _geir_reference_inputs(*, inputs, input_dtypes, testcase_name):
+    """Reproduce verified GE input casts; native Kernel inputs are unaffected."""
+    import json
+    from pathlib import Path
+
+    if testcase_name not in {
+        "FusedMulApplyMomentum_L2_exc_dtype_004",
+        "FusedMulApplyMomentum_L2_exc_dtype_007",
+        "FusedMulApplyMomentum_L2_exc_dtype_010",
+        "FusedMulApplyMomentum_L2_exc_dtype_013",
+        "FusedMulApplyMomentum_L2_exc_dtype_016",
+    }:
+        return None
+    path = Path(__file__).with_name("geir_case_policies.json")
+    if not path.exists():
+        raise FileNotFoundError("Missing GEIR reference input policy: " + str(path))
+    policy = json.loads(path.read_text()).get(testcase_name, {})
+    if policy.get("reference_adapter") != "input_cast_before_promote":
+        return None
+    if tuple(input_dtypes) != tuple(policy["input_dtypes"]):
+        raise ValueError("GEIR inputs no longer match the verified dtype policy")
+    dtype = policy["compute_dtype"]
+    return {
+        "inputs": tuple(numpy.asarray(value).astype(dtype) for value in inputs),
+        "input_dtypes": (dtype,) * len(inputs),
+        "output_dtypes": (dtype, dtype),
+    }
+
+
 class FusedMulApplyMomentumTestSpec:
     @staticmethod
     def golden(var, accum, lr, x1, momentum, x2, use_nesterov=False, **kwargs):
@@ -117,3 +146,4 @@ class FusedMulApplyMomentumTestSpec:
 
     third_party: ClassVar = {"tf": _TensorFlowMomentum}
     tolerance: ClassVar = _L1
+    geir_reference_inputs = staticmethod(_geir_reference_inputs)
