@@ -47,22 +47,24 @@
 
   pergroup量化方式
 
-  1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式其中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
+  以下公式适用于dst_type_max为默认值0、组内元素均为有限值且转换为BFLOAT16后的组最大绝对值groupMax满足$2^{-125} \le groupMax < 2^{128}$的情形。
 
-  2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
+  1. 矩阵乘后x''的shape为[M,N1,N2]，量化前先按CAST_RINT转为BFLOAT16，再reshape为[M,N1*N2]，记为x2。
 
-     $$
-     emax = max(e0,e1....e31)
-     $$
-
-  3. 计算出reduceMaxValue和sharedExp
+  2. 在x2第二维上按groupSize=32分组，每组包含元素e0,e1...e31。计算组内最大绝对值groupMax。
 
      $$
-     reduceMaxValue = log2(reduceMax(x2),groupSize=32)
+     groupMax = max(abs(e0),abs(e1),...,abs(e31))
+     $$
+
+  3. 提取组最大绝对值的整数指数groupExp，并减去FP4_E2M1的目标最大指数targetMaxExp=2，得到sharedExp。
+
+     $$
+     groupExp = floor(log2(groupMax))
      $$
 
      $$
-     sharedExp[M,N1*N2/32] = reduceMaxValue -emax
+     sharedExp[M,N1*N2/32] = groupExp - targetMaxExp
      $$
 
   4. 计算quantScale
@@ -71,11 +73,13 @@
      quantScale[M,N1*N2/32] = 2 ^ {sharedExp[M,N1*N2/32]}
      $$
 
-  5. 每groupsize共享一个quantScale，计算out
+  5. 每32个元素共享一个quantScale，计算out
 
      $$
      out = x2 / quantScale
      $$
+
+  全零组、仅含BFLOAT16次正规数的组、低于上述范围的正规数组及含Inf/NaN的组采用实现的边界处理。
 
 ## 参数说明
 
