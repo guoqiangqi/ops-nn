@@ -347,6 +347,35 @@ inline std::vector<Case> ExtendedCases()
             }
         }
     }
+    // Division normalization remains unsafe under residual cancellation, even
+    // in FP32. Cover both division aliases, Add aliases/ports and output Casts;
+    // R3 controls ensure the guard does not reject every FP32 residual chain.
+    for (int root : {2, 4, 5}) {
+        for (bool realDiv : {false, true}) {
+            for (bool addV2 : {false, true}) {
+                for (bool swap : {false, true}) {
+                    for (int outputCasts : {0, 2}) {
+                        const auto name = "residual_division_r" + std::to_string(root) + "d" + std::to_string(realDiv) +
+                                          "a" + std::to_string(addV2) + "s" + std::to_string(swap) + "c" +
+                                          std::to_string(outputCasts);
+                        add(
+                            name,
+                            [&](Case& c) {
+                                c.square = 2;
+                                c.root = root;
+                                c.casts = 1;
+                                c.realDiv = realDiv;
+                                c.residual = true;
+                                c.residualAddV2 = addV2;
+                                c.residualSwap = swap;
+                                c.outputCasts = outputCasts;
+                            },
+                            root == 2);
+                    }
+                }
+            }
+        }
+    }
     add("residual_multi_axis", [](Case& c) {
         c.residual = true;
         c.dims = {2, 4, 16};

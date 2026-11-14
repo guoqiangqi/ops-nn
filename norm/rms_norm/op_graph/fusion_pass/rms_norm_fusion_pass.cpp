@@ -469,6 +469,12 @@ bool OutputConsumers(const Match& match)
                 return false;
             }
             if (type == "Add" || type == "AddV2") {
+                // R5/R6 division can differ from the replacement by an FP32 ulp.
+                // A full-shape residual may cancel the original result to zero
+                // and amplify that difference beyond the precision contract.
+                if (match.normalizeDivide) {
+                    return false;
+                }
                 // Preserve the existing low-Cast residual guard until a dedicated
                 // cancellation regression covers the remaining rstd differences.
                 // Keeping the Cast alone is not a proof for arbitrary residuals.
