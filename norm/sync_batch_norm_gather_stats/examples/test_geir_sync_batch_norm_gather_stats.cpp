@@ -68,11 +68,6 @@ using std::vector;
     TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
     SyncBatchNormGatherStats_1.update_output_desc_##outputName(outputName##outputIndex##_desc_);
 
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
-
 string GetTime()
 {
     time_t timep;
@@ -114,103 +109,52 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
-static uint16_t FloatToHalfBits(float f)
-{
-    uint32_t x = 0;
-    (void)memcpy(&x, &f, sizeof(x));
-    uint32_t sign = (x >> 16) & 0x8000U;
-    int32_t exp = static_cast<int32_t>((x >> 23) & 0xFFU) - 127 + 15;
-    uint32_t mant = x & 0x7FFFFFU;
-    if (((x >> 23) & 0xFFU) == 0xFFU) {
-        return static_cast<uint16_t>(sign | 0x7C00U | (mant != 0U ? 0x0200U : 0U));
-    }
-    if (exp <= 0) {
-        return static_cast<uint16_t>(sign);
-    }
-    if (exp >= 0x1F) {
-        return static_cast<uint16_t>(sign | 0x7C00U);
-    }
-    uint32_t m = mant >> 13;
-    uint32_t rem = mant & 0x1FFFU;
-    if (rem > 0x1000U || (rem == 0x1000U && (m & 1U) != 0U)) {
-        ++m;
-        if (m == 0x400U) {
-            m = 0U;
-            ++exp;
-            if (exp >= 0x1F) {
-                return static_cast<uint16_t>(sign | 0x7C00U);
-            }
-        }
-    }
-    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exp) << 10) | m);
-}
-
-static uint16_t FloatToBf16Bits(float f)
-{
-    uint32_t x = 0;
-    (void)memcpy(&x, &f, sizeof(x));
-    uint32_t rounded = x + 0x7FFFU + ((x >> 16) & 1U);
-    return static_cast<uint16_t>(rounded >> 16);
-}
-
 int32_t GenOnesDataByDtype(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
                            DataType data_type, int value)
 {
-    input_tensor_desc.SetRealDimCnt(shapes.size());
-    size_t size = 1;
-    for (uint32_t i = 0; i < shapes.size(); i++) {
-        size *= shapes[i];
-    }
-    uint32_t data_len = size * GetDataTypeSize(data_type);
-    // 按字节数分配并按目标 dtype 的元素宽度写入：sample_count 声明为 DT_INT32，
-    // 若按 float 写 2 会得到 0x40000000（按 int32 读为 1073741824）
-    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
-    if (pData == nullptr) {
-        return FAILED;
-    }
-    for (uint32_t i = 0; i < size; ++i) {
-        switch (GetDataTypeSize(data_type)) {
-            case 1:
-                pData[i] = static_cast<uint8_t>(value);
-                break;
-            case 2:
-                if (data_type == DT_FLOAT16) {
-                    reinterpret_cast<uint16_t*>(pData)[i] = FloatToHalfBits(static_cast<float>(value));
-                } else if (data_type == DT_BF16) {
-                    reinterpret_cast<uint16_t*>(pData)[i] = FloatToBf16Bits(static_cast<float>(value));
-                } else {
-                    reinterpret_cast<int16_t*>(pData)[i] = static_cast<int16_t>(value);
-                }
-                break;
-            case 4:
-                if (data_type == DT_FLOAT) {
-                    reinterpret_cast<float*>(pData)[i] = static_cast<float>(value);
-                } else {
-                    reinterpret_cast<int32_t*>(pData)[i] = value;
-                }
-                break;
-            case 8:
-                reinterpret_cast<int64_t*>(pData)[i] = value;
-                break;
-            default:
-                delete[] pData;
-                return FAILED;
+    {
+        input_tensor_desc.SetRealDimCnt(shapes.size());
+        size_t size = 1;
+        for (uint32_t i = 0; i < shapes.size(); i++) {
+            {
+                size *= shapes[i];
+            }
         }
+        uint32_t data_len = size * GetDataTypeSize(data_type);
+        uint8_t* pData = new (std::nothrow) uint8_t[data_len];
+        if (pData == nullptr) {
+            {
+                return FAILED;
+            }
+        }
+        for (size_t i = 0; i < size; ++i) {
+            {
+                if (data_type == DT_FLOAT) {
+                    {
+                        reinterpret_cast<float*>(pData)[i] = static_cast<float>(value);
+                    }
+                } else {
+                    {
+                        reinterpret_cast<int32_t*>(pData)[i] = value;
+                    }
+                }
+            }
+        }
+        input_tensor = Tensor(input_tensor_desc, pData, data_len);
+        return SUCCESS;
     }
-    input_tensor = Tensor(input_tensor_desc, pData, data_len);
-    return SUCCESS;
 }
 
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
     FILE* fp = fopen(bin_file.c_str(), "w");
     if (fp == nullptr) {
-        LOG_PRINT("open dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
+        printf("open dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
         return FAILED;
     }
     size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
     if (written != data_size) {
-        LOG_PRINT("write dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
+        printf("write dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
         fclose(fp);
         return FAILED;
     }
@@ -266,6 +210,7 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
+    std::cout << argv[1] << std::endl;
     DataType inDtype = DT_FLOAT;
 
     std::cout << inDtype << std::endl;
@@ -329,7 +274,7 @@ int main(int argc, char* argv[])
         std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i) != SUCCESS) {
-            LOG_PRINT("write dump file failed: %s\n", input_file.c_str());
+            printf("write dump file failed: %s\n", input_file.c_str());
         }
     }
 
@@ -342,11 +287,11 @@ int main(int argc, char* argv[])
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i) != SUCCESS) {
-            LOG_PRINT("write dump file failed: %s\n", output_file.c_str());
+            printf("write dump file failed: %s\n", output_file.c_str());
         }
         float* resultData = (float*)output_data_i;
         for (int64_t j = 0; j < output_shape; j++) {
-            LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
+            printf("result[%ld] is: %f\n", j, resultData[j]);
         }
     }
 
