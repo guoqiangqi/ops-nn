@@ -117,3 +117,36 @@ TEST_F(BatchNormInfershapeTest, batch_norm_inferdtype_test_0)
     EXPECT_EQ(context->GetInputDataType(0), dfp16);
     EXPECT_EQ(context->GetInputDataType(1), dfp32);
 }
+
+// 空输入(C=0)时 rs3 应为空张量 {0}，恢复 GE 剪枝兜底
+TEST_F(BatchNormInfershapeTest, batch_norm_infershape_empty_input_rs3_zero)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = Ascend950;
+    optiCompilationInfo.soc_version = Ascend950;
+    fe::PlatformInfoManager::Instance().platform_info_map_[Ascend950] = platformInfo;
+
+    auto holder = gert::InferShapeFaker()
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND, {2, 0, 2, 2})
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND, {0})
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND, {0})
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND, {0})
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND, {0})
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output0 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    auto output1 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+    auto output5 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(5);
+    ASSERT_EQ(Ops::Base::ToString(*output0), "[2, 0, 2, 2]");
+    ASSERT_EQ(Ops::Base::ToString(*output1), "[0]");
+    ASSERT_EQ(Ops::Base::ToString(*output5), "[0]"); // empty input: rs3 = {0}
+}
