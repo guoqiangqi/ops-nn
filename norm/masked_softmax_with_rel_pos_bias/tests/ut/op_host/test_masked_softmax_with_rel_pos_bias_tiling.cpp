@@ -38,8 +38,8 @@ using namespace ge;
 using namespace ut_util;
 using namespace optiling;
 
-void testTiling(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape, gert::StorageShape& bias_shape,
-                gert::StorageShape& y_shape, float scaleValue, bool hasAtten, uint32_t key)
+void testTilingImpl(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape, gert::StorageShape& bias_shape,
+                    gert::StorageShape& y_shape, float scaleValue, bool hasAtten, const uint32_t* keys)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -127,8 +127,24 @@ void testTiling(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shap
 
         ASSERT_EQ(Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(tiling_context), ge::GRAPH_SUCCESS);
         auto tiling_key = tiling_context->GetTilingKey();
-        ASSERT_EQ(tiling_key, key + 10 * i);
+        ASSERT_EQ(tiling_key, keys[i]);
     }
+}
+
+void testTiling(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape, gert::StorageShape& bias_shape,
+                gert::StorageShape& y_shape, float scaleValue, bool hasAtten, uint32_t key)
+{
+    const uint32_t keys[3] = {key, key + 10, key + 20};
+    testTilingImpl(x_shape, atten_mask_shape, bias_shape, y_shape, scaleValue, hasAtten, keys);
+}
+
+// 同一 shape 下不同 dtype 可能落到不同模板（UB 预算差异），按 dtype 给出期望 key。
+void testTilingPerDtype(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape,
+                        gert::StorageShape& bias_shape, gert::StorageShape& y_shape, float scaleValue, bool hasAtten,
+                        const std::vector<uint32_t>& keys)
+{
+    ASSERT_EQ(keys.size(), 3U);
+    testTilingImpl(x_shape, atten_mask_shape, bias_shape, y_shape, scaleValue, hasAtten, keys.data());
 }
 
 void testTilingFailed(gert::StorageShape& x_shape, gert::StorageShape& atten_mask_shape, gert::StorageShape& bias_shape,
@@ -323,10 +339,12 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_52)
     gert::StorageShape atten_mask_shape = {{W, S1, S2}, {W, S1, S2}};
     gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
     gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
-    testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, 5001);
-    testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, 5002);
-    testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, false, 5003);
-    testTiling(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, false, 5004);
+    // 该 fixture 下四种属性组合均由 B 模板承载，fp32/fp16/bf16 的 tiling key
+    // 分别落在 500x/501x/502x（顺序 fp32/fp16/bf16）。
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, true, {5001, 5011, 5021});
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, true, {5002, 5012, 5022});
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 2.0, false, {5003, 5013, 5023});
+    testTilingPerDtype(x_shape, atten_mask_shape, bias_shape, y_shape, 1.0, false, {5004, 5014, 5024});
 }
 
 TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_53)
@@ -675,6 +693,46 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_ShapeCheckFailed)
     testTilingShapeCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape);
     atten_mask_shape = {{3, 4, N, S1, S2}, {3, 4, N, S1, S2}};
     testTilingShapeCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape);
+}
+
+TEST_F(MaskedSoftmaxWithRelPosBiasTiling, dims_exceed_uint32_ShapeCheckFailed)
+{
+    int64_t B = 1;
+    int64_t W = 1;
+    int64_t N = 1;
+    int64_t S1 = 1;
+    int64_t S2 = 8;
+    gert::StorageShape x_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    // S2 = 2^32 + 8：维度必须按 int64 校验并拒绝，不能被截断成 8 后放行
+    int64_t maskS2 = 4294967304LL;
+    gert::StorageShape atten_mask_shape = {{B, W, N, S1, maskS2}, {B, W, N, S1, maskS2}};
+    gert::StorageShape bias_shape = {{N, S1, S2}, {N, S1, S2}};
+    gert::StorageShape y_shape = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    testTilingShapeCheckFailed(x_shape, atten_mask_shape, bias_shape, y_shape);
+
+    // x 自身维度超出 uint32 同样拒绝
+    int64_t xs2 = 4294967304LL;
+    gert::StorageShape big_x = {{B, W, N, S1, xs2}, {B, W, N, S1, xs2}};
+    gert::StorageShape big_y = {{B, W, N, S1, xs2}, {B, W, N, S1, xs2}};
+    gert::StorageShape normal_mask = {{B, W, N, S1, xs2}, {B, W, N, S1, xs2}};
+    gert::StorageShape big_bias = {{N, S1, xs2}, {N, S1, xs2}};
+    testTilingShapeCheckFailed(big_x, normal_mask, big_bias, big_y);
+
+    // 负维（动态 shape/rank）在 tiling 入口直接拒绝
+    gert::StorageShape neg_x = {{-1, W, N, S1, S2}, {-1, W, N, S1, S2}};
+    gert::StorageShape neg_y = {{-1, W, N, S1, S2}, {-1, W, N, S1, S2}};
+    testTilingShapeCheckFailed(neg_x, atten_mask_shape, bias_shape, neg_y);
+
+    gert::StorageShape neg_mask_shape = {{B, W, N, S1, -1}, {B, W, N, S1, -1}};
+    testTilingShapeCheckFailed(x_shape, neg_mask_shape, bias_shape, y_shape);
+
+    // bias 单独超界/负维（x、mask 合法，确保命中 bias 校验）
+    gert::StorageShape ok_mask = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    gert::StorageShape big_bias_only = {{N, S1, xs2}, {N, S1, xs2}};
+    testTilingShapeCheckFailed(x_shape, ok_mask, big_bias_only, y_shape);
+
+    gert::StorageShape neg_bias = {{N, S1, -1}, {N, S1, -1}};
+    testTilingShapeCheckFailed(x_shape, ok_mask, neg_bias, y_shape);
 }
 
 TEST_F(MaskedSoftmaxWithRelPosBiasTiling, input_output_ShapeCheckFailed)
