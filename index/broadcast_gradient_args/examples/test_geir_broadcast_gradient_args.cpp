@@ -52,7 +52,10 @@ using std::vector;
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape, inputValues)                             \
     do {                                                                                                     \
         vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                       \
-        auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);             \
+        static_assert((intputIndex) >= 1, "input index starts from 1");                                      \
+        std::string placeholder##intputIndex##Name = "placeholder" + std::to_string(intputIndex);            \
+        auto placeholder##intputIndex = op::Data(placeholder##intputIndex##Name.c_str())                     \
+                                            .set_attr_index(intputIndex - 1);                                \
         TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), \
                                                                 FORMAT_ND, intputDtype);                     \
         placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                    \
@@ -250,8 +253,6 @@ int main(int argc, char* argv[])
 
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
-
-    std::cout << argv[1] << std::endl;
 
     DataType inDtype = DT_INT32;
 
