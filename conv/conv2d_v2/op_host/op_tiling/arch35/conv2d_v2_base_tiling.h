@@ -107,7 +107,8 @@ private:
     optiling::conv_ops_tiling::FixpipeInfo fixpipeInfo_;
     Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling Conv2DMNFullLoadKPartialTiling_;
 
-    ConvTilingParseInfo* opInfo_ = nullptr;
+    ConvTilingParseInfo opInfoStorage_;
+    ConvTilingParseInfo* opInfo_ = &opInfoStorage_;
     ConvAscendcShapesInfo shapeInfo_;
     ConvAscendcAttrInfo attrInfo_;
     ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo_;
@@ -202,6 +203,7 @@ private:
     uint64_t GetGroupTypeVal();
     uint64_t GetSmallKernelVal();
     bool IsSmallKernelBlocked();
+    void ClampMSplitHoL1();
 
     ge::graphStatus GetConv2DAxisPosInfo();
     bool GetPosByFormat(const ge::Format format, const std::string& pos, const std::string& inputStr,
@@ -220,8 +222,8 @@ private:
     ge::graphStatus CheckNullPtr();
     ge::graphStatus CheckOptionalInputLeagal();
     ge::graphStatus CheckExtendScaleLegal();
-    ge::graphStatus CheckExtendReluWeightLegal();
-    ge::graphStatus CheckExtendClipValueLegal();
+    ge::graphStatus CheckExtendReluWeightLegal() const;
+    ge::graphStatus CheckExtendClipValueLegal() const;
     ge::graphStatus CheckExtendConv2dReluWeightAndClipValue(const uint32_t outputIdx, uint8_t& reluMode);
     ge::graphStatus CheckAttrsLeagal();
     ge::graphStatus CheckExtendReluLegal();
@@ -238,7 +240,7 @@ private:
     gert::Shape GetWeightShape(const gert::StorageShape* weightShapePtr) const;
     void SetUnionDataXt(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling);
     void PrintInputArgs(shared_ptr<tuningtiling::Conv2DV2InputArgs> conv2DInput);
-    void SetArch5162BufferSize();
+    void SetArch5162BufferSize() const;
     uint64_t GetConvToL1Mode() const;
 };
 } // namespace conv_ops_tiling

@@ -87,6 +87,7 @@ public:
             .ExtendCfgInfo("opFile.value", "scatter_nd_update_apt");
         this->AICore().AddConfig("ascend950", aicore_config);
         this->AICore().AddConfig("ascend350", aicore_config);
+        this->AICore().AddConfig("ascend5162", aicore_config);
 
         OpAICoreConfig aicoreConfigArch35Hif4;
         aicoreConfigArch35Hif4.Input("var")
@@ -163,6 +164,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "scatter_nd_update_apt");
         this->AICore().AddConfig("ascend960dt", aicoreConfigArch35Hif4);
+        this->AICore().AddConfig("ascend960pr", aicoreConfigArch35Hif4);
 
         OpAICoreConfig aicoreConfigArch22;
         aicoreConfigArch22.Input("var")
