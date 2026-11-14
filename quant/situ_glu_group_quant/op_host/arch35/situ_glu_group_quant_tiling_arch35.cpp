@@ -36,14 +36,13 @@ namespace optiling {
 // ==================== Constants ====================
 constexpr int64_t INDEX_ATTR_BETA = 0;
 constexpr int64_t INDEX_ATTR_LINEAR_BETA = 1;
-constexpr int64_t INDEX_ATTR_HIGH_PRECISION = 2;
-constexpr int64_t INDEX_ATTR_ACTIVATE_LEFT = 3;
-constexpr int64_t INDEX_ATTR_AXIS = 4;
-constexpr int64_t INDEX_ATTR_QUANT_MODE = 5;
-constexpr int64_t INDEX_ATTR_DST_TYPE = 6;
-constexpr int64_t INDEX_ATTR_DST_TYPE_MAX = 7;
-constexpr int64_t INDEX_ATTR_ROUND_MODE = 8;
-constexpr int64_t INDEX_ATTR_GROUP_LIST_TYPE = 9;
+constexpr int64_t INDEX_ATTR_ACTIVATE_LEFT = 2;
+constexpr int64_t INDEX_ATTR_AXIS = 3;
+constexpr int64_t INDEX_ATTR_QUANT_MODE = 4;
+constexpr int64_t INDEX_ATTR_DST_TYPE = 5;
+constexpr int64_t INDEX_ATTR_DST_TYPE_MAX = 6;
+constexpr int64_t INDEX_ATTR_ROUND_MODE = 7;
+constexpr int64_t INDEX_ATTR_GROUP_LIST_TYPE = 8;
 
 // dst_type enumeration (ACL dtype numbers, situ_mx_quant caliber)
 constexpr int64_t DTYPE_FP8_E5M2 = 35;   // DT_FLOAT8_E5M2
@@ -181,9 +180,6 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::ParseAttrs()
                     context_->GetNodeName(), "linear_beta", std::to_string(attrParam_.linearBeta),
                     ("linear_beta must be greater than 0, but got " + std::to_string(attrParam_.linearBeta) + ".")),
                 return ge::GRAPH_FAILED);
-
-    auto* attrHighPrecision = attrs->GetAttrPointer<bool>(INDEX_ATTR_HIGH_PRECISION);
-    attrParam_.highPrecision = (attrHighPrecision != nullptr) ? *attrHighPrecision : false;
 
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(INDEX_ATTR_ACTIVATE_LEFT);
     attrParam_.activateLeft = (attrActivateLeft != nullptr) ? *attrActivateLeft : false;
@@ -407,9 +403,9 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::CalculateTiling()
     }
     OP_LOGI(context_->GetNodeName(),
             "Tiling: totalRows=%ld, EPR=%ld, chunk=%ld, scaleColNum=%ld, groupIndexCount=%ld, "
-            "blockDim=%ld, highPrecision=%d, fullRowsMode=%d",
+            "blockDim=%ld, fullRowsMode=%d",
             inputInfo_.totalRows, epr_, chunkElements_, scaleColNum_, groupIndexCount_, blockDim_,
-            static_cast<int>(attrParam_.highPrecision), static_cast<int>(fullRowsMode_));
+            static_cast<int>(fullRowsMode_));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -443,7 +439,6 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::FillTilingData()
     tilingData_->chunkElements = chunkElements_;
     tilingData_->beta = attrParam_.beta;
     tilingData_->linearBeta = attrParam_.linearBeta;
-    tilingData_->highPrecision = attrParam_.highPrecision ? 1 : 0;
     tilingData_->blockSize = static_cast<int32_t>(QUANT_BLOCK_SIZE);
     tilingData_->scaleColNum = scaleColNum_;
     tilingData_->activateLeft = attrParam_.activateLeft ? 1 : 0;
@@ -458,30 +453,27 @@ void SituGluGroupQuantRegbaseTiling::SetTilingKeyAndCore()
     // compile-time selected; the kernel bodies are runtime-branch-free.
     const uint64_t groupIndexMode = (fullRowsMode_ == 0) ? TPL_HAS_GROUP_INDEX : TPL_NO_GROUP_INDEX;
     const uint64_t weightMode = (hasWeight_ != 0) ? TPL_HAS_WEIGHT : TPL_NO_WEIGHT;
-    const uint64_t highPrecisionMode = (attrParam_.highPrecision) ? TPL_HIGH_PRECISION : TPL_HIGH_PERFORMANCE;
     const uint64_t activateLeftMode = (attrParam_.activateLeft) ? TPL_ACTIVATE_LEFT : TPL_ACTIVATE_NOT_LEFT;
     const uint64_t groupListTypeMode = (attrParam_.groupListType == 1) ? TPL_GROUP_LIST_COUNT : TPL_GROUP_LIST_CUMSUM;
-    const int64_t tilingKey = GET_TPL_TILING_KEY(groupIndexMode, weightMode, highPrecisionMode, activateLeftMode,
-                                                 groupListTypeMode);
+    const int64_t tilingKey = GET_TPL_TILING_KEY(groupIndexMode, weightMode, activateLeftMode, groupListTypeMode);
     OP_LOGI(context_->GetNodeName(),
-            "groupIndexMode=%lu, weightMode=%lu, highPrecisionMode=%lu, activateLeftMode=%lu, groupListTypeMode=%lu, "
+            "groupIndexMode=%lu, weightMode=%lu, activateLeftMode=%lu, groupListTypeMode=%lu, "
             "tilingKey=%ld",
-            groupIndexMode, weightMode, highPrecisionMode, activateLeftMode, groupListTypeMode, tilingKey);
+            groupIndexMode, weightMode, activateLeftMode, groupListTypeMode, tilingKey);
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(blockDim_);
 }
 
 void SituGluGroupQuantRegbaseTiling::PrintTilingData() const
 {
-    OP_LOGI(
-        context_->GetNodeName(),
-        "TilingData: totalElements=%ld, outputElementsPerRow=%ld, groupIndexCount=%ld, chunkElements=%ld, "
-        "beta=%f, linearBeta=%f, highPrecision=%d, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d, activateLeft=%d, "
-        "hasWeight=%d",
-        tilingData_->totalElements, tilingData_->outputElementsPerRow, tilingData_->groupIndexCount,
-        tilingData_->chunkElements, tilingData_->beta, tilingData_->linearBeta, tilingData_->highPrecision,
-        tilingData_->blockSize, tilingData_->scaleColNum, static_cast<int>(tilingData_->fullRowsMode),
-        static_cast<int>(tilingData_->activateLeft), static_cast<int>(tilingData_->hasWeight));
+    OP_LOGI(context_->GetNodeName(),
+            "TilingData: totalElements=%ld, outputElementsPerRow=%ld, groupIndexCount=%ld, chunkElements=%ld, "
+            "beta=%f, linearBeta=%f, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d, activateLeft=%d, "
+            "hasWeight=%d",
+            tilingData_->totalElements, tilingData_->outputElementsPerRow, tilingData_->groupIndexCount,
+            tilingData_->chunkElements, tilingData_->beta, tilingData_->linearBeta, tilingData_->blockSize,
+            tilingData_->scaleColNum, static_cast<int>(tilingData_->fullRowsMode),
+            static_cast<int>(tilingData_->activateLeft), static_cast<int>(tilingData_->hasWeight));
 }
 
 // ==================== Entry Functions ====================

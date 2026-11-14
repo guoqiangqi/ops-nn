@@ -47,9 +47,6 @@ extern "C" {
  * @param [in] activateLeft: host侧的bool类型，gate/up方向选择：
  * true时gate取x前半部分、up取后半部分（recipes原始方向）；
  * false（默认）时gate取x后半部分、up取前半部分（situ normal默认方向）。
- * @param [in] highPrecision: host侧的bool类型，激活round-trip高精度开关：
- * false时激活两支路先舍入到输入dtype再相乘（与小算子激活结果一致）；
- * true时保留fp32中间结果。默认false。
  * @param [in] axis: host侧的int64_t类型，量化轴。当前仅支持-1（尾轴），默认-1。
  * @param [in] quantMode: host侧的int64_t类型，量化模式。当前仅支持0（MX量化），默认0。
  * @param [in] dstType: host侧的int64_t类型，目标量化数据类型：
@@ -71,11 +68,13 @@ extern "C" {
  *
  * @see aclnnSituGluGroupQuant
  */
-ACLNN_API aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* weight, const aclTensor* groupIndex, double beta, double linearBeta,
-    bool highPrecision, bool activateLeft, int64_t axis, int64_t quantMode, int64_t dstType, double dstTypeMax,
-    const char* roundMode, int64_t groupListType, const aclTensor* yOut, const aclTensor* yScaleOut,
-    uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* weight,
+                                                             const aclTensor* groupIndex, double beta,
+                                                             double linearBeta, bool activateLeft, int64_t axis,
+                                                             int64_t quantMode, int64_t dstType, double dstTypeMax,
+                                                             const char* roundMode, int64_t groupListType,
+                                                             const aclTensor* yOut, const aclTensor* yScaleOut,
+                                                             uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnSituGluGroupQuant的第二段接口，执行器下发。

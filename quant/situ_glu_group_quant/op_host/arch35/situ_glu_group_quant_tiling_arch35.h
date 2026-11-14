@@ -60,7 +60,6 @@ struct SituGluGroupQuantOutputInfo {
 struct SituGluGroupQuantAttrParam {
     float beta{1.0f};
     float linearBeta{1.0f};
-    bool highPrecision{false};
     bool activateLeft{false}; // false -> gate second half (situ normal), true -> gate first half (recipes)
     // Extension attrs (situ_mx_quant caliber): validated-only for now — each
     // supports exactly one value, none reaches the kernel.

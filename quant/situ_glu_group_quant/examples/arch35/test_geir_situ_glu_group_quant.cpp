@@ -144,8 +144,8 @@ uint8_t FloatToFp8E4M3(float val)
 
 // ==================== CPU reference (recipes SituGluGroupQuant semantics) ====================
 void CpuSituGluGroupQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows, int64_t colNum, float beta,
-                          float linearBeta, bool highPrecision, const std::vector<int64_t>& groupIndex,
-                          std::vector<uint8_t>& yFp8, std::vector<uint8_t>& y_scaleE8M0)
+                          float linearBeta, const std::vector<int64_t>& groupIndex, std::vector<uint8_t>& yFp8,
+                          std::vector<uint8_t>& y_scaleE8M0)
 {
     const int64_t epr = colNum / 2;
     const int64_t blockSize = 32;
@@ -175,10 +175,8 @@ void CpuSituGluGroupQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows,
             float up = Bf16ToFloat(xBf16[r * colNum + c + epr]);
             float gateBranch = SituBranch(gate);
             float upBranch = UpBranch(up);
-            if (!highPrecision) {
-                gateBranch = Bf16ToFloat(FloatToBf16(gateBranch));
-                upBranch = Bf16ToFloat(FloatToBf16(upBranch));
-            }
+            gateBranch = Bf16ToFloat(FloatToBf16(gateBranch));
+            upBranch = Bf16ToFloat(FloatToBf16(upBranch));
             act[c] = Bf16ToFloat(FloatToBf16(gateBranch * upBranch));
         }
         for (int64_t g = 0; g < groupCount; g++) {
@@ -222,8 +220,7 @@ void CpuSituGluGroupQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows,
 // Builds Data(x) + Data(group_index) -> SituGluGroupQuant -> {y, y_scale},
 // runs it and compares against the CPU reference within validRows.
 int RunGraphCase(ge::Session* session, uint32_t graphId, int64_t totalRows, int64_t epr,
-                 const std::vector<int64_t>& groupIndex, float beta, float linearBeta, bool highPrecision,
-                 const char* desc)
+                 const std::vector<int64_t>& groupIndex, float beta, float linearBeta, const char* desc)
 {
     LOG_PRINT("\n--- %s ---\n", desc);
     const int64_t colNum = epr * 2;
@@ -267,7 +264,6 @@ int RunGraphCase(ge::Session* session, uint32_t graphId, int64_t totalRows, int6
     opNode.set_input_group_index(dataTokens);
     opNode.set_attr_beta(beta);
     opNode.set_attr_linear_beta(linearBeta);
-    opNode.set_attr_high_precision(highPrecision);
     opNode.set_attr_activate_left(true); // keep recipes direction in the geir example
     // group_list_type defaults to 0 (cumsum, reserved) and would be rejected by
     // the host tiling; the example runs the supported count mode explicitly.
@@ -298,7 +294,7 @@ int RunGraphCase(ge::Session* session, uint32_t graphId, int64_t totalRows, int6
     // CPU reference
     std::vector<uint8_t> yRef(totalRows * epr, 0);
     std::vector<uint8_t> scaleRef(totalRows * scaleColNum, 0);
-    CpuSituGluGroupQuant(xHost, totalRows, colNum, beta, linearBeta, highPrecision, groupIndex, yRef, scaleRef);
+    CpuSituGluGroupQuant(xHost, totalRows, colNum, beta, linearBeta, groupIndex, yRef, scaleRef);
 
     int64_t validRows = 0;
     for (auto t : groupIndex) {

@@ -95,18 +95,22 @@ _load_recipes_op()
 RECIPES_OP = torch.ops.custom.grouped_situ_mx_quant.default
 
 
-def run_pair(x_npu, tokens_npu, beta, alpha, hp, activate_left=True):
+def run_pair(x_npu, tokens_npu, beta, alpha, activate_left=True):
     """Both operators on the same tensors; returns (ours, recipes) outputs."""
     ours = OUR_OP(
         x_npu,
         group_index=tokens_npu,
         beta=beta,
         linear_beta=alpha,
-        high_precision=hp,
         activate_left=activate_left,
         group_list_type=1,
     )
-    recipes = RECIPES_OP(x_npu, tokens_npu, beta=beta, alpha=alpha, high_precision=hp)
+    recipes = RECIPES_OP(
+        x_npu,
+        tokens_npu,
+        beta=beta,
+        alpha=alpha,
+    )
     torch.npu.synchronize()
     return ours, recipes
 
@@ -123,7 +127,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=1.0,
         alpha=2.0,
-        hp=False,
         tokens=[4, 4],
     ),
     dict(
@@ -133,7 +136,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=1.0,
         alpha=2.0,
-        hp=True,
         tokens=[8],
     ),
     dict(
@@ -143,7 +145,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=4.0,
         alpha=25.0,
-        hp=False,
         tokens=[16],
     ),
     dict(
@@ -153,7 +154,6 @@ CASES = [
         dtype=torch.float16,
         beta=1.0,
         alpha=2.0,
-        hp=False,
         tokens=[8, 8],
     ),
     dict(
@@ -163,7 +163,6 @@ CASES = [
         dtype=torch.float16,
         beta=1.0,
         alpha=2.0,
-        hp=True,
         tokens=[16],
     ),
     dict(
@@ -173,7 +172,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=1.0,
         alpha=2.0,
-        hp=False,
         tokens=[4],
     ),
     dict(
@@ -183,7 +181,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=0.5,
         alpha=1.5,
-        hp=False,
         tokens=[2, 0, 3],
     ),
     dict(
@@ -193,7 +190,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=1.0,
         alpha=2.0,
-        hp=False,
         tokens=[20],
     ),
     dict(
@@ -203,7 +199,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=1.0,
         alpha=2.0,
-        hp=False,
         tokens=[5, 0, 5, 6],
     ),
     dict(
@@ -213,7 +208,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=1.0,
         alpha=0.8,
-        hp=True,
         tokens=[2, 2, 4],
         rank3=True,
     ),
@@ -224,7 +218,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=1.0,
         alpha=2.0,
-        hp=False,
         tokens=[1],
     ),
     dict(
@@ -234,7 +227,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=2.0,
         alpha=3.0,
-        hp=False,
         tokens=[10, 20, 30, 4],
     ),
 ]

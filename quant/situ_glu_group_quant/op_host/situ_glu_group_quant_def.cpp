@@ -66,7 +66,6 @@ public:
 
         this->Attr("beta").AttrType(OPTIONAL).Float(1.0f);
         this->Attr("linear_beta").AttrType(OPTIONAL).Float(1.0f);
-        this->Attr("high_precision").AttrType(OPTIONAL).Bool(false);
         // activate_left (owner decision, mirrors situ_mx_quant normal path):
         //   true  -> gate = first half, up = second half (recipes original caliber)
         //   false -> gate = second half, up = first half (situ normal default, new)

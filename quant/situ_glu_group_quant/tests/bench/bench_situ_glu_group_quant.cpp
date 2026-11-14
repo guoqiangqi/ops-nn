@@ -47,7 +47,6 @@ struct CaseMeta {
     std::vector<int64_t> tokens;
     double beta = 1.0;
     double linearBeta = 1.0;
-    bool highPrecision = false;
     bool activateLeft = false; // default false = gate second half (situ normal)
     std::string weightFile;    // empty = no weight; else path to fp32 weight .bin (N elements)
     std::string note;
@@ -87,10 +86,6 @@ bool ParseMeta(const std::string& path, CaseMeta& meta)
             ss >> meta.beta;
         } else if (key == "linear_beta") {
             ss >> meta.linearBeta;
-        } else if (key == "hp") {
-            int v = 0;
-            ss >> v;
-            meta.highPrecision = (v != 0);
         } else if (key == "activate_left") {
             int v = 0;
             ss >> v;
@@ -226,8 +221,8 @@ int RunCase(const std::string& caseDir, const std::string& outDir, aclrtStream s
         int64_t wNum = (int64_t)(wBytes / sizeof(float));
         wTensor = MakeAclTensor({wNum}, ACL_FLOAT, wDev);
     }
-    ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, wTensor, tokens, meta.beta, meta.linearBeta, meta.highPrecision,
-                                                 meta.activateLeft, -1, 0, 36, 0.0, "rint", 1, y, mx, &wsSize, &exec);
+    ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, wTensor, tokens, meta.beta, meta.linearBeta, meta.activateLeft, -1,
+                                                 0, 36, 0.0, "rint", 1, y, mx, &wsSize, &exec);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("  -> FAIL stage1 ret=%d\n", static_cast<int>(ret));
         return 1;

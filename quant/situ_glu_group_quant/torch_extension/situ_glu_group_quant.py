@@ -50,7 +50,6 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
             "*, "
             "float beta=1.0, "
             "float linear_beta=1.0, "
-            "bool high_precision=False, "
             "bool activate_left=False, "
             "int axis=-1, "
             "int quant_mode=0, "
@@ -70,7 +69,6 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
             *,
             beta: float = 1.0,
             linear_beta: float = 1.0,
-            high_precision: bool = False,
             activate_left: bool = False,
             axis: int = -1,
             quant_mode: int = 0,
@@ -161,7 +159,6 @@ def situ_glu_group_quant(
     *,
     beta: float = 1.0,
     linear_beta: float = 1.0,
-    high_precision: bool = False,
     activate_left: bool = False,
     axis: int = -1,
     quant_mode: int = 0,
@@ -192,9 +189,6 @@ def situ_glu_group_quant(
         beta (float, optional): SiTU 激活 gate 支路的 beta 参数，必须大于0。默认1.0。
         linear_beta (float, optional): SiTU 激活 up 支路参数（up = linear_beta*tanh(up/linear_beta)），
             必须大于0。默认1.0。
-        high_precision (bool, optional): 激活 round-trip 高精度开关：
-            False 时激活两支路先舍入到输入 dtype 再相乘（与
-            npu_situ_and_mul_sparse 一致）；True 时保留 fp32 中间结果。默认False。
         activate_left (bool, optional): gate/up 方向选择，默认 False
             （gate 取后半，situ normal 方向）。
         axis (int, optional): 量化轴，当前仅支持 -1（尾轴）。默认 -1。
@@ -219,7 +213,6 @@ def situ_glu_group_quant(
         group_index,
         beta,
         linear_beta,
-        high_precision,
         activate_left,
         axis,
         quant_mode,

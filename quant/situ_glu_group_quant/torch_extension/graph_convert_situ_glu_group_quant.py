@@ -38,7 +38,6 @@ if _TORCHAIR_AVAILABLE:
         *,
         beta: float = 1.0,
         linear_beta: float = 1.0,
-        high_precision: bool = False,
         activate_left: bool = False,
         axis: int = -1,
         quant_mode: int = 0,
@@ -59,7 +58,6 @@ if _TORCHAIR_AVAILABLE:
             .OUTPUT(y_scale, TensorType({DT_FLOAT8_E8M0}))
             .ATTR(beta, Float, 1.0f)
             .ATTR(linear_beta, Float, 1.0f)
-            .ATTR(high_precision, Bool, false)
             .ATTR(activate_left, Bool, false)
             .ATTR(axis, Int, -1)
             .ATTR(quant_mode, Int, 0)
@@ -80,7 +78,6 @@ if _TORCHAIR_AVAILABLE:
             attrs={
                 "beta": attr.Float(beta),
                 "linear_beta": attr.Float(linear_beta),
-                "high_precision": attr.Bool(high_precision),
                 "activate_left": attr.Bool(activate_left),
                 "axis": attr.Int(axis),
                 "quant_mode": attr.Int(quant_mode),
@@ -96,7 +93,6 @@ if _TORCHAIR_AVAILABLE:
             .input("group_index", "DT_INT64")
             .attr("beta", attr.Float(1.0))
             .attr("linear_beta", attr.Float(1.0))
-            .attr("high_precision", attr.Bool(False))
             .attr("activate_left", attr.Bool(False))
             .attr("axis", attr.Int(-1))
             .attr("quant_mode", attr.Int(0))
@@ -116,7 +112,6 @@ if _TORCHAIR_AVAILABLE:
         *,
         beta: float = 1.0,
         linear_beta: float = 1.0,
-        high_precision: bool = False,
         activate_left: bool = False,
         axis: int = -1,
         quant_mode: int = 0,
@@ -133,7 +128,6 @@ if _TORCHAIR_AVAILABLE:
             group_index,
             beta=beta,
             linear_beta=linear_beta,
-            high_precision=high_precision,
             activate_left=activate_left,
             axis=axis,
             quant_mode=quant_mode,

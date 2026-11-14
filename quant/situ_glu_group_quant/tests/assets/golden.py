@@ -16,7 +16,7 @@
 22 case 逐字节对拍验证）：
   1. gate = x 前半，up = x 后半（kernel 固定方向）
   2. gate 支路 beta * tanh(g/beta) * sigmoid(g)；up 支路 linear_beta * tanh(u/linear_beta)
-  3. highPrecision=False 时两支路先 round-trip 到输入 dtype 再相乘（kernel 的
+  3. 两支路先 round-trip 到输入 dtype 再相乘（kernel 的
      kRoundToInput），True 时保留 fp32 中间结果
   4. act = 输入 dtype(gate_branch * up_branch)
   5. 每 32 元素一组取 amax，按 bf16 指数字段求 e8m0 scale（OCP 口径）：
@@ -91,17 +91,15 @@ def _reference(
 
     gb = _tanh_chain(gate, beta) * (1.0 / (1.0 + torch.exp(-gate)))
     ub = _tanh_chain(up, linear_beta)
-    if not high_precision:
-        gb = gb.to(in_dtype).float()
-        ub = ub.to(in_dtype).float()
+    gb = gb.to(in_dtype).float()
+    ub = ub.to(in_dtype).float()
     act = (gb * ub).to(in_dtype)
     nan_negative = torch.signbit(gate) ^ torch.signbit(up)
     # Optional per-token FP32 weight scale (owner decision): act = T(fp32(act)*w[row]),
     # applied between activation and quantization (kernel WeightScaleVF caliber)
     if weight is not None:
         w = _to_torch(weight).float().reshape(-1)
-        actf_w = act.float().reshape(rows, epr) * w[:rows].unsqueeze(-1)
-        act = actf_w.to(in_dtype)
+        act = (actf.reshape(rows, epr) * w[:rows].unsqueeze(-1)).to(in_dtype)
         nan_negative = nan_negative ^ torch.signbit(w[:rows]).unsqueeze(-1)
     actf = act.float()
 
@@ -211,7 +209,6 @@ class AclnnSituGluGroupQuantSpec:
         groupIndex=None,
         beta=1.0,
         linear_beta=1.0,
-        highPrecision=False,
         activateLeft=False,
         axis=-1,
         quantMode=0,
@@ -247,7 +244,6 @@ class AclnnSituGluGroupQuantSpec:
             groupIndex,
             float(beta),
             float(linear_beta),
-            bool(highPrecision),
             bool(activateLeft),
             weight,
         )

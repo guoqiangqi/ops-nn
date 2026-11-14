@@ -28,8 +28,7 @@ using namespace AscendC;
 using namespace SituGluGroupQuant;
 using namespace SituGluGroupQuantOp;
 
-template <uint64_t groupIndexMode, uint64_t weightMode, uint64_t highPrecisionMode, uint64_t activateLeftMode,
-          uint64_t groupListTypeMode>
+template <uint64_t groupIndexMode, uint64_t weightMode, uint64_t activateLeftMode, uint64_t groupListTypeMode>
 __global__ __aicore__ void situ_glu_group_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y,
                                                 GM_ADDR y_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -44,10 +43,9 @@ __global__ __aicore__ void situ_glu_group_quant(GM_ADDR x, GM_ADDR weight, GM_AD
 #endif
     constexpr bool hasGroupIndex = (groupIndexMode == TPL_HAS_GROUP_INDEX);
     constexpr bool hasWeight = (weightMode == TPL_HAS_WEIGHT);
-    constexpr bool kHighPrecision = (highPrecisionMode == TPL_HIGH_PRECISION);
     constexpr bool kActivateLeft = (activateLeftMode == TPL_ACTIVATE_LEFT);
     constexpr bool kGroupListCount = (groupListTypeMode == TPL_GROUP_LIST_COUNT);
-    SituGluGroupQuantKernel<DTYPE_X, hasGroupIndex, hasWeight, kHighPrecision, kActivateLeft, kGroupListCount> op;
+    SituGluGroupQuantKernel<DTYPE_X, hasGroupIndex, hasWeight, kActivateLeft, kGroupListCount> op;
     op.Init(x, groupIndex, y, y_scale, weight, &tilingData, &pipe);
     op.Process();
 #if (__NPU_ARCH__ == 3510)

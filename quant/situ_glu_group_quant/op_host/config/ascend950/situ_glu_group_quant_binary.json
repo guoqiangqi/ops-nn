@@ -74,11 +74,6 @@
      "value": null
     },
     {
-     "name": "high_precision",
-     "dtype": "bool",
-     "value": null
-    },
-    {
      "name": "activate_left",
      "dtype": "bool",
      "value": null
@@ -185,11 +180,6 @@
     {
      "name": "linear_beta",
      "dtype": "float",
-     "value": null
-    },
-    {
-     "name": "high_precision",
-     "dtype": "bool",
      "value": null
     },
     {

@@ -37,7 +37,7 @@ protected:
 };
 
 static void InitTilingData(SituGluGroupQuantTilingData* tilingData, int64_t totalRows, int64_t epr,
-                           int64_t groupIndexCount, float beta, float linearBeta, int64_t highPrecision)
+                           int64_t groupIndexCount, float beta, float linearBeta)
 {
     tilingData->totalElements = totalRows * epr;
     tilingData->outputElementsPerRow = epr;
@@ -45,7 +45,6 @@ static void InitTilingData(SituGluGroupQuantTilingData* tilingData, int64_t tota
     tilingData->chunkElements = epr < 3072 ? epr : 3072;
     tilingData->beta = beta;
     tilingData->linearBeta = linearBeta;
-    tilingData->highPrecision = static_cast<int32_t>(highPrecision);
     tilingData->blockSize = 32;
     int64_t groupCount = (epr + 31) / 32;
     tilingData->scaleColNum = (groupCount + 1) / 2 * 2;
@@ -80,7 +79,7 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_bf16_basic)
     tokens[1] = 4;
 
     SituGluGroupQuantTilingData* tilingData = reinterpret_cast<SituGluGroupQuantTilingData*>(tiling);
-    InitTilingData(tilingData, totalRows, epr, groupIndexCount, 1.0f, 2.0f, 0);
+    InitTilingData(tilingData, totalRows, epr, groupIndexCount, 1.0f, 2.0f);
 
 #undef DTYPE_X
 #undef DTYPE_Y
@@ -89,8 +88,8 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_bf16_basic)
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
-        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_HIGH_PERFORMANCE, TPL_ACTIVATE_NOT_LEFT,
-                               TPL_GROUP_LIST_COUNT>(x, weight, groupIndex, y, y_scale, workspace, tiling);
+        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT>(
+            x, weight, groupIndex, y, y_scale, workspace, tiling);
     };
 
     uint32_t blockDim = 24;
@@ -136,7 +135,7 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_padding_rows)
     tokens[2] = 3;
 
     SituGluGroupQuantTilingData* tilingData = reinterpret_cast<SituGluGroupQuantTilingData*>(tiling);
-    InitTilingData(tilingData, totalRows, epr, groupIndexCount, 1.0f, 2.0f, 1);
+    InitTilingData(tilingData, totalRows, epr, groupIndexCount, 1.0f, 2.0f);
 
 #undef DTYPE_X
 #undef DTYPE_Y
@@ -145,8 +144,8 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_padding_rows)
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
-        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_HIGH_PRECISION, TPL_ACTIVATE_NOT_LEFT,
-                               TPL_GROUP_LIST_COUNT>(x, weight, groupIndex, y, y_scale, workspace, tiling);
+        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT>(
+            x, weight, groupIndex, y, y_scale, workspace, tiling);
     };
 
     uint32_t blockDim = 24;
@@ -190,12 +189,12 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_epr_3072)
     tokens[0] = 2;
 
     SituGluGroupQuantTilingData* tilingData = reinterpret_cast<SituGluGroupQuantTilingData*>(tiling);
-    InitTilingData(tilingData, totalRows, epr, groupIndexCount, 1.0f, 1.0f, 0);
+    InitTilingData(tilingData, totalRows, epr, groupIndexCount, 1.0f, 1.0f);
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
-        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_HIGH_PERFORMANCE, TPL_ACTIVATE_NOT_LEFT,
-                               TPL_GROUP_LIST_COUNT>(x, weight, groupIndex, y, y_scale, workspace, tiling);
+        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT>(
+            x, weight, groupIndex, y, y_scale, workspace, tiling);
     };
 
     uint32_t blockDim = 24;

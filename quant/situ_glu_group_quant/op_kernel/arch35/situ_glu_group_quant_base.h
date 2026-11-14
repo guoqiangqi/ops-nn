@@ -64,11 +64,10 @@ __aicore__ inline int64_t CeilAlignI(int64_t a, int64_t b) { return CeilDivI(a, 
 
 // ---------------------------------------------------------------------------
 // SiTU activation VF (__simd_vf__; ported verbatim from situ_and_mul_sparse).
-// 64-fp32 tile per iter. Output is T (bf16/fp16) written to `out`; when
-// kRoundToInput, the fp32->T->fp32 round-trip matches the small-op activated
-// tensor exactly. Invoked via asc_vf_call.
+// 64-fp32 tile per iter. Output is T (bf16/fp16) written to `out`.
+// Invoked via asc_vf_call.
 // ---------------------------------------------------------------------------
-template <typename T, bool kRoundToInput, bool kHasWeight>
+template <typename T, bool kHasWeight>
 __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubuf__ T* out, uint32_t elements,
                                          float neg2OverBeta, float negBeta, float neg2OverLinearBeta,
                                          float negLinearBeta, float beta, float linearBeta, float wVal)
@@ -106,11 +105,6 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
         Reg::Exp(tmpF, tmpF, preg);
         Reg::Adds(tmpF, tmpF, 1.0f, preg);
         Reg::Div(branchF, branchF, tmpF, preg);
-        if constexpr (kRoundToInput) {
-            Reg::Cast<T, float, kF32ToTCastTrait>(packedF, branchF, preg);
-            Reg::Cast<float, T, kTToF32CastTrait>(branchF, packedF, preg);
-        }
-
         // up subchain
         Reg::Muls(tmpF, upF, neg2OverLinearBeta, preg);
         Reg::Exp(tmpF, tmpF, preg);
@@ -119,19 +113,9 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
         Reg::Div(upF, upF, tmpF, preg);
         Reg::Muls(upF, upF, 2.0f, preg);
         Reg::Adds(upF, upF, negLinearBeta, preg);
-        if constexpr (kRoundToInput) {
-            Reg::Cast<T, float, kF32ToTCastTrait>(packedF, upF, preg);
-            Reg::Cast<float, T, kTToF32CastTrait>(upF, packedF, preg);
-        }
         Reg::Mul(branchF, branchF, upF, preg);
 
-        // per-token weight scale (owner decision): act = T(fp32(T(act)) * w[row]).
-        // The round-trip before Muls matches the golden exactly: activation is
-        // first rounded to T, then scaled in fp32 and rounded again at the exit
-        // cast below. Compile-time isolated: absent-weight instances skip this.
         if constexpr (kHasWeight) {
-            Reg::Cast<T, float, kF32ToTCastTrait>(packedF, branchF, preg);
-            Reg::Cast<float, T, kTToF32CastTrait>(branchF, packedF, preg);
             Reg::Muls(branchF, branchF, wVal, preg);
         }
 
@@ -144,7 +128,7 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
 // ---------------------------------------------------------------------------
 // Fused kernel class.
 // ---------------------------------------------------------------------------
-template <typename T, bool hasGroupIndex, bool hasWeight, bool kHighPrecision, bool kActivateLeft, bool kGroupListCount>
+template <typename T, bool hasGroupIndex, bool hasWeight, bool kActivateLeft, bool kGroupListCount>
 class SituGluGroupQuantKernel {
     using U = fp8_e4m3fn_t;
 
@@ -275,17 +259,8 @@ private:
         // per-token weight scale is fused into the activation VF (kHasWeight):
         // applied between activation and quantization; quantization reads act(T)
         // as before, so the OCP scale path is untouched
-        // high_precision is a TPL dimension (swiglu roundMode caliber):
-        // kRoundToInput is compile-time selected, runtime-branch-free.
-        if constexpr (kHighPrecision) {
-            asc_vf_call<SituActivationVF<T, false, hasWeight>>(gate, up, actAddr, count, neg2OverBeta, negBeta,
-                                                               neg2OverLinearBeta, negLinearBeta, tiling_->beta,
-                                                               tiling_->linearBeta, wVal);
-        } else {
-            asc_vf_call<SituActivationVF<T, true, hasWeight>>(gate, up, actAddr, count, neg2OverBeta, negBeta,
-                                                              neg2OverLinearBeta, negLinearBeta, tiling_->beta,
-                                                              tiling_->linearBeta, wVal);
-        }
+        asc_vf_call<SituActivationVF<T, hasWeight>>(gate, up, actAddr, count, neg2OverBeta, negBeta, neg2OverLinearBeta,
+                                                    negLinearBeta, tiling_->beta, tiling_->linearBeta, wVal);
 
         // --- MXFP8 e4m3 OCP quantization (asc_vf_call, ported from dynamic_mx_quant) ---
         const uint16_t loopNum2VF = static_cast<uint16_t>(CeilDivI(groupCount_, grouped_situ::ELEMENT_AFTER_REDUCE));

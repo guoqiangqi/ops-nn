@@ -13,7 +13,7 @@
  * \brief Onboard test for the grouped path of SituMxQuant (group_index present),
  *        merged from cann-recipes-infer SituGluGroupQuant. CPU reference follows the
  *        recipes kernel semantics exactly: gate = first half, up = linearBeta*tanh(up/linearBeta),
- *        exp/Div direct evaluation, optional intermediate round-trip (high_precision),
+ *        exp/Div direct evaluation, intermediate round-trip,
  *        then OCP MXFP8-e4m3fn quantization (group=32). Padding rows beyond
  *        sum(group_index) must stay untouched (sentinel checked).
  */
@@ -193,15 +193,13 @@ float E8M0ToFloat(uint8_t e8m0)
 //   up   = x[row, c + EPR]      (second half)
 //   gateBranch = beta * (2/(1+exp(-2*gate/beta)) - 1) * sigmoid(gate)
 //   upBranch   = linearBeta * (2/(1+exp(-2*up/linearBeta)) - 1)
-//   high_precision == false (kRoundToInput=true): each branch is first rounded to
 //       bf16 and back to fp32 before the multiply (round-trip);
-//   high_precision == true: no intermediate round-trip.
 //   act = bf16(gateBranch * upBranch)   (act buffer is always bf16 on device)
 // Quantization: identical OCP e4m3fn algorithm as the normal path (emax=8).
 
 void CpuSituGluGroupQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows, int64_t colNum, float beta,
-                          float linearBeta, bool highPrecision, const std::vector<int64_t>& groupIndex,
-                          std::vector<uint8_t>& yFp8, std::vector<uint8_t>& y_scaleE8M0)
+                          float linearBeta, const std::vector<int64_t>& groupIndex, std::vector<uint8_t>& yFp8,
+                          std::vector<uint8_t>& y_scaleE8M0)
 {
     const int64_t epr = colNum / 2;
     const int64_t blockSize = 32;
@@ -231,11 +229,9 @@ void CpuSituGluGroupQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows,
             float up = Bf16ToFloat(xBf16[r * colNum + c + epr]);
             float gateBranch = SituBranch(gate);
             float upBranch = UpBranch(up);
-            if (!highPrecision) {
-                // kRoundToInput: round each branch to bf16 and back before multiply
-                gateBranch = Bf16ToFloat(FloatToBf16(gateBranch));
-                upBranch = Bf16ToFloat(FloatToBf16(upBranch));
-            }
+            // kRoundToInput: round each branch to bf16 and back before multiply
+            gateBranch = Bf16ToFloat(FloatToBf16(gateBranch));
+            upBranch = Bf16ToFloat(FloatToBf16(upBranch));
             act[c] = Bf16ToFloat(FloatToBf16(gateBranch * upBranch));
         }
 
@@ -289,7 +285,6 @@ struct GroupedTestConfig {
     std::vector<int64_t> groupIndex;
     float beta;
     float linearBeta; // maps to aclnn linearBeta
-    bool highPrecision;
     const char* desc;
 };
 
@@ -338,9 +333,8 @@ int RunGroupedTest(int32_t deviceId, aclrtStream stream, const GroupedTestConfig
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, nullptr, groupIndex, cfg.beta, cfg.linearBeta, cfg.highPrecision,
-                                                 true, -1, 0, 36, 0.0, "rint", 1, y, y_scale, &workspaceSize,
-                                                 &executor);
+    ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, nullptr, groupIndex, cfg.beta, cfg.linearBeta, true, -1, 0, 36, 0.0,
+                                                 "rint", 1, y, y_scale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGroupQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
               return 1);
 
@@ -362,8 +356,7 @@ int RunGroupedTest(int32_t deviceId, aclrtStream stream, const GroupedTestConfig
 
     std::vector<uint8_t> yRef(cfg.totalRows * epr, 0xA5);
     std::vector<uint8_t> scaleRef(cfg.totalRows * scaleColNum, 0xA5);
-    CpuSituGluGroupQuant(xHost, cfg.totalRows, cfg.colNum, cfg.beta, cfg.linearBeta, cfg.highPrecision, cfg.groupIndex,
-                         yRef, scaleRef);
+    CpuSituGluGroupQuant(xHost, cfg.totalRows, cfg.colNum, cfg.beta, cfg.linearBeta, cfg.groupIndex, yRef, scaleRef);
 
     int64_t validRows = 0;
     for (auto t : cfg.groupIndex) {
@@ -473,7 +466,7 @@ int RunNegativeProbe(double beta, double linearBeta, bool badYDtype, bool emptyT
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, nullptr, tokens, beta, linearBeta, false, true, -1, 0, 36, 0.0,
+    auto ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, nullptr, tokens, beta, linearBeta, true, -1, 0, 36, 0.0,
                                                       "rint", 1, y, scale, &workspaceSize, &executor);
     bool passed = (ret == ACLNN_ERR_PARAM_INVALID);
     LOG_PRINT("    -> %s (ret=%d)\n", passed ? "PASS" : "FAIL", static_cast<int>(ret));

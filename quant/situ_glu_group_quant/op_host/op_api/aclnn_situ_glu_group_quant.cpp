@@ -232,19 +232,18 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* weight, cons
 
 aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* weight,
                                                    const aclTensor* groupIndex, double beta, double linearBeta,
-                                                   bool highPrecision, bool activateLeft, int64_t axis,
-                                                   int64_t quantMode, int64_t dstType, double dstTypeMax,
-                                                   const char* roundMode, int64_t groupListType, const aclTensor* yOut,
-                                                   const aclTensor* yScaleOut, uint64_t* workspaceSize,
-                                                   aclOpExecutor** executor)
+                                                   bool activateLeft, int64_t axis, int64_t quantMode, int64_t dstType,
+                                                   double dstTypeMax, const char* roundMode, int64_t groupListType,
+                                                   const aclTensor* yOut, const aclTensor* yScaleOut,
+                                                   uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     auto ret = CheckParams(x, weight, groupIndex, beta, linearBeta, axis, quantMode, dstType, dstTypeMax, roundMode,
                            groupListType, yOut, yScaleOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    return aclnnInnerSituGluGroupQuantGetWorkspaceSize(
-        x, weight, groupIndex, beta, linearBeta, highPrecision, activateLeft, axis, quantMode, dstType, dstTypeMax,
-        const_cast<char*>(roundMode), groupListType, yOut, yScaleOut, workspaceSize, executor);
+    return aclnnInnerSituGluGroupQuantGetWorkspaceSize(x, weight, groupIndex, beta, linearBeta, activateLeft, axis,
+                                                       quantMode, dstType, dstTypeMax, const_cast<char*>(roundMode),
+                                                       groupListType, yOut, yScaleOut, workspaceSize, executor);
 }
 
 aclnnStatus aclnnSituGluGroupQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)

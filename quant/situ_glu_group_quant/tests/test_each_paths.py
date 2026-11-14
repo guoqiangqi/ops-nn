@@ -69,7 +69,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=4.0,
         linear_beta=25.0,
-        hp=False,
         runs=[(101, [128]), (102, [128])],
         expand=None,
     ),
@@ -79,7 +78,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=4.0,
         linear_beta=25.0,
-        hp=True,
         runs=[(103, [128]), (104, [128])],
         expand=None,
     ),
@@ -89,7 +87,6 @@ CASES = [
         dtype=torch.bfloat16,
         beta=4.0,
         linear_beta=25.0,
-        hp=False,
         runs=[(105, [30, 0, 40, 20]), (106, [90, 0, 0, 0])],
         expand=(107, [128, 0, 0, 0]),
     ),
@@ -99,7 +96,6 @@ CASES = [
         dtype=torch.float16,
         beta=4.0,
         linear_beta=25.0,
-        hp=False,
         runs=[(108, [30, 0, 40, 20]), (109, [90, 0, 0, 0])],
         expand=(110, [128, 0, 0, 0]),
     ),
@@ -107,11 +103,10 @@ CASES = [
 
 
 class OpModule(torch.nn.Module):
-    def __init__(self, beta, linear_beta, high_precision):
+    def __init__(self, beta, linear_beta):
         super().__init__()
         self.beta = beta
         self.linear_beta = linear_beta
-        self.high_precision = high_precision
 
     def forward(self, x, group_index):
         # group_list_type=1 (count mode) is mandatory in the current release.
@@ -120,7 +115,6 @@ class OpModule(torch.nn.Module):
             group_index=group_index,
             beta=self.beta,
             linear_beta=self.linear_beta,
-            high_precision=self.high_precision,
             group_list_type=1,
         )
 
@@ -161,7 +155,6 @@ def golden_bytes(x_cpu, tokens_list, case, valid):
         tokens_list,
         case["beta"],
         case["linear_beta"],
-        case["hp"],
         activate_left=False,
         weight=None,
     )
@@ -199,7 +192,7 @@ def run_path(path, case, eager_ref=None):
     specs = list(case["runs"])
     if case["expand"] is not None:
         specs.append(case["expand"])
-    runner = build_runner(path, OpModule(case["beta"], case["linear_beta"], case["hp"]))
+    runner = build_runner(path, OpModule(case["beta"], case["linear_beta"]))
     x_npu = tokens_npu = None
     prev = None
     ref = {}

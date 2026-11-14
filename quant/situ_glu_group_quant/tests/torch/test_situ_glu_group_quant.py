@@ -18,7 +18,7 @@ Prerequisites (see docs/port_situ_glu_group_quant.md):
     source <custom_opp>/bin/set_env.bash       # installed custom opp package
 
 Covers: functional numeric comparison against a recipes-semantics CPU reference
-(bit-exact within 1 fp8 ulp), validRows clamp, zero-token experts, high_precision
+(bit-exact within 1 fp8 ulp), validRows clamp, zero-token experts, removed
 toggle, EPR=3072 boundary, and negative cases. Note: padding-row bytes come from
 at::empty (fp8/e8m0 cannot be zero-filled on NPU) and are allocator residue; the
 padding-untouched contract is verified by the C++ aclnn example via a 0xA5 sentinel.
@@ -46,7 +46,12 @@ def bf16_roundtrip(t: torch.Tensor) -> torch.Tensor:
     return t.to(torch.bfloat16).to(torch.float32)
 
 
-def cpu_reference(x_bf16: torch.Tensor, group_index, beta, linear_beta, high_precision):
+def cpu_reference(
+    x_bf16: torch.Tensor,
+    group_index,
+    beta,
+    linear_beta,
+):
     """recipes SituGluGroupQuant semantics on CPU (mirrors the C++ example reference)."""
     total_rows, col_num = x_bf16.shape
     epr = col_num // 2
@@ -68,9 +73,8 @@ def cpu_reference(x_bf16: torch.Tensor, group_index, beta, linear_beta, high_pre
         * (1.0 / (1.0 + torch.exp(-gate)))
     )
     up_branch = linear_beta * (2.0 / (1.0 + torch.exp(-2.0 * up / linear_beta)) - 1.0)
-    if not high_precision:
-        gate_branch = bf16_roundtrip(gate_branch)
-        up_branch = bf16_roundtrip(up_branch)
+    gate_branch = bf16_roundtrip(gate_branch)
+    up_branch = bf16_roundtrip(up_branch)
     act = (gate_branch * up_branch).to(torch.bfloat16)  # act buffer is bf16 on device
 
     y = torch.full((total_rows, epr), 0xA5, dtype=torch.uint8)
@@ -119,7 +123,7 @@ def fp8_close(a: int, b: int) -> bool:
     return False
 
 
-def run_case(name, total_rows, epr, group_index, beta, linear_beta, high_precision):
+def run_case(name, total_rows, epr, group_index, beta, linear_beta):
     print(f"\n--- {name} ---")
     col_num = epr * 2
     x = (
@@ -134,7 +138,6 @@ def run_case(name, total_rows, epr, group_index, beta, linear_beta, high_precisi
         group_index=tokens,
         beta=beta,
         linear_beta=linear_beta,
-        high_precision=high_precision,
         activate_left=False,
         group_list_type=1,
     )
@@ -144,9 +147,7 @@ def run_case(name, total_rows, epr, group_index, beta, linear_beta, high_precisi
         "output dtype mismatch"
     )
 
-    y_ref, scale_ref = cpu_reference(
-        x.cpu(), group_index, beta, linear_beta, high_precision
-    )
+    y_ref, scale_ref = cpu_reference(x.cpu(), group_index, beta, linear_beta, removed)
     y_got = y.cpu().view(torch.uint8)
     scale_got = y_scale.cpu().view(torch.uint8).reshape(total_rows, -1)
 
@@ -264,10 +265,8 @@ def run_negative():
 
 if __name__ == "__main__":
     rc = 0
-    rc += run_case(
-        "T1: 2 experts x4 rows, EPR=128, hp=False", 8, 128, [4, 4], 1.0, 2.0, False
-    )
-    rc += run_case("T2: same as T1, hp=True", 8, 128, [4, 4], 1.0, 2.0, True)
+    rc += run_case("T1: 2 experts x4 rows, EPR=128", 8, 128, [4, 4], 1.0, 2.0)
+    rc += run_case("T2: same as T1", 8, 128, [4, 4], 1.0, 2.0)
     rc += run_case(
         "T3: zero-token expert + padding rows (5/8 valid)",
         8,
@@ -275,17 +274,10 @@ if __name__ == "__main__":
         [2, 0, 3],
         0.5,
         1.5,
-        False,
     )
-    rc += run_case(
-        "T4: validRows clamp (sum=20 > totalRows=8)", 8, 128, [20], 1.0, 2.0, False
-    )
-    rc += run_case(
-        "T5: 3 experts uneven, EPR=128, hp=True", 16, 128, [3, 5, 8], 1.0, 0.8, True
-    )
-    rc += run_case(
-        "T6: EPR=3072 (recipes chunk boundary)", 4, 3072, [4], 1.0, 2.0, False
-    )
+    rc += run_case("T4: validRows clamp (sum=20 > totalRows=8)", 8, 128, [20], 1.0, 2.0)
+    rc += run_case("T5: 3 experts uneven, EPR=128", 16, 128, [3, 5, 8], 1.0, 0.8)
+    rc += run_case("T6: EPR=3072 (recipes chunk boundary)", 4, 3072, [4], 1.0, 2.0)
     rc += run_negative()
     print(
         f"\n=== Summary: {6 - rc if rc <= 6 else 0}/6 functional cases passed, "

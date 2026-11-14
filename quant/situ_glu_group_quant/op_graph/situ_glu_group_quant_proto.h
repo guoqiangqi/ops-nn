@@ -45,9 +45,6 @@ namespace ge {
  * Defaults to 1.0.
  * @li linear_beta: An optional float. SiTU up-branch parameter (up = linear_beta * tanh(up/linear_beta)).
  * Must be greater than 0. Defaults to 1.0.
- * @li high_precision: An optional bool. Activation round-trip switch: when false the
- * activation branches are rounded to the input dtype before multiplying; when true the
- * fp32 intermediates are kept. Defaults to false.
  * @li activate_left: An optional bool. When true, gate is the first half and up the second
  * half; when false (default), gate is the second half (situ normal direction).
  * @li axis: An optional int. Quantization axis. Currently only supports -1 (last axis).
@@ -89,7 +86,6 @@ REG_OP(SituGluGroupQuant)
     .OUTPUT(y_scale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(beta, Float, 1.0f)
     .ATTR(linear_beta, Float, 1.0f)
-    .ATTR(high_precision, Bool, false)
     .ATTR(activate_left, Bool, false)
     .ATTR(axis, Int, -1)
     .ATTR(quant_mode, Int, 0)

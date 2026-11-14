@@ -31,11 +31,11 @@ protected:
     static void TearDownTestCase() { std::cout << "SituGluGroupQuantTilingTest TearDown" << std::endl; }
 };
 
-// attrs follow the def registration order: beta, linear_beta, high_precision,
+// attrs follow the def registration order: beta, linear_beta,
 // activate_left, axis, quant_mode, dst_type, dst_type_max, round_mode
 static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataType y_scaleDtype,
                             gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape y_scaleShape,
-                            gert::StorageShape tokensShape, float beta, float linearBeta, bool highPrecision,
+                            gert::StorageShape tokensShape, float beta, float linearBeta,
                             ge::graphStatus status = ge::GRAPH_SUCCESS, bool tokensAbsent = false, int64_t axis = -1,
                             int64_t quantMode = 0, int64_t dstType = 36, float dstTypeMax = 0.0f,
                             const std::string& roundMode = "rint", int64_t groupListType = 1)
@@ -100,7 +100,6 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
         .NodeOutputTd(1, y_scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(beta)},
                     {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(linearBeta)},
-                    {"high_precision", Ops::NN::AnyValue::CreateFrom<bool>(highPrecision)},
                     {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                     {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
                     {"quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(quantMode)},
@@ -134,17 +133,17 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_bf16_basic)
     gert::StorageShape y_scaleShape = {{8, 128, 32, 2}, {8, 128, 32, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
+                    1.0f, 2.0f, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SituGluGroupQuantTilingTest, test_tiling_fp16_high_precision)
+TEST_F(SituGluGroupQuantTilingTest, test_tiling_fp16)
 {
     gert::StorageShape xShape = {{4, 64, 2048}, {4, 64, 2048}};
     gert::StorageShape yShape = {{4, 64, 1024}, {4, 64, 1024}};
     gert::StorageShape y_scaleShape = {{4, 64, 16, 2}, {4, 64, 16, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, true, ge::GRAPH_SUCCESS);
+                    1.0f, 2.0f, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_epr_3072_boundary)
@@ -155,7 +154,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_epr_3072_boundary)
     gert::StorageShape y_scaleShape = {{4, 48, 2}, {4, 48, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
+                    1.0f, 2.0f, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_zero_beta)
@@ -185,7 +184,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_odd_last_dim)
     gert::StorageShape y_scaleShape = {{4, 64, 8, 2}, {4, 64, 8, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+                    1.0f, 2.0f, ge::GRAPH_FAILED);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_1d_shape)
@@ -206,7 +205,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_empty_leading_dim_passes)
     gert::StorageShape y_scaleShape = {{0, 2, 2}, {0, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
+                    1.0f, 2.0f, ge::GRAPH_SUCCESS);
 }
 
 // recipes caliber: no group_index emptiness check — an empty tokens tensor
@@ -218,7 +217,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_empty_group_index_passes)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{0}, {0}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS);
+                    1.0f, 2.0f, ge::GRAPH_SUCCESS);
 }
 // EPR = 4096 > 3072 (MAX_TILE_COLS): the kernel CopyIn moves the whole row into
 // a chunk-sized buffer, so tiling fail-fasts (owner decision, fix-forward of the
@@ -230,7 +229,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_epr_above_3072)
     gert::StorageShape y_scaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+                    1.0f, 2.0f, ge::GRAPH_FAILED);
 }
 // Wrong output dtype (y = e5m2 instead of the fixed e4m3fn): rejected by
 // ValidateOutput (early-error defense; also rejected by def combination /
@@ -242,7 +241,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_wrong_y_dtype)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+                    1.0f, 2.0f, ge::GRAPH_FAILED);
 }
 
 // Optional group_index NOT instantiated ({1, 0}): whole-tensor mode, tiling
@@ -254,7 +253,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_optional_absent_full_mode)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape;
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS, true);
+                    1.0f, 2.0f, ge::GRAPH_SUCCESS, true);
 }
 
 // Optional group_index instantiated: behaves identically to the (formerly
@@ -266,7 +265,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_optional_present_same_as_grouped
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS, false);
+                    1.0f, 2.0f, ge::GRAPH_SUCCESS, false);
 }
 
 // ---- Extension attrs (situ_mx_quant caliber): default values pass ----
@@ -277,7 +276,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_ext_attrs_default_pass)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_SUCCESS, false);
+                    1.0f, 2.0f, ge::GRAPH_SUCCESS, false);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_axis_not_last)
@@ -287,7 +286,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_axis_not_last)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, /*axis=*/0);
+                    1.0f, 2.0f, ge::GRAPH_FAILED, false, /*axis=*/0);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_quant_mode_nonzero)
@@ -297,7 +296,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_quant_mode_nonzero)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, /*quantMode=*/1);
+                    1.0f, 2.0f, ge::GRAPH_FAILED, false, -1, /*quantMode=*/1);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_dst_type_not_e4m3fn)
@@ -307,7 +306,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_dst_type_not_e4m3fn)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, /*dstType=*/40);
+                    1.0f, 2.0f, ge::GRAPH_FAILED, false, -1, 0, /*dstType=*/40);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_dst_type_out_of_enum)
@@ -317,7 +316,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_dst_type_out_of_enum)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, /*dstType=*/99);
+                    1.0f, 2.0f, ge::GRAPH_FAILED, false, -1, 0, /*dstType=*/99);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_dst_type_max_negative)
@@ -327,7 +326,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_dst_type_max_negative)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, 36, /*dstTypeMax=*/-1.0f);
+                    1.0f, 2.0f, ge::GRAPH_FAILED, false, -1, 0, 36, /*dstTypeMax=*/-1.0f);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_round_mode_not_rint)
@@ -337,7 +336,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_round_mode_not_rint)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, /*roundMode=*/"floor");
+                    1.0f, 2.0f, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, /*roundMode=*/"floor");
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_round_mode_invalid_string)
@@ -347,7 +346,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_round_mode_invalid_string)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, /*roundMode=*/"nearest");
+                    1.0f, 2.0f, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, /*roundMode=*/"nearest");
 }
 
 // ---- group_list_type: 0=cumsum (reserved, rejected), 1=count (only supported) ----
@@ -358,8 +357,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_group_list_type_cumsum_res
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, "rint",
-                    /*groupListType=*/0);
+                    1.0f, 2.0f, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, "rint", /*groupListType=*/0);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_group_list_type_out_of_range)
@@ -369,8 +367,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_group_list_type_out_of_ran
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, "rint",
-                    /*groupListType=*/2);
+                    1.0f, 2.0f, ge::GRAPH_FAILED, false, -1, 0, 36, 0.0f, "rint", /*groupListType=*/2);
 }
 
 // ---- EPR lower bound / 32-alignment guards (owner decision, onboard-proven
@@ -384,7 +381,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_epr_below_128)
     gert::StorageShape y_scaleShape = {{8, 1, 2}, {8, 1, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+                    1.0f, 2.0f, ge::GRAPH_FAILED);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_epr_96_below_128)
@@ -395,7 +392,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_epr_96_below_128)
     gert::StorageShape y_scaleShape = {{8, 2, 2}, {8, 2, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+                    1.0f, 2.0f, ge::GRAPH_FAILED);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_epr_not_multiple_of_32)
@@ -406,5 +403,5 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_epr_not_multiple_of_32)
     gert::StorageShape y_scaleShape = {{8, 3, 2}, {8, 3, 2}};
     gert::StorageShape tokensShape = {{2}, {2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 2.0f, false, ge::GRAPH_FAILED);
+                    1.0f, 2.0f, ge::GRAPH_FAILED);
 }
