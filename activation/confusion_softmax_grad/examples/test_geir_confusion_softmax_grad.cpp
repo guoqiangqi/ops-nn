@@ -67,11 +67,6 @@ using std::vector;
     TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
     confusionSoftmaxGrad_1.update_output_desc_##outputName(outputName##outputIndex##_desc_)
 
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
-
 string GetTime()
 {
     time_t timep;
@@ -182,6 +177,7 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
+    std::cout << argv[1] << std::endl;
     DataType inDtype = DT_FLOAT;
 
     std::cout << inDtype << std::endl;
@@ -245,7 +241,7 @@ int main(int argc, char* argv[])
         std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i) != SUCCESS) {
-            LOG_PRINT("write input data to file failed\n");
+            printf("write input data to file failed\n");
             return FAILED;
         }
     }
@@ -259,12 +255,12 @@ int main(int argc, char* argv[])
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i) != SUCCESS) {
-            LOG_PRINT("write output data to file failed\n");
+            printf("write output data to file failed\n");
             return FAILED;
         }
         float* resultData = (float*)output_data_i;
         for (int64_t j = 0; j < output_shape; j++) {
-            LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
+            printf("result[%ld] is: %f\n", j, resultData[j]);
         }
     }
 
