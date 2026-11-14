@@ -580,6 +580,11 @@ ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
         return ge::GRAPH_SUCCESS;
     }
 
+    if (IsArch5162(opInfo_->npuArch)) {
+        // 5162 未验证跳写（单核 fuse，fixpipe 通路与 950 不同），禁用：字段保持 0，GE 侧见 tiling 不支持跳写
+        return ge::GRAPH_SUCCESS;
+    }
+
     constexpr uint64_t strideWriteAlignBytes = 32;
     const size_t totalShapeAttrIdx = flagInfo_.extendConvFlag ? ATTR_TOTAL_SHAPE_EXTENDCONV_INDEX :
                                                                 ATTR_TOTAL_SHAPE_INDEX;
