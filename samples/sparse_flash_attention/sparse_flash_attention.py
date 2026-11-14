@@ -1333,14 +1333,14 @@ class SfaKernel:
         # The existing scalar PA path accepts runtime page sizes and does not
         # allocate an on-chip buffer proportional to the block-table capacity.
         ch_rows = _TILE_ROWS
-        self._raw_rows = 16 if tile_vec_m == 24 else 32
-        # N96 uses three 16-row raw slots; N64/N128 use two 32-row slots.
+        self._raw_rows = 16 if tile_vec_m in (24, 32) else 32
+        # N64/N96/N128 use three 16-row raw slots.
         # The tile_vec_m=16 specialization retains its original prefetch schedule.
         self.raw_kv_ring = RingBuffer(
             MemLoc.UB,
             _q_storage_dtype(),
             make_layout((self._raw_rows, _COMBINE_DIM)),
-            depth=3 if tile_vec_m == 16 or tile_vec_m == 24 else 2,
+            depth=3 if tile_vec_m in (16, 24, 32) else 2,
         )
         # DMA and VF share one typed 576-column RingBuffer.
         # Do not create a second typed RingBuffer for the same slot.
@@ -1348,7 +1348,7 @@ class SfaKernel:
             MemLoc.UB,
             _q_storage_dtype(),
             make_layout((D_QK // 16, self._v0_rows + 1, 16)),
-            depth=2 if tile_vec_m == 24 else 1,
+            depth=2 if tile_vec_m in (24, 32) else 1,
         )
 
     # m_seq is core-local; m_idx is global. Tick increases across queries.
@@ -2052,7 +2052,7 @@ class SfaKernel:
         softmax = delay.tap(3)
         update = delay.tap(4)
         if tick >= 1 and kv_stage.n >= 0:
-            if const_expr(self.tile_vec_m == 24):
+            if const_expr(self.tile_vec_m in (24, 32)):
                 self.gather_stage16(kv_stage.m, kv_stage.n, 0, kv_stage.valid, kv_lower_rows_l1, kv_upper_rows_l1)
             else:
                 if const_expr(self.tile_vec_m != 16):
@@ -2076,7 +2076,7 @@ class SfaKernel:
             if not draining and prefetch.n >= 0:
                 self.gather_kv(prefetch.m, prefetch.n, 1, prefetch.valid)
         if tick >= 1 and kv_stage.n >= 0:
-            if const_expr(self.tile_vec_m == 24):
+            if const_expr(self.tile_vec_m in (24, 32)):
                 self.gather_stage16(kv_stage.m, kv_stage.n, 1, kv_stage.valid, kv_lower_rows_l1, kv_upper_rows_l1)
             else:
                 if const_expr(self.tile_vec_m != 16):
