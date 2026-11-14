@@ -20,6 +20,35 @@
 
 namespace MaskedSoftmaxWithRelPosBias {
 using namespace AscendC;
+
+__aicore__ inline uint32_t BwnSoftMaxMMinRows(uint32_t alignedK)
+{
+#if __CCE_AICORE__ == 310
+    switch (alignedK) {
+        case 8:
+            return 8;
+        case 16:
+            return 4;
+        case 32:
+            return 2;
+        case 64:
+            return 1;
+        default:
+            return 1;
+    }
+#else
+    (void)alignedK;
+    return 1;
+#endif
+}
+
+__aicore__ inline uint32_t BwnRoundUpRows(uint32_t rows, uint32_t align)
+{
+    if (align <= 1) {
+        return rows;
+    }
+    return ((rows + align - 1) / align) * align;
+}
 template <typename T, bool existAtten, bool existMuls>
 class MaskedSoftmaxWithRelPosBiasBWN {
 public:
@@ -62,22 +91,29 @@ public:
         this->onceBatchSize = tilingData->stackNum;
         s2AlignedSize = tilingData->s2Aligned;
         s1s2AlignedSize_ = s1_ * s2AlignedSize;
+        // arch35 SoftMax ND fast path 以 64/srcK 行为最小装载粒度；把本次处理
+        // 的行数补齐到该粒度，避免读到 M 之外的 UB（补行清零，只写回真实行）。
+        alignM = BwnSoftMaxMMinRows(s2AlignedSize);
+        realRows = stackSize * s1_;
+        padRows = BwnRoundUpRows(realRows, alignM);
+        realElems = realRows * s2AlignedSize;
+        padElems = padRows * s2AlignedSize;
         if constexpr (existAtten) {
-            totalSizeAligned = this->onceBatchSize * s1s2AlignedSize_;
+            totalSizeAligned = padElems;
             pipe.InitBuffer(maskQueue, BUFFER_NUM,
-                            stackSize * 2 * s1s2AlignedSize_ * sizeof(T)); // 2 is for mask and stten
+                            static_cast<uint32_t>(2ULL * padElems * sizeof(T))); // 2 is for mask and bias
             if constexpr (!(AscendC::IsSameType<T, float>::value)) {
-                pipe.InitBuffer(CastBuff_, 4 * stackSize * s1s2AlignedSize_ * sizeof(float)); // BF16新增4个
+                pipe.InitBuffer(CastBuff_, static_cast<uint32_t>(4ULL * padElems * sizeof(float)));
             }
         } else {
             totalSizeAligned = 0;
-            pipe.InitBuffer(maskQueue, BUFFER_NUM, stackSize * s1s2AlignedSize_ * sizeof(T));
+            pipe.InitBuffer(maskQueue, BUFFER_NUM, static_cast<uint32_t>(padElems * sizeof(T)));
             if constexpr (!(AscendC::IsSameType<T, float>::value)) {
-                pipe.InitBuffer(CastBuff_, 3 * stackSize * s1s2AlignedSize_ * sizeof(float)); // BF16新增3个，不带atten
+                pipe.InitBuffer(CastBuff_, static_cast<uint32_t>(3ULL * padElems * sizeof(float)));
             }
         }
-        pipe.InitBuffer(vecInQueue, BUFFER_NUM, stackSize * s1s2AlignedSize_ * sizeof(T));
-        pipe.InitBuffer(vecOutQueue, BUFFER_NUM, stackSize * s1s2AlignedSize_ * sizeof(T));
+        pipe.InitBuffer(vecInQueue, BUFFER_NUM, static_cast<uint32_t>(padElems * sizeof(T)));
+        pipe.InitBuffer(vecOutQueue, BUFFER_NUM, static_cast<uint32_t>(padElems * sizeof(T)));
     }
     __aicore__ inline void Process()
     {
@@ -87,7 +123,7 @@ public:
         uint32_t tmpn = 0;
         uint32_t round = batchSize / stackSize;
         uint32_t tail = batchSize % stackSize;
-        SoftMaxShapeInfo softmaxShapeInfo{stackSize * s1_, s2AlignedSize, stackSize * s1_, s2_};
+        SoftMaxShapeInfo softmaxShapeInfo{padRows, s2AlignedSize, padRows, s2_};
         if (s2AlignedSize == s2_) {
             for (uint32_t i = 0; i < round; i++) {
                 CopyInAligned(i, stackSize, tmpn);
@@ -95,10 +131,17 @@ public:
                 CopyOutAligned(i, stackSize);
             }
             if (tail != 0) {
+#if __CCE_AICORE__ == 310
+                // 尾核行数与 host 的 tail tiling 可能不一致；统一补到主 tiling 的 M
+                CopyInAligned(round, tail, tmpn);
+                Compute(round, tail, tmpn, softmaxShapeInfo, tilingData->softmaxTilingData);
+                CopyOutAligned(round, tail);
+#else
                 SoftMaxShapeInfo tailSoftmaxShapeInfo{stackSize * s1_, s2AlignedSize, stackSize * s1_, s2_};
                 CopyInAligned(round, tail, tmpn);
                 Compute(round, tail, tmpn, tailSoftmaxShapeInfo, tilingData->tailSoftmaxTilingData);
                 CopyOutAligned(round, tail);
+#endif
             }
         } else {
 #if (__CCE_AICORE__ > 200)
@@ -108,10 +151,16 @@ public:
                 CopyOutNonAligned(i, stackSize);
             }
             if (tail != 0) {
+#if __CCE_AICORE__ == 310
+                CopyInNonAligned(round, tail, tmpn);
+                Compute(round, tail, tmpn, softmaxShapeInfo, tilingData->softmaxTilingData);
+                CopyOutNonAligned(round, tail);
+#else
                 SoftMaxShapeInfo tailSoftmaxShapeInfo{stackSize * s1_, s2AlignedSize, stackSize * s1_, s2_};
                 CopyInNonAligned(round, tail, tmpn);
                 Compute(round, tail, tmpn, tailSoftmaxShapeInfo, tilingData->tailSoftmaxTilingData);
                 CopyOutNonAligned(round, tail);
+#endif
             }
 #endif
         }
@@ -147,7 +196,12 @@ private:
         PipeBarrier<PIPE_V>();
         LocalTensor<T> biasLocal = attenMaskLocal[totalSizeAligned];
         LocalTensor<T> yLocal = vecOutQueue.AllocTensor<T>();
-        uint32_t calNum = stackSize1 * s1s2AlignedSize_;
+        uint32_t calNum = padElems;
+        if constexpr (existAtten) {
+            if (padElems > realElems) {
+                Duplicate<T>(attenMaskLocal[realElems], (T)0, padElems - realElems);
+            }
+        }
         if constexpr (existMuls && existAtten) {
             Muls(xLocal, xLocal, static_cast<T>(tilingData->scaleValue), calNum);
             PipeBarrier<PIPE_V>();
@@ -215,7 +269,7 @@ private:
         LocalTensor<T> biasLocal = attenMaskLocal[totalSizeAligned];
         LocalTensor<T> yLocal = vecOutQueue.AllocTensor<T>();
 
-        uint32_t calNum = stackSize1 * s1s2AlignedSize_;
+        uint32_t calNum = padElems;
         LocalTensor<float> xFloatLocal = CastBuff_.Get<float>();
         LocalTensor<float> attenMaskFloatLocal = xFloatLocal[calNum]; // 如果existAtten为false，则此变量不使用。
         LocalTensor<float> biasMaskFloatLocal =
@@ -231,6 +285,9 @@ private:
         Cast(xFloatLocal, xLocal, RoundMode::CAST_NONE, calNum);
         if constexpr (existAtten) {
             CastAttenMaskForBf16AndFp16(attenMaskLocal, attenMaskFloatLocal, tmpn);
+            if (padElems > realElems) {
+                Duplicate<float>(attenMaskFloatLocal[realElems], 0.0f, padElems - realElems);
+            }
         }
         Cast(biasMaskFloatLocal, biasLocal, RoundMode::CAST_NONE, calNum);
         PipeBarrier<PIPE_V>();
@@ -355,6 +412,10 @@ private:
                                                   (uint16_t)(0)};
             DataCopyPad(biasLocal[tmpn * s1s2AlignedSize_], biasGm, biasCopyParamsLastTail, padParamsNormal);
         }
+        if (padElems > realElems) {
+            Duplicate<T>(xLocal[realElems], (T)0, padElems - realElems);
+            Duplicate<T>(biasLocal[realElems], (T)0, padElems - realElems);
+        }
         vecInQueue.EnQue(xLocal);
         maskQueue.EnQue(maskLocal);
     }
@@ -408,6 +469,10 @@ private:
                 DataCopy(biasLocal[tmpn * s1s2AlignedSize_], biasGm, tailNum * s1s2AlignedSize_);
             }
         }
+        if (padElems > realElems) {
+            Duplicate<T>(xLocal[realElems], (T)0, padElems - realElems);
+            Duplicate<T>(biasLocal[realElems], (T)0, padElems - realElems);
+        }
         vecInQueue.EnQue(xLocal);
         maskQueue.EnQue(maskLocal);
     }
@@ -434,6 +499,11 @@ private:
     int64_t atten_mask_offset;
     int64_t relative_pos_bias_offset;
     uint32_t stackSize; // Compute 循环一次 处理的onceBatchSize * s1*s2的个数
+    uint32_t alignM{1};
+    uint32_t padRows{0};
+    uint32_t realRows{0};
+    uint32_t realElems{0};
+    uint32_t padElems{0};
     GlobalTensor<T> xGm, yGm, attenMaskGm, biasGm;
     SoftMaxTiling softMaxTiling;
     uint32_t s1s2_;

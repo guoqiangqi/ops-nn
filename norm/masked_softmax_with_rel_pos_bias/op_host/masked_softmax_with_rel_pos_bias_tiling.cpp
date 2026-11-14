@@ -15,6 +15,7 @@
 #include <map>
 #include <cmath>
 #include <cfloat>
+#include "utils/extern_math_util.h"
 #include <sstream>
 #include <algorithm>
 #include <numeric>
@@ -118,12 +119,43 @@ static constexpr int32_t B_BF16_ATTEN_MULS_NOT_ALIGEND = 5121;
 static constexpr int32_t B_BF16_ATTEN_NOT_ALIGEND = 5122;
 static constexpr int32_t B_BF16_MULS_NOT_ALIGEND = 5123;
 static constexpr int32_t B_BF16_NULL_NOT_ALIGEND = 5124;
-
 static constexpr int32_t ONES2_FLOAT = 100;
 static constexpr int32_t ONES2_FLOAT16 = 110;
 static constexpr int32_t ONES2_BF16 = 120;
 
 static constexpr int32_t DOUBLE_NUM = 2;
+
+// arch35 SoftMax ND fast path 以 64/srcK 行为最小装载粒度；M 小于该粒度时
+// fast path 会整组装载相邻 UB。这里统一把每次调用的 M 对齐到该粒度。
+static uint32_t SoftMaxMMinRows(uint32_t alignedK)
+{
+    switch (alignedK) {
+        case 8:
+            return 8;
+        case 16:
+            return 4;
+        case 32:
+            return 2;
+        case 64:
+            return 1;
+        default:
+            return 1;
+    }
+}
+
+static uint32_t RoundUpRows(uint32_t rows, uint32_t align)
+{
+    if (align <= 1) {
+        return rows;
+    }
+    return ((rows + align - 1) / align) * align;
+}
+
+// arch35 SoftMax ND fast path 的 M 粒度约束只在 ASCEND950 上验证过；其他平台保持原行为。
+static bool IsSoftMaxMAlignedArch(platform_ascendc::SocVersion soc)
+{
+    return soc == platform_ascendc::SocVersion::ASCEND950;
+}
 
 using Ops::NN::Optiling::TilingBaseClass;
 
@@ -230,8 +262,26 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::CheckOutShape()
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus CheckDimsUint32(const gert::StorageShape* shape, const char* name,
+                                       gert::TilingContext* ctx)
+{
+    const auto& dims = shape->GetStorageShape();
+    for (size_t i = 0; i < dims.GetDimNum(); ++i) {
+        int64_t d = dims.GetDim(i);
+        if (!ge::IntegerChecker<uint32_t>::Compat(d)) {
+            OP_LOGE(ctx, "Do tiling failed, %s dim %zu is out of uint32 range: %lld", name, i,
+                    static_cast<long long>(d));
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetXTensorDims(const gert::StorageShape* x_shape)
 {
+    if (CheckDimsUint32(x_shape, "x", context_) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (x_shape->GetStorageShape().GetDimNum() == 5) { // 5 is for 5 dim
         b_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_0));
         w_ = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(DIM_1));
@@ -258,6 +308,9 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetXTensorDims(const gert
 
 ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetAttenMaskTensorDims(const gert::StorageShape* attention_shape)
 {
+    if (CheckDimsUint32(attention_shape, "atten_mask", context_) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     auto attenDimNum = attention_shape->GetStorageShape().GetDimNum();
     if (attenDimNum == DIM_3) {
         // atten是三维，空shape校验，x和s1和s2对应
@@ -303,6 +356,9 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetBiasTensorDims()
         OP_LOGD(context_, "Do tiling, the bias shape is null");
     }
     OP_CHECK_NULL_WITH_CONTEXT(context_, bias_shape);
+    if (CheckDimsUint32(bias_shape, "bias", context_) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     auto biasDimNum = bias_shape->GetStorageShape().GetDimNum();
     if (biasDimNum == DIM_3) {
         // bias是三维，空shape校验，x和s1和s2对应
@@ -882,9 +938,11 @@ bool MaskedSoftmaxWithRelPosBiasBWTiling::IsCapable()
 
 ge::graphStatus MaskedSoftmaxWithRelPosBiasBWTiling::DoOpTiling()
 {
-    int64_t singleCoreSize = b_ * w_ / aivNum;
-    OP_LOGD(context_, "b_[%u], w_[%u], aivNum[%u], singleCoreSize[%ld].", b_, w_, aivNum, singleCoreSize);
-    int64_t tailSize = b_ * w_ - singleCoreSize * aivNum;
+    const int64_t bTimesW = static_cast<int64_t>(b_) * static_cast<int64_t>(w_);
+    int64_t singleCoreSize = bTimesW / aivNum;
+    OP_LOGD(context_, "b_[%u], w_[%u], aivNum[%u], singleCoreSize[%ld].", b_,
+            w_, aivNum, static_cast<long>(singleCoreSize));
+    int64_t tailSize = bTimesW - singleCoreSize * aivNum;
     int64_t tailStartCoreIdx = aivNum;
     if (tailSize != 0) {
         tailStartCoreIdx = tailSize;
@@ -1082,9 +1140,15 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasS1BiasTiling::DoOpTiling()
     tilingData.set_singleCoreSize(singleCoreSize);
 
     auto xYUbSize = 2 * xSize; // 2 is for x and y
-    uint32_t stackNum = aicoreParams_.ubSize /
-                        ((xYUbSize + static_cast<uint32_t>(biasSize)) * 2 + softMaskMinTmpSize +
-                         static_cast<uint32_t>(bf16XCastTempSize + bf16ABiasCastTempSize + bf16YCastTempSize));
+    const uint64_t perRowSize = (xYUbSize + static_cast<uint32_t>(biasSize)) * 2 + softMaskMinTmpSize +
+                                static_cast<uint32_t>(bf16XCastTempSize + bf16ABiasCastTempSize + bf16YCastTempSize);
+    const uint32_t mAlign = IsSoftMaxMAlignedArch(socVersion) ? SoftMaxMMinRows(s2AlignedSize) : 1;
+    uint32_t stackNum = static_cast<uint32_t>(aicoreParams_.ubSize / perRowSize);
+    // 补齐 M 后按补齐行数重新校验 UB（仅 ASCEND950 会实际补齐）。
+    while (stackNum > 0 &&
+           static_cast<uint64_t>(RoundUpRows(stackNum, mAlign)) * perRowSize > aicoreParams_.ubSize) {
+        --stackNum;
+    }
     uint32_t loopNum = 0;
     if (tailSize != 0) {
         stackNum = std::min(stackNum, static_cast<uint32_t>((singleCoreSize - 1) / BUFF_NUM));
@@ -1098,23 +1162,16 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasS1BiasTiling::DoOpTiling()
         }
     }
     auto loopTailNum = singleCoreSize - stackNum * loopNum;
+    // 按 SoftMax fast path 的最小 M 粒度补齐工作缓冲，避免 fast path 读到相邻 UB。
+    const uint32_t padStackNum = (stackNum == 0) ? mAlign : RoundUpRows(stackNum, mAlign);
+    const uint32_t padTailNum = (loopTailNum == 0) ? 0 : RoundUpRows(loopTailNum, mAlign);
+    const uint32_t padRowUnit = (stackNum != 0) ? padStackNum : mAlign;
     // 有可能剩余的ub size已经不够算softmax了
-    if (stackNum != 0) {
-        auto inQueueLen = stackNum * xSize;
-        tilingData.set_inQueueLen(inQueueLen);
-        tilingData.set_maskQueueLen(stackNum * static_cast<uint32_t>(biasSize));
-        tilingData.set_castTempSize(
-            stackNum * (static_cast<uint32_t>(bf16XCastTempSize + bf16ABiasCastTempSize + bf16YCastTempSize)));
-    } else {
-        // 如果是这种情况，就应该针对loopTailNum开启double buffer，而不是stackNum
-        // 这种情况，应该也设置模板参数因为就不需要开启double buffer，或者针对tail
-        // 开启double buffer
-        auto inQueueLen = xSize;
-        tilingData.set_inQueueLen(inQueueLen);
-        tilingData.set_maskQueueLen(static_cast<uint32_t>(biasSize));
-        tilingData.set_castTempSize(
-            static_cast<uint32_t>(bf16XCastTempSize + bf16ABiasCastTempSize + bf16YCastTempSize));
-    }
+    auto inQueueLen = padRowUnit * xSize;
+    tilingData.set_inQueueLen(inQueueLen);
+    tilingData.set_maskQueueLen(padRowUnit * static_cast<uint32_t>(biasSize));
+    tilingData.set_castTempSize(padRowUnit *
+                                (static_cast<uint32_t>(bf16XCastTempSize + bf16ABiasCastTempSize + bf16YCastTempSize)));
 
     tilingData.set_stackNum(stackNum);
     tilingData.set_loopNum(loopNum);
@@ -1125,7 +1182,7 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasS1BiasTiling::DoOpTiling()
     auto tailXCopyEleNum = loopTailNum * s2AlignedSize;
     tilingData.set_tailXCopyEleNum(tailXCopyEleNum);
 
-    return DoSoftMaxFlashV2Tiling(loopTailNum, stackNum, loopNum);
+    return DoSoftMaxFlashV2Tiling(stackNum == 0 ? mAlign : padTailNum, stackNum == 0 ? 0 : padStackNum, loopNum);
 }
 
 uint64_t MaskedSoftmaxWithRelPosBiasS1BiasTiling::GetTilingKey() const
@@ -1183,7 +1240,9 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasS1BiasTiling::PostTiling()
 {
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize()); // already check capcity in CheckContext
-    context_->SetBlockDim(std::min(aivNum, static_cast<uint32_t>(static_cast<uint64_t>(b_) * w_ * n_ * s1_)));
+    const uint64_t totalRows64 = static_cast<uint64_t>(b_) * static_cast<uint64_t>(w_) * static_cast<uint64_t>(n_) *
+                                 static_cast<uint64_t>(s1_);
+    context_->SetBlockDim(static_cast<uint32_t>(std::min<uint64_t>(aivNum, totalRows64)));
     return ge::GRAPH_SUCCESS;
 }
 class MaskedSoftmaxWithRelPosBiasBWNTiling : public MaskedSoftmaxWithRelPosBiasBaseTiling {
@@ -1270,6 +1329,21 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBWNTiling::DoOpTiling()
         OP_LOGW(context_, "stackNum > n_, stackNum[%u], n_[%u].", stackNum, n_);
         stackNum = n_;
     }
+    // 把一次处理的行数补齐到 SoftMax fast path 的最小 M 粒度；对齐后按行数
+    // 等比例放大 UB 预算，必要时缩小 stackNum，避免核内分配超出 UB。
+    const uint32_t mAlign = IsSoftMaxMAlignedArch(socVersion) ? SoftMaxMMinRows(s2AlignedSize) : 1;
+    uint64_t baseRows = static_cast<uint64_t>(stackNum) * s1_;
+    uint32_t padRows = RoundUpRows(static_cast<uint32_t>(baseRows), mAlign);
+    while (stackNum > 0 &&
+           static_cast<uint64_t>(minUsedSize) * padRows > static_cast<uint64_t>(aicoreParams_.ubSize) * baseRows) {
+        --stackNum;
+        baseRows = static_cast<uint64_t>(stackNum) * s1_;
+        padRows = (baseRows == 0) ? 0 : RoundUpRows(static_cast<uint32_t>(baseRows), mAlign);
+    }
+    if (stackNum == 0) {
+        OP_LOGE(context_, "Do tiling failed, no room for aligned SoftMax M rows in UB.");
+        return ge::GRAPH_FAILED;
+    }
     tilingData.set_stackNum(stackNum); // 需要用UB的空间/(s1*s2*3)
     tilingData.set_tailStartCoreIdx(tailStartCoreIdx);
     tilingData.set_singleCoreSize(singleCoreSize);
@@ -1279,11 +1353,13 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBWNTiling::DoOpTiling()
     tilingData.set_s1(s1_);
     tilingData.set_s2(s2_);
 
-    auto softMaxShape = ge::Shape({stackNum, s1_, s2AlignedSize});
-    uint32_t localWorkSpaceSize = softMaskMinTmpSize * stackNum;
+    // 主 tiling 直接按补齐后的行数生成；kernel 尾块也复用该 tiling（行数已补齐）。
+    auto softMaxShape = ge::Shape({padRows, s2AlignedSize});
+    uint32_t localWorkSpaceSize = softMaskMinTmpSize * ((padRows + s1_ - 1) / s1_);
     AscendC::SoftMaxFlashV2TilingFunc(softMaxShape, sizeof(float), sizeof(float), localWorkSpaceSize,
                                       tilingData.softmaxTilingData, false, false);
-    uint32_t tail = singleCoreSize % stackNum;
+    // 非 arch35 的尾块仍使用独立 tail tiling；arch35 kernel 复用主 tiling，此数据不会被读取。
+    uint32_t tail = static_cast<uint32_t>(singleCoreSize % stackNum);
     if (tail != 0) {
         auto softMaxShapeTail = ge::Shape({tail, s1_, s2AlignedSize});
         AscendC::SoftMaxFlashV2TilingFunc(softMaxShapeTail, sizeof(float), sizeof(float), localWorkSpaceSize,
@@ -1296,7 +1372,8 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBWNTiling::PostTiling()
 {
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize()); // already check capcity in CheckContext
-    context_->SetBlockDim(std::min(static_cast<uint32_t>(b_ * w_ * n_), aivNum));
+    const uint64_t totalBatches64 = static_cast<uint64_t>(b_) * static_cast<uint64_t>(w_) * static_cast<uint64_t>(n_);
+    context_->SetBlockDim(static_cast<uint32_t>(std::min<uint64_t>(totalBatches64, aivNum)));
     OP_LOGD(context_, "tiling data size: %zu.", tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
@@ -1436,6 +1513,18 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBWNS1Tiling::DoOpTiling()
 
     uint32_t stackNum = aicoreParams_.ubSize / static_cast<uint32_t>(minUsedSize);
     stackNum = std::min(stackNum, static_cast<uint32_t>((singleCoreSize + 1) / DOUBLE_NUM));
+    // 把每次 SoftMax 调用的 M 对齐到 fast path 粒度；对齐后必须重新校验 UB
+    // 预算（半精度 CastBuff 随行数线性增长），必要时缩小 stackNum。
+    const uint32_t mAlign = IsSoftMaxMAlignedArch(socVersion) ? SoftMaxMMinRows(s2AlignedSize) : 1;
+    uint32_t padStackNum = RoundUpRows(stackNum, mAlign);
+    while (stackNum > 0 && static_cast<uint64_t>(padStackNum) * minUsedSize > aicoreParams_.ubSize) {
+        --stackNum;
+        padStackNum = (stackNum == 0) ? 0 : RoundUpRows(stackNum, mAlign);
+    }
+    if (padStackNum == 0) {
+        OP_LOGE(context_, "Do tiling failed, no room for aligned SoftMax M rows in UB.");
+        return ge::GRAPH_FAILED;
+    }
     tilingData.set_stackNum(stackNum);
 
     if (dataType != ge::DT_FLOAT) {
@@ -1514,7 +1603,9 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBWNS1Tiling::PostTiling()
 {
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize()); // already check capcity in CheckContext
-    context_->SetBlockDim(std::min(aivNum, static_cast<uint32_t>(static_cast<uint64_t>(b_) * w_ * n_ * s1_)));
+    const uint64_t totalRows64 = static_cast<uint64_t>(b_) * static_cast<uint64_t>(w_) * static_cast<uint64_t>(n_) *
+                                 static_cast<uint64_t>(s1_);
+    context_->SetBlockDim(static_cast<uint32_t>(std::min<uint64_t>(aivNum, totalRows64)));
     return ge::GRAPH_SUCCESS;
 }
 
