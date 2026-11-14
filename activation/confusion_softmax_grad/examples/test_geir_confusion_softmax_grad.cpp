@@ -160,6 +160,9 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
     int32_t* pData = new (std::nothrow) int32_t[data_len];
+    if (pData == nullptr) {
+        return FAILED;
+    }
     for (uint32_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
