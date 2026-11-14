@@ -143,13 +143,22 @@ static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * 4 <= BT_BYTES, "BT slots exceed capac
 
 constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1, EVID_MTE2LAUNCH = 2, EVID_WFREE_A = 3, EVID_WFREE_B = 4;
 constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_L1READYW2 = 3, EVID_WREADY_A = 4,
-              EVID_WREADY_B = 5;
+              EVID_WREADY_B = 5, EVID_W1READY = 6;
 
 constexpr int EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3, EVID_L0BFREE_B = 4;
 constexpr int EVID_BAND_COMPUTE_DONE = 5;
 constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3, EVID_L0BREADY_B = 4;
 
 constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
+
+// unit flag 模式（与 conv/common/op_kernel/arch35/conv_util.h 取值一致）：MMAD 声明 L0C 可写、
+// Fixpipe 声明可读；WITH_FLIP 在完成时翻转读写状态。K 循环内每个 MMAD 带 ENABLE_ONLY、
+// 末个 MMAD 带 WITH_FLIP，Fixpipe 带 WITH_FLIP——FIX 指令提前入队预热，硬件仅在访问 L0C
+// 时同步末个 MMAD 的翻转（conv2d_v2 small_kernel 同款；翻转在读完成时发生，后续搬运可
+// 与下一块的 MMAD 并行）。
+constexpr uint8_t UNIT_FLAG_DISABLE = 0;
+constexpr uint8_t UNIT_FLAG_ENABLE_ONLY = 2;
+constexpr uint8_t UNIT_FLAG_ENABLE_WITH_FLIP = 3;
 constexpr int EVID_MIDFREE = 0, EVID_MIDREADY = 0;
 
 constexpr int EVID_MAX_PER_KIND = 8;
@@ -162,6 +171,8 @@ static_assert(EVID_L1READY0 != EVID_L1READY1_A && EVID_L1READY0 != EVID_L1READY1
                   EVID_L1READY1_B != EVID_L1READYW2 && EVID_WREADY_A != EVID_WREADY_B &&
                   EVID_WREADY_A > EVID_L1READYW2 && EVID_WREADY_B > EVID_L1READYW2,
               "Duplicate MTE2_MTE1 event IDs");
+static_assert(EVID_W1READY > EVID_WREADY_B && EVID_W1READY < EVID_MAX_PER_KIND,
+              "First weight landing event ID exceeds available MTE2_MTE1 events");
 static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B && EVID_L0FREE1_A != EVID_L0FREE1_B &&
                   EVID_L0BFREE_B != EVID_L0BFREE && EVID_L0BFREE_B != EVID_L0FREE1_A &&
                   EVID_L0BFREE_B != EVID_L0FREE1_B && EVID_L0BFREE_B < EVID_MAX_PER_KIND,
@@ -302,9 +313,6 @@ public:
             ComputeSecondLayer();
             FinishBand();
         }
-        if (accumulatorSlotCount == 1) {
-            accumulatorFree.set();
-        }
         initialL1Free.set();
     }
 
@@ -351,12 +359,14 @@ private:
         return tiling.w2Stage != 0;
     }
 
-    // 是否启用 L0B 共载路径：两层均分段且 L0B 双槽（ping/pong）——统一 A+B 槽方案以
-    // l0bSlotXElems 为槽跨度，l0bPP=0 时该字段为 0（L0B 单区）会两槽重叠，必须排除。
+    // 是否启用 L0B 共载路径：两层均分段、L0B 双槽（ping/pong）且段内单块（tilesPerChunk==1）。
+    // 统一 A+B 槽方案以 l0bSlotXElems 为槽跨度，l0bPP=0 时该字段为 0（L0B 单区）会两槽重叠，必须排除；
+    // K>1（段内多块）的扁平共载路径两组板上用例均 trap（原因待定位），暂回退原版路径。
     // 共载下 A+B 统一槽位按 MMAD 粒度交替（2.2），B 权重按 tileK 宽度与 l0a 同步装载。
     __aicore__ inline bool UseCoLoadL0b() const
     {
-        return tiling.l0bChunks1 > 1 && tiling.l0bChunks2 > 1 && tiling.l0bPP1 != 0 && tiling.l0bPP2 != 0;
+        return tiling.l0bChunks1 > 1 && tiling.l0bChunks2 > 1 && tiling.l0bPP1 != 0 && tiling.l0bPP2 != 0 &&
+               tiling.tilesPerChunk1 == 1 && tiling.tilesPerChunk2 == 1;
     }
 
     // 绑定 GM 地址；inputAddress 为输入，weight1Address/weight2Address 为权重，bias1Address/bias2Address 为偏置，
@@ -385,8 +395,11 @@ private:
         weight1SegmentElements = tiling.l0bChunkK1 * alignedCout1;
         weight2SegmentElements = tiling.l0bChunkK2 * alignedCout2;
         landFirstWeightsInPieces = !FirstWeightStreamed() && !FirstWeightResident();
-        if (UseCoLoadL0b() && tiling.w1Stage == 0) {
-            landFirstWeightsInPieces = false; // landed 模式下 Bootstrap 全载 w1 到 L1。
+        // 2.6：共载 landed 模式下 w1 不在 Bootstrap 落位（否则排在首块 fmap 装载之前拖慢 conv1 起跑），
+        // 改为首个 Load3D 之后落位，与 fmap 装载和 A 装载错峰；B 装载前等 w1L1Ready。
+        landW1AfterInput = UseCoLoadL0b() && tiling.w1Stage == 0;
+        if (landW1AfterInput) {
+            landFirstWeightsInPieces = false;
         }
         fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? (uint8_t)tiling.fixedShift1 : 0;
         fixShiftIn2 = C::CONV2_USES_FIX_SHIFT ? (uint8_t)tiling.fixedShift2 : 0;
@@ -434,7 +447,7 @@ private:
     {
         initialL1Free.wait();
 
-        if (!FirstWeightStreamed() && !landFirstWeightsInPieces) {
+        if (!FirstWeightStreamed() && !landFirstWeightsInPieces && !landW1AfterInput) {
             GM2L1(weight1L1, weight1Global, 1, tiling.w1Elems * WEIGHT_BYTES / 32, 0, 0);
         }
 
@@ -484,10 +497,6 @@ private:
         columnSegmentIndex = batchTaskOffset - rowBandIndex * tiling.nwseg;
 
         accumulatorSlotCount = (tiling.l0cStride == 0) ? 1 : 2;
-        if (accumulatorSlotCount == 1) {
-            accumulatorFree.wait();
-            ++accumulatorSlotSequence;
-        }
     }
 
     // 推导当前窗口和 M 分块；整宽专用路径的第二层分块由固定尺寸直接生成，无参数。
@@ -594,15 +603,10 @@ private:
         }
     }
 
-    // 切换当前层 L0C 槽数；slotCount 为单槽或双槽，事件许可与可用物理槽保持一致。
+    // 切换当前层 L0C 槽数；slotCount 为单槽或双槽。2.7 起 L0C 读写由 unit flag 硬件同步，
+    // 无软件许可需要平衡；目标为单槽时槽序奇偶不影响基址选择，仅保留记账。
     __aicore__ inline void SwitchAccumulatorSlots(int slotCount)
     {
-        if (accumulatorSlotCount > slotCount) {
-            accumulatorFree.wait();
-            ++accumulatorSlotSequence;
-        } else if (accumulatorSlotCount < slotCount) {
-            accumulatorFree.set();
-        }
         accumulatorSlotCount = slotCount;
     }
 
@@ -613,30 +617,16 @@ private:
             // 两层 L0B 布局可能相互覆盖，需等旧 MMAD 读完权重；不等待尾部 Fixpipe。
             bandComputeDone.wait();
         }
-        if constexpr (SPECIALIZED) {
-            if constexpr (FIRST_L0C_PP != SECOND_L0C_PP) {
-                if (taskIndex != taskBegin) {
-                    if constexpr (FIRST_L0C_PP) {
-                        accumulatorFree.set();
-                    } else {
-                        accumulatorFree.wait();
-                        ++accumulatorSlotSequence;
-                    }
-                }
-            }
-        } else {
+        if constexpr (!SPECIALIZED) {
             SwitchAccumulatorSlots(tiling.l0cStride == 0 ? 1 : 2);
         }
         PrimeFirstWeights();
         inputChannelsPending = false;
         inputRowsPending = false;
 
-        deferSecondWeightLoad = !SecondWeightStreamed() && taskIndex == taskBegin &&
-                                currentBand.conv1Tile.n * tiling.l0bChunks1 * tiling.tilesPerChunk1 > 1;
-        if (!SecondWeightStreamed() && taskIndex == taskBegin && !deferSecondWeightLoad) {
-            GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
-            weight2L1Ready.set();
-        }
+        // 2.6：w2 整套落位不再提前到 PrepareFirstLayer（与层 1 的 ring 补装/fmap 搬运抢 MTE2 带宽），
+        // 改到第一层末尾（ComputeFirstLayer 尾）发射；w1 延迟落位的装载/等待标志在此置位。
+        w1L1LoadPending = w1L1WaitPending = landW1AfterInput && taskIndex == taskBegin;
 
         intermediateFree.wait();
 
@@ -694,6 +684,13 @@ private:
         }
         if (weight1Resident) {
             weightL0BFree.set();
+        }
+        // 2.6：w2 整套落位延迟到第一层末尾——排在全部 ring 补装/延迟搬运之后，不再与
+        // 层 1 关键路径抢 MTE2 带宽；仍与末块 StoreIntermediate 及中间结果屏障重叠，
+        // 层 2 首个 B 装载经 EVID_L1READYW2 等待真正完成。仅首块装载一次，后续块复用 L1。
+        if (!SecondWeightStreamed() && taskIndex == taskBegin) {
+            GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
+            SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
         }
     }
 
@@ -794,11 +791,16 @@ private:
         const int kCount = tiling.l0bChunks1 * tiling.tilesPerChunk1;
 
         // 预装块 0 的 A+B（本槽 free 许可由此消费）。
-        wait_flag(PIPE_M, PIPE_MTE1, (event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
+        WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
         LocalTensor<FmT> curTile = inputL0A.get(l0pingpong);
         LOAD3D_RUN<FmT>(load3dCtx1, curTile, inputL1, 0);
+        // 2.6：w1 延迟落位时，A 装载先行（与落位并行），B 装载前等落位完成（仅首块一次）。
+        if (w1L1WaitPending) {
+            WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_W1READY);
+            w1L1WaitPending = false;
+        }
         LoadFirstCoLoadWeight(0, l0pingpong & 1);
-        set_flag(PIPE_MTE1, PIPE_M, (event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
+        SetFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
 
         for (int kIter = 0; kIter < kCount; ++kIter) {
             // ---- 首块钩子：补行/补通道就绪与延迟搬运 ----
@@ -817,11 +819,11 @@ private:
             // ---- 预装下一块 A+B（MTE1，在当前块 MMAD 之前入队）----
             LocalTensor<FmT> nextTile;
             if (kIter + 1 < kCount) {
-                wait_flag(PIPE_M, PIPE_MTE1, (event_t)(EVID_L0FREE1_A + ((l0pingpong + 1) & 1)));
+                WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + ((l0pingpong + 1) & 1)));
                 nextTile = inputL0A.get(l0pingpong + 1);
                 LOAD3D_RUN<FmT>(load3dCtx1, nextTile, inputL1, (kIter + 1) * tiling.tileK1);
                 LoadFirstCoLoadWeight(kIter + 1, (l0pingpong + 1) & 1);
-                set_flag(PIPE_MTE1, PIPE_M, (event_t)(EVID_L0READY1_A + ((l0pingpong + 1) & 1)));
+                SetFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + ((l0pingpong + 1) & 1)));
             }
 
             // ---- ring：本段 B 全部消费完毕，触发 GM→L1 补装
@@ -830,23 +832,25 @@ private:
             }
 
             // ---- MMAD 当前块（M 管线，用当前槽的事件）----
-            wait_flag(PIPE_MTE1, PIPE_M, (event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
+            WaitFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
             const int weightOff = (l0pingpong & 1) * tiling.l0bSlot1Elems;
+            // L0C 读写由 unit flag 硬件同步（末块翻转可读，Store 读后翻回可写）；
+            // 槽序仅用于 DB 槽位选择。
+            const uint8_t unitFlag = (kIter + 1 == kCount) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
             if (kIter == 0) {
-                accumulatorFree.wait();
                 ++accumulatorSlotSequence;
                 if (tiling.hasBias1 != 0) {
                     MMAD_BIAS(tile.accumulator, curTile, weightL0B[weightOff], biasTable.get(0),
-                              tile.positionCount, tiling.tileK1, alignedCout1, fixShiftIn1);
+                              tile.positionCount, tiling.tileK1, alignedCout1, fixShiftIn1, unitFlag);
                 } else {
                     MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK1,
-                         alignedCout1, true, fixShiftIn1);
+                         alignedCout1, true, fixShiftIn1, unitFlag);
                 }
             } else {
                 MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK1,
-                     alignedCout1, false, fixShiftIn1);
+                     alignedCout1, false, fixShiftIn1, unitFlag);
             }
-            set_flag(PIPE_M, PIPE_MTE1, (event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
+            SetFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
 
             // 递增 l0pingpong（在 MMAD+SetFree 之后），推进到下一槽。
             ++l0pingpong;
@@ -890,16 +894,22 @@ private:
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK1;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot1Elems;
         const int weightTileElements = tiling.tileK1 * alignedCout1;
+        // 末段末 K 块带 WITH_FLIP，翻转 L0C 为可读供 Fixpipe 硬件同步（2.7）。
+        const int lastSegment = tiling.l0bChunks1 - 1;
         int kTileIndex = 0;
         if constexpr (FIRST_SEGMENT) {
-            ComputeFirstKTile<true>(tile, globalKOffset, weightElementOffset);
+            const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk1 == 1);
+            ComputeFirstKTile<true>(tile, globalKOffset, weightElementOffset,
+                                    firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
             ++kTileIndex;
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
         }
         // 同一段中的 K 和权重地址等步长递增，普通块只执行累加路径。
         for (; kTileIndex < tiling.tilesPerChunk1; ++kTileIndex) {
-            ComputeFirstKTile<false>(tile, globalKOffset, weightElementOffset);
+            const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk1);
+            ComputeFirstKTile<false>(tile, globalKOffset, weightElementOffset,
+                                     lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
         }
@@ -912,25 +922,38 @@ private:
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK1;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot1Elems;
         const int weightTileElements = tiling.tileK1 * alignedCout1;
+        // 末段末 K 块带 WITH_FLIP（2.7），硬件翻转 L0C 为可读供 Fixpipe 同步。
+        const int lastSegment = tiling.l0bChunks1 - 1;
         int kTileIndex = 0;
         if constexpr (FIRST_SEGMENT) {
-            ComputeFirstKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset);
+            const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk1 == 1);
+            ComputeFirstKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
             ++kTileIndex;
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
         }
         constexpr int FIRST_ACCUM_SLOT = FIRST_SEGMENT ? (INPUT_SLOT ^ 1) : INPUT_SLOT;
         // 相邻 K 块的槽已知，循环内不再逐条选择 ping/pong 事件和张量视图。
+        // 偶数 tilesPerChunk 时末 K 块落在成对循环的第二步，flag 必须就地判定，否则漏翻转。
         for (; kTileIndex + 1 < tiling.tilesPerChunk1; kTileIndex += 2) {
-            ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset);
+            ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                       UNIT_FLAG_ENABLE_ONLY);
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
-            ComputeFirstKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset);
+            const bool pairLast = (weightSegmentIndex == lastSegment) &&
+                                 (kTileIndex + 2 == tiling.tilesPerChunk1);
+            ComputeFirstKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset,
+                                                           pairLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                          UNIT_FLAG_ENABLE_ONLY);
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
         }
         if (kTileIndex < tiling.tilesPerChunk1) {
-            ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset);
+            const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk1);
+            ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                       lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                   UNIT_FLAG_ENABLE_ONLY);
         }
     }
 
@@ -991,28 +1014,34 @@ private:
         }
     }
 
-    // 在首个 Load3D 完成后补齐剩余输入行或通道，并启动第二层权重搬入；firstOperation 表示首个 K 块。
+    // 在首个 Load3D 完成后补齐剩余输入行或通道，并落位共载 landed 模式的整套 w1（2.6）；
+    // firstOperation 表示首个 K 块。w1 落位不经 deferredLoadReady 屏障——该屏障的 set 在
+    // MTE1 上排于 B 装载侧的 w1L1Ready 等待之后，若 w1 排在屏障后会形成 MTE1/MTE2 互等；
+    // w1 本就位于 MTE2 队列的 fmap 之后、ring 补装之前，直接先行即可。
     __aicore__ inline void LaunchDeferredTransfers(bool firstOperation)
     {
-        if (firstOperation && (deferSecondWeightLoad || splitFirstInputLoad || initialInputRows > 0)) {
-            deferredLoadReady.set();
-            deferredLoadReady.wait();
+        if (firstOperation && (splitFirstInputLoad || initialInputRows > 0 || w1L1LoadPending)) {
+            if (w1L1LoadPending) {
+                GM2L1(weight1L1, weight1Global, 1, tiling.w1Elems * WEIGHT_BYTES / 32, 0, 0);
+                SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_W1READY);
+                w1L1LoadPending = false;
+            }
+            if (splitFirstInputLoad || initialInputRows > 0) {
+                deferredLoadReady.set();
+                deferredLoadReady.wait();
 
-            if (splitFirstInputLoad) {
-                LoadFmChannels(inputL1, inputGlobal, inputBatchOffset, currentBand, tiling.hin, tiling.win,
-                               tiling.c0, inputLoadSpec.firstC, tiling.cin - inputLoadSpec.firstC);
-                inputL1Ready.set();
-                inputChannelsPending = true;
-            }
-            if (initialInputRows > 0) {
-                LoadFmRows(inputL1, inputGlobal, inputBatchOffset, currentBand, tiling.hin, tiling.win, tiling.c0,
-                           tiling.cin, initialInputRows, currentBand.xRows - initialInputRows);
-                inputL1Ready.set();
-                inputRowsPending = true;
-            }
-            if (deferSecondWeightLoad) {
-                GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
-                weight2L1Ready.set();
+                if (splitFirstInputLoad) {
+                    LoadFmChannels(inputL1, inputGlobal, inputBatchOffset, currentBand, tiling.hin, tiling.win,
+                                   tiling.c0, inputLoadSpec.firstC, tiling.cin - inputLoadSpec.firstC);
+                    inputL1Ready.set();
+                    inputChannelsPending = true;
+                }
+                if (initialInputRows > 0) {
+                    LoadFmRows(inputL1, inputGlobal, inputBatchOffset, currentBand, tiling.hin, tiling.win, tiling.c0,
+                               tiling.cin, initialInputRows, currentBand.xRows - initialInputRows);
+                    inputL1Ready.set();
+                    inputRowsPending = true;
+                }
             }
         }
     }
@@ -1029,9 +1058,11 @@ private:
     }
 
     // 搬入并计算第一层 K 块；FIRST_K 表示首次累加，INPUT_SLOT 选择 L0A 槽，tile 为 M
-    // 块，globalKOffset/weightElementOffset 分别定位输入 K 轴和 L0B 元素。
+    // 块，globalKOffset/weightElementOffset 分别定位输入 K 轴和 L0B 元素，unitFlag 为
+    // L0C 读写声明（末块 WITH_FLIP 翻转为可读，硬件同步 Fixpipe）。
     template <bool FIRST_K, int INPUT_SLOT = -1>
-    __aicore__ inline void ComputeFirstKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset)
+    __aicore__ inline void ComputeFirstKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset,
+                                             uint8_t unitFlag)
     {
         if constexpr (FIRST_K) {
             if (inputRowsPending && tile.tileIndex != 0) {
@@ -1068,35 +1099,34 @@ private:
             LaunchDeferredTransfers(tile.tileIndex == 0);
         }
         inputL0AReady.template wait<INPUT_SLOT>();
-        // 仅首个 K 块清零或注入一次偏置，后续块保持同一 L0C 累加。
+        // 仅首个 K 块清零或注入一次偏置，后续块保持同一 L0C 累加；L0C 读写由 unit flag
+        // 硬件同步（2.7），槽序仅用于 DB 槽位选择。
         if constexpr (FIRST_K) {
-            accumulatorFree.wait();
             ++accumulatorSlotSequence;
             if (tiling.hasBias1 != 0) {
                 MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0),
-                          tile.positionCount, tiling.tileK1, alignedCout1, fixShiftIn1);
+                          tile.positionCount, tiling.tileK1, alignedCout1, fixShiftIn1, unitFlag);
                 return;
             }
         }
         MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK1,
-             alignedCout1, FIRST_K, fixShiftIn1);
+             alignedCout1, FIRST_K, fixShiftIn1, unitFlag);
     }
 
     // 将第一层完成块转为中间类型；tile 为累加块，NZ 通道跨距始终使用整个中间平面。
+    // 2.7：Fixpipe 带 WITH_FLIP 提前入队预热，硬件等末个 MMAD 翻转后才读 L0C，
+    // 读毕翻回可写（GM/L1 后续搬运与下一块 MMAD 并行），软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreIntermediate(const MatrixTile& tile)
     {
-        accumulatorReady.set();
-        accumulatorReady.wait();
         if constexpr (C::NEEDS_Q1_TABLE) {
             L0C2L1_VREQ8(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, quant1L1,
                          tile.positionCount, tiling.cout1, intermediatePositions, tile.positionCount, tiling.relu1 != 0,
-                         0, intermediatePositions);
+                         UNIT_FLAG_ENABLE_WITH_FLIP, intermediatePositions);
         } else if constexpr (MID_IS_FP16) {
             L0C2L1_DEQF16(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, tile.positionCount,
                           tiling.cout1, intermediatePositions, tile.positionCount, fixShiftOut1, tiling.relu1 != 0,
-                          0, intermediatePositions);
+                          UNIT_FLAG_ENABLE_WITH_FLIP, intermediatePositions);
         }
-        accumulatorFree.set();
     }
 
     // 第一层前半 M 块读完后，复用不再读取的输入前缀；completedTiles 为已发出的 M 块数。
@@ -1159,35 +1189,29 @@ private:
         // 仅 landed 模式预装；ring 模式环形槽由下方预填，首块走标准预装路径。
         if (UseCoLoadL0b() && !SecondWeightStreamed()) {
             const int primeSlot = l0pingpong & 1;
-            wait_flag(PIPE_M, PIPE_MTE1, (event_t)(EVID_L0FREE1_A + primeSlot));
-            wait_flag(PIPE_M, PIPE_MTE1, (event_t)(EVID_L0FREE1_A + (primeSlot ^ 1)));
+            WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + primeSlot));
+            WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (primeSlot ^ 1)));
             if (taskIndex == taskBegin) {
-                weight2L1Ready.wait();
+                WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
             }
             L0NZ2NZ(weightL0B[primeSlot * tiling.l0bSlot2Elems], weight2L1[0], alignedCout2, tiling.tileK2,
                     alignedCout2, tiling.tileK2);
             // 归还对槽许可：set_flag 入 M 队，位于层1 全部 M 指令之后，等价于刚消费的
             // 层1 尾部对槽 MMAD 许可，供层2 tile1 预装等待。
-            set_flag(PIPE_M, PIPE_MTE1, (event_t)(EVID_L0FREE1_A + (primeSlot ^ 1)));
+            SetFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (primeSlot ^ 1)));
             coLoadSecondPrimed = true; // 本槽 free 许可已消费，ready 由 ComputeSecondCoLoadTile 装 A 后补设。
         }
 
         intermediateReady.set();
         intermediateReady.wait();
         if constexpr (SPECIALIZED) {
-            if constexpr (FIRST_L0C_PP && !SECOND_L0C_PP) {
-                accumulatorFree.wait();
-                ++accumulatorSlotSequence;
-            } else if constexpr (!FIRST_L0C_PP && SECOND_L0C_PP) {
-                accumulatorFree.set();
-            }
             accumulatorSlotCount = SECOND_L0C_PP ? 2 : 1;
         } else {
             SwitchAccumulatorSlots(tiling.l0cStride2 == 0 ? 1 : 2);
         }
 
         if (!UseCoLoadL0b() && !SecondWeightStreamed() && taskIndex == taskBegin) {
-            weight2L1Ready.wait();
+            WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
         }
 
         LOAD3D_BEGIN<MidT>(load3dCtx2, currentBand.midReal, currentBand.wSub, tiling.cout1, tiling.kh2,
@@ -1335,22 +1359,22 @@ private:
         const bool primed = coLoadSecondPrimed;
         coLoadSecondPrimed = false;
         if (!primed) {
-            wait_flag(PIPE_M, PIPE_MTE1, (event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
+            WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
             LoadSecondCoLoadWeight(0, l0pingpong & 1);
         }
         LocalTensor<MidT> curTile = intermediateL0A.get(l0pingpong);
         LOAD3D_RUN<MidT>(load3dCtx2, curTile, intermediateL1, 0);
-        set_flag(PIPE_MTE1, PIPE_M, (event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
+        SetFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
 
         for (int kIter = 0; kIter < kCount; ++kIter) {
             // ---- 预装下一块 A+B（MTE1，在当前块 MMAD 之前入队）----
             LocalTensor<MidT> nextTile;
             if (kIter + 1 < kCount) {
-                wait_flag(PIPE_M, PIPE_MTE1, (event_t)(EVID_L0FREE1_A + ((l0pingpong + 1) & 1)));
+                WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + ((l0pingpong + 1) & 1)));
                 nextTile = intermediateL0A.get(l0pingpong + 1);
                 LOAD3D_RUN<MidT>(load3dCtx2, nextTile, intermediateL1, (kIter + 1) * tiling.tileK2);
                 LoadSecondCoLoadWeight(kIter + 1, (l0pingpong + 1) & 1);
-                set_flag(PIPE_MTE1, PIPE_M, (event_t)(EVID_L0READY1_A + ((l0pingpong + 1) & 1)));
+                SetFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + ((l0pingpong + 1) & 1)));
             }
 
             // ---- ring：本段 B 全部消费完毕，触发 GM→L1 补装
@@ -1359,23 +1383,24 @@ private:
             }
 
             // ---- MMAD 当前块（M 管线，用当前槽的事件）----
-            wait_flag(PIPE_MTE1, PIPE_M, (event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
+            WaitFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
             const int weightOff = (l0pingpong & 1) * tiling.l0bSlot2Elems;
+            // L0C 读写由 unit flag 硬件同步；槽序仅用于 DB 槽位选择。
+            const uint8_t unitFlag = (kIter + 1 == kCount) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
             if (kIter == 0) {
-                accumulatorFree.wait();
                 ++accumulatorSlotSequence;
                 if (tiling.hasBias2 != 0) {
                     MMAD_BIAS(tile.accumulator, curTile, weightL0B[weightOff], biasTable.get(1),
-                              tile.positionCount, tiling.tileK2, alignedCout2, fixShiftIn2);
+                              tile.positionCount, tiling.tileK2, alignedCout2, fixShiftIn2, unitFlag);
                 } else {
                     MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK2,
-                         alignedCout2, true, fixShiftIn2);
+                         alignedCout2, true, fixShiftIn2, unitFlag);
                 }
             } else {
                 MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK2,
-                     alignedCout2, false, fixShiftIn2);
+                     alignedCout2, false, fixShiftIn2, unitFlag);
             }
-            set_flag(PIPE_M, PIPE_MTE1, (event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
+            SetFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
 
             // 递增 l0pingpong（在 MMAD+SetFree 之后），推进到下一槽。
             ++l0pingpong;
@@ -1419,15 +1444,21 @@ private:
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK2;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot2Elems;
         const int weightTileElements = tiling.tileK2 * alignedCout2;
+        // 末段末 K 块带 WITH_FLIP（2.7）。
+        const int lastSegment = tiling.l0bChunks2 - 1;
         int kTileIndex = 0;
         if constexpr (FIRST_SEGMENT) {
-            ComputeSecondKTile<true>(tile, globalKOffset, weightElementOffset);
+            const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk2 == 1);
+            ComputeSecondKTile<true>(tile, globalKOffset, weightElementOffset,
+                                     firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
             ++kTileIndex;
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
         }
         for (; kTileIndex < tiling.tilesPerChunk2; ++kTileIndex) {
-            ComputeSecondKTile<false>(tile, globalKOffset, weightElementOffset);
+            const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk2);
+            ComputeSecondKTile<false>(tile, globalKOffset, weightElementOffset,
+                                      lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
         }
@@ -1440,24 +1471,38 @@ private:
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK2;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot2Elems;
         const int weightTileElements = tiling.tileK2 * alignedCout2;
+        // 末段末 K 块带 WITH_FLIP（2.7）。
+        const int lastSegment = tiling.l0bChunks2 - 1;
         int kTileIndex = 0;
         if constexpr (FIRST_SEGMENT) {
-            ComputeSecondKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset);
+            const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk2 == 1);
+            ComputeSecondKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                 firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                  UNIT_FLAG_ENABLE_ONLY);
             ++kTileIndex;
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
         }
         constexpr int FIRST_ACCUM_SLOT = FIRST_SEGMENT ? (INPUT_SLOT ^ 1) : INPUT_SLOT;
+        // 偶数 tilesPerChunk 时末 K 块落在成对循环的第二步，flag 必须就地判定，否则漏翻转。
         for (; kTileIndex + 1 < tiling.tilesPerChunk2; kTileIndex += 2) {
-            ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset);
+            ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                        UNIT_FLAG_ENABLE_ONLY);
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
-            ComputeSecondKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset);
+            const bool pairLast = (weightSegmentIndex == lastSegment) &&
+                                 (kTileIndex + 2 == tiling.tilesPerChunk2);
+            ComputeSecondKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset,
+                                                            pairLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                           UNIT_FLAG_ENABLE_ONLY);
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
         }
         if (kTileIndex < tiling.tilesPerChunk2) {
-            ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset);
+            const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk2);
+            ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                        lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                        UNIT_FLAG_ENABLE_ONLY);
         }
     }
 
@@ -1498,7 +1543,8 @@ private:
     // 搬入并累计第二层 K 块；FIRST_K 表示首次累加，INPUT_SLOT 选择 L0A 槽，tile 为 M
     // 块，globalKOffset/weightElementOffset 分别定位输入 K 轴和 L0B 元素。
     template <bool FIRST_K, int INPUT_SLOT = -1>
-    __aicore__ inline void ComputeSecondKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset)
+    __aicore__ inline void ComputeSecondKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset,
+                                              uint8_t unitFlag)
     {
         ReleasePreviousInputSlot<INPUT_SLOT>();
         inputL0AFree.template wait<INPUT_SLOT>();
@@ -1513,26 +1559,24 @@ private:
         LOAD3D_RUN<MidT>(load3dCtx2, inputTile, intermediateL1, globalKOffset);
         inputL0AReady.template set<INPUT_SLOT>();
         inputL0AReady.template wait<INPUT_SLOT>();
-        // 每块仅等候自身 L0C 槽，上块写回可与当前矩阵乘重叠。
+        // L0C 读写由 unit flag 硬件同步（2.7）；槽序仅用于 DB 槽位选择。
         if constexpr (FIRST_K) {
-            accumulatorFree.wait();
             ++accumulatorSlotSequence;
             if (tiling.hasBias2 != 0) {
                 MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
-                          tile.positionCount, tiling.tileK2, alignedCout2, fixShiftIn2);
+                          tile.positionCount, tiling.tileK2, alignedCout2, fixShiftIn2, unitFlag);
                 return;
             }
         }
         MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK2,
-             alignedCout2, FIRST_K, fixShiftIn2);
+             alignedCout2, FIRST_K, fixShiftIn2, unitFlag);
     }
 
     // 转换并写回第二层结果；tile 为 M 块，runIndex 为行组，输出通道跨距为完整 H×W。
+    // 2.7：Fixpipe 带 WITH_FLIP 提前入队预热，硬件等末个 MMAD 翻转后读 L0C，读毕翻回
+    // 可写——GM 搬运与下一块 MMAD 并行，软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreOutput(const MatrixTile& tile, int runIndex)
     {
-        accumulatorReady.set();
-        accumulatorReady.wait();
-
         // run 起始行和块内 M 偏移共同定位输出平面，通道方向保留整幅图跨度。
         const int outputOffset = outputBatchOffset +
                                  (currentBand.outRow0 + runIndex * currentBand.rowsPerRun) * tiling.wo2 +
@@ -1540,15 +1584,17 @@ private:
 
         if constexpr (C::NEEDS_DEQ_TABLE) {
             L0C2GM_NZ2DN_VDEQF16(outputGlobal[outputOffset], tile.accumulator, dequant2L1, tile.positionCount,
-                                 tiling.cout2, tiling.yPlaneM, tile.positionCount, tiling.relu2 != 0);
+                                 tiling.cout2, tiling.yPlaneM, tile.positionCount, tiling.relu2 != 0,
+                                 UNIT_FLAG_ENABLE_WITH_FLIP);
         } else if constexpr (MID_IS_FP16) {
             L0C2GM_NZ2DN_DEQF16(outputGlobal[outputOffset], tile.accumulator, tile.positionCount, tiling.cout2,
-                                tiling.yPlaneM, tile.positionCount, fixShiftOut2, tiling.relu2 != 0);
+                                tiling.yPlaneM, tile.positionCount, fixShiftOut2, tiling.relu2 != 0,
+                                UNIT_FLAG_ENABLE_WITH_FLIP);
         } else {
             L0C2GM_NZ2DN_VREQ8(outputGlobal[outputOffset], tile.accumulator, quant2L1, tile.positionCount,
-                               tiling.cout2, tiling.yPlaneM, tile.positionCount, tiling.relu2 != 0);
+                               tiling.cout2, tiling.yPlaneM, tile.positionCount, tiling.relu2 != 0,
+                               UNIT_FLAG_ENABLE_WITH_FLIP);
         }
-        accumulatorFree.set();
     }
 
     // 归还第二层权重、中间结果与 L0A 使用许可，推进分块坐标；无参数。
@@ -1577,7 +1623,8 @@ private:
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> inputL1Free;           // 输入窗口复用许可。
     SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> deferredLoadReady; // 首个 Load3D 后启动搬运。
     DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1_A, EVID_L1READY1_B> inputL1Ready; // 输入通道批次就绪。
-    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READYW2> weight2L1Ready; // 第二层整套权重就绪。
+    // 2.6/2.7：w1/w2 整套落位与 L0C 读写同步均用标准 SetFlag/WaitFlag + 硬件 unit flag，
+    // 不再保留包装类（EVID_W1READY/EVID_L1READYW2 的事件号见上方常量表）。
     DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_WREADY_A, EVID_WREADY_B> weightSegmentReady; // 环形权重段就绪。
     DEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_WFREE_A, EVID_WFREE_B> weightSegmentFree; // 环形权重段复用许可。
     SEvent<PIPE_M, PIPE_MTE1, true, EVID_BAND_COMPUTE_DONE> bandComputeDone;      // 跨 band 的 Cube 完成许可。
@@ -1586,8 +1633,7 @@ private:
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> inputL0AReady; // L0A ping/pong 数据就绪。
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE, EVID_L0BFREE_B> weightL0BFree;      // L0B ping/pong 复用许可。
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY, EVID_L0BREADY_B> weightL0BReady;  // L0B ping/pong 数据就绪。
-    DEvent<PIPE_FIX, PIPE_M, true, EVID_FIXFREE, EVID_FIXFREE_B> accumulatorFree;     // L0C ping/pong 复用许可。
-    DEvent<PIPE_M, PIPE_FIX, false, EVID_FIXREADY, EVID_FIXREADY_B> accumulatorReady; // L0C ping/pong 累加完成。
+    // 2.7：accumulatorFree/accumulatorReady 软件屏障移除，L0C 读写由硬件 unit flag 同步。
     SEvent<PIPE_MTE1, PIPE_FIX, true, EVID_MIDFREE> intermediateFree;                 // 中间结果区可写。
     SEvent<PIPE_FIX, PIPE_MTE1, false, EVID_MIDREADY> intermediateReady;              // 中间结果区可读。
 
@@ -1659,7 +1705,9 @@ private:
     bool inputChannelsPending = false;          // 剩余输入通道是否尚未等候就绪。
     bool inputRowsPending = false;              // 首块剩余输入行是否尚未等候就绪。
     bool hasNextInput = false;                  // 本核是否还有有效的下一输入窗口。
-    bool deferSecondWeightLoad = false;         // 第二层整套权重是否延迟搬入。
+    bool landW1AfterInput = false;             // 2.6：共载 landed 模式 w1 延迟到首块 Load3D 后落位。
+    bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
+    bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。
     bool weight1Resident = false;               // 第一层整套权重是否可留在 L0B。
     bool weight2Resident = false;               // 第二层整套权重是否可留在 L0B。
     bool firstLoad3D = false;                   // 当前块是否尚未发起首个 Load3D。
