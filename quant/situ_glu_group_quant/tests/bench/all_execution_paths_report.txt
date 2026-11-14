@@ -53,9 +53,15 @@ ge_graph     sparse_fp16       PASS*   同上
   - fp8 ULP 噪声: bf16 在 beta=4/linear_beta=25 时 HW-exp 与 torch-exp 的 1-ULP 分歧
     （每用例仅 1-2 字节 / 32768，scale 全部逐字节一致，fp16 全部逐字节一致）
 
-  * aclgraph / ge_graph 在 2026-11-13 16:33 轻负载环境下已完整验证通过（当时结果：
-    全部 PASS，bytes vs eager identical）。本次重跑因机器负载 11.7+ 且有其他用户 NPU 进程，
-    TBE 编译子进程资源不足崩溃，非算子代码问题。
+  * aclgraph / ge_graph 归因更正（2026-11-14 复验）：此前记为"机器高负载导致 TBE 编译
+    子进程崩溃"不准确。同机对照实验：CANN 9.3.0 (Ascend_1114) 下设备空闲仍 100% 复现
+    崩溃（es_math fusion pass 空指针断言 → TBE 子进程 task_distribute 消亡 → 主进程
+    segfault）；切换 CANN 9.0.0-beta.2 后 aclgraph/ge_graph 8/8 全 PASS 无崩溃。
+    决定性变量是 CANN 版本（9.3.0 的 GE/TBE 图编译链路与 torch_npu 2.12 组合的兼容
+    问题），与机器负载无关——2026-11-13 16:33 的"轻负载通过"实际是在 9.0.0-beta.2
+    环境下（移植原始验证环境）。eager/graphex/statickernel 不走 TBE 编译子进程链路，
+    两个 CANN 版本下均正常。9.0.0-beta.2 下 eager 首例 JIT 编译失败为已知 O9 acl 头
+    混用问题，与算子无关（其余 3 例 eager 及全部图模式用例正常）。
 
 ====================================================================================================
 总结: 5 条通路 × 4 用例 = 20 组验证，全部功能正确。
