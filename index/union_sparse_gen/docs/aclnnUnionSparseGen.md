@@ -131,8 +131,6 @@ aclnnStatus aclnnUnionSparseGen(
 
 ## aclnnUnionSparseGenGetWorkspaceSize
 
-ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOptional`、`cuSqlenKvOptional`、`seqUsedQOptional`、`seqUsedKvOptional`。属性blockShape不加Optional后缀。GE属性可选表示有默认值，不表示C调用可以省略该实参；升级后ACLNN调用方须重新编译。
-
 - **参数说明**：
 
   <table style="table-layout: fixed; width: 1550px">
@@ -165,7 +163,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td>每个query选中的逻辑KV块索引。</td>
       <td>逻辑块ID；每行有效前缀之外不参与计算。</td>
       <td>INT32</td>
-      <td>ND等公有格式</td>
+      <td>ND</td>
       <td>[H,T,K]</td>
       <td>√</td>
     </tr>
@@ -175,7 +173,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td>每个query的有效索引数量。</td>
       <td>每行有效前缀长度，兼容按[0,K]夹取。</td>
       <td>INT32</td>
-      <td>ND等公有格式</td>
+      <td>ND</td>
       <td>[H,T]</td>
       <td>√</td>
     </tr>
@@ -185,7 +183,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td>各请求query存储长度的前缀和；前缀模式条件必传。</td>
       <td>nullptr选择固定槽位，否则按Q前缀定位。</td>
       <td>INT64</td>
-      <td>ND等公有格式</td>
+      <td>ND</td>
       <td>[B+1]</td>
       <td>√</td>
     </tr>
@@ -195,7 +193,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td>各请求KV存储长度的前缀和。</td>
       <td>KV存储前缀；与Q侧模式独立。</td>
       <td>INT64</td>
-      <td>ND等公有格式</td>
+      <td>ND</td>
       <td>[B+1]</td>
       <td>√</td>
     </tr>
@@ -205,7 +203,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td>各请求的有效query长度。</td>
       <td>非前缀的有效Q长度；非空时优先于Q前缀差分。</td>
       <td>INT32</td>
-      <td>ND等公有格式</td>
+      <td>ND</td>
       <td>[B]</td>
       <td>√</td>
     </tr>
@@ -215,7 +213,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td>各请求的有效KV长度。</td>
       <td>非前缀的有效KV长度；非空时优先于KV前缀差分。</td>
       <td>INT32</td>
-      <td>ND等公有格式</td>
+      <td>ND</td>
       <td>[B]</td>
       <td>√</td>
     </tr>
@@ -223,7 +221,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td style="white-space: nowrap">blockShape（aclIntArray*）</td>
       <td>输入</td>
       <td>Q、KV块粒度组成的整数数组。</td>
-      <td>元素顺序为[X,Y]；GE默认[1,128]，C接口显式传入。</td>
+      <td>元素顺序为[X,Y]，分别表示Q和KV块粒度。</td>
       <td>INT64</td>
       <td>-</td>
       <td>[2]</td>
@@ -233,7 +231,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td style="white-space: nowrap">unionSize（int64_t）</td>
       <td>输入</td>
       <td>每个并集组包含的query行数，对应公式中的W。</td>
-      <td>GE默认8；每请求独立分组。</td>
+      <td>每个请求独立分组。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -243,7 +241,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td style="white-space: nowrap">maskType（int64_t）</td>
       <td>输入</td>
       <td>掩码规则整数枚举。</td>
-      <td>GE默认0=非因果；1=右下对齐causal；见计算公式。</td>
+      <td>0表示非因果，1表示右下对齐causal；见计算公式。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -253,7 +251,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td style="white-space: nowrap">maxQSeqlen（int64_t）</td>
       <td>输入</td>
       <td>有效Q长度上界，或无cuQ时的存储槽宽。</td>
-      <td>GE默认-1；语义及使用条件见约束说明。</td>
+      <td>语义及使用条件见约束说明。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -263,7 +261,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td style="white-space: nowrap">maxKvSeqlen（int64_t）</td>
       <td>输入</td>
       <td>保留的KV最大长度属性，不提供实际KV长度。</td>
-      <td>GE默认-1；语义及使用条件见约束说明。</td>
+      <td>语义及使用条件见约束说明。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -273,7 +271,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td style="white-space: nowrap">layoutSparsePattern（int64_t）</td>
       <td>输入</td>
       <td>稀疏模式tensor的布局。</td>
-      <td>GE默认4，布局见shape列。</td>
+      <td>稀疏模式布局，见shape列。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -283,7 +281,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td style="white-space: nowrap">isInputIdxSorted（bool）</td>
       <td>输入</td>
       <td>输入索引的排序状态。</td>
-      <td>GE默认true，表示有效前缀的非降序承诺。</td>
+      <td>表示有效前缀按非降序排列。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -292,8 +290,8 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
     <tr>
       <td style="white-space: nowrap">residualBlockMode（int64_t）</td>
       <td>输入</td>
-      <td>不完整KV尾块的处理方式，对应公式中的R。</td>
-      <td>GE默认0，使用显式列表，不自动补块。</td>
+      <td>不完整KV尾块的处理方式。</td>
+      <td>使用显式列表，不自动补块。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -325,7 +323,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td>各组的升序去重KV块索引。</td>
       <td>升序去重结果；未使用位置填-1。</td>
       <td>INT32</td>
-      <td>ND等公有格式</td>
+      <td>ND</td>
       <td>[H,G,U]</td>
       <td>√</td>
     </tr>
@@ -335,7 +333,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td>各组的实际并集块数。</td>
       <td>实际并集块数。</td>
       <td>INT32</td>
-      <td>ND等公有格式</td>
+      <td>ND</td>
       <td>[H,G]</td>
       <td>√</td>
     </tr>
@@ -345,7 +343,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
       <td>各并集块展开后的逐token查询位掩码，对应公式中的exactMask。</td>
       <td>bit i对应组内query i；未使用位置和缺失query位为0。</td>
       <td>INT32</td>
-      <td>ND等公有格式</td>
+      <td>ND</td>
       <td>[H,G,U×Y]</td>
       <td>√</td>
     </tr>
@@ -453,7 +451,8 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
 ## 约束说明
 
 - 仅支持blockShape=[1,128]、unionSize=8、maskType∈{0,1}、layoutSparsePattern=4、isInputIdxSorted=true、residualBlockMode=0；不开放窗口或Union消费mask模式。blockShape非空且恰有两个元素。
-- cu前缀为INT64，其余输入、输出Tensor为INT32，均使用同一Device的公有格式；ACLNN支持非连续Tensor，内部转连续；不支持私有格式。K>0，维度非负，输入输出的维度及INT32字节范围均须能由INT64表示。
+- cu前缀为INT64，其余输入、输出Tensor为INT32，均位于同一Device，数据格式为ND。K>0，维度非负，输入输出的维度及INT32字节范围均须能由INT64表示。
+- 支持非连续输入，ACLNN在计算前将其转连续；支持各元素存储位置不重叠的非连续输出，按输出的shape、stride和storageOffset回写。调用方须提供合法的stride及足够的底层存储。
 - sparseBlockIdx为[H,T,K]，sparseBlockCount为[H,T]。每行有效前缀非降序，允许重复。块ID相对于请求的KV起点；负ID及超过该请求有效KV逻辑域的ID忽略。合法显式块即使mask全零也保留，不隐式补尾。
 - cuSqlenQOptional非空时为[B+1]，从0开始、非降序、末项为T；请求存储起点为cuQ[b]，Q容量为相邻差分。seqUsedQOptional非空时为[B]，其值须在对应Q容量内。
 - cuSqlenQOptional为空时seqUsedQOptional必传[B]，maxQSeqlen必须为正数且不大于INT32_MAX，T=B×maxQSeqlen，请求起点b×maxQSeqlen，0≤seqUsedQ[b]≤maxQSeqlen；B=0时T=G=0。
@@ -461,7 +460,7 @@ ACLNN 的四个可选 Tensor 形参统一使用 `Optional` 后缀：`cuSqlenQOpt
 - maxQSeqlen/maxKvSeqlen须≥-1；maxQSeqlen为正时各请求有效Q须不超过它。maxKvSeqlen不用于替代实际长度或限制有效KV；不额外限制KV_b≥Q_b。公共CPU长度入口校验实际值，纯Device长度由调用方保证这些前提，不新增Host回读。
 - totalqUnionNum必须等于公式G且非负，maxLogicalBlocks必须等于Lmax且在[1,INT32_MAX]内；预分配的三个输出shape必须与公式一致，支持G=0空输出。调用方保证Device长度内容与几何一致；接口不回读Device长度进行校验。
 - 容量由公式自动确定，不能静默截断。两种mask类型下并集和count相同；尾部越界token及padding mask均为0。位掩码采用INT32位模式；本轮W8仅使用低8位，不开放W32。
-- 默认确定性实现。GE/Torch有属性默认值；ACLNN实参均须按C签名显式传入，四个Optional Tensor可传nullptr。
+- aclnnUnionSparseGen默认确定性实现。
 
 ## 调用示例
 
@@ -525,7 +524,9 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
-int main() {
+int main(int argc, char**) {
+  // 无参数时按cu前缀定位；传任意参数（例如 ./example fixed）时运行固定槽位调用。
+  const bool fixedSlots = argc > 1;
   // 1. device/stream初始化。
   int32_t deviceId = 0;
   aclrtStream stream = nullptr;
@@ -536,6 +537,7 @@ int main() {
   std::vector<int64_t> sparseShape = {1, 2, 1};
   std::vector<int64_t> countShape = {1, 2};
   std::vector<int64_t> lengthShape = {2};
+  std::vector<int64_t> usedShape = {1};
   std::vector<int64_t> unionShape = {1, 1, 1};
   std::vector<int64_t> unionCountShape = {1, 1};
   std::vector<int64_t> maskShape = {1, 1, 128};
@@ -543,6 +545,8 @@ int main() {
   std::vector<int32_t> countHostData = {1, 1};
   std::vector<int64_t> cuQHostData = {0, 2};
   std::vector<int64_t> cuKvHostData = {0, 128};
+  std::vector<int32_t> seqQHostData = {2};
+  std::vector<int32_t> seqKvHostData = {128};
   std::vector<int32_t> unionHostData(1, 0);
   std::vector<int32_t> unionCountHostData(1, 0);
   std::vector<int32_t> maskHostData(128, 0);
@@ -551,6 +555,8 @@ int main() {
   void* countDeviceAddr = nullptr;
   void* cuQDeviceAddr = nullptr;
   void* cuKvDeviceAddr = nullptr;
+  void* seqQDeviceAddr = nullptr;
+  void* seqKvDeviceAddr = nullptr;
   void* unionDeviceAddr = nullptr;
   void* unionCountDeviceAddr = nullptr;
   void* maskDeviceAddr = nullptr;
@@ -558,6 +564,8 @@ int main() {
   aclTensor* sparseBlockCount = nullptr;
   aclTensor* cuSqlenQ = nullptr;
   aclTensor* cuSqlenKv = nullptr;
+  aclTensor* seqUsedQ = nullptr;
+  aclTensor* seqUsedKv = nullptr;
   aclTensor* unionSparseIdx = nullptr;
   aclTensor* unionSparseCount = nullptr;
   aclTensor* exactMask = nullptr;
@@ -570,6 +578,10 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(cuKvHostData, lengthShape, &cuKvDeviceAddr, ACL_INT64, &cuSqlenKv);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
+  ret = CreateAclTensor(seqQHostData, usedShape, &seqQDeviceAddr, ACL_INT32, &seqUsedQ);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  ret = CreateAclTensor(seqKvHostData, usedShape, &seqKvDeviceAddr, ACL_INT32, &seqUsedKv);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(unionHostData, unionShape, &unionDeviceAddr, ACL_INT32, &unionSparseIdx);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(unionCountHostData, unionCountShape, &unionCountDeviceAddr,
@@ -578,15 +590,18 @@ int main() {
   ret = CreateAclTensor(maskHostData, maskShape, &maskDeviceAddr, ACL_INT32, &exactMask);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用两段式接口；已有causal示例显式传maskType=1。
+  // 3. 调用两段式接口；maskType=1表示causal。
+  // 固定槽位不传cuQ/cuKV，使用seqUsedQ/seqUsedKv，并指定Q槽宽maxQSeqlen=2。
+  // 前缀模式和固定槽位模式的有效Q/KV相同，三个输出也相同。
   const int64_t shapeValues[] = {1, 128};
   auto* blockShape = aclCreateIntArray(shapeValues, 2);
   CHECK_RET(blockShape != nullptr, return 1);
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
   ret = aclnnUnionSparseGenGetWorkspaceSize(
-      sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, nullptr, nullptr,
-      blockShape, 8, int64_t{1}, -1, -1, 4, true, 0, 1, 1,
+      sparseBlockIdx, sparseBlockCount, fixedSlots ? nullptr : cuSqlenQ,
+      fixedSlots ? nullptr : cuSqlenKv, seqUsedQ, seqUsedKv,
+      blockShape, 8, int64_t{1}, fixedSlots ? 2 : -1, -1, 4, true, 0, 1, 1,
       unionSparseIdx, unionSparseCount, exactMask, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS,
             LOG_PRINT("aclnnUnionSparseGenGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -616,11 +631,18 @@ int main() {
   LOG_PRINT("exactMask first=%d, last=%d\n", maskHostData.front(), maskHostData.back());
   // 预期输出：unionSparseIdx=[0]，unionSparseCount=[1]，exactMask前127项为3，最后一项为2。
 
+  bool correct = unionHostData[0] == 0 && unionCountHostData[0] == 1;
+  for (size_t i = 0; i < maskHostData.size(); ++i) {
+    correct = correct && maskHostData[i] == (i + 1 == maskHostData.size() ? 2 : 3);
+  }
+
   // 5. 释放资源。
   aclDestroyTensor(sparseBlockIdx);
   aclDestroyTensor(sparseBlockCount);
   aclDestroyTensor(cuSqlenQ);
   aclDestroyTensor(cuSqlenKv);
+  aclDestroyTensor(seqUsedQ);
+  aclDestroyTensor(seqUsedKv);
   aclDestroyTensor(unionSparseIdx);
   aclDestroyTensor(unionSparseCount);
   aclDestroyTensor(exactMask);
@@ -628,6 +650,8 @@ int main() {
   aclrtFree(countDeviceAddr);
   aclrtFree(cuQDeviceAddr);
   aclrtFree(cuKvDeviceAddr);
+  aclrtFree(seqQDeviceAddr);
+  aclrtFree(seqKvDeviceAddr);
   aclrtFree(unionDeviceAddr);
   aclrtFree(unionCountDeviceAddr);
   aclrtFree(maskDeviceAddr);
@@ -637,26 +661,6 @@ int main() {
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-  return 0;
-}
-```
-
-固定槽位对等调用：输入为sparseBlockIdx[H,32,2]、sparseBlockCount[H,32]，两个请求各存16行；
-Device长度seqUsedQ=[3,9]、seqUsedKv=[257,1024]，输出描述符分别为[H,3,8]、[H,3]、[H,3,1024]。
-下面只列执行计划的差异，后续workspace分配及aclnnUnionSparseGen执行与上例相同。
-调用方创建[1,128]的blockShape，并保持属性对象存活至第二阶段及stream执行完成。
-其结果应与cuQ=[0,16,32]、cuKV=[0,257,1281]及相同seqUsed的前缀调用逐位一致。
-
-```cpp
-aclnnStatus BuildFixedSlotPlan(const aclTensor* sparseBlockIdx, const aclTensor* sparseBlockCount,
-                              const aclTensor* seqUsedQ, const aclTensor* seqUsedKv,
-                              const aclIntArray* blockShape, aclTensor* unionSparseIdx, aclTensor* unionSparseCount,
-                              aclTensor* exactMask, uint64_t* workspaceSize, aclOpExecutor** executor)
-{
-  const auto status = aclnnUnionSparseGenGetWorkspaceSize(
-      sparseBlockIdx, sparseBlockCount, nullptr, nullptr, seqUsedQ, seqUsedKv,
-      blockShape, 8, int64_t{1}, 16, -1, 4, true, 0, 3, 8,
-      unionSparseIdx, unionSparseCount, exactMask, workspaceSize, executor);
-  return status;
+  return correct ? 0 : 1;
 }
 ```

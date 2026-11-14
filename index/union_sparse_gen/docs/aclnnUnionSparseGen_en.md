@@ -134,15 +134,15 @@ aclnnStatus aclnnUnionSparseGen(
 ### Parameters
 
 <table>
-<thead><tr><th>Parameter</th><th>Input/Output</th><th>Description</th><th>Value range</th><th>Data type</th><th>Shape</th><th>Format</th><th>Dimension relation</th></tr></thead>
+<thead><tr><th>Parameter</th><th>Input/Output</th><th>Description</th><th>Usage</th><th>Data type</th><th>Format</th><th>Shape</th><th>Noncontiguous Tensor</th></tr></thead>
 <tbody>
-<tr><td>sparseBlockIdx</td><td>Input</td><td>Logical block IDs [H,T,K].</td><td>See Constraints.</td><td>INT32</td><td>[H,T,K]</td><td>ND</td><td>-</td></tr>
-<tr><td>sparseBlockCount</td><td>Input</td><td>Valid input prefix lengths.</td><td>See Constraints.</td><td>INT32</td><td>[H,T]</td><td>ND</td><td>-</td></tr>
-<tr><td>cuSqlenQOptional</td><td>Input</td><td>Optional Q storage prefix sum.</td><td>See Constraints.</td><td>INT64</td><td>[B+1]</td><td>ND</td><td>-</td></tr>
-<tr><td>cuSqlenKvOptional</td><td>Input</td><td>Optional KV storage prefix sum.</td><td>See Constraints.</td><td>INT64</td><td>[B+1]</td><td>ND</td><td>-</td></tr>
-<tr><td>seqUsedQOptional</td><td>Input</td><td>Optional effective Q lengths.</td><td>See Constraints.</td><td>INT32</td><td>[B]</td><td>ND</td><td>-</td></tr>
-<tr><td>seqUsedKvOptional</td><td>Input</td><td>Optional effective KV lengths.</td><td>See Constraints.</td><td>INT32</td><td>[B]</td><td>ND</td><td>-</td></tr>
-<tr><td>blockShape</td><td>Input</td><td>Q/KV block sizes, as a two-element aclIntArray.</td><td>See Constraints.</td><td>INT64</td><td>[2]</td><td>-</td><td>-</td></tr>
+<tr><td>sparseBlockIdx</td><td>Input</td><td>Logical block IDs [H,T,K].</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[H,T,K]</td><td>√</td></tr>
+<tr><td>sparseBlockCount</td><td>Input</td><td>Valid input prefix lengths.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[H,T]</td><td>√</td></tr>
+<tr><td>cuSqlenQOptional</td><td>Input</td><td>Optional Q storage prefix sum.</td><td>See Constraints.</td><td>INT64</td><td>ND</td><td>[B+1]</td><td>√</td></tr>
+<tr><td>cuSqlenKvOptional</td><td>Input</td><td>Optional KV storage prefix sum.</td><td>See Constraints.</td><td>INT64</td><td>ND</td><td>[B+1]</td><td>√</td></tr>
+<tr><td>seqUsedQOptional</td><td>Input</td><td>Optional effective Q lengths.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[B]</td><td>√</td></tr>
+<tr><td>seqUsedKvOptional</td><td>Input</td><td>Optional effective KV lengths.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[B]</td><td>√</td></tr>
+<tr><td>blockShape</td><td>Input</td><td>Q/KV block sizes, as a two-element aclIntArray.</td><td>See Constraints.</td><td>INT64</td><td>-</td><td>[2]</td><td>-</td></tr>
 <tr><td>unionSize</td><td>Input</td><td>Number of queries per group.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>maskType</td><td>Input</td><td>0: noncausal; 1: bottom-right causal.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>maxQSeqlen</td><td>Input</td><td>Effective Q upper bound or fixed Q slot width.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
@@ -152,14 +152,14 @@ aclnnStatus aclnnUnionSparseGen(
 <tr><td>residualBlockMode</td><td>Input</td><td>Explicit selected-block mode.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>totalqUnionNum</td><td>Input</td><td>Exact total query-group count G.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>maxLogicalBlocks</td><td>Input</td><td>Exact maximum logical block count Lmax.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td>unionSparseIdx</td><td>Output</td><td>Sorted union indices, padded with -1.</td><td>See Constraints.</td><td>INT32</td><td>[H,G,U]</td><td>ND</td><td>-</td></tr>
-<tr><td>unionSparseCount</td><td>Output</td><td>Number of union blocks.</td><td>See Constraints.</td><td>INT32</td><td>[H,G]</td><td>ND</td><td>-</td></tr>
-<tr><td>exactMask</td><td>Output</td><td>Token-wise query membership bit mask, padded with 0.</td><td>See Constraints.</td><td>INT32</td><td>[H,G,U×128]</td><td>ND</td><td>-</td></tr>
+<tr><td>unionSparseIdx</td><td>Output</td><td>Sorted union indices, padded with -1.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[H,G,U]</td><td>√</td></tr>
+<tr><td>unionSparseCount</td><td>Output</td><td>Number of union blocks.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[H,G]</td><td>√</td></tr>
+<tr><td>exactMask</td><td>Output</td><td>Token-wise query membership bit mask, padded with 0.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[H,G,U×128]</td><td>√</td></tr>
 <tr><td>workspaceSize</td><td>Output</td><td>Required workspace bytes, returned through uint64_t*.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>executor</td><td>Output</td><td>Execution plan returned through aclOpExecutor**.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 </tbody></table>
 
-All C arguments are supplied explicitly. The four Optional tensor pointers may be nullptr according to the length combinations below. GE/Torch attribute defaults do not make C arguments optional. GE defaults are blockShape=[1,128], unionSize=8, maskType=0, maxQSeqlen=maxKvSeqlen=-1, layoutSparsePattern=4, isInputIdxSorted=true and residualBlockMode=0. G/Lmax must be supplied by low-level callers; capacity U is derived internally.
+The four Optional tensor pointers may be nullptr according to the length combinations in Constraints. Output capacity U is derived from K, unionSize and maxLogicalBlocks.
 
 ### Return Value
 
@@ -171,7 +171,7 @@ All C arguments are supplied explicitly. The four Optional tensor pointers may b
 
 ## aclnnUnionSparseGen
 
-| Parameter | Input/Output | Description | Value range | Data type | Shape | Format | Dimension relation |
+| Parameter | Input/Output | Description | Usage | Data type | Format | Shape | Noncontiguous Tensor |
 |---|---|---|---|---|---|---|---|
 | workspace | Input | Device workspace allocated according to the first phase. | May be null when no workspace is required. | - | - | - | - |
 | workspaceSize | Input | Workspace bytes returned by the first phase. | Returned workspace size. | - | - | - | - |
@@ -183,7 +183,8 @@ Returns ACLNN_SUCCESS on successful submission, otherwise an ACLNN error code.
 ## Constraints
 
 - Only blockShape=[1,128], unionSize=8, maskType=0/1, layoutSparsePattern=4, isInputIdxSorted=true and residualBlockMode=0 are supported. blockShape is non-null and contains exactly two values.
-- cu prefixes are INT64; all other input/output tensors are INT32 and reside on the same device. ACLNN accepts public dense formats, makes noncontiguous inputs contiguous internally, and rejects private formats. K is positive; dimensions are nonnegative; all byte extents must fit INT64 without overflow.
+- cu prefixes are INT64; all other input/output tensors are INT32 and reside on the same device. The data format is ND. K is positive; dimensions are nonnegative; all byte extents must fit INT64 without overflow.
+- Noncontiguous inputs are made contiguous before computation. Noncontiguous outputs with non-overlapping elements are supported: results are copied back according to the output shape, strides and storage offset. Callers must provide valid strides and sufficient underlying storage.
 - Each sparseBlockIdx row has a nondecreasing valid prefix bounded by sparseBlockCount in [0,K]. Duplicates are allowed. Block IDs are relative to each request's KV sequence. Negative and out-of-domain block IDs are ignored. No implicit block is added.
 - With cuQ, its shape is [B+1], values start at zero and are nondecreasing, and its last value equals T. It supplies storage offsets and capacities. Effective Q prefers seqUsedQ, otherwise adjacent cuQ differences.
 - Without cuQ, seqUsedQ [B] and positive maxQSeqlen are required. maxQSeqlen must not exceed INT32_MAX, T=B×maxQSeqlen, and request b starts at b×maxQSeqlen. Effective Q must lie in [0,maxQSeqlen]. Fixed storage does not require equal effective lengths. For B=0, T=G=0.
@@ -247,7 +248,7 @@ int CreateTensor(const std::vector<T>& host, const std::vector<int64_t>& shape, 
     return *tensor == nullptr ? ACL_ERROR_FAILURE : ACL_SUCCESS;
 }
 
-int Run(int64_t blockY)
+int Run(int64_t blockY, bool fixedSlots)
 {
     aclrtStream stream = nullptr;
     CHECK_RET(aclInit(nullptr) == ACL_SUCCESS, return 1);
@@ -304,8 +305,11 @@ int Run(int64_t blockY)
     CHECK_RET(blockShape != nullptr, return 4);
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnUnionSparseGenGetWorkspaceSize(sparse, count, qLengths, kvLengths, seqQ, seqKv, blockShape, 8,
-                                                   int64_t{1}, -1, -1, 4, true, 0, 1, 1, unionIdx, unionCount,
+    // Prefix mode and fixed-slot mode have the same effective Q=2 and KV=128.
+    // Without cuQ/cuKV, seqQ/seqKv supply effective lengths; maxQSeqlen=3 is the stored Q slot width.
+    auto ret = aclnnUnionSparseGenGetWorkspaceSize(
+        sparse, count, fixedSlots ? nullptr : qLengths, fixedSlots ? nullptr : kvLengths, seqQ, seqKv, blockShape, 8,
+        int64_t{1}, fixedSlots ? 3 : -1, -1, 4, true, 0, 1, 1, unionIdx, unionCount,
                                                    exactMask, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, return 5);
     void* workspace = nullptr;
@@ -367,6 +371,7 @@ int Run(int64_t blockY)
 }
 } // namespace
 
-int main() { return Run(128); }
+// With no argument, use prefixes. Run ./example fixed to use fixed slots instead.
+int main(int argc, char**) { return Run(128, argc > 1); }
 
 ```
