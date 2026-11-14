@@ -223,13 +223,13 @@ Native 仅保留统一导出入口 `mega_recurrent_kda`，按 TP16、TP8、TP4 �
 
 ## MXFP8 QKV 权重准备（独立 AIV 前置阶段）
 
-`qkv_mxfp8.py` 提供 `dequantize_qkv_mxfp8(qkv_weight, mx_scale, *, nz=True)`。
+前端模块 `mega_recurrent_kda_frontend.py` 提供 `dequantize_qkv_mxfp8(qkv_weight, mx_scale, *, nz=True)`。
 它将 E4M3 QKV 权重和每 32 个输入通道共享的 E8M0 scale 在 Vector/AIV 上反量化，
 生成 BF16 allocation root，默认再通过标准 NPU format cast 转为 NZ。
 既有 BF16 MegaKDA/ReplaySSM 接口、递推算术和 TP/core 调度保持不变。
 
 ```python
-from mega_recurrent_kda.qkv_mxfp8 import dequantize_qkv_mxfp8
+from mega_recurrent_kda.mega_recurrent_kda_frontend import dequantize_qkv_mxfp8
 
 # qkv_mx: E4M3 ND [3*N*128,7168]
 # mx_scale: E8M0/uint8 ND [3*N*128,224] 或 [3*N*128,112,2]
@@ -250,7 +250,7 @@ E4M3 NaN 编码传播 NaN。BF16 舍入发生在 FP32 解码/scale 运算之后�
 元数据检查不读取设备值。编译句柄按元素数、有效 AIV 配额和设备缓存，不缓存权重内容；
 权重或 scale 更新后，调用方须重新准备 BF16 权重。
 
-`test_qkv_mxfp8.py` 包含元数据拒绝检查，以及全部 E4M3 字节编码与两种 scale 布局的
+`test_mega_recurrent_kda_frontend.py` 包含元数据拒绝检查，以及全部 E4M3 字节编码与两种 scale 布局的
 独立 CPU 公式校验。AIV 路径另用外置适配 probe 验证；指定原始 probe 的 eager 模式
 及仅移除不支持 TorchAir 选项的兼容副本也已验证。原始 probe 在 CPU 反量化，
 不覆盖本 AIV helper。各 A/B 检查独立保留状态，并比较零上下文、共同 BF16 历史和 Commit 后状态。

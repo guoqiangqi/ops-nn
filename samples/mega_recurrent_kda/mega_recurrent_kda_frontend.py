@@ -6,15 +6,24 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Mega KDA 的投影、卷积与辅助投影阶段。"""
+"""Mega KDA 的 QKV 权重准备、投影、卷积与辅助投影阶段。"""
 
 from __future__ import annotations
 from cannbotdsl.tensor import from_tensor as reinterpret
 
-from cannbotdsl import MemLoc, PIPE, Tensor, dtypes, make_layout
+from functools import lru_cache
+import threading
+
+import torch
+import torch_npu
+import cannbotdsl as dsl
+from cannbotdsl import MemLoc, PIPE, Tensor, TensorSpec, dtypes, make_layout
 from cannbotdsl.buffer import Buffer
 from cannbotdsl.lang.constexpr import const_expr
 from cannbotdsl.lang.jit import jit
+from cannbotdsl.lang.host import host
+from cannbotdsl.lang.kernel import kernel
+from cannbotdsl.ops import simt
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
 from cannbotdsl.ops.matmul import matmul
@@ -110,6 +119,86 @@ else:
 # 卷积搬运同步与 32 AIC 投影。
 CONV_RAW_V_TO_MTE3_EVENT = 2
 CORE_NUM = 32
+
+
+
+# Prepare immutable MXFP8 QKV weights once, before BF16 projection and graph capture.
+_QKV_MXFP8_TILE=4096
+_QKV_MXFP8_LOCK=threading.Lock()
+
+@kernel
+class _MXFP8QKVWeightPreparationKernel:
+    def __init__(self, elements, cores):
+        self.elements=elements
+        self.cores=cores
+    def __call__(self,q:Tensor,s:Tensor,out:Tensor):
+        qb=Buffer(MemLoc.UB,dtypes.uint8,make_layout((_QKV_MXFP8_TILE,)))
+        sb=Buffer(MemLoc.UB,dtypes.uint8,make_layout((_QKV_MXFP8_TILE//32,)))
+        ob=Buffer(MemLoc.UB,dtypes.bfloat16,make_layout((_QKV_MXFP8_TILE,)))
+        for tile in range(get_block_idx(),self.elements//_QKV_MXFP8_TILE,self.cores):
+            begin=tile*_QKV_MXFP8_TILE
+            mem_copy(qb,q[begin:begin+_QKV_MXFP8_TILE,])
+            mem_copy(sb,s[begin//32:begin//32+_QKV_MXFP8_TILE//32,])
+            with vf(mode='simt',thread=256):
+                for i in range(simt.thread_idx()[0],_QKV_MXFP8_TILE,256):
+                    code=simt.cast(qb[i],dtype=dtypes.int32)
+                    exponent=(code >> 3) & 15
+                    mantissa=code & 7
+                    scale=simt.cast(sb[i//32],dtype=dtypes.int32)
+                    magnitude=simt.cast(mantissa,dtype=dtypes.float32)*0.125
+                    power=exponent-7
+                    if exponent==0:
+                        power=-6
+                    else:
+                        magnitude=magnitude+1.0
+                    value=magnitude*simt.exp2(simt.cast(power+scale-127,dtype=dtypes.float32))
+                    if (code & 128)!=0:
+                        value=-value
+                    if scale==255 or (exponent==15 and mantissa==7):
+                        value=simt.nan('')
+                    ob[i]=simt.cast(value,dtype=dtypes.bfloat16)
+            mem_copy(out[begin:begin+_QKV_MXFP8_TILE,],ob)
+
+class _MXFP8QKVWeightPreparationLauncher:
+    def __init__(self,elements,cores):self.elements,self.cores=elements,cores
+    @host
+    def run(self,q:Tensor,s:Tensor,out:Tensor):
+        _MXFP8QKVWeightPreparationKernel(self.elements,self.cores)[self.cores](q,s,out)
+
+@lru_cache(maxsize=12)
+def _compiled_mxfp8_qkv_weight_preparation(elements,cores,device):
+    return dsl.compile(_MXFP8QKVWeightPreparationLauncher(elements,cores).run,
+        TensorSpec((elements,),dtypes.uint8),
+        TensorSpec((elements//32,),dtypes.uint8),
+        TensorSpec((elements,),dtypes.bfloat16))
+
+def dequantize_qkv_mxfp8(qkv_weight,mx_scale,*,nz=True):
+    """Decode on AIV into fresh BF16; optional standard NPU ND->NZ packing.
+
+    No tensor-value CPU transfer or stale weight-content cache. Call outside
+    graph capture when preparing immutable model weights. Metadata is checked
+    before compilation; encoded NaNs propagate to the output.
+    """
+    if qkv_weight.dtype!=torch.float8_e4m3fn or qkv_weight.ndim!=2:
+        raise TypeError('qkv_weight must be E4M3 [out,in]')
+    rows,width=qkv_weight.shape
+    if rows not in (2304,4608,9216) or width!=7168:
+        raise ValueError('expected TP16/8/4 QKV [3*N*128,7168]')
+    if mx_scale.dtype not in (torch.uint8,torch.float8_e8m0fnu):
+        raise TypeError('mx_scale must be E8M0 or uint8 exponent bytes')
+    if tuple(mx_scale.shape) not in ((rows,width//32),(rows,width//64,2)):
+        raise ValueError('mx_scale shape must match group32 or paired group32 layout')
+    for t in (qkv_weight,mx_scale):
+        if t.device!=qkv_weight.device or t.device.type not in ('npu','privateuseone'):
+            raise ValueError('weights and mx_scale must be on the same NPU')
+        if not t.is_contiguous() or t.requires_grad or torch_npu.get_npu_format(t)!=2:
+            raise ValueError('inference-only contiguous ND inputs required')
+    with torch.npu.device(qkv_weight.device):
+        cores=int(dsl.get_platform_info(stream=torch.npu.current_stream()).vector_core_num)
+        output=torch.empty((rows,width),dtype=torch.bfloat16,device=qkv_weight.device)
+        with _QKV_MXFP8_LOCK:program=_compiled_mxfp8_qkv_weight_preparation(rows*width,cores,qkv_weight.device.index)
+        program(qkv_weight.view(torch.uint8).reshape(-1),mx_scale.view(torch.uint8).reshape(-1),output.reshape(-1))
+        return torch_npu.npu_format_cast(output,29) if nz else output
 
 
 class ProjectionStage(_ProjectionOperations):
