@@ -64,6 +64,7 @@ if __package__:
         ReplayPool,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _decay_tile, _decay_view,
         _publish_scalar_norms,
         _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
@@ -89,6 +90,7 @@ else:
         ReplayPool,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _decay_tile, _decay_view,
         _publish_scalar_norms,
         _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
@@ -275,7 +277,7 @@ class LowRankDecayStage:
                 options=copy_options(l2_cache_ctl=self.projection_stage.weight_l2_cache_ctl))
             self.projection_stage.matmul_resident(self.fa_l1, self.fb_l1)
             self.projection_stage.publish_result(
-                tile_slice(decay_workspace_gm, (self.projection_stage.row_capacity, TILE), (0, output_head)))
+                _decay_tile(decay_workspace_gm, (self.projection_stage.row_capacity, TILE), (0, output_head)))
             vec_sync_all()
 
 
@@ -875,7 +877,7 @@ class S4LowRankStage(LowRankDecayStage):
             _copy_weight_with_policy(self.fb_l1, tile_slice(wb, (TILE, TILE), (head, 0)),
                 stage.weight_l2_cache_ctl)
             stage.matmul_resident(self.fa_l1, self.fb_l1)
-            stage.publish_result(decay[0:stage.row_count, head * TILE:(head + 1) * TILE])
+            stage.publish_result(_decay_view(decay, 0, stage.row_count, head * TILE, (head + 1) * TILE))
             vec_sync_all()
 
 
@@ -894,7 +896,8 @@ class TP4S4AuxiliarySchedule:
         hidden = tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0))
         target = tile_slice(beta, make_tiler((rows, self.beta_width), alignment=(16, 16)), (group, 0))
         stage.project_to_gm(hidden, weight, target, 0, 56)
-        vec_sync_all()
+        if const_expr(beta.dtype == dtypes.float32):
+            vec_sync_all()
 
     @jit
     def decay_panel(self, decay, x, wa, wb, group, rows, policy):
@@ -902,18 +905,50 @@ class TP4S4AuxiliarySchedule:
         stage = S4ProjectionStage(rows)
         stage.weight_l2_cache_ctl = policy
         low_rank = S4LowRankStage(stage, self.heads)
-        low_rank.project(tile_slice(decay, make_tiler((rows, self.heads * TILE), alignment=(16, 16)), (group, 0)), tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0)), wa, wb, 56, get_subblock_id())
+        low_rank.project(_decay_tile(decay, make_tiler((rows, self.heads * TILE), alignment=(16, 16)), (group, 0)), tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0)), wa, wb, 56, get_subblock_id())
         vec_sync_all()
 
     @jit
     def execute(self, decay, beta, fa, x, wa, wb, wbeta, rows, policy):
-        for group in range(get_block_idx(), x.shape[0] // rows, get_block_num()):
-            self.beta_panel(beta, x, wbeta, group, rows, policy)
+        """Beta/Fa share a task pool; distribute Fb by row group/head."""
+        groups = x.shape[0] // rows
+        rank = get_block_idx()
+        for task in range(rank, 2 * groups, get_block_num()):
+            if task < groups:
+                self.beta_panel(beta, x, wbeta, task, rows, policy)
+            else:
+                group = task - groups
+                cube_sync_all()
+                onchip_rewind(reset_sync_id=True)
+                stage = S4ProjectionStage(rows)
+                stage.weight_l2_cache_ctl = policy
+                hidden = tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0))
+                stage.project_to_gm(hidden, wa,
+                    tile_slice(fa, make_tiler((rows, TILE), alignment=(16, 16)), (group, 0)), 0, 56)
+                cube_sync_all()
         global_sync_all()
+        cube_sync_all()
+        vec_sync_all()
         onchip_rewind(reset_sync_id=True)
-        for group in range(get_block_idx(), x.shape[0] // rows, get_block_num()):
-            self.decay_panel(decay, x, wa, wb, group, rows, policy)
+        for task in range(get_block_idx(), groups * self.heads, get_block_num()):
+            group = task // self.heads
+            head = task % self.heads
+            cube_sync_all()
+            vec_sync_all()
+            onchip_rewind(reset_sync_id=True)
+            stage = S4ProjectionStage(rows)
+            panels = LowRankDecayStage(stage, self.heads)
+            a, b = panels.fa_l1, panels.fb_l1
+            mem_copy(a, tile_slice(fa, make_tiler((rows, TILE), alignment=(16, 16)), (group, 0)))
+            _copy_weight_with_policy(b, tile_slice(wb, (TILE, TILE), (head, 0)), policy)
+            stage.matmul_resident(a, b)
+            stage.publish_result(_decay_tile(decay,
+                make_tiler((rows, TILE), alignment=(16, 16)), (group, head)))
+            cube_sync_all()
+            vec_sync_all()
         global_sync_all()
+        cube_sync_all()
+        vec_sync_all()
         onchip_rewind(reset_sync_id=True)
 
 
@@ -1334,7 +1369,7 @@ class TPScheduleFrontendOperations:
                         vec_sync_all()
                     else:
                         low_rank = LowRankDecayStage(stage, self.num_heads)
-                        low_rank.project(tile_slice(decay, (self.auxiliary_rows, self.num_heads * TILE), (group, 0)),
+                        low_rank.project(_decay_tile(decay, (self.auxiliary_rows, self.num_heads * TILE), (group, 0)),
                             hidden, wa, wb, 56, subblock)
 
     @jit
@@ -1365,7 +1400,7 @@ class TPScheduleFrontendOperations:
                     vec_sync_all()
                 else:
                     low_rank = LowRankDecayStage(stage, self.num_heads)
-                    low_rank.project(tile_slice(decay, (self.auxiliary_rows, self.num_heads * TILE), (group, 0)),
+                    low_rank.project(_decay_tile(decay, (self.auxiliary_rows, self.num_heads * TILE), (group, 0)),
                         hidden, wa, wb, 56, subblock)
 
     @jit
@@ -1381,7 +1416,7 @@ class TPScheduleFrontendOperations:
             mem_copy(a, tile_slice(fa, (self.auxiliary_rows, TILE), (group, 0)))
             mem_copy(b, tile_slice(wb, (TILE, TILE), (head, 0)))
             stage.matmul_resident(a, b)
-            stage.publish_result(tile_slice(decay, (self.auxiliary_rows, TILE), (group, head)))
+            stage.publish_result(_decay_tile(decay, (self.auxiliary_rows, TILE), (group, head)))
             vec_sync_all()
 
 
@@ -1685,7 +1720,7 @@ class TP4AuxiliaryScheduleFrontendOperations:
             mem_copy(b, tile_slice(wb, (TILE, TILE), (head, 0)))
             stage.matmul_resident(a, b)
             stage.publish_result(
-                tile_slice(decay, make_tiler((self.auxiliary_rows, TILE), alignment=(16, 16)), (group, head)))
+                _decay_tile(decay, make_tiler((self.auxiliary_rows, TILE), alignment=(16, 16)), (group, head)))
             vec_sync_all()
 
 
@@ -2399,7 +2434,8 @@ class TP16S4AuxiliarySchedule:
         hidden = tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0))
         target = tile_slice(beta, make_tiler((rows, self.beta_width), alignment=(16, 16)), (group, 0))
         stage.project_to_gm(hidden, weight, target, 0, 56)
-        vec_sync_all()
+        if const_expr(beta.dtype == dtypes.float32):
+            vec_sync_all()
 
     @jit
     def decay_panel(self, decay, x, wa, wb, group, rows, policy):
@@ -2407,18 +2443,50 @@ class TP16S4AuxiliarySchedule:
         stage = S4ProjectionStage(rows)
         stage.weight_l2_cache_ctl = policy
         low_rank = S4LowRankStage(stage, self.heads)
-        low_rank.project(tile_slice(decay, make_tiler((rows, self.heads * TILE), alignment=(16, 16)), (group, 0)), tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0)), wa, wb, 56, get_subblock_id())
+        low_rank.project(_decay_tile(decay, make_tiler((rows, self.heads * TILE), alignment=(16, 16)), (group, 0)), tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0)), wa, wb, 56, get_subblock_id())
         vec_sync_all()
 
     @jit
     def execute(self, decay, beta, fa, x, wa, wb, wbeta, rows, policy):
-        for group in range(get_block_idx(), x.shape[0] // rows, get_block_num()):
-            self.beta_panel(beta, x, wbeta, group, rows, policy)
+        """Beta/Fa share a task pool; distribute Fb by row group/head."""
+        groups = x.shape[0] // rows
+        rank = get_block_idx()
+        for task in range(rank, 2 * groups, get_block_num()):
+            if task < groups:
+                self.beta_panel(beta, x, wbeta, task, rows, policy)
+            else:
+                group = task - groups
+                cube_sync_all()
+                onchip_rewind(reset_sync_id=True)
+                stage = S4ProjectionStage(rows)
+                stage.weight_l2_cache_ctl = policy
+                hidden = tile_slice(x, make_tiler((rows, HIDDEN_SIZE), alignment=(16, 16)), (group, 0))
+                stage.project_to_gm(hidden, wa,
+                    tile_slice(fa, make_tiler((rows, TILE), alignment=(16, 16)), (group, 0)), 0, 56)
+                cube_sync_all()
         global_sync_all()
+        cube_sync_all()
+        vec_sync_all()
         onchip_rewind(reset_sync_id=True)
-        for group in range(get_block_idx(), x.shape[0] // rows, get_block_num()):
-            self.decay_panel(decay, x, wa, wb, group, rows, policy)
+        for task in range(get_block_idx(), groups * self.heads, get_block_num()):
+            group = task // self.heads
+            head = task % self.heads
+            cube_sync_all()
+            vec_sync_all()
+            onchip_rewind(reset_sync_id=True)
+            stage = S4ProjectionStage(rows)
+            panels = LowRankDecayStage(stage, self.heads)
+            a, b = panels.fa_l1, panels.fb_l1
+            mem_copy(a, tile_slice(fa, make_tiler((rows, TILE), alignment=(16, 16)), (group, 0)))
+            _copy_weight_with_policy(b, tile_slice(wb, (TILE, TILE), (head, 0)), policy)
+            stage.matmul_resident(a, b)
+            stage.publish_result(_decay_tile(decay,
+                make_tiler((rows, TILE), alignment=(16, 16)), (group, head)))
+            cube_sync_all()
+            vec_sync_all()
         global_sync_all()
+        cube_sync_all()
+        vec_sync_all()
         onchip_rewind(reset_sync_id=True)
 
 

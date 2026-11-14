@@ -87,6 +87,7 @@ if __package__:
         S4_SEQUENCE_LENGTH,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _DecayWorkspace, _decay_data,
         _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
@@ -168,6 +169,7 @@ else:
         S4_SEQUENCE_LENGTH,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _DecayWorkspace, _decay_data,
         _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
@@ -554,7 +556,10 @@ class _S4StagedPipeline:
         wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay,
         conv, indices, accepted, wc, scale, lower, eps, rows, width, policy, output_rows):
         self.main.main(q, k, v, gate, x, wqkv, wz, conv, indices, accepted, wc, rows, width, policy)
-        global_sync_all()
+        if const_expr(self.main.num_heads == TP8_HEADS):
+            global_sync_all()
+        else:
+            cube_sync_all()
         onchip_rewind(reset_sync_id=True)
         self.auxiliary.execute(decay, beta, fa, x, wa, wb, wbeta, output_rows, policy)
         self.backend.execute(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias,
@@ -786,7 +791,7 @@ class TP4DelayedProjectionSchedule:
         context = _RawRecurrentContext(q, k, v, decay, beta, initial, replay_u, replay_k, replay_decay, scale, lower)
         for chunk in range(x.shape[0] // self.publish_rows):
             config = Schedule(state_load_l2_cache_ctl=2)
-            recurrent = RecurrentStage(128, self.heads, config, state_buffer_depth=1, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+            recurrent = RecurrentStage(128, self.heads, config, state_buffer_depth=1, preactivated_beta=beta.dtype == dtypes.float32, preactivated_decay=_decay_data(decay).dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
             output_gate = OutputGateStage()
             raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((ceil_div(self.publish_rows // 8 * self.heads, 64) * 8, 128)))
             gate_context = _RawGateContext(q, gate, raw, eps)
@@ -849,7 +854,7 @@ class S4DelayedGateSchedule:
         for head in range(get_block_idx(), TP4_HEADS, get_block_num()):
             projection.project_to_gm(x, wz, gate[None, head * 128:(head + 1) * 128], head, 56)
         raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((S4_DELAYED_RAW_ROW_COUNT, 128)))
-        recurrent = RecurrentStage(128, TP4_HEADS, Schedule(state_load_l2_cache_ctl=4), preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+        recurrent = RecurrentStage(128, TP4_HEADS, Schedule(state_load_l2_cache_ctl=4), preactivated_beta=beta.dtype == dtypes.float32, preactivated_decay=_decay_data(decay).dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         recurrent.load_gate_params(alog, bias)
         output_gate.load_gamma(gamma)
@@ -1057,6 +1062,8 @@ class TP4TPOptimizedKernel:
         indices, accepted, wc, replay_u, replay_k, replay_decay,
         checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
         record_s, scale, lower, eps, main_rows, width, policy, selector):
+        if const_expr(self.sequence == S4_SEQUENCE_LENGTH):
+            decay = _DecayWorkspace(decay, alog, bias, lower, 0)
         sequence = self.sequence
         if const_expr(sequence == S8_SEQUENCE_LENGTH):
             norms = norm[D * D:,].view((q.shape[1] // D, q.shape[0] // sequence, 16))
@@ -1436,7 +1443,7 @@ class TP8DelayedProjectionSchedule:
         context = _RawRecurrentContext(q, k, v, decay, beta, initial, replay_u, replay_k, replay_decay, scale, lower)
         for chunk in range(x.shape[0] // self.publish_rows):
             config = Schedule(state_load_l2_cache_ctl=4)
-            recurrent = RecurrentStage(128, self.heads, config, state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+            recurrent = RecurrentStage(128, self.heads, config, state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, preactivated_decay=_decay_data(decay).dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
             output_gate = OutputGateStage()
             raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((ceil_div(self.publish_rows // 8 * self.heads, 64) * 8, 128)))
             gate_context = _RawGateContext(q, gate, raw, eps)
@@ -1505,7 +1512,7 @@ class _HeadStreamSchedule(TP8DelayedProjectionSchedule):
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
         context = _RawRecurrentContext(q, k, v, decay, beta, initial, replay_u, replay_k, replay_decay, scale, lower)
-        recurrent = RecurrentStage(128, TP8_HEADS, Schedule(state_load_l2_cache_ctl=4), state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+        recurrent = RecurrentStage(128, TP8_HEADS, Schedule(state_load_l2_cache_ctl=4), state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, preactivated_decay=_decay_data(decay).dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((48, 128)))
         gate_context = _RawGateContext(q, gate, raw, eps)
@@ -2456,6 +2463,10 @@ class TP16VariableLengthKDAKernel:
         self.project[cores](out,gated,wo)
 
 
+def _preactivate_decay(tp, sequence):
+    return tp == TP4_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH
+
+
 def _optimized_specification(sequence, heads, tp):
     b = cannbotdsl.Dim('batch', min=tp, max=32 * tp, multiple_of=tp)
     rows = sequence*b
@@ -2469,7 +2480,7 @@ def _optimized_specification(sequence, heads, tp):
     bf,fp = dtypes.bfloat16,dtypes.float32
     nd = lambda shape,dt=bf:TensorSpec(shape,dt)
     nz = lambda shape:TensorSpec(shape,bf,storage_format='nz')
-    return (nd((rows,HIDDEN_SIZE)),*(nd((rows,p)) for _ in range(5)),
+    return (nd((rows,HIDDEN_SIZE)),*(nd((rows,p)) for _ in range(3)),nd((rows,p),fp if _preactivate_decay(tp, sequence) else bf),nd((rows,p)),
         nd((rows,beta_width),fp if (tp == TP8_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH) or (tp != TP8_TP_DEGREE and sequence == S8_SEQUENCE_LENGTH) else bf),nd((rows,D)),(nd((D*D+(rows//sequence)*heads*16,),fp) if sequence == S8_SEQUENCE_LENGTH else nd((D,D),fp)),nd((rows,HIDDEN_SIZE)),
         nz((3*p,HIDDEN_SIZE)),nz((D,HIDDEN_SIZE)),nz((p,D)),nz((heads,HIDDEN_SIZE)),
         nz((p,HIDDEN_SIZE)),nd((D,),fp),nz((HIDDEN_SIZE,p)),nd((heads,),fp),nd((heads,D),fp),
@@ -2563,10 +2574,13 @@ class _TPImplementation:
         key = (sequence, batch, x.device)
         if key not in self._workspaces:
             beta_width = ((self.heads + BETA_TILE - 1) // BETA_TILE) * BETA_TILE
-            widths = (self.heads * D,) * 5 + (beta_width, D)
+            decay_width = 0 if _preactivate_decay(self.tp, sequence) else self.heads * D
+            widths = (self.heads * D,) * 3 + (decay_width, self.heads * D, beta_width, D)
             workspace = torch.empty(rows * sum(widths), dtype=torch.bfloat16, device=x.device)
             views = list(_mega_workspace_views(workspace, rows, widths))
             raw_beta = views[5]
+            if _preactivate_decay(self.tp, sequence):
+                views[3] = torch.empty((rows, self.heads * D), dtype=torch.float32, device=x.device)
             if self.tp == TP8_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH:
                 # S4 has no norm exchange; reuse its FP32 storage for activated beta.
                 norm = torch.empty((D, D), dtype=torch.float32, device=x.device)

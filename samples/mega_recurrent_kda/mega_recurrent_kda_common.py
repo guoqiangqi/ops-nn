@@ -19,7 +19,7 @@ from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import copy_options, mem_copy
-from cannbotdsl.ops.reg import PackMode, update_mask, vcast, vload, vstore_pack, vneg, vexp, vadds, vdiv, vdups, vstore
+from cannbotdsl.ops.reg import PackMode, update_mask, vcast, vload, vstore_pack, vneg, vexp, vadds, vdiv, vdups, vstore, vload_broadcast, vadd, vmul, vmuls
 from cannbotdsl.ops.arch import get_subblock_id
 from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.ops.sync import cube_sync_all
@@ -206,6 +206,77 @@ def _publish_scalar_norms(target, source):
     mem_copy(norm_target, norm_source)
 
 
+class _DecayWorkspace(NamedTuple):
+    data: Tensor
+    alog: Tensor
+    bias: Tensor
+    lower: float
+    first_head: int
+
+    @property
+    def shape(self):
+        return self.data.shape
+
+    def view(self, shape):
+        return _DecayWorkspace(self.data.view(shape), self.alog, self.bias, self.lower, self.first_head)
+
+
+@jit
+def _decay_data(workspace):
+    if const_expr(isinstance(workspace, _DecayWorkspace)):
+        return workspace.data
+    return workspace
+
+
+@jit
+def _decay_tile(workspace, tiler, coordinates):
+    if const_expr(isinstance(workspace, _DecayWorkspace)):
+        data = tile_slice(workspace.data, tiler, coordinates)
+        # All producer column blocks are complete D=128 heads.
+        return _DecayWorkspace(data, workspace.alog, workspace.bias, workspace.lower,
+            workspace.first_head + coordinates[1] * (data.shape[1] // TILE))
+    return tile_slice(workspace, tiler, coordinates)
+
+
+@jit
+def _decay_view(workspace, row_start, row_end, column_start, column_end):
+    if const_expr(isinstance(workspace, _DecayWorkspace)):
+        return _DecayWorkspace(workspace.data[row_start:row_end, column_start:column_end],
+            workspace.alog, workspace.bias, workspace.lower, workspace.first_head + column_start // TILE)
+    return workspace[row_start:row_end, column_start:column_end]
+
+
+@jit
+def _activate_decay_half(workspace, raw, rows):
+    # Each AIV owns rows/2 by D128. Reuse its projection half in place.
+    bias = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, TILE)))
+    alpha = Buffer(MemLoc.UB, dtypes.float32, make_layout((VL,)))
+    mem_copy(bias, workspace.bias[workspace.first_head:workspace.first_head + 1, None])
+    mem_copy(alpha[0:1,], workspace.alog[workspace.first_head:workspace.first_head + 1,])
+    with vf(mode="simd"):
+        full, _ = update_mask(VL, elem_bits=32)
+        one = vdups(1.0, dtypes.float32)
+        negative_alpha = vneg(vexp(vload_broadcast(alpha, 0), mask=full), mask=full)
+        for row in range(rows // 2):
+            for segment in range(2):
+                offset = row * TILE + segment * VL
+                rounded = vcast(vload(raw, offset), dtypes.bfloat16, mask=full)
+                gate = vcast(rounded, dtypes.float32, mask=full)
+                gate = vadd(gate, vload(bias, segment * VL), mask=full)
+                gate = vmul(negative_alpha, gate, mask=full)
+                activated = vexp(gate, mask=full)
+                activated = vadds(activated, 1.0, mask=full)
+                activated = vdiv(one, activated, mask=full)
+                activated = vmuls(activated, workspace.lower, mask=full)
+                activated = vexp(activated, mask=full)
+                vstore(raw, offset, activated, full)
+    vec_sync_all()
+    half = tile_slice(workspace.data, make_tiler((rows // 2, TILE), alignment=(1, 1)), (get_subblock_id(), 0))
+    mem_copy(half, raw[0:rows // 2, None])
+
+
+
+
 class _ProjectionOperations:
     """为缓冲区布局各异的计算阶段提供共用投影操作。"""
 
@@ -295,7 +366,12 @@ class _ProjectionOperations:
     @jit
     def publish_result(self, workspace_tile):
         accumulator = self.l0c.next_read().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
-        if const_expr(workspace_tile.dtype == dtypes.float32):
+        if const_expr(isinstance(workspace_tile, _DecayWorkspace)):
+            mem_copy(self.projection_half, accumulator.partition(dim=0))
+            _activate_decay_half(workspace_tile, self.projection_half, self.row_count)
+            vec_sync_all()
+            cube_sync_all()
+        elif const_expr(workspace_tile.dtype == dtypes.float32):
             _publish_activated_beta(workspace_tile, accumulator, self.row_count, self.tile_width, self.row_capacity, self.drain_beta_copy)
         else:
             mem_copy(workspace_tile[0:self.row_count, 0:self.tile_width], accumulator)

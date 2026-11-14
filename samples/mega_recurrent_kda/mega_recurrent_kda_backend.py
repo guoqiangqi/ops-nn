@@ -68,6 +68,7 @@ if __package__:
         S4_SEQUENCE_LENGTH,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _decay_data,
         _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
@@ -91,6 +92,7 @@ else:
         S4_SEQUENCE_LENGTH,
         S8_SEQUENCE_LENGTH,
         Schedule,
+        _decay_data,
         _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
@@ -141,7 +143,7 @@ def prefetch_recurrent_item(recurrent_stage, output_gate_stage, q_workspace_gm, 
     recurrent_stage.prefetch_norms(_qk_tile(q_workspace_gm, (1, TILE), (base, value_head), 1, TILE))
     recurrent_stage.prefetch_inputs(_qk_tile(k_workspace_gm, (1, TILE), (base, value_head), 1, TILE),
         _qk_tile(q_workspace_gm, (1, TILE), (base, value_head), 1, TILE),
-        tile_slice(decay_workspace_gm, (1, TILE), (base, value_head)),
+        tile_slice(_decay_data(decay_workspace_gm), (1, TILE), (base, value_head)),
         tile_slice(v_workspace_gm, (1, row_block), (base, value_head)),
         tile_slice(beta_workspace_gm, (1, 1), (base, value_head)))
     output_gate_stage.issue_gate(tile_slice(output_gate_workspace_gm, (1, row_block), (base, value_head)))
@@ -189,7 +191,7 @@ def run_recurrent_wave(recurrent_stage, output_gate_stage, q_workspace_gm, k_wor
                 next_row = base + token + 1
                 recurrent_stage.prefetch_inputs(_qk_tile(k_workspace_gm, (1, TILE), (next_row, value_head), 1, TILE),
                     _qk_tile(q_workspace_gm, (1, TILE), (next_row, value_head), 1, TILE),
-                    tile_slice(decay_workspace_gm, (1, TILE), (next_row, value_head)),
+                    tile_slice(_decay_data(decay_workspace_gm), (1, TILE), (next_row, value_head)),
                     tile_slice(v_workspace_gm, (1, row_block), (next_row, value_head)),
                     tile_slice(beta_workspace_gm, (1, 1), (next_row, value_head)))
                 output_gate_stage.issue_gate(
@@ -311,35 +313,42 @@ class _RecurrentMath:
         with vf(mode="simd"):
             full, _ = update_mask(VL, elem_bits=32)
             one = vdups(1.0, dtypes.float32)
-            alpha = vload_broadcast(self.a_log, value_head)
-            alpha = vexp(alpha, mask=full)
-            negative_alpha = vneg(alpha, mask=full)
-            gate_offset = value_head * TILE
-            raw_gate_pre_bf16 = vload_unpack(raw_g, 0, unpack_mode=UnpackMode.B16_TO_B32)
-            raw_gate_pre = vcast(raw_gate_pre_bf16, dtypes.float32, mask=full)
-            raw_gate_post_bf16 = vload_unpack(raw_g, VL, unpack_mode=UnpackMode.B16_TO_B32)
-            raw_gate_post = vcast(raw_gate_post_bf16, dtypes.float32, mask=full)
-            gate_bias_pre = vload(self.dt_bias, gate_offset)
-            gate_pre = vadd(raw_gate_pre, gate_bias_pre, mask=full)
-            gate_pre = vmul(negative_alpha, gate_pre, mask=full)
-            gate_bias_post = vload(self.dt_bias, gate_offset + VL)
-            gate_post = vadd(raw_gate_post, gate_bias_post, mask=full)
-            gate_post = vmul(negative_alpha, gate_post, mask=full)
-            activated_pre = vexp(gate_pre, mask=full)
-            activated_pre = vadds(activated_pre, 1.0, mask=full)
-            activated_pre = vdiv(one, activated_pre, mask=full)
-            activated_pre = vmuls(activated_pre, lower_bound, mask=full)
-            activated_post = vexp(gate_post, mask=full)
-            activated_post = vadds(activated_post, 1.0, mask=full)
-            activated_post = vdiv(one, activated_post, mask=full)
-            activated_post = vmuls(activated_post, lower_bound, mask=full)
-            decay_exp_pre = vexp(activated_pre, mask=full)
-            vstore(self.decay_exp, 0, decay_exp_pre, full)
-            vstore(replay_decay, 0, decay_exp_pre, full)
-            decay_exp_post = vexp(activated_post, mask=full)
-            vstore(self.decay_exp, VL, decay_exp_post, full)
-            vstore(replay_decay, VL, decay_exp_post, full)
-
+            if const_expr(raw_g.dtype == dtypes.float32):
+                decay_exp_pre = vload(raw_g, 0)
+                vstore(self.decay_exp, 0, decay_exp_pre, full)
+                vstore(replay_decay, 0, decay_exp_pre, full)
+                decay_exp_post = vload(raw_g, VL)
+                vstore(self.decay_exp, VL, decay_exp_post, full)
+                vstore(replay_decay, VL, decay_exp_post, full)
+            else:
+                alpha = vload_broadcast(self.a_log, value_head)
+                alpha = vexp(alpha, mask=full)
+                negative_alpha = vneg(alpha, mask=full)
+                gate_offset = value_head * TILE
+                raw_gate_pre_bf16 = vload_unpack(raw_g, 0, unpack_mode=UnpackMode.B16_TO_B32)
+                raw_gate_pre = vcast(raw_gate_pre_bf16, dtypes.float32, mask=full)
+                raw_gate_post_bf16 = vload_unpack(raw_g, VL, unpack_mode=UnpackMode.B16_TO_B32)
+                raw_gate_post = vcast(raw_gate_post_bf16, dtypes.float32, mask=full)
+                gate_bias_pre = vload(self.dt_bias, gate_offset)
+                gate_pre = vadd(raw_gate_pre, gate_bias_pre, mask=full)
+                gate_pre = vmul(negative_alpha, gate_pre, mask=full)
+                gate_bias_post = vload(self.dt_bias, gate_offset + VL)
+                gate_post = vadd(raw_gate_post, gate_bias_post, mask=full)
+                gate_post = vmul(negative_alpha, gate_post, mask=full)
+                activated_pre = vexp(gate_pre, mask=full)
+                activated_pre = vadds(activated_pre, 1.0, mask=full)
+                activated_pre = vdiv(one, activated_pre, mask=full)
+                activated_pre = vmuls(activated_pre, lower_bound, mask=full)
+                activated_post = vexp(gate_post, mask=full)
+                activated_post = vadds(activated_post, 1.0, mask=full)
+                activated_post = vdiv(one, activated_post, mask=full)
+                activated_post = vmuls(activated_post, lower_bound, mask=full)
+                decay_exp_pre = vexp(activated_pre, mask=full)
+                vstore(self.decay_exp, 0, decay_exp_pre, full)
+                vstore(replay_decay, 0, decay_exp_pre, full)
+                decay_exp_post = vexp(activated_post, mask=full)
+                vstore(self.decay_exp, VL, decay_exp_post, full)
+                vstore(replay_decay, VL, decay_exp_post, full)
             if const_expr(raw_beta.dtype == dtypes.float32):
                 beta = vload(raw_beta, 0)
             else:
@@ -428,7 +437,8 @@ class RecurrentKDAStage(_RecurrentMath):
         num_heads: int,
         state_key_unroll: int = KDA_STATE_KEY_UNROLL,
         state_update_unroll: int = KDA_STATE_UPDATE_UNROLL,
-        state_buffer_depth: int = 1, preactivated_beta: bool = False, precomputed_qk_norms: bool = False):
+        state_buffer_depth: int = 1, preactivated_beta: bool = False, precomputed_qk_norms: bool = False, preactivated_decay: bool = False):
+        self.preactivated_decay = bool(preactivated_decay)
         self.precomputed_qk_norms = bool(precomputed_qk_norms)
         self.qk_norm_cache = Buffer(MemLoc.UB, dtypes.float32, make_layout((16,))) if precomputed_qk_norms else None
         self.row_block = row_block
@@ -454,14 +464,15 @@ class RecurrentKDAStage(_RecurrentMath):
         self.replay_decay = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1, TILE)), depth=1)
         self.raw_query = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, TILE)), depth=2)
         self.raw_key = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, TILE)), depth=2)
-        self.raw_g = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, TILE)), depth=2)
+        self.raw_g = RingBuffer(MemLoc.UB, dtypes.float32 if preactivated_decay else dtypes.bfloat16, make_layout((1, TILE)), depth=2)
         self.raw_beta = RingBuffer(MemLoc.UB, dtypes.float32 if preactivated_beta else dtypes.bfloat16, make_layout((1, VL)), depth=2)
-        self.dt_bias = Buffer(MemLoc.UB, dtypes.float32, make_layout((self.num_heads, TILE)))
-        self.a_log = Buffer(MemLoc.UB, dtypes.float32, make_layout((self.num_heads,)))
+        self.dt_bias = None if preactivated_decay else Buffer(MemLoc.UB, dtypes.float32, make_layout((self.num_heads, TILE)))
+        self.a_log = None if preactivated_decay else Buffer(MemLoc.UB, dtypes.float32, make_layout((self.num_heads,)))
 
     def load_gate_params(self, a_log_gm, dt_bias_gm):
-        mem_copy(self.a_log, a_log_gm)
-        mem_copy(self.dt_bias, dt_bias_gm)
+        if not self.preactivated_decay:
+            mem_copy(self.a_log, a_log_gm)
+            mem_copy(self.dt_bias, dt_bias_gm)
 
     def load_state(self, state_gm):
         mem_copy(self.state, state_gm, options=copy_options(l2_cache_ctl=2))
@@ -682,9 +693,9 @@ class RecurrentStage(RecurrentKDAStage):
         row_block,
         num_heads,
         config,
-        state_buffer_depth: int = 1, preactivated_beta: bool = False, precomputed_qk_norms: bool = False):
+        state_buffer_depth: int = 1, preactivated_beta: bool = False, precomputed_qk_norms: bool = False, preactivated_decay: bool = False):
         super().__init__(row_block, num_heads, state_key_unroll=4,
-            state_update_unroll=config.state_update_unroll, state_buffer_depth=state_buffer_depth, preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms)
+            state_update_unroll=config.state_update_unroll, state_buffer_depth=state_buffer_depth, preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms, preactivated_decay=preactivated_decay)
         self.store_policy = config.state_store_l2_cache_ctl
         self.load_policy = config.state_load_l2_cache_ctl
 
@@ -760,14 +771,15 @@ class TP4HeadOutputStage:
 
 
 class TP4DynamicRecurrentStage(RecurrentStage):
-    def __init__(self, preactivated_beta=False, precomputed_qk_norms=False):
-        super().__init__(128, TP4_HEADS, Schedule(), preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms)
+    def __init__(self, preactivated_beta=False, precomputed_qk_norms=False, preactivated_decay=False):
+        super().__init__(128, TP4_HEADS, Schedule(), preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms, preactivated_decay=preactivated_decay)
 
     @jit
     def load_gate_params(self, a_log_gm, dt_bias_gm):
-        n = a_log_gm.shape[0]
-        mem_copy(self.a_log[0:n,], a_log_gm)
-        mem_copy(self.dt_bias[0:n, None], dt_bias_gm)
+        if const_expr(not self.preactivated_decay):
+            n = a_log_gm.shape[0]
+            mem_copy(self.a_log[0:n,], a_log_gm)
+            mem_copy(self.dt_bias[0:n, None], dt_bias_gm)
 
 
 class DynamicOutputStage(OutputProjectionStage):
@@ -874,7 +886,7 @@ class TP4HeadPanelBackend:
         batch = replay_decay.indices.shape[0]
         stride = 2 * get_block_num()
         total = batch * self.heads
-        recurrent = RecurrentStage(128, self.heads, self.config, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+        recurrent = RecurrentStage(128, self.heads, self.config, preactivated_beta=beta.dtype == dtypes.float32, preactivated_decay=_decay_data(decay).dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         output = TP4HeadOutputStage(self.rows, self.heads)
         recurrent.load_gate_params(alog, bias)
@@ -937,7 +949,7 @@ class TP4BackendSchedule:
         stride = 2 * core_count
         total = replay_decay.indices.shape[0] * n
         slots = ceil_div(total, stride)
-        recurrent = TP4DynamicRecurrentStage(preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+        recurrent = TP4DynamicRecurrentStage(preactivated_beta=beta.dtype == dtypes.float32, preactivated_decay=_decay_data(decay).dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         publish_rows = 128
         if q.shape[0] == 32:
@@ -983,7 +995,7 @@ class TP4S4BackendSchedule:
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, rows, policy):
-        recurrent = RecurrentStage(128, self.heads, Schedule(), preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+        recurrent = RecurrentStage(128, self.heads, Schedule(), preactivated_beta=beta.dtype == dtypes.float32, preactivated_decay=_decay_data(decay).dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         recurrent.load_gate_params(alog, bias)
         output_gate.load_gamma(gamma)
@@ -1032,7 +1044,7 @@ def _run_raw_recurrent_item(recurrent, context, batch, head, raw, item, *,
     recurrent.prefetch_norms(_qk_tile(q, (1, 128), (base, head), 1, 128))
     recurrent.prefetch_inputs(_qk_tile(k, (1, 128), (base, head), 1, 128),
         _qk_tile(q, (1, 128), (base, head), 1, 128),
-        tile_slice(decay, (1, 128), (base, head)),
+        tile_slice(_decay_data(decay), (1, 128), (base, head)),
         tile_slice(v, (1, 128), (base, head)),
         tile_slice(beta, (1, 1), (base, head)))
     for token in range(8):
@@ -1043,7 +1055,7 @@ def _run_raw_recurrent_item(recurrent, context, batch, head, raw, item, *,
         if token + 1 < 8:
             recurrent.prefetch_inputs(_qk_tile(k, (1, 128), (base + token + 1, head), 1, 128),
                 _qk_tile(q, (1, 128), (base + token + 1, head), 1, 128),
-                tile_slice(decay, (1, 128), (base + token + 1, head)),
+                tile_slice(_decay_data(decay), (1, 128), (base + token + 1, head)),
                 tile_slice(v, (1, 128), (base + token + 1, head)),
                 tile_slice(beta, (1, 1), (base + token + 1, head)))
         if const_expr(checkpoint_prefetched):
@@ -1118,7 +1130,7 @@ def run_s4_raw_item(recurrent, context, batch, head, raw, item):
     base = batch * 4
     recurrent.prefetch_norms(_qk_tile(q, (1, 128), (base, head), 1, 128))
     recurrent.prefetch_inputs(_qk_tile(k, (1, 128), (base, head), 1, 128),
-        _qk_tile(q, (1, 128), (base, head), 1, 128), tile_slice(decay, (1, 128), (base, head)),
+        _qk_tile(q, (1, 128), (base, head), 1, 128), tile_slice(_decay_data(decay), (1, 128), (base, head)),
         tile_slice(v, (1, 128), (base, head)), tile_slice(beta, (1, 1), (base, head)))
     for token in range(4):
         recurrent.normalize_qk(scale, token)
@@ -1128,7 +1140,7 @@ def run_s4_raw_item(recurrent, context, batch, head, raw, item):
         if token + 1 < 4:
             recurrent.prefetch_inputs(_qk_tile(k, (1, 128), (base + token + 1, head), 1, 128),
                 _qk_tile(q, (1, 128), (base + token + 1, head), 1, 128),
-                tile_slice(decay, (1, 128), (base + token + 1, head)),
+                tile_slice(_decay_data(decay), (1, 128), (base + token + 1, head)),
                 tile_slice(v, (1, 128), (base + token + 1, head)),
                 tile_slice(beta, (1, 1), (base + token + 1, head)))
         recurrent.compute_delta()
@@ -1159,7 +1171,7 @@ class SequenceRecurrentStage:
             state_begin = slot * checkpoint_stride0 + head * 128 * 128
             self.recurrent.load_state(checkpoint[state_begin:state_begin + 128 * 128,].view(128, 128))
             for token in range(start, end):
-                self.recurrent.prefetch_inputs(tile_slice(convout, (1, 128), (token, self.heads + head)), tile_slice(convout, (1, 128), (token, head)), tile_slice(decay, (1, 128), (token, head)), tile_slice(convout, (1, 128), (token, 2 * self.heads + head)), tile_slice(beta, (1, 1), (token, head)))
+                self.recurrent.prefetch_inputs(tile_slice(convout, (1, 128), (token, self.heads + head)), tile_slice(convout, (1, 128), (token, head)), tile_slice(_decay_data(decay), (1, 128), (token, head)), tile_slice(convout, (1, 128), (token, 2 * self.heads + head)), tile_slice(beta, (1, 1), (token, head)))
                 self.output_gate.issue_gate(tile_slice(z, (1, 128), (token, head)))
                 self.recurrent.normalize_qk(scale, token)
                 self.recurrent.publish_replay_k(tile_slice(replay_head(replay_k, batch, head), (1, 128), (token - start, 0)))
@@ -1183,7 +1195,7 @@ class TP4TPScheduleBackendOperations:
         total = replay_decay.indices.shape[0] * self.num_heads
         slots = ceil_div(total, 64)
         recurrent = RecurrentStage(128, self.num_heads, self.config,
-            state_buffer_depth=1, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+            state_buffer_depth=1, preactivated_beta=beta.dtype == dtypes.float32, preactivated_decay=_decay_data(decay).dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         self._configure_recurrent(recurrent)
         output_gate = OutputGateStage()
         resident = False
@@ -1280,14 +1292,15 @@ class TP8HeadOutputStage:
 
 
 class TP8DynamicRecurrentStage(RecurrentStage):
-    def __init__(self, preactivated_beta=False, precomputed_qk_norms=False):
-        super().__init__(128, RECURRENT_HEAD_CAPACITY, Schedule(), preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms)
+    def __init__(self, preactivated_beta=False, precomputed_qk_norms=False, preactivated_decay=False):
+        super().__init__(128, RECURRENT_HEAD_CAPACITY, Schedule(), preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms, preactivated_decay=preactivated_decay)
 
     @jit
     def load_gate_params(self, a_log_gm, dt_bias_gm):
-        n = a_log_gm.shape[0]
-        mem_copy(self.a_log[0:n,], a_log_gm)
-        mem_copy(self.dt_bias[0:n, None], dt_bias_gm)
+        if const_expr(not self.preactivated_decay):
+            n = a_log_gm.shape[0]
+            mem_copy(self.a_log[0:n,], a_log_gm)
+            mem_copy(self.dt_bias[0:n, None], dt_bias_gm)
 
 
 class TP8HeadPanelBackend:
@@ -1412,7 +1425,7 @@ class S4PipelinedBackendSchedule(TP4S4BackendSchedule):
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, rows, policy):
-        recurrent = RecurrentStage(128, self.heads, Schedule(), state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+        recurrent = RecurrentStage(128, self.heads, Schedule(), state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, preactivated_decay=_decay_data(decay).dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
         output_gate = OutputGateStage()
         stage = S4OutputProjectionStage(rows, self.heads)
         stage.weight_l2_cache_ctl = policy
