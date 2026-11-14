@@ -36,13 +36,19 @@
   确认 GE 节点生成与执行。eager torch.ops 与 C++ GE 建图两条路径均已真机闭环。
 - **验收**：一个最小 torchair 脚本调用 → 图编译执行 → 输出与 eager 一致。
 
-### O4. golden 已知容差内差异（不阻塞，记录备查）
-- **现状**：`tests/assets/golden.py` 与真机 22 case 输出比对：20 case 逐位全对；
-  c20（NaN 注入）34 处 ±0 符号差（数值等价，is_close 判等）；c07（131072 元素）单点
-  1 个 fp8 1ulp 差（`torch.exp` 与硬件 exp 的舍入边界翻转，fp8 容差内吸收）。
+### O4. golden 已知容差内差异（c20 已闭环，仅剩硬件 exp 单点）
+- **现状**（2026-11-14 更新）：`tests/assets/golden.py` 与真机 22 case 输出比对：
+  20 case 逐位全对；c20（NaN 注入）原 34 处 ±0 符号差**已修复**（`5129c5337`：设备对 NaN
+  位置恒输出 +0/e4m3 0x00，删除输入符号 XOR 假设，修复后 c20 逐位一致）；余下仅
+  c06/c07（同输入）各 1 处硬件 exp 舍入边界 1ulp 差——元素 [25,553] 的 fp32 激活值距
+  bf16 舍入中点仅 2e-8，硬件 Exp 近似使其翻转（golden=0x41 vs 板=0x40）。
+- **三方验证**：recipes 原算子（hp=true）上板在同元素同样输出 0x40，与移植版逐字节
+  一致；golden 对 recipes/移植版两个实现的差异模式（用例/位置/值/scale 全零差异）
+  完全相同——属 CPU 参考 vs NPU 硬件指令的固有差异，已在 golden.py 注释 KNOWN
+  LIMITATION 记录。scale 22/22 零差异。
 - **建议**：无需处理；若追求 100% 逐位，可将激活链 exp 换 glibc expf（ctypes）或
   numpy f64 路径（实验中 np64==libc 位级一致）。
-- **状态**：TTK 12/12 PASS 不受影响。
+- **状态**：TTK 26/26、torch 6/6、test_each_paths（±1ulp 容差）均 PASS 不受影响。
 
 ## 三、合并版专属（`quant/situ_mx_quant/`）
 
@@ -87,6 +93,22 @@
   本环境**所有**算子的 torch 扩展，对版本匹配环境无害）。9.3.0 下已验证 torch.ops 6/6。
 - **建议**：若未来升级 CANN/torch_npu 后 torch 扩展编译异常，优先检查此顺序。
 
+### O10. CANN 9.3.0 (Ascend_1114) op_build 缺符号 —— ✅ 已闭环（2026-11-14）
+- **现象**：9.3.0 下出包/UT 构建报 `op_build: undefined symbol:
+  _ZN3ops10OpParamDef16GetInitValueListEv`，曾被误判为 9.3.0 安装损坏并降级 9.0.0-beta.2。
+- **根因**：shell 会话 profile 每次自动重载默认 CANN（9.0.0-beta.2）环境，其 lib64 的
+  `libopp_registry.so` 在 `LD_LIBRARY_PATH` 中**遮蔽** 9.3.0 同名库（旧版无该符号），
+  导致 op_build 加载到错误库。
+- **修复**：干净环境构建——`env -i HOME=$HOME TERM=xterm
+  PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash -c
+  'source <9.3.0>/set_env.sh;
+  export LD_LIBRARY_PATH=/opt/buildtools/python-3.12.9/lib:/usr/local/dcmi:/usr/lib64:$LD_LIBRARY_PATH;
+  bash build.sh ...'`。
+- **验证**：9.3.0 下出包成功；host UT 35/35（`--soc=ascend950` 必带，否则 arch35 tiling
+  用例不编入，只剩 infershape 9 例）；kernel UT 3/3（AddOpTestCase 首次在 9.3.0 跑通）。
+- **意义**：UT/出包不再依赖 9.0.0-beta.2 降级；多 CANN 并存环境构建前先
+  `echo $LD_LIBRARY_PATH | grep -c <目标版本>` 自检。
+
 ---
 
 ## 闭环状态速览
@@ -96,12 +118,13 @@
 | O1 | EPR<128 y_scale 静默丢失 | 功能边界 | 遗留（保真裁定） |
 | O2 | EPR%32≠0 尾组垃圾 | 功能边界 | 遗留（保真裁定） |
 | O3 | torchair converter 真机验证 | 验证覆盖 | 待环境 |
-| O4 | golden ±0/单点 1ulp | 容差内 | 无需处理（备查） |
+| O4 | golden c20 ±0（已修复）/硬件 exp 单点 1ulp | 容差内 | c20 ✅ 闭环；1ulp 备查 |
 | O5 | simplifiedKey optional 段固化（F3） | 功能 | ✅ 闭环（通用后处理落地） |
 | O6 | 9.2.0 复核 | 复核 | 你已计划 |
 | O7 | 接口文档 | 文档 | 待补写 |
 | O8 | pre-push 门禁本地跳过 | 流程 | 待 CI 环境 |
 | O9 | op_builder acl 头顺序 | 已固化 | 留意回归 |
+| O10 | 9.3.0 op_build 缺符号（libopp_registry 遮蔽） | 环境 | ✅ 闭环（干净环境构建） |
 
 ---
 
