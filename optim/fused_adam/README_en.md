@@ -120,14 +120,14 @@ $$
   <tr>
     <td>gradScaleOptional (aclTensor*)</td>
     <td>Input</td>
-    <td>Optional input, the gradient scale factor s. When gradScaleOptional is not empty, the gradients are updated and output based on it (overwriting the original gradients).</td>
-    <td>FLOAT</td>
+    <td>Optional input, the gradient scale factor s. When gradScaleOptional is not empty, the gradients are updated and output based on it (overwriting the original gradients). The original data type supports FLOAT and FLOAT16 and is converted to FLOAT internally; the shape is a single element tensor, supporting a rank-0 scalar or one-dimensional [1].</td>
+    <td>FLOAT, FLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>foundInfOptional (aclTensor*)</td>
     <td>Input</td>
-    <td>Optional input, indicating whether Inf/NaN occurs. When foundInfOptional equals 1, the update stops.</td>
+    <td>Optional input, indicating whether Inf/NaN occurs. When foundInfOptional equals 1, the update stops. The data type is FLOAT; the shape is a single element tensor, supporting a rank-0 scalar or one-dimensional [1].</td>
     <td>FLOAT</td>
     <td>ND</td>
   </tr>
