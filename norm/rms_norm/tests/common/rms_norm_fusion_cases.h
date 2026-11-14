@@ -21,7 +21,8 @@ inline void ApplyKnownPrecisionRestrictions(std::vector<Case>& cases)
             c.coverage = "out_of_scope/rejected/" + c.coverage;
         }
         const bool lowType = c.dtype == ge::DT_FLOAT16 || c.dtype == ge::DT_BF16;
-        if ((c.casts == 0 && lowType) || c.eps < std::numeric_limits<float>::min()) {
+        const bool zeroFromFp16 = c.eps == 0.0F && c.dtype == ge::DT_FLOAT16 && c.casts != 0;
+        if ((c.casts == 0 && lowType) || (c.eps < std::numeric_limits<float>::min() && !zeroFromFp16)) {
             c.valid = false;
             c.coverage = "unsupported_precision/rejected/" + c.coverage;
         }
@@ -80,6 +81,44 @@ inline std::vector<Case> ExtendedCases()
                                 c.inferSource = true;
                             });
                     }
+    // Zero epsilon depends on the original X dtype, not the normalized Cast or
+    // gamma dtype. Exercise both signs and retain FP32/BF16 as negative cases.
+    for (auto xType : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+        for (auto castType : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+            for (auto gammaType : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+                for (int root : {2, 4})
+                    for (int swaps : {0, 4, 8, 12}) {
+                        if (root == 4 && (swaps & 4) != 0)
+                            continue;
+                        for (int negative = 0; negative < 2; ++negative)
+                            add("zero_jd_x" + std::to_string(xType) + "c" + std::to_string(castType) + "g" +
+                                    std::to_string(gammaType) + "r" + std::to_string(root + 1) + "s" +
+                                    std::to_string(swaps) + "n" + std::to_string(negative),
+                                [=](Case& c) {
+                                    c.dtype = xType;
+                                    c.gammaDtype = gammaType;
+                                    c.normalizedCastType = castType;
+                                    c.casts = 1;
+                                    c.square = 2;
+                                    c.root = root;
+                                    c.swaps = swaps;
+                                    c.eps = negative ? -0.0F : 0.0F;
+                                    c.realDiv = true;
+                                    c.inferSource = true;
+                                });
+                    }
+    for (int q = 0; q < 3; ++q)
+        for (int a = 0; a < 3; ++a)
+            for (int r = 0; r < 6; ++r)
+                add("zero_fp16_q" + std::to_string(q) + "a" + std::to_string(a) + "r" + std::to_string(r),
+                    [=](Case& c) {
+                        c.dtype = ge::DT_FLOAT16;
+                        c.casts = 1;
+                        c.eps = 0.0F;
+                        c.square = q;
+                        c.mean = a;
+                        c.root = r;
+                    });
     for (int q = 0; q < 3; ++q)
         for (int a = 0; a < 3; ++a)
             for (int r = 0; r < 6; ++r)

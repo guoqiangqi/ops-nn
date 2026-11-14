@@ -631,10 +631,14 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
         OPS_LOG_D(kPassName, "skip: axes, gamma or precision shape contract");
         return false;
     }
-    // Zero and positive subnormal epsilon can produce NaN in RmsNorm while
-    // the original sqrt/div chain returns finite values, including for x=0.
-    // A normal epsilon keeps a finite nonnegative statistic out of this range.
-    if (match.epsilon < std::numeric_limits<float>::min()) {
+    // FP16 -> FP32 bounds each finite nonzero square below 2^32 and at least
+    // 2^-48. Shapes bounds N below 2^63, so a nonzero mean stays normal in FP32.
+    // Wider-range inputs still have zero-epsilon counterexamples. A positive
+    // subnormal epsilon remains unsafe for all-zero rows, including FP16.
+    // A low-dtype A2a reciprocal may itself round to zero for a large N.
+    const bool zeroFromFp16 = match.epsilon == 0.0F && (!match.sum || match.factor > 0.0) && Describe(match.x, xDesc) &&
+                              xDesc.GetDataType() == ge::DT_FLOAT16;
+    if (match.epsilon < std::numeric_limits<float>::min() && !zeroFromFp16) {
         OPS_LOG_D(kPassName, "skip: unsupported zero or subnormal epsilon");
         return false;
     }

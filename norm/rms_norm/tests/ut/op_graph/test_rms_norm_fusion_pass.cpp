@@ -200,6 +200,29 @@ void CheckKeepdimsAttributes(const Case& c)
     EXPECT_EQ(Snapshot(*graph), before);
 }
 
+void CheckZeroMeanFactor()
+{
+    // 1 / 2^25 rounds to zero in FP16. Merely checking FP16 X is insufficient:
+    // this valid mixed-dtype graph no longer computes a nonzero mean for X != 0.
+    constexpr int64_t width = int64_t{1} << 25;
+    ge::es::EsGraphBuilder builder("zero_mean_factor");
+    auto x = builder.CreateInput(0, "x", ge::DT_FLOAT16, ge::FORMAT_ND, Dims{2, width});
+    auto gamma = builder.CreateInput(1, "gamma", ge::DT_FLOAT16, ge::FORMAT_ND, Dims{width});
+    auto compute = ge::es::Cast(x, ge::DT_FLOAT);
+    auto sum = ge::es::ReduceSum(ge::es::Square(compute), builder.CreateVector(Dims{-1}), true);
+    auto mean = ge::es::Mul(sum, Scalar(builder, 0.0F, ge::DT_FLOAT16));
+    auto stable = ge::es::Add(mean, builder.CreateScalar(0.0F));
+    auto normalized = ge::es::RealDiv(compute, ge::es::Sqrt(stable));
+    auto y = ge::es::Mul(ge::es::Cast(normalized, ge::DT_FLOAT16), gamma);
+    ge::GraphPtr graph = builder.BuildAndReset({y});
+    ASSERT_NE(graph, nullptr);
+    ASSERT_EQ(ge::GeUtils::InferShape(*graph, {ge::Shape({2, width}), ge::Shape({width})}), ge::SUCCESS);
+    const auto before = Snapshot(*graph);
+    ops::RmsNormFusionPass pass;
+    EXPECT_EQ(pass.RunGraph(graph), ge::GRAPH_NOT_CHANGED);
+    EXPECT_EQ(Snapshot(*graph), before);
+}
+
 TEST_P(RmsNormFusionPassTest, Contract)
 {
     const auto& c = GetParam();
@@ -222,6 +245,10 @@ TEST_P(RmsNormFusionPassTest, Contract)
     }
     if (c.name == "interleaved_callbacks") {
         CheckInterleavedCallbacks();
+        return;
+    }
+    if (c.name == "zero_mean_factor") {
+        CheckZeroMeanFactor();
         return;
     }
     auto graph = Build(c);
@@ -352,6 +379,7 @@ std::vector<Case> Cases()
                     },
                     false);
     add("interleaved_callbacks", [](Case&) {});
+    add("zero_mean_factor", [](Case&) {});
     for (const auto* name : {"stream_same", "stream_conflict", "stream_partial", "stream_wrong_type", "null_graph"})
         add(name, [](Case&) {});
     add("multi_axis", [](Case& c) {
@@ -491,8 +519,8 @@ std::vector<Case> Cases()
                             },
                             keep);
                 }
-    // T2/T4 retain the rounding point before gamma. Normal E1 epsilon enables
-    // these layouts; zero epsilon and E2/E3 remain rejection regressions.
+    // T2/T4 retain the rounding point before gamma. E1 also accepts zero
+    // epsilon for FP16 input; BF16 zero and E2/E3 remain rejection regressions.
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16})
         for (int casts : {1, 2})
             for (int root = 0; root < 6; ++root)
@@ -510,8 +538,8 @@ std::vector<Case> Cases()
                                 c.realDiv = true;
                                 c.inferSource = true;
                             },
-                            nonzero != 0);
-    // Epsilon=0 is unsafe beyond BF16 output: cover retained T0/T3 paths too.
+                            nonzero != 0 || dtype == ge::DT_FLOAT16);
+    // Input dtype, rather than output dtype, controls the zero-epsilon exception.
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
         for (int root = 0; root < 6; ++root)
             for (int epsilon = 0; epsilon < 3; ++epsilon)
@@ -528,7 +556,7 @@ std::vector<Case> Cases()
                             c.realDiv = true;
                             c.inferSource = true;
                         },
-                        nonzero != 0);
+                        nonzero != 0 || dtype == ge::DT_FLOAT16);
     // IEEE boundaries, rather than a failing shape or runtime value, define
     // the epsilon guard. Keep normal-epsilon T0/T3 candidates fusible.
     const std::vector<float> epsilonBoundaries{
