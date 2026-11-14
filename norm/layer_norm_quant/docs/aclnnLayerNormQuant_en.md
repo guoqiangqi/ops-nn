@@ -157,7 +157,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>zeroPointsOptional (aclTensor*)</td>
       <td>Input</td>
-      <td>Optional input. Specifies the zeroPointsOptional input in the fused quantization computation. Valid only when quantMode is 0. Corresponds to `zeroPointsOptional` in the corresponding formula.</td>
+      <td>Specifies the zeroPointsOptional input in the fused quantization computation. Required in the currently supported static quantization mode (quantMode is 0). Calls must provide a non-null pointer. Corresponds to `zeroPointsOptional` in the corresponding formula.</td>
       <td><ul><li>Supports empty tensors.</li><li>The shape must be the same as that of `scale`.</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
