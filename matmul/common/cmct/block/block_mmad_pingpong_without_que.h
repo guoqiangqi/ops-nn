@@ -610,10 +610,11 @@ public:
         if constexpr (DispatchPolicy::enableGelu) {
             // GELU consumes float workspace through vector copy, whose row stride follows fp16 C0 alignment.
             need16Align = true;
-        } else if constexpr (DispatchPolicy::enableHighPrecision &&
-                             (DispatchPolicy::enableAdd || DispatchPolicy::enableMul)) {
-            // High-precision Add/Mul (INNER_PRECISE=0) tail (baseN & 0xF) in [1, N_TAIL_ALIGN_THRESHOLD]
-            // pads row stride to fp16 C0 alignment.
+        } else if constexpr ((DispatchPolicy::enableAdd && sizeof(A_T) == sizeof(half)) ||
+                             (DispatchPolicy::enableHighPrecision &&
+                              (DispatchPolicy::enableAdd || DispatchPolicy::enableMul))) {
+            // 16-bit Add retains FP32 MM in both modes. Its tail stride, like high-precision
+            // Mul's, must match the 16-element alignment used by the x3/output epilogue.
             need16Align = ((baseN & 0xF) > 0 && (baseN & 0xF) <= N_TAIL_ALIGN_THRESHOLD);
         }
         fixpipeParams.dstStride = need16Align ? Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>()) :
