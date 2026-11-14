@@ -191,7 +191,8 @@
 
 ## 约束说明
 
-无
+- bucket_size、embedding_dim 属性必须大于 0。
+- table_size 属性必须与建表（init 算子）时的 bucket_size 一致：哈希表 handle 中不记录表容量，运行时不校验该一致性，不一致时将按 table_size 探测桶导致越界或更新错位。
 
 ## 调用说明
 

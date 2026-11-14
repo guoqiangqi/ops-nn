@@ -86,7 +86,8 @@
 
 ## 约束说明
 
-无
+- embedding_dims、bucket_sizes 各元素值必须大于 0，非法表将被跳过导入。
+- keys、counters、filter_flags、values 四个动态输入列表的实例数必须相等且等于表数；counters、filter_flags 各 tensor 的元素数不得小于对应 keys 的 key 数。
 
 ## 调用说明
 

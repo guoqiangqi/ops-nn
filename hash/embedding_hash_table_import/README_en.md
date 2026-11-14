@@ -88,7 +88,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Each element of embedding_dims and bucket_sizes must be greater than 0; tables with invalid parameters are skipped during import.
+- The instance numbers of the four dynamic input lists keys, counters, filter_flags and values must be equal to each other and to the number of tables; the element count of each counters/filter_flags tensor must be no less than the key count of the corresponding keys tensor.
 
 ## Invocation Description
 

@@ -109,7 +109,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Each element of embedding_dims and bucket_sizes must be greater than 0; tables with invalid parameters are skipped during export.
+- Output buffers are allocated by table_sizes: each element of table_sizes must be no less than the actual number of valid entries of the corresponding table. Otherwise, entries beyond the buffer are discarded (not written to outputs, no export flag refreshed, and not counted into the no-export counter); the unwritten tail of each output is zero-filled.
 
 ## Invocation Description
 

@@ -99,6 +99,7 @@ private:
 
     GlobalTensor<int64_t> tableHandleStructGm_;
     GlobalTensor<int64_t> tableHandlesGm_;
+    GlobalTensor<int64_t> tableSizesGm_;
     GlobalTensor<int64_t> embeddingDimsGm;
     GlobalTensor<int64_t> bucketSizesGm;
 
@@ -108,6 +109,7 @@ private:
     LocalTensor<int64_t> threadCountKeysToExportSumUB_;
 
     int64_t tableAddr_;
+    int64_t tableSize_;
     int64_t embeddingDims_;
     int64_t keyWidthByte_;
     int64_t bucketSize_;
@@ -143,6 +145,7 @@ __aicore__ inline void EmbeddingHashTableExport<T>::Init(GM_ADDR tableHandles, G
     filteredExportFlag_ = tilingData.filteredExportFlag;
 
     tableHandlesGm_.SetGlobalBuffer((__gm__ int64_t*)tableHandles);
+    tableSizesGm_.SetGlobalBuffer((__gm__ int64_t*)tableSizes);
     embeddingDimsGm.SetGlobalBuffer((__gm__ int64_t*)embeddingDims);
     bucketSizesGm.SetGlobalBuffer((__gm__ int64_t*)bucketSizes);
 
@@ -168,13 +171,37 @@ __aicore__ inline void EmbeddingHashTableExport<T>::SingleTableCompute(int64_t t
 
     tableHandleStructGm_.SetGlobalBuffer((__gm__ int64_t*)tableHandleStruct);
 
-    tableAddr_ = tableHandleStructGm_.GetValue(0);
+    outKeyGm_.SetGlobalBuffer(keysList_.GetDataPtr<int64_t>(tableIndex));
+    outCounterGm_.SetGlobalBuffer(countersList_.GetDataPtr<uint64_t>(tableIndex));
+    outFilterFlagGm_.SetGlobalBuffer(filterFlagsList_.GetDataPtr<uint8_t>(tableIndex));
+    outValueGm_.SetGlobalBuffer(valuesList_.GetDataPtr<T>(tableIndex));
+
+    tableSize_ = tableSizesGm_.GetValue(tableIndex);
     embeddingDims_ = embeddingDimsGm.GetValue(tableIndex);
+    bucketSize_ = bucketSizesGm.GetValue(tableIndex);
+
+    if (embeddingDims_ <= 0 || bucketSize_ <= 0) {
+        // 非法表参数：置空处理，usedCoreNum_ 为 0 使各导出 VF 全部早退，防负 embeddingDims
+        // 产生小于 24B 桶头甚至为负的桶步长导致越界读写；清零 VF 仍按 tableSize_ 执行
+        tableAddr_ = 0;
+        keyWidthByte_ = KEY_VALUE_OFFSET_OF_BYTE;
+        keyWidthByteD8_ = keyWidthByte_ / BYTE_COUNT_8;
+        keyWidthByteDT_ = keyWidthByte_ / sizeof(T);
+        normalCoreProcessKeys_ = maxThreadNum_;
+        usedCoreNum_ = 0;
+        tailCoreProcessKeys_ = 0;
+        curCoreProcessKeys_ = 0;
+        normalThreadProcessKeys_ = 1;
+        usedThreadNum_ = 1;
+        tailThreadProcessKeys_ = 0;
+        return;
+    }
+
+    tableAddr_ = tableHandleStructGm_.GetValue(0);
     keyWidthByte_ = KEY_VALUE_OFFSET_OF_BYTE +
                     (sizeof(T) * embeddingDims_ + BYTE_COUNT_8 - 1) / BYTE_COUNT_8 * BYTE_COUNT_8;
     keyWidthByteD8_ = keyWidthByte_ / BYTE_COUNT_8;
     keyWidthByteDT_ = keyWidthByte_ / sizeof(T);
-    bucketSize_ = bucketSizesGm.GetValue(tableIndex);
 
     int64_t singleCoreProcessNum = (bucketSize_ + maxCoreNum_ - 1) / maxCoreNum_;
     normalCoreProcessKeys_ = singleCoreProcessNum <= maxThreadNum_ ? maxThreadNum_ : singleCoreProcessNum;
@@ -185,11 +212,6 @@ __aicore__ inline void EmbeddingHashTableExport<T>::SingleTableCompute(int64_t t
     normalThreadProcessKeys_ = (curCoreProcessKeys_ + maxThreadNum_ - 1) / maxThreadNum_;
     usedThreadNum_ = (curCoreProcessKeys_ + normalThreadProcessKeys_ - 1) / normalThreadProcessKeys_;
     tailThreadProcessKeys_ = curCoreProcessKeys_ - (usedThreadNum_ - 1) * normalThreadProcessKeys_;
-
-    outKeyGm_.SetGlobalBuffer(keysList_.GetDataPtr<int64_t>(tableIndex));
-    outCounterGm_.SetGlobalBuffer(countersList_.GetDataPtr<uint64_t>(tableIndex));
-    outFilterFlagGm_.SetGlobalBuffer(filterFlagsList_.GetDataPtr<uint8_t>(tableIndex));
-    outValueGm_.SetGlobalBuffer(valuesList_.GetDataPtr<T>(tableIndex));
 }
 
 template <typename T>
@@ -271,11 +293,75 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_LAUNCH_BOUND) inline void CalcOf
     threadCountKeysToExportSumUB[threadIdx.x] = offset;
 }
 
+// 输出按 tableSize 分配而实际导出条数运行时才统计且可能小于分配值，导出写完成后仅补清
+// 未覆盖的尾部 [min(实际导出数, tableSize), tableSize)，防未初始化内存返回调用方。
+// 实际导出数取自各核计数工作区之和（SyncAll 后稳定）；导出写区间与补清区间不相交，
+// 跨核无竞争。非法表参数（usedCoreNum=0）时实际导出数为 0，退化为全量清零。
+// keys/counters/filter_flags 三段独立连续流（避免按条目交错写损失带宽）；values 整段
+// 向量化清零：dim%4==0 且段基址 16B 对齐走 float4 主体（begin*dim*4 为 16 的倍数，
+// 对齐仅由输出基址决定），dim%2==0 走 float2，尾部余量统一标量收尾。
+template <typename T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_LAUNCH_BOUND) inline void ClearOutputTail(
+    int64_t blockIdx, int64_t blockNum, int64_t usedCoreNum, int64_t tableIndx, int64_t maxCoreNum,
+    int64_t tableSize, int64_t embeddingDims, __gm__ int64_t* coreSyncWorkspaceGm, __gm__ int64_t* outKeyGm,
+    __gm__ uint64_t* outCounterGm, __gm__ uint8_t* outFilterFlagGm, __gm__ T* outValueGm)
+{
+    if (tableSize <= 0) {
+        return;
+    }
+
+    int64_t exportedTotal = 0;
+    for (int32_t i = 0; i < usedCoreNum; i++) {
+        exportedTotal += coreSyncWorkspaceGm[tableIndx * maxCoreNum + i];
+    }
+    int64_t begin = exportedTotal < tableSize ? exportedTotal : tableSize;
+
+    const int64_t stride = blockNum * blockDim.x;
+    const int64_t gtid = blockIdx * blockDim.x + threadIdx.x;
+    for (int64_t i = begin + gtid; i < tableSize; i += stride) {
+        outKeyGm[i] = 0;
+    }
+    for (int64_t i = begin + gtid; i < tableSize; i += stride) {
+        outCounterGm[i] = 0;
+    }
+    for (int64_t i = begin + gtid; i < tableSize; i += stride) {
+        outFilterFlagGm[i] = 0;
+    }
+
+    if (embeddingDims > 0) {
+        const int64_t n = (tableSize - begin) * embeddingDims;
+        __gm__ float* v = reinterpret_cast<__gm__ float*>(outValueGm) + begin * embeddingDims;
+        const bool aligned16 = (reinterpret_cast<uintptr_t>(v) & 15) == 0;
+        const bool aligned8 = (reinterpret_cast<uintptr_t>(v) & 7) == 0;
+        int64_t vecEnd = 0;
+        if (embeddingDims % 4 == 0 && aligned16) {
+            vecEnd = n & ~3LL;
+            for (int64_t j = gtid * 4; j < vecEnd; j += stride * 4) {
+                *reinterpret_cast<__gm__ float4*>(v + j) = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+            }
+            for (int64_t j = vecEnd + gtid; j < n; j += stride) {
+                v[j] = 0.0f;
+            }
+        } else if (embeddingDims % 2 == 0 && aligned8) {
+            vecEnd = n & ~1LL;
+            for (int64_t j = gtid * 2; j < vecEnd; j += stride * 2) {
+                *reinterpret_cast<__gm__ float2*>(v + j) = make_float2(0.0f, 0.0f);
+            }
+            for (int64_t j = vecEnd + gtid; j < n; j += stride) {
+                v[j] = 0.0f;
+            }
+        } else {
+            for (int64_t j = gtid; j < n; j += stride) {
+                v[j] = 0.0f;
+            }
+        }
+    }
+}
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_LAUNCH_BOUND) inline void ExportPerThread(
     int64_t blockIdx, int64_t usedCoreNum, int64_t usedThreadNum, int64_t normalThreadProcessKeys,
     int64_t tailThreadProcessKeys, int64_t tableAddr, int64_t keyWidthByte, int64_t normalCoreProcessKeys,
-    int64_t exportMode, int64_t keyWidthByteD8, int64_t keyWidthByteDT, int64_t embeddingDims,
+    int64_t exportMode, int64_t keyWidthByteD8, int64_t keyWidthByteDT, int64_t embeddingDims, int64_t tableSize,
     __gm__ int64_t* coreSyncWorkspaceGm, __ubuf__ int64_t* threadCountKeysToExportUB, __gm__ int64_t* outKeyGm,
     __gm__ uint64_t* outCounterGm, __gm__ uint8_t* outFilterFlagGm, __gm__ T* outValueGm,
     __ubuf__ int64_t* threadCountReFreshExportFlagUB, __ubuf__ int64_t* threadCountKeysToExportSumUB)
@@ -304,44 +390,52 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_LAUNCH_BOUND) inline void Export
                                    KEY_FLAG_OFFSET_OF_BYTE];
         if ((flag & VALID_FLAG_MASK) && !(flag & EVICTED_FLAG_MASK) &&
             (exportMode != 1 || !(flag & EXPORT_FLAG_MASK))) {
-            int64_t key = tableAddrI64[keyWidthByteD8 *
-                                       (blockIdx * normalCoreProcessKeys + threadIdx.x * normalThreadProcessKeys + i)];
-            outKeyGm[offset + positionIndex] = key;
-            uint64_t counter = tableAddrU64[keyWidthByteD8 * (blockIdx * normalCoreProcessKeys +
-                                                              threadIdx.x * normalThreadProcessKeys + i) +
-                                            1];
-            outCounterGm[offset + positionIndex] = counter;
+            // 实际导出条数运行时才统计，可能超出按 table_sizes 分配的输出缓冲：
+            // 超出部分整条目丢弃（不写输出、不刷导出 flag、不计 noexport 递减），
+            // 防 new 模式下漏导出与输出越界写
+            if (offset + positionIndex < tableSize) {
+                int64_t key = tableAddrI64[keyWidthByteD8 *
+                                               (blockIdx * normalCoreProcessKeys +
+                                                threadIdx.x * normalThreadProcessKeys + i)];
+                outKeyGm[offset + positionIndex] = key;
+                uint64_t counter = tableAddrU64[keyWidthByteD8 * (blockIdx * normalCoreProcessKeys +
+                                                                  threadIdx.x * normalThreadProcessKeys + i) +
+                                                1];
+                outCounterGm[offset + positionIndex] = counter;
 
-            if (FILTER_FLAG_MASK & flag) {
-                outFilterFlagGm[offset + positionIndex] = 1;
-            } else {
-                outFilterFlagGm[offset + positionIndex] = 0;
-            }
-            // 拷出 values（访存合并；merge 档位逐 key 相同、warp 内无分化。
-            // binary 仅 fp32 单 bin，T 恒为 float，按 4B 元素处理。
-            // dim<=4 走原始标量路径：小 dim 宽访存收益抵不过开销——
-            // 与 import 算子 dim=4 实测回退 16% 同因，直接带fallback）
-            int64_t bucketByteBase = keyWidthByte *
-                                     (blockIdx * normalCoreProcessKeys + threadIdx.x * normalThreadProcessKeys + i);
-            __gm__ float* pDstRow = reinterpret_cast<__gm__ float*>(outValueGm) +
-                                    (offset + positionIndex) * embeddingDims;
-            const bool dstAligned16 = (reinterpret_cast<uintptr_t>(pDstRow) & 15) == 0;
-            if (embeddingDims % 4 == 0 && dstAligned16 && embeddingDims > 4) {
-                CopyExportValuesMerged<4>(tableAddrU8 + bucketByteBase + KEY_VALUE_OFFSET_OF_BYTE, pDstRow,
-                                          embeddingDims);
-            } else if (embeddingDims % 2 == 0 && embeddingDims > 4) {
-                CopyExportValuesMerged<2>(tableAddrU8 + bucketByteBase + KEY_VALUE_OFFSET_OF_BYTE, pDstRow,
-                                          embeddingDims);
-            } else {
-                CopyExportValuesMerged<1>(tableAddrU8 + bucketByteBase + KEY_VALUE_OFFSET_OF_BYTE, pDstRow,
-                                          embeddingDims);
-            }
-            // 刷新导出flag, 只在第一次导出时刷新
-            if (!(flag & EXPORT_FLAG_MASK)) {
-                tableAddrU8[keyWidthByte *
-                                (blockIdx * normalCoreProcessKeys + threadIdx.x * normalThreadProcessKeys + i) +
-                            KEY_FLAG_OFFSET_OF_BYTE] |= EXPORT_FLAG_MASK;
-                curThreadRefreshExportFlagNum++;
+                if (FILTER_FLAG_MASK & flag) {
+                    outFilterFlagGm[offset + positionIndex] = 1;
+                } else {
+                    outFilterFlagGm[offset + positionIndex] = 0;
+                }
+                // 拷出 values（访存合并；merge 档位逐 key 相同、warp 内无分化。
+                // binary 仅 fp32 单 bin，T 恒为 float，按 4B 元素处理。
+                // dim<=4 走原始标量路径：小 dim 宽访存收益抵不过开销——
+                // 与 import 算子 dim=4 实测回退 16% 同因，直接带fallback）
+                int64_t bucketByteBase = keyWidthByte *
+                                         (blockIdx * normalCoreProcessKeys +
+                                          threadIdx.x * normalThreadProcessKeys + i);
+                __gm__ float* pDstRow = reinterpret_cast<__gm__ float*>(outValueGm) +
+                                        (offset + positionIndex) * embeddingDims;
+                const bool dstAligned16 = (reinterpret_cast<uintptr_t>(pDstRow) & 15) == 0;
+                if (embeddingDims % 4 == 0 && dstAligned16 && embeddingDims > 4) {
+                    CopyExportValuesMerged<4>(tableAddrU8 + bucketByteBase + KEY_VALUE_OFFSET_OF_BYTE, pDstRow,
+                                               embeddingDims);
+                } else if (embeddingDims % 2 == 0 && embeddingDims > 4) {
+                    CopyExportValuesMerged<2>(tableAddrU8 + bucketByteBase + KEY_VALUE_OFFSET_OF_BYTE, pDstRow,
+                                               embeddingDims);
+                } else {
+                    CopyExportValuesMerged<1>(tableAddrU8 + bucketByteBase + KEY_VALUE_OFFSET_OF_BYTE, pDstRow,
+                                              embeddingDims);
+                }
+                // 刷新导出flag, 只在第一次导出时刷新
+                if (!(flag & EXPORT_FLAG_MASK)) {
+                    tableAddrU8[keyWidthByte *
+                                    (blockIdx * normalCoreProcessKeys +
+                                     threadIdx.x * normalThreadProcessKeys + i) +
+                                KEY_FLAG_OFFSET_OF_BYTE] |= EXPORT_FLAG_MASK;
+                    curThreadRefreshExportFlagNum++;
+                }
             }
             positionIndex++;
         }
@@ -373,11 +467,15 @@ __aicore__ inline void EmbeddingHashTableExport<T>::Process()
         asc_vf_call<ExportPerThread<T>>(
             dim3{static_cast<uint32_t>(maxThreadNum_)}, blockIdx_, usedCoreNum_, usedThreadNum_,
             normalThreadProcessKeys_, tailThreadProcessKeys_, tableAddr_, keyWidthByte_, normalCoreProcessKeys_,
-            exportMode_, keyWidthByteD8_, keyWidthByteDT_, embeddingDims_, coreSyncWorkspaceGm_.GetPhyAddr(0),
-            (__ubuf__ int64_t*)threadCountKeysToExportUB_.GetPhyAddr(), outKeyGm_.GetPhyAddr(0),
-            outCounterGm_.GetPhyAddr(0), outFilterFlagGm_.GetPhyAddr(0), outValueGm_.GetPhyAddr(0),
-            (__ubuf__ int64_t*)threadCountReFreshExportFlagUB_.GetPhyAddr(),
+            exportMode_, keyWidthByteD8_, keyWidthByteDT_, embeddingDims_, tableSize_,
+            coreSyncWorkspaceGm_.GetPhyAddr(0), (__ubuf__ int64_t*)threadCountKeysToExportUB_.GetPhyAddr(),
+            outKeyGm_.GetPhyAddr(0), outCounterGm_.GetPhyAddr(0), outFilterFlagGm_.GetPhyAddr(0),
+            outValueGm_.GetPhyAddr(0), (__ubuf__ int64_t*)threadCountReFreshExportFlagUB_.GetPhyAddr(),
             (__ubuf__ int64_t*)threadCountKeysToExportSumUB_.GetPhyAddr());
+        asc_vf_call<ClearOutputTail<T>>(
+            dim3{static_cast<uint32_t>(maxThreadNum_)}, blockIdx_, maxCoreNum_, usedCoreNum_, tableIndx, maxCoreNum_,
+            tableSize_, embeddingDims_, coreSyncWorkspaceGm_.GetPhyAddr(0), outKeyGm_.GetPhyAddr(0),
+            outCounterGm_.GetPhyAddr(0), outFilterFlagGm_.GetPhyAddr(0), outValueGm_.GetPhyAddr(0));
         ReduceSum<int64_t>(threadCountReFreshExportFlagUB_[maxThreadNum_], threadCountReFreshExportFlagUB_,
                            threadCountKeysToExportUB_, usedThreadNum_);
         asc_vf_call<AtomicSubToGm<T>>(dim3{static_cast<uint32_t>(1)}, maxCoreNum_, maxThreadNum_, blockIdx_,

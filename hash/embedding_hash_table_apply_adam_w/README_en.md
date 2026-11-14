@@ -193,7 +193,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The attributes bucket_size and embedding_dim must be greater than 0.
+- The table_size attribute must be identical to the bucket_size used at table creation (the init operator): the table capacity is not recorded in the hash table handle and is not validated at runtime; a mismatched table_size probes buckets out of bounds or misaligned.
 
 ## Invocation Description
 
