@@ -18,7 +18,6 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
-#include <sstream>
 #include <map>
 #include <stdint.h>
 #include <string>
@@ -38,6 +37,7 @@
 #include "types.h"
 
 #include "../op_graph/log_softmax_v2_proto.h"
+
 #define FAILED -1
 #define SUCCESS 0
 
@@ -177,6 +177,10 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
+    if (argc > 1) {
+        std::cout << argv[1] << std::endl;
+    }
+
     DataType input_dtype = DT_DOUBLE;
 
     ret = CreateOppInGraph(input_dtype, input, inputs, outputs, graph);
@@ -290,5 +294,4 @@ int main(int argc, char* argv[])
     }
 
     return SUCCESS;
-    std::cout << argv[1] << std::endl;
 }
