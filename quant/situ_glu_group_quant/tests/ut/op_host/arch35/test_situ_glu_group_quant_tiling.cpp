@@ -164,7 +164,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_zero_beta)
     gert::StorageShape y_scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    0.0f, 2.0f, false, ge::GRAPH_FAILED);
+                    0.0f, 2.0f, ge::GRAPH_FAILED);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_negative_linearBeta)
@@ -174,7 +174,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_negative_linearBeta)
     gert::StorageShape y_scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, -1.0f, false, ge::GRAPH_FAILED);
+                    1.0f, -1.0f, ge::GRAPH_FAILED);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_odd_last_dim)
@@ -194,7 +194,7 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_1d_shape)
     gert::StorageShape y_scaleShape = {{2, 2}, {2, 2}};
     gert::StorageShape tokensShape = {{1}, {1}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, 1.0f, false, ge::GRAPH_SUCCESS);
+                    1.0f, 1.0f, ge::GRAPH_SUCCESS);
 }
 // recipes caliber: no empty-tensor rejection — a zero-size leading dim passes
 // and degenerates to totalRows=0 (blockDim clamps to 1 in the class, validRows=0)

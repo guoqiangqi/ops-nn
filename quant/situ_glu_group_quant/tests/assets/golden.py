@@ -60,7 +60,7 @@ def _to_torch(t):
 
 
 def _reference(
-    x, group_index, beta, linear_beta, high_precision, activate_left=False, weight=None
+    x, group_index, beta, linear_beta, activate_left=False, weight=None
 ):
     """Core reference. x: torch tensor on CPU of any rank; returns (y, y_scale)."""
     if not torch.is_tensor(x):
@@ -91,16 +91,15 @@ def _reference(
 
     gb = _tanh_chain(gate, beta) * (1.0 / (1.0 + torch.exp(-gate)))
     ub = _tanh_chain(up, linear_beta)
-    gb = gb.to(in_dtype).float()
-    ub = ub.to(in_dtype).float()
-    act = (gb * ub).to(in_dtype)
+    # fp32 activation chain; weight scale is applied in fp32 BEFORE the single
+    # exit rounding to T (kernel removed all intermediate Cast round-trips)
     nan_negative = torch.signbit(gate) ^ torch.signbit(up)
-    # Optional per-token FP32 weight scale (owner decision): act = T(fp32(act)*w[row]),
-    # applied between activation and quantization (kernel WeightScaleVF caliber)
+    act_f32 = gb.reshape(rows, epr) * ub.reshape(rows, epr)
     if weight is not None:
         w = _to_torch(weight).float().reshape(-1)
-        act = (actf.reshape(rows, epr) * w[:rows].unsqueeze(-1)).to(in_dtype)
+        act_f32 = act_f32.reshape(rows, epr) * w[:rows].unsqueeze(-1)
         nan_negative = nan_negative ^ torch.signbit(w[:rows]).unsqueeze(-1)
+    act = act_f32.to(in_dtype)
     actf = act.float()
 
     # group-wise amax -> bf16 exponent field E (bits[14:7], kernel mask 0x7F80).

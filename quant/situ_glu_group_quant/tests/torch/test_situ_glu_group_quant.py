@@ -147,7 +147,7 @@ def run_case(name, total_rows, epr, group_index, beta, linear_beta):
         "output dtype mismatch"
     )
 
-    y_ref, scale_ref = cpu_reference(x.cpu(), group_index, beta, linear_beta, removed)
+    y_ref, scale_ref = cpu_reference(x.cpu(), group_index, beta, linear_beta)
     y_got = y.cpu().view(torch.uint8)
     scale_got = y_scale.cpu().view(torch.uint8).reshape(total_rows, -1)
 

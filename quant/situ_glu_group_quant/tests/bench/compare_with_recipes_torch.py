@@ -251,9 +251,7 @@ def main():
         tokens = torch.tensor(case["tokens"], dtype=torch.int64).npu()
         rows = x.numel() // x.shape[-1]
         try:
-            (y_o, s_o), (y_r, s_r) = run_pair(
-                x, tokens, case["beta"], case["alpha"], case["hp"]
-            )
+            (y_o, s_o), (y_r, s_r) = run_pair(x, tokens, case["beta"], case["alpha"])
         except Exception:
             traceback.print_exc()
             print(f"  [ERROR] {case['name']}: execution failed")
