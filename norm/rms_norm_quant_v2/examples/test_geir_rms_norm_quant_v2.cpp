@@ -25,6 +25,7 @@
 #include "tensor.h"
 
 #include "../op_graph/rms_norm_quant_v2_proto.h"
+
 namespace {
 constexpr int32_t SUCCESS_CODE = 0;
 constexpr int32_t FAILED_CODE = 1;
@@ -42,13 +43,13 @@ bool CheckOutput(const ge::Tensor& tensor, const std::vector<int64_t>& shape, ui
     const auto& desc = tensor.GetTensorDesc();
     if (desc.GetShape().GetDims() != shape || desc.GetDataType() != ge::DT_INT8 || tensor.GetData() == nullptr ||
         tensor.GetSize() != static_cast<size_t>(desc.GetShape().GetShapeSize())) {
-        printf("Unexpected output shape, type or data size\n");
+        std::printf("Unexpected output shape, type or data size\n");
         return false;
     }
     for (size_t index = 0; index < tensor.GetSize(); ++index) {
         if (tensor.GetData()[index] != expected) {
-            printf("Output mismatch at %zu: got %u, expected %u\n", index,
-                   static_cast<unsigned int>(tensor.GetData()[index]), static_cast<unsigned int>(expected));
+            std::printf("Output mismatch at %zu: got %u, expected %u\n", index,
+                        static_cast<unsigned int>(tensor.GetData()[index]), static_cast<unsigned int>(expected));
             return false;
         }
     }
@@ -70,7 +71,7 @@ int32_t RunExample()
         const auto& desc = inputs[index].GetTensorDesc();
         if (data.update_input_desc_x(desc) != ge::GRAPH_SUCCESS ||
             data.update_output_desc_y(desc) != ge::GRAPH_SUCCESS || graph.AddOp(data) != ge::GRAPH_SUCCESS) {
-            printf("Failed to create input %s\n", inputNames[index]);
+            std::printf("Failed to create input %s\n", inputNames[index]);
             return FAILED_CODE;
         }
         dataNodes.push_back(data);
@@ -88,35 +89,28 @@ int32_t RunExample()
     const ge::TensorDesc outputDesc(ge::Shape(xShape), ge::FORMAT_ND, ge::DT_INT8);
     if (quant.update_output_desc_y1(outputDesc) != ge::GRAPH_SUCCESS ||
         quant.update_output_desc_y2(outputDesc) != ge::GRAPH_SUCCESS || graph.AddOp(quant) != ge::GRAPH_SUCCESS) {
-        printf("Failed to create RmsNormQuantV2 node\n");
+        std::printf("Failed to create RmsNormQuantV2 node\n");
         return FAILED_CODE;
     }
     graph.SetInputs(dataNodes).SetOutputs(std::vector<std::pair<ge::Operator, std::vector<size_t>>>{{quant, {0, 1}}});
 
-    bool runOk = true;
-    std::vector<ge::Tensor> outputs;
-    {
-        // session 必须在 GEFinalize 之前析构，所以单独放进作用域
-        const std::map<ge::AscendString, ge::AscendString> sessionOptions;
-        ge::Session session(sessionOptions);
-        if (session.AddGraph(0, graph) != ge::SUCCESS) {
-            printf("AddGraph failed\n");
-            runOk = false;
-        } else if (session.RunGraph(0, inputs, outputs) != ge::SUCCESS) {
-            printf("RunGraph failed\n");
-            runOk = false;
-        }
+    const std::map<ge::AscendString, ge::AscendString> sessionOptions;
+    ge::Session session(sessionOptions);
+    if (session.AddGraph(0, graph) != ge::SUCCESS) {
+        std::printf("AddGraph failed\n");
+        return FAILED_CODE;
     }
-    if (!runOk) {
-        ge::GEFinalize();
+    std::vector<ge::Tensor> outputs;
+    if (session.RunGraph(0, inputs, outputs) != ge::SUCCESS) {
+        std::printf("RunGraph failed\n");
         return FAILED_CODE;
     }
     if (outputs.size() != 2 || !CheckOutput(outputs[0], xShape, 2) || !CheckOutput(outputs[1], xShape, 4)) {
-        printf("RmsNormQuantV2 output verification failed\n");
+        std::printf("RmsNormQuantV2 output verification failed\n");
         ge::GEFinalize();
         return FAILED_CODE;
     }
-    printf("RmsNormQuantV2 PASS: y1=[2,...], y2=[4,...], both shapes=[2,16]\n");
+    std::printf("RmsNormQuantV2 PASS: y1=[2,...], y2=[4,...], both shapes=[2,16]\n");
     return SUCCESS_CODE;
 }
 } // namespace
@@ -125,13 +119,13 @@ int main()
 {
     const std::map<ge::AscendString, ge::AscendString> options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     if (ge::GEInitialize(options) != ge::SUCCESS) {
-        printf("GEInitialize failed\n");
+        std::printf("GEInitialize failed\n");
         return FAILED_CODE;
     }
     const int32_t result = RunExample();
     // RunExample destroys the session before the global GE resources are released.
     if (ge::GEFinalize() != ge::SUCCESS) {
-        printf("GEFinalize failed\n");
+        std::printf("GEFinalize failed\n");
         return FAILED_CODE;
     }
     return result;

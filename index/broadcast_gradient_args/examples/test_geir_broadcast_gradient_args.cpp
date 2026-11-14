@@ -49,29 +49,32 @@ using std::map;
 using std::string;
 using std::vector;
 
-#define ADD_INPUT(inputIndex, intputName, intputDtype, inputShape, inputValues)                                        \
-    do {                                                                                                               \
-        vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                  \
-        static_assert((inputIndex) >= 1, "input index starts from 1");                                                 \
-        std::string placeholder##inputIndex##Name = "placeholder" + std::to_string(inputIndex);                        \
-        auto placeholder##inputIndex = op::Data(placeholder##inputIndex##Name.c_str()).set_attr_index(inputIndex - 1); \
-        TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND,  \
-                                                               intputDtype);                                           \
-        placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
-        placeholder##inputIndex##_desc.SetFormat(FORMAT_ND);                                                           \
-        Tensor tensor_placeholder##inputIndex;                                                                         \
-        ret = GenInt32Data(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex,                            \
-                           placeholder##inputIndex##_desc, inputValues);                                               \
-        if (ret != SUCCESS) {                                                                                          \
-            printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                             \
-            return FAILED;                                                                                             \
-        }                                                                                                              \
-        placeholder##inputIndex.update_input_desc_x(placeholder##inputIndex##_desc);                                   \
-        placeholder##inputIndex.update_output_desc_y(placeholder##inputIndex##_desc);                                  \
-        input.push_back(tensor_placeholder##inputIndex);                                                               \
-        graph.AddOp(placeholder##inputIndex);                                                                          \
-        broadcast_gradient_args1.set_input_##intputName(placeholder##inputIndex);                                      \
-        inputs.push_back(placeholder##inputIndex);                                                                     \
+#define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape, inputValues)                             \
+    do {                                                                                                     \
+        vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                       \
+        auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);             \
+        TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), \
+                                                                FORMAT_ND, intputDtype);                     \
+        placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                    \
+        placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                \
+        Tensor tensor_placeholder##intputIndex;                                                              \
+        ret = GenInt32Data(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                \
+                           placeholder##intputIndex##_desc, inputValues);                                    \
+        if (ret != SUCCESS) {                                                                                \
+            printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                   \
+            return FAILED;                                                                                   \
+        }                                                                                                    \
+        placeholder##intputIndex.update_input_desc_x(placeholder##intputIndex##_desc);                       \
+        placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                      \
+        input.push_back(tensor_placeholder##intputIndex);                                                    \
+        graph.AddOp(placeholder##intputIndex);                                                               \
+        broadcast_gradient_args1.set_input_##intputName(placeholder##intputIndex);                           \
+        inputs.push_back(placeholder##intputIndex);                                                          \
+    } while (0)
+
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
     } while (0)
 
 string GetTime()
@@ -113,6 +116,23 @@ uint32_t GetDataTypeSize(DataType dt)
         dilation = oneByte;
     }
     return dilation;
+}
+
+int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
+                    int value)
+{
+    input_tensor_desc.SetRealDimCnt(shapes.size());
+    size_t size = 1;
+    for (uint32_t i = 0; i < shapes.size(); i++) {
+        size *= shapes[i];
+    }
+    uint32_t data_len = size * GetDataTypeSize(data_type);
+    int32_t* pData = new (std::nothrow) int32_t[data_len];
+    for (uint32_t i = 0; i < size; ++i) {
+        *(pData + i) = value;
+    }
+    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    return SUCCESS;
 }
 
 int32_t GenInt32Data(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
@@ -199,16 +219,16 @@ void SaveInputOutput(std::vector<ge::Tensor>& input, std::vector<ge::Tensor>& ou
             if (output_dtype == ge::DT_INT64) {
                 int64_t* resultData = (int64_t*)output_data_i;
                 for (int64_t j = 0; j < output_shape; j++) {
-                    printf("result[%ld] is: %ld\n", j, resultData[j]);
+                    LOG_PRINT("result[%ld] is: %ld\n", j, resultData[j]);
                 }
             } else {
                 int32_t* resultData = (int32_t*)output_data_i;
                 for (int64_t j = 0; j < output_shape; j++) {
-                    printf("result[%ld] is: %d\n", j, resultData[j]);
+                    LOG_PRINT("result[%ld] is: %d\n", j, resultData[j]);
                 }
             }
         } else {
-            printf("output[%d] is empty (no broadcast axis)\n", i);
+            LOG_PRINT("output[%d] is empty (no broadcast axis)\n", i);
         }
     }
 }
@@ -232,6 +252,7 @@ int main(int argc, char* argv[])
     std::vector<Operator> outputs{};
 
     std::cout << argv[1] << std::endl;
+
     DataType inDtype = DT_INT32;
 
     std::cout << inDtype << std::endl;
