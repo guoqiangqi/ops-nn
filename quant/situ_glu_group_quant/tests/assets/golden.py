@@ -59,9 +59,7 @@ def _to_torch(t):
     return torch.as_tensor(np.asarray(t))
 
 
-def _reference(
-    x, group_index, beta, linear_beta, activate_left=False, weight=None
-):
+def _reference(x, group_index, beta, linear_beta, activate_left=False, weight=None):
     """Core reference. x: torch tensor on CPU of any rank; returns (y, y_scale)."""
     if not torch.is_tensor(x):
         x = _to_torch(x)
@@ -86,6 +84,14 @@ def _reference(
     # (SituActivationVF: Muls/Exp/Adds/Div/Muls/Adds), same as the verified
     # bench C++ reference - do NOT use torch.tanh/torch.sigmoid builtins, their
     # numerics differ from the exp-composed chain and flip bf16 round boundaries.
+    # KNOWN LIMITATION: torch.exp is correctly rounded while the device Exp
+    # instruction is a hardware approximation; for inputs whose fp32 activation
+    # lands within a few e-8 of a bf16 rounding midpoint (verified example:
+    # bench case c06/c07 element [25,553], act_f32 sits 2e-8 above the midpoint)
+    # the exit cast can round one bf16 ulp apart, which may shift a boundary y
+    # byte by +/-1 e4m3 code. Both the port and the recipes original produce the
+    # SAME byte on device (verified 0x40), so such elements are expected CPU
+    # golden vs NPU divergences, not kernel defects.
     def _tanh_chain(v, scale):
         return scale * (2.0 / (1.0 + torch.exp(-2.0 * v / scale)) - 1.0)
 
@@ -93,12 +99,10 @@ def _reference(
     ub = _tanh_chain(up, linear_beta)
     # fp32 activation chain; weight scale is applied in fp32 BEFORE the single
     # exit rounding to T (kernel removed all intermediate Cast round-trips)
-    nan_negative = torch.signbit(gate) ^ torch.signbit(up)
     act_f32 = gb.reshape(rows, epr) * ub.reshape(rows, epr)
     if weight is not None:
         w = _to_torch(weight).float().reshape(-1)
         act_f32 = act_f32.reshape(rows, epr) * w[:rows].unsqueeze(-1)
-        nan_negative = nan_negative ^ torch.signbit(w[:rows]).unsqueeze(-1)
     act = act_f32.to(in_dtype)
     actf = act.float()
 
@@ -109,7 +113,7 @@ def _reference(
     # the mantissa truncated - the exponent is what matters here.
     gc = epr // _GROUP
     amax_g = actf.reshape(rows, gc, _GROUP).abs().amax(dim=-1)
-    # NOTE (onboard-verified): a NaN group produces e8m0 = 0 and y = +-0 on the
+    # NOTE (onboard-verified): a NaN group produces e8m0 = 0 and y = +0 on the
     # device (the whole group is zeroed). An inf amax cannot occur because the
     # activation is bounded (|act| <= beta * linear_beta), so "special" means NaN only.
     if in_dtype == torch.float16:
@@ -148,9 +152,11 @@ def _reference(
     # out-of-range values to NaN. Clamp in the fp32 domain first; NaN inputs
     # survive the clamp and still map to the e4m3fn NaN encoding.
     y = prod.reshape(rows, epr)
+    # inf keeps its sign (copysign); NaN positions are always POSITIVE zero on
+    # the device (e4m3 0x00) - onboard verified: the NaN-group zeroing does not
+    # propagate any input-sign XOR, the quant cast of NaN in SAT mode yields +0
     special_zero = torch.copysign(torch.zeros_like(y), actf)
-    nan_zero = torch.where(nan_negative, torch.full_like(y, -0.0), torch.zeros_like(y))
-    special_zero = torch.where(torch.isnan(actf), nan_zero, special_zero)
+    special_zero = torch.where(torch.isnan(actf), torch.zeros_like(y), special_zero)
     y = torch.where(
         special_group.expand(-1, -1, _GROUP).reshape(rows, epr), special_zero, y
     )
