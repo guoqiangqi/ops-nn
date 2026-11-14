@@ -110,6 +110,7 @@ def run_pair(x_npu, tokens_npu, beta, alpha, activate_left=True):
         tokens_npu,
         beta=beta,
         alpha=alpha,
+        high_precision=True,
     )
     torch.npu.synchronize()
     return ours, recipes
