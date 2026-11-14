@@ -20,6 +20,11 @@
         }                            \
     } while (0)
 
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
+
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
     int64_t shapeSize = 1;
@@ -33,11 +38,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
 {
     // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclInit failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
               aclFinalize(); return ret);
     return 0;
 }
@@ -49,10 +54,10 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
     // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
     // 计算连续tensor的strides
     std::vector<int64_t> strides(shape.size(), 1);
@@ -86,7 +91,7 @@ int main()
     std::vector<float> resultDataRstdbiasOptional, resultDataXbiasOptional;
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
-    CHECK_RET(ret == ACL_SUCCESS, printf("Init acl failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2.
     // 构造输入与输出，需要根据API的接口自定义构造，本示例中将各调用一次不带biasOptional可选输入的和带biasOptional输入的用例
@@ -202,40 +207,42 @@ int main()
 
     // 3.1 不带biasOptional可选输入的示例
     // 调用aclnnAddLayerNorm第一段接口
-    printf("\nUse aclnnAddLayerNorm Non-biasOptional Port.");
+    LOG_PRINT("\nUse aclnnAddLayerNorm Non-biasOptional Port.");
     // biasOptional参数直接传入nullptr即可
     ret = aclnnAddLayerNormGetWorkspaceSize(x1, x2, gamma, beta, nullptr, eps, additionalOutput, outputY, outputMean,
                                             outputRstd, outputX, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclnnAddLayerNormGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormGetWorkspaceSize failed. ERROR: %d\n", ret);
+              goto cleanup);
     // 根据第一段接口计算出的workspaceSize申请device内存
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, printf("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
     }
     // 调用aclnnAddLayerNorm第二段接口
     ret = aclnnAddLayerNorm(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclnnAddLayerNorm failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNorm failed. ERROR: %d\n", ret); goto cleanup);
 
     // 3.2 带biasOptional可选输入的示例
     // 调用aclnnAddLayerNorm第一段接口
-    printf("\nUse aclnnAddLayerNorm biasOptional Port.");
+    LOG_PRINT("\nUse aclnnAddLayerNorm biasOptional Port.");
     // 正常传入biasOptional即可
     ret = aclnnAddLayerNormGetWorkspaceSize(x1, x2, gamma, beta, biasOptional, eps, additionalOutput,
                                             outputYbiasOptional, outputMeanbiasOptional, outputRstdbiasOptional,
                                             outputXbiasOptional, &workspaceSizebiasOptional, &executorbiasOptional);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclnnAddLayerNormGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNormGetWorkspaceSize failed. ERROR: %d\n", ret);
+              goto cleanup);
     // 根据第一段接口计算出的workspaceSize申请device内存
     if (workspaceSizebiasOptional > 0) {
         ret = aclrtMalloc(&workspaceAddrbiasOptional, workspaceSizebiasOptional, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, printf("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
     }
     // 调用aclnnAddLayerNorm第二段接口
     ret = aclnnAddLayerNorm(workspaceAddrbiasOptional, workspaceSizebiasOptional, executorbiasOptional, stream);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclnnAddLayerNorm failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddLayerNorm failed. ERROR: %d\n", ret); goto cleanup);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
 
@@ -244,40 +251,40 @@ int main()
     resultDataY.assign(outputYSize, 0);
     ret = aclrtMemcpy(resultDataY.data(), resultDataY.size() * sizeof(resultDataY[0]), outputYDeviceAddr,
                       outputYSize * sizeof(resultDataY[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
-    printf("==== AddLayerNorm non-biasOptional: y output");
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    LOG_PRINT("==== AddLayerNorm non-biasOptional: y output");
     for (int64_t i = 0; i < outputYSize; i++) {
-        printf("result[%ld] is: %f\n", i, resultDataY[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataY[i]);
     }
 
     outputMeanSize = GetShapeSize(outputMeanShape);
     resultDataMean.assign(outputMeanSize, 0);
     ret = aclrtMemcpy(resultDataMean.data(), resultDataMean.size() * sizeof(resultDataMean[0]), outputMeanDeviceAddr,
                       outputMeanSize * sizeof(resultDataMean[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
-    printf("==== AddLayerNorm non-biasOptional: mean output");
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    LOG_PRINT("==== AddLayerNorm non-biasOptional: mean output");
     for (int64_t i = 0; i < outputMeanSize; i++) {
-        printf("result[%ld] is: %f\n", i, resultDataMean[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataMean[i]);
     }
 
     outputRstdSize = GetShapeSize(outputRstdShape);
     resultDataRstd.assign(outputRstdSize, 0);
     ret = aclrtMemcpy(resultDataRstd.data(), resultDataRstd.size() * sizeof(resultDataRstd[0]), outputRstdDeviceAddr,
                       outputRstdSize * sizeof(resultDataRstd[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
-    printf("==== AddLayerNorm non-biasOptional: rstd output");
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    LOG_PRINT("==== AddLayerNorm non-biasOptional: rstd output");
     for (int64_t i = 0; i < outputRstdSize; i++) {
-        printf("result[%ld] is: %f\n", i, resultDataRstd[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataRstd[i]);
     }
 
     outputXSize = GetShapeSize(outputXShape);
     resultDataX.assign(outputXSize, 0);
     ret = aclrtMemcpy(resultDataX.data(), resultDataX.size() * sizeof(resultDataX[0]), outputXDeviceAddr,
                       outputXSize * sizeof(resultDataX[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
-    printf("==== AddLayerNorm non-biasOptional: x output");
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    LOG_PRINT("==== AddLayerNorm non-biasOptional: x output");
     for (int64_t i = 0; i < outputXSize; i++) {
-        printf("result[%ld] is: %f\n", i, resultDataX[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataX[i]);
     }
 
     // 5.2 拷贝出带biasOptional的输出
@@ -287,10 +294,10 @@ int main()
                       resultDataYbiasOptional.size() * sizeof(resultDataYbiasOptional[0]),
                       outputYDeviceAddrbiasOptional, outputYSizebiasOptional * sizeof(resultDataYbiasOptional[0]),
                       ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
-    printf("==== AddLayerNorm biasOptional: y output");
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    LOG_PRINT("==== AddLayerNorm biasOptional: y output");
     for (int64_t i = 0; i < outputYSizebiasOptional; i++) {
-        printf("result[%ld] is: %f\n", i, resultDataYbiasOptional[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataYbiasOptional[i]);
     }
 
     outputMeanSizebiasOptional = GetShapeSize(outputMeanShape);
@@ -299,10 +306,10 @@ int main()
                       resultDataMeanbiasOptional.size() * sizeof(resultDataMeanbiasOptional[0]),
                       outputMeanDeviceAddrbiasOptional,
                       outputMeanSizebiasOptional * sizeof(resultDataMeanbiasOptional[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
-    printf("==== AddLayerNorm biasOptional: mean output");
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    LOG_PRINT("==== AddLayerNorm biasOptional: mean output");
     for (int64_t i = 0; i < outputMeanSizebiasOptional; i++) {
-        printf("result[%ld] is: %f\n", i, resultDataMeanbiasOptional[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataMeanbiasOptional[i]);
     }
 
     outputRstdSizebiasOptional = GetShapeSize(outputRstdShape);
@@ -311,10 +318,10 @@ int main()
                       resultDataRstdbiasOptional.size() * sizeof(resultDataRstdbiasOptional[0]),
                       outputRstdDeviceAddrbiasOptional,
                       outputRstdSizebiasOptional * sizeof(resultDataRstdbiasOptional[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
-    printf("==== AddLayerNorm biasOptional: rstd output");
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    LOG_PRINT("==== AddLayerNorm biasOptional: rstd output");
     for (int64_t i = 0; i < outputRstdSizebiasOptional; i++) {
-        printf("result[%ld] is: %f\n", i, resultDataRstdbiasOptional[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataRstdbiasOptional[i]);
     }
 
     outputXSizebiasOptional = GetShapeSize(outputXShape);
@@ -323,10 +330,10 @@ int main()
                       resultDataXbiasOptional.size() * sizeof(resultDataXbiasOptional[0]),
                       outputXDeviceAddrbiasOptional, outputXSizebiasOptional * sizeof(resultDataXbiasOptional[0]),
                       ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
-    printf("==== AddLayerNorm biasOptional: x output");
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    LOG_PRINT("==== AddLayerNorm biasOptional: x output");
     for (int64_t i = 0; i < outputXSizebiasOptional; i++) {
-        printf("result[%ld] is: %f\n", i, resultDataXbiasOptional[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, resultDataXbiasOptional[i]);
     }
 
 cleanup:
