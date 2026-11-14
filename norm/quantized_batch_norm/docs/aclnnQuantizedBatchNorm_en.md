@@ -137,7 +137,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>inputScale (aclScalar*)</td>
       <td>Input</td>
       <td>Scale factor of the model input data, corresponding to `inputScale` in the formula.</td>
-      <td>-</td>
+      <td>Zero and negative values are supported and participate in the dequantization formula above.</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>-</td>
@@ -157,7 +157,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>outputScale (aclScalar*)</td>
       <td>Input</td>
       <td>Represents the scaling factor of the model output data, corresponding to `outputScale` in the formula.</td>
-      <td>-</td>
+      <td>Used as the divisor during quantization. The formula requires a nonzero value. Negative values are supported.</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>-</td>
@@ -197,7 +197,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>epsilon (float)</td>
       <td>Input</td>
       <td>Represents the value added to the variance to avoid division by zero. Corresponds to `epsilon` in the formula.</td>
-      <td>-</td>
+      <td>The formula requires var + epsilon &gt; 0 for every channel. epsilon may be zero or negative when this condition is met.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -311,6 +311,8 @@ aclnnStatus aclnnQuantizedBatchNorm(
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+- When outputScale is zero or var + epsilon <= 0, the formula involves division by zero or a value outside its real-valued domain. The current API may still return success. Evaluate the numerical results against the formula conditions above.
 
 - deterministic computation:
   - aclnnQuantizedBatchNorm defaults to a deterministic implementation.
