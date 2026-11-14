@@ -715,25 +715,45 @@ private:
         if (singleWeightSlot) {
             weightL0BFree.wait();
         }
-        // 双槽路径先装下一段再计算上一段，尾部额外迭代排空计算。
-        for (int loadSegmentIndex = 0; loadSegmentIndex < tiling.l0bChunks1 + weightLoadAhead; ++loadSegmentIndex) {
-            if (!weight1Resident && loadSegmentIndex < tiling.l0bChunks1) {
-                LoadFirstWeightSegment(loadSegmentIndex, tile.weightSlotParity, weightLoadAhead);
+        if (weightLoadAhead != 0) {
+            // 2.1（补）：A 装载先行。B(i) 预装改到 compute(i-1) 之后入队，不再插在本段 A
+            // 之前（原队首连装 B(0)+B(1) 两块、且每段 A 排在下一段 B 后面，MMAD 等 A 被
+            // B 阻塞，MTE1 与 M 串行）；现在 B(i) 与上段 MMAD 重叠，队首仅剩 B(0)。
+            if (!weight1Resident && tiling.l0bChunks1 > 0) {
+                LoadFirstWeightSegment(0, tile.weightSlotParity, weightLoadAhead);
             }
-            const int weightSegmentIndex = loadSegmentIndex - weightLoadAhead;
-            if (weightSegmentIndex < 0) {
-                continue;
+            for (int loadSegmentIndex = 1; loadSegmentIndex < tiling.l0bChunks1 + weightLoadAhead;
+                 ++loadSegmentIndex) {
+                if (!weight1Resident) {
+                    weightL0BReady.wait();
+                }
+                const int weightSegmentIndex = loadSegmentIndex - weightLoadAhead;
+                if (weightSegmentIndex == 0) {
+                    ComputeFirstSegment<true>(tile, weightSegmentIndex);
+                } else {
+                    ComputeFirstSegment<false>(tile, weightSegmentIndex);
+                }
+                if (!weight1Resident) {
+                    weightL0BFree.set();
+                    if (loadSegmentIndex < tiling.l0bChunks1) {
+                        LoadFirstWeightSegment(loadSegmentIndex, tile.weightSlotParity, weightLoadAhead);
+                    }
+                }
             }
-            if (weightLoadAhead != 0 && !weight1Resident) {
-                weightL0BReady.wait();
-            }
-            if (weightSegmentIndex == 0) {
-                ComputeFirstSegment<true>(tile, weightSegmentIndex);
-            } else {
-                ComputeFirstSegment<false>(tile, weightSegmentIndex);
-            }
-            if (!weight1Resident) {
-                weightL0BFree.set();
+        } else {
+            // 单槽串行：B(i) 与 compute(i) 逐段交替，B 为本段真依赖、无可再前移的预装。
+            for (int loadSegmentIndex = 0; loadSegmentIndex < tiling.l0bChunks1; ++loadSegmentIndex) {
+                if (!weight1Resident) {
+                    LoadFirstWeightSegment(loadSegmentIndex, tile.weightSlotParity, weightLoadAhead);
+                }
+                if (loadSegmentIndex == 0) {
+                    ComputeFirstSegment<true>(tile, loadSegmentIndex);
+                } else {
+                    ComputeFirstSegment<false>(tile, loadSegmentIndex);
+                }
+                if (!weight1Resident) {
+                    weightL0BFree.set();
+                }
             }
         }
         if (singleWeightSlot) {
@@ -860,23 +880,20 @@ private:
         }
     }
 
-    // 分开首段、稳定流水与尾段；tile 为 M 块，主体只执行装入下一段和计算上一段。
+    // 首段先行、B 预装随后：MTE1 序为 B(0),A(0),B(1),A(1),...——B(i) 与上段 MMAD 重叠，
+    // 不再插在本段 A 之前（2.1 补）；队首仅 B(0) 一块（原 B(0)+B(1) 双块），头开销同步缩短。
     __aicore__ inline void ComputeFirstPingPongTile(const MatrixTile& tile)
     {
         LoadFirstWeightSegment(0, tile.weightSlotParity, 1);
-        LoadFirstWeightSegment(1, tile.weightSlotParity, 1);
         weightL0BReady.wait();
         ComputeFirstSegment<true>(tile, 0);
         weightL0BFree.set();
-        for (int nextSegment = 2; nextSegment < tiling.l0bChunks1; ++nextSegment) {
-            LoadFirstWeightSegment(nextSegment, tile.weightSlotParity, 1);
+        for (int segment = 1; segment < tiling.l0bChunks1; ++segment) {
+            LoadFirstWeightSegment(segment, tile.weightSlotParity, 1);
             weightL0BReady.wait();
-            ComputeFirstSegment<false>(tile, nextSegment - 1);
+            ComputeFirstSegment<false>(tile, segment);
             weightL0BFree.set();
         }
-        weightL0BReady.wait();
-        ComputeFirstSegment<false>(tile, tiling.l0bChunks1 - 1);
-        weightL0BFree.set();
     }
 
     // 顺序累计第一层权重段；FIRST_SEGMENT 表示首段，tile 为 M 块，weightSegmentIndex 为段号。
@@ -1285,24 +1302,43 @@ private:
         if (singleWeightSlot) {
             weightL0BFree.wait();
         }
-        for (int loadSegmentIndex = 0; loadSegmentIndex < tiling.l0bChunks2 + weightLoadAhead; ++loadSegmentIndex) {
-            if (!weight2Resident && loadSegmentIndex < tiling.l0bChunks2) {
-                LoadSecondWeightSegment(loadSegmentIndex, tile.weightSlotParity, weightLoadAhead);
+        if (weightLoadAhead != 0) {
+            // 2.1（补）：A 装载先行，B(i) 预装改到 compute(i-1) 之后入队（同第一层）。
+            if (!weight2Resident && tiling.l0bChunks2 > 0) {
+                LoadSecondWeightSegment(0, tile.weightSlotParity, weightLoadAhead);
             }
-            const int weightSegmentIndex = loadSegmentIndex - weightLoadAhead;
-            if (weightSegmentIndex < 0) {
-                continue;
+            for (int loadSegmentIndex = 1; loadSegmentIndex < tiling.l0bChunks2 + weightLoadAhead;
+                 ++loadSegmentIndex) {
+                if (!weight2Resident) {
+                    weightL0BReady.wait();
+                }
+                const int weightSegmentIndex = loadSegmentIndex - weightLoadAhead;
+                if (weightSegmentIndex == 0) {
+                    ComputeSecondSegment<true>(tile, weightSegmentIndex);
+                } else {
+                    ComputeSecondSegment<false>(tile, weightSegmentIndex);
+                }
+                if (!weight2Resident) {
+                    weightL0BFree.set();
+                    if (loadSegmentIndex < tiling.l0bChunks2) {
+                        LoadSecondWeightSegment(loadSegmentIndex, tile.weightSlotParity, weightLoadAhead);
+                    }
+                }
             }
-            if (weightLoadAhead != 0 && !weight2Resident) {
-                weightL0BReady.wait();
-            }
-            if (weightSegmentIndex == 0) {
-                ComputeSecondSegment<true>(tile, weightSegmentIndex);
-            } else {
-                ComputeSecondSegment<false>(tile, weightSegmentIndex);
-            }
-            if (!weight2Resident) {
-                weightL0BFree.set();
+        } else {
+            // 单槽串行：B(i) 与 compute(i) 逐段交替，B 为本段真依赖。
+            for (int loadSegmentIndex = 0; loadSegmentIndex < tiling.l0bChunks2; ++loadSegmentIndex) {
+                if (!weight2Resident) {
+                    LoadSecondWeightSegment(loadSegmentIndex, tile.weightSlotParity, weightLoadAhead);
+                }
+                if (loadSegmentIndex == 0) {
+                    ComputeSecondSegment<true>(tile, loadSegmentIndex);
+                } else {
+                    ComputeSecondSegment<false>(tile, loadSegmentIndex);
+                }
+                if (!weight2Resident) {
+                    weightL0BFree.set();
+                }
             }
         }
         if (singleWeightSlot) {
@@ -1410,23 +1446,19 @@ private:
         }
     }
 
-    // 分开第二层双槽权重的首段、主体和尾段；tile 为当前 M 块。
+    // 首段先行、B 预装随后（同第一层，2.1 补）：B(0),A(0),B(1),A(1),...
     __aicore__ inline void ComputeSecondPingPongTile(const MatrixTile& tile)
     {
         LoadSecondWeightSegment(0, tile.weightSlotParity, 1);
-        LoadSecondWeightSegment(1, tile.weightSlotParity, 1);
         weightL0BReady.wait();
         ComputeSecondSegment<true>(tile, 0);
         weightL0BFree.set();
-        for (int nextSegment = 2; nextSegment < tiling.l0bChunks2; ++nextSegment) {
-            LoadSecondWeightSegment(nextSegment, tile.weightSlotParity, 1);
+        for (int segment = 1; segment < tiling.l0bChunks2; ++segment) {
+            LoadSecondWeightSegment(segment, tile.weightSlotParity, 1);
             weightL0BReady.wait();
-            ComputeSecondSegment<false>(tile, nextSegment - 1);
+            ComputeSecondSegment<false>(tile, segment);
             weightL0BFree.set();
         }
-        weightL0BReady.wait();
-        ComputeSecondSegment<false>(tile, tiling.l0bChunks2 - 1);
-        weightL0BFree.set();
     }
 
     // 顺序累计第二层权重段；FIRST_SEGMENT 表示首段，tile 为 M 块，weightSegmentIndex 为段号。
