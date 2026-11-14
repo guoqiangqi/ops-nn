@@ -1,6 +1,7 @@
 # TP8/B8 ReplaySSM with CCU-MS
 
-Supports Ascend 950, DSL 0.8.0 Native, 32 AIC / 64 AIV, TP8 with
+The published Native artifacts are built with DSL 0.8.0 for Ascend 950,
+32 AIC / 64 AIV, TP8 with
 per-rank B8 (gathered B64), S8/N12/H7168/D128.
 Input is BF16 `[64,8,7168]`; output is the fully reduced/scattered
 BF16 local shard `[8,8,7168]`. Commit and AllGather remain in the caller.
@@ -50,14 +51,23 @@ retain input roots while graphs are alive, and clear cached bindings only after
 retiring all graphs and before destroying the caller-owned group. Clearing a
 binding does not promise release of HCCL-owned CCU reservations.
 
-Configure `HCCL_OP_EXPANSION_MODE=CCU_MS`, `HCCL_USE_NEW_SELECTOR=1` and
-`CANNBOTDSL_NATIVE_BINARY_MODE=require` before initialization. Use one actual
-business CCU-MS group shared by AG, RS and MC2. Control/statistics can use a CPU
-Gloo WORLD; an HCCL control group may use expansion mode 2 (AICPU_TS) where
-supported. The business group uses mode 5
-(CCU-MS on the supported 950 runtime). The package does not create extra groups.
-The packaged tuner prefers MS for ordinary communication and enforces strict MS
-only for the binding's registered ReduceScatter scope.
+Prepare a caller-owned group with the CCU-MS resources required by this program.
+AG, RS and MC2 may share that business group; the package does not create extra
+groups. Global HCCL selector and expansion settings are not operator entry
+requirements. If the packaged tuner is selected, its strict policy applies only
+to the binding's registered ReduceScatter scope.
+
+Whole-model execution can keep the DSL default Native policy, `prefer`: matching
+artifacts are loaded, while other operators retain their normal compilation
+path. `CANNBOTDSL_NATIVE_BINARY_MODE=require` is an optional standalone coverage
+check and applies to every DSL compilation in the process; it is not required
+by this operator. Warm the model's actual specializations before graph capture.
+
+The runtime does not reject a DSL installation or build receipt solely because
+its version string differs from the source's build version. Source/resource
+hashes, Native loading/ABI checks and actual CCU resource checks remain in force;
+this does not establish compatibility with untested SDK releases. Packaged and
+explicit-directory Native entries are not prohibited from sharing a process.
 
 ```sh
 python net/native_package/build.py --operator mega_recurrent_kda_replayssm_mc2 --target dav-3510

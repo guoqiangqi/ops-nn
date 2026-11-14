@@ -9226,9 +9226,6 @@ class MegaKDAReplaySSM_Single_mc2:
 
     def __init__(self, arguments, group, *, native_dir=None, fanout=None):
         global _NEXT
-        from importlib.metadata import version
-        if version('cannbot-dsl').split('+')[0] != DSL_VERSION:
-            raise RuntimeError('This source distribution requires cannbot-dsl ' + DSL_VERSION)
         self.arguments = tuple(arguments)
         if len(self.arguments) != 21:
             raise ValueError('Pass 18 tensors and all three explicit model scalars')
@@ -9255,8 +9252,6 @@ class MegaKDAReplaySSM_Single_mc2:
         packaged_native = (native_dir / 'communication_receipt.json').is_file()
         receipt_name = 'communication_receipt.json' if packaged_native else 'build_receipt.json'
         receipt = json.loads((native_dir / receipt_name).read_text())
-        if receipt['dsl_version'].split('+')[0] != DSL_VERSION:
-            raise RuntimeError('Rebuild natives with the source distribution DSL version')
         tuner = receipt['tuner']
         _checked_file(PACKAGE, tuner['source'], tuner['source_sha256'])
         _checked_file(PACKAGE, tuner['header'], tuner['header_sha256'])
@@ -9266,11 +9261,7 @@ class MegaKDAReplaySSM_Single_mc2:
         self.spec['single_op_source_sha256'] = artifact['source_sha256']
         self.module = _KERNELS[self.spec['module']]
         mode = 'registered-Native' if packaged_native else 'explicit-native-directory'
-        if getattr(self.module, '_mc2_BINARY_LOADING_MODE', mode) != mode:
-            raise RuntimeError('Use one MC2 binary-loading mode per process')
         if packaged_native:
-            if os.environ.get('CANNBOTDSL_NATIVE_BINARY_MODE') != 'require':
-                raise RuntimeError('Packaged MC2 requires CANNBOTDSL_NATIVE_BINARY_MODE=require')
             _checked_file(PACKAGE / '_native', 'manifest.json', receipt['native_manifest_sha256'])
             self.native = self.module.compiled_entry(self.device)
         else:
@@ -9278,7 +9269,6 @@ class MegaKDAReplaySSM_Single_mc2:
             _checked_file(native_dir, artifact['metadata'], artifact['metadata_sha256'])
             self.native = cannbotdsl.load(str(binary))
             self.module.compiled_cache['megakda_replayssm_unified_dynamic_logical_m', self.device] = self.native
-        self.module._mc2_BINARY_LOADING_MODE = mode
         self.spec['native_loading_mode'] = mode
         library = next(row for row in receipt['CCU_libraries'] if row['fanout'] == 28
                        and row['layout'] == self.spec['layout'] and row['local_chunk'] == self.local_chunk)

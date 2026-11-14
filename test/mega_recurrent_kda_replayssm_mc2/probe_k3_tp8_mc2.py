@@ -82,8 +82,8 @@ def parse_args():
 
 
 def configure_package():
-    # No torch/ops import before setting the strict tuner and Native policy.
-    from importlib.metadata import packages_distributions, version
+    # No torch/ops import before setting the strict tuner.
+    from importlib.metadata import packages_distributions
     spec = importlib.util.find_spec("ops")
     roots = [] if spec is None else list(spec.submodule_search_locations or [])
     if len(roots) != 1:
@@ -95,7 +95,7 @@ def configure_package():
     def fail(message):
         raise RuntimeError(
             message + "\n" + context + "\n"
-            "Rebuild --group k3 --target dav-3510 with matching DSL 0.8.0, "
+            "Rebuild --group k3 --target dav-3510 with a compatible DSL, "
             "verify the generated wheel contains ops/_mc2/communication_receipt.json, "
             "and install that wheel with this Python. Check repo/install and PYTHONPATH "
             "if they select another ops package."
@@ -119,10 +119,6 @@ def configure_package():
     if not source.is_file():
         fail("The selected K3 package is missing the MC2 source")
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-    if receipt["dsl_version"].split("+")[0] != "0.8.0":
-        raise RuntimeError("MC2 requires DSL 0.8.0")
-    if version("cannbot-dsl").split("+")[0] != "0.8.0":
-        raise RuntimeError("install the matching DSL 0.8.0 wheel")
     manifest_path = root / "_native/manifest.json"
     if digest(manifest_path) != receipt["native_manifest_sha256"]:
         raise RuntimeError("Native manifest differs from communication receipt")
@@ -146,7 +142,7 @@ def configure_package():
     tuner = resource("_mc2/" + receipt["tuner"]["binary"])
     if digest(tuner) != receipt["tuner"]["binary_sha256"]:
         raise RuntimeError("strict CCU tuner checksum mismatch")
-    required = {"TORCH_DEVICE_BACKEND_AUTOLOAD": "0", "CANNBOTDSL_NATIVE_BINARY_MODE": "require",
+    required = {"TORCH_DEVICE_BACKEND_AUTOLOAD": "0",
                 "CANNBOTDSL_NPU_ARCH": "dav-3510", "HCCL_OP_EXPANSION_MODE": "CCU_MS",
                 "HCCL_USE_NEW_SELECTOR": "1", "HCCL_TUNER_PLUGIN": str(tuner)}
     for key, value in required.items():
@@ -202,7 +198,7 @@ def launch(args):
         "set -euo pipefail", "cd /data/c00947090", "cd " + shlex.quote(str(repo)),
         "source /home/c00947090/Ascend/ascend-toolkit/set_env.sh",
         'export PYTHONPATH="$PWD/install${PYTHONPATH:+:$PYTHONPATH}"',
-        "export TORCH_DEVICE_BACKEND_AUTOLOAD=0", "export CANNBOTDSL_NATIVE_BINARY_MODE=require",
+        "export TORCH_DEVICE_BACKEND_AUTOLOAD=0",
         "export CANNBOTDSL_NPU_ARCH=dav-3510", shlex.join(preflight),
         shlex.join(command) + " 2>&1 | tee " + shlex.quote(str(out / "qrun.log")),
     ])

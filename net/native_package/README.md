@@ -111,7 +111,7 @@ native_package/
 
 其他静态配置可通过 `CANNBOTDSL_DS41_PROFILES=/path/to/profiles.json` 指定，JSON 的 `qli`、`qsli` 键各对应配置字典列表，字段见相应 `export_qli`、`export_qsli`；`attn_epilogue` 键为 `{"block_num": int, "tokens": [int, ...]}` 列表，字段见 `export_attn_epilogue`。只列出的配置会被替换，未列出的算子保留默认配置。全量包指全部登记算子及其默认导出配置，不表示任意静态参数组合均有二进制。
 
-安装后可设置 `CANNBOTDSL_NATIVE_BINARY_MODE=require` 验证二进制覆盖，未命中时立即报错，不回退 JIT。设置 `CANNBOTDSL_NATIVE_BINARY_REPORT=/path/to/native-report.json` 可保存命中记录。
+整网默认保留 `CANNBOTDSL_NATIVE_BINARY_MODE=prefer`：命中预编译变体时使用 Native，未命中时保留普通编译路径；MC2 不要求整个进程使用 `require`。独立验证二进制覆盖时可显式设置 `CANNBOTDSL_NATIVE_BINARY_MODE=require`，它会使所有 DSL 算子的 Native 未命中立即报错。设置 `CANNBOTDSL_NATIVE_BINARY_REPORT=/path/to/native-report.json` 可保存命中记录。图捕获前应预热整网实际使用的特化配置。
 
 `--list` / `--help` 无需 CANN 环境或 wheel。实际构建前指定 DSL wheel，例如（路径请替换为实际安装位置）：
 

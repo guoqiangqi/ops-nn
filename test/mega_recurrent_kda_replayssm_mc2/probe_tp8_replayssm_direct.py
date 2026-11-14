@@ -75,10 +75,9 @@ def parse_args():
 
 
 def prepare_environment():
-    # These are the public MC2 runtime requirements, set before importing torch
-    # or constructing HCCL groups. No package resources are read or hashed here.
+    # Prepare this standalone probe's group settings before importing torch.
+    # Keep the caller's Native policy; the DSL default is prefer.
     os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
-    os.environ.setdefault("CANNBOTDSL_NATIVE_BINARY_MODE", "require")
     os.environ.setdefault("OMP_NUM_THREADS", "2")
     os.environ.setdefault("MKL_NUM_THREADS", "2")
     os.environ["HCCL_OP_EXPANSION_MODE"] = "CCU_MS"
