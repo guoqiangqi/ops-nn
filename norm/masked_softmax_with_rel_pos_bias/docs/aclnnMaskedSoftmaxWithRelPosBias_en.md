@@ -68,6 +68,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   <col style="width: 300px">
   <col style="width: 328px">
   <col style="width: 101px">
+  <col style="width: 120px">
   <col style="width: 146px">
   </colgroup>
   <thead>
@@ -78,76 +79,85 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <th>Instruction</th>
       <th>Data Type</th>
       <th>Data Format</th>
+      <th>Shape</th>
       <th>Non-contiguous Tensor</th>
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>x (aclTensor*)</td>
       <td>Input</td>
       <td>Input to be computed, corresponding to x in the formula.</td>
       <td>4D (B*W, N, S1, S2) or 5D (B, W, N, S1, S2)</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
+      <td>4-5</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>attenMaskOptional</td>
-      <td>Input</td>
-      <td>Input to be computed, corresponding to attenMaskOptional in the formula.</td>
+      <td>attenMaskOptional (aclTensor*)</td>
+      <td>Optional input</td>
+      <td>Input to be computed, corresponding to attenMaskOptional in the formula; it is not required and a null pointer is allowed.</td>
       <td>3D (W, S1, S2), 4D (W, 1, S1, S2), or 5D (1, W, 1, S1, S2); passing nullptr is allowed, which is equivalent to computing without a mask</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
+      <td>3-5</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>relativePosBias</td>
+      <td>relativePosBias (aclTensor*)</td>
       <td>Input</td>
       <td>Input to be computed, corresponding to relativePosBias in the formula.</td>
       <td>shape is 3D (N, S1, S2), 4D (1, N, S1, S2), or 5D (1, 1, N, S1, S2).</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
+      <td>3-5</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>scaleValue</td>
+      <td>scaleValue (double)</td>
       <td>Input</td>
-      <td>Input to be computed, corresponding to scaleValue in the formula.</td>
+      <td>Input to be computed, corresponding to scaleValue in the formula. Default: 1.0; it must be a finite value representable by float32.</td>
       <td>None</td>
       <td>DOUBLE</td>
-      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>innerPrecisionMode</td>
+      <td>innerPrecisionMode (int64_t)</td>
       <td>Input</td>
-      <td>Precision mode parameter. Reserved field. Currently, only the value 0 is supported.</td>
+      <td>Precision mode parameter. Default: 0. Reserved field; currently only the value 0 is supported.</td>
       <td>None</td>
       <td>INT64</td>
-      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out (aclTensor*)</td>
       <td>Output</td>
       <td>Output to be computed, corresponding to out in the formula.</td>
       <td>Same shape as x. Only contiguous tensors are supported.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
+      <td>4-5</td>
       <td>×</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize (uint64_t*)</td>
       <td>Output</td>
       <td>Returns the workspace size to be allocated on the Device side.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
+      <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor (aclOpExecutor**)</td>
       <td>Output</td>
       <td>Returns the op executor containing the operator computation flow.</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -170,7 +180,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -179,17 +189,17 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x, relativePosBias, or out is a null pointer.</td>
+      <td>x, relativePosBias, or out is a null pointer (attenMaskOptional is optional and may be a null pointer).</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>The data type of x, attenMaskOptional (when not null), relativePosBias, or out is not within the supported range, or is inconsistent with the data type of x.</td>
+      <td>The data type of x, relativePosBias, or out is not supported, or the data format requires an unsupported layout conversion (for example, FRACTAL_NZ; logical formats with the ND layout, such as NCHW, are accepted as ND). The dtype/format of attenMaskOptional is not judged in this row.</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>The shape of an input or output parameter does not match or is not within the supported dimension range.</td>
+      <td>The shape of an input or output parameter does not match, its rank/size is out of range, or the tiling/UB limit is exceeded; the data type of x and attenMaskOptional/relativePosBias/out is inconsistent (including unsupported attenMaskOptional dtypes; rejected by host tiling CheckDtypeConsistency); zero-dimension rejection of empty inputs (attenMaskOptional/relativePosBias). When the output is empty, the framework short-circuits and returns success (see "Empty tensor constraint").</td>
     </tr>
   </tbody></table>
 
@@ -244,15 +254,22 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   - x supports only FLOAT, FLOAT16, and BFLOAT16. The data types of attenMaskOptional (when not empty), relativePosBias, and out must be the same as that of x; otherwise, the operator reports an error.
 
 - Data format constraint:
-  - x, attenMaskOptional, relativePosBias, and out support only the ND format.
+  - The operator interprets inputs/outputs as contiguous ND memory. Logical formats with the ND layout (such as NCHW) are accepted and format metadata is not validated; formats requiring a layout conversion (such as FRACTAL_NZ) are rejected by the ACLNN executor with 161002.
+  - attenMaskOptional is not separately validated for format: after framework normalization it is used normally; without normalization it is interpreted as ND, which carries a numerical risk.
+
+- Shape constraint:
+  - For 4D x (B*W, N, S1, S2) with attenMaskOptional, the W axis of the mask must divide D=B*W (D%W==0).
 
 - Attribute value range constraint:
-  - scaleValue must be a finite value (any DOUBLE value except NaN, +Inf, and -Inf is supported). The operator reports an error if NaN or ±Inf is passed in.
-  - innerPrecisionMode is a reserved field. Currently, only the value 0 is supported. The operator reports an error if any other value is passed in.
+  - scaleValue is a double in the ACLNN signature and is stored/computed as float32 internally. Pass a finite value representable by float32; NaN or ±Inf is rejected. Finite values outside the float32 range are converted to float32 (possibly overflowing to inf) and are outside the guaranteed contract.
+  - innerPrecisionMode is a reserved int64 field. Its default is 0 and only 0 is supported; other values are rejected.
 
 - Non-contiguous tensor support:
   - x, attenMaskOptional, and relativePosBias support non-contiguous tensors (that is, tensors whose strides do not meet the contiguous storage condition). After being passed in, they are automatically converted to contiguous tensors by the framework before computation.
   - out does not support non-contiguous tensors and must be a contiguous tensor.
+
+- Empty tensor constraint:
+  - Empty tensors are not supported; callers must not rely on their behavior. If the output tensor has 0 elements, the ACLNN framework short-circuits before tiling and returns success without launching the kernel, and does not validate that the output shape/element count matches x. If attenMaskOptional or relativePosBias has 0 elements while the output is non-empty, the host tiling zero-dimension check returns ACLNN_ERR_INNER_TILING_ERROR(561002).
 
 <!-- npu="310p" id8 -->
 - <term>Atlas inference products</term>: The scenario where the last dimension S2 of the input parameter x is not aligned to 32 bytes is not supported.
