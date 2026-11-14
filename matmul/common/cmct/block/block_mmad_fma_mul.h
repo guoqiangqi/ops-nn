@@ -199,12 +199,15 @@ public:
         }
     }
 
-    // 搬入bias列向量[n]的[nBase, nBase+tailN)段 -> UB单行(baseN宽), 尾部补零至baseN
+    // 搬入bias列向量[n]的[nBase, nBase+tailN)段 -> UB单行(baseN宽);
+    // 尾部只补零至8对齐(rightPadding*4B<=32B为MTE2 pad硬件上限, 与CopyInB同款模式,
+    // 超限会触发DataCopyPad断言trap), [alignN, baseN)驻留旧值不读: bias垃圾列仅落CopyOut裁剪区, 无害;
     // (bias与转置布局无关, 仅与C列对应); 每tile按自身n段搬一次, 同tile的k组经预填充复用
     __aicore__ inline void CopyInBias(const AscendC::GlobalTensor<float>& biasGlobal,
                                       const AscendC::LocalTensor<float>& biasLocal)
     {
-        uint8_t rightPadding = static_cast<uint8_t>(baseN_ - tailN_);
+        uint32_t alignN = AscendC::CeilAlign(tailN_, ALIGN_NUM);
+        uint8_t rightPadding = static_cast<uint8_t>(alignN - tailN_);
         AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0.0f};
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(tailN_ * sizeof(float)), 0, 0, 0};
         AscendC::DataCopyPad(biasLocal, biasGlobal, copyParams, copyPadParams);
