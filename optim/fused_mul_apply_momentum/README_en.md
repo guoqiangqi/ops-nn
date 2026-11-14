@@ -44,8 +44,6 @@ Product support is listed for the CANN software stack.
 
 ## Parameters
 
-The following parameters and constraints apply to Ascend 950PR/950DT products.
-
 | Parameter name | Input/Output/Attribute | Description | Data type | Data format |
 |:-------|:--------------|:-----|:--------|:--------|
 | var | Input | Model parameters to be updated, corresponding to var<sub>t-1</sub> in the formula. | FLOAT, FLOAT16 | ND |
