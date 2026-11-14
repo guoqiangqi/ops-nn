@@ -442,19 +442,23 @@ class ChunkMatmul:
     def compose_chunk_inverse(self, identity, part: int):
         negative = self.negative_kkt_l1[part]
         diagonal = self.tile_inv_l1[part]
-        left = reinterpret(self.raw_l0a_db.next_write(), layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
-        right = reinterpret(self.l0b_recurrent.next_write(), dtype=dtypes.float16, layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
-        mem_copy(left, negative)
-        mem_copy(right, diagonal.permute(1, 0))
-        product = reinterpret(self.raw_l0c_aux, layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
+        # This intermediate only feeds the lower-left 16x16 tile.
+        left = reinterpret(self.raw_l0a_db.next_write(), layout=make_layout((16, 16)),
+                           physical_layout=make_layout((1, 1, 16, 16)), data_format='nz')
+        right = reinterpret(self.l0b_recurrent.next_write(), dtype=dtypes.float16, layout=make_layout((16, 16)),
+                            physical_layout=make_layout((1, 1, 16, 16)), data_format='nz')
+        mem_copy(left, negative[16:32, 0:16])
+        mem_copy(right, diagonal[0:16, 0:16].permute(1, 0))
+        product = reinterpret(self.raw_l0c_aux, layout=make_layout((16, 16)),
+                              physical_layout=make_layout((1, 1, 16, 16)), data_format='nz')
         matmul(product, left, right, init=True, unit_flag=3)
-        temporary = tile_slice(self.inverse_product_l1, (32, 32), (part, part))
+        temporary = tile_slice(self.inverse_product_l1, (16, 16), (part, part))
         mem_copy(temporary, product, options=copy_options(unit_flag=3))
         left = reinterpret(self.raw_l0a_db.next_write(), layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
         right = reinterpret(self.l0b_recurrent.next_write(), dtype=dtypes.float16, layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
         mem_copy(left, diagonal)
         mem_copy(right, identity[0:32, 0:32].permute(1, 0))
-        mem_copy(right[0:16, 16:32], temporary[16:32, 0:16].permute(1, 0))
+        mem_copy(right[0:16, 16:32], temporary.permute(1, 0))
         result = reinterpret(self.raw_l0c_main, layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
         matmul(result, left, right, init=True, unit_flag=3)
         mem_copy(tile_slice(self.resident_inv_l1, (32, 32), (part, part)), result, options=copy_options(unit_flag=3))
