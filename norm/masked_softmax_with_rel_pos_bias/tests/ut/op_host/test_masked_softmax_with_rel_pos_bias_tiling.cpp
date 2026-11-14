@@ -719,6 +719,14 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, dims_exceed_uint32_ShapeCheckFailed)
     gert::StorageShape normal_mask = {{B, W, N, S1, xs2}, {B, W, N, S1, xs2}};
     gert::StorageShape big_bias = {{N, S1, xs2}, {N, S1, xs2}};
     testTilingShapeCheckFailed(big_x, normal_mask, big_bias, big_y);
+
+    // 负维（动态 shape/rank）在 tiling 入口直接拒绝
+    gert::StorageShape neg_x = {{-1, W, N, S1, S2}, {-1, W, N, S1, S2}};
+    gert::StorageShape neg_y = {{-1, W, N, S1, S2}, {-1, W, N, S1, S2}};
+    testTilingShapeCheckFailed(neg_x, atten_mask_shape, bias_shape, neg_y);
+
+    gert::StorageShape neg_mask_shape = {{B, W, N, S1, -1}, {B, W, N, S1, -1}};
+    testTilingShapeCheckFailed(x_shape, neg_mask_shape, bias_shape, y_shape);
 }
 
 TEST_F(MaskedSoftmaxWithRelPosBiasTiling, input_output_ShapeCheckFailed)
