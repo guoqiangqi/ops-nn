@@ -54,7 +54,13 @@ static ge::graphStatus BatchNormInferShape(gert::InferShapeContext* context)
     *reserveSpace1Shape = *scaleShape;
     *reserveSpace2Shape = *scaleShape;
 
-    *reserveSpace3Shape = gert::Shape({1});
+    // 空输入(x 任一维度为 0, numel=0)时 rs3 置空以恢复 GE 剪枝兜底;
+    // 非空输入保持 {1} 兼容 batch_norm_proto.h 的接口约定及既有 UT 断言
+    if (xShape->GetShapeSize() == 0) {
+        *reserveSpace3Shape = gert::Shape({0});
+    } else {
+        *reserveSpace3Shape = gert::Shape({1});
+    }
 
     return GRAPH_SUCCESS;
 }
