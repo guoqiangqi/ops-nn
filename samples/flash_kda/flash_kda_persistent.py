@@ -558,6 +558,7 @@ class ChunkMatmul:
             )
             fallback_panels.append(operand)
         self.k_transpose_l0b_fallback_cache = tuple(fallback_panels)
+        self.pair_cross_l1 = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((32, 32)))
 
     @staticmethod
     def l0_matrix_block_offset_elems(row_block: int, col_block: int):
@@ -580,27 +581,54 @@ class ChunkMatmul:
         mem_copy(dst_ring_buffer, c_tile, options=copy_options(unit_flag=3))
 
 
-    def compose_chunk_inverse64(self, identity):
+    @staticmethod
+    def _pair_inverse_compact_view(root, outer_size: int, contract_size: int):
+        return reinterpret(root, layout=make_layout((outer_size, contract_size)), data_format="nz", physical_layout=make_layout((contract_size // 16, outer_size // 16, 16, 16)))
+
+    @staticmethod
+    def _pair_inverse_fractal_block(slot, outer_block: int, contract_block: int):
+        outer_blocks = slot.shape[0] // DIAGONAL_BLOCK_SIZE
+        fractal = contract_block * outer_blocks + outer_block
+        return reinterpret(slot, layout=make_layout((16, 16)), offset=fractal * 512, data_format="nz", physical_layout=make_layout((1, 1, 16, 16)))
+
+    @jit
+    def _initialize_inverse_l0a_background(self, left, first_chunk):
+        if first_chunk:
+            mem_copy(left, self.zero_l1)
+
+
+    def compose_chunk_inverse64(self, identity, first_chunk):
         negative = self.negative_kkt_l1
         diagonal = self.tile_inv_l1
-        self.issue_odd_lower_even_inv_full64(negative, diagonal)
-        self.begin_mmad_raw_l0ab_db_packed64(self.raw_l0c_aux, init_c=True, unit_flag=3)
-        self.publish_inverse_product_fp16_l1(self.inverse_product_l1, self.raw_l0c_aux)
+        # Only T0/T1 are consumed: one complete M32N32K16 product.
+        left = self._pair_inverse_compact_view(self.raw_l0a_db.next_write(), 32, 16)
+        raw_right = self.l0b_recurrent.next_write().reinterpret(layout=self.raw_operand_layout, dtype=dtypes.float16, data_format="nz")
+        right = self._pair_inverse_compact_view(raw_right, 32, 16)
+        for pair in range_constexpr(2):
+            mem_copy(self._pair_inverse_fractal_block(left, pair, 0), tile_slice(negative, (16, 16), (pair * 2 + 1, pair * 2)))
+            mem_copy(self._pair_inverse_fractal_block(right, pair, 0), tile_slice(diagonal, (16, 16), (pair * 2, pair * 2)).permute(1, 0))
+        first_c = self._pair_inverse_compact_view(self.raw_l0c_aux, 32, 32)
+        matmul(first_c, self._pair_inverse_compact_view(self.raw_l0a_db.next_read(), 32, 16), right, init=True, unit_flag=3)
+        power = self._pair_inverse_compact_view(self.inverse_product_l1, 32, 32)
+        mem_copy(power, first_c, options=copy_options(unit_flag=3))
         left = self.raw_l0a_db.next_write()
         right = self.l0b_recurrent.next_write().reinterpret(layout=self.raw_operand_layout, dtype=dtypes.float16, data_format='nz')
         self.raw_l0b_pending.append(reinterpret(right, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)), data_format="nz"))
-        mem_copy(left, self.zero_l1)
+        # A1 keeps its zero background between chunks of the same head.
+        self._initialize_inverse_l0a_background(left, first_chunk)
         for block in range_constexpr(DIAGONAL_BLOCK_COUNT):
             source = tile_slice(diagonal, (DIAGONAL_BLOCK_SIZE, DIAGONAL_BLOCK_SIZE), (block, block))
             target = reinterpret(left, layout=make_layout((DIAGONAL_BLOCK_SIZE, DIAGONAL_BLOCK_SIZE)), offset=self.l0_matrix_block_offset_elems(block, block) * 2, physical_layout=make_layout(((DIAGONAL_BLOCK_SIZE + 15) // 16, (DIAGONAL_BLOCK_SIZE + 15) // 16, 16, 16), stride=left.physical_layout.stride))
             mem_copy(target, source)
         mem_copy(reinterpret(right, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)), data_format="nz"), (identity).permute(1, 0))
-        self._load_packed16_pair_to_full64_l0b_trans_with_gap(
-            self.inverse_product_l1, right, dst_offset_elems=4 * 256,
-            dst_gap_fractals=self.c64_odd_even_pair_dst_gap_fractals(),
-        )
+        # Keep the full64 second composition, including exact zero off-diagonals.
+        # Persistent consumes the entire resident inverse, unlike staged pair-W/U.
+        right_full = self._pair_inverse_compact_view(right, 64, 64)
+        for pair in range_constexpr(2):
+            mem_copy(self._pair_inverse_fractal_block(right_full, pair * 2, pair * 2 + 1), tile_slice(power, (16, 16), (pair, pair)).permute(1, 0))
         self.begin_mmad_raw_l0ab_db_packed64(self.raw_l0c_main, init_c=True, unit_flag=3)
-        self.publish_inverse_product_fp16_l1(self.packed_inv64_l1, self.raw_l0c_main)
+        # The BF16 resident publication below consumes the same completion last.
+        mem_copy(self.packed_inv64_l1, self.raw_l0c_main, options=copy_options(unit_flag=2))
         self.compose_odd_even_lower32_to64_accum_full64(negative, self.packed_inv64_l1)
 
     def compute_kkt_and_qkt(self, scores_and_inverse, shared_references):
@@ -756,19 +784,22 @@ class ChunkMatmul:
         )
 
     def compose_odd_even_lower32_to64_accum_full64(self, scratch, packed_inv):
-        """组合 64x64 左下 32x32 lower 逆矩并生成 BF16 resident inverse。"""
-        self.issue_odd32_lower_even32_inv_full64(scratch, packed_inv)
-        second_l0b = self.prepare_odd32_inv_odd32_tmp_full64(packed_inv)
-        c_tmp = self.raw_l0c_aux
-        self.begin_mmad_raw_l0ab_db_packed64(c_tmp, init_c=True, unit_flag=3)
-        c_tmp_read = self.raw_l0c_aux
-        self.publish_inverse_product_fp16_l1(self.inverse_product_l1, c_tmp_read)
-        tmp64 = self.inverse_product_l1
-        self.complete_odd32_inv_odd32_tmp_full64(tmp64, second_l0b)
-        c_inv = self.raw_l0c_main
-        self.begin_mmad_raw_l0ab_db_packed64(c_inv, init_c=False, unit_flag=3)
-        c_inv_read = self.raw_l0c_main
-        self.publish_resident_inverse_bf16_l1(self.resident_inv_l1, c_inv_read)
+        """Compose only E32=J1@(N10@J0), preserving baseline FP16/BF16 rounds."""
+        self.publish_resident_inverse_bf16_l1(self.resident_inv_l1, self.raw_l0c_main)
+        left = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((32, 32)), dtype=dtypes.float16, data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        right = reinterpret(self.l0b_recurrent.next_write(), layout=make_layout((32, 32)), dtype=dtypes.float16, data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        mem_copy(left, scratch[32:64, 0:32])
+        mem_copy(right, packed_inv[0:32, 0:32].permute(1, 0))
+        cross = reinterpret(self.raw_l0c_aux, layout=make_layout((32, 32)), data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        matmul(cross, left, right, init=True)
+        temporary = reinterpret(self.pair_cross_l1, dtype=dtypes.float16)
+        mem_copy(temporary, cross)
+        left = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((32, 32)), dtype=dtypes.float16, data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        right = reinterpret(self.l0b_recurrent.next_write(), layout=make_layout((32, 32)), dtype=dtypes.float16, data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        mem_copy(left, packed_inv[32:64, 32:64])
+        mem_copy(right, temporary.permute(1, 0))
+        matmul(cross, left, right, init=True)
+        mem_copy(self.resident_inv_l1[32:64, 0:32], cross)
 
     def _load_beta_to_l0b(self, beta_read):
         destination_2 = self.l0b_recurrent.next_write()
@@ -1361,7 +1392,7 @@ def run_persistent_sequence(
         scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
         scores_and_inverse.compute_diagonal_inverse16(matmul_stage, chunk_idx)
         scores_and_inverse.mask_and_publish_causal_qkt()
-        matmul_stage.compose_chunk_inverse64(identity)
+        matmul_stage.compose_chunk_inverse64(identity, first_chunk=chunk_idx == 0)
         matmul_stage.compute_u_pre_and_w(preprocessing, recurrent_state)
         matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state)
         if chunk_idx + 1 < chunk_num:
