@@ -727,6 +727,14 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, dims_exceed_uint32_ShapeCheckFailed)
 
     gert::StorageShape neg_mask_shape = {{B, W, N, S1, -1}, {B, W, N, S1, -1}};
     testTilingShapeCheckFailed(x_shape, neg_mask_shape, bias_shape, y_shape);
+
+    // bias 单独超界/负维（x、mask 合法，确保命中 bias 校验）
+    gert::StorageShape ok_mask = {{B, W, N, S1, S2}, {B, W, N, S1, S2}};
+    gert::StorageShape big_bias_only = {{N, S1, xs2}, {N, S1, xs2}};
+    testTilingShapeCheckFailed(x_shape, ok_mask, big_bias_only, y_shape);
+
+    gert::StorageShape neg_bias = {{N, S1, -1}, {N, S1, -1}};
+    testTilingShapeCheckFailed(x_shape, ok_mask, neg_bias, y_shape);
 }
 
 TEST_F(MaskedSoftmaxWithRelPosBiasTiling, input_output_ShapeCheckFailed)
