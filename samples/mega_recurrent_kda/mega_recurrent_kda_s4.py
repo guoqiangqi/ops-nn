@@ -1,4 +1,3 @@
-from cannbotdsl.tensor import from_tensor as reinterpret
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -286,14 +285,14 @@ class S4BetaK256(ProjectionStage):
 
     @jit
     def matmul_hidden(self,hidden,weight,column,k_tiles):
-        c = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
+        c = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape),data_format="nz")
         resident = Buffer(MemLoc.L1,weight.dtype,weight.layout,physical_layout=weight.physical_layout)
         mem_copy(resident,weight)
         for kc in range(28):
-            a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
+            a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape),data_format="nz")
             mem_copy(a,tile_slice(hidden,make_tiler((self.row_count,256),alignment=(16,16)),(0,kc)))
             for ks in range(2):
-                la = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
+                la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape),data_format="nz")
                 lb = self.l0b.next_write()
                 mem_copy(la,tile_slice(a,(64,128),(0,ks))[0:self.row_count,None])
                 mem_copy(lb,tile_slice(resident,(self.tile_width,128),(0,kc*2+ks)))
@@ -360,7 +359,7 @@ class S4Auxiliary:
                 valid = ma
             onchip_rewind(reset_sync_id=True)
             stage = S4ProjectionStage(valid)
-            a = reinterpret(RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=1, data_format='nd').next_write(), layout=make_layout((valid, 128)), data_format='nz')
+            a = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((valid,128)), data_format="nz")
             b = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((128,128)))
             mem_copy(a, fa[group * ma : group * ma + valid, None])
             mem_copy(b, tile_slice(wb, (128, 128), (head, 0)))
@@ -418,14 +417,14 @@ class S4PersistentOutput(OutputProjectionStage):
         valid = out.shape[0]-chunk*self.row_count
         if valid > self.row_count:
             valid = self.row_count
-        c = reinterpret(self.l0c.next_write(), layout=make_layout((valid, 256)), data_format='nz')
+        c = self.l0c.next_write().reinterpret(layout=make_layout((valid,256)),data_format="nz")
         for kc in range(6):
-            a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
+            a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape),data_format="nz")
             mem_copy(a[0:valid,None],_qk_view(q, chunk*self.row_count, chunk*self.row_count+valid, kc*256, (kc+1)*256),options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             b = self.b_l1.next_write()
             mem_copy(b,tile_slice(weight,(256,256),(get_block_idx(),kc)),options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
             for ks in range(4):
-                la = reinterpret(self.l0a.next_write(), layout=make_layout((valid, 64)), data_format='nz')
+                la = self.l0a.next_write().reinterpret(layout=make_layout((valid,64)),data_format="nz")
                 lb = self.l0b.next_write()
                 mem_copy(la,tile_slice(a,(self.row_capacity,64),(0,ks))[0:valid,None])
                 mem_copy(lb,tile_slice(b,(256,64),(0,ks)))
@@ -446,12 +445,12 @@ class S4HeadStreamOutput(OutputProjectionStage):
     @jit
     def accumulate_panel(self,q,panel,chunk,valid):
         q = _qk_data(q)
-        a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
+        a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape),data_format="nz")
         mem_copy(a[0:valid,None],_qk_view(q, chunk*128, chunk*128+valid, panel*256, (panel+1)*256),options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
         b = self.b_l1.next_read()
-        c = reinterpret(self.accumulator, layout=make_layout((valid, 224)), data_format='nz')
+        c = self.accumulator.reinterpret(layout=make_layout((valid,224)),data_format="nz")
         for ks in range(4):
-            la = reinterpret(self.l0a.next_write(), layout=make_layout((valid, 64)), data_format='nz')
+            la = self.l0a.next_write().reinterpret(layout=make_layout((valid,64)),data_format="nz")
             lb = self.l0b.next_write()
             mem_copy(la,tile_slice(a,(128,64),(0,ks))[0:valid,None])
             mem_copy(lb,tile_slice(b,(224,64),(0,ks)))
@@ -459,7 +458,7 @@ class S4HeadStreamOutput(OutputProjectionStage):
 
     @jit
     def finish(self,out,chunk,valid):
-        c = reinterpret(self.accumulator, layout=make_layout((valid, 224)), data_format='nz')
+        c = self.accumulator.reinterpret(layout=make_layout((valid,224)),data_format="nz")
         for row in range(valid//16):
             mem_copy(tile_slice(out[chunk*128:chunk*128+valid,None],(16,224),(row,get_block_idx())),tile_slice(c,(16,224),(row,0)))
 

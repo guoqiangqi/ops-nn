@@ -223,6 +223,8 @@ Native 仅保留统一导出入口 `mega_recurrent_kda`，按 TP16、TP8、TP4 �
 
 ## MXFP8 QKV 权重准备（独立 AIV 前置阶段）
 
+目标运行环境为 `wjf` 中的 `cannbot-dsl==0.8.0`。其他 DSL 版本下的验证与性能数据仅作历史参考，不能代替该环境验证。
+
 前端模块 `mega_recurrent_kda_frontend.py` 提供 `dequantize_qkv_mxfp8(qkv_weight, mx_scale, *, nz=True)`。
 它将 E4M3 QKV 权重和每 32 个输入通道共享的 E8M0 scale 在 Vector/AIV 上反量化，
 生成 BF16 allocation root，默认再通过标准 NPU format cast 转为 NZ。
@@ -261,4 +263,4 @@ E4M3 NaN 编码传播 NaN。BF16 舍入发生在 FP32 解码/scale 运算之后�
 
 在 TP8、S4、算子 B=40（模型 batch=5）、32 AIC 时，将空闲 AIC 24~26 用于轮转执行 Beta 行组，AIC 27~31 各负责一个行组的 Fa/Fb 融合。Fa 中间值保留 BF16 L1 精度，再计算 Fb，减少 GM 中间结果读写；完成后全局同步，进入原有 head-pair 后端。其他形状保留原有辅助调度。
 
-本版本已完成 batch 1~8、S=4、TP=8 的精度和图重放检查。性能采样在每次被测执行前使用 512 MiB 缓冲区读写两遍并同步，以驱逐 L2；此方式不是硬件全局失效指令。原始验证日志、性能数据和临时采集脚本保存在仓库外。
+精度、图重放与性能复现覆盖 batch 1~8、S=4、TP=8。性能采样在每次被测执行前使用 512 MiB 缓冲区读写两遍并同步，以驱逐 L2；此方式不是硬件全局失效指令。原始验证日志、性能数据和临时采集脚本保存在仓库外。

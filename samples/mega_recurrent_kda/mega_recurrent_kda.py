@@ -38,7 +38,7 @@ from cannbotdsl.ops.sync import (
     vec_sync_block_wait,
 )
 from cannbotdsl.ring_buffer import RingBuffer
-from cannbotdsl.tensor import ceil_div, from_tensor as reinterpret, tile_slice
+from cannbotdsl.tensor import ceil_div, reinterpret, tile_slice
 from types import ModuleType
 from typing import NamedTuple
 if __package__:
@@ -2208,9 +2208,9 @@ class _ResidentDelayedZResources:
 
     @jit
     def project_z(self, gate, x, weight, row, head):
-        accumulator = reinterpret(reinterpret(self.output.l0c.next_write(), layout=make_layout(self.output.l0c_shape), data_format='nz'), layout=make_layout((128, 128)), data_format="nz")
+        accumulator = reinterpret(self.output.l0c.next_write().reinterpret(layout=make_layout(self.output.l0c_shape), data_format="nz"), layout=make_layout((128, 128)), data_format="nz")
         for kc in range(56):
-            a = reinterpret(reinterpret(self.output.a_l1.next_write(), layout=make_layout(self.output.a_l1_shape), data_format='nz'), layout=make_layout((128, 128)), data_format="nz")
+            a = reinterpret(self.output.a_l1.next_write().reinterpret(layout=make_layout(self.output.a_l1_shape), data_format="nz"), layout=make_layout((128, 128)), data_format="nz")
             b = self.z_weight.next_write()
             mem_copy(a, tile_slice(x, (128, 128), (row, kc)), options=copy_options(l2_cache_ctl=0))
             mem_copy(b, tile_slice(weight, (128, 128), (head, kc)), options=copy_options(l2_cache_ctl=1))
