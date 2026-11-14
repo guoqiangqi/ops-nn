@@ -19,6 +19,7 @@ namespace LayerNormV3 {
 constexpr uint32_t TRANSPOSE_PARAM_SAME = 0;
 constexpr uint32_t TRANSPOSE_PARAM_BRC_P = 1;
 constexpr uint32_t TRANSPOSE_PARAM_TILE_PARAMS = 2;
+constexpr uint32_t TRANSPOSE_PARAM_FULL_PARAMS = 3;
 
 using AscendC::Reg::Div;
 using AscendC::Reg::Duplicate;
@@ -117,7 +118,7 @@ public:
             }
             CopyInX(row, curA);
             ComputeMeanRstd(curA);
-            ComputeOutput(curA);
+            ComputeOutput(row, curA);
             if constexpr (PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS) {
                 paramsQueue_.FreeTensor(paramsLocal_);
             }
@@ -133,8 +134,9 @@ private:
     __aicore__ inline void CopyInParams(uint64_t row, uint32_t curA)
     {
         LocalTensor<U> params = paramsQueue_.template AllocTensor<U>();
-        if constexpr (PARAM_MODE == TRANSPOSE_PARAM_SAME) {
-            DataCopyExtParams copy{1, static_cast<uint32_t>(r_ * sizeof(U)), 0, 0, 0};
+        if constexpr (PARAM_MODE == TRANSPOSE_PARAM_SAME || PARAM_MODE == TRANSPOSE_PARAM_FULL_PARAMS) {
+            const uint32_t rows = PARAM_MODE == TRANSPOSE_PARAM_FULL_PARAMS ? td_->paramRows : 1;
+            DataCopyExtParams copy{1, static_cast<uint32_t>(rows * r_ * sizeof(U)), 0, 0, 0};
             DataCopyPadExtParams<U> pad{false, 0, 0, 0};
             DataCopyPad(params, gammaGm_, copy, pad);
             DataCopyPad(params[paramAlign_], betaGm_, copy, pad);
@@ -225,10 +227,10 @@ private:
         CalculateMeanRstd(xLocal_, meanLocal_, lastoutLocal_, curA);
     }
 
-    __aicore__ inline void ComputeOutput(uint32_t curA)
+    __aicore__ inline void ComputeOutput(uint64_t row, uint32_t curA)
     {
         LocalTensor<T> tempY = tempBuf_.Get<T>();
-        Normalize(tempY, lastoutLocal_, curA);
+        Normalize(tempY, lastoutLocal_, row, curA);
         xQueue_.FreeTensor(xLocal_);
         CastOutput(meanLocal_, curA);
         CastOutput(lastoutLocal_, curA);
@@ -323,7 +325,7 @@ private:
         }
     }
 
-    __aicore__ inline void Normalize(const LocalTensor<T>& y, const LocalTensor<float>& lastout, uint32_t curA)
+    __aicore__ inline void Normalize(const LocalTensor<T>& y, const LocalTensor<float>& lastout, uint64_t row, uint32_t curA)
     {
         __ubuf__ float* xSubMeanAddr = (__ubuf__ float*)xLocal_.GetPhyAddr();
         __ubuf__ float* lastoutAddr = (__ubuf__ float*)lastout.GetPhyAddr();
@@ -334,15 +336,41 @@ private:
         const uint16_t rLoops = r_;
         const uint16_t aLoops = (curA + VL_B32 - 1) / VL_B32;
         const float epsilon = td_->epsilon;
+        uint32_t paramStart = 0;
+        uint32_t paramStep = 0;
+        uint32_t paramRows = 1;
+        if constexpr (PARAM_MODE == TRANSPOSE_PARAM_FULL_PARAMS) {
+            paramRows = td_->paramRows;
+            paramStart = row % td_->paramRows;
+            paramStep = (VL_B32 % paramRows) * rLoops;
+        }
         uint32_t maskCount = curA;
         __VEC_SCOPE__
         {
             RegTensor<float> xSubMeanReg, yReg, varianceReg, rstdReg, gammaReg, betaReg;
             RegTensor<uint32_t> paramRowOffsets, paramIndex;
-            MaskReg mask;
-            if constexpr (PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS) {
+            RegTensor<uint32_t> wrappedOffsets;
+            MaskReg mask, wrapMask;
+            MaskReg all = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            if constexpr (PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS || PARAM_MODE == TRANSPOSE_PARAM_FULL_PARAMS) {
                 AscendC::Reg::Arange((RegTensor<int32_t>&)paramRowOffsets, 0);
-                MaskReg all = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                if constexpr (PARAM_MODE == TRANSPOSE_PARAM_FULL_PARAMS) {
+                    // Reduce lane IDs modulo B exactly, including B smaller than a vector.
+                    for (uint32_t factor = VL_B32 / NUM_TWO; factor != 0; factor /= NUM_TWO) {
+                        const uint32_t divisor = paramRows * factor;
+                        if (divisor < VL_B32) {
+                            AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GE>(
+                                wrapMask, paramRowOffsets, divisor, all);
+                            AscendC::Reg::Adds(wrappedOffsets, paramRowOffsets, uint32_t(0) - divisor, all);
+                            AscendC::Reg::Select(paramRowOffsets, wrappedOffsets, paramRowOffsets, wrapMask);
+                        }
+                    }
+                    AscendC::Reg::Adds(paramRowOffsets, paramRowOffsets, paramStart, all);
+                    AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GE>(
+                        wrapMask, paramRowOffsets, paramRows, all);
+                    AscendC::Reg::Adds(wrappedOffsets, paramRowOffsets, uint32_t(0) - paramRows, all);
+                    AscendC::Reg::Select(paramRowOffsets, wrappedOffsets, paramRowOffsets, wrapMask);
+                }
                 AscendC::Reg::Muls(paramRowOffsets, paramRowOffsets, static_cast<uint32_t>(rLoops), all);
             }
             for (uint16_t a = 0; a < aLoops; ++a) {
@@ -358,9 +386,10 @@ private:
                     const uint32_t index = r * stride + aOffset;
                     LoadAlign(xSubMeanReg, xSubMeanAddr + index);
                     Mul(yReg, xSubMeanReg, rstdReg, mask);
-                    if constexpr (PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS) {
+                    if constexpr (PARAM_MODE == TRANSPOSE_PARAM_TILE_PARAMS ||
+                                  PARAM_MODE == TRANSPOSE_PARAM_FULL_PARAMS) {
                         // Batch bases stay 32B aligned; column offsets belong in the element indices.
-                        const uint32_t paramBase = aOffset * rLoops;
+                        const uint32_t paramBase = PARAM_MODE == TRANSPOSE_PARAM_FULL_PARAMS ? 0 : aOffset * rLoops;
                         AscendC::Reg::Adds(paramIndex, paramRowOffsets, static_cast<uint32_t>(r), mask);
                         const uint32_t active = curA - aOffset < VL_B32 ? curA - aOffset : VL_B32;
                         GatherRegForDtype(gamma + paramBase, gammaReg, paramIndex, mask, active);
@@ -371,6 +400,17 @@ private:
                     }
                     MulDstAdd(yReg, gammaReg, betaReg, mask);
                     StoreRegForDtype<T>(yAddr, yReg, mask, index);
+                }
+                if constexpr (PARAM_MODE == TRANSPOSE_PARAM_FULL_PARAMS) {
+                    // Periods dividing a vector (for example B=2) reuse exactly the same indices.
+                    if (paramStep != 0) {
+                        AscendC::Reg::Adds(paramRowOffsets, paramRowOffsets, paramStep, all);
+                        const uint32_t periodElements = paramRows * rLoops;
+                        AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GE>(
+                            wrapMask, paramRowOffsets, periodElements, all);
+                        AscendC::Reg::Adds(wrappedOffsets, paramRowOffsets, uint32_t(0) - periodElements, all);
+                        AscendC::Reg::Select(paramRowOffsets, wrappedOffsets, paramRowOffsets, wrapMask);
+                    }
                 }
             }
         }

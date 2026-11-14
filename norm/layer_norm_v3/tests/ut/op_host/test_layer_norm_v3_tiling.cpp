@@ -25,6 +25,7 @@ namespace {
 constexpr uint32_t TRANSPOSE_PARAM_SAME = 0;
 constexpr uint32_t TRANSPOSE_PARAM_BRC_P = 1;
 constexpr uint32_t TRANSPOSE_PARAM_TILE_PARAMS = 2;
+constexpr uint32_t TRANSPOSE_PARAM_FULL_PARAMS = 3;
 constexpr uint32_t CORE_COUNT = 56;
 constexpr uint64_t UB_BYTES = 253952;
 struct TransposeData {
@@ -203,7 +204,7 @@ TEST_F(LayerNormV3Tiling, DifferentParameterAxesUseTransposeModes)
             auto result = RunTiling(op, {7, 2, 3}, axes.first, axes.second);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
             EXPECT_EQ(result.key, 1000U);
-            const auto mode = axes.first < axes.second ? TRANSPOSE_PARAM_BRC_P : TRANSPOSE_PARAM_TILE_PARAMS;
+            const auto mode = axes.first < axes.second ? TRANSPOSE_PARAM_BRC_P : TRANSPOSE_PARAM_FULL_PARAMS;
             EXPECT_EQ(result.transpose.paramMode, mode);
             EXPECT_EQ(result.transpose.paramR, 3U);
         }
@@ -213,7 +214,7 @@ TEST_F(LayerNormV3Tiling, DifferentParameterAxesUseTransposeModes)
 TEST_F(LayerNormV3Tiling, TiledParametersUseAvailableBudget)
 {
     for (const char* op : TestOperators()) {
-        for (int64_t b : {512, 513, 8193}) {
+        for (int64_t b : {513, 8193}) {
             const auto result = RunTiling(op, {113, b, 16}, 2, 1);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
             ASSERT_EQ(result.key, 1000U);
@@ -230,6 +231,22 @@ TEST_F(LayerNormV3Tiling, TiledParametersUseAvailableBudget)
     }
 }
 
+TEST_F(LayerNormV3Tiling, ResidentParametersAtCapacityBoundary)
+{
+    for (const char* op : TestOperators()) {
+        const auto result = RunTiling(op, {113, 512, 16}, 2, 1);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.transpose.paramMode, TRANSPOSE_PARAM_FULL_PARAMS);
+        EXPECT_EQ(result.transpose.tileA, 512U);
+        EXPECT_EQ(result.transpose.paramAlign, 512U * 16);
+        EXPECT_EQ(result.transpose.paramStride, 0U);
+        // The same parameter period must not be loaded in full by cores using only a small slice.
+        const auto noReuse = RunTiling(op, {512, 16}, 1, 0);
+        ASSERT_EQ(noReuse.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(noReuse.transpose.paramMode, TRANSPOSE_PARAM_TILE_PARAMS);
+    }
+}
+
 TEST_F(LayerNormV3Tiling, ParameterModesCoverAllDtypes)
 {
     for (const char* op : TestOperators()) {
@@ -239,19 +256,26 @@ TEST_F(LayerNormV3Tiling, ParameterModesCoverAllDtypes)
                 ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
                 ASSERT_EQ(result.key, type.key);
                 const auto& td = result.transpose;
-                EXPECT_EQ(td.paramMode, TRANSPOSE_PARAM_TILE_PARAMS);
+                const bool resident = b != 8193;
+                EXPECT_EQ(td.paramMode, resident ? TRANSPOSE_PARAM_FULL_PARAMS : TRANSPOSE_PARAM_TILE_PARAMS);
                 EXPECT_EQ(td.paramRows, static_cast<uint64_t>(b));
                 EXPECT_GT(td.tileA, 0U);
                 EXPECT_EQ(td.tileA % 64, 0U);
-                EXPECT_EQ(td.paramStride, td.tileA);
-                EXPECT_EQ(td.paramAlign, td.r * td.tileA);
+                EXPECT_EQ(td.paramStride, resident ? 0U : td.tileA);
+                if (resident) {
+                    EXPECT_LE(td.paramRows, td.tileA);
+                } else {
+                    EXPECT_EQ(td.paramAlign, td.r * td.tileA);
+                }
                 if (b < 64) {
                     EXPECT_GT(td.tileA, td.paramRows);
                 }
                 const uint64_t xBytes = type.x == ge::DT_FLOAT ? 4 : 2;
                 const uint64_t paramBytes = type.params == ge::DT_FLOAT ? 4 : 2;
                 const uint64_t baseBytes = td.tileA * (2 * (td.r * 4 + td.rAlign * xBytes) + td.rAlign * 4 + 16);
-                EXPECT_LE(baseBytes + 4 * td.paramAlign * paramBytes, UB_BYTES);
+                const uint64_t expectedElements = resident ? b * td.r : td.tileA * td.r;
+                EXPECT_EQ(td.paramAlign * paramBytes, (expectedElements * paramBytes + 31) / 32 * 32);
+                EXPECT_LE(baseBytes + (resident ? 2 : 4) * td.paramAlign * paramBytes, UB_BYTES);
             }
             const auto broadcast = RunTiling(op, {113, 2, 3}, 1, 2, type.x, type.params);
             ASSERT_EQ(broadcast.status, ge::GRAPH_SUCCESS);
@@ -267,7 +291,7 @@ TEST_F(LayerNormV3Tiling, ROneWithRowParametersUsesTranspose)
         const auto result = RunTiling(op, {7, 3, 1}, 2, 1);
         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(result.key, 1000U);
-        EXPECT_EQ(result.transpose.paramMode, TRANSPOSE_PARAM_TILE_PARAMS);
+        EXPECT_EQ(result.transpose.paramMode, TRANSPOSE_PARAM_FULL_PARAMS);
     }
 }
 
