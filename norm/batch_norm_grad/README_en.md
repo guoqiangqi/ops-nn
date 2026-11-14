@@ -8,7 +8,7 @@ English | [简体中文](./README.md)
 | :--- | :---: |
 | <term>Ascend 950PR&950DT products</term> | √ |
 
-Note: This table is determined by the operator registration/delivery support for the <term>Ascend 950PR&950DT products</term>; other products are not yet covered by the support scope of this table.
+Note: This table only lists the support conclusion for the <term>Ascend 950PR&950DT products</term> in this repository; other products are not stated in this table.
 
 ## Function Description
 
