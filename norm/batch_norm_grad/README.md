@@ -6,7 +6,7 @@
 | :--- | :---: |
 | <term>Ascend 950PR&950DT系列产品</term> | √ |
 
-仓内 `op_host/config/` 下 `ascend350`、`ascend950`、`ascend960dt`、`ascend960pr` 四个目录各有 `batch_norm_grad_binary.json`。按算子 README 模板的规定，支持度以安装 CANN 包后用户视角看到的支持情况为准，不以源码开源平台为准；本机 CANN 包只能确认 `ascend950`，故上表只列该行。
+注：本表按算子在<term>Ascend 950PR&950DT系列产品</term>的注册/交付支持面判定，其余产品暂未纳入支持范围。
 
 ## 功能说明
 
