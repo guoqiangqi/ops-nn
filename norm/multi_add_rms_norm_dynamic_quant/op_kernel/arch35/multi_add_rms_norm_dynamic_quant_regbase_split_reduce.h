@@ -19,6 +19,14 @@
 
 namespace MultiAddRmsNormDynamicQuant {
 
+// 跨核合并槽: 每个值 1 个 16 fp32(64B, 恰一个 cacheline)的广播槽, 每核 4 个值
+// (Σx²hi/Σx²lo/max1/max2)。写入全走 Duplicate(标量操作数, 向量指令) —— 不做标量直写 UB,
+// 标量↔向量序由 V_S/S_V 事件对表达(renorm_global.h 同款), 不使用 PIPE_ALL。
+constexpr uint64_t PART_SLOT_ELEMS = 16;
+constexpr uint64_t PART_SLOTS_PER_CORE = 4;
+// 暂存面积数(y1Tmp / xOutTmp / y2Tmp), 与 host GetWorkspaceSize 的 WORKSPACE_COUNT 同源。
+constexpr uint64_t NSPLIT_AREA_CNT = 3;
+
 template <typename T_X, typename T_Y>
 class KernelMultiAddRmsNormDynamicQuantRegbaseSpiltReduce {
     using T_SMOOTH_SCALE = T_X;
@@ -55,6 +63,33 @@ public:
         blockIdx_ = GetBlockIdx();
         oriOverflowMode_ = GetOverflowMode<T_Y>();
 
+        // N 维跨核切分(issue#43): host TryNSplitTiling 计算分区后由 tiling 字段直传
+        // (单一事实源, 与 mPerCore/mLastCore 同模式), 本核只处理 [segStart_, segStart_+numN_) 一段
+        // (numN_ 覆写为段长; powerLoop_ 按段长本地重算 —— host 的 powerLoop 是整行的, 对尾段不成立)。
+        // oriNumN_ 保留整行长度, 供 workspace 三面积基址与跨核合并槽寻址。
+        // 不变量(host 启用前校验): 任一段长 >= powerSplit, 否则 Process 的 powerTail 无符号减法会下溢;
+        // 所有核从同一 tiling 数据得到同一决策, 否则 SyncAll 死锁。
+        nSplitNum_ = tilingData->nSplitNum;
+        nSegLen_ = tilingData->nSegLen;
+        nSegTail_ = tilingData->nSegTail;
+        oriNumN_ = numN_;
+        // 一致性防御(各核同 tiling → 同决策, 不会分叉死锁): 与 launch 块数失配、或段长
+        // 越出 [powerSplit, numN] 域(历史缺陷: 尾段无符号回绕成巨值)时, 整体回落单核。
+        if (nSplitNum_ > 1 &&
+            (nSplitNum_ != static_cast<uint64_t>(blockNum_) || nSegLen_ < powerSplit_ ||
+             nSegLen_ > numN_ || nSegTail_ < powerSplit_ || nSegTail_ > numN_)) {
+            nSplitNum_ = 1;
+        }
+        if (nSplitNum_ > 1) {
+            uint64_t myIdx = static_cast<uint64_t>(blockIdx_);
+            segStart_ = myIdx * nSegLen_;
+            numN_ = (myIdx == nSplitNum_ - 1) ? nSegTail_ : nSegLen_;
+            powerLoop_ = 1;
+            while (powerLoop_ * CONST_FACTOR_2 * powerSplit_ <= numN_) {
+                powerLoop_ *= CONST_FACTOR_2;
+            }
+        }
+
         CalBlockTail();
         InitBuffer(x1, x2, gamma, smooathScale1, smooathScale2, y1, y2, x, y, scale1, scale2, workspace);
     }
@@ -76,17 +111,21 @@ public:
                                       GM_ADDR smooathScale2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR y,
                                       GM_ADDR scale1, GM_ADDR scale2, GM_ADDR workspace)
     {
-        uint64_t gmOffset = blockIdx_ * mPerCore_ * numN_;
-        uint64_t gmLen = mCore_ * numN_;
-        uint64_t scalesGmOffset = blockIdx_ * mPerCore_;
-        uint64_t workSpaceOffset = blockIdx_ * numN_;
-        uint64_t workSpaceStart = blockNum_ * numN_;
+        // nSplit: 输入/输出按段重绑(gmOffset=segStart_, gmLen=段长); 暂存区三面积基址改为
+        // i*oriNumN_(原为 i*blockNum_*numN_, 两语义在 M 分组下同值), 各核只写自己段的槽。
+        bool nSplit = nSplitNum_ > 1;
+        uint64_t gmOffset = nSplit ? segStart_ : static_cast<uint64_t>(blockIdx_) * mPerCore_ * numN_;
+        uint64_t gmLen = nSplit ? numN_ : mCore_ * numN_;
+        uint64_t gammaOffset = nSplit ? segStart_ : 0;
+        uint64_t scalesGmOffset = nSplit ? 0 : static_cast<uint64_t>(blockIdx_) * mPerCore_;
+        uint64_t workSpaceOffset = nSplit ? segStart_ : static_cast<uint64_t>(blockIdx_) * numN_;
+        uint64_t workSpaceStart = nSplit ? oriNumN_ : static_cast<uint64_t>(blockNum_) * numN_;
         // x1 为 TensorList:逐个 tensor 取地址(参照 ascend910b kernel GetTensorAddr<T>(i, x1))
         for (uint32_t i = 0; i < x1Num_; ++i) {
             x1GmList_[i].SetGlobalBuffer(GetTensorAddr<T_X>(i, x1) + gmOffset, gmLen);
         }
         x2Gm_.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
-        gammaGm_.SetGlobalBuffer((__gm__ T_X*)gamma, numN_);
+        gammaGm_.SetGlobalBuffer((__gm__ T_X*)gamma + gammaOffset, numN_);
         y1Gm_.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
         yGm_.SetGlobalBuffer((__gm__ T_X*)y + gmOffset, gmLen); // 增:y 输出(RmsNorm 结果)
@@ -94,10 +133,10 @@ public:
         y1TmpGm_.SetGlobalBuffer((__gm__ float*)workspace + workSpaceOffset, numN_);
         xOutTmpGm_.SetGlobalBuffer((__gm__ float*)workspace + workSpaceStart + workSpaceOffset, numN_);
         if (hasSmoothScale1_) {
-            smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale1, numN_);
+            smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale1 + gammaOffset, numN_);
         }
         if (hasSmoothScale2_) {
-            smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale2, numN_);
+            smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale2 + gammaOffset, numN_);
         }
         if (hasY2Scale2_) {
             y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
@@ -145,10 +184,26 @@ public:
         pipe_->InitBuffer(level2Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
         pipe_->InitBuffer(level3Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
         pipe_->InitBuffer(tempBuf_, V_LENGTH * sizeof(float));
+        if (nSplit) {
+            // 跨核合并槽: 每核 4 个 64B 广播槽(写视图 partGm_ + 全量读视图 partGmAll_),
+            // 布局/配方与 renorm_global.h 的 A5 跨核规约一致(host N_SPLIT_PARTIAL_CORE_BYTES 同源)。
+            pipe_->InitBuffer(partOutBuf_, PART_SLOTS_PER_CORE * PART_SLOT_ELEMS * sizeof(float));
+            pipe_->InitBuffer(partInBuf_, PART_SLOTS_PER_CORE * PART_SLOT_ELEMS * sizeof(float));
+            partGmAll_.SetGlobalBuffer((__gm__ float*)workspace + NSPLIT_AREA_CNT * oriNumN_,
+                                       nSplitNum_ * PART_SLOTS_PER_CORE * PART_SLOT_ELEMS);
+            partGm_.SetGlobalBuffer((__gm__ float*)workspace + NSPLIT_AREA_CNT * oriNumN_ +
+                                        static_cast<uint64_t>(blockIdx_) * PART_SLOTS_PER_CORE *
+                                            PART_SLOT_ELEMS,
+                                    PART_SLOTS_PER_CORE * PART_SLOT_ELEMS);
+        }
     }
 
     __aicore__ inline void Process()
     {
+        if (nSplitNum_ > 1) {
+            ProcessNSplit();
+            return;
+        }
         uint64_t powerMain = powerSplit_ * powerLoop_;
         uint64_t powerTail = numN_ - powerMain;
         uint64_t powerTailLoop = powerTail / powerSplit_;
@@ -203,7 +258,289 @@ public:
         }
     }
 
+    // N-split 多核主流程(仅 numM==1): 每核处理一段, 两轮 SyncAll 栅障交换跨核规约量。
+    // 数值语义与单核版逐段对齐: Phase A/B 只改 Σx² 的求和划分(每核段内补偿累加 + 跨核
+    // 固定 k 序两段式合并), row_max 为精确 max(可结合); x 输出与 rstd 无关, 逐位不变。
+    __aicore__ inline void ProcessNSplit()
+    {
+        uint64_t powerMain = powerSplit_ * powerLoop_;
+        uint64_t powerTail = numN_ - powerMain;
+        uint64_t powerTailLoop = powerTail / powerSplit_;
+        uint64_t powerTailTail = powerTail % powerSplit_;
+        uint64_t masterLoop = powerTailTail != 0 ? 1 : 0;
+        masterLoop = powerLoop_ - powerTailLoop - masterLoop;
+
+        LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
+        LocalTensor<float> msAccLocal = msAccBuf_.Get<float>();
+
+        LocalTensor<float> scale1Local = outQueueScale1_.AllocTensor<float>();
+        LocalTensor<float> scale2Local;
+        if (hasY2Scale2_) {
+            scale2Local = outQueueScale2_.AllocTensor<float>();
+        }
+
+        // Phase A: 段内 Σx² 补偿累加 + x 输出 + fp32 x 暂存(与 legacy 同一条 SubProcessRstd)
+        Duplicate(scale1Local, 0.0f, B32_BLOCK_NUM);
+        if (hasY2Scale2_) {
+            Duplicate(scale2Local, 0.0f, B32_BLOCK_NUM);
+        }
+        Duplicate(msAccLocal, 0.0f, NUM_FOUR_DF * V_LENGTH);
+        PipeBarrier<PIPE_V>();
+        SubProcessRstd<false>(rstdLocal, 0, 0, masterLoop, powerTailLoop, powerTailTail, avgFactor_, epsilon_);
+        PipeBarrier<PIPE_V>();
+        ReduceMsAccToPair();
+        VecToScalarSync(); // V→S: 随后标量 GetValue 读向量写入
+        float msHi = msAccLocal.GetValue(0);
+        float msLo = msAccLocal.GetValue(NUM_TWO_DF * V_LENGTH);
+        WriteMsPartial(msHi, msLo);
+        SyncAll();
+
+        // Phase B: 每核读全部槽, 固定 k 序两段式合并 → rstd(各核逐位一致, 确定性保持)。
+        // rstd 由 RstdScalarFromHi 以 FinalizeRstd 尾段同款向量指令算出(相同 hi → 逐位一致),
+        // 再以 Duplicate(标量操作数)广播落 UB。
+        float msHiMerged = MergeMsToHi();
+        Duplicate(rstdLocal, msHiMerged, B32_BLOCK_NUM);
+        PipeBarrier<PIPE_V>();
+        float rstd = RstdScalarFromHi(rstdLocal, avgFactor_, epsilon_);
+        Duplicate(rstdLocal, rstd, B32_BLOCK_NUM);
+        PipeBarrier<PIPE_V>();
+
+        // Phase C: 段内 row_max + y 输出 + inp 暂存(与 legacy 同一条 SubProcessReduceMax)
+        SubProcessReduceMax(scale1Local, scale2Local, rstdLocal, 0);
+        VecToScalarSync(); // V→S
+        float segMax1 = scale1Local.GetValue(0);
+        float segMax2 = hasY2Scale2_ ? scale2Local.GetValue(0) : 0.0f;
+        WriteMaxPartial(segMax1, segMax2);
+        SyncAll();
+
+        // Phase D: 合并全局 row_max → scale 换算 → 段内量化输出; scale 全行仅 1 元素, 0 号核独写
+        float gmax1 = 0.0f;
+        float gmax2 = 0.0f;
+        MergeMax(gmax1, gmax2);
+        Duplicate(scale1Local, gmax1, B32_BLOCK_NUM);
+        if (hasY2Scale2_) {
+            Duplicate(scale2Local, gmax2, B32_BLOCK_NUM);
+        }
+        PipeBarrier<PIPE_V>();
+        // 顺序与 legacy Process 严格一致: ComputeY 要求 scaleLocal[0] 仍是 row_max
+        // (den = row_max*PRE/127), 先 Y 后 Scale —— 若先换算成 scale(row_max/127),
+        // 分母小 127 倍, y1 全行饱和(实测 62% 错位、边界元素 ±127 饱和)。
+        SubProcessY(scale1Local, scale2Local, 0);
+        PipeBarrier<PIPE_V>();
+        SubProcessScale(scale1Local, scale2Local);
+        if (blockIdx_ == 0) {
+            outQueueScale1_.EnQue<float>(scale1Local);
+            CopyOutScale(scale1Gm_, outQueueScale1_, 0, 1);
+            if (hasY2Scale2_) {
+                outQueueScale2_.EnQue<float>(scale2Local);
+                CopyOutScale(scale2Gm_, outQueueScale2_, 0, 1);
+            }
+        }
+    }
+
+    // 把 msAccBuf_ 横向规约成 (hi@acc[0], lo@acc[2V]) 一对(FinalizeRstd 前半段原样拆出,
+    // 单核路径与 N-split 路径共用, 保证两种划分下横向规约自身逐位一致)。
+    __aicore__ inline void ReduceMsAccToPair()
+    {
+        __local_mem__ float* accAddr = (__ubuf__ float*)msAccBuf_.Get<float>().GetPhyAddr();
+        // 成对规约只做到 stride=B32_BLOCK_NUM(8): 整 VL 载入要求 32B 对齐(=8 个 float),
+        // stride=4/2/1 会产生非对齐载入, 触发 aivec 报错。
+        for (uint32_t stride = V_LENGTH / NUM_TWO_DF; stride >= B32_BLOCK_NUM; stride >>= 1) {
+            uint32_t cnt = stride;
+            __VEC_SCOPE__
+            {
+                RegTensor<float> aHi, aLo, bHi, bLo, sHi, sLo, tHi, eReg;
+                MaskReg m = UpdateMask<float>(cnt);
+                DataCopy<float>(aHi, accAddr);
+                DataCopy<float>(bHi, accAddr + stride);
+                DataCopy<float>(aLo, accAddr + NUM_TWO_DF * V_LENGTH);
+                DataCopy<float>(bLo, accAddr + NUM_TWO_DF * V_LENGTH + stride);
+                DfTwoSum(tHi, eReg, aHi, bHi, m);
+                Add(eReg, eReg, aLo, m);
+                Add(eReg, eReg, bLo, m);
+                DfTwoSum(sHi, sLo, tHi, eReg, m);
+                DataCopy<float>(accAddr, sHi, m);
+                DataCopy<float>(accAddr + NUM_TWO_DF * V_LENGTH, sLo, m);
+            }
+        }
+        // 末 8 个 lane: 广播载入(允许元素粒度偏移, 不受 32B 对齐限制)逐个两段式合并
+        __VEC_SCOPE__
+        {
+            RegTensor<float> sHi, sLo, aHi, aLo, tHi, eReg, s2, e2;
+            MaskReg m1 = CreateMask<float, MaskPattern::VL1>();
+            DataCopy<float, LoadDist::DIST_BRC_B32>(sHi, accAddr);
+            DataCopy<float, LoadDist::DIST_BRC_B32>(sLo, accAddr + NUM_TWO_DF * V_LENGTH);
+            for (uint16_t k = 1; k < (uint16_t)B32_BLOCK_NUM; k++) {
+                DataCopy<float, LoadDist::DIST_BRC_B32>(aHi, accAddr + k);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(aLo, accAddr + NUM_TWO_DF * V_LENGTH + k);
+                DfTwoSum(tHi, eReg, sHi, aHi, m1);
+                Add(eReg, eReg, sLo, m1);
+                Add(eReg, eReg, aLo, m1);
+                DfTwoSum(s2, e2, tHi, eReg, m1);
+                Muls(sHi, s2, static_cast<float>(1.0), m1);
+                Muls(sLo, e2, static_cast<float>(1.0), m1);
+            }
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(accAddr, sHi, m1);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(accAddr + NUM_TWO_DF * V_LENGTH, sLo, m1);
+        }
+    }
+
 private:
+    // 标量↔向量序(renorm_global.h 同款事件对, 不使用 PIPE_ALL):
+    //   VecToScalarSync: 向量写入 → 随后标量 GetValue
+    //   ScalarToVecSync: 标量读取段结束 → 随后向量指令可安全复用该 UB
+    __aicore__ inline void VecToScalarSync()
+    {
+        event_t ev = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(ev);
+        WaitFlag<HardEvent::V_S>(ev);
+    }
+
+    __aicore__ inline void ScalarToVecSync()
+    {
+        event_t ev = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(ev);
+        WaitFlag<HardEvent::S_V>(ev);
+    }
+
+    // 标量 TwoSum(与 DfTwoSum 同式): 跨核合并槽按 k 序标量读取后逐对合并, 各核执行
+    // 相同指令序列 → 结果逐位一致(确定性)。残差非有限即置 0, 同 DfClampResidual 语义。
+    static __aicore__ inline void ScalarTwoSum(float a, float b, float& s, float& e)
+    {
+        s = a + b;
+        float bb = s - a;
+        float aa = s - bb;
+        float da = a - aa;
+        float db = b - bb;
+        e = da + db;
+        if (e != e || e > MAX_FINITE_FP32 || e < -MAX_FINITE_FP32) {
+            e = 0.0f;
+        }
+    }
+
+    // 写本核合并槽并发布(单写单读协议): ms 对(槽0/1)只在 Phase A 写一次, max 对(槽2/3)只在
+    // Phase C 写一次 —— 槽不复用, 读侧 L1 无旧行可驻留。若复用槽位, 第二轮读会命中读侧
+    // 第一轮留下的陈旧 L1 行(写侧 DCCI 只清写侧缓存, 实测致 max 读旧值 → y1 成片饱和)。
+    // 写入全走 Duplicate(标量操作数, 纯向量写), V_MTE3 事件对 + 写侧逐槽 DCCI(renorm 配方)。
+    __aicore__ inline void WriteMsPartial(float msHi, float msLo)
+    {
+        LocalTensor<float> slot = partOutBuf_.Get<float>();
+        Duplicate(slot, msHi, PART_SLOT_ELEMS);
+        Duplicate(slot[PART_SLOT_ELEMS], msLo, PART_SLOT_ELEMS);
+        PublishSlots(0, NUM_TWO_DF);
+    }
+
+    __aicore__ inline void WriteMaxPartial(float max1, float max2)
+    {
+        LocalTensor<float> slot = partOutBuf_.Get<float>();
+        Duplicate(slot, max1, PART_SLOT_ELEMS);
+        Duplicate(slot[PART_SLOT_ELEMS], hasY2Scale2_ ? max2 : (float)0.0, PART_SLOT_ELEMS);
+        PublishSlots(NUM_TWO_DF, NUM_TWO_DF);
+    }
+
+    __aicore__ inline void PublishSlots(uint64_t slotIdx, uint64_t slotCnt)
+    {
+        LocalTensor<float> slot = partOutBuf_.Get<float>();
+        PipeBarrier<PIPE_V>();
+        event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+        WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
+        DataCopy(partGm_[slotIdx * PART_SLOT_ELEMS], slot, slotCnt * PART_SLOT_ELEMS);
+        SetFlag<HardEvent::MTE3_V>(eventMTE3V);
+        WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
+        for (uint64_t v = 0; v < slotCnt; ++v) {
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                partGm_[(slotIdx + v) * PART_SLOT_ELEMS]);
+        }
+    }
+
+    // 读第 k 核指定槽对(A5 上跨核向量读可能脏 lane, 故整槽 GM→UB 后标量取值, 同 renorm)。
+    __aicore__ inline void ReadSlotPair(uint64_t k, uint64_t slotIdx, float& v0, float& v1)
+    {
+        LocalTensor<float> slot = partInBuf_.Get<float>();
+        event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::V_MTE2>(eventVMTE2);
+        WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
+        DataCopy(slot, partGmAll_[k * PART_SLOTS_PER_CORE * PART_SLOT_ELEMS + slotIdx * PART_SLOT_ELEMS],
+                 NUM_TWO_DF * PART_SLOT_ELEMS);
+        SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
+        VecToScalarSync(); // MTE2→V→S: 槽载入完成后标量取值
+        v0 = slot.GetValue(0);
+        v1 = slot.GetValue(PART_SLOT_ELEMS);
+        ScalarToVecSync();
+    }
+
+    // Σx² 跨核合并(固定 k 序两段式链, 与 FinalizeRstd 逐 slice 累加的补偿结构同型),
+    // 返回合并后的高位段(低位段无下游消费者, 同单核路径)。
+    __aicore__ inline float MergeMsToHi()
+    {
+        float accHi = 0.0f;
+        float accLo = 0.0f;
+        for (uint64_t k = 0; k < nSplitNum_; ++k) {
+            float hi, lo;
+            ReadSlotPair(k, 0, hi, lo);
+            if (k == 0) {
+                accHi = hi;
+                accLo = lo;
+                continue;
+            }
+            float s, e, s2, e2;
+            ScalarTwoSum(accHi, hi, s, e);
+            e += accLo;
+            e += lo;
+            ScalarTwoSum(s, e, s2, e2);
+            accHi = s2;
+            accLo = e2;
+        }
+        return accHi;
+    }
+
+    // rstd 尾段: 与 FinalizeRstd 尾段**同一套向量指令**(单 lane Mul/Add/Sqrt/Div, 只出高位段),
+    // srcLocal[0] 存 msHi —— 给定相同 hi 时两种路径的 rstd 逐位一致。AICore 无标量 sqrtf
+    // (__host__ 函数), 标量侧只做 TwoSum 链, 开方/取倒一律走向量单元。
+    __aicore__ inline float RstdScalarFromHi(LocalTensor<float>& srcLocal, float avgFactor, float epsilon)
+    {
+        __local_mem__ float* addr = (__ubuf__ float*)srcLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> msHi, avgReg, tHi, epsReg, oneReg, r0, tmp;
+            MaskReg m1 = CreateMask<float, MaskPattern::VL1>();
+            DataCopy<float, LoadDist::DIST_BRC_B32>(msHi, addr);
+            Duplicate(avgReg, avgFactor, m1);
+            Duplicate(epsReg, epsilon, m1);
+            Duplicate(oneReg, static_cast<float>(1.0), m1);
+            Mul(tHi, msHi, avgReg, m1);
+            Add(tHi, tHi, epsReg, m1);
+            Sqrt(tmp, tHi, m1);
+            Div(r0, oneReg, tmp, m1);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(addr, r0, m1);
+        }
+        VecToScalarSync();
+        return srcLocal.GetValue(0);
+    }
+
+    // row_max 跨核合并: max 精确可结合, 与合并次序无关。NaN 语义对齐段内向量 Max
+    // (NaN 传播): 标量 `>` 对 NaN 恒 false 会把含 NaN 段的最大值丢成 0, 使 scale 输出
+    // 与 golden(含 NaN 输入用例)不符 —— 任一段为 NaN 即全局 NaN。
+    __aicore__ inline void MergeMax(float& gmax1, float& gmax2)
+    {
+        gmax1 = 0.0f;
+        gmax2 = 0.0f;
+        for (uint64_t k = 0; k < nSplitNum_; ++k) {
+            float m1, m2;
+            ReadSlotPair(k, NUM_TWO_DF, m1, m2);
+            if (m1 > gmax1 || m1 != m1) {
+                gmax1 = m1;
+            }
+            if (hasY2Scale2_ && (m2 > gmax2 || m2 != m2)) {
+                gmax2 = m2;
+            }
+        }
+    }
+
     __aicore__ inline void CopyInGamma(uint64_t gmOffset, uint64_t blockLen)
     {
         LocalTensor<T_X> gammaLocal = inQueueGamma_.AllocTensor<T_X>();
@@ -352,47 +689,8 @@ private:
     // 残差会回灌 hi, 所以那部分是活的; 只有最终的低位段无下游消费者。
     __aicore__ inline void FinalizeRstd(LocalTensor<float>& rstdLocal, float avgFactor, float epsilon)
     {
+        ReduceMsAccToPair();
         __local_mem__ float* accAddr = (__ubuf__ float*)msAccBuf_.Get<float>().GetPhyAddr();
-        // 成对规约只做到 stride=B32_BLOCK_NUM(8): 整 VL 载入要求 32B 对齐(=8 个 float),
-        // stride=4/2/1 会产生非对齐载入, 触发 aivec 报错。
-        for (uint32_t stride = V_LENGTH / NUM_TWO_DF; stride >= B32_BLOCK_NUM; stride >>= 1) {
-            uint32_t cnt = stride;
-            __VEC_SCOPE__
-            {
-                RegTensor<float> aHi, aLo, bHi, bLo, sHi, sLo, tHi, eReg;
-                MaskReg m = UpdateMask<float>(cnt);
-                DataCopy<float>(aHi, accAddr);
-                DataCopy<float>(bHi, accAddr + stride);
-                DataCopy<float>(aLo, accAddr + NUM_TWO_DF * V_LENGTH);
-                DataCopy<float>(bLo, accAddr + NUM_TWO_DF * V_LENGTH + stride);
-                DfTwoSum(tHi, eReg, aHi, bHi, m);
-                Add(eReg, eReg, aLo, m);
-                Add(eReg, eReg, bLo, m);
-                DfTwoSum(sHi, sLo, tHi, eReg, m);
-                DataCopy<float>(accAddr, sHi, m);
-                DataCopy<float>(accAddr + NUM_TWO_DF * V_LENGTH, sLo, m);
-            }
-        }
-        // 末 8 个 lane: 广播载入(允许元素粒度偏移, 不受 32B 对齐限制)逐个两段式合并
-        __VEC_SCOPE__
-        {
-            RegTensor<float> sHi, sLo, aHi, aLo, tHi, eReg, s2, e2;
-            MaskReg m1 = CreateMask<float, MaskPattern::VL1>();
-            DataCopy<float, LoadDist::DIST_BRC_B32>(sHi, accAddr);
-            DataCopy<float, LoadDist::DIST_BRC_B32>(sLo, accAddr + NUM_TWO_DF * V_LENGTH);
-            for (uint16_t k = 1; k < (uint16_t)B32_BLOCK_NUM; k++) {
-                DataCopy<float, LoadDist::DIST_BRC_B32>(aHi, accAddr + k);
-                DataCopy<float, LoadDist::DIST_BRC_B32>(aLo, accAddr + NUM_TWO_DF * V_LENGTH + k);
-                DfTwoSum(tHi, eReg, sHi, aHi, m1);
-                Add(eReg, eReg, sLo, m1);
-                Add(eReg, eReg, aLo, m1);
-                DfTwoSum(s2, e2, tHi, eReg, m1);
-                Muls(sHi, s2, static_cast<float>(1.0), m1);
-                Muls(sLo, e2, static_cast<float>(1.0), m1);
-            }
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(accAddr, sHi, m1);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(accAddr + NUM_TWO_DF * V_LENGTH, sLo, m1);
-        }
 
         __local_mem__ float* rAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __VEC_SCOPE__
@@ -715,6 +1013,10 @@ private:
     TBuf<TPosition::VECCALC> x1AccBuf_;  // 增:multi-add Σx1 fp32 累加缓冲
     TBuf<TPosition::VECCALC> x2Fp32Buf_; // 增:x2 fp32 缓冲(与 Σx1 同以 fp32 喂 reduce)
     TBuf<TPosition::VECCALC> msAccBuf_;  // 增:Σx² 补偿累加(前 V_LENGTH lane=hi, 后 V_LENGTH=lo)
+    TBuf<TPosition::VECCALC> partOutBuf_; // 增:N-split 本核合并槽写出缓冲(64B)
+    TBuf<TPosition::VECCALC> partInBuf_;  // 增:N-split 他核合并槽读入缓冲(64B)
+    GlobalTensor<float> partGm_;          // 增:N-split 本核合并槽(写视图)
+    GlobalTensor<float> partGmAll_;       // 增:N-split 全部合并槽(读视图)
 
     // Tiling data
     uint64_t numN_{0};
@@ -739,6 +1041,12 @@ private:
     // Platform
     int64_t blockIdx_{0};
     int64_t blockNum_{0};
+    // N 维跨核切分(issue#43)
+    uint64_t nSplitNum_{1};
+    uint64_t nSegLen_{0};
+    uint64_t nSegTail_{0};
+    uint64_t oriNumN_{0}; // 整行长度(split 前的 numN, 供 workspace 面积/合并槽寻址)
+    uint64_t segStart_{0};
     // Cal params
     uint64_t mCore_;
     uint64_t nCnt_;
