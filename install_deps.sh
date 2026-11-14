@@ -155,12 +155,43 @@ detect_os() {
     fi
 }
 
+activate_macos_toolchain() {
+    if [[ "$(uname -s)" != "Darwin" ]] || ! command -v brew &> /dev/null; then
+        return 0
+    fi
+
+    local prefix curr_ver=""
+    if command -v python3 &> /dev/null; then
+        curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
+    fi
+    if [[ -z "$curr_ver" ]] || ! version_ge "$curr_ver" "3.7.0"; then
+        if prefix=$(brew --prefix python@3.10 2>/dev/null) && [[ -x "$prefix/libexec/bin/python3" ]]; then
+            export PATH="$prefix/libexec/bin:$PATH"
+            hash -r
+        fi
+    fi
+
+    if [[ -z "${CC:-}" ]]; then
+        curr_ver=""
+        if command -v gcc &> /dev/null; then
+            curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
+        fi
+        if [[ -z "$curr_ver" ]] || ! version_ge "$curr_ver" "7.3.0"; then
+            if prefix=$(brew --prefix gcc@11 2>/dev/null) && [[ -x "$prefix/bin/gcc-11" ]]; then
+                export CC="$prefix/bin/gcc-11"
+                export CXX="${CXX:-$prefix/bin/g++-11}"
+            fi
+        fi
+    fi
+}
+
 install_python() {
     # Python version >= 3.7.0
     echo -e "\n==== Checking Python ===="
     local req_ver="3.7.0"
     local curr_ver=""
 
+    activate_macos_toolchain
     if command -v python3 &> /dev/null; then
         curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
         echo "Current Python version: $curr_ver"
@@ -218,10 +249,11 @@ install_gcc() {
     echo -e "\n==== Checking GCC ===="
     local req_ver="7.3.0"
     local curr_ver=""
-    local gcc_check="gcc"
+    activate_macos_toolchain
+    local gcc_check="${CC:-gcc}"
 
-    if command -v gcc &> /dev/null; then
-        curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
+    if command -v "$gcc_check" &> /dev/null; then
+        curr_ver=$("$gcc_check" --version | awk '/^gcc/ {print $NF}')
     elif command -v g++ &> /dev/null; then
         curr_ver=$(g++ --version | awk '/^g\+\+/ {print $NF}')
     else
@@ -432,6 +464,7 @@ install_patch() {
 }
 
 check_dependencies_silent() {
+    activate_macos_toolchain
     local args=("$@")
     local check_pkgz="false"
     local check_dos2unix="false"
@@ -468,14 +501,14 @@ check_dependencies_silent() {
 
         if [[ -n "$req_ver" ]]; then
             local curr_ver=""
-            case "$cmd" in
-                python3)
-                    curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
+            case "$name" in
+                Python)
+                    curr_ver=$("$cmd" --version 2>&1 | awk '{print $2}')
                     ;;
-                gcc|g++)
-                    curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
+                GCC)
+                    curr_ver=$("$cmd" --version | awk '/^gcc/ {print $NF}')
                     ;;
-                cmake)
+                CMake)
                     curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
                     ;;
                 pigz)
@@ -490,7 +523,7 @@ check_dependencies_silent() {
     }
 
     check_deps "Python" "python3" "${req_versions["Python"]}"
-    check_deps "GCC" "gcc" "${req_versions["GCC"]}"
+    check_deps "GCC" "${CC:-gcc}" "${req_versions["GCC"]}"
     check_deps "CMake" "cmake" "${req_versions["CMake"]}"
     if [[ "$check_dos2unix" == "true" ]]; then
         check_deps "dos2unix" "dos2unix" "${req_versions["dos2unix"]}"
