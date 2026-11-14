@@ -47,6 +47,8 @@ from cannbotdsl.ops.reg import (
 )
 from cannbotdsl.ops.sync import (
     cube_sync_block_wait,
+    cube_sync_block_arrive,
+    vec_sync_block_wait,
     onchip_rewind,
     vec_sync_block_arrive,
 )
@@ -134,6 +136,15 @@ def _warped_wait_all(flags, start, count, generation, allow_newer: bool = False)
                     pass
     vec_sync_block_arrive(PIPE.MTE2, 4, mode=2)
     cube_sync_block_wait(PIPE.S, 4, mode=2)
+
+@jit
+def _warped_consumer_inputs_consumed():
+    # The AIC and both AIVs finish every old-window GM read before release.
+    # State, output and on-chip operands remain owned by the retained rings.
+    cube_sync_block_arrive(PIPE.MTE2, 3, mode=2)
+    vec_sync_block_wait(PIPE.S, 3, mode=2)
+    vec_sync_block_arrive(PIPE.MTE2, 2, mode=2)
+    cube_sync_block_wait(PIPE.S, 2, mode=2)
 
 @jit
 def _run_warped_groups(
@@ -260,7 +271,10 @@ def _run_warped_groups(
                     resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
                     seed_resources=seed_resources, retain_state=True, final_group=group_idx + 1 == groups_total,
                 )
-                _warped_pair_finish()
+                if group_idx + 1 < groups_total:
+                    _warped_consumer_inputs_consumed()
+                else:
+                    _warped_pair_finish()
                 release_index = 2 * producer_core_num + slot * consumer_core_num + consumer
                 cube_store_bypass(flags.ptr(release_index), dtypes.int32(group_idx + 1))
         else:
