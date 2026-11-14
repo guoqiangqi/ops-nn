@@ -1106,9 +1106,9 @@ class SfaKernel:
     def __init__(self, tile_cube_m, tile_vec_m, tile_n, head_groups=1, total_heads=64):
         self.tile_cube_m = tile_cube_m
         self.tile_vec_m = tile_vec_m
-        # N96 ORI: process the same 32 rows in one VF/MTE3 operation.
-        # Two NZ33 output slots retain one padding row per face; UB ends at 260448 B.
-        self._v0_rows = 32 if (tile_vec_m == 16 or tile_vec_m == 24) else 16
+        # N96 converts 16-row raw slots through two NZ17 output slots.
+        # Its gather/convert runs on the current tile without cross-tile prefetch.
+        self._v0_rows = 32 if tile_vec_m == 16 else 16
         self.tile_n = tile_n
         self.tile_d = D
         self.head_groups = head_groups
@@ -1333,12 +1333,13 @@ class SfaKernel:
         # The existing scalar PA path accepts runtime page sizes and does not
         # allocate an on-chip buffer proportional to the block-table capacity.
         ch_rows = _TILE_ROWS
-        # N96: two previous-tile halves plus the next lower half can be live.
-        # Other head counts retain the original two-slot allocation and schedule.
+        self._raw_rows = 16 if tile_vec_m == 24 else 32
+        # N96 uses three 16-row raw slots; N64/N128 use two 32-row slots.
+        # The tile_vec_m=16 specialization retains its original prefetch schedule.
         self.raw_kv_ring = RingBuffer(
             MemLoc.UB,
             _q_storage_dtype(),
-            make_layout((2 * ch_rows, _COMBINE_DIM)),
+            make_layout((self._raw_rows, _COMBINE_DIM)),
             depth=3 if tile_vec_m == 16 or tile_vec_m == 24 else 2,
         )
         # DMA and VF share one typed 576-column RingBuffer.
@@ -1347,7 +1348,7 @@ class SfaKernel:
             MemLoc.UB,
             _q_storage_dtype(),
             make_layout((D_QK // 16, self._v0_rows + 1, 16)),
-            depth=1,
+            depth=2 if tile_vec_m == 24 else 1,
         )
 
     # m_seq is core-local; m_idx is global. Tick increases across queries.
@@ -1510,11 +1511,11 @@ class SfaKernel:
 
     @jit
     def gather_batch(self, raw_half, half, kv_pool, blk_table, blk_size,
-                     s2_start: int, n_real, idx_tab=None, idx_row=None, batch=None):
-        raw_bytes = reinterpret(raw_half, dtype=dtypes.uint8, layout=make_layout((32, 1152)))
+                     s2_start: int, n_real, idx_tab=None, idx_row=None, batch=None, chunk_start=0):
+        raw_bytes = reinterpret(raw_half, dtype=dtypes.uint8, layout=make_layout((self._raw_rows, 1152)))
         key_bytes = kv_pool.view((kv_pool.shape[0]-1)*kv_pool.stride[0] + blk_size*1024)
         rope_bytes = self._kr.view((self._kr.shape[0]-1)*self._kr.stride[0] + blk_size*128)
-        for chunk in range_constexpr(2):
+        for chunk in range(self._raw_rows // 4):
             key_addrs = []
             rope_addrs = []
             pair_key_lo = []
@@ -1522,8 +1523,8 @@ class SfaKernel:
             pair_rope_lo = []
             pair_rope_hi = []
             all_pairs_ok = dtypes.int32(1)
-            for pair in range_constexpr(8):
-                token_row = half * 64 + self.subblock_idx * 32 + chunk * 16 + pair * 2
+            for pair in range_constexpr(2):
+                token_row = half * 64 + self.subblock_idx * 32 + chunk * 4 + chunk_start * 16 + pair * 2
                 c0 = s2_start + min(token_row, n_real - 1)
                 c1 = s2_start + min(token_row + 1, n_real - 1)
                 a0, a1 = dtypes.int64(0), dtypes.int64(0)
@@ -1553,8 +1554,8 @@ class SfaKernel:
                 all_pairs_ok = all_pairs_ok if kgap >= 0 and kgap <= _DMA_SOURCE_STRIDE_MAX_BYTES and rgap >= 0 and rgap <= _DMA_SOURCE_STRIDE_MAX_BYTES else dtypes.int32(0)
             all_pairs_ok = dtypes.int32(0) if self._batch_consistency != 0 else all_pairs_ok
             if all_pairs_ok != 0:
-                for pair in range_constexpr(8):
-                    row = chunk * 16 + pair * 2
+                for pair in range_constexpr(2):
+                    row = chunk * 4 + pair * 2
                     ka,kb = pair_key_lo[pair],pair_key_hi[pair]
                     ra,rb = pair_rope_lo[pair],pair_rope_hi[pair]
                     mem_copy(raw_bytes[row:row+2, 0:1024],
@@ -1564,17 +1565,17 @@ class SfaKernel:
                              (rope_bytes[ra:ra+128,].view(1,128), rope_bytes[rb:rb+128,].view(1,128)),
                              copy_options(l2_cache_ctl=self._ori_l2_hint))
             else:
-                for lane in range_constexpr(16):
-                    row = chunk * 16 + lane
+                for lane in range_constexpr(4):
+                    row = chunk * 4 + lane
                     ka,ra = key_addrs[lane],rope_addrs[lane]
                     mem_copy(raw_bytes[row:row+1,0:1024], key_bytes[ka:ka+1024,].view(1,1024), copy_options(l2_cache_ctl=self._ori_l2_hint))
                     mem_copy(raw_bytes[row:row+1,1024:1152], rope_bytes[ra:ra+128,].view(1,128), copy_options(l2_cache_ctl=self._ori_l2_hint))
 
     @jit
-    def copy_kv_nz_batch(self, raw_half, half, kv_lower_rows_l1, kv_upper_rows_l1):
-        # Consume all 32 gathered rows; N96 publishes one NZ33 tile per AIV.
+    def copy_kv_nz_batch(self, raw_half, half, kv_lower_rows_l1, kv_upper_rows_l1, chunk_start=0):
+        # Consume the raw slot; chunk_start positions a 16-row N96 subtile in L1.
         subtile_rows = self._v0_rows
-        for chunk in range_constexpr(2 * _TILE_ROWS // self._v0_rows):
+        for chunk in range_constexpr(self._raw_rows // self._v0_rows):
             v0_out = self._v0_out.next_write()
             rslot_bytes = tile_slice(
                 raw_half, (self._v0_rows, _COMBINE_DIM), (chunk, 0)
@@ -1589,7 +1590,7 @@ class SfaKernel:
                     stride=((self._v0_rows + 1) * _NZ_ROW, 1),
                 ),
             )
-            lt = self.subblock_idx * (2 * _TILE_ROWS // self._v0_rows) + chunk
+            lt = self.subblock_idx * (2 * _TILE_ROWS // self._v0_rows) + chunk + chunk_start
             if half == 0:
                 l1_nd = reinterpret(
                     kv_lower_rows_l1,
@@ -1782,6 +1783,20 @@ class SfaKernel:
         # 每半块消费一次原始KV槽，保持原有流水顺序。
         raw_half = self.raw_kv_ring.next_read()
         self.copy_kv_nz_batch(raw_half, half, kv_lower_rows_l1, kv_upper_rows_l1)
+
+    @jit
+    def gather_stage16(self, m_seq, n, half, actual_n, lower, upper):
+        m_idx = self._m_idx(m_seq)
+        batch = None
+        if const_expr(_addr_vec_mode() == "off"):
+            batch = self._batch_of(m_idx)
+        for chunk in range(2):
+            raw = self.raw_kv_ring.next_write()
+            self.gather_batch(raw, half, self._pa_phys, self._pa_bt, self._pa_bs_rt,
+                              n*self.tile_n, actual_n, idx_tab=self._ori_idx,
+                              idx_row=m_idx, batch=batch, chunk_start=chunk)
+            ready = self.raw_kv_ring.next_read()
+            self.copy_kv_nz_batch(ready, half, lower, upper, chunk_start=chunk)
 
     @jit
     def stage_softmax(
@@ -2028,8 +2043,8 @@ class SfaKernel:
     def run_vector_pipeline_step(
         self, delay, tick, draining, kv_lower_rows_l1, kv_upper_rows_l1
     ):
-        # N96 gathers t while consuming t-1; math taps remain 1/3/4.
-        # The lower read frees one of three raw slots before the upper prefetch.
+        # N96 gathers and converts current-stage 16-row chunks.
+        # Only tile_vec_m=16 retains next-tile raw prefetch; math taps stay 1/3/4.
         prefetch = delay.tap(0)
         score = self.qk_ub.next_read()
         results = self.next_result(False)
@@ -2037,10 +2052,13 @@ class SfaKernel:
         softmax = delay.tap(3)
         update = delay.tap(4)
         if tick >= 1 and kv_stage.n >= 0:
-            if const_expr(self.tile_vec_m != 16 and self.tile_vec_m != 24):
-                self.gather_kv(kv_stage.m, kv_stage.n, 0, kv_stage.valid)
-            self.stage_kv_nz(0, kv_lower_rows_l1, kv_upper_rows_l1)
-        if const_expr(self.tile_vec_m == 16 or self.tile_vec_m == 24):
+            if const_expr(self.tile_vec_m == 24):
+                self.gather_stage16(kv_stage.m, kv_stage.n, 0, kv_stage.valid, kv_lower_rows_l1, kv_upper_rows_l1)
+            else:
+                if const_expr(self.tile_vec_m != 16):
+                    self.gather_kv(kv_stage.m, kv_stage.n, 0, kv_stage.valid)
+                self.stage_kv_nz(0, kv_lower_rows_l1, kv_upper_rows_l1)
+        if const_expr(self.tile_vec_m == 16):
             if not draining and prefetch.n >= 0:
                 self.gather_kv(prefetch.m, prefetch.n, 0, prefetch.valid)
         if tick >= 3 and softmax.n >= 0:
@@ -2054,13 +2072,16 @@ class SfaKernel:
                 p_l1_write,
                 softmax.valid,
             )
-        if const_expr(self.tile_vec_m == 16 or self.tile_vec_m == 24):
+        if const_expr(self.tile_vec_m == 16):
             if not draining and prefetch.n >= 0:
                 self.gather_kv(prefetch.m, prefetch.n, 1, prefetch.valid)
         if tick >= 1 and kv_stage.n >= 0:
-            if const_expr(self.tile_vec_m != 16 and self.tile_vec_m != 24):
-                self.gather_kv(kv_stage.m, kv_stage.n, 1, kv_stage.valid)
-            self.stage_kv_nz(1, kv_lower_rows_l1, kv_upper_rows_l1)
+            if const_expr(self.tile_vec_m == 24):
+                self.gather_stage16(kv_stage.m, kv_stage.n, 1, kv_stage.valid, kv_lower_rows_l1, kv_upper_rows_l1)
+            else:
+                if const_expr(self.tile_vec_m != 16):
+                    self.gather_kv(kv_stage.m, kv_stage.n, 1, kv_stage.valid)
+                self.stage_kv_nz(1, kv_lower_rows_l1, kv_upper_rows_l1)
             kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(True)
         if tick >= 4 and update.n >= 0:
             self.vector.bind_result(results)
@@ -2379,8 +2400,8 @@ def sparse_flash_attention(query,key,value,sparse_indices,scale_value,*,
     if query.dtype not in (torch.bfloat16,torch.float16) or query.shape[-1]!=512:
         raise ValueError('query requires BF16/FP16 and 512 NoPE dimensions')
     heads=query.shape[-2]
-    if heads not in (64,128):
-        raise ValueError('experimental first acceptance stage enables N64/N128 only')
+    if heads not in (64,96,128):
+        raise ValueError('experimental first acceptance stage enables N64/N96/N128 only')
     device=query.device
     if query_rope is None or query_rope.shape!=query.shape[:-1]+(64,) or query_rope.dtype!=query.dtype:
         raise ValueError('query_rope must match Q with 64 features')

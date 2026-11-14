@@ -204,7 +204,7 @@ if __name__=='__main__':
 
 import pytest
 
-@pytest.mark.parametrize("heads", [64, 128])
+@pytest.mark.parametrize("heads", [64, 96, 128])
 def test_sfa_asc_smoke(heads):
     torch.set_num_threads(2)
     torch.npu.set_device(0)
