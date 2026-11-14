@@ -27,4 +27,5 @@
 #include "gru_grad_band_arch35.h"
 #include "gru_grad_transpose_arch35.h"
 
+
 #endif // _GRU_GRAD_ARCH35_KERNEL_H_
