@@ -414,3 +414,24 @@ TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_x_and_indices_both_empty_o
     EXPECT_EQ(result.xRank, 1);
     EXPECT_EQ(result.xStrides[0], 1);
 }
+
+// indices 前缀维为负（未知维到达 tiling）时 numSlices 为负、scatter 条目被静默丢弃，须拒绝
+TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_indices_prefix_dim_negative_fail)
+{
+    auto result = DoTensorScatterSubTilingCase({4, 5}, {-1, 2}, {1}, ge::DT_FLOAT, ge::DT_INT32);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+// x 任一维度为负（未知维到达 tiling）时须拒绝，与 shape 乘积负值拒绝互为独立守卫
+TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_x_negative_dim_fail)
+{
+    auto result = DoTensorScatterSubTilingCase({-1, 5}, {2, 1}, {2, 5}, ge::DT_FLOAT, ge::DT_INT32);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+// x 偶数负维乘积非负（totalXElements>0）时不再绕过拒绝静默放行，须在维度级拒绝
+TEST_F(TestTensorScatterSubTiling, tensor_scatter_sub_x_even_negative_dims_positive_product_fail)
+{
+    auto result = DoTensorScatterSubTilingCase({-1, -1, 4}, {1, 3}, {1}, ge::DT_FLOAT, ge::DT_INT32);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}

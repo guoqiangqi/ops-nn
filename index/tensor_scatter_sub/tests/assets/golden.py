@@ -329,6 +329,8 @@ class TensorScatterSubTestSpec:
     # 原口径不变。E2E 双 Spec 无深累减用例，tolerance 保持原动态上限。
     tolerance = {
         "float16": {"rtol": 0.001, "atol": 1e-8},
+        # max_abs_error_limit: 512 explicitly replaces TTK's dynamic absolute cap
+        # max(floor, 32*ULP); per-element rtol/atol criteria and matched_ratio are unchanged.
         "float32": {"rtol": 0.0001, "atol": 1e-8, "max_abs_error_limit": 512},
         "int32": {"standard": "binary_equal"},
         "int8": {"standard": "binary_equal"},

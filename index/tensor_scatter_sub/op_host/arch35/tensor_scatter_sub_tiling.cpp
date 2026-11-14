@@ -137,6 +137,22 @@ static ge::graphStatus ValidateShape(gert::TilingContext* context)
                     "indices last dim must be a known dim (non-negative) when tiling is invoked"),
                 return ge::GRAPH_FAILED);
 
+    for (int64_t i = 0; i < indicesRank - 1; i++) {
+        OP_CHECK_IF(indicesShape.GetDim(i) < 0,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "indices", (std::to_string(indicesShape.GetDim(i))).c_str(),
+                        "indices dim must be a known dim (non-negative) when tiling is invoked"),
+                    return ge::GRAPH_FAILED);
+    }
+
+    for (int64_t i = 0; i < xRank; i++) {
+        OP_CHECK_IF(xShape.GetDim(i) < 0,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "x", (std::to_string(xShape.GetDim(i))).c_str(),
+                        "x dim must be a known dim (non-negative) when tiling is invoked"),
+                    return ge::GRAPH_FAILED);
+    }
+
     // SE "参数约束"小节跨参数约束: updates.shape == indices.shape[:-1] + x.shape[indices.shape[-1]:]
     int64_t expectedRank = (indicesRank - 1) + (xRank - indicesLastDim);
 
@@ -254,6 +270,15 @@ static ge::graphStatus ComputeScatterShapes(gert::TilingContext* context, const 
                 return ge::GRAPH_FAILED);
         }
     }
+    OP_CHECK_IF(numSlices < 0 || sliceSize < 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "indices", Ops::Base::ToString(indicesShape).c_str(),
+                    ("numSlices (product of indices.shape[:-1]) and sliceSize (product of "
+                     "x.shape[indices.shape[-1]:]) must be non-negative when tiling is invoked, got numSlices " +
+                     std::to_string(numSlices) + ", sliceSize " + std::to_string(sliceSize) +
+                     ", x.shape = " + Ops::Base::ToString(xShape))
+                        .c_str()),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
