@@ -34,6 +34,11 @@ using namespace AscendC;
 template <typename IDX_T>
 static constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? 1024 : 512;
 
+// rf-02: flat-path workload-size gate. Same value and semantics as the tiling
+// host constant SINGLE_CORE_MIN_ELEMENTS (M <= 1024 -> needCoreNum == 1 single
+// block), matching the flat VF's 1024-thread single-block launch.
+static constexpr int64_t kFlatPathMaxElements = 1024;
+
 struct ErfcCompute {
     __simt_callee__ static inline float Calc(float val) { return erfcf(val); }
 
@@ -74,12 +79,84 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachE
     }
 }
 
-template <typename T>
-__aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const ForeachErfcTilingData* tilingData)
+// rf-03/rf-04: flat single-VF kernel. One asc_vf_call covers the whole flattened
+// domain [0, totalElements) regardless of tensorCount. The per-element tensor
+// lookup is a bounded binary search over the non-decreasing prefix sums
+// cumOffsets[0..tensorCount-1] (first t with cumOffsets[t] > flatIdx), using
+// only scalar state (lo/hi/mid/tensorId/prevCumSum) and at most
+// ceil(log2(tensorCount)) <= 8 dependent GM reads for tensorCount <= 256.
+template <typename T, typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachErfcSimtKernelFlat(
+    IDX_T totalElements,
+    int32_t tensorCount,
+    __gm__ const int64_t* cumOffsets,
+    GM_ADDR xList,
+    GM_ADDR yList)
 {
+    for (IDX_T flatIdx = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x);
+         flatIdx < totalElements;
+         flatIdx += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
+        int32_t lo = 0;
+        int32_t hi = tensorCount - 1;
+        while (lo < hi) {
+            int32_t mid = lo + ((hi - lo) >> 1);
+            if (cumOffsets[mid] > static_cast<int64_t>(flatIdx)) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        int32_t tensorId = lo;
+        IDX_T prevCumSum = (tensorId > 0) ? static_cast<IDX_T>(cumOffsets[tensorId - 1]) : static_cast<IDX_T>(0);
+        IDX_T localIdx = flatIdx - prevCumSum;
+
+        __gm__ T* inputPtr = SimtGetTensorAddr<T>(xList, tensorId);
+        __gm__ T* outputPtr = SimtGetTensorAddr<T>(yList, tensorId);
+
+        T val = inputPtr[localIdx];
+        outputPtr[localIdx] = ErfcCompute::Calc(val);
+    }
+}
+
+template <typename T>
+__aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
+    __gm__ const ForeachErfcTilingData* tilingGM =
+        reinterpret_cast<__gm__ const ForeachErfcTilingData*>(tiling);
+
+    int64_t totalElements = tilingGM->totalElements;
+    int32_t tensorCount = tilingGM->tensorCount;
+    __gm__ const int64_t* cumOffsets = tilingGM->cumulativeOffsets;
+
+    // rf-01: empty-domain early return (9.1.0 semantics) before any asc_vf_call.
+    if (totalElements == 0) {
+        return;
+    }
+
+    // rf-02/rf-03: workload-size-gated flat single VF (totalElements <= 1024).
+    if (totalElements <= kFlatPathMaxElements) {
+        if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
+            using IDX_T = int32_t;
+            asc_vf_call<OpForeachErfcSimtKernelFlat<T, IDX_T>>(
+                dim3(THREAD_NUM_VF<IDX_T>),
+                static_cast<IDX_T>(totalElements), tensorCount,
+                cumOffsets, x, y);
+        } else {
+            using IDX_T = int64_t;
+            asc_vf_call<OpForeachErfcSimtKernelFlat<T, IDX_T>>(
+                dim3(THREAD_NUM_VF<IDX_T>),
+                totalElements, tensorCount,
+                cumOffsets, x, y);
+        }
+        return;
+    }
+
+    // rf-05: totalElements > 1024 -> original per-tensor VF path, loop body
+    // preserved verbatim (only the tiling pointer source is the GM direct read,
+    // 9.1.0 form).
     int64_t previousOffset = 0;
-    for (int32_t tensorId = 0; tensorId < tilingData->tensorCount; tensorId++) {
-        int64_t currentOffset = tilingData->cumulativeOffsets[tensorId];
+    for (int32_t tensorId = 0; tensorId < tilingGM->tensorCount; tensorId++) {
+        int64_t currentOffset = tilingGM->cumulativeOffsets[tensorId];
         int64_t elementCount = currentOffset - previousOffset;
         previousOffset = currentOffset;
         if (elementCount <= 0) {
