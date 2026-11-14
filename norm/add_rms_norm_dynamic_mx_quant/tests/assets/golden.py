@@ -781,9 +781,6 @@ def _torch_device_reference(
             raise ValueError(f"Unsupported round_mode: {round_mode}")
         chosen = torch.where(use_upper, upper, lower)
     encoded = codes[chosen] | (torch.signbit(scaled).to(torch.int64) << sign_bit)
-    if dst_type in (35, 36):
-        nan_code = int(np.array(float("nan"), dtype=element_type).view(np.uint8))
-        encoded = torch.where(invalid.unsqueeze(-1), nan_code, encoded)
     quantized = host(encoded.to(torch.uint8)).view(element_type)
     quantized = quantized.reshape(rows, block_count * 32)[:, :columns].reshape(
         tuple(x1.shape)
