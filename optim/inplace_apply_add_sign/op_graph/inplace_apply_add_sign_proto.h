@@ -35,14 +35,20 @@ namespace ge {
  * @li var: An ND tensor of shape [d_0, d_1, ..., d_n]. Model weights to be updated.
  *     Must be one of the following types: bfloat16, float16, float32.
  * @li m: An ND tensor. Same type and shape as var. First moment buffer.
- * @li lr: An ND tensor of shape [1]. Same type as var. Learning rate scalar.
- * @li alpha: An ND tensor of shape [1]. Same type as var. Step size increment base.
- * @li sign_decay: An ND tensor of shape [1]. Same type as var. Sign consistency decay factor.
- * @li beta: An ND tensor of shape [1]. Same type as var. Momentum decay factor.
+ * @li lr: An ND tensor with a single element (total element count 1, e.g. rank-0 or (1,)). Same type as var. Learning
+ * rate scalar.
+ * @li alpha: An ND tensor with a single element (total element count 1, e.g. rank-0 or (1,)). Same type as var. Step
+ * size increment base.
+ * @li sign_decay: An ND tensor with a single element (total element count 1, e.g. rank-0 or (1,)). Same type as var.
+ * Sign consistency decay factor.
+ * @li beta: An ND tensor with a single element (total element count 1, e.g. rank-0 or (1,)). Same type as var. Momentum
+ * decay factor.
  * @li grad: An ND tensor. Same type and shape as var. Gradient of the loss with respect to var.
  *
  * @par Attributes:
- * @li use_locking: An optional bool. If true, locks var and m during update. Defaults to false.
+ * @li use_locking: An optional bool. Defaults to false.
+ *     Compatibility attribute aligned with TensorFlow ResourceApplyAddSign;
+ *     true/false behave identically in this implementation.
  *
  * @par Outputs:
  * @li var: An ND tensor. Same type and shape as input var. Updated model weights (in-place write-back).

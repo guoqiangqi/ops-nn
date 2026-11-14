@@ -75,7 +75,8 @@ struct ExpectedTiling {
     uint32_t ctxBlockDim;
 };
 
-static int64_t UtCeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
+// 与被测实现 CeilDiv 同构: y==0 返回 x(math_util.h signed 版语义),防 b==0 除零
+static int64_t UtCeilDiv(int64_t a, int64_t b) { return (b == 0) ? a : (a + b - 1) / b; }
 
 static int64_t UtCeilAlign(int64_t a, int64_t b) { return UtCeilDiv(a, b) * b; }
 
@@ -113,13 +114,9 @@ static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<in
     if (calcCoreNum == 0) {
         calcCoreNum = 1;
     }
+    // CalcBlockTiling(与被测实现同构: blockFormer 不封顶, blockNum 恒 <= calcCoreNum;
+    // blockFormer > ubFormer 由 kernel ubLoop 承接)
     exp.blockFormer = static_cast<uint32_t>(UtCeilAlign(UtCeilDiv(totalElements, calcCoreNum), UT_ELEM_ALIGN_FACTOR));
-    if (exp.blockFormer > exp.ubFormer) {
-        exp.blockFormer = (exp.ubFormer / UT_ELEM_ALIGN_FACTOR) * UT_ELEM_ALIGN_FACTOR;
-        if (exp.blockFormer == 0) {
-            exp.blockFormer = UT_ELEM_ALIGN_FACTOR;
-        }
-    }
     exp.blockNum = static_cast<uint32_t>(UtCeilDiv(totalElements, exp.blockFormer));
     exp.blockDim = exp.blockNum;
 
@@ -342,6 +339,13 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_rank_exceeded)
 {
     DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1},
                   {1, 1, 1, 1, 1, 1, 1, 1, 1});
+}
+
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_total_elements_exceeds_max)
+{
+    // MAX_TOTAL_ELEMENTS = UINT32_MAX - ELEM_ALIGN_FACTOR(512)：元素数超过 tiling
+    // 计数字段上限的 var 必须被拒绝（shape 元数据即可触发，无需真实内存）。
+    DoTestGeneral(ge::DT_FLOAT, ge::GRAPH_FAILED, {4294967296}, {4294967296}, {4294967296});
 }
 
 // ======================== FP32 normal cases ========================

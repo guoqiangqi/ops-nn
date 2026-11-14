@@ -27,7 +27,9 @@ $$
 var_{out} = var - lr \times (alpha + sign\_decay \times sign(grad) \times sign(m_{out})) \times grad
 $$
 
-Here `sign(x)` follows the numpy.sign semantics: +1 when x>0, -1 when x<0, 0 when x==0, and 0 for NaN. var and m are written back in place. lr, alpha, sign_decay, and beta are rank=0 scalar inputs and participate in the computation according to the numpy broadcasting rules.
+Here `sign(x)` returns +1 when x>0, -1 when x<0, 0 when x==0, and 0 for NaN. var and m are written back in place. lr, alpha, sign_decay, and beta are single-element scalar tensors (total element count 1) and participate in the computation according to the numpy broadcasting rules.
+
+FP16/BF16 inputs are promoted to FP32 for internal computation and rounded back to the original type with IEEE 754 round-to-nearest-even (CAST_RINT) before write-back.
 
 ## Parameters
 
@@ -66,28 +68,28 @@ Here `sign(x)` follows the numpy.sign semantics: +1 when x>0, -1 when x<0, 0 whe
 <tr>
 <td>lr</td>
 <td>Input</td>
-<td>Learning rate, corresponding to lr in the formula. A rank=0 scalar.</td>
+<td>Learning rate, corresponding to lr in the formula. A single-element scalar tensor (total element count 1).</td>
 <td>BFLOAT16, FLOAT16, FLOAT</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>alpha</td>
 <td>Input</td>
-<td>Baseline increment of the step size, corresponding to alpha in the formula. A rank=0 scalar.</td>
+<td>Baseline increment of the step size, corresponding to alpha in the formula. A single-element scalar tensor (total element count 1).</td>
 <td>BFLOAT16, FLOAT16, FLOAT</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>sign_decay</td>
 <td>Input</td>
-<td>Decay weight of sign consistency, corresponding to sign_decay in the formula. A rank=0 scalar.</td>
+<td>Decay weight of sign consistency, corresponding to sign_decay in the formula. A single-element scalar tensor (total element count 1).</td>
 <td>BFLOAT16, FLOAT16, FLOAT</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>beta</td>
 <td>Input</td>
-<td>Momentum decay coefficient, corresponding to beta in the formula. A rank=0 scalar.</td>
+<td>Momentum decay coefficient, corresponding to beta in the formula. A single-element scalar tensor (total element count 1).</td>
 <td>BFLOAT16, FLOAT16, FLOAT</td>
 <td>ND</td>
 </tr>
@@ -95,6 +97,20 @@ Here `sign(x)` follows the numpy.sign semantics: +1 when x>0, -1 when x<0, 0 whe
 <td>grad</td>
 <td>Input</td>
 <td>Gradient of the current step, corresponding to grad in the formula.</td>
+<td>BFLOAT16, FLOAT16, FLOAT</td>
+<td>ND</td>
+</tr>
+<tr>
+<td>var</td>
+<td>Output</td>
+<td>Updated trainable variable, corresponding to var_out in the formula. Same shape and dtype as the input var. Written back in place.</td>
+<td>BFLOAT16, FLOAT16, FLOAT</td>
+<td>ND</td>
+</tr>
+<tr>
+<td>m</td>
+<td>Output</td>
+<td>Updated first momentum buffer, corresponding to m_out in the formula. Same shape and dtype as the input m. Written back in place.</td>
 <td>BFLOAT16, FLOAT16, FLOAT</td>
 <td>ND</td>
 </tr>
@@ -110,10 +126,13 @@ Here `sign(x)` follows the numpy.sign semantics: +1 when x>0, -1 when x<0, 0 whe
 
 ## Constraints
 
-- In Ascend single-operator execution mode, the use_locking attribute behaves in the same way for true and false. It is used only to align the API with TensorFlow.
-- The three tensor inputs var, m, and grad must have the same shape and data type.
-- lr, alpha, sign_decay, and beta must be scalars: both rank=0 scalars and scalar tensors with shape (1,) are accepted.
+- The use_locking attribute is used only to align the API with TensorFlow.
+- The three tensor inputs var, m, and grad must have the same shape and data type. The data type of the four scalar inputs lr, alpha, sign_decay, and beta must be the same as that of var.
+- lr, alpha, sign_decay, and beta must be single-element scalar tensors (total element count 1): rank-0 scalars and any forms with a total element count of 1 (such as (1,) and (1,1)) are accepted; other forms are rejected.
 - The dimension range of tensor inputs is 0D to 8D.
+- The total element count of var, m, and grad must not exceed 4294966783 (UINT32_MAX-512). Inputs exceeding this value are rejected.
+- Empty tensor inputs with a total element count of 0 are supported: the operator returns success directly.
+- The shape and rank constraints for dynamic shape and dynamic rank inputs are verified against the actual inputs at runtime.
 
 ## Invocation Description
 

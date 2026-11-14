@@ -121,18 +121,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     constexpr int64_t TOTAL_INPUTS = 7;
     const char* inputNames[] = {"var", "m", "lr", "alpha", "sign_decay", "beta", "grad"};
-    for (int64_t i = 0; i < TOTAL_INPUTS; ++i) {
+    // format(nd) 注册面校验由框架构图/编译期按 def.cpp 注册面承担(tiling 层不重复校验)。
+    for (int64_t i = 1; i < TOTAL_INPUTS; ++i) {
         auto desc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
-        ge::Format storageFormat = desc->GetFormat().GetStorageFormat();
-        ge::Format originFormat = desc->GetOriginFormat();
-        OP_CHECK_IF(storageFormat != ge::FORMAT_ND || originFormat != ge::FORMAT_ND,
-                    OP_LOGE(context, "InplaceApplyAddSign: input %s format %d/%d not supported, only ND", inputNames[i],
-                            static_cast<int>(storageFormat), static_cast<int>(originFormat)),
-                    return ge::GRAPH_FAILED);
-        if (i == 0) {
-            continue;
-        }
         auto dt = desc->GetDataType();
         OP_CHECK_IF(dt != *dataType,
                     OP_LOGE(context, "InplaceApplyAddSign: input %s dtype %d mismatch with var dtype %d", inputNames[i],
@@ -202,6 +194,8 @@ static void CalcUbTiling(InplaceApplyAddSignTilingData* tiling, uint64_t ubSize,
 static void CalcBlockTiling(InplaceApplyAddSignTilingData* tiling, int64_t totalElements, uint32_t minDtypeBits,
                             int64_t coreNum)
 {
+    // totalElements 已由调用方以 MAX_TOTAL_ELEMENTS 封顶: (totalElements * minDtypeBits) 无 int64 溢出,
+    // CeilAlign(total, 512) 结果可无损落入 uint32 blockFormer/ELEM_ALIGN 字段(无窄化截断窗口)。
     uint32_t calcCoreNum = static_cast<uint32_t>((totalElements * minDtypeBits + MIN_TILING_BITS - 1) /
                                                  MIN_TILING_BITS);
     calcCoreNum = std::min(calcCoreNum, static_cast<uint32_t>(coreNum));
@@ -209,17 +203,12 @@ static void CalcBlockTiling(InplaceApplyAddSignTilingData* tiling, int64_t total
         calcCoreNum = 1;
     }
 
-    tiling->blockFormer = CeilAlign(
-        static_cast<int64_t>(CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(calcCoreNum))),
-        static_cast<int64_t>(ELEM_ALIGN_FACTOR));
-    if (tiling->blockFormer > tiling->ubFormer) {
-        tiling->blockFormer = (tiling->ubFormer / ELEM_ALIGN_FACTOR) * ELEM_ALIGN_FACTOR;
-        if (tiling->blockFormer == 0) {
-            tiling->blockFormer = ELEM_ALIGN_FACTOR;
-        }
-    }
-    tiling->blockNum = static_cast<uint32_t>(
-        CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFormer)));
+    // blockFormer 不做 ubFormer 封顶: blockNum 恒 <= calcCoreNum <= coreNum(SetBlockDim 不超核数);
+    // blockFormer > ubFormer 时 block 内多轮 UB tile 由 kernel 的 ubLoopOfFormerBlock/ubTailOfFormerBlock
+    // 承接(与 apply_ftrl_v2 同构: kernel 多轮 UB loop, blockFormer 不封顶)。
+    tiling->blockFormer = static_cast<uint32_t>(
+        CeilAlign(CeilDiv(totalElements, static_cast<int64_t>(calcCoreNum)), static_cast<int64_t>(ELEM_ALIGN_FACTOR)));
+    tiling->blockNum = static_cast<uint32_t>(CeilDiv(totalElements, static_cast<int64_t>(tiling->blockFormer)));
     tiling->blockDim = tiling->blockNum;
 }
 
@@ -268,14 +257,18 @@ static ge::graphStatus InplaceApplyAddSignTilingFunc(gert::TilingContext* contex
         return ge::GRAPH_SUCCESS;
     }
 
+    // totalElements 封顶(先于 CalcBlockTiling): 上限 = UINT32_MAX - ELEM_ALIGN_FACTOR,
+    // CeilAlign(total, 512) 上界扣除对齐量,保证结果无损落入 uint32 tiling 计数字段。
+    constexpr int64_t MAX_TOTAL_ELEMENTS = static_cast<int64_t>(UINT32_MAX) - static_cast<int64_t>(ELEM_ALIGN_FACTOR);
+    OP_CHECK_IF(totalElements > MAX_TOTAL_ELEMENTS,
+                OP_LOGE(context, "InplaceApplyAddSign: totalElements(%ld) exceeds max supported %ld, not supported",
+                        totalElements, MAX_TOTAL_ELEMENTS),
+                return ge::GRAPH_FAILED);
+
     CalcUbTiling(tiling, ubSize, minDtypeBits, dataType);
     CalcBlockTiling(tiling, totalElements, minDtypeBits, coreNum);
     CalcUbLoopInfo(tiling, totalElements);
 
-    OP_CHECK_IF(totalElements > static_cast<int64_t>(UINT32_MAX),
-                OP_LOGE(context, "InplaceApplyAddSign: totalElements(%ld) exceeds UINT32_MAX(%u), not supported",
-                        totalElements, UINT32_MAX),
-                return ge::GRAPH_FAILED);
     tiling->totalElements = static_cast<uint32_t>(totalElements);
     tiling->dtypeSize = static_cast<uint8_t>(dtypeSize);
 
