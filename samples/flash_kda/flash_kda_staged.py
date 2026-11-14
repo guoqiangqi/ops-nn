@@ -1175,14 +1175,19 @@ class StageOneVector:
 
     @jit
     def prepare_beta_weighted_c3_operands(
-        self, beta_slot, buffer_parity: int, valid_rows
+        self, beta_slot, buffer_parity: int, valid_rows, direct_c3_nz: bool
     ):
         """Construct C3 operands after the prior-task V prefetch is ready."""
         raw_k_snapshot = self.ub_raw_k[buffer_parity]
         gate_cumsum_snapshot = self.ub_cs_snapshot[buffer_parity]
-        self._finish_beta_weighted_c3_operands(
-            self.ub_v_raw, beta_slot, raw_k_snapshot, gate_cumsum_snapshot, valid_rows,
-        )
+        if const_expr(direct_c3_nz):
+            self._finish_beta_weighted_c3_operands_direct_nz(
+                self.ub_v_raw, beta_slot, raw_k_snapshot, gate_cumsum_snapshot, valid_rows,
+            )
+        else:
+            self._finish_beta_weighted_c3_operands(
+                self.ub_v_raw, beta_slot, raw_k_snapshot, gate_cumsum_snapshot, valid_rows,
+            )
 
     @jit
     def prepare_normalized_chunk_inputs(
@@ -1391,6 +1396,44 @@ class StageOneVector:
         self._store_dhalf_nz_ub_to_full_l1(self.l1_v_beta, self.ub_bf16_nz.next_read())
 
     @jit
+    def _finish_beta_weighted_c3_operands_direct_nz(self, v_slot, beta_slot, raw_k_snapshot, gate_cumsum_snapshot, valid_rows):
+        nz_write = self.ub_bf16_nz.next_write()
+        block_stride = nz_write.physical_layout.stride[0] // 16
+        with vf(mode='simd'):
+            row_mask, _ = update_mask(VL, elem_bits=32)
+            store_mask, _ = update_mask(D_HALF, elem_bits=16)
+            for row in dsl_range(0, CHUNK_SIZE, 1, unroll=4):
+                offset = row * D_HALF
+                beta = vload_broadcast(beta_slot, row)
+                neg_beta = vmuls(beta, -1.0, mask=row_mask)
+                cs_value = vload(gate_cumsum_snapshot, offset)
+                raw_k = vload_unpack(raw_k_snapshot, offset, unpack_mode=UnpackMode.B16_TO_B32)
+                k_value = vcast(raw_k, dtypes.float32, mask=row_mask)
+                decay = vexp(cs_value, mask=row_mask)
+                k_decayed = vmul(k_value, decay, mask=row_mask)
+                k_decayed_beta = vmul(k_decayed, neg_beta, mask=row_mask)
+                packed = cast_and_pack_bf16(k_decayed_beta, row_mask)
+                vstore_strided(nz_write, row * 16, packed, store_mask, block_stride=block_stride)
+        self._store_dhalf_nz_ub_to_full_l1(self.l1_K_decayed_beta_for_W, self.ub_bf16_nz.next_read())
+        vec_sync_wait(PIPE.MTE2, PIPE.V, MTE2_TO_V_V_STAGING_EVENT_ID)
+        if valid_rows < CHUNK_SIZE:
+            self._fill_bf16_invalid_rows(v_slot, valid_rows=valid_rows, cols=D_HALF, value=0.0)
+        nz_write = self.ub_bf16_nz.next_write()
+        block_stride = nz_write.physical_layout.stride[0] // 16
+        with vf(mode='simd'):
+            row_mask, _ = update_mask(VL, elem_bits=32)
+            store_mask, _ = update_mask(D_HALF, elem_bits=16)
+            for row in dsl_range(0, CHUNK_SIZE, 1, unroll=4):
+                offset = row * D_HALF
+                beta = vload_broadcast(beta_slot, row)
+                raw_v = vload_unpack(v_slot, offset, unpack_mode=UnpackMode.B16_TO_B32)
+                v_value = vcast(raw_v, dtypes.float32, mask=row_mask)
+                v_beta = vmul(v_value, beta, mask=row_mask)
+                packed = cast_and_pack_bf16(v_beta, row_mask)
+                vstore_strided(nz_write, row * 16, packed, store_mask, block_stride=block_stride)
+        self._store_dhalf_nz_ub_to_full_l1(self.l1_v_beta, self.ub_bf16_nz.next_read())
+
+    @jit
     def _store_masked_mqk_to_bf16_gm(self, gm_tile, buffer_parity: int):
         mqk_slot = self.ub_mqk.next_read()
         bf16_write = self.ub_mqk_bf16
@@ -1532,6 +1575,7 @@ def _run_stage1_body(
     task_end: int,
     scale_value: float,
     lower_bound: float,
+    direct_c3_nz: bool,
 ):
     """Chunk Kimi Delta Attention Stage1。
 
@@ -1604,7 +1648,7 @@ def _run_stage1_body(
                 vector.apply_beta_and_finish_t_for_neumann(
                     vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity
                 )
-                vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows)
+                vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows, direct_c3_nz)
                 negative_lower_matrix, identity_matrix, neumann_scratch = (
                     stage1_matmul.load_packed64_diagonal_inputs_from_l1_handoff(
                         stage1_matmul.neumann_power_handoff_l1, identity
@@ -1767,7 +1811,7 @@ def _run_stage1_body(
             vector.apply_beta_and_finish_t_for_neumann(
                 vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity
             )
-            vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows)
+            vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows, direct_c3_nz)
             negative_lower_matrix, identity_matrix, neumann_scratch = (
                 stage1_matmul.load_packed64_diagonal_inputs_from_l1_handoff(
                     stage1_matmul.neumann_power_handoff_l1, identity
@@ -2600,7 +2644,7 @@ def _run_staged_serial(
                     tail_group, tail_rows, k, v, q, beta, gate, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_q_decayed,
                     gm_Mqk, gm_k_restored, gm_gamma, gm_U, gm_w, gm_identity16, prefix_start, value_heads, value_heads,
                     chunks_total, seq_len, 0, group_start, chunk_num_per_group, chunk_num_per_group, block_num,
-                    task_start, task_end, scale_value, lower_bound,
+                    task_start, task_end, scale_value, lower_bound, direct_c3_nz=True,
                 )
             _stage_boundary_reset(STAGE1_BOUNDARY_FLAG_ID)
             stage2_core_range_word = stage2_core_ranges_base + block_idx * 2
@@ -2697,7 +2741,7 @@ def _run_warped_groups(
                 gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
                 gm_U, gm_w, gm_identity16, workspace_base, batch_count,
                 head_total, chunks_total, seq_len, 0, group_start, group_count,
-                group_count, producer_core_num, task_start, task_end, scale_value, lower_bound,
+                group_count, producer_core_num, task_start, task_end, scale_value, lower_bound, direct_c3_nz=False,
             )
             _warped_pair_finish()
             cube_store_bypass(flags.ptr(slot * producer_core_num + block_idx), dtypes.int32(group_idx + 1))
