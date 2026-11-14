@@ -38,8 +38,6 @@
 #include "types.h"
 
 #include "../op_graph/log_softmax_v2_proto.h"
-#define LOG_PRINT(message, ...) printf(message, ##__VA_ARGS__)
-
 #define FAILED -1
 #define SUCCESS 0
 
@@ -142,7 +140,7 @@ int CreateOppInGraph(DataType input_dtype, std::vector<ge::Tensor>& input, std::
     Tensor tensor_placeholder1;
     ret = GenTensorData(placeholder1_shape, tensor_placeholder1, placeholder1_desc, logits_data);
     if (ret != SUCCESS) {
-        LOG_PRINT("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());
         return FAILED;
     }
     placeholder1.update_input_desc_x(placeholder1_desc);
@@ -167,15 +165,14 @@ int main(int argc, char* argv[])
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
 
-    LOG_PRINT("%s - INFO - [XIR]: Start to initialize ge using ge global options\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Start to initialize ge using ge global options\n", GetTime().c_str());
     std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     Status ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
-        LOG_PRINT("%s - ERROR - [XIR]: Initialize ge using ge global options failed.ret = %d\n", GetTime().c_str(),
-                  ret);
+        printf("%s - ERROR - [XIR]: Initialize ge using ge global options failed.ret = %d\n", GetTime().c_str(), ret);
         return FAILED;
     }
-    LOG_PRINT("%s - INFO - [XIR]: Initialize ge using ge global options success\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Initialize ge using ge global options success\n", GetTime().c_str());
 
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
@@ -184,7 +181,7 @@ int main(int argc, char* argv[])
 
     ret = CreateOppInGraph(input_dtype, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
-        LOG_PRINT("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
         GEFinalize();
         return FAILED;
     }
@@ -194,51 +191,51 @@ int main(int argc, char* argv[])
     }
 
     std::map<AscendString, AscendString> build_options = {};
-    LOG_PRINT("%s - INFO - [XIR]: Start to create ir session using build options\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Start to create ir session using build options\n", GetTime().c_str());
     ge::Session* session = new Session(build_options);
     if (session == nullptr) {
-        LOG_PRINT("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
         GEFinalize();
         return FAILED;
     }
-    LOG_PRINT("%s - INFO - [XIR]: Create ir session using build options success\n", GetTime().c_str());
-    LOG_PRINT("%s - INFO - [XIR]: Start to add compute graph to ir session\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Create ir session using build options success\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Start to add compute graph to ir session\n", GetTime().c_str());
 
     std::map<AscendString, AscendString> graph_options = {};
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
     if (ret != SUCCESS) {
-        LOG_PRINT("%s - ERROR - [XIR]: Session add ir compute graph failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Session add ir compute graph failed\n", GetTime().c_str());
         delete session;
         GEFinalize();
         return FAILED;
     }
 
-    LOG_PRINT("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
-    LOG_PRINT("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
     std::string file_path = "./dump";
     aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
-    LOG_PRINT("%s - INFO - [XIR]: Start to run ir compute graph\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Start to run ir compute graph\n", GetTime().c_str());
 
     std::vector<ge::Tensor> output;
     ret = session->RunGraph(graph_id, input, output);
     if (ret != SUCCESS) {
-        LOG_PRINT("%s - ERROR - [XIR]: Run graph failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Run graph failed\n", GetTime().c_str());
         delete session;
         GEFinalize();
         return FAILED;
     }
-    LOG_PRINT("%s - INFO - [XIR]: Session run ir compute graph success\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Session run ir compute graph success\n", GetTime().c_str());
 
     if (!output.empty()) {
         uint8_t* output_data = output[0].GetData();
         int64_t output_shape_size = output[0].GetTensorDesc().GetShape().GetShapeSize();
         DataType output_dtype = output[0].GetTensorDesc().GetDataType();
-        LOG_PRINT("%s - INFO - [XIR]: Output dtype: %s, shape size: %ld\n", GetTime().c_str(),
-                  DataTypeToString(output_dtype), output_shape_size);
+        printf("%s - INFO - [XIR]: Output dtype: %s, shape size: %ld\n", GetTime().c_str(),
+               DataTypeToString(output_dtype), output_shape_size);
         double* result = reinterpret_cast<double*>(output_data);
         for (int64_t i = 0; i < output_shape_size; ++i) {
-            LOG_PRINT("result[%ld] = %lf\n", i, result[i]);
+            printf("result[%ld] = %lf\n", i, result[i]);
         }
 
         double expected[8];
@@ -260,37 +257,38 @@ int main(int argc, char* argv[])
         bool match = true;
         for (int64_t i = 0; i < output_shape_size; ++i) {
             if (std::fabs(result[i] - expected[i]) > 1e-6) {
-                LOG_PRINT("MISMATCH at[%ld]: got=%lf, expected=%lf\n", i, result[i], expected[i]);
+                printf("MISMATCH at[%ld]: got=%lf, expected=%lf\n", i, result[i], expected[i]);
                 match = false;
             }
         }
         if (match) {
-            LOG_PRINT("%s - INFO - [XIR]: Output verification PASSED\n", GetTime().c_str());
+            printf("%s - INFO - [XIR]: Output verification PASSED\n", GetTime().c_str());
         } else {
-            LOG_PRINT("%s - ERROR - [XIR]: Output verification FAILED\n", GetTime().c_str());
+            printf("%s - ERROR - [XIR]: Output verification FAILED\n", GetTime().c_str());
         }
     }
 
     delete session;
 
-    LOG_PRINT("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
-        LOG_PRINT("%s - ERROR - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
         return FAILED;
     }
-    LOG_PRINT("%s - INFO - [XIR]: Finalize ir graph session success\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Finalize ir graph session success\n", GetTime().c_str());
 
     ge::AscendString err_msg_asc = ge::GEGetErrorMsgV2();
     std::string err_msg = err_msg_asc.GetString();
     if (!err_msg.empty()) {
-        LOG_PRINT("Error message: %s\n", err_msg.c_str());
+        printf("Error message: %s\n", err_msg.c_str());
     }
     ge::AscendString warn_msg_asc = ge::GEGetWarningMsgV2();
     std::string warn_msg = warn_msg_asc.GetString();
     if (!warn_msg.empty()) {
-        LOG_PRINT("Warning message: %s\n", warn_msg.c_str());
+        printf("Warning message: %s\n", warn_msg.c_str());
     }
 
     return SUCCESS;
+    std::cout << argv[1] << std::endl;
 }
