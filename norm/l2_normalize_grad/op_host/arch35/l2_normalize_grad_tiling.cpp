@@ -59,8 +59,9 @@ constexpr uint32_t FULL_LOAD_KEY = 7000;
 constexpr uint32_t SPLIT_D_KEY = 7010;
 constexpr uint32_t STRIDED_KEY = 7020;
 constexpr uint32_t STRIDED_SPLIT_KEY = 7030;
-constexpr int64_t K_MAX_CHUNK_SLOTS = 64; // 7030 跨分块树形规约的最大组大小(仅占 ~1.7% tile)
-constexpr int64_t MIN_D_TILE = 128;       // 2VL:strided-split 每趟至少铺满这么多行,避免列切太碎
+constexpr uint32_t ELEMENTWISE_KEY = 7040; // D==1 && inner==1:退化为逐元素式,无需归约缓冲
+constexpr int64_t K_MAX_CHUNK_SLOTS = 64;  // 7030 跨分块树形规约的最大组大小(仅占 ~1.7% tile)
+constexpr int64_t MIN_D_TILE = 128;        // 2VL:strided-split 每趟至少铺满这么多行,避免列切太碎
 // 与内核常量一一对应(l2_normalize_grad_regbase_common.h / _split_d.h);host 是 UB 尺寸的唯一权威
 
 constexpr int64_t K_SPLIT_D_MAX_CHUNKS = 256; // 与内核累加槽数一致(定长槽,非平台量)
@@ -297,8 +298,15 @@ static void SelectInner1Template(int64_t dimLen, uint64_t ubSize, int64_t vlElem
 }
 
 // inner > 1:跨步归约。整段 D 可常驻走 strided(7020),否则沿归约轴分块走 strided_split(7030)。
-static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize, int64_t block, int64_t vlElems,
-                                  uint32_t& tilingKey, int64_t& colFactor, int64_t& dFactor, int64_t& chunkSlots)
+//
+// 并行维度: 一个"组"= (outer 索引 o, 列块索引 c), 组内沿 D 归约, 组间独立。
+//   ① 组数 >= 核数: 每核连续处理 groupPerCore 个组(dSplit=1), 无需跨核求和;
+//   ② 组数 <  核数: 把 D 再切 dSplit 片, 每核做 (1 个组, 1 片), 片间经 workspace 跨核求和;
+//      统一走 7030(它本来就按 dFactor 切 D)。(issue #66)
+static void SelectStridedTemplate(int64_t outer, int64_t dimLen, int64_t inner, int64_t coreNum, uint64_t ubSize,
+                                  int64_t block, int64_t vlElems, uint32_t& tilingKey, int64_t& colFactor,
+                                  int64_t& dFactor, int64_t& chunkSlots, int64_t& colTileNum, int64_t& groupPerCore,
+                                  int64_t& dSplit, int64_t& dSliceLen, int64_t& usedCoreNum)
 {
     // inner > 1:从 ubSize **解出** tile 参数 (colFactor, dFactor)。
     //
@@ -306,28 +314,37 @@ static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize
     // (block + VL) 个元素,任何平台的 UB 都放得下,所以任何 shape 都能靠继续切分装进去
     // ——装不下就该继续切,而不是拒收(拒收=没切分)。
     //
-    // 缓冲构成:4 个队列 x 双缓冲 x (rows*colAlign + VL slack);7030 另有 4 个累加器 TBuf
-    // (accSq/accS/compSq/compS),必须先从预算里扣掉再解 rows。
-    // 按**完整总和**求解,逐项列清(每块 buffer 各自带一个 VL slack,不能只按 rows*colAlign 估):
-    //   7020: 8*(rows*colAlign + vl) + 2*(rows*colAlign + vl) + 2*(colAlign + vl) <= U
-    //         => colAlign <= (U - 12*vl) / (10*rows + 2)
-    //   7030: 同上但小缓冲有 4 块(每列和 x2 + 分块规约结果 x2)
-    //         => dFactor  <= (U - 14*vl - 4*colAlign) / (10*colAlign)
+    // 缓冲构成: 4 个队列 x 双缓冲 x (rows*colAlign + VL slack); 7030 另有每列和/分块结果/
+    // 槽位/hi-lo 补偿缓冲, 需先从预算扣掉再解 rows。按**完整总和**求解(每块 buffer 各带
+    // 一个 VL slack):
+    //   7020: 8*(D*colAlign + vl) + 2*(D*colAlign + vl) + 2*(colAlign + vl) <= U
+    //         => colAlign <= (U - 12*vl) / (10*D + 2)
+    //   7030: 同上但小缓冲有 6 块(sum hi/lo 各两路 + 分块结果两路)
+    //         => dFactor  <= (U - 16*vl - 6*colAlign) / (10*colAlign)
     // 其中 U = (ubSize - UB_RESERVED)/4 以 fp32 元素计;10 = 4队列x双缓冲 + 2块 fp32 中间量 tile。
     constexpr int64_t QUEUE_AND_MID_UNITS = STRIDED_BUF_NUM * BUFFER_NUM + 2;
     const int64_t uElems = (static_cast<int64_t>(ubSize) - UB_RESERVED) / FLOAT_BYTE;
-    // ① 先试整段 D 常驻(7020)
+    // ① 先试整段 D 常驻(7020), 仅当组数够铺满核时采用
     const int64_t colAlignCap = (dimLen > 0) ? ((uElems - 12 * vlElems) / (QUEUE_AND_MID_UNITS * dimLen + 2)) : inner;
     const int64_t maxCol = (colAlignCap / block) * block;
     if (maxCol >= block && dimLen <= MAX_BLOCK_COUNT) {
-        tilingKey = STRIDED_KEY;
-        colFactor = std::min(inner, maxCol);
-        dFactor = dimLen;
-        return;
+        const int64_t colF = std::min(inner, maxCol);
+        const int64_t tiles = CeilDiv(inner, colF);
+        if (outer * tiles >= coreNum) {
+            tilingKey = STRIDED_KEY;
+            colFactor = colF;
+            dFactor = dimLen;
+            colTileNum = tiles;
+            groupPerCore = CeilDiv(outer * tiles, coreNum);
+            dSplit = 1;
+            dSliceLen = dimLen;
+            usedCoreNum = CeilDiv(outer * tiles, groupPerCore);
+            return;
+        }
     }
-    // ② 否则沿 D 切块(7030);列宽先给 D 留 MIN_D_TILE 行余量,解不出就退到最细列宽 block。
+    // ② 沿 D 切块(7030);列宽先给 D 留 MIN_D_TILE 行余量,解不出就退到最细列宽 block。
     tilingKey = STRIDED_SPLIT_KEY;
-    const int64_t colByDTile = (((uElems - 14 * vlElems) / (QUEUE_AND_MID_UNITS * MIN_D_TILE + 4)) / block) * block;
+    const int64_t colByDTile = (((uElems - 16 * vlElems) / (QUEUE_AND_MID_UNITS * MIN_D_TILE + 6)) / block) * block;
     colFactor = std::min(inner, (colByDTile < block) ? block : colByDTile);
     // 跨分块结果先进**槽位数组**再做一次树形 ReduceSum,而不是逐块顺序累加:
     // s = Σ(y·dy) 会对消(实测对消 ~400x),顺序链越长残差越大。D=70000 实测相对误差
@@ -337,7 +354,7 @@ static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize
     for (int32_t retry = 0; retry < 2; retry++) {
         const int64_t colAlign = CeilDiv(colFactor, block) * block;
         for (chunkSlots = K_MAX_CHUNK_SLOTS; chunkSlots >= 1; chunkSlots /= 2) {
-            const int64_t numer = uElems - 14 * vlElems - 4 * colAlign - 2 * chunkSlots * colAlign;
+            const int64_t numer = uElems - 16 * vlElems - 6 * colAlign - 2 * chunkSlots * colAlign;
             dFactor = (numer > 0) ? (numer / (QUEUE_AND_MID_UNITS * colAlign)) : 0;
             if (dFactor >= 1) {
                 break;
@@ -356,21 +373,69 @@ static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize
     }
     dFactor = std::min(dFactor, dimLen);
     dFactor = std::min(dFactor, MAX_BLOCK_COUNT); // DataCopyPad blockCount 为 uint16,不可截断
+
+    colTileNum = CeilDiv(inner, colFactor);
+    const int64_t numGroups = outer * colTileNum;
+    // 组数够铺满核:每核连续处理若干组,片间无依赖。
+    if (numGroups >= coreNum) {
+        groupPerCore = CeilDiv(numGroups, coreNum);
+        dSplit = 1;
+        dSliceLen = dimLen;
+        usedCoreNum = CeilDiv(numGroups, groupPerCore);
+        return;
+    }
+    // 组数不足:沿 D 再切 dSplit 片(每片至少一整个 dFactor 块,避免片过碎)。
+    const int64_t maxSplitByChunk = CeilDiv(dimLen, dFactor);
+    int64_t split = std::min(coreNum / numGroups, maxSplitByChunk);
+    if (split < 2) {
+        groupPerCore = 1;
+        dSplit = 1;
+        dSliceLen = dimLen;
+        usedCoreNum = numGroups;
+        return;
+    }
+    dSliceLen = CeilDiv(dimLen, split);
+    dSplit = CeilDiv(dimLen, dSliceLen); // 向上取整后重新收敛,保证 slice*dSplit 覆盖 D
+    groupPerCore = 1;
+    usedCoreNum = numGroups * dSplit;
 }
 
 static void SelectTemplate(int64_t outer, int64_t dimLen, int64_t inner, int64_t totalNum, int64_t coreNum,
                            uint64_t ubSize, int64_t block, int64_t vlElems, uint32_t& tilingKey, int64_t& blockFactor,
                            int64_t& usedCoreNum, int64_t& colFactor, int64_t& dFactor, int64_t& ubFactorElems,
-                           int64_t& chunkSlots)
+                           int64_t& chunkSlots, int64_t& colTileNum, int64_t& groupPerCore, int64_t& dSplit,
+                           int64_t& dSliceLen)
 {
     colFactor = 0;
     chunkSlots = 1;
     dFactor = 0;
     ubFactorElems = 0;
+    colTileNum = 1;
+    groupPerCore = 1;
+    dSplit = 1;
+    dSliceLen = dimLen;
     if (totalNum == 0) {
         tilingKey = EMPTY_TILING_KEY;
         blockFactor = 0;
         usedCoreNum = 1;
+        return;
+    }
+    if (dimLen == 1 && inner == 1) {
+        // 归约轴长度 1: 退化为逐元素式 dx = (dy - y*(y*dy)) / max(sqrt(x*x), eps),
+        // 走 7040 扁平铺满整 VL, 避免旧 full_load 的 64 倍放大(issue #66)。
+        //
+        // 条件暂收在 inner==1: 数学上 D==1 且 inner>1 也可走本模板(扁平索引), 但本轮无
+        // 该 shape 的覆盖, 放宽会引入未验证的回归面; 后续可放开为 dimLen==1 并补 ST。
+        tilingKey = ELEMENTWISE_KEY;
+        const int64_t blockElems = vlElems; // 每核起点按 1VL 对齐
+        blockFactor = CeilDiv(CeilDiv(totalNum, coreNum), blockElems) * blockElems;
+        usedCoreNum = CeilDiv(totalNum, blockFactor);
+        ubFactorElems = ((static_cast<int64_t>(ubSize) - UB_RESERVED) / FLOAT_BYTE) /
+                        (STRIDED_BUF_NUM * BUFFER_NUM); // 4 队列 x 双缓冲
+        ubFactorElems = (ubFactorElems / vlElems) * vlElems;
+        if (ubFactorElems < vlElems) {
+            ubFactorElems = vlElems;
+        }
         return;
     }
     blockFactor = CeilDiv(outer, coreNum);
@@ -380,9 +445,22 @@ static void SelectTemplate(int64_t outer, int64_t dimLen, int64_t inner, int64_t
     usedCoreNum = CeilDiv(outer, blockFactor);
     if (inner == 1) {
         SelectInner1Template(dimLen, ubSize, vlElems, tilingKey, ubFactorElems);
-    } else {
-        SelectStridedTemplate(dimLen, inner, ubSize, block, vlElems, tilingKey, colFactor, dFactor, chunkSlots);
+        // outer < 核数时 7010 沿 D 再切 dSplit 片, 跨核求和(issue #66)。
+        if (tilingKey == SPLIT_D_KEY && outer < coreNum && dimLen > 1) {
+            // 已知局限(本轮不改): FULL_LOAD(7000) 在 2 <= outer < coreNum 时仍只用 outer
+            // 个核。其触发条件要求 D 能整段常驻 UB(约 5888), 单核工作量与总量都很小,
+            // 再切 D 的 SyncAll 代价大于收益; 若后续出现该 shape 需求可在此补 dSplit。
+            int64_t split = std::min(coreNum / outer, dimLen);
+            if (split >= 2) {
+                dSliceLen = CeilDiv(dimLen, split);
+                dSplit = CeilDiv(dimLen, dSliceLen);
+                usedCoreNum = outer * dSplit;
+            }
+        }
+        return;
     }
+    SelectStridedTemplate(outer, dimLen, inner, coreNum, ubSize, block, vlElems, tilingKey, colFactor, dFactor,
+                          chunkSlots, colTileNum, groupPerCore, dSplit, dSliceLen, usedCoreNum);
 }
 
 // 计算各模板的 UB 缓冲字节数。**内核不得自行推算**:host 预算与内核分配必须同源,
@@ -399,7 +477,10 @@ static void ComputeBufBytes(uint32_t tilingKey, int64_t dimLen, int64_t colFacto
     midBufBytes = 0;
     sumBufBytes = 0;
     slotBufBytes = 0;
-    if (tilingKey == FULL_LOAD_KEY) {
+    if (tilingKey == ELEMENTWISE_KEY) {
+        // 逐元素档只有四个队列(双缓冲),无归约中间量
+        qBufBytes = ubFactorElems * FLOAT_BYTE;
+    } else if (tilingKey == FULL_LOAD_KEY) {
         // 行宽按 1VL 对齐: VF 循环恰好铺满整行,尾部由 Mul 的 ZEROING 掩码语义清零,无需 Duplicate
         const int64_t colsAlignVL = CeilDiv(dimLen, vlElems) * vlElems;
         const int64_t ubFactorN = (colsAlignVL > 0) ? (ubFactorElems / colsAlignVL) : 1;
@@ -481,9 +562,10 @@ static ge::graphStatus CheckUbBudget(gert::TilingContext* context, uint32_t tili
         return ge::GRAPH_SUCCESS;
     }
     // 四个 in/out 队列均双缓冲;reduce/tmp 各两份;accum 在 7010 为两份(其一兼作 s 的
-    // double-float 暂存)、7030 为四份
+    // double-float 暂存)、7030 为四份;sum 在 7030 为四份(hi/lo 各两路:sq 与 s)
     int64_t total = STRIDED_BUF_NUM * BUFFER_NUM * qBufBytes + 2 * reduceBufBytes + 2 * tmpBufBytes +
-                    2 * accumBufBytes + 2 * midBufBytes + 2 * sumBufBytes + 2 * slotBufBytes;
+                    2 * accumBufBytes + 2 * midBufBytes + 2 * sumBufBytes +
+                    ((tilingKey == STRIDED_SPLIT_KEY) ? 2 * sumBufBytes : 0) + 2 * slotBufBytes;
     const int64_t avail = static_cast<int64_t>(ubSize) - UB_RESERVED;
     OP_CHECK_IF(total > avail,
                 OP_LOGE(context->GetNodeName(),
@@ -495,12 +577,33 @@ static ge::graphStatus CheckUbBudget(gert::TilingContext* context, uint32_t tili
     return ge::GRAPH_SUCCESS;
 }
 
+// 跨核归约 workspace 段间距(float): 每个 (组, 片) 存 sq / s_hi / s_lo 三段,
+// 段长按 64B 缓存行对齐, host 与内核同源。
+// 跨核写回是 SetValue(4B 部分行写) + 整行 clean: 相邻核槽位若共享 64B 缓存行,
+// 回写会用本核旧半行覆盖邻核新数据(随机精度错误 / MD5 随调度变化), SyncAll 也救不回来。
+constexpr int64_t CACHE_LINE_FLOATS = 16; // 64B / sizeof(float)
+
+static int64_t WsSegmentAlign(uint32_t tilingKey, int64_t colFactor)
+{
+    if (tilingKey == SPLIT_D_KEY) {
+        // 7010 每核只写 sq / s_hi / s_lo 三个标量, 但仍让每核独占整条缓存行
+        return CACHE_LINE_FLOATS;
+    }
+    return CeilDiv(colFactor, CACHE_LINE_FLOATS) * CACHE_LINE_FLOATS;
+}
+
+static int64_t WsStrideFor(uint32_t tilingKey, int64_t colFactor, int64_t dSplit)
+{
+    return (dSplit > 1) ? (3 * WsSegmentAlign(tilingKey, colFactor)) : 0;
+}
+
 // 填 TilingData:所有 UB 字节数与对齐值都在这里由 host 一次算准下发,内核只透传。
 // (host 预算与内核分配若各算一套,少算一个通道就越界 —— 历史 UB 越界即源于此)
 static ge::graphStatus FillTilingData(gert::TilingContext* context, uint32_t tilingKey, uint64_t ubSize, int64_t block,
                                       int64_t vlElems, int64_t outer, int64_t dimLen, int64_t inner,
                                       int64_t blockFactor, int64_t usedCoreNum, int64_t colFactor, int64_t dFactor,
-                                      int64_t ubFactorElems, int64_t chunkSlots, float eps)
+                                      int64_t ubFactorElems, int64_t chunkSlots, int64_t colTileNum,
+                                      int64_t groupPerCore, int64_t dSplit, int64_t dSliceLen, float eps)
 {
     L2NormalizeGradTilingData* tiling = context->GetTilingData<L2NormalizeGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -511,6 +614,10 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, uint32_t til
     tiling->usedCoreNum = usedCoreNum;
     tiling->colFactor = colFactor;
     tiling->dFactor = dFactor;
+    tiling->colTileNum = colTileNum;
+    tiling->groupPerCore = groupPerCore;
+    tiling->dSplit = dSplit;
+    tiling->dSliceLen = dSliceLen;
     int64_t qBufBytes = 0;
     int64_t reduceBufBytes = 0;
     int64_t accumBufBytes = 0;
@@ -524,6 +631,8 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, uint32_t til
     ComputeAlignedDims(tilingKey, dimLen, inner, colFactor, ubFactorElems, block, vlElems, tiling);
     tiling->chunkSlots = chunkSlots;
     tiling->slotBufBytes = slotBufBytes;
+    // 跨核归约 workspace 步长(每 (组,片) 存 sq / s_hi / s_lo 三段), 与内核同一函数口径。
+    tiling->wsStride = WsStrideFor(tilingKey, colFactor, dSplit);
     OP_CHECK_IF(CheckUbBudget(context, tilingKey, ubSize, qBufBytes, reduceBufBytes, accumBufBytes, tmpBufBytes,
                               midBufBytes, sumBufBytes, slotBufBytes) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "UB budget check failed."), return ge::GRAPH_FAILED);
@@ -569,30 +678,49 @@ static ge::graphStatus L2NormalizeGradTilingFunc(gert::TilingContext* context)
     int64_t dFactor = 0;
     int64_t ubFactorElems = 0;
     int64_t chunkSlots = 1;
+    int64_t colTileNum = 1;
+    int64_t groupPerCore = 1;
+    int64_t dSplit = 1;
+    int64_t dSliceLen = dimLen;
     // strided 路径 UB 预算按 dtype 的块对齐(fp32=8 / fp16=16),与 kernel colFactorAlign 一致
     auto xDescForBlock = context->GetInputDesc(INPUT_X_IDX);
     int64_t block = (xDescForBlock != nullptr && xDescForBlock->GetDataType() == ge::DataType::DT_FLOAT) ? FP32_BLOCK :
                                                                                                            FP16_BLOCK;
     SelectTemplate(outer, dimLen, inner, totalNum, coreNum, ubSize, block, vlElems, tilingKey, blockFactor, usedCoreNum,
-                   colFactor, dFactor, ubFactorElems, chunkSlots);
+                   colFactor, dFactor, ubFactorElems, chunkSlots, colTileNum, groupPerCore, dSplit, dSliceLen);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace; // 系统 workspace 预留经平台接口取,不写死
+    // 跨核归约中间量(每核固定槽位, 保证确定性合并)+ 系统 workspace; 按 512B 对齐。
+    int64_t wsFloats = 0;
+    if (dSplit > 1) {
+        const int64_t stride = WsStrideFor(tilingKey, colFactor, dSplit);
+        wsFloats = outer * colTileNum * dSplit * stride;
+    }
+    const int64_t wsBytes = CeilDiv(wsFloats * FLOAT_BYTE, static_cast<int64_t>(512)) * 512; // 512B 对齐
+    currentWorkspace[0] = static_cast<size_t>(sysWorkspace + wsBytes);
 
     // 【传播分支】自身不产生新的拒收条件,其全部触发条件由 FillTilingData 内
     // CheckUbBudget 一条拒收覆盖(UB 预算越界)。
     OP_CHECK_IF(FillTilingData(context, tilingKey, ubSize, block, vlElems, outer, dimLen, inner, blockFactor,
-                               usedCoreNum, colFactor, dFactor, ubFactorElems, chunkSlots, eps) != ge::GRAPH_SUCCESS,
+                               usedCoreNum, colFactor, dFactor, ubFactorElems, chunkSlots, colTileNum, groupPerCore,
+                               dSplit, dSliceLen, eps) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "Failed to fill tiling data."), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum > 0 ? usedCoreNum : 1));
     context->SetTilingKey(tilingKey);
+    // dSplit>1 时 kernel 侧用 SyncAll(), 要求所有核同时驻留; 显式声明 batch 调度模式,
+    // 避免分波启动时先到 SyncAll 的核等不到后波(挂死/超时)。与仓库同类实现一致。
+    if (dSplit > 1) {
+        OP_CHECK_IF(context->SetScheduleMode(1U) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "SetScheduleMode(batch=1) failed."), return ge::GRAPH_FAILED);
+    }
 
     OP_LOGI(context->GetNodeName(),
             "L2NormalizeGrad tiling: key=%u outer=%ld D=%ld inner=%ld blockFactor=%ld usedCore=%ld colFactor=%ld "
-            "dFactor=%ld eps=%f",
-            tilingKey, outer, dimLen, inner, blockFactor, usedCoreNum, colFactor, dFactor, eps);
+            "dFactor=%ld dSplit=%ld dSliceLen=%ld colTiles=%ld groupPerCore=%ld eps=%f",
+            tilingKey, outer, dimLen, inner, blockFactor, usedCoreNum, colFactor, dFactor, dSplit, dSliceLen,
+            colTileNum, groupPerCore, eps);
     return ge::GRAPH_SUCCESS;
 }
 

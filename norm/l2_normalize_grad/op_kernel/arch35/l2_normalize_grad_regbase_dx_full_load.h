@@ -183,7 +183,8 @@ public:
                 MaskReg maskAll = CreateMask<float, MaskPattern::ALL>();
                 DataCopy<float, LoadDist::DIST_BRC_B32>(sqReg, sqSumAddr + static_cast<uint32_t>(r));
                 DataCopy<float, LoadDist::DIST_BRC_B32>(sReg, sSumAddr + static_cast<uint32_t>(r));
-                Sqrt(nReg, sqReg, maskAll);
+                // n = sqrt(sum(x²)) 走正确舍入的 sqrt(默认 INTRINSIC 约 1 ULP 误差, 见 common.h)
+                Sqrt<float, &SQRT_PRECISE_MODE>(nReg, sqReg, maskAll);
                 Maxs(nReg, nReg, eps_, maskAll);
                 uint32_t sreg = static_cast<uint32_t>(cols_);
                 MaskReg maskReg;

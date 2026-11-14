@@ -56,7 +56,15 @@ struct L2NormalizeGradTilingData {
     int64_t tailColAlignF32 = 0;   // AlignUp(tailColTile, fp32 block)
     int64_t midBufBytes = 0;       // fp32 中间量 tile(x^2 / y*dy)每块字节数
     int64_t sumBufBytes = 0;       // 每列规约结果缓冲字节数(含 VL slack)
-    float eps = 0.0f;              // denominator floor
+    // ---- 核间并行(issue #66): 归约轴切分 + 组(outer x 列块)分发 ----
+    // 组数不足核数时把 D 再切 dSplit 片, 片间结果经 workspace 跨核求和
+    // (每核固定槽位 + SyncAll + 固定顺序合并 => 确定性)。
+    int64_t dSplit = 1;       // D 方向片数(1 = 不切),7010/7030
+    int64_t dSliceLen = 0;    // 每片 D 长度 = CeilDiv(D, dSplit)
+    int64_t colTileNum = 0;   // 列块数 = CeilDiv(inner, colFactor)(7020/7030)
+    int64_t groupPerCore = 1; // dSplit==1 时每核连续处理的组数(组 = (outer, 列块))
+    int64_t wsStride = 0;     // workspace 每个 (组,片) 占用的 float 数
+    float eps = 0.0f;         // denominator floor
 };
 
 #endif // _L2_NORMALIZE_GRAD_TILING_DATA_H_

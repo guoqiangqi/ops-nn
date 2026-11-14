@@ -62,13 +62,15 @@ public:
         D_ = tiling_->dimLen;
         inner_ = tiling_->inner;
         colFactor_ = tiling_->colFactor; // inner columns processed per tile
+        colTileNum_ = tiling_->colTileNum;
+        groupPerCore_ = tiling_->groupPerCore;
 
         colFactorAlign_ = tiling_->colFactorAlign; // host 下发的对齐列宽,内核不再 AlignUp
         tailColTile_ = tiling_->tailColTile;
         tailColAlign_ = tiling_->tailColAlign;
         colFactorAlignF32_ = tiling_->colFactorAlignF32; // fp32 中间量 tile 的行距(按 fp32 block 对齐)
         tailColAlignF32_ = tiling_->tailColAlignF32;
-        if (!InitCommon(x, y, dy, dx, D_ * inner_)) {
+        if (!InitCommon(x, y, dy, dx, D_ * inner_, false)) {
             return; // 本核无任务
         }
 
@@ -89,13 +91,16 @@ public:
         if (coreIdx >= usedCoreNum_) {
             return;
         }
-        int64_t blockTail = outer_ - (usedCoreNum_ - 1) * blockFactor_;
-        int64_t calcOuterNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
-        for (int64_t o = 0; o < calcOuterNum; o++) {
-            for (int64_t colStart = 0; colStart < inner_; colStart += colFactor_) {
-                int64_t colTile = Min(colFactor_, inner_ - colStart);
-                SubProcess(o, colStart, colTile);
-            }
+        // 组 = (outer 索引, 列块), 按组铺满所有核; 旧实现只按 outer 分核, outer==1 时
+        // 只有单核在跑(issue #66)。
+        const int64_t numGroups = outer_ * colTileNum_;
+        const int64_t gStart = static_cast<int64_t>(coreIdx) * groupPerCore_;
+        const int64_t gEnd = Min(gStart + groupPerCore_, numGroups);
+        for (int64_t g = gStart; g < gEnd; g++) {
+            const int64_t o = g / colTileNum_;
+            const int64_t colStart = (g % colTileNum_) * colFactor_;
+            const int64_t colTile = Min(colFactor_, inner_ - colStart);
+            SubProcess(o, colStart, colTile);
         }
     }
 
@@ -195,7 +200,7 @@ public:
                 uint32_t sumOff = static_cast<uint32_t>(i * oneRepeat);
                 DataCopy(sqReg, sumSqAddr + sumOff);
                 DataCopy(sReg, sumSAddr + sumOff);
-                Sqrt(nReg, sqReg, maskReg);
+                Sqrt<float, &SQRT_PRECISE_MODE>(nReg, sqReg, maskReg);
                 Maxs(nReg, nReg, eps_, maskReg);
                 for (uint16_t d = 0; d < dLoop; d++) {
                     uint32_t off = static_cast<uint32_t>(d * rowStride + i * oneRepeat);
@@ -238,6 +243,8 @@ private:
     int64_t D_;
     int64_t inner_;
     int64_t colFactor_;
+    int64_t colTileNum_ = 1;
+    int64_t groupPerCore_ = 1;
     int64_t colFactorAlign_;
     int64_t tailColTile_;
     int64_t tailColAlign_;

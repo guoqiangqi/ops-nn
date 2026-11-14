@@ -35,9 +35,11 @@ public:
 protected:
     // 公共 Init:核内任务划分 + GM 绑定 + 四条队列。
     // groupNum = 一个 outer 组的元素数(inner == 1 时即 D;inner > 1 时为 D*inner)。
+    // blockSplitByCore=true: 行分核模式(7000/7010 非切片), GM 基址按 coreIdx*blockFactor 行偏移;
+    //   false: 组分发(7020/7030)与归约轴切片(7010 dSplit)模式, 基址为 0, 偏移在模板内部算。
     // 返回 false 表示本核无任务,调用方直接返回。
     __aicore__ inline bool InitCommon(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* dy, __gm__ uint8_t* dx,
-                                      int64_t groupNum)
+                                      int64_t groupNum, bool blockSplitByCore = true)
     {
         usedCoreNum_ = tiling_->usedCoreNum;
         coreIdx_ = GetBlockIdx();
@@ -47,7 +49,7 @@ protected:
         blockFactor_ = tiling_->blockFactor;
         eps_ = tiling_->eps;
 
-        const int64_t gmOffset = static_cast<int64_t>(coreIdx_) * blockFactor_ * groupNum;
+        const int64_t gmOffset = blockSplitByCore ? static_cast<int64_t>(coreIdx_) * blockFactor_ * groupNum : 0;
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset);
         yGm_.SetGlobalBuffer((__gm__ T_X*)y + gmOffset);
         dyGm_.SetGlobalBuffer((__gm__ T_X*)dy + gmOffset);

@@ -105,7 +105,10 @@ def _work_dtype(*tensors):
 def _compute(x, y, dy, **kwargs):
     """torch.Tensor 进 / 出（档位由 _work_dtype 定），返回 [dx]，顺序照 def.cpp。"""
     axes = _resolve_axis(_attr(kwargs, "dim", ()), x.dim())
-    eps = float(_attr(kwargs, "eps", 1e-4))
+    # eps 在原型里是 fp32 attr；贴着 float32 上限的字面量（如 3.4028235e38）按 double
+    # 解释会略大于 FLT_MAX，torch.clamp(min=...) 会按目标 dtype 校验并抛 overflow。
+    # 先按 fp32 舍入一次，既符合算子语义，也保证 clamp 不溢出（fp64 档同样用 fp32 取值）。
+    eps = float(np.float32(_attr(kwargs, "eps", 1e-4)))
 
     work = _work_dtype(x, y, dy)
     xf = x.to(work)
@@ -139,7 +142,8 @@ class _L2NormalizeGradCompose:
 
     def __init__(self, *, dim=(), eps=1e-4, **_):
         self.dim = dim
-        self.eps = float(eps)
+        # 与 golden 一致：eps 是 fp32 attr，先按 fp32 舍入，避免 clamp(min=eps) 溢出。
+        self.eps = float(np.float32(eps))
 
     def __call__(self, x, y, dy, **_):
         axes = _resolve_axis(self.dim, x.dim())

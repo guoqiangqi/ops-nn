@@ -59,20 +59,30 @@ public:
         : Base(pipe, tilingData)
     {}
 
-    __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* dy, __gm__ uint8_t* dx)
+    __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* dy, __gm__ uint8_t* dx,
+                                __gm__ uint8_t* workspace)
     {
         outer_ = tiling_->outer;
         D_ = tiling_->dimLen;
         inner_ = tiling_->inner;
         colFactor_ = tiling_->colFactor;
         dFactor_ = tiling_->dFactor;
+        colTileNum_ = tiling_->colTileNum;
+        groupPerCore_ = tiling_->groupPerCore;
+        dSplit_ = tiling_->dSplit;
+        dSliceLen_ = tiling_->dSliceLen;
+        wsStride_ = tiling_->wsStride;
 
         colFactorAlign_ = tiling_->colFactorAlign; // host 下发,内核不再 AlignUp
         tailColAlign_ = tiling_->tailColAlign;
         colFactorAlignF32_ = tiling_->colFactorAlignF32;
         tailColAlignF32_ = tiling_->tailColAlignF32;
-        if (!InitCommon(x, y, dy, dx, D_ * inner_)) {
+        if (!InitCommon(x, y, dy, dx, D_ * inner_, false)) {
             return; // 本核无任务
+        }
+        if (dSplit_ > 1) {
+            // 跨核归约槽位: 每个 (组, 片) 存 sq / s_hi / s_lo 三段, 标量读写。
+            wsGm_.SetGlobalBuffer((__gm__ float*)AscendC::GetUserWorkspace(workspace));
         }
 
         // tile = dFactor_ * AlignUp(colFactor, block) + V_LENGTH slack；
@@ -90,6 +100,9 @@ public:
         Ppipe_->InitBuffer(chunkSBuf_, tiling_->sumBufBytes);
         Ppipe_->InitBuffer(sumSqBuf_, tiling_->sumBufBytes);
         Ppipe_->InitBuffer(sumSBuf_, tiling_->sumBufBytes);
+        // (hi, lo) 双浮点累加槽: 组间累加带补偿, 落 fp32 时只舍一次(见 common.h 的 TwoSumVec)。
+        Ppipe_->InitBuffer(sumSqLoBuf_, tiling_->sumBufBytes);
+        Ppipe_->InitBuffer(sumSLoBuf_, tiling_->sumBufBytes);
         // 跨分块结果先落槽位数组,满组后由 ReduceSum<RA> 沿槽位轴树形规约再累进每列和。
         // s=Σ(y·dy) 会对消,顺序累加链越长残差越大;槽位数由 host 按剩余 UB 解出,=1 时退化为顺序累加。
         chunkSlots_ = tiling_->chunkSlots;
@@ -104,28 +117,106 @@ public:
         if (coreIdx >= usedCoreNum_) {
             return;
         }
-        int64_t blockTail = outer_ - (usedCoreNum_ - 1) * blockFactor_;
-        int64_t calcOuterNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
-        for (int64_t o = 0; o < calcOuterNum; o++) {
-            for (int64_t colStart = 0; colStart < inner_; colStart += colFactor_) {
-                int64_t colTile = Min(colFactor_, inner_ - colStart);
-                ZeroSums();
-                int64_t slotIdx = 0;
-                for (int64_t dStart = 0; dStart < D_; dStart += dFactor_) {
-                    AccumChunk(o, dStart, Min(dFactor_, D_ - dStart), colStart, colTile, slotIdx);
-                    if (++slotIdx == chunkSlots_) {
-                        FlushSlots(slotIdx, colTile);
-                        slotIdx = 0;
-                    }
-                }
-                if (slotIdx > 0) {
-                    FlushSlots(slotIdx, colTile);
-                }
-                for (int64_t dStart = 0; dStart < D_; dStart += dFactor_) {
-                    WriteChunk(o, dStart, Min(dFactor_, D_ - dStart), colStart, colTile);
-                }
+        if (dSplit_ > 1) {
+            // 组数不足核数: 每核负责 (1 个组, 1 个 D 片段), 片间经 workspace + SyncAll 合并(issue #66)。
+            const int64_t group = static_cast<int64_t>(coreIdx) / dSplit_;
+            const int64_t slice = static_cast<int64_t>(coreIdx) % dSplit_;
+            const int64_t o = group / colTileNum_;
+            const int64_t colStart = (group % colTileNum_) * colFactor_;
+            const int64_t colTile = Min(colFactor_, inner_ - colStart);
+            const int64_t dStart = slice * dSliceLen_;
+            const int64_t dEnd = Min(dStart + dSliceLen_, D_);
+
+            ReduceRange(o, dStart, dEnd, colStart, colTile);
+            WritePartial(group * dSplit_ + slice, colTile);
+            WsCacheFlush(wsGm_);      // 写侧: clean(写回 L2/GM)
+            SyncAll();                // 必须所有核都到达:每核恰好一个 (组,片),无空核
+            WsCacheInvalidate(wsGm_); // 读侧: clean+invalidate, 否则读到本核旧副本
+            CombinePartials(group, colTile);
+            WriteRange(o, dStart, dEnd, colStart, colTile);
+            return;
+        }
+        const int64_t numGroups = outer_ * colTileNum_;
+        const int64_t gStart = static_cast<int64_t>(coreIdx) * groupPerCore_;
+        const int64_t gEnd = Min(gStart + groupPerCore_, numGroups);
+        for (int64_t g = gStart; g < gEnd; g++) {
+            const int64_t o = g / colTileNum_;
+            const int64_t colStart = (g % colTileNum_) * colFactor_;
+            const int64_t colTile = Min(colFactor_, inner_ - colStart);
+            ReduceRange(o, 0, D_, colStart, colTile);
+            WriteRange(o, 0, D_, colStart, colTile);
+        }
+    }
+
+    // Pass 1:[dStart, dEnd) 行 x [colStart, colStart+colTile) 列,累出每列 (sum x², sum y·dy)。
+    __aicore__ inline void ReduceRange(int64_t o, int64_t dStart, int64_t dEnd, int64_t colStart, int64_t colTile)
+    {
+        ZeroSums();
+        int64_t slotIdx = 0;
+        for (int64_t d = dStart; d < dEnd; d += dFactor_) {
+            AccumChunk(o, d, Min(dFactor_, dEnd - d), colStart, colTile, slotIdx);
+            if (++slotIdx == chunkSlots_) {
+                FlushSlots(slotIdx, colTile);
+                slotIdx = 0;
             }
         }
+        if (slotIdx > 0) {
+            FlushSlots(slotIdx, colTile);
+        }
+    }
+
+    __aicore__ inline void WriteRange(int64_t o, int64_t dStart, int64_t dEnd, int64_t colStart, int64_t colTile)
+    {
+        for (int64_t d = dStart; d < dEnd; d += dFactor_) {
+            WriteChunk(o, d, Min(dFactor_, dEnd - d), colStart, colTile);
+        }
+    }
+
+    // 把本核片段的每列 (sq, s_hi, s_lo) 写到 workspace 固定槽位(wsStride_ 由 host 下发)。
+    __aicore__ inline void WritePartial(int64_t slot, int64_t colTile)
+    {
+        LocalTensor<float> sumSq = sumSqBuf_.Get<float>();
+        LocalTensor<float> sumS = sumSBuf_.Get<float>();
+        LocalTensor<float> sumSLo = sumSLoBuf_.Get<float>();
+        SetFlag<HardEvent::V_S>(EVENT_ID2);
+        WaitFlag<HardEvent::V_S>(EVENT_ID2);
+        const int64_t base = slot * wsStride_;
+        for (int64_t c = 0; c < colTile; c++) {
+            wsGm_.SetValue(base + c, sumSq.GetValue(c));
+            wsGm_.SetValue(base + colFactorAlignF32_ + c, sumS.GetValue(c));
+            wsGm_.SetValue(base + 2 * colFactorAlignF32_ + c, sumSLo.GetValue(c));
+        }
+        SetFlag<HardEvent::S_V>(EVENT_ID2);
+        WaitFlag<HardEvent::S_V>(EVENT_ID2);
+    }
+
+    // 同一组内所有 D 片段按固定顺序 double-float 合并 → 正确舍入的每列 sq / s。
+    __aicore__ inline void CombinePartials(int64_t group, int64_t colTile)
+    {
+        LocalTensor<float> sumSq = sumSqBuf_.Get<float>();
+        LocalTensor<float> sumSqLo = sumSqLoBuf_.Get<float>();
+        LocalTensor<float> sumS = sumSBuf_.Get<float>();
+        LocalTensor<float> sumSLo = sumSLoBuf_.Get<float>();
+        for (int64_t c = 0; c < colTile; c++) {
+            float sqHi = 0.0f;
+            float sqLo = 0.0f;
+            float sHi = 0.0f;
+            float sLo = 0.0f;
+            for (int64_t slice = 0; slice < dSplit_; slice++) {
+                const int64_t base = (group * dSplit_ + slice) * wsStride_;
+                DfAccumScalar(sqHi, sqLo, wsGm_.GetValue(base + c), 0.0f);
+                DfAccumScalar(sHi, sLo, wsGm_.GetValue(base + colFactorAlignF32_ + c),
+                              wsGm_.GetValue(base + 2 * colFactorAlignF32_ + c));
+            }
+            // sq 与 s 一样成对写 (hi, lo): WriteChunk 按 hi+lo 语义读, 只写合并值会让
+            // sumSqLo 残留本核切片的旧残差, 抵消"正确舍入的 sq"。
+            sumSq.SetValue(c, sqHi);
+            sumSqLo.SetValue(c, sqLo);
+            sumS.SetValue(c, sHi);
+            sumSLo.SetValue(c, sLo);
+        }
+        SetFlag<HardEvent::S_V>(EVENT_ID2);
+        WaitFlag<HardEvent::S_V>(EVENT_ID2);
     }
 
 private:
@@ -139,8 +230,12 @@ private:
     {
         LocalTensor<float> sumSq = sumSqBuf_.Get<float>();
         LocalTensor<float> sumS = sumSBuf_.Get<float>();
+        LocalTensor<float> sumSqLo = sumSqLoBuf_.Get<float>();
+        LocalTensor<float> sumSLo = sumSLoBuf_.Get<float>();
         __local_mem__ float* a0 = (__ubuf__ float*)sumSq.GetPhyAddr();
         __local_mem__ float* a1 = (__ubuf__ float*)sumS.GetPhyAddr();
+        __local_mem__ float* a2 = (__ubuf__ float*)sumSqLo.GetPhyAddr();
+        __local_mem__ float* a3 = (__ubuf__ float*)sumSLo.GetPhyAddr();
         __VEC_SCOPE__
         {
             RegTensor<float> zeroReg;
@@ -151,12 +246,14 @@ private:
                 uint32_t off = static_cast<uint32_t>(i * V_LENGTH);
                 DataCopy(a0 + off, zeroReg, maskReg);
                 DataCopy(a1 + off, zeroReg, maskReg);
+                DataCopy(a2 + off, zeroReg, maskReg);
+                DataCopy(a3 + off, zeroReg, maskReg);
             }
         }
     }
 
     // Pass 1:载入 [dTile, colTile] 一块 -> 逐元素 x^2 / y*dy(fp32 中间量) -> 平台 ReduceSum<RA>
-    //         按列规约出本块列和 -> 累进跨分块常驻的每列和(普通 Add,不再有手写补偿量)。
+    //         按列规约出本块列和 -> 累进跨分块常驻的每列和(double-float 补偿累加)。
     __aicore__ inline void AccumChunk(int64_t o, int64_t dStart, int64_t dTile, int64_t colStart, int64_t colTile,
                                       int64_t slotIdx)
     {
@@ -234,25 +331,35 @@ private:
 
         LocalTensor<float> sumSq = sumSqBuf_.Get<float>();
         LocalTensor<float> sumS = sumSBuf_.Get<float>();
+        LocalTensor<float> sumSqLo = sumSqLoBuf_.Get<float>();
+        LocalTensor<float> sumSLo = sumSLoBuf_.Get<float>();
         __local_mem__ float* sumSqAddr = (__ubuf__ float*)sumSq.GetPhyAddr();
         __local_mem__ float* sumSAddr = (__ubuf__ float*)sumS.GetPhyAddr();
+        __local_mem__ float* sumSqLoAddr = (__ubuf__ float*)sumSqLo.GetPhyAddr();
+        __local_mem__ float* sumSLoAddr = (__ubuf__ float*)sumSLo.GetPhyAddr();
         __local_mem__ float* chunkSqAddr = (__ubuf__ float*)chunkSq.GetPhyAddr();
         __local_mem__ float* chunkSAddr = (__ubuf__ float*)chunkS.GetPhyAddr();
+        // 组间累加带 double-float 补偿: 无补偿的 9 次顺序加法会累积 ~1 ULP,
+        // 在对消点上放大成 1e-9 绝对误差(issue #56)。
         __VEC_SCOPE__
         {
-            RegTensor<float> accReg, curReg;
+            RegTensor<float> accReg, accLoReg, curReg;
             uint32_t sregOuter = static_cast<uint32_t>(colTile);
             for (uint16_t i = 0; i < repeatCount; i++) {
                 MaskReg maskReg = UpdateMask<float>(sregOuter);
                 uint32_t off = static_cast<uint32_t>(i * oneRepeat);
                 DataCopy(accReg, sumSqAddr + off);
+                DataCopy(accLoReg, sumSqLoAddr + off);
                 DataCopy(curReg, chunkSqAddr + off);
-                Add(accReg, accReg, curReg, maskReg);
+                DfAccumVec(accReg, accLoReg, curReg, maskReg);
                 DataCopy(sumSqAddr + off, accReg, maskReg);
+                DataCopy(sumSqLoAddr + off, accLoReg, maskReg);
                 DataCopy(accReg, sumSAddr + off);
+                DataCopy(accLoReg, sumSLoAddr + off);
                 DataCopy(curReg, chunkSAddr + off);
-                Add(accReg, accReg, curReg, maskReg);
+                DfAccumVec(accReg, accLoReg, curReg, maskReg);
                 DataCopy(sumSAddr + off, accReg, maskReg);
+                DataCopy(sumSLoAddr + off, accLoReg, maskReg);
             }
         }
     }
@@ -276,24 +383,33 @@ private:
         __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
         __local_mem__ float* sumSqAddr = (__ubuf__ float*)sumSqBuf_.Get<float>().GetPhyAddr();
         __local_mem__ float* sumSAddr = (__ubuf__ float*)sumSBuf_.Get<float>().GetPhyAddr();
+        __local_mem__ float* sumSqLoAddr = (__ubuf__ float*)sumSqLoBuf_.Get<float>().GetPhyAddr();
+        __local_mem__ float* sumSLoAddr = (__ubuf__ float*)sumSLoBuf_.Get<float>().GetPhyAddr();
 
         __VEC_SCOPE__
         {
-            RegTensor<float> yReg, dyReg, sqReg, sReg, nReg, ysReg, subReg, dxReg;
+            RegTensor<float> yReg, dyReg, sqReg, sqLoReg, sReg, sLoReg, nReg, ysReg, subReg, dxReg;
             uint32_t sregOuter = static_cast<uint32_t>(colTile);
             for (uint16_t i = 0; i < repeatCount; i++) {
                 MaskReg maskReg = UpdateMask<float>(sregOuter);
                 uint32_t sumOff = static_cast<uint32_t>(i * oneRepeat);
                 DataCopy(sqReg, sumSqAddr + sumOff);
+                DataCopy(sqLoReg, sumSqLoAddr + sumOff);
                 DataCopy(sReg, sumSAddr + sumOff);
-                Sqrt(nReg, sqReg, maskReg);
+                DataCopy(sLoReg, sumSLoAddr + sumOff);
+                // n = max(sqrt(sum(x²)), eps): 先把 (hi,lo) 收成正确舍入的 fp32, 再走正确舍入的 sqrt。
+                Add(sqReg, sqReg, sqLoReg, maskReg);
+                Sqrt<float, &SQRT_PRECISE_MODE>(nReg, sqReg, maskReg);
                 Maxs(nReg, nReg, eps_, maskReg);
                 for (uint16_t d = 0; d < dLoop; d++) {
                     uint32_t off = static_cast<uint32_t>(d * rowStride + i * oneRepeat);
                     LoadAndCast(yReg, yAddr, maskReg, off);
                     LoadAndCast(dyReg, dyAddr, maskReg, off);
+                    // (dy - y*s) 拆成 hi/lo 两段减, 否则先合成 fp32 会丢掉 s 的补偿残差。
                     Mul(ysReg, yReg, sReg, maskReg);
                     Sub(subReg, dyReg, ysReg, maskReg);
+                    Mul(ysReg, yReg, sLoReg, maskReg);
+                    Sub(subReg, subReg, ysReg, maskReg);
                     Div(dxReg, subReg, nReg, maskReg);
                     StoreDx<T_X>(dxAddr, off, dxReg, maskReg);
                 }
@@ -332,6 +448,8 @@ private:
     TBuf<TPosition::VECCALC> chunkSBuf_;
     TBuf<TPosition::VECCALC> sumSqBuf_;
     TBuf<TPosition::VECCALC> sumSBuf_;
+    TBuf<TPosition::VECCALC> sumSqLoBuf_;
+    TBuf<TPosition::VECCALC> sumSLoBuf_;
     TBuf<TPosition::VECCALC> slotSqBuf_;
     TBuf<TPosition::VECCALC> slotSBuf_;
 
@@ -339,6 +457,12 @@ private:
     int64_t D_;
     int64_t inner_;
     int64_t colFactor_;
+    int64_t colTileNum_ = 1;
+    int64_t groupPerCore_ = 1;
+    int64_t dSplit_ = 1;
+    int64_t dSliceLen_ = 0;
+    int64_t wsStride_ = 0;
+    AscendC::GlobalTensor<float> wsGm_;
     int64_t colFactorAlign_;
     int64_t tailColAlign_;
     int64_t colFactorAlignF32_;

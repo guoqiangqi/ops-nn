@@ -26,6 +26,7 @@
 #include "arch35/l2_normalize_grad_regbase_dx_split_d.h"
 #include "arch35/l2_normalize_grad_regbase_dx_strided.h"
 #include "arch35/l2_normalize_grad_regbase_dx_strided_split.h"
+#include "arch35/l2_normalize_grad_regbase_elementwise.h"
 #include "arch35/l2_normalize_grad_empty.h"
 
 extern "C" __global__ __aicore__ void l2_normalize_grad(GM_ADDR x, GM_ADDR y, GM_ADDR dy, GM_ADDR dx, GM_ADDR workspace,
@@ -47,7 +48,7 @@ extern "C" __global__ __aicore__ void l2_normalize_grad(GM_ADDR x, GM_ADDR y, GM
         op.Process();
     } else if (TILING_KEY_IS(7010)) {
         L2NormalizeGrad::RegbaseDxSplitD<DTYPE_X> op(&pipe, tilingData);
-        op.Init(x, y, dy, dx);
+        op.Init(x, y, dy, dx, workspace);
         op.Process();
     } else if (TILING_KEY_IS(7020)) {
         L2NormalizeGrad::RegbaseDxStrided<DTYPE_X> op(&pipe, tilingData);
@@ -55,6 +56,10 @@ extern "C" __global__ __aicore__ void l2_normalize_grad(GM_ADDR x, GM_ADDR y, GM
         op.Process();
     } else if (TILING_KEY_IS(7030)) {
         L2NormalizeGrad::RegbaseDxStridedSplit<DTYPE_X> op(&pipe, tilingData);
+        op.Init(x, y, dy, dx, workspace);
+        op.Process();
+    } else if (TILING_KEY_IS(7040)) {
+        L2NormalizeGrad::RegbaseDxElementwise<DTYPE_X> op(&pipe, tilingData);
         op.Init(x, y, dy, dx);
         op.Process();
     }

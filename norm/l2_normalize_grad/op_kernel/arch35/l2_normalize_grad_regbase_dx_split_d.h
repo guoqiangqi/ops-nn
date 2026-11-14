@@ -30,90 +30,11 @@ namespace L2NormalizeGrad {
 using namespace AscendC;
 
 constexpr uint32_t SPLIT_D_MAX_CHUNKS = 256; // 累加槽数; chunk 数超过它时按组累加(D 无上限)
+// s 的补偿残差在 UB 里的槽位: 取 8(32B)而非 1, 因为 UB 向量读要求 32B 对齐。
+constexpr int32_t S_LO_SLOT = 8;
 
-// ---------------------------------------------------------------------------
-// s = sum(y*dy) 的补偿求和(double-float)
-//
-// 为什么需要: 本模板把整条归约轴汇聚到 1 个核的 VL 条车道上, 车道部分和的量级会涨到
-// 远大于最终 s 的水平(实测 (256,255) dim=[1,0] 一例: 车道和 ~289, s=34), 之后每一次
-// 无补偿合并都按车道和的量级舍入 —— 折算到 s 上就是数 ULP。实测该例 NPU 的 s 偏 4.67 ULP,
-// 而同数据 fp32 竞品只偏 0.69 ULP; 对消点(dy ≈ y*s)上这点差异被放大成 1e-9 的绝对误差,
-// 小值域判据直接判红。纯树形归约(DichotomyAdd)只能到 ~2.8 ULP, 不够。
-//
-// 只对 s 做: sq = sum(x*x) 全为正、条件数为 1, 无对消, 不需要补偿。
-// ---------------------------------------------------------------------------
-
-constexpr uint32_t DF_LO_OFFSET = 2U * static_cast<uint32_t>(V_LENGTH); // (hi,lo) 暂存槽里 lo 的起点
-constexpr uint16_t HALF_DIV = 2U;
-constexpr uint16_t DF_MIN_VEC_STRIDE = 8U; // UB 向量读需 32B 对齐 => stride 最小 8 个 fp32
-constexpr float MAX_FINITE_FP32 = 3.402823466e+38F;
-
-// TwoSum: a + b 的**精确**二元表示 —— s 为舍入和, e 为舍入残差, s + e == a + b。
-// 只含加减、不含乘法, 因此不受 FMA 收缩影响。
-__aicore__ inline void TwoSumVec(RegTensor<float>& sumReg, RegTensor<float>& errReg, RegTensor<float>& aReg,
-                                 RegTensor<float>& bReg, MaskReg& mask)
-{
-    RegTensor<float> zReg, t1Reg, t2Reg, absReg, zeroReg;
-    MaskReg finiteMask;
-    Add(sumReg, aReg, bReg, mask);
-    Sub(zReg, sumReg, aReg, mask);  // z  = s - a
-    Sub(t1Reg, sumReg, zReg, mask); // t1 = s - z
-    Sub(t1Reg, aReg, t1Reg, mask);  // t1 = a - (s - z)
-    Sub(t2Reg, bReg, zReg, mask);   // t2 = b - z
-    Add(errReg, t1Reg, t2Reg, mask);
-    // 和溢出成 inf 时残差是 inf - inf = NaN, 把它加回去会把本该是 inf 的结果污染成 NaN
-    // (输入本身含 inf/nan 时同理)。残差非有限即置 0 —— 与 in_training_update_grad_gamma_beta
-    // 的 AddWithResidual 同一处理。补偿求和的意义只在有限域, 非有限值按 IEEE 自然传播即可。
-    Abs(absReg, errReg, mask);
-    Compares<float, CMPMODE::LE>(finiteMask, absReg, MAX_FINITE_FP32, mask);
-    Duplicate(zeroReg, 0.0F, mask);
-    Select(errReg, errReg, zeroReg, finiteMask);
-}
-
-// (hi, lo) += v
-__aicore__ inline void DfAccumVec(RegTensor<float>& hiReg, RegTensor<float>& loReg, RegTensor<float>& vReg,
-                                  MaskReg& mask)
-{
-    RegTensor<float> sReg, eReg;
-    TwoSumVec(sReg, eReg, hiReg, vReg, mask);
-    Add(eReg, eReg, loReg, mask);
-    TwoSumVec(hiReg, loReg, sReg, eReg, mask);
-}
-
-// (hi, lo) += (hi2, lo2)
-__aicore__ inline void DfAccumPairVec(RegTensor<float>& hiReg, RegTensor<float>& loReg, RegTensor<float>& hi2Reg,
-                                      RegTensor<float>& lo2Reg, MaskReg& mask)
-{
-    RegTensor<float> sReg, eReg;
-    TwoSumVec(sReg, eReg, hiReg, hi2Reg, mask);
-    Add(eReg, eReg, loReg, mask);
-    Add(eReg, eReg, lo2Reg, mask);
-    TwoSumVec(hiReg, loReg, sReg, eReg, mask);
-}
-
-// 标量 double-float 累加: (hi, lo) += (h, l)。跨 chunk 合并用, 同样只含加减。
-__aicore__ inline void DfAccumScalar(float& hi, float& lo, float h, float l)
-{
-    float sVal = hi + h;
-    float zVal = sVal - hi;
-    float eVal = (hi - (sVal - zVal)) + (h - zVal);
-    eVal = eVal + lo + l;
-    // 与向量版同理: 残差非有限时丢弃, 让非有限值按 IEEE 自然传播。
-    // (用区间自比较同时判掉 NaN 与 ±inf。)
-    // **两处都要判**: 只清 eVal 不够 —— 和溢出成 inf 后 lo = eVal - (hNew - sVal)
-    // 里的 (inf - inf) 仍会产出 NaN, 最终 hi + lo 又变回 NaN。向量版由 TwoSumVec
-    // 对其 err 输出统一兜底(第二次调用的 err 即是 lo), 标量版必须显式再判一次。
-    if (!(eVal > -MAX_FINITE_FP32 && eVal < MAX_FINITE_FP32)) {
-        eVal = 0.0f;
-    }
-    float hNew = sVal + eVal;
-    float loNew = eVal - (hNew - sVal);
-    if (!(loNew > -MAX_FINITE_FP32 && loNew < MAX_FINITE_FP32)) {
-        loNew = 0.0f;
-    }
-    lo = loNew;
-    hi = hNew;
-}
+// s = sum(y*dy) 的补偿求和(double-float)见 regbase_common.h 的 TwoSumVec / DfAccumScalar。
+// 本模板只对 s 做: sq = sum(x*x) 全为正、条件数为 1, 无对消, 不需要补偿。
 
 template <typename T_X>
 class RegbaseDxSplitD : public RegbaseDxBase<T_X> {
@@ -137,12 +58,20 @@ public:
     __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const L2NormalizeGradTilingData* tilingData) : Base(pipe, tilingData)
     {}
 
-    __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* dy, __gm__ uint8_t* dx)
+    __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* dy, __gm__ uint8_t* dx,
+                                __gm__ uint8_t* workspace)
     {
         rows_ = tiling_->outer;
         cols_ = tiling_->dimLen; // D
-        if (!InitCommon(x, y, dy, dx, cols_)) {
+        dSplit_ = tiling_->dSplit;
+        dSliceLen_ = tiling_->dSliceLen;
+        wsStride_ = tiling_->wsStride;
+        if (!InitCommon(x, y, dy, dx, cols_, dSplit_ <= 1)) {
             return; // 本核无任务
+        }
+        if (dSplit_ > 1) {
+            // 跨核归约的每核固定槽位: sq / s_hi / s_lo 三段。
+            wsGm_.SetGlobalBuffer((__gm__ float*)AscendC::GetUserWorkspace(workspace));
         }
         ubFactorD_ = tiling_->ubFactorElems; // 2VL 对齐的分块长度,由 host 从 ubSize 反推下发
         numChunks_ = tiling_->numChunks;     // host 下发,内核不再 DivCeil
@@ -162,16 +91,63 @@ public:
         if (coreIdx >= usedCoreNum_) {
             return;
         }
+        if (dSplit_ > 1) {
+            // outer < 核数时每条归约轴再切 dSplit 片, 每核负责 (1 行, 1 片), 片间结果跨核求和(issue #66)。
+            int64_t rowIdx = static_cast<int64_t>(coreIdx) / dSplit_;
+            int64_t sliceIdx = static_cast<int64_t>(coreIdx) % dSplit_;
+            int64_t dStart = sliceIdx * dSliceLen_;
+            int64_t dEnd = Min(dStart + dSliceLen_, cols_);
+            FormerProcess(rowIdx, dStart, dEnd, true);
+            WritePartial(rowIdx * dSplit_ + sliceIdx);
+            WsCacheFlush(wsGm_); // 写侧: clean(写回 L2/GM)
+            SyncAll();
+            WsCacheInvalidate(wsGm_); // 读侧: clean+invalidate, 否则读到本核旧副本
+            CombinePartials(rowIdx);
+            LatterProcess(rowIdx, dStart, dEnd);
+            return;
+        }
         int64_t blockTail = rows_ - (usedCoreNum_ - 1) * blockFactor_;
         int64_t calcRowNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
         for (int64_t rowIdx = 0; rowIdx < calcRowNum; rowIdx++) {
-            FormerProcess(rowIdx);
-            LatterProcess(rowIdx);
+            FormerProcess(rowIdx, 0, cols_, false);
+            LatterProcess(rowIdx, 0, cols_);
         }
     }
 
-    // Reduce the whole row into per-row scalars sq (sum x*x) and s (sum y*dy).
-    __aicore__ inline void FormerProcess(int64_t rowIdx)
+    // 把本核负责的 [colStart, colEnd) 片段的 (sum x², sum y·dy) 写到 workspace 的固定槽位。
+    __aicore__ inline void WritePartial(int64_t slot)
+    {
+        const int64_t base = slot * wsStride_;
+        wsGm_.SetValue(base, resSq_);
+        wsGm_.SetValue(base + 1, resHi_);
+        wsGm_.SetValue(base + 2, resLo_);
+    }
+
+    // 把同一行所有片的 (hi, lo) 按固定顺序(double-float)合并 → 正确舍入的 sq / s。
+    __aicore__ inline void CombinePartials(int64_t rowIdx)
+    {
+        LocalTensor<float> tmpSumSqLocal = tmpSumSqBuf_.Get<float>();
+        LocalTensor<float> tmpSumSLocal = tmpSumSBuf_.Get<float>();
+        float sqHi = 0.0f;
+        float sqLo = 0.0f;
+        float sHi = 0.0f;
+        float sLo = 0.0f;
+        for (int64_t slice = 0; slice < dSplit_; slice++) {
+            const int64_t base = (rowIdx * dSplit_ + slice) * wsStride_;
+            DfAccumScalar(sqHi, sqLo, wsGm_.GetValue(base), 0.0f);
+            DfAccumScalar(sHi, sLo, wsGm_.GetValue(base + 1), wsGm_.GetValue(base + 2));
+        }
+        tmpSumSqLocal.SetValue(0, sqHi + sqLo);
+        // s 保留 (hi, lo) 两段供 LatterProcess 逐元素参与分子, 先合成 fp32 会丢掉补偿残差。
+        // lo 落在 slot 8(32B 对齐)而非 slot 1。
+        tmpSumSLocal.SetValue(0, sHi);
+        tmpSumSLocal.SetValue(S_LO_SLOT, sLo);
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+    }
+
+    // Reduce [colStart, colEnd) of a row into per-row scalars sq (sum x*x) and s (sum y*dy).
+    __aicore__ inline void FormerProcess(int64_t rowIdx, int64_t colStart, int64_t colEnd, bool crossCore)
     {
         LocalTensor<float> accumSqLocal = accumBufSq_.Get<float>();
         LocalTensor<float> accumSLocal = accumBufS_.Get<float>();
@@ -182,17 +158,20 @@ public:
         // issue #31 的 1 维 D=1.51e8 需要约 3.7 万个槽, 原实现直接 Duplicate(accum, 0, 36928) 就把
         // 256 槽的缓冲写穿 → errcode 341(VEC 访问 UB 越界)。分组后 D 不再有上限。
         const int64_t maxSlots = static_cast<int64_t>(SPLIT_D_MAX_CHUNKS);
-        float totalSq = 0.0f;
+        // sq 与 s 都走 (hi, lo) 补偿累加: 组间顺序加法每次舍 0.5 ULP, 十几组可积到 ~1.8 ULP,
+        // 使 n 和 dx 整体按相对量偏(issue #56)。组内 ReduceSum 是树形, 误差可忽略。
+        float totalSqHi = 0.0f;
+        float totalSqLo = 0.0f;
         totalSHi_ = 0.0f;
         totalSLo_ = 0.0f;
-        int64_t colIdx = 0;
-        while (colIdx < cols_) {
-            int64_t remainChunks = DivCeil(cols_ - colIdx, ubFactorD_);
+        int64_t colIdx = colStart;
+        while (colIdx < colEnd) {
+            int64_t remainChunks = DivCeil(colEnd - colIdx, ubFactorD_);
             int64_t groupSlots = Min(remainChunks, maxSlots);
             // 不清零、不对齐: 归约范围直接取真实槽数 groupSlots,ReduceSum<AR> 对非 32B 对齐的
             // 末轴走 ReduceARReuseSourceUnAligned 分支,pad 槽根本不进入归约,自然无需 Duplicate。
             for (int64_t slot = 0; slot < groupSlots; slot++, colIdx += ubFactorD_) {
-                int64_t cnt = Min(ubFactorD_, cols_ - colIdx);
+                int64_t cnt = Min(ubFactorD_, colEnd - colIdx);
                 ReduceChunk(rowIdx, colIdx, cnt, accumSqLocal, accumSLocal, slot);
                 DfAccumScalar(totalSHi_, totalSLo_, chunkHi_, chunkLo_);
             }
@@ -200,16 +179,23 @@ public:
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(tmpSumSqLocal, accumSqLocal, accShape, false);
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
-            totalSq += tmpSumSqLocal.GetValue(0);
+            DfAccumScalar(totalSqHi, totalSqLo, tmpSumSqLocal.GetValue(0), 0.0f);
             // s 的跨块合并在 ReduceChunk 里已按 double-float 逐块累进到 (totalSHi_, totalSLo_),
             // 这里不再有 s 的组级 ReduceSum。
         }
-        // 组间总和写回 slot0, 供 LatterProcess 以 DIST_BRC_B32 广播读取。
-        // s 到这里才把补偿残差并回主值——全程只此一次舍入。
-        tmpSumSqLocal.SetValue(0, totalSq);
-        tmpSumSLocal.SetValue(0, totalSHi_ + totalSLo_);
-        SetFlag<HardEvent::S_V>(EVENT_ID0);
-        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        resSq_ = totalSqHi + totalSqLo; // 补偿残差到此并回主值, 全程只在落 fp32 时舍这一次
+        resHi_ = totalSHi_;
+        resLo_ = totalSLo_;
+        if (!crossCore) {
+            // 组间总和写回 slot0, 供 LatterProcess 以 DIST_BRC_B32 广播读取。
+            // s 到这里才把补偿残差并回主值——全程只此一次舍入。
+            tmpSumSqLocal.SetValue(0, resSq_);
+            // 同上: s 的 (hi, lo) 两段分别留到 slot 0 / S_LO_SLOT(32B 对齐)
+            tmpSumSLocal.SetValue(0, totalSHi_);
+            tmpSumSLocal.SetValue(S_LO_SLOT, totalSLo_);
+            SetFlag<HardEvent::S_V>(EVENT_ID0);
+            WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        }
     }
 
     // Load one chunk, compute sum(x*x) and sum(y*dy) over it, store into accum[chunkIdx].
@@ -244,7 +230,8 @@ public:
         // 两块补零槽是给横向树用的: 取 +stride 偏移读时越过 VL 末尾的部分必须读到 0。
         __VEC_SCOPE__
         {
-            RegTensor<float> xReg, yReg, dyReg, sqReg, sReg, accHiReg, accLoReg, zeroReg;
+            RegTensor<float> xReg, yReg, dyReg, sqReg, sReg, accHiReg, accLoReg, zeroReg, errReg, absErrReg;
+            MaskReg errFiniteMask;
             MaskReg fullMask = CreateMask<float>(); // MaskPattern::ALL, 整 VL 写出
             uint32_t sreg = static_cast<uint32_t>(cnt);
             MaskReg maskReg;
@@ -260,7 +247,16 @@ public:
                 LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
                 // Mul 的 ZEROING 已把末轮越界 lane 置 0, 累加它们是恒等操作, 无需额外掩码。
                 Mul(sReg, yReg, dyReg, maskReg);
-                DfAccumVec(accHiReg, accLoReg, sReg, fullMask);
+                // 乘积本身的舍入会累计到 s 上 ~0.3 ULP; 用融合乘加取出残差 e = y*dy - s,
+                // 与 s 一起按精确二元表示累进(issue #56)。
+                Muls(errReg, sReg, -1.0F, maskReg);
+                MulAddDst(errReg, yReg, dyReg, maskReg);
+                // 残差非有限时置零: s 为 ±Inf 时 e = (-Inf)+Inf = NaN, 参与 DfAccumPairVec
+                // 会把整行污染成 NaN; 置零后 Inf 仅按 IEEE 原样传播。
+                Abs(absErrReg, errReg, maskReg);
+                Compares<float, CMPMODE::LE>(errFiniteMask, absErrReg, MAX_FINITE_FP32, maskReg);
+                Select(errReg, errReg, zeroReg, errFiniteMask);
+                DfAccumPairVec(accHiReg, accLoReg, sReg, errReg, fullMask);
             }
             DataCopy(dfAddr, accHiReg, fullMask);
             DataCopy(dfAddr + V_LENGTH, zeroReg, fullMask);
@@ -307,16 +303,16 @@ public:
         WaitFlag<HardEvent::S_V>(EVENT_ID1);
     }
 
-    // Re-stream the row and write dx = (dy - y*s) / max(sqrt(sq), eps).
-    __aicore__ inline void LatterProcess(int64_t rowIdx)
+    // Re-stream [colStart, colEnd) of the row and write dx = (dy - y*s) / max(sqrt(sq), eps).
+    __aicore__ inline void LatterProcess(int64_t rowIdx, int64_t colStart, int64_t colEnd)
     {
         LocalTensor<float> tmpSumSqLocal = tmpSumSqBuf_.Get<float>();
         LocalTensor<float> tmpSumSLocal = tmpSumSBuf_.Get<float>();
         __local_mem__ float* sqSumAddr = (__ubuf__ float*)tmpSumSqLocal.GetPhyAddr();
         __local_mem__ float* sSumAddr = (__ubuf__ float*)tmpSumSLocal.GetPhyAddr();
 
-        for (int64_t colIdx = 0; colIdx < cols_; colIdx += ubFactorD_) {
-            int64_t cnt = Min(ubFactorD_, cols_ - colIdx);
+        for (int64_t colIdx = colStart; colIdx < colEnd; colIdx += ubFactorD_) {
+            int64_t cnt = Min(ubFactorD_, colEnd - colIdx);
             CopyIn(inQueueY_, yGm_, rowIdx, colIdx, cnt);
             LocalTensor<float> yLocal = inQueueY_.DeQue<float>();
             CopyIn(inQueueDy_, dyGm_, rowIdx, colIdx, cnt);
@@ -330,11 +326,15 @@ public:
             __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
             __VEC_SCOPE__
             {
-                RegTensor<float> yReg, dyReg, sqReg, sReg, nReg, ysReg, subReg, dxReg;
+                RegTensor<float> yReg, dyReg, sqReg, sReg, sLoReg, nReg, kReg, dxReg;
                 MaskReg maskAll = CreateMask<float, MaskPattern::ALL>();
                 DataCopy<float, LoadDist::DIST_BRC_B32>(sqReg, sqSumAddr);
+                // s 的 (hi, lo) 两段分别广播, 两段都参与逐元素乘法
                 DataCopy<float, LoadDist::DIST_BRC_B32>(sReg, sSumAddr);
-                Sqrt(nReg, sqReg, maskAll);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(sLoReg, sSumAddr + S_LO_SLOT);
+                Sqrt<float, &SQRT_PRECISE_MODE>(nReg, sqReg, maskAll);
+                // k 补偿 n 的 fp32 舍入残差(每块一次, 不进元素循环)
+                ComputeSqrtResidual(kReg, nReg, sqReg, eps_, maskAll);
                 Maxs(nReg, nReg, eps_, maskAll);
                 uint32_t sreg = static_cast<uint32_t>(cnt);
                 MaskReg maskReg;
@@ -342,9 +342,9 @@ public:
                     maskReg = UpdateMask<float>(sreg);
                     LoadAndCast(yReg, yAddr, maskReg, i * oneRepeat);
                     LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
-                    Mul(ysReg, yReg, sReg, maskReg);
-                    Sub(subReg, dyReg, ysReg, maskReg);
-                    Div(dxReg, subReg, nReg, maskReg);
+                    // dx = (dy - y*s)/n 的补偿算式: 乘积+减法一次舍入、商做残差修正、
+                    // n 的舍入用 k 补掉(见 common.h 的 ComputeDxCompensated)
+                    ComputeDxCompensated(dxReg, yReg, dyReg, sReg, sLoReg, nReg, kReg, maskReg);
                     StoreDx<T_X>(dxAddr, static_cast<uint32_t>(i * oneRepeat), dxReg, maskReg);
                 }
             }
@@ -384,11 +384,19 @@ private:
     float chunkLo_ = 0.0f;
     float totalSHi_ = 0.0f;
     float totalSLo_ = 0.0f;
+    // 本核片段的归约结果(跨核路径写 workspace)
+    float resSq_ = 0.0f;
+    float resHi_ = 0.0f;
+    float resLo_ = 0.0f;
 
     int64_t rows_;
     int64_t cols_;
     int64_t ubFactorD_;
     int64_t numChunks_;
+    int64_t dSplit_ = 1;
+    int64_t dSliceLen_ = 0;
+    int64_t wsStride_ = 0;
+    AscendC::GlobalTensor<float> wsGm_;
 };
 } // namespace L2NormalizeGrad
 #endif // L2_NORMALIZE_GRAD_REGBASE_DX_SPLIT_D_H
