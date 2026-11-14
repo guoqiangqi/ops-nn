@@ -41,6 +41,14 @@ constexpr int32_t kSort32Elements = 32;
 constexpr int32_t kSort32MaxRepeats = 255;
 constexpr int64_t kMaxSort32Records = kSort32Elements * kSort32MaxRepeats;
 constexpr int32_t kMergeFanIn = 4;
+// MrgSort's four source slots; the count of active inputs is compared with
+// these zero-based positions before selecting a real source or slot zero.
+enum MergeInputSlot : int32_t {
+    kMergeFirstInput = 0,
+    kMergeSecondInput = 1,
+    kMergeThirdInput = 2,
+    kMergeFourthInput = 3
+};
 constexpr int32_t kBinaryTreeArity = 2;
 constexpr int32_t kMaxGroupWidth = 32;
 constexpr int32_t kDefaultVectorLanes = 256;

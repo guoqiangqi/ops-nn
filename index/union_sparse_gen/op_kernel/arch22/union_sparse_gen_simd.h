@@ -768,10 +768,17 @@ private:
                     lens[s] = run;
                 }
                 auto first = src[p * Plan::kMergeFanIn * run * Plan::kPairWords];
-                MrgSortSrcList<float> list(first,
-                                           src[(p * Plan::kMergeFanIn + (n > 1 ? 1 : 0)) * run * Plan::kPairWords],
-                                           src[(p * Plan::kMergeFanIn + (n > 2 ? 2 : 0)) * run * Plan::kPairWords],
-                                           src[(p * Plan::kMergeFanIn + (n > 3 ? 3 : 0)) * run * Plan::kPairWords]);
+                MrgSortSrcList<float> list(
+                    first,
+                    src[(p * Plan::kMergeFanIn +
+                         (n > Plan::kMergeSecondInput ? Plan::kMergeSecondInput : Plan::kMergeFirstInput)) *
+                        run * Plan::kPairWords],
+                    src[(p * Plan::kMergeFanIn +
+                         (n > Plan::kMergeThirdInput ? Plan::kMergeThirdInput : Plan::kMergeFirstInput)) *
+                        run * Plan::kPairWords],
+                    src[(p * Plan::kMergeFanIn +
+                         (n > Plan::kMergeFourthInput ? Plan::kMergeFourthInput : Plan::kMergeFirstInput)) *
+                        run * Plan::kPairWords]);
                 MrgSort(dst[p * Plan::kMergeFanIn * run * Plan::kPairWords], list,
                         MrgSort4Info(lens, false, uint16_t((1U << n) - 1), 1));
             }

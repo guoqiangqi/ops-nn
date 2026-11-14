@@ -96,8 +96,10 @@ __aicore__ inline void MergeMembershipSortTail(LocalTensor<float> dst, LocalTens
              uint32_t(lens[0] * Plan::kPairWords));
     } else {
         auto a = src[offset], b = src[(first + 1) * run * Plan::kPairWords];
-        auto c = src[(first + (count > 2 ? 2 : 0)) * run * Plan::kPairWords],
-             d = src[(first + (count > 3 ? 3 : 0)) * run * Plan::kPairWords];
+        auto c = src[(first + (count > Plan::kMergeThirdInput ? Plan::kMergeThirdInput : Plan::kMergeFirstInput)) *
+                     run * Plan::kPairWords],
+             d = src[(first + (count > Plan::kMergeFourthInput ? Plan::kMergeFourthInput : Plan::kMergeFirstInput)) *
+                     run * Plan::kPairWords];
         MrgSort(dst[offset], MrgSortSrcList<float>(a, b, c, d),
                 MrgSort4Info(lens, false, uint16_t((1U << count) - 1), 1));
     }
@@ -113,8 +115,9 @@ __aicore__ inline LocalTensor<float> MergeMembershipRuns(LocalTensor<float> src,
         if (complete) {
             uint16_t lens[Plan::kMergeFanIn] = {uint16_t(run), uint16_t(run), uint16_t(run), uint16_t(run)};
             MrgSort(dst,
-                    MrgSortSrcList<float>(src, src[run * Plan::kPairWords], src[run * (Plan::kPairWords * 2)],
-                                          src[run * (Plan::kPairWords * 3)]),
+                    MrgSortSrcList<float>(src, src[run * Plan::kPairWords],
+                                          src[run * (Plan::kPairWords * Plan::kMergeThirdInput)],
+                                          src[run * (Plan::kPairWords * Plan::kMergeFourthInput)]),
                     MrgSort4Info(lens, false, (1U << Plan::kMergeFanIn) - 1, uint8_t(complete)));
         }
         MergeMembershipSortTail(dst, src, allocated, complete, runs, run);

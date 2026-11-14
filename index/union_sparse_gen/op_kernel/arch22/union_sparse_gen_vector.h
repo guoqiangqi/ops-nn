@@ -504,7 +504,9 @@ __aicore__ inline LocalTensor<float> MergeResidentRuns(LocalTensor<float> src, L
                 DataCopy(dst[destinationOffset], src[offsets[0]], uint32_t(length * Plan::kPairWords));
             } else {
                 auto a = src[offsets[0]], b = src[offsets[1]];
-                auto c = src[offsets[count > 2 ? 2 : 0]], d = src[offsets[count > 3 ? 3 : 0]];
+                auto c = src[offsets[count > Plan::kMergeThirdInput ? Plan::kMergeThirdInput : Plan::kMergeFirstInput]],
+                     d = src[offsets[count > Plan::kMergeFourthInput ? Plan::kMergeFourthInput :
+                                                                       Plan::kMergeFirstInput]];
                 MrgSort(dst[destinationOffset], MrgSortSrcList<float>(a, b, c, d),
                         MrgSort4Info(lens, false, uint16_t((1U << count) - 1), 1));
             }
@@ -638,13 +640,16 @@ __aicore__ inline void MergeVectorStreams(int32_t node, int32_t first, int32_t c
         return;
     }
     auto a = floats[StreamStart(sources[0])], b = floats[StreamStart(sources[1])];
-    auto c = floats[StreamStart(sources[active > 2 ? 2 : 0])];
-    auto d = floats[StreamStart(sources[active > 3 ? 3 : 0])];
+    auto c = floats[StreamStart(
+        sources[active > Plan::kMergeThirdInput ? Plan::kMergeThirdInput : Plan::kMergeFirstInput])];
+    auto d = floats[StreamStart(
+        sources[active > Plan::kMergeFourthInput ? Plan::kMergeFourthInput : Plan::kMergeFirstInput])];
     MrgSort(floats[destination], MrgSortSrcList<float>(a, b, c, d),
             MrgSort4Info(lens, true, uint16_t((1U << active) - 1), 1));
     PipeBarrier<PIPE_V>();
     uint16_t consumed[Plan::kMergeFanIn] = {};
-    GetMrgSortResult(consumed[0], consumed[1], consumed[2], consumed[3]);
+    GetMrgSortResult(consumed[Plan::kMergeFirstInput], consumed[Plan::kMergeSecondInput],
+                     consumed[Plan::kMergeThirdInput], consumed[Plan::kMergeFourthInput]);
     SetFlag<HardEvent::V_S>(EVENT_ID0);
     WaitFlag<HardEvent::V_S>(EVENT_ID0);
     int32_t n = 0;
