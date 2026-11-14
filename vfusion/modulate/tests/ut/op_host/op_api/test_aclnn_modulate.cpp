@@ -16,9 +16,41 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
+#include "base/err_mgr.h"
 
 using namespace op;
 using namespace std;
+
+static void ExpectOptionalRankReports(const std::vector<error_message::ErrMsgRawItem>& reports,
+                                      const char* expectedMessage)
+{
+    size_t parameterReports = 0;
+    size_t missingContextReports = 0;
+    size_t resourceContextReports = 0;
+    for (const auto& report : reports) {
+        ASSERT_NE(report.error_id, nullptr);
+        ASSERT_NE(report.error_message, nullptr);
+        const std::string code(report.error_id.get());
+        const std::string message(report.error_message.get());
+        if (code == "EZ1001") {
+            ++parameterReports;
+            EXPECT_EQ(message, expectedMessage);
+        } else if (code == "EE1018") {
+            ++missingContextReports;
+            EXPECT_NE(message.find("No valid context is bound to the current thread"), std::string::npos);
+        } else if (code == "EE1001") {
+            ++resourceContextReports;
+            EXPECT_NE(message.find("rtsGetResInCurrentThread execution failed"), std::string::npos);
+        } else {
+            ADD_FAILURE() << "Unexpected raw report: " << code << ": " << message;
+        }
+    }
+    EXPECT_EQ(parameterReports, 1U);
+    // CPU-only API fixtures may additionally report the separate missing-runtime-context fault.
+    EXPECT_LE(missingContextReports, 1U);
+    EXPECT_EQ(resourceContextReports, missingContextReports);
+    EXPECT_EQ(reports.size(), 1U + missingContextReports + resourceContextReports);
+}
 
 class l2_modulate_test : public testing::Test {
 protected:
@@ -170,8 +202,12 @@ TEST_F(l2_modulate_test, ascend910B_case_6)
     auto ut = OP_API_UT(aclnnModulate, INPUT(self_desc, scale_desc, shift_desc), OUTPUT(out_desc));
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    const auto reports = error_message::GetErrMgrRawErrorMessages();
+    ExpectOptionalRankReports(reports, "The dimension of scaleOptional must be 2 or 3, but got 1.");
 }
 
 // checkShape for scale
@@ -230,8 +266,12 @@ TEST_F(l2_modulate_test, ascend910B_case_10)
     auto ut = OP_API_UT(aclnnModulate, INPUT(self_desc, scale_desc, shift_desc), OUTPUT(out_desc));
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    const auto reports = error_message::GetErrMgrRawErrorMessages();
+    ExpectOptionalRankReports(reports, "The dimension of shiftOptional must be 2 or 3, but got 1.");
 }
 
 // checkShape for shift
