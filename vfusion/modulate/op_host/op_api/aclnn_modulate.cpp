@@ -114,8 +114,8 @@ static bool CheckShape(const aclTensor* self, const aclTensor* scaleOptional, co
         size_t optionalDimNum = optionalShape.GetDimNum();
         // 可选tensor的维度是否为2或3
         if (optionalDimNum != 2 && optionalDimNum != 3) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of %s and shiftOptional must be 2 or 3, but got %zu.",
-                    tensorName, optionalDimNum);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of %s must be 2 or 3, but got %zu.", tensorName,
+                    optionalDimNum);
             return false;
         }
         // 第一和最后一个维度是否匹配
