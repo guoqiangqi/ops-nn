@@ -12,7 +12,7 @@
 
 /*!
  * \file l2_normalize_grad_regbase_dx_split_d.h
- * \brief L2NormalizeGrad DX split-D kernel (TilingKey 7010).
+ * \brief L2NormalizeGrad DX split-D kernel (7010), with cross-core specialization (7040).
  *
  * Applies when inner == 1 but D (reduced-axis length) exceeds UB. The row is streamed in chunks
  * of tilingData.ubFactorElems (host 反推). Pass 1 (FormerProcess) reduces each chunk (sum(x*x), sum(y*dy)) into a
@@ -115,7 +115,7 @@ __aicore__ inline void DfAccumScalar(float& hi, float& lo, float h, float l)
     hi = hNew;
 }
 
-template <typename T_X>
+template <typename T_X, bool CROSS_CORE = false>
 class RegbaseDxSplitD : public RegbaseDxBase<T_X> {
     using Base = RegbaseDxBase<T_X>;
     using Base::blockFactor_;
@@ -137,12 +137,26 @@ public:
     __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const L2NormalizeGradTilingData* tilingData) : Base(pipe, tilingData)
     {}
 
-    __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* dy, __gm__ uint8_t* dx)
+    __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* dy, __gm__ uint8_t* dx,
+                                GM_ADDR workspace = nullptr)
     {
         rows_ = tiling_->outer;
         cols_ = tiling_->dimLen; // D
-        if (!InitCommon(x, y, dy, dx, cols_)) {
-            return; // 本核无任务
+        if constexpr (CROSS_CORE) {
+            coreIdx_ = GetBlockIdx();
+            usedCoreNum_ = tiling_->usedCoreNum;
+            eps_ = tiling_->eps;
+            const int64_t offset = static_cast<int64_t>(coreIdx_) * tiling_->coreDimLen;
+            cols_ = Min(tiling_->coreDimLen, tiling_->dimLen - offset);
+            xGm_.SetGlobalBuffer((__gm__ T_X*)x + offset);
+            yGm_.SetGlobalBuffer((__gm__ T_X*)y + offset);
+            dyGm_.SetGlobalBuffer((__gm__ T_X*)dy + offset);
+            dxGm_.SetGlobalBuffer((__gm__ T_X*)dx + offset);
+            partialGm_.SetGlobalBuffer((__gm__ float*)workspace);
+        } else {
+            if (!InitCommon(x, y, dy, dx, cols_)) {
+                return; // 本核无任务
+            }
         }
         ubFactorD_ = tiling_->ubFactorElems; // 2VL 对齐的分块长度,由 host 从 ubSize 反推下发
         numChunks_ = tiling_->numChunks;     // host 下发,内核不再 DivCeil
@@ -158,6 +172,12 @@ public:
 
     __aicore__ inline void Process()
     {
+        if constexpr (CROSS_CORE) {
+            FormerProcess(0);
+            MergePartials();
+            LatterProcess(0);
+            return;
+        }
         uint32_t coreIdx = GetBlockIdx();
         if (coreIdx >= usedCoreNum_) {
             return;
@@ -367,6 +387,49 @@ public:
     }
 
 private:
+    // Each core owns a 32B workspace slot. Publish before the global barrier, then
+    // combine in a fixed core order on every core; no atomics or rounded s partials.
+    __aicore__ inline void MergePartials()
+    {
+        constexpr uint32_t slotFloats = 8;
+        LocalTensor<float> out = outQueueDx_.template AllocTensor<float>();
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        for (uint32_t i = 0; i < slotFloats; ++i) {
+            out.SetValue(i, 0.0f);
+        }
+        out.SetValue(0, tmpSumSqBuf_.Get<float>().GetValue(0));
+        out.SetValue(1, totalSHi_);
+        out.SetValue(2, totalSLo_);
+        SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+        DataCopy(partialGm_[coreIdx_ * slotFloats], out, slotFloats);
+        SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+        outQueueDx_.FreeTensor(out);
+        SyncAll();
+
+        LocalTensor<float> partial = inQueueX_.template AllocTensor<float>();
+        DataCopy(partial, partialGm_, usedCoreNum_ * slotFloats);
+        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        float sqHi = 0.0f;
+        float sqLo = 0.0f;
+        float sHi = 0.0f;
+        float sLo = 0.0f;
+        for (uint32_t i = 0; i < usedCoreNum_; ++i) {
+            const uint32_t off = i * slotFloats;
+            DfAccumScalar(sqHi, sqLo, partial.GetValue(off), 0.0f);
+            DfAccumScalar(sHi, sLo, partial.GetValue(off + 1), partial.GetValue(off + 2));
+        }
+        inQueueX_.FreeTensor(partial);
+        tmpSumSqBuf_.Get<float>().SetValue(0, sqHi + sqLo);
+        tmpSumSBuf_.Get<float>().SetValue(0, sHi + sLo);
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+    }
+
+    GlobalTensor<float> partialGm_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueY_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueDy_;

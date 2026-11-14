@@ -12,7 +12,7 @@
  * \file l2_normalize_grad_tiling.cpp
  * \brief L2NormalizeGrad arch35 (Ascend950) tiling.
  *
- * Splits the outer groups across AI cores (no cross-core reduction). Selects the DX template by the
+ * Splits outer groups across AI cores, or splits D for a single large reduction (7040). Selects the DX template by the
  * [outer, D, inner] decomposition: inner==1 -> full-load (7000) or split-D (7010) by D vs UB;
  * inner>1 -> strided (7020), or strided-split (7030) when the whole D cannot stay resident in UB.
  * Empty tensor -> 8000.
@@ -59,6 +59,9 @@ constexpr uint32_t FULL_LOAD_KEY = 7000;
 constexpr uint32_t SPLIT_D_KEY = 7010;
 constexpr uint32_t STRIDED_KEY = 7020;
 constexpr uint32_t STRIDED_SPLIT_KEY = 7030;
+constexpr uint32_t CROSS_CORE_D_KEY = 7040;
+constexpr int64_t PARTIAL_SLOT_FLOATS = 8; // one 32B slot per core: sq, sHi, sLo, padding
+constexpr int64_t MIN_CHUNKS_PER_CORE = 4; // amortize synchronization on large reductions
 constexpr int64_t K_MAX_CHUNK_SLOTS = 64; // 7030 跨分块树形规约的最大组大小(仅占 ~1.7% tile)
 constexpr int64_t MIN_D_TILE = 128;       // 2VL:strided-split 每趟至少铺满这么多行,避免列切太碎
 // 与内核常量一一对应(l2_normalize_grad_regbase_common.h / _split_d.h);host 是 UB 尺寸的唯一权威
@@ -576,15 +579,35 @@ static ge::graphStatus L2NormalizeGradTilingFunc(gert::TilingContext* context)
     SelectTemplate(outer, dimLen, inner, totalNum, coreNum, ubSize, block, vlElems, tilingKey, blockFactor, usedCoreNum,
                    colFactor, dFactor, ubFactorElems, chunkSlots);
 
+    // A single large reduction otherwise occupies only one AIV. Split contiguous D shards;
+    // keep enough work per core and ensure all partial slots fit in one existing input buffer.
+    int64_t coreDimLen = 0;
+    if (tilingKey == SPLIT_D_KEY && outer == 1) {
+        const int64_t shards = std::min({coreNum, dimLen / (MIN_CHUNKS_PER_CORE * ubFactorElems),
+                                         ubFactorElems / PARTIAL_SLOT_FLOATS});
+        if (shards > 1) {
+            coreDimLen = CeilDiv(CeilDiv(dimLen, shards), block) * block;
+            usedCoreNum = CeilDiv(dimLen, coreDimLen);
+            tilingKey = CROSS_CORE_D_KEY;
+            OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+                        OP_LOGE(context->GetNodeName(), "Failed to set cross-core schedule mode."),
+                        return ge::GRAPH_FAILED);
+        }
+    }
+
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace; // 系统 workspace 预留经平台接口取,不写死
+    currentWorkspace[0] = sysWorkspace + (tilingKey == CROSS_CORE_D_KEY ?
+        usedCoreNum * PARTIAL_SLOT_FLOATS * FLOAT_BYTE : 0);
 
     // 【传播分支】自身不产生新的拒收条件,其全部触发条件由 FillTilingData 内
     // CheckUbBudget 一条拒收覆盖(UB 预算越界)。
-    OP_CHECK_IF(FillTilingData(context, tilingKey, ubSize, block, vlElems, outer, dimLen, inner, blockFactor,
+    // 7040 reuses exactly the 7010 UB layout and compensated per-shard reduction.
+    const uint32_t bufferKey = tilingKey == CROSS_CORE_D_KEY ? SPLIT_D_KEY : tilingKey;
+    OP_CHECK_IF(FillTilingData(context, bufferKey, ubSize, block, vlElems, outer, dimLen, inner, blockFactor,
                                usedCoreNum, colFactor, dFactor, ubFactorElems, chunkSlots, eps) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "Failed to fill tiling data."), return ge::GRAPH_FAILED);
+    context->GetTilingData<L2NormalizeGradTilingData>()->coreDimLen = coreDimLen;
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum > 0 ? usedCoreNum : 1));
     context->SetTilingKey(tilingKey);

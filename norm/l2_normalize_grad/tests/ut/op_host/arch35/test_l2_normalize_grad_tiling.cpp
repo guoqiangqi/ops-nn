@@ -21,6 +21,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "../../../../op_host/arch35/l2_normalize_grad_tiling.h"
+#include "../../../../op_kernel/arch35/l2_normalize_grad_tiling_data.h"
 
 using namespace std;
 using namespace ge;
@@ -90,7 +91,8 @@ ge::graphStatus RunTiling(gert::StorageShape& xShape, gert::StorageShape& yShape
                           gert::StorageShape& dxShape, const std::vector<int64_t>& dim, uint64_t& tilingKey,
                           ge::DataType xDt = ge::DT_FLOAT, ge::DataType yDt = ge::DT_FLOAT,
                           ge::DataType dyDt = ge::DT_FLOAT, ge::DataType dxDt = ge::DT_FLOAT,
-                          ge::Format fmt = ge::FORMAT_ND, const FakePlatform& fp = FakePlatform{})
+                          ge::Format fmt = ge::FORMAT_ND, const FakePlatform& fp = FakePlatform{},
+                          L2NormalizeGradTilingData* actual = nullptr)
 {
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -140,6 +142,11 @@ ge::graphStatus RunTiling(gert::StorageShape& xShape, gert::StorageShape& yShape
     auto ret = tiling_func(tiling_context);
     if (ret == ge::GRAPH_SUCCESS) {
         tilingKey = tiling_context->GetTilingKey();
+        if (actual != nullptr) {
+            *actual = *tiling_context->GetTilingData<L2NormalizeGradTilingData>();
+            EXPECT_EQ(tiling_context->GetBlockDim(), actual->usedCoreNum);
+            EXPECT_GE(static_cast<const size_t*>(ws_size->GetData())[0], actual->usedCoreNum * 32);
+        }
     }
     return ret;
 }
@@ -213,6 +220,29 @@ TEST_F(L2NormalizeGradTiling, tilingkey_split_d_7010)
 {
     uint64_t key = 0;
     EXPECT_EQ(RunTilingSameShape({4, 8192}, {1}, key), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7010U);
+}
+
+TEST_F(L2NormalizeGradTiling, tilingkey_large_all_axes_cross_core_7040)
+{
+    uint64_t key = 0;
+    auto shape = MakeShape({622960, 3, 3});
+    L2NormalizeGradTilingData actual;
+    EXPECT_EQ(RunTiling(shape, shape, shape, shape, {2, 2, 1, 2, 2, 0, -1, -2, 1, -3}, key,
+                        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                        ge::FORMAT_ND, FakePlatform{}, &actual),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7040U);
+    EXPECT_EQ(actual.usedCoreNum, 64);
+    EXPECT_EQ(actual.coreDimLen, 87608);
+    EXPECT_LT((actual.usedCoreNum - 1) * actual.coreDimLen, actual.dimLen);
+    EXPECT_GE(actual.usedCoreNum * actual.coreDimLen, actual.dimLen);
+}
+
+TEST_F(L2NormalizeGradTiling, tilingkey_small_single_group_keeps_7010)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTilingSameShape({8192}, {0}, key), ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 7010U);
 }
 
