@@ -107,7 +107,6 @@ int32_t RunExample()
     }
     if (outputs.size() != 2 || !CheckOutput(outputs[0], xShape, 2) || !CheckOutput(outputs[1], xShape, 4)) {
         std::printf("RmsNormQuantV2 output verification failed\n");
-        ge::GEFinalize();
         return FAILED_CODE;
     }
     std::printf("RmsNormQuantV2 PASS: y1=[2,...], y2=[4,...], both shapes=[2,16]\n");
