@@ -594,3 +594,319 @@ def test_typical_functional(case):
  for slot in range(conv.shape[0]):
   if slot not in chosen:assert torch.equal(after[slot*stride:slot*stride+payload],conv_before[slot*stride:slot*stride+payload])
   if slot<conv.shape[0]-1:assert torch.equal(after[slot*stride+payload:(slot+1)*stride],conv_before[slot*stride+payload:(slot+1)*stride])
+
+
+def _mxfp8_frontend():
+    return sys.modules[_module().SequenceProjectionStage.__module__]
+
+@pytest.mark.parametrize('kind', ['payload_dtype','payload_rank','heads','hidden','scale_dtype','scale_shape','device'])
+def test_frontend_mxfp8_metadata_rejections(kind):
+    q=torch.empty((4608,7168),dtype=torch.float8_e4m3fn,device='meta')
+    s=torch.empty((4608,224),dtype=torch.uint8,device='meta')
+    if kind=='payload_dtype':q=q.to(torch.bfloat16)
+    if kind=='payload_rank':q=q.view(-1)
+    if kind=='heads':q=q[:128]
+    if kind=='hidden':q=q[:,:7136]
+    if kind=='scale_dtype':s=s.float()
+    if kind=='scale_shape':s=s[:,:112]
+    with pytest.raises((TypeError,ValueError)):
+        _mxfp8_frontend().dequantize_qkv_mxfp8(q,s)
+
+@pytest.mark.npu
+@pytest.mark.usefixtures('npu_session')
+@pytest.mark.parametrize('paired',[False,True])
+@pytest.mark.parametrize('fp8_dtype', [torch.float8_e4m3fn, torch.float8_e5m2], ids=['e4m3', 'e5m2'])
+def test_frontend_mxfp8_all_codes_and_scale_ranges(paired, fp8_dtype):
+    # Every FP8 byte code in every selected scale range, including NaNs,
+    # signed zeros, subnormals and overflow; independent FP32 CPU arithmetic.
+    elements=4608*7168
+    codes=torch.arange(256,dtype=torch.int32).to(torch.uint8).repeat(elements//256)
+    q=codes.view(fp8_dtype).reshape(4608,7168)
+    exponents=torch.tensor([0,100,119,127,130,140,254,255],dtype=torch.uint8)
+    # Each scale owns all 256 byte codes across eight adjacent groups.
+    s=exponents.repeat_interleave(8).repeat(elements//32//64).reshape(4608,224)
+    scales=torch.exp2(s.float()-127)
+    scales[s==255]=float('nan')
+    reference=(q.float().reshape(4608,224,32)*scales.unsqueeze(-1)).reshape_as(q).bfloat16()
+    device_scale=s.reshape(4608,112,2) if paired else s
+    actual=_mxfp8_frontend().dequantize_qkv_mxfp8(q.npu(),device_scale.npu(),nz=False)
+    torch.npu.synchronize()
+    actual_cpu = actual.cpu()
+    torch.testing.assert_close(actual_cpu,reference,rtol=0,atol=0,equal_nan=True)
+    zeros = reference == 0
+    assert torch.equal(torch.signbit(actual_cpu[zeros]), torch.signbit(reference[zeros]))
+
+@pytest.mark.interception
+@pytest.mark.parametrize('paired', [False, True])
+@pytest.mark.parametrize('fp8_dtype', [torch.float8_e4m3fn, torch.float8_e5m2], ids=['e4m3', 'e5m2'])
+def test_mxfp8_public_meta_path(paired, fp8_dtype):
+    a, _, _ = _make_arguments(dict(B=8, N=12, S=4), device='meta')
+    a['qkv_projection_weight'] = torch.empty((4608, 7168), dtype=fp8_dtype, device='meta')
+    a['mx_scale'] = torch.empty((4608, 112, 2) if paired else (4608, 224), dtype=torch.uint8, device='meta')
+    result = _module().mega_recurrent_kda_op(**a)
+    assert result[0].shape == a['hidden_states'].shape
+    for output, name in zip(result[1:], ('conv_state', 'replay_u', 'replay_k', 'replay_decay')):
+        assert output is a[name]
+
+@pytest.mark.interception
+@pytest.mark.parametrize('kind', ['missing_scale', 'bf16_with_scale', 'scale_dtype', 'scale_shape', 'scale_rank', 'scale_device', 'scale_noncontiguous', 'payload_dtype'])
+@pytest.mark.parametrize('fp8_dtype', [torch.float8_e4m3fn, torch.float8_e5m2], ids=['e4m3', 'e5m2'])
+def test_mxfp8_public_metadata_rejections(kind, fp8_dtype):
+    a, _, _ = _make_arguments(dict(B=8, N=12, S=4), device='meta')
+    a['qkv_projection_weight'] = torch.empty((4608, 7168), dtype=fp8_dtype, device='meta')
+    a['mx_scale'] = torch.empty((4608, 224), dtype=torch.uint8, device='meta')
+    if kind == 'missing_scale': a.pop('mx_scale')
+    if kind == 'bf16_with_scale': a['qkv_projection_weight'] = a['qkv_projection_weight'].to(torch.bfloat16)
+    if kind == 'scale_dtype': a['mx_scale'] = a['mx_scale'].float()
+    if kind == 'scale_shape': a['mx_scale'] = a['mx_scale'][:, :112]
+    if kind == 'scale_rank': a['mx_scale'] = a['mx_scale'].view(-1)
+    if kind == 'scale_device': a['mx_scale'] = torch.empty((4608, 224), dtype=torch.uint8)
+    if kind == 'scale_noncontiguous': a['mx_scale'] = torch.empty((4608, 448), dtype=torch.uint8, device='meta')[:, ::2]
+    if kind == 'payload_dtype': a['qkv_projection_weight'] = a['qkv_projection_weight'].to(torch.float16)
+    with pytest.raises((TypeError, ValueError)):
+        _module().mega_recurrent_kda_op(**a)
+
+
+def _mxfp8_cpu_weight(payload, scales):
+    rows, width = payload.shape
+    exponent = scales.view(torch.uint8).cpu().reshape(rows, width // 32)
+    factor = torch.exp2(exponent.float() - 127)
+    factor[exponent == 255] = float('nan')
+    return (payload.cpu().float().reshape(rows, width // 32, 32) * factor.unsqueeze(-1)).reshape(rows, width).bfloat16()
+
+
+def _mxfp8_public_pair(case, *, original_bf16=False, fp8_dtype=torch.float8_e4m3fn):
+    import torch_npu
+    cpu, _, _ = _make_arguments(dict(case, L=12, capacity=11, seed=20261114), poison=True)
+    payload, scales = torch_npu.npu_dynamic_mx_quant(cpu['qkv_projection_weight'].npu(),
+        dst_type=fp8_dtype, block_size=32)
+    scale_bytes = scales.view(torch.uint8).reshape(payload.shape[0], 224)
+    if case.get('paired', False):
+        scale_bytes = scale_bytes.reshape(payload.shape[0], 112, 2)
+    if case.get('e8m0', False):
+        scale_bytes = scale_bytes.view(torch.float8_e8m0fnu)
+    if not original_bf16:
+        cpu['qkv_projection_weight'] = _mxfp8_cpu_weight(payload, scale_bytes)
+    bf16 = _to_npu(cpu)
+    mx = dict(bf16, qkv_projection_weight=payload, mx_scale=scale_bytes)
+    mutable = ('conv_state', 'replay_u', 'replay_k', 'replay_decay')
+    for name in mutable:
+        mx[name] = _physical_span(bf16[name]).clone().as_strided(bf16[name].shape, bf16[name].stride())
+    return mx, bf16
+
+
+def _assert_mxfp8_results(actual, expected, mx):
+    assert torch.isfinite(actual[0]).all().item()
+    assert torch.isfinite(expected[0]).all().item()
+    for found, want in zip(actual, expected):
+        torch.testing.assert_close(found, want, rtol=0, atol=0, equal_nan=True)
+    for found, name in zip(actual[1:], ('conv_state', 'replay_u', 'replay_k', 'replay_decay')):
+        assert found.data_ptr() == mx[name].data_ptr()
+
+
+@pytest.mark.npu
+@pytest.mark.functional
+@pytest.mark.parametrize('case', [
+    dict(B=8, N=12, S=4, cores=32),
+    dict(B=40, N=12, S=4, cores=32, paired=True, e8m0=True),
+    dict(B=8, N=12, S=8, cores=16, paired=True),
+    dict(B=3, N=12, S=7, cores=24),
+    dict(B=16, N=6, S=4, cores=28, paired=True),
+    dict(B=4, N=24, S=4, cores=28),
+    dict(B=16, N=6, S=8, cores=28),
+    dict(B=4, N=24, S=8, cores=28, paired=True),
+    dict(B=1, N=6, S=1, cores=8),
+    dict(B=2, N=24, S=7, cores=28, paired=True),
+    dict(B=16, N=12, S=4, cores=32, paired=True),
+    dict(B=24, N=12, S=4, cores=32, paired=True),
+    dict(B=32, N=12, S=4, cores=32, paired=True),
+    dict(B=48, N=12, S=4, cores=32, paired=True),
+    dict(B=56, N=12, S=4, cores=32, paired=True),
+    dict(B=64, N=12, S=4, cores=32, paired=True),
+], ids=['TP8-S4', 'TP8-S4-batch5-C', 'TP8-S8', 'TP8-variable', 'TP16-S4', 'TP4-S4', 'TP16-S8', 'TP4-S8', 'TP16-variable', 'TP4-variable', 'TP8-S4-batch2', 'TP8-S4-batch3', 'TP8-S4-batch4', 'TP8-S4-batch6', 'TP8-S4-batch7', 'TP8-S4-batch8'])
+@pytest.mark.parametrize('fp8_dtype', [torch.float8_e4m3fn, torch.float8_e5m2], ids=['e4m3', 'e5m2'])
+def test_mxfp8_public_matches_bf16(case, monkeypatch, fp8_dtype):
+    """Exercise the real entry, not a helper: every returned tensor must match BF16 exactly."""
+    import torch_npu
+    torch.set_num_threads(8)
+    mx, bf16 = _mxfp8_public_pair(case, fp8_dtype=fp8_dtype)
+    module = _module()
+    # Calling the old preprocessing helper would fail this test immediately.
+    def forbidden_helper(*args, **kwargs):
+        raise AssertionError('public MX path must execute its compiled entry, not a Python preprocessing helper')
+    monkeypatch.setattr(_mxfp8_frontend(), 'dequantize_qkv_mxfp8', forbidden_helper)
+    stream = torch.npu.Stream()
+    torch.npu.set_stream_limit(stream, cube_num=case['cores'], vector_num=2*case['cores'])
+    stream.wait_stream(torch.npu.current_stream())
+    checkpoint = _physical_span(mx['checkpoint_state']).cpu().view(torch.uint8).clone()
+    with torch.inference_mode(), torch.npu.stream(stream):
+        expected = tuple(t.clone() for t in module.mega_recurrent_kda(**bf16))
+        actual = module.mega_recurrent_kda(**mx)
+        _assert_mxfp8_results(actual, expected, mx)
+        assert torch.equal(_physical_span(mx['checkpoint_state']).cpu().view(torch.uint8), checkpoint)
+        prepared = module.implementation(case['N'])._mx_qkv_workspaces[mx['qkv_projection_weight'].device]
+        torch.testing.assert_close(torch_npu.npu_format_cast(prepared, 2).cpu(),
+            _mxfp8_cpu_weight(mx['qkv_projection_weight'], mx['mx_scale']), rtol=0, atol=0, equal_nan=True)
+
+
+@pytest.mark.npu
+@pytest.mark.functional
+@pytest.mark.parametrize('fp8_dtype', [torch.float8_e4m3fn, torch.float8_e5m2], ids=['e4m3', 'e5m2'])
+def test_mxfp8_graph_replay_reads_current_scale(fp8_dtype):
+    """Changing scale after capture must change the result without a new compiled handle."""
+    import torch_npu
+    torch.set_num_threads(8)
+    mx, bf16 = _mxfp8_public_pair(dict(B=40, N=12, S=4, paired=True), fp8_dtype=fp8_dtype)
+    module = _module()
+    mutable = ('conv_state', 'replay_u', 'replay_k', 'replay_decay')
+    initial = {name: _physical_span(mx[name]).clone() for name in mutable}
+    def reset(arguments):
+        for name in mutable: _physical_span(arguments[name]).copy_(initial[name])
+    stream = torch.npu.Stream()
+    torch.npu.set_stream_limit(stream, cube_num=32, vector_num=64)
+    stream.wait_stream(torch.npu.current_stream())
+    with torch.inference_mode(), torch.npu.stream(stream):
+        module.mega_recurrent_kda_op(**mx)
+        handle = module.implementation(12).compiled_handle(4, mx['hidden_states'].device, fp8_dtype)
+        graph = torch.npu.NPUGraph()
+        with torch.npu.graph(graph, stream=stream):
+            captured = module.mega_recurrent_kda_op(**mx)
+        reset(mx); graph.replay(); torch.npu.synchronize()
+        reset(bf16); expected = module.mega_recurrent_kda_op(**bf16)
+        _assert_mxfp8_results(captured, expected, mx)
+        previous = captured[0].clone()
+        mx['mx_scale'].view(torch.uint8).sub_(1)
+        reference = _mxfp8_cpu_weight(mx['qkv_projection_weight'], mx['mx_scale'])
+        bf16['qkv_projection_weight'] = torch_npu.npu_format_cast(reference.npu(), 29)
+        reset(mx); graph.replay(); torch.npu.synchronize()
+        reset(bf16); expected = module.mega_recurrent_kda_op(**bf16)
+        _assert_mxfp8_results(captured, expected, mx)
+        assert not torch.equal(captured[0], previous), 'updated scale was not consumed'
+        assert module.implementation(12).compiled_handle(4, mx['hidden_states'].device, fp8_dtype) is handle
+
+@pytest.mark.interception
+def test_mxfp8_export_covers_all_weight_paths(monkeypatch):
+    """The public Native export must include MX entries, not only the old BF16 entries."""
+    module = _module()
+    entries = []
+    def collect(function, *spec):
+        entries.append(spec)
+        return SimpleNamespace(close=lambda: None)
+    monkeypatch.setattr(module.cannbotdsl, 'compile', collect)
+    module.export_mega_recurrent_kda()
+    assert len(entries) == 27
+    mx_entries = [spec for spec in entries if isinstance(spec[-3], module.TensorSpec)]
+    assert len(mx_entries) == 18
+    assert sorted(int(spec[-3].shape[0]) for spec in mx_entries) == [2304]*6 + [4608]*6 + [9216]*6
+    assert all(spec[-3].shape[1] == 224 and spec[-3].dtype == module.dtypes.uint8 for spec in mx_entries)
+
+
+
+@pytest.mark.npu
+@pytest.mark.functional
+@pytest.mark.parametrize('zero_context', [True, False], ids=['zero-context', 'shared-nonzero-checkpoint'])
+@pytest.mark.parametrize('fp8_dtype', [torch.float8_e4m3fn, torch.float8_e5m2], ids=['e4m3', 'e5m2'])
+def test_mxfp8_original_bf16_accuracy(zero_context, tmp_path, fp8_dtype):
+    """A uses MX inputs; B uses the original same-source BF16 QKV, not the decoded control.
+
+    These are the supplied probe's diagnostic budgets (10% relative L2,
+    cosine .995), not calibrated model-quality acceptance criteria.
+    """
+    torch.set_num_threads(8)
+    mx, bf16 = _mxfp8_public_pair(dict(B=40, N=12, S=4, paired=True), original_bf16=True, fp8_dtype=fp8_dtype)
+    module = _module()
+    mutable = ('conv_state', 'replay_u', 'replay_k', 'replay_decay')
+    if zero_context:
+        for arguments in (mx, bf16):
+            arguments['checkpoint_state'].zero_()
+            arguments['conv_state'].zero_()
+    initial = {name: _physical_span(mx[name]).clone() for name in mutable}
+    def reset(arguments):
+        for name in mutable: _physical_span(arguments[name]).copy_(initial[name])
+    stream = torch.npu.Stream()
+    torch.npu.set_stream_limit(stream, cube_num=32, vector_num=64)
+    stream.wait_stream(torch.npu.current_stream())
+    with torch.inference_mode(), torch.npu.stream(stream):
+        reset(bf16)
+        control = tuple(t.clone() for t in module.mega_recurrent_kda(**bf16))
+        reset(bf16)
+        baseline = module.mega_recurrent_kda(**bf16)
+        for found, want in zip(baseline, control):
+            torch.testing.assert_close(found, want, rtol=0, atol=0, equal_nan=True)
+        reset(mx)
+        actual = module.mega_recurrent_kda(**mx)
+        report = dict(context='zero' if zero_context else 'shared_nonzero_checkpoint',
+            format=str(fp8_dtype), source='same original BF16 QKV -> MXFP8', operator='modern mega_recurrent_kda',
+            B=40, S=4, TP=8, baseline_repeat_exact=True, budgets=dict(relative_l2=.10, cosine=.995), checks={})
+        indices = mx['state_indices'].cpu().long()
+        for name, found, want in zip(('out', *mutable), actual, baseline):
+            a, b = found.detach().cpu(), want.detach().cpu()
+            if name != 'out': a, b = a[indices], b[indices]
+            assert torch.equal(torch.isfinite(a), torch.isfinite(b)), name
+            finite = torch.isfinite(a)
+            if name == 'out': assert finite.all().item()
+            a, b = a[finite].double().flatten(), b[finite].double().flatten()
+            relative = ((a-b).norm() / b.norm().clamp_min(1e-30)).item()
+            denom = a.norm().item()*b.norm().item()
+            cosine = a.dot(b).item()/denom if denom else float(torch.equal(a,b))
+            passed = relative <= .10 and cosine >= .995
+            report['checks'][name] = dict(relative_l2=relative, cosine=cosine, passed=passed)
+        report['passed'] = all(check['passed'] for check in report['checks'].values())
+        (tmp_path/'accuracy.json').write_text(json.dumps(report, indent=2))
+        print(json.dumps(report), flush=True)
+        assert report['passed'], report
+
+
+@pytest.mark.interception
+def test_mxfp8_compiled_cache_separates_formats(monkeypatch):
+    module = _module()
+    impl = module._TPImplementation(12, 8, None, None, None, None)
+    calls = []
+    def compile_entry(sequence, mxfp8=False):
+        calls.append((sequence, mxfp8))
+        return object()
+    monkeypatch.setattr(impl, '_compile', compile_entry)
+    bf16 = impl.compiled_handle(4, 'npu:0')
+    e4 = impl.compiled_handle(4, 'npu:0', torch.float8_e4m3fn)
+    e5 = impl.compiled_handle(4, 'npu:0', torch.float8_e5m2)
+    assert bf16 is not e4 and bf16 is not e5 and e4 is not e5
+    assert impl.compiled_handle(4, 'npu:0', True) is e4
+    assert impl.compiled_handle(4, 'npu:0', torch.float8_e5m2) is e5
+    assert len(calls) == 3
+
+
+@pytest.mark.parametrize('kind', ['source_dtype', 'rank', 'heads', 'hidden', 'destination_dtype', 'scale_alg', 'device'])
+def test_frontend_mxfp8_quantization_metadata(kind):
+    q = torch.empty((4608, 7168), dtype=torch.bfloat16, device='meta')
+    kwargs = dict(dtype=torch.float8_e5m2)
+    if kind == 'source_dtype': q = q.float()
+    if kind == 'rank': q = q.view(-1)
+    if kind == 'heads': q = q[:128]
+    if kind == 'hidden': q = q[:, :7136]
+    if kind == 'destination_dtype': kwargs['dtype'] = torch.float16
+    if kind == 'scale_alg': kwargs['scale_alg'] = 2
+    with pytest.raises((TypeError, ValueError)):
+        _mxfp8_frontend().quantize_qkv_mxfp8(q, **kwargs)
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize('dtype,scale_alg,expected,nz', [
+    (torch.float8_e4m3fn, None, 0, False),
+    (torch.float8_e5m2, None, 1, False),
+    (torch.float8_e5m2, 0, 0, False),
+    (torch.float8_e5m2, 1, 1, False),
+    (torch.float8_e5m2, None, 1, True),
+], ids=['e4-default-unchanged','e5-default-nonoverflow','e5-explicit-old','e5-explicit-nonoverflow','e5-source-nz'])
+def test_frontend_mxfp8_quantization_policy(dtype, scale_alg, expected, nz):
+    import torch_npu
+    torch.set_num_threads(8)
+    generator = torch.Generator().manual_seed(20261114)
+    source = (torch.randn((4608, 7168), generator=generator) * .02).bfloat16()
+    nd = source.npu()
+    weight = torch_npu.npu_format_cast(nd, 29) if nz else nd
+    actual = _mxfp8_frontend().quantize_qkv_mxfp8(weight, dtype=dtype, scale_alg=scale_alg)
+    reference = torch_npu.npu_dynamic_mx_quant(nd, dst_type=dtype, block_size=32, scale_alg=expected)
+    for found, want in zip(actual, reference):
+        assert torch.equal(found.view(torch.uint8).cpu(), want.view(torch.uint8).cpu())
+    restored = torch_npu.npu_format_cast(weight, 2) if nz else weight
+    assert torch.equal(restored.cpu(), source), 'preparation modified source BF16 weights'
