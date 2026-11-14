@@ -519,10 +519,10 @@ public:
                     }
                     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    // Round the gamma product before adding beta; quantization can amplify cancellation residuals.
+                    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                     if constexpr (HAS_BETA) {
-                        MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
-                    } else {
-                        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
                     }
                     if constexpr (DIV_MODE) {
                         Div(y1Reg, xRegFp32, scales1RegFp32, maskReg);
@@ -609,10 +609,9 @@ public:
                     }
                     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                     if constexpr (HAS_BETA) {
-                        MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
-                    } else {
-                        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
                     }
                     if constexpr (DIV_MODE) {
                         Div(y1Reg, xRegFp32, scales1RegFp32, maskReg);

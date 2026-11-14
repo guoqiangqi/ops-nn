@@ -675,11 +675,11 @@ private:
                         Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
                         LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, (j * vectorLenB32));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                        // Round the gamma product before adding beta; quantization can amplify cancellation residuals.
+                        Mul(mul1Reg, mul1Reg, gammaReg, pregCurLoop);
                         if constexpr (HAS_BETA) {
                             LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, (j * vectorLenB32));
-                            MulDstAdd<float, MaskMergeMode::ZEROING>(mul1Reg, gammaReg, betaReg, pregCurLoop);
-                        } else {
-                            Mul(mul1Reg, mul1Reg, gammaReg, pregCurLoop);
+                            Add(mul1Reg, mul1Reg, betaReg, pregCurLoop);
                         }
                         if constexpr (IS_SCALES_DIV) {
                             Div(scales1ResultReg, mul1Reg, scales1Reg, pregCurLoop);
@@ -772,11 +772,10 @@ private:
                         Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
                         LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                        Mul(mul1Reg, mul1Reg, gammaReg, pregCurLoop);
                         if constexpr (HAS_BETA) {
                             LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
-                            MulDstAdd<float, MaskMergeMode::ZEROING>(mul1Reg, gammaReg, betaReg, pregCurLoop);
-                        } else {
-                            Mul(mul1Reg, mul1Reg, gammaReg, pregCurLoop);
+                            Add(mul1Reg, mul1Reg, betaReg, pregCurLoop);
                         }
                         LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, j * vectorLenB32);
                         if constexpr (IS_SCALES_DIV) {
