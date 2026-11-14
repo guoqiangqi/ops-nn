@@ -45,12 +45,17 @@ static graphStatus MaskedSoftmaxWithRelPosBiasHostExecuteFunc(OpExecuteContext* 
     const float* scaleValue = attrs->GetAttrPointer<float>(SCALE_VALUE_ATTR_INDEX);
     OP_CHECK_IF(scaleValue == nullptr, OP_LOGE("aclnnfallback", "scale_value is null"), return GRAPH_FAILED);
 
-    const int32_t* innerPrecisionMode = attrs->GetAttrPointer<int32_t>(INNER_PRECISION_MODE_ATTR_INDEX);
+    const int64_t* innerPrecisionMode = attrs->GetAttrPointer<int64_t>(INNER_PRECISION_MODE_ATTR_INDEX);
     OP_CHECK_IF(innerPrecisionMode == nullptr, OP_LOGE("aclnnfallback", "inner_precision_mode is null"),
                 return GRAPH_FAILED);
 
+    // aclnn 入口形参为 double/int64；按目标类型取值后再传参，避免跨 DSO 把
+    // float 位型（1.0f 约为 5.26e-315）当作 double，或把 int64 属性截成 int32。
+    const double scaleValueArg = static_cast<double>(*scaleValue);
+    const int64_t innerPrecisionModeArg = *innerPrecisionMode;
+
     auto apiRet = CANN_OPS_OPB_SYN_EXEC_ACLNN(hostApiCtx, aclnnMaskedSoftmaxWithRelPosBias, x, attenMask,
-                                              relativePosBias, *scaleValue, *innerPrecisionMode, y);
+                                              relativePosBias, scaleValueArg, innerPrecisionModeArg, y);
     OP_CHECK_IF(apiRet != GRAPH_SUCCESS, OP_LOGE("aclnnfallback", "apiRet failed:%d", apiRet), return GRAPH_FAILED);
 
     return GRAPH_SUCCESS;
