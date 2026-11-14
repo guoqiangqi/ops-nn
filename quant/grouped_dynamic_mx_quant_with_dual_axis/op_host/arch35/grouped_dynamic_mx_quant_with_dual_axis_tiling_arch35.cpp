@@ -124,12 +124,14 @@ static ge::graphStatus CheckInputShape(gert::TilingContext* context,
     const gert::Shape& xShape = xStorageShape->GetStorageShape();
     const gert::Shape& groupShape = groupStorageShape->GetStorageShape();
     int64_t xDimNum = xShape.GetDimNum();
-    OP_CHECK_IF(xDimNum != 2, OP_LOGE(context, "x dimension count should be 2, but got %ld.", xDimNum),
+    OP_CHECK_IF(xDimNum != 2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xDimNum).c_str(), "2"),
                 return ge::GRAPH_FAILED);
     int64_t groupDimNum = groupShape.GetDimNum();
-    OP_CHECK_IF(groupDimNum != 1,
-                OP_LOGE(context, "group_index dimension count should be 1, but got %ld.", groupDimNum),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        groupDimNum != 1,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "group_index", std::to_string(groupDimNum).c_str(), "1"),
+        return ge::GRAPH_FAILED);
     int64_t m = xShape.GetDim(0);
     int64_t n = xShape.GetDim(1);
     int64_t groupNum = groupShape.GetDim(0);
@@ -153,8 +155,9 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXDesc);
     auto xDtype = inputXDesc->GetDataType();
     OP_CHECK_IF(!IsSupportedInputDtype(xDtype),
-                OP_LOGE(context, "x dtype should be FLOAT16 or BFLOAT16, but got %s.",
-                        ge::TypeUtils::DataTypeToSerialString(xDtype).c_str()),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                                      ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
+                                                      "dtype must be FLOAT16 or BFLOAT16"),
                 return ge::GRAPH_FAILED);
     auto groupIndexDesc = context->GetInputDesc(INDEX_INPUT_GROUP_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, groupIndexDesc);
@@ -200,7 +203,9 @@ static ge::graphStatus CheckAttrs(gert::TilingContext* context,
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
     const char* roundMode = attrsPtr->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, roundMode);
-    OP_CHECK_IF(std::string(roundMode) != "rint", OP_LOGE(context, "round_mode should be rint, but got %s.", roundMode),
+    OP_CHECK_IF(std::string(roundMode) != "rint",
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "round_mode", roundMode,
+                                                      "round_mode must be rint"),
                 return ge::GRAPH_FAILED);
     const int64_t* scaleAlg = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleAlg);
@@ -325,11 +330,14 @@ static ge::graphStatus Tiling4GroupedDynamicMxQuantWithDualAxis(gert::TilingCont
     GroupedDynamicMxQuantWithDualAxisTilingParam tilingParam;
     OP_CHECK_IF(GetPlatformInfo(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckInputShape(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckInputShape failed."),
+    OP_CHECK_IF(CheckInputShape(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "CheckInputShape failed; preserve inner first error"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckDtype(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckDtype failed."),
+    OP_CHECK_IF(CheckDtype(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "CheckDtype failed; preserve inner first error"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckAttrs(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckAttrs failed."),
+    OP_CHECK_IF(CheckAttrs(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "CheckAttrs failed; preserve inner first error"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckOutputShape(context, tilingParam) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "CheckOutputShape failed."), return ge::GRAPH_FAILED);
