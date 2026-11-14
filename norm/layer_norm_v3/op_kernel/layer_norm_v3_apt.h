@@ -185,6 +185,10 @@ __aicore__ inline void RegbaseTransposeImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR be
             RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TRANSPOSE_PARAM_BRC_P>(
                 x, gamma, beta, y, mean, lastout, &tilingData, &pipe);
             break;
+        case TRANSPOSE_PARAM_FULL_PARAMS:
+            RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TRANSPOSE_PARAM_FULL_PARAMS>(
+                x, gamma, beta, y, mean, lastout, &tilingData, &pipe);
+            break;
         case TRANSPOSE_PARAM_TILE_PARAMS:
             RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TRANSPOSE_PARAM_TILE_PARAMS>(
                 x, gamma, beta, y, mean, lastout, &tilingData, &pipe);

@@ -22,6 +22,7 @@ namespace {
 constexpr uint32_t TRANSPOSE_PARAM_SAME = 0;
 constexpr uint32_t TRANSPOSE_PARAM_BRC_P = 1;
 constexpr uint32_t TRANSPOSE_PARAM_TILE_PARAMS = 2;
+constexpr uint32_t TRANSPOSE_PARAM_FULL_PARAMS = 3;
 constexpr uint64_t NUM_TWO = 2;
 constexpr uint64_t BFP32_SIZE = sizeof(float);
 constexpr uint64_t B16_SIZE = BFP32_SIZE / NUM_TWO;
@@ -75,6 +76,21 @@ ge::graphStatus LayerNormV3RegBaseTransposeTiling::DoOpTiling()
         paramMode = TRANSPOSE_PARAM_TILE_PARAMS;
         const uint64_t tileBytesPerA = bytesPerA + NUM_TWO * BUFFER_COUNT * r * paramBytes;
         maxTileA = std::min(commonParams.ubSizePlatForm / tileBytesPerA, repeatLimit);
+        // Keep one compact AR period only when it fits alongside an entire B-row x tile.
+        // Bound B before multiplying it, and include the per-core tile limit in admission.
+        if (b <= repeatLimit && b <= CeilAlign(rowsPerCore, aAlignment)) {
+            const uint64_t fullParamAlign = CeilAlign(b * r * paramBytes, blockBytes) / paramBytes;
+            const uint64_t fullParamsSize = NUM_TWO * fullParamAlign * paramBytes;
+            if (fullParamsSize < commonParams.ubSizePlatForm) {
+                const uint64_t fullTileA =
+                    std::min((commonParams.ubSizePlatForm - fullParamsSize) / bytesPerA, repeatLimit);
+                if (b <= fullTileA / aAlignment * aAlignment) {
+                    paramMode = TRANSPOSE_PARAM_FULL_PARAMS;
+                    paramAlign = fullParamAlign;
+                    maxTileA = fullTileA;
+                }
+            }
+        }
     }
     const uint64_t tileA = std::min(maxTileA / aAlignment * aAlignment, CeilAlign(rowsPerCore, aAlignment));
     if (tileA == 0) {
