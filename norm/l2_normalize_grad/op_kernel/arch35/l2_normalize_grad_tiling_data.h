@@ -15,7 +15,7 @@
  * \brief L2NormalizeGrad arch35 (Ascend950) plain tiling-data struct.
  *
  * One definition shared by host tiling (context->GetTilingData<L2NormalizeGradTilingData>())
- * and kernel (GET_TILING_DATA_WITH_STRUCT). [outer, D, inner] reduction model; cores split by outer.
+ * and kernel (GET_TILING_DATA_WITH_STRUCT). [outer, D, inner] model; split by outer or D (7040).
  */
 #ifndef _L2_NORMALIZE_GRAD_TILING_DATA_H_
 #define _L2_NORMALIZE_GRAD_TILING_DATA_H_
@@ -56,6 +56,7 @@ struct L2NormalizeGradTilingData {
     int64_t tailColAlignF32 = 0;   // AlignUp(tailColTile, fp32 block)
     int64_t midBufBytes = 0;       // fp32 中间量 tile(x^2 / y*dy)每块字节数
     int64_t sumBufBytes = 0;       // 每列规约结果缓冲字节数(含 VL slack)
+    int64_t coreDimLen = 0;        // 7040: contiguous D elements per core (block aligned)
     float eps = 0.0f;              // denominator floor
 };
 

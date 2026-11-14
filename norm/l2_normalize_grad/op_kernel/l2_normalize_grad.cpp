@@ -19,6 +19,7 @@
  * distinguishes load form / reduction shape / empty:
  *   8000 empty | 7000 full-load (inner==1, D fits UB) | 7010 split-D (inner==1, D large)
  *   7020 strided (inner>1, 整段 D 常驻 UB) | 7030 strided-split (inner>1, D 需沿归约轴分块)
+ *   7040 cross-core split-D (outer==inner==1, large D)
  */
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
@@ -48,6 +49,10 @@ extern "C" __global__ __aicore__ void l2_normalize_grad(GM_ADDR x, GM_ADDR y, GM
     } else if (TILING_KEY_IS(7010)) {
         L2NormalizeGrad::RegbaseDxSplitD<DTYPE_X> op(&pipe, tilingData);
         op.Init(x, y, dy, dx);
+        op.Process();
+    } else if (TILING_KEY_IS(7040)) {
+        L2NormalizeGrad::RegbaseDxSplitD<DTYPE_X, true> op(&pipe, tilingData);
+        op.Init(x, y, dy, dx, AscendC::GetUserWorkspace(workspace));
         op.Process();
     } else if (TILING_KEY_IS(7020)) {
         L2NormalizeGrad::RegbaseDxStrided<DTYPE_X> op(&pipe, tilingData);
