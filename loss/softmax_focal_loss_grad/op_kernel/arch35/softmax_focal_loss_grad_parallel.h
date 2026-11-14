@@ -19,7 +19,9 @@ template <typename T, typename TW, uint64_t hasWeight, uint64_t gammaMode>
 __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::StorePartial(int64_t chunk)
 {
     // Publish the raw chunk expansion before its merge into the temporary accumulator.
-    LocalTensor<float> source = dfBuf_.template Get<float>();
+    const bool exact = ExactPath();
+    LocalTensor<float> source = exact ? dfBuf_.template Get<float>() : accBuf_.template Get<float>();
+    const int64_t sourceStride = exact ? VL_FP32 * ROW_SLOT_ELEM : accStride_;
     LocalTensor<float> stage = gradQue_.template AllocTensor<float>();
     auto src = (__ubuf__ float*)source.GetPhyAddr();
     auto dst = (__ubuf__ float*)stage.GetPhyAddr();
@@ -30,7 +32,7 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Stor
         MaskReg mask = UpdateMask<float>(slotLanes);
         // Four high components followed by four low components, one 32B slot each.
         for (uint16_t slot = 0; slot < 8; ++slot) {
-            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(value, src + slot * VL_FP32 * ROW_SLOT_ELEM);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(value, src + slot * sourceStride);
             AscendC::Reg::StoreAlign(dst + slot * ROW_SLOT_ELEM, value, mask);
         }
     }
@@ -45,6 +47,7 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight, gammaMode>::Merg
 {
     LocalTensor<float> acc = accBuf_.template Get<float>();
     Duplicate(acc, 0.0f, static_cast<int32_t>(8 * accStride_));
+    PipeBarrier<PIPE_V>();
     // The first pass has released the input queue, which can hold a batch of partials.
     int64_t queueBytes = (rowsPerTile_ * colsPerChunk_ + VL_FP32) * sizeof(T);
     int64_t batchChunks = queueBytes / (8 * BLOCK_SIZE);
