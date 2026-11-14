@@ -48,6 +48,8 @@
      output = round(\frac{y}{outputScale} + outputZeroPoint)
      $$
 
+     `round` rounds to the nearest integer, with ties rounded away from zero. For example, `round(0.5) = 1` and `round(-0.5) = -1`.
+
 ## Function Prototype
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). You must first call the "aclnnQuantizedBatchNormGetWorkspaceSize" API to obtain input parameters and calculate the required workspace size based on the computation flow, and then call the "aclnnQuantizedBatchNorm" API to perform the computation.
