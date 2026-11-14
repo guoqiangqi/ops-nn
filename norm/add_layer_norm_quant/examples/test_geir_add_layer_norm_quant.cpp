@@ -163,13 +163,16 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t data_len = size * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[data_len];
+    uint32_t data_len = size * sizeof(uint16_t);
+    uint16_t* pData = new (std::nothrow) uint16_t[size];
     if (pData == nullptr) {
         return FAILED;
     }
+    float floatValue = static_cast<float>(value);
+    uint32_t bits = 0;
+    memcpy(&bits, &floatValue, sizeof(bits));
     for (uint32_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+        *(pData + i) = static_cast<uint16_t>(bits >> 16);
     }
     input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
     return SUCCESS;
