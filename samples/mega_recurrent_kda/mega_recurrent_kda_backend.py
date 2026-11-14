@@ -9,6 +9,7 @@
 """Mega KDA 的递推、记录发布、门控和输出投影阶段。"""
 
 from __future__ import annotations
+from cannbotdsl.tensor import from_tensor as reinterpret
 
 from cannbotdsl import MemLoc, PIPE, Tensor, dtypes, make_layout
 from cannbotdsl.buffer import Buffer
@@ -631,7 +632,7 @@ class OutputProjectionStage:
         gated_wave = gated_workspace_gm[wave_start:wave_end, None]
         out_wave = out_gm[wave_start:wave_end, None]
         if const_expr(self.resident_input):
-            resident_a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            resident_a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(resident_a, tile_slice(gated_wave, (self.row_capacity, self.num_heads * TILE), (0, 0)),
                 options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
         first_tile = get_block_idx() * self.tiles_per_core
@@ -643,12 +644,12 @@ class OutputProjectionStage:
             else:
                 output_tile = first_tile + local_tile
             if output_tile < tile_count:
-                accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+                accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
                 for kc_idx in range(k_tiles * TILE // self.kc):
                     if const_expr(self.resident_input):
                         a_panel = tile_slice(resident_a, (self.row_capacity, self.kc), (0, kc_idx))
                     else:
-                        a_panel = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+                        a_panel = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
                         if const_expr(self.allow_tail):
                             mem_copy(a_panel[0:valid, None], gated_wave[None, kc_idx * self.kc: (kc_idx + 1) * self.kc],
                                 options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
@@ -662,7 +663,7 @@ class OutputProjectionStage:
                         mem_copy(b_panel, tile_slice(weight_gm, (self.tile_width, self.kc), (output_tile, kc_idx)),
                             options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
                     for ks_idx in range(self.kc // self.ks):
-                        l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                        l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                         l0a_slot_source_6 = tile_slice(a_panel, (self.row_capacity, self.ks), (0, ks_idx))
                         l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_6.shape))]
                         mem_copy(l0a_slot, l0a_slot_source_6)
@@ -731,25 +732,25 @@ class TP4HeadOutputStage:
         if column < HIDDEN_SIZE // 256:
             if get_block_num() <= 24:
                 for head in range(first_head, last_head, 2):
-                    a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+                    a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
                     b = self.b_l1.next_write()
                     mem_copy(a, tile_slice(gated, (self.rows, 256), (0, head // 2)))
                     mem_copy(b, tile_slice(weight, (256, 256), (column, head // 2)))
                     for ks in range(4):
-                        la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+                        la = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                         lb = self.l0b.next_write()
                         mem_copy(la, tile_slice(a, (self.rows, OPROJ_KS), (0, ks)))
                         mem_copy(lb, tile_slice(b, (256, OPROJ_KS), (0, ks)))
                         matmul(accumulator, la, lb, init=head == 0 and ks == 0)
             else:
                 for head in range(first_head, last_head):
-                    a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+                    a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
                     b = self.b_l1.next_write()
                     mem_copy(tile_slice(a, (self.rows, TILE), (0, 0)),
                         tile_slice(gated, (self.rows, TILE), (0, head)))
                     mem_copy(tile_slice(b, (256, TILE), (0, 0)), tile_slice(weight, (256, TILE), (column, head)))
                     for ks in range(TILE // OPROJ_KS):
-                        la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+                        la = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                         lb = self.l0b.next_write()
                         mem_copy(la, tile_slice(a, (self.rows, OPROJ_KS), (0, ks)))
                         mem_copy(lb, tile_slice(b, (256, OPROJ_KS), (0, ks)))
@@ -794,15 +795,15 @@ class DynamicOutputStage(OutputProjectionStage):
         gated_wave = gated_workspace_gm[wave_start: wave_start + valid, None]
         out_wave = out_gm[wave_start: wave_start + valid, None]
         if const_expr(self.resident_input):
-            resident_a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            resident_a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(resident_a[0:valid, None], gated_wave[None, 0: self.num_heads * TILE])
         for output_tile in range(get_block_idx(), tile_count, get_block_num()):
-            accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+            accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
             for kc_idx in range(k_tiles * TILE // self.kc):
                 if const_expr(self.resident_input):
                     a_panel = tile_slice(resident_a, (self.row_capacity, self.kc), (0, kc_idx))
                 else:
-                    a_panel = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+                    a_panel = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
                     mem_copy(a_panel[0:valid, None], gated_wave[None, kc_idx * self.kc: (kc_idx + 1) * self.kc],
                         options=copy_options())
                 if const_expr(self.resident_weight):
@@ -811,7 +812,7 @@ class DynamicOutputStage(OutputProjectionStage):
                     b_panel = self.b_l1.next_write()
                     mem_copy(b_panel, tile_slice(weight_gm, (self.tile_width, self.kc), (output_tile, kc_idx)))
                 for ks in range(self.kc // self.ks):
-                    a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+                    a = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                     b = self.l0b.next_write()
                     mem_copy(a, tile_slice(a_panel, (self.row_capacity, self.ks), (0, ks)))
                     mem_copy(b, tile_slice(b_panel, (self.tile_width, self.ks), (0, ks)))
@@ -848,9 +849,9 @@ class S4OutputProjectionStage(OutputProjectionStage):
         start = chunk * self.row_count
         wave = gated[start:start + self.row_count, None]
         for column in range(get_block_idx(), HIDDEN_SIZE // self.tile_width, get_block_num()):
-            accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+            accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
             for kc in range(heads * TILE // self.kc):
-                left = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+                left = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
                 mem_copy(left, wave[None, kc * self.kc:(kc + 1) * self.kc])
                 if const_expr(self.resident_weight):
                     right = tile_slice(self.b_l1, (self.tile_width, self.kc), (0, kc))
@@ -860,7 +861,7 @@ class S4OutputProjectionStage(OutputProjectionStage):
                         tile_slice(weight, (self.tile_width, self.kc), (column, kc)),
                         self.weight_l2_cache_ctl)
                 for ks in range(self.kc // self.ks):
-                    a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+                    a = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                     b = self.l0b.next_write()
                     mem_copy(a, tile_slice(left, (self.row_capacity, self.ks), (0, ks))[0:self.row_count, None])
                     mem_copy(b, tile_slice(right, (self.tile_width, self.ks), (0, ks)))
@@ -1264,13 +1265,13 @@ class TP8HeadOutputStage:
         first_head, last_head = head_range
         if column < HIDDEN_SIZE // 256:
             for head in range(first_head, last_head):
-                a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+                a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
                 b = self.b_l1.next_write()
                 mem_copy(tile_slice(a, (self.rows, TILE), (0, 0)),
                     tile_slice(gated, (self.rows, TILE), (0, head)))
                 mem_copy(tile_slice(b, (256, TILE), (0, 0)), tile_slice(weight, (256, TILE), (column, head)))
                 for ks in range(TILE // OPROJ_KS):
-                    la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+                    la = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                     lb = self.l0b.next_write()
                     mem_copy(la, tile_slice(a, (self.rows, OPROJ_KS), (0, ks)))
                     mem_copy(lb, tile_slice(b, (256, OPROJ_KS), (0, ks)))
@@ -1464,7 +1465,7 @@ class _HeadStreamOutput(OutputProjectionStage):
     def __init__(self):
         super().__init__(224, 256, kc=256, tiles_per_core=1, resident_weight=False,
             row_capacity=256, num_heads=TP8_HEADS)
-        self.accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        self.accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
 
     @jit
     def prefetch_panel(self, weight, panel):
@@ -1474,12 +1475,12 @@ class _HeadStreamOutput(OutputProjectionStage):
     @jit
     def accumulate_panel(self, q, panel, chunk):
         q = _qk_data(q)
-        a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+        a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
         mem_copy(a, _qk_tile(q, (256, 256), (chunk, panel), 256, 256),
             options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
         b = self.b_l1.next_read()
         for ks in range(4):
-            la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+            la = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
             src_a = tile_slice(a, (256, 64), (0, ks))
             la = la[tuple(map(slice, src_a.shape))]
             mem_copy(la, src_a)
@@ -1639,7 +1640,7 @@ class _TiledOutputProjectionStage:
         gated_wave = gated_workspace_gm[wave_start:wave_end, None]
         out_wave = out_gm[wave_start:wave_end, None]
         if const_expr(self.resident_input):
-            resident_a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            resident_a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(resident_a, tile_slice(gated_wave, (self.row_capacity, 768), (0, 0)),
                 options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
         first_tile = get_block_idx() * self.tiles_per_core
@@ -1651,12 +1652,12 @@ class _TiledOutputProjectionStage:
             else:
                 output_tile = first_tile + local_tile
             if output_tile < tile_count:
-                accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+                accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
                 for kc_idx in range(k_tiles * TILE // self.kc):
                     if const_expr(self.resident_input):
                         a_panel = tile_slice(resident_a, (self.row_capacity, self.kc), (0, kc_idx))
                     else:
-                        a_panel = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+                        a_panel = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
                         mem_copy(a_panel, tile_slice(gated_wave, (self.row_capacity, self.kc), (0, kc_idx)),
                             options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
                     if const_expr(self.resident_weight):
@@ -1666,7 +1667,7 @@ class _TiledOutputProjectionStage:
                         mem_copy(b_panel, tile_slice(weight_gm, (self.tile_width, self.kc), (output_tile, kc_idx)),
                             options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
                     for ks_idx in range(self.kc // self.ks):
-                        l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                        l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                         l0a_slot_source_5 = tile_slice(a_panel, (self.row_capacity, self.ks), (0, ks_idx))
                         l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_5.shape))]
                         mem_copy(l0a_slot, l0a_slot_source_5)

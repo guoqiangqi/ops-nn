@@ -9,6 +9,7 @@
 """Mega KDA 的 PA 视图、通用矩阵乘及存储搬运。"""
 
 from __future__ import annotations
+from cannbotdsl.tensor import from_tensor as reinterpret
 
 import dataclasses
 import torch
@@ -286,7 +287,7 @@ class _ProjectionOperations:
     @jit
     def matmul_hidden(self, hidden_gm: Tensor, weight_gm: Tensor, output_tile, k_tiles):
         """使用模型布局 [out,in] 的权重计算 hidden @ weight.T。"""
-        accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
         if const_expr(self.tile_width == BETA_TILE):
             beta_l1 = Buffer(
                 MemLoc.L1,
@@ -296,7 +297,7 @@ class _ProjectionOperations:
             )
             mem_copy(beta_l1, weight_gm, options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
         for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
-            a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a_l1_slot = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(a_l1_slot, tile_slice(hidden_gm, (self.row_capacity, PROJECTION_KC), (0, kc_idx)),
                 options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             if const_expr(self.tile_width == BETA_TILE):
@@ -311,7 +312,7 @@ class _ProjectionOperations:
     @jit
     def _accumulate_panel(self, accumulator, a_l1_slot, b_l1_slot, first_k, init):
         for ks_idx in range(PROJECTION_KC // PROJECTION_KS):
-            l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+            l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
             l0b_slot = self.l0b.next_write()
             mem_copy(l0a_slot, tile_slice(a_l1_slot, (self.row_capacity, PROJECTION_KS), (0, ks_idx)))
             mem_copy(l0b_slot, tile_slice(b_l1_slot, (self.tile_width, PROJECTION_KS), (0, first_k + ks_idx)))
@@ -320,9 +321,9 @@ class _ProjectionOperations:
     @jit
     def matmul_resident(self, resident_l1, weight_l1):
         """使用驻留 L1 的 BF16 分块计算一次 K=128 投影。"""
-        accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
         for ks_idx in range(TILE // PROJECTION_KS):
-            l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+            l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
             l0a_slot_source = tile_slice(resident_l1, (self.row_capacity, PROJECTION_KS), (0, ks_idx))
             l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source.shape))]
             mem_copy(l0a_slot, l0a_slot_source)
@@ -335,7 +336,7 @@ class _ProjectionOperations:
     @jit
     def acquire_result(self):
         """将 L0C 发送给两个配对 AIV，并保留 FP32 半块。"""
-        mem_copy(self.projection_half, self.l0c.next_read().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz").partition(dim=0))
+        mem_copy(self.projection_half, reinterpret(self.l0c.next_read(), layout=make_layout(self.l0c_shape), data_format='nz').partition(dim=0))
         self.projection_fp32 = self.projection_half
 
     @jit
@@ -365,7 +366,7 @@ class _ProjectionOperations:
 
     @jit
     def publish_result(self, workspace_tile):
-        accumulator = self.l0c.next_read().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        accumulator = reinterpret(self.l0c.next_read(), layout=make_layout(self.l0c_shape), data_format='nz')
         if const_expr(isinstance(workspace_tile, _DecayWorkspace)):
             mem_copy(self.projection_half, accumulator.partition(dim=0))
             _activate_decay_half(workspace_tile, self.projection_half, self.row_count)
@@ -477,14 +478,14 @@ class _Projection384Operations:
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
         for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
-            a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a_l1_slot = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(a_l1_slot, tile_slice(hidden_gm, (self.rows, PROJECTION_KC), (m_group, kc_idx)),
                 options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             b_l1_slot = self.b_l1.next_write()
             mem_copy(b_l1_slot, tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)),
                 options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
             for ks_idx in range(PROJECTION_KC // PROJECTION_KS):
-                l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_slot_source_3 = tile_slice(a_l1_slot, (self.rows, PROJECTION_KS), (0, ks_idx))
                 l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_3.shape))]
                 mem_copy(l0a_slot, l0a_slot_source_3)
@@ -568,14 +569,14 @@ class _Core32ProjectionOperations(_Projection384Operations):
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
         for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
-            a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a_l1_slot = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(a_l1_slot, tile_slice(hidden_gm, make_tiler((self.rows, PROJECTION_KC), alignment=(16, 16)),
                 (m_group, kc_idx)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             b_l1_slot = self.b_l1.next_write()
             self._copy_projection_weight(b_l1_slot,
                 tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)))
             for ks_idx in range(PROJECTION_KC // PROJECTION_KS):
-                l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_slot_source_4 = tile_slice(a_l1_slot, (128, 128), (0, ks_idx * PROJECTION_KS // 128))[0:self.rows, None]
                 l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_4.shape))]
                 mem_copy(l0a_slot, l0a_slot_source_4)
@@ -615,7 +616,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
     @jit
     def matmul_hidden2(self, x, w, group, macro):
         for kc in range(28):
-            a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             b = self.b_l1.next_write()
             if const_expr(self.allow_tail):
                 valid = x.shape[0] - group * self.rows
@@ -628,7 +629,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
                     options=copy_options(l2_cache_ctl=0))
             self._copy_projection_weight(b, tile_slice(w, (256, 256), (macro, kc)))
             for ks in range(4):
-                l0a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                l0a = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_source_2 = tile_slice(a, (256, 64), (0, ks * 64 // 64))[0:self.rows, None]
                 l0a = l0a[tuple(map(slice, l0a_source_2.shape))]
                 mem_copy(l0a, l0a_source_2)

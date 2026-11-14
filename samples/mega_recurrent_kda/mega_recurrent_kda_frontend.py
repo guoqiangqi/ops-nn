@@ -9,6 +9,7 @@
 """Mega KDA 的投影、卷积与辅助投影阶段。"""
 
 from __future__ import annotations
+from cannbotdsl.tensor import from_tensor as reinterpret
 
 from cannbotdsl import MemLoc, PIPE, Tensor, dtypes, make_layout
 from cannbotdsl.buffer import Buffer
@@ -189,14 +190,14 @@ class _ResidentN384ProjectionStage:
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
         for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
-            a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a_l1_slot = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(a_l1_slot, tile_slice(hidden_gm, (TILE, PROJECTION_KC), (m_group, kc_idx)),
                 options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             b_l1_slot = self.b_l1.next_write()
             mem_copy(b_l1_slot, tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)),
                 options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
             for ks_idx in range(PROJECTION_KC // PROJECTION_KS):
-                l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_slot_source_2 = tile_slice(a_l1_slot, (TILE, PROJECTION_KS), (0, ks_idx))
                 l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_2.shape))]
                 mem_copy(l0a_slot, l0a_slot_source_2)
@@ -262,7 +263,7 @@ class LowRankDecayStage:
         num_heads: int):
         self.projection_stage = projection_stage
         self.num_heads = int(num_heads)
-        self.fa_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.projection_stage.row_capacity * TILE,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.projection_stage.row_count, TILE)), data_format="nz")
+        self.fa_l1 = reinterpret(RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.projection_stage.row_capacity * TILE,)), depth=1, data_format='nd').next_write(), layout=make_layout((self.projection_stage.row_count, TILE)), data_format='nz')
         self.fb_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((TILE, TILE)), depth=1).next_write()
 
     @jit
@@ -270,7 +271,7 @@ class LowRankDecayStage:
         k_tiles, subblock_idx):
         """计算 f_b(f_a(hidden))，中间结果不经 GM 中转。"""
         self.projection_stage.matmul_hidden(hidden_gm, fa_weight_gm, 0, k_tiles)
-        fa_result = self.projection_stage.l0c.next_read().reinterpret(layout=make_layout(self.projection_stage.l0c_shape), data_format="nz")
+        fa_result = reinterpret(self.projection_stage.l0c.next_read(), layout=make_layout(self.projection_stage.l0c_shape), data_format='nz')
         mem_copy(self.fa_l1, fa_result)
         for output_head in range(self.num_heads):
             mem_copy(self.fb_l1, tile_slice(fb_weight_gm, (TILE, TILE), (output_head, 0)),
@@ -538,7 +539,7 @@ class _BaseProjection256(_Projection384Operations):
     @jit
     def matmul_hidden2(self, x, w, group, macro):
         for kc in range(28):
-            a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             b = self.b_l1.next_write()
             if const_expr(self.allow_tail):
                 valid = x.shape[0] - group * self.rows
@@ -551,7 +552,7 @@ class _BaseProjection256(_Projection384Operations):
             mem_copy(b, tile_slice(w, (256, 256), (macro, kc)),
                 options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
             for ks in range(4):
-                l0a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                l0a = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_source = tile_slice(a, (self.rows, 64), (0, ks))
                 l0a = l0a[tuple(map(slice, l0a_source.shape))]
                 mem_copy(l0a, l0a_source)
@@ -601,7 +602,7 @@ class BetaProjectionStage(_ProjectionOperations):
 
     @jit
     def matmul_hidden(self, hidden_gm, weight_gm, output_tile, k_tiles, k_begin=0):
-        accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
         beta_l1 = Buffer(
             MemLoc.L1,
             weight_gm.dtype,
@@ -610,10 +611,10 @@ class BetaProjectionStage(_ProjectionOperations):
         )
         mem_copy(beta_l1, weight_gm, options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
         for kc_idx in range(k_tiles):
-            a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(a, tile_slice(hidden_gm, (self.row_capacity, 128), (0, kc_idx + k_begin)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             for ks_idx in range(2):
-                l0a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+                l0a = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 l0b = self.l0b.next_write()
                 mem_copy(l0a, tile_slice(a, (self.row_capacity, 64), (0, ks_idx)))
                 mem_copy(l0b, tile_slice(beta_l1, (self.tile_width, 64), (0, (kc_idx + k_begin) * 2 + ks_idx)))
@@ -623,14 +624,14 @@ class BetaProjectionStage(_ProjectionOperations):
 class FaResident(BetaProjectionStage):
     @jit
     def matmul_hidden(self, hidden_gm, weight_gm, output_tile, k_tiles, k_begin=0):
-        accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
         wb = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.tile_width, HIDDEN_SIZE)))
         mem_copy(wb, weight_gm, options=copy_options(l2_cache_ctl=0))
         for kc in range(k_tiles):
-            a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(a, tile_slice(hidden_gm, (self.row_count, 128), (0, kc + k_begin)))
             for ks in range(2):
-                la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+                la = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 lb = self.l0b.next_write()
                 mem_copy(la, tile_slice(a, (self.row_count, 64), (0, ks)))
                 mem_copy(lb, tile_slice(wb, (self.tile_width, 64), (0, (kc + k_begin) * 2 + ks)))
@@ -655,9 +656,9 @@ class _Core32Projection384(_Core32ProjectionOperations):
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((128 * PROJECTION_KS,)), depth=2, data_format="nd")
         self.l0a_shape = (self.rows, PROJECTION_KS)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((TILE, PROJECTION_KS)), depth=2)
-        self.l0c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.rows, TILE)), data_format="nz")
-        self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.rows, TILE)), data_format="nz")
-        self.l0c2 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.rows, TILE)), data_format="nz")
+        self.l0c0 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format='nd').next_write(), layout=make_layout((self.rows, TILE)), data_format='nz')
+        self.l0c1 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format='nd').next_write(), layout=make_layout((self.rows, TILE)), data_format='nz')
+        self.l0c2 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format='nd').next_write(), layout=make_layout((self.rows, TILE)), data_format='nz')
         self.projection_half0 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
         self.projection_half1 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
         self.projection_half2 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
@@ -682,8 +683,8 @@ class _Core32Projection256(_Core32ProjectionOperations):
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((256 * 64,)), depth=2, data_format="nd")
         self.l0a_shape = (rows, 64)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 64)), depth=2)
-        self.l0c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
-        self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
+        self.l0c0 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format='nd').next_write(), layout=make_layout((rows, 128)), data_format='nz')
+        self.l0c1 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format='nd').next_write(), layout=make_layout((rows, 128)), data_format='nz')
         self.half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((256 // 2) * 128,)), depth=1)
         self.half_shape = (rows // 2, 128)
         self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((256 // 2 * 128,))).view(rows // 2, 128)
@@ -703,7 +704,7 @@ class _Core32Projection256(_Core32ProjectionOperations):
 class DynamicBetaStage(BetaProjectionStage):
     @jit
     def matmul_hidden(self, hidden_gm, weight_gm, output_tile, k_tiles, k_begin=0):
-        accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
         beta_l1 = Buffer(
             MemLoc.L1,
             weight_gm.dtype,
@@ -712,10 +713,10 @@ class DynamicBetaStage(BetaProjectionStage):
         )
         mem_copy(beta_l1, weight_gm, options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
         for kc_idx in range(k_tiles):
-            a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(a, tile_slice(hidden_gm, (self.row_capacity, 128), (0, kc_idx + k_begin)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             for ks_idx in range(2):
-                l0a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+                l0a = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 l0b = self.l0b.next_write()
                 mem_copy(l0a, tile_slice(a, (self.row_capacity, 64), (0, ks_idx)))
                 mem_copy(l0b, tile_slice(beta_l1, (self.tile_width, 64), (0, (kc_idx + k_begin) * 2 + ks_idx)))
@@ -738,9 +739,9 @@ class N384ProjectionStage(_DynamicProjectionOperations):
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((128 * PROJECTION_KS,)), depth=2, data_format="nd")
         self.l0a_shape = (self.rows, PROJECTION_KS)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((TILE, PROJECTION_KS)), depth=2)
-        self.l0c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.rows, TILE)), data_format="nz")
-        self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.rows, TILE)), data_format="nz")
-        self.l0c2 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.rows, TILE)), data_format="nz")
+        self.l0c0 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format='nd').next_write(), layout=make_layout((self.rows, TILE)), data_format='nz')
+        self.l0c1 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format='nd').next_write(), layout=make_layout((self.rows, TILE)), data_format='nz')
+        self.l0c2 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format='nd').next_write(), layout=make_layout((self.rows, TILE)), data_format='nz')
         self.projection_half0 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
         self.projection_half1 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
         self.projection_half2 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
@@ -763,8 +764,8 @@ class N256ProjectionStage(_DynamicProjectionOperations):
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((256 * 64,)), depth=2, data_format="nd")
         self.l0a_shape = (rows, 64)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 64)), depth=2)
-        self.l0c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
-        self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
+        self.l0c0 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format='nd').next_write(), layout=make_layout((rows, 128)), data_format='nz')
+        self.l0c1 = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format='nd').next_write(), layout=make_layout((rows, 128)), data_format='nz')
         self.half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((256 // 2) * 128,)), depth=1)
         self.half_shape = (rows // 2, 128)
         self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((256 // 2 * 128,))).view(rows // 2, 128)
@@ -793,9 +794,9 @@ class S4ProjectionStage(ProjectionStage):
 
     @jit
     def matmul_hidden(self, hidden_gm, weight_gm, output_tile, k_tiles):
-        accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
         for kc in range(k_tiles * TILE // PROJECTION_KC):
-            left = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            left = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(left, tile_slice(hidden_gm,
                 make_tiler((self.row_count, PROJECTION_KC), alignment=(16, 16)), (0, kc)))
             right = self.b_l1.next_write()
@@ -807,7 +808,7 @@ class S4ProjectionStage(ProjectionStage):
     @jit
     def accumulate_panel(self, accumulator, left, right, first_k, init):
         for ks in range(PROJECTION_KC // PROJECTION_KS):
-            a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+            a = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
             b = self.l0b.next_write()
             mem_copy(a, tile_slice(left, (self.row_capacity, PROJECTION_KS), (0, ks))[0:self.row_count, None])
             mem_copy(b, tile_slice(right, (self.tile_width, PROJECTION_KS), (0, first_k + ks)))
@@ -815,9 +816,9 @@ class S4ProjectionStage(ProjectionStage):
 
     @jit
     def matmul_resident(self, resident_l1, weight_l1):
-        accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
         for ks in range(TILE // PROJECTION_KS):
-            a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+            a = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
             b = self.l0b.next_write()
             mem_copy(a, tile_slice(resident_l1, (self.row_capacity, PROJECTION_KS), (0, ks))[0:self.row_count, None])
             mem_copy(b, tile_slice(weight_l1, (TILE, PROJECTION_KS), (0, ks)))
@@ -848,16 +849,16 @@ class S4BetaProjectionStage(S4ProjectionStage):
 
     @jit
     def matmul_hidden(self, hidden_gm, weight_gm, output_tile, k_tiles):
-        accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        accumulator = reinterpret(self.l0c.next_write(), layout=make_layout(self.l0c_shape), data_format='nz')
         resident = Buffer(MemLoc.L1, weight_gm.dtype, weight_gm.layout,
             physical_layout=weight_gm.physical_layout)
         _copy_weight_with_policy(resident, weight_gm, self.weight_l2_cache_ctl)
         for kc in range(k_tiles):
-            left = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            left = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(left, tile_slice(hidden_gm,
                 make_tiler((self.row_count, 128), alignment=(16, 16)), (0, kc)))
             for ks in range(2):
-                a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+                a = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 b = self.l0b.next_write()
                 mem_copy(a, tile_slice(left, (self.row_capacity, 64), (0, ks))[0:self.row_count, None])
                 mem_copy(b, tile_slice(resident, (self.tile_width, 64), (0, kc * 2 + ks)))
@@ -871,7 +872,7 @@ class S4LowRankStage(LowRankDecayStage):
     def project(self, decay, x, wa, wb, k_tiles, subblock):
         stage = self.projection_stage
         stage.matmul_hidden(x, wa, 0, k_tiles)
-        result = stage.l0c.next_read().reinterpret(layout=make_layout(stage.l0c_shape), data_format="nz")
+        result = reinterpret(stage.l0c.next_read(), layout=make_layout(stage.l0c_shape), data_format='nz')
         mem_copy(self.fa_l1, result)
         for head in range(self.num_heads):
             _copy_weight_with_policy(self.fb_l1, tile_slice(wb, (TILE, TILE), (head, 0)),
@@ -968,13 +969,13 @@ class SequenceProjectionStage:
         for task in range(get_block_idx(), x.shape[0] // 128 * columns, get_block_num()):
             row = task // columns
             column = task % columns
-            c = self.l0c.next_write().reinterpret(layout=make_layout((128, 128)), data_format='nz')
+            c = reinterpret(self.l0c.next_write(), layout=make_layout((128, 128)), data_format='nz')
             for ki in range(x.shape[1] // 128):
-                a1 = self.a_l1.next_write().reinterpret(layout=make_layout((128, 128)), data_format='nz')
+                a1 = reinterpret(self.a_l1.next_write(), layout=make_layout((128, 128)), data_format='nz')
                 b1 = self.b_l1.next_write()
                 mem_copy(a1, tile_slice(x, (128, 128), (row, ki)))
                 mem_copy(b1, tile_slice(weight, (128, 128), (column, ki)))
-                a0 = self.l0a.next_write().reinterpret(layout=make_layout((128, 128)), data_format='nz')
+                a0 = reinterpret(self.l0a.next_write(), layout=make_layout((128, 128)), data_format='nz')
                 b0 = self.l0b.next_write()
                 mem_copy(a0, a1)
                 mem_copy(b0, b1)
@@ -2133,7 +2134,7 @@ class _TailMaskedProjection384(_Core32Projection384):
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
         for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
-            a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a_l1_slot = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             valid_rows = hidden_gm.shape[0] - m_group * self.rows
             if valid_rows > self.rows:
                 valid_rows = self.rows
@@ -2145,7 +2146,7 @@ class _TailMaskedProjection384(_Core32Projection384):
             self._copy_projection_weight(b_l1_slot,
                 tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)))
             for ks_idx in range(PROJECTION_KC // PROJECTION_KS):
-                l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_slot_source_4 = tile_slice(a_l1_slot, (128, 128), (0, ks_idx * PROJECTION_KS // 128))[0:self.rows, None]
                 l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_4.shape))]
                 mem_copy(l0a_slot, l0a_slot_source_4)
@@ -2306,7 +2307,7 @@ class GateDecayProjectionStage:
     @jit
     def matmul_hidden3_fa(self, hidden_gm, gate_weight_gm, fa_weight_gm, m_group, k_tiles):
         for k_idx in range(k_tiles):
-            a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            a_l1_slot = reinterpret(self.a_l1.next_write(), layout=make_layout(self.a_l1_shape), data_format='nz')
             mem_copy(a_l1_slot, tile_slice(hidden_gm, (TILE, TILE), (m_group, k_idx)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             g_l1_slot = self.g_l1.next_write()
             mem_copy(g_l1_slot, tile_slice(gate_weight_gm, (3 * TILE, TILE), (1, k_idx)),
@@ -2314,7 +2315,7 @@ class GateDecayProjectionStage:
             fa_weight_l1_slot = self.fa_weight_l1.next_write()
             mem_copy(fa_weight_l1_slot, tile_slice(fa_weight_gm, (TILE, TILE), (0, k_idx)),
                 options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
-            l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+            l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
             l0a_slot = l0a_slot[tuple(map(slice, a_l1_slot.shape))]
             mem_copy(l0a_slot, a_l1_slot)
             l0b_slot = self.l0b.next_write()
@@ -2354,7 +2355,7 @@ class GateDecayProjectionStage:
         for output_head in range(TP16_HEADS):
             mem_copy(self.fb_l1, tile_slice(fb_weight_gm, (TILE, TILE), (output_head, 0)),
                 options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
-            l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+            l0a_slot = reinterpret(self.l0a.next_write(), layout=make_layout(self.l0a_shape), data_format='nz')
             l0a_slot = l0a_slot[tuple(map(slice, self.fa_l1.shape))]
             mem_copy(l0a_slot, self.fa_l1)
             l0b_slot = self.l0b.next_write()
@@ -2383,8 +2384,8 @@ class BetaZSharedStage:
         self.la_shape = (rows, 128)
         self.lz = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 128)), depth=1).next_write()
         self.lb = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((16, 128)), depth=2)
-        self.cz = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
-        self.cb = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * 16,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 16)), data_format="nz")
+        self.cz = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * 128,)), depth=1, data_format='nd').next_write(), layout=make_layout((rows, 128)), data_format='nz')
+        self.cb = reinterpret(RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * 16,)), depth=1, data_format='nd').next_write(), layout=make_layout((rows, 16)), data_format='nz')
 
     @jit
     def project(self, hidden_gm, z_weight_gm, beta_weight_gm, z_gm, beta_gm, subblock):
@@ -2396,13 +2397,13 @@ class BetaZSharedStage:
         )
         mem_copy(beta_l1, beta_weight_gm, options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
         for kc in range(HIDDEN_SIZE // PROJECTION_KC):
-            a_slot = self.a.next_write().reinterpret(layout=make_layout(self.a_shape), data_format="nz")
+            a_slot = reinterpret(self.a.next_write(), layout=make_layout(self.a_shape), data_format='nz')
             mem_copy(a_slot, tile_slice(hidden_gm, (128, 256), (0, kc)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             z_slot = self.z.next_write()
             mem_copy(z_slot, tile_slice(z_weight_gm, (128, 256), (5, kc)),
                 options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
             for ks in range(2):
-                la_slot = self.la.next_write().reinterpret(layout=make_layout(self.la_shape), data_format='nz')
+                la_slot = reinterpret(self.la.next_write(), layout=make_layout(self.la_shape), data_format='nz')
                 la_slot_source = tile_slice(a_slot, (128, 128), (0, ks))
                 la_slot = la_slot[tuple(map(slice, la_slot_source.shape))]
                 mem_copy(la_slot, la_slot_source)
@@ -2964,22 +2965,22 @@ class TP16GridScheduleFrontendOperations:
                     self.row_count, self.projection_input_l2_cache_ctl, self.projection_weight_l2_cache_ctl)
                 first_kc = (block_idx - 18) * FULL_FA_K_TILE_COUNT if block_idx < 21 else 18 + (block_idx - 21) * 5
                 kc_count = FULL_FA_K_TILE_COUNT if block_idx < 21 else 5
-                accumulator = projection_stage.l0c.next_write().reinterpret(layout=make_layout(projection_stage.l0c_shape), data_format="nz")
+                accumulator = reinterpret(projection_stage.l0c.next_write(), layout=make_layout(projection_stage.l0c_shape), data_format='nz')
                 for local_kc in range(kc_count):
                     kc = first_kc + local_kc
-                    a_slot = projection_stage.a_l1.next_write().reinterpret(layout=make_layout(projection_stage.a_l1_shape), data_format="nz")
+                    a_slot = reinterpret(projection_stage.a_l1.next_write(), layout=make_layout(projection_stage.a_l1_shape), data_format='nz')
                     b_slot = projection_stage.b_l1.next_write()
                     mem_copy(a_slot, tile_slice(hidden_gm, (128, 256), (0, kc)),
                         options=copy_options(l2_cache_ctl=self.projection_input_l2_cache_ctl))
                     mem_copy(b_slot, tile_slice(fa_weight_gm, (128, 256), (0, kc)),
                         options=copy_options(l2_cache_ctl=self.projection_weight_l2_cache_ctl))
                     for ks in range(2):
-                        a_input = projection_stage.l0a.next_write().reinterpret(layout=make_layout(projection_stage.l0a_shape), data_format="nz")
+                        a_input = reinterpret(projection_stage.l0a.next_write(), layout=make_layout(projection_stage.l0a_shape), data_format='nz')
                         b_input = projection_stage.l0b.next_write()
                         mem_copy(a_input, tile_slice(a_slot, (128, 128), (0, ks)))
                         mem_copy(b_input, tile_slice(b_slot, (128, 128), (0, ks)))
                         matmul(accumulator, a_input, b_input, init=local_kc == 0 and ks == 0)
-                mem_copy(norm_exchange_gm, projection_stage.l0c.next_read().reinterpret(layout=make_layout(projection_stage.l0c_shape), data_format="nz"), options=copy_options(atomic_add=True))
+                mem_copy(norm_exchange_gm, reinterpret(projection_stage.l0c.next_read(), layout=make_layout(projection_stage.l0c_shape), data_format='nz'), options=copy_options(atomic_add=True))
                 cube_sync_block_arrive(PIPE.FIXPIPE, 2, mode=2)
                 vec_sync_block_wait(PIPE.S, 2, mode=2)
                 vec_sync_block_arrive(PIPE.MTE3, 3, mode=0)
@@ -2990,12 +2991,12 @@ class TP16GridScheduleFrontendOperations:
                     tile_slice(output_gate_workspace_gm, (128, 128), (0, block_idx - 18)), subblock_idx)
                 vec_sync_all()
                 cube_sync_block_wait(PIPE.S, 5, mode=2)
-                f_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.row_count, 128)), data_format="nz")
+                f_l1 = reinterpret(RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=1, data_format='nd').next_write(), layout=make_layout((self.row_count, 128)), data_format='nz')
                 fb_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128, 128)), depth=1).next_write()
                 mem_copy(f_l1, fa_workspace_gm)
                 mem_copy(fb_l1, tile_slice(fb_weight_gm, (128, 128), (block_idx - 18, 0)))
                 projection_stage.matmul_resident(f_l1, fb_l1)
-                mem_copy(tile_slice(decay_workspace_gm, (128, 128), (0, block_idx - 18)), projection_stage.l0c.next_read().reinterpret(layout=make_layout(projection_stage.l0c_shape), data_format="nz"))
+                mem_copy(tile_slice(decay_workspace_gm, (128, 128), (0, block_idx - 18)), reinterpret(projection_stage.l0c.next_read(), layout=make_layout(projection_stage.l0c_shape), data_format='nz'))
                 vec_sync_all()
                 vec_sync_block_wait(PIPE.S, 3, mode=0)
             else:
@@ -3041,12 +3042,12 @@ class TP16GridScheduleFrontendOperations:
                 onchip_rewind(reset_sync_id=True)
                 projection_stage = ProjectionStage(
                     self.row_count, self.projection_input_l2_cache_ctl, self.projection_weight_l2_cache_ctl)
-                f_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.row_count, 128)), data_format="nz")
+                f_l1 = reinterpret(RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=1, data_format='nd').next_write(), layout=make_layout((self.row_count, 128)), data_format='nz')
                 fb_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128, 128)), depth=1).next_write()
                 mem_copy(f_l1, fa_workspace_gm)
                 mem_copy(fb_l1, tile_slice(fb_weight_gm, (128, 128), (5, 0)))
                 projection_stage.matmul_resident(f_l1, fb_l1)
-                mem_copy(tile_slice(decay_workspace_gm, (128, 128), (0, 5)), projection_stage.l0c.next_read().reinterpret(layout=make_layout(projection_stage.l0c_shape), data_format="nz"))
+                mem_copy(tile_slice(decay_workspace_gm, (128, 128), (0, 5)), reinterpret(projection_stage.l0c.next_read(), layout=make_layout(projection_stage.l0c_shape), data_format='nz'))
                 vec_sync_all()
                 vec_sync_block_wait(PIPE.S, 0, mode=0)
 

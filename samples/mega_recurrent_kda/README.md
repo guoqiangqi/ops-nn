@@ -220,3 +220,38 @@ Native 仅保留统一导出入口 `mega_recurrent_kda`，按 TP16、TP8、TP4 �
 ### 入口职责
 
 `InputValidation` 负责参数和存储约束校验，`KDAExecutionGuard.serialized` 负责调用串行化、前次异步事件等待和对象引用保留。Mega 与 Commit 继续共享同一把锁和待完成事件状态。各 TP 文件保留自身的调度、缓冲区分配、工作区和编译缓存。
+
+## MXFP8 QKV 权重准备（独立 AIV 前置阶段）
+
+`qkv_mxfp8.py` 提供 `dequantize_qkv_mxfp8(qkv_weight, mx_scale, *, nz=True)`。
+它将 E4M3 QKV 权重和每 32 个输入通道共享的 E8M0 scale 在 Vector/AIV 上反量化，
+生成 BF16 allocation root，默认再通过标准 NPU format cast 转为 NZ。
+既有 BF16 MegaKDA/ReplaySSM 接口、递推算术和 TP/core 调度保持不变。
+
+```python
+from mega_recurrent_kda.qkv_mxfp8 import dequantize_qkv_mxfp8
+
+# qkv_mx: E4M3 ND [3*N*128,7168]
+# mx_scale: E8M0/uint8 ND [3*N*128,224] 或 [3*N*128,112,2]
+# 在模型权重准备阶段调用，固定权重准备一次后复用；不放入图捕获区。
+qkv_bf16_nz = dequantize_qkv_mxfp8(qkv_mx, mx_scale)
+# 将 qkv_bf16_nz 传给现有 mega_recurrent_kda 或
+# mega_recurrent_kda_replayssm 的 qkv_projection_weight。
+```
+
+对输出行 `o`、输入列 `i`，计算
+`BF16(decode_E4M3(qkv[o,i]) * 2**(uint8(mx_scale[o,i//32])-127))`。
+paired scale 只将相邻两个 group32 scale 打包，按同一行主序展平，不重新分组。
+支持 TP4/8/16 对应的 N=24/12/6。只量化 QKV 权重，hidden states 和其余权重保持原有精度。
+
+实现按 4096 个元素分块，在 AIV 内执行 `GM -> UB -> SIMT Vector -> UB -> GM`；
+E4M3 按符号、指数和尾数显式解码，包含 subnormal；E8M0 指数字节 255 和
+E4M3 NaN 编码传播 NaN。BF16 舍入发生在 FP32 解码/scale 运算之后。
+元数据检查不读取设备值。编译句柄按元素数、有效 AIV 配额和设备缓存，不缓存权重内容；
+权重或 scale 更新后，调用方须重新准备 BF16 权重。
+
+`test_qkv_mxfp8.py` 包含元数据拒绝检查，以及全部 E4M3 字节编码与两种 scale 布局的
+独立 CPU 公式校验。AIV 路径另用外置适配 probe 验证；指定原始 probe 的 eager 模式
+及仅移除不支持 TorchAir 选项的兼容副本也已验证。原始 probe 在 CPU 反量化，
+不覆盖本 AIV helper。各 A/B 检查独立保留状态，并比较零上下文、共同 BF16 历史和 Commit 后状态。
+验证日志、性能数据和执行状态不保存在源码仓库。

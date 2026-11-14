@@ -42,7 +42,7 @@ from cannbotdsl.ops.reg import (
 )
 from cannbotdsl.ops.sync import onchip_rewind
 from cannbotdsl.ring_buffer import RingBuffer
-from cannbotdsl.tensor import idx2crd, reinterpret, tile_slice
+from cannbotdsl.tensor import idx2crd, from_tensor as reinterpret, tile_slice
 
 TILE = 128
 VL = 64
