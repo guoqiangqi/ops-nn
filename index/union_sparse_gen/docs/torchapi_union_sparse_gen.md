@@ -1,7 +1,5 @@
 # union_sparse_gen
 
-简体中文 | [English](./torchapi_union_sparse_gen_en.md)
-
 ## 功能说明
 
 生成升序去重的块并集、并集块数和逐token的query位掩码。mask保留query选择关系与有效KV边界；mask_type=1时再应用右下对齐causal。不执行attention。H为KV头数，T为Q存储行总数，B为请求数；块ID相对于各请求的KV起点，不是全局token位置。

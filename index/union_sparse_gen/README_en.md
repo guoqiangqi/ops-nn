@@ -56,5 +56,5 @@ The table uses parameter names and tensor types from the operator prototype. See
 
 | Invocation method | Sample | Description |
 |---|---|---|
-| aclnn API | [test_aclnn_union_sparse_gen](./examples/test_aclnn_union_sparse_gen.cpp) | [aclnnUnionSparseGen](./docs/aclnnUnionSparseGen_en.md). |
-| PyTorch extension | - | [Torch API](./docs/torchapi_union_sparse_gen_en.md). |
+| aclnn API | [test_aclnn_union_sparse_gen](./examples/test_aclnn_union_sparse_gen.cpp) | [aclnnUnionSparseGen](./docs/aclnnUnionSparseGen.md). |
+| PyTorch extension | - | [Torch API](./docs/torchapi_union_sparse_gen.md). |
