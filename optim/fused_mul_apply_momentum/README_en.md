@@ -4,8 +4,6 @@ English | [简体中文](./README.md)
 
 ## Applicable Products
 
-Product support is listed for the CANN software stack.
-
 | Product | Support |
 |:-----|:-------:|
 | <term>Ascend 950PR&950DT products</term> | √ |
