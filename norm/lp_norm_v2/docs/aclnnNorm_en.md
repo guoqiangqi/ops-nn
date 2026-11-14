@@ -395,10 +395,10 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // Create the p aclTensor.
     pScalar = aclCreateScalar(&pValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(pScalar != nullptr, LOG_PRINT("aclCreate failed.\n"); return ACL_ERROR_FAILURE);
+    CHECK_RET(pScalar != nullptr, return ret);
     // Create the dim aclIntArray.
     dim = aclCreateIntArray(dimData.data(), 1);
-    CHECK_RET(dim != nullptr, LOG_PRINT("aclCreate failed.\n"); return ACL_ERROR_FAILURE);
+    CHECK_RET(dim != nullptr, return ret);
 
     // 3. Call the CANN operator library API. Modify it to the specific API name.
     uint64_t workspaceSize = 0;
