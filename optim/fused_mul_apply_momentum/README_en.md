@@ -2,65 +2,81 @@
 
 English | [简体中文](./README.md)
 
-## Product support
+## Applicable Products
 
-The check marks describe operator availability in the CANN software stack. The parameters and constraints in this document describe Ascend 950PR/950DT products.
+Product support is listed for the CANN software stack.
 
-| Product | Supported |
-|---|:---:|
-| Ascend 950PR/950DT | √ |
-| Atlas A3 | √ |
-| Atlas A2 | √ |
-| Atlas 200I/500 A2 inference | √ |
-| Atlas inference series | √ |
-| Atlas training series | √ |
+| Product | Support |
+|:-----|:-------:|
+| <term>Ascend 950PR&950DT products</term> | √ |
+| <term>Atlas A3 products</term>| √ |
+| <term>Atlas A2 products</term> | √ |
+| <term>Atlas 200I/500 A2 inference products</term> | √ |
+| <term>Atlas inference products</term> | √ |
+| <term>Atlas training products</term> | √ |
 
 ## Function
 
-Fuses gradient scaling with SGD momentum updates. Let `g = x1 * x2`, `m = momentum`, and `eta = lr`:
+- Operator function: Implements the parameter update of the SGD with Momentum optimizer and fuses the gradient multiplication (`grad = x1 * x2`). It is used in the parameter update phase after backward propagation in deep learning training, and it is applicable to gradient scaling (Loss Scaling) in mixed-precision training scenarios.
+- Formula:
 
-```text
-accum_new = accum * m + g
-standard: var_new = var - accum_new * eta
-Nesterov: var_new = var - g * eta - accum_new * m * eta
-```
+  **Standard mode** (use_nesterov = false):
 
-These equations describe the mathematical function. FP16 intermediate tensor results follow FP16 rounding boundaries; output dtype matches input dtype.
+  $$
+  \text{accum}_{t} = \text{accum}_{t-1} \cdot m + x_1 \cdot x_2
+  $$
+
+  $$
+  \text{var}_{t} = \text{var}_{t-1} - \text{accum}_{t} \cdot \eta
+  $$
+
+  **Nesterov mode** (use_nesterov = true):
+
+  $$
+  \text{accum}_{t} = \text{accum}_{t-1} \cdot m + x_1 \cdot x_2
+  $$
+
+  $$
+  \text{var}_{t} = \text{var}_{t-1} - x_1 \cdot x_2 \cdot \eta - \text{accum}_{t} \cdot m \cdot \eta
+  $$
+
+  where $var$ denotes the model parameters, $accum$ denotes the momentum accumulator, $x_1$ denotes the gradient tensor, $x_2$ denotes the gradient scaling factor, $m$ denotes the momentum coefficient, and $\eta$ denotes the learning rate.
 
 ## Parameters
 
-The following constraints describe the Ascend 950PR/950DT implementation.
+The following parameters and constraints apply to Ascend 950PR/950DT products.
 
-| Name | Direction | Description | Dtype | Format |
-|---|---|---|---|---|
-| var | Input | Model parameter. | FLOAT/FLOAT16 | ND |
-| accum | Input | Momentum buffer, same shape as var. | FLOAT/FLOAT16 | ND |
-| lr | Input | Single-element learning rate. | FLOAT/FLOAT16 | ND |
-| x1 | Input | Gradient tensor, same shape as var. | FLOAT/FLOAT16 | ND |
-| momentum | Input | Single-element momentum coefficient. | FLOAT/FLOAT16 | ND |
-| x2 | Input | Single-element gradient scaling factor. | FLOAT/FLOAT16 | ND |
-| var | Output | Updated parameter, same shape/dtype as var; shares the input port name. | FLOAT/FLOAT16 | ND |
-| accum | Output | Updated momentum buffer, same shape/dtype as accum; shares the input port name. | FLOAT/FLOAT16 | ND |
-| use_nesterov | Attribute | Nesterov switch; default false. | bool | — |
-| use_locking | Attribute | Retained for compatibility; default false, no additional locking. | bool | — |
+| Parameter name | Input/Output/Attribute | Description | Data type | Data format |
+|:-------|:--------------|:-----|:--------|:--------|
+| var | Input | Model parameters to be updated, corresponding to var<sub>t-1</sub> in the formula. | FLOAT, FLOAT16 | ND |
+| accum | Input | Momentum accumulator, corresponding to accum<sub>t-1</sub> in the formula. The shape is the same as var. | FLOAT, FLOAT16 | ND |
+| lr | Input | Learning rate, corresponding to η in the formula, a single-element tensor. | FLOAT, FLOAT16 | ND |
+| x1 | Input | Gradient tensor, corresponding to x<sub>1</sub> in the formula. The shape is the same as var. | FLOAT, FLOAT16 | ND |
+| momentum | Input | Momentum coefficient, corresponding to m in the formula, a single-element tensor, with the typical value 0.9. | FLOAT, FLOAT16 | ND |
+| x2 | Input | Gradient scaling factor, corresponding to x<sub>2</sub> in the formula, a single-element tensor. | FLOAT, FLOAT16 | ND |
+| use_nesterov | Attribute | <ul><li>Switch of the Nesterov mode.</li><li>The default value is false.</li></ul> | BOOL | - |
+| use_locking | Attribute | <ul><li>Lock control (kept for TensorFlow compatibility and not used).</li><li>The default value is false.</li></ul> | BOOL | - |
+| var | Output | Updated model parameters, corresponding to var<sub>t</sub> in the formula. The shape and dtype are the same as var. | FLOAT, FLOAT16 | ND |
+| accum | Output | Updated momentum accumulator, corresponding to accum<sub>t</sub> in the formula. The shape and dtype are the same as var. | FLOAT, FLOAT16 | ND |
 
 ## Constraints
 
-- Direct kernel calls require contiguous tensors. Only ND is registered; tiling does not reject format metadata. Graph inputs are prepared by the framework according to registration.
-- var, accum and x1 must have identical shapes and dtypes. The three single-element parameters must have the same dtype and may have any shape whose element count is one, including a scalar shape.
-- Only the three single-element parameters broadcast. The three main tensors do not broadcast with one another.
-- The public format is ND. No separate NCHW format registration is added.
-- Valid empty main tensors are supported and produce empty outputs; all parameter constraints still apply.
-- The operator does not impose a rank limit on inputs or outputs.
-- No additional floating-point value range is imposed. NaN, Inf and subnormal behavior follows the target product's floating-point operations.
-- Identical inputs produce deterministic results. use_locking provides no extra cross-stream or cross-call synchronization.
+- Direct kernel calls require contiguous input tensors.
+- ND format is supported.
+- No additional floating-point input value range is imposed.
 
-## Invocation
+- The shapes and data types of the three tensors var, accum, and x1 must be exactly the same.
+- lr, momentum, and x2 must each contain one element, including scalar shapes, and have the same data type as var.
+- The use_locking attribute is retained for TensorFlow compatibility and is not used.
+- The operator is deterministic by default, and the same input produces the same output.
+- Empty tensors produce empty outputs when all other input constraints are satisfied.
+- No limit is imposed on the rank of the inputs or outputs.
+- Graph mode supports dynamic dimensions (-1) and unknown rank (-2).
 
-| Route | Entry |
-|---|---|
-| GE graph | [Example](examples/test_geir_fused_mul_apply_momentum.cpp) |
+## Invocation Description
 
-For GE compilation, source the installed CANN and custom operator environments. Use the CANN compiler include/library directories (either the `compiler/` subdirectory or the flat SDK layout), the operator IR prototype header, and link `ge_runner`, `graph` and `graph_base`. The complete shell commands are provided in the [Chinese README](README.md#示例编译与运行).
+| Invocation method | Invocation sample | Description |
+|:--------|:--------|:-----|
+| Graph-mode invocation | [test_geir_fused_mul_apply_momentum](examples/test_geir_fused_mul_apply_momentum.cpp) | Calls the FusedMulApplyMomentum operator by constructing a graph through the [operator IR](op_graph/fused_mul_apply_momentum_proto.h). |
 
-The GE example runs on device 0 with FP16 inputs: main shapes {8,16}, three single-element parameters of shape {1}, all values 2, and standard momentum. It prints the two outputs' element counts and dtypes. The Python runtime used by the standalone GE executable must match its installed dependencies.
+For example compilation and execution, see [Quick Operator Invocation (GE Graph Mode, Chinese)](../../docs/zh/invocation/quick_op_invocation.md).
