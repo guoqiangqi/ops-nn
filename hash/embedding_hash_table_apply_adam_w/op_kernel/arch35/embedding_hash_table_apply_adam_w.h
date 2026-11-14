@@ -18,6 +18,13 @@
 #include "simt_api/vector_functions.h"
 
 static constexpr uint8_t VALID_FLAG_MASK = 0b00000001;
+// handle 结构跨算子契约（与 init 算子侧定义一致，勿单独改动）：
+// [0]=表地址 [2]=有效条目数 [4]=未导出数 [CAPACITY]=表容量 [MAGIC]=魔数。
+// 调用方需保证 handle 结构不小于 8 个 int64（64 字节）。
+constexpr int64_t HANDLE_CAPACITY_OFFSET = 6;
+constexpr int64_t HANDLE_CAPACITY_MAGIC_OFFSET = 7;
+constexpr int64_t HANDLE_CAPACITY_MAGIC = 0x4861736843617031LL; // "HashCap1"
+constexpr int64_t TABLE_SIZE_MAX = 4294967295LL; // tableSize_ 的 uint32 可表示上限
 // fp32 合并访存分派窗口，与 tiling 侧 IsMergeFp32Dim 逐字一致（布局契约，两侧必须同改）：
 // 主窗口偶数 dim∈[6,128]\{26,62}（26/62 实测 0.975x 回退）+ 高窗口偶数 dim>736
 // （合并 VF 仅在 >736 反超纯布局：768:1.08x/1024:1.22x；257~736 由 tiling 切 probe
@@ -364,6 +371,7 @@ public:
         xLoopSize_ = (embeddingDim_ + blockX_ - 1) / blockX_;
 
         gmTableIn_.SetGlobalBuffer((__gm__ int64_t*)tableIn);
+        CorrectTableSizeByHandleRecord();
         gmKeys_.SetGlobalBuffer((__gm__ int64_t*)keys);
         gmM_.SetGlobalBuffer((__gm__ T*)m);
         gmV_.SetGlobalBuffer((__gm__ T*)v);
@@ -401,6 +409,22 @@ public:
 
         DataCacheCleanAndInvalid<T, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(gmBeta1PowerOut_);
         DataCacheCleanAndInvalid<T, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(gmBeta2PowerOut_);
+    }
+
+    // 容量纠偏：init 建表时写 handle[CAPACITY]=容量、handle[MAGIC]=魔数。魔数匹配且
+    // 记录容量小于属性时以记录为准（探测收缩，防 table_size 传大越过表内存越界读写）；
+    // 传小保持属性（m/v/max_grad_norm 按属性分配，扩大会写越 mOut）。旧表按属性回退。
+    __aicore__ inline void CorrectTableSizeByHandleRecord()
+    {
+        __gm__ int64_t* handleStruct = reinterpret_cast<__gm__ int64_t*>(gmTableIn_.GetValue(0));
+        if (handleStruct[HANDLE_CAPACITY_MAGIC_OFFSET] != HANDLE_CAPACITY_MAGIC) {
+            return;
+        }
+        int64_t recordedCapacity = handleStruct[HANDLE_CAPACITY_OFFSET];
+        if (recordedCapacity > 0 && recordedCapacity <= TABLE_SIZE_MAX &&
+            recordedCapacity < static_cast<int64_t>(tableSize_)) {
+            tableSize_ = static_cast<uint32_t>(recordedCapacity);
+        }
     }
 
     __aicore__ inline void Process()

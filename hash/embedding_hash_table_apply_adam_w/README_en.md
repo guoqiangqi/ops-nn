@@ -193,7 +193,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The attributes bucket_size and embedding_dim must be greater than 0.
+- table_size must be identical to the bucket_size used at table creation (the init operator); otherwise out-of-bounds access or misaligned updates occur. For new tables an oversized table_size is auto-corrected by the recorded capacity; undersized values and legacy tables must be guaranteed by the caller.
+- The handle structure pointed to by table_handle must be no smaller than 8 int64 values (64 bytes).
 
 ## Invocation Description
 

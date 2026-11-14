@@ -191,7 +191,9 @@
 
 ## 约束说明
 
-无
+- bucket_size、embedding_dim 属性必须大于 0。
+- table_size 必须与建表（init 算子）时的 bucket_size 一致，不一致将导致越界或更新错位；新表 table_size 偏大可自动按真实容量纠正，偏小及旧表须调用方保证。
+- table_handle 指向的 handle 结构不得小于 8 个 int64（64 字节）。
 
 ## 调用说明
 
