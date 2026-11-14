@@ -77,13 +77,14 @@ public:
         this->Attr("dst_type_max").AttrType(OPTIONAL).Float(15.0f);
 
         OpAICoreConfig aicoreConfig950;
+        // 不配置 ExtendCfgInfo("opFile.value", ...)：该字段会让自动生成流程绑定 APT 实现，
+        // 而本算子 kernel 为 regbase 形态（op_kernel + arch35 头），无 APT 实现可绑定。
         aicoreConfig950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "quant_max_v2");
+            .PrecisionReduceFlag(false);
         this->AICore().AddConfig("ascend950", aicoreConfig950);
     }
 };
