@@ -310,10 +310,10 @@ aclnnStatus aclnnQuantizedBatchNorm(
 
 ## 约束说明
 
-- outputScale为0或var + epsilon <= 0时，公式涉及除零或实数定义域问题。当前接口仍可能返回成功，数值结果需结合上述公式条件判断。
-
 - 确定性计算：
   - aclnnQuantizedBatchNorm默认确定性实现。
+
+- outputScale为0或var + epsilon <= 0时，公式涉及除零或实数定义域问题。当前接口仍可能返回成功，数值结果需结合上述公式条件判断。
 
 ## 调用示例
 

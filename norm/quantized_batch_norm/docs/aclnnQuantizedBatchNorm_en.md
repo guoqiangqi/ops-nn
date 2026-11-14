@@ -312,10 +312,10 @@ aclnnStatus aclnnQuantizedBatchNorm(
 
 ## Constraints
 
-- When outputScale is zero or var + epsilon <= 0, the formula involves division by zero or a value outside its real-valued domain. The current API may still return success. Evaluate the numerical results against the formula conditions above.
-
 - deterministic computation:
   - aclnnQuantizedBatchNorm defaults to a deterministic implementation.
+
+- When outputScale is zero or var + epsilon <= 0, the formula involves division by zero or a value outside its real-valued domain. The current API may still return success. Evaluate the numerical results against the formula conditions above.
 
 ## Example
 
