@@ -17,6 +17,7 @@
 #define FOREACH_FLAT_UNARY_REGBASE_H
 
 #include "foreach_regbase_common.h"
+#include "foreach_flat_tiling_data.h"
 
 namespace ForeachFlatRegbase {
 using namespace AscendC;
@@ -42,17 +43,23 @@ public:
     template <typename TypedMover>
     __aicore__ inline void Process(GM_ADDR inputs, GM_ADDR outputs, TypedMover& mover)
     {
+        // Reject out-of-range tensor ranges so corrupt/stale tiling cannot wrap the uint16 loop.
+        if (tensorStart_ > tensorEnd_ || tensorEnd_ >= FOREACH_FLAT_MAX_TENSOR_COUNT) {
+            return;
+        }
         ListTensorDesc inputDesc(reinterpret_cast<__gm__ void*>(inputs));
         ListTensorDesc outputDesc(reinterpret_cast<__gm__ void*>(outputs));
-        for (uint16_t tensorIdx = tensorStart_; tensorIdx <= tensorEnd_; ++tensorIdx) {
+        for (uint16_t tensorIdx = tensorStart_; ; ++tensorIdx) {
             int64_t cursorStart = tensorIdx == tensorStart_ ? tensorStartOffset_ : 0;
             int64_t cursorEnd = tensorIdx == tensorEnd_ ? tensorEndOffset_ : tensorDataCountList_[tensorIdx] - 1;
             int64_t dataCount = cursorEnd - cursorStart + 1;
             // Empty tensors are valid. Do not resolve their data pointers or issue a zero/negative DMA.
-            if (dataCount <= 0) {
-                continue;
+            if (dataCount > 0) {
+                mover.ProcessTensor(inputDesc, outputDesc, tensorIdx, cursorStart, dataCount);
             }
-            mover.ProcessTensor(inputDesc, outputDesc, tensorIdx, cursorStart, dataCount);
+            if (tensorIdx == tensorEnd_) {
+                break;
+            }
         }
     }
 
@@ -85,6 +92,10 @@ public:
     __aicore__ inline void ProcessTensor(ListTensorDesc& inputDesc, ListTensorDesc& outputDesc, uint16_t tensorIdx,
                                          int64_t cursorStart, int64_t dataCount)
     {
+        // A zero tile size or a non-positive count would never advance tileOffset.
+        if (tileElements_ == 0U || dataCount <= 0) {
+            return;
+        }
         inputGlobal_.SetGlobalBuffer(inputDesc.GetDataPtr<__gm__ InT>(tensorIdx) + cursorStart);
         outputGlobal_.SetGlobalBuffer(outputDesc.GetDataPtr<__gm__ OutT>(tensorIdx) + cursorStart);
         int64_t tileOffset = 0;

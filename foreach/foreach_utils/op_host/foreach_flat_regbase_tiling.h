@@ -195,6 +195,12 @@ ge::graphStatus Build(gert::TilingContext* context)
         }
     }
 
+    OP_LOGI(context,
+            "ForeachFlat tiling: tensorCount=%u, totalElements=%ld, tileElems=%u, coreCount=%ld, "
+            "bytesPerElement=%lu, ubSize=%lu",
+            static_cast<uint32_t>(tensorCount), totalDataCount, tilingData->tileElems, coreCount, bytesPerElement,
+            ubSize);
+
     if (totalDataCount == 0) {
         tilingData->tensorEndOffsetList[0] = -1;
     } else {
