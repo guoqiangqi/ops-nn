@@ -68,11 +68,6 @@ using std::vector;
     TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
     SyncBatchNormBackwardElemt_1.update_output_desc_##outputName(outputName##outputIndex##_desc_);
 
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
-
 string GetTime()
 {
     time_t timep;
@@ -136,12 +131,12 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
     FILE* fp = fopen(bin_file.c_str(), "w");
     if (fp == nullptr) {
-        LOG_PRINT("open dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
+        printf("open dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
         return FAILED;
     }
     size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
     if (written != data_size) {
-        LOG_PRINT("write dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
+        printf("write dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
         fclose(fp);
         return FAILED;
     }
@@ -194,6 +189,7 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
+    std::cout << argv[1] << std::endl;
     char* endptr;
 
     DataType inDtype = DT_FLOAT;
@@ -259,7 +255,7 @@ int main(int argc, char* argv[])
         std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i) != SUCCESS) {
-            LOG_PRINT("write dump file failed: %s\n", input_file.c_str());
+            printf("write dump file failed: %s\n", input_file.c_str());
         }
     }
 
@@ -272,11 +268,11 @@ int main(int argc, char* argv[])
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i) != SUCCESS) {
-            LOG_PRINT("write dump file failed: %s\n", output_file.c_str());
+            printf("write dump file failed: %s\n", output_file.c_str());
         }
         float* resultData = (float*)output_data_i;
         for (int64_t j = 0; j < output_shape; j++) {
-            LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
+            printf("result[%ld] is: %f\n", j, resultData[j]);
         }
     }
 
