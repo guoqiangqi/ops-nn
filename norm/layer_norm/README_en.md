@@ -126,6 +126,6 @@ None
 
 ## Invocation Description
 
-| Invocation method | Sample Code | Description |
+| Invocation method | Invocation sample | Description |
 | --- | --- | --- |
 | Graph-mode invocation | [test_geir_layer_norm](./examples/test_geir_layer_norm.cpp) | Calls the LayerNorm operator by building the graph through [Ascend IR](./docs/ascendirLayerNorm.md). |
