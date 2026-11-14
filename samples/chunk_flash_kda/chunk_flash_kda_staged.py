@@ -369,17 +369,6 @@ class StageOneMatmul:
         mqk_tile = tile_slice(self.raw_l0c_aux, (NEUMANN_BLOCK_SIZE, NEUMANN_BLOCK_SIZE), (row_block, col_block))
         matmul(mqk_tile.reinterpret(layout=make_layout((NEUMANN_BLOCK_SIZE, NEUMANN_BLOCK_SIZE)), data_format="nz"), self.per_d_left_q_l0a, right, init=True)
 
-    @jit
-    def finish_per_d_kkt(self, ub_kkt):
-        if self.score_scale < -0.125 or self.score_scale > 0.125:
-            mem_copy(ub_kkt, self.raw_l0c_main.partition(dim=0))
-
-    @jit
-    def finish_per_d_mqk(self, ub_mqk):
-        if self.score_scale < -0.125 or self.score_scale > 0.125:
-            destination = reinterpret(ub_mqk.next_write(), layout=make_layout((32, 64)))
-            mem_copy(destination, self.raw_l0c_aux.partition(dim=0))
-
     def store_l0c_to_gm(self, gm_tile):
         value = self.l0c_db.next_read()[0:PAIR_SIZE, 0:gm_tile.shape[1]]
         mem_copy(gm_tile, value[:gm_tile.shape[0], :gm_tile.shape[1]])
@@ -750,20 +739,13 @@ class StageOneMatmul:
 
     @jit
     def compute_shared_per_d_scores(self, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, inverse_index, buffer_parity):
-        self.score_scale = vector.scale_value
         destination = self.l1_score_ring.next_write()
-        if vector.scale_value >= -0.125 and vector.scale_value <= 0.125:
-            fast_destination = reinterpret(destination, layout=make_layout((64, 512)), data_format="nz", physical_layout=make_layout((32, 4, 16, 16)))
-            vector.pack_shared_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 0)
-            vector.pack_shared_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 1)
-            vector.publish_pair_scores(fast_destination)
-            source = reinterpret(self.l1_score_ring.next_read(), layout=make_layout((64, 512)), data_format="nz", physical_layout=make_layout((32, 4, 16, 16)))
-            self.issue_six_complete32_scores(vector, source, inverse_index, buffer_parity)
-        else:
-            vector.pack_per16_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 0, destination)
-            vector.pack_per16_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 1, destination)
-            self.l1_shared_score_cache = self.l1_score_ring.next_read()
-            self.issue_per16_cached_scores()
+        fast_destination = reinterpret(destination, layout=make_layout((64, 512)), data_format="nz", physical_layout=make_layout((32, 4, 16, 16)))
+        vector.pack_shared_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 0)
+        vector.pack_shared_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 1)
+        vector.publish_pair_scores(fast_destination)
+        source = reinterpret(self.l1_score_ring.next_read(), layout=make_layout((64, 512)), data_format="nz", physical_layout=make_layout((32, 4, 16, 16)))
+        self.issue_six_complete32_scores(vector, source, inverse_index, buffer_parity)
 
     @jit
     def issue_six_complete32_scores(self, vector, source, inverse_index, buffer_parity):
@@ -1179,8 +1161,7 @@ class _LegacyStageOneVector:
                 exp_value = vexp(gamma, mask=row_mask)
                 raw_q = vload_unpack(normalized_q_dhalf, offset, unpack_mode=UnpackMode.B16_TO_B32)
                 q_value = vcast(raw_q, dtypes.float32, mask=row_mask)
-                q_decayed = vmul(q_value, exp_value, mask=row_mask)
-                q_decayed = q_decayed
+                q_decayed = vmuls(vmul(q_value, exp_value, mask=row_mask), self.scale_value, mask=row_mask)
                 q_decayed_bf16 = vcast(q_decayed, dtypes.bfloat16, mask=row_mask)
                 vstore_pack(cast_write, offset, q_decayed_bf16, row_mask, pack_mode='b32_to_b16')
         return (self.ub_cast_bf16, gate_cumsum_dhalf, normalized_k_dhalf, normalized_q_dhalf)
@@ -1273,8 +1254,7 @@ class _LegacyStageOneVector:
                 unpacked_q = vload_unpack(q_read, offset, unpack_mode=UnpackMode.B16_TO_B32)
                 q = vcast(unpacked_q, dtypes.float32, mask=mask)
                 decay = vload(decay_scratch, offset)
-                q_decayed = vmul(q, decay, mask=mask)
-                scaled_q = q_decayed
+                scaled_q = vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask)
                 scaled_q_bf16 = vcast(scaled_q, dtypes.bfloat16, mask=mask)
                 vstore_pack(nd_write, offset, scaled_q_bf16, mask, pack_mode='b32_to_b16')
         nd_read = self.ub_per_d_nd.next_read()
@@ -1415,7 +1395,7 @@ class _LegacyStageOneVector:
                     gate = vload(gate_cumsum_dhalf, element_offset)
                     decay = vexp_sub(gate, reference, mask=lane_mask)
                     self.store_shared_score_operand16(cast_and_pack_bf16(vmul(k_value, decay, mask=lane_mask), lane_mask), 2 * col_block, row, low_mask)
-                    self.store_shared_score_operand16(cast_and_pack_bf16(vmul(q_value, decay, mask=lane_mask), lane_mask), 2 * col_block + 1, row, low_mask)
+                    self.store_shared_score_operand16(cast_and_pack_bf16(vmuls(vmul(q_value, decay, mask=lane_mask), self.scale_value, mask=lane_mask), lane_mask), 2 * col_block + 1, row, low_mask)
                     for row_group in range_constexpr(2):
                         if const_expr(col_block < 2 * (row_group + 1)):
                             if const_expr(row_group == 0):
@@ -1464,7 +1444,7 @@ class StageOneVector(_LegacyStageOneVector):
                 decay = vexp(vload(cumsum, offset), mask=mask)
                 beta = vload_broadcast(self.ub_beta, row)
                 neg_beta = vmuls(beta, -1.0, mask=mask)
-                q_decayed = vmul(q, decay, mask=mask)
+                q_decayed = vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask)
                 k_decayed = vmul(k, decay, mask=mask)
                 k_beta = vmul(k_decayed, neg_beta, mask=mask)
                 vstore_pack(q_write, offset, vcast(q_decayed, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
@@ -1545,7 +1525,7 @@ class StageOneVector(_LegacyStageOneVector):
                 gate = vload(gate_cumsum_dhalf, off)
                 decay = vexp_sub(gate, reference, mask=mask)
                 self.store_pair_score_fast(cast_and_pack_bf16(vmul(k, decay, mask=mask), mask), 0, logical_row, low)
-                self.store_pair_score_fast(cast_and_pack_bf16(vmul(q, decay, mask=mask), mask), 1, logical_row, low)
+                self.store_pair_score_fast(cast_and_pack_bf16(vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask), mask), 1, logical_row, low)
                 if const_expr(panel_idx == 0):
                     front_decay = vexp_sub(front, gate, mask=mask)
                     self.store_pair_score_fast(cast_and_pack_bf16(vmul(k, front_decay, mask=mask), mask), 2, logical_row, low)
@@ -1584,7 +1564,7 @@ class StageOneVector(_LegacyStageOneVector):
                     gate = vload(cumsum, off)
                     decay = vexp_sub(gate, ref, mask=mask)
                     self.store_pair_score(cast_and_pack_bf16(vmul(k, decay, mask=mask), mask), 0, row, low)
-                    self.store_pair_score(cast_and_pack_bf16(vmul(q, decay, mask=mask), mask), 1, row, low)
+                    self.store_pair_score(cast_and_pack_bf16(vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask), mask), 1, row, low)
                     for row_block in range_constexpr(4):
                         if const_expr(row_block >= col_block):
                             right_decay = vexp_sub(vload(cumsum, row_block * 16 * 64), gate, mask=mask)
@@ -1794,7 +1774,7 @@ class StageOneVectorRow32(_LegacyStageOneVector):
                     decay = vexp_sub(gate, reference, mask=mask)
                     restore = vexp_sub(reference, gate, mask=mask)
                     self.store_pair_score_fast(cast_and_pack_bf16(vmul(k, decay, mask=mask), mask), 0, panel_idx, row, d, low)
-                    self.store_pair_score_fast(cast_and_pack_bf16(vmul(q, decay, mask=mask), mask), 1, panel_idx, row, d, low)
+                    self.store_pair_score_fast(cast_and_pack_bf16(vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask), mask), 1, panel_idx, row, d, low)
                     self.store_pair_score_fast(cast_and_pack_bf16(vmul(k, restore, mask=mask), mask), 2, panel_idx, row, d, low)
 
     def store_pair_score_fast(self, value, operand, panel, row, d, mask):
@@ -1827,7 +1807,7 @@ class StageOneVectorRow32(_LegacyStageOneVector):
                     ref = vload(self.pair_refs, col_block * 128 + d * 64)
                     decay = vexp_sub(gate, ref, mask=mask)
                     self.store_pair_score(cast_and_pack_bf16(vmul(k, decay, mask=mask), mask), 0, row, d, low)
-                    self.store_pair_score(cast_and_pack_bf16(vmul(q, decay, mask=mask), mask), 1, row, d, low)
+                    self.store_pair_score(cast_and_pack_bf16(vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask), mask), 1, row, d, low)
                     for row_block in range_constexpr(4):
                         if row_block >= col_block:
                             right_decay = vexp_sub(vload(self.pair_refs, row_block * 128 + d * 64), gate, mask=mask)
@@ -1856,7 +1836,7 @@ class StageOneVectorRow32(_LegacyStageOneVector):
                 for d in range_constexpr(2):
                     off = row * 128 + d * 64
                     q = vcast(vload_unpack(normalized_q_dhalf, off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                    value = vmul(q, vexp(vload(gate_cumsum_dhalf, off), mask=mask), mask=mask)
+                    value = vmuls(vmul(q, vexp(vload(gate_cumsum_dhalf, off), mask=mask), mask=mask), self.scale_value, mask=mask)
                     vstore_pack(destination, off, vcast(value, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
 
     @jit
@@ -1936,7 +1916,6 @@ def _run_stage1_body(
     heads_per_key_head = value_head_count // key_head_count
     if block_idx < active_core_num:
         stage1_matmul = StageOneMatmul()
-        stage1_matmul.score_scale = scale_value
         vector = vector_type(scale_value=scale_value, subblock_idx=subblock_idx)
         task_indices = Array(dtypes.int64, 2)
         identity = stage1_matmul.prepare_packed64_identity_l1(gm_identity16)
@@ -2049,8 +2028,6 @@ def _run_stage1_body(
             vector.publish_current_chunk_inputs(
                 gm_q_decayed, gm_k_restored, gm_gamma, workspace_task_index, k_beta_nz, v_beta_nz, q_read, restore_read
             )
-            stage1_matmul.finish_per_d_kkt(vector.ub_kkt)
-            stage1_matmul.finish_per_d_mqk(vector.ub_mqk)
             issued_task_count = issued_task_count + 1
             if pipeline_tick >= 1 and pipeline_tick - 1 < issued_task_count:
                 delayed_task_slot = (pipeline_tick - 1) % 2
@@ -3597,7 +3574,6 @@ class StageOneMatmulPipeline1(StageOneMatmul):
 
     @jit
     def prepare_fast_score_inputs(self, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf):
-        self.score_scale = vector.scale_value
         destination = self.l1_score_ring.next_write()
         fast_destination = reinterpret(destination, layout=make_layout((64, 512)), data_format='nz', physical_layout=make_layout((32, 4, 16, 16)))
         vector.pack_shared_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 0)
@@ -3609,7 +3585,6 @@ class StageOneMatmulPipeline1(StageOneMatmul):
 
     @jit
     def compute_per16_scores(self, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, inverse_index, buffer_parity):
-        self.score_scale = vector.scale_value
         destination = self.l1_score_ring.next_write()
         vector.pack_per16_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 0, destination)
         vector.pack_per16_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 1, destination)
@@ -3775,7 +3750,6 @@ def _run_stage1_body_pipeline1_fast(tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_
     heads_per_key_head = value_head_count // key_head_count
     if block_idx < active_core_num:
         stage1_matmul = StageOneMatmulPipeline1()
-        stage1_matmul.score_scale = scale_value
         vector = vector_type(scale_value=scale_value, subblock_idx=subblock_idx)
         task_indices = Array(dtypes.int64, 2)
         task_valid_row_counts = Array(dtypes.int64, 2)
@@ -3865,8 +3839,6 @@ def _run_stage1_body_pipeline1_fast(tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_
             chunk_inputs = vector.prepare_normalized_chunk_inputs(normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, buffer_parity)
             vector.store_q_decayed_scratch(gm_q_decayed, workspace_task_index, chunk_inputs[0])
             vector.activate_issued_beta(current_valid_rows)
-            stage1_matmul.finish_per_d_kkt(vector.ub_kkt)
-            stage1_matmul.finish_per_d_mqk(vector.ub_mqk)
             issued_task_count = issued_task_count + 1
             pipeline_tick = pipeline_tick + 1
         if pipeline_tick >= 1 and pipeline_tick - 1 < issued_task_count:

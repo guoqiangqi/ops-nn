@@ -9,6 +9,7 @@
 # fmt: off
 
 from functools import lru_cache
+import math
 from typing import (
     Tuple,
 )
@@ -125,15 +126,18 @@ def _compile_chunk_flash_kda():
 def _identity16(device):
     return torch.eye(16, dtype=torch.float16, device=device)
 
-def chunk_flash_kda(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, g_cumsum: torch.Tensor, beta: torch.Tensor, initial_state: torch.Tensor, layout_qkv: str, metadata: torch.Tensor, *, chunk_size: int=DEFAULT_CHUNK_SIZE) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Run KDA on scaled normalized Q, normalized K, V, gate prefixes and beta.
+def chunk_flash_kda(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, g_cumsum: torch.Tensor, beta: torch.Tensor, initial_state: torch.Tensor, layout_qkv: str, metadata: torch.Tensor, *, scale: float, chunk_size: int=DEFAULT_CHUNK_SIZE) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Run KDA on normalized Q and K, V, gate prefixes and beta.
 
     Q/K/V are BF16; g_cumsum and beta are FP32. Gate prefixes restart at
     every chunk_size tokens (32 by default, or 64) relative to each sequence.
-    Q already includes its scale; no query scaling is performed here.
+    The existing query vector operations apply scale before rounding to BF16.
     State tensors use [B, Nv, Dv, Dk] FP32. Return BF16 output and FP32 state.
     """
     assert layout_qkv in ('TND', 'BNSD', 'BSND'), f'layout_qkv must be TND, BNSD, or BSND, got {layout_qkv!r}'
+    scale = float(scale)
+    if not math.isfinite(scale):
+        raise ValueError('scale must be finite')
     assert initial_state is not None, 'initial_state is required'
     assert initial_state.dim() == 4, 'initial_state must be rank-4'
     batch, n_v, state_dv, state_dk = initial_state.shape
@@ -209,7 +213,7 @@ def chunk_flash_kda(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, g_cumsum:
     mqk = torch.empty((scratch_tokens, CHUNK_SIZE), dtype=torch.bfloat16, device=q.device)
     final_state = torch.empty_like(initial_state)
     identity = _identity16(str(q.device))
-    _compile_chunk_flash_kda()(k_logical, v_logical, q_logical, beta_logical, g_logical, exchange, initial_state.flatten()[:n_v], initial_state.flatten()[:n_v * SUPPORTED_HEAD_DIM].view(n_v, SUPPORTED_HEAD_DIM), kr, gamma, qd, w, mqk, u, out_stage, initial_state, final_state, identity, metadata, SUPPORTED_HEAD_DIM ** (-0.5), float(chunk_size), core_num)
+    _compile_chunk_flash_kda()(k_logical, v_logical, q_logical, beta_logical, g_logical, exchange, initial_state.flatten()[:n_v], initial_state.flatten()[:n_v * SUPPORTED_HEAD_DIM].view(n_v, SUPPORTED_HEAD_DIM), kr, gamma, qd, w, mqk, u, out_stage, initial_state, final_state, identity, metadata, scale, float(chunk_size), core_num)
     return (out, final_state)
 
 @aot.export("chunk_flash_kda")
@@ -224,14 +228,14 @@ _GRAPH_LIBRARY = torch.library.Library("cannbotdsl_chunk_flash_kda", "DEF")
 
 _GRAPH_LIBRARY.define(
     "chunk_flash_kda(Tensor q, Tensor k, Tensor v, Tensor g_cumsum, Tensor beta, "
-    "Tensor initial_state, str layout_qkv, Tensor metadata, *, int chunk_size=32) -> (Tensor, Tensor)")
+    "Tensor initial_state, str layout_qkv, Tensor metadata, *, float scale, int chunk_size=32) -> (Tensor, Tensor)")
 
 @torch.library.impl(_GRAPH_LIBRARY, "chunk_flash_kda", "PrivateUse1")
 def _chunk_flash_kda_npu(*args, **kwargs):
     return chunk_flash_kda(*args, **kwargs)
 
 @torch.library.impl(_GRAPH_LIBRARY, "chunk_flash_kda", "Meta")
-def _chunk_flash_kda_meta(q, k, v, g_cumsum, beta, initial_state, layout_qkv, metadata, *, chunk_size=32):
+def _chunk_flash_kda_meta(q, k, v, g_cumsum, beta, initial_state, layout_qkv, metadata, *, scale, chunk_size=32):
     assert layout_qkv in ("TND", "BNSD", "BSND"), "invalid layout"
     sequence_axis = {"TND": 0, "BNSD": 2, "BSND": 1}[layout_qkv]
     length = v.shape[sequence_axis]

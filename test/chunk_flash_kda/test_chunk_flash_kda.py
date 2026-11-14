@@ -24,7 +24,6 @@ def make_inputs(lengths, heads, query_heads, gate_strength, seed=20261110, chunk
     batch, length = len(lengths), max(lengths)
     q, k = [F.normalize(torch.randn(batch, query_heads, length, D, generator=gen), dim=-1).to(torch.bfloat16)
             for _ in range(2)]
-    q = (q.float() * D**-.5).to(torch.bfloat16)
     v = torch.randn(batch, heads, length, D, generator=gen).to(torch.bfloat16)
     gate = -torch.rand(batch, heads, length, D, generator=gen) * gate_strength
     beta = torch.sigmoid(torch.randn(batch, heads, length, generator=gen))
@@ -36,11 +35,11 @@ def make_inputs(lengths, heads, query_heads, gate_strength, seed=20261110, chunk
     return q, k, v, gate, prefix, beta, state
 
 
-def reference(q, k, v, gate, beta, initial, lengths):
+def reference(q, k, v, gate, beta, initial, lengths, *, scale=D**-.5):
     """Independent FP32 C32 block recurrence; no implementation dtype emulation."""
     heads = v.shape[1]
     repeat = heads // q.shape[1]
-    q = q.float().repeat_interleave(repeat, 1)
+    q = (q.float() * scale).repeat_interleave(repeat, 1)
     k = k.float().repeat_interleave(repeat, 1)
     values = v.float()
     output = torch.zeros_like(v)
@@ -103,14 +102,15 @@ def test_chunk_flash_kda_precision(layout, lengths, heads, query_heads, strength
     module = load_sample('chunk_flash_kda/chunk_flash_kda.py')
     metadata_module = load_sample('chunk_flash_kda/chunk_flash_kda_metadata.py')
     q, k, v, gate, prefix, beta, state = make_inputs(lengths, heads, query_heads, strength, chunk_size=chunk_size)
-    expected, expected_state = reference(q, k, v, gate, beta, state, lengths)
+    scale = .2 if chunk_size == 64 else D**-.5
+    expected, expected_state = reference(q, k, v, gate, beta, state, lengths, scale=scale)
     q, k, v, prefix, beta = [storage(x, layout, lengths).to('npu') for x in (q, k, v, prefix, beta)]
     state_npu = state.to('npu')
     cu = torch.tensor([0, *torch.tensor(lengths).cumsum(0).tolist()], dtype=torch.int32).to('npu')
     metadata = metadata_module.chunk_flash_kda_metadata(q, v, state_npu, layout,
         cu if layout == 'TND' or len(set(lengths)) != 1 else None, chunk_size=chunk_size)
     clear_l2()
-    out, final = module.chunk_flash_kda(q, k, v, prefix, beta, state_npu, layout, metadata, chunk_size=chunk_size)
+    out, final = module.chunk_flash_kda(q, k, v, prefix, beta, state_npu, layout, metadata, scale=scale, chunk_size=chunk_size)
     torch.npu.synchronize()
     expected = storage(expected, layout, lengths)
     if layout == 'TND':
@@ -133,7 +133,7 @@ def test_smaller_core_quota_uses_same_binary(monkeypatch):
     q, k, v, g, beta, state = [x.to('npu') for x in (q, k, v, g, beta, state)]
     metadata = metadata_module.chunk_flash_kda_metadata(q, v, state, 'BNSD')
     clear_l2()
-    expected = module.chunk_flash_kda(q, k, v, g, beta, state, 'BNSD', metadata)
+    expected = module.chunk_flash_kda(q, k, v, g, beta, state, 'BNSD', metadata, scale=D**-.5)
     torch.npu.synchronize()
     provider = module._compile_chunk_flash_kda()._so_path
     cores = min(28, metadata_module._device_block_num(q))
@@ -141,7 +141,7 @@ def test_smaller_core_quota_uses_same_binary(monkeypatch):
     monkeypatch.setattr(module, '_device_block_num', lambda ref: cores)
     metadata = metadata_module.chunk_flash_kda_metadata(q, v, state, 'BNSD')
     clear_l2()
-    actual = module.chunk_flash_kda(q, k, v, g, beta, state, 'BNSD', metadata)
+    actual = module.chunk_flash_kda(q, k, v, g, beta, state, 'BNSD', metadata, scale=D**-.5)
     torch.npu.synchronize()
     for a, b in zip(actual, expected):
         torch.testing.assert_close(a.cpu(), b.cpu(), atol=TOL, rtol=TOL)

@@ -285,7 +285,7 @@ class PreparedSequenceInputs:
                     v = vcast(vload_unpack(self.ub_v_raw, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
                     beta = vload_broadcast(self.ub_beta, logical_row)
                     negative_beta = vload_broadcast(self.ub_beta_neg, logical_row)
-                    operands = (vmul(q, decay, mask=lane_mask), vmul(k, restore, mask=lane_mask), vmul(vmul(k, decay, mask=lane_mask), negative_beta, mask=lane_mask), vmul(v, beta, mask=lane_mask))
+                    operands = (vmuls(vmul(q, decay, mask=lane_mask), scale, mask=lane_mask), vmul(k, restore, mask=lane_mask), vmul(vmul(k, decay, mask=lane_mask), negative_beta, mask=lane_mask), vmul(v, beta, mask=lane_mask))
                     for field in (0, 1, 2, 3):
                         packed = cast_and_pack_bf16(operands[field], lane_mask)
                         vstore_strided(self.ub_recurrent_operands_nz, logical_row * 16 + field * 4 * self.ub_recurrent_operands_nz.physical_layout.stride[0], packed, low_mask, block_stride=self.ub_recurrent_operands_nz.physical_layout.stride[0] // 16)
@@ -816,7 +816,7 @@ class GateWeightedScoresAndDiagonalInverse:
                 gate = vload(gate_cumsum_dhalf, off)
                 decay = vexp_sub(gate, ref, mask=mask)
                 self.store_complete32_score(cast_and_pack_bf16(vmul(k, decay, mask=mask), mask), 0, logical_row, low)
-                self.store_complete32_score(cast_and_pack_bf16(vmul(q, decay, mask=mask), mask), 1, logical_row, low)
+                self.store_complete32_score(cast_and_pack_bf16(vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask), mask), 1, logical_row, low)
                 if const_expr(panel_idx == 0):
                     front_decay = vexp_sub(front, gate, mask=mask)
                     self.store_complete32_score(cast_and_pack_bf16(vmul(k, front_decay, mask=mask), mask), 2, logical_row, low)
@@ -862,7 +862,7 @@ class GateWeightedScoresAndDiagonalInverse:
                     gate = vload(cumsum, off)
                     decay = vexp_sub(gate, ref, mask=mask)
                     self.store_pair_score(cast_and_pack_bf16(vmul(k, decay, mask=mask), mask), 0, row, low)
-                    self.store_pair_score(cast_and_pack_bf16(vmul(q, decay, mask=mask), mask), 1, row, low)
+                    self.store_pair_score(cast_and_pack_bf16(vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask), mask), 1, row, low)
                     for row_block in range_constexpr(4):
                         if const_expr(row_block >= col_block):
                             right_decay = vexp_sub(vload(cumsum, row_block * 16 * 64), gate, mask=mask)

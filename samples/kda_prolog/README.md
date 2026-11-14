@@ -20,7 +20,6 @@ kda_prolog(
     initial_state_mode=None,
     conv_prefix_hidden=None,
     *,
-    scale=None,
     lower_bound=-5.0,
     rms_eps=1e-6,
     chunk_size=32,
@@ -46,7 +45,6 @@ kda_prolog(
 | cu_seqlens | `[B+1]` | int32 | in | 从 0 开始的累计长度，末项为 T；对应整网 query_start_loc。 |
 | initial_state_mode | `[B]` | int32 | in，可选 | 默认全零；1 读取已有 Conv 历史，0 使用零历史；独立于 ChunkKDA 的 FP32 递推初态。 |
 | conv_prefix_hidden | `[B,K-1,H]` | BF16 | in，可选 | 接口已预留；目标语义为右对齐、前补零的 prefix hidden，优先于 Conv 历史。当前非 None 明确报不支持。 |
-| scale | scalar | float | attr | Q 缩放，默认 `1/sqrt(D)`。 |
 | lower_bound | scalar | float | attr | 默认 -5.0，范围 `[-5,0]`。 |
 | rms_eps | scalar | float | attr | L2Norm eps，默认 1e-6；当前只实现该默认值，其他值明确报不支持。 |
 | chunk_size | scalar | int | attr | gate 前缀周期，支持 32/64，默认 32。 |
@@ -55,7 +53,7 @@ kda_prolog(
 
 四个投影权重仅接受完整的原生 NZ（format 29）Tensor，使用上表的二维 `[in,out]` 逻辑形状；加载模型时完成准备，不在算子调用中转换。N 按模型规格建立编译缓存，T、请求长度和核配额由运行时输入决定。
 
-返回 `(q,k,v,g_cumsum,beta,conv_state)`：Q/K/V 为 BF16 `[T,N,D]`，gate 前缀为 FP32 `[T,N,D]`，beta 为 FP32 `[T,N]`，最后一项与传入的 Conv cache 是同一张量。Q 已乘 scale，K 不缩放；ChunkKDA 直接消费 Q，避免重复缩放。
+返回 `(q,k,v,g_cumsum,beta,conv_state)`：Q/K/V 为 BF16 `[T,N,D]`，gate 前缀为 FP32 `[T,N,D]`，beta 为 FP32 `[T,N]`，最后一项与传入的 Conv cache 是同一张量。Q 和 K 均为 L2Norm 后的值。调用 ChunkFlashKDA 时，用它的 `scale` 入参指定 Q 缩放。
 
 ## Metadata
 

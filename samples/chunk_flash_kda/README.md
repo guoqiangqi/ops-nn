@@ -1,7 +1,7 @@
 # ChunkFlashKDA
 
 对已经完成预处理的 Q、K、V、gate 前缀和 beta 执行分块 KDA，返回输出和最终递推状态。
-Q/K 已经过 L2Norm，Q 已乘 scale；beta 已经过 sigmoid。gate 是每条序列内按 `chunk_size` 独立计算的 FP32 前缀和，支持 32、64，默认 32。
+Q/K 已经过 L2Norm，beta 已经过 sigmoid。ChunkFlashKDA 在现有 Q 向量计算中应用 scale。gate 是每条序列内按 `chunk_size` 独立计算的 FP32 前缀和，支持 32、64，默认 32。
 算子不重复执行这些预处理。
 
 ## 函数原型
@@ -17,6 +17,7 @@ chunk_flash_kda(
     layout_qkv: str,
     metadata: torch.Tensor,
     *,
+    scale: float,
     chunk_size: int = 32,
 ) -> tuple[torch.Tensor, torch.Tensor]
 ```
@@ -27,6 +28,7 @@ chunk_flash_kda(
 | v | BF16，对应布局的值头 Nv；Nv 必须是 Nq 的整数倍 |
 | g_cumsum | FP32，形状与 v 相同；局部前缀周期为 `chunk_size` |
 | beta | FP32，形状为 v 去掉最后一维，保存 sigmoid 的结果 |
+| scale | 必填的 Q 缩放系数，例如 `128 ** -0.5`；如果 Q 已缩放，传入 `1.0`。 |
 | chunk_size | gate 前缀长度，支持 32、64，默认 32；与 Prolog 和 metadata 一致 |
 | initial_state | FP32 `[B,Nv,Dv,Dk]`，Dk=Dv=128，不修改输入 |
 | layout_qkv | `BNSD`、`BSND` 或 `TND` |

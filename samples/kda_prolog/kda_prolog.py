@@ -239,7 +239,7 @@ class Vector:
             vmem_bar("vst_vld")
 
     @jit
-    def convolve(self, raw, valid_rows, group, scale, normalize: bool):
+    def convolve(self, raw, valid_rows, group, normalize: bool):
         with vf(mode="simd"):
             mask, _ = update_mask(VL, elem_bits=32)
             for half in range(HEAD_DIM // VL):
@@ -272,10 +272,10 @@ class Vector:
                 vstore_pack(self.history, hbase + 2 * HEAD_DIM, vcast(x2, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
             vmem_bar("vst_vld")
         if const_expr(normalize):
-            self.normalize(valid_rows, scale)
+            self.normalize(valid_rows)
 
     @jit
-    def convolve_bf16(self, raw, valid_rows, group, scale, normalize: bool):
+    def convolve_bf16(self, raw, valid_rows, group, normalize: bool):
         with vf(mode="simd"):
             mask, _ = update_mask(VL, elem_bits=32)
             for half in range(HEAD_DIM // VL):
@@ -307,10 +307,10 @@ class Vector:
                 vstore_pack(self.history, hbase + 2 * HEAD_DIM, vcast(x2, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
             vmem_bar("vst_vld")
         if const_expr(normalize):
-            self.normalize(valid_rows, scale)
+            self.normalize(valid_rows)
 
     @jit
-    def normalize(self, valid_rows, scale):
+    def normalize(self, valid_rows):
         with vf(mode="simd"):
             mask, _ = update_mask(VL, elem_bits=32)
             lane0, _ = update_mask(1, elem_bits=32)
@@ -321,7 +321,7 @@ class Vector:
                 total = vadd(vreduce_sum(vmul(first, first, mask=mask), mask=mask),
                              vreduce_sum(vmul(second, second, mask=mask), mask=mask), mask=lane0)
                 root = vsqrt(vadds(total, 1e-6, mask=lane0), mask=lane0)
-                inverse = vmuls(vdiv(one, vdup(root, mask=mask), mask=mask), scale, mask=mask)
+                inverse = vdiv(one, vdup(root, mask=mask), mask=mask)
                 q0 = vcast(vmul(first, inverse, mask=mask), dtypes.bfloat16, mask=mask)
                 q1 = vcast(vmul(second, inverse, mask=mask), dtypes.bfloat16, mask=mask)
                 vstore_pack(self.output, row * HEAD_DIM, q0, mask, pack_mode=PackMode.B32_TO_B16)
@@ -381,7 +381,7 @@ def initialize_history_flags(conv, history_gm, flags, metadata, cache_length):
 
 @jit
 def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v,
-                metadata, record, pair, group: int, scale, cache_length):
+                metadata, record, pair, group: int, cache_length):
     heads = qkv_weight.shape[1] // (3 * HEAD_DIM)
     batch = metadata[record]
     base = metadata[record + 1]
@@ -429,10 +429,10 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
                     elif metadata[record + 7] == 1:
                         mem_copy(vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
                             state_slot(history_gm, batch, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM])
-                    vector.convolve_bf16(vector.output, rows, group, scale if group == 0 else 1.0, group < 2)
+                    vector.convolve_bf16(vector.output, rows, group, group < 2)
             else:
                 if head < heads:
-                    vector.convolve(raw, rows, group, scale if group == 0 else 1.0, group < 2)
+                    vector.convolve(raw, rows, group, group < 2)
                 else:
                     vector.consume_inactive(raw)
             if head < heads:
@@ -500,7 +500,7 @@ def consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, rec
 
 @jit
 def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
-                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, scale, chunk_size, cache_length):
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length):
     projection = Projection()
     vector = Vector()
     heads = A_log.shape[0]
@@ -510,7 +510,7 @@ def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weig
         row = task // groups
         owner = task % groups
         record = HEADER_WORDS + row * TASK_WORDS
-        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, owner, 0, scale, cache_length)
+        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, owner, 0, cache_length)
         if owner == 0:
             consume_auxiliary(projection, vector, x, fa_weight, beta_weight, beta, metadata, record)
             for pair in range(pairs):
@@ -519,24 +519,24 @@ def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weig
                 qkv_pair = index // 3 * groups
                 if qkv_pair < pairs:
                     if index % 3 == 0:
-                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 0, scale, cache_length)
+                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 0, cache_length)
                     elif index % 3 == 1:
-                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 1, scale, cache_length)
+                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 1, cache_length)
                     else:
-                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 2, scale, cache_length)
+                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 2, cache_length)
             for index in range(pairs + 1, ((pairs + groups - 1) // groups) * 3):
                 qkv_pair = index // 3 * groups
                 if index % 3 == 0:
-                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 0, scale, cache_length)
+                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 0, cache_length)
                 elif index % 3 == 1:
-                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 1, scale, cache_length)
+                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 1, cache_length)
                 else:
-                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 2, scale, cache_length)
+                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 2, cache_length)
         else:
             for pair in range(owner, pairs, groups):
                 for group in range_constexpr(3):
                     if pair != owner or group != 0:
-                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, pair, group, scale, cache_length)
+                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, pair, group, cache_length)
 
 
 @kernel(profile=cannbotdsl.ProfileSpec(name="kda_prolog", op_type="KDAProlog",
@@ -546,7 +546,7 @@ class kda_prolog_kernel:
     def __call__(self, x: Tensor, qkv_weight: Tensor, fa_weight: Tensor, fb_weight: Tensor,
                  beta_weight: Tensor, conv_weight: Tensor, conv: Tensor, A_log: Tensor,
                  dt_bias: Tensor, metadata: Tensor, tail: Tensor, history: Tensor, flags: Tensor,
-                 q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, scale: float, chunk_size: int, cache_length: int):
+                 q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int, cache_length: int):
         if (metadata[HEADER_MAGIC] == MAGIC and metadata[HEADER_ABI] == ABI_VERSION
             and metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_CORES] == get_block_num()
             and metadata[HEADER_HEADS] == A_log.shape[0] and metadata[HEADER_TOKENS] == x.shape[0]
@@ -555,7 +555,7 @@ class kda_prolog_kernel:
             global_sync_all()
             onchip_rewind(reset_sync_id=True)
             run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history, tail, flags,
-                q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, scale, chunk_size, cache_length)
+                q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length)
 
 
 class KDAProlog:
@@ -563,10 +563,10 @@ class KDAProlog:
     def run(self, x: Tensor, qkv_weight: Tensor, fa_weight: Tensor, fb_weight: Tensor,
             beta_weight: Tensor, conv_weight: Tensor, conv: Tensor, A_log: Tensor,
             dt_bias: Tensor, metadata: Tensor, tail: Tensor, history: Tensor, flags: Tensor,
-            q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, scale: float, chunk_size: int, cache_length: int, cores: int):
+            q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int, cache_length: int, cores: int):
         op = kda_prolog_kernel()
         op[cores](x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv,
-            A_log, dt_bias, metadata, tail, history, flags, q, k, v, g, beta, lower_bound, scale, chunk_size, cache_length)
+            A_log, dt_bias, metadata, tail, history, flags, q, k, v, g, beta, lower_bound, chunk_size, cache_length)
 
 
 @compile_cache
@@ -588,7 +588,7 @@ def _compile_kda_prolog(num_heads):
         spec((heads, HEAD_DIM), fp32), spec((words,), dtypes.int32), spec((cannbotdsl.Dim("TAIL_WORDS"),), low),
         spec((history_words,), low), spec((cannbotdsl.Dim("FLAG_WORDS"),), dtypes.int32), qkv, qkv, qkv,
         spec((total, heads * HEAD_DIM), fp32), spec((total, heads), fp32),
-        fp32, fp32, dtypes.int64, dtypes.int64, dtypes.int64)
+        fp32, dtypes.int64, dtypes.int64, dtypes.int64)
 
 
 def _require_nz_weights(weights):
@@ -612,26 +612,22 @@ def _run_kda_prolog(
     metadata: torch.Tensor,
     cu_seqlens: torch.Tensor | None = None,
     *,
-    scale: float | None = None,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Return scaled normalized Q, normalized K, V, gate prefixes, beta and cache.
+    """Return normalized Q and K, V, gate prefixes, beta and cache.
 
     Hidden states are contiguous BF16 [B,S,7168] or packed [T,7168]. The
     four NZ projection weights have logical shapes [7168,3*N*128],
     [7168,128], [128,N*128] and [7168,N]. No ND conversion occurs here.
     Conv weights are BF16 [4,3*N*128]. Conv cache is [pool,L,3*N*128].
     A_log and dt_bias are FP32 [N] and [N,128]. Gate prefixes reset per
-    sequence and chunk_size (32 by default, or 64). Q uses scale=128**-0.5
-    by default; a downstream ChunkKDA must consume it without scaling again.
+    sequence and chunk_size (32 by default, or 64). ChunkFlashKDA applies
+    the query scale while preparing its query operands.
     """
     if hidden_states.dim() not in (2, 3) or hidden_states.shape[-1] != HIDDEN_SIZE or hidden_states.numel() == 0:
         raise ValueError("hidden_states must be BSH or TH with H=7168")
     if type(chunk_size) is not int or chunk_size not in (32, 64):
         raise ValueError("chunk_size must be 32 or 64")
-    scale = HEAD_DIM**-0.5 if scale is None else float(scale)
-    if not math.isfinite(scale):
-        raise ValueError("scale must be finite")
     hidden = hidden_states.shape[-1]
     heads = A_log.numel()
     device = hidden_states.device
@@ -681,7 +677,7 @@ def _run_kda_prolog(
     compiled(hidden_states.view(tokens, hidden), qkv_projection_weight, decay_projection_a_weight,
         decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state.reshape(-1), A_log, dt_bias, metadata,
         tail, history.reshape(-1), flags, q.view(tokens, heads * HEAD_DIM), k.view(tokens, heads * HEAD_DIM), v.view(tokens, heads * HEAD_DIM),
-        g.view(tokens, heads * HEAD_DIM), beta.view(tokens, heads), float(lower_bound), scale, chunk_size, conv_state.shape[1], device_core_count(hidden_states))
+        g.view(tokens, heads * HEAD_DIM), beta.view(tokens, heads), float(lower_bound), chunk_size, conv_state.shape[1], device_core_count(hidden_states))
     return q, k, v, g, beta, conv_state
 
 
@@ -700,7 +696,6 @@ def kda_prolog(
     initial_state_mode: torch.Tensor | None = None,
     conv_prefix_hidden: torch.Tensor | None = None,
     *,
-    scale: float | None = None,
     lower_bound: float = -5.0,
     rms_eps: float = 1e-6,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
@@ -714,7 +709,7 @@ def kda_prolog(
     cache_indices selects Conv slots; slot zero is null. Prefill replaces
     only the first three cache rows, preserving the next_n capacity exactly.
     initial_state_mode controls Conv history, independently of KDA state.
-    Q includes scale, K is normalized without scaling. Gate prefixes use
+    Q and K carry the L2-normalized BF16 values. Gate prefixes use
     chunk_size=32 or 64 relative to each sequence. Return Q/K/V BF16, gate
     prefixes and beta FP32, plus the original Conv cache allocation.
 
@@ -739,7 +734,7 @@ def kda_prolog(
             cu_seqlens, initial_state_mode, chunk_size=chunk_size, layout=layout)
     return _run_kda_prolog(hidden_states, qkv_weight, f_a_weight, f_b_weight, b_weight,
         conv_weight, conv_state, A_log, dt_bias, lower_bound, metadata, cu_seqlens,
-        scale=scale, chunk_size=chunk_size)
+        chunk_size=chunk_size)
 
 
 def _validate_request_tensors(hidden_states, cache_indices, cu_seqlens, initial_state_mode):
@@ -766,14 +761,14 @@ _GRAPH_LIBRARY.define(
     "kda_prolog(Tensor hidden_states, Tensor qkv_weight, Tensor conv_weight, Tensor f_a_weight, "
     "Tensor f_b_weight, Tensor b_weight, Tensor(a!) conv_state, Tensor A_log, Tensor dt_bias, "
     "Tensor cache_indices, Tensor cu_seqlens, Tensor? initial_state_mode=None, Tensor? conv_prefix_hidden=None, "
-    "*, float? scale=None, float lower_bound=-5.0, float rms_eps=1e-6, int chunk_size=32, "
+    "*, float lower_bound=-5.0, float rms_eps=1e-6, int chunk_size=32, "
     "str layout='TND', Tensor? metadata=None) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
 
 
 @torch.library.impl(_GRAPH_LIBRARY, "kda_prolog", "Meta")
 def _prolog_meta(hidden_states, qkv_weight, conv_weight, f_a_weight, f_b_weight, b_weight,
                  conv_state, A_log, dt_bias, cache_indices, cu_seqlens, initial_state_mode=None,
-                 conv_prefix_hidden=None, *, scale=None, lower_bound=-5.0, rms_eps=1e-6,
+                 conv_prefix_hidden=None, *, lower_bound=-5.0, rms_eps=1e-6,
                  chunk_size=32, layout="TND", metadata=None):
     shape = (hidden_states.shape[0], A_log.numel(), HEAD_DIM)
     q, k, v = (torch.empty(shape, dtype=torch.bfloat16, device="meta") for _ in range(3))

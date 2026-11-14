@@ -37,7 +37,6 @@ class Inputs:
     initial: torch.Tensor
     cu: torch.Tensor | None = None
     lower_bound: float = -1.0
-    scale: float | None = None
     chunk_size: int = 32
 
     def to(self, device):
@@ -102,7 +101,7 @@ def reference(inputs):
             stop = min(chunk + a.chunk_size, end)
             g[chunk:stop] = gate[chunk:stop].cumsum(0)
     q, k, v = (part.view(-1, heads, D) for part in result.split(heads * D, dim=-1))
-    q = (q.float() * torch.rsqrt(q.float().square().sum(-1, keepdim=True) + 1e-6) * (D**-0.5 if a.scale is None else a.scale)).to(torch.bfloat16)
+    q = (q.float() * torch.rsqrt(q.float().square().sum(-1, keepdim=True) + 1e-6)).to(torch.bfloat16)
     k = (k.float() * torch.rsqrt(k.float().square().sum(-1, keepdim=True) + 1e-6)).to(torch.bfloat16)
     shape = (*a.x.shape[:-1], heads, D)
     return q.reshape(shape), k.reshape(shape), v.reshape(shape), g.reshape(shape), beta.reshape(shape[:-1]), state
@@ -113,7 +112,7 @@ def call(inputs, metadata=None, **kwargs):
     return module.kda_prolog(inputs.x, inputs.qkv, inputs.weight, inputs.fa, inputs.fb, inputs.beta,
         inputs.state, inputs.A_log, inputs.bias, inputs.indices, inputs.cu,
         initial_state_mode=inputs.initial, lower_bound=inputs.lower_bound,
-        metadata=metadata, scale=inputs.scale, chunk_size=inputs.chunk_size, **kwargs)
+        metadata=metadata, chunk_size=inputs.chunk_size, **kwargs)
 
 
 @pytest.mark.parametrize('sequence,heads,hidden', [(33, 2, 7168), (129, 3, 7168), (257, 12, 7168)])
@@ -151,7 +150,6 @@ def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, len
     cpu.chunk_size = chunk_size
     if batch == 3:
         cpu.indices[:2] = 0
-    cpu.scale = 0.0625 if chunk_size == 64 else None
     expected = reference(cpu)
     actual = call(cpu.to('npu'))
     torch.npu.synchronize()
