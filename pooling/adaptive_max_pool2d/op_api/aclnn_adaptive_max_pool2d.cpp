@@ -36,6 +36,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "pooling/pool_3d_common/op_api/pool_3d_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 using namespace op;
 using namespace Pool3DCommon;
 #ifdef __cplusplus
@@ -72,7 +73,7 @@ static bool IsSelfDtypeDouble(const aclTensor* self)
 static bool IsSocVersion910B()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201) {
+    if (curArch == Ops::Base::DAV_2201) {
         return true;
     }
     return false;

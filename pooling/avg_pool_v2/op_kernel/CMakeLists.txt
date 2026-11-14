@@ -8,9 +8,15 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
+if(ASCEND_COMPUTE_UNIT STREQUAL "mc62")
+    set(POOLING_KERNEL_PLATFORM_ARGS COMPUTE_UNITS mc62)
+else()
+    set(POOLING_KERNEL_PLATFORM_ARGS NPU_ARCH dav_3510 dav_9201 dav_9202)
+endif()
+
 add_kernel_sources(
     KERNEL_SRC avg_pool_v2_apt.cpp
-    COMPUTE_UNITS ascend950 ascend350 mc62 ascend960dt ascend960pr
+    ${POOLING_KERNEL_PLATFORM_ARGS}
     SIMPLIFIED_KEY 0
     IMPL_MODE high_performance,high_precision
     AUTO_SYNC false

@@ -180,7 +180,7 @@ static void ExecuteAdaptiveAvgPool3d950TestCase(gert::StorageShape xShape, gert:
     ASSERT_NE(raw_tiling, nullptr);
 }
 
-TEST_F(AdaptiveAvgPool3dTiling950Test, adaptive_avg_pool3d_gather_trans_float32_ascend950)
+TEST_F(AdaptiveAvgPool3dTiling950Test, adaptive_avg_pool3d_gather_trans_float32_DAV_3510)
 {
     std::cout << "run case: adaptive_avg_pool3d_gather_trans_float32_ascend950" << std::endl;
 
@@ -192,7 +192,7 @@ TEST_F(AdaptiveAvgPool3dTiling950Test, adaptive_avg_pool3d_gather_trans_float32_
 
     ExecuteAdaptiveAvgPool3d950TestCase(xShape, yShape, outputSize, dataFormat, dataType, 32);
 }
-TEST_F(AdaptiveAvgPool3dTiling950Test, adaptive_avg_pool3d_gather_trans_bfloat16_ascend950)
+TEST_F(AdaptiveAvgPool3dTiling950Test, adaptive_avg_pool3d_gather_trans_bfloat16_DAV_3510)
 {
     std::cout << "run case: adaptive_avg_pool3d_gather_trans_bfloat16_ascend950" << std::endl;
 
@@ -204,7 +204,7 @@ TEST_F(AdaptiveAvgPool3dTiling950Test, adaptive_avg_pool3d_gather_trans_bfloat16
 
     ExecuteAdaptiveAvgPool3d950TestCase(xShape, yShape, outputSize, dataFormat, dataType, 32);
 }
-TEST_F(AdaptiveAvgPool3dTiling950Test, adaptive_avg_pool3d_gather_trans_float16_ascend950)
+TEST_F(AdaptiveAvgPool3dTiling950Test, adaptive_avg_pool3d_gather_trans_float16_DAV_3510)
 {
     std::cout << "run case: adaptive_avg_pool3d_gather_trans_float16_ascend950" << std::endl;
 
