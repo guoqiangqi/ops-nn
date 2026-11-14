@@ -1,7 +1,5 @@
 # aclnnUnionSparseGen
 
-简体中文 | [English](./aclnnUnionSparseGen_en.md)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -23,87 +21,85 @@
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
+
+
+
+
+
+
 ## 功能说明
 
-将同一请求内最多`unionSize`行query显式选中的KV块合成一份升序去重列表，同时输出并集块数，以及逐KV token记录query选择关系的位掩码。算子不执行attention计算，也不自动补入未选择的块。
+- 接口功能：生成稀疏注意力所需的升序KV（Key/Value，键和值）块并集、并集块数和逐KV位置的查询位掩码，不执行注意力计算。
 
-设输入`sparseBlockIdx`的shape为`[H,T,K]`。H为稀疏head数，T为Q存储行总数，K为每行块编号容量；B为请求数，$W=\text{unionSize}$，$Y=\text{blockShape}[1]$。请求b的有效Q/KV长度分别为$Q_b$、$KV_b$，由长度输入按约束说明中的优先级确定。
+- 计算流程与公式：
 
-**1. 按请求分组。** 每个请求单独按W行分组，不跨请求。请求b的第j组包含$n=\min(W,Q_b-jW)$个有效query，组内第i行在请求内的位置为$q_i=jW+i$。令$A_b$为该请求的Q存储起点，则输入行号为$r_i=A_b+q_i$。
+设输入块索引为$X$、逐行有效块数为$N$，输出并集索引、并集块数和位掩码依次为$D$、$C$、$M$。$H$为稀疏头数，$T$为查询存储行数，$K$为每行块索引容量，$B$为请求数；$W$为每组查询数，$Y$为KV块大小，$m$为掩码类型。所有块编号和KV位置均相对于所在请求。
 
-$$
-G_b=\left\lceil\frac{Q_b}{W}\right\rceil,\qquad
-F_b=\sum_{a=0}^{b-1}G_a,\qquad
-g=F_b+j,\qquad G=\sum_{b=0}^{B-1}G_b
-$$
+请求$b$的有效查询长度、有效KV长度分别记为$Q_b$、$V_b$，查询存储起点记为$A_b$。有效长度优先取已提供的实际长度，否则取对应前缀和的相邻差分。没有查询前缀和时，$A_b=b\times\mathrm{maxQ}$，其中$\mathrm{maxQ}$为等宽查询槽位的宽度。
 
-其中$0\le j<G_b$、$0\le i<n$；g是第二输出维中的全局组号。Q有效长度为0的请求不产生输出组。
-
-**2. 计算合法块并集。** 令$L_b=\lceil KV_b/Y\rceil$，并按`sparseBlockCount`读取每行的有效前缀。只将$0\le d<L_b$的逻辑块编号纳入集合，重复编号只保留一次：
+各请求独立分组，不跨请求合并。组数、最大逻辑块数和静态输出容量为：
 
 $$
-c_i=\min\bigl(K,\max(0,\text{sparseBlockCount}[h,r_i])\bigr)
+\begin{aligned}
+G_b&=\left\lceil\frac{Q_b}{W}\right\rceil,\\
+G&=\sum_{b=0}^{B-1}G_b,\\
+L_{\max}&=\max\left(\{1\}\cup\left\{\left\lceil\frac{V_b}{Y}\right\rceil:0\le b<B\right\}\right),\\
+U&=\min(WK,L_{\max}).
+\end{aligned}
+$$
+
+请求$b$的第$j$组（$0\le j<G_b$）包含$n=\min(W,Q_b-jW)$个有效查询。组内第$i$个查询的位置及输出组号为：
+
+$$
+\begin{aligned}
+q_i&=jW+i,\qquad r_i=A_b+q_i,\qquad 0\le i<n,\\
+g&=\sum_{a=0}^{b-1}G_a+j.
+\end{aligned}
+$$
+
+先按有效块数读取各行前缀，忽略超出该请求有效KV范围的块编号，得到选中块集合：
+
+$$
+\begin{aligned}
+c_i&=\min\bigl(K,\max(0,N[h,r_i])\bigr),\\
+S_i&=\left\{X[h,r_i,k]:0\le k<c_i,\ 0\le X[h,r_i,k]<\left\lceil\frac{V_b}{Y}\right\rceil\right\}.
+\end{aligned}
+$$
+
+再取升序去重并集。设实际并集块数为$c$，第$r$个输出块为$d_r$：
+
+$$
+\begin{aligned}
+(d_0,\ldots,d_{c-1})&=\operatorname{sort}\left(\bigcup_{i=0}^{n-1}S_i\right),\\
+C[h,g]&=c,\\
+D[h,g,r]&=d_r\qquad(0\le r<c).
+\end{aligned}
+$$
+
+最后把每个块展开为$Y$个KV位置。令$p=Yd_r+t$，$0\le t<Y$；$\mathbf{1}[\cdot]$表示条件成立取1，否则取0。位掩码的第$i$位记录组内查询$i$是否选择且可见该位置：
+
+$$
+\chi_m(i,p)=
+\begin{cases}
+1,&m=0,\\
+\mathbf{1}[p<V_b-Q_b+q_i+1],&m=1,
+\end{cases}
 $$
 
 $$
-S_i=\{\,d=\text{sparseBlockIdx}[h,r_i,k]\mid 0\le k<c_i,\ 0\le d<L_b\,\}
+M[h,g,Yr+t]=\sum_{i=0}^{n-1}2^i\,
+\mathbf{1}[d_r\in S_i]\,
+\mathbf{1}[0\le p<V_b]\,
+\chi_m(i,p).
 $$
 
-$$
-D=\bigcup_{i=0}^{n-1}S_i,\qquad
-(d_0,\ldots,d_{C-1})=\operatorname{sort}(D),\qquad C=|D|
-$$
+$m=0$为非因果模式，仍保留各查询的选择关系与有效KV边界；$m=1$进一步应用右下对齐因果约束。两种模式的块并集和块数相同，合法选中块即使掩码全为0也保留。$D$未使用的位置填-1，$M$未使用的位置和越界KV位置填0。
 
-$\text{unionSparseCount}[h,g]=C$，$\text{unionSparseIdx}[h,g,r]=d_r$（$0\le r<C$）。块编号相对于请求自身的KV起点，不是全局token位置。
-
-**3. 保留每个query的选择关系。** 一个INT32中的第i位对应组内query i。对同一块，将选择它的query位按位或；这称为该块的归属位（membership）：
-
-$$
-\operatorname{membership}(d)=\bigvee_{i=0}^{n-1}\left(2^i[d\in S_i]\right)
-$$
-
-方括号表示条件成立取1，否则取0；$\bigvee$表示按位或。重复选择不会增加权重，也不会改变其他query的位。
-
-**4. 展开token掩码。** 对输出块$d_r$中的第t个token（$0\le t<Y$），其请求内KV位置为$p=Yd_r+t$。两种mask分别为：
-
-$$
-C_0(i,p)=1,\qquad
-C_1(i,p)=[p<KV_b-Q_b+q_i+1]
-$$
-
-$$
-\text{exactMask}[h,g,Yr+t]
-=\bigvee_{i=0}^{n-1}
-\left(2^i[d_r\in S_i][0\le p<KV_b]C_m(i,p)\right),\qquad m=\text{maskType}
-$$
-
-`maskType=0`保留query选择关系与有效KV边界，不是把mask全置为1。`maskType=1`再应用右下对齐因果约束：请求内query i可见的KV token数为$KV_b-Q_b+q_i+1$；该值不为正时，没有可见token。
-
-mask类型不改变块并集或count。合法选中块即使掩码全为0，仍保留在输出块列表中。
-
-**5. 确定输出容量并补齐。** 容量仅由有效长度和输入容量推导，不依赖实际块重叠率：
-
-$$
-L_{\max}=\max\bigl(\{1\}\cup\{L_b\mid 0\le b<B\}\bigr),\qquad
-U=\min(WK,L_{\max})
-$$
-
-| 输出 | shape | 补齐规则 |
-|---|---|---|
-| unionSparseIdx | $[H,G,U]$ | 第C项及之后填-1。 |
-| unionSparseCount | $[H,G]$ | 保存实际并集块数C。 |
-| exactMask | $[H,G,U\times Y]$ | 未使用块对应的Y列填0；KV尾块中越界的token也为0。 |
-
-例如Q3、KV259，三行分别选择`[0,2]`、`[0]`、`[1,2]`，则输出块列表为`[0,1,2]`，count为3，三个块的归属位分别为3、4、5。块2覆盖KV位置256～383，只有前三个token有效：
-
-| mask类型 | 块2前三列 | 块2其余125列 |
-|---|---|---|
-| 0（非因果） | `[5,5,5]` | 全0。 |
-| 1（右下对齐因果） | `[5,4,4]` | 全0。 |
+输出shape依次为$[H,G,U]$、$[H,G]$、$[H,G,UY]$。例如三个查询选择`[0,2]`、`[0]`、`[1,2]`，有效KV长度为259，则并集为`[0,1,2]`，三个块的查询归属位依次为3、4、5。块2只有前三个位置有效：非因果掩码为`[5,5,5]`，因果掩码为`[5,4,4]`，其余位置为0。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnUnionSparseGenGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnUnionSparseGen”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnUnionSparseGenGetWorkspaceSize”获取所需workspace大小及包含计算流程的执行器，再调用“aclnnUnionSparseGen”执行计算。
 
 ```cpp
 aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
@@ -127,7 +123,7 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(
   aclTensor*       unionSparseCount,
   aclTensor*       exactMask,
   uint64_t*        workspaceSize,
-  aclOpExecutor**  executor);
+  aclOpExecutor**  executor)
 ```
 
 ```cpp
@@ -135,347 +131,81 @@ aclnnStatus aclnnUnionSparseGen(
   void*          workspace,
   uint64_t       workspaceSize,
   aclOpExecutor* executor,
-  aclrtStream    stream);
+  aclrtStream    stream)
 ```
 
 ## aclnnUnionSparseGenGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
 
-  <table style="table-layout: fixed; width: 1550px">
-  <colgroup>
-    <col style="width: 180px">
-    <col style="width: 120px">
-    <col style="width: 280px">
-    <col style="width: 320px">
-    <col style="width: 250px">
-    <col style="width: 120px">
-    <col style="width: 140px">
-    <col style="width: 140px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th style="white-space: nowrap">参数名</th>
-      <th>输入/输出</th>
-      <th>描述</th>
-      <th>使用说明</th>
-      <th>数据类型</th>
-      <th>数据格式</th>
-      <th>维度(shape)</th>
-      <th>非连续Tensor</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="white-space: nowrap">sparseBlockIdx（aclTensor*）</td>
-      <td>输入</td>
-      <td>每个query选中的逻辑KV块索引。</td>
-      <td>逻辑块ID；每行有效前缀之外不参与计算。</td>
-      <td>INT32</td>
-      <td>ND</td>
-      <td>[H,T,K]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">sparseBlockCount（aclTensor*）</td>
-      <td>输入</td>
-      <td>每个query的有效索引数量。</td>
-      <td>每行有效前缀长度，兼容按[0,K]夹取。</td>
-      <td>INT32</td>
-      <td>ND</td>
-      <td>[H,T]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">cuSqlenQOptional（aclTensor*）</td>
-      <td>可选输入</td>
-      <td>各请求query存储长度的前缀和；前缀模式条件必传。</td>
-      <td>nullptr选择固定槽位，否则按Q前缀定位。</td>
-      <td>INT64</td>
-      <td>ND</td>
-      <td>[B+1]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">cuSqlenKvOptional（aclTensor*）</td>
-      <td>可选输入</td>
-      <td>各请求KV存储长度的前缀和。</td>
-      <td>KV存储前缀；与Q侧模式独立。</td>
-      <td>INT64</td>
-      <td>ND</td>
-      <td>[B+1]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">seqUsedQOptional（aclTensor*）</td>
-      <td>可选输入</td>
-      <td>各请求的有效query长度。</td>
-      <td>非前缀的有效Q长度；非空时优先于Q前缀差分。</td>
-      <td>INT32</td>
-      <td>ND</td>
-      <td>[B]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">seqUsedKvOptional（aclTensor*）</td>
-      <td>可选输入</td>
-      <td>各请求的有效KV长度。</td>
-      <td>非前缀的有效KV长度；非空时优先于KV前缀差分。</td>
-      <td>INT32</td>
-      <td>ND</td>
-      <td>[B]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">blockShape（aclIntArray*）</td>
-      <td>输入</td>
-      <td>Q、KV块粒度组成的整数数组。</td>
-      <td>元素顺序为[X,Y]，分别表示Q和KV块粒度。</td>
-      <td>INT64</td>
-      <td>-</td>
-      <td>[2]</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">unionSize（int64_t）</td>
-      <td>输入</td>
-      <td>每个并集组包含的query行数，对应公式中的W。</td>
-      <td>每个请求独立分组。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">maskType（int64_t）</td>
-      <td>输入</td>
-      <td>掩码规则整数枚举。</td>
-      <td>0表示非因果，1表示右下对齐causal；见计算公式。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">maxQSeqlen（int64_t）</td>
-      <td>输入</td>
-      <td>有效Q长度上界，或无cuQ时的存储槽宽。</td>
-      <td>语义及使用条件见约束说明。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">maxKvSeqlen（int64_t）</td>
-      <td>输入</td>
-      <td>保留的KV最大长度属性，不提供实际KV长度。</td>
-      <td>语义及使用条件见约束说明。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">layoutSparsePattern（int64_t）</td>
-      <td>输入</td>
-      <td>稀疏模式tensor的布局。</td>
-      <td>稀疏模式布局，见shape列。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">isInputIdxSorted（bool）</td>
-      <td>输入</td>
-      <td>输入索引的排序状态。</td>
-      <td>表示有效前缀按非降序排列。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">residualBlockMode（int64_t）</td>
-      <td>输入</td>
-      <td>不完整KV尾块的处理方式。</td>
-      <td>使用显式列表，不自动补块。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">totalqUnionNum（int64_t）</td>
-      <td>输入</td>
-      <td>所有请求的并集组总数。</td>
-      <td>真实几何G，由调用方已知的有效长度计算。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">maxLogicalBlocks（int64_t）</td>
-      <td>输入</td>
-      <td>所有请求的最大逻辑KV块数。</td>
-      <td>真实几何Lmax，由调用方已知的有效长度计算。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">unionSparseIdx（aclTensor*）</td>
-      <td>输出</td>
-      <td>各组的升序去重KV块索引。</td>
-      <td>升序去重结果；未使用位置填-1。</td>
-      <td>INT32</td>
-      <td>ND</td>
-      <td>[H,G,U]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">unionSparseCount（aclTensor*）</td>
-      <td>输出</td>
-      <td>各组的实际并集块数。</td>
-      <td>实际并集块数。</td>
-      <td>INT32</td>
-      <td>ND</td>
-      <td>[H,G]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">exactMask（aclTensor*）</td>
-      <td>输出</td>
-      <td>各并集块展开后的逐token查询位掩码，对应公式中的exactMask。</td>
-      <td>bit i对应组内query i；未使用位置和缺失query位为0。</td>
-      <td>INT32</td>
-      <td>ND</td>
-      <td>[H,G,U×Y]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">workspaceSize（uint64_t*）</td>
-      <td>输出</td>
-      <td>返回需要在Device侧申请的workspace大小。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">executor（aclOpExecutor**）</td>
-      <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-  </tbody>
-  </table>
+| 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度(shape) | 非连续Tensor |
+|---|---|---|---|---|---|---|---|
+| sparseBlockIdx（const aclTensor*） | 输入 | 每个查询选择的逻辑KV块索引，对应$X$。 | shape为[H,T,K]，支持空Tensor。 | INT32 | ND | 3 | √ |
+| sparseBlockCount（const aclTensor*） | 输入 | 逐行有效前缀长度，对应$N$。 | shape为[H,T]，支持空Tensor；计算时将有效块数限制在[0,K]内。 | INT32 | ND | 2 | √ |
+| cuSqlenQOptional（const aclTensor*） | 可选输入 | 查询存储前缀和，决定$A_b$；未提供seqUsedQOptional时，其差分决定$Q_b$。 | shape为[B+1]；传nullptr时使用等宽槽位，组合要求见约束说明。 | INT64 | ND | 1 | √ |
+| cuSqlenKvOptional（const aclTensor*） | 可选输入 | KV存储前缀和，未提供seqUsedKvOptional时，其差分决定$V_b$。 | shape为[B+1]；传nullptr时必须提供seqUsedKvOptional。 | INT64 | ND | 1 | √ |
+| seqUsedQOptional（const aclTensor*） | 可选输入 | 各请求实际查询长度，对应$Q_b$，优先于查询前缀和差分。 | shape为[B]，支持空Tensor；传nullptr时使用查询前缀和差分。 | INT32 | ND | 1 | √ |
+| seqUsedKvOptional（const aclTensor*） | 可选输入 | 各请求实际KV长度，对应$V_b$，优先于KV前缀和差分。 | shape为[B]，支持空Tensor；传nullptr时使用KV前缀和差分。 | INT32 | ND | 1 | √ |
+| blockShape（const aclIntArray*） | 输入 | 查询/KV块大小；第二个元素对应$Y$。 | 必须为[1,128]，不能为nullptr。 | INT64 | - | - | - |
+| unionSize（int64_t） | 输入 | 每组查询数，对应$W$。 | 仅支持8。 | - | - | - | - |
+| maskType（int64_t） | 输入 | 掩码模式，对应$m$及$\chi_m$。 | 支持0（非因果）和1（右下对齐因果）。 | - | - | - | - |
+| maxQSeqlen（int64_t） | 输入 | 查询有效长度上界；无查询前缀和时还对应槽宽$\mathrm{maxQ}$。 | 取值不小于-1；正值限制$Q_b$，固定槽位要求见约束说明。 | - | - | - | - |
+| maxKvSeqlen（int64_t） | 输入 | 兼容属性，不参与$V_b$及掩码计算。 | 取值不小于-1，不替代或限制实际KV长度。 | - | - | - | - |
+| layoutSparsePattern（int64_t） | 输入 | 稀疏模式布局，不改变上述公式。 | 仅支持4。 | - | - | - | - |
+| isInputIdxSorted（bool） | 输入 | 对$X$各行有效前缀的排序承诺。 | 仅支持true，表示非降序。 | - | - | - | - |
+| residualBlockMode（int64_t） | 输入 | 选中块集合$S_i$的来源模式。 | 仅支持0，表示仅处理显式输入块，不自动补尾块。 | - | - | - | - |
+| totalqUnionNum（int64_t） | 输入 | 准确的输出组数，对应$G$。 | 必须等于有效查询长度推导出的非负组数，允许为0。 | - | - | - | - |
+| maxLogicalBlocks（int64_t） | 输入 | 准确的最大逻辑块数，对应$L_{\max}$，用于推导$U$。 | 必须等于有效KV长度推导出的值，范围为[1,INT32_MAX]。 | - | - | - | - |
+| unionSparseIdx（aclTensor*） | 输出 | 升序去重并集，对应$D$。 | 预分配shape为[H,G,U]，支持空Tensor，补齐值为-1。 | INT32 | ND | 3 | √ |
+| unionSparseCount（aclTensor*） | 输出 | 每个输出组的实际并集块数，对应$C$。 | 预分配shape为[H,G]，支持空Tensor。 | INT32 | ND | 2 | √ |
+| exactMask（aclTensor*） | 输出 | 逐KV位置的查询位掩码，对应$M$。 | 预分配shape为[H,G,UY]，支持空Tensor；第$i$位对应组内查询$i$。 | INT32 | ND | 3 | √ |
+| workspaceSize（uint64_t*） | 输出 | 返回计算需要的设备工作空间字节数，不参与公式。 | 由第一段接口返回。 | - | - | - | - |
+| executor（aclOpExecutor**） | 输出 | 返回包含计算流程的执行器，不参与公式。 | 由第一段接口返回，供第二段接口使用。 | - | - | - | - |
 
-- **返回值：**
+- **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+aclnnStatus：返回状态码，参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。第一段接口检查参数描述和属性，可能返回以下错误：
 
-  第一段接口完成入参校验，出现以下场景时报错：
-
-  <table style="table-layout: fixed; width: 1100px">
-  <colgroup>
-    <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th style="white-space: nowrap">返回值</th>
-      <th>错误码</th>
-      <th>描述</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="white-space: nowrap">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td>sparseBlockIdx、sparseBlockCount、unionSparseIdx、unionSparseCount、exactMask、blockShape、workspaceSize或executor存在空指针。</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>输入或输出的数据类型、数据格式、shape或属性取值不满足约束说明；长度输入组合、固定Q槽宽与T的关系、输出几何或INT64字节范围不合法。</td>
-    </tr>
-  </tbody>
-  </table>
+| 返回值 | 错误码 | 描述 |
+|---|---|---|
+| ACLNN_ERR_PARAM_NULLPTR | 161001 | 必选输入、输出、blockShape、workspaceSize或executor为空指针。 |
+| ACLNN_ERR_PARAM_INVALID | 161002 | 数据类型、格式、维度、属性、长度组合、输出shape或地址范围不符合约束。 |
 
 ## aclnnUnionSparseGen
 
-- **参数说明**：
+- **参数说明**
 
-  <table style="table-layout: fixed; width: 1100px">
-  <colgroup>
-    <col style="width: 200px">
-    <col style="width: 130px">
-    <col style="width: 770px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th style="white-space: nowrap">参数名</th>
-      <th>输入/输出</th>
-      <th>描述</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="white-space: nowrap">workspace</td>
-      <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">workspaceSize</td>
-      <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnUnionSparseGenGetWorkspaceSize获取。</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">executor</td>
-      <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
-    </tr>
-    <tr>
-      <td style="white-space: nowrap">stream</td>
-      <td>输入</td>
-      <td>指定执行任务的Stream。</td>
-    </tr>
-  </tbody>
-  </table>
+| 参数名 | 输入/输出 | 描述 |
+|---|---|---|
+| workspace（void*） | 输入 | 设备工作空间地址，大小按第一段接口返回的workspaceSize申请。 |
+| workspaceSize（uint64_t） | 输入 | 第一段接口返回的设备工作空间字节数。 |
+| executor（aclOpExecutor*） | 输入 | 第一段接口返回的执行器。 |
+| stream（aclrtStream） | 输入 | 执行计算的流。 |
 
-- **返回值：**
+- **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+aclnnStatus：返回状态码，参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
-- 仅支持blockShape=[1,128]、unionSize=8、maskType∈{0,1}、layoutSparsePattern=4、isInputIdxSorted=true、residualBlockMode=0；不开放窗口或Union消费mask模式。blockShape非空且恰有两个元素。
-- cu前缀为INT64，其余输入、输出Tensor为INT32，均位于同一Device，数据格式为ND。K>0，维度非负，输入输出的维度及INT32字节范围均须能由INT64表示。
-- 支持非连续输入，ACLNN在计算前将其转连续；支持各元素存储位置不重叠的非连续输出，按输出的shape、stride和storageOffset回写。调用方须提供合法的stride及足够的底层存储。
-- sparseBlockIdx为[H,T,K]，sparseBlockCount为[H,T]。每行有效前缀非降序，允许重复。块ID相对于请求的KV起点；负ID及超过该请求有效KV逻辑域的ID忽略。合法显式块即使mask全零也保留，不隐式补尾。
-- cuSqlenQOptional非空时为[B+1]，从0开始、非降序、末项为T；请求存储起点为cuQ[b]，Q容量为相邻差分。seqUsedQOptional非空时为[B]，其值须在对应Q容量内。
-- cuSqlenQOptional为空时seqUsedQOptional必传[B]，maxQSeqlen必须为正数且不大于INT32_MAX，T=B×maxQSeqlen，请求起点b×maxQSeqlen，0≤seqUsedQ[b]≤maxQSeqlen；B=0时T=G=0。
-- cuSqlenKvOptional独立解析：非空时为INT64 [B+1]、从0开始且非降序，seqUsedKv非空时须在对应差分容量内；为空时seqUsedKv必传[B]且非负。KV长度不受Q槽宽限制。
-- maxQSeqlen/maxKvSeqlen须≥-1；maxQSeqlen为正时各请求有效Q须不超过它。maxKvSeqlen不用于替代实际长度或限制有效KV；不额外限制KV_b≥Q_b。公共CPU长度入口校验实际值，纯Device长度由调用方保证这些前提，不新增Host回读。
-- totalqUnionNum必须等于公式G且非负，maxLogicalBlocks必须等于Lmax且在[1,INT32_MAX]内；预分配的三个输出shape必须与公式一致，支持G=0空输出。调用方保证Device长度内容与几何一致；接口不回读Device长度进行校验。
-- 容量由公式自动确定，不能静默截断。两种mask类型下并集和count相同；尾部越界token及padding mask均为0。位掩码采用INT32位模式；本轮W8仅使用低8位，不开放W32。
-- aclnnUnionSparseGen默认确定性实现。
+- 仅支持blockShape=[1,128]、unionSize=8、maskType为0或1、layoutSparsePattern=4、isInputIdxSorted=true、residualBlockMode=0。各属性均按C函数签名显式传入。
+- 所有Tensor位于同一设备，采用ND格式。块索引、块数及输出为INT32；前缀和为INT64；实际长度为INT32。H>0、K>0，维度非负；元素个数、字节数及访问地址范围必须能由INT64表示。
+- 输入支持非连续Tensor；输出支持各元素存储位置不重叠的非连续Tensor。调用方需提供正确的stride、storageOffset和足够的底层存储，算子按输出视图回写。
+- sparseBlockIdx和sparseBlockCount分别为[H,T,K]和[H,T]。每行有效前缀非降序，允许重复。块编号相对于请求自身的KV起点；负编号及超过有效KV范围的编号忽略。
+- cuSqlenQOptional非空时为[B+1]，从0开始、非降序、末项为T，查询存储起点为其第b项；seqUsedQOptional非空时为[B]，各值在对应前缀和差分范围内。
+- cuSqlenQOptional为空时，必须提供seqUsedQOptional和正数maxQSeqlen，且maxQSeqlen不大于INT32_MAX。T=B×maxQSeqlen，请求b从b×maxQSeqlen开始；实际查询长度在[0,maxQSeqlen]内。B=0时T=G=0。
+- KV与查询独立解析：cuSqlenKvOptional非空时为[B+1]，从0开始且非降序，实际KV长度不得超过对应差分；为空时必须提供非负的seqUsedKvOptional[B]。各长度Tensor必须对应同一批请求。
+- maxQSeqlen和maxKvSeqlen均不小于-1；正数maxQSeqlen约束实际查询长度。maxKvSeqlen不替代或限制实际KV长度，也不要求有效KV长度大于或等于有效查询长度。
+- totalqUnionNum、maxLogicalBlocks及三个预分配输出的shape必须与公式一致。调用方保证设备长度值合法且与传入几何一致；接口不回读设备长度来校验这些值。
+- 两种掩码模式都保留合法选中块，并集与块数不因掩码类型改变；KV尾块的越界位置、缺失查询位和输出补齐区域均为0。
+
+## 确定性计算
+
+默认支持确定性计算。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
-
-<term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+示例代码如下，编译和执行过程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```cpp
 #include <cstdio>
@@ -673,3 +403,5 @@ int main(int argc, char**) {
   return correct ? 0 : 1;
 }
 ```
+
+[查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/union_sparse_gen)。
