@@ -26,7 +26,7 @@ if __package__:
     from .mega_recurrent_kda_common import Schedule, _QKWorkspace, _qk_data, _qk_tile, _qk_view
     from .mega_recurrent_kda_frontend import (ProjectionScheduleOperationsFrontendOperations,
         N384ProjectionStage, N256ProjectionStage, ConvSiluStage, ProjectionStage,
-        S4ProjectionStage)
+        S4ProjectionStage, S4LowRankStage)
     from .mega_recurrent_kda_backend import (RecurrentStage, OutputGateStage, OutputProjectionStage,
         prefetch_recurrent_item, prefetch_checkpoint_state, run_recurrent_wave,
         publish_vector_grid_to_cube)
@@ -34,7 +34,7 @@ else:
     from mega_recurrent_kda_common import Schedule, _QKWorkspace, _qk_data, _qk_tile, _qk_view
     from mega_recurrent_kda_frontend import (ProjectionScheduleOperationsFrontendOperations,
         N384ProjectionStage, N256ProjectionStage, ConvSiluStage, ProjectionStage,
-        S4ProjectionStage)
+        S4ProjectionStage, S4LowRankStage)
     from mega_recurrent_kda_backend import (RecurrentStage, OutputGateStage, OutputProjectionStage,
         prefetch_recurrent_item, prefetch_checkpoint_state, run_recurrent_wave,
         publish_vector_grid_to_cube)
@@ -306,7 +306,7 @@ class S4Auxiliary:
         self.offset = 0
 
     @jit
-    def execute(self, decay, beta, fa, x, wa, wb, wbeta, ma):
+    def execute_split(self, decay, beta, fa, x, wa, wb, wbeta, ma):
         rows = x.shape[0]
         groups = ceil_div(rows, ma)
         width = 32 if const_expr(self.heads == 24) else 16
@@ -376,6 +376,36 @@ class S4Auxiliary:
             vec_sync_all()
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
+
+    @jit
+    def execute(self, decay, beta, fa, x, wa, wb, wbeta, ma):
+        if x.shape[0] == 160 and get_block_num() == 32:
+            rows = x.shape[0]
+            groups = ceil_div(rows,ma)
+            rank = get_block_idx()
+            if rank >= 24 and rank < 27:
+                for group in range(rank-24,groups,3):
+                    valid = min(ma,rows-group*ma)
+                    onchip_rewind(reset_sync_id=True)
+                    stage = S4BetaK256(valid,16)
+                    stage.project_to_gm(x[group*ma:group*ma+valid,None],wbeta,
+                        beta[group*ma:group*ma+valid,None],0,56)
+                    cube_sync_all()
+                    vec_sync_all()
+            elif rank >= 27:
+                for group in range(rank-27,groups,5):
+                    valid = min(ma,rows-group*ma)
+                    onchip_rewind(reset_sync_id=True)
+                    stage = S4ProjectionStage(valid)
+                    low_rank = S4LowRankStage(stage,self.heads)
+                    low_rank.project(decay[group*ma:group*ma+valid,None],
+                        x[group*ma:group*ma+valid,None],wa,wb,56,get_subblock_id())
+                    cube_sync_all()
+                    vec_sync_all()
+            global_sync_all()
+            onchip_rewind(reset_sync_id=True)
+        else:
+            self.execute_split(decay,beta,fa,x,wa,wb,wbeta,ma)
 
 class S4PersistentOutput(OutputProjectionStage):
     def __init__(self, rows):
