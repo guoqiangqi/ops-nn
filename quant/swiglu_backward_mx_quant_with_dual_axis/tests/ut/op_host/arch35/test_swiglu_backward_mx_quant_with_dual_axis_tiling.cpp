@@ -201,8 +201,8 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_invalid_scale_al
 }
 
 static void CheckAttributeFirstError(bool activateLeft, const std::string& roundMode, int64_t scaleAlg,
-                                     const std::string& code, const std::string& parameter,
-                                     const std::string& actual, const std::string& constraint)
+                                     const std::string& code, const std::string& parameter, const std::string& actual,
+                                     const std::string& constraint)
 {
     ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
     (void)error_message::GetErrMgrRawErrorMessages();
@@ -212,10 +212,9 @@ static void CheckAttributeFirstError(bool activateLeft, const std::string& round
     gert::StorageShape yShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yGradShape, yShape,
-                    mxScale1Shape, yShape, mxScale2Shape, activateLeft, roundMode, 36, scaleAlg,
-                    ge::GRAPH_FAILED);
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN,
+                    ge::DT_FLOAT8_E8M0, xShape, yGradShape, yShape, mxScale1Shape, yShape, mxScale2Shape, activateLeft,
+                    roundMode, 36, scaleAlg, ge::GRAPH_FAILED);
     auto messages = error_message::GetErrMgrRawErrorMessages();
     ASSERT_EQ(messages.size(), 1U);
     const auto& message = messages.front();
