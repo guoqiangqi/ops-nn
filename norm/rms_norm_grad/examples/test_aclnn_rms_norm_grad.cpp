@@ -19,11 +19,6 @@
         }                            \
     } while (0)
 
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
-
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
     int64_t shape_size = 1;
@@ -37,11 +32,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
 {
     // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
               aclFinalize(); return ret);
 
     return 0;
@@ -54,11 +49,11 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
     // 调用aclrtMemcpy将host侧数据复制到device侧内存上
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
     // 计算连续tensor的strides
     std::vector<int64_t> strides(shape.size(), 1);
@@ -85,7 +80,7 @@ int main()
     int64_t size_dx = 0, size_dgamma = 0;
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
-    CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == 0, printf("Init acl failed. ERROR: %d\n", ret); return ret);
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> gradInputShape = {2, 1, 16};
     std::vector<int64_t> xInputShape = {2, 1, 16};
@@ -148,34 +143,34 @@ int main()
     // 调用aclnnRmsNormGrad第一段接口
     ret = aclnnRmsNormGradGetWorkspaceSize(gradInput, xInput, rstdInput, gammaInput, dxOut, dgammaOut, &workspaceSize,
                                            &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGradGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclnnRmsNormGradGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
     // 根据第一段接口计算出的workspaceSize申请device内存
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
+        CHECK_RET(ret == ACL_SUCCESS, printf("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
     }
     // 调用aclnnRmsNormGrad第二段接口
     ret = aclnnRmsNormGrad(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGrad failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclnnRmsNormGrad failed. ERROR: %d\n", ret); goto cleanup);
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
     // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
     size_dx = GetShapeSize(gradInputShape);
     resultData1.assign(size_dx, 0);
     ret = aclrtMemcpy(resultData1.data(), resultData1.size() * sizeof(resultData1[0]), dxOutDeviceAddr,
                       size_dx * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
     for (int64_t i = 0; i < size_dx; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData1[i]);
+        printf("result[%ld] is: %f\n", i, resultData1[i]);
     }
     size_dgamma = GetShapeSize(gammaInputShape);
     resultData2.assign(size_dgamma, 1);
     ret = aclrtMemcpy(resultData2.data(), resultData2.size() * sizeof(resultData2[0]), dgammaOutDeviceAddr,
                       size_dgamma * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
+    CHECK_RET(ret == ACL_SUCCESS, printf("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
     for (int64_t i = 0; i < size_dgamma; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData2[i]);
+        printf("result[%ld] is: %f\n", i, resultData2[i]);
     }
 
 cleanup:
