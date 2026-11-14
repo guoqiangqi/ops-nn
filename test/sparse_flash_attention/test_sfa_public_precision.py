@@ -1,0 +1,120 @@
+"""Guard public SFA against the ASC golden in eager and ACLGraph execution."""
+from pathlib import Path
+import sys
+
+import numpy as np
+import pytest
+import torch
+import torch_npu  # noqa: F401
+
+from asc_sfa_golden import _t_increattention_bnsd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "samples/sparse_flash_attention"))
+import sparse_flash_attention as sfa
+
+
+def _inputs(heads, *, decode):
+    rows, kvlen, topk = (8, 131072, 2048) if decode else (3, 192, 129)
+    page = 128
+    pages = (kvlen + page - 1) // page
+    dtype = torch.bfloat16
+    generator = torch.Generator().manual_seed(20261113)
+
+    def randn(*shape):
+        return torch.randn(shape, dtype=dtype, generator=generator)
+
+    q = randn(rows, heads, 512)
+    qr = randn(rows, heads, 64)
+    k = randn(pages, page, 1, 512)
+    kr = randn(pages, page, 1, 64)
+    # Reverse the page table so swapping logical and physical page IDs fails.
+    table = torch.arange(pages - 1, -1, -1, dtype=torch.int32)[None, :]
+    row = torch.arange(rows)[:, None]
+    visible = kvlen if decode else kvlen - rows + row + 1
+    indices = ((row * 137 + torch.arange(topk)[None, :] * 47) % visible).to(torch.int32)
+    indices = indices[:, None, :]
+    sinks = torch.linspace(-1, 1, heads) if decode else None
+    layout = "TND" if decode else "BSND"
+    sparse_mode = 0 if decode else 3
+    stats_shape = (1, rows, heads) if decode else (1, 1, rows, heads)
+    scale = 576 ** -0.5
+    logical_k = torch.cat((k, kr), dim=-1).flip(0).reshape(1, 1, pages * page, 576)
+    out, maximum, denominator = _t_increattention_bnsd(dict(
+        b=1, numHeads=heads, numKeyValueHeads=1,
+        actualSeqLengths_q=[rows], actualSeqLengths_kv=[kvlen],
+        scaleValue=scale, sparse_blocksize=1, sparse_blockcount=topk,
+        sparse_indices_bnsd_tensor=indices.transpose(0, 1).unsqueeze(0),
+        sparse_mode=sparse_mode, sinks_tensor=sinks,
+        q_bnsd_shape=[1, heads, rows, 512], v_bnsd_shape=[1, 1, pages * page, 512],
+        q_bnsd_tensor=torch.cat((q, qr), dim=-1).transpose(0, 1).unsqueeze(0),
+        k_bnsd_tensor=logical_k, q_dtype="bfloat16",
+        softmax_max_shape=stats_shape, softmax_sum_shape=stats_shape,
+        return_softmax_lse=True, layout_query=layout,
+    ))
+    out = out.transpose(1, 2)
+    if decode:
+        out = out.squeeze(0)
+    else:
+        q, qr, indices = q.unsqueeze(0), qr.unsqueeze(0), indices.unsqueeze(0)
+    args = dict(
+        query=q, query_rope=qr, key=k, key_rope=kr, value=None,
+        sparse_indices=indices, block_table=table, sinks=sinks,
+        actual_seq_lengths_query=torch.tensor([rows], dtype=torch.int32),
+        actual_seq_lengths_kv=torch.tensor([kvlen], dtype=torch.int32),
+        scale_value=scale, layout_query=layout, layout_kv="PA_BSND",
+        sparse_mode=sparse_mode, return_softmax_lse=True,
+    )
+    return (out, maximum, denominator), {
+        name: value.npu() if isinstance(value, torch.Tensor) else value
+        for name, value in args.items()
+    }
+
+
+def _validate(expected, actual):
+    for name, ref, result in zip(("out", "max", "sum"), expected, actual):
+        assert result.shape == ref.shape, name
+        got = result.float().cpu().numpy()
+        ref = ref.numpy()
+        assert np.isfinite(got).all(), name
+        # Same thresholds as the existing SFA ASC check_result(ref, got.float()).
+        close = np.isclose(got, ref, rtol=0.005, atol=0.000025)
+        relative = np.abs(got - ref) / (
+            np.maximum(np.maximum(np.abs(got), np.abs(ref)), 2 ** -14 / 0.005) + 2e-10
+        )
+        assert close.mean() >= 0.995, (name, close.mean())
+        assert np.max(relative[~close], initial=0) < 10, name
+
+
+def _addresses(inputs):
+    return {
+        name: value.data_ptr()
+        for name, value in inputs.items()
+        if isinstance(value, torch.Tensor)
+    }
+
+
+@pytest.mark.parametrize("heads", [64, 96, 128])
+@pytest.mark.parametrize("decode", [False, True], ids=["bsnd-causal", "tnd-pa-decode"])
+def test_sfa_public_precision(heads, decode):
+    torch.npu.set_device(0)
+    torch.set_num_threads(2)
+    expected, args = _inputs(heads, decode=decode)
+    eager = sfa.sparse_flash_attention(**args)
+    torch.npu.synchronize()
+    _validate(expected, eager)
+    if not decode:
+        return
+
+    assert sfa._LAST_PA_CONFIG["mode"] == "vector"
+    # Eager execution has already compiled the variant before capture.
+    inputs = _addresses(args)
+    graph = torch.npu.NPUGraph()
+    with torch.npu.graph(graph):
+        captured = sfa.sparse_flash_attention(**args)
+    outputs = tuple(tensor.data_ptr() for tensor in captured)
+    for _ in range(3):
+        graph.replay()
+        torch.npu.synchronize()
+        assert _addresses(args) == inputs
+        assert tuple(tensor.data_ptr() for tensor in captured) == outputs
+        _validate(expected, captured)

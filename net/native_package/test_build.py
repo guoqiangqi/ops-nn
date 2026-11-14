@@ -787,6 +787,32 @@ def test_qsfa_export_profiles(monkeypatch):
     )
 
 
+def test_sfa_export_profiles(monkeypatch):
+    from itertools import product
+
+    operators, groups = builder.load_catalog()
+    assert operators["sfa"] == ["sparse_flash_attention.py"]
+    assert "sfa" in groups["k3"]
+    source, collector = _extract_export_collector("sfa")
+    calls = []
+    namespace = {
+        "os": os,
+        "clear_caches": lambda: None,
+        "_get_compiled_sfa": lambda *key: calls.append(key),
+    }
+    monkeypatch.delenv("CANNBOTDSL_DS41_PROFILES", raising=False)
+    _exec_collector(source, collector, namespace)
+    expected = {
+        (heads, dtype, sink, mode, narrow)
+        for heads, dtype, sink, (mode, narrow) in product(
+            (64, 96, 128), ("bfloat16", "float16"), (False, True),
+            (("off", False), ("vector", False), ("vector", True)),
+        )
+    }
+    assert len(calls) == len(expected) == 36
+    assert set(calls) == expected
+
+
 def test_canonical_sample_wins_over_development_copy(tmp_path, monkeypatch):
     samples = tmp_path / "samples"
     for directory in ("flash_kda", "flash_kda_dev"):

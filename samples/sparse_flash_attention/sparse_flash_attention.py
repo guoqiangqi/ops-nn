@@ -2369,7 +2369,7 @@ def _compile_sfa(heads,dtype,has_sink,mode,narrow):
 
 
 def _get_compiled_sfa(heads,dtype,has_sink,mode,narrow):
-    key = heads,dtype,has_sink,mode,narrow
+    key = heads,dtype,has_sink,mode,narrow if mode != "off" else False
     with _COMPILED_KERNEL_LOCK:
         if key not in _COMPILED_KERNELS:
             global _Q_DTYPE_OVERRIDE,_ADDR_VEC_OVERRIDE,_PA_NARROW_OVERRIDE
@@ -2466,3 +2466,47 @@ def clear_caches():
         for compiled in _COMPILED_KERNELS.values():
             compiled.close()
         _COMPILED_KERNELS.clear()
+
+
+@export("sfa")
+def export_sfa():
+    """Collect the 36 distinct public SFA profiles for N64/N96/N128."""
+    import itertools
+    import json
+
+    defaults = dict(heads=64, dtype="bfloat16", has_sink=True, mode="vector", narrow=True)
+    profiles = [
+        dict(heads=heads, dtype=dtype, has_sink=has_sink, mode=mode, narrow=narrow)
+        for heads, dtype, has_sink, (mode, narrow) in itertools.product(
+            (64, 96, 128),
+            ("bfloat16", "float16"),
+            (False, True),
+            (("off", False), ("vector", True), ("vector", False)),
+        )
+    ]
+    profile_path = os.environ.get("CANNBOTDSL_DS41_PROFILES")
+    if profile_path:
+        with open(profile_path, encoding="utf-8") as stream:
+            profiles = json.load(stream).get("sfa", profiles)
+    if not isinstance(profiles, list) or not profiles:
+        raise ValueError("SFA export profiles must be a nonempty list")
+    clear_caches()
+    try:
+        seen = set()
+        for profile in profiles:
+            if not isinstance(profile, dict) or set(profile) - defaults.keys():
+                raise ValueError("Invalid SFA export profile fields")
+            heads, dtype, has_sink, mode, narrow = dict(defaults, **profile).values()
+            if (
+                type(heads) is not int or heads not in (64, 96, 128)
+                or dtype not in ("bfloat16", "float16")
+                or mode not in ("off", "vector")
+                or type(has_sink) is not bool or type(narrow) is not bool
+            ):
+                raise ValueError(f"Invalid SFA export profile: {profile}")
+            key = (heads, dtype, has_sink, mode, narrow if mode == "vector" else False)
+            if key not in seen:
+                seen.add(key)
+                _get_compiled_sfa(*key)
+    finally:
+        clear_caches()
