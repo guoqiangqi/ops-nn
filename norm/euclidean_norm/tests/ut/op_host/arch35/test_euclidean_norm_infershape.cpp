@@ -325,6 +325,44 @@ TEST_F(EuclideanNormInfershape, infershape_rank10_alternating_rejected)
 }
 
 // ────────────────────────────────────────────────────────────────────────────
+// 用例 8（FR-09 看护，T13）：CountPatternAxesAfterPreprocess 全 1 退化两子分支
+//   x=(1,1) axes=[]：① 全 1 轴去空后保留 A=1 占位（DropSizeOneAxes 尽删后的占位子分支）；
+//   ② 纯 A 全退化 [1] 末尾补 R=1（无 R 轴增广的 [1] 特例子分支）→ pattern=[A=1,R=1]
+//   （axisNum=2 在 [kMinAxisNum, MAX_PATTERN_RANK] 域内放行）→ y = (1,1) 恒等。
+// ────────────────────────────────────────────────────────────────────────────
+TEST_F(EuclideanNormInfershape, infershape_all_one_empty_axes_pattern_count)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    // x shape = (1,1)（全 1），axes = []（空张量）→ 无归约轴：y = x = (1,1)
+    gert::StorageShape xShape = {{1, 1}, {1, 1}};
+    gert::StorageShape outShape;
+    auto axesHolder = MakeAxesConstTensor({});
+    auto* axesTensor = reinterpret_cast<gert::Tensor*>(axesHolder.get());
+
+    bool keepDims = true;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes(std::vector<void*>{static_cast<void*>(&xShape), static_cast<void*>(axesTensor)})
+                      .OutputShapes({&outShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(keepDims)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(out->GetDimNum(), 2U);
+    EXPECT_EQ(out->GetDim(0), 1);
+    EXPECT_EQ(out->GetDim(1), 1);
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 // 用例 9（C04 看护，检视修复轮）：空 tensor 高交替段数与 tiling 同判
 //   x=(0,2,0,2,0,2,0,2,0,2)+axes={1,3,5,7,9}（A 轴全 0 → tiling EMPTY_A 早退路径，
 //   pattern 轴数门不适用）：修复前 FR-09 门无条件生效（去 1/合轴后 pattern=10>9）
