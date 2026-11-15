@@ -212,3 +212,36 @@ TEST_F(TestSparseSegmentMeanAicpu, negative_indices_fail)
     CREATE_NODEDEF(shapes, dataTypes, datas);
     RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
 }
+
+void RunHalfConstantMeanCase(int64_t count, int64_t columns)
+{
+    vector<Eigen::half> x(count * columns, Eigen::half(1));
+    vector<Eigen::half> y(columns, Eigen::half(-1));
+    vector<int64_t> indices(count);
+    vector<int64_t> segmentIds(count, 0);
+    for (int64_t i = 0; i < count; ++i) {
+        indices[i] = i;
+    }
+    vector<DataType> dataTypes = {DT_FLOAT16, DT_INT64, DT_INT64, DT_FLOAT16};
+    vector<vector<int64_t>> shapes = {{count, columns}, {count}, {count}, {1, columns}};
+    vector<void*> datas = {x.data(), indices.data(), segmentIds.data(), y.data()};
+    CREATE_NODEDEF(shapes, dataTypes, datas);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    for (int64_t column = 0; column < columns; ++column) {
+        EXPECT_EQ(static_cast<float>(y[column]), 1.0f);
+    }
+}
+
+TEST_F(TestSparseSegmentMeanAicpu, float16_long_segment_mean)
+{
+    RunHalfConstantMeanCase(1024, 1);
+    RunHalfConstantMeanCase(4096, 1);
+    RunHalfConstantMeanCase(4096, 9);
+    RunHalfConstantMeanCase(65536, 9);
+}
+
+TEST_F(TestSparseSegmentMeanAicpu, float16_parallel_long_segment_mean)
+{
+    RunHalfConstantMeanCase(65536, 256);
+    RunHalfConstantMeanCase(65536, 257);
+}

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 #include "cpu_kernel_utils.h"
 #include "utils/eigen_tensor.h"
@@ -194,10 +195,46 @@ EIGEN_STRONG_INLINE KernelStatus ValidateInputData(const T1* indices, const T2* 
     return KERNEL_STATUS_OK;
 }
 
+template <typename T>
+struct SegmentMean {
+    explicit SegmentMean(size_t) {}
+
+    template <typename Index>
+    void Compute(const T* x, const Index* indices, size_t n, size_t start, size_t end, size_t column,
+                 T* output, size_t size)
+    {
+        AccumulateRowsUnchecked(x, indices, n, start, end, column, output, size);
+        DivideRow(static_cast<T>(end - start), output, size);
+    }
+};
+
+template <>
+struct SegmentMean<Eigen::half> {
+    explicit SegmentMean(size_t size) : sum(size) {}
+
+    template <typename Index>
+    void Compute(const Eigen::half* x, const Index* indices, size_t n, size_t start, size_t end, size_t column,
+                 Eigen::half* output, size_t size)
+    {
+        using HalfArray = Eigen::Array<Eigen::half, Eigen::Dynamic, 1>;
+        // Keep the partial sum and divisor in float; round only the final mean to half.
+        sum.setZero();
+        for (size_t r = start; r < end; ++r) {
+            const Eigen::half* input = x + static_cast<size_t>(indices[r]) * n + column;
+            sum += Eigen::Map<const HalfArray>(input, size).cast<float>();
+        }
+        Eigen::Map<HalfArray> result(output, size);
+        result = (sum / static_cast<float>(end - start)).cast<Eigen::half>();
+    }
+
+    Eigen::ArrayXf sum;
+};
+
 template <typename T, typename T1, typename T2>
 void ComputeColumnRange(const T* x, const T1* indices, const T2* segmentIds, T* y, size_t n, size_t count,
                         size_t column, size_t size)
 {
+    SegmentMean<T> mean(size);
     size_t start = 0;
     size_t end = 1;
     size_t done = 0;
@@ -210,8 +247,7 @@ void ComputeColumnRange(const T* x, const T1* indices, const T2* segmentIds, T* 
             std::fill(y + done * n + column, y + done * n + column + size, static_cast<T>(0));
         }
         T* output = y + row * n + column;
-        AccumulateRowsUnchecked(x, indices, n, start, end, column, output, size);
-        DivideRow(static_cast<T>(end - start), output, size);
+        mean.Compute(x, indices, n, start, end, column, output, size);
         done = row + 1U;
         start = end;
         if (start < count)
@@ -331,6 +367,14 @@ KernelStatus SparseSegmentMeanCpuKernel::ComputeKernelWithType(const CpuKernelCo
     auto ids = PtrToPtr<void, T2>(ctx.Input(2)->GetData());
     if (__builtin_expect(ShouldRunParallel(count, n), 0))
         return ComputeParallel(ctx, x, indices, ids, y, rows, n, count);
+
+    if (std::is_same<T, Eigen::half>::value) {
+        const KernelStatus status = ValidateInputData(indices, ids, count, rows);
+        if (status != KERNEL_STATUS_OK)
+            return status;
+        ComputeColumnRange(x, indices, ids, y, n, count, 0U, n);
+        return KERNEL_STATUS_OK;
+    }
 
     size_t start = 0, end = 1, done = 0;
     T2 segment = ids[start];
