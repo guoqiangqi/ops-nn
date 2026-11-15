@@ -9,12 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""foreach_maximum_scalar_list Golden — TensorList 与标量列表逐元素最大值（竞品 torch._foreach_clamp_min）。
-
-用例值域约束在 dtype 可表示范围内（标量与数据均不越界、不含 NaN），golden 直接以
-torch._foreach_clamp_min 本 dtype 计算；容差走 cross_check（浮点）/binary_equal（整型），
-±0 平局符号位差异在 cross_check 下误差为 0，不引入额外归一逻辑。
-"""
+"""foreach_maximum_scalar_list Golden — TensorList 与标量列表逐元素最大值（竞品 torch._foreach_clamp_min）。"""
 
 __spec__ = {
     "foreach_maximum_scalar_list": "ForeachMaximumScalarListKernelSpec",
@@ -40,20 +35,11 @@ _TOLERANCE = {
 }
 
 
-def _to_scalar(v):
-    if isinstance(v, np.ndarray):
-        return v.reshape(-1)[0].item()
-    if isinstance(v, torch.Tensor):
-        return v.reshape(-1)[0].item()
-    return v
-
-
 def _to_scalars(v):
+    """kernel/GEIR 的 scalars 槽为张量/ndarray，拆出数值列表；python 列表原样。"""
     if isinstance(v, (np.ndarray, torch.Tensor)):
         return v.reshape(-1).tolist()
-    if isinstance(v, (list, tuple)):
-        return [_to_scalar(t) for t in v]
-    return [_to_scalar(v)]
+    return list(v)
 
 
 def _compute(xs, scalars):
@@ -122,9 +108,16 @@ class AclnnForeachMaximumScalarListSpec:
     def golden(x, scalars, out=None, **kwargs):
         result = _compute(list(x), _to_scalars(scalars))
         if out is not None:
+            if len(out) != len(result):
+                raise ValueError(
+                    f"out length {len(out)} != result length {len(result)}"
+                )
             for o, r in zip(out, result):
-                if o.numel() == r.numel():
-                    o.copy_(r)
+                if o.numel() != r.numel():
+                    raise ValueError(
+                        f"out numel {o.numel()} != result numel {r.numel()}"
+                    )
+                o.copy_(r)
             return list(out)
         return result
 

@@ -9,12 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""foreach_maximum_scalar Golden — TensorList 与标量逐元素最大值（竞品 torch._foreach_clamp_min）。
-
-用例值域约束在 dtype 可表示范围内（标量与数据均不越界、不含 NaN），golden 直接以
-torch._foreach_clamp_min 本 dtype 计算；容差走 cross_check，±0 平局符号位差异误差为 0。
-v1（scalar 为 device 0-d 张量）与 V2/E2E（scalar 为 host 标量）经 _to_scalar 归一。
-"""
+"""foreach_maximum_scalar Golden — TensorList 与标量逐元素最大值（竞品 torch._foreach_clamp_min）。"""
 
 __spec__ = {
     "foreach_maximum_scalar": "ForeachMaximumScalarKernelSpec",
@@ -36,13 +31,9 @@ _TOLERANCE = {
 
 
 def _to_scalar(v):
-    """标量归一：V2/E2E 为 python 值；v1/kernel/GEIR 为 0-d/1 元素张量或 ndarray。"""
-    if isinstance(v, np.ndarray):
+    """v1/kernel/GEIR 的标量为 0-d/1 元素张量或 ndarray，拆出数值；python 值原样。"""
+    if isinstance(v, (np.ndarray, torch.Tensor)):
         return v.reshape(-1)[0].item()
-    if isinstance(v, torch.Tensor):
-        return v.reshape(-1)[0].item()
-    if isinstance(v, (list, tuple)):
-        return _to_scalar(v[0])
     return v
 
 
@@ -111,9 +102,16 @@ class AclnnForeachMaximumScalarSpec:
     def golden(x, scalar, out=None, **kwargs):
         result = _compute(list(x), _to_scalar(scalar))
         if out is not None:
+            if len(out) != len(result):
+                raise ValueError(
+                    f"out length {len(out)} != result length {len(result)}"
+                )
             for o, r in zip(out, result):
-                if o.numel() == r.numel():
-                    o.copy_(r)
+                if o.numel() != r.numel():
+                    raise ValueError(
+                        f"out numel {o.numel()} != result numel {r.numel()}"
+                    )
+                o.copy_(r)
             return list(out)
         return result
 

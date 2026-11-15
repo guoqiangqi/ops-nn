@@ -9,12 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""foreach_maximum_list Golden — TensorList 逐元素最大值（竞品 torch._foreach_clamp_min）。
-
-用例值域约束在 dtype 可表示范围内（不含 NaN），golden 直接以 torch._foreach_clamp_min
-本 dtype 计算，与 kernel（arch35 本 dtype 计算）结果一致；容差走 cross_check，
-±0 平局的符号位差异误差为 0，不引入额外归一逻辑。
-"""
+"""foreach_maximum_list Golden — TensorList 逐元素最大值（竞品 torch._foreach_clamp_min）。"""
 
 __spec__ = {
     "foreach_maximum_list": "ForeachMaximumListKernelSpec",
@@ -63,12 +58,21 @@ class _TorchForeachClampMinListImpl:
 
 
 class _TorchForeachClampMinListE2EImpl:
-    """E2E 三方参考：self/other 两个 TensorList 位置入参。"""
+    """E2E 三方参考：self/other 两个 TensorList 位置入参。
+
+    TTK 服务端按位置传参（self 为 __call__ 绑定实例，不与 op 参数名冲突）；
+    other 亦可用关键字传入。位置形态缺第二个参数时报错而非静默 IndexError。
+    """
 
     def __call__(self, *args, other=None, **kwargs):
-        x1 = args[0] if args else kwargs.get("self")
-        x2 = other if other is not None else args[1]
-        return _compute(x1, x2)
+        if not args:
+            raise TypeError("expected positional TensorList input")
+        x1 = args[0]
+        if other is None:
+            if len(args) < 2:
+                raise TypeError("expected 'other' as second positional or keyword")
+            other = args[1]
+        return _compute(x1, other)
 
 
 _THIRD_PARTY = {"torch": _TorchForeachClampMinListImpl}
@@ -99,9 +103,16 @@ class AclnnForeachMaximumListSpec:
     def golden(x1, x2, out=None, **kwargs):
         result = _compute(x1, x2)
         if out is not None:
+            if len(out) != len(result):
+                raise ValueError(
+                    f"out length {len(out)} != result length {len(result)}"
+                )
             for o, r in zip(out, result):
-                if o.numel() == r.numel():
-                    o.copy_(r)
+                if o.numel() != r.numel():
+                    raise ValueError(
+                        f"out numel {o.numel()} != result numel {r.numel()}"
+                    )
+                o.copy_(r)
             return list(out)
         return result
 
