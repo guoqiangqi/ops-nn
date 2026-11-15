@@ -1025,6 +1025,15 @@ checkopts() {
     esac
   done
 
+  local _consumed=$((OPTIND - 1))
+  if [[ $_consumed -gt 0 ]]; then
+    shift "$_consumed"
+  fi
+  if [[ $# -gt 0 ]]; then
+    print_error "Unexpected argument: $* (only --run_example accepts positional arguments: op_name, mode, pkg_mode)"
+    exit 1
+  fi
+
   if [[ "$OP_KERNEL_AICPU_UT" != "TRUE" && "$OP_KERNEL_AICPU" != "TRUE" && "$ENABLE_TEST" == "TRUE" &&
         "$OP_HOST" == "FALSE" && "$OP_GRAPH" == "FALSE" && "$OP_API" == "FALSE" && "$OP_KERNEL" == "FALSE" ]]; then
     OP_HOST=TRUE
