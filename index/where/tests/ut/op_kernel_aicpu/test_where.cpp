@@ -7,7 +7,9 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <algorithm>
 #include <complex>
+#include <limits>
 #include "gtest/gtest.h"
 #ifndef private
 #define private public
@@ -300,4 +302,30 @@ TEST_F(TEST_WHERE_UT, Unsupport_DataType)
     vector<void*> datas = {(void*)input.data(), (void*)output};
     CREATE_NODEDEF(shape9, data_types, datas);
     RUN_KERNEL(node_def, HOST, KERNEL_STATUS_INNER_ERROR);
+}
+template <typename T>
+void CheckFloatingNonzeroCoordinates(DataType dataType)
+{
+    const T inf = std::numeric_limits<T>::infinity();
+    T input[] = {T(0), T(-0.0), inf, -inf, std::numeric_limits<T>::quiet_NaN(),
+                 std::numeric_limits<T>::denorm_min(), T(1), T(-1)};
+    int64_t output[16];
+    std::fill(output, output + 16, -1);
+    vector<DataType> dataTypes = {dataType, DT_INT64};
+    vector<vector<int64_t>> shapes = {{2, 4}, {8, 2}};
+    vector<void*> datas = {input, output};
+    CREATE_NODEDEF(shapes, dataTypes, datas);
+    RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
+    const int64_t expected[] = {0, 2, 0, 3, 1, 0, 1, 1, 1, 2, 1, 3};
+    for (size_t i = 0; i < 12; ++i) {
+        EXPECT_EQ(output[i], expected[i]);
+    }
+    EXPECT_EQ(output[12], -1);
+}
+
+TEST_F(TEST_WHERE_UT, FloatingNonzeroIncludesInfinities)
+{
+    CheckFloatingNonzeroCoordinates<float>(DT_FLOAT);
+    CheckFloatingNonzeroCoordinates<double>(DT_DOUBLE);
+    CheckFloatingNonzeroCoordinates<Eigen::half>(DT_FLOAT16);
 }

@@ -76,7 +76,7 @@ public:
         int64_t data_size = flat_input.size();
         auto input_data = flat_input.data();
         for (Eigen::DenseIndex n = 0; n < data_size; ++n) {
-            if (!IsValueEqual<T>(input_data[n], T(0))) {
+            if (input_data[n] != T(0)) {
                 CalIndexRowMajor(output, dim_strides, true_nums, n);
                 ++true_nums;
             }
@@ -93,7 +93,7 @@ uint32_t WhereCpuKernel::WhereCompute(CpuKernelContext& ctx)
     typename TTypes<T>::ConstFlat flat_input(reinterpret_cast<const T*>(input->GetData()), input->NumElements());
     int64_t num_true = std::accumulate(flat_input.data(), flat_input.data() + flat_input.size(), 0UL,
                                        [](int64_t accum, const T& val) {
-                                           if (!IsValueEqual<T>(val, T(0))) {
+                                           if (val != T(0)) {
                                                return (++accum);
                                            }
                                            return accum;
