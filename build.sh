@@ -1226,7 +1226,11 @@ build_static_lib() {
 
   git submodule init && git submodule update
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
-  local all_targets=$(cmake --build . --target help)
+  local all_targets
+  if ! all_targets=$(cmake --build . --target help); then
+    print_error "Failed to list CMake targets before binary preparation."
+    return 1
+  fi
   rm -fr ${BUILD_PATH}/bin_tmp
   mkdir -p ${BUILD_PATH}/bin_tmp
   if grep -wq "ophost_nn_static" <<< "${all_targets}"; then
@@ -1262,7 +1266,11 @@ build_lib() {
 
   git submodule init && git submodule update
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} -UENABLE_STATIC .. >/dev/null
-  local all_targets=$(cmake --build . --target help)
+  local all_targets
+  if ! all_targets=$(cmake --build . --target help); then
+    print_error "Failed to list CMake targets before binary preparation."
+    return 1
+  fi
   for lib in "${BUILD_LIBS[@]}"; do
     if grep -wq "$lib" <<< "${all_targets}"; then
       echo "Building target ${lib}"
@@ -1307,7 +1315,11 @@ build_binary() {
   cd "${BUILD_PATH}" && cmake .. ${CMAKE_ARGS} >/dev/null
 
   echo "--------------- prepare build start ---------------"
-  local all_targets=$(cmake --build . --target help)
+  local all_targets
+  if ! all_targets=$(cmake --build . --target help); then
+    print_error "Failed to list CMake targets before binary preparation."
+    return 1
+  fi
   if grep -wq "ascendc_impl_gen" <<< "${all_targets}"; then
     cmake --build . --target ascendc_impl_gen -- ${VERBOSE} -j $THREAD_NUM
     if [ $? -ne 0 ]; then exit 1; fi
@@ -1338,11 +1350,13 @@ build_binary() {
   done
   cd "$BUILD_PATH" && cmake .. ${CMAKE_ARGS} >/dev/null
 
-  if grep -wq "binary" <<< "${all_targets}"; then
-    cmake --build . --target binary -- ${VERBOSE} -j $THREAD_NUM
-    if [ $? -ne 0 ]; then
-      print_error "Kernel compile failed!" && exit 1
-    fi
+  if ! cmake --build . --target binary -- ${VERBOSE} -j $THREAD_NUM; then
+    print_error "Kernel compile failed!"
+    return 1
+  fi
+  if ! all_targets=$(cmake --build . --target help); then
+    print_error "Failed to list CMake targets after binary configuration."
+    return 1
   fi
   if grep -wq "gen_bin_info_config" <<< "${all_targets}"; then
     cmake --build . --target gen_bin_info_config -- ${VERBOSE} -j $THREAD_NUM
