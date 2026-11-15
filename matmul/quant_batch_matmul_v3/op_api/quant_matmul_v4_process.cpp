@@ -594,6 +594,13 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
         auto scaleView = CreateScaleDescriptorView(scale, executor);
         CHECK_RET(scaleView != nullptr, ACLNN_ERR_INNER_NULLPTR);
         scaleView->SetOriginalShape(scaleView->GetViewShape());
+        // npu_weight_quant_preprocess emits the scale storage with the torch-visible
+        // FRACTAL_NZ_C0_2 label (private C0=2). Canonicalize it to FRACTAL_NZ so the
+        // WeightNZ dispatch sees the same label as the aclnnNpuFormatCast-converted
+        // ScaleNZ path; the underlying (N1, Kg, 16, 2) bytes are identical.
+        if (ge::GetPrimaryFormat(scaleView->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_2) {
+            scaleView->SetStorageFormat(op::Format::FORMAT_FRACTAL_NZ);
+        }
         scale = scaleView;
     }
     bool isA8W4F = isA8W4Float(x1, x2);

@@ -58,7 +58,11 @@ inline bool IsFormatNZ(ge::Format format)
            format == ge::FORMAT_FRACTAL_NZ_C0_32;
 }
 
-inline bool IsScaleNzFormat(ge::Format format) { return ge::GetPrimaryFormat(format) == ge::FORMAT_FRACTAL_NZ; }
+inline bool IsScaleNzFormat(ge::Format format)
+{
+    return ge::GetPrimaryFormat(format) == ge::FORMAT_FRACTAL_NZ ||
+           ge::GetPrimaryFormat(format) == ge::FORMAT_FRACTAL_NZ_C0_2;
+}
 
 constexpr int64_t MX_SCALE_NZ_ALIGN = 16;
 

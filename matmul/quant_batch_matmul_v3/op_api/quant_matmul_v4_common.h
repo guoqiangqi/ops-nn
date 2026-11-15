@@ -228,7 +228,8 @@ static inline bool IsScaleNzFormat(const aclTensor* tensor)
     }
     const auto format = tensor->GetStorageFormat();
     const auto primaryFormat = static_cast<op::Format>(ge::GetPrimaryFormat(format));
-    return primaryFormat == op::Format::FORMAT_FRACTAL_NZ;
+    return primaryFormat == op::Format::FORMAT_FRACTAL_NZ ||
+           primaryFormat == op::Format::FORMAT_FRACTAL_NZ_C0_2;
 }
 
 namespace internal {
