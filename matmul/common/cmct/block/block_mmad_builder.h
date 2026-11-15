@@ -31,6 +31,7 @@
 #include "../utils/tuple_utils.h"
 
 #include "block_mmad.h"
+#include "block_mmad_mix_streamk.h"
 #include "../policy/dispatch_policy.h"
 
 namespace Cmct {
@@ -192,8 +193,17 @@ public:
     using BiasMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, formatBias, BiasType>;
 
     // AType -> AMatmulType
-    using BlockMmadOp = Block::BlockMmad<BlockMatmulPolicy, L1TileShape, L0TileShape, AMatmulType, BMatmulType,
-                                         CMatmulType, BiasMatmulType, TileCopyParam>;
+    // The Mix StreamK path (policy inherits MatmixStreamKPolicyTag) routes to the standalone
+    // BlockMmadMixStreamK; otherwise the BlockMmad partial specialization. This avoids the
+    // ambiguity between the StreamK ADD/MUL and Mix ADD/MUL partial specializations, since
+    // BlockMmadMixStreamK no longer competes as a BlockMmad specialization.
+    static constexpr bool isMixStreamKPolicy = AscendC::Std::is_base_of_v<MatmixStreamKPolicyTag, BlockMatmulPolicy>;
+    using BlockMmadOp = AscendC::Std::conditional_t<
+        isMixStreamKPolicy,
+        BlockMmadMixStreamK<BlockMatmulPolicy, L1TileShape, L0TileShape, AMatmulType, BMatmulType, CMatmulType,
+                            BiasMatmulType, TileCopyParam>,
+        BlockMmad<BlockMatmulPolicy, L1TileShape, L0TileShape, AMatmulType, BMatmulType, CMatmulType, BiasMatmulType,
+                  TileCopyParam>>;
 
     static constexpr int64_t l1M = GetIntegralConstant<MNK_M, L1TileShape>();
     static constexpr int64_t l1N = GetIntegralConstant<MNK_N, L1TileShape>();
