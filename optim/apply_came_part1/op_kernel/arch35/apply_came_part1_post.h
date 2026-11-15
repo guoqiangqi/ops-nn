@@ -530,6 +530,8 @@ __aicore__ inline void ApplyCamePart1Post<T>::ReduceWidth2C(uint64_t gmOffsets, 
     uint64_t rowsPerChunk = (static_cast<uint64_t>(postUbElements_) - 2 * scalarSlotSize) / elementsPerRow;
     rowsPerChunk = rowsPerChunk / vectorLanes * vectorLanes;
     if (rowsPerChunk == 0) {
+        const uint64_t fallbackRows = (static_cast<uint64_t>(postUbElements_) - 2 * width) / (2 * width);
+        ReduceNarrowC(gmOffsets, columns, rowCount, fallbackRows);
         return;
     }
 

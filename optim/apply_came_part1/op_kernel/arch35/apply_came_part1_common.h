@@ -19,7 +19,9 @@ constexpr float kApplyCamePart1MaxFinite = 3.402823466e+38F;
 
 __aicore__ inline bool IsFiniteApplyCamePart1(float value)
 {
-    return value >= -kApplyCamePart1MaxFinite && value <= kApplyCamePart1MaxFinite;
+    uint32_t bits = 0;
+    __builtin_memcpy(&bits, &value, sizeof(bits));
+    return (bits & 0x7F800000U) != 0x7F800000U;
 }
 
 // Error-free transforms contain expressions such as Inf - Inf. Keep the
@@ -388,7 +390,7 @@ __aicore__ inline void ComputeRWidth2ApplyCamePart1(TQue<QuePosition::VECOUT, 1>
     __VEC_SCOPE__
     {
         constexpr uint32_t lanes = 64;
-        Reg::RegTensor<float> left, right, sum, zero;
+        Reg::RegTensor<float> left, right, sum, split, leftError, rightError, low, zero;
         Reg::RegTensor<uint32_t> evenIndex, oddIndex;
         Reg::MaskReg mask;
         Reg::MaskReg all = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
@@ -403,10 +405,17 @@ __aicore__ inline void ComputeRWidth2ApplyCamePart1(TQue<QuePosition::VECOUT, 1>
             Reg::Gather(left, blockInput, evenIndex, mask);
             Reg::Gather(right, blockInput, oddIndex, mask);
             Reg::Add(sum, left, right, mask);
+            Reg::Sub(split, sum, left, mask);
+            Reg::Sub(leftError, sum, split, mask);
+            Reg::Sub(leftError, left, leftError, mask);
+            Reg::Sub(rightError, right, split, mask);
+            Reg::Add(low, leftError, rightError, mask);
             for (uint16_t level = 0; level < 7; ++level) {
                 Reg::Add(sum, sum, zero, mask);
+                Reg::Add(low, low, zero, mask);
             }
             Reg::StoreAlign(outputAddr + block * lanes, sum, mask);
+            Reg::StoreAlign(outputAddr + rowTileSize + block * lanes, low, mask);
         }
     }
     PipeBarrier<PIPE_V>();
@@ -426,7 +435,7 @@ __aicore__ inline void ComputeRWidth2BulkApplyCamePart1(LocalTensor<float> outpu
     __VEC_SCOPE__
     {
         constexpr uint32_t lanes = 64;
-        Reg::RegTensor<float> left, right, sum, zero;
+        Reg::RegTensor<float> left, right, sum, split, leftError, rightError, low, zero;
         Reg::RegTensor<uint32_t> evenIndex, oddIndex;
         Reg::MaskReg mask;
         Reg::MaskReg all = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
@@ -441,9 +450,47 @@ __aicore__ inline void ComputeRWidth2BulkApplyCamePart1(LocalTensor<float> outpu
             Reg::Gather(left, blockInput, evenIndex, mask);
             Reg::Gather(right, blockInput, oddIndex, mask);
             Reg::Add(sum, left, right, mask);
+            Reg::Sub(split, sum, left, mask);
+            Reg::Sub(leftError, sum, split, mask);
+            Reg::Sub(leftError, left, leftError, mask);
+            Reg::Sub(rightError, right, split, mask);
+            Reg::Add(low, leftError, rightError, mask);
             for (uint16_t level = 0; level < 7; ++level) {
                 Reg::Add(sum, sum, zero, mask);
+                Reg::Add(low, low, zero, mask);
             }
+            Reg::StoreAlign(outputAddr + block * lanes, sum, mask);
+            Reg::StoreAlign(outputAddr + alignedRows + block * lanes, low, mask);
+        }
+    }
+    PipeBarrier<PIPE_V>();
+}
+
+__aicore__ inline void FinishRWidth2DirectApplyCamePart1(LocalTensor<float> values, uint32_t rows, uint32_t alignedRows,
+                                                         float epsHigh, float epsLow)
+{
+    __ubuf__ float* outputAddr = reinterpret_cast<__ubuf__ float*>(values.GetPhyAddr());
+    __VEC_SCOPE__
+    {
+        constexpr uint32_t lanes = 64;
+        Reg::RegTensor<float> high, low, scalarHigh, scalarLow, sum, split, leftError, rightError, error;
+        Reg::MaskReg mask;
+        uint32_t remaining = rows;
+        for (uint16_t block = 0; block < static_cast<uint16_t>((rows + lanes - 1) / lanes); ++block) {
+            mask = Reg::UpdateMask<float>(remaining);
+            Reg::LoadAlign(high, outputAddr + block * lanes);
+            Reg::LoadAlign(low, outputAddr + alignedRows + block * lanes);
+            Reg::Duplicate(scalarHigh, epsHigh, mask);
+            Reg::Duplicate(scalarLow, epsLow, mask);
+            Reg::Add(sum, high, scalarHigh, mask);
+            Reg::Sub(split, sum, high, mask);
+            Reg::Sub(leftError, sum, split, mask);
+            Reg::Sub(leftError, high, leftError, mask);
+            Reg::Sub(rightError, scalarHigh, split, mask);
+            Reg::Add(error, leftError, rightError, mask);
+            Reg::Add(low, low, scalarLow, mask);
+            Reg::Add(low, low, error, mask);
+            Reg::Add(sum, sum, low, mask);
             Reg::StoreAlign(outputAddr + block * lanes, sum, mask);
         }
     }
@@ -869,13 +916,36 @@ __aicore__ inline void FinishM1ReductionApplyCamePart1(LocalTensor<float> sumGra
 __aicore__ inline void TwoProductApplyCamePart1(float left, float right, float& high, float& low)
 {
     constexpr float splitter = 4097.0f;
+    constexpr float scaleDown = 0.0001220703125f;
+    constexpr float scaleUp = 8192.0f;
+    constexpr uint32_t scaleExponent = static_cast<uint32_t>(127 + 115) << 23;
     high = left * right;
-    const float leftSplit = splitter * left;
-    const float leftHigh = leftSplit - (leftSplit - left);
-    const float leftLow = left - leftHigh;
-    const float rightSplit = splitter * right;
-    const float rightHigh = rightSplit - (rightSplit - right);
-    const float rightLow = right - rightHigh;
+    if (!IsFiniteApplyCamePart1(high)) {
+        low = 0.0f;
+        return;
+    }
+    uint32_t leftBits = 0;
+    uint32_t rightBits = 0;
+    __builtin_memcpy(&leftBits, &left, sizeof(leftBits));
+    __builtin_memcpy(&rightBits, &right, sizeof(rightBits));
+    const bool scaleLeft = (leftBits & 0x7F800000U) >= scaleExponent;
+    const bool scaleRight = (rightBits & 0x7F800000U) >= scaleExponent;
+    const float leftForSplit = scaleLeft ? left * scaleDown : left;
+    const float rightForSplit = scaleRight ? right * scaleDown : right;
+    const float leftSplit = splitter * leftForSplit;
+    float leftHigh = leftSplit - (leftSplit - leftForSplit);
+    float leftLow = leftForSplit - leftHigh;
+    const float rightSplit = splitter * rightForSplit;
+    float rightHigh = rightSplit - (rightSplit - rightForSplit);
+    float rightLow = rightForSplit - rightHigh;
+    if (scaleLeft) {
+        leftHigh *= scaleUp;
+        leftLow *= scaleUp;
+    }
+    if (scaleRight) {
+        rightHigh *= scaleUp;
+        rightLow *= scaleUp;
+    }
     low = ((leftHigh * rightHigh - high) + leftHigh * rightLow + leftLow * rightHigh) + leftLow * rightLow;
 }
 

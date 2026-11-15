@@ -545,11 +545,14 @@ __aicore__ inline void ApplyCamePart1FP32<T>::ProcessWidth2()
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         const int64_t workspaceTileOffset = nCoreIdx * nLoopNormCore_ + chunkFirstLoop;
         if (directR) {
+            float epsHigh = 0.0f;
+            float epsLow = 0.0f;
+            ScaleEpsApplyCamePart1(eps, 2, 1, epsHigh, epsLow);
             event_t eventIdSToVForEps = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
             SetFlag<HardEvent::S_V>(eventIdSToVForEps);
             WaitFlag<HardEvent::S_V>(eventIdSToVForEps);
-            Adds(rowResults, rowResults, eps * 2.0f, alignedChunkRows);
-            PipeBarrier<PIPE_V>();
+            FinishRWidth2DirectApplyCamePart1(rowResults, static_cast<uint32_t>(chunkRows),
+                                              static_cast<uint32_t>(alignedChunkRows), epsHigh, epsLow);
             event_t eventIdVToMte3ForR = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3ForR);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3ForR);
@@ -558,6 +561,8 @@ __aicore__ inline void ApplyCamePart1FP32<T>::ProcessWidth2()
             DataCopyPad<float, PaddingMode::Compact>(gmSumGradR_[outputRowOffset], rowResults, outputCopy);
         } else {
             DataCopy(workspaceSumGradR_[workspaceTileOffset * ONCE_HANDLE_NUM64], rowResults, alignedChunkRows);
+            DataCopy(workspaceSumGradRLow_[workspaceTileOffset * ONCE_HANDLE_NUM64], rowResults[alignedChunkRows],
+                     alignedChunkRows);
         }
         event_t eventIdMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);

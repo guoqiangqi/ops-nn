@@ -348,27 +348,29 @@ static ge::graphStatus CalculateApplyCamePart1Workspace(gert::TilingContext* con
                     return ge::GRAPH_FAILED);
 
     size_t rcStorageElements = 0;
-    size_t rWorkspaceBytes = 0;
+    size_t rSingleWorkspaceBytes = 0;
     size_t cWorkspaceBytes = 0;
     const size_t cWorkspaceSlotSize = tilingData.get_M() == 2 ? rcSlotSize :
                                                                 static_cast<size_t>(tilingData.get_tileSize());
     OP_TILING_CHECK(
         !CheckedMultiply(rcElements, rcSlotSize, rcStorageElements) ||
-            !CheckedMultiply(rElements, static_cast<size_t>(2 * tilingData.get_tileSize() * sizeof(float)),
-                             rWorkspaceBytes) ||
+            !CheckedMultiply(rElements, static_cast<size_t>(tilingData.get_tileSize() * sizeof(float)),
+                             rSingleWorkspaceBytes) ||
             !CheckedMultiply(rcElements, cWorkspaceSlotSize * sizeof(float), cWorkspaceBytes),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 workspace byte size overflows."),
         return ge::GRAPH_FAILED);
 
     size_t rcAlignedElements = 0;
-    size_t rWorkspaceSize = 0;
+    size_t rSingleWorkspaceSize = 0;
+    size_t rPairWorkspaceSize = 0;
     size_t cWorkspaceSize = 0;
     size_t rcWorkspaceSize = 0;
     OP_TILING_CHECK(
         !CheckedCeilAlign(rcStorageElements, 128U, rcAlignedElements) ||
-            !CheckedCeilAlign(rWorkspaceBytes, 512U, rWorkspaceSize) ||
+            !CheckedCeilAlign(rSingleWorkspaceBytes, 512U, rSingleWorkspaceSize) ||
             !CheckedCeilAlign(cWorkspaceBytes, 512U, cWorkspaceSize) ||
-            !CheckedMultiply(rcAlignedElements, 2U * sizeof(float), rcWorkspaceSize),
+            !CheckedMultiply(rcAlignedElements, 2U * sizeof(float), rcWorkspaceSize) ||
+            !CheckedMultiply(rSingleWorkspaceSize, 2U, rPairWorkspaceSize),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 workspace alignment overflows."),
         return ge::GRAPH_FAILED);
 
@@ -386,7 +388,7 @@ static ge::graphStatus CalculateApplyCamePart1Workspace(gert::TilingContext* con
     size_t totalCWorkspaceSize = 0;
     OP_TILING_CHECK(
         batchCoreNum == 0 || !CheckedMultiply(rcWorkspaceSize, batchCoreNum, totalRcWorkspaceSize) ||
-            !CheckedMultiply(rWorkspaceSize, batchCoreNum, totalRWorkspaceSize) ||
+            !CheckedMultiply(rPairWorkspaceSize, batchCoreNum, totalRWorkspaceSize) ||
             !CheckedMultiply(cWorkspaceSize, 2U, cPairWorkspaceSize) ||
             !CheckedMultiply(cPairWorkspaceSize, batchCoreNum, totalCWorkspaceSize),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 batch workspace size overflows."),

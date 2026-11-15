@@ -41,7 +41,8 @@ gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
     return shape;
 }
 
-TilingResult RunTiling(const std::vector<int64_t>& gradShape, ge::DataType gradType)
+TilingResult RunTiling(const std::vector<int64_t>& gradShape, ge::DataType gradType, uint64_t ubSize = kUbSize,
+                       uint64_t coreNum = kCoreNum)
 {
     const gert::StorageShape grad = MakeStorageShape(gradShape);
     const gert::StorageShape scalar = MakeStorageShape({1});
@@ -55,8 +56,8 @@ TilingResult RunTiling(const std::vector<int64_t>& gradShape, ge::DataType gradT
         {scalar, ge::DT_FLOAT, ge::FORMAT_ND},
     };
     std::vector<gert::TilingContextPara::OpAttr> attrs;
-    optiling::ApplyCamePart1CompileInfo compileInfo{static_cast<int32_t>(kCoreNum), kUbSize};
-    gert::TilingContextPara para("ApplyCamePart1", inputs, outputs, attrs, &compileInfo, kCoreNum, kUbSize,
+    optiling::ApplyCamePart1CompileInfo compileInfo{static_cast<int32_t>(coreNum), ubSize};
+    gert::TilingContextPara para("ApplyCamePart1", inputs, outputs, attrs, &compileInfo, coreNum, ubSize,
                                  kTilingDataSize);
 
     TilingResult result;
@@ -220,6 +221,32 @@ TEST(ApplyCamePart1Tiling, SplitsWideColumnsAcrossCoresWithoutFixedDimensionLimi
     EXPECT_EQ(result.data.mNormalCoreNum % 64, 0);
     EXPECT_GT(result.data.mLoopNumCore, 0);
     EXPECT_EQ(result.data.mTailCoreNum, result.data.M - result.data.mNormalCoreNum * (result.data.mCoreNum - 1));
+}
+
+TEST(ApplyCamePart1Tiling, AlignsEachRCompensationPlaneBeforePairing)
+{
+    constexpr uint64_t kSmallUbSize = 64UL * 1024UL;
+    const auto result = RunTiling({5, 575, 15}, ge::DT_FLOAT, kSmallUbSize, kCoreNum);
+    EXPECT_EQ(result.data.tileSize, 64);
+    EXPECT_EQ(result.data.nCoreNum, 9);
+    EXPECT_EQ(result.data.mCoreNum, 1);
+    EXPECT_EQ(result.data.batchCoreNum, 5);
+    ASSERT_EQ(result.info.workspaceSizes.size(), 1U);
+    const size_t nLoopCount = static_cast<size_t>((result.data.nCoreNum - 1) * result.data.nLoopNormCore +
+                                                  result.data.nLoopTailCore);
+    const size_t rcPartialCount = nLoopCount * static_cast<size_t>((result.data.M + result.data.tileSize - 1) /
+                                                                   result.data.tileSize);
+    const size_t rPartialCount = nLoopCount * static_cast<size_t>(result.data.mCoreNum);
+    const size_t rcAlignedCount = (rcPartialCount * 8U + 127U) / 128U * 128U;
+    const size_t rAlignedCount = (rPartialCount * static_cast<size_t>(result.data.tileSize) + 127U) / 128U * 128U;
+    const size_t cSlotSize = result.data.M == 2 ? 8U : static_cast<size_t>(result.data.tileSize);
+    const size_t cAlignedCount = (rcPartialCount * cSlotSize + 127U) / 128U * 128U;
+    const size_t regionBytes = 2U * (rcAlignedCount + rAlignedCount + cAlignedCount) * sizeof(float);
+    const size_t syncBytes = static_cast<size_t>(result.data.totalCoreNum) * 32U + 32U;
+    const size_t userBytes = regionBytes * static_cast<size_t>(result.data.batchCoreNum) + syncBytes;
+    const size_t expectedWorkspace = (kSystemWorkspaceSize + userBytes + kWorkspaceAlignment - 1U) /
+                                     kWorkspaceAlignment * kWorkspaceAlignment;
+    EXPECT_EQ(result.info.workspaceSizes[0], expectedWorkspace);
 }
 
 } // namespace ApplyCamePart1TilingUT
