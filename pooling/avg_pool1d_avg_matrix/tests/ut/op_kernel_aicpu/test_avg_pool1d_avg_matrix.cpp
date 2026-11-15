@@ -205,3 +205,35 @@ TEST_F(TEST_AVGPOOL1D_AVG_MATRIX_UT, OUTPUT_SHAPE_TOO_SMALL_FAIL)
     CREATE_NODEDEF(shapes, dataTypes, datas, 2, 2, std::vector<int64_t>({1, 2}), false, true);
     RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
 }
+
+TEST_F(TEST_AVGPOOL1D_AVG_MATRIX_UT, NO_PAD_CEIL_DROPS_EMPTY_TRAILING_WINDOW)
+{
+    for (bool ceilMode : {false, true}) {
+        for (bool countIncludePad : {false, true}) {
+            vector<DataType> dataTypes = {DT_FLOAT, DT_FLOAT};
+            vector<vector<int64_t>> shapes = {{1, 1, 1, 2}, {1, 1, 1, 1, 16}};
+            float input[2] = {1, 1};
+            float output[16] = {0};
+            vector<void*> datas = {input, output};
+            CREATE_NODEDEF(shapes, dataTypes, datas, 1, 2, vector<int64_t>({0, 0}), ceilMode, countIncludePad);
+            RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+            for (float value : output) {
+                EXPECT_FLOAT_EQ(value, 1.0F);
+            }
+        }
+    }
+}
+
+TEST_F(TEST_AVGPOOL1D_AVG_MATRIX_UT, NO_PAD_CEIL_RETAINS_PARTIAL_TRAILING_WINDOW)
+{
+    vector<DataType> dataTypes = {DT_FLOAT, DT_FLOAT};
+    vector<vector<int64_t>> shapes = {{1, 1, 1, 4}, {1, 1, 1, 2, 16}};
+    float input[4] = {1, 1, 1, 1};
+    float output[32] = {0};
+    vector<void*> datas = {input, output};
+    CREATE_NODEDEF(shapes, dataTypes, datas, 2, 3, vector<int64_t>({0, 0}), true, false);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    for (int i = 0; i < 32; ++i) {
+        EXPECT_FLOAT_EQ(output[i], i < 16 ? 0.5F : 1.0F);
+    }
+}
