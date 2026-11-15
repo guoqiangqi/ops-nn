@@ -800,6 +800,20 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
             a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
             return STATUS_OK
         chunks = (a.storage_length - 1) // PAIR_SIZE + 1
+        producers = warped_plan[1]
+        consumers = a.core_num - producers
+        heads = a.batch * a.value_heads
+        window_pairs = 8
+        window_tasks = heads * window_pairs
+        window_slots = a.workspace_slots // (2 * producers) * producers
+        # Retained state gives each consumer one complete head. For long chains,
+        # bound the producer burst without underfilling a window on each AIC.
+        if (a.calibration_enabled == 1 and a.gate_chunk_size == CHUNK_SIZE
+                and warped_plan[2] == 1 and consumers == heads
+                and a.storage_length % CHUNK_SIZE == 0 and chunks >= 16 * window_pairs
+                and 3 * producers <= window_tasks and window_tasks <= 7 * producers
+                and window_tasks <= window_slots):
+            warped_group_num = window_pairs
         a.metadata[HEADER_STAGE12_ROUND_NUM] = (chunks - 1) // warped_group_num + 1
         a.metadata[WARPED_GROUP_CHUNKS] = warped_group_num
         a.metadata[WARPED_SEQUENCE_LENGTH] = a.storage_length
