@@ -422,6 +422,31 @@ class L2NormAndActivate:
         vec_sync_notify(PIPE.MTE2, PIPE.V, 3)
 
 
+    @jit
+    def prefetch_next_head_inputs(self, q, k, v, g, beta, metadata, next_task, qk_head_group_size):
+        storage_batch_idx = metadata[next_task + CHUNK_TASK_STORAGE_BATCH]
+        token_start = metadata[next_task + CHUNK_TASK_TOKEN_START]
+        sequence_length = dtypes.int64(metadata[next_task + CHUNK_TASK_LENGTH])
+        value_head_idx = metadata[next_task + CHUNK_TASK_VALUE_HEAD]
+        token_stop = token_start + sequence_length
+        qk_head_idx = value_head_idx // qk_head_group_size
+        next_q = q[storage_batch_idx, qk_head_idx, token_start:token_stop, None]
+        next_k = k[storage_batch_idx, qk_head_idx, token_start:token_stop, None]
+        next_v = v[storage_batch_idx, value_head_idx, token_start:token_stop, None]
+        next_g = g[storage_batch_idx, value_head_idx, token_start:token_stop, None]
+        next_beta = beta[storage_batch_idx, value_head_idx, token_start:token_stop, None]
+        vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
+        vec_sync_wait(PIPE.V, PIPE.MTE2, 6)
+        for panel_idx in (0, 1):
+            load_sequence_tile(self.ub_q[panel_idx], next_q, panel_idx, self.subblock_idx, sequence_length, True)
+            load_sequence_tile(self.ub_k[panel_idx], next_k, panel_idx, self.subblock_idx, sequence_length, True)
+        load_sequence_tile(self.ub_v_raw, next_v, 0, self.subblock_idx, sequence_length, True)
+        vec_sync_notify(PIPE.MTE2, PIPE.V, 6)
+        load_sequence_tile(self.ub_g_raw, next_g, 0, self.subblock_idx, sequence_length, True)
+        load_sequence_tile(self.ub_beta_raw, next_beta, 0, 0, sequence_length, True)
+        vec_sync_notify(PIPE.MTE2, PIPE.V, 3)
+
+
 class RecurrentStateUpdate:
     """Retain FP32 state in UB and publish BF16 snapshots for Cube products."""
 
@@ -1367,6 +1392,15 @@ def run_persistent_sequence(
     lower_bound,
     has_tail,
     shared_references,
+    input_q,
+    input_k,
+    input_v,
+    input_g,
+    input_beta,
+    metadata,
+    next_task,
+    qk_head_group_size,
+    head_inputs_prefetched,
 ):
     """Keep one head's state resident while processing every 64-token chunk."""
     preprocessing.has_tail = has_tail
@@ -1376,8 +1410,9 @@ def run_persistent_sequence(
     chunk_num = (sequence_length + CHUNK_SIZE - 1) // CHUNK_SIZE
     preprocessing.load_head(a_log, bias, value_head_idx)
     recurrent_state.load(state_in)
-    vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
-    preprocessing.load_chunk_inputs(q, k, v, g, beta, 0)
+    if not head_inputs_prefetched:
+        vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
+        preprocessing.load_chunk_inputs(q, k, v, g, beta, 0)
     preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, 0)
     scores_and_inverse.prepare_score_operands(preprocessing, q, k, 0, chunk_num, shared_references)
     if chunk_num > 1:
@@ -1388,6 +1423,10 @@ def run_persistent_sequence(
         if chunk_idx + 1 < chunk_num:
             vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
             preprocessing.load_chunk_inputs(q, k, v, g, beta, chunk_idx + 1)
+        elif next_task != 0:
+            preprocessing.prefetch_next_head_inputs(
+                input_q, input_k, input_v, input_g, input_beta, metadata, next_task, qk_head_group_size,
+            )
         matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
         scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
         scores_and_inverse.compute_diagonal_inverse16(matmul_stage, chunk_idx)
@@ -1451,6 +1490,7 @@ def run_persistent_flash_kda(
         and (metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT)
     ):
         task = metadata[HEADER_WORDS + block_idx]
+        head_inputs_prefetched = False
         while task != 0:
             batch_idx = metadata[task + CHUNK_TASK_BATCH]
             storage_batch_idx = metadata[task + CHUNK_TASK_STORAGE_BATCH]
@@ -1467,6 +1507,7 @@ def run_persistent_flash_kda(
             sequence_out = out[storage_batch_idx, value_head_idx, token_start:token_stop, None]
             initial_state = state_in[batch_idx, value_head_idx, None, None]
             final_state = state_out[batch_idx, value_head_idx, None, None]
+            next_task = metadata[task + CHUNK_TASK_NEXT]
             # Larger scales retain 16-row references to bound BF16 factor rounding.
             if lower_bound >= -5.0 and scale >= -0.125 and (scale <= 0.125):
                 if sequence_length % CHUNK_SIZE == 0:
@@ -1494,6 +1535,15 @@ def run_persistent_flash_kda(
                         lower_bound,
                         False,
                         True,
+                        q,
+                        k,
+                        v,
+                        g,
+                        beta,
+                        metadata,
+                        next_task,
+                        qk_head_group_size,
+                        head_inputs_prefetched,
                     )
                 else:
                     run_persistent_sequence(
@@ -1520,6 +1570,15 @@ def run_persistent_flash_kda(
                         lower_bound,
                         True,
                         True,
+                        q,
+                        k,
+                        v,
+                        g,
+                        beta,
+                        metadata,
+                        next_task,
+                        qk_head_group_size,
+                        head_inputs_prefetched,
                     )
             elif sequence_length % CHUNK_SIZE == 0:
                 run_persistent_sequence(
@@ -1546,6 +1605,15 @@ def run_persistent_flash_kda(
                     lower_bound,
                     False,
                     False,
+                    q,
+                    k,
+                    v,
+                    g,
+                    beta,
+                    metadata,
+                    next_task,
+                    qk_head_group_size,
+                    head_inputs_prefetched,
                 )
             else:
                 run_persistent_sequence(
@@ -1572,8 +1640,18 @@ def run_persistent_flash_kda(
                     lower_bound,
                     True,
                     False,
+                    q,
+                    k,
+                    v,
+                    g,
+                    beta,
+                    metadata,
+                    next_task,
+                    qk_head_group_size,
+                    head_inputs_prefetched,
                 )
-            task = metadata[task + CHUNK_TASK_NEXT]
+            head_inputs_prefetched = True
+            task = next_task
     cube_sync_all()
     vec_sync_all()
 
