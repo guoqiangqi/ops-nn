@@ -122,6 +122,46 @@ TEST_F(TEST_GATHER_V2_UT, FAILED_INDICES_TYPE)
     RUN_KERNEL(node_def, HOST, KERNEL_STATUS_PARAM_INVALID);
 }
 
+TEST_F(TEST_GATHER_V2_UT, NEGATIVE_BATCH_DIMS_MATCHES_NORMALIZED_VALUE)
+{
+    vector<DataType> dataTypes = {DT_DOUBLE, DT_INT32, DT_INT64, DT_DOUBLE};
+    vector<vector<int64_t>> shapes = {{2, 3}, {2, 2}, {1}, {2, 2}};
+    double input[] = {10, 11, 12, 20, 21, 22};
+    int32_t indices[] = {2, 0, 1, 2};
+    double expected[] = {12, 10, 21, 22};
+    for (int64_t batchDims : {-1, 1}) {
+        for (int64_t axis : {-1, 1}) {
+            RunGatherV2Kernel(shapes, dataTypes, input, indices, &axis, expected, batchDims);
+        }
+    }
+}
+
+TEST_F(TEST_GATHER_V2_UT, NEGATIVE_BATCH_DIMS_NORMALIZES_TO_ZERO)
+{
+    vector<DataType> dataTypes = {DT_DOUBLE, DT_INT64, DT_INT32, DT_DOUBLE};
+    vector<vector<int64_t>> shapes = {{2, 3}, {2, 2}, {1}, {2, 2, 2}};
+    double input[] = {10, 11, 12, 20, 21, 22};
+    int64_t indices[] = {2, 0, 1, 2};
+    int32_t axis = 1;
+    double expected[] = {12, 10, 11, 12, 22, 20, 21, 22};
+    for (int64_t batchDims : {-2, 0}) {
+        RunGatherV2Kernel(shapes, dataTypes, input, indices, &axis, expected, batchDims);
+    }
+}
+
+TEST_F(TEST_GATHER_V2_UT, REJECTS_NEGATIVE_BATCH_DIMS_BELOW_INDICES_RANK)
+{
+    vector<DataType> dataTypes = {DT_DOUBLE, DT_INT32, DT_INT32, DT_DOUBLE};
+    vector<vector<int64_t>> shapes = {{2, 3}, {2, 2}, {1}, {2, 2}};
+    double input[] = {10, 11, 12, 20, 21, 22};
+    int32_t indices[] = {2, 0, 1, 2};
+    int32_t axis = 1;
+    double output[4] = {0};
+    vector<void*> datas = {input, indices, &axis, output};
+    CREATE_NODEDEF(shapes, dataTypes, datas, -3);
+    RUN_KERNEL(node_def, HOST, KERNEL_STATUS_PARAM_INVALID);
+}
+
 TEST_F(TEST_GATHER_V2_UT, FAILED_OUT_OF_BOUND_INDEX)
 {
     vector<DataType> data_types = {DT_DOUBLE, DT_INT64, DT_INT64, DT_DOUBLE};
