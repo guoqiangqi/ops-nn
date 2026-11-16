@@ -64,10 +64,16 @@ def _kernel_compute(
 
     if tuple(perm_x2) == (0, 2, 1):
         x2_t = np.swapaxes(x2, -2, -1)
+    elif tuple(perm_x2) == (1, 0, 2):
+        # kbn直连: x2实际存储(k,b,n), 按perm换轴为(b,k,n)
+        x2_t = np.transpose(x2, axes=(1, 0, 2))
     else:
         x2_t = x2
 
     mm_out = np.matmul(x1_t, x2_t)
+    if bias is not None:
+        # Apply the shared logical-N bias before output permutation, batch split or quantization.
+        mm_out = mm_out + bias.astype(comp_dtype).reshape(1, 1, x2_t.shape[-1])
 
     if scale is not None:
         if scale.dtype in (np.int64, np.uint64):
