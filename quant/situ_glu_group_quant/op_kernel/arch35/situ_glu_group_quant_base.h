@@ -67,10 +67,10 @@ __aicore__ inline int64_t CeilAlignI(int64_t a, int64_t b) { return CeilDivI(a, 
 // 64-fp32 tile per iter. Output is T (bf16/fp16) written to `out`.
 // Invoked via asc_vf_call.
 // ---------------------------------------------------------------------------
-template <typename T, bool kHasWeight>
+template <typename T>
 __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubuf__ T* out, uint32_t elements,
                                          float neg2OverBeta, float negBeta, float neg2OverLinearBeta,
-                                         float negLinearBeta, float beta, float linearBeta, float wVal)
+                                         float negLinearBeta, float beta, float linearBeta)
 {
     static constexpr Reg::CastTrait kF32ToTCastTrait = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
@@ -114,10 +114,6 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
         Reg::Muls(upF, upF, 2.0f, preg);
         Reg::Adds(upF, upF, negLinearBeta, preg);
         Reg::Mul(branchF, branchF, upF, preg);
-
-        if constexpr (kHasWeight) {
-            Reg::Muls(branchF, branchF, wVal, preg);
-        }
 
         // exit: fp32 -> T then packed store
         Reg::Cast<T, float, kF32ToTCastTrait>(packedF, branchF, preg);
@@ -399,8 +395,8 @@ private:
         } else {
             // no-weight instance: unchanged flat VF (exact recipes 11-param ABI,
             // bit-identical codegen to the legacy per-row path)
-            asc_vf_call<SituActivationVF<T, false>>(gate, up, actAddr, count, neg2OverBeta, negBeta, neg2OverLinearBeta,
-                                                    negLinearBeta, tiling_->beta, tiling_->linearBeta, 1.0f);
+            asc_vf_call<SituActivationVF<T>>(gate, up, actAddr, count, neg2OverBeta, negBeta, neg2OverLinearBeta,
+                                             negLinearBeta, tiling_->beta, tiling_->linearBeta);
         }
 
         // --- MXFP8 e4m3 OCP quantization (asc_vf_call, ported from dynamic_mx_quant) ---
