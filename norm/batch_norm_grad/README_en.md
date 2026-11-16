@@ -45,4 +45,3 @@ Note: This table only lists the support conclusion for the <term>Ascend 950PR&95
 | Invocation Method | Sample Code | Description |
 | :--- | :--- | :--- |
 | Graph-mode invocation | - | Invokes the BatchNormGrad operator by building a graph through the [operator IR](./op_graph/batch_norm_grad_proto.h) |
-
