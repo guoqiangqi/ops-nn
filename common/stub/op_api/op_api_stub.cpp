@@ -248,9 +248,8 @@ const aclTensor* DSARandomUniform(const aclIntArray* /*outShape*/, uint64_t /*se
 {
     return nullptr;
 }
-
-const aclTensor* RreluWithNoiseTrain(const aclTensor* x, const aclTensor* /*seed*/, const aclTensor* /*offset*/,
-                                     float /*lower*/, float /*upper*/, const aclTensor** noise, aclOpExecutor* executor)
+const aclTensor* RreluWithNoiseTrain(const aclTensor* x, int64_t /*seed*/, int64_t /*offset*/, float /*lower*/,
+                                     float /*upper*/, const aclTensor** noise, aclOpExecutor* executor)
 {
     auto* y = executor->AllocTensor(x->GetViewShape(), x->GetDataType(), x->GetViewFormat());
     *noise = executor->AllocTensor(x->GetViewShape(), x->GetDataType(), x->GetViewFormat());

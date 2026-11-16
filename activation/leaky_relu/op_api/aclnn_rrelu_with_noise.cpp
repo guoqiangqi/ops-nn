@@ -306,14 +306,8 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
         if (curArch == NpuArch::DAV_3510 || curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202) {
             // 950/960 训练模式单 kernel 实现（确定性 PRNG，仅依赖元素线性索引与 seed/offset）
             CHECK_RET(offset % 4 == 0, ACLNN_ERR_PARAM_INVALID);
-            // seed/offset 以 DT_INT64 标量 tensor 传入单 kernel（RreluWithNoiseTrain）
-            auto seedScalar = uniqueExecutor.get()->AllocScalar(seed);
-            auto offsetScalar = uniqueExecutor.get()->AllocScalar(offset);
-            auto seedTensor = uniqueExecutor.get()->ConvertToTensor(seedScalar, op::DataType::DT_INT64);
-            auto offsetTensor = uniqueExecutor.get()->ConvertToTensor(offsetScalar, op::DataType::DT_INT64);
-            CHECK_RET(seedTensor != nullptr && offsetTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
             const aclTensor* noiseOut = nullptr;
-            reluOut = l0op::RreluWithNoiseTrain(selfReshapeOut, seedTensor, offsetTensor, lower->ToFloat(),
+            reluOut = l0op::RreluWithNoiseTrain(selfReshapeOut, seed, offset, lower->ToFloat(),
                                                 upper->ToFloat(), &noiseOut, uniqueExecutor.get());
             CHECK_RET(reluOut != nullptr && noiseOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
             // 拍平输入时 kernel 产出的 noiseOut 需先还原 oldSelfShape，再写回 noise 输入张量
