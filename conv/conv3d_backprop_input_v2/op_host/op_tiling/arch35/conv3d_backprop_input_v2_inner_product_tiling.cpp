@@ -3090,8 +3090,7 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
             const uint64_t waveEffNum = Ops::Base::CeilDiv(totalCnt, coreU) * coreU;
             const uint64_t idleBlocksNow = waveEffNum > totalCnt ? waveEffNum - totalCnt : 0;
             // 1x1/小kernel 用 5% 阈值，较大 kernel 用 10%(避免误伤标量/访存主导场景)
-            const uint64_t idleThreshold =
-                (kernelDHW == 1) ? (waveEffNum / 20) : (waveEffNum / 10);
+            const uint64_t idleThreshold = (kernelDHW == 1) ? (waveEffNum / 20) : (waveEffNum / 10);
             if (idleThreshold > 0 && idleBlocksNow >= idleThreshold) {
                 for (uint64_t cand = nCnt + 1; cand * n0U <= nValueU; ++cand) {
                     uint64_t bN = Ops::Base::CeilAlign(Ops::Base::CeilDiv(nValueU, cand), n0U);
@@ -3111,8 +3110,8 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
                         nCnt = cCnt;
                         totalCnt = cTotal;
                         OP_LOGW(context_->GetNodeName(),
-                                "InnerProduct N-balance refined: baseN=%u nCnt=%lu totalCnt=%lu",
-                                l0Params.baseN, nCnt, totalCnt);
+                                "InnerProduct N-balance refined: baseN=%u nCnt=%lu totalCnt=%lu", l0Params.baseN, nCnt,
+                                totalCnt);
                         break;
                     }
                 }
