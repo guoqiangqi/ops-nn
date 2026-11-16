@@ -1022,7 +1022,7 @@ const aclTensor* ExecBmmOp(const aclTensor* self, const aclTensor* mat2, const a
     return ExecBmmOpWithBias(self, mat2, nullptr, out, cubeMathType, executor, isBaddbmm);
 }
 
-// 按轴顺序重建ND视图，保留存储shape、stride和offset。
+// 同步重排view shape和stride，保留存储shape和offset。
 static const aclTensor* CreateTBMMInputView(const aclTensor* tensor, const int64_t* order, aclOpExecutor* executor)
 {
     const auto& shape = tensor->GetViewShape();
@@ -1060,9 +1060,9 @@ static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const
     const auto* permX2List = isBNeedSwapInnerTwoDim ? permX2NbkList : permX2KbnList;
     const int64_t identityPerm[3] = {0, 1, 2};
 
-    auto x1View = CreateTBMMInputView(self, isABNonContiguous ? permX1List : identityPerm, executor);
+    auto x1View = isABNonContiguous ? CreateTBMMInputView(self, permX1List, executor) : SetTensorToNDFormat(self);
     CHECK_RET(x1View != nullptr, nullptr);
-    auto x2View = CreateTBMMInputView(mat2, permX2List, executor);
+    auto x2View = isBNeedSwapInnerTwoDim ? SetTensorToNDFormat(mat2) : CreateTBMMInputView(mat2, permX2List, executor);
     CHECK_RET(x2View != nullptr, nullptr);
 
     MmOpInfo matmulOpInfo;
@@ -1183,7 +1183,7 @@ const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat
 
     // 复用原分类和预处理；TBMM未接收的调用继续执行旧BMM路径。
     if (nonContiguousMode != NonContiguousMode::CONTINUOUS) {
-        auto tbmmOut = TryRouteNonContiguousToTBMM(contiguousSelf, mat2, bias, out, cubeMathType, executor,
+        auto tbmmOut = TryRouteNonContiguousToTBMM(contiguousSelf, contiguousMat2, bias, out, cubeMathType, executor,
                                                    nonContiguousMode, transposeSelf, isBNeedSwapInnerTwoDim, isBaddbmm);
         if (tbmmOut != nullptr) {
             return tbmmOut;

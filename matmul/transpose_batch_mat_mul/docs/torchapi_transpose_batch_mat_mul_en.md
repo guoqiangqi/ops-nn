@@ -97,6 +97,10 @@ Deterministic computation is supported by default.
 
   y = cann_ops_nn.transpose_batch_mat_mul(x1, x2)
   print(y.shape, y.dtype)  # torch.Size([64, 16, 128]) torch.float16
+
+  # Ascend 950PR&950DT products also support shared column bias.
+  bias = torch.randn(N, dtype=torch.float32).npu()
+  y_with_bias = cann_ops_nn.transpose_batch_mat_mul(x1, x2, bias=bias)
   ```
 
 - Eager mode with scale (FLOAT16 input, INT8 output):

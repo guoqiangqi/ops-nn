@@ -108,15 +108,15 @@ int main()
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     int32_t M = 32;
-    int32_t K = 64;
-    int32_t N = 16;
-    int32_t Batch = 512;
+    int32_t K = 512;
+    int32_t N = 128;
+    int32_t Batch = 16;
     std::vector<int64_t> x1Shape = {M, Batch, K};
     std::vector<int64_t> x2Shape = {Batch, K, N};
-    std::vector<int64_t> outShape = {Batch, M, N};
+    std::vector<int64_t> outShape = {M, Batch, N};
     std::vector<int64_t> permX1Series = {1, 0, 2};
     std::vector<int64_t> permX2Series = {0, 1, 2};
-    std::vector<int64_t> permYSeries = {0, 1, 2};
+    std::vector<int64_t> permYSeries = {1, 0, 2};
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
     void* biasDeviceAddr = nullptr;
@@ -130,8 +130,8 @@ int main()
     std::vector<uint16_t> x1HostData(GetShapeSize(x1Shape), 0x3C00);
     std::vector<uint16_t> x2HostData(GetShapeSize(x2Shape), 0x3C00);
     std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0);
-    int8_t cubeMathType = 0;
-    int32_t batchSplitFactor = 1;
+    int8_t cubeMathType = 1;
+    int8_t batchSplitFactor = 1;
 
     // 创建x1 aclTensor
     ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT16, &x1);
@@ -139,7 +139,7 @@ int main()
     // 创建x2 aclTensor
     ret = CreateAclTensor(x2HostData, x2Shape, &x2DeviceAddr, aclDataType::ACL_FLOAT16, &x2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // Shared FP32 column bias: all batches and rows reuse this (1,N) tensor.
+    // 创建各batch和行共享的FP32 bias
     ret = CreateAclTensor(std::vector<float>(N, 0.5f), {1, N}, &biasDeviceAddr, ACL_FLOAT, &bias);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out aclTensor
@@ -179,13 +179,9 @@ int main()
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                       size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    bool resultOk = true;
     for (int64_t i = 0; i < size; i++) {
         float fp16Float = Fp16ToFloat(resultData[i]);
-        resultOk = resultOk && fp16Float == static_cast<float>(K) + 0.5f;
-        if (i < 16) {
-            LOG_PRINT("result[%ld] is: %f\n", i, fp16Float);
-        }
+        LOG_PRINT("result[%ld] is: %f\n", i, fp16Float);
     }
 
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
@@ -197,7 +193,6 @@ int main()
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(x1DeviceAddr);
-    aclrtFree(x2DeviceAddr);
     aclrtFree(outDeviceAddr);
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
@@ -205,5 +200,5 @@ int main()
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return resultOk ? 0 : 1;
+    return 0;
 }

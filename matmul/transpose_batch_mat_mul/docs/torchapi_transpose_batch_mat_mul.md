@@ -97,6 +97,10 @@ cann_ops_nn.transpose_batch_mat_mul(
 
   y = cann_ops_nn.transpose_batch_mat_mul(x1, x2)
   print(y.shape, y.dtype)  # torch.Size([64, 16, 128]) torch.float16
+
+  # Ascend 950PR&950DT系列产品还可传入共享列bias。
+  bias = torch.randn(N, dtype=torch.float32).npu()
+  y_with_bias = cann_ops_nn.transpose_batch_mat_mul(x1, x2, bias=bias)
   ```
 
 - 单算子模式调用（fp16输入 + scale，输出INT8）：
