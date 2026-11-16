@@ -46,7 +46,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_Y
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE = {op::DataType::DT_FLOAT16,
                                                                                           op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE = {
+static const std::initializer_list<op::DataType> DAV_3510_DTYPE_SUPPORT_LIST_Y_SCALE = {
     op::DataType::DT_INT8,          op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2,
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_INT4,     op::DataType::DT_INT32};
 
@@ -86,8 +86,8 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
         }
     }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
-        OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, DAV_3510_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
+        OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, DAV_3510_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
         OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false);

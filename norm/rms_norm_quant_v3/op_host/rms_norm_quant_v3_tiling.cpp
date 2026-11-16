@@ -74,7 +74,7 @@ ge::graphStatus TilingPrepare4RmsNormQuantV3(gert::TilingParseContext* context)
                 return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfoPtr->curSocVersion = ascendcPlatform.GetCurNpuArch();
+    compileInfoPtr->curNpuArch = ascendcPlatform.GetCurNpuArch();
     compileInfoPtr->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->maxUbSize);
     return ge::GRAPH_SUCCESS;
