@@ -22,6 +22,7 @@
 #include <string>
 #include <map>
 #include "assert.h"
+#include "securec.h"
 
 #include "graph.h"
 #include "types.h"
@@ -172,7 +173,10 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     }
     float floatValue = static_cast<float>(value);
     uint32_t bits = 0;
-    memcpy(&bits, &floatValue, sizeof(bits));
+    if (memcpy_s(&bits, sizeof(bits), &floatValue, sizeof(floatValue)) != EOK) {
+        delete[] pData;
+        return FAILED;
+    }
     for (uint32_t i = 0; i < size; ++i) {
         *(pData + i) = static_cast<uint16_t>(bits >> 16);
     }

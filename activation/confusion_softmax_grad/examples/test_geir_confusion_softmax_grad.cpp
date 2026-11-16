@@ -280,6 +280,7 @@ int main(int argc, char* argv[])
     }
     printf("%s - INFO - [XIR]: Session run ir compute graph success\n", GetTime().c_str());
 
+    bool dumpOk = true;
     int input_num = input.size();
     for (int i = 0; i < input_num; i++) {
         std::cout << "input " << i << " dtype :  " << input[i].GetTensorDesc().GetDataType() << std::endl;
@@ -290,7 +291,7 @@ int main(int argc, char* argv[])
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i) != SUCCESS) {
             printf("write input data to file failed\n");
-            return FAILED;
+            dumpOk = false;
         }
     }
 
@@ -304,7 +305,7 @@ int main(int argc, char* argv[])
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i) != SUCCESS) {
             printf("write output data to file failed\n");
-            return FAILED;
+            dumpOk = false;
         }
         float* resultData = (float*)output_data_i;
         for (int64_t j = 0; j < output_shape; j++) {
@@ -318,6 +319,7 @@ int main(int argc, char* argv[])
     ge::AscendString warning_msg = ge::GEGetWarningMsgV2();
     std::string warning_str(warning_msg.GetString());
     std::cout << "Warning message: " << warning_str << std::endl;
+    delete session;
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
@@ -325,5 +327,9 @@ int main(int argc, char* argv[])
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Finalize ir graph session success\n", GetTime().c_str());
+    if (!dumpOk) {
+        printf("%s - ERROR - [XIR]: Save input or output data failed\n", GetTime().c_str());
+        return FAILED;
+    }
     return SUCCESS;
 }
