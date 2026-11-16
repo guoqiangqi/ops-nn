@@ -186,8 +186,13 @@ template <typename DTYPE>
 __aicore__ inline void GruGradKernel<DTYPE>::TransposeGiGhT()
 {
     const int64_t ts = this->totalSteps_;
-    const int64_t cluster = static_cast<int64_t>(GetBlockIdx()) / AIV_PER_AIC;
-    const int64_t localIdx = static_cast<int64_t>(GetBlockIdx()) % AIV_PER_AIC;
+    // 转置 run 全局重分布: 原 8 列子带按簇分配, 小列数平面仅激活 cols/8 个簇——
+    // hPrevT 列数=H: H=8→1簇, H=16/20→2簇; 双层 GRU layer-2 的 xT 列数=I=H 同病。
+    // 实测 H=20 L2: layer2 launch 2490µs vs layer1 1563µs(+927), 其余 H 两 launch 仅差 ~5µs;
+    // 全局 56 AIV 交错均摊 run (run 与 (列带,行条) 一一对应无写冲突); 尾列仍走原中继路径。
+    const int64_t localIdx = static_cast<int64_t>(GetBlockIdx());
+    const int64_t pairStride = static_cast<int64_t>(GetBlockNum()) * AIV_PER_AIC;
+    const int64_t cluster = localIdx / AIV_PER_AIC;
     const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
     this->InitTransGatherOffsets();
     // dW^T 重排: 只转置 x[TS,I]->xT[I,TS] 与 hPrevWs[TS,H]->hPrevT[H,TS](体积 6x/3x↓)
@@ -210,7 +215,8 @@ __aicore__ inline void GruGradKernel<DTYPE>::TransposeGiGhT()
                 c1 = cols; // 真尾列归最后活跃簇
             }
             if (c0 < c1) {
-                this->TransposeOnePlane(this->inputGm.xGm, this->xTGm, ts, cols, c0, c1, localIdx, AIV_PER_AIC);
+                this->TransposeOnePlane(this->inputGm.xGm, this->xTGm, ts, cols, c0, c1, localIdx,
+                                        pairStride);
             }
         }
     }
@@ -231,7 +237,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::TransposeGiGhT()
             }
             if (c0 < c1) {
                 this->TransposeOnePlane(this->workGm.hPrevWsGm, this->hPrevTGm, ts, cols, c0, c1, localIdx,
-                                        AIV_PER_AIC);
+                                        pairStride);
             }
         }
     }
