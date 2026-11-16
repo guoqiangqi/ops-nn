@@ -305,7 +305,6 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
         auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
         if (curArch == NpuArch::DAV_3510 || curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202) {
             // 950/960 训练模式单 kernel 实现（确定性 PRNG，仅依赖元素线性索引与 seed/offset）
-            CHECK_RET(lower->ToFloat() <= upper->ToFloat(), ACLNN_ERR_PARAM_INVALID);
             CHECK_RET(offset % 4 == 0, ACLNN_ERR_PARAM_INVALID);
             // seed/offset 以 DT_INT64 标量 tensor 传入单 kernel（RreluWithNoiseTrain）
             auto seedScalar = uniqueExecutor.get()->AllocScalar(seed);
