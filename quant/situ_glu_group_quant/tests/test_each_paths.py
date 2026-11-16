@@ -32,7 +32,7 @@ stale-capture check asserts the outputs change whenever the golden changes.
 Non-eager paths are additionally byte-compared against the eager outputs.
 
 Prerequisites:
-  1. custom op package installed and env sourced (see docs/torch_usage_guide.md);
+  1. custom op package installed and env sourced;
   2. wheel installed: pip install torch_extension/dist/cann_ops_nn_custom-*.whl;
   3. run one path per process (backend inits can conflict in one process):
        python3 test_each_paths.py --paths eager

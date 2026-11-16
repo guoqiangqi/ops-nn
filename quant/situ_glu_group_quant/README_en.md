@@ -161,7 +161,7 @@
 |----------|----------|------|
 | aclnn invocation | [test_aclnn_situ_glu_group_quant](./examples/arch35/test_aclnn_situ_glu_group_quant.cpp) | Invokes the SituGluGroupQuant operator through the aclnnSituGluGroupQuant API; see [aclnn_situ_glu_group_quant.h](./op_host/op_api/aclnn_situ_glu_group_quant.h) for the full signature and parameters. |
 | Graph mode (C++ GE API) | [test_geir_situ_glu_group_quant](./examples/arch35/test_geir_situ_glu_group_quant.cpp) | Builds the graph via the op_graph proto and executes through GE graph compilation, covering grouped/zero-token/padding scenarios. |
-| torch.ops invocation | [test_situ_glu_group_quant](./tests/torch/test_situ_glu_group_quant.py) | Invokes the operator through torch.ops.cann_ops_nn.situ_glu_group_quant; runnable directly after installing the torch extension wheel; see [torch_usage_guide](./docs/torch_usage_guide.md) for usage. |
+| torch.ops invocation | [test_situ_glu_group_quant](./tests/torch/test_situ_glu_group_quant.py) | Invokes the operator through torch.ops.cann_ops_nn.situ_glu_group_quant; runnable directly after installing the torch extension wheel; see [torchapi_situ_glu_group_quant](./docs/torchapi_situ_glu_group_quant_en.md) for usage. |
 | torchair graph mode | [graph_convert_situ_glu_group_quant](./torch_extension/graph_convert_situ_glu_group_quant.py) | Converter code ready; requires a torchair environment to verify graph-mode conversion. |
 
 Build / test / TTK commands:

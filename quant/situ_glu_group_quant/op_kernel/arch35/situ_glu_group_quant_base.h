@@ -32,7 +32,7 @@
  *
  * KNOWN LIMITATIONS (inherited verbatim from recipes; both points below are now
  * REJECTED by the host tiling (EPR must be a multiple of 32 in [128, 3072]),
- * kept here as the kernel-side rationale; see docs/port_situ_glu_group_quant.md):
+ * kept here as the kernel-side rationale):
  *   1. groupCount_ = epr_ / QUANT_BLOCK truncates: when EPR is not a multiple of
  *      32, the tail group is not quantized while CopyOut still writes the whole
  *      row (tail bytes are uninitialized UB data).

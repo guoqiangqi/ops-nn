@@ -161,7 +161,7 @@
 |----------|----------|------|
 | aclnn调用 | [test_aclnn_situ_glu_group_quant](./examples/arch35/test_aclnn_situ_glu_group_quant.cpp) | 通过 aclnnSituGluGroupQuant 接口方式调用 SituGluGroupQuant 算子，接口签名与参数详见 [aclnn_situ_glu_group_quant.h](./op_host/op_api/aclnn_situ_glu_group_quant.h)。 |
 | 图模式（C++ GE API） | [test_geir_situ_glu_group_quant](./examples/arch35/test_geir_situ_glu_group_quant.cpp) | 通过 op_graph proto 建图 + GE 图编译执行，覆盖分组/zero-token/padding 场景。 |
-| torch.ops 调用 | [test_situ_glu_group_quant](./tests/torch/test_situ_glu_group_quant.py) | 通过 torch.ops.cann_ops_nn.situ_glu_group_quant 接口调用，安装 torch 扩展 whl 后可直接运行，使用说明见 [torch_usage_guide](./docs/torch_usage_guide.md)。 |
+| torch.ops 调用 | [test_situ_glu_group_quant](./tests/torch/test_situ_glu_group_quant.py) | 通过 torch.ops.cann_ops_nn.situ_glu_group_quant 接口调用，安装 torch 扩展 whl 后可直接运行，使用说明见 [torchapi_situ_glu_group_quant](./docs/torchapi_situ_glu_group_quant.md)。 |
 | torchair 图模式 | [graph_convert_situ_glu_group_quant](./torch_extension/graph_convert_situ_glu_group_quant.py) | converter 代码就绪，需具备 torchair 的环境验证图模式转换。 |
 
 构建 / 测试 / TTK golden 命令：

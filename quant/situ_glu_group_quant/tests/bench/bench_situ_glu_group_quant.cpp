@@ -17,7 +17,7 @@
  *
  * Per case: read x.bin / tokens.bin / meta.txt, pre-fill the outputs with the
  * 0xA5 sentinel (so untouched padding rows are comparable), run the op, dump
- * y.bin / mxscale.bin. See docs/bit_compare_guide.md for the full workflow.
+ * y.bin / mxscale.bin. Workflow: gen_cases.py -> run -> compare.py (all in this dir).
  */
 
 #include <acl/acl.h>

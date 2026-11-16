@@ -82,7 +82,7 @@ __simd_vf__ inline void ComputeMaxExpOcpVF(__ubuf__ T* xLocalAddr, __ubuf__ uint
             Reg::Select<uint16_t>(xExpExtract0, xExpExtract0, expMaskBF16, invalidDataMask0);
             Reg::Select<uint16_t>(xExpExtract1, xExpExtract1, expMaskBF16, invalidDataMask1);
             Reg::Max(xMaxExp, xExpExtract0, xExpExtract1, Mask);
-            // NOTE (CANN header compatibility, see docs/port_situ_glu_group_quant.md):
+            // NOTE (CANN header compatibility):
             //   recipes original:  Reg::ReduceDataBlock<ReduceType::MAX>  (unqualified)
             //   CANN 9.2.0 exposes a top-level AscendC::ReduceType alias, so the recipes
             //   spelling compiles there; CANN 9.0.0-beta.2 does NOT (ReduceType lives in

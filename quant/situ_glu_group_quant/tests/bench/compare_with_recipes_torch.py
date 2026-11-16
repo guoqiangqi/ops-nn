@@ -28,7 +28,7 @@ op, their bytes are allocator residue and are skipped). recipes has no weight
 input, so no weight is passed on either side; activate_left=True matches the
 recipes fixed direction.
 
-Run (see docs/torch_usage_guide.md §1 for prerequisites):
+Run (prerequisites: installed torch extension wheel + CANN env + both opp packages sourced):
 
   source <CANN>/bin/setenv.sh
   export ASCEND_CUSTOM_OPP_PATH=<RECIPES_PKG>/vendors/customize:<OPSNN_PKG>/vendors/custom_nn
