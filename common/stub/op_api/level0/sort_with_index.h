@@ -15,9 +15,11 @@
 #include "opdev/fast_vector.h"
 
 namespace l0op {
-// Keep this declaration in sync with ops-math/math/sort_with_index/op_api/sort_with_index.h.
-const std::tuple<aclTensor*, aclTensor*> SortWithIndex(const aclTensor* self, const aclTensor* index, int64_t axis,
-                                                       bool descending, bool stable, aclOpExecutor* executor);
+// 签名与 ops-math 保持一致，弱引用允许旧版 math 未导出该接口时回退。
+__attribute__((weak)) const std::tuple<aclTensor*, aclTensor*> SortWithIndex(const aclTensor* self,
+                                                                             const aclTensor* index, int64_t axis,
+                                                                             bool descending, bool stable,
+                                                                             aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // PTA_NPU_OP_API_INC_LEVEL0_OP_SORT_WITH_INDEX_OP_H_
