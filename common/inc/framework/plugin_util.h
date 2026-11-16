@@ -56,7 +56,9 @@ inline bool StrToFloat(const std::string& str, float& value)
  * 框架把 ONNX 属性里的字符串按 protobuf 的 CEscape 规则转义后放进属性 JSON，
  * 调用方需要的是原始字节。会携带任意字节的属性值（如 raw_data、路径和名称类）必须还原；
  * 仅由 ONNX 枚举标识符组成、字符集为 [A-Za-z0-9_] 的属性无需还原，因为 CEscape 不会产生转义。
- * 支持 \n \r \t \v \f \a \b \\ \' \" \?、三位八进制 \ooo 与 \xHH 十六进制。
+ * 需要处理的形式只有 CEscape 实际产出的那些：\n \r \t \\ \' \" 与三位八进制 \ooo。
+ * CEscape 把其余非可打印字节一律写成三位八进制，所以 \v \f \a \b \? 不需要单独分支；
+ * \xHH 一并接受，用于框架改用十六进制转义时仍能还原。
  */
 inline std::string UnescapeOnnxString(const std::string& str)
 {
@@ -79,18 +81,6 @@ inline std::string UnescapeOnnxString(const std::string& str)
             case 't':
                 out.push_back('\t');
                 break;
-            case 'v':
-                out.push_back('\v');
-                break;
-            case 'f':
-                out.push_back('\f');
-                break;
-            case 'a':
-                out.push_back('\a');
-                break;
-            case 'b':
-                out.push_back('\b');
-                break;
             case '\\':
                 out.push_back('\\');
                 break;
@@ -99,9 +89,6 @@ inline std::string UnescapeOnnxString(const std::string& str)
                 break;
             case '"':
                 out.push_back('"');
-                break;
-            case '?':
-                out.push_back('?');
                 break;
             case 'x': {
                 int value = 0;
