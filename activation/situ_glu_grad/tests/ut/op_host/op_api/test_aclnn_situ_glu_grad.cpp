@@ -261,3 +261,49 @@ TEST_F(l2_situ_glu_grad_test, abnormal_out_shape_mismatch)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }
+
+// 异常场景_workspaceSize为空指针，第一段直接返回161001不解引用（参照PR !14239检视意见）
+TEST_F(l2_situ_glu_grad_test, abnormal_workspacesize_nullptr)
+{
+    auto gradYDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto outDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    aclTensor* gradY = gradYDesc.ToAclTypeRawPtr();
+    aclTensor* x = xDesc.ToAclTypeRawPtr();
+    aclTensor* out = outDesc.ToAclTypeRawPtr();
+    ASSERT_NE(gradY, nullptr);
+    ASSERT_NE(x, nullptr);
+    ASSERT_NE(out, nullptr);
+
+    aclOpExecutor* executor = nullptr;
+    aclnnStatus aclRet = aclnnSituGluGradGetWorkspaceSize(gradY, x, -1, 1.0, 0.0, true, out, nullptr, &executor);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+
+    Release(gradY);
+    Release(x);
+    Release(out);
+}
+
+// 异常场景_executor为空指针，第一段直接返回161001不使用
+TEST_F(l2_situ_glu_grad_test, abnormal_executor_nullptr)
+{
+    auto gradYDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto outDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    aclTensor* gradY = gradYDesc.ToAclTypeRawPtr();
+    aclTensor* x = xDesc.ToAclTypeRawPtr();
+    aclTensor* out = outDesc.ToAclTypeRawPtr();
+    ASSERT_NE(gradY, nullptr);
+    ASSERT_NE(x, nullptr);
+    ASSERT_NE(out, nullptr);
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = aclnnSituGluGradGetWorkspaceSize(gradY, x, -1, 1.0, 0.0, true, out, &workspaceSize, nullptr);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+
+    Release(gradY);
+    Release(x);
+    Release(out);
+}
