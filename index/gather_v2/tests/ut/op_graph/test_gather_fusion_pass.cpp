@@ -298,15 +298,27 @@ TEST_F(GatherToGatherV2FusionPassTest, mc62WithoutNpuArchRetainsFusion)
     EXPECT_TRUE(FindNodeByType(graph, "GatherV2"));
 }
 
-TEST_F(GatherToGatherV2FusionPassTest, ascend950UsesCompilationNpuArch)
+TEST_F(GatherToGatherV2FusionPassTest, namedTargetsRetainFusionWithoutMatchingNpuArch)
 {
-    Ops::NN::Test::SetPlatformNpuArch("Ascend950", "2201");
-    auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
-    CustomPassContext context;
-    OPS::NN::GatherToGatherV2FusionPass pass;
-    EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
-    EXPECT_TRUE(FindNodeByType(graph, "Gather"));
-    EXPECT_FALSE(FindNodeByType(graph, "GatherV2"));
+    for (const std::string soc : {"Ascend950", "Ascend960DT", "Ascend960PR"}) {
+        fe::PlatformInfo platformInfo;
+        fe::OptionalInfo optionalInfo;
+        platformInfo.str_info.short_soc_version = soc;
+        optionalInfo.soc_version = soc;
+        fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+        for (const std::string arch : {"", "2201"}) {
+            Ops::NN::Test::SetPlatformNpuArch(soc, arch);
+            SCOPED_TRACE(soc);
+            SCOPED_TRACE(arch);
+            auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
+            CustomPassContext context;
+            OPS::NN::GatherToGatherV2FusionPass pass;
+            EXPECT_EQ(pass.Run(graph, context), SUCCESS);
+            EXPECT_TRUE(FindNodeByType(graph, "GatherV2"));
+            EXPECT_FALSE(FindNodeByType(graph, "Gather"));
+        }
+    }
 }
 
 TEST_F(GatherToGatherV2FusionPassTest, gather960FusionSuccess)

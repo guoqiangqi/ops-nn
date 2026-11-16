@@ -24,7 +24,6 @@
  */
 
 #include "inplace_sub_fusion_pass.h"
-#include "common/inc/op_graph/arch_utils.h"
 #include "es_nn_ops.h"
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
@@ -156,14 +155,7 @@ static bool IsSupportedPlatform()
         OPS_LOG_W(PASS_NAME.c_str(), "Get platform_info failed, skip.");
         return false;
     }
-    if (curSoc == NATIVE_INPLACE_SUB_SOC) {
-        std::string arch;
-        if (!ops::GetNpuArch(PASS_NAME, arch)) {
-            return false;
-        }
-        return arch != "3510";
-    }
-    if (curSoc == NOT_SUPPORT_SOC) {
+    if (curSoc == NOT_SUPPORT_SOC || curSoc == NATIVE_INPLACE_SUB_SOC) {
         OPS_LOG_D(PASS_NAME.c_str(), "Platform %s does not use the legacy fusion, skip.", curSoc.c_str());
         return false;
     }

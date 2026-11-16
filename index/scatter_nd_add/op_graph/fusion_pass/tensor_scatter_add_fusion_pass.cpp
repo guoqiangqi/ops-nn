@@ -29,7 +29,6 @@
 #include "common/inc/error_util.h"
 #include "platform/platform_info.h"
 #include "common/inc/op_host/npu_arch_util.h"
-#include "common/inc/op_graph/arch_utils.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
 #include <set>
@@ -60,11 +59,9 @@ static bool IsAscend950()
         OPS_LOG_D(PASS_NAME.c_str(), "Get platformInfo failed.");
         return false;
     }
-    const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc == "Ascend950") {
-        return ops::CheckNpuArch(PASS_NAME, {"3510"});
-    }
-    return soc == "Ascend960DT" || soc == "Ascend960PR" || ops::IsDav3510Arch();
+    return platformInfo.str_info.short_soc_version == "Ascend950" ||
+           platformInfo.str_info.short_soc_version == "Ascend960DT" ||
+           platformInfo.str_info.short_soc_version == "Ascend960PR" || ops::IsDav3510Arch();
 }
 
 static void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,

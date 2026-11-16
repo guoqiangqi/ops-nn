@@ -30,7 +30,6 @@
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
 #include "platform/platform_info.h"
-#include "common/inc/op_graph/arch_utils.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
 #include <set>
@@ -65,10 +64,8 @@ static bool IsRegbasePlatform()
         return false;
     }
     const std::string socVersion = platformInfo.str_info.short_soc_version;
-    if (socVersion == "Ascend950" || socVersion == "Ascend960DT" || socVersion == "Ascend960PR") {
-        return ops::CheckNpuArch(PASS_NAME, {"3510", "9201", "9202"});
-    }
-    bool isRegbase = (socVersion == "MC62CM12A");
+    bool isRegbase = (socVersion == "Ascend950" || socVersion == "Ascend960DT" || socVersion == "Ascend960PR" ||
+                      socVersion == "MC62CM12A");
     OPS_LOG_D(PASS_NAME.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbase);
     return isRegbase;
 }

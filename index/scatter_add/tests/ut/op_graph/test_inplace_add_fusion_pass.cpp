@@ -361,3 +361,25 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusion960PreservesNativeRoute)
         }
     }
 }
+
+TEST_F(InplaceAddFusionPassTest, native950RetainsNodeWithoutMatchingNpuArch)
+{
+    for (const std::string arch : {"", "2201"}) {
+        SetPlatform("Ascend950");
+        Ops::NN::Test::SetPlatformNpuArch("Ascend950", arch);
+        SCOPED_TRACE(arch);
+        for (const auto dtype : {DT_FLOAT16, DT_FLOAT, DT_INT32}) {
+            for (const int64_t indexCount : {0L, 2L}) {
+                SCOPED_TRACE(static_cast<int32_t>(dtype));
+                SCOPED_TRACE(indexCount);
+                auto graph = BuildInplaceAddGraph({4, 8}, dtype, {indexCount}, DT_INT32, {indexCount, 8}, dtype);
+                CustomPassContext context;
+                ops::AInplaceAddFusionPass pass;
+                EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+                EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
+                EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 0);
+                EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
+            }
+        }
+    }
+}

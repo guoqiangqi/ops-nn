@@ -20,13 +20,13 @@
 namespace ops {
 
 /**
- * @brief Read NpuArch from the compilation target's platform resources.
+ * @brief Check whether the current NpuArch is supported.
  *
  * @param pass_name Fusion pass name used in diagnostic logs.
- * @param arch Receives the compilation target's NpuArch.
- * @return true if NpuArch is available, false otherwise.
+ * @param supported_archs Supported NpuArch values.
+ * @return true if the current NpuArch is supported, false otherwise or on failure.
  */
-inline bool GetNpuArch(const std::string& pass_name, std::string& arch)
+inline bool CheckNpuArch(const std::string& pass_name, const std::set<std::string>& supported_archs)
 {
     fe::PlatFormInfos platform_info;
     fe::OptionalInfos optional_info;
@@ -35,17 +35,9 @@ inline bool GetNpuArch(const std::string& pass_name, std::string& arch)
         OPS_LOG_D(pass_name.c_str(), "Failed to get platform info.");
         return false;
     }
-    if (!platform_info.GetPlatformRes("version", "NpuArch", arch) || arch.empty()) {
-        OPS_LOG_D(pass_name.c_str(), "NpuArch is unavailable.");
-        return false;
-    }
-    return true;
-}
-
-inline bool CheckNpuArch(const std::string& pass_name, const std::set<std::string>& supported_archs)
-{
     std::string arch;
-    if (!GetNpuArch(pass_name, arch)) {
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(pass_name.c_str(), "NpuArch is unavailable.");
         return false;
     }
     if (supported_archs.count(arch) == 0U) {
