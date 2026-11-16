@@ -42,6 +42,10 @@ static ge::graphStatus InferShape4LambUpdateWithLr(gert::InferShapeContext* cont
     OP_CHECK_IF(!BroadcastShape(greater1Shape, subShape, &bcShape),
                 OP_LOGE(context->GetNodeName(), "input_greater1 and input_sub shapes cannot broadcast together"),
                 return ge::GRAPH_FAILED);
+    if (bcShape.GetDimNum() == 0) {
+        bcShape.SetDimNum(1);
+        bcShape.SetDim(0, 1);
+    }
     for (size_t i = 0; i < OUT_NUM; i++) {
         auto out = context->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, out);

@@ -114,7 +114,7 @@ TEST_F(LambUpdateWithLrTilingTest, lamb_update_with_lr_tiling_all_scalar)
     gert::StorageShape in6_shape = {{}, {}};
     gert::StorageShape in7_shape = {{}, {}};
     gert::StorageShape in8_shape = {{}, {}};
-    gert::StorageShape out0_shape = {{}, {}};
+    gert::StorageShape out0_shape = {{1}, {1}};
     string compile_info_string =
         R"({"hardware_info": {"UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64, "socVersion": "Ascend950"}})";
     map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;

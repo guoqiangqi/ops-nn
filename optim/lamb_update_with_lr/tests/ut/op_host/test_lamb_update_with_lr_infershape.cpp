@@ -122,7 +122,7 @@ TEST_F(LambUpdateWithLrProtoTest, lamb_update_with_lr_case_all_scalar)
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LambUpdateWithLr")->infer_shape;
     gert::Shape scalarShape = {};
     gert::Shape outShape = {};
-    gert::Shape expShape = {};
+    gert::Shape expShape = {1};
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(9, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})

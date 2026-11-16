@@ -47,7 +47,7 @@ TEST_F(BatchNorm3DGradTestInferShapeTest, BatchNorm3DGrad_infershape_case_0)
 
     std::vector<int64_t> expected_shape_1 = {10, 20, 10, 256};
     std::vector<int64_t> expected_shape_2 = {20};
-    std::vector<int64_t> expected_shape_empty = {};
+    std::vector<int64_t> expected_shape_empty = {0};
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape_1);
     EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape_2);
     EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape_2);
@@ -94,8 +94,8 @@ TEST_F(BatchNorm3DGradTestInferShapeTest, BatchNorm3DGrad_infershape_unknown_ran
     EXPECT_EQ(ShapeToVec(*ctx->GetOutputShape(0)), (std::vector<int64_t>{-2}));
     EXPECT_EQ(ShapeToVec(*ctx->GetOutputShape(1)), (std::vector<int64_t>{20}));
     EXPECT_EQ(ShapeToVec(*ctx->GetOutputShape(2)), (std::vector<int64_t>{20}));
-    EXPECT_EQ(ShapeToVec(*ctx->GetOutputShape(3)), (std::vector<int64_t>{}));
-    EXPECT_EQ(ShapeToVec(*ctx->GetOutputShape(4)), (std::vector<int64_t>{}));
+    EXPECT_EQ(ShapeToVec(*ctx->GetOutputShape(3)), (std::vector<int64_t>{0}));
+    EXPECT_EQ(ShapeToVec(*ctx->GetOutputShape(4)), (std::vector<int64_t>{0}));
 }
 
 TEST_F(BatchNorm3DGradTestInferShapeTest, BatchNorm3DGrad_InferDtype_case_0)

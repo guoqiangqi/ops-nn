@@ -57,8 +57,8 @@ static ge::graphStatus BatchNorm3DGradInferShape(gert::InferShapeContext* contex
 
     if (Ops::Base::IsUnknownRank(*dyShape)) {
         Ops::Base::SetUnknownRank(*dxShape);
-        reserverSpace4Shape->SetDimNum(0);
-        reserverSpace5Shape->SetDimNum(0);
+        *reserverSpace4Shape = {0};
+        *reserverSpace5Shape = {0};
         if (Ops::Base::IsUnknownRank(*weightShape)) {
             Ops::Base::SetUnknownRank(*dweightShape);
             Ops::Base::SetUnknownRank(*dbiasShape);
@@ -77,8 +77,8 @@ static ge::graphStatus BatchNorm3DGradInferShape(gert::InferShapeContext* contex
     *dweightShape = *weightShape;
     *dbiasShape = *weightShape;
 
-    reserverSpace4Shape->SetDimNum(0);
-    reserverSpace5Shape->SetDimNum(0);
+    *reserverSpace4Shape = {0};
+    *reserverSpace5Shape = {0};
     return GRAPH_SUCCESS;
 }
 

@@ -118,7 +118,7 @@
 ## 约束说明
 
 - 输出shape只由input_greater1与input_sub的broadcast结果决定；其余输入按融合图约定与对应主输入同形使用，不参与输出shape广播。
-- 所有输入及输出的维度数为0~8。当input_greater1与input_sub均为0维时，输出为0维标量shape ()。
+- 所有输入及输出的维度数为0~8。当input_greater1与input_sub均为0维时，输出的shape为(1,)。
 - 所有输入的数据类型必须一致，同为FLOAT16或同为FLOAT。
 
 ## 调用说明
