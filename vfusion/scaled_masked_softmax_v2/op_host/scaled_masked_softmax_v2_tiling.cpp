@@ -241,7 +241,7 @@ bool ScaledMaskedSoftmaxV2Tiling::SetUbSplitInfo()
     uint64_t padedWidth = tiling.get_padLineNum();
     uint64_t maskPaddedWidth = tiling.get_alignedMaskWidth();
     uint64_t maxByteLine = padedWidth * XY_PARAMS * xDtypeSize + padedWidth * FP32_SIZE + maskPaddedWidth * BOOL_SIZE;
-    
+
     uint64_t coreNum = tiling.get_coreNum();
     uint64_t totalLine = batch * channel * height;
     if (coreNum == 0) {
@@ -254,11 +254,11 @@ bool ScaledMaskedSoftmaxV2Tiling::SetUbSplitInfo()
             return ge::Shape({static_cast<int64_t>(lineNum), static_cast<int64_t>(padedWidth)});
         };
         uint64_t line = static_cast<uint64_t>(availableUbSize) / (maxByteLine + padedWidth * FP32_SIZE);
-        while(line > 1 && line * maxByteLine + AscendC::GetSoftMaxMaxTmpSize(shapeOf(line), FP32_SIZE, false) >
-                          static_cast<uint64_t>(availableUbSize)) {
+        while (line > 1 && line * maxByteLine + AscendC::GetSoftMaxMaxTmpSize(shapeOf(line), FP32_SIZE, false) >
+                               static_cast<uint64_t>(availableUbSize)) {
             line--;
         }
-        if(line * maxByteLine + AscendC::GetSoftMaxMaxTmpSize(shapeOf(line), FP32_SIZE, false) >
+        if (line * maxByteLine + AscendC::GetSoftMaxMaxTmpSize(shapeOf(line), FP32_SIZE, false) >
             static_cast<uint64_t>(availableUbSize)) {
             return false;
         }
@@ -301,7 +301,7 @@ void ScaledMaskedSoftmaxV2Tiling::SetSoftmaxTiling()
     auto shape = ge::Shape(
         {static_cast<int64_t>(tiling.get_lineHeadIter()), static_cast<int64_t>(tiling.get_padLineNum())});
     auto size = AscendC::GetSoftMaxMaxTmpSize(shape, FP32_SIZE, false);
-    if(!IsRegbaseSocVersion(context)) {
+    if (!IsRegbaseSocVersion(context)) {
         if (size > SOFTMAX_BUF_SIZE) {
             size = SOFTMAX_BUF_SIZE;
         }
