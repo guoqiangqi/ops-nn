@@ -270,7 +270,9 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口会检查必需指针。对于尾轴外存在空维的x，指针检查通过后直接返回成功，不触发后续shape、dtype及属性校验。未提前返回的场景继续执行后续检查，出现以下情况时报错：
+  第一段接口先做必需指针检查（空指针返回 ACLNN_ERR_PARAM_NULLPTR，161001，全路径适用）。对于存在空维且所有输出均为空Tensor的x（非尾轴空维，或outputRstd为False时的任意空维），指针检查通过后仍会校验shape、dtype及属性约束，非法参数组合返回参数错误（161002），校验通过后直接返回成功，不下发计算。
+
+  指针错误（全路径，先于一切分支判定）：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
@@ -294,9 +296,9 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>当outputRstd为True时，传入rstdOut是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_INNER_NULLPTR</td>
-      <td rowspan="8">561103</td>
-      <td>输入或输出参数的维度数和数据类型不在范围之内，dstType和yOut的数据类型不匹配。</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>输入或输出参数的维度数和数据类型不在范围之内，dstType和yOut的数据类型不匹配。（仅空进空出早返回分支）</td>
     </tr>
     <tr>
       <td>输入x和输出yOut的shape不是完全相同的shape。</td>
@@ -308,7 +310,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>gamma的维度和x的需要做norm的维度不相同，或rstdOut的维度和x的不需要norm的维度不相同，或rstdOut对应x归一化维度的轴长不为1。</td>
     </tr>
     <tr>
-      <td>scaleAlg不是0或1，或roundMode不属于{"rint", "floor", "round"}。</td>
+      <td>scaleAlg不是0或1，或roundMode不属于{"rint", "floor", "round"}。（roundMode空指针在本分支之前返回 ACLNN_ERR_PARAM_NULLPTR，161001）</td>
     </tr>
     <tr>
       <td>dstType为FP8时，roundMode不是"rint"。</td>
@@ -320,6 +322,12 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>mxscaleOut的维度数不等于输入x的维度数+1，或轴长不符合约束说明。</td>
     </tr>
   </tbody></table>
+
+  错误码适用条件（按执行阶段区分）：
+
+  - **ACLNN_ERR_PARAM_NULLPTR（161001）**：全路径（空进空出与未提前返回场景均适用）——必选指针（x、gamma、roundMode、yOut、mxscaleOut，及outputRstd为True时的rstdOut）为空，在一切分支判定之前返回。
+  - **ACLNN_ERR_PARAM_INVALID（161002）**：仅空进空出早返回分支——指针检查通过后，上表所列dtype/shape/attr约束不满足。
+  - **ACLNN_ERR_INNER_NULLPTR（561103）**：仅未提前返回场景（包括非空输入，以及x仅尾轴为空且outputRstd为True的场景）——继续执行后续tiling检查，dtype/shape/attr非法由tiling层拦截后经L0/L2包装返回。
 
 ## aclnnRmsNormDynamicMxQuant
 
