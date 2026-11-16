@@ -68,7 +68,7 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
                         varSize, accumShape->GetShapeSize(), x1Shape->GetShapeSize(), varCopyShape->GetShapeSize()),
                 return ge::GRAPH_FAILED);
 
-    // lr/momentum/x2 必须同 shape（canndev verify 约束）；允许 0D/多元素/动态，
+    // lr/momentum/x2 必须同 shape；允许 0D/多元素/动态，
     // 但拒绝空 scalar：kernel 固定读取第一个元素，空 tensor 会越界。
     const gert::Shape* lrShape = context->GetInputShape(IDX_LR);
     OP_CHECK_NULL_WITH_CONTEXT(context, lrShape);

@@ -33,7 +33,7 @@ protected:
 TEST_F(LambUpdateWithLrTilingTest, lamb_update_with_lr_tiling_test_fp32)
 {
     gert::StorageShape in0_shape = {{1}, {1}};
-    // 非主输入 in1 故意给一个与输出不广播兼容的 shape；canndev 语义下它按 in0 的
+    // 非主输入 in1 故意给一个与输出不广播兼容的 shape；它按 in0 的
     // placeholder shape 使用，tiling 应忽略其真实 shape。
     gert::StorageShape in1_shape = {{4, 5}, {4, 5}};
     gert::StorageShape in2_shape = {{1}, {1}};

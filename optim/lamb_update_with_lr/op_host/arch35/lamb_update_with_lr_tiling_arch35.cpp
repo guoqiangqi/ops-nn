@@ -33,7 +33,7 @@ constexpr static uint64_t LAMB_UPDATE_WITH_LR_TILING_PRIORITY = 0;
 constexpr static int32_t INPUT_NUM = 9;
 constexpr static int32_t OUTPUT_NUM = 1;
 
-// canndev 语义：输出只由 input_greater1(0) 与 input_sub(5) 广播决定。
+// 输出只由 input_greater1(0) 与 input_sub(5) 广播决定。
 // 其余输入在 TBE 中分别按 in0/in5 的 placeholder shape 使用，因此这里把
 // 1/2/3/6/7/8 强制成 in0 shape、4 强制成 in5 shape，避免 BroadcastBaseTiling
 // 把它们的真实 shape 也纳入广播。

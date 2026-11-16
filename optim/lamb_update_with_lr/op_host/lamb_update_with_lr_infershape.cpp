@@ -21,8 +21,8 @@
 using namespace Ops::Base;
 using namespace ge;
 namespace ops {
-// canndev 语义: 输出 shape 只由 input_greater1(in0) 与 input_sub(in5) 的广播结果决定；
-// 其余 7 个输入在 canndev TBE 中分别按 in0/in5 的 placeholder shape 使用，不参与额外广播。
+// 输出 shape 只由 input_greater1(in0) 与 input_sub(in5) 的广播结果决定；
+// 其余 7 个输入分别按 in0/in5 的 placeholder shape 使用，不参与额外广播。
 constexpr size_t INPUT_GREATER1_IDX = 0;
 constexpr size_t INPUT_SUB_IDX = 5;
 constexpr size_t OUT_NUM = 1;

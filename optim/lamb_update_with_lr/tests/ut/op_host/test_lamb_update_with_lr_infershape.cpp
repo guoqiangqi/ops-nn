@@ -87,7 +87,7 @@ TEST_F(LambUpdateWithLrProtoTest, lamb_update_with_lr_case_fp16_4d)
 
 TEST_F(LambUpdateWithLrProtoTest, lamb_update_with_lr_case_primary_broadcast_only)
 {
-    // 输出只由 in0([2,1]) 与 in5([1,3]) 广播决定；in1([4,5]) 不参与广播（canndev 语义）。
+    // 输出只由 in0([2,1]) 与 in5([1,3]) 广播决定；in1([4,5]) 不参与广播。
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LambUpdateWithLr")->infer_shape;
     gert::Shape in0Shape = {2, 1};
     gert::Shape in1Shape = {4, 5};

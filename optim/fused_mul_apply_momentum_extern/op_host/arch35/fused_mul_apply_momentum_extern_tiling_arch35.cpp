@@ -97,7 +97,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                         varShape->GetStorageShape().GetDimNum()),
                 return ge::GRAPH_FAILED);
 
-    // lr/momentum/x2 必须同 shape（canndev verify 约束）；允许 0D/多元素/动态，
+    // lr/momentum/x2 必须同 shape；允许 0D/多元素/动态，
     // 但拒绝空 scalar：kernel 固定读取第一个元素，空 tensor 会越界。
     constexpr size_t scalarIndices[] = {2, 4, 5}; // lr/momentum/x2
     const char* scalarNames[] = {"lr", "momentum", "x2"};

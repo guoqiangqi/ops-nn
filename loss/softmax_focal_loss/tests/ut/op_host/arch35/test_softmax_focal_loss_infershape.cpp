@@ -12,7 +12,7 @@
  * \file test_softmax_focal_loss_infershape.cpp
  * \brief infershape 的 reduction 语义 UT。
  *
- * infershape 对齐 canndev V2: none -> pred shape, mean/sum -> 0 维标量。
+ * infershape: none -> pred shape, mean/sum -> 0 维标量。
  * 实际执行仍只支持 none, 由 tiling 的 CheckReduction 拦截, 不进入 kernel。
  */
 #include <gtest/gtest.h>
