@@ -233,6 +233,26 @@ TEST_F(SituGluGroupTilingTest, tiling_error_invalid_cut_dim)
     ExecuteTilingCase(tc);
 }
 
+TEST_F(SituGluGroupTilingTest, tiling_error_unknown_cut_dim)
+{
+    // -1 marks an unresolved dim; tiling must reject it instead of planning with unknown values.
+    SituGluGroupTilingCase tc;
+    tc.xShape = {{8, 128, -1}, {8, 128, -1}};
+    tc.yShape = {{8, 128, -1}, {8, 128, -1}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SituGluGroupTilingTest, tiling_error_unknown_leading_dim)
+{
+    // An unknown dim before the cut axis must also be rejected: the merge loop would see -1.
+    SituGluGroupTilingCase tc;
+    tc.xShape = {{-1, 128, 8192}, {-1, 128, 8192}};
+    tc.yShape = {{-1, 128, 4096}, {-1, 128, 4096}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
 TEST_F(SituGluGroupTilingTest, tiling_error_invalid_x_dtype)
 {
     SituGluGroupTilingCase tc;

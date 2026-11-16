@@ -23,6 +23,7 @@
 #include "base/err_msg.h"
 #include "activation/situ_glu_group/op_kernel/arch35/situ_glu_group_tiling_key.h"
 #include "situ_glu_group_tiling_arch35.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 namespace optiling {
@@ -263,6 +264,14 @@ ge::graphStatus SituGluGroupArch35Tiling::GetShapeAttrsInfo()
     xDims_ = static_cast<int64_t>(xStorageShape.GetDimNum());
     OP_CHECK_IF((xDims_ < 1 || xDims_ > static_cast<int64_t>(MAX_DIM_NUM)),
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(xDims_), "[1, 8]"),
+                return ge::GRAPH_FAILED);
+    // A -1 dim means the framework has not materialized the shape yet. InferShape keeps -1 as a legal
+    // placeholder, but tiling can only plan with concrete dims, so reject it here instead of letting
+    // unknown values drive the merge loops below.
+    OP_CHECK_IF(Ops::Base::IsUnknownShape(xStorageShape),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xStorageShape),
+                                                      "shape with unknown dim (-1) reached tiling, shape must be "
+                                                      "resolved before tiling"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
                 OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "dim", std::to_string(cutDim_),

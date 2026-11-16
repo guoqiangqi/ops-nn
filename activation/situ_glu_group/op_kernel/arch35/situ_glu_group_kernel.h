@@ -504,12 +504,20 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
         return;
     }
     if (groupIndex == nullptr) {
-        // Tiling said group_index is present but the runtime pointer is null (inconsistent state).
-        // Do not fall back to GetBlockNum(): with group_index the blockDim equals coreNum while the
-        // row tiling is based on usedCoreNums, so treating all blocks as active would read/write
-        // past bs. Compute nothing instead of risking an out-of-bounds access.
-        // Intentionally not a Trap: an empty tensor can legitimately carry a null GM address, so a
-        // hard failure here would reject valid empty-input calls.
+        // Tiling sets hasGroupIndex only when the group_index shape is present and non-empty, so a
+        // null GM address is an inconsistent launch. With bs > 0 the output would be left unwritten
+        // while the caller still sees success, so fail loudly instead of returning a silent no-op.
+        // Falling back to GetBlockNum() is not an option either: with group_index the blockDim equals
+        // coreNum while the row tiling is based on usedCoreNums, so treating all blocks as active
+        // would read/write past bs.
+        if (tilingData->bs > 0) {
+            KERNEL_LOG(KERNEL_ERROR,
+                       "SituGluGroup: tiling reports group_index present but its GM address is null, bs is %ld",
+                       static_cast<int64_t>(tilingData->bs));
+            // Trap does not return; no fallthrough reset is needed here.
+            AscendC::Trap();
+        }
+        // bs == 0: y has no elements to write, so skipping the whole tile plan is the correct no-op.
         usedCoreNums = 0;
         return;
     }
@@ -602,9 +610,17 @@ public:
         // present-but-null weight can never reach DataCopyPad with a null GM address.
         if (tilingData_->hasWeight != 0) {
             if (weight == nullptr) {
-                // Deterministic no-op instead of reading from a null GM address. Intentionally not a
-                // Trap: weight is present whenever its shape exists, which includes the legitimate
-                // empty-tensor case (bs == 0, numel == 0, possibly a null address).
+                // Tiling sets hasWeight only when numel(weight) == bs, so a null GM address is an
+                // inconsistent launch unless weight is the legitimate empty tensor (bs == 0). With
+                // bs > 0 the output would be left unwritten while the caller still sees success.
+                if (tilingData_->bs > 0) {
+                    KERNEL_LOG(KERNEL_ERROR,
+                               "SituGluGroup: tiling reports weight present but its GM address is null, bs is %ld",
+                               static_cast<int64_t>(tilingData_->bs));
+                    // Trap does not return; no fallthrough reset is needed here.
+                    AscendC::Trap();
+                }
+                // bs == 0: weight is an empty tensor and y has no elements to write.
                 usedCoreNums_ = 0;
                 return;
             }

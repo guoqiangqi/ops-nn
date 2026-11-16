@@ -95,6 +95,20 @@ def test_situ_glu_group_network(shape, dtype):
     compare_results(y, y_cpu, dtype, name=f"situ_glu_group_network_{shape}_{dtype}")
 
 
+@pytest.mark.parametrize("beta", [0.0, float("inf"), float("nan")])
+def test_situ_glu_group_invalid_beta(beta):
+    x = _make_x((4, 64), torch.float32)
+    with pytest.raises(RuntimeError, match="beta must be finite and non-zero"):
+        cann_ops_nn.situ_glu_group(x, beta=beta)
+
+
+@pytest.mark.parametrize("linear_beta", [float("inf"), float("nan")])
+def test_situ_glu_group_invalid_linear_beta(linear_beta):
+    x = _make_x((4, 64), torch.float32)
+    with pytest.raises(RuntimeError, match="linear_beta must be finite"):
+        cann_ops_nn.situ_glu_group(x, linear_beta=linear_beta)
+
+
 @pytest.mark.parametrize("dtype", DTYPES)
 def test_situ_glu_group_weight_group(dtype):
     # rows = dims before the cut axis; group_index sums to rows so every row is written and the

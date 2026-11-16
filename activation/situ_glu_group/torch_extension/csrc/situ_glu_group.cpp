@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
+
 #include <torch/extension.h>
 #include "aclnn_common.h"
 
@@ -27,6 +29,12 @@ void CheckOptionalNpuTensor(const c10::optional<at::Tensor>& tensor, const char*
     if (tensor.has_value() && tensor.value().defined()) {
         TORCH_CHECK(torch_npu::utils::is_npu(tensor.value()), name, " must be on NPU device");
     }
+}
+
+void CheckSiTuGroupAttrs(const double beta, const double linearBeta)
+{
+    TORCH_CHECK(std::isfinite(beta) && beta != 0.0, "beta must be finite and non-zero, but got ", beta);
+    TORCH_CHECK(std::isfinite(linearBeta), "linear_beta must be finite, but got ", linearBeta);
 }
 
 c10::SmallVector<int64_t, op_infer::SIZE> GetSituGluGroupOutputShape(const at::Tensor& x, const int64_t dim)
@@ -54,6 +62,7 @@ at::Tensor situ_glu_group(const at::Tensor& x, const c10::optional<at::Tensor>& 
     CheckNpuTensor(x, "x");
     CheckOptionalNpuTensor(weight, "weight");
     CheckOptionalNpuTensor(group_index, "group_index");
+    CheckSiTuGroupAttrs(beta, linear_beta);
 
     at::Tensor y = at::empty(GetSituGluGroupOutputShape(x, dim), x.options());
 

@@ -122,7 +122,6 @@ cann_ops_nn.situ_glu_group(
 
 - This API supports both training and inference use cases.
 - This API can be called in both single-operator mode and TorchAir graph mode.
-- This API is currently implemented only on Ascend 950PR/950DT products.
 - `beta` must be a non-zero value; passing 0 returns a parameter validation failure.
 - `weight` and `group_index` are optional inputs. For their element count and shape constraints, see the parameter description.
 - When `group_index` is passed, its elements must be greater than or equal to 0 and `sum(group_index) > 0`. Only the first realBs rows are written; the content of the remaining rows is undefined, and the caller must apply masking.

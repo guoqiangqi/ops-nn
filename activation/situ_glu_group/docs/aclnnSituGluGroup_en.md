@@ -100,21 +100,21 @@ aclnnStatus aclnnSituGluGroupGetWorkspaceSize(
     const aclTensor *x,
     const aclTensor *weightOptional,
     const aclTensor *groupIndexOptional,
-    int64_t dim,
-    double beta,
-    double linearBeta,
-    bool activateLeft,
+    int64_t          dim,
+    double           beta,
+    double           linearBeta,
+    bool             activateLeft,
     const aclTensor *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+    uint64_t        *workspaceSize,
+    aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnSituGluGroup(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream)
+    void           *workspace,
+    uint64_t        workspaceSize,
+    aclOpExecutor  *executor,
+    aclrtStream     stream)
 ```
 
 ## aclnnSituGluGroupGetWorkspaceSize
@@ -157,7 +157,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>weightOptional (aclTensor*)</td>
       <td>Input</td>
       <td>The optional input weight in the formula, a per-row weight scalar multiplied into the SiTU activation result. Set to nullptr if not passed.</td>
-      <td><ul><li>The number of elements equals the product of the dimensions of x before the dim axis; when dim is -1, it equals the product of all dimensions except the last one.</li><li>Supported only on Ascend 950PR/950DT products.</li></ul></td>
+      <td><ul><li>The number of elements equals the product of the dimensions of x before the dim axis; when dim is -1, it equals the product of all dimensions except the last one.</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1-8</td>
@@ -343,7 +343,6 @@ aclnnStatus aclnnSituGluGroup(
 ## Constraints
 
 - Deterministic computation: aclnnSituGluGroup defaults to a deterministic implementation.
-- This API is currently implemented only on Ascend 950PR/950DT products; other products are not supported.
 - beta must be a non-zero value; passing 0 returns a parameter validation failure. weightOptional and groupIndexOptional are optional inputs; set them to nullptr if not passed.
 - When groupIndexOptional is passed, its elements must be greater than or equal to 0 and the sum must be greater than 0. Only the first realBs rows are written; the content of the remaining rows is undefined, and the caller must apply masking. If a negative value is passed or the sum overflows int64, the behavior is undefined: the API does not return an error, and no row may be written for the entire call.
 

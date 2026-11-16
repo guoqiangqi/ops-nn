@@ -122,7 +122,6 @@ cann_ops_nn.situ_glu_group(
 
 - 该接口支持训练、推理场景下使用。
 - 该接口支持单算子模式和TorchAir图模式调用。
-- 本接口当前仅在Ascend 950PR/950DT系列产品上实现。
 - `beta`必须为非零值，传入0会返回参数校验失败。
 - `weight`、`group_index`为可选输入，元素个数/形状约束见参数说明。
 - `group_index`传入时，元素值必须大于等于0且`sum(group_index) > 0`；仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
