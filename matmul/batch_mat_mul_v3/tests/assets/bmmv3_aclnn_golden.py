@@ -390,20 +390,20 @@ class AclnnBaddbmmTestSpec:
         if out_dtype and out_dtype != "float32":
             mulOut = _util.cast_output_dtype(mulOut, out_dtype)
 
-        #    Step 4b: PromoteType + Cast
-        promote_dtype = np.result_type(mulOut, bmm)
-        mulOut_casted = mulOut.astype(promote_dtype)
-        bmm_casted = bmm.astype(promote_dtype)
-
-        #    Step 4c: Add 或 Axpy — 在 promote_dtype 下计算
-        if abs(float(alpha) - 1.0) <= np.finfo(np.float32).eps:
-            result = mulOut_casted + bmm_casted
+        #    Step 4b/4c: Axpy/Add 是融合算子(单 pass: 读 bf16 -> fp32 域 x + α·y ->
+        #    单次 round 写出), 不能让 promote 落回低精度域后用 numpy 逐元素双
+        #    round(55acbbd75 版 mulOut round 后 result_type(bf16,bf16)=bf16,
+        #    Axpy 塌到 bf16 域双 round, 与 NPU 融合语义多 1 ULP —— 79.56% 根因);
+        #    统一在 fp32 域融合, 单次截回 out dtype
+        mul_out_f = mulOut.astype(np.float32)
+        bmm_f = bmm.astype(np.float32)
+        if abs(alpha - 1.0) <= _F32_EPS:
+            fused = mul_out_f + bmm_f
         else:
-            alpha_cast = promote_dtype.type(float(alpha))
-            result = mulOut_casted + alpha_cast * bmm_casted
+            fused = mul_out_f + np.float32(alpha) * bmm_f
 
-        #    Step 4d: Cast to output dtype
-        return _util.cast_output_dtype(result, out_dtype) if out_dtype else result
+        #    Step 4d: Cast to output dtype(单次截回)
+        return _util.cast_output_dtype(fused, out_dtype) if out_dtype else fused
 
 
 class AclnnInplaceBaddbmmTestSpec:
