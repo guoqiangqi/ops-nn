@@ -65,6 +65,8 @@ aclnnStatus aclnnAscendQuantV3(
 
 ## aclnnAscendQuantV3GetWorkspaceSize
 
+当前版本暂不支持输入`x`使用NZ存储格式，包括下文原NZ约束所描述的FLOAT32输入、INT32输出、`dstType=3`、`roundMode=round`组合。NZ kernel在部分非空形状下不会写出结果，因此第一段接口对NZ输入统一返回ACLNN_ERR_PARAM_INVALID（161002），不再创建执行任务。调用方需将输入转换为ND格式后调用；下文NZ约束不代表当前版本开放该通路。
+
 - **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>

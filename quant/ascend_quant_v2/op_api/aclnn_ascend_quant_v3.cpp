@@ -404,6 +404,13 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const
                                const char* roundMode, int32_t dstType, int32_t axis, const aclTensor* y)
 {
     CHECK_RET(CheckNotNull(x, scale, roundMode, y), ACLNN_ERR_PARAM_NULLPTR);
+    // The NZ kernel can execute zero iterations for nonempty inputs (K < 16 or E * N < 64).
+    // Reject this route before scheduling a kernel that would leave the output unwritten.
+    if (x->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON("aclnnAscendQuantV3", "x", "NZ",
+                                                "NZ input is not supported because the kernel may leave y unwritten");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     CHECK_RET(CheckInputScalar(x), ACLNN_ERR_PARAM_INVALID);
 
     CHECK_RET(CheckDtypeValid(x, scale, offset, y, dstType), ACLNN_ERR_PARAM_INVALID);

@@ -69,19 +69,11 @@ ge::graphStatus AscendQuantV2::DoAscendQuantV2Tiling()
 
 ge::graphStatus AscendQuantV2::DoAscendQuantV2NZTiling()
 {
-    OP_CHECK_IF((GetCompileInfo() != ge::GRAPH_SUCCESS),
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoAscendQuantV2NZTiling GetCompileInfo Failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((GetOpParam() != ge::GRAPH_SUCCESS),
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoAscendQuantV2NZTiling GetOpParam Failed."),
-                return ge::GRAPH_FAILED);
-
-    if (CalcTilingNz() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    CalcTilingKey();
-    WriteTilingDataNz();
-    return ge::GRAPH_SUCCESS;
+    // Graph callers bypass the aclnn validation. Do not publish KEY_NZ tiling for a
+    // kernel that can complete without writing nonempty outputs (for example E=2, N=8).
+    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context_->GetNodeName(), "x", "NZ",
+                                            "NZ input is not supported because the kernel may leave y unwritten");
+    return ge::GRAPH_FAILED;
 }
 
 ge::graphStatus AscendQuantV2::GetCompileInfo()

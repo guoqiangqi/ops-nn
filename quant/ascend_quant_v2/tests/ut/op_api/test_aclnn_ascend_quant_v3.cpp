@@ -856,3 +856,45 @@ TEST_F(l2_ascend_quant_v3_test, ascend950PR_9589_round_mode_not_support_1)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_ascend_quant_v3_test, ascend910B2_nz_input_rejected)
+{
+    // Cover both the zero-core and zero-iteration paths, including K tile boundaries.
+    for (int64_t k : {4, 15, 16, 17, 32, 33, 64}) {
+        auto x = TensorDesc({2, k, 8}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+        auto scale = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto y = TensorDesc({2, k, 1}, ACL_INT32, ACL_FORMAT_FRACTAL_NZ);
+        auto ut = OP_API_UT(aclnnAscendQuantV3,
+                           INPUT(x, scale, nullptr, false, "round", ACL_INT32, -1), OUTPUT(y));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_ascend_quant_v3_test, ascend910B2_nz_unsupported_combinations_rejected)
+{
+    for (auto dtype : {ACL_FLOAT, ACL_FLOAT16}) {
+        for (auto dstType : {ACL_INT8, ACL_INT4, ACL_INT32}) {
+            for (const char* roundMode : {"round", "ceil"}) {
+                auto x = TensorDesc({2, 16, 8}, dtype, ACL_FORMAT_FRACTAL_NZ);
+                auto scale = TensorDesc({1}, dtype, ACL_FORMAT_ND);
+                auto y = TensorDesc({2, 16, dstType == ACL_INT32 ? 1 : 8}, dstType, ACL_FORMAT_FRACTAL_NZ);
+                auto ut = OP_API_UT(aclnnAscendQuantV3,
+                                   INPUT(x, scale, nullptr, false, roundMode, dstType, -1), OUTPUT(y));
+                uint64_t workspaceSize = 0;
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+            }
+        }
+    }
+}
+
+TEST_F(l2_ascend_quant_v3_test, ascend910B2_nd_packed_int32_supported)
+{
+    auto x = TensorDesc({2, 4, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scale = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto y = TensorDesc({2, 4, 1}, ACL_INT32, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnAscendQuantV3,
+                       INPUT(x, scale, nullptr, false, "round", ACL_INT32, -1), OUTPUT(y));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}

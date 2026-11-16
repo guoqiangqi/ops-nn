@@ -67,6 +67,8 @@ aclnnStatus aclnnAscendQuantV3(
 
 ## aclnnAscendQuantV3GetWorkspaceSize
 
+NZ storage format for input `x` is currently unsupported, including the FLOAT32 input, INT32 output, `dstType=3`, `roundMode=round` combination described by the original NZ constraints below. The NZ kernel can leave the output unwritten for nonempty shapes, so the first-stage API now returns ACLNN_ERR_PARAM_INVALID (161002) for NZ input without creating an execution task. Convert the input to ND before calling this API. The NZ constraints below do not enable this route in the current version.
+
 - **Parameters**
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>

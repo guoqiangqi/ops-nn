@@ -1275,3 +1275,54 @@ static const auto _inst_ASCEND_QUANT_V2 = []() {
     testing::UnitTest::GetInstance()->listeners().Append(new ASCEND_QUANT_V2NoEz9999Check());
     return 0;
 }();
+
+TEST_F(AscendQuantV2Tiling, nz_input_rejected_before_launch)
+{
+    fe::PlatFormInfos platform_info;
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
+    platform_info.SetPlatformRes("SoCInfo", soc_infos);
+    platform_info.SetPlatformRes("AICoreSpec", aicore_spec);
+    platform_info.SetCoreNumByCoreType("AICore");
+    platform_info.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    map<string, string> socversions = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    platform_info.SetPlatformRes("version", socversions);
+
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("AscendQuantV2");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    AscendQuantV2CompileInfo compile_info{40, 196608, true};
+    for (int64_t k : {4, 15, 16, 17, 32, 33, 64}) {
+        // Use logical and physical NZ shapes, as a graph caller would provide them.
+        gert::StorageShape x_shape = {{2, k, 8}, {2, 1, (k + 15) / 16, 16, 8}};
+        gert::StorageShape scale_shape = {{1}, {1}};
+        gert::StorageShape out_shape = {{2, k, 8}, {2, 1, (k + 15) / 16, 16, 64}};
+        auto param = gert::TilingData::CreateCap(4096);
+        auto workspace = gert::ContinuousVector::Create<size_t>(16);
+        ASSERT_NE(param, nullptr);
+        auto holder = gert::TilingContextFaker()
+                          .NodeIoNum(3, 1)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&x_shape, &scale_shape, &scale_shape})
+                          .OutputShapes({&out_shape})
+                          .CompileInfo(&compile_info)
+                          .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
+                          .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
+                          .NodeAttrs({{"sqrt_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                      {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("round")},
+                                      {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(29)},
+                                      {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
+                          .TilingData(param.get())
+                          .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                          .Build();
+        auto context = holder.GetContext<gert::TilingContext>();
+        auto originalSize = context->GetRawTilingData()->GetDataSize();
+        EXPECT_EQ(impl->tiling(context), ge::GRAPH_FAILED);
+        EXPECT_EQ(context->GetRawTilingData()->GetDataSize(), originalSize);
+    }
+}
