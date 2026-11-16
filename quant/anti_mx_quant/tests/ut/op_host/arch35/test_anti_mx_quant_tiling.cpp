@@ -10,9 +10,11 @@
 
 #include <iostream>
 #include <fstream>
+#include <map>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
+#include "base/err_mgr.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -45,9 +47,37 @@ static string to_string(void* buf, size_t size)
     return result;
 }
 
+static void InitErrMgr()
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    ASSERT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+static void ExpectSingleErrorCode(const std::string& code, const std::string& paramKey = "",
+                                  const std::string& paramValue = "")
+{
+    auto messages = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(messages.size(), 1U);
+    ASSERT_NE(messages[0].error_id, nullptr);
+    EXPECT_EQ(std::string(messages[0].error_id.get()), code);
+    if (!paramKey.empty()) {
+        std::map<std::string, std::string> args;
+        ASSERT_EQ(messages[0].args_key.size(), messages[0].args_value.size());
+        for (size_t i = 0; i < messages[0].args_key.size(); ++i) {
+            ASSERT_NE(messages[0].args_key[i], nullptr);
+            ASSERT_NE(messages[0].args_value[i], nullptr);
+            args.emplace(messages[0].args_key[i].get(), messages[0].args_value[i].get());
+        }
+        ASSERT_EQ(args.count(paramKey), 1U);
+        EXPECT_EQ(args.at(paramKey), paramValue);
+    }
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
 static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::StorageShape shape,
                             gert::StorageShape scaleShape, int64_t axis, int64_t dstType, string expectTilingData,
-                            ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            ge::graphStatus status = ge::GRAPH_SUCCESS, gert::StorageShape* outShape = nullptr)
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -100,7 +130,7 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1})
                       .InputShapes({&shape, &scaleShape})
-                      .OutputShapes({&shape})
+                      .OutputShapes({outShape != nullptr ? outShape : &shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, inDtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -191,8 +221,10 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_inDtype)
     int64_t dstType = 1;
     string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 ";
 
+    InitErrMgr();
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData,
                     ge::GRAPH_FAILED);
+    ExpectSingleErrorCode("EZ0020", "param_name", "x");
 }
 
 // Error case 2: invalid output dtype
@@ -204,8 +236,10 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_outDtype)
     int64_t dstType = 1;
     string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 ";
 
+    InitErrMgr();
     ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, dstType, expectTilingData,
                     ge::GRAPH_FAILED);
+    ExpectSingleErrorCode("EZ0020", "param_name", "y");
 }
 
 // Error case 3: invalid mxscale shape
@@ -218,6 +252,75 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_mxscale_shape)
     int64_t dstType = 1;
     string expectTilingData = "253952 1 64 64 64 1 13440 128 1 128 210 210 1280 ";
 
+    InitErrMgr();
     ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData,
                     ge::GRAPH_FAILED);
+    ExpectSingleErrorCode("EZ0008", "param_name", "mxscale");
+}
+
+// Error case 4: y dtype and dst_type mismatch
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_dst_type_mismatch)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+
+    InitErrMgr();
+    ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, -1, 0, "", ge::GRAPH_FAILED);
+    ExpectSingleErrorCode("EZ0027", "param_names", "y, dst_type");
+}
+
+// Error case 5: x rank exceeds 7
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_x_rank)
+{
+    gert::StorageShape shape = {{1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1}};
+    gert::StorageShape scaleShape = {{1, 1, 1, 1, 1, 1, 1, 2, 2}, {1, 1, 1, 1, 1, 1, 1, 2, 2}};
+
+    InitErrMgr();
+    ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, -1, 1, "", ge::GRAPH_FAILED);
+    ExpectSingleErrorCode("EZ0012", "param_name", "x");
+}
+
+// Error case 6: FP4 last dimension is odd
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_fp4_last_dim_odd)
+{
+    gert::StorageShape shape = {{60, 14, 16, 127}, {60, 14, 16, 127}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+
+    InitErrMgr();
+    ExecuteTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT, shape, scaleShape, -1, 0, "", ge::GRAPH_FAILED);
+    ExpectSingleErrorCode("EZ0009", "param_name", "x");
+}
+
+// Error case 7: axis is not the tail axis
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_axis_not_tail)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+
+    InitErrMgr();
+    ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, 0, 1, "", ge::GRAPH_FAILED);
+    ExpectSingleErrorCode("EZ0026", "param_name", "axis");
+}
+
+// Error case 8: y shape differs from x shape
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_y_shape_mismatch)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape outShape = {{60, 14, 16, 64}, {60, 14, 16, 64}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+
+    InitErrMgr();
+    ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, -1, 1, "", ge::GRAPH_FAILED, &outShape);
+    ExpectSingleErrorCode("EZ0010", "param_names", "x, y");
+}
+
+// Error case 9: mxscale rank is out of range
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_mxscale_rank)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{2}, {2}};
+
+    InitErrMgr();
+    ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, -1, 1, "", ge::GRAPH_FAILED);
+    ExpectSingleErrorCode("EZ0012", "param_name", "mxscale");
 }
