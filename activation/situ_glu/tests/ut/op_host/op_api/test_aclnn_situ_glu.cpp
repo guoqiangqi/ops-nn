@@ -164,6 +164,20 @@ TEST_F(l2_situ_glu_test, Ascend910B_f32_abnormal_null_out)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
+// 异常用例：workspaceSize 为空指针
+TEST_F(l2_situ_glu_test, Ascend910B_f32_abnormal_null_workspace_size)
+{
+    auto tensor_x = TensorDesc({2, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out_tensor_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t dim = 1;
+    double beta = 1.0;
+    double linearBeta = 0.0;
+    bool activateLeft = true;
+    auto ut = OP_API_UT(aclnnSituGlu, INPUT(tensor_x, dim, beta, linearBeta, activateLeft), OUTPUT(out_tensor_desc));
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(nullptr);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
 // 异常用例：x 数据类型不支持
 TEST_F(l2_situ_glu_test, Ascend910B_abnormal_dtype_int64)
 {

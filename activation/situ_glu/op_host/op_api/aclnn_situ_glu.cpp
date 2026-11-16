@@ -53,10 +53,12 @@ extern "C" {
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
                                                                        op::DataType::DT_BF16};
 
-static bool CheckNotNull(const aclTensor* x, const aclTensor* out, aclOpExecutor** executor)
+static bool CheckNotNull(const aclTensor* x, const aclTensor* out, const uint64_t* workspaceSize,
+                         aclOpExecutor** executor)
 {
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(out, return false);
+    OP_CHECK_NULL(workspaceSize, return false);
     OP_CHECK_NULL(executor, return false);
     return true;
 }
@@ -157,10 +159,10 @@ static bool CheckAttrDomain(double beta, double linearBeta)
 }
 
 static aclnnStatus CheckParams(const aclTensor* x, int64_t dim, double beta, double linearBeta, bool activateLeft,
-                               const aclTensor* out, aclOpExecutor** executor)
+                               const aclTensor* out, const uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(x, out, executor), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(x, out, workspaceSize, executor), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(x, out), ACLNN_ERR_PARAM_INVALID);
@@ -179,7 +181,7 @@ static aclnnStatus ExecSituGluGetWorkspaceSize(const aclTensor* x, int64_t dim, 
                                                aclOpExecutor** executor)
 {
     // 固定写法，参数检查
-    auto ret = CheckParams(x, dim, beta, linearBeta, activateLeft, out, executor);
+    auto ret = CheckParams(x, dim, beta, linearBeta, activateLeft, out, workspaceSize, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，创建OpExecutor

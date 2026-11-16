@@ -235,7 +235,7 @@ aclnnStatus aclnnSituGlu(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、out存在空指针。</td>
+      <td>x、out、workspaceSize、executor存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
