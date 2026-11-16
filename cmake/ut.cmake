@@ -135,10 +135,11 @@ function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
     # 用例按算子拆分存放于各算子 tests/ut/framework 目录下，统一汇入 op_host UT 可执行文件。
     set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
     add_opbase_ut_common()
+    add_onnx_proto_target()
     # add framework (onnx plugin) ut test cases obj
     # 零源兜底由 add_modules_ut_sources 的 framework 分支 if(OPFRAMEWORK_FILTERED_SRC) 守卫保证（对齐 tiling/infershape）
     add_library(${OP_FRAMEWORK_MODULE_NAME}_cases_obj OBJECT)
-    add_dependencies(${OP_FRAMEWORK_MODULE_NAME}_cases_obj json)
+    add_dependencies(${OP_FRAMEWORK_MODULE_NAME}_cases_obj json ${ONNX_PLUGIN_NAME}_proto)
     target_include_directories(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
         ${UT_COMMON_INC}
         ${ONNX_PLUGIN_INCLUDE}
@@ -158,6 +159,7 @@ function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
         metadef
         graph
         gtest
+        ascend_protobuf
     )
 
     target_compile_options(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
