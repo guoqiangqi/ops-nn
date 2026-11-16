@@ -278,6 +278,11 @@ __aicore__ inline void EmbeddingHashTableImport<T>::Process()
 
         embeddingDim_ = embeddingDimsGm_.GetValue(idx);
         bucketSize_ = bucketSizesGm_.GetValue(idx);
+        if (embeddingDim_ <= 0 || bucketSize_ <= 0) {
+            // 非法表参数：跳过该表，防 bucketSize 为 0 取模除零、embeddingDim 为负时
+            // blockSize 非正导致 blockOffset 负偏移越界写
+            continue;
+        }
 
         // 单表中block大小
         blockSize_ = AlignUpByte8(VALUE_OFFSET * INT64_TYPE_BYTES + embeddingDim_ * bitWidth_);
