@@ -322,30 +322,23 @@ private:
     {
         LocalTensor<T> both = gateupQueue_.AllocTensor<T>();
         const int64_t inputRowOffset = row * epr_ * 2;
-        if (kEff == 1) {
-            // legacy whole-row single chunk (chunk_ == epr_); gate/up halves adjacent in GM.
-            // No alignment check needed: EPR%32==0 (tiling guard) makes the byte
-            // count 2*epr_*sizeof(T) = 4*epr_ always a multiple of 32B. The
-            // recipes original carried an unaligned fallback (two half-copies)
-            // because it lacked the EPR%32 guard — dead code under our tiling
-            // validation (onboard-verified always-true, removed 2026-11-16).
-            DataCopy(both, xGm_[inputRowOffset], epr_ * 2);
-        } else {
-            // K-row deinterleaved copy: first halves then second halves packed
-            // contiguously (layout [first K*chunk | second K*chunk]); two strided
-            // descriptors total for the whole batch. EPR%32==0 + host K gate
-            // guarantee per-block 32B alignment (EPR >= 128, T = 2B).
-            LocalTensor<T> first = both;
-            LocalTensor<T> second = both[rowsPerBatch_ * chunk_];
-            DataCopyExtParams halfParams;
-            halfParams.blockCount = static_cast<uint32_t>(kEff);
-            halfParams.blockLen = static_cast<uint32_t>(epr_ * sizeof(T));
-            halfParams.srcStride = static_cast<uint32_t>(epr_ * sizeof(T)); // skip the other half
-            halfParams.dstStride = 0;
-            DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-            DataCopyPad(first, xGm_[inputRowOffset], halfParams, padParams);
-            DataCopyPad(second, xGm_[inputRowOffset + epr_], halfParams, padParams);
-        }
+        // K-row deinterleaved copy: first halves then second halves packed
+        // contiguously (layout [first K*chunk | second K*chunk]); two strided
+        // descriptors total for the whole batch, regardless of kEff (kEff==1
+        // degenerates to one block per descriptor — the single-DataCopy legacy
+        // path was unified away after onboard verification proved the
+        // deinterleaved path correct for all kEff values). EPR%32==0 + host
+        // K gate guarantee per-block 32B alignment (EPR >= 128, T = 2B).
+        LocalTensor<T> first = both;
+        LocalTensor<T> second = both[rowsPerBatch_ * chunk_];
+        DataCopyExtParams halfParams;
+        halfParams.blockCount = static_cast<uint32_t>(kEff);
+        halfParams.blockLen = static_cast<uint32_t>(epr_ * sizeof(T));
+        halfParams.srcStride = static_cast<uint32_t>(epr_ * sizeof(T)); // skip the other half
+        halfParams.dstStride = 0;
+        DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+        DataCopyPad(first, xGm_[inputRowOffset], halfParams, padParams);
+        DataCopyPad(second, xGm_[inputRowOffset + epr_], halfParams, padParams);
         if constexpr (hasWeight) {
             // K contiguous fp32 scalars (batch rows are GM-contiguous by the
             // blocked partition); DataCopyPad keeps any kEff (incl. 1) safe.
@@ -374,20 +367,14 @@ private:
         __ubuf__ T* base = (__ubuf__ T*)both.GetPhyAddr();
         // Layout must match CopyIn: kEff==1 takes the legacy whole-row copy
         // (gate/up halves adjacent in the first chunk); kEff>1 takes the
-        // deinterleaved batch layout [first K*chunk | second K*chunk]. For
-        // K==1 both coincide; for K>1 partial/single-row batches the two
-        // branches differ, hence the kEff switch here.
-        __ubuf__ T* gate = nullptr;
-        __ubuf__ T* up = nullptr;
-        if (kEff == 1) {
-            gate = kActivateLeft ? base : base + chunk_;
-            up = kActivateLeft ? base + chunk_ : base;
-        } else {
-            __ubuf__ T* first = base;
-            __ubuf__ T* second = base + rowsPerBatch_ * chunk_;
-            gate = kActivateLeft ? first : second;
-            up = kActivateLeft ? second : first;
-        }
+        // Deinterleaved batch layout from CopyIn: [first K*chunk | second K*chunk].
+        // kEff==1 with K==1 degenerates to the legacy adjacent layout (second
+        // offset = 1*chunk_); kEff==1 with K>1 (partial batch tail) has a gap
+        // between the halves — harmless, the VF reads via pointers.
+        __ubuf__ T* first = base;
+        __ubuf__ T* second = base + rowsPerBatch_ * chunk_;
+        __ubuf__ T* gate = kActivateLeft ? first : second;
+        __ubuf__ T* up = kActivateLeft ? second : first;
         __ubuf__ T* actAddr = (__ubuf__ T*)act.GetPhyAddr();
         __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)maxExp.GetPhyAddr();
         __ubuf__ uint16_t* recipAddr = (__ubuf__ uint16_t*)recip.GetPhyAddr();
