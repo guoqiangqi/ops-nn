@@ -11,6 +11,7 @@
 #include "aclnn_topk.h"
 #include "level0/topk.h"
 #include "level0/sort.h"
+#include "level0/sort_with_index.h"
 #include "level0/arange.h"
 #include "level0/concat.h"
 #include "level0/tensor_move.h"
@@ -42,11 +43,6 @@
 
 #include <cstdint>
 #include <cmath>
-
-namespace l0op {
-const std::tuple<aclTensor*, aclTensor*> SortWithIndex(const aclTensor*, const aclTensor*,
-    int64_t, bool, bool, aclOpExecutor*);
-}
 
 using namespace op;
 #ifdef __cplusplus

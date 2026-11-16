@@ -89,6 +89,7 @@
 #include "level0/select.h"
 #include "pooling/common/op_api/shape_op.h"
 #include "level0/sort.h"
+#include "level0/sort_with_index.h"
 #include "level0/split_v.h"
 #include "level0/squeeze.h"
 #include "level0/stateless_random_uniform_v2.h"
@@ -154,6 +155,13 @@ const aclTensor* ReViewToOut(const aclTensor* x, const aclTensor* /*y*/, aclOpEx
 const std::tuple<aclTensor*, aclTensor*> Sort(const aclTensor* /*self*/, int64_t /*dim*/, bool /*descending*/,
                                               bool /*stable*/, op::DataType /*indicesType*/,
                                               aclOpExecutor* /*executor*/)
+{
+    return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
+}
+
+const std::tuple<aclTensor*, aclTensor*> SortWithIndex(const aclTensor* /*self*/, const aclTensor* /*index*/,
+                                                   int64_t /*axis*/, bool /*descending*/, bool /*stable*/,
+                                                   aclOpExecutor* /*executor*/)
 {
     return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
 }
