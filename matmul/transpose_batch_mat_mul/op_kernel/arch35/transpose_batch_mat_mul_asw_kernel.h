@@ -22,12 +22,14 @@
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/gemm/utils/layout_utils.h"
 #include "blaze/gemm/utils/common_utils.h"
+#include "transpose_batch_mat_mul_tiling_key_public.h"
 
 namespace TransposeBatchMatMulAdvanced {
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          uint64_t PERM_X1 = 0, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0,
-          uint64_t NON_CONTIGIOUS_TYPE = 0>
+          uint64_t PERM_X1 = 0, uint64_t PERM_Y = TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2,
+          uint64_t NON_CONTIGUOUS_TYPE = TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS, uint64_t FULL_LOAD_MODE = 0,
+          uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR cGM,
                                         GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData,
                                         int64_t batch = 0)
@@ -43,7 +45,7 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using LayoutC = C_LAYOUT;
     using LayoutBias = LayoutC;
 
-    // 定义shape的形状，tuple保存 m n k batch splitBatch
+    // m, n, k, batch, splitBatch; output layout is selected independently.
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
 
     static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
@@ -51,10 +53,15 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     // 定义scheduler类型
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
                                                                          isNDFormat>;
-    // 定义MMAD类型
+    // 原 TBMM 的 A-only MBK 布局继续沿用 PERM_X1 策略。
+    constexpr uint64_t nonContiguousType = NON_CONTIGUOUS_TYPE == TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS &&
+                                                   PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
+                                               static_cast<uint64_t>(
+                                                   Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
+                                               NON_CONTIGUOUS_TYPE;
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
-        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockTBMM,
-        (PERM_X1 == 1 ? static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) : 0)>;
+        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockBasic, nonContiguousType,
+        Blaze::Gemm::MatmulOutputMode::OVERWRITE, PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
@@ -64,10 +71,9 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
+    const auto& cubeTiling = tilingData.matMulTilingData.tCubeTiling;
     Params params = {
-        {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
-         tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll,
-         tilingData.batchSplitFactor}, // problemShape
+        {cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll, tilingData.batchSplitFactor},
         {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
@@ -82,7 +88,7 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
          tilingData.matMulTilingData.nBaseTailSplitCnt, tilingData.matMulTilingData.mTailMain,
          tilingData.matMulTilingData.nTailMain, static_cast<uint8_t>(tilingData.matMulTilingData.mmadParam),
          static_cast<uint32_t>(tilingData.matMulTilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-         tilingData.innerBatch, tilingData.matMulTilingData.aswWindowLen}};
+         tilingData.innerBatch}};
     MatmulKernel mm;
     mm(params);
 }

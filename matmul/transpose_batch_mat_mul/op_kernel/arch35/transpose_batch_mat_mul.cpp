@@ -17,6 +17,7 @@
 #include "transpose_batch_mat_mul_tiling_key_public.h"
 #include "transpose_batch_mat_mul_asw_kernel.h"
 #include "transpose_batch_mat_mul_asw_split_k_kernel.h"
+#include "transpose_batch_mat_mul_iterbatch_kernel.h"
 
 using namespace AscendC;
 
@@ -34,14 +35,15 @@ constexpr bool X2_IS_FRACTAL_NZ = true;
 constexpr bool X2_IS_FRACTAL_NZ = false;
 #endif
 
-template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t API_LEVEL, int8_t TBMODEL>
+template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t API_LEVEL, int8_t TBMODEL, int8_t PERM_Y,
+          int8_t NON_CONTIGUOUS_TYPE>
 __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM,
                                                    GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
     AscendC::InitSocState();
 
-    constexpr bool aTran = false;
-    constexpr bool bTran = (PERM_X2 == 1);
+    constexpr bool aTran = (PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_2_1);
+    constexpr bool bTran = (PERM_X2 == TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_2_1);
     constexpr bool IS_INT_8_OUTPUT = std::is_same_v<DTYPE_Y, signed char>;
 
     // Fixed-point (supportMmadS8S4 / DAV_RESV) configs use the legacy kernel/tiling.
@@ -59,10 +61,17 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
-    if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL && TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC) {
+    if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL && TBMODEL == TRANSPOSE_BATCH_MAT_MUL_ITER_BATCH &&
+                  BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
+                  PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2 && !IS_INT_8_OUTPUT) {
+        TransposeBatchMatMulAdvanced::TBMMIterBatchTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
+                                                                layoutB, layoutC, PERM_X1, NON_CONTIGUOUS_TYPE>(
+            aGM, bGM, biasGM, cGM, nullptr, tilingData);
+    } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
+                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC) {
         TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
-                                                       layoutC, PERM_X1>(aGM, bGM, biasGM, scalesGM, cGM, nullptr,
-                                                                         tilingData);
+                                                       layoutC, PERM_X1, PERM_Y, NON_CONTIGUOUS_TYPE>(
+            aGM, bGM, biasGM, scalesGM, cGM, nullptr, tilingData);
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
                          TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC_SPLIT_K && !IS_INT_8_OUTPUT) {
         TransposeBatchMatMulAdvanced::TBMMSplitKTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
