@@ -17,12 +17,14 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-// 基本块 streamK 模板：原 TPL_STREAM_K/TPL_MN_STREAM_K 合并为 TPL_STREAM_K，
-// 全量 streamK 与 M×N 绑核+尾轮 streamK 由运行期 tilingData.streamkType 区分，无需编译期模板区分；
-// MN_STREAM_K 槽位已从 LIST 移除，DLoad 索引 2→1，DLoad key 由 0x2 变为 0x1
+// 基本块 streamK 模板：TPL_STREAM_K/TPL_MN_STREAM_K 两个槽位分派到同一实现
+// （Conv3dDwBasicBlockMNStreamK），调度差异由运行期 tilingData.streamkType 区分；
+// MN_STREAM_K 为历史保留槽位，仅为 tiling key 二进制兼容而保留编码与模板实例。
 #define TPL_STREAM_K 1
-// DLoad 模板（原 TPL_FMAP_RESIDENT 改名，槽位 3 值沿用——tiling key 二进制兼容，
-// host/kernel 两侧同步）
+#define TPL_MN_STREAM_K 2
+
+// DLoad 模板（原 TPL_FMAP_RESIDENT 改名）。注意宏值不参与 tiling key 编码
+// （编码取 LIST 位置索引），host/kernel 两侧 LIST 顺序必须保持一致。
 #define TPL_DLOAD 3
 #define TPL_WINOGRAD_DISABLE 0
 #define TPL_WINOGRAD_SINGLE_SHAPE_TILE_1 1
@@ -39,8 +41,8 @@
 // 模板参数
 ASCENDC_TPL_ARGS_DECL(Conv3dBackPropFilterV2,
                       ASCENDC_TPL_UINT_DECL(conv3DDWTemplateId, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_STREAM_K,
-                                            TPL_DLOAD), // LIST模式, 穷举；尾部 append 保序，
-                      // 原 MN_STREAM_K(索引1) 槽位已删除，编码取 LIST 索引
+                                            TPL_MN_STREAM_K, TPL_DLOAD), // LIST模式, 穷举；尾部 append 保序，
+                      // MN_STREAM_K(索引1) 为历史保留槽位，host 按调度场景产出，两槽位分派同一 kernel 实现
                       ASCENDC_TPL_BOOL_DECL(isSplitKernelHW, 0, 1), ASCENDC_TPL_BOOL_DECL(groupEnlarge, 0, 1),
                       ASCENDC_TPL_UINT_DECL(winogradTilingFlag, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST,
                                             TPL_WINOGRAD_DISABLE, TPL_WINOGRAD_SINGLE_SHAPE_TILE_1,
