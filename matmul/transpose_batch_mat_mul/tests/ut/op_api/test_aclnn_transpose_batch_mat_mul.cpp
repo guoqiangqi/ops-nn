@@ -953,9 +953,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_bias_not_null)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// DAV_2201 上移除 x1==out 硬校验，fp16 入 + bf16 出为 DTYPE_SUPPORT_LIST_WEIGHTNZ 声明组合，
-// 由计算图末端 l0op::Cast 完成转换
-TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_out_dtype_cast_bf16)
+TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_out_dtype_mismatch)
 {
     int64_t M = 32;
     int64_t K = 512;
@@ -983,7 +981,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_out_dtype_cast
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_unsupported_arch)
@@ -1365,10 +1363,8 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_scale)
                               cubeMathType, batch_split_factor),
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
-    // {fp16, fp16, INT64, INT8} 为 DTYPE_SUPPORT_LIST_WEIGHTNZ 声明组合，不再被 DAV_2201 的
-    // x1==out 硬校验拒绝
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_k_not_match)

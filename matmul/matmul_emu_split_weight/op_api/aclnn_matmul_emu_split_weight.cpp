@@ -276,12 +276,12 @@ aclnnStatus aclnnMatmulEmuSplitWeightGetWorkspaceSize(const aclTensor* x, const 
         // wHigh 转置、wLow 连续时，将 wLow 转置物化为 [N,K]，与 wHigh 的传参约定一致；
         // wHigh 连续、wLow 转置时，wLow 的逻辑视图已经是 [K,N]，直接连续化，不能再次转置。
         if (transposeW) {
+            auto normalizedWLow = l0op::Contiguous(wLow, uniqueExecutor.get());
+            CHECK_RET(normalizedWLow != nullptr, ACLNN_ERR_INNER_NULLPTR);
             int64_t permData[] = {1, 0};
             auto perm = uniqueExecutor->AllocIntArray(permData, 2);
             CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto transposedWLow = l0op::Transpose(wLow, perm, uniqueExecutor.get());
-            CHECK_RET(transposedWLow != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            contiguousWLow = l0op::Contiguous(transposedWLow, uniqueExecutor.get());
+            contiguousWLow = l0op::Transpose(normalizedWLow, perm, uniqueExecutor.get());
         } else {
             contiguousWLow = l0op::Contiguous(wLow, uniqueExecutor.get());
         }
