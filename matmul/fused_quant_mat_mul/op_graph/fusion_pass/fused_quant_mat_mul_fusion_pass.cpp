@@ -262,12 +262,17 @@ Status SetFusedAttrs(const FusionMatch& match, GNode& target, DataType outputTyp
     if (match.isPergroup && match.qbmm.GetAttr("group_size", groupSize) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
+    // GNode::SetAttr takes mutable references in older public SDK headers.
+    bool transposeA = match.transposeA;
+    bool transposeB = match.transposeB;
+    int64_t outputDtype = static_cast<int64_t>(outputType);
+    AscendString fusedOpType("relu");
     if (target.UpdateOutputDesc(0, TensorDesc(match.outputDesc.GetShape(), FORMAT_ND, outputType)) != GRAPH_SUCCESS ||
-        target.SetAttr("transpose_x1", match.transposeA) != GRAPH_SUCCESS ||
-        target.SetAttr("transpose_x2", match.transposeB) != GRAPH_SUCCESS ||
-        target.SetAttr("dtype", static_cast<int64_t>(outputType)) != GRAPH_SUCCESS ||
+        target.SetAttr("transpose_x1", transposeA) != GRAPH_SUCCESS ||
+        target.SetAttr("transpose_x2", transposeB) != GRAPH_SUCCESS ||
+        target.SetAttr("dtype", outputDtype) != GRAPH_SUCCESS ||
         target.SetAttr("group_size", groupSize) != GRAPH_SUCCESS ||
-        target.SetAttr("fused_op_type", AscendString("relu")) != GRAPH_SUCCESS) {
+        target.SetAttr("fused_op_type", fusedOpType) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;

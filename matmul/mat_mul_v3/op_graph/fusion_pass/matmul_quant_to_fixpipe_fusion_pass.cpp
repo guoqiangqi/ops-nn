@@ -910,7 +910,7 @@ std::vector<ge::fusion::PatternUniqPtr> MatmulQuantToFixpipeFusionPass::Patterns
                         if (add) {
                             name += "_add";
                         }
-                        ge::es::EsGraphBuilder builder(name);
+                        ge::es::EsGraphBuilder builder(name.c_str());
                         auto* graph = builder.GetCGraphBuilder()->GetGraph();
                         auto a = builder.CreateInput(0);
                         auto b = builder.CreateInput(1);
@@ -1102,8 +1102,10 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
     std::vector<GNode> constNodes;
     if (match->hasAdd) {
         GNode bias;
+        TensorDesc biasDesc;
         if (CreateBiasFp16Const(graph, *match, bias) != GRAPH_SUCCESS ||
-            ConnectInput(graph, bias, 0, target, biasPort, bias.GetOutputDesc(0)) != GRAPH_SUCCESS) {
+            bias.GetOutputDesc(0, biasDesc) != GRAPH_SUCCESS ||
+            ConnectInput(graph, bias, 0, target, biasPort, biasDesc) != GRAPH_SUCCESS) {
             return nullptr;
         }
         constNodes.push_back(bias);

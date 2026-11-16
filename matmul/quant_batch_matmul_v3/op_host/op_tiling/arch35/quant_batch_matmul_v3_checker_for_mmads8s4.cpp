@@ -284,8 +284,10 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
         return false);
     // PG dtypes: A=INT8, B=INT8/INT4, scale=UINT64; output dtype via the overridable gate
     // (qbmmv3 FP16; qbmmv4/fqmm also INT8 for the requant form).
-    OP_TILING_CHECK(!CheckX2PerGroupOutputDtype(), OP_LOGE_FOR_INVALID_DTYPE(inputParams_.opName, "output", ""),
-                    return false);
+    if (!CheckX2PerGroupOutputDtype()) {
+        return false;
+    }
+
     OP_TILING_CHECK(
         inputParams_.scaleDtype != ge::DT_UINT64,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "scale",

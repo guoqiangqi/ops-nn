@@ -76,7 +76,7 @@ std::string Join(const std::vector<T>& sequence, std::string const& separator)
     return result.str();
 }
 
-void ToJson(nlohmann::json& j, const std::vector<TensorSpec>& result)
+static void ToJson(nlohmann::json& j, const std::vector<TensorSpec>& result)
 {
     for (auto& op : result) {
         j[op.classify] = {
