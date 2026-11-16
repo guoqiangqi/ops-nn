@@ -43,6 +43,11 @@
 #include <cstdint>
 #include <cmath>
 
+namespace l0op {
+const std::tuple<aclTensor*, aclTensor*> SortWithIndex(const aclTensor*, const aclTensor*,
+    int64_t, bool, bool, aclOpExecutor*);
+}
+
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -821,10 +826,10 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                 OP_LOGD("radix topk int64 indices passthrough, positiveDim not equal lastDim.");
                 indicesTopkOut = indicesCast;
             } else {
-                auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
-                valuesTopkOut = std::get<0>(sortOut);
-                aclTensor* indicesSort = std::get<1>(sortOut);
-                indicesTopkOut = l0op::GatherElementsV2(indicesCast, indicesSort, lastDim, uniqueExecutor.get());
+                auto fused = l0op::SortWithIndex(valuesTopkOut, indicesCast, -1, largest, true,
+                                                uniqueExecutor.get());
+                valuesTopkOut = std::get<0>(fused);
+                indicesTopkOut = std::get<1>(fused);
             }
             topkOut = std::tie(valuesTopkOut, indicesTopkOut);
         } else {
@@ -879,11 +884,10 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                     // IsRadixTopKSupported 已拦截sorted为true的情况
                     indicesTopkOut = indicesCast;
                 } else {
-                    auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
-                    valuesTopkOut = std::get<0>(sortOut);
-                    aclTensor* indicesSort = std::get<1>(sortOut);
-                    indicesTopkOut = l0op::GatherElementsV2(indicesCast, indicesSort, positiveDim,
-                                                            uniqueExecutor.get());
+                    auto fused = l0op::SortWithIndex(valuesTopkOut, indicesCast, -1, largest, true,
+                                                    uniqueExecutor.get());
+                    valuesTopkOut = std::get<0>(fused);
+                    indicesTopkOut = std::get<1>(fused);
                 }
                 topkOut = std::tie(valuesTopkOut, indicesTopkOut);
             } else {
