@@ -24,8 +24,8 @@ void CheckPermList(const c10::optional<std::vector<int64_t>>& perm, const char* 
     }
     TORCH_CHECK(perm->size() == GROUP_DIM, name, " must contain 3 elements, but got ", perm->size());
     for (const auto value : perm.value()) {
-        TORCH_CHECK(value >= 0 && value < static_cast<int64_t>(GROUP_DIM),
-                    name, " elements must be in [0, 2], but got ", value);
+        TORCH_CHECK(value >= 0 && value < static_cast<int64_t>(GROUP_DIM), name,
+                    " elements must be in [0, 2], but got ", value);
     }
 }
 
@@ -41,7 +41,7 @@ int64_t CheckAndGetGroupSize(at::IntArrayRef groupSizeList)
     int64_t groupN = static_cast<int64_t>(groupSizeList[1]);
     int64_t groupK = static_cast<int64_t>(groupSizeList[2]);
     bool invalidGroupParam = ((groupM <= GROUP_MAX && groupM >= 0) && (groupN <= GROUP_MAX && groupN >= 0) &&
-                                (groupK <= GROUP_MAX && groupK >= 0));
+                              (groupK <= GROUP_MAX && groupK >= 0));
     TORCH_CHECK(invalidGroupParam, "group param value must conform to range [0, 65535]");
     groups = static_cast<int64_t>((static_cast<uint64_t>(groupM) << OFFSET_32_BITS) +
                                   (static_cast<uint64_t>(groupN) << OFFSET_16_BITS) + static_cast<uint64_t>(groupK));
@@ -69,15 +69,13 @@ at::Tensor transpose_quant_batch_mat_mul(
     // (hifloat8 with uint64 scale), HIFP4 (hifloat4 with hifloat4_scale), and
     // A2/A3 INT8 W8A8. The aclnn op_api layer handles dtype dispatch.
     const aclDataType x1Acl = x1Dtype.has_value() ? GetAclDataType(x1Dtype.value()) :
-                                                      ConvertToAclDataType(x1.scalarType());
+                                                    ConvertToAclDataType(x1.scalarType());
     const aclDataType x2Acl = x2Dtype.has_value() ? GetAclDataType(x2Dtype.value()) :
-                                                      ConvertToAclDataType(x2.scalarType());
-    const bool x1Supported = (x1Acl == ACL_FLOAT4_E2M1) || (x1Acl == ACL_FLOAT8_E4M3FN) ||
-                              (x1Acl == ACL_FLOAT8_E5M2) || (x1Acl == ACL_HIFLOAT8) || (x1Acl == ACL_INT8) ||
-                              (x1Acl == ACL_HIFLOAT4_NUM);
-    const bool x2Supported = (x2Acl == ACL_FLOAT4_E2M1) || (x2Acl == ACL_FLOAT8_E4M3FN) ||
-                              (x2Acl == ACL_FLOAT8_E5M2) || (x2Acl == ACL_HIFLOAT8) || (x2Acl == ACL_INT8) ||
-                              (x2Acl == ACL_HIFLOAT4_NUM);
+                                                    ConvertToAclDataType(x2.scalarType());
+    const bool x1Supported = (x1Acl == ACL_FLOAT4_E2M1) || (x1Acl == ACL_FLOAT8_E4M3FN) || (x1Acl == ACL_FLOAT8_E5M2) ||
+                             (x1Acl == ACL_HIFLOAT8) || (x1Acl == ACL_INT8) || (x1Acl == ACL_HIFLOAT4_NUM);
+    const bool x2Supported = (x2Acl == ACL_FLOAT4_E2M1) || (x2Acl == ACL_FLOAT8_E4M3FN) || (x2Acl == ACL_FLOAT8_E5M2) ||
+                             (x2Acl == ACL_HIFLOAT8) || (x2Acl == ACL_INT8) || (x2Acl == ACL_HIFLOAT4_NUM);
     TORCH_CHECK(x1Supported,
                 "x1 must be float4_e2m1, float8_e4m3fn, float8_e5m2, hifloat8, hifloat4, or int8 in the torch "
                 "interface, got aclDataType ",
@@ -87,13 +85,13 @@ at::Tensor transpose_quant_batch_mat_mul(
                 "interface, got aclDataType ",
                 x2Acl);
     const aclDataType x1ScaleAcl = x1ScaleDtype.has_value() ?
-                                         GetAclDataType(x1ScaleDtype.value()) :
-                                         (x1ScaleReal.defined() ? ConvertToAclDataType(x1ScaleReal.scalarType()) :
-                                                                    ACL_DT_UNDEFINED);
+                                       GetAclDataType(x1ScaleDtype.value()) :
+                                       (x1ScaleReal.defined() ? ConvertToAclDataType(x1ScaleReal.scalarType()) :
+                                                                ACL_DT_UNDEFINED);
     const aclDataType x2ScaleAcl = x2ScaleDtype.has_value() ?
-                                         GetAclDataType(x2ScaleDtype.value()) :
-                                         (x2ScaleReal.defined() ? ConvertToAclDataType(x2ScaleReal.scalarType()) :
-                                                                    ACL_DT_UNDEFINED);
+                                       GetAclDataType(x2ScaleDtype.value()) :
+                                       (x2ScaleReal.defined() ? ConvertToAclDataType(x2ScaleReal.scalarType()) :
+                                                                ACL_DT_UNDEFINED);
     // Scale dtype validation: e8m0 for MX, float for FP8, uint64 for HIFP8,
     // hifloat4_scale for HIFP4.
     const bool isHifp4 = (x1Acl == ACL_HIFLOAT4_NUM) || (x2Acl == ACL_HIFLOAT4_NUM);
@@ -102,8 +100,7 @@ at::Tensor transpose_quant_batch_mat_mul(
     if (isHifp4) {
         TORCH_CHECK(x1Acl == ACL_HIFLOAT4_NUM && x2Acl == ACL_HIFLOAT4_NUM,
                     "x1 and x2 must both be hifloat4 for HIFP4 input");
-        TORCH_CHECK(x1ScaleReal.defined() && x2ScaleReal.defined(),
-                    "x1_scale/x2_scale are required for HIFP4 input");
+        TORCH_CHECK(x1ScaleReal.defined() && x2ScaleReal.defined(), "x1_scale/x2_scale are required for HIFP4 input");
         TORCH_CHECK(x1ScaleReal.element_size() == 4 && x2ScaleReal.element_size() == 4,
                     "x1_scale/x2_scale must use 4-byte storage (e.g. float32) for HIFP4 input, got ",
                     x1ScaleReal.element_size(), " and ", x2ScaleReal.element_size(), " bytes");
@@ -145,7 +142,7 @@ at::Tensor transpose_quant_batch_mat_mul(
     const auto permX2Real = permX2.has_value() ? at::IntArrayRef(permX2.value()) : at::IntArrayRef(defaultPermX2);
     const auto permYReal = permY.has_value() ? at::IntArrayRef(permY.value()) : at::IntArrayRef(defaultPermY);
     int64_t groupSizeValue = CheckAndGetGroupSize(groupSizes.has_value() ? at::IntArrayRef(groupSizes.value()) :
-                                                                                  at::IntArrayRef(defaultGroupSizes));
+                                                                           at::IntArrayRef(defaultGroupSizes));
     int32_t batchSplitFactorValue = static_cast<int32_t>(batchSplitFactor.value_or(1));
 
     // Is4BitDtype() covers ACL_HIFLOAT4_NUM (see aclnn_common.h), so HIFP4

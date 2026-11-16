@@ -93,9 +93,8 @@ bool TransposeQuantBatchMatMulAswTiling::IsCapable()
     uint64_t aivToAicRatio = (compileInfo_.npuArch == Ops::Base::DAV_3510) ? NUM_TWO : NUM_ONE;
     if (!IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX)) &&
         compileInfo_.aivNum != compileInfo_.aicNum * aivToAicRatio) {
-        OP_LOGE(args_.opName,
-                "only supported for aivNum == aicNum * %lu, aivNum:%llu, aicNum:%llu",
-                aivToAicRatio, compileInfo_.aivNum, compileInfo_.aicNum);
+        OP_LOGE(args_.opName, "only supported for aivNum == aicNum * %lu, aivNum:%llu, aicNum:%llu", aivToAicRatio,
+                compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
     return true;
@@ -530,20 +529,20 @@ void TransposeQuantBatchMatMulAswTiling::CalScaleFactors(uint64_t baseASize, uin
 
     // Constraint from L1 size.
     uint64_t leftL1Size = compileInfo_.l1Size -
-                         (runInfo_.depthA1 * baseASize + runInfo_.depthB1 * baseBSize + baseBiasSize);
+                          (runInfo_.depthA1 * baseASize + runInfo_.depthB1 * baseBSize + baseBiasSize);
     uint32_t scaleInit = static_cast<uint32_t>(leftL1Size /
                                                (runInfo_.depthA1 * baseScaleASize + runInfo_.depthB1 * baseScaleBSize));
     if (scaleFactorA_ <= scaleInit && scaleFactorB_ > scaleInit) {
         leftL1Size -= (static_cast<uint64_t>(scaleFactorA_) * runInfo_.depthA1 * baseScaleASize);
-        scaleFactorB_ =
-            std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthB1 * baseScaleBSize)), scaleFactorB_);
+        scaleFactorB_ = std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthB1 * baseScaleBSize)),
+                                 scaleFactorB_);
     } else if (scaleFactorB_ <= scaleInit && scaleFactorA_ > scaleInit) {
         leftL1Size -= (static_cast<uint64_t>(scaleFactorB_) * runInfo_.depthB1 * baseScaleBSize);
-        scaleFactorA_ =
-            std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthA1 * baseScaleASize)), scaleFactorA_);
+        scaleFactorA_ = std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthA1 * baseScaleASize)),
+                                 scaleFactorA_);
     } else if (scaleFactorA_ > scaleInit && scaleFactorB_ > scaleInit) {
         leftL1Size -= (static_cast<uint64_t>(scaleInit) * runInfo_.depthB1 * baseScaleBSize +
-                      static_cast<uint64_t>(scaleInit) * runInfo_.depthA1 * baseScaleASize);
+                       static_cast<uint64_t>(scaleInit) * runInfo_.depthA1 * baseScaleASize);
         uint32_t scaleASec = std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthA1 * baseScaleASize)),
                                       scaleFactorA_ - scaleInit);
         uint32_t scaleBSec = std::min(static_cast<uint32_t>(leftL1Size / (runInfo_.depthB1 * baseScaleBSize)),

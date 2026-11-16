@@ -189,12 +189,11 @@ static void CalcBaseMN(uint64_t& baseM, uint64_t& baseN, const matmul_v3::Matmul
     baseM = getBestBaseM(args.isATrans, args.mValue, args.nValue, args.kValue);
     // step 2: calc baseN
     auto getBestBaseN = [dtypeSize, baseM, divisor](bool transX2, uint64_t n, uint64_t k) -> uint64_t {
-        const uint64_t minBaseN =
-            std::max(std::min(L0_MN_MAX_BYTES / dtypeSize / baseM, BASE_N_MAX / dtypeSize), BASIC_BLOCK_SIZE_32);
+        const uint64_t minBaseN = std::max(std::min(L0_MN_MAX_BYTES / dtypeSize / baseM, BASE_N_MAX / dtypeSize),
+                                           BASIC_BLOCK_SIZE_32);
         const uint64_t dtypeBaseNMax = L0_BASE_BLOCK_MAX_BYTES / dtypeSize;
-        const uint64_t maxBaseN = (transX2 && k >= BASIC_BLOCK_SIZE_32) ?
-                                      std::min(BASE_BLOCK_MAX_SIZE, dtypeBaseNMax) :
-                                      dtypeBaseNMax / divisor;
+        const uint64_t maxBaseN = (transX2 && k >= BASIC_BLOCK_SIZE_32) ? std::min(BASE_BLOCK_MAX_SIZE, dtypeBaseNMax) :
+                                                                          dtypeBaseNMax / divisor;
         uint64_t bestBaseN = std::max(std::min(NextPower2(n), maxBaseN), BLOCK_CUBE);
         for (uint64_t candidate = bestBaseN; candidate >= minBaseN; candidate >>= uint64_t(1)) {
             if (n % candidate == uint64_t(0)) {
@@ -340,21 +339,21 @@ void TransposeBatchMatMulBaseTiling::DoCommonTiling()
     uint64_t baseM = runInfo_.baseM;
     uint64_t baseN = runInfo_.baseN;
     uint64_t baseK = runInfo_.baseK;
-    OP_TILING_CHECK((baseM == 0UL) || (baseN == 0UL) || (baseK == 0UL),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid base block, baseM:%lu, baseN:%lu, baseK:%lu", baseM,
-                                          baseN, baseK),
-                    return);
+    OP_TILING_CHECK(
+        (baseM == 0UL) || (baseN == 0UL) || (baseK == 0UL),
+        CUBE_INNER_ERR_REPORT(args_.opName, "invalid base block, baseM:%lu, baseN:%lu, baseK:%lu", baseM, baseN, baseK),
+        return);
     constexpr uint64_t L1_RESERVED_BYTES = 256;
     constexpr uint64_t MAX_BASE_N_WITH_BIAS = 256;
-    bool hasQuant = context_->GetOptionalInputShape(3) != nullptr; // scale is the 3rd input
+    bool hasQuant = context_->GetOptionalInputShape(3) != nullptr;  // scale is the 3rd input
     uint64_t totalL1Size = compileInfo_.l1Size + L1_RESERVED_BYTES; // 256B is reserved for rpc, not used here
     if (hasQuant) {
         totalL1Size -= cBatchDimAll_ * args_.nValue * sizeof(uint64_t);
         OP_LOGI(args_.opName, "Quant function is activated.");
     }
     if (args_.hasBias) {
-        totalL1Size -= L1_RESERVED_BYTES * 4;               // 1024: 256 * 4, biasTable space
-        baseN = std::min(MAX_BASE_N_WITH_BIAS, baseN);      // baseN must not exceed 256 when bias exists
+        totalL1Size -= L1_RESERVED_BYTES * 4;          // 1024: 256 * 4, biasTable space
+        baseN = std::min(MAX_BASE_N_WITH_BIAS, baseN); // baseN must not exceed 256 when bias exists
     }
     // With double buffering, L1 can store 65536 fp32 elements.
     uint64_t depthA1 = (totalL1Size / NUM_TWO / aDtypeSize_ / (baseM * baseK) / uint64_t(4)) * uint64_t(4);
@@ -462,13 +461,13 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::CheckArgs()
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "scale", "0",
                                                                  "The shape dim of scale must be greater than 0"),
                         return ge::GRAPH_FAILED);
-        OP_TILING_CHECK(scaleShape.GetDim(0) >= SUPPORTED_INNER_AXIS,
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                            args_.opName, "scale", std::to_string(scaleShape.GetDim(0)).c_str(),
-                            Ops::NN::FormatString("The first dimension of %s must be less than %ld", "scale",
-                                                  SUPPORTED_INNER_AXIS)
-                                .c_str()),
-                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            scaleShape.GetDim(0) >= SUPPORTED_INNER_AXIS,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                args_.opName, "scale", std::to_string(scaleShape.GetDim(0)).c_str(),
+                Ops::NN::FormatString("The first dimension of %s must be less than %ld", "scale", SUPPORTED_INNER_AXIS)
+                    .c_str()),
+            return ge::GRAPH_FAILED);
     }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_,
@@ -509,15 +508,14 @@ static inline void GetDtype(const gert::TilingContext& context, optiling::matmul
 static ge::graphStatus OpSpecificCheck(const optiling::matmul_v3::MatmulV3Args& args)
 {
     // format check
-    OP_TILING_CHECK(
-        (args.aFormat == ge::FORMAT_FRACTAL_NZ) || (args.outFormat == ge::FORMAT_FRACTAL_NZ),
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            args.opName, "x1, y",
-            Ops::NN::FormatString("%s, %s", ge::TypeUtils::FormatToSerialString(args.aFormat).c_str(),
-                                  ge::TypeUtils::FormatToSerialString(args.outFormat).c_str())
-                .c_str(),
-            Ops::NN::FormatString("The formats of %s must be %s", "x1, y", "ND").c_str()),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((args.aFormat == ge::FORMAT_FRACTAL_NZ) || (args.outFormat == ge::FORMAT_FRACTAL_NZ),
+                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+                        args.opName, "x1, y",
+                        Ops::NN::FormatString("%s, %s", ge::TypeUtils::FormatToSerialString(args.aFormat).c_str(),
+                                              ge::TypeUtils::FormatToSerialString(args.outFormat).c_str())
+                            .c_str(),
+                        Ops::NN::FormatString("The formats of %s must be %s", "x1, y", "ND").c_str()),
+                    return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK((args.bFormat == ge::FORMAT_FRACTAL_NZ) && args.hasBias,
                     OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(args.opName, "x2", "FRACTAL_NZ",
@@ -568,14 +566,14 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShapeMKN(const gert::Shape& a
     args_.isATrans = aPerm[M_IDX] > aPerm[KA_IDX];
     args_.isBTrans = bPerm[KB_IDX] > bPerm[N_IDX];
 
-    OP_TILING_CHECK(kA != kB,
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                        args_.opName, "x1, x2",
-                        Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(),
-                                              Ops::Base::ToString(bShape).c_str())
-                            .c_str(),
-                        "The k-axis of x1 and x2 must be equal"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        kA != kB,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args_.opName, "x1, x2",
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
+            "The k-axis of x1 and x2 must be equal"),
+        return ge::GRAPH_FAILED);
 
     auto isValidDimValue = [](int64_t dim) -> bool { return (dim > 0) && (dim <= INT32_MAX); };
     if (!isValidDimValue(m) || !isValidDimValue(kA) || !isValidDimValue(n)) {
@@ -600,22 +598,22 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShapeBatch(const gert::Shape&
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList_->GetData());
     const int64_t batchA = aShape[aPerm[BATCH_IDX]];
     const int64_t batchB = bShape[bPerm[BATCH_IDX]];
-    OP_TILING_CHECK((batchA <= 0) || (batchB <= 0),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                        args_.opName, "x1, x2",
-                        Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(),
-                                              Ops::Base::ToString(bShape).c_str())
-                            .c_str(),
-                        "The batch-axis of x1 and x2 must be positive"),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(batchA != batchB,
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                        args_.opName, "x1, x2",
-                        Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(),
-                                              Ops::Base::ToString(bShape).c_str())
-                            .c_str(),
-                        "The batch-axis of x1 and x2 must be equal"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (batchA <= 0) || (batchB <= 0),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args_.opName, "x1, x2",
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
+            "The batch-axis of x1 and x2 must be positive"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        batchA != batchB,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args_.opName, "x1, x2",
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
+            "The batch-axis of x1 and x2 must be equal"),
+        return ge::GRAPH_FAILED);
     batchInfo_.batchA3 = batchA;
     batchInfo_.batchB3 = batchA;
     batchInfo_.batchC3 = batchA;
@@ -655,12 +653,12 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
     const size_t aDimNum = aShape.GetDimNum();
     const size_t bDimNum = bShape.GetDimNum();
     const size_t cDimNum = cShape.GetDimNum();
-    OP_TILING_CHECK((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM) || (cDimNum != ALLOW_DIM),
-                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                        args_.opName, "x1, x2, y",
-                        Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
-                        Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, y", ALLOW_DIM).c_str()),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM) || (cDimNum != ALLOW_DIM),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            args_.opName, "x1, x2, y", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
+            Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, y", ALLOW_DIM).c_str()),
+        return ge::GRAPH_FAILED);
 
     auto attrs = context_->GetAttrs();
     size_t idx = 0;
@@ -668,11 +666,11 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
     bPermList_ = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, aPermList_);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, bPermList_);
-    OP_TILING_CHECK(!IsValidPermList(aPermList_) || !IsValidPermList(bPermList_),
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        args_.opName, "permX1, permX2", "invalid perm list",
-                        "Each perm must have 3 elements and each element must be in [0, 2]"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !IsValidPermList(aPermList_) || !IsValidPermList(bPermList_),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(args_.opName, "permX1, permX2", "invalid perm list",
+                                               "Each perm must have 3 elements and each element must be in [0, 2]"),
+        return ge::GRAPH_FAILED);
 
     if (GetShapeMKN(aShape, bShape) != ge::GRAPH_SUCCESS) {
         OP_LOGE_WITHOUT_REPORT(args_.opName, "get m/k/n failed");

@@ -169,12 +169,12 @@ static ge::graphStatus CheckPermForTransposeBatchMatMul(const char* nameOp,
           return ge::GRAPH_FAILED);
 
     const bool checkPermY = (permYData[0] == 1 && permYData[1] == 0 && permYData[2] == 2);
-    CHECK(!checkPermY,
-          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-              nameOp, "permY",
-              Ops::NN::FormatString("[%ld, %ld, %ld]", permYData[0], permYData[1], permYData[2]).c_str(),
-              Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str()),
-          return ge::GRAPH_FAILED);
+    CHECK(
+        !checkPermY,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            nameOp, "permY", Ops::NN::FormatString("[%ld, %ld, %ld]", permYData[0], permYData[1], permYData[2]).c_str(),
+            Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str()),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -214,10 +214,10 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
 
     Shape shapeX1Transposed;
     Shape shapeX2Transposed;
-    CHECK(!TransposeShape(*shapeX1, *permX1, shapeX1Transposed),
-          OP_LOGE(nameOp, "failed to transpose shape of x1"), return ge::GRAPH_FAILED);
-    CHECK(!TransposeShape(*shapeX2, *permX2, shapeX2Transposed),
-          OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
+    CHECK(!TransposeShape(*shapeX1, *permX1, shapeX1Transposed), OP_LOGE(nameOp, "failed to transpose shape of x1"),
+          return ge::GRAPH_FAILED);
+    CHECK(!TransposeShape(*shapeX2, *permX2, shapeX2Transposed), OP_LOGE(nameOp, "failed to transpose shape of x2"),
+          return ge::GRAPH_FAILED);
 
     const int64_t kDimX1 = shapeX1Transposed.GetDim(2);
     const int64_t kDimX2 = shapeX2Transposed.GetDim(1);
@@ -242,8 +242,7 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
           return ge::GRAPH_FAILED);
 
     CHECK(*batchSplitFactor <= 0 ||
-              (batchDimX1 != UNKNOWN_DIM &&
-               (*batchSplitFactor > batchDimX1 || batchDimX1 % *batchSplitFactor != 0)),
+              (batchDimX1 != UNKNOWN_DIM && (*batchSplitFactor > batchDimX1 || batchDimX1 % *batchSplitFactor != 0)),
           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
               nameOp, "batch_split_factor", std::to_string(*batchSplitFactor).c_str(),
               Ops::NN::FormatString("The value of %s must be positive and must divide the batch-axis (%ld)",

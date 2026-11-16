@@ -173,9 +173,9 @@ namespace {
 static bool CheckPermLimit(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY)
 {
     auto x1SupportTranspose = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2) ||
-                                ((*permX1)[0] == 0 && (*permX1)[1] == 1 && (*permX1)[2] == 2);
+                              ((*permX1)[0] == 0 && (*permX1)[1] == 1 && (*permX1)[2] == 2);
     auto x2SupportTranspose = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2) ||
-                                ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
+                              ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
     auto ySupportTranspose = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);
     if (!x1SupportTranspose) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 should be [0, 1, 2] or [1, 0, 2].");
@@ -193,9 +193,8 @@ static bool CheckPermLimit(const aclIntArray* permX1, const aclIntArray* permX2,
 }
 } // namespace
 
-static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
-                            const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
-                            int32_t batchSplitFactor)
+static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale, const aclIntArray* permX1,
+                            const aclIntArray* permX2, const aclIntArray* permY, int32_t batchSplitFactor)
 {
     if (!CheckPermLimit(permX1, permX2, permY)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm is invalid.");

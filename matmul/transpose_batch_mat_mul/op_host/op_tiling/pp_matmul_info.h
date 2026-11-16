@@ -37,6 +37,7 @@ struct MatMulInfo {
     ge::Format formatC = ge::FORMAT_ND;
     uint64_t transA{0};
     uint64_t transB{0};
+    bool biasFlag{0}; // false: 0, true: 1, used by matmul_compress
     bool isInt8{0};
     bool isQuantBatchMatmulV3{0};
     bool isPertokenArch20{0};

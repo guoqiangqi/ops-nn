@@ -24,8 +24,8 @@ OP_TYPE_REGISTER(TransposeBatchMatMul);
 
 const aclTensor* TransposeBatchMatMul(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
                                       const aclTensor* scale, const aclIntArray* permX1, const aclIntArray* permX2,
-                                      const aclIntArray* permY, const bool enableHf32,
-                                      const int32_t batchSplitFactor, aclOpExecutor* executor)
+                                      const aclIntArray* permY, const bool enableHf32, const int32_t batchSplitFactor,
+                                      aclOpExecutor* executor)
 {
     L0_DFX(TransposeBatchMatMul, x1, x2, bias, scale, permX1, permX2, permY, enableHf32, batchSplitFactor);
     auto outType = x1->GetDataType();
@@ -39,8 +39,7 @@ const aclTensor* TransposeBatchMatMul(const aclTensor* x1, const aclTensor* x2, 
     OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return nullptr, "TransposeBatchMatMul InferShape failed.");
     uint32_t execMode = enableHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
     ret = ADD_TO_LAUNCHER_LIST_AICORE(TransposeBatchMatMul, OP_INPUT(x1, x2, bias, scale), OP_OUTPUT(out),
-                                      OP_ATTR(permX1, permX2, permY, enableHf32, batchSplitFactor),
-                                      OP_MODE(execMode));
+                                      OP_ATTR(permX1, permX2, permY, enableHf32, batchSplitFactor), OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
                                          "TransposeBatchMatMul ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return out;

@@ -318,8 +318,7 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shapeS
     if (dtypeX2 != ge::DT_FLOAT16 || dtypeX1 != ge::DT_FLOAT16) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args_.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(dtypeX1).c_str(),
-                                  Ops::Base::ToString(dtypeX2).c_str())
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(dtypeX1).c_str(), Ops::Base::ToString(dtypeX2).c_str())
                 .c_str(),
             Ops::NN::FormatString("When optional parameter %s exists, the dtypes of %s must be %s", "scale", "x1, x2",
                                   "FLOAT16")

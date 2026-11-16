@@ -72,16 +72,16 @@ static bool CheckDtypeValid(const char* nameOp, const ge::DataType& dtypeX1, con
     if (IsMicroScaling(dtypeX1Scale, dtypeX2Scale)) {
         const bool isMXFP4 = (dtypeX1 == ge::DT_FLOAT4_E2M1 && dtypeX2 == ge::DT_FLOAT4_E2M1);
         const bool isMXFP8 = (dtypeX1 == ge::DT_FLOAT8_E4M3FN && dtypeX2 == ge::DT_FLOAT8_E4M3FN);
-        CHECK(!isMXFP4 && !isMXFP8,
-              OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                  nameOp, "x1, x2",
-                  Ops::NN::FormatString("%s, %s", Ops::Base::ToString(dtypeX1).c_str(),
-                                        Ops::Base::ToString(dtypeX2).c_str())
-                      .c_str(),
-                  Ops::NN::FormatString("The dtypes of %s must be %s or %s in MX mode", "x1, x2", "FLOAT8_E4M3FN",
-                                        "FLOAT4_E2M1")
-                      .c_str()),
-              return false);
+        CHECK(
+            !isMXFP4 && !isMXFP8,
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nameOp, "x1, x2",
+                                                   Ops::NN::FormatString("%s, %s", Ops::Base::ToString(dtypeX1).c_str(),
+                                                                         Ops::Base::ToString(dtypeX2).c_str())
+                                                       .c_str(),
+                                                   Ops::NN::FormatString("The dtypes of %s must be %s or %s in MX mode",
+                                                                         "x1, x2", "FLOAT8_E4M3FN", "FLOAT4_E2M1")
+                                                       .c_str()),
+            return false);
         // HIFP4 data dtype is already identified by IsHIFP4; the scale dtype is checked below.
     } else if (!IsHIFP4(dtypeX1, dtypeX2) && !IsHIFP8(dtypeX1, dtypeX2)) {
         // FP8
@@ -92,23 +92,22 @@ static bool CheckDtypeValid(const char* nameOp, const ge::DataType& dtypeX1, con
                   Ops::NN::FormatString("%s, %s", Ops::Base::ToString(dtypeX1).c_str(),
                                         Ops::Base::ToString(dtypeX2).c_str())
                       .c_str(),
-                  Ops::NN::FormatString("The dtypes of %s must be %s or %s", "x1, x2", "FLOAT8_E4M3FN",
-                                        "FLOAT8_E5M2")
+                  Ops::NN::FormatString("The dtypes of %s must be %s or %s", "x1, x2", "FLOAT8_E4M3FN", "FLOAT8_E5M2")
                       .c_str()),
               return false);
     }
     // MXFP8/FP8/HIFP4 scale dtype check
     if (IsHIFP4(dtypeX1, dtypeX2)) {
-        CHECK(dtypeX1Scale != Ops::NN::DT_HIFLOAT4_SCALE || dtypeX2Scale != Ops::NN::DT_HIFLOAT4_SCALE,
-              OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                  nameOp, "x1Scale, x2Scale",
-                  Ops::NN::FormatString("%s, %s", Ops::Base::ToString(dtypeX1Scale).c_str(),
-                                        Ops::Base::ToString(dtypeX2Scale).c_str())
-                      .c_str(),
-                  Ops::NN::FormatString("The dtypes of %s must be %s in HIFP4 mode", "x1Scale, x2Scale",
-                                        "HIFLOAT4_SCALE")
-                      .c_str()),
-              return false);
+        CHECK(
+            dtypeX1Scale != Ops::NN::DT_HIFLOAT4_SCALE || dtypeX2Scale != Ops::NN::DT_HIFLOAT4_SCALE,
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                nameOp, "x1Scale, x2Scale",
+                Ops::NN::FormatString("%s, %s", Ops::Base::ToString(dtypeX1Scale).c_str(),
+                                      Ops::Base::ToString(dtypeX2Scale).c_str())
+                    .c_str(),
+                Ops::NN::FormatString("The dtypes of %s must be %s in HIFP4 mode", "x1Scale, x2Scale", "HIFLOAT4_SCALE")
+                    .c_str()),
+            return false);
     } else if (!IsHIFP8(dtypeX1, dtypeX2)) {
         CHECK((dtypeX1Scale != ge::DT_FLOAT && dtypeX1Scale != ge::DT_FLOAT8_E8M0) ||
                   (dtypeX2Scale != ge::DT_FLOAT && dtypeX2Scale != ge::DT_FLOAT8_E8M0),
@@ -117,8 +116,7 @@ static bool CheckDtypeValid(const char* nameOp, const ge::DataType& dtypeX1, con
                   Ops::NN::FormatString("%s, %s", Ops::Base::ToString(dtypeX1Scale).c_str(),
                                         Ops::Base::ToString(dtypeX2Scale).c_str())
                       .c_str(),
-                  Ops::NN::FormatString("The dtypes of %s must be %s or %s", "x1Scale, x2Scale", "FLOAT",
-                                        "FLOAT8_E8M0")
+                  Ops::NN::FormatString("The dtypes of %s must be %s or %s", "x1Scale, x2Scale", "FLOAT", "FLOAT8_E8M0")
                       .c_str()),
               return false);
     } else {
@@ -159,8 +157,7 @@ static bool CheckPerm(const char* nameOp, const TypedContinuousVector<int64_t>* 
     CHECK(permX1Data == nullptr || permX2Data == nullptr || permYData == nullptr,
           OP_LOGE(nameOp, "perm list data is nullptr"), return false);
 
-    const bool checkPermX1 =
-        (permX1Data[0] == 1 && permX1Data[1] == 0 && permX1Data[2] == 2); // permX1 is [1,0,2]
+    const bool checkPermX1 = (permX1Data[0] == 1 && permX1Data[1] == 0 && permX1Data[2] == 2); // permX1 is [1,0,2]
     CHECK(!checkPermX1,
           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
               nameOp, "permX1",
@@ -178,12 +175,12 @@ static bool CheckPerm(const char* nameOp, const TypedContinuousVector<int64_t>* 
           return false);
 
     const bool checkPermY = (permYData[0] == 1 && permYData[1] == 0 && permYData[2] == 2);
-    CHECK(!checkPermY,
-          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-              nameOp, "permY",
-              Ops::NN::FormatString("[%ld, %ld, %ld]", permYData[0], permYData[1], permYData[2]).c_str(),
-              Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str()),
-          return false);
+    CHECK(
+        !checkPermY,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            nameOp, "permY", Ops::NN::FormatString("[%ld, %ld, %ld]", permYData[0], permYData[1], permYData[2]).c_str(),
+            Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str()),
+        return false);
     return true;
 }
 
@@ -247,8 +244,7 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     const bool isHIFP8 = IsHIFP8(dtypeX1, dtypeX2);
     auto tensorX1Scale = context->GetOptionalInputDesc(X1_SCALE_IDX);
     auto tensorX2Scale = context->GetOptionalInputDesc(X2_SCALE_IDX);
-    CHECK(!isHIFP8 && tensorX1Scale == nullptr, OP_LOGE_WITH_INVALID_INPUT(nameOp, "x1Scale"),
-          return ge::GRAPH_FAILED);
+    CHECK(!isHIFP8 && tensorX1Scale == nullptr, OP_LOGE_WITH_INVALID_INPUT(nameOp, "x1Scale"), return ge::GRAPH_FAILED);
     CHECK(tensorX2Scale == nullptr, OP_LOGE_WITH_INVALID_INPUT(nameOp, "x2Scale"), return ge::GRAPH_FAILED);
 
     const ge::DataType dtypeX1Scale = isHIFP8 ? ge::DT_UINT64 : tensorX1Scale->GetDataType();
@@ -274,10 +270,10 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
     }
     Shape shapeX1Transposed;
     Shape shapeX2Transposed;
-    CHECK(!TransposeShape(*shapeX1, *permX1, shapeX1Transposed),
-          OP_LOGE(nameOp, "failed to transpose shape of x1"), return ge::GRAPH_FAILED);
-    CHECK(!TransposeShape(*shapeX2, *permX2, shapeX2Transposed),
-          OP_LOGE(nameOp, "failed to transpose shape of x2"), return ge::GRAPH_FAILED);
+    CHECK(!TransposeShape(*shapeX1, *permX1, shapeX1Transposed), OP_LOGE(nameOp, "failed to transpose shape of x1"),
+          return ge::GRAPH_FAILED);
+    CHECK(!TransposeShape(*shapeX2, *permX2, shapeX2Transposed), OP_LOGE(nameOp, "failed to transpose shape of x2"),
+          return ge::GRAPH_FAILED);
 
     // Check x1 and x2 shape
     CHECK((shapeX1Transposed.GetDimNum() != PERM_DIM_NUM) || (shapeX2Transposed.GetDimNum() != PERM_DIM_NUM),
@@ -309,14 +305,13 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
               Ops::NN::FormatString("%s of %s must be equal", "Batch-axis", "x1, x2").c_str()),
           return ge::GRAPH_FAILED);
 
-    CHECK(batchSplitFactor == nullptr, OP_LOGE_WITH_INVALID_INPUT(nameOp, "batchSplitFactor"),
-          return ge::GRAPH_FAILED);
-    CHECK(*batchSplitFactor != static_cast<int32_t>(VALID_BATCH_SPLIT_FACTOR),
-          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-              nameOp, "batchSplitFactor", std::to_string(*batchSplitFactor).c_str(),
-              Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", VALID_BATCH_SPLIT_FACTOR)
-                  .c_str()),
-          return ge::GRAPH_FAILED);
+    CHECK(batchSplitFactor == nullptr, OP_LOGE_WITH_INVALID_INPUT(nameOp, "batchSplitFactor"), return ge::GRAPH_FAILED);
+    CHECK(
+        *batchSplitFactor != static_cast<int32_t>(VALID_BATCH_SPLIT_FACTOR),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            nameOp, "batchSplitFactor", std::to_string(*batchSplitFactor).c_str(),
+            Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", VALID_BATCH_SPLIT_FACTOR).c_str()),
+        return ge::GRAPH_FAILED);
 
     // Set shapeY
     const ge::graphStatus ret = SetShapeY(nameOp, *shapeY, shapeX1Transposed, shapeX2Transposed);

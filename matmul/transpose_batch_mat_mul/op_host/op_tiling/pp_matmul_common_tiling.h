@@ -164,8 +164,8 @@ inline float CostFunc(const HardwareType& hwInfo, const OpShapeType& shape, cons
 // OpShareType is OpShape, TilingType is PpTilingData, HardwareType is HardwareType, MatMulInfoType is MatMulInfo
 template <bool IS_PRIMARY_M_AXIS, typename OpShareType, typename TilingType, typename HardwareType,
           typename MatMulInfoType>
-void TilingFunc(OpShareType& opShape, TilingType& tilingParam, const HardwareType& hwInfo,
-                const MatMulInfoType& mmInfo, bool compressFlag = false, const uint64_t tilingN = 1)
+void TilingFunc(OpShareType& opShape, TilingType& tilingParam, const HardwareType& hwInfo, const MatMulInfoType& mmInfo,
+                bool compressFlag = false, const uint64_t tilingN = 1)
 {
     float costMin = 1;
     const float const2 = 2.0;
@@ -189,8 +189,8 @@ void TilingFunc(OpShareType& opShape, TilingType& tilingParam, const HardwareTyp
     uint64_t primaryBaseSizeInit = IS_PRIMARY_M_AXIS ? BLOCK_SIZE : n0TilingInit;
     uint64_t secondaryBaseSizeInit = IS_PRIMARY_M_AXIS ? n0TilingInit : BLOCK_SIZE;
     bool isNpuArch2002 = platformType == platform_ascendc::SocVersion::ASCEND310P;
-    for (uint64_t primaryBaseSize = primaryBaseSizeInit;
-         primaryBaseSize <= primaryAxis && primaryBaseSize <= axes0Max; primaryBaseSize *= BASE_BLOCK_STEP) {
+    for (uint64_t primaryBaseSize = primaryBaseSizeInit; primaryBaseSize <= primaryAxis && primaryBaseSize <= axes0Max;
+         primaryBaseSize *= BASE_BLOCK_STEP) {
         for (uint64_t secondaryBaseSize = secondaryBaseSizeInit;
              secondaryBaseSize <= secondaryAxis && secondaryBaseSize <= axes0Max;
              secondaryBaseSize *= BASE_BLOCK_STEP) {
@@ -200,7 +200,7 @@ void TilingFunc(OpShareType& opShape, TilingType& tilingParam, const HardwareTyp
             }
             if ((mmInfo.isInt8 || mmInfo.isCompress) &&
                 IsExceedTilingLimit<IS_PRIMARY_M_AXIS>(secondaryBaseSize, primaryBaseSize, n0TilingLimit, platformType,
-                                                      basicBlockSize, mmInfo.isPertokenArch20)) {
+                                                       basicBlockSize, mmInfo.isPertokenArch20)) {
                 continue;
             }
             SetOpShapeAxesInfo<IS_PRIMARY_M_AXIS>(opShape, primaryBaseSize, secondaryBaseSize);

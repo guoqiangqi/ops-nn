@@ -82,12 +82,12 @@ ge::graphStatus IsPpMatmulEinsumMode(gert::TilingContext* context)
     OP_TILING_CHECK(attrs == nullptr, OP_LOGI(context->GetNodeName(), "attrs is nullptr."), return ge::GRAPH_FAILED);
     auto x1PermList = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_PERM_X1);
     auto x2PermList = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_PERM_X2);
-    OP_TILING_CHECK((x1PermList == nullptr) || (x2PermList == nullptr) || (x1PermList->GetData() == nullptr) ||
-                        (x2PermList->GetData() == nullptr) || (x1PermList->GetSize() != ALLOW_DIM) ||
-                        (x2PermList->GetSize() != ALLOW_DIM),
-                    OP_LOGI(context->GetNodeName(), "perm lists are invalid, size must be %zu.",
-                            static_cast<size_t>(ALLOW_DIM)),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (x1PermList == nullptr) || (x2PermList == nullptr) || (x1PermList->GetData() == nullptr) ||
+            (x2PermList->GetData() == nullptr) || (x1PermList->GetSize() != ALLOW_DIM) ||
+            (x2PermList->GetSize() != ALLOW_DIM),
+        OP_LOGI(context->GetNodeName(), "perm lists are invalid, size must be %zu.", static_cast<size_t>(ALLOW_DIM)),
+        return ge::GRAPH_FAILED);
     const int64_t* permX1 = static_cast<const int64_t*>(x1PermList->GetData());
     const int64_t* permX2 = static_cast<const int64_t*>(x2PermList->GetData());
     OP_TILING_CHECK((PermDecode(permX1, x1PermList->GetSize()) != 213L),
@@ -151,8 +151,8 @@ ge::graphStatus TransposeBatchMatMulEinsumTiling::DoTiling()
     if (!GetMatMulInfo()) {
         return ge::GRAPH_FAILED;
     }
-    OP_TILING_CHECK(!GetTilingKey(),
-                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetTilingKey failed"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!GetTilingKey(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetTilingKey failed"),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!GetMatMulTilingData(),
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetMatMulTilingData failed"),
                     return ge::GRAPH_FAILED);

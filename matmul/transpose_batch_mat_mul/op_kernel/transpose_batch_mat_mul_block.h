@@ -164,8 +164,7 @@ __aicore__ inline void TransposeBatchMatMulBlock::InitL2Cache()
         params_.nTileCnt = tilingL2.nTileBlock; // number of base blocks in each nTile
         params_.totalTileCnt = params_.mTileCnt * params_.nTileCnt;
         // number of mTile tail blocks in M
-        params_.mCntTail =
-            params_.mCnt - (params_.mTileCnt * (MMV3DivCeil(params_.mCnt, params_.mTileCnt) - 1));
+        params_.mCntTail = params_.mCnt - (params_.mTileCnt * (MMV3DivCeil(params_.mCnt, params_.mTileCnt) - 1));
         params_.nCntTail = params_.nCnt - (params_.nTileCntL2 - 1) * params_.nTileCnt; // base blocks in the nTile tail
         params_.mCntUse = params_.mTileCnt;
         params_.nCntUse = params_.nTileCnt;

@@ -85,8 +85,7 @@ static ge::graphStatus RunTqbmmTiling(
     const std::initializer_list<int64_t>& outShape, const std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrs,
     ge::DataType x1Dtype, ge::DataType x2Dtype, ge::DataType x1ScaleDtype, ge::DataType x2ScaleDtype,
     ge::DataType outDtype, ge::Format x1Format = ge::FORMAT_ND, ge::Format x2Format = ge::FORMAT_ND,
-    const std::string& compileInfo = kTqbmmCompileInfo,
-    const std::initializer_list<int64_t>& x2StorageShape = {})
+    const std::string& compileInfo = kTqbmmCompileInfo, const std::initializer_list<int64_t>& x2StorageShape = {})
 {
     const string opType = "TransposeQuantBatchMatMul";
     gert::StorageShape x1S = {x1Shape, x1Shape};
@@ -1062,10 +1061,10 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8TailMerge_960dt)
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8Success_0)
 {
     // HIFP8 mode with x2 = FRACTAL_NZ, perm_x2 = [0, 1, 2], fp16 output
-    ge::graphStatus ret = RunTqbmmTiling(
-        {64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
-        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ,
-        kTqbmmCompileInfo, {1, 8, 6, 16, 16});
+    ge::graphStatus ret = RunTqbmmTiling({64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96},
+                                         MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_HIFLOAT8,
+                                         DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {1, 8, 6, 16, 16});
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
@@ -1082,10 +1081,10 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8Success_1)
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8OutHifp8Success)
 {
     // HIFP8 mode with x2 = FRACTAL_NZ and HIFLOAT8 (T-C) output, perm_x2 = [0, 1, 2]
-    ge::graphStatus ret = RunTqbmmTiling(
-        {64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
-        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ,
-        kTqbmmCompileInfo, {1, 8, 6, 16, 16});
+    ge::graphStatus ret = RunTqbmmTiling({64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96},
+                                         MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_HIFLOAT8,
+                                         DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_HIFLOAT8, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ, kTqbmmCompileInfo, {1, 8, 6, 16, 16});
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 

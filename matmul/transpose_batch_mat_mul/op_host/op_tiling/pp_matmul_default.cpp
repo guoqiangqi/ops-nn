@@ -138,8 +138,7 @@ void PpMatmulDefaultTilingData::End(const MatMulInfo& mmInfo, bool isNpuArch2002
 ge::graphStatus PpMatmulDefault::GetHardwareInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_TILING_CHECK(platformInfo == nullptr,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfo is nullptr"),
+    OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfo is nullptr"),
                     return ge::GRAPH_FAILED);
     HardwareInfo hardwareInfo;
 

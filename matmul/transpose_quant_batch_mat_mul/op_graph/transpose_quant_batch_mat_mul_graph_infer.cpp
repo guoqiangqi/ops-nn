@@ -53,7 +53,7 @@ ge::graphStatus InferDataTypeForTransposeQuantBatchMatMul(gert::InferDataTypeCon
     const ge::DataType yDtype = static_cast<ge::DataType>(dstDtype);
     if (std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nameOp, "dtype", std::to_string(dstDtype).c_str(),
-                                               "The attr dtype must be FLOAT16(1), BF16(27) or HIFLOAT8(34)");
+                                              "The attr dtype must be FLOAT16(1), BF16(27) or HIFLOAT8(34)");
         return ge::GRAPH_FAILED;
     }
 

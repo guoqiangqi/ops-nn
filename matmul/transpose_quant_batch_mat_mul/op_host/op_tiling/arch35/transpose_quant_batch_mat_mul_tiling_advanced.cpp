@@ -101,7 +101,7 @@ static inline ge::graphStatus TQBMMIsValidGroupSize(const int64_t groupSize, boo
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
     if (isMXFP8 && !((groupSizeM == 0 || groupSizeM == 1) && (groupSizeN == 0 || groupSizeN == 1) &&
-                    groupSizeK == SUPPORTED_GROUP_SIZE)) {
+                     groupSizeK == SUPPORTED_GROUP_SIZE)) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args.opName, "groupSizeM, groupSizeN, groupSizeK",
             Ops::NN::FormatString("%lu, %lu, %lu", groupSizeM, groupSizeN, groupSizeK).c_str(),
@@ -219,8 +219,7 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
         OP_LOGE_WITHOUT_REPORT(args.opName, "check perm failed");
         return ge::GRAPH_FAILED;
     }
-    if (TQBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args, isMXFP8, isHIFP8, isHIFP4) !=
-        ge::GRAPH_SUCCESS) {
+    if (TQBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args, isMXFP8, isHIFP8, isHIFP4) != ge::GRAPH_SUCCESS) {
         OP_LOGE_WITHOUT_REPORT(args.opName, "get m/k/n failed");
         return ge::GRAPH_FAILED;
     }
@@ -517,11 +516,11 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     }
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
-    OP_TILING_CHECK(!TQBMMIsValidPermutation(aPerm) || !TQBMMIsValidPermutation(bPerm),
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        args_.opName, "permX1, permX2", "invalid perm list",
-                        "Each perm must have 3 elements and each element must be in [0, 2]"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !TQBMMIsValidPermutation(aPerm) || !TQBMMIsValidPermutation(bPerm),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(args_.opName, "permX1, permX2", "invalid perm list",
+                                               "Each perm must have 3 elements and each element must be in [0, 2]"),
+        return ge::GRAPH_FAILED);
     // check scale
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(SCALE_X2_IDX));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputShape(SCALE_X2_IDX));
