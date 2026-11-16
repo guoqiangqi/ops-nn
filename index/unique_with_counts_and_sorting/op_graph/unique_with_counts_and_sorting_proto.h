@@ -26,8 +26,8 @@ namespace ge {
  * @li out_idx: Output index/count datatype. Defaults to DT_INT64.
  * @par Outputs:
  * @li y: Unique scalar elements, with the same datatype as x.
- * @li indices: DT_INT32 or DT_INT64 indices mapping input elements to y.
- * @li counts: DT_INT32 or DT_INT64 occurrence counts for elements of y.
+ * @li indices: DT_INT64 indices mapping input elements to y.
+ * @li counts: DT_INT64 occurrence counts for elements of y.
  * @par Third-party framework compatibility:
  * Compatible with the PyTorch operator _unique2.
  */
@@ -36,8 +36,8 @@ namespace ge {
 REG_OP(UniqueWithCountsAndSorting)
     .INPUT(x, TensorType({BasicType(), DT_BF16}))
     .OUTPUT(y, TensorType({BasicType(), DT_BF16}))
-    .OUTPUT(indices, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(counts, TensorType({DT_INT32, DT_INT64}))
+    .OUTPUT(indices, TensorType({DT_INT64}))
+    .OUTPUT(counts, TensorType({DT_INT64}))
     .ATTR(return_inverse, Bool, false)
     .ATTR(return_counts, Bool, false)
     .ATTR(sorted, Bool, true)
