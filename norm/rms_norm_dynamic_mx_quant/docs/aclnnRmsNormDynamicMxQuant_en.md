@@ -272,7 +272,13 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
-  The first-phase API performs input parameter validation and returns an error in the following scenarios:
+  The first-phase API first checks required pointers (null pointers return ACLNN_ERR_PARAM_NULLPTR, 161001, applicable
+  to all paths). For an x with an empty dimension where all outputs are empty tensors (an empty non-trailing dimension,
+  or any empty dimension when outputRstd is False), the shape, dtype, and attribute constraints are still validated
+  after the pointer check: an illegal parameter combination returns a parameter error (161002), and validation success
+  returns directly without launching computation.
+
+  Pointer errors (all paths, checked before any branch decision):
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
@@ -296,9 +302,9 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>When outputRstd is True, the passed-in rstdOut is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_INNER_NULLPTR</td>
-      <td rowspan="8">561103</td>
-      <td>The dimension count and data type of the input or output parameters are out of range, or the data type of dstType does not match that of yOut.</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>The dimension count and data type of the input or output parameters are out of range, or the data type of dstType does not match that of yOut. (early-return branch for empty-in-empty-out only)</td>
     </tr>
     <tr>
       <td>The shapes of input x and output yOut are not exactly the same.</td>
@@ -322,6 +328,17 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>The number of dimensions of mxscaleOut is not equal to the number of dimensions of input x + 1, or the axis length does not comply with Constraints.</td>
     </tr>
   </tbody></table>
+
+  Error code applicability (by execution stage):
+
+  - **ACLNN_ERR_PARAM_NULLPTR (161001)**: all paths (both early-return and non-early-return scenarios) — a required
+    pointer (x, gamma, roundMode, yOut, mxscaleOut, and rstdOut when outputRstd is True) is null; returned before any
+    branch decision.
+  - **ACLNN_ERR_PARAM_INVALID (161002)**: early-return branch for empty-in-empty-out only — after the pointer check,
+    any dtype/shape/attribute constraint in the table above is violated.
+  - **ACLNN_ERR_INNER_NULLPTR (561103)**: non-early-return scenarios only (including non-empty inputs, and x with only
+    an empty trailing axis while outputRstd is True) — subsequent tiling checks reject illegal dtype/shape/attr, which
+    is wrapped through L0/L2.
 
 ## aclnnRmsNormDynamicMxQuant
 
