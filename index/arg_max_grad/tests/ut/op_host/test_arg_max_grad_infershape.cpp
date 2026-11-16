@@ -59,23 +59,11 @@ TEST_F(ArgMaxGradInferShapeTest, acceptRankOneVar)
     }
 }
 
-TEST_F(ArgMaxGradInferShapeTest, preserveStaticShape)
-{
-    CheckInferShape({2, 3, 4}, ge::GRAPH_SUCCESS);
-}
+TEST_F(ArgMaxGradInferShapeTest, preserveStaticShape) { CheckInferShape({2, 3, 4}, ge::GRAPH_SUCCESS); }
 
-TEST_F(ArgMaxGradInferShapeTest, preserveDynamicDimensions)
-{
-    CheckInferShape({2, -1, 4}, ge::GRAPH_SUCCESS);
-}
+TEST_F(ArgMaxGradInferShapeTest, preserveDynamicDimensions) { CheckInferShape({2, -1, 4}, ge::GRAPH_SUCCESS); }
 
-TEST_F(ArgMaxGradInferShapeTest, preserveUnknownRank)
-{
-    CheckInferShape({-2}, ge::GRAPH_SUCCESS);
-}
+TEST_F(ArgMaxGradInferShapeTest, preserveUnknownRank) { CheckInferShape({-2}, ge::GRAPH_SUCCESS); }
 
-TEST_F(ArgMaxGradInferShapeTest, preserveEmptyTensor)
-{
-    CheckInferShape({0}, ge::GRAPH_SUCCESS);
-}
+TEST_F(ArgMaxGradInferShapeTest, preserveEmptyTensor) { CheckInferShape({0}, ge::GRAPH_SUCCESS); }
 } // namespace
