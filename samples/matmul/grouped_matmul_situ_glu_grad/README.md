@@ -23,7 +23,10 @@ grad_up   = dy * situ_a * (1 - tanh(up/linear_beta)^2)   (linear_beta > 0)
           = dy * situ_a                                   (linear_beta <= 0)
 ```
 
-输出为 `(2,M,N)`：index 0/1 对应 `gate_up` 的两个分支，避免反向再做 slice/concat。
+输出为 `(M,2,N)`：中间轴 0/1 对应 `gate_up` 的两个分支。`grad_gate_up.view(M, 2*N)`
+是行内 `[gate | up]` 拼接，与 `b[e].view(2*N, K)` 的 gate/up 权重顺序一致，
+可直接喂给一次 gate/up 投影 GMM，同时得到两路的 `dx` 和 `dw`，不需要
+slice/concat/transpose。
 同时输出 `mul_weight` 的梯度 `(M,)` FP32：
 
 ```text
@@ -59,7 +62,8 @@ dh = grouped_matmul_situ_glu_grad(
     linear_beta=0.7,
     group_list_type=1,
 )
-print(dh.shape, dh.dtype)  # (2, 512, 256) bfloat16
+print(dh.shape, dh.dtype)  # (512, 2, 256) bfloat16
+print(dh.view(512, 512).shape)  # (512, 512)，行内 [gate | up]
 ```
 
 ## 参数
@@ -74,7 +78,7 @@ print(dh.shape, dh.dtype)  # (2, 512, 256) bfloat16
 | `beta` | - | float | 正有限数 |
 | `linear_beta` | - | float | `<=0` 表示 up 透传 |
 | `group_list_type` | - | int | 0 count，1 cumsum |
-| `grad_gate_up` | `(2,M,N)` | bfloat16 | 输出（index 同 `gate_up`） |
+| `grad_gate_up` | `(M,2,N)` | bfloat16 | 输出；中间轴 0/1 同 `gate_up`，`view(M,2*N)` 后为行内 `[gate | up]` |
 | `grad_mul` | `(M,)` | float32 | `mul_weight` 的梯度；内部 `torch.zeros` |
 
 ## 约束
@@ -82,6 +86,8 @@ print(dh.shape, dh.dtype)  # (2, 512, 256) bfloat16
 - 仅支持 bfloat16 的 `grad_out`、`down_weight`、`gate_up` 和输出。
 - `beta > 0` 且有限；`linear_beta` 有限。
 - `gate_up` 必须来自训练前向，index 0 为 SiTU 分支、index 1 为线性分支。
+- `gate_up` 输入仍为 `(2,M,N)`；只有 `grad_gate_up` 输出改为 `(M,2,N)`，
+  `view(M, 2*N)` 后可直接供一次 gate/up 投影 GMM 使用。
 - `grad_mul` 跨 N tile 原子累加，wrapper 内部用 `torch.zeros`；`grad_gate_up` 全量覆盖用 `torch.empty`。
 - `down_weight` 使用 B 布局；若只有前向 `(E,Kd,N)`，先
   `down_weight.transpose(1, 2).contiguous()`。
