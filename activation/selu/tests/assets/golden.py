@@ -35,6 +35,15 @@ basic-op composition ``_selu_torch_composed``: computed in float32 then
 cast back to the integer dtype (int32 saturates on overflow, int8 wraps —
 device Cast semantics).
 
+third_party (competitor reference): the torch leg runs ``torch.selu`` and
+the TF leg runs ``tf.raw_ops.Selu``, both via wrapper classes. Neither
+competitor API supports integer dtypes (``torch.selu`` raises
+NotImplementedError on int tensors; TF Selu restricts attr T to
+half/bfloat16/float/double), so the wrappers bridge the int8/int32 legs:
+cast to float32 -> run the competitor API -> cast back with the device
+Cast semantics (int32 saturates on overflow, int8 wraps). This keeps the
+competitor API itself as the sole numeric reference for every dtype.
+
 Import rule: torch / ml_dtypes are imported lazily inside function bodies
 only.
 """
@@ -64,13 +73,6 @@ _TOLERANCE = {
     "int8": {"standard": "binary_equal"},
 }
 _TOLERANCE_FLOAT = {k: _TOLERANCE[k] for k in ("float32", "float16", "bfloat16")}
-
-# third_party is declared per execution path: the framework-agnostic kernel/GEIR
-# entry lists all competitors; framework-bound specs list only their own path's
-# API (aclnn/torch -> torch, tf -> tf).
-_TP_ALL = {"torch": "torch.selu", "tf": "tf.raw_ops.Selu"}
-_TP_TORCH = {"torch": "torch.selu"}
-_TP_TF = {"tf": "tf.raw_ops.Selu"}
 
 
 def _np_to_torch(x):
@@ -174,7 +176,11 @@ def _benchmark_selu(x):
 class _TorchSelu:
     """torch.selu third-party wrapper (spec-mode class form): the ACLNN
     ``self``-named input cannot be bound to the string API on the remote
-    server, so the torch leg dispatches through this class."""
+    server, so the torch leg dispatches through this class.
+
+    Integer dtypes (int8/int32) are unsupported by ``torch.selu`` and are
+    bridged: cast to float32, run ``torch.selu``, cast back with the device
+    Cast semantics (int32 saturates on overflow, int8 wraps)."""
 
     def __call__(instance, *args, **kwargs):
         import torch
@@ -189,7 +195,63 @@ class _TorchSelu:
             raise ValueError(
                 "Missing Selu input: x/self/selfRef/features/input/input_x"
             )
+        if x.dtype in (torch.int8, torch.int32):
+            # torch.selu does not support integer dtypes -> bridge through
+            # float32, then cast back with the device Cast semantics
+            y = torch.selu(x.to(torch.float32))
+            if x.dtype is torch.int32:
+                y = _saturate_to_int32_range(y)
+            return [y.to(x.dtype)]
         return [torch.selu(x)]
+
+
+class _TfSelu:
+    """tf.raw_ops.Selu third-party wrapper with integer bridging.
+
+    TF ``Selu`` restricts attr T to half/bfloat16/float/double, so
+    int8/int32 inputs are bridged: cast to float32, run
+    ``tf.raw_ops.Selu``, cast back with the device Cast semantics (int32
+    saturates on overflow via a float64 clamp — float32 cannot represent
+    INT32_MAX and TF float->int casts are undefined on overflow; int8
+    wraps like numpy astype)."""
+
+    def __call__(instance, *args, **kwargs):
+        import tensorflow as tf
+
+        x = next(
+            (arg for arg in args if isinstance(arg, (tf.Tensor, tf.Variable))),
+            None,
+        )
+        if x is None:
+            for name in ("x", "self", "selfRef", "features", "input", "input_x"):
+                x = kwargs.get(name)
+                if x is not None:
+                    break
+        if x is None:
+            raise ValueError(
+                "Missing Selu input: x/self/selfRef/features/input/input_x"
+            )
+        if x.dtype in (tf.int8, tf.int32):
+            y = tf.raw_ops.Selu(features=tf.cast(x, tf.float32))
+            if x.dtype is tf.int32:
+                y = tf.cast(y, tf.float64)
+                y = tf.clip_by_value(y, -2147483648.0, 2147483647.0)
+            else:
+                # int8 leg: selu of an int8 input is bounded (|y| < 135), so
+                # the int32 intermediate cannot overflow; wrap to int8
+                y = tf.cast(y, tf.int32)
+                y = (y + 128) % 256 - 128
+            return [tf.cast(y, x.dtype)]
+        return [tf.raw_ops.Selu(features=x)]
+
+
+# third_party is declared per execution path: the framework-agnostic kernel/GEIR
+# entry lists all competitors; framework-bound specs list only their own path's
+# API (aclnn/torch -> torch, tf -> tf). Both wrapper classes bridge the
+# integer dtypes that the bare competitor APIs reject.
+_TP_ALL = {"torch": _TorchSelu, "tf": _TfSelu}
+_TP_TORCH = {"torch": _TorchSelu}
+_TP_TF = {"tf": _TfSelu}
 
 
 class SeluKernelTestSpec:
