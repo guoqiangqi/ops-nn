@@ -801,7 +801,7 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
                                                     partialLocal.template ReinterpretCast<uint8_t>(), reduceShape,
                                                     true);
         PipeBarrier<PIPE_V>();
-        if (chunks == 1 || foldPair) {
+        if (foldPair) {
             asc_vf_call<StoreGradWeight>((__ubuf__ float*)reducedLocal.GetPhyAddr(), outputAddr + token * outputStride,
                                          1);
         } else {
@@ -809,7 +809,7 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
                                               (__ubuf__ float*)(outputAddr + token * outputStride), chunk == 0);
         }
     }
-    if (!foldPair && chunks > 1 && chunk + 1 == chunks) {
+    if (!foldPair && chunk + 1 == chunks) {
         PipeBarrier<PIPE_V>();
         for (int64_t token = 0; token < batchRows; ++token) {
             asc_vf_call<StoreGradWeight>((__ubuf__ float*)(outputAddr + token * outputStride),
