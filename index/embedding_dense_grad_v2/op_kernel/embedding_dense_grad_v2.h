@@ -89,14 +89,14 @@ public:
             UpdateParams(dimJ);
             if (curEmbeddingDim_ == 0)
                 continue;
+            if (!IsValidIndex(firstIndex_)) {
+                CopyToOutStage(firstIndex_, false);
+            }
+            if (!IsValidIndex(endIndex_)) {
+                CopyToOutStage(endIndex_, true);
+            }
             for (uint64_t i = 0; i < rowNum_; i++) {
                 CopyIn(i, dimJ);
-                if (paddingIdx_ == firstIndex_) {
-                    CopyToOutStage(paddingIdx_, false);
-                }
-                if (paddingIdx_ == endIndex_) {
-                    CopyToOutStage(paddingIdx_, true);
-                }
                 ComputeUbCache(i, dimJ);
             }
             PIPE_MTE3_S();
@@ -107,6 +107,11 @@ public:
     }
 
 private:
+    __aicore__ inline bool IsValidIndex(uint64_t index) const
+    {
+        return index <= INT32_MAX && index < numWeights_ && index != paddingIdx_;
+    }
+
     __aicore__ inline void UpdateParams(const uint64_t dimJ)
     {
         if (dimJ == formerDimRepTime_) {
@@ -268,7 +273,7 @@ private:
         uint64_t currentId = indiceLocal.GetValue(0);
         bool isNeedSwitch = false;
         bool isLastRow = progress == rowNum_ - 1;
-        if (currentId != paddingIdx_) {
+        if (IsValidIndex(currentId)) {
             // 1. decided change atomic add que
             isNeedSwitch = CheckIsNeedSwitchAddQue(currentId);
             bool isLimite = addCount_[addParam_.switchId] == LIMIT_COUNT_NUM;
@@ -352,7 +357,7 @@ private:
         uint64_t currentId = indiceLocal.GetValue(0);
         bool isNeedSwitch = false;
         bool isLastRow = (progress == rowNum_ - 1);
-        if (currentId != paddingIdx_) {
+        if (IsValidIndex(currentId)) {
             // 1. decided change atomic ub
             isNeedSwitch = CheckIsNeedSwitchAddQue(currentId);
             bool isLimite = addCount_[addParam_.switchId] == LIMIT_COUNT_NUM;
@@ -375,7 +380,7 @@ private:
             CopyUbCacheOut(addParam_.lastIndices, dimJ);
             addParam_.lastIndices = INDICE_INIT_PARAM;
         }
-        if (isLastRow) {
+        if (isLastRow && IsValidIndex(currentId)) {
             CopyUbCacheOut(currentId, dimJ);
         }
         gradQue_.FreeTensor<CT>(gradLocal);
@@ -403,12 +408,6 @@ private:
 
     __aicore__ inline void CopyUbCacheOut(const uint64_t indice, const uint64_t dimJ)
     {
-        if (indice == paddingIdx_) {
-            LocalTensor<CT> cacheLocal = cacheQue_.DeQue<CT>();
-            ResetQue(cacheLocal);
-            cacheQue_.EnQue<CT>(cacheLocal);
-            return;
-        }
         if (firstIndex_ == endIndex_) {
             CopyToOutStage(indice, false);
             CopyToOutStage(indice, indice == endIndex_);
@@ -493,6 +492,9 @@ private:
     __aicore__ inline void ProcessSameIndex(const uint64_t startIndexId, const uint64_t endIndexId,
                                             const uint64_t handleIndex, const uint64_t dimJ)
     {
+        if (!IsValidIndex(handleIndex)) {
+            return;
+        }
         for (uint64_t i = startIndexId; i < endIndexId; ++i) {
             CopyStageIn(i);
             ComputeStage(handleIndex, dimJ, i == endIndexId - 1);

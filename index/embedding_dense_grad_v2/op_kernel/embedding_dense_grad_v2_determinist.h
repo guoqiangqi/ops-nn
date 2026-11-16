@@ -200,7 +200,7 @@ private:
         LocalTensor<int> indiceLocal = indiceQue_.DeQue<int>();
         LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
         uint64_t currentId = indiceLocal.GetValue(0);
-        if (currentId != paddingIdx_) {
+        if (currentId < numWeights_ && currentId != paddingIdx_) {
             bool isCopyOut = CheckIsNeedSwitchAddQue(currentId);
             AtomicAddInUb(gradLocal);
             // reach to count num limit or last indices -> copy out

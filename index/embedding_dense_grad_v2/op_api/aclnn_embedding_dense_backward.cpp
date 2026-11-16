@@ -15,6 +15,8 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
+#include "level0/maximum.h"
+#include "level0/minimum.h"
 #include "level0/sort.h"
 #include "embedding_dense_grad.h"
 #include "level0/zero_op.h"
@@ -312,6 +314,32 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(const aclTen
     return std::make_pair(sortIndice, posIdx);
 }
 
+static const aclTensor* CastIndicesForInt32Kernel(const aclTensor* indices, aclOpExecutor* executor)
+{
+    if (indices->GetDataType() == DataType::DT_INT64) {
+        // Keep out-of-range int64 indices invalid when narrowing to int32.
+        auto lower = executor->AllocScalar(int64_t{-1});
+        auto upper = executor->AllocScalar(static_cast<int64_t>(INT32_MAX_LIMIT));
+        if (lower == nullptr || upper == nullptr) {
+            return nullptr;
+        }
+        const auto lowerTensor = executor->ConvertToTensor(lower, DataType::DT_INT64);
+        const auto upperTensor = executor->ConvertToTensor(upper, DataType::DT_INT64);
+        if (lowerTensor == nullptr || upperTensor == nullptr) {
+            return nullptr;
+        }
+        indices = l0op::Maximum(indices, lowerTensor, executor);
+        if (indices == nullptr) {
+            return nullptr;
+        }
+        indices = l0op::Minimum(indices, upperTensor, executor);
+        if (indices == nullptr) {
+            return nullptr;
+        }
+    }
+    return l0op::Cast(indices, DataType::DT_INT32, executor);
+}
+
 aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, const aclTensor* indices,
                                                         uint64_t numWeights, uint64_t paddingIdx, bool scaleGradByFreq,
                                                         const aclTensor* out, uint64_t* workspaceSize,
@@ -408,11 +436,11 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
     if (IsComputeByV2(gradCasted, numWeights, scaleGradByFreq)) {
         if (!is950 && castDtype != op::DataType::DT_INT32) {
             // v2只支持int32的数据类型
-            indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+            indicesContiguous = CastIndicesForInt32Kernel(indicesContiguous, uniqueExecutor.get());
         }
         if (indicesContiguous == nullptr) {
             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
-                                   "Cast(indices) returned null; propagate lower-layer error.");
+                                   "Preparing int32 indices failed; propagate lower-layer error.");
             return ACLNN_ERR_INNER_NULLPTR;
         }
         auto gradShape = gradCasted->GetViewShape();

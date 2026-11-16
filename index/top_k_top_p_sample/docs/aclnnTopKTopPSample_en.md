@@ -314,7 +314,7 @@ aclnnStatus aclnnTopKTopPSample(
         <td>logitsTopKPSelect</td>
         <td>Output</td>
         <td>Indicates the remaining unfiltered logits in the input logits after the topK-topP computation process.</td>
-        <td><ul><li>Does not support empty tensors.</li><li>The shape needs to be consistent with the first n-1 dimensions of `logits`.</li></ul></td>
+        <td><ul><li>Does not support empty tensors.</li><li>The shape must match logits.</li></ul></td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>2</td>
