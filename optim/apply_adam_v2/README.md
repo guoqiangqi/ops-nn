@@ -107,6 +107,9 @@
 
 ## 调用说明
 
+ACLNN接口支持`ascend950`和`ascend350`计算单元，接口原型、原地更新语义及参数约束参见[aclnnApplyAdamV2](docs/aclnnApplyAdamV2.md)。
+
 | 调用方式 | 调用样例 | 说明 |
 |:--------|:--------|:-----|
+| aclnn调用 | [test_aclnn_apply_adam_v2](examples/test_aclnn_apply_adam_v2.cpp) | 先调用`aclnnApplyAdamV2GetWorkspaceSize`，再调用`aclnnApplyAdamV2`，原地更新var、m、v。 |
 | 图模式调用 | [test_geir_apply_adam_v2](examples/test_geir_apply_adam_v2.cpp) | 通过[算子IR](op_graph/apply_adam_v2_proto.h)构图方式调用ApplyAdamV2算子。 |
