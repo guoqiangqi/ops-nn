@@ -133,7 +133,7 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
 static Status ParseOpToGraphGemm(const ge::Operator& op, Graph& graph)
 {
     std::string ori_name;
-    if (op.GetAttr("name", ori_name) != SUCCESS || ori_name.empty()) {
+    if (op.GetAttr("name", ori_name) != SUCCESS) {
         OP_LOGE(GetOpName(op).c_str(), "get name from op failed.");
         return FAILED;
     }
@@ -162,14 +162,9 @@ static Status ParseOpToGraphGemm(const ge::Operator& op, Graph& graph)
     matmul_op.SetAttr("fixed_shift_value", fixed_shift_value);
     matmul_op.SetAttr("enable_uncache", enable_uncache);
 
-    // 输入个数：优先取 ParseParams 阶段写入的 input_size（等价于 node->input_size()），
-    // 缺失或为 0 时回退到已连线算子上的实际输入数。
-    int len_size = 3;
     int input_size = 0;
+    int len_size = 3;
     op.GetAttr("input_size", input_size);
-    if (input_size == 0) {
-        input_size = static_cast<int>(op.GetInputsSize());
-    }
     std::vector<ge::Operator> inputs;
     std::vector<std::pair<ge::Operator, std::vector<size_t>>> output_indexs;
     if (input_size == len_size) {

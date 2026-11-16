@@ -181,10 +181,10 @@ static Status ParseOpToGraphInt8Fc(const ge::Operator& op, Graph& graph)
                             .set_attr_sqrt_mode(false)
                             .set_attr_round_mode("Round");
 
-    uint32_t output_idx = 0U;
-    ge::TensorDesc tensor = ascend_quant.GetOutputDesc(output_idx);
+    ge::TensorDesc tensor = ascend_quant.GetOutputDesc(0);
     tensor.SetOriginFormat(ge::FORMAT_NCHW);
     tensor.SetFormat(ge::FORMAT_NCHW);
+    uint32_t output_idx = 0U;
     auto ret_y = ascend_quant.UpdateOutputDesc(output_idx, tensor);
     if (ret_y != ge::GRAPH_SUCCESS) {
         OP_LOGE("Int8FC", "update quant output format failed.");

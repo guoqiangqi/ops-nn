@@ -252,7 +252,6 @@ static Status ParseOpToGraphMaxUnpool(const ge::Operator& op, Graph& graph)
     return SUCCESS;
 }
 
-// register MaxUnpool op info to GE
 REGISTER_CUSTOM_OP("PartitionedCall")
     .FrameworkType(ONNX)
     .OriginOpType({"ai.onnx::9::MaxUnpool", "ai.onnx::11::MaxUnpool", "ai.onnx::12::MaxUnpool",
