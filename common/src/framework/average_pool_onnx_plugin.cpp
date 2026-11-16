@@ -25,7 +25,7 @@ using ge::Operator;
 namespace domi {
 using json = nlohmann::json;
 
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static const int32_t ATTR_TYPE_STRING = 3;
 static const int32_t ATTR_TYPE_INT = 2;
 static const int32_t ATTR_TYPE_INTS = 7;
@@ -176,7 +176,7 @@ static Status ParseParamsAveragePool(const ge::Operator& op_src, ge::Operator& o
     op_dest.SetAttr("ceil_mode", node_attr.ceil_mode);
     op_dest.SetAttr("exclusive", node_attr.count_include_pad);
     op_dest.SetAttr("trans_2d", trans);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

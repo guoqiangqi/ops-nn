@@ -18,7 +18,7 @@
 #include "nlohmann/json.hpp"
 
 namespace domi {
-// 迁移前实现不解析任何属性（也不读取输入），解耦后保持恒返回 SUCCESS 且不向 op_dest 写任何属性。
+// 本插件不解析任何属性（也不读取输入），恒返回 SUCCESS 且不向 op_dest 写任何属性。
 static Status ParseParamsDynSeqOuter(const ge::Operator&, ge::Operator&) { return SUCCESS; }
 
 REGISTER_CUSTOM_OP("DynSeqOuter")

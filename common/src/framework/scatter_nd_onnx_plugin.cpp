@@ -32,7 +32,7 @@ using ge::Operator;
 namespace domi {
 using json = nlohmann::json;
 
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static const int32_t ATTR_TYPE_STRING = 3;
 
 // 解析 ONNX 属性，并设置中间节点的输入输出和临时属性
@@ -73,7 +73,7 @@ static Status ParseParamsScatterND(const ge::Operator& op_src, ge::Operator& op_
 
     op_dest.SetAttr("original_type", "ai.onnx::16::ScatterND");
     op_dest.SetAttr("reduction", reduction);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

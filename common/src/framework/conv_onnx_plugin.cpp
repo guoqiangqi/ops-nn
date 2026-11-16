@@ -30,7 +30,7 @@ static const int INPUT_NUM_3 = 3;
 static const int ONNX_1D_ATTR_LEN = 1;
 static const int ONNX_1D_ATTR_PAD_LEN = 2;
 static const int FIXED_SHIFT_VALUE_DEFAULT = 0;
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static const int32_t ATTR_TYPE_INT = 2;
 static const int32_t ATTR_TYPE_STRING = 3;
 static const int32_t ATTR_TYPE_INTS = 7;
@@ -74,10 +74,10 @@ static Status SetAttrToOp(const ge::Operator& op_src, ge::Operator& op)
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前为逐条扫描的顺序 if/else 链、无 break：同名属性重复出现时后者生效
+                // 逐条扫描的顺序 if/else 链、无 break：同名属性重复出现时后者生效
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
-                    // 迁移前的 attr.type() 校验，类型与声明不符时按缺失处理
+                    // 属性 type 校验，类型与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_name == "strides" && attr_type == ATTR_TYPE_INTS) {
                         const std::vector<int64_t> attr_ints = GetIntsFromAttr(attr);
@@ -157,10 +157,10 @@ static Status SetAttrToOp(const ge::Operator& op_src, ge::Operator& op)
 
 static Status ParseParamsConv(const ge::Operator& op_src, ge::Operator& op)
 {
-    // 迁移前取 node->input_size()，解耦后优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
+    // 优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
     const int n = static_cast<int>(GetOnnxInputCount(op_src));
     op.SetAttr("input_num", n);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

@@ -25,7 +25,7 @@
 namespace domi {
 using json = nlohmann::json;
 
-// 对应迁移前 ge::onnx::AttributeProto 的属性类型枚举值
+// 对应 ONNX AttributeProto 的属性类型枚举值
 static constexpr int32_t ATTR_TYPE_FLOAT = 1;
 static constexpr int32_t ATTR_TYPE_INT = 2;
 static constexpr int32_t ATTR_TYPE_STRING = 3;
@@ -130,7 +130,7 @@ static Status QuantUpdateAttrFromOnnx(const json& attrs, BasicLSTMInplaceFillWin
                 return FAILED;
             }
         }
-        // 迁移前该属性不校验 type，只看 i 是否为 0；置 true 后不再回置 false
+        // 该属性不校验 type，只看 i 是否为 0；置 true 后不再回置 false
         if (attr_name == "quant_sqrt_mode_x" && GetIntAttrValue(attr) != 0) {
             node_attr.quant_sqrt_mode_x = true;
         }
@@ -150,7 +150,7 @@ static Status QuantUpdateAttrFromOnnx(const json& attrs, BasicLSTMInplaceFillWin
         if (attr_name == "quant_dtype" && attr_type == ATTR_TYPE_INT) {
             op_dest.SetAttr("quant_dtype", GetIntAttrValue(attr));
         }
-        // 迁移前这两个写入位于循环内、无条件执行：属性列表非空时必然写出，
+        // 这两个写入位于循环内、无条件执行：属性列表非空时必然写出，
         // 属性列表为空或无 "attribute" 键时不写出
         op_dest.SetAttr("quant_sqrt_mode_x", node_attr.quant_sqrt_mode_x);
         op_dest.SetAttr("quant_sqrt_mode_h", node_attr.quant_sqrt_mode_h);

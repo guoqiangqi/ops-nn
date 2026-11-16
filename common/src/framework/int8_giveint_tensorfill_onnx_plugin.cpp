@@ -28,7 +28,7 @@ static Status ParseParamsInt8GivenIntTensorFill(const ge::Operator& op_src, ge::
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前逐条扫描全部属性、不校验 type、命中后不 break：同名属性重复出现时元素累计追加
+                // 逐条扫描全部属性、不校验 type、命中后不 break：同名属性重复出现时元素累计追加
                 for (json& attr : attrs["attribute"]) {
                     if (attr.value("name", "") == "values") {
                         // GE 序列化 ints 属性时会省略空列表的 "ints" 字段，此时等价于空列表
@@ -64,7 +64,7 @@ static Status ParseParamsInt8GivenIntTensorFill(const ge::Operator& op_src, ge::
         dims.push_back(static_cast<int64_t>(vals.size()));
     }
 
-    // 与迁移前 onnx_common.h 的 Vec2Tensor(vals, dims, ge::DT_INT32) 等价：FORMAT_ND 的 int32 张量
+    // 等价于 Vec2Tensor(vals, dims, ge::DT_INT32)：FORMAT_ND 的 int32 张量
     ge::Shape shape(dims);
     ge::TensorDesc tensor_desc(shape, ge::FORMAT_ND, ge::DT_INT32);
     ge::Tensor value_tensor(tensor_desc, reinterpret_cast<uint8_t*>(vals.data()), vals.size() * sizeof(int32_t));

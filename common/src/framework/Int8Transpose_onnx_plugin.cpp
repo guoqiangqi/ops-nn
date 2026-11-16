@@ -38,14 +38,14 @@ static Status ParseParamsInt8Transpose(const ge::Operator& op_src, ge::Operator&
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前逐条扫描全部属性、无 break：仅 type 为 INTS(7) 的 "axes" 参与解析，
+                // 逐条扫描全部属性、无 break：仅 type 为 INTS(7) 的 "axes" 参与解析，
                 // 同名属性重复出现时元素依次追加
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
                     if (attr_name != "axes") {
                         continue;
                     }
-                    // 迁移前按 attr.type() == INTS 判定，type 缺省(0)/不符时按缺失处理
+                    // 按 type 为 ONNX AttributeProto::INTS 判定，type 缺省(0)/不符时按缺失处理
                     const int64_t attr_type = attr.contains("type") ? attr["type"].get<int64_t>() : 0;
                     if (attr_type != ATTR_TYPE_INTS) {
                         continue;
@@ -71,7 +71,7 @@ static Status ParseParamsInt8Transpose(const ge::Operator& op_src, ge::Operator&
     std::vector<int64_t> dims = {num};
     ge::Tensor tensor = Vec2Tensor(axes, dims, ge::DT_INT64);
     op_dest.SetAttr("axes", tensor);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

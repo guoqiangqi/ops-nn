@@ -28,7 +28,7 @@ using ge::Operator;
 namespace domi {
 using json = nlohmann::json;
 
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static constexpr int32_t ATTR_TYPE_FLOAT = 1;
 static constexpr int32_t ATTR_TYPE_INT = 2;
 
@@ -41,7 +41,7 @@ static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_des
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前逐条扫描全部属性、无 break：同名属性入 std::map 时后者覆盖前者；
+                // 逐条扫描全部属性、无 break：同名属性入 std::map 时后者覆盖前者；
                 // 属性 type 与算子声明不符时按缺失处理
                 for (json& attr : attrs["attribute"]) {
                     if (!attr.is_object()) {
@@ -75,7 +75,7 @@ static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_des
         }
     }
 
-    // 迁移前取 node->input_size()/node->output_size()，解耦后取 op_src 的输入/输出个数
+    // 输入与输出个数取 op_src 的个数
     int op_input_size = static_cast<int>(GetOnnxInputCount(op_src));
     int op_output_size = static_cast<int>(GetOnnxOutputCount(op_src));
     op_dest.DynamicInputRegister("x", op_input_size);
@@ -86,7 +86,7 @@ static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_des
     op_dest.SetAttr("num_input", op_input_size);
     op_dest.SetAttr("num_output", op_output_size);
 
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

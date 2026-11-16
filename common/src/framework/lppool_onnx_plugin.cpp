@@ -130,7 +130,7 @@ static Status AvgUpdateAttrFromOnnx(const Operator& op_src, AvgLpPoolAttr& node_
         if (!attrs.contains("attribute") || !attrs["attribute"].is_array()) {
             return SUCCESS;
         }
-        // 迁移前按属性名命中即取、else-if 链、无 type 校验、无 break：
+        // 按属性名命中即取、else-if 链、无 type 校验、无 break：
         // 列表类属性重复出现时追加（不覆盖），标量类属性后出现者生效。
         for (json& attr : attrs["attribute"]) {
             const std::string attr_name = attr.value("name", "");
@@ -227,7 +227,7 @@ static Status ParseParamsLpPool(const ge::Operator& op_src, ge::Operator& op_des
     op_dest.SetAttr("trans_2d", trans);
     op_dest.SetAttr("p", node_attr.p);
 
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

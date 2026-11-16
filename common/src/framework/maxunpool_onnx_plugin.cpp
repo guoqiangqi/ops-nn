@@ -28,14 +28,14 @@ constexpr int OUTPUT_SHAPE_INDEX = 2;
 namespace domi {
 using json = nlohmann::json;
 
-// 迁移前 ge::onnx::AttributeProto::INTS 的取值
+// 对应 ONNX AttributeProto::INTS 的取值
 static constexpr int32_t ATTR_TYPE_INTS = 7;
 
 static Status ParseParamsMaxUnpool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // 迁移前先无条件写 original_type（位于 kernel_shape 校验之前），故 FAILED 路径上该属性也已写出
+    // original_type 无条件写出（位于 kernel_shape 校验之前），FAILED 路径上该属性也已写出
     op_dest.SetAttr("original_type", "ai.onnx::11::MaxUnpool");
-    // 迁移前取 node->input_size()，解耦后取 op_src 已挂载的输入个数
+    // 输入个数取 op_src 已挂载的个数
     int n = static_cast<int>(GetOnnxInputCount(op_src));
     std::vector<int> kernel_shape = {};
     std::vector<int> pads = {};
@@ -48,12 +48,12 @@ static Status ParseParamsMaxUnpool(const ge::Operator& op_src, ge::Operator& op_
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
-                    // 迁移前的 attr.type() 校验：类型与声明不符（非 INTS）时按缺失处理
+                    // 属性 type 校验：类型与声明不符（非 INTS）时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_type != ATTR_TYPE_INTS) {
                         continue;
                     }
-                    // 迁移前逐条扫描全部属性、命中后不 break：同名属性重复出现时元素累计追加。
+                    // 逐条扫描全部属性、命中后不 break：同名属性重复出现时元素累计追加。
                     // GE 序列化 ints 属性时会省略空列表的 "ints" 字段，此时等价于空列表
                     if (attr_name == "kernel_shape") {
                         if (attr.contains("ints") && attr["ints"].is_array()) {
@@ -100,7 +100,7 @@ static Status ParseParamsMaxUnpool(const ge::Operator& op_src, ge::Operator& op_
     op_dest.SetAttr("kernel_shape", kernel_shape);
     op_dest.SetAttr("pads", pads);
     op_dest.SetAttr("strides", strides);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

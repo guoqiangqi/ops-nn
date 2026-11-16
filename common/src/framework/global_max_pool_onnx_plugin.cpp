@@ -22,18 +22,18 @@
 
 namespace domi {
 
-// 迁移前本插件未读取任何 onnx 属性（未访问 node->attribute()），解耦后同样不做 "attribute"
+// 本插件不读取任何 onnx 属性，因此不做 "attribute"
 // JSON 解析：属性缺失、属性非法 JSON 均不影响解析结果，恒返回 SUCCESS。
 static Status ParseParamsGlobalMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // 迁移前为 node->input_size() / node->output_size()，解耦后取 op_src 已挂载的输入/输出个数
+    // 输入与输出个数取 op_src 已挂载的个数
     int input_size = static_cast<int>(GetOnnxInputCount(op_src));
     int output_size = static_cast<int>(GetOnnxOutputCount(op_src));
 
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", output_size);
 
-    // 迁移前为 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

@@ -39,7 +39,7 @@ static Status ParseParamsInt8Dequantize(const ge::Operator& op_src, ge::Operator
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
-                    // 迁移前按属性名子串匹配，且两处为独立 if：同一个名字同时命中两个子串时两处都更新。
+                    // 按属性名子串匹配，且两处为独立 if：同一个名字同时命中两个子串时两处都更新。
                     if (attr_name.find("scale") != std::string::npos) {
                         if (attr.contains("f")) {
                             // 标量浮点在 JSON 中以字符串承载
@@ -73,7 +73,7 @@ static Status ParseParamsInt8Dequantize(const ge::Operator& op_src, ge::Operator
     op_dest.SetAttr("original_type", "ai.onnx::11::Int8Dequantize");
     op_dest.SetAttr("scale", scale);
     op_dest.SetAttr("offset", offset);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

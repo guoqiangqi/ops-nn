@@ -34,7 +34,7 @@ static Status ParseParamsSoftmaxCrossEntropyLoss(const ge::Operator& op_src, ge:
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
                     const int64_t attr_type = attr.contains("type") ? attr["type"].get<int64_t>() : 0;
-                    // 迁移前的 attr.type() 校验：type 与声明不符（含 type 缺省）时按属性缺失处理，
+                    // 属性 type 校验：type 与声明不符（含 type 缺省）时按属性缺失处理，
                     // 不写出该属性；属性命中即写出，不做默认值兜底。
                     if (attr_name == "ignore_index" && attr_type == ONNX_ATTR_TYPE_INT) {
                         // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时 ignore_index 实际为 0

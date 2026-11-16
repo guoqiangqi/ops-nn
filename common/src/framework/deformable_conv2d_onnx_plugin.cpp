@@ -22,7 +22,7 @@ using namespace ge;
 namespace domi {
 using json = nlohmann::json;
 
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static constexpr int32_t ATTR_TYPE_INT = 2;
 static constexpr int32_t ATTR_TYPE_STRING = 3;
 static constexpr int32_t ATTR_TYPE_INTS = 7;
@@ -46,7 +46,7 @@ static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operat
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
                     std::string attr_name = attr.value("name", "");
-                    // 迁移前的 attr.type() 校验，类型与声明不符时按缺失处理
+                    // 属性 type 校验，类型与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_name == "strides" && attr_type == ATTR_TYPE_INTS) {
                         // GE 序列化 ints 属性时会省略空列表的 "ints" 字段，此时等价于空列表
@@ -86,7 +86,7 @@ static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operat
                             pads.push_back(static_cast<int>(attr_ints[0]));
                             pads.push_back(static_cast<int>(attr_ints[0]));
                         } else if (attr_ints.size() == 2) {
-                            // 2 元 pads 的补全（迁移前源码语义）：[x0, x0, x1, x1]
+                            // 2 元 pads 的补全：[x0, x0, x1, x1]
                             pads.push_back(static_cast<int>(attr_ints[0]));
                             pads.push_back(static_cast<int>(attr_ints[0]));
                             pads.push_back(static_cast<int>(attr_ints[1]));

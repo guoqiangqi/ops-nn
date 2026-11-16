@@ -28,7 +28,7 @@ static const int kIndex = 2;
 static const int kLen2 = 2;
 static const int kLen3 = 3;
 static const int ONNX_1D_ATTR_PAD_LEN = 2;
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static const int32_t ATTR_TYPE_INT = 2;
 static const int32_t ATTR_TYPE_STRING = 3;
 static const int32_t ATTR_TYPE_INTS = 7;
@@ -67,7 +67,7 @@ static Status AttrUpdate(std::vector<int32_t>& dst, std::vector<int32_t>& src, i
 
 static void GetIntsValue(const json& attr, std::vector<int32_t>& ints_value)
 {
-    // 迁移前的 attr.ints()：GE 序列化会省略空列表的 "ints" 字段，此时等价于空列表
+    // attr.ints() 的取值：GE 序列化会省略空列表的 "ints" 字段，此时等价于空列表
     if (!attr.contains("ints") || !attr["ints"].is_array()) {
         return;
     }
@@ -138,10 +138,10 @@ static Status SetAttrToOpConvTranspose(const ge::Operator& op_src, ge::Operator&
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前逐条扫描全部属性、命中后不 break：同名属性重复出现时后者生效
+                // 逐条扫描全部属性、命中后不 break：同名属性重复出现时后者生效
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
-                    // 迁移前的 attr.type() 校验：类型与声明不符时按缺失处理
+                    // 属性 type 校验：类型与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_type == ATTR_TYPE_INTS) {
                         std::vector<int32_t> ints_value;
@@ -236,10 +236,10 @@ static Status SetAttrToOpConvTranspose(const ge::Operator& op_src, ge::Operator&
 
 static Status ParseParamsConvTranspose(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // 迁移前取 node->input_size()，解耦后取 op_src 已挂载的输入个数
+    // 输入个数取 op_src 已挂载的个数
     int n = static_cast<int>(GetOnnxInputCount(op_src));
     op_dest.SetAttr("input_num", n);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

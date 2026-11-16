@@ -25,7 +25,7 @@ static Status ParseParamsAscendRequantS16(const ge::Operator& op_src, ge::Operat
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前无 type 校验，只按属性名命中且 i 非 0 置位，命中即结束该属性扫描
+                // 不做 type 校验，只按属性名命中且 i 非 0 置位，命中即结束该属性扫描
                 for (json& attr : attrs["attribute"]) {
                     if (attr.value("name", "") == "dual_output" && attr.contains("i") &&
                         attr["i"].get<int64_t>() != 0) {

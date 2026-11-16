@@ -109,7 +109,7 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
 
     op_dest.SetAttr("alpha", alpha_value);
     op_dest.SetAttr("beta", beta_value);
-    // 迁移前取 node->name()；解耦后统一从 op_src 取名，取名失败返回 FAILED（与其他插件一致）
+    // 节点名统一从 op_src 取名，取名失败返回 FAILED（与其他插件一致）
     std::string src_name_str;
     if (GetOpNameChecked(op_src, src_name_str) != SUCCESS) {
         return FAILED;
@@ -119,8 +119,8 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
     op_dest.SetAttr("transpose_x2", trans_b);
     op_dest.SetAttr("enable_uncache", enable_uncache);
     op_dest.SetAttr("fixed_shift_value", fixed_shift_value);
-    // 迁移前用 node->input_size()（真实节点为 2 或 3）注册动态输入、并注册 1 个动态输出。
-    // 解耦后等价来源是 GetOnnxInputCount(op_src)（优先读 "input" 属性列表，取不到才回退 GetInputsSize()）。
+    // 按 GetOnnxInputCount(op_src) 注册动态输入（真实节点为 2 或 3）、并注册 1 个动态输出。
+    // 该计数优先读 "input" 属性列表，取不到才回退 GetInputsSize()。
     int input_size_attr = GetOnnxInputCount(op_src);
     op_dest.SetAttr("input_size", input_size_attr);
     op_dest.DynamicInputRegister("x", input_size_attr);

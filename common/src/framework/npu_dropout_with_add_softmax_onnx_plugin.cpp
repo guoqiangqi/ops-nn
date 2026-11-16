@@ -28,14 +28,14 @@ using ge::Operator;
 using json = nlohmann::json;
 
 namespace {
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 constexpr int32_t ATTR_TYPE_FLOAT = 1;
 constexpr int32_t ATTR_TYPE_INT = 2;
 } // namespace
 
 static Status ParseParamsNpuDropoutWithAddSoftmax(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // 迁移前取 node->input_size()/output_size()，解耦后等价读取 op_src 已挂载的动态输入/输出个数
+    // 输入/输出个数读取 op_src 已挂载的动态个数
     const int input_size = static_cast<int>(GetOnnxInputCount(op_src));
     const int output_size = static_cast<int>(GetOnnxOutputCount(op_src));
     op_dest.DynamicInputRegister("x", input_size);
@@ -53,7 +53,7 @@ static Status ParseParamsNpuDropoutWithAddSoftmax(const ge::Operator& op_src, ge
                     const std::string attr_name = attr.value("name", "");
                     // 属性 type 与算子声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
-                    // 保持迁移前 if/else-if 结构：alpha 计数 FLOAT 类型的出现次数，dim 无计数、后出现者生效
+                    // 保持 if/else-if 结构：alpha 计数 FLOAT 类型的出现次数，dim 无计数、后出现者生效
                     if (attr_name == "alpha" && attr_type == ATTR_TYPE_FLOAT) {
                         required_attr_num++;
                         // 浮点属性以字符串承载；"f" 键缺省（proto3 省略值为 0 的标量）时取 0.0，
@@ -86,7 +86,7 @@ static Status ParseParamsNpuDropoutWithAddSoftmax(const ge::Operator& op_src, ge
         return FAILED;
     }
 
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

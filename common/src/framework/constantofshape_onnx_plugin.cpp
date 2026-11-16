@@ -57,7 +57,7 @@ static DataType GetGeDataType(int32_t data_type)
     return onnxToGeDataType[data_type];
 }
 
-// 迁移前 TensorProto 的 typed 数据由 protobuf 持有；解耦后由本地容器持有，
+// TensorProto 的 typed 数据由本地容器持有，
 // ge::Tensor 构造时按字节数拷贝数据，容器生命周期覆盖该构造即可。
 struct TensorProtoData {
     vector<int64_t> int64_data;
@@ -140,7 +140,7 @@ static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operato
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前逐条扫描全部属性、命中后不 break：同名属性重复出现时后出现者生效
+                // 逐条扫描全部属性、命中后不 break：同名属性重复出现时后出现者生效
                 for (json& attr : attrs["attribute"]) {
                     if (attr.value("name", "") != "value") {
                         continue;
@@ -179,11 +179,11 @@ static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operato
             return FAILED;
         }
     }
-    // 迁移前 data 指向 protobuf 的容器：未命中属性时用默认 value（float 0，长度 4）；
-    // 命中属性但 dtype 不受支持（如 BF16）时数据指针为空、长度 0，这里不再补齐，保持迁移前 GetSize() 语义
+    // data 指向本地容器：未命中属性时用默认 value（float 0，长度 4）；
+    // 命中属性但 dtype 不受支持（如 BF16）时数据指针为空、长度 0，这里不再补齐，保持 GetSize() 语义
     const ge::Tensor valueTensor(tensorDesc, data, size);
     op_dest.SetAttr("value", valueTensor);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

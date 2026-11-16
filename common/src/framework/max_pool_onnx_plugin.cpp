@@ -37,7 +37,7 @@ using json = nlohmann::json;
 
 static const int OUTPUT_SIZE = 1;
 static const int LEN_ATTR_1D = 1;
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static constexpr int32_t ATTR_TYPE_INT = 2;
 static constexpr int32_t ATTR_TYPE_STRING = 3;
 static constexpr int32_t ATTR_TYPE_INTS = 7;
@@ -70,10 +70,10 @@ static Status UpdateOnnxAttrFromOnnx(const ge::Operator& op_src, OnnxAttr& onnx_
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前逐条扫描属性、无 break：列表类属性重复出现时追加，标量类属性后出现者生效
+                // 逐条扫描属性、无 break：列表类属性重复出现时追加，标量类属性后出现者生效
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
-                    // 迁移前的 attr.type() 校验：type 与声明不符时按缺失处理
+                    // 属性 type 校验：type 与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_name == "kernel_shape" && attr_type == ATTR_TYPE_INTS) {
                         // GE 序列化 ints 属性时会省略空列表的 "ints" 字段，此时等价于空列表
@@ -142,7 +142,7 @@ static Status UpdateOnnxAttrFromOnnx(const ge::Operator& op_src, OnnxAttr& onnx_
                             onnx_attr.dilations.push_back(value);
                         }
                         if (attr_ints.size() == static_cast<size_t>(LEN_ATTR_1D)) {
-                            // 迁移前一元时补的是首元素本身（attr.ints(0)），不是常量 1
+                            // 一元时补的是首元素本身，不是常量 1
                             onnx_attr.dilations.push_back(attr_ints[0]);
                             onnx_attr.trans_2d = true;
                         }
@@ -186,7 +186,7 @@ static void MaybeChangeAttr(std::vector<int64_t>& value, int64_t length, int64_t
 
 static Status ParseParamsMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // 迁移前 node->output_size()；解耦后从 op_src 读 ONNX 声明个数（"output" 属性列表，
+    // 输出个数从 op_src 读 ONNX 声明个数（"output" 属性列表，
     // 取不到时回退描述符计数）。声明了 Indices 输出（个数 != 1）时不支持转换。
     if (GetOnnxOutputCount(op_src) != OUTPUT_SIZE) {
         OP_LOGE("MaxPool", "The output of Indices is not support, transforming failed.");
@@ -207,7 +207,7 @@ static Status ParseParamsMaxPool(const ge::Operator& op_src, ge::Operator& op_de
         return FAILED;
     }
 
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

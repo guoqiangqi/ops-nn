@@ -19,7 +19,7 @@
 namespace domi {
 static Status ParseParamsIf(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // 迁移前 node->input_size()，解耦后等价读取 op_src 已挂载的输入个数（首个输入为条件 condition）
+    // 输入个数读取 op_src 已挂载的个数（首个输入为条件 condition）
     int in_size = GetOnnxInputCount(op_src) - 1;
     if (in_size < 0) {
         OP_LOGE(GetOpName(op_dest).c_str(), "If input num is less than 0.");

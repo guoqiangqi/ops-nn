@@ -139,7 +139,7 @@ static Status QuantUpdateAttrFromOnnx(const json& attrs, BasicGRUInplaceFillWind
             }
             op_dest.SetAttr("quant_offset_x", quant_offset_x);
         } else if (attr_name == "quant_sqrt_mode_x" && (attr.contains("i") ? attr["i"].get<int64_t>() : 0) != 0) {
-            // 迁移前该分支不校验 type，只看 i 是否为 0；置 true 后不再回置 false
+            // 该分支不校验 type，只看 i 是否为 0；置 true 后不再回置 false
             nodeAttr.quant_sqrt_mode_x = true;
         } else if (attr_name == "quant_scale_h" && attr_type == ONNX_ATTR_TYPE_FLOAT) {
             float quant_scale_h = 0.0f;
@@ -170,7 +170,7 @@ static Status QuantUpdateAttrFromOnnx(const json& attrs, BasicGRUInplaceFillWind
         } else if (attr_name == "quant_dtype" && attr_type == ONNX_ATTR_TYPE_INT) {
             op_dest.SetAttr("quant_dtype", attr.contains("i") ? attr["i"].get<int64_t>() : 0);
         }
-        // 迁移前每处理完一条属性即无条件写出这两个 bool 标志（属性列表非空才写出）
+        // 每处理完一条属性即无条件写出这两个 bool 标志（属性列表非空才写出）
         op_dest.SetAttr("quant_sqrt_mode_x", nodeAttr.quant_sqrt_mode_x);
         op_dest.SetAttr("quant_sqrt_mode_h", nodeAttr.quant_sqrt_mode_h);
     }

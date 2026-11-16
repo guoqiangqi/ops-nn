@@ -33,7 +33,7 @@ static Status ParseParamsCommonGRU(const ge::Operator& op_src, ge::Operator& op_
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 属性 type 与声明不符时按缺失处理；迁移前逐条覆盖、无 break，同名属性后者生效
+                // 属性 type 与声明不符时按缺失处理；逐条覆盖、无 break，同名属性后者生效
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
@@ -56,7 +56,7 @@ static Status ParseParamsCommonGRU(const ge::Operator& op_src, ge::Operator& op_
             return FAILED;
         }
     }
-    // hidden_size 迁移前始终写出（默认 0）；direction 仅在命中属性时写出，缺失时不落键
+    // hidden_size 始终写出（默认 0）；direction 仅在命中属性时写出，缺失时不落键
     op_dest.SetAttr("hidden_size", hidden_size);
     if (direction_exist) {
         op_dest.SetAttr("direction", direction);
