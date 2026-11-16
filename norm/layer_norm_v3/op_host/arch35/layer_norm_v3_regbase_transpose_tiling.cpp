@@ -27,6 +27,7 @@ constexpr uint64_t NUM_TWO = 2;
 constexpr uint64_t BFP32_SIZE = sizeof(float);
 constexpr uint64_t B16_SIZE = BFP32_SIZE / NUM_TWO;
 constexpr uint64_t TRANSPOSE_R_LIMIT = 16;
+constexpr uint64_t TRANSPOSE_MIN_VL_PER_CORE = 8;
 constexpr uint64_t TRANSPOSE_ROWS = 16;
 constexpr uint64_t TRANSPOSE_BLOCK_BYTES = 32;
 constexpr uint64_t TRANSPOSE_MAX_REPEATS = 255;
@@ -37,7 +38,8 @@ constexpr uint64_t BUFFER_COUNT = NUM_TWO;
 
 bool LayerNormV3RegBaseTransposeTiling::IsCapable()
 {
-    return commonParams.isRegBase && commonParams.rowSize <= TRANSPOSE_R_LIMIT;
+    return commonParams.isRegBase && commonParams.rowSize <= TRANSPOSE_R_LIMIT &&
+           CeilDiv(commonParams.colSize, commonParams.coreNum) > TRANSPOSE_MIN_VL_PER_CORE * commonParams.vlFp32;
 }
 
 uint64_t LayerNormV3RegBaseTransposeTiling::GetTilingKey() const
