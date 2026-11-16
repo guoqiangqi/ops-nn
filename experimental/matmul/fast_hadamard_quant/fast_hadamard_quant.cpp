@@ -253,8 +253,8 @@ static void ValidateGroupTensorShape(const char* name, const c10::optional<at::T
     TORCH_CHECK(tensor.size(tensor.dim() - 1) == static_cast<int64_t>(groupsPerRow), name,
                 " last dimension must equal groups per row (", groupsPerRow, ")");
     if (tensor.dim() == 2) {
-        TORCH_CHECK(tensor.size(0) == static_cast<int64_t>(batch), name, " first dimension must equal batch (", batch,
-                    ")");
+        TORCH_CHECK(tensor.size(0) == 1 || tensor.size(0) == static_cast<int64_t>(batch), name,
+                    " first dimension must be 1 or batch (", batch, ")");
     }
 }
 

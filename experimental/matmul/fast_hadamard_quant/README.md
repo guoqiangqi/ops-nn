@@ -27,7 +27,7 @@
   ```
 
   - 输入 `x`：`float16`，`ND`，shape `[..., n]`，`n` 为 2 的幂，`2 < n <= 16384`。
-  - 输入 `group_scales`（可选）：`float16`，连续 NPU tensor（与 `x` 同设备），分组量化 scale，shape `[groups]` 或 `[batch, groups]`；`groups = n / group_size`。
+  - 输入 `group_scales`（可选）：`float16`，连续 NPU tensor（与 `x` 同设备），分组量化 scale，shape `[groups]`、`[1, groups]`（广播）或 `[batch, groups]`；`groups = n / group_size`。
   - 输入 `group_offsets`（可选）：`float16`，连续 NPU tensor（与 `x` 同设备），分组量化 offset，shape 同上。
   - 属性 `scale`（float，默认 1.0）：`group_scales` 缺省时使用的统一 scale。
   - 属性 `group_size`（int，默认 0 表示整行）：沿 `n` 的量化分组大小，须为 `n` 的偶数因子。

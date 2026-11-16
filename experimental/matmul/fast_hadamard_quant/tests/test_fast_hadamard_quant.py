@@ -101,7 +101,7 @@ def run_group_tensor_validation():
     wrong_batch = torch.ones(2, 2, dtype=DTYPE).npu()
     expect_rejected(
         lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(x, wrong_batch, None, 1.0, 64, 0.0, y),
-        "group_scales first dimension must equal batch (1)",
+        "group_scales first dimension must be 1 or batch (1)",
     )
 
     wrong_dtype = torch.ones(2, dtype=torch.float32).npu()
@@ -116,10 +116,18 @@ def run_group_tensor_validation():
         "group_scales must be on the NPU device",
     )
 
-    noncontiguous_scales = torch.ones(2, 1, dtype=DTYPE).npu().transpose(0, 1)
+    noncontiguous_scales = torch.ones(2, 2, dtype=DTYPE).npu().transpose(0, 1)
     expect_rejected(
         lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(x, noncontiguous_scales, None, 1.0, 64, 0.0, y),
         "group_scales must be contiguous",
+    )
+
+    short_offsets = torch.ones(1, 1, dtype=DTYPE).npu()
+    expect_rejected(
+        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(
+            x, valid_scales, short_offsets, 1.0, 64, 0.0, y
+        ),
+        "group_offsets last dimension must equal groups per row (2)",
     )
 
     wrong_offset_dtype = torch.ones(2, dtype=torch.float32).npu()
@@ -133,17 +141,17 @@ def run_group_tensor_validation():
 
 
 def run_grouped_case():
-    x = torch.randn(1, 128, dtype=DTYPE).npu()
+    x = torch.randn(2, 128, dtype=DTYPE).npu()
     scales = torch.tensor([[0.5, 1.0]], dtype=DTYPE).npu()
-    y = torch.empty(1, 64, dtype=torch.int8).npu()
+    y = torch.empty(2, 64, dtype=torch.int8).npu()
 
     transformed = hadamard_butterfly(x)
     transformed[:, :64] = transformed[:, :64] * scales[:, :1]
     transformed[:, 64:] = transformed[:, 64:] * scales[:, 1:]
     y_ref = pack_int4(quantize_int4_values(transformed, 1.0))
     torch.ops.ascend_ops_nn.fast_hadamard_quant(x, scales, None, 1.0, 64, 0.0, y)
-    assert torch.equal(y, y_ref), "valid [batch, groups] group_scales must remain supported"
-    logging.info("grouped quantization test PASSED")
+    assert torch.equal(y, y_ref), "valid [1, groups] group_scales must broadcast across rows"
+    logging.info("grouped broadcast quantization test PASSED")
 
 
 if __name__ == "__main__":
