@@ -165,7 +165,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>groupIndexOptional (aclTensor*)</td>
       <td>Input</td>
       <td>The optional input group_index in the formula, the number of grouped tokens in count mode. When passed, only the first min(sum(group_index), number of rows) rows are computed and written; the remaining rows are not written (their content is undefined). Set to nullptr if not passed.</td>
-      <td><ul><li>Must be a 1-D non-empty tensor; elements must be greater than or equal to 0, and sum(group_index) must be greater than 0.</li><li>Supported only on Ascend 950PR/950DT products.</li></ul></td>
+      <td><ul><li>Must be a 1-D non-empty tensor; elements must be greater than or equal to 0, and sum(group_index) must be greater than 0.</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>

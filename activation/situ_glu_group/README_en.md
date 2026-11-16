@@ -121,14 +121,14 @@ English | [简体中文](./README.md)
     <tr>
       <td>weight</td>
       <td>Optional input</td>
-      <td><ul><li>Per-row weight scalar, multiplied into the SiTU activation result.</li><li>The number of elements equals the product of the dimensions of x before the dim axis; when dim is -1, it equals the product of all dimensions except the last one.</li><li>Supported only on Ascend 950PR/950DT products.</li></ul></td>
+      <td><ul><li>Per-row weight scalar, multiplied into the SiTU activation result.</li><li>The number of elements equals the product of the dimensions of x before the dim axis; when dim is -1, it equals the product of all dimensions except the last one.</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>group_index</td>
       <td>Optional input</td>
-      <td><ul><li>Number of grouped tokens in count mode. A 1-D non-empty tensor whose elements must be greater than or equal to 0, and sum(group_index) must be greater than 0.</li><li>When passed, only the first min(sum(group_index), number of rows) rows are computed and written; the remaining rows are not written (their content is undefined), and the caller must apply masking.</li><li>Supported only on Ascend 950PR/950DT products.</li></ul></td>
+      <td><ul><li>Number of grouped tokens in count mode. A 1-D non-empty tensor whose elements must be greater than or equal to 0, and sum(group_index) must be greater than 0.</li><li>When passed, only the first min(sum(group_index), number of rows) rows are computed and written; the remaining rows are not written (their content is undefined), and the caller must apply masking.</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -144,8 +144,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - Non-contiguous tensors are supported.
-- This operator is currently implemented only on Ascend 950PR/950DT products; other products are not supported.
-- weight and group_index are optional inputs and are supported only on Ascend 950PR/950DT products.
+- weight and group_index are optional inputs.
 - When group_index is passed, its elements must be greater than or equal to 0 and sum(group_index) must be greater than 0. Only the first realBs rows are written; the content of the remaining rows is undefined, and the caller must apply masking.
 - beta must be a non-zero value; passing 0 returns a parameter validation failure.
 

@@ -119,14 +119,14 @@
     <tr>
       <td>weight</td>
       <td>可选输入</td>
-      <td><ul><li>逐行权重标量，乘到SiTU激活结果上。</li><li>元素个数等于x在dim轴之前各维的乘积；dim为-1时等于除最后一维外各维的乘积。</li><li>仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
+      <td><ul><li>逐行权重标量，乘到SiTU激活结果上。</li><li>元素个数等于x在dim轴之前各维的乘积；dim为-1时等于除最后一维外各维的乘积。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>group_index</td>
       <td>可选输入</td>
-      <td><ul><li>count模式的分组token数。1维非空Tensor，元素值必须大于等于0，且sum(group_index)必须大于0。</li><li>传入时仅前min(sum(group_index), 行数)行参与计算并写出，其余行不写出（内容未定义），调用方需自行掩码。</li><li>仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
+      <td><ul><li>count模式的分组token数。1维非空Tensor，元素值必须大于等于0，且sum(group_index)必须大于0。</li><li>传入时仅前min(sum(group_index), 行数)行参与计算并写出，其余行不写出（内容未定义），调用方需自行掩码。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -142,8 +142,7 @@
 ## 约束说明
 
 - 支持非连续Tensor。
-- 本算子当前仅在Ascend 950PR/950DT系列产品上实现，其他产品不支持。
-- weight与group_index为可选输入，仅Ascend 950PR/950DT系列产品支持传入。
+- weight与group_index为可选输入。
 - group_index传入时，元素值必须大于等于0且sum(group_index)必须大于0；仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
 - beta必须为非零值，传入0会返回参数校验失败。
 

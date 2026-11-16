@@ -165,7 +165,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的可选输入group_index，count模式的分组token数。传入时仅前min(sum(group_index), 行数)行参与计算并写出，其余行不写出（内容未定义）。不传时置nullptr。</td>
-      <td><ul><li>必须为1维非空Tensor，元素值必须大于等于0，且sum(group_index)必须大于0。</li><li>仅Ascend 950PR/950DT系列产品支持传入。</li></ul></td>
+      <td><ul><li>必须为1维非空Tensor，元素值必须大于等于0，且sum(group_index)必须大于0。</ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
