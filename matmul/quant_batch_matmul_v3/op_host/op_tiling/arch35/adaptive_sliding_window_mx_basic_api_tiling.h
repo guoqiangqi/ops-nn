@@ -73,6 +73,7 @@ private:
     void NormalizeSingleRoundTailSplitBasicBlock();
     void AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step, uint32_t baseK) const;
     bool IsHif4BlazeCapable() const;
+    bool IsMxL0CPingpongTemplateEnabled() const;
 
 protected:
     void ResetTilingData() override;

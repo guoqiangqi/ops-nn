@@ -23,6 +23,9 @@
 #include "../../../../op_host/mx_scale_nz_shape.h"
 #include "../../../../op_host/op_tiling/quant_batch_matmul_v3_tiling_cache_key.h"
 #include "tiling_context_faker.h"
+// master 的 OnlyNewMixRoutesUseCommonBaseBlockForLongK 用例直接构造 fe::PlatFormInfos；
+// SocSpec 下沉后 base_block_calculator.h 不再传递包含该头，UT 自行补齐。
+#include "platform/platform_infos_def.h"
 
 static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParamsDav3510 = GetParams("Dav3510");
 
@@ -355,9 +358,10 @@ TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyOnArch35)
     MxStateProbe tiling;
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
     tiling.inputParams_.kSize = 8192;
+    tiling.adaptiveWin_.totalWinCnt = 2U; // Template gating requires more than one round per core.
     uint32_t factorA = 64;
     uint32_t factorB = 32;
-    const bool pingpong = optiling::IsMxL0CPingpong(tiling.inputParams_);
+    const bool pingpong = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.compileInfo_);
     EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), pingpong ? 2048U : 8192U);
     EXPECT_EQ(factorA, pingpong ? 16U : 64U);
     EXPECT_EQ(factorB, pingpong ? 8U : 32U);
@@ -367,6 +371,25 @@ TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyOnArch35)
     EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 8192U);
     EXPECT_EQ(factorA, 64U);
     EXPECT_EQ(factorB, 32U);
+}
+
+TEST(QuantBatchMatmulMxState, PingpongTemplateSkipsSingleRoundCases)
+{
+    MxStateProbe tiling;
+    tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
+    tiling.inputParams_.kSize = 8192;
+    const bool pingpongCapable = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.compileInfo_);
+    // Total blocks only fill one round per core: the template must stay off and factors stay untouched.
+    tiling.adaptiveWin_.totalWinCnt = 1U;
+    EXPECT_FALSE(tiling.IsMxL0CPingpongTemplateEnabled());
+    uint32_t factorA = 64;
+    uint32_t factorB = 32;
+    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 8192U);
+    EXPECT_EQ(factorA, 64U);
+    EXPECT_EQ(factorB, 32U);
+    // Multi-round cases follow the shape-level pingpong capability.
+    tiling.adaptiveWin_.totalWinCnt = 2U;
+    EXPECT_EQ(tiling.IsMxL0CPingpongTemplateEnabled(), pingpongCapable);
 }
 
 TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)
