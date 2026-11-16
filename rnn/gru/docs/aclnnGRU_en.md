@@ -5,7 +5,7 @@
 ## Applicable Products
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT products</term>: Not supported
+- <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 products</term>: Supported
@@ -337,11 +337,11 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>input, params, output, or hy is a null pointer, or rOut, zOut, nOut, hnOut, or hOut is a null pointer in training mode.</td>
+      <td>input, params, output, or hy is a null pointer, rOut, zOut, nOut, hnOut, or hOut is a null pointer in training mode, or an element of params or the gated output lists in training mode is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="12">161002</td>
       <td>The data type of input, elements in params, hx, output, hy, or the gated output in training mode is not in the supported range (only FLOAT32 and FLOAT16 are supported).</td>
     </tr>
     <tr>
@@ -357,6 +357,9 @@ aclnnStatus aclnnGRU(
       <td>The dimension of input is not 2D or 3D.</td>
     </tr>
     <tr>
+      <td>numLayers is less than 1.</td>
+    </tr>
+    <tr>
       <td>The dimension of the weight in params is not 2D, or the dimension of the bias is not 1D.</td>
     </tr>
     <tr>
@@ -364,6 +367,15 @@ aclnnStatus aclnnGRU(
     </tr>
     <tr>
       <td>The shapes of weights or biases in params do not meet the expectation: $W_{ih}$ should be $[3H, I]$ for the first layer and $[3H, D*H]$ for non-first layers, $W_{hh}$ should be $[3H, H]$, and biases should be $[3H]$.</td>
+    </tr>
+    <tr>
+      <td>The sequence length T of input is less than or equal to 0.</td>
+    </tr>
+    <tr>
+      <td>In fixed-length mode, the last dimension of output is not even when bidirection is true.</td>
+    </tr>
+    <tr>
+      <td>A dimension of input or params is negative (-1/-2 dynamic markers): dynamic dimensions must be resolved to concrete values during graph construction; runtime inputs carrying them are rejected.</td>
     </tr>
   </tbody></table>
 
@@ -415,7 +427,7 @@ aclnnStatus aclnnGRU(
 - Deterministic computation:
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: aclnnGRU defaults to a deterministic implementation.
+  - <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: aclnnGRU defaults to a deterministic implementation.
 
   <!-- end id7 -->
 
