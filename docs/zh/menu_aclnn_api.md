@@ -439,6 +439,7 @@
 - [aclnnThresholdBackward](../../activation/threshold_grad_v2_d/docs/aclnnThresholdBackward.md)
 - [aclnnTopKTopPSample](../../index/top_k_top_p_sample/docs/aclnnTopKTopPSample.md)
 - [aclnnTopKTopPSampleV2](../../index/top_k_top_p_sample_v2/docs/aclnnTopKTopPSampleV2.md)
+- [aclnnTopkExt](../../index/gather_elements/docs/aclnnTopkExt.md)
 - [aclnnTransQuantParam](../../quant/trans_quant_param/docs/aclnnTransQuantParam.md)
 - [aclnnTransQuantParamV2](../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md)
 - [aclnnTransQuantParamV3](../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV3.md)
