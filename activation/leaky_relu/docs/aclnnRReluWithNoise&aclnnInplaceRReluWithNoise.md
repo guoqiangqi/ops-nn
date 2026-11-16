@@ -1,4 +1,4 @@
-# aclnnRreluWithNoise&aclnnInplaceRreluWithNoise
+# aclnnRReluWithNoise&aclnnInplaceRReluWithNoise
 
 ## 产品支持情况
 
@@ -28,7 +28,7 @@
 - 计算公式：
 
   $$
-  RreluWithNoise(self)=\begin{cases}
+  RReluWithNoise(self)=\begin{cases}
   self, & self\gt0 \\
   a*self, & self\le 0
   \end{cases}
@@ -46,27 +46,27 @@
 
 ## 函数原型
 
-- aclnnRreluWithNoise和aclnnInplaceRreluWithNoise实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
-  - aclnnRreluWithNoise：需新建 y/noise 两个输出张量对象存储计算结果。
-  - aclnnInplaceRreluWithNoise：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
-- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnRreluWithNoiseGetWorkspaceSize”或“aclnnInplaceRreluWithNoiseGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnRreluWithNoise”或“aclnnInplaceRreluWithNoise”接口执行计算。
+- aclnnRReluWithNoise和aclnnInplaceRReluWithNoise实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
+  - aclnnRReluWithNoise：需新建一个输出张量对象存储计算结果。
+  - aclnnInplaceRReluWithNoise：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
+- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnRReluWithNoiseGetWorkspaceSize”或“aclnnInplaceRReluWithNoiseGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnRReluWithNoise”或“aclnnInplaceRReluWithNoise”接口执行计算。
 
 ```Cpp
-aclnnStatus aclnnRreluWithNoiseGetWorkspaceSize(
+aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(
   const aclTensor *self,
+  const aclTensor *noise,
   const aclScalar *lower,
   const aclScalar *upper,
   bool             training,
   int64_t          seed,
   int64_t          offset,
-  aclTensor       *y,
-  aclTensor       *noise,
+  aclTensor       *out,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
 
 ```Cpp
-aclnnStatus aclnnRreluWithNoise(
+aclnnStatus aclnnRReluWithNoise(
   void*             workspace,
   uint64_t          workspaceSize,
   aclOpExecutor*    executor,
@@ -74,9 +74,9 @@ aclnnStatus aclnnRreluWithNoise(
 ```
 
 ```Cpp
-aclnnStatus aclnnInplaceRreluWithNoiseGetWorkspaceSize(
-  aclTensor*       selfRef,
-  aclTensor*       noiseRef,
+aclnnStatus aclnnInplaceRReluWithNoiseGetWorkspaceSize(
+  const aclTensor* self,
+  const aclTensor* noise,
   const aclScalar* lower,
   const aclScalar* upper,
   bool             training,
@@ -87,14 +87,14 @@ aclnnStatus aclnnInplaceRreluWithNoiseGetWorkspaceSize(
 ```
 
 ```Cpp
-aclnnStatus aclnnInplaceRreluWithNoise(
+aclnnStatus aclnnInplaceRReluWithNoise(
   void*             workspace,
   uint64_t          workspaceSize,
   aclOpExecutor*    executor,
   const aclrtStream stream)
 ```
 
-## aclnnRreluWithNoiseGetWorkspaceSize
+## aclnnRReluWithNoiseGetWorkspaceSize
 
 - **参数说明：**
 
@@ -123,8 +123,18 @@ aclnnStatus aclnnInplaceRreluWithNoise(
       <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
-      <td>待进行RreluWithNoise计算的入参，公式中的self。</td>
+      <td>待进行RReluWithNoise计算的入参，公式中的self。</td>
       <td><ul><li>shape支持的维度不超过25。</li><li>数据类型需要和out的数据类型保持一致。</li><li>shape需要和out的shape保持一致。</li><li>数据格式需要和out的数据格式保持一致。</li><li>支持空Tensor。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>0-25</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>noise（aclTensor*）</td>
+      <td>输入</td>
+      <td>公式中的noise_i。</td>
+      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>shape支持的维度不超过25。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
@@ -181,20 +191,10 @@ aclnnStatus aclnnInplaceRreluWithNoise(
       <td>-</td>
     </tr>
        <tr>
-      <td>y（aclTensor*）</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
-      <td>公式中的self经RreluWithNoise计算后的结果。</td>
+      <td>均匀分布U中的upper。</td>
       <td><ul><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>数据格式需要和self的数据格式类型保持一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>noise（aclTensor*）</td>
-      <td>输出</td>
-      <td>公式中的noise_i，逐元素斜率张量；training=true时由算子生成并写回（传入内容不参与计算），training=false时不会写回该张量（参数校验仍生效）。</td>
-      <td><ul><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>数据格式需要和self的数据格式保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -248,25 +248,28 @@ aclnnStatus aclnnInplaceRreluWithNoise(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self、lower、upper、y或noise是空指针。</td>
+      <td>传入的self、noise或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
-      <td>self、y或noise的数据类型不在支持的范围之内。</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>self或noise的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>y与self的shape、数据类型或数据格式不一致。</td>
+      <td>self的Size大于noise的Size。</td>
+    </tr>
+    <tr>
+      <td>self、noise、out的数据类型、数据格式不一致。</td>
     </tr>
        <tr>
-      <td>noise与self的shape、数据类型或数据格式不一致。</td>
+      <td>self、out的shape不一致。</td>
     </tr>
     <tr>
-      <td>self、y或noise的shape维度超过25。</td>
+      <td>self或noise的shape维度超过25。</td>
     </tr>
   </tbody></table>
 
-## aclnnRreluWithNoise
+## aclnnRReluWithNoise
 
 - **参数说明：**
 
@@ -290,7 +293,7 @@ aclnnStatus aclnnInplaceRreluWithNoise(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnRreluWithNoiseGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnRReluWithNoiseGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -309,7 +312,7 @@ aclnnStatus aclnnInplaceRreluWithNoise(
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-## aclnnInplaceRreluWithNoiseGetWorkspaceSize
+## aclnnInplaceRReluWithNoiseGetWorkspaceSize
 
 - **参数说明：**
 
@@ -336,20 +339,20 @@ aclnnStatus aclnnInplaceRreluWithNoise(
     </tr></thead>
   <tbody>
       <tr>
-      <td>selfRef</td>
+      <td>self</td>
       <td>输入</td>
       <td>公式中的self。</td>
-      <td>双原地语义：该张量将被写回。shape支持的维度不超过25。</td>
+      <td>shape支持的维度不超过25。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>noiseRef</td>
+      <td>noise</td>
       <td>输入</td>
-      <td>公式中的noise_i，逐元素斜率张量；training=true时由算子生成并写回（传入内容不参与计算），training=false时不会写回该张量（参数校验仍生效）。</td>
-      <td><ul><li>双原地语义：training=true时该张量将被写回。</li><li>shape需要和selfRef的shape保持一致。</li><li>数据类型需要和selfRef的数据类型保持一致。</li><li>数据格式需要和selfRef的数据格式保持一致。</li><li>shape支持的维度不超过25。</li></ul></td>
+      <td>公式中的noise_i。</td>
+      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>数据格式需要和self的数据格式保持一致。</li><li>shape支持的维度不超过25。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-25</td>
@@ -454,25 +457,25 @@ aclnnStatus aclnnInplaceRreluWithNoise(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的selfRef、noiseRef、lower或upper是空指针。</td>
+      <td>传入的self或noise是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
-      <td>selfRef或noiseRef的数据类型不在支持的范围之内。</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
+      <td>self或noise的数据类型不在支持的范围之内。</td>
     </tr>
        <tr>
-      <td>selfRef与noiseRef的shape不一致。</td>
+      <td>self的Size大于noise的Size。</td>
     </tr>
        <tr>
-      <td>selfRef、noiseRef的数据类型、数据格式不一致。</td>
+      <td>self、noise的数据类型、数据格式不一致。</td>
     </tr>
     <tr>
       <td>self或noise的shape维度超过25。</td>
     </tr>
   </tbody></table>
 
-## aclnnInplaceRreluWithNoise
+## aclnnInplaceRReluWithNoise
 
 - **参数说明：**
 
@@ -496,7 +499,7 @@ aclnnStatus aclnnInplaceRreluWithNoise(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnInplaceRreluWithNoiseGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnInplaceRReluWithNoiseGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -518,8 +521,7 @@ aclnnStatus aclnnInplaceRreluWithNoise(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnRreluWithNoise&aclnnInplaceRreluWithNoise默认确定性实现。
-- training=true时，Ascend 950PR&950DT系列产品会校验lower≤upper、seed≥0、offset≥0，且offset需为4的倍数，不满足时返回ACLNN_ERR_PARAM_INVALID；其他产品接口层不做上述校验。
+  - aclnnRReluWithNoise&aclnnInplaceRReluWithNoise默认确定性实现。
 
 ## 调用示例
 
@@ -596,26 +598,26 @@ int main() {
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> selfShape = {2, 2};
-  std::vector<int64_t> yShape = {2, 2};
+  std::vector<int64_t> outShape = {2, 2};
   std::vector<int64_t> noiseShape = {2, 2};
   void* selfDeviceAddr = nullptr;
-  void* yDeviceAddr = nullptr;
+  void* outDeviceAddr = nullptr;
   void* noiseDeviceAddr = nullptr;
   aclTensor* self = nullptr;
-  aclTensor* y = nullptr;
+  aclTensor* out = nullptr;
   aclTensor* noise = nullptr;
   aclScalar* lower = nullptr;
   aclScalar* upper = nullptr;
   std::vector<float> selfHostData = {1, 2, 3, 4};
-  std::vector<float> yHostData = {0, 0, 0, 0};
-  std::vector<float> noiseHostData = {0, 0, 0, 0};
+  std::vector<float> outHostData = {0, 0, 0, 0};
+  std::vector<float> noiseHostData = {4, 3, 2, 1};
   float lowerValue = 0.1f;
   float upperValue = 0.3f;
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建y aclTensor
-  ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
+  // 创建out aclTensor
+  ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建noise aclTensor
   ret = CreateAclTensor(noiseHostData, noiseShape, &noiseDeviceAddr, aclDataType::ACL_FLOAT, &noise);
@@ -626,7 +628,6 @@ int main() {
   // 创建upper aclScalar
   upper = aclCreateScalar(&upperValue, aclDataType::ACL_FLOAT);
   CHECK_RET(upper != nullptr, return ret);
-  // training=true 走训练模式单 kernel（y/noise 均写回）；training=false 走推理模式（仅写 y，noise 不写回）
   bool training = false;
   int64_t seed = 0;
   int64_t offset = 0;
@@ -634,94 +635,72 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
 
-  // aclnnRreluWithNoise接口调用示例
-  // 3. 调用aclnnRreluWithNoise第一段接口
-  ret = aclnnRreluWithNoiseGetWorkspaceSize(self, lower, upper, training, seed, offset,
-                                            y, noise, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRreluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  // aclnnRReluWithNoise接口调用示例
+  // 3. 调用aclnnRReluWithNoise第一段接口
+  ret = aclnnRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
+                                            out, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // 调用aclnnRreluWithNoise第二段接口
-  ret = aclnnRreluWithNoise(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRreluWithNoise failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnRReluWithNoise第二段接口
+  ret = aclnnRReluWithNoise(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRReluWithNoise failed. ERROR: %d\n", ret); return ret);
 
   // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  auto size = GetShapeSize(yShape);
+  auto size = GetShapeSize(outShape);
   std::vector<float> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,
-           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("y result[%ld] is: %f\n", i, resultData[i]);
-  }
-  std::vector<float> noiseResultData(size, 0);
-  // training=false 时 noise 不会被写回，跳过打印；training=true 时 noise 由算子生成并写回
-  if (training) {
-    ret = aclrtMemcpy(noiseResultData.data(), noiseResultData.size() * sizeof(noiseResultData[0]), noiseDeviceAddr,
-             size * sizeof(noiseResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy noise result from device to host failed. ERROR: %d\n", ret);
-         return ret);
-    for (int64_t i = 0; i < size; i++) {
-      LOG_PRINT("noise result[%ld] is: %f\n", i, noiseResultData[i]);
-    }
+    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // aclnnInplaceRreluWithNoise接口调用示例（双原地：selfRef 总是写回，noiseRef 仅 training=true 时写回）
-  // 3. 调用aclnnInplaceRreluWithNoise第一段接口
-  ret = aclnnInplaceRreluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
+  // aclnnInplaceRReluWithNoise接口调用示例
+  // step3.调用aclnnInplaceRReluWithNoise第一段接口
+  ret = aclnnInplaceRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
                                                    &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRreluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret);
                                           return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // 调用aclnnInplaceRreluWithNoise第二段接口
-  ret = aclnnInplaceRreluWithNoise(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRreluWithNoise failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnInplaceRReluWithNoise第二段接口
+  ret = aclnnInplaceRReluWithNoise(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRReluWithNoise failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // step4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), selfDeviceAddr,
-           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy selfRef result from device to host failed. ERROR: %d\n", ret);
-       return ret);
+  // step5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("selfRef result[%ld] is: %f\n", i, resultData[i]);
-  }
-  // training=false 时 noiseRef 不会被写回，跳过打印
-  if (training) {
-    ret = aclrtMemcpy(noiseResultData.data(), noiseResultData.size() * sizeof(noiseResultData[0]), noiseDeviceAddr,
-             size * sizeof(noiseResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy noiseRef result from device to host failed. ERROR: %d\n", ret);
-         return ret);
-    for (int64_t i = 0; i < size; i++) {
-      LOG_PRINT("noiseRef result[%ld] is: %f\n", i, noiseResultData[i]);
-    }
+    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
-  aclDestroyTensor(y);
+  aclDestroyTensor(out);
   aclDestroyTensor(noise);
   aclDestroyScalar(lower);
   aclDestroyScalar(upper);
 
   // 7. 释放device资源，需要根据具体API的接口定义参数
   aclrtFree(selfDeviceAddr);
-  aclrtFree(yDeviceAddr);
+  aclrtFree(outDeviceAddr);
   aclrtFree(noiseDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
