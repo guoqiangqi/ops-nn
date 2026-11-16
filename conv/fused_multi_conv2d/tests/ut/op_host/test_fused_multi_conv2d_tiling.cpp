@@ -450,12 +450,12 @@ struct KnowledgeBankFixture {
 
     KnowledgeBankFixture()
     {
-        const std::string socDir = std::string(ROOT) + "/Ascend950PR_9599";
+        const std::string socDir = std::string(ROOT) + "/MC62CM12AA";
         const std::string bankDir = socDir + "/unified_bank";
         ::mkdir(ROOT, 0755);
         ::mkdir(socDir.c_str(), 0755);
         ::mkdir(bankDir.c_str(), 0755);
-        const std::string bankFile = bankDir + "/Ascend950PR_9599_8_AiCore_FusedMultiConv2d_runtime_kb.json";
+        const std::string bankFile = bankDir + "/MC62CM12AA_8_AiCore_FusedMultiConv2d_runtime_kb.json";
         std::ofstream out(bankFile.c_str(), std::ios::trunc);
         // FMC2D_KB_SAMPLE 指向外部条目文件时优先采用(单行 JSON,可用 tiling_sim 工具生成),
         // 用于验证外部生成条目的端到端命中;缺省落内置条目。
@@ -482,7 +482,7 @@ TEST(FusedMultiConv2dTiling, KnowledgeBankHit)
 {
     TilingInvocation invocation;
     invocation.inputHeight = 25; // ho1=25 → ho2=23,与预置条目匹配
-    invocation.socVersion = "Ascend950PR_9599";
+    invocation.socVersion = "MC62CM12AA";
     const auto result = RunTiling(invocation);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     const auto& data = result.data;
@@ -508,7 +508,7 @@ TEST(FusedMultiConv2dTiling, KnowledgeBankHit)
 TEST(FusedMultiConv2dTiling, KnowledgeBankMissFallsBackOnline)
 {
     TilingInvocation invocation;
-    invocation.socVersion = "Ascend950PR_9599"; // 与命中用例仅形状不同
+    invocation.socVersion = "MC62CM12AA"; // 与命中用例仅形状不同
     const auto result = RunTiling(invocation);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.data.ho2, 18U);
