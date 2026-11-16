@@ -11,11 +11,10 @@
 | <term>Atlas推理系列产品</term> | × |
 | <term>Atlas训练系列产品</term> | × |
 
-> 当前开发状态：目标平台仅为 A5，NN 已适配原始行 splitM、单/双 UB 工作区及 Tiling ABI 4。
-> Tensor 仓仍需提供匹配的 ABI 4 内层接口，并完成 CANN SDK 编译及 A5 设备验证；旧内层接口不能混用。
-> 发布开关继续关闭，非空输入在 ACLNN 第一段接口返回
-> `ACLNN_ERR_RUNTIME_ERROR`（361001），Graph tiling 也拒绝非空执行。
+> 当前开发状态：目标平台仅为 A5，NN/Tensor 已接入原始行 splitM、单/双 UB 工作区及 Tiling ABI 4。
+> 非空输入按正常计算路径执行，构建必须使用匹配的 ABI 4 Tensor 源码，版本不兼容时编译失败。
 > 合法空输入可生成零 workspace 的空执行计划，输出保持调用前内容。
+> CANN SDK 设备编译和 A5 上板验证仍待完成。
 
 ## 功能说明
 
@@ -324,7 +323,7 @@ ACLNN 中 `rot` 对应 `rotation`，`group_list` 对应 `groupList`，三路输�
     <tr>
       <td>图模式</td>
       <td>-</td>
-      <td>通过 <a href="op_graph/rotate_dual_level_quant_proto.h">算子 IR</a> 构图，当前拒绝非空执行。</td>
+      <td>通过 <a href="op_graph/rotate_dual_level_quant_proto.h">算子 IR</a> 构图，支持普通及分组计算。</td>
     </tr>
   </tbody>
 </table>
@@ -350,7 +349,7 @@ bash build.sh --pkg --experimental --soc=ascend950 --ops=rotate_dual_level_quant
 ./test_aclnn_rotate_dual_level_quant fp4 empty
 ```
 
-前三条非空示例当前在第一段返回 361001；最后一条演示合法空输入及空执行计划。
+前三条分别演示普通、count 分组和 cumsum 分组的非空计算；最后一条演示合法空输入及空执行计划。
 非空计算的中间结果保存在 UB，用户 GM scratch 为零；Host 预留 16MiB 系统 workspace。
 ACLNN 返回的实际 workspace 还可能包含连续化及输出回写所需空间，调用方须按接口返回值分配。
-外层组件、ABI 版本及 Tensor 侧待实现接口见[外层 kernel 接口约定](docs/rotate_dual_level_quant_kernel_contract.md)。
+外层组件、ABI 版本及 Tensor 侧接口见[外层 kernel 接口约定](docs/rotate_dual_level_quant_kernel_contract.md)。

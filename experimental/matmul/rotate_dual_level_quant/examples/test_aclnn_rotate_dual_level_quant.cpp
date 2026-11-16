@@ -162,9 +162,7 @@ int main(int argc, char** argv)
             x, rotation, nullptr, groups, mode == "cumsum" ? 0 : 1, -1, roundMode, 0, 0.0, false, level0BlockSize,
             level1BlockSize, y, level0, level1, &workspaceSize, &executor);
         if (status != ACL_SUCCESS) {
-            std::fprintf(stderr,
-                         "First API returned %d. Nonempty execution currently returns 361001 because "
-                         "the matching ops-tensor pipeline is not enabled or validated.\n",
+            std::fprintf(stderr, "aclnnRotateDualLevelQuantGetWorkspaceSize failed, status=%d.\n",
                          static_cast<int>(status));
             return 1;
         }

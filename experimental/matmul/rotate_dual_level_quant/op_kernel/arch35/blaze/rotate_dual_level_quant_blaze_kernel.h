@@ -12,12 +12,14 @@
 #include "kernel_operator.h"
 #include "../rotate_dual_level_quant_tiling_data.h"
 
-// CMake checks the explicit Tensor marker before including an incompatible legacy header.
+// The CMake-selected ABI and the Tensor header marker must both match this kernel.
 #ifndef NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI
 #define NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI 0
 #endif
 
-#if NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI == 4
+#if NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI != 4
+#error "RotateDualLevelQuant requires Tensor pipeline ABI 4"
+#else
 #include "blaze/gemm/kernel/kernel_rotate_dual_level_quant.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
@@ -27,12 +29,10 @@
 #if !defined(BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI) || BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI != 4
 #error "The selected Tensor header does not implement RotateDualLevelQuant pipeline ABI 4"
 #endif
-#endif
 
 namespace RotateDualLevelQuantNS {
-constexpr bool INNER_KERNEL_AVAILABLE = NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI == TILING_ABI_VERSION;
-static_assert(!DEVICE_KERNEL_IMPLEMENTED || INNER_KERNEL_AVAILABLE,
-              "Enable execution only with the matching Tensor Split-M/UBDB pipeline ABI");
+static_assert(NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI == TILING_ABI_VERSION,
+              "RotateDualLevelQuant requires the matching Tensor Split-M/UBDB pipeline ABI");
 
 template <class XType, class YType, class Level0ScaleType, class Level1ScaleType, bool EnableGrouped = false>
 __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotationGM, GM_ADDR alphaGM,
@@ -48,7 +48,6 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     static_assert(AscendC::IsSameType<Level0ScaleType, float>::value, "level0_scale must be FP32");
     static_assert(sizeof(Level1ScaleType) == 1, "level1_scale must use one-byte E8M0 storage");
 
-#if NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI == 4
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using Layout = asc::te::nd_ext_layout_ptn;
     using Schedule = AscendC::Std::conditional_t<EnableGrouped, Blaze::Gemm::KernelGroupedMmadNoQuant,
@@ -115,17 +114,6 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     level1.invDstTypeMax = data.invDstTypeMax;
     MatmulKernel kernel;
     kernel(params);
-#else
-    // Metadata/empty builds do not include ABI 3. ACLNN/Host reject nonempty plans;
-    // enabling the release gate without ABI 4 is a compile error above.
-    (void)xGM;
-    (void)rotationGM;
-    (void)alphaGM;
-    (void)groupListGM;
-    (void)yGM;
-    (void)level0ScaleGM;
-    (void)level1ScaleGM;
-    (void)data;
-#endif
 }
 } // namespace RotateDualLevelQuantNS
+#endif // NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI == 4

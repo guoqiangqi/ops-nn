@@ -1,12 +1,12 @@
 # RotateDualLevelQuant NN/Tensor 流水接口约定
 
-本文描述 NN 已实现的 Tiling ABI 4，以及 Tensor 仓需要同步实现的接口。
+本文描述 NN/Tensor 已接入的 Tiling ABI 4 与内层组件接口。
 目标平台仅为 A5；普通 RotateQuant 的参考基线为 NN PR 13559 和 Tensor PR 607。
 当前本地 Tensor 二级量化内层已适配 ABI 4，使用通用 BlockMmad、普通/分组 Scheduler、
 原始行 Split-M 和单槽/双槽后处理；尚未完成 CANN 设备编译和 A5 上板验证。
-NN 的 `DEVICE_KERNEL_IMPLEMENTED=false` 保持关闭，非空 ACLNN 返回 361001，
-Graph tiling 拒绝非空执行；合法空输入仍返回零 workspace 的空计划。
-ABI 4 的外层组装不表示 Tensor 实现、SDK 编译或设备验证已经完成。
+合法非空输入按正常 ACLNN/Graph 路径执行，合法空输入返回零 workspace 的空计划。
+构建无条件要求匹配的 Tensor ABI 4，版本不兼容时编译失败。
+ABI 4 组装不表示 SDK 设备编译或 A5 上板验证已经通过。
 
 ## 组件与版本选择
 
@@ -21,7 +21,7 @@ Tensor 保留两个新增实现文件，并在原文件中完成 ABI 4 改造：
 - `include/blaze/epilogue/block/block_epilogue_rotate_dual_level_quant_level0.h`
 
 MX 后处理继续适配 `block_epilogue_rotate_quant.h` 的归一化输入入口。
-Tensor 内层头文件完成本合同后，需声明：
+Tensor 内层头文件声明：
 
 ```cpp
 #define BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI 4
@@ -31,7 +31,7 @@ NN CMake 从实际选中的源码树读取这个标记，将
 `NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI=4` 传入该算子的编译。
 只有文件名而没有版本标记时，按不兼容处理，不包含旧内层头文件。
 编译分支还检查头文件标记，避免配置后更换头文件导致误用。
-发布开关开启而版本不匹配时编译失败，不能成功执行空内核。
+版本不匹配时直接编译失败，外层不提供空实现的回退分支。
 
 ## 公开接口与数学顺序
 
@@ -171,23 +171,20 @@ y  字节偏移 = (m*N+n0)*bitsPerElement/8
 s1 最后一个奇数尺度的配对 padding 显式写编码0；
 未覆盖行的三个输出及 padding 均保留调用前内容。
 
-## 构建与开启执行
+## 构建与执行验证
 
-NN 已同步 PR 13559 的 RotateQuant 配套文件，默认 Tensor 依赖固定到 PR 607 的
-`162cfdce4623b124317370032b8d5b239c6ebdba`。该提交不含二级量化 ABI 4，
-不能作为新算子完整计算依赖；待 Tensor 实现合入后再更新最终固定 SHA。
+NN 已同步 PR 13559 的 RotateQuant 配套文件，默认 Tensor 依赖固定到 PR 635 的
+`e22ff0e5c18901f613b6593a1e54236a9f2d49df`，该提交包含二级量化 ABI 4 内层实现。
 
-联合开发可通过拟定并已加入 NN 的 CMake 配置选择现有源码：
-
-```text
--DOPTENSOR_LOCAL_SOURCE_DIR=<匹配的Tensor源码目录>
-```
-
-该路径不执行 fetch/checkout，不写死个人路径。当前本地 Tensor 已同步 PR 607
-公共接口并适配二级量化 ABI 4；其他源码树仍须核对实际版本，不能仅凭路径存在判为匹配。
+当前依赖脚本优先使用 NN 项目同级的 `ops-tensor` 源码目录；否则使用或获取
+`CANN_3RD_LIB_PATH/ops-tensor` 中固定版本的依赖。当前脚本不支持
+`OPTENSOR_LOCAL_SOURCE_DIR` 覆盖选项。带后缀的本地仓库目录不会自动被同级目录规则识别。
+联合开发时须确认实际选中的源码树包含匹配的 ABI 4，不能仅凭本地存在另一个 Tensor 仓库判断。
 配置时核对源码路径及 `RotateDualLevelQuant Tensor pipeline ABI: 4` 日志。
 普通和分组内核均须编译六种 dtype 实例；公开接口、Graph 属性及 binary JSON 不变。
 
 非空 Host 预留16MiB系统 workspace，用户 GM scratch=0；空输入 workspace=0。
 ACLNN 仍按 executor 返回实际空间，可能包含 Contiguous/ViewCopy 的额外分配。
-在匹配两仓版本完成 SDK 编译、A5 数值及同步验证后，才能开启发布开关。
+可在开发环境重新配置、编译并安装后进行 ACLNN/Graph 联调。
+交付验收仍须完成匹配两仓版本的 SDK 设备编译、A5 数值、同步和性能验证；
+这些验证结果由测试和验收记录确认。

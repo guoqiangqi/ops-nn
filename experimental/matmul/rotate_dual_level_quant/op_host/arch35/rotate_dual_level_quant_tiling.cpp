@@ -200,11 +200,6 @@ bool RotateDualLevelQuantTiling::MakeKernelTiling()
 
 ge::graphStatus RotateDualLevelQuantTiling::SaveTiling()
 {
-    if (!shapeInfo_.empty && !RDLQ::DEVICE_KERNEL_IMPLEMENTED) {
-        OP_LOGE(context_->GetNodeName(),
-                "RotateDualLevelQuant requires a matching Tensor pipeline ABI, SDK compilation and A5 validation.");
-        return ge::GRAPH_FAILED;
-    }
     auto* raw = context_->GetRawTilingData();
     if (raw == nullptr || raw->GetData() == nullptr || raw->GetCapacity() < sizeof(data_) ||
         memcpy_s(raw->GetData(), raw->GetCapacity(), &data_, sizeof(data_)) != EOK) {

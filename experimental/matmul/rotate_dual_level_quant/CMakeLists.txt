@@ -28,8 +28,8 @@ if(EXISTS "${_rdlq_kernel}")
 endif()
 message(STATUS "RotateDualLevelQuant Tensor pipeline ABI: ${_rdlq_pipeline_abi} (required: 4)")
 
-# Metadata/empty builds remain available while Tensor ABI 4 is being developed.
-# Nonempty execution also requires SDK compilation and A5 validation.
+# The outer kernel requires a matching Tensor ABI at compile time.
+# Device validation is performed after building this pipeline.
 add_kernel_sources(
     KERNEL_SRC arch35/rotate_dual_level_quant.cpp
     COMPUTE_UNITS ascend950

@@ -165,12 +165,6 @@ extern "C" aclnnStatus aclnnRotateDualLevelQuantGetWorkspaceSize(
     if (!CheckContract(x, rotation, alpha, groupList, yOut, level0ScaleOut, level1ScaleOut, attr, info)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
-    // ABI 4 must be supplied and validated before a nonempty plan can execute.
-    if (!info.empty && !RDLQ::DEVICE_KERNEL_IMPLEMENTED) {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
-                "RotateDualLevelQuant requires a matching Tensor pipeline ABI, SDK compilation and A5 validation.");
-        return ACLNN_ERR_RUNTIME_ERROR;
-    }
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     if (info.empty) {

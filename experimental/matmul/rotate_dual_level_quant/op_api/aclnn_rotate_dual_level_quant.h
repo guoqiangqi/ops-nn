@@ -43,8 +43,8 @@ extern "C" {
  * including their scale padding, retain their initial contents. Valid empty input is a no-op.
  * @param [out] workspaceSize Required device workspace size in bytes.
  * @param [out] executor Execution plan; consumed by the second API.
- * @return ACLNN_SUCCESS for a valid empty no-op; ACLNN_ERR_RUNTIME_ERROR for nonempty inputs
- * until the matching Tensor pipeline ABI has passed SDK compilation and A5 validation.
+ * @return ACLNN_SUCCESS when the execution plan is created, including a valid empty no-op;
+ * ACLNN_ERR_RUNTIME_ERROR when the platform is not Ascend950.
  */
 __attribute__((visibility("default"))) aclnnStatus aclnnRotateDualLevelQuantGetWorkspaceSize(
     const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, const aclTensor* groupList,

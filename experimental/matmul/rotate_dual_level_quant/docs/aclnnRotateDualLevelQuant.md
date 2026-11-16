@@ -21,11 +21,10 @@
 - <term>Atlas训练系列产品</term>：不支持。
 <!-- end id6 -->
 
-> 当前开发状态：本算子仅适配 A5，NN 已适配原始行 splitM、单/双 UB 工作区及 Tiling ABI 4。
-> Tensor 仓仍需提供匹配的 ABI 4 内层接口，并完成 CANN SDK 编译及 A5 设备验证；旧内层接口不能混用。
-> 发布开关继续关闭，非空输入在第一段接口返回
-> `ACLNN_ERR_RUNTIME_ERROR`（361001）。合法空输入可生成空执行计划，输出保持调用前内容。
-> 下文给出已确认的接口与数学语义，不表示非空计算已完成设备验证。
+> 当前开发状态：本算子仅适配 A5，NN/Tensor 已接入原始行 splitM、单/双 UB 工作区及 Tiling ABI 4。
+> 非空输入按正常计算路径执行，构建必须使用匹配的 ABI 4 Tensor 源码，版本不兼容时编译失败。
+> 合法空输入可生成零 workspace 的空执行计划，输出保持调用前内容。
+> CANN SDK 设备编译和 A5 上板验证仍待完成。
 
 ## 功能说明
 
@@ -474,14 +473,14 @@ Graph 属性具有默认值；ACLNN 调用必须显式传入 level0BlockSize=512
 
 | 返回码 | 错误码 | 描述 |
 |---|---:|---|
-| ACLNN_SUCCESS | 0 | 当前仅对合法空输入生成空执行计划，workspaceSize 为 0。 |
+| ACLNN_SUCCESS | 0 | 创建执行计划成功；合法空输入生成 workspaceSize 为 0 的空执行计划。 |
 | ACLNN_ERR_PARAM_NULLPTR | 161001 | x、rotation、三路输出、workspaceSize 或 executor 存在非法 nullptr。 |
 | ACLNN_ERR_PARAM_INVALID | 161002 | Tensor 的类型、格式、shape，或属性不满足约束，包括两级量化块大小。 |
-| ACLNN_ERR_RUNTIME_ERROR | 361001 | 运行平台不是 A5，或请求当前尚未开放的非空计算。 |
+| ACLNN_ERR_RUNTIME_ERROR | 361001 | 运行平台不是 A5。 |
 | ACLNN_ERR_INNER_CREATE_EXECUTOR | 561101 | 内部创建执行器失败。 |
 
 当 workspaceSize 和 executor 两个指针本身均有效时，接口先将其指向的值设为 0 和 nullptr；
-后续校验失败或非空执行被拒绝时，不返回可执行的计划。第一段返回失败后，不应调用第二段接口。
+后续校验或计划创建失败时，不返回可执行的计划。第一段返回失败后，不应调用第二段接口。
 
 ## aclnnRotateDualLevelQuant
 
@@ -590,7 +589,7 @@ $$
 - 空输入仍须通过必选指针、dtype、ND 格式、shape 和属性检查，成功后返回零 workspace 的空执行计划。
 - 非空计算不使用 GM 中间结果暂存；Host 预留 16MiB 系统 workspace。实际 ACLNN workspace
   还可能包含输入连续化和输出回写的空间，须按第一段接口返回值分配。
-- 当前非空输入返回 361001。一级实现排除 Inf/NaN 参与 amax 统计、将 FP32 subnormal 尺度置零，
+- 一级实现排除 Inf/NaN 参与 amax 统计、将 FP32 subnormal 尺度置零，
   并恢复输入零元素的原零值。特殊值与二级 MX 组合后的完整行为仍待设备验证；
   上述常规公式不作为这些边界情况的执行保证。
 - 当前尚未完成非空计算的设备精度、确定性及性能验证。
@@ -626,7 +625,7 @@ bash build.sh --pkg --experimental --soc=ascend950 --ops=rotate_dual_level_quant
 ./test_aclnn_rotate_dual_level_quant fp4 empty
 ```
 
-前三条非空示例当前在第一段返回 361001，示例进程以非零状态退出；最后一条演示空输入调用流程。
+前三条分别演示普通、count 分组和 cumsum 分组的非空计算；最后一条演示空输入调用流程。
 以下代码与 examples 目录中的完整示例保持一致：
 
 <!-- example-source: ../examples/test_aclnn_rotate_dual_level_quant.cpp -->
@@ -796,9 +795,7 @@ int main(int argc, char** argv)
             x, rotation, nullptr, groups, mode == "cumsum" ? 0 : 1, -1, roundMode, 0, 0.0, false, level0BlockSize,
             level1BlockSize, y, level0, level1, &workspaceSize, &executor);
         if (status != ACL_SUCCESS) {
-            std::fprintf(stderr,
-                         "First API returned %d. Nonempty execution currently returns 361001 because "
-                         "the matching ops-tensor pipeline is not enabled or validated.\n",
+            std::fprintf(stderr, "aclnnRotateDualLevelQuantGetWorkspaceSize failed, status=%d.\n",
                          static_cast<int>(status));
             return 1;
         }

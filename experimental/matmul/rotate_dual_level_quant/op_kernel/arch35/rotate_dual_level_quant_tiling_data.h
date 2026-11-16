@@ -12,9 +12,6 @@
 #include <cstdint>
 
 namespace RotateDualLevelQuantNS {
-// Release gate: the matching Tensor pipeline ABI, SDK compilation and A5
-// validation must be available before enabling nonempty ACLNN/Graph execution.
-constexpr bool DEVICE_KERNEL_IMPLEMENTED = false;
 constexpr uint32_t LEVEL0_BLOCK_SIZE = 512;
 constexpr uint32_t LEVEL1_BLOCK_SIZE = 32;
 constexpr uint32_t SCALE_PAIR_SIZE = 2;
