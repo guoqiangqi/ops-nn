@@ -26,6 +26,7 @@ public:
     uint64_t GetTilingKey() const;
     TBMMTilingKey& SetApiLevel(TBMMApiLevel apiLevel);
     TBMMTilingKey& SetModel(TBMMModel model);
+    TBMMTilingKey& SetL0C2Out(TBMML0C2Out l0C2Out);
     TBMMTilingKey& SetPermX1(TBMMPermX1 permX1);
     TBMMTilingKey& SetPermX2(TBMMPermX2 permX2);
     TBMMTilingKey& SetBatchSplitMode(TBMMBatchSplit batchSplitMode);
@@ -40,6 +41,7 @@ private:
     TBMMBatchSplit batchSplitMode_ = TBMMBatchSplit::BATCH_SPLIT_FALSE;
     TBMMPermY permY_ = TBMMPermY::PERM_Y_1_0_2;
     TBMMNonContiguousType nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
+    TBMML0C2Out l0C2Out_ = TBMML0C2Out::ON_THE_FLY;
 };
 } // namespace transpose_batch_mat_mul_advanced
 } // namespace optiling

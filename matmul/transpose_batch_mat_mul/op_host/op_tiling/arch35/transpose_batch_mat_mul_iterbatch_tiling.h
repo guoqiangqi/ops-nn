@@ -50,6 +50,7 @@ private:
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
     TBMMNonContiguousType nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
+    TBMML0C2Out l0C2Out_ = TBMML0C2Out::ON_THE_FLY;
     uint64_t alignMValue_{0};
     uint64_t alignNValue_{0};
     uint64_t alignKValue_{0};
