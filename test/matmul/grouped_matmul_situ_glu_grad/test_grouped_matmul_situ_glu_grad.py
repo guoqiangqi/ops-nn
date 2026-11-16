@@ -61,7 +61,7 @@ def _device():
 def _golden(grad_out, down_weight, gate_up, ends, mul_weight, beta, linear_beta):
     m, n = grad_out.shape[0], down_weight.shape[1]
     experts = down_weight.shape[0]
-    out = torch.zeros((2, m, n), dtype=torch.float32)
+    out = torch.zeros((m, 2, n), dtype=torch.float32)
     mul_grad = torch.zeros((m,), dtype=torch.float32)
     begin = 0
     for expert in range(experts):
@@ -103,8 +103,8 @@ def _golden(grad_out, down_weight, gate_up, ends, mul_weight, beta, linear_beta)
                 grad_up = grad_up_prime
             if mul_weight is not None:
                 mul_grad[begin:end] = (situ_a * up_prime * dy_raw).sum(dim=-1)
-            out[0, begin:end] = grad_gate
-            out[1, begin:end] = grad_up
+            out[begin:end, 0] = grad_gate
+            out[begin:end, 1] = grad_up
         begin = end
     return out.to(torch.bfloat16), mul_grad
 

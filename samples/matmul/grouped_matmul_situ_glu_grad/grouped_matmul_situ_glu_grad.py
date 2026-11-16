@@ -10,8 +10,8 @@
 
 For each expert ``e`` the kernel computes ``dy = dout[e] @ Wdown[e]^T`` on the
 Cube unit, keeps the FP32 accumulator on chip, then applies the SiTU-GLU
-backward formula in the Vector epilogue and writes the gate/up gradients as a
-pair of ``(M,N)`` BF16 tensors. ``dWdown = dout^T @ y`` has no dependency on
+backward formula in the Vector epilogue and writes the gate/up gradients into
+one ``(M,2,N)`` BF16 tensor (row-wise ``[gate | up]``). ``dWdown = dout^T @ y`` has no dependency on
 the activation and is intentionally left to a separate GMM.
 """
 
@@ -787,7 +787,7 @@ def _compiled_grad(
     a_spec = TensorSpec((m, k), a_dtype, stride=(k, 1))
     b_spec = TensorSpec((experts, n, k), b_dtype, stride=(n * k, k, 1))
     ends_spec = TensorSpec((experts,), dtypes.int64, stride=(1,))
-    out_spec = TensorSpec((m, n), dtypes.bfloat16, stride=(n, 1))
+    out_spec = TensorSpec((m, n), dtypes.bfloat16, stride=(2 * n, 1))
     mul_spec = TensorSpec((m, 1), dtypes.float32, stride=(1, 1))
     mul_grad_spec = TensorSpec((m, 1), dtypes.float32, stride=(1, 1))
     gate_spec = TensorSpec((m, n), dtypes.bfloat16, stride=(n, 1))
@@ -822,8 +822,10 @@ def grouped_matmul_situ_glu_grad(
     forward down weight ``(E,Kd,N)``; use ``down_weight.transpose(1,2).contiguous()``
     when only the forward layout is available. ``gate_up`` is ``(2,M,N)`` BF16
     saved by the training forward (index 0 is the SiTU branch, index 1 the
-    linear branch). The result is ``(2,M,N)`` BF16: index 0/1 are the gradients
-    of the two branches, matching the order of ``gate_up``. The second return
+    linear branch). The result is ``(M,2,N)`` BF16: the middle axis indexes the
+    two branches (0 = SiTU/gate, 1 = linear/up), so ``result.view(M, 2*N)`` is
+    the row-wise ``[gate | up]`` concatenation consumed by one downstream
+    gate/up projection GMM. The second return
     is the gradient of ``mul_weight``, shape ``(M,)`` FP32:
     ``grad_mul[i] = sum_j(situ(x)[i,j] * grad_out_after_down_gmm[i,j])``.
     """
@@ -870,7 +872,7 @@ def grouped_matmul_situ_glu_grad(
             raise ValueError("mul_weight must be contiguous float32 (M)")
     else:
         mul_weight = torch.empty((m,), dtype=torch.float32, device=grad_out.device)
-    out = torch.empty((2, m, n), dtype=torch.bfloat16, device=grad_out.device)
+    out = torch.empty((m, 2, n), dtype=torch.bfloat16, device=grad_out.device)
     # grad_mul is atomic_add-accumulated across N tiles, so it must start at
     # zero; grad_gate_up is fully overwritten and uses empty.
     mul_grad = torch.zeros((m,), dtype=torch.float32, device=grad_out.device)
@@ -892,8 +894,8 @@ def grouped_matmul_situ_glu_grad(
         grad_out,
         down_weight,
         ends_t,
-        out[0],
-        out[1],
+        out[:, 0, :],
+        out[:, 1, :],
         gate_up[0],
         gate_up[1],
         mul_weight.view(m, 1),
@@ -1005,7 +1007,7 @@ def _grouped_matmul_situ_glu_grad_meta(
 ):
     del gate_up, group_list, mul_weight, beta, linear_beta, group_list_type
     grad = torch.empty(
-        (2, grad_out.shape[0], down_weight.shape[1]),
+        (grad_out.shape[0], 2, down_weight.shape[1]),
         dtype=torch.bfloat16,
         device="meta",
     )
