@@ -310,6 +310,7 @@ void ReverseSequenceBSATiling::SetDmaTilingData()
     tilingData->aDim = inputData_.inputDim[DIM_A];
     tilingData->blockFactor = blockFactor_;
     tilingData->blockTail = blockTail_;
+    tilingData->usedCoreNum = usedCoreNum_;
     tilingData->bLoop = bLoop_;
     tilingData->sLoop = sLoop_;
     tilingData->ubFactorS = ubFactorS_;
@@ -329,6 +330,7 @@ std::string ReverseSequenceBSATiling::DmaTilingDataToString()
     str += " aDim:" + std::to_string(tilingData->aDim);
     str += " blockFactor:" + std::to_string(tilingData->blockFactor);
     str += " blockTail:" + std::to_string(tilingData->blockTail);
+    str += " usedCoreNum:" + std::to_string(tilingData->usedCoreNum);
     str += " bLoop:" + std::to_string(tilingData->bLoop);
     str += " sLoop:" + std::to_string(tilingData->sLoop);
     str += " ubFactorS:" + std::to_string(tilingData->ubFactorS);

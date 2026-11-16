@@ -112,6 +112,7 @@ public:
     int64_t aDim;
     int64_t blockFactor;
     int64_t blockTail;
+    int64_t usedCoreNum;
     int64_t bLoop;
     int64_t sLoop;
     int64_t ubFactorS;
@@ -130,6 +131,7 @@ public:
     int64_t aDim;
     int64_t blockFactor;
     int64_t blockTail;
+    int64_t usedCoreNum;
     int64_t a1Loop;
     int64_t sLoop;
     int64_t ubFactorS;
