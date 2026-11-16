@@ -112,7 +112,10 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* epsilon = attrs->GetFloat(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, epsilon);
-    OP_CHECK_IF(*epsilon < 0, OP_LOGE(context, "Epsilon less than zero, please check."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*epsilon < 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon",
+                                                      std::to_string(*epsilon).c_str(), "epsilon must be nonnegative"),
+                return ge::GRAPH_FAILED);
     uint32_t numCol = gammaShape.GetShapeSize();
     float avgFactor = (numCol == 0U) ? 0.0f : 1.0f / static_cast<float>(numCol);
     size_t xDimNum = xShape.GetDimNum();
@@ -167,8 +170,11 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     context->SetBlockDim(useCoreNum);
 
     auto dtypeByteIterator = dTypeByteMap.find(dataType);
-    OP_CHECK_IF(dtypeByteIterator == dTypeByteMap.end(), OP_LOGE(context, "Fail to get dtype factor."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        dtypeByteIterator == dTypeByteMap.end(),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(dataType).c_str(),
+                                              "Supported dtypes are float32, float16 and bfloat16"),
+        return ge::GRAPH_FAILED);
     uint32_t curElementByte = dtypeByteIterator->second;
     numColAlign = CeilDiv(numCol * curElementByte, ALING_FACTOR_512) * ALING_FACTOR_512 / curElementByte;
 

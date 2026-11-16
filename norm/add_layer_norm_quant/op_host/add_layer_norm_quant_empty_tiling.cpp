@@ -129,14 +129,23 @@ ge::graphStatus AddLayerNormQuantEmptyTiling::CheckInputsShape()
     size_t elewiseDimNum = x1StorageShape.GetDimNum();
     size_t weightDimNum = gammaStorageShape.GetDimNum();
     OP_CHECK_IF((0 == elewiseDimNum || 0 == weightDimNum),
-                OP_LOGW(this->context_->GetNodeName(), "Got x1/gamma is zero dim tensor, tiling FAILED."),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context_->GetNodeName(), "x1, gamma",
+                    (std::to_string(elewiseDimNum) + ", " + std::to_string(weightDimNum)).c_str(),
+                    "x1 and gamma must have at least one dimension"),
                 return ge::GRAPH_FAILED);
 
     bool elewiseShapeEqual = ((*x1Shape) == (*x2Shape)) && ((*x1Shape) == (*xShape)) && ((*x1Shape) == (*y1Shape));
     bool weightShapeEqual = ((*gammaShape) == (*betaShape));
     OP_CHECK_IF(!(elewiseShapeEqual && weightShapeEqual),
-                OP_LOGW(this->context_->GetNodeName(),
-                        "Got x1/x2/y1/x shape not equal OR gamma/beta Shape not equal, tiling FAILED."),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "x1, x2, y1, x, gamma, beta",
+                    Ops::Base::ToString(
+                        std::vector<const gert::Shape*>{&x1Shape->GetStorageShape(), &x2Shape->GetStorageShape(),
+                                                        &y1Shape->GetStorageShape(), &xShape->GetStorageShape(),
+                                                        &gammaShape->GetStorageShape(), &betaShape->GetStorageShape()})
+                        .c_str(),
+                    "x1, x2, y1 and x must have equal shapes; gamma and beta must have equal shapes"),
                 return ge::GRAPH_FAILED);
 
     // calculate the number of valid rows.
@@ -154,7 +163,7 @@ ge::graphStatus AddLayerNormQuantEmptyTiling::GetShapeAttrsInfo()
 
     // check inputs shape
     if (CheckInputsShape() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Inputs shape invalid.");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Inputs shape invalid.");
         return ge::GRAPH_FAILED;
     }
 

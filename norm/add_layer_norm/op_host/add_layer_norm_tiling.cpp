@@ -537,7 +537,7 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
 
 static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
 {
-    OP_CHECK_IF(!CheckInputShape4AddLayerNorm(context), OP_LOGE(context, "Input shape invalid."),
+    OP_CHECK_IF(!CheckInputShape4AddLayerNorm(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid."),
                 return ge::GRAPH_FAILED);
     AddLayerNormTilingData tiling;
     auto attrs = context->GetAttrs();

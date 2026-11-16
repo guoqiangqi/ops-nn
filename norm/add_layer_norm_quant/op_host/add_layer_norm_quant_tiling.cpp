@@ -12,6 +12,7 @@
  * \file add_layer_norm_quant_tiling.cpp
  * \brief
  */
+#include "../../norm_common/op_host/norm_error_report.h"
 #include <vector>
 #include "op_host/tiling_util.h"
 #include "add_layer_norm_quant_tiling.h"
@@ -413,7 +414,8 @@ static inline bool ComputeFusedAxis(gert::TilingContext* context, AddLayerNormQu
     const auto& storageShape = inputShape->GetStorageShape();
     size_t dimNum = storageShape.GetDimNum();
     if (dimNum == 0) {
-        OP_LOGE(context, "x1 is a scalar, dimNum is 0");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1", "0",
+                                                 "x1 must have at least one dimension");
         return false;
     }
     numRow = 1;
@@ -443,11 +445,13 @@ static inline bool ComputeFusedAxisV2(gert::TilingContext* context, AddLayerNorm
     size_t xDimNum = xShape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
     if (xDimNum == 0) {
-        OP_LOGE(context, "x1 is a scalar, dimNum is 0");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1", "0",
+                                                 "x1 must have at least one dimension");
         return false;
     }
     if (gammaDimNum == 0) {
-        OP_LOGE(context, "gamma is a scalar, dimNum is 0");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "gamma", "0",
+                                                 "gamma must have at least one dimension");
         return false;
     }
     size_t normDimNum = gammaDimNum;
@@ -455,7 +459,10 @@ static inline bool ComputeFusedAxisV2(gert::TilingContext* context, AddLayerNorm
         normDimNum = gammaDimNum - 1;
     }
     if (normDimNum > xDimNum) {
-        OP_LOGE(context, "norm dim count %zu exceeds x dim count %zu, invalid shape", normDimNum, xDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "x1 and gamma",
+            (std::to_string(xDimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
+            "The number of normalization dimensions derived from gamma must not exceed the x1 rank");
         return false;
     }
 
@@ -545,8 +552,13 @@ static ge::graphStatus Tiling4AddLayerNormQuantV2Membase(gert::TilingContext* co
     uint32_t optionalScaleOffsetMode = ComputeOptCode(context);
 
     OP_CHECK_IF(!CheckScaleOffset(isDynamicQuant, optionalScaleOffsetMode),
-                OP_LOGE(context, "Optional input Scales and Offsets are invalid, get mode = %u, tiling failed",
-                        optionalScaleOffsetMode),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    context->GetNodeName(), "quantMode, scales1, scales2, zero_points1, zero_points2",
+                    (std::string(isDynamicQuant ? "dynamic" : "static") +
+                     ", optional mode=" + std::to_string(optionalScaleOffsetMode))
+                        .c_str(),
+                    "The optional scale/offset combination must match quantMode; dynamic quantization must not "
+                    "provide offsets, and static quantization requires a supported scale/offset combination"),
                 return ge::GRAPH_FAILED);
 
     tiling.set_scaleOffsetMode(optionalScaleOffsetMode);
@@ -613,8 +625,13 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
     uint32_t optionalScaleOffsetMode = ComputeOptCode(context);
 
     OP_CHECK_IF(!CheckScaleOffset(isDynamicQuant, optionalScaleOffsetMode),
-                OP_LOGE(context, "Optional input Scales and Offsets are invalid, get mode = %u, tiling failed",
-                        optionalScaleOffsetMode),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    context->GetNodeName(), "quantMode, scales1, scales2, zero_points1, zero_points2",
+                    (std::string(isDynamicQuant ? "dynamic" : "static") +
+                     ", optional mode=" + std::to_string(optionalScaleOffsetMode))
+                        .c_str(),
+                    "The optional scale/offset combination must match quantMode; dynamic quantization must not "
+                    "provide offsets, and static quantization requires a supported scale/offset combination"),
                 return ge::GRAPH_FAILED);
 
     tiling.set_scaleOffsetMode(optionalScaleOffsetMode);
@@ -661,7 +678,12 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
     context->SetTilingKey(tilingKey);
 
     OP_CHECK_IF(tilingType == TILING_TYPE::SLICE_EXT,
-                OP_LOGE(context, "D-axis is too big to do AddLayerNormQuant compute"), return ge::GRAPH_FAILED);
+                Ops::NN::ErrorReport::UnsupportedCapability(
+                    context->GetNodeName(),
+                    "No supported UB tiling for reduction length=" + std::to_string(numCol) +
+                        ", dtypeBytes=" + std::to_string(dtSize) + ", availableUb=" + std::to_string(maxUbSize) +
+                        "; reduce the normalization dimension or use a supported implementation."),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

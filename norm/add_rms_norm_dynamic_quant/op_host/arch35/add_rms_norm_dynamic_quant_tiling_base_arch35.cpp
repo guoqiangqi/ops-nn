@@ -30,8 +30,8 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTilingBase::CheckDtypeVaild(ge::Dat
             return ge::GRAPH_SUCCESS;
         }
     }
-    OP_LOGE(nodeName_.c_str(), "Dtype check invalid, %s dtype is %s, not in supportDtypeList.", srcName.c_str(),
-            Ops::Base::ToString(srcDtype).c_str());
+    OP_LOGE_WITHOUT_REPORT(nodeName_.c_str(), "Dtype check invalid, %s dtype is %s, not in supportDtypeList.",
+                           srcName.c_str(), Ops::Base::ToString(srcDtype).c_str());
     return ge::GRAPH_FAILED;
 }
 
@@ -228,36 +228,32 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckInputShapeValue()
     const gert::StorageShape* smoothScale2Shape = context_->GetOptionalInputShape(SMOOTH_SCALE2_INDEX);
     const gert::StorageShape* betaShape = context_->GetOptionalInputShape(BETA_INDEX);
 
-    OP_CHECK_IF(!NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName_, "x1", "x2"),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    nodeName_.c_str(), "x2", Ops::Base::ToString(x2Shape->GetStorageShape()).c_str(), "same as x1"),
-                return false);
+    OP_CHECK_IF(
+        !NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName_, "x1", "x2"),
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
+        return false);
 
-    OP_CHECK_IF(!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName_, "x1", "gamma", true),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_.c_str(), "gamma",
-                                                      Ops::Base::ToString(gammaShape->GetStorageShape()).c_str(),
-                                                      "should match last dim of x1"),
-                return false);
+    OP_CHECK_IF(
+        !NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName_, "x1", "gamma", true),
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
+        return false);
 
     if (hasSmoothScale1_) {
-        OP_CHECK_IF(!NormCheck::CheckShapeSame(gammaShape, smoothScale1Shape, nodeName_, "gamma", "smoothScale1"),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        nodeName_.c_str(), "smoothScale1",
-                        Ops::Base::ToString(smoothScale1Shape->GetStorageShape()).c_str(), "same as gamma"),
-                    return false);
+        OP_CHECK_IF(
+            !NormCheck::CheckShapeSame(gammaShape, smoothScale1Shape, nodeName_, "gamma", "smoothScale1"),
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
+            return false);
     }
     if (hasSmoothScale2_) {
-        OP_CHECK_IF(!NormCheck::CheckShapeSame(gammaShape, smoothScale2Shape, nodeName_, "gamma", "smoothScale2"),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        nodeName_.c_str(), "smoothScale2",
-                        Ops::Base::ToString(smoothScale2Shape->GetStorageShape()).c_str(), "same as gamma"),
-                    return false);
+        OP_CHECK_IF(
+            !NormCheck::CheckShapeSame(gammaShape, smoothScale2Shape, nodeName_, "gamma", "smoothScale2"),
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
+            return false);
     }
     if (hasBeta_) {
         OP_CHECK_IF(
             !NormCheck::CheckShapeSame(gammaShape, betaShape, nodeName_, "gamma", "beta"),
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                nodeName_.c_str(), "beta", Ops::Base::ToString(betaShape->GetStorageShape()).c_str(), "same as gamma"),
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
             return false);
     }
     // INT4 requires the last dim of x1 to be even (可被2整除)
@@ -292,10 +288,10 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputShapeValue()
     std::string scalePrefixReasonStr = "same as x1 prefix dims";
 
     // output x must equal x1 (always output)
-    OP_CHECK_IF(!NormCheck::CheckShapeSame(x1Shape, xShape, nodeName_, "x1", "x"),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    nodeName_.c_str(), "x", Ops::Base::ToString(xShape->GetStorageShape()).c_str(), "same as x1"),
-                return false);
+    OP_CHECK_IF(
+        !NormCheck::CheckShapeSame(x1Shape, xShape, nodeName_, "x1", "x"),
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
+        return false);
 
     // product of x1 prefix dims (without last dim), used for 1D scale1/scale2 validation
     int64_t x1PrefixProduct = 1;
@@ -304,10 +300,10 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputShapeValue()
     }
 
     if (outQuant1Flag_ == 1) {
-        OP_CHECK_IF(!NormCheck::CheckShapeSame(x1Shape, y1Shape, nodeName_, "x1", "y1"),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        nodeName_.c_str(), "y1", Ops::Base::ToString(y1Shape->GetStorageShape()).c_str(), "same as x1"),
-                    return false);
+        OP_CHECK_IF(
+            !NormCheck::CheckShapeSame(x1Shape, y1Shape, nodeName_, "x1", "y1"),
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
+            return false);
 
         // scale1 = x1 without last dim (multi-dim prefix match, or 1D flattened prefix)
         size_t s1DimNum = scale1Shape->GetStorageShape().GetDimNum();
@@ -345,10 +341,10 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputShapeValue()
     }
 
     if (outQuant2Flag_ == 1) {
-        OP_CHECK_IF(!NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName_, "x1", "y2"),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        nodeName_.c_str(), "y2", Ops::Base::ToString(y2Shape->GetStorageShape()).c_str(), "same as x1"),
-                    return false);
+        OP_CHECK_IF(
+            !NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName_, "x1", "y2"),
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
+            return false);
 
         // scale2 = x1 without last dim (multi-dim prefix match, or 1D flattened prefix)
         size_t s2DimNum = scale2Shape->GetStorageShape().GetDimNum();
@@ -386,17 +382,17 @@ bool AddRmsNormDynamicQuantRegbaseTilingBase::CheckOutputShapeValue()
     }
 
     if (hasY3_) {
-        OP_CHECK_IF(!NormCheck::CheckShapeSame(x1Shape, y3Shape, nodeName_, "x1", "y3"),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        nodeName_.c_str(), "y3", Ops::Base::ToString(y3Shape->GetStorageShape()).c_str(), "same as x1"),
-                    return false);
+        OP_CHECK_IF(
+            !NormCheck::CheckShapeSame(x1Shape, y3Shape, nodeName_, "x1", "y3"),
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
+            return false);
     }
 
     if (hasY4_) {
-        OP_CHECK_IF(!NormCheck::CheckShapeSame(x1Shape, y4Shape, nodeName_, "x1", "y4"),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        nodeName_.c_str(), "y4", Ops::Base::ToString(y4Shape->GetStorageShape()).c_str(), "same as x1"),
-                    return false);
+        OP_CHECK_IF(
+            !NormCheck::CheckShapeSame(x1Shape, y4Shape, nodeName_, "x1", "y4"),
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Shape validation failed; propagate the reported error"),
+            return false);
     }
     return true;
 }
@@ -550,18 +546,21 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_IF(!ParseOutputFlags(), OP_LOGE(nodeName_.c_str(), "Parse output flags failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName_.c_str(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputAttr(), OP_LOGE(nodeName_.c_str(), "The input attr is invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(nodeName_.c_str(), "The input shape dim is invalid."),
+    OP_CHECK_IF(!CheckInputAttr(), OP_LOGE_WITHOUT_REPORT(nodeName_.c_str(), "The input attr is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(nodeName_.c_str(), "The input shape relationship is invalid."),
+    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE_WITHOUT_REPORT(nodeName_.c_str(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName_.c_str(), "The input dtype is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputShapeValue(),
+                OP_LOGE_WITHOUT_REPORT(nodeName_.c_str(), "The input shape relationship is invalid."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE_WITHOUT_REPORT(nodeName_.c_str(), "The input dtype is invalid."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckOutputShapeValue(), OP_LOGE(nodeName_.c_str(), "The output shape is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(nodeName_.c_str(), "The output dtype is invalid."),
+    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE_WITHOUT_REPORT(nodeName_.c_str(), "The output dtype is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName_.c_str(), "Set input shape failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(),
+                OP_LOGE_WITHOUT_REPORT(nodeName_.c_str(), "Set input shape failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

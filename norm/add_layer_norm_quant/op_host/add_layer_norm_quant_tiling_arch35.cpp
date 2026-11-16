@@ -799,7 +799,8 @@ bool AddLayerNormQuantRegbaseTiling::CheckDtype()
 
     // 校验 x1 支持的 dtype
     if (x1Dtype != ge::DT_FLOAT16 && x1Dtype != ge::DT_BF16 && x1Dtype != ge::DT_FLOAT) {
-        OP_LOGE(context_->GetNodeName(), "Unsupported x1 dtype: %s", Ops::Base::ToString(x1Dtype).c_str());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x1", Ops::Base::ToString(x1Dtype).c_str(),
+                                              "Supported dtypes are float16, bfloat16 and float32");
         return false;
     }
 
