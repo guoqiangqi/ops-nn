@@ -18,6 +18,7 @@
 
 #include "graph/types.h"
 #include "platform/platform_infos_def.h"
+#include "quant_batch_matmul_v3_tiling_util.h"
 
 #include "quant_batch_matmul_v3_tiling_util.h"
 
@@ -54,9 +55,11 @@ struct SocSpecifyParams {
     uint64_t mmadFracM = 16;           // 元素数
     uint64_t mmadFracN = 16;           // 元素数
     uint64_t mmadFracK = 32;           // 32B
-    void CalSingleCoreComputePower()
+    void CalSingleCoreComputePower(ge::DataType aDtype)
     {
-        singleCoreComputePower = mmadFracM * mmadFracN * mmadFracK * freq / 1024; // 1024: KB to B
+        // Keep mmadFracK in bytes for cost estimation; compute power uses logical K elements.
+        const uint64_t logicalMmadK = GetShapeWithDataType(mmadFracK, aDtype);
+        singleCoreComputePower = mmadFracM * mmadFracN * logicalMmadK * freq / 1024; // 1024: KB to B
     }
 };
 
@@ -69,7 +72,7 @@ public:
     // UB 布局不同，须传 false，以免错误排除候选块。该开关同时门控初始基块检查与候选过滤。
     BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
                         uint64_t batchCoreCnt = 1UL, fe::PlatFormInfos* platformInfo = nullptr,
-                        bool enableMixUbCheck = false, bool requireL0CPingpongSpace = false);
+                        bool enableMixUbCheck = false);
     virtual ~BaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
@@ -85,8 +88,6 @@ protected:
     uint64_t batchCoreCnt_ = 1UL;
     fe::PlatFormInfos* platformInfo_ = nullptr;
     bool enableMixUbCheck_ = false;
-    // 开启后按 L0C ping-pong 的 2x L0C 占用约束收窄候选基块。
-    bool requireL0CPingpongSpace_ = false;
     PerfModelParams perfModel_;
     BaseBlockRes baseBlockRes_;
 
@@ -106,7 +107,6 @@ private:
     // DAV_9201/9202(960DT/960PR) 负载均衡基块搜索
     // 实现位于 base_block_load_balance_calculator.cpp
     bool ComputeBaseBlockLoadBalance();
-    bool LimitBaseBlockByL0CPingpong(uint64_t& baseM, uint64_t& baseN) const;
     bool IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN);
     bool RecalcBaseMByUb(uint64_t& baseM, uint64_t baseN, bool& isUbOverflow);
     BaseBlockRes ComputeBaseBlockPlain();

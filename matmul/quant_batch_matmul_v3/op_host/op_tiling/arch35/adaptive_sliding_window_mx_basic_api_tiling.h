@@ -77,6 +77,8 @@ private:
     bool IsL0CPingpongSpaceFit(uint64_t baseM, uint64_t baseN) const;
     // 当前基块下是否实际走 ping-pong 模板（能力位 + 开关 + 形状门控 + L0C 容量）。
     bool UseMxL0CPingpong() const;
+    // 统一的 ping-pong 决策：3510 保持 perf model 之前的谓词，9201/9202 使用能力位 + 空间门控。
+    bool ResolveMxL0CPingpong() const;
 
 protected:
     void ResetTilingData() override;

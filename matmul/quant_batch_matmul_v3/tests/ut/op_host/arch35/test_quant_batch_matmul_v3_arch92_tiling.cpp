@@ -15,6 +15,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <memory>
@@ -133,20 +134,25 @@ TEST_F(QuantBatchMatmulV3LoadBalance, InvalidPlatformValuesFallBackToArchDefault
 
 TEST_F(QuantBatchMatmulV3LoadBalance, Only9202FourBitGroupsDoubleMmadN)
 {
+    const ge::DataType inputDtypes[] = {ge::DT_INT8, ge::DT_FLOAT4_E2M1, Ops::NN::DT_HIFLOAT4};
+    const ge::DataType scaleDtypes[] = {ge::DT_FLOAT, ge::DT_FLOAT8_E8M0, Ops::NN::DT_HIFLOAT4_SCALE};
     for (const auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        const double fourBitComputePower = arch == NpuArch::DAV_9202 ? 52.8 : 26.4;
         for (int mode = 0; mode < 3; ++mode) {
             SCOPED_TRACE(mode);
             SCOPED_TRACE(static_cast<int>(arch));
             info.npuArch = arch;
             params.isMxPerGroup = mode == 1;
-            params.aDtype = mode == 1 ? ge::DT_FLOAT4_E2M1 : ge::DT_INT8;
-            params.scaleDtype = mode == 2 ? Ops::NN::DT_HIFLOAT4_SCALE : ge::DT_FLOAT8_E8M0;
+            params.isHif4PerGroup = mode == 2;
+            params.aDtype = params.bDtype = inputDtypes[mode];
+            params.perTokenScaleDtype = params.scaleDtype = scaleDtypes[mode];
             BaseBlockCalculator calculator(params, info, 1, &platform);
             SocSpecifyParams specs;
             ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
             const bool doubled = arch == NpuArch::DAV_9202 && mode != 0;
             EXPECT_EQ(specs.mmadFracN, doubled ? 32 : 16);
-            EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, doubled ? 28.8 : 14.4);
+            EXPECT_EQ(specs.mmadFracK, 32UL); // Shared with the cost evaluator in bytes.
+            EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, mode == 0 ? 13.2 : fourBitComputePower);
         }
     }
 }
@@ -219,6 +225,28 @@ TEST(QuantBatchMatmulV3PerfModel, ArchDefaultsCoverDav3510AndDav9201)
     EXPECT_EQ(perfModel.aicNum, 64U);
 }
 
+TEST(QuantBatchMatmulV3PerfModel, Dav3510IgnoresPlatformRates)
+{
+    fe::PlatFormInfos platform;
+    platform.Init();
+    std::map<std::string, std::string> soc{{"ai_core_cnt", "64"}};
+    std::map<std::string, std::string> rates{{"ddr_rate", "40"}, {"l2_rate", "120"}};
+    std::map<std::string, std::string> core{{"cube_freq", "1800"}};
+    platform.SetPlatformRes("SoCInfo", soc);
+    platform.SetPlatformRes("AICoreMemoryRates", rates);
+    platform.SetPlatformRes("AICoreSpec", core);
+
+    QuantBatchMatmulV3CompileInfo info{};
+    info.npuArch = NpuArch::DAV_3510;
+    info.aicNum = 32;
+    const PerfModelParams perfModel = GetPerfModel(info, &platform);
+    // Pre-normalization fixed constants; platform values must not leak into the 3510 tiling.
+    EXPECT_DOUBLE_EQ(perfModel.hbmBwTbps, 4.0);
+    EXPECT_DOUBLE_EQ(perfModel.l2BwTbps, 5.2);
+    EXPECT_DOUBLE_EQ(perfModel.cubeFreqMhz, 1650.0);
+    EXPECT_EQ(perfModel.aicNum, 32U);
+}
+
 TEST(QuantBatchMatmulV3PerfModel, CachedCompileInfoOverridesPlatformQuery)
 {
     fe::PlatFormInfos platform;
@@ -265,7 +293,8 @@ TEST(QuantBatchMatmulV3Caps, CapabilityTableMatchesArchitecture)
     EXPECT_FALSE(dav9201.useAdaptiveL1Plan);
     EXPECT_FALSE(dav9201.useAdaptiveAFullLoad);
     EXPECT_FALSE(dav9201.normalizeTailSplit);
-    EXPECT_TRUE(dav9201.useMxL0CPingpong);
+    // Default off after the P0 regression; QBMM_V3_MX_L0C_PINGPONG=1 opts in.
+    EXPECT_FALSE(dav9201.useMxL0CPingpong);
     EXPECT_TRUE(dav9201.useDedicatedChecker);
 
     const ArchCapabilities& dav9202 = GetArchCapabilities(NpuArch::DAV_9202);
@@ -280,21 +309,27 @@ TEST(QuantBatchMatmulV3Caps, FeatureSwitchFallsBackWhenUnset)
     EXPECT_TRUE(IsTilingFeatureEnabled(nullptr, true));
 }
 
-TEST_F(QuantBatchMatmulV3LoadBalance, PingpongSpaceHalvesTheL0CCandidateArea)
+TEST_F(QuantBatchMatmulV3LoadBalance, MxPingpongConstraintDoesNotReshapeTheBaseBlock)
 {
-    params.mSize = params.nSize = 2048;
-    params.kSize = 1024;
+    // Regression: the 2x L0C ping-pong budget must not participate in the base-block search. For this
+    // 1122x2112x7168 MXFP8 case the unconstrained search stays on the one-wave 176x240 tile; the old
+    // constraint shrank it to 128x160, forced two waves and cost ~8% performance.
+    info.aicNum = 64;
+    params.mSize = 1122;
+    params.nSize = 2112;
+    params.kSize = 7168;
+    params.transA = false;
+    params.transB = true;
     params.aDtype = params.bDtype = ge::DT_FLOAT8_E4M3FN;
     params.scaleDtype = params.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
     params.isMxPerGroup = true;
     SetSpecs("64", "40", "120", "1650");
-    BaseBlockCalculator pingpongCalculator(params, info, 1, &platform, false, true);
-    ASSERT_TRUE(pingpongCalculator.Compute(BaseBlockMode::LOAD_BALANCE));
-    const BaseBlockRes& tile = pingpongCalculator.GetOutput();
-    EXPECT_GT(tile.baseM, 0U);
-    EXPECT_GT(tile.baseN, 0U);
-    // 2 * baseM * baseN * sizeof(float) must fit L0C for the ping-pong kernel.
-    EXPECT_LE(tile.baseM * tile.baseN * 2 * sizeof(float), info.l0cSize);
+    BaseBlockCalculator calculator(params, info, 1, &platform);
+    ASSERT_TRUE(calculator.Compute(BaseBlockMode::LOAD_BALANCE));
+    const BaseBlockRes& tile = calculator.GetOutput();
+    EXPECT_EQ(tile.baseM, 176U);
+    EXPECT_EQ(tile.baseN, 240U);
+    EXPECT_EQ(tile.baseK, 128U);
 }
 
 class MxPingpongProbe : public AdaptiveSlidingWindowMXBasicAPITiling {
@@ -322,27 +357,45 @@ TEST(QuantBatchMatmulV3MxPingpong, KernelTypeFollowsTheArchitectureCapability)
     input.cDtype = ge::DT_BF16;
     input.scaleDtype = input.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
     input.isMxPerGroup = true;
-    tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
     tiling.compileInfo_.aicNum = 64;
     tiling.aicoreParams_.l0cSize = 512 * 1024;
     tiling.adaptiveWin_.baseM = tiling.adaptiveWin_.baseN = 256;
     tiling.basicTiling_.baseM = tiling.basicTiling_.baseN = 256;
     tiling.basicTiling_.dbL0c = 2;
 
-    const bool pingpong =
-        IsMxL0CPingpongEnabled(NpuArch::DAV_9201, input, tiling.GetPerfModelParams());
+    // DAV_3510 keeps the legacy kernel selection: type 9/10 is independent of dbL0C.
+    tiling.compileInfo_.npuArch = NpuArch::DAV_3510;
+    const bool legacy3510 = optiling::IsMxL0CPingpong(NpuArch::DAV_3510, input, tiling.GetPerfModelParams());
     EXPECT_EQ(tiling.GetKernelType(),
-              pingpong ? static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG) :
-                         static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
+              static_cast<uint64_t>(legacy3510 ? QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG :
+                                                  QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
+    tiling.basicTiling_.dbL0c = 1;
+    EXPECT_EQ(tiling.GetKernelType(),
+              static_cast<uint64_t>(legacy3510 ? QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG :
+                                                  QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
+
+    // DAV_9201 defaults the ping-pong template off.
+    tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
+    tiling.basicTiling_.dbL0c = 2;
+    EXPECT_EQ(tiling.GetKernelType(), static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
+
+    // The env switch re-enables it explicitly, still requiring the second L0C buffer.
+    ASSERT_EQ(setenv("QBMM_V3_MX_L0C_PINGPONG", "1", 1), 0);
+    const bool predicate = optiling::IsMxL0CPingpong(NpuArch::DAV_9201, input, tiling.GetPerfModelParams());
+    const bool pingpong = IsMxL0CPingpongEnabled(NpuArch::DAV_9201, input, tiling.GetPerfModelParams());
+    EXPECT_EQ(pingpong, predicate); // The env switch only removes the default-off capability gate.
+    EXPECT_EQ(tiling.GetKernelType(),
+              static_cast<uint64_t>(pingpong ? QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG :
+                                                QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
     tiling.isAFullLoad_ = true;
     EXPECT_EQ(tiling.GetKernelType(),
-              pingpong ? static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG) :
-                         static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI));
+              static_cast<uint64_t>(
+                  pingpong ? QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG :
+                             QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI));
     tiling.isAFullLoad_ = false;
-
-    // The ping-pong template requires the second L0C buffer.
     tiling.basicTiling_.dbL0c = 1;
     EXPECT_EQ(tiling.GetKernelType(), static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
+    ASSERT_EQ(unsetenv("QBMM_V3_MX_L0C_PINGPONG"), 0);
 
     // DAV_9202 keeps the legacy path in this phase.
     tiling.basicTiling_.dbL0c = 2;

@@ -42,6 +42,28 @@ constexpr uint64_t PERCENT_BASE = 100UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_SIZE = L2_CACHE_SIZE * L2_CACHE_THRESHOLD_PERCENT / PERCENT_BASE;
 constexpr uint64_t MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 128UL;
 constexpr uint64_t MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 256UL;
+// Pre-normalization fixed DAV_3510 constants. They are kept verbatim so the 3510 MX L0C ping-pong
+// predicate (and therefore the 3510 tiling) stays identical to the version before the perf model.
+constexpr double LEGACY_DAV_3510_HBM_BW_TBPS = 1.4;
+constexpr double LEGACY_DAV_3510_L2_BW_TBPS = 5.2;
+constexpr double LEGACY_DAV_3510_MXFP8_CUBE_TFLOPS = 864.0;
+constexpr double LEGACY_DAV_3510_MXFP4_CUBE_TFLOPS = 1728.0;
+
+struct MxCubeBoundModel {
+    double hbmBwTbps;
+    double l2BwTbps;
+    double cubeTflops;
+};
+
+MxCubeBoundModel GetMxCubeBoundModel(NpuArch npuArch, const PerfModelParams& perfModel, bool isMxfp4Input)
+{
+    if (npuArch == Ops::Base::DAV_3510) {
+        // Legacy 32-core DAV_3510 constants, independent of the platform-reported rates.
+        return {LEGACY_DAV_3510_HBM_BW_TBPS, LEGACY_DAV_3510_L2_BW_TBPS,
+                isMxfp4Input ? LEGACY_DAV_3510_MXFP4_CUBE_TFLOPS : LEGACY_DAV_3510_MXFP8_CUBE_TFLOPS};
+    }
+    return {perfModel.hbmBwTbps, perfModel.l2BwTbps, GetCubeThroughputTflops(perfModel, isMxfp4Input ? 2UL : 1UL)};
+}
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
@@ -66,7 +88,7 @@ bool CheckShapeWithChecker(gert::TilingContext* context, const QuantBatchMatmulI
     delete qmmV3Checker;
     return res;
 }
-bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const PerfModelParams& perfModel)
+bool IsMxCubeBound(NpuArch npuArch, const QuantBatchMatmulInfo& inputParams, const PerfModelParams& perfModel)
 {
     const uint64_t m = inputParams.mSize;
     const uint64_t n = inputParams.nSize;
@@ -80,7 +102,9 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const PerfModelParam
         return false;
     }
     // MXFP4 packs 32 K elements per MMAD cycle, twice the MXFP8 count.
-    const double cubeThroughput = GetCubeThroughputTflops(perfModel, isMxfp4Input ? 2UL : 1UL);
+    // DAV_3510 keeps the legacy fixed rates so its tiling is independent of the perf model.
+    const MxCubeBoundModel model = GetMxCubeBoundModel(npuArch, perfModel, isMxfp4Input);
+    const double cubeThroughput = model.cubeTflops;
     const uint64_t aInputCost = m * k;
     const uint64_t bInputCost = n * k;
     const uint64_t aScaleCost = ops::CeilDiv(aInputCost, MX_SCALE_GROUP_SIZE);
@@ -98,10 +122,9 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const PerfModelParam
                              GetSizeWithDataType(bL2Cost, inputParams.bDtype) +
                              GetSizeWithDataType(ops::CeilDiv(bL2Cost, MX_SCALE_GROUP_SIZE), inputParams.scaleDtype);
     const uint64_t l2Footprint = hbmBytes + copyOutBytes;
-    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? perfModel.l2BwTbps :
-                                                                             perfModel.hbmBwTbps;
-    const double transferCost = static_cast<double>(hbmBytes) / perfModel.hbmBwTbps +
-                                static_cast<double>(l2Bytes) / perfModel.l2BwTbps +
+    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? model.l2BwTbps : model.hbmBwTbps;
+    const double transferCost = static_cast<double>(hbmBytes) / model.hbmBwTbps +
+                                static_cast<double>(l2Bytes) / model.l2BwTbps +
                                 static_cast<double>(copyOutBytes) / copyOutBandwidth;
     const double computeCost = MMAD_OPS_PER_DOT * static_cast<double>(m) * static_cast<double>(n) *
                                static_cast<double>(k) / cubeThroughput;
@@ -184,6 +207,11 @@ PerfModelParams GetArchDefaultPerfModel(NpuArch npuArch, uint32_t aicNum)
 
 PerfModelParams GetPerfModel(const QuantBatchMatmulV3CompileInfo& compileInfo, fe::PlatFormInfos* platformInfo)
 {
+    // DAV_3510 keeps the fixed pre-normalization constants and must never depend on platform values;
+    // this keeps the 3510 tiling identical to the version before the perf model was introduced.
+    if (compileInfo.npuArch == Ops::Base::DAV_3510) {
+        return GetArchDefaultPerfModel(compileInfo.npuArch, compileInfo.aicNum);
+    }
     if (!IsTilingFeatureEnabled(PERF_MODEL_SWITCH, true)) {
         return GetArchDefaultPerfModel(compileInfo.npuArch, compileInfo.aicNum);
     }
@@ -233,11 +261,9 @@ const ArchCapabilities& GetArchCapabilities(NpuArch npuArch)
         capabilities.useMxL0CPingpong = true;
         return capabilities;
     }();
-    static const ArchCapabilities dav9201Capabilities = [] {
-        ArchCapabilities capabilities = MakeLoadBalanceCapabilities(NpuArch::DAV_9201);
-        capabilities.useMxL0CPingpong = true;
-        return capabilities;
-    }();
+    // The 9201 MX L0C ping-pong template defaults off after the P0 regression; the env switch
+    // QBMM_V3_MX_L0C_PINGPONG=1 re-enables it explicitly for A/B testing.
+    static const ArchCapabilities dav9201Capabilities = MakeLoadBalanceCapabilities(NpuArch::DAV_9201);
     static const ArchCapabilities dav9202Capabilities = MakeLoadBalanceCapabilities(NpuArch::DAV_9202);
     static const ArchCapabilities defaultCapabilities = [] {
         ArchCapabilities capabilities = MakeDefaultCapabilities(NpuArch::DAV_RESV);
@@ -276,7 +302,7 @@ bool IsTilingFeatureEnabled(const char* featureName, bool defaultValue)
     return defaultValue;
 }
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const PerfModelParams& perfModel)
+bool IsMxL0CPingpong(NpuArch npuArch, const QuantBatchMatmulInfo& inputParams, const PerfModelParams& perfModel)
 {
     bool isMxfp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1;
     bool isMxfp8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
@@ -290,14 +316,17 @@ bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const PerfModelPar
     bool isInnerAxisAligned = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
                               GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsMxCubeBound(inputParams, perfModel);
+           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned &&
+           IsMxCubeBound(npuArch, inputParams, perfModel);
 }
 
 bool IsMxL0CPingpongEnabled(NpuArch npuArch, const QuantBatchMatmulInfo& inputParams,
                             const PerfModelParams& perfModel)
 {
-    return GetArchCapabilities(npuArch).useMxL0CPingpong && IsTilingFeatureEnabled(MX_L0C_PINGPONG_SWITCH, true) &&
-           IsMxL0CPingpong(inputParams, perfModel);
+    // The capability bit is the per-arch default; the env switch may force it on/off for A/B tests.
+    const bool enabledByDefault = GetArchCapabilities(npuArch).useMxL0CPingpong;
+    return IsTilingFeatureEnabled(MX_L0C_PINGPONG_SWITCH, enabledByDefault) &&
+           IsMxL0CPingpong(npuArch, inputParams, perfModel);
 }
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo& inputParams,

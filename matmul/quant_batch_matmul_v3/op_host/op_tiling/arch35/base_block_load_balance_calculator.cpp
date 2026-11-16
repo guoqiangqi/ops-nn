@@ -168,14 +168,15 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
     uint64_t baseMax = std::max(baseBlockTemp.baseM, baseBlockTemp.baseN);
     uint64_t baseMin = std::min(baseBlockTemp.baseM, baseBlockTemp.baseN);
 
-    uint64_t baseKAlignNum = inputParams_.isMxPerGroup ?
+    uint64_t baseKAlignNum = (inputParams_.isMxPerGroup || inputParams_.isMxA8W4) ?
                                  qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
                                  GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
     uint64_t maxBaseK = GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / baseMax,
                                              inputParams_.aDtype);
 
-    if (baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
+    if (!inputParams_.isMxA8W4 && baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 &&
+        compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
         // l0c为512KB且baseMN较大时，按L0A切半后的最大边重算baseK上限。
         constexpr uint64_t maxSplitNmNum = 2UL;
         uint64_t maxSplitedBase = ops::CeilDiv(ops::CeilDiv(baseMax, qmmv3_tiling_const::CUBE_BLOCK), maxSplitNmNum) *
@@ -230,13 +231,11 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
     outInfo.hbmBw = perfModel_.hbmBwTbps;
     outInfo.l2Bw = perfModel_.l2BwTbps;
 
-    // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
     if (compileInfo_.npuArch == NpuArch::DAV_9202 &&
-        (inputParams_.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ||
-         (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
+        (inputParams_.isHif4PerGroup || (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
         outInfo.mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
     }
-    outInfo.CalSingleCoreComputePower();
+    outInfo.CalSingleCoreComputePower(inputParams_.aDtype);
     return true;
 }
 
@@ -352,10 +351,6 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         return false;
     }
 
-    // L0C ping-pong 需要 2x L0C 空间；先按该约束收窄初始基块，后续候选搜索共用同一约束。
-    if (!LimitBaseBlockByL0CPingpong(baseBlockInit.baseM, baseBlockInit.baseN)) {
-        OP_LOGW(inputParams_.opName, "L0C ping-pong space cannot hold one aligned base block, keep the origin tile.");
-    }
     bool curIsAFullLoad = IsBalanceAFullLoad(baseBlockInit.baseM, baseBlockInit.baseN);
     uint64_t curM = baseBlockInit.baseM;
     uint64_t curN = baseBlockInit.baseN;
@@ -390,28 +385,27 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         return true;
     }
 
-    double cmRange = (static_cast<double>(inputParams_.mSize) + inputParams_.nSize) /
+    // Use actual A/B element bytes for data traffic; scale traffic is not included.
+    const double aElementBytes = GetDtypeBytes(inputParams_.aDtype);
+    const double bElementBytes = GetDtypeBytes(inputParams_.bDtype);
+    double cmRange = (aElementBytes * inputParams_.mSize + bElementBytes * inputParams_.nSize) /
                      (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
     double computePower = socSpecAdjustBalanceInfo.singleCoreComputePower * compileInfo_.aicNum;
 
     double cubeBoundEdge = (socSpecAdjustBalanceInfo.l2Bw / computePower) +
                            (1 - socSpecAdjustBalanceInfo.l2Bw / socSpecAdjustBalanceInfo.hbmBw) * cmRange;
-    // L0C ping-pong 模板需要双份 L0C 输出空间，候选块按加倍后的占用过滤。
-    const uint64_t l0cAreaDivisor = requireL0CPingpongSpace_ ?
-                                        qmmv3_tiling_const::DATA_SIZE_L0C * qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
-                                        qmmv3_tiling_const::DATA_SIZE_L0C;
-    // 考虑scale的影响
-    double cubeBoundParam = (static_cast<double>(curM) + curN) / (static_cast<double>(curM) * curN);
+    double cubeBoundParam = (aElementBytes * curM + bElementBytes * curN) / (static_cast<double>(curM) * curN);
     double balanceRate = GetBalanceRate(curM, curN);
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlign) {
         uint64_t curMaxBaseN = std::min(
-            maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / l0cAreaDivisor / curBaseM, baseNAlign));
+            maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM,
+                                      baseNAlign));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlign) {
             // 与初始检查共用 enableMixUbCheck_ 开关，非 Mix 模板不按 Mix 的 UB 布局排除候选。
             if (enableMixUbCheck_ && IsBasicBlockUbOverflow(curBaseM, curBaseN)) {
                 continue;
             }
-            double curCubeBoundParam = (static_cast<double>(curBaseM) + curBaseN) /
+            double curCubeBoundParam = (aElementBytes * curBaseM + bElementBytes * curBaseN) /
                                        (static_cast<double>(curBaseM) * curBaseN);
             double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
             bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;
@@ -435,38 +429,6 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     GetBaseK(baseBlockInit);
     baseBlockRes_ = baseBlockInit;
     return ValidateBaseBlock();
-}
-
-bool BaseBlockCalculator::LimitBaseBlockByL0CPingpong(uint64_t& baseM, uint64_t& baseN) const
-{
-    if (!requireL0CPingpongSpace_) {
-        return true;
-    }
-    constexpr uint64_t l0cAreaDivisor =
-        qmmv3_tiling_const::DATA_SIZE_L0C * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
-    if (baseM == 0UL || baseN == 0UL) {
-        return false;
-    }
-    const uint64_t maxBaseArea = compileInfo_.l0cSize / l0cAreaDivisor;
-    if (baseM * baseN <= maxBaseArea) {
-        return true;
-    }
-    const uint64_t baseMAlign = GetBaseMAlignSize();
-    const uint64_t baseNAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
-    // 先压缩较大的一边以尽量保持基块形状均衡，仍放不下时再压缩另一边。
-    if (baseN >= baseM) {
-        baseN = std::max(baseNAlign, ops::FloorAlign(maxBaseArea / baseM, baseNAlign));
-    } else {
-        baseM = std::max(baseMAlign, ops::FloorAlign(maxBaseArea / baseN, baseMAlign));
-    }
-    if (baseM * baseN > maxBaseArea) {
-        if (baseN >= baseM) {
-            baseM = std::max(baseMAlign, ops::FloorAlign(maxBaseArea / baseN, baseMAlign));
-        } else {
-            baseN = std::max(baseNAlign, ops::FloorAlign(maxBaseArea / baseM, baseNAlign));
-        }
-    }
-    return baseM * baseN <= maxBaseArea;
 }
 
 } // namespace optiling

@@ -159,6 +159,7 @@ public:
     }
     using AdaptiveSlidingWindowTiling::adaptiveWin_;
     using AdaptiveSlidingWindowTiling::GetPerfModelParams;
+    using AdaptiveSlidingWindowMXBasicAPITiling::ResolveMxL0CPingpong;
     using QuantBatchMatmulV3TilingBase::aicoreParams_;
     using QuantBatchMatmulV3TilingBase::compileInfo_;
     using QuantBatchMatmulV3TilingBase::inputParams_;
@@ -360,14 +361,19 @@ TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyWhenSelected)
     tiling.inputParams_.kSize = 8192;
     uint32_t factorA = 64;
     uint32_t factorB = 32;
-    const bool pingpong3510 = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.GetPerfModelParams());
+    // DAV_3510 keeps the legacy predicate: the scale window is capped exactly when it matches.
+    const bool pingpong3510 = tiling.ResolveMxL0CPingpong();
+    EXPECT_EQ(pingpong3510,
+              optiling::IsMxL0CPingpong(NpuArch::DAV_3510, tiling.inputParams_, tiling.GetPerfModelParams()));
     EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), pingpong3510 ? 2048U : 8192U);
     EXPECT_EQ(factorA, pingpong3510 ? 16U : 64U);
     EXPECT_EQ(factorB, pingpong3510 ? 8U : 32U);
+    // DAV_9201 defaults the ping-pong template off, so the scale window is not capped.
     tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
     factorA = 64;
     factorB = 32;
-    const bool pingpong9201 = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.GetPerfModelParams());
+    const bool pingpong9201 = tiling.ResolveMxL0CPingpong();
+    EXPECT_FALSE(pingpong9201);
     EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), pingpong9201 ? 2048U : 8192U);
     EXPECT_EQ(factorA, pingpong9201 ? 16U : 64U);
     EXPECT_EQ(factorB, pingpong9201 ? 8U : 32U);
