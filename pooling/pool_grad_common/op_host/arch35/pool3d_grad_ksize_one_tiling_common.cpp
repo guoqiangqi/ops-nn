@@ -103,6 +103,11 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
         int64_t gradRowBytes = gradRowBufElems * dtypeSize;
         int64_t rowsPerBlock = (availableUbBytes - gradRowBytes * DOUBLE_BUFFER) / (rowBytes * DOUBLE_BUFFER);
         rowsPerBlock = std::max(int64_t(1), std::min(rowsPerBlock, rowTaskPerCore));
+        // fp16 时 scatter 索引为 uint16, 块内元素偏移需 < 65536
+        if (dtypeSize == FLOAT16_SIZE && rowsPerBlock * outRowBufElems >= 65536) {
+            rowsPerBlock = 65535 / outRowBufElems;
+            rowsPerBlock = std::max(int64_t(1), rowsPerBlock);
+        }
 
         tilingData->usedCoreNum = usedCoreNum_;
         tilingData->rowTaskTotal = rowTaskTotal;
