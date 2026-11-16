@@ -82,8 +82,7 @@ public:
         const SwigluBackwardGroupQuantWithDualAxisMxTilingData* tilingData, TPipe* pipe)
         : tilingData_(tilingData), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gradY, GM_ADDR weight, GM_ADDR yOrigin, GM_ADDR groupIndex,
-                                GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
-                                GM_ADDR mxScale2);
+                                GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2);
     __aicore__ inline void Process();
 
 private:
@@ -93,44 +92,46 @@ private:
     __aicore__ inline void CopyIn(int64_t absRowStart, int64_t colOffsetAB, int64_t calcRow, int64_t calcColAB);
     __aicore__ inline void CopyInGradY(int64_t absRowStart, int64_t colOffsetAB, int64_t calcRow, int64_t calcColAB);
     __aicore__ inline void CopyInWeight(int64_t absRowStart, int64_t calcRow);
-    static __simd_vf__ inline void ComputeSwigluBackward(uint16_t dataLenAB, uint16_t blockCount, __ubuf__ xDtype* actAddr,
-                                                 __ubuf__ xDtype* gateAddr, __ubuf__ xDtype* gradYAddr,
-                                                 __ubuf__ xDtype* gradXAddr, uint32_t rowWidth,
-                                                 __ubuf__ weightDtype* weightAddr, uint32_t alignDim1In, uint16_t dim1LoopCount, uint32_t validRowWidth,
-                                                 uint32_t paddingLen, float limit_, float alpha_, float bias_);
+    static __simd_vf__ inline void ComputeSwigluBackward(uint16_t dataLenAB, uint16_t blockCount,
+                                                         __ubuf__ xDtype* actAddr, __ubuf__ xDtype* gateAddr,
+                                                         __ubuf__ xDtype* gradYAddr, __ubuf__ xDtype* gradXAddr,
+                                                         uint32_t rowWidth, __ubuf__ weightDtype* weightAddr,
+                                                         uint32_t alignDim1In, uint16_t dim1LoopCount,
+                                                         uint32_t validRowWidth, uint32_t paddingLen, float limit_,
+                                                         float alpha_, float bias_);
     __aicore__ inline void ProcessGradWeightQueuePipeline();
     __aicore__ inline void ProcessGradWeightRebatch();
-    __aicore__ inline void PrefetchGradWeightInput(
-        TQue<QuePosition::VECIN, 1>& gyQueue, TQue<QuePosition::VECIN, 1>& yoQueue,
-        int64_t rowStart, int64_t chunk, int64_t batchRows);
+    __aicore__ inline void PrefetchGradWeightInput(TQue<QuePosition::VECIN, 1>& gyQueue,
+                                                   TQue<QuePosition::VECIN, 1>& yoQueue, int64_t rowStart,
+                                                   int64_t chunk, int64_t batchRows);
     template <bool foldPair>
-    __aicore__ inline void ComputeGradWeight(
-        const LocalTensor<xDtype>& gradYLocal, const LocalTensor<xDtype>& yOriginLocal,
-        LocalTensor<float>& productLocal, LocalTensor<weightDtype>& outputLocal,
-        int64_t count, int64_t batchRows, int64_t chunk, int64_t chunks);
+    __aicore__ inline void ComputeGradWeight(const LocalTensor<xDtype>& gradYLocal,
+                                             const LocalTensor<xDtype>& yOriginLocal, LocalTensor<float>& productLocal,
+                                             LocalTensor<weightDtype>& outputLocal, int64_t count, int64_t batchRows,
+                                             int64_t chunk, int64_t chunks);
 
     template <bool foldPair = false>
     static __simd_vf__ inline void ComputeGradWeightProduct(__ubuf__ xDtype* gradYAddr, __ubuf__ xDtype* yOriginAddr,
-                                                           __ubuf__ float* productAddr, uint32_t count, uint32_t pairOffset = 0);
-    static __simd_vf__ inline void StoreGradWeight(
-        __ubuf__ float* reducedAddr, __ubuf__ weightDtype* outputAddr, uint32_t count = 1);
-    static __simd_vf__ inline void AccumulateGradWeight(
-        __ubuf__ float* reducedAddr, __ubuf__ float* accumulatorAddr, bool firstChunk);
+                                                            __ubuf__ float* productAddr, uint32_t count,
+                                                            uint32_t pairOffset = 0);
+    static __simd_vf__ inline void StoreGradWeight(__ubuf__ float* reducedAddr, __ubuf__ weightDtype* outputAddr,
+                                                   uint32_t count = 1);
+    static __simd_vf__ inline void AccumulateGradWeight(__ubuf__ float* reducedAddr, __ubuf__ float* accumulatorAddr,
+                                                        bool firstChunk);
     static __simd_vf__ inline void PadZeroM(__ubuf__ xDtype* gradXAddr, uint32_t num);
     static __simd_vf__ inline void ComputeScaleCuBLASVF(
-        uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
-        __ubuf__ uint8_t* mxScaleA1Addr, __ubuf__ uint8_t* mxScaleA2Addr,
-        __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
-        __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y1Addr,
-        uint32_t localInvDtypeMax, uint32_t scale1BIdx);
+        uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScaleA1Addr,
+        __ubuf__ uint8_t* mxScaleA2Addr, __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+        __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y1Addr, uint32_t localInvDtypeMax,
+        uint32_t scale1BIdx);
     __aicore__ inline void ComputeScaleCuBLAS(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                               __ubuf__ uint8_t* mxScaleA1Addr, __ubuf__ uint8_t* mxScaleA2Addr,
                                               __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
                                               __ubuf__ uint16_t* mxScale2ReciprocalAddr, int64_t dataLenAB,
                                               __ubuf__ uint8_t* y1Addr);
     static __simd_vf__ inline void ComputeScaleCuBLASSecondLast(uint16_t dataLen, uint32_t localInvDtypeMax,
-                                                        __ubuf__ uint16_t* mxScale2ReciprocalAddr,
-                                                        __ubuf__ uint8_t* mxScale2Addr);
+                                                                __ubuf__ uint16_t* mxScale2ReciprocalAddr,
+                                                                __ubuf__ uint8_t* mxScale2Addr);
     static __aicore__ inline void ComputeScaleCuBLASForSlot(
         __ubuf__ uint16_t* maxReadAddr, __ubuf__ uint16_t* reciprocalWriteAddr, Reg::RegTensor<uint8_t>& scale8,
         Reg::RegTensor<uint32_t>& invMax, Reg::RegTensor<uint32_t>& manMaskReg, Reg::RegTensor<uint32_t>& expMaskReg,
@@ -138,12 +139,13 @@ private:
         Reg::RegTensor<uint32_t>& fp8Nan32Reg, Reg::MaskReg& maskAll, Reg::MaskReg& maskAll32, Reg::MaskReg& maskB16);
     template <bool fullWidth>
     static __simd_vf__ inline void ComputeY2ToFP8(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
-                                          __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
+                                                  __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
     __aicore__ inline void CopyQuantOutput(GlobalTensor<uint8_t>& output, LocalTensor<uint8_t>& local, int64_t offsetA,
                                            int64_t offsetB, int64_t blockCount, int64_t dataLenAB, int64_t rowWidth);
     __aicore__ inline void CopyOut(int64_t yOffsetA, int64_t yOffsetB, int64_t scale1OutOffset,
                                    int64_t scale2OutOffsetA, int64_t scale2OutOffsetB, int64_t blockCount,
-                                   int64_t blockCountAlign, int64_t dataLenAB, int64_t rowWidth, bool processGradWeight);
+                                   int64_t blockCountAlign, int64_t dataLenAB, int64_t rowWidth,
+                                   bool processGradWeight);
 
 protected:
     static constexpr Reg::CastTrait castTraitFp32toYdtype = {
@@ -223,12 +225,13 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
-__aicore__ inline void
-SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
-                                           hasClampLimit>::Init(GM_ADDR x, GM_ADDR gradY, GM_ADDR weight,
-                                                                GM_ADDR yOrigin, GM_ADDR groupIndex,
-                                                                GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1,
-                                                                GM_ADDR y2, GM_ADDR mxScale2)
+__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
+    xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::Init(GM_ADDR x, GM_ADDR gradY,
+                                                                                       GM_ADDR weight, GM_ADDR yOrigin,
+                                                                                       GM_ADDR groupIndex,
+                                                                                       GM_ADDR gradWeight, GM_ADDR y1,
+                                                                                       GM_ADDR mxScale1, GM_ADDR y2,
+                                                                                       GM_ADDR mxScale2)
 {
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -260,8 +263,8 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
     int64_t inBufferSize = inHalfSize_ * static_cast<int64_t>(sizeof(xDtype));
     int64_t gradXBufferSize = inHalfSize_ * DIGIT_TWO * static_cast<int64_t>(sizeof(xDtype));
     if constexpr (hasWeight) {
-        const int64_t partialCount = ops::CeilDiv(
-            gradWeightTileH_, static_cast<int64_t>(VF_LEN_FP32 * VF_LEN_FP32)) * VF_LEN_FP32;
+        const int64_t partialCount = ops::CeilDiv(gradWeightTileH_, static_cast<int64_t>(VF_LEN_FP32 * VF_LEN_FP32)) *
+                                     VF_LEN_FP32;
         const int64_t gradWeightBufferSize = (gradWeightTileH_ + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
         if (gradWeightTileH_ <= inHalfSize_) {
             gradXBufferSize = gradWeightBufferSize > gradXBufferSize ? gradWeightBufferSize : gradXBufferSize;
@@ -390,12 +393,16 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
             const uint32_t calcPadRowAlign = ops::CeilDiv(calcRow, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
             const uint32_t rowWidth = ops::CeilDiv(calcColAB * DIGIT_TWO, static_cast<int64_t>(VF_LEN_B16)) *
                                       VF_LEN_B16;
-            const uint32_t alignDim1In = ops::CeilDiv(static_cast<uint32_t>(calcColAB), static_cast<uint32_t>(oneBlockCountB16_)) * oneBlockCountB16_;
+            const uint32_t alignDim1In = ops::CeilDiv(static_cast<uint32_t>(calcColAB),
+                                                      static_cast<uint32_t>(oneBlockCountB16_)) *
+                                         oneBlockCountB16_;
             const uint16_t dim1LoopCount = (calcColAB + VF_LEN_FP32 - 1) / VF_LEN_FP32;
             const uint32_t validRowWidth = calcColAB * DIGIT_TWO;
             const uint32_t paddingLen = rowWidth - validRowWidth;
-            asc_vf_call<ComputeSwigluBackward>(static_cast<uint16_t>(calcColAB), static_cast<uint16_t>(calcRow), actAddr, gateAddr,
-                                  gradYAddr, gradXAddr, rowWidth, weightAddr, alignDim1In, dim1LoopCount, validRowWidth, paddingLen, limit_, alpha_, bias_);
+            asc_vf_call<ComputeSwigluBackward>(static_cast<uint16_t>(calcColAB), static_cast<uint16_t>(calcRow),
+                                               actAddr, gateAddr, gradYAddr, gradXAddr, rowWidth, weightAddr,
+                                               alignDim1In, dim1LoopCount, validRowWidth, paddingLen, limit_, alpha_,
+                                               bias_);
             inQueue_.template FreeTensor(xLocal);
             gradYQueue_.template FreeTensor(gradYLocal);
             if constexpr (hasWeight) {
@@ -428,11 +435,13 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
             for (int64_t blk = 0; blk < calcPadRowAlign / BLOCK_SIZE; ++blk) {
                 const int64_t offset = blk * BLOCK_SIZE * rowWidth;
                 if (rowWidth == VF_LEN_B16_DOUBLE) {
-                    asc_vf_call<ComputeY2ToFP8<true>>(static_cast<uint16_t>(rowWidth), static_cast<uint16_t>(BLOCK_SIZE), gradXAddr + offset,
-                               scale2RecipAddr + blk * rowWidth, y2Addr + offset);
+                    asc_vf_call<ComputeY2ToFP8<true>>(static_cast<uint16_t>(rowWidth),
+                                                      static_cast<uint16_t>(BLOCK_SIZE), gradXAddr + offset,
+                                                      scale2RecipAddr + blk * rowWidth, y2Addr + offset);
                 } else {
-                    asc_vf_call<ComputeY2ToFP8<false>>(static_cast<uint16_t>(rowWidth), static_cast<uint16_t>(BLOCK_SIZE), gradXAddr + offset,
-                               scale2RecipAddr + blk * rowWidth, y2Addr + offset);
+                    asc_vf_call<ComputeY2ToFP8<false>>(static_cast<uint16_t>(rowWidth),
+                                                       static_cast<uint16_t>(BLOCK_SIZE), gradXAddr + offset,
+                                                       scale2RecipAddr + blk * rowWidth, y2Addr + offset);
                 }
             }
             mxScaleQueue1_.template EnQue(mxScale1);
@@ -446,8 +455,8 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
             const int64_t scale2OffsetB = scale2OffsetA + dimN_ * DIGIT_TWO;
             bool processGradWeight = false;
             if constexpr (hasWeight) {
-                processGradWeight = g + 1 == segmentCount && i + 1 == loopPerCoreG &&
-                    dimN_ == gradWeightTileH_ && gradWeightTileTokens_ <= inHalfSize_ / gradWeightTileH_;
+                processGradWeight = g + 1 == segmentCount && i + 1 == loopPerCoreG && dimN_ == gradWeightTileH_ &&
+                                    gradWeightTileTokens_ <= inHalfSize_ / gradWeightTileH_;
             }
             CopyOut(outOffsetA, outOffsetB, scale1Offset, scale2OffsetA, scale2OffsetB, calcRow, calcPadRowAlign,
                     calcColAB, rowWidth, processGradWeight);
@@ -540,11 +549,10 @@ __simd_vf__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
     hasClampLimit>::ComputeSwigluBackward(uint16_t dataLenAB, uint16_t blockCount, __ubuf__ xDtype* actAddr,
                                           __ubuf__ xDtype* gateAddr, __ubuf__ xDtype* gradYAddr,
                                           __ubuf__ xDtype* gradXAddr, uint32_t rowWidth,
-                                          __ubuf__ weightDtype* weightAddr, uint32_t alignDim1In, uint16_t dim1LoopCount, uint32_t validRowWidth,
-                                                 uint32_t paddingLen, float limit_, float alpha_, float bias_)
+                                          __ubuf__ weightDtype* weightAddr, uint32_t alignDim1In,
+                                          uint16_t dim1LoopCount, uint32_t validRowWidth, uint32_t paddingLen,
+                                          float limit_, float alpha_, float bias_)
 {
-
-
     {
         Reg::RegTensor<xDtype> regHalf;
         Reg::RegTensor<float> regA;
@@ -714,8 +722,7 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
             } else {
                 Reg::RegTensor<weightDtype> output;
                 Reg::Cast<weightDtype, float, CAST_FP32_TO_FP16_BF16>(output, sum, mask);
-                Reg::DataCopy<weightDtype, Reg::StoreDist::DIST_PACK_B32>(
-                    outputAddr + i * VF_LEN_FP32, output, mask);
+                Reg::DataCopy<weightDtype, Reg::StoreDist::DIST_PACK_B32>(outputAddr + i * VF_LEN_FP32, output, mask);
             }
         }
     }
@@ -725,8 +732,9 @@ template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode
           bool hasClampLimit>
 __simd_vf__ inline void
 SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
-                                           hasClampLimit>::AccumulateGradWeight(
-    __ubuf__ float* reducedAddr, __ubuf__ float* accumulatorAddr, bool firstChunk)
+                                           hasClampLimit>::AccumulateGradWeight(__ubuf__ float* reducedAddr,
+                                                                                __ubuf__ float* accumulatorAddr,
+                                                                                bool firstChunk)
 {
     // Preserve the original left-to-right FP32 chunk accumulation, including -0 initialization.
     {
@@ -748,11 +756,14 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
 template <bool foldPair>
-__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
-    xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit >::ComputeGradWeight(
-    const LocalTensor<xDtype>& gradYLocal, const LocalTensor<xDtype>& yOriginLocal,
-    LocalTensor<float>& productLocal, LocalTensor<weightDtype>& outputLocal,
-    int64_t count, int64_t batchRows, int64_t chunk, int64_t chunks)
+__aicore__ inline void
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
+                                           hasClampLimit>::ComputeGradWeight(const LocalTensor<xDtype>& gradYLocal,
+                                                                             const LocalTensor<xDtype>& yOriginLocal,
+                                                                             LocalTensor<float>& productLocal,
+                                                                             LocalTensor<weightDtype>& outputLocal,
+                                                                             int64_t count, int64_t batchRows,
+                                                                             int64_t chunk, int64_t chunks)
 {
     auto gradYAddr = (__ubuf__ xDtype*)gradYLocal.GetPhyAddr();
     auto yOriginAddr = (__ubuf__ xDtype*)yOriginLocal.GetPhyAddr();
@@ -767,12 +778,12 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
         for (int64_t token = 0; token < iterations; ++token) {
             auto resultLocal = outputLocal[token * UB_BLOCK_SIZE / sizeof(weightDtype)];
             auto resultAddr = (__ubuf__ weightDtype*)resultLocal.GetPhyAddr();
-            asc_vf_call<ComputeGradWeightProduct<foldPair>>(
-                gradYAddr + token * gradWeightTileH_, yOriginAddr + token * gradWeightTileH_,
-                productAddr, reduceCount * reduceRows, reduceCount);
+            asc_vf_call<ComputeGradWeightProduct<foldPair>>(gradYAddr + token * gradWeightTileH_,
+                                                            yOriginAddr + token * gradWeightTileH_, productAddr,
+                                                            reduceCount * reduceRows, reduceCount);
             PipeBarrier<PIPE_V>();
-            ReduceSum<float, Pattern::Reduce::AR, true>(
-                resultLocal.template ReinterpretCast<float>(), productLocal, tmpLocal, reduceShape, true);
+            ReduceSum<float, Pattern::Reduce::AR, true>(resultLocal.template ReinterpretCast<float>(), productLocal,
+                                                        tmpLocal, reduceShape, true);
             PipeBarrier<PIPE_V>();
             if constexpr (!IsSameType<weightDtype, float>::value) {
                 asc_vf_call<StoreGradWeight>((__ubuf__ float*)resultAddr, resultAddr, reduceRows);
@@ -782,16 +793,16 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
     }
     const int64_t productCount = foldPair ? (gradWeightTileTokens_ + 1) * gradWeightTileH_ : gradWeightTileH_;
     LocalTensor<float> partialLocal = productLocal[productCount];
-    const int64_t partialCount = ops::CeilDiv(
-        gradWeightTileH_, static_cast<int64_t>(VF_LEN_FP32 * VF_LEN_FP32)) * VF_LEN_FP32;
+    const int64_t partialCount = ops::CeilDiv(gradWeightTileH_, static_cast<int64_t>(VF_LEN_FP32 * VF_LEN_FP32)) *
+                                 VF_LEN_FP32;
     LocalTensor<float> reducedLocal = partialLocal[partialCount];
     const int64_t outputStride = UB_BLOCK_SIZE / sizeof(weightDtype);
     for (int64_t token = 0; token < batchRows; ++token) {
         const int64_t productOffset = foldPair ? token * gradWeightTileH_ : 0;
         const int64_t currentOffset = foldPair && chunk != 0 ? gradWeightTileTokens_ * gradWeightTileH_ : productOffset;
         asc_vf_call<ComputeGradWeightProduct<false>>(gradYAddr + token * gradWeightTileH_,
-                                 yOriginAddr + token * gradWeightTileH_, productAddr + currentOffset,
-                                 static_cast<uint32_t>(count), 0);
+                                                     yOriginAddr + token * gradWeightTileH_,
+                                                     productAddr + currentOffset, static_cast<uint32_t>(count), 0);
         PipeBarrier<PIPE_V>();
         if (foldPair && chunk == 0) {
             continue;
@@ -801,40 +812,43 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
             PipeBarrier<PIPE_V>();
         }
         const uint32_t reduceShape[] = {1, static_cast<uint32_t>(foldPair ? gradWeightTileH_ : count)};
-        ReduceSum<float, Pattern::Reduce::AR, true>(
-            reducedLocal, productLocal[productOffset], partialLocal.template ReinterpretCast<uint8_t>(), reduceShape, true);
+        ReduceSum<float, Pattern::Reduce::AR, true>(reducedLocal, productLocal[productOffset],
+                                                    partialLocal.template ReinterpretCast<uint8_t>(), reduceShape,
+                                                    true);
         PipeBarrier<PIPE_V>();
         if (chunks == 1 || foldPair) {
-            asc_vf_call<StoreGradWeight>((__ubuf__ float*)reducedLocal.GetPhyAddr(), outputAddr + token * outputStride, 1);
+            asc_vf_call<StoreGradWeight>((__ubuf__ float*)reducedLocal.GetPhyAddr(), outputAddr + token * outputStride,
+                                         1);
         } else {
             asc_vf_call<AccumulateGradWeight>((__ubuf__ float*)reducedLocal.GetPhyAddr(),
-                                 (__ubuf__ float*)(outputAddr + token * outputStride), chunk == 0);
+                                              (__ubuf__ float*)(outputAddr + token * outputStride), chunk == 0);
         }
     }
     if (!foldPair && chunks > 1 && chunk + 1 == chunks) {
         PipeBarrier<PIPE_V>();
         for (int64_t token = 0; token < batchRows; ++token) {
             asc_vf_call<StoreGradWeight>((__ubuf__ float*)(outputAddr + token * outputStride),
-                            outputAddr + token * outputStride, 1);
+                                         outputAddr + token * outputStride, 1);
         }
     }
 }
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
-__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex,
-                                                                  hasWeight, hasClampLimit >::PrefetchGradWeightInput(
-    TQue<QuePosition::VECIN, 1>& gyQueue, TQue<QuePosition::VECIN, 1>& yoQueue,
-    int64_t rowStart, int64_t chunk, int64_t batchRows)
+__aicore__ inline void
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
+                                           hasClampLimit>::PrefetchGradWeightInput(TQue<QuePosition::VECIN, 1>& gyQueue,
+                                                                                   TQue<QuePosition::VECIN, 1>& yoQueue,
+                                                                                   int64_t rowStart, int64_t chunk,
+                                                                                   int64_t batchRows)
 {
     const int64_t offset = chunk * gradWeightTileH_;
     const int64_t count = (dimN_ - offset > gradWeightTileH_) ? gradWeightTileH_ : dimN_ - offset;
     LocalTensor<xDtype> gy = gyQueue.template AllocTensor<xDtype>();
     LocalTensor<xDtype> yo = yoQueue.template AllocTensor<xDtype>();
-    DataCopyExtParams cp = {
-        static_cast<uint16_t>(batchRows), static_cast<uint32_t>(count * sizeof(xDtype)),
-        static_cast<uint32_t>((dimN_ - count) * sizeof(xDtype)),
-        static_cast<uint32_t>((gradWeightTileH_ - count) * sizeof(xDtype) / BLOCK_SIZE), 0};
+    DataCopyExtParams cp = {static_cast<uint16_t>(batchRows), static_cast<uint32_t>(count * sizeof(xDtype)),
+                            static_cast<uint32_t>((dimN_ - count) * sizeof(xDtype)),
+                            static_cast<uint32_t>((gradWeightTileH_ - count) * sizeof(xDtype) / BLOCK_SIZE), 0};
     DataCopyPadExtParams<xDtype> noPad = {false, 0, 0, 0};
     const int64_t gmOffset = rowStart * dimN_ + offset;
     DataCopyPad(gy, gradYGm_[gmOffset], cp, noPad);
@@ -846,7 +860,7 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
 __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
-    xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit >::ProcessGradWeightQueuePipeline()
+    xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::ProcessGradWeightQueuePipeline()
 {
     PipeBarrier<PIPE_V>();
     LocalTensor<float> scratchLocal = gradXBuf_.template Get<float>();
@@ -862,7 +876,7 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
     const int64_t firstBatchRows = (lastRow - firstRow > batchTokens) ? batchTokens : lastRow - firstRow;
     const int64_t outputBytes = (lastRow - firstRow) * sizeof(weightDtype) + batchTokens * sizeof(float);
     const bool bufferResults = batchTokens * sizeof(weightDtype) % UB_BLOCK_SIZE == 0 &&
-        outputBytes <= ubRowCount_ * UB_BLOCK_SIZE;
+                               outputBytes <= ubRowCount_ * UB_BLOCK_SIZE;
     PrefetchGradWeightInput(inQueue_, gradYQueue_, firstRow, 0, firstBatchRows);
     for (int64_t rowStart = firstRow; rowStart < lastRow; rowStart += batchTokens) {
         const int64_t batchRows = (lastRow - rowStart > batchTokens) ? batchTokens : lastRow - rowStart;
@@ -879,15 +893,13 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
             const int64_t nextRows = (lastRow - nextRow > batchTokens) ? batchTokens : lastRow - nextRow;
             PrefetchGradWeightInput(inQueue_, gradYQueue_, nextRow, 0, nextRows);
         }
-        ComputeGradWeight<false>(gradYLocal, yOriginLocal, scratchLocal, outputLocal,
-                               dimN_, batchRows, 0, 1);
+        ComputeGradWeight<false>(gradYLocal, yOriginLocal, scratchLocal, outputLocal, dimN_, batchRows, 0, 1);
         inQueue_.template FreeTensor(gradYLocal);
         gradYQueue_.template FreeTensor(yOriginLocal);
         if (!bufferResults) {
             outQueue1_.template EnQue(outputLocal);
             outputLocal = outQueue1_.template DeQue<weightDtype>();
-            DataCopyExtParams copyOut = {
-                1, static_cast<uint32_t>(batchRows * sizeof(weightDtype)), 0, 0, 0};
+            DataCopyExtParams copyOut = {1, static_cast<uint32_t>(batchRows * sizeof(weightDtype)), 0, 0, 0};
             DataCopyPad(gradWeightGm_[rowStart], outputLocal, copyOut);
             outQueue1_.template FreeTensor(outputLocal);
         }
@@ -897,8 +909,7 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
         SetFlag<HardEvent::V_MTE3>(ready);
         WaitFlag<HardEvent::V_MTE3>(ready);
         auto outputLocal = mxScale1ReciprocalBuf_.template Get<weightDtype>();
-        DataCopyExtParams copyOut = {
-            1, static_cast<uint32_t>((lastRow - firstRow) * sizeof(weightDtype)), 0, 0, 0};
+        DataCopyExtParams copyOut = {1, static_cast<uint32_t>((lastRow - firstRow) * sizeof(weightDtype)), 0, 0, 0};
         DataCopyPad(gradWeightGm_[firstRow], outputLocal, copyOut);
         const event_t done = static_cast<event_t>(pipe_->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(done);
@@ -909,7 +920,7 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
 __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex,
-                                                                  hasWeight, hasClampLimit >::ProcessGradWeightRebatch()
+                                                                  hasWeight, hasClampLimit>::ProcessGradWeightRebatch()
 {
     const event_t vectorDone = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(vectorDone);
@@ -936,17 +947,19 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
     const bool foldPair = gradWeightTileH_ > inHalfSize_ || chunks == DIGIT_TWO;
     const bool foldFullRow = foldPair && gradWeightTileH_ == dimN_;
     const int64_t reduceCount = foldFullRow ? gradWeightTileH_ / DIGIT_TWO : gradWeightTileH_;
-    const int64_t partialCount = ops::CeilDiv(
-        reduceCount, static_cast<int64_t>(VF_LEN_FP32 * VF_LEN_FP32)) * VF_LEN_FP32;
+    const int64_t partialCount = ops::CeilDiv(reduceCount, static_cast<int64_t>(VF_LEN_FP32 * VF_LEN_FP32)) *
+                                 VF_LEN_FP32;
     pipe_->InitBuffer(gyQueue, DB_BUFFER, batchTokens * gradWeightTileH_ * sizeof(xDtype));
     pipe_->InitBuffer(yoQueue, DB_BUFFER, batchTokens * gradWeightTileH_ * sizeof(xDtype));
     pipe_->InitBuffer(outputQueue, DB_BUFFER, batchTokens * UB_BLOCK_SIZE);
     const bool batchReduce = !foldFullRow && gradWeightTileH_ <= inHalfSize_ && gradWeightTileH_ == dimN_;
-    const int64_t productCount = foldFullRow ? reduceCount :
-        (batchReduce ? batchTokens * gradWeightTileH_ :
-         (foldPair ? (batchTokens + 1) * gradWeightTileH_ : gradWeightTileH_));
+    const int64_t productCount = foldFullRow ?
+                                     reduceCount :
+                                     (batchReduce ?
+                                          batchTokens * gradWeightTileH_ :
+                                          (foldPair ? (batchTokens + 1) * gradWeightTileH_ : gradWeightTileH_));
     pipe_->InitBuffer(scratchBuffer,
-        productCount * sizeof(float) + (batchReduce ? 0 : partialCount * sizeof(float) + UB_BLOCK_SIZE));
+                      productCount * sizeof(float) + (batchReduce ? 0 : partialCount * sizeof(float) + UB_BLOCK_SIZE));
     LocalTensor<float> scratch = scratchBuffer.template Get<float>();
     const int64_t firstRows = (lastRow - firstRow > batchTokens) ? batchTokens : lastRow - firstRow;
     PrefetchGradWeightInput(gyQueue, yoQueue, firstRow, 0, firstRows);
@@ -959,11 +972,13 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
             if (chunk + 1 < chunks) {
                 PrefetchGradWeightInput(gyQueue, yoQueue, row, chunk + 1, batchRows);
             } else if (row + batchTokens < lastRow) {
-                const int64_t nextRows = (lastRow - row - batchTokens > batchTokens) ? batchTokens : lastRow - row - batchTokens;
+                const int64_t nextRows = (lastRow - row - batchTokens > batchTokens) ? batchTokens :
+                                                                                       lastRow - row - batchTokens;
                 PrefetchGradWeightInput(gyQueue, yoQueue, row + batchTokens, 0, nextRows);
             }
             const int64_t count = (dimN_ - chunk * gradWeightTileH_ > gradWeightTileH_) ?
-                gradWeightTileH_ : dimN_ - chunk * gradWeightTileH_;
+                                      gradWeightTileH_ :
+                                      dimN_ - chunk * gradWeightTileH_;
             if (foldPair) {
                 ComputeGradWeight<true>(gy, yo, scratch, output, count, batchRows, chunk, chunks);
             } else {
@@ -975,7 +990,7 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
         outputQueue.template EnQue(output);
         output = outputQueue.template DeQue<weightDtype>();
         DataCopyExtParams cp = {static_cast<uint16_t>(batchReduce ? 1 : batchRows),
-            static_cast<uint32_t>((batchReduce ? batchRows : 1) * sizeof(weightDtype)), 0, 0, 0};
+                                static_cast<uint32_t>((batchReduce ? batchRows : 1) * sizeof(weightDtype)), 0, 0, 0};
         DataCopyPad(gradWeightGm_[row], output, cp);
         outputQueue.template FreeTensor(output);
     }
@@ -1120,21 +1135,20 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
     }
     uint32_t scale1BIdx = ops::CeilDiv(dataLenAB, BLOCK_SIZE);
 
-    asc_vf_call<ComputeScaleCuBLASVF>(
-        dataLen, blockCount, xAddr, mxScaleA1Addr, mxScaleA2Addr, mxScale1ReciprocalAddr,
-        mxScale2Addr, mxScale2ReciprocalAddr, y1Addr, localInvDtypeMax, scale1BIdx);
+    asc_vf_call<ComputeScaleCuBLASVF>(dataLen, blockCount, xAddr, mxScaleA1Addr, mxScaleA2Addr, mxScale1ReciprocalAddr,
+                                      mxScale2Addr, mxScale2ReciprocalAddr, y1Addr, localInvDtypeMax, scale1BIdx);
     asc_vf_call<ComputeScaleCuBLASSecondLast>(dataLen, localInvDtypeMax, mxScale2ReciprocalAddr, mxScale2Addr);
 }
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
 __simd_vf__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
-    xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::ComputeScaleCuBLASVF(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
-    __ubuf__ uint8_t* mxScaleA1Addr, __ubuf__ uint8_t* mxScaleA2Addr,
-    __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
-    __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y1Addr,
-    uint32_t localInvDtypeMax, uint32_t scale1BIdx)
+    xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
+    hasClampLimit>::ComputeScaleCuBLASVF(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                         __ubuf__ uint8_t* mxScaleA1Addr, __ubuf__ uint8_t* mxScaleA2Addr,
+                                         __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
+                                         __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y1Addr,
+                                         uint32_t localInvDtypeMax, uint32_t scale1BIdx)
 {
     {
         Reg::RegTensor<xDtype> regA;
@@ -1350,7 +1364,7 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
     int64_t localUbRowLen = dataLen;
 
     if constexpr (fullWidth) {
-            {
+        {
             Reg::RegTensor<xDtype> xEven;
             Reg::RegTensor<xDtype> xOdd;
             Reg::RegTensor<uint16_t> reciprocalEven;
