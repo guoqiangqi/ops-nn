@@ -127,7 +127,7 @@ SimdBuffers InitialBuffers(const gert::TilingContext* context, const UnionSparse
         } else if (blockY != Plan::kNarrowBlockY) {
             window = Plan::kVectorInputWindow;
         }
-        if (unionSize > Plan::kMinGroupWidth || blockY == Contract::kSupportedBlockY || topK <= Plan::kSmallKMax) {
+        if (unionSize > Plan::kMinGroupWidth || blockY == Contract::kDefaultBlockY || topK <= Plan::kSmallKMax) {
             outputBytes = std::max<uint64_t>(outputBytes, Plan::kLargeOutputBytes);
         }
     }

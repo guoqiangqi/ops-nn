@@ -129,7 +129,7 @@ __simt_callee__ __aicore__ inline bool WriteOnlyVirtualTails(__ubuf__ UnionSpars
     }
     if (threadIdx.x == 0 && residual) {
         for (int32_t r = 0; r < s->rows; ++r) {
-            const int64_t visible = s->kvLen - s->qLen + s->local + r + 1;
+            const int64_t visible = Causal ? s->kvLen - s->qLen + s->local + r + 1 : s->kvLen;
             if (visible <= 0 || visible % y == 0) {
                 continue;
             }
@@ -152,13 +152,14 @@ __simt_callee__ __aicore__ inline bool WriteOnlyVirtualTails(__ubuf__ UnionSpars
     return true;
 }
 
+template <bool Causal>
 __simt_callee__ __aicore__ inline bool ExtendedBlockValid(__ubuf__ UnionSparseGenA5GroupState* s, int32_t row,
                                                           int32_t block, int32_t yShift, bool residual)
 {
     if (block < 0 || int64_t(block) >= s->logical) {
         return false;
     }
-    const int64_t visible = s->kvLen - s->qLen + s->local + row + 1;
+    const int64_t visible = Causal ? s->kvLen - s->qLen + s->local + row + 1 : s->kvLen;
     return !residual || (visible > 0 && int64_t(block) < (visible >> yShift));
 }
 
@@ -210,12 +211,12 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
         const int64_t start = s->starts[row];
         for (int64_t col = tid; col < s->counts[row]; col += kThreadNum) {
             const int32_t block = input[(s->head * totalQ + s->qStart + row) * topK + col];
-            const bool valid = ExtendedBlockValid(s, row, block, yShift, residual);
+            const bool valid = ExtendedBlockValid<Causal>(s, row, block, yShift, residual);
             keys[start + col] = valid ? uint32_t(block) : Plan::kInvalidSortKey;
             bits[start + col] = valid ? 1U << uint32_t(row) : 0U;
         }
         if (residual && tid == 0) {
-            const int64_t visible = s->kvLen - s->qLen + s->local + row + 1;
+            const int64_t visible = Causal ? s->kvLen - s->qLen + s->local + row + 1 : s->kvLen;
             const bool tail = visible > 0 && (visible & (y - 1)) != 0;
             keys[start + s->counts[row]] = tail ? uint32_t(visible >> yShift) : Plan::kInvalidSortKey;
             bits[start + s->counts[row]] = tail ? 1U << uint32_t(row) : 0U;
@@ -277,7 +278,7 @@ __simt_callee__ __aicore__ inline void ClearPackedChunk(__ubuf__ uint32_t* table
     }
 }
 
-template <typename OffsetT>
+template <typename OffsetT, bool Causal>
 __simt_callee__ __aicore__ inline void AccumulatePackedChunk(__ubuf__ UnionSparseGenA5GroupState* s,
                                                              __gm__ int32_t* input, __ubuf__ uint32_t* table,
                                                              __ubuf__ uint32_t* presence, OffsetT base, OffsetT length,
@@ -289,7 +290,7 @@ __simt_callee__ __aicore__ inline void AccumulatePackedChunk(__ubuf__ UnionSpars
     for (int32_t row = 0; row < s->rows; ++row) {
         for (int64_t col = tid; col < s->counts[row]; col += kThreadNum) {
             const int32_t block = input[(s->head * totalQ + s->qStart + row) * topK + col];
-            if (!ExtendedBlockValid(s, row, block, yShift, residual) || block < base || block >= base + length) {
+            if (!ExtendedBlockValid<Causal>(s, row, block, yShift, residual) || block < base || block >= base + length) {
                 continue;
             }
             const OffsetT local = OffsetT(block) - base;
@@ -297,7 +298,7 @@ __simt_callee__ __aicore__ inline void AccumulatePackedChunk(__ubuf__ UnionSpars
             asc_atomic_or(presence + local / Plan::kBitsPerWord, 1U << uint32_t(local % Plan::kBitsPerWord));
         }
         if (residual && tid == 0) {
-            const int64_t visible = s->kvLen - s->qLen + s->local + row + 1;
+            const int64_t visible = Causal ? s->kvLen - s->qLen + s->local + row + 1 : s->kvLen;
             const int64_t block = visible >> yShift;
             if (visible > 0 && (visible & (y - 1)) != 0 && block >= base && block < base + length) {
                 const OffsetT local = OffsetT(block) - base;
@@ -370,7 +371,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
                           bitmapWords = (length + Plan::kBitsPerWord - 1) / Plan::kBitsPerWord;
             ClearPackedChunk(table, presence, tableWords, bitmapWords);
             asc_syncthreads();
-            AccumulatePackedChunk(s, input, table, presence, base, length, totalQ, topK, y, groupShift, packShift, pack,
+            AccumulatePackedChunk<OffsetT, Causal>(s, input, table, presence, base, length, totalQ, topK, y, groupShift, packShift, pack,
                                   yShift, residual);
             asc_syncthreads();
             for (OffsetT slab = 0; slab < bitmapWords; slab += slabWords) {

@@ -98,12 +98,12 @@ inline ge::graphStatus CheckScalarGeometry(const gert::TilingContext* context, i
                                            int64_t maxLogicalBlocks)
 {
     const auto& sd = context->GetInputShape(Contract::kSparseIdxInput)->GetStorageShape();
-    if (blockX != Contract::kSupportedBlockX || blockY != Contract::kSupportedBlockY ||
+    if (blockX != Contract::kSupportedBlockX || !Contract::SupportsBlockY(blockY) ||
         unionSize != Contract::kSupportedUnionSize || !Contract::SupportsMask(maskType)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockX,blockY,unionSize,maskType",
                                                  "actual=" + std::to_string(blockX) + "," + std::to_string(blockY) +
                                                      "," + std::to_string(unionSize) + "," + std::to_string(maskType) +
-                                                     "; expected 1,128,8,maskType=0/1");
+                                                     "; expected X=1,Y=4/8/16/128,W=8,maskType=0/1");
         return ge::GRAPH_FAILED;
     }
     if ((batch == 0 && numGroups != 0) || numGroups < 0 || maxLogicalBlocks <= 0 ||
@@ -142,7 +142,7 @@ inline ge::graphStatus CheckCapacity(const gert::TilingContext* context, int64_t
                 ", H=" + std::to_string(sd.GetDim(Contract::kHeadAxis)) + ", G=" + std::to_string(numGroups) +
                 ", K=" + std::to_string(sd.GetDim(Contract::kSparseEntryAxis)) + ", W=" + std::to_string(unionSize) +
                 ", Lmax=" + std::to_string(maxLogicalBlocks) + ", Y=" + std::to_string(blockY) +
-                "; expected Y=128, W=8, layout=4, sorted=true, residual=0, capacity=min(W*(K+residual),Lmax), "
+                "; expected Y=4/8/16/128, W=8, layout=4, sorted=true/false, residual=0/1, capacity=min(W*(K+residual),Lmax), "
                 "int64-safe bytes");
         return ge::GRAPH_FAILED;
     }
@@ -282,7 +282,7 @@ inline ge::graphStatus ReadTilingSpec(gert::TilingContext* context, TilingSpec& 
     const auto* blockShape = attrs->GetListInt(Contract::kBlockShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, blockShape);
     if (!Contract::SupportsBlockShape(blockShape->GetData(), blockShape->GetSize())) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected two elements [1,128]");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected [1,Y], Y=4/8/16/128");
         return ge::GRAPH_FAILED;
     }
     const int64_t* blockX = blockShape->GetData();

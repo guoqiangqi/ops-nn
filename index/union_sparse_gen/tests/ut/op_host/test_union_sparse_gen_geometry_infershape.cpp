@@ -176,7 +176,7 @@ ge::graphStatus InferAuto(unsigned prefixes, unsigned hints, bool valuesAvailabl
         .OpName("UnionSparseGen")
         .IOInstanceNum({1, 1, uint32_t(hasQPrefix), uint32_t(hasKvPrefix), 1, 1}, {1, 1, 1})
         .InputTensors(inputs)
-        .AppendAttr(std::vector<int64_t>{Contract::kSupportedBlockX, Contract::kSupportedBlockY})
+        .AppendAttr(std::vector<int64_t>{Contract::kSupportedBlockX, Contract::kDefaultBlockY})
         .AppendAttr(Contract::kSupportedUnionSize)
         .AppendAttr(Contract::kDefaultMaskType)
         .AppendAttr(hints & Fixture::kGroupsHint ? Fixture::kExpectedGroups : Contract::kUnspecifiedGeometry)
@@ -215,7 +215,7 @@ TEST(UnionSparseGenGeometry, ActualInferShapeResolvesAllHintAndPrefixCombination
             EXPECT_EQ(outputs[Contract::kUnionCountOutput], (gert::Shape{Fixture::kHeads, Fixture::kExpectedGroups}));
             EXPECT_EQ(outputs[Contract::kExactMaskOutput],
                       (gert::Shape{Fixture::kHeads, Fixture::kExpectedGroups,
-                                   Fixture::kExpectedLogicalBlocks * Contract::kSupportedBlockY}));
+                                   Fixture::kExpectedLogicalBlocks * Contract::kDefaultBlockY}));
         }
     }
 }
@@ -233,7 +233,7 @@ TEST(UnionSparseGenGeometry, UnknownValuesPreserveRankAndOnlyUnknownDimensions)
         EXPECT_EQ(outputs[Contract::kUnionCountOutput], (gert::Shape{Fixture::kHeads, groups}));
         EXPECT_EQ(outputs[Contract::kExactMaskOutput],
                   (gert::Shape{Fixture::kHeads, groups,
-                               capacity < 0 ? Contract::kUnspecifiedGeometry : capacity * Contract::kSupportedBlockY}));
+                               capacity < 0 ? Contract::kUnspecifiedGeometry : capacity * Contract::kDefaultBlockY}));
     }
 }
 } // namespace

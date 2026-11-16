@@ -25,7 +25,7 @@
 
 ## 功能说明
 
-将同一请求内最多`unionSize`行query显式选中的KV块合成一份升序去重列表，同时输出并集块数，以及逐KV token记录query选择关系的位掩码。算子不执行attention计算，也不自动补入未选择的块。
+将同一请求内最多`unionSize`行query显式选中的KV块合成一份升序去重列表，同时输出并集块数，以及逐KV token记录query选择关系的位掩码。算子不执行attention计算；residualBlockMode=0仅处理显式块，1自动补入不完整的可见尾块。
 
 设输入`sparseBlockIdx`的shape为`[H,T,K]`。H为稀疏head数，T为Q存储行总数，K为每行块编号容量；B为请求数，$W=\text{unionSize}$，$Y=\text{blockShape}[1]$。请求b的有效Q/KV长度分别为$Q_b$、$KV_b$，由长度输入按约束说明中的优先级确定。
 
@@ -48,6 +48,8 @@ $$
 $$
 S_i=\{\,d=\text{sparseBlockIdx}[h,r_i,k]\mid 0\le k<c_i,\ 0\le d<L_b\,\}
 $$
+
+`residualBlockMode=1`时，取并集前先替换每行集合S_i：maskType=0令V_i=KV_b，maskType=1令V_i=KV_b-Q_b+q_i+1。显式块只保留`d < floor(max(V_i,0)/Y)`的完整可见块；当`V_i>0`且`V_i%Y!=0`时，再为该query插入块`floor(V_i/Y)`。对齐时不补块。例如Q=3、KV=5、Y=4、显式输入为空，maskType=0且residual=1只输出块1，其mask为`[7,0,0,0]`；residual=0输出空并集。
 
 $$
 D=\bigcup_{i=0}^{n-1}S_i,\qquad
@@ -79,13 +81,13 @@ $$
 
 `maskType=0`保留query选择关系与有效KV边界，不是把mask全置为1。`maskType=1`再应用右下对齐因果约束：请求内query i可见的KV token数为$KV_b-Q_b+q_i+1$；该值不为正时，没有可见token。
 
-mask类型不改变块并集或count。合法选中块即使掩码全为0，仍保留在输出块列表中。
+residualBlockMode=0时，mask类型不改变块并集或count；合法选中块即使掩码全为0仍保留。residualBlockMode=1时，mask类型同时决定用于补尾的可见长度。
 
 **5. 确定输出容量并补齐。** 容量仅由有效长度和输入容量推导，不依赖实际块重叠率：
 
 $$
 L_{\max}=\max\bigl(\{1\}\cup\{L_b\mid 0\le b<B\}\bigr),\qquad
-U=\min(WK,L_{\max})
+U=\min(W(K+\text{residualBlockMode}),L_{\max})
 $$
 
 | 输出 | shape | 补齐规则 |
@@ -300,7 +302,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td style="white-space: nowrap">residualBlockMode（int64_t）</td>
       <td>输入</td>
       <td>不完整KV尾块的处理方式。</td>
-      <td>使用显式列表，不自动补块。</td>
+      <td>0使用显式列表；1补入不完整的可见尾块。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -459,10 +461,10 @@ aclnnStatus aclnnUnionSparseGen(
 
 ## 约束说明
 
-- 仅支持blockShape=[1,128]、unionSize=8、maskType∈{0,1}、layoutSparsePattern=4、isInputIdxSorted=true、residualBlockMode=0；不开放窗口或Union消费mask模式。blockShape非空且恰有两个元素。
+- 仅支持blockShape=[1,Y], Y∈{4,8,16,128}、unionSize=8、maskType∈{0,1}、layoutSparsePattern=4、isInputIdxSorted=true/false、residualBlockMode=0/1；不开放窗口或Union消费mask模式。blockShape非空且恰有两个元素。
 - cu前缀为INT64，其余输入、输出Tensor为INT32，均位于同一Device，数据格式为ND。K>0，维度非负，输入输出的维度及INT32字节范围均须能由INT64表示。
 - 支持非连续输入，ACLNN在计算前将其转连续；支持各元素存储位置不重叠的非连续输出，按输出的shape、stride和storageOffset回写。调用方须提供合法的stride及足够的底层存储。
-- sparseBlockIdx为[H,T,K]，sparseBlockCount为[H,T]。每行有效前缀非降序，允许重复。块ID相对于请求的KV起点；负ID及超过该请求有效KV逻辑域的ID忽略。合法显式块即使mask全零也保留，不隐式补尾。
+- sparseBlockIdx为[H,T,K]，sparseBlockCount为[H,T]。isInputIdxSorted=true时每行有效前缀须非降序；false允许无序，两者均允许重复。块ID相对于请求的KV起点；负ID及超过该请求有效KV逻辑域的ID忽略。residualBlockMode=0时，合法显式块即使mask全零也保留，不隐式补尾。
 - cuSqlenQOptional非空时为[B+1]，从0开始、非降序、末项为T；请求存储起点为cuQ[b]，Q容量为相邻差分。seqUsedQOptional非空时为[B]，其值须在对应Q容量内。
 - cuSqlenQOptional为空时seqUsedQOptional必传[B]，maxQSeqlen必须为正数且不大于INT32_MAX，T=B×maxQSeqlen，请求起点b×maxQSeqlen，0≤seqUsedQ[b]≤maxQSeqlen；B=0时T=G=0。
 - cuSqlenKvOptional独立解析：非空时为INT64 [B+1]、从0开始且非降序，seqUsedKv非空时须在对应差分容量内；为空时seqUsedKv必传[B]且非负。KV长度不受Q槽宽限制。

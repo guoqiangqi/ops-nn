@@ -70,7 +70,7 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
 
-        this->Attr("block_shape").AttrType(OPTIONAL).ListInt({Contract::kSupportedBlockX, Contract::kSupportedBlockY});
+        this->Attr("block_shape").AttrType(OPTIONAL).ListInt({Contract::kSupportedBlockX, Contract::kDefaultBlockY});
         this->Attr("union_size").AttrType(OPTIONAL).Int(Contract::kSupportedUnionSize);
         this->Attr("mask_type").AttrType(OPTIONAL).Int(Contract::kDefaultMaskType);
         this->Attr("totalq_union_num").AttrType(OPTIONAL).Int(Contract::kUnspecifiedGeometry);

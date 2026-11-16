@@ -265,7 +265,7 @@ private:
     {
         auto* address = reinterpret_cast<__ubuf__ TableT*>(table.GetPhyAddr());
         for (int32_t row = 0; row < rows_; ++row) {
-            const int64_t visible = kvLen_ - qLen_ + q0_ + row + 1;
+            const int64_t visible = nonCausal_ ? kvLen_ : kvLen_ - qLen_ + q0_ + row + 1;
             const int64_t bound = residual_ ? (visible > 0 ? visible / by_ : 0) : logicalBlocks_;
             const uint32_t bit = 1U << uint32_t(row);
             const int64_t count = cnt_.GetValue(row);

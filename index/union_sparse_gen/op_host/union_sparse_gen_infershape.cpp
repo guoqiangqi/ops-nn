@@ -97,7 +97,7 @@ static graphStatus ReadGeometryAttributes(gert::InferShapeContext* context, cons
     const auto* blockShape = attrs->GetListInt(Contract::kBlockShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, blockShape);
     if (!Contract::SupportsBlockShape(blockShape->GetData(), blockShape->GetSize())) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected two elements [1,128]");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected [1,Y], Y=4/8/16/128");
         return GRAPH_FAILED;
     }
     const int64_t* blockY = blockShape->GetData() + Contract::kBlockYAxis;
@@ -141,7 +141,7 @@ static graphStatus CheckCapacityGeometry(gert::InferShapeContext* context, const
                 (logical ? std::to_string(*logical) : "absent") + ", W=" + std::to_string(geometry.unionSize) + ", K=" +
                 std::to_string(context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kSparseEntryAxis)) +
                 ", capacity=" + std::to_string(capacity) +
-                "; expected X=1, Y=128, W=8, layout=4, sorted=true, residual=0, K>0, 1<=Lmax<=INT32_MAX, "
+                "; expected X=1, Y=4/8/16/128, W=8, layout=4, sorted=true/false, residual=0/1, K>0, 1<=Lmax<=INT32_MAX, "
                 "U=min(W*(K+residual),Lmax)");
         return GRAPH_FAILED;
     }

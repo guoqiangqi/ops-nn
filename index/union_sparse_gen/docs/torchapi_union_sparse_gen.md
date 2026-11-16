@@ -33,14 +33,14 @@ def union_sparse_gen(
 | cu_sqlen_kv | [B+1]，KV存储长度前缀和。CPU上的INT32/INT64 Tensor或None。 |
 | seq_used_q | [B]，各请求的有效Q长度。CPU上的INT32/INT64 Tensor或None。 |
 | seq_used_kv | [B]，各请求的有效KV长度。CPU上的INT32/INT64 Tensor或None。 |
-| block_shape | Q/KV块粒度，默认且仅支持[1,128]。 |
+| block_shape | Q/KV块粒度，默认[1,128]，支持[1,Y]，Y∈{4,8,16,128}。 |
 | union_size | 每组query数，默认且仅支持8。 |
 | mask_type | 0为非因果，1为右下对齐causal，默认0。 |
 | max_q_seqlen | 默认-1；正值为有效Q上界，无cuQ时还指定槽宽。 |
 | max_kv_seqlen | 默认-1；不替代或约束实际KV长度。 |
 | layout_sparse_pattern | 稀疏模式布局，默认且仅支持4。 |
-| is_input_idx_sorted | 有效前缀有序承诺，默认且仅支持true。 |
-| residual_block_mode | 默认且仅支持0，按显式列表处理。 |
+| is_input_idx_sorted | 有效前缀有序承诺，默认true；false允许无序输入。 |
+| residual_block_mode | 默认0，仅处理显式块；1自动补入不完整的可见尾块。 |
 
 ## 返回值
 
@@ -49,18 +49,18 @@ def union_sparse_gen(
 ```text
 union_sparse_idx   [H,G,U]
 union_sparse_count [H,G]
-exact_mask         [H,G,U×128]
+exact_mask         [H,G,U×Y]
 G = Σ_b ceil(effectiveQ_b/8)
-Lmax = max(1, max_b ceil(effectiveKV_b/128))
-U = min(8K, Lmax)
+Lmax = max(1, max_b ceil(effectiveKV_b/Y))
+U = min(8*(K+residual_block_mode), Lmax)
 ```
 
 索引升序去重，padding为-1；mask的padding及越界KV token为0。第i位对应组内query i。非因果模式仍保留逐query选择关系，并非全1。
 
 ## 约束说明
 
-- 仅支持block_shape=[1,128]、union_size=8、mask_type=0/1、layout_sparse_pattern=4、sorted=true、residual=0。
-- 输入有效前缀非降序，允许重复，长度由sparse_block_count指定；非法块ID忽略，causal后全零的合法块仍保留。
+- 仅支持block_shape=[1,Y]（Y∈{4,8,16,128}）、union_size=8、mask_type=0/1、layout_sparse_pattern=4、sorted=true/false、residual=0/1。
+- is_input_idx_sorted=true时输入有效前缀须非降序，false允许无序，两者均允许重复，长度由sparse_block_count指定；非法块ID忽略。residual_block_mode=0时，causal后全零的合法显式块仍保留，不隐式补尾。
 - Q/KV分别按cu是否存在解析。有cuQ时按前缀定位，有效Q优先seqUsedQ，否则取前缀差分；无cuQ时seqUsedQ和正maxQ必传，T=B×maxQ，请求b从b×maxQ开始。
 - 有效KV优先seqUsedKV，否则取cuKV差分；无cuKV时seqUsedKV必传。seqUsed不得超过对应前缀容量。
 - 两个max须≥-1；正maxQ约束有效Q，无cuQ时还须≤INT32_MAX。maxKV不替代或限制实际KV长度。
@@ -83,7 +83,7 @@ torch.ops.cann_ops_nn.union_sparse_gen_launch(
 
 低层`totalq_union_num`与`max_logical_blocks`的默认值均为`-1`，用于检测参数遗漏，不表示自动推导。省略任意一个参数或传入负G、非正Lmax时，在输出分配和kernel启动前报错；Lmax还须不超过INT32_MAX。公共`union_sparse_gen`入口仍自动计算并显式传入准确几何，调用方式不变。
 
-直接构造GE节点时，这两个属性可省略，默认`-1`表示由长度Tensor自动推导缺失的几何值：`G=Σceil(effectiveQ[b]/8)`，`Lmax=max(1,max_b ceil(effectiveKV[b]/128))`。`seq_used`存在时优先使用其值，否则使用对应前缀差分；固定Q槽位仍须提供`seq_used_q`和正数`max_q_seqlen`。推导在精确输出分配前完成；长度值仅在NPU时存在运行时值依赖开销。该能力不改变ACLNN或低层Torch的显式几何要求。显式几何的Host解析分支不主动读取长度值；框架层的值依赖调度由GE决定。
+直接构造GE节点时，这两个属性可省略，默认`-1`表示由长度Tensor自动推导缺失的几何值：`G=Σceil(effectiveQ[b]/8)`，`Lmax=max(1,max_b ceil(effectiveKV[b]/Y))`。`seq_used`存在时优先使用其值，否则使用对应前缀差分；固定Q槽位仍须提供`seq_used_q`和正数`max_q_seqlen`。推导在精确输出分配前完成；长度值仅在NPU时存在运行时值依赖开销。该能力不改变ACLNN或低层Torch的显式几何要求。显式几何的Host解析分支不主动读取长度值；框架层的值依赖调度由GE决定。
 
 ## 调用示例
 

@@ -25,7 +25,7 @@ English | [简体中文](./aclnnUnionSparseGen.md)
 
 ## Function
 
-Builds a sorted unique union of the explicit KV block selections from at most `unionSize` adjacent query rows in one request. It also returns the union count and a per-KV-token bit mask that preserves each query's selections. It does not compute attention or append unselected blocks.
+Builds a sorted unique union of the explicit KV block selections from at most `unionSize` adjacent query rows in one request. It also returns the union count and a per-KV-token bit mask that preserves each query's selections. It does not compute attention. residualBlockMode=0 uses explicit blocks; 1 adds the incomplete visible tail.
 
 Let `sparseBlockIdx` have shape `[H,T,K]`: H is the number of sparse heads, T is the number of stored Q rows, and K is the block capacity per row. B is the number of requests, $W=\text{unionSize}$, and $Y=\text{blockShape}[1]$. The effective Q/KV lengths of request b are $Q_b$ and $KV_b$, determined by the length-input precedence in Constraints.
 
@@ -48,6 +48,8 @@ $$
 $$
 S_i=\{\,d=\text{sparseBlockIdx}[h,r_i,k]\mid 0\le k<c_i,\ 0\le d<L_b\,\}
 $$
+
+For `residualBlockMode=1`, replace each S_i before taking the union: let V_i be `KV_b` for maskType=0, or `KV_b-Q_b+q_i+1` for maskType=1. Retain explicit blocks with `d < floor(max(V_i,0)/Y)`. If `V_i>0` and `V_i%Y!=0`, also insert block `floor(V_i/Y)` for that query. An aligned tail adds no block. Thus Q=3, KV=5, Y=4, empty input, maskType=0 and residual=1 produces only block 1, with mask `[7,0,0,0]`; residual=0 produces an empty union.
 
 $$
 D=\bigcup_{i=0}^{n-1}S_i,\qquad
@@ -79,13 +81,13 @@ $$
 
 `maskType=0` preserves query membership and the effective KV boundary; it does not fill the mask with ones. `maskType=1` additionally applies bottom-right causal alignment: query i can see the first $KV_b-Q_b+q_i+1$ KV tokens. A nonpositive boundary leaves no visible tokens.
 
-The mask mode does not change the union or count. A legal selected block stays in the output list even when all of its mask values are zero.
+With residualBlockMode=0, the mask mode does not change the union or count, including selected blocks with zero masks. With residualBlockMode=1, the mask mode also determines the visible length used to form the tail.
 
 **5. Derive output capacity and padding.** Capacity depends on effective lengths and input capacity, not the actual overlap between block lists:
 
 $$
 L_{\max}=\max\bigl(\{1\}\cup\{L_b\mid 0\le b<B\}\bigr),\qquad
-U=\min(WK,L_{\max})
+U=\min(W(K+\text{residualBlockMode}),L_{\max})
 $$
 
 | Output | Shape | Padding |
@@ -158,12 +160,12 @@ aclnnStatus aclnnUnionSparseGen(
 <tr><td>maxKvSeqlen</td><td>Input</td><td>Reserved maximum; does not supply effective KV lengths.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>layoutSparsePattern</td><td>Input</td><td>Sparse pattern layout.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>isInputIdxSorted</td><td>Input</td><td>Promises sorted valid prefixes.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td>residualBlockMode</td><td>Input</td><td>Explicit selected-block mode.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td>residualBlockMode</td><td>Input</td><td>Explicit-only mode (0) or incomplete visible-tail mode (1).</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>totalqUnionNum</td><td>Input</td><td>Exact total query-group count G.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>maxLogicalBlocks</td><td>Input</td><td>Exact maximum logical block count Lmax.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>unionSparseIdx</td><td>Output</td><td>Sorted union indices, padded with -1.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[H,G,U]</td><td>√</td></tr>
 <tr><td>unionSparseCount</td><td>Output</td><td>Number of union blocks.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[H,G]</td><td>√</td></tr>
-<tr><td>exactMask</td><td>Output</td><td>Token-wise query membership bit mask, padded with 0.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[H,G,U×128]</td><td>√</td></tr>
+<tr><td>exactMask</td><td>Output</td><td>Token-wise query membership bit mask, padded with 0.</td><td>See Constraints.</td><td>INT32</td><td>ND</td><td>[H,G,U×Y]</td><td>√</td></tr>
 <tr><td>workspaceSize</td><td>Output</td><td>Required workspace bytes, returned through uint64_t*.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>executor</td><td>Output</td><td>Execution plan returned through aclOpExecutor**.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 </tbody></table>
@@ -191,10 +193,10 @@ Returns ACLNN_SUCCESS on successful submission, otherwise an ACLNN error code.
 
 ## Constraints
 
-- Only blockShape=[1,128], unionSize=8, maskType=0/1, layoutSparsePattern=4, isInputIdxSorted=true and residualBlockMode=0 are supported. blockShape is non-null and contains exactly two values.
+- Only blockShape=[1,Y], Y∈{4,8,16,128}, unionSize=8, maskType=0/1, layoutSparsePattern=4, isInputIdxSorted=true/false and residualBlockMode=0/1 are supported. blockShape is non-null and contains exactly two values.
 - cu prefixes are INT64; all other input/output tensors are INT32 and reside on the same device. The data format is ND. K is positive; dimensions are nonnegative; all byte extents must fit INT64 without overflow.
 - Noncontiguous inputs are made contiguous before computation. Noncontiguous outputs with non-overlapping elements are supported: results are copied back according to the output shape, strides and storage offset. Callers must provide valid strides and sufficient underlying storage.
-- Each sparseBlockIdx row has a nondecreasing valid prefix bounded by sparseBlockCount in [0,K]. Duplicates are allowed. Block IDs are relative to each request's KV sequence. Negative and out-of-domain block IDs are ignored. No implicit block is added.
+- Each sparseBlockIdx row has a valid prefix bounded by sparseBlockCount in [0,K]. The prefix must be nondecreasing when isInputIdxSorted=true; false accepts unsorted input. Both allow duplicates. Block IDs are relative to each request's KV sequence. Negative and out-of-domain block IDs are ignored. With residualBlockMode=0, legal explicit blocks are retained even if their mask is all zero, and no implicit tail block is added.
 - With cuQ, its shape is [B+1], values start at zero and are nondecreasing, and its last value equals T. It supplies storage offsets and capacities. Effective Q prefers seqUsedQ, otherwise adjacent cuQ differences.
 - Without cuQ, seqUsedQ [B] and positive maxQSeqlen are required. maxQSeqlen must not exceed INT32_MAX, T=B×maxQSeqlen, and request b starts at b×maxQSeqlen. Effective Q must lie in [0,maxQSeqlen]. Fixed storage does not require equal effective lengths. For B=0, T=G=0.
 - KV is independent of cuQ presence. Effective KV prefers seqUsedKV [B], otherwise adjacent cuKV differences. cuKV, when present, is INT64 [B+1], starts at zero and is nondecreasing. Without cuKV, nonnegative seqUsedKV is required.

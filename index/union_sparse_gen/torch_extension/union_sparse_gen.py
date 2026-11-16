@@ -12,10 +12,10 @@ from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 
-_SUPPORTED_BLOCK_SHAPE = (1, 128)
+_SUPPORTED_BLOCK_Y = (4, 8, 16, 128)
 _SUPPORTED_UNION_SIZE = 8
 _SUPPORTED_LAYOUT = 4
-_EXPLICIT_BLOCK_MODE = 0
+_SUPPORTED_RESIDUAL_MODES = (0, 1)
 _SPARSE_IDX_RANK = 3
 _COUNT_RANK = 2
 _SPARSE_ENTRY_AXIS = 2
@@ -27,7 +27,7 @@ _INT64_MAX = torch.iinfo(torch.int64).max
 def _capacity(k, width, logical, residual):
     torch._check(
         width == _SUPPORTED_UNION_SIZE
-        and residual == _EXPLICIT_BLOCK_MODE
+        and residual in _SUPPORTED_RESIDUAL_MODES
         and 0 < k <= _INT64_MAX // width - residual
         and 0 < logical <= _INT32_MAX,
         lambda: "invalid width, residual mode, input capacity, or logical block bound",
@@ -85,11 +85,13 @@ class UnionSparseGenOpBuilder(OpBuilder):
             _check_geometry(totalq_union_num, max_logical_blocks)
             torch._check(
                 isinstance(block_shape, (list, tuple))
-                and tuple(block_shape) == _SUPPORTED_BLOCK_SHAPE
+                and len(block_shape) == 2
+                and block_shape[0] == 1
+                and block_shape[1] in _SUPPORTED_BLOCK_Y
                 and union_size == _SUPPORTED_UNION_SIZE
                 and mask_type in (0, 1)
-                and is_input_idx_sorted
-                and residual_block_mode == _EXPLICIT_BLOCK_MODE,
+                and isinstance(is_input_idx_sorted, bool)
+                and residual_block_mode in _SUPPORTED_RESIDUAL_MODES,
                 lambda: "unsupported block/mask_type attributes",
             )
             torch._check(
@@ -222,13 +224,15 @@ def union_sparse_gen_launch(
     )
     torch._check(
         isinstance(block_shape, (list, tuple))
-        and tuple(block_shape) == _SUPPORTED_BLOCK_SHAPE
+        and len(block_shape) == 2
+        and block_shape[0] == 1
+        and block_shape[1] in _SUPPORTED_BLOCK_Y
         and union_size == _SUPPORTED_UNION_SIZE
         and mask_type in (0, 1)
         and layout_sparse_pattern == _SUPPORTED_LAYOUT
-        and is_input_idx_sorted
-        and residual_block_mode == _EXPLICIT_BLOCK_MODE,
-        lambda: "supported spec: block_shape=[1,128]/W8/mask0/1/layout4/sorted=true/residual0",
+        and isinstance(is_input_idx_sorted, bool)
+        and residual_block_mode in _SUPPORTED_RESIDUAL_MODES,
+        lambda: "supported spec: block_shape=[1,Y],Y=4/8/16/128/W8/mask0/1/layout4/sorted=true/false/residual0/1",
     )
     return union_sparse_gen_builder.load().union_sparse_gen_launch(
         sparse_block_idx,
@@ -373,12 +377,14 @@ def union_sparse_gen(
     # eager-call overhead for short kernels. Fake/host validation stays independent.
     torch._check(
         isinstance(block_shape, (list, tuple))
-        and tuple(block_shape) == _SUPPORTED_BLOCK_SHAPE
+        and len(block_shape) == 2
+        and block_shape[0] == 1
+        and block_shape[1] in _SUPPORTED_BLOCK_Y
         and union_size == _SUPPORTED_UNION_SIZE
         and mask_type in (0, 1)
-        and is_input_idx_sorted
+        and isinstance(is_input_idx_sorted, bool)
         and layout_sparse_pattern == _SUPPORTED_LAYOUT
-        and residual_block_mode == _EXPLICIT_BLOCK_MODE,
+        and residual_block_mode in _SUPPORTED_RESIDUAL_MODES,
         lambda: (
             f"unsupported attributes: block_shape={block_shape}, union_size={union_size}, "
             f"mask_type={mask_type}, layout_sparse_pattern={layout_sparse_pattern}, "

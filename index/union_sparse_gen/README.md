@@ -32,24 +32,24 @@
 | seq_used_kv | 可选输入 | [B]，各请求的有效KV长度。 | INT32 | ND |
 | union_sparse_idx | 输出 | [H,G,U]，升序去重并集，padding为-1。 | INT32 | ND |
 | union_sparse_count | 输出 | [H,G]，各组实际并集块数。 | INT32 | ND |
-| exact_mask | 输出 | [H,G,U×128]，逐token的query位掩码，padding为0。 | INT32 | ND |
-| block_shape | 属性 | Q/KV块粒度，默认且仅支持[1,128]。 | ListInt | - |
+| exact_mask | 输出 | [H,G,U×Y]，逐token的query位掩码，padding为0。 | INT32 | ND |
+| block_shape | 属性 | Q/KV块粒度，默认[1,128]，支持[1,Y]，Y∈{4,8,16,128}。 | ListInt | - |
 | union_size | 属性 | 每组query数，默认且仅支持8。 | INT64 | - |
 | mask_type | 属性 | 0为非因果，1为右下对齐causal，默认0。 | INT64 | - |
 | max_q_seqlen | 属性 | 默认-1；正值为有效Q上界，无cuQ时还指定槽宽。 | INT64 | - |
 | max_kv_seqlen | 属性 | 默认-1；不替代或约束实际KV长度。 | INT64 | - |
 | layout_sparse_pattern | 属性 | 稀疏模式布局，默认且仅支持4。 | INT64 | - |
-| is_input_idx_sorted | 属性 | 有效前缀有序承诺，默认且仅支持true。 | BOOL | - |
-| residual_block_mode | 属性 | 默认且仅支持0，按显式列表处理。 | INT64 | - |
+| is_input_idx_sorted | 属性 | 有效前缀有序承诺，默认true；false允许无序输入。 | BOOL | - |
+| residual_block_mode | 属性 | 默认0，仅处理显式块；1自动补入不完整的可见尾块。 | INT64 | - |
 | totalq_union_num | 属性 | 总分组数G，低层调用必传，公共Python自动计算。 | INT64 | - |
 | max_logical_blocks | 属性 | 最大逻辑块数Lmax，低层必传，公共Python自动计算。 | INT64 | - |
 
 ## 约束说明
 
-- 仅支持[1,128]块、8行分组、有序显式列表和mask类型0/1。输入允许重复，不隐式补尾部块。
+- 支持[1,Y]块（Y∈{4,8,16,128}）、8行分组、有序/无序输入、mask类型0/1与residual模式0/1。输入允许重复。
 - Q/KV分别按cu是否传入解析。无cuQ时seqUsedQ与正maxQ必传，T=B×maxQ；无cuKV时seqUsedKV必传。
 - 有效长度优先seqUsed，否则取前缀差分；等宽槽位的有效长度仍可不同。不新增Q/KV布局属性。
-- G=Σceil(effectiveQ/8)，Lmax=max(1,max ceil(effectiveKV/128))，U=min(8K,Lmax)，分组不跨请求。
+- G=Σceil(effectiveQ/8)，Lmax=max(1,max ceil(effectiveKV/Y))，U=min(8*(K+residualBlockMode),Lmax)，分组不跨请求。
 - idx/count及输出为INT32，cu前缀为INT64。低层调用方提供合法的Device长度与G/Lmax，接口不回读Device长度。
 
 ## 调用说明

@@ -132,15 +132,15 @@ aclnnStatus CheckScalarAttributes(int64_t unionSize, int64_t maskType, int64_t l
     const bool valid[] = {unionSize == Contract::kSupportedUnionSize,
                           Contract::SupportsMask(maskType),
                           layout == Contract::kSparsePatternLayout,
-                          residual == Contract::kExplicitBlocks,
-                          sorted,
+                          Contract::SupportsResidual(residual),
+                          true,
                           groups >= 0 && (batch != 0 || groups == 0),
                           logical > 0 && logical <= std::numeric_limits<int32_t>::max(),
                           topK > 0};
     const char* names[] = {"unionSize",        "maskType",       "layoutSparsePattern", "residualBlockMode",
                            "isInputIdxSorted", "totalqUnionNum", "maxLogicalBlocks",    "K"};
     const int64_t values[] = {unionSize, maskType, layout, residual, sorted, groups, logical, topK};
-    const char* expected[] = {"8", "0 (noncausal) or 1 (causal)", "4", "0", "true", ">= 0", "[1,INT32_MAX]", "> 0"};
+    const char* expected[] = {"8", "0 (noncausal) or 1 (causal)", "4", "0 or 1", "true or false", ">= 0", "[1,INT32_MAX]", "> 0"};
     for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i) {
         if (!valid[i]) {
             OP_LOGE_FOR_INVALID_VALUE(kOpName, names[i], std::to_string(values[i]), expected[i]);
@@ -194,7 +194,7 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
         return ACLNN_ERR_PARAM_NULLPTR;
     }
     if (!Contract::SupportsBlockShape(blockShape->GetData(), blockShape->Size())) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected two elements [1,128]");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected [1,Y], Y=4/8/16/128");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const int64_t blockY = blockShape->GetData()[Contract::kBlockYAxis];

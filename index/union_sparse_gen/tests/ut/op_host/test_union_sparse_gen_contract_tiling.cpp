@@ -35,10 +35,30 @@ TEST(UnionSparseGenContract, PrefixAndFixedBatchGeometry)
     EXPECT_FALSE(SupportsBlockShape(shape, 3));
     EXPECT_FALSE(SupportsMask(2));
     EXPECT_TRUE(SupportsSpec(1, 128, 8, 1, 4, true, 0));
-    EXPECT_FALSE(SupportsSpec(1, 8, 8, 1, 4, true, 0));
-    EXPECT_FALSE(SupportsSpec(1, 128, 8, 1, 4, false, 0));
+    EXPECT_TRUE(SupportsSpec(1, 8, 8, 1, 4, true, 0));
+    EXPECT_TRUE(SupportsSpec(1, 128, 8, 1, 4, false, 0));
     EXPECT_TRUE(Attributes(4));
     EXPECT_FALSE(Attributes(0));
+}
+
+TEST(UnionSparseGenContract, GeneralizedAttributesAndUnsupportedShapes)
+{
+    for (int64_t y : {4, 8, 16, 128}) {
+        for (int64_t mask : {0, 1}) {
+            for (int64_t residual : {0, 1}) {
+                EXPECT_TRUE(SupportsSpec(1, y, 8, mask, 4, false, residual));
+                EXPECT_TRUE(SupportsSpec(1, y, 8, mask, 4, true, residual));
+            }
+        }
+    }
+    for (int64_t y : {0, 1, 2, 3, 5, 32, 64, 127, 256}) {
+        const int64_t shape[] = {1, y};
+        EXPECT_FALSE(SupportsBlockShape(shape, 2));
+    }
+    EXPECT_FALSE(SupportsSpec(2, 128, 8, 0, 4, true, 0));
+    EXPECT_FALSE(SupportsSpec(1, 128, 16, 0, 4, true, 0));
+    EXPECT_FALSE(SupportsSpec(1, 128, 8, 0, 3, true, 0));
+    EXPECT_FALSE(SupportsSpec(1, 128, 8, 0, 4, true, 2));
 }
 
 TEST(UnionSparseGenContract, MetadataBudgetIncludesOnlyConsumedWindows)
@@ -74,12 +94,13 @@ TEST(UnionSparseGenContract, LengthModesAndMaxima)
     EXPECT_TRUE(LengthGeometry(0, -1, 0, 1, -1, batch));
 }
 
-TEST(UnionSparseGenContract, DeliveryCapacityRejectsVirtualTail)
+TEST(UnionSparseGenContract, CapacityIncludesVirtualTail)
 {
     int64_t capacity = 0;
     ASSERT_TRUE(Capacity(16, 8, 1024, 0, capacity));
     EXPECT_EQ(capacity, 128);
-    EXPECT_FALSE(Capacity(16, 8, 1024, 1, capacity));
+    ASSERT_TRUE(Capacity(16, 8, 1024, 1, capacity));
+    EXPECT_EQ(capacity, 136);
     ASSERT_TRUE(Capacity(512, 8, 33, 0, capacity));
     EXPECT_EQ(capacity, 33);
 }
