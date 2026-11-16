@@ -18,3 +18,8 @@
 ## 约束说明
 
 无
+
+## 同目录的其他独立接口
+
+- [aclnnSelectTopK](docs/aclnnSelectTopK.md)：A2 扩展 TopK，含两段式参数说明和按场景区分的 L0 算子图；产品范围与上方 GatherElements 表分别定义。
+- [Torch select_topk](torch_select_topk/README.md)：调用 aclnnSelectTopK 的自定义 Torch 接口，说明与 DeepSelect 的参数映射、构建和验证方法。

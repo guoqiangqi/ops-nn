@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="720" viewBox="0 0 1320 720">
+<title>aclnnSelectTopK · K=0 或 rows=0：没有 L0 计算</title>
+<desc>按 aclnnSelectTopK 实际 L2 分支展开的 L0 组合图；每幅图的参数见文档。</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="660" y="42" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="30" fill="#17232f">K=0 或 rows=0：没有 L0 计算</text>
+<text x="660" y="88" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="#17232f">shape=[3, 17]  dim=1  K=0  mode=BOTH</text>
+<text x="660" y="120" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="#17232f">indices=INT64  offset=0  begin/end=nullptr</text>
+<rect x="365.0" y="144.0" width="590" height="76" fill="white" stroke="#374d61" stroke-width="2"/>
+<text x="660" y="182.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="23" fill="#17232f">self</text>
+<polyline points="660,220.0 660,256.0" fill="none" stroke="#374d61" stroke-width="2"/>
+<polygon points="660,256.0 655.0,245.0 665.0,245.0" fill="#374d61"/>
+<rect x="365.0" y="256.0" width="590" height="76" fill="white" stroke="#374d61" stroke-width="2"/>
+<text x="660" y="294.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="23" fill="#17232f">参数 / 产品校验</text>
+<polyline points="660,332.0 660,368.0" fill="none" stroke="#374d61" stroke-width="2"/>
+<polygon points="660,368.0 655.0,357.0 665.0,357.0" fill="#374d61"/>
+<rect x="365.0" y="368.0" width="590" height="76" fill="white" stroke="#374d61" stroke-width="2"/>
+<text x="660" y="406.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="23" fill="#17232f">CREATE_EXECUTOR</text>
+<polyline points="660,444.0 660,480.0" fill="none" stroke="#374d61" stroke-width="2"/>
+<polygon points="660,480.0 655.0,469.0 665.0,469.0" fill="#374d61"/>
+<rect x="365.0" y="480.0" width="590" height="76" fill="white" stroke="#374d61" stroke-width="2"/>
+<text x="660" y="503.5" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="23" fill="#17232f">workspaceSize = 0</text>
+<text x="660" y="532.5" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="23" fill="#17232f">返回空执行器</text>
+<text x="660" y="650" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="#17232f">框表示 L0 组合调用；视图操作不一定启动设备计算。</text>
+<text x="660" y="686" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="#17232f">SelectTopK 内部 tiling 分支不展开为独立 L0 算子。</text>
+</svg>

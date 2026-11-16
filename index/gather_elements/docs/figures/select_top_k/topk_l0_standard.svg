@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1980" viewBox="0 0 1560 1980">
+<title>aclnnSelectTopK 的 L0 接口组合计算图</title>
+<desc>aclnnSelectTopK 标准模式下非空输出的 L0 算子组合与张量依赖。</desc>
+<rect width="100%" height="100%" fill="white"/>
+<polyline points="780,190 780,225" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="780,225 775.0,213.0 785.0,213.0" fill="black"/>
+<polyline points="780,287 780,305" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="780,305 775.0,293.0 785.0,293.0" fill="black"/>
+<polyline points="780,455 780,485" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="780,485 775.0,473.0 785.0,473.0" fill="black"/>
+<text x="807" y="470" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">是</text>
+<polyline points="780,555 780,595" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="780,595 775.0,583.0 785.0,583.0" fill="black"/>
+<polyline points="780,665 780,705" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="780,705 775.0,693.0 785.0,693.0" fill="black"/>
+<polyline points="1110,380 1250,380 1250,740 990,740" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="990,740 1002.0,735.0 1002.0,745.0" fill="black"/>
+<text x="1180" y="358" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">否</text>
+<polyline points="780,775 780,815" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="780,815 775.0,803.0 785.0,803.0" fill="black"/>
+<polyline points="780,891 780,925 390,925 390,955" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="390,955 385.0,943.0 395.0,943.0" fill="black"/>
+<text x="490" y="904" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">values</text>
+<polyline points="780,891 780,925 1170,925 1170,955" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1170,955 1165.0,943.0 1175.0,943.0" fill="black"/>
+<text x="1060" y="904" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">indices</text>
+<polyline points="390,1085 390,1130" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="390,1130 385.0,1118.0 395.0,1118.0" fill="black"/>
+<text x="417" y="1108" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">是</text>
+<polyline points="390,1200 390,1240" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="390,1240 385.0,1228.0 395.0,1228.0" fill="black"/>
+<polyline points="390,1310 390,1350" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="390,1350 385.0,1338.0 395.0,1338.0" fill="black"/>
+<polyline points="225,1020 110,1020 110,1385 195,1385" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="195,1385 183.0,1390.0 183.0,1380.0" fill="black"/>
+<text x="167.5" y="998" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">否</text>
+<polyline points="1170,1085 1170,1130" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1170,1130 1165.0,1118.0 1175.0,1118.0" fill="black"/>
+<text x="1197" y="1108" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">是</text>
+<polyline points="1170,1200 1170,1240" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1170,1240 1165.0,1228.0 1175.0,1228.0" fill="black"/>
+<polyline points="1170,1310 1170,1350" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1170,1350 1165.0,1338.0 1175.0,1338.0" fill="black"/>
+<polyline points="1335,1020 1450,1020 1450,1385 1365,1385" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1365,1385 1377.0,1380.0 1377.0,1390.0" fill="black"/>
+<text x="1392.5" y="998" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">否</text>
+<polyline points="390,1420 390,1490" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="390,1490 385.0,1478.0 395.0,1478.0" fill="black"/>
+<polyline points="390,1560 390,1620" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="390,1620 385.0,1608.0 395.0,1608.0" fill="black"/>
+<polyline points="1170,1420 1170,1470" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1170,1470 1165.0,1458.0 1175.0,1458.0" fill="black"/>
+<polyline points="1170,1600 1170,1640" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1170,1640 1165.0,1628.0 1175.0,1628.0" fill="black"/>
+<text x="1197" y="1620" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">是</text>
+<polyline points="1170,1710 1170,1750" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1170,1750 1165.0,1738.0 1175.0,1738.0" fill="black"/>
+<polyline points="1335,1535 1450,1535 1450,1785 1365,1785" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1365,1785 1377.0,1780.0 1377.0,1790.0" fill="black"/>
+<text x="1392" y="1513" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="22" fill="black">否</text>
+<polyline points="1170,1820 1170,1870" fill="none" stroke="black" stroke-width="2"/>
+<polygon points="1170,1870 1165.0,1858.0 1175.0,1858.0" fill="black"/>
+<rect x="660.0" y="136.0" width="240" height="54" rx="27.0" fill="white" stroke="black" stroke-width="2"/>
+<text x="780" y="163.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">self</text>
+<rect x="570.0" y="225.0" width="420" height="62" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="780" y="256.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Contiguous</text>
+<polygon points="780,305.0 1110.0,380 780,455.0 450.0,380" fill="white" stroke="black" stroke-width="2"/>
+<text x="780" y="364.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="24" fill="black">inner &gt; 1 且 N &gt; 1</text>
+<text x="780" y="396.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="24" fill="black">且（K = 1 或 inner &gt; 256）</text>
+<rect x="570.0" y="485.0" width="420" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="780" y="504.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Reshape</text>
+<text x="780" y="536.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">[outer, N, inner]</text>
+<rect x="570.0" y="595.0" width="420" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="780" y="614.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Transpose</text>
+<text x="780" y="646.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">perm = [0, 2, 1]</text>
+<rect x="570.0" y="705.0" width="420" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="780" y="724.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Reshape</text>
+<text x="780" y="756.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">[outer,N,inner] 或 [rows,N,1]</text>
+<rect x="495.0" y="815.0" width="570" height="76" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="780" y="853.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::SelectTopK</text>
+<polygon points="390,955.0 555.0,1020 390,1085.0 225.0,1020" fill="white" stroke="black" stroke-width="2"/>
+<text x="390" y="1004.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="24" fill="black">inner &gt; 256</text>
+<text x="390" y="1036.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="24" fill="black">且 K &gt; 1</text>
+<rect x="195.0" y="1130.0" width="390" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="390" y="1149.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Reshape</text>
+<text x="390" y="1181.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">[outer, inner, K]</text>
+<rect x="195.0" y="1240.0" width="390" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="390" y="1259.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Transpose</text>
+<text x="390" y="1291.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">perm = [0, 2, 1]</text>
+<rect x="195.0" y="1350.0" width="390" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="390" y="1369.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Reshape</text>
+<text x="390" y="1401.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">恢复输出形状</text>
+<polygon points="1170,955.0 1335.0,1020 1170,1085.0 1005.0,1020" fill="white" stroke="black" stroke-width="2"/>
+<text x="1170" y="1004.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="24" fill="black">inner &gt; 256</text>
+<text x="1170" y="1036.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="24" fill="black">且 K &gt; 1</text>
+<rect x="975.0" y="1130.0" width="390" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="1170" y="1149.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Reshape</text>
+<text x="1170" y="1181.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">[outer, inner, K]</text>
+<rect x="975.0" y="1240.0" width="390" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="1170" y="1259.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Transpose</text>
+<text x="1170" y="1291.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">perm = [0, 2, 1]</text>
+<rect x="975.0" y="1350.0" width="390" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="1170" y="1369.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Reshape</text>
+<text x="1170" y="1401.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">恢复输出形状</text>
+<rect x="195.0" y="1490.0" width="390" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="390" y="1525.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::ViewCopy</text>
+<rect x="260.0" y="1620.0" width="260" height="54" rx="27.0" fill="white" stroke="black" stroke-width="2"/>
+<text x="390" y="1647.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">valuesOut</text>
+<polygon points="1170,1470.0 1335.0,1535 1170,1600.0 1005.0,1535" fill="white" stroke="black" stroke-width="2"/>
+<text x="1170" y="1519.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="24" fill="black">索引类型为</text>
+<text x="1170" y="1551.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="24" fill="black">int32</text>
+<rect x="975.0" y="1640.0" width="390" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="1170" y="1659.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::Cast</text>
+<text x="1170" y="1691.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">int32 → int64</text>
+<rect x="975.0" y="1750.0" width="390" height="70" rx="0" fill="white" stroke="black" stroke-width="2"/>
+<text x="1170" y="1785.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">l0op::ViewCopy</text>
+<rect x="1040.0" y="1870.0" width="260" height="54" rx="27.0" fill="white" stroke="black" stroke-width="2"/>
+<text x="1170" y="1897.0" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="26" fill="black">indicesOut</text>
+<text x="780" y="49" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="36" fill="black">aclnnSelectTopK L0 计算图</text>
+<text x="780" y="96" text-anchor="middle" dominant-baseline="central" font-family="WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif" font-size="23" fill="black">标准模式 · 非空输出</text>
+</svg>
