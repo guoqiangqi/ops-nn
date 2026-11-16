@@ -381,13 +381,14 @@ class AclnnBaddbmmTestSpec:
             **kwargs,
         )
 
-        #    Step 4a: SelfMulsBetaProcess — Muls 在 self 的 dtype 下计算
-        if _util.dtype_to_str(self_np.dtype) == "bfloat16":
-            self_f = self_np.astype(np.float32)
-            mulOut = (self_f * np.float32(beta)).astype(np.float32)
-        else:
-            beta_cast = self_np.dtype.type(float(beta))
-            mulOut = (self_np * beta_cast).astype(self_np.dtype)
+        #    Step 4a: SelfMulsBetaProcess — 对齐 cann-asc-devkit 标杆(aclnnBaddbmm.py
+        #    CPU golden 分支): β·self 在 fp32 域计算后 round 到 out dtype(标杆
+        #    mid_dtype; fp32 输出不 round)。原 BF16 保持 fp32 无 round 的建模(按
+        #    C++ SelfMulsBeta 字面语义)与 NPU 实际相差 self 项 1 ULP —— 分解链
+        #    case 残差 2% 的根因。
+        mulOut = self_np.astype(np.float32) * np.float32(beta)
+        if out_dtype and out_dtype != "float32":
+            mulOut = _util.cast_output_dtype(mulOut, out_dtype)
 
         #    Step 4b: PromoteType + Cast
         promote_dtype = np.result_type(mulOut, bmm)
