@@ -140,7 +140,7 @@ aclnnStatus aclnnAvgPool2dBackward(
       <td>padding</td>
       <td>Input</td>
       <td>Number of zero-padding layers on the H and W dimensions of the input, corresponding to paddings in the formula.</td>
-      <td>Length is 1 (padH=padW) or 2 (padH, padW), and the value cannot be less than 0.</td>
+      <td>Length is 1 (padH=padW) or 2 (padH, padW), with values in the range [0, kernelSize/2].</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -354,6 +354,8 @@ aclnnStatus aclnnAvgPool2dBackward(
   <!-- npu="950" id20 -->
   - <term>Ascend 950PR&950DT products</term>: aclnnAvgPool2dBackward defaults to a deterministic implementation.
   <!-- end id20 -->
+
+- divisorOverride uses the INT64 type as the attribute input but is computed in FLOAT32 internally. If the absolute value of divisorOverride is greater than 2^24 (16777216), it cannot be represented exactly and precision loss may occur.
 
 <!-- npu="910,310p" id7 -->
 - <term>Atlas training products</term>, <term>Atlas inference products</term>: The Cube unit does not support FLOAT32 computation. When the input is FLOAT32, set cubeMathType=1 (ALLOW_FP32_DOWN_PRECISION) to allow the API to internally cast to FLOAT16 for computation.
