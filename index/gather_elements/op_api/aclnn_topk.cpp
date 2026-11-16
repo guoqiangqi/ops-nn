@@ -704,9 +704,10 @@ static std::tuple<const aclTensor*, const aclTensor*> SortRadixTopKOutput(const 
                                                                           bool largest, op::DataType indicesDType,
                                                                           aclOpExecutor* executor)
 {
-    // 独立升级时先检查函数符号，缺失时直接走旧路径。
+    // 旧版 math 可能只提供 A5 接口，需同时确认 A2/A3 实现可用。
     const auto sortWithIndex = &l0op::SortWithIndex;
-    if (sortWithIndex != nullptr) {
+    const auto isSupported = &l0op::IsSortWithIndexA2A3Supported;
+    if (sortWithIndex != nullptr && isSupported != nullptr && isSupported()) {
         auto fused = sortWithIndex(values, indices, -1, largest, true, executor);
         if (std::get<0>(fused) != nullptr && std::get<1>(fused) != nullptr) {
             return fused;

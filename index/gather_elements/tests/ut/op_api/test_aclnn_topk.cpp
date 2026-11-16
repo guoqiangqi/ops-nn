@@ -451,9 +451,12 @@ TEST_F(l2_topk_test, ascend950PR_9589_l2_topk_k_more_than_2k)
 namespace {
 thread_local int sortWithIndexNullOutputs = 0;
 thread_local int sortWithIndexCalls = 0;
+thread_local bool sortWithIndexSupported = true;
 } // namespace
 
 namespace l0op {
+bool IsSortWithIndexA2A3Supported() { return sortWithIndexSupported; }
+
 // LLT 只控制跨仓接口的返回张量，覆盖融合可用和独立升级时输出为空的情况。
 const std::tuple<aclTensor*, aclTensor*> SortWithIndex(const aclTensor* self, const aclTensor* index, int64_t axis,
                                                        bool /*descending*/, bool stable, aclOpExecutor* executor)
@@ -480,12 +483,14 @@ protected:
     {
         sortWithIndexNullOutputs = 0;
         sortWithIndexCalls = 0;
+        sortWithIndexSupported = true;
     }
 
     void TearDown() override
     {
         sortWithIndexNullOutputs = 0;
         sortWithIndexCalls = 0;
+        sortWithIndexSupported = true;
     }
 };
 
@@ -495,6 +500,7 @@ TEST_P(l2_topk_radix_sort_with_index_test, get_workspace_size)
     const auto [soc, dtype, nonLastDim, largest, nullOutputs] = GetParam();
     op::SocVersionManager versionManager(soc);
     sortWithIndexNullOutputs = nullOutputs;
+    sortWithIndexSupported = nullOutputs >= 0;
     constexpr int64_t sortLength = 12000000;
     constexpr int64_t k = 4096;
     constexpr int64_t rows = 2;
@@ -509,10 +515,10 @@ TEST_P(l2_topk_radix_sort_with_index_test, get_workspace_size)
     // 仅构建 Host 执行计划，不分配大输入数据，也不启动 NPU kernel。
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
-    EXPECT_EQ(sortWithIndexCalls, 1);
+    EXPECT_EQ(sortWithIndexCalls, sortWithIndexSupported ? 1 : 0);
 }
 
 INSTANTIATE_TEST_SUITE_P(radix_sort_with_index, l2_topk_radix_sort_with_index_test,
                          testing::Combine(testing::Values(op::SocVersion::ASCEND910B, op::SocVersion::ASCEND910_93),
                                           testing::Values(ACL_FLOAT16, ACL_BF16), testing::Bool(), testing::Bool(),
-                                          testing::Values(0, 1, 2, 3)));
+                                          testing::Values(-1, 0, 1, 2, 3)));
