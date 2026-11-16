@@ -591,7 +591,8 @@ run_kernel_test() {
     print_msg "Executing: ${cmd}"
 
     local start_time=$(date +%s)
-    ${cmd} 2>&1 | tee "${log_op_dir}/${testcase_name}_run.log" > /dev/null
+    # Keep stdout for the result CSV path; stream logs to CI before a possible timeout.
+    ${cmd} 2>&1 | tee "${log_op_dir}/${testcase_name}_run.log" >&2
     local test_failed=${PIPESTATUS[0]}
     local end_time=$(date +%s)
     local elapsed=$((end_time - start_time))
@@ -646,7 +647,7 @@ run_aclnn_test() {
     print_msg "Executing: ${cmd}"
 
     local start_time=$(date +%s)
-    ${cmd} 2>&1 | tee "${log_op_dir}/${testcase_name}_run.log" > /dev/null
+    ${cmd} 2>&1 | tee "${log_op_dir}/${testcase_name}_run.log" >&2
     local test_failed=${PIPESTATUS[0]}
     local end_time=$(date +%s)
     local elapsed=$((end_time - start_time))
@@ -716,7 +717,7 @@ run_e2e_test() {
     print_msg "Executing: ${cmd}"
 
     local start_time=$(date +%s)
-    ${cmd} 2>&1 | tee "${log_op_dir}/${testcase_name}_run.log" > /dev/null
+    ${cmd} 2>&1 | tee "${log_op_dir}/${testcase_name}_run.log" >&2
     local test_failed=${PIPESTATUS[0]}
     local end_time=$(date +%s)
     local elapsed=$((end_time - start_time))
