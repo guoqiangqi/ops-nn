@@ -1542,6 +1542,15 @@ class StageOneVector:
         )
 
 
+
+@jit
+def _warped_publish_window(flags, flag_index, progress):
+    vec_sync_block_arrive(PIPE.MTE3, 2, mode=2)
+    cube_sync_block_wait(PIPE.S, 2, mode=2)
+    cube_sync_all()
+    cube_store_bypass(flags.ptr(flag_index), dtypes.int32(progress))
+
+
 @jit
 def _run_stage1_body(
     tail_group,
@@ -1832,6 +1841,332 @@ def _run_stage1_body(
                 gm_U_pre, gm_w, workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W
             )
 
+
+@jit
+def _run_stage1_window_body(
+    tail_group,
+    tail_rows,
+    gm_K,
+    gm_V,
+    gm_Q,
+    gm_beta_brc,
+    gm_g,
+    gm_qk_exchange,
+    gm_A_log,
+    gm_dt_bias,
+    gm_q_decayed,
+    gm_Mqk,
+    gm_k_restored,
+    gm_gamma,
+    gm_U_pre,
+    gm_w,
+    gm_identity16,
+    workspace_task_base: int,
+    batch: int,
+    head_count: int,
+    chunks_total: int,
+    seq_len: int,
+    head_base: int,
+    group_start: int,
+    group_count: int,
+    eff_group: int,
+    active_core_num: int,
+    task_start: int,
+    task_end: int,
+    scale_value: float,
+    lower_bound: float,
+    direct_c3_nz: bool,
+    progress_flags=None,
+    progress_index=0,
+    window_progress=False,
+):
+    """Chunk Kimi Delta Attention Stage1。
+
+    Stage1 对每个 chunk 计算 K_inv、K_decayed、Q_decayed 和 beta 加权的 KKT 下三角矩阵，
+    使用 Neumann 展开求解块内三角系统，生成 Mqk、U_pre、W、K_restored 和 gamma_C。
+
+    计算 [head_base, head_base+head_count) 这些(平铺后)head 一组 chunk 的 StageOne workspace。
+    输入保持原始 (B, N, S, D)；用 idx2crd 把平铺 head 反解回 (batch, head) 再 2D 索引（免 reshape）。"""
+    subblock_idx = get_subblock_id()
+    block_idx = get_block_idx()
+    batch_count = gm_K.shape[0]
+    value_head_count = gm_V.shape[1]
+    key_head_count = gm_K.shape[1]
+    heads_per_key_head = value_head_count // key_head_count
+    if block_idx < active_core_num:
+        stage1_matmul = StageOneMatmul()
+        vector = StageOneVector(scale_value=scale_value, subblock_idx=subblock_idx)
+        task_indices = Array(dtypes.int64, 2)
+        task_valid_row_counts = Array(dtypes.int64, 2)
+        identity = stage1_matmul.prepare_packed64_identity_l1(gm_identity16)
+        stage1_matmul.zero_half_l1(stage1_matmul.zero_l1)
+        window_count = 1
+        if const_expr(progress_flags is not None):
+            if window_progress:
+                window_count = (group_count + 7) // 8
+        bank_seed = task_start
+        for window_index in range(0, window_count):
+            launch_first = task_start
+            launch_second = task_end
+            first_tasks = task_end - task_start
+            window_tasks = first_tasks
+            window_end = group_count
+            if const_expr(progress_flags is not None):
+                if window_progress:
+                    window_start = window_index * 8
+                    window_end = min(window_start + 8, group_count)
+                    head_first = task_start // group_count * group_count
+                    head_next = head_first + group_count
+                    launch_first = max(task_start, head_first + window_start)
+                    limit_first = min(task_end, head_first + window_end)
+                    first_tasks = max(0, limit_first - launch_first)
+                    launch_second = head_next + window_start
+                    limit_second = min(task_end, head_next + window_end)
+                    window_tasks = first_tasks + max(0, limit_second - launch_second)
+            pipeline_tick = 0
+            issued_task_count = 0
+            qk_halves_prefetched = False
+            for issue_offset in range(0, window_tasks):
+                local_task_index = launch_first + issue_offset
+                if issue_offset >= first_tasks:
+                    local_task_index = launch_second + issue_offset - first_tasks
+                current_local_head_index = local_task_index // group_count
+                current_group_chunk_index = local_task_index - current_local_head_index * group_count
+                current_chunk_index = group_start + current_group_chunk_index
+                current_global_head_index = head_base + current_local_head_index
+                current_batch_index, current_value_head_index = idx2crd(
+                    current_global_head_index, [batch_count, value_head_count]
+                )
+                current_query_key_head_index = current_value_head_index // heads_per_key_head
+                current_valid_rows = CHUNK_SIZE
+                if tail_group:
+                    if current_group_chunk_index + 1 == group_count:
+                        current_valid_rows = tail_rows
+                buffer_parity = (bank_seed + issue_offset) % 2
+                vector.issue_raw_gate(
+                    gm_g,
+                    gm_A_log,
+                    gm_dt_bias,
+                    current_batch_index,
+                    current_value_head_index,
+                    current_chunk_index,
+                    current_valid_rows,
+                )
+                if not qk_halves_prefetched:
+                    vector.issue_qk_local_halves(
+                        gm_Q,
+                        gm_K,
+                        current_batch_index,
+                        current_query_key_head_index,
+                        current_chunk_index,
+                        current_valid_rows,
+                        buffer_parity,
+                    )
+                else:
+                    vector.notify_qk_local_halves_ready()
+                if pipeline_tick >= 1 and pipeline_tick - 1 < issued_task_count:
+                    delayed_task_slot = (pipeline_tick - 1) % 2
+                    delayed_task_index = task_indices[delayed_task_slot]
+                    local_head_index = delayed_task_index // group_count
+                    group_chunk_index = delayed_task_index - local_head_index * group_count
+                    chunk_index = group_start + group_chunk_index
+                    global_head_index = head_base + local_head_index
+                    batch_index, value_head_index = idx2crd(global_head_index, [batch_count, value_head_count])
+                    buffer_parity = (bank_seed + pipeline_tick - 1) % 2
+                    delayed_valid_rows = task_valid_row_counts[delayed_task_slot]
+                    vector.apply_beta_and_finish_t_for_neumann(
+                        vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity
+                    )
+                    vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows, direct_c3_nz)
+                    negative_lower_matrix, identity_matrix, neumann_scratch = (
+                        stage1_matmul.load_packed64_diagonal_inputs_from_l1_handoff(
+                            stage1_matmul.neumann_power_handoff_l1, identity
+                        )
+                    )
+                    second_power, packed_inverse = stage1_matmul.neumann_diag_power2_update(
+                        negative_lower_matrix, identity_matrix, neumann_scratch
+                    )
+                    fourth_power, packed_inverse = stage1_matmul.neumann_diag_power4_update(second_power, packed_inverse)
+                    packed_inverse = stage1_matmul.neumann_diag_power8_update(fourth_power, packed_inverse)
+                    packed_inverse = stage1_matmul.compose_odd_even_lower16_to32_accum_full64(
+                        neumann_scratch, packed_inverse
+                    )
+                    stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
+                vector.issue_beta_weighted_v(
+                    gm_V, current_batch_index, current_value_head_index, current_chunk_index, current_valid_rows
+                )
+                task_write_slot = pipeline_tick % 2
+                task_indices[task_write_slot] = dtypes.int64(local_task_index)
+                task_valid_row_counts[task_write_slot] = dtypes.int64(current_valid_rows)
+                local_head_index = current_local_head_index
+                group_chunk_index = current_group_chunk_index
+                chunk_index = current_chunk_index
+                global_head_index = current_global_head_index
+                batch_index = current_batch_index
+                value_head_index = current_value_head_index
+                workspace_task_index = workspace_task_base + global_head_index * eff_group + group_chunk_index
+                buffer_parity = (bank_seed + issue_offset) % 2
+                vector.finish_and_publish_qk_partials(gm_qk_exchange, block_idx, current_valid_rows, buffer_parity)
+                vector.issue_peer_qk_partials(gm_qk_exchange, block_idx)
+                gate_cumsum_dhalf = vector.activate_issued_gate(lower_bound, current_valid_rows, buffer_parity)
+                normalized_k_dhalf, normalized_q_dhalf = vector.finish_qk_partial_exchange(buffer_parity)
+                vector.issue_raw_beta(gm_beta_brc, batch_index, value_head_index, chunk_index, current_valid_rows)
+                decayed_q_dhalf, gate_cumsum_dhalf, normalized_k_dhalf, normalized_q_dhalf = (
+                    vector.prepare_normalized_chunk_inputs(
+                        normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, buffer_parity
+                    )
+                )
+                vector.store_q_decayed_scratch(gm_q_decayed, workspace_task_index, decayed_q_dhalf)
+                if issue_offset + 1 < window_tasks:
+                    next_local_task_index = launch_first + issue_offset + 1
+                    if issue_offset + 1 >= first_tasks:
+                        next_local_task_index = launch_second + issue_offset + 1 - first_tasks
+                    next_local_head_index = next_local_task_index // group_count
+                    next_group_chunk_index = next_local_task_index - next_local_head_index * group_count
+                    next_chunk_index = group_start + next_group_chunk_index
+                    next_global_head_index = head_base + next_local_head_index
+                    next_batch_index, next_value_head_index = idx2crd(
+                        next_global_head_index, [batch_count, value_head_count]
+                    )
+                    next_query_key_head_index = next_value_head_index // heads_per_key_head
+                    next_valid_rows = CHUNK_SIZE
+                    if tail_group:
+                        if next_group_chunk_index + 1 == group_count:
+                            next_valid_rows = tail_rows
+                    next_buffer_parity = (bank_seed + issue_offset + 1) % 2
+                    vector.prefetch_qk_local_halves(
+                        gm_Q,
+                        gm_K,
+                        next_batch_index,
+                        next_query_key_head_index,
+                        next_chunk_index,
+                        next_valid_rows,
+                        next_buffer_parity,
+                    )
+                    qk_halves_prefetched = True
+                else:
+                    qk_halves_prefetched = False
+                if scale_value >= -0.125 and scale_value <= 0.125 and (lower_bound >= -5.0):
+                    stage1_matmul.compute_shared_per_d_scores(
+                        vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf
+                    )
+                else:
+                    vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 0, vector.l1_per_d_operand)
+                    stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
+                    vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 0, vector.l1_per_d_operand)
+                    stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 0, 0, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(0, 0, right)
+                    stage1_matmul.mm_per_d_mqk(0, 0, right)
+                    vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 1, vector.l1_per_d_operand)
+                    stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
+                    vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 1, vector.l1_per_d_operand)
+                    stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 1, 0, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(1, 0, right)
+                    stage1_matmul.mm_per_d_mqk(1, 0, right)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 1, 1, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(1, 1, right)
+                    stage1_matmul.mm_per_d_mqk(1, 1, right)
+                    vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 2, vector.l1_per_d_operand)
+                    stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
+                    vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 2, vector.l1_per_d_operand)
+                    stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 0, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(2, 0, right)
+                    stage1_matmul.mm_per_d_mqk(2, 0, right)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 1, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(2, 1, right)
+                    stage1_matmul.mm_per_d_mqk(2, 1, right)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 2, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(2, 2, right)
+                    stage1_matmul.mm_per_d_mqk(2, 2, right)
+                    vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 3, vector.l1_per_d_operand)
+                    stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
+                    vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 3, vector.l1_per_d_operand)
+                    stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 0, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(3, 0, right)
+                    stage1_matmul.mm_per_d_mqk(3, 0, right)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 1, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(3, 1, right)
+                    stage1_matmul.mm_per_d_mqk(3, 1, right)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 2, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(3, 2, right)
+                    stage1_matmul.mm_per_d_mqk(3, 2, right)
+                    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 3, vector.l1_per_d_operand)
+                    right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                    stage1_matmul.mm_per_d_kkt(3, 3, right)
+                    stage1_matmul.mm_per_d_mqk(3, 3, right)
+                stage1_matmul.finish_per_d_kkt(vector.ub_kkt)
+                vector.activate_issued_beta(current_valid_rows)
+                stage1_matmul.finish_per_d_mqk(vector.ub_mqk)
+                issued_task_count = issued_task_count + 1
+                if pipeline_tick >= 1 and pipeline_tick - 1 < issued_task_count:
+                    delayed_task_slot = (pipeline_tick - 1) % 2
+                    delayed_task_index = task_indices[delayed_task_slot]
+                    local_head_index = delayed_task_index // group_count
+                    group_chunk_index = delayed_task_index - local_head_index * group_count
+                    workspace_task_index = (
+                        (head_base + local_head_index) * eff_group + group_chunk_index + workspace_task_base
+                    )
+                    buffer_parity = (bank_seed + pipeline_tick - 1) % 2
+                    log_gamma_c_dhalf = vector.finish_mqk(gm_Mqk, workspace_task_index, subblock_idx, buffer_parity)
+                    vector.store_restored_state_inputs(
+                        gm_k_restored, gm_gamma, workspace_task_index, log_gamma_c_dhalf, buffer_parity
+                    )
+                    stage1_matmul.compute_u_pre_and_w_from_resident_inv_beta(
+                        gm_U_pre, gm_w, workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W
+                    )
+                pipeline_tick = pipeline_tick + 1
+            if pipeline_tick >= 1 and pipeline_tick - 1 < issued_task_count:
+                delayed_task_slot = (pipeline_tick - 1) % 2
+                delayed_task_index = task_indices[delayed_task_slot]
+                local_head_index = delayed_task_index // group_count
+                group_chunk_index = delayed_task_index - local_head_index * group_count
+                chunk_index = group_start + group_chunk_index
+                global_head_index = head_base + local_head_index
+                batch_index, value_head_index = idx2crd(global_head_index, [batch_count, value_head_count])
+                workspace_task_index = workspace_task_base + global_head_index * eff_group + group_chunk_index
+                buffer_parity = (bank_seed + pipeline_tick - 1) % 2
+                delayed_valid_rows = task_valid_row_counts[delayed_task_slot]
+                vector.apply_beta_and_finish_t_for_neumann(
+                    vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity
+                )
+                vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows, direct_c3_nz)
+                negative_lower_matrix, identity_matrix, neumann_scratch = (
+                    stage1_matmul.load_packed64_diagonal_inputs_from_l1_handoff(
+                        stage1_matmul.neumann_power_handoff_l1, identity
+                    )
+                )
+                second_power, packed_inverse = stage1_matmul.neumann_diag_power2_update(
+                    negative_lower_matrix, identity_matrix, neumann_scratch
+                )
+                fourth_power, packed_inverse = stage1_matmul.neumann_diag_power4_update(second_power, packed_inverse)
+                packed_inverse = stage1_matmul.neumann_diag_power8_update(fourth_power, packed_inverse)
+                packed_inverse = stage1_matmul.compose_odd_even_lower16_to32_accum_full64(neumann_scratch, packed_inverse)
+                stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
+                log_gamma_c_dhalf = vector.finish_mqk(gm_Mqk, workspace_task_index, subblock_idx, buffer_parity)
+                vector.store_restored_state_inputs(
+                    gm_k_restored, gm_gamma, workspace_task_index, log_gamma_c_dhalf, buffer_parity
+                )
+                stage1_matmul.compute_u_pre_and_w_from_resident_inv_beta(
+                    gm_U_pre, gm_w, workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W
+                )
+
+            if const_expr(progress_flags is not None):
+                if window_progress:
+                    _warped_publish_window(progress_flags, progress_index, group_start + window_end)
+            bank_seed = bank_seed + window_tasks
 
 class StageTwoMatmul:
     def __init__(self, *, dv_base: int, shared=None):
@@ -2231,6 +2566,10 @@ def _run_stage2_body(
     state_batch,
     direct_u_nz: bool = False,
     early_u_delta: bool = False,
+    progress_flags=None,
+    progress_base=0,
+    progress_producers=0,
+    window_progress=False,
 ):
     block_idx = get_block_idx()
     subblock_idx = get_subblock_id()
@@ -2268,6 +2607,12 @@ def _run_stage2_body(
             first_gamma_col = tile_slice(first_gamma_col_full, (half_dk, 1), (subblock_idx, 0))
             first_u_tile_full = tile_slice(gm_U, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (first_linear, 0))
             first_u_tile = tile_slice(first_u_tile_full, (CHUNK_SIZE, dv_base), (0, dv_idx))
+            if const_expr(progress_flags is not None):
+                if window_progress:
+                    _warped_wait_task_window(
+                        progress_flags, progress_base, progress_producers,
+                        head_count, head_id, group_start, group_count, 0,
+                    )
             s2_matmul.load_k_cumdecay(w_l1, first_w_chunk)
             s2_matmul.load_q_decayed(q_l1, first_q_chunk)
             s2_matmul.load_k_restored(k_restored_l1, first_k_restored_chunk)
@@ -2289,6 +2634,12 @@ def _run_stage2_body(
                     valid_rows = seq_len - k * CHUNK_SIZE
                 o_chunk = _o_head_chunk_tile(gm_O, seq_idx, k, dv_base, dv_idx, valid_rows)
                 if chunk_id + 1 < group_count:
+                    if const_expr(progress_flags is not None):
+                        if window_progress and (chunk_id + 1) % 8 == 0:
+                            _warped_wait_task_window(
+                                progress_flags, progress_base, progress_producers,
+                                head_count, head_id, group_start, group_count, chunk_id + 1,
+                            )
                     next_linear = linear + 1
                     next_q_chunk = tile_slice(gm_q_decayed, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0))
                     next_w_chunk = tile_slice(gm_w, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0))
@@ -2531,7 +2882,7 @@ def _warped_pair_finish():
 
 
 @jit
-def _warped_wait_all(flags, start, count, generation):
+def _warped_wait_all(flags, start, count, generation, *, monotone=False):
     # One aligned flag line for the normal case; two only if the interval crosses it.
     poll = RingBuffer(MemLoc.UB, dtypes.int32, make_layout((WARPED_FLAG_WORDS,)), depth=1)
     first_word = start // VL * VL
@@ -2545,8 +2896,13 @@ def _warped_wait_all(flags, start, count, generation):
         current = poll.next_read()
         matched = 0
         for offset in range(0, count):
-            if current[local_start + offset] == dtypes.int32(generation):
-                matched = matched + 1
+            value = current[local_start + offset]
+            if const_expr(monotone):
+                if value >= dtypes.int32(generation):
+                    matched = matched + 1
+            else:
+                if value == dtypes.int32(generation):
+                    matched = matched + 1
         if is_aiv():
             if matched != count:
                 pause_start = get_system_cycle()
@@ -2667,6 +3023,17 @@ def _run_staged_serial(
 
 
 @jit
+def _warped_wait_task_window(flags, base, producers, heads, head, group_start, group_count, chunk):
+    end = min(chunk + 8, group_count)
+    total = heads * group_count
+    first_task = head * group_count + chunk
+    end_task = head * group_count + end
+    first = ((first_task + 1) * producers - 1) // total
+    last = (end_task * producers + total - 1) // total
+    _warped_wait_all(flags, base + first, last - first, group_start + end, monotone=True)
+
+
+@jit
 def _run_warped_groups(
     gm_K: Tensor,
     gm_V: Tensor,
@@ -2689,6 +3056,7 @@ def _run_warped_groups(
     gm_metadata: Tensor,
     scale_value: float,
     lower_bound: float,
+    window_mode: bool = False,
 ):
     block_idx = get_block_idx()
     block_num = get_block_num()
@@ -2736,15 +3104,26 @@ def _run_warped_groups(
             task_end = (block_idx + 1) * task_count // producer_core_num
             tail_group = group_start + group_count == chunks_total
             tail_rows = seq_len - (chunks_total - 1) * CHUNK_SIZE
-            _run_stage1_body(
-                tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange,
-                gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
-                gm_U, gm_w, gm_identity16, workspace_base, batch_count,
-                head_total, chunks_total, seq_len, 0, group_start, group_count,
-                group_count, producer_core_num, task_start, task_end, scale_value, lower_bound, direct_c3_nz=False,
-            )
+            if const_expr(window_mode):
+                _run_stage1_window_body(
+                    tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange,
+                    gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
+                    gm_U, gm_w, gm_identity16, workspace_base, batch_count,
+                    head_total, chunks_total, seq_len, 0, group_start, group_count,
+                    group_count, producer_core_num, task_start, task_end, scale_value, lower_bound, direct_c3_nz=False,
+                    progress_flags=flags, progress_index=slot * producer_core_num + block_idx, window_progress=True,
+                )
+            else:
+                _run_stage1_body(
+                    tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange,
+                    gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
+                    gm_U, gm_w, gm_identity16, workspace_base, batch_count,
+                    head_total, chunks_total, seq_len, 0, group_start, group_count,
+                    group_count, producer_core_num, task_start, task_end, scale_value, lower_bound, direct_c3_nz=False,
+                )
             _warped_pair_finish()
-            cube_store_bypass(flags.ptr(slot * producer_core_num + block_idx), dtypes.int32(group_idx + 1))
+            if const_expr(not window_mode):
+                cube_store_bypass(flags.ptr(slot * producer_core_num + block_idx), dtypes.int32(group_idx + 1))
             _rewind_buffers()
     else:
         onchip_rewind(reset_sync_id=False)
@@ -2755,38 +3134,19 @@ def _run_warped_groups(
             group_count = group_chunks
             if group_start + group_count > chunks_total:
                 group_count = chunks_total - group_start
-            ready_first = 0
-            ready_end = producer_core_num
-            if consumer_items >= consumer_core_num and head_total * group_count >= producer_core_num:
-                item_first = consumer * consumer_items // consumer_core_num
-                item_end = (consumer + 1) * consumer_items // consumer_core_num
-                first_task = (item_first // dv_splits) * group_count
-                end_task = ((item_end - 1) // dv_splits + 1) * group_count
-                ready_first = ((first_task + 1) * producer_core_num - 1) // (head_total * group_count)
-                ready_end = (end_task * producer_core_num + head_total * group_count - 1) // (head_total * group_count)
-            _warped_wait_all(flags, slot * producer_core_num + ready_first, ready_end - ready_first, group_idx + 1)
+            if const_expr(not window_mode):
+                ready_first = 0
+                ready_end = producer_core_num
+                if consumer_items >= consumer_core_num and head_total * group_count >= producer_core_num:
+                    item_first = consumer * consumer_items // consumer_core_num
+                    item_end = (consumer + 1) * consumer_items // consumer_core_num
+                    first_task = (item_first // dv_splits) * group_count
+                    end_task = ((item_end - 1) // dv_splits + 1) * group_count
+                    ready_first = ((first_task + 1) * producer_core_num - 1) // (head_total * group_count)
+                    ready_end = (end_task * producer_core_num + head_total * group_count - 1) // (head_total * group_count)
+                _warped_wait_all(flags, slot * producer_core_num + ready_first, ready_end - ready_first, group_idx + 1)
             resources = _StageTwoResources()
-            if dv_splits == 4:
-                _run_stage2_body(
-                    gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                    gm_state_in, gm_state_out, gm_Mqk,
-                    workspace_task_base=slot * slot_stride, dv_base=32, head_base=0,
-                    head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                    group_start=group_start, group_count=group_count, eff_group=group_count,
-                    logical_core_num=block_num, item_start=consumer * (head_total * 4) // consumer_core_num, item_end=(consumer + 1) * (head_total * 4) // consumer_core_num,
-                    resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                )
-            elif dv_splits == 2:
-                _run_stage2_body(
-                    gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
-                    gm_state_in, gm_state_out, gm_Mqk,
-                    workspace_task_base=slot * slot_stride, dv_base=64, head_base=0,
-                    head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
-                    group_start=group_start, group_count=group_count, eff_group=group_count,
-                    logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num,
-                    resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
-                )
-            else:
+            if const_expr(window_mode):
                 _run_stage2_body(
                     gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
                     gm_state_in, gm_state_out, gm_Mqk,
@@ -2795,7 +3155,40 @@ def _run_warped_groups(
                     group_start=group_start, group_count=group_count, eff_group=group_count,
                     logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num,
                     resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                    progress_flags=flags, progress_base=slot * producer_core_num,
+                    progress_producers=producer_core_num, window_progress=True,
                 )
+            else:
+                if dv_splits == 4:
+                    _run_stage2_body(
+                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                        gm_state_in, gm_state_out, gm_Mqk,
+                        workspace_task_base=slot * slot_stride, dv_base=32, head_base=0,
+                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
+                        group_start=group_start, group_count=group_count, eff_group=group_count,
+                        logical_core_num=block_num, item_start=consumer * (head_total * 4) // consumer_core_num, item_end=(consumer + 1) * (head_total * 4) // consumer_core_num,
+                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                    )
+                elif dv_splits == 2:
+                    _run_stage2_body(
+                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                        gm_state_in, gm_state_out, gm_Mqk,
+                        workspace_task_base=slot * slot_stride, dv_base=64, head_base=0,
+                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
+                        group_start=group_start, group_count=group_count, eff_group=group_count,
+                        logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num,
+                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                    )
+                else:
+                    _run_stage2_body(
+                        gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                        gm_state_in, gm_state_out, gm_Mqk,
+                        workspace_task_base=slot * slot_stride, dv_base=128, head_base=0,
+                        head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
+                        group_start=group_start, group_count=group_count, eff_group=group_count,
+                        logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num,
+                        resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                    )
             _warped_pair_finish()
             release_index = 2 * producer_core_num + slot * consumer_core_num + consumer
             cube_store_bypass(flags.ptr(release_index), dtypes.int32(group_idx + 1))
@@ -2896,8 +3289,24 @@ def run_warped_flash_kda(
         and gm_metadata[HEADER_STAGE12_ROUND_NUM] == (chunks_total - 1) // gm_metadata[WARPED_GROUP_CHUNKS] + 1
         and gm_w.shape[0] >= _warped_required_workspace(gm_V, gm_metadata) * CHUNK_SIZE
     ):
-        onchip_rewind(reset_sync_id=True)
-        _run_warped_groups(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound)
+        producer_core_num = dtypes.int64(gm_metadata[WARPED_PRODUCER_CORES])
+        group_chunks = dtypes.int64(gm_metadata[WARPED_GROUP_CHUNKS])
+        groups_total = dtypes.int64(gm_metadata[HEADER_STAGE12_ROUND_NUM])
+        final_group_count = chunks_total - (groups_total - 1) * group_chunks
+        # Select the producer/consumer protocol once, before either starts.
+        window_layout = (
+            gm_metadata[WARPED_VALUE_SPLITS] == 1
+            and head_count == get_block_num() - producer_core_num
+            and head_count <= producer_core_num
+            and group_chunks > 8
+            and head_count * final_group_count >= producer_core_num
+        )
+        if window_layout:
+            onchip_rewind(reset_sync_id=True)
+            _run_warped_groups(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, window_mode=True)
+        else:
+            onchip_rewind(reset_sync_id=True)
+            _run_warped_groups(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound)
 
 
 @kernel(
