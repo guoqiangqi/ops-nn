@@ -192,3 +192,81 @@ TEST_F(InplaceUpdateInfershapeTest, infershape_unknown_rank)
     gert::Shape expectedOutputShape = {-2};
     ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expectedOutputShape));
 }
+
+// Unknown rank on x while v has a known rank: the output rank and tail
+// dims are derivable from v (x.ndim == v.ndim, x.shape[1:] == v.shape[1:]),
+// only the row count stays unknown (-1).
+TEST_F(InplaceUpdateInfershapeTest, infershape_unknown_rank_x_merge_known_v)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceUpdate")->infer_shape;
+
+    gert::Shape x_shape = {-2};
+    gert::Shape indices_shape = {-2};
+    gert::Shape v_shape = {3, 4};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_shape, &indices_shape, &v_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    gert::Shape expectedOutputShape = {-1, 4};
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expectedOutputShape));
+}
+
+// Reject case: x is a rank-0 tensor. The public contract supports 1D~8D and
+// reading dim 0 of a rank-0 shape would be an out-of-bounds access.
+TEST_F(InplaceUpdateInfershapeTest, x_zero_rank_reject)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceUpdate")->infer_shape;
+
+    gert::Shape x_shape = {};
+    gert::Shape indices_shape = {2};
+    gert::Shape v_shape = {};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_shape, &indices_shape, &v_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// Reject case: x has 9 dims while the public contract supports 1D~8D.
+TEST_F(InplaceUpdateInfershapeTest, x_over_max_dim_num_reject)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceUpdate")->infer_shape;
+
+    gert::Shape x_shape = {2, 1, 1, 1, 1, 1, 1, 1, 2};
+    gert::Shape indices_shape = {2};
+    gert::Shape v_shape = {2, 1, 1, 1, 1, 1, 1, 1, 2};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_shape, &indices_shape, &v_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
