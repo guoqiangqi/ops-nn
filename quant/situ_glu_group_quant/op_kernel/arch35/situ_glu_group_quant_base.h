@@ -388,9 +388,10 @@ private:
             // (64 + 64 + ... + masked remainder) — no epr % 64 gate, no legacy
             // fallback; per-row scalars read from the UB staging queue.
             LocalTensor<float> wUb = weightQueue_.DeQue<float>();
-            asc_vf_call<SituActivationWeightRowVF<T>>(
-                gate, up, actAddr, count, static_cast<uint32_t>(epr_), (__ubuf__ const float*)wUb.GetPhyAddr(),
-                neg2OverBeta, negBeta, neg2OverLinearBeta, negLinearBeta, tiling_->beta, tiling_->linearBeta);
+            __ubuf__ const float* wUbAddr = (__ubuf__ const float*)wUb.GetPhyAddr();
+            asc_vf_call<SituActivationWeightRowVF<T>>(gate, up, actAddr, count, static_cast<uint32_t>(epr_), wUbAddr,
+                                                      neg2OverBeta, negBeta, neg2OverLinearBeta, negLinearBeta,
+                                                      tiling_->beta, tiling_->linearBeta);
             weightQueue_.FreeTensor(wUb);
         } else {
             // no-weight instance: unchanged flat VF (exact recipes 11-param ABI,
