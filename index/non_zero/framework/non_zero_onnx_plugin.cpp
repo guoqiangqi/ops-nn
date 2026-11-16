@@ -27,8 +27,8 @@ namespace domi {
 
 static Status ParseParamsNonZero(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // 本插件不解析任何 onnx 属性（迁移前 ParseParamsNonZero 也无属性遍历），
-    // 解析结果与节点属性内容无关，恒为 SUCCESS；迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 本插件不解析任何 onnx 属性，
+    // 解析结果与节点属性内容无关，恒为 SUCCESS；节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

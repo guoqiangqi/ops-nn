@@ -31,7 +31,7 @@ namespace domi {
 using json = nlohmann::json;
 
 static const int DEFAULT_AXIS = 0;
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static const int32_t ATTR_TYPE_INT = 2;
 
 static Status ParseParamsGather(const ge::Operator& op_src, ge::Operator& op_dest)
@@ -49,10 +49,10 @@ static Status ParseParamsGather(const ge::Operator& op_src, ge::Operator& op_des
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前为逐条扫描的顺序 if、无 break：同名属性重复出现时后者生效
+                // 逐条扫描的顺序 if、无 break：同名属性重复出现时后者生效
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
-                    // 迁移前的 attr.type() 校验，属性 type 与声明不符时按缺失处理，保留默认值
+                    // 属性 type 校验，属性 type 与声明不符时按缺失处理，保留默认值
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_name == "axis" && attr_type == ATTR_TYPE_INT) {
                         // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不回落默认值
@@ -71,7 +71,7 @@ static Status ParseParamsGather(const ge::Operator& op_src, ge::Operator& op_des
 
     ge::Tensor scalar_axis = CreateScalar(axis_val, ge::DT_INT32);
     op_dest.SetAttr("constant_values", scalar_axis);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

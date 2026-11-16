@@ -33,7 +33,7 @@
 namespace domi {
 using json = nlohmann::json;
 
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static const int32_t ATTR_TYPE_INT = 2;
 
 static Status ParseParamsUnique(const ge::Operator& op_src, ge::Operator& op_dest)
@@ -45,11 +45,11 @@ static Status ParseParamsUnique(const ge::Operator& op_src, ge::Operator& op_des
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前为逐条扫描的单向判定（无 break）：任一同名 sorted 属性命中且取值为 0 即置 false，
+                // 逐条扫描的单向判定（无 break）：任一同名 sorted 属性命中且取值为 0 即置 false，
                 // 之后出现 sorted=1 也不会回置为 true
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
-                    // 迁移前的 attr.type() 校验，类型与声明不符时按缺失处理
+                    // 属性 type 校验，类型与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_name == "sorted" && attr_type == ATTR_TYPE_INT) {
                         // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，判定为 false
@@ -69,7 +69,7 @@ static Status ParseParamsUnique(const ge::Operator& op_src, ge::Operator& op_des
         }
     }
 
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;
@@ -78,7 +78,7 @@ static Status ParseParamsUnique(const ge::Operator& op_src, ge::Operator& op_des
     op_dest.SetAttr("sorted", sorted);
     op_dest.SetAttr("original_type", "ai.onnx::11::Unique");
 
-    // 迁移前取 node->input_size()/output_size()，解耦后优先读 ONNX 声明的输入/输出个数（input/output
+    // 优先读 ONNX 声明的输入/输出个数（input/output
     // 属性列表），取不到时回退描述符计数
     const int input_size = static_cast<int>(GetOnnxInputCount(op_src));
     const int output_size = static_cast<int>(GetOnnxOutputCount(op_src));

@@ -24,7 +24,7 @@ using json = nlohmann::json;
 // Required attr judge
 static const int REQ_ATTR_NUM = 1;
 
-// 对应迁移前 ge::onnx::AttributeProto::INT
+// 对应 ONNX AttributeProto::INT
 static constexpr int64_t ONNX_ATTRIBUTE_TYPE_INT = 2;
 
 static Status ParseParamsNPUScatter(const ge::Operator& op_src, ge::Operator& op_dest)
@@ -39,7 +39,7 @@ static Status ParseParamsNPUScatter(const ge::Operator& op_src, ge::Operator& op
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
                     std::string attr_name = attr.value("name", "");
-                    // 迁移前的 attr.type() == ge::onnx::AttributeProto::INT 校验，类型不符按缺失处理
+                    // 属性 type 为 ONNX AttributeProto::INT 时才参与解析，类型不符按缺失处理
                     if (attr_name != "dim" || !attr.contains("type") ||
                         attr["type"].get<int64_t>() != ONNX_ATTRIBUTE_TYPE_INT) {
                         continue;

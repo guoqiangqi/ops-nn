@@ -68,7 +68,7 @@ static Status parse_params_lp_normalization(const ge::Operator& op_src, ge::Oper
     }
     op_dest.SetAttr("p", p);
     op_dest.SetAttr("axis", axis);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

@@ -35,7 +35,7 @@
  *     与迁移前"未挂载输出的空 NodeProto::output_size() == 0"等价；op_src 挂载输出后
  *     num_output 随 GetOutputsSize() 取值（见 MountedOutputsCountDrivesNumOutput）。
  *     输入/输出**个数**驱动拆图输出个数（>=2 补 indices、>=3 补 inverse、>=4 补 counts），
- *     那属于 ParseOpToGraphUnique（不在本次迁移范围），本 UT 不覆盖；
+ *     那属于 ParseOpToGraphUnique，由本文件末段的三条拆图用例覆盖；
  *   - 本插件不读取任何算子输入数据（无 GetInputConstData / GetInputDesc）；
  *   - 迁移前 node == nullptr（dynamic_cast 失败）→ FAILED 的分支在迁移后签名下不可能触发；
  *   - om/gen_model_unique.py 验证 Unique 的输出取值与 sorted 语义（Y / indices / inverse_indices /

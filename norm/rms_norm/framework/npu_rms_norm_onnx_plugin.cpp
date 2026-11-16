@@ -18,8 +18,8 @@
 #include "nlohmann/json.hpp"
 
 namespace domi {
-// 迁移前实现不读取任何 protobuf attribute：仅判空后无条件向 op_dest 写 float 属性 epsilon = 1e-6 并返回 SUCCESS。
-// 因此迁移后同样不解析 "attribute" JSON——模型带不带 attribute、JSON 是否合法均不改变结果，语义与迁移前一致。
+// 本插件不读取任何属性：无条件向 op_dest 写 float 属性 epsilon = 1e-6 并返回 SUCCESS。
+// 因此不解析 "attribute" JSON——模型带不带 attribute、JSON 是否合法均不改变结果。
 static Status ParseParamsNpuRmsNorm(const ge::Operator&, ge::Operator& op_dest)
 {
     float epsilon = 1e-6;

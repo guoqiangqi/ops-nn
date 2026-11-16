@@ -34,8 +34,8 @@
  *   - 无属性可解析，故**属性类失败分支与属性边界（type 不符 / 零值缺键 / 重复属性）均不适用**，
  *     本文件按"5~10 例"取下限，覆盖恒定写出值与属性无关性；变异条目针对 name / original_type
  *     两个恒定写出值（见 mutations.sh 中 non_zero_* 两条，附说明）；
- *   - 拆图函数 ParseOpToGraphNonZero（Data + NonZero(transpose=true) 子图）不在本次迁移范围，
- *     UT 不覆盖；
+ *   - 拆图函数 ParseOpToGraphNonZero（Data + NonZero(transpose=true) 子图）由本文件末段
+ *     的两条拆图用例覆盖：name 齐备时构建子图，缺 name 时返回 FAILED；
  *   - om/gen_model_non_zero.py 以不同输入（含零值分布、1-D/FP16 变体）验证 NonZero 的输出
  *     shape/取值语义（输出 [rank, N]，索引顺序为行优先）。
  */
