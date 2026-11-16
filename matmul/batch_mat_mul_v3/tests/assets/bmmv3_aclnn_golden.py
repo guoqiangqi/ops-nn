@@ -355,11 +355,15 @@ class AclnnBaddbmmTestSpec:
             batch1_np,
             batch2_np,
             cubeMathType=cubeMathType,
-            out_dtype=out_dtype,
+            out_dtype=None,  # 950 BatchMatMulV3Nd 输出保持 fp32 累加精度(不 round
+            # 到 out dtype), 由 PostProcess 最终单次截回; bmm 先 round 与 NPU 实际
+            # 行为相差 1 ULP(self batch=1/2D + α/β≠1 的分解链 case 精度失败根因)
             **kwargs,
         )
 
         #    Step 4a: SelfMulsBetaProcess — Muls 在 self 的 dtype 下计算
+        #    C++: BF16 self → cast FP32 → Muls(beta) in FP32(mulOut 保持 FP32 无
+        #    round); fp16 → Muls in fp16(round 一次); fp32 → Muls in fp32
         if _util.dtype_to_str(self_np.dtype) == "bfloat16":
             self_f = self_np.astype(np.float32)
             mulOut = (self_f * np.float32(beta)).astype(np.float32)
