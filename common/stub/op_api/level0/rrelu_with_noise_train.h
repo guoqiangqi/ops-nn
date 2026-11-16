@@ -8,15 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_INC_LEVEL0_RRELU_WITH_NOISE_H_
-#define OP_API_INC_LEVEL0_RRELU_WITH_NOISE_H_
+#ifndef OP_API_INC_LEVEL0_RRELU_WITH_NOISE_TRAIN_H_
+#define OP_API_INC_LEVEL0_RRELU_WITH_NOISE_TRAIN_H_
 
 #include "opdev/op_executor.h"
 
 namespace l0op {
 // L0 实现位于 ops-math 仓 random/rrelu_with_noise/op_api（随包合并后由 libopapi 提供），
 // 此处仅为 ops-nn 独立构建/UT 提供声明与桩。
-const aclTensor* RreluWithNoise(const aclTensor* x, int64_t seed, int64_t offset, float lower, float upper,
-                                const aclTensor** noise, aclOpExecutor* executor);
+// seed/offset 以 DT_INT64 标量 tensor 传入（训练模式单 kernel RreluWithNoiseTrain）。
+const aclTensor* RreluWithNoiseTrain(const aclTensor* x, const aclTensor* seed, const aclTensor* offset, float lower,
+                                     float upper, const aclTensor** noise, aclOpExecutor* executor);
 } // namespace l0op
-#endif // OP_API_INC_LEVEL0_RRELU_WITH_NOISE_H_
+#endif // OP_API_INC_LEVEL0_RRELU_WITH_NOISE_TRAIN_H_
