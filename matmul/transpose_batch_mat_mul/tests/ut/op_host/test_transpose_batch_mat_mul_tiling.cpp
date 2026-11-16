@@ -22,6 +22,7 @@
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 #include "../../../op_host/op_tiling/arch35/transpose_batch_mat_mul_tiling_advanced.h"
+#include "../../../op_host/op_tiling/arch35/transpose_batch_mat_mul_iterbatch_tiling.h"
 #include "../../../op_host/op_tiling/transpose_batch_mat_mul_einsum_tiling.h"
 #include "../../../op_host/op_tiling/transpose_batch_mat_mul_base_tiling.h"
 #include "../../../op_host/op_tiling/transpose_batch_mat_mul_simplifiedkey.h"
@@ -362,7 +363,8 @@ static TilingTestParam dav3510_cases_params[] = {
      8193UL,
      "32 32 512 128 128 256 256 128 256 256 64 4 4 1 1 0 0 0 0 69632 16384 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 256 128 16843264 256 1 0 1 1 4 4 1 0 ",
+     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 256 128 16843264 256 1 0 1 1 4 4 1 0 "
+     "0 0 ",
      {1, 0, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -394,7 +396,8 @@ static TilingTestParam dav3510_cases_params[] = {
      8209UL,
      "32 32 512 128 128 256 256 128 256 256 64 4 4 1 1 0 0 0 0 12288 2048 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 256 128 16843264 256 1 0 1 1 4 4 1 0 ",
+     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 256 128 16843264 256 1 0 1 1 4 4 1 0 "
+     "0 0 ",
      {1, 0, 2},
      {0, 2, 1},
      {1, 0, 2},
@@ -426,7 +429,8 @@ static TilingTestParam dav3510_cases_params[] = {
      8449UL,
      "32 32 512 128 128 256 256 128 256 256 64 4 4 1 1 0 0 0 0 69632 16384 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 256 128 16843264 256 1 0 1 1 4 4 1 0 ",
+     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 256 128 16843264 256 1 0 1 1 4 4 1 0 "
+     "0 0 ",
      {1, 0, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -458,7 +462,8 @@ static TilingTestParam dav3510_cases_params[] = {
      8465UL,
      "32 32 512 128 128 256 256 128 256 256 64 4 4 1 1 0 0 0 0 12288 2048 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 256 128 16843264 256 1 0 1 1 4 4 1 0 ",
+     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 256 128 16843264 256 1 0 1 1 4 4 1 0 "
+     "0 0 ",
      {1, 0, 2},
      {0, 2, 1},
      {1, 0, 2},
@@ -490,7 +495,8 @@ static TilingTestParam dav3510_cases_params[] = {
      8192UL,
      "32 32 512 128 128 256 256 128 256 256 64 4 4 1 1 0 0 0 0 69632 16384 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 256 128 16843264 256 1 0 1 1 4 4 1 0 ",
+     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 256 128 16843264 256 1 0 1 1 4 4 1 0 "
+     "0 0 ",
      {0, 1, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -522,7 +528,8 @@ static TilingTestParam dav3510_cases_params[] = {
      8208UL,
      "32 32 512 128 128 256 256 128 256 256 64 4 4 1 1 0 0 0 0 12288 2048 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 256 128 16843264 256 1 0 1 1 4 4 1 0 ",
+     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 256 128 16843264 256 1 0 1 1 4 4 1 0 "
+     "0 0 ",
      {0, 1, 2},
      {0, 2, 1},
      {1, 0, 2},
@@ -554,7 +561,8 @@ static TilingTestParam dav3510_cases_params[] = {
      8448UL,
      "32 32 512 128 128 256 256 128 256 256 64 4 4 1 1 0 0 0 0 69632 16384 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 256 128 16843264 256 1 0 1 1 4 4 1 0 ",
+     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 256 128 16843264 256 1 0 1 1 4 4 1 0 "
+     "0 0 ",
      {0, 1, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -586,7 +594,8 @@ static TilingTestParam dav3510_cases_params[] = {
      8464UL,
      "32 32 512 128 128 256 256 128 256 256 64 4 4 1 1 0 0 0 0 12288 2048 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 256 128 16843264 256 1 0 1 1 4 4 1 0 ",
+     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 256 128 16843264 256 1 0 1 1 4 4 1 0 "
+     "0 0 ",
      {0, 1, 2},
      {0, 2, 1},
      {1, 0, 2},
@@ -618,7 +627,7 @@ static TilingTestParam dav3510_cases_params[] = {
      8193UL,
      "32 1 1024 4096 4096 16 128 4096 16 128 128 4 4 1 1 0 0 0 0 393216 16384 0 1 1 1 1 2 2 0 0 2 2 1 0 0 0 0 0 0 0 "
      "0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 4 4 4 1 1 1 1 1 1 1 1 1 1 4 4 4 0 1 1 16 128 256 16843264 16 1 0 1 1 4 "
-     "4 1 0 ",
+     "4 1 0 0 0 ",
      {1, 0, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -788,6 +797,8 @@ struct AdvancedContext {
     std::unique_ptr<unsigned char[]> wsSize;
     fe::PlatFormInfos platformInfo;
     // Store optional shapes as members to ensure they outlive the faker build
+    gert::StorageShape x1ShapeSs;
+    gert::StorageShape x2ShapeSs;
     gert::StorageShape biasShape_ = {{0}, {0}};
     gert::StorageShape scaleSs_ = {{0}, {0}};
 
@@ -796,11 +807,17 @@ struct AdvancedContext {
                     const std::initializer_list<int64_t>& perm_x1 = {1, 0, 2},
                     const std::initializer_list<int64_t>& perm_x2 = {0, 1, 2},
                     const std::initializer_list<int64_t>& perm_y = {1, 0, 2}, int64_t batchSplitFactor = 1,
-                    bool hasBias = false, bool hasScale = false, const std::initializer_list<int64_t>& scaleShape = {0})
+                    bool hasBias = false, bool hasScale = false, const std::initializer_list<int64_t>& scaleShape = {0},
+                    const std::initializer_list<int64_t>& biasShape = {}, ge::DataType biasType = DT_FLOAT,
+                    ge::Format bFormat = FORMAT_ND)
         : tilingData(gert::TilingData::CreateCap(2048)), wsSize(gert::ContinuousVector::Create<size_t>(4096))
     {
-        gert::StorageShape x1ShapeSs = {x1Shape, x1Shape};
-        gert::StorageShape x2ShapeSs = {x2Shape, x2Shape};
+        x1ShapeSs = {x1Shape, x1Shape};
+        x2ShapeSs = {x2Shape, x2Shape};
+        if (bFormat == FORMAT_FRACTAL_NZ) {
+            const std::vector<int64_t> dims(x2Shape);
+            x2ShapeSs = {x2Shape, {dims[0], (dims[2] + 15) / 16, (dims[1] + 15) / 16, 16, 16}};
+        }
         outShapes.emplace_back(yShape, yShape);
         std::vector<void*> outShapeRefs = {static_cast<void*>(&outShapes[0])};
 
@@ -810,7 +827,8 @@ struct AdvancedContext {
         std::vector<gert::StorageShape*> inputShapes = {&x1ShapeSs, &x2ShapeSs};
         int inputCount = 2;
         if (hasBias) {
-            biasShape_ = {{yShape}, {yShape}};
+            biasShape_ = biasShape.size() == 0 ? gert::StorageShape{yShape, yShape} :
+                                                 gert::StorageShape{biasShape, biasShape};
             inputShapes.push_back(&biasShape_);
             inputCount++;
         }
@@ -819,27 +837,34 @@ struct AdvancedContext {
             inputShapes.push_back(&scaleSs_);
             inputCount++;
         }
-        std::vector<uint32_t> instanceNum(inputCount, 1);
+        std::vector<uint32_t> instanceNum = {1, 1, hasBias ? 1U : 0U, hasScale ? 1U : 0U};
 
-        holder = gert::TilingContextFaker()
-                     .SetOpType("TransposeBatchMatMul")
-                     .NodeIoNum(inputCount, 1)
-                     .IrInstanceNum(instanceNum)
-                     .InputShapes(inputShapes)
-                     .OutputShapes(outShapeRefs)
-                     .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(perm_x1)},
-                                 {"perm_x2", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(perm_x2)},
-                                 {"perm_y", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(perm_y)},
-                                 {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                 {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(batchSplitFactor)}})
-                     .NodeInputTd(0, dtype, FORMAT_ND, FORMAT_ND)
-                     .NodeInputTd(1, dtype, FORMAT_ND, FORMAT_ND)
-                     .NodeOutputTd(0, dtype, FORMAT_ND, FORMAT_ND)
-                     .CompileInfo(&compileInfo)
-                     .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                     .TilingData(tilingData.get())
-                     .Workspace(reinterpret_cast<gert::ContinuousVector*>(wsSize.get()))
-                     .Build();
+        auto faker = gert::TilingContextFaker();
+        faker.SetOpType("TransposeBatchMatMul")
+            .NodeIoNum(inputCount, 1)
+            .IrInstanceNum(instanceNum)
+            .InputShapes(inputShapes)
+            .OutputShapes(outShapeRefs)
+            .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(perm_x1)},
+                        {"perm_x2", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(perm_x2)},
+                        {"perm_y", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(perm_y)},
+                        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                        {"batch_split_factor",
+                         Ops::NN::AnyValue::CreateFrom<int32_t>(static_cast<int32_t>(batchSplitFactor))}})
+            .NodeInputTd(0, dtype, FORMAT_ND, FORMAT_ND)
+            .NodeInputTd(1, dtype, FORMAT_ND, bFormat)
+            .NodeOutputTd(0, dtype, FORMAT_ND, FORMAT_ND)
+            .CompileInfo(&compileInfo)
+            .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+            .TilingData(tilingData.get())
+            .Workspace(reinterpret_cast<gert::ContinuousVector*>(wsSize.get()));
+        if (hasBias) {
+            faker.NodeInputTd(2, biasType, FORMAT_ND, FORMAT_ND);
+        }
+        if (hasScale) {
+            faker.NodeInputTd(inputCount - 1, DT_INT64, FORMAT_ND, FORMAT_ND);
+        }
+        holder = faker.Build();
         ctx = holder.GetContext<gert::TilingContext>();
     }
 };
@@ -868,7 +893,7 @@ TEST(TransposeBatchMatMulAdvancedTilingTest, InvalidPermX2)
 TEST(TransposeBatchMatMulAdvancedTilingTest, InvalidPermY)
 {
     AdvancedContext c({2, 64, 128}, {2, 128, 256}, {2, 64, 256}, DT_FLOAT16,
-                      /*perm_x1=*/{1, 0, 2}, /*perm_x2=*/{0, 1, 2}, /*perm_y=*/{0, 1, 2});
+                      /*perm_x1=*/{1, 0, 2}, /*perm_x2=*/{0, 1, 2}, /*perm_y=*/{2, 1, 0});
     TransposeBatchMatMulTiling tiling(c.ctx);
     EXPECT_EQ(tiling.DoTiling(), ge::GRAPH_FAILED);
 }
@@ -1162,4 +1187,235 @@ TEST(TransposeBatchMatMulGenSimplifiedKeyTest, ValidKey)
     auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(ctx, key);
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
+
+// ================== IterBatch tiling strategy tests ==================
+// 参照batch_matmul_v3 iterbatch准入: 等batch + batchC>aicNum + 单batch容量 + L0装载
+namespace {
+using TBMMKeyBuilder = optiling::transpose_batch_mat_mul_advanced::TBMMTilingKey;
+
+void SetIterBatchCompileInfo(optiling::MatmulV3CompileInfo& compileInfo)
+{
+    compileInfo.npuArch = NpuArch::DAV_3510;
+    compileInfo.aicNum = 20UL;
+    compileInfo.aivNum = 40UL;
+    compileInfo.ubSize = 196608UL;
+    compileInfo.l1Size = 524288UL;
+    compileInfo.l2Size = 201326592UL;
+    compileInfo.l0CSize = 131072UL;
+    compileInfo.l0ASize = 65536UL;
+    compileInfo.l0BSize = 65536UL;
+    compileInfo.btSize = 65536UL;
+    compileInfo.cubeFreq = 1800;
+}
+
+const BatchMatMulV3TilingData* GetTbmmTilingData(gert::TilingContext* ctx)
+{
+    return reinterpret_cast<const BatchMatMulV3TilingData*>(ctx->GetRawTilingData()->GetData());
+}
+} // namespace
+
+// 等batch(b=64>aicNum=20) + permY=[0,1,2](bmn) + 连续输入: 准入iterbatch, 校验iterBatchL1/L0与baseM/N/K
+TEST(TransposeBatchMatMulIterBatchTilingTest, ContiguousBmnAdmitted)
+{
+    AdvancedContext c({64, 64, 128}, {64, 128, 96}, {64, 64, 96}, DT_FLOAT16,
+                      /*perm_x1=*/{0, 1, 2}, /*perm_x2=*/{0, 1, 2}, /*perm_y=*/{0, 1, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    uint64_t expectedKey = TBMMKeyBuilder()
+                               .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
+                               .SetPermX1(TBMMPermX1::PERM_X1_0_1_2)
+                               .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
+                               .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
+                               .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                               .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                               .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    auto* td = GetTbmmTilingData(c.ctx);
+    // 单batch 40KB(fp16), iterBatchL1=min(FloorDiv(L1/2,40KB)=6, CeilDiv(64,20)=4)=4;
+    // iterBatchL0=min(L0A=2,L0B=1,L0C=2)=1
+    EXPECT_EQ(td->iterBatchL1, 4U);
+    EXPECT_EQ(td->iterBatchL0, 1U);
+    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseM, 64U);
+    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseN, 96U);
+    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseK, 128U);
+    EXPECT_EQ(c.ctx->GetBlockDim(), 20U);
+}
+
+// x1 mbk(permX1=[1,0,2]) + permY=[0,1,2]: 同样准入iterbatch
+TEST(TransposeBatchMatMulIterBatchTilingTest, MbkABmnAdmitted)
+{
+    AdvancedContext c({64, 64, 128}, {64, 128, 96}, {64, 64, 96}, DT_FLOAT16,
+                      /*perm_x1=*/{1, 0, 2}, /*perm_x2=*/{0, 1, 2}, /*perm_y=*/{0, 1, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    uint64_t expectedKey = TBMMKeyBuilder()
+                               .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
+                               .SetPermX1(TBMMPermX1::PERM_X1_1_0_2)
+                               .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
+                               .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
+                               .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                               .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                               .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+}
+
+// permY=[1,0,2](mbn): iterbatch拒绝(仅bmn支持), 回退BASE(Blaze basic)
+TEST(TransposeBatchMatMulIterBatchTilingTest, MbnOutputFallsBackToBase)
+{
+    AdvancedContext c({64, 64, 128}, {64, 128, 96}, {64, 64, 96}, DT_FLOAT16,
+                      /*perm_x1=*/{0, 1, 2}, /*perm_x2=*/{0, 1, 2}, /*perm_y=*/{1, 0, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    uint64_t baseKey = TBMMKeyBuilder()
+                           .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
+                           .SetPermX1(TBMMPermX1::PERM_X1_0_1_2)
+                           .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
+                           .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
+                           .SetPermY(TBMMPermY::PERM_Y_1_0_2)
+                           .SetModel(TBMMModel::TBMM_BASIC)
+                           .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), baseKey);
+}
+
+// batch(2) <= aicNum(20): iterbatch拒绝, 回退BASE
+TEST(TransposeBatchMatMulIterBatchTilingTest, SmallBatchFallsBackToBase)
+{
+    AdvancedContext c({2, 64, 128}, {2, 128, 96}, {2, 64, 96}, DT_FLOAT16,
+                      /*perm_x1=*/{0, 1, 2}, /*perm_x2=*/{0, 1, 2}, /*perm_y=*/{0, 1, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    uint64_t baseKey = TBMMKeyBuilder()
+                           .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
+                           .SetPermX1(TBMMPermX1::PERM_X1_0_1_2)
+                           .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
+                           .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
+                           .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                           .SetModel(TBMMModel::TBMM_BASIC)
+                           .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), baseKey);
+}
+
+// x2 kbn(permX2=[1,0,2], 存储形状(k,b,n)连续) + permY=[0,1,2](bmn): 准入iterbatch,
+// KBN由PERM_X2和NON_CONTIGUOUS_TYPE编码；L1分组须整除batch。
+TEST(TransposeBatchMatMulIterBatchTilingTest, KbnBBmnIterbatchAdmitted)
+{
+    AdvancedContext c({64, 64, 128}, {128, 64, 96}, {64, 64, 96}, DT_FLOAT16,
+                      /*perm_x1=*/{0, 1, 2}, /*perm_x2=*/{1, 0, 2}, /*perm_y=*/{0, 1, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    uint64_t expectedKey = TBMMKeyBuilder()
+                               .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
+                               .SetPermX1(TBMMPermX1::PERM_X1_0_1_2)
+                               .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
+                               .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
+                               .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                               .SetNonContiguousType(TBMMNonContiguousType::B_NON_CONTIGUOUS)
+                               .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                               .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    auto* td = GetTbmmTilingData(c.ctx);
+    EXPECT_EQ(td->iterBatchL1, 4U);
+    EXPECT_EQ(td->iterBatchL0, 1U);
+    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseM, 64U);
+    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseN, 96U);
+    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseK, 128U);
+    EXPECT_EQ(c.ctx->GetBlockDim(), 20U);
+}
+
+// KBN is a BMN-only layout and must fail before strategy selection for MBN.
+TEST(TransposeBatchMatMulIterBatchTilingTest, KbnMbnRejected)
+{
+    AdvancedContext c({64, 32, 64}, {64, 64, 16}, {32, 64, 16}, DT_FLOAT16, {0, 1, 2}, {1, 0, 2}, {1, 0, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    EXPECT_EQ(tiling.DoTiling(), ge::GRAPH_FAILED);
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, MbkKbnWithFp32Bias)
+{
+    AdvancedContext c({32, 64, 64}, {64, 64, 16}, {64, 32, 16}, DT_BF16, {1, 0, 2}, {1, 0, 2}, {0, 1, 2}, 1, true,
+                      false, {0}, {1, 16}, DT_FLOAT);
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    auto expectedKey = TBMMKeyBuilder()
+                           .SetPermX1(TBMMPermX1::PERM_X1_1_0_2)
+                           .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
+                           .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                           .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                           .SetNonContiguousType(TBMMNonContiguousType::AB_NON_CONTIGUOUS)
+                           .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL1, 1U);
+    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL0, 1U);
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, TransposedABWithFp32Bias)
+{
+    AdvancedContext c({64, 64, 32}, {64, 16, 64}, {64, 32, 16}, DT_BF16, {0, 2, 1}, {0, 2, 1}, {0, 1, 2}, 1, true,
+                      false, {0}, {1, 16}, DT_FLOAT);
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    auto expectedKey = TBMMKeyBuilder()
+                           .SetPermX1(TBMMPermX1::PERM_X1_0_2_1)
+                           .SetPermX2(TBMMPermX2::PERM_X2_0_2_1)
+                           .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                           .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                           .SetNonContiguousType(TBMMNonContiguousType::CONTIGUOUS)
+                           .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL1, 1U);
+    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL0, 1U);
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, TransposedAKbnWithFp32Bias)
+{
+    AdvancedContext c({64, 64, 32}, {64, 64, 16}, {64, 32, 16}, DT_BF16, {0, 2, 1}, {1, 0, 2}, {0, 1, 2}, 1, true,
+                      false, {0}, {1, 16}, DT_FLOAT);
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    auto expectedKey = TBMMKeyBuilder()
+                           .SetPermX1(TBMMPermX1::PERM_X1_0_2_1)
+                           .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
+                           .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                           .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                           .SetNonContiguousType(TBMMNonContiguousType::B_NON_CONTIGUOUS)
+                           .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL1, 1U);
+    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL0, 1U);
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, WeightNzTransposedAWithBias)
+{
+    AdvancedContext c({64, 64, 32}, {64, 16, 64}, {64, 32, 16}, DT_FLOAT16, {0, 2, 1}, {0, 2, 1}, {0, 1, 2}, 1, true,
+                      false, {0}, {16}, DT_FLOAT, FORMAT_FRACTAL_NZ);
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(c.ctx->GetTilingKey(), TBMMKeyBuilder()
+                                         .SetPermX1(TBMMPermX1::PERM_X1_0_2_1)
+                                         .SetPermX2(TBMMPermX2::PERM_X2_0_2_1)
+                                         .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                                         .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                                         .GetTilingKey());
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, L1CapacityFallsBackToBasic)
+{
+    AdvancedContext c({64, 512, 512}, {64, 512, 128}, {64, 512, 128}, DT_FLOAT16, {0, 1, 2}, {0, 1, 2}, {0, 1, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(c.ctx->GetTilingKey(),
+              TBMMKeyBuilder().SetPermY(TBMMPermY::PERM_Y_0_1_2).SetModel(TBMMModel::TBMM_BASIC).GetTilingKey());
+}
+
 } // namespace
