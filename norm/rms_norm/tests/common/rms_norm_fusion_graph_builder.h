@@ -58,6 +58,7 @@ struct Case {
     bool wrongOutput = false;
     bool control = false;
     bool sharedConstant = false;
+    bool sharedCast = false;
     bool downcastScale = false;
     bool wrongNormalizedType = false;
     bool valid = true;
@@ -74,6 +75,8 @@ struct Case {
     Dims axes{-1};
     Dims epsilonShape{};
     Dims runtimeDims{};
+    Dims runtimeGamma{};
+    Dims outputDims{};
     Dims residualShape{};
     ge::DataType dtype = ge::DT_FLOAT;
     // Independent JD boundaries; undefined preserves the legacy fixture layout.
@@ -349,7 +352,7 @@ inline ge::GraphPtr Build(const Case& c)
         Describe(weightedScale, c.dims, computeType);
         y = ge::es::Mul(computeX, weightedScale);
     }
-    Describe(y, c.dims, GammaMulDtype(c));
+    Describe(y, c.outputDims.empty() ? c.dims : c.outputDims, GammaMulDtype(c));
     if (c.lowPrecision != 0) {
         ge::graphStatus status;
         if (c.lowPrecision == 3) {
@@ -415,6 +418,8 @@ inline ge::GraphPtr Build(const Case& c)
     }
     if (c.side)
         outputs.push_back(scale);
+    if (c.sharedCast)
+        outputs.push_back(computeX);
     if (c.sharedConstant)
         outputs.push_back(epsilon);
     auto squareNode = *square.GetProducer();

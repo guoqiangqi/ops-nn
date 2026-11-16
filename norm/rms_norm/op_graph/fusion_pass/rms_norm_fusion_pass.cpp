@@ -99,6 +99,7 @@ struct Match {
     bool retainGamma = false;
     bool normalizeDivide = false;
     bool normalizeRealDiv = false;
+    bool keepdims = true;
 
     bool Add(const Edge& edge)
     {
@@ -266,10 +267,8 @@ bool Mean(Edge edge, Edge& square, Match& match)
     if (!attrAxes && !inputAxes) {
         return false;
     }
-    // Only keep_dims=true is supported, including when false would broadcast.
-    bool keepdims = false;
-    if (edge.first->GetAttr("keep_dims", keepdims) != ge::GRAPH_SUCCESS || !keepdims) {
-        OPS_LOG_D(kPassName, "skip: reduction requires keep_dims=true");
+    if (edge.first->GetAttr("keep_dims", match.keepdims) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName, "skip: missing or invalid keep_dims");
         return false;
     }
     if (attrAxes ? edge.first->GetAttr("axes", match.axes) != ge::GRAPH_SUCCESS :
@@ -298,10 +297,12 @@ bool Lift(Edge& edge, Match& match)
     }
     ge::TensorDesc src;
     ge::TensorDesc dst;
-    // Low -> FP32 is exact; FP32 -> FP32 is an identity conversion.
-    if (!Describe(Input(edge), src) || !Describe(edge, dst) || !Floating(src.GetDataType()) ||
-        dst.GetDataType() != ge::DT_FLOAT || src.GetShape().GetDims() != dst.GetShape().GetDims() ||
-        src.GetFormat() != ge::FORMAT_ND || dst.GetFormat() != ge::FORMAT_ND) {
+    // The replacement consumes this Cast's output, so its conversion remains
+    // upstream. Non-exact conversions must share the same Cast in both paths.
+    if (!Describe(Input(edge), src) || !Describe(edge, dst) ||
+        (!Floating(src.GetDataType()) && !Same(edge, match.computeX)) || dst.GetDataType() != ge::DT_FLOAT ||
+        src.GetShape().GetDims() != dst.GetShape().GetDims() || src.GetFormat() != ge::FORMAT_ND ||
+        dst.GetFormat() != ge::FORMAT_ND) {
         return false;
     }
     match.Add(edge);
@@ -355,7 +356,7 @@ bool Shapes(Match& match)
     ge::TensorDesc scale;
     if (!Describe(match.x, x) || !Describe(match.gamma, gamma) || !Describe(match.output, y) ||
         !Describe(match.scale, scale) || x.GetFormat() != ge::FORMAT_ND || gamma.GetFormat() != ge::FORMAT_ND ||
-        y.GetFormat() != ge::FORMAT_ND || y.GetShape().GetDims() != x.GetShape().GetDims()) {
+        y.GetFormat() != ge::FORMAT_ND) {
         return false;
     }
     const auto dims = x.GetShape().GetDims();
@@ -389,26 +390,36 @@ bool Shapes(Match& match)
         return false;
     }
     const auto gammaDims = gamma.GetShape().GetDims();
-    if (gammaDims.size() > dims.size()) {
+    if (std::any_of(gammaDims.begin(), gammaDims.end(), [](int64_t d) { return d < -1 || d == 0; })) {
         return false;
     }
-    Dims padded(dims.size() - gammaDims.size(), 1);
+    Dims padded(gammaDims.size() <= dims.size() ? dims.size() - gammaDims.size() : 0, 1);
     padded.insert(padded.end(), gammaDims.begin(), gammaDims.end());
+    bool nativeGamma = padded.size() == dims.size();
     for (size_t i = 0; i < dims.size(); ++i) {
-        if (padded[i] != (i < begin ? 1 : dims[i])) {
-            return false;
-        }
+        nativeGamma = nativeGamma && padded[i] == (i < begin ? 1 : dims[i]);
     }
     Dims keep = dims;
     std::fill(keep.begin() + begin, keep.end(), 1);
+    const Dims statisticShape = match.keepdims ? keep : Dims(dims.begin(), dims.begin() + begin);
+    if (!match.keepdims) {
+        // Legal broadcasting alone is insufficient: [2,2] / reduce([2,2],-1)
+        // uses column statistics. Require the same per-row correspondence.
+        Dims broadcast(dims.size() - statisticShape.size(), 1);
+        broadcast.insert(broadcast.end(), statisticShape.begin(), statisticShape.end());
+        if (broadcast != keep) {
+            return false;
+        }
+    }
     ge::TensorDesc reductionDesc;
-    if (!Describe(match.reduction, reductionDesc) || reductionDesc.GetShape().GetDims() != keep ||
-        scale.GetShape().GetDims() != keep) {
+    if (!Describe(match.reduction, reductionDesc) || reductionDesc.GetShape().GetDims() != statisticShape ||
+        scale.GetShape().GetDims() != statisticShape) {
         return false;
     }
     for (const auto& moment : match.moments) {
         ge::TensorDesc desc;
-        if (!Describe(moment, desc) || desc.GetDataType() != match.computeType || desc.GetShape().GetDims() != keep) {
+        if (!Describe(moment, desc) || desc.GetDataType() != match.computeType ||
+            desc.GetShape().GetDims() != statisticShape) {
             return false;
         }
     }
@@ -418,7 +429,9 @@ bool Shapes(Match& match)
     // Mul promotes differing FP32/FP16/BF16 inputs to FP32. The original X,
     // normalized Cast target and gamma are independent dtype boundaries.
     const auto outputType = match.normalizedType == gamma.GetDataType() ? match.normalizedType : ge::DT_FLOAT;
-    match.retainGamma = match.normalizedType != ge::DT_FLOAT || gamma.GetDataType() != ge::DT_FLOAT;
+    // General/dynamic gamma broadcasting belongs to the retained Mul, not to
+    // RmsNorm's axis contract. Its inferred output is checked before rewriting.
+    match.retainGamma = !nativeGamma || match.normalizedType != ge::DT_FLOAT || gamma.GetDataType() != ge::DT_FLOAT;
     return y.GetDataType() == outputType;
 }
 
@@ -529,6 +542,11 @@ bool Closed(const Match& match)
             continue;
         }
         if (constant) {
+            continue;
+        }
+        // The root Cast is already an input boundary of the replacement.
+        // Its other consumers remain connected to the original conversion.
+        if (item.first == Name(*match.computeX.first) && Is(match.computeX, "Cast", 1)) {
             continue;
         }
         for (const auto& consumer : node.GetOutDataNodesAndPortIndexs(0)) {

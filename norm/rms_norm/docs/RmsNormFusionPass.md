@@ -2,7 +2,7 @@
 
 ## 融合模式
 
-该规则识别平方、归约均值、epsilon、根与归一化、乘 gamma 的小算子链，使用标准 RmsNorm 替换统计计算。FP32 归一化及 FP32 gamma 可直接替换为 RmsNorm；存在低精度舍入时保留必要的 Cast、除法和 gamma 乘法。对外仍只输出原图的 y，归约必须使用 `keep_dims=true`。
+该规则识别平方、归约均值、epsilon、根与归一化、乘 gamma 的小算子链，使用标准 RmsNorm 替换统计计算。FP32 归一化及满足原生 shape 契约的 FP32 gamma 可直接替换为 RmsNorm；存在低精度舍入或一般 gamma 广播时保留必要的 Cast、除法和 gamma 乘法。融合输出保持原图的 y；边界输入被其他节点使用时保留这些连接。
 
 下文按根与归一化路径、均值与 epsilon、JD 链、Cast 布局和 gamma 适配说明支持范围。局部写法可在满足全部守卫时组合；列举场景不代表已完成全部组合的上板验证。
 
@@ -50,11 +50,11 @@ epsilon 仅支持 E1 的 Add+常量，两个输入均可作为常量端。实际
 - JD-R3：共享输入 Cast，Pow(C,2)，ReduceMean，Add，Sqrt，RealDiv(1,RMS)，Mul(C,RSTD)，Cast，再乘 gamma。
 - JD-R5：共享输入 Cast，Pow(C,2)，ReduceMean，Add，Sqrt，RealDiv(C,RMS)，Cast，再乘 gamma。
 
-原始 X、归一化后 Cast 的目标和 gamma 可分别为 FP32、FP16、BF16；三者不要求相同。共享根 Cast 的输出必须为 FP32。gamma Mul 按真实 IR 的 dtype 推导规则检查输出契约，不能把 RmsNorm 的输入类型表直接当作原始图的类型组合。
+原始 X、归一化后 Cast 的目标和 gamma 可分别为 FP32、FP16、BF16；三者不要求相同。其他原始 X 类型也可经已有的共享 Cast 转为 FP32；该 Cast 保留在边界外，不将整数或 FP64 直接传给 RmsNorm。共享根 Cast 的输出仍要求 FP32；末尾 Cast 和 gamma 仍限上述三种浮点类型。gamma Mul 按真实 IR 的 dtype 推导规则检查输出契约，不能把 RmsNorm 的输入类型表直接当作原始图的类型组合。
 
-归一化及 gamma 都为 FP32 时直接替换。其余布局用 FP32 的全 1 gamma 执行 RmsNorm，再保留原 Cast 和 gamma Mul 的顺序、dtype 及端口：R3 使用 RmsNorm.y；R5 使用 RmsNorm.rstd 经 Reciprocal 恢复 RMS，再执行原 RealDiv(C,RMS)。后者保留除法的舍入行为，仍需通过精度回归验证 rstd 计算差异。单位 gamma 由静态 shape 的 Fill 构造，便于常量折叠。
+归一化及 gamma 都为 FP32、gamma 满足原生 shape 契约时直接替换。其余布局用 FP32 的全 1 gamma 执行 RmsNorm，再保留原 Cast 和 gamma Mul 的顺序、dtype 及端口：R3 使用 RmsNorm.y；R5 使用 RmsNorm.rstd 经 Reciprocal 恢复 RMS，再执行原 RealDiv(C,RMS)。后者保留除法的舍入行为，仍需通过精度回归验证 rstd 计算差异。单位 gamma 由静态归约尾维 shape 的 Fill 构造，便于常量折叠。
 
-两条 JD 链均固定 keep_dims=true，不代表已获得 JD 真实模型、输入或完成整网验收。
+keep_dims=true 按连续尾轴处理。false 仅在被删维度不改变统计值广播对应关系时支持，例如 `[64]` 或 `[1,64]` 沿最后一轴归约；`[2,2]` 归约得到 `[2]` 后虽可广播，却改变了统计值对应的轴，仍不支持。源码构造图覆盖不能当作整网验收。
 
 ### 场景四：Cast 与 gamma 的位置
 
@@ -73,17 +73,19 @@ T2/T4-low 的中间舍入误差可能被后续 gamma 放大，包括 BF16 次正
 
 例如将 gamma `[1,64]` Reshape 为 `[64]` 后输入 RmsNorm。仅调整 gamma 的视图，不改变元素值；目标 shape 由常量提供。
 
+一般广播或动态 gamma 不输入原生 RmsNorm，而是保留在外部 Mul。例如 x 为 `[2,64]` 时，gamma 可为标量、`[1]`、`[2,1]`、`[2,64]`，或运行时确定的 `[-1]`。gamma 的 rank 须已知；广播后的输出 shape/dtype/format 由替换图推导并与原图逐项核对。RmsNorm 内部的单位 gamma 始终使用静态归约尾维，不随外部 gamma 改变归约轴。
+
 ## 使用约束
 
-- x 必须是已知 rank 的 ND 张量，rank 为 1～8；归约轴为非空、无重复的连续尾轴，归约尾维必须为已知正数。多轴归约要求 gamma 与该后缀精确匹配。
-- gamma 的 shape 必须静态。右对齐后，非归约前缀必须全为 1，归约尾维与 x 完全一致；必要时 Reshape 为精确归约后缀。不支持一般 batch/sequence 广播或动态 gamma；gamma 的值可以由运行时输入提供。
+- x 必须是已知 rank 的 ND 张量，rank 为 1～8；归约轴为非空、无重复的连续尾轴，归约尾维必须为已知正数。
+- 原生 gamma 路径要求静态 shape，右对齐后非归约前缀全为 1、归约尾维与 x 一致；必要时 Reshape 为精确后缀。其他合法广播以及动态 gamma 走单位 gamma + 外部 Mul 路径，外部 gamma 不影响归约范围。
 - A1 可以接受可证明广播的动态非归约前缀。A2a/A2b 要求静态 x，按归约尾维计算 N；只接收与 N 或按常量 dtype 舍入后的 1/N 精确一致的常量，不接受动态计算的 N。
 - epsilon 必须来自 E1 的常量输入，有限、非负且可按 FP32 精确表示；不能是运行时输入或 Adds 属性。小于 `2^-126` 时，仅放行原始 X 为 FP16、统计量提升至 FP32 的正零/负零；条件取决于原始 X，不取决于归一化后 Cast 或 gamma 的 dtype。此例外还要求 A2 的缩放常量或除数为正，不放行已舍入为 0 的 `1/N`。FP16 有限非零平方不小于 `2^-48`，结合已验证的归约元素数可排除已知的次正规均方反例；全零、特殊值和中间舍入仍须回归。FP32/BF16 的零 epsilon 和所有正次正规 epsilon 保留拒绝保护。Pow 指数及 R3 分子 1 均精确检查，不以近似值放行。
-- keep_dims 必须为 bool 且为 true；false、缺失或类型错误均拒绝。不支持 K1 的维度恢复链或 K2 的直接广播，即使数学上可恢复等价 shape，也保留原图。
+- keep_dims 必须能读为 bool。false 时，原统计 shape 左补 1 后必须与保留归约维度的 shape 完全一致；仅证明广播合法不够。维度恢复链、缺失/错误属性或不等价的直接广播仍拒绝。
 - 仅 G1 参与融合，归一化后再乘 gamma；G0 无 gamma、乘法重结合的 G2/G3 明确不支持。T1/T5 也不在支持范围内，不提供绕过精度守卫的兼容开关。
 - T0、T2、T3、T4 在其他守卫成立时进入相应替换检查。T1、T5 保留原图；FP32 恒等 Cast 在已验证的输入和归一化后位置可以接受，不代表任意位置的 Cast 都能消除。
 - 输出侧 beta（Add/AddV2/Adds，包括经过 Cast 的情形）拒绝。可证明的全 shape 残差 Add/AddV2 留在边界外；带归一化后降精度或采用 R5/R6 归一化除法的候选仍拒绝此类残差。
-- 统计中间值不能被图外节点复用，控制边、共享 Cast 和执行流必须满足闭包及边界约束；输出 shape/dtype/format 必须与原图一致。
+- 统计中间值不能被图外节点复用。作为归一化输入边界的根 Cast 可有其他消费者，原转换和消费边保留；控制边、其他共享中间值和执行流仍须满足约束。输出 shape/dtype/format 必须与原图一致。
 - 替换图经过 GeUtils::InferShape、输出契约检查和 CheckNodeSupportOnAicore；失败则保留原图。结构检查不能代替精度 2.0 回归；场景说明不构成全组合精度或性能通过声明。
 
 ## 支持的型号

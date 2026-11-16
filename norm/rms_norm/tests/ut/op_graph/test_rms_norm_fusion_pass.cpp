@@ -395,20 +395,16 @@ std::vector<Case> Cases()
     add("gamma_leading_one", [](Case& c) { c.gamma = {1, 64}; });
     add("dynamic_prefix", [](Case& c) { c.dims = {-1, 64}; });
     add("positive_axis", [](Case& c) { c.axes = {1}; });
-    add(
-        "scalar_reduction",
-        [](Case& c) {
-            c.dims = {64};
-            c.keep = false;
-        },
-        false);
-    add(
-        "provable_no_restore",
-        [](Case& c) {
-            c.dims = {1, 64};
-            c.keep = false;
-        },
-        false);
+    add("scalar_reduction", [](Case& c) {
+        c.dims = {64};
+        c.keep = false;
+        c.inferSource = true;
+    });
+    add("provable_no_restore", [](Case& c) {
+        c.dims = {1, 64};
+        c.keep = false;
+        c.inferSource = true;
+    });
     add("shared_constant", [](Case& c) { c.sharedConstant = true; });
     add("epsilon_ones", [](Case& c) { c.epsilonShape = {1, 1}; });
     add("zero_epsilon", [](Case& c) { c.eps = 0; });
@@ -456,7 +452,7 @@ std::vector<Case> Cases()
     add("out_of_range_axis", [](Case& c) { c.axes = {2}; }, false);
     add("empty_axes", [](Case& c) { c.axes = {}; }, false);
     add("unproven_broadcast", [](Case& c) { c.keep = false; }, false);
-    add("batch_gamma", [](Case& c) { c.gamma = {2, 64}; }, false);
+    add("batch_gamma", [](Case& c) { c.gamma = {2, 64}; });
     add("wrong_gamma", [](Case& c) { c.gamma = {32}; }, false);
     add("all_half_default_off", [](Case& c) { c.dtype = ge::DT_FLOAT16; }, false);
     add("all_bf16_default_off", [](Case& c) { c.dtype = ge::DT_BF16; }, false);
@@ -495,7 +491,7 @@ std::vector<Case> Cases()
                 "keepdims_attr_" + std::string(attr) + "_mean" + std::to_string(mean), [=](Case& c) { c.mean = mean; },
                 false);
     // JD uses a shared FP32 Cast, Pow(2), ReduceMean, Add and R3/R5 RealDiv.
-    // A single row makes keep_dims=false broadcast correctly, yet it must reject.
+    // A single row preserves the statistic's correspondence without keep_dims.
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16})
         for (int root : {2, 4})
             for (int gammaSwap : {0, 8})
@@ -517,7 +513,7 @@ std::vector<Case> Cases()
                                 c.keep = keep;
                                 c.inferSource = true;
                             },
-                            keep);
+                            true);
                 }
     // T2/T4 retain the rounding point before gamma. E1 also accepts zero
     // epsilon for FP16 input; BF16 zero and E2/E3 remain rejection regressions.

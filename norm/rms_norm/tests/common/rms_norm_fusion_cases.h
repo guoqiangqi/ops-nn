@@ -233,10 +233,12 @@ inline std::vector<Case> ExtendedCases()
     add("k2_rank1", [](Case& c) {
         c.dims = {64};
         c.keep = false;
+        c.inferSource = true;
     });
     add("k2_rank3_ones", [](Case& c) {
         c.dims = {1, 1, 64};
         c.keep = false;
+        c.inferSource = true;
     });
     add("gamma_leading_ones", [](Case& c) { c.gamma = {1, 64}; });
     add("gamma_trailing_one", [](Case& c) {
@@ -357,7 +359,7 @@ inline std::vector<Case> ExtendedCases()
         },
         false);
     add("non_tail_axis", [](Case& c) { c.axes = {0}; }, false);
-    add("batch_gamma", [](Case& c) { c.gamma = {2, 64}; }, false);
+    add("batch_gamma", [](Case& c) { c.gamma = {2, 64}; });
     add("unrelated_square", [](Case& c) { c.differentX = true; }, false);
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
         for (bool addV2 : {false, true}) {
@@ -509,7 +511,11 @@ inline std::vector<Case> ExtendedCases()
             c.dims.back() = 64;
         },
         false, false);
-    add("gamma_rank_above_input", [](Case& c) { c.gamma = {1, 1, 64}; }, false, false);
+    add("gamma_rank_above_input", [](Case& c) {
+        c.gamma = {1, 1, 64};
+        c.outputDims = {1, 2, 64};
+        c.inferSource = true;
+    });
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
         const std::string d = dtype == ge::DT_FLOAT16 ? "fp16" : "bf16";
         auto configure = [&](Case& c) {
@@ -599,8 +605,8 @@ inline std::vector<Case> ExtendedCases()
     }
     for (auto& c : cases) {
         // The builder uses keep_dims=false for every restoration fixture.
-        // K1/K2 are outside the supported scope even if broadcasting is valid.
-        if (c.restore != 0 || !c.keep) {
+        // Restoration nodes are still a separate, unsupported topology.
+        if (c.restore != 0) {
             c.valid = false;
             c.coverage = "keep_dims=false/rejected/" + c.coverage;
         }
@@ -687,6 +693,73 @@ inline std::vector<Case> ExtendedCases()
                 c.restore = restore;
             });
     }
+    // JD does not restrict gamma shape or the original X dtype. Keep its Cast
+    // and gamma Mul boundaries rather than passing unsupported inputs to RmsNorm.
+    const std::vector<Dims> gammaShapes{{}, {1}, {2, 1}, {2, 64}, {-1}, {1, 2, 64}};
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+        for (int root : {2, 4})
+            for (int swaps : {0, 4, 8, 12}) {
+                if (root == 4 && (swaps & 4) != 0)
+                    continue;
+                const auto prefix = "jd_scope_d" + std::to_string(dtype) + "r" + std::to_string(root) + "s" +
+                                    std::to_string(swaps);
+                auto configure = [=](Case& c) {
+                    c.dtype = dtype;
+                    c.casts = 1;
+                    c.square = 2;
+                    c.root = root;
+                    c.swaps = swaps;
+                    c.realDiv = true;
+                    c.inferSource = true;
+                };
+                for (size_t index = 0; index < gammaShapes.size(); ++index)
+                    add(prefix + "_gamma" + std::to_string(index), [=](Case& c) {
+                        configure(c);
+                        c.gamma = gammaShapes[index];
+                        if (index == 4)
+                            c.runtimeGamma = {64};
+                        if (index == 5)
+                            c.outputDims = {1, 2, 64};
+                    });
+                add(prefix + "_shared_cast", [=](Case& c) {
+                    configure(c);
+                    c.sharedCast = true;
+                });
+                for (int rank : {1, 2, 3})
+                    add(prefix + "_no_keep_rank" + std::to_string(rank), [=](Case& c) {
+                        configure(c);
+                        c.dims = Dims(rank, 1);
+                        c.dims.back() = 64;
+                        c.keep = false;
+                    });
+                add(
+                    prefix + "_no_keep_wrong_axis",
+                    [=](Case& c) {
+                        configure(c);
+                        c.dims = {2, 2};
+                        c.gamma = {2};
+                        c.keep = false;
+                    },
+                    false);
+            }
+    for (auto dtype : {ge::DT_INT32, ge::DT_INT64, ge::DT_DOUBLE})
+        for (int root : {2, 4})
+            for (int swaps : {0, 4, 8, 12}) {
+                if (root == 4 && (swaps & 4) != 0)
+                    continue;
+                add("jd_source_d" + std::to_string(dtype) + "r" + std::to_string(root) + "s" + std::to_string(swaps),
+                    [=](Case& c) {
+                        c.dtype = dtype;
+                        c.gammaDtype = ge::DT_FLOAT;
+                        c.normalizedCastType = ge::DT_FLOAT;
+                        c.casts = 1;
+                        c.square = 2;
+                        c.root = root;
+                        c.swaps = swaps;
+                        c.realDiv = true;
+                        c.inferSource = true;
+                    });
+            }
     ApplyKnownPrecisionRestrictions(cases);
     return cases;
 }
