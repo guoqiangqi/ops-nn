@@ -1392,7 +1392,7 @@ class SfaKernel:
         # Allocate only after address-prepass storage is dead. L1/L0 and their
         # cross-core protocols remain live across rewind; do not reset IDs.
         if const_expr(self.total_heads == 96):
-            self._ori_l2_hint = dtypes.int32(4)
+            self._ori_l2_hint = dtypes.int32(0)
         else:
             self._ori_l2_hint = self.kv_l2_hints()
         tile_vec_m, tile_n = self.tile_vec_m, self.tile_n
