@@ -44,7 +44,7 @@ public:
 private:
     uint64_t tilingKey_{0};
     MatmulCompressTilingDataArch20 matmulCompressTilingDataArch20_{};
-    pp_matmul::PpMatMulDefault tiling_;
+    pp_matmul::PpMatmulDefault tiling_;
     pp_matmul::MatMulInfo& params_;
     pp_matmul::HardwareInfo& hwInfo_;
     pp_matmul::PpMatmulDefaultTilingData& tilingData_;

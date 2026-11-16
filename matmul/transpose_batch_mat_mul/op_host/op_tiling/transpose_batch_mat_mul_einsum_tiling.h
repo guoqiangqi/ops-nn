@@ -29,16 +29,16 @@ inline int64_t PermDecode(const int64_t* perm, size_t size)
 {
     int64_t trans_ = 0L;
     for (uint32_t i = 0; i < size; i++) {
-        trans_ = trans_ * 10 + perm[i] + 1; // 乘10 移位
+        trans_ = trans_ * 10 + perm[i] + 1; // shift by one decimal digit
     }
     return trans_;
 }
 
-class TransposeBatchMatMulEinsumTiling : public pp_matmul::PpMatMulDefault {
+class TransposeBatchMatMulEinsumTiling : public pp_matmul::PpMatmulDefault {
 public:
-    explicit TransposeBatchMatMulEinsumTiling(gert::TilingContext* context) : PpMatMulDefault(context) {}
+    explicit TransposeBatchMatMulEinsumTiling(gert::TilingContext* context) : PpMatmulDefault(context) {}
     TransposeBatchMatMulEinsumTiling(gert::TilingContext* context, bool isQuantBatchMatmulV3)
-        : PpMatMulDefault(context), isQuantBatchMatmulV3_(isQuantBatchMatmulV3)
+        : PpMatmulDefault(context), isQuantBatchMatmulV3_(isQuantBatchMatmulV3)
     {}
     ~TransposeBatchMatMulEinsumTiling() override = default;
 

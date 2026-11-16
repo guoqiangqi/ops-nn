@@ -22,19 +22,18 @@
 namespace optiling {
 namespace pp_matmul {
 
-class PpMatMulDefault {
+class PpMatmulDefault {
 public:
-    explicit PpMatMulDefault(gert::TilingContext* context) : context_(context) {}
-    virtual ~PpMatMulDefault() = default;
+    explicit PpMatmulDefault(gert::TilingContext* context) : context_(context) {}
+    virtual ~PpMatmulDefault() = default;
 
-    void GetHardwareInfo();
+    ge::graphStatus GetHardwareInfo();
     bool GetMatMulTilingData();
     void PrintTiling();
     gert::TilingContext* context_ = nullptr;
     MatMulInfo matMulInfo_;
     PpMatmulDefaultTilingData ppMatmulDefaultTilingData_{};
     HardwareInfo hardwareInfo_;
-    uint64_t kernelKey_;
 };
 } // namespace pp_matmul
 } // namespace optiling

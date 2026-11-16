@@ -738,7 +738,7 @@ TEST(TransposeBatchMatMulEinsumTilingTest, Destructor)
 TEST(TransposeBatchMatMulGenSimplifiedKeyTest, ContextNull)
 {
     char key[128] = {0};
-    auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(nullptr, key);
+    auto ret = optiling::transpose_batch_mat_mul::GenSimplifiedKey(nullptr, key);
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
@@ -769,7 +769,7 @@ TEST(TransposeBatchMatMulGenSimplifiedKeyTest, KeyNull)
                  .Build();
     auto ctx = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(ctx, nullptr);
-    auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(ctx, nullptr);
+    auto ret = optiling::transpose_batch_mat_mul::GenSimplifiedKey(ctx, nullptr);
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
@@ -1159,7 +1159,7 @@ TEST(TransposeBatchMatMulGenSimplifiedKeyTest, ValidKey)
     auto ctx = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(ctx, nullptr);
     char key[128] = {0};
-    auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(ctx, key);
+    auto ret = optiling::transpose_batch_mat_mul::GenSimplifiedKey(ctx, key);
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 } // namespace
