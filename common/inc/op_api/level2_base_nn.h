@@ -184,14 +184,18 @@ static inline bool CheckDtypeValid1In1OutMatch(const aclTensor* self, const aclT
                                                const aclTensor* inverseOut, const aclTensor* countsOut,
                                                const std::initializer_list<op::DataType>& dtypeSupportList)
 {
+    // idx/count输出支持的数据类型列表
+    static const std::initializer_list<op::DataType> IDX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
+                                                                               op::DataType::DT_INT64};
+
     // 检查self的数据类型是否在UniqueConsecutive算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
 
-    // 检查inverseOut数据类型
-    OP_CHECK_DTYPE_NOT_MATCH(inverseOut, op::DataType::DT_INT64, return false);
+    // 检查inverseOut数据类型（仅支持INT32、INT64）
+    OP_CHECK_DTYPE_NOT_SUPPORT(inverseOut, IDX_DTYPE_SUPPORT_LIST, return false);
 
-    // 检查countsOut数据类型
-    OP_CHECK_DTYPE_NOT_MATCH(countsOut, op::DataType::DT_INT64, return false);
+    // 检查countsOut数据类型（仅支持INT32、INT64）
+    OP_CHECK_DTYPE_NOT_SUPPORT(countsOut, IDX_DTYPE_SUPPORT_LIST, return false);
 
     // 检查self与valueOut数据类型一致
     OP_CHECK_DTYPE_NOT_MATCH(valueOut, self->GetDataType(), return false);
