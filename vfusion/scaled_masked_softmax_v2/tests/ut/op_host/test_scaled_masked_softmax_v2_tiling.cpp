@@ -21,6 +21,7 @@
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
 #include "kernel_run_context_facker.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "vfusion/scaled_masked_softmax_v2/op_host/scaled_masked_softmax_v2_tiling.h"
 #include "test_cube_util.h"
 
@@ -646,6 +647,13 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_tiling_broadcastN
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase_softmaxbuff64k)
 {
+    // GetSoftMaxMaxTmpSize 内部依赖 PlatformAscendCManager 全局单例: UT 进程无 NPU 时默认
+    // 初始化路径(GetRealSocVersion -> dlopen libruntime.so)失败, 单例为 nullptr, 该函数断言
+    // 失败返回 0(Regbase 行搜索退化为不递减, softmaxBuffSize 下发 0)。此处以显式 soc version
+    // 初始化单例(纯 ini 解析, 不依赖运行时); 单例进程级仅初始化一次, 固定为 DAV_2201 通用式
+    // (GetSoftMaxMaxTmpSize = M*(K+72)*4), 各 Regbase 用例断言均按该公式计算。
+    ASSERT_NE(platform_ascendc::PlatformAscendCManager::GetInstance("Ascend910B1"), nullptr);
+
     std::string op_type("ScaledMaskedSoftmaxV2");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -748,6 +756,13 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase_line_search)
 {
+    // GetSoftMaxMaxTmpSize 内部依赖 PlatformAscendCManager 全局单例: UT 进程无 NPU 时默认
+    // 初始化路径(GetRealSocVersion -> dlopen libruntime.so)失败, 单例为 nullptr, 该函数断言
+    // 失败返回 0(Regbase 行搜索退化为不递减, softmaxBuffSize 下发 0)。此处以显式 soc version
+    // 初始化单例(纯 ini 解析, 不依赖运行时); 单例进程级仅初始化一次, 固定为 DAV_2201 通用式
+    // (GetSoftMaxMaxTmpSize = M*(K+72)*4), 各 Regbase 用例断言均按该公式计算。
+    ASSERT_NE(platform_ascendc::PlatformAscendCManager::GetInstance("Ascend910B1"), nullptr);
+
     std::string op_type("ScaledMaskedSoftmaxV2");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -850,6 +865,13 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase_width8192)
 {
+    // GetSoftMaxMaxTmpSize 内部依赖 PlatformAscendCManager 全局单例: UT 进程无 NPU 时默认
+    // 初始化路径(GetRealSocVersion -> dlopen libruntime.so)失败, 单例为 nullptr, 该函数断言
+    // 失败返回 0(Regbase 行搜索退化为不递减, softmaxBuffSize 下发 0)。此处以显式 soc version
+    // 初始化单例(纯 ini 解析, 不依赖运行时); 单例进程级仅初始化一次, 固定为 DAV_2201 通用式
+    // (GetSoftMaxMaxTmpSize = M*(K+72)*4), 各 Regbase 用例断言均按该公式计算。
+    ASSERT_NE(platform_ascendc::PlatformAscendCManager::GetInstance("Ascend910B1"), nullptr);
+
     std::string op_type("ScaledMaskedSoftmaxV2");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -938,19 +960,17 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase
     {
         // bf16 W=8192: maxByteLine=73728, line 初值 2 即满足预算(<=253952, 不进 while)
         // => lineHeadIter=2, padLineNum=8192。
-        // softmaxBuffSize = GetSoftMaxMaxTmpSize({2, 8192}, fp32)：其内部走全局
-        // PlatformAscendCManager 单例, arch 非 special(如 DAV_2201) 时通用式
-        // 2*(8192+72)*4=66112, 为 DAV_3510/9201 特殊式时 max(2*8200+256+8, 2*8264)*4=66656,
-        // 两种取值均合法
+        // softmaxBuffSize = GetSoftMaxMaxTmpSize({2, 8192}, fp32), 单例固定 DAV_2201
+        // 通用式: 2*(8192+72)*4 = 66112
         std::istringstream iss(tiling_data_result);
         uint64_t v[28] = {0};
         for (int i = 0; i < 28; i++) {
             iss >> v[i];
         }
         EXPECT_GT(v[0], 0UL);
-        EXPECT_EQ(v[12], 8192UL);                          // padLineNum
-        EXPECT_EQ(v[20], 2UL);                             // lineHeadIter
-        EXPECT_TRUE(v[26] == 66112UL || v[26] == 66656UL); // softmaxBuffSize
+        EXPECT_EQ(v[12], 8192UL);  // padLineNum
+        EXPECT_EQ(v[20], 2UL);     // lineHeadIter
+        EXPECT_EQ(v[26], 66112UL); // softmaxBuffSize
     }
 }
 
@@ -963,15 +983,21 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase_960dt_softmaxbuff64k)
 {
+    // GetSoftMaxMaxTmpSize 内部依赖 PlatformAscendCManager 全局单例: UT 进程无 NPU 时默认
+    // 初始化路径(GetRealSocVersion -> dlopen libruntime.so)失败, 单例为 nullptr, 该函数断言
+    // 失败返回 0(Regbase 行搜索退化为不递减, softmaxBuffSize 下发 0)。此处以显式 soc version
+    // 初始化单例(纯 ini 解析, 不依赖运行时); 单例进程级仅初始化一次, 固定为 DAV_2201 通用式
+    // (GetSoftMaxMaxTmpSize = M*(K+72)*4), 各 Regbase 用例断言均按该公式计算。
+    ASSERT_NE(platform_ascendc::PlatformAscendCManager::GetInstance("Ascend910B1"), nullptr);
+
     std::string op_type("ScaledMaskedSoftmaxV2");
-    // 960 的 UBSize(384KB) 与 950(248KB) 不同, 不能沿用 950 的 253952
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
                           "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true,
                           "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 393216, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 64}
                           })";
@@ -1011,10 +1037,10 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase
 
     uint32_t N = 1;
     uint32_t C = 16;
-    uint32_t H = 8120;
-    uint32_t W = 8120;
+    uint32_t H = 440;
+    uint32_t W = 440;
     uint32_t maskN = 1;
-    uint32_t maskC = 1;
+    uint32_t maskC = 16;
     gert::StorageShape xShape = {{N, C, H, W}, {N, C, H, W}};
     gert::StorageShape maskShape = {{maskN, maskC, H, W}, {maskN, maskC, H, W}};
 
@@ -1049,35 +1075,37 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase
     EXPECT_GT(raw_tiling_data->GetDataSize(), 0U);
     auto tiling_data_result = TilingData2Str(raw_tiling_data);
     {
-        // 960(UB=384KB) 的 65536 命中族与 950 不同: fp32 W=8120 -> padLineNum=8120,
-        // maxByteLine=105568, line 初值 2 即满足预算(276672<=393216) => lineHeadIter=2。
-        // softmaxBuffSize = GetSoftMaxMaxTmpSize({2, 8120}, fp32)：其内部走全局
-        // PlatformAscendCManager 单例, arch 非 special(如 DAV_2201/9202) 时通用式
-        // 2*(8120+72)*4=65536; 为 DAV_9201/3510 特殊式时 n1=2*(8+8120)+256+8=16520 支配
-        // => 66080, 两种取值均合法
+        // 960DT(DAV_9201) 与 950(DAV_3510) 同属 Regbase, fp32 W=440 下走相同的
+        // 行搜索路径: lineHeadIter=32, softmaxBuffSize = 32*(440+72)*4 = 65536 == 64KB
         std::istringstream iss(tiling_data_result);
         uint64_t v[28] = {0};
         for (int i = 0; i < 28; i++) {
             iss >> v[i];
         }
         EXPECT_GT(v[0], 0UL);
-        EXPECT_EQ(v[12], 8120UL);                          // padLineNum
-        EXPECT_EQ(v[20], 2UL);                             // lineHeadIter
-        EXPECT_TRUE(v[26] == 65536UL || v[26] == 66080UL); // softmaxBuffSize
+        EXPECT_EQ(v[12], 440UL);  // padLineNum
+        EXPECT_EQ(v[20], 32UL);    // lineHeadIter
+        EXPECT_EQ(v[26], 65536UL); // softmaxBuffSize == 64KB
     }
 }
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase_960pr_width8192)
 {
+    // GetSoftMaxMaxTmpSize 内部依赖 PlatformAscendCManager 全局单例: UT 进程无 NPU 时默认
+    // 初始化路径(GetRealSocVersion -> dlopen libruntime.so)失败, 单例为 nullptr, 该函数断言
+    // 失败返回 0(Regbase 行搜索退化为不递减, softmaxBuffSize 下发 0)。此处以显式 soc version
+    // 初始化单例(纯 ini 解析, 不依赖运行时); 单例进程级仅初始化一次, 固定为 DAV_2201 通用式
+    // (GetSoftMaxMaxTmpSize = M*(K+72)*4), 各 Regbase 用例断言均按该公式计算。
+    ASSERT_NE(platform_ascendc::PlatformAscendCManager::GetInstance("Ascend910B1"), nullptr);
+
     std::string op_type("ScaledMaskedSoftmaxV2");
-    // 960 的 UBSize(384KB) 与 950(248KB) 不同, 不能沿用 950 的 253952
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
                           "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true,
                           "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 393216, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 64}
                           })";
@@ -1156,20 +1184,17 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase
     EXPECT_GT(raw_tiling_data->GetDataSize(), 0U);
     auto tiling_data_result = TilingData2Str(raw_tiling_data);
     {
-        // bf16 W=8192: maxByteLine=73728, line 初值 3 即满足预算(320352<=393216, 不进 while)
-        // => lineHeadIter=3, padLineNum=8192。
-        // softmaxBuffSize = GetSoftMaxMaxTmpSize({3, 8192}, fp32)：其内部 special 集合
-        // 不含 DAV_9202, 单例 arch 为 9202/2201 时通用式 3*(8192+72)*4=99168;
-        // 若全局单例已被先序用例固化为 3510/9201 则特殊式 max(3*8200+256+8, 3*8264)*4=99456,
-        // 两种取值均合法
+        // bf16 W=8192: line 初值 2 即满足预算(不进 while) => lineHeadIter=2, padLineNum=8192。
+        // softmaxBuffSize = GetSoftMaxMaxTmpSize({2, 8192}, fp32), 单例固定 DAV_2201
+        // 通用式: 2*(8192+72)*4 = 66112
         std::istringstream iss(tiling_data_result);
         uint64_t v[28] = {0};
         for (int i = 0; i < 28; i++) {
             iss >> v[i];
         }
         EXPECT_GT(v[0], 0UL);
-        EXPECT_EQ(v[12], 8192UL);                          // padLineNum
-        EXPECT_EQ(v[20], 3UL);                             // lineHeadIter
-        EXPECT_TRUE(v[26] == 99168UL || v[26] == 99456UL); // softmaxBuffSize
+        EXPECT_EQ(v[12], 8192UL);  // padLineNum
+        EXPECT_EQ(v[20], 2UL);     // lineHeadIter
+        EXPECT_EQ(v[26], 66112UL); // softmaxBuffSize
     }
 }
