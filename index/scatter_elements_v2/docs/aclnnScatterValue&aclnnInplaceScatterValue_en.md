@@ -38,7 +38,7 @@
 
   The following requirements must be met during computation:
   - self and index must have the same number of dimensions.
-  - For each dimension d, if d != dim, index.size(d) <= self.size(d) is required.
+  - For each dimension d, if d != dim, index.size(d) <= selfRef.size(d) is required.
   - The value of dim must be in the range [-number of dimensions of self, number of dimensions of self - 1].
   - The number of dimensions of self must be less than or equal to 8.
   - The values of index in the dimension dim must be in the range [0, self.size(dim)-1].
@@ -438,7 +438,7 @@
       <td>The dimension counts of selfRef and index are inconsistent.</td>
     </tr>
     <tr>
-      <td rowspan="2">The shapes of self and index do not meet the following restrictions:<br>For each dimension d, if d != dim, index.size(d) <= selfRef.size(d) must be satisfied.<br></td>
+      <td rowspan="2">The shapes of selfRef and index do not meet the following restrictions:<br>For each dimension d, if d != dim, index.size(d) <= selfRef.size(d) must be satisfied.<br></td>
     </tr>
     <tr>
     </tr>
