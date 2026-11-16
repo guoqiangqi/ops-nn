@@ -193,7 +193,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The attributes bucket_size and embedding_dim must be greater than 0.
+- bucket_size must be identical to the bucket_size used by InitEmbeddingHashTable at table creation; otherwise out-of-bounds access or misaligned updates occur.
 
 ## Invocation Description
 
