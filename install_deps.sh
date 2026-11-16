@@ -244,17 +244,42 @@ install_python() {
     fi
 }
 
+selected_gcc_version() {
+    local compiler_spec="${CC:-gcc}" argument banner
+    local -a compiler_command=()
+    if command -v "$compiler_spec" &> /dev/null; then
+        compiler_command=("$compiler_spec")
+    else
+        command -v python3 &> /dev/null || return 1
+        while IFS= read -r -d '' argument; do
+            compiler_command+=("$argument")
+        done < <(python3 -c '
+import shlex
+import sys
+try:
+    arguments = shlex.split(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+for argument in arguments:
+    sys.stdout.buffer.write(argument.encode() + b"\0")
+' "$compiler_spec")
+    fi
+    [[ ${#compiler_command[@]} -gt 0 ]] || return 1
+    command -v "${compiler_command[0]}" &> /dev/null || return 1
+    banner=$(LC_ALL=C "${compiler_command[@]}" --version) || return 1
+    [[ "$banner" == *"Free Software Foundation"* ]] || return 1
+    "${compiler_command[@]}" -dumpfullversion -dumpversion
+}
+
 install_gcc() {
     # GCC version >= 7.3.0
     echo -e "\n==== Checking GCC ===="
     local req_ver="7.3.0"
     local curr_ver=""
     activate_macos_toolchain
-    local gcc_check="${CC:-gcc}"
-
-    if command -v "$gcc_check" &> /dev/null; then
-        curr_ver=$("$gcc_check" --version | awk '/^gcc/ {print $NF}')
-    elif command -v g++ &> /dev/null; then
+    if curr_ver=$(selected_gcc_version); then
+        :
+    elif [[ -z "${CC:-}" ]] && command -v g++ &> /dev/null; then
         curr_ver=$(g++ --version | awk '/^g\+\+/ {print $NF}')
     else
         curr_ver="0.0.0"
@@ -263,6 +288,10 @@ install_gcc() {
     if version_ge "$curr_ver" "$req_ver"; then
         echo "GCC version meets requirements ($curr_ver)"
         return
+    fi
+    if [[ -n "${CC:-}" ]]; then
+        echo "CC does not select a GCC version >= ${req_ver}: $CC"
+        exit 1
     fi
 
     echo "Installing GCC..."
@@ -291,15 +320,13 @@ install_gcc() {
             gcc_prefix=$(brew --prefix gcc@11)
             export CC="$gcc_prefix/bin/gcc-11"
             export CXX="$gcc_prefix/bin/g++-11"
-            gcc_check="$CC"
             ;;
         euler)
             run_command sudo $PKG_MANAGER install -y gcc gcc-c++
             ;;
     esac
 
-    if command -v "$gcc_check" &> /dev/null; then
-        curr_ver=$("$gcc_check" --version | awk '/^gcc/ {print $NF}')
+    if curr_ver=$(selected_gcc_version); then
         if version_ge "$curr_ver" "$req_ver"; then
             echo "GCC installed successfully ($curr_ver)"
         else
@@ -493,8 +520,14 @@ check_dependencies_silent() {
         local name="$1"
         local cmd="$2"
         local req_ver="$3"
+        local compiler_version=""
 
-        if ! command -v "$cmd" &> /dev/null; then
+        if [[ "$name" == "GCC" ]]; then
+            if ! compiler_version=$(selected_gcc_version); then
+                missing_deps+=("$name")
+                return
+            fi
+        elif ! command -v "$cmd" &> /dev/null; then
             missing_deps+=("$name")
             return
         fi
@@ -506,7 +539,7 @@ check_dependencies_silent() {
                     curr_ver=$("$cmd" --version 2>&1 | awk '{print $2}')
                     ;;
                 GCC)
-                    curr_ver=$("$cmd" --version | awk '/^gcc/ {print $NF}')
+                    curr_ver="$compiler_version"
                     ;;
                 CMake)
                     curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
