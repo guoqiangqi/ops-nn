@@ -10,18 +10,25 @@
 
 /*!
  * \file conv_bp_small_shape_compute.h
- * \brief MmadCompute模块：L1→L0搬运 + Mmad（L0C全量累加，无GM部分和）。
- * 参数式（NCDHW/fp16-bf16定-config翻译自通用路径）：
- *   A1→L0A（LoadData2D转置）：kStep=dstStride=Ceil(mLen,16)（M的m0组数，mLen==1时按16补齐）；
- *             mStep=srcStride=Ceil(kLen,16)（K的k0组数，即L1A行距Kpad/16）
- *   B1→L0B（LoadData3D单命令）：l1H=patch行数、l1W=wi、channelSize=Ceil(nLen,hk*wk*16)*16、
- *             kExtension=nLen（N=ci*hwK窗宽）、mStartPt=块起点行内wo偏移、mExtension=kLen；
+ * \brief MmadCompute模块：L1→L0搬运 + Mmad（L0C全量累加，无GM部分和），驻留批内子块迭代。
+ * 参数式（NCDHW/fp16-bf16定-config翻译自通用路径的kbIdx子块公式）：
+ *   A1→L0A（LoadData2D转置，对照通用LoadL12L0a fp16非splitW分支）：
+ *             kStep=dstStride=Ceil(mLen,16)（M的m0组数，dst侧M组步进）；
+ *             srcStride=Ceil(bKLen,16)（源内K行距=批Kpad/16）；
+ *             mStep=Ceil(kLen,16)（本次读取的K组数=子块长）；
+ *             源偏移=j*baseK*16（子块j行偏移，对照通用srcL12L0aOffset_=(kOffset*k0)*m0）
+ *   B1→L0B（LoadData3D单命令，对照通用ExecuteMTE1L0b的kbIdx公式）：
+ *             l1H=批窗口行数（与LoadIn实装行数严格一致）、l1W=wi、
+ *             channelSize=Ceil(nLen,hk*wk*16)*16、kExtension=nLen按16填充（3510约束，垃圾列
+ *             不被Mmad n=nLen消费）、kStartPt=0、mStartPt=j*baseK（批首bStart%wo==0由
+ *             wo|baseK准入保证，批内子块游走起点无漂移）、mExtension=kLen按16填充
+ *             （尾部窗读越l1H进相邻通道组垃圾，只读不写且Mmad k=kLen不消费）；
  *             repeat={0,1,0,Ceil(nLen,16)}
  *   Mmad：m=(mLen==1?16:mLen)（m==1硬件限制需补16，L0C多余列由fixpipe真实mSize截断）、
- *             n=nLen、k=kLen、cmatrixInitVal仅首个分块为true；小块(m*n<2560)补PIPE_M同步
- * 事件（与串联类配合，语义与通用ComputeLoop一致；l1Set/l0pp为当前L1缓冲集/L0半区索引）：
- *   Wait<MTE2_MTE1>(l1Set)→L1→L0装载→Set<MTE1_MTE2>(l1Set，集释放供后续MTE2)→
- *   Set/Wait<MTE1_M>(l0pp)→Mmad→Set<M_MTE1>(l0pp，半区释放)
+ *             n=nLen、k=kLen、cmatrixInitVal仅全核首子块为true；小块(m*n<2560)补PIPE_M同步
+ * 事件（批首Wait<MTE2_MTE1>由串联类执行一次；l0pp为当前L0半区索引，子块级乒乓）：
+ *   装载(j)→[末子块]Set<MTE1_MTE2>(集释放，MTE1队列位于批内全部load之后)→
+ *   Set/Wait<MTE1_M>(l0pp)→Mmad(j)→Set<M_MTE1>(l0pp，半区释放)
  */
 
 #ifndef CONV_BP_SMALL_SHAPE_COMPUTE_H
@@ -31,47 +38,48 @@
 
 namespace BpSmallShape {
 
-// l1Set/l0pp：当前L1缓冲集与L0A/L0B半区索引（0/1，由串联类按tiling pbuffer乒乓）；
-// isFirstMmad：全核首个分块（L0C初始化替代清零）
+// bStart/bKLen：驻留批K起点与批长；j：批内子块序号；nChunk：批内子块数；
+// l0pp：当前L0A/L0B半区索引（0/1，子块级乒乓）；l1Set：当前L1集索引（批末释放）；
+// isFirstMmad：全核首子块
 template <typename SrcT>
-__aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t k, uint32_t l0pp, uint32_t l1Set,
-                                   bool& isFirstMmad)
+__aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bStart, uint32_t bKLen, uint32_t j,
+                                   uint32_t nChunk, uint32_t l0pp, uint32_t l1Set, bool& isFirstMmad)
 {
-    const uint32_t kLen = ChunkKLen(ctx.cfg, k);
-    const uint32_t kPad = CeilDivU64(kLen, SS_C0) * SS_C0;
+    const uint32_t kStart = bStart + j * ctx.cfg.baseK;
+    const uint32_t kLen = (kStart + ctx.cfg.baseK <= ctx.howo) ? ctx.cfg.baseK : (ctx.howo - kStart);
+    // 3510 load3d硬约束：mExtension/kExtension按16填充（垃圾不被Mmad k/n消费）
+    const uint32_t mExt = CeilDivU64(kLen, SS_C0) * SS_C0;
+    const uint32_t kExt = CeilDivU64(ctx.nLen, SS_C0) * SS_C0;
     // mLen==1需按m0补齐（mmad m==1硬件限制）；kStep=Ceil(mLen,16)对补齐前后一致
     const uint32_t mmadM = (ctx.mLen == 1) ? SS_C0 : ctx.mLen;
 
-    // L1数据就绪
-    WaitFlag<HardEvent::MTE2_MTE1>(l1Set);
-
-    // A1→L0A：[cout16组][Kpad行][16] --转置--> L0A NZ [k16组][m][16]
+    // A1→L0A：[cout16组][Kpad批行][16] --按子块偏移转置--> L0A NZ [k16组][m][16]
     LoadData2DParamsV2 load2d = {};
     load2d.mStartPosition = 0;
     load2d.kStartPosition = 0;
-    load2d.kStep = CeilDivU64(ctx.mLen, SS_C0);
-    load2d.dstStride = load2d.kStep;
-    load2d.srcStride = kPad / SS_C0;
-    load2d.mStep = kPad / SS_C0;
+    load2d.kStep = CeilDivU64(ctx.mLen, SS_C0);  // M组数
+    load2d.dstStride = load2d.kStep;             // dst侧M组步进
+    load2d.srcStride = CeilDivU64(bKLen, SS_C0); // 源内K行距=批Kpad/16
+    load2d.mStep = CeilDivU64(kLen, SS_C0);      // 本次读取K组数=子块长
     load2d.ifTranspose = 1;
-    LoadData(ctx.l0a, ctx.l1a, load2d);
+    const uint32_t aSrcOff = j * ctx.cfg.baseK * SS_C0; // 子块源偏移（通用(kOffset*k0)*m0）
+    LoadData(ctx.l0a, ctx.l1a[aSrcOff], load2d);
 
     // B1→L0B：load3d按(hk,wk)窗提取，N轴=ci*hwK展开为[cin16][hkwk][c0]
-    const uint32_t kStart = k * ctx.cfg.baseK;
-    const uint32_t hoRows = (kLen - 1) / ctx.cfg.wo + 1;
+    const uint32_t hoRows = (bKLen - 1) / ctx.cfg.wo + 1;
     const uint32_t hkwk16 = ctx.hwK * SS_C0;
     LoadData3DParamsV2<SrcT> load3d = {};
-    load3d.l1H = static_cast<uint16_t>(hoRows + ctx.cfg.hk - 1);
+    load3d.l1H = static_cast<uint16_t>(hoRows + ctx.cfg.hk - 1); // 批窗口行数（与LoadIn实装一致）
     load3d.l1W = static_cast<uint16_t>(ctx.cfg.wi);
     load3d.padList[0] = 0;
     load3d.padList[1] = 0;
     load3d.padList[2] = 0;
     load3d.padList[3] = SS_PAD_BOTTOM_COMPAT;
     load3d.channelSize = CeilDivU64(ctx.nLen, hkwk16) * SS_C0;
-    load3d.kExtension = ctx.nLen;
+    load3d.kExtension = kExt; // 16填充（3510约束）
     load3d.kStartPt = 0;
-    load3d.mStartPt = static_cast<uint16_t>(kStart % ctx.cfg.wo);
-    load3d.mExtension = kLen;
+    load3d.mStartPt = static_cast<uint16_t>(j * ctx.cfg.baseK); // 批内子块游走起点（批首%wo==0）
+    load3d.mExtension = mExt;                                   // 16填充（3510约束）
     load3d.strideW = 1;
     load3d.strideH = 1;
     load3d.filterW = static_cast<uint8_t>(ctx.cfg.wk);
@@ -86,8 +94,10 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t k, u
     SetLoadDataRepeatWithStride(repeatParam);
     LoadDataWithStride(ctx.l0b, ctx.l1b, load3d);
 
-    // L1集释放（MTE1读毕即可被后续MTE2覆写；双缓冲时供2轮后的MTE2使用）
-    SetFlag<HardEvent::MTE1_MTE2>(l1Set);
+    // 批末释放L1集（MTE1队列语义：位于批内全部load之后，整批读毕可供后续MTE2覆写）
+    if (j + 1 == nChunk) {
+        SetFlag<HardEvent::MTE1_MTE2>(l1Set);
+    }
 
     SetFlag<HardEvent::MTE1_M>(l0pp);
     WaitFlag<HardEvent::MTE1_M>(l0pp);

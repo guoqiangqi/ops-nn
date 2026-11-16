@@ -11,15 +11,19 @@
 /*!
  * \file conv_bp_small_shape.h
  * \brief 小shape模板串联类：每核单基本块（blockDim=totalCnt），
- *        外层batch*dout轮（A/B源步进）× 内层K分块（baseK）循环，
- *        每分块 LoadIn(GM→L1) → MmadCompute(L1→L0+Mmad，L0C全量累加) → 块尾 StoreOut(L0C→GM)一次。
+ *        外层batch*dout轮（A/B源步进）× 驻留批轮（一次装载min(stepKa,stepKb)个baseK分块）
+ *        × 批内子块（L1→L0+Mmad逐子块），块尾StoreOut(L0C→GM)一次。
+ *        多块驻留批装载（对照通用kal1_/kbl1_装载）：MTE2命令数÷驻留深度、B侧批窗口摊薄
+ *        块间(hk-1)窗尾重复搬运；A1/B1批布局与通用路径同构，批内子块偏移照抄通用kbIdx公式。
  * 缓冲与事件（按tiling pbuffer开关，自管理无dw_依赖）：
- *   L1缓冲集：深度l1Db=min(al1Pbuffer,bl1Pbuffer)（A/B同轮装载同轮消费，取min；
- *     集布局=B区[bMax)+A区[aMax)连续，双集足迹2*(bMax+aMax)不超过tiling按
- *     dbL1A*AL1+dbL1B*BL1的L1预算）。事件对MTE2_MTE1/MTE1_MTE2按集索引0/1：
- *     双缓冲时MTE2(k+1)仅等MTE1(k-1)读毕，形成MTE2/MTE1/M三级流水
+ *   L1缓冲集：深度l1Db=min(al1Pbuffer,bl1Pbuffer)（A/B同批装载同批消费，取min；
+ *     集布局=B区[bMax)+A区[aMax)连续，按驻留批上界取足迹；tiling的L1校验按
+ *     dbL1A*AL1+dbL1B*BL1预算，sK<=min(stepKa,stepKb)下批足迹≤预算，min深度下集足迹
+ *     恒不超界）。事件对MTE2_MTE1/MTE1_MTE2按集索引0/1：批粒度乒乓，双缓冲时
+ *     MTE2(批+1)仅等2批前MTE1读毕，形成MTE2/MTE1/M三级流水
  *   L0A/L0B：深度l0Db=min(al0Pbuffer,bl0Pbuffer)半区乒乓，事件对M_MTE1/MTE1_M按半区索引0/1，
- *     MTE1(k+1)与M(k)重叠；分块占用=Ceil(段长,16)*16*Ceil(kLen,16)≤半区（GetBaseK的DB_ON约束）
+ *     子块级乒乓：MTE1(子块j+1)与M(子块j)重叠；半区占用=单子块(≤baseK)，
+ *     由GetBaseK的L0半区约束保证不越界
  *   L0C：单子块全量累加+块尾单次搬出，无乒乓对象；视图按cl0Pbuffer分半
  *     （块足迹≤L0C/cl0Pbuffer由tiling dbL0C约束保证）。M_FIX=id0单次同步（末个Mmad→fixpipe）
  *   End：对称消费Init预置与末轮残留Set（各在用集/半区+未用者Init预置），防flag污染同核后续kernel
@@ -65,7 +69,8 @@ public:
             return;
         }
         bool isFirstMmad = true;
-        uint32_t chunkSeq = 0; // 跨batch*dout轮持续递增，保证集/半区严格交替
+        uint32_t l1Seq = 0; // L1集游标：批粒度递增，保证集严格交替
+        uint32_t l0Seq = 0; // L0半区游标：子块粒度递增，保证半区严格交替
         const uint32_t batchDout = ctx_.cfg.batch * ctx_.cfg.dout;
         for (uint32_t bd = 0; bd < batchDout; bd++) {
             const uint32_t bIdx = bd / ctx_.cfg.dout;
@@ -76,18 +81,26 @@ public:
                                      oIdx * ctx_.howo;
             const uint64_t fmapRound = (static_cast<uint64_t>(bIdx) * ctx_.cfg.cin + nIdx_ * ciBase_) * ctx_.dhwI +
                                        (oIdx + dkIdx_) * ctx_.hwI;
-            for (uint32_t k = 0; k < ctx_.kIter; k++) {
-                const uint32_t l1Set = chunkSeq & l1DbMask_;
-                const uint32_t l0pp = chunkSeq & l0DbMask_;
-                chunkSeq++;
+            // 驻留批循环：每批一次GM→L1装载（min(stepKa,stepKb)个baseK分块），尾批收缩
+            for (uint32_t bStart = 0; bStart < ctx_.howo; bStart += ctx_.residencyK) {
+                const uint32_t bKLen = BatchKLen(ctx_.cfg, ctx_.residencyK, bStart);
+                const uint32_t nChunk = CeilDivU64(bKLen, ctx_.cfg.baseK);
+                const uint32_t l1Set = l1Seq & l1DbMask_;
+                l1Seq++;
                 BindL1Set(l1Set);
-                WaitFlag<HardEvent::MTE1_MTE2>(l1Set); // 集空闲（双缓冲时等2轮前MTE1读毕）
-                LoadIn<SrcT>(ctx_, dyRound, fmapRound, k);
+                WaitFlag<HardEvent::MTE1_MTE2>(l1Set); // 集空闲（双缓冲时等2批前MTE1读毕）
+                LoadIn<SrcT>(ctx_, dyRound, fmapRound, bStart, bKLen);
                 SetFlag<HardEvent::MTE2_MTE1>(l1Set);
+                WaitFlag<HardEvent::MTE2_MTE1>(l1Set); // 批数据就绪（整批一次）
 
-                BindL0Half(l0pp);
-                WaitFlag<HardEvent::M_MTE1>(l0pp); // 半区空闲
-                MmadCompute<SrcT>(ctx_, k, l0pp, l1Set, isFirstMmad);
+                // 批内子块循环：L1→L0装载+Mmad逐子块，L0半区子块级乒乓
+                for (uint32_t j = 0; j < nChunk; j++) {
+                    const uint32_t l0pp = l0Seq & l0DbMask_;
+                    l0Seq++;
+                    BindL0Half(l0pp);
+                    WaitFlag<HardEvent::M_MTE1>(l0pp); // 半区空闲（等2子块前Mmad完成）
+                    MmadCompute<SrcT>(ctx_, bStart, bKLen, j, nChunk, l0pp, l1Set, isFirstMmad);
+                }
             }
         }
 
@@ -122,6 +135,16 @@ private:
         ctx_.hwI = cfg.hi * cfg.wi;
         ctx_.kIter = CeilDivU64(ctx_.howo, cfg.baseK);
 
+        // 驻留批K长上界：min(stepKa,stepKb)块×baseK（A/B同批装载同批消费取min；
+        // sK<=min(stepKa,stepKb)保证批足迹≤AL1/BL1预算），clamp至[baseK, min(SS_BATCH_K_MAX,howo)]
+        // （uint16防御；kIter=1时收敛为howo单批，足迹不超过实批）
+        uint32_t sK = (cfg.stepKa < cfg.stepKb) ? cfg.stepKa : cfg.stepKb;
+        sK = (sK < 1) ? 1 : sK;
+        uint32_t residencyK = sK * cfg.baseK;
+        const uint32_t residencyCap = (ctx_.howo < SS_BATCH_K_MAX) ? ctx_.howo : SS_BATCH_K_MAX;
+        residencyK = (residencyK > residencyCap) ? residencyCap : residencyK;
+        ctx_.residencyK = residencyK;
+
         // 本核基本块索引与段长（尾核取尾值；baseN为hk*wk*16整倍保证nLen恒为hwK整倍）
         const uint64_t nTotal = static_cast<uint64_t>(cfg.cin) * ctx_.hwK;
         const uint32_t nCnt = CeilDivU64(nTotal, cfg.baseN);
@@ -143,11 +166,12 @@ private:
         ctx_.dyGm = dyGm_;
         ctx_.fmapGm = fmapGm_;
         ctx_.yGm = yGm_;
-        // L1缓冲集布局：集s=B区[s*setStride, +bMax)+A区[+bMax, +aMax)。按本核段长取分块占用上界
-        // （tiling的L1校验按dbL1A*AL1+dbL1B*BL1预算，min深度下集足迹恒不超界）
-        aMaxBytes_ = CeilDivU64(ctx_.mLen, SS_C0) * SS_C0 * CeilDivU64(cfg.baseK, SS_C0) * SS_C0 *
+        // L1缓冲集布局：集s=B区[s*setStride, +bMax)+A区[+bMax, +aMax)。按驻留批上界取足迹
+        // （批足迹=Ceil(mLen,16)*16×Ceil(residencyK,16)*16 / 批窗口行×wi×ci16，sK<=min(stepKa,stepKb)
+        // 下≤tiling的AL1/BL1预算，min深度下集足迹恒不超界；实际批bKLen≤residencyK，集布局恒定）
+        aMaxBytes_ = CeilDivU64(ctx_.mLen, SS_C0) * SS_C0 * CeilDivU64(residencyK, SS_C0) * SS_C0 *
                      static_cast<uint32_t>(sizeof(SrcT));
-        const uint32_t bRows = (cfg.baseK - 1) / cfg.wo + 1 + cfg.hk - 1;
+        const uint32_t bRows = (residencyK - 1) / cfg.wo + 1 + cfg.hk - 1;
         bMaxBytes_ = bRows * cfg.wi * CeilDivU64(ctx_.ciSlice, SS_C0) * SS_C0 * static_cast<uint32_t>(sizeof(SrcT));
         l1Db_ = ClampDb(cfg.al1Pbuffer, cfg.bl1Pbuffer);
         l0Db_ = ClampDb(cfg.al0Pbuffer, cfg.bl0Pbuffer);
@@ -161,7 +185,7 @@ private:
         ctx_.l0c = LocalTensor<float>(TPosition::CO1, 0, TOTAL_L0C_SIZE / cl0Db / sizeof(float));
     }
 
-    // A/B同轮装载同轮消费，缓冲深度取两者pbuffer的min并收敛到[1,2]
+    // A/B同批装载同批消费，缓冲深度取两者pbuffer的min并收敛到[1,2]
     static __aicore__ inline uint32_t ClampDb(uint32_t dbA, uint32_t dbB)
     {
         uint32_t db = (dbA < dbB) ? dbA : dbB;

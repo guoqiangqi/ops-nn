@@ -49,6 +49,9 @@ public:
         config_.baseK = dw.baseK;
         config_.baseN = dw.baseN;
         config_.coreNum = dw.coreNum;
+        // 驻留深度直传：L1集一次装载min(stepKa,stepKb)个baseK分块（多块驻留批装载）
+        config_.stepKa = dw.stepKa;
+        config_.stepKb = dw.stepKb;
         // 缓冲开关直传：L1集/L0半区乒乓与L0C视图分半按tiling pbuffer联动
         config_.al1Pbuffer = dw.al1Pbuffer;
         config_.bl1Pbuffer = dw.bl1Pbuffer;

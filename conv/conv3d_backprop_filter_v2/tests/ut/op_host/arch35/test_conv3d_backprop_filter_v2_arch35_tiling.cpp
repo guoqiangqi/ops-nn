@@ -179,6 +179,9 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+    // 实际值诊断输出（期望值过期时据此更新param）
+    printf("[ACTUAL] %s tiling_key=%lu block_dim=%u\n", param.case_name.c_str(), *tiling_key, *block_dim);
+    printf("[ACTUAL] tiling_data=%s\n", tiling_data_result.c_str());
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
     ASSERT_EQ(tiling_data_result, param.tiling_data);
@@ -764,7 +767,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      1,
-     1,
+     3,
      "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 16 16 16 16 1 1 0 256 256 0 1 1 16 1 "
      "1 0 32 16 16 1 1 0 16 0 1 0 "},
 
@@ -1600,4 +1603,74 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_36core_pads0)
                                                           ""};
     DiagOneCase(param);
 }
+// 诊断用例：多块驻留正例（fp16 3x3，wo=16|baseK=112，kIter=6>1，期望key=3且stepKa/stepKb>1批装载生效）
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_stepk_gt1_admitted)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"ttk_diag_stepk_gt1_admitted",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_950,
+                                                          {1, 128, 2, 42, 18},
+                                                          {1, 128, 2, 42, 18},
+                                                          {512, 128, 2, 3, 3},
+                                                          {512, 128, 2, 3, 3},
+                                                          {1, 512, 1, 40, 16},
+                                                          {1, 512, 1, 40, 16},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_FLOAT16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 0, 0, 0, 0},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          0,
+                                                          true,
+                                                          true,
+                                                          0,
+                                                          0,
+                                                          ""};
+    DiagOneCase(param);
+}
+
+// 诊断用例：wo∤baseK多块场景（wo=40, baseK=112, 112%40≠0且112<howo=1600），新准入回退streamk
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_stepk_basek_unaligned_fallback)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"ttk_diag_stepk_basek_unaligned_fallback",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_950,
+                                                          {1, 128, 2, 42, 42},
+                                                          {1, 128, 2, 42, 42},
+                                                          {512, 128, 2, 3, 3},
+                                                          {512, 128, 2, 3, 3},
+                                                          {1, 512, 1, 40, 40},
+                                                          {1, 512, 1, 40, 40},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_FLOAT16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 0, 0, 0, 0},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          0,
+                                                          true,
+                                                          true,
+                                                          0,
+                                                          0,
+                                                          ""};
+    DiagOneCase(param);
+}
+
 } // namespace

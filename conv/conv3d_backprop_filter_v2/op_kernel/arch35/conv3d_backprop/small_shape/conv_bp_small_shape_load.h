@@ -10,13 +10,14 @@
 
 /*!
  * \file conv_bp_small_shape_load.h
- * \brief LoadIn模块：GM→L1双条Dn2Nz（MTE2阶段）。
+ * \brief LoadIn模块：GM→L1双条Dn2Nz（MTE2阶段），多块驻留批装载。
  * 布局（NCDHW，dnNum恒1——dk折叠进基本块轴、pad=0/stride=1/dilation=1下窗口恒有效）：
- *   A1(dedy)：源 [howo行×cout段]，相邻howo步长1、相邻cout步长dhwO；
- *             NZ目的 [cout16组][Kpad行][16]，Kpad=Ceil(kLen,16)*16
- *   B1(fmap)：源本轮din平面内 [hiCopyLen*wi行×ciSlice]，相邻cin步长dhwI；
+ *   A1(dedy)：源 [驻留批bKLen行×cout段]，相邻howo步长1、相邻cout步长dhwO；
+ *             NZ目的 [cout16组][Kpad批行][16]，Kpad=Ceil(bKLen,16)*16（与通用kal1_批装载同构）
+ *   B1(fmap)：源本轮din平面内 [批窗口hiCopyLen*wi行×ciSlice]，相邻cin步长dhwI；
  *             NZ目的 [ci16组][hw行][16]，与load3d的fmatrix视图[c1g][h][w][c0]一致
- *   B1patch行 = 本块K位置覆盖的ho行数 + (hk-1)窗尾（pad=0下恒不越hi，无须截断）
+ *   B1patch行 = 批窗口覆盖ho行数 + (hk-1)窗尾（pad=0下恒不越hi，无须截断）；
+ *   批内子块j的load2d源偏移/load3d游走由MmadCompute按通用路径kbIdx公式处理
  */
 
 #ifndef CONV_BP_SMALL_SHAPE_LOAD_H
@@ -27,27 +28,26 @@
 namespace BpSmallShape {
 
 // dyRoundOff/fmapRoundOff：本轮(batch,dout)的A/B源基址（含本核m/n/dk块偏移，由串联类计算）
+// bStart/bKLen：驻留批K起点与批长（min(residencyK, howo-bStart)）
 template <typename SrcT>
-__aicore__ inline void LoadIn(const SmallShapeCtx<SrcT>& ctx, uint64_t dyRoundOff, uint64_t fmapRoundOff, uint32_t k)
+__aicore__ inline void LoadIn(const SmallShapeCtx<SrcT>& ctx, uint64_t dyRoundOff, uint64_t fmapRoundOff,
+                              uint32_t bStart, uint32_t bKLen)
 {
-    const uint32_t kLen = ChunkKLen(ctx.cfg, k);
-
-    // A(dedy)：本轮K分块[k*baseK, +kLen)的howo行 × 本核cout段
+    // A(dedy)：驻留批[bStart, +bKLen)的howo行 × 本核cout段（一次装载覆盖整批，MTE2命令数÷驻留深度）
     Dn2NzParams aParams = {};
     aParams.dnNum = 1;
-    aParams.nValue = kLen;     // howo行数（K方向，w内层连续）
+    aParams.nValue = bKLen;    // 批howo行数（K方向，w内层连续）
     aParams.dValue = ctx.mLen; // cout段长（NZ内16对齐补齐）
     aParams.srcDValue = ctx.dhwO;
-    aParams.dstNzC0Stride = CeilDivU64(kLen, SS_C0) * SS_C0; // Kpad行距
+    aParams.dstNzC0Stride = CeilDivU64(bKLen, SS_C0) * SS_C0; // 批Kpad行距
     aParams.dstNzNStride = 1;
     aParams.dstNzMatrixStride = 1;
-    DataCopy(ctx.l1a, ctx.dyGm[dyRoundOff + k * ctx.cfg.baseK], aParams);
+    DataCopy(ctx.l1a, ctx.dyGm[dyRoundOff + bStart], aParams);
 
-    // B(fmap)：K分块窗口覆盖的hi行patch（含hk-1窗尾行）
-    const uint32_t kStart = k * ctx.cfg.baseK;
-    const uint32_t srcHo = kStart / ctx.cfg.wo;
-    const uint32_t hoRows = (kLen - 1) / ctx.cfg.wo + 1; // 分块覆盖的ho行数
-    const uint32_t hiCopyLen = hoRows + ctx.cfg.hk - 1;  // pad=0下 srcHo+hiCopyLen <= hi 恒成立
+    // B(fmap)：驻留批窗口覆盖的hi行patch（一次含hk-1窗尾，摊薄块间窗尾重复搬运）
+    const uint32_t srcHo = bStart / ctx.cfg.wo;
+    const uint32_t hoRows = (bKLen - 1) / ctx.cfg.wo + 1; // 批覆盖的ho行数
+    const uint32_t hiCopyLen = hoRows + ctx.cfg.hk - 1;   // pad=0下 srcHo+hiCopyLen <= hi 恒成立
     Dn2NzParams bParams = {};
     bParams.dnNum = 1;
     bParams.nValue = static_cast<uint16_t>(hiCopyLen) * ctx.cfg.wi; // 单din平面内hw行（w内层连续）

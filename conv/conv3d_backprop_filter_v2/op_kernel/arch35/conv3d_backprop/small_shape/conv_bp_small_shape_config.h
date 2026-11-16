@@ -29,6 +29,8 @@ constexpr uint32_t SS_MMAD_BARRIER_THRESHOLD = 2560;
 constexpr uint8_t SS_PAD_BOTTOM_COMPAT = 255;
 // 缓冲深度上限（tiling pbuffer取值DB_OFF=1/DB_ON=2）
 constexpr uint32_t SS_MAX_DB = 2;
+// 驻留批K长上界（uint16防御：nValue/dstNzC0Stride为uint16，Ceil(x,16)*16须≤65535）
+constexpr uint32_t SS_BATCH_K_MAX = 65520;
 
 struct SmallShapeConfig {
     // NCDHW shape
@@ -49,6 +51,9 @@ struct SmallShapeConfig {
     uint32_t baseK;
     uint32_t baseN;
     uint32_t coreNum; // = totalCnt = blockDim，每核恰好一个基本块
+    // 驻留深度（直传dwTiling）：L1集一次装载min(stepKa,stepKb)个baseK分块（多块驻留批装载）
+    uint32_t stepKa;
+    uint32_t stepKb;
     // 缓冲开关（直传dwTiling，取值DB_OFF=1/DB_ON=2）：
     //   al1Pbuffer/bl1Pbuffer驱动L1缓冲集乒乓、al0Pbuffer/bl0Pbuffer驱动L0A/L0B半区乒乓、
     //   cl0Pbuffer驱动L0C视图分半（本模板单子块全量累加+块尾单次搬出，无乒乓对象）
@@ -70,6 +75,7 @@ struct SmallShapeCtx {
     uint32_t dhwI; // di*hi*wi（fmap相邻cin步长）
     uint32_t hwI;  // hi*wi（fmap相邻din步长）
     uint32_t kIter;
+    uint32_t residencyK; // 驻留批K长上界 = min(stepKa,stepKb)*baseK，clamp至[baseK, min(SS_BATCH_K_MAX,howo)]
     // 本核基本块
     uint32_t mLen;    // cout段长（尾核取尾值）
     uint32_t nLen;    // cin*hwK段长
@@ -95,6 +101,13 @@ __aicore__ inline uint32_t ChunkKLen(const SmallShapeConfig& cfg, uint32_t k)
     const uint32_t kStart = k * cfg.baseK;
     const uint32_t howo = cfg.ho * cfg.wo;
     return (kStart + cfg.baseK <= howo) ? cfg.baseK : (howo - kStart);
+}
+
+// 驻留批长度（bStart为批首K起点，residencyK为批长上界）
+__aicore__ inline uint32_t BatchKLen(const SmallShapeConfig& cfg, uint32_t residencyK, uint32_t bStart)
+{
+    const uint32_t howo = cfg.ho * cfg.wo;
+    return (bStart + residencyK <= howo) ? residencyK : (howo - bStart);
 }
 
 } // namespace BpSmallShape
