@@ -67,8 +67,8 @@ void ExpectSingleCacheConsumer(bool query_by_pid)
 
     RuntimeKb::OpRuntimeBank bank("", "", RuntimeKb::RuntimeBankType::ATC);
     const auto cached_tiling = std::make_shared<TestTiling>();
-    const auto fallback_tilings = std::array<tuningtiling::TuningTilingDefPtr, 2>{
-        std::make_shared<TestTiling>(), std::make_shared<TestTiling>()};
+    const auto fallback_tilings = std::array<tuningtiling::TuningTilingDefPtr, 2>{std::make_shared<TestTiling>(),
+                                                                                  std::make_shared<TestTiling>()};
     QueryResult results[2];
     ReusableBarrier barrier(3);
 
@@ -92,16 +92,13 @@ void ExpectSingleCacheConsumer(bool query_by_pid)
         barrier.Wait();
         barrier.Wait();
 
-        const bool first_consumed = results[0].status == RuntimeKb::SUCCESS &&
-                                    results[0].tiling == cached_tiling;
-        const bool second_consumed = results[1].status == RuntimeKb::SUCCESS &&
-                                     results[1].tiling == cached_tiling;
+        const bool first_consumed = results[0].status == RuntimeKb::SUCCESS && results[0].tiling == cached_tiling;
+        const bool second_consumed = results[1].status == RuntimeKb::SUCCESS && results[1].tiling == cached_tiling;
         const bool first_missed = results[0].status == RuntimeKb::KEY_NOT_EXIST &&
                                   results[0].tiling == fallback_tilings[0];
         const bool second_missed = results[1].status == RuntimeKb::KEY_NOT_EXIST &&
                                    results[1].tiling == fallback_tilings[1];
-        if (!((first_consumed && second_missed) || (second_consumed && first_missed)) &&
-            first_failure == kIterations) {
+        if (!((first_consumed && second_missed) || (second_consumed && first_missed)) && first_failure == kIterations) {
             first_failure = i;
         }
     }
@@ -113,12 +110,6 @@ void ExpectSingleCacheConsumer(bool query_by_pid)
 }
 } // namespace
 
-TEST(OpRuntimeBankQueryConcurrency, CacheEntryMatchedByKeyIsConsumedOnce)
-{
-    ExpectSingleCacheConsumer(false);
-}
+TEST(OpRuntimeBankQueryConcurrency, CacheEntryMatchedByKeyIsConsumedOnce) { ExpectSingleCacheConsumer(false); }
 
-TEST(OpRuntimeBankQueryConcurrency, CacheEntryMatchedByPidIsConsumedOnce)
-{
-    ExpectSingleCacheConsumer(true);
-}
+TEST(OpRuntimeBankQueryConcurrency, CacheEntryMatchedByPidIsConsumedOnce) { ExpectSingleCacheConsumer(true); }
