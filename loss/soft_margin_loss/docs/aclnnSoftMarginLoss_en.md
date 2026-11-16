@@ -96,7 +96,7 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">self (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Input tensor, the input `self` in the formula.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with target.<br>The data type must comply with the data type deduction rule with target.</td>
+      <td class="tg-0pky">The shape must have the same rank as target, with known dimensions equal element-wise.<br>The data type must comply with the data type deduction rule with target.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">target (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
       <td class="tg-0pky">Ground truth labels, the input `target` in the formula.</td>
-      <td class="tg-0pky">The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.<br>The data type must conform to the data type deduction rule with self.</td>
+      <td class="tg-0pky">The shape must have the same rank as self, with known dimensions equal element-wise.<br>The data type must conform to the data type deduction rule with self.</td>
       <td class="tg-0pky">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -126,10 +126,10 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0lax">out (aclTensor*)</td>
       <td class="tg-0lax">Output</td>
       <td class="tg-0lax">The loss function output out in the formula.</td>
-      <td class="tg-0lax">If reduction is set to 'none', the shape must be the same as the shape of self and target after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a>. Otherwise, out is a scalar.</td>
+      <td class="tg-0lax">If reduction is set to 'none', the shape must be the same as the shapes of self and target. Otherwise, out is a scalar.</td>
       <td class="tg-0lax">FLOAT, FLOAT16, BFLOAT16</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">0-8 when reduction is 'none' (matching the broadcast shape); 0-dimensional scalar when reduction is 'mean' or 'sum'</td>
+      <td class="tg-0lax">0-8 when reduction is 'none' (matching the shapes of self/target); 0-dimensional scalar when reduction is 'mean' or 'sum'</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -183,7 +183,7 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">The data type of self, target, or out is not supported.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">The shapes of self and target do not comply with the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> rules, or the shape after <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> is inconsistent with that of out.</td>
+      <td class="tg-0pky">The shapes of self and target have different ranks or unequal known dimensions, or when reduction is 'none' the shape of out is inconsistent with the shapes of self/target.</td>
     </tr>
     <tr>
       <td class="tg-0pky">reduction is not one of 0('none'), 1('mean'), or 2('sum').</td>

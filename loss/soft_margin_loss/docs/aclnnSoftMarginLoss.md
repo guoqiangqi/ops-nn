@@ -94,7 +94,7 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">输入张量，公式中的输入`self`。</td>
-      <td class="tg-0pky">shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型需满足与target数据类型推导规则。</td>
+      <td class="tg-0pky">shape需与target的rank相同，且已知维度逐维相等。<br>数据类型需满足与target数据类型推导规则。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">真实标签，公式中的输入`target`。</td>
-      <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型需满足与self数据类型推导规则。</td>
+      <td class="tg-0pky">shape需与self的rank相同，且已知维度逐维相等。<br>数据类型需满足与self数据类型推导规则。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">0-8</td>
@@ -124,10 +124,10 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0lax">out（aclTensor*）</td>
       <td class="tg-0lax">输出</td>
       <td class="tg-0lax">公式中输出的损失函数out。</td>
-      <td class="tg-0lax">若reduction取值为'none'，则shape需要为self和target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>后的shape，否则out为0维标量（shape=[]）。</td>
+      <td class="tg-0lax">若reduction取值为'none'，则shape需要与self和target的shape一致，否则out为0维标量（shape=[]）。</td>
       <td class="tg-0lax">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">reduction='none'时为0-8（与broadcast后的shape一致）；reduction='mean'或'sum'时为0维标量</td>
+      <td class="tg-0lax">reduction='none'时为0-8（与self/target的shape一致）；reduction='mean'或'sum'时为0维标量</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -185,7 +185,7 @@ aclnnStatus aclnnSoftMarginLoss(
       <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">self和target的shape不满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>规则，或者<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>后的shape与out不一致。</td>
+      <td class="tg-0pky">self和target的rank不同或已知维度不相等，或reduction='none'时out的shape与self/target不一致。</td>
     </tr>
     <tr>
       <td class="tg-0pky">reduction取值不在0('none')、1('mean')、2('sum')范围内。</td>
