@@ -172,8 +172,7 @@ static inline bool IsScaleNzFormat(const aclTensor* tensor)
         return false;
     }
     const auto primaryFormat = static_cast<op::Format>(ge::GetPrimaryFormat(tensor->GetStorageFormat()));
-    return primaryFormat == op::Format::FORMAT_FRACTAL_NZ ||
-           primaryFormat == op::Format::FORMAT_FRACTAL_NZ_C0_2;
+    return primaryFormat == op::Format::FORMAT_FRACTAL_NZ || primaryFormat == op::Format::FORMAT_FRACTAL_NZ_C0_2;
 }
 
 static inline bool IsA8W8Perblock(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
