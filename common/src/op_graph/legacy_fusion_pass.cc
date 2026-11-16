@@ -38,7 +38,7 @@
 //     桩取同一阈值；实现为固定 kCompatibleInherited 的，桩取 90000000
 //   - MatmulQuantToFixpipeFusionPass 实现额外依赖 OriginDataType 公共 API（同版本号的不同 CANN 包
 //     API 可用性可能不同），桩单独复刻弱符号探测
-// 白名单说明：47 个中 38 个在 OPP 白名单 3510(ascend950) 名单内、正常生效；其余 9 个（仅 5102
+// 白名单说明：50 个中 41 个在 OPP 白名单 3510(ascend950) 名单内、正常生效；其余 9 个（仅 5102
 // 名单的 Conv2DTransposeWeightTransFusionPass、FusedMatMulFusionPass，及名单暂未收录的
 // AConv2dMulFusion、Conv2DSqueezeBiasaddFusionPass、MatMulBiasAddOpenFusionPass、PadConv2dFusionPass、
 // PadDepthwiseConv2dFusionPass、QuantBatchMatmulV3TransposeLimitFusionPass、
@@ -108,9 +108,12 @@ static ::fe::FusionPassRegistrar* stub_reg_matmul_quant_to_fixpipe __attribute__
 #endif // GE_COMPILER_VERSION_NUM >= 90200000
 
 #if GE_COMPILER_VERSION_NUM >= 90300000
-// ===== 编译门槛 9.3 组（2 个）：实现编译守卫 90300000，固定 kCompatibleInherited（运行门槛 9.0）=====
+// ===== 编译门槛 9.3 组（5 个）：实现编译守卫 90300000，固定 kCompatibleInherited（运行门槛 9.0）=====
 STUB_REG_PASS("AABiasaddConvFusion", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv2DQuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, 0x04, 90000000);
 STUB_REG_PASS("Conv2DTQuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("Conv3DQuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("DWConv2DQuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, 0x04, 90000000);
 #endif // GE_COMPILER_VERSION_NUM >= 90300000
 
 #endif // defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= 90000000
