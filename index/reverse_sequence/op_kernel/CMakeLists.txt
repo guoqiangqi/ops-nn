@@ -17,9 +17,10 @@ add_kernel_sources(
 )
 
 # A6(arch92) 使用 arch92 目录下的入口，额外引入 Scatter DMA 模板（BSA/SBA/A1SBA 行级反转形态）
+# 960dt/960pr 同为 DV121 系(9201/9202), 共用 arch92 入口
 add_kernel_sources(
     KERNEL_SRC arch92/reverse_sequence_apt.cpp
-    COMPUTE_UNITS ascend960dt
+    COMPUTE_UNITS ascend960dt ascend960pr
     AUTO_SYNC false
     IMPL_MODE high_performance,optional
 )
