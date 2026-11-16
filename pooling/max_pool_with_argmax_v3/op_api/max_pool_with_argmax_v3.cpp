@@ -39,7 +39,6 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListByNpu
         case NpuArch::DAV_3510:
         case NpuArch::DAV_9202:
         case NpuArch::DAV_9201:
-        case NpuArch::DAV_9202:
             return DTYPE_SUPPORT_REGBASE_LIST;
         default:
             return DTYPE_SUPPORT_DEFAULT_LIST;
