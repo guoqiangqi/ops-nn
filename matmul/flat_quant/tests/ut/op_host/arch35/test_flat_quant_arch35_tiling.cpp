@@ -150,7 +150,7 @@ protected:
 
 TEST_P(FlatQuantArch35Tiling, flat_quant_arch35_tiling)
 {
-    const auto test_params = GetParam();
+    auto test_params = GetParam();
 
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
