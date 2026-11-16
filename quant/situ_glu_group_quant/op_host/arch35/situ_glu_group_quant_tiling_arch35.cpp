@@ -306,8 +306,13 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::ValidateInput()
     }
 
     // Optional weight (owner decision): per-token FP32 scalar scale, length N
-    // (= totalRows, global row index). Only instantiation is recorded here.
-    hasWeight_ = (context_->GetOptionalInputShape(INDEX_INPUT_WEIGHT) != nullptr) ? 1 : 0;
+    // (= totalRows, global row index). Only instantiation is recorded here;
+    // the numel contract (== totalRows, owner spec: "weight element count equals
+    // the flattened input row count") is enforced below — without it the kernel's
+    // per-row weightRawPtr_[row] read walks out of bounds for a short weight
+    // (edge-suite finding E1, UB onboard) and silently ignores a long one.
+    const auto* weightShape = context_->GetOptionalInputShape(INDEX_INPUT_WEIGHT);
+    hasWeight_ = (weightShape != nullptr) ? 1 : 0;
 
     // Collapse leading dims into totalRows (flattened total rows, may include padding tail)
     int64_t totalRows = 1;
@@ -315,6 +320,21 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::ValidateInput()
         totalRows *= xShape->GetStorageShape().GetDim(i);
     }
     inputInfo_.totalRows = totalRows;
+
+    if (hasWeight_) {
+        int64_t weightNumel = 1;
+        const int64_t weightDimNum = weightShape->GetStorageShape().GetDimNum();
+        for (int64_t i = 0; i < weightDimNum; i++) {
+            weightNumel *= weightShape->GetStorageShape().GetDim(i);
+        }
+        OP_CHECK_IF((weightNumel != inputInfo_.totalRows),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        context_->GetNodeName(), "weight", std::to_string(weightNumel),
+                        ("weight element count must equal the flattened input row count (totalRows=" +
+                         std::to_string(inputInfo_.totalRows) + "), but got " + std::to_string(weightNumel) +
+                         " (per-token scale indexed by global row).")),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
