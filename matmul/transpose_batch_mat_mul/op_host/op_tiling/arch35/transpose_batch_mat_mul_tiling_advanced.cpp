@@ -23,6 +23,7 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_cfg.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_helper.h"
 #include "matmul/common/op_host/log_format_util.h"
 
 namespace {
@@ -97,11 +98,17 @@ static inline void TBMMGetFormat(const gert::TilingContext& context, MatMulV3Arg
     args.outFormat = (formatOut != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatOut;
 }
 
-static inline void TBMMGetDtype(const gert::TilingContext& context, MatMulV3Args& args)
+static inline void TBMMGetDtype(gert::TilingContext& context, MatMulV3Args& args)
 {
     args.aType = context.GetInputDesc(0)->GetDataType();
     args.bType = context.GetInputDesc(1)->GetDataType();
     args.cType = context.GetOutputDesc(0)->GetDataType();
+    // 检测可选bias输入
+    const auto* biasDesc = context.GetOptionalInputDesc(BIAS_IDX);
+    if (biasDesc != nullptr) {
+        args.hasBias = true;
+        args.biasType = biasDesc->GetDataType();
+    }
     // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
     // 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
     if (context.GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) {
@@ -115,6 +122,10 @@ static inline void TBMMGetDtype(const gert::TilingContext& context, MatMulV3Args
 ge::graphStatus IsValidDtype(const MatMulV3Args& args)
 {
     std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
+    // 有bias时校验完整四元组(x1, x2, y, bias)
+    if (args.hasBias) {
+        dtype.push_back(args.biasType);
+    }
     const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
         // x1,              x2,             y,              bias
         {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
@@ -151,12 +162,6 @@ ge::graphStatus TBMMOpSpecificCheck(MatMulV3Args& args)
                                   (args.outFormat == ge::FORMAT_FRACTAL_NZ) ? "FRACTAL_NZ" : "ND")
                 .c_str(),
             Ops::NN::FormatString("The formats of %s must be %s", "x1, y", "ND").c_str());
-        return ge::GRAPH_FAILED;
-    }
-
-    if (args.hasBias) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args.opName, "bias", "", Ops::NN::FormatString("The value of %s must be %s", "bias", "null").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -215,32 +220,34 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext& context, MatMulV3Args& a
     const gert::ContinuousVector* yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     bool aPermCheck = ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)) ||
-                      ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) &&
-                       (aPerm[KA_IDX] == 2L)); // aPerm is [1,0,2] or [0,1,2]
+                      ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == 2L)) ||
+                      ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 2L) && (aPerm[KA_IDX] == 1L));
     if (!aPermCheck) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             args.opName, "permX1",
             Ops::NN::FormatString("[%ld, %ld, %ld]", aPerm[BATCH_IDX], aPerm[M_IDX], aPerm[KA_IDX]).c_str(),
-            Ops::NN::FormatString("The value of %s must be in %s", "permX1", "{[1,0,2], [0,1,2]}").c_str());
+            Ops::NN::FormatString("The value of %s must be in %s", "permX1", "{[1,0,2], [0,1,2], [0,2,1]}").c_str());
         return ge::GRAPH_FAILED;
     }
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
     bool bPermCheck = ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 1L) && (bPerm[N_IDX] == 2L)) || // bPerm 012 or
-                      ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L));   // bPerm 021
+                      ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L)) || // bPerm 021 or
+                      ((bPerm[BATCH_IDX] == 1L) && (bPerm[KB_IDX] == 0L) && (bPerm[N_IDX] == 2L));   // bPerm 102(kbn)
     if (!bPermCheck) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             args.opName, "permX2",
             Ops::NN::FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
-            Ops::NN::FormatString("The value of %s must be in %s", "permX2", "{[0,1,2], [0,2,1]}").c_str());
+            Ops::NN::FormatString("The value of %s must be in %s", "permX2", "{[0,1,2], [0,2,1], [1,0,2]}").c_str());
         return ge::GRAPH_FAILED;
     }
     const int64_t* yPerm = static_cast<const int64_t*>(yPermList->GetData());
-    bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
+    bool yPermCheck = ((yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L)) ||
+                      ((yPerm[BATCH_IDX] == 0L) && (yPerm[M_IDX] == 1L) && (yPerm[N_IDX] == 2L));
     if (!yPermCheck) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             args.opName, "permY",
             Ops::NN::FormatString("[%ld, %ld, %ld]", yPerm[BATCH_IDX], yPerm[M_IDX], yPerm[N_IDX]).c_str(),
-            Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str());
+            Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2] or [0,1,2]").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -263,6 +270,70 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext& context, MatMulV3Args& a
     }
     return ge::GRAPH_SUCCESS;
 }
+
+static ge::graphStatus TBMMCheckLayout(gert::TilingContext* context, const char* opName, bool isDav3510)
+{
+    const auto* attrs = context->GetAttrs();
+    const bool isNzWeight = ge::GetPrimaryFormat(context->GetInputDesc(1)->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ;
+    const auto* permX2 = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(1)->GetData());
+    const bool isKbnX2 = permX2[BATCH_IDX] == 1L && permX2[KB_IDX] == 0L && permX2[N_IDX] == 2L;
+    if (isKbnX2 && (!isDav3510 || isNzWeight)) {
+        OP_LOGE(opName, "permX2=[1,0,2] (kbn non-contiguous B) is only supported on DAV_3510 with ND format.");
+        return ge::GRAPH_FAILED;
+    }
+    const auto* permY = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetData());
+    const bool isBatchFirstY = permY[BATCH_IDX] == 0L && permY[M_IDX] == 1L && permY[N_IDX] == 2L;
+    // 新增 B 非连续只由 BMN 的 MatMul kernel 承接。
+    if (!isBatchFirstY &&
+        (isKbnX2 || (permX2[KB_IDX] == N_IDX && permX2[N_IDX] == KB_IDX && context->InputIsView(1UL) &&
+                     MatMulV3TilingHelper::IsTransposeNonContiguous(context, 1UL)))) {
+        OP_LOGE(opName, "Non-contiguous B requires permY=[0,1,2] bmn output.");
+        return ge::GRAPH_FAILED;
+    }
+    if (isBatchFirstY && (context->GetOptionalInputShape(SCALE_IDX) != nullptr ||
+                          (attrs->GetAttrNum() >= ATTR_NUM && *attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1) != 1))) {
+        OP_LOGE(opName, "permY=[0,1,2] is exclusive with scale or batchSplitFactor.");
+        return ge::GRAPH_FAILED;
+    }
+    const auto* permX1 = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(0)->GetData());
+    if (permX1[M_IDX] != KA_IDX || permX1[KA_IDX] != M_IDX) {
+        return ge::GRAPH_SUCCESS;
+    }
+    // A内轴转置使用BMN浮点模板，支持ND和原合法WeightNz输入。
+    if (!isDav3510 || !isBatchFirstY) {
+        OP_LOGE(opName, "Transposed A requires DAV_3510, bmn output, and no scale or batch split.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TBMMCheckBias(gert::TilingContext* context, const char* opName, bool isDav3510)
+{
+    const auto* biasShape = context->GetOptionalInputShape(BIAS_IDX);
+    if (biasShape == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (!isDav3510) {
+        OP_LOGE(opName, "bias is only supported on DAV_3510.");
+        return ge::GRAPH_FAILED;
+    }
+    const auto* biasDesc = context->GetOptionalInputDesc(BIAS_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, biasDesc);
+    const gert::Shape& shape = biasShape->GetOriginShape();
+    if (!(shape.GetDimNum() == 1 || (shape.GetDimNum() == 2 && shape.GetDim(0) == 1))) {
+        OP_LOGE(opName, "bias shape must be (N,) or (1,N).");
+        return ge::GRAPH_FAILED;
+    }
+    const auto* permX2 = static_cast<const int64_t*>(
+        context->GetAttrs()->GetAttrPointer<gert::ContinuousVector>(1)->GetData());
+    const int64_t n = context->GetInputShape(1)->GetOriginShape().GetDim(permX2[N_IDX]);
+    if (shape.GetDim(shape.GetDimNum() - 1) != n) {
+        OP_LOGE(opName, "bias last dimension must equal N.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 } // namespace
 
 namespace optiling {
@@ -331,9 +402,10 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
     if (TBMMCheckPermAndShapeDim(*context_, args_.opName) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args_.opName, "bias", "", Ops::NN::FormatString("The value of %s must be %s", "bias", "null").c_str());
+    const auto* compileInfo = static_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
+    const bool isDav3510 = compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510;
+    if (TBMMCheckLayout(context_, args_.opName, isDav3510) != ge::GRAPH_SUCCESS ||
+        TBMMCheckBias(context_, args_.opName, isDav3510) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     const gert::StorageShape* storageShape_scale = context_->GetOptionalInputShape(SCALE_IDX);
