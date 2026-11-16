@@ -102,8 +102,8 @@ public:
             .ExtendCfgInfo("opFile.value", "apply_adam_w_v2")
             .ExtendCfgInfo("opInterface.value", "apply_adam_w_v2");
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreRegbaseConfig);
-        this->AICore().AddConfig("ascend960dt", aicoreRegbaseConfig);
-        this->AICore().AddConfig("ascend960pr", aicoreRegbaseConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreRegbaseConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreRegbaseConfig);
     }
 };
 
