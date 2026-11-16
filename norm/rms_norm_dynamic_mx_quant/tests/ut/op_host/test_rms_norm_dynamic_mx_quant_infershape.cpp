@@ -225,6 +225,144 @@ TEST_F(RmsNormDynamicMxQuantInfershape, RmsNormDynamicMxQuant_infershape_m_0_n_0
     CheckInferShapeWithRstd({0, 0}, {0}, {0, 0}, {0, 0, 2}, {0, 1});
 }
 
+// ====== gamma/beta 已知形状校验分支（GE 折叠全空输出前的拦截）======
+
+// 通用校验失败检查器：非法 gamma/beta 形状应使推形失败（GRAPH_FAILED），不产出全空输出
+static void CheckInferShapeInvalid(std::initializer_list<int64_t> xShape, std::initializer_list<int64_t> gammaShape,
+                                   std::initializer_list<int64_t> betaShape)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormDynamicMxQuant"), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormDynamicMxQuant")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    std::vector<int64_t> xDims(xShape);
+    std::vector<int64_t> gDims(gammaShape);
+    std::vector<int64_t> bDims(betaShape);
+    gert::StorageShape x_storage;
+    for (auto d : xDims) {
+        x_storage.MutableShape().AppendDim(d);
+        x_storage.MutableStorageShape().AppendDim(d);
+    }
+    gert::StorageShape g_storage;
+    for (auto d : gDims) {
+        g_storage.MutableShape().AppendDim(d);
+        g_storage.MutableStorageShape().AppendDim(d);
+    }
+    gert::StorageShape b_storage;
+    for (auto d : bDims) {
+        b_storage.MutableShape().AppendDim(d);
+        b_storage.MutableStorageShape().AppendDim(d);
+    }
+    gert::StorageShape y_storage;
+    gert::StorageShape m_storage;
+    gert::StorageShape r_storage;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 3)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_storage, &g_storage, &b_storage})
+                      .OutputShapes({&y_storage, &m_storage, &r_storage})
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6)},
+                                  {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)},
+                                  {"output_rstd", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(infer_shape_func(context), ge::GRAPH_FAILED);
+}
+
+// gamma rank 不为 1（2维）→ 推形失败
+TEST_F(RmsNormDynamicMxQuantInfershape, RmsNormDynamicMxQuant_infershape_gamma_wrong_rank_failed)
+{
+    CheckInferShapeInvalid({3, 0}, {1, 0}, {0});
+}
+
+// gamma 长度不等于 x 尾轴（x=(3,0)、gamma=(4,) 的全空输出场景应被拦截）→ 推形失败
+TEST_F(RmsNormDynamicMxQuantInfershape, RmsNormDynamicMxQuant_infershape_gamma_len_mismatch_failed)
+{
+    CheckInferShapeInvalid({3, 0}, {4}, {0});
+}
+
+// 非空场景 gamma 长度不匹配同样拦截：x=(8,64)、gamma=(63)
+TEST_F(RmsNormDynamicMxQuantInfershape, RmsNormDynamicMxQuant_infershape_gamma_len_mismatch_nonempty_failed)
+{
+    CheckInferShapeInvalid({8, 64}, {63}, {64});
+}
+
+// beta rank 不为 1 → 推形失败
+TEST_F(RmsNormDynamicMxQuantInfershape, RmsNormDynamicMxQuant_infershape_beta_wrong_rank_failed)
+{
+    CheckInferShapeInvalid({3, 0}, {0}, {2, 0});
+}
+
+// beta 长度不等于 x 尾轴 → 推形失败
+TEST_F(RmsNormDynamicMxQuantInfershape, RmsNormDynamicMxQuant_infershape_beta_len_mismatch_failed)
+{
+    CheckInferShapeInvalid({8, 64}, {64}, {65});
+}
+
+// 合法 gamma/beta + x 尾轴为 0 + output_rstd=false：rstd 占位形状置空 (M,0)，推形成功
+TEST_F(RmsNormDynamicMxQuantInfershape, RmsNormDynamicMxQuant_infershape_last_dim_zero_no_rstd_rstd_emptied)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormDynamicMxQuant"), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormDynamicMxQuant")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    std::vector<int64_t> xDims = {3, 0};
+    std::vector<int64_t> gDims = {0};
+    gert::StorageShape x_storage;
+    for (auto d : xDims) {
+        x_storage.MutableShape().AppendDim(d);
+        x_storage.MutableStorageShape().AppendDim(d);
+    }
+    gert::StorageShape g_storage;
+    for (auto d : gDims) {
+        g_storage.MutableShape().AppendDim(d);
+        g_storage.MutableStorageShape().AppendDim(d);
+    }
+    gert::StorageShape y_storage;
+    gert::StorageShape m_storage;
+    gert::StorageShape r_storage;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 3)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_storage, &g_storage, &g_storage})
+                      .OutputShapes({&y_storage, &m_storage, &r_storage})
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6)},
+                                  {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)},
+                                  {"output_rstd", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
+    // y=(3,0)、mxscale=(3,0,2)、rstd 占位置空为 (3,0)——GE 全空判定前提
+    auto outY = context->GetOutputShape(0);
+    auto outM = context->GetOutputShape(1);
+    auto outR = context->GetOutputShape(2);
+    EXPECT_EQ(outY->GetDim(0), 3);
+    EXPECT_EQ(outY->GetDim(1), 0);
+    EXPECT_EQ(outM->GetDim(0), 3);
+    EXPECT_EQ(outM->GetDim(1), 0);
+    EXPECT_EQ(outM->GetDim(2), 2);
+    EXPECT_EQ(outR->GetDim(0), 3);
+    EXPECT_EQ(outR->GetDim(1), 0);
+}
+
 TEST_F(RmsNormDynamicMxQuantInfershape, RmsNormDynamicMxQuant_infershape_unknown_rank)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormDynamicMxQuant"), nullptr);
@@ -568,6 +706,9 @@ TEST_F(RmsNormDynamicMxQuantInfershape, RmsNormDynamicMxQuant_infershape_debug_l
     EXPECT_EQ(context->GetOutputShape(1)->GetDim(0), 8);
     EXPECT_EQ(context->GetOutputShape(1)->GetDim(1), 1);
     EXPECT_EQ(context->GetOutputShape(1)->GetDim(2), 2);
+    // 非空+output_rstd=false：rstd为无效输出，显式置空 (8,0)——形状契约直接锚点
+    EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), 8);
+    EXPECT_EQ(context->GetOutputShape(2)->GetDim(1), 0);
 
     setenv("ASCEND_GLOBAL_LOG_LEVEL", "3", true);
 }
