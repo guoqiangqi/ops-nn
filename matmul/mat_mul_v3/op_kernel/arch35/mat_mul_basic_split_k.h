@@ -58,11 +58,26 @@ __aicore__ inline void MatMulBasicSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    // Physical A strides belong to the caller; the Kernel does not interpret rowStride/srcNdStride.
+    auto strideA = [&]() __aicore__ {
+        if constexpr (NON_CONTIGIOUS_TYPE ==
+                      static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_SLICE)) {
+            return asc::te::make_stride(static_cast<int64_t>(tilingData.srcNdStride),
+                                        asc::te::make_stride(static_cast<uint64_t>(tilingData.k), 1L));
+        } else if constexpr (!BlockMmad::TRANS_A) {
+            uint64_t rowStride = tilingData.rowStride == 0 ? tilingData.k : tilingData.rowStride;
+            return asc::te::make_stride(static_cast<uint64_t>(tilingData.m) * rowStride,
+                                        asc::te::make_stride(asc::te::make_stride(asc::te::_0{}, rowStride),
+                                                             asc::te::make_stride(asc::te::_0{}, asc::te::_1{})));
+        } else {
+            return AscendC::Std::ignore_t{};
+        }
+    }();
     using Params = typename MatmulKernel::Params;
     Params params = {{tilingData.m, tilingData.n, tilingData.k, batch}, // shape
                      {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
                       tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB,
-                      tilingData.k, tilingData.rowStride, tilingData.splitSingleCoreKBase},
+                      tilingData.k, 0, tilingData.splitSingleCoreKBase},
                      {}, // epilogue args
                      {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN,
                       tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
@@ -70,6 +85,6 @@ __aicore__ inline void MatMulBasicSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
                       static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
                       tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
     MatmulKernel mm;
-    mm(params);
+    mm(params, strideA);
 }
 } // namespace MatmulV3Advanced
