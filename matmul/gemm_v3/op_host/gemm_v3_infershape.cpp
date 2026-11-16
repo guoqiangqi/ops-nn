@@ -19,89 +19,113 @@
 
 #include "error_util.h"
 #include "log/log.h"
+#include "matmul/common/op_host/log_format_util.h"
 using namespace gert;
 namespace {
-const size_t kMatMulX1Idx = 0;
-const size_t kMatMulX2Idx = 1;
-const size_t kMatmulV2MinShapeSize = 2;
-const size_t kAddmmMaxShapeSize = 3;
-const size_t kOutputIdx = 0;
+constexpr size_t INPUT_A_IDX = 0;
+constexpr size_t INPUT_B_IDX = 1;
+constexpr size_t INPUT_C_IDX = 2;
+constexpr size_t OUTPUT_IDX = 0;
+constexpr size_t MIN_RANK = 2;
+constexpr size_t MAX_RANK = 3;
 
 ge::graphStatus InferShapeForGemmV3(InferShapeContext* context)
 {
-    auto op_name = context->GetNodeName();
-    auto shape_a = context->GetInputShape(kMatMulX1Idx);
-    auto shape_b = context->GetInputShape(kMatMulX2Idx);
-    auto shape_c = context->GetOptionalInputShape(kMatmulV2MinShapeSize);
-    auto shape_out = context->GetOutputShape(kOutputIdx);
+    auto opName = context->GetNodeName();
+    auto shapeA = context->GetInputShape(INPUT_A_IDX);
+    auto shapeB = context->GetInputShape(INPUT_B_IDX);
+    auto shapeC = context->GetOptionalInputShape(INPUT_C_IDX);
+    auto shapeOut = context->GetOutputShape(OUTPUT_IDX);
     auto attrs = context->GetAttrs();
-    // 当前仅支持累加场景，shape_c不支持为空
-    OP_CHECK_IF(
-        shape_a == nullptr || shape_b == nullptr || shape_c == nullptr || shape_out == nullptr || attrs == nullptr,
-        CUBE_INNER_ERR_REPORT(op_name, "gemmv3 input or output or attrs is null"), return ge::GRAPH_FAILED);
+    // Only the accumulate scenario is supported; shape_c must not be empty.
+    OP_CHECK_IF(shapeA == nullptr || shapeB == nullptr || shapeC == nullptr || shapeOut == nullptr || attrs == nullptr,
+                CUBE_INNER_ERR_REPORT(opName, "input or output or attrs is null"), return ge::GRAPH_FAILED);
 
     const float* alpha = attrs->GetAttrPointer<float>(0);
     const float* beta = attrs->GetAttrPointer<float>(1);
-    OP_CHECK_IF(alpha == nullptr || beta == nullptr, CUBE_INNER_ERR_REPORT(op_name, "gemmv3 attribute is null"),
+    OP_CHECK_IF(alpha == nullptr || beta == nullptr, CUBE_INNER_ERR_REPORT(opName, "attribute is null"),
                 return ge::GRAPH_FAILED);
-    const bool* trans_a = attrs->GetAttrPointer<bool>(2);
-    const bool* trans_b = attrs->GetAttrPointer<bool>(3);
-    const bool* enable_hf32 = attrs->GetAttrPointer<bool>(4);
-    OP_CHECK_IF(trans_a == nullptr || trans_b == nullptr || enable_hf32 == nullptr,
-                CUBE_INNER_ERR_REPORT(op_name, "gemmv3 attribute is null"), return ge::GRAPH_FAILED);
+    const bool* transA = attrs->GetAttrPointer<bool>(2);
+    const bool* transB = attrs->GetAttrPointer<bool>(3);
+    const bool* enableHf32 = attrs->GetAttrPointer<bool>(4);
+    OP_CHECK_IF(transA == nullptr || transB == nullptr || enableHf32 == nullptr,
+                CUBE_INNER_ERR_REPORT(opName, "attribute is null"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(),
-            "gemmv3 a_shape: %s, b_shape: %s, c_shape:%s, transpose_a: %d, transpose_b: %d, enable_hf32: %d",
-            Shape2String(*shape_a).c_str(), Shape2String(*shape_b).c_str(), Shape2String(*shape_c).c_str(), *trans_a,
-            *trans_b, *enable_hf32);
-    const size_t rank_a = shape_a->GetDimNum();
-    const size_t rank_b = shape_b->GetDimNum();
-    const size_t rank_c = shape_c->GetDimNum();
-    OP_CHECK_IF(rank_a != kMatmulV2MinShapeSize && rank_a != kAddmmMaxShapeSize,
-                CUBE_INNER_ERR_REPORT(op_name, "unsupported x1 rank %zu, expected 2 or 3", rank_a),
+            "a_shape: %s, b_shape: %s, c_shape: %s, transpose_a: %d, transpose_b: %d, enable_hf32: %d",
+            Shape2String(*shapeA).c_str(), Shape2String(*shapeB).c_str(), Shape2String(*shapeC).c_str(), *transA,
+            *transB, *enableHf32);
+    const size_t rankA = shapeA->GetDimNum();
+    const size_t rankB = shapeB->GetDimNum();
+    const size_t rankC = shapeC->GetDimNum();
+    OP_CHECK_IF(rankA != MIN_RANK && rankA != MAX_RANK,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    opName, "a", std::to_string(rankA).c_str(),
+                    Ops::NN::FormatString("The shape dim of %s must be %s", "a", "2 or 3").c_str()),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(rank_b != rank_a, CUBE_INNER_ERR_REPORT(op_name, "x1 and x2 rank mismatch: %zu vs %zu", rank_a, rank_b),
+    OP_CHECK_IF(rankB != rankA,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    opName, "a, b", Ops::NN::FormatString("[%zu, %zu]", rankA, rankB).c_str(),
+                    Ops::NN::FormatString("The shape dims of %s must be equal", "a, b").c_str()),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(rank_c == 0 || rank_c > rank_a,
-                CUBE_INNER_ERR_REPORT(op_name, "invalid bias rank %zu for output rank %zu", rank_c, rank_a),
+    OP_CHECK_IF(rankC == 0 || rankC > rankA,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    opName, "c", std::to_string(rankC).c_str(),
+                    Ops::NN::FormatString("The shape dim of %s must be within (0, output rank]", "c").c_str()),
                 return ge::GRAPH_FAILED);
 
-    size_t idx_m = static_cast<size_t>(*trans_a);
-    size_t idx_k_a = idx_m == 0UL ? 1UL : 0UL;
-    size_t idx_k_b = static_cast<size_t>(*trans_b);
-    size_t idx_n = idx_k_b == 0UL ? 1UL : 0UL;
-    if (shape_a->GetDimNum() == kAddmmMaxShapeSize) { // baddbmm的场景
-        idx_m++;
-        idx_k_a++;
-        idx_k_b++;
-        idx_n++;
+    size_t idxM = static_cast<size_t>(*transA);
+    size_t idxKA = idxM == 0UL ? 1UL : 0UL;
+    size_t idxKB = static_cast<size_t>(*transB);
+    size_t idxN = idxKB == 0UL ? 1UL : 0UL;
+    if (shapeA->GetDimNum() == MAX_RANK) { // baddbmm
+        idxM++;
+        idxKA++;
+        idxKB++;
+        idxN++;
     }
-    // 校验a和b的K是否相同
-    OP_CHECK_IF(shape_a->GetDim(idx_k_a) != shape_b->GetDim(idx_k_b),
-                CUBE_INNER_ERR_REPORT(op_name, "The k-axis of a(%ld) and b(%ld) tensors must be the same",
-                                      shape_a->GetDim(idx_k_a), shape_b->GetDim(idx_k_b)),
-                return ge::GRAPH_FAILED);
-    uint32_t outputDimNum = rank_a;
-    shape_out->SetDimNum(outputDimNum);
-    if (outputDimNum == kMatmulV2MinShapeSize) { // gemmv3或addmm场景
-        shape_out->SetDim(0, shape_a->GetDim(idx_m));
-        shape_out->SetDim(1, shape_b->GetDim(idx_n));
-    } else if (outputDimNum == kAddmmMaxShapeSize) { // baddbmm场景
-        shape_out->SetDim(0, std::max(shape_a->GetDim(0), shape_b->GetDim(0)));
-        shape_out->SetDim(1, shape_a->GetDim(idx_m));
-        shape_out->SetDim(2, shape_b->GetDim(idx_n));
-    }
-    const size_t out_axis_offset = outputDimNum - rank_c;
-    for (size_t c_axis = 0; c_axis < rank_c; ++c_axis) {
-        const int64_t c_dim = shape_c->GetDim(c_axis);
-        const int64_t out_dim = shape_out->GetDim(out_axis_offset + c_axis);
+    // Check that the K axes of a and b are equal.
+    OP_CHECK_IF(
+        shapeA->GetDim(idxKA) != shapeB->GetDim(idxKB),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            opName, "a, b",
+            Ops::NN::FormatString("%s, %s", Shape2String(*shapeA).c_str(), Shape2String(*shapeB).c_str()).c_str(),
+            Ops::NN::FormatString("The K-axis of %s must be equal", "a, b").c_str()),
+        return ge::GRAPH_FAILED);
+    uint32_t outputDimNum = rankA;
+    shapeOut->SetDimNum(outputDimNum);
+    if (outputDimNum == MIN_RANK) { // gemmv3 or addmm
+        shapeOut->SetDim(0, shapeA->GetDim(idxM));
+        shapeOut->SetDim(1, shapeB->GetDim(idxN));
+    } else if (outputDimNum == MAX_RANK) { // baddbmm
+        const int64_t batchA = shapeA->GetDim(0);
+        const int64_t batchB = shapeB->GetDim(0);
+        // Broadcast check on the batch dim; both non-1 and unequal is invalid,
+        // otherwise the kernel would read out of bounds when numBatch == 1.
         OP_CHECK_IF(
-            c_dim != 1 && c_dim != out_dim,
-            CUBE_INNER_ERR_REPORT(op_name, "bias dim %ld at axis %zu cannot broadcast to output dim %ld at axis %zu",
-                                  c_dim, c_axis, out_dim, out_axis_offset + c_axis),
+            batchA != batchB && batchA != 1 && batchB != 1,
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                opName, "a, b",
+                Ops::NN::FormatString("%s, %s", Shape2String(*shapeA).c_str(), Shape2String(*shapeB).c_str()).c_str(),
+                Ops::NN::FormatString("The batch dims of %s cannot broadcast", "a, b").c_str()),
+            return ge::GRAPH_FAILED);
+        shapeOut->SetDim(0, std::max(batchA, batchB));
+        shapeOut->SetDim(1, shapeA->GetDim(idxM));
+        shapeOut->SetDim(2, shapeB->GetDim(idxN));
+    }
+    const size_t outAxisOffset = outputDimNum - rankC;
+    for (size_t cAxis = 0; cAxis < rankC; ++cAxis) {
+        const int64_t cDim = shapeC->GetDim(cAxis);
+        const int64_t outDim = shapeOut->GetDim(outAxisOffset + cAxis);
+        OP_CHECK_IF(
+            cDim != 1 && cDim != outDim,
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                opName, "c, output",
+                Ops::NN::FormatString("%s, %s", Shape2String(*shapeC).c_str(), Shape2String(*shapeOut).c_str()).c_str(),
+                Ops::NN::FormatString("The dim of %s must be broadcastable to the output dim", "c").c_str()),
             return ge::GRAPH_FAILED);
     }
 
-    OP_LOGI(op_name, "end infershape for gemmv3.");
+    OP_LOGI(opName, "End infershape for GemmV3.");
     return ge::GRAPH_SUCCESS;
 }
 } // namespace

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gemmv3_tiling.cpp
+ * \file gemm_v3_tiling.cpp
  * \brief
  */
 #include "../../../mat_mul_v3/op_host/op_tiling/matmul_v3_tiling.h"
@@ -25,7 +25,7 @@
 #include "../../../mat_mul_v3/op_host/op_tiling/matmul_v3_platform_common.h"
 #include "register/op_def_registry.h"
 #include "op_host/tiling_templates_registry.h"
-#include "arch35/gemmv3_tiling.h"
+#include "arch35/gemm_v3_tiling.h"
 #include "gemm_v3_base_tiling.h"
 
 using namespace optiling::matmul_v3;
@@ -34,13 +34,10 @@ using Ops::NN::Optiling::TilingRegistry;
 using optiling::gemm_v3::GemmV3BaseTiling;
 
 namespace {
-static const size_t DEST_MAX = 100;
-static const size_t MAX_LEN_SIMPLIFIED_KEY = 256;
-static const int32_t INPUT0_INDEX = 0;
-static const int32_t INPUT1_INDEX = 1;
-static const int32_t BIAS_INDEX = 2;
 static const int32_t GEMMV3_BASE_TILING_PRIORITY = 0;
 static const int32_t MATMUL_V3_BASE_TILING_PRIORITY = 1;
+static const uint64_t BT_SIZE_DEFAULT = 1024UL; // L0C2out 支持的默认 BT 大小
+static const uint64_t BT_SIZE_BF16 = 4096UL;    // 支持 L1->BT bf16 时的 BT 大小
 } // namespace
 
 namespace optiling {
@@ -79,16 +76,27 @@ static ge::graphStatus TilingPrepareForGemmV3(gert::TilingParseContext* context)
     compileInfoPtr->supportL0c2out = !val.empty();
     compileInfoPtr->supportL12BtBf16 = (dataMoveL12Bt.find("bf16") != std::string::npos);
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
+    OP_TILING_CHECK(compileInfoPtr->aicNum == 0,
+                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "aicNum is 0, invalid platform info"),
+                    return ge::GRAPH_FAILED);
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
     compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfoPtr->btSize = compileInfoPtr->supportL0c2out ? 1024UL : 0UL;                      // 1024 is btSize
-    compileInfoPtr->btSize = compileInfoPtr->supportL12BtBf16 ? 4096UL : compileInfoPtr->btSize; // 4096 is btSize
+    compileInfoPtr->btSize = compileInfoPtr->supportL0c2out ? BT_SIZE_DEFAULT : 0UL;
+    compileInfoPtr->btSize = compileInfoPtr->supportL12BtBf16 ? BT_SIZE_BF16 : compileInfoPtr->btSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr->l0ASize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0BSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
+    if (compileInfoPtr->ubSize == 0 || compileInfoPtr->l1Size == 0 || compileInfoPtr->l0ASize == 0 ||
+        compileInfoPtr->l0BSize == 0 || compileInfoPtr->l0CSize == 0 || compileInfoPtr->l2Size == 0) {
+        OP_LOGE(context->GetNodeName(),
+                "invalid platform memory size: ub[%lu] l1[%lu] l0a[%lu] l0b[%lu] l0c[%lu] l2[%lu]",
+                compileInfoPtr->ubSize, compileInfoPtr->l1Size, compileInfoPtr->l0ASize, compileInfoPtr->l0BSize,
+                compileInfoPtr->l0CSize, compileInfoPtr->l2Size);
+        return ge::GRAPH_FAILED;
+    }
     TilingPrepareForOpCache(context);
     OP_LOGI(context->GetNodeName(),
             "parse compile info success soc:%d, npu arch: %u, l1Size:%lu, l2Size:%lu, coreNum:%lu, supportL0c2out:%d, "

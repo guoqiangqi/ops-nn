@@ -8,14 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
- * \file gemmv3_tiling.cpp
+/*!
+ * \file gemm_v3_tiling.cpp
  * \brief GemmV3 tiling implementation.
  */
 
-#include "gemmv3_tiling.h"
+#include "gemm_v3_tiling.h"
 
-#include "gemmv3_tiling_strategy.h"
+#include <cmath>
+
+#include "gemm_v3_tiling_strategy.h"
 #include "error_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 
@@ -71,7 +73,7 @@ void GemmV3Tiling::ExtractAttrFlags()
     if (context_->GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) {
         args_.isHf32 = *context_->GetAttrs()->GetAttrPointer<bool>(HF32_ATTR_INDEX);
     }
-    OP_LOGD(args_.opName, "GemmV3 Hf32 flag is: %d", args_.isHf32);
+    OP_LOGD(args_.opName, "Hf32 flag is: %d", args_.isHf32);
 }
 
 ge::graphStatus GemmV3Tiling::ExtractTranspose()
@@ -172,7 +174,8 @@ ge::graphStatus GemmV3Tiling::ValidateOpSpecific()
     auto attrs = context_->GetAttrs();
     const float* alphaValue = attrs->GetAttrPointer<float>(ALPHA_ATTR_INDEX);
     const float* betaValue = attrs->GetAttrPointer<float>(BETA_ATTR_INDEX);
-    if (std::abs(*alphaValue - 1.0f) > EPSILON || std::abs(*betaValue - 1.0f) > EPSILON) {
+    if (!std::isfinite(*alphaValue) || !std::isfinite(*betaValue) || std::abs(*alphaValue - 1.0f) > EPSILON ||
+        std::abs(*betaValue - 1.0f) > EPSILON) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args_.opName, "alpha, beta", Ops::NN::FormatString("%f, %f", *alphaValue, *betaValue).c_str(),
             Ops::NN::FormatString("The values of %s must be %s", "alpha, beta", "1.0").c_str());

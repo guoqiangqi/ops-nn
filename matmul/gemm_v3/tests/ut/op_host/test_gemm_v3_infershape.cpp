@@ -315,4 +315,27 @@ TEST_F(GemmV3InferShape, GemmV3_Test_Arch35LargeShape_NoTrans)
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[4096, 1280]");
 }
+
+// 3D baddbmm 场景：A/B batch 均非 1 且不相等，应报参数错误
+TEST_F(GemmV3InferShape, GemmV3_Test_Baddbmm_BatchMismatchInvalid)
+{
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->infer_shape;
+    gert::StorageShape a_shape = {{2, 32, 64}, {2, 32, 64}};
+    gert::StorageShape b_shape = {{3, 64, 128}, {3, 64, 128}};
+    gert::StorageShape c_shape = {{3, 32, 128}, {3, 32, 128}};
+    gert::StorageShape output_shape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&a_shape, &b_shape, &c_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
+
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
 } // namespace ge

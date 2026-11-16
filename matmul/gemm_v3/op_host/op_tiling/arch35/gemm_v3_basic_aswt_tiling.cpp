@@ -8,12 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
- * \file gemmv3_basic_aswt_tiling.cpp
+/*!
+ * \file gemm_v3_basic_aswt_tiling.cpp
  * \brief GemmV3 A5/A6 Blaze(TENSOR_LEVEL) ASWT tiling implementation.
  */
 
-#include "gemmv3_basic_aswt_tiling.h"
+#include "gemm_v3_basic_aswt_tiling.h"
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"

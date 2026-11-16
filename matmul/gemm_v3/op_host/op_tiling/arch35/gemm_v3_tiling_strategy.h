@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
- * \file gemmv3_tiling_strategy.h
+/*!
+ * \file gemm_v3_tiling_strategy.h
  * \brief
  */
 #pragma once
@@ -29,7 +29,7 @@ constexpr int32_t BASIC_ASWT = 4; // 与 matmul_v3_advanced::strategy::BASIC_ASW
 constexpr int32_t BASE = 999;
 
 // BASIC_ASWT: A5/A6 Blaze(TENSOR_LEVEL) ASWT；BASE: 回退到原 HIGH_LEVEL ASWT
-const static std::map<NpuArch, std::vector<int32_t>> Gemmv3PrioritiesMap = {
+const static std::map<NpuArch, std::vector<int32_t>> gemmv3PrioritiesMap = {
     {Ops::Base::DAV_3510, {strategy::BASIC_ASWT, strategy::BASE}},
     {::Ops::Base::DAV_9201, {strategy::BASIC_ASWT, strategy::BASE}},
     {::Ops::Base::DAV_9202, {strategy::BASIC_ASWT, strategy::BASE}}};
@@ -37,8 +37,8 @@ const static std::map<NpuArch, std::vector<int32_t>> Gemmv3PrioritiesMap = {
 inline std::vector<int32_t> GetGemmV3Priorities(NpuArch npuArch)
 {
     std::vector<int32_t> priorities = {};
-    if (Gemmv3PrioritiesMap.find(npuArch) != Gemmv3PrioritiesMap.end()) {
-        priorities = Gemmv3PrioritiesMap.at(npuArch);
+    if (gemmv3PrioritiesMap.find(npuArch) != gemmv3PrioritiesMap.end()) {
+        priorities = gemmv3PrioritiesMap.at(npuArch);
     }
     return priorities;
 };

@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
- * \file gemmv3_basic_aswt_tiling.h
+/*!
+ * \file gemm_v3_basic_aswt_tiling.h
  * \brief GemmV3 A5/A6 Blaze(TENSOR_LEVEL) ASWT tiling.
  */
 #pragma once
