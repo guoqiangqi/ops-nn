@@ -47,6 +47,7 @@ constexpr int64_t FP8_E4M3FN = 36;
 constexpr int64_t FP8_E5M2 = 35;
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t SCALE_PAIR = 2;
+constexpr int64_t SWIGLU_PARTS = 2;
 constexpr int64_t TILE_M = 64;
 constexpr int64_t TILE_N = 128;
 constexpr int64_t DB = 2;
@@ -100,13 +101,13 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ParseAttrs()
     param_.bias = *bias;
     param_.quantMode = *quantMode;
     param_.dstType = *dstType;
-    OP_CHECK_IF(param_.clampLimit != -1.0f && param_.clampLimit <= 0.0f,
+    OP_CHECK_IF(!(param_.clampLimit == -1.0f || param_.clampLimit > 0.0f),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "clamp_limit",
                                                       std::to_string(param_.clampLimit).c_str(),
                                                       "clamp_limit must be -1.0 or greater than 0.0"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        param_.alpha <= 0.0f,
+        !(param_.alpha > 0.0f),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "alpha", std::to_string(param_.alpha).c_str(),
                                               "alpha must be greater than 0.0"),
         return ge::GRAPH_FAILED);
@@ -427,21 +428,21 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
     param_.gradWeightTileTokens = 1;
     if (param_.hasWeight != 0) {
         param_.gradWeightTileH = std::min(param_.dimN, halfTile);
-        const int64_t foldTileH = param_.dimN / 2;
+        const int64_t foldTileH = param_.dimN / SWIGLU_PARTS;
         const int64_t foldPartialCount = Ops::Base::CeilDiv(
             foldTileH, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
         const int64_t foldScratchBytes = (foldTileH + foldPartialCount) * sizeof(float) + UB_BLOCK_SIZE;
-        const int64_t foldTokenBytes = 2 * DB * foldTileH * elementBytes + DB * UB_BLOCK_SIZE + foldTileH * sizeof(float);
-        if (param_.dimN % 2 == 0 && foldTileH > halfTile && foldScratchBytes + foldTokenBytes <= param_.ubSize) {
+        const int64_t foldTokenBytes = SWIGLU_PARTS * DB * foldTileH * elementBytes + DB * UB_BLOCK_SIZE + foldTileH * sizeof(float);
+        if (param_.dimN % SWIGLU_PARTS == 0 && foldTileH > halfTile && foldScratchBytes + foldTokenBytes <= param_.ubSize) {
             param_.gradWeightTileH = foldTileH;
         }
-        const int64_t foldedRowBytes = foldScratchBytes + 2 * DB * param_.dimN * elementBytes + DB * UB_BLOCK_SIZE;
+        const int64_t foldedRowBytes = foldScratchBytes + SWIGLU_PARTS * DB * param_.dimN * elementBytes + DB * UB_BLOCK_SIZE;
         if (param_.gradWeightTileH > halfTile && foldTileH % VF_LEN_FP32 == 0 && foldedRowBytes <= param_.ubSize) {
             param_.gradWeightTileH = param_.dimN;
         }
         const bool foldPair = param_.gradWeightTileH > halfTile ||
             (param_.dimN > param_.gradWeightTileH &&
-             Ops::Base::CeilDiv(param_.dimN, param_.gradWeightTileH) == 2);
+             Ops::Base::CeilDiv(param_.dimN, param_.gradWeightTileH) == SWIGLU_PARTS);
         const bool foldFullRow = foldPair && param_.gradWeightTileH == param_.dimN;
         const int64_t productCount = foldFullRow ? foldTileH : param_.gradWeightTileH;
         const int64_t partialCount = Ops::Base::CeilDiv(
@@ -453,7 +454,7 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
             gradXScratchBytes = std::max<int64_t>(quantScratchBytes,
                 (productCount + partialCount) * sizeof(float) + UB_BLOCK_SIZE);
         }
-        const int64_t bytesPerToken = 2 * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE +
+        const int64_t bytesPerToken = SWIGLU_PARTS * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE +
             (batchReduce || (foldPair && !foldFullRow) ? param_.gradWeightTileH * sizeof(float) : 0);
         const int64_t availableTokens = (param_.ubSize - gradWeightScratchBytes) / bytesPerToken;
         OP_CHECK_IF(availableTokens < 1,
