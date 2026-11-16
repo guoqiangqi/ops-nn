@@ -488,9 +488,6 @@ private:
                 // 预载下一段（跨 round 连续段流：本 round 末段预载下一 round 段 0），与当前段计算重叠
                 PreloadB1Seg(gseg + 1, b1Buf ^ 1U, nIdx, curN, curNAlign);
             }
-            if (b1SegCnt_ > 1) {
-                WaitFlag<HardEvent::MTE2_MTE1>(GetB1EventId(b1Buf));
-            }
             bool lastSeg = (seg + 1 == b1SegCnt_);
             for (uint32_t kOff = segStartK; kOff < segEndK; kOff += tiling_->baseK, ++kIterAbs) {
                 uint32_t curK = min(tiling_->baseK, segEndK - kOff);
@@ -500,6 +497,11 @@ private:
                 LocalTensor<filterType> b0(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
                 WaitFlag<HardEvent::M_MTE1>(eventId);
                 LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, curMAlign, kOff, curK);
+                // B1 段数据只需在 B(L1->L0) 装载前到位：把段就绪等待下沉到首个 k 块，
+                // 使 A 装载不被 B1 段搬运阻塞（L1 ping 到位即可继续，无需等整段之外的额外同步）。
+                if (b1SegCnt_ > 1 && kOff == segStartK) {
+                    WaitFlag<HardEvent::MTE2_MTE1>(GetB1EventId(b1Buf));
+                }
                 LoadBL0(b0, b1Cur, kOff - segStartK, curK, curNAlign);
                 SetFlag<HardEvent::MTE1_M>(eventId);
                 WaitFlag<HardEvent::MTE1_M>(eventId);
