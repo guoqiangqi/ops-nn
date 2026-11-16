@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file l2_loss_proto.h
+ * \file matrix_calculation_ops.h
  * \brief
  */
 #ifndef L2_LOSS_OP_PROTO_H_
@@ -23,13 +23,14 @@ namespace ge {
 * @brief Computes half the L2 norm of a tensor without the sqrt .
 
 * @par Inputs:
-* x: A Tensor. TensorType::FloatingDataType() or bfloat16. Format support ND. \n
+* x: A Tensor. TensorType::FloatingDataType() or bfloat16. \n
 
 * @par Outputs:
-* y: A 0-D (scalar) Tensor. Has the same type and format as "x". \n
+* y: A Tensor. Has the same type as "x". \n
 
 * @attention Constraints:
-* The output "y" is always a 0-D scalar regardless of the shape of "x". \n
+* if performances better in format NZ, please close
+* "MatmulTransdataFusionPass" in fusion configuration. \n
 
 * @par Third-party framework compatibility
 * Compatible with the TensorFlow operator L2Loss.

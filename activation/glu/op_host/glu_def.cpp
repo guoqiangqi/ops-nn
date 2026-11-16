@@ -63,7 +63,6 @@ public:
             .ExtendCfgInfo("opFile.value", "glu_apt");
         this->AICore().AddConfig("ascend950", config950);
         this->AICore().AddConfig("ascend960dt", config950);
-        this->AICore().AddConfig("ascend960pr", config950);
         this->AICore().AddConfig("ascend350", config950);
     }
 };

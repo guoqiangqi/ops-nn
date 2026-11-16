@@ -38,7 +38,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "matmul/common/op_host/math_util_nn.h"
-#include "matmul/common/op_host/op_api/fused_mat_mul.h"
+#include "matmul/common/op_host/op_api/fusedmatmul.h"
 #include "op_common/op_host/util/op_const_def.h"
 
 using Ops::Base::CeilAlign;
@@ -80,9 +80,8 @@ static inline bool CheckNpuArchIsSupportBf16(void)
 
 static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor)
 {
-    // 获取shape信息：batch 维允许单侧为 1 广播，结果 batch = max(self[0], mat2[0])
-    op::Shape bmmEmptyShape = {std::max((self->GetViewShape())[0], (mat2->GetViewShape())[0]),
-                               (self->GetViewShape())[1], (mat2->GetViewShape())[2]};
+    // 获取shape信息
+    op::Shape bmmEmptyShape = {(self->GetViewShape())[0], (self->GetViewShape())[1], (mat2->GetViewShape())[2]};
     auto output = executor->AllocTensor(bmmEmptyShape, self->GetDataType());
     OP_CHECK_NULL(output, return nullptr);
     if (output->IsEmpty()) {

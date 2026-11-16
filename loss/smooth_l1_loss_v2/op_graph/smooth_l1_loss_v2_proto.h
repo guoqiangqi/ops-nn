@@ -40,10 +40,9 @@ namespace ge {
 * the output;'sum': the output will be summed. Default: 'mean'. \n
 
 * @par Outputs:
-* loss: A Tensor of type float16, bfloat16 or float32. Indicates the loss between the predictive value
+* loss: A multi-dimensional Tensor of type float16, bfloat16 or float32. Indicates the loss between the predictive value
 and target value.
-* When reduction is "none", it has the same dimensions as "predict"; when reduction is "mean" or "sum", it is a scalar.
-\n
+* Has the same dimensions as "predict". \n
 
 * @par Third-party framework compatibility
 * Compatible with the Pytorch operator smooth_l1_loss. \n

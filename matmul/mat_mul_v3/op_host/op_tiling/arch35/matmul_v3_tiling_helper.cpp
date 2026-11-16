@@ -180,14 +180,13 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const 
     if (!fixpipeBound || (compileInfo.aivNum != (compileInfo.aicNum * NUM_TWO)) || isSplitK) {
         return MatMulV3L0C2Out::ON_THE_FLY;
     }
-    if (args.cType == ge::DT_FLOAT) {
-        runInfo.splitM = true;
-        return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
-    }
     if (args.aType == ge::DT_FLOAT16 || args.aType == ge::DT_BF16) {
         return MatMulV3L0C2Out::ND_FIXPIPE_1_1;
     }
-    return MatMulV3L0C2Out::ON_THE_FLY;
+    if (args.aType == ge::DT_FLOAT) {
+        runInfo.splitM = true;
+    }
+    return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
 }
 
 // 全 dtype 统一走 ND_FIXPIPE_1_1
@@ -327,11 +326,8 @@ namespace optiling {
 namespace matmul_v3_advanced {
 bool IsMatMulTiling(const MatMulV3Args& args, NpuArch npuArch)
 {
-    if (npuArch != Ops::Base::DAV_3510) {
-        return args.batchInfo == nullptr;
-    }
-    return args.batchInfo == nullptr ||
-           (args.batchInfo->batchA == 1UL && args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
+    return args.batchInfo == nullptr || (npuArch == Ops::Base::DAV_3510 && args.batchInfo->batchA == 1UL &&
+                                         args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
 }
 
 void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,

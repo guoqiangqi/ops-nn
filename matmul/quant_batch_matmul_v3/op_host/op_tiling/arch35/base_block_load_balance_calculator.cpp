@@ -43,7 +43,6 @@ constexpr uint64_t LB_KB_SIZE = 1024UL;
 // 9202(960PR) doubles the mmad N-direction fragmentation for hif4/mxfp4 inputs
 constexpr uint64_t LB_COMPUTE_POWER_DOUBLE = 2UL;
 constexpr uint64_t FP32_OUTPUT_TIMES = 4;
-constexpr uint64_t FP16_OUTPUT_TIMES = 2;
 constexpr uint64_t PING_PONG_TIMES = 2;
 constexpr uint64_t UB_ALIGN_SIZE = 32;
 
@@ -201,15 +200,14 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
     uint64_t baseMax = std::max(baseBlockTemp.baseM, baseBlockTemp.baseN);
     uint64_t baseMin = std::min(baseBlockTemp.baseM, baseBlockTemp.baseN);
 
-    uint64_t baseKAlignNum = (inputParams_.isMxPerGroup || inputParams_.isMxA8W4) ?
+    uint64_t baseKAlignNum = inputParams_.isMxPerGroup ?
                                  qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
                                  GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
     uint64_t maxBaseK = GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / baseMax,
                                              inputParams_.aDtype);
 
-    if (!inputParams_.isMxA8W4 && baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 &&
-        compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
+    if (baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
         // l0c为512KB且baseMN较大时，按L0A切半后的最大边重算baseK上限。
         constexpr uint64_t maxSplitNmNum = 2UL;
         uint64_t maxSplitedBase = ops::CeilDiv(ops::CeilDiv(baseMax, qmmv3_tiling_const::CUBE_BLOCK), maxSplitNmNum) *
@@ -278,22 +276,19 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
     outInfo.hbmBw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(ddrRate) / LB_KB_SIZE;
     outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
 
+    // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
     if (compileInfo_.npuArch == NpuArch::DAV_9202 &&
-        (inputParams_.isHif4PerGroup || (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
+        (inputParams_.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ||
+         (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
         outInfo.mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
     }
-    outInfo.CalSingleCoreComputePower(inputParams_.aDtype);
+    outInfo.CalSingleCoreComputePower();
     return true;
 }
 
 bool BaseBlockCalculator::IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN)
 {
     const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(compileInfo_.npuArch);
-    // 兜底防除零：GetAivNumPerAic 对未维护 AIV/AIC 配比的架构返回 0，此时无法估算单 AIV 的 UB 占用，直接失败
-    OP_TILING_CHECK(aivNumPerAic == 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "IsBasicBlockUbOverflow failed, aivNumPerAic must be positive but it is 0."),
-                    return false);
     uint64_t mForSingleVec = ops::CeilDiv(baseM, static_cast<uint64_t>(aivNumPerAic));
     uint64_t usedUBSize = GetSizeWithDataType(mForSingleVec * baseN, ge::DT_FLOAT);
     if (inputParams_.isPerChannel) {
@@ -306,8 +301,7 @@ bool BaseBlockCalculator::IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN)
     if (inputParams_.hasBias) {
         usedUBSize += GetSizeWithDataType(baseN, inputParams_.biasDtype);
     }
-    uint64_t outputTimes = inputParams_.cDtype == ge::DT_FLOAT ? FP32_OUTPUT_TIMES : FP16_OUTPUT_TIMES;
-    usedUBSize += GetSizeWithDataType(ops::CeilDiv(mForSingleVec, outputTimes) * baseN, inputParams_.cDtype) *
+    usedUBSize += GetSizeWithDataType(ops::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * baseN, inputParams_.cDtype) *
                   PING_PONG_TIMES;
     return usedUBSize > compileInfo_.ubSize;
 }
@@ -345,10 +339,10 @@ bool BaseBlockCalculator::RecalcBaseMByUb(uint64_t& baseM, uint64_t baseN, bool&
                         return false);
         leftUBSize -= biasSize;
     }
-    // The remaining space is baseM * baseN + baseM * baseN / 4(2) * 2 + (baseM), depending on whether it is pertoken.
-    uint64_t outputTimes = inputParams_.cDtype == ge::DT_FLOAT ? FP32_OUTPUT_TIMES : FP16_OUTPUT_TIMES;
+    // The remaining space is baseM * baseN + baseM * baseN / 4 * 2 + (baseM), depending on whether it is pertoken.
     uint64_t perRowSize = GetSizeWithDataType(baseN, ge::DT_FLOAT) +
-                          GetSizeWithDataType(ops::CeilDiv(baseN, outputTimes), inputParams_.cDtype) * PING_PONG_TIMES;
+                          GetSizeWithDataType(ops::CeilDiv(baseN, FP32_OUTPUT_TIMES), inputParams_.cDtype) *
+                              PING_PONG_TIMES;
     if (inputParams_.isPertoken) {
         perRowSize += GetSizeWithDataType(1, inputParams_.perTokenScaleDtype);
     }
@@ -431,16 +425,14 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         return true;
     }
 
-    // Use actual A/B element bytes for data traffic; scale traffic is not included.
-    const double aElementBytes = GetDtypeBytes(inputParams_.aDtype);
-    const double bElementBytes = GetDtypeBytes(inputParams_.bDtype);
-    double cmRange = (aElementBytes * inputParams_.mSize + bElementBytes * inputParams_.nSize) /
+    double cmRange = (static_cast<double>(inputParams_.mSize) + inputParams_.nSize) /
                      (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
     double computePower = socSpecAdjustBalanceInfo.singleCoreComputePower * compileInfo_.aicNum;
 
     double cubeBoundEdge = (socSpecAdjustBalanceInfo.l2Bw / computePower) +
                            (1 - socSpecAdjustBalanceInfo.l2Bw / socSpecAdjustBalanceInfo.hbmBw) * cmRange;
-    double cubeBoundParam = (aElementBytes * curM + bElementBytes * curN) / (static_cast<double>(curM) * curN);
+    // 考虑scale的影响
+    double cubeBoundParam = (static_cast<double>(curM) + curN) / (static_cast<double>(curM) * curN);
     double balanceRate = GetBalanceRate(curM, curN);
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlign) {
         uint64_t curMaxBaseN = std::min(
@@ -450,7 +442,7 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
             if (enableMixUbCheck_ && IsBasicBlockUbOverflow(curBaseM, curBaseN)) {
                 continue;
             }
-            double curCubeBoundParam = (aElementBytes * curBaseM + bElementBytes * curBaseN) /
+            double curCubeBoundParam = (static_cast<double>(curBaseM) + curBaseN) /
                                        (static_cast<double>(curBaseM) * curBaseN);
             double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
             bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;

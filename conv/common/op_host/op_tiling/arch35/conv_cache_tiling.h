@@ -381,11 +381,7 @@ public:
         convTilingParseInfo_ = std::move(convTilingParseInfo);
     }
 
-    ConvTilingParseInfo GetPlatFormInfo()
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return convTilingParseInfo_;
-    }
+    ConvTilingParseInfo* GetPlatFormInfo() { return &convTilingParseInfo_; }
 
 protected:
     std::unordered_map<ConvInputArgs, Tiling, ConvInputArgsHash> cachedTiling;

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file l1_loss_grad_infershape.cpp
+ * \file broadcast_infer.cc
  * \brief
  */
 #include "register/op_impl_registry.h"

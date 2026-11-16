@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file l1_loss_grad.cpp
+ * \file inplace_index_add.cpp
  * \brief
  */
 #include "l1_loss_grad.h"

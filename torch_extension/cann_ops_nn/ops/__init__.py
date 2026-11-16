@@ -61,27 +61,16 @@ def _load_op(name, target):
             elif hasattr(_mod, name):
                 globals()[name] = getattr(_mod, name)
             else:
-                # 模块可导入但未导出算子同名符号：不绑定模块对象，避免静默故障
-                logger.error(
-                    "Failed to load op '%s' [AttributeError]: module '%s' has no attribute '%s'",
-                    name,
-                    module_path,
-                    attr_name,
-                )
-        except Exception as e:
-            logger.debug("Op '%s' failed to load via ops loader: %s", name, e)
+                globals()[name] = _mod
+        except (ImportError, RuntimeError) as e:
+            logger.warning("Failed to load op '%s': %s", name, e)
         return
     try:
         _mod = importlib.import_module(target)
         if hasattr(_mod, name):
             globals()[name] = getattr(_mod, name)
         else:
-            logger.error(
-                "Failed to load op '%s' [AttributeError]: module '%s' has no attribute '%s'",
-                name,
-                target,
-                name,
-            )
+            globals()[name] = _mod
         try:
             _gmod = importlib.import_module(
                 "%s.graph_convert_%s" % (target.rsplit(".", 1)[0], name)
@@ -91,8 +80,8 @@ def _load_op(name, target):
                 globals()[_func] = getattr(_gmod, _func)
         except ImportError:
             pass
-    except Exception as e:
-        logger.debug("Op '%s' failed to load via ops loader: %s", name, e)
+    except (ImportError, RuntimeError) as e:
+        logger.warning("Failed to load op '%s': %s", name, e)
 
 
 _ep_ops = _discover_ops_from_entry_points()
@@ -103,15 +92,6 @@ _all_ops.update(_ep_ops)
 
 for _name, _target in _all_ops.items():
     _load_op(_name, _target)
-
-# Top-level function-name re-exports for ops whose directory name differs from
-# the public function name (e.g. quant_max_v2/ directory → quant_max function).
-try:
-    from .quant.quant_max_v2 import quant_max as _fn_quant_max
-
-    globals()["quant_max"] = _fn_quant_max
-except (ImportError, RuntimeError):
-    pass
 
 try:
     del _discover_ops_from_entry_points, _discover_ops_from_dir, _load_op
