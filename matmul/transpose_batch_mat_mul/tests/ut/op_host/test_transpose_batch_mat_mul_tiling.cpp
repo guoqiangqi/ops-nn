@@ -849,8 +849,7 @@ struct AdvancedContext {
                         {"perm_x2", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(perm_x2)},
                         {"perm_y", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(perm_y)},
                         {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                        {"batch_split_factor",
-                         Ops::NN::AnyValue::CreateFrom<int32_t>(static_cast<int32_t>(batchSplitFactor))}})
+                        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(batchSplitFactor)}})
             .NodeInputTd(0, dtype, FORMAT_ND, FORMAT_ND)
             .NodeInputTd(1, dtype, FORMAT_ND, bFormat)
             .NodeOutputTd(0, dtype, FORMAT_ND, FORMAT_ND)
@@ -1416,6 +1415,42 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, L1CapacityFallsBackToBasic)
     ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(c.ctx->GetTilingKey(),
               TBMMKeyBuilder().SetPermY(TBMMPermY::PERM_Y_0_1_2).SetModel(TBMMModel::TBMM_BASIC).GetTilingKey());
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, KbnFixpipeSelection)
+{
+    for (auto dtype : {DT_FLOAT16, DT_BF16, DT_FLOAT}) {
+        for (int64_t n : {64, 65, 128, 129, 256}) {
+            AdvancedContext c({64, 16, 32}, {32, 64, n}, {64, 16, n}, dtype, {0, 1, 2}, {1, 0, 2}, {0, 1, 2});
+            SetIterBatchCompileInfo(c.compileInfo);
+            TransposeBatchMatMulTiling tiling(c.ctx);
+            ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+            const auto l0C2Out = n == 129 || (dtype == DT_FLOAT && n == 65) ? TBMML0C2Out::ND_FIXPIPE_1_2 :
+                                                                              TBMML0C2Out::ON_THE_FLY;
+            EXPECT_EQ(c.ctx->GetTilingKey(), TBMMKeyBuilder()
+                                                 .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
+                                                 .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                                                 .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                                                 .SetNonContiguousType(TBMMNonContiguousType::B_NON_CONTIGUOUS)
+                                                 .SetL0C2Out(l0C2Out)
+                                                 .GetTilingKey());
+        }
+    }
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, FixpipeRequiresTwoAivPerAic)
+{
+    AdvancedContext c({64, 16, 32}, {32, 64, 129}, {64, 16, 129}, DT_FLOAT16, {0, 1, 2}, {1, 0, 2}, {0, 1, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    c.compileInfo.aivNum = c.compileInfo.aicNum;
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(c.ctx->GetTilingKey(), TBMMKeyBuilder()
+                                         .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
+                                         .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                                         .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                                         .SetNonContiguousType(TBMMNonContiguousType::B_NON_CONTIGUOUS)
+                                         .GetTilingKey());
 }
 
 } // namespace
