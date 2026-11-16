@@ -32,7 +32,7 @@ static const std::initializer_list<op::DataType> ASCEND910_AICORE_DTYPE_SUPPORT_
 static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                                          op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> DAV_3510_AICORE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> ASCEND950_AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 
 static const int64_t NONE = 0;
@@ -43,15 +43,15 @@ static inline const std::initializer_list<op::DataType>& GetAiCoreDtypeSupportLi
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_2201: {
+        case Ops::Base::DAV_2201: {
             return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
         }
         case Ops::Base::DAV_3510:
         case Ops::Base::DAV_9202:
         case Ops::Base::DAV_9201: {
-            return DAV_3510_AICORE_DTYPE_SUPPORT_LIST;
+            return ASCEND950_AICORE_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_1001: {
+        case Ops::Base::DAV_1001: {
             return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
         }
         default: {

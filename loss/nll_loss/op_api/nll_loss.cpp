@@ -39,7 +39,7 @@ static inline const std::initializer_list<op::DataType>& GetAiCoreDtypeSupportLi
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_2201: {
+        case Ops::Base::DAV_2201: {
             return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
         }
         case Ops::Base::DAV_3510:
@@ -47,7 +47,7 @@ static inline const std::initializer_list<op::DataType>& GetAiCoreDtypeSupportLi
         case Ops::Base::DAV_9201: {
             return ASCEND91095_AICORE_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_1001: {
+        case Ops::Base::DAV_1001: {
             return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
         }
         default: {
