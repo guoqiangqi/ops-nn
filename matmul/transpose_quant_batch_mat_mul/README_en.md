@@ -34,10 +34,10 @@ English | [简体中文](./README.md)
   2. MX quantization mode (MXFP8 and MXFP4, group size 32):
 
      $$
-     mm[b,m,n] = \sum_{k=0}^{K-1}(x1[b,m,k] \cdot s1[m,b,\lfloor k/32 \rfloor]) \cdot (x2[b,k,n] \cdot s2[b,\lfloor k/32 \rfloor,n])
+     mm[b,m,n] = \sum_{k=0}^{K-1}(x1[b,m,k] \cdot s1[m,b,\lfloor k/64 \rfloor,(\lfloor k/32 \rfloor) \bmod 2]) \cdot (x2[b,k,n] \cdot s2[b,\lfloor k/64 \rfloor,n,(\lfloor k/32 \rfloor) \bmod 2])
      $$
 
-     In the formula, $s1$ and $s2$ are FLOAT8_E8M0 scaling factors. The shape of $s1$ is $(M, B, \lceil K/64 \rceil, 2)$. The shape of $s2$ is $(B, \lceil K/64 \rceil, N, 2)$ when perm_x2 is [0, 1, 2], and $(B, N, \lceil K/64 \rceil, 2)$ when perm_x2 is [0, 2, 1]. The last dimension of size 2 indicates that each 64 K elements contain two 32-element group scaling factors.
+     In the formula, $s1$ and $s2$ are FLOAT8_E8M0 scaling factors. The shape of $s1$ is $(M, B, \lceil K/64 \rceil, 2)$. When perm_x2 is [0, 1, 2], the shape of $s2$ is $(B, \lceil K/64 \rceil, N, 2)$ and the element is indexed by $[b, \lfloor k/64 \rfloor, n, (\lfloor k/32 \rfloor) \bmod 2]$; when perm_x2 is [0, 2, 1], the shape of $s2$ is $(B, N, \lceil K/64 \rceil, 2)$ and the element is indexed by $[b, n, \lfloor k/64 \rfloor, (\lfloor k/32 \rfloor) \bmod 2]$. The last dimension of size 2 indicates that each 64 K elements contain two 32-element group scaling factors.
 
   3. T-C quantization mode:
 

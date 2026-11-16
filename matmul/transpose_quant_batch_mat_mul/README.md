@@ -32,10 +32,10 @@
   2. MX量化模式（MXFP8和MXFP4，group size为32）：
 
      $$
-     mm[b,m,n] = \sum_{k=0}^{K-1}(x1[b,m,k] \cdot s1[m,b,\lfloor k/32 \rfloor]) \cdot (x2[b,k,n] \cdot s2[b,\lfloor k/32 \rfloor,n])
+     mm[b,m,n] = \sum_{k=0}^{K-1}(x1[b,m,k] \cdot s1[m,b,\lfloor k/64 \rfloor,(\lfloor k/32 \rfloor) \bmod 2]) \cdot (x2[b,k,n] \cdot s2[b,\lfloor k/64 \rfloor,n,(\lfloor k/32 \rfloor) \bmod 2])
      $$
 
-     其中，$s1$和$s2$为FLOAT8_E8M0类型的缩放因子，$s1$的shape为$(M, B, \lceil K/64 \rceil, 2)$；$s2$的shape在perm_x2为[0, 1, 2]时为$(B, \lceil K/64 \rceil, N, 2)$，在perm_x2为[0, 2, 1]时为$(B, N, \lceil K/64 \rceil, 2)$。最后一维的2表示每64个K元素包含2个32元素分组的缩放因子。
+     其中，$s1$和$s2$为FLOAT8_E8M0类型的缩放因子，$s1$的shape为$(M, B, \lceil K/64 \rceil, 2)$；$s2$的shape在perm_x2为[0, 1, 2]时为$(B, \lceil K/64 \rceil, N, 2)$，此时按下标$[b, \lfloor k/64 \rfloor, n, (\lfloor k/32 \rfloor) \bmod 2]$取值，在perm_x2为[0, 2, 1]时为$(B, N, \lceil K/64 \rceil, 2)$，此时按下标$[b, n, \lfloor k/64 \rfloor, (\lfloor k/32 \rfloor) \bmod 2]$取值。最后一维的2表示每64个K元素包含2个32元素分组的缩放因子。
 
   3. T-C量化模式：
 
