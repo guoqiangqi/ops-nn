@@ -8,14 +8,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-# 950及已有960平台使用NpuArch，其他平台保留原SoC配置。
-set(SUPPORT_NPU_ARCH "dav_3510" "dav_9201" "dav_9202")
-set(SUPPORT_ARCH_TILING_DIR "arch35" "arch35" "arch35")
-set(SUPPORT_COMPUTE_UNIT "mc62" "ascend350")
-set(SUPPORT_TILING_DIR "arch35" "arch35")
-if(ASCEND_COMPUTE_UNIT MATCHES "^ascend(950|960dt|960pr)$")
-    set(SUPPORT_PLATFORM_ARGS NPU_ARCH ${SUPPORT_NPU_ARCH} TILING_DIR ${SUPPORT_ARCH_TILING_DIR})
-else()
-    set(SUPPORT_PLATFORM_ARGS COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR})
-endif()
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE reverse_v2 ACLNNTYPE aclnn_exclude ${SUPPORT_PLATFORM_ARGS} DISABLE_IN_OPP TRUE)
+# 950及已有960平台按架构配置，其他平台保留原SoC项。
+set(SUPPORT_COMPUTE_UNIT "dav_3510" "mc62" "ascend350" "dav_9201" "dav_9202")
+# 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件夹下的tiling文件编译
+set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35" "arch35" "arch35")
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE reverse_v2 ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE)
