@@ -58,6 +58,9 @@ static constexpr int64_t kNPreReuse = 1;             // x 单输入，自身复�
 static constexpr int64_t kNPreParallel = 0;          // 无并行槽
 static constexpr int64_t kNOut = 1;                  // y 单输出
 static constexpr int64_t kTmpBufCopies = 2;          // 主+尾共 2 份 fp32
+// FR-03 回退轮上限（检视修复轮 C07 具名）：aUbFactor 折半 ≤ log2(cacheLineSize/dtypeSize) 轮
+//   + 吐轴 ≤ axisNum-1 次，理论有界远小于 200；仅作终止防御（每轮 laneN 单调不增，理论有限步）
+static constexpr int32_t kMaxCacheBufFallbackRounds = 200;
 
 // 空 tensor 分类；优先级 EMPTY_A > EMPTY_R > NORMAL
 enum class EuclideanNormEmptyKind {
@@ -281,13 +284,21 @@ static void DropSizeOneAxes(EuclideanNormCtx& ctx)
 }
 
 // 3.2 合轴：连续 A 合并为 1 根，连续 R 合并为 1 根
-static void FuseAxis(EuclideanNormCtx& ctx)
+//   C02（检视修复轮）：合轴乘法带溢出防护（shape 乘积溢出 int64 不可调度），
+//   与 infershape 侧 CountPatternAxesAfterPreprocess 同款保护、两门行为一致。
+static ge::graphStatus FuseAxis(gert::TilingContext* context, EuclideanNormCtx& ctx)
 {
     std::vector<int64_t> fusedShape;
     std::vector<bool> fusedIsR;
     for (size_t i = 0; i < ctx.axisShape.size(); ++i) {
         if (!fusedShape.empty() && fusedIsR.back() == ctx.isReduceAxis[i]) {
-            fusedShape.back() *= ctx.axisShape[i];
+            int64_t prod = 0;
+            if (__builtin_mul_overflow(fusedShape.back(), ctx.axisShape[i], &prod)) {
+                OP_LOGE(context, "fused axis shape multiply overflow at dim %zu: %ld * %ld", i, fusedShape.back(),
+                        ctx.axisShape[i]);
+                return ge::GRAPH_FAILED;
+            }
+            fusedShape.back() = prod;
         } else {
             fusedShape.push_back(ctx.axisShape[i]);
             fusedIsR.push_back(ctx.isReduceAxis[i]);
@@ -295,6 +306,7 @@ static void FuseAxis(EuclideanNormCtx& ctx)
     }
     ctx.axisShape = std::move(fusedShape);
     ctx.isReduceAxis = std::move(fusedIsR);
+    return ge::GRAPH_SUCCESS;
 }
 
 // 3.3 补 leading A：若第 0 轴是 R 轴，前置一根大小为 1 的 A 轴
@@ -373,7 +385,7 @@ static void ClassifyEmptyTensor(EuclideanNormCtx& ctx)
 static ge::graphStatus PreprocessPattern(gert::TilingContext* context, EuclideanNormCtx& ctx)
 {
     DropSizeOneAxes(ctx);
-    FuseAxis(ctx);
+    OP_CHECK_IF(FuseAxis(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     PadLeadingOneA(ctx);
     PadRIfPureA(ctx);
 
@@ -851,7 +863,7 @@ static ge::graphStatus EnforceCacheBufConstraint(gert::TilingContext* context, E
         if (rootEnd <= cacheBufElems) {
             return ge::GRAPH_SUCCESS;
         }
-        if (++guard > 200) { // 终止防御（每轮 laneN 单调不增，理论有限步）
+        if (++guard > kMaxCacheBufFallbackRounds) { // 终止防御（每轮 laneN 单调不增，理论有限步）
             OP_LOGE(context, "cacheBuf constraint not satisfiable in %d rounds (laneN=%ld cacheCount=%ld rootEnd=%ld)",
                     guard - 1, laneN, cacheCount, rootEnd);
             return ge::GRAPH_FAILED;
