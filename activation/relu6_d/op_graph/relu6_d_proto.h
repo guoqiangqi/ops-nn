@@ -32,7 +32,7 @@ namespace ge {
  * @brief Relu6D: elementwise Relu6 with scale. y = min(max(x, 0), 6*scale).
  * @par Inputs:
  * One input, including:
- *  @li x: A Tensor. Must be one of RealNumberType. Layout ND.
+ *  @li x: A Tensor. Must be one of FLOAT16, BFLOAT16, FLOAT, and INT32. Layout ND.
  *
  * @par Outputs:
  *  @li y: A Tensor. Same type and shape as input x, value range [0, 6*scale].
