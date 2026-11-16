@@ -1,7 +1,5 @@
 # SituGluGroupQuant
 
-移植自 cann-recipes-infer 仓 GroupedSituMxQuant 算子（移植后更名 SituGluGroupQuant；合并版见 `quant/situ_mx_quant/`）。
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -178,10 +176,10 @@ bash build.sh --run_example situ_glu_group_quant graph --soc=ascend950       # �
 bash build.sh --torch_extension --ops=situ_glu_group_quant                   # torch 扩展 whl
 
 # TTK golden 测试（在 ops-test-kit 仓目录，需先 source CANN 与算子 opp 包环境）：
+# 注意：不要传 --compare mixed——该判据会把 golden 输入升精度（Promote），fp16 用例
+# 会因参考口径改变而误报 FAIL；默认判据按 golden spec 的 binary_equal 逐字节比对。
 python3 -m ttk aclnn \
     -i <本仓>/quant/situ_glu_group_quant/tests/assets/situ_glu_group_quant_aclnn.csv \
     --plugin <本仓>/quant/situ_glu_group_quant/tests/assets/golden.py \
-    --compare mixed --pc=1 --seed=42 -o result.csv
+    --pc=1 --seed=42 -o result.csv
 ```
-
-移植细节与踩坑记录见 [port_situ_glu_group_quant](./docs/port_situ_glu_group_quant.md)，遗留事项见 [open_items](./docs/open_items.md)。
