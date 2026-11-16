@@ -20,7 +20,8 @@
  *        B/C的UB行距恒baseN(运行时值, *4B均为256B整数倍), 全掩码, 地址由指针偏移计算;
  *        VF计算体对全布局统一为NN形态(B恒行连续装载), 4布局每k步发射槽逐指令相同;
  *        bias经C乒乓预初始化承载: operator()将CPing填充为bias行广播(无bias清零)、CPong清零
- *        (transB免Out下移入k循环j==0), FmaMulKernel全部k组统一"从UB装载C"路径, VF体内零运行时分支
+ *        (统一移入k循环j==0: 单k组(小k)免Add免Out时上一tile CopyOut直读CPing, 预填充须等其读完再写,
+ *        否则V/MTE3跨管竞态污染上一tile输出), FmaMulKernel全部k组统一"从UB装载C"路径, VF体内零运行时分支
  *        (VF硬约束, 实测分支使编译器对整个计算体保守化, 破坏MTE2/V流水, 性能显著劣化);
  *        transB免Out: 末k组Add原地累加进CPong(dst==src0)后CopyOut直读, 单staging+免B乒乓+免Out
  *        使transB宽路径UB预算218KB(248KB内), 转置/非转置同享宽路径性能;
@@ -478,42 +479,16 @@ public:
 
         // C乒乓预初始化(FmaMulKernel免运行时分支的代价与前提):
         //   CPing: 有bias时装入bias行并广播填充全baseM行(首k组C寄存器初值=bias), 无bias清零;
-        //   CPong: 恒清零(次k组从CPong装载需0初值, 单k组时Add分支虽不读亦无害);
-        // 有bias路径: CopyInBias(MTE2)后标量流等待其完成, 再发射BiasFillVfT(V管广播写CPing),
-        // 与k循环首组CopyInA/B(MTE2)两管线并行; V管程序序保证填充先于FmaMulKernel首组从CPing装载
-        if constexpr (TRANS_B) {
-            // transB免Out: 上一tile CopyOut读C[cOut](多k组为CPong/单k组为CPing), CPing/CPong的预填充
-            // 移入k循环j==0(置于CopyIn之后), 等其读完再写; 此处仅先行载入bias行(GM->UB搬运暂存)
-            if (hasBias_) {
-                CopyInBias(biasGlobal, ubLocal_[ubOffsetBias_]);
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0x0);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0x0);
-            }
-        } else {
-            if (hasBias_) {
-                CopyInBias(biasGlobal, ubLocal_[ubOffsetBias_]);
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0x0);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0x0);
-                __ubuf__ float* cpingPtr = (__ubuf__ float*)ubLocal_[ubOffsetCPing].GetPhyAddr();
-                __ubuf__ float* biasPtr = (__ubuf__ float*)ubLocal_[ubOffsetBias_].GetPhyAddr();
-                switch (baseN_ / FMA_SUB_N) {
-                    case 1:
-                        AscendC::VF_CALL<BiasFillVfT<1>>(cpingPtr, biasPtr, baseM_, static_cast<uint32_t>(baseN_));
-                        break;
-                    case 2:
-                        AscendC::VF_CALL<BiasFillVfT<2>>(cpingPtr, biasPtr, baseM_, static_cast<uint32_t>(baseN_));
-                        break;
-                    case 3:
-                        AscendC::VF_CALL<BiasFillVfT<3>>(cpingPtr, biasPtr, baseM_, static_cast<uint32_t>(baseN_));
-                        break;
-                    default:
-                        AscendC::VF_CALL<BiasFillVfT<4>>(cpingPtr, biasPtr, baseM_, static_cast<uint32_t>(baseN_));
-                        break;
-                }
-            } else {
-                AscendC::Duplicate<float>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
-            }
-            AscendC::Duplicate<float>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
+        //   CPong: 清零(次k组从CPong装载需0初值; 单k组免Add免Out直读CPing, CPong不读免清);
+        // 预填充统一移入k循环j==0(置于CopyIn之后)再发射: 单k组(小k)路径上一tile的CopyOut直读CPing,
+        // 入口预填充(V管写CPing)与该MTE3读同址跨管竞态, 会污染上一tile的搬出数据(小k精度问题根因),
+        // 须等其读完再写; 此处仅先行载入bias行(GM->UB搬运暂存, 无跨管读者), MTE2完成后标量流等待,
+        // 保证k循环内BiasFillVfT发射时bias行已就绪; 填充与首组CopyInA/B(MTE2)两管线并行,
+        // V管程序序保证填充先于FmaMulKernel首组从CPing装载
+        if (hasBias_) {
+            CopyInBias(biasGlobal, ubLocal_[ubOffsetBias_]);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0x0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0x0);
         }
         for (uint64_t j = 0; j < loopK_; ++j) {
             currentK_ = (j + 1 == loopK_) ? tailK_ : baseK_;
@@ -569,10 +544,42 @@ public:
                     }
                 }
             } else {
-                if (loopK_ == 1U && j == 0U) {
-                    // 单k组快路径: CopyOut源为CPing, 需等上一tile的CopyOut读完CPing;
-                    // 置于CopyIn之后使MTE2搬入与上一tile CopyOut(MTE3)并行, 残余暴露仅为两者时差
-                    AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
+                // CPing/CPong预填充(与transB同款移入此处): 单k组免Add免Out路径CopyOut直读CPing,
+                // 先等上一tile的CopyOut(MTE3)读完CPing再预填充; 多k组CopyOut读Out, CPing/CPong
+                // 无MTE3读者免等待(其MTE3_V标志由末尾Add前的Wait配对消费)
+                if (j == 0U) {
+                    if (loopK_ == 1U) {
+                        // 置于CopyIn之后使MTE2搬入与上一tile CopyOut(MTE3)并行, 残余暴露仅为两者时差
+                        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
+                    }
+                    if (hasBias_) {
+                        __ubuf__ float* cpingPtr = (__ubuf__ float*)ubLocal_[ubOffsetCPing].GetPhyAddr();
+                        __ubuf__ float* biasPtr = (__ubuf__ float*)ubLocal_[ubOffsetBias_].GetPhyAddr();
+                        switch (baseN_ / FMA_SUB_N) {
+                            case 1:
+                                AscendC::VF_CALL<BiasFillVfT<1>>(cpingPtr, biasPtr, baseM_,
+                                                                 static_cast<uint32_t>(baseN_));
+                                break;
+                            case 2:
+                                AscendC::VF_CALL<BiasFillVfT<2>>(cpingPtr, biasPtr, baseM_,
+                                                                 static_cast<uint32_t>(baseN_));
+                                break;
+                            case 3:
+                                AscendC::VF_CALL<BiasFillVfT<3>>(cpingPtr, biasPtr, baseM_,
+                                                                 static_cast<uint32_t>(baseN_));
+                                break;
+                            default:
+                                AscendC::VF_CALL<BiasFillVfT<4>>(cpingPtr, biasPtr, baseM_,
+                                                                 static_cast<uint32_t>(baseN_));
+                                break;
+                        }
+                    } else {
+                        AscendC::Duplicate<float>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
+                    }
+                    // CPong清零(次k组从CPong装载需0初值; 单k组免Out直读CPing, CPong不读无需清)
+                    if (loopK_ > 1U) {
+                        AscendC::Duplicate<float>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
+                    }
                 }
             }
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
