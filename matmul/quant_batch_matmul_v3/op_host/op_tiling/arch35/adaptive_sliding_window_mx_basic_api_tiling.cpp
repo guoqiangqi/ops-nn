@@ -166,6 +166,11 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::IsMxL0CPingpongTemplateEnabled() con
     if (compileInfo_.npuArch != Ops::Base::DAV_3510 && compileInfo_.npuArch != NpuArch::DAV_9201) {
         return false;
     }
+    // ops-tensor 的 ping-pong 模板 scale 布局按 MXFP（每 64K 两个 e8m0）硬编码，hif4 scale
+    // （每 64K 一个 4 字节元素）尚未适配，hif4 逐组量化场景暂不进入该模板。
+    if (inputParams_.isHif4PerGroup) {
+        return false;
+    }
     if (!IsMxL0CPingpong(inputParams_, compileInfo_)) {
         return false;
     }

@@ -61,7 +61,11 @@
 #include "qbmm_pertensor_streamk_tensor_api_blaze.h"
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL
 #include "qbmm_mx_tensor_api_blaze.h"
+// qbmm_mx_l0c_pingpong.h 仅在 MXFP（E8M0 scale）下引入：ping-pong 模板 scale 布局
+// 按 MXFP 硬编码，hif4 未适配（注册表与 dispatch 已同步排除）。
+#if ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0
 #include "qbmm_mx_l0c_pingpong.h"
+#endif
 #include "qbmm_mx_streamk_tensor_api_blaze.h"
 #endif
 #endif
@@ -458,25 +462,9 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                              TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             QUANT_BMMV3_MX_WITHOUT_BATCH_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn,
                                                           Blaze::Gemm::A_FULL_LOAD_MODE);
-        } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
-                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG &&
-                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-            QUANT_BMMV3_MX_L0C_PINGPONG_WITHOUT_BATCH_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
-        } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
-                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG &&
-                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-            QUANT_BMMV3_MX_L0C_PINGPONG_WITHOUT_BATCH_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn,
-                                                                 Blaze::Gemm::A_FULL_LOAD_MODE);
-        } else if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH &&
-                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG &&
-                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-            QUANT_BMMV3_MX_L0C_PINGPONG_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
-        } else if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH &&
-                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG &&
-                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-            QUANT_BMMV3_MX_L0C_PINGPONG_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn,
-                                                   Blaze::Gemm::A_FULL_LOAD_MODE);
         }
+        // hif4 不分发 MX L0C ping-pong（kernel type 9/10）：ops-tensor 的 ping-pong 模板
+        // scale 布局按 MXFP 硬编码未适配 hif4，tiling key 注册表已同步移除该实例。
 #endif
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
