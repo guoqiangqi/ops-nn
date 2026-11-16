@@ -11,6 +11,6 @@
 
 add_kernel_sources(
     KERNEL_SRC arch35/inplace_apply_adagrad_v2.cpp
-    COMPUTE_UNITS ascend950
+    NPU_ARCH dav_3510
     AUTO_SYNC false
 )

@@ -11,12 +11,12 @@
 
 add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
-    COMPUTE_UNIT ascend950
+    NPU_ARCH dav_3510
     TILING_DIR arch35
     DISABLE_IN_OPP TRUE
 )
 
 add_kernel_sources(
     KERNEL_SRC arch35/inplace_apply_proximal_adagrad.cpp
-    COMPUTE_UNITS ascend950
+    NPU_ARCH dav_3510
 )
