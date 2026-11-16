@@ -35,14 +35,20 @@ basic-op composition ``_selu_torch_composed``: computed in float32 then
 cast back to the integer dtype (int32 saturates on overflow, int8 wraps —
 device Cast semantics).
 
-third_party (competitor reference): the torch leg runs ``torch.selu`` and
-the TF leg runs ``tf.raw_ops.Selu``, both via wrapper classes. Neither
-competitor API supports integer dtypes (``torch.selu`` raises
+third_party (competitor reference): the torch legs (aclnn lanes) run
+``torch.selu`` via the ``_TorchSelu`` wrapper; the framework-agnostic
+kernel/GEIR spec lists both competitors through the ``_TorchSelu`` /
+``_TfSelu`` wrappers; the TF spec declares ``tf.raw_ops.Selu`` directly
+(string form, Tan TfTanSpec precedent — the TF lane's dtype face is the TF
+native float-only face, so no integer bridging is engaged there; I-0251
+golden-audit requires the string declaration to stay statically visible).
+Neither competitor API supports integer dtypes (``torch.selu`` raises
 NotImplementedError on int tensors; TF Selu restricts attr T to
-half/bfloat16/float/double), so the wrappers bridge the int8/int32 legs:
-cast to float32 -> run the competitor API -> cast back with the device
-Cast semantics (int32 saturates on overflow, int8 wraps). This keeps the
-competitor API itself as the sole numeric reference for every dtype.
+half/bfloat16/float/double), so the wrappers used by the int-carrying lanes
+(kernel/GEIR, aclnn) bridge the int8/int32 legs: cast to float32 -> run
+the competitor API -> cast back with the device Cast semantics (int32
+saturates on overflow, int8 wraps). This keeps the competitor API itself
+as the sole numeric reference for every dtype.
 
 Import rule: torch / ml_dtypes are imported lazily inside function bodies
 only.
@@ -71,6 +77,23 @@ _TOLERANCE = {
     "bfloat16": {"standard": "cross_check", "level": "L2"},
     "int32": {"standard": "binary_equal"},
     "int8": {"standard": "binary_equal"},
+}
+
+# float64 (GEIR DT_DOUBLE lane — GE keeps the f64 face live via its internal
+# DT_DOUBLE handling; TF native double): TTK cross_check is physically
+# unreachable for f64 (resolve.py SMALL_VALUE covers f16/bf16/f32 only ->
+# ValueError, I-0329), so the f64-capable lanes declare isclose. Fallback
+# params (Acosh issue#71 / Tan precedent): the CSV precision columns take
+# precedence when present; otherwise the TTK isclose defaults apply —
+# float64 is off-table, so rtol 1e-4 / atol 1e-8 / ptol 1e-4, with
+# NaN == NaN (equal_nan semantics).
+_TOLERANCE_F64 = {
+    "float32": {"standard": "cross_check", "level": "L2"},
+    "float16": {"standard": "cross_check", "level": "L2"},
+    "bfloat16": {"standard": "cross_check", "level": "L2"},
+    "int32": {"standard": "binary_equal"},
+    "int8": {"standard": "binary_equal"},
+    "float64": {"standard": "isclose"},
 }
 _TOLERANCE_FLOAT = {k: _TOLERANCE[k] for k in ("float32", "float16", "bfloat16")}
 
@@ -246,23 +269,30 @@ class _TfSelu:
 
 
 # third_party is declared per execution path: the framework-agnostic kernel/GEIR
-# entry lists all competitors; framework-bound specs list only their own path's
-# API (aclnn/torch -> torch, tf -> tf). Both wrapper classes bridge the
-# integer dtypes that the bare competitor APIs reject.
+# entry lists all competitors (wrapper classes — its dtype face carries int8/int32,
+# which the bare competitor APIs reject, so the wrappers bridge those legs); the
+# framework-bound aclnn specs list their own torch wrapper; the TF spec declares
+# tf.raw_ops.Selu directly in string form (float-only native face, Tan TfTanSpec
+# precedent — keeps the declaration statically visible to the I-0251 audit).
 _TP_ALL = {"torch": _TorchSelu, "tf": _TfSelu}
 _TP_TORCH = {"torch": _TorchSelu}
-_TP_TF = {"tf": _TfSelu}
 
 
 class SeluKernelTestSpec:
     """Shared GEIR/Kernel spec registered by CSV ``op_name`` "selu"/"Selu"
-    (numpy input)."""
+    (numpy input).
+
+    tolerance carries the float64 key: the GEIR lane's f64 face is live
+    (GE internal DT_DOUBLE handling, probe L0_Selu_f64_probe_001 100% PASS),
+    so the kernel/GEIR spec follows GEIR — isclose for f64 (TTK cross_check
+    is unreachable there).
+    """
 
     def golden(x, **kwargs):
         return [_benchmark_selu(x)]
 
     third_party = _TP_ALL
-    tolerance = _TOLERANCE
+    tolerance = _TOLERANCE_F64
 
 
 class AclnnSeluTestSpec:
@@ -298,7 +328,13 @@ class AclnnInplaceSeluTestSpec:
 
 class TorchSeluTestSpec:
     """Torch Single/Graph spec (not registered in ``__spec__``; kept for spec
-    cross-validation — E2E dispatches F.selu to aclnnElu, not this operator)."""
+    cross-validation — E2E dispatches F.selu to aclnnElu, not this operator).
+
+    No float64 tolerance key by design (minimal-change freeze): torch.selu
+    does support float64 in the reference domain, but this spec is unregistered
+    and this operator carries no torch-lane obligation (F.selu routes to the
+    aclnnElu composition), so the reference-domain float trio suffices.
+    """
 
     def golden(input, inplace=False, **kwargs):
         return [_benchmark_selu(input)]
@@ -312,11 +348,15 @@ class SeluTensorFlowSpec:
     "tf.raw_ops.Selu".
 
     golden evaluates the shared benchmark (see ``_benchmark_selu``);
-    the TF counterpart is referenced declaratively via third_party.
+    the TF counterpart is referenced declaratively via third_party (string
+    form — TF lane's dtype face is the TF native float-only face;
+    Tan TfTanSpec precedent, statically visible to the I-0251 audit).
+    tolerance carries the float64 key: the TF native face includes double,
+    so f64 declares isclose (TTK cross_check is unreachable for f64).
     """
 
     def golden(features, **kwargs):
         return [_benchmark_selu(features)]
 
-    third_party = _TP_TF
-    tolerance = _TOLERANCE
+    third_party = {"tf": "tf.raw_ops.Selu"}
+    tolerance = _TOLERANCE_F64
