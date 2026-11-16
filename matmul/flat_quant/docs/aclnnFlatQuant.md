@@ -1,7 +1,5 @@
 # aclnnFlatQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/flat_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- **接口功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和pergroup量化方式，分别对应INT4和FLOAT4_E2M1量化输出类型。
+- **接口功能**：该融合算子为输入矩阵x依次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和pergroup量化方式，分别对应INT4和FLOAT4_E2M1量化输出类型。
 
 - 矩阵乘计算公式：
 
@@ -59,7 +57,7 @@
 
   pergroup量化方式
 
-  1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式其中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
+  1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
 
   2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
 
@@ -142,7 +140,7 @@ aclnnStatus aclnnFlatQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入的原始数据，对应公式中的`x`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[M, N1, N2]，其中，M不超过262144，N1和N2不超过256。</li><li>如果out的数据类型为INT32，N2必须是8的整数倍。</li><li>如果out的数据类型为INT4，N2必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N2必须是偶数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[M, N1, N2]，M为第一维大小，N1和N2分别为第二维和第三维大小；M不超过262144，N1和N2不超过256。</li><li>如果out的数据类型为INT32，N2必须是8的整数倍。</li><li>如果out的数据类型为INT4，N2必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N2必须是偶数。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -152,7 +150,7 @@ aclnnStatus aclnnFlatQuant(
       <td>kroneckerP1（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵1，对应公式中的`kroneckerP1`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N1, N1]，N1与x中N1维一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N1, N1]，两维大小均与x的第二维大小N1一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -162,7 +160,7 @@ aclnnStatus aclnnFlatQuant(
       <td>kroneckerP2（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵2，对应公式中的`kroneckerP2`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，其中N2与x中N2维一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，两维大小均与x的第三维大小N2一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>

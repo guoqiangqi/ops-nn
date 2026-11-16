@@ -1,7 +1,5 @@
 # aclnnAdaptiveAvgPool2d
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_avg_pool2d)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -86,7 +84,7 @@ aclnnStatus aclnnAdaptiveAvgPool2d(
     <tr>
       <td>outputSize</td>
       <td>输入</td>
-      <td>输出Tensor在HW维度上的Size大小。</td>
+      <td>输出Tensor在HW维度上的大小。</td>
       <td>数组长度恒为2。</td>
       <td>INT64</td>
       <td>-</td>
@@ -129,6 +127,10 @@ aclnnStatus aclnnAdaptiveAvgPool2d(
    - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：参数`self`、`out`的数据类型不支持BFLOAT16。
 
    <!-- end id7 -->
+   <!-- npu="950" id8 -->
+   - <term>Ascend 950PR&950DT系列产品</term>：参数`self`、`out`的数据类型不支持BFLOAT16。
+
+   <!-- end id8 -->
 
 - **返回值：**
 
@@ -170,7 +172,7 @@ aclnnStatus aclnnAdaptiveAvgPool2d(
       <td>outputSize的维度不等于2。</td>
     </tr>
     <tr>
-      <td>self或out的shape的除第一维度以外不大于0。</td>
+      <td>仅<term>Ascend 950PR&950DT系列产品</term>：self或out的shape的除第一维度以外不大于0。</td>
     </tr>
     <tr>
       <td>self和out维度不一致。</td>

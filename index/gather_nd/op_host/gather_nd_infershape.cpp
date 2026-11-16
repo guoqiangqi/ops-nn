@@ -35,6 +35,7 @@ static bool CheckGatherNdParamsSize(const gert::InferShapeContext* context, cons
 
 static ge::graphStatus InferShape4GatherNd(gert::InferShapeContext* context)
 {
+    OP_LOGI(context->GetNodeName(), "***runtime2.0 inferShape***");
     OP_LOGD(context->GetNodeName(), "infershape is begin");
     auto x_shape = context->GetInputShape(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
@@ -46,6 +47,7 @@ static ge::graphStatus InferShape4GatherNd(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
     out_shape->SetDimNum(0);
     if (Ops::Base::IsUnknownRank(*x_shape) || Ops::Base::IsUnknownRank(*indies_shape)) {
+        OP_LOGD(context->GetNodeName(), "input shape is unknown rank, set output shape to (-2, ).");
         Ops::Base::SetUnknownRank(*out_shape);
         return ge::GRAPH_SUCCESS;
     }
@@ -55,7 +57,9 @@ static ge::graphStatus InferShape4GatherNd(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
     int64_t indices_last_element = indies_shape->GetDim(rank_indices - 1);
-    if (indices_last_element == ge::UNKNOWN_DIM) {
+    if (indices_last_element < 0) {
+        // indices末维为未知维（-1/-2）时，无法确定输出rank，将输出置为未知rank
+        OP_LOGD(context->GetNodeName(), "indices last dim is unknown, set output shape to (-2, ).");
         Ops::Base::SetUnknownRank(*out_shape);
         return ge::GRAPH_SUCCESS;
     }

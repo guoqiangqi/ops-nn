@@ -15,6 +15,7 @@
 
 #include "aclnn_foreach_sub_list_v2.h"
 #include "foreach_sub_list_v2.h"
+#include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
@@ -23,6 +24,9 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 
@@ -38,6 +42,9 @@ static const std::initializer_list<ge::DataType> FOREACH_SCALAR_FLOAT_SUPPORT_LI
 static const std::initializer_list<ge::DataType> FOREACH_SCALAR_FLOAT16_SUPPORT_LIST = {ge::DT_FLOAT16, ge::DT_DOUBLE};
 
 static const std::initializer_list<ge::DataType> FOREACH_SCALAR_INT_SUPPORT_LIST = {ge::DT_INT32, ge::DT_INT64};
+
+static const std::initializer_list<ge::DataType> FOREACH_SCALAR_SUPPORT_LIST = {
+    ge::DT_FLOAT, ge::DT_DOUBLE, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64};
 
 static const std::initializer_list<ge::DataType> EMPTY_LIST = {};
 
@@ -62,15 +69,21 @@ static inline bool CheckNotNull(const aclTensorList* self, const aclTensorList* 
     return true;
 }
 
-static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* x2, const aclTensorList* out)
+static inline bool CheckTensorListSize(const aclTensorList* self, const aclTensorList* x2, const aclTensorList* out)
 {
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        // self格式不能是私有格式
-        if (IsPrivateFormat((*self)[i]->GetStorageFormat()) || IsPrivateFormat((*x2)[i]->GetStorageFormat()) ||
-            IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
-            return false;
-        }
+    if (self->Size() != x2->Size() || self->Size() != out->Size()) {
+        bool x2Mismatch = self->Size() != x2->Size();
+        auto parameter = x2Mismatch ? "x2" : "out";
+        auto actualSize = x2Mismatch ? x2->Size() : out->Size();
+        std::string reason = "Tensor lists must have the same number of tensors, got x1=" +
+                             std::to_string(self->Size()) + ", x2=" + std::to_string(x2->Size()) +
+                             ", out=" + std::to_string(out->Size());
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0038",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                                  (std::vector<const char*>{parameter, "aclnnForeachSubListV2",
+                                                            (std::to_string(actualSize)).c_str(), reason.c_str()}));
+        return false;
     }
     return true;
 }
@@ -81,8 +94,12 @@ static const std::initializer_list<ge::DataType>& GetDtypeSupportList()
     if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        const std::string reason = (("support for " +
+                                     std::string(op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()) +
+                                     " is not implemented"));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
+                                  (std::vector<const char*>{"ForeachSubList", "AiCore", reason.c_str()}));
         return EMPTY_LIST;
     }
 }
@@ -92,10 +109,11 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclTensorLis
 {
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
+                               op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
         return false;
     }
+    OP_CHECK_DTYPE_NOT_SUPPORT(scalar, FOREACH_SCALAR_SUPPORT_LIST, return false);
     if (self->Size() == 0) {
         return true;
     }
@@ -130,13 +148,6 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclTensorLis
 
 static inline bool CheckShape(const aclTensorList* self, const aclTensorList* x2, const aclTensorList* out)
 {
-    // tensorlist size检查
-    if (self->Size() != x2->Size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor lists must have the same number of tensors, got %lu and %lu",
-                self->Size(), x2->Size());
-        return false;
-    }
-
     // tensorlist中tensor shape一致性检查
     for (uint64_t i = 0; i < self->Size(); i++) {
         OP_CHECK_SHAPE_NOT_EQUAL((*self)[i], (*x2)[i], return false);
@@ -159,9 +170,10 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclTensor
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, x2, scalar, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckTensorListSize(self, x2, out), ACLNN_ERR_PARAM_INVALID);
 
     // Check every entry in tensor lists is not null, to avoid null pointer
-    // dereference in CheckDtypeValid/CheckShape/CheckFormat.
+    // dereference in CheckDtypeValid/CheckShape.
     CHECK_RET(CheckTensorListNotNull(self, "self"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckTensorListNotNull(x2, "x2"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
@@ -170,8 +182,6 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclTensor
     CHECK_RET(CheckDtypeValid(self, x2, scalar, out), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查shape是否满足约束
     CHECK_RET(CheckShape(self, x2, out), ACLNN_ERR_PARAM_INVALID);
-    // 4. 检查Format是否满足约束
-    CHECK_RET(CheckFormat(self, x2, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -194,33 +204,29 @@ static aclnnStatus ExecForeachSubListV2GetWorkspaceSize(const aclTensorList* x1,
         return ACLNN_SUCCESS;
     }
 
-    // self如果非连续，需要转连续
-    std::vector<const aclTensor*> tensorsVecX1;
-    for (size_t i = 0; i < x1->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x1)[i], uniqueExecutor.get());
-        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensorsVecX1.push_back(secondContiguous);
-    }
-    auto contiguousTensorsX1 = uniqueExecutor.get()->AllocTensorList(tensorsVecX1.data(), tensorsVecX1.size());
+    // 输入如果非连续，需要转连续（空tensor直接用，保持索引一致）
+    auto contiguousTensorsX1 = ForeachMakeContiguousTensorList(x1, uniqueExecutor.get());
     CHECK_RET(contiguousTensorsX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    std::vector<const aclTensor*> tensorsVecX2;
-    for (size_t i = 0; i < x2->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x2)[i], uniqueExecutor.get());
-        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensorsVecX2.push_back(secondContiguous);
-    }
-    auto contiguousTensorsX2 = uniqueExecutor.get()->AllocTensorList(tensorsVecX2.data(), tensorsVecX2.size());
+    auto contiguousTensorsX2 = ForeachMakeContiguousTensorList(x2, uniqueExecutor.get());
     CHECK_RET(contiguousTensorsX2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 输出如果非连续，需要转连续作为kernel输出buffer；连续/空则直接使用
+    auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
+    CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // sclar to tensor
     const aclTensor* otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar,
                                                                          GetAlphaTensorDtype((*x1)[0]->GetDataType()));
+    CHECK_RET(otherTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用l0算子ForeachSubListV2进行计算
-    auto result = l0op::ForeachSubListV2(contiguousTensorsX1, contiguousTensorsX2, otherTensor, out,
+    // 调用l0算子ForeachSubListV2进行计算，输出到连续buffer
+    auto result = l0op::ForeachSubListV2(contiguousTensorsX1, contiguousTensorsX2, otherTensor, contiguousOut,
                                          uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）
+    CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

@@ -115,6 +115,7 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
         *(pData + i) = value;
     }
     input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -230,6 +231,8 @@ int main(int argc, char* argv[])
             LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
         }
     }
+
+    delete session;
 
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
     ret = ge::GEFinalize();

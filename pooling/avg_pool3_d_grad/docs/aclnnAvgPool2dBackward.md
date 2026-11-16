@@ -1,7 +1,5 @@
 # aclnnAvgPool2dBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/avg_pool3_d_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -35,7 +33,7 @@
 
   各参数意义如下：
 
-  * $L$为损失函数，$\lfloor\cdot\rfloor$表示向上取整。
+  * $L$为损失函数，$\lfloor\cdot\rfloor$表示向下取整，即取不大于该值的最大整数。
   * $X_{i,j}$表示输入特征图中第$i$行，第$j$列。
   * $Y_{\lfloor\frac{i*s+m}{k}\rfloor,\lfloor\frac{j*s+n}{k}\rfloor}$表示输出特征图中第$\lfloor\frac{i*s+m}{k}\rfloor$行，第$\lfloor\frac{j*s+n}{k}\rfloor$列的像素值。
   * $k$表示池化窗口的大小。
@@ -140,7 +138,7 @@ aclnnStatus aclnnAvgPool2dBackward(
       <td>padding</td>
       <td>输入</td>
       <td>在输入的H、W方向上padding补0的层数，公式中的paddings。</td>
-      <td>长度为1（padH=padW）或2（padH, padW），数值不能小于0。</td>
+      <td>长度为1（padH=padW）或2（padH, padW），数值在[0, kernelSize/2]的范围内。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -349,11 +347,13 @@ aclnnStatus aclnnAvgPool2dBackward(
 
 - 确定性计算：
   <!-- npu="A3,910b,310p,910" id19 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnAvgPool2dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnAvgPool2dBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id19 -->
   <!-- npu="950" id20 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnAvgPool2dBackward默认确定性实现。
   <!-- end id20 -->
+
+- divisorOverride使用INT64类型作为属性输入，而内部按FLOAT32进行计算。当divisorOverride的绝对值大于2^24（16777216）时，可能无法精确表示，存在精度损失。
 
 <!-- npu="910,310p" id7 -->
 - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1（ALLOW_FP32_DOWN_PRECISION）来允许接口内部cast到FLOAT16进行计算。

@@ -63,7 +63,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行幂运算的输出结果，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型与入参`x1`的数据类型一致，shape size大于等于入参`x1`的shape size。</td>
+      <td>表示进行幂运算的输出结果，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。x1、x2、y三个张量列表的长度必须一致。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape与入参`x1`的shape完全一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -74,10 +74,11 @@
 ## 约束说明
 
 - 输出不支持非连续Tensor。
+- <term>Ascend 950PR&950DT系列产品</term>：aclnn API或GE图模式单次调用支持1至256组张量；超过256组时需分批调用。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_foreach_pow_list](examples/test_aclnn_foreach_pow_list.cpp) | 通过[aclnnForeachPowList](docs/aclnnForeachPowList.md)接口方式调用ForeachPowList算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/foreach_pow_list_proto.h)构图方式调用ForeachPowList算子。         |
+| aclnn API  | [test_aclnn_foreach_pow_list](examples/test_aclnn_foreach_pow_list.cpp) | 通过[aclnnForeachPowList](docs/aclnnForeachPowList.md)接口方式调用ForeachPowList算子。 |
+| GE图模式 | -  | 通过[算子IR](op_graph/foreach_pow_list_proto.h)构图方式调用ForeachPowList算子。         |

@@ -1,7 +1,5 @@
 # aclnnAdaptiveMaxPool2d
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_max_pool3d)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -89,7 +87,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>outputSize</td>
         <td>输入</td>
         <td>表示输出结果在H和W维度上的空间大小。</td>
-        <td>长度为2的INT32数组，且每个元素都必须大于等于0。</td>
+        <td>长度为2的INT32数组，且每个元素都必须大于0。</td>
         <td>INT32</td>
         <td>-</td>
         <td>-</td>

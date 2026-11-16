@@ -13,6 +13,7 @@
  * \brief
  */
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class FusedMatMul : public OpDef {
@@ -73,10 +74,11 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
-        this->AICore().AddConfig("ascend950", aicConfig);
+            .PrecisionReduceFlag(true);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicConfig);
         this->AICore().AddConfig("ascend350", aicConfig);
+        this->AICore().AddConfig("ascend960dt", aicConfig);
+        this->AICore().AddConfig("ascend960pr", aicConfig);
     }
 };
 

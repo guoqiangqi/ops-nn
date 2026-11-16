@@ -1,7 +1,5 @@
 # aclnnForeachSqrt
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_sqrt)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -166,7 +164,7 @@ aclnnStatus aclnnForeachSqrt(
       <td>x和out的数据类型不一致。</td></tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td rowspan="3">161002</td>
       <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>

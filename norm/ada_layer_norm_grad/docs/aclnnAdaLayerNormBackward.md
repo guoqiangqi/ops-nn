@@ -1,11 +1,9 @@
 # aclnnAdaLayerNormBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/ada_layer_norm_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -175,7 +173,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>mean（aclTensor*）</td>
       <td>输入</td>
       <td>正向计算的第二个输出，表示`input`的均值，对应计算公式中的`mean`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>与输入`gradOut`的数据类型相同且位宽不低于输入`input`的数据类型位宽。</li><li>shape与`rstd`的shape相等，为[B…, S, 1]，最后一维固定为1，其他维度与`input`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>与输入`gradOut`的数据类型相同。</li><li>shape与`rstd`的shape相等，为[B…, S, 1]，最后一维固定为1，其他维度与`input`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -185,7 +183,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>正向计算的第三个输出，表示`input`的标准差的倒数，对应计算公式中的`rstd`。</td>
-      <td><ul><li>不支持空Tensor。</li>与输入`gradOut`的数据类型相同且位宽不低于输入`input`的数据类型位宽。<li>shape与`mean`的shape相等，为[B…, S, 1]，最后一维固定为1，其他维度与`input`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>与输入`gradOut`的数据类型相同。</li><li>shape与`mean`的shape相等，为[B…, S, 1]，最后一维固定为1，其他维度与`input`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -358,10 +356,10 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>gradOut的shape与input的shape不相等。</td>
     </tr>
     <tr>
-      <td>mean的shape乘积与input从第0轴到第len(input) - len(normalizedShape)轴的乘积不相等。</td>
+      <td>mean的shape不为[B…, S, 1]。</td>
     </tr>
     <tr>
-      <td>rstd的shape乘积与input从第0轴到第len(input) - len(normalizedShape)轴的乘积不相等。</td>
+      <td>rstd的shape不为[B…, S, 1]。</td>
     </tr>
     <tr>
       <td>scale的shape不等于[B…, 1, H]或[B…, H]。</td>
@@ -439,7 +437,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
     | **Group A** | `gradOut`、`input`、`rstd`、`mean`、`scale`、`shift`、`gradInputOut`、`gradScaleOut`、`gradShiftOut` |
     | **Group B** | `weightOptional`、`biasOptional`、`gradWeightOut`、`gradBiasOut` |
 
-  - 上述两类数据类型固定搭配类型为（左侧和右侧数据类型严格对应）：
+  - 上述两类数据的固定搭配类型为（左侧和右侧数据类型严格对应）：
 
     | 第一类参数（Group A）| 第二类参数（Group B）|
     | --------| --------|
@@ -710,7 +708,7 @@ int main()
     aclDestroyTensor(dw);
     aclDestroyTensor(db);
 
-    // 7. 释放device 资源
+    // 7. 释放device资源
     aclrtFree(dyDeviceAddr);
     aclrtFree(xDeviceAddr);
     aclrtFree(meanDeviceAddr);

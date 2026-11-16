@@ -139,40 +139,21 @@ public:
 
     __aicore__ inline void CopyBiasToUB(LocalTensor<BIAS_TYPE> biasLocal, int32_t copyLen)
     {
-        if constexpr (isMix) {
-            const int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(BIAS_TYPE), blockSize_) / sizeof(BIAS_TYPE);
-            const int32_t copyLenAlignB16 = BLOCK_ALIGN(copyLen * sizeof(half), blockSize_) / sizeof(half);
+        const int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(BIAS_TYPE), blockSize_) / sizeof(BIAS_TYPE);
 
-            DataCopyPadExtParams<BIAS_TYPE> padParams;
-            padParams.isPad = true;
-            padParams.paddingValue = static_cast<BIAS_TYPE>(0.0);
-            padParams.rightPadding = copyLenAlign - copyLen;
+        DataCopyPadExtParams<BIAS_TYPE> padParams{};
+        padParams.isPad = true;
+        padParams.paddingValue = static_cast<BIAS_TYPE>(0.0);
+        padParams.rightPadding = copyLenAlign - copyLen;
 
-            DataCopyExtParams dataCopyParams;
-            dataCopyParams.blockCount = 1;
-            dataCopyParams.blockLen = copyLen * sizeof(BIAS_TYPE);
-            dataCopyParams.srcStride = 0;
-            dataCopyParams.dstStride = (copyLenAlignB16 != copyLenAlign) ? 1 : 0;
+        DataCopyExtParams dataCopyParams{};
+        dataCopyParams.blockCount = 1;
+        dataCopyParams.blockLen = copyLen * sizeof(BIAS_TYPE);
+        dataCopyParams.srcStride = 0;
+        dataCopyParams.dstStride = 0;
 
-            DataCopyPad(biasLocal, biasGm_[0], dataCopyParams, padParams);
-            biasQueue_.EnQue(biasLocal);
-        } else {
-            int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(BIAS_TYPE), blockSize_) / sizeof(BIAS_TYPE);
-
-            DataCopyPadExtParams<BIAS_TYPE> padParams;
-            padParams.isPad = true;
-            padParams.paddingValue = static_cast<BIAS_TYPE>(0.0);
-            padParams.rightPadding = copyLenAlign - copyLen;
-
-            DataCopyExtParams dataCopyParams;
-            dataCopyParams.blockCount = 1;
-            dataCopyParams.blockLen = copyLen * sizeof(BIAS_TYPE);
-            dataCopyParams.srcStride = 0;
-            dataCopyParams.dstStride = 0;
-
-            DataCopyPad(biasLocal, biasGm_[0], dataCopyParams, padParams);
-            biasQueue_.EnQue(biasLocal);
-        }
+        DataCopyPad(biasLocal, biasGm_[0], dataCopyParams, padParams);
+        biasQueue_.EnQue(biasLocal);
     }
 
     __aicore__ inline void CopyInputsToUB(LocalTensor<X1_TYPE> x1Local, LocalTensor<X2_TYPE> x2Local,
@@ -514,9 +495,13 @@ public:
                     RegTensor<float> shlReg;
                     LoadAlign(x1, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign));
                     LoadAlign(x2, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + VL_B32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(x1, x1, x2, pregLast);
+#else
                     ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
                                pregLast);
                     Add(x1, x1, shlReg, pregFull);
+#endif
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
                     Muls(mean, mean, nCorrectionFactor, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + aIdx, mean, pregOne);
@@ -605,9 +590,13 @@ public:
                 for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
                     LoadAlign(x1, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign));
                     LoadAlign(x2, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + VL_B32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(x1, x1, x2, pregLast);
+#else
                     ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
                                pregLast);
                     Add(x1, x1, shlReg, pregFull);
+#endif
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregFull);
                     Muls(var, var, nCorrectionFactor, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + aIdx, var, pregOne);

@@ -31,8 +31,7 @@ namespace Conv {
 
 bool Conv3DDXV2FullLoadTiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
-        !IsSocVersionFuse(context_)) {
+    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
         return false;
     }
 
@@ -55,6 +54,11 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     if (is8bit && filter_format != ge::FORMAT_NDHWC) {
         return false;
     }
+    return CheckFullLoadCapable();
+}
+
+bool Conv3DDXV2FullLoadTiling::CheckFullLoadCapable()
+{
     // 当前只支持右矩阵全载, 且左矩阵能载入L1的场景
     if (runInfo_.kernel_d > 1 || tilingRunInfo_.mValue <= tilingRunInfo_.nValue ||
         runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
@@ -77,9 +81,8 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     bestBaseN = std::min(bestBaseN, tilingRunInfo_.nValue);
     if (tilingRunInfo_.kValue * bestBaseN * dtypeByteL0b_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
         tilingRunInfo_.enableFullLoadTiling = true;
-        return true;
     }
-    return false;
+    return tilingRunInfo_.enableFullLoadTiling;
 }
 
 ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
@@ -132,6 +135,9 @@ void Conv3DDXV2FullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
     l0Params.al0Pbuffer = DB_ON;
     l0Params.bl0Pbuffer = DB_ON;
     l0Params.cl0Pbuffer = DB_OFF;
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202) {
+        l0Params.cl0Pbuffer = DB_ON;
+    }
 
     // 选取原则一: K较大时在保证B矩阵全载的情况下, 尽可能让BaseN变大，让左矩阵少搬多算
     // 选取原则二: K小N大是FIXP Bound，L0C开PingPong; K小N小根据两边数量关系决定是否开pingpong

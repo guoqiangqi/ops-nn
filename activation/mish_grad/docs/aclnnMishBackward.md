@@ -1,7 +1,5 @@
 # aclnnMishBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/mish_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：计算[aclnnMish](../../mish/docs/aclnnMish&aclnnInplaceMish.md)的反向传播过程。
+- 接口功能：计算[aclnnMish](../../mish/docs/aclnnMish&aclnnInplaceMish.md)的反向传播。
 
 ## 函数原型
 

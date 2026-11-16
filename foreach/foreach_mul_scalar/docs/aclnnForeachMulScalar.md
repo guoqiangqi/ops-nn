@@ -1,7 +1,5 @@
 # aclnnForeachMulScalar
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_mul_scalar)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -113,7 +111,7 @@ aclnnStatus aclnnForeachMulScalar(
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -147,7 +145,7 @@ aclnnStatus aclnnForeachMulScalar(
   <!-- end id7 -->
 
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：数据类型与入参`x`的数据类型具有一定对应关系：
+  - <term>Ascend 950PR&950DT系列产品</term>：
     - 参数`x`、`out`支持包含的最大Tensor个数均为50。
     - 参数`scalar`的数据类型与入参`x`的数据类型具有一定对应关系：
       - 当`x`的数据类型为FLOAT32、INT32时，数据类型与`x`的数据类型保持一致。

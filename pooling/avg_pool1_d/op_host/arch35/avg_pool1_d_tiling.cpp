@@ -50,8 +50,8 @@ static ge::graphStatus ValidateDtype(gert::TilingContext* context)
     // SE §5.3: format must be ND
     auto format = inputDesc->GetStorageFormat();
     OP_CHECK_IF(format != ge::FORMAT_ND,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(format).c_str(),
-                                                      "format must be ND"),
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(format).c_str(),
+                                                       "format must be ND"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -137,7 +137,7 @@ static void DumpTilingData(gert::TilingContext* context, const AvgPool1dTilingDa
 {
     OP_LOGD(context,
             "AvgPool1dTilingData: needCoreNum=%d, totalOutputElements=%ld, L=%ld, L_out=%ld, "
-            "ksize=%d, strides=%d, pad_left=%d, pad_right=%d, count_include_pad=%d",
+            "ksize=%ld, strides=%ld, pad_left=%ld, pad_right=%ld, count_include_pad=%d",
             tiling->needCoreNum, tiling->totalOutputElements, tiling->L, tiling->L_out, tiling->ksize, tiling->strides,
             tiling->pad_left, tiling->pad_right, tiling->count_include_pad);
 }
@@ -162,18 +162,33 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
+// README §计算公式要求 L_out 取下取整/上取整；被除数 (L + pads - ksize) 在
+// ksize > L_padded 且 L > 0 时可为负，而 C++ 整数除法向零截断，需要显式取到 floor。
+// 除数 strides 已校验 >= 1，故只需处理负被除数。
+static int64_t FloorDiv(int64_t value, int64_t divisor)
+{
+    int64_t quotient = value / divisor;
+    if (value < 0 && quotient * divisor != value) {
+        quotient -= 1;
+    }
+    return quotient;
+}
+
 // ══ 计算 L_out（MDE §3.2 / SE §6.4）══
 static int64_t ComputeLOut(int64_t L, int64_t ksize, int64_t strides, int64_t padLeft, int64_t padRight, bool ceilMode)
 {
     if (L == 0) {
         return 0;
     }
-    int64_t LOut;
-    if (ceilMode) {
-        LOut = (L + padLeft + padRight - ksize + strides - 1) / strides + 1;
-    } else {
-        LOut = (L + padLeft + padRight - ksize) / strides + 1;
+    // 等价于 ceil/floor((L + pads - ksize) / strides) + 1，但先做整除再对余数补 1，
+    // 避免 strides 接近 INT64_MAX 时 "+ strides - 1" 溢出（超大 stride 边界用例）。
+    int64_t numerator = L + padLeft + padRight - ksize;
+    int64_t LOut = FloorDiv(numerator, strides) + 1;
+    if (ceilMode && numerator % strides != 0) {
+        LOut += 1;
     }
+    // ceil_mode 末窗口修正（需求 §4.5.2）：仅当 padLeft > 0 时生效，确保最后一个窗口的起始点
+    // 落在图像内；padLeft == 0 时有意不做该修正（与 PyTorch 的 ceil_mode 行为不同）。
     if (padLeft > 0 && (LOut - 1) * strides >= L + padLeft) {
         LOut -= 1;
     }
@@ -223,10 +238,10 @@ static ge::graphStatus ParseShapeAndAttrs(gert::TilingContext* context, AvgPool1
     int64_t LOut = ComputeLOut(L, ksize, strides, padLeft, padRight, ceilMode);
     tiling->L_out = LOut;
     tiling->totalOutputElements = nc * LOut;
-    tiling->ksize = static_cast<int32_t>(ksize);
-    tiling->strides = static_cast<int32_t>(strides);
-    tiling->pad_left = static_cast<int32_t>(padLeft);
-    tiling->pad_right = static_cast<int32_t>(padRight);
+    tiling->ksize = ksize;
+    tiling->strides = strides;
+    tiling->pad_left = padLeft;
+    tiling->pad_right = padRight;
     tiling->count_include_pad = countIncludePad ? 1 : 0;
     return ge::GRAPH_SUCCESS;
 }
