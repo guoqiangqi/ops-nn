@@ -1083,7 +1083,7 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_regbase
             iss >> v[i];
         }
         EXPECT_GT(v[0], 0UL);
-        EXPECT_EQ(v[12], 440UL);  // padLineNum
+        EXPECT_EQ(v[12], 440UL);   // padLineNum
         EXPECT_EQ(v[20], 32UL);    // lineHeadIter
         EXPECT_EQ(v[26], 65536UL); // softmaxBuffSize == 64KB
     }
