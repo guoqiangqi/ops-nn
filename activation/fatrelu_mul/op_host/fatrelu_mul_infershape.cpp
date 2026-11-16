@@ -14,6 +14,9 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace ge;
 
@@ -23,6 +26,7 @@ static constexpr int64_t IDX_0 = 0;
 static constexpr int64_t SIZE_2 = 2;
 static constexpr int64_t UNKNOWN_RANK_DIM = -2;
 static constexpr int64_t UNKNOWN_DIM_VALUE = -1;
+static constexpr int64_t MIN_RANK = 2; // rank(x) >= 2 (no upper bound, row-model rank transparent)
 
 static ge::graphStatus InferShape4FatreluMul(gert::InferShapeContext* context)
 {
@@ -30,11 +34,27 @@ static ge::graphStatus InferShape4FatreluMul(gert::InferShapeContext* context)
 
     // get input shapes
     auto xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(
+        xShape == nullptr,
+        OP_LOGE_WITH_INVALID_INPUT(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "fatrelu_mul" : (context)->GetNodeName()),
+            "x"),
+        return ge::GRAPH_FAILED);
 
     // get output shapes
     auto yShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    if (yShape == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "fatrelu_mul" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "InferShape framework object yShape is unavailable; check the operator registration and "
+                               "context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "InferShape framework object yShape is unavailable; check the "
+                                                         "operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
 
     // unknown rank (-2): propagate as-is, output rank depends on input rank
     if (xShape->GetDimNum() == 1 && xShape->GetDim(0) == UNKNOWN_RANK_DIM) {
@@ -45,6 +65,13 @@ static ge::graphStatus InferShape4FatreluMul(gert::InferShapeContext* context)
     }
 
     size_t xDimNum = xShape->GetDimNum();
+    // rank contract: rank(x) >= 2, no upper bound (row model
+    // is rank transparent); a lower rank has no valid last dim to halve (rank=0
+    // would underflow GetDim(xDimNum-1)). -1/-2 dynamic dims keep their dedicated
+    // propagation branches above and are unaffected by this guard.
+    const int64_t xRank = static_cast<int64_t>(xDimNum);
+    OP_CHECK_IF(xRank < MIN_RANK, OP_LOGE(context->GetNodeName(), "The rank of x should be >= 2, but is %ld.", xRank),
+                return ge::GRAPH_FAILED);
     yShape->SetDimNum(xDimNum);
 
     *yShape = *xShape;

@@ -1,7 +1,5 @@
 # aclnnPreluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/p_relu_grad_update)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -215,7 +213,7 @@ aclnnStatus aclnnPreluBackward(
       <td>weight的元素个数为1时，gradWeight的shape与weight不相同。</td>
     </tr>
     <tr>
-      <td>gradOutput和self的shape不满足条件broadcastshape条件。</td>
+      <td>gradOutput和self的shape不满足broadcast关系，或广播后的shape与self的shape不一致。</td>
     </tr>
   </tbody></table>
 

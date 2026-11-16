@@ -167,7 +167,7 @@ aclnnStatus aclnnForeachPowScalarV2(
       <td>x和out的数据类型不一致。</td>
     </tr>
      <tr>
-      <td>x与out的shape不满足约束。</td>
+      <td>x与out的shape不满足约束，或x与out的TensorList长度不一致。</td>
     </tr>
       <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>

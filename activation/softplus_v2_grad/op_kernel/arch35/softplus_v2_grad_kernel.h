@@ -74,11 +74,19 @@ __aicore__ inline int64_t CalcTransferCount(const int64_t* normal_shape, int64_t
 
 template <typename T>
 __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ubuf__ T* src1, uint32_t count,
-                                         uint32_t VL, uint16_t rep, float beta, float threshold)
+                                         uint32_t VL, uint16_t rep, float beta, float threshold, float clamp)
 {
+    (void)clamp;
+    static constexpr AscendC::Reg::DivSpecificMode preciseDivMode = {AscendC::Reg::MaskMergeMode::ZEROING, true};
     // 寄存器声明
-    AscendC::Reg::RegTensor<T> src0Reg, src1Reg;
-    AscendC::Reg::RegTensor<T> regT1, regT2, regT3, regT4, regT5, dstReg;
+    AscendC::Reg::RegTensor<T> src0Reg;
+    AscendC::Reg::RegTensor<T> src1Reg;
+    AscendC::Reg::RegTensor<T> regT1;
+    AscendC::Reg::RegTensor<T> regT2;
+    AscendC::Reg::RegTensor<T> regT3;
+    AscendC::Reg::RegTensor<T> regT4;
+    AscendC::Reg::RegTensor<T> regT5;
+    AscendC::Reg::RegTensor<T> dstReg;
     AscendC::Reg::RegTensor<T> regThresh;
     AscendC::Reg::MaskReg padMask;
     AscendC::Reg::MaskReg cmpMask;
@@ -86,7 +94,10 @@ __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ub
 
     for (uint16_t i = 0; i < rep; i++) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, VL);
-        padMask = AscendC::Reg::UpdateMask<T>(count);
+        // 尾块掩码逐 repeat 收敛: rem = count - i*VL，最后一轮仅覆盖剩余 lane
+        // （参照 relu6_d.h canonical 写法）
+        uint32_t rem = count - static_cast<uint32_t>(i) * VL;
+        padMask = AscendC::Reg::UpdateMask<T>(rem);
 
         // --- Load: UB → Reg ---
         AscendC::Reg::LoadAlign(src0Reg, src0, aReg); // 读 input_features
@@ -96,23 +107,15 @@ __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ub
         //     T1 = beta * input_features
         AscendC::Reg::Muls<T>(regT1, src0Reg, beta, padMask);
 
-        // S2: Neg(T1) → T2
-        AscendC::Reg::Neg<T>(regT2, regT1, padMask);
-
-        // S3: Exp(T2) → T3
-        AscendC::Reg::Exp<T>(regT3, regT2, padMask);
-
-        // S4: Adds(T3, 1.0f) → T4
+        // Literal formula: grad * exp(beta*self) / (1 + exp(beta*self)).
+        // No exponent clamp; preserve the original multiplication before division.
+        AscendC::Reg::Exp<T>(regT3, regT1, padMask);
         AscendC::Reg::Adds<T>(regT4, regT3, static_cast<T>(1.0f), padMask);
+        AscendC::Reg::Mul<T>(regT2, src1Reg, regT3, padMask);
+        AscendC::Reg::Div<T, &preciseDivMode>(regT5, regT2, regT4, padMask);
 
-        // S5: Div(input_gradients, T4) → T5
-        AscendC::Reg::Div<T>(regT5, src1Reg, regT4, padMask);
-
-        // S6: Sub(T1, T1) → regZero（零寄存器）
-        AscendC::Reg::Sub<T>(regT2, regT1, regT1, padMask);
-
-        // S7: Adds(regZero, threshold) → regThresh（阈值寄存器）
-        AscendC::Reg::Adds<T>(regThresh, regT2, threshold, padMask);
+        // Compare against the literal threshold even when beta*self is infinite.
+        AscendC::Reg::Duplicate<T>(regThresh, static_cast<T>(threshold));
 
         // S8: Compare(T1, regThresh, GT) → cmpMask
         AscendC::Reg::Compare<T, AscendC::CMPMODE::GT>(cmpMask, regT1, regThresh, padMask);
@@ -122,6 +125,52 @@ __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ub
 
         // --- Store: Reg → UB ---
         AscendC::Reg::StoreAlign(dst, dstReg, aReg, padMask);
+    }
+}
+
+// Compress selected index bits; masks are prepared once on the scalar side.
+template <typename U, int SHIFT>
+__simd_callee__ inline void CompressBroadcastBits(AscendC::Reg::RegTensor<U>& value, uint32_t moveMask,
+                                                  AscendC::Reg::MaskReg& active)
+{
+    if (moveMask != 0) {
+        AscendC::Reg::RegTensor<U> mask, moved;
+        AscendC::Reg::Duplicate(mask, static_cast<U>(moveMask));
+        AscendC::Reg::And(moved, value, mask, active);
+        AscendC::Reg::Xor(value, value, moved, active);
+        AscendC::Reg::ShiftRights(moved, moved, static_cast<int16_t>(SHIFT), active);
+        AscendC::Reg::Or(value, value, moved, active);
+    }
+}
+
+// Expand a compact contiguous input inside UB; this only permutes input bits.
+template <typename T, int64_t RANK>
+__simd_vf__ inline void ExpandCompactBroadcastVF(__ubuf__ T* dst, __ubuf__ T* src, uint32_t count, uint32_t keepMask,
+                                                 uint32_t move0, uint32_t move1, uint32_t move2, uint32_t move3,
+                                                 uint32_t move4)
+{
+    using U = typename std::conditional<sizeof(T) == 2, uint16_t, uint32_t>::type;
+    using I = typename std::conditional<sizeof(T) == 2, int16_t, int32_t>::type;
+    constexpr uint32_t lanes = AscendC::GetVecLen() / sizeof(T);
+    AscendC::Reg::RegTensor<I> sequence;
+    AscendC::Reg::RegTensor<U> flat, offset, mask;
+    AscendC::Reg::RegTensor<T> value;
+    AscendC::Reg::Arange(sequence, static_cast<I>(0));
+    AscendC::Reg::Duplicate(mask, static_cast<U>(keepMask));
+    for (uint16_t rep = 0; rep < (count + lanes - 1) / lanes; ++rep) {
+        uint32_t remaining = count - rep * lanes;
+        auto active = AscendC::Reg::UpdateMask<T>(remaining);
+        AscendC::Reg::Adds(flat, (AscendC::Reg::RegTensor<U>&)sequence, static_cast<U>(rep * lanes), active);
+        AscendC::Reg::And(offset, flat, mask, active);
+        CompressBroadcastBits<U, 1>(offset, move0, active);
+        CompressBroadcastBits<U, 2>(offset, move1, active);
+        CompressBroadcastBits<U, 4>(offset, move2, active);
+        CompressBroadcastBits<U, 8>(offset, move3, active);
+        if constexpr (sizeof(U) == 4)
+            CompressBroadcastBits<U, 16>(offset, move4, active);
+        AscendC::Reg::Gather(value, src, offset, active);
+        auto address = AscendC::Reg::CreateAddrReg<T>(rep, lanes);
+        AscendC::Reg::StoreAlign(dst, value, address, active);
     }
 }
 
@@ -140,9 +189,12 @@ class SoftplusV2GradKernel {
     AscendC::GlobalTensor<T> gmIn_[kMaxInputSlots];
     AscendC::GlobalTensor<T> gmOut_[kMaxOutputSlots];
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
-    AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
+    AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots]{};
     int64_t nddmaOuterIters_[kMaxInputSlots];
     int64_t nddma_dims_;
+    bool compactBroadcast_ = false;
+    uint32_t gatherKeep_[kMaxInputSlots] = {};
+    uint32_t gatherMove_[kMaxInputSlots][5] = {};
     float beta_;
     float threshold_;
 
@@ -189,10 +241,49 @@ public:
             for (int64_t d = k; d < RANK - nddma_dims_; d++)
                 nddmaOuterIters_[inp] *= (d == k) ? td_->split.a_i : dstShape[d];
         }
+        if constexpr (RANK > 8) {
+            compactBroadcast_ = td_->rank > 8 && nddmaOuterIters_[0] > 8;
+            for (int64_t d = k + 1; d < RANK; ++d) {
+                int64_t size = dstShape[d];
+                compactBroadcast_ = compactBroadcast_ && size > 0 && (size & (size - 1)) == 0;
+            }
+            if (compactBroadcast_) {
+                for (int inp = 0; inp < kMaxInputSlots; ++inp) {
+                    uint32_t outputBits = 0, keep = 0;
+                    for (int64_t d = RANK - 1; d >= k; --d) {
+                        uint32_t size = static_cast<uint32_t>(d == k ? td_->split.a_i : dstShape[d]);
+                        uint32_t bits = 0;
+                        for (uint32_t v = size - 1; v > 0; v >>= 1)
+                            ++bits;
+                        if (td_->input_shapes[inp][d] != 1 && bits != 0) {
+                            keep |= ((1U << bits) - 1) << outputBits;
+                        }
+                        outputBits += bits;
+                    }
+                    gatherKeep_[inp] = keep;
+                    uint32_t mask = keep, holes = (~mask) << 1;
+                    for (uint32_t stage = 0; stage < 5; ++stage) {
+                        uint32_t prefix = holes ^ (holes << 1);
+                        prefix ^= prefix << 2;
+                        prefix ^= prefix << 4;
+                        prefix ^= prefix << 8;
+                        prefix ^= prefix << 16;
+                        uint32_t moved = prefix & mask;
+                        gatherMove_[inp][stage] = moved;
+                        mask = (mask ^ moved) | (moved >> (1U << stage));
+                        holes &= ~prefix;
+                    }
+                }
+            }
+        }
     }
 
     __aicore__ inline void Process()
     {
+        // 空 Tensor 短路: Host 侧 numel==0 时 num_cores=0 且 SetBlockDim(1)，直接返回不发起 GM 读写
+        if (td_->multicore.num_cores == 0) {
+            return;
+        }
         int32_t evMTE2toV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
         int32_t evVtoMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2));
         int32_t evVtoMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
@@ -248,7 +339,7 @@ private:
             asc_vf_call<SoftplusV2GradVF<float>>((__ubuf__ float*)buf_[UB_RESULT].Get<float>().GetPhyAddr(),
                                                  (__ubuf__ float*)buf_[UB_SELF].Get<float>().GetPhyAddr(),
                                                  (__ubuf__ float*)buf_[UB_GRAD_O].Get<float>().GetPhyAddr(), count,
-                                                 VL_F, rep, beta_, threshold_);
+                                                 VL_F, rep, beta_, threshold_, kExpInputClamp);
 
             // V→MTE3 sync
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
@@ -311,7 +402,7 @@ private:
             asc_vf_call<SoftplusV2GradVF<float>>((__ubuf__ float*)buf_[UB_RESULT].Get<float>().GetPhyAddr(),
                                                  (__ubuf__ float*)buf_[UB_SELF_FP32].Get<float>().GetPhyAddr(),
                                                  (__ubuf__ float*)buf_[UB_GRAD_O_FP32].Get<float>().GetPhyAddr(), count,
-                                                 VL_F, rep, beta_, threshold_);
+                                                 VL_F, rep, beta_, threshold_, kExpInputClamp);
 
             // S4: Cast UB_RESULT(fp32)→UB_TEMP(fp16), CAST_RINT（缩精度）
             AscendC::Cast(buf_[UB_TEMP].template Get<T>(), buf_[UB_RESULT].template Get<float>(),
@@ -335,6 +426,31 @@ private:
         int64_t k = td_->split.axis;
         int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
         const int64_t* dstShape = td_->max_bro_shape;
+        if constexpr (RANK > 8) {
+            if (compactBroadcast_) {
+                // A split-axis slice of a dense input is contiguous before broadcast.
+                int64_t compactCount = CalcTransferCount(td_->input_shapes[inputIdx], RANK, k, a_i_seg);
+                int64_t count = a_i_seg;
+                for (int64_t d = k + 1; d < RANK; ++d)
+                    count *= dstShape[d];
+                AscendC::DataCopyExtParams ext = {1, static_cast<uint32_t>(compactCount * sizeof(T)), 0, 0, 0};
+                AscendC::DataCopyPadExtParams<T> pad = {false, 0, 0, 0};
+                // Slot 3 is not live until both inputs have reached their compute slots.
+                AscendC::DataCopyPad(buf_[3].Get<T>(), gmIn_[inputIdx][off], ext, pad);
+                auto mte2v = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(mte2v);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(mte2v);
+                asc_vf_call<ExpandCompactBroadcastVF<T, RANK>>(
+                    (__ubuf__ T*)buf_[slot].Get<T>().GetPhyAddr(), (__ubuf__ T*)buf_[3].Get<T>().GetPhyAddr(),
+                    static_cast<uint32_t>(count), gatherKeep_[inputIdx], gatherMove_[inputIdx][0],
+                    gatherMove_[inputIdx][1], gatherMove_[inputIdx][2], gatherMove_[inputIdx][3],
+                    gatherMove_[inputIdx][4]);
+                auto vmte2 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(vmte2);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(vmte2);
+                return;
+            }
+        }
 
         auto params = nddmaParams_[inputIdx];
         int64_t k_nd = RANK - 1 - k;

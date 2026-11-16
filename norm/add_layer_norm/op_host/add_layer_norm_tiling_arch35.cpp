@@ -681,10 +681,7 @@ ge::graphStatus AddLayerNormRegbaseTiling::DoLibApiTiling() { return ge::GRAPH_S
 
 ge::graphStatus AddLayerNormRegbaseTiling::GetWorkspaceSize()
 {
-    auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -863,11 +860,11 @@ ge::graphStatus AddLayerNormRegbaseTiling::DoOpTiling()
         rowsPerCore_ = (rows_ + blockNum - 1) / blockNum;
         rowsPerTailCore_ = rows_ - (blockNum - 1) * rowsPerCore_;
         tailCoreStartIndex_ = blockNum - 1;
-        int64_t perLoopMax = static_cast<int64_t>(ubSize_) / static_cast<int64_t>(sizeof(float));
+        int64_t perLoopMax = static_cast<int64_t>(ubSize_) / (OUTPUT_NUM * static_cast<int64_t>(sizeof(float)));
         int64_t chunk = (perLoopMax < rowsPerCore_) ? perLoopMax : rowsPerCore_;
         rowsPerLoop_ = chunk / elemsPerBlock * elemsPerBlock;
         if (rowsPerLoop_ < 1) {
-            rowsPerLoop_ = rowsPerCore_;
+            rowsPerLoop_ = elemsPerBlock;
         }
         colsPerLoop_ = 0;
         colsLoopCount_ = 0;

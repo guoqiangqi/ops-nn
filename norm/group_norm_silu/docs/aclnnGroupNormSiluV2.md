@@ -134,7 +134,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>group（int64_t）</td>
         <td>输入</td>
         <td>表示将输入self的第2维分为group组。</td>
-        <td>group需可以整除self的第一维度。</td>
+        <td>group需可以整除self的第二维度。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -168,7 +168,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>与self一致</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>meanOut（aclTensor*）</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>rstdOut（aclTensor*）</td>
@@ -188,7 +188,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>workspaceSize（uint64_t*）</td>

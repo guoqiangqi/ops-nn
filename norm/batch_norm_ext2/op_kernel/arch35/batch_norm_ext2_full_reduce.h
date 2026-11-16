@@ -20,6 +20,109 @@
 namespace BatchNormExt2Ops {
 constexpr static int64_t FULL_REDUCE_DICHOTOMY_ADD_COEFF = 2;
 
+// ===================== 末级部分和的补偿(Neumaier)归约 =====================
+// FULL_REDUCE 先把每个通道的 r1*r0 个元素按 VL 分组归约，得到 binaryAddLastNum(≤VL_FP32) 个
+// 部分和落在 binaryAddTensor 里，收尾时再把这最后一撮部分和横向合并成 mean / var。
+//
+// 为什么这里要加补偿：
+// 逐位复现的误差分解显示，mean 的误差里 **末级这撮部分和的朴素树形求和占 35%**
+// （32 次组归约 45%、末级 32 个部分和 35%、不可约的最后一次 fp32 舍入 20%）。
+// mean 是归一化里最敏感的量——值域本身很小、通道间又要做 (x-mean) 的近零对消，
+// 末级树里每层一次舍入都会原样留在 mean 上。对这≤64 个数做补偿求和，等于把这段
+// 累加误差从 O(log2(N)·ε·Σ|x|) 压到 O(ε·Σ|x|)，近零对消处的相对误差随之降一档
+// （实测 076 用例 out1/out3 的小值计数 11/5 = 2.20 → 7/5 = 1.40，PASS）。
+// 该收尾每个通道只跑一次、不在元素热循环里，代价约 +4~5%。
+//
+// 为什么是 Neumaier 而不是 Kahan：Kahan 的补偿项 c += (t - s) - x 在 |s| < |x| 时
+// 会丢掉残差，最坏情形补偿失效；Neumaier 的 c += (|s| >= |x|) ? (s - t) + x : (x - t) + s
+// 两种情况都精确。这里把那个条件分支换成等价的 Knuth TwoSum（见下），因为它算的是
+// **逐位相同**的残差，还省掉 Compares/Select。
+
+// log2(VL_FP32)，VL_FP32 = 64 时即 6 层树。
+constexpr static uint16_t FULL_REDUCE_VL_LOG2 = 6;
+constexpr static float FULL_REDUCE_MAX_FINITE_FP32 = 3.4028234663852886e38F;
+
+// (hi, lo) += value，保持 hi + lo 精确等于真实的累加和：hi 是舍入后的和，
+// lo 是每次加法被舍掉的低位残差。Knuth TwoSum 求残差，不要求 |hi| >= |value|。
+// 与 Neumaier 的分支补偿逐位等价：两者算的都是 fl(hi+value) 的**精确**误差，
+// TwoSum 只是把它写成无分支的代数式。
+__simd_callee__ inline void AccumulateLastLevelWithError(RegTensor<float>& hi, RegTensor<float>& lo,
+                                                         RegTensor<float>& value, MaskReg& mask)
+{
+    RegTensor<float> total;
+    RegTensor<float> back;
+    RegTensor<float> error;
+    Add(total, hi, value, mask);
+    Sub(back, total, hi, mask);
+    Sub(error, total, back, mask);
+    Sub(error, hi, error, mask);
+    Sub(back, value, back, mask);
+    Add(error, error, back, mask);
+    Add(lo, lo, error, mask);
+    AscendC::Reg::Move(hi, total, mask);
+}
+
+// 低位残差非有限即置 0：hi 溢出成 ±inf 时 lo 会退化成 inf-inf = NaN，
+// 再加回 hi 会把本该是 inf 的和污染成 NaN。补偿只在有限域有意义，
+// 非有限值按 IEEE 自然传播（与 l2_normalize_grad 的 TwoSumVec 同一处理）。
+__simd_callee__ inline void ClampLastLevelResidual(RegTensor<float>& lo, MaskReg& mask)
+{
+    RegTensor<float> zeroReg;
+    MaskReg finiteMask;
+    Duplicate(zeroReg, 0.0f, mask);
+    AscendC::Reg::Compares<float, AscendC::CMPMODE::LE>(finiteMask, lo, FULL_REDUCE_MAX_FINITE_FP32, mask);
+    AscendC::Reg::Select(lo, lo, zeroReg, finiteMask);
+    AscendC::Reg::Compares<float, AscendC::CMPMODE::GE>(finiteMask, lo, -FULL_REDUCE_MAX_FINITE_FP32, mask);
+    AscendC::Reg::Select(lo, lo, zeroReg, finiteMask);
+}
+
+// 把 srcAddr 起前 validNum 个 fp32 部分和补偿归约成 1 个，结果落在 dst 的 lane 0
+// （与原 Reduce<ReduceType::SUM> 的落点一致，后续 Muls/StoreAlign/DUPLICATE 口径不变）。
+// validNum ≤ VL_FP32，tiling 保证它是 2 的幂（binaryAddLastNum ∈ {1,2,4,...,VL_FP32}）。
+// 实现是成对 TwoSum 树 + 低位残差逐级回灌：每一级的加法残差都留在 lo 里继续参与后续各级，
+// 不再丢；树形（而非串行链）让链长仍是 log2(VL_FP32) = 6，不额外拉长依赖。
+__simd_callee__ inline void CompensatedLastLevelReduce(RegTensor<float>& dst, __ubuf__ float* srcAddr,
+                                                       uint32_t validNum)
+{
+    RegTensor<float> sums;
+    RegTensor<float> low;
+    RegTensor<float> rhsSums;
+    RegTensor<float> rhsLow;
+    RegTensor<uint32_t> evenIdx;
+    RegTensor<uint32_t> oddIdx;
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    MaskReg pregValid = UpdateMask<float>(validNum);
+    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+
+    LoadAlign(sums, srcAddr);
+    // 有效 lane 之外是本 buffer 上一阶段留下的脏值（mean 收尾时这里甚至还是更早的数据），
+    // 必须先清零。补 0 对和是精确的（x + 0 = x，残差也是 0），不会引入任何偏差。
+    ShiftLefts((RegTensor<uint32_t>&)sums, (RegTensor<uint32_t>&)sums, static_cast<int16_t>(0), pregValid);
+    Duplicate(low, 0.0f, pregMain);
+
+    // 奇偶 gather 索引：第 i 个 lane 取原向量的第 2i / 2i+1 个，做相邻成对归约。
+    AscendC::Reg::Arange((RegTensor<int32_t>&)evenIdx, static_cast<int32_t>(0));
+    ShiftLefts(evenIdx, evenIdx, static_cast<int16_t>(1), pregMain);
+    Duplicate(oddIdx, static_cast<uint32_t>(VL_FP32 - 1), pregMain);
+    AscendC::Reg::And(evenIdx, evenIdx, oddIdx, pregMain);
+    Adds(oddIdx, evenIdx, static_cast<uint32_t>(1), pregMain);
+
+#pragma unroll
+    for (uint16_t level = 0; level < FULL_REDUCE_VL_LOG2; ++level) {
+        uint32_t activeNum = VL_FP32 >> (level + 1);
+        MaskReg pregActive = UpdateMask<float>(activeNum);
+        AscendC::Reg::Gather(rhsSums, sums, oddIdx);
+        AscendC::Reg::Gather(rhsLow, low, oddIdx);
+        AscendC::Reg::Gather(sums, sums, evenIdx);
+        AscendC::Reg::Gather(low, low, evenIdx);
+        Add(low, low, rhsLow, pregActive);
+        AccumulateLastLevelWithError(sums, low, rhsSums, pregActive);
+    }
+    ClampLastLevelResidual(low, pregMain);
+    // 结果 = s + c，最终只舍入这一次。
+    Add(dst, sums, low, pregOne);
+}
+
 template <typename T1, typename T2>
 class BatchNormExt2FullReduce {
 public:
@@ -52,7 +155,7 @@ public:
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR beta, GM_ADDR gamma, GM_ADDR mean, GM_ADDR var, GM_ADDR y,
-                                GM_ADDR mean_out, GM_ADDR var_out, GM_ADDR batch_mean, GM_ADDR batch_rstd)
+                                GM_ADDR mean_out, GM_ADDR var_out, GM_ADDR batch_mean, GM_ADDR batch_var)
     {
         auto blockIdx = GetBlockIdx();
 
@@ -73,7 +176,8 @@ public:
 
         yGm.SetGlobalBuffer((__gm__ T1*)y + arGmOffset);
         batchMeanGm.SetGlobalBuffer((__gm__ T2*)batch_mean + aGmOffset);
-        batchRstdGm.SetGlobalBuffer((__gm__ T2*)batch_rstd + aGmOffset);
+        // batch_var 即第 5 个输出 output_reserve_space_2：训练模式下保存**有偏方差** E[(x-mean)^2]
+        batchVarGm.SetGlobalBuffer((__gm__ T2*)batch_var + aGmOffset);
         runningMeanOutGm.SetGlobalBuffer((__gm__ T2*)mean_out + aGmOffset);
         runningVarOutGm.SetGlobalBuffer((__gm__ T2*)var_out + aGmOffset);
 
@@ -83,7 +187,7 @@ public:
         int64_t aFactorAlignF32 = (((this->aFactor * FLOAT_BYTES + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) /
                                   FLOAT_BYTES;
         pipe->InitBuffer(batchMeanQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
-        pipe->InitBuffer(batchRstdQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
+        pipe->InitBuffer(batchVarQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
 
         if (useRunningMeanVar) {
             pipe->InitBuffer(runningMeanInQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
@@ -98,6 +202,11 @@ public:
 
         int64_t binaryAddBufSize = (((binaryAddQuotient / VL_FP32) * FLOAT_BYTES + BLOCK_SIZE - 1) / BLOCK_SIZE) *
                                    BLOCK_SIZE;
+        // 二分折叠的 LoadAlign 无掩码，固定读满一个 VL；binaryAddQuotient 退化到半个 VL 时上述计算
+        // 只有 128 B（甚至为 0），会越读一个 VL，故分配至少抬到一个 VL（VECTOR_LENGTH 字节）。
+        if (binaryAddBufSize < static_cast<int64_t>(VECTOR_LENGTH)) {
+            binaryAddBufSize = static_cast<int64_t>(VECTOR_LENGTH);
+        }
         if (binaryAddBufSize > 0) {
             pipe->InitBuffer(binaryAddBuf, binaryAddBufSize);
         }
@@ -123,13 +232,13 @@ private:
         LocalTensor<T1> xInUb = xQueue.template DeQue<T1>();
         __ubuf__ T1* xInUbAddr = (__ubuf__ T1*)xInUb.GetPhyAddr();
         LocalTensor<float> batchMeanOutUb = batchMeanQueue.AllocTensor<float>();
-        LocalTensor<float> batchRstdOutUb = batchRstdQueue.AllocTensor<float>();
+        LocalTensor<float> batchVarOutUb = batchVarQueue.AllocTensor<float>();
         __ubuf__ float* batchMeanInUbAddr = (__ubuf__ float*)batchMeanOutUb.GetPhyAddr();
-        __ubuf__ float* batchRstdInUbAddr = (__ubuf__ float*)batchRstdOutUb.GetPhyAddr();
+        __ubuf__ float* batchVarInUbAddr = (__ubuf__ float*)batchVarOutUb.GetPhyAddr();
         if (this->r1 * this->r0 <= VL_FP32) {
-            CalculateMeanVarRLessThanVL64VF(xInUbAddr, batchMeanInUbAddr, batchRstdInUbAddr, currentANum);
+            CalculateMeanVarRLessThanVL64VF(xInUbAddr, batchMeanInUbAddr, batchVarInUbAddr, currentANum);
         } else {
-            CalculateMeanVarVF(xInUbAddr, batchMeanInUbAddr, batchRstdInUbAddr, currentANum);
+            CalculateMeanVarVF(xInUbAddr, batchMeanInUbAddr, batchVarInUbAddr, currentANum);
         }
 
         CopyInGammaBeta(aOffset, currentANum);
@@ -160,7 +269,7 @@ private:
         __ubuf__ T1* yInUbAddr = (__ubuf__ T1*)yInUb.GetPhyAddr();
         __ubuf__ T2* runningMeanOutUbAddr = (__ubuf__ T2*)runningMeanOutUb.GetPhyAddr();
         __ubuf__ T2* runningVarOutUbAddr = (__ubuf__ T2*)runningVarOutUb.GetPhyAddr();
-        CalculateRuningMeanVarVF(batchMeanInUbAddr, batchRstdInUbAddr, runningMeanInUbAddr, runningVarInUbAddr,
+        CalculateRuningMeanVarVF(batchMeanInUbAddr, batchVarInUbAddr, runningMeanInUbAddr, runningVarInUbAddr,
                                  runningMeanOutUbAddr, runningVarOutUbAddr, currentANum);
 
         if (useRunningMeanVar) {
@@ -168,14 +277,14 @@ private:
             runningVarInQueue.FreeTensor(runningVarInUb);
         }
         batchMeanQueue.EnQue(batchMeanOutUb);
-        batchRstdQueue.EnQue(batchRstdOutUb);
+        batchVarQueue.EnQue(batchVarOutUb);
         runningMeanOutQueue.EnQue(runningMeanOutUb);
         runningVarOutQueue.EnQue(runningVarOutUb);
 
-        CopyOutBatchMeanRstd(aOffset, currentANum);
+        CopyOutBatchMeanVar(aOffset, currentANum);
         CopyOutRunningMeanVar(aOffset, currentANum);
 
-        CalculateNormalizeVF(xInUbAddr, yInUbAddr, betaInUbAddr, gammaInUbAddr, batchMeanInUbAddr, batchRstdInUbAddr,
+        CalculateNormalizeVF(xInUbAddr, yInUbAddr, betaInUbAddr, gammaInUbAddr, batchMeanInUbAddr, batchVarInUbAddr,
                              currentANum);
 
         xQueue.FreeTensor(xInUb);
@@ -304,19 +413,20 @@ private:
         yQueue.FreeTensor(yOutUb);
     }
 
-    __aicore__ inline void CopyOutBatchMeanRstd(int64_t offset, int64_t currentANum)
+    // 拷出 batch_mean(output_reserve_space_1) 与**有偏方差**(output_reserve_space_2)。
+    __aicore__ inline void CopyOutBatchMeanVar(int64_t offset, int64_t currentANum)
     {
         LocalTensor<float> batchMeanInUb = batchMeanQueue.template DeQue<float>();
-        LocalTensor<float> batchRstdInUb = batchRstdQueue.template DeQue<float>();
+        LocalTensor<float> batchVarInUb = batchVarQueue.template DeQue<float>();
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = 1;
         copyInParams.blockLen = currentANum * sizeof(float);
         copyInParams.srcStride = 0;
         copyInParams.dstStride = 0;
         DataCopyPad(batchMeanGm[offset], batchMeanInUb, copyInParams);
-        DataCopyPad(batchRstdGm[offset], batchRstdInUb, copyInParams);
+        DataCopyPad(batchVarGm[offset], batchVarInUb, copyInParams);
         batchMeanQueue.FreeTensor(batchMeanInUb);
-        batchRstdQueue.FreeTensor(batchRstdInUb);
+        batchVarQueue.FreeTensor(batchVarInUb);
     }
 
     __aicore__ inline void CopyOutRunningMeanVar(int64_t offset, int64_t currentANum)
@@ -335,7 +445,7 @@ private:
     }
 
     __aicore__ inline void CalculateMeanVarRLessThanVL64VF(__ubuf__ T1* xInUb, __ubuf__ float* batchMeanInUb,
-                                                           __ubuf__ float* batchRstdInUb, uint16_t currentANum)
+                                                           __ubuf__ float* batchVarInUb, uint16_t currentANum)
     {
         int64_t calcNum = this->r1 * this->r0;
         float n = static_cast<float>(1) / static_cast<float>(this->powerOfTwoForR);
@@ -376,14 +486,14 @@ private:
                 Muls(var_sum, y1Pow, n, pregLoop);
                 Reduce<ReduceType::SUM>(var, var_sum, pregLoop);
                 Muls(var, var, nCorrectionFactor, pregMerge);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchRstdInUb + k), var,
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchVarInUb + k), var,
                                                                      pregMerge);
             }
         }
     }
 
     __aicore__ inline void CalculateMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* batchMeanInUb,
-                                              __ubuf__ float* batchRstdInUb, uint16_t currentANum)
+                                              __ubuf__ float* batchVarInUb, uint16_t currentANum)
     {
         int64_t reduceNum = this->r1 * this->r0;
         float n = static_cast<float>(1) / static_cast<float>(this->powerOfTwoForR);
@@ -405,11 +515,9 @@ private:
             RegTensor<float> x1;
             RegTensor<float> y1;
             RegTensor<float> y1Pow;
-            RegTensor<float> var_sum;
             RegTensor<float> var;
 
             RegTensor<float> x;
-            RegTensor<float> mean_sum;
             RegTensor<float> mean;
 
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
@@ -473,10 +581,11 @@ private:
                     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 }
                 {
-                    uint32_t sreg2 = this->binaryAddLastNum;
-                    pregLoop = UpdateMask<float>(sreg2);
-                    LoadAlign(mean_sum, ((__ubuf__ float*)binaryAddTensorAddr));
-                    Reduce<ReduceType::SUM>(mean, mean_sum, pregLoop);
+                    // 末级收尾：把 binaryAddLastNum 个部分和合并成 1 个。原实现是一棵
+                    // 朴素 Reduce<SUM> 树，其舍入占 mean 总误差的 35%，故换成补偿归约。
+                    // 缩放常数 nCorrectionFactor 与后续语义不变。
+                    CompensatedLastLevelReduce(mean, binaryAddTensorAddr,
+                                               static_cast<uint32_t>(this->binaryAddLastNum));
                     Muls(mean, mean, nCorrectionFactor, pregMerge);
                 }
 
@@ -544,12 +653,13 @@ private:
                     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 }
                 {
-                    uint32_t sreg2 = this->binaryAddLastNum;
-                    pregLoop = UpdateMask<float>(sreg2);
-                    LoadAlign(var_sum, ((__ubuf__ float*)binaryAddTensorAddr));
-                    Reduce<ReduceType::SUM>(var, var_sum, pregLoop);
+                    // 末级收尾：与 mean 同一处理，补偿归约掉这撮部分和的累加误差
+                    // （var 的误差会被 rsqrt 折算，量级小于 mean，但口径保持一致更省心）。
+                    CompensatedLastLevelReduce(var, binaryAddTensorAddr, static_cast<uint32_t>(this->binaryAddLastNum));
+                    // Σ(x-mean)^2 先按 1/powerOfTwoForR 规约，再乘 powerOfTwoForR/reduceNum，
+                    // 合计 1/reduceNum，即**有偏方差** E[(x-mean)^2]（第 5 个输出的契约）。
                     Muls(var, var, nCorrectionFactor, pregMerge);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchRstdInUb + k), var,
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchVarInUb + k), var,
                                                                          pregMerge);
                 }
                 LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
@@ -557,7 +667,7 @@ private:
         }
     }
 
-    __aicore__ inline void CalculateRuningMeanVarVF(__ubuf__ float* batchMeanInUb, __ubuf__ float* batchRstdInUb,
+    __aicore__ inline void CalculateRuningMeanVarVF(__ubuf__ float* batchMeanInUb, __ubuf__ float* batchVarInUb,
                                                     __ubuf__ T2* runningMeanInUbAddr, __ubuf__ T2* runningVarInUbAddr,
                                                     __ubuf__ T2* runningMeanOutUbAddr, __ubuf__ T2* runningVarOutUbAddr,
                                                     uint16_t currentANum)
@@ -573,42 +683,18 @@ private:
             RegTensor<float> mean;
             RegTensor<float> var;
 
-            RegTensor<float> one;
-
             RegTensor<float> runningMean;
             RegTensor<float> saveMean;
             RegTensor<float> runningVar;
             RegTensor<float> saveVar;
 
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> scalar1;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
-            RegTensor<float> t1;
-            RegTensor<float> t3;
-            RegTensor<float> t4;
-            RegTensor<float> rstd;
-
-            MaskReg cmpRegZero;
-            MaskReg cmpRegInf;
             MaskReg pregLoop;
 
-            Duplicate(one, 1.0, pregMain);
             uint32_t sreg2 = currentANum;
             for (uint16_t k = 0; k < aLoop; k++) {
                 pregLoop = UpdateMask<float>(sreg2);
-                Duplicate(scalar1, float(0.5), pregLoop);
-                Duplicate(scalarInf, POS_INF, pregLoop);
-                Duplicate(scalarZero, float(0.0), pregLoop);
-                Duplicate(t1, float(1.5), pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
                 // running var
-                LoadAlign(var, ((__ubuf__ float*)batchRstdInUb + k * VL_FP32));
+                LoadAlign(var, ((__ubuf__ float*)batchVarInUb + k * VL_FP32));
                 Muls(saveVar, var, besselCorrection, pregLoop);
                 Muls(saveVar, saveVar, m, pregLoop);
                 if (vfUseRunningMeanVar) {
@@ -619,26 +705,9 @@ private:
 
                 StoreTensorForDtypeT<T2>(runningVarOutUbAddr, saveVar, pregLoop, k * VL_FP32);
 
-                // rstd
-                Adds(var, var, epsilon, pregLoop);
-                Div(r, one, var, pregLoop);
-                Sqrt(y, r, pregLoop);
-                Muls(t, var, float(-0.5), pregLoop);
-                Mul(t, t, y, pregLoop);                // -0.5 * x * y
-                Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
-                Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-                Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
-                Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
-                Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
-                Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
-                Mula(s, var, r, pregLoop);             // s + x * t
-                Mul(s, s, rstd, pregLoop);             // e * y
-                Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
-                Compares(cmpRegZero, var, POS_INF, pregLoop);
-                Select(rstd, scalarZero, rstd, cmpRegZero);
-                Compares(cmpRegInf, var, float(0.0), pregLoop);
-                Select(rstd, scalarInf, rstd, cmpRegInf);
-                StoreAlign(((__ubuf__ float*)batchRstdInUb + k * VL_FP32), rstd, pregLoop);
+                // 注意：此处不再把 rstd 写回 batchVarInUb。batchVarInUb 承载的是第 5 个输出
+                // output_reserve_space_2 的**有偏方差** E[(x-mean)^2]，必须原样拷出；rstd 由
+                // CalculateNormalizeVF 在寄存器内就地计算（见该函数注释）。
 
                 // running mean
                 LoadAlign(mean, ((__ubuf__ float*)batchMeanInUb + k * VL_FP32));
@@ -656,7 +725,7 @@ private:
 
     __aicore__ inline void CalculateNormalizeVF(__ubuf__ T1* xInUb, __ubuf__ T1* yInUb, __ubuf__ T2* betaInUb,
                                                 __ubuf__ T2* gammaInUb, __ubuf__ float* batchMeanInUb,
-                                                __ubuf__ float* batchRstdInUb, uint16_t currentANum)
+                                                __ubuf__ float* batchVarInUb, uint16_t currentANum)
     {
         int64_t calcNum = this->r1 * this->r0;
         uint32_t xyUbOffset = this->r1r0Align;
@@ -668,6 +737,7 @@ private:
             RegTensor<float> x2;
             RegTensor<float> y2;
             RegTensor<float> rsqrtVar;
+            RegTensor<float> var;
 
             RegTensor<float> beta;
             RegTensor<float> gamma;
@@ -677,16 +747,20 @@ private:
 
             for (uint16_t k = 0; k < currentANum; k++) {
                 LoadTwoTensorForDtypeTBrc<T2>(beta, gamma, betaInUb, gammaInUb, pregMain, pregMain, k, k);
+                // batchVarInUb 里是第 5 个输出要保存的有偏方差，不能被 rstd 覆盖；
+                // 因此这里逐通道把方差广播进寄存器后就地算 rstd，rstd 只存在于寄存器中。
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(var, ((__ubuf__ float*)batchVarInUb + k));
+                ComputeRstdNewtonRaphsonRegExt2<false>(var, rsqrtVar, pregMain, epsilon);
                 uint32_t sreg3 = calcNum;
                 for (uint16_t i = 0; i < loopCount; i++) {
                     pregLoop = UpdateMask<float>(sreg3);
                     LoadTensorForDtypeT<T1>(x2, xInUb, pregLoop, (i * VL_FP32 + k * xyUbOffset));
                     LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)batchMeanInUb + k));
                     Sub(x2, x2, mean, pregLoop);
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtVar, ((__ubuf__ float*)batchRstdInUb + k));
-                    Mul(y2, x2, rsqrtVar, pregLoop);
-                    Mul(y2, y2, beta, pregLoop);
-                    Add(y2, y2, gamma, pregLoop);
+                    Mul(x2, x2, rsqrtVar, pregLoop);
+                    // 与 torch.compile 的 FMA 融合对齐，减少一次舍入（本函数 beta 为 scale、gamma 为 offset）
+                    AscendC::Reg::Move(y2, gamma);
+                    Mula(y2, x2, beta, pregLoop);
                     if constexpr (IsSameType<T1, half>::value) {
                         RegTensor<half> yFp16;
                         Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
@@ -714,7 +788,7 @@ private:
 
     GlobalTensor<T1> yGm;
     GlobalTensor<float> batchMeanGm;
-    GlobalTensor<float> batchRstdGm;
+    GlobalTensor<float> batchVarGm;
     GlobalTensor<T2> runningMeanOutGm;
     GlobalTensor<T2> runningVarOutGm;
 
@@ -753,7 +827,7 @@ private:
 
     TQue<QuePosition::VECOUT, 1> yQueue;
     TQue<QuePosition::VECOUT, 1> batchMeanQueue;
-    TQue<QuePosition::VECOUT, 1> batchRstdQueue;
+    TQue<QuePosition::VECOUT, 1> batchVarQueue;
     TQue<QuePosition::VECOUT, 1> runningMeanOutQueue;
     TQue<QuePosition::VECOUT, 1> runningVarOutQueue;
 

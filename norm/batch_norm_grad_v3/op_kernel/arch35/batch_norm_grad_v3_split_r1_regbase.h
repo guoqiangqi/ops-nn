@@ -234,6 +234,19 @@ public:
             CustomReduceSum(dBetaLocal_, dBetaCacheLocal_[CACHE_LEVEL2_INDEX], 0);
             CustomReduceSum(dGammaLocal_, dGammaCacheLocal_[CACHE_LEVEL2_INDEX], 0);
         }
+        // dgamma 先归约后乘 rstd（cache 归约完成后统一乘一次）
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<float> dgammaValue;
+            Reg::RegTensor<float> rstdValue;
+            Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)rstdLocal_.GetPhyAddr());
+            // dGammaLocal_ 是单元素(ONE_BLK_SIZE)缓存, 用广播读避免整向量越界读
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)dGammaLocal_.GetPhyAddr());
+            Reg::Mul(dgammaValue, dgammaValue, rstdValue, pregMerge);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)dGammaLocal_.GetPhyAddr(),
+                                                                           dgammaValue, pregMerge);
+        }
     }
 
     __aicore__ inline void CustomReduceSum(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
@@ -449,8 +462,12 @@ public:
                 Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
                 LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, i * VL_FP32);
                 LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
+#else
                 Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
+#endif
                 Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
                                                                                pregMerge);
@@ -528,12 +545,19 @@ public:
                 LoadOneTensor<DY_TYPE>(data, binaryAddQTail, pregTailLoop, i * VL_FP32 + halfXBufOffset_);
                 LoadOneTensor<DY_TYPE>(data, binaryAddRTail, pregTailReminderLoop,
                                        i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset_);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ, binaryAddQ, binaryAddQTail, pregTailLoop);
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddR, binaryAddR, binaryAddRTail,
+                                                                 pregTailReminderLoop);
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
+#else
                 Reg::Add(tmp1, binaryAddQ, binaryAddQTail, pregTailLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregTailLoop);
                 Reg::Add(tmp2, binaryAddR, binaryAddRTail, pregTailReminderLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR, tmp2, pregTailReminderLoop);
                 Reg::Add(tmp1, binaryAddQ, binaryAddR, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregLoop);
+#endif
                 Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
                                                                                pregMerge);
@@ -544,8 +568,12 @@ public:
                 LoadOneTensor<DY_TYPE>(data, x, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
                 LoadOneTensor<DY_TYPE>(data, xTail, pregTailLoop,
                                        (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset_);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(x, x, xTail, pregTailLoop);
+#else
                 Reg::Add(tmp2, x, xTail, pregTailLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp2, pregTailLoop);
+#endif
                 Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
@@ -606,8 +634,12 @@ public:
             Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
             LoadOneTensor<DY_TYPE>(data, x, pregLoop, 0);
             LoadOneTensor<DY_TYPE>(data, xTail, pregTailLoop, halfXBufOffset_);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(x, x, xTail, pregTailLoop);
+#else
             Reg::Add(tmp, x, xTail, pregTailLoop);
             Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
+#endif
             Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
             Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache,
                                                                            sum, pregMerge);
@@ -683,12 +715,14 @@ public:
 
                 Reg::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
                 Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
-
-                Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-                Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
-                Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
-                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                // dgamma 先归约后乘 rstd（段内不乘，归约完成后统一乘一次）
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ2, binaryAddQ2, binaryAddR2, pregLoop);
+#else
+                Reg::Add(tmp, binaryAddQ2, binaryAddR2, pregLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp, pregLoop);
+#endif
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
                                                                                pregMerge);
             }
@@ -698,8 +732,7 @@ public:
                 LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
                 Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
                 Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-                Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
@@ -787,25 +820,30 @@ public:
                 Reg::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
                 Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
 
-                Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-                Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
-
+                // tail 项以 (x−mean)·dy 构造参与求和
                 Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
                 Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
 
                 Reg::Sub(binaryAddR2Tail, binaryAddR2Tail, meanValue, pregTailReminderLoop);
                 Reg::Mul(binaryAddR2Tail, binaryAddR2Tail, binaryAddR1Tail, pregTailReminderLoop);
 
-                Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
-                Reg::Mul(binaryAddR1Tail, rstdValue, binaryAddR2Tail, pregTailReminderLoop);
+                // dgamma 先归约后乘 rstd（段内不乘，归约完成后统一乘一次）
 
-                Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
-                Reg::Add(tmp2, binaryAddR1, binaryAddR1Tail, pregTailReminderLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR1, tmp2, pregTailReminderLoop);
-                Reg::Add(tmp1, binaryAddQ1, binaryAddR1, pregLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregLoop);
-                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ2, binaryAddQ2, binaryAddQ2Tail,
+                                                                 pregTailLoop);
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddR2, binaryAddR2, binaryAddR2Tail,
+                                                                 pregTailReminderLoop);
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ2, binaryAddQ2, binaryAddR2, pregLoop);
+#else
+                Reg::Add(tmp1, binaryAddQ2, binaryAddQ2Tail, pregTailLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp1, pregTailLoop);
+                Reg::Add(tmp2, binaryAddR2, binaryAddR2Tail, pregTailReminderLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR2, tmp2, pregTailReminderLoop);
+                Reg::Add(tmp1, binaryAddQ2, binaryAddR2, pregLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp1, pregLoop);
+#endif
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
                                                                                pregMerge);
             }
@@ -820,15 +858,18 @@ public:
                                        (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset_);
                 Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
                 Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-                Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
 
                 Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
                 Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
-                Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
-                Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ2, binaryAddQ2, binaryAddQ2Tail,
+                                                                 pregTailLoop);
+#else
+                Reg::Add(tmp1, binaryAddQ2, binaryAddQ2Tail, pregTailLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp1, pregTailLoop);
+#endif
 
-                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
@@ -875,7 +916,7 @@ public:
             LoadOneTensor<DY_TYPE>(xAddr, x, pregLoop, 0);
             Reg::Sub(x, x, meanValue, pregLoop);
             Reg::Mul(x, x, y, pregLoop);
-            Reg::Mul(x, rstdValue, x, pregLoop);
+            // dgamma 先归约后乘 rstd（段内不乘，归约完成后统一乘一次）
             Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
             Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache, sum, pregMerge);
@@ -913,13 +954,16 @@ public:
 
             Reg::Sub(x, x, meanValue, pregLoop);
             Reg::Mul(x, x, y, pregLoop);
-            Reg::Mul(x, rstdValue, x, pregLoop);
 
             Reg::Sub(xTail, xTail, meanValue, pregTailLoop);
             Reg::Mul(xTail, xTail, yTail, pregTailLoop);
-            Reg::Mul(xTail, rstdValue, xTail, pregTailLoop);
+            // dgamma 先归约后乘 rstd（段内不乘，归约完成后统一乘一次）
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(x, x, xTail, pregTailLoop);
+#else
             Reg::Add(tmp, x, xTail, pregTailLoop);
             Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
+#endif
             Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
             Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache, sum, pregMerge);
@@ -982,7 +1026,7 @@ public:
             Reg::RegTensor<float> gammaValue;
             Reg::RegTensor<float> dgammaValue;
             Reg::RegTensor<float> dbetaValue;
-            Reg::RegTensor<float> gammaMulSubDy;
+            Reg::RegTensor<float> gradScale;
             Reg::MaskReg pregR;
             Reg::RegTensor<float> dy;
             Reg::RegTensor<float> x;
@@ -998,6 +1042,8 @@ public:
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue, (__ubuf__ float*)(dbetaAddr));
             LoadOneElement<WEIGHT_TYPE>(gammaAddr, gammaValue, preg, 0);
+            // grad_scale = rstd * gamma（循环外一次）
+            Reg::Mul(gradScale, rstdValue, gammaValue, preg);
 
             uint32_t sregMask = (uint32_t)xFactor;
             for (uint16_t j = 0; j < loopTimes; j++) {
@@ -1008,12 +1054,13 @@ public:
                 Reg::Sub(x, x, meanValue, pregR);
                 Reg::Mul(x, x, rstdValue, pregR);
 
+                // 合并减形态（分离减实测慢 1.1~1.8x）；dgamma 保持先归约后乘
                 Reg::Mul(mulDgamma, x, dgammaValue, pregR);
                 Reg::Add(addDbeta, mulDgamma, dbetaValue, preg);
                 Reg::Muls(divH, addDbeta, hRecipValue, pregR);
                 Reg::Sub(subDy, dy, divH, pregR);
-                Reg::Mul(gammaMulSubDy, gammaValue, subDy, pregR);
-                Reg::Mul(dx, rstdValue, gammaMulSubDy, pregR);
+
+                Reg::Mul(dx, subDy, gradScale, pregR);
                 StoreOneTensor<DY_TYPE>(xAddr, dx, pregR, VL * j);
             }
         }

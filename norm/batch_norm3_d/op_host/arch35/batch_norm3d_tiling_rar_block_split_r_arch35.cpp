@@ -67,9 +67,7 @@ protected:
     {
         OP_LOGI(context_->GetNodeName(),
                 "BatchNorm3DRARBlockSplitRTiling IsCapable: enter IsCapable function to judge.");
-        // 不按 format 过滤：基类已把五种 format 统一折算成 (r1_, a_, r0_)，本模板往下只用这三个值，
-        // 同 dims 的 ND 与 NCHW 在这里不可区分。
-        // R0 多核切分场景下该模板的 tail A 通道统计量存在错误，交由 Welford 模板处理。
+        // R0 多核切分时 tail A 统计量有误，交由 Welford 模板处理
         if (r1_ < static_cast<int64_t>(aicoreParams_.blockDim)) {
             return false;
         }
