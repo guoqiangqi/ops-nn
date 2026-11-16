@@ -23,7 +23,7 @@ using json = nlohmann::json;
 static constexpr float kDefaultEpsilon = 1e-6F;
 static constexpr float kDefaultScale = 1.0F;
 
-// 对应迁移前 ge::onnx::AttributeProto::FLOAT
+// 对应 ONNX AttributeProto::FLOAT
 static constexpr int64_t ONNX_ATTRIBUTE_TYPE_FLOAT = 1;
 
 static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator& op_src, ge::Operator& op_dest)
@@ -31,7 +31,7 @@ static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator& op_src, ge::Oper
     float epsilon = kDefaultEpsilon;
     float scale = kDefaultScale;
 
-    // 迁移前 epsilon / scale 各自单次遍历，命中首个同名属性后即 return 或 break（类型不符亦 break），
+    // epsilon / scale 各自单次遍历，命中首个同名属性后即 return 或 break（类型不符亦 break），
     // 故同名属性重复出现时只有第一个生效；第一个同名属性类型不是 FLOAT 时按属性缺失处理，
     // 且后面的同名属性同样不再生效。
     bool epsilon_found = false;

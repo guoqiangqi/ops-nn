@@ -26,7 +26,7 @@ namespace domi {
 using json = nlohmann::json;
 
 static const int OFFSET_INPUT_INDEX = 2;
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 static const int32_t ATTR_TYPE_INT = 2;
 static const int32_t ATTR_TYPE_STRING = 3;
 static const int32_t ATTR_TYPE_INTS = 7;
@@ -45,7 +45,7 @@ static std::vector<int64_t> GetIntsFromAttr(const json& attr)
 
 static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // 迁移前取 node->input_size() / node->output_size()，解耦后取 op_src 已挂载的输入/输出个数
+    // 输入与输出个数取 op_src 已挂载的个数
     int op_input_size = static_cast<int>(GetOnnxInputCount(op_src));
     int op_output_size = static_cast<int>(GetOnnxOutputCount(op_src));
     op_dest.DynamicInputRegister("x", op_input_size);
@@ -69,11 +69,11 @@ static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Ope
         try {
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                // 迁移前为逐条扫描的顺序 if 链、无 break：strides/paddings 同名重复时累加，
+                // 逐条扫描的顺序 if 链、无 break：strides/paddings 同名重复时累加，
                 // dilations 同名重复时先清空故后者生效
                 for (json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
-                    // 迁移前的 attr.type() 校验，类型与声明不符时按缺失处理
+                    // 属性 type 校验，类型与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_name == "strides" && attr_type == ATTR_TYPE_INTS) {
                         for (const int64_t value : GetIntsFromAttr(attr)) {
@@ -125,7 +125,7 @@ static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Ope
         return FAILED;
     }
 
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;

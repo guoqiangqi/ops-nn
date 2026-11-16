@@ -29,7 +29,7 @@
 
 namespace {
 const int OUTPUT_SIZE = 8;
-// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+// 对应 ONNX AttributeProto 的 type 枚举值
 const int32_t ATTR_TYPE_INT = 2;
 } // namespace
 
@@ -51,7 +51,7 @@ static Status ParseParamsNpuLSTM(const ge::Operator& op_src, ge::Operator& op_de
                     const std::string attr_name = attr.value("name", "");
                     // 属性 type 与算子声明不符时按缺失处理，保持默认值
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
-                    // 迁移前三个分支均为"仅 i()==1 才置位"，i != 1（含 "i" 键缺省读 0）不改变已有值：
+                    // 三个分支均为"仅 i()==1 才置位"，i != 1（含 "i" 键缺省读 0）不改变已有值：
                     // 同名属性重复出现时先出现的 i==1 生效，后者不会复位
                     if (attr_name == "direction" && attr_type == ATTR_TYPE_INT) {
                         // GE 序列化 attr 时会省略值为 0 的 "i" 字段，此时实际取值为 0
@@ -83,7 +83,7 @@ static Status ParseParamsNpuLSTM(const ge::Operator& op_src, ge::Operator& op_de
     op_dest.SetAttr("gate_order", gate_order);
     op_dest.SetAttr("is_training", train);
     op_dest.SetAttr("flag_seq", flag_seq);
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;
@@ -91,7 +91,7 @@ static Status ParseParamsNpuLSTM(const ge::Operator& op_src, ge::Operator& op_de
     op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("original_type", "npu::1::NPULstm");
 
-    // 迁移前取 node->input_size()，解耦后优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
+    // 优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
     auto input_size = static_cast<int>(GetOnnxInputCount(op_src));
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
