@@ -42,6 +42,13 @@ using Ops::NN::Optiling::TilingRegistry;
 // high-level API temporaries. Tiling must account for it so that the estimate
 // never reports "fits" while the kernel-side InitBuffer actually runs out.
 constexpr uint32_t UB_RESERVED_BUFF = 8192;
+// BF16/FP16 tile buffers: double-buffered input (8T), FP32 cast (8T),
+// temporary FP32 tensors (12T), double-buffered int8 output (2T + 64).
+constexpr uint64_t K3_FLOAT_BYTES_PER_COL = 30;
+constexpr uint64_t K3_FLOAT_FIXED_BYTES = UB_RESERVED_BUFF + 2 * 32;
+constexpr uint32_t K3_FLOAT_TILE_ALIGN = 64;
+// Manual sigmoid Div uses an 8-bit repeat count: at most 255 * 64 columns.
+constexpr uint32_t K3_FLOAT_MAX_TILE_COLS = 255 * K3_FLOAT_TILE_ALIGN;
 constexpr uint32_t ALIGN_UINT_IN_CACHE_32B = 32;
 constexpr uint32_t PACK_UINT_IN_CACHE_512B = 512;
 constexpr uint32_t DEFAULT_BUFFER_NUM = 2;
@@ -603,16 +610,9 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesBF16()
                                                       Ops::Base::ToString(yScaleShape), "y_scale shape must be [rows]"),
                 return ge::GRAPH_FAILED);
 
-    // UB capacity check (xQueue and outQueue are double-buffered)
-    const uint64_t inputBytes = static_cast<uint64_t>(inDimy) * 2 * 2; // BF16 = 2 bytes, double buffer
-    // kernel tmpBuf_ holds sigmoid[alignH] + expNeg[alignH] + ones[8] (manual
-    // sigmoid) and later Abs + maskTensor + tempInt32: (bufferWidth_+alignH)
-    // floats, i.e. about 3*outDimy floats. Underestimating here lets large-H
-    // inputs pass and fail in the kernel with a vector core exception.
-    const uint64_t tempBytes = static_cast<uint64_t>(outDimy) * 3 * sizeof(float);
-    const uint64_t dequantBytes = static_cast<uint64_t>(inDimy) * sizeof(float);
-    const uint64_t outputBytes = (static_cast<uint64_t>(outDimy) * sizeof(int8_t) + BLOCK_BYTES) * 2; // double buffer
-    const uint64_t requiredUb = inputBytes + tempBytes + dequantBytes + outputBytes + UB_RESERVED_BUFF;
+    // Wide rows are processed in column tiles. Check the minimum executable
+    // tile here; CalcTiling selects its size from the same buffer accounting.
+    const uint64_t requiredUb = K3_FLOAT_FIXED_BYTES + K3_FLOAT_BYTES_PER_COL * K3_FLOAT_TILE_ALIGN;
     OP_CHECK_IF(aicoreParams_.ubSize < requiredUb,
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                     context_->GetNodeName(), "x", std::to_string(inDimy),
@@ -787,11 +787,23 @@ bool DequantSituQuantTiling::CalcTiling(const uint32_t totalCores, const uint64_
     cacheLineLen = PACK_UINT_IN_CACHE_512B / inputDTypeLen;
 
     if (xDtype_ == ge::DT_INT32 || xDtype_ == ge::DT_BF16 || xDtype_ == ge::DT_FLOAT16) {
-        // INT32/BF16/FP16 path: no column tiling, whole row in UB
+        // INT32 retains its whole-row path. Pre-dequantized BF16/FP16 use
+        // bounded tiles and a whole-row absmax when more than one tile is needed.
         tilingData.set_is32BAligned(1);
         tilingData.set_isDoubleBuffer(1);
         tilingData.set_baseRowLen(1);
         tilingData.set_baseColLen(static_cast<uint32_t>(outDimy));
+        if (xDtype_ != ge::DT_INT32) {
+            if (ubSize < K3_FLOAT_FIXED_BYTES + K3_FLOAT_BYTES_PER_COL * K3_FLOAT_TILE_ALIGN) {
+                return false;
+            }
+            const uint64_t capacity = (ubSize - K3_FLOAT_FIXED_BYTES) / K3_FLOAT_BYTES_PER_COL /
+                                      K3_FLOAT_TILE_ALIGN * K3_FLOAT_TILE_ALIGN;
+            const uint64_t alignedWidth = (static_cast<uint64_t>(outDimy) + K3_FLOAT_TILE_ALIGN - 1) /
+                                          K3_FLOAT_TILE_ALIGN * K3_FLOAT_TILE_ALIGN;
+            tilingData.set_baseColLen(static_cast<uint32_t>(
+                std::min(alignedWidth, std::min(capacity, static_cast<uint64_t>(K3_FLOAT_MAX_TILE_COLS)))));
+        }
         totalUsedCoreNum = inDimx == 0 ? 0 : std::min(static_cast<uint32_t>(inDimx), totalCore);
         tilingData.set_usedCoreNum(totalUsedCoreNum);
         return true;

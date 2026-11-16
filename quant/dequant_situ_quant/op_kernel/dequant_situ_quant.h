@@ -873,16 +873,18 @@ public:
         constexpr int64_t alignUnit = BLOCK_BYTES / minElemSize;
         alignOutputWidth_ = (outputWidth_ + alignUnit - 1) / alignUnit * alignUnit;
         alignInputWidth_ = (inputWidth_ + alignUnit - 1) / alignUnit * alignUnit;
-        // ComputeRow splits the FP32 buffer into gate[0:alignOutputWidth_] and
-        // up[alignOutputWidth_:2*alignOutputWidth_], so the buffer must hold at
-        // least 2*alignOutputWidth_ elements. When H is tiny, alignment rounding
-        // amplifies alignOutputWidth_ (e.g. BF16 H=1 -> alignOutputWidth_=16) so
-        // that 2*alignOutputWidth_=32 exceeds alignInputWidth_=align(2H)=16.
-        // bufferWidth_ is the actual allocation/operation width for FP32-side
-        // buffers (dequantBuf_, xQueue_ INT32 in-place, tmpBuf_, weight/bias
-        // queues): it covers both gate and up halves. alignInputWidth_ stays
-        // unchanged because CopyInRow's DataCopyPad rightPadding (in XType
-        // elements, bytes <= 32B) is bounded by alignInputWidth_ - inputWidth_.
+        if constexpr (!std::is_same_v<XType, int32_t>) {
+            // GM row strides stay unchanged; UB holds corresponding columns
+            // from both halves, separated by the fixed tile stride.
+            alignOutputWidth_ = static_cast<int64_t>(tilingData_->baseColLen);
+            alignInputWidth_ = 2 * alignOutputWidth_;
+        }
+        currentCols_ = outputWidth_ < alignOutputWidth_ ? outputWidth_ : alignOutputWidth_;
+        computeWidth_ = (currentCols_ + alignUnit - 1) / alignUnit * alignUnit;
+        // Two halves use a fixed UB stride. Floating-point tiles may have
+        // fewer active columns on the last iteration; their allocation stays
+        // fixed while vector operations use computeWidth_. INT32 keeps its
+        // existing whole-row allocation, including tiny-row alignment.
         constexpr int64_t NUM_TWO = 2;
         bufferWidth_ = (alignInputWidth_ >= NUM_TWO * alignOutputWidth_) ? alignInputWidth_ :
                                                                            (NUM_TWO * alignOutputWidth_);
@@ -920,9 +922,7 @@ public:
         // FP32-side buffers (dequantBuf_, INT32 xQueue_ in-place, weight/bias
         // queues, tmpBuf_) are sized by bufferWidth_ (>= 2*alignOutputWidth_) so
         // that ComputeRow's up half at xLocalF32[alignOutputWidth_] is in-bounds.
-        // xQueue_ for BF16/FP16 still only needs alignInputWidth_ XType elements
-        // (CopyInRow pads to that width), but the cast target dequantBuf_ uses
-        // bufferWidth_ floats.
+        // BF16/FP16 input uses XType elements and the cast target uses floats.
         const int64_t bufferBytes = bufferWidth_ * static_cast<int64_t>(sizeof(float));
         // outQueue_ packs [int8 y data (32B-aligned)] [y_scale (1 float at 32B boundary)].
         // alignOutputWidth_ is aligned to XType/float's 32B boundary (e.g. 16 for
@@ -1011,9 +1011,7 @@ private:
                 }
                 for (; localRow < groupRows; localRow += usedCoreNum_) {
                     const int64_t rowIdx = groupOffset + localRow;
-                    CopyInRow(rowIdx);
-                    ComputeRow(rowIdx);
-                    CopyOutRow(rowIdx);
+                    ProcessRow(rowIdx);
                 }
                 return;
             }
@@ -1037,9 +1035,7 @@ private:
 
         for (int64_t localRow = 0; localRow < localRows; ++localRow) {
             const int64_t rowIdx = firstRow + localRow;
-            CopyInRow(rowIdx);
-            ComputeRow(rowIdx);
-            CopyOutRow(rowIdx);
+            ProcessRow(rowIdx);
         }
 
         if constexpr (std::is_same_v<XType, int32_t>) {
@@ -1097,6 +1093,43 @@ private:
         }
     }
 
+    __aicore__ inline void SetColumnTile(int64_t colOffset)
+    {
+        colOffset_ = colOffset;
+        currentCols_ = outputWidth_ - colOffset < alignOutputWidth_ ? outputWidth_ - colOffset : alignOutputWidth_;
+        constexpr int64_t alignUnit = K3_BLOCK_BYTES / sizeof(XType);
+        computeWidth_ = (currentCols_ + alignUnit - 1) / alignUnit * alignUnit;
+    }
+
+    __aicore__ inline void ProcessRow(int64_t rowIdx)
+    {
+        if constexpr (!std::is_same_v<XType, int32_t>) {
+            if (outputWidth_ > alignOutputWidth_) {
+                // One scale per row, not per tile. First reduce all tiles,
+                // then recompute activation and quantize using that row scale.
+                float rowMax = 0.0f;
+                for (int64_t col = 0; col < outputWidth_; col += alignOutputWidth_) {
+                    SetColumnTile(col);
+                    CopyInRow(rowIdx);
+                    const float tileMax = ComputeRow(rowIdx, 1);
+                    rowMax = tileMax > rowMax ? tileMax : rowMax;
+                }
+                const float rowScale = rowMax * K3_DYNAMIC_QUANT_FACTOR;
+                for (int64_t col = 0; col < outputWidth_; col += alignOutputWidth_) {
+                    SetColumnTile(col);
+                    CopyInRow(rowIdx);
+                    ComputeRow(rowIdx, 2, rowScale);
+                    CopyOutRow(rowIdx);
+                }
+                return;
+            }
+        }
+        SetColumnTile(0);
+        CopyInRow(rowIdx);
+        ComputeRow(rowIdx);
+        CopyOutRow(rowIdx);
+    }
+
     __aicore__ inline void CopyInRow(int64_t rowIdx)
     {
         // Load gate and up halves SEPARATELY into aligned buffer regions, matching
@@ -1108,19 +1141,20 @@ private:
         // activateLeft_ only swaps which half is called gate vs up in ComputeRow,
         // not the GM/buffer layout.
         LocalTensor<XType> xLocal = xQueue_.AllocTensor<XType>();
-        uint8_t padLen = static_cast<uint8_t>(alignOutputWidth_ - outputWidth_);
-        const uint32_t halfBytes = static_cast<uint32_t>(outputWidth_ * sizeof(XType));
+        uint8_t padLen = static_cast<uint8_t>(computeWidth_ - currentCols_);
+        const uint32_t halfBytes = static_cast<uint32_t>(currentCols_ * sizeof(XType));
         DataCopyExtParams params{1, halfBytes, 0, 0, 0};
         DataCopyPadExtParams<XType> padParams{true, 0, padLen, static_cast<XType>(0)};
 
         // First half (x[:, 0:H]) -> xLocal[0 : alignOutputWidth_]
-        DataCopyPad(xLocal, xGm_[rowIdx * inputWidth_], params, padParams);
+        DataCopyPad(xLocal, xGm_[rowIdx * inputWidth_ + colOffset_], params, padParams);
         // Second half (x[:, H:2H]) -> xLocal[alignOutputWidth_ : 2*alignOutputWidth_]
-        DataCopyPad(xLocal[alignOutputWidth_], xGm_[rowIdx * inputWidth_ + outputWidth_], params, padParams);
+        DataCopyPad(xLocal[alignOutputWidth_], xGm_[rowIdx * inputWidth_ + outputWidth_ + colOffset_], params, padParams);
         xQueue_.EnQue(xLocal);
     }
 
-    __aicore__ inline void ComputeRow(int64_t rowIdx)
+    // pass 0: single tile, pass 1: absmax only, pass 2: quantize with rowScale.
+    __aicore__ inline float ComputeRow(int64_t rowIdx, int32_t pass = 0, float rowScale = 0.0f)
     {
         LocalTensor<XType> xLocal = xQueue_.DeQue<XType>();
         LocalTensor<float> xLocalF32;
@@ -1129,10 +1163,14 @@ private:
         } else {
             xLocalF32 = dequantBuf_.Get<float>();
         }
-        // Cast the full bufferWidth_ range: CopyInRow already loaded both halves
-        // (gate + up) each padded to alignOutputWidth_ with zeros, so the entire
-        // bufferWidth_ = 2*alignOutputWidth_ range is valid data + clean padding.
-        Cast(xLocalF32, xLocal, RoundMode::CAST_NONE, bufferWidth_);
+        // Floating-point tails are padded only to computeWidth_, so cast each
+        // half separately. INT32 retains the whole-row in-place cast.
+        if constexpr (std::is_same_v<XType, int32_t>) {
+            Cast(xLocalF32, xLocal, RoundMode::CAST_NONE, bufferWidth_);
+        } else {
+            Cast(xLocalF32, xLocal, RoundMode::CAST_NONE, computeWidth_);
+            Cast(xLocalF32[alignOutputWidth_], xLocal[alignOutputWidth_], RoundMode::CAST_NONE, computeWidth_);
+        }
         PipeBarrier<PIPE_V>();
         // BF16 path: xLocal is no longer needed after cast — release early
         // so the double-buffered xQueue can start loading the next row.
@@ -1174,11 +1212,11 @@ private:
         // on large H (vector core exception). expNeg reuses the sigmoidTmp slot
         // and the ones block reuses the maskTensor slot (different pipeline stages).
         LocalTensor<float> expNeg = temp[alignOutputWidth_];
-        Muls(expNeg, gate, -1.0f, alignOutputWidth_);
+        Muls(expNeg, gate, -1.0f, computeWidth_);
         PipeBarrier<PIPE_V>();
-        Exp(expNeg, expNeg, alignOutputWidth_);
+        Exp(expNeg, expNeg, computeWidth_);
         PipeBarrier<PIPE_V>();
-        Adds(expNeg, expNeg, 1.0f, alignOutputWidth_);
+        Adds(expNeg, expNeg, 1.0f, computeWidth_);
         PipeBarrier<PIPE_V>();
 
         const int64_t onesIdx = bufferWidth_; // 32B-aligned float offset
@@ -1187,8 +1225,8 @@ private:
         PipeBarrier<PIPE_V>();
 
         constexpr uint64_t maskFp32 = static_cast<uint64_t>(ELEM_PER_REP_FP32);
-        const uint32_t fullReps = static_cast<uint32_t>(alignOutputWidth_ / ELEM_PER_REP_FP32);
-        const uint32_t remainder = static_cast<uint32_t>(alignOutputWidth_ % ELEM_PER_REP_FP32);
+        const uint32_t fullReps = static_cast<uint32_t>(computeWidth_ / ELEM_PER_REP_FP32);
+        const uint32_t remainder = static_cast<uint32_t>(computeWidth_ % ELEM_PER_REP_FP32);
         BinaryRepeatParams divParams(1, 0, 1, MASK_BLK_STRIDE, 0, MASK_BLK_STRIDE);
         if (fullReps > 0) {
             Div(sigmoid, onesBlock, expNeg, maskFp32, static_cast<uint8_t>(fullReps), divParams);
@@ -1201,49 +1239,57 @@ private:
         }
 
         // gate tanh: beta * tanh(gate / beta)
-        Muls(gate, gate, 1.0f / beta_, alignOutputWidth_);
+        Muls(gate, gate, 1.0f / beta_, computeWidth_);
         PipeBarrier<PIPE_V>();
-        Tanh(gate, gate, alignOutputWidth_);
+        Tanh(gate, gate, computeWidth_);
         PipeBarrier<PIPE_V>();
-        Muls(gate, gate, beta_, alignOutputWidth_);
+        Muls(gate, gate, beta_, computeWidth_);
         PipeBarrier<PIPE_V>();
 
         // up tanh (if linear_beta > 0): linear_beta * tanh(up / linear_beta)
         if (linearBeta_ > 0.0f) {
-            Muls(up, up, 1.0f / linearBeta_, alignOutputWidth_);
+            Muls(up, up, 1.0f / linearBeta_, computeWidth_);
             PipeBarrier<PIPE_V>();
-            Tanh(up, up, alignOutputWidth_);
+            Tanh(up, up, computeWidth_);
             PipeBarrier<PIPE_V>();
-            Muls(up, up, linearBeta_, alignOutputWidth_);
+            Muls(up, up, linearBeta_, computeWidth_);
             PipeBarrier<PIPE_V>();
         }
 
         // situ_a = (beta * tanh(gate/beta) * sigmoid(gate)) * up
-        Mul(gate, gate, sigmoid, alignOutputWidth_);
+        Mul(gate, gate, sigmoid, computeWidth_);
         PipeBarrier<PIPE_V>();
-        Mul(gate, gate, up, alignOutputWidth_);
+        Mul(gate, gate, up, computeWidth_);
         PipeBarrier<PIPE_V>();
 
-        DynamicQuant(gate, temp);
+        float absMax = 0.0f;
+        if (pass == 1) {
+            absMax = ComputeAbsMax(gate, temp);
+        } else if (pass == 2) {
+            QuantizeWithScale(gate, temp, rowScale);
+        } else {
+            DynamicQuant(gate, temp);
+        }
         if constexpr (std::is_same_v<XType, int32_t>) {
             xQueue_.FreeTensor(xLocal);
         }
+        return absMax;
     }
 
-    __aicore__ inline void DynamicQuant(LocalTensor<float>& situ, LocalTensor<float>& temp)
+    __aicore__ inline float ComputeAbsMax(LocalTensor<float>& situ, LocalTensor<float>& temp)
     {
-        Abs(temp, situ, alignOutputWidth_);
+        Abs(temp, situ, computeWidth_);
         PipeBarrier<PIPE_V>();
-        // Zero out padding region [outputWidth_, alignOutputWidth_) via multiply-mask:
+        // Zero out padding region [currentCols_, computeWidth_) via multiply-mask:
         // pad holds dequant(bias) values which would pollute the absmax.
         // Mask tensor lives at temp[bufferWidth_:], tmpBuf_ sized for it in Init.
-        if (alignOutputWidth_ > outputWidth_) {
+        if (computeWidth_ > currentCols_) {
             LocalTensor<float> maskTensor = temp[bufferWidth_];
-            Duplicate<float>(maskTensor, 0.0f, alignOutputWidth_);
+            Duplicate<float>(maskTensor, 0.0f, computeWidth_);
             PipeBarrier<PIPE_V>();
-            Adds(maskTensor, maskTensor, 1.0f, outputWidth_);
+            Adds(maskTensor, maskTensor, 1.0f, currentCols_);
             PipeBarrier<PIPE_V>();
-            Mul(temp, temp, maskTensor, alignOutputWidth_);
+            Mul(temp, temp, maskTensor, computeWidth_);
             PipeBarrier<PIPE_V>();
         }
         // Padding is zeroed above, so reducing over the full aligned width
@@ -1254,16 +1300,30 @@ private:
         event_t eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventVToS);
         WaitFlag<HardEvent::V_S>(eventVToS);
-        float scaleValue = temp.GetValue(0) * K3_DYNAMIC_QUANT_FACTOR;
+        const float absMax = temp.GetValue(0);
+        // Complete the scalar read before another tile reuses tmpBuf_.
+        event_t eventSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventSToV);
+        WaitFlag<HardEvent::S_V>(eventSToV);
+        return absMax;
+    }
+
+    __aicore__ inline void DynamicQuant(LocalTensor<float>& situ, LocalTensor<float>& temp)
+    {
+        QuantizeWithScale(situ, temp, ComputeAbsMax(situ, temp) * K3_DYNAMIC_QUANT_FACTOR);
+    }
+
+    __aicore__ inline void QuantizeWithScale(LocalTensor<float>& situ, LocalTensor<float>& temp, float outputScale)
+    {
+        float scaleValue = outputScale;
         // Save the original output scale before clamping. When absmax == 0,
         // the true y_scale is 0.0 (matching the CPU golden), but we need
         // invScale = 1.0 to avoid division by zero during quantization.
         // Writing the clamped 1.0 to the output would mismatch the CPU.
-        float outputScale = scaleValue;
         if (scaleValue <= 0.0f) {
             scaleValue = 1.0f;
         }
-        Muls(situ, situ, 1.0f / scaleValue, alignOutputWidth_);
+        Muls(situ, situ, 1.0f / scaleValue, computeWidth_);
         PipeBarrier<PIPE_V>();
 
         LocalTensor<float> outLocal = outQueue_.AllocTensor<float>();
@@ -1281,8 +1341,8 @@ private:
     {
         // Padding is zeroed by the caller's multiply-mask, so reduce over the
         // full aligned width
-        const uint32_t vectorCycles = static_cast<uint32_t>(alignOutputWidth_ / K3_MASK_FP32);
-        const uint32_t remainder = static_cast<uint32_t>(alignOutputWidth_ % K3_MASK_FP32);
+        const uint32_t vectorCycles = static_cast<uint32_t>(computeWidth_ / K3_MASK_FP32);
+        const uint32_t remainder = static_cast<uint32_t>(computeWidth_ % K3_MASK_FP32);
 
         if (vectorCycles > 1) {
             BinaryRepeatParams repeatParams;
@@ -1299,7 +1359,7 @@ private:
             Max(temp, temp[vectorCycles * K3_MASK_FP32], temp, remainder, 1, {1, 1, 1, 0, 8, 0});
             PipeBarrier<PIPE_V>();
         }
-        uint32_t mask = vectorCycles > 0 ? K3_MASK_FP32 : static_cast<uint32_t>(alignOutputWidth_);
+        uint32_t mask = vectorCycles > 0 ? K3_MASK_FP32 : static_cast<uint32_t>(computeWidth_);
         WholeReduceMax(temp, temp, mask, 1, K3_MASK_BLK_STRIDE, 1, K3_MASK_BLK_STRIDE, ReduceOrder::ORDER_ONLY_VALUE);
     }
 
@@ -1308,14 +1368,14 @@ private:
     {
         // The API contract specifies trunc() rounding: FP32 -> INT32 (trunc)
         LocalTensor<int32_t> tempInt32 = temp[alignOutputWidth_].ReinterpretCast<int32_t>();
-        Cast(tempInt32, src, RoundMode::CAST_TRUNC, alignOutputWidth_);
+        Cast(tempInt32, src, RoundMode::CAST_TRUNC, computeWidth_);
         PipeBarrier<PIPE_V>();
         SetDeqScale((half)1.0f);
 
         LocalTensor<half> tempHalf = temp.ReinterpretCast<half>();
-        Cast(tempHalf, tempInt32, RoundMode::CAST_ROUND, alignOutputWidth_);
+        Cast(tempHalf, tempInt32, RoundMode::CAST_ROUND, computeWidth_);
         PipeBarrier<PIPE_V>();
-        Cast(dst, tempHalf, RoundMode::CAST_TRUNC, alignOutputWidth_);
+        Cast(dst, tempHalf, RoundMode::CAST_TRUNC, computeWidth_);
         PipeBarrier<PIPE_V>();
     }
 
@@ -1329,13 +1389,15 @@ private:
         const int64_t localRows = (rowCount - localOffset < rowsPerCore) ? rowCount - localOffset : rowsPerCore;
         for (int64_t r = 0; r < localRows; ++r) {
             const int64_t rowIdx = rowStart + localOffset + r;
-            LocalTensor<float> outLocal = outQueue_.AllocTensor<float>();
-            // Clear y [H int8] and y_scale [1 float] in one go: Duplicate does not
-            // support int8_t on all CANN versions, so zero the region as floats.
-            // Clear up to scaleIdx_ (32B-aligned y region end) plus the scale slot.
-            Duplicate<float>(outLocal, 0.0f, scaleIdx_ + 1);
-            outQueue_.EnQue<float>(outLocal);
-            CopyOutRow(rowIdx);
+            for (int64_t col = 0; col < outputWidth_; col += alignOutputWidth_) {
+                SetColumnTile(col);
+                LocalTensor<float> outLocal = outQueue_.AllocTensor<float>();
+                // Duplicate does not support int8 on all CANN versions. Clear
+                // the packed output tile and its scale slot as floats.
+                Duplicate<float>(outLocal, 0.0f, scaleIdx_ + 1);
+                outQueue_.EnQue<float>(outLocal);
+                CopyOutRow(rowIdx);
+            }
         }
     }
 
@@ -1346,10 +1408,12 @@ private:
         // Must match DynamicQuant's writer offset (scaleIdx_, computed in Init).
         LocalTensor<float> yScaleLocal = outLocal[scaleIdx_];
 
-        DataCopyExtParams yParams{1, static_cast<uint32_t>(outputWidth_ * sizeof(int8_t)), 0, 0, 0};
-        DataCopyPad(yGm_[rowIdx * outputWidth_], yLocal, yParams);
+        DataCopyExtParams yParams{1, static_cast<uint32_t>(currentCols_ * sizeof(int8_t)), 0, 0, 0};
+        DataCopyPad(yGm_[rowIdx * outputWidth_ + colOffset_], yLocal, yParams);
         DataCopyExtParams scaleParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        DataCopyPad(yScaleGm_[rowIdx], yScaleLocal, scaleParams);
+        if (colOffset_ == 0) {
+            DataCopyPad(yScaleGm_[rowIdx], yScaleLocal, scaleParams);
+        }
         outQueue_.FreeTensor(outLocal);
     }
 
@@ -1361,6 +1425,9 @@ private:
     int64_t outputWidth_ = 0;
     int64_t alignInputWidth_ = 0;
     int64_t alignOutputWidth_ = 0;
+    int64_t colOffset_ = 0;
+    int64_t currentCols_ = 0;
+    int64_t computeWidth_ = 0;
     // FP32-side buffer width covering both gate and up halves (>= 2 *
     // alignOutputWidth_). Used for dequantBuf_/xQueue_(INT32)/tmpBuf_/weight-bias
     // queue sizing and the Cast/Mul/Add operation length, so that up lives at

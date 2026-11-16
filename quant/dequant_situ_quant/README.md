@@ -195,6 +195,7 @@
 - 当quant_type为static时，quant_scale必须提供。
 - 当quant_type为dynamic时，quant_scale可选（作为smoothScale使用）。
 - 算子支持的输入张量的内存大小有上限，校验公式：weight_scale张量内存大小+bias张量内存大小+quant_scale张量内存大小+quant_offset张量内存大小 + （activation_scale张量内存大小 + y_scale张量内存大小）/40  + x张量最后一维H内存大小 * 10 < 192KB。
+- BFLOAT16/FLOAT16预反量化动态量化路径使用列分块，不受上述整行内存限制。设输出列块宽度为T，T按64列对齐，Host按`30*T+8256`字节选择不超过设备UB预算的块，并限制T不超过16320。宽行先汇总整行绝对值最大值，再按同一行scale分块量化；保留截断取整、全零行scale为0及分组未覆盖尾行清零的行为。
 
 ## 调用说明
 
