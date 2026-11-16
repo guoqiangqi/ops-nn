@@ -270,7 +270,9 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口会检查必需指针。对于尾轴外存在空维的x，指针检查通过后直接返回成功，不触发后续shape、dtype及属性校验。未提前返回的场景继续执行后续检查，出现以下情况时报错：
+  第一段接口会检查必需指针。对于存在空维且所有输出均为空Tensor的x（非尾轴空维，或outputRstd为False时的任意空维），指针检查通过后仍会校验shape、dtype及属性约束，非法参数组合返回参数错误（161002），校验通过后直接返回成功，不下发计算。
+
+  空Tensor提前返回分支的参数错误（ACLNN_ERR_PARAM_INVALID，161002）覆盖以下情况：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
@@ -294,8 +296,8 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>当outputRstd为True时，传入rstdOut是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_INNER_NULLPTR</td>
-      <td rowspan="8">561103</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>输入或输出参数的维度数和数据类型不在范围之内，dstType和yOut的数据类型不匹配。</td>
     </tr>
     <tr>
@@ -320,6 +322,8 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>mxscaleOut的维度数不等于输入x的维度数+1，或轴长不符合约束说明。</td>
     </tr>
   </tbody></table>
+
+  未提前返回的场景（包括非空输入，以及x仅尾轴为空且outputRstd为True的场景）继续执行后续tiling检查，出现以下情况时报错（ACLNN_ERR_INNER_NULLPTR，561103）：
 
 ## aclnnRmsNormDynamicMxQuant
 

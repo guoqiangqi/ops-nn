@@ -108,6 +108,10 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     if (hasOutputRstd) {
         *rstdShape = *xShape;
         rstdShape->SetDim(lastDim, DIM_VALUE_ONE);
+    } else {
+        // output_rstd=false时rstd为无效输出，显式置空形状，保证GE侧空进空出时所有输出均为空
+        *rstdShape = *xShape;
+        rstdShape->SetDim(lastDim, 0);
     }
 
     OP_LOGD(context->GetNodeName(), "x shape is : %s, y shape is %s, mxscale shape is %s.",
