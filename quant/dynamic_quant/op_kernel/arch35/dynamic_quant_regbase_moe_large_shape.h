@@ -364,8 +364,13 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
                                                                                                    uint8_t rightPadding)
 {
     // copy in x
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(elementNum * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> padParams{true, 0, rightPadding, 0};
+#else
     DataCopyParams copyParams{1, (uint16_t)(elementNum * sizeof(T)), 0, 0};
     DataCopyPadParams padParams{true, 0, rightPadding, 0};
+#endif
 
     LocalTensor<T> inLocal = inQueue.AllocTensor<T>();
     DataCopyPad(inLocal, inGm[xOffset], copyParams, padParams);
