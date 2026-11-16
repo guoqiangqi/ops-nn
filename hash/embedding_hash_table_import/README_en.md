@@ -88,7 +88,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Each element of embedding_dims and bucket_sizes must be greater than 0; tables with invalid parameters are skipped during import.
+- The four dynamic lists keys/counters/filter_flags/values must have equal instance numbers matching the table count.
+- counters and filter_flags must be no shorter than keys.
+- values must have exactly keys × embedding_dim elements.
 
 ## Invocation Description
 
