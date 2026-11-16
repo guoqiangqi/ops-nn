@@ -1440,7 +1440,12 @@ class TorchNpuQuantMatmulTestSpec:
             and _util.dtype_to_str(x2_np.dtype) == "int32"
         ):
             x1_np = _util.unpack_int32_to_int4(x1_np, -1)
-            x2_np = _util.unpack_int32_to_int4(x2_np, -1)
+            # A transposed int32 carrier packs eight K elements per word;
+            # its logical view is (..., K/8, N), not (..., K, N/8).
+            if x2_np.shape[-2] * 8 == x1_np.shape[-1]:
+                x2_np = _util.unpack_int32_to_int4(x2_np.swapaxes(-1, -2), -1).swapaxes(-1, -2)
+            else:
+                x2_np = _util.unpack_int32_to_int4(x2_np, -1)
 
         # fp4 uint8 载体解码（x1_dtype/x2_dtype=296），逻辑 M/N 从 scale 获取。
         # pertoken 约定 (M,G,2)：M 在 -3；scale 约定 (G,N,2)：N 在 -2（低维约定取不到时为 None）
@@ -1546,6 +1551,12 @@ class TorchNpuQuantMatmulTestSpec:
         _customize_inputs_impl(
             x1, x2, scale, offset, bias, pertoken_scale, y_scale=y_scale, **kwargs
         )
+        # INT8 output uses requantization parameters, including the enable bit
+        # and the signed nine-bit offset carried by UINT64/INT64 scale.
+        if output_dtype == 1 and _util.dtype_to_str(scale.dtype) in ("uint64", "int64"):
+            scale_np, offset_np = _util.to_numpy(scale, offset)
+            packed = _util.pack_u64_scale(_util.u64_to_deq_scale(scale_np), offset_np)
+            _util.write_back(scale, packed.astype(scale_np.dtype))
 
 
 # ============================================================================

@@ -127,6 +127,24 @@ class E2EGoldenPromotionTest(unittest.TestCase):
                         actual = self.call_golden(values, dtypes, promote=promote, output_dtype=out_code)
                         np.testing.assert_array_equal(actual, expected)
 
+    def test_transposed_int4_carrier_unpacks_the_k_axis(self):
+        a = np.full((2, 2), 0x11111111, dtype=np.int32)
+        b = np.array([[0x22222222] * 2, [0x33333333] * 2, [0x44444444] * 2], dtype=np.int32).T
+        values = [a, b, np.ones(3, dtype=np.float32), None, None, None]
+        dtypes = ("int32", "int32", "float32", None, None, None, "float16")
+        actual = self.call_golden(values, dtypes, promote=True, output_dtype=5, group_sizes=[0, 0, 0])
+        np.testing.assert_array_equal(actual, np.array([[32, 48, 64]] * 2, dtype=np.float16))
+
+    def test_int8_customizer_encodes_requant_enable_and_offset(self):
+        scale = np.ones(3, dtype=np.int64)
+        offset = np.array([-2, 1, 3], dtype=np.float32)
+        _SPEC.TorchNpuQuantMatmulTestSpec.customize_inputs(
+            np.ones((2, 8), dtype=np.int8), np.ones((8, 3), dtype=np.int8),
+            scale, offset=offset, output_dtype=1,
+        )
+        self.assertTrue(np.all(scale.astype(np.uint64) & np.uint64(1 << 46)))
+        np.testing.assert_array_equal(_SPEC._util.u64_to_offset(scale), offset)
+
     def test_promoted_mx_scales_do_not_convert_packed_fp4_bytes(self):
         # Each 0x22 byte stores two E2M1 values equal to one.
         values = [
