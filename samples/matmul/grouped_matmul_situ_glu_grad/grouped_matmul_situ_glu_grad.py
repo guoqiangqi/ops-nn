@@ -790,7 +790,7 @@ def _compiled_grad(
     out_spec = TensorSpec((m, n), dtypes.bfloat16, stride=(2 * n, 1))
     mul_spec = TensorSpec((m, 1), dtypes.float32, stride=(1, 1))
     mul_grad_spec = TensorSpec((m, 1), dtypes.float32, stride=(1, 1))
-    gate_spec = TensorSpec((m, n), dtypes.bfloat16, stride=(n, 1))
+    gate_spec = TensorSpec((m, n), dtypes.bfloat16, stride=(2 * n, 1))
     return dsl_compile(
         op.run,
         a_spec,
@@ -814,6 +814,7 @@ def grouped_matmul_situ_glu_grad(
     beta: float = 1.0,
     linear_beta: float = 0.0,
     group_list_type: int = 0,
+    inplace: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Fused down-projection dX + SiTU-GLU backward.
 
@@ -828,6 +829,13 @@ def grouped_matmul_situ_glu_grad(
     gate/up projection GMM. The second return
     is the gradient of ``mul_weight``, shape ``(M,)`` FP32:
     ``grad_mul[i] = sum_j(situ(x)[i,j] * grad_out_after_down_gmm[i,j])``.
+
+    When ``inplace=True``, the ``(M,2,N)`` gradient overwrites ``gate_up`` in
+    place and the returned tensor aliases the input. The kernel reads one
+    ``(m,n)`` gate/up tile before writing the matching gradient tile. This
+    saves the separate ``(M,2,N)`` output buffer, but the caller must not use
+    ``gate_up`` after the backward call. The default ``False`` keeps the old,
+    non-mutating contract.
     """
     if grad_out.dim() != 2 or down_weight.dim() != 3:
         raise ValueError("grad_out must be 2-D and down_weight must be 3-D")
@@ -843,8 +851,8 @@ def grouped_matmul_situ_glu_grad(
     experts, n, wk = down_weight.shape
     if n <= 0 or kd != wk:
         raise ValueError("down_weight must be (E,N,Kd) with the same Kd")
-    if gate_up.dim() != 3 or gate_up.shape != (2, m, n):
-        raise ValueError("gate_up must be (2,M,N) bf16")
+    if gate_up.dim() != 3 or gate_up.shape != (m, 2, n):
+        raise ValueError("gate_up must be (M,2,N) bf16")
     if gate_up.dtype != torch.bfloat16 or gate_up.device != grad_out.device:
         raise TypeError("gate_up must be bf16 on the same NPU")
     if not gate_up.is_contiguous():
@@ -872,7 +880,11 @@ def grouped_matmul_situ_glu_grad(
             raise ValueError("mul_weight must be contiguous float32 (M)")
     else:
         mul_weight = torch.empty((m,), dtype=torch.float32, device=grad_out.device)
-    out = torch.empty((m, 2, n), dtype=torch.bfloat16, device=grad_out.device)
+    # The backward kernel reads one (m,n) gate/up tile before writing the
+    # matching gradient tile, so the (M,2,N) output can alias the saved gate_up.
+    out = gate_up if inplace else torch.empty(
+        (m, 2, n), dtype=torch.bfloat16, device=grad_out.device
+    )
     # grad_mul is atomic_add-accumulated across N tiles, so it must start at
     # zero; grad_gate_up is fully overwritten and uses empty.
     mul_grad = torch.zeros((m,), dtype=torch.float32, device=grad_out.device)
@@ -896,8 +908,8 @@ def grouped_matmul_situ_glu_grad(
         ends_t,
         out[:, 0, :],
         out[:, 1, :],
-        gate_up[0],
-        gate_up[1],
+        gate_up[:, 0, :],
+        gate_up[:, 1, :],
         mul_weight.view(m, 1),
         mul_grad.view(m, 1),
     )
@@ -990,7 +1002,7 @@ _GRAPH_LIBRARY.define(
     "grouped_matmul_situ_glu_grad(Tensor grad_out, Tensor down_weight, "
     "Tensor gate_up, Tensor group_list, Tensor? mul_weight=None, "
     "float beta=1.0, float linear_beta=0.0, "
-    "int group_list_type=0) -> (Tensor, Tensor)"
+    "int group_list_type=0, bool inplace=False) -> (Tensor, Tensor)"
 )
 
 
@@ -1004,8 +1016,9 @@ def _grouped_matmul_situ_glu_grad_meta(
     beta=1.0,
     linear_beta=0.0,
     group_list_type=0,
+    inplace=False,
 ):
-    del gate_up, group_list, mul_weight, beta, linear_beta, group_list_type
+    del gate_up, group_list, mul_weight, beta, linear_beta, group_list_type, inplace
     grad = torch.empty(
         (grad_out.shape[0], 2, down_weight.shape[1]),
         dtype=torch.bfloat16,
@@ -1025,6 +1038,7 @@ def _grouped_matmul_situ_glu_grad_privateuse1(
     beta=1.0,
     linear_beta=0.0,
     group_list_type=0,
+    inplace=False,
 ):
     return grouped_matmul_situ_glu_grad(
         grad_out,
@@ -1035,6 +1049,7 @@ def _grouped_matmul_situ_glu_grad_privateuse1(
         beta=beta,
         linear_beta=linear_beta,
         group_list_type=group_list_type,
+        inplace=inplace,
     )
 
 

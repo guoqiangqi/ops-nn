@@ -70,8 +70,8 @@ def _golden(grad_out, down_weight, gate_up, ends, mul_weight, beta, linear_beta)
             dy_raw = (
                 grad_out[begin:end] @ down_weight[expert].transpose(-2, -1)
             ).float()
-            gate = gate_up[0, begin:end].float()
-            up = gate_up[1, begin:end].float()
+            gate = gate_up[begin:end, 0].float()
+            up = gate_up[begin:end, 1].float()
             if mul_weight is not None:
                 dy = dy_raw * mul_weight[begin:end].float().unsqueeze(-1)
             else:
@@ -200,7 +200,7 @@ def test_grouped_matmul_situ_glu_grad_precision(spec):
     m, kd, n, experts = spec["m"], spec["kd"], spec["n"], spec["experts"]
     grad_out = torch.randn(m, kd, dtype=torch.bfloat16, device=device)
     down_weight = torch.randn(experts, n, kd, dtype=torch.bfloat16, device=device)
-    gate_up = (torch.randn(2, m, n, dtype=torch.bfloat16, device=device) * 2.0).clamp(
+    gate_up = (torch.randn(m, 2, n, dtype=torch.bfloat16, device=device) * 2.0).clamp(
         -6.0, 6.0
     )
     group_list = torch.tensor(spec["groups"], dtype=torch.int64, device=device)
@@ -284,17 +284,59 @@ def test_forward_train_backward_integration():
         _assert_close(actual_mul.cpu(), expected_mul, "grad_mul")
 
 
+def test_grouped_matmul_situ_glu_grad_inplace():
+    """inplace=True writes grad_gate_up over the saved (M,2,N) gate_up."""
+    device = _device()
+    torch.manual_seed(20261106)
+    m, kd, n, experts = 128, 256, 128, 2
+    grad_out = torch.randn(m, kd, dtype=torch.bfloat16, device=device)
+    down_weight = torch.randn(experts, n, kd, dtype=torch.bfloat16, device=device)
+    gate_up_ref = (torch.randn(m, 2, n, dtype=torch.bfloat16, device=device) * 2.0).clamp(
+        -6.0, 6.0
+    )
+    gate_up = gate_up_ref.clone()
+    group_list = torch.tensor([64, 64], dtype=torch.int64, device=device)
+    mul_weight = torch.rand(m, dtype=torch.float32, device=device)
+
+    actual, actual_mul = grouped_matmul_situ_glu_grad(
+        grad_out,
+        down_weight,
+        gate_up,
+        group_list,
+        mul_weight=mul_weight,
+        beta=1.3,
+        linear_beta=0.7,
+        group_list_type=0,
+        inplace=True,
+    )
+    torch.npu.synchronize()
+
+    assert actual.data_ptr() == gate_up.data_ptr(), "inplace output must alias gate_up"
+    expected, expected_mul = _golden(
+        grad_out.cpu(),
+        down_weight.cpu(),
+        gate_up_ref.cpu(),
+        [64, 128],
+        mul_weight.cpu(),
+        1.3,
+        0.7,
+    )
+    _assert_close(actual.cpu(), expected, "grad_gate_up")
+    _assert_close(actual_mul.cpu(), expected_mul, "grad_mul")
+    assert not torch.equal(gate_up.cpu(), gate_up_ref.cpu()), "gate_up was not overwritten"
+
+
 def test_grouped_matmul_situ_glu_grad_input_contract():
     device = _device()
     grad_out = torch.randn(32, 64, dtype=torch.bfloat16, device=device)
     down_weight = torch.randn(2, 32, 64, dtype=torch.bfloat16, device=device)
-    gate_up = torch.randn(2, 32, 32, dtype=torch.bfloat16, device=device)
+    gate_up = torch.randn(32, 2, 32, dtype=torch.bfloat16, device=device)
     group_list = torch.tensor([16, 16], dtype=torch.int64, device=device)
 
     with pytest.raises(TypeError):
         grouped_matmul_situ_glu_grad(grad_out.float(), down_weight, gate_up, group_list)
     with pytest.raises(ValueError):
-        grouped_matmul_situ_glu_grad(grad_out, down_weight, gate_up[:, :16], group_list)
+        grouped_matmul_situ_glu_grad(grad_out, down_weight, gate_up[:, :1, :], group_list)
     with pytest.raises(ValueError):
         grouped_matmul_situ_glu_grad(
             grad_out, down_weight, gate_up, group_list, beta=0.0
@@ -312,7 +354,7 @@ def test_grouped_matmul_situ_glu_grad_int32_group_list():
     m, kd, n, experts = 128, 256, 128, 2
     grad_out = torch.randn(m, kd, dtype=torch.bfloat16, device=device)
     down_weight = torch.randn(experts, n, kd, dtype=torch.bfloat16, device=device)
-    gate_up = (torch.randn(2, m, n, dtype=torch.bfloat16, device=device) * 2).clamp(
+    gate_up = (torch.randn(m, 2, n, dtype=torch.bfloat16, device=device) * 2).clamp(
         -6.0, 6.0
     )
     group_list = torch.tensor([64, 64], dtype=torch.int32, device=device)
