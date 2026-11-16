@@ -54,8 +54,6 @@ static graphStatus InferShape4SoftmaxFocalLoss(gert::InferShapeContext* context)
     std::string red = (reduction == nullptr) ? std::string("mean") : std::string(reduction);
     std::transform(red.begin(), red.end(), red.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    // 对齐 canndev V2 infershape: "none" 保持 pred shape, mean/sum 输出 0 维标量。
-    // 实际执行仍只支持 "none", 由 tiling 的 CheckReduction 负责拦截 mean/sum, 不会进 kernel。
     if (red == "none") {
         *yShape = *predShape;
     } else {
