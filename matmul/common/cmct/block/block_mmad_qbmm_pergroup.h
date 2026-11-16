@@ -870,7 +870,6 @@ private:
             // the ndNum/srcNdStride/dstNdStride triple selects the row-major ND layout, and the
             // host caps baseN at 128 so a single ND (nSize = dstStride) always suffices.
             params.quantPre = QuantMode_t::NoQuant;
-            params.dualDstCtl = 1;
             params.params.ndNum = 1;
             params.params.srcNdStride = params.srcStride * (params.nSize / BLOCK_CUBE);
             params.params.dstNdStride = tile.actualM * params.dstStride;
