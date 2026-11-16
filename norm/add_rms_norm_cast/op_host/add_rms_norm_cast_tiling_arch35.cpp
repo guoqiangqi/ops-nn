@@ -124,6 +124,25 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeValue()
         return false;
     };
 
+    // rstdOut 契约：rank 与 x1 一致；非 Norm 维与 x1 对应维相等；Norm 维全为 1。
+    const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
+    size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
+    size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
+    size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
+    OP_CHECK_IF(rstdDimNum != x1DimNum,
+                OP_LOGE(nodeName.c_str(), "The rank of rstd (%zu) must be equal to the rank of x1 (%zu).", rstdDimNum,
+                        x1DimNum),
+                return false);
+    for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
+        OP_CHECK_IF(rstdShape->GetStorageShape().GetDim(i) != x1Shape->GetStorageShape().GetDim(i),
+                    OP_LOGE(nodeName.c_str(), "The non-Norm dims of rstd must be equal to the dims of x1."),
+                    return false);
+    }
+    for (size_t i = x1DimNum - gammaDimNum; i < x1DimNum; i++) {
+        OP_CHECK_IF(rstdShape->GetStorageShape().GetDim(i) != 1,
+                    OP_LOGE(nodeName.c_str(), "The Norm dims of rstd must all be 1."), return false);
+    }
+
     return true;
 }
 
@@ -160,20 +179,20 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     uint64_t numN = 1;
     for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         const int64_t dim = x1Shape.GetDim(i);
-        if (dim < 0 || (dim != 0 && numM > static_cast<uint64_t>(INT64_MAX) / dim)) {
+        if (dim < 0 || dim > INT32_MAX || (dim != 0 && numM > static_cast<uint64_t>(INT64_MAX) / dim)) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 nodeName.c_str(), "x1", Ops::Base::ToString(x1Shape).c_str(),
-                "Outer dimensions must be nonnegative and their product must not exceed INT64_MAX");
+                "Outer dimensions must be within [0, INT32_MAX] and their product must not exceed INT64_MAX");
             return ge::GRAPH_FAILED;
         }
         numM *= dim;
     }
     for (size_t i = 0; i < gammaDimNum; i++) {
         const int64_t dim = gammaShape.GetDim(i);
-        if (dim < 0 || (dim != 0 && numN > static_cast<uint64_t>(INT64_MAX) / dim)) {
+        if (dim < 0 || dim > INT32_MAX || (dim != 0 && numN > static_cast<uint64_t>(INT64_MAX) / dim)) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 nodeName.c_str(), "gamma", Ops::Base::ToString(gammaShape).c_str(),
-                "Reduction dimensions must be nonnegative and their product must not exceed INT64_MAX");
+                "Reduction dimensions must be within [0, INT32_MAX] and their product must not exceed INT64_MAX");
             return ge::GRAPH_FAILED;
         }
         numN *= dim;
@@ -396,6 +415,19 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, tilingParams.maxUbSize);
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    }
+
+    // 空进空出（非 Norm 维为 0）：输出均为空 Tensor，needRun=false 对应 UNRUN(199) 空 kernel。
+    // 此处避免用 numM=0 做除数，设置安全的核数与 tiling 参数后直接返回。
+    if (tilingParams.numM == 0) {
+        tilingParams.mPerCore = 0;
+        tilingParams.usedCoreNum = 1;
+        tilingParams.mLastCore = 0;
+        tilingParams.baseM = 0;
+        tilingParams.baseN = tilingParams.numN;
+        tilingParams.tilingType = TILING_TYPE_NORMAL;
+        SetTilingData();
+        return ge::GRAPH_SUCCESS;
     }
 
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);

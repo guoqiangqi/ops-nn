@@ -121,7 +121,7 @@ static bool CheckX1X2YShapes(const gert::TilingContext* context, const gert::Sto
 {
     for (uint32_t i = 0; i < x1DimNum; i++) {
         // 全空输出由执行框架处理；Regbase tiling 仅放行 rstd 非空的空归约输入。
-        if (x1_shape->GetStorageShape().GetDim(i) == 0 && (rstdEmpty || !IsRegbaseSocVersion(context))) {
+        if (x1_shape->GetStorageShape().GetDim(i) == 0 && !IsRegbaseSocVersion(context)) {
             if (!rstdEmpty) {
                 OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
                     context->GetNodeName(), "x1 and rstd",

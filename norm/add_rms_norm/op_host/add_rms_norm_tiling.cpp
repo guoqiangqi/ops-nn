@@ -115,23 +115,15 @@ static bool CheckNullptr(const gert::TilingContext* context)
     const gert::StorageShape* rstd_shape = context->GetOutputShape(RMS_OUTPUT_RSTD_INDEX);
     const gert::StorageShape* x_shape = context->GetOutputShape(RMS_OUTPUT_X_INDEX);
 
+    OP_CHECK_IF(x1_shape == nullptr || x2_shape == nullptr || gamma_shape == nullptr || y_shape == nullptr ||
+                    rstd_shape == nullptr || x_shape == nullptr,
+                OP_LOGE(context, "Input or output shape is nullptr."), return false);
+
     norm_key = RMS_NORM_KEY;
     if (rstd_shape->GetOriginShape().GetShapeSize() <= 0 && x_shape->GetOriginShape().GetShapeSize() <= 0) {
         norm_key = POST_RMS_NORM;
     } else if (rstd_shape->GetOriginShape().GetShapeSize() <= 0 && x_shape->GetOriginShape().GetShapeSize() > 0) {
         norm_key = PRE_RMS_NORM;
-    }
-
-    OP_CHECK_NULL_WITH_CONTEXT(context, x1_shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x2_shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gamma_shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
-
-    if (norm_key == RMS_NORM_KEY) {
-        OP_CHECK_NULL_WITH_CONTEXT(context, rstd_shape);
-        OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
-    } else if (norm_key == PRE_RMS_NORM) {
-        OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
     }
     return true;
 }
@@ -530,7 +522,7 @@ static void LogTilingResults(gert::TilingContext* context, AddRMSNormTilingData*
 static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
 {
     OP_LOGI("Tiling4AddRmsNorm", "Enter Tiling4AddRmsNorm");
-    OP_CHECK_IF(!CheckNullptr(context), OP_LOGE(context, "Input shape invalid (nullptr)."), return false);
+    OP_CHECK_IF(!CheckNullptr(context), OP_LOGE(context, "Input shape invalid (nullptr)."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
 
     AddRMSNormTilingData tiling;

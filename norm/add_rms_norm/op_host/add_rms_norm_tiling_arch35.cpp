@@ -15,6 +15,7 @@
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_ARCH35_H_
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_ARCH35_H_
 
+#include <cmath>
 #include <limits>
 #include "register/op_impl_registry.h"
 #include "add_rms_norm_tiling.h"
@@ -495,7 +496,8 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* epsilon = attrs->GetFloat(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, epsilon);
-    OP_CHECK_IF(*epsilon < 0, OP_LOGE(context, "epsilon must be nonnegative, but got %f.", *epsilon),
+    OP_CHECK_IF(!std::isfinite(*epsilon) || *epsilon < 0,
+                OP_LOGE(context, "epsilon must be a finite value greater than or equal to zero, but got %f.", *epsilon),
                 return ge::GRAPH_FAILED);
     int64_t gammaSize = gammaShape.GetShapeSize();
     int64_t xSize = xShape.GetShapeSize();
@@ -525,6 +527,10 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         OP_LOGD(context, " TilingAddRmsNormRegbase gamma shape:%ld", gammaShape.GetDim(i));
     }
     auto dataType = context->GetInputDesc(0)->GetDataType();
+    auto x2DataType = context->GetInputDesc(1)->GetDataType();
+    auto gammaDataType = context->GetInputDesc(2)->GetDataType();
+    OP_CHECK_IF(dataType != x2DataType || dataType != gammaDataType,
+                OP_LOGE(context, "The dtypes of x1, x2 and gamma must be the same."), return ge::GRAPH_FAILED);
     uint32_t dtypeKey = DTYPE_KEY_FP16;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
