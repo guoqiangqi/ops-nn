@@ -15,11 +15,14 @@
  * 结构对标 MatMul 类算子的 cube 主循环(参考 batch_mat_mul_v3 用户级
  * SetSingleShape/SetTensor 按块设置、内层循环状态在寄存器推进的形态):
  *   1. M/N 块入口: 复用原 CalcA1*Dn2NzLoadParams(kIdx=0) 一次设置 K 不变参数,
- *      窗口级尺寸(mid/tail coutSize)与 B1 固定偏移成分一次计算
+ *      窗口级尺寸(mid/tail coutSize)与 B1 固定偏移成分一次计算;
+ *      首个 A1 装载在 A 侧窗口尺寸就绪后立即发射(交错发射), MTE2 提前
+ *      吞数据, B 侧参数在其后计算 — 压缩块头"参数串行→首装载"段
  *   2. K 循环: 每迭代仅一条比较选择 K 尺寸(kVal), 零表查找零额外 load;
- *      GM→L1 的 A1/B1 装载只在窗口头发生, 目标窗口的偏移/尺寸在窗口头
- *      现场重演原装载公式(单次软件除法摊销到整个窗口), 窗口内迭代
- *      完全不触碰该计算
+ *      load3d_/mmad_ 描述符与 L0 乒乓地址在循环入口取一次驻寄存器/局部,
+ *      迭代内只更新变化域(消除经由 ctx 的逐字段重读 — 调用点别名使
+ *      编译器无法跨迭代缓存 ctx 字段);
+ *      GM→L1 的 A1/B1 装载只在窗口头发生, 目标窗口参数现场计算
  *   3. B1 装载按原 LoadGmDataToB1 完整分派(vecTrans/xType/KS 模式)
  *
  * 覆盖模板: GM_TO_L1 + 非C04 + 非bias + 非ENLARGE + xType(NCDHW/NDHWC) + 非int8,
@@ -41,7 +44,7 @@ constexpr uint32_t KFAST_MIN_KITER = 4;
 
 // ============================================================
 // A1 快速装载 — 使用预计算参数直接 issue DataCopy
-// 参数 dn2NzA/zeroInit/dstAOff 均由 Phase2 的原 Calc 函数产出
+// 参数 dn2NzA/zeroInit/dstAOff 均由 Phase1 的原 Calc 函数产出
 // (KS-HW 4KernelSplit 含 realWo 裁剪/逐行拷贝/负subPad处理)
 // ============================================================
 template <class Intf>
@@ -55,7 +58,7 @@ static __aicore__ inline void IssueA1LoadFast(Intf* self, uint64_t srcOff, uint3
     if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         dn2NzA.dValue = coutSize;
     } else {
-        // Nd2Nz: dValue = channelSize_(K不变), Phase2 已设置, 此处不覆盖
+        // Nd2Nz: dValue = channelSize_(K不变), Phase1 已设置, 此处不覆盖
     }
     if (dn2NzA.dnNum > 0) { // 与原 LoadToA1ForDn2Nz 一致: 参数无效时跳过搬运
         DataCopy(buf[dstAOff], self->ctx.outBackPropGlobal_[srcOff], dn2NzA);
@@ -112,10 +115,33 @@ static __aicore__ inline void IssueB1LoadFast(Intf* self, uint64_t srcOff, uint3
         } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
             LoadToB1Nd2NzForDkHkWkIsOne<Intf>(self, cinSize, coutSize, srcOff, buf);
         } else {
-            LoadToB1Nd2Nz<Intf>(self, cinSize, coutSize, srcOff, buf);
+            LoadToB1Dn2Nz<Intf>(self, cinSize, coutSize, srcOff, buf);
         }
     }
     self->ctx.inQueL1B_.EnQue(buf);
+}
+
+// ============================================================
+// L0A 快速装载 — 镜像 ComputeL0A 的窗口 DeQue/Free 语义,
+// 装载描述符从循环驻留的局部副本读取(仅 kStartPt/kExtension 变化),
+// 消除经由 ctx.load3d_ 的逐字段重读
+// ============================================================
+template <class Intf>
+static __aicore__ inline void IssueL0ALoadFast(Intf* self, uint32_t l0aKIdx, uint32_t curStepKa,
+                                               LocalTensor<typename Intf::SrcAT>& l0a,
+                                               AscendC::LoadData3DParamsV2<typename Intf::SrcAT>& load3dLocal)
+{
+    if (unlikely(l0aKIdx == 0)) {
+        self->ctx.cacheA1Buf_ = self->ctx.inQueL1A_.template DeQue<typename Intf::SrcAT>();
+    }
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+    LoadDataWithStride(l0a, self->ctx.cacheA1Buf_, load3dLocal);
+#else
+    LoadData(l0a, self->ctx.cacheA1Buf_, load3dLocal);
+#endif
+    if (l0aKIdx == curStepKa - 1) {
+        self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
+    }
 }
 
 // ============================================================
@@ -175,47 +201,29 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         }
     }
 
-    // ---- Phase 2: 窗口级参数(块内不变)一次计算 ----
-    // mid/tail 窗口 coutSize 与原 CalcCurCoutSizeA1/B1 的 kaL1Size 公式一致
-    // (A1 侧按 stepKa 边界, B1 侧按 stepKb 边界); B1 固定偏移的三种布局变体
-    // 镜像 LoadGmDataToB1 的 offset 公式(curHkIdx_/curWkIdx_ 在 GM_TO_L1
-    // 全 hkwk 装载下恒为 0)
     const uint32_t baseK = self->ctx.tiling_->baseK;
     const uint32_t tailK = self->ctx.tailK_;
     const uint32_t singleShapeCout = self->ctx.singleShapeCout_;
-    const uint32_t midCoutSizeA = DivHkWk<Intf>(self, self->ctx.curStepKa_ * baseK);
-    const uint32_t tailCoutSizeA = DivHkWk<Intf>(self, (self->ctx.stepKaTail - 1) * baseK + tailK);
-    const uint64_t tailBoundaryA = self->ctx.kIterStepKaTail;
-    const uint32_t midCoutSizeB = DivHkWk<Intf>(self, self->ctx.curStepKb_ * baseK);
-    const uint32_t tailCoutSizeB = DivHkWk<Intf>(self, (self->ctx.stepKbTail - 1) * baseK + tailK);
-    const uint64_t tailBoundaryB = self->ctx.kIterStepKbTail;
-    const uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
-    const uint32_t cinG = self->ctx.tiling_->cinG;
-    const uint32_t dkHkWk = self->ctx.tiling_->dkHkWk;
-    const uint64_t kdOff = static_cast<uint64_t>(curInnerKdIdx) * self->ctx.tiling_->hkWk;
-    const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(cinG));
 
-    // ---- Phase 3: initial A1/B1 load (kIdx=0) ----
     // Single gate for all preload/keep consumption checks: when no feature
     // was armed for this block (calRound=1, admission failed, or full-load),
     // all three flags are statically 0 and the entire check block is bypassed.
     const bool featuresActive = (self->ctx.a1HeadPreloaded_ != 0) || (self->ctx.b1HeadPreloaded_ != 0) ||
                                 (self->ctx.b1KeepActive_ != 0) || (self->ctx.curEnableFullLoad_ != 0);
+
+    // ---- Phase 2a: A 侧窗口尺寸(块内不变, 2 次除法) ----
+    // mid/tail 窗口 coutSize 与原 CalcCurCoutSizeA1 的 kaL1Size 公式一致(A1 侧按
+    // stepKa 边界), B1 侧参数延迟到首装载之后计算(交错发射)
+    const uint32_t midCoutSizeA = DivHkWk<Intf>(self, self->ctx.curStepKa_ * baseK);
+    const uint32_t tailCoutSizeA = DivHkWk<Intf>(self, (self->ctx.stepKaTail - 1) * baseK + tailK);
+    const uint64_t tailBoundaryA = self->ctx.kIterStepKaTail;
+
+    // ---- Phase 3a: 首个 A1 GM→L1 装载(交错发射) ----
+    // A 侧参数已就绪即发射, MTE2 提前搬运; B 侧窗口参数在装载后计算
     if ASCEND_IS_AIC_SCALAR {
-        // kIdx=0 的窗口参数: coutIdx=0, A1 偏移退化为 srcAOff0,
-        // B1 偏移只剩固定成分, 尺寸按 0 是否已落在尾窗选择 mid/tail
+        // kIdx=0 的窗口参数: coutIdx=0, A1 偏移退化为 srcAOff0
         const uint32_t szA0raw = (tailBoundaryA == 0) ? tailCoutSizeA : midCoutSizeA;
         const uint32_t initCoutSizeA = szA0raw < singleShapeCout ? szA0raw : singleShapeCout;
-        const uint32_t szB0raw = (tailBoundaryB == 0) ? tailCoutSizeB : midCoutSizeB;
-        const uint32_t initCoutSizeB = szB0raw < singleShapeCout ? szB0raw : singleShapeCout;
-        uint64_t initBOff;
-        if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
-            initBOff = curCinIdx + kdOff * cinAlign;
-        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-            initBOff = curCinIdx * dkHkWk + kdOff;
-        } else {
-            initBOff = curCinIdx + kdOff * cinG;
-        }
         if (unlikely(featuresActive)) {
             if (unlikely(self->ctx.a1HeadPreloaded_ != 0)) {
                 self->ctx.a1HeadPreloaded_ = 0;
@@ -233,18 +241,65 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             } else {
                 IssueA1LoadFast<Intf>(self, srcAOff0, initCoutSizeA, dn2NzA, dstAOff, needZeroInit);
             }
-            if (likely(self->ctx.b1KeepActive_ == 0)) {
-                if (unlikely(self->ctx.b1HeadPreloaded_ != 0)) {
-                    self->ctx.b1HeadPreloaded_ = 0;
-                } else {
-                    IssueB1LoadFast<Intf>(self, initBOff, initCoutSizeB);
-                }
-            }
         } else {
             IssueA1LoadFast<Intf>(self, srcAOff0, initCoutSizeA, dn2NzA, dstAOff, needZeroInit);
-            IssueB1LoadFast<Intf>(self, initBOff, initCoutSizeB);
         }
     }
+
+    // ---- Phase 2b: B 侧窗口参数(块内不变) + kIdx=0 窗口偏移 ----
+    // B1 固定偏移的三种布局变体镜像 LoadGmDataToB1 的 offset 公式
+    // (curHkIdx_/curWkIdx_ 在 GM_TO_L1 全 hkwk 装载下恒为 0)
+    const uint32_t midCoutSizeB = DivHkWk<Intf>(self, self->ctx.curStepKb_ * baseK);
+    const uint32_t tailCoutSizeB = DivHkWk<Intf>(self, (self->ctx.stepKbTail - 1) * baseK + tailK);
+    const uint64_t tailBoundaryB = self->ctx.kIterStepKbTail;
+    const uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
+    const uint32_t cinG = self->ctx.tiling_->cinG;
+    const uint32_t dkHkWk = self->ctx.tiling_->dkHkWk;
+    const uint64_t kdOff = static_cast<uint64_t>(curInnerKdIdx) * self->ctx.tiling_->hkWk;
+    const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(cinG));
+
+    // ---- Phase 3b: 首个 B1 GM→L1 装载 ----
+    if ASCEND_IS_AIC_SCALAR {
+        uint64_t initBOff;
+        if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
+            initBOff = curCinIdx + kdOff * cinAlign;
+        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+            initBOff = curCinIdx * dkHkWk + kdOff;
+        } else {
+            initBOff = curCinIdx + kdOff * cinG;
+        }
+        const uint32_t szB0raw = (tailBoundaryB == 0) ? tailCoutSizeB : midCoutSizeB;
+        const uint32_t initCoutSizeB = szB0raw < singleShapeCout ? szB0raw : singleShapeCout;
+        if (likely(self->ctx.b1KeepActive_ == 0)) {
+            if (unlikely(self->ctx.b1HeadPreloaded_ != 0)) {
+                self->ctx.b1HeadPreloaded_ = 0;
+            } else {
+                IssueB1LoadFast<Intf>(self, initBOff, initCoutSizeB);
+            }
+        }
+    }
+
+    // ---- Phase 3c: 循环驻留状态(寄存器/局部) ----
+    // load3d_/mmad_ 描述符取局部副本: 循环内调用点以 self 指针为参,
+    // 别名分析使编译器无法跨迭代缓存 ctx 字段, 每迭代经 ctx 逐字段重读;
+    // 局部副本仅更新变化域(kStartPt/kExtension、k/cmatrixInitVal)。
+    // 副本在 Phase3 消费点之后取值, 捕获跨块预取还原的 fmatrix 语义。
+    // 跨块武装(ArmCrossBlockPreload)在块间执行, 其快照对 kExtension 有
+    // 显式修正, kStartPt 由本块 kIdx=0 迭代重写 — ctx 副本驻留不影响其语义。
+    auto load3dLocal = self->ctx.load3d_;
+    auto mmadLocal = self->ctx.mmad_;
+    // L0 乒乓地址预取: 缓冲基址块内不变, 迭代内按 flag 选择,
+    // 消除每迭代经 TBuf 描述符的 Get 重算(守卫与原循环内 Get 一致)
+    LocalTensor<typename Intf::SrcAT> l0aPP0, l0aPP1;
+    LocalTensor<typename Intf::SrcBT> l0bPP0, l0bPP1;
+    if ASCEND_IS_AIC_SCALAR {
+        l0aPP0 = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+        l0bPP0 = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+        l0aPP1 = l0aPP0[l0aPPAddr];
+        l0bPP1 = l0bPP0[l0bPPAddr];
+    }
+    const uint64_t stepKaTailKIdx = self->ctx.kIterStepKaTail;
+    const uint64_t stepKbTailKIdx = self->ctx.kIterStepKbTail;
 
     // ---- Phase 4: 精简 K 循环 ----
     uint32_t l0aKIdx = 0;
@@ -263,10 +318,10 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         // stepKa/stepKb 尾部切换(与原 UpdateL1KParams 一致, 无 kIdx>0 守卫):
         // kIterStepKaTail==0 时(kIter<=stepKa, 整个K循环是一个尾窗)必须从 kIdx=0
         // 就切换到 stepKaTail, 否则 CalcL0KIdx 窗口循环和 PreLoad 目标都错
-        if (kIdx == self->ctx.kIterStepKaTail) {
+        if (kIdx == stepKaTailKIdx) {
             curStepKa = self->ctx.stepKaTail;
         }
-        if (kIdx == self->ctx.kIterStepKbTail) {
+        if (kIdx == stepKbTailKIdx) {
             curStepKb = self->ctx.stepKbTail;
         }
         // 每迭代 K 尺寸: 末迭代 tailK 其余 baseK, kExtension 与其恒等
@@ -325,29 +380,24 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         if (likely(!l0Hoisted)) {
             if ASCEND_IS_AIC_SCALAR {
                 WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
-                l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
-                l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
-                if (l0PingPongFlag) {
-                    l0a = l0a[l0aPPAddr];
-                    l0b = l0b[l0bPPAddr];
-                }
+                l0a = (l0PingPongFlag != 0) ? l0aPP1 : l0aPP0;
+                l0b = (l0PingPongFlag != 0) ? l0bPP1 : l0bPP0;
 
-                // L0A 装载: 只更新 kStartPt 和 kExtension(kVal 寄存器直出)
-                self->ctx.load3d_.kStartPt = l0aKIdx * self->ctx.tiling_->baseK;
-                self->ctx.load3d_.kExtension = kVal;
+                // L0A 装载: 只更新 kStartPt 和 kExtension(局部描述符, 寄存器直出)
+                load3dLocal.kStartPt = l0aKIdx * baseK;
+                load3dLocal.kExtension = kVal;
                 self->ctx.baseUseK_ = kVal;
                 // curLoadKbl1_(与原 UpdateL1KParams 的赋值序列一致, 两个独立 if 而非三目):
                 // kIdx==0 用未切换的 ctx.curStepKb_; kIdx==kIterStepKbTail 覆盖为
                 // (stepKbTail-1)*baseK+tailK — kIterStepKbTail==0 时(kIter<=stepKb 整循环
                 // 单尾窗)后者覆盖前者, 修复原三目写法在该场景下取 kIter*baseK 的过量值
                 if (kIdx == 0) {
-                    self->ctx.curLoadKbl1_ = static_cast<uint64_t>(self->ctx.curStepKb_) * self->ctx.tiling_->baseK;
+                    self->ctx.curLoadKbl1_ = static_cast<uint64_t>(self->ctx.curStepKb_) * baseK;
                 }
-                if (kIdx == self->ctx.kIterStepKbTail) {
-                    self->ctx.curLoadKbl1_ = (static_cast<uint64_t>(curStepKb) - 1) * self->ctx.tiling_->baseK +
-                                             self->ctx.tailK_;
+                if (kIdx == stepKbTailKIdx) {
+                    self->ctx.curLoadKbl1_ = (static_cast<uint64_t>(curStepKb) - 1) * baseK + tailK;
                 }
-                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+                IssueL0ALoadFast<Intf>(self, l0aKIdx, curStepKa, l0a, load3dLocal);
             }
             // L0B 装载(内部含 DeQue + LoadToB2 + Free)
             ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
@@ -359,10 +409,16 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         // MMAD
         if ASCEND_IS_AIC_SCALAR {
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
-            // MMAD 参数仅 k 与 cmatrixInitVal 变化(kVal 寄存器直出)
-            self->ctx.mmad_.k = kVal;
-            self->ctx.mmad_.cmatrixInitVal = (kIdx == 0 && isFirstDk);
-            MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
+            // MMAD 参数仅 k 与 cmatrixInitVal 变化(局部描述符, 寄存器直出)
+            mmadLocal.k = kVal;
+            mmadLocal.cmatrixInitVal = (kIdx == 0 && isFirstDk);
+            if constexpr (hasBias) {
+                // V2 编译期准入排除 hasBias, 此分支仅为模板完备性保留
+                self->ctx.mmad_ = mmadLocal;
+                MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
+            } else {
+                Mmad(l0c, l0a, l0b, mmadLocal);
+            }
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
             l0PingPongFlag ^= enableL0PP;
         }
@@ -381,29 +437,24 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         if (kIdx + 1 < kIter && (l0aKIdx == 0 || l0bKIdx == 0)) {
             // 先行应用 k+1 的 stepK 尾部切换(迭代顶的切换幂等重放, CalcL0KIdx
             // 在 k+1 末尾推进时取到已切换值, 与原时序一致)
-            if (kIdx + 1 == self->ctx.kIterStepKaTail) {
+            if (kIdx + 1 == stepKaTailKIdx) {
                 curStepKa = self->ctx.stepKaTail;
             }
-            if (kIdx + 1 == self->ctx.kIterStepKbTail) {
+            if (kIdx + 1 == stepKbTailKIdx) {
                 curStepKb = self->ctx.stepKbTail;
             }
             if ASCEND_IS_AIC_SCALAR {
                 WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
-                l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
-                l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
-                if (l0PingPongFlag) {
-                    l0a = l0a[l0aPPAddr];
-                    l0b = l0b[l0bPPAddr];
-                }
+                l0a = (l0PingPongFlag != 0) ? l0aPP1 : l0aPP0;
+                l0b = (l0PingPongFlag != 0) ? l0bPP1 : l0bPP0;
                 const uint32_t kValNext = (kIdx + 2 == kIter) ? tailK : baseK;
-                self->ctx.load3d_.kStartPt = l0aKIdx * self->ctx.tiling_->baseK;
-                self->ctx.load3d_.kExtension = kValNext;
+                load3dLocal.kStartPt = l0aKIdx * baseK;
+                load3dLocal.kExtension = kValNext;
                 self->ctx.baseUseK_ = kValNext;
-                if (kIdx + 1 == self->ctx.kIterStepKbTail) {
-                    self->ctx.curLoadKbl1_ = (static_cast<uint64_t>(curStepKb) - 1) * self->ctx.tiling_->baseK +
-                                             self->ctx.tailK_;
+                if (kIdx + 1 == stepKbTailKIdx) {
+                    self->ctx.curLoadKbl1_ = (static_cast<uint64_t>(curStepKb) - 1) * baseK + tailK;
                 }
-                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+                IssueL0ALoadFast<Intf>(self, l0aKIdx, curStepKa, l0a, load3dLocal);
             }
             ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx + 1);
             if ASCEND_IS_AIC_SCALAR {
