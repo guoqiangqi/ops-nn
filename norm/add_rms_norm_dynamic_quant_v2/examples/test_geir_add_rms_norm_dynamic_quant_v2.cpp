@@ -332,9 +332,22 @@ int main(int argc, char* argv[])
             printf("write dump file failed: %s\n", output_file.c_str());
             dumpOk = false;
         }
-        float* resultData = (float*)output_data_i;
+        DataType outDtype = output[i].GetTensorDesc().GetDataType();
         for (int64_t j = 0; j < output_shape; j++) {
-            LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
+            if (outDtype == ge::DT_FLOAT) {
+                LOG_PRINT("result[%ld] is: %f\n", j, reinterpret_cast<float*>(output_data_i)[j]);
+            } else if (outDtype == ge::DT_INT8) {
+                LOG_PRINT("result[%ld] is: %d\n", j, static_cast<int>(reinterpret_cast<int8_t*>(output_data_i)[j]));
+            } else if (outDtype == ge::DT_BF16) {
+                uint32_t bits = static_cast<uint32_t>(reinterpret_cast<uint16_t*>(output_data_i)[j]) << 16;
+                float bf16Value = 0.0f;
+                if (memcpy_s(&bf16Value, sizeof(bf16Value), &bits, sizeof(bits)) != EOK) {
+                    break;
+                }
+                LOG_PRINT("result[%ld] is: %f\n", j, bf16Value);
+            } else {
+                LOG_PRINT("result[%ld] is: %f\n", j, reinterpret_cast<float*>(output_data_i)[j]);
+            }
         }
     }
 

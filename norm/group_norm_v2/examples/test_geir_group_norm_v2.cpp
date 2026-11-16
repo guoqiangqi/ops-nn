@@ -213,7 +213,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     ADD_INPUT(2, gamma, inDtype, gammaShape);
     ADD_INPUT(3, beta, inDtype, betaShape);
     ADD_INPUT_ATTR(num_groups, 6);
-    ADD_INPUT_ATTR(eps, 0);
+    ADD_INPUT_ATTR(eps, 1e-5f);
 
     outputs.push_back(add1);
     // 添加完毕
