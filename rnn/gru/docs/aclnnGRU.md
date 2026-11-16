@@ -173,7 +173,7 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>numLayers（int64_t）</td>
       <td>输入</td>
-      <td>表示GRU的堆叠层数，对应公式中的 $L$。</td>
+      <td>表示GRU的堆叠层数，对应公式中的 $L$。<br/>取值非法（numLayers &lt; 1）时在 GetWorkspaceSize 入口以 161002（ACLNN_ERR_PARAM_INVALID）拒绝，定长与不定长模式一致。</td>
       <td>取值范围为大于等于1的整数。</td>
       <td>-</td>
       <td>-</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>dropout（double）</td>
       <td>输入</td>
-      <td>表示dropout比例。</td>
+      <td>表示dropout比例。<br/>合法取值范围为 [0, 1)；当前版本为保留参数，任何取值（含范围外）均不参与计算、不影响输出。</td>
       <td>当前版本未实现dropout功能，传入任意值不影响计算结果。</td>
       <td>-</td>
       <td>-</td>
@@ -335,11 +335,11 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的input、params、output或hy是空指针，或训练模式下rOut、zOut、nOut、hnOut、hOut是空指针。</td>
+      <td>传入的input、params、output或hy是空指针，训练模式下rOut、zOut、nOut、hnOut、hOut是空指针，或params及训练模式下的门控输出列表中存在空元素。</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="13">161002</td>
       <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）；batchSizes数据类型不是INT64。</td>
     </tr>
     <tr>
@@ -355,7 +355,10 @@ aclnnStatus aclnnGRU(
       <td>input维度与模式不匹配：batchSizes为空指针时input必须为3维，batchSizes非空指针时input必须为2维。</td>
     </tr>
     <tr>
-      <td>input的序列长度T小于等于0。</td>
+      <td>input的序列长度T小于等于0（仅定长模式；不定长模式由batchSizes长度隐含T>0）。</td>
+    </tr>
+    <tr>
+      <td>numLayers小于1。</td>
     </tr>
     <tr>
       <td>params中权重维度不是2维，或偏置维度不是1维。</td>
@@ -368,6 +371,12 @@ aclnnStatus aclnnGRU(
     </tr>
     <tr>
       <td>不定长模式下batchSizes为非空指针但元素数为0、batch数不大于0、input第0维sum(batch_size)超过time_step*batch_size，或bidirection为True时output最后一维不是偶数。</td>
+    </tr>
+    <tr>
+      <td>定长模式下bidirection为true时output最后一维不是偶数。</td>
+    </tr>
+    <tr>
+      <td>input或params的维度为负值（-1/-2动态维标记）：动态维输入须在构图时解析为具体维度，运行期携带动态维将被拒绝。</td>
     </tr>
   </tbody></table>
 
@@ -413,6 +422,8 @@ aclnnStatus aclnnGRU(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
+**空输入语义**（优先级：参数校验先于空输入短路——权重/维度/dtype 校验失败仍返回对应错误码，仅全部通过后才走空输入回填）：定长模式 input 为空 Tensor（T&gt;0 且 B=0 或 I=0）时，GetWorkspaceSize 直接将 output、hy（及 train 模式下 5 组门控输出）回填为 0 并返回成功，不进入 GRU kernel；workspaceSize 取执行器申报值。定长与不定长两个入口的参数校验集合存在差异（如 batchSizes 仅在不定长入口校验），调用方应以对应入口的实际校验为准。
 
 ## 约束说明
 
@@ -477,11 +488,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
 {
     // 固定写法，AscendCL初始化
     auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret;);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret;);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret;);
     return 0;
 }
 
@@ -492,9 +503,9 @@ int CreateAclTensor(
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret;);
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret;);
 
     std::vector<int64_t> strides(shape.size(), 1);
     for (int64_t i = shape.size() - 2; i >= 0; i--) {
@@ -517,7 +528,7 @@ int CreateAclTensorList(
     for (int i = 0; i < size; i++) {
         std::vector<T> hostData(GetShapeSize(shapes[i]), initVal);
         int ret = CreateAclTensor<float>(hostData, shapes[i], deviceAddr + i, dataType, tensors + i);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, return ret;);
     }
     *tensor = aclCreateTensorList(tensors, size);
     return ACL_SUCCESS;
@@ -529,7 +540,7 @@ int main()
     int32_t deviceId = 0;
     aclrtStream stream;
     auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); goto Cleanup;);
 
     // 2. 构造输入与输出
     int64_t timeStep = 2;
@@ -607,24 +618,24 @@ int main()
 
     std::vector<float> inputHostData(GetShapeSize(inputShape), 1.0);
     ret = CreateAclTensor<float>(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
 
     ret = CreateAclTensorList<float>(paramsListShape, paramsListDeviceAddr.data(), aclDataType::ACL_FLOAT, &params, 1.0);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
 
     std::vector<float> outputHostData(GetShapeSize(outputShape), 0.0);
     ret = CreateAclTensor<float>(outputHostData, outputShape, &outputDeviceAddr, aclDataType::ACL_FLOAT, &output);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
 
     std::vector<float> hyHostData(GetShapeSize(hyShape), 0.0);
     ret = CreateAclTensor<float>(hyHostData, hyShape, &hyDeviceAddr, aclDataType::ACL_FLOAT, &hy);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
 
     bool useHx = false;
     if (useHx) {
         std::vector<float> hxHostData(GetShapeSize(hxShape), 0.5);
         ret = CreateAclTensor<float>(hxHostData, hxShape, &hxDeviceAddr, aclDataType::ACL_FLOAT, &hx);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
     }
 
     if (isTraining) {
@@ -635,15 +646,15 @@ int main()
         hOutDeviceAddr.resize(ldScale, nullptr);
 
         ret = CreateAclTensorList<float>(rOutListShape, rOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &rOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
         ret = CreateAclTensorList<float>(zOutListShape, zOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &zOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
         ret = CreateAclTensorList<float>(nOutListShape, nOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &nOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
         ret = CreateAclTensorList<float>(hnOutListShape, hnOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &hnOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
         ret = CreateAclTensorList<float>(hOutListShape, hOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &hOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto Cleanup;);
     }
 
     // 3. 调用aclnnGRU第一段接口
@@ -657,22 +668,22 @@ int main()
         isTraining ? hnOut : nullptr,
         isTraining ? hOut : nullptr,
         &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGRUGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGRUGetWorkspaceSize failed. ERROR: %d\n", ret); goto Cleanup;);
 
     // 4. 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto Cleanup;);
     }
 
     // 5. 调用aclnnGRU第二段接口
     ret = aclnnGRU(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGRU failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGRU failed. ERROR: %d\n", ret); goto Cleanup;);
 
     // 6. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto Cleanup;);
 
     // 7. 获取输出的值
     PrintOutResult("output", outputShape, &outputDeviceAddr);
@@ -687,11 +698,21 @@ int main()
         }
     }
 
-    // 释放资源
-    aclDestroyTensor(input);
-    aclDestroyTensorList(params);
-    aclDestroyTensor(output);
-    aclDestroyTensor(hy);
+    // 释放资源：失败路径与正常路径统一经 Cleanup 释放（空指针安全），
+    // 避免 return 提前退出时泄漏 device 内存与 aclTensor 描述符。
+Cleanup:
+    if (input != nullptr) {
+        aclDestroyTensor(input);
+    }
+    if (params != nullptr) {
+        aclDestroyTensorList(params);
+    }
+    if (output != nullptr) {
+        aclDestroyTensor(output);
+    }
+    if (hy != nullptr) {
+        aclDestroyTensor(hy);
+    }
     if (hx != nullptr) {
         aclDestroyTensor(hx);
     }
@@ -702,12 +723,18 @@ int main()
         aclDestroyTensorList(hnOut);
         aclDestroyTensorList(hOut);
     }
-    aclrtFree(inputDeviceAddr);
+    if (inputDeviceAddr != nullptr) {
+        aclrtFree(inputDeviceAddr);
+    }
     for (size_t i = 0; i < paramsListShape.size(); i++) {
         aclrtFree(paramsListDeviceAddr[i]);
     }
-    aclrtFree(outputDeviceAddr);
-    aclrtFree(hyDeviceAddr);
+    if (outputDeviceAddr != nullptr) {
+        aclrtFree(outputDeviceAddr);
+    }
+    if (hyDeviceAddr != nullptr) {
+        aclrtFree(hyDeviceAddr);
+    }
     if (hxDeviceAddr != nullptr) {
         aclrtFree(hxDeviceAddr);
     }
@@ -720,7 +747,7 @@ int main()
             aclrtFree(hOutDeviceAddr[i]);
         }
     }
-    if (workspaceSize > 0) {
+    if (workspaceSize > 0 && workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
     aclrtDestroyStream(stream);
