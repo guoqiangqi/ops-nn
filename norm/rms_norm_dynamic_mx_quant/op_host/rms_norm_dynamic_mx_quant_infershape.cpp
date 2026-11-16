@@ -46,6 +46,8 @@ constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t DIM_VALUE_ONE = 1;
 constexpr size_t INPUT_MAX_DIM_NUM = 7;
 constexpr size_t INPUT_X_INDEX = 0;
+constexpr size_t INPUT_GAMMA_INDEX = 1;
+constexpr size_t INPUT_BETA_INDEX = 2;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t OUTPUT_SCALE_INDEX = 1;
 constexpr size_t OUTPUT_RSTD_INDEX = 2;
@@ -68,7 +70,7 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > INPUT_MAX_DIM_NUM,
                 OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 7].", xShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED;
 
     gert::Shape* yShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
@@ -77,8 +79,32 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, mxScaleShape);
 
     gert::Shape* rstdShape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
-    if (hasOutputRstd) {
-        OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
+
+    // gamma/beta已知形状校验：推导全空输出前拦截非法长度，防止GE折叠全空输出节点后
+    // tiling校验被绕过。gamma须一维且长度等于x尾轴（-1为unknown dim标记时跳过比较，
+    // 保留未知维语义）；beta（可选输入）存在时同规则。
+    const gert::Shape* gammaShape = context->GetInputShape(INPUT_GAMMA_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
+    int64_t xLastDim = xShape->GetDim(xShape->GetDimNum() - 1);
+    OP_CHECK_IF(gammaShape->GetDimNum() != 1,
+                OP_LOGE(context->GetNodeName(), "Input gamma rank[%lu] should be 1.", gammaShape->GetDimNum()),
+                return ge::GRAPH_FAILED;
+    if (xLastDim >= 0 && gammaShape->GetDim(0) >= 0 && gammaShape->GetDim(0) != xLastDim) {
+        OP_LOGE(context->GetNodeName(), "Input gamma dim[%ld] should be equal to x's last dim[%ld].",
+                gammaShape->GetDim(0), xLastDim);
+        return ge::GRAPH_FAILED;
+    }
+    const gert::Shape* betaShape = context->GetInputShape(INPUT_BETA_INDEX);
+    if (betaShape != nullptr) {
+        OP_CHECK_IF(betaShape->GetDimNum() != 1,
+                    OP_LOGE(context->GetNodeName(), "Input beta rank[%lu] should be 1.", betaShape->GetDimNum()),
+                    return ge::GRAPH_FAILED;
+        if (xLastDim >= 0 && betaShape->GetDim(0) >= 0 && betaShape->GetDim(0) != xLastDim) {
+            OP_LOGE(context->GetNodeName(), "Input beta dim[%ld] should be equal to x's last dim[%ld].",
+                    betaShape->GetDim(0), xLastDim);
+            return ge::GRAPH_FAILED;
+        }
     }
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
@@ -108,6 +134,10 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     if (hasOutputRstd) {
         *rstdShape = *xShape;
         rstdShape->SetDim(lastDim, DIM_VALUE_ONE);
+    } else {
+        // output_rstd=false时rstd为无效输出，显式置空形状，保证GE侧空进空出时所有输出均为空
+        *rstdShape = *xShape;
+        rstdShape->SetDim(lastDim, 0);
     }
 
     OP_LOGD(context->GetNodeName(), "x shape is : %s, y shape is %s, mxscale shape is %s.",
@@ -132,7 +162,7 @@ ge::graphStatus InferDataTypeForRmsNormDynamicMxQuant(gert::InferDataTypeContext
                 "dst_type is illegal, only supports 40(FLOAT4_E2M1), 41(FLOAT4_E1M2), "
                 "36(FLOAT8_E4M3FN) or 35(FLOAT8_E5M2). but got %ld(%s)please check.",
                 *dstDtype, ge::TypeUtils::DataTypeToAscendString(outDtype).GetString()),
-        return ge::GRAPH_FAILED);
+        return ge::GRAPH_FAILED;
 
     context->SetOutputDataType(OUTPUT_Y_INDEX, outDtype);
     context->SetOutputDataType(OUTPUT_SCALE_INDEX, ge::DT_FLOAT8_E8M0);
