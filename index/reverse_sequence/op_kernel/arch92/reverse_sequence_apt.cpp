@@ -248,27 +248,27 @@ __global__ __aicore__ void reverse_sequence(GM_ADDR x, GM_ADDR seq_lengths, GM_A
         op.Init(x, seq_lengths, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SBA_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B64 &&
-                         ADDR_MODE == TPL_MODE_ADDR_INT64) {
+                         ADDR_MODE == TPL_MODE_ADDR_INT64 && IsSameType<DTYPE_SEQ_LENGTHS, int32_t>::value) {
         GET_TILING_DATA_WITH_STRUCT(ReverseSequenceSBADmaTilingData, tilingData, tiling);
-        ReverseSequenceSBAScatterDMA<int64_t, DTYPE_SEQ_LENGTHS> op(&pipeBase, &tilingData);
+        ReverseSequenceSBAScatterDMA<int64_t> op(&pipeBase, &tilingData);
         op.Init(x, seq_lengths, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SBA_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B32 &&
-                         ADDR_MODE == TPL_MODE_ADDR_INT64) {
+                         ADDR_MODE == TPL_MODE_ADDR_INT64 && IsSameType<DTYPE_SEQ_LENGTHS, int32_t>::value) {
         GET_TILING_DATA_WITH_STRUCT(ReverseSequenceSBADmaTilingData, tilingData, tiling);
-        ReverseSequenceSBAScatterDMA<int32_t, DTYPE_SEQ_LENGTHS> op(&pipeBase, &tilingData);
+        ReverseSequenceSBAScatterDMA<int32_t> op(&pipeBase, &tilingData);
         op.Init(x, seq_lengths, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SBA_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B16 &&
-                         ADDR_MODE == TPL_MODE_ADDR_INT64) {
+                         ADDR_MODE == TPL_MODE_ADDR_INT64 && IsSameType<DTYPE_SEQ_LENGTHS, int32_t>::value) {
         GET_TILING_DATA_WITH_STRUCT(ReverseSequenceSBADmaTilingData, tilingData, tiling);
-        ReverseSequenceSBAScatterDMA<int16_t, DTYPE_SEQ_LENGTHS> op(&pipeBase, &tilingData);
+        ReverseSequenceSBAScatterDMA<int16_t> op(&pipeBase, &tilingData);
         op.Init(x, seq_lengths, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SBA_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B8 &&
-                         ADDR_MODE == TPL_MODE_ADDR_INT64) {
+                         ADDR_MODE == TPL_MODE_ADDR_INT64 && IsSameType<DTYPE_SEQ_LENGTHS, int32_t>::value) {
         GET_TILING_DATA_WITH_STRUCT(ReverseSequenceSBADmaTilingData, tilingData, tiling);
-        ReverseSequenceSBAScatterDMA<int8_t, DTYPE_SEQ_LENGTHS> op(&pipeBase, &tilingData);
+        ReverseSequenceSBAScatterDMA<int8_t> op(&pipeBase, &tilingData);
         op.Init(x, seq_lengths, y);
         op.Process();
     }
