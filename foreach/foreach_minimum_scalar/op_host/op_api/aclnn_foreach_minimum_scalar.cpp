@@ -128,8 +128,7 @@ static inline bool CheckScalarShape(const aclTensor* scalar)
     return true;
 }
 
-static inline bool CheckShape(const aclTensorList* minimumScalarSelf, const aclTensor* scalar,
-                              const aclTensorList* out)
+static inline bool CheckShape(const aclTensorList* minimumScalarSelf, const aclTensor* scalar, const aclTensorList* out)
 {
     // tensor 维度检查
     for (uint64_t k = 0; k < minimumScalarSelf->Size(); k++) {
