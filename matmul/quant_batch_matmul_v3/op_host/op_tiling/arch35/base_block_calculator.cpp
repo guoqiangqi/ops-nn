@@ -113,7 +113,12 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             break;
         case BaseBlockMode::LOAD_BALANCE:
             // DAV_9201/9202(960DT/960PR)专用：负载均衡基块搜索为完整独立流程，不再叠加3510的小shape调整。
+            // LB_V2_GLOBAL_SEARCH=1 启用两遍全局裁决版（默认仍走 V1 增量贪心，灰度验证后切换默认值）。
+#if defined(LB_V2_GLOBAL_SEARCH) && LB_V2_GLOBAL_SEARCH
+            if (!ComputeBaseBlockLoadBalanceV2()) {
+#else
             if (!ComputeBaseBlockLoadBalance()) {
+#endif
                 return false;
             }
             break;

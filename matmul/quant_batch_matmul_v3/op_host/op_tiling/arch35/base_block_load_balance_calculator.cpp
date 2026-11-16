@@ -429,4 +429,151 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     return ValidateBaseBlock();
 }
 
+bool BaseBlockCalculator::ComputeBaseBlockLoadBalanceV2()
+{
+    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
+        OP_LOGE(inputParams_.opName, "ComputeBaseBlockLoadBalanceV2 isn't supported on this platform.");
+        return false;
+    }
+
+    BaseBlockRes baseBlockInit = ComputeBaseBlockPlain();
+    if (!RearrangeBasicBlock(baseBlockInit)) {
+        return false;
+    }
+    baseBlockInit = baseBlockRes_;
+    bool isUbOverflow = false;
+    if (enableMixUbCheck_) {
+        isUbOverflow = IsBasicBlockUbOverflow(baseBlockInit.baseM, baseBlockInit.baseN);
+    }
+    if (!RecalcBaseMByUb(baseBlockInit.baseM, baseBlockInit.baseN, isUbOverflow)) {
+        return false;
+    }
+
+    bool curIsAFullLoad = IsBalanceAFullLoad(baseBlockInit.baseM, baseBlockInit.baseN);
+    uint64_t curM = baseBlockInit.baseM;
+    uint64_t curN = baseBlockInit.baseN;
+    uint64_t curTotalBlockCnt = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, curM) *
+                                ops::CeilDiv(inputParams_.nSize, curN);
+    // 计算达10轮及以上，避免局部最优，用默认基本块。
+    if (!isUbOverflow && ops::CeilDiv(curTotalBlockCnt, static_cast<uint64_t>(compileInfo_.aicNum)) >= 10UL) {
+        baseBlockRes_ = baseBlockInit;
+        return true;
+    }
+    uint64_t baseMAlign = GetBaseMAlignSize();
+    uint64_t baseNAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+    // hif4 逐组量化（scaleDtype == DT_HIFLOAT4_SCALE）与 mx 逐组量化同样参与 M/N 拆分。
+    bool isMxOrHif4PerGroup = inputParams_.isMxPerGroup || inputParams_.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE;
+    bool mIsSplite = inputParams_.mSize >= inputParams_.nSize && isMxOrHif4PerGroup;
+    bool nIsSplite = inputParams_.mSize < inputParams_.nSize && isMxOrHif4PerGroup;
+
+    uint64_t maxBaseM = CalMaxBasicBlockLimited(inputParams_.mSize, baseMAlign, compileInfo_.l0aSize, mIsSplite);
+    uint64_t maxBaseN = CalMaxBasicBlockLimited(inputParams_.nSize, baseNAlign, compileInfo_.l0bSize, nIsSplite);
+
+    OP_TILING_CHECK(maxBaseM == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseM is zero."),
+                    return false);
+    OP_TILING_CHECK(maxBaseN == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseN is zero."),
+                    return false);
+
+    SocSpecifyParams socSpecAdjustBalanceInfo;
+    if (!GetSocSpecAdjustBalanceInfo(socSpecAdjustBalanceInfo)) {
+        // 平台规格不可得时退回初始基块，保持功能可用。
+        OP_LOGW(inputParams_.opName, "SocSpecAdjustBalanceInfo is not found on this platform.");
+        baseBlockRes_ = baseBlockInit;
+        return true;
+    }
+
+    // Use actual A/B element bytes for data traffic; scale traffic is not included.
+    const double aElementBytes = GetDtypeBytes(inputParams_.aDtype);
+    const double bElementBytes = GetDtypeBytes(inputParams_.bDtype);
+    double cmRange = (aElementBytes * inputParams_.mSize + bElementBytes * inputParams_.nSize) /
+                     (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
+    double computePower = socSpecAdjustBalanceInfo.singleCoreComputePower * compileInfo_.aicNum;
+    double cubeBoundEdge = (socSpecAdjustBalanceInfo.l2Bw / computePower) +
+                           (1 - socSpecAdjustBalanceInfo.l2Bw / socSpecAdjustBalanceInfo.hbmBw) * cmRange;
+
+    // ---- 两遍全局裁决：替代增量贪心 ----
+    // 旧实现的缺陷：cubeBoundCond 与 balanceCond 双标量交替污染"当前最优"基准
+    // （如 256x256 → BAL 240x256(br↓) → CUBE 240x192(br↑但全局劣化) → ... → 128x192 锁死），
+    // 且 cubeBoundEdge 对多数用例过宽，cubeBoundCond 实际退化为"balanceRate 严格递增"，
+    // 必然滑向 br=1.0 的小块。V2 改为全量收集候选后统一裁决：
+    //   1) CUBE 区（cp <= edge）内：br 最高者为档位赢家（优先零尾轮空转档），档内取 cp/br 最小；
+    //   2) 全局（含非 CUBE 区）：cp/br 最小者兜底；
+    //   3) CUBE 档位赢家与全局 argmin 比较：br 提升明显（差值超过容差）则取档位赢家，
+    //      否则取全局 argmin——访存效率与均衡度各归其位，不再互相污染。
+    struct LoadBalanceCandidate {
+        uint64_t baseM;
+        uint64_t baseN;
+        double cubeBoundParam;
+        double balanceRate;
+        double score; // cp / br
+    };
+    auto isCandidateBetter = [this](const LoadBalanceCandidate& lhs, const LoadBalanceCandidate& rhs) {
+        if (IsDoubleEqual(lhs.score, rhs.score)) {
+            return lhs.balanceRate > rhs.balanceRate;
+        }
+        return lhs.score < rhs.score;
+    };
+
+    LoadBalanceCandidate best = {curM, curN,
+                                 (aElementBytes * curM + bElementBytes * curN) / (static_cast<double>(curM) * curN),
+                                 GetBalanceRate(curM, curN), 0.0};
+    best.score = best.cubeBoundParam / best.balanceRate;
+    LoadBalanceCandidate bestCube = best; // CUBE 区内档位赢家
+    const double initBalanceRate = best.balanceRate;
+    for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlign) {
+        uint64_t curMaxBaseN = std::min(
+            maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM, baseNAlign));
+        for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlign) {
+            // 与初始检查共用 enableMixUbCheck_ 开关，非 Mix 模板不按 Mix 的 UB 布局排除候选。
+            if (enableMixUbCheck_ && IsBasicBlockUbOverflow(curBaseM, curBaseN)) {
+                continue;
+            }
+            LoadBalanceCandidate cand;
+            cand.baseM = curBaseM;
+            cand.baseN = curBaseN;
+            cand.cubeBoundParam = (aElementBytes * curBaseM + bElementBytes * curBaseN) /
+                                  (static_cast<double>(curBaseM) * curBaseN);
+            cand.balanceRate = GetBalanceRate(curBaseM, curBaseN);
+            if (cand.balanceRate <= 0.0) {
+                continue;
+            }
+            cand.score = cand.cubeBoundParam / cand.balanceRate;
+            // 全局 argmin 更新（score 为主，br 平手破局）。
+            if (isCandidateBetter(cand, best)) {
+                best = cand;
+            }
+            // CUBE 区档位更新：br 提升超过容差直接换档；同档（br 相等）取 score 更小者。
+            if (cand.cubeBoundParam <= cubeBoundEdge) {
+                if (cand.balanceRate > bestCube.balanceRate + LB_DOUBLE_EQUAL_EPS ||
+                    (IsDoubleEqual(cand.balanceRate, bestCube.balanceRate) && cand.score < bestCube.score)) {
+                    bestCube = cand;
+                }
+            }
+        }
+    }
+
+    // 裁决：CUBE 赢家 br 显著更高（尾轮空转更少）且 score 不劣于全局最优的 1.2 倍时，
+    // 优先均衡度（cube-bound 区内访存效率已不是瓶颈）；否则保持全局 argmin——
+    // 避免为凑 br=1.0 接受 score 大幅劣化的小块（V1 的锁死路径）。
+    constexpr double LB_V2_CUBE_SCORE_TOLERANCE = 1.2;
+    LoadBalanceCandidate winner = best;
+    if (bestCube.balanceRate > initBalanceRate + LB_DOUBLE_EQUAL_EPS &&
+        bestCube.balanceRate > best.balanceRate + LB_DOUBLE_EQUAL_EPS &&
+        bestCube.score <= best.score * LB_V2_CUBE_SCORE_TOLERANCE) {
+        winner = bestCube;
+    }
+
+    baseBlockInit.baseM = ops::CeilAlign(winner.baseM, baseMAlign);
+    baseBlockInit.baseN = ops::CeilAlign(winner.baseN, baseNAlign);
+
+    if (curIsAFullLoad && !IsBalanceAFullLoad(baseBlockInit.baseM, baseBlockInit.baseN)) {
+        // 均衡搜索不得破坏A全载形态。
+        baseBlockInit.baseM = curM;
+        baseBlockInit.baseN = curN;
+    }
+    GetBaseK(baseBlockInit);
+    baseBlockRes_ = baseBlockInit;
+    return ValidateBaseBlock();
+}
+
 } // namespace optiling

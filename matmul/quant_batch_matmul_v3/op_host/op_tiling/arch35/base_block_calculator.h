@@ -80,6 +80,9 @@ private:
     // DAV_9201/9202(960DT/960PR) 负载均衡基块搜索
     // 实现位于 base_block_load_balance_calculator.cpp
     bool ComputeBaseBlockLoadBalance();
+    // V2：两遍全局裁决（CUBE 区 br 分档 + 档内 cp/br 最小 + 全局 argmin 兜底），
+    // 替代 V1 的增量贪心（双标量交替污染基准，会锁死 br=1.0 的劣化小块）。
+    bool ComputeBaseBlockLoadBalanceV2();
     bool IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN);
     bool RecalcBaseMByUb(uint64_t& baseM, uint64_t baseN, bool& isUbOverflow);
     BaseBlockRes ComputeBaseBlockPlain();

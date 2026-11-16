@@ -101,6 +101,28 @@ TEST_F(QuantBatchMatmulV3LoadBalance, MissingPlatformDoesNotOverwriteSpecs)
     EXPECT_EQ(calculator.GetOutput().baseK, 128);
 }
 
+#if defined(LB_V2_GLOBAL_SEARCH) && LB_V2_GLOBAL_SEARCH
+TEST_F(QuantBatchMatmulV3LoadBalance, V2GlobalSearchPrefersBalancedLargeBlock)
+{
+    // M=4096/N=1728/K=2048, 9201(32核), mxfp4, l0c=256K（初始 256x256 → 4 轮，搜索执行）：
+    // 真实规格（SetSpecs 32/40/120/2000 → edge≈0.0081）下 V1 增量贪心退化到 128x192
+    // （br 递增锁死小块，score 较全局最优 240x256 劣化 40%+）；V2 全局裁决保持 argmin 的
+    // 240x256（br=0.9 但 score 最优；br=1.0 的 128x192 因 score 超出 1.2 倍门槛被拒）。
+    params.mSize = 4096;
+    params.nSize = 1728;
+    params.kSize = 2048;
+    params.aDtype = params.bDtype = ge::DT_FLOAT4_E2M1;
+    params.perTokenScaleDtype = params.scaleDtype = ge::DT_FLOAT8_E8M0;
+    params.isMxPerGroup = true;
+    SetSpecs("32", "40", "120", "2000");
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
+    ASSERT_TRUE(calculator.ComputeBaseBlockLoadBalanceV2());
+    EXPECT_EQ(calculator.GetOutput().baseM, 240UL);
+    EXPECT_EQ(calculator.GetOutput().baseN, 256UL);
+}
+#endif
+
 TEST_F(QuantBatchMatmulV3LoadBalance, ReadsBandwidthAndComputePowerInExpectedUnits)
 {
     SetSpecs("24", "40", "120", "2000");
