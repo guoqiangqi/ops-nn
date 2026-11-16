@@ -13,8 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "samples/sparse_fla
 import sparse_flash_attention as sfa
 
 
-def _inputs(heads, *, decode):
-    rows, kvlen, topk = (8, 131072, 2048) if decode else (3, 192, 129)
+def _inputs(heads, *, layout, rows):
+    tnd = layout == "TND"
+    kvlen, topk = (131072, 2048) if tnd else (192, 129)
     page = 128
     pages = (kvlen + page - 1) // page
     dtype = torch.bfloat16
@@ -30,13 +31,12 @@ def _inputs(heads, *, decode):
     # Reverse the page table so swapping logical and physical page IDs fails.
     table = torch.arange(pages - 1, -1, -1, dtype=torch.int32)[None, :]
     row = torch.arange(rows)[:, None]
-    visible = kvlen if decode else kvlen - rows + row + 1
+    visible = kvlen if tnd else kvlen - rows + row + 1
     indices = ((row * 137 + torch.arange(topk)[None, :] * 47) % visible).to(torch.int32)
     indices = indices[:, None, :]
-    sinks = torch.linspace(-1, 1, heads) if decode else None
-    layout = "TND" if decode else "BSND"
-    sparse_mode = 0 if decode else 3
-    stats_shape = (1, rows, heads) if decode else (1, 1, rows, heads)
+    sinks = torch.linspace(-1, 1, heads) if tnd else None
+    sparse_mode = 0 if tnd else 3
+    stats_shape = (1, rows, heads) if tnd else (1, 1, rows, heads)
     scale = 576 ** -0.5
     logical_k = torch.cat((k, kr), dim=-1).flip(0).reshape(1, 1, pages * page, 576)
     out, maximum, denominator = _t_increattention_bnsd(dict(
@@ -52,7 +52,7 @@ def _inputs(heads, *, decode):
         return_softmax_lse=True, layout_query=layout,
     ))
     out = out.transpose(1, 2)
-    if decode:
+    if tnd:
         out = out.squeeze(0)
     else:
         q, qr, indices = q.unsqueeze(0), qr.unsqueeze(0), indices.unsqueeze(0)
@@ -93,16 +93,28 @@ def _addresses(inputs):
     }
 
 
-@pytest.mark.parametrize("heads", [64, 96, 128])
-@pytest.mark.parametrize("decode", [False, True], ids=["bsnd-causal", "tnd-pa-decode"])
-def test_sfa_public_precision(heads, decode):
+@pytest.mark.parametrize(
+    ("heads", "layout", "rows"),
+    [
+        pytest.param(64, "BSND", 3, id="bsnd-causal-64"),
+        pytest.param(96, "BSND", 3, id="bsnd-causal-96"),
+        pytest.param(128, "BSND", 3, id="bsnd-causal-128"),
+        pytest.param(64, "TND", 8, id="tnd-pa-decode-64"),
+        pytest.param(96, "TND", 8, id="tnd-pa-n96-s1-8"),
+        pytest.param(96, "TND", 1024, id="tnd-pa-n96-s1-1024"),
+        pytest.param(96, "TND", 2048, id="tnd-pa-n96-s1-2048"),
+        pytest.param(96, "TND", 4096, id="tnd-pa-n96-s1-4096"),
+        pytest.param(128, "TND", 8, id="tnd-pa-decode-128"),
+    ],
+)
+def test_sfa_public_precision(heads, layout, rows):
     torch.npu.set_device(0)
     torch.set_num_threads(2)
-    expected, args = _inputs(heads, decode=decode)
+    expected, args = _inputs(heads, layout=layout, rows=rows)
     eager = sfa.sparse_flash_attention(**args)
     torch.npu.synchronize()
     _validate(expected, eager)
-    if not decode:
+    if layout != "TND":
         return
 
     assert sfa._LAST_PA_CONFIG["mode"] == "vector"
