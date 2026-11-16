@@ -247,6 +247,7 @@ aclnnStatus aclnnMseLossOut(
 
 ## Constraints
 
+- Empty tensor: when either self or target is an empty tensor, out is filled according to reduction. If reduction is 'none', out is an empty tensor and no data is written back; if reduction is 'mean', out is filled with NAN; if reduction is 'sum', out is filled with 0.
 - Deterministic computation:
     - aclnnMseLossOut defaults to a deterministic implementation.
 

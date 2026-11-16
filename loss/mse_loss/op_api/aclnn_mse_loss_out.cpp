@@ -98,12 +98,16 @@ inline static aclnnStatus MseLossOutEmptyTensorCompute(int64_t reduction, aclTen
         return ACLNN_SUCCESS;
     }
     // mean时空tensor求均值为NAN，sum时空tensor求和为0，按out的shape填充
-    const aclScalar* valueScalar = (reduction == REDUCTION_MEAN_NUM) ? executor->AllocScalar(NAN) :
-                                                                          executor->AllocScalar(0);
+    const float fillValue = (reduction == REDUCTION_MEAN_NUM) ? NAN : 0;
+    auto fillShape = op::ToShapeVector(out->GetOriginalShape());
+    // 1维空输入导致out为0维标量时，fillShape为空，无法通过Fill推导输出shape，改用标量填充写法
+    if (fillShape.empty()) {
+        return CheckFillScalarLoss(out, fillValue, executor);
+    }
+    const aclScalar* valueScalar = executor->AllocScalar(fillValue);
     CHECK_RET(valueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto valueTensor = executor->ConvertToTensor(valueScalar, out->GetDataType());
     CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto fillShape = op::ToShapeVector(out->GetOriginalShape());
     auto shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
     CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);

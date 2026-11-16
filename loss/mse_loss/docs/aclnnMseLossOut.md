@@ -245,6 +245,7 @@ aclnnStatus aclnnMseLossOut(
 
 ## 约束说明
 
+- 空tensor：self或target任一为空tensor时，reduction为'none'时out为空tensor，无需写回；reduction为'mean'时out填充NAN；reduction为'sum'时out填充0。
 - 确定性计算：
     - aclnnMseLossOut默认确定性实现。
 
