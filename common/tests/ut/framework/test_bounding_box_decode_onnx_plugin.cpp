@@ -59,3 +59,32 @@ TEST(OnnxBoundingBoxDecodePluginTest, ParseZeroWhRatioClipWithoutFField)
     EXPECT_EQ(op_dest.GetAttr("wh_ratio_clip", wh_ratio_clip), ge::GRAPH_SUCCESS);
     EXPECT_FLOAT_EQ(wh_ratio_clip, 0.0f);
 }
+
+TEST(OnnxBoundingBoxDecodePluginTest, FillDefaultMeansAndStdsWhenAbsent)
+{
+    // means/stds 在 op def 中为可选属性，onnx 节点未携带时应补默认值而非报错
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"max_shape","type":8,"ints":[640,640]}]})");
+    ge::Operator op_dest = CreateOperator("bounding_box_decode");
+    std::vector<float> means;
+    std::vector<float> stds;
+
+    EXPECT_EQ(domi::ParseParamsBoundingBoxDecode(op_src, op_dest), domi::SUCCESS);
+    EXPECT_EQ(op_dest.GetAttr("means", means), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(means.size(), 4U);
+    EXPECT_FLOAT_EQ(means[0], 0.0f);
+    EXPECT_FLOAT_EQ(means[3], 0.0f);
+    EXPECT_EQ(op_dest.GetAttr("stds", stds), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(stds.size(), 4U);
+    EXPECT_FLOAT_EQ(stds[0], 1.0f);
+    EXPECT_FLOAT_EQ(stds[3], 1.0f);
+}
+
+TEST(OnnxBoundingBoxDecodePluginTest, ReturnFailedWhenMaxShapeAbsent)
+{
+    // max_shape 在 op def 中为必选属性，缺失时必须拦下
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"means","type":7,"floats":[0.0,0.0,0.0,0.0]},)"
+                                               R"({"name":"stds","type":7,"floats":[1.0,1.0,1.0,1.0]}]})");
+    ge::Operator op_dest = CreateOperator("bounding_box_decode");
+
+    EXPECT_EQ(domi::ParseParamsBoundingBoxDecode(op_src, op_dest), domi::FAILED);
+}
