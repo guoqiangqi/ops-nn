@@ -16,6 +16,7 @@
 
 #include "error_util.h"
 #include "log/log.h"
+#include "op_host/tiling_templates_registry.h"
 
 // QuantBatchMatmulV4 tiling-key declaration (TRANS / QUANT_TYPE / OPTION_ATTRS / WEIGHTNZ /
 // KERNEL_TEMPLATE_TYPE). Only one tiling-key declaration may exist per TU; the qbmmv3 one

@@ -26,6 +26,8 @@
 
 namespace optiling {
 
+consexpr int32_t X2_PERGROUP_FQMM_PRIORITY = 3;
+
 class FusedQuantMatMulX2PerGroupTiling : public X2PerGroupTiling {
 public:
     explicit FusedQuantMatMulX2PerGroupTiling(gert::TilingContext* context) : X2PerGroupTiling(context) {}

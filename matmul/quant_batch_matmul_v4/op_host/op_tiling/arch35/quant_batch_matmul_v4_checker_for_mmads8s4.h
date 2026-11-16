@@ -19,7 +19,7 @@ namespace optiling {
 
 class QuantBatchMatmulV4Checker4MmadS8S4 : public QuantBatchMatmulV3Checker4MmadS8S4 {
 public:
-    QuantBatchMatmulV4Checker4MmadS8S4(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
+    QuantBatchMatmulV4Checker4MmadS8S4(gert::TilingContext* context, const optiling::QuantBatchMatmulInfo& inputParams)
         : QuantBatchMatmulV3Checker4MmadS8S4(context, inputParams)
     {}
 
