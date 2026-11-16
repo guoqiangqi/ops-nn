@@ -39,6 +39,8 @@ using namespace ge;
 using std::map;
 using std::string;
 using std::vector;
+
+static bool dumpOk = true;
 #define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputFormat)                                       \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                   \
     static_assert((inputIndex) >= 1, "input index starts from 1");                                                  \
@@ -311,6 +313,7 @@ int main(int argc, char* argv[])
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i) != SUCCESS) {
             printf("write dump file failed: %s\n", input_file.c_str());
+            dumpOk = false;
         }
     }
 
@@ -324,6 +327,7 @@ int main(int argc, char* argv[])
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
         if (WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i) != SUCCESS) {
             printf("write dump file failed: %s\n", output_file.c_str());
+            dumpOk = false;
         }
         float* resultData = (float*)output_data_i;
         for (int64_t j = 0; j < output_shape; j++) {
@@ -345,5 +349,9 @@ int main(int argc, char* argv[])
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Finalize ir graph session success\n", GetTime().c_str());
+    if (!dumpOk) {
+        printf("%s - ERROR - [XIR]: Save input or output data failed\n", GetTime().c_str());
+        return FAILED;
+    }
     return SUCCESS;
 }
