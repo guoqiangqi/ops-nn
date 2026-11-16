@@ -101,7 +101,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>x1 (aclTensor*)</td>
       <td>Input</td>
       <td>Indicates the input of the addition computation in AddLayerNorm. The operator computes x1 + x2 + biasOptional and applies layer normalization to the result. Corresponds to `x1` in the corresponding formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>Does not support a dimension value of 0 in the input.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -181,7 +181,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>meanOut (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates the mean of the (x1 + x2 + biasOptional) result during the LayerNorm computation. It corresponds to `E(x)` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with `x1` (the dimension values of the leading dimensions are the same as those of the leading dimensions of `x1`, the trailing dimensions are 1, and the total dimensions are the same as those of `x1`. The leading dimensions refer to the dimensions of `x1` minus the dimensions of gamma, indicating the dimensions that do not require norm).</li><li>If the input `x1` is an empty tensor, `meanOut` must also be an empty tensor.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with `x1` (the dimension values of the leading dimensions are the same as those of the leading dimensions of `x1`, the trailing dimensions are 1, and the total dimensions are the same as those of `x1`. The leading dimensions refer to the dimensions of `x1` minus the dimensions of gamma, indicating the dimensions that do not require norm).</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>rstdOut (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates the `rstd` result output during the LayerNorm computation. It corresponds to `rstd` in the formula.</td>
-      <td><ul><li>Supports empty Tensor.</li><li>The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with `x1` (the leading dimensions are the same as the leading dimensions of `x1`, the trailing dimensions are 1, and the total number of dimensions is the same as that of `x1`; the leading dimensions refer to the dimensions of `x1` minus the dimensions of gamma, indicating the dimensions that do not require normalization).</li><li>If the input `x1` is an empty tensor, `rstdOut` must also be an empty tensor.</li></ul></td>
+      <td><ul><li>Supports empty Tensor.</li><li>The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with `x1` (the leading dimensions are the same as the leading dimensions of `x1`, the trailing dimensions are 1, and the total number of dimensions is the same as that of `x1`; the leading dimensions refer to the dimensions of `x1` minus the dimensions of gamma, indicating the dimensions that do not require normalization).</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -280,7 +280,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>The number of dimensions of x1 is less than that of gamma.</td>
     </tr>
     <tr>
-      <td>Any dimension of (x1, gamma, meanOut) is 0.</td>
+      <td>An empty tensor scenario unsupported by the current product is encountered during tiling.</td>
     </tr>
     <tr>
       <td>The shapes of (x1, x2, yOut, xOut) are not exactly the same.</td>
@@ -340,6 +340,8 @@ aclnnStatus aclnnAddLayerNorm(
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+- Empty tensor support: empty inputs with empty outputs are supported; <term>Ascend 950PR&950DT products</term> support empty inputs with non-empty outputs.
 
 - **Functional Dimensions**
   - Data type support
