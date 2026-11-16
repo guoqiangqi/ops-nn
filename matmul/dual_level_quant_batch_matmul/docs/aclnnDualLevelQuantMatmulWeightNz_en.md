@@ -310,6 +310,11 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
       <tr>
         <td>level0GroupSize or level1GroupSize does not meet the check requirements.</td>
       </tr>
+      <tr>
+        <td>ACLNN_ERR_RUNTIME_ERROR</td>
+        <td>361001</td>
+        <td>The current platform does not support this operator. The error code is returned before phase-1 parameter validation, so the 161001/161002 checks are not performed.</td>
+      </tr>
     </tbody></table>
 
 ## aclnnDualLevelQuantMatmulWeightNz
