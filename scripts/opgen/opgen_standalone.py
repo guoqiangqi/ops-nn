@@ -12,6 +12,7 @@ import shutil
 import sys
 import re
 import logging
+import tempfile
 
 
 class OpGenerator:
@@ -49,11 +50,22 @@ class OpGenerator:
     def run(self):
         """执行生成流程"""
         self._validate_inputs()
-        self._copy_template()
-        self._rename_files()
-        self._replace_content()
-        if self.soc and self.soc in self.SOC_ARCH_MAP:
-            self._apply_arch35_structure()
+        final_dest = self.dest_dir
+        parent_dir = os.path.dirname(final_dest)
+        os.makedirs(parent_dir, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".opgen-", dir=parent_dir) as staging:
+            try:
+                self.dest_dir = os.path.join(staging, self.op_name)
+                self._copy_template()
+                self._rename_files()
+                self._replace_content()
+                if self.soc and self.soc in self.SOC_ARCH_MAP:
+                    self._apply_arch35_structure()
+                if os.path.lexists(final_dest):
+                    raise FileExistsError(f"目标目录 '{final_dest}' 已存在。")
+                os.rename(self.dest_dir, final_dest)
+            finally:
+                self.dest_dir = final_dest
         logging.info(f"成功为 {self.op_type}/{self.op_name} 创建算子工程！")
         logging.info(f"工程路径: {self.dest_dir}")
 
