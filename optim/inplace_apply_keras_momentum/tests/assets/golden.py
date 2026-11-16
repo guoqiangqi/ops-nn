@@ -87,7 +87,9 @@ class InplaceApplyKerasMomentumTestSpec:
             accum_v = tf.Variable(tf.cast(to_tf(accum), dtype))
             lr_t = tf.reshape(tf.cast(to_tf(np.asarray(lr).reshape(())), dtype), ())
             grad_t = tf.cast(to_tf(grad), dtype)
-            mom_t = tf.reshape(tf.cast(to_tf(np.asarray(momentum).reshape(())), dtype), ())
+            mom_t = tf.reshape(
+                tf.cast(to_tf(np.asarray(momentum).reshape(())), dtype), ()
+            )
             tf.raw_ops.ResourceApplyKerasMomentum(
                 var=var_v.handle,
                 accum=accum_v.handle,
