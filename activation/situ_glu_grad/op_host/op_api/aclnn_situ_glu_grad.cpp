@@ -167,6 +167,7 @@ aclnnStatus aclnnSituGluGradGetWorkspaceSize(const aclTensor* gradY, const aclTe
                                              double linearBeta, bool activateLeft, const aclTensor* out,
                                              uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnSituGluGrad, DFX_IN(gradY, x, dim, beta, linearBeta, activateLeft), DFX_OUT(out));
     return ExecSituGluGradGetWorkspaceSize(gradY, x, dim, beta, linearBeta, activateLeft, out, workspaceSize, executor);
 }
