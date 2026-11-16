@@ -56,7 +56,7 @@ private:
     __aicore__ inline void CopyIn(int64_t bIdx, int64_t sStart, int64_t rows);
     __aicore__ inline void ScatterReverse(int64_t bIdx, int64_t sStart, int64_t revRows, int64_t seqLen,
                                           LocalTensor<int8_t> xLocal);
-    __aicore__ inline void CopyOutPassThrough(int64_t bIdx, int64_t sStart, int64_t revRows, int64_t copyRows,
+    __aicore__ inline void ScatterPassThrough(int64_t bIdx, int64_t passStart, int64_t copyRows,
                                                LocalTensor<int8_t> xLocal);
 
     TPipe* pipe_;
@@ -79,8 +79,7 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::Init(GM_ADDR x,
 }
 
 template <typename T, typename SeqType>
-__aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::CopyIn(int64_t bIdx, int64_t sStart, int64_t rows)
-{
+__aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::CopyIn(int64_t bIdx, int64_t sStart, int64_t rows){
     LocalTensor<int8_t> xLocal = dataQueue_.AllocTensor<int8_t>();
     DataCopyPadExtParams<int8_t> padParams{false, 0, 0, 0};
     DataCopyExtParams copyExtParams;
@@ -112,6 +111,22 @@ __simd_vf__ inline void GenBsaReverseOffsetImpl(__ubuf__ int64_t* offsetAddr, in
     }
 }
 
+// 直通段偏移: out_s = s (s >= seqLen 区域原位直通), offset = out_s * aLenBytes
+__simd_vf__ inline void GenBsaPassOffsetImpl(__ubuf__ int64_t* offsetAddr, int64_t passStart, int64_t passRows,
+                                             int64_t aLenBytes, uint32_t vfLen)
+{
+    OffsetRegType idxReg, outReg;
+    Reg::MaskReg preg;
+    for (uint32_t base = 0; base < static_cast<uint32_t>(passRows); base += vfLen) {
+        uint32_t dataLen = static_cast<uint32_t>(passRows) - base;
+        dataLen = dataLen < vfLen ? dataLen : vfLen;
+        preg = Reg::UpdateMask<int64_t, Reg::RegTraitNumTwo>(dataLen);
+        Reg::Arange(idxReg, passStart + base);
+        Reg::Muls(outReg, idxReg, aLenBytes, preg);
+        Reg::StoreAlign(offsetAddr + base, outReg, preg);
+    }
+}
+
 template <typename T, typename SeqType>
 __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterReverse(int64_t bIdx, int64_t sStart,
                                                                                 int64_t revRows, int64_t seqLen,
@@ -136,19 +151,29 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterReverse(
     offsetQue_.FreeTensor(offsetLocal);
 }
 
+// 960 的 CANN 中 MTE3 方向 DataCopyPad 无 4 参重载, 直通段统一走 ScatterDataCopy(out_s = s 原位直通)
 template <typename T, typename SeqType>
-__aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::CopyOutPassThrough(int64_t bIdx, int64_t sStart,
-                                                                                    int64_t revRows, int64_t copyRows,
+__aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterPassThrough(int64_t bIdx, int64_t passStart,
+                                                                                    int64_t copyRows,
                                                                                     LocalTensor<int8_t> xLocal)
 {
-    DataCopyPadExtParams<int8_t> padParams{false, 0, 0, 0};
-    DataCopyExtParams copyExtParams;
-    copyExtParams.blockCount = copyRows;
-    copyExtParams.blockLen = tilingData_->aLenBytes;
-    copyExtParams.srcStride = (tilingData_->srcStrideBytes - DmaCeilAlign32(tilingData_->aLenBytes)) / 32;
-    copyExtParams.dstStride = 0;
-    int64_t gmOffset = bIdx * tilingData_->sDim * tilingData_->aDim + (sStart + revRows) * tilingData_->aDim;
-    DataCopyPad(yGm_[gmOffset], xLocal[revRows * tilingData_->srcStrideBytes], copyExtParams, padParams);
+    LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
+    uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
+    GenBsaPassOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), passStart, copyRows,
+                         tilingData_->aLenBytes, vfLen);
+
+    event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventV2MT3);
+    WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
+
+    ScatterParams scatterParams(static_cast<uint16_t>(copyRows), static_cast<uint32_t>(tilingData_->aLenBytes),
+                                static_cast<uint32_t>(tilingData_->srcStrideBytes));
+    ScatterDataCopy(yGm_[bIdx * tilingData_->sDim * tilingData_->aDim], xLocal, offsetLocal, scatterParams);
+
+    event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventMTE32V);
+    WaitFlag<HardEvent::MTE3_V>(eventMTE32V);
+    offsetQue_.FreeTensor(offsetLocal);
 }
 
 template <typename T, typename SeqType>
@@ -197,7 +222,7 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::Process()
             ScatterReverse(bIdx, sStart, revRows, seqLen, xLocal);
         }
         if (copyRows > 0) {
-            CopyOutPassThrough(bIdx, sStart, revRows, copyRows, xLocal);
+            ScatterPassThrough(bIdx, sStart + revRows, copyRows, xLocal[revRows * tilingData_->srcStrideBytes]);
         }
         dataQueue_.FreeTensor(xLocal);
     }
