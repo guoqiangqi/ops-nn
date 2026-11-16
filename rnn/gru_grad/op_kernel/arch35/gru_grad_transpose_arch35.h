@@ -404,10 +404,13 @@ __aicore__ inline void GruGradKernel<DTYPE>::ProcessBiasReduce(GlobalTensor<DTYP
                 // ⚠ 快路径 srcStride 为【间隙】语义(字节): 列切片行距 cols, 块长 cCnt,
                 // 间隙 = (cols - cCnt) 元素。gmStride=cols(全 pitch)或 0(连续)皆错——
                 // dx 回披(整行连续, 间隙 0)与转置(慢路径, 元素 pitch)是两套语义, 勿混。
-                CopyInRow(srcGm, this->ubTmp2, r0 * cols + cGlobalOff, rCnt, cCnt, cAligned, cols - cCnt);
+                // 块长取 cAligned(8 对齐)使 32B 对齐走多行快路径——原 cCnt(如 30→120B 非 32B 对齐)
+                // 整体逐行慢路径 = 命令风暴(H=20 T100B64 实测 bias reduce 占内核 ~14%)。
+                // 多读垫列只增不加(累加 Add 用 cCnt 截断), 末切片越平面界只读落 workspace 池内。
+                CopyInRow(srcGm, this->ubTmp2, r0 * cols + cGlobalOff, rCnt, cAligned, cAligned, cols - cAligned);
                 SyncM2toV();
                 for (int64_t r = 0; r < rCnt; ++r) {
-                    Add(this->ubTmp, this->ubTmp, this->ubTmp2[r * cAligned], cAligned);
+                    Add(this->ubTmp, this->ubTmp, this->ubTmp2[r * cAligned], cCnt); // 垫列不参与累加
                 }
                 SyncVtoM2();
             }
