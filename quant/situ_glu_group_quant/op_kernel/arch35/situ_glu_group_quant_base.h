@@ -136,7 +136,7 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
 // bit-identical per-element numerics).
 template <typename T>
 __simd_vf__ inline void SituActivationWeightRowVF(__ubuf__ T* gate, __ubuf__ T* up, __ubuf__ T* out, uint32_t elements,
-                                                  int32_t tilesPerRow, __ubuf__ const float* wRow, float neg2OverBeta,
+                                                  uint32_t rowElements, __ubuf__ const float* wRow, float neg2OverBeta,
                                                   float negBeta, float neg2OverLinearBeta, float negLinearBeta,
                                                   float beta, float linearBeta)
 {
@@ -145,24 +145,33 @@ __simd_vf__ inline void SituActivationWeightRowVF(__ubuf__ T* gate, __ubuf__ T* 
     static constexpr Reg::CastTrait kTToF32CastTrait = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_NONE};
 
-    const int32_t tilesPerRowSafe = tilesPerRow > 0 ? tilesPerRow : 1;
-    const int32_t totalTiles = static_cast<int32_t>((elements + VF_TILE_FLOATS - 1U) / VF_TILE_FLOATS);
-    const int32_t rows = totalTiles / tilesPerRowSafe;
+    // Unified weighted VF: per-row tail-masked tiles (64 + 64 + ... + masked
+    // remainder) handle ANY EPR multiple of 32 — no epr % 64 gate, no legacy
+    // fallback. Per-element instruction sequence is identical to the flat VF
+    // (same ops, same remaining-mask tail semantics, same loads/stores), so
+    // numerics are bit-identical; only the per-row wVal lookup is added.
+    const uint32_t rowsEpr = rowElements > 0 ? rowElements : 1;
+    const uint32_t tilesPerRow = (rowsEpr + VF_TILE_FLOATS - 1U) / VF_TILE_FLOATS;
+    const int32_t rows = static_cast<int32_t>(elements / rowsEpr);
     Reg::RegTensor<float> gateF;
     Reg::RegTensor<float> upF;
     Reg::RegTensor<float> tmpF;
     Reg::RegTensor<float> branchF;
     Reg::RegTensor<T> packedF;
     Reg::MaskReg preg;
-    int32_t tileIdx = 0;
     for (int32_t r = 0; r < rows; ++r) {
         const float wVal = wRow[r];
-        for (int32_t t = 0; t < tilesPerRowSafe; ++t, ++tileIdx) {
-            // every tile is full-width (EPR%64==0 by the host batching gate):
-            // a fresh mutable count per tile feeds UpdateMask's non-const ref
-            uint32_t fullLanes = VF_TILE_FLOATS;
-            preg = Reg::UpdateMask<float>(fullLanes);
-            const uint32_t offset = static_cast<uint32_t>(tileIdx) * VF_TILE_FLOATS;
+        const uint32_t rowOffset = static_cast<uint32_t>(r) * rowsEpr;
+        uint32_t remaining = rowsEpr;
+        for (uint32_t t = 0; t < tilesPerRow; ++t) {
+            // fresh per-tile mask count: UpdateMask takes a non-const ref and
+            // passing the loop-carried bookkeeping variable directly proved
+            // unreliable under this toolchain (onboard: tile >= 1 stores were
+            // skipped); mirror the proven flat-VF pattern instead — a fresh
+            // local each tile keeps the tail semantics with no carried state.
+            uint32_t maskLanes = (remaining > VF_TILE_FLOATS) ? VF_TILE_FLOATS : remaining;
+            preg = Reg::UpdateMask<float>(maskLanes);
+            const uint32_t offset = rowOffset + t * VF_TILE_FLOATS;
             Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(packedF, gate + offset);
             Reg::Cast<float, T, kTToF32CastTrait>(gateF, packedF, preg);
             Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(packedF, up + offset);
@@ -196,6 +205,8 @@ __simd_vf__ inline void SituActivationWeightRowVF(__ubuf__ T* gate, __ubuf__ T* 
             // exit: fp32 -> T then packed store
             Reg::Cast<T, float, kF32ToTCastTrait>(packedF, branchF, preg);
             Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(out + offset, packedF, preg);
+
+            remaining = remaining > VF_TILE_FLOATS ? remaining - VF_TILE_FLOATS : 0;
         }
     }
 }
@@ -390,22 +401,13 @@ private:
         const float neg2OverLinearBeta = -2.0f / tiling_->linearBeta;
         const float negLinearBeta = -tiling_->linearBeta;
         if constexpr (hasWeight) {
+            // ONE unified weighted VF for every EPR: per-row tail-masked tiles
+            // (64 + 64 + ... + masked remainder) — no epr % 64 gate, no legacy
+            // fallback; per-row scalars read from the UB staging queue.
             LocalTensor<float> wUb = weightQueue_.DeQue<float>();
-            if (epr_ % VF_TILE_FLOATS == 0) {
-                // batched row-loop VF: ONE call per batch, per-row scalars read
-                // from UB inside the VF (EPR%64==0 -> all tiles full-width;
-                // per-tile instruction sequence identical to the legacy VF)
-                asc_vf_call<SituActivationWeightRowVF<T>>(
-                    gate, up, actAddr, count, static_cast<int32_t>(epr_ / VF_TILE_FLOATS),
-                    (__ubuf__ const float*)wUb.GetPhyAddr(), neg2OverBeta, negBeta, neg2OverLinearBeta, negLinearBeta,
-                    tiling_->beta, tiling_->linearBeta);
-            } else {
-                // gc-odd legacy instance (host guarantees rowsPerBatch == 1):
-                // scalar wVal taken from the UB staging queue, never from GM.
-                asc_vf_call<SituActivationVF<T, true>>(gate, up, actAddr, count, neg2OverBeta, negBeta,
-                                                       neg2OverLinearBeta, negLinearBeta, tiling_->beta,
-                                                       tiling_->linearBeta, wUb.GetValue(0));
-            }
+            asc_vf_call<SituActivationWeightRowVF<T>>(
+                gate, up, actAddr, count, static_cast<uint32_t>(epr_), (__ubuf__ const float*)wUb.GetPhyAddr(),
+                neg2OverBeta, negBeta, neg2OverLinearBeta, negLinearBeta, tiling_->beta, tiling_->linearBeta);
             weightQueue_.FreeTensor(wUb);
         } else {
             // no-weight instance: unchanged flat VF (exact recipes 11-param ABI,
