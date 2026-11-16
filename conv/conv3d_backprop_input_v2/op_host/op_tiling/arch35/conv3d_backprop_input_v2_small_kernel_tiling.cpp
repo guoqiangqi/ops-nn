@@ -156,12 +156,13 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     l0Params.cl0Pbuffer = DB_ON;
     uint64_t maxSingleCoreMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, l0Params.cl0Pbuffer);
     uint64_t maxM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
-    // B1 非全载决策：全载预算不满足且非 FZ（复审检查点①：primary format 谓词，不用 !IsLoadB1FractalZ()，
-    // 其含 A16W8 dtype 检查会漏过非 A16W8 FZ）时，按分段预算（bias/scale + 2*minSeg 预留）重定 A1 上限。
+    // B1 pingpong 决策（2026-11-16 调整：尽可能开启）：非 FZ（复审检查点①：primary format 谓词，不用
+    // !IsLoadB1FractalZ()，其含 A16W8 dtype 检查会漏过非 A16W8 FZ）且分段预算可行（bias/scale +
+    // 2*minSeg 预留 + A1 有可行 M）即开启，不再要求全载预算失败为前提；单段覆盖全部 K（b1Avail/2 ≥
+    // B1 全量）时 pingpong 退化为驻留，CalStepK 将 kValueSegment 钳回 0 诚实上报全载。
     uint64_t l1FixedForA1 = CalcSmallKernelL1FixedSize();
     enableB1Seg_ = false;
-    if (CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1) < m0 &&
-        static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) != ge::FORMAT_FRACTAL_Z) {
+    if (static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) != ge::FORMAT_FRACTAL_Z) {
         const uint64_t segFixed = CalcSmallKernelBiasScaleSize() + 2 * CalcSmallKernelMinSegBytes();
         if (platformInfo_.l1_size > segFixed && CalcMaxSingleCoreMByL1(maxM, DB_OFF, segFixed) >= m0) {
             enableB1Seg_ = true;
@@ -289,12 +290,13 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreM(uint64_t hwI, uint6
 void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     l1Params.al1Pbuffer = enableA1Db_ ? DB_ON : DB_OFF;
-    l1Params.bl1Pbuffer = enableB1Seg_ ? DB_ON : DB_OFF;
     l1Params.stepKa = ONE_U32;
     l1Params.stepKb = ONE_U32;
-    // B1 非全载段规划：M 选定后以剩余 L1 预算（扣除 bias/scale 与 A1 双缓冲）确定段大小。
+    // B1 pingpong 段规划（尽可能开启）：M 选定后以剩余 L1 预算（扣除 bias/scale 与 A1 双缓冲）确定段大小。
     // 契约：kValueSegment = segD1*hkWk*k0（段 K 元素数，hkWk*c0 整数倍）；0 = 全载（兼容旧 kb 回放）。
     // 不变量：M 上限按 segFixed=bias/scale+2*minSeg 预留 ⇒ b1Avail ≥ 2*minSeg ⇒ segD1 ≥ 1（防御钳位兜底）。
+    // 退化钳位：单段覆盖全部 K（segK ≥ kTotal，即 b1Avail/2 ≥ B1 全量）时 pingpong 无意义，钳回 0
+    // 诚实上报全载驻留（bl1Pbuffer 随 kValueSegment 最终值联动）。
     tilingRunInfo_.kValueSegment = 0;
     if (enableB1Seg_) {
         const uint64_t a1Bytes = l1Params.al1Pbuffer * CalcSmallKernelA1Size(l0Params.baseM);
@@ -302,8 +304,13 @@ void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0Til
         uint64_t b1Avail = platformInfo_.l1_size - CalcSmallKernelBiasScaleSize() - a1Bytes;
         uint64_t segD1 = b1Avail / TWO / blockBytes;
         segD1 = std::max(segD1, ONE_U64);
-        tilingRunInfo_.kValueSegment = segD1 * tilingRunInfo_.k0 * runInfo_.kernel_h * runInfo_.kernel_w;
+        uint64_t segK = segD1 * tilingRunInfo_.k0 * runInfo_.kernel_h * runInfo_.kernel_w;
+        uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
+                                                  static_cast<uint64_t>(tilingRunInfo_.k0));
+        uint64_t kTotal = coutAlign * runInfo_.kernel_h * runInfo_.kernel_w;
+        tilingRunInfo_.kValueSegment = (segK < kTotal) ? segK : 0;
     }
+    l1Params.bl1Pbuffer = (tilingRunInfo_.kValueSegment != 0) ? DB_ON : DB_OFF;
 }
 
 void Conv3DDXV2SmallKernelTiling::SetTilingCondition(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
