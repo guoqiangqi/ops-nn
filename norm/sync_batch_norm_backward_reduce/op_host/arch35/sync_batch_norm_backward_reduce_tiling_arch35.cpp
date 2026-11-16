@@ -155,10 +155,16 @@ ge::graphStatus SyncBatchNormBackwardReduceTiling::RunTiling()
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(res == ge::GRAPH_FAILED,
-                OP_LOGE(tilingContext, "SyncBatchNormBackwardReduce DoTiling failed",
-                        ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str()),
-                return ge::GRAPH_FAILED);
+    if (res == ge::GRAPH_FAILED) {
+        // 内层 DoTiling 已有具体上报，本层按已注册语义码 EZ1008 正式兜底上报（含 dtype 上下文）
+        const std::string msgOpName = std::string(tilingContext->GetNodeName());
+        std::string reasonMsg = "SyncBatchNormBackwardReduce DoTiling failed, output dtype=" +
+                                ge::TypeUtils::DataTypeToSerialString(this->outputDtype);
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "SyncBatchNormBackwardReduce DoTiling failed");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), reasonMsg.c_str()}));
+        return ge::GRAPH_FAILED;
+    }
 
     ge::graphStatus result = SetTilingData();
     return result;
