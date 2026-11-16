@@ -40,14 +40,14 @@ __global__ __aicore__ void soft_margin_loss(GM_ADDR self, GM_ADDR target, GM_ADD
     } else if constexpr (Reduction == 1) {
         using Op = ReduceSch<REDUCE_TPL_VALUE, SoftMarginLoss::SoftMarginLossSumDag<DTYPE_INPUT_X, PromoteType>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
-        op.Init(&pipe, self, target, loss, workspace);
+        op.Init(self, target, loss, workspace);
         op.Process();
     } else if constexpr (Reduction == 2) {
         using Op = ReduceSch<REDUCE_TPL_VALUE,
                              SoftMarginLoss::SoftMarginLossMeanDag<DTYPE_INPUT_X, PromoteType>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         op.template SetVar<PromoteType, 0>(tilingData.reduceTiling.meanVar);
-        op.Init(&pipe, self, target, loss, workspace);
+        op.Init(self, target, loss, workspace);
         op.Process(static_cast<DTYPE_INPUT_X>(NAN));
     }
 }

@@ -49,11 +49,10 @@ __global__ __aicore__ void repeat_interleave_grad(GM_ADDR input_grad, GM_ADDR re
         REGISTER_TILING_DEFAULT(RepeatInterleaveGradDavidTilingData);
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveGradDavidTilingData, tilingData, tiling);
 
-        TPipe pipe;
         using PromoteType = __reduceType::GetPromoteType<DTYPE_Y_GRAD>::T;
         using Op = ReduceSch<REDUCE_TPL_VALUE, RIG::RIGDag<DTYPE_Y_GRAD, PromoteType>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
-        op.Init(&pipe, input_grad, output_grad, userWS);
+        op.Init(input_grad, output_grad, userWS);
         op.Process();
     } else if constexpr (TemplateNum == RIG::BLOCK_SPLIT_M) {
         using PromoteType = __RIGType::GetPromoteType<DTYPE_Y_GRAD>::T;

@@ -46,46 +46,48 @@ __global__ __aicore__ void lp_norm_v2(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, G
 {
     REGISTER_TILING_DEFAULT(optiling::LpNormV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(optiling::LpNormV2TilingData, tilingData, tiling);
+    // Vec::Power（p=3 / p other）内部依赖 GetTPipePtr 申请临时 buffer，需保留 TPipe 实例
     TPipe pipe;
+    (void)pipe;
     float val = (TemplateNum == TEMPLATE_P_NINF) ? INFINITY : tilingData.epsilon;
     if constexpr (TemplateNum == TEMPLATE_P0) { // p=0
         using Op = ReduceSch<REDUCE_TPL_VALUE, LpNormV2::LpNormV2P0Dag<DTYPE_X, float, DTYPE_Y>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         op.template SetVar<float, 0>(tilingData.epsilon);
-        op.Init(&pipe, x, y, workspace);
+        op.Init(x, y, workspace);
         op.Process(val);
     } else if constexpr (TemplateNum == TEMPLATE_P1) { // p=1
         using Op = ReduceSch<REDUCE_TPL_VALUE, LpNormV2::LpNormV2P1Dag<DTYPE_X, float, DTYPE_Y>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         op.template SetVar<float, 0>(tilingData.epsilon);
-        op.Init(&pipe, x, y, workspace);
+        op.Init(x, y, workspace);
         op.Process(val);
     } else if constexpr (TemplateNum == TEMPLATE_P2) { // p=2
         using Op = ReduceSch<REDUCE_TPL_VALUE, LpNormV2::LpNormV2P2Dag<DTYPE_X, float, DTYPE_Y>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         op.template SetVar<float, 0>(tilingData.epsilon);
-        op.Init(&pipe, x, y, workspace);
+        op.Init(x, y, workspace);
         op.Process(val);
     } else if constexpr (TemplateNum == TEMPLATE_P3) { // p=3
         using Op = ReduceSch<REDUCE_TPL_VALUE, LpNormV2::LpNormV2P3Dag<DTYPE_X, float, DTYPE_Y>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         op.template SetVar<float, 0>(tilingData.epsilon);
         op.template SetVar<float, VAR_INDEX_1>(tilingData.recp);
-        op.Init(&pipe, x, y, workspace);
+        op.Init(x, y, workspace);
         op.Process(val);
     } else if constexpr (TemplateNum == TEMPLATE_P_NINF) { // p = -inf
         using promoteDtype = GetPromoteType<DTYPE_X>::T;
         using Op = ReduceSch<REDUCE_TPL_VALUE, LpNormV2::LpNormV2PNInfDag<DTYPE_X, promoteDtype, DTYPE_Y>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         op.template SetVar<promoteDtype, 0>(static_cast<promoteDtype>(tilingData.epsilon));
-        op.Init(&pipe, x, y, workspace);
+        op.Init(x, y, workspace);
         op.Process(val);
     } else if constexpr (TemplateNum == TEMPLATE_P_INF) { // p = inf
         using promoteDtype = GetPromoteType<DTYPE_X>::T;
         using Op = ReduceSch<REDUCE_TPL_VALUE, LpNormV2::LpNormV2PInfDag<DTYPE_X, promoteDtype, DTYPE_Y>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         op.template SetVar<promoteDtype, 0>(static_cast<promoteDtype>(tilingData.epsilon));
-        op.Init(&pipe, x, y, workspace);
+        op.Init(x, y, workspace);
         op.Process(val);
     } else if constexpr (TemplateNum == TEMPLATE_P_OTHER) { // p = other
         using Op = ReduceSch<REDUCE_TPL_VALUE, LpNormV2::LpNormV2POtherDag<DTYPE_X, float, DTYPE_Y>::OpDag>;
@@ -93,7 +95,7 @@ __global__ __aicore__ void lp_norm_v2(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, G
         op.template SetVar<float, 0>(tilingData.epsilon);
         op.template SetVar<float, VAR_INDEX_1>(tilingData.p);
         op.template SetVar<float, VAR_INDEX_2>(tilingData.recp);
-        op.Init(&pipe, x, y, workspace);
+        op.Init(x, y, workspace);
         op.Process(val);
     }
 }

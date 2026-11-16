@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPBASE_TAG_ID de414d06cfb7bf2728a555bfb9fc1d26a4c83792)
+set(OPBASE_TAG_ID cc706464fc37073730740923a82500e71b61b146)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../../ops-base")
   get_filename_component(OPBASE_SOURCE_PATH
@@ -17,6 +17,11 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/opbase")
   get_filename_component(OPBASE_SOURCE_PATH
                          ${CANN_3RD_LIB_PATH}/opbase REALPATH)
   message(STATUS "Find opbase source dir: ${OPBASE_SOURCE_PATH}")
+  execute_process(
+    COMMAND git fetch origin ${OPBASE_TAG_ID}
+    WORKING_DIRECTORY ${OPBASE_SOURCE_PATH}
+    ERROR_QUIET
+  )
   execute_process(
     COMMAND git checkout ${OPBASE_TAG_ID}
     WORKING_DIRECTORY ${OPBASE_SOURCE_PATH}

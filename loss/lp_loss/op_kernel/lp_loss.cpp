@@ -42,13 +42,13 @@ __global__ __aicore__ void lp_loss(GM_ADDR predict, GM_ADDR label, GM_ADDR y, GM
     } else if constexpr (Reduction == 1) {
         using Op = ReduceSch<REDUCE_TPL_VALUE, LpLoss::LpLossSumDag<DTYPE_PREDICT, PromoteType>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
-        op.Init(&pipe, predict, label, y, workspace);
+        op.Init(predict, label, y, workspace);
         op.Process();
     } else if constexpr (Reduction == 2) {
         using Op = ReduceSch<REDUCE_TPL_VALUE, LpLoss::LpLossMeanDag<DTYPE_PREDICT, PromoteType>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         op.template SetVar<PromoteType, 0>(tilingData.reduceTiling.meanVar);
-        op.Init(&pipe, predict, label, y, workspace);
+        op.Init(predict, label, y, workspace);
         op.Process(static_cast<DTYPE_PREDICT>(NAN));
     }
 }

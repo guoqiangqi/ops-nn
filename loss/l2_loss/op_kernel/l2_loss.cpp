@@ -37,10 +37,9 @@ __global__ __aicore__ void l2_loss(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_A
     }
     REGISTER_TILING_DEFAULT(ReduceOpTilingData);
     GET_TILING_DATA_WITH_STRUCT(ReduceOpTilingData, tilingData, tiling);
-    TPipe pipe;
     using PromoteType = __reduceType::GetPromoteType<DTYPE_X>::T;
     using Op = ReduceSch<REDUCE_TPL_VALUE, L2Loss::L2LossDag<DTYPE_X, PromoteType>::OpDag>;
     Op op(&tilingData);
-    op.Init(&pipe, x, y, userWS);
+    op.Init(x, y, userWS);
     op.Process();
 }

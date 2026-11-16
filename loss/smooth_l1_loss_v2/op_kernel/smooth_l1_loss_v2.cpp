@@ -49,7 +49,7 @@ __global__ __aicore__ void smooth_l1_loss_v2(GM_ADDR predict, GM_ADDR label, GM_
         op.template SetVar<PromoteType, 0>(tilingData.Sigma);
         op.template SetVar<PromoteType, 1>(tilingData.MultiplyValue);
         op.template SetVar<PromoteType, 2>(tilingData.AddsValue);
-        op.Init(&pipe, predict, label, loss, workspace);
+        op.Init(predict, label, loss, workspace);
         op.Process(static_cast<DTYPE_PREDICT>(0));
     } else if constexpr (Reduction == 2) {
         using Op = Ops::Base::ReduceOpTmpl::ReduceSch<
@@ -59,7 +59,7 @@ __global__ __aicore__ void smooth_l1_loss_v2(GM_ADDR predict, GM_ADDR label, GM_
         op.template SetVar<PromoteType, 1>(tilingData.MultiplyValue);
         op.template SetVar<PromoteType, 2>(tilingData.AddsValue);
         op.template SetVar<PromoteType, 3>(tilingData.reduceTiling.meanVar);
-        op.Init(&pipe, predict, label, loss, workspace);
+        op.Init(predict, label, loss, workspace);
         op.Process(static_cast<DTYPE_PREDICT>(NAN));
     }
 }
