@@ -80,7 +80,9 @@ def expect_rejected(call, expected_message):
     try:
         call()
     except RuntimeError as exc:
-        assert expected_message in str(exc), f"expected {expected_message!r}, got {str(exc)!r}"
+        assert expected_message in str(exc), (
+            f"expected {expected_message!r}, got {str(exc)!r}"
+        )
     else:
         raise AssertionError(f"expected RuntimeError containing {expected_message!r}")
 
@@ -94,31 +96,41 @@ def run_group_tensor_validation():
     # accepted [1, 1] and the kernel read group_scales[1] out of bounds.
     short_scales = torch.ones(1, 1, dtype=DTYPE).npu()
     expect_rejected(
-        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(x, short_scales, None, 1.0, 64, 0.0, y),
+        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(
+            x, short_scales, None, 1.0, 64, 0.0, y
+        ),
         "group_scales last dimension must equal groups per row (2)",
     )
 
     wrong_batch = torch.ones(2, 2, dtype=DTYPE).npu()
     expect_rejected(
-        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(x, wrong_batch, None, 1.0, 64, 0.0, y),
+        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(
+            x, wrong_batch, None, 1.0, 64, 0.0, y
+        ),
         "group_scales first dimension must be 1 or batch (1)",
     )
 
     wrong_dtype = torch.ones(2, dtype=torch.float32).npu()
     expect_rejected(
-        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(x, wrong_dtype, None, 1.0, 64, 0.0, y),
+        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(
+            x, wrong_dtype, None, 1.0, 64, 0.0, y
+        ),
         "group_scales dtype must be float16",
     )
 
     cpu_scales = torch.ones(2, dtype=DTYPE)
     expect_rejected(
-        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(x, cpu_scales, None, 1.0, 64, 0.0, y),
+        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(
+            x, cpu_scales, None, 1.0, 64, 0.0, y
+        ),
         "group_scales must be on the NPU device",
     )
 
     noncontiguous_scales = torch.ones(2, 2, dtype=DTYPE).npu().transpose(0, 1)
     expect_rejected(
-        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(x, noncontiguous_scales, None, 1.0, 64, 0.0, y),
+        lambda: torch.ops.ascend_ops_nn.fast_hadamard_quant(
+            x, noncontiguous_scales, None, 1.0, 64, 0.0, y
+        ),
         "group_scales must be contiguous",
     )
 
@@ -150,7 +162,9 @@ def run_grouped_case():
     transformed[:, 64:] = transformed[:, 64:] * scales[:, 1:]
     y_ref = pack_int4(quantize_int4_values(transformed, 1.0))
     torch.ops.ascend_ops_nn.fast_hadamard_quant(x, scales, None, 1.0, 64, 0.0, y)
-    assert torch.equal(y, y_ref), "valid [1, groups] group_scales must broadcast across rows"
+    assert torch.equal(y, y_ref), (
+        "valid [1, groups] group_scales must broadcast across rows"
+    )
     logging.info("grouped broadcast quantization test PASSED")
 
 
