@@ -33,6 +33,16 @@ struct CinSplitPipeline {
     __aicore__ inline void operator()(const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                       const ExtendParams* ep) const
     {
+        // HF32 mode: set before any compute. 按tiling的hf32Enable显式使能/清零,
+        // 与Conv2dBase/full_mn_kernel路径保持一致; 不显式清零时控制寄存器位会
+        // 残留上一次kernel的值, 导致L0A/L0B取数是否做HF32舍入不可复现.
+        if (tiling.hf32Enable) {
+            SetHF32Mode(tiling.hf32Enable);
+            SetHF32TransMode(tiling.hf32TransMode);
+        } else {
+            SetHF32Mode(0);
+            SetHF32TransMode(0);
+        }
         BlockScheduler<BlockCtxT, TilingData, Scheme> scheduler;
         BlockCtxT blockCtx = scheduler(tiling);
         if (!blockCtx.active || blockCtx.actualCo == 0)
