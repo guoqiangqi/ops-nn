@@ -125,7 +125,7 @@ def _decode_mx_panel(payload, exponent, nz, fp8_type, panel_rows):
                                packed, mask16, block_stride=panel_rows)
 
 
-class _MXQKVPanel:
+class _QKVWeightPanelMXFP8Dequant:
     """Produce the current K panel and hand it to Cube through a dedicated L1 ring."""
 
     def __init__(self, width, panel_rows=None):
@@ -421,7 +421,7 @@ class _ProjectionOperations:
             )
             mem_copy(beta_l1, weight_gm, options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
         if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
-            producer = _MXQKVPanel if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
+            producer = _QKVWeightPanelMXFP8Dequant if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = producer(self.tile_width)
         for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
             a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
@@ -613,7 +613,7 @@ class _Projection384Operations:
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
         if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
-            producer = _MXQKVPanel if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
+            producer = _QKVWeightPanelMXFP8Dequant if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = producer(3 * TILE)
         else:
             direct_b = self._direct_b_ring(3 * TILE)
@@ -714,7 +714,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
         if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
-            producer = _MXQKVPanel if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
+            producer = _QKVWeightPanelMXFP8Dequant if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = producer(3 * TILE, self.mx_panel_rows) if isinstance(weight_gm, _MXQKVWeight) else producer(3 * TILE)
         else:
             direct_b = self._direct_b_ring(3 * TILE)
@@ -769,7 +769,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
     @jit
     def matmul_hidden2(self, x, w, group, macro):
         if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
-            producer = _MXQKVPanel if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel
+            producer = _QKVWeightPanelMXFP8Dequant if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = producer(256, self.mx_panel_rows) if isinstance(w, _MXQKVWeight) else producer(256)
         else:
             direct_b = self._direct_b_ring(256)

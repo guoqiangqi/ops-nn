@@ -814,11 +814,66 @@ class TP8PhaseSchedule(TP8TPSchedule):
         _recurrent_stage.load_policy = self.load_policy
 
 
+class _QKVProjectionTiles:
+    """Share Cube tile execution and Conv publication across weight formats."""
+
+    def __init__(self):
+        self.n384_projection = Core32ProjectionSchedule(TP8_HEADS, TILE, 384)
+        self.n256_projection = Core32ProjectionSchedule(TP8_HEADS, 2 * TILE, 256)
+
+    @jit
+    def project(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
+        total_rows, weight_l2, use_aligned_n384, use_n256):
+        self.n256_projection.main_policy = weight_l2
+        self.n256_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted,
+            wc, TP8_HEADS, 2 * TILE, use_n256)
+        self.n384_projection.main_policy = weight_l2
+        self.n384_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted,
+            wc, TP8_HEADS, min(total_rows, TILE), use_aligned_n384)
+
+
+class QKVProjectionBF16(_QKVProjectionTiles):
+    """Load BF16 weights directly and distribute partial M tiles across Cube waves."""
+
+    def __init__(self):
+        super().__init__()
+        self.tail_n384_projection = TailMaskedCore32ProjectionSchedule(TP8_HEADS, TILE, 384)
+
+    @jit
+    def execute(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
+        model_batch, total_rows, weight_l2):
+        use_aligned_n384 = total_rows <= TILE or (model_batch >= 8 and total_rows % TILE == 0)
+        use_tail_n384 = not use_aligned_n384 and total_rows % (2 * TILE) != 0
+        self.project(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
+            total_rows, weight_l2, use_aligned_n384, not use_aligned_n384 and not use_tail_n384)
+
+        tail_tile_rows = TILE
+        if use_tail_n384:
+            row_groups = ceil_div(total_rows, TILE)
+            # Preserve the number of row groups and align each tile for two AIV subblocks.
+            tail_tile_rows = ceil_div(total_rows, row_groups * 16) * 16
+        self.tail_n384_projection.main_policy = weight_l2
+        self.tail_n384_projection.main(q, k, v, gate, x, wqkv, wz, conv,
+            state_indices, conv_accepted, wc, TP8_HEADS, tail_tile_rows, use_tail_n384)
+
+
+class QKVProjectionMXFP8Dequant(_QKVProjectionTiles):
+    """Decode QKV weight tiles on AIV and hand them to Cube through two L1 slots."""
+
+    @jit
+    def execute(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
+        model_batch, total_rows, weight_l2):
+        use_aligned_n384 = total_rows <= TILE or (model_batch >= 8 and total_rows % TILE == 0)
+        # M256 reuses each decoded weight across more hidden rows in non-aligned cases.
+        self.project(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
+            total_rows, weight_l2, use_aligned_n384, not use_aligned_n384)
+
+
 class _TP8S8Core32Stage:
     def __init__(self):
         self.head_backend = TP8HeadPanelBackend(TP8_HEADS)
-        self.main384 = Core32ProjectionSchedule(TP8_HEADS, 128, 384)
-        self.main256 = Core32ProjectionSchedule(TP8_HEADS, 256, 256)
+        self.bf16_qkv_projection = QKVProjectionBF16()
+        self.mxfp8_qkv_projection = QKVProjectionMXFP8Dequant()
         self.aux0 = TP8TPSchedule(TP8_HEADS, 128, 32, 64, Schedule(fa_width=32))
         self.aux1 = TP8TPSchedule(TP8_HEADS, 128, 64, 64, Schedule(fa_width=128, auxiliary_weight_l2_cache_ctl=0))
         self.aux64 = TP8TPSchedule(TP8_HEADS, 128, 64, 64, Schedule(fa_width=64))
@@ -832,66 +887,57 @@ class _TP8S8Core32Stage:
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
         initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps):
-        mb = replay_decay.indices.shape[0] // 8
-        main_policy = dtypes.int32(4)
-        if mb > 4:
-            main_policy = dtypes.int32(1)
-        store_policy = dtypes.int32(0)
-        if mb >= 4:
-            store_policy = dtypes.int32(4)
-        load_policy = dtypes.int32(2)
-        if mb >= 16:
-            load_policy = dtypes.int32(4)
-        main_rows = 256
-        if mb == 1:
-            main_rows = 64
-        elif mb == 2:
-            main_rows = 128
-        use384 = mb <= 2
-        # 对齐的 M128/N384 分块能够形成完整的投影波次。
-        if mb >= 8 and out.shape[0] % 128 == 0:
-            main_rows = 128
-            use384 = True
-        self.main256.main_policy = main_policy
-        self.main256.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, TP8_HEADS, main_rows, not use384)
-        self.main384.main_policy = main_policy
-        self.main384.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, TP8_HEADS, main_rows, use384)
+        model_batch = replay_decay.indices.shape[0] // TP8_TP_DEGREE
+        total_rows = x.shape[0]
+        single_model_batch = model_batch == 1
+        use_narrow_fa = total_rows // 64 * 3 <= get_block_num()
+
+        projection_weight_l2 = dtypes.int32(4 if model_batch <= 4 else 1)
+        state_store_l2 = dtypes.int32(4 if model_batch >= 4 else 0)
+        state_load_l2 = dtypes.int32(4 if model_batch >= 16 else 2)
+
+        if const_expr(isinstance(wqkv, _MXQKVWeight)):
+            self.mxfp8_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
+                state_indices, conv_accepted, wc, model_batch, total_rows, projection_weight_l2)
+        else:
+            self.bf16_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
+                state_indices, conv_accepted, wc, model_batch, total_rows, projection_weight_l2)
         cube_sync_all()
         onchip_rewind(reset_sync_id=True)
-        if mb == 1:
+        if single_model_batch:
             self.aux0.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
-        elif x.shape[0] // 64 * 3 <= get_block_num():
+        elif use_narrow_fa:
             # 每个核只保留一种 Beta/Fa 分块几何；N64 能占满更多波次位置。
             self.aux64.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
         else:
             self.aux1.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
-        if mb == 1:
+        if single_model_batch:
             self.aux0.frontend_fb(decay, fa, wb)
-        elif x.shape[0] // 64 * 3 <= get_block_num():
+        elif use_narrow_fa:
             self.aux64.frontend_fb(decay, fa, wb)
         else:
             self.aux1.frontend_fb(decay, fa, wb)
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
-        if mb == 1:
+        if single_model_batch:
             self.head_backend.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
                 replay_u, replay_k, replay_decay, scale, lower, eps)
-        elif mb == 2 or mb == 5:
-            self.back0.store_policy = store_policy
-            self.back0.load_policy = load_policy
+        elif model_batch == 2 or model_batch == 5:
+            self.back0.store_policy = state_store_l2
+            self.back0.load_policy = state_load_l2
             self.back0.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
                 replay_decay, scale, lower, eps)
         # 前面的分支已处理 1、2、5，因此这里只剩 3、4、6、7。
-        elif mb < 8:
-            self.back1.store_policy = store_policy
-            self.back1.load_policy = load_policy
+        elif model_batch < 8:
+            self.back1.store_policy = state_store_l2
+            self.back1.load_policy = state_load_l2
             self.back1.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
                 replay_decay, scale, lower, eps)
         else:
-            self.back2.store_policy = store_policy
-            self.back2.load_policy = load_policy
+            self.back2.store_policy = state_store_l2
+            self.back2.load_policy = state_load_l2
             self.back2.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
                 replay_decay, scale, lower, eps)
 
@@ -900,7 +946,7 @@ class _TP8S8Core32TailStage(_TP8S8Core32Stage):
     def __init__(self):
         super().__init__()
         self.heads = TP8_HEADS
-        self.main384 = TailMaskedCore32ProjectionSchedule(TP8_HEADS, 128, 384)
+        self.n384_projection = TailMaskedCore32ProjectionSchedule(TP8_HEADS, 128, 384)
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
@@ -912,8 +958,8 @@ class _TP8S8Core32TailStage(_TP8S8Core32Stage):
         # 将每组的有效行数向上对齐到 64。
         target_m_groups = 32 // (4 * self.heads // 3)
         main_rows = ceil_div(x.shape[0], target_m_groups * 64) * 64
-        self.main384.main_policy = dtypes.int32(4)
-        self.main384.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
+        self.n384_projection.main_policy = dtypes.int32(4)
+        self.n384_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
             TP8_HEADS, main_rows)
         cube_sync_all()
         onchip_rewind(reset_sync_id=True)
