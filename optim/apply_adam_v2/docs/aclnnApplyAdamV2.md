@@ -4,6 +4,8 @@
 
 ## 产品支持情况
 
+以下支持情况适用于本仓提供的`aclnnApplyAdamV2`接口。ApplyAdamV2算子的其他调用方式请参见[算子说明](../README.md)。
+
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
@@ -26,44 +28,42 @@
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id7 -->
 
-本表描述本仓提供的ACLNN接口。其他调用通路的产品支持情况参见[ApplyAdamV2](../README.md)。
-
 ## 功能说明
 
-- **接口功能：** 实现Adam优化器的参数更新，支持`adam`和`mbart_adam`两种模式。`varRef`、`mRef`、`vRef`均原地更新，分别保存更新后的模型参数、一阶矩和二阶矩。
-- **计算公式：** 记输入模型参数、一阶矩、二阶矩和梯度分别为$var$、$m$、$v$、$g$，学习率为$lr$，权重衰减系数为$wd$。
+- **接口功能：** 实现Adam（Adaptive Moment Estimation，自适应矩估计）优化器的参数更新，支持`adam`和`mbart_adam`两种模式。`varRef`、`mRef`、`vRef`均原地更新，分别保存更新后的模型参数、一阶矩和二阶矩估计。
+- **计算公式：** 记输入模型参数、一阶矩估计、二阶矩估计和梯度分别为$\mathrm{var}$、$m$、$v$、$g$，学习率为$\mathrm{lr}$，权重衰减系数为$\mathrm{wd}$。$\beta_1$、$\beta_2$为矩估计的衰减率，$\epsilon$为数值稳定性常数，$s$为更新步长。
 
-  `adam`模式下，仅当提供`maxGradNormOptional`、其值大于0，且`globalGradNorm`为有效的有限值并大于1时，使用$\tilde g=g/globalGradNorm$；其他情况使用$\tilde g=g$。`globalGradNorm`为NaN、Inf或小于`1e-10`时不缩放梯度。`maxGradNormOptional`用作裁剪开关，其数值不作为缩放分子。
+  `adam`模式下，仅当提供`maxGradNormOptional`、其值大于0，且`globalGradNorm`为有限值并大于1时，使用$\tilde{g} = g / \mathrm{globalGradNorm}$；其他情况使用$\tilde{g} = g$。`globalGradNorm`为非数值（NaN）、无穷大（Inf）或小于`1e-10`时不缩放梯度。`maxGradNormOptional`用作裁剪开关，其数值不作为缩放分子。
 
-  `mbart_adam`模式下，使用$\tilde g=g$，不进行上述梯度缩放。
+  `mbart_adam`模式下，使用$\tilde{g} = g$，不进行上述梯度缩放。
 
-  两种模式均先计算：
-
-  $$
-  m_{new}=\beta_1m+(1-\beta_1)\tilde g
-  $$
+  以下公式均按元素计算。两种模式均先计算：
 
   $$
-  v_{new}=\beta_2v+(1-\beta_2)\tilde g^2
+  m_{\mathrm{new}} = \beta_1 \cdot m + (1 - \beta_1) \cdot \tilde{g}
   $$
 
   $$
-  u=\frac{m_{new}}{\sqrt{v_{new}}+\epsilon}
+  v_{\mathrm{new}} = \beta_2 \cdot v + (1 - \beta_2) \cdot \tilde{g}^2
+  $$
+
+  $$
+  u = \frac{m_{\mathrm{new}}}{\sqrt{v_{\mathrm{new}}} + \epsilon}
   $$
 
   `adam`模式更新为：
 
   $$
-  var_{new}=var-lr\left(u+wd\cdot var\right)
+  \mathrm{var}_{\mathrm{new}} = \mathrm{var} - \mathrm{lr} \cdot \left(u + \mathrm{wd} \cdot \mathrm{var}\right)
   $$
 
   `mbart_adam`模式更新为：
 
   $$
-  var_{new}=var-stepSize\cdot u-wd\cdot(lr\cdot var)
+  \mathrm{var}_{\mathrm{new}} = \mathrm{var} - \left(s \cdot u + \mathrm{wd} \cdot (\mathrm{lr} \cdot \mathrm{var})\right)
   $$
 
-  `weightDecay`为0时跳过衰减项。`stepSizeOptional`仅在`mbart_adam`模式使用，缺省时取`lr`；在`adam`模式不参与计算。接口不在内部计算beta幂次的偏差修正，需要时由调用方计算相应的更新系数。
+  `weightDecay`为0时跳过衰减项。更新步长$s$由`stepSizeOptional`指定，仅在`mbart_adam`模式使用，缺省时取`lr`；在`adam`模式不参与计算。接口内部不计算矩估计的偏差修正，需要时由调用方计算相应的更新系数。
 
 ## 函数原型
 
@@ -100,13 +100,13 @@ aclnnStatus aclnnApplyAdamV2(
 
 ### 参数说明
 
-下列Tensor均位于Device侧，格式为ND。所有已提供的Tensor数据类型须与`varRef`一致，支持FLOAT16和FLOAT32；标量参数以Tensor传入，shape为`[]`或`[1]`。
+下列Tensor（张量）均位于Device（设备）侧，数据格式为[ND](../../../docs/zh/context/data_format.md)。所有已提供的Tensor数据类型须与`varRef`一致，支持FLOAT16（16位浮点数）和FLOAT32（32位浮点数）。shape表示形状，dtype表示数据类型；标量参数以Tensor传入，shape为`[]`或`[1]`。
 
 | 参数名 | 输入/输出 | 描述与约束 |
 |:-------|:----------|:-----------|
-| varRef（aclTensor*） | 输入/输出 | 待更新的模型参数。支持0～8维，计算后原地保存$var_{new}$。 |
-| mRef（aclTensor*） | 输入/输出 | 一阶矩，与`varRef`的shape、dtype一致，计算后原地保存$m_{new}$。 |
-| vRef（aclTensor*） | 输入/输出 | 二阶矩，与`varRef`的shape、dtype一致，计算后原地保存$v_{new}$。 |
+| varRef（aclTensor*） | 输入/输出 | 待更新的模型参数。维度数支持0至8，计算后原地保存$\mathrm{var}_{\mathrm{new}}$。 |
+| mRef（aclTensor*） | 输入/输出 | 一阶矩估计，与`varRef`的shape、dtype一致，计算后原地保存$m_{\mathrm{new}}$。 |
+| vRef（aclTensor*） | 输入/输出 | 二阶矩估计，与`varRef`的shape、dtype一致，计算后原地保存$v_{\mathrm{new}}$。 |
 | lr（const aclTensor*） | 输入 | 学习率标量。 |
 | beta1（const aclTensor*） | 输入 | 一阶矩衰减率标量。 |
 | beta2（const aclTensor*） | 输入 | 二阶矩衰减率标量。 |
@@ -137,7 +137,7 @@ aclnnStatus aclnnApplyAdamV2(
 | workspace（void*） | 输入 | Device侧workspace地址。第一段返回的大小为0时可传`nullptr`；否则须分配不少于`workspaceSize`字节的内存。 |
 | workspaceSize（uint64_t） | 输入 | 第一段接口返回的workspace大小。 |
 | executor（aclOpExecutor*） | 输入 | 第一段接口返回的执行器。 |
-| stream（aclrtStream） | 输入 | 执行计算的Stream。 |
+| stream（aclrtStream） | 输入 | 执行计算的Stream（流）。 |
 
 ### 返回值
 
@@ -147,7 +147,7 @@ aclnnStatus aclnnApplyAdamV2(
 
 - `varRef`、`mRef`、`vRef`和`grad`的shape、dtype必须完全一致，不支持这四个Tensor之间的广播。
 - 支持FLOAT16和FLOAT32，不支持BFLOAT16。所有已提供的标量Tensor均使用与`varRef`相同的dtype。
-- 所有输入位于同一Device。调用ACLNN时须提供已确定的非负shape，不能将GE图中的未知维度`-1`或未知rank`-2`直接传入本接口。
+- 所有输入位于同一Device。调用本接口时须提供已确定的非负shape，不能将图引擎（Graph Engine，GE）图中的未知维度`-1`或未知维度数`-2`直接传入本接口。
 - 支持合法元数据的空Tensor，三个状态Tensor的shape保持不变，不进行数值计算。
 - `maxGradNormOptional`和`stepSizeOptional`均可缺省，但`globalGradNorm`和`weightDecay`仍为必选Tensor。
 - `varRef`、`mRef`、`vRef`是三个独立的状态量，调用方应提供独立的存储，避免与其他计算输入发生存储重叠。
@@ -237,6 +237,7 @@ bool CreateTensor(Resources& resources, const std::vector<float>& values, const 
 
 int main()
 {
+    // Initialize the runtime, select a device and create a stream.
     Resources resources;
     if (!CheckStatus(aclInit(nullptr), "aclInit")) {
         return 1;
@@ -250,6 +251,7 @@ int main()
         return 1;
     }
 
+    // Create the input tensors in device memory, in API parameter order:
     // var, m, v, lr, beta1, beta2, epsilon, grad, maxGradNorm, globalGradNorm, weightDecay, stepSize.
     const std::array<std::vector<float>, 12> values = {{{2.0f, -4.0f},
                                                         {0.0f, 0.0f},
@@ -271,6 +273,7 @@ int main()
         }
     }
 
+    // Query the workspace size and execution plan, then allocate workspace if needed.
     char adamMode[] = "adam";
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
@@ -287,6 +290,7 @@ int main()
         }
         resources.allocations.push_back(workspace);
     }
+    // Submit the update and wait for completion before reading the in-place results.
     if (!CheckStatus(aclnnApplyAdamV2(workspace, workspaceSize, executor, resources.stream), "aclnnApplyAdamV2") ||
         !CheckStatus(aclrtSynchronizeStream(resources.stream), "aclrtSynchronizeStream")) {
         return 1;

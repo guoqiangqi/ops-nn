@@ -86,6 +86,7 @@ bool CreateTensor(Resources& resources, const std::vector<float>& values, const 
 
 int main()
 {
+    // Initialize the runtime, select a device and create a stream.
     Resources resources;
     if (!CheckStatus(aclInit(nullptr), "aclInit")) {
         return 1;
@@ -99,6 +100,7 @@ int main()
         return 1;
     }
 
+    // Create the input tensors in device memory, in API parameter order:
     // var, m, v, lr, beta1, beta2, epsilon, grad, maxGradNorm, globalGradNorm, weightDecay, stepSize.
     const std::array<std::vector<float>, 12> values = {{{2.0f, -4.0f},
                                                         {0.0f, 0.0f},
@@ -120,6 +122,7 @@ int main()
         }
     }
 
+    // Query the workspace size and execution plan, then allocate workspace if needed.
     char adamMode[] = "adam";
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
@@ -136,6 +139,7 @@ int main()
         }
         resources.allocations.push_back(workspace);
     }
+    // Submit the update and wait for completion before reading the in-place results.
     if (!CheckStatus(aclnnApplyAdamV2(workspace, workspaceSize, executor, resources.stream), "aclnnApplyAdamV2") ||
         !CheckStatus(aclrtSynchronizeStream(resources.stream), "aclrtSynchronizeStream")) {
         return 1;
