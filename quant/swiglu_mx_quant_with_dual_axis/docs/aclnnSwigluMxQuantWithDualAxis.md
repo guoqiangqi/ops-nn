@@ -1,7 +1,5 @@
 # aclnnSwigluMxQuantWithDualAxis
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/swiglu_mx_quant_with_dual_axis)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -223,7 +221,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mxscale1Out (aclTensor*)</td>
@@ -233,7 +231,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>y2Out (aclTensor*)</td>
@@ -243,7 +241,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mxscale2Out (aclTensor*)</td>
@@ -253,7 +251,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>

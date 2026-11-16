@@ -11,14 +11,14 @@
 
 """BNInference kernel/GEIR golden in the TestSpec multi-path format.
 
-Pathway support copied from the approved requirement baseline:
+Direct pathways registered by this file:
 
 | pathway | support | evidence |
 |---------|---------|----------|
 | kernel  | yes | ``op_kernel/`` contains the arch35 implementation |
 | GEIR    | yes | ``op_graph/`` contains the guarded ``REG_OP(BNInference)`` |
 | ACLNN   | no  | no ``op_host/op_api`` implementation or ACLNN symbol |
-| e2e     | no  | the installed torch_npu binary has no ``aclnnBNInference`` symbol |
+| e2e     | not registered | composite framework BatchNorm routes require separate verification |
 
 The CPU golden follows the two observable canndev ``BnHost`` foldings::
 
@@ -44,9 +44,9 @@ offset.  Offset without scale is rejected in this mode.  This is an intentional
 Ascend950 extension: canndev ignores ``mode`` and therefore still executes the
 full BN path for ``mode == 0``.  TTK-promoted inputs retain their promoted
 precision.  The independent competitor uses native PyTorch tensor primitives
-for the ordered pointwise paths and native inference BatchNorm for the
-nonzero-mode one-sided paths.  ``use_global_stats`` remains an ABI-compatible
-attribute and does not affect the result.
+with FP32 intermediates for the ordered pointwise paths and native inference
+BatchNorm for the nonzero-mode one-sided paths.  ``use_global_stats`` remains
+an ABI-compatible attribute and does not affect the result.
 """
 
 import ast
@@ -258,9 +258,7 @@ def _validate_empty_input(x, channel_count, scale, offset, kwargs):
         raise ValueError("mean length does not match any public channel axis")
 
 
-def _parameter_compute(
-    value, channel_count, rank, channel_axis, name, reference, compute_dtype
-):
+def _parameter_compute(value, channel_count, rank, channel_axis, name):
     if value is None:
         return None
     tensor = _as_torch_tensor(value)
@@ -270,28 +268,15 @@ def _parameter_compute(
         )
     shape = [1] * rank
     shape[channel_axis] = channel_count
-    return torch.reshape(tensor.to(device=reference.device, dtype=compute_dtype), shape)
+    return torch.reshape(tensor, shape)
 
 
-def _golden_compute_dtype(*tensors):
-    """Keep TTK Promote inputs; only raise CPU FP16/BF16 to FP32."""
-    return (
-        torch.float64
-        if any(
-            tensor is not None and tensor.dtype == torch.float64 for tensor in tensors
-        )
-        else torch.float32
-    )
-
-
-def _momentum_factor(momentum, reference, compute_dtype):
+def _momentum_factor(momentum):
     """Read only momentum[0], matching canndev BnHost's public 4-input path."""
     momentum_tensor = _as_torch_tensor(momentum)
     if momentum_tensor.numel() == 0:
         raise ValueError("momentum must contain at least one element")
-    first = momentum_tensor.reshape(-1)[0].to(
-        device=reference.device, dtype=compute_dtype
-    )
+    first = momentum_tensor.reshape(-1)[0]
     zero = torch.zeros_like(first)
     one = torch.ones_like(first)
     return torch.where(torch.eq(first, zero), zero, torch.div(one, first))
@@ -331,25 +316,15 @@ def _compute(
         )
         return [x_tensor.clone()]
     channel_axis = _channel_axis(x_tensor, channel_count, kwargs)
-    compute_inputs = [
-        x_tensor,
-        mean_tensor,
-        variance_tensor,
-        scale_tensor,
-        offset_tensor,
-    ]
-    if not pre_folded and optional_mask == 0:
-        compute_inputs.append(momentum_tensor)
-    compute_dtype = _golden_compute_dtype(*compute_inputs)
-    x_compute = x_tensor.to(dtype=compute_dtype)
+    # TTK Promote owns the precision of each tensor. Native Torch arithmetic
+    # handles mixed input dtypes; the reference must not recast those tensors.
+    x_compute = x_tensor
     mean_compute = _parameter_compute(
         mean_tensor,
         channel_count,
         x_tensor.ndim,
         channel_axis,
         "mean",
-        x_compute,
-        compute_dtype,
     )
     variance_compute = _parameter_compute(
         variance_tensor,
@@ -357,8 +332,6 @@ def _compute(
         x_tensor.ndim,
         channel_axis,
         "variance",
-        x_compute,
-        compute_dtype,
     )
     gamma_compute = _parameter_compute(
         scale_tensor,
@@ -366,8 +339,6 @@ def _compute(
         x_tensor.ndim,
         channel_axis,
         "scale",
-        x_compute,
-        compute_dtype,
     )
     beta_compute = _parameter_compute(
         offset_tensor,
@@ -375,8 +346,6 @@ def _compute(
         x_tensor.ndim,
         channel_axis,
         "offset",
-        x_compute,
-        compute_dtype,
     )
     if pre_folded:
         base = torch.mul(torch.add(x_compute, mean_compute), variance_compute)
@@ -390,7 +359,7 @@ def _compute(
     # promotes tensor inputs to FP64 for the cross-check reference.
     epsilon_compute = variance_compute.new_tensor(np.float32(epsilon).item())
     if optional_mask == 0:
-        factor = _momentum_factor(momentum_tensor, x_compute, compute_dtype)
+        factor = _momentum_factor(momentum_tensor)
         alpha = torch.neg(torch.mul(factor, mean_compute))
         scaled_variance = torch.mul(factor, variance_compute)
         sqrt_radicand = torch.sqrt(torch.add(scaled_variance, epsilon_compute))
@@ -419,12 +388,6 @@ def _compute(
     return [affine]
 
 
-def _output_dtype_names(kwargs):
-    return [
-        _normalize_dtype_name(value) for value in (kwargs.get("output_dtypes") or ())
-    ]
-
-
 def _kernel_golden(
     x,
     mean,
@@ -441,30 +404,30 @@ def _kernel_golden(
     epsilon_value = float(_attribute_value(kwargs, "epsilon", epsilon))
     mode_value = int(_attribute_value(kwargs, "mode", mode))
     del use_global_stats
-    outputs = _compute(
-        x,
-        mean,
-        variance,
-        momentum,
-        scale,
-        offset,
-        epsilon=epsilon_value,
-        mode=mode_value,
-        **kwargs,
-    )
-    dtype_names = _output_dtype_names(kwargs)
     is_promote = str(kwargs.get("golden_mode", "")).lower() == "promote"
-    result = []
-    for index, output in enumerate(outputs):
-        array = _to_numpy(output)
-        if (
-            not is_promote
-            and index < len(dtype_names)
-            and dtype_names[index] is not None
-        ):
-            array = array.astype(_numpy_dtype(dtype_names[index]), copy=False)
-        result.append(np.ascontiguousarray(array))
-    return result
+    if is_promote:
+        outputs = _compute(
+            x,
+            mean,
+            variance,
+            momentum,
+            scale,
+            offset,
+            epsilon=epsilon_value,
+            mode=mode_value,
+            **kwargs,
+        )
+    else:
+        # Two-party comparison uses FP32 intermediates for low-precision
+        # inputs and narrows to x.dtype only at the final output.
+        inputs = [
+            None if value is None else _as_torch_tensor(value)
+            for value in (x, mean, variance, momentum, scale, offset)
+        ]
+        outputs = _BNInferenceNative(epsilon=epsilon_value, mode=mode_value, **kwargs)(
+            *inputs, **kwargs
+        )
+    return [_to_numpy(output) for output in outputs]
 
 
 class _BNInferenceNative:
@@ -551,15 +514,9 @@ class _BNInferenceNative:
             beta = channel_parameter(
                 variance.to(device=x.device, dtype=compute_dtype).reshape(channel_count)
             )
-            add_output = torch.add(x_channel_first.to(dtype=compute_dtype), alpha).to(
-                dtype=x.dtype
-            )
-            output_cf = torch.mul(add_output.to(dtype=compute_dtype), beta)
+            add_output = torch.add(x_channel_first.to(dtype=compute_dtype), alpha)
+            output_cf = torch.mul(add_output, beta)
             if scale is not None:
-                # The BNInferenceD graph exposes the base Mul in x.dtype before
-                # its optional affine stage; this is a tensor boundary, not an
-                # NPU implementation detail.
-                output_cf = output_cf.to(dtype=x.dtype).to(dtype=compute_dtype)
                 native_scale = channel_parameter(
                     scale.to(device=x.device, dtype=compute_dtype).reshape(
                         channel_count
@@ -581,13 +538,11 @@ class _BNInferenceNative:
             if optional_mask == 0 and momentum.numel() == 0:
                 raise ValueError("momentum must contain at least one element")
 
-            # BnHost materializes alpha/beta tensors whose dtypes follow
-            # mean/variance, and BNInferenceD materializes Add in x's dtype
-            # before Mul.  Those casts are graph-visible tensor semantics, not
-            # an emulation of an NPU reduction tree or another device detail.
-            # Use native Torch pointwise primitives while preserving exactly
-            # those typed boundaries.  Actual registered inputs are at most
-            # FP32; the FP64 branch keeps direct/promoted callers lossless.
+            # The ordered folding formula uses FP32 intermediates, including
+            # factor, alpha/beta and Add.  Low-precision input/output types do
+            # not introduce intermediate tensor round-trips.  Actual registered
+            # inputs are at most FP32; the FP64 branch keeps direct callers
+            # lossless without changing the promoted CPU reference.
             folded_inputs = [x, mean, variance, scale, offset]
             if optional_mask == 0:
                 folded_inputs.append(momentum)
@@ -618,11 +573,6 @@ class _BNInferenceNative:
                     zero,
                     torch.div(torch.ones_like(momentum_first), momentum_first),
                 )
-                # The legacy FP16 BnHost path stores factor in FP16 before it
-                # produces the hidden coefficients.  BF16 has no corresponding
-                # legacy host branch and remains the Ascend950 support superset.
-                if momentum.dtype == torch.float16:
-                    factor = factor.to(dtype=torch.float16).to(dtype=fold_dtype)
                 folded_alpha = torch.neg(torch.mul(factor, mean_fold))
                 scaled_variance = torch.mul(factor, variance_fold)
                 folded_beta = torch.div(
@@ -644,18 +594,12 @@ class _BNInferenceNative:
                     mean_fold,
                 )
 
-            # Hidden BnHost outputs follow the statistics dtypes.  Convert them
-            # back to the FP32/FP64 arithmetic type only after the semantic
-            # tensor round-trip, matching the public two-op chain.
-            folded_alpha = folded_alpha.to(dtype=mean.dtype).to(dtype=fold_dtype)
-            folded_beta = folded_beta.to(dtype=variance.dtype).to(dtype=fold_dtype)
-
             add_output = torch.add(
                 x_channel_first.to(dtype=fold_dtype),
                 channel_parameter(folded_alpha),
-            ).to(dtype=x.dtype)
+            )
             output_cf = torch.mul(
-                add_output.to(dtype=fold_dtype),
+                add_output,
                 channel_parameter(folded_beta),
             ).to(dtype=x.dtype)
             output = output_cf.movedim(1, -1) if channel_axis == -1 else output_cf
@@ -784,7 +728,5 @@ def bn_inference_golden(
 # 【不适用】ACLNN通路：2026-08-23 对项目私有 CANN 9.2.0 的 libopapi.so
 # 执行 strings，aclnnBNInference 命中 0；对照 aclnnBatchNorm 系列有命中。
 # 本算子也没有 op_host/op_api 实现或 aclnn 接口文档。
-# 【不适用】e2e通路：2026-08-23 对 torch_npu 2.7.1.post5 的
-# libtorch_npu.so 执行 strings，aclnnBNInference 命中 0；对照
-# aclnnBatchNorm/aclnnBatchNormBackward 均有命中。该二进制时间为
-# 2026-07-30，晚于 BNInference 公共 REG_OP 的 2020-10-16 入库时间。
+# 未注册独立 e2e 入口。缺少同名 aclnn 符号不能排除框架通过 GE/OpCommand
+# 调用本算子；复合 BatchNorm 的语义和当前版本路由需另行确认。

@@ -127,7 +127,7 @@ aclnnStatus aclnnBatchNormElemt(
     <tr>
       <td>mean（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入数据均值，对应公式中的`E(x)`。</td>
+      <td>表示输入数据均值，对应公式中的`E[x]`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -294,7 +294,7 @@ aclnnStatus aclnnBatchNormElemt(
 - 确定性计算：
 
   <!-- npu="A3,910b,910" id8 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnBatchNormElemt默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnBatchNormElemt默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id8 -->
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnBatchNormElemt默认确定性实现。

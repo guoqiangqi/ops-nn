@@ -12,7 +12,7 @@
 
 /*!
  * \file soft_margin_loss_grad_tiling_key.h
- * \brief SoftMarginLossGrad TilingKey 模板参数定义（Broadcast 范式：仅按 RANK 划分两档）
+ * \brief SoftMarginLossGrad TilingKey 模板参数定义（Broadcast 范式：按 RANK 划分 4/8/25 三档）
  */
 #ifndef SOFT_MARGIN_LOSS_GRAD_TILING_KEY_H_
 #define SOFT_MARGIN_LOSS_GRAD_TILING_KEY_H_
@@ -21,11 +21,15 @@
 
 #define SMLG_RANK_4 4
 #define SMLG_RANK_8 8
+// Fixed legal rank capacity of gert::Shape in the verified CANN 9.3 SDK.
+// Keep this header device-safe: no exe_graph/gert include.
+#define SMLG_RANK_MAX 25
 
 ASCENDC_TPL_ARGS_DECL(SoftMarginLossGrad,
-                      ASCENDC_TPL_UINT_DECL(RANK, 8, ASCENDC_TPL_UI_LIST, SMLG_RANK_4, SMLG_RANK_8));
+                      ASCENDC_TPL_UINT_DECL(RANK, 8, ASCENDC_TPL_UI_LIST, SMLG_RANK_4, SMLG_RANK_8, SMLG_RANK_MAX));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, SMLG_RANK_4)),
-                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, SMLG_RANK_8)));
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, SMLG_RANK_8)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, SMLG_RANK_MAX)));
 
 #endif // SOFT_MARGIN_LOSS_GRAD_TILING_KEY_H_

@@ -23,63 +23,63 @@
 
 ## 功能说明
 
-- 接口功能：对输入x执行反量化(Dequant)、Situ激活函数和量化(Quant)的融合计算。底层封装aclnnDequantSituQuant。
+- 接口功能：对输入x执行反量化（Dequant）、Situ激活函数和量化（Quant）的融合计算。底层封装aclnnDequantSituQuant。
 
 - 计算公式：
 
   1. 根据输入数据类型x的不同，反量化路径不同：
 
-  - INT8路径：
+        - INT8路径：
 
-    $$
-    dequantOut_i = cast\_to\_float(x_i) \times weight\_scale_i + bias_i
-    $$
+            $$
+            dequantOut_i = cast\_to\_float(x_i) \times weight\_scale_i + bias_i
+            $$
 
-  - INT32路径：
+        - INT32路径：
 
-    $$
-    dequantOut_i = cast\_to\_float(x_i) \times weight\_scale_i \times activation\_scale_i + bias_i
-    $$
+            $$
+            dequantOut_i = cast\_to\_float(x_i) \times weight\_scale_i \times activation\_scale_i + bias_i
+            $$
 
-  - BFLOAT16/FLOAT16路径（预反量化）：
+        - BFLOAT16/FLOAT16路径（预反量化）：
 
-    $$
-    dequantOut_i = cast\_to\_float(x_i)
-    $$
+            $$
+            dequantOut_i = cast\_to\_float(x_i)
+            $$
   2. Situ激活：
 
-    $$
-    situ_a = \beta \times \tanh(gate / \beta) \times sigmoid(gate)
-    $$
+            $$
+            situ_a = \beta \times \tanh(gate / \beta) \times sigmoid(gate)
+            $$
 
-    当linear_beta > 0时：
+            当linear_beta > 0时：
 
-    $$
-    up = linear\_beta \times \tanh(up / linear\_beta)
-    $$
+            $$
+            up = linear\_beta \times \tanh(up / linear\_beta)
+            $$
 
-    $$
-    situOut = situ_a \times up
-    $$
+            $$
+            situOut = situ_a \times up
+            $$
 
-    其中，当activate_left为true时，gate取dequantOut的前半部分，up取后半部分；当activate_left为false时，gate取dequantOut的后半部分，up取前半部分。
+            其中，当activate_left为true时，gate取dequantOut的前半部分，up取后半部分；当activate_left为false时，gate取dequantOut的后半部分，up取前半部分。
   3. 量化：
 
-  - static模式：
+        - static模式：
 
-    $$
-    y_i = trunc(situOut_i / quant\_scale_i + quant\_offset_i)
-    $$
+            $$
+            y_i = trunc(situOut_i / quant\_scale_i + quant\_offset_i)
+            $$
 
-  - dynamic模式：
+        - dynamic模式：
 
-    $$
-    scale_i = absmax(situOut_i) / 127
-    $$
+            $$
+            scale_i = absmax(situOut_i) / 127
+            $$
 
-    $$
-    y_i = trunc(situOut_i / scale_i)
-    $$
+            $$
+            y_i = trunc(situOut_i / scale_i)
+            $$
 
 ## 函数原型
 
@@ -117,7 +117,7 @@ cann_ops_nn.dequant_situ_quant(
     <th>可选/必选</th>
     <th>描述</th>
     <th>数据类型</th>
-    <th>维度(shape)</th>
+    <th>维度（shape）</th>
 </tr>
 </thead>
 <tbody>
@@ -173,7 +173,8 @@ cann_ops_nn.dequant_situ_quant(
         <td>group_index</td>
         <td>Tensor</td>
         <td>可选</td>
-        <td>MoE group索引。不支持非连续，数据格式支持ND。</td>
+        <td>MoE group索引，各专家连续排布的行计数（段长），总和不超过x行数；
+            超出计数总和的尾部多余行不参与计算、输出保持0。不支持非连续，数据格式支持ND。</td>
         <td>int64</td>
         <td>1维，shape为(K,)</td>
     </tr>
@@ -229,7 +230,7 @@ cann_ops_nn.dequant_situ_quant(
     <th>可选/必选</th>
     <th>描述</th>
     <th>数据类型</th>
-    <th>维度(shape)</th>
+    <th>维度（shape）</th>
 </tr>
 </thead>
 <tbody>
@@ -274,8 +275,8 @@ cann_ops_nn.dequant_situ_quant(
   | ---- | ---- | ---- | ---- |
   | INT8 | x, weight_scale | bias, quant_scale, quant_offset | activation_scale, group_index |
   | INT32 | x, weight_scale, activation_scale | bias, group_index | quant_scale, quant_offset |
-  | BF16 | x | — | weight_scale, activation_scale, bias, quant_scale, quant_offset, group_index |
-  | FLOAT16 | x | — | weight_scale, activation_scale, bias, quant_scale, quant_offset, group_index |
+  | BF16 | x | group_index | weight_scale, activation_scale, bias, quant_scale, quant_offset |
+  | FLOAT16 | x | group_index | weight_scale, activation_scale, bias, quant_scale, quant_offset |
 
 - 该接口支持训练、推理场景下使用。
 - 该接口支持单算子模式和TorchAir图模式调用。

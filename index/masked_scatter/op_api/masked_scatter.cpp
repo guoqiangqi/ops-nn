@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -75,9 +75,7 @@ static bool CheckShapeLimit(const aclTensor* self, const aclTensor* mask, const 
 static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* mask, const aclTensor* source)
 {
     // 只需要判断dtype
-    auto supportList = Ops::NN::AclnnUtil::IsRegbase() ? // 判断芯片架构
-                           AICORE_DTYPE_SUPPORT_LIST_REGBASE :
-                           AICORE_DTYPE_SUPPORT_LIST;
+    auto supportList = Ops::NN::AclnnUtil::IsRegbase() ? AICORE_DTYPE_SUPPORT_LIST_REGBASE : AICORE_DTYPE_SUPPORT_LIST;
     bool result = CheckType(self->GetDataType(), supportList);
     result = result && (mask->GetDataType() == op::DataType::DT_BOOL);
     result = result && CheckShapeLimit(self, mask, source);
@@ -91,9 +89,10 @@ static const aclTensor* MaskedScatterAiCore(const aclTensor* self, const aclTens
     L0_DFX(MaskedScatterAiCore, self, mask, source, output);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MaskedScatter, OP_INPUT(self, mask, source), OP_OUTPUT(output));
-    OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MaskedScatterAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-             return nullptr);
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(ret, "MaskedScatterAiCore launcher failed, ret=%d; preserve lower-layer error.", ret),
+        return nullptr);
     return output;
 }
 
@@ -106,8 +105,10 @@ static const aclTensor* MaskedScatterAiCpu(const aclTensor* self, const aclTenso
     static internal::AicpuTaskSpace space("MaskedScatter");
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(MaskedScatter, OP_ATTR_NAMES(), OP_INPUT(self, mask, source),
                                           OP_OUTPUT(maskedScatterOut));
-    OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MaskedScatterAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."), return nullptr);
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(ret, "MaskedScatterAiCpu launcher failed, ret=%d; preserve lower-layer error.", ret),
+        return nullptr);
     return maskedScatterOut;
 }
 

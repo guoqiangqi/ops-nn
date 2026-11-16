@@ -13,12 +13,14 @@
  * \brief
  */
 #include "ge_glu_v2_tiling.h"
-#include <graph/utils/type_utils.h>
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -52,6 +54,107 @@ static const int64_t COMMON_BUFFER_SIZE_LIMIT_REGBASE = 4880;
 static const int64_t FP32_BUFFER_SIZE_VREDUCE_ERF_REGBASE = 4224;
 static const int64_t COMMON_BUFFER_SIZE_LIMIT = 6144;
 static const int64_t FP32_BUFFER_SIZE_VREDUCE_ERF = 4912;
+
+// RegBase per-template perElementBytes: bytes per bufferSize element, computed from InitBuffer allocations
+// tanh (approximate=1) align/last_axis_big
+static const int64_t REGBASE_TANH_ALIGN_PER_ELEM_FP16 = 16;
+static const int64_t REGBASE_TANH_ALIGN_PER_ELEM_BF16 = 16;
+static const int64_t REGBASE_TANH_ALIGN_PER_ELEM_FP32 = 32;
+// tanh (approximate=1) vreduce (ny==1)
+static const int64_t REGBASE_TANH_VREDUCE_PER_ELEM_FP16 = 20;
+static const int64_t REGBASE_TANH_VREDUCE_PER_ELEM_BF16 = 32;
+static const int64_t REGBASE_TANH_VREDUCE_PER_ELEM_FP32 = 40;
+// erf (approximate=0) align/last_axis_big
+static const int64_t REGBASE_ERF_ALIGN_PER_ELEM_FP16 = 32;
+static const int64_t REGBASE_ERF_ALIGN_PER_ELEM_BF16 = 32;
+static const int64_t REGBASE_ERF_ALIGN_PER_ELEM_FP32 = 40;
+// erf (approximate=0) vreduce (ny==1)
+static const int64_t REGBASE_ERF_VREDUCE_PER_ELEM_FP16 = 36;
+static const int64_t REGBASE_ERF_VREDUCE_PER_ELEM_BF16 = 36;
+static const int64_t REGBASE_ERF_VREDUCE_PER_ELEM_FP32 = 48;
+
+static int64_t GetRegbasePerElem(int64_t typeSize, int64_t approximate, int64_t ny)
+{
+    bool isVreduce = (ny == 1);
+    if (approximate == APPROXIMATE_USING_TANH) {
+        if (isVreduce) {
+            if (typeSize == FP32_DTYPE_BYTES) {
+                return REGBASE_TANH_VREDUCE_PER_ELEM_FP32;
+            }
+            if (typeSize == BF16_DTYPE_BYTES) {
+                return REGBASE_TANH_VREDUCE_PER_ELEM_BF16;
+            }
+            return REGBASE_TANH_VREDUCE_PER_ELEM_FP16;
+        } else {
+            if (typeSize == FP32_DTYPE_BYTES) {
+                return REGBASE_TANH_ALIGN_PER_ELEM_FP32;
+            }
+            if (typeSize == BF16_DTYPE_BYTES) {
+                return REGBASE_TANH_ALIGN_PER_ELEM_BF16;
+            }
+            return REGBASE_TANH_ALIGN_PER_ELEM_FP16;
+        }
+    } else {
+        if (isVreduce) {
+            if (typeSize == FP32_DTYPE_BYTES) {
+                return REGBASE_ERF_VREDUCE_PER_ELEM_FP32;
+            }
+            if (typeSize == BF16_DTYPE_BYTES) {
+                return REGBASE_ERF_VREDUCE_PER_ELEM_BF16;
+            }
+            return REGBASE_ERF_VREDUCE_PER_ELEM_FP16;
+        } else {
+            if (typeSize == FP32_DTYPE_BYTES) {
+                return REGBASE_ERF_ALIGN_PER_ELEM_FP32;
+            }
+            if (typeSize == BF16_DTYPE_BYTES) {
+                return REGBASE_ERF_ALIGN_PER_ELEM_BF16;
+            }
+            return REGBASE_ERF_ALIGN_PER_ELEM_FP16;
+        }
+    }
+}
+
+static const int64_t REGBASE_MIN_BUFFER_SIZE = 2048;
+static const int64_t REGBASE_MAX_SHAPE_BUFFER_SIZE_MULTI_TIMES = 2;
+static int64_t CalcRegbaseBufSize(uint64_t ubSize, int64_t typeSize, int64_t blockSize, int64_t approximate, int64_t ny,
+                                  int64_t x, int64_t coreNum)
+{
+    int64_t maxPerElem = GetRegbasePerElem(typeSize, approximate, ny);
+    int64_t raw = static_cast<int64_t>(ubSize) / maxPerElem;
+    int64_t floored = raw / blockSize * blockSize;
+    int64_t bufSize = floored > 0 ? floored : blockSize;
+
+    // 大尾轴模板均匀切分，避免小尾块导致流水无法覆盖
+    if (ny > bufSize) {
+        int64_t divide = (ny + bufSize - 1) / bufSize;
+        bufSize = (ny + divide - 1) / divide;
+        bufSize = (bufSize + blockSize - 1) / blockSize * blockSize;
+    }
+
+    // 调整bufSize 适应小shape场景，尽量均匀分到多核
+    int64_t perCoreElem = ((x * ny) + coreNum - 1) / coreNum;
+    perCoreElem = (perCoreElem + blockSize - 1) / blockSize * blockSize;
+    if (bufSize <= REGBASE_MIN_BUFFER_SIZE) {
+        return bufSize;
+    }
+    if (perCoreElem <= REGBASE_MIN_BUFFER_SIZE) {
+        return REGBASE_MIN_BUFFER_SIZE;
+    }
+    if (perCoreElem <= bufSize) {
+        return perCoreElem;
+    }
+    // 大于 bufSize
+    if (perCoreElem <= bufSize * REGBASE_MAX_SHAPE_BUFFER_SIZE_MULTI_TIMES) {
+        int64_t balanceDiv = (perCoreElem + bufSize - 1) / bufSize;
+        int64_t balanceBufSize = perCoreElem / balanceDiv;
+        balanceBufSize = (balanceBufSize + blockSize - 1) / blockSize * blockSize;
+        balanceBufSize = balanceBufSize < REGBASE_MIN_BUFFER_SIZE ? REGBASE_MIN_BUFFER_SIZE : balanceBufSize;
+        return balanceBufSize;
+    }
+    // 大于 REGBASE_MAX_SHAPE_BUFFER_SIZE_MULTI_TIMES * bufSize
+    return bufSize;
+}
 
 constexpr uint32_t BATCH_MODE = 1;
 
@@ -125,7 +228,13 @@ static void GetTilingDataBig(GeGluV2TilingData& tilingData, TilingParam& tilingP
 
 static void GetFp16TilingData(GeGluV2TilingData& tilingData, TilingParam& tilingParam)
 {
-    int64_t bufSizeLimit = tilingParam.isRegbase ? COMMON_BUFFER_SIZE_LIMIT_REGBASE : COMMON_BUFFER_SIZE_LIMIT;
+    int64_t bufSizeLimit;
+    if (tilingParam.isRegbase) {
+        bufSizeLimit = CalcRegbaseBufSize(tilingParam.ubSize, FP16_DTYPE_BYTES, FP16_BLOCK_SIZE,
+                                          tilingParam.approximate, tilingParam.ny, tilingParam.x, tilingParam.coreNum);
+    } else {
+        bufSizeLimit = COMMON_BUFFER_SIZE_LIMIT;
+    }
     tilingParam.blockSize = FP16_BLOCK_SIZE;
 
     if (tilingParam.ny == 1) {
@@ -152,11 +261,18 @@ static void GetFp16TilingData(GeGluV2TilingData& tilingData, TilingParam& tiling
     }
 
     tilingData.set_blockSize(FP16_BLOCK_SIZE);
+    tilingData.set_bufSize(tilingParam.bufSize);
 }
 
 static void GetBf16TilingData(GeGluV2TilingData& tilingData, TilingParam& tilingParam)
 {
-    int64_t bufSizeLimit = tilingParam.isRegbase ? COMMON_BUFFER_SIZE_LIMIT_REGBASE : COMMON_BUFFER_SIZE_LIMIT;
+    int64_t bufSizeLimit;
+    if (tilingParam.isRegbase) {
+        bufSizeLimit = CalcRegbaseBufSize(tilingParam.ubSize, BF16_DTYPE_BYTES, BFP16_BLOCK_SIZE,
+                                          tilingParam.approximate, tilingParam.ny, tilingParam.x, tilingParam.coreNum);
+    } else {
+        bufSizeLimit = COMMON_BUFFER_SIZE_LIMIT;
+    }
     tilingParam.blockSize = BFP16_BLOCK_SIZE;
 
     if (tilingParam.ny == 1) {
@@ -183,18 +299,26 @@ static void GetBf16TilingData(GeGluV2TilingData& tilingData, TilingParam& tiling
     }
 
     tilingData.set_blockSize(BFP16_BLOCK_SIZE);
+    tilingData.set_bufSize(tilingParam.bufSize);
 }
 
 static void GetFp32TilingData(GeGluV2TilingData& tilingData, TilingParam& tilingParam)
 {
-    int64_t commBufSizeLimit = tilingParam.isRegbase ? COMMON_BUFFER_SIZE_LIMIT_REGBASE : COMMON_BUFFER_SIZE_LIMIT;
-    int64_t vReduceErfBufSizeLimit = tilingParam.isRegbase ? FP32_BUFFER_SIZE_VREDUCE_ERF_REGBASE :
-                                                             FP32_BUFFER_SIZE_VREDUCE_ERF;
+    int64_t commBufSizeLimit;
+    int64_t vReduceErfBufSizeLimit;
+    if (tilingParam.isRegbase) {
+        commBufSizeLimit = CalcRegbaseBufSize(tilingParam.ubSize, FP32_DTYPE_BYTES, FP32_BLOCK_SIZE,
+                                              tilingParam.approximate, tilingParam.ny, tilingParam.x,
+                                              tilingParam.coreNum);
+        vReduceErfBufSizeLimit = commBufSizeLimit;
+    } else {
+        commBufSizeLimit = COMMON_BUFFER_SIZE_LIMIT;
+        vReduceErfBufSizeLimit = FP32_BUFFER_SIZE_VREDUCE_ERF;
+    }
 
     tilingParam.blockSize = FP32_BLOCK_SIZE;
 
     if (tilingParam.ny == 1) {
-        // 根据ub大小、存活空间个数计算，32B对齐
         tilingParam.bufSize = tilingParam.approximate == 1 ? commBufSizeLimit : vReduceErfBufSizeLimit;
         tilingParam.useUbCoeff = NY1_B4_USE_UB_BYTE_COFF;
         GetTilingDataSmall(tilingData, tilingParam, true);
@@ -218,6 +342,7 @@ static void GetFp32TilingData(GeGluV2TilingData& tilingData, TilingParam& tiling
     }
 
     tilingData.set_blockSize(FP32_BLOCK_SIZE);
+    tilingData.set_bufSize(tilingParam.bufSize);
 }
 
 static void GetFp16TilingDataAscend310P(GeGluV2TilingData& tilingData, TilingParam& tilingParam)
@@ -238,6 +363,7 @@ static void GetFp16TilingDataAscend310P(GeGluV2TilingData& tilingData, TilingPar
     }
 
     tilingData.set_blockSize(FP16_BLOCK_SIZE);
+    tilingData.set_bufSize(tilingParam.bufSize);
 }
 
 static void GetFp32TilingDataAscend310P(GeGluV2TilingData& tilingData, TilingParam& tilingParam)
@@ -258,24 +384,27 @@ static void GetFp32TilingDataAscend310P(GeGluV2TilingData& tilingData, TilingPar
     }
 
     tilingData.set_blockSize(FP32_BLOCK_SIZE);
+    tilingData.set_bufSize(tilingParam.bufSize);
 }
 
 static ge::graphStatus CheckInputParams(gert::TilingContext* context)
 {
     auto input = context->GetInputTensor(INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, input);
+    OP_CHECK_IF(
+        input == nullptr,
+        OP_LOGE_WITH_INVALID_INPUT(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()),
+            "x"),
+        return ge::GRAPH_FAILED);
 
     auto dtype = context->GetInputDesc(INPUT_IDX)->GetDataType();
     int32_t typeSize = ge::GetSizeByDataType(dtype);
 
     OP_CHECK_IF(dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16 && dtype != ge::DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "input", ge::TypeUtils::DataTypeToSerialString(dtype),
-                                          "DT_FLOAT16,DT_BF16,DT_FLOAT"),
+                OP_LOGE(context, "input dtype only support fp16, fp32, bf16 currently, please check."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((typeSize <= 0),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "typeSize", std::to_string(typeSize),
-                                                      "The value of typesize must be greater than 0"),
+    OP_CHECK_IF((typeSize <= 0), OP_LOGE(context, "typeSize is invalid %d, please check.", typeSize),
                 return ge::GRAPH_FAILED);
 
     // How to check split dim is -1.
@@ -284,27 +413,67 @@ static ge::graphStatus CheckInputParams(gert::TilingContext* context)
 
 static ge::graphStatus TilingPrepare4GeGluV2(gert::TilingParseContext* context)
 {
+    OP_LOGD(context, "TilingPrepare4GeGluV2 enter.");
+
     auto compileInfo = context->GetCompiledInfo<GeGluV2CompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    if (compileInfo == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object compileInfo is unavailable; check the operator registration "
+                               "and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object compileInfo is unavailable; check "
+                                                         "the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    if (platformInfo == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object platformInfo is unavailable; check the operator registration "
+                               "and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object platformInfo is unavailable; check "
+                                                         "the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_LOGD(context, "Tiling totalCoreNum: %d", compileInfo->totalCoreNum);
     if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2002) {
         compileInfo->totalCoreNum = compileInfo->totalCoreNum + ascendcPlatform.GetCoreNumVector();
     }
+    OP_LOGD(context, "Tiling totalCoreNum: %d", compileInfo->totalCoreNum);
 
-    OP_CHECK_IF((compileInfo->totalCoreNum <= 0), OP_LOGE(context, "TilingPrepare4GeGluV2 fail to get core num."),
-                return ge::GRAPH_FAILED);
+    if ((compileInfo->totalCoreNum <= 0)) {
+        const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "TilingPrepare4GeGluV2 fail to get core num.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "TilingPrepare4GeGluV2 fail to get core num."}));
+        return ge::GRAPH_FAILED;
+    };
 
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "TilingPrepare4GeGluV2 fail to get ub size."),
-                return ge::GRAPH_FAILED);
+    if ((compileInfo->ubSizePlatForm <= 0)) {
+        const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "TilingPrepare4GeGluV2 fail to get ub size.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "TilingPrepare4GeGluV2 fail to get ub size."}));
+        return ge::GRAPH_FAILED;
+    };
 
     compileInfo->isAscend310P = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2002;
     compileInfo->isRegbase = IsRegbaseSocVersion(context);
+    OP_LOGD(context, "TilingPrepare4GeGluV2 exit. coreNum: %d ubSize: %lu", compileInfo->totalCoreNum,
+            compileInfo->ubSizePlatForm);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -315,24 +484,44 @@ static size_t GetAttrSplitDim(const gert::TilingContext* context)
     size_t inputShapeSize = static_cast<int64_t>(inputShape.GetDimNum());
 
     auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    if (attrs == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(
+            msgOpName.c_str(), "%s",
+            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
+                                                         "operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     auto* attrDim = attrs->GetAttrPointer<int64_t>(ATTR_DIM_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrDim);
+    if (attrDim == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object attrDim is unavailable; check the operator registration and "
+                               "context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrDim is unavailable; check the "
+                                                         "operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     auto splitDim = static_cast<int64_t>(*attrDim);
     OP_LOGD(context, "splitDim is %ld, inputShapeSize is %zu", splitDim, inputShapeSize);
 
     size_t splitDimU = splitDim < 0 ? splitDim + inputShapeSize : splitDim;
 
     OP_CHECK_IF((splitDimU >= inputShapeSize),
-                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                    context->GetNodeName(), "splitDim,inputShapeSize",
-                    std::to_string(splitDimU) + "," + std::to_string(inputShapeSize),
-                    "The value of splitDim  must be in the range [-inputShapeSize, inputShapeSize]"),
+                OP_LOGE(context, "The value of attr [dim] must be in the range [-%zu, %zu], but got [%zu].",
+                        inputShapeSize, inputShapeSize, splitDimU),
                 return SPLIT_ERROR_STATUS);
 
     OP_CHECK_IF((inputShape.GetDim(splitDimU) % SPLIT_FACTOR != 0),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "input", Ops::Base::ToString(inputShape),
-                                                      "splitDim of input must be an even number"),
+                OP_LOGE(context, "The dim of: %zu can not be split with factor: %u on value %ld.", splitDimU,
+                        SPLIT_FACTOR, inputShape.GetDim(splitDimU)),
                 return SPLIT_ERROR_STATUS);
 
     return splitDimU;
@@ -341,20 +530,54 @@ static size_t GetAttrSplitDim(const gert::TilingContext* context)
 static ge::graphStatus GetTilingAttr(const gert::TilingContext* context, TilingParam& tilingParam)
 {
     auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    if (attrs == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(
+            msgOpName.c_str(), "%s",
+            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
+                                                         "operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
 
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ATTR_ACTIVATE_LEFT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrActivateLeft);
+    if (attrActivateLeft == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object attrActivateLeft is unavailable; check the operator "
+                               "registration and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrActivateLeft is unavailable; "
+                                                         "check the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     auto activateLeft = *attrActivateLeft;
     int64_t activateLeftInt = activateLeft ? 1 : 0;
     tilingParam.activateLeft = activateLeftInt;
 
     auto* attrApproximate = attrs->GetAttrPointer<int64_t>(ATTR_APPROXIMATE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrApproximate);
+    if (attrApproximate == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object attrApproximate is unavailable; check the operator "
+                               "registration and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrApproximate is unavailable; "
+                                                         "check the operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     auto approximate = static_cast<int64_t>(*attrApproximate);
-    OP_CHECK_IF((approximate != 0 && approximate != 1),
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "approximate", std::to_string(approximate), "0,1"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (approximate != 0 && approximate != 1),
+        OP_LOGE(context, "The value of attr [approximate] must be in the enum [0, 1], but got [%ld].", approximate),
+        return ge::GRAPH_FAILED);
     tilingParam.approximate = approximate;
 
     return ge::GRAPH_SUCCESS;
@@ -364,7 +587,8 @@ static ge::graphStatus GetTillingParam(const gert::TilingContext* context, Tilin
 {
     // get attrs of dim and activateLeft
     size_t splitDim = GetAttrSplitDim(context);
-    OP_CHECK_IF((splitDim == SPLIT_ERROR_STATUS), OP_LOGE(context, "Get Split Dim Failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((splitDim == SPLIT_ERROR_STATUS), OP_LOGE_WITHOUT_REPORT(context, "Get Split Dim Failed."),
+                return ge::GRAPH_FAILED);
 
     auto inputShape = context->GetInputTensor(INPUT_IDX)->GetStorageShape();
     // fuse dims
@@ -379,11 +603,7 @@ static ge::graphStatus GetTillingParam(const gert::TilingContext* context, Tilin
         }
     }
     int64_t ny = n * y;
-    OP_CHECK_IF(
-        (x == 0 || ny == 0),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "inputShape", Ops::Base::ToString(inputShape),
-                                              "inputShape cannot be an empty tensor"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((x == 0 || ny == 0), OP_LOGE(context, "Get input tensor is empty."), return ge::GRAPH_FAILED);
 
     auto compileInfo = context->GetCompileInfo<GeGluV2CompileInfo>();
     tilingParam.x = x;
@@ -394,7 +614,7 @@ static ge::graphStatus GetTillingParam(const gert::TilingContext* context, Tilin
     tilingParam.isRegbase = compileInfo->isRegbase;
 
     OP_CHECK_IF(GetTilingAttr(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GeGluV2SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GeGluV2SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
 
     OP_LOGI(context,
             "tilingParm is x:%ld, coreNum: %ld, ubSize: %lu splitDim: %zu, activate_left: %ld, approximate: %ld, \
@@ -426,13 +646,14 @@ static void GetTillingData(ge::DataType dtype, TilingParam& tilingParam, GeGluV2
 
 static ge::graphStatus Tiling4GeGluV2(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Tiling4GeGluV2 enter.");
     context->SetScheduleMode(BATCH_MODE);
-    OP_CHECK_IF(CheckInputParams(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "InputParams not valid."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckInputParams(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "InputParams not valid."), return ge::GRAPH_FAILED);
 
     TilingParam tilingParam;
     OP_CHECK_IF(GetTillingParam(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Get Tiling Param Failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "Get Tiling Param Failed."), return ge::GRAPH_FAILED);
 
     auto dtype = context->GetInputDesc(INPUT_IDX)->GetDataType();
     GeGluV2TilingData tilingData;
@@ -444,12 +665,23 @@ static ge::graphStatus Tiling4GeGluV2(gert::TilingContext* context)
     tilingData.set_approximate(tilingParam.approximate);
 
     OP_CHECK_IF(SetTilingDataForGeGluV2(context, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GeGluV2SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GeGluV2SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(tilingData.get_realCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    if (workspaces == nullptr) {
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object workspaces is unavailable; check the operator registration and "
+                               "context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object workspaces is unavailable; check the "
+                                                         "operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     workspaces[0] = WORK_SPACE_SIZE + tilingParam.coreNum * BYTES_ONE_BLOCK * FP32_DTYPE_BYTES;
 
     OP_LOGD(context, "tilingData is splitSize:%ld, group:%ld, realCoreNum:%ld, numPerCore:%ld, loopNum:%ld, \
@@ -461,6 +693,7 @@ static ge::graphStatus Tiling4GeGluV2(gert::TilingContext* context)
             tilingData.get_blockSize(), tilingData.get_activateLeft(), tilingData.get_ny(),
             tilingData.get_approximate());
 
+    OP_LOGD(context, "Tiling4GeGluV2 exit.");
     return ge::GRAPH_SUCCESS;
 }
 

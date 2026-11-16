@@ -124,12 +124,19 @@ static bool CheckShape(const aclTensor* self, const aclTensor* target, int64_t r
     // tensor维度不超过8维
     OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(target, MAX_SUPPORT_DIMS_NUMS, return false);
+    OP_CHECK_MAX_DIM(result, MAX_SUPPORT_DIMS_NUMS, return false);
 
     op::Shape BroadcastShape;
     OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, target, BroadcastShape, return false);
     if (reduction == 0 && BroadcastShape != result->GetViewShape()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of result should be %s, but current is %s.",
                 op::ToString(BroadcastShape).GetString(), op::ToString(result->GetViewShape()).GetString());
+        return false;
+    }
+    if (reduction != 0 && result->GetViewShape().GetShapeSize() != 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Shape of result should be [1] when reduction is mean or sum, but current is %s.",
+                op::ToString(result->GetViewShape()).GetString());
         return false;
     }
     return true;

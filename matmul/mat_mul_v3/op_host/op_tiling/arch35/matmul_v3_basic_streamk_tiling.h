@@ -43,23 +43,23 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
-private:
-    bool CheckStreamKSKTiling() const;
+    bool isSplitK_{false};
+    bool basicApi_{false};
 
-    bool CheckStreamKDPSKTiling() const;
+private:
+    bool CheckStreamKSKTiling();
+
+    bool CheckStreamKDPSKTiling();
 
     MatMulV3L0C2Out GetL0C2OutFlag() const;
 
-    bool IsHalveBaseProfitable(bool halveN) const;
-
-    uint64_t GetPaddedFixWidth(uint64_t nValue, uint64_t nCnt) const;
+    void DoSkOpTiling();
 
     uint64_t mCnt_{1};
     uint64_t nCnt_{1};
     uint64_t totalMNCnt_{1};
     MatMulV3L0C2Out l0C2Out_{MatMulV3L0C2Out::ON_THE_FLY};
     MatMulV3Model model_{MatMulV3Model::STREAM_K};
-    bool isSplitK_{false};
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling

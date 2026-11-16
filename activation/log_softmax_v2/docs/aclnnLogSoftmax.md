@@ -1,7 +1,5 @@
 # aclnnLogSoftmax
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/log_softmax_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -164,8 +162,8 @@ aclnnStatus aclnnLogSoftmax(
       <td>传入的self、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
     </tr>
     <tr>
       <td>dim值不在self维度范围内。</td>

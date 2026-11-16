@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -279,7 +279,8 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
                           int64_t dataDimSize, const std::string& reduction)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0) {
             return false;
         }
@@ -324,7 +325,7 @@ bool UseScatterElements(const aclTensor* data, const aclTensor* indices, const a
     // Ascend310P无二进制，统一走acipu, ScatterElements目前仅在910A上使用
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     OP_CHECK(socVersion == SocVersion::ASCEND910 || Ops::NN::AclnnUtil::IsRegbase(),
-             OP_LOGD("ScatterElements only support Aicore for ASCEND910 and arch3510"), return false);
+             OP_LOGD("ScatterElements only support Aicore for ASCEND910 and RegBase architectures"), return false);
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0 ||
@@ -727,6 +728,7 @@ const aclTensor* ScatterElements(const aclTensor* data, const aclTensor* indices
     if (dataDimSize > AXIS_LIMIT) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor data dimension size must be in range [0, 8]. Current size is %ld.",
                 dataDimSize);
+        return nullptr;
     }
     if (!isBaseReduction && !isExtendedV2Reduction) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "reduction must be one of [none, add, mul, min, max, mean].");
@@ -740,16 +742,14 @@ const aclTensor* ScatterElements(const aclTensor* data, const aclTensor* indices
         auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut),
                                                OP_ATTR(axis, reduction, includeSelf));
         OP_CHECK(ret == ACLNN_SUCCESS,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-                 return nullptr);
+                 OP_LOGE_WITHOUT_REPORT(ret, "ScatterElementsV2AiCore launcher failed, ret=%d.", ret), return nullptr);
         return selfOut;
     } else if (includeSelf && isBaseReduction && UseScatterElements(data, indices, updates, axis, reduction)) {
         OP_LOGD("Use AICORE for ScatterElements.");
         auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ScatterElements, OP_INPUT(data, indices, updates), OP_OUTPUT(out),
                                                OP_ATTR(axis, reduction));
         OP_CHECK(ret == ACLNN_SUCCESS,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-                 return nullptr);
+                 OP_LOGE_WITHOUT_REPORT(ret, "ScatterElementsAiCore launcher failed, ret=%d.", ret), return nullptr);
     } else {
         OP_LOGD("Use AICPU for ScatterElements.");
         static internal::AicpuTaskSpace space("ScatterElements");
@@ -771,8 +771,7 @@ const aclTensor* ScatterElementsNoTranspose(const aclTensor* data, const aclTens
     auto selfOut = const_cast<aclTensor*>(data);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut),
                                            OP_ATTR(axis, reduction, includeSelf));
-    OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE_WITHOUT_REPORT(ret, "ScatterElementsV2AiCore launcher failed, ret=%d.", ret),
              return nullptr);
     return selfOut;
 }

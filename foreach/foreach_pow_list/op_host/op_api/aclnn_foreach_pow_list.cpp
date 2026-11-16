@@ -41,10 +41,9 @@ static inline bool CheckNotNull(const aclTensorList* x1, const aclTensorList* x2
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    switch (GetCurrentPlatformInfo().GetSocVersion()) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND950:
+    switch (GetCurrentPlatformInfo().GetCurNpuArch()) {
+        case NpuArch::DAV_2201:
+        case NpuArch::DAV_3510:
             return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
         default:
             return EMPTY_LIST;
@@ -99,8 +98,9 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
 {
     // tensorlist size检查
     if (x1->Size() != x2->Size() || x1->Size() != out->Size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor lists must have the same number of tensors, got %lu and %lu",
-                x1->Size(), x2->Size());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Tensor lists must have the same number of tensors, got x1=%lu, x2=%lu and out=%lu", x1->Size(),
+                x2->Size(), out->Size());
         return false;
     }
 
