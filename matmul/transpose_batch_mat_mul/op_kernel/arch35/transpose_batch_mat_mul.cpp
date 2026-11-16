@@ -36,7 +36,7 @@ constexpr bool X2_IS_FRACTAL_NZ = false;
 #endif
 
 template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t API_LEVEL, int8_t TBMODEL, int8_t PERM_Y,
-          int8_t NON_CONTIGUOUS_TYPE>
+          int8_t NON_CONTIGUOUS_TYPE, int8_t L0C2OUT_MODEL>
 __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM,
                                                    GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
@@ -65,7 +65,8 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
                   BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                   PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2 && !IS_INT_8_OUTPUT) {
         TransposeBatchMatMulAdvanced::TBMMIterBatchTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
-                                                                layoutB, layoutC, PERM_X1, NON_CONTIGUOUS_TYPE>(
+                                                                layoutB, layoutC, PERM_X1, NON_CONTIGUOUS_TYPE,
+                                                                static_cast<Blaze::Gemm::MatMulL0C2Out>(L0C2OUT_MODEL)>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
                          TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC) {
