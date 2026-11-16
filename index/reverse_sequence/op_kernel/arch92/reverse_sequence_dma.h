@@ -103,7 +103,7 @@ __simd_vf__ inline void GenBsaReverseOffsetImpl(__ubuf__ int64_t* offsetAddr, in
         uint32_t dataLen = static_cast<uint32_t>(revRows) - base;
         dataLen = dataLen < vfLen ? dataLen : vfLen;
         preg = Reg::UpdateMask<int64_t, Reg::RegTraitNumTwo>(dataLen);
-        Reg::Arange(idxReg, sStart + base);
+        Reg::Arange(idxReg, static_cast<int64_t>(sStart + base));
         Reg::Duplicate(lenReg, seqLen - 1, preg);
         Reg::Sub(outReg, lenReg, idxReg, preg);
         Reg::Muls(outReg, outReg, aLenBytes, preg);
@@ -121,7 +121,7 @@ __simd_vf__ inline void GenBsaPassOffsetImpl(__ubuf__ int64_t* offsetAddr, int64
         uint32_t dataLen = static_cast<uint32_t>(passRows) - base;
         dataLen = dataLen < vfLen ? dataLen : vfLen;
         preg = Reg::UpdateMask<int64_t, Reg::RegTraitNumTwo>(dataLen);
-        Reg::Arange(idxReg, passStart + base);
+        Reg::Arange(idxReg, static_cast<int64_t>(passStart + base));
         Reg::Muls(outReg, idxReg, aLenBytes, preg);
         Reg::StoreAlign(offsetAddr + base, outReg, preg);
     }
@@ -311,7 +311,7 @@ __simd_vf__ inline void GenSbaOffsetImpl(__ubuf__ int64_t* offsetAddr, __ubuf__ 
         dataLen = dataLen < vfLen ? dataLen : vfLen;
         preg = Reg::UpdateMask<int64_t, Reg::RegTraitNumTwo>(dataLen);
         Reg::Arange(kReg, static_cast<int32_t>(base));
-        Reg::Duplicate(bDupReg, static_cast<int32_t>(bDim));
+        Reg::Duplicate(bDupReg, static_cast<int32_t>(bDim), preg);
         Reg::Div(iReg, kReg, bDupReg, preg);
         Reg::Muls(tReg, iReg, static_cast<int32_t>(bDim), preg);
         Reg::Sub(bReg, kReg, tReg, preg);
