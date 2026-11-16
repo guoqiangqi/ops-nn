@@ -86,7 +86,10 @@
 
 ## 约束说明
 
-无
+- embedding_dims、bucket_sizes 各元素值必须大于 0，非法表跳过导入。
+- keys/counters/filter_flags/values 四列表实例数相等且等于表数。
+- counters、filter_flags 元素数不小于对应 keys。
+- values 元素数等于 keys 元素数 × 对应 embedding_dim。
 
 ## 调用说明
 
