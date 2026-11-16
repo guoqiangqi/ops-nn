@@ -23,6 +23,7 @@
 #include "common/inc/op_host/op_const_def_nn.h"
 
 namespace optiling {
+using AscendC::BLOCK_CUBE;
 using namespace platform_ascendc;
 using Ops::NN::FormatString;
 
