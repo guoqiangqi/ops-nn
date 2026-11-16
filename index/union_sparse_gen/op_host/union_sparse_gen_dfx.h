@@ -7,28 +7,25 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#ifndef UNION_SPARSE_GEN_DFX_H
+#define UNION_SPARSE_GEN_DFX_H
 
-/*!
- * \file quant_batch_matmul_v4_constant.h
- * \brief
- */
-#pragma once
+#include <cstddef>
+#include <string>
 
-namespace QuantBatchMatmulV4 {
-enum class QuantType : uint32_t {
-    NONE = 0,
-    PER_TENSOR = 1,
-    PER_CHANNEL = 2,
-    PER_GROUP = 3,
-    MX = 4,
-};
+namespace UnionSparseGenDfx {
+constexpr const char* kInputNames[] = {"sparseBlockIdx", "sparseBlockCount", "cuSqlenQ",
+                                       "cuSqlenKv",      "seqUsedQ",         "seqUsedKv"};
 
-constexpr int32_t IDX_0 = 0;
-constexpr int32_t OFFSET_FOR_4BITS = 128;
-constexpr int32_t GROUP_SIZE_32 = 32;
-constexpr int32_t GROUP_SIZE_HIF4 = 64;
-constexpr int32_t SCALE_COPY_GROUP_SIZE = 2;
-constexpr int32_t SCALE_COPY_DEFAULT_STRIDE = 0;
-constexpr int32_t SCALE_COPY_DEFAULT_NS_STRIDE = 1;
-constexpr int64_t ONE_BLK_ELEM_B4 = 64;
-} // namespace QuantBatchMatmulV4
+template <typename Shape>
+inline std::string ShapeText(const Shape& shape)
+{
+    std::string text = "[";
+    for (std::size_t i = 0; i < shape.GetDimNum(); ++i) {
+        text += (i == 0 ? "" : ",") + std::to_string(shape.GetDim(i));
+    }
+    return text + "]";
+}
+
+} // namespace UnionSparseGenDfx
+#endif
