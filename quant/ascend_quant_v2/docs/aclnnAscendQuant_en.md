@@ -236,7 +236,7 @@ aclnnStatus aclnnAscendQuant(
       <td>dstType is not in the range of valid values.</td>
     </tr>
     <tr>
-      <td>When the data type of y is INT4, the size of the last dimension of the shape of x is not an even number.</td>
+      <td>When y has data type INT4, the last dimension of x is not even, or y is non-contiguous.</td>
     </tr>
     <tr>
       <td>When the data type of y is INT32, the last dimension of the shape of y is not 1/8 of the size of the last dimension of the shape of x, or the sizes of the non-last dimensions of the shapes of x and y are inconsistent.</td>

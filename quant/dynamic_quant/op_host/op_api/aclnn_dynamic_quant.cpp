@@ -278,6 +278,10 @@ static aclnnStatus CheckShape(const DynamicQuantParams& dynamicQuantParams)
 
     // check y dtype int4
     if (yDtype == op::DataType::DT_INT4) {
+        // ViewCopy cannot scatter packed INT4 elements into a non-contiguous output.
+        // Reject the unsupported layout before it becomes an internal null-pointer error.
+        CHECK_COND(IsContiguous(dynamicQuantParams.y), ACLNN_ERR_PARAM_INVALID,
+                   "y must be contiguous when its dtype is int4.");
         if (xLastDimInput % INT4_NUMS_IN_INT8_SPACE) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "If y dtype is int4, the last dim of x must be divisible by 2, but the last dim is (%ld).",

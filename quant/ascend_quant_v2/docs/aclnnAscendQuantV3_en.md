@@ -265,7 +265,7 @@ aclnnStatus aclnnAscendQuantV3(
       <td>axis is not in the valid value range.</td>
     </tr>
     <tr>
-      <td>If the data type of y is INT4, the tail axis size of the shape of x is not even.</td>
+      <td>When y has data type INT4, the last dimension of x is not even, or y is non-contiguous.</td>
     </tr>
     <tr>
       <td>If the data type of y is INT32, the tail axis size of the shape of y is not 1/8 of that of the shape of x, or the sizes of the non-tail axes of the shapes of x and y are inconsistent.</td>

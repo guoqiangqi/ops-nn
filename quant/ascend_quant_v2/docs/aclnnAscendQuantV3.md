@@ -263,7 +263,7 @@ aclnnStatus aclnnAscendQuantV3(
       <td>axis不在有效取值范围。</td>
     </tr>
     <tr>
-      <td>y的数据类型为INT4时，x的shape尾轴大小不是偶数。</td>
+      <td>y的数据类型为INT4时，x的shape尾轴大小不是偶数，或y为非连续Tensor。</td>
     </tr>
     <tr>
       <td>y的数据类型为INT32时，y的shape尾轴不是x的shape尾轴大小的1/8，或者x与y的shape的非尾轴的大小不一致。</td>

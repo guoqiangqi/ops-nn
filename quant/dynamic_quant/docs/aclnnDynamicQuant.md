@@ -203,7 +203,7 @@ aclnnStatus aclnnDynamicQuant(
       <td>参数的数据类型、数据格式、维度等不在支持范围内。</td>
     </tr>
     <tr>
-      <td>yOut的数据类型为INT4时，x或yOut的最后一维不是偶数。</td>
+      <td>yOut的数据类型为INT4时，x或yOut的最后一维不是偶数，或yOut为非连续Tensor。</td>
     </tr>
     <tr>
       <td>yOut的数据类型为INT32时，x的最后一维不能被8整除。</td>
