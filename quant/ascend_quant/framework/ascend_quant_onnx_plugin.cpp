@@ -63,9 +63,8 @@ static Status ParseParamsAscendQuant(const ge::Operator& op_src, ge::Operator& o
                         }
                     } else if (attr_name == "round_mode" && attr.value("type", 0) == ONNX_ATTR_TYPE_STRING) {
                         // 属性在但 "s" 键缺省（proto3 省略空串）时写出 ""，覆盖默认值 "Round"；
-                        // 框架给出的 "s" 是 protobuf CEscape 转义文本，须还原成原始字节
-                        round_mode = attr.contains("s") ? UnescapeOnnxString(attr["s"].get<std::string>()) :
-                                                          std::string();
+                        // 取值域是 ASCII 标识符，CEscape 对其不产生转义，按原样取用
+                        round_mode = attr.contains("s") ? attr["s"].get<std::string>() : std::string();
                     } else if (attr_name == "sqrt_mode" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
                         // 不做 type 校验，属性名命中且 i != 0 即置 true，且从不复位
                         sqrtmode = true;
