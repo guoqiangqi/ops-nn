@@ -823,8 +823,18 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                 indicesTopkOut = indicesCast;
             } else {
                 auto fused = l0op::SortWithIndex(valuesTopkOut, indicesCast, -1, largest, true, uniqueExecutor.get());
-                valuesTopkOut = std::get<0>(fused);
-                indicesTopkOut = std::get<1>(fused);
+                if (std::get<0>(fused) != nullptr && std::get<1>(fused) != nullptr) {
+                    valuesTopkOut = std::get<0>(fused);
+                    indicesTopkOut = std::get<1>(fused);
+                } else {
+                    // 独立升级时 SortWithIndex 可能不可用，回退到原来的排序和索引重排。
+                    OP_LOGD("SortWithIndex unavailable, fallback to Sort and GatherElementsV2.");
+                    auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
+                    valuesTopkOut = std::get<0>(sortOut);
+                    aclTensor* indicesSort = std::get<1>(sortOut);
+                    CHECK_RET(valuesTopkOut != nullptr && indicesSort != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                    indicesTopkOut = l0op::GatherElementsV2(indicesCast, indicesSort, lastDim, uniqueExecutor.get());
+                }
             }
             topkOut = std::tie(valuesTopkOut, indicesTopkOut);
         } else {
@@ -881,8 +891,19 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                 } else {
                     auto fused = l0op::SortWithIndex(valuesTopkOut, indicesCast, -1, largest, true,
                                                      uniqueExecutor.get());
-                    valuesTopkOut = std::get<0>(fused);
-                    indicesTopkOut = std::get<1>(fused);
+                    if (std::get<0>(fused) != nullptr && std::get<1>(fused) != nullptr) {
+                        valuesTopkOut = std::get<0>(fused);
+                        indicesTopkOut = std::get<1>(fused);
+                    } else {
+                        // 独立升级时 SortWithIndex 可能不可用，回退到原来的排序和索引重排。
+                        OP_LOGD("SortWithIndex unavailable, fallback to Sort and GatherElementsV2.");
+                        auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
+                        valuesTopkOut = std::get<0>(sortOut);
+                        aclTensor* indicesSort = std::get<1>(sortOut);
+                        CHECK_RET(valuesTopkOut != nullptr && indicesSort != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                        indicesTopkOut = l0op::GatherElementsV2(indicesCast, indicesSort, positiveDim,
+                                                                uniqueExecutor.get());
+                    }
                 }
                 topkOut = std::tie(valuesTopkOut, indicesTopkOut);
             } else {
