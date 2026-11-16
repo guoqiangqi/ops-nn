@@ -364,6 +364,17 @@ constexpr size_t FMM_MM_DIM = 2;      // self 的二维矩阵形态维度数
 constexpr size_t FMM_BMM_DIM = 3;     // batch1/batch2 的三维批次矩阵维度数
 constexpr size_t FMM_BMM_COL_IDX = 2; // 三维(B,M,K)/(B,K,N)/(B,M,N) 的第三维索引
 
+// fmm 路由的矩阵输入布局白名单: 连续 或 标准末两维转置(IsTransposeLastTwoDims)。
+// ExecBaddbmmFmmOp 的 ContiguousAndCast 仅对这两类布局零拷贝(直通/swap view);
+// 其余非连续形态(非连续+转置/[2,0,1]permute/slice/batch维非连续等)会触发 l0op::Contiguous
+// 全量 materialization 拷贝(batch1/batch2 各一份计入 workspace)。而拼接老路径 ExecBmmOpV2
+// 经 CheckNonContiguousTranspose 让 bmmv3 kernel 非连续模板按 viewStrides 直读(零拷贝)。
+// 非连续场景路由 fmm 反而多 2 份矩阵拷贝(实测 100MB -> 1700MB), 必须回退老路径。
+static bool IsFmmMatLayoutSupport(const aclTensor* tensor)
+{
+    return op::IsContiguous(tensor) || Ops::NN::IsTransposeLastTwoDims(tensor);
+}
+
 // 一级门禁: fmm BMM+add 的可覆盖子集
 static bool CheckFmmBaddbmmSupport(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
                                    const aclTensor* out, const aclScalar* alpha, const aclScalar* beta,
@@ -425,6 +436,11 @@ static bool CheckFmmBaddbmmSupport(const aclTensor* self, const aclTensor* batch
     if (batch1->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
         batch2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
         self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        return false;
+    }
+    // 非连续布局门禁: 仅放行连续/标准转置(fmm链零拷贝), 其余非连续形态回退拼接路径(bmmv3非连续直读零拷贝),
+    // 避免ContiguousAndCast全量拷贝导致workspace反噬(非连续+转置实测100MB->1700MB)
+    if (!IsFmmMatLayoutSupport(batch1) || !IsFmmMatLayoutSupport(batch2)) {
         return false;
     }
     // K>0 (对齐 addmm 侧求稳决策)
@@ -505,6 +521,11 @@ static bool CheckScaleAddSupport(const aclTensor* self, const aclTensor* batch1,
     }
     // scale_add 不支持转置
     if (Ops::NN::IsTransposeLastTwoDims(batch1) || Ops::NN::IsTransposeLastTwoDims(batch2)) {
+        return false;
+    }
+    // 非连续布局门禁: 转置已被上一条拦截, 此处再排除其余非连续形态(slice/[2,0,1]permute等),
+    // 避免ExecBaddbmmScaleAddOp的ContiguousAndCast全量拷贝导致workspace反噬(同一级门禁理由)
+    if (!op::IsContiguous(batch1) || !op::IsContiguous(batch2)) {
         return false;
     }
     // k>0

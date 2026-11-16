@@ -1127,6 +1127,94 @@ TEST_F(l2_baddbmm_test, dav3510_test_bmm_transpose_add2)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
+// ================================================================================================
+// fix_noalign_gate 回归: 非连续+转置输入不得路由 fmm
+// fmm 门禁(CheckFmmBaddbmmSupport/CheckScaleAddSupport)此前缺失输入布局校验, 非连续+转置
+// (非 IsTransposeLastTwoDims 标准转置)输入路由 fmm 后, ContiguousAndCast 触发 l0op::Contiguous
+// 全量 materialization 拷贝, 实测内存 ~100MB -> ~1700MB。修复后此类输入回退拼接路径
+// (ExecBmmOpV2 经 bmmv3 非连续模板按 viewStrides 直读, 零拷贝)。
+// 构造: batch2 strides {8,32,1} => 存储排布[k,b,n], 视图[b,k,n], 即 permute(1,0,2) 转置。
+// ================================================================================================
+TEST_F(l2_baddbmm_test, dav3510_fmm_gate_fallback_noncontiguous_permute_batch2)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto self = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 32, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    // [k,b,n]存储 -> [b,k,n]视图: 非连续+转置, 修复前漏进 fmm 触发全量拷贝
+    auto batch2 = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {8, 32, 1}, 0, {32, 4, 8}).ValueRange(0, 2);
+    auto out = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 同上场景, batch1 侧非连续+转置: [k,b,m]存储 -> [b,m,k]视图 (strides {32,1,128}, permute(2,0,1))
+TEST_F(l2_baddbmm_test, dav3510_fmm_gate_fallback_noncontiguous_permute_batch1)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto self = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    // [k,b,m]存储 -> [b,m,k]视图: 非连续+转置, 修复前漏进 fmm 触发全量拷贝
+    auto batch1 = TensorDesc({4, 32, 32}, ACL_FLOAT16, ACL_FORMAT_ND, {32, 1, 128}, 0, {32, 4, 32}).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// scale_add 二级门禁同场景回归: alpha/beta 非1缩放 + 非连续输入不得路由 fmm scale_add
+TEST_F(l2_baddbmm_test, dav3510_scale_add_gate_fallback_noncontiguous_permute)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto self = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 32, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    // [k,b,n]存储 -> [b,k,n]视图: 非连续(非标准转置), 修复前漏进 scale_add 触发全量拷贝
+    auto batch2 = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {8, 32, 1}, 0, {32, 4, 8}).ValueRange(0, 2);
+    auto out = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(3.0f);
+    auto alpha = ScalarDesc(2.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 正向用例: 标准末两维转置(strides {256,1,32}, 即[b,n,k]存储->[b,k,n]视图)属于 fmm 白名单布局,
+// ContiguousAndCast 零拷贝 swap view, 应继续路由 fmm 单 kernel 融合
+TEST_F(l2_baddbmm_test, dav3510_fmm_standard_transpose_batch2)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto self = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 32, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    // [b,n,k]存储 -> [b,k,n]视图: 标准末两维转置, fmm 链零拷贝, 保持路由
+    auto batch2 = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {256, 1, 32}, 0, {4, 8, 32}).ValueRange(0, 2);
+    auto out = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
 TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_use_hf32)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);

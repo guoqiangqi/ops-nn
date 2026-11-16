@@ -790,6 +790,17 @@ constexpr int64_t FMM_INNER_PRECISE_HIGH_PRECISION = 0;
 constexpr size_t FMM_MM_DIM = 2; // mat1/mat2/self 的二维矩阵维度数
 constexpr int64_t FMM_INNER_PRECISE_HIGH_PERFORMANCE = 1;
 
+// fmm 路由的矩阵输入布局白名单: 连续 或 标准末两维转置(IsTransposeLastTwoDims)。
+// AddmmFmmGraph 的 ContiguousAndCast 仅对这两类布局零拷贝(直通/swap view);
+// 其余非连续形态(slice+转置/permute等)会触发 l0op::Contiguous 全量 materialization 拷贝
+// (mat1/mat2 各一份计入 workspace)。而默认拼接路径 MatmulCommonProcess 有 IsSliceNonContiguous
+// 非连续直读支持。非连续场景路由 fmm 反而多矩阵拷贝导致 workspace 反噬, 必须回退默认路径
+// (同 baddbmm 侧 fix_noalign_gate 修复, 实测非连续+转置 100MB -> 1700MB)。
+static bool IsFmmMatLayoutSupport(const aclTensor* tensor)
+{
+    return op::IsContiguous(tensor) || IsTransposeLastTwoDims(tensor);
+}
+
 static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
                                const aclTensor* out, const aclScalar* alpha, const aclScalar* beta, int8_t cubeMathType)
 {
@@ -835,6 +846,11 @@ static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, con
     // storage format 必须 ND（非 ND 视图回退原通路）
     if (mat1->GetStorageFormat() != op::Format::FORMAT_ND || mat2->GetStorageFormat() != op::Format::FORMAT_ND ||
         self->GetStorageFormat() != op::Format::FORMAT_ND) {
+        return false;
+    }
+    // 非连续布局门禁: 仅放行连续/标准转置(fmm链零拷贝), 其余非连续形态回退默认路径
+    // (mm侧IsSliceNonContiguous非连续直读零拷贝), 避免ContiguousAndCast全量拷贝导致workspace反噬
+    if (!IsFmmMatLayoutSupport(mat1) || !IsFmmMatLayoutSupport(mat2)) {
         return false;
     }
     return true;
