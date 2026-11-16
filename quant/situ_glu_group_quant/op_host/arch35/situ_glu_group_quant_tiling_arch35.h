@@ -101,6 +101,7 @@ private:
     int64_t fullRowsMode_ = 0;    // 1 = optional group_index absent -> all rows valid
     int64_t hasWeight_ = 0;       // 1 = optional weight input instantiated
     int64_t scaleColNum_ = 0;     // e8m0 scales per row (even aligned)
+    int64_t rowsPerBatch_ = 1;    // K-row batching (perf dim; 1 = legacy per-row cycle)
     int64_t blockDim_ = 1;        // min(coreNum, totalRows)
 
     gert::TilingContext* context_ = nullptr;

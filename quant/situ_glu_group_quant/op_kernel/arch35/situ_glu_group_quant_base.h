@@ -141,6 +141,7 @@ public:
         chunk_ = tiling_->chunkElements;
         groupCount_ = epr_ / QUANT_BLOCK;
         scaleColNum_ = tiling_->scaleColNum;
+        rowsPerBatch_ = tiling_->rowsPerBatch > 0 ? tiling_->rowsPerBatch : 1;
 
         xGm_.SetGlobalBuffer((__gm__ T*)x);
         // Optional inputs follow the swiglu_mx_quant group_index caliber:
@@ -156,13 +157,17 @@ public:
         yGm_.SetGlobalBuffer((__gm__ uint8_t*)y);
         scaleGm_.SetGlobalBuffer((__gm__ uint8_t*)y_scale);
 
+        // K-row batching: every batched buffer scales by rowsPerBatch_ (K=1
+        // degenerates to the exact legacy per-row sizes). The gateup buffer is
+        // deinterleaved layout [first halves K*chunk | second halves K*chunk].
+        const int64_t K = rowsPerBatch_;
         const int64_t scaleBufBytes = CeilAlignI(groupCount_, grouped_situ::VF_LEN_16) * sizeof(uint16_t);
-        pipe->InitBuffer(gateupQueue_, 2, chunk_ * sizeof(T) * 2);
-        pipe->InitBuffer(yQueue_, 2, chunk_ * sizeof(uint8_t));
-        pipe->InitBuffer(mxScaleQueue_, 2, CeilAlignI(scaleColNum_, grouped_situ::VF_LEN_16) * sizeof(uint8_t));
-        pipe->InitBuffer(actBuf_, chunk_ * sizeof(T));
-        pipe->InitBuffer(maxExpBuf_, scaleBufBytes);
-        pipe->InitBuffer(recipScaleBuf_, scaleBufBytes);
+        pipe->InitBuffer(gateupQueue_, 2, 2 * K * chunk_ * sizeof(T));
+        pipe->InitBuffer(yQueue_, 2, K * chunk_ * sizeof(uint8_t));
+        pipe->InitBuffer(mxScaleQueue_, 2, K * CeilAlignI(scaleColNum_, grouped_situ::VF_LEN_16) * sizeof(uint8_t));
+        pipe->InitBuffer(actBuf_, K * chunk_ * sizeof(T));
+        pipe->InitBuffer(maxExpBuf_, K * scaleBufBytes);
+        pipe->InitBuffer(recipScaleBuf_, K * scaleBufBytes);
 
         // Assert saturation once for the e4m3 SAT cast in the quant pass (clamp to
         // 448 on overflow), matching dynamic_mx_quant / swiglu_group_quant which
@@ -190,17 +195,31 @@ public:
         }
         const int64_t block = GetBlockIdx();
         const int64_t blockCount = GetBlockNum();
-        for (int64_t row = block; row < validRows; row += blockCount) {
+        // Blocked row partition: each core walks a contiguous row range in
+        // K-row batches (batch copies need GM-contiguous rows). K=1 keeps the
+        // legacy cycle (strided rows today == blocked ranges with K=1 after
+        // this change only in assignment, not in numerics: rows are
+        // independent).
+        const int64_t rowsPerCore = CeilDivI(validRows, blockCount);
+        const int64_t rowBegin = block * rowsPerCore;
+        if (rowBegin >= validRows) {
+            return;
+        }
+        const int64_t rowEnd = (rowBegin + rowsPerCore < validRows) ? rowBegin + rowsPerCore : validRows;
+        for (int64_t row = rowBegin; row < rowEnd; row += rowsPerBatch_) {
+            const int64_t kEff = (row + rowsPerBatch_ <= rowEnd) ? rowsPerBatch_ : (rowEnd - row);
             // per-token weight scalar: direct GM read per row (recipes-expert_tokens
             // GetValue caliber; onboard-verified). Applied between activation
-            // and quantization inside the activation VF (kHasWeight).
+            // and quantization inside the activation VF (kHasWeight). Batched
+            // K>1 only happens for !hasWeight instances (host-guaranteed K=1
+            // for weights), so the single scalar covers the whole batch.
             float wVal = 1.0f;
             if constexpr (hasWeight) {
                 wVal = weightRawPtr_[row];
             }
-            CopyIn(row);
-            Compute(row, wVal);
-            CopyOut(row);
+            CopyIn(row, kEff);
+            Compute(kEff, wVal);
+            CopyOut(row, kEff);
         }
     }
 
@@ -214,21 +233,38 @@ private:
         return validRows > totalRows ? totalRows : (validRows > 0 ? validRows : 0);
     }
 
-    __aicore__ inline void CopyIn(int64_t row)
+    __aicore__ inline void CopyIn(int64_t row, int64_t kEff)
     {
         LocalTensor<T> both = gateupQueue_.AllocTensor<T>();
         const int64_t inputRowOffset = row * epr_ * 2;
-        // whole-row single chunk (chunk_ == epr_); gate/up halves adjacent in GM
-        if ((2 * epr_ * static_cast<int64_t>(sizeof(T))) % 32 == 0) {
-            DataCopy(both, xGm_[inputRowOffset], epr_ * 2);
+        if (kEff == 1) {
+            // legacy whole-row single chunk (chunk_ == epr_); gate/up halves adjacent in GM
+            if ((2 * epr_ * static_cast<int64_t>(sizeof(T))) % 32 == 0) {
+                DataCopy(both, xGm_[inputRowOffset], epr_ * 2);
+            } else {
+                DataCopy(both, xGm_[inputRowOffset], epr_);
+                DataCopy(both[chunk_], xGm_[inputRowOffset + epr_], epr_);
+            }
         } else {
-            DataCopy(both, xGm_[inputRowOffset], epr_);
-            DataCopy(both[chunk_], xGm_[inputRowOffset + epr_], epr_);
+            // K-row deinterleaved copy: first halves then second halves packed
+            // contiguously (layout [first K*chunk | second K*chunk]); two strided
+            // descriptors total for the whole batch. EPR%32==0 + host K gate
+            // guarantee per-block 32B alignment (EPR >= 128, T = 2B).
+            LocalTensor<T> first = both;
+            LocalTensor<T> second = both[rowsPerBatch_ * chunk_];
+            DataCopyExtParams halfParams;
+            halfParams.blockCount = static_cast<uint32_t>(kEff);
+            halfParams.blockLen = static_cast<uint32_t>(epr_ * sizeof(T));
+            halfParams.srcStride = static_cast<uint32_t>(epr_ * sizeof(T)); // skip the other half
+            halfParams.dstStride = 0;
+            DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+            DataCopyPad(first, xGm_[inputRowOffset], halfParams, padParams);
+            DataCopyPad(second, xGm_[inputRowOffset + epr_], halfParams, padParams);
         }
         gateupQueue_.EnQue(both);
     }
 
-    __aicore__ inline void Compute(int64_t row, float wVal)
+    __aicore__ inline void Compute(int64_t kEff, float wVal)
     {
         LocalTensor<T> both = gateupQueue_.DeQue<T>();
         LocalTensor<uint8_t> y = yQueue_.AllocTensor<uint8_t>();
@@ -242,8 +278,22 @@ private:
         //   false -> gate = second half, up = first half (situ normal, default)
         // TPL dimension (swiglu activateDimLast caliber): compile-time selected.
         __ubuf__ T* base = (__ubuf__ T*)both.GetPhyAddr();
-        __ubuf__ T* gate = kActivateLeft ? base : base + chunk_;
-        __ubuf__ T* up = kActivateLeft ? base + chunk_ : base;
+        // Layout must match CopyIn: kEff==1 takes the legacy whole-row copy
+        // (gate/up halves adjacent in the first chunk); kEff>1 takes the
+        // deinterleaved batch layout [first K*chunk | second K*chunk]. For
+        // K==1 both coincide; for K>1 partial/single-row batches the two
+        // branches differ, hence the kEff switch here.
+        __ubuf__ T* gate = nullptr;
+        __ubuf__ T* up = nullptr;
+        if (kEff == 1) {
+            gate = kActivateLeft ? base : base + chunk_;
+            up = kActivateLeft ? base + chunk_ : base;
+        } else {
+            __ubuf__ T* first = base;
+            __ubuf__ T* second = base + rowsPerBatch_ * chunk_;
+            gate = kActivateLeft ? first : second;
+            up = kActivateLeft ? second : first;
+        }
         __ubuf__ T* actAddr = (__ubuf__ T*)act.GetPhyAddr();
         __ubuf__ uint16_t* maxExpAddr = (__ubuf__ uint16_t*)maxExp.GetPhyAddr();
         __ubuf__ uint16_t* recipAddr = (__ubuf__ uint16_t*)recip.GetPhyAddr();
@@ -251,7 +301,7 @@ private:
         __ubuf__ int8_t* yAddr = (__ubuf__ int8_t*)y.GetPhyAddr();
 
         // --- SiTU activation -> act (bf16/fp16), same round-to-input as situ ---
-        const uint32_t count = static_cast<uint32_t>(epr_);
+        const uint32_t count = static_cast<uint32_t>(kEff * epr_);
         const float neg2OverBeta = -2.0f / tiling_->beta;
         const float negBeta = -tiling_->beta;
         const float neg2OverLinearBeta = -2.0f / tiling_->linearBeta;
@@ -263,11 +313,15 @@ private:
                                                     negLinearBeta, tiling_->beta, tiling_->linearBeta, wVal);
 
         // --- MXFP8 e4m3 OCP quantization (asc_vf_call, ported from dynamic_mx_quant) ---
-        const uint16_t loopNum2VF = static_cast<uint16_t>(CeilDivI(groupCount_, grouped_situ::ELEMENT_AFTER_REDUCE));
-        const uint16_t loopNum1VF = static_cast<uint16_t>(CeilDivI(groupCount_, grouped_situ::VF_LEN_16));
+        // flat group arrays over the whole batch: K*gc contiguous groups, group
+        // boundaries never straddle rows (EPR%32==0), per-group 32-element semantics
+        // unchanged -> bit-identical quantization per element.
+        const int64_t groups = groupCount_ * kEff;
+        const uint16_t loopNum2VF = static_cast<uint16_t>(CeilDivI(groups, grouped_situ::ELEMENT_AFTER_REDUCE));
+        const uint16_t loopNum1VF = static_cast<uint16_t>(CeilDivI(groups, grouped_situ::VF_LEN_16));
         asc_vf_call<grouped_situ::ComputeMaxExpOcpVF<T>>(actAddr, maxExpAddr, loopNum2VF);
         asc_vf_call<grouped_situ::ComputeScaleOcpVF>(maxExpAddr, scaleAddr, recipAddr, loopNum1VF,
-                                                     static_cast<uint32_t>(groupCount_));
+                                                     static_cast<uint32_t>(groups));
         asc_vf_call<grouped_situ::ComputeDataVF<T, U>>(actAddr, recipAddr, yAddr, loopNum2VF);
 
         yQueue_.EnQue(y);
@@ -275,16 +329,18 @@ private:
         gateupQueue_.FreeTensor(both);
     }
 
-    __aicore__ inline void CopyOut(int64_t row)
+    __aicore__ inline void CopyOut(int64_t row, int64_t kEff)
     {
         LocalTensor<uint16_t> scale = mxScaleQueue_.DeQue<uint16_t>();
         LocalTensor<uint8_t> scaleU8 = scale.template ReinterpretCast<uint8_t>();
-        DataCopyExtParams scaleParams = {1U, static_cast<uint32_t>(scaleColNum_ * sizeof(uint8_t)), 0U, 0U, 0U};
+        // K consecutive rows' scales are contiguous in GM (host K gate:
+        // scaleColNum == groupCount, no per-row padding), one pad copy per batch.
+        DataCopyExtParams scaleParams = {1U, static_cast<uint32_t>(kEff * scaleColNum_ * sizeof(uint8_t)), 0U, 0U, 0U};
         DataCopyPad(scaleGm_[row * scaleColNum_], scaleU8, scaleParams);
         mxScaleQueue_.FreeTensor(scale);
 
         LocalTensor<uint8_t> y = yQueue_.DeQue<uint8_t>();
-        DataCopy(yGm_[row * epr_], y, epr_);
+        DataCopy(yGm_[row * epr_], y, kEff * epr_);
         yQueue_.FreeTensor(y);
     }
 
@@ -293,6 +349,7 @@ private:
     int64_t chunk_ = 0;
     int64_t groupCount_ = 0;
     int64_t scaleColNum_ = 0;
+    int64_t rowsPerBatch_ = 1;
     GlobalTensor<T> xGm_;
     GlobalTensor<int64_t> groupIndexGm_;
     __gm__ const float* weightRawPtr_ = nullptr;

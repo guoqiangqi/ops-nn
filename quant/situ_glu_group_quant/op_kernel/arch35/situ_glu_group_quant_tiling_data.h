@@ -32,6 +32,12 @@ struct SituGluGroupQuantTilingData {
     int32_t highPrecision; // [host-diag-only] recipes high_precision round-trip switch
     int32_t blockSize;     // [host-diag-only] group_size, fixed 32
     int64_t scaleColNum;   // e8m0 scales per row = ceil(EPR/32) rounded up to even
+    int64_t rowsPerBatch;  // K-row batching (perf dim, NOT a tiling-key dim): rows per
+                           // copy+VF batch in the kernel; 1 = legacy per-row cycle.
+                           // Host guarantees 1 for hasWeight (per-row wVal scalar in
+                           // the activation VF), for odd groupCount (scaleColNum !=
+                           // groupCount: per-row GM scale padding breaks flat batch
+                           // copies), and for EPR > K_BATCH_EPR_MAX.
     int64_t activateLeft;  // [host-diag-only] 1 = gate first half (recipes); 0 = gate second half (situ normal)
     int64_t hasWeight;     // [host-diag-only] 1 = optional weight input present (per-token fp32 scale)
     // [host-diag-only] fields: the kernel no longer reads them — presence /

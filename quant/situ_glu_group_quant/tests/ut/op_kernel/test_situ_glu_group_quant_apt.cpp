@@ -48,6 +48,7 @@ static void InitTilingData(SituGluGroupQuantTilingData* tilingData, int64_t tota
     tilingData->blockSize = 32;
     int64_t groupCount = (epr + 31) / 32;
     tilingData->scaleColNum = (groupCount + 1) / 2 * 2;
+    tilingData->rowsPerBatch = 1; // UT keeps the legacy per-row cycle (K=1)
 }
 
 // Test BF16 basic: 2 experts x 4 rows each = 8 valid rows, EPR=128

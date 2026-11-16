@@ -62,6 +62,12 @@ constexpr int64_t QUANT_BLOCK_SIZE = 32;
 // below it the store silently drops the sub-8B payload and y_scale stays
 // uninitialized (onboard-found at EPR=64, garbage identical on recipes).
 constexpr int64_t MIN_TILE_COLS = 128;
+// K-row batching (performance dimension, no tiling-key change): amortize the
+// per-row copy-descriptor / VF-call / queue-cycle fixed costs when EPR is
+// small. Gated to the region where the per-row path measurably under-performs
+// a 2-op chain (EPR <= 1024); larger EPR keeps the proven per-row pipeline.
+constexpr int64_t K_BATCH_EPR_MAX = 1024;
+constexpr int64_t K_BATCH_MAX = 8;
 // Per activation element (one gate/up column) UB budget, T is 2 bytes:
 //   gate+up in-queue (double buf): 2*2*2 = 8
 //   activation staging (bf16/fp16): 2
@@ -386,6 +392,22 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::CalculateTiling()
     int64_t groupCount = (epr_ + QUANT_BLOCK_SIZE - 1) / QUANT_BLOCK_SIZE;
     scaleColNum_ = (groupCount + 1) / 2 * 2;
 
+    // K-row batching budget: UB cost per batched row ~= DB2 x (gate+up in 2*EPR*T
+    // + y EPR bytes + scale aligned gc x 2) + act TBuf EPR*T + maxExp/recip gc*2*2.
+    // hasWeight keeps K=1 (activation VF takes one per-row wVal scalar); odd
+    // groupCount keeps K=1 (per-row GM scale padding breaks flat batch copies).
+    rowsPerBatch_ = 1;
+    if (!hasWeight_ && epr_ <= K_BATCH_EPR_MAX && scaleColNum_ == groupCount && compileInfo_.ubSize > 0) {
+        const int64_t perRowBytes = 2 * (2 * epr_ * BYTES_PER_ELEMENT + epr_ + groupCount * 2) +
+                                    epr_ * BYTES_PER_ELEMENT + groupCount * 4 + 64;
+        const int64_t budget = compileInfo_.ubSize * UB_RESERVE_RATIO_NUM / UB_RESERVE_RATIO_DEN;
+        int64_t k = budget / perRowBytes;
+        rowsPerBatch_ = k < 1 ? 1 : (k > K_BATCH_MAX ? K_BATCH_MAX : k);
+        OP_LOGI(context_->GetNodeName(),
+                "K-row batching enabled: EPR=%ld, perRowBytes=%ld, K=%ld (amortize per-row fixed costs)", epr_,
+                perRowBytes, rowsPerBatch_);
+    }
+
     // UB budget (recipes density ledger: ~13 B/elem, 16 reserved for headroom)
     OP_CHECK_IF((compileInfo_.ubSize > 0 && chunkElements_ * BYTES_PER_ELEMENT >
                                                 compileInfo_.ubSize * UB_RESERVE_RATIO_NUM / UB_RESERVE_RATIO_DEN),
@@ -441,6 +463,7 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::FillTilingData()
     tilingData_->linearBeta = attrParam_.linearBeta;
     tilingData_->blockSize = static_cast<int32_t>(QUANT_BLOCK_SIZE);
     tilingData_->scaleColNum = scaleColNum_;
+    tilingData_->rowsPerBatch = rowsPerBatch_;
     tilingData_->activateLeft = attrParam_.activateLeft ? 1 : 0;
     tilingData_->hasWeight = hasWeight_;
     return ge::GRAPH_SUCCESS;
