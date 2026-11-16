@@ -30,7 +30,7 @@ SUPPORTED_LONG_OPTS=(
    "jit" "pkg" "asan" "valgrind" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
   "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension" "pkg-type="
-  "ut_mode=" "ut_timeout="
+  "ut_mode=" "ut_timeout=" "impl_only_deps="
 )
 
 source "./install_deps.sh"
@@ -205,7 +205,7 @@ usage() {
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=ccec_g,oom"
         echo "                           Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --no_force             Do not force building the kernels of dependent operators; only the specified operators are compiled."
+        echo "    --no_force             Build only specified operators; dependent operators are impl-only (no def/aclnn/op_graph/infershape/tiling registration/kernel). L0 implementations are kept for transitive L0 calls."
         echo "    --kernel_template_input=\"args0=args0;args1=args1;args2=args2;args3=args3\""
         echo "                           Specify kernel template input arguments (semicolon-separated for multiple)"
         echo $dotted_line
@@ -721,6 +721,7 @@ checkopts() {
   ENABLE_VALGRIND=FALSE
   ENABLE_BINARY=FALSE
   ENABLE_CUSTOM=FALSE
+  ENABLE_IMPL_ONLY_DEPS=FALSE
   ENABLE_STATIC=FALSE
   ENABLE_PACKAGE=FALSE
   PACKAGE_TYPE="run"
@@ -945,6 +946,7 @@ checkopts() {
         make_clean) make_clean
                     exit 0 ;;
         no_force) NO_FORCE=TRUE ;;
+        impl_only_deps=*) ENABLE_IMPL_ONLY_DEPS=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
         rule_launch=*)
           ENABLE_RULE_LAUNCH=${OPTARG#*=}
@@ -1880,6 +1882,13 @@ build_pytorch_extension() {
 
 main() {
   checkopts "$@"
+  if [[ ( "$NO_FORCE" == "TRUE" || "$ENABLE_IMPL_ONLY_DEPS" == "TRUE" ) &&
+        "$ENABLE_PACKAGE" == "TRUE" && -n "$COMPILED_OPS" &&
+        "$ENABLE_TEST" != "TRUE" && "$ENABLE_RUN_EXAMPLE" != "TRUE" &&
+        "${OPS_NN_IMPL_ONLY_ACTIVE:-}" != "1" && "${OPS_NN_IMPL_ONLY_DISABLE:-}" != "1" ]]; then
+    export OPS_NN_ROOT_OPS="$COMPILED_OPS"
+    exec bash "$BASE_PATH/scripts/util/build_impl_only.sh" "$@"
+  fi
   if [[ "$ENABLE_GENOP" == "TRUE" ]]; then
     gen_op
     exit $?

@@ -1,0 +1,197 @@
+#!/bin/bash
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+SHADOW="${SRC_ROOT}/build/impl_only_shadow"
+MANIFEST="${SHADOW}/build/impl_only_manifest.json"
+
+if [[ "${OPS_NN_IMPL_ONLY_ACTIVE:-}" == "1" ]]; then
+  echo "[ERROR] recursive impl-only build detected" >&2
+  exit 1
+fi
+
+ROOT_OPS="${OPS_NN_ROOT_OPS:-}"
+if [[ -z "${ROOT_OPS}" ]]; then
+  echo "[ERROR] OPS_NN_ROOT_OPS is not set" >&2
+  exit 1
+fi
+
+echo "================================================================"
+echo "[impl-only] source root : ${SRC_ROOT}"
+echo "[impl-only] roots       : ${ROOT_OPS}"
+echo "[impl-only] shadow      : ${SHADOW}"
+echo "================================================================"
+
+rm -rf "${SHADOW}"
+mkdir -p "${SHADOW}"
+
+tar -C "${SRC_ROOT}" \
+  --exclude='./build' \
+  --exclude='./build_out' \
+  --exclude='./.git' \
+  --exclude='./.opencode' \
+  --exclude='./.claude' \
+  --exclude='./third_party' \
+  -cf - . | tar -C "${SHADOW}" -xf -
+
+ln -s "${SRC_ROOT}/third_party" "${SHADOW}/third_party"
+
+# Normalize source text files; CRLF breaks kernel/config generation on Linux.
+find "${SHADOW}" -type f \
+  \( -name '*.sh' -o -name '*.bash' -o -name '*.cmake' -o -name 'CMakeLists.txt' \
+     -o -name '*.py' -o -name '*.h' -o -name '*.cpp' -o -name '*.json' \
+     -o -name '*.ini' -o -name '*.txt' -o -name '*.csv' -o -name '*.yaml' \
+     -o -name '*.yml' -o -name '*.md' \) \
+  -exec sed -i 's/\r$//' {} +
+
+# build.sh calls git submodule; provide a minimal repo.
+( cd "${SHADOW}" && git init -q )
+
+# Generate ops_config.txt for dependency closure (preprocess only).
+EXPERIMENTAL=FALSE
+for arg in "$@"; do
+  if [[ "${arg}" == "--experimental" ]]; then
+    EXPERIMENTAL=TRUE
+  fi
+done
+
+mkdir -p "${SHADOW}/build"
+(
+  cd "${SHADOW}/build"
+  cmake \
+    -DENABLE_ASAN=FALSE \
+    -DCANN_3RD_LIB_PATH="${SRC_ROOT}/third_party" \
+    -DENABLE_EXPERIMENTAL="${EXPERIMENTAL}" \
+    -DENABLE_CCACHE=TRUE \
+    -DENABLE_OP_KERNEL=FALSE \
+    -DPREPROCESS_ONLY=ON \
+    ..
+) >/dev/null
+
+python3 "${SHADOW}/scripts/util/analyze_l0_deps.py" \
+  --root "${SHADOW}" \
+  --ops-config "${SHADOW}/build/tmp/ops_config.txt" \
+  --ops "${ROOT_OPS}" \
+  --out "${MANIFEST}"
+
+python3 "${SHADOW}/scripts/util/apply_impl_only_deps.py" \
+  --root "${SHADOW}" \
+  --manifest "${MANIFEST}"
+
+# Exclude dependency prototype headers from the merged package proto library.
+# The headers stay in the tree because root sources may include the generated
+# operator classes, but they must not be merged (that would register the
+# dependency OpDefs).
+python3 - "${SHADOW}" "${MANIFEST}" <<'PYEOF'
+import json, sys
+from pathlib import Path
+
+shadow = Path(sys.argv[1])
+manifest = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+roots = set(manifest.get("roots", []))
+deps = [d for d in manifest.get("deps", []) if d not in roots]
+build_dir = shadow / "build"
+
+lines = []
+for name in deps:
+    for cand in shadow.rglob(name):
+        try:
+            if not cand.is_dir() or cand.is_relative_to(build_dir):
+                continue
+        except AttributeError:
+            continue
+        if (cand / "op_graph").is_dir():
+            lines.append(str(cand.relative_to(shadow)))
+            break
+
+(shadow / ".impl_only_dep_dirs.txt").write_text(
+    "\n".join(sorted(set(lines))) + "\n", encoding="utf-8")
+
+f = shadow / "cmake" / "func.cmake"
+s = f.read_text(encoding="utf-8")
+old = """  file(GLOB GRAPH_PLUGIN_PROTO_HEADERS ${SOURCE_DIR}/*_proto*.h)
+  if(GRAPH_PLUGIN_PROTO_HEADERS)
+    target_sources(${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE ${GRAPH_PLUGIN_PROTO_HEADERS})
+  endif()"""
+new = """  file(RELATIVE_PATH _impl_only_rel "${CMAKE_SOURCE_DIR}" "${SOURCE_DIR}")
+  set(_impl_only_skip FALSE)
+  if(EXISTS "${CMAKE_SOURCE_DIR}/.impl_only_dep_dirs.txt")
+    file(STRINGS "${CMAKE_SOURCE_DIR}/.impl_only_dep_dirs.txt" _impl_only_deps)
+    foreach(_impl_only_dep IN LISTS _impl_only_deps)
+      if(_impl_only_rel STREQUAL "${_impl_only_dep}/op_graph")
+        set(_impl_only_skip TRUE)
+      endif()
+    endforeach()
+  endif()
+  if(NOT _impl_only_skip)
+    file(GLOB GRAPH_PLUGIN_PROTO_HEADERS ${SOURCE_DIR}/*_proto*.h)
+    if(GRAPH_PLUGIN_PROTO_HEADERS)
+      target_sources(${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE ${GRAPH_PLUGIN_PROTO_HEADERS})
+    endif()
+  endif()"""
+assert old in s, "proto merge block not found"
+if "_impl_only_rel" not in s:
+    s = s.replace(old, new, 1)
+    f.write_text(s, encoding="utf-8")
+print("[impl-only] proto merge filter applied; dep dirs:", len(set(lines)))
+PYEOF
+
+# Rebuild args without an existing --cann_3rd_lib_path.
+ARGS=()
+HAS_NO_FORCE=FALSE
+for arg in "$@"; do
+  case "${arg}" in
+    --no_force) HAS_NO_FORCE=TRUE; ARGS+=("${arg}") ;;
+    --cann_3rd_lib_path=*) ;;
+    *) ARGS+=("${arg}") ;;
+  esac
+done
+if [[ "${HAS_NO_FORCE}" != "TRUE" ]]; then
+  ARGS+=("--no_force")
+fi
+
+set +e
+(
+  cd "${SHADOW}"
+  OPS_NN_IMPL_ONLY_ACTIVE=1 \
+    bash ./build.sh "${ARGS[@]}" --cann_3rd_lib_path="${SRC_ROOT}/third_party"
+)
+RC=$?
+set -e
+
+if [[ ${RC} -ne 0 ]]; then
+  echo "[ERROR] impl-only build failed with rc=${RC}" >&2
+  exit ${RC}
+fi
+
+python3 "${SHADOW}/scripts/util/verify_l0_deps.py" \
+  --build-dir "${SHADOW}/build" \
+  --manifest "${MANIFEST}" || true
+
+rm -rf "${SRC_ROOT}/build_out"
+mkdir -p "${SRC_ROOT}/build_out"
+cp -a "${SHADOW}/build_out/." "${SRC_ROOT}/build_out/"
+mkdir -p "${SRC_ROOT}/build/impl_only"
+cp -f "${MANIFEST}" "${SRC_ROOT}/build/impl_only/manifest.json" 2>/dev/null || true
+
+# Package-level self-only post-processing (prune dependency artifacts, rebuild
+# ES library, repack). Triggered together with the impl-only flow when
+# --pkg + --ops + --no_force are given. Disable with OPS_NN_SELFONLY=0.
+bash "${SCRIPT_DIR}/selfonly_post.sh" "${SHADOW}" "${SRC_ROOT}" "${ROOT_OPS}" || {
+  echo "[ERROR] self-only post-processing failed" >&2
+  exit 1
+}
+
+echo "[impl-only] package copied to ${SRC_ROOT}/build_out"
+exit 0
