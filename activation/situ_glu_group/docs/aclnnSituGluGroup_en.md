@@ -1,7 +1,5 @@
 # aclnnSituGluGroup
 
-<!-- aclnnSituGluGroup: aclnn interface of the SituGluGroup operator, including the optional inputs weight/group_index -->
-
 ## Applicable Products
 
 <!-- npu="950" id1 -->

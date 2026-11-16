@@ -1,7 +1,5 @@
 # aclnnSituGluGroup
 
-<!-- aclnnSituGluGroup：SituGluGroup 算子的 aclnn 接口，含可选输入 weight/group_index -->
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
