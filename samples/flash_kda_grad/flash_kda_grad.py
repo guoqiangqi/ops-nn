@@ -2434,12 +2434,14 @@ class StageOneMatmul:
         causal_results=None,
         causal_l1=None,
         stacked_matrix=None,
+        stacked_matrix_residual=None,
         wy_results=None,
         weighted_resident=False,
         token_prefetch=False,
     ):
         self.wy_results = wy_results
         self.stacked_matrix = stacked_matrix
+        self.stacked_matrix_residual = stacked_matrix_residual
         self.use_stacked = stacked_matrix is not None
         self.causal_l1 = causal_l1
         self.direct_results = causal_results is not None
@@ -2924,6 +2926,7 @@ class StageOneMatmul:
         gm_output,
         transpose_matrix: bool,
         output_plane: Constexpr[int] = 0,
+        matrix_residual=None,
     ):
         result = (
             reinterpret(
@@ -2937,6 +2940,11 @@ class StageOneMatmul:
         self._accumulate_causal_feature_split(
             gm_matrix, gm_feature_high, gm_feature_low, result, transpose_matrix, True
         )
+        if const_expr(matrix_residual is not None):
+            self._accumulate_causal_feature_split(
+                matrix_residual, gm_feature_high, gm_feature_low,
+                result, transpose_matrix, False,
+            )
         if const_expr(self.direct_results):
             mem_copy(
                 self.causal_results[output_plane],
@@ -3006,6 +3014,7 @@ class StageOneMatmul:
                 gm_key_inverse_exp_low,
                 gm_d_query_exp,
                 False,
+                matrix_residual=self.causal_l1[8] if self.direct_results else None,
             )
         column_sum = (
             reinterpret(
@@ -3022,6 +3031,15 @@ class StageOneMatmul:
         self._accumulate_causal_feature_split(
             column_inverse, gm_key_exp, gm_key_exp_low, column_sum, True, False
         )
+        if const_expr(self.direct_results):
+            self._accumulate_causal_feature_split(
+                self.causal_l1[8], gm_query_exp, gm_query_exp_low,
+                column_sum, True, False,
+            )
+            self._accumulate_causal_feature_split(
+                self.causal_l1[9], gm_key_exp, gm_key_exp_low,
+                column_sum, True, False,
+            )
         if const_expr(self.direct_results):
             mem_copy(
                 self.causal_results[1],
@@ -3060,6 +3078,7 @@ class StageOneMatmul:
                 gm_d_beta_matrix,
                 False,
                 2,
+                matrix_residual=self.causal_l1[9] if self.direct_results else None,
             )
 
     def _stacked_query_beta(self, feature_high, feature_low):
@@ -3070,6 +3089,13 @@ class StageOneMatmul:
         matmul(result, a, self.feature_l0b.next_read(), init=True)
         mem_copy(self.feature_l0b.next_write(), permute(feature_low, (1, 0)))
         matmul(result, a, self.feature_l0b.next_read(), init=False)
+        if const_expr(self.stacked_matrix_residual is not None):
+            mem_copy(self.stacked_a.next_write(), self.stacked_matrix_residual)
+            a_residual = self.stacked_a.next_read()
+            mem_copy(self.feature_l0b.next_write(), permute(feature_high, (1, 0)))
+            matmul(result, a_residual, self.feature_l0b.next_read(), init=False)
+            mem_copy(self.feature_l0b.next_write(), permute(feature_low, (1, 0)))
+            matmul(result, a_residual, self.feature_l0b.next_read(), init=False)
         result_read = self.shared_c.next_read()
         # Each half keeps the 128-row NZ panel stride of the stacked result.
         # Reinterpreting it as a compact 64-row matrix would change that stride.
@@ -3138,22 +3164,26 @@ class StageOneVector:
             )
         self.causal_l1 = None
         self.stacked_matrix = None
+        self.stacked_matrix_residual = None
         if direct_results:
             # Explicit chunk handoffs protect these persistent shared L1 tiles.
             # Each AIV publishes its own disjoint 32-row interval.
             operand_pool = RingBuffer(
                 MemLoc.L1,
                 dtypes.bfloat16,
-                make_layout((8 * CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+                make_layout((10 * CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
                 depth=1,
             ).next_write()
             self.causal_l1 = tuple(
                 tile_slice(operand_pool, (CHUNK_SIZE, width), (index, 0))
-                for index, width in enumerate((128, 128, 128, 128, 128, 128, 64, 64))
+                for index, width in enumerate((128, 128, 128, 128, 128, 128, 64, 64, 64, 64))
             )
             if fuse_base:
                 self.stacked_matrix = tile_slice(
                     operand_pool, (2 * CHUNK_SIZE, CHUNK_SIZE), (3, 0)
+                )
+                self.stacked_matrix_residual = tile_slice(
+                    operand_pool, (2 * CHUNK_SIZE, CHUNK_SIZE), (4, 0)
                 )
         self.batch_rows = batch_rows
         self.cache_causal_inputs = False
@@ -9148,6 +9178,22 @@ class StageOneCausalOperandVector:
                 tile_slice(self.causal_l1[7], matrix_shape, (get_subblock_id(), 0)),
                 d_unweighted,
             )
+            # The cached-input producer must publish the same residual
+            # coefficient tiles as the windowed producer below.
+            vec_sync_all()
+            self._mask_matrices_batch(
+                d_aqk, d_lower, beta, token_start, valid,
+                block_start, block_end, d_output, d_unweighted,
+                d_unweighted, scale, 1, True,
+            )
+            mem_copy(
+                tile_slice(self.causal_l1[8], matrix_shape, (get_subblock_id(), 0)),
+                d_output,
+            )
+            mem_copy(
+                tile_slice(self.causal_l1[9], matrix_shape, (get_subblock_id(), 0)),
+                d_unweighted,
+            )
         else:
             # The input prefix occupies 8 KiB of the shared 48 KiB FP32 channel.
             # Place three BF16 residual planes in its unused tail; no new UB allocation.
@@ -9513,6 +9559,25 @@ class StageOneCausalOperandVector:
                             matrix_shape,
                             (token_start // self.operand_batch_rows, 0),
                         ),
+                        d_unweighted,
+                    )
+                    # Retire the high-operand DMA before reusing its raw UB views.
+                    vec_sync_all()
+                    # Preserve FP32 causal coefficients as BF16 high/residual.
+                    # Reusing these UB tiles adds no per-AIV scratch storage.
+                    self._mask_matrices_batch(
+                        d_aqk, d_lower, beta, token_start, valid,
+                        block_start, block_end, d_output, d_inverse,
+                        d_unweighted, scale, 0, True,
+                    )
+                    mem_copy(
+                        tile_slice(self.causal_l1[8], matrix_shape,
+                                   (token_start // self.operand_batch_rows, 0)),
+                        d_output,
+                    )
+                    mem_copy(
+                        tile_slice(self.causal_l1[9], matrix_shape,
+                                   (token_start // self.operand_batch_rows, 0)),
                         d_unweighted,
                     )
                 else:
@@ -10221,6 +10286,7 @@ class StageOneCausalOperandVector:
         d_inverse_unweighted,
         scale: dtypes.float32,
         row_kind: Constexpr[int] = 0,
+        residual: Constexpr[bool] = False,
     ):
         with vf(mode="simd"):
             full = create_mask(pattern="all")
@@ -10266,6 +10332,15 @@ class StageOneCausalOperandVector:
                     )
                     output = vselect(output, row_valid_output, cond_mask=row_valid)
                     inverse = vselect(inverse, row_valid_inverse, cond_mask=row_valid)
+                if const_expr(residual):
+                    output = vsub(
+                        output, vcast(vcast(output, dtypes.bfloat16, mask=full),
+                                      dtypes.float32, mask=full), mask=full,
+                    )
+                    inverse = vsub(
+                        inverse, vcast(vcast(inverse, dtypes.bfloat16, mask=full),
+                                       dtypes.float32, mask=full), mask=full,
+                    )
                 if const_expr(self.resident_inverse):
                     packed_mask, _ = update_mask(D_HALF, elem_bits=16)
                     packed_value = vreinterpret(
@@ -11645,6 +11720,7 @@ class StageOneProcess:
             self.vector.causal_results,
             self.vector.causal_l1,
             self.vector.stacked_matrix,
+            self.vector.stacked_matrix_residual,
             wy_results,
             weighted_resident=fuse_base
             and (adjacent_decay or panel_causal)
@@ -17853,14 +17929,10 @@ def flash_kda_grad_npu(
     int32 [B] ``seqused``. metadata is a required int32 snapshot built by
     flash_kda_grad_metadata; any explicit lengths must agree with it.
     Both ``do`` and ``dht`` must be tensors; pass zeros for an absent gradient.
-    Small workloads (at most 512 chunk/head tiles and a head count no
-    larger than the core count), and low-head-count negative-eigenvalue
-    workloads, use an FP32 token recurrence. It reconstructs normalized
-    BF16 inputs using existing inverse norms and replays every derivative
-    without consuming ill-conditioned forward intermediates. One FP32 state
-    checkpoint per chunk bounds workspace, and compensation preserves tiny
-    normalization and sigmoid derivatives. Larger workloads retain the
-    persistent/staged Cube kernel.
+    Both scheduling strategies consume the documented forward caches,
+    independently of workload size. Saved-cache mode never substitutes a
+    token-state replay. Explicit recomputation rebuilds the seven documented
+    caches and retains the supplied normalization and beta activation caches.
     """
     if scale is not None:
         try:
@@ -17902,21 +17974,10 @@ def flash_kda_grad_npu(
         disable_recompute,
         initial_state,
     )
-    # Small head counts cannot amortize Cube packing, and BF16 forward
-    # intermediates are ill-conditioned at beta=2 / near-zero decay. Replay
-    # these workloads from the existing input/norm/initial-state contract.
-    precision_cores = _device_block_num(q)
-    if _use_precision_token_replay(
-        q, v, metadata, layout, allow_neg_eigval, precision_cores
-    ):
-        return _precision_token_backward(
-            q, k, v, g, beta, do, dht, chunk_states, q_rtsd, k_rstd,
-            beta_sigmoid, A_log, dt_bias, metadata, initial_state,
-            q.shape[-1] ** -0.5 if scale is None else scale, lower_bound,
-            use_qk_l2norm_in_kernel, use_gate_in_kernel,
-            use_beta_sigmoid_in_kernel, allow_neg_eigval, layout,
-            disable_recompute, precision_cores,
-        )
+    # Normalized Q/K and the saved forward tracks are the backward contract.
+    # Reconstructing raw inputs or replaying a different forward recurrence
+    # changes that contract, even when the public argument list is unchanged.
+    core_num = _device_block_num(q)
     Aqk = _forward_matrix_view(Aqk, v, layout)
     Akk = _forward_matrix_view(Akk, v, layout)
     if use_beta_sigmoid_in_kernel:
@@ -17935,7 +17996,6 @@ def flash_kda_grad_npu(
         )
     scale = q.shape[-1] ** -0.5 if scale is None else float(scale)
     _reap_backward_workspaces()
-    core_num = precision_cores
     selected_template = _select_backward_template(q, v, layout, metadata, core_num)
     staged = selected_template == "staged"
     # All local causal contractions use direct gate differences. This legacy
