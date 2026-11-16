@@ -23,7 +23,7 @@ namespace ge {
 
 *@par Inputs:
 *One input:
-* logits: A ND tensor. Must be one of the following data types: bfloat16, float16, float32 . \n
+* logits: A ND tensor. Must be one of the following data types: bfloat16, float16, float32, float64 . \n
 
 *@par Attributes:
 * axes: An optional list of ints. Multi-axis reduction is supported. Defaults to "{-1}" .
@@ -36,8 +36,8 @@ namespace ge {
 *Compatible with the TensorFlow operator LogSoftmax.
 */
 REG_OP(LogSoftmaxV2)
-    .INPUT(logits, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OUTPUT(logsoftmax, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(logits, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_DOUBLE}))
+    .OUTPUT(logsoftmax, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_DOUBLE}))
     .ATTR(axes, ListInt, {-1})
     .OP_END_FACTORY_REG(LogSoftmaxV2)
 
