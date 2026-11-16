@@ -1,0 +1,282 @@
+[
+  {
+    "name": "ipdet_review_simd_column_tail_first",
+    "shape": [
+      13,
+      4097
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      8
+    ],
+    "value_shape": [
+      8,
+      4097
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_simd_column_tail_add",
+    "shape": [
+      13,
+      4097
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      8
+    ],
+    "value_shape": [
+      8,
+      4097
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_simt_column_tail_first",
+    "shape": [
+      13,
+      4097
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      1
+    ],
+    "value_shape": [
+      1,
+      4097
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_simt_column_tail_add",
+    "shape": [
+      13,
+      4097
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      1
+    ],
+    "value_shape": [
+      1,
+      4097
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_simt_strided_columns_first",
+    "shape": [
+      7,
+      1025,
+      11
+    ],
+    "axes": [
+      0,
+      2
+    ],
+    "b": [
+      4
+    ],
+    "value_shape": [
+      4,
+      1025
+    ],
+    "dtype": "float16",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_simt_strided_columns_add",
+    "shape": [
+      7,
+      1025,
+      11
+    ],
+    "axes": [
+      0,
+      2
+    ],
+    "b": [
+      4
+    ],
+    "value_shape": [
+      4,
+      1025
+    ],
+    "dtype": "float16",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMT",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_large_index_tile_first",
+    "shape": [
+      13,
+      65
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      20000
+    ],
+    "value_shape": [
+      20000,
+      65
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_large_index_tile_add",
+    "shape": [
+      13,
+      65
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      20000
+    ],
+    "value_shape": [
+      20000,
+      65
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_large_column_tile_first",
+    "shape": [
+      13,
+      65537
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      56
+    ],
+    "value_shape": [
+      56,
+      65537
+    ],
+    "dtype": "float16",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_large_column_tile_add",
+    "shape": [
+      13,
+      65537
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      56
+    ],
+    "value_shape": [
+      56,
+      65537
+    ],
+    "dtype": "float16",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_column_tail_minimum_first",
+    "shape": [
+      13,
+      129
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      2
+    ],
+    "value_shape": [
+      2,
+      129
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": false,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  },
+  {
+    "name": "ipdet_review_column_tail_minimum_add",
+    "shape": [
+      13,
+      129
+    ],
+    "axes": [
+      0
+    ],
+    "b": [
+      2
+    ],
+    "value_shape": [
+      2,
+      129
+    ],
+    "dtype": "float32",
+    "index_dtype": "int64",
+    "pattern": "same",
+    "accumulate": true,
+    "phase3_mode": "SIMD",
+    "preserve_axes": true
+  }
+]

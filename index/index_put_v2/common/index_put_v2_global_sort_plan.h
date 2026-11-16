@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
-#include <string_view>
 #include <vector>
 #include "graph/types.h"
 #include "../op_kernel/arch35/index_put_v2_tiling_data.h"
@@ -35,17 +34,16 @@ inline Status Failure(Status status, const char* message, const char** reason)
 template <typename SocVersion>
 inline bool IsSupportedPlatform(SocVersion soc)
 {
-    return soc == SocVersion::ASCEND950;
+    return soc == SocVersion::ASCEND950 || soc == SocVersion::ASCEND960DT || soc == SocVersion::ASCEND960PR;
 }
-inline bool IsSupportedPlatform(std::string_view soc) { return soc == "Ascend950"; }
 inline uint32_t ValueBytes(ge::DataType dtype)
 {
     switch (dtype) {
         case ge::DT_INT64:
-            return 8;
+            return INT64_BYTES;
         case ge::DT_FLOAT:
         case ge::DT_INT32:
-            return 4;
+            return INT32_BYTES;
         case ge::DT_FLOAT16:
         case ge::DT_BF16:
             return 2;
@@ -95,7 +93,8 @@ inline Status BuildValueShape(const Shape& self, const Shape& mask, const Shape&
                               Shape* sliceValueAxes = nullptr, size_t* indexInsertion = nullptr,
                               const char** reason = nullptr)
 {
-    if (self.empty() || self.size() > 8 || self.size() != mask.size() || indexShape.size() > 8) {
+    if (self.empty() || self.size() > GLOBAL_SORT_MAX_DIMS || self.size() != mask.size() ||
+        indexShape.size() > GLOBAL_SORT_MAX_DIMS) {
         return Failure(Status::INVALID, "self/mask/index rank is invalid", reason);
     }
     Shape indexedAxes;
@@ -224,8 +223,8 @@ inline Status CheckAddressBounds(const IndexPutV2GlobalSortTilingData& plan, uin
 }
 inline void ChooseSortTypes(uint64_t maxLinearIndex, IndexPutV2GlobalSortTilingData& plan)
 {
-    plan.keyBytes = maxLinearIndex <= INT32_MAX ? 4 : 8;
-    plan.permBytes = plan.m <= (1LL << 30) ? 4 : 8;
+    plan.keyBytes = maxLinearIndex <= INT32_MAX ? INT32_BYTES : INT64_BYTES;
+    plan.permBytes = static_cast<uint64_t>(plan.m) <= PERM_INT32_COUNT_LIMIT ? INT32_BYTES : INT64_BYTES;
 }
 inline Status ChoosePhase3Mode(const Shape& self, const Shape& mask, uint32_t valueBytes,
                                IndexPutV2GlobalSortTilingData& plan, const char** reason = nullptr)
@@ -236,7 +235,7 @@ inline Status ChoosePhase3Mode(const Shape& self, const Shape& mask, uint32_t va
     }
     const auto first = std::find(mask.begin(), mask.end(), 1);
     const auto last = std::find(mask.rbegin(), mask.rend(), 1).base();
-    bool simd = plan.m > 1 && sliceBytes > 256 && first != mask.end() && last != mask.end();
+    bool simd = plan.m > 1 && sliceBytes > SIMD_SLICE_THRESHOLD_BYTES && first != mask.end() && last != mask.end();
     if (simd) {
         simd = std::all_of(first, last, [](int64_t flag) { return flag == 1; });
         for (size_t axis = 0; axis < static_cast<size_t>(first - mask.begin()); ++axis) {

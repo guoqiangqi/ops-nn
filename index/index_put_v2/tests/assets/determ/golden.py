@@ -23,6 +23,22 @@ from pathlib import Path
 import numpy as np
 import torch
 
+MAX_TENSOR_RANK = 8
+FLAT_DIMENSION = -1
+EXCLUDE_LAST_ELEMENT = -1
+BOOL_PATTERN_PERIOD = 3
+INT64_VALUE_PERIOD = 101
+INT64_SELF_PERIOD = 97
+INT64_HIGH_BIT = 55
+FLOAT_SELF_PERIOD = 13
+VALUE_PATTERN_PERIOD = 17
+FLOAT_SELF_CENTER = 6
+VALUE_PATTERN_CENTER = 8
+BINARY_FRACTION_SCALE = 0.125
+HOTSPOT_PERIOD = 7
+HOTSPOT_DENSE_COUNT = 5
+RUN_GROUP_COUNT = 7
+
 __spec__ = {
     "aclnnIndexPutImpl": "AclnnIndexPutImplTestSpec",
     "index_put_v2": "IndexPutV2TestSpec",
@@ -109,7 +125,7 @@ def index_put_reference(
         torch.float32,
         torch.float64,
     )
-    if self_ref.dtype not in allowed or self_ref.ndim > 8:
+    if self_ref.dtype not in allowed or self_ref.ndim > MAX_TENSOR_RANK:
         raise ValueError("unsupported ACLNN dtype or rank")
     if self_ref.numel() == 0 or values.numel() == 0:
         return self_ref.clone()
@@ -119,7 +135,9 @@ def index_put_reference(
         return self_ref.clone()
     broadcast = torch.broadcast_tensors(*active)
     if not accumulate and broadcast[0].numel():
-        destinations = torch.stack([index.reshape(-1) for index in broadcast], dim=1)
+        destinations = torch.stack(
+            [index.reshape(FLAT_DIMENSION) for index in broadcast], dim=1
+        )
         if torch.unique(destinations, dim=0).shape[0] != destinations.shape[0]:
             return _first_torch(self_ref, normalized, values)
     dtype = self_ref.dtype
@@ -179,7 +197,7 @@ def kernel_reference(
     the input case must describe the actual kernel dtype (int32 for uint8 add).
     """
     x, value = _as_tensor(x), _as_tensor(value)
-    mask = _as_tensor(indexed_sizes).reshape(-1).tolist()
+    mask = _as_tensor(indexed_sizes).reshape(FLAT_DIMENSION).tolist()
     if len(mask) > x.ndim or any(v not in (0, 1) for v in mask):
         raise ValueError(
             "indexed_sizes must be a 0/1 axis mask, at most self.rank long"
@@ -283,10 +301,12 @@ def _first_numpy(self_ref, indices, values, framework=False):
         return x.clone()
     selector = tuple(slice(None) if i is None else i.numpy() for i in normalized)
     addresses = np.arange(x.numel(), dtype=np.int64).reshape(tuple(x.shape))[selector]
-    updates = np.broadcast_to(_cpu_numpy(values), addresses.shape).reshape(-1)
-    flat = _cpu_numpy(x).copy().reshape(-1)
+    updates = np.broadcast_to(_cpu_numpy(values), addresses.shape).reshape(
+        FLAT_DIMENSION
+    )
+    flat = _cpu_numpy(x).copy().reshape(FLAT_DIMENSION)
     # NumPy return_index guarantees first occurrence for every destination.
-    targets, first = np.unique(addresses.reshape(-1), return_index=True)
+    targets, first = np.unique(addresses.reshape(FLAT_DIMENSION), return_index=True)
     flat[targets] = updates[first]
     return torch.from_numpy(flat.reshape(tuple(x.shape))).to(x.dtype)
 
@@ -297,15 +317,17 @@ def _first_torch(self_ref, normalized, values):
     addresses = torch.ops.aten.index.Tensor(
         torch.arange(self_ref.numel()).reshape(self_ref.shape), cpu_indices
     )
-    order = torch.argsort(addresses.reshape(-1), stable=True)
-    sorted_addresses = addresses.reshape(-1)[order]
+    order = torch.argsort(addresses.reshape(FLAT_DIMENSION), stable=True)
+    sorted_addresses = addresses.reshape(FLAT_DIMENSION)[order]
     keep = torch.ones_like(sorted_addresses, dtype=torch.bool)
-    keep[1:] = sorted_addresses[1:] != sorted_addresses[:-1]
+    keep[1:] = sorted_addresses[1:] != sorted_addresses[:EXCLUDE_LAST_ELEMENT]
     first = order[keep].to(values.device)
     targets = sorted_addresses[keep].to(self_ref.device)
-    updates = values.expand(addresses.shape).reshape(-1)[first]
+    updates = values.expand(addresses.shape).reshape(FLAT_DIMENSION)[first]
     work = self_ref.clone(memory_format=torch.contiguous_format)
-    torch.ops.aten.index_put_.default(work.reshape(-1), [targets], updates, False)
+    torch.ops.aten.index_put_.default(
+        work.reshape(FLAT_DIMENSION), [targets], updates, False
+    )
     return work
 
 
@@ -330,7 +352,7 @@ def deterministic_kernel_golden(
             accumulate=accumulate,
             **kwargs,
         )
-    mask = _as_tensor(indexed_sizes).reshape(-1).tolist()
+    mask = _as_tensor(indexed_sizes).reshape(FLAT_DIMENSION).tolist()
     source = iter(indices)
     optional = [_as_tensor(next(source)) if flag else None for flag in mask]
     result = _first_numpy(_as_tensor(x), optional, _as_tensor(value), framework=True)
@@ -360,6 +382,10 @@ _V5_MANIFEST = Path(__file__).parent / "v5_manifest.json"
 if _V5_MANIFEST.exists():
     _CASES.update({c["name"]: c for c in json.loads(_V5_MANIFEST.read_text())})
 
+_REVIEW_MANIFEST = Path(__file__).parent / "review_manifest.json"
+if _REVIEW_MANIFEST.exists():
+    _CASES.update({c["name"]: c for c in json.loads(_REVIEW_MANIFEST.read_text())})
+
 
 def _campaign_inputs(name, framework=False):
     case = dict(_CASES[name])
@@ -379,15 +405,25 @@ def _campaign_inputs(name, framework=False):
     def data(dims, self_data=False):
         t = torch.arange(int(np.prod(dims)), dtype=torch.int64).reshape(dims)
         if dtype == torch.bool:
-            return t % 3 == 1
+            return t % BOOL_PATTERN_PERIOD == 1
         if dtype == torch.int64:
-            return (t % 101 + (1 << 55)) if not self_data else (t % 97 - (1 << 55))
+            return (
+                (t % INT64_VALUE_PERIOD + (1 << INT64_HIGH_BIT))
+                if not self_data
+                else (t % INT64_SELF_PERIOD - (1 << INT64_HIGH_BIT))
+            )
         if dtype in (torch.float16, torch.bfloat16, torch.float32):
             return (
-                (t % (13 if self_data else 17) - (6 if self_data else 8)).float()
-                * 0.125
+                (
+                    t % (FLOAT_SELF_PERIOD if self_data else VALUE_PATTERN_PERIOD)
+                    - (FLOAT_SELF_CENTER if self_data else VALUE_PATTERN_CENTER)
+                ).float()
+                * BINARY_FRACTION_SCALE
             ).to(dtype)
-        return ((t % 17) - (0 if dtype == torch.uint8 else 8)).to(dtype)
+        return (
+            (t % VALUE_PATTERN_PERIOD)
+            - (0 if dtype == torch.uint8 else VALUE_PATTERN_CENTER)
+        ).to(dtype)
 
     p = torch.arange(m, dtype=torch.int64)
     indices = []
@@ -400,11 +436,15 @@ def _campaign_inputs(name, framework=False):
             v = (p // 2 + j) % size
             v = torch.where(p % 2 == 0, v, v - size)
         elif pattern == "hotspot":
-            v = torch.where(p % 7 < 5, torch.full_like(p, size // 2), (p + j) % size)
+            v = torch.where(
+                p % HOTSPOT_PERIOD < HOTSPOT_DENSE_COUNT,
+                torch.full_like(p, size // 2),
+                (p + j) % size,
+            )
         elif pattern == "alternating":
             v = (p % 2 + j) % size
         elif pattern == "runs":
-            v = ((p // max(1, m // 7)) + j) % size
+            v = ((p // max(1, m // RUN_GROUP_COUNT)) + j) % size
         elif pattern == "reverse":
             v = (size - 1 - p - j) % size
         else:

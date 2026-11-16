@@ -33,12 +33,19 @@ protected:
     static Shape ReadShape(const gert::StorageShape* shape);
     static bool IsContinuous(const Shape& shape, const gert::Stride* strides);
     ge::graphStatus ReportFailure(Status status, const char* reason) const;
-    Status PlanResources();
-    virtual SortLib::SortTilingResult ComputeSortPlan();
-    Status SelectPlan(uint64_t usableUbBytes, uint64_t workspaceLimit);
+    SortLib::SortTilingResult ComputeSortPlan();
+    Status CalcCoreTiling();
+    Status CalcUbTiling(uint64_t usableUbBytes);
+    uint32_t MaxIndicesTile(uint64_t budget) const;
+    uint32_t MaxColumnsTile(uint64_t budget) const;
     Status PlanWorkspace(uint64_t workspaceLimit);
     static uint64_t Phase3UbBytes(uint32_t indicesTile, uint32_t columnTile, uint32_t keyBytes, uint32_t permBytes,
-                                  uint32_t valueBytes);
+                                  uint32_t valueBytes, bool accumulate = true);
+
+    static constexpr uint64_t FRAMEWORK_UB_BYTES = 512;
+    static constexpr uint64_t MIN_COLUMN_BYTES = 512;
+    static constexpr uint64_t MIN_INDEX_TILE_BYTES = 8 * 1024;
+    static constexpr uint32_t INDICES_INPUT_INDEX = 4;
 
     Shape selfShape_;
     Shape valueShape_;
@@ -47,7 +54,7 @@ protected:
     bool accumulate_{false};
     uint32_t valueBytes_{0};
     uint32_t blockDim_{1};
-    uint64_t localMemoryBytes_{0};
+    uint64_t localMemoryBytes_{0}; // Per-stage UB budget; phases reuse memory after Reset.
     uint64_t systemWorkspaceBytes_{0};
     SortLib::SortTilingResult sortResult_{};
     IndexPutV2::IndexPutV2GlobalSortTilingData tilingData_{};

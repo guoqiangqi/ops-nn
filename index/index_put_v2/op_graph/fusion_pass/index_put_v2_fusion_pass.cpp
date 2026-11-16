@@ -160,12 +160,12 @@ bool IndexPutV2FusionPass::CheckPlatform() const
         return false;
     }
     const std::string soc = platformInfo.str_info.short_soc_version;
-    // Ascend950 is handled by the deterministic GlobalSort kernel. Other platforms retain their validated rewrite.
-    if (soc == "Ascend950") {
+    // These platforms use the deterministic GlobalSort kernel; MC62 retains its existing rewrite.
+    if (soc == "Ascend950" || soc == "Ascend960DT" || soc == "Ascend960PR") {
         return false;
     }
-    if (soc != "MC62" && soc != "Ascend960DT" && soc != "Ascend960PR") {
-        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only MC62, Ascend960DT and Ascend960PR", soc.c_str());
+    if (soc != "MC62") {
+        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only MC62", soc.c_str());
         return false;
     }
     return true;

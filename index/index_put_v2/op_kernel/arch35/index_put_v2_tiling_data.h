@@ -17,6 +17,7 @@
 #define _INDEX_PUT_V2_TILING_DATA_H_
 
 #include <cstdint>
+#include "index_put_v2_global_sort_common.h"
 
 namespace IndexPutV2 {
 
@@ -39,14 +40,9 @@ struct IndexPutV2SimdTilingData {
     int64_t rowsFactor = 0;
     int64_t colsFactor = 0;
     int64_t coreNum = 0;
-    int64_t inputShapes[8] = {0};
-    int64_t indexedStrides[8] = {0};
+    int64_t inputShapes[GLOBAL_SORT_MAX_DIMS] = {0};
+    int64_t indexedStrides[GLOBAL_SORT_MAX_DIMS] = {0};
 };
-
-// Phase 3 dispatch and the three eight-int64 layout arrays shared with the SIMT kernel.
-constexpr uint32_t GLOBAL_SORT_PHASE3_SIMD = 0;
-constexpr uint32_t GLOBAL_SORT_PHASE3_SIMT = 1;
-constexpr uint32_t GLOBAL_SORT_SIMT_UB_BYTES = 192;
 
 // This POD is shared verbatim by host and device. All offsets are user-workspace byte offsets.
 struct IndexPutV2GlobalSortTilingData {
@@ -55,11 +51,11 @@ struct IndexPutV2GlobalSortTilingData {
     int64_t selfNumel = 0;
     int64_t valueNumel = 0;
     int64_t indexedValueStride = 0;
-    int64_t indexedSize[8] = {};
-    int64_t indexedSelfStride[8] = {};
-    int64_t sliceSize[8] = {};
-    int64_t sliceSelfStride[8] = {};
-    int64_t sliceValueStride[8] = {};
+    int64_t indexedSize[GLOBAL_SORT_MAX_DIMS] = {};
+    int64_t indexedSelfStride[GLOBAL_SORT_MAX_DIMS] = {};
+    int64_t sliceSize[GLOBAL_SORT_MAX_DIMS] = {};
+    int64_t sliceSelfStride[GLOBAL_SORT_MAX_DIMS] = {};
+    int64_t sliceValueStride[GLOBAL_SORT_MAX_DIMS] = {};
     uint64_t wsLinear = 0;
     uint64_t wsSorted = 0;
     uint64_t wsPerm = 0;
@@ -71,8 +67,8 @@ struct IndexPutV2GlobalSortTilingData {
     uint32_t sliceDims = 0;
     uint32_t rows = 1;
     uint32_t cols = 1;
-    uint32_t keyBytes = 4;
-    uint32_t permBytes = 4;
+    uint32_t keyBytes = INT32_BYTES;
+    uint32_t permBytes = INT32_BYTES;
     uint32_t numTileData = 0;
     uint32_t tileCount = 0;
     uint32_t activeCores = 0;
@@ -86,7 +82,6 @@ struct IndexPutV2GlobalSortTilingData {
     int64_t colBlockFactor = 0;
     int64_t colTailBlockFactor = 0;
 };
-static_assert(sizeof(IndexPutV2GlobalSortTilingData) == 504, "global sort tiling ABI must remain 504 bytes");
 
 } // namespace IndexPutV2
 

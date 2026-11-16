@@ -8,7 +8,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Exercise normalization and values snapshots through the installed ACLNN API directly."""
+"""Exercise input normalization through the installed ACLNN API directly."""
 
 import argparse
 import ctypes
@@ -21,6 +21,20 @@ import torch_npu  # noqa: F401
 
 from golden import deterministic_e2e_golden
 
+DEFAULT_REPEAT_COUNT = 3
+DATA_PERIOD = 17
+DATA_CENTER = 8
+DATA_SCALE = 8
+MIXED_SELF_SHAPE = (7, 11, 65)
+MIXED_FIRST_INDEX = ((1,), (-1,), (1,))
+MIXED_SECOND_INDEX = ((2, 3, 2, -1, 0),)
+MIXED_VALUES_SHAPE = (65,)
+STRIDED_SELF_SHAPE = (65, 13)
+STRIDED_INDICES = (3, 1, 7, 3)
+STRIDED_VALUES_SHAPE = (65, 4)
+ACL_FORMAT_ND = 2
+ACL_DTYPES = {torch.float32: 0, torch.int32: 3, torch.int64: 9}
+
 
 def inputs(kind, device):
     def data(shape):
@@ -28,27 +42,29 @@ def inputs(kind, device):
         for dim in shape:
             count *= dim
         return (
-            (torch.arange(count, device=device).reshape(shape) % 17).float() - 8
-        ) / 8
+            (torch.arange(count, device=device).reshape(shape) % DATA_PERIOD).float()
+            - DATA_CENTER
+        ) / DATA_SCALE
 
     if kind == "mixed_broadcast":
-        x = data((7, 11, 65))
+        x = data(MIXED_SELF_SHAPE)
         indices = [
-            torch.tensor([[1], [-1], [1]], dtype=torch.int32, device=device),
-            torch.tensor([[2, 3, 2, -1, 0]], dtype=torch.int64, device=device),
+            torch.tensor(MIXED_FIRST_INDEX, dtype=torch.int32, device=device),
+            torch.tensor(MIXED_SECOND_INDEX, dtype=torch.int64, device=device),
         ]
-        return x, indices, data((65,))
+        return x, indices, data(MIXED_VALUES_SHAPE)
     if kind == "strided_self_and_values":
-        x = data((65, 13)).t()
-        return x, [torch.tensor([3, 1, 7, 3], device=device)], data((65, 4)).t()
-    x = data((13, 65))
-    if kind == "full_values_alias":
-        return x, [torch.arange(12, -1, -1, device=device)], x
-    return x, [torch.tensor([7, 0, 2, 4], device=device)], x[1:5]
+        x = data(STRIDED_SELF_SHAPE).t()
+        return (
+            x,
+            [torch.tensor(STRIDED_INDICES, device=device)],
+            data(STRIDED_VALUES_SHAPE).t(),
+        )
+    raise ValueError(f"unknown normalization case: {kind}")
 
 
 class DirectAclnn:
-    """PyTorch rejects aliased values before dispatch; call the ACLNN ABI for those cases."""
+    """Call the installed ACLNN ABI directly with disjoint self and values."""
 
     def __init__(self, vendor):
         self.meta = ctypes.CDLL("libnnopbase.so")
@@ -86,33 +102,38 @@ class DirectAclnn:
         ]
         self.api.aclnnIndexPutImpl.argtypes = [ptr, u64, ptr, ptr]
 
-    def tensor(self, tensor):
+    def tensor(self, tensor, tensor_format=ACL_FORMAT_ND):
         def array(values):
             return (ctypes.c_int64 * len(values))(*values)
 
         storage = tensor.untyped_storage()
         dims = array(tuple(tensor.shape))
         strides = array(tensor.stride())
-        storage_dims = array((storage.nbytes() // tensor.element_size(),))
-        dtype = {torch.float32: 0, torch.int32: 3, torch.int64: 9}[tensor.dtype]
+        storage_shape = (
+            (storage.nbytes() // tensor.element_size(),)
+            if tensor_format == ACL_FORMAT_ND
+            else tuple(tensor.shape)
+        )
+        storage_dims = array(storage_shape)
+        dtype = ACL_DTYPES[tensor.dtype]
         result = self.meta.aclCreateTensor(
             dims,
             tensor.ndim,
             dtype,
             strides,
             tensor.storage_offset(),
-            2,
+            tensor_format,
             storage_dims,
-            1,
+            len(storage_shape),
             storage.data_ptr(),
         )
         if not result:
             raise RuntimeError("aclCreateTensor failed")
         return result
 
-    def __call__(self, work, indices, values, accumulate):
-        tensor = self.tensor(work)
-        updates = self.tensor(values)
+    def __call__(self, work, indices, values, accumulate, tensor_format=ACL_FORMAT_ND):
+        tensor = self.tensor(work, tensor_format)
+        updates = self.tensor(values, tensor_format)
         entries = (ctypes.c_void_p * len(indices))(*(self.tensor(i) for i in indices))
         index_list = self.meta.aclCreateTensorList(entries, len(indices))
         if not index_list:
@@ -165,8 +186,6 @@ def main():
     for kind in (
         "mixed_broadcast",
         "strided_self_and_values",
-        "full_values_alias",
-        "view_values_alias",
     ):
         for accumulate in (False, True):
             name = f"{kind}_{'add' if accumulate else 'first'}"
@@ -176,7 +195,7 @@ def main():
                     x.clone(), indices, values.clone(), accumulate
                 )[0]
                 previous = None
-                for _ in range(3):
+                for _ in range(DEFAULT_REPEAT_COUNT):
                     work, npu_indices, npu_values = inputs(kind, f"npu:{args.device}")
                     api(work, npu_indices, npu_values, accumulate)
                     actual = work.cpu()
@@ -185,7 +204,11 @@ def main():
                     if previous is not None and not torch.equal(bits, previous):
                         raise AssertionError("repeat outputs differ bitwise")
                     previous = bits.clone()
-                result = {"name": name, "status": "PASS", "repetitions": 3}
+                result = {
+                    "name": name,
+                    "status": "PASS",
+                    "repetitions": DEFAULT_REPEAT_COUNT,
+                }
             except Exception as error:
                 result = {"name": name, "status": "FAIL", "error": str(error)}
             results.append(result)

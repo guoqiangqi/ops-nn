@@ -144,7 +144,12 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, mask_tensor);
     OP_CHECK_IF(indexedSizesNum_ <= 0 || indexedSizesNum_ > static_cast<int64_t>(MAX_DIM_NUM) ||
                     indexedSizesNum_ != inputDimNum_,
-                OP_LOGE(context_->GetNodeName(), "invalid indexed_sizes length"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "indexed_sizes length",
+                                                      std::to_string(indexedSizesNum_).c_str(),
+                                                      ("must be positive, at most " + std::to_string(MAX_DIM_NUM) +
+                                                       ", and equal to self rank " + std::to_string(inputDimNum_))
+                                                          .c_str()),
+                return ge::GRAPH_FAILED);
     const int64_t* mask_arr = mask_tensor->GetData<int64_t>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, mask_arr);
     for (int64_t i = 0; i < indexedSizesNum_; i++) {

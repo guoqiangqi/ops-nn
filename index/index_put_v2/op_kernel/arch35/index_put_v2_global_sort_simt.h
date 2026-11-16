@@ -20,7 +20,6 @@
 
 namespace IndexPutV2 {
 using namespace AscendC;
-constexpr uint32_t GLOBAL_SORT_PHASE3_THREADS = 1024;
 
 template <typename T>
 __simt_callee__ inline float GlobalSortSimtToFloat(T value)
@@ -52,17 +51,17 @@ __simt_callee__ inline void GlobalSortSimtOffsets(int64_t column, uint32_t dims,
     for (uint32_t d = dims; d-- > 0;) {
         const int64_t coordinate = column % layout[d];
         column /= layout[d];
-        selfOffset += coordinate * layout[8 + d];
-        valueOffset += coordinate * layout[16 + d];
+        selfOffset += coordinate * layout[LAYOUT_SELF_STRIDE_OFFSET + d];
+        valueOffset += coordinate * layout[LAYOUT_VALUE_STRIDE_OFFSET + d];
     }
 }
 
 template <typename T, typename KeyT, typename PermT, bool ACCUMULATE>
 __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void GlobalSortSimtLocalRuns(
-    int64_t rowBegin, int64_t rowEnd, int64_t m, int64_t a, int64_t indexedValueStride, uint32_t sliceDims,
-    uint32_t row, uint32_t rows, uint64_t edgePitch, uint64_t columnMagic, uint64_t columnShift,
-    __ubuf__ const int64_t* layout, __gm__ const KeyT* keys, __gm__ const PermT* perm, __gm__ const T* values,
-    __gm__ T* output, __gm__ int64_t* meta, __gm__ float* partials)
+    int64_t rowBegin, int64_t rowEnd, int64_t m, int64_t colBegin, int64_t colCount, bool writeMetadata,
+    int64_t indexedValueStride, uint32_t sliceDims, uint32_t row, uint32_t rows, uint64_t edgePitch,
+    uint64_t columnMagic, uint64_t columnShift, __ubuf__ const int64_t* layout, __gm__ const KeyT* keys,
+    __gm__ const PermT* perm, __gm__ const T* values, __gm__ T* output, __gm__ int64_t* meta, __gm__ float* partials)
 {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
@@ -71,17 +70,17 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
     const bool front = rowBegin > 0 && first >= 0 && keys[rowBegin - 1] == first;
     const bool rear = rowEnd < m && last >= 0 && keys[rowEnd] == last;
     if constexpr (ACCUMULATE) {
-        if (rows > 1 && threadIdx.x == 0) {
+        if (rows > 1 && writeMetadata && threadIdx.x == 0) {
             // One metadata writer; whole-row runs use REAR only, as in the SIMD path.
-            meta[uint64_t(2 * row) * 16] = front && !(rear && first == last) ? first : -1;
-            meta[uint64_t(2 * row + 1) * 16] = rear ? last : -1;
+            meta[uint64_t(2 * row) * EDGE_META_SLOT_ELEMENTS] = front && !(rear && first == last) ? first : INVALID_KEY;
+            meta[uint64_t(2 * row + 1) * EDGE_META_SLOT_ELEMENTS] = rear ? last : INVALID_KEY;
         }
     }
-    const uint64_t elements = uint64_t(rowEnd - rowBegin) * a;
+    const uint64_t elements = uint64_t(rowEnd - rowBegin) * colCount;
     for (uint64_t i = threadIdx.x; i < elements; i += blockDim.x) {
         const uint64_t localRow = Simt::UintDiv(i, columnMagic, columnShift);
         const int64_t begin = rowBegin + localRow;
-        const int64_t column = i - localRow * a;
+        const int64_t column = colBegin + i - localRow * colCount;
         const int64_t key = keys[begin];
         if (key < 0 || (begin > rowBegin && keys[begin - 1] == key))
             continue;
@@ -112,8 +111,8 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
 
 template <typename T, typename KeyT>
 __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void GlobalSortSimtMerge(
-    int64_t rowBegin, int64_t rowEnd, int64_t m, int64_t a, uint32_t sliceDims, uint32_t row, uint32_t rows,
-    uint64_t edgePitch, __ubuf__ const int64_t* layout, __gm__ const KeyT* keys, __gm__ T* output,
+    int64_t rowBegin, int64_t rowEnd, int64_t m, int64_t colBegin, int64_t colEnd, uint32_t sliceDims, uint32_t row,
+    uint32_t rows, uint64_t edgePitch, __ubuf__ const int64_t* layout, __gm__ const KeyT* keys, __gm__ T* output,
     __gm__ const int64_t* meta, __gm__ const float* partials)
 {
 #pragma clang fp reassociate(off)
@@ -121,13 +120,13 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
     const int64_t key = keys[rowEnd - 1];
     if (key < 0 || rowEnd == m || keys[rowEnd] != key || (rowBegin && keys[rowBegin - 1] == key))
         return;
-    for (int64_t column = threadIdx.x; column < a; column += blockDim.x) {
+    for (int64_t column = colBegin + threadIdx.x; column < colEnd; column += blockDim.x) {
         float sum = 0.0f;
         for (uint32_t r = row; r < rows; ++r) {
             uint64_t slot = uint64_t(2 * r + 1);
-            if (meta[slot * 16] != key) {
+            if (meta[slot * EDGE_META_SLOT_ELEMENTS] != key) {
                 --slot;
-                if (meta[slot * 16] != key)
+                if (meta[slot * EDGE_META_SLOT_ELEMENTS] != key)
                     break;
             }
             sum += partials[slot * edgePitch + column];
@@ -150,8 +149,8 @@ __aicore__ inline void GlobalSortSimtProcess(TPipe& pipe, GM_ADDR values, GM_ADD
     auto layout = layoutBuf.Get<int64_t>();
     for (uint32_t d = 0; d < td.sliceDims; ++d) {
         layout.SetValue(d, td.sliceSize[d]);
-        layout.SetValue(8 + d, td.sliceSelfStride[d]);
-        layout.SetValue(16 + d, td.sliceValueStride[d]);
+        layout.SetValue(LAYOUT_SELF_STRIDE_OFFSET + d, td.sliceSelfStride[d]);
+        layout.SetValue(LAYOUT_VALUE_STRIDE_OFFSET + d, td.sliceValueStride[d]);
     }
     DataSyncBarrier<MemDsbT::UB>();
     auto* layoutPtr = reinterpret_cast<__ubuf__ const int64_t*>(layout.GetPhyAddr());
@@ -160,26 +159,31 @@ __aicore__ inline void GlobalSortSimtProcess(TPipe& pipe, GM_ADDR values, GM_ADD
     auto* meta = reinterpret_cast<__gm__ int64_t*>(workspace + td.wsEdgeMeta);
     auto* partials = reinterpret_cast<__gm__ float*>(workspace + td.wsEdgeSum);
     auto* outputPtr = reinterpret_cast<__gm__ T*>(output);
-    const uint32_t row = GetBlockIdx();
+    const uint32_t row = GetBlockIdx() / td.cols;
+    const uint32_t columnBlock = GetBlockIdx() % td.cols;
+    const int64_t colBegin = int64_t(columnBlock) * td.colBlockFactor;
+    const int64_t colCount = columnBlock + 1 == td.cols ? td.colTailBlockFactor : td.colBlockFactor;
     const int64_t rowBegin = row < td.rows ? int64_t(row) * td.rowBlockFactor : 0;
     const int64_t rowEnd = row < td.rows ? rowBegin + (row + 1 == td.rows ? td.rowTailBlockFactor : td.rowBlockFactor) :
                                            0;
     if (row < td.rows) {
         uint64_t magic = 0, shift = 0;
-        GetUintDivMagicAndShift(magic, shift, static_cast<uint64_t>(td.a));
+        GetUintDivMagicAndShift(magic, shift, static_cast<uint64_t>(colCount));
         asc_vf_call<GlobalSortSimtLocalRuns<T, KeyT, PermT, ACCUMULATE>>(
-            dim3(GLOBAL_SORT_PHASE3_THREADS), rowBegin, rowEnd, td.m, td.a, td.indexedValueStride, td.sliceDims, row,
-            td.rows, td.edgeSlotPitch / sizeof(float), magic, shift, layoutPtr, keys, perm,
-            reinterpret_cast<__gm__ const T*>(values), outputPtr, meta, partials);
+            dim3(GLOBAL_SORT_PHASE3_THREADS), rowBegin, rowEnd, td.m, colBegin, colCount, columnBlock == 0,
+            td.indexedValueStride, td.sliceDims, row, td.rows, td.edgeSlotPitch / sizeof(float), magic, shift,
+            layoutPtr, keys, perm, reinterpret_cast<__gm__ const T*>(values), outputPtr, meta, partials);
     }
     if constexpr (ACCUMULATE) {
         if (td.rows > 1) {
             // Every launched block participates, including blocks used only by Phase 1/SortLib.
+            PipeBarrier<PIPE_ALL>();
             SyncAll();
             if (row < td.rows)
-                asc_vf_call<GlobalSortSimtMerge<T, KeyT>>(
-                    dim3(GLOBAL_SORT_PHASE3_THREADS), rowBegin, rowEnd, td.m, td.a, td.sliceDims, row, td.rows,
-                    td.edgeSlotPitch / sizeof(float), layoutPtr, keys, outputPtr, meta, partials);
+                asc_vf_call<GlobalSortSimtMerge<T, KeyT>>(dim3(GLOBAL_SORT_PHASE3_THREADS), rowBegin, rowEnd, td.m,
+                                                          colBegin, colBegin + colCount, td.sliceDims, row, td.rows,
+                                                          td.edgeSlotPitch / sizeof(float), layoutPtr, keys, outputPtr,
+                                                          meta, partials);
         }
     }
 }

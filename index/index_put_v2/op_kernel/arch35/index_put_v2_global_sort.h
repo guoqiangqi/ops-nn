@@ -19,7 +19,8 @@
 #include "index_put_v2_global_sort_simt.h"
 namespace IndexPutV2 {
 using namespace AscendC;
-constexpr uint32_t GLOBAL_SORT_THREADS = 1024;
+static_assert(sizeof(IndexPutV2GlobalSortTilingData) == GLOBAL_SORT_TILING_DATA_BYTES,
+              "GlobalSort tiling ABI size changed");
 template <typename V>
 __aicore__ inline V GlobalSortMin(V a, V b)
 {
@@ -49,7 +50,7 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_THREADS) inline void Global
         for (uint32_t j = 0; j < dims; ++j) {
             const int64_t raw = reinterpret_cast<__gm__ const IndexT*>(bases[j])[p];
             if (raw < -sizes[j] || raw >= sizes[j]) {
-                key = -1; // Bounds reporting belongs to IndexCheck; never form an illegal GM address.
+                key = INVALID_KEY; // Bounds reporting belongs to IndexCheck; never form an illegal GM address.
                 break;
             }
             key += (raw < 0 ? raw + sizes[j] : raw) * strides[j];
@@ -66,7 +67,7 @@ __aicore__ inline void GlobalSortAdd(LocalTensor<float> sum, LocalTensor<V> valu
 #pragma clang fp contract(off)
     auto* acc = reinterpret_cast<__ubuf__ float*>(sum.GetPhyAddr());
     auto* src = reinterpret_cast<__ubuf__ V*>(value.GetPhyAddr());
-    const uint16_t loops = (count + 63) / 64;
+    const uint16_t loops = (count + FP32_VECTOR_LANES - 1) / FP32_VECTOR_LANES;
     __VEC_SCOPE__
     {
         Reg::RegTensor<float> a, b;
@@ -75,8 +76,8 @@ __aicore__ inline void GlobalSortAdd(LocalTensor<float> sum, LocalTensor<V> valu
         uint32_t remaining = count;
         for (uint16_t i = 0; i < loops; ++i) {
             mask = Reg::UpdateMask<float>(remaining);
-            auto af = Reg::CreateAddrReg<float>(i, 64);
-            auto av = Reg::CreateAddrReg<V>(i, 64);
+            auto af = Reg::CreateAddrReg<float>(i, FP32_VECTOR_LANES);
+            auto av = Reg::CreateAddrReg<V>(i, FP32_VECTOR_LANES);
             Reg::LoadAlign(a, acc, af);
             if constexpr (std::is_same<V, float>::value) {
                 Reg::LoadAlign(b, src, av);
@@ -97,7 +98,7 @@ __aicore__ inline void GlobalSortConvert(LocalTensor<T> dst, LocalTensor<float> 
 #pragma clang fp contract(off)
     auto* acc = reinterpret_cast<__ubuf__ float*>(sum.GetPhyAddr());
     auto* out = reinterpret_cast<__ubuf__ T*>(dst.GetPhyAddr());
-    const uint16_t loops = (count + 63) / 64;
+    const uint16_t loops = (count + FP32_VECTOR_LANES - 1) / FP32_VECTOR_LANES;
     __VEC_SCOPE__
     {
         Reg::RegTensor<float> a;
@@ -106,8 +107,8 @@ __aicore__ inline void GlobalSortConvert(LocalTensor<T> dst, LocalTensor<float> 
         uint32_t remaining = count;
         for (uint16_t i = 0; i < loops; ++i) {
             mask = Reg::UpdateMask<float>(remaining);
-            auto af = Reg::CreateAddrReg<float>(i, 64);
-            auto at = Reg::CreateAddrReg<T>(i, 64);
+            auto af = Reg::CreateAddrReg<float>(i, FP32_VECTOR_LANES);
+            auto at = Reg::CreateAddrReg<T>(i, FP32_VECTOR_LANES);
             Reg::LoadAlign(a, acc, af);
             if constexpr (std::is_same<T, float>::value) {
                 Reg::StoreAlign(out, a, at, mask);
@@ -135,31 +136,34 @@ public:
         pipe.InitBuffer(keyBuf_, Align32(td.indicesFactor * sizeof(KeyT)));
         pipe.InitBuffer(permBuf_, Align32(td.indicesFactor * sizeof(PermT)));
         pipe.InitBuffer(valueBuf_, Align32(td.ubFactor * sizeof(T)));
-        pipe.InitBuffer(sumBuf_, Align32(td.ubFactor * sizeof(float)));
+        if constexpr (ACCUMULATE) {
+            pipe.InitBuffer(sumBuf_, Align32(td.ubFactor * sizeof(float)));
+            sumLocal_ = sumBuf_.Get<float>();
+        }
         keyLocal_ = keyBuf_.Get<KeyT>();
         permLocal_ = permBuf_.Get<PermT>();
         valueLocal_ = valueBuf_.Get<T>();
-        sumLocal_ = sumBuf_.Get<float>();
         block_ = GetBlockIdx();
-        q_ = block_;
+        q_ = block_ / td.cols;
+        columnBlock_ = block_ % td.cols;
         rowBegin_ = int64_t(q_) * td.rowBlockFactor;
         rowEnd_ = rowBegin_ + (q_ + 1 == td.rows ? td.rowTailBlockFactor : td.rowBlockFactor);
-        colBegin_ = 0;
-        colEnd_ = td.a;
+        colBegin_ = int64_t(columnBlock_) * td.colBlockFactor;
+        colEnd_ = colBegin_ + (columnBlock_ + 1 == td.cols ? td.colTailBlockFactor : td.colBlockFactor);
     }
 
     __aicore__ inline void LocalRuns()
     {
-        if (block_ >= td_.rows)
+        if (block_ >= td_.rows * td_.cols)
             return;
         if constexpr (ACCUMULATE) {
             if (td_.rows > 1) {
-                Record(2 * q_, -1);
-                Record(2 * q_ + 1, -1);
+                Record(2 * q_, INVALID_KEY);
+                Record(2 * q_ + 1, INVALID_KEY);
             }
         }
-        const int64_t before = rowBegin_ ? keys_.GetValue(rowBegin_ - 1) : -1;
-        const int64_t after = rowEnd_ < td_.m ? keys_.GetValue(rowEnd_) : -1;
+        const int64_t before = rowBegin_ ? keys_.GetValue(rowBegin_ - 1) : INVALID_KEY;
+        const int64_t after = rowEnd_ < td_.m ? keys_.GetValue(rowEnd_) : INVALID_KEY;
         int64_t begin = rowBegin_;
         while (begin < rowEnd_) {
             const int64_t key = Key(begin);
@@ -192,7 +196,7 @@ public:
     {
         // SyncAll before entry has drained Phase 3a's DMA/vector accesses.
         valueVectorPending_ = valueDmaPending_ = sumDmaPending_ = false;
-        if (block_ >= td_.rows)
+        if (block_ >= td_.rows * td_.cols)
             return;
         const int64_t key = keys_.GetValue(rowEnd_ - 1);
         if (key < 0 || rowEnd_ == td_.m || keys_.GetValue(rowEnd_) != key ||
@@ -205,9 +209,9 @@ public:
                 // REAR means this run continues right, including a whole-row run.
                 // A matching FRONT is the terminal partial; another REAR key is unrelated.
                 uint64_t slot = 2ULL * r + 1;
-                if (meta_.GetValue(slot * 16) != key) {
+                if (meta_.GetValue(slot * EDGE_META_SLOT_ELEMENTS) != key) {
                     --slot;
-                    if (meta_.GetValue(slot * 16) != key)
+                    if (meta_.GetValue(slot * EDGE_META_SLOT_ELEMENTS) != key)
                         break;
                 }
                 // Reuse the exact T-sized value buffer; narrow dtypes need smaller FP32 DMA tiles.
@@ -216,7 +220,7 @@ public:
                 for (uint32_t offset = 0; offset < n; offset += capacity) {
                     const uint32_t count = GlobalSortMin<uint32_t>(capacity, n - offset);
                     PrepareValueDma();
-                    CopyIn(partialLocal, partials_[slot * (td_.edgeSlotPitch / 4) + c + offset], count);
+                    CopyIn(partialLocal, partials_[slot * (td_.edgeSlotPitch / FP32_BYTES) + c + offset], count);
                     GlobalSortEvent<HardEvent::MTE2_V>();
                     GlobalSortAdd(sumLocal_[offset], partialLocal, count);
                     valueVectorPending_ = true;
@@ -236,7 +240,10 @@ public:
     }
 
 private:
-    __aicore__ inline uint32_t Align32(uint32_t n) { return (n + 31) / 32 * 32; }
+    __aicore__ inline uint32_t Align32(uint32_t n)
+    {
+        return (n + UB_ALIGNMENT_BYTES - 1) / UB_ALIGNMENT_BYTES * UB_ALIGNMENT_BYTES;
+    }
     template <typename V>
     __aicore__ inline void CopyIn(LocalTensor<V> dst, GlobalTensor<V> src, uint32_t n)
     {
@@ -263,8 +270,11 @@ private:
     }
     __aicore__ inline void Record(uint64_t slot, int64_t key)
     {
-        meta_.SetValue(slot * 16, key);
-        DataCacheCleanAndInvalid<int64_t, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(meta_[slot * 16]);
+        if (columnBlock_ != 0)
+            return; // Row metadata has exactly one writer, shared by all column partitions.
+        meta_.SetValue(slot * EDGE_META_SLOT_ELEMENTS, key);
+        DataCacheCleanAndInvalid<int64_t, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+            meta_[slot * EDGE_META_SLOT_ELEMENTS]);
     }
     __aicore__ inline void PrepareValueDma()
     {
@@ -332,7 +342,7 @@ private:
         } else {
             GlobalSortEvent<HardEvent::V_MTE3>();
             const uint64_t slot = 2ULL * q_ + (right ? 1 : 0);
-            CopyOut(partials_[slot * (td_.edgeSlotPitch / 4) + c], sumLocal_, n);
+            CopyOut(partials_[slot * (td_.edgeSlotPitch / FP32_BYTES) + c], sumLocal_, n);
             sumDmaPending_ = true;
         }
     }
@@ -347,58 +357,23 @@ private:
     GlobalTensor<T> values_, output_;
     GlobalTensor<int64_t> meta_;
     GlobalTensor<float> partials_;
-    uint32_t block_, q_;
+    uint32_t block_, q_, columnBlock_;
     int64_t rowBegin_, rowEnd_, colBegin_, colEnd_;
-    int64_t keyBegin_ = -1, keyEnd_ = -1;
+    int64_t keyBegin_ = KEY_CACHE_UNSET, keyEnd_ = KEY_CACHE_UNSET;
     bool valueVectorPending_ = false, valueDmaPending_ = false, sumDmaPending_ = false;
 };
-
-// Only the compatibility path with disjoint output needs initialization. The normal in-place path skips it.
-template <typename T>
-__aicore__ inline void GlobalSortCopySelf(TPipe& pipe, GM_ADDR input, GM_ADDR output, int64_t numel)
-{
-    constexpr uint32_t COPY_TILE_BYTES = 1024;
-    const uint64_t bytes = uint64_t(numel) * sizeof(T);
-    const uint64_t perBlock = ((bytes / GetBlockNum() + (bytes % GetBlockNum() != 0)) + 31) / 32 * 32;
-    const uint64_t begin = uint64_t(GetBlockIdx()) * perBlock;
-    if (begin >= bytes)
-        return;
-    GlobalTensor<T> src, dst;
-    src.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(input));
-    dst.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(output));
-    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 1> queue;
-    pipe.InitBuffer(queue, 1, COPY_TILE_BYTES);
-    const uint64_t end = GlobalSortMin<uint64_t>(bytes, begin + perBlock);
-    for (uint64_t pos = begin; pos < end; pos += COPY_TILE_BYTES) {
-        const uint32_t len = GlobalSortMin<uint64_t>(COPY_TILE_BYTES, end - pos);
-        DataCopyExtParams copy{1, len, 0, 0, 0};
-        DataCopyPadExtParams<T> pad{false, 0, 0, 0};
-        auto local = queue.AllocTensor<T>();
-        DataCopyPad(local, src[pos / sizeof(T)], copy, pad);
-        queue.EnQue(local);
-        local = queue.DeQue<T>();
-        DataCopyPad(dst[pos / sizeof(T)], local, copy);
-        queue.FreeTensor(local);
-    }
-    // The caller drains all pipelines once, synchronizes all blocks, then resets UB.
-}
 
 template <typename T, typename IndexT, typename KeyT, typename PermT, bool ACCUMULATE>
 __aicore__ inline void GlobalSortProcess(GM_ADDR input, GM_ADDR values, GM_ADDR indices, GM_ADDR output,
                                          GM_ADDR workspace, const IndexPutV2GlobalSortTilingData& td)
 {
     TPipe pipe;
-    if (input != output) { // Same decision on every block; partial overlap is rejected by the caller contract.
-        GlobalSortCopySelf<T>(pipe, input, output, td.selfNumel);
-        SyncAll();
-        pipe.Reset();
-    }
     if (!td.m || !td.a)
         return;
     TBuf<QuePosition::VECCALC> basesBuf, sizesBuf, stridesBuf;
-    pipe.InitBuffer(basesBuf, 64);
-    pipe.InitBuffer(sizesBuf, 64);
-    pipe.InitBuffer(stridesBuf, 64);
+    pipe.InitBuffer(basesBuf, LAYOUT_ARRAY_BYTES);
+    pipe.InitBuffer(sizesBuf, LAYOUT_ARRAY_BYTES);
+    pipe.InitBuffer(stridesBuf, LAYOUT_ARRAY_BYTES);
     auto bases = basesBuf.Get<uint64_t>();
     auto sizes = sizesBuf.Get<int64_t>();
     auto strides = stridesBuf.Get<int64_t>();
@@ -414,7 +389,8 @@ __aicore__ inline void GlobalSortProcess(GM_ADDR input, GM_ADDR values, GM_ADDR 
                                               reinterpret_cast<__ubuf__ uint64_t*>(bases.GetPhyAddr()),
                                               reinterpret_cast<__ubuf__ int64_t*>(sizes.GetPhyAddr()),
                                               reinterpret_cast<__ubuf__ int64_t*>(strides.GetPhyAddr()), keys);
-    // Ascend950 default SyncAll includes PIPE_ALL: no additional V_S/MTE3_S is required.
+    // Complete all pipeline accesses before reusing the phase buffers.
+    PipeBarrier<PIPE_ALL>();
     SyncAll();
     pipe.Reset();
     SortLib::SortParams sort{};
@@ -424,11 +400,12 @@ __aicore__ inline void GlobalSortProcess(GM_ADDR input, GM_ADDR values, GM_ADDR 
     sort.activeCores = td.activeCores;
     sort.tmpUbSize = td.tmpUbSize;
     sort.isSingleCore = td.isSingleCore;
-    using CountT = std::conditional_t<sizeof(PermT) == 4, uint32_t, int64_t>;
+    using CountT = std::conditional_t<sizeof(PermT) == INT32_BYTES, uint32_t, int64_t>;
     if (!td.isSingleCore || GetBlockIdx() == 0)
         SortLib::SortInvoke<KeyT, PermT, CountT, false>(
             &pipe, keys, reinterpret_cast<__gm__ KeyT*>(workspace + td.wsSorted),
             reinterpret_cast<__gm__ PermT*>(workspace + td.wsPerm), reinterpret_cast<__gm__ char*>(workspace), sort);
+    PipeBarrier<PIPE_ALL>();
     SyncAll();
     pipe.Reset();
     if (td.phase3Mode == GLOBAL_SORT_PHASE3_SIMT) {
@@ -439,6 +416,7 @@ __aicore__ inline void GlobalSortProcess(GM_ADDR input, GM_ADDR values, GM_ADDR 
     op.LocalRuns();
     if constexpr (ACCUMULATE) {
         if (td.rows > 1) {
+            PipeBarrier<PIPE_ALL>();
             SyncAll();
             op.Merge();
         }
@@ -450,11 +428,11 @@ template <typename T, typename IndexT, bool ACCUMULATE>
 __aicore__ inline void GlobalSortDispatch(GM_ADDR input, GM_ADDR values, GM_ADDR indices, GM_ADDR output,
                                           GM_ADDR workspace, const IndexPutV2GlobalSortTilingData& td)
 {
-    if (td.keyBytes == 4 && td.permBytes == 4)
+    if (td.keyBytes == INT32_BYTES && td.permBytes == INT32_BYTES)
         GlobalSortProcess<T, IndexT, int32_t, int32_t, ACCUMULATE>(input, values, indices, output, workspace, td);
-    else if (td.keyBytes == 4)
+    else if (td.keyBytes == INT32_BYTES)
         GlobalSortProcess<T, IndexT, int32_t, int64_t, ACCUMULATE>(input, values, indices, output, workspace, td);
-    else if (td.permBytes == 4)
+    else if (td.permBytes == INT32_BYTES)
         GlobalSortProcess<T, IndexT, int64_t, int32_t, ACCUMULATE>(input, values, indices, output, workspace, td);
     else
         GlobalSortProcess<T, IndexT, int64_t, int64_t, ACCUMULATE>(input, values, indices, output, workspace, td);

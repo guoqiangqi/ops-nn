@@ -24,19 +24,24 @@ import torch_npu  # noqa: F401
 
 from golden import _campaign_inputs, deterministic_e2e_golden
 
+DEFAULT_REPEAT_COUNT = 3
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument("--repeat", type=int, default=DEFAULT_REPEAT_COUNT)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--manifest", type=Path, default=Path(__file__).with_name("v5_manifest.json")
+    )
     args = parser.parse_args()
     if args.repeat < 2:
         parser.error("--repeat must be at least two to check determinism")
     torch.npu.set_device(args.device)
     torch.npu.set_compile_mode(jit_compile=False)
     torch.use_deterministic_algorithms(True)
-    cases = json.loads(Path(__file__).with_name("v5_manifest.json").read_text())
+    cases = json.loads(args.manifest.read_text())
     results = []
     for case in cases:
         name = case["name"]

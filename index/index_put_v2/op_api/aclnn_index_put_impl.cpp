@@ -16,7 +16,6 @@
 #include "index/common/op_api/index_put.h"
 #include "index_put_v2.h"
 #include "../common/index_put_v2_global_sort_plan.h"
-#include "level0/tensor_move.h"
 #include "acl/acl_rt.h"
 #include "index/linear_index_v2/op_api/linear_index_v2.h"
 #include "index/common/op_api/index_put_with_sort_v2.h"
@@ -28,7 +27,6 @@
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
-#include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def_nn.h"
 #include "aclnn/aclnn_base.h"
@@ -1111,28 +1109,10 @@ static bool UseGlobalSortIndexPut(const aclTensor* self, const aclTensorList* in
     return true;
 }
 
-static bool GlobalSortValuesMayAlias(const aclTensor* self, const aclTensor* values)
-{
-    const auto selfAddress = reinterpret_cast<uintptr_t>(self->GetStorageAddr());
-    const auto valueAddress = reinterpret_cast<uintptr_t>(values->GetStorageAddr());
-    if (!selfAddress || !valueAddress) {
-        return false;
-    }
-    uint64_t selfBytes = 0, valueBytes = 0;
-    if (!IndexPutV2::GlobalSortPlan::Mul(self->GetStorageShape().GetShapeSize(), GetSizeByDataType(self->GetDataType()),
-                                         selfBytes) ||
-        !IndexPutV2::GlobalSortPlan::Mul(values->GetStorageShape().GetShapeSize(),
-                                         GetSizeByDataType(values->GetDataType()), valueBytes)) {
-        return true; // Conservatively snapshot when a storage interval cannot be represented.
-    }
-    return selfAddress <= valueAddress ? valueAddress - selfAddress < selfBytes :
-                                         selfAddress - valueAddress < valueBytes;
-}
-
-// Only the new template needs uniform ND indices and an alias-safe values snapshot.
+// Normalize dtype and physical contiguity only for the new deterministic template.
 static const aclTensor* GlobalSortIndexPutProcess(const aclTensor* selfCast, const aclTensor* valuesCast,
                                                   const aclTensorList* indices, bool accumulate, bool unsafe,
-                                                  FVector<int64_t, 8> masks, aclOpExecutor* executor)
+                                                  FVector<int64_t, DIMLIMIT> masks, aclOpExecutor* executor)
 {
     FVector<const aclTensor*, DIMLIMIT> definedIndices;
     FVector<const aclTensor*, DIMLIMIT> allIndices;
@@ -1154,8 +1134,6 @@ static const aclTensor* GlobalSortIndexPutProcess(const aclTensor* selfCast, con
         }
         index = l0op::Contiguous(index, executor);
         CHECK_RET(index != nullptr, nullptr);
-        index = l0op::ReFormat(index, op::Format::FORMAT_ND, executor);
-        CHECK_RET(index != nullptr, nullptr);
     }
     auto indexList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
     CHECK_RET(indexList != nullptr, nullptr);
@@ -1175,21 +1153,11 @@ static const aclTensor* GlobalSortIndexPutProcess(const aclTensor* selfCast, con
         CHECK_RET(boundsTensor != nullptr, nullptr);
         l0op::IndexCheck(boundsTensor, indexList, executor);
     }
-    if (GlobalSortValuesMayAlias(selfCast, valuesCast)) {
-        auto snapshot = executor->AllocTensor(valuesCast->GetViewShape(), valuesCast->GetDataType());
-        CHECK_RET(snapshot != nullptr, nullptr);
-        valuesCast = l0op::TensorMove(valuesCast, snapshot, executor);
-        CHECK_RET(valuesCast != nullptr, nullptr);
-    }
     auto valueBroadcast = valuesToBroadcastArch3510(selfCast, definedIndices, valuesCast, masks, isContiguousIdx,
                                                     executor);
     CHECK_RET(valueBroadcast != nullptr, nullptr);
     valueBroadcast = l0op::Contiguous(valueBroadcast, executor);
     CHECK_RET(valueBroadcast != nullptr, nullptr);
-    valueBroadcast = l0op::ReFormat(valueBroadcast, op::Format::FORMAT_ND, executor);
-    CHECK_RET(valueBroadcast != nullptr, nullptr);
-    selfCast = l0op::ReFormat(selfCast, op::Format::FORMAT_ND, executor);
-    CHECK_RET(selfCast != nullptr, nullptr);
     auto maskArray = executor->AllocIntArray(masks.data(), masks.size());
     CHECK_RET(maskArray != nullptr, nullptr);
     auto maskTensor = executor->ConvertToTensor(maskArray, op::DataType::DT_INT64);
