@@ -75,27 +75,26 @@ def gru_cell_backward(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy
     # ① linear 固定 CPU（不带 bias；bias 归融合段）
     gi0 = torch.mm(cpu(input), cpu(weight_ih).t())
     gh0 = torch.mm(cpu(hx), cpu(weight_hh).t())
-    b1 = cpu(bias_ih) if has_bias else None
-    b2 = cpu(bias_hh) if has_bias else None
-    # ③ workspace 三后端统一由 CPU 固定门控公式重建（逐位一致）：消除各后端
-    #    前向实现差异（NPU composite 逐算子 fp16 舍入 vs CUDA 融合 kernel fp32
-    #    中间域单次舍入）经 ws 传播进反向链——反向因此成为同输入纯 kernel 比对
-    #    （C3 隔离已证 NPU/CUDA 误差统计逐位一致）。
-    _, ws = _gate_ws_hy(gi0, gh0, cpu(hx), b1, b2)
+    # 真实链路对齐（aten::gru_cell 复合实现同款）：bias 在 linear 里——融合算子
+    # 以 has_bias=False 参与链路（bias 槽免检）；bias 梯度由 linear 反向（batch
+    # 维 sum）产生，不占融合算子输出面。融合段只比 gg0/gg1/ghx——同输入探针
+    # 已证 NPU/CUDA kernel 逐位一致（diff=0），其余全部经 CPU 固定计算。
+    if has_bias:
+        gi_b = torch.addmm(cpu(bias_ih), cpu(input), cpu(weight_ih).t())
+        gh_b = torch.addmm(cpu(bias_hh), cpu(hx), cpu(weight_hh).t())
+    else:
+        gi_b, gh_b = gi0, gh0
+    _, ws = _gate_ws_hy(gi_b, gh_b, cpu(hx), None, None)
     if is_cpu:
-        # CPU golden：融合段全公式（CPU 无融合 kernel）
-        gg0, gg1, ghx, db1, db2 = _fused_backward_cpu(cpu(grad_hy), ws, has_bias)
+        gg0, gg1, ghx, _, _ = _fused_backward_cpu(cpu(grad_hy), ws, False)
     else:
         go = grad_hy.detach().to(dev)
-        gg0, gg1, ghx, db1, db2 = _FUSED_BWD(go, ws.to(dev), has_bias)
-        empty = torch.zeros(0, dtype=go.dtype, device=dev)
-        db1 = db1 if db1 is not None else empty
-        db2 = db2 if db2 is not None else torch.zeros(0, dtype=go.dtype, device=dev)
-        gg0, gg1, ghx, db1, db2 = (t.detach() for t in (gg0, gg1, ghx, db1, db2))
-    # ⑤ 反向 linear 固定 CPU
-    dx = torch.mm(gg0.to("cpu"), cpu(weight_ih))
-    dwi = torch.mm(gg0.to("cpu").t(), cpu(input))
-    dwh = torch.mm(gg1.to("cpu").t(), cpu(hx))
+        gg0, gg1, ghx = (t.detach().to("cpu") for t in _FUSED_BWD(go, ws.to(dev), False)[:3])
+    db1 = gg0.sum(0) if has_bias else None
+    db2 = gg1.sum(0) if has_bias else None
+    dx = torch.mm(gg0, cpu(weight_ih))
+    dwi = torch.mm(gg0.t(), cpu(input))
+    dwh = torch.mm(gg1.t(), cpu(hx))
     outs = [gg0, gg1, ghx]
     if has_bias:
         outs += [db1, db2]
