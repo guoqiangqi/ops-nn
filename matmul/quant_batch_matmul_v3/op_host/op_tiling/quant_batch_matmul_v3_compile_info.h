@@ -39,6 +39,10 @@ struct QuantBatchMatmulV3CompileInfo {
     platform_ascendc::SocVersion socVersion;
     NpuArch npuArch;
     std::string socVersionStr = "";
+    // 归一化后的性能模型参数，TilingParse 阶段由平台信息填写；为 0 时按架构默认值回退。
+    double hbmBwTbps = 0.0;
+    double l2BwTbps = 0.0;
+    double cubeFreqMhz = 0.0;
 };
 
 } // namespace optiling

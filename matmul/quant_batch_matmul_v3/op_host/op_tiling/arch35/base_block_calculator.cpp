@@ -91,7 +91,8 @@ BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams
       compileInfo_(compileInfo),
       batchCoreCnt_(batchCoreCnt),
       platformInfo_(platformInfo),
-      enableMixUbCheck_(enableMixUbCheck)
+      enableMixUbCheck_(enableMixUbCheck),
+      perfModel_(GetPerfModel(compileInfo, platformInfo))
 {}
 
 bool BaseBlockCalculator::Compute(BaseBlockMode mode)
@@ -507,16 +508,15 @@ bool BaseBlockCalculator::ShouldKeepOriginForRoofline(uint64_t curBaseM, uint64_
     const double candidateIntensity = GetTileArithmeticIntensity(curBaseM, curBaseN, inputParams_.aDtype,
                                                                  inputParams_.bDtype);
     const double dtypeBytes = GetDtypeBytes(inputParams_.aDtype);
-    if (dtypeBytes <= 0.0 || compileInfo_.aicNum == 0U) {
+    if (dtypeBytes <= 0.0 || compileInfo_.aicNum == 0U || perfModel_.cubeFreqMhz <= 0.0 || perfModel_.l2BwTbps <= 0.0) {
         return false;
     }
 
     // Match EstimateMatmulMacTimeUs: B8 peak is scaled by input element size and replicated over active AICs.
     const double macsPerCycle = static_cast<double>(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE) / dtypeBytes;
-    const double cubeMacsPerUs = macsPerCycle * qmmv3_tiling_const::DAV_3510_CUBE_FREQ_MHZ *
-                                 static_cast<double>(compileInfo_.aicNum);
+    const double cubeMacsPerUs = macsPerCycle * perfModel_.cubeFreqMhz * static_cast<double>(compileInfo_.aicNum);
     // Use effective L2 bandwidth here to avoid over-constraining MX candidates at the early base-block stage.
-    const double l2BytesPerUs = qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION *
+    const double l2BytesPerUs = perfModel_.l2BwTbps * qmmv3_tiling_const::MTE2_BW_UTILIZATION *
                                 qmmv3_tiling_const::BYTES_PER_US_PER_TBPS;
     const double rooflineIntensity = cubeMacsPerUs / l2BytesPerUs;
     const double originComputeBoundLimit = rooflineIntensity * (1.0 + LOAD_BALANCE_ROOFLINE_MARGIN);

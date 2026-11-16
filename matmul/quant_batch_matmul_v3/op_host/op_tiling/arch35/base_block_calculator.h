@@ -20,6 +20,8 @@
 #include "platform/platform_infos_def.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 
+#include "quant_batch_matmul_v3_tiling_util.h"
+
 namespace optiling {
 
 struct QuantBatchMatmulInfo;
@@ -86,6 +88,7 @@ protected:
     uint64_t batchCoreCnt_ = 1UL;
     fe::PlatFormInfos* platformInfo_ = nullptr;
     bool enableMixUbCheck_ = false;
+    PerfModelParams perfModel_;
     BaseBlockRes baseBlockRes_;
 
 private:

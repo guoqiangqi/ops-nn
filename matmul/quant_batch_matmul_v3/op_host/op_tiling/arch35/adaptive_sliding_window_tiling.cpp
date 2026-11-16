@@ -20,6 +20,7 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
+#include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 #include "base_block_calculator.h"
 
@@ -39,8 +40,6 @@ constexpr uint32_t SCALER_FACTOR_DEFAULT = 1;
 constexpr uint32_t SCALER_FACTOR_B_BIT = 8;
 constexpr uint32_t SCALER_FACTOR_M_BIT = 16;
 constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
-
-constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
 } // namespace
 
 namespace optiling {
@@ -318,9 +317,11 @@ ge::graphStatus AdaptiveSlidingWindowTiling::CalcUbTiling()
     ubSize -= qmmv3_tiling_const::DOUBLE_BUFFER_NUM *
               (UB_ALIGN_SIZE - ge::GetSizeByDataType(inputParams_.perTokenScaleDtype));
     basicTiling_.ubCalcM = static_cast<uint32_t>(ubSize / ubCalc);
+    const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(compileInfo_.npuArch);
+    const uint32_t vecCoreGroupNum = aivNumPerAic == 0U ? qmmv3_tiling_const::CORE_RATIO : aivNumPerAic;
     basicTiling_.ubCalcM = std::min(
-        std::min(basicTiling_.ubCalcM, ops::CeilDiv(basicTiling_.baseM, VEC_CORE_GROUP_NUM)),
-        ops::CeilDiv(static_cast<uint32_t>(inputParams_.mSize), VEC_CORE_GROUP_NUM));
+        std::min(basicTiling_.ubCalcM, ops::CeilDiv(basicTiling_.baseM, vecCoreGroupNum)),
+        ops::CeilDiv(static_cast<uint32_t>(inputParams_.mSize), vecCoreGroupNum));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -500,6 +501,11 @@ double AdaptiveSlidingWindowTiling::EstimateMte2LoadTimeUs(const Mte2LoadEstimat
            l2LoadBytes / (l2BandwidthTbps * qmmv3_tiling_const::BYTES_PER_US_PER_TBPS);
 }
 
+PerfModelParams AdaptiveSlidingWindowTiling::GetPerfModelParams() const
+{
+    return GetPerfModel(compileInfo_, context_ == nullptr ? nullptr : context_->GetPlatformInfo());
+}
+
 double AdaptiveSlidingWindowTiling::EstimateMatmulMacTimeUs(uint64_t kAlignSize) const
 {
     const uint64_t alignedM = ops::CeilAlign(inputParams_.mSize, qmmv3_tiling_const::CUBE_BLOCK);
@@ -508,10 +514,13 @@ double AdaptiveSlidingWindowTiling::EstimateMatmulMacTimeUs(uint64_t kAlignSize)
     const uint64_t batchCount = std::max<uint64_t>(1UL, inputParams_.batchC);
     const double totalMacs = static_cast<double>(batchCount) * static_cast<double>(alignedM) *
                              static_cast<double>(alignedN) * static_cast<double>(alignedK);
+    const PerfModelParams perfModel = GetPerfModelParams();
     const double macsPerCycle = static_cast<double>(
         GetShapeWithDataType(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE, inputParams_.aDtype));
-    return totalMacs / static_cast<double>(CalUsedCoreNum()) / macsPerCycle /
-           qmmv3_tiling_const::DAV_3510_CUBE_FREQ_MHZ;
+    if (macsPerCycle <= 0.0 || perfModel.cubeFreqMhz <= 0.0) {
+        return 0.0;
+    }
+    return totalMacs / static_cast<double>(CalUsedCoreNum()) / macsPerCycle / perfModel.cubeFreqMhz;
 }
 
 uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum(uint32_t mTile, uint32_t nTile)

@@ -14,24 +14,26 @@
  */
 #include "quant_batch_matmul_v3_tiling_util.h"
 
+#include <cstdlib>
+#include <cstring>
 #include <new>
 #include "error_util.h"
 #include "quant_batch_matmul_v3_checker.h"
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
 #include "quant_batch_matmul_v3_checker_arch_9201.h"
+#include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 namespace {
-// Minimum HBM bandwidth of DAV_3510 series, in TB/s.
-constexpr double HBM_BW = 1.4;
-// Minimum L2 bandwidth of DAV_3510 series, in TB/s.
-constexpr double L2_BW = 5.2;
-// MXFP4 Cube throughput of 32-core DAV_3510 series, in TFLOPS.
-constexpr double MXFP4_CUBE_THROUGHPUT = 1728.0;
-// MXFP8 Cube throughput of 32-core DAV_3510 series, in TFLOPS.
-constexpr double MXFP8_CUBE_THROUGHPUT = 864.0;
 constexpr double MMAD_OPS_PER_DOT = 2.0;
+// 1024: KB to B and 1000: MHz to GHz for the platform rate-based bandwidth formula.
+constexpr double KB_SIZE = 1024.0;
+constexpr double MHZ_PER_GHZ = 1000.0;
+// The switch allows disabling the MX L0C ping-pong template per process without a rebuild.
+constexpr const char* MX_L0C_PINGPONG_SWITCH = "QBMM_V3_MX_L0C_PINGPONG";
+// The switch falls the performance model back to the per-arch defaults when platform values misbehave.
+constexpr const char* PERF_MODEL_SWITCH = "QBMM_V3_PERF_MODEL";
 constexpr uint64_t MMAD_BLOCK_SIZE = 256UL;
 constexpr uint64_t MX_SCALE_GROUP_SIZE = 32UL;
 constexpr uint64_t L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
@@ -40,6 +42,28 @@ constexpr uint64_t PERCENT_BASE = 100UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_SIZE = L2_CACHE_SIZE * L2_CACHE_THRESHOLD_PERCENT / PERCENT_BASE;
 constexpr uint64_t MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 128UL;
 constexpr uint64_t MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 256UL;
+// Pre-normalization fixed DAV_3510 constants. They are kept verbatim so the 3510 MX L0C ping-pong
+// predicate (and therefore the 3510 tiling) stays identical to the version before the perf model.
+constexpr double LEGACY_DAV_3510_HBM_BW_TBPS = 1.4;
+constexpr double LEGACY_DAV_3510_L2_BW_TBPS = 5.2;
+constexpr double LEGACY_DAV_3510_MXFP8_CUBE_TFLOPS = 864.0;
+constexpr double LEGACY_DAV_3510_MXFP4_CUBE_TFLOPS = 1728.0;
+
+struct MxCubeBoundModel {
+    double hbmBwTbps;
+    double l2BwTbps;
+    double cubeTflops;
+};
+
+MxCubeBoundModel GetMxCubeBoundModel(NpuArch npuArch, const PerfModelParams& perfModel, bool isMxfp4Input)
+{
+    if (npuArch == Ops::Base::DAV_3510) {
+        // Legacy 32-core DAV_3510 constants, independent of the platform-reported rates.
+        return {LEGACY_DAV_3510_HBM_BW_TBPS, LEGACY_DAV_3510_L2_BW_TBPS,
+                isMxfp4Input ? LEGACY_DAV_3510_MXFP4_CUBE_TFLOPS : LEGACY_DAV_3510_MXFP8_CUBE_TFLOPS};
+    }
+    return {perfModel.hbmBwTbps, perfModel.l2BwTbps, GetCubeThroughputTflops(perfModel, isMxfp4Input ? 2UL : 1UL)};
+}
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
@@ -64,7 +88,7 @@ bool CheckShapeWithChecker(gert::TilingContext* context, const QuantBatchMatmulI
     delete qmmV3Checker;
     return res;
 }
-bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
+bool IsMxCubeBound(NpuArch npuArch, const QuantBatchMatmulInfo& inputParams, const PerfModelParams& perfModel)
 {
     const uint64_t m = inputParams.mSize;
     const uint64_t n = inputParams.nSize;
@@ -77,7 +101,10 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
     if (!isMxfp4Input && !isMxfp8Input) {
         return false;
     }
-    const double cubeThroughput = isMxfp4Input ? MXFP4_CUBE_THROUGHPUT : MXFP8_CUBE_THROUGHPUT;
+    // MXFP4 packs 32 K elements per MMAD cycle, twice the MXFP8 count.
+    // DAV_3510 keeps the legacy fixed rates so its tiling is independent of the perf model.
+    const MxCubeBoundModel model = GetMxCubeBoundModel(npuArch, perfModel, isMxfp4Input);
+    const double cubeThroughput = model.cubeTflops;
     const uint64_t aInputCost = m * k;
     const uint64_t bInputCost = n * k;
     const uint64_t aScaleCost = ops::CeilDiv(aInputCost, MX_SCALE_GROUP_SIZE);
@@ -95,17 +122,187 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
                              GetSizeWithDataType(bL2Cost, inputParams.bDtype) +
                              GetSizeWithDataType(ops::CeilDiv(bL2Cost, MX_SCALE_GROUP_SIZE), inputParams.scaleDtype);
     const uint64_t l2Footprint = hbmBytes + copyOutBytes;
-    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? L2_BW : HBM_BW;
-    const double transferCost = static_cast<double>(hbmBytes) / HBM_BW + static_cast<double>(l2Bytes) / L2_BW +
+    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? model.l2BwTbps : model.hbmBwTbps;
+    const double transferCost = static_cast<double>(hbmBytes) / model.hbmBwTbps +
+                                static_cast<double>(l2Bytes) / model.l2BwTbps +
                                 static_cast<double>(copyOutBytes) / copyOutBandwidth;
     const double computeCost = MMAD_OPS_PER_DOT * static_cast<double>(m) * static_cast<double>(n) *
                                static_cast<double>(k) / cubeThroughput;
     return computeCost > transferCost;
 }
 
+// 平台规格字符串转非负数值；空串、负数、尾部垃圾、非法或溢出时返回 0，由调用方回退默认值。
+int64_t ParsePlatformRate(const std::string& str)
+{
+    if (str.empty()) {
+        return 0;
+    }
+    try {
+        size_t pos = 0;
+        long long parsed = std::stoll(str, &pos, 10); // 10: 十进制
+        if (pos != str.size() || parsed < 0) {
+            return 0;
+        }
+        return static_cast<int64_t>(parsed);
+    } catch (const std::exception&) {
+        return 0;
+    }
+}
+
+void ReadPlatformRate(fe::PlatFormInfos& platformInfo, const char* label, const char* key, int64_t& value)
+{
+    std::string text;
+    if (platformInfo.GetPlatformRes(label, key, text)) {
+        value = ParsePlatformRate(text);
+    }
+}
+
+uint32_t GetCapabilityAivNumPerAic(NpuArch npuArch)
+{
+    const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(npuArch);
+    return aivNumPerAic == 0U ? qmmv3_tiling_const::CORE_RATIO : aivNumPerAic;
+}
+
+ArchCapabilities MakeDefaultCapabilities(NpuArch npuArch)
+{
+    ArchCapabilities capabilities;
+    capabilities.aivNumPerAic = GetCapabilityAivNumPerAic(npuArch);
+    capabilities.perfModel = GetArchDefaultPerfModel(npuArch, qmmv3_tiling_const::DAV_3510_CORE_NUM);
+    return capabilities;
+}
+
+ArchCapabilities MakeLoadBalanceCapabilities(NpuArch npuArch)
+{
+    ArchCapabilities capabilities;
+    capabilities.aivNumPerAic = GetCapabilityAivNumPerAic(npuArch);
+    capabilities.useLoadBalanceBaseBlock = true;
+    capabilities.useAdaptiveL1Plan = false;
+    capabilities.useAdaptiveAFullLoad = false;
+    capabilities.normalizeTailSplit = false;
+    capabilities.useDedicatedChecker = true;
+    // 9 * 64 + 1 blocks is exactly the historical 10-round early exit on 64 cores; retuned per arch later.
+    capabilities.maxSearchBlocks = 9UL * qmmv3_tiling_const::DAV_9201_CORE_NUM + 1UL;
+    capabilities.perfModel = GetArchDefaultPerfModel(npuArch, qmmv3_tiling_const::DAV_9201_CORE_NUM);
+    return capabilities;
+}
 } // namespace
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams)
+PerfModelParams GetArchDefaultPerfModel(NpuArch npuArch, uint32_t aicNum)
+{
+    PerfModelParams perfModel;
+    switch (npuArch) {
+        case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
+            perfModel.aicNum = aicNum == 0U ? qmmv3_tiling_const::DAV_9201_CORE_NUM : aicNum;
+            perfModel.hbmBwTbps = qmmv3_tiling_const::DAV_9201_MAX_HBM_BW_TBPS;
+            perfModel.l2BwTbps = qmmv3_tiling_const::DAV_9201_MAX_L2_BW_TBPS;
+            perfModel.cubeFreqMhz = qmmv3_tiling_const::DAV_9201_CUBE_FREQ_MHZ;
+            break;
+        default:
+            perfModel.aicNum = aicNum == 0U ? qmmv3_tiling_const::DAV_3510_CORE_NUM : aicNum;
+            break;
+    }
+    return perfModel;
+}
+
+PerfModelParams GetPerfModel(const QuantBatchMatmulV3CompileInfo& compileInfo, fe::PlatFormInfos* platformInfo)
+{
+    // DAV_3510 keeps the fixed pre-normalization constants and must never depend on platform values;
+    // this keeps the 3510 tiling identical to the version before the perf model was introduced.
+    if (compileInfo.npuArch == Ops::Base::DAV_3510) {
+        return GetArchDefaultPerfModel(compileInfo.npuArch, compileInfo.aicNum);
+    }
+    if (!IsTilingFeatureEnabled(PERF_MODEL_SWITCH, true)) {
+        return GetArchDefaultPerfModel(compileInfo.npuArch, compileInfo.aicNum);
+    }
+    uint32_t coreNum = compileInfo.aicNum;
+    int64_t platformCoreNum = 0;
+    int64_t freqMhz = 0;
+    int64_t ddrRate = 0;
+    int64_t l2Rate = 0;
+    if (platformInfo != nullptr) {
+        ReadPlatformRate(*platformInfo, "SoCInfo", "ai_core_cnt", platformCoreNum);
+        ReadPlatformRate(*platformInfo, "AICoreSpec", "cube_freq", freqMhz);
+        ReadPlatformRate(*platformInfo, "AICoreMemoryRates", "ddr_rate", ddrRate);
+        ReadPlatformRate(*platformInfo, "AICoreMemoryRates", "l2_rate", l2Rate);
+        if (platformCoreNum > 0) {
+            coreNum = static_cast<uint32_t>(platformCoreNum);
+        }
+    }
+    PerfModelParams perfModel = GetArchDefaultPerfModel(compileInfo.npuArch, coreNum);
+    if (freqMhz > 0) {
+        perfModel.cubeFreqMhz = static_cast<double>(freqMhz);
+    }
+    if (ddrRate > 0) {
+        perfModel.hbmBwTbps = perfModel.cubeFreqMhz / MHZ_PER_GHZ * static_cast<double>(perfModel.aicNum) *
+                              static_cast<double>(ddrRate) / KB_SIZE;
+    }
+    if (l2Rate > 0) {
+        perfModel.l2BwTbps = perfModel.cubeFreqMhz / MHZ_PER_GHZ * static_cast<double>(perfModel.aicNum) *
+                             static_cast<double>(l2Rate) / KB_SIZE;
+    }
+    // TilingParse caches the resolved model; cached non-zero values take precedence over re-querying.
+    if (compileInfo.hbmBwTbps > 0.0) {
+        perfModel.hbmBwTbps = compileInfo.hbmBwTbps;
+    }
+    if (compileInfo.l2BwTbps > 0.0) {
+        perfModel.l2BwTbps = compileInfo.l2BwTbps;
+    }
+    if (compileInfo.cubeFreqMhz > 0.0) {
+        perfModel.cubeFreqMhz = compileInfo.cubeFreqMhz;
+    }
+    return perfModel;
+}
+
+const ArchCapabilities& GetArchCapabilities(NpuArch npuArch)
+{
+    static const ArchCapabilities dav3510Capabilities = [] {
+        ArchCapabilities capabilities = MakeDefaultCapabilities(Ops::Base::DAV_3510);
+        capabilities.useMxL0CPingpong = true;
+        return capabilities;
+    }();
+    // The 9201 MX L0C ping-pong template defaults off after the P0 regression; the env switch
+    // QBMM_V3_MX_L0C_PINGPONG=1 re-enables it explicitly for A/B testing.
+    static const ArchCapabilities dav9201Capabilities = MakeLoadBalanceCapabilities(NpuArch::DAV_9201);
+    static const ArchCapabilities dav9202Capabilities = MakeLoadBalanceCapabilities(NpuArch::DAV_9202);
+    static const ArchCapabilities defaultCapabilities = [] {
+        ArchCapabilities capabilities = MakeDefaultCapabilities(NpuArch::DAV_RESV);
+        capabilities.useAdaptiveL1Plan = false;
+        capabilities.useAdaptiveAFullLoad = false;
+        capabilities.normalizeTailSplit = false;
+        return capabilities;
+    }();
+    switch (npuArch) {
+        case Ops::Base::DAV_3510:
+            return dav3510Capabilities;
+        case NpuArch::DAV_9201:
+            return dav9201Capabilities;
+        case NpuArch::DAV_9202:
+            return dav9202Capabilities;
+        default:
+            return defaultCapabilities;
+    }
+}
+
+bool IsTilingFeatureEnabled(const char* featureName, bool defaultValue)
+{
+    if (featureName == nullptr) {
+        return defaultValue;
+    }
+    const char* value = std::getenv(featureName);
+    if (value == nullptr) {
+        return defaultValue;
+    }
+    if (std::strcmp(value, "0") == 0) {
+        return false;
+    }
+    if (std::strcmp(value, "1") == 0) {
+        return true;
+    }
+    return defaultValue;
+}
+
+bool IsMxL0CPingpong(NpuArch npuArch, const QuantBatchMatmulInfo& inputParams, const PerfModelParams& perfModel)
 {
     bool isMxfp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1;
     bool isMxfp8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
@@ -119,7 +316,17 @@ bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams)
     bool isInnerAxisAligned = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
                               GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsMxCubeBound(inputParams);
+           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned &&
+           IsMxCubeBound(npuArch, inputParams, perfModel);
+}
+
+bool IsMxL0CPingpongEnabled(NpuArch npuArch, const QuantBatchMatmulInfo& inputParams,
+                            const PerfModelParams& perfModel)
+{
+    // The capability bit is the per-arch default; the env switch may force it on/off for A/B tests.
+    const bool enabledByDefault = GetArchCapabilities(npuArch).useMxL0CPingpong;
+    return IsTilingFeatureEnabled(MX_L0C_PINGPONG_SWITCH, enabledByDefault) &&
+           IsMxL0CPingpong(npuArch, inputParams, perfModel);
 }
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo& inputParams,

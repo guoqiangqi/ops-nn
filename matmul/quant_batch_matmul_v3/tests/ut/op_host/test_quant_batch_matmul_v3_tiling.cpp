@@ -192,6 +192,9 @@ static void InitPlatformInfo(const std::string& socVersion, gert::TilingContext*
         aicoreSpec["cube_freq"] = "1000";
     } else if (socVersion.compare("Ascend910B4") == 0) {
         aicoreSpec["cube_freq"] = "1650";
+    } else if (socVersion.compare("Dav3510") == 0) {
+        // Keep the fixture aligned with the real Ascend950 platform config; 9201/9202 stay at 1800.
+        aicoreSpec["cube_freq"] = "1650";
     }
 
     if (aicNum > 0) {

@@ -35,28 +35,6 @@ constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT = 128UL * 1024UL * 1024UL;
 // Keep A full-load if repeated A reads exceed this share of non-full-load GM traffic.
 constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 
-struct MxTilingCapabilities {
-    optiling::BaseBlockMode baseBlockMode;
-    bool useDedicatedChecker;
-    bool useAdaptiveL1Plan;
-    bool useAdaptiveAFullLoad;
-    bool normalizeSingleRoundTailSplit;
-};
-
-const MxTilingCapabilities& GetMxTilingCapabilities(NpuArch npuArch)
-{
-    static const MxTilingCapabilities defaultCapabilities = {optiling::BaseBlockMode::DEFAULT, false, true, true, true};
-    static const MxTilingCapabilities loadBalanceCapabilities = {optiling::BaseBlockMode::LOAD_BALANCE, true, false,
-                                                                 false, false};
-    switch (npuArch) {
-        case NpuArch::DAV_9201:
-        case NpuArch::DAV_9202:
-            return loadBalanceCapabilities;
-        default:
-            return defaultCapabilities;
-    }
-}
-
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_3510),
                                                static_cast<int32_t>(NpuArch::DAV_9201),
                                                static_cast<int32_t>(NpuArch::DAV_9202)};
@@ -160,10 +138,41 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
                                         static_cast<uint64_t>(BatchMode::WITH_BATCH);
 }
 
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsMxL0CPingpongCapable() const
+{
+    return IsMxL0CPingpongEnabled(compileInfo_.npuArch, inputParams_, GetPerfModelParams());
+}
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsL0CPingpongSpaceFit(uint64_t baseM, uint64_t baseN) const
+{
+    return baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <=
+           aicoreParams_.l0cSize;
+}
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::UseMxL0CPingpong() const
+{
+    // Mirror CalL1Tiling's dbL0C decision so the scale window and the kernel selection stay consistent.
+    return IsMxL0CPingpongCapable() && IsL0CPingpongSpaceFit(adaptiveWin_.baseM, adaptiveWin_.baseN) &&
+           CheckBiasAndScale(adaptiveWin_.baseN, qmmv3_tiling_const::DOUBLE_BUFFER_NUM);
+}
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::ResolveMxL0CPingpong() const
+{
+    if (compileInfo_.npuArch == Ops::Base::DAV_3510) {
+        // Pre-normalization behavior: the legacy predicate alone selects the ping-pong template.
+        return IsMxL0CPingpong(compileInfo_.npuArch, inputParams_, GetPerfModelParams());
+    }
+    return UseMxL0CPingpong();
+}
+
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 {
-    // L0C ping-pong remains a DAV_3510-only template; Ascend960 does not register kernel type 9/10.
-    const bool useMxL0CPingpong = compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_);
+    // The ping-pong template needs a second L0C output buffer; dbL0C carries that hard constraint.
+    // DAV_3510 keeps the legacy kernel selection that does not depend on dbL0C.
+    const bool useMxL0CPingpong =
+        ResolveMxL0CPingpong() &&
+        (compileInfo_.npuArch == Ops::Base::DAV_3510 ||
+         basicTiling_.dbL0c == qmmv3_tiling_const::DOUBLE_BUFFER_NUM);
     if (isAFullLoad_ && useMxL0CPingpong) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
     }
@@ -178,7 +187,7 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::CheckDtype() const
 {
-    if (GetMxTilingCapabilities(compileInfo_.npuArch).useDedicatedChecker) {
+    if (GetArchCapabilities(compileInfo_.npuArch).useDedicatedChecker) {
         // tiling_util's arch switch has no Ascend960 case, so the MX checker is invoked directly here.
         QuantBatchMatmulV3CheckerArch9201 checker(context_, inputParams_);
         return checker.CheckDtype();
@@ -191,7 +200,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CheckShape(const std::vector<gert::S
                                                        const gert::StorageShape* pertokenShape,
                                                        const std::vector<int64_t>& dimValueOfMKN) const
 {
-    if (GetMxTilingCapabilities(compileInfo_.npuArch).useDedicatedChecker) {
+    if (GetArchCapabilities(compileInfo_.npuArch).useDedicatedChecker) {
         QuantBatchMatmulV3CheckerArch9201 checker(context_, inputParams_);
         return checker.CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
     }
@@ -200,12 +209,14 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CheckShape(const std::vector<gert::S
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
 {
-    const MxTilingCapabilities& capabilities = GetMxTilingCapabilities(compileInfo_.npuArch);
-    fe::PlatFormInfos* platformInfo = capabilities.baseBlockMode == BaseBlockMode::LOAD_BALANCE ?
-                                          context_->GetPlatformInfo() :
-                                          nullptr;
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), platformInfo);
-    if (!calculator.Compute(capabilities.baseBlockMode)) {
+    const ArchCapabilities& capabilities = GetArchCapabilities(compileInfo_.npuArch);
+    const BaseBlockMode baseBlockMode = capabilities.useLoadBalanceBaseBlock ? BaseBlockMode::LOAD_BALANCE :
+                                                                               BaseBlockMode::DEFAULT;
+    fe::PlatFormInfos* platformInfo = capabilities.useLoadBalanceBaseBlock ? context_->GetPlatformInfo() : nullptr;
+    // The base block search never applies the 2x L0C budget: the ping-pong decision is taken after the
+    // base block is fixed, so enabling it can never change baseM/baseN or the wave count.
+    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), platformInfo, false);
+    if (!calculator.Compute(baseBlockMode)) {
         return false;
     }
     const BaseBlockRes& baseBlockRes = calculator.GetOutput();
@@ -281,7 +292,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum()
 {
     const uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
     const uint64_t currentKL1 = static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
-    const MxTilingCapabilities& capabilities = GetMxTilingCapabilities(compileInfo_.npuArch);
+    const ArchCapabilities& capabilities = GetArchCapabilities(compileInfo_.npuArch);
     MxL1Plan plan = {currentKL1, tilingData_.matmulTiling.scaleKL1, qmmv3_tiling_const::L1_TWO_BUFFER};
     if (capabilities.useAdaptiveL1Plan) {
         const MxL1EstimateParams currentParams = BuildL1EstimateParams(currentKL1, tilingData_.matmulTiling.scaleKL1,
@@ -315,8 +326,8 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::DeriveScaleKL1(uint32_t& scaleFa
     uint64_t scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
                                  static_cast<uint64_t>(scaleFactorB) * stepKb * baseK);
     const uint64_t outputSize = GetSizeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
-    if (compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_) &&
-        outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT && scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
+    if (ResolveMxL0CPingpong() && outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
+        scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
         AdjustScaleFactorForL0CPingpong(scaleFactorA, static_cast<uint32_t>(stepKa), static_cast<uint32_t>(baseK));
         AdjustScaleFactorForL0CPingpong(scaleFactorB, static_cast<uint32_t>(stepKb), static_cast<uint32_t>(baseK));
         scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
@@ -363,12 +374,12 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
 
     // A full-load uses the third buffer only for the B-side pipeline. Otherwise, keep the current stepK and enable
     // triple-buffer only when the current double buffer cannot cover K and MTE2 is expected to dominate.
-    const bool canUseCurrentThreeBuffer = currentParams.isAFullLoad ||
-                                          (isCurrentTwoBufferNotOverK &&
-                                           IsMte2Bound(qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS *
-                                                           qmmv3_tiling_const::MTE2_BW_UTILIZATION,
-                                                       qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS *
-                                                           qmmv3_tiling_const::MTE2_BW_UTILIZATION));
+    const PerfModelParams perfModel = GetPerfModelParams();
+    const bool canUseCurrentThreeBuffer =
+        currentParams.isAFullLoad ||
+        (isCurrentTwoBufferNotOverK &&
+         IsMte2Bound(perfModel.hbmBwTbps * qmmv3_tiling_const::MTE2_BW_UTILIZATION,
+                     perfModel.l2BwTbps * qmmv3_tiling_const::MTE2_BW_UTILIZATION));
     if (canUseCurrentThreeBuffer && CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
         return MakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER);
     }
@@ -537,7 +548,7 @@ double AdaptiveSlidingWindowMXBasicAPITiling::EstimateMacTimeUs() const
 
 void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
 {
-    const MxTilingCapabilities& capabilities = GetMxTilingCapabilities(compileInfo_.npuArch);
+    const ArchCapabilities& capabilities = GetArchCapabilities(compileInfo_.npuArch);
     if (!capabilities.useAdaptiveAFullLoad) {
         if (adaptiveWin_.mBlockCnt == 0UL) {
             isAFullLoad_ = false;
@@ -597,7 +608,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
     } else {
         CalcTailBasicBlock();
     }
-    if (GetMxTilingCapabilities(compileInfo_.npuArch).normalizeSingleRoundTailSplit) {
+    if (GetArchCapabilities(compileInfo_.npuArch).normalizeTailSplit) {
         NormalizeSingleRoundTailSplitBasicBlock();
     }
 }
