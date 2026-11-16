@@ -345,3 +345,19 @@ TEST_F(AInplaceSubFusionPassTest, ascend350RetainsLegacyFusion)
     EXPECT_TRUE(FindNodeByType(graph, "TensorMove"));
     EXPECT_TRUE(FindNodeByType(graph, "ScatterSub"));
 }
+
+TEST_F(AInplaceSubFusionPassTest, native950RetainsNodeWithoutMatchingNpuArch)
+{
+    for (const std::string arch : {"", "2201"}) {
+        SetPlatform("Ascend950");
+        Ops::NN::Test::SetPlatformNpuArch("Ascend950", arch);
+        SCOPED_TRACE(arch);
+        auto graph = BuildTestGraph(DT_FLOAT, {4, 8}, {2}, {2, 8});
+        CustomPassContext context;
+        OPS::NN::AInplaceSubFusionPass pass;
+        EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+        EXPECT_TRUE(FindNodeByType(graph, "InplaceSub"));
+        EXPECT_FALSE(FindNodeByType(graph, "TensorMove"));
+        EXPECT_FALSE(FindNodeByType(graph, "ScatterSub"));
+    }
+}

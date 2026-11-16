@@ -315,9 +315,9 @@ TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_int32_success)
     EXPECT_TRUE(FindNodeByType(graph, "ScatterNdAdd"));
 }
 
-TEST_F(TensorScatterAddFusionPassTest, scatterNonAliasingAdd960PreservesNativeRoute)
+TEST_F(TensorScatterAddFusionPassTest, scatterNonAliasingAddNamedTargetsPreserveNativeRoute)
 {
-    for (const std::string soc : {"Ascend960DT", "Ascend960PR"}) {
+    for (const std::string soc : {"Ascend950", "Ascend960DT", "Ascend960PR"}) {
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optionalInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
@@ -325,8 +325,8 @@ TEST_F(TensorScatterAddFusionPassTest, scatterNonAliasingAdd960PreservesNativeRo
         optionalInfo.soc_version = soc;
         fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
-        const std::string nativeArch = soc == "Ascend960DT" ? "9201" : "9202";
-        for (const std::string arch : {nativeArch, std::string{}}) {
+        const std::string nativeArch = soc == "Ascend950" ? "3510" : (soc == "Ascend960DT" ? "9201" : "9202");
+        for (const std::string arch : {nativeArch, std::string{}, std::string{"2201"}}) {
             Ops::NN::Test::SetPlatformNpuArch(soc, arch);
             SCOPED_TRACE(soc);
             SCOPED_TRACE(arch);
