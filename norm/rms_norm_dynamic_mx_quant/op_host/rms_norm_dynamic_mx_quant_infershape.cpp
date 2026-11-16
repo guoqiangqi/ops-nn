@@ -20,6 +20,7 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "util/math_util.h"
+#include "platform/platform_info.h"
 
 using namespace ge;
 namespace ops {
@@ -46,6 +47,8 @@ constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t DIM_VALUE_ONE = 1;
 constexpr size_t INPUT_MAX_DIM_NUM = 7;
 constexpr size_t INPUT_X_INDEX = 0;
+constexpr size_t INPUT_GAMMA_INDEX = 1;
+constexpr size_t INPUT_BETA_INDEX = 2;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t OUTPUT_SCALE_INDEX = 1;
 constexpr size_t OUTPUT_RSTD_INDEX = 2;
@@ -54,6 +57,22 @@ constexpr size_t ATTR_RSTD_INDEX = 4;
 
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2,
                                                                         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
+
+// GE编译目标的regbase平台判定：查询GE侧编译平台信息而非当前运行设备。
+// A2/A3/未知平台/查询失败均按非regbase处理，保持原有推导行为。
+static bool IsRegbaseForInfer()
+{
+    fe::PlatFormInfos platformInfo;
+    fe::OptionalInfos optionalInfo;
+    if (fe::PlatformInfoManager::GeInstance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        ge::GRAPH_SUCCESS) {
+        return false;
+    }
+    auto platform = platform_ascendc::PlatformAscendC(&platformInfo);
+    const static std::set<NpuArch> regbaseNpuArchs = {Ops::Base::DAV_3510, Ops::Base::DAV_5102, Ops::Base::DAV_9201,
+                                                      Ops::Base::DAV_9202, Ops::Base::DAV_5162};
+    return regbaseNpuArchs.find(platform.GetCurNpuArch()) != regbaseNpuArchs.end();
+}
 
 graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
 {
@@ -77,8 +96,35 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, mxScaleShape);
 
     gert::Shape* rstdShape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
-    if (hasOutputRstd) {
-        OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
+
+    // gamma/beta已知形状校验：推导全空输出前拦截非法长度，防止GE折叠全空输出节点后
+    // tiling校验被绕过。gamma须一维且长度等于x尾轴（-1为unknown dim标记时跳过比较，
+    // 保留未知维语义）；beta（可选输入）存在时同规则。仅regbase编译目标启用，
+    // 非regbase平台保持原有推导行为。
+    if (IsRegbaseForInfer()) {
+        const gert::Shape* gammaShape = context->GetInputShape(INPUT_GAMMA_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
+        int64_t xLastDim = xShape->GetDim(xShape->GetDimNum() - 1);
+        OP_CHECK_IF(gammaShape->GetDimNum() != 1,
+                    OP_LOGE(context->GetNodeName(), "Input gamma rank[%lu] should be 1.", gammaShape->GetDimNum()),
+                    return ge::GRAPH_FAILED);
+        if (xLastDim >= 0 && gammaShape->GetDim(0) >= 0 && gammaShape->GetDim(0) != xLastDim) {
+            OP_LOGE(context->GetNodeName(), "Input gamma dim[%ld] should be equal to x's last dim[%ld].",
+                    gammaShape->GetDim(0), xLastDim);
+            return ge::GRAPH_FAILED;
+        }
+        const gert::Shape* betaShape = context->GetInputShape(INPUT_BETA_INDEX);
+        if (betaShape != nullptr) {
+            OP_CHECK_IF(betaShape->GetDimNum() != 1,
+                        OP_LOGE(context->GetNodeName(), "Input beta rank[%lu] should be 1.", betaShape->GetDimNum()),
+                        return ge::GRAPH_FAILED);
+            if (xLastDim >= 0 && betaShape->GetDim(0) >= 0 && betaShape->GetDim(0) != xLastDim) {
+                OP_LOGE(context->GetNodeName(), "Input beta dim[%ld] should be equal to x's last dim[%ld].",
+                        betaShape->GetDim(0), xLastDim);
+                return ge::GRAPH_FAILED;
+            }
+        }
     }
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
@@ -108,6 +154,10 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     if (hasOutputRstd) {
         *rstdShape = *xShape;
         rstdShape->SetDim(lastDim, DIM_VALUE_ONE);
+    } else {
+        // output_rstd=false时rstd为无效输出，显式置空形状，保证GE侧空进空出时所有输出均为空
+        *rstdShape = *xShape;
+        rstdShape->SetDim(lastDim, 0);
     }
 
     OP_LOGD(context->GetNodeName(), "x shape is : %s, y shape is %s, mxscale shape is %s.",
