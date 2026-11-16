@@ -58,10 +58,10 @@ static inline ge::graphStatus CheckWeightNz(const gert::TilingContext& context, 
                                                    .c_str());
         return ge::GRAPH_FAILED;
     }
-    auto bShape = context.GetInputShape(X2_IDX)->GetOriginShape();
+    auto bShape = context.GetInputShape(X2_IDX)->GetStorageShape();
     size_t bDims = bShape.GetDimNum();
     OP_TILING_CHECK(
-        bDims == EXPECTED_NZ_DIM,
+        bDims != EXPECTED_NZ_DIM,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             args.opName, "x2", Ops::NN::FormatString("%zu", bDims).c_str(),
             Ops::NN::FormatString("The storage shape dim of %s must be %d", "x2", static_cast<int>(EXPECTED_NZ_DIM))

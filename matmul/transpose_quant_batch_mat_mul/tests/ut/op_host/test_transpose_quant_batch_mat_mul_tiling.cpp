@@ -89,7 +89,19 @@ static ge::graphStatus RunTqbmmTiling(
 {
     const string opType = "TransposeQuantBatchMatMul";
     gert::StorageShape x1S = {x1Shape, x1Shape};
-    gert::StorageShape x2S = {x2Shape, x2Shape};
+    std::vector<int64_t> x2View(x2Shape);
+    std::vector<int64_t> x2Storage = x2View;
+    if (x2Format == ge::FORMAT_FRACTAL_NZ) {
+        const int64_t c0 = 32 / std::max<int64_t>(1, ge::GetSizeByDataType(x2Dtype));
+        const int64_t m0 = 16;
+        const auto ceilDiv = [](int64_t a, int64_t b) { return (a + b - 1) / b; };
+        x2Storage = {x2View[0], ceilDiv(x2View[1], m0), ceilDiv(x2View[2], c0), m0, c0};
+    }
+    gert::StorageShape x2S;
+    x2S.MutableOriginShape() = gert::Shape(x2Shape);
+    for (auto dim : x2Storage) {
+        x2S.MutableStorageShape().AppendDim(dim);
+    }
     gert::StorageShape x1ScaleS = {x1ScaleShape, x1ScaleShape};
     gert::StorageShape x2ScaleS = {x2ScaleShape, x2ScaleShape};
     std::vector<gert::StorageShape> outputShapes(1, {outShape, outShape});
