@@ -598,7 +598,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::ReduceWidth2C(uint64_t gmOffsets, 
     event_t sToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
     SetFlag<HardEvent::S_MTE3>(sToMte3);
     WaitFlag<HardEvent::S_MTE3>(sToMte3);
-    CopyOutCReduceResult(gmSumGradC_, sourceHigh, batchIdx_ * M + gmOffsets, columns);
+    AtomicAddCReduceResult(gmSumGradC_, sourceHigh, batchIdx_ * M + gmOffsets, columns);
 }
 
 template <typename T>
@@ -643,7 +643,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::ReduceNarrowC(uint64_t gmOffsets, 
     ScaleEpsApplyCamePart1(epsValue_, N, 1, epsHigh, epsLow);
     AddCompensatedScalarApplyCamePart1(high, low, input, input[width], input[2 * width], epsHigh, epsLow, width);
     Add(input, high, low, width);
-    CopyOutCReduceResult(gmSumGradC_, input, batchIdx_ * M + gmOffsets, outputCount);
+    AtomicAddCReduceResult(gmSumGradC_, input, batchIdx_ * M + gmOffsets, outputCount);
 }
 
 template <typename T>
@@ -684,7 +684,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::Pre_Core_Compute(uint64_t gmOffset
                                            inputLocal_[4 * compute_m], epsHigh, epsLow, compute_m);
         Add(high, high, low, compute_m);
         const uint64_t outputCount = (M - gmOffsets < base_m) ? M - gmOffsets : base_m;
-        CopyOutCReduceResult(gmSumGradC_, high, batchIdx_ * M + gmOffsets, outputCount);
+        AtomicAddCReduceResult(gmSumGradC_, high, batchIdx_ * M + gmOffsets, outputCount);
         return;
     }
 
@@ -718,7 +718,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::Pre_Core_Compute(uint64_t gmOffset
         Add(inputLocal, inputLocal, lowLocal, pre_loop_n * compute_m);
         ReduceAdd(inputLocal, pre_loop_n, compute_m);
         const uint64_t outputCount = (M - gmOffsets < base_m) ? M - gmOffsets : base_m;
-        CopyOutCReduceResult(gmSumGradC_, inputLocal, batchIdx_ * M + gmOffsets, outputCount);
+        AtomicAddCReduceResult(gmSumGradC_, inputLocal, batchIdx_ * M + gmOffsets, outputCount);
     }
 
     constexpr float scalarValue = 0;
@@ -748,7 +748,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::Pre_Core_Compute(uint64_t gmOffset
         Adds(inputLocal, inputLocal, epsLow, compute_m);
     }
     const uint64_t outputCount = (M - gmOffsets < base_m) ? M - gmOffsets : base_m;
-    CopyOutCReduceResult(gmSumGradC_, inputLocal, batchIdx_ * M + gmOffsets, outputCount);
+    AtomicAddCReduceResult(gmSumGradC_, inputLocal, batchIdx_ * M + gmOffsets, outputCount);
 }
 
 template <typename T>

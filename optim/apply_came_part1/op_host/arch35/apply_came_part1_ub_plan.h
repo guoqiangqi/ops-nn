@@ -34,9 +34,17 @@ struct Plan {
 };
 constexpr uint64_t kReserveBytes = 8192;
 constexpr uint64_t AlignDown(uint64_t n, uint64_t a) { return n / a * a; }
+constexpr uint64_t Width2ProducerPeakBytes(uint64_t tile)
+{
+    // ProcessWidth2 keeps two tile-square regions alive for values and row
+    // high/low results, followed by three 8-float slots per row tile for the
+    // packed C and RC high/low workspace payloads.
+    return (2 * tile * tile + 12 * tile) * sizeof(float);
+}
 // Lifetimes in the reusable arena:
 // elementwise: values[t*t], rowAccumulator[2*t], cast[t*t]
 // R/C/RC:      values[t*t], rowAccumulator[2*t], scratch[12*t]
+// FP32 M==2:   values[t*t], row high/low[t*t], packed C/RC[12*t]
 // post:       six FP32 pair-reduction nodes plus one 64B scalar-output slot.
 // Input/output queues remain physically allocated throughout all phases.
 inline Plan MakePlan(uint64_t ub, uint64_t dtypeBytes, uint64_t cores)
@@ -59,7 +67,10 @@ inline Plan MakePlan(uint64_t ub, uint64_t dtypeBytes, uint64_t cores)
         const uint64_t fixed = gradQueueBytes + epsQueueBytes + sumGradRQueueBytes + sumGradCQueueBytes +
                                sumGradRCQueueBytes + syncWorkQueueBytes;
         const uint64_t work = t * t > 12 * t ? t * t : 12 * t;
-        const uint64_t producerPeak = (t * t + 2 * t + work) * 4;
+        const uint64_t generalProducerPeak = (t * t + 2 * t + work) * sizeof(float);
+        const uint64_t width2ProducerPeak = dtypeBytes == sizeof(float) ? Width2ProducerPeakBytes(t) : 0;
+        const uint64_t producerPeak = generalProducerPeak > width2ProducerPeak ? generalProducerPeak :
+                                                                                 width2ProducerPeak;
         if (ub <= kReserveBytes + fixed)
             continue;
         const uint64_t arena = AlignDown(ub - kReserveBytes - fixed, 256);

@@ -110,6 +110,9 @@ TEST(ApplyCamePart1Tiling, UbPlannerSelectsTileAndBoundsLiveBuffers)
             EXPECT_EQ(plan.sumGradRQueueBytes, 2 * plan.tile * sizeof(float));
             EXPECT_EQ(plan.sumGradCQueueBytes, 2 * plan.tile * sizeof(float));
             EXPECT_LE(plan.producerPeakBytes, plan.arenaBytes);
+            if (dtypeBytes == sizeof(float)) {
+                EXPECT_GE(plan.producerPeakBytes, apply_came_ub::Width2ProducerPeakBytes(plan.tile));
+            }
             EXPECT_LE(plan.postElements * sizeof(float) + 64, plan.arenaBytes);
             EXPECT_EQ(plan.postElements % plan.tile, 0U);
             // R high/low pair reduction is the largest post phase: six full-width live nodes.
@@ -117,6 +120,23 @@ TEST(ApplyCamePart1Tiling, UbPlannerSelectsTileAndBoundsLiveBuffers)
             EXPECT_LE((plan.postElements / (6 * plan.tile)) * 6 * plan.tile * sizeof(float) + 64, plan.arenaBytes);
         }
     }
+}
+
+TEST(ApplyCamePart1Tiling, Width2ArenaAccountsForAllConcurrentBuffers)
+{
+    constexpr uint64_t tile = 64;
+    constexpr uint64_t requiredArena = apply_came_ub::Width2ProducerPeakBytes(tile);
+    const auto reference = apply_came_ub::MakePlan(64UL * 1024UL, sizeof(float), kCoreNum);
+    ASSERT_EQ(reference.tile, tile);
+    ASSERT_EQ(reference.producerPeakBytes, requiredArena);
+
+    const uint64_t exactUb = apply_came_ub::kReserveBytes + reference.persistentBytes + requiredArena;
+    const auto exactPlan = apply_came_ub::MakePlan(exactUb, sizeof(float), kCoreNum);
+    EXPECT_EQ(exactPlan.tile, tile);
+    EXPECT_EQ(exactPlan.arenaBytes, requiredArena);
+
+    const auto undersizedPlan = apply_came_ub::MakePlan(exactUb - 1, sizeof(float), kCoreNum);
+    EXPECT_EQ(undersizedPlan.tile, 0U);
 }
 
 TEST(ApplyCamePart1Tiling, Width2DirectRUsesOneSharedBoundary)
