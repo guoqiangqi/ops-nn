@@ -110,13 +110,23 @@ ge::Status FIXPIPEFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassContext& pa
         }
         std::vector<ge::GNodePtr> newNodes;
         const std::string passName = GNodeGetName(headNode).GetString();
-        if (postCubeUtils.CreatePostCubeNode(passName, *graph, newNodes) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_W(kFixpipePassModule, "CreatePostCubeNode failed on node[%s], skip it.",
-                      GNodeGetName(headNode).GetString());
+        const ge::graphStatus createRet = postCubeUtils.CreatePostCubeNode(passName, *graph, newNodes);
+        if (createRet == ge::GRAPH_PARAM_INVALID) {
+            // the strategy initialization failed before any graph surgery, skip the head
+            OPS_LOG_W(kFixpipePassModule, "CreatePostCubeNode not ready on node[%s], skip it.", passName.c_str());
             continue;
         }
+        if (createRet != ge::GRAPH_SUCCESS) {
+            // the surgery failed midway: the graph may already be half fused (post cube
+            // nodes created and edges rewired), skipping silently leaves a broken graph
+            // that fails the topological sorting of the following passes
+            OPS_LOG_E(kFixpipePassModule,
+                      "CreatePostCubeNode failed on node[%s], the graph may be half fused, abort the pass.",
+                      passName.c_str());
+            return ge::GRAPH_FAILED;
+        }
         effectTimes++;
-        OPS_LOG_D(kFixpipePassModule, "Node[%s] fixpipe fusion success.", GNodeGetName(headNode).GetString());
+        OPS_LOG_D(kFixpipePassModule, "Node[%s] fixpipe fusion success.", passName.c_str());
     }
     OPS_LOG_D(kFixpipePassModule, "%s completed, effect times = %d.", kFixpipePassName, effectTimes);
     return effectTimes != 0 ? ge::GRAPH_SUCCESS : ge::GRAPH_NOT_CHANGED;

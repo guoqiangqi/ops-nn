@@ -83,22 +83,33 @@ size_t GetOutAllNodesSize(const ge::GNodePtr& node)
 // (equals FusionCycleDetector::IsConnected of the legacy framework)
 bool IsNodeReachable(const ge::GNodePtr& from, const ge::GNodePtr& to)
 {
-    if (from == nullptr || to == nullptr || from == to) {
+    if (from == nullptr || to == nullptr) {
         return false;
     }
-    std::set<ge::GNodePtr> visited;
+    // node identity must be the node name: the neighbor traversal apis return on demand
+    // built GNode wrappers, two wrappers of the same node never compare equal, a pointer
+    // keyed visited set can not deduplicate the walk and the successors of a branched
+    // quant graph get re enqueued endlessly until the process dies
+    const std::string toName(GNodeGetName(to).GetString());
+    if (GNodeGetName(from).GetString() == toName) {
+        return false;
+    }
+    std::set<std::string> visited;
     std::deque<ge::GNodePtr> nodeQueue;
     nodeQueue.push_back(from);
-    visited.insert(from);
+    visited.insert(GNodeGetName(from).GetString());
     while (!nodeQueue.empty()) {
         const ge::GNodePtr curNode = nodeQueue.front();
         nodeQueue.pop_front();
         const auto successors = GetAllOutDataNodes(curNode);
         for (const auto& successor : successors) {
-            if (successor == to) {
+            if (successor == nullptr) {
+                continue;
+            }
+            if (GNodeGetName(successor).GetString() == toName) {
                 return true;
             }
-            if (visited.insert(successor).second) {
+            if (visited.insert(GNodeGetName(successor).GetString()).second) {
                 nodeQueue.push_back(successor);
             }
         }
@@ -254,7 +265,7 @@ bool FIXPIPEAPREQUANTFUSIONPASS::CheckEltwiseCycleExist(const ge::GNodePtr& node
             continue;
         }
         for (const auto& otherNode : outNodes) {
-            if (otherNode == outNode) {
+            if (otherNode == nullptr || GNodeGetName(otherNode).GetString() == GNodeGetName(outNode).GetString()) {
                 continue;
             }
             if (IsNodeReachable(outNode, otherNode)) {
@@ -384,6 +395,10 @@ ge::GNodePtr FIXPIPEAPREQUANTFUSIONPASS::DealDequantInput(const ge::GNodePtr& en
     (void)newOpNode.SetAttr(kAscendSingleOpAsc, isSingleOp);
     ge::TensorDesc curTensorDesc = dequantScaleDesc;
     curTensorDesc.SetDataType(ge::DT_FLOAT);
+    // equals the SetOriginDataType of the legacy DealDequantInput: the origin dtype must
+    // follow the new dtype, a stale origin on the scale desc mismatches the dequant
+    // compute route selection of the tbe side (pragma_deq_scale vs deq_cast)
+    curTensorDesc.SetOriginDataType(ge::DT_FLOAT);
     (void)newOpNode.UpdateOutputDesc(0, curTensorDesc);
     (void)newOpNode.UpdateInputDesc(0, dequantScaleDesc);
     float scaleAttr = scaleTmp;
@@ -395,6 +410,7 @@ ge::GNodePtr FIXPIPEAPREQUANTFUSIONPASS::DealDequantInput(const ge::GNodePtr& en
     // the cloned dequant reads the float scale and outputs the dtype/shape of the quant output
     ge::TensorDesc enhancedScaleDesc = dequantScaleDesc;
     enhancedScaleDesc.SetDataType(ge::DT_FLOAT);
+    enhancedScaleDesc.SetOriginDataType(ge::DT_FLOAT);
     (void)enhancedDequantNode->UpdateInputDesc(1, enhancedScaleDesc);
     ge::TensorDesc enhancedOutDesc;
     ge::TensorDesc quantOutDesc;
@@ -403,6 +419,7 @@ ge::GNodePtr FIXPIPEAPREQUANTFUSIONPASS::DealDequantInput(const ge::GNodePtr& en
         return nullptr;
     }
     enhancedOutDesc.SetDataType(quantOutDesc.GetDataType());
+    enhancedOutDesc.SetOriginDataType(quantOutDesc.GetDataType());
     enhancedOutDesc.SetShape(quantOutDesc.GetShape());
     (void)enhancedDequantNode->UpdateOutputDesc(0, enhancedOutDesc);
     OPS_LOG_D(kFixpipePreQuantModule, "scale = %f offset = %f", scaleTmp, offsetA);
@@ -635,6 +652,7 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DealDequant(const ge::GNodePtr& head
                 return ge::GRAPH_FAILED;
             }
             newReluOutDesc.SetDataType(quantOutDesc.GetDataType());
+            newReluOutDesc.SetOriginDataType(quantOutDesc.GetDataType());
             newReluOutDesc.SetShape(quantOutDesc.GetShape());
             (void)newReluNode->UpdateOutputDesc(0, newReluOutDesc);
             ge::GNodePtr enhancedNode = DealDequantInput(enhancedDequantNode, graph, dequantNode, quantNode, newNodes);

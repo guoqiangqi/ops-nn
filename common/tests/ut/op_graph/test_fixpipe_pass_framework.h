@@ -34,8 +34,8 @@
 // RegisterCloneOpProtos below only covers the suites that call it (the pre quant and relu
 // quant pass suites of the split fixpipe ut files)
 #define DISABLE_COMPILE_V1
-#include "../../../activation/relu/op_graph/relu_proto.h"
-#include "../../../quant/ascend_dequant/op_graph/ascend_dequant_proto.h"
+#include "../../../../activation/relu/op_graph/relu_proto.h"
+#include "../../../../quant/ascend_dequant/op_graph/ascend_dequant_proto.h"
 #undef DISABLE_COMPILE_V1
 
 using namespace ge;
