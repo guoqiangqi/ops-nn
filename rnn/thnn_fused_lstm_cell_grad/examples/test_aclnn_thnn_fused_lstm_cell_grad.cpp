@@ -101,6 +101,7 @@ int main()
     void* dgatesDeviceAddr = nullptr;
     void* dcPrevDeviceAddr = nullptr;
     void* dbDeviceAddr = nullptr;
+    void* workspaceAddr = nullptr;
 
     // ACL Tensor 指针
     aclTensor* dhy = nullptr;
@@ -125,38 +126,78 @@ int main()
     std::vector<float> dcPrevHostData(n * hiddenSize, 0.0f);
     std::vector<float> dbHostData(hiddenSize * 4, 0.0f);
 
+    auto freeTensor = [](aclTensor*& tensor) {
+        if (tensor != nullptr) {
+            aclDestroyTensor(tensor);
+            tensor = nullptr;
+        }
+    };
+    auto freeDeviceAddr = [](void*& deviceAddr) {
+        if (deviceAddr != nullptr) {
+            aclrtFree(deviceAddr);
+            deviceAddr = nullptr;
+        }
+    };
+    auto cleanup = [&]() {
+        freeTensor(dhy);
+        freeTensor(dc);
+        freeTensor(cx);
+        freeTensor(cy);
+        freeTensor(storage);
+        freeTensor(dgates);
+        freeTensor(dcPrev);
+        freeTensor(db);
+
+        freeDeviceAddr(dhyDeviceAddr);
+        freeDeviceAddr(dcDeviceAddr);
+        freeDeviceAddr(cxDeviceAddr);
+        freeDeviceAddr(cyDeviceAddr);
+        freeDeviceAddr(storageDeviceAddr);
+        freeDeviceAddr(dgatesDeviceAddr);
+        freeDeviceAddr(dcPrevDeviceAddr);
+        freeDeviceAddr(dbDeviceAddr);
+        freeDeviceAddr(workspaceAddr);
+
+        if (stream != nullptr) {
+            aclrtDestroyStream(stream);
+            stream = nullptr;
+        }
+        aclrtResetDevice(deviceId);
+        aclFinalize();
+    };
+
     // 创建 dhy aclTensor
     ret = CreateAclTensor(dhyHostData, dhShape, &dhyDeviceAddr, aclDataType::ACL_FLOAT, &dhy);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
     // 创建dc aclTensor
     ret = CreateAclTensor(dcHostData, dhShape, &dcDeviceAddr, aclDataType::ACL_FLOAT, &dc);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
     // 创建cx aclTensor
     ret = CreateAclTensor(cxHostData, dhShape, &cxDeviceAddr, aclDataType::ACL_FLOAT, &cx);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
     // 创建cy aclTensor
     ret = CreateAclTensor(cyHostData, dhShape, &cyDeviceAddr, aclDataType::ACL_FLOAT, &cy);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
     // 创建storage aclTensor
     ret = CreateAclTensor(storageHostData, gatesShape, &storageDeviceAddr, aclDataType::ACL_FLOAT, &storage);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
     // 创建反向传播输出张量
     // 创建 dgates aclTensor
     ret = CreateAclTensor(dgatesHostData, gatesShape, &dgatesDeviceAddr, aclDataType::ACL_FLOAT, &dgates);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
     // 创建 dcPrev aclTensor
     ret = CreateAclTensor(dcPrevHostData, dhShape, &dcPrevDeviceAddr, aclDataType::ACL_FLOAT, &dcPrev);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
     // 创建 db aclTensor
     ret = CreateAclTensor(dbHostData, bShape, &dbDeviceAddr, aclDataType::ACL_FLOAT, &db);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
     // 3. 调用aclnnThnnFusedLstmCellBackward算子API
     uint64_t workspaceSize = 0;
@@ -165,20 +206,20 @@ int main()
     ret = aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(dhy, dc, cx, cy, storage, true, dgates, dcPrev, db,
                                                          &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnThnnFusedLstmCellBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
-              return ret);
+              cleanup(); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); cleanup(); return ret);
     }
     // 调用aclnnThnnFusedLstmCellBackward第二段接口
     ret = aclnnThnnFusedLstmCellBackward(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnThnnFusedLstmCellBackward failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnThnnFusedLstmCellBackward failed. ERROR: %d\n", ret); cleanup();
+              return ret);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); cleanup(); return ret);
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
     // 打印结果
@@ -187,7 +228,7 @@ int main()
     ret = aclrtMemcpy(resultDgatesData.data(), resultDgatesData.size() * sizeof(resultDgatesData[0]), dgatesDeviceAddr,
                       dgatesSize * sizeof(resultDgatesData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy dgates result from device to host failed. ERROR: %d\n", ret);
-              return ret);
+              cleanup(); return ret);
     for (int64_t i = 0; i < dgatesSize; i++) {
         LOG_PRINT("result dgates[%ld] is: %f\n", i, resultDgatesData[i]);
     }
@@ -196,7 +237,8 @@ int main()
     std::vector<float> resultDbData(dbSize, 0);
     ret = aclrtMemcpy(resultDbData.data(), resultDbData.size() * sizeof(resultDbData[0]), dbDeviceAddr,
                       dbSize * sizeof(resultDbData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy db result from device to host failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy db result from device to host failed. ERROR: %d\n", ret); cleanup();
+              return ret);
     for (int64_t i = 0; i < dbSize; i++) {
         LOG_PRINT("result db[%ld] is: %f\n", i, resultDbData[i]);
     }
@@ -206,35 +248,11 @@ int main()
     ret = aclrtMemcpy(resultDcPrevData.data(), resultDcPrevData.size() * sizeof(resultDcPrevData[0]), dcPrevDeviceAddr,
                       dcPrevSize * sizeof(resultDcPrevData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy dcPrev result from device to host failed. ERROR: %d\n", ret);
-              return ret);
+              cleanup(); return ret);
     for (int64_t i = 0; i < dcPrevSize; i++) {
         LOG_PRINT("result dcPrev[%ld] is: %f\n", i, resultDcPrevData[i]);
     }
-    // 释放 aclTensor
-    aclDestroyTensor(dhy);
-    aclDestroyTensor(dc);
-    aclDestroyTensor(cx);
-    aclDestroyTensor(cy);
-    aclDestroyTensor(storage);
-    aclDestroyTensor(dgates);
-    aclDestroyTensor(dcPrev);
-    aclDestroyTensor(db);
-
-    // 释放 Device 资源
-    aclrtFree(dhyDeviceAddr);
-    aclrtFree(dcDeviceAddr);
-    aclrtFree(cxDeviceAddr);
-    aclrtFree(cyDeviceAddr);
-    aclrtFree(storageDeviceAddr);
-    aclrtFree(dgatesDeviceAddr);
-    aclrtFree(dcPrevDeviceAddr);
-    aclrtFree(dbDeviceAddr);
-    if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
-    }
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
+    cleanup();
 
     return 0;
 }

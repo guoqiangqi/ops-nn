@@ -21,9 +21,9 @@ English | [简体中文](./README.md)
 
 **Variable definitions**
 
-* **Input gradients**: $\delta h_t$ (`gradHy`), $\delta c_t$ (`gradC`)
+* **Input gradients**: $\delta h_t$ (`dhy`), $\delta c_t$ (`dc`)
 * **Forward cache**: $i，f，g，o$ (activation values of each gate, `storage`), $c_{t-1}$ (`cx`), $c_t$ (`cy`)
-* **Output gradients**: $\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (stored in `gradInGatesOut`), $\delta c_{t-1}$ (`gradCPrevOut`)
+* **Output gradients**: $\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (stored in `dgates`), $\delta c_{t-1}$ (`dc_prev`)
 
 **Phase 1: Intermediate gradients and state back-propagation**
 
@@ -58,7 +58,8 @@ $$
 \delta b = \sum_{n=1}^{N} \begin{bmatrix} \delta a_i \\ \delta a_f \\ \delta a_g \\ \delta a_o \end{bmatrix}_n
 $$
 
-- **Parameters:**
+## Parameters
+
   <table style="undefined;table-layout: fixed; width: 1250px"><colgroup>
   <col style="width: 150px">
   <col style="width: 150px">
@@ -134,7 +135,7 @@ $$
     <tr>
       <td>has_bias</td>
       <td>Attribute</td>
-      <td>Whether the bias gradient needs to be computed.</td>
+      <td><ul><li>Whether the bias gradient needs to be computed.</li><li>The default value is false.</li><li>When false, `db` must still be passed, but its shape is not validated, the output is not written, and its content is undefined.</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -142,7 +143,12 @@ $$
 
 ## Constraints
 
-None
+- `dhy`, `dc`, `cx`, `cy`, `storage`, `dgates`, `dc_prev`, and `db` must have the same data type, and only FLOAT and FLOAT16 are supported.
+- The shape of `dhy`, `dc`, `cx`, `cy`, and `dc_prev` must be [batch, hidden_size]. The shape of `storage` and `dgates` must be [batch, 4 * hidden_size]. When `has_bias` is true, the shape of `db` must be [4 * hidden_size]; when false, the shape of `db` is not validated.
+- `batch` and `hidden_size` must be positive integers. A zero dimension and dynamic shape markers such as -1/-2 are not supported.
+- All inputs and outputs support only the ND format.
+- `storage` holds the activation values of the forward gates. `i`, `f`, and `o` must be in (0, 1), and `g` must be in (-1, 1). Results are undefined when these ranges are exceeded.
+- When the input is Inf or NaN, it propagates according to IEEE 754, so the output may be Inf or NaN.
 
 ## Invocation Description
 

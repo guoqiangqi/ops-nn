@@ -44,7 +44,9 @@ protected:
     static void TearDownTestCase() { std::cout << "ThnnFusedLstmCellGradTiling TearDown" << std::endl; }
 };
 
-void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::DataType dataType, uint64_t expectTilingKey)
+void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::DataType dataType, uint64_t expectTilingKey,
+                                     bool hasBias = true, uint32_t coreNum = 40, uint32_t ubSize = 196608,
+                                     bool expectSuccess = true)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape hShape = {{batch, hiddenSize}, {batch, hiddenSize}};
@@ -54,14 +56,16 @@ void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::Data
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    string COMPILE_INFO_STRING_910B = R"({
+    string compileInfoString = R"({
     "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
     "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-    "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+    "UB_SIZE": )" + std::to_string(ubSize) +
+                               R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-    "CORE_NUM": 40}})";
-    GetPlatFormInfos(COMPILE_INFO_STRING_910B.c_str(), socInfos, aicoreSpec, intrinsics);
+    "CORE_NUM": )" + std::to_string(coreNum) +
+                               R"(}})";
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
 
     // Platform info
     fe::PlatFormInfos platformInfo;
@@ -93,7 +97,7 @@ void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::Data
                       .NodeOutputTd(0, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"has_bias", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs({{"has_bias", Ops::NN::AnyValue::CreateFrom<bool>(hasBias)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -105,8 +109,12 @@ void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::Data
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    auto tilingRet = tilingFunc(tilingContext);
+    if (!expectSuccess) {
+        EXPECT_EQ(tilingRet, ge::GRAPH_FAILED);
+        return;
+    }
+    EXPECT_EQ(tilingRet, ge::GRAPH_SUCCESS);
 
     auto realTilingKey = tilingContext->GetTilingKey();
     ASSERT_EQ(realTilingKey, expectTilingKey);
@@ -118,4 +126,19 @@ TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_tilingkey_0)
     std::cout << "run case: "
               << "thnn_fused_lstm_cell_grad_tilingkey_0" << std::endl;
     TestThnnFusedLstmCellGradTiling(40, 8, ge::DT_FLOAT, 0);
+}
+
+TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_no_bias)
+{
+    TestThnnFusedLstmCellGradTiling(40, 8, ge::DT_FLOAT, 0, false);
+}
+
+TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_fp16_950)
+{
+    TestThnnFusedLstmCellGradTiling(72, 4096, ge::DT_FLOAT16, 0, true, 72, 262144);
+}
+
+TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_invalid_batch)
+{
+    TestThnnFusedLstmCellGradTiling(0, 8, ge::DT_FLOAT, 0, true, 40, 196608, false);
 }
