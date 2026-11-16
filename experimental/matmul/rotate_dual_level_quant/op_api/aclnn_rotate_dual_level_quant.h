@@ -44,7 +44,7 @@ extern "C" {
  * @param [out] workspaceSize Required device workspace size in bytes.
  * @param [out] executor Execution plan; consumed by the second API.
  * @return ACLNN_SUCCESS for a valid empty no-op; ACLNN_ERR_RUNTIME_ERROR for nonempty inputs
- * in the current delivery, because the device kernel is intentionally not implemented yet.
+ * until the matching Tensor pipeline ABI has passed SDK compilation and A5 validation.
  */
 __attribute__((visibility("default"))) aclnnStatus aclnnRotateDualLevelQuantGetWorkspaceSize(
     const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, const aclTensor* groupList,

@@ -21,7 +21,8 @@
 - <term>Atlas训练系列产品</term>：不支持。
 <!-- end id6 -->
 
-> 当前开发状态：本算子仅适配 A5，内层源码已接入，尚未完成 CANN SDK 编译及 A5 设备验证。
+> 当前开发状态：本算子仅适配 A5，NN 已适配原始行 splitM、单/双 UB 工作区及 Tiling ABI 4。
+> Tensor 仓仍需提供匹配的 ABI 4 内层接口，并完成 CANN SDK 编译及 A5 设备验证；旧内层接口不能混用。
 > 发布开关继续关闭，非空输入在第一段接口返回
 > `ACLNN_ERR_RUNTIME_ERROR`（361001）。合法空输入可生成空执行计划，输出保持调用前内容。
 > 下文给出已确认的接口与数学语义，不表示非空计算已完成设备验证。
@@ -587,6 +588,8 @@ $$
   空 rotation 仅可能出现在合法的 `(0,K,K)` 列块布局，此时 N=0。
 - 分组模式允许 M=0，但 N>0，groupList 和 rotation 仍须非空且满足分组约束。
 - 空输入仍须通过必选指针、dtype、ND 格式、shape 和属性检查，成功后返回零 workspace 的空执行计划。
+- 非空计算不使用 GM 中间结果暂存；Host 预留 16MiB 系统 workspace。实际 ACLNN workspace
+  还可能包含输入连续化和输出回写的空间，须按第一段接口返回值分配。
 - 当前非空输入返回 361001。一级实现排除 Inf/NaN 参与 amax 统计、将 FP32 subnormal 尺度置零，
   并恢复输入零元素的原零值。特殊值与二级 MX 组合后的完整行为仍待设备验证；
   上述常规公式不作为这些边界情况的执行保证。
@@ -795,7 +798,7 @@ int main(int argc, char** argv)
         if (status != ACL_SUCCESS) {
             std::fprintf(stderr,
                          "First API returned %d. Nonempty execution currently returns 361001 because "
-                         "the ops-tensor kernel is not enabled.\n",
+                         "the matching ops-tensor pipeline is not enabled or validated.\n",
                          static_cast<int>(status));
             return 1;
         }

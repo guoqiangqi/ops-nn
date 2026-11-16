@@ -15,12 +15,26 @@ add_all_modules_sources(
     DISABLE_IN_OPP TRUE
 )
 
-# The outer wrapper assembles the dedicated kernel and reused ops-tensor blocks.
-# Host and ACLNN keep nonempty execution gated until SDK and A5 validation pass.
+# A same-named legacy Tensor kernel still uses whole-task AIV rotation. Check an
+# explicit marker before its header is included, rather than accepting its name.
+set(_rdlq_pipeline_abi 0)
+set(_rdlq_kernel "${OPTENSOR_SOURCE_PATH}/include/blaze/gemm/kernel/kernel_rotate_dual_level_quant.h")
+if(EXISTS "${_rdlq_kernel}")
+    file(STRINGS "${_rdlq_kernel}" _rdlq_abi_marker
+        REGEX "^#define[ \t]+BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI[ \t]+4([ \t]|$)")
+    if(_rdlq_abi_marker)
+        set(_rdlq_pipeline_abi 4)
+    endif()
+endif()
+message(STATUS "RotateDualLevelQuant Tensor pipeline ABI: ${_rdlq_pipeline_abi} (required: 4)")
+
+# Metadata/empty builds remain available while Tensor ABI 4 is being developed.
+# Nonempty execution also requires SDK compilation and A5 validation.
 add_kernel_sources(
     KERNEL_SRC arch35/rotate_dual_level_quant.cpp
     COMPUTE_UNITS ascend950
     SIMPLIFIED_KEY None
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
+        "-DNN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI=${_rdlq_pipeline_abi}"
 )

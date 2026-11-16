@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "rotate_dual_level_quant_tiling.h"
+#include "rotate_dual_level_quant_tiling_policy.h"
 #include <algorithm>
 #include <limits>
 #include "log/log.h"
@@ -64,8 +65,9 @@ bool RotateDualLevelQuantTiling::ReadPlatform()
         compileInfo_ = *static_cast<const RotateDualLevelQuantCompileInfo*>(context_->GetCompileInfo());
     }
     if (!compileInfo_.initialized || !compileInfo_.isA5 || compileInfo_.aicNum == 0 ||
-        compileInfo_.aivNum != 2 * compileInfo_.aicNum || compileInfo_.l1Size == 0 || compileInfo_.l0ASize == 0 ||
-        compileInfo_.l0BSize == 0 || compileInfo_.l0CSize == 0 || compileInfo_.ubSize == 0) {
+        compileInfo_.aivNum != RDLQ::AIV_NUM_RATIO * compileInfo_.aicNum || compileInfo_.l1Size == 0 ||
+        compileInfo_.l0ASize == 0 || compileInfo_.l0BSize == 0 || compileInfo_.l0CSize == 0 ||
+        compileInfo_.ubSize == 0) {
         OP_LOGE(context_->GetNodeName(), "Ascend950 with valid memory sizes and AIC:AIV=1:2 is required.");
         return false;
     }
@@ -186,48 +188,13 @@ bool RotateDualLevelQuantTiling::MakeKernelTiling()
     if (shapeInfo_.empty) {
         return true;
     }
-    constexpr uint64_t inputBytes = 2;
-    constexpr uint64_t accumulatorBytes = 4;
-    const uint64_t buffers = RDLQ::ROTATION_BUFFER_COUNT;
-    const uint64_t rows = RDLQ::ROTATION_TILE_ROWS;
-    const uint64_t k = data_.rotK;
-    // Retain complete K-by-K rotations in L1. L0B can split the reduction K,
-    // especially for K=256, while the result still has K output columns.
-    const uint64_t l1Bytes = buffers * (rows * k + k * k) * inputBytes;
-    const uint64_t l0CBytes = buffers * rows * k * accumulatorBytes;
-    uint64_t baseK = std::min(
-        {k, compileInfo_.l0ASize / (buffers * rows * inputBytes), compileInfo_.l0BSize / (buffers * k * inputBytes)});
-    baseK = baseK / RDLQ::CUBE_ALIGNMENT * RDLQ::CUBE_ALIGNMENT;
-    // A task sends all rows, as BF16, to one AIV. Keep K-wide results separate
-    // until all slices of the 512-column interval have arrived. MX input at UB0
-    // is reused in place for the normalized values; no third full-size temp.
-    const uint64_t collectBytes = rows * RDLQ::LEVEL0_BLOCK_SIZE * inputBytes + RDLQ::COLLECT_READ_GUARD_BYTES;
-    const uint64_t level0ScaleBytes = rows * RDLQ::LEVEL0_SCALE_ROW_BYTES;
-    const uint64_t totalUbBytes = RDLQ::MX_WORKSPACE_BYTES + collectBytes + level0ScaleBytes;
-    if (baseK == 0 || l1Bytes > compileInfo_.l1Size || l0CBytes > compileInfo_.l0CSize ||
-        compileInfo_.ubSize > std::numeric_limits<uint32_t>::max() || rows > 32 || totalUbBytes > compileInfo_.ubSize) {
-        OP_LOGE(context_->GetNodeName(), "Platform memory cannot hold the BF16 collect and MX workspaces.");
+    const RDLQ::KernelResources resources{compileInfo_.aicNum,  compileInfo_.l1Size,  compileInfo_.l0ASize,
+                                          compileInfo_.l0BSize, compileInfo_.l0CSize, compileInfo_.ubSize};
+    if (!RDLQ::SelectKernelTiling(resources, data_)) {
+        OP_LOGE(context_->GetNodeName(),
+                "Platform memory cannot hold a 16-row Cube tile and complete level0/MX workspace.");
         return false;
     }
-    data_.mL1 = RDLQ::ROTATION_TILE_ROWS;
-    data_.nL1 = data_.rotK;
-    data_.kL1 = data_.rotK;
-    data_.baseM = RDLQ::ROTATION_TILE_ROWS;
-    data_.baseN = data_.rotK;
-    data_.baseK = static_cast<uint32_t>(baseK);
-    data_.mxWorkspaceBytes = RDLQ::MX_WORKSPACE_BYTES;
-    data_.collectUbOffset = data_.mxWorkspaceBytes;
-    data_.collectUbBytes = static_cast<uint32_t>(collectBytes);
-    data_.level0ScaleUbOffset = data_.collectUbOffset + data_.collectUbBytes;
-    data_.level0ScaleUbBytes = static_cast<uint32_t>(level0ScaleBytes);
-    data_.totalUbBytes = static_cast<uint32_t>(totalUbBytes);
-    data_.userWorkspaceSize = 0;
-    const uint64_t rowTiles = RDLQ::CeilDiv(data_.M, data_.mL1);
-    const uint64_t tileCount = rowTiles * data_.level0ScalesPerRow;
-    // Group boundaries live on device; the grouped scheduler computes each group's
-    // row tails and skips empty groups. Ordinary tasks are known exactly on host.
-    data_.usedCoreNum = data_.groupMode ? compileInfo_.aicNum :
-                                          static_cast<uint32_t>(std::min<uint64_t>(compileInfo_.aicNum, tileCount));
     return true;
 }
 
@@ -235,7 +202,7 @@ ge::graphStatus RotateDualLevelQuantTiling::SaveTiling()
 {
     if (!shapeInfo_.empty && !RDLQ::DEVICE_KERNEL_IMPLEMENTED) {
         OP_LOGE(context_->GetNodeName(),
-                "RotateDualLevelQuant device execution is disabled pending SDK compilation and A5 validation.");
+                "RotateDualLevelQuant requires a matching Tensor pipeline ABI, SDK compilation and A5 validation.");
         return ge::GRAPH_FAILED;
     }
     auto* raw = context_->GetRawTilingData();
@@ -248,7 +215,7 @@ ge::graphStatus RotateDualLevelQuantTiling::SaveTiling()
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    workspaces[0] = data_.userWorkspaceSize;
+    workspaces[0] = shapeInfo_.empty ? 0 : RDLQ::SYSTEM_WORKSPACE_BYTES + data_.userWorkspaceSize;
     raw->SetDataSize(sizeof(data_));
     context_->SetTilingKey(data_.groupMode ? RDLQ::GROUPED_TILING_KEY : RDLQ::ORDINARY_TILING_KEY);
     context_->SetBlockDim(data_.usedCoreNum);

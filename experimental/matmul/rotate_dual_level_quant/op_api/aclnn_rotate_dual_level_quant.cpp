@@ -165,10 +165,10 @@ extern "C" aclnnStatus aclnnRotateDualLevelQuantGetWorkspaceSize(
     if (!CheckContract(x, rotation, alpha, groupList, yOut, level0ScaleOut, level1ScaleOut, attr, info)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
-    // The incomplete device stage must never produce a successful nonempty no-op.
+    // ABI 4 must be supplied and validated before a nonempty plan can execute.
     if (!info.empty && !RDLQ::DEVICE_KERNEL_IMPLEMENTED) {
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
-                "RotateDualLevelQuant device execution is disabled pending SDK compilation and A5 validation.");
+                "RotateDualLevelQuant requires a matching Tensor pipeline ABI, SDK compilation and A5 validation.");
         return ACLNN_ERR_RUNTIME_ERROR;
     }
     auto uniqueExecutor = CREATE_EXECUTOR();

@@ -164,7 +164,7 @@ int main(int argc, char** argv)
         if (status != ACL_SUCCESS) {
             std::fprintf(stderr,
                          "First API returned %d. Nonempty execution currently returns 361001 because "
-                         "the ops-tensor kernel is not enabled.\n",
+                         "the matching ops-tensor pipeline is not enabled or validated.\n",
                          static_cast<int>(status));
             return 1;
         }
