@@ -23,6 +23,8 @@ using namespace ge;
 namespace ops {
 
 static constexpr int64_t UNKNOWN_DIM = -1;
+// 输入张量最多支持 8 维（参见 README 约束说明：支持 1D~8D）
+static constexpr size_t MAX_INPUT_DIM_NUM = 8;
 
 static ge::graphStatus InferShapeInplaceUpdate(gert::InferShapeContext* context)
 {
@@ -38,13 +40,39 @@ static ge::graphStatus InferShapeInplaceUpdate(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    // Unknown rank (-2) 场景：任一输入 rank 未知时跳过维度校验，输出透传 x shape（x 为 {-2} 时输出亦为 {-2}）
-    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*indicesShape) ||
-        Ops::Base::IsUnknownRank(*vShape)) {
+    // Unknown rank (-2) 场景：跳过维度校验，输出按已知侧优先合并——
+    // x rank 未知而 v rank 已知时，y 的 rank 与尾维取已知侧 v（首维行数不可知，记 -1）；
+    // 其余未知 rank 组合透传 x shape（x 为 {-2} 时输出亦为 {-2}）
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        OP_LOGD(context->GetNodeName(), "Input x has unknown rank (-2), merge output shape from the known side");
+        if (!Ops::Base::IsUnknownRank(*vShape) && vShape->GetDimNum() > 0) {
+            yShape->SetDimNum(vShape->GetDimNum());
+            yShape->SetDim(0, UNKNOWN_DIM);
+            for (size_t d = 1; d < vShape->GetDimNum(); d++) {
+                yShape->SetDim(d, vShape->GetDim(d));
+            }
+        } else {
+            *yShape = *xShape;
+        }
+        return GRAPH_SUCCESS;
+    }
+    if (Ops::Base::IsUnknownRank(*indicesShape) || Ops::Base::IsUnknownRank(*vShape)) {
         OP_LOGD(context->GetNodeName(), "Input has unknown rank (-2), pass through x shape");
         *yShape = *xShape;
         return GRAPH_SUCCESS;
     }
+
+    // 校验0: x 必须至少 1 维（公开契约支持 1D~8D，rank=0 时读取第 0 维属越界访问）
+    OP_CHECK_IF(xShape->GetDimNum() == 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", "0D", "greater than 0D"),
+                return GRAPH_FAILED);
+
+    // 校验0 上界: x 最多 8 维（公开契约支持 1D~8D，推理门与 tiling 门独立拦截）
+    OP_CHECK_IF(
+        xShape->GetDimNum() > MAX_INPUT_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()),
+                                                 "rank must not exceed " + std::to_string(MAX_INPUT_DIM_NUM)),
+        return GRAPH_FAILED);
 
     // 校验1: indices 必须是 1 维
     OP_CHECK_IF(indicesShape->GetDimNum() != 1, OP_LOGE(context, "indices must be 1-dimensional"), return GRAPH_FAILED);
