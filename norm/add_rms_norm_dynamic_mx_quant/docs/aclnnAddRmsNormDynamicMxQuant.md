@@ -325,6 +325,11 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>当outputRstd为True时，传入rstdOut是空指针。</td>
     </tr>
     <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>当x3Optional不为空指针时，x3Optional的shape或数据类型与x1不一致。</td>
+    </tr>
+    <tr>
       <td rowspan="8">ACLNN_ERR_INNER_NULLPTR</td>
       <td rowspan="8">561103</td>
       <td>输入或输出参数的维度数和数据类型不在范围之内，dstType和yOut的数据类型不匹配。</td>

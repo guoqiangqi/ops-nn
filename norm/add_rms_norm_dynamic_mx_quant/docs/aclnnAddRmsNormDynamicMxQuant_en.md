@@ -325,6 +325,11 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>rstdOut is a null pointer when outputRstd is True.</td>
     </tr>
     <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>When x3Optional is not a null pointer, the shape or data type of x3Optional is inconsistent with x1.</td>
+    </tr>
+    <tr>
       <td rowspan="8">ACLNN_ERR_INNER_NULLPTR</td>
       <td rowspan="8">561103</td>
       <td>The dimension and data type of the input or output parameters are out of range, or the data types of dstType and yOut do not match.</td>
