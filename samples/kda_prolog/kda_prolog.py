@@ -92,6 +92,10 @@ TAIL_ROWS = 16
 # Use one 128-byte GM transfer per independently published head pair.
 FLAG_STRIDE = 32
 LOW_RANK = 128
+L2_FIRST = 0
+L2_LAST = 1
+L2_KEEP = 2
+L2_BYPASS = 4
 compile_cache = getattr(aot, "compile_cache", lru_cache(maxsize=1))
 
 
@@ -104,8 +108,12 @@ def state_slot(pool, slot, length, width):
 class Projection:
     """Pipeline K panels and retain Fa for each row block in L1."""
 
-    def __init__(self):
+    def __init__(self, qkv_l2=L2_KEEP, small_l2=L2_KEEP, hidden_l2=L2_FIRST, output_l2=L2_BYPASS):
         self.rows = M_TILE
+        self.qkv_l2 = qkv_l2
+        self.small_l2 = small_l2
+        self.hidden_l2 = hidden_l2
+        self.output_l2 = output_l2
         self.a = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.rows, K_PANEL)), depth=3)
         self.b = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((N_TILE, K_PANEL)), depth=4)
         self.fa = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((M_TILE, LOW_RANK)), data_format="nz")
@@ -114,10 +122,10 @@ class Projection:
         self.c = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((self.rows * N_TILE,)), depth=1, data_format="nd")
 
     @jit
-    def load_nz(self, weight, out_tile, k_tile, tile_rows: int, tile_k: int):
+    def load_nz(self, weight, out_tile, k_tile, tile_rows: int, tile_k: int, l2_policy):
         b = self.b.next_write().reinterpret(layout=make_layout((tile_k, tile_rows)), data_format="nz")
         mem_copy(b, tile_slice(weight, (tile_k, tile_rows), (k_tile, out_tile)),
-            options=copy_options(l2_cache_ctl=0))
+            options=copy_options(l2_cache_ctl=l2_policy))
         return self.b.next_read().reinterpret(layout=make_layout((tile_k, tile_rows)), data_format="nz")
 
     @jit
@@ -136,14 +144,15 @@ class Projection:
         c = self.c.next_write().reinterpret(layout=make_layout((rows, N_TILE)), data_format="nz")
         for panel in range(HIDDEN_SIZE // K_PANEL):
             a = self.a.next_write().reinterpret(layout=make_layout((rows, K_PANEL)), data_format="nz")
-            mem_copy(a[0:valid_rows, 0:K_PANEL], x[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL])
+            mem_copy(a[0:valid_rows, 0:K_PANEL], x[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL],
+                options=copy_options(l2_cache_ctl=self.hidden_l2))
             if column_start % N_TILE == 0 and column_count == N_TILE:
-                b = self.load_nz(weight, column_start // N_TILE, panel, N_TILE, K_PANEL)
+                b = self.load_nz(weight, column_start // N_TILE, panel, N_TILE, K_PANEL, self.qkv_l2)
                 self.accumulate(c, a, b, panel == 0, short)
             else:
                 for half in range_constexpr(2):
                     if half * HEAD_DIM < column_count:
-                        b = self.load_nz(weight, column_start // HEAD_DIM + half, panel, HEAD_DIM, K_PANEL)
+                        b = self.load_nz(weight, column_start // HEAD_DIM + half, panel, HEAD_DIM, K_PANEL, self.qkv_l2)
                         self.accumulate(c[0:rows, half * HEAD_DIM:(half + 1) * HEAD_DIM], a, b, panel == 0, short)
         return self.c.next_read().reinterpret(layout=make_layout((rows, N_TILE)), data_format="nz")
 
@@ -152,12 +161,15 @@ class Projection:
         c = self.c.next_write().reinterpret(layout=make_layout((self.rows, N_TILE)), data_format="nz")
         for panel in range(HIDDEN_SIZE // K_PANEL):
             a = self.a.next_write()
-            mem_copy(a[0:valid_rows, 0:K_PANEL], x[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL])
+            mem_copy(a[0:valid_rows, 0:K_PANEL], x[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL],
+                options=copy_options(l2_cache_ctl=self.hidden_l2))
             heads = beta_weight.shape[1]
             columns = LOW_RANK + ((heads + 15) // 16) * 16
             b = self.b.next_write().reinterpret(layout=make_layout((K_PANEL, columns)), data_format="nz")
-            mem_copy(b[0:K_PANEL, 0:LOW_RANK], tile_slice(fa_weight, (K_PANEL, LOW_RANK), (panel, 0)))
-            mem_copy(b[0:K_PANEL, LOW_RANK:LOW_RANK + heads], tile_slice(beta_weight, (K_PANEL, heads), (panel, 0)))
+            mem_copy(b[0:K_PANEL, 0:LOW_RANK], tile_slice(fa_weight, (K_PANEL, LOW_RANK), (panel, 0)),
+                options=copy_options(l2_cache_ctl=self.small_l2))
+            mem_copy(b[0:K_PANEL, LOW_RANK:LOW_RANK + heads], tile_slice(beta_weight, (K_PANEL, heads), (panel, 0)),
+                options=copy_options(l2_cache_ctl=self.small_l2))
             b = self.b.next_read().reinterpret(layout=make_layout((K_PANEL, columns)), data_format="nz")
             self.accumulate(c[0:self.rows, 0:columns], a, b, panel == 0)
         return self.c.next_read().reinterpret(layout=make_layout((self.rows, N_TILE)), data_format="nz")
@@ -175,10 +187,10 @@ class Projection:
     def resident_low_rank(self, fb_weight, first_head, head_count):
         c = self.c.next_write().reinterpret(layout=make_layout((self.rows, N_TILE)), data_format="nz")
         if head_count == 2:
-            b = self.load_nz(fb_weight, first_head // 2, 0, N_TILE, LOW_RANK)
+            b = self.load_nz(fb_weight, first_head // 2, 0, N_TILE, LOW_RANK, self.small_l2)
             self.accumulate_low_rank(c, b, self.fa)
         else:
-            b = self.load_nz(fb_weight, first_head, 0, HEAD_DIM, LOW_RANK)
+            b = self.load_nz(fb_weight, first_head, 0, HEAD_DIM, LOW_RANK, self.small_l2)
             self.accumulate_low_rank(c[0:self.rows, 0:HEAD_DIM], b, self.fa)
         return self.c.next_read().reinterpret(layout=make_layout((self.rows, N_TILE)), data_format="nz")
 
@@ -264,12 +276,13 @@ class Vector:
                     activated = vdiv(value, denominator, mask=mask)
                     rounded = vcast(activated, dtypes.bfloat16, mask=mask)
                     vstore_pack(self.output, row * HEAD_DIM + offset, rounded, mask, pack_mode=PackMode.B32_TO_B16)
+                    if row == valid_rows - 1:
+                        vstore_pack(self.history, hbase, vcast(x1, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
+                        vstore_pack(self.history, hbase + HEAD_DIM, vcast(x2, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
+                        vstore_pack(self.history, hbase + 2 * HEAD_DIM, vcast(current, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
                     x0 = x1
                     x1 = x2
                     x2 = current
-                vstore_pack(self.history, hbase, vcast(x0, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
-                vstore_pack(self.history, hbase + HEAD_DIM, vcast(x1, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
-                vstore_pack(self.history, hbase + 2 * HEAD_DIM, vcast(x2, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
             vmem_bar("vst_vld")
         if const_expr(normalize):
             self.normalize(valid_rows)
@@ -299,12 +312,13 @@ class Vector:
                     activated = vdiv(value, denominator, mask=mask)
                     rounded = vcast(activated, dtypes.bfloat16, mask=mask)
                     vstore_pack(self.output, row * HEAD_DIM + offset, rounded, mask, pack_mode=PackMode.B32_TO_B16)
+                    if row == valid_rows - 1:
+                        vstore_pack(self.history, hbase, vcast(x1, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
+                        vstore_pack(self.history, hbase + HEAD_DIM, vcast(x2, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
+                        vstore_pack(self.history, hbase + 2 * HEAD_DIM, vcast(current, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
                     x0 = x1
                     x1 = x2
                     x2 = current
-                vstore_pack(self.history, hbase, vcast(x0, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
-                vstore_pack(self.history, hbase + HEAD_DIM, vcast(x1, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
-                vstore_pack(self.history, hbase + 2 * HEAD_DIM, vcast(x2, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
             vmem_bar("vst_vld")
         if const_expr(normalize):
             self.normalize(valid_rows)
@@ -375,8 +389,10 @@ def initialize_history_flags(conv, history_gm, flags, metadata, cache_length):
             slot = metadata[record + 6]
             for channel_head in range(subblock, 3 * heads, 2):
                 column = channel_head * HEAD_DIM
-                mem_copy(history, state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM])
-                mem_copy(state_slot(history_gm, batch, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM], history)
+                mem_copy(history, state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM],
+                    options=copy_options(l2_cache_ctl=L2_KEEP))
+                mem_copy(state_slot(history_gm, batch, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM], history,
+                    options=copy_options(l2_cache_ctl=L2_KEEP))
 
 
 @jit
@@ -398,11 +414,13 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
     tail_slot = base // M_TILE + batch + tile
     pairs = (heads + 1) // 2
     if head < heads:
-        mem_copy(vector.weight, conv_weight[0:4, column:column + HEAD_DIM])
+        mem_copy(vector.weight, conv_weight[0:4, column:column + HEAD_DIM],
+            options=copy_options(l2_cache_ctl=projection.small_l2))
     result = projection.hidden(x, qkv_weight, token, valid, (group * heads + first_head) * HEAD_DIM, head_count * HEAD_DIM)
     publish_column = (group * heads + first_head) * HEAD_DIM
     mem_copy(state_slot(tail, tail_slot, TAIL_ROWS, 3 * heads * HEAD_DIM)[0:TAIL_ROWS, publish_column:publish_column + head_count * HEAD_DIM],
-        result[M_TILE - TAIL_ROWS:M_TILE, 0:head_count * HEAD_DIM])
+        result[M_TILE - TAIL_ROWS:M_TILE, 0:head_count * HEAD_DIM],
+        options=copy_options(l2_cache_ctl=L2_LAST))
     # Complete the raw tail before the paired AIV publishes its ready flag.
     cube_sync_all()
     # Publish before waiting for the preceding row block, so waits only depend on earlier tasks.
@@ -425,10 +443,12 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
                         previous = ((tail_slot - 1) * 3 * pairs + group * pairs + pair) * FLAG_STRIDE
                         vector.wait_tail(flags, previous)
                         mem_copy(vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
-                            state_slot(tail, tail_slot - 1, TAIL_ROWS, 3 * heads * HEAD_DIM)[TAIL_ROWS - HALO_ROWS:TAIL_ROWS, column:column + HEAD_DIM])
+                            state_slot(tail, tail_slot - 1, TAIL_ROWS, 3 * heads * HEAD_DIM)[TAIL_ROWS - HALO_ROWS:TAIL_ROWS, column:column + HEAD_DIM],
+                            options=copy_options(l2_cache_ctl=L2_LAST))
                     elif metadata[record + 7] == 1:
                         mem_copy(vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
-                            state_slot(history_gm, batch, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM])
+                            state_slot(history_gm, batch, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM],
+                            options=copy_options(l2_cache_ctl=L2_KEEP))
                     vector.convolve_bf16(vector.output, rows, group, group < 2)
             else:
                 if head < heads:
@@ -438,14 +458,18 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
             if head < heads:
                 first = token + part * VECTOR_ROWS
                 if group == 0:
-                    mem_copy(q[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:rows, 0:HEAD_DIM])
+                    mem_copy(q[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:rows, 0:HEAD_DIM],
+                        options=copy_options(l2_cache_ctl=projection.output_l2))
                 elif group == 1:
-                    mem_copy(k[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:rows, 0:HEAD_DIM])
+                    mem_copy(k[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:rows, 0:HEAD_DIM],
+                        options=copy_options(l2_cache_ctl=projection.output_l2))
                 else:
-                    mem_copy(v[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:rows, 0:HEAD_DIM])
+                    mem_copy(v[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:rows, 0:HEAD_DIM],
+                        options=copy_options(l2_cache_ctl=projection.output_l2))
     if head < heads and tile * M_TILE + valid == length and slot > 0:
         mem_copy(state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM],
-            vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM])
+            vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
+            options=copy_options(l2_cache_ctl=L2_KEEP))
 
 
 @jit
@@ -471,7 +495,8 @@ def consume_auxiliary(projection, vector, x, fa_weight, beta_weight, beta_gm, me
         vmem_bar("vst_vld")
     if local_valid > 0:
         first = token + get_subblock_id() * VECTOR_ROWS
-        mem_copy(beta_gm[first:first + local_valid, 0:heads], vector.gate[0:local_valid, 0:heads])
+        mem_copy(beta_gm[first:first + local_valid, 0:heads], vector.gate[0:local_valid, 0:heads],
+            options=copy_options(l2_cache_ctl=projection.output_l2))
 
 
 @jit
@@ -482,8 +507,10 @@ def consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, rec
     first_head = pair * 2
     head = first_head + get_subblock_id()
     if head < heads:
-        mem_copy(vector.bias, dt_bias[head:head + 1, 0:HEAD_DIM].flatten())
-        mem_copy(vector.alpha, A_log[head:head + 1,])
+        mem_copy(vector.bias, dt_bias[head:head + 1, 0:HEAD_DIM].flatten(),
+            options=copy_options(l2_cache_ctl=L2_KEEP))
+        mem_copy(vector.alpha, A_log[head:head + 1,],
+            options=copy_options(l2_cache_ctl=L2_KEEP))
     result = projection.resident_low_rank(fb_weight, first_head, min(2, heads - first_head))
     for part in range_constexpr(2):
         if valid > part * VECTOR_ROWS:
@@ -493,20 +520,36 @@ def consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, rec
             if head < heads:
                 vector.activate_gate(raw, rows, lower_bound, chunk_size)
                 first = token + part * VECTOR_ROWS
-                mem_copy(g[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.gate[0:rows, 0:HEAD_DIM])
+                mem_copy(g[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.gate[0:rows, 0:HEAD_DIM],
+                    options=copy_options(l2_cache_ctl=projection.output_l2))
             else:
                 vector.consume_inactive(raw)
 
 
 @jit
 def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
-                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length):
-    projection = Projection()
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     qkv_l2, small_l2, hidden_l2, output_l2):
+    projection = Projection(qkv_l2, small_l2, hidden_l2, output_l2)
     vector = Vector()
     heads = A_log.shape[0]
     pairs = (heads + 1) // 2
-    groups = min(pairs, max(3, (get_block_num() + metadata[HEADER_AUX_COUNT] - 1) // metadata[HEADER_AUX_COUNT]))
-    for task in range(get_block_idx(), metadata[HEADER_AUX_COUNT] * groups, get_block_num()):
+    aux = metadata[HEADER_AUX_COUNT]
+    cores = get_block_num()
+    groups = min(pairs, max(3, (cores + aux - 1) // aux))
+    # Rows that fill complete owner rounds keep the coarse, low-overhead task
+    # (few Cube->AIV handoffs). Only a small row remainder is split into
+    # per-(pair,QKV) tasks: a whole extra coarse round on a handful of cores is
+    # what dragged B=3/5/6 down to 68-80% MFU. Splitting is worthwhile only
+    # while the remainder still fits in ~two fine rounds; otherwise the fine
+    # tasks' own handoff cost dominates and the coarse path is faster.
+    leftover = aux - (aux // cores) * cores if aux > cores else 0
+    # Many small head pairs tolerate a longer remainder; larger pair counts
+    # amortise the coarse task so only one or two leftover rows pay off.
+    threshold = 4 - (pairs // 48) * 2
+    batchable = leftover <= threshold
+    bulk = aux - leftover if batchable else aux
+    for task in range(get_block_idx(), bulk * groups, cores):
         row = task // groups
         owner = task % groups
         record = HEADER_WORDS + row * TASK_WORDS
@@ -537,6 +580,21 @@ def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weig
                 for group in range_constexpr(3):
                     if pair != owner or group != 0:
                         consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, pair, group, cache_length)
+    per_row = pairs + 1
+    remaining = aux - bulk
+    for task in range(get_block_idx(), remaining * per_row, cores):
+        row = bulk + task // per_row
+        slot = task % per_row
+        record = HEADER_WORDS + row * TASK_WORDS
+        if slot == 0:
+            consume_auxiliary(projection, vector, x, fa_weight, beta_weight, beta, metadata, record)
+            for pair in range(pairs):
+                consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, record, pair, lower_bound, chunk_size)
+        else:
+            pair = slot - 1
+            for group in range_constexpr(3):
+                consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags,
+                    q, k, v, metadata, record, pair, group, cache_length)
 
 
 @kernel(profile=cannbotdsl.ProfileSpec(name="kda_prolog", op_type="KDAProlog",
@@ -546,7 +604,8 @@ class kda_prolog_kernel:
     def __call__(self, x: Tensor, qkv_weight: Tensor, fa_weight: Tensor, fb_weight: Tensor,
                  beta_weight: Tensor, conv_weight: Tensor, conv: Tensor, A_log: Tensor,
                  dt_bias: Tensor, metadata: Tensor, tail: Tensor, history: Tensor, flags: Tensor,
-                 q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int, cache_length: int):
+                 q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int,
+                 cache_length: int, qkv_l2: dtypes.int32, small_l2: dtypes.int32, hidden_l2: dtypes.int32, output_l2: dtypes.int32):
         if (metadata[HEADER_MAGIC] == MAGIC and metadata[HEADER_ABI] == ABI_VERSION
             and metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_CORES] == get_block_num()
             and metadata[HEADER_HEADS] == A_log.shape[0] and metadata[HEADER_TOKENS] == x.shape[0]
@@ -555,7 +614,8 @@ class kda_prolog_kernel:
             global_sync_all()
             onchip_rewind(reset_sync_id=True)
             run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history, tail, flags,
-                q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length)
+                q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                qkv_l2, small_l2, hidden_l2, output_l2)
 
 
 class KDAProlog:
@@ -563,10 +623,12 @@ class KDAProlog:
     def run(self, x: Tensor, qkv_weight: Tensor, fa_weight: Tensor, fb_weight: Tensor,
             beta_weight: Tensor, conv_weight: Tensor, conv: Tensor, A_log: Tensor,
             dt_bias: Tensor, metadata: Tensor, tail: Tensor, history: Tensor, flags: Tensor,
-            q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int, cache_length: int, cores: int):
+            q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int,
+            cache_length: int, cores: int, qkv_l2: dtypes.int32, small_l2: dtypes.int32, hidden_l2: dtypes.int32, output_l2: dtypes.int32):
         op = kda_prolog_kernel()
         op[cores](x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv,
-            A_log, dt_bias, metadata, tail, history, flags, q, k, v, g, beta, lower_bound, chunk_size, cache_length)
+            A_log, dt_bias, metadata, tail, history, flags, q, k, v, g, beta, lower_bound, chunk_size,
+            cache_length, qkv_l2, small_l2, hidden_l2, output_l2)
 
 
 @compile_cache
@@ -588,7 +650,22 @@ def _compile_kda_prolog(num_heads):
         spec((heads, HEAD_DIM), fp32), spec((words,), dtypes.int32), spec((cannbotdsl.Dim("TAIL_WORDS"),), low),
         spec((history_words,), low), spec((cannbotdsl.Dim("FLAG_WORDS"),), dtypes.int32), qkv, qkv, qkv,
         spec((total, heads * HEAD_DIM), fp32), spec((total, heads), fp32),
-        fp32, dtypes.int64, dtypes.int64, dtypes.int64)
+        fp32, dtypes.int64, dtypes.int64, dtypes.int64,
+        dtypes.int32, dtypes.int32, dtypes.int32, dtypes.int32)
+
+
+def l2_policies(device, heads):
+    props = torch.npu.get_device_properties(device)
+    l2 = int(getattr(props, "L2_cache_size", 0)) or (112 << 20)
+    qkv = HIDDEN_SIZE * 3 * heads * HEAD_DIM * 2
+    small = (HIDDEN_SIZE * LOW_RANK + LOW_RANK * heads * HEAD_DIM + HIDDEN_SIZE * heads) * 2
+    if qkv + small <= l2 * 3 // 4:
+        qkv_policy = L2_KEEP
+    elif qkv + small <= l2:
+        qkv_policy = L2_LAST
+    else:
+        qkv_policy = L2_FIRST
+    return qkv_policy, L2_KEEP, L2_FIRST, L2_BYPASS
 
 
 def _require_nz_weights(weights):
@@ -673,11 +750,13 @@ def _run_kda_prolog(
     tail = torch.empty((slots * TAIL_ROWS * 3 * heads * HEAD_DIM,), dtype=torch.bfloat16, device=device)
     history = torch.empty((batch, HALO_ROWS, 3 * heads * HEAD_DIM), dtype=torch.bfloat16, device=device)
     flags = torch.empty((slots * 3 * ((heads + 1) // 2) * FLAG_STRIDE,), dtype=torch.int32, device=device)
+    qkv_l2, small_l2, hidden_l2, output_l2 = l2_policies(device, heads)
     compiled = _compile_kda_prolog(heads)
     compiled(hidden_states.view(tokens, hidden), qkv_projection_weight, decay_projection_a_weight,
         decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state.reshape(-1), A_log, dt_bias, metadata,
         tail, history.reshape(-1), flags, q.view(tokens, heads * HEAD_DIM), k.view(tokens, heads * HEAD_DIM), v.view(tokens, heads * HEAD_DIM),
-        g.view(tokens, heads * HEAD_DIM), beta.view(tokens, heads), float(lower_bound), chunk_size, conv_state.shape[1], device_core_count(hidden_states))
+        g.view(tokens, heads * HEAD_DIM), beta.view(tokens, heads), float(lower_bound), chunk_size,
+        conv_state.shape[1], device_core_count(hidden_states), qkv_l2, small_l2, hidden_l2, output_l2)
     return q, k, v, g, beta, conv_state
 
 
