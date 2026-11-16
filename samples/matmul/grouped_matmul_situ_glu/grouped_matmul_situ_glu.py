@@ -722,7 +722,7 @@ def _compiled_fused(
     gu_spec = TensorSpec(
         (gate_up_m, gate_up_n),
         dtypes.bfloat16,
-        stride=(gate_up_n, 1),
+        stride=(2 * gate_up_n, 1),
     )
     return dsl_compile(
         op.run,
@@ -757,7 +757,7 @@ def _fused_matmul_situ_glu(
     expert boundary ``(E,)``. The whole grouped computation is one kernel
     launch; the returned tensor is ``(M,N)`` BF16. When ``has_gate_up`` is
     true, the pre-activation gate/up values are written to ``gate_up`` of
-    shape ``(2,M,N)``.
+    shape ``(M,2,N)``.
     """
     if a.dim() != 2 or b.dim() != 4:
         raise ValueError("a must be 2-D and b must be 4-D")
@@ -784,11 +784,11 @@ def _fused_matmul_situ_glu(
         raise ValueError("mul_weight must be contiguous float32 (M) on a.device")
     if has_gate_up and (
         gate_up.dtype != torch.bfloat16
-        or gate_up.shape != (2, m, n)
+        or gate_up.shape != (m, 2, n)
         or gate_up.device != a.device
         or not gate_up.is_contiguous()
     ):
-        raise ValueError("gate_up must be contiguous bf16 (2,M,N) on a.device")
+        raise ValueError("gate_up must be contiguous bf16 (M,2,N) on a.device")
     has_mul = bool(has_mul)
     a_dsl = _TORCH_TO_DSL_DTYPE[a.dtype]
     b_dsl = _TORCH_TO_DSL_DTYPE[b.dtype]
@@ -803,10 +803,18 @@ def _fused_matmul_situ_glu(
         linear_beta,
         has_mul,
         has_gate_up,
-        gate_up.shape[1],
+        gate_up.shape[0],
         gate_up.shape[2],
     )
-    compiled(a, b, ends, out, mul_weight.view(m, 1), gate_up[0], gate_up[1])
+    compiled(
+        a,
+        b,
+        ends,
+        out,
+        mul_weight.view(m, 1),
+        gate_up[:, 0, :],
+        gate_up[:, 1, :],
+    )
     return out
 
 
@@ -924,9 +932,9 @@ def _run_grouped_situ_glu(
         raise ValueError("mul_weight must be contiguous float32 (M) on x.device")
     out = torch.empty((m, n), dtype=torch.bfloat16, device=x.device)
     if has_gate_up:
-        gate_up = torch.empty((2, m, n), dtype=torch.bfloat16, device=x.device)
+        gate_up = torch.empty((m, 2, n), dtype=torch.bfloat16, device=x.device)
     else:
-        gate_up = torch.empty((2, 1, 1), dtype=torch.bfloat16, device=x.device)
+        gate_up = torch.empty((1, 2, 1), dtype=torch.bfloat16, device=x.device)
     if mul_weight is None:
         mul_weight = torch.empty((m,), dtype=torch.float32, device=x.device)
     ends_t = _ends_tensor(
@@ -965,12 +973,11 @@ def grouped_matmul_situ_glu(
     branch of expert ``e`` and ``weight[e, 1]`` is its linear (up) branch.
 
     The default is the training form: returns ``(y, gate_up)`` where
-    ``gate_up`` is the ``(2,M,N)`` pre-activation value consumed by
-    :func:`grouped_matmul_situ_glu_grad`. ``return_gate_up`` is an optional
-    attribute and only supports ``True`` (it is the default).
+    ``gate_up`` is the ``(M,2,N)`` pre-activation value consumed by
+    :func:`grouped_matmul_situ_glu_grad`. Pass ``return_gate_up=False`` for
+    inference; only ``y`` is returned and the ``(M,2,N)`` gate_up buffer is
+    not allocated.
     """
-    if return_gate_up is False:
-        raise ValueError("return_gate_up only supports True")
     return _run_grouped_situ_glu(
         x,
         weight,
@@ -979,7 +986,33 @@ def grouped_matmul_situ_glu(
         beta=beta,
         linear_beta=linear_beta,
         group_list_type=group_list_type,
-        has_gate_up=True,
+        has_gate_up=return_gate_up is not False,
+    )
+
+
+def grouped_matmul_situ_glu_infer(
+    x: torch.Tensor,
+    weight: torch.Tensor,
+    group_list: torch.Tensor,
+    mul_weight: torch.Tensor | None = None,
+    beta: float = 1.0,
+    linear_beta: float = 0.0,
+    group_list_type: int = 0,
+):
+    """Inference form of :func:`grouped_matmul_situ_glu`.
+
+    Equivalent to ``grouped_matmul_situ_glu(..., return_gate_up=False)``:
+    returns only ``y`` and skips the ``(M,2,N)`` training cache.
+    """
+    return grouped_matmul_situ_glu(
+        x,
+        weight,
+        group_list,
+        mul_weight=mul_weight,
+        beta=beta,
+        linear_beta=linear_beta,
+        group_list_type=group_list_type,
+        return_gate_up=False,
     )
 
 
@@ -1070,3 +1103,59 @@ grouped_matmul_situ_glu_op = (
 )
 def _grouped_matmul_situ_glu_graph(*args, **kwargs):
     return grouped_matmul_situ_glu_op(*args, **kwargs)
+
+
+_GRAPH_LIBRARY.define(
+    "grouped_matmul_situ_glu_infer(Tensor x, Tensor weight, Tensor group_list, "
+    "Tensor? mul_weight=None, float beta=1.0, float linear_beta=0.0, "
+    "int group_list_type=0) -> Tensor"
+)
+
+
+@torch.library.impl(_GRAPH_LIBRARY, "grouped_matmul_situ_glu_infer", "Meta")
+def _grouped_matmul_situ_glu_infer_meta(
+    x,
+    weight,
+    group_list,
+    mul_weight=None,
+    beta=1.0,
+    linear_beta=0.0,
+    group_list_type=0,
+):
+    del group_list, mul_weight, beta, linear_beta, group_list_type
+    return torch.empty(
+        (x.shape[0], weight.shape[2]), dtype=torch.bfloat16, device="meta"
+    )
+
+
+@torch.library.impl(_GRAPH_LIBRARY, "grouped_matmul_situ_glu_infer", "PrivateUse1")
+def _grouped_matmul_situ_glu_infer_privateuse1(
+    x,
+    weight,
+    group_list,
+    mul_weight=None,
+    beta=1.0,
+    linear_beta=0.0,
+    group_list_type=0,
+):
+    return grouped_matmul_situ_glu_infer(
+        x,
+        weight,
+        group_list,
+        mul_weight=mul_weight,
+        beta=beta,
+        linear_beta=linear_beta,
+        group_list_type=group_list_type,
+    )
+
+
+grouped_matmul_situ_glu_infer_op = (
+    torch.ops.cannbotdsl_grouped_matmul_situ_glu.grouped_matmul_situ_glu_infer
+)
+
+
+@torch._dynamo.substitute_in_graph(
+    grouped_matmul_situ_glu_infer, can_constant_fold_through=False
+)
+def _grouped_matmul_situ_glu_infer_graph(*args, **kwargs):
+    return grouped_matmul_situ_glu_infer_op(*args, **kwargs)

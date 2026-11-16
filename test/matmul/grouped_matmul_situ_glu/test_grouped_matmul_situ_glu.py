@@ -30,7 +30,10 @@ sys.path.insert(
     ),
 )
 
-from grouped_matmul_situ_glu import grouped_matmul_situ_glu
+from grouped_matmul_situ_glu import (
+    grouped_matmul_situ_glu,
+    grouped_matmul_situ_glu_infer,
+)
 
 pytestmark = pytest.mark.npu
 
@@ -48,7 +51,7 @@ def _golden(x, weight, ends, mul_weight, beta, linear_beta):
     m, n = x.shape[0], weight.shape[2]
     experts = weight.shape[0]
     out = torch.zeros((m, n), dtype=torch.float32)
-    gate_up = torch.zeros((2, m, n), dtype=torch.float32)
+    gate_up = torch.zeros((m, 2, n), dtype=torch.float32)
     begin = 0
     for expert in range(experts):
         end = ends[expert]
@@ -56,8 +59,8 @@ def _golden(x, weight, ends, mul_weight, beta, linear_beta):
             x_e = x[begin:end].float()
             gate = x_e @ weight[expert, 0].float().T
             up = x_e @ weight[expert, 1].float().T
-            gate_up[0, begin:end] = gate
-            gate_up[1, begin:end] = up
+            gate_up[begin:end, 0] = gate
+            gate_up[begin:end, 1] = up
             situ_a = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
             if linear_beta > 0.0:
                 up_prime = linear_beta * torch.tanh(up / linear_beta)
@@ -190,6 +193,43 @@ def test_grouped_matmul_situ_glu_precision(spec):
     )
     _assert_close(y.cpu(), ref_y, "y")
     _assert_close(gate_up.cpu(), ref_gate_up, "gate_up")
+
+
+def test_grouped_matmul_situ_glu_infer_no_gate_up():
+    """Inference form returns only y and skips the (M,2,N) cache."""
+    device = _device()
+    torch.manual_seed(20261106)
+    m, k, n, experts = 128, 256, 128, 2
+    x = torch.randn(m, k, dtype=torch.bfloat16, device=device)
+    weight = torch.randn(experts, 2, n, k, dtype=torch.bfloat16, device=device)
+    group_list = torch.tensor([64, 64], dtype=torch.int64, device=device)
+    mul_weight = torch.rand(m, dtype=torch.float32, device=device)
+
+    y_infer = grouped_matmul_situ_glu_infer(
+        x,
+        weight,
+        group_list,
+        mul_weight=mul_weight,
+        beta=1.3,
+        linear_beta=0.7,
+        group_list_type=0,
+    )
+    y_train, gate_up = grouped_matmul_situ_glu(
+        x,
+        weight,
+        group_list,
+        mul_weight=mul_weight,
+        beta=1.3,
+        linear_beta=0.7,
+        group_list_type=0,
+        return_gate_up=True,
+    )
+    torch.npu.synchronize()
+
+    assert isinstance(y_infer, torch.Tensor)
+    assert y_infer.shape == (m, n)
+    assert gate_up.shape == (m, 2, n)
+    _assert_close(y_infer.cpu(), y_train.cpu(), "y")
 
 
 def test_grouped_matmul_situ_glu_input_contract():
