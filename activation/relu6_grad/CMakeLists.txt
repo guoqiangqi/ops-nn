@@ -9,13 +9,13 @@
 # ----------------------------------------------------------------------------
 
 # Supported compute unit for Relu6Grad
-set(SUPPORT_COMPUTE_UNIT "ascend950")
+set(SUPPORT_NPU_ARCH "dav_3510")
 # Tiling directory selected from op_host/<TILING_DIR>/
 set(SUPPORT_TILING_DIR "arch35")
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE relu6_grad
     ACLNNTYPE aclnn_exclude
-    COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}
+    NPU_ARCH ${SUPPORT_NPU_ARCH}
     TILING_DIR ${SUPPORT_TILING_DIR}
     DISABLE_IN_OPP TRUE)
