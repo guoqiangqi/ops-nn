@@ -40,7 +40,6 @@ using std::map;
 using std::string;
 using std::vector;
 
-static bool dumpOk = true;
 #define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape)                                                   \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                  \
     static_assert((inputIndex) >= 1, "input index starts from 1");                                                 \
@@ -75,7 +74,7 @@ static bool dumpOk = true;
     placeholder##inputIndex##_desc.SetFormat(FORMAT_ND);                                                               \
     Tensor tensor_placeholder##inputIndex;                                                                             \
     ret = GenOnesData(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex, placeholder##inputIndex##_desc, \
-                      inputDtype, 2);                                                                                  \
+                      2);                                                                                              \
     if (ret != SUCCESS) {                                                                                              \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                                 \
         return FAILED;                                                                                                 \
@@ -155,10 +154,8 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
     return SUCCESS;
 }
 
-int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
-                    int value)
+int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, int value)
 {
-    (void)data_type;
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
     for (uint32_t i = 0; i < shapes.size(); i++) {
@@ -229,6 +226,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
 
 int main(int argc, char* argv[])
 {
+    bool dumpOk = true;
     const char* graph_name = "tc_ge_irrun_test";
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
