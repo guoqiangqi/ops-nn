@@ -195,6 +195,117 @@ class AclnnInplaceAddbmmTestSpec:
         )
 
 
+_F32_EPS = float(np.finfo(np.float32).eps)
+
+
+def _tensor_meta(t):
+    """torch/numpy 通用的张量元信息 (dim, shape, dtype_str, 末两维是否转置)。"""
+    if t is None:
+        return 0, (), None, False
+    dim = t.dim() if hasattr(t, "dim") else t.ndim
+    shape = tuple(t.shape)
+    dtype_str = _util.dtype_to_str(t.dtype)
+    strides = t.stride() if hasattr(t, "stride") else t.strides
+    itemsize = getattr(t.dtype, "itemsize", 1)
+    transposed = (
+        len(strides) >= 2
+        and strides[-2] == itemsize
+        and strides[-1] != itemsize
+        and shape[-1] > 1
+    )
+    return dim, shape, dtype_str, transposed
+
+
+def _is_950(kwargs):
+    """DAV_3510(Ascend950 系列)。920x/960 不满足前缀, 与 C++ 侧严格 == 判定对齐。"""
+    return str(kwargs.get("short_soc_version") or "").startswith("Ascend950")
+
+
+def _fmm_add_supported(self, batch1, batch2, out, alpha, beta, cubeMathType, kwargs):
+    """镜像 CheckFmmBaddbmmSupport(aclnn_baddbmm.cpp) + DAV_3510 平台门禁(一级路由)：
+    α=β=1(eps 容差) + batch1/batch2 3D 且 batch 维一致 + self ∈ {(b,m,n),(1,m,n),(m,n)}
+    末两维严格 (M,N) + 四方同 dtype ∈ {fp16,bf16,fp32} + cmt≠4 + fp32 仅 cmt=3
+    + 任一输入 FRACTAL_NZ 即回退 + K>0。核配 IsAivNumDoubleOfAicNum(标准 950
+    MIX_AIC_1_2)按满足处理。"""
+    if not _is_950(kwargs):
+        return False
+    if abs(float(alpha) - 1.0) > _F32_EPS or abs(float(beta) - 1.0) > _F32_EPS:
+        return False
+    b1_dim, b1_shape, b1_dt, _ = _tensor_meta(batch1)
+    b2_dim, b2_shape, b2_dt, _ = _tensor_meta(batch2)
+    if b1_dim != 3 or b2_dim != 3:
+        return False
+    if b1_shape[0] != b2_shape[0] or b1_shape[2] != b2_shape[1]:
+        return False
+    m_dim, n_dim = b1_shape[1], b2_shape[2]
+    s_dim, s_shape, s_dt, _ = _tensor_meta(self)
+    if s_dim == 3:
+        if (
+            (s_shape[0] != b1_shape[0] and s_shape[0] != 1)
+            or s_shape[1] != m_dim
+            or s_shape[2] != n_dim
+        ):
+            return False
+    elif s_dim == 2:
+        if s_shape != (m_dim, n_dim):
+            return False
+    else:
+        return False
+    o_dt = _tensor_meta(out)[2] if out is not None else s_dt
+    if b1_dt not in ("float16", "bfloat16", "float32"):
+        return False
+    if b2_dt != b1_dt or s_dt != b1_dt or o_dt != b1_dt:
+        return False
+    cmt = 0 if cubeMathType is None else int(cubeMathType)
+    if cmt == 4:
+        return False
+    if b1_dt == "float32" and cmt != 3:
+        return False
+    fmts = kwargs.get("tensor_formats") or ()
+    if any(f == "FRACTAL_NZ" for f in list(fmts)[:3]):
+        return False
+    if b1_shape[2] == 0:
+        return False
+    return True
+
+
+def _scale_add_supported(self, batch1, batch2, out, alpha, beta, cubeMathType, kwargs):
+    """镜像 CheckScaleAddSupport + DAV_3510 门禁(二级路由, 承接一级未命中的 α/β
+    任意缩放)：3D BMM + self 严格 (b,m,n) 完整 3D(不支持 (1,m,n)/(m,n) 广播)
+    + 仅 fp16/bf16 + 四方同 dtype + batch1/batch2 末两维非转置 + 非 NZ + K>0。
+    核配按满足处理。"""
+    if not _is_950(kwargs):
+        return False
+    b1_dim, b1_shape, b1_dt, b1_tp = _tensor_meta(batch1)
+    b2_dim, b2_shape, b2_dt, b2_tp = _tensor_meta(batch2)
+    if b1_dim != 3 or b2_dim != 3:
+        return False
+    if b1_shape[0] != b2_shape[0] or b1_shape[2] != b2_shape[1]:
+        return False
+    m_dim, n_dim = b1_shape[1], b2_shape[2]
+    s_dim, s_shape, s_dt, _ = _tensor_meta(self)
+    if (
+        s_dim != 3
+        or s_shape[0] != b1_shape[0]
+        or s_shape[1] != m_dim
+        or s_shape[2] != n_dim
+    ):
+        return False
+    if b1_dt not in ("float16", "bfloat16"):
+        return False
+    o_dt = _tensor_meta(out)[2] if out is not None else s_dt
+    if b2_dt != b1_dt or s_dt != b1_dt or o_dt != b1_dt:
+        return False
+    if b1_tp or b2_tp:
+        return False
+    fmts = kwargs.get("tensor_formats") or ()
+    if any(f == "FRACTAL_NZ" for f in list(fmts)[:3]):
+        return False
+    if b1_shape[2] == 0:
+        return False
+    return True
+
+
 class AclnnBaddbmmTestSpec:
     compare = _util.isclose_compare
 
@@ -202,7 +313,15 @@ class AclnnBaddbmmTestSpec:
     def golden(
         self, batch1, batch2, beta=1.0, alpha=1.0, out=None, cubeMathType=0, **kwargs
     ):
-        """aclnnBaddbmm: beta*self + alpha*(batch1 @ batch2)。"""
+        """aclnnBaddbmm: beta*self + alpha*(batch1 @ batch2)。
+
+        950(DAV_3510) 上对齐 aclnn_baddbmm.cpp 的 fmm 两级路由(升精度真值范式：
+        累加域融合 + 单次截回，消除分解链 bmm 的中间 round)：
+          一级 α=β=1 → fmm BMM+add 单 kernel 融合 (mm 累加域 + self 相加后单次截回)
+          二级 α/β 任意 + fp16/bf16 完整 3D self → fmm scale_add (α·mm + β·self 累加域
+          融合单次截回; innerPrecise 恒高性能, "scale_add" 不在 kSupportedX3OpTypes)
+        其余平台/门禁未命中 → 既有分解链(Muls+BMM+Add 拼接)，行为零变化。
+        """
         # 1) torch → numpy
         self_np, batch1_np, batch2_np = _util.to_numpy(self, batch1, batch2)
 
@@ -211,7 +330,27 @@ class AclnnBaddbmmTestSpec:
 
         out_dtype = _util.dtype_to_str(out if out is not None else self.dtype)
 
-        # 3) 调 kernel golden 做核心 matmul
+        # 3) 950 fmm 两级路由：累加域融合 + 单次截回（统一公式 α·mm + β·self，
+        #    一级 α=β=1 时天然退化；out_dtype=None 使 kernel golden 保留累加精度）
+        if _fmm_add_supported(
+            self, batch1, batch2, out, alpha, beta, cubeMathType, kwargs
+        ) or _scale_add_supported(
+            self, batch1, batch2, out, alpha, beta, cubeMathType, kwargs
+        ):
+            bmm = _kernel_bmm(
+                batch1_np,
+                batch2_np,
+                cubeMathType=cubeMathType,
+                out_dtype=None,
+                **kwargs,
+            )
+            comp = np.result_type(bmm.dtype, np.float32)
+            fused = comp.type(float(alpha)) * bmm.astype(comp) + comp.type(
+                float(beta)
+            ) * self_np.astype(comp)
+            return _util.cast_output_dtype(fused, out_dtype) if out_dtype else fused
+
+        # 4) 既有分解链（Muls+BMM+Add 拼接，bmm 先 round 到 out_dtype）
         bmm = _kernel_bmm(
             batch1_np,
             batch2_np,
@@ -220,7 +359,6 @@ class AclnnBaddbmmTestSpec:
             **kwargs,
         )
 
-        # 4) ACLNN 语义叠加：对齐 C++ SelfMulsBetaProcess + PromoteType + Add/Axpy + Cast
         #    Step 4a: SelfMulsBetaProcess — Muls 在 self 的 dtype 下计算
         if _util.dtype_to_str(self_np.dtype) == "bfloat16":
             self_f = self_np.astype(np.float32)
