@@ -59,7 +59,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false); // fp16 原生精度直算，不降精度
+            .PrecisionReduceFlag(false); // 16 位输入路径升 fp32 中间量计算，不启用框架精度降档派发
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
     }
