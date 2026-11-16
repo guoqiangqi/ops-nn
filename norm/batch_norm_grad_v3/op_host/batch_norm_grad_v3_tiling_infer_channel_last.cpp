@@ -14,6 +14,7 @@
  */
 
 #include "batch_norm_grad_v3_tiling.h"
+#include "batch_norm_grad_v3_tiling_arithmetic.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "batch_norm_grad_v3_tiling_infer_base.h"
@@ -62,6 +63,26 @@ private:
 
 ge::graphStatus BatchNormGradV3InferChannelLastTiling::DoOpTiling()
 {
+    if (isEmptyInput_) {
+        // dx is empty, while the graph may still retain the [C] auxiliary outputs. In inference
+        // these outputs are unspecified. Reuse the existing no-output Kernel path without GM/UB access.
+        usedCoreNums_ = 1;
+        outputMask_ = BNG_V3_OUTPUT_MASK_NONE;
+        tilingData_.set_totalTiles(0);
+        tilingData_.set_tilesPerCore(0);
+        tilingData_.set_usedCoreNums(usedCoreNums_);
+        tilingData_.set_totalALen(fusedALen_);
+        tilingData_.set_aOuter(0);
+        tilingData_.set_bOuter(0);
+        tilingData_.set_tileBlockALen(0);
+        tilingData_.set_tileBlockATail(0);
+        tilingData_.set_tileBlockAPaddingNum(0);
+        tilingData_.set_tileBlockBLen(0);
+        tilingData_.set_tileBlockBTail(0);
+        tilingData_.set_epsilon(epsilon_);
+        return ge::GRAPH_SUCCESS;
+    }
+
     // 切分A、B基本块， （B,A） -- >(Bouter, Aouter, Binner*Ainner*aTileBase_)
     int64_t aInner = 1;
     int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
@@ -87,7 +108,10 @@ ge::graphStatus BatchNormGradV3InferChannelLastTiling::DoOpTiling()
     int64_t tileBlockAPaddingNum = tileBlockALen - tileBlockATail;
 
     // 切核 （Bouter, Binner, Aouter, Ainner*aTileBase_） -- > (Bouter*Aouter, Binner, Ainner*aTileBase_)
-    int64_t totalTiles = aOuter * bOuter;
+    int64_t totalTiles = 0;
+    OP_TILING_CHECK(
+        BatchNormGradV3CheckedProduct(context_, aOuter, bOuter, totalTiles, "tile count") != ge::GRAPH_SUCCESS, ,
+        return ge::GRAPH_FAILED);
     int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.numBlocks));
     usedCoreNums_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
 

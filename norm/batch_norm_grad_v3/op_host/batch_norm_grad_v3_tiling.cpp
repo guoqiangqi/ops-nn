@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstdint>
 #include "batch_norm_grad_v3_tiling.h"
+#include "batch_norm_grad_v3_tiling_arithmetic.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
 
@@ -732,6 +733,12 @@ bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
     }
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    // Reject only this full-load template before forming a potentially overflowing byte product.
+    // The registry can still select a split/recompute template for the same valid shape.
+    if (IsBatchNormGradV3TargetSoc(context_) &&
+        static_cast<uint64_t>(r1Dim) > ubSize / static_cast<uint64_t>(dtypeSize) / static_cast<uint64_t>(r0Dim)) {
+        return false;
+    }
     int64_t rAlignTo32B = Ops::Base::CeilDiv(static_cast<uint64_t>(r1Dim * r0Dim * dtypeSize), blockSize) * blockSize;
     rAlign = rAlignTo32B / dtypeSize;
     int64_t onceDyUseUbSize = rAlign * dtypeSize;
@@ -753,6 +760,11 @@ bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
     binaryAddQuotient = binaryAddQuotient == r1Dim * r0Dim ? binaryAddQuotient / TWO : binaryAddQuotient;
     int64_t quotientVcaddNum = binaryAddQuotient / vlFp32;
     binaryAddUbNeed = Ops::Base::CeilDiv(quotientVcaddNum * sizeof(float), blockSize) * blockSize;
+    // Kernel keeps one binary-add scratch region per pipeline buffer. Store the total here so both
+    // admission and formerUbDim deduct the same allocation as InitBuffer(binaryAddBuf_).
+    if (IsBatchNormGradV3TargetSoc(context_)) {
+        binaryAddUbNeed *= DOUBLE_BUFFER;
+    }
     // 开DB占用UB乘以 2
     if ((onceProcUbNeed + reservUbSizeForAlign) * DOUBLE_BUFFER + binaryAddUbNeed > static_cast<int64_t>(ubSize)) {
         OP_LOGD(context_->GetNodeName(),
@@ -877,7 +889,11 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
     // R0不可全载，核内切R0
     subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R0;
-    if (Ops::Base::CeilDiv(r0Dim * sizeof(float) * TWO, blockSize) * blockSize <= binaryAddBufSize) {
+    const bool r0Fits = IsBatchNormGradV3TargetSoc(context_) ?
+                            static_cast<uint64_t>(r0Dim) <=
+                                (binaryAddBufSize / blockSize * blockSize) / sizeof(float) / TWO :
+                            Ops::Base::CeilDiv(r0Dim * sizeof(float) * TWO, blockSize) * blockSize <= binaryAddBufSize;
+    if (r0Fits) {
         // R0可全载，核内切R1
         subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R1;
     }
@@ -888,7 +904,12 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
 void BatchNormGradV3RARRecomputeTilingBase::DoRecomputeTilingSplitR1()
 {
-    if (Ops::Base::CeilDiv(r1Dim * r0Dim * sizeof(float), blockSize) * blockSize <= binaryAddBufSize) {
+    const bool reductionFits = IsBatchNormGradV3TargetSoc(context_) ?
+                                   static_cast<uint64_t>(r1Dim) <= (binaryAddBufSize / blockSize * blockSize) /
+                                                                       sizeof(float) / static_cast<uint64_t>(r0Dim) :
+                                   Ops::Base::CeilDiv(r1Dim * r0Dim * sizeof(float), blockSize) * blockSize <=
+                                       binaryAddBufSize;
+    if (reductionFits) {
         ubRDimFactor = r1Dim * r0Dim;
         ubRDimFactorAlign = Ops::Base::CeilDiv(ubRDimFactor * sizeof(float), blockSize) * blockSize / sizeof(float);
         tilingData.set_ubRDimFactor(ubRDimFactor);
@@ -1413,6 +1434,7 @@ ge::graphStatus BatchNormGradV3RARecomputeTilingBase::PostTiling()
 
 ge::graphStatus TilingForBatchNormGradV3(gert::TilingContext* context)
 {
+    OP_TILING_CHECK(CheckBatchNormGradV3ShapeArithmetic(context) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
