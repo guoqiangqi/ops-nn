@@ -168,23 +168,35 @@ public:
 
     __aicore__ inline bool CheckIsSkScene(int64_t tileIdx)
     {
+        if (tileNum_ <= totalMNTileNumInDP_) {
+            return false;
+        }
         return CeilDiv((tileIdx + 1), usedCoreNum_) == CeilDiv(tileNum_, usedCoreNum_); // true is sk, false is dp
     }
 
     __aicore__ inline void UpdateMNTileIdx(int64_t tileIdx)
     {
         // judge now in dp loop (kTileNum = 1) or in sk loop
-        curKTileNum_ = CheckIsSkScene(tileIdx) ? skKTileNum_ : 1;
+        bool isSk = CheckIsSkScene(tileIdx);
+        curKTileNum_ = isSk ? skKTileNum_ : 1;
         bTileIdx_ = tileIdx / (mTileNum_ * nTileNum_ * skKTileNum_);
         uint64_t mnkTileIdx = tileIdx % (mTileNum_ * nTileNum_ * skKTileNum_);
         int64_t mnIdxInCurLoop = 0;
-        if (CheckIsSkScene(tileIdx)) { // SK scene
+        if (isSk) { // SK scene
             kTileIdx_ = (mnkTileIdx % usedCoreNum_) % curKTileNum_;
             mnIdxInCurLoop = (mnkTileIdx % usedCoreNum_) / curKTileNum_ + totalMNTileNumInDP_;
         } else { // DP scene
             kTileIdx_ = 0;
             mnIdxInCurLoop = mnkTileIdx / curKTileNum_;
         }
+        DecodeMnIdx(mnIdxInCurLoop);
+    }
+
+    __aicore__ inline int64_t GetSkKTileNum() { return skKTileNum_; }
+
+private:
+    __aicore__ inline void DecodeMnIdx(int64_t mnIdxInCurLoop)
+    {
         int64_t mainWindow = AscendC::Std::min(WINDOW_LEN, mTileNum_);
         int64_t mainRow = mTileNum_ / mainWindow - 1UL;
         int64_t tailWindow = mTileNum_ - mainRow * mainWindow;
