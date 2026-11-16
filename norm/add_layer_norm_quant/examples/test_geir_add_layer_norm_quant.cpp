@@ -147,7 +147,7 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
         size *= shapes[i];
     }
     uint32_t byteSizeFloat32 = 4;
-    uint32_t data_len = size * byteSizeFloat32;
+    size_t data_len = size * byteSizeFloat32;
     float* pData = new (std::nothrow) float[size];
 
     for (size_t i = 0; i < size; ++i) {
@@ -166,7 +166,7 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t data_len = size * sizeof(uint16_t);
+    size_t data_len = size * sizeof(uint16_t);
     uint16_t* pData = new (std::nothrow) uint16_t[size];
     if (pData == nullptr) {
         return FAILED;
@@ -183,6 +183,10 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
+    if (inputData == nullptr) {
+        printf("dump data is null: %s\n", bin_file.c_str());
+        return FAILED;
+    }
     FILE* fp = fopen(bin_file.c_str(), "w");
     if (fp == nullptr) {
         printf("open dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
@@ -191,10 +195,13 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
     if (written != data_size) {
         printf("write dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
-        fclose(fp);
+        (void)fclose(fp);
         return FAILED;
     }
-    fclose(fp);
+    if (fclose(fp) != 0) {
+        printf("close dump file failed: %s, reason: %s\n", bin_file.c_str(), strerror(errno));
+        return FAILED;
+    }
     return SUCCESS;
 }
 
