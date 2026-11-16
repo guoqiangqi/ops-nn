@@ -11,7 +11,7 @@
 /*!
  * \file foreach_abs_regbase.h
  * \brief Register-only compute policy for ForeachAbs on Ascend950.
- *        BF16 promotes to FP32 in vector registers; FP16/FP32 use native Abs.
+ *        FP16/FP32/INT32 use native Abs; BF16 uses a native abs-mask AND, matching SIMT.
  */
 
 #ifndef FOREACH_ABS_REGBASE_H
@@ -24,12 +24,20 @@ using namespace AscendC;
 
 struct AbsOperation {
     static constexpr bool kPromoteHalf = false;
+    static constexpr bool kPromoteBf16 = false;
 
     template <typename T>
     __simd_callee__ static inline void Apply(Reg::RegTensor<T, Reg::RegTraitNumOne>& dst,
                                              Reg::RegTensor<T, Reg::RegTraitNumOne>& src, Reg::MaskReg& mask)
     {
-        Reg::Abs(dst, src, mask);
+        if constexpr (IsSameType<T, bfloat16_t>::value) {
+            Reg::RegTensor<uint16_t, Reg::RegTraitNumOne> absMask;
+            Reg::Duplicate(absMask, 0x7FFFU);
+            Reg::And((Reg::RegTensor<uint16_t, Reg::RegTraitNumOne>&)dst,
+                     (Reg::RegTensor<uint16_t, Reg::RegTraitNumOne>&)src, absMask, mask);
+        } else {
+            Reg::Abs(dst, src, mask);
+        }
     }
 };
 

@@ -11,8 +11,8 @@
 /*!
  * \file foreach_sign_regbase.h
  * \brief Compute policy for ForeachSign on Ascend950.
- *        FP16/FP32 use the native Sign API; BF16/INT32/INT64 cast to an FP32 scratch;
- *        INT8/UINT8 take the arch22 FP16 hop. Two scratch regions keep src/dst disjoint.
+ *        FP16/FP32/INT64 use the native Sign API; INT8/UINT8/INT32/BF16 use native
+ *        register comparisons so no dtype is promoted beyond what the SIMT kernel does.
  */
 
 #ifndef FOREACH_SIGN_REGBASE_H
@@ -24,34 +24,53 @@ namespace ForeachSign {
 using namespace AscendC;
 
 template <typename T>
+__simd_vf__ inline void SignNativeVF(__ubuf__ T* dst, __ubuf__ T* src, uint32_t dataCount)
+{
+    constexpr uint32_t VL = VECTOR_REG_WIDTH / sizeof(T);
+    uint16_t repeatTimes = static_cast<uint16_t>(CeilDivision(dataCount, VL));
+    uint32_t remain = dataCount;
+    Reg::MaskReg mask;
+    Reg::MaskReg ltMask;
+    Reg::MaskReg gtMask;
+    Reg::RegTensor<T, Reg::RegTraitNumOne> srcReg;
+    Reg::RegTensor<T, Reg::RegTraitNumOne> dstReg;
+    Reg::RegTensor<T, Reg::RegTraitNumOne> zeroReg;
+    Reg::RegTensor<T, Reg::RegTraitNumOne> oneReg;
+    Reg::RegTensor<T, Reg::RegTraitNumOne> negOneReg;
+    Reg::RegTensor<T, Reg::RegTraitNumOne> selReg;
+    Reg::Duplicate(zeroReg, 0);
+    Reg::Duplicate(oneReg, 1);
+    Reg::Duplicate(negOneReg, -1);
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        mask = Reg::UpdateMask<T, Reg::RegTraitNumOne>(remain);
+        Reg::LoadAlign(srcReg, src + i * VL);
+        Reg::CompareScalar<T, CMPMODE::LT>(ltMask, srcReg, 0, mask);
+        Reg::CompareScalar<T, CMPMODE::GT>(gtMask, srcReg, 0, mask);
+        Reg::Select(selReg, negOneReg, zeroReg, ltMask);
+        Reg::Select(dstReg, oneReg, selReg, gtMask);
+        if constexpr (sizeof(T) == 2) {
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B16>(dst + i * VL, dstReg, mask);
+        } else if constexpr (sizeof(T) == 4) {
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B32>(dst + i * VL, dstReg, mask);
+        } else {
+            Reg::StoreAlign(dst + i * VL, dstReg, mask);
+        }
+    }
+}
+
+template <typename T>
 struct SignPolicy {
-    static constexpr uint32_t kExtraFloatBuffers = (IsSameType<T, float>::value || IsSameType<T, half>::value) ? 0U :
-                                                                                                                 2U;
+    static constexpr uint32_t kExtraFloatBuffers = 0U;
 
     __aicore__ static inline void Run(LocalTensor<T> input, LocalTensor<T> output, uint32_t dataCount)
     {
-        Sign(output, input, dataCount);
-    }
-
-    __aicore__ static inline void Run(LocalTensor<T> input, LocalTensor<T> output, LocalTensor<float> scratch,
-                                      uint32_t dataCount)
-    {
-        if constexpr (IsSameType<T, int8_t>::value || IsSameType<T, uint8_t>::value) {
-            LocalTensor<half> srcHalf = scratch.template ReinterpretCast<half>();
-            LocalTensor<half> dstHalf = srcHalf[dataCount];
-            Cast(srcHalf, input, RoundMode::CAST_NONE, dataCount);
-            Sign(dstHalf, srcHalf, dataCount);
-            Cast(output, dstHalf, RoundMode::CAST_RINT, dataCount);
+        if constexpr (IsSameType<T, int8_t>::value || IsSameType<T, uint8_t>::value || IsSameType<T, int32_t>::value ||
+                      IsSameType<T, bfloat16_t>::value) {
+            __ubuf__ T* inputAddr = reinterpret_cast<__ubuf__ T*>(input.GetPhyAddr());
+            __ubuf__ T* outputAddr = reinterpret_cast<__ubuf__ T*>(output.GetPhyAddr());
+            asc_vf_call<SignNativeVF<T>>(inputAddr, outputAddr, dataCount);
         } else {
-            LocalTensor<float> srcFloat = scratch;
-            LocalTensor<float> dstFloat = srcFloat[dataCount];
-            if constexpr (IsSameType<T, bfloat16_t>::value) {
-                Cast(srcFloat, input, RoundMode::CAST_NONE, dataCount);
-            } else {
-                Cast(srcFloat, input, RoundMode::CAST_RINT, dataCount);
-            }
-            Sign(dstFloat, srcFloat, dataCount);
-            Cast(output, dstFloat, RoundMode::CAST_RINT, dataCount);
+            Sign(output, input, dataCount);
         }
     }
 };

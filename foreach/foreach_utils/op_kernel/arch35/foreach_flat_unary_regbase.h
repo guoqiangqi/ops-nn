@@ -49,7 +49,7 @@ public:
         }
         ListTensorDesc inputDesc(reinterpret_cast<__gm__ void*>(inputs));
         ListTensorDesc outputDesc(reinterpret_cast<__gm__ void*>(outputs));
-        for (uint16_t tensorIdx = tensorStart_; ; ++tensorIdx) {
+        for (uint16_t tensorIdx = tensorStart_;; ++tensorIdx) {
             int64_t cursorStart = tensorIdx == tensorStart_ ? tensorStartOffset_ : 0;
             int64_t cursorEnd = tensorIdx == tensorEnd_ ? tensorEndOffset_ : tensorDataCountList_[tensorIdx] - 1;
             int64_t dataCount = cursorEnd - cursorStart + 1;
@@ -84,8 +84,11 @@ public:
         tileElements_ = tileElements;
         pipe->InitBuffer(inputQueue_, BUFFER_NUM, tileElements_ * sizeof(InT));
         pipe->InitBuffer(outputQueue_, BUFFER_NUM, tileElements_ * sizeof(OutT));
-        if constexpr (ComputePolicy::kExtraFloatBuffers > 0U) {
-            pipe->InitBuffer(extraBuf_, tileElements_ * sizeof(float) * ComputePolicy::kExtraFloatBuffers);
+        if constexpr (ComputePolicy::kExtraFloatBuffers >= 1U) {
+            pipe->InitBuffer(extraSrcBuf_, tileElements_ * sizeof(float));
+        }
+        if constexpr (ComputePolicy::kExtraFloatBuffers >= 2U) {
+            pipe->InitBuffer(extraDstBuf_, tileElements_ * sizeof(float));
         }
     }
 
@@ -131,8 +134,11 @@ private:
     {
         LocalTensor<InT> inputLocal = inputQueue_.template DeQue<InT>();
         LocalTensor<OutT> outputLocal = outputQueue_.template AllocTensor<OutT>();
-        if constexpr (ComputePolicy::kExtraFloatBuffers > 0U) {
-            ComputePolicy::Run(inputLocal, outputLocal, extraBuf_.template Get<float>(), dataCount);
+        if constexpr (ComputePolicy::kExtraFloatBuffers >= 2U) {
+            ComputePolicy::Run(inputLocal, outputLocal, extraSrcBuf_.template Get<float>(),
+                               extraDstBuf_.template Get<float>(), dataCount);
+        } else if constexpr (ComputePolicy::kExtraFloatBuffers == 1U) {
+            ComputePolicy::Run(inputLocal, outputLocal, extraSrcBuf_.template Get<float>(), dataCount);
         } else {
             ComputePolicy::Run(inputLocal, outputLocal, dataCount);
         }
@@ -157,7 +163,8 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueue_;
     GlobalTensor<InT> inputGlobal_;
     GlobalTensor<OutT> outputGlobal_;
-    TBuf<QuePosition::VECCALC> extraBuf_;
+    TBuf<QuePosition::VECCALC> extraSrcBuf_;
+    TBuf<QuePosition::VECCALC> extraDstBuf_;
     uint32_t tileElements_ = 0;
 };
 

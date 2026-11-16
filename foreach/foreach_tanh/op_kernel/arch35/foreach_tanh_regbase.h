@@ -11,7 +11,7 @@
 /*!
  * \file foreach_tanh_regbase.h
  * \brief Compute policy for ForeachTanh on Ascend950.
- *        FP16/FP32 use the native Tanh API; BF16 casts to an FP32 scratch (two regions, no src/dst overlap).
+ *        FP32 uses the native Tanh API; FP16/BF16 promote to FP32 explicitly with two scratch buffers.
  */
 
 #ifndef FOREACH_TANH_REGBASE_H
@@ -24,18 +24,18 @@ using namespace AscendC;
 
 template <typename T>
 struct TanhPolicy {
-    static constexpr uint32_t kExtraFloatBuffers = IsSameType<T, bfloat16_t>::value ? 2U : 0U;
+    static constexpr uint32_t kExtraFloatBuffers = (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) ?
+                                                       2U :
+                                                       0U;
 
     __aicore__ static inline void Run(LocalTensor<T> input, LocalTensor<T> output, uint32_t dataCount)
     {
         Tanh(output, input, dataCount);
     }
 
-    __aicore__ static inline void Run(LocalTensor<T> input, LocalTensor<T> output, LocalTensor<float> scratch,
-                                      uint32_t dataCount)
+    __aicore__ static inline void Run(LocalTensor<T> input, LocalTensor<T> output, LocalTensor<float> srcFloat,
+                                      LocalTensor<float> dstFloat, uint32_t dataCount)
     {
-        LocalTensor<float> srcFloat = scratch;
-        LocalTensor<float> dstFloat = srcFloat[dataCount];
         Cast(srcFloat, input, RoundMode::CAST_NONE, dataCount);
         Tanh(dstFloat, srcFloat, dataCount);
         Cast(output, dstFloat, RoundMode::CAST_RINT, dataCount);

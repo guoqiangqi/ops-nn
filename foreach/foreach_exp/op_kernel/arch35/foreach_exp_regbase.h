@@ -11,8 +11,8 @@
 /*!
  * \file foreach_exp_regbase.h
  * \brief Compute policy for ForeachExp on Ascend950.
- *        FP16/BF16 promote to FP32; INT16 casts directly to FP32;
- *        INT8/UINT8 go through an FP16 hop, matching the arch22 int-to-float path.
+ *        FP16/BF16 promote to FP32; INT32 casts directly to FP32;
+ *        INT8 goes through INT16 and UINT8 through FP16 (both exact transports) before FP32.
  */
 
 #ifndef FOREACH_EXP_REGBASE_H
@@ -25,6 +25,7 @@ using namespace AscendC;
 
 struct ExpOperation {
     static constexpr bool kPromoteHalf = true;
+    static constexpr bool kPromoteBf16 = true;
 
     template <typename T>
     __simd_callee__ static inline void Apply(Reg::RegTensor<T, Reg::RegTraitNumOne>& dst,
@@ -53,9 +54,15 @@ struct ExpPolicy {
     __aicore__ static inline void Run(LocalTensor<X_T> input, LocalTensor<Y_T> output, LocalTensor<float> scratch,
                                       uint32_t dataCount)
     {
-        LocalTensor<half> halfScratch = scratch.template ReinterpretCast<half>();
-        Cast(halfScratch, input, RoundMode::CAST_NONE, dataCount);
-        Cast(output, halfScratch, RoundMode::CAST_NONE, dataCount);
+        if constexpr (IsSameType<X_T, int8_t>::value) {
+            LocalTensor<int16_t> int16Scratch = scratch.template ReinterpretCast<int16_t>();
+            Cast(int16Scratch, input, RoundMode::CAST_NONE, dataCount);
+            Cast(output, int16Scratch, RoundMode::CAST_NONE, dataCount);
+        } else {
+            LocalTensor<half> halfScratch = scratch.template ReinterpretCast<half>();
+            Cast(halfScratch, input, RoundMode::CAST_NONE, dataCount);
+            Cast(output, halfScratch, RoundMode::CAST_NONE, dataCount);
+        }
         Exp(output, output, dataCount);
     }
 };

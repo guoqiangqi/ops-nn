@@ -11,7 +11,7 @@
 /*!
  * \file foreach_neg_regbase.h
  * \brief Register-only compute policy for ForeachNeg on Ascend950.
- *        BF16 promotes to FP32 in vector registers; FP16/FP32/INT32 use native Neg.
+ *        FP16/FP32/INT32 use native Neg; BF16 uses a native sign-bit XOR, matching SIMT.
  */
 
 #ifndef FOREACH_NEG_REGBASE_H
@@ -24,12 +24,20 @@ using namespace AscendC;
 
 struct NegOperation {
     static constexpr bool kPromoteHalf = false;
+    static constexpr bool kPromoteBf16 = false;
 
     template <typename T>
     __simd_callee__ static inline void Apply(Reg::RegTensor<T, Reg::RegTraitNumOne>& dst,
                                              Reg::RegTensor<T, Reg::RegTraitNumOne>& src, Reg::MaskReg& mask)
     {
-        Reg::Neg(dst, src, mask);
+        if constexpr (IsSameType<T, bfloat16_t>::value) {
+            Reg::RegTensor<uint16_t, Reg::RegTraitNumOne> signMask;
+            Reg::Duplicate(signMask, 0x8000U);
+            Reg::Xor((Reg::RegTensor<uint16_t, Reg::RegTraitNumOne>&)dst,
+                     (Reg::RegTensor<uint16_t, Reg::RegTraitNumOne>&)src, signMask, mask);
+        } else {
+            Reg::Neg(dst, src, mask);
+        }
     }
 };
 

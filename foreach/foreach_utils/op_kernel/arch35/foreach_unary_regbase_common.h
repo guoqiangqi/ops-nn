@@ -97,7 +97,7 @@ struct UnaryRegComputePolicy {
         __ubuf__ T* inputAddr = reinterpret_cast<__ubuf__ T*>(input.GetPhyAddr());
         __ubuf__ T* outputAddr = reinterpret_cast<__ubuf__ T*>(output.GetPhyAddr());
 
-        constexpr bool PROMOTE_TO_FLOAT = IsSameType<T, bfloat16_t>::value ||
+        constexpr bool PROMOTE_TO_FLOAT = (IsSameType<T, bfloat16_t>::value && Operation::kPromoteBf16) ||
                                           (IsSameType<T, half>::value && Operation::kPromoteHalf);
         if constexpr (PROMOTE_TO_FLOAT) {
             asc_vf_call<UnaryPromoteVF<T, Operation>>(inputAddr, outputAddr, dataCount);
