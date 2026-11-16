@@ -28,9 +28,7 @@ using namespace FusedQuantMatMulTilingKey;
 
 namespace optiling {
 
-// Registered before the ASW/Swiglu strategies: pergroup requests (multi-dim scale +
-// fused_op_type "relu") are rejected by their capability gates and vice versa.
-constexpr int32_t X2_PERGROUP_FQMM_PRIORITY = 3;
+const uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 
 bool FusedQuantMatMulX2PerGroupTiling::AnalyzeAttrs()
 {
