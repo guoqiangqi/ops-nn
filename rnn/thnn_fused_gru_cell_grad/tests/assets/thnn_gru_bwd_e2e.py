@@ -1,71 +1,124 @@
-"""thnn_gru_bwd_e2e — ThnnFusedGruCellGrad E2E（框架上层接口）执行包装：torch.nn.GRUCell 训练步。
+"""thnn_gru_bwd_e2e — ThnnFusedGruCellGrad E2E 执行包装（linear 固定 CPU 版，2026-11-16 用户裁定设计）。
 
-对照正向算子参考 golden（thnn_fused_gru_cell.py v2，2026-11-13 用户裁定）的 E2E 模式
-（ThnnGruCellE2ETestSpec + thnn_gru_e2e.gru_cell）与仓内先例
-lstm_training_e2e_golden.lstm_train：三后端同走用户真实调用链
-    cell = torch.nn.GRUCell(input_size, hidden_size, bias); cell(input, hx)
-    (hy * grad_hy).sum().backward()
-- NPU（api_name）：nn.GRUCell → aten::gru_cell → aten::_thnn_fused_gru_cell +
-  aten::_thnn_fused_gru_cell_backward（PrivateUse1，被测算子）；
-- GPU（third_party）：同一函数在 CUDA 上执行——nn.GRUCell 反向内部即竞品
-  CUDA 融合反向 kernel；
-- CPU（golden）：同款 nn.GRUCell 同 dtype 计算（与用户真实调用完全一致，
-  对齐正向参考 E2E 口径；参照 LSTM 先例亦可升 fp64，本处按用户参考取同 dtype）。
-golden 文件内零直调 aten（third_party 为本模块路径的字符串声明）。
+链路设计（消除平台 GEMM 变量，融合段直比）：
 
-返回值（比对物，全后端一致）：(hy, dx, dhx, dw_ih, dw_hh, db_ih, db_hh)
-—— 前向输出 + 六路参数/输入梯度，梯度顺序与 nn.GRUCell.parameters()/入参一致。
+    ① linear 固定 CPU（三后端同数值）: gi0 = x@w_ih^T, gh0 = hx@w_hh^T（不带 bias）
+    ② workspace 三后端统一由 CPU 固定门控公式重建（消除各后端前向实现差异
+       ——NPU composite 逐算子半精度舍入 vs CUDA 融合 kernel fp32 中间域——
+       经 ws 传播进反向链；前向 hy 按裁定不在本算子比对面）
+       —— 反向因此成为同输入纯 kernel 比对（C3 隔离已证 NPU/CUDA 逐位一致）
+    ④ 我们的融合反向（被测设备）: _thnn_fused_gru_cell_backward(go, ws, has_bias)
+       → (gg0, gg1, ghx, db_ih, db_hh)——ThnnFusedGruCellGrad 五路输出全部直比
+    ⑤ 反向 linear 固定 CPU: dx = gg0@w_ih, dw_ih = gg0^T@x, dw_hh = gg1^T@hx
 
-部署：本文件位于 tests/assets/（--plugin 目录即 sys.path，api_name 可 import）；
-XPU 服务器需将本文件置于其 import 路径（三方腿按模块路径 __import__ 解析）。
+三后端同一代码（CPU golden 侧 ②③ 用公开小算子公式实现——CPU 无融合 kernel）。
+设备侧融合算子按其 aten 注册名调用（被测对象本体入口，对照正向参考 golden
+third_party 字符串同款拼写）。
 
-TTK e2e 模式按位置把 CSV 张量映射到形参；bias 用例全给（e2e 看护用户训练路径，
-no-bias 通路由 aclnn/kernel 腿与 pytest nn 套件覆盖）。
+返回（has_bias=True）: (gg0, gg1, ghx, db_ih, db_hh, dx, dw_ih, dw_hh) 8 路；
+     （has_bias=False）: (gg0, gg1, ghx, dx, dw_ih, dw_hh) 6 路。
 """
 
 import torch
 
 __spec__ = {"thnn_gru_bwd_e2e.gru_cell_backward": "ThnnGruCellBwdE2ETestSpec"}
 
-
-def gru_cell_backward(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, **kwargs):
-    """GRU cell 训练步：torch._VF.gru_cell forward + (hy*grad_hy).sum() 反向。
-
-    直接经 ``torch._VF.gru_cell``（nn.GRUCell.forward 的同一上层入口，参考
-    golden v2 的三方声明同款），不构造 nn.Module——模块构造的 reset_parameters
-    会走 CUDA RNG（uniform_），在 XPU 服务 forkserver 子进程中实测 SIGFPE
-    （libtorch_cuda 整数除零，faulthandler 栈定位 rnn.__init__→uniform_）；
-    _VF 入口无权重随机初始化、无 RNG 依赖，NPU/CPU/CUDA 三后端同一代码。
-    返回 (hy, dx, dhx, dw_ih, dw_hh[, db_ih, db_hh])；**kwargs 吞框架元信息。
-    """
-    has_bias = bias_ih is not None or bias_hh is not None
-    ts = [t.detach().clone().requires_grad_(True)
-          for t in ((input, hx, weight_ih, weight_hh) + ((bias_ih, bias_hh) if has_bias else ()))]
-    with torch.enable_grad():
-        hy = torch._VF.gru_cell(
-            ts[0], ts[1], ts[2], ts[3],
-            ts[4] if has_bias else None, ts[5] if has_bias else None)
-        (hy * grad_hy.to(hy.dtype)).sum().backward()
-    return (hy.detach(), *[t.grad for t in ts])
+_FUSED_FWD = torch.ops.aten._thnn_fused_gru_cell
+_FUSED_BWD = torch.ops.aten._thnn_fused_gru_cell_backward
 
 
-def _golden(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, **kwargs):
-    """CPU 参考真值：同款 nn.GRUCell 同 dtype（与用户真实调用完全一致）。"""
-    to_cpu = lambda t: None if t is None else t.detach().cpu()
-    return gru_cell_backward(
-        to_cpu(input), to_cpu(hx), to_cpu(weight_ih), to_cpu(weight_hh),
-        to_cpu(bias_ih), to_cpu(bias_hh), to_cpu(grad_hy),
-    )
+def _gate_ws_hy(gi0, gh0, hx, b1, b2):
+    """CPU 公式链（公开小算子；显式 1/(1+exp) 对齐求值形式）→ (hy, ws)。"""
+    H = hx.shape[-1]
+    zero = torch.zeros(3 * H, dtype=gi0.dtype)
+    b1 = b1 if b1 is not None else zero
+    b2 = b2 if b2 is not None else zero
+    gi_r, gi_z, gi_n = gi0[:, :H], gi0[:, H:2 * H], gi0[:, 2 * H:]
+    gh_r, gh_z, gh_n = gh0[:, :H], gh0[:, H:2 * H], gh0[:, 2 * H:]
+    b1_r, b1_z, b1_n = b1[:H], b1[H:2 * H], b1[2 * H:]
+    b2_r, b2_z, b2_n = b2[:H], b2[H:2 * H], b2[2 * H:]
+    rg = 1.0 / (1.0 + torch.exp(-(gi_r + gh_r + b1_r + b2_r)))
+    zg = 1.0 / (1.0 + torch.exp(-(gi_z + gh_z + b1_z + b2_z)))
+    ng = torch.tanh(gi_n + b1_n + rg * (gh_n + b2_n))
+    hy = ng + zg * (hx - ng)
+    ws = torch.cat((rg, zg, ng, hx, gh_n + b2_n), dim=1)
+    return hy, ws
+
+
+def _fused_backward_cpu(go, ws, has_bias):
+    """CPU 公式版融合反向（公开小算子；golden.py 同数学）。"""
+    H = ws.shape[-1] // 5
+    r, z, n, hx, hn = (ws[:, i * H:(i + 1) * H] for i in range(5))
+    gin = go * (1 - z) * (1 - n * n)
+    gig = go * (hx - n) * (1 - z) * z
+    grg = gin * hn * (1 - r) * r
+    gg0 = torch.cat((grg, gig, gin), dim=1)
+    gg1 = torch.cat((grg, gig, gin * r), dim=1)
+    ghx = go * z
+    if not has_bias:
+        return gg0, gg1, ghx, None, None
+    return gg0, gg1, ghx, gg0.sum(0), gg1.sum(0)
+
+
+def gru_cell_backward(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy,
+                      has_bias=None, **kwargs):
+    """linear 固定 CPU + 融合段在被测设备的 GRU cell 训练步比对链。"""
+    if has_bias is None:
+        # 不依赖跨线属性（实测 e2e 三方请求可能丢 scalar attr）：按 bias 槽是否
+        # 非空本地推断——no-bias 用例的 CSV bias 槽为 (0,) 空张量。
+        has_bias = (bias_ih is not None and bias_ih.numel() > 0) or \
+                   (bias_hh is not None and bias_hh.numel() > 0)
+    has_bias = bool(has_bias)
+    dev = weight_ih.device
+    is_cpu = dev.type == "cpu"
+    cpu = lambda t: t.detach().to("cpu")
+    # ① linear 固定 CPU（不带 bias；bias 归融合段）
+    gi0 = torch.mm(cpu(input), cpu(weight_ih).t())
+    gh0 = torch.mm(cpu(hx), cpu(weight_hh).t())
+    b1 = cpu(bias_ih) if has_bias else None
+    b2 = cpu(bias_hh) if has_bias else None
+    # ③ workspace 三后端统一由 CPU 固定门控公式重建（逐位一致）：消除各后端
+    #    前向实现差异（NPU composite 逐算子 fp16 舍入 vs CUDA 融合 kernel fp32
+    #    中间域单次舍入）经 ws 传播进反向链——反向因此成为同输入纯 kernel 比对
+    #    （C3 隔离已证 NPU/CUDA 误差统计逐位一致）。
+    _, ws = _gate_ws_hy(gi0, gh0, cpu(hx), b1, b2)
+    if is_cpu:
+        # CPU golden：融合段全公式（CPU 无融合 kernel）
+        gg0, gg1, ghx, db1, db2 = _fused_backward_cpu(cpu(grad_hy), ws, has_bias)
+    else:
+        go = grad_hy.detach().to(dev)
+        gg0, gg1, ghx, db1, db2 = _FUSED_BWD(go, ws.to(dev), has_bias)
+        empty = torch.zeros(0, dtype=go.dtype, device=dev)
+        db1 = db1 if db1 is not None else empty
+        db2 = db2 if db2 is not None else torch.zeros(0, dtype=go.dtype, device=dev)
+        gg0, gg1, ghx, db1, db2 = (t.detach() for t in (gg0, gg1, ghx, db1, db2))
+    # ⑤ 反向 linear 固定 CPU
+    dx = torch.mm(gg0.to("cpu"), cpu(weight_ih))
+    dwi = torch.mm(gg0.to("cpu").t(), cpu(input))
+    dwh = torch.mm(gg1.to("cpu").t(), cpu(hx))
+    outs = [gg0, gg1, ghx]
+    if has_bias:
+        outs += [db1, db2]
+    outs += [dx, dwi, dwh]
+    return tuple(outs)
+
+
+def _golden(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy, has_bias=None, **kwargs):
+    """CPU 参考真值：同款链路（linear CPU + 融合公式 + 反向 linear CPU）。"""
+    return gru_cell_backward(input, hx, weight_ih, weight_hh, bias_ih, bias_hh, grad_hy,
+                             has_bias=has_bias)
 
 
 class ThnnGruCellBwdE2ETestSpec:
-    """E2E（nn.GRUCell 训练步）测试规范：三后端同一上层接口，cross_check L2。"""
+    """E2E 测试规范（linear 固定 CPU 消除平台 GEMM 变量；cross_check L2）。"""
 
     golden = staticmethod(_golden)
 
-    # 三方竞品标杆 = 同一上层入口在 GPU 上的执行（字符串声明，v2 模式；零 aten）。
+    # 三方竞品标杆 = 同一链路在 GPU 上执行（字符串声明；融合段为竞品 CUDA kernel）。
     third_party = {"torch": "thnn_gru_bwd_e2e.gru_cell_backward"}
 
+    # 精度标准：torch 接口通路 cross_check L2（2026-11-16 用户裁定不降档；
+    # 平台 GEMM 变量经 linear-CPU 固定消除）。
     tolerance = {
         "float32": {"standard": "cross_check", "level": "L2"},
         "float16": {"standard": "cross_check", "level": "L2"},
