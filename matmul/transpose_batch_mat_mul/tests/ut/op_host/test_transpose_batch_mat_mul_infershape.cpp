@@ -212,6 +212,36 @@ TEST_F(TransposeBatchMatMulInferShape, Basic_Scale)
     ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
+TEST_F(TransposeBatchMatMulInferShape, BatchFirstY_TransposedX1)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
+
+    gert::Shape x1_shape = {3, 5, 4};
+    gert::Shape x2_shape = {3, 5, 4};
+
+    gert::Shape expect_output_shape = {3, 4, 4};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
+}
+
 //  fail cases
 TEST_F(TransposeBatchMatMulInferShape, InvalidX1X2Case01)
 {
@@ -254,7 +284,7 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX1)
                       .IrInstanceNum({1, 1, 1, 1})
                       .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
+                      .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
                                   {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
                                   {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
                                   {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
