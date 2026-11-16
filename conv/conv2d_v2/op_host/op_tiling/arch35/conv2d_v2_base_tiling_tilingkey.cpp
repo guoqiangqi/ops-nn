@@ -207,8 +207,10 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     // Goes to the dedicated WeightPartloadProcessor of the small_case_opt pipelines, which cross-cuts
     // the three fmap load strategies (full-load / kAL1-chunked / parallelism-style split), so it covers
     // both al1Fullload and !al1Fullload and must be decided before the legacy keys.
+    // No explicit npuArch condition here: this is the arch35 tiling implementation, and the
+    // function head already returned CONV_NOT_SMALL_KERNEL for DAV_9201/9202 (IsSmallKernelBlocked)
+    // and 5162 (IsArch5162), so only small-kernel-capable arch35-family SoCs reach this point.
     // Constraints kept in sync with the kernel template:
-    //   - dav-35 family only (the kernel SEL/dispatch is compiled under __DAV_35_FAMILY__);
     //   - NZ weight (FRACTAL_Z) only: the block loader implements the [k1][n1][n0][k0] layout;
     //   - group conv supported in M mode only: the kernel runs the group-axis loop there
     //     (NORMAL_CONV is a single iteration; OPT group advances one packed fweight per
@@ -220,7 +222,6 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     //   - kL0 divides both kAL1 and kBL1 so an L0 tile never straddles a block boundary;
     //   - bias and vector fixp params stay fully loaded in L1;
     //   - Load3D fmap copy mode (khUb/kwUb unset), pinned in the dedicated SEL.
-    bool archOk = opInfo_->npuArch == NpuArch::DAV_3510 || opInfo_->npuArch == NpuArch::DAV_5102;
     uint64_t kBlockMin = std::min(tilingData_.get_kAL1(), tilingData_.get_kBL1());
     uint64_t kL0 = tilingData_.get_kL0();
     bool vectorFixpParam = tilingData_.get_quantMode0() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ||
@@ -239,8 +240,8 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     // (OPT group); NORMAL_CONV runs a single group iteration.
     bool groupPartloadOk = flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV ||
                            (flagInfo_.mSplitModeFlag && flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV);
-    bool weightPartloadOk = !weightFull && archOk && groupPartloadOk && IsWeightNZFormat(descInfo_.weightFormat) &&
-                            dtypePairOk && kSplitOk && fixpParamOk && biasParamOk && fmapCopyOk;
+    bool weightPartloadOk = !weightFull && groupPartloadOk && IsWeightNZFormat(descInfo_.weightFormat) && dtypePairOk &&
+                            kSplitOk && fixpParamOk && biasParamOk && fmapCopyOk;
     if (weightPartloadOk) {
         return CONV_SMALL_KERNEL_WEIGHT_PARTLOAD;
     }
@@ -486,19 +487,22 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     ReSetTilingKeyPara();
     tilingKeyPara_.convToL1 = GetConvToL1Mode();
     if (tilingKeyPara_.smallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
-        // FmapTiling/WeightTiling/L1PingPong/L0PingPong follow the tiling decision (the
-        // dedicated SEL lists the natural value sets); only clamp the legacy FULLLOAD_BL1
-        // overwrite from ReSetTilingKeyPara's group-conv scene path, which the SEL does not
-        // include. The remaining fields are not consumed by the kernel and stay pinned.
+        // FmapTiling/WeightTiling/L1PingPong/L0PingPong/BatchOne/NoPad follow the tiling
+        // decision (the dedicated SEL lists the natural value sets). Two exceptions:
+        // - weightTiling: ReSetTilingKeyPara's OPT-group preload scene unconditionally
+        //   rewrites it to FULLLOAD_BL1 (that scene targets CONV2D_OPT_GROUP_PRELOAD_SEL,
+        //   whose SmallKernel list does not contain the weight-partload key), even though
+        //   the weight is not fully loaded here; the kernel does not consume WeightTiling,
+        //   so clamp it into the dedicated SEL's value set.
+        // - smallWeight: not consumed by the kernel either; keep it pinned so the key
+        //   space stays small (GetSmallWeightVal is naturally 0 under the partload gate,
+        //   the pin is belt-and-braces).
+        // isAswt needs no pin: ASWT requires DAV_9201/9202, which IsSmallKernelBlocked
+        // excludes from every small-kernel key, so it is inherently DISABLE here.
         if (tilingKeyPara_.weightTiling == CONV_WEIGHT_TILING_FULLLOAD_BL1) {
             tilingKeyPara_.weightTiling = CONV_WEIGHT_TILING_OTHER;
         }
-        tilingKeyPara_.batchOne = CONV_MULTI_BATCH;
-        tilingKeyPara_.noPad = CONV_HAS_PAD;
         tilingKeyPara_.smallWeight = CONV_NOT_SMALL_WEIGHT;
-        // ASWT and the small kernel are mutually exclusive (CalcASWTStrategy skips small
-        // kernels); pin it so the key always lands in the weight-partload SEL.
-        tilingKeyPara_.isAswt = CONV_ASWT_DISABLE;
     }
     if (IsWeightNZFormat(descInfo_.weightFormat) && !IsArch5162(opInfo_->npuArch)) {
         tilingKey_ = GET_TPL_TILING_KEY(

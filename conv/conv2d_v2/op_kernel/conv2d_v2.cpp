@@ -169,9 +169,10 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
     CONV2D_V2_ASWT_FULL_MN_DISPATCH();
 
-#if defined(__DAV_35_FAMILY__)
     // Weight partload: decided first by the tiling (dedicated CONV_SMALL_KERNEL_WEIGHT_PARTLOAD
-    // key, NZ weight only, dav-35 family only). Cross-cuts the three fmap load strategies.
+    // key, NZ weight only). Cross-cuts the three fmap load strategies. No __DAV_35_FAMILY__
+    // guard: the tiling gate and the dedicated SEL are not arch-gated either, so every build
+    // that can instantiate the key must also compile its dispatch branch.
     if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
         if constexpr (weightFormat == ConvFormat::FRACTAL_Z) {
             constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
@@ -202,26 +203,24 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             if (fmChunked) {
                 small_conv::WeightPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
                                                    isNHWCout, ConvFormat::FRACTAL_Z, isHw,
-                                                   small_conv::WpFmLoadMode::SPLIT, Conv2DTilingData>
+                                                   small_conv::FmapLoadMode::SPLIT, Conv2DTilingData>
                     op;
                 op(tilingData, x, filter, bias, y, nullptr);
             } else if (fmSplit) {
                 small_conv::WeightPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
                                                    isNHWCout, ConvFormat::FRACTAL_Z, isHw,
-                                                   small_conv::WpFmLoadMode::FULL_TO_SPLIT, Conv2DTilingData>
+                                                   small_conv::FmapLoadMode::FULL_TO_SPLIT, Conv2DTilingData>
                     op;
                 op(tilingData, x, filter, bias, y, nullptr);
             } else {
                 small_conv::WeightPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
                                                    isNHWCout, ConvFormat::FRACTAL_Z, isHw,
-                                                   small_conv::WpFmLoadMode::FULL, Conv2DTilingData>
+                                                   small_conv::FmapLoadMode::FULL, Conv2DTilingData>
                     op;
                 op(tilingData, x, filter, bias, y, nullptr);
             }
         }
-    } else
-#endif
-        if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
+    } else if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));

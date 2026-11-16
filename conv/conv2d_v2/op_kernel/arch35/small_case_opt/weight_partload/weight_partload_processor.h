@@ -28,7 +28,7 @@
  *   - pad <= kernel, no weight-UB-trans, no C04, innerBatch == 1 (enforced by
  *     IsSmallKernelBlocked); bias / vector fixp params stay fully loaded in L1.
  *
- * The fmap load strategy is a compile-time template parameter (WpFmLoadMode) so this
+ * The fmap load strategy is a compile-time template parameter (FmapLoadMode) so this
  * single processor cross-cuts the three fmap strategies of the sibling pipelines:
  *   FULL          - fmap fully resident per spatial chunk (kAL1 covers the whole K), one
  *                   FM buffer reloaded per spatial chunk (legacy full-load);
@@ -56,7 +56,7 @@
 
 namespace small_conv {
 
-enum class WpFmLoadMode : uint8_t {
+enum class FmapLoadMode : uint8_t {
     FULL,
     SPLIT,
     FULL_TO_SPLIT,
@@ -171,7 +171,7 @@ struct LoadBL0BlockTool {
     }
 };
 
-template <typename BlockCtx, typename TilingData, typename Scheme, WpFmLoadMode FmMode>
+template <typename BlockCtx, typename TilingData, typename Scheme, FmapLoadMode FmMode>
 struct WeightPartloadProcessor {
     using FmapT = typename BlockCtx::FmapT;
     using WeightT = typename BlockCtx::WeightT;
@@ -314,10 +314,10 @@ struct WeightPartloadProcessor {
         }
 
         // FM chunk granularity per strategy.
-        if constexpr (FmMode == WpFmLoadMode::FULL) {
+        if constexpr (FmMode == FmapLoadMode::FULL) {
             state.kStep = fullK;
             state.cinL1 = static_cast<uint32_t>(AlignB(tiling.singleCoreCi, GK0Fmap));
-        } else if constexpr (FmMode == WpFmLoadMode::SPLIT) {
+        } else if constexpr (FmMode == FmapLoadMode::SPLIT) {
             // SPLIT: tiling itself chunked the fmap (kAL1 < full K). Block length = the
             // smaller of the FM/weight blocks, re-multiplied after the fmap-k0 alignment
             // (the alignment gain stays within one fmap c0, so it never exceeds the
@@ -362,9 +362,9 @@ struct WeightPartloadProcessor {
         // reserved an A1 double buffer (pBufferFlag bit3); FULL_TO_SPLIT's two half
         // buffers always fit the full-load reservation, so it keeps both. Weight: honor
         // the BL1 ping-pong the tiling reserved (bit 4).
-        if constexpr (FmMode == WpFmLoadMode::FULL) {
+        if constexpr (FmMode == FmapLoadMode::FULL) {
             state.fmBufCnt = 1;
-        } else if constexpr (FmMode == WpFmLoadMode::SPLIT) {
+        } else if constexpr (FmMode == FmapLoadMode::SPLIT) {
             state.fmBufCnt = (tiling.pBufferFlag & AL1_DB_FLAG) != 0 ? 2 : 1;
         } else {
             state.fmBufCnt = 2;
@@ -374,7 +374,7 @@ struct WeightPartloadProcessor {
         // FM buffer size: whole block window when fully resident, otherwise the widest
         // chunk window (the block window is the upper bound of any chunk's window).
         FmapRange blockWindow = scheme_.ResolveBlockWindow(blockCtx, tiling);
-        if constexpr (FmMode == WpFmLoadMode::FULL) {
+        if constexpr (FmMode == FmapLoadMode::FULL) {
             state.al1ElemPerBuf = blockWindow.curHi * blockWindow.orgWin * state.cinL1;
         } else {
             uint32_t maxHoRelEnd = scheme_.MaxChunkHoSpan(blockCtx, tiling);
@@ -422,7 +422,7 @@ struct WeightPartloadProcessor {
 
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-        if constexpr (FmMode != WpFmLoadMode::FULL) {
+        if constexpr (FmMode != FmapLoadMode::FULL) {
             SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
             if (state.fmBufCnt == 2) {
                 SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
@@ -437,7 +437,7 @@ struct WeightPartloadProcessor {
 
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-        if constexpr (FmMode != WpFmLoadMode::FULL) {
+        if constexpr (FmMode != FmapLoadMode::FULL) {
             WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
             if (state.fmBufCnt == 2) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
@@ -531,7 +531,7 @@ private:
                                         GlobalTensor<float>& reluWeight0Gm, GlobalTensor<float>& reluWeight1Gm,
                                         uint32_t groupCoutOff) const
     {
-        if constexpr (FmMode == WpFmLoadMode::FULL) {
+        if constexpr (FmMode == FmapLoadMode::FULL) {
             // Whole chunk window resident: issue the (async) load once per spatial chunk;
             // the first tile consumes it via the FM0 flag. No release flag is needed: the
             // previous chunk's last L0A load has completed before this MTE2 overwrite
@@ -632,7 +632,7 @@ private:
                         }
                         uint32_t runEnd = chunkEnd < kEnd ? chunkEnd : kEnd;
                         uint32_t fbuf = FmBufOf(state, fmChunk);
-                        if constexpr (FmMode != WpFmLoadMode::FULL) {
+                        if constexpr (FmMode != FmapLoadMode::FULL) {
                             if (state.fmChunkLoaded[fbuf] != fmChunk) {
                                 WaitFlag<HardEvent::MTE1_MTE2>(FmEv(fbuf));
                                 LoadFmChunk(blockCtx, tiling, state, fmChunk, chunk);
@@ -666,7 +666,7 @@ private:
                         LocalTensor<FmapT> al1(TPosition::A1, fbuf * state.al1BufBytes, state.al1ElemPerBuf);
                         LocalTensor<WeightT> bl1(TPosition::B1, state.l1.bl1OffBytes + wbuf * state.bl1BufBytes,
                                                  state.bl1ElemCount);
-                        bool releaseFm = (FmMode != WpFmLoadMode::FULL) && (runEnd == chunkEnd);
+                        bool releaseFm = (FmMode != FmapLoadMode::FULL) && (runEnd == chunkEnd);
                         bool releaseW = (runEnd == kEnd);
                         bool isFirstRun = (kBlk == 0) && (kCur == kBlkOff);
                         RunKRange(tiling, state, al1, bl1, cl0, mmadParams, kCur - fmChunk * state.kStep,

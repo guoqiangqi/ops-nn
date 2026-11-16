@@ -26,7 +26,7 @@
 namespace small_conv {
 
 template <typename FmapT, typename WeightT, typename BiasT, typename OutputT, typename Output1T, bool IsNHWCin,
-          bool IsNHWCout, ConvFormat WeightFmt, bool IsHwMode, WpFmLoadMode FmMode, typename TilingData>
+          bool IsNHWCout, ConvFormat WeightFmt, bool IsHwMode, FmapLoadMode FmMode, typename TilingData>
 struct WeightPartloadPipeline {
     using Traits = SmallTraits<FmapT, WeightT, BiasT, OutputT, Output1T>;
     using BlockCtxT = BlockCtx<Traits, IsNHWCin, IsNHWCout, WeightFmt>;
