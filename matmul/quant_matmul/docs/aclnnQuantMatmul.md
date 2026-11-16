@@ -178,8 +178,8 @@ aclnnStatus aclnnQuantMatmul(
       <td>传入的x1、x2或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x1、x2、bias或out的数据类型/数据格式/维度不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -193,6 +193,11 @@ aclnnStatus aclnnQuantMatmul(
     </tr>
     <tr>
       <td>bias存在且m和n均不为0但k为0的空tensor。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_RUNTIME_ERROR</td>
+      <td>361001</td>
+      <td>当前 Soc Version 不支持该算子（仅 Ascend910B/910_93 系列），第一阶段校验后返回该错误码。</td>
     </tr>
   </tbody>
   </table>

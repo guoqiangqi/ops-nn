@@ -180,8 +180,8 @@ aclnnStatus aclnnQuantMatmul(
       <td>x1, x2, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type/data format/dimension of x1, x2, bias, or out is not in the supported range.</td>
     </tr>
     <tr>
@@ -195,6 +195,11 @@ aclnnStatus aclnnQuantMatmul(
     </tr>
     <tr>
       <td>bias exists and is an empty tensor where m and n are both non-zero but k is 0.</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_RUNTIME_ERROR</td>
+      <td>361001</td>
+      <td>The current Soc Version does not support this operator (only the Ascend910B/910_93 series). The error code is returned after the phase-1 validation.</td>
     </tr>
   </tbody>
   </table>
