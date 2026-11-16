@@ -406,6 +406,18 @@ std::vector<Case> Cases()
         c.inferSource = true;
     });
     add("shared_constant", [](Case& c) { c.sharedConstant = true; });
+    for (int source : {1, 2, 3})
+        add(
+            "gamma_dependency_" + std::to_string(source),
+            [=](Case& c) {
+                c.casts = 1;
+                c.square = 2;
+                c.root = 2;
+                c.realDiv = true;
+                c.gammaSource = source;
+                c.inferSource = true;
+            },
+            source == 3);
     add("epsilon_ones", [](Case& c) { c.epsilonShape = {1, 1}; });
     add("zero_epsilon", [](Case& c) { c.eps = 0; });
     add("negative_epsilon", [](Case& c) { c.eps = -1e-5F; }, false);

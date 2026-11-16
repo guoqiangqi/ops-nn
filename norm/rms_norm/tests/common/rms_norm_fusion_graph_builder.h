@@ -33,6 +33,7 @@ struct Case {
     int tail = 1;
     int repeat = 0;
     int gammaMode = 1;
+    int gammaSource = 0;
     int restoreDepth = 1;
     int outputCasts = 0;
     bool realDiv = false;
@@ -345,6 +346,9 @@ inline ge::GraphPtr Build(const Case& c)
         normalized = ge::es::Cast(normalized, normalizedType);
         Describe(normalized, c.dims, normalizedType);
     }
+    const auto originalGamma = gamma;
+    if (c.gammaSource != 0)
+        gamma = c.gammaSource == 1 ? scale : c.gammaSource == 2 ? normalized : computeX;
     auto y = c.gammaMode == 1 ? ((c.swaps & 8) ? ge::es::Mul(gamma, normalized) : ge::es::Mul(normalized, gamma)) :
                                 normalized;
     if (c.gammaMode == 3) {
@@ -392,6 +396,8 @@ inline ge::GraphPtr Build(const Case& c)
         Describe(y, c.dims, outputDtype);
     }
     std::vector<Tensor> outputs{y};
+    if (c.gammaSource != 0)
+        outputs.push_back(originalGamma);
     if (c.residualAlsoBeta) {
         auto beta = ge::es::Add(normOutput, Scalar(builder, 1.0F, outputDtype));
         Describe(beta, c.dims, outputDtype);

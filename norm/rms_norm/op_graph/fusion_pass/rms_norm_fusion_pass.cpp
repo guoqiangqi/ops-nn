@@ -508,6 +508,14 @@ bool Closed(const Match& match)
     if (!OutputConsumers(match)) {
         return false;
     }
+    // General broadcasting must not capture an internal statistic or the
+    // normalized result as an external gamma input. Constants and the retained
+    // root Cast are valid shared inputs, outside the replaced normalization.
+    const auto gammaType = Type(*match.gamma.first);
+    if (match.nodes.count(Name(*match.gamma.first)) != 0 && gammaType != "Const" && gammaType != "Constant" &&
+        !Same(match.gamma, match.computeX)) {
+        return false;
+    }
     for (const auto& item : match.nodes) {
         const auto& node = item.second;
         // Candidate accepts only built-in arithmetic/shape primitives with fixed
