@@ -29,13 +29,13 @@
 
   $$
   \begin{aligned}
-  scale_{fp8} &= max(mxscale_{fp4\_block}) / MAX\_OFFSET \\
+  scale_{fp8} &= max(mxscale_{fp4\_block}) / 2^{MAX\_OFFSET} \\
   offset &= mxscale_{fp4\_block} / scale_{fp8} \\
   x_{fp8} &= x_{fp4} \times offset
   \end{aligned}
   $$
 
-  - 其中 $mxscale_{fp4\_block}$ 是输入mxscale提供的FP8_E8M0缩放系数；$MAX\_OFFSET$ 是输入和输出数据类型之间的最大偏移量；$x_{fp4}$ 是量化得到的FLOAT4张量；$x_{fp8}$ 是转换得到的FLOAT8张量。
+  - 其中 $mxscale_{fp4\_block}$ 是输入mxscale提供的FP8_E8M0缩放系数；$MAX\_OFFSET$ 是输入和输出数据类型之间的指数偏移量；$x_{fp4}$ 是量化得到的FLOAT4张量；$x_{fp8}$ 是转换得到的FLOAT8张量。
 
   - MAX_OFFSET 对照表：
 
@@ -142,7 +142,7 @@ cann_ops_nn.mx_to_block_mx_quant(x, mxscale, *, dst_type=292, x_type=296)
         <td>scale1</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>表示-1轴每个分组对应的量化尺度。shape需满足约束说明中的公式。</td>
+        <td>表示-1轴每个分组对应的量化尺度，shape需满足约束说明中的公式。</td>
         <td>FLOAT8_E8M0</td>
         <td>3-4</td>
     </tr>
@@ -150,7 +150,7 @@ cann_ops_nn.mx_to_block_mx_quant(x, mxscale, *, dst_type=292, x_type=296)
         <td>scale2</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>表示-2轴每个分组对应的量化尺度，输出需要对每两行数据进行交织处理。shape需满足约束说明中的公式。</td>
+        <td>表示-2轴每个分组对应的量化尺度，输出需要对每两行数据进行交织处理，shape需满足约束说明中的公式。</td>
         <td>FLOAT8_E8M0</td>
         <td>3-4</td>
     </tr>
