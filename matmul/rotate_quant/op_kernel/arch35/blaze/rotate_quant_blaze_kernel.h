@@ -10,7 +10,7 @@
 
 /*!
  * \file rotate_quant_blaze_kernel.h
- * \brief RotateQuant assembled from shared TBMM/GMM, Fixpipe and epilogue components.
+ * \brief
  */
 
 #pragma once
@@ -56,81 +56,64 @@ __aicore__ inline void RotateQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<bfloat16_t, Y_TYPE, SCALE_TYPE>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
 
-    typename MatmulKernel::Params params{};
-    typename BlockMmad::Params mm{};
-    mm.aGmAddr = xGM;
-    mm.bGmAddr = rotGM;
-    mm.oriK = tilingData.K;
-    mm.mL1 = tilingData.mL1;
-    mm.nL1 = mm.kL1 = tilingData.K;
-    mm.mL0 = tilingData.baseM;
-    mm.nL0 = tilingData.K;
-    mm.kL0 = tilingData.baseK;
-    mm.l1Stages = mm.l0cStages = 2;
-    mm.splitM = L0COutModel == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE;
-    mm.ubDB = 1;
+    using Params = typename MatmulKernel::Params;
+    constexpr bool SPLIT_M = L0COutModel == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE;
 
+    bfloat16_t alpha{};
+    bool needClamp = false;
+    if (tilingData.hasAlpha == 1) {
+        auto alphaLayout = asc::te::make_layout(asc::te::make_shape(1L), asc::te::make_shape(1L));
+        auto gmAlpha = asc::te::make_tensor(
+            asc::te::make_mem_ptr<asc::te::location::gm>(reinterpret_cast<__gm__ bfloat16_t*>(alphaGM)), alphaLayout);
+        alpha = gmAlpha[0];
+        const float alphaValue = AscendC::Cast(alpha);
+        needClamp = alphaValue > 0.0f && alphaValue < 1.0f;
+    }
+
+    const typename BlockEpilogue::Params epilogueParams{yGM,
+                                                        scaleGM,
+                                                        {tilingData.M, tilingData.N, tilingData.K, tilingData.B},
+                                                        alpha,
+                                                        needClamp,
+                                                        tilingData.axis,
+                                                        tilingData.roundMode,
+                                                        tilingData.scaleAlg,
+                                                        tilingData.dstTypeMax,
+                                                        tilingData.invDstTypeMax};
+
+    MatmulKernel kernel;
     if constexpr (EnableGrouped) {
         // GMM keeps the original shape and resolves each group through its scheduler.
-        params.problemShape = {tilingData.M, tilingData.N, tilingData.K, tilingData.B};
-        mm.groupListGmAddr = groupListGM;
-        params.mmParams = mm;
-        params.schedulerParams.baseM = tilingData.mL1;
-        params.schedulerParams.baseN = tilingData.K;
-        params.schedulerParams.mTailCnt = params.schedulerParams.nTailCnt = 1;
-        params.schedulerParams.groupType = 0;
-        params.schedulerParams.groupNum = tilingData.groupNum;
-        params.schedulerParams.initialM = tilingData.B == 1 ? static_cast<int64_t>(tilingData.M) * tilingData.nKRatio :
-                                                              tilingData.M;
-        params.schedulerParams.singleX = params.schedulerParams.singleWeight = params.schedulerParams.singleY = true;
-        params.schedulerParams.transB = false;
-        params.schedulerParams.weightNz = false;
-        params.schedulerParams.weightElementSize = sizeof(X_TYPE);
-        params.schedulerParams.groupListType = tilingData.groupListType;
-        params.schedulerParams.matrixView = BlockScheduler::MatrixView::BatchTransposedA;
-        params.schedulerParams.splitM = mm.splitM != 0;
-
-        params.gmmParams.groupNum = tilingData.groupNum;
-        params.gmmParams.groupType = 0;
-        params.gmmParams.groupListType = tilingData.groupListType;
-        params.gmmParams.singleX = params.gmmParams.singleWeight = params.gmmParams.singleY = 1;
-        params.gmmParams.hasBias = 0;
+        const int64_t initialM = tilingData.B == 1 ? static_cast<int64_t>(tilingData.M) * tilingData.nKRatio :
+                                                     tilingData.M;
+        Params params{
+            {tilingData.M, tilingData.N, tilingData.K, tilingData.B}, // problemShape
+            {xGM, rotGM, nullptr, nullptr, groupListGM, nullptr, tilingData.K, tilingData.mL1, tilingData.K,
+             tilingData.K, tilingData.baseM, tilingData.K, tilingData.baseK, 2, 2, static_cast<uint64_t>(SPLIT_M),
+             1}, // mmParams
+            epilogueParams,
+            {static_cast<int32_t>(tilingData.mL1), static_cast<int32_t>(tilingData.K), 1, 1, 1, 1, 0,
+             tilingData.groupNum, initialM, true, true, true, false, false, static_cast<uint32_t>(sizeof(X_TYPE)),
+             static_cast<uint32_t>(tilingData.groupListType), BlockScheduler::MatrixView::BatchTransposedA,
+             SPLIT_M},                                                                             // schedulerParams
+            {tilingData.groupNum, 0, static_cast<uint32_t>(tilingData.groupListType), 1, 1, 1, 0}, // gmmParams
+            {tilingData.ubStageCount, BlockEpilogue::WorkspaceBytes(tilingData.mL1)}};             // epiloguePipeline
+        kernel(params);
     } else {
         // Shared rotation folds feature slices into M; independent rotations use batch.
         const int64_t effectiveM = tilingData.B == 1 ?
                                        static_cast<int64_t>(tilingData.M) * (tilingData.N / tilingData.K) :
                                        tilingData.M;
-        params.problemShape = {effectiveM, tilingData.K, tilingData.K, tilingData.B, 1};
-        params.mmadParams = mm;
-        params.schParams.mL1 = tilingData.mL1;
-        params.schParams.nL1 = params.schParams.kL1 = tilingData.K;
-        // Preserve the Host tile boundaries without additional tail splitting.
-        params.schParams.mBaseTailSplitCnt = params.schParams.nBaseTailSplitCnt = 1;
-        params.schParams.mTailCnt = params.schParams.nTailCnt = 1;
+        Params params{
+            {effectiveM, tilingData.K, tilingData.K, tilingData.B, 1}, // problemShape
+            {xGM, rotGM, nullptr, nullptr, nullptr, nullptr, tilingData.K, tilingData.mL1, tilingData.K, tilingData.K,
+             tilingData.baseM, tilingData.K, tilingData.baseK, 2, 2, static_cast<uint64_t>(SPLIT_M), 1}, // mmadParams
+            epilogueParams,
+            // Preserve the Host tile boundaries without additional tail splitting.
+            {tilingData.mL1, tilingData.K, tilingData.K, 0, 0, 0, 1, 1, 1, 1},         // schParams
+            {tilingData.ubStageCount, BlockEpilogue::WorkspaceBytes(tilingData.mL1)}}; // epiloguePipeline
+        kernel(params);
     }
-
-    params.epiloguePipeline = {tilingData.ubStageCount, BlockEpilogue::WorkspaceBytes(tilingData.mL1)};
-    params.epilogueParams = {yGM,
-                             scaleGM,
-                             {tilingData.M, tilingData.N, tilingData.K, tilingData.B},
-                             {},
-                             false,
-                             tilingData.axis,
-                             tilingData.roundMode,
-                             tilingData.scaleAlg,
-                             tilingData.dstTypeMax,
-                             tilingData.invDstTypeMax};
-    if (tilingData.hasAlpha == 1) {
-        auto alphaLayout = asc::te::make_layout(asc::te::make_shape(1L), asc::te::make_shape(1L));
-        auto gmAlpha = asc::te::make_tensor(
-            asc::te::make_mem_ptr<asc::te::location::gm>(reinterpret_cast<__gm__ bfloat16_t*>(alphaGM)), alphaLayout);
-        params.epilogueParams.alpha = gmAlpha[0];
-        const float alphaValue = AscendC::Cast(params.epilogueParams.alpha);
-        params.epilogueParams.needClamp = alphaValue > 0.0f && alphaValue < 1.0f;
-    }
-
-    MatmulKernel kernel;
-    kernel(params);
 }
 
 template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, bool EnableGrouped = false>
