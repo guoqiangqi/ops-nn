@@ -1412,9 +1412,24 @@ class TorchNpuQuantMatmulTestSpec:
 
         # 4. 委托 ACLNN _kernel_qbmm（绕过 golden() 的 _out_dtype fallback）
         # E2E 模式无 out tensor，output dtype 从 output_dtype 参数获取
-        x1_np, x2_np, scale_np, offset_np, pertoken_np, bias_np = _util.to_numpy(
-            x1, x2, scale, offset, pertoken_scale, bias
+        inputs_np = list(
+            _util.to_numpy(x1, x2, scale, offset, pertoken_scale, bias)
         )
+        # TTK Promote changes floating-point storage dtypes, but quantization
+        # mode and bias placement still depend on the declared input dtypes.
+        # The promoted values already represent quantized inputs; restore their
+        # types before dispatch. Packed integer carriers must remain byte-exact.
+        if kwargs.get("golden_mode") == "Promote":
+            for i, declared_dtype in enumerate(kwargs.get("tensor_dtypes", ())[:6]):
+                value = inputs_np[i]
+                target = _util.dtype_to_np(declared_dtype)
+                if (
+                    value is not None
+                    and value.dtype in (np.float32, np.float64)
+                    and target is not None
+                ):
+                    inputs_np[i] = value.astype(target, copy=False)
+        x1_np, x2_np, scale_np, offset_np, pertoken_np, bias_np = inputs_np
 
         if x1_dtype == 290:
             x1_np = np.ascontiguousarray(x1_np).view(_util.np_hif8)
