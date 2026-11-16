@@ -76,6 +76,10 @@ bool ReverseSequenceSBACommonTiling::IsCapable()
 
 bool ReverseSequenceSBACommonTiling::DoDmaTiling()
 {
+    // SBA DMA 模板仅支持 int32 seqLengths(int64 由旧模板兜底), 与 kernel 侧 SIMD 索引域一致
+    if (inputData_.seqLengthsDtypeSize != 4) {
+        return false;
+    }
     int64_t aLenBytes = inputData_.inputDim[DIM_A] * inputData_.xDtypeSize;
     if (aLenBytes < UB_BLOCK_BYTES) {
         // 行字节不足一个 block, 离散搬运碎片化
@@ -91,8 +95,7 @@ bool ReverseSequenceSBACommonTiling::DoDmaTiling()
     }
     // seqLengths 整段驻留 UB(单份), 数据/偏移双缓冲
     int64_t seqBytes = Ops::Base::CeilAlign(inputData_.inputDim[DIM_B] * inputData_.seqLengthsDtypeSize,
-                                            UB_BLOCK_BYTES);
-    int64_t budget = static_cast<int64_t>(ubSize_) - seqBytes - DMA_UB_RESERVED_SIZE;
+                                            UB_BLOCK_BYTES);    int64_t budget = static_cast<int64_t>(ubSize_) - seqBytes - DMA_UB_RESERVED_SIZE;
     if (budget <= 0) {
         return false;
     }
@@ -141,6 +144,7 @@ void ReverseSequenceSBACommonTiling::SetDmaTilingData()
     tilingData->aDim = inputData_.inputDim[DIM_A];
     tilingData->blockFactor = blockFactor_;
     tilingData->blockTail = blockTail_;
+    tilingData->usedCoreNum = usedCoreNum_;
     tilingData->a1Loop = a1Loop_;
     tilingData->sLoop = sLoop_;
     tilingData->ubFactorS = ubFactorS_;

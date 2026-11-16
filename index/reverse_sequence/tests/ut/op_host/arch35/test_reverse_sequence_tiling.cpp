@@ -248,7 +248,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_bank_conflict)
     gert::StorageShape shape2 = {{3}, {3}};
     // bDim sDim aDim blockFactor blockTail bLoop sLoop ubFactorS dataUbBytes offsetUbBytes aLenBytes
     // srcStrideBytes dtypeSize; ubPerBuf=122624, rows=122624/1288=95, srcStride=1024+256=1280
-    string expectTilingData = "3 100 512 0 6 3 2 95 121600 760 1024 1280 2 ";
+    string expectTilingData = "3 100 512 0 6 6 3 2 95 121600 760 1024 1280 2 ";
     uint64_t tilingKeyValue = 85; // BSA_DMA(5) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 0;
     int64_t seqDim = 1;
@@ -262,7 +262,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_no_bank_conflict)
 {
     gert::StorageShape shape1 = {{4, 200, 128}, {4, 200, 128}};
     gert::StorageShape shape2 = {{4}, {4}};
-    string expectTilingData = "4 200 128 0 4 4 1 200 102400 1600 512 512 4 ";
+    string expectTilingData = "4 200 128 0 4 4 4 1 200 102400 1600 512 512 4 ";
     uint64_t tilingKeyValue = 101; // BSA_DMA(5) | fp32(2<<4) | INT64(1<<6)
     int64_t batchDim = 0;
     int64_t seqDim = 1;
@@ -278,7 +278,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma)
     gert::StorageShape shape2 = {{20}, {20}};
     // a1Dim sDim bDim aDim blockFactor blockTail a1Loop sLoop ubFactorS dataUbBytes offsetUbBytes seqUbBytes
     // aLenBytes srcStrideBytes dtypeSize; seqBytes=96, rows=245152/5440=45, blocks=45*20=900
-    string expectTilingData = "1 100 20 64 0 3 1 3 45 115200 7200 96 128 128 2 ";
+    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 7200 96 128 128 2 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -292,7 +292,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_a1sba_dma)
 {
     gert::StorageShape shape1 = {{2, 100, 20, 64}, {2, 100, 20, 64}};
     gert::StorageShape shape2 = {{20}, {20}};
-    string expectTilingData = "2 100 20 64 0 6 2 3 45 115200 7200 96 128 128 2 ";
+    string expectTilingData = "2 100 20 64 0 6 6 2 3 45 115200 7200 96 128 128 2 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 2;
     int64_t seqDim = 1;
