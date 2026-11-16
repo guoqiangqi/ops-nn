@@ -94,9 +94,11 @@ struct UtTilingResult {
 UtTilingResult RunTilingSimple(const std::vector<int64_t>& xDims, const std::vector<int32_t>& axes, ge::DataType dtype,
                                bool keepDims, const std::vector<int64_t>& yDims)
 {
-    UtTilingResult r;
+    UtTilingResult result;
     fe::PlatFormInfos platformInfo;
-    map<string, string> socInfos, aicoreSpec, intrinsics;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
     SetupPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
     EuclideanNormCompileInfoForTest compileInfo;
     gert::KernelRunContextHolder kernelHolder;
@@ -124,7 +126,7 @@ UtTilingResult RunTilingSimple(const std::vector<int64_t>& xDims, const std::vec
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->tiling;
     if (tilingFunc == nullptr) {
-        return r;
+        return result;
     }
     auto param = gert::TilingData::CreateCap(4096);
     auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
@@ -147,12 +149,12 @@ UtTilingResult RunTilingSimple(const std::vector<int64_t>& xDims, const std::vec
                       .Workspace(wsSize)
                       .Build();
     auto* tilingContext = holder.GetContext<gert::TilingContext>();
-    r.status = tilingFunc(tilingContext);
+    result.status = tilingFunc(tilingContext);
     auto* rawTilingData = tilingContext->GetRawTilingData();
     if (rawTilingData != nullptr) {
-        r.td = *reinterpret_cast<const EuclideanNormTilingData*>(rawTilingData->GetData());
+        result.td = *reinterpret_cast<const EuclideanNormTilingData*>(rawTilingData->GetData());
     }
-    return r;
+    return result;
 }
 
 // kernel cacheCount 公式镜像（euclidean_norm.h :493-495 / :412-420 FindNearestPower2+CalLog2）
@@ -650,9 +652,10 @@ TEST_F(EuclideanNormTiling, tiling_fp16_all_one_empty_axes_ar)
 // ────────────────────────────────────────────────────────────────────────────
 TEST_F(EuclideanNormTiling, tiling_fp32_tail_r_aligned_window_ub_budget)
 {
-    auto r = RunTilingSimple({8, 11257}, {1}, ge::DT_FLOAT, false, {8});
-    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    const int64_t sum4 = 2 * r.td.preReduceUbSize + 2 * r.td.tmpBufUbSize + r.td.cacheBufUbSize + r.td.postReduceUbSize;
+    auto result = RunTilingSimple({8, 11257}, {1}, ge::DT_FLOAT, false, {8});
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    const int64_t sum4 = 2 * result.td.preReduceUbSize + 2 * result.td.tmpBufUbSize + result.td.cacheBufUbSize +
+                         result.td.postReduceUbSize;
     EXPECT_LE(sum4, kUtUbSize); // 修复前实测 196640 > 196608
 }
 
@@ -661,9 +664,10 @@ TEST_F(EuclideanNormTiling, tiling_fp32_tail_r_aligned_window_ub_budget)
 // ────────────────────────────────────────────────────────────────────────────
 TEST_F(EuclideanNormTiling, tiling_fp16_tail_r_aligned_window_ub_budget)
 {
-    auto r = RunTilingSimple({8, 15009}, {1}, ge::DT_FLOAT16, false, {8});
-    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    const int64_t sum4 = 2 * r.td.preReduceUbSize + 2 * r.td.tmpBufUbSize + r.td.cacheBufUbSize + r.td.postReduceUbSize;
+    auto result = RunTilingSimple({8, 15009}, {1}, ge::DT_FLOAT16, false, {8});
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    const int64_t sum4 = 2 * result.td.preReduceUbSize + 2 * result.td.tmpBufUbSize + result.td.cacheBufUbSize +
+                         result.td.postReduceUbSize;
     EXPECT_LE(sum4, kUtUbSize); // 修复前实测 196704 > 196608
 }
 
@@ -689,11 +693,40 @@ TEST_F(EuclideanNormTiling, tiling_0d_x_nonempty_axes_rejected)
 // ────────────────────────────────────────────────────────────────────────────
 TEST_F(EuclideanNormTiling, tiling_fp32_cachabuf_big_r_constraint)
 {
-    auto r = RunTilingSimple({2, 7000000000000LL, 56}, {1}, ge::DT_FLOAT, false, {2, 56});
-    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    const int64_t laneN = r.td.aUbFactorAlign * r.td.innerAProdAlign;
+    auto result = RunTilingSimple({2, 7000000000000LL, 56}, {1}, ge::DT_FLOAT, false, {2, 56});
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    const int64_t laneN = result.td.aUbFactorAlign * result.td.innerAProdAlign;
     const int64_t levelStride = (laneN + 7) / 8 * 8; // CeilAlign(laneN, kBlockF32=8)
-    const int64_t cacheCount = UtKernelCacheCount(r.td.rLoopCntTotal);
+    const int64_t cacheCount = UtKernelCacheCount(result.td.rLoopCntTotal);
     const int64_t rootEnd = (cacheCount - 1) * levelStride + laneN;
     EXPECT_LE(rootEnd, 4096); // cacheBuf 16KB / 4B
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 用例 14（FR-03 看护，T13）：aUbFactor=1 后的吐轴回退分支（EnforceCacheBufConstraint）
+//   fp16 (2, R, 120) axes=[1]（ARA tail-A，纯 shape 元数据、零大内存分配）：
+//   A 侧 climb 吸入 tail A=120（ipa=CeilAlign(120,16)=128 达 atmp=128）后 aUbFactor=1、
+//   aSplit=0（外层 A）、laneN=128；rLoopCntTotal≈5.5e11 → cacheCount=39 →
+//   rootEnd=39×128=4992 > 4096。回退轮：aUbFactor 已 =1 → 吐轴分支——aSplitAxisIdx
+//   改 lastA、innerAProd[Align] 重置 1、aUbFactor=axisShape[lastA]/2=60，随后 tail-A
+//   对齐同步 aUbFactorAlign=CeilAlign(60,16)=64；下一轮 rootEnd=39×64=2496 ≤ 4096 收敛。
+// ────────────────────────────────────────────────────────────────────────────
+TEST_F(EuclideanNormTiling, tiling_fp16_cachabuf_spit_axis_fallback)
+{
+    auto result = RunTilingSimple({2, 64321360424896LL, 120}, {1}, ge::DT_FLOAT16, false, {2, 120});
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    // 吐轴分支直接证据：aSplitAxisIdx 从外层 A（0）移到 lastA（2）——减半路径不改 aSplit；
+    // aUbFactor=60=axisShape[lastA]/2（吐轴半根；初始值 1 经减半路径恒为 1，不可能产生 60）
+    EXPECT_EQ(result.td.aSplitAxisIdx, 2);
+    EXPECT_EQ(result.td.aUbFactor, 60);
+    EXPECT_EQ(result.td.aUbFactorAlign, 64); // tail-A 对齐同步 CeilAlign(60, bsAElem=16)
+    EXPECT_EQ(result.td.innerAProdAlign, 1); // 吐轴重置 inner bundle
+    const int64_t laneN = result.td.aUbFactorAlign * result.td.innerAProdAlign;
+    const int64_t levelStride = (laneN + 7) / 8 * 8; // CeilAlign(laneN, kBlockF32=8)
+    const int64_t cacheCount = UtKernelCacheCount(result.td.rLoopCntTotal);
+    const int64_t rootEnd = (cacheCount - 1) * levelStride + laneN;
+    EXPECT_LE(rootEnd, 4096); // 吐轴回退后树根上界收敛
+    const int64_t sum4 = 2 * result.td.preReduceUbSize + 2 * result.td.tmpBufUbSize + result.td.cacheBufUbSize +
+                         result.td.postReduceUbSize;
+    EXPECT_LE(sum4, kUtUbSize); // 回退重算后四缓冲总量仍守预算
 }
