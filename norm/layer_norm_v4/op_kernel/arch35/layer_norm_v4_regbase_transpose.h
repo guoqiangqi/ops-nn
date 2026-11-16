@@ -22,9 +22,7 @@ using NormCommon::NormCommonRegbase::StoreRegForDtype;
 template <typename T, typename U>
 class LayerNormV4RegbaseTranspose {
     static constexpr uint32_t TRANSPOSE_SIZE = NCHW_CONV_ADDR_LIST_SIZE;
-    static constexpr uint32_t B16_PER_B32 = sizeof(float) / sizeof(uint16_t);
-    static constexpr uint32_t B32_TRANSPOSE_COLS = TRANSPOSE_SIZE / B16_PER_B32;
-    static constexpr uint64_t PACK_OUTPUT_MIN_A = 150000;
+    static constexpr uint32_t B32_TRANSPOSE_COLS = TRANSPOSE_SIZE / NUM_TWO;
 
 public:
     __aicore__ inline LayerNormV4RegbaseTranspose(const LayerNormV4TilingDataRegBaseTranspose* tiling, TPipe* pipe)
@@ -47,7 +45,7 @@ public:
         paramAlign_ = td_->paramAlign;
         hasGamma_ = td_->nullptrGamma == 0;
         hasBeta_ = td_->nullptrBeta == 0;
-        packOutput_ = (r_ == 1 || r_ == NUM_TWO) && td_->a >= PACK_OUTPUT_MIN_A;
+        packOutput_ = td_->packOutput != 0;
 
         pipe_->InitBuffer(xQueue_, DOUBLE_BUFFER, tileA_ * r_ * sizeof(float));
         pipe_->InitBuffer(yQueue_, DOUBLE_BUFFER, tileA_ * rAlign_ * sizeof(T));
@@ -343,8 +341,8 @@ private:
                     srcList[j] = src[srcOffset];
                     srcList[j + B32_TRANSPOSE_COLS] = src[srcOffset + B32_TRANSPOSE_COLS];
                     const uint32_t dstOffset = r * B32_TRANSPOSE_COLS + rAlign_ * j;
-                    dstList[j * B16_PER_B32] = dst[dstOffset];
-                    dstList[j * B16_PER_B32 + 1] = dst[dstOffset + rAlign_ * B32_TRANSPOSE_COLS];
+                    dstList[j * NUM_TWO] = dst[dstOffset];
+                    dstList[j * NUM_TWO + 1] = dst[dstOffset + rAlign_ * B32_TRANSPOSE_COLS];
                 }
             } else {
                 for (uint32_t j = 0; j < TRANSPOSE_SIZE; ++j) {
@@ -372,8 +370,8 @@ private:
             for (uint32_t group = 0; group < TRANSPOSE_SIZE; ++group) {
                 srcList[group] = (uint64_t)(srcAddr + r * tileA_ + group * groupRows);
                 if constexpr (IsSameType<T, float>::value) {
-                    dstList[group] = (uint64_t)(dstAddr + (group / B16_PER_B32 * r_ + r) * TRANSPOSE_SIZE +
-                                                group % B16_PER_B32 * B32_TRANSPOSE_COLS);
+                    dstList[group] = (uint64_t)(dstAddr + (group / NUM_TWO * r_ + r) * TRANSPOSE_SIZE +
+                                                group % NUM_TWO * B32_TRANSPOSE_COLS);
                 } else {
                     dstList[group] = (uint64_t)(dstAddr + (group * r_ + r) * TRANSPOSE_SIZE);
                 }
@@ -398,8 +396,8 @@ private:
             for (uint32_t idx = 0; idx < TRANSPOSE_SIZE; ++idx) {
                 srcList[idx] = (uint64_t)(srcAddr + idx * TRANSPOSE_SIZE + part * B32_TRANSPOSE_COLS);
                 if constexpr (IsSameType<T, float>::value) {
-                    dstList[idx] = (uint64_t)(dstAddr + (part * B32_TRANSPOSE_COLS + idx / B16_PER_B32) * groupLen +
-                                              (idx % B16_PER_B32) * B32_TRANSPOSE_COLS);
+                    dstList[idx] = (uint64_t)(dstAddr + (part * B32_TRANSPOSE_COLS + idx / NUM_TWO) * groupLen +
+                                              (idx % NUM_TWO) * B32_TRANSPOSE_COLS);
                 } else {
                     dstList[idx] = (uint64_t)(dstAddr + idx * groupLen);
                 }
