@@ -14,8 +14,8 @@
  *        FP16/FP32 use the native Asin API; BF16 casts to an FP32 scratch (two regions, no src/dst overlap).
  */
 
-#ifndef FOREACH_TANH_REGBASE_H
-#define FOREACH_TANH_REGBASE_H
+#ifndef FOREACH_ASIN_REGBASE_H
+#define FOREACH_ASIN_REGBASE_H
 
 #include "../../foreach_utils/arch35/foreach_unary_regbase_common.h"
 
@@ -46,4 +46,4 @@ template <typename T, typename Tiling>
 using ForeachAsinRegbase = ForeachFlatRegbase::FlatUnaryKernel<T, T, Tiling, AsinPolicy<T>>;
 } // namespace ForeachAsin
 
-#endif // FOREACH_TANH_REGBASE_H
+#endif // FOREACH_ASIN_REGBASE_H
