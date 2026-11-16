@@ -36,8 +36,8 @@ static Status ParseParamsAscendQuant(const ge::Operator& op_src, ge::Operator& o
                         continue;
                     }
                     const std::string attr_name = attr.value("name", "");
-                    // 迁移前为单层 if/else if 链且无 break：同名属性重复出现时最后一个生效；
-                    // scale / offset / round_mode 迁移前有 type 校验，type 不符时按缺失处理（保留默认值）
+                    // 单层 if/else if 链且无 break：同名属性重复出现时最后一个生效；
+                    // scale / offset / round_mode 有 type 校验，type 不符时按缺失处理（保留默认值）
                     if (attr_name == "scale" && attr.value("type", 0) == ONNX_ATTR_TYPE_FLOAT) {
                         if (attr.contains("f")) {
                             std::string scale_str = attr["f"];
@@ -67,10 +67,10 @@ static Status ParseParamsAscendQuant(const ge::Operator& op_src, ge::Operator& o
                         round_mode = attr.contains("s") ? UnescapeOnnxString(attr["s"].get<std::string>()) :
                                                           std::string();
                     } else if (attr_name == "sqrt_mode" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
-                        // 迁移前无 type 校验，属性名命中且 i != 0 即置 true，且从不复位
+                        // 不做 type 校验，属性名命中且 i != 0 即置 true，且从不复位
                         sqrtmode = true;
                     } else if (attr_name == "dst_type") {
-                        // 迁移前无 type 校验，取 s 后仅裁剪尾部空格（首部空格保留）
+                        // 不做 type 校验，取 s 后仅裁剪尾部空格（首部空格保留）
                         std::string str_dst_type = attr.contains("s") ? attr["s"].get<std::string>() : std::string();
                         size_t pos = str_dst_type.find_last_not_of(' ');
                         if (pos != 0) {

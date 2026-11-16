@@ -33,12 +33,12 @@ static Status ParseParamsAscendDequant(const ge::Operator& op_src, ge::Operator&
                         continue;
                     }
                     std::string attr_name = attr.value("name", "");
-                    // 迁移前为单层 if/else if 链且无 break：同名属性重复出现时最后一个生效
+                    // 单层 if/else if 链且无 break：同名属性重复出现时最后一个生效
                     if (attr_name == "dtype" && attr.value("type", 0) == ONNX_ATTR_TYPE_INT) {
                         // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时 dtype 实际值为 0
                         dtype = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
                     } else if (attr_name == "sqrt_mode" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
-                        // sqrt_mode / relu_flag 迁移前无 type 校验，属性名命中且 i != 0 即置 true，且从不复位
+                        // sqrt_mode / relu_flag 不做 type 校验，属性名命中且 i != 0 即置 true，且从不复位
                         sqrt_mode = true;
                     } else if (attr_name == "relu_flag" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
                         relu_flag = true;

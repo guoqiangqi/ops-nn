@@ -26,7 +26,7 @@ static Status ParseParamsAscendAntiQuant(const ge::Operator& op_src, ge::Operato
     int dtype = 0; // DT_FLOAT
     bool sqrt_mode = false;
 
-    // 迁移前 scale/offset/dtype 各自单次遍历并在命中后 break，同名属性重复出现时首个命中者生效。
+    // scale/offset/dtype 各自单次遍历并在命中后 break，同名属性重复出现时首个命中者生效。
     bool scale_found = false;
     bool offset_found = false;
     bool dtype_found = false;
@@ -61,7 +61,7 @@ static Status ParseParamsAscendAntiQuant(const ge::Operator& op_src, ge::Operato
                                 return FAILED;
                             }
                         }
-                        // 迁移前把 ONNX offset 取反：反量化公式 y = (x + offset_ge) * scale
+                        // 把 ONNX offset 取反：反量化公式 y = (x + offset_ge) * scale
                         offset = offset_value * (-1);
                         offset_found = true;
                     }
@@ -69,7 +69,7 @@ static Status ParseParamsAscendAntiQuant(const ge::Operator& op_src, ge::Operato
                         dtype = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
                         dtype_found = true;
                     }
-                    // sqrt_mode 迁移前无 type 校验，属性名命中且 i != 0 即置 true
+                    // sqrt_mode 不做 type 校验，属性名命中且 i != 0 即置 true
                     if (attr_name == "sqrt_mode" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
                         sqrt_mode = true;
                     }

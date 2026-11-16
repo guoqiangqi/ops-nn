@@ -16,7 +16,7 @@
 namespace domi {
 using json = nlohmann::json;
 
-// 对应迁移前 ge::onnx::AttributeProto::INT
+// 对应 ONNX AttributeProto::INT
 static constexpr int64_t ONNX_ATTRIBUTE_TYPE_INT = 2;
 
 static Status ParseParamsNPUAscendQuantV2(const ge::Operator& opSrc, ge::Operator& opDest)
@@ -31,7 +31,7 @@ static Status ParseParamsNPUAscendQuantV2(const ge::Operator& opSrc, ge::Operato
                     if (attr_name != "axis" && attr_name != "dtype") {
                         continue;
                     }
-                    // 迁移前的 attr.type() == ge::onnx::AttributeProto::INT 校验，类型不符按缺失处理
+                    // 属性 type 为 ONNX AttributeProto::INT 时才参与解析，类型不符按缺失处理
                     if (!attr.contains("type") || attr["type"].get<int64_t>() != ONNX_ATTRIBUTE_TYPE_INT) {
                         continue;
                     }

@@ -14,7 +14,7 @@
 #include "nlohmann/json.hpp"
 
 namespace domi {
-// 迁移前实现不解析任何属性（只做 protobuf 类型判空），解耦后保持恒返回 SUCCESS 且不向 op_dest 写属性。
+// 本插件不解析任何属性，恒返回 SUCCESS 且不向 op_dest 写属性。
 static Status ParseParamsNpuDynamicQuant(const ge::Operator&, ge::Operator&) { return SUCCESS; }
 
 // register npu_dynamic_quant op info to GE

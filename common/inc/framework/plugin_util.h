@@ -42,7 +42,7 @@ inline bool StrToFloat(const std::string& str, float& value)
         return false;
     }
     // 结果下溢到次正规数或 0 时 glibc 也会置 ERANGE，但那仍是可表示的 FP32 值；
-    // 只有上溢到 ±HUGE_VALF 才真正不可表示。迁移前直接取属性里的 float，没有这条拒绝路径。
+    // 只有上溢到 ±HUGE_VALF 才真正不可表示。
     if (errno == ERANGE && (parsed == HUGE_VALF || parsed == -HUGE_VALF)) {
         return false;
     }
@@ -53,8 +53,8 @@ inline bool StrToFloat(const std::string& str, float& value)
 /*!
  * \brief 还原属性 JSON 中字符串的 protobuf CEscape 转义。
  *
- * 框架把 ONNX 属性里的字符串按 protobuf 的 CEscape 规则转义后放进属性 JSON，迁移前的
- * attr.s() 拿到的是原始字节。会携带任意字节的属性值（如 raw_data、路径和名称类）必须还原；
+ * 框架把 ONNX 属性里的字符串按 protobuf 的 CEscape 规则转义后放进属性 JSON，
+ * 调用方需要的是原始字节。会携带任意字节的属性值（如 raw_data、路径和名称类）必须还原；
  * 仅由 ONNX 枚举标识符组成、字符集为 [A-Za-z0-9_] 的属性无需还原，因为 CEscape 不会产生转义。
  * 支持 \n \r \t \v \f \a \b \\ \' \" \?、三位八进制 \ooo 与 \xHH 十六进制。
  */

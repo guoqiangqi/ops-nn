@@ -32,7 +32,7 @@ static Status ParseParamsThresholdedRelu(const ge::Operator& op_src, ge::Operato
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
-                    // 迁移前对 alpha 无 type 校验、无 break：任何 name=="alpha" 的属性都参与解析，
+                    // 对 alpha 无 type 校验、无 break：任何 name=="alpha" 的属性都参与解析，
                     // 同名属性重复出现时后出现者生效。
                     if (attr.value("name", "") == "alpha") {
                         if (attr.contains("f")) {
@@ -58,7 +58,7 @@ static Status ParseParamsThresholdedRelu(const ge::Operator& op_src, ge::Operato
         }
     }
 
-    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    // 节点名取 op_src 的算子名
     std::string onnx_op_name;
     if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
         return FAILED;
