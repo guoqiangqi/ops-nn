@@ -26,7 +26,7 @@
      fp32 域直接 cast（对齐 ComputeDataVF 的 half 分支）
   7. y_scale = 每行 groupCount 个 e8m0 字节（reshape 为 [.., groupCount/2, 2]）
 
-用例约束（与 recipes 上游场景一致，见算子 docs/port_situ_glu_group_quant.md）：
+用例约束（与 recipes 上游场景一致）：
   - EPR = x.shape[-1] / 2 必须是 64 的倍数（保证 groupCount 为偶数，y_scale 无
     对齐尾字节；EPR%32!=0 的尾组行为是 recipes 原样遗留，golden 不覆盖）
   - group_index 由 customize_inputs 修为满额（sum == 总行数），padding 行不进

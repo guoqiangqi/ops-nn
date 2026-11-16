@@ -12,7 +12,7 @@
 #!/usr/bin/env python3
 """Onboard eager verification for torch.ops.<pkg>.situ_glu_group_quant (standalone port).
 
-Prerequisites (see docs/port_situ_glu_group_quant.md):
+Prerequisites:
     pip install <torch_extension whl>          # cann_ops_nn[_custom]
     source <CANN>/set_env.sh                    # local CANN
     source <custom_opp>/bin/set_env.bash       # installed custom opp package
