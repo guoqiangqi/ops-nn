@@ -6,23 +6,14 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Mega KDA 的 QKV 权重准备、投影、卷积与辅助投影阶段。"""
+"""Mega KDA 的投影、卷积与辅助投影阶段。"""
 
 from __future__ import annotations
 
-from functools import lru_cache
-import threading
-
-import torch
-import torch_npu
-import cannbotdsl as dsl
-from cannbotdsl import MemLoc, PIPE, Tensor, TensorSpec, dtypes, make_layout
+from cannbotdsl import MemLoc, PIPE, Tensor, dtypes, make_layout
 from cannbotdsl.buffer import Buffer
 from cannbotdsl.lang.constexpr import const_expr
 from cannbotdsl.lang.jit import jit
-from cannbotdsl.lang.host import host
-from cannbotdsl.lang.kernel import kernel
-from cannbotdsl.ops import simt
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
 from cannbotdsl.ops.matmul import matmul
@@ -60,7 +51,7 @@ from cannbotdsl.ops.sync import (
     vec_sync_wait,
 )
 from cannbotdsl.ring_buffer import RingBuffer
-from cannbotdsl.tensor import ceil_div, make_tiler, tile_slice, make_pointer, make_tensor
+from cannbotdsl.tensor import ceil_div, make_tiler, tile_slice
 if __package__:
     from .mega_recurrent_kda_common import (
         BATCH_TILE,
@@ -79,6 +70,7 @@ if __package__:
         TILE,
         TP16_HEADS,
         VL,
+        _AIVBF16QKVPanel, _AIVBF16QKVWeight, _MXQKVPanel, _MXQKVWeight,
         _Core32ProjectionOperations,
         _DynamicProjectionOperations,
         _Projection384Operations,
@@ -105,6 +97,7 @@ else:
         TILE,
         TP16_HEADS,
         VL,
+        _AIVBF16QKVPanel, _AIVBF16QKVWeight, _MXQKVPanel, _MXQKVWeight,
         _Core32ProjectionOperations,
         _DynamicProjectionOperations,
         _Projection384Operations,
@@ -116,158 +109,10 @@ else:
 
 
 # 卷积搬运同步与 32 AIC 投影。
+
 CONV_RAW_V_TO_MTE3_EVENT = 2
 CORE_NUM = 32
 
-
-
-# Prepare QKV inside the compiled MX entry; BF16 entries keep their original ABI.
-_QKV_MXFP8_TILE = 4096
-_QKV_MXFP8_LOCK = threading.Lock()
-
-@kernel
-class _MXFP8QKVWeightPreparationKernel:
-    """Decode ND E4M3 or E5M2/group32 E8M0 on AIV into owned BF16 NZ storage.
-
-    DSL 0.8.0 cannot DMA an arbitrary ND2NZ UB view to GM. Bind the
-    allocation's private byte address as a physical ND view and write whole
-    16x16 NZ blocks. All supported weight dimensions are multiples of 16.
-    The address always comes from the internally allocated BF16 workspace.
-    """
-    def __init__(self, rows, e5m2=False):
-        self.rows = rows
-        self.e5m2 = e5m2
-
-    def __call__(self, qkv_weight: Tensor, mx_scale: Tensor, qkv_bf16_address):
-        rows = self.rows
-        qb = Buffer(MemLoc.UB, dtypes.uint8, make_layout((16, 256)))
-        sb = Buffer(MemLoc.UB, dtypes.uint8, make_layout((16, 32)))
-        ob = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((_QKV_MXFP8_TILE,)))
-        output = make_tensor(make_pointer(dtypes.bfloat16, dtypes.int64(qkv_bf16_address), MemLoc.GM),
-            make_layout((rows * HIDDEN_SIZE,)), data_format='nd')
-        for tile in range(get_block_idx(), (rows // 16) * (HIDDEN_SIZE // 256), get_block_num()):
-            row_start = (tile // (HIDDEN_SIZE // 256)) * 16
-            column_start = (tile % (HIDDEN_SIZE // 256)) * 256
-            mem_copy(qb, tile_slice(qkv_weight, (16, 256), (tile // (HIDDEN_SIZE // 256), tile % (HIDDEN_SIZE // 256))))
-            mem_copy(sb[None, 0:8], tile_slice(mx_scale, (16, 8), (tile // (HIDDEN_SIZE // 256), tile % (HIDDEN_SIZE // 256))))
-            with vf(mode='simt', thread=256):
-                for i in range(simt.thread_idx()[0], _QKV_MXFP8_TILE, 256):
-                    row = (i % 256) // 16
-                    column = (i // 256) * 16 + i % 16
-                    code = simt.cast(qb[row, column], dtype=dtypes.int32)
-                    scale = simt.cast(sb[row, column // 32], dtype=dtypes.int32)
-                    if const_expr(self.e5m2):
-                        exponent = (code // 4) % 32
-                        mantissa = code % 4
-                        magnitude = simt.cast(mantissa, dtype=dtypes.float32) * 0.25
-                        power = exponent - 15
-                        if exponent == 0:
-                            power = -14
-                        else:
-                            magnitude = magnitude + 1.0
-                        value = magnitude * simt.exp2(simt.cast(power + scale - 127, dtype=dtypes.float32))
-                        if exponent == 31:
-                            value = simt.exp2(128.0)
-                        if code >= 128:
-                            value = -value
-                        if scale == 255 or (exponent == 31 and mantissa != 0):
-                            value = simt.nan('')
-                    else:
-                        exponent = (code // 8) % 16
-                        mantissa = code % 8
-                        magnitude = simt.cast(mantissa, dtype=dtypes.float32) * 0.125
-                        power = exponent - 7
-                        if exponent == 0:
-                            power = -6
-                        else:
-                            magnitude = magnitude + 1.0
-                        value = magnitude * simt.exp2(simt.cast(power + scale - 127, dtype=dtypes.float32))
-                        if code >= 128:
-                            value = -value
-                        if scale == 255 or (exponent == 15 and mantissa == 7):
-                            value = simt.nan('')
-                    ob[i] = simt.cast(value, dtype=dtypes.bfloat16)
-            for block in range(16):
-                # FRACTAL_NZ [N/16, M/16, M0=16, N0=16].
-                destination = ((column_start // 16 + block) * rows + row_start) * 16
-                mem_copy(output[destination:destination+256,], ob[block*256:block*256+256,])
-
-class _MXFP8QKVWeightPreparationLauncher:
-    def __init__(self, rows, cores, e5m2):
-        self.rows, self.cores, self.e5m2 = rows, cores, e5m2
-
-    @host
-    def run(self, qkv_weight: Tensor, mx_scale: Tensor, qkv_bf16_address):
-        _MXFP8QKVWeightPreparationKernel(self.rows, self.e5m2)[self.cores](qkv_weight, mx_scale, qkv_bf16_address)
-
-@lru_cache(maxsize=24)
-def _compiled_mxfp8_qkv_weight_preparation(rows, cores, device, e5m2):
-    return dsl.compile(_MXFP8QKVWeightPreparationLauncher(rows, cores, e5m2).run,
-        TensorSpec((rows, HIDDEN_SIZE), dtypes.uint8),
-        TensorSpec((rows, HIDDEN_SIZE // 32), dtypes.uint8), dtypes.int64)
-
-def dequantize_qkv_mxfp8(qkv_weight, mx_scale, *, nz=True):
-    """Explicit preprocessing/whitebox helper; the public MX entry needs no helper call.
-
-    The compiled MegaKDA MX path invokes this same AIV stage on every call,
-    including graph replay. Only executable handles and workspace allocations
-    are cached, never decoded weight values.
-    """
-    if qkv_weight.dtype not in (torch.float8_e4m3fn, torch.float8_e5m2) or qkv_weight.ndim != 2:
-        raise TypeError('qkv_weight must be E4M3 or E5M2 [out,in]')
-    rows, width = qkv_weight.shape
-    if rows not in (2304, 4608, 9216) or width != HIDDEN_SIZE:
-        raise ValueError('expected TP16/8/4 QKV [3*N*128,7168]')
-    if mx_scale.dtype not in (torch.uint8, torch.float8_e8m0fnu):
-        raise TypeError('mx_scale must be E8M0 or uint8 exponent bytes')
-    if tuple(mx_scale.shape) not in ((rows, width // 32), (rows, width // 64, 2)):
-        raise ValueError('mx_scale shape must match group32 or paired group32 layout')
-    for tensor in (qkv_weight, mx_scale):
-        if tensor.device != qkv_weight.device or tensor.device.type not in ('npu', 'privateuseone'):
-            raise ValueError('weights and mx_scale must be on the same NPU')
-        if not tensor.is_contiguous() or tensor.requires_grad or torch_npu.get_npu_format(tensor) not in (0, 2):
-            raise ValueError('inference-only contiguous ND inputs required')
-    with torch.npu.device(qkv_weight.device):
-        cores = int(dsl.get_platform_info(stream=torch.npu.current_stream()).vector_core_num)
-        output = torch_npu.npu_format_cast(torch.empty((rows, width), dtype=torch.bfloat16,
-            device=qkv_weight.device), 29)
-        with _QKV_MXFP8_LOCK:
-            program = _compiled_mxfp8_qkv_weight_preparation(rows, cores, qkv_weight.device.index,
-                qkv_weight.dtype == torch.float8_e5m2)
-        program(qkv_weight.view(torch.uint8), mx_scale.view(torch.uint8).reshape(rows, width // 32),
-            output.data_ptr())
-        return output if nz else torch_npu.npu_format_cast(output, 2)
-
-
-def quantize_qkv_mxfp8(qkv_weight, *, dtype=torch.float8_e4m3fn, scale_alg=None):
-    """Prepare group32 FP8 QKV and paired E8M0 bytes at model-load time.
-
-    E5M2 defaults to non-overflow scale selection (scale_alg=1); E4M3 keeps
-    scale_alg=0 for compatibility. Explicit 0/1 remain available for both.
-    Requantize payload AND scale from the original BF16 weights together;
-    changing scale bytes on an existing payload is not equivalent.
-    This helper does not change the inference kernel or dequantization rule.
-    """
-    if not isinstance(qkv_weight, torch.Tensor) or qkv_weight.dtype != torch.bfloat16:
-        raise TypeError('qkv_weight must be a BF16 Tensor')
-    if qkv_weight.ndim != 2 or tuple(qkv_weight.shape) not in ((2304, 7168), (4608, 7168), (9216, 7168)):
-        raise ValueError('expected TP16/8/4 QKV [3*N*128,7168]')
-    if dtype not in (torch.float8_e4m3fn, torch.float8_e5m2):
-        raise TypeError('destination dtype must be E4M3 or E5M2')
-    if scale_alg is None:
-        scale_alg = 1 if dtype == torch.float8_e5m2 else 0
-    if type(scale_alg) is not int or scale_alg not in (0, 1):
-        raise ValueError('scale_alg must be 0 or 1')
-    if qkv_weight.device.type not in ('npu', 'privateuseone'):
-        raise ValueError('BF16 weight preparation requires an NPU Tensor')
-    if qkv_weight.requires_grad or not qkv_weight.is_contiguous():
-        raise ValueError('inference-only contiguous BF16 weights required')
-    storage = torch_npu.get_npu_format(qkv_weight)
-    if storage not in (0, 2, 29):
-        raise ValueError('BF16 QKV storage must be ND or NZ')
-    weight_nd = torch_npu.npu_format_cast(qkv_weight, 2) if storage == 29 else qkv_weight
-    return torch_npu.npu_dynamic_mx_quant(weight_nd, axis=-1, round_mode='rint',
-        dst_type=dtype, block_size=32, scale_alg=scale_alg)
 
 class ProjectionStage(_ProjectionOperations):
     """对全部 BSH 行执行 Cube 投影，并由配对 AIV 发布结果。"""
@@ -311,12 +156,12 @@ class _ResidentN384ProjectionStage:
     def __init__(
         self,
         input_l2_cache_ctl: int = 0,
-        weight_l2_cache_ctl: int = 0):
+        weight_l2_cache_ctl: int = 0, defer_b=False):
         self.input_l2_cache_ctl = int(input_l2_cache_ctl)
         self.weight_l2_cache_ctl = int(weight_l2_cache_ctl)
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((TILE, PROJECTION_KC)), depth=2)
         self.a_l1_shape = (TILE, PROJECTION_KC)
-        self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
+        self.b_l1 = None if defer_b else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((TILE, PROJECTION_KS)), depth=2)
         self.l0a_shape = (TILE, PROJECTION_KS)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((TILE, PROJECTION_KS)), depth=2)
@@ -346,13 +191,21 @@ class _ResidentN384ProjectionStage:
 
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
+        if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
+            producer = _MXQKVPanel if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
+            mx_panel = producer(3 * TILE)
+        else:
+            direct_b = self.b_l1 if self.b_l1 is not None else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
         for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
             a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
             mem_copy(a_l1_slot, tile_slice(hidden_gm, (TILE, PROJECTION_KC), (m_group, kc_idx)),
                 options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
-            b_l1_slot = self.b_l1.next_write()
-            mem_copy(b_l1_slot, tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)),
-                options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
+            if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
+                b_l1_slot = mx_panel.stage(weight_gm, n_macro, kc_idx, self.weight_l2_cache_ctl)
+            else:
+                b_l1_slot = direct_b.next_write()
+                mem_copy(b_l1_slot, tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)),
+                    options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
             for ks_idx in range(PROJECTION_KC // PROJECTION_KS):
                 l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_slot_source_2 = tile_slice(a_l1_slot, (TILE, PROJECTION_KS), (0, ks_idx))
@@ -634,14 +487,14 @@ class _BaseProjection384(_Projection384Operations):
         self,
         rows=128,
         input_l2_cache_ctl=0,
-        weight_l2_cache_ctl=0):
+        weight_l2_cache_ctl=0, defer_b=False):
         self.rows = int(rows)
         self.allow_tail = False
         self.input_l2_cache_ctl = int(input_l2_cache_ctl)
         self.weight_l2_cache_ctl = int(weight_l2_cache_ctl)
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.rows, PROJECTION_KC)), depth=2)
         self.a_l1_shape = (self.rows, PROJECTION_KC)
-        self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
+        self.b_l1 = None if defer_b else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((self.rows, PROJECTION_KS)), depth=2)
         self.l0a_shape = (self.rows, PROJECTION_KS)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((TILE, PROJECTION_KS)), depth=2)
@@ -676,14 +529,14 @@ class _BaseProjection256(_Projection384Operations):
     def __init__(
         self,
         rows,
-        allow_tail=False):
+        allow_tail=False, defer_b=False):
         self.rows = int(rows)
         self.allow_tail = bool(allow_tail)
         self.input_l2_cache_ctl = 0
         self.weight_l2_cache_ctl = 4
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((rows, 256)), depth=2)
         self.a_l1_shape = (rows, 256)
-        self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256, 256)), depth=2)
+        self.b_l1 = None if defer_b else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256, 256)), depth=2)
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((rows, 64)), depth=2)
         self.l0a_shape = (rows, 64)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 64)), depth=2)
@@ -695,9 +548,13 @@ class _BaseProjection256(_Projection384Operations):
 
     @jit
     def matmul_hidden2(self, x, w, group, macro):
+        if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
+            producer = _MXQKVPanel if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel
+            mx_panel = producer(256)
+        else:
+            direct_b = self._direct_b_ring(256)
         for kc in range(28):
             a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
-            b = self.b_l1.next_write()
             if const_expr(self.allow_tail):
                 valid = x.shape[0] - group * self.rows
                 if valid > self.rows:
@@ -706,8 +563,12 @@ class _BaseProjection256(_Projection384Operations):
                     options=copy_options(l2_cache_ctl=0))
             else:
                 mem_copy(a, tile_slice(x, (self.rows, 256), (group, kc)), options=copy_options(l2_cache_ctl=0))
-            mem_copy(b, tile_slice(w, (256, 256), (macro, kc)),
-                options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
+            if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
+                b = mx_panel.stage(w, macro, kc, self.weight_l2_cache_ctl)
+            else:
+                b = direct_b.next_write()
+                mem_copy(b, tile_slice(w, (256, 256), (macro, kc)),
+                    options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
             for ks in range(4):
                 l0a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_source = tile_slice(a, (self.rows, 64), (0, ks))
@@ -802,14 +663,14 @@ class _Core32Projection384(_Core32ProjectionOperations):
         self,
         rows=128,
         input_l2_cache_ctl=0,
-        weight_l2_cache_ctl=0):
+        weight_l2_cache_ctl=0, defer_b=False):
         self.rows = rows
         self.allow_tail = False
         self.input_l2_cache_ctl = int(input_l2_cache_ctl)
         self.weight_l2_cache_ctl = int(weight_l2_cache_ctl)
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * PROJECTION_KC,)), depth=2, data_format="nd")
         self.a_l1_shape = (self.rows, PROJECTION_KC)
-        self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
+        self.b_l1 = None if defer_b else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((128 * PROJECTION_KS,)), depth=2, data_format="nd")
         self.l0a_shape = (self.rows, PROJECTION_KS)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((TILE, PROJECTION_KS)), depth=2)
@@ -829,14 +690,14 @@ class _Core32Projection256(_Core32ProjectionOperations):
     def __init__(
         self,
         rows,
-        allow_tail=False):
+        allow_tail=False, defer_b=False):
         self.rows = rows
         self.allow_tail = bool(allow_tail)
         self.input_l2_cache_ctl = 0
         self.weight_l2_cache_ctl = 4
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256 * 256,)), depth=2, data_format="nd")
         self.a_l1_shape = (rows, 256)
-        self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256, 256)), depth=2)
+        self.b_l1 = None if defer_b else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256, 256)), depth=2)
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((256 * 64,)), depth=2, data_format="nd")
         self.l0a_shape = (rows, 64)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 64)), depth=2)
@@ -885,14 +746,14 @@ class N384ProjectionStage(_DynamicProjectionOperations):
         self,
         rows=128,
         input_l2_cache_ctl=0,
-        weight_l2_cache_ctl=0):
+        weight_l2_cache_ctl=0, defer_b=False):
         self.rows = rows
         self.allow_tail = False
         self.input_l2_cache_ctl = int(input_l2_cache_ctl)
         self.weight_l2_cache_ctl = int(weight_l2_cache_ctl)
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * PROJECTION_KC,)), depth=2, data_format="nd")
         self.a_l1_shape = (self.rows, PROJECTION_KC)
-        self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
+        self.b_l1 = None if defer_b else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((128 * PROJECTION_KS,)), depth=2, data_format="nd")
         self.l0a_shape = (self.rows, PROJECTION_KS)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((TILE, PROJECTION_KS)), depth=2)
@@ -910,14 +771,14 @@ class N256ProjectionStage(_DynamicProjectionOperations):
     def __init__(
         self,
         rows,
-        allow_tail=False):
+        allow_tail=False, defer_b=False):
         self.rows = rows
         self.allow_tail = bool(allow_tail)
         self.input_l2_cache_ctl = 0
         self.weight_l2_cache_ctl = 4
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256 * 256,)), depth=2, data_format="nd")
         self.a_l1_shape = (rows, 256)
-        self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256, 256)), depth=2)
+        self.b_l1 = None if defer_b else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256, 256)), depth=2)
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((256 * 64,)), depth=2, data_format="nd")
         self.l0a_shape = (rows, 64)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 64)), depth=2)
@@ -952,14 +813,20 @@ class S4ProjectionStage(ProjectionStage):
     @jit
     def matmul_hidden(self, hidden_gm, weight_gm, output_tile, k_tiles):
         accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+        if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
+            producer = _MXQKVPanel if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
+            mx_panel = producer(self.tile_width)
         for kc in range(k_tiles * TILE // PROJECTION_KC):
             left = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
             mem_copy(left, tile_slice(hidden_gm,
                 make_tiler((self.row_count, PROJECTION_KC), alignment=(16, 16)), (0, kc)))
-            right = self.b_l1.next_write()
-            _copy_weight_with_policy(right,
-                tile_slice(weight_gm, (self.tile_width, PROJECTION_KC), (output_tile, kc)),
-                self.weight_l2_cache_ctl)
+            if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
+                right = mx_panel.stage(weight_gm, output_tile, kc, self.weight_l2_cache_ctl)
+            else:
+                right = self.b_l1.next_write()
+                _copy_weight_with_policy(right,
+                    tile_slice(weight_gm, (self.tile_width, PROJECTION_KC), (output_tile, kc)),
+                    self.weight_l2_cache_ctl)
             self.accumulate_panel(accumulator, left, right, 0, kc == 0)
 
     @jit
@@ -1411,7 +1278,7 @@ class TPScheduleFrontendOperations:
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = _BaseProjection256(self.main_rows, self.config.ragged_main)
+                projection = _BaseProjection256(self.main_rows, self.config.ragged_main, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 projection.weight_l2_cache_ctl = self.config.main_weight_l2_cache_ctl
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.main_rows // 2)
                 history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((2 * batches * 3, 128)))
@@ -1439,7 +1306,7 @@ class TPScheduleFrontendOperations:
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = _BaseProjection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl)
+                projection = _BaseProjection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.main_rows // 2)
                 batches = self.main_rows // 16
                 history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * batches * 3, TILE)))
@@ -1755,7 +1622,7 @@ class MultiCoreProjectionSchedule(
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = N256ProjectionStage(self.main_rows, self.config.ragged_main)
+                projection = N256ProjectionStage(self.main_rows, self.config.ragged_main, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 projection.weight_l2_cache_ctl = self.main_policy
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
                 history = Buffer(
@@ -1787,7 +1654,7 @@ class MultiCoreProjectionSchedule(
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = N384ProjectionStage(self.main_rows, 0, self.config.main_weight_l2_cache_ctl)
+                projection = N384ProjectionStage(self.main_rows, 0, self.config.main_weight_l2_cache_ctl, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 projection.weight_l2_cache_ctl = self.main_policy
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
                 batches = self.main_rows // 16
@@ -1903,7 +1770,7 @@ class S4ProjectionScheduleFrontendOperations:
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = N256ProjectionStage(rows)
+                projection = N256ProjectionStage(rows, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 projection.weight_l2_cache_ctl = policy
                 convolution = ConvSiluStage(4, rows // 2, 128)
                 batches = rows // 8
@@ -1936,7 +1803,7 @@ class S4ProjectionScheduleFrontendOperations:
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = N384ProjectionStage(rows, 0, 0)
+                projection = N384ProjectionStage(rows, 0, 0, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 projection.weight_l2_cache_ctl = policy
                 convolution = ConvSiluStage(4, rows // 2, 64)
                 batches = rows // 8
@@ -2111,7 +1978,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = _Core32Projection256(self.main_rows, self.config.ragged_main)
+                projection = _Core32Projection256(self.main_rows, self.config.ragged_main, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 projection.weight_l2_cache_ctl = self.main_policy
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
                 history = Buffer(
@@ -2145,7 +2012,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = _Core32Projection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl)
+                projection = _Core32Projection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 projection.weight_l2_cache_ctl = self.main_policy
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
                 batches = self.main_rows // 16
@@ -2284,12 +2151,17 @@ class TP8S4AuxiliarySchedule:
 
 
 class _TailMaskedProjection384(_Core32Projection384):
-    def __init__(self, rows, input_l2_cache_ctl=0, weight_l2_cache_ctl=0):
-        super().__init__(rows, input_l2_cache_ctl, weight_l2_cache_ctl)
+    def __init__(self, rows, input_l2_cache_ctl=0, weight_l2_cache_ctl=0, defer_b=False):
+        super().__init__(rows, input_l2_cache_ctl, weight_l2_cache_ctl, defer_b=defer_b)
         self.allow_tail = True
 
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
+        if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
+            producer = _MXQKVPanel if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
+            mx_panel = producer(3 * TILE)
+        else:
+            direct_b = self._direct_b_ring(3 * TILE)
         for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
             a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
             valid_rows = hidden_gm.shape[0] - m_group * self.rows
@@ -2299,9 +2171,12 @@ class _TailMaskedProjection384(_Core32Projection384):
                 hidden_gm[m_group * self.rows: m_group * self.rows + valid_rows,
                     kc_idx * PROJECTION_KC: (kc_idx + 1) * PROJECTION_KC],
                 options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
-            b_l1_slot = self.b_l1.next_write()
-            self._copy_projection_weight(b_l1_slot,
-                tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)))
+            if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
+                b_l1_slot = mx_panel.stage(weight_gm, n_macro, kc_idx, self.weight_l2_cache_ctl)
+            else:
+                b_l1_slot = direct_b.next_write()
+                self._copy_projection_weight(b_l1_slot,
+                    tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)))
             for ks_idx in range(PROJECTION_KC // PROJECTION_KS):
                 l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_slot_source_4 = tile_slice(a_l1_slot, (128, 128), (0, ks_idx * PROJECTION_KS // 128))[0:self.rows, None]
@@ -2420,7 +2295,7 @@ class TailMaskedCore32ProjectionSchedule(Core32ProjectionSchedule):
             macro = task // groups
             group = task % groups
             onchip_rewind(reset_sync_id=True)
-            projection = _TailMaskedProjection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl)
+            projection = _TailMaskedProjection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
             projection.weight_l2_cache_ctl = self.main_policy
             convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
             batches = self.main_rows // 16
@@ -2889,7 +2764,7 @@ class TP16GridScheduleFrontendOperations:
                 projection_stage.publish_gate(output_gate_workspace_gm, m_group, subblock_idx)
                 projection_stage.project_fb(decay_workspace_gm, fb_weight_gm, m_group, subblock_idx)
             else:
-                projection_stage = _ResidentN384ProjectionStage(self.projection_input_l2_cache_ctl, self.projection_weight_l2_cache_ctl)
+                projection_stage = _ResidentN384ProjectionStage(self.projection_input_l2_cache_ctl, self.projection_weight_l2_cache_ctl, defer_b=isinstance(qkv_weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 conv_stage = ConvSiluStage(self.seq_len, TILE // 2)
                 selected_history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * batches_per_subblock * (CONV_KERNEL - 1), TILE)))
                 if n_macro < QKV_PANEL_COUNT:
@@ -3319,3 +3194,368 @@ class TP16GridScheduleFrontendOperations:
                     tile_slice(output_gate_workspace_gm, (128, TILE), (0, output_head)), subblock_idx)
             if block_idx == self.low_rank_block:
                 low_rank_stage.project(decay_workspace_gm, hidden_gm, fa_weight_gm, fb_weight_gm, k_tiles, subblock_idx)
+
+
+class S4Projection(ProjectionScheduleOperationsFrontendOperations):
+    def __init__(self, heads, width, qkv_only=False):
+        self.heads = heads
+        self.num_heads = heads
+        self.seq_len = 4
+        self.width = width
+        self.qkv_only = bool(qkv_only)
+        self.row_capacity = 128 if width == 384 else 256
+
+    @jit
+    def main384(
+        self,
+        q,
+        k,
+        v,
+        gate,
+        x,
+        wqkv,
+        wz,
+        conv,
+        indices,
+        accepted,
+        wc,
+        logical_rows,
+        policy,
+    ):
+        self.main_rows = logical_rows
+        self.main_policy = policy
+        groups = x.shape[0] // logical_rows
+        subblock = get_subblock_id()
+        batches = logical_rows // 8
+        for task in range(
+            get_block_idx(),
+            groups * (self.heads if self.qkv_only else 4 * self.heads // 3),
+            get_block_num(),
+        ):
+            macro = task // groups
+            group = task % groups
+            onchip_rewind(reset_sync_id=True)
+            projection = N384ProjectionStage(logical_rows, 0, 0, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
+            projection.weight_l2_cache_ctl = policy
+            convolution = ConvSiluStage(4, logical_rows // 2, 64)
+            history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((144 * 128,))).view(3 * batches * 3, 128)
+            if macro < self.heads:
+                projection.matmul_hidden3(x, wqkv, group, macro, 56)
+            else:
+                projection.matmul_hidden3(x, wz, group, macro - self.heads, 56)
+            self._consume_n384_triplet(
+                projection,
+                convolution,
+                history,
+                q,
+                k,
+                v,
+                gate,
+                conv,
+                indices,
+                accepted,
+                wc,
+                group,
+                macro,
+                group * (logical_rows // 4) + subblock * batches,
+                batches,
+                subblock,
+            )
+
+    @jit
+    def execute(
+        self, q, k, v, gate, x, wqkv, wz, conv, indices, accepted, wc, policy, tile_m
+    ):
+        rows = x.shape[0]
+        full = rows // tile_m * tile_m
+        if full > 0:
+            self.main(
+                _qk_view(q, 0, full, 0, _qk_data(q).shape[1]),
+                _qk_view(k, 0, full, 0, _qk_data(k).shape[1]),
+                v[0:full, None],
+                gate[0:full, None],
+                x[0:full, None],
+                wqkv,
+                wz,
+                conv,
+                indices[0 : full // 4,],
+                accepted[0 : full // 4,],
+                wc,
+                tile_m,
+                policy,
+            )
+        if rows > full:
+            global_sync_all()
+            onchip_rewind(reset_sync_id=True)
+            self.main(
+                _qk_view(q, full, rows, 0, _qk_data(q).shape[1]),
+                _qk_view(k, full, rows, 0, _qk_data(k).shape[1]),
+                v[full:rows, None],
+                gate[full:rows, None],
+                x[full:rows, None],
+                wqkv,
+                wz,
+                conv,
+                indices[full // 4 : rows // 4,],
+                accepted[full // 4 : rows // 4,],
+                wc,
+                rows - full,
+                policy,
+            )
+        # Auxiliary Cube work can overlap the final Conv Vector publications.
+        # The frontend completion barrier still precedes every consumer.
+        if get_block_num() == 32:
+            cube_sync_all()
+        else:
+            global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+
+    @jit
+    def main(
+        self,
+        q,
+        k,
+        v,
+        gate,
+        x,
+        wqkv,
+        wz,
+        conv,
+        indices,
+        accepted,
+        wc,
+        logical_rows,
+        policy,
+    ):
+        if const_expr(self.width == 384):
+            self.main384(
+                q,
+                k,
+                v,
+                gate,
+                x,
+                wqkv,
+                wz,
+                conv,
+                indices,
+                accepted,
+                wc,
+                logical_rows,
+                policy,
+            )
+        else:
+            self.main_rows = logical_rows
+            self.main_policy = policy
+            groups = ceil_div(x.shape[0], logical_rows)
+            subblock = get_subblock_id()
+            batches = logical_rows // 8
+            for task in range(
+                get_block_idx(), groups * 2 * self.heads, get_block_num()
+            ):
+                macro = task // groups
+                group = task % groups
+                onchip_rewind(reset_sync_id=True)
+                projection = N256ProjectionStage(logical_rows, True, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
+                projection.weight_l2_cache_ctl = policy
+                convolution = ConvSiluStage(4, logical_rows // 2, 128)
+                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((288 * 128,))).view(2 * batches * 3, 128)
+                batch_base = group * (logical_rows // 4) + subblock * batches
+                if macro < 3 * self.heads // 2:
+                    projection.matmul_hidden2(x, wqkv, group, macro)
+                else:
+                    projection.matmul_hidden2(x, wz, group, macro - 3 * self.heads // 2)
+                h0 = history[0 : batches * 3, 0:128]
+                h1 = history[batches * 3 : 2 * batches * 3, 0:128]
+                self._prefetch_n256_panel(
+                    convolution,
+                    h0,
+                    conv,
+                    indices,
+                    accepted,
+                    wc,
+                    macro,
+                    batch_base,
+                    batches,
+                    0,
+                )
+                self._prefetch_n256_panel(
+                    convolution,
+                    h1,
+                    conv,
+                    indices,
+                    accepted,
+                    wc,
+                    macro,
+                    batch_base,
+                    batches,
+                    1,
+                )
+                vec_sync_all()
+                projection.acquire_result0()
+                self._consume_n384_panel(
+                    projection,
+                    convolution,
+                    h0,
+                    tile_slice(convolution.weight, (4, 128), (0, 0)),
+                    q,
+                    k,
+                    v,
+                    gate,
+                    conv,
+                    indices,
+                    group,
+                    0,
+                    batch_base,
+                    batches,
+                    subblock,
+                    macro * 2,
+                )
+                projection.acquire_result1()
+                self._consume_n384_panel(
+                    projection,
+                    convolution,
+                    h1,
+                    tile_slice(convolution.weight, (4, 128), (1, 0)),
+                    q,
+                    k,
+                    v,
+                    gate,
+                    conv,
+                    indices,
+                    group,
+                    0,
+                    batch_base,
+                    batches,
+                    subblock,
+                    macro * 2 + 1,
+                )
+
+class S4BetaK256(ProjectionStage):
+    """Keep the full NZ beta allocation resident; use the reference K256/K128 walk."""
+    def __init__(self, rows, width):
+        super().__init__(rows,0,0,tile_width=width,row_capacity=64)
+        # S4Auxiliary drains Cube and Vector after each publication.
+        self.drain_beta_copy = False
+
+    @jit
+    def matmul_hidden(self,hidden,weight,column,k_tiles):
+        c = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape),data_format="nz")
+        resident = Buffer(MemLoc.L1,weight.dtype,weight.layout,physical_layout=weight.physical_layout)
+        mem_copy(resident,weight)
+        for kc in range(28):
+            a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape),data_format="nz")
+            mem_copy(a,tile_slice(hidden,make_tiler((self.row_count,256),alignment=(16,16)),(0,kc)))
+            for ks in range(2):
+                la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape),data_format="nz")
+                lb = self.l0b.next_write()
+                mem_copy(la,tile_slice(a,(64,128),(0,ks))[0:self.row_count,None])
+                mem_copy(lb,tile_slice(resident,(self.tile_width,128),(0,kc*2+ks)))
+                matmul(c,la,lb,init=kc==0 and ks==0)
+
+class S4Auxiliary:
+    def __init__(self, heads):
+        self.heads = heads
+        self.rotate = 0
+        self.offset = 0
+
+    @jit
+    def execute_split(self, decay, beta, fa, x, wa, wb, wbeta, ma):
+        rows = x.shape[0]
+        groups = ceil_div(rows, ma)
+        width = 32 if const_expr(self.heads == 24) else 16
+        rank = get_block_idx()
+        owners = get_block_num() // 2
+        if self.rotate != 0:
+            rank = (rank - self.offset + get_block_num()) % get_block_num()
+            if groups < owners:
+                owners = groups
+        if rank < owners:
+            for group in range(rank, groups, owners):
+                valid = rows - group * ma
+                if valid > ma:
+                    valid = ma
+                onchip_rewind(reset_sync_id=True)
+                stage = S4BetaK256(
+                    valid, width
+                )
+                stage.project_to_gm(
+                    x[group * ma : group * ma + valid, None],
+                    wbeta,
+                    beta[group * ma : group * ma + valid, None],
+                    0,
+                    56,
+                )
+                cube_sync_all()
+                vec_sync_all()
+        else:
+            for group in range(rank - owners, groups, owners):
+                valid = rows - group * ma
+                if valid > ma:
+                    valid = ma
+                onchip_rewind(reset_sync_id=True)
+                stage = S4ProjectionStage(valid)
+                stage.project_to_gm(
+                    x[group * ma : group * ma + valid, None],
+                    wa,
+                    fa[group * ma : group * ma + valid, None],
+                    0,
+                    56,
+                )
+                cube_sync_all()
+                vec_sync_all()
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        for task in range(get_block_idx(), groups * self.heads, get_block_num()):
+            group = task // self.heads
+            head = task % self.heads
+            valid = rows - group * ma
+            if valid > ma:
+                valid = ma
+            onchip_rewind(reset_sync_id=True)
+            stage = S4ProjectionStage(valid)
+            a = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((valid,128)), data_format="nz")
+            b = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((128,128)))
+            mem_copy(a, fa[group * ma : group * ma + valid, None])
+            mem_copy(b, tile_slice(wb, (128, 128), (head, 0)))
+            stage.matmul_resident(a, b)
+            stage.publish_result(
+                tile_slice(
+                    decay[group * ma : group * ma + valid, None],
+                    make_tiler((valid, 128), alignment=(16, 16)),
+                    (0, head),
+                )
+            )
+            cube_sync_all()
+            vec_sync_all()
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+
+    @jit
+    def execute(self, decay, beta, fa, x, wa, wb, wbeta, ma):
+        if x.shape[0] == 160 and get_block_num() == 32:
+            rows = x.shape[0]
+            groups = ceil_div(rows,ma)
+            rank = get_block_idx()
+            if rank >= 24 and rank < 27:
+                for group in range(rank-24,groups,3):
+                    valid = min(ma,rows-group*ma)
+                    onchip_rewind(reset_sync_id=True)
+                    stage = S4BetaK256(valid,16)
+                    stage.project_to_gm(x[group*ma:group*ma+valid,None],wbeta,
+                        beta[group*ma:group*ma+valid,None],0,56)
+                    cube_sync_all()
+                    vec_sync_all()
+            elif rank >= 27:
+                for group in range(rank-27,groups,5):
+                    valid = min(ma,rows-group*ma)
+                    onchip_rewind(reset_sync_id=True)
+                    stage = S4ProjectionStage(valid)
+                    low_rank = S4LowRankStage(stage,self.heads)
+                    low_rank.project(decay[group*ma:group*ma+valid,None],
+                        x[group*ma:group*ma+valid,None],wa,wb,56,get_subblock_id())
+                    cube_sync_all()
+                    vec_sync_all()
+            global_sync_all()
+            onchip_rewind(reset_sync_id=True)
+        else:
+            self.execute_split(decay,beta,fa,x,wa,wb,wbeta,ma)

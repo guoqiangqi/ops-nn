@@ -107,6 +107,9 @@ else:
 
 
 # 递推展开、容量及预取。
+
+from cannbotdsl.ops.sync import vec_sync_all
+
 D_SEGMENTS = TILE // VL
 KDA_STATE_KEY_UNROLL = 4
 KDA_STATE_UPDATE_UNROLL = 2
@@ -1789,3 +1792,217 @@ class GridScheduleBackendOperations:
             for chunk in range(ready_before, ready_after):
                 output_projection_stage.project(out_gm, q_workspace_gm, o_proj_weight_gm, k_tiles=TP16_HEADS, row_tile=chunk)
             onchip_rewind(reset_sync_id=True)
+
+
+class S4RecurrentStage(RecurrentStage):
+    def __init__(self, state_buffer_depth=1, preactivated_beta=False, precomputed_qk_norms=False):
+        super().__init__(128, 12, Schedule(), state_buffer_depth=state_buffer_depth, preactivated_beta=preactivated_beta, precomputed_qk_norms=precomputed_qk_norms)
+
+
+class S4PersistentOutput(OutputProjectionStage):
+    def __init__(self, rows):
+        super().__init__(256, rows, kc=256, row_capacity=rows, num_heads=12,
+                         allow_tail=True, resident_weight=False, tiles_per_core=1)
+
+    @jit
+    def project(self,out,q,weight,heads,chunk):
+        q = _qk_data(q)
+        valid = out.shape[0]-chunk*self.row_count
+        if valid > self.row_count:
+            valid = self.row_count
+        c = self.l0c.next_write().reinterpret(layout=make_layout((valid,256)),data_format="nz")
+        for kc in range(6):
+            a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape),data_format="nz")
+            mem_copy(a[0:valid,None],_qk_view(q, chunk*self.row_count, chunk*self.row_count+valid, kc*256, (kc+1)*256),options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+            b = self.b_l1.next_write()
+            mem_copy(b,tile_slice(weight,(256,256),(get_block_idx(),kc)),options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
+            for ks in range(4):
+                la = self.l0a.next_write().reinterpret(layout=make_layout((valid,64)),data_format="nz")
+                lb = self.l0b.next_write()
+                mem_copy(la,tile_slice(a,(self.row_capacity,64),(0,ks))[0:valid,None])
+                mem_copy(lb,tile_slice(b,(256,64),(0,ks)))
+                matmul(c,la,lb,init=kc==0 and ks==0)
+        for row in range(valid//16):
+            mem_copy(tile_slice(out[chunk*self.row_count:chunk*self.row_count+valid,None],(16,256),(row,get_block_idx())),tile_slice(c,(16,256),(row,0)))
+
+class S4HeadStreamOutput(OutputProjectionStage):
+    def __init__(self):
+        super().__init__(224,128,kc=256,row_capacity=128,num_heads=12,
+                         allow_tail=True,resident_weight=False,tiles_per_core=1)
+        self.accumulator = self.l0c.next_write()
+
+    @jit
+    def prefetch_panel(self,weight,panel):
+        mem_copy(self.b_l1.next_write(),tile_slice(weight,(224,256),(get_block_idx(),panel)),options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
+
+    @jit
+    def accumulate_panel(self,q,panel,chunk,valid):
+        q = _qk_data(q)
+        a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape),data_format="nz")
+        mem_copy(a[0:valid,None],_qk_view(q, chunk*128, chunk*128+valid, panel*256, (panel+1)*256),options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+        b = self.b_l1.next_read()
+        c = self.accumulator.reinterpret(layout=make_layout((valid,224)),data_format="nz")
+        for ks in range(4):
+            la = self.l0a.next_write().reinterpret(layout=make_layout((valid,64)),data_format="nz")
+            lb = self.l0b.next_write()
+            mem_copy(la,tile_slice(a,(128,64),(0,ks))[0:valid,None])
+            mem_copy(lb,tile_slice(b,(224,64),(0,ks)))
+            matmul(c,la,lb,init=panel==0 and ks==0)
+
+    @jit
+    def finish(self,out,chunk,valid):
+        c = self.accumulator.reinterpret(layout=make_layout((valid,224)),data_format="nz")
+        for row in range(valid//16):
+            mem_copy(tile_slice(out[chunk*128:chunk*128+valid,None],(16,224),(row,get_block_idx())),tile_slice(c,(16,224),(row,0)))
+
+@jit
+def _s4_head_backend(
+    out,
+    q,
+    k,
+    v,
+    decay,
+    gate,
+    beta,
+    gamma,
+    wo,
+    alog,
+    bias,
+    initial,
+    replay_u,
+    replay_k,
+    replay_decay,
+    scale,
+    lower,
+    eps,
+):
+    """Runtime batch windows share the same six head-pair output panels."""
+    onchip_rewind(reset_sync_id=True)
+    recurrent = S4RecurrentStage(state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+    recurrent.load_policy = dtypes.int32(4)
+    output_gate = OutputGateStage()
+    recurrent.load_gate_params(alog, bias)
+    output_gate.load_gamma(gamma)
+    output = S4HeadStreamOutput()
+    first = get_block_idx() * 2 + get_subblock_id()
+    batch_size = replay_decay.indices.shape[0]
+    if first < batch_size * 12:
+        prefetch_recurrent_item(
+            recurrent,
+            output_gate,
+            q,
+            k,
+            v,
+            decay,
+            gate,
+            beta,
+            first,
+            batch_size,
+            4,
+            12,
+            128,
+            nb_group_batch=32,
+        )
+        prefetch_checkpoint_state(
+            recurrent,
+            initial,
+            replay_k,
+            replay_decay,
+            first,
+            batch_size,
+            4,
+            12,
+            128,
+            nb_group_batch=32,
+        )
+    for chunk in range(ceil_div(batch_size, 32)):
+        valid_batch = batch_size - chunk * 32
+        if valid_batch > 32:
+            valid_batch = 32
+        valid_rows = valid_batch * 4
+        total = valid_batch * 12
+        output.prefetch_panel(wo, 0)
+        for wave in range(ceil_div(total, 64)):
+            local_item = wave * 64 + first
+            item = chunk * 384 + local_item
+            if local_item < total:
+                run_recurrent_wave(
+                    recurrent,
+                    output_gate,
+                    q,
+                    k,
+                    v,
+                    decay,
+                    gate,
+                    beta,
+                    initial,
+                    replay_u,
+                    replay_k,
+                    replay_decay,
+                    item,
+                    item + 1,
+                    batch_size,
+                    4,
+                    12,
+                    128,
+                    scale,
+                    lower,
+                    eps,
+                    defer_final_snapshot=True,
+                    first_inputs_prefetched=True,
+                    first_state_prefetched=True,
+                    next_item_stride=64,
+                    nb_group_batch=32,
+                    checkpoint_prefetched=True,
+                )
+            before = wave * 64
+            after = (wave + 1) * 64
+            if after > total:
+                after = total
+            panel_before = before // (valid_batch * 2)
+            panel_after = after // (valid_batch * 2)
+            if panel_after > panel_before:
+                publish_vector_grid_to_cube(3, 4, ack_flag=5)
+                for panel in range(panel_before, panel_after):
+                    output.accumulate_panel(q, panel, chunk, valid_rows)
+                    if panel + 1 < 6:
+                        output.prefetch_panel(wo, panel + 1)
+        output.finish(out, chunk, valid_rows)
+        cube_sync_all()
+        vec_sync_all()
+    global_sync_all()
+
+@jit
+def _s4_prefetch_backend(out,q,k,v,decay,gate,beta,gamma,wo,alog,bias,initial,u,rk,rd,scale,lower,eps,publish_rows):
+    onchip_rewind(reset_sync_id=True)
+    recurrent = S4RecurrentStage(state_buffer_depth=2, preactivated_beta=beta.dtype == dtypes.float32, precomputed_qk_norms=isinstance(q, _QKWorkspace))
+    recurrent.load_policy = dtypes.int32(4)
+    output_gate = OutputGateStage()
+    output = S4PersistentOutput(publish_rows)
+    recurrent.load_gate_params(alog,bias)
+    output_gate.load_gamma(gamma)
+    first = 2*get_block_idx()+get_subblock_id()
+    total = rd.indices.shape[0]*12
+    group_tasks = publish_rows//4*12
+    if first < total:
+        prefetch_recurrent_item(recurrent,output_gate,q,k,v,decay,gate,beta,first,rd.indices.shape[0],4,12,128,nb_group_batch=publish_rows//4)
+        prefetch_checkpoint_state(recurrent,initial,rk,rd,first,rd.indices.shape[0],4,12,128,nb_group_batch=publish_rows//4)
+    for slot in range(ceil_div(total,64)):
+        item = slot*64+first
+        if item < total:
+            run_recurrent_wave(recurrent,output_gate,q,k,v,decay,gate,beta,initial,u,rk,rd,item,item+1,rd.indices.shape[0],4,12,128,scale,lower,eps,defer_final_snapshot=True,first_inputs_prefetched=True,first_state_prefetched=True,next_item_stride=64,nb_group_batch=publish_rows//4,checkpoint_prefetched=True)
+        before = slot*64
+        after = (slot+1)*64
+        if after > total:
+            after = total
+        ready_before = before//group_tasks
+        ready_after = after//group_tasks
+        if after == total:
+            ready_after = ceil_div(after,group_tasks)
+        if ready_after > ready_before:
+            publish_vector_grid_to_cube(3,4,ack_flag=5)
+            if get_block_idx() < 28:
+                for chunk in range(ready_before,ready_after):
+                    output.project(out,q,wo,12,chunk)
+            cube_sync_all()
+    global_sync_all()
