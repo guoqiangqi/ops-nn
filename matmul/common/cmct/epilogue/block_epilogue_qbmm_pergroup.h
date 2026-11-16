@@ -69,6 +69,12 @@ public:
         ringSlotElements_ = static_cast<uint64_t>(params_->baseM) * params_->baseN;
         InitGlobalTensor(params);
         InitUbBuffer();
+        if constexpr (UbDequant) {
+            // Seed both scale-row drain credits so the first copies of rows 0/1 never wait.
+            for (uint8_t slot = 0U; slot < GroupResultParams::UB_RING_DEPTH; ++slot) {
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+            }
+        }
         outputInFlight_ = false;
     }
 
@@ -117,9 +123,11 @@ public:
             ReleaseGroupResult(firstGroup);
             accumulationPending_ = true;
         } else {
-            // UbDequant: issue the GM->UB scale copy before waiting on FIX so MTE2 overlaps FixPipe.
-            const uint32_t scaleRows = pairReduction_ ? (hasSecond ? 2U : 1U) : 1U;
-            CopyGroupScales(firstGroup, scaleRows, tile);
+            // UbDequant: group-granular two-chain pipeline. Issue the row-granular scale copy first
+            // (row g%2, overlapping this group's FixPipe) and mark the row read-done right after
+            // the Vector consume, so the next copy of the same row drains only that group.
+            const uint8_t scaleRow = static_cast<uint8_t>(firstGroup % GroupResultParams::UB_RING_DEPTH);
+            CopyGroupScales(firstGroup, scaleRow, tile);
             WaitGroupResult(firstGroup);
             WaitPendingAccumulation();
             const uint8_t firstSlot = GetResultSlot(firstGroup);
@@ -131,7 +139,7 @@ public:
             // <..., false> instantiation never dereferences it.
             const uint8_t secondSlot = pairReduction_ ? static_cast<uint8_t>(firstSlot + 1U) : firstSlot;
             auto second = reinterpret_cast<__ubuf__ int32_t*>(groupResult_[secondSlot].GetPhyAddr());
-            auto scaleFirst = reinterpret_cast<__ubuf__ float*>(scaleU_.GetPhyAddr());
+            auto scaleFirst = reinterpret_cast<__ubuf__ float*>(scaleU_.GetPhyAddr()) + scaleRow * scaleRowStride_;
             auto scaleSecond = scaleFirst + scaleRowStride_;
             const bool secondInBatch = pairReduction_ && hasSecond;
             if (firstGroup == 0UL) {
@@ -149,6 +157,9 @@ public:
                 DequantGroups<false, false>(dst, first, second, scaleFirst, scaleSecond, tile.actualM, tile.actualN,
                                             ubRowStride, lanes);
             }
+            // Row-granular drain credit for the next copy targeting this row. A bare V->MTE2 flag
+            // posts only after the Vector read above has drained.
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[scaleRow]);
             ReleaseGroupResult(firstGroup);
             accumulationPending_ = true;
         }
@@ -212,35 +223,26 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
     }
 
-    __aicore__ inline void WaitScaleBufferAvailable()
-    {
-        // Wait for Vector before reusing the FP32 scale rows.
-        const auto scaleReadDone = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(scaleReadDone);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(scaleReadDone);
-    }
-
     // Copies the scale rows of the groups starting at firstGroup into scaleU_; consecutive groups
-    // occupy consecutive GM rows, so one padded DMA covers a reduction pair.
+    // occupy consecutive GM rows, so one padded DMA covers a reduction pair. The drain before the
+    // copy is row-granular: row `row` waits only on the previous consumer of that same row
+    // (slotReadDoneEvent_[row], set after the Vector read of the group using it), never on a
+    // full-pipe Vector barrier — the other row's in-flight read does not block this copy.
     template <class TileParams>
-    __aicore__ inline void CopyGroupScales(uint64_t firstGroup, uint32_t rows, const TileParams& tile)
+    __aicore__ inline void CopyGroupScales(uint64_t firstGroup, uint32_t row, const TileParams& tile)
     {
         const auto& mm = *params_;
-        WaitScaleBufferAvailable();
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[row]);
         const uint64_t gmOffset = (tile.batchB * params_->groupCount + firstGroup) * mm.n + tile.nOffset;
         constexpr uint64_t floatPerBlock = DATA_BLOCK_BYTES / sizeof(float);
         const uint64_t paddedN = Cmct::Gemm::Align(tile.actualN, floatPerBlock);
         AscendC::DataCopyExtParams params{};
-        params.blockCount = static_cast<uint16_t>(rows);
+        params.blockCount = 1U;
         params.blockLen = static_cast<uint32_t>(tile.actualN * sizeof(float));
-        if (rows > 1U) {
-            params.srcStride = static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(float));
-            params.dstStride = static_cast<uint32_t>((scaleRowStride_ - paddedN) * sizeof(float) / DATA_BLOCK_BYTES);
-        }
         AscendC::DataCopyPadExtParams<float> padParams{true, 0, static_cast<uint8_t>(paddedN - tile.actualN), 0UL};
-        AscendC::DataCopyPad(scaleU_, scaleGlobal_[gmOffset], params, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[1]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[1]);
+        AscendC::DataCopyPad(scaleU_[row * scaleRowStride_], scaleGlobal_[gmOffset], params, padParams);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[row]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[row]);
     }
     // Register-fused UbDequant pass: one UB traversal per group pair. Column blocks load their
     // FP32 scale rows once (outer loop) and every M row reuses them (inner loop), mirroring

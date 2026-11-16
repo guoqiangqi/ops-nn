@@ -55,6 +55,12 @@ public:
 
     __aicore__ inline static bool CanUsePairAccumulation(uint64_t k, uint64_t groupSizeK, uint8_t l0cBufferCount)
     {
+        // The FP32-scale route never pairs: its two INT32 slots with group-granular credits form
+        // two independent vec(g) -> FIX(g+2) chains, so FIX overlaps vec across slots instead of
+        // serialising behind a whole pair (the 2-slot/1-credit pairing stalls both slots together).
+        if constexpr (BlockMmad::UB_DEQUANT) {
+            return false;
+        }
         return l0cBufferCount == BlockMmad::L0C_BUFFER_COUNT && groupSizeK != 0UL && k > groupSizeK;
     }
 
@@ -218,9 +224,10 @@ private:
     {
         const bool pairReduction = params_->groupParams.pairReduction;
         const uint64_t groupsPerBatch = pairReduction ? GroupResultParams::GROUPS_PER_BATCH : 1UL;
-        // Prime depth follows the epilogue's slot layout: four FP16 slots for the FIXPIPE route,
-        // two INT32 slots (one pair in flight) for the register-fused UbDequant route.
-        const uint64_t resultSlots = pairReduction ? BlockEpilogue::RESULT_SLOTS : 1UL;
+        // Prime depth follows the slot layout: the FIXPIPE route stages pairs (four FP16 slots),
+        // the UbDequant route primes both INT32 slots for its group-granular two-chain pipeline.
+        const uint64_t resultSlots = pairReduction ? BlockEpilogue::RESULT_SLOTS :
+                                                     (BlockMmad::UB_DEQUANT ? GroupResultParams::UB_RING_DEPTH : 1UL);
         uint64_t produceGroup = 0UL;
         const uint64_t primeGroups = Cmct::Gemm::Min<uint64_t>(groupCount_, resultSlots);
         for (; produceGroup < primeGroups; ++produceGroup) {

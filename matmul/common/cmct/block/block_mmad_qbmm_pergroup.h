@@ -32,6 +32,9 @@ public:
     static constexpr uint64_t LOAD_MODE = LoadMode;
     static constexpr uint8_t L0C_BUFFER_COUNT = 2U;
     static constexpr uint8_t FULL_LOAD_BUFFER_COUNT = 4U;
+    // Exposed for the kernel scheduler: the FP32-scale route runs group-granular slot/credit
+    // pipelines (no pair reduction), while the FIXPIPE route keeps pair accumulation.
+    static constexpr bool UB_DEQUANT = UbDequant;
     static constexpr uint64_t FULL_LOAD_SCALE_COPY_BYTES = 32UL * 1024UL;
     static constexpr uint64_t MTE2_BASEK_COUNT = 4UL;
     using AType = int8_t;
