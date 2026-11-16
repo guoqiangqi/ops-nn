@@ -332,30 +332,25 @@ static void GenAicpuOp(Operator& op, std::vector<int64_t> ksize, std::vector<int
 
 static Status UpdateFormat(Operator& op, Format format)
 {
-    // 解耦后 op 的输入/输出描述可能尚未挂接（如 UT 中的裸 Operator），此时无可改写的描述，跳过
-    if (op.GetInputsSize() > 0U) {
-        ge::TensorDesc orgTensorX = op.GetInputDesc("x");
-        orgTensorX.SetOriginFormat(format);
-        orgTensorX.SetFormat(format);
-        auto ret = op.UpdateInputDesc("x", orgTensorX);
-        if (ret != ge::GRAPH_SUCCESS) {
-            OP_LOGE(GetOpName(op).c_str(), "update input x format failed.");
-            return FAILED;
-        }
-        OP_LOGD(GetOpName(op).c_str(), "update input x format success, now is %d", op.GetInputDesc("x").GetFormat());
+    ge::TensorDesc orgTensorX = op.GetInputDesc("x");
+    orgTensorX.SetOriginFormat(format);
+    orgTensorX.SetFormat(format);
+    auto ret = op.UpdateInputDesc("x", orgTensorX);
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE(GetOpName(op).c_str(), "update input x format failed.");
+        return FAILED;
     }
+    OP_LOGD(GetOpName(op).c_str(), "update input x format success, now is %d", op.GetInputDesc("x").GetFormat());
 
-    if (op.GetOutputsSize() > 0U) {
-        ge::TensorDesc orgTensorY = op.GetOutputDesc("y");
-        orgTensorY.SetOriginFormat(format);
-        orgTensorY.SetFormat(format);
-        auto ret = op.UpdateOutputDesc("y", orgTensorY);
-        if (ret != ge::GRAPH_SUCCESS) {
-            OP_LOGE(GetOpName(op).c_str(), "update output y format failed.");
-            return FAILED;
-        }
-        OP_LOGD(GetOpName(op).c_str(), "update output y format success, now is %d", op.GetOutputDesc("y").GetFormat());
+    ge::TensorDesc orgTensorY = op.GetOutputDesc("y");
+    orgTensorY.SetOriginFormat(format);
+    orgTensorY.SetFormat(format);
+    ret = op.UpdateOutputDesc("y", orgTensorY);
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE(GetOpName(op).c_str(), "update output y format failed.");
+        return FAILED;
     }
+    OP_LOGD(GetOpName(op).c_str(), "update output y format success, now is %d", op.GetOutputDesc("y").GetFormat());
     return SUCCESS;
 }
 

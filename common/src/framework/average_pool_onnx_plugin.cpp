@@ -219,10 +219,6 @@ static Status AvgUpdateTbeAttrFromOp(const Operator& op, AvgTbeAttr& tbe_attr)
 
 static Status AvgUpdateFormat(Operator& op, Format format)
 {
-    // op 未挂接输入描述时（如 UT 中的裸 Operator）无可改写的描述，跳过
-    if (op.GetInputsSize() == 0) {
-        return SUCCESS;
-    }
     ge::TensorDesc orgTensorX = op.GetInputDesc("x");
     orgTensorX.SetOriginFormat(format);
     orgTensorX.SetFormat(format);
@@ -233,10 +229,6 @@ static Status AvgUpdateFormat(Operator& op, Format format)
     }
     OP_LOGD(GetOpName(op).c_str(), "update input x format success, now is %d", op.GetInputDesc("x").GetFormat());
 
-    // op 未挂接输出描述时（如 UT 中的裸 Operator）无可改写的描述，跳过
-    if (op.GetOutputsSize() == 0) {
-        return SUCCESS;
-    }
     ge::TensorDesc orgTensorY = op.GetOutputDesc("y");
     orgTensorY.SetOriginFormat(format);
     orgTensorY.SetFormat(format);

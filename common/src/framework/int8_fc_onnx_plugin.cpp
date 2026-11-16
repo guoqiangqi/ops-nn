@@ -182,18 +182,13 @@ static Status ParseOpToGraphInt8Fc(const ge::Operator& op, Graph& graph)
                             .set_attr_round_mode("Round");
 
     uint32_t output_idx = 0U;
-    // 未挂接输出描述时（如裸 Operator）无可改写的描述，跳过
-    if (static_cast<size_t>(output_idx) >= ascend_quant.GetOutputsSize()) {
-        OP_LOGW("Int8FC", "quant op has no output desc, skip update output format.");
-    } else {
-        ge::TensorDesc tensor = ascend_quant.GetOutputDesc(output_idx);
-        tensor.SetOriginFormat(ge::FORMAT_NCHW);
-        tensor.SetFormat(ge::FORMAT_NCHW);
-        auto ret_y = ascend_quant.UpdateOutputDesc(output_idx, tensor);
-        if (ret_y != ge::GRAPH_SUCCESS) {
-            OP_LOGE("Int8FC", "update quant output format failed.");
-            return FAILED;
-        }
+    ge::TensorDesc tensor = ascend_quant.GetOutputDesc(output_idx);
+    tensor.SetOriginFormat(ge::FORMAT_NCHW);
+    tensor.SetFormat(ge::FORMAT_NCHW);
+    auto ret_y = ascend_quant.UpdateOutputDesc(output_idx, tensor);
+    if (ret_y != ge::GRAPH_SUCCESS) {
+        OP_LOGE("Int8FC", "update quant output format failed.");
+        return FAILED;
     }
     std::vector<std::pair<ge::Operator, std::vector<size_t>>> output_indexs;
 

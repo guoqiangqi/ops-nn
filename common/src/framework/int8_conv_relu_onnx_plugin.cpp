@@ -189,10 +189,6 @@ static Status SetAttrToInt8Op(const ge::Operator& op_src, ge::Operator& op)
 static Status ChangeInt8Format(ge::Operator& op, const size_t idx, ge::Format& format, bool is_input)
 {
     if (is_input) {
-        // 未挂接该位置的输入描述时（如 UT 中的裸 Operator）无可改写的描述，跳过
-        if (idx >= op.GetInputsSize()) {
-            return SUCCESS;
-        }
         ge::TensorDesc org_tensor = op.GetInputDesc(idx);
         org_tensor.SetOriginFormat(format);
         org_tensor.SetFormat(format);
@@ -202,10 +198,6 @@ static Status ChangeInt8Format(ge::Operator& op, const size_t idx, ge::Format& f
             return FAILED;
         }
     } else {
-        // 未挂接该位置的输出描述时（如 UT 中的裸 Operator）无可改写的描述，跳过
-        if (idx >= op.GetOutputsSize()) {
-            return SUCCESS;
-        }
         ge::TensorDesc org_tensor_y = op.GetOutputDesc(idx);
         org_tensor_y.SetOriginFormat(format);
         org_tensor_y.SetFormat(format);
