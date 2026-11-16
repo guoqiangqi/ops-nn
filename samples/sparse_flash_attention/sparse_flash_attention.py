@@ -211,6 +211,19 @@ def _head_nz_view(tensor, rows, cols):
     return reinterpret(tensor, layout=make_layout((rows, cols)), data_format="nz")
 
 
+def _qk_tail_b_operand(tensor, rows, aligned_rows, row_start):
+    # Pack each D16 plane to the aligned live N pitch used by MMAD.
+    return reinterpret(
+        tensor,
+        layout=make_layout((rows, 64)),
+        offset=row_start * 16 * 2,
+        physical_layout=make_layout(
+            (4, (rows + 15) // 16, 16, 16),
+            stride=(aligned_rows * 16, 256, 16, 1),
+        ),
+    )
+
+
 class Matmul:
     """Load Q/KV into L1, compute QK and PV, and send results through FIXPIPE.
 
@@ -327,16 +340,33 @@ class Matmul:
 
 
     @jit
-    def bmm1_fanout_q(self, kv_lower_rows_l1, kv_upper_rows_l1):
-        self.bmm1_heads(
-            kv_lower_rows_l1,
-            kv_upper_rows_l1,
-            self.valid_heads if const_expr(self.general_heads) else self.front_heads,
-        )
+    def bmm1_fanout_q(self, kv_lower_rows_l1, kv_upper_rows_l1, valid_rows):
+        if const_expr(self.general_heads):
+            self.bmm1_heads(
+                kv_lower_rows_l1, kv_upper_rows_l1,
+                self.valid_heads, self.tile_n, False,
+            )
+        else:
+            self.bmm1_heads(
+                kv_lower_rows_l1, kv_upper_rows_l1,
+                self.front_heads, valid_rows, True,
+            )
 
     @jit
-    def bmm1_heads(self, kv_lower_rows_l1, kv_upper_rows_l1, actual_heads):
+    def bmm1_heads(
+        self, kv_lower_rows_l1, kv_upper_rows_l1, actual_heads, valid_rows, tail
+    ):
         set_mmad_direction("m")
+        if const_expr(tail):
+            half_rows = self.tile_n // 2
+            aligned_rows = (valid_rows + 15) // 16 * 16
+            lower_rows = aligned_rows if aligned_rows < half_rows else half_rows
+            upper_rows = aligned_rows - half_rows if aligned_rows > half_rows else 0
+            # Both AIVs publish a ring slot. Read a dummy upper face beyond the
+            # live L0B extent when the score uses only the lower half.
+            upper_copy_rows = upper_rows if upper_rows > 0 else 16
+            upper_row_start = half_rows if upper_rows > 0 else aligned_rows * 4
+            score = _head_c_view(self.l0c_qk, actual_heads, valid_rows)
         q_lo, q_hi = self.q_lower_heads_l1, self.q_upper_heads_l1
         for col in range_constexpr(9):
             a_raw = self.l0a.next_write()
@@ -379,53 +409,84 @@ class Matmul:
                     tile_slice(a_slot, (self.tile_vec_m, 64), (1, 0)),
                     tile_slice(q_hi, (self.tile_vec_m, 64), (0, q_col)),
                 )
-            b_slot = reinterpret(
-                self.l0b[col % 4],
-                layout=make_layout((self.tile_n, 64)),
-                data_format="nz",
-            )
-            mem_copy(
-                tile_slice(b_slot, (self.tile_n // 2, 64), (0, 0)),
-                tile_slice(
-                    reinterpret(
-                        kv_lower_rows_l1,
-                        layout=make_layout((self.tile_n // 2, D_QK)),
-                        data_format="nz",
-                    ),
-                    (self.tile_n // 2, 64),
+            if const_expr(tail):
+                b_raw = self.l0b[col % 4]
+                kv_lower_tile = tile_slice(
+                    _head_nz_view(kv_lower_rows_l1, half_rows, D_QK),
+                    (half_rows, 64),
                     (0, col),
-                ),
-            )
-            mem_copy(
-                tile_slice(b_slot, (self.tile_n // 2, 64), (1, 0)),
-                tile_slice(
-                    reinterpret(
-                        kv_upper_rows_l1,
-                        layout=make_layout((self.tile_n // 2, D_QK)),
-                        data_format="nz",
-                    ),
-                    (self.tile_n // 2, 64),
+                )
+                kv_upper_tile = tile_slice(
+                    _head_nz_view(kv_upper_rows_l1, half_rows, D_QK),
+                    (half_rows, 64),
                     (0, col),
-                ),
-            )
-            if const_expr(self.general_heads):
-                matmul(
-                    _head_c_view(self.l0c_qk, actual_heads, self.tile_n),
-                    _head_nz_view(a_slot, actual_heads, 64),
-                    b_slot,
+                )
+                mem_copy(
+                    _qk_tail_b_operand(b_raw, lower_rows, aligned_rows, 0),
+                    kv_lower_tile[0:lower_rows, 0:64],
+                )
+                mem_copy(
+                    _qk_tail_b_operand(
+                        b_raw, upper_copy_rows, aligned_rows, upper_row_start
+                    ),
+                    kv_upper_tile[0:upper_copy_rows, 0:64],
+                )
+                score = matmul(
+                    score,
+                    a_slot,
+                    _head_nz_view(b_raw, valid_rows, 64),
                     init=(col == 0),
                     unit_flag=3 if col == 8 else 2,
                 )
             else:
-                matmul(
-                    self.l0c_qk,
-                    a_slot,
-                    b_slot,
-                    init=(col == 0),
-                    unit_flag=3 if col == 8 else 2,
+                b_slot = reinterpret(
+                    self.l0b[col % 4],
+                    layout=make_layout((self.tile_n, 64)),
+                    data_format="nz",
                 )
+                mem_copy(
+                    tile_slice(b_slot, (self.tile_n // 2, 64), (0, 0)),
+                    tile_slice(
+                        reinterpret(
+                            kv_lower_rows_l1,
+                            layout=make_layout((self.tile_n // 2, D_QK)),
+                            data_format="nz",
+                        ),
+                        (self.tile_n // 2, 64),
+                        (0, col),
+                    ),
+                )
+                mem_copy(
+                    tile_slice(b_slot, (self.tile_n // 2, 64), (1, 0)),
+                    tile_slice(
+                        reinterpret(
+                            kv_upper_rows_l1,
+                            layout=make_layout((self.tile_n // 2, D_QK)),
+                            data_format="nz",
+                        ),
+                        (self.tile_n // 2, 64),
+                        (0, col),
+                    ),
+                )
+                if const_expr(self.general_heads):
+                    matmul(
+                        _head_c_view(self.l0c_qk, actual_heads, self.tile_n),
+                        _head_nz_view(a_slot, actual_heads, 64),
+                        b_slot,
+                        init=(col == 0),
+                        unit_flag=3 if col == 8 else 2,
+                    )
+                else:
+                    matmul(
+                        self.l0c_qk,
+                        a_slot,
+                        b_slot,
+                        init=(col == 0),
+                        unit_flag=3 if col == 8 else 2,
+                    )
 
-    def store_s(self, buf_score):
+    @jit
+    def store_s(self, buf_score, valid_rows):
         if const_expr(self.general_heads):
             view = _head_c_view(self.l0c_qk, self.valid_heads, self.tile_n)
             mem_copy(
@@ -434,28 +495,32 @@ class Matmul:
                 options=copy_options(unit_flag=3),
             )
         else:
+            score = _head_c_view(self.l0c_qk, self.front_heads, valid_rows)
             mem_copy(
-                buf_score,
-                self.l0c_qk.partition(dim=0),
+                buf_score[0 : self.tile_vec_m, 0:valid_rows],
+                score.partition(dim=0),
                 options=copy_options(unit_flag=3),
             )
 
     @jit
     def compute_pv_fanout(
-        self, p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first
+        self, p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first, valid_rows
     ):
-        self.pv_heads(
-            p_l1,
-            results,
-            kv_lower_rows_l1,
-            kv_upper_rows_l1,
-            is_first,
-            self.valid_heads if const_expr(self.general_heads) else self.front_heads,
-        )
+        if const_expr(self.general_heads):
+            self.pv_heads(
+                p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first,
+                self.valid_heads, self.tile_n, False,
+            )
+        else:
+            self.pv_heads(
+                p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first,
+                self.front_heads, valid_rows, True,
+            )
 
     @jit
     def pv_heads(
-        self, p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first, actual_heads
+        self, p_l1, results, kv_lower_rows_l1, kv_upper_rows_l1, is_first,
+        actual_heads, valid_rows, tail,
     ):
         set_mmad_direction("n")
         a_slot = self.l0a.next_write()
@@ -469,72 +534,121 @@ class Matmul:
                     stride=(((actual_heads + 15) // 16) * 256, 256, 16, 1),
                 ),
             )
+        if const_expr(tail):
+            half_rows = self.tile_n // 2
+            aligned_rows = (valid_rows + 15) // 16 * 16
+            lower_rows = aligned_rows if aligned_rows < half_rows else half_rows
+            upper_rows = aligned_rows - half_rows if aligned_rows > half_rows else 0
+            upper_copy_rows = upper_rows if upper_rows > 0 else 16
         for col in range_constexpr(8):
-            b_slot = reinterpret(
-                self.l0b[col % 4],
-                layout=make_layout((64, self.tile_n)),
-                data_format="nz",
-            )
-            mem_copy(
-                reinterpret(
-                    b_slot,
-                    layout=make_layout((64, self.tile_n // 2)),
-                    offset=0,
-                    data_format="nz",
-                ),
-                tile_slice(
+            if const_expr(tail):
+                b_raw = self.l0b[col % 4]
+                kv_lower_tile = tile_slice(
+                    _head_nz_view(kv_lower_rows_l1, half_rows, D_QK),
+                    (half_rows, 64),
+                    (0, col),
+                )
+                kv_upper_tile = tile_slice(
+                    _head_nz_view(kv_upper_rows_l1, half_rows, D_QK),
+                    (half_rows, 64),
+                    (0, col),
+                )
+                mem_copy(
+                    _head_nz_view(b_raw, 64, lower_rows),
+                    kv_lower_tile[0:lower_rows, 0:64].permute(1, 0),
+                )
+                # Dummy upper reads keep both L1 ring transactions balanced.
+                mem_copy(
                     reinterpret(
-                        kv_lower_rows_l1,
-                        layout=make_layout((self.tile_n // 2, D_QK)),
+                        b_raw,
+                        layout=make_layout((64, upper_copy_rows)),
+                        offset=64 * half_rows * 2,
                         data_format="nz",
                     ),
-                    (self.tile_n // 2, 64),
-                    (0, col),
-                ).permute(1, 0),
-            )
-            mem_copy(
-                reinterpret(
-                    b_slot,
-                    layout=make_layout((64, self.tile_n // 2)),
-                    offset=64 * (self.tile_n // 2) * 2,
-                    data_format="nz",
-                ),
-                tile_slice(
-                    reinterpret(
-                        kv_upper_rows_l1,
-                        layout=make_layout((self.tile_n // 2, D_QK)),
-                        data_format="nz",
-                    ),
-                    (self.tile_n // 2, 64),
-                    (0, col),
-                ).permute(1, 0),
-            )
-            if const_expr(col == 0):
-                for p_half in range_constexpr(2):
+                    kv_upper_tile[0:upper_copy_rows, 0:64].permute(1, 0),
+                )
+                if const_expr(col == 0):
                     mem_copy(
-                        a_slot[
-                            0:actual_heads,
-                            p_half * (self.tile_n // 2) : (p_half + 1)
-                            * (self.tile_n // 2),
-                        ]
-                        if const_expr(self.general_heads)
-                        else tile_slice(
-                            a_slot, (self.tile_cube_m, self.tile_n // 2), (0, p_half)
-                        ),
-                        p_l1[p_half][0:actual_heads, 0 : self.tile_n // 2]
-                        if const_expr(self.general_heads)
-                        else p_l1[p_half],
+                        a_slot[0:actual_heads, 0:lower_rows],
+                        p_l1[0][0:actual_heads, 0:lower_rows],
                     )
-            if const_expr(self.general_heads):
+                    mem_copy(
+                        a_slot[0:actual_heads, half_rows : half_rows + upper_copy_rows],
+                        p_l1[1][0:actual_heads, 0:upper_copy_rows],
+                    )
                 matmul(
-                    _head_c_view(self.l0c_pv[col], actual_heads, 64),
-                    _head_nz_view(a_slot, actual_heads, self.tile_n),
-                    b_slot,
+                    self.l0c_pv[col],
+                    _head_nz_view(a_slot, actual_heads, aligned_rows),
+                    _head_nz_view(b_raw, 64, aligned_rows),
                     init=True,
                     unit_flag=0,
                 )
             else:
-                matmul(self.l0c_pv[col], a_slot, b_slot, init=True, unit_flag=0)
+                b_slot = reinterpret(
+                    self.l0b[col % 4],
+                    layout=make_layout((64, self.tile_n)),
+                    data_format="nz",
+                )
+                mem_copy(
+                    reinterpret(
+                        b_slot,
+                        layout=make_layout((64, self.tile_n // 2)),
+                        offset=0,
+                        data_format="nz",
+                    ),
+                    tile_slice(
+                        reinterpret(
+                            kv_lower_rows_l1,
+                            layout=make_layout((self.tile_n // 2, D_QK)),
+                            data_format="nz",
+                        ),
+                        (self.tile_n // 2, 64),
+                        (0, col),
+                    ).permute(1, 0),
+                )
+                mem_copy(
+                    reinterpret(
+                        b_slot,
+                        layout=make_layout((64, self.tile_n // 2)),
+                        offset=64 * (self.tile_n // 2) * 2,
+                        data_format="nz",
+                    ),
+                    tile_slice(
+                        reinterpret(
+                            kv_upper_rows_l1,
+                            layout=make_layout((self.tile_n // 2, D_QK)),
+                            data_format="nz",
+                        ),
+                        (self.tile_n // 2, 64),
+                        (0, col),
+                    ).permute(1, 0),
+                )
+                if const_expr(col == 0):
+                    for p_half in range_constexpr(2):
+                        mem_copy(
+                            a_slot[
+                                0:actual_heads,
+                                p_half * (self.tile_n // 2) : (p_half + 1)
+                                * (self.tile_n // 2),
+                            ]
+                            if const_expr(self.general_heads)
+                            else tile_slice(
+                                a_slot, (self.tile_cube_m, self.tile_n // 2), (0, p_half)
+                            ),
+                            p_l1[p_half][0:actual_heads, 0 : self.tile_n // 2]
+                            if const_expr(self.general_heads)
+                            else p_l1[p_half],
+                        )
+                if const_expr(self.general_heads):
+                    matmul(
+                        _head_c_view(self.l0c_pv[col], actual_heads, 64),
+                        _head_nz_view(a_slot, actual_heads, self.tile_n),
+                        b_slot,
+                        init=True,
+                        unit_flag=0,
+                    )
+                else:
+                    matmul(self.l0c_pv[col], a_slot, b_slot, init=True, unit_flag=0)
             acc_target, pv_target = results[(col // 4) * 2], results[(col // 4) * 2 + 1]
             if is_first == 1:
                 mem_copy(
@@ -1277,7 +1391,10 @@ class SfaKernel:
     def _setup_main_ub(self):
         # Allocate only after address-prepass storage is dead. L1/L0 and their
         # cross-core protocols remain live across rewind; do not reset IDs.
-        self._ori_l2_hint = self.kv_l2_hints()
+        if const_expr(self.total_heads == 96):
+            self._ori_l2_hint = dtypes.int32(4)
+        else:
+            self._ori_l2_hint = self.kv_l2_hints()
         tile_vec_m, tile_n = self.tile_vec_m, self.tile_n
         # 两个 256 列半区分别交接，每个 channel 的前/后 32 行为累加区/部分结果。
         self.result_channels = [
@@ -1457,16 +1574,28 @@ class SfaKernel:
     def _n_end_rt(self, m_idx: int):
         return self._ori_tiles_rt(m_idx)
 
-    def _kv_nd_to_nz_vf(self, raw, out):
+    @jit
+    def _kv_nd_to_nz_vf(self, raw, out, valid_rows):
         with vf(mode="simd"):
             full, _ = rr.update_mask(128, elem_bits=16)
             tail, _ = rr.update_mask(64, elem_bits=16)
-            for row in range(self._v0_rows):
+            for row in cannbotdsl.range(
+                dtypes.int32(0), dtypes.int32(valid_rows), dtypes.int32(1), unroll=1
+            ):
                 for col in range_constexpr(4):
                     value = rr.vload_strided(raw, row * 576 + col * 128, full, block_stride=1, repeat_stride=0)
                     self._v0_store(out, row, col * 128, value, full)
                 value = rr.vload_strided(raw, row * 576 + 512, tail, block_stride=1, repeat_stride=0)
                 self._v0_store(out, row, 512, value, tail)
+            padded_rows = (dtypes.int32(valid_rows) + 15) // 16 * 16
+            # PV consumes complete 16-token groups. Clear their inactive rows.
+            zero = rr.vdups(0.0, _q_storage_dtype(), mask=full)
+            for row in cannbotdsl.range(
+                dtypes.int32(valid_rows), padded_rows, dtypes.int32(1), unroll=1
+            ):
+                for col in range_constexpr(4):
+                    self._v0_store(out, row, col * 128, zero, full)
+                self._v0_store(out, row, 512, zero, tail)
 
     def _v0_store(self, out, i, col, val, mask):
         # i is the token row and col the D column; offsets use BF16 elements.
@@ -1510,12 +1639,21 @@ class SfaKernel:
         return ori_hint
 
     @jit
+    def _fragment_rows(self, half, chunk_start, actual_n):
+        if const_expr(self.general_heads):
+            return self._raw_rows
+        row_start = half * 64 + self.subblock_idx * 32 + chunk_start * 16
+        return max(0, min(self._raw_rows, actual_n - row_start))
+
+    @jit
     def gather_batch(self, raw_half, half, kv_pool, blk_table, blk_size,
-                     s2_start: int, n_real, idx_tab=None, idx_row=None, batch=None, chunk_start=0):
+                     s2_start: int, valid_rows, actual_n, idx_tab=None, idx_row=None, batch=None, chunk_start=0):
         raw_bytes = reinterpret(raw_half, dtype=dtypes.uint8, layout=make_layout((self._raw_rows, 1152)))
         key_bytes = kv_pool.view((kv_pool.shape[0]-1)*kv_pool.stride[0] + blk_size*1024)
         rope_bytes = self._kr.view((self._kr.shape[0]-1)*self._kr.stride[0] + blk_size*128)
-        for chunk in range(self._raw_rows // 4):
+        full_chunks = valid_rows // 4
+        fragment_start = s2_start + half * 64 + self.subblock_idx * 32 + chunk_start * 16
+        for chunk in range(full_chunks):
             key_addrs = []
             rope_addrs = []
             pair_key_lo = []
@@ -1524,9 +1662,11 @@ class SfaKernel:
             pair_rope_hi = []
             all_pairs_ok = dtypes.int32(1)
             for pair in range_constexpr(2):
-                token_row = half * 64 + self.subblock_idx * 32 + chunk * 4 + chunk_start * 16 + pair * 2
-                c0 = s2_start + min(token_row, n_real - 1)
-                c1 = s2_start + min(token_row + 1, n_real - 1)
+                c0 = fragment_start + chunk * 4 + pair * 2
+                c1 = c0 + 1
+                if const_expr(self.general_heads):
+                    c0 = min(c0, s2_start + actual_n - 1)
+                    c1 = min(c1, s2_start + actual_n - 1)
                 a0, a1 = dtypes.int64(0), dtypes.int64(0)
                 r0, r1 = dtypes.int64(0), dtypes.int64(0)
                 if const_expr(_addr_vec_mode() != "off"):
@@ -1571,8 +1711,25 @@ class SfaKernel:
                     mem_copy(raw_bytes[row:row+1,0:1024], key_bytes[ka:ka+1024,].view(1,1024), copy_options(l2_cache_ctl=self._ori_l2_hint))
                     mem_copy(raw_bytes[row:row+1,1024:1152], rope_bytes[ra:ra+128,].view(1,128), copy_options(l2_cache_ctl=self._ori_l2_hint))
 
+        # Fewer than four rows remain. These copies use only live indices.
+        for row in range(full_chunks * 4, valid_rows):
+            col = fragment_start + row
+            ka, ra = dtypes.int64(0), dtypes.int64(0)
+            if const_expr(_addr_vec_mode() != "off"):
+                ka = dtypes.int64(self._addr_tab[idx_row, col])
+                ra = dtypes.int64(self._addr_tab[idx_row, self.pa_cols + col])
+            else:
+                index = _i64(idx_tab, idx_row, col)
+                page, off = self.kvcache.pa_blk_off(blk_table, index, batch, blk_size)
+                ka = page * kv_pool.stride[0] + off * 1024
+                ra = page * self._kr.stride[0] + off * 128
+            mem_copy(raw_bytes[row:row+1, 0:1024], key_bytes[ka:ka+1024,].view(1,1024),
+                     copy_options(l2_cache_ctl=self._ori_l2_hint))
+            mem_copy(raw_bytes[row:row+1, 1024:1152], rope_bytes[ra:ra+128,].view(1,128),
+                     copy_options(l2_cache_ctl=self._ori_l2_hint))
+
     @jit
-    def copy_kv_nz_batch(self, raw_half, half, kv_lower_rows_l1, kv_upper_rows_l1, chunk_start=0):
+    def copy_kv_nz_batch(self, raw_half, half, kv_lower_rows_l1, kv_upper_rows_l1, valid_rows, chunk_start=0):
         # Consume the raw slot; chunk_start positions a 16-row N96 subtile in L1.
         subtile_rows = self._v0_rows
         for chunk in range_constexpr(self._raw_rows // self._v0_rows):
@@ -1581,7 +1738,9 @@ class SfaKernel:
                 raw_half, (self._v0_rows, _COMBINE_DIM), (chunk, 0)
             )
 
-            self._kv_nd_to_nz_vf(rslot_bytes, v0_out)
+            rows = max(0, min(subtile_rows, valid_rows - chunk * subtile_rows))
+            self._kv_nd_to_nz_vf(rslot_bytes, v0_out, rows)
+
             # NZ faces become one regular strided UB-to-L1 copy.
             src = reinterpret(
                 v0_out,
@@ -1598,7 +1757,7 @@ class SfaKernel:
                     data_format="nd",
                 )
                 dst = tile_slice(l1_nd, (D_QK // 16, subtile_rows * 16), (0, lt))
-                mem_copy(dst, src)
+                self._copy_kv_nz_fragment(dst, src, rows)
             else:
                 l1_nd = reinterpret(
                     kv_upper_rows_l1,
@@ -1606,7 +1765,17 @@ class SfaKernel:
                     data_format="nd",
                 )
                 dst = tile_slice(l1_nd, (D_QK // 16, subtile_rows * 16), (0, lt))
-                mem_copy(dst, src)
+                self._copy_kv_nz_fragment(dst, src, rows)
+
+    @jit
+    def _copy_kv_nz_fragment(self, dst, src, rows):
+        if const_expr(self.general_heads):
+            mem_copy(dst, src)
+        elif rows > 0:
+            mem_copy(dst, src)
+        else:
+            # Keep an MTE3 transaction for the shared lower/upper KV ring.
+            mem_copy(dst[None, 0:16], src[None, 0:16])
 
     @jit
     def _query_visible(self, m_idx):
@@ -1773,6 +1942,7 @@ class SfaKernel:
             self._pa_bt,
             self._pa_bs_rt,
             n * self.tile_n,
+            self._fragment_rows(half, 0, actual_n),
             actual_n,
             idx_tab=self._ori_idx,
             idx_row=m_idx,
@@ -1780,10 +1950,11 @@ class SfaKernel:
         )
 
     @jit
-    def stage_kv_nz(self, half, kv_lower_rows_l1, kv_upper_rows_l1):
+    def stage_kv_nz(self, half, actual_n, kv_lower_rows_l1, kv_upper_rows_l1):
         # 每半块消费一次原始KV槽，保持原有流水顺序。
         raw_half = self.raw_kv_ring.next_read()
-        self.copy_kv_nz_batch(raw_half, half, kv_lower_rows_l1, kv_upper_rows_l1)
+        self.copy_kv_nz_batch(raw_half, half, kv_lower_rows_l1, kv_upper_rows_l1,
+                              self._fragment_rows(half, 0, actual_n))
 
     @jit
     def gather_stage16(self, m_seq, n, half, actual_n, lower, upper):
@@ -1792,12 +1963,13 @@ class SfaKernel:
         if const_expr(_addr_vec_mode() == "off"):
             batch = self._batch_of(m_idx)
         for chunk in range(2):
+            rows = self._fragment_rows(half, chunk, actual_n)
             raw = self.raw_kv_ring.next_write()
             self.gather_batch(raw, half, self._pa_phys, self._pa_bt, self._pa_bs_rt,
-                              n*self.tile_n, actual_n, idx_tab=self._ori_idx,
+                              n*self.tile_n, rows, actual_n, idx_tab=self._ori_idx,
                               idx_row=m_idx, batch=batch, chunk_start=chunk)
             ready = self.raw_kv_ring.next_read()
-            self.copy_kv_nz_batch(ready, half, lower, upper, chunk_start=chunk)
+            self.copy_kv_nz_batch(ready, half, lower, upper, rows, chunk_start=chunk)
 
     @jit
     def stage_softmax(
@@ -1860,19 +2032,16 @@ class SfaKernel:
                     actual_n,
                     True,
                 )
+        p_groups = 8 if const_expr(self.general_heads) else (actual_n + 15) // 16
         if const_expr(self.general_heads):
-            source = self.p_out.view(self.tile_n // 16, (self.tile_vec_m + 1) * 16)
             for p_half in range_constexpr(2):
-                dst = reinterpret(
-                    p_l1_write[p_half],
-                    layout=make_layout((4, ((self.tile_cube_m + 15) // 16) * 256)),
-                    data_format="nd",
-                )
+                # Each P ring still needs a write when its half has no live group.
+                groups = max(1, min(4, p_groups - p_half * 4))
                 for head in range(self.valid_vec_heads):
                     src = reinterpret(
                         self.p_out,
                         layout=make_layout(
-                            (4, 16), stride=((self.tile_vec_m + 1) * 16, 1)
+                            (groups, 16), stride=((self.tile_vec_m + 1) * 16, 1)
                         ),
                         offset=(p_half * 4 * (self.tile_vec_m + 1) * 16 + head * 16)
                         * 2,
@@ -1882,7 +2051,7 @@ class SfaKernel:
                     target = reinterpret(
                         p_l1_write[p_half],
                         layout=make_layout(
-                            (4, 16), stride=(((self.tile_cube_m + 15) // 16) * 256, 1)
+                            (groups, 16), stride=(((self.tile_cube_m + 15) // 16) * 256, 1)
                         ),
                         offset=offset * 2,
                         data_format="nd",
@@ -1904,7 +2073,8 @@ class SfaKernel:
                     (4, self.tile_vec_m * 16),
                     (0, self.subblock_idx),
                 )
-                mem_copy(dst, src)
+                groups = max(1, min(4, p_groups - p_half * 4))
+                mem_copy(dst[0:groups, None], src[0:groups, None])
         if is_last == 1:
             self.vector.finalize_softmax_state(job, self._scale)
 
@@ -1953,33 +2123,28 @@ class SfaKernel:
         )
 
     @jit
-    def matmul_qk(self, kv_lower_rows_l1, kv_upper_rows_l1):
-        self.matmul.bmm1_fanout_q(kv_lower_rows_l1, kv_upper_rows_l1)
-        self.matmul.store_s(self.qk_ub.next_write())
+    def matmul_qk(self, kv_lower_rows_l1, kv_upper_rows_l1, valid_rows):
+        self.matmul.bmm1_fanout_q(kv_lower_rows_l1, kv_upper_rows_l1, valid_rows)
+        self.matmul.store_s(self.qk_ub.next_write(), valid_rows)
 
     @jit
-    def cube_pv(self, kv_lower_rows_l1, kv_upper_rows_l1, is_first: int):
+    def cube_pv(self, kv_lower_rows_l1, kv_upper_rows_l1, is_first: int, valid_rows):
         self.matmul.compute_pv_fanout(
             self.next_p(False),
             self.next_result(True),
             kv_lower_rows_l1,
             kv_upper_rows_l1,
             is_first,
+            valid_rows,
         )
 
     @jit
-    def query_tile_range(self, m_seq, row_count):
-        # Simple partitioning always executes complete query rows.
-        return dtypes.int64(0), self._n_end_rt(self._m_idx(m_seq))
-
-    @jit
     def next_query(self, m_seq, row_count):
-        stop = row_count
-        while m_seq < stop:
-            begin, end = self.query_tile_range(m_seq, row_count)
-            stop = m_seq if end > begin else stop
-            m_seq = m_seq if end > begin else m_seq + 1
-        return m_seq
+        width = dtypes.int64(0)
+        while m_seq < row_count and width == 0:
+            width = self._ori_valid_w(self._m_idx(m_seq))
+            m_seq = m_seq if width > 0 else m_seq + 1
+        return m_seq, width
 
     def query_view(self, m_seq):
         start = self._m_idx(m_seq) * self.total_heads + self.head_start
@@ -1991,37 +2156,34 @@ class SfaKernel:
 
     @jit
     def pipeline_cube(self, row_count):
-        m_seq = self.next_query(dtypes.int64(0), row_count)
+        m_seq, width = self.next_query(dtypes.int64(0), row_count)
         if m_seq < row_count:
-            begin, end = self.query_tile_range(m_seq, row_count)
             self.matmul.load_q(self.query_view(m_seq), self.query_rope_view(m_seq))
             kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(False)
-            self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1)
+            self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1, min(self.tile_n, width))
             active_rows = dtypes.int64(0)
             if const_expr(_addr_vec_mode() == "pipe"):
                 active_rows = self._pipe_active_queries
-                if active_rows < 0:
-                    active_rows = dtypes.int64(0)
-                    for row in range(row_count):
-                        row_begin, row_end = self.query_tile_range(row, row_count)
-                        active_rows += 1 if row_end > row_begin else 0
-            else:
+            if active_rows <= 0:
+                active_rows = dtypes.int64(0)
                 for row in range(row_count):
-                    row_begin, row_end = self.query_tile_range(row, row_count)
-                    active_rows += 1 if row_end > row_begin else 0
+                    active_rows += 1 if self._ori_valid_w(self._m_idx(row)) > 0 else 0
             for _ in range(active_rows):
-                next_m = self.next_query(m_seq + 1, row_count)
-                for n in range(begin, end - 1):
+                next_m, next_width = self.next_query(m_seq + 1, row_count)
+                end = (width + self.tile_n - 1) // self.tile_n
+                for n in range(end - 1):
                     previous_kv_lower_rows_l1, previous_kv_upper_rows_l1 = (
                         kv_lower_rows_l1,
                         kv_upper_rows_l1,
                     )
                     kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(False)
-                    self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1)
+                    qk_width = min(self.tile_n, width - (n + 1) * self.tile_n)
+                    self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1, qk_width)
                     self.cube_pv(
                         previous_kv_lower_rows_l1,
                         previous_kv_upper_rows_l1,
-                        1 if n == begin else 0,
+                        1 if n == 0 else 0,
+                        self.tile_n,
                     )
                 previous_kv_lower_rows_l1, previous_kv_upper_rows_l1 = (
                     kv_lower_rows_l1,
@@ -2030,15 +2192,14 @@ class SfaKernel:
                 if next_m < row_count:
                     self.matmul.load_q(self.query_view(next_m), self.query_rope_view(next_m))
                     kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(False)
-                    self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1)
+                    self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1, min(self.tile_n, next_width))
                 self.cube_pv(
                     previous_kv_lower_rows_l1,
                     previous_kv_upper_rows_l1,
-                    1 if end - begin == 1 else 0,
+                    1 if end == 1 else 0,
+                    width - (end - 1) * self.tile_n,
                 )
-                m_seq = next_m
-                if m_seq < row_count:
-                    begin, end = self.query_tile_range(m_seq, row_count)
+                m_seq, width = next_m, next_width
 
     @jit
     def run_vector_pipeline_step(
@@ -2058,7 +2219,7 @@ class SfaKernel:
             else:
                 if const_expr(self.tile_vec_m != 16):
                     self.gather_kv(kv_stage.m, kv_stage.n, 0, kv_stage.valid)
-                self.stage_kv_nz(0, kv_lower_rows_l1, kv_upper_rows_l1)
+                self.stage_kv_nz(0, kv_stage.valid, kv_lower_rows_l1, kv_upper_rows_l1)
         if const_expr(self.tile_vec_m == 16):
             if not draining and prefetch.n >= 0:
                 self.gather_kv(prefetch.m, prefetch.n, 0, prefetch.valid)
@@ -2082,7 +2243,7 @@ class SfaKernel:
             else:
                 if const_expr(self.tile_vec_m != 16):
                     self.gather_kv(kv_stage.m, kv_stage.n, 1, kv_stage.valid)
-                self.stage_kv_nz(1, kv_lower_rows_l1, kv_upper_rows_l1)
+                self.stage_kv_nz(1, kv_stage.valid, kv_lower_rows_l1, kv_upper_rows_l1)
             kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(True)
         if tick >= 4 and update.n >= 0:
             self.vector.bind_result(results)
@@ -2106,18 +2267,16 @@ class SfaKernel:
         job = dtypes.int64(0)
         kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(True)
         for m_seq in range(row_count):
-            begin, end = self.query_tile_range(m_seq, row_count)
-            m_idx = self._m_idx(m_seq)
-            ori_length = self._ori_valid_w(m_idx)
+            ori_length = self._ori_valid_w(self._m_idx(m_seq))
             ori_tiles = (ori_length + self.tile_n - 1) // self.tile_n
-            for n in range(begin, end):
+            for n in range(ori_tiles):
                 valid = min(self.tile_n, ori_length - n * self.tile_n)
                 delay.push(
                     m=m_seq,
                     n=n,
                     t=tick,
-                    last=1 if n == end - 1 else 0,
-                    first=1 if n == begin else 0,
+                    last=1 if n == ori_tiles - 1 else 0,
+                    first=1 if n == 0 else 0,
                     sum_slot=job % 2,
                     valid=valid,
                     ori_tiles=ori_tiles,
@@ -2126,7 +2285,7 @@ class SfaKernel:
                     delay, tick, False, kv_lower_rows_l1, kv_upper_rows_l1
                 )
                 tick = tick + 1
-            job = job + (1 if end > begin else 0)
+            job = job + (1 if ori_tiles > 0 else 0)
         for _ in range(4):
             delay.push(
                 m=0, n=-1, t=tick, last=0, first=0, sum_slot=0, valid=0, ori_tiles=0
