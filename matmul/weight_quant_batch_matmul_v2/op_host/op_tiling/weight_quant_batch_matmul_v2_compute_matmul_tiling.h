@@ -22,6 +22,7 @@
 using Ops::NN::Optiling::AiCoreParams;
 
 namespace optiling {
+using matmul_tiling::MatrixTraverse;
 struct MatmulMultiCoreResult {
     uint8_t mDim;
     uint8_t nDim;

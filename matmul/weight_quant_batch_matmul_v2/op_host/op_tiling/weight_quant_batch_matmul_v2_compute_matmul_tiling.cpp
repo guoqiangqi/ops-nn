@@ -19,6 +19,8 @@
 using Ops::NN::GenTiling;
 
 namespace optiling {
+using AscendC::BLOCK_CUBE;
+using AscendC::ONE_BLK_SIZE;
 
 constexpr uint64_t DOUBLE_BUFFER_FACTOR = 2UL; // 1: off, 2: on
 constexpr uint64_t MAX_SHAPE_DIM = 65535UL;

@@ -20,6 +20,7 @@
 #include "../../op_kernel/weight_quant_batch_matmul_v2_kernel_tiling_key.h"
 
 namespace optiling {
+using AscendC::BLOCK_CUBE;
 
 constexpr uint64_t INT8_BLOCK_CUBE_TRANSPOSE = 32UL;
 

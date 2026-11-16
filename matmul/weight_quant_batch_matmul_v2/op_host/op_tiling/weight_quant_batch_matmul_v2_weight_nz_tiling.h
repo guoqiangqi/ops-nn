@@ -20,6 +20,7 @@
 #include "op_cache_tiling.h"
 
 namespace optiling {
+using matmul_tiling::MatrixTraverse;
 
 class MmTilingInput {
 public:

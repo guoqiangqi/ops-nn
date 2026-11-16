@@ -17,6 +17,7 @@
 #include "weight_quant_batch_matmul_v2_white_list.h"
 
 namespace optiling {
+using AscendC::BLOCK_CUBE;
 
 constexpr uint64_t DOUBLE_BUFFER_FACTOR = 2UL; // 1: off, 2: on
 constexpr int32_t MSD_GROUP_VEC_BASE_BLOCK = 1024;

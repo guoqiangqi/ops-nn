@@ -28,6 +28,7 @@ using namespace platform_ascendc;
 
 namespace optiling {
 namespace weight_quant_batch_matmul_v2 {
+using AscendC::BLOCK_CUBE;
 struct CubeSplitResult {
     uint64_t mte2Cost;
     uint64_t cubeNumBlocksM;

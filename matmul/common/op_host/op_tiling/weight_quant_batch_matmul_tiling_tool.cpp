@@ -16,6 +16,7 @@
 #include "common/inc/op_host/op_const_def_nn.h"
 
 namespace optiling {
+using AscendC::ONE_BLK_SIZE;
 
 constexpr int64_t B32_BITS = 32;
 constexpr int64_t B16_BITS = 16;

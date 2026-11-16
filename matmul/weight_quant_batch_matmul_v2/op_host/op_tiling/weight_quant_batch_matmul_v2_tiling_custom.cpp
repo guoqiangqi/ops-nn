@@ -27,6 +27,8 @@ using Ops::NN::WQBMM_CUSTOM;
 using Ops::NN::Optiling::RecursiveSum;
 
 namespace optiling {
+using AscendC::BLOCK_CUBE;
+using AscendC::ONE_BLK_SIZE;
 
 constexpr uint64_t MAX_SHAPE_DIM = 65535UL;
 constexpr uint64_t MIN_GROUP_SIZE = 32UL;

@@ -23,6 +23,7 @@
 using Ops::NN::Optiling::RecursiveSum;
 
 namespace optiling {
+using AscendC::BLOCK_CUBE;
 
 const std::set<WhiteListShape> MIX_SPLIT_K_WHITE_LIST = {
     // JYXC

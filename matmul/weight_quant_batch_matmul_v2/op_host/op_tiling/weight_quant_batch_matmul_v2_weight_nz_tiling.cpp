@@ -201,6 +201,7 @@ const std::map<WhiteListShape, WeightNzTilingCache> WEIGHT_NZ_TILING_CACHE = {
 
 } // namespace
 namespace optiling {
+using AscendC::BLOCK_CUBE;
 
 bool WeightQuantBatchMatmulV2WeightNz::IsCapable()
 {

@@ -28,6 +28,7 @@ using Ops::NN::WQBMM_MSD;
 using Ops::NN::Optiling::RecursiveSum;
 
 namespace optiling {
+using AscendC::BLOCK_CUBE;
 
 constexpr uint64_t MSD_M_LIMIT = 64UL;
 constexpr uint64_t MSD_PERCHANNEL_MAX_K = 13696UL;
