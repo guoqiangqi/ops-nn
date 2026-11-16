@@ -334,45 +334,52 @@ __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, round
 
         inQueue_.FreeTensor(xLocal);
         int64_t calcPadRowAlign = ((calcRow + 64 - 1) / 64) * 64;
-        if (calcRow % 64 != 0) { // M方向如果不是64对齐，全补0，方便后续操作
-            uint32_t calcPadRow = calcPadRowAlign - calcRow;
-            uint32_t allNumZero = calcPadRow * ubRowLen_;
-            auto swigluAddrPadZero = (__ubuf__ T*)swigluUb[calcRow * ubRowLen_].GetPhyAddr();
-            SwigluMxQuant::PadZeroM<T>(swigluAddrPadZero, allNumZero);
-        }
         // 2. Compute scale + cast in 32-row strips
         LocalTensor<uint8_t> mxScaleLocal = scaleQueue_.AllocTensor<uint8_t>();
         auto mxScaleAddr = (__ubuf__ uint8_t*)mxScaleLocal.GetPhyAddr();
         auto mxScaleRecipAddr = (__ubuf__ uint16_t*)scaleRecipBuf_.Get<uint16_t>().GetPhyAddr();
         LocalTensor<uint8_t> yLocal = outQueue_.AllocTensor<uint8_t>();
         auto yAddr = (__ubuf__ uint8_t*)yLocal.GetPhyAddr();
-        int64_t calcBlockLoop = calcPadRowAlign / 32;
-        for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 一次处理64行，所以这里固定是2，vf内部处理32行
+        // scale输出布局固定为2槽(偶/奇32行条带交织)。条带按真实行数收敛计算，
+        // 不足整条带的补零行对列向amax透明(max(|x|,0)=|x|)，跳过不改变结果；
+        // 完全为空的条带其scale为全0常量(与原补零满跑路径逐位一致)，仅做常量填充，
+        // 该条带的y不会被CopyOut(blockCount=calcRow截断)。
+        int64_t stripNum = (calcRow + 31) / 32;
+        for (int64_t blk = 0; blk < 2; blk++) {
+            int64_t rows = (blk < stripNum) ? (((calcRow - blk * 32) > 32) ? 32 : (calcRow - blk * 32)) : 0;
             auto sAddr = swigluAddr + blk * 32 * ubRowLen_;
             auto mAddr = mxScaleAddr + blk * ubRowLen_;
             auto rAddr = mxScaleRecipAddr + blk * ubRowLen_;
-            if (scaleAlg_ == 0) {
-                ComputeScaleOcpNotLastAxis<T, U, roundMode>(32, sAddr, mAddr, rAddr, dtypeYMaxExp_);
-            } else {
-                ComputeScaleCuBLASNotLastAxis<T, U, roundMode>(32, sAddr, mAddr, rAddr, invDtypeMax_);
-            }
-
-            if constexpr (IsSame<U, fp8_e4m3fn_t>::value || IsSame<U, fp8_e5m2_t>::value) {
-                ComputeCastToFP8NotLastAxis<T, U, roundMode>(ubRowLen_, 32, sAddr, rAddr, yAddr + blk * 32 * ubRowLen_);
-                ComputeCastToFP8NotLastAxis<T, U, roundMode>(ubRowLen_, 32, sAddr + 128, rAddr + 128,
-                                                             yAddr + blk * 32 * ubRowLen_ + 128);
-            } else {
-                if constexpr (IsSameType<T, half>::value) {
-                    ComputeYFP16ToFP4NotLastAxis<T, U, roundMode>(ubRowLen_, 32, sAddr, rAddr,
-                                                                  yAddr + (blk * 32 * ubRowLen_ / 2));
+            if (rows > 0) {
+                if (scaleAlg_ == 0) {
+                    ComputeScaleOcpNotLastAxis<T, U, roundMode>(static_cast<uint16_t>(rows), sAddr, mAddr, rAddr,
+                                                                dtypeYMaxExp_);
                 } else {
-                    ComputeYBF16ToFP4NotLastAxis<T, U, roundMode>(ubRowLen_, 32, sAddr, rAddr,
-                                                                  yAddr + (blk * 32 * ubRowLen_ / 2));
+                    ComputeScaleCuBLASNotLastAxis<T, U, roundMode>(static_cast<uint16_t>(rows), sAddr, mAddr, rAddr,
+                                                                   invDtypeMax_);
                 }
+
+                if constexpr (IsSame<U, fp8_e4m3fn_t>::value || IsSame<U, fp8_e5m2_t>::value) {
+                    ComputeCastToFP8NotLastAxis<T, U, roundMode>(ubRowLen_, static_cast<uint16_t>(rows), sAddr, rAddr,
+                                                                 yAddr + blk * 32 * ubRowLen_);
+                    ComputeCastToFP8NotLastAxis<T, U, roundMode>(ubRowLen_, static_cast<uint16_t>(rows), sAddr + 128,
+                                                                 rAddr + 128, yAddr + blk * 32 * ubRowLen_ + 128);
+                } else {
+                    if constexpr (IsSameType<T, half>::value) {
+                        ComputeYFP16ToFP4NotLastAxis<T, U, roundMode>(ubRowLen_, static_cast<uint16_t>(rows), sAddr,
+                                                                      rAddr, yAddr + (blk * 32 * ubRowLen_ / 2));
+                    } else {
+                        ComputeYBF16ToFP4NotLastAxis<T, U, roundMode>(ubRowLen_, static_cast<uint16_t>(rows), sAddr,
+                                                                      rAddr, yAddr + (blk * 32 * ubRowLen_ / 2));
+                    }
+                }
+            } else {
+                // 空条带：scale填全0常量，保持(…,N,2)输出布局逐位不变
+                SwigluMxQuant::PadZeroM<T>((__ubuf__ T*)mAddr, static_cast<uint32_t>(ubRowLen_ / sizeof(T)));
             }
         }
         // Scale2 interleave
-        for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
+        for (int64_t blk = 1; blk < 2; blk += 2) {
             auto src0Addr = (__ubuf__ uint8_t*)mxScaleLocal[(blk - 1) * ubRowLen_].GetPhyAddr();
             auto src1Addr = (__ubuf__ uint8_t*)mxScaleLocal[blk * ubRowLen_].GetPhyAddr();
             auto dstAddr = (__ubuf__ uint8_t*)mxScaleLocal[(blk - 1) * ubRowLen_].GetPhyAddr();
