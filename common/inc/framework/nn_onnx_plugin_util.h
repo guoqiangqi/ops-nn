@@ -27,15 +27,17 @@
 
 namespace domi {
 
-// 统一从源算子取节点名：GetOpName 在取名失败时返回字面量 "None"，直接写进 name 属性会把
-// “取名失败”伪装成“取名成功”；统一入口在失败时返回 FAILED，避免静默生成同名子图节点。
+// 统一从源算子取节点名。判断取名是否成功只看 GetName 的返回码，不看字符串内容：
+// 节点名允许就是字符串 "None"，按字面量比对会把合法节点误判为取名失败。
+// 取名失败时返回 FAILED，避免把空名字写进 name 属性、静默生成同名子图节点。
 inline Status GetOpNameChecked(const ge::Operator& op, std::string& name)
 {
-    name = GetOpName(op);
-    if (name.empty() || name == "None") {
+    ge::AscendString op_name;
+    if (op.GetName(op_name) != ge::GRAPH_SUCCESS || op_name.GetString() == nullptr) {
         OP_LOGE("OnnxPlugin", "get op name from source operator failed.");
         return FAILED;
     }
+    name = op_name.GetString();
     return SUCCESS;
 }
 

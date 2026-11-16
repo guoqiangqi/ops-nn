@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <set>
 #include <string>
@@ -37,7 +38,12 @@ inline bool StrToFloat(const std::string& str, float& value)
     errno = 0;
     char* end_ptr = nullptr;
     const float parsed = std::strtof(str.c_str(), &end_ptr);
-    if (end_ptr == str.c_str() || *end_ptr != '\0' || errno == ERANGE) {
+    if (end_ptr == str.c_str() || *end_ptr != '\0') {
+        return false;
+    }
+    // 结果下溢到次正规数或 0 时 glibc 也会置 ERANGE，但那仍是可表示的 FP32 值；
+    // 只有上溢到 ±HUGE_VALF 才真正不可表示。迁移前直接取属性里的 float，没有这条拒绝路径。
+    if (errno == ERANGE && (parsed == HUGE_VALF || parsed == -HUGE_VALF)) {
         return false;
     }
     value = parsed;
