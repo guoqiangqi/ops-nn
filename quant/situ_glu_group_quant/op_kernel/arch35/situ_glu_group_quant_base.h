@@ -125,6 +125,81 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
     }
 }
 
+// Weighted batched activation VF (K-pro): same per-element chain as
+// SituActivationVF plus a per-row Muls(w) in fp32 before the exit Cast. The
+// row loop lives INSIDE the VF so one call covers the whole batch: wRow points
+// at the batch's K contiguous fp32 scalars already staged in UB by CopyIn
+// (weightQueue), and each row's scalar is read from UB (no GM scalar loads in
+// the hot loop). Only used when EPR % VF_TILE_FLOATS == 0 (the host batching
+// gate guarantees it for K>1; every tile is full-width so no tail masking is
+// needed — per-tile instruction sequence is identical to the legacy VF, hence
+// bit-identical per-element numerics).
+template <typename T>
+__simd_vf__ inline void SituActivationWeightRowVF(__ubuf__ T* gate, __ubuf__ T* up, __ubuf__ T* out, uint32_t elements,
+                                                  int32_t tilesPerRow, __ubuf__ const float* wRow, float neg2OverBeta,
+                                                  float negBeta, float neg2OverLinearBeta, float negLinearBeta,
+                                                  float beta, float linearBeta)
+{
+    static constexpr Reg::CastTrait kF32ToTCastTrait = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    static constexpr Reg::CastTrait kTToF32CastTrait = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::CAST_NONE};
+
+    const int32_t tilesPerRowSafe = tilesPerRow > 0 ? tilesPerRow : 1;
+    const int32_t totalTiles = static_cast<int32_t>((elements + VF_TILE_FLOATS - 1U) / VF_TILE_FLOATS);
+    const int32_t rows = totalTiles / tilesPerRowSafe;
+    Reg::RegTensor<float> gateF;
+    Reg::RegTensor<float> upF;
+    Reg::RegTensor<float> tmpF;
+    Reg::RegTensor<float> branchF;
+    Reg::RegTensor<T> packedF;
+    Reg::MaskReg preg;
+    int32_t tileIdx = 0;
+    for (int32_t r = 0; r < rows; ++r) {
+        const float wVal = wRow[r];
+        for (int32_t t = 0; t < tilesPerRowSafe; ++t, ++tileIdx) {
+            // every tile is full-width (EPR%64==0 by the host batching gate):
+            // a fresh mutable count per tile feeds UpdateMask's non-const ref
+            uint32_t fullLanes = VF_TILE_FLOATS;
+            preg = Reg::UpdateMask<float>(fullLanes);
+            const uint32_t offset = static_cast<uint32_t>(tileIdx) * VF_TILE_FLOATS;
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(packedF, gate + offset);
+            Reg::Cast<float, T, kTToF32CastTrait>(gateF, packedF, preg);
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(packedF, up + offset);
+            Reg::Cast<float, T, kTToF32CastTrait>(upF, packedF, preg);
+
+            // gate subchain (identical to SituActivationVF)
+            Reg::Muls(tmpF, gateF, neg2OverBeta, preg);
+            Reg::Exp(tmpF, tmpF, preg);
+            Reg::Adds(tmpF, tmpF, 1.0f, preg);
+            Reg::Duplicate(branchF, beta, preg);
+            Reg::Div(branchF, branchF, tmpF, preg);
+            Reg::Muls(branchF, branchF, 2.0f, preg);
+            Reg::Adds(branchF, branchF, negBeta, preg);
+            Reg::Muls(tmpF, gateF, -1.0f, preg);
+            Reg::Exp(tmpF, tmpF, preg);
+            Reg::Adds(tmpF, tmpF, 1.0f, preg);
+            Reg::Div(branchF, branchF, tmpF, preg);
+
+            // up subchain (identical to SituActivationVF)
+            Reg::Muls(tmpF, upF, neg2OverLinearBeta, preg);
+            Reg::Exp(tmpF, tmpF, preg);
+            Reg::Adds(tmpF, tmpF, 1.0f, preg);
+            Reg::Duplicate(upF, linearBeta, preg);
+            Reg::Div(upF, upF, tmpF, preg);
+            Reg::Muls(upF, upF, 2.0f, preg);
+            Reg::Adds(upF, upF, negLinearBeta, preg);
+            Reg::Mul(branchF, branchF, upF, preg);
+
+            Reg::Muls(branchF, branchF, wVal, preg);
+
+            // exit: fp32 -> T then packed store
+            Reg::Cast<T, float, kF32ToTCastTrait>(packedF, branchF, preg);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(out + offset, packedF, preg);
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Fused kernel class.
 // ---------------------------------------------------------------------------
@@ -152,7 +227,7 @@ public:
             groupIndexGm_.SetGlobalBuffer((__gm__ int64_t*)groupIndex);
         }
         if constexpr (hasWeight) {
-            weightRawPtr_ = (__gm__ const float*)weight;
+            weightGm_.SetGlobalBuffer((__gm__ float*)weight);
         }
         yGm_.SetGlobalBuffer((__gm__ uint8_t*)y);
         scaleGm_.SetGlobalBuffer((__gm__ uint8_t*)y_scale);
@@ -168,6 +243,11 @@ public:
         pipe->InitBuffer(actBuf_, K * chunk_ * sizeof(T));
         pipe->InitBuffer(maxExpBuf_, K * scaleBufBytes);
         pipe->InitBuffer(recipScaleBuf_, K * scaleBufBytes);
+        if constexpr (hasWeight) {
+            // per-batch weight staging: K contiguous fp32 scalars per slot
+            // (DB2, rides the same MTE2 pipeline as gateupQueue_)
+            pipe->InitBuffer(weightQueue_, 2, static_cast<uint32_t>((K * sizeof(float) + 31) / 32 * 32));
+        }
 
         // Assert saturation once for the e4m3 SAT cast in the quant pass (clamp to
         // 448 on overflow), matching dynamic_mx_quant / swiglu_group_quant which
@@ -208,17 +288,11 @@ public:
         const int64_t rowEnd = (rowBegin + rowsPerCore < validRows) ? rowBegin + rowsPerCore : validRows;
         for (int64_t row = rowBegin; row < rowEnd; row += rowsPerBatch_) {
             const int64_t kEff = (row + rowsPerBatch_ <= rowEnd) ? rowsPerBatch_ : (rowEnd - row);
-            // per-token weight scalar: direct GM read per row (recipes-expert_tokens
-            // GetValue caliber; onboard-verified). Applied between activation
-            // and quantization inside the activation VF (kHasWeight). Batched
-            // K>1 only happens for !hasWeight instances (host-guaranteed K=1
-            // for weights), so the single scalar covers the whole batch.
-            float wVal = 1.0f;
-            if constexpr (hasWeight) {
-                wVal = weightRawPtr_[row];
-            }
+            // per-token weight scalars are batch-staged into UB by CopyIn
+            // (weightQueue_): one contiguous vector copy per batch replaces the
+            // legacy per-row GM scalar load (latency-bound, un-pipelined).
             CopyIn(row, kEff);
-            Compute(kEff, wVal);
+            Compute(kEff);
             CopyOut(row, kEff);
         }
     }
@@ -261,10 +335,19 @@ private:
             DataCopyPad(first, xGm_[inputRowOffset], halfParams, padParams);
             DataCopyPad(second, xGm_[inputRowOffset + epr_], halfParams, padParams);
         }
+        if constexpr (hasWeight) {
+            // K contiguous fp32 scalars (batch rows are GM-contiguous by the
+            // blocked partition); DataCopyPad keeps any kEff (incl. 1) safe.
+            LocalTensor<float> wUb = weightQueue_.AllocTensor<float>();
+            DataCopyExtParams wParams = {1U, static_cast<uint32_t>(kEff * sizeof(float)), 0U, 0U, 0U};
+            DataCopyPadExtParams<float> wPad = {false, 0, 0, 0};
+            DataCopyPad(wUb, weightGm_[row], wParams, wPad);
+            weightQueue_.EnQue(wUb);
+        }
         gateupQueue_.EnQue(both);
     }
 
-    __aicore__ inline void Compute(int64_t kEff, float wVal)
+    __aicore__ inline void Compute(int64_t kEff)
     {
         LocalTensor<T> both = gateupQueue_.DeQue<T>();
         LocalTensor<uint8_t> y = yQueue_.AllocTensor<uint8_t>();
@@ -306,11 +389,30 @@ private:
         const float negBeta = -tiling_->beta;
         const float neg2OverLinearBeta = -2.0f / tiling_->linearBeta;
         const float negLinearBeta = -tiling_->linearBeta;
-        // per-token weight scale is fused into the activation VF (kHasWeight):
-        // applied between activation and quantization; quantization reads act(T)
-        // as before, so the OCP scale path is untouched
-        asc_vf_call<SituActivationVF<T, hasWeight>>(gate, up, actAddr, count, neg2OverBeta, negBeta, neg2OverLinearBeta,
-                                                    negLinearBeta, tiling_->beta, tiling_->linearBeta, wVal);
+        if constexpr (hasWeight) {
+            LocalTensor<float> wUb = weightQueue_.DeQue<float>();
+            if (epr_ % VF_TILE_FLOATS == 0) {
+                // batched row-loop VF: ONE call per batch, per-row scalars read
+                // from UB inside the VF (EPR%64==0 -> all tiles full-width;
+                // per-tile instruction sequence identical to the legacy VF)
+                asc_vf_call<SituActivationWeightRowVF<T>>(
+                    gate, up, actAddr, count, static_cast<int32_t>(epr_ / VF_TILE_FLOATS),
+                    (__ubuf__ const float*)wUb.GetPhyAddr(), neg2OverBeta, negBeta, neg2OverLinearBeta, negLinearBeta,
+                    tiling_->beta, tiling_->linearBeta);
+            } else {
+                // gc-odd legacy instance (host guarantees rowsPerBatch == 1):
+                // scalar wVal taken from the UB staging queue, never from GM.
+                asc_vf_call<SituActivationVF<T, true>>(gate, up, actAddr, count, neg2OverBeta, negBeta,
+                                                       neg2OverLinearBeta, negLinearBeta, tiling_->beta,
+                                                       tiling_->linearBeta, wUb.GetValue(0));
+            }
+            weightQueue_.FreeTensor(wUb);
+        } else {
+            // no-weight instance: unchanged flat VF (exact recipes 11-param ABI,
+            // bit-identical codegen to the legacy per-row path)
+            asc_vf_call<SituActivationVF<T, false>>(gate, up, actAddr, count, neg2OverBeta, negBeta, neg2OverLinearBeta,
+                                                    negLinearBeta, tiling_->beta, tiling_->linearBeta, 1.0f);
+        }
 
         // --- MXFP8 e4m3 OCP quantization (asc_vf_call, ported from dynamic_mx_quant) ---
         // flat group arrays over the whole batch: K*gc contiguous groups, group
@@ -352,7 +454,7 @@ private:
     int64_t rowsPerBatch_ = 1;
     GlobalTensor<T> xGm_;
     GlobalTensor<int64_t> groupIndexGm_;
-    __gm__ const float* weightRawPtr_ = nullptr;
+    GlobalTensor<float> weightGm_;
 
     GlobalTensor<uint8_t> yGm_;
     GlobalTensor<uint8_t> scaleGm_;
@@ -362,6 +464,7 @@ private:
     TBuf<QuePosition::VECCALC> actBuf_;
     TBuf<QuePosition::VECCALC> maxExpBuf_;
     TBuf<QuePosition::VECCALC> recipScaleBuf_;
+    TQue<QuePosition::VECIN, 2> weightQueue_;
 };
 
 } // namespace SituGluGroupQuant

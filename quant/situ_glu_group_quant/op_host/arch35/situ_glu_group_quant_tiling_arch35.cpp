@@ -67,7 +67,14 @@ constexpr int64_t MIN_TILE_COLS = 128;
 // small. Gated to the region where the per-row path measurably under-performs
 // a 2-op chain (EPR <= 1024); larger EPR keeps the proven per-row pipeline.
 constexpr int64_t K_BATCH_EPR_MAX = 1024;
-constexpr int64_t K_BATCH_MAX = 8;
+// Loose guard only (NOT a tuning knob): K itself is UB-budget driven — the
+// same "fill as much as fits" philosophy as situ_glu (ubMaxBatch) and
+// dynamic_mx_quant (ubFactor). Prevents pathological blockCount sizes only.
+constexpr int64_t K_BATCH_MAX = 128;
+// Vector access quantum of the scale-side buffers: one vector register = 128
+// uint16 lanes; packed e8m0 scale bytes / uint16 maxexp / recip are padded per
+// row up to this lane count (kernel InitBuffer uses CeilAlignI(x, VF_LEN_16)).
+constexpr int64_t SCALE_ALIGN_LANES = 128;
 // Per activation element (one gate/up column) UB budget, T is 2 bytes:
 //   gate+up in-queue (double buf): 2*2*2 = 8
 //   activation staging (bf16/fp16): 2
@@ -412,20 +419,42 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::CalculateTiling()
     int64_t groupCount = (epr_ + QUANT_BLOCK_SIZE - 1) / QUANT_BLOCK_SIZE;
     scaleColNum_ = (groupCount + 1) / 2 * 2;
 
-    // K-row batching budget: UB cost per batched row ~= DB2 x (gate+up in 2*EPR*T
-    // + y EPR bytes + scale aligned gc x 2) + act TBuf EPR*T + maxExp/recip gc*2*2.
-    // hasWeight keeps K=1 (activation VF takes one per-row wVal scalar); odd
-    // groupCount keeps K=1 (per-row GM scale padding breaks flat batch copies).
+    // K-row batching budget, per the ACTUAL kernel InitBuffer ledger (TPipe:
+    // arg3 = per-slot bytes, total = num x len; source-verified):
+    //   gateupQueue  DB2 : 2 slots x (2*EPR*T)   = 4*EPR*T
+    //   yQueue       DB2 : 2 slots x EPR*1B      = 2*EPR
+    //   mxScaleQueue DB2 : 2 x align(gc,128)*1B  (PACK_B16: 1 byte per group)
+    //   actBuf       TBuf: EPR*T
+    //   maxExpBuf    TBuf: align(gc,128)*2B      (uint16 per group)
+    //   recipBuf     TBuf: align(gc,128)*2B
+    //   weightQueue  DB2 (hasWeight only): 2 x align(4K,32)B <= 8K+64
+    // gc odd (scaleColNum != groupCount) keeps K=1: per-row GM scale padding
+    // breaks the flat batched scale copy-out. hasWeight no longer disables
+    // batching — weights ride a dedicated UB queue (CopyIn batch-copies the
+    // K contiguous fp32 scalars; the activation VF loops rows reading them
+    // from UB, one call per batch).
     rowsPerBatch_ = 1;
-    if (!hasWeight_ && epr_ <= K_BATCH_EPR_MAX && scaleColNum_ == groupCount && compileInfo_.ubSize > 0) {
-        const int64_t perRowBytes = 2 * (2 * epr_ * BYTES_PER_ELEMENT + epr_ + groupCount * 2) +
-                                    epr_ * BYTES_PER_ELEMENT + groupCount * 4 + 64;
+    if (epr_ <= K_BATCH_EPR_MAX && scaleColNum_ == groupCount && compileInfo_.ubSize > 0) {
+        const int64_t alignGc = (groupCount + SCALE_ALIGN_LANES - 1) / SCALE_ALIGN_LANES * SCALE_ALIGN_LANES;
+        const int64_t perRowBase = 4 * epr_ * BYTES_PER_ELEMENT + 2 * epr_ + 2 * alignGc + epr_ * BYTES_PER_ELEMENT +
+                                   2 * (alignGc * 2);
         const int64_t budget = compileInfo_.ubSize * UB_RESERVE_RATIO_NUM / UB_RESERVE_RATIO_DEN;
-        int64_t k = budget / perRowBytes;
+        int64_t k;
+        if (hasWeight_) {
+            k = (budget - 64) / (perRowBase + 8); // weightQueue amortized: <= 8B/row + 64B
+        } else {
+            k = budget / perRowBase;
+        }
         rowsPerBatch_ = k < 1 ? 1 : (k > K_BATCH_MAX ? K_BATCH_MAX : k);
-        OP_LOGI(context_->GetNodeName(),
-                "K-row batching enabled: EPR=%ld, perRowBytes=%ld, K=%ld (amortize per-row fixed costs)", epr_,
-                perRowBytes, rowsPerBatch_);
+        OP_LOGI(context_->GetNodeName(), "K-row batching (budget-driven): EPR=%ld, perRow=%ld, hasWeight=%d, K=%ld",
+                epr_, perRowBase, static_cast<int>(hasWeight_), rowsPerBatch_);
+        // Drift guard: the derived K must satisfy the full InitBuffer ledger
+        // against the same budget — catches future formula/buffer divergence
+        // at tiling time instead of corrupting UB on device.
+        const int64_t weightBytes = hasWeight_ ? 2 * ((rowsPerBatch_ * 4 + 31) / 32 * 32) : 0;
+        OP_CHECK_IF((rowsPerBatch_ * perRowBase + weightBytes > budget),
+                    OP_LOGE(context_->GetNodeName(), "K-row batching ledger overflow: internal error"),
+                    return ge::GRAPH_FAILED);
     }
 
     // UB budget (recipes density ledger: ~13 B/elem, 16 reserved for headroom)
