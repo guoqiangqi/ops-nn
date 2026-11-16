@@ -60,8 +60,9 @@ bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat
            alignHwByte / WEIGHT_5HD_DB_BYTES <= WEIGHT_5HD_REPEAT_TIMES_MAX;
 }
 
-void CalcWeight5HDUbTiling(uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo, uint64_t k0, uint64_t kBL1,
-                           ConvDtype weightDtype, uint64_t ubSize, uint32_t& bUbKStep, uint32_t& bUbNStep)
+void CalcWeight5HDUbTiling(uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo, uint64_t k0,
+                           uint64_t kBL1, ConvDtype weightDtype, uint64_t ubSize, uint64_t aicoreNum,
+                           uint32_t& bUbKStep, uint32_t& bUbNStep)
 {
     uint64_t alignHwByte = AlignB(kernelHxkernelW, k0) * DTYPE_SIZE_TAB.at(weightDtype);
     uint64_t halfUb = ubSize / DOUBLE_BUFFER_NUM;
@@ -82,10 +83,12 @@ void CalcWeight5HDUbTiling(uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t or
         }
     }
 
-    uint64_t coutSplit = halfUb / (cinSplit * kdSplit * alignHwByte);
-    coutSplit = coutSplit > orgCo ? orgCo : coutSplit;
+    uint64_t nStep = std::max(static_cast<uint64_t>(1), CeilDiv(orgCo, aicoreNum));
+    while (nStep > 1 && nStep * (cinSplit * kdSplit * alignHwByte) > halfUb) {
+        nStep--;
+    }
     bUbKStep = static_cast<uint32_t>(cinSplit * kdSplit);
-    bUbNStep = static_cast<uint32_t>(coutSplit);
+    bUbNStep = static_cast<uint32_t>(nStep);
 }
 
 void Conv3dTiling::InitFlag()
@@ -388,7 +391,7 @@ void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling
     if (isWeight5HD) {
         conv_tiling::CalcWeight5HDUbTiling(kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo, cubeInfo.k0,
                                            l1TilingInfo.kBL1, descInfo.weightType.dtype, platformInfo.ubSize,
-                                           tiling.bUbKStep, tiling.bUbNStep);
+                                           platformInfo.aicoreNum, tiling.bUbKStep, tiling.bUbNStep);
     }
 
     SetScalarParams(tiling);

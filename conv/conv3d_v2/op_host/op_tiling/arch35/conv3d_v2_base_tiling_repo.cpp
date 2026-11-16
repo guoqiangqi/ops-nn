@@ -196,8 +196,10 @@ void Conv3dBaseTilingV2::SetWeight5HDUbTiling(std::shared_ptr<tuningtiling::Conv
         return;
     }
     conv_tiling::CalcWeight5HDUbTiling(kernelHxkernelW, convRepoTiling->orgCi, convRepoTiling->orgCo,
-                                       convOpsConstParams_.k0, convRepoTiling->kBL1, dtypeMap[descInfo_.weightDtype],
-                                       apiInputPlatformInfo_.ubSize, tilingData_.bUbKStep, tilingData_.bUbNStep);
+                                       convOpsConstParams_.k0, convRepoTiling->kBL1,
+                                       dtypeMap[descInfo_.weightDtype], apiInputPlatformInfo_.ubSize,
+                                       apiInputPlatformInfo_.aicoreNum, tilingData_.bUbKStep,
+                                       tilingData_.bUbNStep);
 }
 
 uint32_t Conv3dBaseTilingV2::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling)
