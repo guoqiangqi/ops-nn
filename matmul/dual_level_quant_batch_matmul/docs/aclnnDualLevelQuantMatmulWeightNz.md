@@ -319,6 +319,11 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
       <tr>
         <td>传入的level0GroupSize或level1GroupSize不满足校验条件。</td>
       </tr>
+      <tr>
+        <td>ACLNN_ERR_RUNTIME_ERROR</td>
+        <td>361001</td>
+        <td>当前平台不支持该算子（仅 Ascend950/350、Ascend960DT 等 arch35 平台支持），第一阶段入参校验前即返回该错误码，此时 161001/161002 参数校验不执行。</td>
+      </tr>
     </tbody></table>
 
 ## aclnnDualLevelQuantMatmulWeightNz
