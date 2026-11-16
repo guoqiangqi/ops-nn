@@ -9,8 +9,7 @@
 # -----------------------------------------------------------------------------------------------------------
 
 # 设置算子定义时支持的芯片类型
-set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350" "ascend960dt" "ascend960pr")
-# 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件夹下的tiling文件编译
-set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35" "arch35")
-
+set(SUPPORT_COMPUTE_UNIT "dav_3510" "dav_9201" "dav_9202")
+# tiling 源位于 op_host 根目录（无 arch35 子目录），TILING_DIR 省略：根目录 tiling 源由
+# add_tiling_sources 无条件收集，无需传入子目录
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE dynamic_mx_quant_with_dual_axis ACLNNTYPE aclnn)
