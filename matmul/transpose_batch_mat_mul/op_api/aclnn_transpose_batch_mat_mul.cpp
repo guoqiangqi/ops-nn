@@ -428,12 +428,16 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
     // NBK视图直接传给tiling，其他输入沿用原转连续流程。
     bool needSwapX2 = false;
     const bool keepX2View = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && (*perm_y)[0] == 0 &&
-                            (*perm_x2)[1] == 2 && Ops::NN::IsTransposeNonContiguous(x2, needSwapX2) && !needSwapX2;
-    auto contiguousX2 = keepX2View ? x2 : l0op::Contiguous(x2, executor);
+                            x2->GetStorageFormat() == op::Format::FORMAT_ND && (*perm_x2)[1] == 2 &&
+                            Ops::NN::IsTransposeNonContiguous(x2, needSwapX2) && !needSwapX2;
+    // 同步原始shape和stride供InferShape、tiling使用，保留底层存储和offset。
+    auto contiguousX2 = keepX2View ? executor->CreateView(x2, x2->GetViewShape(), x2->GetStorageShape(),
+                                                          x2->GetViewStrides(), x2->GetViewOffset()) :
+                                     l0op::Contiguous(x2, executor);
     OP_CHECK(contiguousX2 != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x2 preprocess failed, contiguous return nullptr."),
              return nullptr);
-    auto reformX2 = l0op::ReFormat(contiguousX2, op::Format::FORMAT_ND);
+    auto reformX2 = keepX2View ? contiguousX2 : l0op::ReFormat(contiguousX2, op::Format::FORMAT_ND);
     OP_CHECK(reformX2 != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x2 preprocess failed, reformat return nullptr."),
              return nullptr);
