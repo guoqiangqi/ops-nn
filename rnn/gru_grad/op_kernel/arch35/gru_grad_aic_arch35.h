@@ -504,8 +504,13 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessFinalize()
     if (this->tiling->isBias == 1) {
         int64_t rows = this->totalSteps_;
         int64_t cols = this->H * GRU_GATE_SIZE;
-        this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, rows, cols);
-        this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, rows, cols);
+        if constexpr (sizeof(DTYPE) == FLOAT_BYTES) { // fp32: 融合双平面软件流水(同步链减半+装载/累加重叠)
+            this->ProcessBiasReduceFused(this->workGm.dGiGm, this->workGm.dGhGm,
+                                         this->outputGm.dbInputGm, this->outputGm.dbHiddenGm, rows, cols);
+        } else {
+            this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, rows, cols);
+            this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, rows, cols);
+        }
     }
     ggsync::VecWaitCube(); // 终轮 C->V（本簇 AIC 的 GEMM 完成）
     PipeBarrier<PIPE_ALL>();

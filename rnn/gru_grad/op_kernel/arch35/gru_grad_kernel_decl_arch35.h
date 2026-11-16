@@ -300,6 +300,9 @@ private:
 
     __aicore__ inline void ConvertOutputs();
 
+    __aicore__ inline void ProcessBiasReduceFused(GlobalTensor<DTYPE>& srcIGm, GlobalTensor<DTYPE>& srcHGm,
+                                                   GlobalTensor<DTYPE>& dstIGm, GlobalTensor<DTYPE>& dstHGm,
+                                                   int64_t rows, int64_t cols);
     __aicore__ inline void ProcessBiasReduce(GlobalTensor<DTYPE>& srcGm, GlobalTensor<DTYPE>& dstGm, int64_t rows,
                                              int64_t cols);
 

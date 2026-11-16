@@ -434,4 +434,75 @@ __aicore__ inline void GruGradKernel<DTYPE>::ProcessBiasReduce(GlobalTensor<DTYP
     }
 }
 
+// 双平面融合软件流水版: dGi/dGh 归约合一——装载预发射(批 i+1 先发)与 V 累加重叠,
+// 消除原两平面各自逐批 M2→V 累加 V→M2 双同步链串行(实测占 launch 35-46%, H=8/16 尤甚)。
+// staging: ubTmp2 四段 [giA|giB|ghA|ghB] × rowBatch 行 × cAl; hh 累加器驻 ubTmp3[0](finalize 空闲)。
+template <typename DTYPE>
+__aicore__ inline void GruGradKernel<DTYPE>::ProcessBiasReduceFused(
+    GlobalTensor<DTYPE>& srcIGm, GlobalTensor<DTYPE>& srcHGm, GlobalTensor<DTYPE>& dstIGm,
+    GlobalTensor<DTYPE>& dstHGm, int64_t rows, int64_t cols)
+{
+    SyncM3toV();
+    int64_t nReduceCnt = this->tiling->nReduceCnt;
+    if (nReduceCnt <= 0 || rows <= 0) {
+        return;
+    }
+    int64_t singleCoreReduceN = this->tiling->singleCoreReduceN;
+    int64_t nIdx = GetBlockIdx();
+    if (nIdx >= nReduceCnt) {
+        return;
+    }
+    int64_t singleCoreReduceNTail = this->tiling->singleCoreReduceNTail;
+    int64_t nStart = nIdx * singleCoreReduceN;
+    int64_t nCnt = (nIdx == nReduceCnt - 1) ? singleCoreReduceNTail : singleCoreReduceN;
+    if (nStart >= cols || nCnt <= 0) {
+        return;
+    }
+    if (nStart + nCnt > cols) {
+        nCnt = cols - nStart;
+    }
+    for (int64_t cStart = 0; cStart < nCnt; cStart += this->allocLength) {
+        int64_t cCnt = (cStart + this->allocLength > nCnt) ? (nCnt - cStart) : this->allocLength;
+        int64_t cAl = ((cCnt + this->alignMask) / this->alignPara) * this->alignPara;
+        int64_t cGlobalOff = nStart + cStart;
+        int64_t rowBatch = this->allocLength / (4 * cAl);
+        if (rowBatch <= 0) {
+            return;
+        }
+        const int64_t segFloats = rowBatch * cAl;
+        const int64_t nBatch = (rows + rowBatch - 1) / rowBatch;
+        Duplicate(this->ubTmp, 0.0f, cAl);
+        Duplicate(this->ubTmp3, 0.0f, cAl);
+        SyncVtoM2();
+        // 预装批 0 (seg 0)
+        int64_t rPre0 = (rows < rowBatch) ? rows : rowBatch;
+        CopyInRow(srcIGm, this->ubTmp2[0], cGlobalOff, rPre0, cAl, cAl, cols - cAl);
+        CopyInRow(srcHGm, this->ubTmp2[2 * segFloats], cGlobalOff, rPre0, cAl, cAl, cols - cAl);
+        for (int64_t i = 0; i < nBatch; ++i) {
+            SyncM2toV(); // 批 i 双平面就绪
+            int64_t rCnt = (rows - i * rowBatch < rowBatch) ? (rows - i * rowBatch) : rowBatch;
+            if (i + 1 < nBatch) { // 预发射批 i+1: MTE2 与本批 V 累加并行
+                int64_t r1 = (rows - (i + 1) * rowBatch < rowBatch) ? (rows - (i + 1) * rowBatch) : rowBatch;
+                const int64_t s1 = ((i + 1) % 2) * segFloats;
+                CopyInRow(srcIGm, this->ubTmp2[s1], (i + 1) * rowBatch * cols + cGlobalOff, r1, cAl, cAl, cols - cAl);
+                CopyInRow(srcHGm, this->ubTmp2[2 * segFloats + s1], (i + 1) * rowBatch * cols + cGlobalOff, r1, cAl,
+                          cAl, cols - cAl);
+            }
+            const int64_t segI = (i % 2) * segFloats;
+            const int64_t segH = 2 * segFloats + (i % 2) * segFloats;
+            for (int64_t r = 0; r < rCnt; ++r) {
+                Add(this->ubTmp, this->ubTmp, this->ubTmp2[segI + r * cAl], cCnt);
+            }
+            for (int64_t r = 0; r < rCnt; ++r) {
+                Add(this->ubTmp3, this->ubTmp3, this->ubTmp2[segH + r * cAl], cCnt);
+            }
+            SyncVtoM2(); // 本批 V 累加完 → 半区可复用(批 i+2)
+        }
+        SyncVtoM3();
+        CopyOutRow(dstIGm, this->ubTmp, cGlobalOff, 1, cCnt, 0, cAl);
+        CopyOutRow(dstHGm, this->ubTmp3, cGlobalOff, 1, cCnt, 0, cAl);
+        SyncM3toV();
+    }
+}
+
 #endif // _GRU_GRAD_TRANSPOSE_ARCH35_
