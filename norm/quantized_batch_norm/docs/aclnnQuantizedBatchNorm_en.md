@@ -310,11 +310,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
-  ACLNN_ERR_INNER_NULLPTR (561103) indicates an internal null-pointer exception during execution. Unsupported data formats can trigger this error. Check the error log to identify the cause.
-
 ## Constraints
-
-- input and output support only NCHW. Unsupported formats such as ND or NHWC may be rejected by the second-phase API. Check the return values of both phases.
 
 - deterministic computation:
   - aclnnQuantizedBatchNorm defaults to a deterministic implementation.
