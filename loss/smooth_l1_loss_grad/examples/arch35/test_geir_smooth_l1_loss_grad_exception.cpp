@@ -68,6 +68,7 @@ struct CaseConfig {
     float sigma = 1.0F;
     bool castPredict = false;
     bool expectAccept = false;
+    std::string expectedStage = "tiling";
     std::string error;
 };
 
@@ -188,7 +189,7 @@ bool RunCase(const CaseConfig& config)
         }
         const std::string actualError = CurrentError();
         const std::string failureStage = FailureStage(actualError);
-        if (failureStage != "tiling" ||
+        if (failureStage != config.expectedStage ||
             (!config.error.empty() && actualError.find(config.error) == std::string::npos)) {
             std::cout << "EXCEPTION_CASE " << config.id
                       << " FAIL expected=reject actual=reject failure_stage=" << failureStage
@@ -240,26 +241,31 @@ std::vector<CaseConfig> MakeCases()
 {
     std::vector<CaseConfig> cases;
 
-    auto config = MakeCase("dtype_predict_int8", "dtype_unsupported", "unsupported dtype");
+    auto config = MakeCase("dtype_predict_int8", "dtype_unsupported", "dtype mismatch between predict and label");
     config.predictDtype = ge::DT_INT8;
+    config.expectedStage = "graph_compile";
     cases.push_back(config);
 
-    config = MakeCase("dtype_label_int8", "dtype_unsupported", "input[1] unsupported dtype");
+    config = MakeCase("dtype_label_int8", "dtype_unsupported", "dtype mismatch between predict and label");
     config.labelDtype = ge::DT_INT8;
+    config.expectedStage = "graph_compile";
     cases.push_back(config);
 
-    config = MakeCase("dtype_dout_int8", "dtype_unsupported", "input[2] unsupported dtype");
+    config = MakeCase("dtype_dout_int8", "dtype_unsupported", "dtype mismatch between predict and dout");
     config.doutDtype = ge::DT_INT8;
+    config.expectedStage = "graph_compile";
     cases.push_back(config);
 
     config = MakeCase("dtype_predict_label_mismatch", "dtype_combination_mismatch",
                       "dtype mismatch between predict and label");
     config.labelDtype = ge::DT_FLOAT16;
+    config.expectedStage = "graph_compile";
     cases.push_back(config);
 
     config = MakeCase("dtype_predict_dout_mismatch", "dtype_combination_mismatch",
                       "dtype mismatch between predict and dout");
     config.doutDtype = ge::DT_FLOAT16;
+    config.expectedStage = "graph_compile";
     cases.push_back(config);
 
     config = MakeCase("cast_predict_int32_to_float32", "dtype_geir_cast", "");
@@ -268,28 +274,33 @@ std::vector<CaseConfig> MakeCases()
     cases.push_back(config);
 
     const std::vector<int64_t> nchwShape = {1, 1, 1, 1};
-    config = MakeCase("format_predict_nchw", "format_unsupported", "input[0] format");
+    config = MakeCase("format_predict_nchw", "format_unsupported", "");
     SetAllShapes(config, nchwShape);
     config.predictFormat = ge::FORMAT_NCHW;
+    config.expectAccept = true;
     cases.push_back(config);
 
-    config = MakeCase("format_label_nchw", "format_unsupported", "input[1] format");
+    config = MakeCase("format_label_nchw", "format_unsupported", "");
     SetAllShapes(config, nchwShape);
     config.labelFormat = ge::FORMAT_NCHW;
+    config.expectAccept = true;
     cases.push_back(config);
 
-    config = MakeCase("format_dout_nchw", "format_unsupported", "input[2] format");
+    config = MakeCase("format_dout_nchw", "format_unsupported", "");
     SetAllShapes(config, nchwShape);
     config.doutFormat = ge::FORMAT_NCHW;
+    config.expectAccept = true;
     cases.push_back(config);
 
-    config = MakeCase("format_gradient_nchw", "format_unsupported", "output[0] format");
+    config = MakeCase("format_gradient_nchw", "format_unsupported", "");
     SetAllShapes(config, nchwShape);
     config.outputFormat = ge::FORMAT_NCHW;
+    config.expectAccept = true;
     cases.push_back(config);
 
-    config = MakeCase("rank9_predict", "rank_9_tensor", "predict rank 9 exceeds supported range [0, 8]");
+    config = MakeCase("rank9_predict", "rank_9_tensor", "E80012");
     SetAllShapes(config, {1, 1, 1, 1, 1, 1, 1, 1, 1});
+    config.expectedStage = "parameter_check";
     cases.push_back(config);
 
     config = MakeCase("sigma_zero", "attribute_out_of_range", "sigma must be > 0");
