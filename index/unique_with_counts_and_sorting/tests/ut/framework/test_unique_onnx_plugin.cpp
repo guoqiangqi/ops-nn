@@ -197,3 +197,72 @@ TEST(OnnxUniquePluginTest, ReturnFailedWhenIFieldTypeInvalid)
 
     EXPECT_EQ(domi::ParseParamsUnique(op_src, op_dest), domi::FAILED);
 }
+
+// 拆图：单输出（num_output=1）——子图只挂 Unique 的第 0 个输出
+TEST(OnnxUniquePluginTest, ParseOpToGraphWithSingleOutput)
+{
+    ge::Operator op = CreateOperator("src");
+    op.SetAttr("name", std::string("src"));
+    op.SetAttr("sorted", true);
+    op.SetAttr("num_output", 1);
+    ge::Graph graph("unique_graph");
+
+    EXPECT_EQ(domi::ParseOpToGraphUnique(op, graph), domi::SUCCESS);
+}
+
+// 拆图：两输出（num_output=2）——额外补 Shape + Empty 生成 indices
+TEST(OnnxUniquePluginTest, ParseOpToGraphWithIndices)
+{
+    ge::Operator op = CreateOperator("src");
+    op.SetAttr("name", std::string("src"));
+    op.SetAttr("sorted", false);
+    op.SetAttr("num_output", 2);
+    ge::Graph graph("unique_graph");
+
+    EXPECT_EQ(domi::ParseOpToGraphUnique(op, graph), domi::SUCCESS);
+}
+
+// 拆图：四输出（num_output=4）——indices、inverse、counts 全部挂接
+TEST(OnnxUniquePluginTest, ParseOpToGraphWithAllOutputs)
+{
+    ge::Operator op = CreateOperator("src");
+    op.SetAttr("name", std::string("src"));
+    op.SetAttr("sorted", true);
+    op.SetAttr("num_output", 4);
+    ge::Graph graph("unique_graph");
+
+    EXPECT_EQ(domi::ParseOpToGraphUnique(op, graph), domi::SUCCESS);
+}
+
+// 拆图：缺 name 属性——返回 FAILED
+TEST(OnnxUniquePluginTest, ParseOpToGraphFailedWithoutName)
+{
+    ge::Operator op = CreateOperator("src");
+    op.SetAttr("sorted", true);
+    op.SetAttr("num_output", 1);
+    ge::Graph graph("unique_graph");
+
+    EXPECT_EQ(domi::ParseOpToGraphUnique(op, graph), domi::FAILED);
+}
+
+// 拆图：缺 sorted 属性——返回 FAILED
+TEST(OnnxUniquePluginTest, ParseOpToGraphFailedWithoutSorted)
+{
+    ge::Operator op = CreateOperator("src");
+    op.SetAttr("name", std::string("src"));
+    op.SetAttr("num_output", 1);
+    ge::Graph graph("unique_graph");
+
+    EXPECT_EQ(domi::ParseOpToGraphUnique(op, graph), domi::FAILED);
+}
+
+// 拆图：缺 num_output 属性——返回 FAILED
+TEST(OnnxUniquePluginTest, ParseOpToGraphFailedWithoutNumOutput)
+{
+    ge::Operator op = CreateOperator("src");
+    op.SetAttr("name", std::string("src"));
+    op.SetAttr("sorted", true);
+    ge::Graph graph("unique_graph");
+
+    EXPECT_EQ(domi::ParseOpToGraphUnique(op, graph), domi::FAILED);
+}

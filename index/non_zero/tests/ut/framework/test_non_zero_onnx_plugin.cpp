@@ -121,3 +121,22 @@ TEST(OnnxNonZeroPluginTest, SucceedEvenWhenAttributeJsonIsNotParsed)
     EXPECT_EQ(domi::ParseParamsNonZero(op_src, op_dest), domi::SUCCESS);
     ExpectNameAndOriginalType(op_dest);
 }
+
+// 拆图：name 属性齐备——子图挂一个 Data 输入与一个 NonZero 输出，返回 SUCCESS
+TEST(OnnxNonZeroPluginTest, ParseOpToGraphBuildsSubGraph)
+{
+    ge::Operator op = CreateOperator("src");
+    op.SetAttr("name", std::string("src"));
+    ge::Graph graph("non_zero_graph");
+
+    EXPECT_EQ(domi::ParseOpToGraphNonZero(op, graph), domi::SUCCESS);
+}
+
+// 拆图：缺 name 属性——无法拼接子图节点名，返回 FAILED
+TEST(OnnxNonZeroPluginTest, ParseOpToGraphFailedWithoutName)
+{
+    ge::Operator op = CreateOperator("src");
+    ge::Graph graph("non_zero_graph");
+
+    EXPECT_EQ(domi::ParseOpToGraphNonZero(op, graph), domi::FAILED);
+}
