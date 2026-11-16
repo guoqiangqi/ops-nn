@@ -296,7 +296,7 @@ public:
         if (rowBegin >= validRows) {
             return;
         }
-        const int64_t rowEnd = (rowBegin + rowsPerCore < validRows) ? rowBegin + rowsPerCore : validRows;
+        const int64_t rowEnd = (rowBegin + rowsPerCore) < validRows ? (rowBegin + rowsPerCore) : validRows;
         for (int64_t row = rowBegin; row < rowEnd; row += rowsPerBatch_) {
             const int64_t kEff = (row + rowsPerBatch_ <= rowEnd) ? rowsPerBatch_ : (rowEnd - row);
             // per-token weight scalars are batch-staged into UB by CopyIn
@@ -323,13 +323,13 @@ private:
         LocalTensor<T> both = gateupQueue_.AllocTensor<T>();
         const int64_t inputRowOffset = row * epr_ * 2;
         if (kEff == 1) {
-            // legacy whole-row single chunk (chunk_ == epr_); gate/up halves adjacent in GM
-            if ((2 * epr_ * static_cast<int64_t>(sizeof(T))) % 32 == 0) {
-                DataCopy(both, xGm_[inputRowOffset], epr_ * 2);
-            } else {
-                DataCopy(both, xGm_[inputRowOffset], epr_);
-                DataCopy(both[chunk_], xGm_[inputRowOffset + epr_], epr_);
-            }
+            // legacy whole-row single chunk (chunk_ == epr_); gate/up halves adjacent in GM.
+            // No alignment check needed: EPR%32==0 (tiling guard) makes the byte
+            // count 2*epr_*sizeof(T) = 4*epr_ always a multiple of 32B. The
+            // recipes original carried an unaligned fallback (two half-copies)
+            // because it lacked the EPR%32 guard — dead code under our tiling
+            // validation (onboard-verified always-true, removed 2026-11-16).
+            DataCopy(both, xGm_[inputRowOffset], epr_ * 2);
         } else {
             // K-row deinterleaved copy: first halves then second halves packed
             // contiguously (layout [first K*chunk | second K*chunk]); two strided
