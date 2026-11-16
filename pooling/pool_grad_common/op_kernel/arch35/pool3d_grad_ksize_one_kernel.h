@@ -43,7 +43,7 @@ private:
     __aicore__ inline void CopyIdentity(uint32_t elems);
     __aicore__ inline void CopyOutIdentity(int64_t gmOffset, uint32_t elems);
 
-    __aicore__ inline void BuildYRow(int64_t gradGmOffset, bool isStrided);
+    __aicore__ inline void BuildBlock(int64_t startRow, int64_t rowsInBlock);
     __simd_vf__ inline void ScatterGradRow(__ubuf__ T* yRowAddr, __ubuf__ T* gradRowAddr, uint16_t wOut, uint16_t sW,
                                            uint16_t vlT1);
     __aicore__ inline void ProcessIdentity();
@@ -69,7 +69,8 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::Init(GM_ADDR grads, GM_ADDR y)
         pipe_.InitBuffer(outQue_, BUFFER_NUM, bufSize);
     } else {
         pipe_.InitBuffer(inQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.gradRowBufElems * sizeof(T)));
-        pipe_.InitBuffer(outQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.outRowBufElems * sizeof(T)));
+        pipe_.InitBuffer(outQue_, BUFFER_NUM,
+                         static_cast<uint32_t>(tilingData_.rowsPerBlock * tilingData_.outRowBufElems * sizeof(T)));
     }
 }
 
@@ -178,13 +179,31 @@ __simd_vf__ inline void Pool3DGradKsizeOne<T>::ScatterGradRow(__ubuf__ T* yRowAd
 }
 
 template <typename T>
-__aicore__ inline void Pool3DGradKsizeOne<T>::BuildYRow(int64_t gradGmOffset, bool isStrided)
+__aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64_t rowsInBlock)
 {
-    LocalTensor<T> yLocal = outQue_.AllocTensor<T>();
-    // 输出行先整体置零, 保证 stride>1 时非网格位置(补零位)也被正确初始化
-    Duplicate(yLocal, T(0), static_cast<uint32_t>(tilingData_.outRowBufElems));
+    int64_t dhIn = tilingData_.dIn * tilingData_.hIn;
+    int64_t dhwOut = tilingData_.dOut * tilingData_.hOut * tilingData_.wOut;
+    int64_t hwOut = tilingData_.hOut * tilingData_.wOut;
 
-    if (isStrided) {
+    LocalTensor<T> yBlock = outQue_.AllocTensor<T>();
+    // 整块先填 0, 保证 stride>1 时非网格位置(补零位)被正确初始化
+    Duplicate(yBlock, T(0), static_cast<uint32_t>(rowsInBlock * tilingData_.outRowBufElems));
+
+    for (int64_t r = 0; r < rowsInBlock; ++r) {
+        int64_t row = startRow + r;
+        int64_t nc = row / dhIn;
+        int64_t rem = row - nc * dhIn;
+        int64_t d = rem / tilingData_.hIn;
+        int64_t h = rem - d * tilingData_.hIn;
+
+        bool isStrided = (d % tilingData_.sD == 0) && (h % tilingData_.sH == 0);
+        if (!isStrided) {
+            continue;
+        }
+        int64_t dOutIdx = d / tilingData_.sD;
+        int64_t hOutIdx = h / tilingData_.sH;
+        int64_t gradOff = nc * dhwOut + dOutIdx * hwOut + hOutIdx * tilingData_.wOut;
+
         LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
         DataCopyExtParams extParams;
         extParams.blockCount = 1;
@@ -193,68 +212,51 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildYRow(int64_t gradGmOffset, bo
         extParams.dstStride = 0;
         extParams.rsv = 0;
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-        DataCopyPad(gradLocal, gradGm_[gradGmOffset], extParams, padParams);
+        DataCopyPad(gradLocal, gradGm_[gradOff], extParams, padParams);
         inQue_.EnQue(gradLocal);
         gradLocal = inQue_.DeQue<T>();
 
-        __ubuf__ T* yRowAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
+        __ubuf__ T* yRowAddr = (__ubuf__ T*)yBlock.GetPhyAddr() + r * tilingData_.outRowBufElems;
         __ubuf__ T* gradRowAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
         ScatterGradRow(yRowAddr, gradRowAddr, static_cast<uint16_t>(tilingData_.wOut),
                        static_cast<uint16_t>(tilingData_.sW),
                        static_cast<uint16_t>(platform::GetVRegSize() / sizeof(T)));
         inQue_.FreeTensor(gradLocal);
     }
-    outQue_.EnQue(yLocal);
+
+    outQue_.EnQue(yBlock);
+
+    // 整块一次写回 GM (连续行)
+    LocalTensor<T> yOut = outQue_.DeQue<T>();
+    DataCopyExtParams outParams;
+    outParams.blockCount = static_cast<uint16_t>(rowsInBlock);
+    outParams.blockLen = tilingData_.wIn * sizeof(T);
+    outParams.srcStride = (tilingData_.outRowBufElems - tilingData_.wIn) * sizeof(T);
+    outParams.dstStride = 0;
+    outParams.rsv = 0;
+    DataCopyPad(yGm_[startRow * tilingData_.wIn], yOut, outParams);
+    outQue_.FreeTensor(yOut);
 }
 
 template <typename T>
 __aicore__ inline void Pool3DGradKsizeOne<T>::ProcessStrided()
 {
     int64_t coreId = static_cast<int64_t>(GetBlockIdx());
-    int64_t startTask = 0;
-    int64_t endTask = 0;
+    int64_t startRow = 0;
+    int64_t endRow = 0;
     if (coreId < tilingData_.rowTaskTail) {
-        startTask = coreId * (tilingData_.rowTaskPerCore + 1);
-        endTask = startTask + tilingData_.rowTaskPerCore + 1;
+        startRow = coreId * (tilingData_.rowTaskPerCore + 1);
+        endRow = startRow + tilingData_.rowTaskPerCore + 1;
     } else {
-        startTask = coreId * tilingData_.rowTaskPerCore + tilingData_.rowTaskTail;
-        endTask = startTask + tilingData_.rowTaskPerCore;
+        startRow = coreId * tilingData_.rowTaskPerCore + tilingData_.rowTaskTail;
+        endRow = startRow + tilingData_.rowTaskPerCore;
     }
 
-    int64_t dhwIn = tilingData_.dIn * tilingData_.hIn * tilingData_.wIn;
-    int64_t hwIn = tilingData_.hIn * tilingData_.wIn;
-    int64_t dhIn = tilingData_.dIn * tilingData_.hIn;
-    int64_t dhwOut = tilingData_.dOut * tilingData_.hOut * tilingData_.wOut;
-    int64_t hwOut = tilingData_.hOut * tilingData_.wOut;
-
-    // 遍历 y 的所有输入行(含 stride 间隙行), 间隙行只写零, 网格行再 scatter grad
-    for (int64_t task = startTask; task < endTask; ++task) {
-        int64_t nc = task / dhIn;
-        int64_t rem = task - nc * dhIn;
-        int64_t d = rem / tilingData_.hIn;
-        int64_t h = rem - d * tilingData_.hIn;
-
-        int64_t yOff = nc * dhwIn + d * hwIn + h * tilingData_.wIn;
-
-        bool isStrided = (d % tilingData_.sD == 0) && (h % tilingData_.sH == 0);
-        int64_t gradOff = 0;
-        if (isStrided) {
-            int64_t dOutIdx = d / tilingData_.sD;
-            int64_t hOutIdx = h / tilingData_.sH;
-            gradOff = nc * dhwOut + dOutIdx * hwOut + hOutIdx * tilingData_.wOut;
-        }
-
-        BuildYRow(gradOff, isStrided);
-
-        LocalTensor<T> yOut = outQue_.DeQue<T>();
-        DataCopyExtParams outParams;
-        outParams.blockCount = 1;
-        outParams.blockLen = tilingData_.wIn * sizeof(T);
-        outParams.srcStride = 0;
-        outParams.dstStride = 0;
-        outParams.rsv = 0;
-        DataCopyPad(yGm_[yOff], yOut, outParams);
-        outQue_.FreeTensor(yOut);
+    // 遍历 y 的所有输入行(含 stride 间隙行), 按 rowsPerBlock 整块填 0 + scatter 后一次写回 GM
+    for (int64_t row = startRow; row < endRow; row += tilingData_.rowsPerBlock) {
+        int64_t remaining = endRow - row;
+        int64_t rowsInBlock = tilingData_.rowsPerBlock < remaining ? tilingData_.rowsPerBlock : remaining;
+        BuildBlock(row, rowsInBlock);
     }
 }
 

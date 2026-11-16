@@ -162,6 +162,7 @@ struct MaxPool3DGradKsizeOneTilingData {
     int64_t sW = 1;
     int64_t gradRowBufElems = 0; // 对齐后的 wOut
     int64_t outRowBufElems = 0;  // 对齐后的 wIn
+    int64_t rowsPerBlock = 1;    // 一次写回 GM 的行数(整块写回)
 };
 } // namespace Pool3DGradNameSpace
 #endif // POOL_3D_GRAD_STRUCT_H
