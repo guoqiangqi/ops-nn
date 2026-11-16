@@ -34,16 +34,18 @@ bool MaxPool3DGradKsizeOneTiling::IsCapable()
         return false;
     }
 
-    // stride>1 时逐行 scatter 的行缓冲需放入 UB, 放不下则回退通用 NCDHW 路径
+    // stride>1 时 y 行缓冲 + grad 行缓冲(均双缓冲)需放入 UB, 放不下则回退通用 NCDHW 路径
     bool isIdentity = (inputData.dStride == 1 && inputData.hStride == 1 && inputData.wStride == 1);
     if (!isIdentity) {
         int64_t dtypeSize = (inputData.inputDtype == ge::DT_FLOAT) ? FLOAT32_SIZE : FLOAT16_SIZE;
         int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context_);
         int64_t ubBlockElems = ubBlockSize / dtypeSize;
+        int64_t vlT1 = Ops::Base::GetVRegSize(context_) / dtypeSize;
+        int64_t gradRowBufElems = Ops::Base::CeilAlign(inputData.wGrad, vlT1);
         int64_t outRowBufElems = Ops::Base::CeilAlign(inputData.wX, ubBlockElems);
         int64_t availableUb = ubSize_ - UB_RESVERVED_SIZE;
-        if (outRowBufElems * dtypeSize * DOUBLE_BUFFER > availableUb) {
-            OP_LOGI("MaxPool3DGradKsizeOne", "wIn row buffer exceeds UB, fallback");
+        if ((outRowBufElems + gradRowBufElems) * dtypeSize * DOUBLE_BUFFER > availableUb) {
+            OP_LOGI("MaxPool3DGradKsizeOne", "row buffer exceeds UB, fallback");
             return false;
         }
     }

@@ -25,6 +25,7 @@ using namespace Pool3DGradNameSpace;
 
 static constexpr int64_t UB_RESVERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
+static constexpr int64_t INPUT_OUTPUT_COEXIST = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t MIN_BYTES_PER_CORE = 2048;
@@ -69,7 +70,9 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
 
     if (isIdentity) {
         int64_t totalElements = inputData_->gradShapeSize;
-        int64_t availableUbElems = (ubSize - UB_RESVERVED_SIZE) / dtypeSize / DOUBLE_BUFFER;
+        // 双队列(inQue+outQue)各双缓冲, 共 4 份 ubBufferSize, 需扣掉 COEXIST 因子
+        int64_t availableUbElems = (ubSize - UB_RESVERVED_SIZE) / dtypeSize / DOUBLE_BUFFER / INPUT_OUTPUT_COEXIST;
+        availableUbElems -= ubBlockElems;
         int64_t minElemsPerCore = MIN_BYTES_PER_CORE / dtypeSize;
         minElemsPerCore = std::max(int64_t(1), minElemsPerCore);
         usedCoreNum_ = std::min(coreNum, std::max(int64_t(1), totalElements / minElemsPerCore));
