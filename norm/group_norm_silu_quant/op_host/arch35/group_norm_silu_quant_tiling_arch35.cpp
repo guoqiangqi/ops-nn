@@ -1028,9 +1028,9 @@ ge::graphStatus Tiling4GroupNormSiluQuantRegBase(gert::TilingContext* context)
     OP_LOGD(context->GetNodeName(), "Start running Tiling4GroupNormSiluQuant.");
     // check input && attrs params
     OP_CHECK_IF((CheckInputParams(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF((CheckAttrParams(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context->GetNodeName(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
     auto xInputShape = context->GetInputShape(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xInputShape);
     uint64_t xShapeSize = xInputShape->GetStorageShape().GetShapeSize();
@@ -1069,7 +1069,7 @@ ge::graphStatus Tiling4GroupNormSiluQuantRegBase(gert::TilingContext* context)
                         tilingData.get_ubSize()),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(GroupNormSiluQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GroupNormSiluQuantSetTilingData set tiling data fail."),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GroupNormSiluQuantSetTilingData set tiling data fail."),
                 return ge::GRAPH_FAILED);
     OP_LOGI(context->GetNodeName(),
             "tilingData is numGroups:%ld, hwNum:%ld, elemNum:%ld, shapeN:%ld, shapeC:%ld, shapeD:%ld, realCoreNum:%ld, \
