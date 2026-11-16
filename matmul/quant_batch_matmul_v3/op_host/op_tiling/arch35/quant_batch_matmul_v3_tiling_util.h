@@ -274,7 +274,12 @@ inline bool IsHif4BasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 
 constexpr uint64_t GHZ_TO_MHZ = 1000UL;
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);
+// 基于 compileInfo.socSpec 缓存的平台规格，叠加 inputParams 相关修正（9202 hif4/mxfp4 mmadFracN 翻倍），
+// 用于负载均衡基块搜索与 L0C ping-pong 判定；socSpec 未填充（freq/bandwidth 非法）时返回 false。
+bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams,
+                                 const QuantBatchMatmulV3CompileInfo& compileInfo, SocSpecifyParams& outInfo);
+
+bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo);
 
 // 从平台信息解析 SoC 规格（带宽/频率/核数）并写入 outInfo；platformInfo 为空或字段缺失时
 // 由 outInfo 保持零值，调用方按需校验。TilingParse 与 InitCompileInfo 用它填充 compileInfo.socSpec，
