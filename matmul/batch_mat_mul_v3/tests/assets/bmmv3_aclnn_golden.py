@@ -198,21 +198,43 @@ class AclnnInplaceAddbmmTestSpec:
 _F32_EPS = float(np.finfo(np.float32).eps)
 
 
+def _is_std_transpose_last2(t):
+    """镜像 Ops::NN::IsTransposeLastTwoDims(matmul_util.cpp)：仅识别"标准末两维
+    转置"——内轴交换(strides[dim2]==1 且 strides[dim1]==shape[dim2])且所有 batch
+    维 stride 按转置布局逐层连乘完全连续；1x1 退化不算。strides 为元素单位
+    (torch .stride()/aclTensor GetViewStrides 同单位)。非标准转置(如 batch 维
+    交换+内轴转置组合)、空洞/切片等非连续形态均返回 False(NPU 侧不挡 scale_add)。"""
+    shape = tuple(t.shape)
+    ndim = len(shape)
+    if ndim < 2 or ndim > 6:
+        return False
+    strides = t.stride() if hasattr(t, "stride") else t.strides
+    if hasattr(t, "stride"):  # torch: 元素单位
+        pass
+    else:  # numpy: 字节单位, 换算为元素单位
+        itemsize = t.dtype.itemsize
+        strides = tuple(s // itemsize for s in strides)
+    dim1, dim2 = ndim - 1, ndim - 2
+    if strides[dim2] == 1 and strides[dim1] == shape[dim2]:
+        tmp = shape[dim1] * shape[dim2]
+        for batch_dim in range(ndim - 3, -1, -1):
+            if strides[batch_dim] != tmp:
+                return False
+            tmp *= shape[batch_dim]
+        if shape[dim1] == 1 and shape[dim2] == 1:
+            return False
+        return True
+    return False
+
+
 def _tensor_meta(t):
-    """torch/numpy 通用的张量元信息 (dim, shape, dtype_str, 末两维是否转置)。"""
+    """torch/numpy 通用的张量元信息 (dim, shape, dtype_str, 末两维是否标准转置)。"""
     if t is None:
         return 0, (), None, False
     dim = t.dim() if hasattr(t, "dim") else t.ndim
     shape = tuple(t.shape)
     dtype_str = _util.dtype_to_str(t.dtype)
-    strides = t.stride() if hasattr(t, "stride") else t.strides
-    itemsize = getattr(t.dtype, "itemsize", 1)
-    transposed = (
-        len(strides) >= 2
-        and strides[-2] == itemsize
-        and strides[-1] != itemsize
-        and shape[-1] > 1
-    )
+    transposed = _is_std_transpose_last2(t)
     return dim, shape, dtype_str, transposed
 
 
