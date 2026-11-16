@@ -504,7 +504,12 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessFinalize()
     if (this->tiling->isBias == 1) {
         int64_t rows = this->totalSteps_;
         int64_t cols = this->H * GRU_GATE_SIZE;
-        if constexpr (sizeof(DTYPE) == FLOAT_BYTES) { // fp32: 融合双平面软件流水(同步链减半+装载/累加重叠)
+        if (this->biasInline_) { // UB 逐步累加域: 仅 block0 归并, 其余核贡献已在部分和——全部跳过
+            if (this->mStart_ == 0) {
+                const int64_t hAm = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+                this->BiasMergeInline(hAm);
+            }
+        } else if constexpr (sizeof(DTYPE) == FLOAT_BYTES) { // fp32: 融合双平面软件流水(同步链减半+装载/累加重叠)
             this->ProcessBiasReduceFused(this->workGm.dGiGm, this->workGm.dGhGm,
                                          this->outputGm.dbInputGm, this->outputGm.dbHiddenGm, rows, cols);
         } else {

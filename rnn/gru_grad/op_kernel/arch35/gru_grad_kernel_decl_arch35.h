@@ -375,7 +375,9 @@ private:
     bool wNzUsable_{false};       // kernel 复核通过(writer/consumer 双方共同判据)
     GlobalTensor<float> s1PartGm; // dgate K 切分部分和段 [aicoreCnt, B, H]
     bool s1SegValid_{false};      // host 已分配该段
-    bool s1Usable_{false};        // 复核通过(K 切片非空 + wNz 域)
+    bool s1Usable_{false};
+    bool biasInline_{false}; // bias UB 逐步累加域门(band+fp32+对齐+!seq)
+    __aicore__ inline void BiasMergeInline(int64_t hA);        // 复核通过(K 切片非空 + wNz 域)
 
     TBuf<TPosition::VECCALC> vbGradH, vbHPrev, vbReset, vbUpdate, vbNew, vbHN, vbDHPrevFromH;
     TBuf<TPosition::VECCALC> vbTmp, vbTmp2, vbTmp3;

@@ -34,6 +34,30 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     // 首步: 现行全 H 路径（dy+dh 首步装载 + 非预取门装载 + scatter + M3）
     this->ProcessVector(this->T - 1);
     this->DcciStepSlices(this->T - 1);
+    // biasInline 域: 对齐带形状 fp32 用 T 循环内 UB 逐步累加替代 finalize GM 全量归约
+    // (A5 消融: bias 占 launch 24-43%; 融合流水后仍余 ~136µs GM 装载地板)。
+    // 累加器驻 vbGradH 尾 [mCnt*hA, +6hA)——T 循环期空闲(仅 epilogue Accumulate 用 [0,mCnt*hA)),
+    // 通用 prologue 亦只碰 [0,mCnt*hA), 无冲突。部分和落 dwInputGm 槽(slot=blockIdx,
+    // convert 终态覆写), 域条件: hA==H(免压缩) && 槽区 <= I*3H && !isSeqLength。
+    {
+        const int64_t blockDim_ = static_cast<int64_t>(GetBlockNum()) * AIV_PER_AIC;
+        const int64_t nSlots_ = (this->B < blockDim_) ? this->B : blockDim_;
+        this->biasInline_ = this->tiling->isBias == 1 && this->bandPath_ &&
+            this->tiling->isSeqLength == 0 && hA == this->H && mCnt * hA + 6 * hA <= this->allocLength &&
+            nSlots_ * 6 * hA <= this->I * GRU_GATE_SIZE * this->H;
+        // H<128 单带域: H=128(双带)的 db 预存错误(dx/dh 正确, dGi GM 正确, 两种归约路径
+        // 读同一 GM 均得错值——预存问题非本路径引入), 回退融合归约保持 PR 前行为
+        if constexpr (sizeof(DTYPE) != FLOAT_BYTES) {
+            this->biasInline_ = false;
+        }
+        if (this->H >= BAND_H_ALIGN * BAND_NUM) {
+            this->biasInline_ = false;
+        }
+        if (this->biasInline_ && mCnt > 0) {
+            Duplicate(this->ubGradH[mCnt * hA], 0.0f, GRU_GATE_SIZE * hA);
+            Duplicate(this->ubGradH[mCnt * hA + GRU_GATE_SIZE * hA], 0.0f, GRU_GATE_SIZE * hA);
+        }
+    }
     if (this->s1Usable_) {
         // 带化主循环——B0/B1/C2V 信号替换为 SyncAll<false>×2 + 规约。
         // 迭代序: #2(t+1) → Reduce(t+1)[dhPrevF32 物化] → 带VF/M3/Dcci → #1(t) → Tail(t)。
@@ -182,9 +206,17 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
             }
             SyncM3toV();
         }
-        // bias 累加——从 staging 直积到 UB 累加器(ubGate 尾部别名)。
-        // 位于 SyncM3toV(MTE3 已读完 staging)与 V2C(S 管不等 V 管)之间,
-        // V 管空闲窗口内零关键路径; 管内序保证 Add 在 scatter 后执行。
+        // bias 逐步累加: staging [mCnt,3hA] 行和 → vbGradH 尾累加器。
+        // M3(MTE3 读完 staging)后 V 管空闲窗口, 与下一步 VF 同管序安全。
+        if (this->biasInline_ && mCnt > 0) {
+            for (int64_t r = 0; r < mCnt; ++r) {
+                Add(this->ubGradH[mCnt * hA], this->ubGradH[mCnt * hA], this->ubTmp[r * GRU_GATE_SIZE * hA],
+                    GRU_GATE_SIZE * hA);
+                Add(this->ubGradH[mCnt * hA + GRU_GATE_SIZE * hA],
+                    this->ubGradH[mCnt * hA + GRU_GATE_SIZE * hA], this->ubTmp2[r * GRU_GATE_SIZE * hA],
+                    GRU_GATE_SIZE * hA);
+            }
+        }
         this->DcciStepSlices(tIdx);
         ggsync::VecSignalCube();
         this->ProcessVectorTail(tIdx, !this->aivGemmDomain_);
@@ -202,7 +234,72 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     // 须按带路径覆盖(首步 generic 留下的 dhFromHInHp_=false 指向 ubDHPrevFromH 已过期)
     this->dhFromHInHp_ = true;
     this->AccumulateDhPrev(0);
+    // bias 部分和 → dwInputGm 槽 [slot*6hA, +3hA)=ih | [+3hA,+6hA)=hh
+    // (slot=blockIdx, row-AIV 稠密 [0,nSlots); convert 终态覆写暂存区)
+    if (this->biasInline_ && mCnt > 0) {
+        const int64_t slot = static_cast<int64_t>(GetBlockIdx());
+        const int64_t w3 = GRU_GATE_SIZE * hA;
+        CopyOutRow(this->outputGm.dwInputGm, this->ubGradH[mCnt * hA], slot * 2 * w3, 1, w3, 0, w3);
+        CopyOutRow(this->outputGm.dwInputGm, this->ubGradH[mCnt * hA + w3], slot * 2 * w3 + w3, 1, w3, 0, w3);
+    }
     this->VecProcessFinalize();
+}
+
+// bias inline 归并: 部分和(dwInputGm 槽) + prologue GM 行(generic 首步) → db 输出。
+// 由 mStart==0 核执行; 槽区可见性由 WriteWNzImage ENTIRE DCCI + SyncAll 背书(归并位于其后)。
+template <typename DTYPE>
+__aicore__ inline void GruGradKernel<DTYPE>::BiasMergeInline(int64_t hA)
+{
+    const int64_t blockDim = static_cast<int64_t>(GetBlockNum()) * AIV_PER_AIC;
+    const int64_t nSlots = (this->B < blockDim) ? this->B : blockDim;
+    const int64_t w3 = GRU_GATE_SIZE * hA;
+    Duplicate(this->ubTmp, 0.0f, w3);
+    Duplicate(this->ubTmp3, 0.0f, w3);
+    const int64_t kSlots = 8; // 槽批量装载: 槽区连续 [s*2w3,+2w3), 一次多行 CopyInRow
+    for (int64_t s0 = 0; s0 < nSlots; s0 += kSlots) { // 部分和累加(112 装载×双栅栏→7 批 14 栅栏)
+        const int64_t cnt = (nSlots - s0 < kSlots) ? (nSlots - s0) : kSlots;
+        CopyInRow(this->outputGm.dwInputGm, this->ubTmp2, s0 * 2 * w3, 2 * cnt, w3, w3, w3);
+        SyncM2toV();
+        for (int64_t i = 0; i < 2 * cnt; ++i) { // 槽布局 [ih|hh] 行交替
+            if ((i & 1) == 0) {
+                Add(this->ubTmp, this->ubTmp, this->ubTmp2[i * w3], w3);
+            } else {
+                Add(this->ubTmp3, this->ubTmp3, this->ubTmp2[i * w3], w3);
+            }
+        }
+        SyncVtoM2();
+    }
+    // prologue 行补加(generic 首步 rows, GM [gateIdx0*B, +B) 每门列切片)
+    // 行分批: B*H 可能超 staging(H=128: 64×128=8192 > 8176 溢出 16 元, 实证数据错)
+    const bool isReverse = (this->tiling->direction != 0);
+    const int64_t gateIdx0 = isReverse ? 0 : (this->T - 1);
+    const int64_t base = gateIdx0 * this->B * GRU_GATE_SIZE * this->H;
+    const int64_t rowBatch = this->allocLength / this->H;
+    for (int64_t g = 0; g < GRU_GATE_SIZE; ++g) {
+        for (int64_t r0 = 0; r0 < this->B; r0 += rowBatch) {
+            const int64_t rCnt = (this->B - r0 < rowBatch) ? (this->B - r0) : rowBatch;
+            CopyInRow(this->workGm.dGiGm, this->ubTmp2, base + r0 * GRU_GATE_SIZE * this->H + g * this->H, rCnt,
+                      this->H, this->H, (GRU_GATE_SIZE - 1) * this->H);
+            SyncM2toV();
+            for (int64_t r = 0; r < rCnt; ++r) {
+                Add(this->ubTmp[g * hA], this->ubTmp[g * hA], this->ubTmp2[r * this->H], this->H);
+            }
+            SyncVtoM2();
+            CopyInRow(this->workGm.dGhGm, this->ubTmp2, base + r0 * GRU_GATE_SIZE * this->H + g * this->H, rCnt,
+                      this->H, this->H, (GRU_GATE_SIZE - 1) * this->H);
+            SyncM2toV();
+            for (int64_t r = 0; r < rCnt; ++r) {
+                Add(this->ubTmp3[g * hA], this->ubTmp3[g * hA], this->ubTmp2[r * this->H], this->H);
+            }
+            SyncVtoM2();
+        }
+    }
+    SyncVtoM3();
+    for (int64_t g = 0; g < GRU_GATE_SIZE; ++g) { // 压缩写出 [g*hA,+H) → [g*H,+H)
+        CopyOutRow(this->outputGm.dbInputGm, this->ubTmp[g * hA], g * this->H, 1, this->H, 0, w3);
+        CopyOutRow(this->outputGm.dbHiddenGm, this->ubTmp3[g * hA], g * this->H, 1, this->H, 0, w3);
+    }
+    SyncM3toV();
 }
 
 // 带化 M3: per-gate CopyOutRow——每个门独立从 hA-padded staging 读正确偏移,
