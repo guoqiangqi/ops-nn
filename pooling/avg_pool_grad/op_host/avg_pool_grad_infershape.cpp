@@ -64,6 +64,10 @@ inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_
 ge::graphStatus CheckKernelAndStrides(const gert::InferShapeContext* context, const std::string& dataFormatStr)
 {
     auto attrs = context->GetAttrs();
+    if (dataFormatStr != "NCHW" && dataFormatStr != "NHWC") {
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "data_format", dataFormatStr.c_str(), "NCHW or NHWC");
+        return ge::GRAPH_FAILED;
+    }
     auto checkAttr = [&](size_t attrPos, const char* attrName) -> ge::graphStatus {
         auto attr = attrs->GetAttrPointer<gert::ContinuousVector>(attrPos);
         OP_CHECK_IF(attr == nullptr,

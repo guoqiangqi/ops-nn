@@ -132,6 +132,12 @@ TEST_F(AvgPoolGradInfershape, fail_invalid_grad_format)
                                      "NCHW", "SAME", {1, 1, 2, 2}, {1, 1, 2, 2}, ge::GRAPH_FAILED, "");
 }
 
+TEST_F(AvgPoolGradInfershape, fail_invalid_data_format)
+{
+    ExecuteAvgPoolGradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT,
+                                     "INVALID", "SAME", {1, 1, 2, 2}, {1, 1, 2, 2}, ge::GRAPH_FAILED, "");
+}
+
 // ======================== Failure Cases: OP_LOGE_FOR_INVALID_VALUE_WITH_REASON (padding) ========================
 
 TEST_F(AvgPoolGradInfershape, fail_invalid_padding)
