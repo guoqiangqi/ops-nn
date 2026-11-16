@@ -243,7 +243,10 @@ __aicore__ inline void SequentialCompensatedRowsApplyCamePart1(LocalTensor<float
                 Reg::Compares<float, CMPMODE::GE>(lowerFinite, sum, -kApplyCamePart1MaxFinite, mask);
                 Reg::MaskAnd(finite, finite, lowerFinite, mask);
                 Reg::Select(low, low, zero, finite);
-                Reg::Select(high, sum, sum, mask);
+                // Match the scalar helper's first guard: publish the leading
+                // sum and discard its compensation once that sum is non-finite.
+                // The high/low pair is normalized when the partials are merged.
+                Reg::Add(high, sum, zero, mask);
             }
             Reg::StoreAlign(outputAddr + blockOffset, high, mask);
             Reg::StoreAlign(outputAddr + width + blockOffset, low, mask);
