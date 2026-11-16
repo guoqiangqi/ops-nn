@@ -55,9 +55,9 @@ public:
 private:
     __aicore__ inline void CopyIn(int64_t bIdx, int64_t sStart, int64_t rows);
     __aicore__ inline void ScatterReverse(int64_t bIdx, int64_t sStart, int64_t revRows, int64_t seqLen,
-                                          LocalTensor<int8_t> xLocal);
+                                          LocalTensor<T> xLocal);
     __aicore__ inline void ScatterPassThrough(int64_t bIdx, int64_t passStart, int64_t copyRows,
-                                               LocalTensor<int8_t> xLocal);
+                                               LocalTensor<T> xLocal);
 
     TPipe* pipe_;
     const ReverseSequenceBSADmaTilingData* tilingData_;
@@ -80,8 +80,8 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::Init(GM_ADDR x,
 
 template <typename T, typename SeqType>
 __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::CopyIn(int64_t bIdx, int64_t sStart, int64_t rows){
-    LocalTensor<int8_t> xLocal = dataQueue_.AllocTensor<int8_t>();
-    DataCopyPadExtParams<int8_t> padParams{false, 0, 0, 0};
+    LocalTensor<T> xLocal = dataQueue_.AllocTensor<T>();
+    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     DataCopyExtParams copyExtParams;
     copyExtParams.blockCount = rows;
     copyExtParams.blockLen = tilingData_->aLenBytes;
@@ -89,7 +89,7 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::CopyIn(int64_t 
     copyExtParams.dstStride = (tilingData_->srcStrideBytes - DmaCeilAlign32(tilingData_->aLenBytes)) / 32;
     DataCopyPad(xLocal, xGm_[bIdx * tilingData_->sDim * tilingData_->aDim + sStart * tilingData_->aDim],
                 copyExtParams, padParams);
-    dataQueue_.EnQue<int8_t>(xLocal);
+    dataQueue_.EnQue<T>(xLocal);
 }
 
 // 反转段偏移: out_s = seqLen - 1 - s (反转段内 s < seqLen 恒成立, 无需比较选择), offset = out_s * aLenBytes
@@ -130,7 +130,7 @@ __simd_vf__ inline void GenBsaPassOffsetImpl(__ubuf__ int64_t* offsetAddr, int64
 template <typename T, typename SeqType>
 __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterReverse(int64_t bIdx, int64_t sStart,
                                                                                 int64_t revRows, int64_t seqLen,
-                                                                                LocalTensor<int8_t> xLocal)
+                                                                                LocalTensor<T> xLocal)
 {
     LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
@@ -155,7 +155,7 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterReverse(
 template <typename T, typename SeqType>
 __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterPassThrough(int64_t bIdx, int64_t passStart,
                                                                                     int64_t copyRows,
-                                                                                    LocalTensor<int8_t> xLocal)
+                                                                                    LocalTensor<T> xLocal)
 {
     LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
@@ -217,12 +217,13 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::Process()
         int64_t copyRows = rows - revRows;
 
         CopyIn(bIdx, sStart, rows);
-        LocalTensor<int8_t> xLocal = dataQueue_.DeQue<int8_t>();
+        LocalTensor<T> xLocal = dataQueue_.DeQue<T>();
         if (revRows > 0) {
             ScatterReverse(bIdx, sStart, revRows, seqLen, xLocal);
         }
         if (copyRows > 0) {
-            ScatterPassThrough(bIdx, sStart + revRows, copyRows, xLocal[revRows * tilingData_->srcStrideBytes]);
+            ScatterPassThrough(bIdx, sStart + revRows, copyRows,
+                               xLocal[revRows * tilingData_->srcStrideBytes / sizeof(T)]);
         }
         dataQueue_.FreeTensor(xLocal);
     }
@@ -240,7 +241,7 @@ public:
 private:
     __aicore__ inline void CopyInSeqLengths();
     __aicore__ inline void CopyIn(int64_t a1Idx, int64_t sStart, int64_t rows);
-    __aicore__ inline void ScatterBlocks(int64_t a1Idx, int64_t sStart, int64_t rows, LocalTensor<int8_t> xLocal);
+    __aicore__ inline void ScatterBlocks(int64_t a1Idx, int64_t sStart, int64_t rows, LocalTensor<T> xLocal);
 
     TPipe* pipe_;
     const ReverseSequenceSBADmaTilingData* tilingData_;
@@ -283,8 +284,8 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T>::CopyInSeqLengths()
 template <typename T>
 __aicore__ inline void ReverseSequenceSBAScatterDMA<T>::CopyIn(int64_t a1Idx, int64_t sStart, int64_t rows)
 {
-    LocalTensor<int8_t> xLocal = dataQueue_.AllocTensor<int8_t>();
-    DataCopyPadExtParams<int8_t> padParams{false, 0, 0, 0};
+    LocalTensor<T> xLocal = dataQueue_.AllocTensor<T>();
+    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     DataCopyExtParams copyExtParams;
     copyExtParams.blockCount = rows * tilingData_->bDim;
     copyExtParams.blockLen = tilingData_->aLenBytes;
@@ -293,7 +294,7 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T>::CopyIn(int64_t a1Idx, in
     int64_t gmOffset = a1Idx * tilingData_->sDim * tilingData_->bDim * tilingData_->aDim +
                        sStart * tilingData_->bDim * tilingData_->aDim;
     DataCopyPad(xLocal, xGm_[gmOffset], copyExtParams, padParams);
-    dataQueue_.EnQue<int8_t>(xLocal);
+    dataQueue_.EnQue<T>(xLocal);
 }
 
 // SBA 偏移: 块 k = i * bDim + b, s = sStart + i, L = seqLengths[b]
@@ -334,7 +335,7 @@ __simd_vf__ inline void GenSbaOffsetImpl(__ubuf__ int64_t* offsetAddr, __ubuf__ 
 
 template <typename T>
 __aicore__ inline void ReverseSequenceSBAScatterDMA<T>::ScatterBlocks(int64_t a1Idx, int64_t sStart, int64_t rows,
-                                                                      LocalTensor<int8_t> xLocal)
+                                                                      LocalTensor<T> xLocal)
 {
     int64_t blocks = rows * tilingData_->bDim;
     LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
@@ -383,7 +384,7 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T>::Process()
             rows = tail;
         }
         CopyIn(a1Idx, sStart, rows);
-        LocalTensor<int8_t> xLocal = dataQueue_.DeQue<int8_t>();
+        LocalTensor<T> xLocal = dataQueue_.DeQue<T>();
         ScatterBlocks(a1Idx, sStart, rows, xLocal);
         dataQueue_.FreeTensor(xLocal);
     }
