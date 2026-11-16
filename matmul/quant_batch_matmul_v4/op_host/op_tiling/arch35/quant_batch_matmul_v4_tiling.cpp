@@ -814,14 +814,14 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleMxPerGroupShape(const gert::Sto
                                                                  std::to_string(x2ScaleShapeDimNum).c_str(),
                                                                  "The storage shape dim of ScaleB NZ must be 4D"),
                         return false);
-        OP_TILING_CHECK(
-            x2ScaleStorageShape.GetDim(0) != ops::CeilDiv<int64_t>(inputParams_.nSize, MX_SCALE_NZ_ALIGN) ||
-                x2ScaleStorageShape.GetDim(1) != expectedGroupDim ||
-                x2ScaleStorageShape.GetDim(2) != MX_SCALE_NZ_ALIGN || x2ScaleStorageShape.GetDim(3) != VALID_MX_SCALE_LAST_DIM,
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x2Scale",
-                                                   Ops::Base::ToString(x2ScaleStorageShape).c_str(),
-                                                   "The storage shape of ScaleB NZ must be [ceil(N/16), Kg, 16, tail]"),
-            return false);
+        OP_TILING_CHECK(x2ScaleStorageShape.GetDim(0) != ops::CeilDiv<int64_t>(inputParams_.nSize, MX_SCALE_NZ_ALIGN) ||
+                            x2ScaleStorageShape.GetDim(1) != expectedGroupDim ||
+                            x2ScaleStorageShape.GetDim(2) != MX_SCALE_NZ_ALIGN ||
+                            x2ScaleStorageShape.GetDim(3) != VALID_MX_SCALE_LAST_DIM,
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            inputParams_.opName, "x2Scale", Ops::Base::ToString(x2ScaleStorageShape).c_str(),
+                            "The storage shape of ScaleB NZ must be [ceil(N/16), Kg, 16, tail]"),
+                        return false);
     } else {
         OP_TILING_CHECK(x2ScaleShapeDimNum != VALID_MX_X2_SCALE_DIM_NUM,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Scale",
