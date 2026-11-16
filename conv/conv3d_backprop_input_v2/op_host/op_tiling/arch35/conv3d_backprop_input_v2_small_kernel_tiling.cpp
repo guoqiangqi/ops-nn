@@ -90,9 +90,13 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
 
 void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
 {
-    l0Params.al0Pbuffer = DB_OFF;
-    l0Params.bl0Pbuffer = DB_OFF;
-    l0Params.cl0Pbuffer = DB_OFF;
+    // Tiling 策略（2026-11-13 调整）：N 轴（cin）不切分（baseN=cinAlign，16 对齐）；baseM 上限由
+    // L0C 半缓冲（pingpong）÷ baseN 推导并经负载均衡下调（SetSmallKernelCoreInfo）；baseK 由
+    // L0A/L0B 半缓冲（pingpong）÷ baseM/baseN 与 kTotal 取小，按类型对齐 k0（fp16/bf16→16，int8→32）。
+    // L0A/L0B 恒按 pingpong 预算；半区放不下最小 k0 粒度时回退单缓冲（防 k0 强制对齐溢出）。
+    l0Params.al0Pbuffer = DB_ON;
+    l0Params.bl0Pbuffer = DB_ON;
+    // cl0Pbuffer 由 SetSmallKernelCoreInfo 预置为 DB_ON（L0C pingpong 预算减半），此处不再覆写。
 
     uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                               static_cast<uint64_t>(tilingRunInfo_.k0));
@@ -109,21 +113,16 @@ void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
         return maxBaseK == 0 ? tilingRunInfo_.k0 : maxBaseK;
     };
 
-    l0Params.baseK = calcMaxBaseK();
-
-    uint32_t kIter = static_cast<uint32_t>(Ops::Base::CeilDiv(kTotal, static_cast<uint64_t>(l0Params.baseK)));
-    if (kIter >= TWO_U32) {
-        // 开启DB前校验: DB后L0a/L0b至少需容纳k0, 否则calcMaxBaseK内强制对齐k0会导致L0溢出
-        uint32_t maxBaseKByL0aDb = static_cast<uint32_t>(platformInfo_.l0_ab_size / DB_ON / dtypeByteL0a_ /
-                                                         l0Params.baseM);
-        uint32_t maxBaseKByL0bDb = static_cast<uint32_t>(platformInfo_.l0_ab_size / DB_ON / dtypeByteL0b_ /
-                                                         l0Params.baseN);
-        if (maxBaseKByL0aDb >= tilingRunInfo_.k0 && maxBaseKByL0bDb >= tilingRunInfo_.k0) {
-            l0Params.al0Pbuffer = DB_ON;
-            l0Params.bl0Pbuffer = DB_ON;
-            l0Params.baseK = calcMaxBaseK();
-        }
+    // 半缓冲下限守卫：L0A/L0B 半区容纳不下最小 k0 粒度时回退单缓冲（等价原 DB trial 失败路径）
+    uint32_t maxBaseKByL0aHalf = static_cast<uint32_t>(platformInfo_.l0_ab_size / DB_ON / dtypeByteL0a_ /
+                                                       l0Params.baseM);
+    uint32_t maxBaseKByL0bHalf = static_cast<uint32_t>(platformInfo_.l0_ab_size / DB_ON / dtypeByteL0b_ /
+                                                       l0Params.baseN);
+    if (maxBaseKByL0aHalf < tilingRunInfo_.k0 || maxBaseKByL0bHalf < tilingRunInfo_.k0) {
+        l0Params.al0Pbuffer = DB_OFF;
+        l0Params.bl0Pbuffer = DB_OFF;
     }
+    l0Params.baseK = calcMaxBaseK();
 }
 
 void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params)
@@ -152,6 +151,9 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         return;
     }
 
+    // L0C 按 pingpong（半缓冲）预算 baseM 上限：baseM_max = (l0_c_size/2/4B) / baseN，16 对齐后经
+    // 负载均衡下调；cl0Pbuffer 预置 DB_ON 供此处与 InitBaseMNK（不再覆写）及 tiling 数据输出使用。
+    l0Params.cl0Pbuffer = DB_ON;
     uint64_t maxSingleCoreMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, l0Params.cl0Pbuffer);
     uint64_t maxM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
     // B1 非全载决策：全载预算不满足且非 FZ（复审检查点①：primary format 谓词，不用 !IsLoadB1FractalZ()，
@@ -167,7 +169,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         }
     }
     uint64_t maxSingleCoreM = std::min(
-        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1)});
+        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON), CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1)});
     if (maxSingleCoreM < m0) {
         coreParams.singleCoreM = 0;
         l0Params.baseM = 0;
@@ -189,7 +191,7 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64
                                                                           uint64_t l1FixedForA1)
 {
     uint64_t bestSingleCoreM = SelectSmallKernelCoreM(hwI, batchDepth, coreNum, m0,
-                                                      std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF),
+                                                      std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON),
                                                                 CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1)}));
     uint64_t baseMCnt = Ops::Base::CeilDiv(hwI, bestSingleCoreM);
     uint64_t baseTotalCnt = batchDepth * baseMCnt;
@@ -459,8 +461,9 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     }
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
-    uint64_t maxMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, DB_OFF);
-    uint64_t maxMByL0A = CalcSmallKernelMaxMByL0A(DB_OFF);
+    // 与规划侧口径一致：L0C/L0A 均按 pingpong 半缓冲预算（2026-11-13 策略调整）
+    uint64_t maxMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, DB_ON);
+    uint64_t maxMByL0A = CalcSmallKernelMaxMByL0A(DB_ON);
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF,
                                                      CalcSmallKernelL1FixedSize());
