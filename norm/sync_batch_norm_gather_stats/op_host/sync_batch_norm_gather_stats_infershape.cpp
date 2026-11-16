@@ -51,6 +51,14 @@ static bool DimsMismatch(const gert::Shape* lhs, size_t lhs_idx, const gert::Sha
     return !DimsEqualOrUnknown(lhs->GetDim(lhs_idx), rhs->GetDim(rhs_idx));
 }
 
+static int64_t KnownDimOf(const gert::Shape* shape, size_t idx)
+{
+    if (Ops::Base::IsUnknownRank(*shape) || idx >= shape->GetDimNum()) {
+        return ge::UNKNOWN_DIM;
+    }
+    return shape->GetDim(idx);
+}
+
 static ge::graphStatus SyncBatchNormGatherStatsInferShape(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do SyncBatchNormGatherStatsInferShape");
@@ -84,8 +92,6 @@ static ge::graphStatus SyncBatchNormGatherStatsInferShape(gert::InferShapeContex
     const size_t rn_mean_size = rn_mean_shape->GetDimNum();
     const size_t rn_var_size = rn_var_shape->GetDimNum();
 
-    const bool mean_unknown_rank = Ops::Base::IsUnknownRank(*rn_mean_shape);
-
     OP_CHECK_IF((!Ops::Base::IsUnknownRank(*sum_shape) && sum_size != SYNC_DIM_LEN) ||
                     (!Ops::Base::IsUnknownRank(*square_sum_shape) && square_sum_size != SYNC_DIM_LEN),
                 OP_LOGE(context->GetNodeName(), "sum_size and square_sum_size should be equal to 2."),
@@ -110,27 +116,26 @@ static ge::graphStatus SyncBatchNormGatherStatsInferShape(gert::InferShapeContex
                     DimsMismatch(rn_mean_shape, N_IDX, rn_var_shape, N_IDX),
                 OP_LOGE(context->GetNodeName(), "C must be same."), return GRAPH_FAILED);
 
-    if (mean_unknown_rank) {
-        Ops::Base::SetUnknownRank(*bt_mean_shape);
-        Ops::Base::SetUnknownRank(*bt_std_shape);
-        Ops::Base::SetUnknownRank(*up_mean_shape);
-        Ops::Base::SetUnknownRank(*up_var_shape);
-        OP_LOGD(context->GetNodeName(), "mean is unknown rank, set all outputs to unknown rank");
-        return ge::GRAPH_SUCCESS;
+    int64_t channel = KnownDimOf(sum_shape, C_IDX);
+    if (IsUnknownDim(channel)) {
+        channel = KnownDimOf(square_sum_shape, C_IDX);
+    }
+    if (IsUnknownDim(channel)) {
+        channel = KnownDimOf(rn_mean_shape, N_IDX);
+    }
+    if (IsUnknownDim(channel)) {
+        channel = KnownDimOf(rn_var_shape, N_IDX);
     }
 
-    bt_mean_shape->SetDimNum(rn_mean_shape->GetDimNum());
-    bt_std_shape->SetDimNum(rn_mean_shape->GetDimNum());
-    up_mean_shape->SetDimNum(rn_mean_shape->GetDimNum());
-    up_var_shape->SetDimNum(rn_mean_shape->GetDimNum());
-
-    // get output shapes
-    for (size_t i = 0; i < rn_mean_shape->GetDimNum(); ++i) {
-        bt_mean_shape->SetDim(i, rn_mean_shape->GetDim(i));
-        bt_std_shape->SetDim(i, rn_mean_shape->GetDim(i));
-        up_mean_shape->SetDim(i, rn_mean_shape->GetDim(i));
-        up_var_shape->SetDim(i, rn_mean_shape->GetDim(i));
-    }
+    // outputs are 1-D with length equal to the channel axis of the statistics
+    bt_mean_shape->SetDimNum(DIM_LEN);
+    bt_std_shape->SetDimNum(DIM_LEN);
+    up_mean_shape->SetDimNum(DIM_LEN);
+    up_var_shape->SetDimNum(DIM_LEN);
+    bt_mean_shape->SetDim(0, channel);
+    bt_std_shape->SetDim(0, channel);
+    up_mean_shape->SetDim(0, channel);
+    up_var_shape->SetDim(0, channel);
 
     OP_LOGD(context->GetNodeName(), "End to do SyncBatchNormGatherStatsInferShape");
     return ge::GRAPH_SUCCESS;

@@ -161,7 +161,7 @@ TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infersha
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 
-    std::vector<int64_t> expected_shape = {-1};
+    std::vector<int64_t> expected_shape = {64};
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
     EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape);
     EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape);
@@ -179,7 +179,7 @@ TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infersha
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 
-    std::vector<int64_t> expected_shape = {-2};
+    std::vector<int64_t> expected_shape = {-1};
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
     EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape);
     EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape);
@@ -283,7 +283,7 @@ TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infersha
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 
-    std::vector<int64_t> expected_shape = {-2};
+    std::vector<int64_t> expected_shape = {64};
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
     EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape);
     EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape);
@@ -394,7 +394,7 @@ TEST_F(SyncBatchNormGatherStatsInferShapeTest,
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 
-    std::vector<int64_t> expected_shape = {-2};
+    std::vector<int64_t> expected_shape = {64};
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
     EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape);
     EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape);
@@ -425,6 +425,61 @@ TEST_F(SyncBatchNormGatherStatsInferShapeTest,
     op.UpdateInputDesc("variance", create_desc({32}, ge::DT_FLOAT));
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infershape_case_26_unknown_dim_c_from_mean)
+{
+    ge::op::SyncBatchNormGatherStats op;
+    op.UpdateInputDesc("total_sum", create_desc({2, -1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("total_square_sum", create_desc({2, -1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sample_count", create_desc({2}, ge::DT_INT32));
+    op.UpdateInputDesc("mean", create_desc({64}, ge::DT_FLOAT));
+    op.UpdateInputDesc("variance", create_desc({64}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected_shape = {64};
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), expected_shape);
+}
+
+TEST_F(SyncBatchNormGatherStatsInferShapeTest,
+       SyncBatchNormGatherStats_infershape_case_27_unknown_dim_c_unknown_everywhere)
+{
+    ge::op::SyncBatchNormGatherStats op;
+    op.UpdateInputDesc("total_sum", create_desc({2, -1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("total_square_sum", create_desc({2, -1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sample_count", create_desc({2}, ge::DT_INT32));
+    op.UpdateInputDesc("mean", create_desc({-1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("variance", create_desc({-1}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected_shape = {-1};
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), expected_shape);
+}
+
+TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infershape_case_28_unknown_rank_c_from_variance)
+{
+    ge::op::SyncBatchNormGatherStats op;
+    op.UpdateInputDesc("total_sum", create_desc({-2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("total_square_sum", create_desc({-2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sample_count", create_desc({-2}, ge::DT_INT32));
+    op.UpdateInputDesc("mean", create_desc({-2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("variance", create_desc({64}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected_shape = {64};
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), expected_shape);
 }
 
 TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_InferDtype_case_0)
