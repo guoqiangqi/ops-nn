@@ -422,6 +422,21 @@ TEST(QuantBatchMatmulMxState, UsesLegacyPingpongOnlyWhenExplicitPlanCannotFit)
     EXPECT_EQ(tiling.GetKernelType(), basic);
 }
 
+TEST(QuantBatchMatmulMxState, PingpongTemplateSkipsHif4PerGroupCases)
+{
+    // ops-tensor 的 ping-pong 模板 scale 布局按 MXFP 硬编码，hif4 scale 布局未适配，
+    // 即使 shape 级判定可走 ping-pong 也必须回退常规模板。
+    MxStateProbe tiling;
+    tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
+    tiling.inputParams_.kSize = 8192;
+    tiling.adaptiveWin_.totalWinCnt = 2U; // Multi-round keeps the round gate open.
+    const bool pingpongCapable = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.compileInfo_);
+    tiling.inputParams_.isHif4PerGroup = true;
+    EXPECT_FALSE(tiling.IsMxL0CPingpongTemplateEnabled());
+    tiling.inputParams_.isHif4PerGroup = false;
+    EXPECT_EQ(tiling.IsMxL0CPingpongTemplateEnabled(), pingpongCapable);
+}
+
 TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)
 {
     MxStateProbe tiling;
