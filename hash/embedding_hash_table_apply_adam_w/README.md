@@ -191,7 +191,8 @@
 
 ## 约束说明
 
-无
+- bucket_size、embedding_dim 属性必须大于 0。
+- table_size 必须与建表（init 算子）时的 bucket_size 一致，不一致将导致越界或更新错位。
 
 ## 调用说明
 
