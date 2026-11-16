@@ -32,7 +32,7 @@ namespace ge {
  * @brief Relu6D: elementwise Relu6 with scale. y = min(max(x, 0), 6*scale).
  * @par Inputs:
  * One input, including:
- *  @li x: A Tensor. Must be one of RealNumberType. Layout ND.
+ *  @li x: A Tensor. Must be one of FLOAT16, BFLOAT16, FLOAT, and INT32. Layout ND.
  *
  * @par Outputs:
  *  @li y: A Tensor. Same type and shape as input x; value range [0, 6*scale] when scale >= 0, and equals 6*scale when
@@ -47,8 +47,8 @@ namespace ge {
 #ifndef OPS_PROTO_DEF_RELU6D
 #define OPS_PROTO_DEF_RELU6D
 REG_OP(Relu6D)
-    .INPUT(x, TensorType::RealNumberType())
-    .OUTPUT(y, TensorType::RealNumberType())
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
     .ATTR(scale, Float, 1.0)
     .OP_END_FACTORY_REG(Relu6D)
 #endif

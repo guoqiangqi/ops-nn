@@ -166,6 +166,11 @@ TEST_F(Relu6DTilingTest, test_tiling_unsupported_dtype_010)
     Relu6DTilingTestCase({1, 64, 2, 64}, ge::DT_INT8, 1.0f, ge::GRAPH_FAILED);
 }
 
+TEST_F(Relu6DTilingTest, test_tiling_double_dtype_unsupported)
+{
+    Relu6DTilingTestCase({1, 64, 2, 64}, ge::DT_DOUBLE, 1.0f, ge::GRAPH_FAILED);
+}
+
 TEST_F(Relu6DTilingTest, test_tiling_5d_shape_011)
 {
     Relu6DTilingTestCase({1, 2, 3, 4, 5}, ge::DT_BF16, 1.0f, ge::GRAPH_SUCCESS);
