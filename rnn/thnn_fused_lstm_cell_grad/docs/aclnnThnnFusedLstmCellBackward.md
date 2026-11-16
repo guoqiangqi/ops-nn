@@ -28,7 +28,7 @@
 
 **变量定义**
 
-* **输入梯度**：$\delta h_t$ (`gradHy`)， $\delta c_t$ (`gradC`)
+* **输入梯度**：$\delta h_t$ (`gradHyOptional`)， $\delta c_t$ (`gradCOptional`)
 * **正向缓存**：$i，f，g，o$ (各门激活值`storage`)，$c_{t-1}$ (`cx`)，$c_t$ (`cy`)
 * **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入`gradGatesOut`)，$\delta c_{t-1}$ (`gradCxOut`)
 
@@ -171,8 +171,8 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
     <tr>
       <td>hasBias</td>
       <td>输入</td>
-      <td>是否需要计算bias梯度。</td>
-      <td>-</td>
+      <td>是否计算bias梯度。</td>
+      <td>为true时计算并写入gradBiasOut；为false时不校验shape且不写入gradBiasOut（仍必须非空），内容无定义。</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -202,7 +202,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradBiasOut</td>
       <td>输出</td>
       <td>表示LSTM正向中输入偏置的梯度。</td>
-      <td>数据类型与输入保持一致。</td>
+      <td>数据类型与输入保持一致。hasBias为false时不校验shape且该输出不被写入，内容无定义。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[4 * hidden_size]</td>
@@ -252,15 +252,18 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>如果传入参数为aclTensor且非可选输入，是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>如果传入参数为aclTensor，数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>如果传入参数类型为aclTensor，数据类型不同。</td>
     </tr>
     <tr>
-      <td>如果传入参数类型为aclTensor，shape不满足对应的shape要求。</td>
+      <td>如果传入参数类型为aclTensor，shape不满足对应的shape要求（hasBias为false时不校验gradBiasOut的shape）。</td>
+    </tr>
+    <tr>
+      <td>如果传入参数为aclTensor，format不是ND。</td>
     </tr>
   </tbody>
   </table>
@@ -312,9 +315,14 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
   - aclnnThnnFusedLstmCellBackward默认确定性实现。
 - 数据类型：实际传入的输入、输出参数的数据类型需保持一致；未传入（nullptr）的可选输入不参与类型一致性校验。
 - 可选输入：gradHyOptional、gradCOptional可传入nullptr，表示该梯度不存在，按同shape全零梯度参与计算；两者均为nullptr时输出梯度直接置零、不执行反传计算（该情形下不做Inf/NaN传播）。
+- shape约束：
+  - batch与hidden_size必须为正整数，不支持0维度及-1/-2等动态shape标记。
+  - 所有输入输出仅支持ND格式。
+  - hasBias为false时gradBiasOut仍需非空，但其shape不校验且不写入。
+- 值域约束：
+  - storage表示前向各门激活值，须满足i、f、o在(0, 1)内，g在(-1, 1)内；超出该值域时结果无定义。
 - 边界值场景说明：
-  - 当输入是Inf时，输出为NaN。
-  - 当输入是NaN时，输出为NaN。
+  - 当输入是Inf或NaN时，按IEEE 754规则传播，输出可能为Inf或NaN。
 
 ## 调用示例
 

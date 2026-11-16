@@ -75,7 +75,7 @@ public:
     bool CheckParamsShape();
     ge::graphStatus CheckAttr();
     void PrintTilingData();
-    void VectorBlockCalculate();
+    bool VectorBlockCalculate();
     void ReduceBlockCalculate();
     bool ValidateInputShape(int index, const std::vector<int64_t>& expected_dims);
     bool ValidateOutputShape(int index, const std::vector<int64_t>& expected_dims);
@@ -99,6 +99,14 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsDtype()
     constexpr int64_t FP32_ALIGNMENT = 32;
     inputDSize_ = baseDtype == ge::DT_FLOAT ? FP32_BYTES : FP16_BYTES;
     alignedPara_ = FP32_ALIGNMENT / inputDSize_;
+
+    // 基准张量自身也必须做支持范围校验
+    if (std::find(supportDtype.begin(), supportDtype.end(), baseDtype) == supportDtype.end()) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_, "input 0 (grad_hy)",
+                                              ge::TypeUtils::DataTypeToSerialString(baseDtype),
+                                              "supported dtypes are FLOAT and FLOAT16");
+        return false;
+    }
 
     // input check
     for (int64_t inputIdx = 1; inputIdx < INPUT_NUM; inputIdx++) {
@@ -221,11 +229,15 @@ ge::graphStatus ThnnFusedLstmCellGradTiling::CheckAttr()
     return ge::GRAPH_SUCCESS;
 }
 
-void ThnnFusedLstmCellGradTiling::VectorBlockCalculate()
+bool ThnnFusedLstmCellGradTiling::VectorBlockCalculate()
 {
     int64_t hiddenUbNum = HIDDEN_UB_NUM;
     int64_t sizeLimit = (rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / hiddenUbNum / FP32_BYTES / alignedPara_ *
                         alignedPara_;
+    OP_TILING_CHECK(sizeLimit < alignedPara_,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName_, "ubSize", std::to_string(rnnParams_.ubSize),
+                                                          "ubSize is too small for the vector tiling"),
+                    return false);
     // cut M
     rnnParams_.singleCoreM = Ops::Base::CeilDiv(rnnParams_.batch, rnnParams_.sysAivCoreNum);
     rnnParams_.mCnt = Ops::Base::CeilDiv(rnnParams_.batch, rnnParams_.singleCoreM);
@@ -240,7 +252,16 @@ void ThnnFusedLstmCellGradTiling::VectorBlockCalculate()
     rnnParams_.singleCoreNTail = rnnParams_.hiddenSize - (rnnParams_.nCnt - 1) * rnnParams_.singleCoreN;
     rnnParams_.baseN = rnnParams_.singleCoreN < sizeLimit ? Ops::Base::CeilAlign(rnnParams_.singleCoreN, alignedPara_) :
                                                             sizeLimit;
+    OP_TILING_CHECK(rnnParams_.baseN <= 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName_, "baseN", std::to_string(rnnParams_.baseN),
+                                                          "baseN must be greater than 0"),
+                    return false);
     rnnParams_.baseM = sizeLimit / rnnParams_.baseN;
+    OP_TILING_CHECK(rnnParams_.baseM <= 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName_, "baseM", std::to_string(rnnParams_.baseM),
+                                                          "baseM must be greater than 0"),
+                    return false);
+    return true;
 }
 
 void ThnnFusedLstmCellGradTiling::ReduceBlockCalculate()
@@ -270,13 +291,18 @@ ge::graphStatus ThnnFusedLstmCellGradTiling::Init()
     nodeName_ = context_->GetNodeName();
     OP_LOGD(nodeName_, "ThnnFusedLstmCellGrad tiling starts running");
     auto platformInfo = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Failed to get platform info."),
+                    return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     uint32_t aivCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_TILING_CHECK((aivCoreNum <= 0), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Failed to get core num."),
                     return ge::GRAPH_FAILED);
     size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    uint64_t ubSizePlatForm;
+    uint64_t ubSizePlatForm = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
+    OP_TILING_CHECK(ubSizePlatForm <= static_cast<uint64_t>(DEFAULT_UB_RESERVE_SIZE),
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Failed to get valid UB size."),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(CheckAttr() != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(nodeName_, "CheckAttr failed; propagate the lower-layer first error."),
                     return ge::GRAPH_FAILED);
@@ -294,7 +320,10 @@ ge::graphStatus ThnnFusedLstmCellGradTiling::Init()
     GetTanhMaxMinTmpSize(ge::Shape(dims), CONST_TWO, false, minSize, maxSize);
     rnnParams_.ubSize = ubSizePlatForm;
     rnnParams_.sysAivCoreNum = aivCoreNum;
-    VectorBlockCalculate();
+    OP_TILING_CHECK(
+        !VectorBlockCalculate(),
+        OP_LOGE_WITHOUT_REPORT(nodeName_, "VectorBlockCalculate failed; propagate the lower-layer first error."),
+        return ge::GRAPH_FAILED);
     ReduceBlockCalculate();
     SetTilingData();
     if (rnnParams_.isBias) {

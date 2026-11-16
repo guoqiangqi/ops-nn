@@ -5,7 +5,7 @@
 ## Applicable Products
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT products</term>: Not supported
+- <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 products</term>: Supported
@@ -30,7 +30,7 @@
 
 **Variable Definitions**
 
-* **Input gradients**: $\delta h_t$ (`gradHy`), $\delta c_t$ (`gradC`)
+* **Input gradients**: $\delta h_t$ (`gradHyOptional`), $\delta c_t$ (`gradCOptional`)
 * **Forward cache**: $i, f, g, o$ (activation values of each gate `storage`), $c_{t-1}$ (`cx`), $c_t$ (`cy`)
 * **Output gradients**: $\delta a_i, \delta a_f, \delta a_g, \delta a_o$ (stored in `gradGatesOut`), $\delta c_{t-1}$ (`gradCxOut`)
 
@@ -94,7 +94,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
   aclrtStream     stream)
 ```
 
-## aclnnFusedLstmCellBackwardGetWorkspaceSize
+## aclnnThnnFusedLstmCellBackwardGetWorkspaceSize
 
 - **Parameters:**
 
@@ -174,7 +174,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>hasBias</td>
       <td>Input</td>
       <td>Whether the bias gradient needs to be computed.</td>
-      <td>-</td>
+      <td>When true, gradBiasOut is computed and written. When false, its shape is not validated and it is not written, but it must still be non-null. Its content is undefined.</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -184,7 +184,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradGatesOut</td>
       <td>Output</td>
       <td>Indicates the gradients of the four gate pre-activation values in the LSTMCell forward pass.</td>
-      <td>The data type is consistent with input.</td>
+      <td>The data type must be consistent with that of input.</td>
       <td>FLOAT32, FLOAT16</td>
       <td>ND</td>
       <td>[batch, 4 * hidden_size]</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradCxOut</td>
       <td>Output</td>
       <td>Indicates the gradient of the input cell state in the forward propagation of LSTMCell.</td>
-      <td>The data type is consistent with input.</td>
+      <td>The data type must be consistent with that of input.</td>
       <td>FLOAT32, FLOAT16</td>
       <td>ND</td>
       <td>[batch, hidden_size]</td>
@@ -204,7 +204,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradBiasOut</td>
       <td>Output</td>
       <td>Indicates the gradient of the input bias in LSTM forward propagation.</td>
-      <td>Data type is consistent with input.</td>
+      <td>Data type is consistent with input. When hasBias is false, its shape is not validated and the output is not written; its content is undefined.</td>
       <td>FLOAT32, FLOAT16</td>
       <td>ND</td>
       <td>[4 * hidden_size]</td>
@@ -254,15 +254,18 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>If the input parameter is an aclTensor that is a non-optional input and is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>If the input parameter is an aclTensor and the data type is out of the supported range.</td>
     </tr>
     <tr>
       <td>If the input parameter is an aclTensor and the data types are inconsistent.</td>
     </tr>
     <tr>
-      <td>If the input parameter is an aclTensor and the shape does not meet the corresponding shape requirement.</td>
+      <td>If the input parameter is an aclTensor and the shape does not meet the corresponding shape requirement (the shape of gradBiasOut is not validated when hasBias is false).</td>
+    </tr>
+    <tr>
+      <td>If the input parameter is an aclTensor and the format is not ND.</td>
     </tr>
   </tbody>
   </table>
@@ -314,9 +317,14 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
   - aclnnThnnFusedLstmCellBackward defaults to a deterministic implementation.
 - Data types: all inputs and outputs that are actually passed must have the same data type. Optional inputs passed as nullptr are not involved in the data type consistency check.
 - Optional inputs: gradHyOptional and gradCOptional can be nullptr, indicating that the corresponding gradient is absent and an all-zero gradient of the same shape is used instead. If both are nullptr, the output gradients are directly set to zero without running the backward computation (Inf/NaN propagation is not performed in this case).
+- Shape constraints:
+  - batch and hidden_size must be positive integers. A zero dimension and dynamic shape markers such as -1/-2 are not supported.
+  - All inputs and outputs support only the ND format.
+  - When hasBias is false, gradBiasOut must still be non-null, but its shape is not validated and it is not written.
+- Value range constraints:
+  - storage holds the activation values of the forward gates. i, f, and o must be in (0, 1), and g must be in (-1, 1). Results are undefined when these ranges are exceeded.
 - Boundary value scenario description:
-  - When the input is Inf, the output is NAN.
-  - When the input is NaN, the output is NaN.
+  - When the input is Inf or NaN, it propagates according to IEEE 754, so the output may be Inf or NaN.
 
 ## Example
 

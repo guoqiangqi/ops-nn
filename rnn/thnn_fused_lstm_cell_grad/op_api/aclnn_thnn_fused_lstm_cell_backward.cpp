@@ -198,11 +198,19 @@ static bool CheckShapeValid(const aclTensor* gradHyOptional, const aclTensor* gr
 {
     // 以首个非空可选梯度(缺省时取cx)作为batch/hidden基准
     const aclTensor* baseTensor = GetBaseTensor(gradHyOptional, gradCOptional, cx);
+    const char* baseTensorName = gradHyOptional != nullptr ? "gradHyOptional" :
+                                 (gradCOptional != nullptr ? "gradCOptional" : "cx");
     OP_CHECK_WRONG_DIMENSION(baseTensor, DIM_TWO, return false);
     auto baseShape = baseTensor->GetViewShape();
     int64_t hiddenSize = baseShape[HIDDEN_DIM];
     int64_t batch = baseShape[BATCH_DIM];
-    CHECK_RET(hiddenSize > 0 && batch > 0, false);
+    if (hiddenSize <= 0 || batch <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Input tensor %s dim 0 (batch) and dim 1 (hidden_size) must be greater than 0, "
+                "but got batch=%ld, hidden_size=%ld.",
+                baseTensorName, batch, hiddenSize);
+        return false;
+    }
     std::vector<int64_t> biasDim = {GATE_COUNT * hiddenSize};
     std::vector<int64_t> storageDim = {batch, GATE_COUNT * hiddenSize};
     std::vector<int64_t> hiddenDim = {batch, hiddenSize};

@@ -19,9 +19,9 @@
 
 **变量定义**
 
-* **输入梯度**：$\delta h_t$ (`gradHy`)， $\delta c_t$ (`gradC`)
+* **输入梯度**：$\delta h_t$ (`dhy`)， $\delta c_t$ (`dc`)
 * **前向缓存**：$i，f，g，o$ (各门激活值`storage`)，$c_{t-1}$ (`cx`)，$c_t$ (`cy`)
-* **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入`gradInGatesOut`)，$\delta c_{t-1}$ (`gradCPrevOut`)
+* **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入`dgates`)，$\delta c_{t-1}$ (`dc_prev`)
 
 **第一阶段：中间梯度与状态回传**
 
@@ -56,7 +56,8 @@ $$
 \delta b = \sum_{n=1}^{N} \begin{bmatrix} \delta a_i \\ \delta a_f \\ \delta a_g \\ \delta a_o \end{bmatrix}_n
 $$
 
-- **参数说明：**
+## 参数说明
+
   <table style="undefined;table-layout: fixed; width: 1250px"><colgroup>
   <col style="width: 150px">
   <col style="width: 150px">
@@ -132,7 +133,7 @@ $$
     <tr>
       <td>has_bias</td>
       <td>属性</td>
-      <td>是否需要计算bias梯度。</td>
+      <td><ul><li>是否计算偏置梯度。</li><li>默认值为false。</li><li>为false时`db`仍需传入，但其shape不校验、该输出不会被写入，内容无定义。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -140,7 +141,12 @@ $$
 
 ## 约束说明
 
-无
+- `dhy`、`dc`、`cx`、`cy`、`storage`、`dgates`、`dc_prev`、`db` 的数据类型必须一致，且仅支持FLOAT、FLOAT16。
+- `dhy`、`dc`、`cx`、`cy`、`dc_prev` 的shape必须为[batch, hidden_size]；`storage`、`dgates` 的shape必须为[batch, 4 * hidden_size]；`has_bias` 为true时 `db` 的shape必须为[4 * hidden_size]，为false时不校验 `db` 的shape。
+- `batch` 与 `hidden_size` 必须为正整数，不支持0维度及-1/-2等动态shape标记。
+- 所有输入输出仅支持ND格式。
+- `storage` 表示前向各门激活值，须满足 `i`、`f`、`o` 在 (0, 1) 内，`g` 在 (-1, 1) 内；超出该值域时结果无定义。
+- 当输入为Inf或NaN时，按IEEE 754规则传播，输出可能为Inf或NaN。
 
 ## 调用说明
 
