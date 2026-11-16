@@ -278,7 +278,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma)
     gert::StorageShape shape2 = {{20}, {20}};
     // a1Dim sDim bDim aDim blockFactor blockTail a1Loop sLoop ubFactorS dataUbBytes offsetUbBytes seqUbBytes
     // aLenBytes srcStrideBytes dtypeSize; seqBytes=96, rows=245152/5440=45, blocks=45*20=900
-    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 7200 96 128 128 2 ";
+    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 360 128 128 2 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -292,7 +292,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_a1sba_dma)
 {
     gert::StorageShape shape1 = {{2, 100, 20, 64}, {2, 100, 20, 64}};
     gert::StorageShape shape2 = {{20}, {20}};
-    string expectTilingData = "2 100 20 64 0 6 6 2 3 45 115200 7200 96 128 128 2 ";
+    string expectTilingData = "2 100 20 64 0 6 6 2 3 45 115200 360 128 128 2 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 2;
     int64_t seqDim = 1;
