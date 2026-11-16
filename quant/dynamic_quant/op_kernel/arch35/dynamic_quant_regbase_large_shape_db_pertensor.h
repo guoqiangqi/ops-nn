@@ -457,8 +457,13 @@ template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmertrical>
 __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, isSymmertrical>::CopyInByEle(
     int64_t offset, uint32_t loopIndex, uint32_t elementNum, uint8_t rightPadding)
 {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(elementNum * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> padParams{true, 0, rightPadding, 0};
+#else
     DataCopyParams copyParams{1, (uint16_t)(elementNum * sizeof(T)), 0, 0};
     DataCopyPadParams padParams{true, 0, rightPadding, 0};
+#endif
 
     LocalTensor<T> inLocal = inQueue.AllocTensor<T>();
     DataCopyPad(inLocal, inGm[offset], copyParams, padParams);
