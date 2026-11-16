@@ -125,8 +125,8 @@ public:
             .Format(dataFormat);
         aicoreRegbaseConfig.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreRegbaseConfig);
-        this->AICore().AddConfig("ascend960dt", aicoreRegbaseConfig);
-        this->AICore().AddConfig("ascend960pr", aicoreRegbaseConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreRegbaseConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreRegbaseConfig);
     }
 };
 OP_ADD(CrossEntropyLossGrad);

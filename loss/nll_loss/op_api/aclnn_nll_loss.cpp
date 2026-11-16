@@ -70,8 +70,8 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportListSocV
     switch (curArchSoc) {
         case NpuArch::DAV_2201:
         case Ops::Base::DAV_3510:
-        case NpuArch::DAV_9202:
-        case NpuArch::DAV_9201: {
+        case Ops::Base::DAV_9202:
+        case Ops::Base::DAV_9201: {
             return LOSS_ASCEND910B_DTYPE_SUPPORT_LIST;
         }
         case NpuArch::DAV_1001: {
