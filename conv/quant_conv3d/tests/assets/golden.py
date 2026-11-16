@@ -55,8 +55,9 @@ def simulate_hf32_precision(data, short_soc_version=None):
 
 
 def is_ascend950(short_soc_version):
-    """Check if the target is Ascend 950PR/950DT"""
-    return short_soc_version in ("Ascend950", "Ascend350")
+    """Check if the target is Ascend 950PR/950DT or 960PR/960DT (Regbase)."""
+    soc = str(short_soc_version) if short_soc_version else ""
+    return any(k in soc for k in ("950", "351", "960", "920", "5162"))
 
 
 def process_formats(x, filter, input_formats):
@@ -448,11 +449,11 @@ def quant_conv3d_golden(
     )
 
     scale_np = scale if isinstance(scale, np.ndarray) else np.array(scale)
-    scale_tensor = torch.from_numpy(
-        scale_np.astype(np.uint32)
-        .view(np.float32)
-        .reshape(1, scale_np.shape[0], 1, 1, 1)
+    # NPU fixpipe取bits[31:13]共19位作为fp32做dequant
+    scale_f32 = np.bitwise_and(scale_np.astype(np.uint32), np.uint32(0xFFFFE000)).view(
+        np.float32
     )
+    scale_tensor = torch.from_numpy(scale_f32.reshape(1, scale_f32.shape[0], 1, 1, 1))
     out = torch.multiply(out, scale_tensor)
     out = out.numpy()
 

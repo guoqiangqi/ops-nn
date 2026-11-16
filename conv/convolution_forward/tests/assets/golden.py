@@ -110,12 +110,15 @@ def simulate_hf32_precision(data, short_soc_version=None):
 
 
 def is_ascend950(short_soc_version=None):
-    """Ascend950(arch35/Regbase)系列: aclnnConvolution底层走Conv2DV2 L0算子,
-    cubeMathType数值语义与910B不同, 需按新语义模拟."""
+    """Ascend950(arch35/Regbase)及Ascend960(arch51/Regbase)系列:
+    aclnnConvolution底层均走Regbase路径(Conv2DV2 L0算子),
+    cubeMathType数值语义一致, golden按同一套规则模拟.
+    覆盖: 950DT/950PR(Short_SoC=Ascend950, Arch=3510),
+          960DT/960PR(Short_SoC含960/920/5162, Arch=9201/9202/5162)."""
     if not short_soc_version:
         return False
     soc = str(short_soc_version)
-    return "950" in soc or "351" in soc
+    return any(k in soc for k in ("950", "351", "960", "920", "5162"))
 
 
 def convert_output_dtype(out, output_dtype):
@@ -184,20 +187,33 @@ def convert_output_dtype(out, output_dtype):
 
 
 def decode_scale_tensor(scale_tensor):
+    """Decode int64/uint64 scale tensor to float32.
+
+    NPU fixpipe hardware (set_quant_pre) extracts bits[31:13] (19 bits:
+    1 sign + 8 exp + 10 mantissa) from the uint64 and interprets them as
+    fp32 for dequant multiply.
+    Golden must replicate: mask low 13 bits to zero, then view as fp32.
+    """
     if scale_tensor is None:
         return None
     if isinstance(scale_tensor, (int, float)):
         return np.array([float(scale_tensor)], dtype=np.float32)
 
+    def _decode_u64(arr):
+        u32 = arr.astype(np.uint32)
+        # NPU取bits[31:13]共19位作为fp32 → 掩码低13位
+        u32 = np.bitwise_and(u32, np.uint32(0xFFFFE000))
+        return u32.view(np.float32)
+
     if isinstance(scale_tensor, np.ndarray):
         if scale_tensor.dtype == np.int64 or scale_tensor.dtype == np.uint64:
-            return scale_tensor.astype(np.uint32).view(np.float32)
+            return _decode_u64(scale_tensor)
         return scale_tensor.astype(np.float32)
 
     if isinstance(scale_tensor, torch.Tensor):
         np_arr = scale_tensor.cpu().numpy()
         if np_arr.dtype == np.int64 or np_arr.dtype == np.uint64:
-            return np_arr.astype(np.uint32).view(np.float32)
+            return _decode_u64(np_arr)
         return np_arr.astype(np.float32)
 
     return np.array(scale_tensor, dtype=np.float32)
@@ -312,7 +328,6 @@ def _compute_conv_forward(
 
     res_quant_dtype = None
     if is_ascend950(short_soc_version) and conv_dim in (1, 2, 3) and not transposed:
-        # Ascend950(Regbase)数值语义, 严格对齐aclnn宿主代码行为:
         # 1) promote dtype(GetUpperFloatDataType): input/weight一致取该dtype, 不一致(或含fp32)为FP32;
         # 2) cubeMathType==2(USE_FP16, CalcUseFp16PromoteType): 输入/权重/bias统一量化到FP16网格,
         #    结果量化FP16(UpdateOutputDtype强制outputDtype=FP16)后cast到用户输出dtype;
@@ -321,9 +336,7 @@ def _compute_conv_forward(
         #    fixpipe中以FP32参与累加, 不做HF32量化), 结果FP32;
         # 4) cubeMathType==0(KEEP_DTYPE): 保持promote dtype, 不做HF32模拟;
         # 5) bf16/fp16输入(UpdateOutputDtype: outputDtype=upperDtype): 结果先量化到promote dtype
-        #    (底层二进制输出dtype)再cast到用户输出dtype, 避免双重舍入差异.
-        # 注: 设备侧个别tiling子路径未按enableHf32执行HF32化(实测走全精度FP32, 且跨执行非确定),
-        # 该行为与宿主代码声明语义不一致, 属算子侧问题, golden按代码语义生成以暴露该偏差.
+        #    (底层二进制输出dtype)再cast到用户输出dtype, 避免双重舍入差异
         promote = input_dtype_str if input_dtype_str == weight_dtype_str else "float32"
         if promote in ("float32", "bfloat16", "float16"):
             if cubeMathType == 2:
@@ -485,7 +498,7 @@ def _compute_conv_forward(
         out = out + bias_expanded.to(out.dtype)
 
     if res_quant_dtype is not None and isinstance(out, torch.Tensor):
-        # Ascend950: 底层二进制以upperDtype输出Conv结果, 再cast到用户输出dtype,
+        # 底层二进制以upperDtype输出Conv结果, 再cast到用户输出dtype,
         # golden需先量化到该中间dtype, 避免双重舍入差异
         out = out.to(res_quant_dtype)
 
@@ -908,8 +921,7 @@ def aclnn_quant_conv_golden(
         if isinstance(x, torch.Tensor)
         else (str(getattr(x, "dtype", "")))
     )
-    # aclnnQuantConvolution的offset输入当前为"暂不支持"(见aclnn_quant_convolution.h:
-    # "@param [in] offset: npu, offset ... 暂不支持"), 宿主侧L0调用未传递offset张量,
+    # aclnnQuantConvolution的offset输入当前为"暂不支持", 宿主侧L0调用未传递offset张量,
     # 设备侧不参与计算; golden跟随API现状, 不应用offset
     offset_np = None
 

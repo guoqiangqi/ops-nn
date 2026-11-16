@@ -338,9 +338,11 @@ def quant_conv2d_golden(
     )
 
     scale_np = scale if isinstance(scale, np.ndarray) else np.array(scale)
-    scale_tensor = torch.from_numpy(
-        scale_np.astype(np.uint32).view(np.float32).reshape(1, scale_np.shape[0], 1, 1)
+    # NPU fixpipe取bits[31:13]共19位作为fp32做dequant
+    scale_f32 = np.bitwise_and(scale_np.astype(np.uint32), np.uint32(0xFFFFE000)).view(
+        np.float32
     )
+    scale_tensor = torch.from_numpy(scale_f32.reshape(1, scale_f32.shape[0], 1, 1))
     out = torch.multiply(out, scale_tensor)
     out = out.numpy()
 

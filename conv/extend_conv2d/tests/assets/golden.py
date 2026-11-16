@@ -350,12 +350,18 @@ def extend_conv2d_golden(
     scale0_np = None
     if scale0 is not None:
         scale0_arr = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
-        scale0_np = scale0_arr.astype(np.uint32).view(np.float32)
+        # NPU fixpipe取bits[31:13]共19位作为fp32做dequant
+        # (set_quant_pre: "bits[31:13] is deq value of fp32")
+        scale0_np = np.bitwise_and(
+            scale0_arr.astype(np.uint32), np.uint32(0xFFFFE000)
+        ).view(np.float32)
 
     scale1_np = None
     if scale1 is not None:
         scale1_arr = scale1 if isinstance(scale1, np.ndarray) else np.array(scale1)
-        scale1_np = scale1_arr.astype(np.uint32).view(np.float32)
+        scale1_np = np.bitwise_and(
+            scale1_arr.astype(np.uint32), np.uint32(0xFFFFE000)
+        ).view(np.float32)
 
     if isinstance(strides, (list, tuple)):
         if len(strides) == 4:

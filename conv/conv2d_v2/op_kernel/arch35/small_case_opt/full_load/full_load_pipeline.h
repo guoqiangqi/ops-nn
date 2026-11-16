@@ -33,6 +33,13 @@ struct FullLoadPipeline {
     __aicore__ inline void operator()(const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                       const ExtendParams* ep) const
     {
+        if (tiling.hf32Enable) {
+            SetHF32Mode(tiling.hf32Enable);
+            SetHF32TransMode(tiling.hf32TransMode);
+        } else {
+            SetHF32Mode(0);
+            SetHF32TransMode(0);
+        }
         BlockScheduler<BlockCtxT, TilingData, Scheme> scheduler;
         BlockCtxT blockCtx = scheduler(tiling);
         if (!blockCtx.active || blockCtx.actualCo == 0)
