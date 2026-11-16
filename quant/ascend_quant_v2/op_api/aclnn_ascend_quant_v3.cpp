@@ -18,6 +18,7 @@
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
+#include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "aclnn_util.h"
 
@@ -301,6 +302,12 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     }
 
     // check input int4
+    // ViewCopy cannot scatter packed INT4 elements; report an invalid layout before graph construction.
+    if (y->GetDataType() == op::DataType::DT_INT4 && !IsContiguous(y)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnAscendQuantV3", "y", "non-contiguous",
+                                              "INT4 output must be contiguous");
+        return false;
+    }
     if (y->GetDataType() == op::DataType::DT_INT4 && !CheckInt4LastDim(x)) {
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID,
                                "check int4 output shape failed; propagate lower-layer first error");

@@ -26,6 +26,44 @@ protected:
     static void TearDownTestCase() { cout << "l2_ascend_quant_v3_test TearDown" << endl; }
 };
 
+TEST_F(l2_ascend_quant_v3_test, ascend910B2_int4_noncontiguous_output)
+{
+    const vector<vector<int64_t>> strides = {{12, 1}, {16, 2}, {6, 1}, {4, 1}};
+    const vector<int64_t> offsets = {0, 0, 0, 8};
+    for (size_t i = 0; i < strides.size(); ++i) {
+        SCOPED_TRACE(i);
+        auto x_desc = TensorDesc({2, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto scale_desc = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto y_desc = TensorDesc({2, 8}, ACL_INT4, ACL_FORMAT_ND, strides[i], offsets[i], {64});
+        int32_t dtype = ACL_INT4;
+        auto ut = OP_API_UT(aclnnAscendQuantV3,
+                            INPUT(x_desc, scale_desc, (aclTensor*)nullptr, false, "round", dtype, -1), OUTPUT(y_desc));
+        uint64_t workspace_size = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_ascend_quant_v3_test, ascend910B2_supported_output_layouts)
+{
+    // Keep both the contiguous INT4 path and the byte-addressable strided output paths available.
+    const vector<aclDataType> dtypes = {ACL_INT4, ACL_INT8, ACL_INT32};
+    for (auto dtype : dtypes) {
+        SCOPED_TRACE(dtype);
+        int32_t dstType = dtype;
+        auto x_desc = TensorDesc({2, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto scale_desc = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto y_desc = dtype == ACL_INT32 ?
+                          TensorDesc({2, 1}, dtype, ACL_FORMAT_ND, {2, 1}, 0, {2, 2}) :
+                          TensorDesc({2, 8}, dtype, ACL_FORMAT_ND,
+                                     {dtype == ACL_INT4 ? 8 : 12, 1}, 0,
+                                     {2, dtype == ACL_INT4 ? 8 : 12});
+        auto ut = OP_API_UT(aclnnAscendQuantV3,
+                            INPUT(x_desc, scale_desc, (aclTensor*)nullptr, false, "round", dstType, -1), OUTPUT(y_desc));
+        uint64_t workspace_size = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+    }
+}
+
 TEST_F(l2_ascend_quant_v3_test, ascend910B2_normal_1)
 {
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND)

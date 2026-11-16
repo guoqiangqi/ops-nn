@@ -54,6 +54,44 @@ TEST_F(l2_dynamic_quant_test, ascend910B2_dynamic_quant_bf16)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
 
+TEST_F(l2_dynamic_quant_test, ascend910B2_dynamic_quant_int4_noncontiguous_output)
+{
+    const vector<vector<int64_t>> strides = {{12, 1}, {16, 2}, {6, 1}, {4, 1}};
+    const vector<int64_t> offsets = {0, 0, 0, 8};
+    for (size_t i = 0; i < strides.size(); ++i) {
+        SCOPED_TRACE(i);
+        auto x_desc = TensorDesc({2, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto y_desc = TensorDesc({2, 8}, ACL_INT4, ACL_FORMAT_ND, strides[i], offsets[i], {64});
+        auto scale_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+        auto ut = OP_API_UT(aclnnDynamicQuant, INPUT(x_desc, (aclTensor*)nullptr), OUTPUT(y_desc, scale_desc));
+        uint64_t workspace_size = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_dynamic_quant_test, ascend910B2_dynamic_quant_int4_contiguous_output)
+{
+    auto x_desc = TensorDesc({2, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto y_desc = TensorDesc({2, 8}, ACL_INT4, ACL_FORMAT_ND, {8, 1}, 0, {2, 8});
+    auto scale_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnDynamicQuant, INPUT(x_desc, (aclTensor*)nullptr), OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_dynamic_quant_test, ascend910B2_dynamic_quant_int8_noncontiguous_output)
+{
+    auto x_desc = TensorDesc({2, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto y_desc = TensorDesc({2, 8}, ACL_INT8, ACL_FORMAT_ND, {12, 1}, 0, {2, 12});
+    auto scale_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnDynamicQuant, INPUT(x_desc, (aclTensor*)nullptr), OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
 // TEST_F(l2_dynamic_quant_test, case_for_fault_injection_01)
 // {
 //     (void)setenv("FOR_FAULT_INJECTION", "1", 1);

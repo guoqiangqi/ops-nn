@@ -62,6 +62,32 @@ TEST_F(l2_dynamic_quant_v2_test, ascend910B2_dynamic_quant_v2_bf16_int4)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
+TEST_F(l2_dynamic_quant_v2_test, ascend910B2_dynamic_quant_v2_int4_noncontiguous_output)
+{
+    const vector<vector<int64_t>> strides = {{12, 1}, {16, 2}, {6, 1}, {4, 1}};
+    const vector<int64_t> offsets = {0, 0, 0, 8};
+    for (size_t i = 0; i < strides.size(); ++i) {
+        SCOPED_TRACE(i);
+        auto x_desc = TensorDesc({2, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto y_desc = TensorDesc({2, 8}, ACL_INT4, ACL_FORMAT_ND, strides[i], offsets[i], {64});
+        auto scale_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto offset_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+        int64_t dstType = ACL_INT4;
+        uint64_t workspace_size = 0;
+
+        // V2 selects symmetric/asymmetric quantization from offsetOut; both use the shared layout check.
+        auto symmetric_ut = OP_API_UT(aclnnDynamicQuantV2,
+                                      INPUT(x_desc, (aclTensor*)nullptr, (aclTensor*)nullptr, dstType),
+                                      OUTPUT(y_desc, scale_desc, (aclTensor*)nullptr));
+        EXPECT_EQ(symmetric_ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+
+        auto asymmetric_ut = OP_API_UT(aclnnDynamicQuantV2,
+                                       INPUT(x_desc, (aclTensor*)nullptr, (aclTensor*)nullptr, dstType),
+                                       OUTPUT(y_desc, scale_desc, offset_desc));
+        EXPECT_EQ(asymmetric_ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
 TEST_F(l2_dynamic_quant_v2_test, ascend910B2_dynamic_quant_v2_bf16_int32)
 {
     TensorDesc x_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
