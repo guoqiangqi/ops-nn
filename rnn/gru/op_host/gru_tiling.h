@@ -31,6 +31,7 @@ constexpr int32_t DEFAULT_RETURN = -2;
 constexpr int32_t DEFAULT_PARAMS_INPUT_SIZE = 2;
 constexpr int32_t DEFAULT_XSHAPE_SIZE = 3;
 constexpr int32_t DEFAULT_WSHAPE_SIZE = 2;
+constexpr int32_t BIAS_DIMS_CHECK = 1;
 constexpr int32_t DYNAMIC_DIM = -1;
 constexpr int32_t BLOCK_DIM = 32;
 constexpr int32_t WORKSPACE_SIZE = 4096;
@@ -70,7 +71,6 @@ struct GruTiling {
     uint64_t ubSize{0};
     uint64_t l1Size{0};
     int64_t sysAicCoreNum{0};
-    int64_t sysAivCoreNum{0};
 
     // vector block params
     int64_t singleCoreM{0};
