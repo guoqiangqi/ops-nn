@@ -95,8 +95,14 @@ ge::graphStatus IsPpMatmulEinsumMode(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
     const gert::Shape& x1Shape = context->GetInputShape(0)->GetOriginShape();
     const gert::Shape& x2Shape = context->GetInputShape(1)->GetOriginShape();
-    int64_t batch = x1Shape[permX1[BATCH_IDX]];
-    int64_t k = x1Shape[permX1[K_IDX]];
+    const size_t x1DimNum = x1Shape.GetDimNum();
+    const size_t x2DimNum = x2Shape.GetDimNum();
+    OP_TILING_CHECK(
+        (x1DimNum != ALLOW_DIM) || (x2DimNum != ALLOW_DIM),
+        OP_LOGI(context->GetNodeName(), "PpMatmulEinsum requires 3-D inputs, got %zu and %zu.", x1DimNum, x2DimNum),
+        return ge::GRAPH_FAILED);
+    const int64_t batch = x1Shape[permX1[BATCH_IDX]];
+    const int64_t k = x1Shape[permX1[K_IDX]];
     if (k >= SUPPORTED_INNER_AXIS || batch * k >= SUPPORTED_INNER_AXIS) {
         OP_LOGI(context->GetNodeName(), "When K > 65535 or Batch*K > 65535, hit PpMatmulEinsum.");
         return ge::GRAPH_SUCCESS;
@@ -105,15 +111,11 @@ ge::graphStatus IsPpMatmulEinsumMode(gert::TilingContext* context)
         OP_LOGI(context->GetNodeName(), "When PermX2 = [0, 2, 1], hit PpMatmulEinsum.");
         return ge::GRAPH_SUCCESS;
     }
-    const size_t x1DimNum = x1Shape.GetDimNum();
-    const size_t x2DimNum = x2Shape.GetDimNum();
-    if ((x1DimNum == ALLOW_DIM) && (x2DimNum == ALLOW_DIM)) {
-        if ((context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) &&
-            (context->GetInputDesc(1)->GetDataType() == ge::DT_FLOAT) &&
-            (context->GetOutputDesc(0)->GetDataType() == ge::DT_FLOAT)) {
-            OP_LOGI(context->GetNodeName(), "When input and output are Fp32, hit PpMatmulEinsum.");
-            return ge::GRAPH_SUCCESS;
-        }
+    if ((context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) &&
+        (context->GetInputDesc(1)->GetDataType() == ge::DT_FLOAT) &&
+        (context->GetOutputDesc(0)->GetDataType() == ge::DT_FLOAT)) {
+        OP_LOGI(context->GetNodeName(), "When input and output are Fp32, hit PpMatmulEinsum.");
+        return ge::GRAPH_SUCCESS;
     }
     OP_LOGI(context->GetNodeName(), "Current scenario does not support PpMatmulEinsum.");
     return ge::GRAPH_FAILED;
