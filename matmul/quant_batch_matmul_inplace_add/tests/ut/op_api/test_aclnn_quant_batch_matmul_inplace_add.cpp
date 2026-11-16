@@ -9,6 +9,8 @@
  */
 
 #include <gmock/gmock.h>
+#include <algorithm>
+#include <limits>
 #include <vector>
 #include <fstream>
 #include <cctype>
@@ -206,10 +208,17 @@ TEST_P(QuantBatchMatmulInplaceAddApiTest, dav3510_csv_test)
                         INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, yInputDesc, param.transposeX1,
                               param.transposeX2, param.groupSize),
                         OUTPUT());
-    uint64_t workspaceSize = 0;
+    uint64_t workspaceSize = std::numeric_limits<uint64_t>::max();
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     if (param.checkRet) {
         EXPECT_EQ(aclRet, param.expectRet);
+        const bool emptyMatmul = param.x1Shape.size() == 2 && param.x2Shape.size() == 2 &&
+                                 (param.x1Shape[param.transposeX1 ? 1 : 0] == 0 ||
+                                  param.x2Shape[param.transposeX2 ? 0 : 1] == 0);
+        if (aclRet == ACLNN_SUCCESS && (emptyMatmul || std::find(param.yInputShape.begin(), param.yInputShape.end(),
+                                                                 0) != param.yInputShape.end())) {
+            EXPECT_EQ(workspaceSize, 0U);
+        }
     }
 }
 

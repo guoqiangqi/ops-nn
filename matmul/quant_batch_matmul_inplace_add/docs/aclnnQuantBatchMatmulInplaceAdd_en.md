@@ -144,7 +144,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
         <td>yRef (aclTensor*)</td>
         <td>Input/Output</td>
         <td>The accumulation input and the output updated in place, corresponding to Y_in and Y_out in the formulas.</td>
-        <td>If x1 is an empty tensor with m=0 or x2 is an empty tensor with n=0, the output is an empty tensor.<br/>A contiguous tensor is required.</td>
+        <td>Empty tensors are supported. See <a href="#empty-tensor-handling">Empty Tensor Handling</a>.<br/>The tensor must be contiguous when computation is performed.</td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>2</td>
@@ -300,6 +300,16 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 ## Constraints
 
 - Deterministic computation: aclnnQuantBatchMatmulInplaceAdd defaults to a deterministic implementation.
+
+### Empty Tensor Handling
+
+- x1, x2, x1ScaleOptional, x2Scale, and yRef must not be nullptr. x1, x2, and yRef must be two-dimensional tensors.
+- M is the row count of x1 after applying transposeX1, and N is the column count of x2 after applying transposeX2. After these checks pass, if M=0, N=0, or either dimension of yRef is 0, the interface returns success with workspaceSize=0. It performs no input contiguous conversion, matrix multiplication, or in-place addition. Computation constraints, including K matching, scale shapes, transpose combinations, and groupSize, are not checked in this case.
+- An early return leaves the shape and data of yRef unchanged. Even if M=0 or N=0 while yRef is nonempty, the interface does not resize yRef to an empty tensor.
+- The computation constraints below apply when none of these early-return conditions holds. K=0 remains unsupported when M and N are nonzero and yRef is nonempty.
+
+### Computation Constraints for Nonempty Tensors
+
 - Only transposeX1=true and transposeX2=false are currently supported. M and N must be nonnegative integers, and K must be a positive integer.
 - Constraints on groupSize:
   - groupSize is decomposed into groupSizeM, groupSizeN, and groupSizeK using the following formulas. If one or more components are 0, they are inferred from the shapes of x1, x2, x1ScaleOptional, and x2Scale before computation. For example, groupSizeM=0 requests inference of the group size along M: groupSizeM = m / scaleM, where m must be divisible by scaleM. Here, m is the M dimension of x1, and scaleM is the M dimension of x1ScaleOptional.

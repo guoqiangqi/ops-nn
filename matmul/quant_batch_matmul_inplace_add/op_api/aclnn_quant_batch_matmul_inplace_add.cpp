@@ -16,6 +16,7 @@
 #include "aclnn_quant_batch_matmul_inplace_add.h"
 #include "quant_batch_matmul_inplace_add_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/op_api/quant_matmul_util.h"
 #include <dlfcn.h>
 #include "securec.h"
 #include "opdev/common_types.h"
@@ -563,7 +564,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
         swapedShape.SetDim(dimNum - kThirdLastDim, lastSecondDim); // kThirdLastDim: 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
-        mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
+        mxScaleTensor = Ops::NN::ContiguousMxScale(mxScaleTensor, executor);
     }
     CHECK_RET(mxScaleTensor != nullptr, false);
     return true;
@@ -871,9 +872,16 @@ static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose,
 static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, aclOpExecutor* executor)
 {
-    // torch非连续转连续处理
     CHECK_RET(CheckRequiredTensorsNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    // Empty matmul dimensions or an empty in-place output require no computation.
+    // Return before input normalization and computation checks, leaving yRef unchanged.
+    const MatmulShapeInfo shapeInfo = GetMatmulShapeInfo(params);
+    if (shapeInfo.mDim == 0 || shapeInfo.nDim == 0 || params.yRef->IsEmpty()) {
+        OP_LOGD("aclnnQuantBatchMatmulInplaceAdd empty M, N or yRef");
+        return ACLNN_SUCCESS;
+    }
+    // torch非连续转连续处理
     auto x2ScaleNd = SetTensorToNDFormat(params.x2Scale);
     CHECK_RET(x2ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto x1ScaleNd = SetTensorToNDFormat(params.x1ScaleOptional);
@@ -898,11 +906,6 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     OP_LOGD("Infer groupSize success. groupSize: %ld.", params.groupSize);
     OP_CHECK(CheckGroupSize(params), OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed."),
              return ACLNN_ERR_PARAM_INVALID);
-    MatmulShapeInfo shapeInfo = GetMatmulShapeInfo(params);
-    if (shapeInfo.mDim == 0 || shapeInfo.nDim == 0) {
-        OP_LOGD("aclnnQuantBatchMatmulInplaceAdd empty tensor m/n=0");
-        return ACLNN_SUCCESS;
-    }
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
     bool transposeX2 = QBMMIAGetTransposeAttrValue(params.x2, params.transposeX2, true);
     // Invoke l0 operator QuantBatchMatmulInplaceAdd for calculation.

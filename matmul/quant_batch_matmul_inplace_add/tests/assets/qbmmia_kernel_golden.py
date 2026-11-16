@@ -122,6 +122,12 @@ def _kernel_compute(
     group_size=0,
     **kwargs,
 ):
+    m = x1.shape[-1] if transpose_x1 else x1.shape[-2]
+    n = x2.shape[-2] if transpose_x2 else x2.shape[-1]
+    # Match the aclnn no-op path without changing the in-place output shape or values.
+    if m == 0 or n == 0 or y.size == 0:
+        return [y.astype(np.float32)]
+
     is_mx = "e8m0" in str(x2_scale.dtype)
 
     if is_mx:
