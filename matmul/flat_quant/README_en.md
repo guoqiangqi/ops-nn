@@ -49,22 +49,24 @@ English | [简体中文](./README.md)
 
   pergroup quantization mode
 
-  1. The shape of x'' after the matrix multiplication is [M,N1,N2]. Before computing mx_quantize in the pergroup quantization mode, reshape it into [M,N1*N2], denoted as x2.
+  The following formulas apply when dst_type_max has its default value of 0, all elements in the group are finite, and the maximum absolute value groupMax after conversion to BFLOAT16 satisfies $2^{-125} \le groupMax < 2^{128}$.
 
-  2. Group x2 along the second dimension by groupsize, which contains elements e0,e1...e31. Compute emax:
+  1. The shape of x'' after the matrix multiplication is [M,N1,N2]. Before quantization, convert the result to BFLOAT16 using CAST_RINT, then reshape it into [M,N1*N2], denoted as x2.
 
-     $$
-     emax = max(e0,e1....e31)
-     $$
-
-  3. Compute reduceMaxValue and sharedExp:
+  2. Group x2 along the second dimension with groupSize=32. Each group contains elements e0,e1...e31. Compute the maximum absolute value groupMax.
 
      $$
-     reduceMaxValue = log2(reduceMax(x2),groupSize=32)
+     groupMax = max(abs(e0),abs(e1),...,abs(e31))
+     $$
+
+  3. Extract the integer exponent groupExp of the maximum absolute value and subtract the maximum exponent of the target FP4_E2M1 format, targetMaxExp=2, to obtain sharedExp.
+
+     $$
+     groupExp = floor(log2(groupMax))
      $$
 
      $$
-     sharedExp[M,N1*N2/32] = reduceMaxValue -emax
+     sharedExp[M,N1*N2/32] = groupExp - targetMaxExp
      $$
 
   4. Compute quantScale:
@@ -73,11 +75,13 @@ English | [简体中文](./README.md)
      quantScale[M,N1*N2/32] = 2 ^ {sharedExp[M,N1*N2/32]}
      $$
 
-  5. Each groupsize shares one quantScale. Compute out:
+  5. Every 32 elements share one quantScale. Compute out.
 
      $$
      out = x2 / quantScale
      $$
+
+  All-zero groups, groups containing only BFLOAT16 subnormal values, groups of normal values below the range above, and groups containing Inf/NaN use the implementation's boundary handling.
 
 ## Parameters
 
