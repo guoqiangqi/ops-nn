@@ -9,6 +9,7 @@
  */
 #include "aclnn_rrelu_with_noise.h"
 #include "level0/zero_op.h"
+#include "level0/rrelu_with_noise.h"
 #include "aclnn_kernels/slice.h"
 #include "level0/concat.h"
 #include "aclnn_kernels/reshape.h"
@@ -301,10 +302,31 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
 
     const aclTensor* reluOut = nullptr;
     if (training) {
-        auto status = ComputeTrainingMode(selfReshapeOut, noiseContiguous, self, noise, selfContiguous, lower, upper,
-                                          seed, offset, newSelfShape, oldSelfShape, oldNoiseShape, selfTensorSize,
-                                          noiseTensorSize, &reluOut, uniqueExecutor.get());
-        CHECK_RET(status == ACLNN_SUCCESS, status);
+        auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        if (curArch == NpuArch::DAV_3510) {
+            // 950：训练模式单 kernel 实现（确定性 PRNG，仅依赖元素线性索引与 seed/offset）
+            CHECK_RET(lower->ToFloat() <= upper->ToFloat(), ACLNN_ERR_PARAM_INVALID);
+            CHECK_RET(seed >= 0, ACLNN_ERR_PARAM_INVALID);
+            CHECK_RET(offset >= 0, ACLNN_ERR_PARAM_INVALID);
+            CHECK_RET(offset % 4 == 0, ACLNN_ERR_PARAM_INVALID);
+            const aclTensor* noiseOut = nullptr;
+            reluOut = l0op::RreluWithNoise(selfReshapeOut, seed, offset, lower->ToFloat(), upper->ToFloat(),
+                                           &noiseOut, uniqueExecutor.get());
+            CHECK_RET(reluOut != nullptr && noiseOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            // 拍平输入时 kernel 产出的 noiseOut 需先还原 oldSelfShape，再写回 noise 输入张量
+            const aclTensor* noiseReshapeOut = noiseOut;
+            if (noiseOut->GetViewShape() != oldSelfShape) {
+                noiseReshapeOut = l0op::Reshape(noiseOut, oldSelfShape, uniqueExecutor.get());
+                CHECK_RET(noiseReshapeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+            auto noiseCopyOut = l0op::ViewCopy(noiseReshapeOut, noise, uniqueExecutor.get());
+            CHECK_RET(noiseCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        } else {
+            auto status = ComputeTrainingMode(selfReshapeOut, noiseContiguous, self, noise, selfContiguous, lower,
+                                              upper, seed, offset, newSelfShape, oldSelfShape, oldNoiseShape,
+                                              selfTensorSize, noiseTensorSize, &reluOut, uniqueExecutor.get());
+            CHECK_RET(status == ACLNN_SUCCESS, status);
+        }
     } else {
         auto negativeSlope = (lower->ToFloat() + upper->ToFloat()) / 2;
         reluOut = l0op::LeakyRelu(selfReshapeOut, negativeSlope, uniqueExecutor.get());
