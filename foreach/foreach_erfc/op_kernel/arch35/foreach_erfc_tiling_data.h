@@ -20,12 +20,19 @@
 
 constexpr int32_t MAX_TENSOR_NUM_FOREACH_ERFC = 256;
 
+// Shared with the host-side twin definition (foreach_erfc_tiling_arch35.h):
+// threads per core for the uniform 0-dim multi-core flat distribution
+// (uniform flat with 64 < totalElements <= 1024). Both definitions must stay
+// in lockstep: the host writes the tiling blob the kernel reads.
+constexpr uint32_t kFlatMulticoreThreadsPerCore = 32;
+
 class ForeachErfcTilingData {
 public:
     int32_t needCoreNum;
     int32_t tensorCount;
     int64_t totalElements;
     int64_t perCoreElements;
+    int32_t uniformIdentity;
     int64_t cumulativeOffsets[MAX_TENSOR_NUM_FOREACH_ERFC];
 };
 
