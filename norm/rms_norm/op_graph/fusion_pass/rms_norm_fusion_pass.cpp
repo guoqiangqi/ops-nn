@@ -88,6 +88,7 @@ struct Match {
     std::vector<Edge> moments;
     Dims axes;
     Dims gammaShape;
+    Dims statisticShape;
     ge::DataType computeType = ge::DT_UNDEFINED;
     ge::DataType normalizedType = ge::DT_UNDEFINED;
     float epsilon = 0.0F;
@@ -100,6 +101,8 @@ struct Match {
     bool normalizeDivide = false;
     bool normalizeRealDiv = false;
     bool keepdims = true;
+    bool reshapeScale = false;
+    bool scaleFirst = false;
 
     bool Add(const Edge& edge)
     {
@@ -183,8 +186,8 @@ bool Integers(const Edge& edge, Dims& values, Match& match)
     }
     const int64_t count = shape.empty() ? 1 : shape[0];
     const size_t width = dtype == ge::DT_INT32 ? sizeof(int32_t) : sizeof(int64_t);
-    if (count <= 0 || count > 64 || tensor.GetData() == nullptr ||
-        tensor.GetSize() != static_cast<size_t>(count) * width) {
+    if (count < 0 || (count != 0 && tensor.GetData() == nullptr) || tensor.GetSize() % width != 0 ||
+        static_cast<uint64_t>(count) != tensor.GetSize() / width) {
         return false;
     }
     values.clear();
@@ -275,6 +278,13 @@ bool Mean(Edge edge, Edge& square, Match& match)
                    !Integers(Input(edge, 1), match.axes, match)) {
         return false;
     }
+    if (match.axes.empty()) {
+        // An empty axis tensor is not unconditionally a full reduction.
+        bool noop = true;
+        if (!inputAxes || edge.first->GetAttr("noop_with_empty_axes", noop) != ge::GRAPH_SUCCESS || noop) {
+            return false;
+        }
+    }
     match.reduction = edge;
     square = Input(edge);
     return match.Add(edge);
@@ -360,9 +370,15 @@ bool Shapes(Match& match)
         return false;
     }
     const auto dims = x.GetShape().GetDims();
-    if (dims.empty() || dims.size() > kMaxRank || match.axes.empty() || match.axes.size() > dims.size() ||
+    if (dims.empty() || dims.size() > kMaxRank ||
         std::any_of(dims.begin(), dims.end(), [](int64_t d) { return d == 0 || d < -1; })) {
         return false;
+    }
+    if (match.axes.empty()) {
+        // Mean has proved noop_with_empty_axes=false for this case.
+        for (size_t i = 0; i < dims.size(); ++i) {
+            match.axes.push_back(static_cast<int64_t>(i));
+        }
     }
     for (auto& axis : match.axes) {
         if (axis < -static_cast<int64_t>(dims.size()) || axis >= static_cast<int64_t>(dims.size())) {
@@ -373,9 +389,11 @@ bool Shapes(Match& match)
         }
     }
     std::sort(match.axes.begin(), match.axes.end());
-    const size_t begin = dims.size() - match.axes.size();
-    for (size_t i = 0; i < match.axes.size(); ++i) {
-        if (match.axes[i] != static_cast<int64_t>(begin + i)) {
+    match.axes.erase(std::unique(match.axes.begin(), match.axes.end()), match.axes.end());
+    const size_t begin = static_cast<size_t>(match.axes.front());
+    for (size_t i = begin; i < dims.size(); ++i) {
+        // Reducing a singleton axis does not add elements or change their order.
+        if (!std::binary_search(match.axes.begin(), match.axes.end(), static_cast<int64_t>(i)) && dims[i] != 1) {
             return false;
         }
     }
@@ -401,16 +419,24 @@ bool Shapes(Match& match)
     }
     Dims keep = dims;
     std::fill(keep.begin() + begin, keep.end(), 1);
-    const Dims statisticShape = match.keepdims ? keep : Dims(dims.begin(), dims.begin() + begin);
+    Dims statisticShape = keep;
     if (!match.keepdims) {
-        // Legal broadcasting alone is insufficient: [2,2] / reduce([2,2],-1)
-        // uses column statistics. Require the same per-row correspondence.
+        statisticShape.clear();
+        for (size_t i = 0; i < dims.size(); ++i) {
+            if (!std::binary_search(match.axes.begin(), match.axes.end(), static_cast<int64_t>(i))) {
+                statisticShape.push_back(dims[i]);
+            }
+        }
+        // [2,2] / reduce([2,2],-1) uses column statistics. Preserve that
+        // correspondence by reshaping rstd instead of substituting RmsNorm.y.
         Dims broadcast(dims.size() - statisticShape.size(), 1);
         broadcast.insert(broadcast.end(), statisticShape.begin(), statisticShape.end());
-        if (broadcast != keep) {
+        match.reshapeScale = broadcast != keep;
+        if (match.reshapeScale && std::count(statisticShape.begin(), statisticShape.end(), -1) > 1) {
             return false;
         }
     }
+    match.statisticShape = statisticShape;
     ge::TensorDesc reductionDesc;
     if (!Describe(match.reduction, reductionDesc) || reductionDesc.GetShape().GetDims() != statisticShape ||
         scale.GetShape().GetDims() != statisticShape) {
@@ -431,7 +457,8 @@ bool Shapes(Match& match)
     const auto outputType = match.normalizedType == gamma.GetDataType() ? match.normalizedType : ge::DT_FLOAT;
     // General/dynamic gamma broadcasting belongs to the retained Mul, not to
     // RmsNorm's axis contract. Its inferred output is checked before rewriting.
-    match.retainGamma = !nativeGamma || match.normalizedType != ge::DT_FLOAT || gamma.GetDataType() != ge::DT_FLOAT;
+    match.retainGamma = match.reshapeScale || !nativeGamma || match.normalizedType != ge::DT_FLOAT ||
+                        gamma.GetDataType() != ge::DT_FLOAT;
     return y.GetDataType() == outputType;
 }
 
@@ -462,7 +489,7 @@ bool OutputConsumers(const Match& match)
     if (!Describe(match.x, x)) {
         return false;
     }
-    const size_t prefixRank = x.GetShape().GetDims().size() - match.axes.size();
+    const size_t prefixRank = x.GetShape().GetDims().size() - match.gammaShape.size();
     std::vector<Edge> pending{match.output};
     std::set<std::string> visited;
     while (!pending.empty()) {
@@ -485,7 +512,8 @@ bool OutputConsumers(const Match& match)
                 // R5/R6 division can differ from the replacement by an FP32 ulp.
                 // A full-shape residual may cancel the original result to zero
                 // and amplify that difference beyond the precision contract.
-                if (match.normalizeDivide) {
+                // Reindexed rstd also has cancellation counterexamples for R3.
+                if (match.normalizeDivide || match.reshapeScale) {
                     return false;
                 }
                 // Preserve the existing low-Cast residual guard until a dedicated
@@ -518,9 +546,20 @@ bool Closed(const Match& match)
     }
     for (const auto& item : match.nodes) {
         const auto& node = item.second;
+        const bool retainedCast = item.first == Name(*match.computeX.first) && Is(match.computeX, "Cast", 1);
         // Candidate accepts only built-in arithmetic/shape primitives with fixed
         // arity. Function and control-flow nodes are outside those IR contracts.
-        if (!node.GetInControlNodes().empty() || !node.GetOutControlNodes().empty()) {
+        const auto externalControls = [&](const std::vector<ge::GNodePtr>& controls) {
+            return std::all_of(controls.begin(), controls.end(), [&](const ge::GNodePtr& control) {
+                return control != nullptr && match.nodes.count(Name(*control)) == 0;
+            });
+        };
+        const auto inControls = node.GetInControlNodes();
+        const auto outControls = node.GetOutControlNodes();
+        // The root Cast is outside the replacement boundary. Only its controls
+        // to other retained nodes can remain untouched; internal controls reject.
+        if ((!inControls.empty() || !outControls.empty()) &&
+            (!retainedCast || !externalControls(inControls) || !externalControls(outControls))) {
             OPS_LOG_D(kPassName, "skip: control dependency %s", item.first.c_str());
             return false;
         }
@@ -554,7 +593,7 @@ bool Closed(const Match& match)
         }
         // The root Cast is already an input boundary of the replacement.
         // Its other consumers remain connected to the original conversion.
-        if (item.first == Name(*match.computeX.first) && Is(match.computeX, "Cast", 1)) {
+        if (retainedCast) {
             continue;
         }
         for (const auto& consumer : node.GetOutDataNodesAndPortIndexs(0)) {
@@ -574,7 +613,8 @@ bool ExecutionCompatible(const Match& match)
     bool initialized = false;
     for (const auto& item : match.nodes) {
         auto node = item.second;
-        if (Type(node) == "Const" || Type(node) == "Constant") {
+        if (Type(node) == "Const" || Type(node) == "Constant" ||
+            (item.first == Name(*match.computeX.first) && Is(match.computeX, "Cast", 1))) {
             continue;
         }
         ge::AscendString value;
@@ -615,6 +655,7 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
     const bool divide = Is(normalized, "Div", 2) || Is(normalized, "RealDiv", 2);
     match.normalizeDivide = divide;
     match.normalizeRealDiv = Is(normalized, "RealDiv", 2);
+    match.scaleFirst = scalePort == 0;
     if ((!divide && !Is(normalized, "Mul", 2)) || (divide && scalePort != 1)) {
         return false;
     }
@@ -649,7 +690,7 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
     ge::TensorDesc squareXDesc;
     if (!Describe(x, xDesc) || !Describe(square, squareDesc) || !Describe(squareX, squareXDesc) ||
         !SameDesc(xDesc, squareXDesc) || !SameDesc(xDesc, squareDesc) || xDesc.GetDataType() != match.computeType ||
-        !SameDesc(xDesc, compute) || !Lift(x, match) || !Lift(squareX, match) || !Same(x, squareX)) {
+        !Lift(x, match) || !Lift(squareX, match) || !Same(x, squareX)) {
         return false;
     }
     match.x = x;
@@ -738,10 +779,17 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match)
     }
     auto y = norm.y;
     if (match.retainGamma) {
+        auto scale = norm.rstd;
+        if (match.reshapeScale) {
+            scale = ge::es::Reshape(scale, builder.CreateVector(match.statisticShape));
+            if (!match.normalizeDivide) {
+                y = match.scaleFirst ? ge::es::Mul(scale, inputs[0]) : ge::es::Mul(inputs[0], scale);
+            }
+        }
         // Division and multiplication differ on subnormal inputs even before
         // the low Cast. Keep the source division for R5/R6 in these layouts.
         if (match.normalizeDivide) {
-            const auto rms = ge::es::Reciprocal(norm.rstd);
+            const auto rms = ge::es::Reciprocal(scale);
             y = match.normalizeRealDiv ? ge::es::RealDiv(inputs[0], rms) : ge::es::Div(inputs[0], rms);
         }
         if (match.downcast) {

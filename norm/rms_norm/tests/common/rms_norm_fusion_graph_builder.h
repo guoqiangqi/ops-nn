@@ -48,6 +48,7 @@ struct Case {
     bool splitRestore = false;
     bool inferSource = false;
     bool keep = true;
+    bool noopWithEmptyAxes = true;
     bool side = false;
     bool beta = false;
     bool betaAdds = false;
@@ -58,6 +59,9 @@ struct Case {
     bool differentX = false;
     bool wrongOutput = false;
     bool control = false;
+    // 1/2: an external incoming/outgoing root-Cast control; 3: internal control.
+    int rootControl = 0;
+    bool rootStream = false;
     bool sharedConstant = false;
     bool sharedCast = false;
     bool downcastScale = false;
@@ -217,6 +221,10 @@ inline ge::GraphPtr Build(const Case& c)
     Describe(square, c.dims, computeType);
     Dims keep = c.dims;
     Dims reductionAxes = c.axes;
+    if (reductionAxes.empty() && !c.noopWithEmptyAxes) {
+        for (size_t i = 0; i < c.dims.size(); ++i)
+            reductionAxes.push_back(static_cast<int64_t>(i));
+    }
     bool legalAxes = !reductionAxes.empty();
     for (auto& axis : reductionAxes) {
         if (axis < 0)
@@ -248,6 +256,9 @@ inline ge::GraphPtr Build(const Case& c)
         Describe(axes, {0}, ge::DT_INT64);
     }
     Tensor mean = c.mean == 0 ? ge::es::ReduceMean(square, axes, keepdims) : ge::es::ReduceSum(square, axes, keepdims);
+    bool noop = c.noopWithEmptyAxes;
+    if (mean.GetProducer()->SetAttr("noop_with_empty_axes", noop) != ge::GRAPH_SUCCESS)
+        return nullptr;
     Describe(mean, statisticShape, computeType);
     if (c.mean != 0) {
         auto factor = Scalar(builder, c.mean == 1 ? 1.0F / c.divisor : c.divisor, constantType);
@@ -430,6 +441,13 @@ inline ge::GraphPtr Build(const Case& c)
         outputs.push_back(epsilon);
     auto squareNode = *square.GetProducer();
     auto meanNode = *mean.GetProducer();
+    auto rootCastNode = *computeX.GetProducer();
+    auto gammaNode = *originalGamma.GetProducer();
+    if (c.rootStream) {
+        ge::AscendString label("retained_root_stream");
+        if (rootCastNode.SetAttr("_user_stream_label", label) != ge::GRAPH_SUCCESS)
+            return nullptr;
+    }
     ge::GraphPtr graph = builder.BuildAndReset(outputs);
     if (!graph)
         return nullptr;
@@ -446,6 +464,12 @@ inline ge::GraphPtr Build(const Case& c)
     }
     if (c.control && graph->AddControlEdge(squareNode, meanNode) != ge::GRAPH_SUCCESS)
         return nullptr;
+    if (c.rootControl != 0) {
+        auto from = c.rootControl == 1 ? gammaNode : rootCastNode;
+        auto to = c.rootControl == 1 ? rootCastNode : c.rootControl == 2 ? gammaNode : squareNode;
+        if (graph->AddControlEdge(from, to) != ge::GRAPH_SUCCESS)
+            return nullptr;
+    }
     return graph;
 }
 

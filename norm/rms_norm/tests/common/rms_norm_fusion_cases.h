@@ -29,6 +29,117 @@ inline void ApplyKnownPrecisionRestrictions(std::vector<Case>& cases)
     }
 }
 
+// JD leaves axes contents and keep_dims unrestricted. These fixtures first
+// pass the real SDK's InferShape and distinguish legal broadcasting from a
+// change in which row supplies the normalization statistic.
+inline std::vector<Case> JdAxisCases()
+{
+    std::vector<Case> cases;
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+        for (int root : {2, 4})
+            for (int swaps : {0, 4, 8, 12}) {
+                if (root == 4 && (swaps & 4) != 0)
+                    continue;
+                auto add = [&](const std::string& suffix, auto change, bool valid = true) {
+                    Case c;
+                    c.name = "jd_axes_d" + std::to_string(dtype) + "r" + std::to_string(root) + "s" +
+                             std::to_string(swaps) + "_" + suffix;
+                    c.dtype = dtype;
+                    c.casts = 1;
+                    c.square = 2;
+                    c.root = root;
+                    c.swaps = swaps;
+                    c.realDiv = true;
+                    c.inferSource = true;
+                    c.valid = valid;
+                    c.coverage = "JD/axes/keepdims/control/" + suffix;
+                    change(c);
+                    cases.push_back(std::move(c));
+                };
+                add("duplicate", [](Case& c) { c.axes = {-1, -1}; });
+                add("duplicate_alias", [](Case& c) { c.axes = {1, -1}; });
+                add("duplicate_long", [](Case& c) { c.axes = Dims(70, -1); });
+                for (bool keep : {true, false})
+                    add(keep ? "empty_all_keep" : "empty_all_no_keep", [=](Case& c) {
+                        c.axes = {};
+                        c.noopWithEmptyAxes = false;
+                        c.keep = keep;
+                    });
+                add("singleton_end", [](Case& c) {
+                    c.dims = {2, 4, 1};
+                    c.gamma = {1};
+                    c.axes = {1};
+                });
+                add("singleton_gap", [](Case& c) {
+                    c.dims = {2, 1, 4};
+                    c.gamma = {4};
+                    c.axes = {0, 2};
+                });
+                for (int kind = 0; kind < 3; ++kind)
+                    add("false_" + std::to_string(kind), [=](Case& c) {
+                        c.dims = kind == 2 ? Dims{-1, 4, 4} : Dims{4, 4, 4};
+                        c.runtimeDims = {4, 4, 4};
+                        c.gamma = {4};
+                        c.axes = kind == 1 ? Dims{-2, -1} : Dims{-1};
+                        c.keep = false;
+                    });
+                for (int kind = 0; kind < 3; ++kind)
+                    add("expanded_" + std::to_string(kind), [=](Case& c) {
+                        c.dims = kind == 0 ? Dims{2, 1} : kind == 1 ? Dims{2, 2, 1} : Dims{2, 1, 1};
+                        c.outputDims = kind == 0 ? Dims{2, 2} : kind == 1 ? Dims{2, 2, 2} : Dims{2, 1, 2};
+                        c.gamma = {2};
+                        c.axes = kind == 2 ? Dims{-2, -1} : Dims{-1};
+                        c.keep = false;
+                    });
+                add(
+                    "false_residual",
+                    [](Case& c) {
+                        c.dims = {4, 4};
+                        c.gamma = {4};
+                        c.keep = false;
+                        c.residual = true;
+                    },
+                    false);
+                for (int direction = 1; direction <= 3; ++direction)
+                    add(
+                        "root_control" + std::to_string(direction), [=](Case& c) { c.rootControl = direction; },
+                        direction != 3);
+                add("root_stream", [](Case& c) { c.rootStream = true; });
+                add("empty_noop", [](Case& c) { c.axes = {}; }, false);
+                add(
+                    "nonsingleton_gap",
+                    [](Case& c) {
+                        c.dims = {2, 3, 4};
+                        c.gamma = {4};
+                        c.axes = {0, 2};
+                    },
+                    false);
+                add(
+                    "false_two_unknown",
+                    [](Case& c) {
+                        c.dims = {-1, -1, 4, 4};
+                        c.runtimeDims = {4, 4, 4, 4};
+                        c.gamma = {4};
+                        c.keep = false;
+                    },
+                    false);
+            }
+    for (int mean : {1, 2})
+        for (bool empty : {false, true}) {
+            Case c;
+            c.name = "jd_axes_sum" + std::to_string(mean) + (empty ? "_empty" : "_duplicate");
+            c.dims = {2, 4};
+            c.gamma = {4};
+            c.axes = empty ? Dims{} : Dims{-1, -1};
+            c.noopWithEmptyAxes = false;
+            c.divisor = empty ? 8 : 4;
+            c.mean = mean;
+            c.inferSource = true;
+            cases.push_back(c);
+        }
+    return cases;
+}
+
 inline std::vector<Case> ExtendedCases()
 {
     std::vector<Case> cases;
@@ -732,15 +843,12 @@ inline std::vector<Case> ExtendedCases()
                         c.dims.back() = 64;
                         c.keep = false;
                     });
-                add(
-                    prefix + "_no_keep_wrong_axis",
-                    [=](Case& c) {
-                        configure(c);
-                        c.dims = {2, 2};
-                        c.gamma = {2};
-                        c.keep = false;
-                    },
-                    false);
+                add(prefix + "_no_keep_cross_row", [=](Case& c) {
+                    configure(c);
+                    c.dims = {2, 2};
+                    c.gamma = {2};
+                    c.keep = false;
+                });
             }
     for (auto dtype : {ge::DT_INT32, ge::DT_INT64, ge::DT_DOUBLE})
         for (int root : {2, 4})
@@ -760,6 +868,8 @@ inline std::vector<Case> ExtendedCases()
                         c.inferSource = true;
                     });
             }
+    const auto axisCases = JdAxisCases();
+    cases.insert(cases.end(), axisCases.begin(), axisCases.end());
     ApplyKnownPrecisionRestrictions(cases);
     return cases;
 }

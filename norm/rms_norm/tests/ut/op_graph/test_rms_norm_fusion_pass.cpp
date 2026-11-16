@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <dlfcn.h>
 #include <sstream>
+#include <set>
 #include <fstream>
 #include "ge/ge_api.h"
 #include "ge/ge_utils.h"
@@ -56,6 +57,36 @@ std::string Snapshot(const ge::Graph& graph)
     }
     return stream.str();
 }
+std::set<std::pair<std::string, std::string>> ControlEdges(const ge::Graph& graph)
+{
+    std::set<std::pair<std::string, std::string>> edges;
+    for (const auto& node : graph.GetAllNodes()) {
+        ge::AscendString target;
+        node.GetName(target);
+        for (const auto& source : node.GetInControlNodes()) {
+            ge::AscendString name;
+            source->GetName(name);
+            edges.emplace(name.GetString(), target.GetString());
+        }
+    }
+    return edges;
+}
+
+std::map<std::string, std::string> StreamLabels(const ge::Graph& graph)
+{
+    std::map<std::string, std::string> labels;
+    for (auto node : graph.GetAllNodes()) {
+        if (!node.HasAttr("_user_stream_label"))
+            continue;
+        ge::AscendString name;
+        ge::AscendString label;
+        node.GetName(name);
+        if (node.GetAttr("_user_stream_label", label) == ge::GRAPH_SUCCESS)
+            labels.emplace(name.GetString(), label.GetString());
+    }
+    return labels;
+}
+
 class RmsNormFusionPassTest : public testing::TestWithParam<Case> {
 protected:
     static void SetUpTestSuite()
@@ -256,11 +287,15 @@ TEST_P(RmsNormFusionPassTest, Contract)
     if (c.inferSource) {
         // These regression graphs must be valid according to the real SDK,
         // rather than passing solely because the fixture populated descriptors.
-        const std::vector<ge::Shape> inputs{ge::Shape(c.dims), ge::Shape(c.gamma)};
+        std::vector<ge::Shape> inputs{ge::Shape(c.dims), ge::Shape(c.gamma)};
+        if (c.residual)
+            inputs.emplace_back(c.residualShape.empty() ? c.dims : c.residualShape);
         ASSERT_EQ(ge::GeUtils::InferShape(*graph, inputs), ge::GRAPH_SUCCESS);
     }
     const auto originalCount = graph->GetAllNodes().size();
     const auto originalGraph = Snapshot(*graph);
+    const auto originalControls = ControlEdges(*graph);
+    const auto originalStreams = StreamLabels(*graph);
     std::vector<ge::TensorDesc> originalOutputs;
     for (const auto& node : graph->GetAllNodes()) {
         if (Type(node) != "NetOutput")
@@ -305,6 +340,11 @@ TEST_P(RmsNormFusionPassTest, Contract)
         }
     }
     EXPECT_EQ(outputIndex, originalOutputs.size());
+    EXPECT_EQ(ControlEdges(*graph), originalControls);
+    if (c.rootStream) {
+        ASSERT_EQ(originalStreams.size(), 1U);
+        EXPECT_EQ(StreamLabels(*graph), originalStreams);
+    }
     if (!expectedFusion) {
         EXPECT_EQ(graph->GetAllNodes().size(), originalCount);
         EXPECT_EQ(Snapshot(*graph), originalGraph);
@@ -460,7 +500,10 @@ std::vector<Case> Cases()
         },
         false);
     add("non_tail_axis", [](Case& c) { c.axes = {0}; }, false);
-    add("duplicate_axis", [](Case& c) { c.axes = {-1, -1}; }, false);
+    add("duplicate_axis", [](Case& c) {
+        c.axes = {-1, -1};
+        c.inferSource = true;
+    });
     add("out_of_range_axis", [](Case& c) { c.axes = {2}; }, false);
     add("empty_axes", [](Case& c) { c.axes = {}; }, false);
     add("unproven_broadcast", [](Case& c) { c.keep = false; }, false);
