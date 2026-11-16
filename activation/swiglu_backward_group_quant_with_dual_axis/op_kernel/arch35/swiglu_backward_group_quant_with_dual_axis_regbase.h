@@ -82,7 +82,8 @@ public:
         const SwigluBackwardGroupQuantWithDualAxisMxTilingData* tilingData, TPipe* pipe)
         : tilingData_(tilingData), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gradY, GM_ADDR weight, GM_ADDR yOrigin, GM_ADDR groupIndex,
-                                GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2);
+                                GM_ADDR gradX, GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
+                                GM_ADDR mxScale2);
     __aicore__ inline void Process();
 
 private:
@@ -225,14 +226,14 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
-__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
-    xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::Init(GM_ADDR x, GM_ADDR gradY,
-                                                                                       GM_ADDR weight, GM_ADDR yOrigin,
-                                                                                       GM_ADDR groupIndex,
-                                                                                       GM_ADDR gradWeight, GM_ADDR y1,
-                                                                                       GM_ADDR mxScale1, GM_ADDR y2,
-                                                                                       GM_ADDR mxScale2)
+__aicore__ inline void
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
+                                           hasClampLimit>::Init(GM_ADDR x, GM_ADDR gradY, GM_ADDR weight,
+                                                                GM_ADDR yOrigin, GM_ADDR groupIndex, GM_ADDR gradX,
+                                                                GM_ADDR gradWeight, GM_ADDR y1, GM_ADDR mxScale1,
+                                                                GM_ADDR y2, GM_ADDR mxScale2)
 {
+    (void)gradX;
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
