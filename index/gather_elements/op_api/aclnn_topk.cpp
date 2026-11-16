@@ -822,8 +822,7 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                 OP_LOGD("radix topk int64 indices passthrough, positiveDim not equal lastDim.");
                 indicesTopkOut = indicesCast;
             } else {
-                auto fused = l0op::SortWithIndex(valuesTopkOut, indicesCast, -1, largest, true,
-                                                uniqueExecutor.get());
+                auto fused = l0op::SortWithIndex(valuesTopkOut, indicesCast, -1, largest, true, uniqueExecutor.get());
                 valuesTopkOut = std::get<0>(fused);
                 indicesTopkOut = std::get<1>(fused);
             }
@@ -881,7 +880,7 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                     indicesTopkOut = indicesCast;
                 } else {
                     auto fused = l0op::SortWithIndex(valuesTopkOut, indicesCast, -1, largest, true,
-                                                    uniqueExecutor.get());
+                                                     uniqueExecutor.get());
                     valuesTopkOut = std::get<0>(fused);
                     indicesTopkOut = std::get<1>(fused);
                 }

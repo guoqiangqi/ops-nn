@@ -160,8 +160,8 @@ const std::tuple<aclTensor*, aclTensor*> Sort(const aclTensor* /*self*/, int64_t
 }
 
 const std::tuple<aclTensor*, aclTensor*> SortWithIndex(const aclTensor* /*self*/, const aclTensor* /*index*/,
-                                                   int64_t /*axis*/, bool /*descending*/, bool /*stable*/,
-                                                   aclOpExecutor* /*executor*/)
+                                                       int64_t /*axis*/, bool /*descending*/, bool /*stable*/,
+                                                       aclOpExecutor* /*executor*/)
 {
     return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
 }
