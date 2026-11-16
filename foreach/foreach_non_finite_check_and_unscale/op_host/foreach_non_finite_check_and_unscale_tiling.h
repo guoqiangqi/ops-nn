@@ -15,6 +15,7 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_NON_FINITE_CHECK_AND_UNSCALE_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_NON_FINITE_CHECK_AND_UNSCALE_H_
 
+#include "op_common/op_host/util/op_const_def.h"
 #include <vector>
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
@@ -69,7 +70,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus PostTiling() override;
-    NpuArch npuArch = NpuArch::DAV_2201;
+    NpuArch npuArch = Ops::Base::DAV_2201;
 };
 } // namespace optiling
 
