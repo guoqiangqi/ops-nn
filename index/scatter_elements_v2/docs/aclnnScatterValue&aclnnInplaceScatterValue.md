@@ -36,7 +36,7 @@
 
   在计算时需要满足以下要求：
   - self、index维度数量必须相同。
-  - 对于每一个维度d，如果d != dim，有index.size(d) <= self.size(d)的限制。
+  - 对于每一个维度d，如果d != dim，有index.size(d) <= selfRef.size(d)的限制。
   - dim的值的大小必须在 [-self的维度数量, self的维度数量-1] 之间。
   - self的维度数应该小于等于8。
   - index中对应维度dim的值大小必须在[0, self.size(dim)-1]之间。
