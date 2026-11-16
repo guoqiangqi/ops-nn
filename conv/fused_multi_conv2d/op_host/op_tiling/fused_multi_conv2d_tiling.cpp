@@ -24,6 +24,8 @@
 
 #include "../../../common/op_host/conv_npu_arch_resolver.h"
 
+#include "fused_multi_conv2d_tiling_repo.h"
+
 namespace FusedMultiConv2dShape {
 
 #define FC2D_GEOM_REV "geom14"
@@ -1924,6 +1926,75 @@ static ge::graphStatus SaveTilingData(gert::TilingContext* context, const S::Con
     return ge::GRAPH_SUCCESS;
 }
 
+// 汇总当前 case 的知识库签名;tensors/inputs/attrs 提供类型、几何与执行开关。
+static FusedMultiConv2dRepo::CaseSignature MakeCaseSignature(const ConvTensorMetadata& tensors,
+                                                            const S::ConvTilingInputs& inputs,
+                                                            const ConvExecutionAttributes& attrs)
+{
+    FusedMultiConv2dRepo::CaseSignature signature{};
+    signature.xDtype = tensors.xDesc->GetDataType();
+    signature.fDtype = tensors.f1Desc->GetDataType();
+    signature.yDtype = tensors.yDesc->GetDataType();
+    signature.batch = inputs.batchSize;
+    signature.cin = inputs.inputChannels;
+    signature.hin = inputs.inputHeight;
+    signature.win = inputs.inputWidth;
+    signature.cout1 = inputs.outputChannels1;
+    signature.cout2 = inputs.outputChannels2;
+    signature.kh1 = inputs.kernelHeight1;
+    signature.kw1 = inputs.kernelWidth1;
+    signature.kh2 = S::Kh2(inputs);
+    signature.kw2 = S::Kw2(inputs);
+    signature.stride1 = inputs.stride1;
+    signature.stride2 = inputs.stride2;
+    signature.padH1 = inputs.paddingHeight1;
+    signature.padW1 = inputs.paddingWidth1;
+    signature.padH2 = inputs.paddingHeight2;
+    signature.padW2 = inputs.paddingWidth2;
+    signature.biasFlag1 = tensors.hasBias1;
+    signature.biasFlag2 = tensors.hasBias2;
+    signature.reluFlag1 = attrs.relu1;
+    signature.reluFlag2 = attrs.relu2;
+    signature.elemBytes = inputs.inputElementBytes;
+    signature.weightElemBytes = S::WeightElemBytes(inputs);
+    signature.midElemBytes = S::MidElemBytes(inputs);
+    const int weightC0 = 32 / signature.weightElemBytes;
+    signature.filterStorageK1 = inputs.inputChannels / weightC0 * inputs.kernelHeight1 * inputs.kernelWidth1;
+    signature.filterStorageN1 = S::CeilDiv(inputs.outputChannels1, S::MMAD_M0);
+    signature.filterStorageK2 = inputs.outputChannels1 / weightC0 * signature.kh2 * signature.kw2;
+    signature.filterStorageN2 = S::CeilDiv(inputs.outputChannels2, S::MMAD_M0);
+    signature.f1Shape = tensors.f1Shape;
+    signature.f2Shape = tensors.f2Shape;
+    return signature;
+}
+
+// 知识库优先:打印匹配参数并查询知识库,命中即校验并直接下发(条目可人工调优,
+// 便于在最小修改下验证性能);未命中或条目非法返回 false,走原在线分块路径。
+static bool TrySaveFromKnowledgeBank(gert::TilingContext* context, const ConvTensorMetadata& tensors,
+                                     const S::ConvTilingInputs& inputs, const ConvExecutionAttributes& attrs,
+                                     const ConvTilingPlatformInfo& platformInfo)
+{
+    const FusedMultiConv2dRepo::CaseSignature signature = MakeCaseSignature(tensors, inputs, attrs);
+    const std::string socVersion = FusedMultiConv2dRepo::ReadSocVersion(context);
+    FusedMultiConv2dRepo::LogKbMatch(context, signature, socVersion, platformInfo.aicNum);
+    if (socVersion.empty()) {
+        return false;
+    }
+    S::FlatGeom flat;
+    int blockDim = 0;
+    if (!FusedMultiConv2dRepo::TryGetTiling(context, signature, socVersion, platformInfo.aicNum, flat, blockDim)) {
+        OP_LOGI(context->GetNodeName(), "fused_multi_conv2d kb-miss: fall back to online tiling");
+        return false;
+    }
+    OP_LOGI(context->GetNodeName(), "fused_multi_conv2d kb-hit: hb=%d nwseg=%d blockDim=%d", flat.hb, flat.nwseg,
+            blockDim);
+    return FusedMultiConv2dRepo::SaveFlatTilingData(
+               context, flat, static_cast<uint32_t>(blockDim), platformInfo.aicNum,
+               static_cast<uint32_t>(attrs.fixedShift1), static_cast<uint32_t>(attrs.fixedShift2),
+               tensors.hasBias1 ? 1U : 0U, tensors.hasBias2 ? 1U : 0U, attrs.relu1 ? 1U : 0U,
+               attrs.relu2 ? 1U : 0U) == ge::GRAPH_SUCCESS;
+}
+
 // 校验输入并生成分块；context 提供运行时张量、属性和 tiling 输出空间。
 static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
 {
@@ -1936,8 +2007,14 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         !ReadTensorMetadata(context, tensors) || !ConfigureDataPath(context, tensors) ||
         !ReadOptionalTensors(context, tensors) || !ReadExecutionAttributes(context, tensors, executionAttrs) ||
         !ReadConvolutionInputs(context, tensors, inputs) ||
-        !ValidateConvolutionExtents(inputs, context->GetNodeName()) ||
-        !SelectConvolutionGeometry(inputs, platformInfo, context->GetNodeName(), geometry) ||
+        !ValidateConvolutionExtents(inputs, context->GetNodeName())) {
+        return ge::GRAPH_FAILED;
+    }
+    // 知识库优先:命中即跳过在线分块搜索;未命中走原路径(行为与此前完全一致)。
+    if (TrySaveFromKnowledgeBank(context, tensors, inputs, executionAttrs, platformInfo)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (!SelectConvolutionGeometry(inputs, platformInfo, context->GetNodeName(), geometry) ||
         !ValidateDerivedTensorShapes(tensors, inputs, geometry, context->GetNodeName())) {
         return ge::GRAPH_FAILED;
     }

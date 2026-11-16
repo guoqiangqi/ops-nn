@@ -10,6 +10,9 @@
 
 #include <gtest/gtest.h>
 #include <cstring>
+#include <cstdlib>
+#include <fstream>
+#include <sys/stat.h>
 #include "kernel_run_context_facker.h"
 #include "platform/platform_info.h"
 #include "test_cube_util.h"
@@ -48,6 +51,7 @@ struct TilingInvocation {
     int64_t filterOutputChannels = 2;                  // 第二层卷积核输出通道数
     int64_t outputChannels = 2;                        // 最终输出通道数
     bool cubeVectorFuse = true;                        // Cube/Vector 融合能力
+    std::string socVersion = ""; // 非空时注入平台版本串,启用知识库查询
 };
 
 struct TilingResult {
@@ -163,6 +167,12 @@ TilingResult RunTiling(const TilingInvocation& invocation)
     context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", coreSpec);
     context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    if (!invocation.socVersion.empty()) {
+        // 生产路径按 "version"/"SoC_version" 读取平台版本串(参考 matmul_v3 repo 接入)。
+        std::map<std::string, std::string> versionInfo = {{"SoC_version", invocation.socVersion},
+                                                          {"Short_SoC_version", invocation.socVersion}};
+        context->GetPlatformInfo()->SetPlatformRes("version", versionInfo);
+    }
     const auto* opImplementation = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMultiConv2d");
     EXPECT_NE(opImplementation, nullptr);
     TilingResult result;
@@ -427,4 +437,72 @@ TEST(FusedMultiConv2dTiling, SharedAccumulatorSlotsAcrossBands)
     const int previousDispatches = MakeTileSpec(intermediatePositions, 512, 1).n * data.k1 / 32;
     const int selectedDispatches = MakeTileSpec(intermediatePositions, data.mMax1, 1).n * data.k1 / data.tileK1;
     EXPECT_EQ(selectedDispatches, previousDispatches);
+}
+
+// ---------------------------------------------------------------------------
+// 知识库命中测试环境:在任何用例(以及知识库配置首次初始化)之前,设置 TUNE_BANK_PATH
+// 并落一个调优条目。条目形状 ho2=23(hin=25)为本用例独有;tileK2=32 为调优标记
+// (在线计算该形状会得到 tileK2=96/tilesPerChunk2=1),用于证明结果来自知识库。
+// ---------------------------------------------------------------------------
+struct KnowledgeBankFixture {
+    static constexpr const char* ROOT = "/tmp/fmc2d_kb_ut";
+
+    KnowledgeBankFixture()
+    {
+        const std::string socDir = std::string(ROOT) + "/Ascend950PR_9599";
+        const std::string bankDir = socDir + "/unified_bank";
+        ::mkdir(ROOT, 0755);
+        ::mkdir(socDir.c_str(), 0755);
+        ::mkdir(bankDir.c_str(), 0755);
+        const std::string bankFile = bankDir + "/Ascend950PR_9599_8_AiCore_FusedMultiConv2d_runtime_kb.json";
+        std::ofstream out(bankFile.c_str(), std::ios::trunc);
+        out << KB_ENTRY_LINE << "\n";
+        ::setenv("TUNE_BANK_PATH", ROOT, 1);
+    }
+
+    static const char* KB_ENTRY_LINE;
+};
+
+const char* KnowledgeBankFixture::KB_ENTRY_LINE = R"({"id":1,"info_dict":{"xDtype":1,"fDtype":1,"yDtype":1,"xN":1,"xC":32,"xH":25,"xW":30,"cout1":32,"cout2":2,"kh1":1,"kw1":3,"kh2":3,"kw2":1,"strideH1":1,"strideW1":1,"strideH2":1,"strideW2":1,"padTop1":0,"padBottom1":0,"padLeft1":0,"padRight1":0,"padTop2":0,"padBottom2":0,"padLeft2":0,"padRight2":0,"groups1":1,"groups2":1,"biasFlag1":true,"biasFlag2":false,"reluFlag1":true,"reluFlag2":false},"knowledge":{"batch":1,"cin":32,"hin":25,"win":30,"cout1":32,"cout2":2,"kh1":1,"kw1":3,"kh2":3,"kw2":1,"stride1":1,"stride2":1,"padH1":0,"padW1":0,"padH2":0,"padW2":0,"elemBytes":2,"weightElemBytes":2,"midElemBytes":2,"biasElemBytes":2,"c0":16,"weightC0":16,"midC0":16,"ho1":25,"wo1":28,"ho2":23,"wo2":28,"k1":96,"k2":96,"hb":1,"nchunk":23,"wseg":28,"nwseg":1,"chunkTotal":23,"chunksPerCore":3,"midRows":3,"mMax1":80,"mMax2":16,"tileK1":96,"tileK2":32,"l0bChunks1":1,"l0bChunkK1":96,"tilesPerChunk1":1,"l0bChunks2":1,"l0bChunkK2":96,"tilesPerChunk2":3,"l0bPP1":0,"l0bPP2":0,"l0bSlot1Elems":0,"l0bSlot2Elems":0,"l0bElems":3072,"l0cElems":5120,"l0cStride":2560,"l0cStride2":256,"w1Stage":0,"w2Stage":0,"fmAddr":0,"fmElems":2688,"midAddr":5632,"midElems":2688,"w1Addr":11264,"w1Elems":3072,"w2Addr":17408,"w2Elems":1536,"b1Addr":20480,"b2Addr":20992,"dq2Addr":21504,"q1Addr":21504,"q2Addr":21504,"xPlane":24000,"yPlane":1288,"yPlaneM":644,"blockDim":8},"op":"FusedMultiConv2d","version":0})";
+
+static KnowledgeBankFixture g_knowledgeBankFixture;
+
+// 验证知识库命中:ho2=23 形状的调优条目被直接下发,跳过在线分块搜索;
+// 其余形状(见 FourDataTypePaths 等)未命中时回退在线路径,行为不变。
+TEST(FusedMultiConv2dTiling, KnowledgeBankHit)
+{
+    TilingInvocation invocation;
+    invocation.inputHeight = 25; // ho1=25 → ho2=23,与预置条目匹配
+    invocation.socVersion = "Ascend950PR_9599";
+    const auto result = RunTiling(invocation);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    const auto& data = result.data;
+    // 调优标记:在线计算得到 tileK2=96/tilesPerChunk2=1/mMax2=28,命中条目为 32/3/16。
+    EXPECT_EQ(data.tileK2, 32U);
+    EXPECT_EQ(data.tilesPerChunk2, 3U);
+    EXPECT_EQ(data.mMax2, 16U);
+    // 任务划分与条目一致。
+    EXPECT_EQ(data.hb, 1U);
+    EXPECT_EQ(data.nchunk, 23U);
+    EXPECT_EQ(data.nwseg, 1U);
+    EXPECT_EQ(data.chunkTotal, 23U);
+    EXPECT_EQ(data.chunksPerCore, 3U);
+    EXPECT_EQ(data.blockDim, 8U);
+    EXPECT_EQ(result.blockDim, 8U);
+    // 执行策略按命中字段重新编码,与序列化内容自洽。
+    EXPECT_EQ(result.tilingKey, 13U);
+    EXPECT_EQ(result.tilingKey, FusedMultiConv2dTilingKey::SelectKey(data));
+    EXPECT_EQ(data.blockDim, result.blockDim);
+}
+
+// 验证知识库未命中时回退在线路径:同版本串但无对应条目的形状仍按在线结果下发。
+TEST(FusedMultiConv2dTiling, KnowledgeBankMissFallsBackOnline)
+{
+    TilingInvocation invocation;
+    invocation.socVersion = "Ascend950PR_9599"; // 与命中用例仅形状不同
+    const auto result = RunTiling(invocation);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.data.ho2, 18U);
+    EXPECT_EQ(result.data.tileK2, 96U); // 在线选择,非调优标记值
+    EXPECT_EQ(result.tilingKey, FusedMultiConv2dTilingKey::SelectKey(result.data));
 }
