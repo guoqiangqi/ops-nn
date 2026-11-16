@@ -37,16 +37,19 @@ struct Load3DCtx {
 
 // ----------------------------------------------------------------- L1 layout
 // Full dual-output offset chain (mirrors ops-nn SetupL1Layout / SetupL1SplitLayout).
+// bl1BufCount: number of BL1 ping-pong buffers (1 for the L1-resident strategies; 2 for the
+// weight-partload strategy when the tiling reserved a BL1 double buffer). bl1ElemCount is the
+// per-buffer size; l1.bl1ElemCount carries the total.
 template <typename BlockCtx, typename TilingData>
 struct ComputeL1LayoutTool {
     __aicore__ inline L1Layout operator()(const TilingData& tiling, uint32_t al1BufCount, uint32_t al1ElemPerBuf,
-                                          uint32_t bl1ElemCount) const
+                                          uint32_t bl1ElemCount, uint32_t bl1BufCount = 1) const
     {
         L1Layout l1;
         uint32_t al1BufBytes = al1ElemPerBuf * sizeof(typename BlockCtx::FmapT);
         l1.al1ElemCount = al1BufCount * al1ElemPerBuf;
         l1.al1BufBytes = al1BufBytes;
-        l1.bl1ElemCount = bl1ElemCount;
+        l1.bl1ElemCount = bl1BufCount * bl1ElemCount;
         l1.bl1OffBytes = al1BufCount * al1BufBytes;
 
         uint32_t afterBl1 = l1.bl1OffBytes + l1.bl1ElemCount * sizeof(typename BlockCtx::WeightT);
