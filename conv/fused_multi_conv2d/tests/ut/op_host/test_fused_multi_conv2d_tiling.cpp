@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <sys/stat.h>
+#include <unistd.h>
 #include "kernel_run_context_facker.h"
 #include "platform/platform_info.h"
 #include "test_cube_util.h"
@@ -456,7 +457,15 @@ struct KnowledgeBankFixture {
         ::mkdir(bankDir.c_str(), 0755);
         const std::string bankFile = bankDir + "/Ascend950PR_9599_8_AiCore_FusedMultiConv2d_runtime_kb.json";
         std::ofstream out(bankFile.c_str(), std::ios::trunc);
-        out << KB_ENTRY_LINE << "\n";
+        // FMC2D_KB_SAMPLE 指向外部条目文件时优先采用(单行 JSON,可用 tiling_sim 工具生成),
+        // 用于验证外部生成条目的端到端命中;缺省落内置条目。
+        const char* sample = ::getenv("FMC2D_KB_SAMPLE");
+        if (sample != nullptr && ::access(sample, R_OK) == 0) {
+            std::ifstream in(sample, std::ios::in);
+            out << in.rdbuf();
+        } else {
+            out << KB_ENTRY_LINE << "\n";
+        }
         ::setenv("TUNE_BANK_PATH", ROOT, 1);
     }
 
