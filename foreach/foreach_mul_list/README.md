@@ -83,4 +83,12 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_foreach_mul_list](examples/test_aclnn_foreach_mul_list.cpp) | 通过[aclnnForeachMulList](docs/aclnnForeachMulList.md)接口方式调用ForeachMulList算子。 |
-| GE图模式   | [foreach_mul_list_proto.h](op_graph/foreach_mul_list_proto.h) | 通过 GE 图方式调用ForeachMulList算子。 |
+| GE图模式   | [test_geir_foreach_mul_list](examples/test_geir_foreach_mul_list.cpp) | 通过 GE 图方式调用ForeachMulList算子，并校验输出结果。 |
+
+配置好 CANN 环境后，在仓库根目录执行以下命令，编译并运行 Ascend 950 上的 graph 示例：
+
+```bash
+bash build.sh --run_example foreach_mul_list graph --example_name=foreach_mul_list --soc=ascend950
+```
+
+示例使用 FLOAT32、ND 格式的两个输入列表，每个列表包含三个 Tensor，shape 分别为 `[2, 3]`、`[4]`、`[1, 2, 2]`。输入包含正数、负数、零和小数。示例检查输出 Tensor 数量、数据类型、shape 及数据大小，并逐元素与 CPU 乘法结果比较；执行或校验失败时返回非零退出码。

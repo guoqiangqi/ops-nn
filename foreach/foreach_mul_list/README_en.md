@@ -85,4 +85,12 @@ English | [简体中文](./README.md)
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_foreach_mul_list](examples/test_aclnn_foreach_mul_list.cpp) | Invokes the ForeachMulList operator through the [aclnnForeachMulList](docs/aclnnForeachMulList_en.md) interface. |
-| GE graph mode   | [foreach_mul_list_proto.h](op_graph/foreach_mul_list_proto.h) | Invokes the ForeachMulList operator by constructing a graph through [the operator IR](op_graph/foreach_mul_list_proto.h). |
+| GE graph mode   | [test_geir_foreach_mul_list](examples/test_geir_foreach_mul_list.cpp) | Invokes the ForeachMulList operator through a GE graph and verifies the outputs. |
+
+After configuring the CANN environment, run the following command from the repository root to build and run the graph example on Ascend 950:
+
+```bash
+bash build.sh --run_example foreach_mul_list graph --example_name=foreach_mul_list --soc=ascend950
+```
+
+The example uses two lists of three FLOAT32 tensors in ND format, with shapes `[2, 3]`, `[4]`, and `[1, 2, 2]`. Inputs include positive, negative, zero, and fractional values. It checks the output count, data type, shape, and byte size, then compares every element with the CPU multiplication result. Execution or verification failures return a nonzero exit code.
