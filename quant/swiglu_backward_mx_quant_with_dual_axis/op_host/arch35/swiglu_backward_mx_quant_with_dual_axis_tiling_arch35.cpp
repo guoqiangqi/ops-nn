@@ -467,14 +467,22 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParams_.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((tilingParams_.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get core num."),
-                return ge::GRAPH_FAILED);
+    if (tilingParams_.totalCoreNum <= 0) {
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", "Failed to get core num.");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context_->GetNodeName(), "Failed to get core num."}));
+        return ge::GRAPH_FAILED;
+    }
 
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParams_.ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((tilingParams_.ubSize <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    if (tilingParams_.ubSize <= 0) {
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", "Failed to get ub size.");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context_->GetNodeName(), "Failed to get ub size."}));
+        return ge::GRAPH_FAILED;
+    }
 
     tilingParams_.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
