@@ -19,10 +19,9 @@
 #include "version/ge-compiler_version.h"
 #include "fe_fusion_pass_registry_stub.h"
 
-#define GE_COMPILER_VERSION_900 90000000
 // 编译期保护：构建环境 ge_compiler >= 9.0.0 才编入；宏未定义的旧版本头按不满足处理、静默不编入
 // （与 cube_common.cc 既有写法一致；运行时检查在 STUB_REG_PASS 宏内）
-#if defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= GE_COMPILER_VERSION_900
+#if defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= 90000000
 
 // 登记 canndev 旧融合 pass 名字，名字/类型/attr 照抄 canndev 的 REG_PASS/REGISTER_PASS
 // attr：FORBIDDEN_CLOSE=0x01、SINGLE_SCENE_OPEN=0x04；3 参 REGISTER_PASS 默认 0
@@ -31,57 +30,88 @@
 //      不在 kCompatibleInherited 表里，登记后 fe 查不到实现会报 "pattern fusion is nullptr"
 //   2. canndev 无同名注册的 9 个 nn 新增 pass（如 SoftmaxGradExtFusionPass，canndev 注册名为
 //      SoftmaxGradExtFusion），无 fe 表名字需要接管
-// 白名单说明：46 个中 37 个在 OPP 白名单 3510(ascend950) 名单内、正常生效；其余 9 个（仅 5102
+// 门控对齐原则（逐 pass 与 nn 实现的 REG_FUSION_PASS 注册条件一致）：
+//   - 编译期门槛 = 实现的 #if GE_COMPILER_VERSION_NUM 编译守卫，按 9.0/9.1/9.2/9.3 分块编入；
+//     某块未编入时该组实现同样未注册，名字不会出现"在表无实现"的错配
+//   - 运行期门槛（STUB_REG_PASS 第 4 参）= 实现的运行期 Stage 判定阈值：实现为
+//     IsTargetVersion()/IsGeVersionSupported()/Get*Stage() 判定型的（不足时降级 kAfterInferShape），
+//     桩取同一阈值；实现为固定 kCompatibleInherited 的，桩取 90000000
+//   - MatmulQuantToFixpipeFusionPass 实现额外依赖 OriginDataType 公共 API（同版本号的不同 CANN 包
+//     API 可用性可能不同），桩单独复刻弱符号探测
+// 白名单说明：47 个中 38 个在 OPP 白名单 3510(ascend950) 名单内、正常生效；其余 9 个（仅 5102
 // 名单的 Conv2DTransposeWeightTransFusionPass、FusedMatMulFusionPass，及名单暂未收录的
 // AConv2dMulFusion、Conv2DSqueezeBiasaddFusionPass、MatMulBiasAddOpenFusionPass、PadConv2dFusionPass、
 // PadDepthwiseConv2dFusionPass、QuantBatchMatmulV3TransposeLimitFusionPass、
 // WeightQuantBatchMatmulV2TransposeNZFusionPass）fe 会 force close 跳过，待 OPP 侧补名单后生效，故保留登记
-STUB_REG_PASS("AConv2dMulFusion", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("ADepthwiseFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("AInplaceAddFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("AInplaceSubFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("AInplaceUpdateFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("AntiQuantMatMulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("ASplitConv2dConcatPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("BatchMatMul2MulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("BatchMatMul2TransposeBatchMatMulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("BatchMatMulTransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("Conv2DFixPipeToExtendConv2DFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("Conv2DSqueezeBiasaddFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("Conv2dToConv2dV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("Conv2DTQuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, 0x04);
-STUB_REG_PASS("Conv2DTransposeWeightTransFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("Conv3DDequantToQuantConv3DFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("EinsumPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("FusedMatMulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("GatherToGatherV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("GemmToMatmulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("IndexByTensorStaticFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("MatMulBiasAddOpenFusionPass", fe::BUILT_IN_GRAPH_PASS, 0);
-STUB_REG_PASS("MatmulQuantToFixpipeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("MatMulReshapeBiasAddFusionPass", fe::BUILT_IN_GRAPH_PASS, 0);
-STUB_REG_PASS("MatmulReshapeTransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0);
-STUB_REG_PASS("MatmulToGemmOpFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("MatMulToMatmulV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("MatMulUnsqueezeSqueezeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("MaxPoolFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("MaxPoolGradWithArgmaxV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("MaxPoolWithArgmaxV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("PadConv2dFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("PadDepthwiseConv2dFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("QuantBatchMatmulInplaceAddTransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("QuantBatchMatmulV3TransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("QuantBatchMatmulV3TransposeLimitFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("QuantBatchMatmulV4ToV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("QuantBatchMatmulV4TransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("QuantUnsqueezeConv2DFusionPass", fe::BUILT_IN_BEFORE_QUANT_OPTIMIZATION_GRAPH_PASS, 0x01);
-STUB_REG_PASS("TensorScatterAddFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("TensorScatterUpdateFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("UniqueSortFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("WeightQuantBatchMatmulV2TransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04);
-STUB_REG_PASS("WeightQuantBatchMatmulV2TransposeNZFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("WhereFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01);
-STUB_REG_PASS("ZZMatMulTOQBMMV3FusionPass", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS, 0x04);
 
-#endif // defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= GE_COMPILER_VERSION_900
+// ===== 编译门槛 9.0 组（22 个）：实现无编译守卫或守卫为 90000000 =====
+STUB_REG_PASS("AInplaceAddFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("AInplaceSubFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("AInplaceUpdateFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("BatchMatMul2MulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("Conv2DTransposeWeightTransFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("EinsumPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("GatherToGatherV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("GemmToMatmulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("IndexByTensorStaticFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("MatmulReshapeTransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0, 90000000);
+STUB_REG_PASS("MatmulToGemmOpFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("MatMulToMatmulV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("MatMulUnsqueezeSqueezeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("MaxPoolFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("MaxPoolGradWithArgmaxV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("MaxPoolWithArgmaxV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("QuantBatchMatmulV4ToV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("TensorScatterAddFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("TensorScatterUpdateFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("UniqueSortFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("WhereFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("ZZMatMulTOQBMMV3FusionPass", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+
+#if GE_COMPILER_VERSION_NUM >= 90100000
+// ===== 编译门槛 9.1 组（22 个）：实现编译守卫为 90000000 < 90100000 =====
+// 固定 kCompatibleInherited（运行期不降级，运行门槛 9.0）
+STUB_REG_PASS("AConv2dMulFusion", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("ADepthwiseFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("ASplitConv2dConcatPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("Conv2DFixPipeToExtendConv2DFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv2DSqueezeBiasaddFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("Conv2dToConv2dV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv3DDequantToQuantConv3DFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("PadConv2dFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("PadDepthwiseConv2dFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("QuantUnsqueezeConv2DFusionPass", fe::BUILT_IN_BEFORE_QUANT_OPTIMIZATION_GRAPH_PASS, 0x01, 90000000);
+// 运行判定型（实现 IsTargetVersion()/IsGeVersionSupported() 阈值 90100000，不足降级 kAfterInferShape）
+STUB_REG_PASS("AntiQuantMatMulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90100000);
+STUB_REG_PASS("BatchMatMul2TransposeBatchMatMulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90100000);
+STUB_REG_PASS("BatchMatMulTransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90100000);
+STUB_REG_PASS("FusedMatMulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90100000);
+STUB_REG_PASS("MatMulBiasAddOpenFusionPass", fe::BUILT_IN_GRAPH_PASS, 0, 90100000);
+STUB_REG_PASS("MatMulReshapeBiasAddFusionPass", fe::BUILT_IN_GRAPH_PASS, 0, 90100000);
+STUB_REG_PASS("QuantBatchMatmulInplaceAddTransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90100000);
+STUB_REG_PASS("QuantBatchMatmulV3TransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90100000);
+STUB_REG_PASS("QuantBatchMatmulV3TransposeLimitFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90100000);
+STUB_REG_PASS("QuantBatchMatmulV4TransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90100000);
+STUB_REG_PASS("WeightQuantBatchMatmulV2TransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90100000);
+STUB_REG_PASS("WeightQuantBatchMatmulV2TransposeNZFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90100000);
+#endif // GE_COMPILER_VERSION_NUM >= 90100000
+
+#if GE_COMPILER_VERSION_NUM >= 90200000
+// ===== 编译门槛 9.2 组（1 个）：实现编译守卫 90200000，运行期版本阈值 90200000 且依赖
+// OriginDataType 公共 API（同版本号的不同 CANN 包 API 可用性可能不同），桩复刻同一弱符号探测 =====
+static ::fe::FusionPassRegistrar* stub_reg_matmul_quant_to_fixpipe __attribute__((
+    unused)) = (::fe::StubIsGeCompilerVersionAtLeast(90200000) && ::fe::StubFixpipePublicApiAvailable()) ?
+                   new ::fe::FusionPassRegistrar(
+                       fe::BUILT_IN_GRAPH_PASS, "MatmulQuantToFixpipeFusionPass",
+                       []() -> ::fe::GraphPass* { return nullptr; }, 0x01) :
+                   nullptr;
+#endif // GE_COMPILER_VERSION_NUM >= 90200000
+
+#if GE_COMPILER_VERSION_NUM >= 90300000
+// ===== 编译门槛 9.3 组（2 个）：实现编译守卫 90300000，固定 kCompatibleInherited（运行门槛 9.0）=====
+STUB_REG_PASS("AABiasaddConvFusion", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv2DTQuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, 0x04, 90000000);
+#endif // GE_COMPILER_VERSION_NUM >= 90300000
+
+#endif // defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= 90000000
 #endif // OP_GRAPH_NN_ASCEND950
