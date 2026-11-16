@@ -22,13 +22,15 @@
 #include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_scheduler_matmul_iterbatch.h"
+#include "blaze/epilogue/block/block_epilogue_iterbatch.h"
 #include "blaze/epilogue/block/block_epilogue_empty.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 
 namespace TransposeBatchMatMulAdvanced {
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          uint64_t PERM_X1 = 0, uint64_t NON_CONTIGUOUS_TYPE = TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS>
+          uint64_t PERM_X1 = 0, uint64_t NON_CONTIGUOUS_TYPE = TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS,
+          Blaze::Gemm::MatMulL0C2Out L0C2OUT_MODEL = Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY>
 __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
                                                  GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData)
 {
@@ -55,12 +57,14 @@ __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
                                                static_cast<uint64_t>(
                                                    Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
                                                NON_CONTIGUOUS_TYPE;
-    using DispatchPolicy = Blaze::Gemm::MatmulIterBatch<Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY, 0, nonContiguousType>;
+    using DispatchPolicy = Blaze::Gemm::MatmulIterBatch<L0C2OUT_MODEL, 0, nonContiguousType>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
-    // ON_THE_FLY场景AIC直出GM, 无AIV epilogue
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
+    // MIX 场景复用 BMM 的 AIV ND 搬出，ON_THE_FLY 场景由 AIC 直出 GM。
+    using BlockEpilogue = AscendC::Std::conditional_t<L0C2OUT_MODEL != Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY,
+                                                      Blaze::Epilogue::Block::BlockEpilogueIterbatch<OutType, OutType>,
+                                                      Blaze::Gemm::Block::BlockEpilogueEmpty>;
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
@@ -85,6 +89,10 @@ __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
          static_cast<uint64_t>(tilingData.iterBatchL1), static_cast<uint64_t>(tilingData.iterBatchL0)}, // mmad params
         {}, // epilogue params
         schParams};
+
+    if constexpr (L0C2OUT_MODEL != Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY) {
+        params.epilogueParams = {cGM};
+    }
 
     MatmulKernel mm;
     mm(params);

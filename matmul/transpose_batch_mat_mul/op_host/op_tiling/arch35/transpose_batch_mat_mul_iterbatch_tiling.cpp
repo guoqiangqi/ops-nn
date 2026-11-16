@@ -103,6 +103,13 @@ ge::graphStatus TransposeBatchMatMulIterBatchTiling::DoOpTiling()
     CalcIterBatch();
     CalcBaseBlock();
 
+    // 与 BMM IterBatch 保持一致：长且非 256B 对齐的 N 使用 Fixpipe 1:2 优化。
+    l0C2Out_ = args_.nValue * args_.bDtypeSize > BASIC_BLOCK_SIZE_256 &&
+                       args_.nValue % (BASIC_BLOCK_SIZE_256 / args_.bDtypeSize) != 0 &&
+                       compileInfo_.aivNum == compileInfo_.aicNum * NUM_TWO ?
+                   TBMML0C2Out::ND_FIXPIPE_1_2 :
+                   TBMML0C2Out::ON_THE_FLY;
+
     OP_LOGI(args_.opName,
             "In TBMM IterBatch module, temp iterBatchL0A is %lu, temp iterBatchL0B is %lu, temp iterBatchL0C is %lu, \
             temp iterBatchL1 is %lu, after calculation actual runInfo_.iterBatchL0 is %lu, runInfo_.iterBatchL1 is %lu, \
@@ -179,6 +186,7 @@ uint64_t TransposeBatchMatMulIterBatchTiling::GetTilingKey() const
         .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
         .SetPermY(TBMMPermY::PERM_Y_0_1_2)
         .SetModel(TBMMModel::TBMM_ITER_BATCH)
+        .SetL0C2Out(l0C2Out_)
         .SetNonContiguousType(nonContiguousType_)
         .GetTilingKey();
 }
