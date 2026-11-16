@@ -297,21 +297,51 @@ public:
         InitLocalTensors();
     }
 
+    // 执行单个 band 的完整流水；FIRST/LAST 在编译期折叠首/末 band 专属分支
+    // （初始输入装载与表落位、末 band 预取终止等），稳态 band 路径无这些判断。
+    // 返回 false 表示退化窗口，终止本核任务循环。
+    template <bool FIRST, bool LAST>
+    __aicore__ inline bool RunBand()
+    {
+        if (!BeginBand<FIRST, LAST>()) {
+            return false;
+        }
+        PrepareFirstLayer<FIRST>();
+        ComputeFirstLayer<FIRST>();
+        PrefetchNextInput();
+        PrepareSecondLayer<FIRST>();
+        ComputeSecondLayer();
+        FinishBand();
+        return true;
+    }
+
     // 执行本核连续输出块，并在退出前归还预置事件许可；无参数。
+    // band 循环按 首/中/末 拆分调用：一次性工作只在首 band 实例中存在，
+    // 中段循环体为纯净的稳态流水（band 切换 scalar 优化）。
     __aicore__ inline void Run()
     {
         Bootstrap();
         InitTaskRange();
-        for (taskIndex = taskBegin; taskIndex < taskEnd; ++taskIndex) {
-            if (!BeginBand()) {
-                break;
+        if (taskBegin >= taskEnd) {
+            initialL1Free.set();
+            return;
+        }
+        const int lastTask = taskEnd - 1;
+        taskIndex = taskBegin;
+        if (taskBegin == lastTask) {
+            RunBand<true, true>();
+        } else if (RunBand<true, false>()) {
+            bool alive = true;
+            for (taskIndex = taskBegin + 1; taskIndex < lastTask; ++taskIndex) {
+                if (!RunBand<false, false>()) {
+                    alive = false;
+                    break;
+                }
             }
-            PrepareFirstLayer();
-            ComputeFirstLayer();
-            PrefetchNextInput();
-            PrepareSecondLayer();
-            ComputeSecondLayer();
-            FinishBand();
+            if (alive) {
+                taskIndex = lastTask;
+                RunBand<false, true>();
+            }
         }
         initialL1Free.set();
     }
@@ -515,12 +545,16 @@ private:
         }
     }
 
-    // 计算当前窗口并等候输入就绪；首块仅按需要搬入首批通道，无参数。
+    // 计算当前窗口并等候输入就绪；FIRST/LAST 折叠首 band 初始装载与末 band 预取终止，
+    // 稳态 band 无 band 位置判断。
+    template <bool FIRST, bool LAST>
     __aicore__ inline bool BeginBand()
     {
         // 非共享布局仍需排空；共享布局仅在权重区复用前等候上一 band 的 Cube。
-        if (taskIndex > taskBegin && !UsesSharedAccumulatorSlots()) {
-            PipeBarrier<PIPE_ALL>();
+        if constexpr (!FIRST) {
+            if (!UsesSharedAccumulatorSlots()) {
+                PipeBarrier<PIPE_ALL>();
+            }
         }
 
         MakeCurrentBand();
@@ -531,12 +565,12 @@ private:
         outputBatchOffset = batchIndex * tiling.yPlane;
 
         intermediatePositions = currentBand.conv1MPerBand;
-        PrepareNextInputWindow();
+        PrepareNextInputWindow<LAST>();
 
         splitFirstInputLoad = false;
         initialInputRows = 0;
         inputLoadSpec = {1, (int)tiling.cin};
-        if (taskIndex == taskBegin) {
+        if constexpr (FIRST) {
             inputL1Free.wait();
             inputLoadSpec = S::MakeFmLoadSpec(tiling.cin, tiling.c0, tiling.tileK1, tiling.l0bChunks1,
                                               tiling.nwseg, currentBand.conv1Tile.n);
@@ -550,12 +584,14 @@ private:
         return true;
     }
 
-    // 保存下一块输入窗口和已预取行数，供中途预取及尾部补齐共用；无参数。
+    // 保存下一块输入窗口和已预取行数，供中途预取及尾部补齐共用；LAST 折叠末 band
+    // 的预取终止判断（稳态 band 无 taskIndex+1>=taskEnd 检查）。
+    template <bool LAST>
     __aicore__ inline void PrepareNextInputWindow()
     {
         nextInputPrefixRows = 0;
         hasNextInput = false;
-        if (taskIndex + 1 >= taskEnd) {
+        if constexpr (LAST) {
             return;
         }
         int nextBatch = batchIndex;
@@ -610,7 +646,8 @@ private:
         accumulatorSlotCount = slotCount;
     }
 
-    // 准备第一层 Load3D 和中间结果写区；多次矩阵乘时将第二层整套权重延后搬入，无参数。
+    // 准备第一层 Load3D 和中间结果写区；FIRST 折叠首 band 的一次性标志设置。
+    template <bool FIRST>
     __aicore__ inline void PrepareFirstLayer()
     {
         if (UsesSharedAccumulatorSlots()) {
@@ -626,7 +663,7 @@ private:
 
         // 2.6：w2 整套落位不再提前到 PrepareFirstLayer（与层 1 的 ring 补装/fmap 搬运抢 MTE2 带宽），
         // 改到第一层末尾（ComputeFirstLayer 尾）发射；w1 延迟落位的装载/等待标志在此置位。
-        w1L1LoadPending = w1L1WaitPending = landW1AfterInput && taskIndex == taskBegin;
+        w1L1LoadPending = w1L1WaitPending = FIRST && landW1AfterInput;
 
         intermediateFree.wait();
 
@@ -666,7 +703,9 @@ private:
         firstLoad3D = true;
     }
 
-    // 逐个 M 块累计第一层全部 K 段，并立即将完成块写入 L1；无参数。
+    // 逐个 M 块累计第一层全部 K 段，并立即将完成块写入 L1；FIRST 折叠首 band 的
+    // w2 整套落位（2.6：延迟到第一层末尾，避开层 1 关键路径的 MTE2 带宽）。
+    template <bool FIRST>
     __aicore__ inline void ComputeFirstLayer()
     {
         int segmentBase = 0;
@@ -688,9 +727,11 @@ private:
         // 2.6：w2 整套落位延迟到第一层末尾——排在全部 ring 补装/延迟搬运之后，不再与
         // 层 1 关键路径抢 MTE2 带宽；仍与末块 StoreIntermediate 及中间结果屏障重叠，
         // 层 2 首个 B 装载经 EVID_L1READYW2 等待真正完成。仅首块装载一次，后续块复用 L1。
-        if (!SecondWeightStreamed() && taskIndex == taskBegin) {
-            GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
-            SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
+        if constexpr (FIRST) {
+            if (!SecondWeightStreamed()) {
+                GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
+                SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
+            }
         }
     }
 
@@ -1190,7 +1231,9 @@ private:
         }
     }
 
-    // 等候中间结果和权重，准备第二层窗口及权重流水；无参数。
+    // 等候中间结果和权重，准备第二层窗口及权重流水；FIRST 折叠首 band 的 w2 落位
+    // 就绪等待（仅首 band 需要，稳态 band 无此判断）。
+    template <bool FIRST>
     __aicore__ inline void PrepareSecondLayer()
     {
         // 2.4：第二层 B 权重不依赖 FixPipe 输出，提前到中间结果就绪之前装入 L0B——
@@ -1208,7 +1251,7 @@ private:
             const int primeSlot = l0pingpong & 1;
             WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + primeSlot));
             WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (primeSlot ^ 1)));
-            if (taskIndex == taskBegin) {
+            if constexpr (FIRST) {
                 WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
             }
             L0NZ2NZ(weightL0B[primeSlot * tiling.l0bSlot2Elems], weight2L1[0], alignedCout2, tiling.tileK2,
@@ -1227,8 +1270,10 @@ private:
             SwitchAccumulatorSlots(tiling.l0cStride2 == 0 ? 1 : 2);
         }
 
-        if (!UseCoLoadL0b() && !SecondWeightStreamed() && taskIndex == taskBegin) {
-            WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
+        if constexpr (FIRST) {
+            if (!UseCoLoadL0b() && !SecondWeightStreamed()) {
+                WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
+            }
         }
 
         LOAD3D_BEGIN<MidT>(load3dCtx2, currentBand.midReal, currentBand.wSub, tiling.cout1, tiling.kh2,
