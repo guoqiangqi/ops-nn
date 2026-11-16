@@ -1611,7 +1611,8 @@ class SfaKernel:
     @jit
     def _query_visible(self, m_idx):
         batch = self._batch_of(m_idx)
-        visible = _i64(self._actual_kv, batch)
+        # An actual mode-0 query may normalize over the sink with zero KV.
+        visible = max(_i64(self._actual_kv, batch), dtypes.int64(self._sparse_mode == 0))
         if (self._dynamic_flags % 2) != 0:
             position = m_idx - batch * dtypes.int64(self._q_s1)
             q_length = self._bsnd_query_length(batch)
