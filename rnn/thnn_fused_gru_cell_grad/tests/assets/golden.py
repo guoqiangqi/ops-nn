@@ -36,9 +36,13 @@ bias 归约完成后一次性收窄。
   - aclnn / e2e 模式：torch.Tensor 入 → torch.Tensor 出（bf16 原生支持）。
 
 独立性声明：golden 独立于被测 kernel，不 import / 复用 kernel 任何产物；
-竞品标杆 ``torch.ops.aten._thnn_fused_gru_cell_backward``
-仅通过 ``third_party`` 属性声明，由 TTK 框架在独立子进程隔离执行——
-**切勿在本文件内直接 import / 调用该竞品 API**（aclnn 进程已初始化 aclrt，同进程调用会 SIGSEGV）。
+竞品标杆 ``thnn_gru_bwd_ref.gru_cell_backward``（内部即 aten CUDA 融合反向
+kernel ``torch.ops.aten._thnn_fused_gru_cell_backward``）只经 ``third_party``
+属性**字符串声明**（对照正向算子参考 golden v2 模式，2026-11-13 用户裁定），
+由 TTK 框架在独立子进程 / 远端 XPU 隔离执行——**本文件进程内零竞品 API 调用**
+（aclnn 进程已初始化 aclrt，同进程调用会 SIGSEGV）。包装模块部署在 XPU 服务器
+import 路径，承担接口名归一（storage → aten workspace；本仓 IR/C header 两套名），
+仓库内副本与本文件同目录（tests/assets/thnn_gru_bwd_ref.py）。
 
 判读：三 dtype 均声明 cross_check 最严档 L2（mare/mere/rmse 比值 ≤ 2/1.2/1.2，
 NPU 与 third_party 各自对 golden 的误差比值判据，见 TTK resolve.py LEVEL_PRESETS）。
@@ -116,25 +120,12 @@ def _cast_back(t, dtype, torch_out):
     return t.to(_NP_TO_TORCH[np.dtype(dtype)]).contiguous().numpy()
 
 
-class TorchRefImpl:
-    """third_party 类形式适配器：我方输入名 storage → aten 参数名 workspace。
-
-    bind_params 按名绑定（未知名响亮报 400）。aclnn 模式远端按 C header 名
-    （gradHy/storage/hasBias）绑定，kernel/GEIR 模式按 IR 名（grad_hy/storage/has_bias）
-    绑定——两套名都收，缺一报错；**kwargs 吞掉框架注入的 input_formats 等伪属性。
-    """
-
-    def __call__(self, gradHy=None, storage=None, hasBias=None,
-                 grad_hy=None, has_bias=None, **kwargs):
-        grad = gradHy if gradHy is not None else grad_hy
-        bias = hasBias if hasBias is not None else has_bias
-        if grad is None or storage is None:
-            raise ValueError(
-                f"third_party 缺少输入: gradHy/grad_hy={grad} storage={storage}"
-            )
-        return torch.ops.aten._thnn_fused_gru_cell_backward(
-            grad, workspace=storage, has_bias=_as_bool(bias)
-        )
+# third_party 竞品标杆：字符串声明（对照正向参考 golden v2 模式），由 TTK 在
+# 独立子进程 / 远端 XPU 按模块路径 __import__ 解析。包装 thnn_gru_bwd_ref.gru_cell_backward
+# （本目录 thnn_gru_bwd_ref.py，部署到 XPU 服务器 import 路径）做名字归一——
+# 本算子 IR 名 storage / C header 名 gradHy/storage/hasBias ↔ 竞品 aten 形参
+# grad_hy/workspace/has_bias（TTK 远端 bind_params 严格按名绑定，workspace
+# 一名为需求裁定差异）；内部即 CUDA 融合反向 kernel。golden 本体零竞品调用。
 
 
 class ThnnFusedGruCellGradTestSpec:
@@ -201,7 +192,7 @@ class ThnnFusedGruCellGradTestSpec:
             _cast_back(hidden_bias32, out_dtype, torch_out) if has_bias else None,
         ]
 
-    third_party = {"torch": TorchRefImpl}
+    third_party = {"torch": "thnn_gru_bwd_ref.gru_cell_backward"}
 
     tolerance = {
         "float32": {"standard": "cross_check", "level": "L2"},
