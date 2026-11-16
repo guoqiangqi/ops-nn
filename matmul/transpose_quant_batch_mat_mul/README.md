@@ -14,8 +14,10 @@
 ## 功能说明
 
 - 算子功能：完成张量x1与张量x2的量化矩阵乘计算，支持K-C、MX、T-C[量化模式](../../docs/zh/context/quant_mode_introduction.md)。仅支持三维的Tensor传入。
-- 转置说明：Tensor支持转置，转置序列由perm_x1、perm_x2、perm_y指定。perm_x1表示张量x1的转置序列，仅支持[1, 0, 2]；perm_x2表示张量x2的转置序列，K-C模式支持[0, 1, 2]，MX和T-C模式支持[0, 1, 2]和[0, 2, 1]；perm_y表示矩阵乘输出矩阵的转置序列，仅支持[1, 0, 2]。序列值为0的维度是batch维度，其余两个维度进行矩阵乘法。
-- 量化说明：x1_scale和x2_scale表示量化缩放因子，其shape和数据类型随产品和量化模式变化；bias为预留参数，当前暂不支持。详细约束条件见[约束说明](#约束说明)或[aclnnTransposeQuantBatchMatMul](docs/aclnnTransposeQuantBatchMatMul.md)调用说明文档。
+
+  Tensor支持转置，转置序列由perm_x1、perm_x2、perm_y指定。perm_x1表示张量x1的转置序列，仅支持[1, 0, 2]；perm_x2表示张量x2的转置序列，K-C模式支持[0, 1, 2]，MX和T-C模式支持[0, 1, 2]和[0, 2, 1]；perm_y表示矩阵乘输出矩阵的转置序列，仅支持[1, 0, 2]。序列值为0的维度是batch维度，其余两个维度进行矩阵乘法。
+
+  x1_scale和x2_scale表示量化缩放因子，其shape和数据类型随产品和量化模式变化；bias为预留参数，当前暂不支持。详细约束条件见[约束说明](#约束说明)或[aclnnTransposeQuantBatchMatMul](docs/aclnnTransposeQuantBatchMatMul.md)调用说明文档。
 
 - 计算公式：
 
@@ -51,7 +53,8 @@
   y = \text{permute}(mm, perm\_y)
   $$
 
-- 示例：假设x1的shape是[M, B, K]，x2的shape是[B, K, N]，x1_scale和x2_scale不为None，batch_split_factor等于1时，计算输出y的shape是[M, B, N]。
+- 示例：
+  假设x1的shape是[M, B, K]，x2的shape是[B, K, N]，x1_scale和x2_scale不为None，batch_split_factor等于1时，计算输出y的shape是[M, B, N]。
 
 ## 参数说明
 

@@ -16,8 +16,10 @@ English | [简体中文](./README.md)
 ## Function
 
 - Operator function: Performs the quantized matrix multiplication of tensor x1 and tensor x2, and supports the K-C, MX, and T-C [quantization modes](../../docs/en/context/quant_mode_introduction.md). Only 3-dimensional tensors are supported as inputs.
-- Transpose description: Tensors support transposition, and the transpose sequence is specified by perm_x1, perm_x2, and perm_y. perm_x1 indicates the transpose sequence of tensor x1 and supports only [1, 0, 2]. perm_x2 indicates the transpose sequence of tensor x2 and supports [0, 1, 2] in K-C mode, and [0, 1, 2] and [0, 2, 1] in MX and T-C modes. perm_y indicates the transpose sequence of the matrix multiplication output matrix and supports only [1, 0, 2]. The dimension whose sequence value is 0 is the batch dimension, and the other two dimensions perform matrix multiplication.
-- Quantization description: x1_scale and x2_scale are quantization scaling factors, whose shapes and data types vary with the product and quantization mode. bias is a reserved parameter and is not supported currently. For detailed constraints, see [Constraints](#constraints) or the [aclnnTransposeQuantBatchMatMul](docs/aclnnTransposeQuantBatchMatMul_en.md) API description.
+
+  Tensors support transposition, and the transpose sequence is specified by perm_x1, perm_x2, and perm_y. perm_x1 indicates the transpose sequence of tensor x1 and supports only [1, 0, 2]. perm_x2 indicates the transpose sequence of tensor x2 and supports [0, 1, 2] in K-C mode, and [0, 1, 2] and [0, 2, 1] in MX and T-C modes. perm_y indicates the transpose sequence of the matrix multiplication output matrix and supports only [1, 0, 2]. The dimension whose sequence value is 0 is the batch dimension, and the other two dimensions perform matrix multiplication.
+
+  x1_scale and x2_scale are quantization scaling factors, whose shapes and data types vary with the product and quantization mode. bias is a reserved parameter and is not supported currently. For detailed constraints, see [Constraints](#constraints) or the [aclnnTransposeQuantBatchMatMul](docs/aclnnTransposeQuantBatchMatMul_en.md) API description.
 
 - Formulas:
 
