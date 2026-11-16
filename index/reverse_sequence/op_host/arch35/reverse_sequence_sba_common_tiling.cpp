@@ -51,12 +51,11 @@ const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 static constexpr int64_t UB_BLOCK_BYTES = 32;
 static constexpr int64_t OFFSET_TYPE_BYTES = 8;        // ScatterDataCopy 偏移数组 int64, 每行 8B
 static constexpr int64_t SCATTER_DMA_MAX_BLOCK = 4095; // 单次离散搬运行数上限
-static constexpr int64_t MIN_BLOCKS_DMA = 12;          // 单次离散块数下限, 低于回退
+static constexpr int64_t MIN_ROWS_DMA = 12;             // 单次离散行数下限, 低于回退
 static constexpr int64_t DMA_UB_RESERVED_SIZE = 512;
 // 960 bank 消减: 组内 4bank x 256B 段式, 行距为 1KB 倍数时相位锁死同 bank, +256B 错到组内相邻 bank
 static constexpr int64_t BANK_CYCLE_BYTES = 1024;
 static constexpr int64_t BANK_AVOID_BYTES = 256;
-static constexpr int64_t INT32_SAFE_LIMIT = 1073741824; // 2^30, 偏移索引 int32 计算域安全上限
 
 bool ReverseSequenceSBACommonTiling::IsCapable()
 {
@@ -73,13 +72,8 @@ bool ReverseSequenceSBACommonTiling::IsCapable()
     // 950: 保持现网行为(SBA 形态由 SIMT 兜底处理)
     return false;
 }
-
 bool ReverseSequenceSBACommonTiling::DoDmaTiling()
 {
-    // SBA DMA 模板仅支持 int32 seqLengths(int64 由旧模板兜底), 与 kernel 侧 SIMD 索引域一致
-    if (inputData_.seqLengthsDtypeSize != 4) {
-        return false;
-    }
     int64_t aLenBytes = inputData_.inputDim[DIM_A] * inputData_.xDtypeSize;
     if (aLenBytes < UB_BLOCK_BYTES) {
         // 行字节不足一个 block, 离散搬运碎片化
@@ -89,26 +83,17 @@ bool ReverseSequenceSBACommonTiling::DoDmaTiling()
     if (srcStrideBytes % BANK_CYCLE_BYTES == 0) {
         srcStrideBytes += BANK_AVOID_BYTES;
     }
-    // 偏移索引计算在 int32 域完成(Select/Compare), 保证块位置不越界
-    if (inputData_.inputDim[DIM_S] * inputData_.inputDim[DIM_B] > INT32_SAFE_LIMIT) {
-        return false;
-    }
-    // seqLengths 整段驻留 UB(单份), 数据/偏移双缓冲
-    int64_t seqBytes = Ops::Base::CeilAlign(inputData_.inputDim[DIM_B] * inputData_.seqLengthsDtypeSize,
-                                            UB_BLOCK_BYTES);    int64_t budget = static_cast<int64_t>(ubSize_) - seqBytes - DMA_UB_RESERVED_SIZE;
+    // 按 b 标量拆分后 offset 生成全 int64 dual 域, 单次 DMA 行数即每 b 段行数
+    int64_t budget = static_cast<int64_t>(ubSize_) - DMA_UB_RESERVED_SIZE;
     if (budget <= 0) {
         return false;
     }
     int64_t rowsByUb = budget / (DOUBLE_BUFFER * inputData_.inputDim[DIM_B] * (srcStrideBytes + OFFSET_TYPE_BYTES));
-    int64_t rowsByDma = SCATTER_DMA_MAX_BLOCK / inputData_.inputDim[DIM_B];
-    int64_t rows = std::min(rowsByUb, rowsByDma);
+    int64_t rows = std::min(rowsByUb, SCATTER_DMA_MAX_BLOCK);
     if (rows > inputData_.inputDim[DIM_S]) {
         rows = inputData_.inputDim[DIM_S];
     }
-    if (rows * inputData_.inputDim[DIM_B] < MIN_BLOCKS_DMA) {
-        return false;
-    }
-    if (rows < 1) {
+    if (rows < MIN_ROWS_DMA) {
         return false;
     }
 
@@ -122,8 +107,7 @@ bool ReverseSequenceSBACommonTiling::DoDmaTiling()
     blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum_);
     usedCoreNum_ = blockFactor_ == 0 ? blockTail_ : static_cast<int64_t>(coreNum_);
     dmaDataUbBytes_ = rows * inputData_.inputDim[DIM_B] * srcStrideBytes;
-    dmaOffsetUbBytes_ = rows * inputData_.inputDim[DIM_B] * OFFSET_TYPE_BYTES;
-    dmaSeqUbBytes_ = seqBytes;
+    dmaOffsetUbBytes_ = rows * OFFSET_TYPE_BYTES;
     return true;
 }
 
@@ -150,7 +134,6 @@ void ReverseSequenceSBACommonTiling::SetDmaTilingData()
     tilingData->ubFactorS = ubFactorS_;
     tilingData->dataUbBytes = dmaDataUbBytes_;
     tilingData->offsetUbBytes = dmaOffsetUbBytes_;
-    tilingData->seqUbBytes = dmaSeqUbBytes_;
     tilingData->aLenBytes = aLenBytes;
     tilingData->srcStrideBytes = srcStrideBytes;
     tilingData->dtypeSize = inputData_.xDtypeSize;

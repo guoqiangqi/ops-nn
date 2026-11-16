@@ -137,7 +137,6 @@ public:
     int64_t ubFactorS;
     int64_t dataUbBytes;
     int64_t offsetUbBytes;
-    int64_t seqUbBytes;
     int64_t aLenBytes;
     int64_t srcStrideBytes;
     int64_t dtypeSize;

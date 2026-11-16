@@ -83,7 +83,6 @@ protected:
     int64_t addrRange_ = 0;
     int64_t dmaDataUbBytes_{0};
     int64_t dmaOffsetUbBytes_{0};
-    int64_t dmaSeqUbBytes_{0};
     bool isDav9201_ = false;
     bool dmaUsed_ = false;
 };
