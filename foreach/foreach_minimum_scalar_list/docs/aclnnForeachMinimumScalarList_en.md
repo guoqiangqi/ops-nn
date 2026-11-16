@@ -93,7 +93,7 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td><ul><li>Atlas A3 and Atlas A2 products: 0-8; no limit on other products.</li></ul></td>
       <td>√</td>
     </tr>
     <tr>
@@ -110,10 +110,10 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list of the minimum operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input `x`, and the shape size is greater than or equal to the shape size of input `x`.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input `x`, and the shape size (number of elements) is greater than or equal to the shape size (number of elements) of input `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td><ul><li>Atlas A3 and Atlas A2 products: 0-8; no limit on other products.</li></ul></td>
       <td>×</td>
     </tr>
     <tr>
@@ -152,7 +152,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -172,15 +172,21 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The data types of x and out are inconsistent.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
       <td>The shapes of x and out do not meet the constraint.</td>
     </tr>
     <tr>
       <td>The data types of the tensors in x or out are inconsistent.</td>
     </tr>
     <tr>
-      <td>The dimensions of the tensors in x or out exceed 8.</td>
+      <td>For Atlas A3 and Atlas A2 products: The dimensions of the tensors in x exceed 8.</td>
+    </tr>
+    <tr>
+      <td>The number of elements in scalars is not equal to the number of tensors in x.</td>
+    </tr>
+    <tr>
+      <td>The number of tensors in x exceeds 256.</td>
     </tr>
   </tbody></table>
 
@@ -229,6 +235,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- The input tensor list `x` contains at most 256 tensors.
 - Deterministic computation:
   - aclnnForeachMinimumScalarList defaults to a deterministic implementation.
 
@@ -333,10 +340,10 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create the alpha1 aclScalar.
   alpha1 = aclCreateScalar(&alpha1Value, aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha1 != nullptr, return ret);
+  CHECK_RET(alpha1 != nullptr, return ACL_ERROR_INTERNAL_ERROR);
   // Create alpha2 aclScalar.
   alpha2 = aclCreateScalar(&alpha2Value, aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha2 != nullptr, return ret);
+  CHECK_RET(alpha2 != nullptr, return ACL_ERROR_INTERNAL_ERROR);
   // Create out1 aclTensor.
   ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
