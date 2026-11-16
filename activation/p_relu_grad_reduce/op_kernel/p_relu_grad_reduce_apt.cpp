@@ -37,10 +37,9 @@ __global__ __aicore__ void prelu_grad_reduce(GM_ADDR grads, GM_ADDR features, GM
     }
     REGISTER_TILING_DEFAULT(ReduceOpTilingData);
     GET_TILING_DATA_WITH_STRUCT(ReduceOpTilingData, tilingData, tiling);
-    TPipe pipe;
     using PromoteType = __reduceType::GetPromoteType<DTYPE_GRADS>::T;
     using Op = ReduceSch<REDUCE_TPL_VALUE, PreluGradReduce::PreluGradReduceDag<DTYPE_GRADS, PromoteType>::OpDag>;
     Op op(&tilingData);
-    op.Init(&pipe, updates, da, userWS);
+    op.Init(updates, da, userWS);
     op.Process();
 }

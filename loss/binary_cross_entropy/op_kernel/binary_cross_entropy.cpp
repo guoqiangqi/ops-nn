@@ -56,9 +56,9 @@ __global__ __aicore__ void binary_cross_entropy(GM_ADDR x, GM_ADDR y, GM_ADDR we
         }
 
         if constexpr (HasWeight == 1) {
-            op.Init(&pipe, x, y, weight, output, workspace);
+            op.Init(x, y, weight, output, workspace);
         } else {
-            op.Init(&pipe, x, y, output, workspace);
+            op.Init(x, y, output, workspace);
         }
         op.Process(Reduction == 1 ? static_cast<DTYPE_X>(0) : static_cast<DTYPE_X>(NAN));
     }
