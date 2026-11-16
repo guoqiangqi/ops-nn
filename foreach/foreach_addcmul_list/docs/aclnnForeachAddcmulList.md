@@ -256,6 +256,7 @@ aclnnStatus aclnnForeachAddcmulList(
 
 ## 约束说明
 
+- x1、x2、x3、out中单个Tensor列表的Tensor数量不能超过256。
 - 确定性计算：
   - aclnnForeachAddcmulList默认确定性实现。
 
