@@ -214,6 +214,7 @@ aclnnStatus aclnnForeachTan(
 
 ## Constraints
 
+- The number of tensors in a single tensor list of x/out cannot exceed 256.
 - When the input value range is within [-65504, 65504], the functional precision requirement is met. Precision cannot be guaranteed beyond this range.
 - Deterministic computation:
   - aclnnForeachTan defaults to a deterministic implementation.
