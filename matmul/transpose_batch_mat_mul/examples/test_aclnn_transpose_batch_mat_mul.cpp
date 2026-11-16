@@ -84,7 +84,7 @@ float Fp16ToFloat(uint16_t h)
             return s ? -0.0f : 0.0f;
         }
         float sig = f / 1024.0f;
-        float result = sig * std::pow(2.0f, -24.0f);
+        float result = sig * std::pow(2.0f, -14.0f);
         return s ? -result : result;
     } else if (e == 31) {
         return f == 0 ? (s ? -INFINITY : INFINITY) : NAN;
