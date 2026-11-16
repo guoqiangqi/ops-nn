@@ -48,6 +48,13 @@ private:
                                            uint16_t vlT1);
     __simd_vf__ inline void ScatterGradRowsPacked(__ubuf__ T* yBaseAddr, __ubuf__ T* gradAddr, uint16_t hPack,
                                                   uint16_t wOut, uint16_t sH, uint16_t sW, uint16_t outRowBufElems);
+    __simd_vf__ inline void ScatterGradTile(__ubuf__ T* yBaseAddr, __ubuf__ T* gradAddr, uint16_t startFlat,
+                                            uint16_t totalElems, uint16_t hOut, uint16_t wOut, uint16_t sD, uint16_t sH,
+                                            uint16_t sW, uint16_t hIn, uint16_t outRowBufElems);
+    __simd_vf__ inline void ScatterGradTileNc(__ubuf__ T* yBaseAddr, __ubuf__ T* gradAddr, uint16_t startFlat,
+                                              uint16_t totalElems, uint16_t dOut, uint16_t hOut, uint16_t wOut,
+                                              uint16_t sD, uint16_t sH, uint16_t sW, uint16_t dIn, uint16_t hIn,
+                                              uint16_t outRowBufElems);
     __aicore__ inline void ProcessIdentity();
     __aicore__ inline void ProcessStrided();
 
@@ -216,6 +223,101 @@ __simd_vf__ inline void Pool3DGradKsizeOne<T>::ScatterGradRowsPacked(__ubuf__ T*
 }
 
 template <typename T>
+__simd_vf__ inline void Pool3DGradKsizeOne<T>::ScatterGradTile(__ubuf__ T* yBaseAddr, __ubuf__ T* gradAddr,
+                                                               uint16_t startFlat, uint16_t totalElems, uint16_t hOut,
+                                                               uint16_t wOut, uint16_t sD, uint16_t sH, uint16_t sW,
+                                                               uint16_t hIn, uint16_t outRowBufElems)
+{
+    using IdxT = typename std::conditional<sizeof(T) == 2, uint16_t, uint32_t>::type;
+    using RegIdxT = typename std::conditional<sizeof(T) == 2, int16_t, int32_t>::type;
+
+    Reg::RegTensor<IdxT> indexReg;
+    Reg::RegTensor<T> gradReg;
+    Reg::MaskReg maskAll = Reg::CreateMask<RegIdxT, Reg::MaskPattern::ALL>();
+
+    // 3D 索引: index[(d,h,w)] = d*sD*hIn*outRowBufElems + h*sH*outRowBufElems + w*sW
+    // flat = d*(hOut*wOut) + h*wOut + w
+    Reg::RegTensor<RegIdxT> dReg;
+    Reg::RegTensor<RegIdxT> hReg;
+    Reg::RegTensor<RegIdxT> wReg;
+    Reg::RegTensor<RegIdxT> tmpReg;
+    Reg::RegTensor<RegIdxT> hwSize;
+    Reg::RegTensor<RegIdxT> wSize;
+    Reg::Arange((Reg::RegTensor<RegIdxT>&)indexReg, static_cast<RegIdxT>(startFlat));
+    Reg::Duplicate(hwSize, static_cast<RegIdxT>(hOut * wOut));
+    Reg::Div(dReg, (Reg::RegTensor<RegIdxT>&)indexReg, hwSize, maskAll);
+    Reg::Muls(tmpReg, dReg, static_cast<RegIdxT>(hOut * wOut), maskAll);
+    Reg::Sub(tmpReg, (Reg::RegTensor<RegIdxT>&)indexReg, tmpReg, maskAll);
+    Reg::Duplicate(wSize, static_cast<RegIdxT>(wOut));
+    Reg::Div(hReg, tmpReg, wSize, maskAll);
+    Reg::Muls(wReg, hReg, static_cast<RegIdxT>(wOut), maskAll);
+    Reg::Sub(wReg, tmpReg, wReg, maskAll);
+    Reg::Muls(dReg, dReg, static_cast<RegIdxT>(sD * hIn * outRowBufElems), maskAll);
+    Reg::Muls(hReg, hReg, static_cast<RegIdxT>(sH * outRowBufElems), maskAll);
+    Reg::Muls(wReg, wReg, static_cast<RegIdxT>(sW), maskAll);
+    Reg::Add((Reg::RegTensor<RegIdxT>&)indexReg, dReg, hReg, maskAll);
+    Reg::Add((Reg::RegTensor<RegIdxT>&)indexReg, (Reg::RegTensor<RegIdxT>&)indexReg, wReg, maskAll);
+
+    Reg::LoadAlign<T>(gradReg, gradAddr);
+
+    uint32_t count = totalElems;
+    Reg::MaskReg mask = Reg::UpdateMask<RegIdxT>(count);
+    Reg::Scatter(yBaseAddr, gradReg, indexReg, mask);
+}
+
+template <typename T>
+__simd_vf__ inline void Pool3DGradKsizeOne<T>::ScatterGradTileNc(__ubuf__ T* yBaseAddr, __ubuf__ T* gradAddr,
+                                                                 uint16_t startFlat, uint16_t totalElems, uint16_t dOut,
+                                                                 uint16_t hOut, uint16_t wOut, uint16_t sD, uint16_t sH,
+                                                                 uint16_t sW, uint16_t dIn, uint16_t hIn,
+                                                                 uint16_t outRowBufElems)
+{
+    using IdxT = typename std::conditional<sizeof(T) == 2, uint16_t, uint32_t>::type;
+    using RegIdxT = typename std::conditional<sizeof(T) == 2, int16_t, int32_t>::type;
+
+    Reg::RegTensor<IdxT> indexReg;
+    Reg::RegTensor<T> gradReg;
+    Reg::MaskReg maskAll = Reg::CreateMask<RegIdxT, Reg::MaskPattern::ALL>();
+
+    // 4D 索引: index[(nc,d,h,w)] = nc*dIn*hIn*outRowBufElems + d*sD*hIn*outRowBufElems + h*sH*outRowBufElems + w*sW
+    // flat = nc*(dOut*hOut*wOut) + d*(hOut*wOut) + h*wOut + w
+    Reg::RegTensor<RegIdxT> ncReg;
+    Reg::RegTensor<RegIdxT> dReg;
+    Reg::RegTensor<RegIdxT> hReg;
+    Reg::RegTensor<RegIdxT> wReg;
+    Reg::RegTensor<RegIdxT> tmpReg;
+    Reg::RegTensor<RegIdxT> dhwSize;
+    Reg::RegTensor<RegIdxT> hwSize;
+    Reg::RegTensor<RegIdxT> wSize;
+    Reg::Arange((Reg::RegTensor<RegIdxT>&)indexReg, static_cast<RegIdxT>(startFlat));
+    Reg::Duplicate(dhwSize, static_cast<RegIdxT>(dOut * hOut * wOut));
+    Reg::Div(ncReg, (Reg::RegTensor<RegIdxT>&)indexReg, dhwSize, maskAll);
+    Reg::Muls(tmpReg, ncReg, static_cast<RegIdxT>(dOut * hOut * wOut), maskAll);
+    Reg::Sub(tmpReg, (Reg::RegTensor<RegIdxT>&)indexReg, tmpReg, maskAll);
+    Reg::Duplicate(hwSize, static_cast<RegIdxT>(hOut * wOut));
+    Reg::Div(dReg, tmpReg, hwSize, maskAll);
+    Reg::Muls(dReg, dReg, static_cast<RegIdxT>(hOut * wOut), maskAll);
+    Reg::Sub(tmpReg, tmpReg, dReg, maskAll);
+    Reg::Duplicate(wSize, static_cast<RegIdxT>(wOut));
+    Reg::Div(hReg, tmpReg, wSize, maskAll);
+    Reg::Muls(wReg, hReg, static_cast<RegIdxT>(wOut), maskAll);
+    Reg::Sub(wReg, tmpReg, wReg, maskAll);
+    Reg::Muls(ncReg, ncReg, static_cast<RegIdxT>(dIn * hIn * outRowBufElems), maskAll);
+    Reg::Muls(dReg, dReg, static_cast<RegIdxT>(sD * hIn * outRowBufElems), maskAll);
+    Reg::Muls(hReg, hReg, static_cast<RegIdxT>(sH * outRowBufElems), maskAll);
+    Reg::Muls(wReg, wReg, static_cast<RegIdxT>(sW), maskAll);
+    Reg::Add((Reg::RegTensor<RegIdxT>&)indexReg, ncReg, dReg, maskAll);
+    Reg::Add((Reg::RegTensor<RegIdxT>&)indexReg, (Reg::RegTensor<RegIdxT>&)indexReg, hReg, maskAll);
+    Reg::Add((Reg::RegTensor<RegIdxT>&)indexReg, (Reg::RegTensor<RegIdxT>&)indexReg, wReg, maskAll);
+
+    Reg::LoadAlign<T>(gradReg, gradAddr);
+
+    uint32_t count = totalElems;
+    Reg::MaskReg mask = Reg::UpdateMask<RegIdxT>(count);
+    Reg::Scatter(yBaseAddr, gradReg, indexReg, mask);
+}
+
+template <typename T>
 __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64_t rowsInBlock)
 {
     int64_t dhIn = tilingData_.dIn * tilingData_.hIn;
@@ -228,58 +330,126 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64
 
     uint16_t vlT1 = static_cast<uint16_t>(platform::GetVRegSize() / sizeof(T));
     int64_t wOut = tilingData_.wOut;
-    int64_t hPack = (wOut < vlT1) ? (vlT1 / wOut) : 1;
+    int64_t hOut = tilingData_.hOut;
 
-    int64_t r = 0;
-    while (r < rowsInBlock) {
-        int64_t row = startRow + r;
-        int64_t nc = row / dhIn;
-        int64_t rem = row - nc * dhIn;
-        int64_t d = rem / tilingData_.hIn;
-        int64_t h = rem - d * tilingData_.hIn;
-
-        bool isStrided = (d % tilingData_.sD == 0) && (h % tilingData_.sH == 0);
-        if (!isStrided) {
-            ++r;
-            continue;
+    bool needPack = (wOut < vlT1) && (hOut * wOut < vlT1);
+    if (needPack && tilingData_.dOut * hOut * wOut >= vlT1 && rowsInBlock % tilingData_.hIn == 0) {
+        // D·H·W 打包: block 对齐到 d-slice(hIn), 一次 Reg::Scatter 打包 d*h*w
+        int64_t nc = startRow / dhIn;
+        int64_t d0 = (startRow - nc * dhIn) / tilingData_.hIn;
+        int64_t dChunk = rowsInBlock / tilingData_.hIn;
+        int64_t dOut0 = (d0 + tilingData_.sD - 1) / tilingData_.sD;
+        int64_t dOut1 = (d0 + dChunk - 1) / tilingData_.sD;
+        if (dOut0 <= dOut1) {
+            int64_t gradPlanes = dOut1 - dOut0 + 1;
+            int64_t gradTotal = gradPlanes * hOut * wOut;
+            int64_t gradOff = nc * dhwOut + dOut0 * hwOut;
+            int64_t baseRow = (dOut0 * tilingData_.sD - d0) * tilingData_.hIn;
+            for (int64_t g = 0; g < gradTotal; g += vlT1) {
+                int64_t chunk = (gradTotal - g < vlT1) ? (gradTotal - g) : vlT1;
+                LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
+                DataCopyExtParams extParams;
+                extParams.blockCount = 1;
+                extParams.blockLen = chunk * sizeof(T);
+                extParams.srcStride = 0;
+                extParams.dstStride = 0;
+                extParams.rsv = 0;
+                DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+                DataCopyPad(gradLocal, gradGm_[gradOff + g], extParams, padParams);
+                inQue_.EnQue(gradLocal);
+                gradLocal = inQue_.DeQue<T>();
+                ScatterGradTile((__ubuf__ T*)yBlock.GetPhyAddr() + baseRow * tilingData_.outRowBufElems,
+                                (__ubuf__ T*)gradLocal.GetPhyAddr(), static_cast<uint16_t>(g),
+                                static_cast<uint16_t>(chunk), static_cast<uint16_t>(hOut), static_cast<uint16_t>(wOut),
+                                static_cast<uint16_t>(tilingData_.sD), static_cast<uint16_t>(tilingData_.sH),
+                                static_cast<uint16_t>(tilingData_.sW), static_cast<uint16_t>(tilingData_.hIn),
+                                static_cast<uint16_t>(tilingData_.outRowBufElems));
+                inQue_.FreeTensor(gradLocal);
+            }
         }
-        int64_t dOutIdx = d / tilingData_.sD;
-        int64_t hOutIdx = h / tilingData_.sH;
-        int64_t rowsAvailD = tilingData_.hOut - hOutIdx;
-        int64_t rowsAvailBlock = (rowsInBlock - r + tilingData_.sH - 1) / tilingData_.sH;
-        int64_t rowsInPack = hPack < rowsAvailD ? hPack : rowsAvailD;
-        rowsInPack = rowsInPack < rowsAvailBlock ? rowsInPack : rowsAvailBlock;
-        if (rowsInPack < 1) {
-            rowsInPack = 1;
+    } else if (needPack && tilingData_.ncTotal > 1 && rowsInBlock % dhIn == 0) {
+        // NC·D·H·W 打包: block 对齐到 nc(dIn*hIn), 一次 Reg::Scatter 打包 nc*d*h*w
+        int64_t nc0 = startRow / dhIn;
+        int64_t ncChunk = rowsInBlock / dhIn;
+        int64_t gradTotal = ncChunk * dhwOut;
+        int64_t gradOff = nc0 * dhwOut;
+        for (int64_t g = 0; g < gradTotal; g += vlT1) {
+            int64_t chunk = (gradTotal - g < vlT1) ? (gradTotal - g) : vlT1;
+            LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
+            DataCopyExtParams extParams;
+            extParams.blockCount = 1;
+            extParams.blockLen = chunk * sizeof(T);
+            extParams.srcStride = 0;
+            extParams.dstStride = 0;
+            extParams.rsv = 0;
+            DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+            DataCopyPad(gradLocal, gradGm_[gradOff + g], extParams, padParams);
+            inQue_.EnQue(gradLocal);
+            gradLocal = inQue_.DeQue<T>();
+            ScatterGradTileNc((__ubuf__ T*)yBlock.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
+                              static_cast<uint16_t>(g), static_cast<uint16_t>(chunk),
+                              static_cast<uint16_t>(tilingData_.dOut), static_cast<uint16_t>(hOut),
+                              static_cast<uint16_t>(wOut), static_cast<uint16_t>(tilingData_.sD),
+                              static_cast<uint16_t>(tilingData_.sH), static_cast<uint16_t>(tilingData_.sW),
+                              static_cast<uint16_t>(tilingData_.dIn), static_cast<uint16_t>(tilingData_.hIn),
+                              static_cast<uint16_t>(tilingData_.outRowBufElems));
+            inQue_.FreeTensor(gradLocal);
         }
+    } else {
+        // W 拆 / H·W 打包
+        int64_t hPack = (wOut < vlT1) ? (vlT1 / wOut) : 1;
+        int64_t r = 0;
+        while (r < rowsInBlock) {
+            int64_t row = startRow + r;
+            int64_t nc = row / dhIn;
+            int64_t rem = row - nc * dhIn;
+            int64_t d = rem / tilingData_.hIn;
+            int64_t h = rem - d * tilingData_.hIn;
 
-        int64_t gradOff = nc * dhwOut + dOutIdx * hwOut + hOutIdx * wOut;
+            bool isStrided = (d % tilingData_.sD == 0) && (h % tilingData_.sH == 0);
+            if (!isStrided) {
+                ++r;
+                continue;
+            }
+            int64_t dOutIdx = d / tilingData_.sD;
+            int64_t hOutIdx = h / tilingData_.sH;
+            int64_t rowsAvailD = tilingData_.hOut - hOutIdx;
+            int64_t rowsAvailBlock = (rowsInBlock - r + tilingData_.sH - 1) / tilingData_.sH;
+            int64_t rowsInPack = hPack < rowsAvailD ? hPack : rowsAvailD;
+            rowsInPack = rowsInPack < rowsAvailBlock ? rowsInPack : rowsAvailBlock;
+            if (rowsInPack < 1) {
+                rowsInPack = 1;
+            }
 
-        LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
-        DataCopyExtParams extParams;
-        extParams.blockCount = 1;
-        extParams.blockLen = rowsInPack * wOut * sizeof(T);
-        extParams.srcStride = 0;
-        extParams.dstStride = 0;
-        extParams.rsv = 0;
-        DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-        DataCopyPad(gradLocal, gradGm_[gradOff], extParams, padParams);
-        inQue_.EnQue(gradLocal);
-        gradLocal = inQue_.DeQue<T>();
+            int64_t gradOff = nc * dhwOut + dOutIdx * hwOut + hOutIdx * wOut;
 
-        __ubuf__ T* yBaseAddr = (__ubuf__ T*)yBlock.GetPhyAddr() + r * tilingData_.outRowBufElems;
-        __ubuf__ T* gradAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
-        if (wOut < vlT1) {
-            ScatterGradRowsPacked(yBaseAddr, gradAddr, static_cast<uint16_t>(rowsInPack), static_cast<uint16_t>(wOut),
-                                  static_cast<uint16_t>(tilingData_.sH), static_cast<uint16_t>(tilingData_.sW),
-                                  static_cast<uint16_t>(tilingData_.outRowBufElems));
-        } else {
-            ScatterGradRow(yBaseAddr, gradAddr, static_cast<uint16_t>(wOut), static_cast<uint16_t>(tilingData_.sW),
-                           vlT1);
+            LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
+            DataCopyExtParams extParams;
+            extParams.blockCount = 1;
+            extParams.blockLen = rowsInPack * wOut * sizeof(T);
+            extParams.srcStride = 0;
+            extParams.dstStride = 0;
+            extParams.rsv = 0;
+            DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+            DataCopyPad(gradLocal, gradGm_[gradOff], extParams, padParams);
+            inQue_.EnQue(gradLocal);
+            gradLocal = inQue_.DeQue<T>();
+
+            __ubuf__ T* yBaseAddr = (__ubuf__ T*)yBlock.GetPhyAddr() + r * tilingData_.outRowBufElems;
+            __ubuf__ T* gradAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
+            if (wOut < vlT1) {
+                ScatterGradRowsPacked(yBaseAddr, gradAddr, static_cast<uint16_t>(rowsInPack),
+                                      static_cast<uint16_t>(wOut), static_cast<uint16_t>(tilingData_.sH),
+                                      static_cast<uint16_t>(tilingData_.sW),
+                                      static_cast<uint16_t>(tilingData_.outRowBufElems));
+            } else {
+                ScatterGradRow(yBaseAddr, gradAddr, static_cast<uint16_t>(wOut), static_cast<uint16_t>(tilingData_.sW),
+                               vlT1);
+            }
+            inQue_.FreeTensor(gradLocal);
+
+            r += rowsInPack * tilingData_.sH;
         }
-        inQue_.FreeTensor(gradLocal);
-
-        r += rowsInPack * tilingData_.sH;
     }
 
     outQue_.EnQue(yBlock);

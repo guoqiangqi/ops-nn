@@ -103,9 +103,31 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
         int64_t gradRowBytes = gradRowBufElems * dtypeSize;
         int64_t rowsPerBlock = (availableUbBytes - gradRowBytes * DOUBLE_BUFFER) / (rowBytes * DOUBLE_BUFFER);
         rowsPerBlock = std::max(int64_t(1), std::min(rowsPerBlock, rowTaskPerCore));
-        // fp16 时 scatter 索引为 uint16, 块内元素偏移需 < 65536
-        if (dtypeSize == FLOAT16_SIZE && rowsPerBlock * outRowBufElems >= 65536) {
-            rowsPerBlock = 65535 / outRowBufElems;
+
+        // 打包维度: W 拆 / H·W / D·H·W / NC·D·H·W, 据此对齐 block 边界
+        int64_t alignRows = 1;
+        if (inputData_->wGrad < vlT1) {
+            if (inputData_->hGrad * inputData_->wGrad >= vlT1) {
+                alignRows = 1; // H·W 打包, 无需对齐
+            } else if (inputData_->dGrad > 1) {
+                alignRows = inputData_->hX; // D·H·W 打包, 对齐 d-slice
+            } else if (inputData_->nX * inputData_->cX > 1) {
+                alignRows = inputData_->dX * inputData_->hX; // NC·D·H·W 打包, 对齐 nc
+            }
+        }
+        if (alignRows > 1) {
+            rowTaskPerCore = (rowTaskPerCore / alignRows) * alignRows;
+            rowTaskPerCore = std::max(alignRows, rowTaskPerCore);
+            rowTaskPerCore = std::min(rowTaskPerCore, rowTaskTotal);
+            rowTaskTail = rowTaskTotal - rowTaskPerCore * (usedCoreNum_ - 1);
+            rowsPerBlock = (rowsPerBlock / alignRows) * alignRows;
+            rowsPerBlock = std::max(alignRows, rowsPerBlock);
+        }
+
+        // fp16 索引为 uint16(int16 中间量), 块内元素数需 < 32768 避免溢出
+        if (dtypeSize == FLOAT16_SIZE) {
+            int64_t maxElems = 32767 / outRowBufElems;
+            rowsPerBlock = std::min(rowsPerBlock, maxElems);
             rowsPerBlock = std::max(int64_t(1), rowsPerBlock);
         }
 
