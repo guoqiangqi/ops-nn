@@ -15,6 +15,7 @@
 
 #include <limits>
 #include "log/log.h"
+#include "graph/utils/type_utils.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
@@ -64,7 +65,14 @@ static ge::graphStatus FillTensorListInfo(gert::TilingContext* context, ForeachL
             dataType = memberDesc->GetDataType();
         } else {
             OP_CHECK_IF(memberDesc->GetDataType() != dataType,
-                        OP_LOGE(context, "the dtypes of all tensors in the tensor list must be the same"),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            context->GetNodeName(), "x",
+                            ge::TypeUtils::DataTypeToSerialString(memberDesc->GetDataType()).c_str(),
+                            ("The dtypes of all tensors in the tensor list must be the same. Currently, the dtype of "
+                             "the " +
+                             std::to_string(i) + "th tensor is inconsistent with that (" +
+                             ge::TypeUtils::DataTypeToSerialString(dataType) + ") of other tensors")
+                                .c_str()),
                         return ge::GRAPH_FAILED);
         }
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
@@ -73,18 +81,33 @@ static ge::graphStatus FillTensorListInfo(gert::TilingContext* context, ForeachL
         // The arch22 common tiling rejects tensors with more than 8 dims; keep arch35
         // consistent so a rank that the aclnn entry rejects cannot pass in graph mode.
         OP_CHECK_IF(storageShape.GetDimNum() > MAX_SUPPORT_DIMS_NUMS,
-                    OP_LOGE(context, "tensor %lu has %zu dims, which exceeds the limit %zu", i,
-                            storageShape.GetDimNum(), MAX_SUPPORT_DIMS_NUMS),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(storageShape.GetDimNum()).c_str(),
+                        ("The shape dim of the " + std::to_string(i) +
+                         "th tensor in the tensor list should be less than or equal to " +
+                         std::to_string(MAX_SUPPORT_DIMS_NUMS))
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         int64_t numel = storageShape.GetShapeSize();
         // A negative size means an unresolved/unknown dimension (e.g. -1/-2) and cannot be
         // converted into a concrete element count.
-        OP_CHECK_IF(numel < 0, OP_LOGE(context, "tensor %lu has unknown or negative shape size", i),
+        OP_CHECK_IF(numel < 0,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(numel).c_str(),
+                        ("The shape size of the " + std::to_string(i) +
+                         "th tensor in the tensor list must be 0 or a positive number")
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         // Checked accumulation: totalElements feeds CeilDiv/BlockDim below, so an int64
         // overflow would silently corrupt the core split.
         OP_CHECK_IF(numel > std::numeric_limits<int64_t>::max() - totalElements,
-                    OP_LOGE(context, "total elements overflow at tensor %lu", i), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(numel).c_str(),
+                        ("Adding the element count of the " + std::to_string(i) +
+                         "th tensor to the preceding total " + std::to_string(totalElements) +
+                         " would overflow INT64_MAX")
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
         tiling->tensorElements[i] = numel;
         totalElements += numel;
     }
@@ -97,7 +120,7 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. Get tensor list info
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
@@ -123,7 +146,7 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
     OP_CHECK_IF(FillTensorListInfo(context, tiling, tensorNum, dataType, totalElements) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "fill tensor list info failed"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "fill tensor list info failed"), return ge::GRAPH_FAILED);
     tiling->totalElements = totalElements;
 
     // 5. Calculate core split
@@ -159,7 +182,9 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_log");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                  ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+                                  "float, float16 or bfloat16");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);
