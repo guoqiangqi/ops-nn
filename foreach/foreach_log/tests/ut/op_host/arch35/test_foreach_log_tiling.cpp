@@ -19,20 +19,21 @@
 #include "test_cube_util.h"
 #include "ut_op_util.h"
 #include "../../../../op_kernel/arch35/foreach_log_tiling_data.h"
-#include "../../../../op_kernel/arch35/foreach_log_tiling_key.h"
 
 using namespace ut_util;
 
-class ForeachLogTilingTest : public testing::Test {
+class ForeachLogTilingArch35 : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachLogTilingTest SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachLogTilingTest TearDown" << std::endl; }
+    static void SetUpTestCase() { std::cout << "ForeachLogTilingArch35 SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ForeachLogTilingArch35 TearDown" << std::endl; }
 };
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)
 {
     fe::PlatFormInfos pf;
-    std::map<std::string, std::string> soc, ai, intr;
+    std::map<std::string, std::string> soc;
+    std::map<std::string, std::string> ai;
+    std::map<std::string, std::string> intr;
     GetPlatFormInfos(R"({"hardware_info":{"UB_SIZE":253952,"CORE_NUM":64}})", soc, ai, intr);
     pf.Init();
 
@@ -59,7 +60,7 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
 
     gert::StorageShape xS = {xShape, xShape};
     gert::StorageShape yS = {xShape, xShape};
-    auto param = gert::TilingData::CreateCap(4096);
+    auto param = gert::TilingData::CreateCap(8192);
     auto wsh = gert::ContinuousVector::Create<size_t>(4096);
     auto th = gert::TilingContextFaker()
                   .NodeIoNum(1, 1)
@@ -80,19 +81,70 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
     EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    auto* tilingData = ctx->GetTilingData<ForeachLogTilingData>();
+    EXPECT_GT(tilingData->tileElems, 0U);
+    EXPECT_EQ(tilingData->tensorCount, 1);
+    int64_t shapeSize = 1;
+    for (const int64_t dim : xShape) {
+        shapeSize *= dim;
+    }
+    EXPECT_EQ(tilingData->tensorDataCountList[0], shapeSize);
+    EXPECT_EQ(tilingData->tensorStartList[0], 0);
+    EXPECT_EQ(tilingData->tensorStartOffsetList[0], 0);
+    EXPECT_EQ(tilingData->tensorEndList[0], 0);
 }
 
-TEST_F(ForeachLogTilingTest, foreach_log_float32)
+// Small single tensor: average below TENSOR_BALANCED_AVG, tensor-balanced
+// split (a single core covers the whole list).
+TEST_F(ForeachLogTilingArch35, foreach_log_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
+
+TEST_F(ForeachLogTilingArch35, foreach_log_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 0); }
+
+TEST_F(ForeachLogTilingArch35, foreach_log_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 0); }
+
+// One tensor larger than the tensor-balanced average: element-balanced split;
+// core 0 covers only the first block range.
+TEST_F(ForeachLogTilingArch35, foreach_log_float32_large_flow)
 {
-    DoCase({4, 4}, ge::DT_FLOAT, GET_TPL_TILING_KEY(FOREACH_LOG_TPL_SCH_MODE_FLOAT));
+    DoCase({524288}, ge::DT_FLOAT, 0);
+    // 64 cores, elementsPerBlock=1024: 512 blocks / 64 cores = 8 blocks/core.
 }
 
-TEST_F(ForeachLogTilingTest, foreach_log_float16)
+// A single tensor whose element count exceeds the int32 offset limit must be
+// rejected before any narrowing write into the tiling fields.
+TEST_F(ForeachLogTilingArch35, foreach_log_float32_int32_overflow_rejected)
 {
-    DoCase({4, 4}, ge::DT_FLOAT16, GET_TPL_TILING_KEY(FOREACH_LOG_TPL_SCH_MODE_FLOAT16));
-}
+    fe::PlatFormInfos pf;
+    std::map<std::string, std::string> soc;
+    std::map<std::string, std::string> ai;
+    std::map<std::string, std::string> intr;
+    GetPlatFormInfos(R"({"hardware_info":{"UB_SIZE":253952,"CORE_NUM":64}})", soc, ai, intr);
+    pf.Init();
 
-TEST_F(ForeachLogTilingTest, foreach_log_bfloat16)
-{
-    DoCase({4, 4}, ge::DT_BF16, GET_TPL_TILING_KEY(FOREACH_LOG_TPL_SCH_MODE_BF16));
+    struct ForeachLogCompileInfo {
+    } ci;
+    auto tilingFn = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLog")->tiling;
+
+    gert::StorageShape xS = {{2147483648LL}, {2147483648LL}};
+    gert::StorageShape yS = {{2147483648LL}, {2147483648LL}};
+    auto param = gert::TilingData::CreateCap(8192);
+    auto wsh = gert::ContinuousVector::Create<size_t>(4096);
+    auto th = gert::TilingContextFaker()
+                  .NodeIoNum(1, 1)
+                  .IrInstanceNum({1})
+                  .InputShapes({&xS})
+                  .OutputShapes({&yS})
+                  .CompileInfo(&ci)
+                  .PlatformInfo(reinterpret_cast<char*>(&pf))
+                  .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .TilingData(param.get())
+                  .Workspace(reinterpret_cast<gert::ContinuousVector*>(wsh.get()))
+                  .Build();
+    auto* ctx = th.GetContext<gert::TilingContext>();
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
+    EXPECT_NE(tilingFn(ctx), ge::GRAPH_SUCCESS);
 }
