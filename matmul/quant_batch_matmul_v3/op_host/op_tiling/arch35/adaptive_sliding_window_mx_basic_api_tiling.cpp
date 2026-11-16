@@ -160,10 +160,28 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
                                         static_cast<uint64_t>(BatchMode::WITH_BATCH);
 }
 
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsMxL0CPingpongTemplateEnabled() const
+{
+    // MX L0C ping-pong 仅在 DAV_3510/DAV_9201 生效。
+    if (compileInfo_.npuArch != Ops::Base::DAV_3510 && compileInfo_.npuArch != NpuArch::DAV_9201) {
+        return false;
+    }
+    // ops-tensor 的 ping-pong 模板 scale 布局按 MXFP（每 64K 两个 e8m0）硬编码，hif4 scale
+    // （每 64K 一个 4 字节元素）尚未适配，hif4 逐组量化场景暂不进入该模板。
+    if (inputParams_.isHif4PerGroup) {
+        return false;
+    }
+    if (!IsMxL0CPingpong(inputParams_, compileInfo_)) {
+        return false;
+    }
+    // 总分块数仅够每核计算单轮（totalWinCnt == 1）时，L0C 双缓冲无下一轮计算可流水掩盖，
+    // 只剩半幅 L0C 与 stepK 收敛的代价，此类用例回退常规模板。
+    return adaptiveWin_.totalWinCnt > 1UL;
+}
+
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 {
-    // L0C ping-pong remains a DAV_3510-only template; DAV_9201/DAV_9202 does not register kernel type 9/10.
-    const bool useMxL0CPingpong = compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_);
+    const bool useMxL0CPingpong = IsMxL0CPingpongTemplateEnabled();
     if (isAFullLoad_ && useMxL0CPingpong) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
     }
@@ -312,8 +330,8 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::DeriveScaleKL1(uint32_t& scaleFa
     uint64_t scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
                                  static_cast<uint64_t>(scaleFactorB) * stepKb * baseK);
     const uint64_t outputSize = GetSizeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
-    if (compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_) &&
-        outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT && scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
+    if (IsMxL0CPingpongTemplateEnabled() && outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
+        scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
         AdjustScaleFactorForL0CPingpong(scaleFactorA, static_cast<uint32_t>(stepKa), static_cast<uint32_t>(baseK));
         AdjustScaleFactorForL0CPingpong(scaleFactorB, static_cast<uint32_t>(stepKb), static_cast<uint32_t>(baseK));
         scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,

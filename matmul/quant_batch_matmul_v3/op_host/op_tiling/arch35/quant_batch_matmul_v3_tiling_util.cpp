@@ -14,7 +14,9 @@
  */
 #include "quant_batch_matmul_v3_tiling_util.h"
 
+#include <exception>
 #include <new>
+#include <string>
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "quant_batch_matmul_v3_checker.h"
@@ -24,23 +26,49 @@
 
 namespace optiling {
 namespace {
-// Minimum HBM bandwidth of DAV_3510 series, in TB/s.
-constexpr double HBM_BW = 1.4;
-// Minimum L2 bandwidth of DAV_3510 series, in TB/s.
-constexpr double L2_BW = 5.2;
-// MXFP4 Cube throughput of 32-core DAV_3510 series, in TFLOPS.
-constexpr double MXFP4_CUBE_THROUGHPUT = 1728.0;
-// MXFP8 Cube throughput of 32-core DAV_3510 series, in TFLOPS.
-constexpr double MXFP8_CUBE_THROUGHPUT = 864.0;
-constexpr double MMAD_OPS_PER_DOT = 2.0;
+// 秒 → 微秒换算因子，与 tiling_cost_evaluator 的 estimate 耗时量纲保持一致。
+constexpr double SECONDS_TO_US = 1e6;
 constexpr uint64_t MMAD_BLOCK_SIZE = 256UL;
-constexpr uint64_t MX_SCALE_GROUP_SIZE = 32UL;
 constexpr uint64_t L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_PERCENT = 80UL;
 constexpr uint64_t PERCENT_BASE = 100UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_SIZE = L2_CACHE_SIZE * L2_CACHE_THRESHOLD_PERCENT / PERCENT_BASE;
-constexpr uint64_t MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 128UL;
-constexpr uint64_t MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 256UL;
+
+// 平台规格默认值（平台信息缺失时回退）：v120/950 相近量级。
+constexpr uint64_t LB_DEFAULT_FREQ_MHZ = 1650UL;
+constexpr uint64_t LB_DEFAULT_DDR_RATE = 31UL;
+constexpr uint64_t LB_DEFAULT_L2_RATE = 100UL;
+constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
+constexpr uint64_t LB_KB_SIZE = 1024UL;
+// 9202(960PR) doubles the mmad N-direction fragmentation for hif4/mxfp4 inputs.
+constexpr uint64_t LB_COMPUTE_POWER_DOUBLE = 2UL;
+
+// 平台规格字符串转数值，非法/负值/未完全解析时回退默认值。
+int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
+{
+    if (str.empty()) {
+        return defaultValue;
+    }
+    try {
+        size_t pos = 0;
+        long long parsed = std::stoll(str, &pos, 10); // 10: 十进制
+        if (pos != str.size() || parsed < 0) {
+            return defaultValue;
+        }
+        return static_cast<int64_t>(parsed);
+    } catch (const std::exception&) {
+        return defaultValue;
+    }
+}
+
+// 平台规格字符串转正数值：在 LbStrToIntWithDefault 基础上，解析结果为 0 同样视为非法并回退默认值。
+// 平台信息返回 cube_freq/ai_core_cnt/ddr_rate/l2_rate 为 0 时，hbmBw/computePower 会变为 0，
+// 使负载均衡计算产生 Inf/NaN，因此 0 值必须回退默认规格。
+int64_t LbStrToPositiveIntWithDefault(const std::string& str, int64_t defaultValue)
+{
+    int64_t parsed = LbStrToIntWithDefault(str, defaultValue);
+    return parsed > 0 ? parsed : defaultValue;
+}
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
@@ -65,24 +93,20 @@ bool CheckShapeWithChecker(gert::TilingContext* context, const QuantBatchMatmulI
     delete qmmV3Checker;
     return res;
 }
-bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
+bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const SocSpecifyParams& socParams, uint64_t aicNum)
 {
     const uint64_t m = inputParams.mSize;
     const uint64_t n = inputParams.nSize;
     const uint64_t k = inputParams.kSize;
-    bool isMxfp4Input = inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1 &&
-                        inputParams.bDtype == ge::DT_FLOAT4_E2M1;
-    bool isMxfp8Input = inputParams.isMxPerGroup &&
-                        (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
-                        (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2);
-    if (!isMxfp4Input && !isMxfp8Input) {
+    if (!HasPerGroupScale(inputParams)) {
         return false;
     }
-    const double cubeThroughput = isMxfp4Input ? MXFP4_CUBE_THROUGHPUT : MXFP8_CUBE_THROUGHPUT;
+    // MX 每 32 K 元素一组 scale，hif4 每 64 K 元素一组 scale。
+    const uint64_t scaleGroupSize = GetScaleGroupSize(inputParams.scaleDtype);
     const uint64_t aInputCost = m * k;
     const uint64_t bInputCost = n * k;
-    const uint64_t aScaleCost = ops::CeilDiv(aInputCost, MX_SCALE_GROUP_SIZE);
-    const uint64_t bScaleCost = ops::CeilDiv(bInputCost, MX_SCALE_GROUP_SIZE);
+    const uint64_t aScaleCost = ops::CeilDiv(aInputCost, scaleGroupSize);
+    const uint64_t bScaleCost = ops::CeilDiv(bInputCost, scaleGroupSize);
     const uint64_t copyOutBytes = GetSizeWithDataType(m * n, inputParams.cDtype);
     const uint64_t hbmBytes = GetSizeWithDataType(aInputCost, inputParams.aDtype) +
                               GetSizeWithDataType(aScaleCost, inputParams.perTokenScaleDtype) +
@@ -91,50 +115,24 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
     const uint64_t aL2Cost = m * k * (ops::CeilDiv(n, MMAD_BLOCK_SIZE) - 1UL);
     const uint64_t bL2Cost = n * k * (ops::CeilDiv(m, MMAD_BLOCK_SIZE) - 1UL);
     const uint64_t l2Bytes = GetSizeWithDataType(aL2Cost, inputParams.aDtype) +
-                             GetSizeWithDataType(ops::CeilDiv(aL2Cost, MX_SCALE_GROUP_SIZE),
+                             GetSizeWithDataType(ops::CeilDiv(aL2Cost, scaleGroupSize),
                                                  inputParams.perTokenScaleDtype) +
                              GetSizeWithDataType(bL2Cost, inputParams.bDtype) +
-                             GetSizeWithDataType(ops::CeilDiv(bL2Cost, MX_SCALE_GROUP_SIZE), inputParams.scaleDtype);
+                             GetSizeWithDataType(ops::CeilDiv(bL2Cost, scaleGroupSize), inputParams.scaleDtype);
     const uint64_t l2Footprint = hbmBytes + copyOutBytes;
-    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? L2_BW : HBM_BW;
-    const double transferCost = static_cast<double>(hbmBytes) / HBM_BW + static_cast<double>(l2Bytes) / L2_BW +
-                                static_cast<double>(copyOutBytes) / copyOutBandwidth;
-    const double computeCost = MMAD_OPS_PER_DOT * static_cast<double>(m) * static_cast<double>(n) *
-                               static_cast<double>(k) / cubeThroughput;
+    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? socParams.l2Bw : socParams.hbmBw;
+    // MTE2 访存耗时（us）：带宽 TB/s × SECONDS_TO_US → B/us，与 EstimateMte2Time 同口径。
+    const double transferCost = static_cast<double>(hbmBytes) / (socParams.hbmBw * SECONDS_TO_US) +
+                                static_cast<double>(l2Bytes) / (socParams.l2Bw * SECONDS_TO_US) +
+                                static_cast<double>(copyOutBytes) / (copyOutBandwidth * SECONDS_TO_US);
+
+    // MMAD 计算耗时（us）：整片分片次数 / 整片频率（freqMHz × aicNum），与 EsitmateMmadTime 同口径。
+    const uint64_t mFracM = ops::CeilDiv(m, socParams.mmadFracM);
+    const uint64_t nFracN = ops::CeilDiv(n, socParams.mmadFracN);
+    const uint64_t kFracK = ops::CeilDiv(GetSizeWithDataType(k, inputParams.aDtype), socParams.mmadFracK);
+    const double freqMhz = static_cast<double>(socParams.freq * GHZ_TO_MHZ);
+    const double computeCost = static_cast<double>(mFracM * nFracN * kFracK) / (freqMhz * static_cast<double>(aicNum));
     return computeCost > transferCost;
-}
-
-// 平台规格默认值（平台信息缺失时回退）：v120/950 相近量级。
-constexpr uint64_t LB_DEFAULT_FREQ_MHZ = 1650UL;
-constexpr uint64_t LB_DEFAULT_DDR_RATE = 31UL;
-constexpr uint64_t LB_DEFAULT_L2_RATE = 100UL;
-constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
-constexpr uint64_t LB_KB_SIZE = 1024UL;
-
-// 平台规格字符串转数值，非法/负值/未完全解析时回退默认值。
-int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
-{
-    if (str.empty()) {
-        return defaultValue;
-    }
-    try {
-        size_t pos = 0;
-        long long parsed = std::stoll(str, &pos, 10); // 10: 十进制
-        if (pos != str.size() || parsed < 0) {
-            return defaultValue;
-        }
-        return static_cast<int64_t>(parsed);
-    } catch (const std::exception&) {
-        return defaultValue;
-    }
-}
-
-// 平台规格字符串转正数值：在 LbStrToIntWithDefault 基础上，解析结果为 0 同样视为非法并回退默认值，
-// 保证解析出的 hbmBw/l2Bw 恒大于 0。
-int64_t LbStrToPositiveIntWithDefault(const std::string& str, int64_t defaultValue)
-{
-    int64_t parsed = LbStrToIntWithDefault(str, defaultValue);
-    return parsed > 0 ? parsed : defaultValue;
 }
 
 } // namespace
@@ -164,21 +162,45 @@ void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecif
     outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
 }
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams)
+bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams,
+                                 const QuantBatchMatmulV3CompileInfo& compileInfo, SocSpecifyParams& outInfo)
 {
-    bool isMxfp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1;
-    bool isMxfp8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
-                        (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2);
-    bool isMxDataInput = isMxfp4Input || isMxfp8Input;
+    // socSpec 未被 TilingParse/InitCompileInfo 填充时保守返回 false，等价旧版拿不到 platformInfo 的行为。
+    if (compileInfo.socSpec.freq <= 0.0 || compileInfo.socSpec.hbmBw <= 0.0 || compileInfo.socSpec.l2Bw <= 0.0) {
+        return false;
+    }
+    outInfo = compileInfo.socSpec;
+    // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
+    if (compileInfo.npuArch == NpuArch::DAV_9202 &&
+        (inputParams.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ||
+         (inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1))) {
+        outInfo.mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
+    }
+    outInfo.CalSingleCoreComputePower(inputParams.aDtype);
+    return true;
+}
+
+bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo)
+{
     bool isSupportedOutputDtype = inputParams.cDtype == ge::DT_FLOAT16 || inputParams.cDtype == ge::DT_BF16;
+    bool isSupportedScaleDtype = (inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0) ||
+                                 (inputParams.isHif4PerGroup && inputParams.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE);
     uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
     uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
-    uint64_t innerAxisAlignSize = isMxfp4Input ? MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE :
-                                                 MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE;
+    // 内轴 MTE2 burst 对齐 128B。
+    constexpr uint64_t innerAxisAlignSize = 128UL;
     bool isInnerAxisAligned = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
                               GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
-    return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsMxCubeBound(inputParams);
+    if (!HasPerGroupScale(inputParams) || !isSupportedScaleDtype || !IsTensorapiCapable() || !isSupportedOutputDtype ||
+        !isInnerAxisAligned) {
+        return false;
+    }
+    // 读取 compileInfo 缓存的平台带宽/算力规格（自适应 A5/A6 芯片），获取失败则保守地不走 L0C ping-pong。
+    SocSpecifyParams socParams;
+    if (!GetSocSpecAdjustBalanceInfo(inputParams, compileInfo, socParams)) {
+        return false;
+    }
+    return IsMxCubeBound(inputParams, socParams, compileInfo.aicNum);
 }
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo& inputParams,
