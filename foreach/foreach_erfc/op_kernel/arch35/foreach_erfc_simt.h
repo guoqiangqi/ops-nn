@@ -91,24 +91,36 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachE
     int32_t tensorCount,
     __gm__ const int64_t* cumOffsets,
     GM_ADDR xList,
-    GM_ADDR yList)
+    GM_ADDR yList,
+    int32_t uniformIdentity)
 {
     for (IDX_T flatIdx = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x);
          flatIdx < totalElements;
          flatIdx += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
-        int32_t lo = 0;
-        int32_t hi = tensorCount - 1;
-        while (lo < hi) {
-            int32_t mid = lo + ((hi - lo) >> 1);
-            if (cumOffsets[mid] > static_cast<int64_t>(flatIdx)) {
-                hi = mid;
-            } else {
-                lo = mid + 1;
+        int32_t tensorId;
+        IDX_T localIdx;
+        if (uniformIdentity != 0) {
+            // rf-07: uniform 0-dim list -> identity mapping (tensorId=flatIdx,
+            // localIdx=0). Zero cumOffsets GM loads in this branch; the
+            // bounded binary search below is preserved verbatim for non-uniform
+            // flat lists.
+            tensorId = static_cast<int32_t>(flatIdx);
+            localIdx = static_cast<IDX_T>(0);
+        } else {
+            int32_t lo = 0;
+            int32_t hi = tensorCount - 1;
+            while (lo < hi) {
+                int32_t mid = lo + ((hi - lo) >> 1);
+                if (cumOffsets[mid] > static_cast<int64_t>(flatIdx)) {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
             }
+            tensorId = lo;
+            IDX_T prevCumSum = (tensorId > 0) ? static_cast<IDX_T>(cumOffsets[tensorId - 1]) : static_cast<IDX_T>(0);
+            localIdx = flatIdx - prevCumSum;
         }
-        int32_t tensorId = lo;
-        IDX_T prevCumSum = (tensorId > 0) ? static_cast<IDX_T>(cumOffsets[tensorId - 1]) : static_cast<IDX_T>(0);
-        IDX_T localIdx = flatIdx - prevCumSum;
 
         __gm__ T* inputPtr = SimtGetTensorAddr<T>(xList, tensorId);
         __gm__ T* outputPtr = SimtGetTensorAddr<T>(yList, tensorId);
@@ -135,18 +147,30 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR 
 
     // rf-02/rf-03: workload-size-gated flat single VF (totalElements <= 1024).
     if (totalElements <= kFlatPathMaxElements) {
+        // rf-07/rf-08 launch config:
+        // - uniform flat with 64 < N <= 1024: multi-core distribution, K cores
+        //   (host SetBlockDim(K)) x kFlatMulticoreThreadsPerCore threads; the
+        //   grid-stride loop covers [0, N) exactly once across the K cores.
+        // - all other K=1 flat configs keep the sq4 launch: N <= 256 ->
+        //   dim3(256), otherwise dim3(THREAD_NUM_VF<IDX_T>).
+        const int32_t uniformIdentity = tilingGM->uniformIdentity;
+        const bool multiCoreFlat = (uniformIdentity != 0) && (totalElements > 64);
         if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
             using IDX_T = int32_t;
+            const uint32_t threads = multiCoreFlat ? kFlatMulticoreThreadsPerCore
+                : ((totalElements <= 256) ? 256u : THREAD_NUM_VF<IDX_T>);
             asc_vf_call<OpForeachErfcSimtKernelFlat<T, IDX_T>>(
-                dim3(THREAD_NUM_VF<IDX_T>),
+                dim3(threads),
                 static_cast<IDX_T>(totalElements), tensorCount,
-                cumOffsets, x, y);
+                cumOffsets, x, y, uniformIdentity);
         } else {
             using IDX_T = int64_t;
+            const uint32_t threads = multiCoreFlat ? kFlatMulticoreThreadsPerCore
+                : ((totalElements <= 256) ? 256u : THREAD_NUM_VF<IDX_T>);
             asc_vf_call<OpForeachErfcSimtKernelFlat<T, IDX_T>>(
-                dim3(THREAD_NUM_VF<IDX_T>),
+                dim3(threads),
                 totalElements, tensorCount,
-                cumOffsets, x, y);
+                cumOffsets, x, y, uniformIdentity);
         }
         return;
     }
