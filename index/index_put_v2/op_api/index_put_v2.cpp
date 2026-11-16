@@ -36,7 +36,8 @@ const aclTensor* IndexPutV2(const aclTensor* selfRef, const aclTensorList* indic
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(IndexPutV2, OP_INPUT(selfRef, values, masks, masks, indices), OP_OUTPUT(out),
                                            OP_ATTR(accumulate));
-    OP_CHECK(ret == ACL_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexPutV2 ADD_TO_LAUNCHER_LIST_AICORE failed."),
+    OP_CHECK(ret == ACL_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "IndexPutV2 ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return out;
 }
@@ -50,7 +51,8 @@ const aclTensor* IndexPutV3(const aclTensor* selfRef, const aclTensorList* indic
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(IndexPutV3, OP_ATTR_NAMES({"accumulate", "deterministic"}),
                                           OP_INPUT(selfRef, values, masks, indices), OP_OUTPUT(out),
                                           OP_ATTR(accumulate, deterministic));
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexPutV3 ADD_TO_LAUNCHER_LIST_AICPU failed."),
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "IndexPutV3 ADD_TO_LAUNCHER_LIST_AICPU failed."),
              return nullptr);
     return out;
 }
