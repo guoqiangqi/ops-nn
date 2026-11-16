@@ -730,8 +730,14 @@ static aclnnStatus PrepareRegbaseGradCasts(const aclTensor* gradOut, const aclTe
     runningVarContiguous = l0op::Contiguous(runningVar, executor);
     CHECK_RET(runningVarContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // FillScalar materializes a missing running statistic as FP32. Normalize the pair before
+    // binary selection on 950/960; explicit non-null dtype mismatches were rejected by CheckParams.
+    const auto soc = GetCurrentPlatformInfo().GetSocVersion();
+    const bool normalizeRunningStats = (soc == SocVersion::ASCEND950 || soc == SocVersion::ASCEND960DT ||
+                                        soc == SocVersion::ASCEND960PR) &&
+                                       runningMeanContiguous->GetDataType() != runningVarContiguous->GetDataType();
     if (gradOutContiguous->GetDataType() == op::DataType::DT_FLOAT ||
-        weightContiguous->GetDataType() == op::DataType::DT_FLOAT) {
+        weightContiguous->GetDataType() == op::DataType::DT_FLOAT || normalizeRunningStats) {
         runningMeanContiguous = l0op::Cast(runningMeanContiguous, op::DataType::DT_FLOAT, executor);
         CHECK_RET(runningMeanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         runningVarContiguous = l0op::Cast(runningVarContiguous, op::DataType::DT_FLOAT, executor);
