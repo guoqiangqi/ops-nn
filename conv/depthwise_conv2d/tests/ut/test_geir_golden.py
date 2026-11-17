@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+"""CPU-only regression tests for the DepthwiseConv2D GEIR golden (no device).
+
+覆盖：
+1. GEIR 注册面（__golden__["geir"]）解析到 GEIR 入口，且入口与 TestSpec 计算核
+   同源（kernel/geir 共用一份数值实现）；
+2. NCHW 下与 torch 深度卷积参考一致；
+3. GE IR 的 data_format 默认值 NHWC：未声明 data_format 时按 NHWC 解释内存布局。
+"""
+
+import importlib.util
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+_PATH = Path(__file__).parents[1] / "assets" / "golden.py"
+_MODULE_SPEC = importlib.util.spec_from_file_location(
+    "geir_golden_" + _PATH.parents[2].name, _PATH
+)
+_G = importlib.util.module_from_spec(_MODULE_SPEC)
+_MODULE_SPEC.loader.exec_module(_G)
+
+
+def _nchw_case(seed=0, channels=4):
+    rng = np.random.default_rng(seed)
+    x = rng.standard_normal((2, channels, 8, 8)).astype(np.float32)
+    w = rng.standard_normal((channels, 1, 3, 3)).astype(np.float32)
+    b = rng.standard_normal((channels,)).astype(np.float32)
+    return x, w, b
+
+
+def test_geir_registration_resolves_to_shared_kernel():
+    assert "geir" in _G.__golden__
+    assert _G.__golden__["geir"] == {
+        "depthwise_conv2d": "depthwise_conv2d_geir_golden"
+    }
+    assert _G.__golden__["geir"]["depthwise_conv2d"] == (
+        "depthwise_conv2d_geir_golden"
+    )
+    # spec 注册保持原样（GEIR 复用 kernel spec，见 ops-test-kit docs）
+    assert _G.__spec__ == {"depthwise_conv2d": "DepthwiseConv2DTestSpec"}
+    # GEIR 入口委托同一计算核（不是第二份实现）
+    assert callable(_G.depthwise_conv2d_geir_golden)
+
+
+def test_nchw_matches_torch_depthwise_reference():
+    x, w, b = _nchw_case()
+    actual = _G.depthwise_conv2d_geir_golden(
+        x,
+        w,
+        b,
+        strides=[1, 1, 1, 1],
+        pads=[1, 1, 1, 1],
+        dilations=[1, 1, 1, 1],
+        data_format="NCHW",
+        offset_x=0,
+    )[0]
+
+    expected = F.conv2d(
+        torch.from_numpy(x),
+        torch.from_numpy(w),
+        torch.from_numpy(b),
+        stride=1,
+        padding=1,
+        groups=x.shape[1],
+    ).numpy()
+    assert actual.shape == expected.shape
+    assert actual.dtype == np.float32
+    np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=1e-6)
+
+
+def test_ge_default_data_format_is_nhwc():
+    """未声明 data_format 时按 GE 默认 NHWC 解释 x，filter 为 HWCN。"""
+    x, w, b = _nchw_case(seed=1)
+    reference = _G.depthwise_conv2d_geir_golden(
+        x,
+        w,
+        b,
+        strides=[1, 1, 1, 1],
+        pads=[1, 1, 1, 1],
+        dilations=[1, 1, 1, 1],
+        data_format="NCHW",
+        offset_x=0,
+    )[0]
+
+    x_nhwc = np.ascontiguousarray(x.transpose(0, 2, 3, 1))
+    w_hwcn = np.ascontiguousarray(w.transpose(2, 3, 1, 0))
+    actual = _G.depthwise_conv2d_geir_golden(
+        x_nhwc,
+        w_hwcn,
+        b,
+        strides=[1, 1, 1, 1],
+        pads=[1, 1, 1, 1],
+        dilations=[1, 1, 1, 1],
+        offset_x=0,
+    )[0]
+
+    assert actual.shape == (2, 8, 8, 4)
+    np.testing.assert_allclose(
+        actual, reference.transpose(0, 2, 3, 1), rtol=1e-6, atol=1e-6
+    )
+
+
+def test_geir_entry_matches_spec_kernel_with_explicit_format():
+    x, w, b = _nchw_case(seed=2)
+    kwargs = dict(
+        strides=[1, 1, 2, 2],
+        pads=[1, 1, 1, 1],
+        dilations=[1, 1, 1, 1],
+        data_format="NCHW",
+        offset_x=0,
+    )
+    expected = _G.DepthwiseConv2DTestSpec.golden(x, w, b, **kwargs)[0]
+    actual = _G.depthwise_conv2d_geir_golden(x, w, b, **kwargs)[0]
+    np.testing.assert_array_equal(actual, expected)

@@ -17,6 +17,10 @@ golden 数学：深度卷积 = groups=C_in 的分组卷积，参考实现用 tor
 
 __spec__ = {"depthwise_conv2d": "DepthwiseConv2DTestSpec"}
 
+# GEIR（GE 图模式）通路注册：GE IR DepthwiseConv2D 与 kernel 模式同一套输入/属性，
+# 数值合同一致，计算核共用下面的 TestSpec.golden（见文件末 GEIR 段说明）。
+__golden__ = {"geir": {"depthwise_conv2d": "depthwise_conv2d_geir_golden"}}
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -130,3 +134,25 @@ class DepthwiseConv2DTestSpec:
         pt, pb = one(in_h, kh, sh, dh)
         pl, pr = one(in_w, kw, sw, dw)
         return pt, pb, pl, pr
+
+
+# ---------------------------------------------------------------------------
+# GEIR 通路（GE 图模式）
+# ---------------------------------------------------------------------------
+# GE IR 为 DepthwiseConv2D（op_graph/depthwise_conv2d_proto.h），属性面与 kernel
+# 模式完全同构（strides/pads REQUIRED、dilations、data_format、offset_x），数值
+# 合同一致（y = depthwise_conv(x, filter) + bias），故 GEIR 通路复用上面的计算核，
+# 不新增第二份数值实现（避免两份实现漂移）。
+#
+# 与 kernel 模式唯一的差异是默认值：GE IR / def.cpp 的 data_format 默认 NHWC
+# （ATTR(data_format, String, "NHWC")），而计算核的历史默认是 NCHW，因此这里在
+# 入口补齐 GE 默认值，再交给计算核。GEIR CSV 仍建议显式声明 data_format
+# （tests/st/arch35/ttk_geir_depthwise_conv2d.csv 即显式声明 NCHW）。
+GEIR_DEPTHWISE_DEFAULT_DATA_FORMAT = "NHWC"
+
+
+def depthwise_conv2d_geir_golden(x, w, *args, **kwargs):
+    """GEIR（GE 图模式）入口：补 GE 默认属性后委托 kernel 通路同一计算核。"""
+    if not kwargs.get("data_format"):
+        kwargs["data_format"] = GEIR_DEPTHWISE_DEFAULT_DATA_FORMAT
+    return DepthwiseConv2DTestSpec.golden(x, w, *args, **kwargs)

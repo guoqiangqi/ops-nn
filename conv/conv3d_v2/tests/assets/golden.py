@@ -39,7 +39,12 @@ import numpy as np
 __golden__ = {
     "kernel": {"conv3dv2": "conv3d_v2_golden", "conv3d_v2": "conv3d_v2_golden"},
     "e2e": {"aclnnConvolution": "aclnn_convolution_golden"},
+    # GEIR（GE 图模式）通路：算子 IR 为 Conv3D，计算核见 conv3d_geir_golden
+    "geir": {"conv3d": "conv3d_geir_golden", "Conv3D": "conv3d_geir_golden"},
 }
+
+# GEIR 通路 spec 注册（op_name = GE 图模式算子名 Conv3D / conv3d）
+__spec__ = {"conv3d": "Conv3DGeirSpec", "Conv3D": "Conv3DGeirSpec"}
 
 
 def aclnn_convolution_golden(
@@ -816,3 +821,225 @@ def conv3d_v2_golden(
         out = process_output_format_a5(out, output_format, input_format)
 
     return out
+
+
+# ---------------------------------------------------------------------------
+# GEIR 通路 golden（GE 图模式）
+# ---------------------------------------------------------------------------
+# GE IR 是 Conv3D（../../conv3d/op_graph/conv3d_proto.h），与 kernel 通路的
+# Conv3DV2 是同一算子的两代 IR，数值合同一致（y = conv(x, filter) + bias），
+# 差异只在属性面与默认值：
+#
+#   Conv3D   : x/filter/bias/offset_w；strides(REQUIRED) pads(REQUIRED) dilations
+#              groups data_format("NDHWC") offset_x；y 允许 INT32；无 scale/offset
+#   Conv3DV2 : x/filter/bias/scale/offset/offset_w；pads 有默认值，另有
+#              pad_mode("SPECIFIC") enable_hf32(false)
+#
+# 因此 GEIR golden 以 conv3d_v2_golden 为唯一计算核，只做「GE 属性面 → kernel
+# 计算核」的适配（scale/offset 固定 None、补齐 pad_mode/enable_hf32、按 GE 语义
+# 解析布局），不重复实现卷积。int8 是 kernel 计算核覆盖不到的路径：GE IR 规定
+# y=INT32（conv3d_graph_infer.cpp），此处以 float64 精确累加后回投 INT32。
+
+GEIR_CONV3D_DEFAULT_DATA_FORMAT = "NDHWC"
+_GEIR_3D_LAYOUTS = ("NCDHW", "NDHWC")
+_GEIR_3D_FILTER_LAYOUTS = ("NCDHW", "NDHWC", "DHWCN")
+
+
+def _geir_fmt_at(formats, index):
+    """取 formats 第 index 项的布局名；缺省/空值返回 ""。"""
+    if isinstance(formats, (list, tuple)) and len(formats) > index:
+        layout = formats[index]
+        if layout:
+            return str(layout).upper()
+    return ""
+
+
+def _geir_conv3d_formats(kwargs, data_format):
+    """把 GEIR 的格式元信息规整成 kernel 计算核吃的 (input_formats, output_formats)。
+
+    GEIR 张量的内存布局由 CSV 的 input_formats/output_formats 声明；声明为非布局
+    值（ND/缺省）时由算子自身的 data_format 属性决定，最后回落到 GE IR 的默认值
+    NDHWC。filter 在 Conv3D 里没有独立格式属性，按 data_format 推导
+    （channels-last → DHWCN）。
+    """
+    input_formats = kwargs.get("input_formats") or ()
+    output_formats = kwargs.get("output_formats") or ()
+
+    data_fmt = _geir_fmt_at((data_format,), 0)
+    if data_fmt not in _GEIR_3D_LAYOUTS:
+        data_fmt = GEIR_CONV3D_DEFAULT_DATA_FORMAT
+
+    declared_fmt = _geir_fmt_at(input_formats, 0)
+    if declared_fmt not in _GEIR_3D_LAYOUTS:
+        declared_fmt = data_fmt
+
+    filter_fmt = _geir_fmt_at(input_formats, 1)
+    if filter_fmt not in _GEIR_3D_FILTER_LAYOUTS:
+        filter_fmt = "DHWCN" if data_fmt == "NDHWC" else "NCDHW"
+
+    out_fmt = _geir_fmt_at(output_formats, 0)
+    if out_fmt not in _GEIR_3D_LAYOUTS:
+        out_fmt = data_fmt
+
+    return (declared_fmt, filter_fmt), (out_fmt,)
+
+
+def _geir_dhw(values, layout):
+    """1/3/5 元 stride/dilation 列表 → (d, h, w)，索引规则同 kernel 计算核。"""
+    if isinstance(values, (list, tuple)):
+        if len(values) == 5:
+            if layout == NDHWC_FORMAT:
+                return int(values[1]), int(values[2]), int(values[3])
+            return int(values[2]), int(values[3]), int(values[4])
+        if len(values) == 3:
+            return int(values[0]), int(values[1]), int(values[2])
+        return int(values[0]), int(values[0]), int(values[0])
+    return int(values), int(values), int(values)
+
+
+def _geir_conv3d_out_format(out, output_format):
+    """GE 计算结果的输出布局回投（计算始终在 NCDHW 上进行）。"""
+    if output_format == NDHWC_FORMAT:
+        out = out.transpose((0, 2, 3, 4, 1))
+    return out
+
+
+def _geir_conv3d_int_golden(
+    x,
+    filter,
+    bias,
+    strides,
+    pads,
+    dilations,
+    groups,
+    input_formats,
+    output_formats,
+    output_dtype,
+):
+    """int8 的精确累加分支（GE IR: y=INT32，见 conv3d_graph_infer.cpp）。
+
+    Conv3DV2 内核虽接受 int8 输入，其 golden 计算核仍走 float32；int8 乘积求和
+    在 tap 数多时 float32 丢位，故此处以 float64 精确累加后回投 INT32。
+    """
+    layout, filter_layout = input_formats
+    if layout == NDHWC_FORMAT:
+        x = x.transpose(0, 4, 1, 2, 3)
+    if filter_layout == "DHWCN":
+        filter = filter.transpose(4, 3, 0, 1, 2)
+    elif filter_layout == NDHWC_FORMAT:
+        filter = filter.transpose(0, 4, 1, 2, 3)
+
+    stride_d, stride_h, stride_w = _geir_dhw(strides, layout)
+    dilation_d, dilation_h, dilation_w = _geir_dhw(dilations, layout)
+
+    input_pad, torch_pad = _process_conv3d_padding(
+        x,
+        pads,
+        "SPECIFIC",
+        filter.shape,
+        stride_d,
+        stride_h,
+        stride_w,
+        dilation_d,
+        dilation_h,
+        dilation_w,
+    )
+
+    import torch
+    import torch.nn.functional as F
+
+    input_torch = torch.from_numpy(np.ascontiguousarray(input_pad, dtype=np.float64))
+    weight_torch = torch.from_numpy(np.ascontiguousarray(filter, dtype=np.float64))
+    bias_torch = (
+        torch.from_numpy(np.ascontiguousarray(bias, dtype=np.float64))
+        if bias is not None
+        else None
+    )
+
+    out = F.conv3d(
+        input_torch,
+        weight_torch,
+        bias_torch,
+        stride=[stride_d, stride_h, stride_w],
+        padding=torch_pad,
+        dilation=[dilation_d, dilation_h, dilation_w],
+        groups=int(groups),
+    ).numpy()
+
+    out = convert_output_dtype(out, output_dtype, False)
+
+    return _geir_conv3d_out_format(out, output_formats[0])
+
+
+def conv3d_geir_golden(
+    x,
+    filter,
+    bias=None,
+    offset_w=None,
+    *,
+    strides,
+    pads=None,
+    dilations=None,
+    groups: int = 1,
+    data_format=None,
+    offset_x: int = 0,
+    **kwargs,
+):
+    """
+    GEIR golden for Conv3D (GE graph mode).
+    Parameters follow @conv3d_proto.h (REG_OP(Conv3D)) without outputs:
+    strides/pads are REQUIRED there, dilations/groups/data_format/offset_x have the
+    GE defaults filled below. All input Tensors are numpy.ndarray.
+    kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
+        input_formats, output_formats, input_ori_formats, output_ori_formats,
+        input_dtypes, output_dtypes.
+    """
+    input_formats, output_formats = _geir_conv3d_formats(kwargs, data_format)
+    output_dtypes = kwargs.get("output_dtypes") or [FP32_STR]
+    pads = [0, 0, 0, 0, 0, 0] if pads is None else pads
+    dilations = [1, 1, 1, 1, 1] if dilations is None else dilations
+
+    if x.dtype.name == "int8" or filter.dtype.name == "int8":
+        return _geir_conv3d_int_golden(
+            x,
+            filter,
+            bias,
+            strides,
+            pads,
+            dilations,
+            groups,
+            input_formats,
+            output_formats,
+            output_dtypes[0],
+        )
+
+    forwarded = dict(kwargs)
+    forwarded["input_formats"] = input_formats
+    forwarded["output_formats"] = output_formats
+
+    return conv3d_v2_golden(
+        x,
+        filter,
+        bias,
+        None,
+        None,
+        offset_w,
+        strides=strides,
+        pads=pads,
+        dilations=dilations,
+        groups=groups,
+        data_format=input_formats[0],
+        offset_x=offset_x,
+        pad_mode="SPECIFIC",
+        enable_hf32=False,
+        **forwarded,
+    )
+
+
+class Conv3DGeirSpec:
+    """Conv3D GEIR（GE 图模式）通路 spec：计算核与 kernel 通路共用同一套格式/精度处理。
+
+    注册名：CSV op_name 为 conv3d / Conv3D（GE 图模式算子名），见 __spec__ / __golden__。
+    """
+
+    golden = staticmethod(conv3d_geir_golden)

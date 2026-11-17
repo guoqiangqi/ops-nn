@@ -29,7 +29,13 @@ Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8, int
 import numpy as np
 import torch
 
-__golden__ = {"kernel": {"extend_conv2d": "extend_conv2d_golden"}}
+__golden__ = {
+    "kernel": {"extend_conv2d": "extend_conv2d_golden"},
+    # GEIR（GE 图模式）通路：GE IR ExtendConv2D 与 kernel 模式属性面完全一致
+    # （含 pads/round_mode/pad_mode/enable_hf32/enable_relu0/1/dual_output/dtype0/1
+    # 及其默认值），数值合同一致，GEIR 直接复用同一 kernel golden 实现。
+    "geir": {"extend_conv2d": "extend_conv2d_golden"},
+}
 
 FP32_STR = "float32"
 NCHW_FORMAT = "NCHW"
@@ -477,13 +483,22 @@ def _upcast_fp8_for_compare(arr):
 
 
 class ExtendConv2DSpec:
-    """pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
+    """ExtendConv2D 测试规范（kernel / GEIR 两条通路共用同一计算核）。
+
+    GE IR ExtendConv2D 的输入/属性面与 kernel 模式逐项一致（见 _def.cpp 与本文件
+    的 extend_conv2d_golden 签名），因此 golden 直接指向上库的 kernel golden 函数
+    本体（同一函数对象，非复制实现）；本类此前只承载 pre_compare，GEIR 通路补齐
+    golden 属性后，kernel/GEIR 均由本 spec 解析到同一实现。
+
+    pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
 
     numpy raises DTypePromotionError inside np.isclose on fp8 arrays
     (fp8 has no common dtype with float16), which crashes the stock
     TTK close-compare on fp8 outputs. Upcast output and golden sides
     before the standard compare; other dtypes pass through unchanged.
     """
+
+    golden = staticmethod(extend_conv2d_golden)
 
     @staticmethod
     def pre_compare(*arrays, **kwargs):
