@@ -200,8 +200,8 @@ struct SegmentMean {
     explicit SegmentMean(size_t) {}
 
     template <typename Index>
-    void Compute(const T* x, const Index* indices, size_t n, size_t start, size_t end, size_t column,
-                 T* output, size_t size)
+    void Compute(const T* x, const Index* indices, size_t n, size_t start, size_t end, size_t column, T* output,
+                 size_t size)
     {
         AccumulateRowsUnchecked(x, indices, n, start, end, column, output, size);
         DivideRow(static_cast<T>(end - start), output, size);
