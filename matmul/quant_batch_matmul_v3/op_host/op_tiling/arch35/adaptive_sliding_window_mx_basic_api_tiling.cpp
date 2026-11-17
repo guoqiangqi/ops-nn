@@ -171,6 +171,10 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::IsMxL0CPingpongTemplateEnabled() con
     if (inputParams_.isHif4PerGroup) {
         return false;
     }
+    // mxfp4（A/B 均 4bit）在 ping-pong 模板下性能未达预期，暂回退常规 blaze 模板。
+    if (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 && inputParams_.bDtype == ge::DT_FLOAT4_E2M1) {
+        return false;
+    }
     if (!IsMxL0CPingpong(inputParams_, compileInfo_)) {
         return false;
     }
