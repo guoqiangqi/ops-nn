@@ -372,8 +372,10 @@ ge::graphStatus ScatterNdUpdateArch22Tiling::SetKernelTiling()
     tilingData_.hpTiling.set_hpRowBytesAligned(hpRowBytesAligned_);
     tilingData_.hpTiling.set_hpRowsPerBatch(hpRowsPerBatch_);
     uint64_t rows = tailRow_ * coreNum_ + frontNum_;
+    // 局部查询复用4KB索引缓冲，最多容纳256条索引及匹配位图。
+    // 同时限制目标行数，避免对过大的目标范围逐行查询。
     bool localIndexMode = balanced_ && indexDim_ == 1 && blockNum_ == 0 &&
-                          blockRemainLength_ >= 32 && blockRemainLength_ <= 128 && rows > 0 && rows <= 128;
+                          blockRemainLength_ >= 32 && blockRemainLength_ <= 256 && rows > 0 && rows <= 256;
     tilingData_.set_localIndexMode(localIndexMode);
     tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
                              tilingContext_->GetRawTilingData()->GetCapacity());

@@ -366,8 +366,26 @@ public:
             CompareScalar(mask, keyFloat, static_cast<float>(static_cast<int>(key)), CMPMODE::EQ, vectorCount);
             PipeVToS();
             auto words = mask.ReinterpretCast<uint64_t>();
-            uint64_t low = words.GetValue(0);
-            uint64_t high = remaining_ > 64 ? words.GetValue(1) : 0;
+            uint64_t low = 0;
+            uint64_t high = 0;
+            uint64_t positionBase = 0;
+            if (remaining_ > 128) {
+                // 现有4KB缓冲可容纳256条索引，优先检查后128条以选择最大原始位置。
+                low = words.GetValue(2);
+                high = remaining_ > 192 ? words.GetValue(3) : 0;
+                if (remaining_ < 192) {
+                    low &= (uint64_t{1} << (remaining_ - 128)) - 1;
+                } else if (remaining_ > 192 && remaining_ < 256) {
+                    high &= (uint64_t{1} << (remaining_ - 192)) - 1;
+                }
+                if (low != 0 || high != 0) {
+                    positionBase = 128;
+                }
+            }
+            if (positionBase == 0) {
+                low = words.GetValue(0);
+                high = remaining_ > 64 ? words.GetValue(1) : 0;
+            }
             if (remaining_ < 64) {
                 low &= (uint64_t{1} << remaining_) - 1;
             } else if (remaining_ > 64 && remaining_ < 128) {
@@ -377,7 +395,8 @@ public:
             if (bits == 0) {
                 continue;
             }
-            uint64_t pos = (high != 0 ? 64 : 0) + 63 - static_cast<uint64_t>(ScalarCountLeadingZero(bits));
+            uint64_t pos = positionBase + (high != 0 ? 64 : 0) + 63 -
+                           static_cast<uint64_t>(ScalarCountLeadingZero(bits));
             uint64_t start = (slice * quotient + (slice < remainder ? slice : remainder)) * alignElements;
             uint64_t end = start + (quotient + (slice < remainder ? 1 : 0)) * alignElements;
             end = end < rowLength_ ? end : rowLength_;
