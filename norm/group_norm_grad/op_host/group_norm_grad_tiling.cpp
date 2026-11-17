@@ -94,15 +94,15 @@ private:
 
 bool GroupNormGradTiling::CheckCompileInfo()
 {
-    OP_TILING_CHECK((compileInfo->totalCoreNum <= 0),
-                    [&]() {
-                        const std::string msgOpName = std::string(tilingContext->GetNodeName());
-                        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "core num should be greater than zero.");
-                        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                                  (std::vector<const char*>{msgOpName.c_str(),
-                                                    "failed to get the AIV core number, totalCoreNum must be positive"}));
-                        return false;
-                    }());
+    if (compileInfo->totalCoreNum <= 0) {
+        // 平台信息查询失败属于合法输入下的 tiling 失败：按已注册语义码 EZ1008 正式上报
+        const std::string msgOpName = std::string(tilingContext->GetNodeName());
+        std::string msgReason = "failed to get the AIV core number, totalCoreNum must be positive";
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "core num should be greater than zero.");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+        return false;
+    }
     OP_TILING_CHECK((static_cast<int32_t>(compileInfo->sysWorkspaceSize) < 0),
                     OP_LOGE(tilingContext->GetNodeName(), "sysWorkspaceSize should be greater than zero."),
                     return false);
@@ -662,10 +662,10 @@ ge::graphStatus TilingPrepareForGroupNormGrad(gert::TilingParseContext* context)
         // 平台信息查询失败属于合法输入下的 tiling 失败：按已注册语义码 EZ1008 正式上报
         const std::string msgOpName = std::string(context->GetNodeName());
         OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "sysWorkspaceSize should be greater than or equal to zero");
+        std::string msgReason = "failed to get the system workspace size, sysWorkspaceSize=" +
+                                std::to_string(compileInfo->sysWorkspaceSize);
         REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(),
-                                    "failed to get the system workspace size, sysWorkspaceSize=" +
-                                    std::to_string(compileInfo->sysWorkspaceSize)}));
+                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
         return ge::GRAPH_FAILED;
     }
     compileInfo->isRegBase = IsRegbaseSocVersion(context);

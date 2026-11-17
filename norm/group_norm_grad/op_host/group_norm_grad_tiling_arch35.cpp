@@ -242,11 +242,11 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
         // 合法输入下 tiling 内部切分不变量破坏：按已注册语义码 EZ1008 正式上报
         const std::string msgOpName = std::string(context_->GetNodeName());
         OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "Error:[UbTiling] the main block can't have tail.");
+        std::string msgReason = "[UbTiling] the main block can't have tail, binaryAddQuotient=" +
+                                std::to_string(this->binaryAddQuotient_) + ", mode2OneLoopSize=" +
+                                std::to_string(this->mode2OneLoopSize_);
         REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(),
-                                    "[UbTiling] the main block can't have tail, binaryAddQuotient=" +
-                                    std::to_string(this->binaryAddQuotient_) + ", mode2OneLoopSize=" +
-                                    std::to_string(this->mode2OneLoopSize_)}));
+                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
         return ge::GRAPH_FAILED;
     }
     mode2FoldTail_ = (this->commonParams.HxW - this->binaryAddQuotient_) % this->mode2OneLoopSize_ == 0 ?
@@ -256,11 +256,11 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
         // 合法输入下 tiling 内部切分不变量破坏：按已注册语义码 EZ1008 正式上报
         const std::string msgOpName = std::string(context_->GetNodeName());
         OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "Error:[UbTiling] mode2MainLoopCnt or mode2FoldLoopCnt less than 1");
+        std::string msgReason = "[UbTiling] mode2MainLoopCnt and mode2FoldLoopCnt must be at least 1, got " +
+                                std::to_string(this->mode2MainLoopCnt_) + " and " +
+                                std::to_string(this->mode2FoldLoopCnt_);
         REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(),
-                                    "[UbTiling] mode2MainLoopCnt and mode2FoldLoopCnt must be at least 1, got " +
-                                    std::to_string(this->mode2MainLoopCnt_) + " and " +
-                                    std::to_string(this->mode2FoldLoopCnt_)}));
+                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
         return ge::GRAPH_FAILED;
     }
     mode2UbCapEle_ = mode2OneLoopSize_ * BINARY_ADD_COEF;

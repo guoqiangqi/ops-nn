@@ -86,7 +86,7 @@ ge::graphStatus InstanceNormARAFullReduceTiling::BinaryAddTiling()
         OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "Binary add calculate error.");
         REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
                                   (std::vector<const char*>{msgOpName.c_str(),
-                                                            "binary add tiling calculation error"});
+                                                            "binary add tiling calculation error"}));
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
