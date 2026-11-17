@@ -135,6 +135,39 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const SocSpecifyPara
     return computeCost > transferCost;
 }
 
+// 平台规格默认值（平台信息缺失时回退）：v120/950 相近量级。
+constexpr uint64_t LB_DEFAULT_FREQ_MHZ = 1650UL;
+constexpr uint64_t LB_DEFAULT_DDR_RATE = 31UL;
+constexpr uint64_t LB_DEFAULT_L2_RATE = 100UL;
+constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
+constexpr uint64_t LB_KB_SIZE = 1024UL;
+
+// 平台规格字符串转数值，非法/负值/未完全解析时回退默认值。
+int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
+{
+    if (str.empty()) {
+        return defaultValue;
+    }
+    try {
+        size_t pos = 0;
+        long long parsed = std::stoll(str, &pos, 10); // 10: 十进制
+        if (pos != str.size() || parsed < 0) {
+            return defaultValue;
+        }
+        return static_cast<int64_t>(parsed);
+    } catch (const std::exception&) {
+        return defaultValue;
+    }
+}
+
+// 平台规格字符串转正数值：在 LbStrToIntWithDefault 基础上，解析结果为 0 同样视为非法并回退默认值，
+// 保证解析出的 hbmBw/l2Bw 恒大于 0。
+int64_t LbStrToPositiveIntWithDefault(const std::string& str, int64_t defaultValue)
+{
+    int64_t parsed = LbStrToIntWithDefault(str, defaultValue);
+    return parsed > 0 ? parsed : defaultValue;
+}
+
 } // namespace
 
 void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo)
@@ -249,8 +282,8 @@ bool QuantBatchMatMulV3TilingUtil::CheckDtype(gert::TilingContext* context, cons
     switch (compileInfo.npuArch) {
         case Ops::Base::DAV_3510:
             return CheckDtypeWithChecker<QuantBatchMatmulV3Checker>(context, inputParams);
-        case NpuArch::DAV_9201:
-        case NpuArch::DAV_9202:
+        case Ops::Base::DAV_9201:
+        case Ops::Base::DAV_9202:
             return CheckDtypeWithChecker<QuantBatchMatmulV3CheckerArch9201>(context, inputParams);
         case NpuArch::DAV_RESV:
             return CheckDtypeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(context, inputParams);
@@ -272,8 +305,8 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(gert::TilingContext* context, cons
         case Ops::Base::DAV_3510:
             return CheckShapeWithChecker<QuantBatchMatmulV3Checker>(context, inputParams, mandatoryShape, biasShape,
                                                                     pertokenShape, dimValueOfMKN);
-        case NpuArch::DAV_9201:
-        case NpuArch::DAV_9202:
+        case Ops::Base::DAV_9201:
+        case Ops::Base::DAV_9202:
             return CheckShapeWithChecker<QuantBatchMatmulV3CheckerArch9201>(context, inputParams, mandatoryShape,
                                                                             biasShape, pertokenShape, dimValueOfMKN);
         case NpuArch::DAV_RESV:

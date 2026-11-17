@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "op_common/op_host/util/op_const_def.h"
 
 #include "acl/acl_rt.h"
 #include "common/inc/op_host/op_const_def_nn.h"
@@ -129,7 +130,7 @@ enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL
 // sqrt(aicNum), aligned with BaseBlockCalculator::CalShortWinLen; other archs use the fixed WINDOW_LEN.
 inline uint64_t GetAswWindowLen(NpuArch npuArch, uint64_t aicNum)
 {
-    if (npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
+    if (npuArch != ::Ops::Base::DAV_9201 && npuArch != ::Ops::Base::DAV_9202) {
         return qmmv3_tiling_const::WINDOW_LEN;
     }
     const float sqrtNum = std::sqrt(aicNum * 1.0f);
@@ -273,16 +274,17 @@ inline bool IsHif4BasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 
 constexpr uint64_t GHZ_TO_MHZ = 1000UL;
 
-// 从平台信息解析 SoC 规格（带宽/频率/核数）并写入 outInfo；platformInfo 为空或字段缺失时
-// 由 outInfo 保持零值/默认值，调用方按需校验。TilingParse 与 InitCompileInfo 用它填充 compileInfo.socSpec。
-void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo);
-
 // 基于 compileInfo.socSpec 缓存的平台规格，叠加 inputParams 相关修正（9202 hif4/mxfp4 mmadFracN 翻倍），
 // 用于负载均衡基块搜索与 L0C ping-pong 判定；socSpec 未填充（freq/bandwidth 非法）时返回 false。
 bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams,
                                  const QuantBatchMatmulV3CompileInfo& compileInfo, SocSpecifyParams& outInfo);
 
 bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo);
+
+// 从平台信息解析 SoC 规格（带宽/频率/核数）并写入 outInfo；platformInfo 为空或字段缺失时
+// 由 outInfo 保持零值，调用方按需校验。TilingParse 与 InitCompileInfo 用它填充 compileInfo.socSpec，
+// 使 SoC 规格随 compileInfo 缓存传递，消费方无需再透传 platformInfo。
+void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo);
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
