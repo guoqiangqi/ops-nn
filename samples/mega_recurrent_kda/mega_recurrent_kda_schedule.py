@@ -859,6 +859,8 @@ class QKVProjectionMXFP8Dequant:
         groups = ceil_div(total_rows, max_tile_rows)
         tile_rows = ceil_div(total_rows, groups * 16) * 16
         self.n256_projection.main_policy = weight_l2
+        # The single-group and reuse policies are 4 and 1. The AIV DMA uses 4 and 0.
+        self.n256_projection.mxfp8_l2_cache_ctl = weight_l2 // 4 * 4
         self.n256_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted,
             wc, TP8_HEADS, tile_rows)
 

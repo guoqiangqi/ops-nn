@@ -128,8 +128,9 @@ def _decode_mx_panel(payload, exponent, nz, fp8_type, panel_rows):
 class _QKVWeightPanelMXFP8Dequant:
     """Produce the current K panel and hand it to Cube through a dedicated L1 ring."""
 
-    def __init__(self, width, panel_rows=None):
+    def __init__(self, width, panel_rows=None, *, direct_cache_ctl=False):
         self.width = width
+        self.direct_cache_ctl = direct_cache_ctl
         self.panel_rows = panel_rows or (64 if width == TILE else 32)
         self.payload_bytes = self.panel_rows * PROJECTION_KC
         self.input_bytes = self.payload_bytes + self.panel_rows * _MX_SCALE_PITCH
@@ -139,6 +140,13 @@ class _QKVWeightPanelMXFP8Dequant:
         self.decoded = RingBuffer(MemLoc.UB, dtypes.bfloat16,
                                   make_layout((self.panel_rows, PROJECTION_KC)),
                                   depth=2 if self.panel_rows >= 32 else 1, data_format="nz")
+
+    @jit
+    def _copy_panel(self, dst, src, cache_policy):
+        if const_expr(self.direct_cache_ctl):
+            mem_copy(dst, src, options=copy_options(l2_cache_ctl=cache_policy))
+        else:
+            _copy_weight_with_policy(dst, src, cache_policy)
 
     @jit
     def stage(self, weight, n_tile, k_tile, cache_policy):
@@ -152,10 +160,10 @@ class _QKVWeightPanelMXFP8Dequant:
             payload = inputs[None, 0:self.payload_bytes].view(rows, PROJECTION_KC)
             exponent = inputs[None, self.payload_bytes:self.input_bytes].view(rows, _MX_SCALE_PITCH)
             src = tile_slice(weight.data, (rows, PROJECTION_KC), (n_panel, k_tile))
-            _copy_weight_with_policy(payload, src, cache_policy)
+            self._copy_panel(payload, src, cache_policy)
             exponent_width = PROJECTION_KC // MX_GROUP
             scale = tile_slice(weight.scale, (rows, exponent_width), (n_panel, k_tile))
-            _copy_weight_with_policy(exponent[None, 0:exponent_width], scale, cache_policy)
+            self._copy_panel(exponent[None, 0:exponent_width], scale, cache_policy)
             inputs = self.raw.next_read()
             _decode_mx_panel(inputs[None, 0:self.payload_bytes], inputs[None, self.payload_bytes:self.input_bytes],
                              self.decoded.next_write(), weight.fp8_type, rows)
@@ -706,6 +714,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
     """为缓冲区布局各异的计算阶段提供共用投影操作。"""
 
     mx_panel_rows = 32
+    mxfp8_l2_cache_ctl = None
 
     @jit
     def _copy_projection_weight(self, dst, src):
@@ -768,9 +777,15 @@ class _Core32ProjectionOperations(_Projection384Operations):
 
     @jit
     def matmul_hidden2(self, x, w, group, macro):
+        cache_override = const_expr(isinstance(w, _MXQKVWeight) and self.mxfp8_l2_cache_ctl is not None)
+        cache_policy = self.weight_l2_cache_ctl
+        if const_expr(cache_override):
+            cache_policy = self.mxfp8_l2_cache_ctl
         if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
-            producer = _QKVWeightPanelMXFP8Dequant if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel
-            mx_panel = producer(256, self.mx_panel_rows) if isinstance(w, _MXQKVWeight) else producer(256)
+            mx_panel = (
+                _QKVWeightPanelMXFP8Dequant(256, self.mx_panel_rows, direct_cache_ctl=cache_override)
+                if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel(256)
+            )
         else:
             direct_b = self._direct_b_ring(256)
         for kc in range(28):
@@ -785,7 +800,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
                 mem_copy(a, tile_slice(x, make_tiler((self.rows, 256), alignment=(16, 16)), (group, kc)),
                     options=copy_options(l2_cache_ctl=0))
             if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
-                b = mx_panel.stage(w, macro, kc, self.weight_l2_cache_ctl)
+                b = mx_panel.stage(w, macro, kc, cache_policy)
             else:
                 b = direct_b.next_write()
                 self._copy_projection_weight(b, tile_slice(w, (256, 256), (macro, kc)))

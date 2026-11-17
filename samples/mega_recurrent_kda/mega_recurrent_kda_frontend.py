@@ -1952,6 +1952,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
     def __init__(self, heads, rows, width):
         super().__init__(heads, rows, width)
         self.projection_groups = 4 * heads // 3
+        self.mxfp8_l2_cache_ctl = None
 
     @jit
     def main(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, n, logical_rows, enabled=True):
@@ -1980,6 +1981,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 onchip_rewind(reset_sync_id=True)
                 projection = _Core32Projection256(self.main_rows, self.config.ragged_main, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 projection.weight_l2_cache_ctl = self.main_policy
+                projection.mxfp8_l2_cache_ctl = self.mxfp8_l2_cache_ctl
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
                 history = Buffer(
                     MemLoc.UB,
