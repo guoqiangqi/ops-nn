@@ -69,24 +69,27 @@ static constexpr uint32_t ATTR_OTHER = 0;
 ge::graphStatus SigmoidCrossEntropyWithLogitsGradV2Tiling::GetDtype()
 {
     auto predictedDesc = context_->GetInputDesc(INPUT_PREDICT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, predictedDesc);
+    OP_CHECK_IF(predictedDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "input predicted"),
+                return ge::GRAPH_FAILED);
     dtype_ = predictedDesc->GetDataType();
     auto targetDesc = context_->GetInputDesc(INPUT_TARGET);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, targetDesc);
+    OP_CHECK_IF(targetDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "input target"),
+                return ge::GRAPH_FAILED);
     ge::DataType targetDtype = targetDesc->GetDataType();
     OP_CHECK_IF(dtype_ != targetDtype,
-                OP_LOGE(context_->GetNodeName(), "the dtype of target %s should be same with predicted %s.",
-                        ge::TypeUtils::DataTypeToAscendString(targetDtype).GetString(),
-                        ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "target",
+                                          ge::TypeUtils::DataTypeToAscendString(targetDtype).GetString(),
+                                          ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
                 return ge::GRAPH_FAILED);
 
     auto doutDesc = context_->GetInputDesc(INPUT_DOUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, doutDesc);
+    OP_CHECK_IF(doutDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "input dout"),
+                return ge::GRAPH_FAILED);
     ge::DataType doutDtype = doutDesc->GetDataType();
     OP_CHECK_IF(dtype_ != doutDtype,
-                OP_LOGE(context_->GetNodeName(), "the dtype of dout %s should be same with predicted %s.",
-                        ge::TypeUtils::DataTypeToAscendString(doutDtype).GetString(),
-                        ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dout",
+                                          ge::TypeUtils::DataTypeToAscendString(doutDtype).GetString(),
+                                          ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
                 return ge::GRAPH_FAILED);
 
     auto weightDesc = context_->GetOptionalInputDesc(INPUT_WEIGHT);
@@ -94,9 +97,9 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsGradV2Tiling::GetDtype()
         hasWeight_ = true;
         ge::DataType weightDtype = weightDesc->GetDataType();
         OP_CHECK_IF(dtype_ != weightDtype,
-                    OP_LOGE(context_->GetNodeName(), "the dtype of weight %s should be same with predicted %s.",
-                            ge::TypeUtils::DataTypeToAscendString(weightDtype).GetString(),
-                            ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "weight",
+                                              ge::TypeUtils::DataTypeToAscendString(weightDtype).GetString(),
+                                              ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
                     return ge::GRAPH_FAILED);
     }
     auto posWeightDesc = context_->GetOptionalInputDesc(INPUT_POS_WEIGHT);
@@ -104,19 +107,20 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsGradV2Tiling::GetDtype()
         hasPosWeight_ = true;
         ge::DataType posWeightDtype = posWeightDesc->GetDataType();
         OP_CHECK_IF(dtype_ != posWeightDtype,
-                    OP_LOGE(context_->GetNodeName(), "the dtype of weight %s should be same with predicted %s.",
-                            ge::TypeUtils::DataTypeToAscendString(posWeightDtype).GetString(),
-                            ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "pos_weight",
+                                              ge::TypeUtils::DataTypeToAscendString(posWeightDtype).GetString(),
+                                              ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
                     return ge::GRAPH_FAILED);
     }
 
     auto gradientDesc = context_->GetOutputDesc(OUTPUT_GRADIENT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gradientDesc);
+    OP_CHECK_IF(gradientDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "output gradient"),
+                return ge::GRAPH_FAILED);
     ge::DataType gradientDtype = gradientDesc->GetDataType();
     OP_CHECK_IF(dtype_ != gradientDtype,
-                OP_LOGE(context_->GetNodeName(), "the dtype of dout %s should be same with predicted %s.",
-                        ge::TypeUtils::DataTypeToAscendString(gradientDtype).GetString(),
-                        ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gradient",
+                                          ge::TypeUtils::DataTypeToAscendString(gradientDtype).GetString(),
+                                          ge::TypeUtils::DataTypeToAscendString(dtype_).GetString()),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -125,7 +129,8 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsGradV2Tiling::GetDtype()
 ge::graphStatus SigmoidCrossEntropyWithLogitsGradV2Tiling::GetScale()
 {
     auto predictShapePtr = context_->GetInputShape(INPUT_PREDICT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, predictShapePtr);
+    OP_CHECK_IF(predictShapePtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "input predicted"),
+                return ge::GRAPH_FAILED);
     auto predictShape = predictShapePtr->GetStorageShape();
     int64_t predictNumel = 1;
     for (size_t i = 0; i < predictShape.GetDimNum(); ++i) {
@@ -161,7 +166,8 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsGradV2Tiling::GetShapeAttrsInfo()
         isMean_ = true;
         return GetScale();
     } else if ((strcmp(reductionStr, "none") != 0) && (strcmp(reductionStr, "sum") != 0)) {
-        OP_LOGE(context_->GetNodeName(), "reduction should be one of ['none', 'mean', 'sum'].");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "reduction", reductionStr,
+                                              "reduction should be one of ['none', 'mean', 'sum'].");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
