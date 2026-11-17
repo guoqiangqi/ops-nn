@@ -1157,9 +1157,13 @@ function(add_kernel_sources)
     set(target_compute_units "${ASCEND_COMPUTE_UNIT}")
   endif()
 
-  # 同一 KERNEL_SRC 在同一芯片下只允许命中一段：多段配置命中同一芯片（如未配置 COMPUTE_UNITS 的
-  # 段与显式配置的段重叠、或不同段重复声明同一 soc/arch）时，kernel 配置重复且 OPTIONS 可能不一致，
-  # 在此显式报错防止静默错乱
+  # 同一 KERNEL_SRC 在同一芯片下只允许登记一段，此检查仅拦截完全相同的重复条目：同一算子两段默认
+  # （均为 "<op> ALL <src>"）、或当前芯片被两段显式配置重复命中且 KERNEL_SRC 相同（均为
+  # "<op> <soc> <src>"）时，kernel 配置重复且 OPTIONS 可能不一致，在此显式报错防止静默错乱。
+  # 注意：默认段（未配置 COMPUTE_UNITS）与显式段的重叠不会被此检查拦截——两者条目字符串不同，均会
+  # 登记，"显式覆盖默认"由下游 insert_kernel_src.py 的替换逻辑实现；该替换依赖登记顺序，默认段必须
+  # 声明在显式段之前，否则生成的 ini 中会出现重复的 kernelSrc.value 行（当前仓库混用算子均默认段
+  # 在前，注意保持此顺序）
   set(_kernel_src_entry "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
   if("${_kernel_src_entry}" IN_LIST kernel_src_list)
     message(FATAL_ERROR
