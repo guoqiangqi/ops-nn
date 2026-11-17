@@ -696,9 +696,10 @@ class _Core32Projection256(_Core32ProjectionOperations):
     def __init__(
         self,
         rows,
-        allow_tail=False, defer_b=False, prefetch_results=False):
+        allow_tail=False, defer_b=False, prefetch_results=False, column_panels=2):
         self.rows = rows
         self.allow_tail = bool(allow_tail)
+        self.column_panels = column_panels
         self.input_l2_cache_ctl = 0
         self.weight_l2_cache_ctl = 4
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256 * 256,)), depth=2, data_format="nd")
@@ -708,14 +709,15 @@ class _Core32Projection256(_Core32ProjectionOperations):
         self.l0a_shape = (rows, 64)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 64)), depth=2)
         self.l0c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
-        self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
+        if self.column_panels == 2:
+            self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
         self.half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((256 // 2) * 128,)), depth=1)
         self.half_shape = (rows // 2, 128)
         self.prefetch_results = prefetch_results
-        if prefetch_results:
+        if prefetch_results and self.column_panels == 2:
             # FIXP can publish both N128 accumulators while Conv consumes the first.
             self.second_half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((256 // 2) * 128,)), depth=1)
-        else:
+        elif not prefetch_results:
             self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((256 // 2 * 128,))).view(rows // 2, 128)
 
 
@@ -1984,6 +1986,28 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
         self.frontend_main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc)
 
     @jit
+    def _run_qkv_tail(self, q, k, v, gate, x, wqkv, conv, state_indices, conv_accepted, wc, group, channel, subblock):
+        onchip_rewind(reset_sync_id=True)
+        batches = self.main_rows // 16
+        batch_base = group * (self.main_rows // 8) + subblock * batches
+        projection = _Core32Projection256(self.main_rows, self.config.ragged_main, defer_b=True,
+            prefetch_results=True, column_panels=1)
+        projection.mxfp8_l2_cache_ctl = self.mxfp8_l2_cache_ctl
+        convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2, stream_raw=True)
+        projection.projection_bf16 = convolution.output_bf16
+        history = Buffer(MemLoc.UB, dtypes.bfloat16,
+            make_layout((self.row_capacity // 16 * (CONV_KERNEL - 1) * TILE,))).view(batches * (CONV_KERNEL - 1), TILE)
+        panel = channel % 2
+        projection.matmul_hidden2(x, wqkv, group, channel)
+        self._prefetch_n256_panel(convolution, history, conv, state_indices, conv_accepted, wc,
+            channel // 2, batch_base, batches, panel)
+        vec_sync_all()
+        projection.acquire_result0()
+        weight = tile_slice(convolution.weight, (CONV_KERNEL, TILE), (panel, 0))
+        self._consume_n384_panel(projection, convolution, history, weight, q, k, v, gate, conv,
+            state_indices, group, 0, batch_base, batches, subblock, channel)
+
+    @jit
     def frontend_main(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc):
         groups = (
             ceil_div(x.shape[0], self.main_rows)
@@ -1996,11 +2020,25 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 task_count = 0
             batches = self.main_rows // 16
             prefetch_results = isinstance(wqkv, _MXQKVWeight)
+            split_qkv_supported = prefetch_results and self.mxfp8_l2_cache_ctl is not None
             # N256 needs two history panels. Recover the unused third panel for the second FP32 result.
             history_panels = 2 if prefetch_results else 3
+            qkv_tail = dtypes.int64(0)
+            if const_expr(split_qkv_supported):
+                qkv_jobs = 3 * self.num_heads // 2 * groups
+                gate_jobs = self.num_heads // 2 * groups
+                overflow = qkv_jobs - CORE_NUM
+                if self.enabled and groups == 2 and self.main_rows > 3 * self.row_capacity // 4:
+                    if overflow > 0 and 2 * overflow + gate_jobs <= CORE_NUM:
+                        qkv_tail = overflow
+                        task_count -= qkv_tail
             for task in range(get_block_idx(), task_count, get_block_num()):
-                macro = task // groups
-                group = task % groups
+                full_task = task
+                if const_expr(split_qkv_supported):
+                    if task >= CORE_NUM:
+                        full_task += qkv_tail
+                macro = full_task // groups
+                group = full_task % groups
                 onchip_rewind(reset_sync_id=True)
                 projection = _Core32Projection256(self.main_rows, self.config.ragged_main,
                     defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)), prefetch_results=prefetch_results)
@@ -2036,6 +2074,15 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 projection.acquire_result1()
                 self._consume_n384_panel(projection, convolution, h1, tile_slice(convolution.weight, (4, 128), (1, 0)),
                     q, k, v, gate, conv, state_indices, group, 0, batch_base, batches, subblock, macro * 2 + 1)
+            if const_expr(split_qkv_supported):
+                # Keep Z at N256 and run the split QKV panels on free cores in the same wave.
+                tail_panel = get_block_idx() - gate_jobs
+                if tail_panel >= 0 and tail_panel < 2 * qkv_tail:
+                    full_task = CORE_NUM + tail_panel // 2
+                    group = full_task % groups
+                    channel = 2 * (full_task // groups) + tail_panel % 2
+                    self._run_qkv_tail(q, k, v, gate, x, wqkv, conv, state_indices, conv_accepted, wc,
+                        group, channel, subblock)
         elif const_expr(self.config.main_width == 384):
             task_count = groups * self.projection_groups
             if not self.enabled:

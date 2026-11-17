@@ -746,6 +746,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
 
     mx_panel_rows = 32
     mxfp8_l2_cache_ctl = None
+    column_panels = 2
 
     @jit
     def _copy_projection_weight(self, dst, src):
@@ -809,20 +810,20 @@ class _Core32ProjectionOperations(_Projection384Operations):
     @jit
     def matmul_hidden2(self, x, w, group, macro):
         k_tiles = HIDDEN_SIZE // PROJECTION_KC
+        width = self.column_panels * TILE
         cache_override = const_expr(isinstance(w, _MXQKVWeight) and self.mxfp8_l2_cache_ctl is not None)
         cache_policy = self.weight_l2_cache_ctl
         if const_expr(cache_override):
             cache_policy = self.mxfp8_l2_cache_ctl
         if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
             mx_panel = (
-                _QKVWeightPanelMXFP8Dequant(256, self.mx_panel_rows, direct_cache_ctl=cache_override)
-                if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel(256)
+                _QKVWeightPanelMXFP8Dequant(width, self.mx_panel_rows, direct_cache_ctl=cache_override)
+                if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel(width)
             )
             if const_expr(cache_override):
-                # This policy override selects the TP8 S8 MXFP8 N256 path.
                 mx_panel.prefetch_first(w, macro, cache_policy)
         else:
-            direct_b = self._direct_b_ring(256)
+            direct_b = self._direct_b_ring(width)
         for kc in range(k_tiles):
             a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
             if const_expr(self.allow_tail):
@@ -841,7 +842,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
                     b = mx_panel.stage(w, macro, kc, cache_policy)
             else:
                 b = direct_b.next_write()
-                self._copy_projection_weight(b, tile_slice(w, (256, 256), (macro, kc)))
+                self._copy_projection_weight(b, tile_slice(w, (width, 256), (macro, kc)))
             for ks in range(4):
                 l0a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_source_2 = tile_slice(a, (256, 64), (0, ks * 64 // 64))[0:self.rows, None]
@@ -852,11 +853,12 @@ class _Core32ProjectionOperations(_Projection384Operations):
                 l0b = l0b[tuple(map(slice, l0b_source_3.shape))]
                 mem_copy(l0b, l0b_source_3)
                 matmul(self.l0c0, l0a, l0b, init=kc == 0 and ks == 0)
-                l0b = self.l0b.next_write()
-                l0b_source_4 = tile_slice(b, (128, 64), (1, ks))
-                l0b = l0b[tuple(map(slice, l0b_source_4.shape))]
-                mem_copy(l0b, l0b_source_4)
-                matmul(self.l0c1, l0a, l0b, init=kc == 0 and ks == 0)
+                if const_expr(self.column_panels == 2):
+                    l0b = self.l0b.next_write()
+                    l0b_source_4 = tile_slice(b, (128, 64), (1, ks))
+                    l0b = l0b[tuple(map(slice, l0b_source_4.shape))]
+                    mem_copy(l0b, l0b_source_4)
+                    matmul(self.l0c1, l0a, l0b, init=kc == 0 and ks == 0)
 
 
 class _DynamicProjectionOperations(_Core32ProjectionOperations):
