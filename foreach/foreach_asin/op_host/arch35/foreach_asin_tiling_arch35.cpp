@@ -153,8 +153,8 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
 {
     OP_CHECK_IF(ValidateForeachAsin(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateForeachAsin failed"),
                 return ge::GRAPH_FAILED);
-    // arch35/SIMD: flat RegBase transport; BF16 uses a two-region FP32 scratch.
-    return ForeachFlatRegbaseTiling::Build<1, 2U, false, true>(context);
+    // arch35/SIMD: flat RegBase transport; all dtypes are computed in registers, no UB scratch.
+    return ForeachFlatRegbaseTiling::Build<1, 0U, false, true>(context);
 }
 
 /**
