@@ -151,7 +151,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- Empty tensors are not supported.
+- When called through [aclnnQuantMatmulV5](docs/aclnnQuantMatmulV5_en.md#empty-tensor-support), full quantization on <term>Ascend 950PR&950DT products</term> supports valid M=0 or N=0 empty outputs without matrix multiplication. M and N are the logical matrix multiplication dimensions after transposition. The output shape must match the matrix multiplication result, K and batch dimensions must be positive, and scales, bias, groupSize, and other parameters must satisfy the quantization mode constraints. A8W4 does not support empty outputs. Empty tensors are not supported on other products or in GE graph mode.
 - group_size must match the quantization mode. Group sizes along the M, N, and K dimensions are encoded as `group_size_k | (group_size_n << 16) | (group_size_m << 32)`. G-B and B-B modes use the encodings of `[1, 128, 128]` and `[128, 128, 128]`, respectively.
 - <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: for INT8 inputs and INT4 weights, group_size is 0 for per-channel quantization and 256 for group quantization.
 - <term>Ascend 950PR&950DT products</term>: for FLOAT8 inputs and FLOAT4 weights in ND format, group_size is 32.

@@ -57,7 +57,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-The aclnn interface supports M=0, N=0, or an empty y tensor. M is the row count of x1 after applying transpose_x1, and N is the column count of x2 after applying transpose_x2. After checking that the required tensor pointers are non-null and that x1, x2, and y are two-dimensional, it returns success without computation if any of these conditions holds, leaving the shape and data of y unchanged. See [Empty Tensor Handling](docs/aclnnQuantBatchMatmulInplaceAdd_en.md#empty-tensor-handling). The computation constraints below apply when none of these early-return conditions holds.
+For the aclnn interface, M is the row count of x1 after applying transpose_x1, and N is the column count of x2 after applying transpose_x2. The shape of y must be `(M, N)`. Empty tensors must also satisfy the parameter constraints below, including matching positive K dimensions, scale shapes, transpose combinations, and group_size. A valid M=0 or N=0 case produces an empty output without matrix multiplication or in-place addition, leaving the shape of y unchanged. An empty y whose shape does not match `(M, N)` is not supported. See [Empty Tensor Handling](docs/aclnnQuantBatchMatmulInplaceAdd_en.md#empty-tensor-handling).
 
 - Only transpose_x1=true and transpose_x2=false are currently supported. The logical input shapes of x1 and x2 are `(K, M)` and `(K, N)`, respectively, and y has shape `(M, N)`.
 - group_size is encoded as `group_size_k | (group_size_n << 16) | (group_size_m << 32)`. A zero component is inferred from the corresponding input and scale shapes. The inferred sizes must satisfy the selected quantization mode.

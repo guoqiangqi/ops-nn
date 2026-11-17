@@ -231,7 +231,7 @@ bool CheckA8W4FloatQuantType(const aclTensor* x1, const aclTensor* x2, const acl
 aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
                                        const aclTensor* x2Scale, const aclTensor* out);
 aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans, bool isA4W4,
-                        const aclTensor* out, const char* apiName);
+                        const aclTensor* out, const char* apiName, bool allowEmptyOutput = false);
 bool CheckInputAttrExistence(const TupleAttr& boolsTrans, const TupleTensor& mandatoryTensors,
                              const TupleOptional& optionalTensors);
 bool CheckDimRangeA8W4(const TupleTensor& mandatoryTensors, const TupleOptional& optionalTensors, const aclTensor* out);
@@ -240,7 +240,8 @@ bool CheckScaleDimRangeA8W4(const TupleTensor& mandatoryTensors, const TupleOpti
 bool GetTransposeAttrValue(const aclTensor* tensor, bool transpose, bool checkSpecialCase = true);
 aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryTensors, TupleOptional optionalTensors,
                                                           TupleAttr boolsTrans, const aclTensor* out,
-                                                          aclOpExecutor* executor, const char* apiName);
+                                                          aclOpExecutor* executor, const char* apiName,
+                                                          bool checkEmptyAfterParams = false);
 
 } // namespace internal
 

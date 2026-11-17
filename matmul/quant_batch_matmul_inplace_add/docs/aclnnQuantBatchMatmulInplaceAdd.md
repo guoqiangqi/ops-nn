@@ -144,7 +144,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
         <td>yRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>累加输入及原地更新后的输出，对应公式中的Y_in和Y_out。</td>
-        <td>支持空Tensor，处理规则见<a href="#空tensor处理">空Tensor处理</a>。<br/>执行计算时须提供连续Tensor。</td>
+        <td>shape须为(M, N)，不支持广播。支持满足参数约束的空Tensor，处理规则见<a href="#空tensor处理">空Tensor处理</a>。<br/>须提供连续Tensor。</td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>2</td>
@@ -304,11 +304,11 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 ### 空Tensor处理
 
 - x1、x2、x1ScaleOptional、x2Scale、yRef均不能为nullptr；x1、x2、yRef须为二维Tensor。
-- M为x1按transposeX1转置后的行数，N为x2按transposeX2转置后的列数。上述检查通过后，若M=0、N=0或yRef的任一维度为0，则直接返回成功，workspaceSize为0，不执行输入连续化、矩阵乘或原地加法。此时不再校验K是否匹配、scale形状、转置组合和groupSize等计算约束。
-- 提前返回时，yRef的shape和数据保持不变；即使M=0或N=0而yRef非空，也不会将yRef重新调整为空Tensor。
-- 未命中上述提前返回条件时，须满足下列计算约束；仅K为0且M、N非零、yRef非空的场景仍不支持。
+- 空Tensor同样须满足下列参数约束，包括两输入的K一致且大于0、scale形状、转置组合和groupSize的要求。
+- M为x1按transposeX1转置后的行数，N为x2按transposeX2转置后的列数。yRef的shape必须为(M, N)。当M=0或N=0且满足上述约束时，接口返回成功，yRef为空Tensor，不执行矩阵乘或原地加法，保持yRef的shape不变。
+- 仅yRef为空但M、N均非零，或M=0/N=0但yRef的shape不匹配，均返回ACLNN_ERR_PARAM_INVALID。K不匹配或K=0的场景也不因输出为空而放行。
 
-### 非空Tensor计算约束
+### 参数约束
 
 - 当前仅支持transposeX1=true且transposeX2=false。M、N须为非负整数，K须为正整数。
 - groupSize相关约束：

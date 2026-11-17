@@ -55,7 +55,7 @@
 
 ## 约束说明
 
-通过aclnn接口调用时，支持M=0、N=0或y为空Tensor的场景。M为x1按transpose_x1转置后的行数，N为x2按transpose_x2转置后的列数。在必选Tensor非空指针检查及x1、x2、y的二维检查通过后，命中任一条件即直接返回成功，保持y的shape和数据不变，不执行计算；具体规则见[空Tensor处理](docs/aclnnQuantBatchMatmulInplaceAdd.md#空tensor处理)。以下计算约束适用于未命中上述提前返回条件的场景。
+通过aclnn接口调用时，M为x1按transpose_x1转置后的行数，N为x2按transpose_x2转置后的列数，y的shape必须为`(M, N)`。空Tensor同样须满足以下参数约束，包括两输入的K一致且大于0、scale形状、转置组合和group_size的要求。合法的M=0或N=0场景返回空Tensor，不执行矩阵乘或原地加法，y的shape保持不变。仅y为空但shape与`(M, N)`不匹配的场景不支持；具体规则见[空Tensor处理](docs/aclnnQuantBatchMatmulInplaceAdd.md#空tensor处理)。
 
 - 当前仅支持transpose_x1=true且transpose_x2=false。输入x1、x2的逻辑形状分别为`(K, M)`、`(K, N)`，y为`(M, N)`。
 - group_size按`group_size_k | (group_size_n << 16) | (group_size_m << 32)`编码。分量为0时由对应输入及scale的形状推导；推导后须满足对应量化模式的分组要求。

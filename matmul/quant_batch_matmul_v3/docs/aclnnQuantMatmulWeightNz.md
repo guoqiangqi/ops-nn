@@ -363,7 +363,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - 上表数据类型列中的角标“3”代表该系列不支持的数据类型。
     - x2支持最后两根轴转置情况下的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)不支持。
     - 支持groupSize传非0。
-    - 全量化场景下，当输入x1的m为0或x2的n为0时，输出为空Tensor。
+    - 全量化的空Tensor场景须满足对应量化模式关于K匹配、batch广播、scale、bias、groupSize及NZ存储shape的约束。M、N为应用transposeX1、transposeX2后的矩阵乘逻辑维度；x1的M=0或x2的N=0且参数合法时，返回成功，不执行矩阵乘。out的shape必须与矩阵乘结果一致，K和batch维必须大于0。对应量化模式下，scale、bias等参数由M=0或N=0导致的零维度仍须符合shape规则。A8W4保留M、N必须大于0的限制。
     </details>
     <!-- end id18 -->
 

@@ -323,7 +323,8 @@ affinity format.");
     CHECK_RET(x2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     ret = quant_matmul_v4::internal::aclnnQuantMatmulGetWorkspaceSizeCommonProcess(
         std::tie(x1, x2, x2Scale), std::tie(x2Offset, x1Scale, bias, yScale, yOffset, groupSize),
-        std::tie(transposeX1, transposeX2), out, uniqueExecutor.get(), "aclnnQuantMatmulWeightNzGetWorkspaceSize");
+        std::tie(transposeX1, transposeX2), out, uniqueExecutor.get(), "aclnnQuantMatmulWeightNzGetWorkspaceSize",
+        true);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);

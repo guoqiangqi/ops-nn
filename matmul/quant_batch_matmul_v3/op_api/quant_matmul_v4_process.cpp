@@ -548,7 +548,8 @@ static inline aclnnStatus TransdataX1Process(bool isX1TransdataFlag, const aclTe
 
 aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryTensors, TupleOptional optionalTensors,
                                                           TupleAttr boolsTrans, const aclTensor* out,
-                                                          aclOpExecutor* executor, const char* apiName)
+                                                          aclOpExecutor* executor, const char* apiName,
+                                                          bool checkEmptyAfterParams)
 {
     auto& x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -597,8 +598,9 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
     bool isA8W4I = isA8W4Int(x1, x2);
     bool isPseudoQuant = isA8W4F || isA8W4I;
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) &&
-        !isPseudoQuant) {
+    const bool supportEmptyOutput = npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201 ||
+                                    npuArch == Ops::Base::DAV_9202;
+    if (supportEmptyOutput && !checkEmptyAfterParams && !isPseudoQuant) {
         auto x1DimNum = x1->GetViewShape().GetDimNum();
         auto x2DimNum = x2->GetViewShape().GetDimNum();
         if (x1DimNum >= PENULTIMATE_DIM && x2DimNum >= PENULTIMATE_DIM) {
@@ -643,8 +645,19 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
     ret = CheckParams(
         std::tie(reformatedX1, reformatedX2, reformatedScale),
         std::tie(offset, reformatedpertokenScaleOptional, reformatedBias, reformatedYScale, yOffset, groupSize),
-        std::tie(transposeX1, transposeX2), isA4W4, out, apiName);
+        std::tie(transposeX1, transposeX2), isA4W4, out, apiName, checkEmptyAfterParams && supportEmptyOutput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    // WeightNZ returns an empty output only after all parameter checks have succeeded.
+    if (checkEmptyAfterParams && supportEmptyOutput) {
+        const auto& x1Shape = reformatedX1->GetViewShape();
+        const auto& x2Shape = reformatedX2->GetViewShape();
+        const auto m = x1Shape.GetDim(x1Shape.GetDimNum() - (transposeX1 ? 1 : PENULTIMATE_DIM));
+        const auto n = x2Shape.GetDim(x2Shape.GetDimNum() - (transposeX2 ? PENULTIMATE_DIM : 1));
+        if (m == 0 || n == 0) {
+            OP_LOGD("%s: empty output after parameter validation", apiName);
+            return ACLNN_SUCCESS;
+        }
+    }
     auto castedScale = ProcessScaleTensor(reformatedScale);
     int64_t dtype = 0;
     GetDtypeAndTranspose(std::tie(reformatedX1, reformatedX2, out), dtype, transposeX1, transposeX2);

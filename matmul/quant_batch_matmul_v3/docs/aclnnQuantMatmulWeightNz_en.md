@@ -363,7 +363,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - The superscript "3" in the data type column of the table above indicates a data type not supported by this series.
     - x2 supports [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensor.md) with the last two axes transposed; [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensor.md) in other use cases are not supported.
     - Passing a non-zero value for groupSize is supported.
-    - In the full quantization scenario, when m of input x1 or n of x2 is 0, the output is an empty tensor.
+    - Empty tensors in full quantization must satisfy the quantization mode constraints on K matching, batch broadcasting, scales, bias, groupSize, and the NZ storage shape. M and N are the logical matrix multiplication dimensions after applying transposeX1 and transposeX2. If x1 M=0 or x2 N=0 and the parameters are valid, the interface returns success without matrix multiplication. The shape of out must match the matrix multiplication result, and K and batch dimensions must be positive. Zero dimensions in scales, bias, or other parameters caused by M=0 or N=0 must still satisfy the shape rules of the quantization mode. A8W4 retains its requirement that M and N be positive.
     </details>
     <!-- end id18 -->
 

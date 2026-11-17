@@ -1154,7 +1154,7 @@ static inline aclnnStatus CheckParamsA8W4(const TupleTensor& mandatoryTensors, c
 }
 
 static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
-                                      const aclTensor* out, const char* apiName)
+                                      const aclTensor* out, const char* apiName, bool allowEmptyOutput)
 {
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -1177,7 +1177,7 @@ static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptiona
     int64_t groupSizeReal = groupSize;
     auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
     if (isMx(scale)) {
-        QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out, false, apiName);
+        QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out, false, apiName, allowEmptyOutput);
         qmmV3Checker.Init();
         CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSizeReal);
@@ -1187,7 +1187,7 @@ static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptiona
         std::get<0>(optionalTensors), x1Offset, std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors), groupSizeReal,
         interfaceType);
 
-    QuantMatmulChecker qmmV3Checker(inputTensors, quantTuples, boolsTrans, out, false, apiName);
+    QuantMatmulChecker qmmV3Checker(inputTensors, quantTuples, boolsTrans, out, false, apiName, allowEmptyOutput);
     qmmV3Checker.Init();
     return qmmV3Checker.CheckParams();
 }
@@ -1224,7 +1224,7 @@ aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2,
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // Validate A8W4 input dtypes before the common empty-output shortcut.
+    // Validate A8W4 input dtypes before normalizing the weight descriptor.
     if ((x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 || x2->GetDataType() == Ops::NN::DT_HIFLOAT4) &&
         x1->GetDataType() != op::DataType::DT_FLOAT8_E4M3FN && x1->GetDataType() != x2->GetDataType()) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -1277,11 +1277,11 @@ aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2,
 }
 
 aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans, bool isA4W4,
-                        const aclTensor* out, const char* apiName)
+                        const aclTensor* out, const char* apiName, bool allowEmptyOutput)
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) {
-        return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out, apiName);
+        return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out, apiName, allowEmptyOutput);
     } else {
         // 1. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
         CHECK_RET(CheckDtypeValid(mandatoryTensors, optionalTensors, out, isA4W4), ACLNN_ERR_PARAM_INVALID);

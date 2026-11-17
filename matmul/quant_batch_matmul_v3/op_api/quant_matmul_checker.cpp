@@ -397,9 +397,30 @@ std::string QuantMatmulChecker::GetX2ScaleName() const { return GetInputName(X2S
 
 std::string QuantMatmulChecker::GetX2OffsetName() const { return GetInputName(X2OFFSET_NAME, interfaceType_); }
 
+bool QuantMatmulChecker::IsEmptyOutputSupported() const
+{
+    // Callers opt in only on platforms that support empty M/N outputs.
+    if (!allowEmptyOutput_ || out_ == nullptr || !out_->IsEmpty() || x1KDim_ <= 0 || x2KDim_ <= 0 || x1MDim_ < 0 ||
+        x2NDim_ < 0 || (x1MDim_ != 0 && x2NDim_ != 0)) {
+        return false;
+    }
+    for (const auto* input : {x1_, x2_}) {
+        const auto& shape = input->GetViewShape();
+        for (size_t i = 0; i + PENULTIMATE_DIM < shape.GetDimNum(); ++i) {
+            if (shape.GetDim(i) <= 0) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool QuantMatmulChecker::CheckEmptyTensor() const
 {
     // scale, out和可选参数已在CheckShape函数校验，无需再次校验空tensor场景。
+    if (IsEmptyOutputSupported()) {
+        return true;
+    }
     if (x1_->IsEmpty() || x2_->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             apiName_, "x1, x2",
@@ -665,6 +686,15 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, u
                                          const char* dimensionName) const
 {
     if (scaleSize == 0ULL) {
+        // An empty M/N has no groups to infer; shape validation still checks every scale axis.
+        if (inputSize == 0 && strcmp(dimensionName, "k") != 0 && IsEmptyOutputSupported()) {
+            if (groupSize == 0) {
+                groupSize = IsPerblock(x1_, x2_, x1Scale_, x2Scale_) && strcmp(dimensionName, "n") == 0 ?
+                                PERBLOCK_BLOCK_SIZE :
+                                1;
+            }
+            return true;
+        }
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             apiName_, FormatString("%s dimension of %s", dimensionName, scaleName.c_str()).c_str(),
@@ -1091,7 +1121,8 @@ bool QuantMatmulChecker::CheckShapeInt4() const
             "in A4W4 scenario and transposeX2 is true, the K dimension of x2 must be positive and even");
         return false;
     }
-    if (!transposeX2_ && !IsAligned<int64_t>(x2NDim_, INT4_NUMS_IN_INT8, apiName_)) {
+    if (!transposeX2_ && !(x2NDim_ == 0 && IsEmptyOutputSupported()) &&
+        !IsAligned<int64_t>(x2NDim_, INT4_NUMS_IN_INT8, apiName_)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             apiName_, "x2", std::to_string(x2NDim_).c_str(),
             "in A4W4 scenario and transposeX2 is false, the N dimension of x2 must be positive and even");

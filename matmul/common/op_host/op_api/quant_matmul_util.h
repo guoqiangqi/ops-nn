@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -28,8 +28,9 @@ inline const aclTensor* ContiguousMxScale(const aclTensor* scale, aclOpExecutor*
 
     // Contiguous may dispatch to kernels without E8M0 support. E8M0 and UINT8 are both
     // one byte: reinterpret the descriptor to copy the encoding without a numeric cast.
-    // Clone the full storage at offset 0, then restore the logical view. This preserves
-    // the capacity used by Contiguous and applies a sliced view's offset exactly once.
+    // Build a UINT8 view backed by the original storage, then restore the logical
+    // shape, strides and offset. Contiguous copies the logical view elements,
+    // applying the view offset exactly once.
     auto byteView = executor->CreateView(scale, scale->GetStorageShape(), 0);
     CHECK_RET(byteView != nullptr, nullptr);
     byteView->SetViewShape(scale->GetViewShape());

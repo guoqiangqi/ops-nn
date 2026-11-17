@@ -212,11 +212,8 @@ TEST_P(QuantBatchMatmulInplaceAddApiTest, dav3510_csv_test)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     if (param.checkRet) {
         EXPECT_EQ(aclRet, param.expectRet);
-        const bool emptyMatmul = param.x1Shape.size() == 2 && param.x2Shape.size() == 2 &&
-                                 (param.x1Shape[param.transposeX1 ? 1 : 0] == 0 ||
-                                  param.x2Shape[param.transposeX2 ? 0 : 1] == 0);
-        if (aclRet == ACLNN_SUCCESS && (emptyMatmul || std::find(param.yInputShape.begin(), param.yInputShape.end(),
-                                                                 0) != param.yInputShape.end())) {
+        if (aclRet == ACLNN_SUCCESS &&
+            std::find(param.yInputShape.begin(), param.yInputShape.end(), 0) != param.yInputShape.end()) {
             EXPECT_EQ(workspaceSize, 0U);
         }
     }

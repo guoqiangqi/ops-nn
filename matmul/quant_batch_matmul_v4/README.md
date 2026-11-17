@@ -149,7 +149,7 @@
 
 ## 约束说明
 
-- 不支持空Tensor。
+- 通过[aclnnQuantMatmulV5](docs/aclnnQuantMatmulV5.md#空tensor支持情况)调用时，<term>Ascend 950PR&950DT系列产品</term>的全量化场景支持合法的M=0或N=0空输出，不执行矩阵乘。M、N为应用转置后的矩阵乘逻辑维度；输出shape须与矩阵乘结果一致，K和batch维须大于0，scale、bias和groupSize等仍须满足对应量化模式的约束。A8W4不支持空输出。其他产品及GE图模式不支持空Tensor。
 - group_size须与量化模式匹配。M、N、K方向的分组编码方式为`group_size_k | (group_size_n << 16) | (group_size_m << 32)`，G-B和B-B模式分别按`[1, 128, 128]`和`[128, 128, 128]`编码。
 - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：INT8输入与INT4权重的逐通道量化场景group_size为0，分组量化场景为256。
 - <term>Ascend 950PR&950DT系列产品</term>：FLOAT8输入与FLOAT4权重的ND场景group_size为32。

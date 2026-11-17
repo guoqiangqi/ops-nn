@@ -144,7 +144,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
         <td>yRef (aclTensor*)</td>
         <td>Input/Output</td>
         <td>The accumulation input and the output updated in place, corresponding to Y_in and Y_out in the formulas.</td>
-        <td>Empty tensors are supported. See <a href="#empty-tensor-handling">Empty Tensor Handling</a>.<br/>The tensor must be contiguous when computation is performed.</td>
+        <td>The shape must be (M, N); broadcasting is not supported. Empty tensors that satisfy the parameter constraints are supported. See <a href="#empty-tensor-handling">Empty Tensor Handling</a>.<br/>The tensor must be contiguous.</td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>2</td>
@@ -304,11 +304,11 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 ### Empty Tensor Handling
 
 - x1, x2, x1ScaleOptional, x2Scale, and yRef must not be nullptr. x1, x2, and yRef must be two-dimensional tensors.
-- M is the row count of x1 after applying transposeX1, and N is the column count of x2 after applying transposeX2. After these checks pass, if M=0, N=0, or either dimension of yRef is 0, the interface returns success with workspaceSize=0. It performs no input contiguous conversion, matrix multiplication, or in-place addition. Computation constraints, including K matching, scale shapes, transpose combinations, and groupSize, are not checked in this case.
-- An early return leaves the shape and data of yRef unchanged. Even if M=0 or N=0 while yRef is nonempty, the interface does not resize yRef to an empty tensor.
-- The computation constraints below apply when none of these early-return conditions holds. K=0 remains unsupported when M and N are nonzero and yRef is nonempty.
+- Empty tensors must also satisfy the parameter constraints below, including matching positive K dimensions, scale shapes, transpose combinations, and groupSize.
+- M is the row count of x1 after applying transposeX1, and N is the column count of x2 after applying transposeX2. The shape of yRef must be (M, N). An M=0 or N=0 case that satisfies these constraints is a valid empty-tensor case. The interface returns success without matrix multiplication or in-place addition, leaving the shape of yRef unchanged.
+- An empty yRef with nonzero M and N, or a mismatched yRef shape when M=0 or N=0, returns ACLNN_ERR_PARAM_INVALID. A K mismatch or K=0 is also rejected even when the output is empty.
 
-### Computation Constraints for Nonempty Tensors
+### Parameter Constraints
 
 - Only transposeX1=true and transposeX2=false are currently supported. M and N must be nonnegative integers, and K must be a positive integer.
 - Constraints on groupSize:

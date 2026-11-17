@@ -328,7 +328,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>x1Scale（const aclTensor*）</td>
         <td>可选输入</td>
         <td>公式中的输入x1Scale。</td>
-        <td><ul> <li>不支持空Tensor。</li> <li>是否必须提供取决于量化模式；不使用时传入nullptr。</li></ul></td>
+        <td><ul> <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li> <li>是否必须提供取决于量化模式；不使用时传入nullptr。</li></ul></td>
         <td>FLOAT32、FLOAT8_E8M0<sup>1</sup></td>
         <td>ND</td>
         <td>1-7</td>
@@ -338,7 +338,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>x2Scale（const aclTensor*）</td>
         <td>输入</td>
         <td>表示量化参数，公式中的输入x2Scale。</td>
-        <td><ul> <li>不支持空Tensor。</li> </ul></td>
+        <td><ul> <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li> </ul></td>
         <td>UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8_E8M0<sup>1</sup>、FLOAT16<sup>1</sup></td>
         <td>ND</td>
         <td>1-7</td>
@@ -368,7 +368,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>x2Offset（const aclTensor*）</td>
         <td>可选输入</td>
         <td>公式中的输入x2Offset。</td>
-        <td><ul> <li>不支持空Tensor。</li> <li>INT8输出及INT4非对称K-G场景的要求见<a href="#约束说明">约束说明</a>；不使用时传入nullptr。</li></ul></td>
+        <td><ul> <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li> <li>INT8输出及INT4非对称K-G场景的要求见<a href="#约束说明">约束说明</a>；不使用时传入nullptr。</li></ul></td>
         <td>FLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>1-2</td>
@@ -388,7 +388,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>bias（const aclTensor*）</td>
         <td>可选输入</td>
         <td>公式中的输入bias。</td>
-        <td><ul> <li>不支持空Tensor。</li> <li>是否支持及是否必须提供取决于量化模式；不使用时传入nullptr。</li></ul></td>
+        <td><ul> <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li> <li>是否支持及是否必须提供取决于量化模式；不使用时传入nullptr。</li></ul></td>
         <td>INT32、FLOAT32、BFLOAT16、FLOAT16</td>
         <td>ND</td>
         <td>1-3</td>
@@ -984,11 +984,11 @@ aclnnStatus aclnnQuantMatmulV5(
 以下说明适用于x1、x2和out：
 
 <!-- npu="950" id21 -->
-- <term>Ascend 950PR&950DT系列产品</term>：全量化场景下，支持x1的m=0或x2的n=0，此时out为空Tensor。其他空Tensor场景不支持。
+- <term>Ascend 950PR&950DT系列产品</term>：全量化场景下，支持x1的M=0或x2的N=0，此时out为空Tensor。M、N为应用transposeX1、transposeX2后的矩阵乘逻辑维度。空Tensor须满足对应量化模式关于K匹配、batch广播、scale、bias和groupSize的约束，out的shape必须与矩阵乘结果一致。合法空输出场景返回成功，不执行矩阵乘。K必须大于0，batch维必须大于0。A8W4保留M、N必须大于0的限制，不支持空输出；其他空Tensor场景不支持。
 <!-- end id21 -->
 - 其他产品：不支持空Tensor。
 
-其他参数的空Tensor限制以各参数及对应量化场景的说明为准。可选参数传入nullptr表示不使用该参数，与传入空Tensor不同。
+合法空输出场景下，scale、bias等参数仍须满足对应量化模式的shape规则；由M=0或N=0导致其对应轴为0时，可以为空Tensor。其他参数的空Tensor限制以各参数及对应量化场景的说明为准。可选参数传入nullptr表示不使用该参数，与传入空Tensor不同。
 
 ## 调用示例
 

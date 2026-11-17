@@ -1131,7 +1131,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
         CHECK_RET(CheckA8W8PerblockBiasDtype(bias), ACLNN_ERR_PARAM_INVALID);
     }
     bool isA8W4F = isA8W4Float(x1, x2);
-    bool isPseudoQuant = isA8W4F || isA8W4Int(x1, x2);
+    const bool allowEmptyOutput = op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510;
     if (isA8W4F) {
         CHECK_RET(A8W4InferGroupSize(groupSize), ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSize);
@@ -1145,27 +1145,6 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
         }
     }
 
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510 && !isPseudoQuant) {
-        auto x1DimNum = x1->GetViewShape().GetDimNum();
-        auto x2DimNum = x2->GetViewShape().GetDimNum();
-        if (x1DimNum >= PENULTIMATE_DIM && x2DimNum >= PENULTIMATE_DIM) {
-            auto inputSizeM = transposeX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) :
-                                            x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
-            auto inputSizeN = transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
-                                            x2->GetViewShape().GetDim(x2DimNum - 1);
-            if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {
-                if (inputSizeM == 0) {
-                    OP_LOGD("aclnnV5 nz m=0");
-                    return ACLNN_SUCCESS;
-                }
-            } else {
-                if (inputSizeM == 0 || inputSizeN == 0) {
-                    OP_LOGD("aclnnV5 nd m/n=0");
-                    return ACLNN_SUCCESS;
-                }
-            }
-        }
-    }
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -1189,7 +1168,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     int64_t groupSizeReal = groupSize;
     if (!isA8W4) {
         QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out, false,
-                                        "aclnnQuantMatmulV5GetWorkspaceSize");
+                                        "aclnnQuantMatmulV5GetWorkspaceSize", allowEmptyOutput);
         qmmV3Checker.Init();
         CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSizeReal);
@@ -1211,12 +1190,23 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     GetDtypeAndTranspose(inOutTuple, dtype, transposeX1, transposeX2);
 
     QuantMatmulChecker qmmV3Checker(inputTuple, quantTuple, boolsTrans, out, false,
-                                    "aclnnQuantMatmulV5GetWorkspaceSize");
+                                    "aclnnQuantMatmulV5GetWorkspaceSize", allowEmptyOutput);
     qmmV3Checker.Init();
     bool isA4W4PergroupNonSymmetric = qmmV3Checker.IsA4W4PergroupNonSymmetric() &&
                                       CheckFormat(inputTensors, quantTensors, out);
     ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    // Check logical M/N only after K, broadcast, scales and output shape have been validated.
+    if (allowEmptyOutput) {
+        const auto& x1Shape = reformatedX1->GetViewShape();
+        const auto& x2Shape = reformatedX2->GetViewShape();
+        const auto m = x1Shape.GetDim(x1Shape.GetDimNum() - (transposeX1 ? 1 : PENULTIMATE_DIM));
+        const auto n = x2Shape.GetDim(x2Shape.GetDimNum() - (transposeX2 ? PENULTIMATE_DIM : 1));
+        if (m == 0 || n == 0) {
+            OP_LOGD("aclnnV5 empty output after parameter validation");
+            return ACLNN_SUCCESS;
+        }
+    }
 
     const aclTensor* matmulRet = nullptr;
     if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric) {

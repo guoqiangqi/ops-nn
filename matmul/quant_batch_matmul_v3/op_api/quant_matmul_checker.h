@@ -28,13 +28,14 @@ namespace op {
 class QuantMatmulChecker {
 public:
     QuantMatmulChecker(const TupleInput& inputTensors, const TupleQuant& quantTensors, const TupleAttr& boolsTrans,
-                       const aclTensor* out, const bool isWeightNz, const char* apiName)
+                       const aclTensor* out, const bool isWeightNz, const char* apiName, bool allowEmptyOutput = false)
         : inputTensors_(inputTensors),
           quantTensors_(quantTensors),
           boolsTrans_(boolsTrans),
           out_(out),
           isWeightNz_(isWeightNz),
-          apiName_(apiName)
+          apiName_(apiName),
+          allowEmptyOutput_(allowEmptyOutput)
     {}
 
     ~QuantMatmulChecker() = default;
@@ -92,6 +93,7 @@ private:
     bool CheckDtypeValidOnOnlyL0c2outForA4W4() const;
     bool CheckFormatInt4() const;
     bool CheckEmptyTensor() const;
+    bool IsEmptyOutputSupported() const;
     std::string GetX1ScaleName() const;
     std::string GetX2ScaleName() const;
     std::string GetX2OffsetName() const;
@@ -124,6 +126,7 @@ private:
     bool transposeX1_ = false;
     bool transposeX2_ = false;
     bool isA4W4_ = false;
+    bool allowEmptyOutput_ = false;
     mutable uint64_t groupSize_ = 0;
     int64_t interfaceType_ = 5;
     DataType outType_;

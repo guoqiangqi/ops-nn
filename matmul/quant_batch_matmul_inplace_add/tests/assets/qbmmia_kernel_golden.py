@@ -122,10 +122,13 @@ def _kernel_compute(
     group_size=0,
     **kwargs,
 ):
-    m = x1.shape[-1] if transpose_x1 else x1.shape[-2]
-    n = x2.shape[-2] if transpose_x2 else x2.shape[-1]
-    # Match the aclnn no-op path without changing the in-place output shape or values.
-    if m == 0 or n == 0 or y.size == 0:
+    m, k1 = x1.shape[::-1] if transpose_x1 else x1.shape
+    k2, n = x2.shape[::-1] if transpose_x2 else x2.shape
+    if k1 <= 0 or k1 != k2:
+        raise ValueError(f"x1 and x2 must have the same positive K, got {k1} and {k2}")
+    if y.shape != (m, n):
+        raise ValueError(f"y shape must be {(m, n)}, got {y.shape}")
+    if y.size == 0:
         return [y.astype(np.float32)]
 
     is_mx = "e8m0" in str(x2_scale.dtype)

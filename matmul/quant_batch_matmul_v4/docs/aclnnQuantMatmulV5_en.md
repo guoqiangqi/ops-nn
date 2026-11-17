@@ -328,7 +328,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>x1Scale (const aclTensor*)</td>
         <td>Optional input</td>
         <td>The input x1Scale in the formula.</td>
-        <td><ul><li>Empty tensors are not supported.</li><li>Whether this parameter is required depends on the quantization mode. Pass nullptr when unused.</li></ul></td>
+        <td><ul><li>For empty-tensor support, see <a href="#empty-tensor-support">Empty Tensor Support</a>.</li><li>Whether this parameter is required depends on the quantization mode. Pass nullptr when unused.</li></ul></td>
         <td>FLOAT32, FLOAT8_E8M0<sup>1</sup></td>
         <td>ND</td>
         <td>1-7</td>
@@ -338,7 +338,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>x2Scale (const aclTensor*)</td>
         <td>Input</td>
         <td>Represents the quantization parameter, that is, the input x2Scale in the formula.</td>
-        <td><ul> <li>Does not support empty tensors.</li> </ul></td>
+        <td><ul> <li>For empty-tensor support, see <a href="#empty-tensor-support">Empty Tensor Support</a>.</li> </ul></td>
         <td>UINT64, INT64, FLOAT32, BFLOAT16, FLOAT8_E8M0<sup>1</sup>, FLOAT16<sup>1</sup></td>
         <td>ND</td>
         <td>1-7</td>
@@ -368,7 +368,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>x2Offset (const aclTensor*)</td>
         <td>Optional input</td>
         <td>Input x2Offset in the formula.</td>
-        <td><ul><li>Empty tensors are not supported.</li><li>For requirements in INT8-output and INT4 asymmetric K-G cases, see <a href="#constraints">Constraints</a>. Pass nullptr when unused.</li></ul></td>
+        <td><ul><li>For empty-tensor support, see <a href="#empty-tensor-support">Empty Tensor Support</a>.</li><li>For requirements in INT8-output and INT4 asymmetric K-G cases, see <a href="#constraints">Constraints</a>. Pass nullptr when unused.</li></ul></td>
         <td>FLOAT16, FLOAT32</td>
         <td>ND</td>
         <td>1-2</td>
@@ -388,7 +388,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>bias (const aclTensor*)</td>
         <td>Optional input</td>
         <td>Input bias in the formula.</td>
-        <td><ul><li>Empty tensors are not supported.</li><li>Whether this parameter is supported or required depends on the quantization mode. Pass nullptr when unused.</li></ul></td>
+        <td><ul><li>For empty-tensor support, see <a href="#empty-tensor-support">Empty Tensor Support</a>.</li><li>Whether this parameter is supported or required depends on the quantization mode. Pass nullptr when unused.</li></ul></td>
         <td>INT32, FLOAT32, BFLOAT16, FLOAT16</td>
         <td>ND</td>
         <td>1-3</td>
@@ -984,11 +984,11 @@ aclnnStatus aclnnQuantMatmulV5(
 The following applies to x1, x2, and out:
 
 <!-- npu="950" id21 -->
-- <term>Ascend 950PR&950DT products</term>: Full quantization supports x1 m=0 or x2 n=0, producing an empty out tensor. Other empty-tensor cases are not supported.
+- <term>Ascend 950PR&950DT products</term>: Full quantization supports x1 M=0 or x2 N=0, producing an empty out tensor. M and N are the logical matrix multiplication dimensions after applying transposeX1 and transposeX2. Empty tensors must satisfy the quantization mode constraints on K matching, batch broadcasting, scales, bias, and groupSize, and the shape of out must match the matrix multiplication result. A valid empty-output case returns success without matrix multiplication. K and batch dimensions must be positive. A8W4 retains its requirement that M and N be positive and does not support empty outputs. Other empty-tensor cases are not supported.
 <!-- end id21 -->
 - Other products: Empty tensors are not supported.
 
-For empty-tensor restrictions on other parameters, see their descriptions and the corresponding quantization mode. Passing nullptr for an optional parameter means it is unused and is distinct from passing an empty tensor.
+For a valid empty output, scales, bias, and other parameters must still satisfy the shape rules of the quantization mode. They may be empty when M=0 or N=0 makes the corresponding axis zero. For other empty-tensor restrictions, see the parameter descriptions and the corresponding quantization mode. Passing nullptr for an optional parameter means it is unused and is distinct from passing an empty tensor.
 
 ## Example
 
