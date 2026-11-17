@@ -339,7 +339,7 @@ function(gen_cust_proto_symbol)
     # acl_rt 禁止带 -Wl,--no-as-needed/-Wl,--as-needed 包裹：
     # 打包器在 es_math/es_nn/eager_style/c_sec 尾部自有 no-as-needed 包裹区，
     # 中插 -Wl,--as-needed 会提前闭合该区把 es 库剔出 DT_NEEDED，
-    # 引发 GE 图编译崩溃 #75。
+    # 引发样例执行时 GE 图编译崩溃。
     acl_rt
     )
 
