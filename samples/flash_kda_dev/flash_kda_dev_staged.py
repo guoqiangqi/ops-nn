@@ -1154,8 +1154,10 @@ class StageTwoMatmul:
     def load_state(self, state_l1):
         mem_copy(self.l0b_state, reinterpret(state_l1.next_read(), layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format='nz'))
 
-    def compute_w_state(self, w_l1):
+    def load_w_operand(self, w_l1):
         mem_copy(self.l0a_chunk.next_write(), w_l1.next_read())
+
+    def compute_w_state(self):
         matmul(self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_chunk.next_read(), self.l0b_state, init=True)
 
     def compute_q_state(self, q_decayed_l1):
@@ -1352,7 +1354,7 @@ class _StageTwoResources:
         self.vector = StageTwoVector(u_row_block=CHUNK_SIZE // 2, dv_base=SUPPORTED_HEAD_DIM)
 
 @jit
-def _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, *, workspace_task_base: int, dv_base: int, head_base: int, head_count: int, chunks_total: int, seq_len: int, group_start: int, group_count: int, eff_group: int, logical_core_num: int, item_start: int, item_end: int, resources, state_batch, early_u_delta: bool=False):
+def _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, *, workspace_task_base: int, dv_base: int, head_base: int, head_count: int, chunks_total: int, seq_len: int, group_start: int, group_count: int, eff_group: int, logical_core_num: int, item_start: int, item_end: int, resources, state_batch, early_u_delta: bool=False, early_wk: bool=False):
     block_idx = get_block_idx()
     subblock_idx = get_subblock_id()
     num_dv_base = SUPPORTED_HEAD_DIM // dv_base
@@ -1425,12 +1427,18 @@ def _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm
                     next_mqk_tile = tile_slice(gm_Mqk, (CHUNK_SIZE, CHUNK_SIZE), (next_linear, 0))
                     s2_matmul.load_k_restored(k_restored_l1, next_k_restored_chunk)
                     s2_matmul.load_mqk(mqk_l1, next_mqk_tile)
+                if const_expr(early_wk):
+                    s2_matmul.load_w_operand(w_l1)
+                    s2_matmul.load_k_restored_operand(k_restored_l1, valid_rows)
                 s2_matmul.load_state(state_l1)
-                s2_matmul.compute_w_state(w_l1)
+                if const_expr(not early_wk):
+                    s2_matmul.load_w_operand(w_l1)
+                s2_matmul.compute_w_state()
                 if early_u_delta:
                     s2_matmul.store_u_delta(tmp_u_delta)
                 s2_matmul.compute_q_state(q_l1)
-                s2_matmul.load_k_restored_operand(k_restored_l1, valid_rows)
+                if const_expr(not early_wk):
+                    s2_matmul.load_k_restored_operand(k_restored_l1, valid_rows)
                 s2_matmul.load_mqk_operand(mqk_l1, valid_rows)
                 if not early_u_delta:
                     s2_matmul.store_u_delta(tmp_u_delta)
@@ -1704,7 +1712,7 @@ def _run_warped_groups(gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor
             if dv_splits == 4:
                 _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, workspace_task_base=slot * slot_stride, dv_base=32, head_base=0, head_count=head_total, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start, group_count=group_count, eff_group=group_count, logical_core_num=block_num, item_start=consumer * (head_total * 4) // consumer_core_num, item_end=(consumer + 1) * (head_total * 4) // consumer_core_num, resources=resources, state_batch=-1, early_u_delta=True)
             elif dv_splits == 2:
-                _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, workspace_task_base=slot * slot_stride, dv_base=64, head_base=0, head_count=head_total, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start, group_count=group_count, eff_group=group_count, logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num, resources=resources, state_batch=-1, early_u_delta=True)
+                _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, workspace_task_base=slot * slot_stride, dv_base=64, head_base=0, head_count=head_total, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start, group_count=group_count, eff_group=group_count, logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num, resources=resources, state_batch=-1, early_u_delta=True, early_wk=True)
             else:
                 _run_stage2_body(gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O, gm_state_in, gm_state_out, gm_Mqk, workspace_task_base=slot * slot_stride, dv_base=128, head_base=0, head_count=head_total, chunks_total=chunks_total, seq_len=seq_len, group_start=group_start, group_count=group_count, eff_group=group_count, logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num, resources=resources, state_batch=-1, early_u_delta=True)
             _warped_pair_finish()
