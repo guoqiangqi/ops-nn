@@ -101,6 +101,13 @@ private:
             // effect): all downstream consumers (N loop bounds, bias/scale
             // loads, fixpipe nSize) must see this iteration's value.
             blockCtx.actualCo = groupPlan.actualCo;
+            // Tail merged group (groups % enlarge != 0): fewer channels remain in
+            // the fmap GM region than groupCinStep; clamp the L1 load extent or
+            // MTE2 reads past the fmap GM region (aic err 95).
+            uint32_t curGroupCin = blockCtx.groupCinStep;
+            if (groupPlan.groupChanOff + blockCtx.groupCinStep > static_cast<uint32_t>(tiling.cin)) {
+                curGroupCin = static_cast<uint32_t>(tiling.cin) - groupPlan.groupChanOff;
+            }
 
             WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
             GlobalTensor<FmapT> fmapGm;
@@ -130,7 +137,7 @@ private:
             Load3DCtx ctx = setupLoad3d_(blockCtx, tiling, blockWindow, scheme_.BlockBasePosM(blockCtx, tiling));
             if (blockCtx.singleCoreBatch <= 1) {
                 scheme_.LoadFmapWindow(tiling, fmapGm, al1, blockWindow.curHi, blockWindow.hiStart, blockWindow.curWi,
-                                       blockWindow.wiStart, 0, blockCtx.groupCinStep);
+                                       blockWindow.wiStart, 0, curGroupCin);
                 loadWeight_(blockCtx, tiling, filterGm, bl1);
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
@@ -145,7 +152,7 @@ private:
                     GlobalTensor<FmapT> fmapGmB;
                     setupFmapGmBatch(tiling, x, blockCtx.batchStart + batchIdx, groupPlan.groupChanOff, fmapGmB);
                     scheme_.LoadFmapWindow(tiling, fmapGmB, al1, blockWindow.curHi, blockWindow.hiStart,
-                                           blockWindow.curWi, blockWindow.wiStart, 0, blockCtx.groupCinStep);
+                                           blockWindow.curWi, blockWindow.wiStart, 0, curGroupCin);
                     SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
                     WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
                     ProcessChunks(blockCtx, tiling, l1Layout, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
@@ -165,7 +172,7 @@ private:
                     setupFmapGmBatch(tiling, x, blockCtx.batchStart, groupPlan.groupChanOff, fmapGm0);
                     LocalTensor<FmapT> al1Buf0(TPosition::A1, 0, al1ElemPerBuf);
                     scheme_.LoadFmapWindow(tiling, fmapGm0, al1Buf0, blockWindow.curHi, blockWindow.hiStart,
-                                           blockWindow.curWi, blockWindow.wiStart, 0, blockCtx.groupCinStep);
+                                           blockWindow.curWi, blockWindow.wiStart, 0, curGroupCin);
                 }
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
                 for (uint32_t batchIdx = 0; batchIdx < blockCtx.singleCoreBatch; batchIdx++) {
@@ -181,7 +188,7 @@ private:
                         }
                         LocalTensor<FmapT> al1Next(TPosition::A1, nextBuf * l1Layout.al1BufBytes, al1ElemPerBuf);
                         scheme_.LoadFmapWindow(tiling, fmapGmN, al1Next, blockWindow.curHi, blockWindow.hiStart,
-                                               blockWindow.curWi, blockWindow.wiStart, 0, blockCtx.groupCinStep);
+                                               blockWindow.curWi, blockWindow.wiStart, 0, curGroupCin);
                         SetFlag<HardEvent::MTE2_MTE1>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                     }
                     WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);

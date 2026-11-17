@@ -69,7 +69,19 @@ struct FmPartloadProcessor {
         uint32_t al1ElemPerBuf = tiling.aL1SpaceSize / sizeof(FmapT);
 
         ComputeL1LayoutTool<BlockCtx, TilingData> l1Layout;
-        state.l1 = l1Layout(tiling, state.al1Db ? 2 : 1, al1ElemPerBuf, k1Total * state.n1PerCore * GN0 * GK0);
+        // AL1_DB (pBufferFlag bit3) gives two aL1SpaceSize-sized A1 buffers;
+        // when the complete two-buffer layout (fmap x2 + weight + bias/scale/
+        // relu tails) does not fit in L1, fall back to a single buffer with
+        // serialized cin-block preloads (same protocol as the bit-off mode) --
+        // otherwise the tail copies write past L1 (MTE L1 OOB, aic err 74).
+        uint32_t bl1ElemCount = k1Total * state.n1PerCore * GN0 * GK0;
+        if (state.al1Db) {
+            L1Layout l1Two = l1Layout(tiling, 2, al1ElemPerBuf, bl1ElemCount);
+            if (l1Two.endBytes > TOTAL_L1_SIZE) {
+                state.al1Db = false;
+            }
+        }
+        state.l1 = l1Layout(tiling, state.al1Db ? 2 : 1, al1ElemPerBuf, bl1ElemCount);
     }
 
     __aicore__ inline void operator()(const BlockCtx& blockCtx, const TilingData& tiling, GM_ADDR x, GM_ADDR filter,
