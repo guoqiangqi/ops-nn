@@ -534,16 +534,29 @@ TEST_F(TestConv2dTiling, test_algo_BB_CalcAvalibleL1Size)
 TEST_F(TestConv2dTiling, test_algo_BB_CalcWeightCoeff_groupOpt)
 {
     Conv2dTiling testTiling(SetPlatFormInfo());
-    testTiling.SetWeightType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
     testTiling.SetFmapType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
     testTiling.SetOutputType(TPosition::CO1, ConvFormat::NCHW, ConvDtype::FLOAT16);
     testTiling.SetBiasType(TPosition::GM, ConvFormat::ND, ConvDtype::FLOAT16);
     testTiling.InferCubeInfo();
     testTiling.optGroupFlag = true;
+    testTiling.shapeInfo.orgkH = 3;
+    testTiling.shapeInfo.orgkW = 3;
     Conv2DBasicBlockInfo conv2DBasicBlockInfo;
     ConvTilingAlgorithmBBmode algo(&testTiling, conv2DBasicBlockInfo);
+
+    // optGroup with Nz format weight, direct load, weight coeff equal to 1
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::FRACTAL_Z, ConvDtype::FLOAT16);
     algo.CalcWeightCoeff();
     EXPECT_EQ(algo.weightCoeff, 1);
+
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::FRACTAL_Z_C04, ConvDtype::FLOAT16);
+    algo.CalcWeightCoeff();
+    EXPECT_EQ(algo.weightCoeff, 1);
+
+    // optGroup with ND format weight, fall back to common kernel-size policy
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    algo.CalcWeightCoeff();
+    EXPECT_EQ(algo.weightCoeff, 4);
 }
 
 TEST_F(TestConv2dTiling, test_algo_BB_CalcWeightCoeff)
