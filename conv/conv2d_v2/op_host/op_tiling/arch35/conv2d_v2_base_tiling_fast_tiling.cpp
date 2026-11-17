@@ -174,7 +174,7 @@ ge::graphStatus Conv2dBaseTiling::GetTilingSplitMode()
                          (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.coPerGroup :
                                                                                      optGroupInfo_.coutOpt) :
                          shapeInfo_.co;
-    // Legacy archs keep the original init-MN table keyed by total co; DAV_9201/DAV_9202 use the group-aware co.
+    // Legacy archs keep the original init-MN table keyed by total co; DAV_3510/DAV_9202 use the group-aware co.
     uint64_t initCo = IsDAV920Arch(opInfo_->npuArch) ? curCo : shapeInfo_.co;
     if (opInfo_->l0cSize > L0C_SIZE) {
         conv_tiling::Get512InitBasicBlockMN(shapeInfo_, attrInfo_, basicBlockM, basicBlockN);

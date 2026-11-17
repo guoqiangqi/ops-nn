@@ -130,7 +130,7 @@ public:
         LocalTensor<typename Intf::FmapT> img2ColTensor;
 #endif
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9203 || __NPU_ARCH__ == 9202)
         Conv2dFunc::Weight5HDProcessTools<Intf> weight5HDProcessTools;
 #endif
 

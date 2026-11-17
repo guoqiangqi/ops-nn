@@ -16,14 +16,14 @@
 #define K_MAX_SHAPE_DIM 0
 
 #include "../inc/macro.h"
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && !defined(KERNELUT)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9203 || __NPU_ARCH__ == 9202) && !defined(KERNELUT)
 #include "conv2d_v2_common_tilingdata.h"
 using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #endif
 #include "arch35/conv2d_v2.h"
 #include "arch35/conv2d_v2_group.h"
 #include "arch35/conv2d_v2_tilingkey.h"
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9203 || __NPU_ARCH__ == 9202)
 #include "arch35/conv2d_v2_aswt.h"
 #endif
 #include "arch35/small_case_opt/full_load/full_load_pipeline.h"
@@ -95,7 +95,7 @@ constexpr ConvFormat outputFormat = ConvFormat::NCHW;
 constexpr ConvFormat biasFormat = ConvFormat::ND;
 constexpr ConvFormat scaleFormat = ConvFormat::ND;
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9203 || __NPU_ARCH__ == 9202)
 #define CONV2D_V2_ASWT_FULL_MN_DISPATCH()                                                                              \
     do {                                                                                                               \
         if constexpr (IsASWT == CONV_ASWT_ENABLE) {                                                                    \
@@ -149,7 +149,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
     SetSysWorkspace(workspace);
     GM_ADDR user = GetUserWorkspace(workspace);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && !defined(KERNELUT)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9203 || __NPU_ARCH__ == 9202) && !defined(KERNELUT)
     REGISTER_TILING_DEFAULT(Ops::NN::Conv2dV2::Conv2DTilingData);
 #endif
     GET_TILING_DATA(tilingData, tiling);

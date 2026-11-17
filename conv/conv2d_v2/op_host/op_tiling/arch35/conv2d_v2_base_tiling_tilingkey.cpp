@@ -52,7 +52,7 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
     bool singleCoreOk = numBlocksRes.nDim == 1;
 
     // Condition group 5: arch (9201/9202 do not support simplified group conv)
-    bool archOk = opInfo_->npuArch != NpuArch::DAV_9201 && opInfo_->npuArch != NpuArch::DAV_9202;
+    bool archOk = opInfo_->npuArch != NpuArch::DAV_3510 && opInfo_->npuArch != NpuArch::DAV_9202;
 
     if (opTypeOk && tilingModeOk && l1FullLoad && formatOk && dtypeOk && singleCoreOk && archOk) {
         return CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV;
@@ -351,7 +351,7 @@ uint64_t Conv2dBaseTiling::GetFmapCopyMode()
 void Conv2dBaseTiling::ReSetTilingKeyPara()
 {
     auto npuArch = apiInputPlatformInfo.npuArch;
-    if ((npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) &&
+    if ((npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9202) &&
         flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
         return;
     }
@@ -426,7 +426,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     tilingKeyPara_.weightUbTrans = GetWeightUbTrans();
     tilingKeyPara_.fmapCppyMode = GetFmapCopyMode();
     tilingKeyPara_.innerBatch = GetEnableInnerBatch();
-    tilingKeyPara_.isAswt = (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+    tilingKeyPara_.isAswt = (opInfo_->npuArch == NpuArch::DAV_3510 || opInfo_->npuArch == NpuArch::DAV_9202) &&
                                     flagInfo_.isASWT ?
                                 CONV_ASWT_ENABLE :
                                 CONV_ASWT_DISABLE;
