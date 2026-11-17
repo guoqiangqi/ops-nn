@@ -102,6 +102,71 @@ def _kernel_compute(
     return [mm_out]
 
 
+def _npu_compute(
+    x1,
+    x2,
+    bias=None,
+    scale=None,
+    *,
+    perm_x1=(0, 1, 2),
+    perm_x2=(0, 1, 2),
+    perm_y=(1, 0, 2),
+    enable_hf32=False,
+    batch_split_factor=1,
+    device=None,
+    **kwargs,
+):
+    """Profile no-bias TBMM and a separate bias Add as individual operators."""
+    import torch
+
+    formats = kwargs.get("input_formats", kwargs.get("tensor_formats", ()))
+    if scale is not None or any("FRACTAL_NZ" in str(fmt) for fmt in formats):
+        raise NotImplementedError(
+            "NPU TBMM+Add golden supports non-quantized ND inputs only"
+        )
+
+    inputs = []
+    for tensor in (x1, x2, bias):
+        if isinstance(tensor, np.ndarray):
+            dtype = _util.DTypeTable.get_torch_dtype(tensor.dtype)
+            if dtype == torch.bfloat16:
+                tensor = tensor.astype(np.float32)
+            tensor = torch.from_numpy(tensor).to(dtype=dtype)
+        inputs.append(tensor.to(device) if tensor is not None else None)
+    x1, x2, bias = inputs
+
+    import cann_ops_nn
+
+    y = cann_ops_nn.transpose_batch_mat_mul(
+        x1,
+        x2,
+        bias=None,
+        scale=None,
+        perm_x1=list(perm_x1),
+        perm_x2=list(perm_x2),
+        perm_y=list(perm_y),
+        enable_hf32=enable_hf32,
+        batch_split_factor=batch_split_factor,
+    )
+    output_shape = y.shape
+    if batch_split_factor > 1:
+        # Restore N for shared bias broadcasting over the original batches.
+        batch = x1.shape[perm_x1[0]]
+        m = x1.shape[perm_x1[1]]
+        n = x2.shape[perm_x2[2]]
+        y = y.reshape(batch_split_factor, m, batch // batch_split_factor, n)
+    output_dtypes = kwargs.get("output_dtypes")
+    output_dtype = (
+        _util.DTypeTable.get_torch_dtype(output_dtypes[0]) if output_dtypes else y.dtype
+    )
+    if bias is not None:
+        y = torch.add(y, bias, out=torch.empty_like(y, dtype=output_dtype))
+    elif y.dtype != output_dtype:
+        y = y.to(output_dtype)
+    # BF16 conversion stays on CPU, without an extra NPU Cast for NumPy output.
+    return [_util.torch_to_numpy(y.reshape(output_shape))]
+
+
 class TransposeBatchMatMulTestSpec:
     compare = _util.isclose_compare
 
@@ -120,6 +185,19 @@ class TransposeBatchMatMulTestSpec:
         **kwargs,
     ):
         """Kernel golden: NZ->ND conversion + core matmul computation."""
+        if str(kwargs.get("device", "cpu")).startswith("npu"):
+            return _npu_compute(
+                x1,
+                x2,
+                bias,
+                scale,
+                perm_x1=perm_x1,
+                perm_x2=perm_x2,
+                perm_y=perm_y,
+                enable_hf32=enable_hf32,
+                batch_split_factor=batch_split_factor,
+                **kwargs,
+            )
         input_formats = kwargs.get("input_formats", ())
         input_ori_shapes = kwargs.get("input_ori_shapes", ())
 
