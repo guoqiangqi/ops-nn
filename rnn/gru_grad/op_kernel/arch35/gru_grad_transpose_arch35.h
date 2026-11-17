@@ -59,10 +59,11 @@ __aicore__ inline void GruGradKernel<DTYPE>::TransposeOnePlane(GlobalTensor<DTYP
                 SyncM2toV();
                 CopyOutRow(dstGm, this->ubTmp, m * dstPitch + r0, rCnt, 1, 0, this->alignPara);
                 SyncM3toM2();
+                // 写者精确刷新(全局重分布下本核写区散布全平面, 带级终刷不覆盖他核脏行)
+                GlobalTensor<DTYPE> dView;
+                dView.SetGlobalBuffer(dstGm.GetPhyAddr(m * dstPitch + r0), rCnt);
+                this->DcciRegionPerLine(dView, rCnt * static_cast<int64_t>(sizeof(DTYPE)));
             }
-            GlobalTensor<DTYPE> dstView;
-            dstView.SetGlobalBuffer(dstGm.GetPhyAddr(colStart * dstPitch), (colEnd - colStart) * dstPitch);
-            this->DcciRegionPerLine(dstView, (colEnd - colStart) * dstPitch * static_cast<int64_t>(sizeof(DTYPE)));
             return;
         }
         constexpr int64_t TILE_C = TRANS_TILE_COLS; // 8 列 tile（fp32 恰为 32B 块）
@@ -111,16 +112,20 @@ __aicore__ inline void GruGradKernel<DTYPE>::TransposeOnePlane(GlobalTensor<DTYP
                                  static_cast<int64_t>(dstPitch - rowsThis) * FLOAT_BYTES, 0);
             DataCopyPad(dstGm[c0 * dstPitch + r0], this->ubTmp[STAGE_OFF], cp);
             SyncM3toM2();
+            // 写者精确 DCCI: 全局重分布下本核 run 散布各子带——逐 run 刷新其 dst 片
+            // (行 m∈[c0,c0+bc) 各 [m*dstPitch+r0, +rowsThis)), 替代带级终刷。
+            // DCI 数反少于旧终刷(旧: 全带 3200 DCI/核; 新: ~8/run × ~run 数/核)。
+            for (int64_t m = c0; m < c0 + static_cast<int64_t>(bc); ++m) {
+                GlobalTensor<DTYPE> dView;
+                dView.SetGlobalBuffer(dstGm.GetPhyAddr(m * dstPitch + r0), rowsThis);
+                this->DcciRegionPerLine(dView, rowsThis * static_cast<int64_t>(sizeof(DTYPE)));
+            }
         }
         // 尾列已并入 strip 尾子带(totalRuns 含尾 run, 末行 clamp 装载)——旧"尾列中继"段删除:
         // 与 strip 尾 run 并发双写同一 dst 尾区曾致跨核活锁(H=12 实证), 且其 4B 微事务
         // (tailCols×groups 次 16B 载/写) 是错位形状标量描述符风暴主源.
-        // 纪律 5：本核写过的 dst 行带（[colStart, colEnd) x [0, rows) 连续区），终轮 V2C 前一次刷新
-        if (bandCols > 0) {
-            GlobalTensor<DTYPE> dstView;
-            dstView.SetGlobalBuffer(dstGm.GetPhyAddr(colStart * rows), bandCols * rows);
-            this->DcciRegionPerLine(dstView, bandCols * rows * static_cast<int64_t>(sizeof(DTYPE)));
-        }
+        // 旧"纪律 5"带级终刷已删——全局重分布下写者与带归属错位, 逐 run/task 写者精确
+        // 刷新(上)为其替代; 逐 run DCCI 均在 M3 排空后发射, 终轮 V2C 前全部完成。
         return;
     }
     // ---- fp16：原 per-column 路径（MTE 微事务，待标量路径平移） ---------------------------
@@ -139,65 +144,27 @@ __aicore__ inline void GruGradKernel<DTYPE>::TransposeOnePlane(GlobalTensor<DTYP
         this->DcciRegionPerLine(dstView, rCnt * static_cast<int64_t>(sizeof(DTYPE)));
     }
 }
-
 template <typename DTYPE>
 __aicore__ inline void GruGradKernel<DTYPE>::TransposeGiGhT()
 {
     const int64_t ts = this->totalSteps_;
-    // 转置 run 全局重分布: 原 8 列子带按簇分配, 小列数平面仅激活 cols/8 个簇——
-    // hPrevT 列数=H: H=8→1簇, H=16/20→2簇; 双层 GRU layer-2 的 xT 列数=I=H 同病。
-    // 实测 H=20 L2: layer2 launch 2490µs vs layer1 1563µs(+927), 其余 H 两 launch 仅差 ~5µs;
-    // 全局 56 AIV 交错均摊 run (run 与 (列带,行条) 一一对应无写冲突); 尾列仍走原中继路径。
+    // 整平面全局重分布: 全部 56 AIV 以 (blockIdx, 56) 直取整平面 [0, cols) 任务空间
+    // (run=(子带,行条) 一一对应无写冲突)。前版按簇分带 + 全局 blockIdx 起点/步长,
+    // 使本簇任务表中 ≥ 本簇 blockIdx 的 run 永不执行(T7B3 xT 仅 2/16 列写,
+    // T8B8 各带后半 run 丢), 且带级 DCCI 终刷不覆盖他核散写的脏行——dW GEMM
+    // 读到陈旧 xT/hPrevT, dW 系统性错值(实测 dwIh 98% 错, ST ±1e38)。
     const int64_t localIdx = static_cast<int64_t>(GetBlockIdx());
     const int64_t pairStride = static_cast<int64_t>(GetBlockNum()) * AIV_PER_AIC;
-    const int64_t cluster = localIdx / AIV_PER_AIC;
-    const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
     this->InitTransGatherOffsets();
     // dW^T 重排: 只转置 x[TS,I]->xT[I,TS] 与 hPrevWs[TS,H]->hPrevT[H,TS](体积 6x/3x↓)
-    // A3: 8 列子带对齐分配——消非对齐列带的 4B 尾列中继（旧任意宽 band 使 bench 的 xT
-    // band=5 列全走中继 / hPrevT band=10 列 2 列中继，为微事务风暴主源）。子带数
-    // subBands=cols/8 均衡分布到活跃簇；真尾列（cols%8）归最后活跃簇走中继路径。
     {
         const int64_t cols = this->I;
-        const int64_t subBands = cols / TRANS_TILE_COLS; // 8 列子带
-        int64_t activeClusters = (numClusters < subBands) ? numClusters : subBands;
-        activeClusters = (activeClusters < 1) ? 1 : activeClusters;
-        const int64_t per = subBands / activeClusters;
-        const int64_t rem = subBands % activeClusters;
-        if (cluster < activeClusters) {
-            const int64_t sb0 = cluster * per + (cluster < rem ? cluster : rem);
-            const int64_t sbCnt = per + (cluster < rem ? 1 : 0);
-            const int64_t c0 = sb0 * TRANS_TILE_COLS;
-            int64_t c1 = c0 + sbCnt * TRANS_TILE_COLS;
-            if (cluster == activeClusters - 1) {
-                c1 = cols; // 真尾列归最后活跃簇
-            }
-            if (c0 < c1) {
-                this->TransposeOnePlane(this->inputGm.xGm, this->xTGm, ts, cols, c0, c1, localIdx,
-                                        pairStride);
-            }
-        }
+        this->TransposeOnePlane(this->inputGm.xGm, this->xTGm, ts, cols, 0, cols, localIdx, pairStride);
     }
     {
         const int64_t cols = this->H;
-        const int64_t subBands = cols / TRANS_TILE_COLS; // 8 列子带
-        int64_t activeClusters = (numClusters < subBands) ? numClusters : subBands;
-        activeClusters = (activeClusters < 1) ? 1 : activeClusters;
-        const int64_t per = subBands / activeClusters;
-        const int64_t rem = subBands % activeClusters;
-        if (cluster < activeClusters) {
-            const int64_t sb0 = cluster * per + (cluster < rem ? cluster : rem);
-            const int64_t sbCnt = per + (cluster < rem ? 1 : 0);
-            const int64_t c0 = sb0 * TRANS_TILE_COLS;
-            int64_t c1 = c0 + sbCnt * TRANS_TILE_COLS;
-            if (cluster == activeClusters - 1) {
-                c1 = cols;
-            }
-            if (c0 < c1) {
-                this->TransposeOnePlane(this->workGm.hPrevWsGm, this->hPrevTGm, ts, cols, c0, c1, localIdx,
-                                        pairStride);
-            }
-        }
+        this->TransposeOnePlane(this->workGm.hPrevWsGm, this->hPrevTGm, ts, cols, 0, cols, localIdx,
+                                pairStride);
     }
 }
 
