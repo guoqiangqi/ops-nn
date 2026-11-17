@@ -12,13 +12,12 @@
 #define CONV3D_BACKPROP_INPUT_SMALL_KERNEL_ADVANCE_H
 
 #include "../../../inc/macro.h"
+#include "../../../common/arch35/conv_util.h"
 
 namespace AscendC {
 
 constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
-constexpr uint8_t EVENT_ID_FIX_M = 4;
 constexpr uint8_t EVENT_ID_MTE2_FIX = 3;
-constexpr uint8_t EVENT_ID_M_FIX = 5;
 constexpr uint8_t EVENT_ID_M_MTE1_0 = 0;
 constexpr uint8_t EVENT_ID_M_MTE1_1 = 1;
 constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0);
@@ -383,7 +382,6 @@ private:
         uint32_t mIdx = 0;
         uint32_t nIdx = 0;
         CalSmallBlockIdx(blockIdx, batchIdx, mIdx, nIdx);
-        SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         if (a1Pbuffer_ > 1 && curRound > 1) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
@@ -407,7 +405,6 @@ private:
         } else {
             CalSmallBlockDoubleBuffer(curRound, blockIdx, batchIdx, mIdx, nIdx);
         }
-        WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
     }
 
     __aicore__ inline void CalSmallBlockIdx(uint64_t basicBlockIdx, uint32_t& batchIdx, uint32_t& mIdx, uint32_t& nIdx)
@@ -514,6 +511,11 @@ private:
                     SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
                 }
                 mmCommand.k = curK;
+                // unitFlag：C0（L0C）读写状态交硬件管理——非末次累加 ENABLE_ONLY（写后仍可写），
+                // 末次累加 WITH_FLIP（写后翻为 FIX 可读，fixpipe 硬件等待该翻转）。
+                // isLastMmad 同时覆盖全载（b1SegCnt_==1）与 B1 分段（lastSeg 末段）形态。
+                bool isLastMmad = lastSeg && segLastK;
+                mmCommand.unitFlag = isLastMmad ? conv::UNIT_FLAG_ENABLE_WITH_FLIP : conv::UNIT_FLAG_ENABLE_ONLY;
                 if (firstMmad && hasBias_) {
                     LocalTensor<L0cT> biasBT(TPosition::C2, 0, Convolution3DBackpropFunc::AlignUp16(curN));
                     mmCommand.cmatrixInitVal = false;
@@ -559,20 +561,16 @@ private:
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
         PrepareSmallBlockChannelWise(curN, nStart);
 
-        WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
-
         CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curMAlign, curNAlign, curN, nIdx, a1EventId,
                           needReuseA1, b1SegBase);
 
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
 
-        SetFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
-        WaitFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
-
+        // unitFlag 硬件同步已接管 M→FIX / FIX→M 两个方向（末次 mmad WITH_FLIP 写后翻为 FIX 可读、
+        // fixpipe WITH_FLIP 读后翻回 MAD 可写），原 SetFlag/WaitFlag<HardEvent::M_FIX>/<FIX_M> 软件同步对删除
+        // （镜像 conv2d_small_kernel；收尾依赖 kernel 结束硬件排空 FIX 队列）。
         CopyOut(c0, batchIdx, mStart, nStart, curM, curMAlign, curN);
-
-        SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
     }
 };
 
