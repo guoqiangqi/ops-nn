@@ -114,20 +114,26 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
     OP_CHECK_IF(inputX->GetStorageShape().GetDimNum() > MAX_TENSOR_RANK,
-                OP_LOGE(context, "LpNormUpdateV2: x rank=%zu exceeds max supported rank %zu",
-                        inputX->GetStorageShape().GetDimNum(), MAX_TENSOR_RANK),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", (std::to_string(inputX->GetStorageShape().GetDimNum()) + "D").c_str(),
+                    "rank must not exceed 8"),
                 return ge::GRAPH_FAILED);
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
 
-    OP_CHECK_IF(ComputeElementCount(context, inputShapeX, totalIdx) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "LpNormUpdateV2: invalid input shape"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ComputeElementCount(context, inputShapeX, totalIdx) != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(
+            context, "stage=GetShapeAttrsInfo callee=ComputeElementCount rc=GRAPH_FAILED; preserve first error"),
+        return ge::GRAPH_FAILED);
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
     OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "LpNormUpdateV2: invalid dtype=%d", static_cast<int>(*dataType)),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                                      ge::TypeUtils::DataTypeToSerialString(*dataType).c_str(),
+                                                      "supported dtypes are FLOAT16, FLOAT and BF16"),
                 return ge::GRAPH_FAILED);
 
     // 读取属性 p 和 epsilon
@@ -256,8 +262,11 @@ static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
     ge::DataType dataType = ge::DT_FLOAT;
     float p = DEFAULT_P;
     float epsilon = DEFAULT_EPSILON;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, &dim0, &dataType, &p, &epsilon) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetShapeAttrsInfo(context, &dim0, &dataType, &p, &epsilon) != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(
+            context, "stage=LpNormUpdateV2TilingFunc callee=GetShapeAttrsInfo rc=GRAPH_FAILED; preserve first error"),
+        return ge::GRAPH_FAILED);
 
     // Step 3: 获取 WorkspaceSize
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),

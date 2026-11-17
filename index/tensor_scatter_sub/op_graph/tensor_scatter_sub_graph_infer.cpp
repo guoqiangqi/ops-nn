@@ -17,6 +17,7 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "graph/utils/type_utils.h"
 
 namespace ops {
 using namespace ge;
@@ -33,7 +34,9 @@ static ge::graphStatus InferDataTypeTensorScatterSub(gert::InferDataTypeContext*
     ge::DataType xDtype = context->GetInputDataType(IDX_X);
     ge::DataType updatesDtype = context->GetInputDataType(IDX_UPDATES);
     OP_CHECK_IF(updatesDtype != xDtype,
-                OP_LOGE(context->GetNodeName(), "updates dtype must match x dtype, got %d vs %d", updatesDtype, xDtype),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "updates", ge::TypeUtils::DataTypeToSerialString(updatesDtype).c_str(),
+                    ("updates dtype must match x dtype " + ge::TypeUtils::DataTypeToSerialString(xDtype)).c_str()),
                 return ge::GRAPH_FAILED);
 
     // y.dtype = x.dtype
