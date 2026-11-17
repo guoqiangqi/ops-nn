@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "depthwise_to_conv2d_fusion_pass.h"
 
 #include "graph/graph.h"
@@ -24,7 +25,7 @@ using namespace fusion;
 
 void DepthwiseToConv2dFusionPass::InitMember()
 {
-    npuArch = NpuArch::DAV_RESV;
+    npuArch = Ops::Base::DAV_RESV;
     isNdSoc = false;
     fmapChannel = 0;
     hasPrivatePads = false;
@@ -185,7 +186,7 @@ bool DepthwiseToConv2dFusionPass::MeetRequirements(const GNode& depthwiseNode)
 {
     InitMember();
 
-    isNdSoc = ConvFusionUtilsPass::CheckSocList(ND_SOC_LIST, npuArch, true);
+    isNdSoc = ConvFusionUtilsPass::CheckArchList(ND_ARCH_LIST, npuArch, true);
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvDescInfo(depthwiseNode, convDescInfo), return false);
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do DepthwiseToConv2dFusionPass.");
 
