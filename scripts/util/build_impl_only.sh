@@ -150,15 +150,34 @@ PYEOF
 # Rebuild args without an existing --cann_3rd_lib_path.
 ARGS=()
 HAS_NO_FORCE=FALSE
+VENDOR_NAME_ARG=""
 for arg in "$@"; do
   case "${arg}" in
     --no_force) HAS_NO_FORCE=TRUE; ARGS+=("${arg}") ;;
     --cann_3rd_lib_path=*) ;;
+    --vendor_name=*) VENDOR_NAME_ARG="${arg#*=}"; ARGS+=("${arg}") ;;
     *) ARGS+=("${arg}") ;;
   esac
 done
 if [[ "${HAS_NO_FORCE}" != "TRUE" ]]; then
   ARGS+=("--no_force")
+fi
+
+# Single-pass packaging: let CPack prune the staging tree right before packing.
+# OPS_NN_SELFONLY=repack falls back to the legacy extract/repack flow.
+SELFONLY_MODE="${OPS_NN_SELFONLY:-cpack}"
+if [[ "${SELFONLY_MODE}" == "1" ]]; then
+  SELFONLY_MODE="cpack"
+fi
+if [[ "${SELFONLY_MODE}" == "cpack" ]]; then
+  mkdir -p "${SHADOW}/build" "${SRC_ROOT}/build/impl_only_selfonly"
+  export OPS_NN_SELFONLY_MODE=cpack
+  export OPS_NN_SHADOW="${SHADOW}"
+  export OPS_NN_VENDOR="${VENDOR_NAME_ARG}"
+  export OPS_NN_WORK="${SRC_ROOT}/build/impl_only_selfonly"
+  export OPS_NN_CPACK_PACKAGE_SCRIPT="${SCRIPT_DIR}/selfonly_cpack.cmake"
+else
+  unset OPS_NN_CPACK_PACKAGE_SCRIPT || true
 fi
 
 set +e
@@ -185,13 +204,14 @@ cp -a "${SHADOW}/build_out/." "${SRC_ROOT}/build_out/"
 mkdir -p "${SRC_ROOT}/build/impl_only"
 cp -f "${MANIFEST}" "${SRC_ROOT}/build/impl_only/manifest.json" 2>/dev/null || true
 
-# Package-level self-only post-processing (prune dependency artifacts, rebuild
-# ES library, repack). Triggered together with the impl-only flow when
-# --pkg + --ops + --no_force are given. Disable with OPS_NN_SELFONLY=0.
-bash "${SCRIPT_DIR}/selfonly_post.sh" "${SHADOW}" "${SRC_ROOT}" "${ROOT_OPS}" || {
-  echo "[ERROR] self-only post-processing failed" >&2
-  exit 1
-}
+# Legacy two-stage flow (prune after packing, then repack). Only used when
+# explicitly requested with OPS_NN_SELFONLY=repack.
+if [[ "${SELFONLY_MODE}" == "repack" ]]; then
+  bash "${SCRIPT_DIR}/selfonly_post.sh" "${SHADOW}" "${SRC_ROOT}" "${ROOT_OPS}" "${VENDOR_NAME_ARG}" || {
+    echo "[ERROR] self-only post-processing failed" >&2
+    exit 1
+  }
+fi
 
-echo "[impl-only] package copied to ${SRC_ROOT}/build_out"
+echo "[impl-only] package ready in ${SRC_ROOT}/build_out (selfonly mode: ${SELFONLY_MODE})"
 exit 0

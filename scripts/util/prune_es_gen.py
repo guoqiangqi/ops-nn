@@ -21,6 +21,10 @@ def camel(s):
     return "".join(p.capitalize() for p in s.split("_"))
 
 
+def norm(s):
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
 def op_of(stem):
     if stem.startswith("es_"):
         stem = stem[3:]
@@ -33,7 +37,7 @@ def prune(gen_dir: Path, roots):
     for f in list(gen_dir.glob("es_*.cpp")) + list(gen_dir.glob("es_*.h")):
         if f.stem in ("es_nn_ops", "es_nn_ops_c", "es_nn_all_in_one"):
             continue
-        if op_of(f.stem) not in roots:
+        if norm(op_of(f.stem)) not in roots:
             f.unlink()
     for name in ("es_nn_all_in_one.cpp",):
         p = gen_dir / name
@@ -43,7 +47,7 @@ def prune(gen_dir: Path, roots):
         for ln in p.read_text(encoding="utf-8", errors="ignore").splitlines():
             m = re.match(r'\s*#include "es_([A-Za-z0-9_]+)\.cpp"', ln)
             if m:
-                if m.group(1) in roots:
+                if norm(m.group(1)) in roots:
                     out.append(ln)
                 continue
             out.append(ln)
@@ -56,7 +60,7 @@ def prune(gen_dir: Path, roots):
         for ln in p.read_text(encoding="utf-8", errors="ignore").splitlines():
             m = re.match(r'\s*#include "es_([A-Za-z0-9_]+)\.h"', ln)
             if m:
-                if op_of(m.group(1)) in roots:
+                if norm(op_of(m.group(1))) in roots:
                     out.append(ln)
                 continue
             out.append(ln)
@@ -76,9 +80,6 @@ if __name__ == "__main__":
     ops = []
     for item in a.op:
         ops.extend(x for x in item.split(",") if x)
-    roots = set()
-    for op in ops:
-        roots.add(op)
-        roots.add(camel(op))
+    roots = {norm(op) for op in ops}
     prune(Path(a.gen_dir), roots)
     print("[prune-es] done")

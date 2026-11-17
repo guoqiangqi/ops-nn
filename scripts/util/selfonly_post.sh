@@ -13,6 +13,7 @@ set -e
 SHADOW=$1
 SRC_ROOT=$2
 ROOT_OPS=$3
+VNAME=${4:-}
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CANNHOME=${CANN_HOME:-/usr/local/Ascend/cann-9.3.0}
@@ -36,7 +37,7 @@ fi
 
 WORK="$SRC_ROOT/build/impl_only_selfonly"
 rm -rf "$WORK"
-mkdir -p "$WORK/payload"
+mkdir -p "$WORK"
 
 echo "[selfonly] root ops: $ROOT_OPS"
 
@@ -47,28 +48,56 @@ if [[ -d "$SHADOW/build/es_nn_build/generated_code" ]]; then
     || { echo "[selfonly][WARN] ES regeneration failed"; rm -f "$ESLIB"; }
 fi
 
-# 2) extract the payload and prune dependency artifacts
-"$RUN" --noexec --extract="$WORK/payload" > /dev/null
-VENDOR=$(find "$WORK/payload/packages/vendors" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | head -1)
+# 2) locate the payload WITHOUT extracting the .run: CPack keeps its staging tree
+#    (<build_out>/_CPack_Packages/*/<pkg>/). Fall back to extracting when absent.
+PAYLOAD=""
+for pkgdir in $(find "$SRC_ROOT/build_out/_CPack_Packages" "$SHADOW/build_out/_CPack_Packages" \
+                      -maxdepth 4 -type d -name packages 2>/dev/null); do
+  cand=$(dirname "$pkgdir")
+  if [[ -f "$cand/install.sh" && -d "$pkgdir/vendors" ]]; then
+    PAYLOAD="$cand"
+    break
+  fi
+done
+if [[ -z "$PAYLOAD" ]]; then
+  echo "[selfonly] CPack staging not found, fallback to extracting $RUN"
+  PAYLOAD="$WORK/payload"
+  "$RUN" --noexec --extract="$PAYLOAD" > /dev/null
+fi
+VENDOR=""
+if [[ -n "$VNAME" && -d "$PAYLOAD/packages/vendors/${VNAME}_nn" ]]; then
+  VENDOR="$PAYLOAD/packages/vendors/${VNAME}_nn"
+fi
+if [[ -z "$VENDOR" ]]; then
+  # CPack 可能同时产出 <op>_nn（JIT 中间 vendor）与 --vendor_name 指定的 vendor，
+  # 真正的包 vendor 一定带 op_proto 与 version.info
+  for cand in "$PAYLOAD"/packages/vendors/*/; do
+    if [[ -f "${cand}version.info" && -d "${cand}op_proto" ]]; then
+      VENDOR="${cand%/}"
+      break
+    fi
+  done
+fi
 if [[ -z "$VENDOR" ]]; then
   echo "[selfonly][WARN] vendor dir not found, skip"
   exit 0
 fi
-python3 "$HERE/prune_vendor_pkg.py" --vendor-dir "$VENDOR" --op "$ROOT_OPS" > "$WORK/prune.log" 2>&1
 
+# 3) prune dependency artifacts in place and drop the rebuilt ES library in
+python3 "$HERE/prune_vendor_pkg.py" --vendor-dir "$VENDOR" --op "$ROOT_OPS" > "$WORK/prune.log" 2>&1
 if [[ -f "$ESLIB" ]]; then
-  ES=$(find "$VENDOR" -path "*op_proto/es/lib/linux/x86_64/libes_nn.so" | head -1)
-  [[ -n "$ES" ]] && cp -f "$ESLIB" "$ES"
+  while IFS= read -r es; do cp -f "$ESLIB" "$es"; done \
+    < <(find "$VENDOR" -name libes_nn.so 2>/dev/null)
 fi
 
-# 3) repack and replace the package in build_out (original kept as *.raw)
-( cd "$WORK/payload" && bash "$MS" --header "$MR" --help-header ./help.info \
+# 4) repack the (already unpacked) payload and replace the package in build_out
+( cd "$PAYLOAD" && bash "$MS" --header "$MR" --help-header ./help.info \
     --tar-format posix --gzip --complevel 4 --nomd5 --sha256 ./ "$WORK/selfonly.run" \
     "version:1.0" ./install.sh ) > "$WORK/repack.log" 2>&1
 cp -f "$RUN" "$WORK/$(basename "$RUN").raw"
 cp -f "$WORK/selfonly.run" "$RUN"
 
-echo "[selfonly] package replaced: $RUN"
+echo "[selfonly] package replaced: $RUN (payload: $PAYLOAD)"
 {
   echo "=== [$ROOT_OPS] self-only audit ==="
   echo "ops-info : $(jq -r 'keys|join(",")' $(find "$VENDOR" -name aic-ascend950-ops-info.json | head -1) 2>/dev/null)"
