@@ -62,10 +62,9 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL && TBMODEL == TRANSPOSE_BATCH_MAT_MUL_ITER_BATCH &&
-                  BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
-                  PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2 && !IS_INT_8_OUTPUT) {
+                  !IS_INT_8_OUTPUT && !X2_IS_FRACTAL_NZ) {
         TransposeBatchMatMulAdvanced::TBMMIterBatchTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
-                                                                layoutB, layoutC, PERM_X1, NON_CONTIGUOUS_TYPE,
+                                                                layoutB, layoutC, PERM_X1, PERM_Y, NON_CONTIGUOUS_TYPE,
                                                                 static_cast<Blaze::Gemm::MatMulL0C2Out>(L0C2OUT_MODEL)>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&

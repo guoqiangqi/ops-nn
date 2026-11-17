@@ -44,6 +44,7 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
     using LayoutBias = LayoutC;
+    using NonContiguousType = Blaze::Gemm::NoContiguousType;
 
     // m, n, k, batch, splitBatch; output layout is selected independently.
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
@@ -53,15 +54,24 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     // 定义scheduler类型
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
                                                                          isNDFormat>;
-    // 原 TBMM 的 A-only MBK 布局继续沿用 PERM_X1 策略。
-    constexpr uint64_t nonContiguousType = NON_CONTIGUOUS_TYPE == TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS &&
-                                                   PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
-                                               static_cast<uint64_t>(
-                                                   Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
-                                               NON_CONTIGUOUS_TYPE;
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
-        FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockBasic, nonContiguousType,
-        Blaze::Gemm::MatmulOutputMode::OVERWRITE, PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_1_0_2>;
+    // 复用tiling的输入分类；A-only MBK沿用PERM_X1。
+    constexpr auto inputNonContiguousType = NON_CONTIGUOUS_TYPE == TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS &&
+                                                    PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
+                                                NonContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1 :
+                                                static_cast<NonContiguousType>(NON_CONTIGUOUS_TYPE);
+    // MBN输出显式选择C/AC/BC/ABC，不再组合位标志。
+    constexpr auto nonContiguousType = PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2 ?
+                                           inputNonContiguousType :
+                                       inputNonContiguousType == NonContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1 ?
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_AC_TRANSPOSE :
+                                       inputNonContiguousType == NonContiguousType::NON_CONTIGUOUS_TYPE_AB_TRANSPOSE ?
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_ABC_TRANSPOSE :
+                                       inputNonContiguousType == NonContiguousType::NON_CONTIGUOUS_TYPE_B_TRANSPOSE ?
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_BC_TRANSPOSE :
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_C_TRANSPOSE;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<FULL_LOAD_MODE, FUSED_OP_TYPE,
+                                                              Blaze::Gemm::KernelMmadMultiBlockBasic,
+                                                              static_cast<uint64_t>(nonContiguousType)>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
