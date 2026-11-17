@@ -112,6 +112,7 @@ private:
     ge::graphStatus FiltrNodeStrategy(const PostCubeNodeInfo& node) const;
     ge::graphStatus FiltrNodeStrategyForTransData(const PostCubeNodeInfo& node) const;
     ge::graphStatus FiltrNodeStrategyForCast(const PostCubeNodeInfo& node) const;
+    ge::graphStatus FiltrNodeStrategyForRelu(const PostCubeNodeInfo& node) const;
     ge::graphStatus FiltrNodeStrategyForEltWise(const PostCubeNodeInfo& node) const;
     ge::graphStatus FiltrNodeStrategyForQuant(const PostCubeNodeInfo& cur_node, const PostCubeNodeInfo& prenode) const;
     bool IsConfictWithSkipConfig(std::stack<uint32_t> index, const uint32_t& ret_index) const;

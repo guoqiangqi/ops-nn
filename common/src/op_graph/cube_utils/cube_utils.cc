@@ -86,6 +86,25 @@ std::vector<std::string> FindNonSubstrings(const std::vector<std::string>& strin
     }
     return result;
 }
+
+/*
+ * flat TF control flow plumbing: Enter/Switch/Merge/NextIteration/LoopCond/Exit carry the
+ * while/cond boundaries and the loop back edges on a graph that has not been split into
+ * control flow subgraphs yet. The legacy pass ran after the split where no back edge was
+ * visible, so these boundaries were never part of a real fold cycle; crossing them in a
+ * forward walk turns loop carried dependencies of an enclosing while/if body into a false
+ * "cycle" and rejects every chain inside the body.
+ */
+const std::set<std::string> kFlatControlFlowBoundaryTypes = {"Enter",         "Switch",   "Merge",
+                                                             "NextIteration", "LoopCond", "Exit"};
+
+bool IsFlatControlFlowBoundary(const ge::GNodePtr& node)
+{
+    if (node == nullptr) {
+        return false;
+    }
+    return kFlatControlFlowBoundaryTypes.count(std::string(GNodeGetType(node).GetString())) != 0U;
+}
 } // namespace
 
 constexpr uint32_t POST_CUBE_INPUT_2_INDEX = 2;
@@ -464,6 +483,16 @@ ge::graphStatus PostCubeUtils::FiltrNodeStrategy(const PostCubeNodeInfo& node) c
     if (node_type == kAdd || node_type == kSub || node_type == ELTWISE) {
         return FiltrNodeStrategyForEltWise(node);
     }
+    // equals the kPRelu/kLeakyRelu/RELU6 dispatch of the legacy FixPipePass: pre_act
+    // scalar/vector/clip relu units only support fp16/int8 inputs, an fp32 activation
+    // (e.g. an allow_fp32_to_fp16 graph whose conv output is still fp32 feeding Relu6)
+    // must be rejected here, otherwise the created FixPipe fails in the tbe prebuild and
+    // single op compile chain with EB4000 (current pre_conv does not support clip relu)
+    // and E61001 (fix_pipe does not support single op compilation)
+    if (GNodeGetType(node.GetNode()) == kAscendPReluAsc || GNodeGetType(node.GetNode()) == kAscendLeakyReluAsc ||
+        GNodeGetType(node.GetNode()) == kAscendRelu6Asc) {
+        return FiltrNodeStrategyForRelu(node);
+    }
     if (node_type == CAST) {
         return FiltrNodeStrategyForCast(node);
     }
@@ -540,6 +569,24 @@ ge::graphStatus PostCubeUtils::FiltrNodeStrategyForCast(const PostCubeNodeInfo& 
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus PostCubeUtils::FiltrNodeStrategyForRelu(const PostCubeNodeInfo& node) const
+{
+    // equals the FiltrNodeStrategyForRelu of the legacy FixPipePass: the pre_act
+    // scalar_relu/vector_relu/clip_relu units only accept fp16/int8 inputs
+    ge::TensorDesc input_desc;
+    if (node.GetNode()->GetInputDesc(0, input_desc) != ge::GRAPH_SUCCESS) {
+        PrintNodeFilterReason(node, "input 0 is empty");
+        return ge::GRAPH_FAILED;
+    }
+    const auto input_dtype = input_desc.GetDataType();
+    if (input_dtype == ge::DT_FLOAT16 || input_dtype == ge::DT_INT8) {
+        return ge::GRAPH_SUCCESS;
+    }
+    PrintNodeFilterReason(node, "input data type is not fp16 or int8, cur input datatype is ",
+                          PostCubeComm::GetStrByDataTypeVec({input_dtype}));
+    return ge::GRAPH_FAILED;
 }
 
 ge::graphStatus PostCubeUtils::FiltrNodeStrategyForTransData(const PostCubeNodeInfo& node) const
@@ -735,6 +782,15 @@ bool PostCubeUtils::HasDetectedCycleOnChain(const std::vector<ge::GNodePtr>& fus
         if (!visited.insert(GNodeGetName(cur_node).GetString()).second) {
             continue;
         }
+        // flat control flow plumbing carries the while/cond loop back edges: a path that
+        // returns into the chain through Enter/Switch/Merge/NextIteration is a loop carried
+        // dependency of an enclosing while/if body, not a fold cycle (the loop already
+        // exists before the fold and survives it unchanged). The legacy pass ran after the
+        // control flow had been split into subgraphs where such back edges were invisible,
+        // so the walk stops at these boundaries instead of crossing them
+        if (IsFlatControlFlowBoundary(cur_node)) {
+            continue;
+        }
         for (size_t idx = 0; idx < cur_node->GetOutputsSize(); ++idx) {
             const auto out_pairs = cur_node->GetOutDataNodesAndPortIndexs(static_cast<int32_t>(idx));
             for (const auto& out_pair : out_pairs) {
@@ -844,6 +900,14 @@ bool PostCubeUtils::IsX2FatherInCubeInputBasin(const PostCubeNodeInfo& node,
         const bool is_cube = PostCubeComm::GetPostCubeCubeType(cur_node) != PostCubeCubeType::NotCube;
         const bool is_post_cube = GNodeGetType(cur_node) == kAscendPostCubeAsc;
         if (is_cube || is_post_cube) {
+            continue;
+        }
+        // flat control flow plumbing carries the loop back edges: an x2 father reached
+        // only through Enter/Switch/Merge/NextIteration is a loop carried dependency of an
+        // enclosing while/if body, not a member of the cube input basin (the legacy pass
+        // never crossed these boundaries because it ran after the control flow had been
+        // split into subgraphs)
+        if (IsFlatControlFlowBoundary(cur_node)) {
             continue;
         }
         if (visited.size() > static_cast<size_t>(kBasinWalkMaxDepth)) {
