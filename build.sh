@@ -11,10 +11,8 @@
 set -e
 RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph" "tfplugin")
 
-export BASE_PATH=$(
-  cd "$(dirname "$0")"
-  pwd
-)
+BASE_PATH=$(cd -- "$(dirname -- "$0")" && pwd)
+export BASE_PATH
 
 source "${BASE_PATH}/install_deps.sh"
 
@@ -125,10 +123,7 @@ check_option_validity() {
 }
 
 dotted_line="----------------------------------------------------------------"
-export BASE_PATH=$(
-  cd "$(dirname $0)"
-  pwd
-)
+
 export BUILD_PATH="${BASE_PATH}/build"
 export BUILD_OUT_PATH="${BASE_PATH}/build_out"
 REPOSITORY_NAME="nn"
