@@ -70,7 +70,7 @@ if __package__:
         TILE,
         TP16_HEADS,
         VL,
-        _AIVBF16QKVPanel, _AIVBF16QKVWeight, _MXQKVPanel, _MXQKVWeight,
+        _AIVBF16QKVPanel, _AIVBF16QKVWeight, _QKVWeightPanelMXFP8Dequant, _MXQKVWeight,
         _Core32ProjectionOperations,
         _DynamicProjectionOperations,
         _Projection384Operations,
@@ -97,7 +97,7 @@ else:
         TILE,
         TP16_HEADS,
         VL,
-        _AIVBF16QKVPanel, _AIVBF16QKVWeight, _MXQKVPanel, _MXQKVWeight,
+        _AIVBF16QKVPanel, _AIVBF16QKVWeight, _QKVWeightPanelMXFP8Dequant, _MXQKVWeight,
         _Core32ProjectionOperations,
         _DynamicProjectionOperations,
         _Projection384Operations,
@@ -192,7 +192,7 @@ class _ResidentN384ProjectionStage:
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
         if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
-            producer = _MXQKVPanel if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
+            producer = _QKVWeightPanelMXFP8Dequant if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = producer(3 * TILE)
         else:
             direct_b = self.b_l1 if self.b_l1 is not None else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, PROJECTION_KC)), depth=2)
@@ -549,7 +549,7 @@ class _BaseProjection256(_Projection384Operations):
     @jit
     def matmul_hidden2(self, x, w, group, macro):
         if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
-            producer = _MXQKVPanel if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel
+            producer = _QKVWeightPanelMXFP8Dequant if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = producer(256)
         else:
             direct_b = self._direct_b_ring(256)
@@ -814,7 +814,7 @@ class S4ProjectionStage(ProjectionStage):
     def matmul_hidden(self, hidden_gm, weight_gm, output_tile, k_tiles):
         accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
         if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
-            producer = _MXQKVPanel if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
+            producer = _QKVWeightPanelMXFP8Dequant if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = producer(self.tile_width)
         for kc in range(k_tiles * TILE // PROJECTION_KC):
             left = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
@@ -2158,50 +2158,54 @@ class _TailMaskedProjection384(_Core32Projection384):
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
         if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
-            producer = _MXQKVPanel if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
+            producer = _QKVWeightPanelMXFP8Dequant if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = producer(3 * TILE)
         else:
             direct_b = self._direct_b_ring(3 * TILE)
-        for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
-            a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
-            valid_rows = hidden_gm.shape[0] - m_group * self.rows
-            if valid_rows > self.rows:
-                valid_rows = self.rows
-            mem_copy(a_l1_slot[0:valid_rows, None],
-                hidden_gm[m_group * self.rows: m_group * self.rows + valid_rows,
-                    kc_idx * PROJECTION_KC: (kc_idx + 1) * PROJECTION_KC],
+        row_start = m_group * self.rows
+        valid_rows = min(self.rows, hidden_gm.shape[0] - row_start)
+        row_end = row_start + valid_rows
+        l1_k_tiles = k_tiles * TILE // PROJECTION_KC
+        l0_k_tiles = PROJECTION_KC // PROJECTION_KS
+        for l1_k_index in range(l1_k_tiles):
+            hidden_l1 = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            mem_copy(hidden_l1[0:valid_rows, None],
+                hidden_gm[row_start:row_end,
+                    l1_k_index * PROJECTION_KC: (l1_k_index + 1) * PROJECTION_KC],
                 options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
-                b_l1_slot = mx_panel.stage(weight_gm, n_macro, kc_idx, self.weight_l2_cache_ctl)
+                weights_l1 = mx_panel.stage(weight_gm, n_macro, l1_k_index, self.weight_l2_cache_ctl)
             else:
-                b_l1_slot = direct_b.next_write()
-                self._copy_projection_weight(b_l1_slot,
-                    tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)))
-            for ks_idx in range(PROJECTION_KC // PROJECTION_KS):
+                weights_l1 = direct_b.next_write()
+                self._copy_projection_weight(weights_l1,
+                    tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, l1_k_index)))
+            for l0_k_index in range(l0_k_tiles):
+                first_k_slice = l1_k_index == 0 and l0_k_index == 0
+                last_k_slice = l1_k_index == l1_k_tiles - 1 and l0_k_index == l0_k_tiles - 1
                 l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
-                l0a_slot_source_4 = tile_slice(a_l1_slot, (128, 128), (0, ks_idx * PROJECTION_KS // 128))[0:self.rows, None]
-                l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_4.shape))]
-                mem_copy(l0a_slot, l0a_slot_source_4)
+                hidden_k_slice = tile_slice(hidden_l1, (128, 128), (0, l0_k_index * PROJECTION_KS // 128))[0:self.rows, None]
+                l0a_slot = l0a_slot[tuple(map(slice, hidden_k_slice.shape))]
+                mem_copy(l0a_slot, hidden_k_slice)
                 l0b_slot = self.l0b.next_write()
-                l0b_slot_source_11 = tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (0, ks_idx))
-                l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_11.shape))]
-                mem_copy(l0b_slot, l0b_slot_source_11)
-                matmul(self.l0c0, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
-                if kc_idx == k_tiles * TILE // PROJECTION_KC - 1 and ks_idx == PROJECTION_KC // PROJECTION_KS - 1:
+                first_weight_k_slice = tile_slice(weights_l1, (TILE, PROJECTION_KS), (0, l0_k_index))
+                l0b_slot = l0b_slot[tuple(map(slice, first_weight_k_slice.shape))]
+                mem_copy(l0b_slot, first_weight_k_slice)
+                matmul(self.l0c0, l0a_slot, l0b_slot, init=first_k_slice)
+                if last_k_slice:
                     mem_copy(self.projection_half0, self.l0c0.partition(dim=0))
                 l0b_slot = self.l0b.next_write()
-                l0b_slot_source_12 = tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (1, ks_idx))
-                l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_12.shape))]
-                mem_copy(l0b_slot, l0b_slot_source_12)
-                matmul(self.l0c1, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
-                if kc_idx == k_tiles * TILE // PROJECTION_KC - 1 and ks_idx == PROJECTION_KC // PROJECTION_KS - 1:
+                second_weight_k_slice = tile_slice(weights_l1, (TILE, PROJECTION_KS), (1, l0_k_index))
+                l0b_slot = l0b_slot[tuple(map(slice, second_weight_k_slice.shape))]
+                mem_copy(l0b_slot, second_weight_k_slice)
+                matmul(self.l0c1, l0a_slot, l0b_slot, init=first_k_slice)
+                if last_k_slice:
                     mem_copy(self.projection_half1, self.l0c1.partition(dim=0))
                 l0b_slot = self.l0b.next_write()
-                l0b_slot_source_13 = tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (2, ks_idx))
-                l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_13.shape))]
-                mem_copy(l0b_slot, l0b_slot_source_13)
-                matmul(self.l0c2, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
-                if kc_idx == k_tiles * TILE // PROJECTION_KC - 1 and ks_idx == PROJECTION_KC // PROJECTION_KS - 1:
+                third_weight_k_slice = tile_slice(weights_l1, (TILE, PROJECTION_KS), (2, l0_k_index))
+                l0b_slot = l0b_slot[tuple(map(slice, third_weight_k_slice.shape))]
+                mem_copy(l0b_slot, third_weight_k_slice)
+                matmul(self.l0c2, l0a_slot, l0b_slot, init=first_k_slice)
+                if last_k_slice:
                     mem_copy(self.projection_half2, self.l0c2.partition(dim=0))
 
 
@@ -2268,21 +2272,21 @@ class TailMaskedCore32ProjectionSchedule(Core32ProjectionSchedule):
             mem_copy(
                 tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (panel, 0)),
                 tile_slice(conv_weight_gm[projection, value_head, None, None], (CONV_KERNEL, TILE), (0, 0)))
-            for local_batch in range(batches_per_subblock):
+            valid_batches = min(batches_per_subblock, max(0, conv_state_indices_gm.shape[0] - batch_base))
+            for local_batch in range(valid_batches):
                 batch_index = batch_base + local_batch
-                if batch_index < conv_state_indices_gm.shape[0]:
-                    cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
-                    conv_accepted = dtypes.int64(conv_accepted_gm[batch_index])
-                    history_offset = conv_accepted - 1 if conv_accepted > 0 else 0
-                    if cache_index >= 0:
-                        state_view = _conv_slot(conv_state_gm, cache_index)
-                        mem_copy(
-                            tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0)),
-                            tile_slice(
-                                state_view[history_offset: history_offset + CONV_KERNEL - 1,
-                                    None,],
-                                (CONV_KERNEL - 1, TILE),
-                                (0, logical_n)))
+                cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
+                conv_accepted = dtypes.int64(conv_accepted_gm[batch_index])
+                history_offset = conv_accepted - 1 if conv_accepted > 0 else 0
+                if cache_index >= 0:
+                    state_view = _conv_slot(conv_state_gm, cache_index)
+                    mem_copy(
+                        tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0)),
+                        tile_slice(
+                            state_view[history_offset: history_offset + CONV_KERNEL - 1,
+                                None,],
+                            (CONV_KERNEL - 1, TILE),
+                            (0, logical_n)))
 
     @jit
     def frontend_main(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc):
