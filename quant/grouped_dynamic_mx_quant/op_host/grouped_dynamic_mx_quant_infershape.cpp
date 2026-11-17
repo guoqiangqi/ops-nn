@@ -48,9 +48,19 @@ graphStatus InferShapeForGroupedDynamicMxQuant(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForGroupedDynamicMxQuant");
     const gert::Shape* xShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    if (xShape == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                 "x is a required input and cannot be omitted; the input shape of "
+                                                 "x must be provided");
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape* groupIdxShape = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, groupIdxShape);
+    if (groupIdxShape == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "group_index",
+                                                 "group_index is a required input and cannot be omitted; the input "
+                                                 "shape of group_index must be provided");
+        return ge::GRAPH_FAILED;
+    }
 
     gert::Shape* yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);

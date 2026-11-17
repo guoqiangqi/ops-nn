@@ -52,7 +52,8 @@ static string to_string(void* buf, size_t size)
 static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, ge::DataType in2Dtype, ge::DataType out2Dtype,
                             gert::StorageShape shape, gert::StorageShape groupIdxShape, gert::StorageShape outShape,
                             gert::StorageShape scaleShape, int64_t blockSize, int64_t scaleAlg, float dstTypeMax,
-                            string expectTilingData, ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            string expectTilingData, ge::graphStatus status = ge::GRAPH_SUCCESS,
+                            const char* roundModeAttr = "rint", int64_t dstTypeAttr = -1)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -99,6 +100,8 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, ge::Dat
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
+    // dstTypeAttr < 0 时沿用 (int64_t)outDtype，保持既有用例构造不变
+    int64_t dstTypeValue = (dstTypeAttr < 0) ? static_cast<int64_t>(outDtype) : dstTypeAttr;
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(2, 2)
                       .IrInstanceNum({1, 1})
@@ -110,8 +113,8 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, ge::Dat
                       .NodeInputTd(1, in2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, out2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
-                                  {"dst_type", Ops::NN::AnyValue::CreateFrom((int64_t)outDtype)},
+                      .NodeAttrs({{"round_mode", Ops::NN::AnyValue::CreateFrom<string>(roundModeAttr)},
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom(dstTypeValue)},
                                   {"blocksize", Ops::NN::AnyValue::CreateFrom(blockSize)},
                                   {"scale_alg", Ops::NN::AnyValue::CreateFrom(scaleAlg)},
                                   {"dst_type_max", Ops::NN::AnyValue::CreateFrom(dstTypeMax)}})
@@ -127,9 +130,16 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, ge::Dat
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions);
 
+    // 框架真实场景下 tiling fallible 输出槽位零初始化，UT faker 构建的 outputs[0]（tiling-key）为未清零内存；
+    // 此处经公开接口预置 0，使失败路径 GetTilingKey()==0 断言可判定“失败路径未设置 tilingKey”。
+    // 成功路径 SetTilingKeyParam 会无条件覆写为真实 tilingKey，正向用例不受影响。
+    ASSERT_EQ(tiling_context->SetTilingKey(0), ge::GRAPH_SUCCESS);
+
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), status);
     if (status == ge::GRAPH_FAILED) {
+        // 失败路径不得设置 tilingKey，对齐 group_norm_silu_quant 整改口径
+        EXPECT_EQ(tiling_context->GetTilingKey(), 0);
         return;
     }
     // todo check tiling result
@@ -391,5 +401,102 @@ TEST_F(GroupedDynamicMxQuantTiling, GroupedDynamicMxQuant_tiling_ascendc_error_s
     string expectTilingData = "";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, ge::DT_INT32, ge::DT_FLOAT8_E8M0, shape, groupIdxShape, shape,
+                    scaleShape, blockSize, scaleAlg, dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
+}
+
+// round_mode 非法值: 内层 GetAttr OP_LOGE_FOR_INVALID_VALUE_WITH_REASON 首报(EZ0026, round_mode)，
+// 外层 OP_LOGE_WITHOUT_REPORT 仅日志包装，返回 GRAPH_FAILED
+TEST_F(GroupedDynamicMxQuantTiling, GroupedDynamicMxQuant_tiling_ascendc_error_round_mode)
+{
+    gert::StorageShape shape = {{32, 128}, {32, 128}};
+    gert::StorageShape groupIdxShape = {{1}, {1}};
+    gert::StorageShape scaleShape = {{1, 128, 2}, {1, 128, 2}};
+    int64_t blockSize = 32;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "";
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, ge::DT_INT32, ge::DT_FLOAT8_E8M0, shape, groupIdxShape, shape,
+                    scaleShape, blockSize, scaleAlg, dstTypeMax, expectTilingData, ge::GRAPH_FAILED, "ceil");
+}
+
+// y 为 DT_FLOAT8_E4M3FN 时 dst_type 属性与 y 不一致: 内层 GetAttr OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON
+// 首报(EZ0021, y/dst_type)，外层仅日志包装，返回 GRAPH_FAILED
+TEST_F(GroupedDynamicMxQuantTiling, GroupedDynamicMxQuant_tiling_ascendc_error_dst_type)
+{
+    gert::StorageShape shape = {{32, 128}, {32, 128}};
+    gert::StorageShape groupIdxShape = {{1}, {1}};
+    gert::StorageShape scaleShape = {{1, 128, 2}, {1, 128, 2}};
+    int64_t blockSize = 32;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "";
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_INT32, ge::DT_FLOAT8_E8M0, shape, groupIdxShape, shape,
+                    scaleShape, blockSize, scaleAlg, dstTypeMax, expectTilingData, ge::GRAPH_FAILED, "rint", 35);
+}
+
+// y 为 DT_FLOAT4_E2M1 时 dst_type_max 越界(须在 [6, 12] 或 0): 内层 GetAttr
+// OP_LOGE_FOR_INVALID_VALUE_WITH_REASON 首报(EZ0026, dst_type_max)，外层仅日志包装，返回 GRAPH_FAILED
+TEST_F(GroupedDynamicMxQuantTiling, GroupedDynamicMxQuant_tiling_ascendc_error_dst_type_max)
+{
+    gert::StorageShape shape = {{32, 128}, {32, 128}};
+    gert::StorageShape groupIdxShape = {{1}, {1}};
+    gert::StorageShape scaleShape = {{1, 128, 2}, {1, 128, 2}};
+    int64_t blockSize = 32;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 3.0;
+    string expectTilingData = "";
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, ge::DT_INT32, ge::DT_FLOAT8_E8M0, shape, groupIdxShape, shape,
+                    scaleShape, blockSize, scaleAlg, dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
+}
+
+// group_index 空 tensor(shape={0}): 内层 CheckShape OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON
+// 首报(EZ0015, group_index)，外层仅日志包装，返回 GRAPH_FAILED
+TEST_F(GroupedDynamicMxQuantTiling, GroupedDynamicMxQuant_tiling_ascendc_error_group_index_empty)
+{
+    gert::StorageShape shape = {{32, 128}, {32, 128}};
+    gert::StorageShape groupIdxShape = {{0}, {0}};
+    gert::StorageShape scaleShape = {{1, 128, 2}, {1, 128, 2}};
+    int64_t blockSize = 32;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "";
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, ge::DT_INT32, ge::DT_FLOAT8_E8M0, shape, groupIdxShape, shape,
+                    scaleShape, blockSize, scaleAlg, dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
+}
+
+// x 与 y shape 不一致: 内层 CheckShape OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON 首报(EZ0010, x/y)，
+// 外层仅日志包装，返回 GRAPH_FAILED
+TEST_F(GroupedDynamicMxQuantTiling, GroupedDynamicMxQuant_tiling_ascendc_error_x_y_shape)
+{
+    gert::StorageShape shape = {{32, 128}, {32, 128}};
+    gert::StorageShape groupIdxShape = {{1}, {1}};
+    gert::StorageShape outShape = {{32, 64}, {32, 64}};
+    gert::StorageShape scaleShape = {{1, 128, 2}, {1, 128, 2}};
+    int64_t blockSize = 32;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "";
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, ge::DT_INT32, ge::DT_FLOAT8_E8M0, shape, groupIdxShape,
+                    outShape, scaleShape, blockSize, scaleAlg, dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
+}
+
+// y 为 DT_FLOAT4_E2M1 时 x 尾轴为奇数: 内层 CheckShape OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON 首报(EZ0009, x)，
+// 外层仅日志包装，返回 GRAPH_FAILED
+TEST_F(GroupedDynamicMxQuantTiling, GroupedDynamicMxQuant_tiling_ascendc_error_fp4_odd_tail)
+{
+    gert::StorageShape shape = {{32, 127}, {32, 127}};
+    gert::StorageShape groupIdxShape = {{1}, {1}};
+    gert::StorageShape scaleShape = {{1, 127, 2}, {1, 127, 2}};
+    int64_t blockSize = 32;
+    int64_t scaleAlg = 0;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "";
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, ge::DT_INT32, ge::DT_FLOAT8_E8M0, shape, groupIdxShape, shape,
                     scaleShape, blockSize, scaleAlg, dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
 }
