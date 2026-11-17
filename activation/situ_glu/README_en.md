@@ -121,7 +121,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- Non-contiguous tensors are supported.
+- The input x supports non-contiguous tensors, while the output y does not. If a non-contiguous y is passed, the first-phase aclnn API returns 161002 (consistent with the "Non-contiguous Tensor" column of the parameter table in [aclnnSituGlu](./docs/aclnnSituGlu_en.md)).
 
 ## Invocation Description
 

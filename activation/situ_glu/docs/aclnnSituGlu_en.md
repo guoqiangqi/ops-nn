@@ -187,7 +187,7 @@ aclnnStatus aclnnSituGlu(
       <td>out (aclTensor*)</td>
       <td>Output</td>
       <td>Output y in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The shape is half of that of x on the dimension corresponding to input parameter dim, and the same as x on other dimensions.</li><li>The data type is the same as that of x.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The shape is half of that of x on the dimension corresponding to input parameter dim, and the same as x on other dimensions.</li><li>The data type is the same as that of x.</li><li>Non-contiguous tensors are not supported. If out is non-contiguous, the first-phase API returns 161002.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -237,11 +237,11 @@ aclnnStatus aclnnSituGlu(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x or out is a null pointer.</td>
+      <td>x, out, workspaceSize, or executor is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>The data type of x or out is not within the supported range.</td>
     </tr>
     <tr>
@@ -255,6 +255,9 @@ aclnnStatus aclnnSituGlu(
     </tr>
     <tr>
       <td>The data type of out does not match that of x.</td>
+    </tr>
+    <tr>
+      <td>out is a non-contiguous tensor.</td>
     </tr>
   </tbody></table>
 
