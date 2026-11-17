@@ -1229,7 +1229,7 @@ build_static_lib() {
   local all_targets
   if ! all_targets=$(cmake --build . --target help); then
     print_error "Failed to list CMake targets before binary preparation."
-    return 1
+    exit 1
   fi
   rm -fr ${BUILD_PATH}/bin_tmp
   mkdir -p ${BUILD_PATH}/bin_tmp
@@ -1269,7 +1269,7 @@ build_lib() {
   local all_targets
   if ! all_targets=$(cmake --build . --target help); then
     print_error "Failed to list CMake targets before binary preparation."
-    return 1
+    exit 1
   fi
   for lib in "${BUILD_LIBS[@]}"; do
     if grep -wq "$lib" <<< "${all_targets}"; then
@@ -1318,7 +1318,7 @@ build_binary() {
   local all_targets
   if ! all_targets=$(cmake --build . --target help); then
     print_error "Failed to list CMake targets before binary preparation."
-    return 1
+    exit 1
   fi
   if grep -wq "ascendc_impl_gen" <<< "${all_targets}"; then
     cmake --build . --target ascendc_impl_gen -- ${VERBOSE} -j $THREAD_NUM
@@ -1348,22 +1348,34 @@ build_binary() {
     [[ -f "$OPC_CMD_FILE" ]] && opc_list_num=$(wc -l < "$OPC_CMD_FILE") || opc_list_num=0
     CMAKE_ARGS="${CMAKE_ARGS} -DOPC_NUM_${unit}=${opc_list_num}"
   done
-  cd "$BUILD_PATH" && cmake .. ${CMAKE_ARGS} >/dev/null
-
-  if ! cmake --build . --target binary -- ${VERBOSE} -j $THREAD_NUM; then
-    print_error "Kernel compile failed!"
-    return 1
+  cd "$BUILD_PATH"
+  if ! cmake .. ${CMAKE_ARGS} >/dev/null; then
+    print_error "Failed to reconfigure CMake for the binary build."
+    exit 1
   fi
+
   if ! all_targets=$(cmake --build . --target help); then
     print_error "Failed to list CMake targets after binary configuration."
-    return 1
+    exit 1
+  fi
+  if [[ "$ENABLE_BINARY" == "TRUE" ]]; then
+    if ! grep -wq "binary" <<< "${all_targets}"; then
+      print_error "CMake target 'binary' was not generated."
+      exit 1
+    fi
+    if ! cmake --build . --target binary -- ${VERBOSE} -j $THREAD_NUM; then
+      print_error "Kernel compile failed!"
+      exit 1
+    fi
   fi
   if grep -wq "gen_bin_info_config" <<< "${all_targets}"; then
     cmake --build . --target gen_bin_info_config -- ${VERBOSE} -j $THREAD_NUM
     if [ $? -ne 0 ]; then exit 1; fi
   fi
 
-  print_success "Build binary success!"
+  if [[ "$ENABLE_BINARY" == "TRUE" ]]; then
+    print_success "Build binary success!"
+  fi
 }
 
 build_pkg() {
