@@ -77,7 +77,7 @@ private:
     bool FinalizeStreamKBaseK();
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
-    // DAV_9201/DAV_9202 负载均衡基块搜索
+    // DAV_9201/9202(960DT/960PR) 负载均衡基块搜索
     // 实现位于 base_block_load_balance_calculator.cpp
     bool ComputeBaseBlockLoadBalance();
     bool IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN);
