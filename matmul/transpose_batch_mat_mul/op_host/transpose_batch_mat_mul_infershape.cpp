@@ -77,10 +77,13 @@ static ge::graphStatus CheckScaleForTransposeBatchMatMul(const InferShapeContext
     int64_t expected_scale_dim = 0;
     CHECK(!SafeMul(shape_x2_transposed.GetDim(0), shape_x2_transposed.GetDim(2), expected_scale_dim),
           OP_LOGE(context->GetNodeName(), "The dimension of n * b overflows int64."), return ge::GRAPH_FAILED);
-    CHECK(expected_scale_dim != UNKNOWN_DIM && shape_scale->GetDim(0) != expected_scale_dim,
-          OP_LOGE(context->GetNodeName(), "The dimension of n * b [%ld] and scale [%ld] tensors must be the same",
-                  expected_scale_dim, shape_scale->GetDim(0)),
-          return ge::GRAPH_FAILED);
+    if (expected_scale_dim != UNKNOWN_DIM && shape_scale->GetDim(0) != expected_scale_dim) {
+        const std::string reason = "the first dimension of scale must equal n * b (" +
+                                   std::to_string(expected_scale_dim) + ")";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "scale", std::to_string(shape_scale->GetDim(0)).c_str(), reason.c_str());
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
