@@ -27,7 +27,7 @@ namespace ge {
  * @li cu_sqlen_q: Optional INT64 ND tensor of shape [B+1], specifying Q storage
  * prefixes. Starts at zero, is nondecreasing, and ends at T. B is the request count.
  * Without it, Q uses T/B equal-width slots. If seq_used_q is also absent, max_q_seqlen
- * gives both the slot width and effective Q length, with T=B*max_q_seqlen.
+ * gives the slot width, with B=ceil(T/max_q_seqlen); the final slot uses its remaining Q rows.
  * @li cu_sqlen_kv: Optional INT64 ND tensor of shape [B+1], specifying nondecreasing
  * KV storage prefixes starting at zero. Without it or seq_used_kv, max_kv_seqlen
  * gives the fixed effective KV length. Q and KV select length sources independently.

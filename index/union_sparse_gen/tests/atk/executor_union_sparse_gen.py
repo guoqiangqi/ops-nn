@@ -29,13 +29,17 @@ def make_inputs(s):
     y, k, h = max(1, s["block_y"]), s["top_k"], s["heads"]
     q, kv = s["q_storage"], s["kv_storage"]
     cq, ck, uq, uk = s["presence"]
-    if s.get("contract_status", 0) == 0 and not any(s["presence"]) and s["max_q_seqlen"] == 0:
-        q, kv = [], []
+    if s.get("contract_status", 0) == 0 and not cq and not uq:
+        total, maximum = sum(q), s["max_q_seqlen"]
+        batch = (total // maximum + int(total % maximum != 0)) if maximum else (len(q) if ck or uk else 0)
+        q = [min(maximum, total - b*maximum) for b in range(batch)]
+        if not ck and not uk:
+            kv = [s["max_kv_seqlen"]] * batch
     eq = s["q_used"] if s["presence"][2] else q
     ek = s["kv_used"] if s["presence"][3] else kv
     if s.get("contract_status", 0) == 0:
         if not cq and not uq:
-            eq = [s["max_q_seqlen"]] * len(q)
+            eq = [min(s["max_q_seqlen"], sum(q) - b*s["max_q_seqlen"]) for b in range(len(q))]
         if not ck and not uk:
             ek = [s["max_kv_seqlen"]] * len(q)
     qo, ko = [0], [0]

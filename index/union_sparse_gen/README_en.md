@@ -57,7 +57,7 @@ Q and KV select length sources independently: seqUsed takes precedence over adja
 | nullptr | Present | seqUsedX[b] | Ignored |
 | nullptr | nullptr | maxX | Nonnegative fixed length |
 
-With cuQ, Q rows use prefix offsets. With only seqUsedQ, B is its length, T must be divisible by B, slot=T/B, request b starts at b×slot, and seqUsedQ[b] must not exceed slot. Without either Q tensor, slot=effectiveQ=maxQ and T=B×maxQ. KV with only seqUsedKV has no Q-slot bound. Every present length tensor must describe the same B: prefixes have [B+1] elements and used lengths have [B]. When all four tensors are absent, positive maxQ determines B=T/maxQ with exact divisibility; maxQ=0 requires T=0 and denotes an empty batch. Present KV length tensors may instead establish a nonempty B with maxQ=0 and T=0. B=0 requires T=0 and has no actual groups; explicitly allocated extra groups are empty. Fixed KV requires ceil(maxKV/Y)≤INT32_MAX. KV need not exceed Q. The default max=-1 is legal only when ignored.
+With cuQ, Q rows use prefix offsets. With only seqUsedQ, B is its length, T must be divisible by B, slot=T/B, request b starts at b×slot, and seqUsedQ[b] must not exceed slot. Without either Q tensor, slot=maxQ, B=ceil(T/slot), request b starts at b×slot, and effectiveQ=min(slot,T-b×slot); the final slot may be partial. KV with only seqUsedKV has no Q-slot bound. Every present length tensor must describe the same B: prefixes have [B+1] elements and used lengths have [B]. When all four tensors are absent, positive maxQ determines B=ceil(T/maxQ), counting a partial final slot as one batch; maxQ=0 requires T=0 and denotes an empty batch. Present KV length tensors may instead establish a nonempty B with maxQ=0 and T=0. B=0 requires T=0 and has no actual groups; explicitly allocated extra groups are empty. Fixed KV requires ceil(maxKV/Y)≤INT32_MAX. KV need not exceed Q. The default max=-1 is legal only when ignored.
 
 ## Output shapes
 
@@ -65,7 +65,7 @@ Graph InferShape reads only host shape metadata and attributes, with no length-t
 
 - Positive `totalq_union_num` is used as G; otherwise G=(T+7*B)//8.
 - Positive `max_logical_blocks` is used as U; otherwise U=K*union_size. Capacity is not clipped to the KV logical domain.
-- B comes from length-tensor shapes. Fixed Q uses ceil(T/ceil(maxQSeqlen/block_shape[0])). With supported blockX=1, valid fixed storage still requires T=B*maxQ. A zero maxQ requires T=0 and retains the empty-batch/present-KV-tensor batch rules.
+- B comes from length-tensor shapes. Fixed Q uses ceil(T/ceil(maxQSeqlen/block_shape[0])). With supported blockX=1, the final fixed slot may contain fewer than maxQ rows. A zero maxQ requires T=0 and retains the empty-batch/present-KV-tensor batch rules.
 - The actual group count remains sum(ceil(effectiveQ/8)). Extra output groups contain idx=-1, count=0, mask=0. G must cover all actual groups and U every actual union; insufficient U raises a device error instead of silently truncating. Residual only changes masks, so the default K*8 covers every explicit union.
 
 Direct ACLNN calls use G/U from `unionSparseIdx.shape[1:3]`, ignoring the two scalar shape hints `totalqUnionNum/maxLogicalBlocks`, and require matching count/mask output shapes. U is storage capacity, not an upper bound on valid block IDs; IDs are clipped against each request's effective KV length.

@@ -12,7 +12,7 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
                                                          __gm__ int64_t* cuQ, __gm__ int64_t* cuKv,
                                                          __gm__ int32_t* usedQ, __gm__ int32_t* usedKv, int64_t work,
                                                          int64_t groups, int64_t batch, int64_t totalQ, int64_t topK,
-                                                         int64_t capacity, int64_t width, int64_t y, int64_t fixedKvSeqlen, bool residual)
+                                                         int64_t capacity, int64_t width, int64_t y, int64_t fixedKvSeqlen, int64_t qSlotSize, bool residual)
 {
     const int32_t tid = threadIdx.x;
     auto* stateWords = reinterpret_cast<__ubuf__ uint32_t*>(s);
@@ -26,8 +26,10 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
         s->outputBase = work * capacity;
         int64_t group = work % groups;
         for (int64_t b = 0; b < batch; ++b) {
-            const int64_t start = cuQ != nullptr ? cuQ[b] : b * (totalQ / batch);
-            const int64_t length = usedQ != nullptr ? usedQ[b] : (cuQ != nullptr ? cuQ[b + 1] - start : totalQ / batch);
+            const int64_t start = cuQ != nullptr ? cuQ[b] : b * qSlotSize;
+            const int64_t remaining = totalQ - start;
+            const int64_t capacityQ = qSlotSize < remaining ? qSlotSize : remaining;
+            const int64_t length = usedQ != nullptr ? usedQ[b] : (cuQ != nullptr ? cuQ[b + 1] - start : capacityQ);
             const int64_t n = (length + width - 1) / width;
             if (group >= n) {
                 group -= n;
@@ -189,10 +191,10 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* keys,
     __ubuf__ uint32_t* bits, __ubuf__ UnionSparseGenA5GroupState* s, OffsetT work, OffsetT groups, OffsetT batch,
-    OffsetT totalQ, OffsetT topK, OffsetT capacity, OffsetT width, OffsetT y, OffsetT allocated, OffsetT fixedKvSeqlen, bool residual)
+    OffsetT totalQ, OffsetT topK, OffsetT capacity, OffsetT width, OffsetT y, OffsetT allocated, OffsetT fixedKvSeqlen, OffsetT qSlotSize, bool residual)
 {
     LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
-                      fixedKvSeqlen, residual);
+                      fixedKvSeqlen, qSlotSize, residual);
     ClearExtendedOutput(s, idx, mask, capacity, y);
     if (WriteEmptyGroup(s, count, work)) {
         return;
@@ -325,7 +327,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
     __ubuf__ uint32_t* presence, __ubuf__ uint32_t* compactKeys, __ubuf__ uint32_t* compactBits,
     __ubuf__ UnionSparseGenA5GroupState* s, OffsetT startWork, OffsetT workCount, OffsetT groups, OffsetT batch,
     OffsetT totalQ, OffsetT topK, OffsetT capacity, OffsetT width, OffsetT y, OffsetT chunkCapacity,
-    OffsetT compactCapacity, OffsetT fixedKvSeqlen, bool residual)
+    OffsetT compactCapacity, OffsetT fixedKvSeqlen, OffsetT qSlotSize, bool residual)
 {
     // All supported block/group widths are powers of two. Keep per-entry
     // filtering and packed-table addressing free of runtime integer division.
@@ -339,7 +341,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
                                                kThreadNum);
     for (OffsetT work = startWork; work < startWork + workCount; ++work) {
         LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
-                          fixedKvSeqlen, residual);
+                          fixedKvSeqlen, qSlotSize, residual);
         ClearExtendedOutput(s, idx, mask, capacity, y);
         if (WriteEmptyGroup(s, count, work)) {
             continue;

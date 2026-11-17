@@ -52,7 +52,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
     __gm__ int64_t* cuSqlenKv, __gm__ int32_t* seqUsedQ, __gm__ int32_t* seqUsedKv, __gm__ int32_t* unionIdx,
     __gm__ int32_t* unionCount, __gm__ int32_t* exactMask, OffsetT workStart, OffsetT workCount, OffsetT numGroups,
     OffsetT batchSize, OffsetT totalQ, OffsetT topK, OffsetT maxLogicalBlocks, OffsetT unionCapacity, OffsetT unionSize,
-    OffsetT /*blockY*/, OffsetT fixedKvSeqlen, bool hasSeqUsedQ, bool hasSeqUsedKv)
+    OffsetT /*blockY*/, OffsetT fixedKvSeqlen, OffsetT qSlotSize, bool hasSeqUsedQ, bool hasSeqUsedKv)
 {
     constexpr OffsetT blockY = BlockY;
     // Keep cursor/collective/writer control flow visible in one SIMT scope.
@@ -80,10 +80,10 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
         OffsetT localGroup = 0;
         bool found = false;
         for (OffsetT batch = 0; batch < batchSize; ++batch) {
-            qStart = cuSqlenQ != nullptr ? static_cast<OffsetT>(cuSqlenQ[batch]) : batch * (totalQ / batchSize);
+            qStart = cuSqlenQ != nullptr ? static_cast<OffsetT>(cuSqlenQ[batch]) : batch * qSlotSize;
             const OffsetT qCapacity = cuSqlenQ != nullptr ?
                                           static_cast<OffsetT>(cuSqlenQ[batch + 1] - cuSqlenQ[batch]) :
-                                          totalQ / batchSize;
+                                          (qSlotSize < totalQ - qStart ? qSlotSize : totalQ - qStart);
             if constexpr (HasAnySeqUsed) {
                 qLen = hasSeqUsedQ ? static_cast<OffsetT>(seqUsedQ[batch]) : qCapacity;
             } else {
@@ -355,7 +355,7 @@ private:
                 reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, OffsetT(work),
                 OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ),
                 OffsetT(tiling_->topK), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize),
-                OffsetT(tiling_->blockY), OffsetT(n), OffsetT(tiling_->fixedKvSeqlen), tiling_->residualBlockMode != 0);
+                OffsetT(tiling_->blockY), OffsetT(n), OffsetT(tiling_->fixedKvSeqlen), OffsetT(tiling_->qSlotSize), tiling_->residualBlockMode != 0);
             PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -391,7 +391,7 @@ private:
             unionCount_, exactMask_, table, presence, keys, bits, state, OffsetT(start), OffsetT(count),
             OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ), OffsetT(tiling_->topK),
             OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize), OffsetT(tiling_->blockY),
-            OffsetT(plan_->tableBlockCapacity), OffsetT(plan_->compactCapacity), OffsetT(tiling_->fixedKvSeqlen),
+            OffsetT(plan_->tableBlockCapacity), OffsetT(plan_->compactCapacity), OffsetT(tiling_->fixedKvSeqlen), OffsetT(tiling_->qSlotSize),
             tiling_->residualBlockMode != 0);
     }
     template <typename OffsetT, bool Causal>
@@ -457,7 +457,7 @@ private:
             static_cast<OffsetT>(tiling_->totalQ), static_cast<OffsetT>(tiling_->topK),
             static_cast<OffsetT>(tiling_->maxLogicalBlocks), static_cast<OffsetT>(tiling_->unionCapacity),
             static_cast<OffsetT>(tiling_->unionSize), static_cast<OffsetT>(tiling_->blockY),
-            static_cast<OffsetT>(tiling_->fixedKvSeqlen), seqUsedQ_ != nullptr,
+            static_cast<OffsetT>(tiling_->fixedKvSeqlen), static_cast<OffsetT>(tiling_->qSlotSize), seqUsedQ_ != nullptr,
             seqUsedKv_ != nullptr);
     }
 

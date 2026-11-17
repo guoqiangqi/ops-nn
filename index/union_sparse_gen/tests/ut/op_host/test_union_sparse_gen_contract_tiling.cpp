@@ -62,6 +62,23 @@ TEST(UnionSparseGenContract, GeneralizedAttributesAndUnsupportedShapes)
     EXPECT_FALSE(SupportsSpec(1, 128, 8, 0, 4, true, 2));
 }
 
+TEST(UnionSparseGenContract, PartialFinalFixedQSlot)
+{
+    int64_t batch = -1;
+    for (int64_t total : {9, 10, 15, 16}) {
+        EXPECT_TRUE(LengthGeometry(total, -1, -1, -1, -1, 8, 5, batch));
+        EXPECT_EQ(batch, 2);
+        EXPECT_TRUE(LengthGeometry(total, -1, -1, 3, 2, 8, -1, batch));
+        EXPECT_EQ(batch, 2);
+        EXPECT_FALSE(LengthGeometry(total, -1, -1, 2, -1, 8, -1, batch));
+    }
+    EXPECT_TRUE(LengthGeometry(3, -1, -1, -1, -1, std::numeric_limits<int64_t>::max(), 5, batch));
+    EXPECT_EQ(batch, 1);
+    EXPECT_TRUE(LengthGeometry(std::numeric_limits<int64_t>::max(), -1, -1, -1, -1, 8, 5, batch));
+    EXPECT_EQ(batch, std::numeric_limits<int64_t>::max() / 8 + 1);
+    EXPECT_FALSE(LengthGeometry(9, -1, 2, -1, 2, 8, -1, batch));
+}
+
 TEST(UnionSparseGenContract, MetadataBudgetIncludesOnlyConsumedWindows)
 {
     EXPECT_EQ(UnionSparseGenMetadataBytes(true, false, false), 2112);

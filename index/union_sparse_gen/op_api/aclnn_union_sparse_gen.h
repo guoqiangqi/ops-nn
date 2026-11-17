@@ -38,7 +38,7 @@ extern "C" {
  * @param [in] unionSize: 同一请求内每组query行数，当前仅支持8，组不跨请求。
  * @param [in] maskType: 0表示非因果；1表示右下对齐因果，额外限制KV位置p<KV-Q+qLocal+1。
  * 两种模式均保留query归属关系和有效KV边界，residualBlockMode=0时不改变块并集与count。
- * @param [in] maxQSeqlen: 有任意Q长度Tensor时忽略其任意int64值；否则必须非负，指定定长Q，T=B*maxQSeqlen。
+ * @param [in] maxQSeqlen: 有任意Q长度Tensor时忽略其任意int64值；否则必须非负，指定定长Q槽宽，B=ceil(T/maxQSeqlen)，最后一槽取剩余Q行。
  * @param [in] maxKvSeqlen: 有任意KV长度Tensor时忽略其任意int64值；否则必须非负，指定定长KV，ceil(maxKvSeqlen/Y)<=INT32_MAX。
  * @param [in] layoutSparsePattern: 稀疏模式布局，当前仅支持4，即[H,T,K]。
  * @param [in] isInputIdxSorted: 有效输入前缀已升序排列的承诺，支持true或false。

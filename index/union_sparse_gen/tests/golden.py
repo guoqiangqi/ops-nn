@@ -51,21 +51,23 @@ def _reference_lengths(total_q, cu_q, cu_kv, used_q, used_kv, max_q=-1, max_kv=-
         if size < 0 or (batch is not None and size != batch):
             raise ValueError("length tensors must describe the same batch")
         batch = size
-    if batch is None:
+    if fixed_q:
         if max_q == 0:
             if total_q != 0:
                 raise ValueError("zero fixed Q length requires T=0")
-            batch = 0
+            batch = 0 if batch is None else batch
         else:
-            if total_q % max_q:
-                raise ValueError("fixed Q requires T divisible by max_q_seqlen")
-            batch = total_q // max_q
+            fixed_batch = total_q // max_q + int(total_q % max_q != 0)
+            if batch is not None and batch != fixed_batch:
+                raise ValueError("fixed Q requires B=ceil(T/max_q_seqlen)")
+            batch = fixed_batch
     if cu_q is None:
         slot = max_q if fixed_q else (total_q // batch if batch else 0)
-        q_lens = [max_q] * batch if fixed_q else _lengths("seq_used_q", used_q)
-        if total_q != batch * slot or any(n < 0 or n > slot for n in q_lens):
-            raise ValueError("Q storage must equal B*slot and effective lengths must fit each slot")
-        q_offsets = [b * slot for b in range(batch + 1)]
+        q_offsets = [min(b * slot, total_q) for b in range(batch + 1)]
+        q_lens = ([b - a for a, b in zip(q_offsets, q_offsets[1:])] if fixed_q else
+                  _lengths("seq_used_q", used_q))
+        if (not fixed_q and total_q != batch * slot) or any(n < 0 or n > slot for n in q_lens):
+            raise ValueError("seqUsedQ-only storage must equal B*slot and effective lengths must fit each slot")
     else:
         q_offsets = _lengths("cu_sqlen_q", cu_q)
         if not q_offsets or q_offsets[0] != 0 or q_offsets[-1] != total_q:

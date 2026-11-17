@@ -98,7 +98,7 @@ aclnnStatus CheckLengthInputs(const aclTensor* const inputs[Contract::kInputCoun
                                   seqUsedKv ? seqUsedKv->GetViewShape().GetDim(0) : -1, maxQSeqlen, maxKvSeqlen, batch)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             kOpName, "cuSqlenQ,seqUsedQ,T",
-            "length tensors must agree on B; Q slots require T divisible by B; fixed lengths require max>=0");
+            "length tensors must agree on B; fixed Q requires B=ceil(T/maxQ); seqUsedQ-only requires T%B=0; fixed max>=0");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const Shape countShape({sd.GetDim(Contract::kHeadAxis), sd.GetDim(Contract::kQueryAxis)});

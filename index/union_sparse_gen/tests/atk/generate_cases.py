@@ -25,7 +25,8 @@ def classify(s):
     if not cq and not uq:
         mq = s['max_q_seqlen']
         # A present KV tensor fixes B; otherwise Q max determines B from T.
-        if mq < 0 or (total != batch * mq if ck or uk else (total != 0 if mq == 0 else total % mq != 0)):
+        if mq < 0 or (total != 0 if mq == 0 else
+                      ((total // mq + int(total % mq != 0)) != batch if ck or uk else False)):
             return 161002, 'invalid_fixed_Q_max'
     elif not cq and ((batch == 0 and total != 0) or (batch and total % batch)):
         return 161002, 'invalid_Q_slots'

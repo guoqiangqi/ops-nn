@@ -88,15 +88,18 @@ inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, i
         }
         batch = candidate;
     }
-    if (batch < 0) {
+    if (fixedQ) {
+        // blockX=1: the final request may occupy less than a full maxQ slot.
         if (maxQ == 0) {
-            batch = 0;
+            batch = batch < 0 ? 0 : batch;
             return totalQ == 0;
         }
-        if (totalQ % maxQ != 0) {
+        const int64_t fixedBatch = totalQ / maxQ + (totalQ % maxQ != 0);
+        if (batch >= 0 && batch != fixedBatch) {
             return false;
         }
-        batch = totalQ / maxQ;
+        batch = fixedBatch;
+        return true;
     }
     if (batch == 0) {
         return totalQ == 0;
@@ -104,7 +107,7 @@ inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, i
     if (cuQSize >= 0) {
         return true;
     }
-    return totalQ % batch == 0 && (!fixedQ || totalQ / batch == maxQ);
+    return totalQ % batch == 0;
 }
 // maxKv is consumed only without either KV tensor. Block IDs must remain INT32.
 inline bool FixedKvFits(int64_t maxKv, int64_t blockY)

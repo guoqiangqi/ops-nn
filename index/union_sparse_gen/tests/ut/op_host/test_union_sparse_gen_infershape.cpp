@@ -177,6 +177,28 @@ TEST(UnionSparseGenInferShape, PositiveCapacityAttributeIsUsedVerbatim)
     }
 }
 
+TEST(UnionSparseGenInferShape, PartialFinalFixedQSlot)
+{
+    ShapeCase c;
+    c.qPrefix = c.kvPrefix = c.usedQ = c.usedKv = false;
+    c.totalQ = 10;
+    c.maxQ = 8;
+    c.maxKv = 129;
+    c.topK = 1;
+    c.groups = c.logical = 0;
+    std::array<gert::Shape, kOutputCount> outputs;
+    ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+    // B=ceil(10/8)=2, G=floor((10+7*2)/8)=3, U=1*8.
+    EXPECT_EQ(outputs[0], (gert::Shape{2, 3, 8}));
+    EXPECT_EQ(outputs[1], (gert::Shape{2, 3}));
+    EXPECT_EQ(outputs[2], (gert::Shape{2, 3, 1024}));
+    c.kvPrefix = c.usedKv = true;
+    c.batch = 2;
+    EXPECT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+    c.batch = 3;
+    EXPECT_EQ(Infer(c, outputs), ge::GRAPH_FAILED);
+}
+
 TEST(UnionSparseGenInferShape, NonpositiveAttributesUseOnlyShapes)
 {
     for (int64_t automatic : {int64_t(-9223372036854775807LL - 1), int64_t(-2), int64_t(-1), int64_t(0)}) {
