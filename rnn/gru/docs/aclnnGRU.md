@@ -376,7 +376,7 @@ aclnnStatus aclnnGRU(
       <td>定长模式下bidirection为true时output最后一维不是偶数。</td>
     </tr>
     <tr>
-      <td>input或params的维度为负值（-1/-2动态维标记）：动态维输入须在构图时解析为具体维度，运行期携带动态维将被拒绝。</td>
+      <td>input或params的维度为负值。</td>
     </tr>
   </tbody></table>
 
@@ -422,9 +422,6 @@ aclnnStatus aclnnGRU(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
-
-**空输入语义**（优先级：参数校验先于空输入短路——权重/维度/dtype 校验失败仍返回对应错误码，仅全部通过后才走空输入回填）：定长模式 input 为空 Tensor（T&gt;0 且 B=0 或 I=0）时，GetWorkspaceSize 直接将 output、hy（及 train 模式下 5 组门控输出）回填为 0 并返回成功，不进入 GRU kernel；workspaceSize 取执行器申报值。定长与不定长两个入口的参数校验集合存在差异（如 batchSizes 仅在不定长入口校验），调用方应以对应入口的实际校验为准。
-
 ## 约束说明
 
 - 确定性计算：
