@@ -40,6 +40,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "../../../src/framework/if_onnx_plugin.cpp"
 
@@ -159,4 +160,54 @@ TEST(OnnxIfPluginTest, RegisterOutputCountFromOutputsSize)
     EXPECT_EQ(domi::ParseParamsIf(op_src, op_dest), domi::SUCCESS);
     EXPECT_EQ(op_dest.GetDynamicInputNum("input"), 1);
     EXPECT_EQ(op_dest.GetDynamicOutputNum("output"), 3);
+}
+
+namespace {
+ge::Operator CreateSourceOperatorWithNameLists(const std::vector<ge::AscendString>& inputs,
+                                               const std::vector<ge::AscendString>& outputs)
+{
+    ge::Operator op_src = CreateOperator("src");
+    op_src.SetAttr("input", inputs);
+    op_src.SetAttr("output", outputs);
+    return op_src;
+}
+} // namespace
+
+// 生产主路径：ParseParams 阶段输入输出描述通常尚未挂接，个数取自 "input" 名字列表。
+// 名字列表 4 个（首个为条件 condition），注册的动态输入个数应为 3。
+TEST(OnnxIfPluginTest, InputNameListDrivesDynamicInputCount)
+{
+    ge::Operator op_src =
+        CreateSourceOperatorWithNameLists({ge::AscendString("condition"), ge::AscendString("a"), ge::AscendString("b"),
+                                           ge::AscendString("c")},
+                                          {});
+    ge::Operator op_dest = CreateOperator("if");
+
+    EXPECT_EQ(domi::ParseParamsIf(op_src, op_dest), domi::SUCCESS);
+    EXPECT_EQ(op_dest.GetDynamicInputNum("input"), 3);
+}
+
+// 名字列表为空：等价于声明 0 个输入，连条件都没有 → in_size=-1 → FAILED
+TEST(OnnxIfPluginTest, EmptyInputNameListReturnsFailed)
+{
+    ge::Operator op_src = CreateSourceOperatorWithNameLists({}, {});
+    ge::Operator op_dest = CreateOperator("if");
+
+    EXPECT_EQ(domi::ParseParamsIf(op_src, op_dest), domi::FAILED);
+}
+
+// 属性优先于描述符：已挂载 2 个输入描述符，但名字列表声明 3 个，取名字列表。
+// 输出侧同样取自 "output" 名字列表（2 个），与描述符无关。
+TEST(OnnxIfPluginTest, InputNameListTakesPrecedenceOverDescriptors)
+{
+    const std::vector<ge::AscendString> inputs{ge::AscendString("condition"), ge::AscendString("a"),
+                                               ge::AscendString("b")};
+    const std::vector<ge::AscendString> outputs{ge::AscendString("out_0"), ge::AscendString("out_1")};
+    ge::Operator op_src = CreateSourceOperatorWithNameLists(inputs, outputs);
+    op_src.DynamicInputRegister("x", 2);
+    ge::Operator op_dest = CreateOperator("if");
+
+    EXPECT_EQ(domi::ParseParamsIf(op_src, op_dest), domi::SUCCESS);
+    EXPECT_EQ(op_dest.GetDynamicInputNum("input"), 2);
+    EXPECT_EQ(op_dest.GetDynamicOutputNum("output"), 2);
 }

@@ -266,6 +266,19 @@ TEST(OnnxConstantOfShapePluginTest, LastDuplicateValueWins)
     ExpectCommonAttrs(op_dest);
 }
 
+// 同名属性后出现者生效；后出现者缺 typed data 时不继承前一条留下的数据
+TEST(OnnxConstantOfShapePluginTest, LaterDuplicateValueWithoutTypedDataClearsPrevious)
+{
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"value","type":4,"t":{"data_type":7,"int64_data":[7]}},)"
+        R"({"name":"value","type":4,"t":{"data_type":7}}]})");
+    ge::Operator op_dest = CreateOperator("coshape");
+
+    EXPECT_EQ(domi::ParseParamsConstantOfShape(op_src, op_dest), domi::SUCCESS);
+    ExpectValueTensor(op_dest, ge::DT_INT64, 0);
+    ExpectCommonAttrs(op_dest);
+}
+
 // 场景3：非法 attribute JSON——返回 FAILED
 TEST(OnnxConstantOfShapePluginTest, ReturnFailedWhenAttributeJsonInvalid)
 {

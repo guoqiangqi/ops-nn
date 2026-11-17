@@ -69,6 +69,10 @@ struct TensorProtoData {
 template <typename T>
 static void GetTypedData(const json& tp, const char* data_key, vector<T>& data)
 {
+    // 容器在属性循环中复用：本属性没有该字段时必须清空并释放容量，
+    // 否则会读到上一条属性的数据，且 data() 仍指向旧缓冲导致长度判断失真
+    data.clear();
+    data.shrink_to_fit();
     if (tp.contains(data_key) && tp[data_key].is_array()) {
         data = tp[data_key].get<vector<T>>();
     }

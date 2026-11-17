@@ -33,6 +33,7 @@ using json = nlohmann::json;
 static constexpr int64_t FIXED_SHIFT_VALUE_DEFAULT = 42;
 static constexpr int64_t FIXED_SHIFT_VALUE_MAX = 43;
 static constexpr int64_t FIXED_SHIFT_VALUE_MIN = 34;
+static constexpr int64_t ONNX_ATTR_TYPE_INT = 2;
 
 static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
 {
@@ -47,6 +48,7 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
     float beta_value = 1.0;
     int64_t fixed_shift_value = FIXED_SHIFT_VALUE_DEFAULT;
     int64_t enable_uncache = 0;
+    bool enable_uncache_found = false;
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
@@ -83,7 +85,8 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
                             beta_value = 0.0f;
                         }
                     }
-                    if (attr_name == "fixed_shift_value" && attr.contains("i")) {
+                    if (attr_name == "fixed_shift_value" && attr.value("type", 0) == ONNX_ATTR_TYPE_INT &&
+                        attr.contains("i")) {
                         int64_t shifted = attr["i"].get<int64_t>();
                         if (shifted <= FIXED_SHIFT_VALUE_MAX && shifted >= FIXED_SHIFT_VALUE_MIN) {
                             fixed_shift_value = shifted;
@@ -93,8 +96,10 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
                                     FIXED_SHIFT_VALUE_MIN, FIXED_SHIFT_VALUE_MAX, FIXED_SHIFT_VALUE_DEFAULT);
                         }
                     }
-                    if (attr_name == "enable_uncache" && attr.contains("i")) {
+                    if (!enable_uncache_found && attr_name == "enable_uncache" &&
+                        attr.value("type", 0) == ONNX_ATTR_TYPE_INT && attr.contains("i")) {
                         enable_uncache = attr["i"].get<int64_t>();
+                        enable_uncache_found = true;
                     }
                 }
             }
