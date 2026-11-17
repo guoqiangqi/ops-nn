@@ -367,7 +367,7 @@ aclnnStatus aclnnMatmulCompress(
     {
         struct stat sBuf;
         int fileStatus = stat(filePath.data(), &sBuf);
-        CHECK_RET(fileStatus == ACL_SUCCESS, LOG_PRINT("Failed to get file %s\n", filePath); return -1);
+        CHECK_RET(fileStatus == ACL_SUCCESS, LOG_PRINT("Failed to get file %s\n", filePath.c_str()); return -1);
 
         std::ifstream file;
         file.open(filePath, std::ios::binary);
