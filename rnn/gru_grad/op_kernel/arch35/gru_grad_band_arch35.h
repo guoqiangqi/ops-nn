@@ -42,9 +42,15 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     {
         const int64_t blockDim_ = static_cast<int64_t>(GetBlockNum()) * AIV_PER_AIC;
         const int64_t nSlots_ = (this->B < blockDim_) ? this->B : blockDim_;
+        // hA≠H(错位形状)扩展: 自然 [6hA] 槽(hA 恒 8 对齐, 压缩 [g*H] 切片慢路径下
+        // Add 源 UB 不对齐 507015)。容量: dwInput+dwHidden 拼接暂存(convert 均终态覆写):
+        // 槽 [0,bSlot) 落 dwInput, 其余落 dwHidden 起点; 精确界 = floor 之和
+        const int64_t w3a = GRU_GATE_SIZE * hA;
+        const int64_t slotFloats = 2 * w3a;
+        const int64_t bSlot_ = this->I * GRU_GATE_SIZE * this->H / slotFloats;
         this->biasInline_ = this->tiling->isBias == 1 && this->bandPath_ &&
-            this->tiling->isSeqLength == 0 && hA == this->H && mCnt * hA + 6 * hA <= this->allocLength &&
-            nSlots_ * 6 * hA <= this->I * GRU_GATE_SIZE * this->H;
+            this->tiling->isSeqLength == 0 && mCnt * hA + 2 * slotFloats <= this->allocLength &&
+            nSlots_ <= bSlot_ + this->H * GRU_GATE_SIZE * this->H / slotFloats;
         // 双带(H≥128, H%128==0)扩展: dgate M 侧钳位修复后 db 源头数据已正确
         // (原 H=128 db 错误实为 B≥49 mStep tier bug 的症状, ac4a87a456 修复)。
         // 双带 staging 在 band1 VF 后全宽就绪(带0/带1 列区 [g*H+bandOff,+hAb) 不相交),
@@ -237,9 +243,14 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
     // (slot=blockIdx, row-AIV 稠密 [0,nSlots); convert 终态覆写暂存区)
     if (this->biasInline_ && mCnt > 0) {
         const int64_t slot = static_cast<int64_t>(GetBlockIdx());
-        const int64_t w3 = GRU_GATE_SIZE * hA;
-        CopyOutRow(this->outputGm.dwInputGm, this->ubGradH[mCnt * hA], slot * 2 * w3, 1, w3, 0, w3);
-        CopyOutRow(this->outputGm.dwInputGm, this->ubGradH[mCnt * hA + w3], slot * 2 * w3 + w3, 1, w3, 0, w3);
+        const int64_t w3a = GRU_GATE_SIZE * hA;
+        const int64_t slotFloats = 2 * w3a;
+        const int64_t cap1 = this->I * GRU_GATE_SIZE * this->H;
+        const int64_t bSlot = cap1 / slotFloats;
+        const int64_t off = (slot < bSlot) ? (slot * slotFloats) : ((slot - bSlot) * slotFloats);
+        GlobalTensor<DTYPE>& scratch = (slot < bSlot) ? this->outputGm.dwInputGm : this->outputGm.dwHiddenGm;
+        CopyOutRow(scratch, this->ubGradH[mCnt * hA], off, 1, w3a, 0, w3a);
+        CopyOutRow(scratch, this->ubGradH[mCnt * hA + w3a], off + w3a, 1, w3a, 0, w3a);
     }
     this->VecProcessFinalize();
 }
@@ -254,19 +265,27 @@ __aicore__ inline void GruGradKernel<DTYPE>::BiasMergeInline(int64_t hA)
     const int64_t w3 = GRU_GATE_SIZE * hA;
     Duplicate(this->ubTmp, 0.0f, w3);
     Duplicate(this->ubTmp3, 0.0f, w3);
-    const int64_t kSlots = 8; // 槽批量装载: 槽区连续 [s*2w3,+2w3), 一次多行 CopyInRow
-    for (int64_t s0 = 0; s0 < nSlots; s0 += kSlots) { // 部分和累加(112 装载×双栅栏→7 批 14 栅栏)
-        const int64_t cnt = (nSlots - s0 < kSlots) ? (nSlots - s0) : kSlots;
-        CopyInRow(this->outputGm.dwInputGm, this->ubTmp2, s0 * 2 * w3, 2 * cnt, w3, w3, w3);
-        SyncM2toV();
-        for (int64_t i = 0; i < 2 * cnt; ++i) { // 槽布局 [ih|hh] 行交替
-            if ((i & 1) == 0) {
-                Add(this->ubTmp, this->ubTmp, this->ubTmp2[i * w3], w3);
-            } else {
-                Add(this->ubTmp3, this->ubTmp3, this->ubTmp2[i * w3], w3);
+    const int64_t w3a = GRU_GATE_SIZE * hA;
+    const int64_t slotFloats = 2 * w3a;
+    const int64_t cap1 = this->I * GRU_GATE_SIZE * this->H;
+    const int64_t bSlot = cap1 / slotFloats;
+    const int64_t kSlots = 4; // 批量装载: 行距 = w3a(ih|hh 半区连续, gmStride=0 间隙语义)
+    for (int64_t half = 0; half < 2; ++half) { // [0]: dwInput 槽区, [1]: dwHidden 溢出槽区
+        const int64_t sLo = (half == 0) ? 0 : bSlot;
+        const int64_t sHi = (half == 0) ? (bSlot < nSlots ? bSlot : nSlots) : nSlots; // 越界槽读未写垃圾
+        GlobalTensor<DTYPE>& scratch = (half == 0) ? this->outputGm.dwInputGm : this->outputGm.dwHiddenGm;
+        for (int64_t s0 = sLo; s0 < sHi; s0 += kSlots) {
+            const int64_t cnt = (sHi - s0 < kSlots) ? (sHi - s0) : kSlots;
+            CopyInRow(scratch, this->ubTmp2, (s0 - sLo) * slotFloats, 2 * cnt, w3a, w3a, 0);
+            SyncM2toV();
+            for (int64_t i = 0; i < 2 * cnt; ++i) { // 行 [ih 3hA | hh 3hA] 交替 → acc per-gate 切片
+                const LocalTensor<float>& accIh = (i & 1) == 0 ? this->ubTmp : this->ubTmp3;
+                for (int64_t g = 0; g < GRU_GATE_SIZE; ++g) {
+                    Add(accIh[g * hA], accIh[g * hA], this->ubTmp2[i * w3a + g * hA], this->H);
+                }
             }
+            SyncVtoM2();
         }
-        SyncVtoM2();
     }
     // prologue 行补加(generic 首步 rows, GM [gateIdx0*B, +B) 每门列切片)
     // 行分批: B*H 可能超 staging(H=128: 64×128=8192 > 8176 溢出 16 元, 实证数据错)
@@ -274,21 +293,22 @@ __aicore__ inline void GruGradKernel<DTYPE>::BiasMergeInline(int64_t hA)
     const int64_t gateIdx0 = isReverse ? 0 : (this->T - 1);
     const int64_t base = gateIdx0 * this->B * GRU_GATE_SIZE * this->H;
     const int64_t rowBatch = this->allocLength / this->H;
+    const int64_t hAl = (this->H + 7) / 8 * 8; // UB 行距 32B 对齐(hA≠H 慢路径)
     for (int64_t g = 0; g < GRU_GATE_SIZE; ++g) {
         for (int64_t r0 = 0; r0 < this->B; r0 += rowBatch) {
             const int64_t rCnt = (this->B - r0 < rowBatch) ? (this->B - r0) : rowBatch;
             CopyInRow(this->workGm.dGiGm, this->ubTmp2, base + r0 * GRU_GATE_SIZE * this->H + g * this->H, rCnt,
-                      this->H, this->H, (GRU_GATE_SIZE - 1) * this->H);
+                      this->H, hAl, (GRU_GATE_SIZE - 1) * this->H);
             SyncM2toV();
             for (int64_t r = 0; r < rCnt; ++r) {
-                Add(this->ubTmp[g * hA], this->ubTmp[g * hA], this->ubTmp2[r * this->H], this->H);
+                Add(this->ubTmp[g * hA], this->ubTmp[g * hA], this->ubTmp2[r * hAl], this->H);
             }
             SyncVtoM2();
             CopyInRow(this->workGm.dGhGm, this->ubTmp2, base + r0 * GRU_GATE_SIZE * this->H + g * this->H, rCnt,
-                      this->H, this->H, (GRU_GATE_SIZE - 1) * this->H);
+                      this->H, hAl, (GRU_GATE_SIZE - 1) * this->H);
             SyncM2toV();
             for (int64_t r = 0; r < rCnt; ++r) {
-                Add(this->ubTmp3[g * hA], this->ubTmp3[g * hA], this->ubTmp2[r * this->H], this->H);
+                Add(this->ubTmp3[g * hA], this->ubTmp3[g * hA], this->ubTmp2[r * hAl], this->H);
             }
             SyncVtoM2();
         }
