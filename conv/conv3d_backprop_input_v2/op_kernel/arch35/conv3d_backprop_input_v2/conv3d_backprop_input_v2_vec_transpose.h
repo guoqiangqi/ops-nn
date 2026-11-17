@@ -39,6 +39,8 @@ class Conv3dDxVecTranspose {
 protected:
     static constexpr uint32_t CIN0 = 16;
     static constexpr uint32_t MAX_COPY_IN_CHANNELS = 4095; // DataCopyPad blockCount 的 12 位上限
+    // 按双缓冲可容纳的有效批大小判断，拆分后的小批和尾批可以低于该值。
+    static constexpr uint32_t DOUBLE_BUFFER_MIN_BATCH_BLOCKS = 4;
     static constexpr bool IS_8BIT_FILTER = std::is_same<filterType, hifloat8_t>::value ||
                                            std::is_same<filterType, fp8_e4m3fn_t>::value ||
                                            std::is_same<filterType, int8_t>::value;
@@ -47,7 +49,7 @@ protected:
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<filterType> ubOutGm_; // tmp workspace to store filter matrix with format NDHWC1C0
     TPipe tPipe_;
-    TQue<QuePosition::VECIN, 1> vecInQueue_;
+    TQue<QuePosition::VECIN, 2> vecInQueue_;
     TQue<QuePosition::VECOUT, 1> vecOutQueue_;
     uint32_t cout_ = 0;
     uint32_t cin_ = 0;
@@ -56,16 +58,15 @@ protected:
     uint32_t dkhkwk_ = 0;
     uint32_t dkhkwkSize_ = 0;
     uint32_t dkhkwkSizeAlign_ = 0;
-    uint64_t totalCnt_ = 0; // cout * cin1
-    uint32_t tailBlockCnt_ = 0;
-    uint64_t calBlockRound_ = 0;
-    uint32_t usedCoreNum_ = 0;
+    uint64_t firstBlock_ = 0;
+    uint64_t coreBlocks_ = 0;
     uint32_t c0InBytes_ = 0;
     uint32_t c0OutBytes_ = 0;
     uint8_t rightPadPoint_ = 0;
     uint64_t coutInStride_ = 0;
     uint64_t coutOutStride_ = 0;
     uint32_t maxBatchBlocks_ = 1;
+    bool useDoubleBuffer_ = false;
     DataCopyExtParams copyInParams_{};
     CopyOutParams copyOutParams_{};
     TransDataTo5HDParams transDataParams_{};
@@ -80,14 +81,17 @@ protected:
         dkhkwk_ = tilingData.dk * tilingData.hk * tilingData.wk;
         dkhkwkSize_ = dkhkwk_ * sizeof(filterType);
         dkhkwkSizeAlign_ = ((dkhkwkSize_ + DATA_BLOCK_SIZE - 1) >> POWER_5) * DATA_BLOCK_SIZE;
-        totalCnt_ = static_cast<uint64_t>(cout_) * static_cast<uint64_t>(cin1_); // 一共处理多少个cin0_*dkhkwk_
-        if (totalCnt_ < GetBlockNum() * MULTIPLE_AIV_TO_AIC) {                   // vec视角
-            usedCoreNum_ = (totalCnt_ + 1) >> 1;                                 // cube视角
-        } else {
-            usedCoreNum_ = GetBlockNum();
+        const uint64_t totalBlocks = static_cast<uint64_t>(cout_) * cin1_;
+        const uint32_t usedCoreNum = totalBlocks < GetBlockNum() * MULTIPLE_AIV_TO_AIC ? (totalBlocks + 1) >> 1 :
+                                                                                         GetBlockNum();
+        const uint32_t usedVecCores = usedCoreNum * MULTIPLE_AIV_TO_AIC;
+        const uint32_t coreIdx = GetBlockIdx();
+        if (coreIdx < usedVecCores) {
+            const uint64_t baseBlocks = totalBlocks / usedVecCores;
+            const uint32_t extraCores = totalBlocks % usedVecCores;
+            coreBlocks_ = baseBlocks + (coreIdx < extraCores ? 1 : 0);
+            firstBlock_ = baseBlocks * coreIdx + (coreIdx < extraCores ? coreIdx : extraCores);
         }
-        calBlockRound_ = totalCnt_ / (usedCoreNum_ * MULTIPLE_AIV_TO_AIC);
-        tailBlockCnt_ = this->totalCnt_ - this->calBlockRound_ * (this->usedCoreNum_ * MULTIPLE_AIV_TO_AIC);
 
         c0InBytes_ = CIN0 * dkhkwkSizeAlign_;
         // 8bit 的 VNCHWCONV 将两半输出排成 32 lane，其他类型使用 16 lane。
@@ -181,8 +185,8 @@ protected:
         }
     }
 
-    __aicore__ inline void CopyOutBatch(
-        LocalTensor<filterType>& vecOutBuf, uint64_t& dstGmOffset, uint32_t& cin1Idx, uint32_t batchBlocks)
+    __aicore__ inline void CopyOutBatch(LocalTensor<filterType>& vecOutBuf, uint64_t& dstGmOffset, uint32_t& cin1Idx,
+                                        uint32_t batchBlocks)
     {
         const uint32_t outBlockElems = c0OutBytes_ / sizeof(filterType);
         uint32_t outOffset = 0;
@@ -213,10 +217,8 @@ protected:
         }
     }
 
-    __aicore__ inline void ProcessBatch(
-        uint64_t srcGmOffset, uint64_t& dstGmOffset, uint32_t& cin1Idx, uint32_t batchBlocks, uint16_t channels)
+    __aicore__ inline void TransposeBatch(uint32_t batchBlocks)
     {
-        CopyInToUB(srcGmOffset, channels);
         LocalTensor<filterType> vecInBuf = vecInQueue_.template DeQue<filterType>();
         LocalTensor<filterType> vecOutBuf = vecOutQueue_.template AllocTensor<filterType>();
         uint64_t srcAddr = reinterpret_cast<uint64_t>(vecInBuf.GetPhyAddr());
@@ -229,33 +231,118 @@ protected:
         // 整批转置发出后释放输入 UB，队列保证后续 MTE2 复用前等待 VEC 读取结束。
         vecInQueue_.FreeTensor(vecInBuf);
         vecOutQueue_.EnQue(vecOutBuf);
+    }
 
-        vecOutBuf = vecOutQueue_.template DeQue<filterType>();
+    __aicore__ inline void WriteBatch(uint64_t& dstGmOffset, uint32_t& cin1Idx, uint32_t batchBlocks)
+    {
+        LocalTensor<filterType> vecOutBuf = vecOutQueue_.template DeQue<filterType>();
         CopyOutBatch(vecOutBuf, dstGmOffset, cin1Idx, batchBlocks);
         vecOutQueue_.FreeTensor(vecOutBuf);
     }
 
-    __aicore__ inline void ProcessRange(uint64_t firstBlock, uint64_t remaining)
+    __aicore__ inline uint32_t CopyInNextBatch(uint64_t& srcGmOffset, uint32_t& srcCin1Idx, uint64_t& remaining)
     {
-        const uint64_t coutIdx = firstBlock / cin1_;
-        uint32_t cin1Idx = firstBlock % cin1_;
-        uint64_t srcGmOffset = coutIdx * coutInStride_ + static_cast<uint64_t>(cin1Idx) * CIN0 * dkhkwk_;
-        uint64_t dstGmOffset = coutIdx * coutOutStride_ + static_cast<uint64_t>(cin1Idx) * CIN0;
-
-        while (remaining > 0) {
-            uint32_t batchBlocks = remaining < maxBatchBlocks_ ? static_cast<uint32_t>(remaining) : maxBatchBlocks_;
-            uint32_t channels = batchBlocks * CIN0;
-            const uint32_t coutRemaining = cin1_ - cin1Idx;
+        uint32_t batchBlocks = remaining < maxBatchBlocks_ ? static_cast<uint32_t>(remaining) : maxBatchBlocks_;
+        uint32_t channels = batchBlocks * CIN0;
+        if (cin0Tail_ != CIN0) {
+            const uint32_t coutRemaining = cin1_ - srcCin1Idx;
             // 非整块 Cin 只能出现在批末，避免下一 Cout 的通道落入尾块的 UB 区间。
-            if (cin0Tail_ != CIN0 && batchBlocks >= coutRemaining) {
+            if (batchBlocks >= coutRemaining) {
                 batchBlocks = coutRemaining;
                 channels = (batchBlocks - 1) * CIN0 + cin0Tail_;
+                srcCin1Idx = 0;
+            } else {
+                srcCin1Idx += batchBlocks;
             }
-            ProcessBatch(srcGmOffset, dstGmOffset, cin1Idx, batchBlocks, static_cast<uint16_t>(channels));
-            srcGmOffset += static_cast<uint64_t>(channels) * dkhkwk_;
-            remaining -= batchBlocks;
+        }
+        CopyInToUB(srcGmOffset, static_cast<uint16_t>(channels));
+        srcGmOffset += static_cast<uint64_t>(channels) * dkhkwk_;
+        remaining -= batchBlocks;
+        return batchBlocks;
+    }
+
+    template <bool PREFETCH>
+    __aicore__ inline void ProcessRange()
+    {
+        const uint64_t coutIdx = firstBlock_ / cin1_;
+        uint32_t srcCin1Idx = firstBlock_ % cin1_;
+        uint32_t dstCin1Idx = srcCin1Idx;
+        uint64_t srcGmOffset = coutIdx * coutInStride_ + static_cast<uint64_t>(srcCin1Idx) * CIN0 * dkhkwk_;
+        uint64_t dstGmOffset = coutIdx * coutOutStride_ + static_cast<uint64_t>(dstCin1Idx) * CIN0;
+        uint64_t remaining = coreBlocks_;
+
+        if constexpr (PREFETCH) {
+            uint32_t batchBlocks = CopyInNextBatch(srcGmOffset, srcCin1Idx, remaining);
+            uint32_t nextBatchBlocks = CopyInNextBatch(srcGmOffset, srcCin1Idx, remaining);
+            while (nextBatchBlocks > 0) {
+                TransposeBatch(batchBlocks);
+                // 释放当前输入槽后先提交后续 MTE2，再发出本批 MTE3，避免写回抢先占用 Scalar。
+                const uint32_t prefetchedBlocks = remaining > 0 ? CopyInNextBatch(srcGmOffset, srcCin1Idx, remaining) :
+                                                                  0;
+                WriteBatch(dstGmOffset, dstCin1Idx, batchBlocks);
+                batchBlocks = nextBatchBlocks;
+                nextBatchBlocks = prefetchedBlocks;
+            }
+            TransposeBatch(batchBlocks);
+            WriteBatch(dstGmOffset, dstCin1Idx, batchBlocks);
+        } else {
+            while (remaining > 0) {
+                const uint32_t batchBlocks = CopyInNextBatch(srcGmOffset, srcCin1Idx, remaining);
+                TransposeBatch(batchBlocks);
+                WriteBatch(dstGmOffset, dstCin1Idx, batchBlocks);
+            }
         }
     }
+
+    __aicore__ inline void InitBuffers()
+    {
+        const uint32_t ubBlocks = TOTAL_UB_SIZE / (c0InBytes_ + c0OutBytes_);
+        const uint32_t dmaBlocks = MAX_COPY_IN_CHANNELS / CIN0;
+        // 合法 tiling 至少容纳一块。保留原来的单块分配分支。
+        if (ubBlocks == 0) {
+            const uint32_t halfUbSize = TOTAL_UB_SIZE / HALF_FACTOR;
+            maxBatchBlocks_ = 1;
+            tPipe_.InitBuffer(vecInQueue_, 1, halfUbSize);
+            tPipe_.InitBuffer(vecOutQueue_, 1, halfUbSize);
+            return;
+        }
+
+        maxBatchBlocks_ = ubBlocks < dmaBlocks ? ubBlocks : dmaBlocks;
+        if (cin0Tail_ != CIN0 && maxBatchBlocks_ > cin1_) {
+            maxBatchBlocks_ = cin1_;
+        }
+        if (coreBlocks_ == 0) {
+            maxBatchBlocks_ = 1;
+        } else if (maxBatchBlocks_ > coreBlocks_) {
+            maxBatchBlocks_ = static_cast<uint32_t>(coreBlocks_);
+        }
+
+        // 双缓冲为输入和输出各保留两个槽，单批容量减半。
+        const uint32_t doubleUbBlocks = ubBlocks / 2;
+        const uint32_t doubleBatchBlocks = doubleUbBlocks < maxBatchBlocks_ ? doubleUbBlocks : maxBatchBlocks_;
+        if (coreBlocks_ > 1 && doubleBatchBlocks >= DOUBLE_BUFFER_MIN_BATCH_BLOCKS) {
+            uint32_t firstBatchBlocks = doubleBatchBlocks;
+            if (cin0Tail_ != CIN0) {
+                const uint32_t firstCoutBlocks = cin1_ - firstBlock_ % cin1_;
+                if (firstCoutBlocks < firstBatchBlocks) {
+                    firstBatchBlocks = firstCoutBlocks;
+                }
+            }
+            const uint64_t followingBlocks = coreBlocks_ - firstBatchBlocks;
+            const bool hasLargeBatch = firstBatchBlocks >= DOUBLE_BUFFER_MIN_BATCH_BLOCKS ||
+                                       followingBlocks >= DOUBLE_BUFFER_MIN_BATCH_BLOCKS;
+            if (hasLargeBatch) {
+                useDoubleBuffer_ = true;
+                // 双缓冲仍能一次装下时拆成两批，让第二批 MTE2 可以与第一批 VEC 重叠。
+                maxBatchBlocks_ = followingBlocks == 0 ? (firstBatchBlocks + 1) / 2 : doubleBatchBlocks;
+            }
+        }
+
+        const uint8_t bufferSlots = useDoubleBuffer_ ? 2 : 1;
+        tPipe_.InitBuffer(vecInQueue_, bufferSlots, maxBatchBlocks_ * c0InBytes_);
+        tPipe_.InitBuffer(vecOutQueue_, bufferSlots, maxBatchBlocks_ * c0OutBytes_);
+    }
+
     __aicore__ inline void VecNotifyCube()
     {
 #if __CUBE_VECTOR_FUSION_ONLY__
@@ -278,44 +365,17 @@ public:
         InitTilingData(tilingData);
         filterGm_.SetGlobalBuffer((__gm__ filterType*)filter);   // ub输入数据
         ubOutGm_.SetGlobalBuffer((__gm__ filterType*)workSpace); // ub输出数据
-        const uint32_t ubBlocks = TOTAL_UB_SIZE / (c0InBytes_ + c0OutBytes_);
-        const uint32_t dmaBlocks = MAX_COPY_IN_CHANNELS / CIN0;
-        // 合法 tiling 至少容纳一块；保留旧的单块分配，避免零块批次。
-        if (ubBlocks == 0) {
-            const uint32_t halfUbSize = TOTAL_UB_SIZE / HALF_FACTOR;
-            maxBatchBlocks_ = 1;
-            tPipe_.InitBuffer(vecInQueue_, 1, halfUbSize);
-            tPipe_.InitBuffer(vecOutQueue_, 1, halfUbSize);
-            return;
-        }
-        maxBatchBlocks_ = ubBlocks < dmaBlocks ? ubBlocks : dmaBlocks;
-        if (cin0Tail_ != CIN0 && maxBatchBlocks_ > cin1_) {
-            maxBatchBlocks_ = cin1_;
-        }
-        const uint64_t maxCoreBlocks = calBlockRound_ + (tailBlockCnt_ != 0 ? 1 : 0);
-        if (maxBatchBlocks_ > maxCoreBlocks) {
-            maxBatchBlocks_ = static_cast<uint32_t>(maxCoreBlocks);
-        }
-        tPipe_.InitBuffer(vecInQueue_, 1, maxBatchBlocks_ * c0InBytes_);
-        tPipe_.InitBuffer(vecOutQueue_, 1, maxBatchBlocks_ * c0OutBytes_);
+        InitBuffers();
     }
     __aicore__ inline void Process()
     {
-        // here is AIV
-        if (GetBlockIdx() >= usedCoreNum_ * MULTIPLE_AIV_TO_AIC) {
-            VecNotifyCube();
-            return;
+        if (coreBlocks_ > 0) {
+            if (useDoubleBuffer_) {
+                ProcessRange<true>();
+            } else {
+                ProcessRange<false>();
+            }
         }
-
-        uint64_t blockCntOffset = 0;
-        if (GetBlockIdx() < tailBlockCnt_) {
-            ++calBlockRound_;
-            blockCntOffset = calBlockRound_ * GetBlockIdx();
-        } else {
-            blockCntOffset = tailBlockCnt_ + calBlockRound_ * GetBlockIdx();
-        }
-
-        ProcessRange(blockCntOffset, calBlockRound_);
         VecNotifyCube();
     }
     __aicore__ inline void Destroy()
