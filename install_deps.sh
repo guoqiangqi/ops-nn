@@ -155,12 +155,43 @@ detect_os() {
     fi
 }
 
+activate_macos_toolchain() {
+    if [[ "$(uname -s)" != "Darwin" ]] || ! command -v brew &> /dev/null; then
+        return 0
+    fi
+
+    local prefix curr_ver=""
+    if command -v python3 &> /dev/null; then
+        curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
+    fi
+    if [[ -z "$curr_ver" ]] || ! version_ge "$curr_ver" "3.7.0"; then
+        if prefix=$(brew --prefix python@3.10 2>/dev/null) && [[ -x "$prefix/libexec/bin/python3" ]]; then
+            export PATH="$prefix/libexec/bin:$PATH"
+            hash -r
+        fi
+    fi
+
+    if [[ -z "${CC:-}" ]]; then
+        curr_ver=""
+        if command -v gcc &> /dev/null; then
+            curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
+        fi
+        if [[ -z "$curr_ver" ]] || ! version_ge "$curr_ver" "7.3.0"; then
+            if prefix=$(brew --prefix gcc@11 2>/dev/null) && [[ -x "$prefix/bin/gcc-11" ]]; then
+                export CC="$prefix/bin/gcc-11"
+                export CXX="${CXX:-$prefix/bin/g++-11}"
+            fi
+        fi
+    fi
+}
+
 install_python() {
     # Python version >= 3.7.0
     echo -e "\n==== Checking Python ===="
     local req_ver="3.7.0"
     local curr_ver=""
 
+    activate_macos_toolchain
     if command -v python3 &> /dev/null; then
         curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
         echo "Current Python version: $curr_ver"
@@ -179,7 +210,9 @@ install_python() {
             if grep -q "release 7" /etc/redhat-release; then
                 run_command sudo $PKG_MANAGER install -y centos-release-scl
                 run_command sudo $PKG_MANAGER install -y rh-python38 rh-python38-python-devel
-                run_command source /opt/rh/rh-python38/enable
+                set +u
+                source /opt/rh/rh-python38/enable
+                set -u
                 echo "Need to execute 'source /opt/rh/rh-python38/enable' to activate python3.8"
             else
                 run_command sudo $PKG_MANAGER install -y python3 python3-pip python3-devel
@@ -187,8 +220,10 @@ install_python() {
             ;;
         macos)
             run_command brew install python@3.10
-            echo 'export PATH="/usr/local/opt/python@3.10/bin:$PATH"' >> ~/.zshrc
-            run_command source ~/.zshrc
+            local python_prefix
+            python_prefix=$(brew --prefix python@3.10)
+            export PATH="$python_prefix/libexec/bin:$PATH"
+            hash -r
             ;;
         euler)
             run_command sudo $PKG_MANAGER install -y python3 python3-pip python3-devel
@@ -209,15 +244,42 @@ install_python() {
     fi
 }
 
+selected_gcc_version() {
+    local compiler_spec="${CC:-gcc}" argument banner
+    local -a compiler_command=()
+    if command -v "$compiler_spec" &> /dev/null; then
+        compiler_command=("$compiler_spec")
+    else
+        command -v python3 &> /dev/null || return 1
+        while IFS= read -r -d '' argument; do
+            compiler_command+=("$argument")
+        done < <(python3 -c '
+import shlex
+import sys
+try:
+    arguments = shlex.split(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+for argument in arguments:
+    sys.stdout.buffer.write(argument.encode() + b"\0")
+' "$compiler_spec")
+    fi
+    [[ ${#compiler_command[@]} -gt 0 ]] || return 1
+    command -v "${compiler_command[0]}" &> /dev/null || return 1
+    banner=$(LC_ALL=C "${compiler_command[@]}" --version) || return 1
+    [[ "$banner" == *"Free Software Foundation"* ]] || return 1
+    "${compiler_command[@]}" -dumpfullversion -dumpversion
+}
+
 install_gcc() {
     # GCC version >= 7.3.0
     echo -e "\n==== Checking GCC ===="
     local req_ver="7.3.0"
     local curr_ver=""
-
-    if command -v gcc &> /dev/null; then
-        curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
-    elif command -v g++ &> /dev/null; then
+    activate_macos_toolchain
+    if curr_ver=$(selected_gcc_version); then
+        :
+    elif [[ -z "${CC:-}" ]] && command -v g++ &> /dev/null; then
         curr_ver=$(g++ --version | awk '/^g\+\+/ {print $NF}')
     else
         curr_ver="0.0.0"
@@ -226,6 +288,10 @@ install_gcc() {
     if version_ge "$curr_ver" "$req_ver"; then
         echo "GCC version meets requirements ($curr_ver)"
         return
+    fi
+    if [[ -n "${CC:-}" ]]; then
+        echo "CC does not select a GCC version >= ${req_ver}: $CC"
+        exit 1
     fi
 
     echo "Installing GCC..."
@@ -237,7 +303,9 @@ install_gcc() {
             if grep -q "release 7" /etc/redhat-release; then
                 run_command sudo $PKG_MANAGER install -y centos-release-scl
                 run_command sudo $PKG_MANAGER install -y devtoolset-9-gcc devtoolset-9-gcc-c++
-                run_command source /opt/rh/devtoolset-9/enable
+                set +u
+                source /opt/rh/devtoolset-9/enable
+                set -u
                 echo "Need to execute 'source /opt/rh/devtoolset-9/enable' to activate GCC9"
             else
                 run_command sudo $PKG_MANAGER install -y gcc gcc-c++
@@ -248,17 +316,17 @@ install_gcc() {
                 xcode-select --install
             fi
             run_command brew install gcc@11
-            echo 'export CC=/usr/local/bin/gcc-11' >> ~/.zshrc
-            echo 'export CXX=/usr/local/bin/g++-11' >> ~/.zshrc
-            run_command source ~/.zshrc
+            local gcc_prefix
+            gcc_prefix=$(brew --prefix gcc@11)
+            export CC="$gcc_prefix/bin/gcc-11"
+            export CXX="$gcc_prefix/bin/g++-11"
             ;;
         euler)
             run_command sudo $PKG_MANAGER install -y gcc gcc-c++
             ;;
     esac
 
-    if command -v gcc &> /dev/null; then
-        curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
+    if curr_ver=$(selected_gcc_version); then
         if version_ge "$curr_ver" "$req_ver"; then
             echo "GCC installed successfully ($curr_ver)"
         else
@@ -423,6 +491,7 @@ install_patch() {
 }
 
 check_dependencies_silent() {
+    activate_macos_toolchain
     local args=("$@")
     local check_pkgz="false"
     local check_dos2unix="false"
@@ -451,22 +520,28 @@ check_dependencies_silent() {
         local name="$1"
         local cmd="$2"
         local req_ver="$3"
+        local compiler_version=""
 
-        if ! command -v "$cmd" &> /dev/null; then
+        if [[ "$name" == "GCC" ]]; then
+            if ! compiler_version=$(selected_gcc_version); then
+                missing_deps+=("$name")
+                return
+            fi
+        elif ! command -v "$cmd" &> /dev/null; then
             missing_deps+=("$name")
             return
         fi
 
         if [[ -n "$req_ver" ]]; then
             local curr_ver=""
-            case "$cmd" in
-                python3)
-                    curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
+            case "$name" in
+                Python)
+                    curr_ver=$("$cmd" --version 2>&1 | awk '{print $2}')
                     ;;
-                gcc|g++)
-                    curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
+                GCC)
+                    curr_ver="$compiler_version"
                     ;;
-                cmake)
+                CMake)
                     curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
                     ;;
                 pigz)
@@ -481,7 +556,7 @@ check_dependencies_silent() {
     }
 
     check_deps "Python" "python3" "${req_versions["Python"]}"
-    check_deps "GCC" "gcc" "${req_versions["GCC"]}"
+    check_deps "GCC" "${CC:-gcc}" "${req_versions["GCC"]}"
     check_deps "CMake" "cmake" "${req_versions["CMake"]}"
     if [[ "$check_dos2unix" == "true" ]]; then
         check_deps "dos2unix" "dos2unix" "${req_versions["dos2unix"]}"
