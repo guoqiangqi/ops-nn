@@ -268,6 +268,8 @@ protected:
     virtual ge::graphStatus InputCheck(gert::Shape& dyShape);
     // 公共参数校验（默认严格版；C为0等宽松场景由子类 override）
     virtual ge::graphStatus ParamsCheck();
+    // 接口约束兜底拦截：C(dim[1] of dy) 取值不得超过 240000，超出时 tiling 直接拒绝
+    ge::graphStatus CheckCUpperLimit();
 };
 
 } // namespace optiling

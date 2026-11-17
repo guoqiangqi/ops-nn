@@ -29,6 +29,7 @@ static constexpr uint16_t DIM0 = 0;
 static constexpr uint16_t DIM1 = 1;
 static constexpr uint16_t MIN_X_DIM = 2;
 static constexpr uint32_t UPPER_CARRYING_LIMIT = 8000;
+static constexpr int64_t MAX_C_SIZE = 240000;
 static constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 
 static const std::unordered_map<ge::DataType, uint32_t> DATA_TYPE_TO_INT{
@@ -139,8 +140,26 @@ ge::graphStatus GroupNormGradTilingBase::InputCheck(gert::Shape& dyShape)
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus GroupNormGradTilingBase::CheckCUpperLimit()
+{
+    // 按接口约束，C(dim[1] of dy) 的取值不能超过 240000：
+    // aclnn 层仅对部分形态拦截，GE 直调场景由 tiling 层兜底拦截
+    auto dyShapePtr = context_->GetInputShape(INPUT_IDX_DY);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dyShapePtr);
+    auto dyShape = dyShapePtr->GetStorageShape();
+    OP_TILING_CHECK((commonParams.C > MAX_C_SIZE),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context_->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(),
+                        ("C(C is dim[1] of dy) should not exceed " + std::to_string(MAX_C_SIZE)).c_str()),
+                    return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus GroupNormGradTilingBase::ParamsCheck()
 {
+    // 接口约束拦截：C 超过 240000 时直接拒绝（所有走基类严格校验的 regbase 模板生效）
+    OP_TILING_CHECK((CheckCUpperLimit() != ge::GRAPH_SUCCESS),
+                    OP_LOGE(context_->GetNodeName(), "C upper limit check failed."), return ge::GRAPH_FAILED);
     // C / G must not be zero, and C must be an integer multiple of G
     // while also not exceeding the operator's current carrying capacity.
     auto dyShape = context_->GetInputShape(INPUT_IDX_DY)->GetStorageShape();

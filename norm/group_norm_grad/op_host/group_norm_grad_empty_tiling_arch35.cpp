@@ -162,6 +162,9 @@ void GroupNormGradEmptyTiling::CalcRowsAndCols(gert::Shape& gammaShape)
 
 ge::graphStatus GroupNormGradEmptyTiling::CheckInputAndOutput()
 {
+    // 接口约束拦截：C 超过 240000 时直接拒绝（空tensor场景同样受接口约束限制）
+    OP_TILING_CHECK((CheckCUpperLimit() != ge::GRAPH_SUCCESS),
+                    OP_LOGE(context_->GetNodeName(), "C upper limit check failed."), return ge::GRAPH_FAILED);
     // C / G must not be zero, and C must be an integer multiple of G
     // while also not exceeding the operator's current carrying capacity.
     if (commonParams.C != 0) {
