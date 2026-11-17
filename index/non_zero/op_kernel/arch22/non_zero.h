@@ -22,13 +22,25 @@ namespace NonZero {
 using namespace AscendC;
 
 constexpr int32_t MAX_DIM = 8;
-constexpr int32_t BLOCK_MAX = 512; // 单块最大元素数（UB 受限）
-constexpr int32_t COUNTS_MAX = 64; // 每核计数缓冲容量（≥ 实际核数上限）
+constexpr int32_t BLOCK_MAX = 512;        // 单块最大元素数（UB 受限）
+constexpr int32_t COUNTS_MAX = 64;        // 每核计数缓冲容量（≥ 实际核数上限）
+constexpr int32_t COUNTS_SLOT_NUM = 8;    // 每核 counts 槽位数（count + 7 填充，128B 对齐）
+constexpr int32_t OUTSHAPE_SLOT_NUM = 9;  // outShape 缓冲 int64 槽数（MAX_DIM + magic）
+constexpr int32_t OUTSHAPE_WRITE_NUM = 3; // outShape 写出元素数 [magic, dim0, dim1]
+constexpr int32_t MAX_ELEM_BYTES = 4;     // 单元素最大字节数（4B 时 UB 容量最紧张）
+constexpr int32_t INT32_BYTES = 4;
+constexpr int32_t INT64_BYTES = 8;
 constexpr uint64_t OUTSHAPE_DIM_BASE = 0x80000002;
 
 // ---- rank==1 向量快路径常量 ----
-constexpr int32_t R1_BLOCK = 4096; // 快路径每块输入元素数（4B 时 16KB）
-constexpr int32_t R1_GROUP = 64;   // 一个 256B 向量 repeat 覆盖的元素数（pulse 槽粒度）
+constexpr int32_t R1_BLOCK = 4096;                // 快路径每块输入元素数（4B 时 16KB）
+constexpr int32_t R1_GROUP = 64;                  // 一个 256B 向量 repeat 覆盖的元素数（pulse 槽粒度）
+constexpr int32_t R1_VEC_LEN = 128;               // 向量指令一次处理的元素数（Cast/Compare 长度）
+constexpr int32_t R1_CMP_OUT_BYTES = 32;          // Compare pulse 对齐暂存字节数（一个 256B repeat）
+constexpr int32_t R1_CHUNK_4B = 64;               // 4B 元素每 chunk 元素数（256B / 4B）
+constexpr int32_t R1_CHUNK_2B = 128;              // ≤2B 元素每 chunk 元素数（256B / 2B）
+constexpr uint32_t FLOAT_SIGN_MASK = 0x7FFFFFFFU; // float 判零时屏蔽符号位
+constexpr uint32_t HALF_SIGN_MASK = 0x7FFFU;      // half 判零时屏蔽符号位
 
 template <typename T>
 __aicore__ inline void GmToUb(LocalTensor<T> dst, GlobalTensor<T> src, uint32_t count)
@@ -99,7 +111,7 @@ public:
         // Cast）
         int64_t transposeEnc = tilingData_->transpose;
         transpose_ = transposeEnc & 1;
-        yElemSize_ = ((transposeEnc & 2) != 0) ? 4 : 8;
+        yElemSize_ = ((transposeEnc & 2) != 0) ? INT32_BYTES : INT64_BYTES;
         // xElemSize 以符号位编码 bf16：负值表示 bfloat16，绝对值即元素字节数
         int64_t rawElemSize = tilingData_->xElemSize;
         isBf16_ = (rawElemSize < 0) ? 1 : 0;
@@ -115,21 +127,22 @@ public:
                              static_cast<uint64_t>(numel_) * static_cast<uint64_t>(rank_));
         yGm32_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(y),
                                static_cast<uint64_t>(numel_) * static_cast<uint64_t>(rank_));
-        outShapeGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(outShape), 9U * 8U);
-        countsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(workspace), static_cast<uint64_t>(COUNTS_MAX) * 8U);
+        outShapeGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(outShape), OUTSHAPE_SLOT_NUM * INT64_BYTES);
+        countsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(workspace),
+                                  static_cast<uint64_t>(COUNTS_MAX) * COUNTS_SLOT_NUM);
 
         if (rank_ == 1) {
             InitRank1Buffers();
         } else {
-            pipe_.InitBuffer(xQue_, 2, BLOCK_MAX * 4);
+            pipe_.InitBuffer(xQue_, 2, BLOCK_MAX * MAX_ELEM_BYTES);
             pipe_.InitBuffer(coordQue_, 1, BLOCK_MAX * MAX_DIM * sizeof(int32_t));
             pipe_.InitBuffer(tmpI64Que_, 1, BLOCK_MAX * sizeof(int64_t));
             pipe_.InitBuffer(packI32Que_, 1, BLOCK_MAX * MAX_DIM * sizeof(int32_t));
             pipe_.InitBuffer(packI64Que_, 1, BLOCK_MAX * MAX_DIM * sizeof(int64_t));
         }
-        pipe_.InitBuffer(countsQue_, 1, COUNTS_MAX * 8 * sizeof(int32_t));
-        pipe_.InitBuffer(countsOutQue_, 1, 8 * sizeof(int32_t));
-        pipe_.InitBuffer(shapeQue_, 1, 9 * sizeof(int64_t));
+        pipe_.InitBuffer(countsQue_, 1, COUNTS_MAX * COUNTS_SLOT_NUM * sizeof(int32_t));
+        pipe_.InitBuffer(countsOutQue_, 1, COUNTS_SLOT_NUM * sizeof(int32_t));
+        pipe_.InitBuffer(shapeQue_, 1, OUTSHAPE_SLOT_NUM * sizeof(int64_t));
     }
 
     __aicore__ inline void Process()
@@ -150,13 +163,13 @@ public:
 private:
     __aicore__ inline void InitRank1Buffers()
     {
-        pipe_.InitBuffer(xQueR1_, 2, R1_BLOCK * 4);             // 最大 4B/元素，双缓冲
-        pipe_.InitBuffer(cmpR1_, 128 * sizeof(float));          // Cast 后比较数据（≤128 个 float）
-        pipe_.InitBuffer(cmpOutR1_, 32);                        // Compare pulse 对齐暂存（一个 256B repeat）
-        pipe_.InitBuffer(zeroR1_, 128 * sizeof(float));         // 比较零点（float/half 共用清零内存）
-        pipe_.InitBuffer(coordR1_, R1_BLOCK * sizeof(int32_t)); // 块内紧凑下标（Pass2）
+        pipe_.InitBuffer(xQueR1_, 2, R1_BLOCK * MAX_ELEM_BYTES); // 最大 4B/元素，双缓冲
+        pipe_.InitBuffer(cmpR1_, R1_VEC_LEN * sizeof(float));    // Cast 后比较数据（≤128 个 float）
+        pipe_.InitBuffer(cmpOutR1_, R1_CMP_OUT_BYTES);           // Compare pulse 对齐暂存（一个 256B repeat）
+        pipe_.InitBuffer(zeroR1_, R1_VEC_LEN * sizeof(float));   // 比较零点（float/half 共用清零内存）
+        pipe_.InitBuffer(coordR1_, R1_BLOCK * sizeof(int32_t));  // 块内紧凑下标（Pass2）
         pipe_.InitBuffer(c64QueR1_, 1, R1_BLOCK * sizeof(int64_t)); // int32→int64 输出
-        Duplicate<float>(zeroR1_.Get<float>(), 0.0f, 128);
+        Duplicate<float>(zeroR1_.Get<float>(), 0.0f, R1_VEC_LEN);
     }
 
     __aicore__ inline LocalTensor<uint8_t> CopyInBlockRank1(int64_t gmOff, int64_t elems)
@@ -193,8 +206,8 @@ private:
         LocalTensor<uint8_t> cmpU8 = cmpR1_.Get<uint8_t>();
         LocalTensor<uint8_t> zeroU8 = zeroR1_.Get<uint8_t>();
 
-        const int64_t chunkIn = (elemSize_ == 4) ? 64 : 128;
-        const int32_t slotsPerChunk = (elemSize_ == 4) ? 1 : 2;
+        const int64_t chunkIn = (elemSize_ == MAX_ELEM_BYTES) ? R1_CHUNK_4B : R1_CHUNK_2B;
+        const int32_t slotsPerChunk = static_cast<int32_t>(chunkIn / R1_GROUP);
         uint32_t blockCnt = 0;
 
         for (int64_t pos = 0; pos < blockElems; pos += chunkIn) {
@@ -206,22 +219,22 @@ private:
 
             if (elemSize_ == 1) {
                 Cast<half, int8_t>(cmpU8.ReinterpretCast<half>(), xSlice.ReinterpretCast<int8_t>(),
-                                   RoundMode::CAST_NONE, 128);
+                                   RoundMode::CAST_NONE, R1_VEC_LEN);
                 Compare<half>(cmpOutU8, cmpU8.ReinterpretCast<half>(), zeroU8.ReinterpretCast<half>(), CMPMODE::EQ,
-                              128);
+                              R1_VEC_LEN);
             } else if (elemSize_ == 2) {
                 if (isBf16_ == 1) {
                     Cast<float, bfloat16_t>(cmpU8.ReinterpretCast<float>(), xSlice.ReinterpretCast<bfloat16_t>(),
-                                            RoundMode::CAST_NONE, 128);
+                                            RoundMode::CAST_NONE, R1_VEC_LEN);
                 } else {
                     Cast<float, half>(cmpU8.ReinterpretCast<float>(), xSlice.ReinterpretCast<half>(),
-                                      RoundMode::CAST_NONE, 128);
+                                      RoundMode::CAST_NONE, R1_VEC_LEN);
                 }
                 Compare<float>(cmpOutU8, cmpU8.ReinterpretCast<float>(), zeroU8.ReinterpretCast<float>(), CMPMODE::EQ,
-                               128);
+                               R1_VEC_LEN);
             } else {
                 Compare<half>(cmpOutU8, xSlice.ReinterpretCast<half>(), zeroU8.ReinterpretCast<half>(), CMPMODE::EQ,
-                              128);
+                              R1_VEC_LEN);
             }
 
             SyncVToS();
@@ -304,12 +317,12 @@ private:
         int64_t prefix = 0;
 
         LocalTensor<int32_t> countsUb = countsQue_.AllocTensor<int32_t>();
-        GmToUb(countsUb, countsGm_[0], static_cast<uint32_t>(realCoreNum_ * 8));
+        GmToUb(countsUb, countsGm_[0], static_cast<uint32_t>(realCoreNum_ * COUNTS_SLOT_NUM));
         countsQue_.EnQue(countsUb);
         LocalTensor<int32_t> countsIn = countsQue_.DeQue<int32_t>();
         SyncMTE2ToS();
         for (int32_t i = 0; i < realCoreNum_; i++) {
-            int64_t cnt = countsIn.GetValue(i * 8);
+            int64_t cnt = countsIn.GetValue(i * COUNTS_SLOT_NUM);
             if (i < blockIdx_) {
                 prefix += cnt;
             }
@@ -338,7 +351,7 @@ private:
             xQueR1_.FreeTensor(xIn);
 
             if (blkCnt > 0) {
-                if (yElemSize_ == 4) {
+                if (yElemSize_ == INT32_BYTES) {
                     SyncSToMTE3();
                     UbToGm(yGm32_[prefix + outStart], coord, blkCnt);
                 } else {
@@ -369,10 +382,10 @@ private:
     {
         if (elemSize_ == 4) {
             auto xU32 = xUb.ReinterpretCast<uint32_t>();
-            return (xU32.GetValue(idx) & 0x7FFFFFFFU) != 0U;
+            return (xU32.GetValue(idx) & FLOAT_SIGN_MASK) != 0U;
         } else if (elemSize_ == 2) {
             auto xU16 = xUb.ReinterpretCast<uint16_t>();
-            return (xU16.GetValue(idx) & 0x7FFFU) != 0U;
+            return (xU16.GetValue(idx) & HALF_SIGN_MASK) != 0U;
         }
         return xUb.GetValue(idx) != 0U;
     }
@@ -446,7 +459,7 @@ private:
         SyncSToMTE3();
         countsOutQue_.EnQue(cntUb);
         LocalTensor<int32_t> cntOut = countsOutQue_.DeQue<int32_t>();
-        UbToGm(countsGm_[static_cast<int64_t>(blockIdx_) * 8], cntOut, 8);
+        UbToGm(countsGm_[static_cast<int64_t>(blockIdx_) * COUNTS_SLOT_NUM], cntOut, COUNTS_SLOT_NUM);
         countsOutQue_.FreeTensor(cntOut);
     }
 
@@ -467,7 +480,7 @@ private:
         SyncSToMTE3();
         shapeQue_.EnQue(shapeUb);
         LocalTensor<int64_t> shapeOutL = shapeQue_.DeQue<int64_t>();
-        UbToGm(outShapeGm_[0], shapeOutL, 3);
+        UbToGm(outShapeGm_[0], shapeOutL, OUTSHAPE_WRITE_NUM);
         shapeQue_.FreeTensor(shapeOutL);
     }
 
@@ -505,7 +518,7 @@ private:
 
     __aicore__ inline void WriteBlockNumMajor(LocalTensor<int32_t>& packUb, uint32_t t, int64_t dstBase)
     {
-        if (yElemSize_ == 4) {
+        if (yElemSize_ == INT32_BYTES) {
             SyncSToMTE3();
             UbToGm(yGm32_[dstBase * rank_], packUb, static_cast<uint32_t>(t) * static_cast<uint32_t>(rank_));
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -527,12 +540,12 @@ private:
         int64_t prefix = 0;
 
         LocalTensor<int32_t> countsUb = countsQue_.AllocTensor<int32_t>();
-        GmToUb(countsUb, countsGm_[0], static_cast<uint32_t>(realCoreNum_ * 8));
+        GmToUb(countsUb, countsGm_[0], static_cast<uint32_t>(realCoreNum_ * COUNTS_SLOT_NUM));
         countsQue_.EnQue(countsUb);
         LocalTensor<int32_t> countsIn = countsQue_.DeQue<int32_t>();
         SyncMTE2ToS();
         for (int32_t i = 0; i < realCoreNum_; i++) {
-            int64_t cnt = countsIn.GetValue(i * 8);
+            int64_t cnt = countsIn.GetValue(i * COUNTS_SLOT_NUM);
             if (i < blockIdx_) {
                 prefix += cnt;
             }
@@ -577,7 +590,7 @@ private:
                 t = FillBlockCoord(xIn, coordUb, blockNum, coreOff + processed);
                 if (t > 0) {
                     int64_t dstBase = prefix + localBefore;
-                    if (yElemSize_ == 4) {
+                    if (yElemSize_ == INT32_BYTES) {
                         SyncSToMTE3();
                         for (int32_t d = 0; d < rank_; d++) {
                             UbToGm(yGm32_[static_cast<int64_t>(d) * total + dstBase],
@@ -640,7 +653,7 @@ private:
     int64_t tailNum_ = 0;
     int64_t transpose_ = 0;
     int64_t elemSize_ = 0;
-    int64_t yElemSize_ = 8;
+    int64_t yElemSize_ = INT64_BYTES;
     int64_t isBf16_ = 0;
     int64_t shape_[MAX_DIM] = {1, 1, 1, 1, 1, 1, 1, 1};
 };

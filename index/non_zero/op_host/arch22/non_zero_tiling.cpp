@@ -26,6 +26,8 @@ namespace optiling {
 constexpr size_t INPUT_X_IDX = 0;
 constexpr size_t ATTR_TRANSPOSE_IDX = 0;
 constexpr int64_t INT32_BYTE = 4;
+constexpr int64_t INT64_BYTE = 8;
+constexpr int64_t TRANSPOSE_INT32_BIT = 2; // transpose bit1：1=输出 int32（GE 图模式内部输出 int32 + 后置 Cast）
 constexpr int64_t WORKSPACE_ALIGN = 64;
 
 namespace {
@@ -113,7 +115,7 @@ ge::graphStatus NonZeroAscendCTilingImpl::CalcShapeInfo()
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y", Ops::Base::ToString(yDtype).c_str(),
                                                       "set the dtype attribute to int32 or int64"),
                 return ge::GRAPH_FAILED);
-    yElemSize_ = (yDtype == ge::DT_INT32) ? INT32_BYTE : 8;
+    yElemSize_ = (yDtype == ge::DT_INT32) ? INT32_BYTE : INT64_BYTE;
 
     auto attrs = context_->GetAttrs();
     if (attrs == nullptr) {
@@ -140,7 +142,7 @@ ge::graphStatus NonZeroAscendCTilingImpl::CalcShapeInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-size_t NonZeroAscendCTilingImpl::CalcWorkspaceSize()
+size_t NonZeroAscendCTilingImpl::CalcWorkspaceSize() const
 {
     int64_t userWorkspaceSize = AlignUp(realCoreNum_ * 8 * INT32_BYTE, WORKSPACE_ALIGN);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
@@ -172,7 +174,8 @@ ge::graphStatus NonZeroAscendCTilingImpl::SetKernelTiling()
     tilingData_.set_realCoreNum(realCoreNum_);
     tilingData_.set_numPerCore8(numPerCore8_);
     tilingData_.set_tailNum(tailNum_);
-    tilingData_.set_transpose(transpose_ | ((yElemSize_ == 4) ? 2 : 0));
+    tilingData_.set_transpose(transpose_ |
+                              ((yElemSize_ == INT32_BYTE) ? TRANSPOSE_INT32_BIT : static_cast<int64_t>(0)));
     tilingData_.set_xElemSize(xElemSize_);
     tilingData_.set_shape(shape_);
 

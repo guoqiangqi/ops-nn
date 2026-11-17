@@ -16,6 +16,9 @@
 #ifndef CANN_OPS_INDEX_NON_ZERO_OP_HOST_ARCH22_NON_ZERO_TILING_H_
 #define CANN_OPS_INDEX_NON_ZERO_OP_HOST_ARCH22_NON_ZERO_TILING_H_
 
+#include <cstddef>
+#include <cstdint>
+#include "exe_graph/runtime/tiling_context.h"
 #include "register/tilingdata_base.h"
 
 namespace optiling {
@@ -50,7 +53,7 @@ public:
 private:
     ge::graphStatus GetCompileInfo();
     ge::graphStatus CalcShapeInfo();
-    size_t CalcWorkspaceSize();
+    size_t CalcWorkspaceSize() const;
 
     gert::TilingContext* context_ = nullptr;
     NonZeroTilingData tilingData_;

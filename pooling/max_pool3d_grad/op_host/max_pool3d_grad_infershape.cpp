@@ -43,6 +43,18 @@ static constexpr size_t SHAPE_H_DIM = 3;
 static constexpr size_t SHAPE_W_DIM = 4;
 static constexpr size_t PADS_SIZE = 6;
 static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
+static constexpr int64_t PAD_VALUE_LOWER_BOUND = 0;
+static constexpr int64_t PAD_HALF_DIVISOR = 2;
+
+// pads 排列为 [D_begin, D_end, H_begin, H_end, W_begin, W_end]
+static constexpr size_t PADS_D_BEGIN_INDEX = 0;
+static constexpr size_t PADS_D_END_INDEX = 1;
+static constexpr size_t PADS_H_BEGIN_INDEX = 2;
+static constexpr size_t PADS_H_END_INDEX = 3;
+static constexpr size_t PADS_W_BEGIN_INDEX = 4;
+static constexpr size_t PADS_W_END_INDEX = 5;
+// NDHWC 相对 NCDHW 的 C 轴前移量
+static constexpr int64_t NDHWC_DIM_SHIFT = 1;
 
 inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
 {
@@ -97,7 +109,8 @@ ge::graphStatus CheckPadInfoForMaxPool3DGrad(const gert::InferShapeContext* cont
                         "required input, descriptor, attribute or attribute data is missing"),
                     return ge::GRAPH_FAILED);
         if (pads->GetSize() != PADS_SIZE) {
-            OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of pads", std::to_string(pads->GetSize()).c_str(), "6");
+            OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of pads", std::to_string(pads->GetSize()).c_str(),
+                                         std::to_string(PADS_SIZE).c_str());
             return ge::GRAPH_FAILED;
         }
 
@@ -130,7 +143,8 @@ ge::graphStatus CheckAttrInfo(const gert::InferShapeContext* context)
                                                  "required input, descriptor, attribute or attribute data is missing"),
         return ge::GRAPH_FAILED);
     if (ksize->GetSize() != ATTR_LIST_SHAPE_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of kSize", std::to_string(ksize->GetSize()).c_str(), "5");
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of kSize", std::to_string(ksize->GetSize()).c_str(),
+                                     std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
         return GRAPH_FAILED;
     }
 
@@ -151,7 +165,8 @@ ge::graphStatus CheckAttrInfo(const gert::InferShapeContext* context)
                                                  "required input, descriptor, attribute or attribute data is missing"),
         return ge::GRAPH_FAILED);
     if (strides->GetSize() != ATTR_LIST_SHAPE_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetSize()).c_str(), "5");
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetSize()).c_str(),
+                                     std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
         return GRAPH_FAILED;
     }
 
@@ -212,7 +227,7 @@ ge::graphStatus CalculatePadsForMaxPool3DGrad(const gert::InferShapeContext* con
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t pads[6] = {0, 0, 0, 0, 0, 0};
+    int64_t pads[PADS_SIZE] = {0, 0, 0, 0, 0, 0};
     if (paddingStr == "SAME") {
         const char* dataFormat = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
         OP_CHECK_IF(dataFormat == nullptr,
@@ -229,12 +244,12 @@ ge::graphStatus CalculatePadsForMaxPool3DGrad(const gert::InferShapeContext* con
         size_t hAttrIdx = SHAPE_H_DIM;
         size_t wAttrIdx = SHAPE_W_DIM;
         if (dataFormatStr == "NDHWC") {
-            dDimIdx -= 1;
-            hDimIdx -= 1;
-            wDimIdx -= 1;
-            dAttrIdx -= 1;
-            hAttrIdx -= 1;
-            wAttrIdx -= 1;
+            dDimIdx -= NDHWC_DIM_SHIFT;
+            hDimIdx -= NDHWC_DIM_SHIFT;
+            wDimIdx -= NDHWC_DIM_SHIFT;
+            dAttrIdx -= NDHWC_DIM_SHIFT;
+            hAttrIdx -= NDHWC_DIM_SHIFT;
+            wAttrIdx -= NDHWC_DIM_SHIFT;
         }
 
         auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(KSIZE_ATTR_INDEX);
@@ -264,20 +279,24 @@ ge::graphStatus CalculatePadsForMaxPool3DGrad(const gert::InferShapeContext* con
         const int64_t tailsD = inputD % strideD;
         const int64_t tailsH = inputH % strideH;
         const int64_t tailsW = inputW % strideW;
-        const int64_t padD = std::max(int64_t{0}, (tailsD > 0 ? kernelD - tailsD : kernelD - strideD));
-        const int64_t padH = std::max(int64_t{0}, (tailsH > 0 ? kernelH - tailsH : kernelH - strideH));
-        const int64_t padW = std::max(int64_t{0}, (tailsW > 0 ? kernelW - tailsW : kernelW - strideW));
-        pads[0] = padD / 2;
-        pads[1] = padD / 2 + padD % 2;
-        pads[2] = padH / 2;
-        pads[3] = padH / 2 + padH % 2;
-        pads[4] = padW / 2;
-        pads[5] = padW / 2 + padW % 2;
+        const int64_t padD = std::max(int64_t{PAD_VALUE_LOWER_BOUND},
+                                      (tailsD > 0 ? kernelD - tailsD : kernelD - strideD));
+        const int64_t padH = std::max(int64_t{PAD_VALUE_LOWER_BOUND},
+                                      (tailsH > 0 ? kernelH - tailsH : kernelH - strideH));
+        const int64_t padW = std::max(int64_t{PAD_VALUE_LOWER_BOUND},
+                                      (tailsW > 0 ? kernelW - tailsW : kernelW - strideW));
+        pads[PADS_D_BEGIN_INDEX] = padD / PAD_HALF_DIVISOR;
+        pads[PADS_D_END_INDEX] = padD / PAD_HALF_DIVISOR + padD % PAD_HALF_DIVISOR;
+        pads[PADS_H_BEGIN_INDEX] = padH / PAD_HALF_DIVISOR;
+        pads[PADS_H_END_INDEX] = padH / PAD_HALF_DIVISOR + padH % PAD_HALF_DIVISOR;
+        pads[PADS_W_BEGIN_INDEX] = padW / PAD_HALF_DIVISOR;
+        pads[PADS_W_END_INDEX] = padW / PAD_HALF_DIVISOR + padW % PAD_HALF_DIVISOR;
     }
 
     OP_LOGD(context->GetNodeName(), "MaxPool3DGrad padding is %s, calculated pads is [%s]", paddingStr.c_str(),
-            (std::to_string(pads[0]) + ", " + std::to_string(pads[1]) + ", " + std::to_string(pads[2]) + ", " +
-             std::to_string(pads[3]) + ", " + std::to_string(pads[4]) + ", " + std::to_string(pads[5]))
+            (std::to_string(pads[PADS_D_BEGIN_INDEX]) + ", " + std::to_string(pads[PADS_D_END_INDEX]) + ", " +
+             std::to_string(pads[PADS_H_BEGIN_INDEX]) + ", " + std::to_string(pads[PADS_H_END_INDEX]) + ", " +
+             std::to_string(pads[PADS_W_BEGIN_INDEX]) + ", " + std::to_string(pads[PADS_W_END_INDEX]))
                 .c_str());
     return ge::GRAPH_SUCCESS;
 }
