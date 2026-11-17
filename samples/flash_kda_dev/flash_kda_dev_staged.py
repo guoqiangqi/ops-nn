@@ -1551,7 +1551,7 @@ def _warped_pair_finish():
     vec_sync_block_wait(PIPE.S, 3, mode=2)
 
 @jit
-def _warped_wait_all(flags, start, count, generation):
+def _warped_wait_all(flags, start, count, generation, *, monotone=False):
     poll = RingBuffer(MemLoc.UB, dtypes.int32, make_layout((WARPED_FLAG_WORDS,)), depth=1)
     first_word = start // VL * VL
     local_start = start - first_word
@@ -1564,7 +1564,11 @@ def _warped_wait_all(flags, start, count, generation):
         current = poll.next_read()
         matched = 0
         for offset in range(0, count):
-            if current[local_start + offset] == dtypes.int32(generation):
+            value = current[local_start + offset]
+            if const_expr(monotone):
+                if value >= dtypes.int32(generation):
+                    matched = matched + 1
+            elif value == dtypes.int32(generation):
                 matched = matched + 1
         if is_aiv():
             if matched != count:
@@ -1674,7 +1678,11 @@ def _run_warped_groups(gm_K: Tensor, gm_V: Tensor, gm_Q: Tensor, gm_beta: Tensor
                     end_item = ((old_end_task - 1) // group_chunks + 1) * dv_splits
                     release_first = ((first_item + 1) * consumer_core_num - 1) // consumer_items
                     release_end = (end_item * consumer_core_num + consumer_items - 1) // consumer_items
-                _warped_wait_all(flags, 2 * producer_core_num + slot * consumer_core_num + release_first, release_end - release_first, group_idx - 1)
+                # A faster consumer may already have released a later group in this slot.
+                _warped_wait_all(
+                    flags, 2 * producer_core_num + slot * consumer_core_num + release_first,
+                    release_end - release_first, group_idx - 1, monotone=True,
+                )
             group_start = group_idx * group_chunks
             group_count = group_chunks
             if group_start + group_count > chunks_total:
