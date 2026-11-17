@@ -166,7 +166,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>Represents the transpose sequence of the second matrix in the matrix multiplication, an aclIntArray on the host side.</td>
         <td>        <ul>
           <li>Supports [0, 1, 2] and [0, 2, 1].</li>
-          <li>Ascend 950PR&amp;950DT products also support [1, 0, 2] with BMN output.</li>
+          <li>Ascend 950PR&amp;950DT products also support [1, 0, 2] and [1, 2, 0] with BMN output.</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -341,11 +341,11 @@ aclnnStatus aclnnTransposeBatchMatMul(
 <!-- end id7 -->
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT products</term>:
-    - permX2 supports [0, 1, 2], [0, 2, 1] and [1, 0, 2].
+    - permX2 supports [0, 1, 2], [0, 2, 1], [1, 0, 2] and [1, 2, 0].
     - When scale is not empty, batchSplitFactor must equal 1, and only type inference with FLOAT16 input and INT8 output is supported.
-    - bias is shared across batches and rows, and is added before quantization or output conversion.
-    - permX1=[0, 2, 1] or permX2=[1, 0, 2] requires permY=[0, 1, 2], no scale and batchSplitFactor=1.
-    - ND NBK B uses view (B, N, K), strides (K, B*K, 1), and permX2=[0, 2, 1].
+    - bias is shared across batches and rows, and requires scale=None and batchSplitFactor=1.
+    - permX1=[0, 2, 1] or permX2=[1, 0, 2]/[1, 2, 0] requires permY=[0, 1, 2], no scale and batchSplitFactor=1.
+    - ND NBK B uses a contiguous (N, B, K) tensor and permX2=[1, 2, 0].
 <!-- end id8 -->
 
 ## Example

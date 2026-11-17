@@ -101,7 +101,8 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
 void TransposeBatchMatMulAswTiling::CheckModel()
 {
     bool isSplitK = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, true);
-    if (isSplitK && nonContiguousType_ == TBMMNonContiguousType::CONTIGUOUS && permY_ == TBMMPermY::PERM_Y_1_0_2) {
+    if (isSplitK && (nonContiguousType_ == TBMMNonContiguousType::C_TRANSPOSE ||
+                     nonContiguousType_ == TBMMNonContiguousType::AC_TRANSPOSE)) {
         runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(context_, args_.mValue, args_.nValue, args_.kValue,
                                                                      runInfo_.baseK);
         model_ = TBMMModel::TBMM_BASIC_SPLIT_K;
@@ -145,25 +146,31 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         permX2_ = TBMMPermX2::PERM_X2_0_2_1;
     } else if ((bPerm[BATCH_IDX] == 1L) && (bPerm[M_IDX] == 0L) && (bPerm[KA_IDX] == NUM_TWO)) {
         permX2_ = TBMMPermX2::PERM_X2_1_0_2; // kbn: x2实际存储(k,b,n), n连续
+    } else if (bPerm[BATCH_IDX] == 1L && bPerm[KB_IDX] == NUM_TWO && bPerm[N_IDX] == 0L) {
+        permX2_ = TBMMPermX2::PERM_X2_1_2_0; // nbk: x2实际存储(n,b,k), k连续
     }
     const int64_t* yPerm = static_cast<const int64_t*>(yPermList->GetData());
-    if ((yPerm[BATCH_IDX] == 0L) && (yPerm[M_IDX] == 1L) && (yPerm[KA_IDX] == NUM_TWO)) {
-        permY_ = TBMMPermY::PERM_Y_0_1_2; // 输出(B,M,N)批次前置布局
-    } else {
-        permY_ = TBMMPermY::PERM_Y_1_0_2; // 输出(M,B,N)批次居中布局
-    }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
         batchSplitMode_ = batchSplitFactor_ > 1 ? TBMMBatchSplit::BATCH_SPLIT_TRUE : TBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
-    // KBN 由 perm 确定；NBK 结合 stride，区别于普通矩阵转置。
-    const bool isBNonContiguous = permX2_ == TBMMPermX2::PERM_X2_1_0_2 ||
+    // 连续KBN/NBK由perm确定；保留旧021非连续视图的stride识别。
+    const bool isBNonContiguous = permX2_ == TBMMPermX2::PERM_X2_1_0_2 || permX2_ == TBMMPermX2::PERM_X2_1_2_0 ||
                                   (permX2_ == TBMMPermX2::PERM_X2_0_2_1 && context_->InputIsView(1UL) &&
                                    MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL));
-    nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
-    if (isBNonContiguous) {
-        nonContiguousType_ = permX1_ == TBMMPermX1::PERM_X1_1_0_2 ? TBMMNonContiguousType::AB_NON_CONTIGUOUS :
-                                                                    TBMMNonContiguousType::B_NON_CONTIGUOUS;
+    const bool isABatchTranspose = permX1_ == TBMMPermX1::PERM_X1_1_0_2;
+    if (yPerm[BATCH_IDX] == 0L) {
+        if (isBNonContiguous) {
+            nonContiguousType_ = isABatchTranspose ? TBMMNonContiguousType::AB_NON_CONTIGUOUS :
+                                                     TBMMNonContiguousType::B_NON_CONTIGUOUS;
+        } else {
+            nonContiguousType_ = isABatchTranspose ? TBMMNonContiguousType::A_NON_CONTIGUOUS :
+                                                     TBMMNonContiguousType::CONTIGUOUS;
+        }
+    } else {
+        // MBN不支持非连续B，检查阶段已拦截；只需区分普通A与MBK A。
+        nonContiguousType_ = isABatchTranspose ? TBMMNonContiguousType::AC_TRANSPOSE :
+                                                 TBMMNonContiguousType::C_TRANSPOSE;
     }
 }
 
@@ -175,7 +182,7 @@ uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
                              .SetPermX1(permX1_)
                              .SetPermX2(permX2_)
                              .SetBatchSplitMode(batchSplitMode_)
-                             .SetPermY(permY_)
+
                              .SetNonContiguousType(nonContiguousType_)
                              .GetTilingKey();
     return tilingKey;

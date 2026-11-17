@@ -62,13 +62,7 @@ def _kernel_compute(
 
     x1_t = np.transpose(x1, axes=list(perm_x1))
 
-    if tuple(perm_x2) == (0, 2, 1):
-        x2_t = np.swapaxes(x2, -2, -1)
-    elif tuple(perm_x2) == (1, 0, 2):
-        # kbn直连: x2实际存储(k,b,n), 按perm换轴为(b,k,n)
-        x2_t = np.transpose(x2, axes=(1, 0, 2))
-    else:
-        x2_t = x2
+    x2_t = np.transpose(x2, axes=list(perm_x2))
 
     mm_out = np.matmul(x1_t, x2_t)
     if bias is not None:

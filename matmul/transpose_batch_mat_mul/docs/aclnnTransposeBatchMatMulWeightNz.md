@@ -405,7 +405,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
 - <term>Ascend 950PR&950DT系列产品</term>：
   - permX2支持输入[0, 1, 2]、[0, 2, 1]。
   - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
-  - bias在各batch和行间共享，先加bias，再执行量化或输出类型转换。
+  - bias在各batch和行间共享，仅支持scale为空且batchSplitFactor为1的场景。
   - permX1=[0, 2, 1]要求permY=[0, 1, 2]、scale为空且batchSplitFactor=1；WeightNz不支持KBN B。
 <!-- end id8 -->
 - x1只支持3维，x2只支持昇腾私有格式，调用此接口之前，必须完成x2从ND到昇腾私有格式的转换。

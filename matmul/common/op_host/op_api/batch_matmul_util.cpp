@@ -1055,15 +1055,15 @@ static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const
     } else if (transposeSelf) {
         std::swap(permX1List[1], permX1List[2]); // [0,2,1]：预处理后的BKM视图，B/M/K对应轴0/2/1。
     }
-    const int64_t permX2NbkList[3] = {0, 2, 1}; // NBK分支的视图为(B,N,K)，B/K/N对应轴0/2/1。
+    const int64_t permX2NbkList[3] = {1, 2, 0}; // 连续(N,B,K)视图，B/K/N对应轴1/2/0。
     const int64_t permX2KbnList[3] = {1, 0, 2}; // KBN视图为(K,B,N)，B/K/N对应轴1/0/2。
     const auto* permX2List = isBNeedSwapInnerTwoDim ? permX2NbkList : permX2KbnList;
     const int64_t identityPerm[3] = {0, 1, 2}; // 不交换视图轴；作为permY时表示(B,M,N)输出。
 
     auto x1View = isABNonContiguous ? CreateTBMMInputView(self, permX1List, executor) : SetTensorToNDFormat(self);
     CHECK_RET(x1View != nullptr, nullptr);
-    // NBK已交换末两维，仍需将视图stride同步给tiling。
-    auto x2View = CreateTBMMInputView(mat2, isBNeedSwapInnerTwoDim ? identityPerm : permX2List, executor);
+    // NBK已由原预处理归一化为(B,N,K)，KBN为(B,K,N)；交换前两轴恢复各自连续存储视图。
+    auto x2View = CreateTBMMInputView(mat2, permX2KbnList, executor);
     CHECK_RET(x2View != nullptr, nullptr);
 
     MmOpInfo matmulOpInfo;

@@ -398,7 +398,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
 - <term>Ascend 950PR&950DT products</term>:
   - permX2 supports input [0, 1, 2] and [0, 2, 1].
   - When scale is not empty, batchSplitFactor must equal 1, and only type inference with FLOAT16 input and INT8 output is supported.
-  - bias is shared across batches and rows, and is added before quantization or output conversion.
+  - bias is shared across batches and rows, and requires scale=None and batchSplitFactor=1.
   - permX1=[0, 2, 1] requires permY=[0, 1, 2], no scale and batchSplitFactor=1. WeightNz does not support KBN B.
 <!-- end id8 -->
 - self only supports 3 dimensions, and mat2 only supports the Ascend private format. Before calling this API, you must complete the conversion of mat2 from ND to the Ascend private format.

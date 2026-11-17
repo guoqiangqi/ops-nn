@@ -49,7 +49,6 @@ private:
 
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
-    TBMMPermY permY_ = TBMMPermY::PERM_Y_1_0_2;
     TBMMBatchSplit batchSplitMode_ = TBMMBatchSplit::BATCH_SPLIT_FALSE;
     TBMMModel model_{TBMMModel::TBMM_BASIC};
     TBMMApiLevel apiLevel_{TBMMApiLevel::TBMM_TENSOR_LEVEL};
