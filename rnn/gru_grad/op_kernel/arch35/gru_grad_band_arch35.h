@@ -45,12 +45,11 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
         this->biasInline_ = this->tiling->isBias == 1 && this->bandPath_ &&
             this->tiling->isSeqLength == 0 && hA == this->H && mCnt * hA + 6 * hA <= this->allocLength &&
             nSlots_ * 6 * hA <= this->I * GRU_GATE_SIZE * this->H;
-        // H<128 单带域: H=128(双带)的 db 预存错误(dx/dh 正确, dGi GM 正确, 两种归约路径
-        // 读同一 GM 均得错值——预存问题非本路径引入), 回退融合归约保持 PR 前行为
+        // 双带(H≥128, H%128==0)扩展: dgate M 侧钳位修复后 db 源头数据已正确
+        // (原 H=128 db 错误实为 B≥49 mStep tier bug 的症状, ac4a87a456 修复)。
+        // 双带 staging 在 band1 VF 后全宽就绪(带0/带1 列区 [g*H+bandOff,+hAb) 不相交),
+        // 统一 M3 后累加与单带同构。
         if constexpr (sizeof(DTYPE) != FLOAT_BYTES) {
-            this->biasInline_ = false;
-        }
-        if (this->H >= BAND_H_ALIGN * BAND_NUM) {
             this->biasInline_ = false;
         }
         if (this->biasInline_ && mCnt > 0) {
