@@ -193,8 +193,13 @@ float E8M0ToFloat(uint8_t e8m0)
 //   up   = x[row, c + EPR]      (second half)
 //   gateBranch = beta * (2/(1+exp(-2*gate/beta)) - 1) * sigmoid(gate)
 //   upBranch   = linearBeta * (2/(1+exp(-2*up/linearBeta)) - 1)
-//       bf16 and back to fp32 before the multiply (round-trip);
 //   act = bf16(gateBranch * upBranch)   (act buffer is always bf16 on device)
+//   NOTE: pure fp32 activation chain with a single exit rounding — the
+//   intermediate branch round-trips were removed with high_precision in
+//   7c5282b36 (kernel == recipes hp=true caliber); the stale round-trips here
+//   produced 1-bf16-ulp act deltas that, when sitting on a group amax power-of-2
+//   boundary, shifted the whole group's scale by one e8m0 step (onboard-found
+//   at EPR=192/3072: 1-2 groups x 32 y bytes off by 2x).
 // Quantization: identical OCP e4m3fn algorithm as the normal path (emax=8).
 
 void CpuSituGluGroupQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows, int64_t colNum, float beta,
@@ -229,9 +234,7 @@ void CpuSituGluGroupQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows,
             float up = Bf16ToFloat(xBf16[r * colNum + c + epr]);
             float gateBranch = SituBranch(gate);
             float upBranch = UpBranch(up);
-            // kRoundToInput: round each branch to bf16 and back before multiply
-            gateBranch = Bf16ToFloat(FloatToBf16(gateBranch));
-            upBranch = Bf16ToFloat(FloatToBf16(upBranch));
+            // pure fp32 chain, single exit rounding to bf16 (kernel caliber)
             act[c] = Bf16ToFloat(FloatToBf16(gateBranch * upBranch));
         }
 
