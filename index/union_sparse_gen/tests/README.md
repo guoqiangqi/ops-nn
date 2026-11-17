@@ -1,6 +1,6 @@
 # UnionSparseGen 精度回归
 
-所有 CPU 精度计算统一导入 `tests/golden.py`。`aclnn_union_sparse_gen` 的 16 个输入与当前 ACLNN 的顺序、含义一致；返回 idx、count、mask 三个 CPU INT32 Tensor。cu 输入为 INT64，seqUsed 输入为 INT32。`golden_slow.py` 仅保留同接口的标量备份，不参与日常精度比较。
+所有 CPU 精度计算统一导入唯一标杆 `tests/golden.py` 的 fast 实现。`aclnn_union_sparse_gen` 的 16 个输入与当前 ACLNN 的顺序、含义一致；返回 idx、count、mask 三个 CPU INT32 Tensor。cu 输入为 INT64，seqUsed 输入为 INT32。
 
 ## 覆盖范围
 

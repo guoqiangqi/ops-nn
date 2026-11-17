@@ -8,8 +8,8 @@
 """Single source of CPU truth for UnionSparseGen.
 
 aclnn_union_sparse_gen has the ACLNN input signature and returns three tensors.
-Only the vectorized implementation is active. Every accuracy executor imports
-this module. golden_slow.py is an unused scalar backup with the same API.
+The vectorized implementation is the only CPU reference. Every accuracy
+executor imports this module.
 Length validation follows the merged mainline contract; device code is not
 imported. Residual=1 adds the incomplete visible tail: causal visible length
 for maskType=1, full effective KV length for maskType=0.
