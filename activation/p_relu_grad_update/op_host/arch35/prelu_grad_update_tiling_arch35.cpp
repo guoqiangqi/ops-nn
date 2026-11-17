@@ -113,7 +113,9 @@ ge::graphStatus PReluGradUpdateTiling::CheckAndInferShape(std::vector<gert::Shap
     int64_t weightSize = inputWeightShape.GetShapeSize();
     OP_TILING_CHECK(
         weightSize != 1 && weightSize != inputFeatureShape.GetDim(1),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "weight shape size must be 1 or features dim1 size"),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context_->GetNodeName(), "weights", std::to_string(weightSize),
+            "the element count of weights must be 1 or equal to dim[1] of features"),
         return ge::GRAPH_FAILED);
 
     inputShapes.push_back(inputGradientShape);
@@ -196,9 +198,9 @@ ge::graphStatus PReluGradUpdateTiling::DoOpTiling()
         OP_LOGD("DoOpTiling", "DT_FLOAT GetSchMode: %lu", brcBaseTiling.GetSchMode());
         OP_LOGD("DoOpTiling", "DT_FLOAT tiling key: %lu", tilingKey);
     } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "Input dtype only support fp16, bf16, fp32 currently is %s.",
-                                        ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context_->GetNodeName(), "grads", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+            "input dtype only supports fp16, bf16 and fp32");
         return ge::GRAPH_FAILED;
     }
 

@@ -71,7 +71,9 @@ public:
         OP_CHECK_NULL_WITH_CONTEXT(context_, transposePtr);
         // ascend950 仅支持 transpose=true(坐标主序);false 不支持(见 01 §6.2)
         OP_CHECK_IF(!(*transposePtr),
-                    OP_LOGE(context_->GetNodeName(), "NonZeroWithValue ascend950 only supports transpose=true."),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "transpose",
+                                                          std::to_string(*transposePtr),
+                                                          "on ascend950 only transpose=true is supported"),
                     return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
@@ -86,12 +88,18 @@ public:
         auto xDesc = context_->GetInputDesc(INPUT_X_IDX);
         OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
         valueDtypeSize_ = static_cast<int64_t>(ge::GetSizeByDataType(xDesc->GetDataType()));
-        OP_CHECK_IF(valueDtypeSize_ <= 0, OP_LOGE(context_->GetNodeName(), "invalid x dtype size."),
+        OP_CHECK_IF(valueDtypeSize_ <= 0,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x",
+                                                          Ops::Base::ToString(xDesc->GetDataType()).c_str(),
+                                                          "the byte size of the dtype of input x must be positive"),
                     return ge::GRAPH_FAILED);
 
         // 严格 2D
         OP_CHECK_IF(xShape.GetDimNum() != INPUT_RANK_2D,
-                    OP_LOGE(context_->GetNodeName(), "NonZeroWithValue requires 2D input."), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "x",
+                                                          std::to_string(xShape.GetDimNum()),
+                                                          "input x must be a 2D tensor"),
+                    return ge::GRAPH_FAILED);
         row_ = xShape.GetDim(DIM_ROW);
         col_ = xShape.GetDim(DIM_COL);
         // 整数乘法溢出守卫(红线规范):row*col 不得溢出 int64
@@ -281,7 +289,12 @@ static ge::graphStatus TilingPrepare4NonZeroWithValue(gert::TilingParseContext* 
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
     compileInfo->vRegSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context));
     OP_CHECK_IF(compileInfo->coreNum <= 0 || compileInfo->ubSize <= 0 || compileInfo->vRegSize <= 0,
-                OP_LOGE(context->GetNodeName(), "invalid platform info."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "platform_info",
+                    "coreNum=" + std::to_string(compileInfo->coreNum) + ", ubSize=" +
+                        std::to_string(compileInfo->ubSize) + ", vRegSize=" + std::to_string(compileInfo->vRegSize),
+                    "the platform info values must be positive"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
