@@ -46,10 +46,12 @@ public:
 protected:
     __aicore__ inline void InitBuffer(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y)
     {
-        this->fmapOneBatchSize = this->conv3dRunInfo->cin * this->conv3dRunInfo->din * this->conv3dRunInfo->hin *
-                                 this->conv3dRunInfo->win;
-        this->outputOneBatchSize = this->conv3dRunInfo->cout * this->conv3dRunInfo->dout * this->conv3dRunInfo->hout *
-                                   this->conv3dRunInfo->wout;
+        // cast the first uint32 operand to uint64: cin * din / cout * dout may exceed the
+        // uint32 range once the D dim supports up to 10000000
+        this->fmapOneBatchSize = static_cast<uint64_t>(this->conv3dRunInfo->cin) * this->conv3dRunInfo->din *
+                                 this->conv3dRunInfo->hin * this->conv3dRunInfo->win;
+        this->outputOneBatchSize = static_cast<uint64_t>(this->conv3dRunInfo->cout) * this->conv3dRunInfo->dout *
+                                   this->conv3dRunInfo->hout * this->conv3dRunInfo->wout;
 
         uint64_t fmStartAddr = this->batchIdxStart * this->fmapOneBatchSize +
                                this->doIdxStart * this->conv3dRunInfo->hin * this->conv3dRunInfo->win + this->mIdxStart;
