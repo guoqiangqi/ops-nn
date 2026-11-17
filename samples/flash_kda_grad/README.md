@@ -473,7 +473,3 @@ print(f"dh0: shape={tuple(dh0.shape)}, dtype={dh0.dtype}")
 直接调用 `flash_kda_grad_npu` 时，按接口原型拆分并传入前向缓存；本例为 BNSD，`q/k` 应替换为 `forward_outputs[2:4]` 中的归一化结果。BSND 场景还需将这两项由 `[B,Nqk,S,Dk]` 转为 `[B,S,Nqk,Dk]`；其余缓存保持前向返回布局。
 
 [单元测试模块](../../test/flash_kda_grad/ut/test_flash_kda_grad_ut.py) 集中保存测试用例、参考公式和缓存适配，并保留 `--compare-bin` 精度比较及 `--profile` 性能入口。两个命令入口均使用该 UT 文件路径；批量验收可参考 [TTK 接口与运行资产](../../test/flash_kda_grad/ttk/README.md)。
-
-固定容量布局、AICPU 分核算法、阶段复用与迁移验证步骤见 [Metadata 分核设计](metadata_design.md)。
-
-本次同步的版本范围、80% 门槛的 0～5 卡精度与性能复测、完整 B=1～64 典型场景及 90% 门槛的历史对照见 [Metadata 迁移验证报告](metadata_validation.md)。
