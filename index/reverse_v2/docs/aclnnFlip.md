@@ -134,8 +134,8 @@ aclnnStatus aclnnFlip(
     <!-- npu="910,310p" id7 -->
     - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：不支持BFLOAT16数据类型。
     <!-- end id7 -->
-    <!-- npu="910b" id8 -->
-    - <term>Atlas A2系列产品</term>：不支持UINT16、UINT32、UINT64数据类型。
+    <!-- npu="A3,910b" id8 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：不支持UINT16、UINT32、UINT64数据类型。
     <!-- end id8 -->
 
 * **返回值**
