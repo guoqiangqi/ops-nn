@@ -81,6 +81,14 @@ constexpr static uint64_t OP_TYPE_RELU = 5UL;
 constexpr static uint64_t OP_TYPE_QUANT = 7UL;
 constexpr static uint64_t OP_TYPE_RELU_QUANT = 8UL;
 constexpr uint64_t BLOCK_BYTE_SIZE = 32;
+
+template <int8_t InnerPrecise, uint64_t FusedOpType, class CType>
+struct MmOutTypeSelector {
+    // Only high-precision fusion retains FP32 MM until the final output cast.
+    static constexpr bool useFloat = (InnerPrecise == 0) && (FusedOpType == OP_TYPE_ADD || FusedOpType == OP_TYPE_MUL);
+    using type = AscendC::Std::conditional_t<useFloat, float, CType>;
+};
+
 struct MatmulShape {
     int64_t m;
     int64_t n;
