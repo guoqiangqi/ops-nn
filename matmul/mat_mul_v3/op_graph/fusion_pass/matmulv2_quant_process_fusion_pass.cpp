@@ -75,16 +75,14 @@ ge::Status MatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
         }
         std::vector<ge::GNodePtr> fusionNodes;
         std::vector<ge::GNodePtr> nodesToRemove;
-        if (OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) !=
-            ge::SUCCESS) {
-            OPS_LOG_E(kPassName, "Quant process failed for node[%s].", NodeNameOf(cube).c_str());
-            return ge::FAILED;
-        }
+        FUSION_PASS_CHECK(
+            OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) != ge::SUCCESS,
+            OPS_LOG_E(kPassName, "Quant process failed for node[%s].", NodeNameOf(cube).c_str()), return ge::FAILED);
         for (const auto& node : nodesToRemove) {
-            if (node == nullptr || graph->RemoveNode(*node) != ge::GRAPH_SUCCESS) {
-                OPS_LOG_E(kPassName, "Remove node of node[%s] failed after quant process.", NodeNameOf(cube).c_str());
-                return ge::FAILED;
-            }
+            FUSION_PASS_CHECK(
+                node == nullptr || graph->RemoveNode(*node) != ge::GRAPH_SUCCESS,
+                OPS_LOG_E(kPassName, "Remove node of node[%s] failed after quant process.", NodeNameOf(cube).c_str()),
+                return ge::FAILED);
         }
         if (!fusionNodes.empty()) {
             // Run 式 pass 需自行上报融合结果（GE/Baize 等测试框架依赖 fusion_result.json 判定命中）；
@@ -108,10 +106,10 @@ ge::Status MatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
 ge::Status MatmulV2QuantProcessFusionPass::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
 {
     ge::TensorDesc weightDesc;
-    if (cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc) != ge::GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Node[%s] get weight input desc failed.", NodeNameOf(*cubeNode).c_str());
-        return ge::FAILED;
-    }
+    FUSION_PASS_CHECK(
+        cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc) != ge::GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "Node[%s] get weight input desc failed.", NodeNameOf(*cubeNode).c_str()),
+        return ge::FAILED);
     const auto filterDims = weightDesc.GetShape().GetDims();
     if (filterDims.size() == kWeightDimSize) {
         co = IsWeightTranspose(cubeNode) ? filterDims[0] : filterDims[1];
@@ -128,10 +126,9 @@ ge::Status MatmulV2QuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePt
         return ge::SUCCESS;
     }
     ge::TensorDesc inputDesc;
-    if (quantNode->GetInputDesc(kCubeXInputPort, inputDesc) != ge::GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Node[%s] get quant input desc failed.", NodeNameOf(*quantNode).c_str());
-        return ge::FAILED;
-    }
+    FUSION_PASS_CHECK(quantNode->GetInputDesc(kCubeXInputPort, inputDesc) != ge::GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Node[%s] get quant input desc failed.", NodeNameOf(*quantNode).c_str()),
+                      return ge::FAILED);
     const auto inputDims = inputDesc.GetShape().GetDims();
     // 维数不足时按未知维度处理，对齐旧 GeShape::GetDim 越界返回 -1 的行为
     const auto dimAt = [&inputDims](const size_t idx) -> int64_t {

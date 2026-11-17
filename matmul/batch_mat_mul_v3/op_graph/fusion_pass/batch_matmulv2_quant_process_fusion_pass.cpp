@@ -111,16 +111,14 @@ ge::Status BatchMatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::Cus
         }
         std::vector<ge::GNodePtr> fusionNodes;
         std::vector<ge::GNodePtr> nodesToRemove;
-        if (OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) !=
-            ge::SUCCESS) {
-            OPS_LOG_E(kPassName, "Quant process failed for node[%s].", NodeNameOf(cube).c_str());
-            return ge::FAILED;
-        }
+        FUSION_PASS_CHECK(
+            OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) != ge::SUCCESS,
+            OPS_LOG_E(kPassName, "Quant process failed for node[%s].", NodeNameOf(cube).c_str()), return ge::FAILED);
         for (const auto& node : nodesToRemove) {
-            if (node == nullptr || graph->RemoveNode(*node) != ge::GRAPH_SUCCESS) {
-                OPS_LOG_E(kPassName, "Remove node of node[%s] failed after quant process.", NodeNameOf(cube).c_str());
-                return ge::FAILED;
-            }
+            FUSION_PASS_CHECK(
+                node == nullptr || graph->RemoveNode(*node) != ge::GRAPH_SUCCESS,
+                OPS_LOG_E(kPassName, "Remove node of node[%s] failed after quant process.", NodeNameOf(cube).c_str()),
+                return ge::FAILED);
         }
         if (!fusionNodes.empty()) {
             // Run 式 pass 需自行上报融合结果（GE/Baize 等测试框架依赖 fusion_result.json 判定命中）；
@@ -144,10 +142,9 @@ ge::Status BatchMatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::Cus
 std::vector<int64_t> BatchMatmulV2QuantProcessFusionPass::GetBiasShape(const ge::GNodePtr& cubeNode) const
 {
     ge::TensorDesc weightDesc;
-    if (cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc) != ge::GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Node[%s] get weight input desc failed.", NodeNameOf(*cubeNode).c_str());
-        return {};
-    }
+    FUSION_PASS_CHECK(
+        cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc) != ge::GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "Node[%s] get weight input desc failed.", NodeNameOf(*cubeNode).c_str()), return {});
     const auto filterDims = weightDesc.GetShape().GetDims();
     // 防护：Tiny 产品放行 <2 维权重后，下方 dims[size-2] 为负索引（原版为 UB）；
     // 此处安全返回空 shape，由调用方 ProcessBiasInput 走 FAILED 路径。
@@ -174,14 +171,13 @@ ge::Status BatchMatmulV2QuantProcessFusionPass::ProcessBiasInput(ge::Graph& grap
 {
     if (IsCubeNeedBiasInput(cubeNode)) {
         const std::vector<int64_t> biasShape = GetBiasShape(cubeNode);
-        if (biasShape.empty()) {
-            OPS_LOG_E(kPassName, "Get node[%s] bias shape failed.", NodeNameOf(*cubeNode).c_str());
-            return ge::FAILED;
-        }
-        if (CreateBiasInput(graph, cubeNode, ge::Shape(biasShape)) != ge::SUCCESS) {
-            OPS_LOG_E(kPassName, "Create cube node[%s] bias input failed.", NodeNameOf(*cubeNode).c_str());
-            return ge::FAILED;
-        }
+        FUSION_PASS_CHECK(biasShape.empty(),
+                          OPS_LOG_E(kPassName, "Get node[%s] bias shape failed.", NodeNameOf(*cubeNode).c_str()),
+                          return ge::FAILED);
+        FUSION_PASS_CHECK(
+            CreateBiasInput(graph, cubeNode, ge::Shape(biasShape)) != ge::SUCCESS,
+            OPS_LOG_E(kPassName, "Create cube node[%s] bias input failed.", NodeNameOf(*cubeNode).c_str()),
+            return ge::FAILED);
     }
     return ge::SUCCESS;
 }
@@ -208,21 +204,21 @@ ge::Status BatchMatmulV2QuantProcessFusionPass::GetQuantProcessMode(const ge::GN
         return ge::SUCCESS;
     }
     ge::TensorDesc weightDesc;
-    if (cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc) != ge::GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Node[%s] get weight input desc failed.", NodeNameOf(*cubeNode).c_str());
-        return ge::FAILED;
-    }
+    FUSION_PASS_CHECK(
+        cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc) != ge::GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "Node[%s] get weight input desc failed.", NodeNameOf(*cubeNode).c_str()),
+        return ge::FAILED);
     // 老 canndev 逐字三分支语义：标准平台权重必须 2 维；Nano 产品（ubblock_size==16）允许 >=2 维
     // （3 维走 GetBiasShape 的 batch 维路径）；Tiny 产品（L1 仅 f16）不做维数限制。
     const size_t weightDimNum = weightDesc.GetShape().GetDims().size();
-    if (weightDimNum != kWeightDimSize && !IsTinyProduct() && !IsNanoProduct()) {
-        OPS_LOG_E(kPassName, "Dim size of weight should equal 2 in this platform, but now is %zu.", weightDimNum);
-        return ge::FAILED;
-    }
-    if (weightDimNum < kWeightDimSize && IsNanoProduct()) {
-        OPS_LOG_E(kPassName, "Dim size of weight should >= 2 in nano platform, but now is %zu.", weightDimNum);
-        return ge::FAILED;
-    }
+    FUSION_PASS_CHECK(
+        weightDimNum != kWeightDimSize && !IsTinyProduct() && !IsNanoProduct(),
+        OPS_LOG_E(kPassName, "Dim size of weight should equal 2 in this platform, but now is %zu.", weightDimNum),
+        return ge::FAILED);
+    FUSION_PASS_CHECK(
+        weightDimNum < kWeightDimSize && IsNanoProduct(),
+        OPS_LOG_E(kPassName, "Dim size of weight should >= 2 in nano platform, but now is %zu.", weightDimNum),
+        return ge::FAILED);
     if (IsUnknownShape(weightDesc.GetShape())) {
         OPS_LOG_W(kPassName, "Quant process fusion cannot be applied for unknown shape.");
         quantProcessMode = QuantProcessMode::QUANT_UNDEFINED;
