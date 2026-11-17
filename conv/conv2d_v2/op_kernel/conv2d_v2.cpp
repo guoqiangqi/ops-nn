@@ -29,6 +29,7 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "arch35/small_case_opt/full_load/full_load_pipeline.h"
 #include "arch35/small_case_opt/cin_split/cin_split_pipeline.h"
 #include "arch35/small_case_opt/fm_partload/fm_partload_pipeline.h"
+#include "arch35/small_case_opt/weight_partload/weight_partload_pipeline.h"
 #include "arch35/conv2d_v2_depthwise_simplify.h"
 #include "conv2d_v2_tiling_data.h"
 #include "arch35/full_mn_kernel/full_mn_kernel_pipeline.h"
@@ -167,18 +168,65 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
     CONV2D_V2_ASWT_FULL_MN_DISPATCH();
 
-    if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
+    // Weight partload (dedicated key, NZ weight only; not arch-gated — every build that
+    // can instantiate the key must also compile its dispatch branch).
+    if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
+        if constexpr (weightFormat == ConvFormat::FRACTAL_Z) {
+            constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+            constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
+            constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
+            constexpr bool oneBatch = (BatchOne == CONV_ONE_BATCH);
+            // FmapLoadMode selection, kept in sync with WeightPartloadProcessor::InitState:
+            // SPLIT when kAL1 < full K; FULL_TO_SPLIT on the same shapes the CONV_SMALL_KERNEL
+            // branch routes to CinSplitPipeline (M-mode only); FULL otherwise.
+            const uint32_t GK0Fmap = C0_SIZE / sizeof(DTYPE_X);
+            const uint32_t GK0W = C0_SIZE / sizeof(DTYPE_FILTER);
+            const uint32_t cinFullFmap = AlignB(static_cast<uint32_t>(tilingData.singleCoreCi), GK0Fmap);
+            const uint32_t fullKFmap = cinFullFmap * static_cast<uint32_t>(tilingData.kernelHxkernelW);
+            const bool fmChunked = static_cast<uint32_t>(tilingData.kAL1) < fullKFmap;
+            const uint32_t cinAlignedW = AlignB(static_cast<uint32_t>(tilingData.singleCoreCi), GK0W);
+            bool fmSplit = false;
+            if constexpr (!isHw) { // The L1 splitting is not suitable for the HW mode.
+                if (tilingData.kernelHxkernelW == 1 && cinAlignedW >= 2 * 2 * GK0W) {
+                    fmSplit = true;
+                } else if (tilingData.kernelHxkernelW != 1 && cinAlignedW >= 2 * GK0W) {
+                    fmSplit = true;
+                }
+            }
+            if (fmChunked) {
+                small_conv::WeightPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
+                                                   isNHWCout, ConvFormat::FRACTAL_Z, isHw,
+                                                   small_conv::FmapLoadMode::SPLIT, oneBatch, Conv2DTilingData>
+                    op;
+                op(tilingData, x, filter, bias, y, nullptr);
+            } else if (fmSplit) {
+                small_conv::WeightPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
+                                                   isNHWCout, ConvFormat::FRACTAL_Z, isHw,
+                                                   small_conv::FmapLoadMode::FULL_TO_SPLIT, oneBatch, Conv2DTilingData>
+                    op;
+                op(tilingData, x, filter, bias, y, nullptr);
+            } else {
+                small_conv::WeightPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
+                                                   isNHWCout, ConvFormat::FRACTAL_Z, isHw,
+                                                   small_conv::FmapLoadMode::FULL, oneBatch, Conv2DTilingData>
+                    op;
+                op(tilingData, x, filter, bias, y, nullptr);
+            }
+        }
+    } else if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
+        constexpr bool oneBatch = (BatchOne == CONV_ONE_BATCH);
         small_conv::FmPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                       ConvFormat::FRACTAL_Z, isHw, Conv2DTilingData>
+                                       ConvFormat::FRACTAL_Z, isHw, oneBatch, Conv2DTilingData>
             op;
         op(tilingData, x, filter, bias, y, nullptr);
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
+        constexpr bool oneBatch = (BatchOne == CONV_ONE_BATCH);
 
         if constexpr (weightFormat == ConvFormat::FRACTAL_Z && AscendC::IsSameType<DTYPE_X, half>::value) {
             const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
@@ -194,7 +242,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
             if (isParallelism) {
                 small_conv::CinSplitPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                             ConvFormat::FRACTAL_Z, isHw, Conv2DTilingData>
+                                             ConvFormat::FRACTAL_Z, isHw, oneBatch, Conv2DTilingData>
                     op;
                 op(tilingData, x, filter, bias, y, nullptr);
             } else {
