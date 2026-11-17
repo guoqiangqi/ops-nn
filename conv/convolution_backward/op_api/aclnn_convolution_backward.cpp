@@ -2786,15 +2786,15 @@ static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& input
 {
     op::Shape weightShape = inputTensor.weight->GetViewShape();
     op::Shape inputShape = inputTensor.input->GetViewShape();
-    op::Shape gradOutShape = inputTensor.gradOutput->GetViewShape();
     int64_t batchDim = inputShape.GetDim(NCDHW_N_DIM);
     int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
     int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
+    int64_t dInDim = inputShape.GetDim(NCDHW_D_DIM);
+    int64_t hInDim = inputShape.GetDim(NCDHW_H_DIM);
+    int64_t wInDim = inputShape.GetDim(NCDHW_W_DIM);
     // dw 1x1 转Matmul: gradOutput[Co, D*H*W] x input[Cin, D*H*W]^T -> gradWeight[Co, Cin]
-    // stride>1时input需先物化下采样切片，实际参与计算的K为gradOutput空间维
     int64_t m = cOutDim;
-    int64_t k = gradOutShape.GetDim(NCDHW_D_DIM) * gradOutShape.GetDim(NCDHW_H_DIM) *
-                gradOutShape.GetDim(NCDHW_W_DIM);
+    int64_t k = dInDim * hInDim * wInDim;
     int64_t n = cInDim;
     int64_t typeSize = ge::GetSizeByDataType(inputTensor.input->GetDataType());
     // 类型错误
