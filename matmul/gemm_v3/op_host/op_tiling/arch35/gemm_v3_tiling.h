@@ -8,14 +8,14 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
- * \file gemmv3_tiling.h
+/*!
+ * \file gemm_v3_tiling.h
  * \brief GemmV3 tiling, inherits MatMulV3Tiling.
  */
 #pragma once
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_advanced.h"
-#include "gemmv3_tiling_key.h"
+#include "gemm_v3_tiling_key.h"
 
 namespace optiling {
 namespace gemmv3 {
@@ -36,6 +36,7 @@ protected:
     ge::graphStatus ValidateBias() override;
     ge::graphStatus ValidateOpSpecific() override;
     ge::graphStatus ValidateDtype() override;
+    const char* GetRegistryOpType() const override { return "GemmV3"; }
     std::vector<int32_t> GetRegistryPriorities(NpuArch npuArch) const override;
     MatMulV3TilingKey* GetTilingKeyObj() override;
     std::vector<std::vector<ge::DataType>> GetDtypeSupportList() const override;
