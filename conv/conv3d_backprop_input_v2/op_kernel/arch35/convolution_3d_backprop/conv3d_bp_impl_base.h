@@ -65,8 +65,8 @@ public:
     struct ContextData : public Config::ContextData {
         __aicore__ inline ContextData(){};
         DEFINE_STUCT_FIELD(TPipe, pipe_);
-        DEFINE_STUCT_FIELD(const Conv3DBackpropInputArch35TilingData*, tiling_);
-        // === K-loop hot scalar cluster (最小热区: 二分0019敏感字段) ===
+        DEFINE_STUCT_FIELD(__tiling_data_ptr__ Conv3DBackpropInputArch35TilingData*, tiling_);
+        // === K-loop hot scalar cluster (最小热区: 高频访问字段前置) ===
         DEFINE_STUCT_FIELD(uint64_t, kIter_);
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
         DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);
