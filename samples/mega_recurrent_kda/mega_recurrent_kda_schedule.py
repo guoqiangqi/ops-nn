@@ -814,29 +814,12 @@ class TP8PhaseSchedule(TP8TPSchedule):
         _recurrent_stage.load_policy = self.load_policy
 
 
-class _QKVProjectionTiles:
-    """Share Cube tile execution and Conv publication across weight formats."""
+class QKVProjectionBF16:
+    """Load BF16 weights directly and distribute partial M tiles across Cube waves."""
 
     def __init__(self):
         self.n384_projection = Core32ProjectionSchedule(TP8_HEADS, TILE, 384)
         self.n256_projection = Core32ProjectionSchedule(TP8_HEADS, 2 * TILE, 256)
-
-    @jit
-    def project(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
-        total_rows, weight_l2, use_aligned_n384, use_n256):
-        self.n256_projection.main_policy = weight_l2
-        self.n256_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted,
-            wc, TP8_HEADS, 2 * TILE, use_n256)
-        self.n384_projection.main_policy = weight_l2
-        self.n384_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted,
-            wc, TP8_HEADS, min(total_rows, TILE), use_aligned_n384)
-
-
-class QKVProjectionBF16(_QKVProjectionTiles):
-    """Load BF16 weights directly and distribute partial M tiles across Cube waves."""
-
-    def __init__(self):
-        super().__init__()
         self.tail_n384_projection = TailMaskedCore32ProjectionSchedule(TP8_HEADS, TILE, 384)
 
     @jit
@@ -844,8 +827,13 @@ class QKVProjectionBF16(_QKVProjectionTiles):
         model_batch, total_rows, weight_l2):
         use_aligned_n384 = total_rows <= TILE or (model_batch >= 8 and total_rows % TILE == 0)
         use_tail_n384 = not use_aligned_n384 and total_rows % (2 * TILE) != 0
-        self.project(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
-            total_rows, weight_l2, use_aligned_n384, not use_aligned_n384 and not use_tail_n384)
+        use_n256 = not use_aligned_n384 and not use_tail_n384
+        self.n256_projection.main_policy = weight_l2
+        self.n256_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted,
+            wc, TP8_HEADS, 2 * TILE, use_n256)
+        self.n384_projection.main_policy = weight_l2
+        self.n384_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted,
+            wc, TP8_HEADS, min(total_rows, TILE), use_aligned_n384)
 
         tail_tile_rows = TILE
         if use_tail_n384:
@@ -857,16 +845,22 @@ class QKVProjectionBF16(_QKVProjectionTiles):
             state_indices, conv_accepted, wc, TP8_HEADS, tail_tile_rows, use_tail_n384)
 
 
-class QKVProjectionMXFP8Dequant(_QKVProjectionTiles):
-    """Decode QKV weight tiles on AIV and hand them to Cube through two L1 slots."""
+class QKVProjectionMXFP8Dequant:
+    """Decode N256 QKV weights on AIV and hand them to Cube through two L1 slots."""
+
+    def __init__(self):
+        self.n256_projection = Core32ProjectionSchedule(TP8_HEADS, 2 * TILE, 256)
 
     @jit
     def execute(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
-        model_batch, total_rows, weight_l2):
-        use_aligned_n384 = total_rows <= TILE or (model_batch >= 8 and total_rows % TILE == 0)
-        # M256 reuses each decoded weight across more hidden rows in non-aligned cases.
-        self.project(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
-            total_rows, weight_l2, use_aligned_n384, not use_aligned_n384)
+        total_rows, weight_l2):
+        # Keep the M-group count for weight reuse, then distribute active rows across groups.
+        max_tile_rows = 2 * TILE
+        groups = ceil_div(total_rows, max_tile_rows)
+        tile_rows = ceil_div(total_rows, groups * 16) * 16
+        self.n256_projection.main_policy = weight_l2
+        self.n256_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted,
+            wc, TP8_HEADS, tile_rows)
 
 
 class _TP8S8Core32Stage:
@@ -898,7 +892,7 @@ class _TP8S8Core32Stage:
 
         if const_expr(isinstance(wqkv, _MXQKVWeight)):
             self.mxfp8_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
-                state_indices, conv_accepted, wc, model_batch, total_rows, projection_weight_l2)
+                state_indices, conv_accepted, wc, total_rows, projection_weight_l2)
         else:
             self.bf16_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
                 state_indices, conv_accepted, wc, model_batch, total_rows, projection_weight_l2)
