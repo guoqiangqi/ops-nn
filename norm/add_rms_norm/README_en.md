@@ -70,7 +70,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>epsilon</td>
       <td>Optional attribute</td>
-      <td><ul><li>Value added to the denominator to ensure numerical stability and prevent division-by-zero errors. The value must be greater than or equal to zero, corresponding to eps in the formula.</li><li>Default value: 1e-6.</li></ul></td>
+      <td><ul><li>Value added to the denominator to ensure numerical stability and prevent division-by-zero errors. It must be a finite value greater than or equal to zero and not greater than FLT_MAX (3.4028235e38), corresponding to eps in the formula.</li><li>Default value: 1e-6.</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -103,7 +103,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The data types of x1, x2, and gamma must be the same; the data types of y and x must be the same as x1, and rstd is FLOAT32.
+- The shapes of x2, y, and x must be identical to x1; the shape of gamma must match the trailing dimensions of x1.
+- The ranks of x1 and gamma are within [1, 8]; each dimension of every tensor must not exceed INT32_MAX (2147483647).
+- epsilon must be a finite value greater than or equal to zero and not greater than FLT_MAX (3.4028235e38).
 
 ## Invocation Description
 
