@@ -8,11 +8,10 @@
 
 # fmt: off
 
-"""Persistent sequence scheduling with resident FP32 recurrent state for FlashKDA inference."""
+"""Persistent FlashKDA with resident FP32 state and two C32 blocks per recurrence step."""
 
 import os
-from functools import lru_cache
-from cannbotdsl import make_layout, PIPE, MemLoc, Tensor, aot, dtypes
+from cannbotdsl import make_layout, PIPE, MemLoc, Tensor, dtypes
 from cannbotdsl.buffer import Buffer
 from cannbotdsl.lang import vf
 from cannbotdsl.lang.constexpr import const_expr, range_constexpr
@@ -45,8 +44,8 @@ from cannbotdsl.ops.reg import (
     vpack,
     vreinterpret,
     vreinterpret_lanes,
+    vselect,
     vshl,
-    vsub,
     vstore,
     vstore_pack,
     vstore_strided,
@@ -87,8 +86,6 @@ CHUNK_SIZE = 32
 
 PAIR_SIZE = 2 * CHUNK_SIZE
 
-ROWS_PER_AIV = CHUNK_SIZE
-
 SUPPORTED_HEAD_DIM = 128
 
 D_HALF = SUPPORTED_HEAD_DIM // 2
@@ -106,8 +103,6 @@ DIAGONAL_BLOCK_SIZE = 16
 DIAGONAL_BLOCK_COUNT = PAIR_SIZE // DIAGONAL_BLOCK_SIZE
 
 FRACTAL_ELEMENTS = DIAGONAL_BLOCK_SIZE * DIAGONAL_BLOCK_SIZE
-
-compile_cache = getattr(aot, "compile_cache", lru_cache(maxsize=1))
 
 def cast_and_pack_bf16(value, lane_mask):
     value_bf16 = vcast(value, dtypes.bfloat16, mask=lane_mask)
@@ -154,8 +149,14 @@ def load_prepared_fp32_tile(dst, src, tile_idx, column_idx, length, tail, l2_cac
     if valid > 0:
         mem_copy(dst[:valid, None], tile[:valid, None], options=copy_options(l2_cache_ctl=l2_cache_ctl))
 
+
+def load_bf16(source, offset, mask):
+    return vcast(vload_unpack(source, offset, unpack_mode=UnpackMode.B16_TO_B32),
+                 dtypes.float32, mask=mask)
+
+
 class PreparedSequenceInputs:
-    """Read scaled normalized Q/K, activated beta and local gate prefixes."""
+    """Load prepared inputs and pack the operands for one paired C32 step."""
 
     def __init__(self, subblock_idx):
         self.subblock_idx = subblock_idx
@@ -171,6 +172,12 @@ class PreparedSequenceInputs:
         self.l1_recurrent_operands = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((32, 512)), depth=4)
         self.ub_k_fp32_cache = Buffer(MemLoc.UB, dtypes.float32, make_layout((64, 64)))
         self.operand_tiles = None
+        self.configure_tall_operands(64, 2)
+        # C64 inverse scratch can reuse the score staging after its L1 publication.
+        self.ub_q_norm = reinterpret(self.ub_operand_staging, layout=make_layout((64, 64)),
+                                     physical_layout=make_layout((64, 64)), data_format="nd")
+        self.current_prefix = self.gate_slots[1]
+        self.current_q = (self.ub_q[2], self.ub_q[3])
 
     def load_head(self, a_log, bias, value_head_idx):
         pass
@@ -200,28 +207,12 @@ class PreparedSequenceInputs:
     def prefetch_qk_front(self, q, k, chunk_idx):
         self.prefetch_qk_front_geometry(q, k, chunk_idx, self.sequence_length, self.has_tail)
 
-    @jit
-    def prefetch_qk_front_geometry(self, q, k, chunk_idx, length, tail):
-        load_sequence_tile(self.ub_q[(chunk_idx % 2) * 2 + 0], q, chunk_idx * 2, self.subblock_idx, length, tail)
-        load_sequence_tile(self.ub_k[0], k, chunk_idx * 2, self.subblock_idx, length, tail)
-
     def prefetch_qk_back(self, q, k, chunk_idx):
         self.prefetch_qk_back_geometry(q, k, chunk_idx, self.sequence_length, self.has_tail)
 
     @jit
-    def prefetch_qk_back_geometry(self, q, k, chunk_idx, length, tail):
-        load_sequence_tile(self.ub_q[(chunk_idx % 2) * 2 + 1], q, chunk_idx * 2 + 1, self.subblock_idx, length, tail)
-        load_sequence_tile(self.ub_k[1], k, chunk_idx * 2 + 1, self.subblock_idx, length, tail)
-
-    @jit
     def prefetch_gate_and_beta(self, g, beta, chunk_idx):
         self.prefetch_gate_and_beta_geometry(g, beta, chunk_idx, self.sequence_length, self.has_tail)
-
-    @jit
-    def prefetch_gate_and_beta_geometry(self, g, beta, chunk_idx, length, tail):
-        load_prepared_fp32_tile(self.gate_slots[chunk_idx % 2], g, chunk_idx, self.subblock_idx, length, tail, l2_cache_ctl=4)
-        load_prepared_fp32_tile(self.ub_beta_raw, beta, chunk_idx, 0, length, tail)
-        vec_sync_notify(PIPE.MTE2, PIPE.V, 3)
 
     def compute_head_norms_and_activations(self, bound, exchange, block, length):
         return self.finish_prepared_inputs(0, length, True)
@@ -229,77 +220,121 @@ class PreparedSequenceInputs:
     def compute_norms_and_activations(self, bound, exchange, block, chunk):
         return self.finish_prepared_inputs(chunk, self.sequence_length, self.has_tail)
 
-    @jit
-    def finish_prepared_inputs(self, chunk, length, tail):
-        gate_slot = self.gate_slots[chunk % 2]
-        vec_sync_wait(PIPE.MTE2, PIPE.V, 6)
-        vec_sync_wait(PIPE.MTE2, PIPE.V, 3)
-        valid = 64
-        if const_expr(tail):
-            valid = min(64, length - chunk * 64)
-        with vf(mode='simd'):
-            mask, _ = update_mask(64, elem_bits=32)
-            active, _ = update_mask(valid, elem_bits=32)
-            zero = vdups(0.0, dtypes.float32, mask=mask)
-            beta = vselect_raw(vload(self.ub_beta_raw, 0), zero, cond_mask=active)
-            vstore(self.ub_beta, 0, beta, mask)
-            vstore(self.ub_beta_neg, 0, vmuls(beta, -1.0, mask=mask), mask)
-        if self.gate_chunk_size == 32:
-            self.expand_local_prefix(valid, True, gate_slot)
-        else:
-            self.expand_local_prefix(valid, False, gate_slot)
+    def configure_tall_operands(self, chunk, depth):
+        self.recurrent_chunk = chunk
+        physical = make_layout((4, 16, 16, 16), stride=(4112, 256, 16, 1))
+        self.tall_staging = reinterpret(self.ub_recurrent_operands_nz, layout=make_layout((256, 64)),
+                                        physical_layout=physical, data_format="nz")
+        self.l1_recurrent_operands = RingBuffer(MemLoc.L1, dtypes.bfloat16,
+                                               make_layout((4 * chunk, 128)), depth=depth)
 
     @jit
-    def expand_local_prefix(self, valid, add_back: bool, gate_prefix):
-        with vf(mode='simd'):
+    def pack_recurrent_field_rows(self, q, prefix, gamma, scale, panel: int, is_c32: bool, q_is_panel: bool = False):
+        with vf(mode="simd"):
             mask, _ = update_mask(64, elem_bits=32)
-            front = vload(gate_prefix, (min(valid, 32) - 1) * 64)
-            last = vload(gate_prefix, (valid - 1) * 64)
-            if const_expr(not add_back):
-                if valid > 32:
-                    last = vsub(last, front, mask=mask)
-                    for row in dsl_range(32, valid, 1, unroll=2):
-                        value = vsub(vload(gate_prefix, row * 64), front, mask=mask)
-                        vstore(gate_prefix, row * 64, value, mask)
-            for row in dsl_range(valid, 64, 1, unroll=2):
-                vstore(gate_prefix, row * 64, last, mask)
-            vmem_bar('vst_vld')
+            low, _ = update_mask(64, elem_bits=16)
+            last_row = (panel + 1) * 32 - 1 if is_c32 else 63
+            last = vload(prefix, last_row * 64)
+            if const_expr(is_c32 or panel == 0):
+                vstore(gamma, panel * 64, vexp(last, mask=mask), mask)
+            for row in dsl_range(0, 32, 1, unroll=2):
+                token = panel * 32 + row
+                offset = token * 64
+                gate = vload(prefix, offset)
+                decay = vexp(gate, mask=mask)
+                restore = vexp_sub(last, gate, mask=mask)
+                query = load_bf16(q, row * 64 if is_c32 or q_is_panel else offset, mask)
+                key = vload(self.ub_k_fp32_cache, offset)
+                value = load_bf16(self.ub_v_raw, offset, mask)
+                beta = vload_broadcast(self.ub_beta, token)
+                negative_beta = vload_broadcast(self.ub_beta_neg, token)
+                fields = (vmuls(vmul(query, decay, mask=mask), scale, mask=mask),
+                          vmul(key, restore, mask=mask),
+                          vmul(vmul(key, decay, mask=mask), negative_beta, mask=mask),
+                          vmul(value, beta, mask=mask))
+                for field in (0, 1, 2, 3):
+                    target = panel * 128 + field * 32 + row if is_c32 else field * 64 + token
+                    if const_expr(field == K_DECAYED_BETA_OPERAND_INDEX):
+                        half = vcast(fields[field], dtypes.float16, mask=mask)
+                        # The common DMA packet transports both types in raw 16-bit lanes.
+                        packed = vreinterpret(vpack(vreinterpret_lanes(half, dtypes.uint32), dtypes.uint16), dtypes.bfloat16)
+                    else:
+                        packed = cast_and_pack_bf16(fields[field], mask)
+                    vstore_strided(self.tall_staging, target * 16, packed, low,
+                                   block_stride=self.tall_staging.physical_layout.stride[0] // 16)
 
-    @jit
-    def prepare_recurrent_operands(self, scale, chunk_decay, gate_prefix, q_chunk, length):
-        q_panels = (self.ub_q[(q_chunk % 2) * 2], self.ub_q[(q_chunk % 2) * 2 + 1])
-        with vf(mode='simd'):
-            lane_mask, _ = update_mask(D_HALF, elem_bits=32)
-            low_mask, _ = update_mask(D_HALF, elem_bits=16)
-            for panel in range_constexpr(2):
-                last = vload(gate_prefix, (panel * 32 + 31) * D_HALF)
-                vstore(chunk_decay, panel * D_HALF, vexp(last, mask=lane_mask), lane_mask)
-                for row in dsl_range(0, 32, 1, unroll=2):
-                    logical_row = panel * 32 + row
-                    offset = logical_row * D_HALF
-                    prefix = vload(gate_prefix, offset)
-                    decay = vexp(prefix, mask=lane_mask)
-                    restore = vexp_sub(last, prefix, mask=lane_mask)
-                    q = vcast(vload_unpack(q_panels[panel], row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
-                    k = vload(self.ub_k_fp32_cache, offset)
-                    v = vcast(vload_unpack(self.ub_v_raw, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
-                    beta = vload_broadcast(self.ub_beta, logical_row)
-                    negative_beta = vload_broadcast(self.ub_beta_neg, logical_row)
-                    operands = (vmuls(vmul(q, decay, mask=lane_mask), scale, mask=lane_mask), vmul(k, restore, mask=lane_mask), vmul(vmul(k, decay, mask=lane_mask), negative_beta, mask=lane_mask), vmul(v, beta, mask=lane_mask))
-                    for field in (0, 1, 2, 3):
-                        packed = cast_and_pack_bf16(operands[field], lane_mask)
-                        vstore_strided(self.ub_recurrent_operands_nz, logical_row * 16 + field * 4 * self.ub_recurrent_operands_nz.physical_layout.stride[0], packed, low_mask, block_stride=self.ub_recurrent_operands_nz.physical_layout.stride[0] // 16)
-        for panel in range_constexpr(2):
-            if q_chunk * 64 + panel * 32 < length:
-                slot = self.l1_recurrent_operands.next_write()
-                for field in range_constexpr(4):
-                    dst = tile_slice(slot, (32, 128), (0, field)).partition(dim=1, part_id=self.subblock_idx)
-                    src = tile_slice(self.ub_recurrent_operands_nz, (32, 64), (panel, field))
-                    mem_copy(dst, src)
+    def publish_recurrent_panel(self, packet):
+        rows = 4 * self.recurrent_chunk
+        slot = self.l1_recurrent_operands.next_write().partition(dim=1, part_id=self.subblock_idx)
+        mem_copy(slot, tile_slice(self.tall_staging, (rows, 64), (packet, 0)))
 
     def acquire_recurrent_operands(self):
         slot = self.l1_recurrent_operands.next_read()
-        self.operand_tiles = [tile_slice(slot, (32, 128), (0, op)) for op in range(4)]
+        self.operand_tiles = [tile_slice(slot, (self.recurrent_chunk, 128), (field, 0))
+                              for field in range(4)]
+        fp16_packet = reinterpret(slot, dtype=dtypes.float16)
+        self.weighted_key_fp16 = tile_slice(
+            fp16_packet, (self.recurrent_chunk, 128), (K_DECAYED_BETA_OPERAND_INDEX, 0),
+        )
+
+    @jit
+    def finish_prepared_inputs(self, index, length, has_tail):
+        vec_sync_wait(PIPE.MTE2, PIPE.V, 6)
+        vec_sync_wait(PIPE.MTE2, PIPE.V, 3)
+        valid = 64
+        if const_expr(has_tail):
+            valid = min(64, length - index * 64)
+        self.make_prefix(valid, self.gate_chunk_size == 32)
+
+    @jit
+    def make_prefix(self, valid, input_chunk32):
+        raw = self.gate_slots[0]
+        with vf(mode="simd"):
+            mask, _ = update_mask(64, elem_bits=32)
+            used, _ = update_mask(valid, elem_bits=32)
+            zero = vdups(0.0, dtypes.float32, mask=mask)
+            beta = vselect(vload(self.ub_beta_raw, 0), zero, cond_mask=used)
+            vstore(self.ub_beta, 0, beta, mask)
+            vstore(self.ub_beta_neg, 0, vmuls(beta, -1.0, mask=mask), mask)
+            offset = vload(raw, (min(valid, 32) - 1) * 64)
+            if not input_chunk32:
+                offset = zero
+            last = vload(raw, (valid - 1) * 64)
+            for row in dsl_range(0, min(valid, 32), 1, unroll=4):
+                vstore(self.current_prefix, row * 64, vload(raw, row * 64), mask)
+            if valid > 32:
+                last = vadd(last, offset, mask=mask)
+                for row in dsl_range(32, valid, 1, unroll=4):
+                    back = vload(raw, row * 64)
+                    vstore(self.current_prefix, row * 64, vadd(back, offset, mask=mask), mask)
+            for row in dsl_range(valid, 64, 1, unroll=2):
+                vstore(self.current_prefix, row * 64, last, mask)
+            vmem_bar("vst_vld")
+
+    @jit
+    def prefetch_gate_and_beta_geometry(self, gate, beta, index, length, has_tail):
+        load_prepared_fp32_tile(self.gate_slots[0], gate, index, self.subblock_idx, length, has_tail,
+                                   l2_cache_ctl=4)
+        load_prepared_fp32_tile(self.ub_beta_raw, beta, index, 0, length, has_tail)
+        vec_sync_notify(PIPE.MTE2, PIPE.V, 3)
+
+    @jit
+    def prefetch_qk_front_geometry(self, q, k, index, length, has_tail):
+        load_sequence_tile(self.ub_q[0], q, index * 2, self.subblock_idx, length, has_tail)
+        load_sequence_tile(self.ub_k[0], k, index * 2, self.subblock_idx, length, has_tail)
+
+    @jit
+    def prefetch_qk_back_geometry(self, q, k, index, length, has_tail):
+        load_sequence_tile(self.ub_q[1], q, index * 2 + 1, self.subblock_idx, length, has_tail)
+        load_sequence_tile(self.ub_k[1], k, index * 2 + 1, self.subblock_idx, length, has_tail)
+
+    @jit
+    def prepare_recurrent_operands(self, scale, gamma):
+        for panel in range_constexpr(2):
+            self.pack_recurrent_field_rows(self.current_q[panel], self.current_prefix, gamma,
+                                           scale, panel, False, True)
+        self.publish_recurrent_panel(0)
+
 
 class RecurrentStateUpdate:
     """Retain FP32 state in UB and publish BF16 snapshots for Cube products."""
@@ -317,7 +352,7 @@ class RecurrentStateUpdate:
             data_format="nz",
         ).next_write()
         self.state_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM)), depth=2)
-        self.gamma_ub = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((2, D_HALF)), depth=2)
+        self.gamma_ub = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF,)), depth=2)
         self.u_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((PAIR_SIZE, SUPPORTED_HEAD_DIM)), depth=1)
 
     def load(self, gm_state_rows):
@@ -356,11 +391,11 @@ class RecurrentStateUpdate:
         mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
 
     @jit
-    def update_recurrent_state(self, part: int):
-        chunk_decay = self.current_pair_gamma
+    def update_recurrent_state(self):
+        chunk_decay = self.gamma_ub.next_read()
         with vf(mode="simd"):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
-            gamma_c = vload(chunk_decay, part * D_HALF)
+            gamma_c = vload(chunk_decay, 0)
             low_mask, _ = update_mask(D_HALF, elem_bits=16)
             for row in dsl_range(0, SUPPORTED_HEAD_DIM, 1, unroll=4):
                 state_value = vload(self.ub_state_fp32, row * D_HALF)
@@ -378,18 +413,23 @@ class RecurrentStateUpdate:
         vec_sync_wait(PIPE.V, PIPE.MTE3, 7)
         mem_copy(tile_slice(gm_state_rows, (SUPPORTED_HEAD_DIM, D_HALF), (0, self.subblock_idx)), self.ub_state_fp32)
 
+
 class ChunkMatmul:
-    """Compute chunk scores, compose the resident inverse, and update output/state products."""
+    """Compute full-pair score, inverse, output, and state products."""
 
     def __init__(self):
-        self.tile_inv_l1 = tuple(RingBuffer(MemLoc.L1, dtypes.float16, make_layout((32, 32)), depth=1).next_write() for _ in range(2))
+        self.tile_inv_l1 = RingBuffer(
+            MemLoc.L1, dtypes.float16, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=1
+        ).next_write()
         self.packed_inv64_l1 = RingBuffer(
             MemLoc.L1, dtypes.float16, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=1
         ).next_write()
         self.inverse_product_l1 = RingBuffer(
             MemLoc.L1, dtypes.float16, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=1
         ).next_write()
-        self.negative_kkt_l1 = tuple(RingBuffer(MemLoc.L1, dtypes.float16, make_layout((32, 32)), depth=1).next_write() for _ in range(2))
+        self.negative_kkt_l1 = RingBuffer(
+            MemLoc.L1, dtypes.float16, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=1
+        ).next_write()
         self.packed_identity_l1 = RingBuffer(
             MemLoc.L1, dtypes.float16, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=1
         ).next_write()
@@ -398,7 +438,7 @@ class ChunkMatmul:
             MemLoc.L1, dtypes.bfloat16, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=1
         ).next_write()
         self.l0a_recurrent = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((PAIR_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
-        self.l0b_recurrent = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, CHUNK_SIZE)), depth=2)
+        self.l0b_recurrent = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, PAIR_SIZE)), depth=2)
         self.l0b_state = Buffer(MemLoc.L0B, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM)))
         self.l0c_state = RingBuffer(
             MemLoc.L0C, dtypes.float32, make_layout((SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM)), depth=1
@@ -408,21 +448,49 @@ class ChunkMatmul:
         ).next_write()
         self.l0c_w = reinterpret(self.l0c_state, layout=make_layout((PAIR_SIZE, SUPPORTED_HEAD_DIM)), data_format="nz")
         self.l0a_scores = RingBuffer(
-            MemLoc.L0A, dtypes.bfloat16, make_layout((ROWS_PER_AIV, SUPPORTED_HEAD_DIM)), depth=2
+            MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2
         )
         self.raw_l0a_db = RingBuffer(MemLoc.L0A, dtypes.float16, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=2)
+        self.raw_l0c_main = reinterpret(self.l0c_state, layout=make_layout((PAIR_SIZE, PAIR_SIZE)), data_format="nz")
+        self.raw_l0c_aux = reinterpret(self.l0c_o, layout=make_layout((PAIR_SIZE, PAIR_SIZE)), data_format="nz")
         self.l0c_kkt = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=1).next_write()
         self.l0c_qkt = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=1).next_write()
-        # Current score Fixpipe is consumed before diagonal inversion; next
-        # scores start after both C32 updates. Reuse these dead C0 roots so
-        # inverse1 does not wait for current state/output Fixpipe's last read.
-        self.raw_l0c_main = reinterpret(self.l0c_kkt, layout=make_layout((PAIR_SIZE, PAIR_SIZE)), data_format="nz")
-        self.raw_l0c_aux = reinterpret(self.l0c_qkt, layout=make_layout((PAIR_SIZE, PAIR_SIZE)), data_format="nz")
         self.w_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((PAIR_SIZE, SUPPORTED_HEAD_DIM)), depth=1)
+        self.raw_l0b_pending = []
+        self.raw_operand_layout = make_layout((PAIR_SIZE, SUPPORTED_HEAD_DIM))
+        l0b_cache_0 = self.l0b_recurrent.next_write()
+        l0b_cache_1 = self.l0b_recurrent.next_write()
+        l0b_cache_2 = self.l0b_state
+        k_transpose_panels = []
+        panel_layout = ((0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1))
+        for slot, panel in panel_layout:
+            operand = reinterpret(
+                (l0b_cache_0, l0b_cache_1, l0b_cache_2)[slot],
+                layout=make_layout((DIAGONAL_BLOCK_SIZE, SUPPORTED_HEAD_DIM)),
+                offset=panel * DIAGONAL_BLOCK_SIZE * SUPPORTED_HEAD_DIM * 2,
+                data_format="nz",
+            )
+            k_transpose_panels.append(operand)
+        self.k_transpose_l0b_cache = tuple(k_transpose_panels)
+        fallback_panels = []
+        fallback_layout = ((0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2), (1, 3), (2, 0), (2, 1))
+        for slot, panel in fallback_layout:
+            operand = reinterpret(
+                (l0b_cache_0, l0b_cache_1, l0b_cache_2)[slot],
+                layout=make_layout((DIAGONAL_BLOCK_SIZE, SUPPORTED_HEAD_DIM)),
+                offset=panel * DIAGONAL_BLOCK_SIZE * SUPPORTED_HEAD_DIM * 2,
+                data_format="nz",
+            )
+            fallback_panels.append(operand)
+        self.k_transpose_l0b_fallback_cache = tuple(fallback_panels)
+
         # Complete32 score blocks reuse existing score slots and phase-disjoint state RHS.
         self.complete_score_left = (self.l0a_scores.next_write(), self.l0a_scores.next_write())
-        self.score_rhs_ring = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((32, 128)), depth=2)
-        self.complete_score_right = (self.score_rhs_ring.next_write(), self.score_rhs_ring.next_write())
+        self.complete_score_right = tuple(
+            reinterpret(self.l0b_state, layout=make_layout((32, 128)), offset=index * 8192,
+                        data_format="nz", physical_layout=make_layout((8, 2, 16, 16)))
+            for index in range(3)
+        )
         self.complete_score_c = tuple(
             reinterpret(root, layout=make_layout((32, 128)), data_format="nz",
                         physical_layout=make_layout((8, 2, 16, 16)))
@@ -432,133 +500,214 @@ class ChunkMatmul:
         self.pair_cross_l1 = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((32, 32)))
         self.pair_first_l1 = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((32, 256)))
 
+    @staticmethod
+    def l0_matrix_block_offset_elems(row_block: int, col_block: int):
+        return (row_block * DIAGONAL_BLOCK_COUNT + col_block) * FRACTAL_ELEMENTS
 
     @staticmethod
     def zero_fp16_l1(l1):
         cube_fill_l1_zero(l1, repeat=256, blk_num=1, dst_gap=0)
 
+    @staticmethod
+    def publish_resident_inverse_bf16_l1(dst_ring_buffer, c_tile):
+        mem_copy(dst_ring_buffer, c_tile, options=copy_options(unit_flag=3))
+
+    @staticmethod
+    def _pair_inverse_compact_view(root, outer_size: int, contract_size: int):
+        return reinterpret(root, layout=make_layout((outer_size, contract_size)), data_format="nz", physical_layout=make_layout((contract_size // 16, outer_size // 16, 16, 16)))
+
+    @staticmethod
+    def _pair_inverse_fractal_block(slot, outer_block: int, contract_block: int):
+        outer_blocks = slot.shape[0] // DIAGONAL_BLOCK_SIZE
+        fractal = contract_block * outer_blocks + outer_block
+        return reinterpret(slot, layout=make_layout((16, 16)), offset=fractal * 512, data_format="nz", physical_layout=make_layout((1, 1, 16, 16)))
 
     @jit
-    def compose_chunk_inverse(self, identity, part: int):
-        negative = self.negative_kkt_l1[part]
-        diagonal = self.tile_inv_l1[part]
-        # This intermediate only feeds the lower-left 16x16 tile.
-        left = reinterpret(self.raw_l0a_db.next_write(), layout=make_layout((16, 16)),
-                           physical_layout=make_layout((1, 1, 16, 16)), data_format='nz')
-        right = reinterpret(self.l0b_recurrent.next_write(), dtype=dtypes.float16, layout=make_layout((16, 16)),
-                            physical_layout=make_layout((1, 1, 16, 16)), data_format='nz')
-        mem_copy(left, negative[16:32, 0:16])
-        mem_copy(right, diagonal[0:16, 0:16].permute(1, 0))
-        product = reinterpret(self.raw_l0c_aux, layout=make_layout((16, 16)),
-                              physical_layout=make_layout((1, 1, 16, 16)), data_format='nz')
-        matmul(product, left, right, init=True, unit_flag=3)
-        temporary = tile_slice(self.inverse_product_l1, (16, 16), (part, part))
-        mem_copy(temporary, product, options=copy_options(unit_flag=3))
-        left = reinterpret(self.raw_l0a_db.next_write(), layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
-        right = reinterpret(self.l0b_recurrent.next_write(), dtype=dtypes.float16, layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
-        mem_copy(left, diagonal)
-        mem_copy(right, identity[0:32, 0:32].permute(1, 0))
-        mem_copy(right[0:16, 16:32], temporary.permute(1, 0))
-        result = reinterpret(self.raw_l0c_main, layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
-        matmul(result, left, right, init=True, unit_flag=3)
-        mem_copy(tile_slice(self.resident_inv_l1, (32, 32), (part, part)), result, options=copy_options(unit_flag=3))
+    def _initialize_inverse_l0a_background(self, left, first_chunk):
+        if first_chunk:
+            mem_copy(left, self.zero_l1)
+
+    def compose_chunk_inverse64(self, identity, first_chunk):
+        negative = self.negative_kkt_l1
+        diagonal = self.tile_inv_l1
+        # Only T0/T1 are consumed: one complete M32N32K16 product.
+        left = self._pair_inverse_compact_view(self.raw_l0a_db.next_write(), 32, 16)
+        raw_right = self.l0b_recurrent.next_write().reinterpret(layout=self.raw_operand_layout, dtype=dtypes.float16, data_format="nz")
+        right = self._pair_inverse_compact_view(raw_right, 32, 16)
+        for pair in range_constexpr(2):
+            mem_copy(self._pair_inverse_fractal_block(left, pair, 0), tile_slice(negative, (16, 16), (pair * 2 + 1, pair * 2)))
+            mem_copy(self._pair_inverse_fractal_block(right, pair, 0), tile_slice(diagonal, (16, 16), (pair * 2, pair * 2)).permute(1, 0))
+        first_c = self._pair_inverse_compact_view(self.raw_l0c_aux, 32, 32)
+        matmul(first_c, self._pair_inverse_compact_view(self.raw_l0a_db.next_read(), 32, 16), right, init=True, unit_flag=3)
+        power = self._pair_inverse_compact_view(self.inverse_product_l1, 32, 32)
+        mem_copy(power, first_c, options=copy_options(unit_flag=3))
+        left = self.raw_l0a_db.next_write()
+        right = self.l0b_recurrent.next_write().reinterpret(layout=self.raw_operand_layout, dtype=dtypes.float16, data_format='nz')
+        self.raw_l0b_pending.append(reinterpret(right, layout=make_layout((PAIR_SIZE, PAIR_SIZE)), data_format="nz"))
+        # A1 keeps its zero background between chunks of the same head.
+        self._initialize_inverse_l0a_background(left, first_chunk)
+        for block in range_constexpr(DIAGONAL_BLOCK_COUNT):
+            source = tile_slice(diagonal, (DIAGONAL_BLOCK_SIZE, DIAGONAL_BLOCK_SIZE), (block, block))
+            target = reinterpret(left, layout=make_layout((DIAGONAL_BLOCK_SIZE, DIAGONAL_BLOCK_SIZE)), offset=self.l0_matrix_block_offset_elems(block, block) * 2, physical_layout=make_layout(((DIAGONAL_BLOCK_SIZE + 15) // 16, (DIAGONAL_BLOCK_SIZE + 15) // 16, 16, 16), stride=left.physical_layout.stride))
+            mem_copy(target, source)
+        mem_copy(reinterpret(right, layout=make_layout((PAIR_SIZE, PAIR_SIZE)), data_format="nz"), (identity).permute(1, 0))
+        # Keep the full64 second composition, including exact zero off-diagonals.
+        # Persistent consumes the entire resident inverse, unlike staged pair-W/U.
+        right_full = self._pair_inverse_compact_view(right, 64, 64)
+        for pair in range_constexpr(2):
+            mem_copy(self._pair_inverse_fractal_block(right_full, pair * 2, pair * 2 + 1), tile_slice(power, (16, 16), (pair, pair)).permute(1, 0))
+        self.begin_mmad_raw_l0ab_db_packed64(self.raw_l0c_main, init_c=True, unit_flag=3)
+        # The BF16 resident publication below consumes the same completion last.
+        mem_copy(self.packed_inv64_l1, self.raw_l0c_main, options=copy_options(unit_flag=2))
+        self.compose_odd_even_lower32_to64_accum_full64(negative, self.packed_inv64_l1)
+
+    def compute_u_pre_and_w(self, preprocessing, recurrent_state):
+        inverse_fp16 = self._load_resident_inv_to_l0a(self.packed_inv64_l1, dtypes.float16)
+        k_beta_l0b = self._load_beta_to_l0b(preprocessing.weighted_key_fp16, dtypes.float16)
+        # W uses O's accumulator until Q@state, so its L1 copy can overlap U_pre.
+        matmul(self.l0c_o, inverse_fp16, k_beta_l0b, init=True)
+        mem_copy(self.w_l1.next_write(), self.l0c_o)
+        inverse_bf16 = self._load_resident_inv_to_l0a(self.resident_inv_l1, dtypes.bfloat16)
+        v_beta_l0b = self._load_beta_to_l0b(preprocessing.operand_tiles[V_BETA_OPERAND_INDEX])
+        matmul(self.l0c_w, inverse_bf16, v_beta_l0b, init=True)
+
+    def compute_w_state_and_q_state(self, preprocessing, recurrent_state):
+        state_l0b = self.l0b_state
+        state_l0b_source = recurrent_state.state_l1.next_read()
+        state_l0b = state_l0b.reinterpret(layout=make_layout(state_l0b_source.shape))
+        mem_copy(state_l0b, state_l0b_source)
+        w_l0a = self.l0a_recurrent.next_write()
+        w_l0a_source = self.w_l1.next_read()
+        w_l0a = w_l0a.reinterpret(layout=make_layout(w_l0a_source.shape))
+        mem_copy(w_l0a, w_l0a_source)
+        q_l0a = self.l0a_recurrent.next_write()
+        q_l0a_source = preprocessing.operand_tiles[Q_DECAYED_OPERAND_INDEX]
+        q_l0a = q_l0a.reinterpret(layout=make_layout(q_l0a_source.shape))
+        mem_copy(q_l0a, q_l0a_source)
+        matmul(self.l0c_w, w_l0a, state_l0b, init=False)
+        matmul(self.l0c_o, q_l0a, state_l0b, init=True)
+        mem_copy(recurrent_state.u_l1.next_write(), self.l0c_w)
+
+    @jit
+    def compute_output_and_state_delta(
+        self, preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx
+    ):
+        k_l0b = self.l0b_recurrent.next_write()
+        k_l0b_source = preprocessing.operand_tiles[K_RESTORED_OPERAND_INDEX].permute(1, 0)
+        k_l0b = k_l0b.reinterpret(layout=make_layout(k_l0b_source.shape))
+        mem_copy(k_l0b, k_l0b_source)
+        causal_scores_l0a = self.l0a_recurrent.next_write()
+        causal_scores_l0a_source = scores_and_inverse.mqk_l1.next_read()
+        causal_scores_l0a = causal_scores_l0a.reinterpret(layout=make_layout(causal_scores_l0a_source.shape))
+        mem_copy(causal_scores_l0a, causal_scores_l0a_source)
+        u_l1 = recurrent_state.u_l1.next_read()
+        u_l0a = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((SUPPORTED_HEAD_DIM, PAIR_SIZE)), data_format='nz')
+        u_l0a_source = u_l1.permute(1, 0)
+        u_l0a = u_l0a[tuple(map(slice, u_l0a_source.shape))]
+        mem_copy(u_l0a, u_l0a_source)
+        matmul(self.l0c_state, u_l0a, k_l0b, init=True)
+        u_l0b = self.l0b_recurrent.next_write()
+        u_l0b_source = u_l1.permute(1, 0)
+        u_l0b = u_l0b.reinterpret(layout=make_layout(u_l0b_source.shape))
+        mem_copy(u_l0b, u_l0b_source)
+        matmul(self.l0c_o, causal_scores_l0a, u_l0b, init=False)
+        mem_copy(recurrent_state.ub_state_delta, (self.l0c_state).partition(dim=1))
+        output_tile = tile_slice(out, (PAIR_SIZE, SUPPORTED_HEAD_DIM), (chunk_idx, 0))
+        if const_expr(self.has_tail):
+            valid_rows = self.sequence_length - chunk_idx * PAIR_SIZE
+            if valid_rows > PAIR_SIZE:
+                valid_rows = PAIR_SIZE
+            mem_copy(output_tile[:valid_rows, None], self.l0c_o[:valid_rows, None], options=copy_options(l2_cache_ctl=4))
+        else:
+            mem_copy(output_tile, self.l0c_o, options=copy_options(l2_cache_ctl=4))
+
+    def begin_mmad_raw_l0ab_db_packed64(self, c_tile, *, init_c: bool, unit_flag: int):
+        """发起 full64 raw MMAD，显式指定 init/accumulate。"""
+        l0a_read = self.raw_l0a_db.next_read()
+        l0b_read = self.raw_l0b_pending.pop(0)
+        matmul(c_tile, l0a_read, l0b_read, init=init_c, unit_flag=unit_flag)
+
+    def prepare_packed64_identity_l1(self, gm_identity16):
+        """构造 packed 64x64 identity。"""
+        identity_write = self.packed_identity_l1
+        self.zero_fp16_l1(identity_write)
+        cube_sync_pipe(PIPE.MTE2)
+        for diagonal_tile in range_constexpr(DIAGONAL_BLOCK_COUNT):
+            mem_copy(
+                tile_slice(identity_write, (16, 16), (diagonal_tile, diagonal_tile)),
+                tile_slice(gm_identity16, (16, 16), (0, 0)),
+            )
+        return self.packed_identity_l1
+
+    def compose_odd_even_lower32_to64_accum_full64(self, scratch, packed_inv):
+        """Compose only E32=J1@(N10@J0), preserving baseline FP16/BF16 rounds."""
+        self.publish_resident_inverse_bf16_l1(self.resident_inv_l1, self.raw_l0c_main)
+        left = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((32, 32)), dtype=dtypes.float16, data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        right = reinterpret(self.l0b_recurrent.next_write(), layout=make_layout((32, 32)), dtype=dtypes.float16, data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        mem_copy(left, scratch[32:64, 0:32])
+        mem_copy(right, packed_inv[0:32, 0:32].permute(1, 0))
+        cross = reinterpret(self.raw_l0c_aux, layout=make_layout((32, 32)), data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        matmul(cross, left, right, init=True)
+        temporary = reinterpret(self.pair_cross_l1, dtype=dtypes.float16)
+        mem_copy(temporary, cross)
+        left = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((32, 32)), dtype=dtypes.float16, data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        right = reinterpret(self.l0b_recurrent.next_write(), layout=make_layout((32, 32)), dtype=dtypes.float16, data_format="nz", physical_layout=make_layout((2, 2, 16, 16)))
+        mem_copy(left, packed_inv[32:64, 32:64])
+        mem_copy(right, temporary.permute(1, 0))
+        matmul(cross, left, right, init=True)
+        mem_copy(self.resident_inv_l1[32:64, 0:32], cross)
+        mem_copy(packed_inv[32:64, 0:32], cross)
+
+    def _load_beta_to_l0b(self, beta_read, dtype=dtypes.bfloat16):
+        destination_2 = self.l0b_recurrent.next_write()
+        destination_2_source = beta_read.permute(1, 0)
+        destination_2 = destination_2.reinterpret(dtype=dtype, layout=make_layout(destination_2_source.shape))
+        mem_copy(destination_2, destination_2_source)
+        return destination_2
+
+    def _load_resident_inv_to_l0a(self, source, dtype):
+        raw = self.l0a_recurrent.next_write()
+        dst = raw.reinterpret(dtype=dtype, layout=make_layout((PAIR_SIZE, PAIR_SIZE)),
+                              physical_layout=make_layout((4, 4, 16, 16), stride=raw.physical_layout.stride))
+        mem_copy(dst, source)
+        return dst
+
+    @jit
+    def compute_shared_kkt_and_qkt(self, scores_and_inverse):
+        main = reinterpret(scores_and_inverse.l1_score_operands.next_read(),
+                           layout=make_layout((64, 512)), data_format="nz",
+                           physical_layout=make_layout((32, 4, 16, 16)))
+        left0, left1 = self.complete_score_left
+        right0, right1, right_cross = self.complete_score_right
+        kkt, qkt = self.complete_score_c
+        mem_copy(right0, main[0:32, 256:384])
+        mem_copy(right1, main[32:64, 384:512])
+        mem_copy(right_cross, main[0:32, 384:512])
+        mem_copy(left0, main[0:32, 0:128])
+        mem_copy(left1, main[32:64, 0:128])
+        matmul(kkt[0:32, 0:32], left0, right0, init=True)
+        matmul(kkt[0:32, 96:128], left1, right1, init=True)
+        matmul(kkt[0:32, 64:96], left1, right_cross, init=True)
+        mem_copy(scores_and_inverse.ub_kkt, kkt.partition(dim=1))
+        mem_copy(left0, main[0:32, 128:256])
+        mem_copy(left1, main[32:64, 128:256])
+        matmul(qkt[0:32, 0:32], left0, right0, init=True)
+        matmul(qkt[0:32, 96:128], left1, right1, init=True)
+        matmul(qkt[0:32, 64:96], left1, right_cross, init=True)
+        mem_copy(scores_and_inverse.ub_mqk, qkt.partition(dim=1))
+
+    prepare_chunk_identity_l1 = prepare_packed64_identity_l1
 
     def compute_kkt_and_qkt(self, scores_and_inverse, shared_references):
         self.compute_shared_kkt_and_qkt(scores_and_inverse)
 
-    @jit
-    def compute_u_pre_and_w(self, preprocessing, recurrent_state, part: int):
-        inverse = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
-        mem_copy(inverse, tile_slice(self.resident_inv_l1, (32, 32), (part, part)))
-        right = reinterpret(self.l0b_recurrent.next_write(), layout=make_layout((128, 32)), physical_layout=make_layout((2, 8, 16, 16)), data_format='nz')
-        mem_copy(right, preprocessing.operand_tiles[K_DECAYED_BETA_OPERAND_INDEX].permute(1, 0))
-        out = reinterpret(self.l0c_o, layout=make_layout((32, 128)), physical_layout=make_layout((8, 2, 16, 16)), data_format='nz')
-        matmul(out, inverse, right, init=True)
-        mem_copy(self.w_l1.next_write()[0:32, 0:128], out)
-        right = reinterpret(self.l0b_recurrent.next_write(), layout=make_layout((128, 32)), physical_layout=make_layout((2, 8, 16, 16)), data_format='nz')
-        mem_copy(right, preprocessing.operand_tiles[V_BETA_OPERAND_INDEX].permute(1, 0))
-        work = reinterpret(self.l0c_w, layout=make_layout((32, 128)), physical_layout=make_layout((8, 2, 16, 16)), data_format='nz')
-        matmul(work, inverse, right, init=True)
-
-    @jit
-    def compute_w_state_and_q_state(self, preprocessing, recurrent_state, part: int):
-        mem_copy(self.l0b_state, recurrent_state.state_l1.next_read())
-        left = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((32, 128)), physical_layout=make_layout((8, 2, 16, 16)), data_format='nz')
-        mem_copy(left, self.w_l1.next_read()[0:32, 0:128])
-        query = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((32, 128)), physical_layout=make_layout((8, 2, 16, 16)), data_format='nz')
-        mem_copy(query, preprocessing.operand_tiles[Q_DECAYED_OPERAND_INDEX])
-        work = reinterpret(self.l0c_w, layout=make_layout((32, 128)), physical_layout=make_layout((8, 2, 16, 16)), data_format='nz')
-        out = reinterpret(self.l0c_o, layout=make_layout((32, 128)), physical_layout=make_layout((8, 2, 16, 16)), data_format='nz')
-        matmul(work, left, self.l0b_state, init=False)
-        matmul(out, query, self.l0b_state, init=True)
-        mem_copy(recurrent_state.u_l1.next_write()[0:32, 0:128], work)
-
-    @jit
-    def compute_output_and_state_delta(self, preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx, part: int):
-        right = reinterpret(self.l0b_recurrent.next_write(), layout=make_layout((128, 32)), physical_layout=make_layout((2, 8, 16, 16)), data_format='nz')
-        mem_copy(right, preprocessing.operand_tiles[K_RESTORED_OPERAND_INDEX].permute(1, 0))
-        value = recurrent_state.u_l1.next_read()[0:32, 0:128]
-        left = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((128, 32)), physical_layout=make_layout((2, 8, 16, 16)), data_format='nz')
-        mem_copy(left, value.permute(1, 0))
-        matmul(self.l0c_state, left, right, init=True)
-        causal = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((32, 32)), physical_layout=make_layout((2, 2, 16, 16)), data_format='nz')
-        mem_copy(causal, tile_slice(self.current_causal_scores, (32, 32), (part, part)))
-        right = reinterpret(self.l0b_recurrent.next_write(), layout=make_layout((128, 32)), physical_layout=make_layout((2, 8, 16, 16)), data_format='nz')
-        mem_copy(right, value.permute(1, 0))
-        output = reinterpret(self.l0c_o, layout=make_layout((32, 128)), physical_layout=make_layout((8, 2, 16, 16)), data_format='nz')
-        matmul(output, causal, right, init=False)
-        mem_copy(recurrent_state.ub_state_delta, self.l0c_state.partition(dim=1))
-        destination = tile_slice(out, (32, 128), (chunk_idx * 2 + part, 0))
-        if const_expr(self.has_tail):
-            valid = min(32, self.sequence_length - chunk_idx * 64 - part * 32)
-            mem_copy(destination[:valid, None], output[:valid, None], options=copy_options(l2_cache_ctl=4))
-        else:
-            mem_copy(destination, output, options=copy_options(l2_cache_ctl=4))
-
-
-    def prepare_chunk_identity_l1(self, gm_identity16):
-        identity = reinterpret(self.packed_identity_l1, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)),
-                               physical_layout=make_layout((2, 2, 16, 16)), data_format="nz")
-        cube_fill_l1_zero(identity, repeat=64, blk_num=1, dst_gap=0)
-        cube_sync_pipe(PIPE.MTE2)
-        for diagonal_tile in range_constexpr(2):
-            mem_copy(tile_slice(identity, (16, 16), (diagonal_tile, diagonal_tile)),
-                     tile_slice(gm_identity16, (16, 16), (0, 0)))
-        return identity
-
-    @jit
-    def compute_shared_kkt_and_qkt(self, scores_and_inverse):
-        source = reinterpret(scores_and_inverse.l1_score_operands.next_read(), layout=make_layout((64, 512)), data_format='nz', physical_layout=make_layout((32, 4, 16, 16)))
-        a0, a1 = self.complete_score_left
-        b0, b1 = self.complete_score_right
-        kkt, qkt = self.complete_score_c
-        kk0 = scores_and_inverse.ub_kkt0[0:32, 0:32]
-        kk1 = scores_and_inverse.ub_kkt1[0:32, 0:32]
-        qk = scores_and_inverse.ub_mqk[0:32, 0:32]
-        mem_copy(b0, source[0:32, 256:384])
-        mem_copy(a0, source[0:32, 0:128])
-        matmul(kkt[0:32, 0:32], a0, b0, init=True)
-        mem_copy(a1, source[0:32, 128:256])
-        mem_copy(kk0, kkt[0:32, 0:32], options=copy_options(dst_subblock=0))
-        matmul(qkt[0:32, 0:32], a1, b0, init=True)
-        mem_copy(a0, source[32:64, 0:128])
-        mem_copy(b1, source[32:64, 384:512])
-        mem_copy(qk, qkt[0:32, 0:32], options=copy_options(dst_subblock=0))
-        matmul(kkt[0:32, 32:64], a0, b1, init=True)
-        mem_copy(a1, source[32:64, 128:256])
-        mem_copy(kk1, kkt[0:32, 32:64], options=copy_options(dst_subblock=1))
-        matmul(qkt[0:32, 32:64], a1, b1, init=True)
-        mem_copy(qk, qkt[0:32, 32:64], options=copy_options(dst_subblock=1))
-
 
 class GateWeightedScoresAndDiagonalInverse:
-    """Prepare relative-decay score panels and solve four diagonal 16x16 blocks."""
+    """Construct the three causal score blocks and diagonal inverse tiles."""
 
     def __init__(self, subblock_idx, preprocessing):
         self.subblock_idx = subblock_idx
-        # Current KKT depends on K-left reaching L1/L0. That field's UB
-        # source is therefore dead; next score production starts after inverse.
-        self.ub_negative_kkt = reinterpret(preprocessing.ub_operand_staging, dtype=dtypes.float32, layout=make_layout((32, 64)), physical_layout=make_layout((32, 64)), data_format='nd')
+        self.ub_negative_kkt = preprocessing.ub_q_norm.view(dtype=dtypes.float32).flatten()[0 : 32 * 64,].reshape((32, 64))
         self.ub_score_complete32 = preprocessing.ub_operand_staging
         self.ub_score_operands_nz = reinterpret(
             preprocessing.ub_operand_staging, layout=make_layout((128, 128)), data_format="nz",
@@ -567,57 +716,47 @@ class GateWeightedScoresAndDiagonalInverse:
         self.l1_score_operands = RingBuffer(
             MemLoc.L1, dtypes.bfloat16, make_layout((18 * DIAGONAL_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1
         )
-        # Independent FIX->V ownership for the two C32 destinations.
-        # Keep the original 64-element pitch for the unchanged VF loads.
-        self.ub_kkt0 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((ROWS_PER_AIV, PAIR_SIZE)), depth=1).next_write()
-        self.ub_kkt1 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((ROWS_PER_AIV, PAIR_SIZE)), depth=1).next_write()
+        self.ub_kkt = RingBuffer(
+            MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, PAIR_SIZE)), depth=1
+        ).next_write()
         self.ub_mqk = RingBuffer(
-            MemLoc.UB, dtypes.float32, make_layout((ROWS_PER_AIV, PAIR_SIZE)), depth=1
+            MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, PAIR_SIZE)), depth=1
         ).next_write()
         self.ub_negative_kkt_nz = reinterpret(
             preprocessing.ub_recurrent_operands_nz,
             dtype=dtypes.float16,
-            layout=make_layout((ROWS_PER_AIV, PAIR_SIZE)),
+            layout=make_layout((CHUNK_SIZE, PAIR_SIZE)),
             data_format="nz",
             physical_layout=make_layout(
-                ((PAIR_SIZE + 15) // 16, (ROWS_PER_AIV + 15) // 16, 16, 16),
-                stride=((ROWS_PER_AIV + 15) // 16 * 256 + 16, 256, 16, 1),
+                ((PAIR_SIZE + 15) // 16, (CHUNK_SIZE + 15) // 16, 16, 16),
+                stride=((CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1),
             ),
         )
         self.ub_mqk_nz = reinterpret(
             preprocessing.ub_recurrent_operands_nz,
-            layout=make_layout((ROWS_PER_AIV, PAIR_SIZE)),
+            layout=make_layout((CHUNK_SIZE, PAIR_SIZE)),
             offset=33 * 16 * 4 * 2,
             data_format="nz",
             physical_layout=make_layout(
-                ((PAIR_SIZE + 15) // 16, (ROWS_PER_AIV + 15) // 16, 16, 16),
-                stride=((ROWS_PER_AIV + 15) // 16 * 256 + 16, 256, 16, 1),
+                ((PAIR_SIZE + 15) // 16, (CHUNK_SIZE + 15) // 16, 16, 16),
+                stride=((CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1),
             ),
         )
         self.mqk_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((PAIR_SIZE, PAIR_SIZE)), depth=1)
         self.ub_diag_inv_nz = RingBuffer(
             MemLoc.UB,
             dtypes.float16,
-            make_layout((ROWS_PER_AIV, PAIR_SIZE)),
+            make_layout((CHUNK_SIZE, PAIR_SIZE)),
             depth=1,
             physical_layout=make_layout(
-                ((PAIR_SIZE + 16 - 1) // 16, (ROWS_PER_AIV + 15) // 16, 16, 16),
-                stride=((ROWS_PER_AIV + 15) // 16 * 256 + 16, 256, 16, 1),
+                ((PAIR_SIZE + 16 - 1) // 16, (CHUNK_SIZE + 15) // 16, 16, 16),
+                stride=((CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1),
             ),
             data_format="nz",
         ).next_write()
-        # The K-left field was copied first. Current KKT cannot be available
-        # until that field has reached L1 and L0, so its first 2 KiB are dead.
-        # Next score production starts only after the current inverse finishes.
-        self.ub_inverse_prefix = reinterpret(preprocessing.ub_operand_staging, dtype=dtypes.float32, layout=make_layout((16, 32)), physical_layout=make_layout((16, 32)), offset=8320, data_format='nd')
+        self.ub_inverse_prefix = Buffer(MemLoc.UB, dtypes.float32, make_layout((16, 32)))
         self.ub_inverse_indices = reinterpret(
             self.ub_inverse_prefix, layout=make_layout((2, 32)), offset=11 * 32 * 4, dtype=dtypes.uint32
-        )
-
-    def store_score_operand16(self, value, tile, row, lane_mask):
-        vstore_strided(
-            self.ub_score_operands_nz, (tile * DIAGONAL_BLOCK_SIZE + row) * 16, value, lane_mask,
-            block_stride=self.ub_score_operands_nz.physical_layout.stride[0] // 16,
         )
 
     @jit
@@ -631,7 +770,7 @@ class GateWeightedScoresAndDiagonalInverse:
                 packed_inverse = vreinterpret(
                     vpack(vreinterpret_lanes(inverse_fp16, dtypes.uint32), dtypes.uint16), dtypes.float16,
                 )
-                for row in dsl_range(0, ROWS_PER_AIV, 1, unroll=4):
+                for row in dsl_range(0, CHUNK_SIZE, 1, unroll=4):
                     vstore_strided(
                         self.ub_diag_inv_nz, row * 16, packed_inverse, low,
                         block_stride=self.ub_diag_inv_nz.physical_layout.stride[0] // 16,
@@ -641,11 +780,9 @@ class GateWeightedScoresAndDiagonalInverse:
             with vf(mode="simd"):
                 self.solve_diagonal_inverse_rows(start, count)
                 vmem_bar("vst_vld")
-        copy_source = reinterpret(self.ub_diag_inv_nz, layout=make_layout((32, 32)), data_format="nz", physical_layout=make_layout((2, 2, 16, 16), stride=(528, 256, 16, 1)))
-        if self.subblock_idx == 0:
-            mem_copy(matmul_stage.tile_inv_l1[0], copy_source)
-        else:
-            mem_copy(matmul_stage.tile_inv_l1[1], copy_source)
+        copy_destination = matmul_stage.tile_inv_l1.partition(dim=0, part_id=self.subblock_idx)
+        copy_source = self.ub_diag_inv_nz
+        mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
 
     @jit
     def solve_diagonal_inverse_rows(self, start, count):
@@ -659,6 +796,7 @@ class GateWeightedScoresAndDiagonalInverse:
             block_idx = vbitwise_and(lane_idx, vdups(16, dtypes.uint32), mask=lane_mask)
             lane_in_block = vbitwise_and(lane_idx, vdups(15, dtypes.uint32), mask=lane_mask)
             block_base = vadd(vshl(block_idx, 6, mask=lane_mask), block_idx, mask=lane_mask)
+            block_base = vadds(block_base, self.subblock_idx * 32, mask=lane_mask)
             vstore(self.ub_inverse_indices, 0, lane_in_block, lane_mask)
             vstore(self.ub_inverse_indices, 32, block_base, lane_mask)
         else:
@@ -706,135 +844,59 @@ class GateWeightedScoresAndDiagonalInverse:
                 vpack(vreinterpret_lanes(inverse_fp16, dtypes.uint32), dtypes.uint16), dtypes.float16,
             )
             vstore_strided(
-                self.ub_diag_inv_nz, row * 16,
+                self.ub_diag_inv_nz, self.subblock_idx * 2 * self.ub_diag_inv_nz.physical_layout.stride[0] + row * 16,
                 packed_inverse, mask_b16, block_stride=16 + self.ub_diag_inv_nz.physical_layout.stride[0] // 16,
             )
 
     @jit
     def apply_beta_and_mask_kkt(self, preprocessing, matmul_stage):
-        if self.subblock_idx == 0:
-            self.apply_beta_and_mask_kkt_ready(preprocessing, matmul_stage, self.ub_kkt0)
-        else:
-            self.apply_beta_and_mask_kkt_ready(preprocessing, matmul_stage, self.ub_kkt1)
-
-    @jit
-    def apply_beta_and_mask_kkt_ready(self, preprocessing, matmul_stage, ready_kkt):
-        with vf(mode='simd'):
-            mask, _ = update_mask(64, elem_bits=32)
-            low, _ = update_mask(64, elem_bits=16)
-            zero = vdups(0., dtypes.float32, mask=mask)
-            for row in dsl_range(0, 32, 1, unroll=4):
-                lower, _ = update_mask(row, elem_bits=32)
-                beta = vload_broadcast(preprocessing.ub_beta_neg, self.subblock_idx * 32 + row)
-                value = vmul(vload(ready_kkt, row * 64), beta, mask=mask)
-                negative = vselect_raw(value, zero, cond_mask=lower)
-                rounded = vcast(negative, dtypes.float16, mask=mask)
-                # Preserve the original persistent FP16 diagonal-solve input.
-                vstore(self.ub_negative_kkt, row * 64, vcast(rounded, dtypes.float32, mask=mask), mask)
-                off_diagonal, _ = update_mask(min(1, max(0, row - 15)) * 16, elem_bits=32)
-                value = vselect_raw(negative, zero, cond_mask=off_diagonal)
-                rounded = vcast(value, dtypes.float16, mask=mask)
-                packed = vreinterpret(vpack(vreinterpret_lanes(rounded, dtypes.uint32), dtypes.uint16), dtypes.float16)
-                vstore_strided(self.ub_negative_kkt_nz, row * 16, packed, low, block_stride=self.ub_negative_kkt_nz.physical_layout.stride[0] // 16)
-            vmem_bar('vst_vld')
-        source = reinterpret(self.ub_negative_kkt_nz, layout=make_layout((32, 32)), data_format='nz', physical_layout=make_layout((2, 2, 16, 16), stride=(528, 256, 16, 1)))
-        if self.subblock_idx == 0:
-            mem_copy(matmul_stage.negative_kkt_l1[0], source)
-        else:
-            mem_copy(matmul_stage.negative_kkt_l1[1], source)
+        with vf(mode="simd"):
+            lane_mask, _ = update_mask(PAIR_SIZE, elem_bits=32)
+            low, _ = update_mask(PAIR_SIZE, elem_bits=16)
+            zero = vdups(0.0, dtypes.float32, mask=lane_mask)
+            for row in dsl_range(0, CHUNK_SIZE, 1, unroll=4):
+                row_offset = self.subblock_idx * CHUNK_SIZE + row
+                strict_lower_mask, _ = update_mask(row_offset, elem_bits=32)
+                raw_beta = vload_broadcast(preprocessing.ub_beta_neg, row_offset)
+                kkt_value = vmul(vload(self.ub_kkt, row * PAIR_SIZE), raw_beta, mask=lane_mask)
+                kkt_value = vselect_raw(kkt_value, zero, cond_mask=strict_lower_mask)
+                negative_kkt = kkt_value
+                kkt_fp16 = vcast(negative_kkt, dtypes.float16, mask=lane_mask)
+                vstore(self.ub_negative_kkt, row * PAIR_SIZE, vcast(kkt_fp16, dtypes.float32, mask=lane_mask), lane_mask)
+                packed_kkt = vreinterpret(vpack(vreinterpret_lanes(kkt_fp16, dtypes.uint32), dtypes.uint16), dtypes.float16)
+                vstore_strided(
+                    self.ub_negative_kkt_nz,
+                    row * 16,
+                    packed_kkt,
+                    low,
+                    block_stride=self.ub_negative_kkt_nz.physical_layout.stride[0] // 16,
+                )
+            vmem_bar("vst_vld")
+        copy_destination = matmul_stage.negative_kkt_l1.partition(dim=0, part_id=self.subblock_idx)
+        copy_source = self.ub_negative_kkt_nz
+        mem_copy(copy_destination, copy_source[: copy_destination.shape[0], : copy_destination.shape[1]])
 
     @jit
     def mask_and_publish_causal_qkt(self):
-        with vf(mode='simd'):
-            mask, _ = update_mask(64, elem_bits=32)
-            low, _ = update_mask(64, elem_bits=16)
-            zero = vdups(0., dtypes.float32, mask=mask)
-            for row in dsl_range(0, 32, 1, unroll=4):
-                causal, _ = update_mask(row + 1, elem_bits=32)
-                value = vselect_raw(vload(self.ub_mqk, row * 64), zero, cond_mask=causal)
-                packed = cast_and_pack_bf16(value, mask)
-                vstore_strided(self.ub_mqk_nz, row * 16, packed, low, block_stride=self.ub_mqk_nz.physical_layout.stride[0] // 16)
-        destination = tile_slice(self.mqk_l1.next_write(), (32, 32), (self.subblock_idx, self.subblock_idx))
-        source = reinterpret(self.ub_mqk_nz, layout=make_layout((32, 32)), data_format='nz', physical_layout=make_layout((2, 2, 16, 16), stride=(528, 256, 16, 1)))
-        mem_copy(destination, source)
-
-    @jit
-    def prepare_score_operands(self, preprocessing, q, k, chunk_idx, chunk_num, shared_references, gate_prefix):
-        self.pair_preprocessing = preprocessing
-        self.scale_value = preprocessing.scale
-        self.ub_shared_score_nz = self.ub_score_operands_nz
-        destination = self.l1_score_operands.next_write()
-        if const_expr(shared_references):
-            self.pack_shared_score_panel(preprocessing.ub_q[(chunk_idx % 2) * 2 + 0], preprocessing.ub_k_fp32_cache, gate_prefix, 0)
-        else:
-            self.pack_per16_score_panel(preprocessing.ub_q[(chunk_idx % 2) * 2 + 0], preprocessing.ub_k_fp32_cache, gate_prefix, 0, destination)
-        if chunk_idx + 1 < chunk_num:
-            preprocessing.prefetch_qk_front(q, k, chunk_idx + 1)
-        if const_expr(shared_references):
-            self.pack_shared_score_panel(preprocessing.ub_q[(chunk_idx % 2) * 2 + 1], preprocessing.ub_k_fp32_cache, gate_prefix, 1)
-            self.publish_pair_scores(destination)
-        else:
-            self.pack_per16_score_panel(preprocessing.ub_q[(chunk_idx % 2) * 2 + 1], preprocessing.ub_k_fp32_cache, gate_prefix, 1, destination)
-        if chunk_idx + 1 < chunk_num:
-            preprocessing.prefetch_qk_back(q, k, chunk_idx + 1)
-
-    @jit
-    def prepare_head_score_operands(self, preprocessing, q, k, sequence_length, shared_references, gate_prefix):
-        chunk_num = (sequence_length + PAIR_SIZE - 1) // PAIR_SIZE
-        self.pair_preprocessing = preprocessing
-        self.scale_value = preprocessing.scale
-        self.ub_shared_score_nz = self.ub_score_operands_nz
-        destination = self.l1_score_operands.next_write()
-        if const_expr(shared_references):
-            self.pack_shared_score_panel(preprocessing.ub_q[0], preprocessing.ub_k_fp32_cache, gate_prefix, 0)
-        else:
-            self.pack_per16_score_panel(preprocessing.ub_q[0], preprocessing.ub_k_fp32_cache, gate_prefix, 0, destination)
-        if 1 < chunk_num:
-            preprocessing.prefetch_qk_front_geometry(q, k, 1, sequence_length, True)
-        if const_expr(shared_references):
-            self.pack_shared_score_panel(preprocessing.ub_q[1], preprocessing.ub_k_fp32_cache, gate_prefix, 1)
-            self.publish_pair_scores(destination)
-        else:
-            self.pack_per16_score_panel(preprocessing.ub_q[1], preprocessing.ub_k_fp32_cache, gate_prefix, 1, destination)
-        if 1 < chunk_num:
-            preprocessing.prefetch_qk_back_geometry(q, k, 1, sequence_length, True)
-
-    @jit
-    def pack_shared_score_panel(self, q_panel, normalized_k_dhalf, gate_cumsum_dhalf, panel_idx):
-        with vf(mode='simd'):
-            mask, _ = update_mask(64, elem_bits=32)
-            low, _ = update_mask(64, elem_bits=16)
-            front = vload(gate_cumsum_dhalf, 16 * 64)
-            back = vload(gate_cumsum_dhalf, 48 * 64)
-            ref = front if panel_idx == 0 else back
-            for row in dsl_range(0, 32, 1, unroll=2):
-                logical_row = panel_idx * 32 + row
-                off = logical_row * 64
-                rawq = vload_unpack(q_panel, row * 64, unpack_mode=UnpackMode.B16_TO_B32)
-                rawk = vload_unpack(self.pair_preprocessing.ub_k[panel_idx], row * 64, unpack_mode=UnpackMode.B16_TO_B32)
-                qb = rawq
-                kb = rawk
-                q = vcast(qb, dtypes.float32, mask=mask)
-                k = vcast(kb, dtypes.float32, mask=mask)
-                vstore(normalized_k_dhalf, off, k, mask)
-                gate = vload(gate_cumsum_dhalf, off)
-                decay = vexp_sub(gate, ref, mask=mask)
-                self.store_complete32_score(cast_and_pack_bf16(vmul(k, decay, mask=mask), mask), 0, logical_row, low)
-                self.store_complete32_score(cast_and_pack_bf16(vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask), mask), 1, logical_row, low)
-                if const_expr(panel_idx == 0):
-                    front_decay = vexp_sub(front, gate, mask=mask)
-                    self.store_complete32_score(cast_and_pack_bf16(vmul(k, front_decay, mask=mask), mask), 2, logical_row, low)
-                if const_expr(panel_idx == 1):
-                    back_decay = vexp_sub(back, gate, mask=mask)
-                    self.store_complete32_score(cast_and_pack_bf16(vmul(k, back_decay, mask=mask), mask), 3, logical_row, low)
+        with vf(mode="simd"):
+            lane_mask, _ = update_mask(PAIR_SIZE, elem_bits=32)
+            low_mask, _ = update_mask(PAIR_SIZE, elem_bits=16)
+            zero = vdups(0.0, dtypes.float32, mask=lane_mask)
+            for row in dsl_range(0, CHUNK_SIZE, 1, unroll=4):
+                row_offset = self.subblock_idx * CHUNK_SIZE + row
+                causal_mask, _ = update_mask(row_offset + 1, elem_bits=32)
+                value_mask = vselect_raw(vload(self.ub_mqk, row * PAIR_SIZE), zero, cond_mask=causal_mask)
+                mqk_value = cast_and_pack_bf16(value_mask, lane_mask)
+                vstore_strided(
+                    self.ub_mqk_nz, row * 16, mqk_value, low_mask, block_stride=self.ub_mqk_nz.physical_layout.stride[0] // 16,
+                )
+        copy_destination = self.mqk_l1.next_write().partition(dim=0, part_id=self.subblock_idx)
+        copy_source = self.ub_mqk_nz
+        mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
 
     def store_complete32_score(self, value, operand, row, mask):
         stride = self.ub_score_complete32.physical_layout.stride[0]
         vstore_strided(self.ub_score_complete32, operand * 4 * stride + row * 16, value, mask, block_stride=stride // 16)
-
-    def store_pair_score(self, value, tile, row, mask):
-        stride = self.ub_shared_score_nz.physical_layout.stride[0]
-        vstore_strided(self.ub_shared_score_nz, (tile * 16 + row) * 16, value, mask, block_stride=stride // 16)
 
     @jit
     def publish_pair_scores(self, destination):
@@ -845,39 +907,59 @@ class GateWeightedScoresAndDiagonalInverse:
             mem_copy(dst, src)
 
     @jit
-    def pack_per16_score_panel(self, q_panel, normalized_k, cumsum, panel_idx, destination):
-        """Bounded per16 references with two D-half writers for each field."""
-        for half in range_constexpr(2):
-            col_block = panel_idx * 2 + half
-            with vf(mode='simd'):
-                mask, _ = update_mask(64, elem_bits=32)
-                low, _ = update_mask(64, elem_bits=16)
-                ref = vload(cumsum, col_block * 16 * 64)
-                for row in dsl_range(0, 16, 1, unroll=2):
-                    logical_row = col_block * 16 + row
-                    off = logical_row * 64
-                    rawq = vload_unpack(q_panel, (half * 16 + row) * 64, unpack_mode=UnpackMode.B16_TO_B32)
-                    rawk = vload_unpack(self.pair_preprocessing.ub_k[panel_idx], (half * 16 + row) * 64, unpack_mode=UnpackMode.B16_TO_B32)
-                    qb = rawq
-                    kb = rawk
-                    q = vcast(qb, dtypes.float32, mask=mask)
-                    k = vcast(kb, dtypes.float32, mask=mask)
-                    vstore(normalized_k, off, k, mask)
-                    gate = vload(cumsum, off)
-                    decay = vexp_sub(gate, ref, mask=mask)
-                    self.store_pair_score(cast_and_pack_bf16(vmul(k, decay, mask=mask), mask), 0, row, low)
-                    self.store_pair_score(cast_and_pack_bf16(vmuls(vmul(q, decay, mask=mask), self.scale_value, mask=mask), mask), 1, row, low)
-                    for row_block in range_constexpr(4):
-                        if const_expr(row_block >= col_block):
-                            right_decay = vexp_sub(vload(cumsum, row_block * 16 * 64), gate, mask=mask)
-                            self.store_pair_score(cast_and_pack_bf16(vmul(k, right_decay, mask=mask), mask), 2 + row_block, row, low)
-            for kind in range_constexpr(2):
-                dst = tile_slice(destination, (16, 128), (2 * col_block + kind, 0)).partition(dim=1, part_id=self.subblock_idx)
-                mem_copy(dst, self.ub_shared_score_nz[kind * 16:kind * 16 + 16, 0:64])
-            for row_block in range_constexpr(4):
-                if const_expr(row_block >= col_block):
-                    dst = tile_slice(destination, (16, 128), (8 + row_block * (row_block + 1) // 2 + col_block, 0)).partition(dim=1, part_id=self.subblock_idx)
-                    mem_copy(dst, self.ub_shared_score_nz[(2 + row_block) * 16:(3 + row_block) * 16, 0:64])
+    def prepare_score_operands(self, prep, q, k, index, count, shared):
+        self.prepare_paired_scores(prep, q, k, index, count, 0, False)
+
+    @jit
+    def prepare_head_score_operands(self, prep, q, k, length, shared):
+        self.prepare_paired_scores(prep, q, k, 0, (length + 63) // 64, length, True)
+
+    @jit
+    def prepare_paired_scores(self, prep, q, k, index, count, length, linked: bool):
+        for panel in range_constexpr(2):
+            self.pack_prepared_panel(prep, prep.ub_q[panel], prep.current_prefix, panel)
+            if const_expr(panel == 1):
+                self.publish_pair_scores(self.l1_score_operands.next_write())
+            if index + 1 < count:
+                if const_expr(linked):
+                    if const_expr(panel == 0):
+                        prep.prefetch_qk_front_geometry(q, k, index + 1, length, True)
+                    else:
+                        prep.prefetch_qk_back_geometry(q, k, index + 1, length, True)
+                elif const_expr(panel == 0):
+                    prep.prefetch_qk_front(q, k, index + 1)
+                else:
+                    prep.prefetch_qk_back(q, k, index + 1)
+
+    @jit
+    def pack_prepared_panel(self, prep, q, prefix, panel: int):
+        k = prep.ub_k[panel]
+        with vf(mode="simd"):
+            mask, _ = update_mask(64, elem_bits=32)
+            low, _ = update_mask(64, elem_bits=16)
+            front = vload(prefix, 16 * 64)
+            back = vload(prefix, 48 * 64)
+            reference = front if panel == 0 else back
+            for row in dsl_range(0, 32, 1, unroll=2):
+                token = panel * 32 + row
+                offset = token * 64
+                raw_query = vload_unpack(q, row * 64, unpack_mode=UnpackMode.B16_TO_B32)
+                vstore_pack(prep.current_q[panel], row * 64, raw_query, mask, pack_mode=PackMode.B32_TO_B16)
+                query = vcast(raw_query, dtypes.float32, mask=mask)
+                key = load_bf16(k, row * 64, mask)
+                vstore(prep.ub_k_fp32_cache, offset, key, mask)
+                gate = vload(prefix, offset)
+                decay = vexp_sub(gate, reference, mask=mask)
+                k_left = vmul(key, decay, mask=mask)
+                q_left = vmuls(vmul(query, decay, mask=mask), prep.scale, mask=mask)
+                self.store_complete32_score(cast_and_pack_bf16(k_left, mask), 0, token, low)
+                self.store_complete32_score(cast_and_pack_bf16(q_left, mask), 1, token, low)
+                if const_expr(panel == 0):
+                    k_front = vmul(key, vexp_sub(front, gate, mask=mask), mask=mask)
+                    self.store_complete32_score(cast_and_pack_bf16(k_front, mask), 2, token, low)
+                k_back = vmul(key, vexp_sub(back, gate, mask=mask), mask=mask)
+                self.store_complete32_score(cast_and_pack_bf16(k_back, mask), 3, token, low)
+
 
 @jit
 def run_persistent_sequence(
@@ -913,7 +995,7 @@ def run_persistent_sequence(
     next_value_head_idx,
     next_sequence_length,
 ):
-    """Keep FP32 state resident; schedule pairs of independent C32 updates."""
+    """Keep one head's state resident while processing every 64-token chunk."""
     preprocessing.has_tail = has_tail
     preprocessing.sequence_length = sequence_length
     matmul_stage.has_tail = has_tail
@@ -929,11 +1011,12 @@ def run_persistent_sequence(
         vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
         preprocessing.load_chunk_inputs(q, k, v, g, beta, 0)
         preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, 0)
-        scores_and_inverse.prepare_score_operands(preprocessing, q, k, 0, chunk_num, shared_references, preprocessing.gate_slots[0])
+        scores_and_inverse.prepare_score_operands(preprocessing, q, k, 0, chunk_num, shared_references)
         if chunk_num > 1:
             preprocessing.prefetch_gate_and_beta(g, beta, 1)
-        preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), preprocessing.gate_slots[0], 0, sequence_length)
+        preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
     for chunk_idx in range(chunk_num):
+        preprocessing.acquire_recurrent_operands()
         if chunk_idx + 1 < chunk_num:
             vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
             preprocessing.load_chunk_inputs(q, k, v, g, beta, chunk_idx + 1)
@@ -945,103 +1028,55 @@ def run_persistent_sequence(
         scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
         scores_and_inverse.compute_diagonal_inverse16(matmul_stage, chunk_idx)
         scores_and_inverse.mask_and_publish_causal_qkt()
-        matmul_stage.compose_chunk_inverse(identity, part=0)
-        matmul_stage.current_causal_scores = scores_and_inverse.mqk_l1.next_read()
-        recurrent_state.current_pair_gamma = recurrent_state.gamma_ub.next_read()
-        for part in range_constexpr(2):
-            if const_expr(part == 0):
-                last_part = part == 1 or chunk_idx * PAIR_SIZE + 32 >= sequence_length
-                preprocessing.acquire_recurrent_operands()
-                matmul_stage.compute_u_pre_and_w(preprocessing, recurrent_state, part)
-                if chunk_idx == 0 and part == 0 and head_inputs_prefetched:
-                    recurrent_state.complete_initial_state_load()
-                matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state, part)
-                if last_part:
-                    if chunk_idx + 1 < chunk_num:
-                        preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, chunk_idx + 1)
-                        scores_and_inverse.prepare_score_operands(preprocessing, q, k, chunk_idx + 1, chunk_num, shared_references, preprocessing.gate_slots[(chunk_idx + 1) % 2])
-                        if chunk_idx + 2 < chunk_num:
-                            preprocessing.prefetch_gate_and_beta(g, beta, chunk_idx + 2)
-                    elif next_sequence_length > 0:
-                        # Current beta, diagonal scratch and old-state snapshot have been consumed.
-                        # Explicit next geometry never changes the current Cube output geometry.
-                        preprocessing.load_head(a_log, bias, next_value_head_idx)
-                        preprocessing.compute_head_norms_and_activations(lower_bound, norm_exchange, block_idx, next_sequence_length)
-                        scores_and_inverse.prepare_head_score_operands(preprocessing, next_q, next_k, next_sequence_length, shared_references, preprocessing.gate_slots[0])
-                        if next_sequence_length > PAIR_SIZE:
-                            preprocessing.prefetch_gate_and_beta_geometry(next_g, next_beta, 1, next_sequence_length, True)
-                matmul_stage.compute_output_and_state_delta(preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx, part)
-                # Both AIVs publish a local inverse, including an invalid tail part.
-                # Consume both quanta as before; only their execution order changes.
-                # C0 locks retain prior output/state Fixpipe's last read.
-                matmul_stage.compose_chunk_inverse(identity, part=1)
-                if last_part:
-                    if chunk_idx + 1 == chunk_num and next_sequence_length > 0:
-                        # The next score packet is ready; its Cube products do not read state.
-                        # Start them before next operands and the old head's Vec update/store.
-                        matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
-                    if chunk_idx + 1 < chunk_num:
-                        preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), preprocessing.gate_slots[(chunk_idx + 1) % 2], chunk_idx + 1, sequence_length)
-                    elif next_sequence_length > 0:
-                        preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), preprocessing.gate_slots[0], 0, next_sequence_length)
-                        next_head_inputs_prefetched = True
-                recurrent_state.update_recurrent_state(part)
-                if chunk_idx * PAIR_SIZE + (part + 1) * 32 < sequence_length:
-                    recurrent_state.publish_state_snapshot()
-            elif chunk_idx * PAIR_SIZE + 32 < sequence_length:
-                last_part = part == 1 or chunk_idx * PAIR_SIZE + 32 >= sequence_length
-                preprocessing.acquire_recurrent_operands()
-                matmul_stage.compute_u_pre_and_w(preprocessing, recurrent_state, part)
-                if chunk_idx == 0 and part == 0 and head_inputs_prefetched:
-                    recurrent_state.complete_initial_state_load()
-                matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state, part)
-                if last_part:
-                    if chunk_idx + 1 < chunk_num:
-                        preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, chunk_idx + 1)
-                        scores_and_inverse.prepare_score_operands(preprocessing, q, k, chunk_idx + 1, chunk_num, shared_references, preprocessing.gate_slots[(chunk_idx + 1) % 2])
-                        if chunk_idx + 2 < chunk_num:
-                            preprocessing.prefetch_gate_and_beta(g, beta, chunk_idx + 2)
-                    elif next_sequence_length > 0:
-                        # Current beta, diagonal scratch and old-state snapshot have been consumed.
-                        # Explicit next geometry never changes the current Cube output geometry.
-                        preprocessing.load_head(a_log, bias, next_value_head_idx)
-                        preprocessing.compute_head_norms_and_activations(lower_bound, norm_exchange, block_idx, next_sequence_length)
-                        scores_and_inverse.prepare_head_score_operands(preprocessing, next_q, next_k, next_sequence_length, shared_references, preprocessing.gate_slots[0])
-                        if next_sequence_length > PAIR_SIZE:
-                            preprocessing.prefetch_gate_and_beta_geometry(next_g, next_beta, 1, next_sequence_length, True)
-                matmul_stage.compute_output_and_state_delta(preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx, part)
-                if last_part:
-                    if chunk_idx + 1 == chunk_num and next_sequence_length > 0:
-                        # The next score packet is ready; its Cube products do not read state.
-                        # Start them before next operands and the old head's Vec update/store.
-                        matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
-                    if chunk_idx + 1 < chunk_num:
-                        preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), preprocessing.gate_slots[(chunk_idx + 1) % 2], chunk_idx + 1, sequence_length)
-                    elif next_sequence_length > 0:
-                        preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), preprocessing.gate_slots[0], 0, next_sequence_length)
-                        next_head_inputs_prefetched = True
-                recurrent_state.update_recurrent_state(part)
-                if chunk_idx * PAIR_SIZE + (part + 1) * 32 < sequence_length:
-                    recurrent_state.publish_state_snapshot()
+        matmul_stage.compose_chunk_inverse64(identity, first_chunk=chunk_idx == 0)
+        matmul_stage.compute_u_pre_and_w(preprocessing, recurrent_state)
+        if chunk_idx == 0 and head_inputs_prefetched:
+            # Inverse and W/U_pre do not read state; publish before W@state/Q@state.
+            recurrent_state.complete_initial_state_load()
+        matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state)
+        if chunk_idx + 1 < chunk_num:
+            preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, chunk_idx + 1)
+            scores_and_inverse.prepare_score_operands(preprocessing, q, k, chunk_idx + 1, chunk_num, shared_references)
+            if chunk_idx + 2 < chunk_num:
+                preprocessing.prefetch_gate_and_beta(g, beta, chunk_idx + 2)
+        elif next_sequence_length > 0:
+            # Current beta, diagonal scratch and old-state snapshot have been consumed.
+            # Explicit next geometry never changes the current Cube output geometry.
+            preprocessing.load_head(a_log, bias, next_value_head_idx)
+            preprocessing.compute_head_norms_and_activations(lower_bound, norm_exchange, block_idx, next_sequence_length)
+            scores_and_inverse.prepare_head_score_operands(preprocessing, next_q, next_k, next_sequence_length, shared_references)
+            if next_sequence_length > PAIR_SIZE:
+                preprocessing.prefetch_gate_and_beta_geometry(next_g, next_beta, 1, next_sequence_length, True)
+        matmul_stage.compute_output_and_state_delta(preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx)
+        if chunk_idx + 1 == chunk_num and next_sequence_length > 0:
+            # The next score packet is ready; its Cube products do not read state.
+            # Start them before next operands and the old head's Vec update/store.
+            matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
+        if chunk_idx + 1 < chunk_num:
+            preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
+        elif next_sequence_length > 0:
+            preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write())
+            next_head_inputs_prefetched = True
+        recurrent_state.update_recurrent_state()
+        if chunk_idx + 1 < chunk_num:
+            recurrent_state.publish_state_snapshot()
     recurrent_state.store(state_out)
     return next_head_inputs_prefetched
 
+
 @jit
-def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, state_in: Tensor, a_log: Tensor, bias: Tensor, identity: Tensor, norm_exchange: Tensor, out: Tensor, state_out: Tensor, metadata: Tensor, scale: float, lower_bound: float, gate_chunk_size: int, *,
-                             input_type=PreparedSequenceInputs, state_type=RecurrentStateUpdate,
-                             matmul_type=ChunkMatmul, score_type=GateWeightedScoresAndDiagonalInverse,
-                             run_sequence=run_persistent_sequence):
+def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, state_in: Tensor, a_log: Tensor, bias: Tensor, identity: Tensor, norm_exchange: Tensor, out: Tensor, state_out: Tensor, metadata: Tensor, scale: float, lower_bound: float, gate_chunk_size: int):
     block_idx = get_block_idx()
     subblock_idx = get_subblock_id()
     core_num = get_block_num()
     qk_head_group_size = v.shape[1] // q.shape[1]
-    preprocessing = input_type(subblock_idx)
+    preprocessing = PreparedSequenceInputs(subblock_idx)
     preprocessing.gate_chunk_size = gate_chunk_size
     preprocessing.scale = scale
     preprocessing.lower_bound = lower_bound
-    recurrent_state = state_type(subblock_idx)
-    matmul_stage = matmul_type()
-    scores_and_inverse = score_type(subblock_idx, preprocessing)
+    recurrent_state = RecurrentStateUpdate(subblock_idx)
+    matmul_stage = ChunkMatmul()
+    scores_and_inverse = GateWeightedScoresAndDiagonalInverse(subblock_idx, preprocessing)
     packed_identity = matmul_stage.prepare_chunk_identity_l1(identity)
     matmul_stage.zero_fp16_l1(matmul_stage.zero_l1)
     if metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_CORE_NUM] == core_num and (metadata[HEADER_MAGIC] == MAGIC) and (metadata[HEADER_ABI_VERSION] == ABI_VERSION) and (metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT):
@@ -1082,9 +1117,9 @@ def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: T
             next_sequence_g = g[next_storage_batch_idx, next_value_head_idx, next_token_start:next_token_stop, None]
             next_sequence_beta = beta[next_storage_batch_idx, next_value_head_idx, next_token_start:next_token_stop, None]
             if sequence_length % PAIR_SIZE == 0:
-                head_inputs_prefetched = run_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, False, True, head_inputs_prefetched, next_sequence_q, next_sequence_k, next_sequence_v, next_sequence_g, next_sequence_beta, next_value_head_idx, next_sequence_length)
+                head_inputs_prefetched = run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, False, True, head_inputs_prefetched, next_sequence_q, next_sequence_k, next_sequence_v, next_sequence_g, next_sequence_beta, next_value_head_idx, next_sequence_length)
             else:
-                head_inputs_prefetched = run_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, True, True, head_inputs_prefetched, next_sequence_q, next_sequence_k, next_sequence_v, next_sequence_g, next_sequence_beta, next_value_head_idx, next_sequence_length)
+                head_inputs_prefetched = run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, True, True, head_inputs_prefetched, next_sequence_q, next_sequence_k, next_sequence_v, next_sequence_g, next_sequence_beta, next_value_head_idx, next_sequence_length)
             task = next_task
     cube_sync_all()
     vec_sync_all()

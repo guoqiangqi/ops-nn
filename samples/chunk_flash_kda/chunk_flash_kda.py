@@ -46,7 +46,9 @@ from .chunk_flash_kda_staged import (
     run_staged_pipeline1 as run_staged_flash_kda,
 )
 from .chunk_flash_kda_warped import run_warped_flash_kda
-from .chunk_flash_kda_paired import run_paired_persistent
+from .chunk_flash_kda_persistent import (
+    run_persistent_flash_kda,
+)
 from .chunk_flash_kda_metadata import (
     DEFAULT_CHUNK_SIZE,
     _device_block_num,
@@ -77,7 +79,7 @@ class chunk_flash_kda_kernel:
                 run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound, vector_type=StageOneVector, pipeline1=True)
             elif selected_template == TEMPLATE_PERSISTENT:
                 onchip_rewind(reset_sync_id=True)
-                run_paired_persistent(gm_Q, gm_K, gm_V, gm_g, gm_beta, gm_state_in, gm_A_log, gm_dt_bias, gm_identity16, gm_qk_exchange, gm_O, gm_state_out, gm_metadata, scale_value, lower_bound, dtypes.int64(lower_bound))
+                run_persistent_flash_kda(gm_Q, gm_K, gm_V, gm_g, gm_beta, gm_state_in, gm_A_log, gm_dt_bias, gm_identity16, gm_qk_exchange, gm_O, gm_state_out, gm_metadata, scale_value, lower_bound, dtypes.int64(lower_bound))
 
 class ChunkFlashKDA:
     """Compiled AICore entry used by :func:`flash_kda`."""
