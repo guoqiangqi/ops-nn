@@ -22,11 +22,12 @@ extern "C" {
  * Y = alpha * (A @ B) + beta * C. The caller guarantees that A @ B is symmetric.
  * k == 0 skips the matmul and computes Y = beta * C.
  * c may be null when beta is 0.
+ * cubeMathType 4 keeps the fp32 product through Fixpipe. Other values cast it to fp16 or bf16 in Fixpipe.
  */
 ACLNN_API aclnnStatus aclnnGemmSymmGetWorkspaceSize(
     const aclTensor* a, const aclTensor* b, const aclTensor* c, aclTensor* y, const aclScalar* alphaOptional,
-    const aclScalar* betaOptional, bool transposeA, bool transposeB, const char* fillMode, uint64_t* workspaceSize,
-    aclOpExecutor** executor);
+    const aclScalar* betaOptional, bool transposeA, bool transposeB, const char* fillMode, int8_t cubeMathType,
+    uint64_t* workspaceSize, aclOpExecutor** executor);
 
 ACLNN_API aclnnStatus aclnnGemmSymm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                          aclrtStream stream);

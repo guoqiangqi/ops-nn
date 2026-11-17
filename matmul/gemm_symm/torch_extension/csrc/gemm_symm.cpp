@@ -45,9 +45,8 @@ aclScalar* CreateFloatScalar(float value)
 
 at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::optional<at::Tensor>& c, double alpha,
                           double beta, bool transposeA, bool transposeB, const std::string& symmType,
-                          int64_t opImplMode)
+                          int64_t cubeMathType)
 {
-    (void)opImplMode;
     TORCH_CHECK(a.device().type() == at::kPrivateUse1 && b.device() == a.device(), "a and b must be on the same NPU");
     const bool supported = a.scalar_type() == at::kHalf || a.scalar_type() == at::kBFloat16;
     TORCH_CHECK(supported && b.scalar_type() == a.scalar_type(), "a and b must both be float16 or both be bfloat16");
@@ -83,10 +82,10 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     using GetWs = int (*)(aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclScalar*, aclScalar*, bool, bool,
-                          const char*, uint64_t*, aclOpExecutor**);
+                          const char*, int8_t, uint64_t*, aclOpExecutor**);
     auto getWs = reinterpret_cast<GetWs>(getWorkspaceSizeAddr);
     int status = getWs(aclA, aclB, aclC, aclY, aclAlpha, aclBeta, transposeA, transposeB, symmType.c_str(),
-                       &workspaceSize, &executor);
+                       static_cast<int8_t>(cubeMathType), &workspaceSize, &executor);
     TORCH_CHECK(status == 0, "aclnnGemmSymmGetWorkspaceSize failed, detail:", aclGetRecentErrMsg());
 
     void* workspaceAddr = nullptr;

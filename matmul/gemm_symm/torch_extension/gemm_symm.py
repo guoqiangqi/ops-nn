@@ -24,13 +24,13 @@ class GemmSymmOpBuilder(OpBuilder):
     def schema(self) -> str:
         return (
             "gemm_symm(Tensor a, Tensor b, Tensor? c=None, *, float alpha=1.0, float beta=1.0, "
-            'bool transpose_a=False, bool transpose_b=False, str symm_type="full", int op_impl_mode=1) -> Tensor'
+            'bool transpose_a=False, bool transpose_b=False, str symm_type="full", int cube_math_type=0) -> Tensor'
         )
 
     def register_meta(self):
         @impl(get_as_library(), "gemm_symm", "Meta")
         def gemm_symm_meta(a, b, c=None, *, alpha=1.0, beta=1.0, transpose_a=False, transpose_b=False,
-                                symm_type="full", op_impl_mode=1):
+                                symm_type="full", cube_math_type=0):
             m = a.size(-1) if transpose_a else a.size(-2)
             out_shape = (a.size(0), m, m) if a.dim() == 3 else (m, m)
             return torch.empty(out_shape, dtype=a.dtype, device="meta")
@@ -42,6 +42,6 @@ gemm_symm_builder._ensure_initialized()
 
 @impl(get_as_library(), "gemm_symm", "PrivateUse1")
 def gemm_symm(a, b, c=None, *, alpha=1.0, beta=1.0, transpose_a=False, transpose_b=False, symm_type="full",
-                   op_impl_mode=1):
+                   cube_math_type=0):
     op_module = gemm_symm_builder.load()
-    return op_module.gemm_symm(a, b, c, alpha, beta, transpose_a, transpose_b, symm_type, op_impl_mode)
+    return op_module.gemm_symm(a, b, c, alpha, beta, transpose_a, transpose_b, symm_type, cube_math_type)

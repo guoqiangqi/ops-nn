@@ -29,11 +29,18 @@ public:
         return *this;
     }
 
-    uint64_t GetTilingKey() const { return GET_TPL_TILING_KEY(transA_, transB_); }
+    GemmSymmTilingKey& SetHighPrec(bool highPrec)
+    {
+        highPrec_ = highPrec ? GEMM_SYMM_HIGH_PREC_TRUE : GEMM_SYMM_HIGH_PREC_FALSE;
+        return *this;
+    }
+
+    uint64_t GetTilingKey() const { return GET_TPL_TILING_KEY(transA_, transB_, highPrec_); }
 
 private:
     uint64_t transA_{GEMM_SYMM_TRANS_FALSE};
     uint64_t transB_{GEMM_SYMM_TRANS_FALSE};
+    uint64_t highPrec_{GEMM_SYMM_HIGH_PREC_FALSE};
 };
 
 } // namespace gemm_symm

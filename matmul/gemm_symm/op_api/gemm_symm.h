@@ -16,7 +16,7 @@
 namespace l0op {
 const aclTensor* GemmSymm(const aclTensor* a, const aclTensor* b, const aclTensor* c, const aclTensor* y,
                                float alpha, float beta, bool transposeA, bool transposeB, const char* fillMode,
-                               aclOpExecutor* executor);
+                               int8_t cubeMathType, aclOpExecutor* executor);
 }
 
 #endif

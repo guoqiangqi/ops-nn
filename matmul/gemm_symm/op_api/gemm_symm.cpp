@@ -21,10 +21,11 @@ OP_TYPE_REGISTER(GemmSymm);
 
 const aclTensor* GemmSymm(const aclTensor* a, const aclTensor* b, const aclTensor* c, const aclTensor* y,
                                float alpha, float beta, bool transposeA, bool transposeB, const char* fillMode,
-                               aclOpExecutor* executor)
+                               int8_t cubeMathType, aclOpExecutor* executor)
 {
-    L0_DFX(GemmSymm, a, b, c, y, alpha, beta, transposeA, transposeB);
-    const int64_t opImplMode = 0x1;
+    L0_DFX(GemmSymm, a, b, c, y, alpha, beta, transposeA, transposeB, cubeMathType);
+    // cubeMathType=4 selects the fp32-UB template when C is added. No residual keeps the 16-bit path.
+    const int64_t opImplMode = cubeMathType;
     const char* symmType = fillMode == nullptr ? "full" : fillMode;
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         GemmSymm, OP_INPUT(a, b, c), OP_OUTPUT(y),

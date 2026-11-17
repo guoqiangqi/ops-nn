@@ -37,6 +37,7 @@ struct GemmSymmParams {
     bool transposeA{false};
     bool transposeB{false};
     const char* fillMode{nullptr};
+    int8_t cubeMathType{0};
 };
 
 float ReadScale(const aclScalar* scalar, float fallback)
@@ -89,6 +90,10 @@ aclnnStatus CheckParams(const GemmSymmParams& params)
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fillMode only supports full.");
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (params.cubeMathType < 0 || params.cubeMathType > 4) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cubeMathType supports 0, 1, 2, 3 and 4.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     const int64_t m = LogicalM(params.a, params.transposeA);
     const int64_t k = LogicalK(params.a, params.transposeA);
     if (m <= 0 || k < 0 || LogicalK(params.b, !params.transposeB) != k || LogicalM(params.b, !params.transposeB) != m ||
@@ -122,7 +127,7 @@ aclnnStatus BuildGraph(const GemmSymmParams& params, aclOpExecutor* executor)
     const float alpha = ReadScale(params.alphaOptional, kDefaultScale);
     const float beta = ReadScale(params.betaOptional, kDefaultScale);
     auto result = l0op::GemmSymm(aContig, bContig, cContig, yContig, alpha, beta, params.transposeA,
-                                      params.transposeB, params.fillMode, executor);
+                                      params.transposeB, params.fillMode, params.cubeMathType, executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(l0op::ViewCopy(result, params.y, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
@@ -136,14 +141,15 @@ extern "C" {
 aclnnStatus aclnnGemmSymmGetWorkspaceSize(const aclTensor* a, const aclTensor* b, const aclTensor* c,
                                                aclTensor* y, const aclScalar* alphaOptional,
                                                const aclScalar* betaOptional, bool transposeA, bool transposeB,
-                                               const char* fillMode, uint64_t* workspaceSize, aclOpExecutor** executor)
+                                               const char* fillMode, int8_t cubeMathType, uint64_t* workspaceSize,
+                                               aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnGemmSymm, DFX_IN(a, b, c, alphaOptional, betaOptional), DFX_OUT(y));
+    L2_DFX_PHASE_1(aclnnGemmSymm, DFX_IN(a, b, c, alphaOptional, betaOptional, cubeMathType), DFX_OUT(y));
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto ret = BuildGraph(
-        GemmSymmParams{a, b, c, y, alphaOptional, betaOptional, transposeA, transposeB, fillMode},
+        GemmSymmParams{a, b, c, y, alphaOptional, betaOptional, transposeA, transposeB, fillMode, cubeMathType},
         uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

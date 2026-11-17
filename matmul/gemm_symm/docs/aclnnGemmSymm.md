@@ -47,6 +47,7 @@ aclnnStatus aclnnGemmSymmGetWorkspaceSize(
   bool            transposeA,
   bool            transposeB,
   const char      *fillMode,
+  int8_t          cubeMathType,
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
@@ -179,6 +180,16 @@ aclnnStatus aclnnGemmSymm(
       <td>-</td>
     </tr>
     <tr>
+      <td>cubeMathType</td>
+      <td>输入</td>
+      <td>指定 Cube 计算后的累加精度。</td>
+      <td>4 表示高精度，且只在传入 C 且 beta 不为 0 时生效：Fixpipe 把 fp32 累加器原样写入 UB，向量加完再 cast 回输入类型。没有 x3 时与 0、1、2、3 相同，Fixpipe 直接 cast 成 fp16 或 bf16。其他值返回参数错误。</td>
+      <td>INT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>workspaceSize</td>
       <td>出参</td>
       <td>返回需要在 Device 侧申请的 workspace 大小。</td>
@@ -226,8 +237,8 @@ aclnnStatus aclnnGemmSymm(
       <td>β 不为 0 时 c 是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>a、b、c、y 的数据类型不是 FLOAT16 或 BFLOAT16，彼此不一致，或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -238,6 +249,9 @@ aclnnStatus aclnnGemmSymm(
     </tr>
     <tr>
       <td>fillMode 不是空指针且不为 "full"。</td>
+    </tr>
+    <tr>
+      <td>cubeMathType 不在 0 到 4 之间。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_RUNTIME_ERROR</td>
@@ -409,7 +423,7 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
-  ret = aclnnGemmSymmGetWorkspaceSize(a, b, nullptr, y, alpha, beta, false, false, "full", &workspaceSize, &executor);
+  ret = aclnnGemmSymmGetWorkspaceSize(a, b, nullptr, y, alpha, beta, false, false, "full", 0, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSymmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {

@@ -45,6 +45,7 @@ struct GemmSymmTilingParam {
     uint32_t expectK{0};
     uint32_t expectBatch{1};
     uint32_t expectUsedCore{1};
+    int64_t cubeMathType{1};
 };
 
 class GemmSymmTilingTest : public testing::TestWithParam<GemmSymmTilingParam> {};
@@ -115,7 +116,7 @@ void RunTilingCase(const GemmSymmTilingParam& param)
                                   {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(param.transA)},
                                   {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(param.transB)},
                                   {"symm_type", Ops::NN::AnyValue::CreateFrom<std::string>(param.symmType)},
-                                  {"op_impl_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0x1)}})
+                                  {"op_impl_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.cubeMathType)}})
                       .NodeInputTd(0, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -136,7 +137,7 @@ void RunTilingCase(const GemmSymmTilingParam& param)
                                  {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(param.transA)},
                                  {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(param.transB)},
                                  {"symm_type", Ops::NN::AnyValue::CreateFrom<std::string>(param.symmType)},
-                                 {"op_impl_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0x1)}})
+                                 {"op_impl_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.cubeMathType)}})
                      .NodeInputTd(0, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                      .NodeInputTd(1, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                      .NodeInputTd(2, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -164,9 +165,11 @@ void RunTilingCase(const GemmSymmTilingParam& param)
     }
 
     EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0U);
+    const bool highPrec = param.cubeMathType == 4 && param.hasC && param.beta != 0.0F;
     EXPECT_EQ(context->GetTilingKey(),
               GET_TPL_TILING_KEY(param.transA ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
-                                 param.transB ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE));
+                                 param.transB ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
+                                 highPrec ? GEMM_SYMM_HIGH_PREC_TRUE : GEMM_SYMM_HIGH_PREC_FALSE));
     ASSERT_GE(context->GetRawTilingData()->GetDataSize(), sizeof(GemmSymmTilingData));
     const auto* data = reinterpret_cast<const GemmSymmTilingData*>(context->GetRawTilingData()->GetData());
     EXPECT_EQ(data->m, param.expectM);
@@ -194,6 +197,12 @@ static const GemmSymmTilingParam kCases[] = {
      ge::GRAPH_SUCCESS, 32, 16, 1, 1},
     {"k0_keeps_c", {32, 0}, {0, 32}, {32, 32}, {32, 32}, true, 1.0F, 1.0F, false, false, "full", ge::DT_BF16,
      ge::GRAPH_SUCCESS, 32, 0, 1, 1},
+    {"high_prec_192", {256, 64}, {64, 256}, {256, 256}, {256, 256}, true, 1.0F, 1.0F, false, false, "full",
+     ge::DT_BF16, ge::GRAPH_SUCCESS, 256, 64, 1, 3, 4},
+    {"high_prec_without_c", {256, 64}, {64, 256}, {}, {256, 256}, false, 1.0F, 0.0F, false, false, "full",
+     ge::DT_BF16, ge::GRAPH_SUCCESS, 256, 64, 1, 1, 4},
+    {"high_prec_beta0", {256, 64}, {64, 256}, {256, 256}, {256, 256}, true, 1.0F, 0.0F, false, false, "full",
+     ge::DT_BF16, ge::GRAPH_SUCCESS, 256, 64, 1, 1, 4},
     {"fp16_2d", {32, 16}, {16, 32}, {32, 32}, {32, 32}, true, 1.0F, 1.0F, false, false, "full", ge::DT_FLOAT16,
      ge::GRAPH_SUCCESS, 32, 16, 1, 1},
     {"reject_fp32", {32, 16}, {16, 32}, {32, 32}, {1, 1}, true, 1.0F, 1.0F, false, false, "full", ge::DT_FLOAT,

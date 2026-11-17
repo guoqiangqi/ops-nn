@@ -47,6 +47,7 @@ aclnnStatus aclnnGemmSymmGetWorkspaceSize(
   bool            transposeA,
   bool            transposeB,
   const char      *fillMode,
+  int8_t          cubeMathType,
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
@@ -179,6 +180,16 @@ aclnnStatus aclnnGemmSymm(
       <td>-</td>
     </tr>
     <tr>
+      <td>cubeMathType</td>
+      <td>Input</td>
+      <td>Selects the accumulator precision after the cube.</td>
+      <td>4 keeps the fp32 accumulator through Fixpipe and casts to the input type after the vector add. It takes effect only when C is passed and beta is not 0. With no x3 it matches 0, 1, 2, and 3, which cast to fp16 or bf16 in Fixpipe. Any other value returns a parameter error.</td>
+      <td>INT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>workspaceSize</td>
       <td>Output</td>
       <td>Returns the workspace size to allocate on the device.</td>
@@ -226,8 +237,8 @@ aclnnStatus aclnnGemmSymm(
       <td>c is a null pointer when β is not 0.</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type is not FLOAT16 or BFLOAT16, a, b, c, and y do not share one data type, or the data format is not supported.</td>
     </tr>
     <tr>
@@ -238,6 +249,9 @@ aclnnStatus aclnnGemmSymm(
     </tr>
     <tr>
       <td>fillMode is not a null pointer and is not "full".</td>
+    </tr>
+    <tr>
+      <td>cubeMathType is outside 0 to 4.</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_RUNTIME_ERROR</td>
@@ -409,7 +423,7 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
-  ret = aclnnGemmSymmGetWorkspaceSize(a, b, nullptr, y, alpha, beta, false, false, "full", &workspaceSize, &executor);
+  ret = aclnnGemmSymmGetWorkspaceSize(a, b, nullptr, y, alpha, beta, false, false, "full", 0, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSymmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {

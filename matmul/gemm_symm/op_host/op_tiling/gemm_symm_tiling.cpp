@@ -29,7 +29,10 @@ constexpr uint32_t kAttrBeta = 1;
 constexpr uint32_t kAttrTransA = 2;
 constexpr uint32_t kAttrTransB = 3;
 constexpr uint32_t kAttrSymmType = 4;
-constexpr uint32_t kTile = 256;
+constexpr uint32_t kAttrImplMode = 5;
+constexpr uint32_t kTileLow = 256;
+constexpr uint32_t kTileHigh = 192;
+constexpr int64_t kCubeMathFp32Add = 4;
 constexpr size_t kRank2 = 2;
 constexpr size_t kRank3 = 3;
 const char* kSymmTypeFull = "full";
@@ -46,9 +49,9 @@ int64_t DimK(const gert::Shape& shape, bool transposed)
     return transposed ? shape.GetDim(rank - 2) : shape.GetDim(rank - 1);
 }
 
-uint32_t TriangleTasks(uint32_t m)
+uint32_t TriangleTasks(uint32_t m, uint32_t tile)
 {
-    const uint32_t tiles = (m + kTile - 1) / kTile;
+    const uint32_t tiles = (m + tile - 1) / tile;
     return tiles * (tiles + 1) / 2;
 }
 } // namespace
@@ -137,7 +140,12 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
         }
     }
 
-    const uint32_t tasks = TriangleTasks(static_cast<uint32_t>(m));
+    const auto* implMode = attrs->GetAttrPointer<int64_t>(kAttrImplMode);
+    // cubeMathType=4 keeps the fp32 product only when beta * C is applied.
+    // With no residual the cast matches the low-precision Fixpipe, so the tile stays 256.
+    const bool highPrec = implMode != nullptr && *implMode == kCubeMathFp32Add && hasC && beta != 0.0F;
+    const uint32_t tile = highPrec ? kTileHigh : kTileLow;
+    const uint32_t tasks = TriangleTasks(static_cast<uint32_t>(m), tile);
     const uint32_t aicNum = static_cast<uint32_t>(platform.GetCoreNumAic());
     const uint32_t usedCoreNum = std::max(1U, std::min(aicNum == 0 ? 1U : aicNum, tasks == 0 ? 1U : tasks));
 
@@ -160,7 +168,8 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
     auto* tilingPtr = static_cast<GemmSymmTilingData*>(context->GetRawTilingData()->GetData());
     *tilingPtr = tiling;
     context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(GemmSymmTilingKey().SetTransA(transA).SetTransB(transB).GetTilingKey());
+    context->SetTilingKey(
+        GemmSymmTilingKey().SetTransA(transA).SetTransB(transB).SetHighPrec(highPrec).GetTilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;

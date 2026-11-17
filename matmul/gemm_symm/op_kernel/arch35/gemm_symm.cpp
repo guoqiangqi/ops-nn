@@ -33,7 +33,16 @@ using namespace tla;
 #define DTYPE_A bfloat16_t
 #endif
 
-template <bool TransA, bool TransB>
+// cubeMathType=4 keeps the fp32 accumulator through Fixpipe. 192 leaves room in UB
+// for that image and the 16-bit residual. Other values keep the 256 bf16/fp16 path.
+template <bool HighPrec>
+using GemmSymmL1Shape = AscendC::Std::conditional_t<HighPrec, Shape<Int<192>, Int<192>, Int<128>>,
+                                                    Shape<Int<256>, Int<256>, Int<128>>>;
+template <bool HighPrec>
+using GemmSymmL0Shape = AscendC::Std::conditional_t<HighPrec, Shape<Int<192>, Int<192>, Int<64>>,
+                                                    Shape<Int<256>, Int<256>, Int<64>>>;
+
+template <bool TransA, bool TransB, bool HighPrec>
 __aicore__ inline void GemmSymmLaunch(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y,
                                            GemmSymmTilingData const& td)
 {
@@ -42,14 +51,15 @@ __aicore__ inline void GemmSymmLaunch(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y
     using ElementP = float;
     using LayoutTagA = AscendC::Std::conditional_t<TransA, layout::ColumnMajor, layout::RowMajor>;
     using LayoutTagB = AscendC::Std::conditional_t<TransB, layout::ColumnMajor, layout::RowMajor>;
-    using L1TileShape = Shape<Int<256>, Int<256>, Int<128>>;
-    using L0TileShape = Shape<Int<256>, Int<256>, Int<64>>;
+    using L1TileShape = GemmSymmL1Shape<HighPrec>;
+    using L0TileShape = GemmSymmL0Shape<HighPrec>;
     using TileCopy = Gemm::Tile::PackedTileCopyTla<
         Arch::Ascend950, ElementX, LayoutTagA, ElementX, LayoutTagB, ElementP, layout::RowMajor>;
     using BlockMmad = Gemm::Block::BlockMmadSyrkTla<L1TileShape, L0TileShape, ElementX, ElementP, TileCopy, false>;
     using BlockEpilogue = Epilogue::Block::BlockEpilogueSyrkAxpby<Arch::Ascend950, ElementD, ElementD>;
     using BlockScheduler = Gemm::Block::SyrkBlockScheduler;
-    using MatmulKernel = Gemm::Kernel::BasicSyrkWorkspaceTla<BlockMmad, BlockEpilogue, BlockScheduler, 2, true>;
+    using MatmulKernel = Gemm::Kernel::BasicSyrkWorkspaceTla<BlockMmad, BlockEpilogue, BlockScheduler, 2, !HighPrec,
+                                                            HighPrec>;
 
     // k == 0 makes A @ B a zero matrix. Skip the cube and keep beta * C.
     const float alpha = td.k == 0 ? 0.0F : td.alpha;
@@ -78,7 +88,7 @@ __aicore__ inline void GemmSymmLaunch(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y
     kernel(params);
 }
 
-template <bool TransA, bool TransB>
+template <bool TransA, bool TransB, bool HighPrec>
 __global__ __aicore__ void gemm_symm(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     (void)workspace;
@@ -89,5 +99,5 @@ __global__ __aicore__ void gemm_symm(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y,
     if (td.m == 0 || td.batch == 0 || td.usedCoreNum == 0) {
         return;
     }
-    GemmSymmLaunch<TransA, TransB>(a, b, c, y, td);
+    GemmSymmLaunch<TransA, TransB, HighPrec>(a, b, c, y, td);
 }
