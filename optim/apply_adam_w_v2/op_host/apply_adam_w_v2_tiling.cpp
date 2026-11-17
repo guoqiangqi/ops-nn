@@ -31,18 +31,6 @@ using namespace AscendC;
 
 namespace optiling {
 
-namespace {
-// 合法输入下 tiling 内部失败统一上报正式码 EZ1008，携带 opName 与 reason。
-ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
-{
-    const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {opName, reason.c_str()};
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
-    return ge::GRAPH_FAILED;
-}
-} // namespace
-
 static const int64_t WORKSPACE_SIZE = 16777216; // 16*1024*1024
 static const int64_t ONE_BLK_SIZE = 32;
 static const int64_t ONE_BLK_NUM = 16;
@@ -387,13 +375,16 @@ static void GetTilingData(ApplyAdamWV2TilingData& tilingData, const ApplyAdamWV2
 
 ge::graphStatus Tiling4ApplyAdamWV2(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, ReportTilingFailure("ApplyAdamWV2", "tiling context is null"),
+    OP_CHECK_IF(context == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("ApplyAdamWV2", "context", "null", "tiling context is null."),
                 return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "Tiling4ApplyAdamWV2 running begin");
     auto compileInfo = context->GetCompileInfo<ApplyAdamWV2CompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr, ReportTilingFailure("ApplyAdamWV2", "compileInfo is null"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        compileInfo == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "compileInfo", "null", "compileInfo is null."),
+        return ge::GRAPH_FAILED);
     if (compileInfo->isRegbase) {
         OP_LOGD(context, "Enter ApplyAdamWV2RegbaseTiling");
         ApplyAdamWV2RegbaseTiling tiling(context);
@@ -429,12 +420,16 @@ ge::graphStatus Tiling4ApplyAdamWV2(gert::TilingContext* context)
     ApplyAdamWV2TilingData tilingData;
     GetTilingData(tilingData, tilingParam);
     OP_CHECK_IF(ApplyAdamWV2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-                ReportTilingFailure("ApplyAdamWV2", "tiling data size exceeds the raw tiling buffer capacity"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tilingDataSize",
+                                                      std::to_string(tilingData.GetDataSize()).c_str(),
+                                                      "tilingDataSize exceeds the raw tiling buffer capacity."),
                 return ge::GRAPH_FAILED);
     context->SetBlockDim(tilingData.get_usedCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    OP_CHECK_IF(workspaces == nullptr, ReportTilingFailure("ApplyAdamWV2", "workspace sizes buffer is null"),
+    OP_CHECK_IF(workspaces == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "workspaces", "null",
+                                                      "workspace sizes buffer is null."),
                 return ge::GRAPH_FAILED);
     workspaces[0] = WORKSPACE_SIZE;
 
@@ -447,10 +442,12 @@ static ge::graphStatus TilingPrepareForApplyAdamWV2(gert::TilingParseContext* co
     OP_LOGD(context, "TilingPrepareForApplyAdamWV2 enter.");
 
     auto compileInfo = context->GetCompiledInfo<ApplyAdamWV2CompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr, ReportTilingFailure("ApplyAdamWV2", "compiledInfo is null"),
+    OP_CHECK_IF(compileInfo == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("ApplyAdamWV2", "compileInfo", "null", "compiledInfo is null."),
                 return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr, ReportTilingFailure("ApplyAdamWV2", "platformInfo is null"),
+    OP_CHECK_IF(platformInfo == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("ApplyAdamWV2", "platformInfo", "null", "platformInfo is null."),
                 return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
