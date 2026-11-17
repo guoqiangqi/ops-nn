@@ -3082,11 +3082,12 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
     // 当基块N不细分(nCnt==1)或nCnt与核数coreNum不相容，导致 totalCnt 并非 coreNum 的
     // 整数倍、末核间空转显著，按 n0 粒度细分 baseN/singleCoreCin，
     // 使 totalCnt = batchDepth*groupCnt*mCnt*nCnt 更接近 coreNum 整数倍，减小尾块损耗。
+    // 仅限 mCnt==1（空间维单块可容纳）场景生效。
     {
         const uint64_t nValueU = static_cast<uint64_t>(tilingRunInfo_.nValue);
         const uint64_t n0U = static_cast<uint64_t>(tilingRunInfo_.n0);
         const uint64_t coreU = static_cast<uint64_t>(coreNum_);
-        if (n0U > 0 && l0Params.baseN > n0U && nCnt > 0 && nCnt < coreU) {
+        if (mCnt == 1 && n0U > 0 && l0Params.baseN > n0U && nCnt > 0 && nCnt < coreU) {
             const uint64_t waveEffNum = Ops::Base::CeilDiv(totalCnt, coreU) * coreU;
             const uint64_t idleBlocksNow = waveEffNum > totalCnt ? waveEffNum - totalCnt : 0;
             // 1x1/小kernel 用 5% 阈值，较大 kernel 用 10%(避免误伤标量/访存主导场景)
