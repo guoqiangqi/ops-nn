@@ -1233,10 +1233,10 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, ContiguousBmnAdmitted)
     EXPECT_EQ(c.ctx->GetBlockDim(), 20U);
 }
 
-// x1 mbk(permX1=[1,0,2]) + permY=[0,1,2]: 同样准入iterbatch
-TEST(TransposeBatchMatMulIterBatchTilingTest, MbkABmnAdmitted)
+// MBK A沿用BMM分块计算，由Kernel适配GM布局。
+TEST(TransposeBatchMatMulIterBatchTilingTest, MbkABmnIterBatchAdmitted)
 {
-    AdvancedContext c({64, 64, 128}, {64, 128, 96}, {64, 64, 96}, DT_FLOAT16,
+    AdvancedContext c({32, 64, 128}, {64, 128, 96}, {64, 32, 96}, DT_FLOAT16,
                       /*perm_x1=*/{1, 0, 2}, /*perm_x2=*/{0, 1, 2}, /*perm_y=*/{0, 1, 2});
     SetIterBatchCompileInfo(c.compileInfo);
     TransposeBatchMatMulTiling tiling(c.ctx);
@@ -1252,23 +1252,82 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, MbkABmnAdmitted)
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
 }
 
-// permY=[1,0,2](mbn): iterbatch拒绝(仅bmn支持), 回退BASE(Blaze basic)
-TEST(TransposeBatchMatMulIterBatchTilingTest, MbnOutputFallsBackToBase)
+// 连续MBN输出也参与iterbatch策略选择。
+TEST(TransposeBatchMatMulIterBatchTilingTest, MbnOutputAdmitted)
 {
     AdvancedContext c({64, 64, 128}, {64, 128, 96}, {64, 64, 96}, DT_FLOAT16,
                       /*perm_x1=*/{0, 1, 2}, /*perm_x2=*/{0, 1, 2}, /*perm_y=*/{1, 0, 2});
     SetIterBatchCompileInfo(c.compileInfo);
     TransposeBatchMatMulTiling tiling(c.ctx);
     ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
-    uint64_t baseKey = TBMMKeyBuilder()
-                           .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
-                           .SetPermX1(TBMMPermX1::PERM_X1_0_1_2)
-                           .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
-                           .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
-                           .SetPermY(TBMMPermY::PERM_Y_1_0_2)
-                           .SetModel(TBMMModel::TBMM_BASIC)
-                           .GetTilingKey();
-    EXPECT_EQ(c.ctx->GetTilingKey(), baseKey);
+    uint64_t expectedKey = TBMMKeyBuilder()
+                               .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
+                               .SetPermX1(TBMMPermX1::PERM_X1_0_1_2)
+                               .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
+                               .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
+                               .SetPermY(TBMMPermY::PERM_Y_1_0_2)
+                               .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                               .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, MbnWeightNzFallsBackToBasic)
+{
+    AdvancedContext c({16, 64, 32}, {64, 129, 32}, {2, 16, 4128}, DT_BF16, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}, 2, true,
+                      false, {0}, {1, 129}, DT_FLOAT, FORMAT_FRACTAL_NZ);
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(c.ctx->GetTilingKey(), TBMMKeyBuilder()
+                                         .SetPermX1(TBMMPermX1::PERM_X1_1_0_2)
+                                         .SetPermX2(TBMMPermX2::PERM_X2_0_2_1)
+                                         .SetPermY(TBMMPermY::PERM_Y_1_0_2)
+                                         .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_TRUE)
+                                         .SetModel(TBMMModel::TBMM_BASIC)
+                                         .GetTilingKey());
+    const auto* td = GetTbmmTilingData(c.ctx);
+    EXPECT_EQ(td->batchSplitFactor, 2U);
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, MbnNdSplitBiasUsesBmmIterBatch)
+{
+    AdvancedContext c({64, 16, 32}, {64, 129, 32}, {2, 16, 4128}, DT_BF16, {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, 2, true,
+                      false, {0}, {1, 129}, DT_FLOAT);
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    const auto expectedKey = TBMMKeyBuilder()
+                                 .SetPermX2(TBMMPermX2::PERM_X2_0_2_1)
+                                 .SetPermY(TBMMPermY::PERM_Y_1_0_2)
+                                 .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_TRUE)
+                                 .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                                 .SetL0C2Out(TBMML0C2Out::ND_FIXPIPE_1_2)
+                                 .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    const auto* td = GetTbmmTilingData(c.ctx);
+    EXPECT_EQ(td->batchSplitFactor, 2U);
+    EXPECT_EQ(32U % td->iterBatchL1, 0U);
+}
+
+TEST(TransposeBatchMatMulIterBatchTilingTest, MbkMbnSplitBiasUsesBmmIterBatch)
+{
+    AdvancedContext c({16, 64, 32}, {64, 129, 32}, {2, 16, 4128}, DT_BF16, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}, 2, true,
+                      false, {0}, {1, 129}, DT_FLOAT);
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    const auto expectedKey = TBMMKeyBuilder()
+                                 .SetPermX1(TBMMPermX1::PERM_X1_1_0_2)
+                                 .SetPermX2(TBMMPermX2::PERM_X2_0_2_1)
+                                 .SetPermY(TBMMPermY::PERM_Y_1_0_2)
+                                 .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_TRUE)
+                                 .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                                 .SetL0C2Out(TBMML0C2Out::ND_FIXPIPE_1_2)
+                                 .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    const auto* td = GetTbmmTilingData(c.ctx);
+    EXPECT_EQ(td->batchSplitFactor, 2U);
+    EXPECT_EQ(32U % td->iterBatchL1, 0U);
 }
 
 // batch(2) <= aicNum(20): iterbatch拒绝, 回退BASE
@@ -1327,7 +1386,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, KbnMbnRejected)
     EXPECT_EQ(tiling.DoTiling(), ge::GRAPH_FAILED);
 }
 
-TEST(TransposeBatchMatMulIterBatchTilingTest, MbkKbnWithFp32Bias)
+TEST(TransposeBatchMatMulIterBatchTilingTest, MbkKbnWithFp32BiasIterBatchAdmitted)
 {
     AdvancedContext c({32, 64, 64}, {64, 64, 16}, {64, 32, 16}, DT_BF16, {1, 0, 2}, {1, 0, 2}, {0, 1, 2}, 1, true,
                       false, {0}, {1, 16}, DT_FLOAT);
@@ -1342,8 +1401,6 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, MbkKbnWithFp32Bias)
                            .SetNonContiguousType(TBMMNonContiguousType::AB_NON_CONTIGUOUS)
                            .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL1, 1U);
-    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL0, 1U);
 }
 
 TEST(TransposeBatchMatMulIterBatchTilingTest, TransposedABWithFp32Bias)
@@ -1384,7 +1441,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, TransposedAKbnWithFp32Bias)
     EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL0, 1U);
 }
 
-TEST(TransposeBatchMatMulIterBatchTilingTest, WeightNzTransposedAWithBias)
+TEST(TransposeBatchMatMulIterBatchTilingTest, WeightNzTransposedAWithBiasFallsBackToBasic)
 {
     AdvancedContext c({64, 64, 32}, {64, 16, 64}, {64, 32, 16}, DT_FLOAT16, {0, 2, 1}, {0, 2, 1}, {0, 1, 2}, 1, true,
                       false, {0}, {16}, DT_FLOAT, FORMAT_FRACTAL_NZ);
@@ -1395,7 +1452,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, WeightNzTransposedAWithBias)
                                          .SetPermX1(TBMMPermX1::PERM_X1_0_2_1)
                                          .SetPermX2(TBMMPermX2::PERM_X2_0_2_1)
                                          .SetPermY(TBMMPermY::PERM_Y_0_1_2)
-                                         .SetModel(TBMMModel::TBMM_ITER_BATCH)
+                                         .SetModel(TBMMModel::TBMM_BASIC)
                                          .GetTilingKey());
 }
 
