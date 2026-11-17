@@ -157,7 +157,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>zeroPointsOptional (aclTensor*)</td>
       <td>Input</td>
-      <td>Optional input. Specifies the zeroPointsOptional input in the fused quantization computation. Valid only when quantMode is 0. Corresponds to `zeroPointsOptional` in the corresponding formula.</td>
+      <td>Specifies the zeroPointsOptional input in the fused quantization computation. Valid only when quantMode is 0. Corresponds to `zeroPointsOptional` in the corresponding formula. This parameter cannot be omitted in practice: when quantMode is 0 (the only supported value), a valid tensor pointer is required; passing a null pointer returns 161001. The Optional suffix is legacy naming and does not mean this parameter can be omitted.</td>
       <td><ul><li>Supports empty tensors.</li><li>The shape must be the same as that of `scale`.</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
@@ -260,7 +260,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>The input parameter is a required input, output, or required attribute and is a null pointer.</td>
+      <td>The input parameter is a required input, output, or required attribute and is a null pointer. zeroPointsOptional is treated as a required input when quantMode is 0 (the only supported value); passing a null pointer also returns this error code.</td>
     </tr>
     <tr>
       <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>

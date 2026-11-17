@@ -392,3 +392,60 @@ TEST_F(l2_layer_norm_quant_test, case_static_err_scale_out_nullptr)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
+
+// zeroPointsOptional 在 quantMode=0（当前唯一支持的取值）下等同必选，传空指针返回 161001
+TEST_F(l2_layer_norm_quant_test, case_static_err_zero_points_nullptr)
+{
+    auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({1, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_beta = TensorDesc({1, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto tensor_desc_s = TensorDesc(
+        {
+            1,
+        },
+        ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto tensor_desc_y = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_os = TensorDesc(
+        {
+            1,
+        },
+        ACL_INT8, ACL_FORMAT_ND);
+    int quantMode = 0;
+    double eps = 1e-6;
+
+    auto ut = OP_API_UT(
+        aclnnLayerNormQuant,
+        INPUT(tensor_desc_x1, tensor_desc_gamma, tensor_desc_beta, tensor_desc_s, nullptr, quantMode, eps),
+        OUTPUT(tensor_desc_y, tensor_desc_os));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 使用相同的合法张量，确认静态量化成功且动态量化被 quantMode 校验拒绝
+TEST_F(l2_layer_norm_quant_test, case_static_err_quant_mode_dynamic_unsupported)
+{
+    auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({1, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_beta = TensorDesc({1, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_s = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_o = TensorDesc({1}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_y = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_os = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
+    double eps = 1e-6;
+
+    for (int quantMode : {0, 1}) {
+        SCOPED_TRACE(quantMode);
+        auto ut = OP_API_UT(
+            aclnnLayerNormQuant,
+            INPUT(tensor_desc_x1, tensor_desc_gamma, tensor_desc_beta, tensor_desc_s, tensor_desc_o, quantMode, eps),
+            OUTPUT(tensor_desc_y, tensor_desc_os));
+
+        uint64_t workspace_size = 0;
+        aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+        ASSERT_EQ(aclRet, quantMode == 0 ? ACLNN_SUCCESS : ACLNN_ERR_PARAM_INVALID);
+    }
+}

@@ -97,8 +97,8 @@
     </tr>
     <tr>
       <td>zeroPointsOptional</td>
-      <td>可选输入</td>
-      <td>表示被融合的量化计算中的zeroPointsOptional输入。仅在quantMode为0时有效，对应公式中的`zeroPointsOptional`。</td>
+      <td>输入</td>
+      <td>表示被融合的量化计算中的zeroPointsOptional输入。仅在quantMode为0时有效，对应公式中的`zeroPointsOptional`。该参数实际不可缺省：quantMode为0（当前唯一支持的取值）时该参数必须传入有效Tensor指针，传空指针将返回161001；`Optional`后缀为接口历史命名，不代表该参数可缺省。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
