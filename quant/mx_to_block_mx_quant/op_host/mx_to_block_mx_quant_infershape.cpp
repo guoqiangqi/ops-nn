@@ -59,9 +59,11 @@ graphStatus InferShapeForMxToBlockMxQuant(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_CHECK_IF(xShape->GetDimNum() < MIN_DIM_NUM || xShape->GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [2, 3].", xShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape->GetDimNum() < MIN_DIM_NUM || xShape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()),
+                                                 "the rank of input x must be in [2, 3]"),
+        return ge::GRAPH_FAILED);
 
     // Output y has the same shape as input x
     *yShape = *xShape;
@@ -98,10 +100,10 @@ ge::graphStatus InferDataTypeForMxToBlockMxQuant(gert::InferDataTypeContext* con
     ge::DataType outDtype = static_cast<ge::DataType>(*dstDtype);
     OP_CHECK_IF(
         std::find(Y_SUPPORT_DTYPE_SET.begin(), Y_SUPPORT_DTYPE_SET.end(), outDtype) == Y_SUPPORT_DTYPE_SET.end(),
-        OP_LOGE(
-            context->GetNodeName(),
-            "dst_type is illegal, only supports 35(FLOAT8_E5M2) or 36(FLOAT8_E4M3FN), but got %ld(%s), please check.",
-            *dstDtype, ge::TypeUtils::DataTypeToAscendString(outDtype).GetString()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context->GetNodeName(), "dst_type", ge::TypeUtils::DataTypeToAscendString(outDtype).GetString(),
+            std::string("the value of attr dst_type can only be 35(FLOAT8_E5M2) or 36(FLOAT8_E4M3FN), but got ") +
+                std::to_string(*dstDtype)),
         return ge::GRAPH_FAILED);
     // y dtype is determined by dst_type attribute
     context->SetOutputDataType(0, outDtype);

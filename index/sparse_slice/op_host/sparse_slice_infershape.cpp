@@ -129,7 +129,8 @@ static ge::graphStatus InferShapeForSparseSlice(gert::InferShapeContext* context
     gert::Shape* y_values_shape = context->GetOutputShape(kOutputIndex1);
     OP_CHECK_NULL_WITH_CONTEXT(context, y_values_shape);
     if (SetAllUnknownDim(kRank1, y_values_shape) != GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "set all unknown dim failed.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y_values", "unknown",
+                                              "failed to set all dims of output y_values to unknown");
         return ge::GRAPH_FAILED;
     }
     gert::Shape* y_shape_shape = context->GetOutputShape(kOutputIndex2);

@@ -36,7 +36,9 @@ ge::graphStatus InferDataTypeSmoothL1Loss(gert::InferDataTypeContext* context)
         return ge::GRAPH_FAILED;
     }
     if (context->GetInputDataType(IDX_LABEL) != predictDtype) {
-        OP_LOGE(context->GetNodeName(), "predict and label dtype must be the same");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "label",
+                                              Ops::Base::ToString(context->GetInputDataType(IDX_LABEL)).c_str(),
+                                              "the dtype of predict and label must be the same");
         return ge::GRAPH_FAILED;
     }
     context->SetOutputDataType(IDX_LOSS, predictDtype);
