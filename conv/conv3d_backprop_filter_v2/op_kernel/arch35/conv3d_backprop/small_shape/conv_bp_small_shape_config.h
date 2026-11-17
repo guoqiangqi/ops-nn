@@ -23,6 +23,9 @@
 namespace BpSmallShape {
 
 constexpr uint32_t SS_C0 = 16; // fp16/bf16通道对齐
+// 核间切K策略（与host侧DoStreamKTiling产出的streamkType一致，经tilingData下发）
+constexpr uint32_t SS_STREAMK_BATCHDOUT = 1; // 切batch*dout轴：核j算bd段[j*singleCoreBatchDout,+len)，K全量
+constexpr uint32_t SS_STREAMK_HWOUT = 2;     // 切H轴：核j算K段[j*singleCoreK,+len)（wo对齐），bd全量
 // 小块mmad需补PIPE_M同步的阈值（M*N < 2560），与通用路径MMAD_THRESHOLD一致
 constexpr uint32_t SS_MMAD_BARRIER_THRESHOLD = 2560;
 // load3d pad_bottom兼容值（与通用路径一致；本模板pad全0，窗口不越界）
@@ -54,6 +57,12 @@ struct SmallShapeConfig {
     // 驻留深度（直传dwTiling）：L1集一次装载min(stepKa,stepKb)个baseK分块（多块驻留批装载）
     uint32_t stepKa;
     uint32_t stepKb;
+    // 核间切K分核参数（kSplit2Core=true时消费；host由DoStreamKTiling产出并经tilingData下发）：
+    //   streamkType=BATCHDOUT：本核bd段长基数singleCoreBatchDout=Ceil(bd/2)，K(howo)全量
+    //   streamkType=HWOUT：本核K段长基数singleCoreK=Ceil(ho/2)*wo（wo对齐），bd全量
+    uint32_t streamkType;
+    uint32_t singleCoreBatchDout;
+    uint32_t singleCoreK;
     // 缓冲开关（直传dwTiling，取值DB_OFF=1/DB_ON=2）：
     //   al1Pbuffer/bl1Pbuffer驱动L1缓冲集乒乓、al0Pbuffer/bl0Pbuffer驱动L0A/L0B半区乒乓、
     //   cl0Pbuffer驱动L0C视图分半（本模板单子块全量累加+块尾单次搬出，无乒乓对象）
@@ -76,6 +85,12 @@ struct SmallShapeCtx {
     uint32_t hwI;  // hi*wi（fmap相邻din步长）
     uint32_t kIter;
     uint32_t residencyK; // 驻留批K长上界 = min(stepKa,stepKb)*baseK，clamp至[baseK, min(SS_BATCH_K_MAX,howo)]
+    // 核间切K（kSplit2Core）：本核K区间[kOffset, kOffset+kLenTotal)、bd区间[bdStart, bdStart+bdLenTotal)；
+    // 不切时kOffset=0/kLenTotal=howo/bdStart=0/bdLenTotal=batch*dout
+    uint32_t kOffset;
+    uint32_t kLenTotal;
+    uint32_t bdStart;
+    uint32_t bdLenTotal;
     // 本核基本块
     uint32_t mLen;    // cout段长（尾核取尾值）
     uint32_t nLen;    // cin*hwK段长
@@ -103,11 +118,10 @@ __aicore__ inline uint32_t ChunkKLen(const SmallShapeConfig& cfg, uint32_t k)
     return (kStart + cfg.baseK <= howo) ? cfg.baseK : (howo - kStart);
 }
 
-// 驻留批长度（bStart为批首K起点，residencyK为批长上界）
-__aicore__ inline uint32_t BatchKLen(const SmallShapeConfig& cfg, uint32_t residencyK, uint32_t bStart)
+// 驻留批长度（bStart为批首K起点，residencyK为批长上界，kEnd为本核K区间终点=kOffset+kLenTotal）
+__aicore__ inline uint32_t BatchKLen(uint32_t residencyK, uint32_t bStart, uint32_t kEnd)
 {
-    const uint32_t howo = cfg.ho * cfg.wo;
-    return (bStart + residencyK <= howo) ? residencyK : (howo - bStart);
+    return (bStart + residencyK <= kEnd) ? residencyK : (kEnd - bStart);
 }
 
 } // namespace BpSmallShape

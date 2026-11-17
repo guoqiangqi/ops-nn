@@ -206,17 +206,27 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    // 小shape专属取值：核间不切K、每核恰好一个基本块（blockDim=totalCnt，无空闲核）、核内batchdout全量
-    if (blockTiling_.streamkType != NO_STREAMK_CALC) {
-        OP_LOGD(opName_, "StreamkType is not NO_STREAMK_CALC scenario cannot be admitted small shape tiling.");
-        return ge::GRAPH_PARAM_INVALID;
+    // 小shape专属取值：每核恰好一个基本块、核内batchdout全量。
+    // 核间切K：复用DoStreamKTiling的分核结果——streamkType=STREAMK_BATCHDOUT/STREAMK_HWOUT且
+    // coreStreamK=2时准入（coreStreamK=core_num/totalCnt=2蕴含totalCnt<=core_num/2，
+    // blockDim=usedCoreNum=coreStreamK*totalCnt=2*totalCnt已由其CalcUsedCoreNum算出）。
+    // 2个cube核按BATCHDOUT/HWOUT策略各算同一tile的一部分（切分参数singleCoreBatchDout/singleCoreK
+    // 已由DoStreamkByBatchDout/DoStreamkByHWout写入tilingData），块尾直接fixpipe到GM随路(atomic)
+    // 累加，kernel无vector核间累加；其余场景核间不切K（blockDim=totalCnt）
+    if (blockTiling_.streamkType != NO_STREAMK_CALC && blockTiling_.coreStreamK == 2) {
+        blockTiling_.coreBindDirection = TPL_SMALL_SHAPE_STREAMK;
+        OP_LOGD(opName_,
+                "SmallShape streamk tiling: streamkType[%u], coreStreamK[%u], singleCoreK[%lu], "
+                "singleCoreBatchDout[%lu].",
+                blockTiling_.streamkType, blockTiling_.coreStreamK, blockTiling_.singleCoreK,
+                blockTiling_.singleCoreBatchDout);
+    } else {
+        if (blockTiling_.streamkType != NO_STREAMK_CALC) {
+            OP_LOGD(opName_, "StreamkType is not NO_STREAMK_CALC scenario cannot be admitted small shape tiling.");
+            return ge::GRAPH_PARAM_INVALID;
+        }
+        blockTiling_.coreBindDirection = TPL_SMALL_SHAPE;
     }
-    // blockTiling_.streamkType = NO_STREAMK_CALC;
-    // blockTiling_.coreStreamK = 0;
-    // blockTiling_.coreBindDirection = TPL_SMALL_SHAPE;
-    // blockTiling_.singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
-    // blockTiling_.usedCoreNum = static_cast<uint32_t>(totalCnt);
-    blockTiling_.coreBindDirection = TPL_SMALL_SHAPE;
     OP_LOGD(opName_,
             "SmallShape tiling: totalCnt[%lu], usedCoreNum[%u], singleCoreM[%lu], singleCoreN[%lu], "
             "singleCoreK[%lu], singleCoreBatchDout[%lu].",
@@ -227,7 +237,10 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
 
 uint64_t Conv3DBackpropFilterV2SmallShapeTiling::GetTilingKey() const
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_SMALL_SHAPE, 0, 0, TPL_WINOGRAD_DISABLE, 0);
+    // DoOpTiling已按DoStreamKTiling结果选模式（TPL_SMALL_SHAPE核间不切K /
+    // TPL_SMALL_SHAPE_STREAMK核间切K），GetTilingKey晚于DoOpTiling执行，
+    // 直接读coreBindDirection下发对应kernel模板
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, 0, 0, TPL_WINOGRAD_DISABLE, 0);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu] , use small shape tiling", tilingKey);
     return tilingKey;
 }
