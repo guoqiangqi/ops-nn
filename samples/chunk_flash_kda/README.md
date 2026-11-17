@@ -67,8 +67,9 @@ metadata 需由本目录的配套接口生成；接口会记录前缀周期，�
 | `chunk_flash_kda_warped.py` | warped 生产与消费流水 |
 
 metadata 默认选择 staged、persistent 或 warped，也支持通过 `template` 指定模板。
-局部 score、求逆以及 W/U 都按 32 token 计算。两个相邻 C32 可以成对装载和调度，但不生成跨 C32 的 score，
-状态按 C32 顺序更新。gate 前缀支持 32、64；前缀周期为 64 时，只换算各 C32 的局部起点，计算块仍为 C32。
+staged 和 warped 的局部 score、求逆、W/U 和状态更新以 32 token 为单位。
+persistent 将相邻两个 C32 合成一个递推步，计算组内跨块 score 并更新一次状态。尾块按有效长度处理。
+gate 前缀支持 32、64，按所选模板换算为计算所需的局部前缀。
 求逆保留 16×16 对角块及块间组合，不执行整块 32×32 FP16 Neumann 连乘。
 C32 路径只初始化 32×32 单位矩阵，供相邻两个 C32 共用。
 
@@ -107,7 +108,7 @@ BSND 的等长序列省略 cu_seqlens；TND 使用 packed offsets。
 
 以下实测流水采集于单位矩阵初始化缩减及递推预取调整前，用于观察计算组织。
 
-下图为 BSND `[1,128,12,128]` 的 persistent 路径，包含四个真实 C32。上方为原始流水活动，下方放大同一次采样的计算区间。
+下图记录旧版 C32 persistent 在 BSND `[1,128,12,128]` 上的流水。上方为原始活动，下方放大同一次采样的计算区间。
 局部 score 和求逆可以成对生产，状态依次按四个 C32 递推；图下列出各计算阶段。
 
 ![四个 C32 的实测流水](images/pipeline_c32.png)
