@@ -64,9 +64,12 @@ ge::graphStatus ThresholdGradV2DTiling::DoOpTiling()
     if (input0DType == ge::DT_FLOAT16) {
         BroadcastBaseTiling<ThresholdGradV2DDag<half>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
-        OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-                    OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling<ThresholdGradV2DDag<half>::OpDag> failed"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            baseTilingResult == ge::GRAPH_FAILED,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "gradOutput",
+                                                  ge::TypeUtils::DataTypeToSerialString(input0DType).c_str(),
+                                                  "BroadcastBaseTiling<ThresholdGradV2DDag<half>::OpDag> failed"),
+            return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), THRESHOLD_GRAD_V2_D_TPL_FP16);
         brcBaseTiling.SetScalar<float>(thresHold);
     } else if (input0DType == ge::DT_BF16) {
@@ -74,16 +77,21 @@ ge::graphStatus ThresholdGradV2DTiling::DoOpTiling()
         baseTilingResult = brcBaseTiling.DoTiling();
         OP_CHECK_IF(
             baseTilingResult == ge::GRAPH_FAILED,
-            OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling<ThresholdGradV2DDag<bfloat16_t>::OpDag> failed"),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "gradOutput",
+                                                  ge::TypeUtils::DataTypeToSerialString(input0DType).c_str(),
+                                                  "BroadcastBaseTiling<ThresholdGradV2DDag<bfloat16_t>::OpDag> failed"),
             return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), THRESHOLD_GRAD_V2_D_TPL_BF16);
         brcBaseTiling.SetScalar<float>(thresHold);
     } else if (input0DType == ge::DT_FLOAT) {
         BroadcastBaseTiling<ThresholdGradV2DDag<float>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
-        OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-                    OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling<ThresholdGradV2DDag<float>::OpDag> failed"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            baseTilingResult == ge::GRAPH_FAILED,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "gradOutput",
+                                                  ge::TypeUtils::DataTypeToSerialString(input0DType).c_str(),
+                                                  "BroadcastBaseTiling<ThresholdGradV2DDag<float>::OpDag> failed"),
+            return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), THRESHOLD_GRAD_V2_D_TPL_FP32);
         brcBaseTiling.SetScalar<float>(thresHold);
     } else if (input0DType == ge::DT_INT32) {
@@ -97,17 +105,23 @@ ge::graphStatus ThresholdGradV2DTiling::DoOpTiling()
     } else if (input0DType == ge::DT_INT8) {
         BroadcastBaseTiling<ThresholdGradV2D8BDag<int8_t>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
-        OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-                    OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling<ThresholdGradV2DDag<int8_t>::OpDag> failed"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            baseTilingResult == ge::GRAPH_FAILED,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "gradOutput",
+                                                  ge::TypeUtils::DataTypeToSerialString(input0DType).c_str(),
+                                                  "BroadcastBaseTiling<ThresholdGradV2DDag<int8_t>::OpDag> failed"),
+            return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), THRESHOLD_GRAD_V2_D_TPL_INT8);
         brcBaseTiling.SetScalar<float>(thresHold);
     } else if (input0DType == ge::DT_UINT8) {
         BroadcastBaseTiling<ThresholdGradV2D8BDag<uint8_t>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
-        OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-                    OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling<ThresholdGradV2DDag<uint8_t>::OpDag> failed"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            baseTilingResult == ge::GRAPH_FAILED,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "gradOutput",
+                                                  ge::TypeUtils::DataTypeToSerialString(input0DType).c_str(),
+                                                  "BroadcastBaseTiling<ThresholdGradV2DDag<uint8_t>::OpDag> failed"),
+            return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), THRESHOLD_GRAD_V2_D_TPL_UINT8);
         brcBaseTiling.SetScalar<float>(thresHold);
     } else {

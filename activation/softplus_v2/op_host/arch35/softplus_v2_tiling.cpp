@@ -175,8 +175,9 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, int64_t& total
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
     OP_CHECK_IF(inputX->GetStorageShape().GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context, "the dim num of x must be less than or equal to %zu, but got %zu", MAX_DIM_NUM,
-                        inputX->GetStorageShape().GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(inputX->GetStorageShape().GetDimNum()),
+                    "the rank of x must be less than or equal to " + std::to_string(MAX_DIM_NUM)),
                 return ge::GRAPH_FAILED);
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
     // Reject out-of-range axes up front: a dim product that overflows int64 is
@@ -192,7 +193,9 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, int64_t& total
             OP_LOGE(context, "dim[%zu] of x is %ld (unresolved dynamic marker); tiling requires a concrete shape", i,
                     dim),
             return ge::GRAPH_FAILED);
-        OP_CHECK_IF(dim > kMaxSingleDim, OP_LOGE(context, "dim[%zu] of x is %ld, exceeding INT32_MAX", i, dim),
+        OP_CHECK_IF(dim > kMaxSingleDim,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", std::to_string(dim),
+                                                          "each dim of x must not exceed INT32_MAX"),
                     return ge::GRAPH_FAILED);
     }
     totalLength = inputShapeX.GetShapeSize();
@@ -225,7 +228,9 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
     SoftplusV2TilingData* tiling = context->GetTilingData<SoftplusV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(SoftplusV2TilingData), 0, sizeof(SoftplusV2TilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tiling_data", "memset_s failed",
+                                                      "failed to initialize the tiling data"),
+                return ge::GRAPH_FAILED);
     tiling->beta = beta;
     tiling->threshold = threshold;
     tiling->invBeta = SafeInvBeta(beta);
@@ -268,7 +273,9 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
     SoftplusV2TilingData* tiling = context->GetTilingData<SoftplusV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(SoftplusV2TilingData), 0, sizeof(SoftplusV2TilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tiling_data", "memset_s failed",
+                                                      "failed to fill the tiling data"),
+                return ge::GRAPH_FAILED);
 
     int64_t effectiveCoreNum = usedCoreNum;
     if (effectiveCoreNum < 1) {

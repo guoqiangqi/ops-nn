@@ -162,7 +162,8 @@ ge::graphStatus QuantUpdateScatterRegbaseTiling::CalcTilingDataForLargeEleLittle
     int64_t innerLoopEle = maxUpdatesSize_ / updateDtypeSize_ / BUFFER_NUM / updateDim3Align *
                            updateDim3Align; // 一次可处理的update数
     if (innerLoopEle == 0) {
-        OP_LOGE(context_->GetNodeName(), "innerLoopEle is 0");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "inner_loop_ele", std::to_string(innerLoopEle),
+                                              "the computed inner loop element count must be positive");
         return ge::GRAPH_FAILED;
     }
     tilingData_.set_innerLoopEle(innerLoopEle);
@@ -659,7 +660,9 @@ ge::graphStatus QuantUpdateScatterRegbaseTiling::DoTiling()
                 OP_LOGE(context_->GetNodeName(), "VerifyTilingQuantParams return failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(VerifyTilingParams() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "VerifyTilingParams failed!"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(MergeDims() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "MergeDims failed!"),
+    OP_CHECK_IF(MergeDims() != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "merge_dims", "failed",
+                                                      "failed to merge dims during tiling"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetTilingParam() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "GetTilingParam failed!"),
                 return ge::GRAPH_FAILED);

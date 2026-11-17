@@ -39,11 +39,11 @@ static ge::graphStatus InferShape4SoftplusV2(gert::InferShapeContext* context)
     }
 
     // Public contract (consistent with aclnn CheckShape): rank must be <= 8.
-    OP_CHECK_IF(
-        inputShape->GetDimNum() > MAX_DIM_NUM,
-        OP_LOGE(context->GetNodeName(), "[InferShape] the dim num of x must be less than or equal to %zu, but got %zu",
-                MAX_DIM_NUM, inputShape->GetDimNum()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputShape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(inputShape->GetDimNum()),
+                    "the rank of x must be less than or equal to " + std::to_string(MAX_DIM_NUM)),
+                return ge::GRAPH_FAILED);
 
     *outputShape = *inputShape;
     OP_LOGI(context->GetNodeName(), "[InferShape] output shape=%s", Ops::Base::ToString(*outputShape).c_str());

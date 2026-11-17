@@ -80,8 +80,9 @@ ge::graphStatus ReluTiling::RunTiling()
     }
 
     OP_CHECK_IF(res == ge::GRAPH_FAILED,
-                OP_LOGE(tilingContext->GetNodeName(), "DoTiling failed, output dtype: %s.",
-                        ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str()),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y",
+                                                      ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
+                                                      "Relu tiling failed for the given dtype"),
                 return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);

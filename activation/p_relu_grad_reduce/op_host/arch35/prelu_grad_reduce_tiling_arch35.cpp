@@ -46,11 +46,13 @@ static ge::graphStatus DoTiling(gert::TilingContext* context, ReduceOpInputParam
     } else if (ge::GetSizeByDataType(opInput.inputDtype) == SIZE2) {
         status = Tiling4ReduceOp<PreluGradReduce::PreluGradReduceDag<half, float>::OpDag>(context, opInput, key);
     }
-    OP_TILING_CHECK((status == ge::GRAPH_FAILED),
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        context->GetNodeName(),
-                        "PReluGradReduce Tiling failed, dtype should be in (bfloat16/float16/float/int32/int64)"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (status == ge::GRAPH_FAILED),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "grads",
+                                              ge::TypeUtils::DataTypeToSerialString(opInput.inputDtype).c_str(),
+                                              "PReluGradReduce tiling failed, the dtype must be in "
+                                              "(bfloat16/float16/float/int32/int64)"),
+        return ge::GRAPH_FAILED);
     return status;
 }
 

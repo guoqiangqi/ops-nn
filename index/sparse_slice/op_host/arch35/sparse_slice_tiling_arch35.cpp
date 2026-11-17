@@ -283,7 +283,10 @@ ge::graphStatus SparseSliceTiling::SetTilingParams()
     int64_t valuesDataTypeSize = GetSizeByDataType(valuesDtype);
     OP_LOGD(context_->GetNodeName(), "The data type size of input values is %ld. ", valuesDataTypeSize);
 
-    OP_TILING_CHECK(CalcYShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Calc y shape failed. "),
+    OP_TILING_CHECK(CalcYShape() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y", "unknown",
+                                                          "failed to calculate the shape of output y from the "
+                                                          "inputs indices, values and shape"),
                     return ge::GRAPH_FAILED);
     auto sizePerCalc = (tilingParams.rankNumbers * SIZE_OF_INT64 * DIGIT_SEVEN + valuesDataTypeSize * DIGIT_TWO) *
                        DOUBLE_BUFFER;
