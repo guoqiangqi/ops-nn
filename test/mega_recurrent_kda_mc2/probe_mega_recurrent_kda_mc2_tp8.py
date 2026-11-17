@@ -742,6 +742,17 @@ def main(args):
         layers = {'mega_plus_ccu_rs': Fragment().eval()}
         if candidate is not None:
             group_key = prepare_mega_recurrent_kda_mc2(mc2_group, layers['mega_plus_ccu_rs'].gathered)
+            if (MB, S) == (4, 8):
+                binding = candidate_module._BINDINGS[group_key]
+                query = binding.lib.mc2_column_resources
+                query.argtypes = [ctypes.c_void_p]
+                query.restype = ctypes.c_char_p
+                resource = json.loads(query(binding.plan))
+                assert resource['peer_sources_prepared'] is True
+                assert resource['peer_sources_epoch']
+                assert [resource[k] for k in ('data_fanout', 'data_iterations', 'data_iteration_bytes')] == [112, 1, 458752]
+                with (args.output_dir / f'ccu_prepared_resources_rank_{rank}.json').open('x') as out:
+                    json.dump(resource, out, indent=2)
             layers['mega_mc2_serial'] = Fragment(candidate, group_key, serial=True).eval()
             layers['mega_mc2'] = Fragment(candidate, group_key).eval()
 
