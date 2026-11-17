@@ -84,7 +84,7 @@ T5 (P2) ──> T6,T7 ──> T16          T10 ──^
 
 ### T8 ASW-VC tiling 模板实现
 - **内容**：新增 `op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_asw_vc_tiling.h/.cpp`，类 `WeightQuantBatchMatmulV2TilingASWVC`（设计文档 3.3）：
-  1. 复用 ASW tiling 主体（`CalRebalanceBlock/CalBaseK/CalTailBasicBlock/CalL1Tiling/CalL1BufferNum/MapRunInfoToTiling/SetBatchParams/PostTiling/GetWorkspaceSize`），建议继承/组合 `WeightQuantBatchMatmulV2TilingASW`；
+  1. 独立实现 ASW 风格的 tiling 主体（`CalRebalanceBlock/CalBaseK/CalTailBasicBlock/CalL1Tiling/CalL1BufferNum/MapRunInfoToTiling/SetBatchParams/PostTiling/GetWorkspaceSize`），不继承 `WeightQuantBatchMatmulV2TilingASW`；
   2. 差异点：`CalBaseK` 的 `kC0B` 改 16（FP16 C0）；L1 预算去除 per-channel scale 预留；`CalL1Tiling` stepK 候选偏好 `kL1_ % groupSize == 0`（无满足候选放行）；`SetTilingData` 写入 `groupSize`；
   3. `IsCapable`：仅承接 INT4 + NZ + PER_GROUP + scale FP16 + 无转置；
   4. `GetTilingKey`：按设计文档 3.4 组合（`isWeightNz=true`）；
@@ -109,14 +109,14 @@ T5 (P2) ──> T6,T7 ──> T16          T10 ──^
 - **工作量**：1
 
 ### T11 AIV 侧反量化模块
-- **内容**：新增 `op_kernel/arch35/weight_quant_batch_matmul_v2_asw_vc_vec.h`（设计文档 3.6）：
-  1. **UB 布局**：`[ubWeightLowBit（int4 NZ 原文）][ubScale（FP16）][mask 缓冲]`，双 buffer 轮转（MTE2/V 同步用 TEventID）；
+- **内容**：在 `op_kernel/arch35/weight_quant_batch_matmul_v2_asw_vc.h` 中新增反量化模块（设计文档 3.6）：
+  1. **UB 布局**：`[ubWeightF16（FP16 staging）][ubWeightLowBit（int4 NZ 原文）][ubScale（FP16）][ubOffset（FP16，可选）]`，均按双 buffer 轮转（MTE2/V、MTE3/V 同步用 TEventID）；
   2. **GM→UB 搬运**：weight 按公式（设计文档 3.6.2）2D/循环 1D 搬 NZ 块条带；scale 用 `DataCopyPad2D` 搬 `[gLo,gHi)×[nLo,nHi)` 行段，行内 16 对齐；
   3. **scale 使用**：FP16 scale 搬运后直接供 VF 广播加载，无需类型转换；
   4. **VF 反量化** `AntiQuantInt4NzPergroupVf`：以 reg_base `AntiQuantComputeKNGroupWeightNz` 为蓝本（n1→group→128 元素三层循环，`DIST_UNPACK4_B8`/`CAST_S4_TO_F16_TRAIT`/`DIST_BLK` scale 广播/`DIST_NORM_B16` 存储），按 T2 结论选择直写 TSCM 或 UB 中转；输出布局 `n1*(kL1*16) + k*16 + n0`；
   5. **尾块置零**：K 尾块（curK%16≠0）与 N 尾块（singleN%16≠0）的部分 mask（ZEROING）置零，mask 值预生成于 UB（复用 `ubAntiQuantScaleMaskBuffer_` 机制）；
   6. **跨核同步封装**：`SetAivToAic/WaitAicToAiv`（CrossCoreFlag，SYNC_MODE4，flag id = l1BufId 0~3）；
-  7. **AIV 主循环** `VecIterate`：kL1Iter/curK 序列与 AIC `Iterate` 完全一致（含首 tile 半块预热），首轮 `l1BufNum_` 个 buffer 免等；按 `GetTaskRation()` 自适应：1:2 时 2 个 AIV 按 n1 块二分（`GetSubBlockIdx`），1:1 时单 AIV 处理整条带；
+  7. **AIV 主循环** `VecIterate`：kL1Iter/curK 序列与 AIC `Iterate` 完全一致，首轮 `l1BufNum_` 个 buffer 免等；按 `GetTaskRation()` 自适应：1:2 时 2 个 AIV 按 n1 块二分（`GetSubBlockIdx`），1:1 时单 AIV 处理整条带；
   8. **batch/滑窗对齐**：复用 `WeightQuantBmmAswBlock` 的 `UpdateBasicIndex/UpdateBlockParams` 序列。
 - **依赖**：T1、T2（方案结论）、T3（groupSize 字段）
 - **验收**：仿真单测：给定 int4 NZ + fp16 scale 输入，L1 B 区数据与参考反量化结果逐元素一致（含 K/N 尾块 pad 为 0）
