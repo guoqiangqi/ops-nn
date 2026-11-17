@@ -19,7 +19,6 @@
 #endif
 
 using namespace AscendC;
-using namespace matmul;
 
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS half
