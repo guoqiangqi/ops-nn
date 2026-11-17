@@ -54,9 +54,10 @@
 
 #include <cstring>
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 namespace ops {
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dFmpDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8,          ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,
       ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
       ge::DT_FLOAT8_E4M3FN, ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8,          ge::DT_HIFLOAT8,
@@ -79,7 +80,7 @@ static const std::map<std::string, std::vector<ge::DataType>> extendConv2dFmpDat
       ge::DT_INT8,          ge::DT_FLOAT16,       ge::DT_FLOAT16,       ge::DT_INT8,          ge::DT_INT8,
       ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8}}};
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dWeightDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8,          ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,
       ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
       ge::DT_FLOAT8_E4M3FN, ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8,          ge::DT_HIFLOAT8,
@@ -103,7 +104,7 @@ static const std::map<std::string, std::vector<ge::DataType>> extendConv2dWeight
       ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8}}};
 
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dBiasDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
       ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
       ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
@@ -121,7 +122,7 @@ static const std::map<std::string, std::vector<ge::DataType>> extendConv2dBiasDa
       ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_INT32, ge::DT_INT32,
       ge::DT_INT32,   ge::DT_INT32}}};
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dOffsetWDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
       ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
       ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
@@ -144,7 +145,7 @@ static const std::vector<ge::DataType> extendConv2dScaleAttrDataType = {
     ge::DT_INT64,  ge::DT_UINT64, ge::DT_INT64,  ge::DT_UINT64, ge::DT_INT64,  ge::DT_UINT64, ge::DT_INT64,
     ge::DT_UINT64, ge::DT_INT64,  ge::DT_UINT64, ge::DT_INT64,  ge::DT_UINT64};
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dScale0DataType = {
-    {"ascend950", extendConv2dScaleAttrDataType},
+    {"dav3510", extendConv2dScaleAttrDataType},
     {"ascend960dt",
      {ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,
       ge::DT_INT64,  ge::DT_INT64,  ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
@@ -156,7 +157,7 @@ static const std::map<std::string, std::vector<ge::DataType>> extendConv2dScale0
       ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_UINT64,
       ge::DT_INT64,  ge::DT_UINT64}}};
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dScale1DataType = {
-    {"ascend950", extendConv2dScaleAttrDataType},
+    {"dav3510", extendConv2dScaleAttrDataType},
     {"ascend960dt",
      {ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,
       ge::DT_INT64,  ge::DT_INT64,  ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
@@ -183,11 +184,11 @@ static const std::vector<ge::DataType> extendConv2dReluWeightDataType96 = {
     ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
     ge::DT_FLOAT, ge::DT_FLOAT};
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dReluWeight0DataType = {
-    {"ascend950", extendConv2dReluWeightDataType}, {"ascend960dt", extendConv2dReluWeightDataType96}};
+    {"dav3510", extendConv2dReluWeightDataType}, {"ascend960dt", extendConv2dReluWeightDataType96}};
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dReluWeight1DataType = {
-    {"ascend950", extendConv2dReluWeightDataType}, {"ascend960dt", extendConv2dReluWeightDataType96}};
+    {"dav3510", extendConv2dReluWeightDataType}, {"ascend960dt", extendConv2dReluWeightDataType96}};
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dClipValue0DataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT8,     ge::DT_FLOAT16, ge::DT_INT8,    ge::DT_FLOAT,         ge::DT_FLOAT16,       ge::DT_BF16,
       ge::DT_HIFLOAT8, ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,          ge::DT_FLOAT8_E4M3FN, ge::DT_INT8,
       ge::DT_FLOAT16,  ge::DT_INT8,    ge::DT_FLOAT,   ge::DT_FLOAT16,       ge::DT_BF16,          ge::DT_HIFLOAT8,
@@ -207,7 +208,7 @@ static const std::map<std::string, std::vector<ge::DataType>> extendConv2dClipVa
       ge::DT_FLOAT16, ge::DT_INT8,     ge::DT_INT8,          ge::DT_FLOAT16, ge::DT_INT8,     ge::DT_INT8,
       ge::DT_FLOAT16, ge::DT_FLOAT16,  ge::DT_FLOAT16,       ge::DT_FLOAT16}}};
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dClipValue1DataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_FLOAT16,  ge::DT_INT8,    ge::DT_INT8,    ge::DT_FLOAT,         ge::DT_FLOAT16,       ge::DT_BF16,
       ge::DT_HIFLOAT8, ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,          ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT16,
       ge::DT_INT8,     ge::DT_INT8,    ge::DT_FLOAT,   ge::DT_FLOAT16,       ge::DT_BF16,          ge::DT_HIFLOAT8,
@@ -228,7 +229,7 @@ static const std::map<std::string, std::vector<ge::DataType>> extendConv2dClipVa
       ge::DT_FLOAT16, ge::DT_FLOAT16,  ge::DT_FLOAT16,       ge::DT_FLOAT16}}};
 
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dOutput0DataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT8,     ge::DT_FLOAT16, ge::DT_INT8,    ge::DT_FLOAT,         ge::DT_FLOAT16,       ge::DT_BF16,
       ge::DT_HIFLOAT8, ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,          ge::DT_FLOAT8_E4M3FN, ge::DT_INT8,
       ge::DT_FLOAT16,  ge::DT_INT8,    ge::DT_FLOAT,   ge::DT_FLOAT16,       ge::DT_BF16,          ge::DT_HIFLOAT8,
@@ -248,7 +249,7 @@ static const std::map<std::string, std::vector<ge::DataType>> extendConv2dOutput
       ge::DT_FLOAT16, ge::DT_INT8,     ge::DT_INT8,          ge::DT_FLOAT16, ge::DT_INT8,     ge::DT_INT8,
       ge::DT_FLOAT16, ge::DT_FLOAT16,  ge::DT_FLOAT16,       ge::DT_FLOAT16}}};
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dOutput1DataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_FLOAT16,  ge::DT_INT8,    ge::DT_INT8,    ge::DT_FLOAT,         ge::DT_FLOAT16,       ge::DT_BF16,
       ge::DT_HIFLOAT8, ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,          ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT16,
       ge::DT_INT8,     ge::DT_INT8,    ge::DT_FLOAT,   ge::DT_FLOAT16,       ge::DT_BF16,          ge::DT_HIFLOAT8,
@@ -287,7 +288,7 @@ static const std::vector<ge::Format> extendConv2dFormat96 = {
     ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
     ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC};
 static const std::map<std::string, std::vector<ge::Format>> extendConv2dFmapAndOutputFormat = {
-    {"ascend950", extendConv2dFmapFormat}, {"ascend960dt", extendConv2dFormat96}};
+    {"dav3510", extendConv2dFmapFormat}, {"ascend960dt", extendConv2dFormat96}};
 static const std::vector<ge::Format> extendConv2dWeightFormat96 = {
     ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
     ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
@@ -300,16 +301,16 @@ static const std::vector<ge::Format> extendConv2dWeightFormat96 = {
     ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
     ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN};
 static const std::map<std::string, std::vector<ge::Format>> extendConv2dWeightFormat = {
-    {"ascend950", {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-                   ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-                   ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-                   ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
-                   ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
-                   ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
-                   ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN}},
+    {"dav3510", {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+                 ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+                 ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+                 ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
+                 ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
+                 ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
+                 ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN}},
     {"ascend960dt", extendConv2dWeightFormat96}};
 static const std::map<std::string, std::vector<ge::Format>> extendConv2dNDFormat = {
-    {"ascend950",
+    {"dav3510",
      {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
       ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
       ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
@@ -417,7 +418,7 @@ public:
             .ExtendCfgInfo("opInterface.value", "extend_conv2d")
             .ExtendCfgInfo("jitCompile.flag", "false");
 
-        SetAscendConfig(aicoreConfig, "ascend950");
+        SetDav3510Config(aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
         SetAscendConfig(aicoreConfig, "ascend960dt");
         SetAscendConfig(aicoreConfig, "ascend960dt", "ascend960pr");
@@ -425,7 +426,23 @@ public:
     }
 
 private:
+    void SetDav3510Config(OpAICoreConfig& aicoreConfig)
+    {
+        SetArchConfigInputs(aicoreConfig, "dav3510");
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+    }
+
     void SetAscendConfig(OpAICoreConfig& aicoreConfig, const char* version, const char* dst_version = "default")
+    {
+        SetArchConfigInputs(aicoreConfig, version);
+        if (strcmp(dst_version, "default") != 0) {
+            this->AICore().AddConfig(dst_version, aicoreConfig);
+        } else {
+            this->AICore().AddConfig(version, aicoreConfig);
+        }
+    }
+
+    void SetArchConfigInputs(OpAICoreConfig& aicoreConfig, const char* version)
     {
         aicoreConfig.Input("x")
             .ParamType(REQUIRED)
@@ -487,12 +504,6 @@ private:
             .DataType(extendConv2dOutput1DataType.find(version)->second)
             .Format(extendConv2dFmapAndOutputFormat.find(version)->second)
             .UnknownShapeFormat(extendConv2dFmapAndOutputFormat.find(version)->second);
-
-        if (strcmp(dst_version, "default") != 0) {
-            this->AICore().AddConfig(dst_version, aicoreConfig);
-        } else {
-            this->AICore().AddConfig(version, aicoreConfig);
-        }
     }
 
     void SetAscendConfig5162()
