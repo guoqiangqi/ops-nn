@@ -9,34 +9,14 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""TestSpec definitions for Selu raw op, ACLNN, Torch, and TensorFlow paths.
+"""Golden reference for the Selu operator.
 
-Selu: y = scale * (max(0, x) + min(0, alpha * (exp(x) - 1)))
-      alpha = 1.6732632423543772
-      scale = 1.0507009873554805
+Selu: y = scale * (max(0, x) + min(0, alpha * (exp(x) - 1))), with
+alpha = 1.6732632423543772 and scale = 1.0507009873554805.
 
-Registered names:
-  - "selu" / "Selu"            <- CSV op_name (Kernel / GEIR path, numpy input;
-                                  "selu" = legacy lowercase dialect,
-                                  "Selu" = ascendc-st-design generated dialect)
-  - "aclnnSelu"                <- CSV api_name (ACLNN path, torch input; first
-                                  tensor arg is named ``self``)
-  - "aclnnInplaceSelu"         <- CSV api_name (ACLNN inplace path; first tensor
-                                  arg is named ``selfRef``)
-  - "tf.nn.selu" / "tf.raw_ops.Selu" <- CSV api_name (TensorFlow path)
-
-Benchmark: every spec golden() funnels into the module-level
-``_benchmark_selu`` — one shared benchmark function owned by no spec. The
-benchmark is the single oracle pinned by the spec ``reference_oracle``:
-``torch.selu``. The carrier is normalized to torch (torch/tf/numpy input,
-bit-exact local recipes); float dtypes (f32/f16/bf16) call ``torch.selu``
-directly; int32/int8 — unsupported by ``torch.selu`` — evaluate the torch
-basic-op composition ``_selu_torch_composed``: computed in float32 then
-cast back to the integer dtype (int32 saturates on overflow, int8 wraps —
-device Cast semantics).
-
-Import rule: torch / ml_dtypes are imported lazily inside function bodies
-only.
+All golden() paths delegate to _benchmark_selu (oracle: torch.selu);
+int32/int8 inputs are computed in float32 and cast back per device Cast
+semantics (int32 saturates on overflow, int8 wraps).
 """
 
 __spec__ = {
@@ -46,16 +26,13 @@ __spec__ = {
     "aclnnInplaceSelu": "AclnnInplaceSeluTestSpec",
     "tf.nn.selu": "SeluTensorFlowSpec",
     "tf.raw_ops.Selu": "SeluTensorFlowSpec",
-    # torch.selu / torch.nn.functional.selu 不注册: torch 路径复合分解走 aclnnElu(aclnn built-in),不经本算子
+    # torch path not registered: F.selu dispatches to builtin Elu on NPU
 }
 
 ALPHA = 1.6732632423543772
 SCALE = 1.0507009873554805
 
-# Tolerance: floats use the cross_check standard (third-party comparison,
-# level L2) with no in-file numeric two-way tolerances; int32/int8 use
-# binary_equal. The ``--compare`` CLI flag belongs to the execution layer and
-# is intentionally not encoded here.
+# Tolerance: cross_check for float dtypes, binary_equal for int dtypes.
 _TOLERANCE = {
     "float32": {"standard": "cross_check", "level": "L2"},
     "float16": {"standard": "cross_check", "level": "L2"},
@@ -63,14 +40,17 @@ _TOLERANCE = {
     "int32": {"standard": "binary_equal"},
     "int8": {"standard": "binary_equal"},
 }
-_TOLERANCE_FLOAT = {k: _TOLERANCE[k] for k in ("float32", "float16", "bfloat16")}
 
-# third_party is declared per execution path: the framework-agnostic kernel/GEIR
-# entry lists all competitors; framework-bound specs list only their own path's
-# API (aclnn/torch -> torch, tf -> tf).
-_TP_ALL = {"torch": "torch.selu", "tf": "tf.raw_ops.Selu"}
-_TP_TORCH = {"torch": "torch.selu"}
-_TP_TF = {"tf": "tf.raw_ops.Selu"}
+# Same table plus float64: isclose, since cross_check is unavailable for f64.
+_TOLERANCE_F64 = {
+    "float32": {"standard": "cross_check", "level": "L2"},
+    "float16": {"standard": "cross_check", "level": "L2"},
+    "bfloat16": {"standard": "cross_check", "level": "L2"},
+    "int32": {"standard": "binary_equal"},
+    "int8": {"standard": "binary_equal"},
+    "float64": {"standard": "isclose"},
+}
+_TOLERANCE_FLOAT = {k: _TOLERANCE[k] for k in ("float32", "float16", "bfloat16")}
 
 
 def _np_to_torch(x):
@@ -98,7 +78,7 @@ def _tf_to_np(t):
     import numpy as np
 
     x = np.asarray(t.numpy())
-    if x.dtype.name == "bfloat16":  # TF 2.6-era and ml_dtypes bf16 share storage
+    if x.dtype.name == "bfloat16":  # tf bf16 and ml_dtypes share the storage
         import ml_dtypes
 
         x = x.view(ml_dtypes.bfloat16)
@@ -106,19 +86,13 @@ def _tf_to_np(t):
 
 
 def _is_tf_tensor(x):
-    """Carrier probe via the type's module name — no tensorflow import
-    needed (the benchmark oracle is torch.selu; tf appears only as an
-    input carrier)."""
+    """Detect a tf tensor via its module name, without importing tensorflow."""
     return type(x).__module__.split(".", 1)[0] == "tensorflow"
 
 
 def _selu_torch_composed(t):
-    """SELU (elementwise) via torch basic-op composition — the int32/int8
-    leg (``torch.selu`` does not support integer dtypes).
-
-    Integer inputs compute in float32 then convert back to the integer
-    dtype (device Cast semantics): int32 saturates on overflow, int8 wraps.
-    """
+    """SELU via basic torch ops for int32/int8 (torch.selu rejects ints):
+    compute in float32, cast back per device Cast (int32 saturates, int8 wraps)."""
     import torch
 
     xf = t.to(torch.float32)
@@ -131,13 +105,9 @@ def _selu_torch_composed(t):
 
 
 def _saturate_to_int32_range(y):
-    """int32 overflow conversion guard (device Cast saturates on overflow).
-
-    torch ``.to(int32)`` yields INT_MIN on out-of-range floats, while the
-    device saturates. Clamp runs in float64: float32 cannot represent
-    INT32_MAX (rounds up to 2147483648.0), which would push the bound past
-    the valid range.
-    """
+    """Clamp to the int32 range in float64: torch ``.to(int32)`` yields
+    INT_MIN on out-of-range floats while the device saturates, and float32
+    cannot represent INT32_MAX."""
     import torch
 
     info = torch.iinfo(torch.int32)
@@ -145,14 +115,8 @@ def _saturate_to_int32_range(y):
 
 
 def _benchmark_selu(x):
-    """Shared benchmark SELU — module-level, owned by no spec.
-
-    Benchmark = ``torch.selu`` (pinned by the spec reference_oracle).
-    Carrier normalization (torch/tf/numpy -> torch, bit-exact local recipes)
-    -> float dtypes call ``torch.selu`` directly; int32/int8 evaluate
-    ``_selu_torch_composed`` -> cast back to the input carrier (torch in ->
-    torch out; tf/numpy in -> numpy out).
-    """
+    """Shared SELU benchmark (oracle: torch.selu). Normalizes the input
+    carrier (torch/tf/numpy) to torch, computes, and casts back."""
     import numpy as np
     import torch
 
@@ -172,9 +136,8 @@ def _benchmark_selu(x):
 
 
 class _TorchSelu:
-    """torch.selu third-party wrapper (spec-mode class form): the ACLNN
-    ``self``-named input cannot be bound to the string API on the remote
-    server, so the torch leg dispatches through this class."""
+    """torch.selu wrapper (class form: the aclnn ``self``-named input cannot
+    bind a string API); int legs compute in float32 per device Cast semantics."""
 
     def __call__(instance, *args, **kwargs):
         import torch
@@ -189,34 +152,73 @@ class _TorchSelu:
             raise ValueError(
                 "Missing Selu input: x/self/selfRef/features/input/input_x"
             )
+        if x.dtype in (torch.int8, torch.int32):
+            # torch.selu rejects ints -> bridge via float32, cast back per device Cast
+            y = torch.selu(x.to(torch.float32))
+            if x.dtype is torch.int32:
+                y = _saturate_to_int32_range(y)
+            return [y.to(x.dtype)]
         return [torch.selu(x)]
 
 
+class _TfSelu:
+    """tf.raw_ops.Selu wrapper with integer bridging (TF Selu accepts float
+    dtypes only): ints compute in float32, cast back per device Cast."""
+
+    def __call__(instance, *args, **kwargs):
+        import tensorflow as tf
+
+        x = next(
+            (arg for arg in args if isinstance(arg, (tf.Tensor, tf.Variable))),
+            None,
+        )
+        if x is None:
+            for name in ("x", "self", "selfRef", "features", "input", "input_x"):
+                x = kwargs.get(name)
+                if x is not None:
+                    break
+        if x is None:
+            raise ValueError(
+                "Missing Selu input: x/self/selfRef/features/input/input_x"
+            )
+        if x.dtype in (tf.int8, tf.int32):
+            y = tf.raw_ops.Selu(features=tf.cast(x, tf.float32))
+            if x.dtype is tf.int32:
+                y = tf.cast(y, tf.float64)
+                y = tf.clip_by_value(y, -2147483648.0, 2147483647.0)
+            else:
+                # int8: |selu(x)| < 135, so the int32 cast cannot overflow; wrap to int8
+                y = tf.cast(y, tf.int32)
+                y = (y + 128) % 256 - 128
+            return [tf.cast(y, x.dtype)]
+        return [tf.raw_ops.Selu(features=x)]
+
+
+# Per-path third_party: the framework-agnostic kernel/GEIR entry lists both
+# wrappers (they bridge int legs); the TF spec binds the string API directly.
+_TP_ALL = {"torch": _TorchSelu, "tf": _TfSelu}
+_TP_TORCH = {"torch": _TorchSelu}
+
+
 class SeluKernelTestSpec:
-    """Shared GEIR/Kernel spec registered by CSV ``op_name`` "selu"/"Selu"
-    (numpy input)."""
+    """Kernel/GEIR spec (CSV ``op_name`` "selu"/"Selu", numpy input);
+    tolerance adds float64=isclose because the GEIR lane accepts float64."""
 
     def golden(x, **kwargs):
         return [_benchmark_selu(x)]
 
     third_party = _TP_ALL
-    tolerance = _TOLERANCE
+    tolerance = _TOLERANCE_F64
 
 
 class AclnnSeluTestSpec:
-    """ACLNN spec registered by CSV ``api_name`` (torch input).
-
-    The first tensor argument follows the ACLNN name ``self``; the golden
-    parameter is renamed ``selfT`` (positional fallback). The ``self``-named
-    input cannot be bound to a string third-party API on the remote server,
-    so the torch leg dispatches through the ``_TorchSelu`` wrapper class.
-    """
+    """ACLNN spec (CSV ``api_name``, torch input); the ``self``-named first
+    tensor arg is taken as ``selfT``, third_party goes through _TorchSelu."""
 
     def golden(selfT, out=None, **kwargs):
         result = _benchmark_selu(selfT)
         if out is not None:
-            out.copy_(result)
-            return [out]
+            return [result.to(out.dtype)]
         return [result]
 
     third_party = {"torch": _TorchSelu}
@@ -224,8 +226,7 @@ class AclnnSeluTestSpec:
 
 
 class AclnnInplaceSeluTestSpec:
-    """ACLNN inplace spec registered by CSV ``api_name`` "aclnnInplaceSelu"
-    (torch input; first tensor arg named ``selfRef`` — bindable as a string)."""
+    """ACLNN inplace spec (CSV ``api_name``, torch input; first arg ``selfRef``)."""
 
     def golden(selfRef, **kwargs):
         return [_benchmark_selu(selfRef)]
@@ -235,8 +236,8 @@ class AclnnInplaceSeluTestSpec:
 
 
 class TorchSeluTestSpec:
-    """Torch Single/Graph spec (not registered in ``__spec__``; kept for spec
-    cross-validation — E2E dispatches F.selu to aclnnElu, not this operator)."""
+    """Torch spec kept for cross-validation, not registered (F.selu
+    dispatches to aclnnElu on NPU); tolerance covers float dtypes only."""
 
     def golden(input, inplace=False, **kwargs):
         return [_benchmark_selu(input)]
@@ -246,15 +247,11 @@ class TorchSeluTestSpec:
 
 
 class SeluTensorFlowSpec:
-    """TF raw-op spec registered by CSV ``api_name`` "tf.nn.selu" /
-    "tf.raw_ops.Selu".
-
-    golden evaluates the shared benchmark (see ``_benchmark_selu``);
-    the TF counterpart is referenced declaratively via third_party.
-    """
+    """TF spec (CSV ``api_name`` "tf.nn.selu"/"tf.raw_ops.Selu"); third_party
+    binds the float-only string API, tolerance adds float64=isclose."""
 
     def golden(features, **kwargs):
         return [_benchmark_selu(features)]
 
-    third_party = _TP_TF
-    tolerance = _TOLERANCE
+    third_party = {"tf": "tf.raw_ops.Selu"}
+    tolerance = _TOLERANCE_F64
