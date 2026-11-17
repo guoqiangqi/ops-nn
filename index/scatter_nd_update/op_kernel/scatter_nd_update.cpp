@@ -13,6 +13,7 @@
  * \brief scatter_nd_update arch22 kernel entry
  */
 #include "./arch22/scatter_nd_update.h"
+#include "./arch22/scatter_nd_update_balanced.h"
 #include "./arch22/scatter_nd_update_linear_index.h"
 #include "./arch22/scatter_nd_update_no_sort.h"
 #include "./arch22/scatter_nd_update_large_index.h"
@@ -81,6 +82,8 @@ __aicore__ inline void RunHp(GM_ADDR indices, GM_ADDR updates, GM_ADDR varRef,
 extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR varRef,
                                                         GM_ADDR workspace, GM_ADDR tiling)
 {
+    // 新路径包含核间屏障，显式声明同步任务类型，避免按普通Vector任务启动。
+    KERNEL_TASK_TYPE(40, KERNEL_TYPE_MIX_AIV_1_0);
     if (workspace == nullptr) {
         return;
     }
@@ -88,6 +91,48 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
     if (user == nullptr) {
         return;
     }
+#if defined(DTYPE_VAR)
+    if (TILING_KEY_IS(40)) {
+        ScatterNdUpdateArch22TilingData localTiling;
+        AscendC::TPipe localPipe;
+        LoadLocalTiling<DTYPE_VAR>(tiling, localTiling, localPipe);
+        if (localTiling.localIndexMode != 0) {
+            if (localTiling.viewTiling.isViewStride0 != 0) {
+                ScatterNdUpdateBalancedKernel<DTYPE_VAR, true>::ProcessLocal(
+                    indices, updates, varRef, localTiling, localPipe);
+            } else {
+                ScatterNdUpdateBalancedKernel<DTYPE_VAR, false>::ProcessLocal(
+                    indices, updates, varRef, localTiling, localPipe);
+            }
+            return;
+        }
+        localPipe.Destroy();
+        AscendC::TPipe tpipe;
+        bool isView = localTiling.viewTiling.isViewStride0 != 0;
+        if (UseLocalIndices(localTiling)) {
+            if (isView) {
+                ScatterNdUpdateBalancedKernel<DTYPE_VAR, true> op(
+                    updates, varRef, workspace, localTiling, tpipe, indices);
+                op.Process();
+            } else {
+                ScatterNdUpdateBalancedKernel<DTYPE_VAR, false> op(
+                    updates, varRef, workspace, localTiling, tpipe, indices);
+                op.Process();
+            }
+            return;
+        }
+        if (localTiling.linearIndexTiling.isInt64Indices != 0) {
+            LinearIndexKernel<true, int64_t, true> op(indices, workspace, localTiling, tpipe);
+            op.Process();
+        } else {
+            LinearIndexKernel<true, int, true> op(indices, workspace, localTiling, tpipe);
+            op.Process();
+        }
+        RunScatterAfterSync<DTYPE_VAR, ScatterNdUpdateBalancedKernel>(
+            updates, varRef, workspace, localTiling, tpipe, isView);
+        return;
+    }
+#endif
     GET_TILING_DATA(tilingData, tiling);
     AscendC::TPipe tpipe;
 #if (defined(DTYPE_VAR))
