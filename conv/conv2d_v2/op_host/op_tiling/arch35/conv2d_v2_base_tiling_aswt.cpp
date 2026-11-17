@@ -167,7 +167,7 @@ void Conv2dBaseTiling::ASWTDecision()
     uint64_t mCuts = ConvCeilDiv(shapeInfo_.wo * shapeInfo_.ho, tilingData_.get_hoL0());
     uint64_t outputTileNum = shapeInfo_.batch * ConvCeilDiv(shapeInfo_.co, tilingData_.get_nL0()) * mCuts;
     uint64_t usedCoreNum = numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim * numBlocksRes.groupDim;
-    if ((opInfo_->npuArch != NpuArch::DAV_9201 && opInfo_->npuArch != NpuArch::DAV_9202) || flagInfo_.quantFlag ||
+    if ((opInfo_->npuArch != NpuArch::DAV_3510 && opInfo_->npuArch != NpuArch::DAV_9202) || flagInfo_.quantFlag ||
         flagInfo_.extendConvFlag || flagInfo_.enableC04Flag || !flagInfo_.mSplitModeFlag || attrInfo_.groups != 1 ||
         (tilingData_.get_innerBatch() > 1) || tilingData_.get_hoL1() != tilingData_.get_hoL0() ||
         tilingData_.get_nBL1() != tilingData_.get_nL0() || outputTileNum <= opInfo_->aicoreNum ||

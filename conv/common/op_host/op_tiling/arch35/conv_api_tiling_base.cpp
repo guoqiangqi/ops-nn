@@ -84,7 +84,7 @@ uint32_t ConvTilingBase::GetBandWidthCof() const
         return 1;
     }
 
-    if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
+    if (platformInfo.npuArch == NpuArch::DAV_3510 || platformInfo.npuArch == NpuArch::DAV_9202) {
         return 1;
     }
 
