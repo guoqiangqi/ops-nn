@@ -34,8 +34,8 @@
 #include <gtest/gtest.h>
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
-#include "hard_sigmoid_grad_ut_error_capture.h"
-#include "../../../op_kernel/arch35/hard_sigmoid_grad_tiling_data.h"
+#include "../hard_sigmoid_grad_ut_error_capture.h"
+#include "../../../../op_kernel/arch35/hard_sigmoid_grad_tiling_data.h"
 
 namespace optiling {
 // 与 op_host/arch35/hard_sigmoid_grad_tiling_arch35.cpp 中注册的 compile info 同名空结构体；
