@@ -88,7 +88,7 @@ ge::graphStatus IFMRTestCase(vector<vector<int64_t>> input_shapes, vector<vector
                              IFMRAttrs attrs, ge::DataType dataType, IfmrTilingData& tilingParam,
                              ge::DataType dataMinDtype = ge::DT_FLOAT, ge::DataType dataMaxDtype = ge::DT_FLOAT,
                              ge::DataType cumsumDtype = ge::DT_INT32, ge::DataType scaleDtype = ge::DT_FLOAT,
-                             ge::DataType offsetDtype = ge::DT_FLOAT)
+                             ge::DataType offsetDtype = ge::DT_FLOAT, uint64_t platformUbSize = 196608)
 {
     std::string opType("IFMR");
     if (gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()) == nullptr) {
@@ -119,7 +119,9 @@ ge::graphStatus IFMRTestCase(vector<vector<int64_t>> input_shapes, vector<vector
           "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
                             "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-                            "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                            "UB_SIZE": )" +
+                                 std::to_string(platformUbSize) +
+                                 R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
                             "CORE_NUM": 32}
                             })";
@@ -509,6 +511,29 @@ TEST_F(IFMRTilingTest, run_IFMR_case_invalid_data_length)
     auto ret = IFMRTestCase(input_shapes, output_shapes, attrs, dataType, tilingdata);
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
     CheckIFMRErrorCode("EZ0026");
+}
+
+TEST_F(IFMRTilingTest, run_IFMR_case_insufficient_platform_ub_size)
+{
+    vector<vector<int64_t>> input_shapes = {{1024}, {1}, {1}, {1024}};
+    vector<vector<int64_t>> output_shapes = {{1}, {1}};
+    IFMRAttrs attrs;
+    attrs.minPercentile = 0.9;
+    attrs.maxPercentile = 0.9;
+    attrs.searchRange = {0.7, 1.3};
+    attrs.searchStep = 0.1;
+    attrs.withOffset = true;
+    attrs.quantBits = 8;
+    ge::DataType dataType = ge::DT_FLOAT;
+
+    IfmrTilingData tilingdata;
+
+    InitIFMRErrMgr();
+    auto status = IFMRTestCase(input_shapes, output_shapes, attrs, dataType, tilingdata, ge::DT_FLOAT, ge::DT_FLOAT,
+                               ge::DT_INT32, ge::DT_FLOAT, ge::DT_FLOAT, 131072);
+    EXPECT_EQ(status, ge::GRAPH_FAILED);
+    CheckIFMRErrorCode("EZ1008");
+    EXPECT_FALSE(HasIFMREZCode("EZ0026"));
 }
 
 TEST_F(IFMRTilingTest, run_IFMR_case_inconsistent_input_dtype)

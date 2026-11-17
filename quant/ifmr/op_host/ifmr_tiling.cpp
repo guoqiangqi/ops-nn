@@ -265,8 +265,10 @@ ge::graphStatus IfmrTiling::GetIfmrTilingInputInfo(void)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
     if (ubSizePlatform <= UB_SIZE_RESERVE) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName_, "platform.ubSize", std::to_string(ubSizePlatform),
-                                              "The available UB size is not enough for IFMR");
+        ReportIfmrTilingStageError(nodeName_, "the platform UB size is insufficient for IFMR; the actual UB size is " +
+                                                  std::to_string(ubSizePlatform) + " bytes, which must be greater " +
+                                                  "than the reserved size " + std::to_string(UB_SIZE_RESERVE) +
+                                                  " bytes");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
