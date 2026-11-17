@@ -14,6 +14,7 @@
 __spec__ = {
     "foreach_pow_scalar": "ForeachPowScalarKernelSpec",
     "aclnnForeachPowScalar": "AclnnForeachPowScalarSpec",
+    "aclnnForeachPowScalarV2": "AclnnForeachPowScalarSpec",
     "torch._foreach_pow": "TorchForeachPowScalarSpec",
 }
 
