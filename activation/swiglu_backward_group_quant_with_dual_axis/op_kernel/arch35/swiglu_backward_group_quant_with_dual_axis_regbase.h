@@ -136,7 +136,7 @@ private:
                                            int64_t offsetB, int64_t blockCount, int64_t dataLenAB, int64_t rowWidth);
     __aicore__ inline void CopyOut(int64_t yOffsetA, int64_t yOffsetB, int64_t scale1OutOffset,
                                    int64_t scale2OutOffsetA, int64_t scale2OutOffsetB, int64_t blockCount,
-                                   int64_t blockCountAlign, int64_t dataLenAB, int64_t rowWidth, bool processGradWeight);
+                                   int64_t blockCountAlign, int64_t dataLenAB, int64_t rowWidth);
 
 protected:
     static constexpr Reg::CastTrait castTraitFp32toYdtype = {
@@ -317,7 +317,6 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
         return;
     }
 
-    bool gradWeightProcessed = false;
     int64_t coreRotateOffset = 0;
     for (int64_t g = 0; g < segmentCount; ++g) {
         int64_t groupStart = 0;
@@ -429,20 +428,11 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
             const int64_t scale2RowIdx = scale2GmRowOffset + rowBlockIdx * ubRowCount_ / BLOCK_SIZE;
             const int64_t scale2OffsetA = scale2RowIdx * dimGradX_ + colOffsetGradX;
             const int64_t scale2OffsetB = scale2OffsetA + dimN_ * DIGIT_TWO;
-            bool processGradWeight = false;
-            if constexpr (hasWeight) {
-                processGradWeight = g + 1 == segmentCount && i + 1 == loopPerCoreG &&
-                    dimN_ == gradWeightTileH_ && gradWeightTileTokens_ <= inHalfSize_ / gradWeightTileH_;
-            }
             CopyOut(outOffsetA, outOffsetB, scale1Offset, scale2OffsetA, scale2OffsetB, calcRow, calcPadRowAlign,
-                    calcColAB, rowWidth, processGradWeight);
-            gradWeightProcessed |= processGradWeight;
+                    calcColAB, rowWidth);
         }
     }
     if constexpr (hasWeight) {
-        if (gradWeightProcessed) {
-            return;
-        }
         if (dimN_ == gradWeightTileH_ && gradWeightTileTokens_ <= inHalfSize_ / gradWeightTileH_) {
             ProcessGradWeightQueuePipeline();
         } else {
@@ -1505,7 +1495,7 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
                                                                    int64_t scale1OutOffset, int64_t scale2OutOffsetA,
                                                                    int64_t scale2OutOffsetB, int64_t blockCount,
                                                                    int64_t blockCountAlign, int64_t dataLenAB,
-                                                                   int64_t rowWidth, bool processGradWeight)
+                                                                   int64_t rowWidth)
 {
     uint16_t outBurst = static_cast<uint16_t>(blockCount);
 
@@ -1526,40 +1516,23 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
 
     LocalTensor<uint8_t> y1Local = outQueue1_.template DeQue<uint8_t>();
     CopyQuantOutput(yGm1_, y1Local, yOffsetA, yOffsetB, blockCount, dataLenAB, rowWidth);
-    if (!processGradWeight) {
-        outQueue1_.FreeTensor(y1Local);
-    }
+    outQueue1_.FreeTensor(y1Local);
 
     LocalTensor<uint8_t> y2Local = outQueue2_.template DeQue<uint8_t>();
     CopyQuantOutput(yGm2_, y2Local, yOffsetA, yOffsetB, blockCount, dataLenAB, rowWidth);
-    if (!processGradWeight) {
-        outQueue2_.FreeTensor(y2Local);
-    }
+    outQueue2_.FreeTensor(y2Local);
 
     LocalTensor<uint8_t> mxScale1Local = mxScaleQueue1_.template DeQue<uint8_t>();
     int64_t scale1BOffset = ubRowCount_ * UB_BLOCK_SIZE;
     DataCopyPad(mxScaleGm1_[scale1OutOffset], mxScale1Local, scale1CopyOutParams);
     DataCopyPad(mxScaleGm1_[scale1OutOffset + dimN_ / BLOCK_SIZE], mxScale1Local[scale1BOffset], scale1CopyOutParams);
-    if (!processGradWeight) {
-        mxScaleQueue1_.FreeTensor(mxScale1Local);
-    }
+    mxScaleQueue1_.FreeTensor(mxScale1Local);
 
     LocalTensor<uint8_t> mxScale2Local = mxScaleQueue2_.template DeQue<uint8_t>();
     DataCopyPad(mxScaleGm2_[scale2OutOffsetA], mxScale2Local, scale2CopyOutParamsA);
     DataCopyPad(mxScaleGm2_[scale2OutOffsetB], mxScale2Local[scale2BlockLen], scale2CopyOutParamsA);
 
-    if (!processGradWeight) {
-        mxScaleQueue2_.FreeTensor(mxScale2Local);
-    }
-    if constexpr (hasWeight) {
-        if (processGradWeight) {
-            ProcessGradWeightQueuePipeline();
-            outQueue1_.FreeTensor(y1Local);
-            outQueue2_.FreeTensor(y2Local);
-            mxScaleQueue1_.FreeTensor(mxScale1Local);
-            mxScaleQueue2_.FreeTensor(mxScale2Local);
-        }
-    }
+    mxScaleQueue2_.FreeTensor(mxScale2Local);
 }
 } // namespace SwigluBackwardGroupQuantWithDualAxisMx
 
