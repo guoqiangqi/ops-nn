@@ -115,10 +115,10 @@ def full_storage(tensor):
     return _util.to_numpy(storage_view(tensor))[0]
 
 
-def aclnn_mx_nz_to_nd(tensor, *, scale=False):
+def aclnn_mx_nz_to_nd(tensor, *, scale=False, declared_dtype=None):
     """Decode only MX WeightNZ/ScaleNZ; other quantization modes keep their path."""
     shape = tuple(tensor.shape)
-    dtype = _util.dtype_to_str(tensor.dtype)
+    dtype = _util.dtype_to_str(declared_dtype or tensor.dtype)
     if scale:
         if dtype != "float8_e8m0":
             raise ValueError(f"MX ScaleNZ requires E8M0, got {dtype}")
@@ -836,6 +836,7 @@ def _kernel_qbmm(
     group_size,
     out_dtype,
     out_shapes,
+    declared_scale_dtype=None,
     **kwargs,
 ):
     """调 kernel golden 做核心计算，返回 numpy 结果。"""
@@ -843,7 +844,9 @@ def _kernel_qbmm(
     if out_dtype:
         temp_kwargs["output_dtypes"] = [out_dtype]
     if scale_np is not None:
-        temp_kwargs["scale_dtype"] = _util.dtype_to_str(scale_np.dtype)
+        temp_kwargs["scale_dtype"] = (
+            declared_scale_dtype or _util.dtype_to_str(scale_np.dtype)
+        )
     if out_shapes:
         temp_kwargs["output_shapes"] = out_shapes
         temp_kwargs["output_ori_shapes"] = out_shapes
@@ -1199,14 +1202,24 @@ class AclnnQuantMatmulWeightNzTestSpec:
             x1, x2, x2Scale, x2Offset, bias, x1Scale
         )
 
-        formats = kwargs.get("tensor_formats", ())
-        is_mx = (
-            x2Scale is not None and _util.dtype_to_str(x2Scale.dtype) == "float8_e8m0"
+        # Promote changes the numerical carrier, while MX dispatch and NZ tile
+        # geometry still follow the types captured before promotion.
+        declared_dtypes = kwargs.pop("_qbmm_declared_tensor_dtypes", ())
+        weight_dtype = _util.dtype_to_str(
+            declared_dtypes[1] if declared_dtypes else x2.dtype
         )
+        scale_dtype = (
+            _util.dtype_to_str(declared_dtypes[3] if declared_dtypes else x2Scale.dtype)
+            if x2Scale is not None else None
+        )
+        formats = kwargs.get("tensor_formats", ())
+        is_mx = x2Scale is not None and scale_dtype == "float8_e8m0"
         if is_mx and is_nz(formats, 1):
-            x2_np = aclnn_mx_nz_to_nd(x2)
+            x2_np = aclnn_mx_nz_to_nd(x2, declared_dtype=weight_dtype)
         if is_mx and is_nz(formats, 3):
-            x2Scale_np = aclnn_mx_nz_to_nd(x2Scale, scale=True)
+            x2Scale_np = aclnn_mx_nz_to_nd(
+                x2Scale, scale=True, declared_dtype=scale_dtype
+            )
             if transposeX2:
                 x2Scale_np = np.swapaxes(x2Scale_np, -3, -2)
 
@@ -1229,6 +1242,7 @@ class AclnnQuantMatmulWeightNzTestSpec:
             group_size=groupSize,
             out_dtype=out_dtype,
             out_shapes=out_shapes,
+            declared_scale_dtype=scale_dtype if is_mx else None,
             **kwargs,
         )
 
@@ -1249,6 +1263,13 @@ class AclnnQuantMatmulWeightNzTestSpec:
         out=None,
         **kwargs,
     ):
+        testcase = kwargs.get("testcase")
+        if testcase is not None:
+            # Extra attributes reach the golden without becoming ACLNN API
+            # arguments; retain this case's declaration before TTK Promote.
+            testcase.attributes["_qbmm_declared_tensor_dtypes"] = tuple(
+                kwargs["tensor_dtypes"]
+            )
         # 对 x2Scale 和 x1Scale 做 E8M0 清洗 + UINT64 生成
         _customize_inputs_impl(x1, x2, x2Scale, x2Offset, bias, x1Scale, **kwargs)
         if (
