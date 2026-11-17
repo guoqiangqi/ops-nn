@@ -409,19 +409,23 @@ TEST(QuantBatchMatmulMxState, PingpongTemplateSkipsHif4PerGroupCases)
 
 TEST(QuantBatchMatmulMxState, PingpongTemplateSkipsMxfp4InputCases)
 {
-    // mxfp4（A/B 均 4bit）在 ping-pong 模板下性能未达预期，必须回退常规 blaze 模板。
+    // 9201 上 mxfp4（A/B 均 4bit）在 ping-pong 模板下性能未达预期，必须回退常规 blaze 模板；
+    // 3510 上该组合不受影响，保持 shape 级判定。
     MxStateProbe tiling;
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
     tiling.inputParams_.kSize = 8192;
     tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT4_E2M1;
-    tiling.inputParams_.perTokenScaleDtype = tiling.inputParams_.scaleDtype = ge::DT_FLOAT8_E8M0;
-    tiling.inputParams_.isMxPerGroup = true;
     tiling.adaptiveWin_.totalWinCnt = 2U; // Multi-round keeps the round gate open.
+    // 3510（probe 默认）：仍按 shape 级判定。
+    const bool pingpongCapable3510 = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.compileInfo_);
+    EXPECT_EQ(tiling.IsMxL0CPingpongTemplateEnabled(), pingpongCapable3510);
+    // 9201：强制回退常规模板。
+    tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
     EXPECT_FALSE(tiling.IsMxL0CPingpongTemplateEnabled());
-    // 恢复 mxfp8（E4M3FN）后回到 shape 级判定。
+    // 9201 上恢复 mxfp8（E4M3FN）后回到 shape 级判定。
     tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT8_E4M3FN;
-    const bool pingpongCapable = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.compileInfo_);
-    EXPECT_EQ(tiling.IsMxL0CPingpongTemplateEnabled(), pingpongCapable);
+    const bool pingpongCapable9201 = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.compileInfo_);
+    EXPECT_EQ(tiling.IsMxL0CPingpongTemplateEnabled(), pingpongCapable9201);
 }
 
 TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)
