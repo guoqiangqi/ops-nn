@@ -50,6 +50,9 @@ uint64_t Gcd(uint64_t a, uint64_t b)
     if (b == 0) {
         return 0;
     }
+    if (a == 0) {
+        return b;
+    }
 
     uint64_t c;
     if (a < b) {
