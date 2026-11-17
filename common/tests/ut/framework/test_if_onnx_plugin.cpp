@@ -177,10 +177,8 @@ ge::Operator CreateSourceOperatorWithNameLists(const std::vector<ge::AscendStrin
 // 名字列表 4 个（首个为条件 condition），注册的动态输入个数应为 3。
 TEST(OnnxIfPluginTest, InputNameListDrivesDynamicInputCount)
 {
-    ge::Operator op_src =
-        CreateSourceOperatorWithNameLists({ge::AscendString("condition"), ge::AscendString("a"), ge::AscendString("b"),
-                                           ge::AscendString("c")},
-                                          {});
+    ge::Operator op_src = CreateSourceOperatorWithNameLists(
+        {ge::AscendString("condition"), ge::AscendString("a"), ge::AscendString("b"), ge::AscendString("c")}, {});
     ge::Operator op_dest = CreateOperator("if");
 
     EXPECT_EQ(domi::ParseParamsIf(op_src, op_dest), domi::SUCCESS);

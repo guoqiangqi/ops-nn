@@ -242,9 +242,8 @@ TEST(OnnxGemmPluginTest, ReturnFailedWhenAttributeJsonInvalid)
 // 场景2：type 不是 INT、但 JSON 携带 "i" 的属性必须忽略——迁移前只在 type==INT 时生效
 TEST(OnnxGemmPluginTest, IgnoreIntAttributesWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"fixed_shift_value","type":3,"i":35},)"
-        R"({"name":"enable_uncache","type":3,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"fixed_shift_value","type":3,"i":35},)"
+                                               R"({"name":"enable_uncache","type":3,"i":1}]})");
     ge::Operator op_dest = CreateOperator("gemm");
     int64_t fixed_shift = 0;
     int64_t enable_uncache = 1;
@@ -259,9 +258,8 @@ TEST(OnnxGemmPluginTest, IgnoreIntAttributesWithMismatchedType)
 // 场景2：enable_uncache 同名属性重复出现时首个命中者生效（迁移前遍历到即返回）
 TEST(OnnxGemmPluginTest, EnableUncacheKeepsFirstMatch)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"enable_uncache","type":2,"i":1},)"
-        R"({"name":"enable_uncache","type":2,"i":0}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"enable_uncache","type":2,"i":1},)"
+                                               R"({"name":"enable_uncache","type":2,"i":0}]})");
     ge::Operator op_dest = CreateOperator("gemm");
     int64_t enable_uncache = 0;
 
