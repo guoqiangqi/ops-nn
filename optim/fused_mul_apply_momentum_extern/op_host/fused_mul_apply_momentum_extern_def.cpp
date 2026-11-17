@@ -44,7 +44,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // 输入 lr：学习率标量，dtype 与 accum 一致
+        // 输入 lr：学习率，shape 固定为 [1] 的标量；不支持 0D/空/多元素/动态 shape，dtype 与 accum 一致
         this->Input("lr")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
@@ -58,14 +58,15 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // 输入 momentum：动量系数标量，dtype 与 accum 一致
+        // 输入 momentum：动量系数，shape 固定为 [1] 的标量；不支持 0D/空/多元素/动态 shape，dtype 与 accum 一致
         this->Input("momentum")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // 输入 x2：LossScale reciprocal g2 标量，dtype 与 accum 一致
+        // 输入 x2：LossScale reciprocal g2，shape 固定为 [1] 的标量；不支持 0D/空/多元素/动态 shape，dtype 与 accum
+        // 一致
         this->Input("x2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})

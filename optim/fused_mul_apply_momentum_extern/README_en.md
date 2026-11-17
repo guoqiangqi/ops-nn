@@ -86,7 +86,7 @@ English | [简体中文](./README.md)
   <tr>
     <td>lr</td>
     <td>Input</td>
-    <td>Learning rate, corresponding to lr in the formula. A 1-element scalar tensor with shape={1}, and the dtype must be consistent with accum.</td>
+    <td>Learning rate, corresponding to lr in the formula. A 1-element scalar tensor with shape fixed to [1]; 0D, empty, multi-element, and dynamic shapes are not supported; the dtype must be consistent with accum.</td>
     <td>FLOAT, FLOAT16</td>
     <td>ND</td>
   </tr>
@@ -100,14 +100,14 @@ English | [简体中文](./README.md)
   <tr>
     <td>momentum</td>
     <td>Input</td>
-    <td>Momentum coefficient, corresponding to momentum in the formula. A 1-element scalar tensor with shape={1}, and the dtype must be consistent with accum.</td>
+    <td>Momentum coefficient, corresponding to momentum in the formula. A 1-element scalar tensor with shape fixed to [1]; 0D, empty, multi-element, and dynamic shapes are not supported; the dtype must be consistent with accum.</td>
     <td>FLOAT, FLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x2</td>
     <td>Input</td>
-    <td>Gradient scaling scalar (reciprocal of LossScale), corresponding to x2 in the formula. A 1-element scalar tensor with shape={1}, and the dtype must be consistent with accum.</td>
+    <td>Gradient scaling scalar (reciprocal of LossScale), corresponding to x2 in the formula. A 1-element scalar tensor with shape fixed to [1]; 0D, empty, multi-element, and dynamic shapes are not supported; the dtype must be consistent with accum.</td>
     <td>FLOAT, FLOAT16</td>
     <td>ND</td>
   </tr>
@@ -160,7 +160,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - The shapes of the four tensors `var`, `accum`, `x1`, and `var_copy` must be strictly consistent (elementwise computation, with no broadcast between tensors).
-- `lr`, `momentum`, and `x2` are scalars with shape={1}, participate in the elementwise computation by broadcast, and do not support empty tensors.
+- `lr`, `momentum`, and `x2` are scalars with shape fixed to [1], and participate in the elementwise computation as scalars; 0D, empty, multi-element, and dynamic shapes are not supported.
 - Only the Ascend 950PR&950DT products are supported (DAV_3510 / arch35, RegBase route).
 
 ## Invocation Description
