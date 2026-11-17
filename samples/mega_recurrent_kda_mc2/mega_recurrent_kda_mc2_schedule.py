@@ -889,7 +889,7 @@ class _TP8S8Core32Stage:
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
         initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps,
-        packed_gated=None, publication=None):
+        packed_gated=None, publication=None, mc2_publish_rows=0):
         model_batch = replay_decay.indices.shape[0] // TP8_TP_DEGREE
         total_rows = x.shape[0]
         single_model_batch = model_batch == 1
@@ -933,8 +933,9 @@ class _TP8S8Core32Stage:
             self.back0.load_policy = state_load_l2
             self.back0.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
                 replay_decay, scale, lower, eps, pack_world=pack_world, packed_gated=packed_gated, publication=publication)
-        # 前面的分支已处理 1、2、5，因此这里只剩 3、4、6、7。
-        elif model_batch < 8:
+        # The compact producer keeps its original geometry. Staged MC2 uses
+        # the OProj tile corresponding to the readiness interval sent to CCU.
+        elif model_batch < 8 and (mc2_publish_rows == 0 or mc2_publish_rows == 256):
             self.back1.store_policy = state_store_l2
             self.back1.load_policy = state_load_l2
             self.back1.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
@@ -1325,9 +1326,9 @@ class TP8S8DefaultStage:
         self.fast32 = _TP8S8Core32Stage()
 
     @jit
-    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=None, publication=None):
+    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=None, publication=None, mc2_publish_rows=0):
         if get_block_num() == 32:
-            self.fast32.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, packed_gated=packed_gated, publication=publication)
+            self.fast32.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, packed_gated=packed_gated, publication=publication, mc2_publish_rows=mc2_publish_rows)
         else:
             n = self.heads
             logical_rows = plan_rows
@@ -1360,7 +1361,7 @@ class TP8S8Dispatch(TP8S8DefaultStage):
         self.tail32 = _TP8S8Core32TailStage()
 
     @jit
-    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, prefer_stream, packed_gated=None, publication=None):
+    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, prefer_stream, packed_gated=None, publication=None, mc2_publish_rows=0):
         q = q.view((q.shape[0], self.heads * TILE))
         k = k.view((k.shape[0], self.heads * TILE))
         v = v.view((v.shape[0], self.heads * TILE))
@@ -1371,13 +1372,14 @@ class TP8S8Dispatch(TP8S8DefaultStage):
         bias = bias.view((self.heads, TILE))
         conv = _ConvPool(conv.data, conv.stride0, conv.length, 3 * self.heads * TILE)
         wc = wc.view((3, self.heads, CONV_KERNEL, TILE))
-        if get_block_num() == 32 and x.shape[0] % self.delayed.window_rows == 0 and (x.shape[0] >= self.delayed.minimum_rows or (prefer_stream != 0)):
+        head_stream_publish = mc2_publish_rows == 0 or mc2_publish_rows == self.delayed.window_rows
+        if get_block_num() == 32 and head_stream_publish and x.shape[0] % self.delayed.window_rows == 0 and (x.shape[0] >= self.delayed.minimum_rows or (prefer_stream != 0)):
             self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=packed_gated, publication=publication)
             global_sync_all(flag_ids=(1, 14, 0))
         elif get_block_num() == 32 and x.shape[0] >= self.delayed.minimum_rows and (x.shape[0] % 256 != 0):
             _execute_stream_prefix_tail(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
         else:
-            TP8S8DefaultStage.execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=packed_gated, publication=publication)
+            TP8S8DefaultStage.execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=packed_gated, publication=publication, mc2_publish_rows=mc2_publish_rows)
 
 
 def _tp8_prefer_streamed_main(rows, heads, cores, normal_m, normal_n):

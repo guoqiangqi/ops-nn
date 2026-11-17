@@ -4,7 +4,7 @@
 
 每卡 B8、S8 使用分块重叠。在 32 AIC 下，这组形状走最新 MegaKDA 的 64 行 OProj 发布块。当前 producer 在递推任务分发时把块内请求映射回原逻辑请求，按原坐标预取输入和 checkpoint、写入 PA 记录。门控直接写入按发布顺序排列的 BF16 工作区，64 行 OProj 连续读取并写入 CCU 源缓冲。全部 AIC 完成写出后，AIC0 发布就绪标志。B8/S8 新增门控工作区为 1.5 MiB/卡；不同版本的延迟按下文口径实测。
 
-S8 融合调用复用原 MegaKDA 的 32 核分发。B1/S8 用私有 head-panel 计算，随后在同流执行 CCU Data 与读完屏障，B4 和 B16 在当前调度规则下走 256 行 HeadStream。HeadStream 按原请求坐标读取 QKV、Gate 和 PA 状态，门控输出按 CCU 目的 rank 交错写入工作区，OProj 在每个投影块写回后发布。CCU 等待实际覆盖该 RS 段的投影块。
+S8 融合调用沿用 32 AIC/64 AIV。B1/S8 用私有 head-panel 计算，随后在同流执行 CCU Data 与读完屏障。B3、B4、B6、B7 沿用 B8 的 64 行 OProj 和 K 方向分块 256，每块写完后发布一个本地请求对应的所有目的 rank 数据。B4 从整窗 HeadStream 切换到这条分块路径。门控输出按 CCU 目的 rank 交错写入工作区，CCU 等待覆盖对应 RS 分片的 OProj 块。
 
 `samples/mega_recurrent_kda_mc2/mega_recurrent_kda_mc2.cpp` 按 `[本地请求, 目的rank, S, H]` 读取源缓冲，按 `[本地请求, S, H]` 写本 rank 的 RS 输出。S8 每段 28 路、S4 每段 14 路，单路处理 4 KiB。S4 沿用基线的小 batch 投影或 128/256 行投影块，每个 RS 段等待完整覆盖它的 OProj 块。计算模块和 tuner 源码均位于本目录。公开入口覆盖 **TP8 × 每卡 B1–16 × S4/S8** 的 BSH 路径。QKV 支持 BF16、MXFP8 E4M3FN 和 E5M2，S4、S8 分块路径和紧凑 S8 路径各导出三种 QKV 格式，共九个 Native 变体。
 

@@ -106,7 +106,7 @@ class TP8MC2Producer:
             self.stage.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb,
                 wbeta, wz, gamma, wo, alog, bias, initial, u, rk, rd, conv, indices, accepted, wc,
                 scale, lower, eps, main_rows, width, policy, selector,
-                packed_gated=packed_gated, publication=publication)
+                packed_gated=packed_gated, publication=publication, mc2_publish_rows=publish_rows)
         elif selector == 1:
             # The B1/B2 S4 path uses raw BF16 beta and its full-row projection.
             self.parallel.execute(out,q,k,v,decay,gate,raw_beta,fa,norm,x,wqkv,wa,wb,
@@ -144,13 +144,13 @@ def publication_rows(sequence, mb):
     """Return the number of producer rows covered by each readiness word."""
     chunk_rows = TP8_TP_DEGREE * sequence
     if sequence == S8_SEQUENCE_LENGTH:
+        if mb in (3, 4, 6, 7):
+            return chunk_rows
         rows = mb * chunk_rows
         plan = _tp8_plan(mb, TP8_TP_DEGREE, 32)
         if rows % HEAD_STREAM_ROWS == 0 and (rows >= HEAD_STREAM_MIN_ROWS or
                 _tp8_prefer_streamed_main(rows, TP8_HEADS, 32, plan['main_m'], plan['main_n'])):
             return HEAD_STREAM_ROWS
-        if mb in (3, 4, 6, 7):
-            return 256
         return chunk_rows
     plan = _tp8_plan_s4(mb, TP8_TP_DEGREE, 32)
     if plan['template'] == 1:
@@ -182,6 +182,6 @@ def prepare_tp8_producer(arguments, source, packed_gated, flags, done, workspace
     if sequence == S4_SEQUENCE_LENGTH:
         raw_beta, *tail = tail
     else:
-        geometry += (0, 0)
+        geometry += (0, publication_rows(sequence, batch // TP8_TP_DEGREE))
         raw_beta = launch[6]
     return (*launch, *geometry, raw_beta, packed_gated, flags, done, *tail)
