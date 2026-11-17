@@ -9,9 +9,6 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
-<!-- npu="IPV350" id2 -->
-- IPV350：支持
-<!-- end id2 -->
 <!-- npu="A3" id3 -->
 - <term>Atlas A3系列产品</term>：不支持
 <!-- end id3 -->

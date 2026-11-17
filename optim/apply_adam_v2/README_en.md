@@ -7,7 +7,6 @@ English | [简体中文](./README.md)
 | Product | Support |
 |:-----|:-------:|
 | <term>Ascend 950PR&950DT products</term> | √ |
-| IPV350 | √ |
 | <term>Atlas A3 products</term>| √ |
 | <term>Atlas A2 products</term> | √ |
 | <term>Atlas 200I/500 A2 inference products</term> | √ |
@@ -112,7 +111,7 @@ This operator supports inputs that conform to the Adam parameter update semantic
 
 ## Invocation Description
 
-The `aclnnApplyAdamV2` interface provided by this repository supports Ascend 950PR&950DT products and IPV350. This support scope applies to this interface. For its prototypes, in-place update semantics, and parameter constraints, see [aclnnApplyAdamV2](docs/aclnnApplyAdamV2.md).
+The `aclnnApplyAdamV2` interface provided by this repository supports Ascend 950PR&950DT products. This support scope applies to this interface. For its prototypes, in-place update semantics, and parameter constraints, see [aclnnApplyAdamV2](docs/aclnnApplyAdamV2.md).
 
 | Invocation method | Invocation sample | Description |
 |:--------|:--------|:-----|
