@@ -19,6 +19,7 @@
  *     列0 FP32 通路：var=FP32, accum/lr/x1/momentum/x2=FP32, var_copy=FP16
  *     列1 FP16 通路：var=FP32, accum/lr/x1/momentum/x2=FP16, var_copy=FP16
  *   - var 恒 FP32（master weight）；var_copy 恒 FP16。
+ *   - lr/momentum/x2：非空且三者同 shape，kernel 仅使用首个元素，支持 0D 与动态 shape。
  *   - 输出：var 恒 FP32；var_copy 同 var_copy；accum 同 accum（inplace 复用输入名）。
  *   - 标准/Nesterov 双模式由 USE_NESTEROV 模板参数编译期特化，非 dtype 维度。
  * inplace：var_out↔var、accum_out↔accum、var_copy_out↔var_copy（GM 地址复用）。
@@ -44,7 +45,8 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // 输入 lr：学习率，shape 固定为 [1] 的标量；不支持 0D/空/多元素/动态 shape，dtype 与 accum 一致
+        // 输入 lr：学习率，非空且与 momentum/x2 同 shape；仅首元素参与计算，多元素/动态 shape 其余元素忽略；dtype 与
+        // accum 一致
         this->Input("lr")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
@@ -58,15 +60,16 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // 输入 momentum：动量系数，shape 固定为 [1] 的标量；不支持 0D/空/多元素/动态 shape，dtype 与 accum 一致
+        // 输入 momentum：动量系数，非空且与 lr/x2 同 shape；仅首元素参与计算，多元素/动态 shape 其余元素忽略；dtype 与
+        // accum 一致
         this->Input("momentum")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // 输入 x2：LossScale reciprocal g2，shape 固定为 [1] 的标量；不支持 0D/空/多元素/动态 shape，dtype 与 accum
-        // 一致
+        // 输入 x2：LossScale reciprocal g2，非空且与 lr/momentum 同 shape；仅首元素参与计算，多元素/动态 shape
+        // 其余元素忽略；dtype 与 accum 一致
         this->Input("x2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})

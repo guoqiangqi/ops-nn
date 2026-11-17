@@ -83,7 +83,7 @@
   <tr>
     <td>lr</td>
     <td>输入</td>
-    <td>学习率，对应公式中的lr。shape固定为[1]的1元素scalar Tensor；不支持0D、空Tensor、多元素及动态shape；dtype必须与accum一致。</td>
+    <td>学习率，对应公式中的lr。必须为非空Tensor，shape必须与momentum、x2一致；仅首个元素参与计算，多元素或动态shape下其余元素被忽略；dtype必须与accum一致。</td>
     <td>FLOAT、FLOAT16</td>
     <td>ND</td>
   </tr>
@@ -97,14 +97,14 @@
   <tr>
     <td>momentum</td>
     <td>输入</td>
-    <td>动量系数，对应公式中的momentum。shape固定为[1]的1元素scalar Tensor；不支持0D、空Tensor、多元素及动态shape；dtype必须与accum一致。</td>
+    <td>动量系数，对应公式中的momentum。必须为非空Tensor，shape必须与lr、x2一致；仅首个元素参与计算，多元素或动态shape下其余元素被忽略；dtype必须与accum一致。</td>
     <td>FLOAT、FLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x2</td>
     <td>输入</td>
-    <td>梯度缩放标量（LossScale倒数），对应公式中的x2。shape固定为[1]的1元素scalar Tensor；不支持0D、空Tensor、多元素及动态shape；dtype必须与accum一致。</td>
+    <td>梯度缩放标量（LossScale倒数），对应公式中的x2。必须为非空Tensor，shape必须与lr、momentum一致；仅首个元素参与计算，多元素或动态shape下其余元素被忽略；dtype必须与accum一致。</td>
     <td>FLOAT、FLOAT16</td>
     <td>ND</td>
   </tr>
@@ -157,7 +157,7 @@
 ## 约束说明
 
 - `var`、`accum`、`x1`、`var_copy`四张量shape必须严格一致（逐元素运算，张量间无broadcast）。
-- `lr`、`momentum`、`x2`为shape固定为[1]的标量，以标量形式参与逐元素运算；不支持0D、空Tensor、多元素及动态shape。
+- `lr`、`momentum`、`x2`必须为非空Tensor且三者shape一致；仅首个元素参与逐元素计算，不参与广播，多元素或动态shape下其余元素被忽略。支持0D标量。
 - 仅支持Ascend 950PR&950DT系列产品（DAV_3510 / arch35，RegBase路线）。
 
 ## 调用说明

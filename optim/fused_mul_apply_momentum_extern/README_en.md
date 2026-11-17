@@ -86,7 +86,7 @@ English | [简体中文](./README.md)
   <tr>
     <td>lr</td>
     <td>Input</td>
-    <td>Learning rate, corresponding to lr in the formula. A 1-element scalar tensor with shape fixed to [1]; 0D, empty, multi-element, and dynamic shapes are not supported; the dtype must be consistent with accum.</td>
+    <td>Learning rate, corresponding to lr in the formula. Must be a non-empty tensor whose shape is the same as momentum and x2; only the first element participates in the computation, and any remaining elements are ignored for multi-element or dynamic shapes; the dtype must be consistent with accum.</td>
     <td>FLOAT, FLOAT16</td>
     <td>ND</td>
   </tr>
@@ -100,14 +100,14 @@ English | [简体中文](./README.md)
   <tr>
     <td>momentum</td>
     <td>Input</td>
-    <td>Momentum coefficient, corresponding to momentum in the formula. A 1-element scalar tensor with shape fixed to [1]; 0D, empty, multi-element, and dynamic shapes are not supported; the dtype must be consistent with accum.</td>
+    <td>Momentum coefficient, corresponding to momentum in the formula. Must be a non-empty tensor whose shape is the same as lr and x2; only the first element participates in the computation, and any remaining elements are ignored for multi-element or dynamic shapes; the dtype must be consistent with accum.</td>
     <td>FLOAT, FLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x2</td>
     <td>Input</td>
-    <td>Gradient scaling scalar (reciprocal of LossScale), corresponding to x2 in the formula. A 1-element scalar tensor with shape fixed to [1]; 0D, empty, multi-element, and dynamic shapes are not supported; the dtype must be consistent with accum.</td>
+    <td>Gradient scaling scalar (reciprocal of LossScale), corresponding to x2 in the formula. Must be a non-empty tensor whose shape is the same as lr and momentum; only the first element participates in the computation, and any remaining elements are ignored for multi-element or dynamic shapes; the dtype must be consistent with accum.</td>
     <td>FLOAT, FLOAT16</td>
     <td>ND</td>
   </tr>
@@ -160,7 +160,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - The shapes of the four tensors `var`, `accum`, `x1`, and `var_copy` must be strictly consistent (elementwise computation, with no broadcast between tensors).
-- `lr`, `momentum`, and `x2` are scalars with shape fixed to [1], and participate in the elementwise computation as scalars; 0D, empty, multi-element, and dynamic shapes are not supported.
+- `lr`, `momentum`, and `x2` must be non-empty tensors with identical shapes; only the first element participates in the elementwise computation and no broadcast is performed, so any remaining elements are ignored for multi-element or dynamic shapes. 0D scalars are supported.
 - Only the Ascend 950PR&950DT products are supported (DAV_3510 / arch35, RegBase route).
 
 ## Invocation Description
