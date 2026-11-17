@@ -28,32 +28,6 @@
 namespace {
 using TensorDesc = gert::TilingContextPara::TensorDescription;
 
-// 以下三条错误码格式在单算子 UT 构建中可能未被链接进入，逐字取自
-// third_party/opbase/src/op_common/log/log.cpp 的注册表。
-constexpr const char kEz0010Message[] = R"json({"error_info_list":[
-    {"errClass":"Operator Errors","errTitle":"Invalid_Argument_Tensor_Shape",
-     "ErrCode":"EZ0010",
-     "ErrMessage":"Parameters %s of %s have incorrect shapes %s. Reason: %s.",
-     "Arglist":"param_names, op_name, incorrect_shapes, reason",
-     "suggestion":{"Possible Cause":"N/A","Solution":"Check whether the shapes of input/output tensors meet the relationship."}}
-]})json";
-
-constexpr const char kEz0019Message[] = R"json({"error_info_list":[
-    {"errClass":"Operator Errors","errTitle":"Invalid_Argument_Tensor_Dtype",
-     "ErrCode":"EZ0019",
-     "ErrMessage":"Parameter %s of %s has incorrect dtype %s. It should be %s.",
-     "Arglist":"param_name, op_name, incorrect_dtype, correct_dtype",
-     "suggestion":{"Possible Cause":"N/A","Solution":"Check whether the dtype of input/output tensor is correct."}}
-]})json";
-
-constexpr const char kEz0021Message[] = R"json({"error_info_list":[
-    {"errClass":"Operator Errors","errTitle":"Invalid_Argument_Tensor_Dtype",
-     "ErrCode":"EZ0021",
-     "ErrMessage":"Parameters %s of %s have incorrect dtypes %s. Reason: %s.",
-     "Arglist":"param_names, op_name, incorrect_dtypes, reason",
-     "suggestion":{"Possible Cause":"N/A","Solution":"Check whether the dtypes of input/output tensors meet the condition."}}
-]})json";
-
 // 独立 work_stream_id 隔离本文件记录，避免共享 Host UT 进程内串扰。
 class ScopedErrorContext {
 public:
@@ -128,15 +102,7 @@ CapturedError RunTilingErrorCase(const std::vector<TensorDesc>& inputs, const st
 }
 } // namespace
 
-class HardtanhGradErrorCodeTiling : public testing::Test {
-protected:
-    static void SetUpTestCase()
-    {
-        (void)error_message::RegisterFormatErrorMessage(kEz0010Message, sizeof(kEz0010Message) - 1);
-        (void)error_message::RegisterFormatErrorMessage(kEz0019Message, sizeof(kEz0019Message) - 1);
-        (void)error_message::RegisterFormatErrorMessage(kEz0021Message, sizeof(kEz0021Message) - 1);
-    }
-};
+class HardtanhGradErrorCodeTiling : public testing::Test {};
 
 TEST_F(HardtanhGradErrorCodeTiling, tiling_input_dtype_invalid_reports_ez0019)
 {
