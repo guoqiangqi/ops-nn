@@ -121,7 +121,7 @@ constexpr uint32_t NUMBLOCKS_HWSPLIT_GROUP_IDX = 5;
 
 inline bool IsDAV920Arch(const NpuArch& npuArch)
 {
-    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    return npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9202;
 }
 
 constexpr uint32_t INPUT_FMAP_INDEX = 0;
