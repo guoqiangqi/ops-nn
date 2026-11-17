@@ -108,7 +108,8 @@ bool BatchNormGradV3RARSplitCoreR1::IsCapable()
     // 剔除全载场景
     // For positive integers, R * factor < UB iff R <= (UB - 1) / factor.
     // Divide before multiplying so a large reduction cannot wrap into the full-load range.
-    const bool fitsFullLoad = IsBatchNormGradV3TargetSoc(context_) ?
+    const bool fitsFullLoad = (context_->GetPlatformInfo() != nullptr &&
+                               Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) ?
                                   (ubSize > 0 && static_cast<uint64_t>(r1Dim) <=
                                                      ((ubSize - 1) / R1_SPLIT_CORE_TEMPLATE_ENABLE_FACTOR) /
                                                          static_cast<uint64_t>(r0Dim)) :

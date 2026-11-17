@@ -76,7 +76,7 @@ protected:
                           .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
                           .Build();
         auto context = holder.GetContext<gert::TilingContext>();
-        ASSERT_TRUE(optiling::IsBatchNormGradV3TargetSoc(context));
+        ASSERT_TRUE(Ops::NN::OpTiling::IsRegbaseSocVersion(context));
         auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNormGradV3");
         ASSERT_NE(impl, nullptr);
         EXPECT_EQ(impl->tiling(context), expectedStatus);
@@ -113,6 +113,42 @@ protected:
         }
     }
 };
+
+TEST(BatchNormGradV3Arithmetic, MissingPlatformInfoPreservesFallback)
+{
+    gert::StorageShape shape = {{1}, {1}};
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    optiling::BatchNormGradV3CompileInfo compileInfo = {64, 253952, 32, 64};
+    auto data = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("BatchNormGradV3")
+                      .NodeIoNum(1, 1)
+                      .InputShapes({&shape})
+                      .OutputShapes({&shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platform)
+                      .TilingData(data.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    // Builder 要求提供平台对象；构建后清空平台槽位，以覆盖历史 CompileInfo 回退路径。
+    const auto* nodeInfo = context->GetComputeNodeInfo();
+    ASSERT_NE(nodeInfo, nullptr);
+    const size_t platformSlot = nodeInfo->GetInputsNum() + nodeInfo->GetOutputsNum() + 1;
+    auto* platformInput = holder.GetContext<gert::KernelContext>()->MutableInput(platformSlot);
+    ASSERT_NE(platformInput, nullptr);
+    platformInput->Set(nullptr, nullptr);
+    ASSERT_EQ(context->GetPlatformInfo(), nullptr);
+    EXPECT_EQ(optiling::CheckBatchNormGradV3ShapeArithmetic(context), ge::GRAPH_SUCCESS);
+    int64_t result = 0;
+    EXPECT_EQ(optiling::BatchNormGradV3CheckedProduct(context, 3, 7, result, "tile count"), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result, 21);
+}
 
 INSTANTIATE_TEST_SUITE_P(TargetPlatforms, BatchNormGradV3Overflow,
                          testing::Values("Ascend950", "Ascend960DT", "Ascend960PR"));

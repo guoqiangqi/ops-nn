@@ -733,9 +733,10 @@ bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
     }
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    const bool isRegbase = context_->GetPlatformInfo() != nullptr && Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
     // Reject only this full-load template before forming a potentially overflowing byte product.
     // The registry can still select a split/recompute template for the same valid shape.
-    if (IsBatchNormGradV3TargetSoc(context_) &&
+    if (isRegbase &&
         static_cast<uint64_t>(r1Dim) > ubSize / static_cast<uint64_t>(dtypeSize) / static_cast<uint64_t>(r0Dim)) {
         return false;
     }
@@ -762,7 +763,7 @@ bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
     binaryAddUbNeed = Ops::Base::CeilDiv(quotientVcaddNum * sizeof(float), blockSize) * blockSize;
     // Kernel keeps one binary-add scratch region per pipeline buffer. Store the total here so both
     // admission and formerUbDim deduct the same allocation as InitBuffer(binaryAddBuf_).
-    if (IsBatchNormGradV3TargetSoc(context_)) {
+    if (isRegbase) {
         binaryAddUbNeed *= DOUBLE_BUFFER;
     }
     // 开DB占用UB乘以 2
@@ -889,7 +890,7 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
     // R0不可全载，核内切R0
     subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R0;
-    const bool r0Fits = IsBatchNormGradV3TargetSoc(context_) ?
+    const bool r0Fits = (context_->GetPlatformInfo() != nullptr && Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) ?
                             static_cast<uint64_t>(r0Dim) <=
                                 (binaryAddBufSize / blockSize * blockSize) / sizeof(float) / TWO :
                             Ops::Base::CeilDiv(r0Dim * sizeof(float) * TWO, blockSize) * blockSize <= binaryAddBufSize;
@@ -904,7 +905,8 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
 void BatchNormGradV3RARRecomputeTilingBase::DoRecomputeTilingSplitR1()
 {
-    const bool reductionFits = IsBatchNormGradV3TargetSoc(context_) ?
+    const bool reductionFits = (context_->GetPlatformInfo() != nullptr &&
+                                Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) ?
                                    static_cast<uint64_t>(r1Dim) <= (binaryAddBufSize / blockSize * blockSize) /
                                                                        sizeof(float) / static_cast<uint64_t>(r0Dim) :
                                    Ops::Base::CeilDiv(r1Dim * r0Dim * sizeof(float), blockSize) * blockSize <=

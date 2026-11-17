@@ -16,24 +16,13 @@
 #include "log/log.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "graph/utils/type_utils.h"
-#include "tiling/platform/platform_ascendc.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
-inline bool IsBatchNormGradV3TargetSoc(const gert::TilingContext* context)
-{
-    auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return false;
-    }
-    const auto soc = platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion();
-    return soc == platform_ascendc::SocVersion::ASCEND950 || soc == platform_ascendc::SocVersion::ASCEND960DT ||
-           soc == platform_ascendc::SocVersion::ASCEND960PR;
-}
-
 inline ge::graphStatus BatchNormGradV3CheckedProduct(gert::TilingContext* context, int64_t lhs, int64_t rhs,
                                                      int64_t& result, const char* quantity)
 {
-    if (!IsBatchNormGradV3TargetSoc(context)) {
+    if (context->GetPlatformInfo() == nullptr || !Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         result = lhs * rhs;
         return ge::GRAPH_SUCCESS;
     }
@@ -49,7 +38,7 @@ inline ge::graphStatus BatchNormGradV3CheckedProduct(gert::TilingContext* contex
 
 inline ge::graphStatus CheckBatchNormGradV3ShapeArithmetic(gert::TilingContext* context)
 {
-    if (!IsBatchNormGradV3TargetSoc(context)) {
+    if (context->GetPlatformInfo() == nullptr || !Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         return ge::GRAPH_SUCCESS;
     }
     const auto shape = context->GetInputShape(0);
