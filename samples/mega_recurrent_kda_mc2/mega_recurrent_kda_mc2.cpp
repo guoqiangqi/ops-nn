@@ -93,6 +93,7 @@ struct CommunicationPlan{
  uint64_t source{},target{},flags{},done{},sourceToken{},targetToken{};
  bool peerSourcesPrepared=false;
  std::array<uint64_t,TP8ChunkLayout::World> peerSources{},peerTokens{};
+ std::string peerSourcesEpoch;
  std::string resources;
 };
 struct PollScratch { c::Variable ready,polls,one,value; PollScratch(){one=1;} };
@@ -264,6 +265,7 @@ static void CheckResourceBudget(CommunicationPlan& p,const char* instanceQuery){
   ",\"data_iterations\":"+std::to_string(p.layout.DataIterations())+
   ",\"data_iteration_bytes\":"+std::to_string(p.layout.IterationBytes())+
   ",\"peer_sources_prepared\":"+(p.peerSourcesPrepared?"true":"false")+
+  ",\"peer_sources_epoch\":\""+p.peerSourcesEpoch+"\""+
   ",\"instructions_checked_during_registration\":true}";
  lastResources=p.resources;
  // INS is reported as zero by this API; its regions and pinned Var/Event
@@ -287,7 +289,7 @@ extern "C" int mc2_column_source_token(uint64_t source,uint64_t bytes,uint64_t* 
 static void* Prepare(void* comm,uint32_t rank,uint32_t mb,
     uint32_t sequence,uint32_t rowsPerFlag,uint32_t die,const uint64_t* channels,
     uint64_t source,uint64_t target,uint64_t flags,uint64_t done,
-    const uint64_t* peerSources,const uint64_t* peerTokens,uint32_t peerCount){
+    const uint64_t* peerSources,const uint64_t* peerTokens,uint32_t peerCount,const char* peerSourcesEpoch){
  try{
   lastResources.clear();
   if(!comm || !channels || !source || !target || !flags || !done || rank>=TP8ChunkLayout::World)
@@ -309,6 +311,11 @@ static void* Prepare(void* comm,uint32_t rank,uint32_t mb,
   if(peerSources || peerTokens || peerCount){
    if(!peerSources || !peerTokens || peerCount!=TP8ChunkLayout::World || mb!=4 || sequence!=8)
     throw std::runtime_error("prepared peer sources require a complete B4/S8 table");
+   if(!peerSourcesEpoch)throw std::runtime_error("prepared peer sources require a fresh epoch");
+   p->peerSourcesEpoch=peerSourcesEpoch;
+   if(p->peerSourcesEpoch.empty() || p->peerSourcesEpoch.size()>64 ||
+       p->peerSourcesEpoch.find_first_not_of("0123456789abcdef-")!=std::string::npos)
+    throw std::runtime_error("invalid prepared source metadata epoch");
    for(uint32_t peer=0;peer<TP8ChunkLayout::World;++peer){
     if(!peerSources[peer])throw std::runtime_error("prepared peer source address is zero");
     p->peerSources[peer]=peerSources[peer];p->peerTokens[peer]=peerTokens[peer];
@@ -319,7 +326,8 @@ static void* Prepare(void* comm,uint32_t rank,uint32_t mb,
   }
   CheckResourceBudget(*p,selectedInstance.query);
   RegistrationRound registration(p->instance);const void* args[]={p.get()};
-  const auto name=std::string("MegaKDA_MC2_CCU_MS_TP8_B")+std::to_string(mb)+"_S"+std::to_string(sequence);
+  auto name=std::string("MegaKDA_MC2_CCU_MS_TP8_B")+std::to_string(mb)+"_S"+std::to_string(sequence);
+  if(p->peerSourcesPrepared)name+="_"+p->peerSourcesEpoch;
   Check((int)HcommCcuKernelRegister(p->instance,p->die,(name+"_ready_finish").c_str(),reinterpret_cast<const void*>(&Control),args,1,&p->control),"register ready/finish mission");
   Check((int)HcommCcuKernelRegister(p->instance,p->die,(name+"_reduce_scatter_f"+std::to_string(p->layout.Fanout())).c_str(),DataProgram(p->layout),args,1,&p->data),"register independent data mission");
   registration.End();
@@ -336,16 +344,16 @@ static void* Prepare(void* comm,uint32_t rank,uint32_t mb,
 extern "C" void* mc2_column_prepare_v2(void* comm,uint32_t rank,uint32_t mb,
     uint32_t sequence,uint32_t rowsPerFlag,uint32_t die,const uint64_t* channels,
     uint64_t source,uint64_t target,uint64_t flags,uint64_t done){
- return Prepare(comm,rank,mb,sequence,rowsPerFlag,die,channels,source,target,flags,done,nullptr,nullptr,0);
+ return Prepare(comm,rank,mb,sequence,rowsPerFlag,die,channels,source,target,flags,done,nullptr,nullptr,0,nullptr);
 }
 extern "C" void* mc2_column_prepare_v3(void* comm,uint32_t rank,uint32_t mb,
     uint32_t sequence,uint32_t rowsPerFlag,uint32_t die,const uint64_t* channels,
     uint64_t source,uint64_t target,uint64_t flags,uint64_t done,
-    const uint64_t* peerSources,const uint64_t* peerTokens,uint32_t peerCount){
+    const uint64_t* peerSources,const uint64_t* peerTokens,uint32_t peerCount,const char* peerSourcesEpoch){
  if(!peerSources || !peerTokens || peerCount!=TP8ChunkLayout::World){
   error="prepare_v3 requires all eight peer sources and tokens";return nullptr;
  }
- return Prepare(comm,rank,mb,sequence,rowsPerFlag,die,channels,source,target,flags,done,peerSources,peerTokens,peerCount);
+ return Prepare(comm,rank,mb,sequence,rowsPerFlag,die,channels,source,target,flags,done,peerSources,peerTokens,peerCount,peerSourcesEpoch);
 }
 static int Launch(void* handle,void* stream,uint32_t stage,uint32_t chunk=0){
  try{auto& p=*static_cast<CommunicationPlan*>(handle);

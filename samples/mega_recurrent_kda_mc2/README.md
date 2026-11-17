@@ -6,7 +6,7 @@
 
 S8 融合调用沿用 32 AIC/64 AIV。B1/S8 用私有 head-panel 计算。B4/S8 候选在同一私有 Native 变体内走整窗 HeadStream，OProj 按目的 rank 连续写出。两种路径都在计算之后同流提交一个 CCU 数据任务和读完屏障，串行诊断与默认入口使用相同的通信链。B4/S8 数据任务使用 112 路并行，每路处理 4 KiB。一轮硬件循环覆盖每个目的 rank 的 448 KiB 分片。B3、B6、B7 沿用 B8 的 64 行 OProj 和 K 方向分块 256。每块写完后发布一个本地请求对应的所有目的 rank 数据，CCU 等待覆盖对应 RS 分片的 OProj 块。
 
-B4/S8 在 eager 初始化时通过现有 Store 交换各 rank 注册源缓冲的地址与 `HcommCcuGetMemToken` 返回的 token。每次初始化使用新的交换代号，C++ 在注册前复核本 rank token 并把完整表复制进通信计划。源 Tensor 与注册句柄由 binding 持有，图退出并同步后才释放计划。每次 Data 执行都重新加载 peer 地址与 token 常量，再向各 peer 发送一次就绪通知。后续 Finish 保留全部 peer 读完屏障。资源收据的 `peer_sources_prepared` 记录是否采用该路径。
+B4/S8 在 eager 初始化时通过现有 Store 交换各 rank 注册源缓冲的地址与 `HcommCcuGetMemToken` 返回的 token。每个 rank 先申请 Store 原子递增的请求序号并生成 nonce，rank 0 用本次 nonce 发出挑战。全部当前参与者确认同一 epoch 后才发布元数据表，重试和进程重启均使用新的键。C++ 在注册前复核本 rank token、复制完整表，并将 epoch 加入预交换任务注册名。源 Tensor 与注册句柄由 binding 持有，图退出并同步后才释放计划。每次 Data 执行都重新加载 peer 地址与 token 常量，再向各 peer 发送一次就绪通知。后续 Finish 保留全部 peer 读完屏障。资源收据的 `peer_sources_prepared` 和 `peer_sources_epoch` 记录是否采用该路径及对应代号。
 
 `samples/mega_recurrent_kda_mc2/mega_recurrent_kda_mc2.cpp` 的分块重叠路径按 `[本地请求, 目的rank, S, H]` 读取源缓冲，紧凑路径按 `[目的rank, 本地请求, S, H]` 读取。两条路径都按 `[本地请求, S, H]` 写本 rank 的 RS 输出。B4/S8 紧凑路径使用 112 路，其余 S8 路径为 28 路，S4 路径为 14 路。S4 沿用基线的小 batch 投影或 128/256 行投影块，每个 RS 段等待完整覆盖它的 OProj 块。计算模块和 tuner 源码均位于本目录。公开入口覆盖 **TP8 × 每卡 B1–16 × S4/S8** 的 BSH 路径。QKV 支持 BF16、MXFP8 E4M3FN 和 E5M2，S4、S8 分块路径和紧凑 S8 路径各导出三种 QKV 格式，共九个 Native 变体。
 
