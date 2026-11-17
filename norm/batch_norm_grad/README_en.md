@@ -7,8 +7,11 @@ English | [简体中文](./README.md)
 | Product | Supported |
 | :--- | :---: |
 | <term>Ascend 950PR&950DT products</term> | √ |
-
-Note: This table only lists the support conclusion for the <term>Ascend 950PR&950DT products</term> in this repository; other products are not stated in this table.
+| <term>Atlas A3 products</term> | √ |
+| <term>Atlas A2 products</term> | √ |
+| <term>Atlas 200I/500 A2 inference products</term> | √ |
+| <term>Atlas inference products</term> | √ |
+| <term>Atlas training products</term> | √ |
 
 ## Function Description
 
@@ -22,9 +25,9 @@ Note: This table only lists the support conclusion for the <term>Ascend 950PR&95
 | y_backprop | Input | Backpropagated gradient of the output. | FLOAT, FLOAT16, BF16 | NCDHW, NCHW, NHWC, NDHWC |
 | x | Input | Input of the forward computation. | FLOAT, FLOAT16, BF16 | NCDHW, NCHW, NHWC, NDHWC |
 | scale | Input | Scale parameter of the forward computation. | FLOAT | ND |
-| reserve_space_1 | Input | Mean reserved by the forward computation. | FLOAT | ND |
+| reserve_space_1 | Input | Intermediate value saved by the BatchNorm forward pass: the saved mean of x in training mode, and the running mean of x in inference mode. | FLOAT | ND |
 | reserve_space_2 | Input | Intermediate value saved by the BatchNorm forward pass: the saved inverse standard deviation of x in training mode, and the running variance of x in inference mode. | FLOAT | ND |
-| reserve_space_3 | Optional input | Intermediate result reserved by the forward computation. | FLOAT | ND |
+| reserve_space_3 | Optional input | Intermediate result reserved by the forward computation; not used and not involved in calculations. | FLOAT | ND |
 | x_backprop | Output | Gradient of input x. | FLOAT, FLOAT16, BF16 | NCDHW, NCHW, NHWC, NDHWC |
 | scale_backprop | Output | Gradient of scale. | FLOAT | ND |
 | offset_backprop | Output | Gradient of offset. | FLOAT | ND |
@@ -33,10 +36,13 @@ Note: This table only lists the support conclusion for the <term>Ascend 950PR&95
 | epsilon | Attribute | Numerical stability parameter, default 1e-4. | FLOAT | - |
 | data_format | Attribute | Data layout, default NHWC. | STRING | - |
 | is_training | Attribute | Whether training mode is used, default true. | BOOL | - |
-| output_mask | Attribute | Output mask, default {true, false, false}. | LIST_BOOL | - |
+| output_mask | Attribute | Output mask, default {true, false, false}. Valid only in inference mode, it determines whether x_backprop, scale_backprop and offset_backprop contain actual results. | LIST_BOOL | - |
 
 ## Constraint Description
 
+- The preceding layer of this operator must be the BatchNorm operator.
+- scale, reserve_space_1 and reserve_space_2 are 1D tensors whose shape must be the C channel.
+- x has the same shape as y_backprop; x_backprop has the same shape as x.
 - Inputs y_backprop and x, and output x_backprop, support NCDHW, NCHW, NHWC and NDHWC; the remaining inputs and outputs use ND.
 - reserve_space_3 is an optional input.
 
