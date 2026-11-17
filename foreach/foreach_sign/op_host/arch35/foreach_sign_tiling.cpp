@@ -139,8 +139,8 @@ static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
     if (ValidateForeachSign(context, tensorNum) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    // arch35/SIMD: flat RegBase transport; INT8/UINT8/BF16 need two aligned scratch buffers.
-    return ForeachFlatRegbaseTiling::Build<1, 2U, false, true>(context);
+    // arch35/SIMD: flat RegBase transport; all dtypes are computed in registers, no UB scratch.
+    return ForeachFlatRegbaseTiling::Build<1, 0U, false, true>(context);
 }
 
 static ge::graphStatus TilingParseForForeachSign([[maybe_unused]] gert::TilingParseContext* context)
