@@ -457,15 +457,11 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::CalculateTiling()
                     return ge::GRAPH_FAILED);
     }
 
-    // UB budget (recipes density ledger: ~13 B/elem, 16 reserved for headroom)
-    OP_CHECK_IF((compileInfo_.ubSize > 0 && chunkElements_ * BYTES_PER_ELEMENT >
-                                                compileInfo_.ubSize * UB_RESERVE_RATIO_NUM / UB_RESERVE_RATIO_DEN),
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(chunkElements_),
-                    ("chunk UB budget exceeds available UB: chunk=" + std::to_string(chunkElements_) +
-                     " elements, budget=" + std::to_string(chunkElements_ * BYTES_PER_ELEMENT) + "B > ubSize*7/8=" +
-                     std::to_string(compileInfo_.ubSize * UB_RESERVE_RATIO_NUM / UB_RESERVE_RATIO_DEN) + "B.")),
-                return ge::GRAPH_FAILED);
+    // (The recipes single-chunk UB check lived here: chunk × BYTES_PER_ELEMENT
+    // ≤ ubSize × 7/8. Removed as dead code — fully subsumed by the K-budget
+    // drift guard above: perRowBase already includes the chunk (gateupQueue)
+    // plus every other per-row buffer, and EPR ≤ MAX_TILE_COLS makes the old
+    // check unreachable for all valid shapes.)
 
     // row-level core dispatch: blockDim = min(coreNum, totalRows)
     blockDim_ = std::min(compileInfo_.totalCoreNum, inputInfo_.totalRows);

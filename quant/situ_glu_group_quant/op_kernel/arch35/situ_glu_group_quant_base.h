@@ -257,9 +257,30 @@ public:
         const int64_t K = rowsPerBatch_;
         const int64_t scaleBufBytes = CeilAlignI(groupCount_, grouped_situ::VF_LEN_16) * sizeof(uint16_t);
         pipe->InitBuffer(gateupQueue_, 2, 2 * K * chunk_ * sizeof(T));
-        pipe->InitBuffer(yQueue_, 2, K * chunk_ * sizeof(uint8_t));
+        // K=1 gc%8!=0 overrun guard (see actBuf note below for full analysis)
+        const bool needPad = (K == 1) && (chunk_ % static_cast<int64_t>(grouped_situ::VF_LEN_16_DOUBLE) != 0);
+        const int64_t paddedChunk = needPad ? CeilAlignI(chunk_, static_cast<int64_t>(grouped_situ::VF_LEN_16_DOUBLE)) :
+                                              chunk_;
+        pipe->InitBuffer(yQueue_, 2, K * paddedChunk * sizeof(uint8_t));
         pipe->InitBuffer(mxScaleQueue_, 2, K * CeilAlignI(scaleColNum_, grouped_situ::VF_LEN_16) * sizeof(uint8_t));
-        pipe->InitBuffer(actBuf_, K * chunk_ * sizeof(T));
+        // K=1 gc%8!=0 overrun guard: the maxexp/data VFs process a fixed
+        // 256-element register per iteration. When K*chunk is not a multiple
+        // of VF_LEN_16_DOUBLE, their last partial iteration reads/writes past
+        // the buffer end into adjacent UB (onboard-verified: EPR=1088 gc=34,
+        // Data VF y-write overrun from y slot 1 lands on mxScale slots and
+        // corrupts odd-row scale to 0x70; recipes has the same overrun with a
+        // milder 12.5% all-row corruption). For K==1 we pad both buffers to
+        // the 256-element quantum; for K>1 the overrun lands inside the OTHER
+        // DB2 slot (which is not the active one) and is harmless, so the
+        // tiling perRowBase stays unchanged.
+        // Pad both actBuf and yQueue to the 256-element VF quantum when K==1
+        // and gc%8!=0: the maxexp VF's last partial iteration READS past
+        // actBuf into maxExpBuf/recipBuf (recipes-inherited 12.5% corruption),
+        // and the Data VF's y-WRITE past yQueue slot 1 lands on mxScale slots
+        // (K-Pro specific: odd-row scale = 0x70). For K>1 the overrun lands
+        // in the other DB2 slot and is harmless, so no padding / no perRowBase
+        // change is needed. Onboard-verified: EPR=1088 gc=34.
+        pipe->InitBuffer(actBuf_, K * paddedChunk * sizeof(T));
         pipe->InitBuffer(maxExpBuf_, K * scaleBufBytes);
         pipe->InitBuffer(recipScaleBuf_, K * scaleBufBytes);
         if constexpr (hasWeight) {
