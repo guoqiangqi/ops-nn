@@ -613,7 +613,7 @@ void RotateQuantAptTiling::PrintTilingData()
     OP_LOGD(inputParams_.opName, "groupMode:    [%u]", tiling.groupMode);
     OP_LOGD(inputParams_.opName, "groupNum:     [%u]", tiling.groupNum);
     OP_LOGD(inputParams_.opName, "groupListType:[%d]", tiling.groupListType);
-    OP_LOGD(inputParams_.opName, "ubStageCount: [%u]", tiling.ubStageCount);
+    OP_LOGD(inputParams_.opName, "ubDB: [%u]", tiling.ubDB);
     OP_LOGD(inputParams_.opName, "=== End Tiling Data ===");
 }
 
@@ -783,9 +783,9 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     return true;
 }
 
-void RotateQuantAptTiling::SetUbStageCount()
+void RotateQuantAptTiling::SetUbDB()
 {
-    tilingData_.ubStageCount = 1;
+    tilingData_.ubDB = 1;
     if (IsHiFloat4Output()) {
         return;
     }
@@ -800,10 +800,10 @@ void RotateQuantAptTiling::SetUbStageCount()
         }
     }
     // MX workspace sizes (52736 + 32*mL1) are 32-byte aligned.
-    // Emit only stageCount 1/2; retain one slot when two complete workspaces do not fit.
+    // Use the BlockMmad half-UB slots; each slot must fit the full epilogue workspace.
     const uint64_t workspaceBytes = GetEpilogueWorkspaceBytes(tilingData_.mL1);
     if (workspaceBytes <= compileInfo_.ubSize / DOUBLE_BUFFER) {
-        tilingData_.ubStageCount = DOUBLE_BUFFER;
+        tilingData_.ubDB = DOUBLE_BUFFER;
     }
 }
 
@@ -815,7 +815,7 @@ ge::graphStatus RotateQuantAptTiling::DoOpTiling()
     OP_TILING_CHECK(!SetMatmulTiling(), OP_LOGE(inputParams_.opName, "SetMatmulTiling failed."),
                     return ge::GRAPH_FAILED);
 
-    SetUbStageCount();
+    SetUbDB();
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }

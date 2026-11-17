@@ -95,7 +95,7 @@ protected:
     bool SetBaseBlockTiling();
     bool SetHiFloat4MatmulTiling();
     bool SetMatmulTiling();
-    void SetUbStageCount();
+    void SetUbDB();
 
     RotateQuantAptOpt::RotateQuantAptTilingData tilingData_;
     RotateQuantAptInfo inputParams_;

@@ -48,8 +48,8 @@ __aicore__ inline void RotateQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM
                                                  0 :
                                                  static_cast<uint64_t>(
                                                      Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1);
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<L0COutModel, 0, KernelSchedule, NON_CONTIGUOUS_TYPE,
-                                                                    true>;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<L0COutModel, 0, KernelSchedule,
+                                                                    NON_CONTIGUOUS_TYPE>;
     // Both paths retain FP32 Cube accumulation followed by a BF16 intermediate result.
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, X_TYPE, Layout, X_TYPE, Layout, bfloat16_t, Layout,
                                                     X_TYPE, Layout>;
@@ -88,30 +88,62 @@ __aicore__ inline void RotateQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM
                                                      tilingData.M;
         Params params{
             {tilingData.M, tilingData.N, tilingData.K, tilingData.B}, // problemShape
-            {xGM, rotGM, nullptr, nullptr, groupListGM, nullptr, tilingData.K, tilingData.mL1, tilingData.K,
-             tilingData.K, tilingData.baseM, tilingData.K, tilingData.baseK, 2, 2, static_cast<uint64_t>(SPLIT_M),
-             1}, // mmParams
+            {xGM,
+             rotGM,
+             nullptr,
+             nullptr,
+             groupListGM,
+             nullptr,
+             tilingData.K,
+             tilingData.mL1,
+             tilingData.K,
+             tilingData.K,
+             tilingData.baseM,
+             tilingData.K,
+             tilingData.baseK,
+             2,
+             2,
+             static_cast<uint64_t>(SPLIT_M),
+             static_cast<uint8_t>(tilingData.ubDB),
+             0,
+             0,
+             Blaze::Gemm::Block::FixpipeRhsReuseMode::CacheLastPanel}, // mmParams
             epilogueParams,
             {static_cast<int32_t>(tilingData.mL1), static_cast<int32_t>(tilingData.K), 1, 1, 1, 1, 0,
              tilingData.groupNum, initialM, true, true, true, false, false, static_cast<uint32_t>(sizeof(X_TYPE)),
              static_cast<uint32_t>(tilingData.groupListType), BlockScheduler::MatrixView::BatchTransposedA,
-             SPLIT_M},                                                                             // schedulerParams
-            {tilingData.groupNum, 0, static_cast<uint32_t>(tilingData.groupListType), 1, 1, 1, 0}, // gmmParams
-            {tilingData.ubStageCount, BlockEpilogue::WorkspaceBytes(tilingData.mL1)}};             // epiloguePipeline
+             SPLIT_M},                                                                              // schedulerParams
+            {tilingData.groupNum, 0, static_cast<uint32_t>(tilingData.groupListType), 1, 1, 1, 0}}; // gmmParams
         kernel(params);
     } else {
         // Shared rotation folds feature slices into M; independent rotations use batch.
         const int64_t effectiveM = tilingData.B == 1 ?
                                        static_cast<int64_t>(tilingData.M) * (tilingData.N / tilingData.K) :
                                        tilingData.M;
-        Params params{
-            {effectiveM, tilingData.K, tilingData.K, tilingData.B, 1}, // problemShape
-            {xGM, rotGM, nullptr, nullptr, nullptr, nullptr, tilingData.K, tilingData.mL1, tilingData.K, tilingData.K,
-             tilingData.baseM, tilingData.K, tilingData.baseK, 2, 2, static_cast<uint64_t>(SPLIT_M), 1}, // mmadParams
-            epilogueParams,
-            // Preserve the Host tile boundaries without additional tail splitting.
-            {tilingData.mL1, tilingData.K, tilingData.K, 0, 0, 0, 1, 1, 1, 1},         // schParams
-            {tilingData.ubStageCount, BlockEpilogue::WorkspaceBytes(tilingData.mL1)}}; // epiloguePipeline
+        Params params{{effectiveM, tilingData.K, tilingData.K, tilingData.B, 1}, // problemShape
+                      {xGM,
+                       rotGM,
+                       nullptr,
+                       nullptr,
+                       nullptr,
+                       nullptr,
+                       tilingData.K,
+                       tilingData.mL1,
+                       tilingData.K,
+                       tilingData.K,
+                       tilingData.baseM,
+                       tilingData.K,
+                       tilingData.baseK,
+                       2,
+                       2,
+                       static_cast<uint64_t>(SPLIT_M),
+                       static_cast<uint8_t>(tilingData.ubDB),
+                       0,
+                       0,
+                       Blaze::Gemm::Block::FixpipeRhsReuseMode::CacheLastPanel}, // mmadParams
+                      epilogueParams,
+                      // Preserve the Host tile boundaries without additional tail splitting.
+                      {tilingData.mL1, tilingData.K, tilingData.K, 0, 0, 0, 1, 1, 1, 1}}; // schParams
         kernel(params);
     }
 }

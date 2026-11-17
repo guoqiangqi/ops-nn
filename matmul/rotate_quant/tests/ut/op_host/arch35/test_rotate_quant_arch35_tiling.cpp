@@ -73,7 +73,7 @@ struct RotateQuantArch35Data {
     uint32_t expectedAivRatio{2};
     uint32_t expectedML1{0};
     uint32_t expectedTailML1{0};
-    uint32_t expectedUbStageCount{0};
+    uint32_t expectedUbDB{0};
     uint32_t expectedBlockDim{32};
     uint32_t expectedBaseM{0};
 };
@@ -177,8 +177,8 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
         if (test_params.expectedBaseM != 0) {
             EXPECT_EQ(data->baseM, test_params.expectedBaseM);
         }
-        if (test_params.expectedUbStageCount != 0) {
-            EXPECT_EQ(data->ubStageCount, test_params.expectedUbStageCount) << test_params.case_name;
+        if (test_params.expectedUbDB != 0) {
+            EXPECT_EQ(data->ubDB, test_params.expectedUbDB) << test_params.case_name;
         }
         const bool hif4 = test_params.yDataType == Ops::NN::DT_HIFLOAT4;
         auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
@@ -189,7 +189,7 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
         const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
         const uint64_t rotationBytes = static_cast<uint64_t>(data->K) * data->K * 2;
         if (hif4) {
-            EXPECT_EQ(data->ubStageCount, 1);
+            EXPECT_EQ(data->ubDB, 1);
             EXPECT_EQ(data->baseK, data->K);
             EXPECT_LE(alignedM * data->K * 2 + rotationBytes, stoull(aicore_spec.at("l1_size")));
             EXPECT_LE(alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
@@ -199,10 +199,10 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
             EXPECT_LE(2 * (alignedM * data->K * 2 + rotationBytes), stoull(aicore_spec.at("l1_size")));
             EXPECT_LE(2 * alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
             EXPECT_LE(2 * alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
-            EXPECT_GE(data->ubStageCount, 1);
-            EXPECT_LE(data->ubStageCount, 2);
+            EXPECT_GE(data->ubDB, 1);
+            EXPECT_LE(data->ubDB, 2);
             const uint64_t ubWorkspace = 52736UL + static_cast<uint64_t>(data->mL1) * 32;
-            EXPECT_LE(data->ubStageCount * ubWorkspace, stoull(aicore_spec.at("ub_size")));
+            EXPECT_LE(data->ubDB * ubWorkspace, stoull(aicore_spec.at("ub_size")));
             EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2, stoull(aicore_spec.at("l0_b_size")) / 2);
         }
         if (data->K == 256) {
@@ -839,7 +839,7 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
                             if (hif4 && m == 32769) {
                                 data.expectedML1 = 16384 / k;
                                 data.expectedTailML1 = 3;
-                                data.expectedUbStageCount = 2;
+                                data.expectedUbDB = 2;
                             }
                             cases.push_back(data);
                         }
@@ -911,7 +911,7 @@ static vector<RotateQuantArch35Data> MakeMxResourceBoundaryCases()
                 data.expectedTailML1 = 3;
             }
             if (string(boundary.resource) == "UB_SIZE" && boundary.succeeds) {
-                data.expectedUbStageCount = 1;
+                data.expectedUbDB = 1;
             }
             cases.push_back(data);
         }
@@ -947,7 +947,7 @@ static vector<RotateQuantArch35Data> MakeMxWorkspacePipelineCases()
                 data.scale_shape = {{m, (n + 63) / 64, 2}, {m, (n + 63) / 64, 2}};
                 data.expectedML1 = rows;
                 data.expectedTailML1 = 1;
-                data.expectedUbStageCount = 2;
+                data.expectedUbDB = 2;
                 cases.push_back(data);
 
                 if (k != 32) {
@@ -961,7 +961,7 @@ static vector<RotateQuantArch35Data> MakeMxWorkspacePipelineCases()
                     const size_t begin = boundary.compile_info.find(key) + key.size();
                     const size_t end = boundary.compile_info.find_first_of(",}", begin);
                     boundary.compile_info.replace(begin, end - begin, to_string(ubBytes));
-                    boundary.expectedUbStageCount = ubBytes == twoWorkspaces ? 2 : 1;
+                    boundary.expectedUbDB = ubBytes == twoWorkspaces ? 2 : 1;
                     // One byte below the double-workspace boundary must keep the same 512-row tile.
                     cases.push_back(boundary);
                 }
@@ -972,7 +972,7 @@ static vector<RotateQuantArch35Data> MakeMxWorkspacePipelineCases()
                 oneWave.y_shape = oneWave.x_shape;
                 oneWave.scale_shape = {{m - 1, (n + 63) / 64, 2}, {m - 1, (n + 63) / 64, 2}};
                 oneWave.expectedTailML1 = rows;
-                oneWave.expectedUbStageCount = 1;
+                oneWave.expectedUbDB = 1;
                 oneWave.expectedBlockDim = multiRot ? 30 : 32;
                 cases.push_back(oneWave);
             }
@@ -1020,7 +1020,7 @@ static vector<RotateQuantArch35Data> MakeHif4BasicApiCases()
                 data.expectedML1 = baseline.mL1;
                 data.expectedTailML1 = baseline.tailM;
                 data.expectedBlockDim = baseline.cores;
-                data.expectedUbStageCount = 1;
+                data.expectedUbDB = 1;
                 cases.push_back(data);
 
                 if (baseline.mL1 != baseline.baseM) {
@@ -1046,7 +1046,7 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
                                ge::graphStatus expected, bool hasAlpha = true, const string& socVersion = "Ascend950",
                                int64_t k = 32, int64_t rotSlices = 0, int64_t ratio = 3,
                                const map<string, uint64_t>& resources = map<string, uint64_t>(), int64_t m = 29,
-                               uint32_t expectedUbStages = 2, uint32_t expectedML1 = 0)
+                               uint32_t expectedUbDB = 2, uint32_t expectedML1 = 0)
 {
     RotateQuantArch35Data test_params;
     test_params.compile_info = COMPILE_INFO_DAV_3510;
@@ -1174,7 +1174,7 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
         ASSERT_NE(workspaceSizes, nullptr);
         EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES);
-        EXPECT_EQ(data->ubStageCount, expectedUbStages);
+        EXPECT_EQ(data->ubDB, expectedUbDB);
         EXPECT_EQ(data->aivNumRatio, isDav920Series ? 1 : 2);
         EXPECT_EQ(data->groupNum, groupNum);
         EXPECT_EQ(data->groupListType, groupType);
@@ -1200,8 +1200,7 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         EXPECT_LE(2 * alignedBaseM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
         EXPECT_LE(2 * alignedBaseM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
         EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2, stoull(aicore_spec.at("l0_b_size")) / 2);
-        EXPECT_LE(data->ubStageCount * (52736UL + static_cast<uint64_t>(data->mL1) * 32),
-                  stoull(aicore_spec.at("ub_size")));
+        EXPECT_LE(data->ubDB * (52736UL + static_cast<uint64_t>(data->mL1) * 32), stoull(aicore_spec.at("ub_size")));
         if (k == 256) {
             if (resources.count("L0B_SIZE") == 0) {
                 EXPECT_EQ(data->baseK, 64);
