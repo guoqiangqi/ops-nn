@@ -60,8 +60,15 @@ static string TilingData2Str(const void* tilingData, size_t tilingSize)
 
 static void NormalizeTensorApiWithoutBatchPadding(const void* data, size_t dataSize, std::vector<uint8_t>& normalized)
 {
-    normalized.resize(dataSize);
+    using Tiling = DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData;
+    // Older CSV rows end before the optional M/N, whose default plan is zero.
+    const size_t size = dataSize == offsetof(Tiling, mL0) ? sizeof(Tiling) : dataSize;
+    normalized.assign(size, 0);
     std::memcpy(normalized.data(), data, dataSize);
+    constexpr size_t fieldsEnd = offsetof(Tiling, nL0) + sizeof(Tiling::nL0);
+    if (size == sizeof(Tiling)) {
+        std::fill(normalized.begin() + fieldsEnd, normalized.end(), 0);
+    }
     constexpr size_t paddingOffset = offsetof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData,
                                               weightMustHitL2) +
                                      1;
