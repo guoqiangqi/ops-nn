@@ -352,11 +352,29 @@ class AclnnBaddbmmTestSpec:
 
         out_dtype = _util.dtype_to_str(out if out is not None else self.dtype)
 
-        # 3) 950 fmm 两级路由：累加域融合 + 单次截回（统一公式 α·mm + β·self，
-        #    一级 α=β=1 时天然退化；out_dtype=None 使 kernel golden 保留累加精度）
+        # 3) 950 fmm 两级路由：累加域融合 + 单次截回（out_dtype=None 使 kernel
+        #    golden 保留累加精度）。两级公式分开计算：
+        #    一级 α=β=1(eps 容差) → ExecBaddbmmFmmOp 直调 aclnnFusedMatmul(bias=self)
+        #      不携带 alpha/beta —— 门禁 eps 内偏离 1 的缩放系数被设备丢弃，
+        #      golden 同步不缩放(直接 mm + self)，否则 (1+eps)·mm 的伪差异在
+        #      抵消点被放大(如 mm=1024/self=-1024/a=1+2^-23: 设备 0, 旧统一公式
+        #      2^-13=0.000122, 误报精度失败)；
+        #    二级 scale_add → ExecBaddbmmScaleAddOp 携带实际 alpha/beta
+        #      (FusedMatMulWithScaleAddNd)，按实际 α·mm + β·self 缩放
         if _fmm_add_supported(
             self, batch1, batch2, out, alpha, beta, cubeMathType, kwargs
-        ) or _scale_add_supported(
+        ):
+            bmm = _kernel_bmm(
+                batch1_np,
+                batch2_np,
+                cubeMathType=cubeMathType,
+                out_dtype=None,
+                **kwargs,
+            )
+            comp = np.result_type(bmm.dtype, np.float32)
+            fused = bmm.astype(comp) + self_np.astype(comp)
+            return _util.cast_output_dtype(fused, out_dtype) if out_dtype else fused
+        if _scale_add_supported(
             self, batch1, batch2, out, alpha, beta, cubeMathType, kwargs
         ):
             bmm = _kernel_bmm(
