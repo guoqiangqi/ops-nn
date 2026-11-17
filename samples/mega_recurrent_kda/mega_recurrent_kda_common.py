@@ -149,26 +149,57 @@ class _QKVWeightPanelMXFP8Dequant:
             _copy_weight_with_policy(dst, src, cache_policy)
 
     @jit
-    def stage(self, weight, n_tile, k_tile, cache_policy):
+    def _load_raw_panel(self, weight, n_panel, k_tile, cache_policy):
         rows = self.panel_rows
-        tiles_per_subblock = self.width // (2 * rows)
+        inputs = self.raw.next_write()
+        payload = inputs[None, 0:self.payload_bytes].view(rows, PROJECTION_KC)
+        exponents = inputs[None, self.payload_bytes:self.input_bytes].view(rows, _MX_SCALE_PITCH)
+        source = tile_slice(weight.data, (rows, PROJECTION_KC), (n_panel, k_tile))
+        self._copy_panel(payload, source, cache_policy)
+        scale_width = PROJECTION_KC // MX_GROUP
+        scales = tile_slice(weight.scale, (rows, scale_width), (n_panel, k_tile))
+        self._copy_panel(exponents[None, 0:scale_width], scales, cache_policy)
+
+    @jit
+    def _decode_and_publish_panel(self, weight, l1_slot, panel, subblock):
+        rows = self.panel_rows
+        inputs = self.raw.next_read()
+        _decode_mx_panel(inputs[None, 0:self.payload_bytes], inputs[None, self.payload_bytes:self.input_bytes],
+            self.decoded.next_write(), weight.fp8_type, rows)
+        pair = tile_slice(l1_slot, (2 * rows, PROJECTION_KC), (panel, 0))
+        mem_copy(pair.partition(dim=0, part_id=subblock), self.decoded.next_read())
+
+    @jit
+    def prefetch_first(self, weight, n_tile, cache_policy):
+        n_panel = n_tile * (self.width // self.panel_rows) + get_subblock_id()
+        self._load_raw_panel(weight, n_panel, 0, cache_policy)
+
+    @jit
+    def stage_prefetched(self, weight, n_tile, k_tile, k_tiles, cache_policy):
+        panels_per_lane = self.width // (2 * self.panel_rows)
+        subblock = get_subblock_id()
+        first_panel = n_tile * (2 * panels_per_lane) + subblock
+        l1_slot = self.l1.next_write()
+        for panel in range(panels_per_lane):
+            # Queue the next raw slot before decoding the live slot. The last
+            # panel queues the first panel of the next K tile when one exists.
+            next_panel = panel + 1
+            next_k_tile = k_tile + next_panel // panels_per_lane
+            if next_k_tile < k_tiles:
+                next_n_panel = first_panel + 2 * (next_panel % panels_per_lane)
+                self._load_raw_panel(weight, next_n_panel, next_k_tile, cache_policy)
+            self._decode_and_publish_panel(weight, l1_slot, panel, subblock)
+        return self.l1.next_read()
+
+    @jit
+    def stage(self, weight, n_tile, k_tile, cache_policy):
+        tiles_per_subblock = self.width // (2 * self.panel_rows)
         subblock = get_subblock_id()
         l1_slot = self.l1.next_write()
         for panel in range(tiles_per_subblock):
             n_panel = n_tile * 2 * tiles_per_subblock + 2 * panel + subblock
-            inputs = self.raw.next_write()
-            payload = inputs[None, 0:self.payload_bytes].view(rows, PROJECTION_KC)
-            exponent = inputs[None, self.payload_bytes:self.input_bytes].view(rows, _MX_SCALE_PITCH)
-            src = tile_slice(weight.data, (rows, PROJECTION_KC), (n_panel, k_tile))
-            self._copy_panel(payload, src, cache_policy)
-            exponent_width = PROJECTION_KC // MX_GROUP
-            scale = tile_slice(weight.scale, (rows, exponent_width), (n_panel, k_tile))
-            self._copy_panel(exponent[None, 0:exponent_width], scale, cache_policy)
-            inputs = self.raw.next_read()
-            _decode_mx_panel(inputs[None, 0:self.payload_bytes], inputs[None, self.payload_bytes:self.input_bytes],
-                             self.decoded.next_write(), weight.fp8_type, rows)
-            pair = tile_slice(l1_slot, (2 * rows, PROJECTION_KC), (panel, 0))
-            mem_copy(pair.partition(dim=0, part_id=subblock), self.decoded.next_read())
+            self._load_raw_panel(weight, n_panel, k_tile, cache_policy)
+            self._decode_and_publish_panel(weight, l1_slot, panel, subblock)
         return self.l1.next_read()
 
 
@@ -715,6 +746,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
 
     mx_panel_rows = 32
     mxfp8_l2_cache_ctl = None
+    column_panels = 2
 
     @jit
     def _copy_projection_weight(self, dst, src):
@@ -777,18 +809,22 @@ class _Core32ProjectionOperations(_Projection384Operations):
 
     @jit
     def matmul_hidden2(self, x, w, group, macro):
+        k_tiles = HIDDEN_SIZE // PROJECTION_KC
+        width = self.column_panels * TILE
         cache_override = const_expr(isinstance(w, _MXQKVWeight) and self.mxfp8_l2_cache_ctl is not None)
         cache_policy = self.weight_l2_cache_ctl
         if const_expr(cache_override):
             cache_policy = self.mxfp8_l2_cache_ctl
         if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
             mx_panel = (
-                _QKVWeightPanelMXFP8Dequant(256, self.mx_panel_rows, direct_cache_ctl=cache_override)
-                if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel(256)
+                _QKVWeightPanelMXFP8Dequant(width, self.mx_panel_rows, direct_cache_ctl=cache_override)
+                if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel(width)
             )
+            if const_expr(cache_override):
+                mx_panel.prefetch_first(w, macro, cache_policy)
         else:
-            direct_b = self._direct_b_ring(256)
-        for kc in range(28):
+            direct_b = self._direct_b_ring(width)
+        for kc in range(k_tiles):
             a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
             if const_expr(self.allow_tail):
                 valid = x.shape[0] - group * self.rows
@@ -800,10 +836,13 @@ class _Core32ProjectionOperations(_Projection384Operations):
                 mem_copy(a, tile_slice(x, make_tiler((self.rows, 256), alignment=(16, 16)), (group, kc)),
                     options=copy_options(l2_cache_ctl=0))
             if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
-                b = mx_panel.stage(w, macro, kc, cache_policy)
+                if const_expr(cache_override):
+                    b = mx_panel.stage_prefetched(w, macro, kc, k_tiles, cache_policy)
+                else:
+                    b = mx_panel.stage(w, macro, kc, cache_policy)
             else:
                 b = direct_b.next_write()
-                self._copy_projection_weight(b, tile_slice(w, (256, 256), (macro, kc)))
+                self._copy_projection_weight(b, tile_slice(w, (width, 256), (macro, kc)))
             for ks in range(4):
                 l0a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
                 l0a_source_2 = tile_slice(a, (256, 64), (0, ks * 64 // 64))[0:self.rows, None]
@@ -814,11 +853,12 @@ class _Core32ProjectionOperations(_Projection384Operations):
                 l0b = l0b[tuple(map(slice, l0b_source_3.shape))]
                 mem_copy(l0b, l0b_source_3)
                 matmul(self.l0c0, l0a, l0b, init=kc == 0 and ks == 0)
-                l0b = self.l0b.next_write()
-                l0b_source_4 = tile_slice(b, (128, 64), (1, ks))
-                l0b = l0b[tuple(map(slice, l0b_source_4.shape))]
-                mem_copy(l0b, l0b_source_4)
-                matmul(self.l0c1, l0a, l0b, init=kc == 0 and ks == 0)
+                if const_expr(self.column_panels == 2):
+                    l0b = self.l0b.next_write()
+                    l0b_source_4 = tile_slice(b, (128, 64), (1, ks))
+                    l0b = l0b[tuple(map(slice, l0b_source_4.shape))]
+                    mem_copy(l0b, l0b_source_4)
+                    matmul(self.l0c1, l0a, l0b, init=kc == 0 and ks == 0)
 
 
 class _DynamicProjectionOperations(_Core32ProjectionOperations):
