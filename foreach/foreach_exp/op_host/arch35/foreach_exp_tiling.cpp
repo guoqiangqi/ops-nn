@@ -159,8 +159,8 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
     if (ValidateForeachExp(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    // arch35/SIMD: flat RegBase transport with float output for the int-to-float variants.
-    return ForeachFlatRegbaseTiling::Build<1, 1U, true, true>(context);
+    // arch35/SIMD: flat RegBase transport with float output for the int-to-float variants, no UB scratch.
+    return ForeachFlatRegbaseTiling::Build<1, 0U, true, true>(context);
 }
 
 static ge::graphStatus TilingParseForForeachExp([[maybe_unused]] gert::TilingParseContext* context)

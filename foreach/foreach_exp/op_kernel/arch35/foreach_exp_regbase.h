@@ -10,9 +10,8 @@
 
 /*!
  * \file foreach_exp_regbase.h
- * \brief Compute policy for ForeachExp on Ascend950.
- *        FP16/BF16 promote to FP32; INT32 casts directly to FP32;
- *        INT8 goes through INT16 and UINT8 through FP16 (both exact transports) before FP32.
+ * \brief Reg-only compute policy for ForeachExp on Ascend950.
+ *        Every non-FP32 dtype is promoted to FP32, matching the original SIMT kernel.
  */
 
 #ifndef FOREACH_EXP_REGBASE_H
@@ -36,34 +35,56 @@ struct ExpOperation {
 };
 
 template <typename X_T, typename Y_T>
+__simd_vf__ inline void ExpIntVF(__ubuf__ X_T* src, __ubuf__ Y_T* dst, uint32_t dataCount)
+{
+    constexpr uint32_t VL = VECTOR_REG_WIDTH / sizeof(float);
+    static constexpr Reg::CastTrait CAST_NONE_TRAIT = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
+                                                       Reg::MaskMergeMode::ZEROING, RoundMode::CAST_NONE};
+    static constexpr Reg::CastTrait CAST_RINT_TRAIT = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
+                                                       Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    uint16_t repeatTimes = static_cast<uint16_t>(CeilDivision(dataCount, VL));
+    uint32_t remain = dataCount;
+    Reg::MaskReg mask;
+    Reg::RegTensor<X_T, Reg::RegTraitNumOne> srcStorage;
+    Reg::RegTensor<int32_t, Reg::RegTraitNumOne> intReg;
+    Reg::RegTensor<uint32_t, Reg::RegTraitNumOne> uintReg;
+    Reg::RegTensor<float, Reg::RegTraitNumOne> floatReg;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(remain);
+        if constexpr (IsSameType<X_T, int32_t>::value) {
+            Reg::LoadAlign(intReg, src + i * VL);
+            Reg::Cast<float, int32_t, CAST_RINT_TRAIT>(floatReg, intReg, mask);
+        } else if constexpr (IsSameType<X_T, int8_t>::value) {
+            Reg::LoadAlign<int8_t, Reg::LoadDist::DIST_UNPACK4_B8>(srcStorage, src + i * VL);
+            Reg::Cast<int32_t, int8_t, CAST_NONE_TRAIT>(intReg, srcStorage, mask);
+            Reg::Cast<float, int32_t, CAST_RINT_TRAIT>(floatReg, intReg, mask);
+        } else if constexpr (IsSameType<X_T, int16_t>::value) {
+            Reg::LoadAlign<int16_t, Reg::LoadDist::DIST_UNPACK_B16>(srcStorage, src + i * VL);
+            Reg::Cast<float, int16_t, CAST_RINT_TRAIT>(floatReg, srcStorage, mask);
+        } else {
+            Reg::LoadAlign<uint8_t, Reg::LoadDist::DIST_UNPACK4_B8>(srcStorage, src + i * VL);
+            Reg::Cast<uint32_t, uint8_t, CAST_NONE_TRAIT>(uintReg, srcStorage, mask);
+            Reg::Cast<float, int32_t, CAST_RINT_TRAIT>(floatReg, (Reg::RegTensor<int32_t, Reg::RegTraitNumOne>&)uintReg,
+                                                       mask);
+        }
+        Reg::Exp(floatReg, floatReg, mask);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM_B32>(dst + i * VL, floatReg, mask);
+    }
+}
+
+template <typename X_T, typename Y_T>
 struct ExpPolicy {
-    static constexpr uint32_t kExtraFloatBuffers = (IsSameType<X_T, int8_t>::value || IsSameType<X_T, uint8_t>::value) ?
-                                                       1U :
-                                                       0U;
+    static constexpr uint32_t kExtraFloatBuffers = 0U;
 
     __aicore__ static inline void Run(LocalTensor<X_T> input, LocalTensor<Y_T> output, uint32_t dataCount)
     {
         if constexpr (IsSameType<X_T, Y_T>::value) {
             ForeachUnaryRegbase::UnaryRegComputePolicy<X_T, ExpOperation>::Run(input, output, dataCount);
         } else {
-            Cast(output, input, RoundMode::CAST_NONE, dataCount);
-            Exp(output, output, dataCount);
+            __ubuf__ X_T* inputAddr = reinterpret_cast<__ubuf__ X_T*>(input.GetPhyAddr());
+            __ubuf__ Y_T* outputAddr = reinterpret_cast<__ubuf__ Y_T*>(output.GetPhyAddr());
+            asc_vf_call<ExpIntVF<X_T, Y_T>>(inputAddr, outputAddr, dataCount);
         }
-    }
-
-    __aicore__ static inline void Run(LocalTensor<X_T> input, LocalTensor<Y_T> output, LocalTensor<float> scratch,
-                                      uint32_t dataCount)
-    {
-        if constexpr (IsSameType<X_T, int8_t>::value) {
-            LocalTensor<int16_t> int16Scratch = scratch.template ReinterpretCast<int16_t>();
-            Cast(int16Scratch, input, RoundMode::CAST_NONE, dataCount);
-            Cast(output, int16Scratch, RoundMode::CAST_NONE, dataCount);
-        } else {
-            LocalTensor<half> halfScratch = scratch.template ReinterpretCast<half>();
-            Cast(halfScratch, input, RoundMode::CAST_NONE, dataCount);
-            Cast(output, halfScratch, RoundMode::CAST_NONE, dataCount);
-        }
-        Exp(output, output, dataCount);
     }
 };
 
