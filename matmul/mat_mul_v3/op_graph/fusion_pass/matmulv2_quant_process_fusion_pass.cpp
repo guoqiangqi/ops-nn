@@ -88,19 +88,17 @@ ge::Status MatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
         }
         std::vector<ge::GNodePtr> fusionNodes;
         std::vector<ge::GNodePtr> nodesToRemove;
+        const std::vector<ge::GNode> matchedNodes = {*quantInput.first, *dequantNode, *cubeNode};
+        // 匹配到量化链即报 match（含 UNDEFINED/主动跳过场景, 对齐旧框架 match_times 全托管语义）
+        ReportMatch(matchedNodes, passContext, kPassName);
         FUSION_PASS_CHECK(
             OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) != ge::SUCCESS,
             OPS_LOG_E(kPassName, "Quant process failed for node[%s].", NodeNameOf(cube).c_str()), return ge::FAILED);
-        for (const auto& node : nodesToRemove) {
-            FUSION_PASS_CHECK(
-                node == nullptr || graph->RemoveNode(*node) != ge::GRAPH_SUCCESS,
-                OPS_LOG_E(kPassName, "Remove node of node[%s] failed after quant process.", NodeNameOf(cube).c_str()),
-                return ge::FAILED);
-        }
         if (!fusionNodes.empty()) {
             // Run 式 pass 需自行上报融合结果（GE/Baize 等测试框架依赖 fusion_result.json 判定命中）；
-            // ReportFusion 内部弱符号探测，UT 环境无实现时自动跳过
-            std::vector<ge::GNode> nodesBeforeFuse = {*quantInput.first, *dequantNode, *cubeNode};
+            // ReportFusion 内部弱符号探测，UT 环境无实现时自动跳过。
+            // 上报须在节点删除之前：GE ReportFuse 的 ConvertGNodes 对已删节点 weak_ptr 悬空会失败
+            // （对齐 conv 家族 ConvFusionBasePass::ReportFuseNodes 先例）。
             std::vector<ge::GNode> nodesAfterFuse;
             nodesAfterFuse.reserve(fusionNodes.size());
             for (const auto& node : fusionNodes) {
@@ -108,8 +106,14 @@ ge::Status MatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
                     nodesAfterFuse.emplace_back(*node);
                 }
             }
-            ReportFusion(nodesBeforeFuse, nodesAfterFuse, passContext, kPassName);
+            ReportFusion(matchedNodes, nodesAfterFuse, passContext, kPassName);
             OPS_LOG_I(kPassName, "[OPS_NN_MATMULV2_QUANT_PROCESS] optimized MatMulV2 quant chain.");
+        }
+        for (const auto& node : nodesToRemove) {
+            FUSION_PASS_CHECK(
+                node == nullptr || graph->RemoveNode(*node) != ge::GRAPH_SUCCESS,
+                OPS_LOG_E(kPassName, "Remove node of node[%s] failed after quant process.", NodeNameOf(cube).c_str()),
+                return ge::FAILED);
         }
         changed = changed || !fusionNodes.empty();
     }
