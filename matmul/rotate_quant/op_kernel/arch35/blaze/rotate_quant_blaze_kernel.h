@@ -140,7 +140,8 @@ __aicore__ inline void RotateQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM
                        static_cast<uint8_t>(tilingData.ubDB),
                        0,
                        0,
-                       Blaze::Gemm::Block::FixpipeRhsReuseMode::CacheLastPanel}, // mmadParams
+                       tilingData.B == 1 ? Blaze::Gemm::Block::FixpipeRhsReuseMode::ResidentPanel :
+                                           Blaze::Gemm::Block::FixpipeRhsReuseMode::ReloadPerTile}, // mmadParams
                       epilogueParams,
                       // Preserve the Host tile boundaries without additional tail splitting.
                       {tilingData.mL1, tilingData.K, tilingData.K, 0, 0, 0, 1, 1, 1, 1}}; // schParams
