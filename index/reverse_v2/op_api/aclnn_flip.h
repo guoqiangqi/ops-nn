@@ -44,11 +44,11 @@ extern "C" {
  *     R --> J[(out)]
  * ```
  * @param [in] self: 待进行flip计算的入参。npu device侧的aclTensor，
- * 数据类型支持float16,float,int32,int16,int64,bool, int8, uint8,float64，complex64, complex128, 数据格式支持ND，
+ * 数据类型支持float16,float,double,int32,uint32,int16,uint16,int64,uint64,bool, int8, uint8,bfloat16，complex64, complex128, 数据格式支持ND，
  * 支持非连续的Tensor。
  * @param [in] dims: 表示需要翻转的轴。
  * @param [in] out: flip计算的出参。npu device侧的aclTensor，
- * 数据类型支持float16,float,int32,int16,int64,bool, int8, uint8,float64, complex64, complex128，数据格式支持ND，
+ * 数据类型支持float16,float,double,int32,uint32,int16,uint16,int64,uint64,bool, int8, uint8,bfloat16, complex64, complex128，数据格式支持ND，
  * 支持非连续的Tensor。
  * @param [out] workspace_size: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
