@@ -879,3 +879,96 @@ TEST(ErrorCodeGovernance, DISABLED_Gnv2_InputParams_fail_8586)
 // ===== #2907/#2908: bga tiling Init/DoTiling 外层透传（内层 dtype 已正式上报）=====
 // Bga_Tiling_dtype_mismatch_2921 用例已覆盖：dtype 不一致 → 内层 DTYPES_WITH_REASON 正式上报
 // Init/DoTiling 外层在 #2921 用例中一并验证（tiling 返回 FAILED，外层仅 PLOG）
+
+
+// ===== #8417: gng mode2UbCapacityEle==0（小 UB 逼出 MODE_3 退化计算）=====
+TEST(ErrorCodeGovernance, DISABLED_Gng_Mode2UbCapZero_8417)
+{
+    // UB=600: 平台检查通过(>0)但 (600-reserve)/(dtypeBytes*copies) < elePerBlock*8 -> Floor=0
+    GngTilingCase2(MakePlatform("64", "600", "Ascend950"), 48);
+}
+
+// ===== #10496: ln_v3 AddReduceMeanCof 失败（BF16 dtype 不在 FLOAT/FLOAT16 支持集）=====
+static void LnV3Bf16Case()
+{
+    gert::StorageShape x_shape = {{64, 4096}, {64, 4096}};
+    gert::StorageShape gamma_shape = {{4096}, {4096}};
+    gert::StorageShape beta_shape = {{4096}, {4096}};
+    gert::StorageShape y_shape = {{64, 4096}, {64, 4096}};
+    gert::StorageShape mean_shape = {{64, 1}, {64, 1}};
+    gert::StorageShape rstd_shape = {{64, 1}, {64, 1}};
+    string ci = MakePlatform("64", "245760", "Ascend950");
+    map<string, string> soc_infos, aicore_spec, intrinsics;
+    map<string, string> soc_version = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
+    GetPlatFormInfos(ci.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    fe::PlatFormInfos pf;
+    pf.Init();
+    optiling::LayerNormV3OpInfo compile_info;
+    std::string op_type("LayerNormV3");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(op_type).NodeIoNum(3, 3).IrInstanceNum({1, 1, 1})
+        .InputShapes({&x_shape, &gamma_shape, &beta_shape})
+        .OutputShapes({&y_shape, &mean_shape, &rstd_shape})
+        .CompileInfo(&compile_info).PlatformInfo(reinterpret_cast<char*>(&pf))
+        .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)  // BF16 不在 AddReduceMeanCof 支持集
+        .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"begin_norm_axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                    {"begin_params_axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                    {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)}})
+        .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    ctx->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+}
+
+TEST(ErrorCodeGovernance, DISABLED_LnV3_AddReduceMeanCof_fail_10496)
+{
+    LnV3Bf16Case();
+}
+
+// ===== #16289: sync_batch_norm_gather_stats cTileNum<=0 =====
+TEST(ErrorCodeGovernance, DISABLED_SyncGather_Caxis_16289)
+{
+    // cTileNum 由 C 长度与 tiling 因子决定；取极端小 C 逼出 cTileNum<=0
+    gert::StorageShape x_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};  // C=1 极小
+    gert::StorageShape out_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    fe::PlatFormInfos pf;
+    InitPlatform(MakePlatform("64", "245760", "Ascend950"), pf);
+    std::string op("SyncBatchNormGatherStats");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op.c_str()), nullptr);
+    auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op.c_str())->tiling;
+    struct BnDummyCI { int64_t d = 0; } ci;
+    auto param = gert::TilingData::CreateCap(8192);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(op).NodeIoNum(5, 3).IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&x_shape, &x_shape, &x_shape, &x_shape, &x_shape})
+        .OutputShapes({&out_shape, &out_shape, &out_shape})
+        .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&pf))
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({})
+        .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+}
