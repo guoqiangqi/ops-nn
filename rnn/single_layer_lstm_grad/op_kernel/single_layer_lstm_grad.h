@@ -194,7 +194,12 @@ public:
             CrossCoreSync();
             InitSubDataBuf();
             if constexpr (ARCH35_MIX_CORE) {
-                ProcessAccurateDxhMatmul(actTIdx);
+                // AccurateDxhMatmul 的逐帧误差在长序列上经 BPTT 递归复利放大（T>=256 时 dx mare
+                // 恶化 2~4 倍），短序列则显著收敛 dw 边界用例（实测收益区 T<=15）。按 timeStep
+                // 分域启用：所有核读到同一 tiling.timeStep，同步参与保持一致。
+                if (tiling.timeStep <= 128) {
+                    ProcessAccurateDxhMatmul(actTIdx);
+                }
                 CrossCoreSync();
             }
             if constexpr (DXH_HUGE) {
