@@ -69,7 +69,8 @@ ge::graphStatus GetWeightQuantMxSwatScenario(const gert::TilingContext* context,
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 context->GetNodeName(), "x1Scale, x2Scale",
                 (std::string(x1ScaleDesc == nullptr ? "null" : "not null") + ", " +
-                 std::string(x2ScaleDesc == nullptr ? "null" : "not null")).c_str(),
+                 std::string(x2ScaleDesc == nullptr ? "null" : "not null"))
+                    .c_str(),
                 "when the quantization mode is MX, x1Scale and x2Scale can not be null");
             return ge::GRAPH_FAILED;
         }

@@ -433,20 +433,18 @@ bool CheckInputShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storag
     size_t weightOriDimNum = weightShape->GetOriginShape().GetDimNum();
     OP_TILING_CHECK(
         xOriDimNum != MM_SHAPE_LEN_ND,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams->opName, "x", (std::to_string(xOriDimNum) + "D").c_str(),
-            "the origin shape dim of x must be 2D"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams->opName, "x", (std::to_string(xOriDimNum) + "D").c_str(),
+                                                 "the origin shape dim of x must be 2D"),
         return false);
     OP_TILING_CHECK(
         xDimNum != MM_SHAPE_LEN_ND,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams->opName, "x",
-                                                 (std::to_string(xDimNum) + "D").c_str(),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams->opName, "x", (std::to_string(xDimNum) + "D").c_str(),
                                                  "the storage shape dim of x must be 2D"),
         return false);
     OP_TILING_CHECK(weightOriDimNum != MM_SHAPE_LEN_ND,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams->opName, "weight", (std::to_string(weightOriDimNum) + "D").c_str(),
-                        "the origin shape dim of weight must be 2D"),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams->opName, "weight",
+                                                             (std::to_string(weightOriDimNum) + "D").c_str(),
+                                                             "the origin shape dim of weight must be 2D"),
                     return false);
     if (inputParams->bFormat != ge::FORMAT_FRACTAL_NZ) {
         OP_TILING_CHECK(weigthDimNum != MM_SHAPE_LEN_ND,
@@ -496,8 +494,7 @@ bool CheckAntiQuantScaleShape(WeightQuantBatchMatmulInfo* inputParams, const ger
     size_t antiQuantScaleShapeSize = static_cast<size_t>(antiQuantScaleShape->GetStorageShape().GetShapeSize());
     OP_TILING_CHECK(antiQuantScaleDimNum > MM_SHAPE_LEN_ND,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams->opName, "antiquant_scale",
-                        (std::to_string(antiQuantScaleDimNum) + "D").c_str(),
+                        inputParams->opName, "antiquant_scale", (std::to_string(antiQuantScaleDimNum) + "D").c_str(),
                         "the shape dim of antiquant_scale can not be more than 2D"),
                     return false);
     if (antiQuantScaleShapeSize != 1) {
@@ -511,13 +508,12 @@ bool CheckAntiQuantScaleShape(WeightQuantBatchMatmulInfo* inputParams, const ger
                 expectShape.AppendDim(static_cast<int64_t>(kNum));
                 expectShape.AppendDim(static_cast<int64_t>(inputParams->nSize));
             }
-            OP_TILING_CHECK(
-                expectShape != antiQuantScaleShape->GetStorageShape(),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    inputParams->opName, "antiquant_scale",
-                    Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str(),
-                    "the shape of antiquant_scale must be " + Ops::Base::ToString(expectShape)),
-                return false);
+            OP_TILING_CHECK(expectShape != antiQuantScaleShape->GetStorageShape(),
+                            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                                inputParams->opName, "antiquant_scale",
+                                Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str(),
+                                "the shape of antiquant_scale must be " + Ops::Base::ToString(expectShape)),
+                            return false);
             if (inputParams->antiQuantScaleDtype == ge::DT_FLOAT8_E8M0) {
                 inputParams->antiQuantType = QuantType::MX;
             } else if (inputParams->groupSize > 0) {
@@ -528,8 +524,7 @@ bool CheckAntiQuantScaleShape(WeightQuantBatchMatmulInfo* inputParams, const ger
         } else {
             OP_TILING_CHECK(antiQuantScaleShapeSize != inputParams->nSize,
                             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                                inputParams->opName, "antiquant_scale",
-                                std::to_string(antiQuantScaleShapeSize).c_str(),
+                                inputParams->opName, "antiquant_scale", std::to_string(antiQuantScaleShapeSize).c_str(),
                                 "the shape size of antiquant_scale must be equal to nSize when the quantization mode "
                                 "is per-channel"),
                             return false);
@@ -548,21 +543,21 @@ bool CheckAntiQuantOffsetShape(WeightQuantBatchMatmulInfo* inputParams, const ge
         inputParams->hasAntiQuantOffset = true;
     }
     if (inputParams->hasAntiQuantOffset) {
-        OP_TILING_CHECK(
-            inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT8_E4M3FN ||
-                inputParams->bDtype == ge::DT_HIFLOAT8 || inputParams->bDtype == ge::DT_FLOAT,
-            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                inputParams->opName, "antiquant_offset",
-                "antiquant_offset can not be supported when the dtype of weight is FP32, FLOAT4_E2M1, "
-                "FLOAT8_E4M3FN or HIFLOAT8"),
-            return false);
+        OP_TILING_CHECK(inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT8_E4M3FN ||
+                            inputParams->bDtype == ge::DT_HIFLOAT8 || inputParams->bDtype == ge::DT_FLOAT,
+                        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                            inputParams->opName, "antiquant_offset",
+                            "antiquant_offset can not be supported when the dtype of weight is FP32, FLOAT4_E2M1, "
+                            "FLOAT8_E4M3FN or HIFLOAT8"),
+                        return false);
     }
     if (inputParams->hasAntiQuantOffset) {
         OP_TILING_CHECK(antiQuantScaleShape->GetStorageShape() != antiQuantOffsetShape->GetStorageShape(),
                         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                             inputParams->opName, "antiquant_scale, antiquant_offset",
                             (Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()) + ", " +
-                             Ops::Base::ToString(antiQuantOffsetShape->GetStorageShape())).c_str(),
+                             Ops::Base::ToString(antiQuantOffsetShape->GetStorageShape()))
+                                .c_str(),
                             "the shapes of antiquant_scale and antiquant_offset must be the same"),
                         return false);
     }
@@ -586,17 +581,16 @@ bool CheckQuantShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storag
 {
     if (!CheckOptionalInputByShape(quantScaleShape)) {
         if (CheckOptionalInputByShape(quantOffsetShape)) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                inputParams->opName, "quant_scale", "null",
-                "quant_scale can not be null when quant_offset is provided");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams->opName, "quant_scale", "null",
+                                                  "quant_scale can not be null when quant_offset is provided");
             return false;
         }
         if (inputParams->cDtype != inputParams->aDtype) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 inputParams->opName, "y, x",
-                Ops::NN::FormatString("%s, %s",
-                                      ge::TypeUtils::DataTypeToAscendString(inputParams->cDtype).GetString(),
-                                      ge::TypeUtils::DataTypeToAscendString(inputParams->aDtype).GetString()).c_str(),
+                Ops::NN::FormatString("%s, %s", ge::TypeUtils::DataTypeToAscendString(inputParams->cDtype).GetString(),
+                                      ge::TypeUtils::DataTypeToAscendString(inputParams->aDtype).GetString())
+                    .c_str(),
                 "the dtype of y must be the same as the dtype of x when quant_scale does not exist");
             return false;
         }
@@ -604,34 +598,30 @@ bool CheckQuantShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storag
     } else {
         if (inputParams->cDtype != ge::DT_INT8) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                inputParams->opName, "y",
-                ge::TypeUtils::DataTypeToAscendString(inputParams->cDtype).GetString(),
+                inputParams->opName, "y", ge::TypeUtils::DataTypeToAscendString(inputParams->cDtype).GetString(),
                 "the dtype of y must be INT8 when quant_scale is provided");
             return false;
         }
     }
     size_t quantScaleDimNum = quantScaleShape->GetStorageShape().GetDimNum();
     size_t quantScaleShapeSize = static_cast<size_t>(quantScaleShape->GetStorageShape().GetShapeSize());
-    OP_TILING_CHECK(
-        quantScaleDimNum > MM_SHAPE_LEN_ND,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            inputParams->opName, "quant_scale", (std::to_string(quantScaleDimNum) + "D").c_str(),
-            "the shape dim of quant_scale can not be more than 2D"),
-        return false);
+    OP_TILING_CHECK(quantScaleDimNum > MM_SHAPE_LEN_ND,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams->opName, "quant_scale",
+                                                             (std::to_string(quantScaleDimNum) + "D").c_str(),
+                                                             "the shape dim of quant_scale can not be more than 2D"),
+                    return false);
     if (quantScaleDimNum == MM_SHAPE_LEN_ND) {
         OP_TILING_CHECK(
             quantScaleShape->GetStorageShape().GetDim(0) != 1 ||
                 static_cast<uint64_t>(quantScaleShape->GetStorageShape().GetDim(1)) != inputParams->nSize,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                inputParams->opName, "quant_scale",
-                Ops::Base::ToString(quantScaleShape->GetStorageShape()).c_str(),
-                "the shape of quant_scale must be [1, n]"),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(inputParams->opName, "quant_scale",
+                                                  Ops::Base::ToString(quantScaleShape->GetStorageShape()).c_str(),
+                                                  "the shape of quant_scale must be [1, n]"),
             return false);
     } else {
         OP_TILING_CHECK(quantScaleShapeSize > 1 && quantScaleShapeSize != inputParams->nSize,
                         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                            inputParams->opName, "quant_scale",
-                            std::to_string(quantScaleShapeSize).c_str(),
+                            inputParams->opName, "quant_scale", std::to_string(quantScaleShapeSize).c_str(),
                             "the shape size of quant_scale must be equal to nSize when the quantization mode is "
                             "per-channel"),
                         return false);
@@ -644,25 +634,24 @@ bool CheckBiasShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storage
     if (biasShape != nullptr) {
         auto biasShapeDimNum = static_cast<uint64_t>(biasShape->GetStorageShape().GetDimNum());
         if (biasShapeDimNum == 1) {
-            OP_TILING_CHECK(biasShape->GetStorageShape().GetDim(0) != 0 &&
-                                static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(0)) != inputParams->nSize,
-                            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                                inputParams->opName, "bias",
-                                std::to_string(biasShape->GetStorageShape().GetDim(0)).c_str(),
-                                "the shape size of bias must be 0 or nSize"),
-                            return false);
+            OP_TILING_CHECK(
+                biasShape->GetStorageShape().GetDim(0) != 0 &&
+                    static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(0)) != inputParams->nSize,
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    inputParams->opName, "bias", std::to_string(biasShape->GetStorageShape().GetDim(0)).c_str(),
+                    "the shape size of bias must be 0 or nSize"),
+                return false);
         } else if (biasShapeDimNum == MM_SHAPE_LEN_ND) {
             OP_TILING_CHECK(biasShape->GetStorageShape().GetDim(0) != 1 ||
                                 static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(1)) != inputParams->nSize,
                             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                                inputParams->opName, "bias",
-                                Ops::Base::ToString(biasShape->GetStorageShape()).c_str(),
+                                inputParams->opName, "bias", Ops::Base::ToString(biasShape->GetStorageShape()).c_str(),
                                 "the shape of bias must be [1, n]"),
                             return false);
         } else {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                inputParams->opName, "bias", (std::to_string(biasShapeDimNum) + "D").c_str(),
-                "the shape dim of bias must be 1D or 2D");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams->opName, "bias",
+                                                     (std::to_string(biasShapeDimNum) + "D").c_str(),
+                                                     "the shape dim of bias must be 1D or 2D");
             return false;
         }
         return true;
@@ -683,20 +672,19 @@ bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch)
     uint64_t batchMax = inputParams->transA ? MAX_SHAPE_DIM : MAX_INT32;
     OP_TILING_CHECK(
         npuArch != Ops::Base::DAV_3510 && (inputParams->mSize > batchMax),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams->opName, "x", std::to_string(inputParams->mSize).c_str(),
-            "the m dim of x can not be more than " + std::to_string(batchMax)),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams->opName, "x", std::to_string(inputParams->mSize).c_str(),
+                                              "the m dim of x can not be more than " + std::to_string(batchMax)),
         return false);
     OP_TILING_CHECK(inputParams->groupSize >= inputParams->kSize || inputParams->groupSize % MIN_GROUP_SIZE != 0,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams->opName, "groupSize", std::to_string(inputParams->groupSize).c_str(),
-                        "groupSize must be less than kSize and aligned to 32"),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams->opName, "groupSize",
+                                                          std::to_string(inputParams->groupSize).c_str(),
+                                                          "groupSize must be less than kSize and aligned to 32"),
                     return false);
     OP_TILING_CHECK(
         inputParams->antiQuantScaleDtype == ge::DT_FLOAT8_E8M0 && inputParams->groupSize != MICROSCALING_GROUP_SIZE,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams->opName, "groupSize", std::to_string(inputParams->groupSize).c_str(),
-            "groupSize must be 32 when the quantization mode is MX"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams->opName, "groupSize",
+                                              std::to_string(inputParams->groupSize).c_str(),
+                                              "groupSize must be 32 when the quantization mode is MX"),
         return false);
 
     return true;
@@ -732,20 +720,17 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
     OPS_CHECK_NULL_WITH_CONTEXT(context, antiQuantScaleShape);
     OPS_CHECK_NULL_WITH_CONTEXT(context, outputShape);
     // not yet support empty tensor for input
-    OP_TILING_CHECK(xShape->GetStorageShape().GetShapeSize() == 0 ||
-                        weightShape->GetStorageShape().GetShapeSize() == 0 ||
-                        antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0,
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams->opName, "x, weight, antiquant_scale",
-                        Ops::NN::FormatString("%s, %s, %s",
-                                              xShape->GetStorageShape().GetShapeSize() == 0 ? "empty" : "not empty",
-                                              weightShape->GetStorageShape().GetShapeSize() == 0 ? "empty" :
-                                                                                                  "not empty",
-                                              antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0 ? "empty" :
-                                                                                                           "not empty")
-                            .c_str(),
-                        "x, weight and antiquant_scale can not be empty"),
-                    return false);
+    OP_TILING_CHECK(
+        xShape->GetStorageShape().GetShapeSize() == 0 || weightShape->GetStorageShape().GetShapeSize() == 0 ||
+            antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams->opName, "x, weight, antiquant_scale",
+            Ops::NN::FormatString("%s, %s, %s", xShape->GetStorageShape().GetShapeSize() == 0 ? "empty" : "not empty",
+                                  weightShape->GetStorageShape().GetShapeSize() == 0 ? "empty" : "not empty",
+                                  antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0 ? "empty" : "not empty")
+                .c_str(),
+            "x, weight and antiquant_scale can not be empty"),
+        return false);
     inputParams->bFormat = GetInputStorageFormat(context, 1);
     // NZ_C0_16（4-bit 紧凑 NZ）与 NZ_C0_2 统一归一到 FRACTAL_NZ 处理，与 eager 侧 TensorPreProcess 行为一致
     if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
@@ -783,36 +768,35 @@ bool CheckBiasDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo* in
         if (socVersion == platform_ascendc::SocVersion::ASCEND910B ||
             (npuArch == Ops::Base::DAV_3510 && inputParams->bDtype == ge::DT_INT8 &&
              inputParams->bFormat == ge::FORMAT_FRACTAL_NZ)) {
-            OP_TILING_CHECK(biasDtype != ge::DT_FLOAT,
-                            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                                inputParams->opName, "bias",
-                                ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString(),
-                                "the dtype of bias must be FLOAT32 when the dtype of x is BFLOAT16"),
-                            return false);
+            OP_TILING_CHECK(
+                biasDtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    inputParams->opName, "bias", ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString(),
+                    "the dtype of bias must be FLOAT32 when the dtype of x is BFLOAT16"),
+                return false);
         } else {
             if (npuArch == Ops::Base::DAV_3510 &&
                 (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT ||
                  inputParams->bDtype == ge::DT_FLOAT8_E4M3FN || inputParams->bDtype == ge::DT_HIFLOAT8)) {
-                OP_TILING_CHECK(biasDtype != inputParams->aDtype,
-                                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                                    inputParams->opName, "bias",
-                                    ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString(),
-                                    "the dtype of bias must be BFLOAT16 when the dtype of x is BFLOAT16"),
-                                return false);
+                OP_TILING_CHECK(
+                    biasDtype != inputParams->aDtype,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams->opName, "bias", ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString(),
+                        "the dtype of bias must be BFLOAT16 when the dtype of x is BFLOAT16"),
+                    return false);
             } else {
-                OP_TILING_CHECK(biasDtype != ge::DT_FLOAT && biasDtype != ge::DT_BF16,
-                                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                                    inputParams->opName, "bias",
-                                    ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString(),
-                                    "the dtype of bias must be FLOAT32 or BFLOAT16 when the dtype of x is BFLOAT16"),
-                                return false);
+                OP_TILING_CHECK(
+                    biasDtype != ge::DT_FLOAT && biasDtype != ge::DT_BF16,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams->opName, "bias", ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString(),
+                        "the dtype of bias must be FLOAT32 or BFLOAT16 when the dtype of x is BFLOAT16"),
+                    return false);
             }
         }
     } else {
         OP_TILING_CHECK(biasDtype != inputParams->aDtype,
                         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                            inputParams->opName, "bias",
-                            ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString(),
+                            inputParams->opName, "bias", ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString(),
                             "the dtype of bias must be FLOAT16 when the dtype of x is FLOAT16"),
                         return false);
     }
@@ -825,15 +809,14 @@ bool CheckInputDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo* i
 {
     OP_TILING_CHECK(
         inputParams->aDtype != ge::DT_FLOAT16 && inputParams->aDtype != ge::DT_BF16,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            inputParams->opName, "x", ge::TypeUtils::DataTypeToAscendString(inputParams->aDtype).GetString(),
-            "the dtype of x must be FLOAT16 or BFLOAT16"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams->opName, "x",
+                                              ge::TypeUtils::DataTypeToAscendString(inputParams->aDtype).GetString(),
+                                              "the dtype of x must be FLOAT16 or BFLOAT16"),
         return false);
     OP_TILING_CHECK(
         std::find(WEIGHT_DTYPE_LIST.begin(), WEIGHT_DTYPE_LIST.end(), inputParams->bDtype) == WEIGHT_DTYPE_LIST.end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            inputParams->opName, "weight",
-            ge::TypeUtils::DataTypeToAscendString(inputParams->bDtype).GetString(),
+            inputParams->opName, "weight", ge::TypeUtils::DataTypeToAscendString(inputParams->bDtype).GetString(),
             "the dtype of weight must be INT8, FLOAT8_E4M3FN, HIFLOAT8, INT4 or FLOAT4_E2M1"),
         return false);
 
@@ -890,7 +873,8 @@ bool CheckAntiQuantDtype(gert::TilingContext* context, WeightQuantBatchMatmulInf
             inputParams->opName, "antiquant_scale, x",
             Ops::NN::FormatString("%s, %s",
                                   ge::TypeUtils::DataTypeToSerialString(inputParams->antiQuantScaleDtype).c_str(),
-                                  ge::TypeUtils::DataTypeToSerialString(inputParams->aDtype).c_str()).c_str(),
+                                  ge::TypeUtils::DataTypeToSerialString(inputParams->aDtype).c_str())
+                .c_str(),
             "the dtype of antiquant_scale must be INT64, UINT64 or the same as the dtype of x");
         return false;
     }
@@ -905,19 +889,18 @@ bool CheckQuantDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo* i
         auto quantScaleDtype = quantScaleDesc->GetDataType();
         OP_TILING_CHECK(
             quantScaleDtype != ge::DT_UINT64,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                inputParams->opName, "quant_scale",
-                ge::TypeUtils::DataTypeToAscendString(quantScaleDtype).GetString(),
-                "the dtype of quant_scale must be UINT64"),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams->opName, "quant_scale",
+                                                  ge::TypeUtils::DataTypeToAscendString(quantScaleDtype).GetString(),
+                                                  "the dtype of quant_scale must be UINT64"),
             return false);
     } else {
         OP_TILING_CHECK(
             inputParams->cDtype != inputParams->aDtype,
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 inputParams->opName, "y, x",
-                Ops::NN::FormatString("%s, %s",
-                                      ge::TypeUtils::DataTypeToAscendString(inputParams->cDtype).GetString(),
-                                      ge::TypeUtils::DataTypeToAscendString(inputParams->aDtype).GetString()).c_str(),
+                Ops::NN::FormatString("%s, %s", ge::TypeUtils::DataTypeToAscendString(inputParams->cDtype).GetString(),
+                                      ge::TypeUtils::DataTypeToAscendString(inputParams->aDtype).GetString())
+                    .c_str(),
                 "the dtype of y must be the same as the dtype of x when quant_scale does not exist"),
             return false);
     }
@@ -979,9 +962,9 @@ bool CheckAttr(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputPa
     }
     if (innerPrecisePtr != nullptr) {
         OP_TILING_CHECK((*innerPrecisePtr != 0) && (*innerPrecisePtr != 1),
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                            inputParams->opName, "innerPrecise", std::to_string(*innerPrecisePtr).c_str(),
-                            "innerPrecise must be 0 or 1"),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams->opName, "innerPrecise",
+                                                              std::to_string(*innerPrecisePtr).c_str(),
+                                                              "innerPrecise must be 0 or 1"),
                         return false);
         inputParams->innerPrecise = static_cast<uint64_t>(*innerPrecisePtr);
     }

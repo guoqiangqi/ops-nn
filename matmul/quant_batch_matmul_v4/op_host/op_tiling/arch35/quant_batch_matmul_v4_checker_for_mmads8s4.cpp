@@ -87,8 +87,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
     // x1Offset不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(X1_OFFSET_INDEX_V4) != nullptr &&
                      context_->GetOptionalInputShape(X1_OFFSET_INDEX_V4) != nullptr),
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "x1Offset",
-                                                              "x1Offset must be null"),
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "x1Offset", "x1Offset must be null"),
                     return false);
     // x2Offset可取FLOAT
     auto offsetDesc = context_->GetOptionalInputDesc(GetOffsetIdx());
@@ -102,8 +101,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
     // yOffset不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(Y_OFFSET_INDEX_V4) != nullptr &&
                      context_->GetOptionalInputShape(Y_OFFSET_INDEX_V4) != nullptr),
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "yOffset",
-                                                              "yOffset must be null"),
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "yOffset", "yOffset must be null"),
                     return false);
     // x2Scale可取UINT64, INT64
     OP_TILING_CHECK(
@@ -125,14 +123,12 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
     // x1Scale不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
                      context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr),
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "x1Scale",
-                                                              "x1Scale must be null"),
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "x1Scale", "x1Scale must be null"),
                     return false);
     // yScale不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(Y_SCALE_INDEX_V4) != nullptr &&
                      context_->GetOptionalInputShape(Y_SCALE_INDEX_V4) != nullptr),
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "yScale",
-                                                              "yScale must be null"),
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "yScale", "yScale must be null"),
                     return false);
     if (inputParams_.isLut) {
         // LUT场景，x2 UINT1/INT2对应x2Table INT4, x2 INT4对应x2Table INT8

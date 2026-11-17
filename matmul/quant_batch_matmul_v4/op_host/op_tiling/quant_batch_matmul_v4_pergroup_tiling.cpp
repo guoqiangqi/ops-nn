@@ -214,34 +214,31 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeDtype()
     inputParams_.cDtype = context_->GetOutputDesc(Y_OUTPUT_IDX)->GetDataType();
     inputParamsPergroup_.x2OffsetDtype = context_->GetOptionalInputDesc(X2_OFFSET_IDX)->GetDataType();
 
-    OP_TILING_CHECK(
-        inputParams_.aDtype != ge::DT_INT4,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x1",
-                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                                              "the dtype of x1 must be INT4"),
-        return false);
-    OP_TILING_CHECK(
-        inputParams_.bDtype != ge::DT_INT4,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2",
-                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                                              "the dtype of x2 must be INT4"),
-        return false);
+    OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT4,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "x1", ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
+                        "the dtype of x1 must be INT4"),
+                    return false);
+    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT4,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+                        "the dtype of x2 must be INT4"),
+                    return false);
     OP_TILING_CHECK(inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "x1Scale",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str(),
                         "the dtype of x1Scale must be FLOAT32"),
                     return false);
-    OP_TILING_CHECK(inputParams_.scaleDtype != ge::DT_FLOAT,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "x2Scale",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                        "the dtype of x2Scale must be FLOAT32"),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams_.scaleDtype != ge::DT_FLOAT,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Scale",
+                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+                                              "the dtype of x2Scale must be FLOAT32"),
+        return false);
     OP_TILING_CHECK(!(inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16),
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "y",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
+                        inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
                         "the dtype of y must be FLOAT16 or BFLOAT16"),
                     return false);
     OP_TILING_CHECK(inputParamsPergroup_.x2OffsetDtype != ge::DT_FLOAT16,
@@ -258,8 +255,7 @@ bool QuantBatchMatmulV4PergroupTiling::CheckInputLen(size_t actualLen, size_t ex
 {
     OP_TILING_CHECK(actualLen != expectedLen,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, inputParamName.c_str(),
-                        (std::to_string(actualLen) + "D").c_str(),
+                        inputParams_.opName, inputParamName.c_str(), (std::to_string(actualLen) + "D").c_str(),
                         "the shape dim of " + inputParamName + " must be " + std::to_string(expectedLen) + "D"),
                     return false);
     return true;
@@ -312,23 +308,21 @@ bool QuantBatchMatmulV4PergroupTiling::CheckInputsShape(const gert::Shape& x1Sha
 
     auto x2ScaleInner = x2ScaleShape.GetDim(1);
     auto x2ScaleOuter = x2ScaleShape.GetDim(0);
-    OP_TILING_CHECK(
-        x2ScaleInner != n || x2ScaleOuter != nkgroup,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            inputParams_.opName, "x2Scale",
-            (std::to_string(x2ScaleOuter) + ", " + std::to_string(x2ScaleInner)).c_str(),
-            "the shape of x2Scale must be [CeilDiv(k, 256), n]"),
-        return false);
+    OP_TILING_CHECK(x2ScaleInner != n || x2ScaleOuter != nkgroup,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        inputParams_.opName, "x2Scale",
+                        (std::to_string(x2ScaleOuter) + ", " + std::to_string(x2ScaleInner)).c_str(),
+                        "the shape of x2Scale must be [CeilDiv(k, 256), n]"),
+                    return false);
 
     auto x2OffsetInner = x2OffsetShape.GetDim(1);
     auto x2OffsetOuter = x2OffsetShape.GetDim(0);
-    OP_TILING_CHECK(
-        x2OffsetInner != n || x2OffsetOuter != nkgroup,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            inputParams_.opName, "x2Offset",
-            (std::to_string(x2OffsetOuter) + ", " + std::to_string(x2OffsetInner)).c_str(),
-            "the shape of x2Offset must be [CeilDiv(k, 256), n]"),
-        return false);
+    OP_TILING_CHECK(x2OffsetInner != n || x2OffsetOuter != nkgroup,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        inputParams_.opName, "x2Offset",
+                        (std::to_string(x2OffsetOuter) + ", " + std::to_string(x2OffsetInner)).c_str(),
+                        "the shape of x2Offset must be [CeilDiv(k, 256), n]"),
+                    return false);
 
     return true;
 }

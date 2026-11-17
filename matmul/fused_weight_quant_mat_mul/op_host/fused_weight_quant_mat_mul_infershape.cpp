@@ -93,10 +93,9 @@ static ge::graphStatus ShapeCheckAndInfer(const gert::Shape* xShape, const gert:
     size_t numDimA = xShape->GetDimNum();
     size_t numDimB = weightShape->GetDimNum();
     OP_CHECK_IF(std::min(numDimA, numDimB) < MINIMUM_SHAPE_SIZE || std::max(numDimA, numDimB) > MAXNUM_SHAPE_SIZE,
-                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(NODE_NAME, "x, weight",
-                                                          (std::to_string(numDimA) + "D, " + std::to_string(numDimB) +
-                                                           "D").c_str(),
-                                                          "the shape dims of x and weight must be in the range of 2 to 6"),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    NODE_NAME, "x, weight", (std::to_string(numDimA) + "D, " + std::to_string(numDimB) + "D").c_str(),
+                    "the shape dims of x and weight must be in the range of 2 to 6"),
                 return ge::GRAPH_FAILED);
     size_t mIdx = transposeX ? 1UL : 2UL;
     size_t kaIdx = transposeX ? 2UL : 1UL;
