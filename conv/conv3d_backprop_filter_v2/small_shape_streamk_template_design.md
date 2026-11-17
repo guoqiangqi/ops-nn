@@ -1,0 +1,177 @@
+# 小shape核间切K模板（TPL_SMALL_SHAPE_STREAMK）设计总结
+
+| 项目 | 内容 |
+| --- | --- |
+| 算子 | Conv3DBackpropFilterV2（DW权重梯度，dW） |
+| 目标架构 | arch35（Ascend 950PR/950DT 系列 dav_3510、Ascend 960 系列共用同源） |
+| 基线分支 | small_shape @ 40438ca97（驻留批版小shape kernel：LoadIn按批装载 min(stepKa,stepKb) 个 baseK 分块、批内子块迭代） |
+| 模板ID | TPL_SMALL_SHAPE_STREAMK = 5（新分配；1/2/3/4 已被 STREAM_K/MN_STREAM_K/DLOAD/SMALL_SHAPE 占用） |
+| host实现 | **不新增文件**：单类双模式，直接在 `conv3d_backprop_filter_v2_small_shape_tiling.cpp` 内实现 |
+| 核心机制 | **复用 DoStreamKTiling 的核间切K结果**（streamkType=STREAMK_BATCHDOUT/STREAMK_HWOUT 且 coreStreamK=2），2个cube核按既有分核策略各算同一tile的一部分，块尾各自 fixpipe 直接搬出到 GM 随路（atomic）累加——**kernel 无 vector 核间累加、无跨核同步、无 workspace** |
+
+---
+
+## 1. 需求与准入
+
+- 需求：在小shape模板基础上增加核间切K模板；tiling 侧复用 `DoStreamKTiling` 的核间切K结果
+  （`coreStreamK=2` 且 `streamkType=STREAMK_BATCHDOUT/STREAMK_HWOUT` 两种分核策略），
+  kernel 不进行核间累加，2个cube核分核计算后直接搬出到GM随路累加。
+- 属性准入完全继承小shape模板（group=1/pad=0/stride=1/dilation=1、累加轴≤65536、wo≤512、
+  fp16/bf16、x/dedy/y 均为 NCDHW、baseN 为 hk*wk*16 整倍、isSplitKernelHW=false、splitWo=wo、
+  多块场景 wo|baseK——驻留批的B侧行对齐前置）。
+
+### 准入判定（DoOpTiling 精确 gate，位于通用链与既有小shape gate之后）
+
+```
+准入 ⟺ DoStreamKTiling() 产出 streamkType ∈ {STREAMK_BATCHDOUT, STREAMK_HWOUT} 且 coreStreamK == 2
+```
+
+- 通用链执行序：`InitSplitWOI → MultiCoreSplitMN → AdjustSmallCaseBaseBlock → DoStreamKTiling`
+  （`IsSplitBatchDoutBetter` 在两种策略中选择，`DoStreamkByBatchDout/DoStreamkByHWout` 写入切分参数）；
+- `coreStreamK = core_num / (totalCnt % core_num)`：coreStreamK==2 等价于
+  `totalCnt ∈ (core_num/3, core_num/2]`（蕴含需求条件 totalCnt ≤ core_num/2）；
+  `CalcUsedCoreNum` 已算出 `usedCoreNum = min(core_num, 2*totalCnt)` 作为 blockDim（**直接沿用，不覆盖**）；
+- 奇数核自洽：core_num=31、totalCnt=15 时 coreStreamK=2、blockDim=30 ≤ coreNum，kernel 守卫通过；
+- 其余情形维持原小shape行为：streamkType=0 → 不切K（blockDim=totalCnt）；
+  coreStreamK≠2 的 streamk 场景 → `GRAPH_PARAM_INVALID` 回退既有模板链。
+- **gate 顺序保证**：wo|baseK gate 位于模式判定之前且看到的是 HWOUT 收缩后的 baseK
+  （`DoStreamkByHWout` 将 baseK 收缩为 `CeilAlign(min(origBaseK, singleCoreK), 16)`）——
+  wo∤baseK 且多块的场景被拒，切K区间内批首 wo 对齐成立（见 §4.3）。
+
+### 模式判定语义
+
+| DoStreamKTiling 结果 | 模式 | blockDim | tiling key |
+| --- | --- | --- | --- |
+| streamkType∈{1,2} 且 coreStreamK==2 | **核间切K**（新增） | 2*totalCnt | TPL_SMALL_SHAPE_STREAMK(key=4) |
+| streamkType==0 | 不切K（原小shape） | totalCnt | TPL_SMALL_SHAPE(key=3) |
+| streamkType∈{1,2} 且 coreStreamK≠2 | 拒绝 → INVALID | — | 回退 DLoad→Winograd→StreamK |
+
+## 2. 两种分核策略（与通用 StreamK 语义一致）
+
+| 策略 | streamkType | host 切分参数（DoStreamkBy* 产出、经 tilingData 下发） | kernel 核 j（j=block_idx&1）计算范围 |
+| --- | --- | --- | --- |
+| 切BatchDout | STREAMK_BATCHDOUT=1 | `singleCoreBatchDout = Ceil(bd/2)`；singleCoreK=ho*wo 全量 | bd 段 `[j*singleCoreBatchDout, +len)`（尾核截断到 bd）；K(howo) 全量 |
+| 切HWout | STREAMK_HWOUT=2 | `singleCoreK = Ceil(ho/2)*wo`（wo 对齐）；baseK/stepKa/Kb 随之收缩（含 `AdjustStepKForL1` 兜底） | K 段 `[j*singleCoreK, +len)`（尾核截断到 howo）；batchDout 全量 |
+
+- 策略选择复用 `IsSplitBatchDoutBetter()`（MTE2 次数建模 + 尾块比例），既有决策逻辑零改动；
+- 退化自洽：bd<2 时 BatchDout（streamkBatchDim==1）、ho<2 时 HWout（streamkHWoutDim==1）均由
+  `DoStreamkBy*` 内部回退 NO_STREAMK_CALC，gate 不会误命中；`AdjustStepKForL1` 失败同样恢复全量参数。
+
+## 3. Host侧设计（仅改 `conv3d_backprop_filter_v2_small_shape_tiling.cpp`）
+
+### 3.1 DoOpTiling 模式判定
+
+```cpp
+if (blockTiling_.streamkType != NO_STREAMK_CALC && blockTiling_.coreStreamK == 2) {
+    blockTiling_.coreBindDirection = TPL_SMALL_SHAPE_STREAMK;
+    // usedCoreNum=2*totalCnt 已由 DoStreamKTiling 的 CalcUsedCoreNum 算出；
+    // 切分参数 singleCoreBatchDout/singleCoreK 已写入 blockTiling_ 并经 DoLibApiTiling 下发
+} else {
+    if (blockTiling_.streamkType != NO_STREAMK_CALC) {
+        return ge::GRAPH_PARAM_INVALID;      // 原gate，行为不变
+    }
+    blockTiling_.coreBindDirection = TPL_SMALL_SHAPE;
+}
+```
+
+### 3.2 GetTilingKey 改读 coreBindDirection
+
+`DoTiling` 执行序中 `GetTilingKey` 晚于 `DoOpTiling`（基类同款机制）：
+
+```cpp
+return GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, 0, 0, TPL_WINOGRAD_DISABLE, 0);
+```
+
+`IsCapable()`/`GetWorkspaceSize()` 零改动（两种模式 workspace 均为0）。
+
+## 4. Kernel侧设计（无新文件，7处既有文件小改，基于驻留批版小shape模块）
+
+### 4.1 Tiling Key（conv3d_backprop_filter_v2_tiling_key.h）
+
+- `#define TPL_SMALL_SHAPE_STREAMK 5`；UI_LIST 与 SEL 各尾部追加1组合 → **14→15 key，既有编码零变化**。
+
+### 4.2 驻留批模块的切K改造（kSplit2Core 模板参，默认 false；策略运行时按 tilingData 解释）
+
+| 文件 | 改动 |
+| --- | --- |
+| conv_bp_small_shape_config.h | 常量 `SS_STREAMK_BATCHDOUT=1/SS_STREAMK_HWOUT=2`；config + `streamkType/singleCoreBatchDout/singleCoreK`；ctx + `kOffset/kLenTotal/bdStart/bdLenTotal`；`BatchKLen(residencyK, bStart, kEnd)` 端界参数化（原以 howo 为界） |
+| conv_bp_small_shape.h | `template <SrcT, bool kSplit2Core=false>`；`DeriveBlock`：`blockIdx=block_idx>>1`（2核共享基本块）、`kCoreIdx=block_idx&1`，按策略分派（§2表）；`Process`：bd 循环 `[bdStart, +bdLenTotal)`、驻留批循环 `[kOffset, kOffset+kLenTotal)`（kEnd 界）、`kLenTotal==0 \|\| bdLenTotal==0` 防御跳过 |
+| conv_bp_small_shape_compute.h | 子块尾界 `howo → ctx.kOffset+ctx.kLenTotal`（本核K区间终点；不切时=howo 行为不变） |
+| conv_bp_small_shape_load.h | **零改动**：A源 `dyRoundOff+bStart`、B行起点 `srcHo=bStart/wo` 均以绝对K位置计算，天然支持切分区间 |
+| conv_bp_small_shape_store.h | **零改动**：两核同 tile 各一次 fixpipe+atomic |
+| wrapper | config 装配 `streamkType/singleCoreBatchDout/singleCoreK`（dwTiling 直传）；`<SrcT, kSplit2Core>` 模板参透传 |
+| 入口 arch35.h | `TPL_SMALL_SHAPE_STREAMK` 分支在 InitOutput 清零后实例化 `<DTYPE_X, true>` |
+
+### 4.3 与驻留批机制的正确性衔接（关键论证）
+
+1. **批首 wo 对齐不变式**：驻留批代码依赖批首 wo 对齐（`mStartPt=j*baseK` 游走公式）。
+   HWOUT 切分下批首 = `kOffset + m*residencyK`：
+   - `kOffset = j*singleCoreK`，`singleCoreK = Ceil(ho/2)*wo` → **wo 对齐** ✓；
+   - `residencyK = min(stepKa,stepKb)*baseK`（clamp）：wo|baseK 时 wo 对齐 ✓；wo∤baseK 时
+     host gate 仅豁免 `howo ≤ baseK`（全量单块）场景，此时本核 `kLenTotal ≤ singleCoreK < howo ≤ baseK`
+     → 单批 j=0、mStartPt=0 ✓。**所有准入场景批内游走公式不变**；
+   - mStartPt 语义与通用路径公式 `(batchStartK%wo) + kbIdx*baseK` 一致（批首对齐时 = j*baseK）。
+2. **B 窗口不越界**：末批 `bStart+bKLen = kOffset+kLenTotal ≤ howo` → `srcHo+hoRows ≤ ho`，
+   `+hk-1 ≤ hi`（pad=0/stride=1/dilation=1）恒成立；切分点邻域窗尾重叠仅只读；
+3. **BATCHDOUT 无 K 路径变化**：kOffset=0/kLenTotal=howo，驻留批循环与不切K完全一致，
+   仅 bd 循环边界改为本核段——A/B 源地址由绝对 bd→(bIdx,oIdx) 展开直接支持；
+4. **L1/L0 足迹不变**：批长上界 residencyK 与批窗口行数均按批内相对量计算，与切分无关；
+   tiling 的 L1 预算按（HWOUT 收缩后的）stepKa/stepKb/baseK 校验，kernel 消费同一组值；
+5. **每核 isFirstMmad 独立 + 块尾单次 fixpipe**：同一 tile 在 GM 上恰 2 次 atomic 加法；
+   每核 L0C 累加深度减半（任一策略都将累加轴对半 ≤ 32768），精度优于不切K。
+
+## 5. 正确性论证（承袭穿刺验证结论，见 streamk_puncture_deterAddCoreNum2_direct_fixpipe.md）
+
+1. **双核同 tile 写冲突**：两核统一 `SetAtomicAdd` 包裹 fixpipe，硬件按地址原子 read-modify-write，
+   只求和不丢写；唯一危险形态"一核 atomic 一核普通写"不存在；
+2. **初值安全**：入口 `Conv3dDwInitOutput` 清零 + `VEC_FALG_ID` 跨核同步先于任何 AIC 计算；
+3. **逐位确定**：每 tile 恰 2 个加数（各核块尾单次写），fp32 加法满足交换律 → 逐位确定；
+4. **无 flag 溢出风险**：纯 Cube 模块、事件全部核内成对（MTE2/MTE1/M/FIX），无 AIC↔AIV 跨核
+   flag——不存在通用 StreamK 路径的 CrossCoreSetFlag 计数器溢出问题（穿刺阶段仿真曾暴露）；
+5. **退化安全**：任一核 kLenTotal/bdLenTotal 为 0 时零写，另一核单写即终值；
+6. **AIV 行为**：与原小shape一致，仅入口清零阶段工作。
+
+## 6. 验证结果（非A5环境，编译级；small_shape分支 @ 40438ca97 基线）
+
+| 判据 | 结果 |
+| --- | --- |
+| host tiling 编译（`make ophost_nn_tiling_obj`，改动cpp重编） | 通过，0 error |
+| opkernel 编译（ascend950，36个dtype/format实例 asc_opc 全部 rc=0） | 通过 |
+| tiling key 实例数 14 → 15（key=4 = TPL_SMALL_SHAPE_STREAMK 在位） | 通过：36实例 .json 均含15个 tilingKey |
+| 既有14个 key 编码零变化 | 通过：[0,1,2,3,256,257,512,513,768,769,1024,2048,263168,264192] 与改动前一致 |
+| 编译日志错误扫描（36实例） | 0 error |
+
+## 7. 上卡/仿真验证建议（待A5环境）
+
+1. 构造 `totalCnt ∈ (core_num/3, core_num/2]` 的小shape用例（DoStreamKTiling 产出 coreStreamK=2），
+   覆盖两种策略（如 batch*dout≥2 偏 BATCHDOUT、ho 较大偏 HWOUT 的 shape 各一）：
+   - 期望 tiling key=4、`blockDim=2*totalCnt`、`streamkType=1或2`、`coreStreamK=2`、
+     `singleCoreBatchDout=Ceil(bd/2)` 或 `singleCoreK=Ceil(ho/2)*wo`（baseK 同步收缩）；
+2. 精度：与 golden 带容差比对，并与改前（通用 StreamK 路径）基线比对（应一致）；
+3. 性能：对比"通用StreamK+vector核间累加"与"切K模板直出GM累加"的耗时；
+4. 确定性：多次运行比对输出逐位一致性（每tile恰2加数，理论上逐位确定）；
+5. HWOUT 多批场景（singleCoreK > residencyK）重点验证批内子块 mStartPt 游走与末批尾子块收缩。
+
+## 8. 已知限制与后续
+
+- 准入域为 `totalCnt ∈ (core_num/3, core_num/2]`；更小规格（coreStreamK>2）本期不承接，
+  后续如需可扩展为按 coreStreamK=N 泛化 kernel；
+- HWOUT 下 wo∤baseK 且 `howo > baseK` 的场景被既有 wo|baseK gate 拒绝（回退通用 StreamK），
+  属保守损失（即使本核K段单块可行），后续可视收益放宽该 gate 为按核K段判定；
+- host UT 存量期望值过期（小shape合法抢占 key 0/1→3 的用例）不在本次范围；
+  切K模板可能进一步抢占部分原 key=0/1 用例为 key=4，UT/ST 期望值更新待后续统一处理。
+
+## 附录：文件变更清单
+
+| 操作 | 文件 | 变更 |
+| --- | --- | --- |
+| 修改 | `op_host/op_tiling/arch35/conv3d_backprop_filter_v2_small_shape_tiling.cpp` | DoOpTiling 模式判定（复用DoStreamKTiling结果）+ GetTilingKey 改读 coreBindDirection |
+| 修改 | `op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_key.h` | TPL_SMALL_SHAPE_STREAMK=5；UI_LIST/SEL 尾部各+1 |
+| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape_config.h` | SS_STREAMK_* 常量；config +streamkType/singleCoreBatchDout/singleCoreK；ctx +kOffset/kLenTotal/bdStart/bdLenTotal；BatchKLen 端界参数化 |
+| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape.h` | kSplit2Core 模板参 + DeriveBlock 按BATCHDOUT/HWOUT策略派生 + Process bd/批循环边界与退化防御 |
+| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape_compute.h` | 子块尾界改用本核K区间终点 |
+| 修改 | `op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block_small_shape_arch35.h` | config 装配切K参数 + 模板参透传 |
+| 修改 | `op_kernel/arch35/conv3d_backprop_filter_v2_arch35.h` | TPL_SMALL_SHAPE_STREAMK 分发分支 |
+| 新增 | `conv/conv3d_backprop_filter_v2/small_shape_streamk_template_design.md` | 本文档 |
+
+回退方式：kSplit2Core 默认 false 使不切K路径行为不变；GetTilingKey 在 coreBindDirection=TPL_SMALL_SHAPE 时编码与改动前一致，存量场景零影响。

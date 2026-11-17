@@ -84,6 +84,13 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
         Conv3dDwBasicBlockSmallShape<DTYPE_X> op;
         op.Init(x, out_backprop, y, &tilingData);
         op.Process();
+    } else if constexpr (conv3DDWTemplateId == TPL_SMALL_SHAPE_STREAMK) {
+        // 小shape核间切K模板：2个cube核按BATCHDOUT/HWOUT策略各算同一tile的一部分，
+        // 块尾直接fixpipe到GM随路(atomic)累加，无vector核间累加、无workspace
+        // （依赖上方InitOutput清零前置）
+        Conv3dDwBasicBlockSmallShape<DTYPE_X, true> op;
+        op.Init(x, out_backprop, y, &tilingData);
+        op.Process();
     } else if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
         CONV3D_DW_INPUT_RUN_OP(Conv3dDwBasicBlockStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP,
                                                          DTYPE_Y, FORMAT_Y, isSplitKernelHW, groupEnlarge>);
