@@ -117,7 +117,7 @@ aclnnStatus aclnnSwiGluGrad(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算结果，公式中的out<sub>A</sub>和out<sub>B</sub>的合并。</td>
-      <td><ul><li>数据类型与计算输入x的类型一致。</li><li>shape与x一致。</li></ul></td>
+      <td><ul><li>数据类型与计算输入x的类型一致。</li><li>shape与x一致。</li><li>不支持非连续Tensor：当前传入非连续Tensor时接口不报错，但输出结果未定义（部分位置不会被写入），调用方须保证out为连续Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
