@@ -21,15 +21,17 @@ BLOCK_Y = (4, 8, 16, 128)
 
 def classify(s):
     cq, ck, uq, uk = s['presence']
+    total, batch = sum(s['q_storage']), len(s['q_storage'])
     if not cq and not uq:
-        return 161002, 'no_Q_length_source'
+        mq = s['max_q_seqlen']
+        # A present KV tensor fixes B; otherwise Q max determines B from T.
+        if mq < 0 or (total != batch * mq if ck or uk else (total != 0 if mq == 0 else total % mq != 0)):
+            return 161002, 'invalid_fixed_Q_max'
+    elif not cq and ((batch == 0 and total != 0) or (batch and total % batch)):
+        return 161002, 'invalid_Q_slots'
     if not ck and not uk:
-        return 161002, 'no_KV_length_source'
-    if min(s['max_q_seqlen'], s['max_kv_seqlen']) < -1:
-        return 161002, 'invalid_max'
-    if not cq and (not 0 < s['max_q_seqlen'] <= 2**31-1 or
-                   sum(s['q_storage']) != len(s['q_used']) * s['max_q_seqlen']):
-        return 161002, 'invalid_fixed_Q_max'
+        if not 0 <= s['max_kv_seqlen'] <= (2**31-1)*max(1, s['block_y']):
+            return 161002, 'invalid_fixed_KV_max'
     if s['block_x'] != 1 or s['block_y'] not in BLOCK_Y:
         return 161002, 'unsupported_block_shape'
     if s['union_size'] != 8 or s['layout_sparse_pattern'] != 4:
@@ -61,7 +63,7 @@ def base_spec(y=128, presence=(True, True, True, True), profile='unaligned'):
                 is_input_idx_sorted=True, layout_sparse_pattern=4, presence=list(presence),
                 profile=profile, q_storage=q, kv_storage=kv, q_used=uq, kv_used=uk,
                 heads=2, top_k=9, seed=20261116+y, scope='matrix',
-                max_q_seqlen=-1 if presence[0] else max(q), max_kv_seqlen=-1)
+                max_q_seqlen=-1 if presence[0] else max(q), max_kv_seqlen=-1 if presence[1] or presence[3] else max(kv, default=0))
 
 
 def generate():
@@ -85,6 +87,39 @@ def generate():
         s.update(mask_type=mask, residual_block_mode=residual, is_input_idx_sorted=ordered,
                  max_q_seqlen=(max(eq) if presence[0] else max(s['q_storage'])) if mq == 1 else mq,
                  max_kv_seqlen=max(ek) if mk == 1 else mk, maxima=[mq, mk])
+        add(s)
+
+    # Ignored maxima include negative values, too-small positives and int64 extremes.
+    for y, mask, residual, ordered, presence, maximum in itertools.product(
+            BLOCK_Y, (0, 1), (0, 1), (False, True),
+            itertools.product((False, True), repeat=4), (-2**63, -2, 1, 2**63-1)):
+        s = base_spec(y, presence)
+        s.update(scope='ignored_max', mask_type=mask, residual_block_mode=residual,
+                 is_input_idx_sorted=ordered,
+                 max_q_seqlen=maximum if presence[0] or presence[2] else max(s['q_storage']),
+                 max_kv_seqlen=maximum if presence[1] or presence[3] else max(s['kv_storage']))
+        add(s)
+
+    # Fixed-family fallback on every algorithm branch and nonaligned tails.
+    for y, mask, residual, ordered, presence, k in itertools.product(
+            BLOCK_Y, (0, 1), (0, 1), (False, True),
+            ((False, False, False, False), (False, True, False, True), (True, False, True, False)),
+            (9, 513, 1025)):
+        s = base_spec(y, presence)
+        s.update(scope='fixed_algorithm', mask_type=mask, residual_block_mode=residual,
+                 is_input_idx_sorted=ordered, top_k=k, max_q_seqlen=max(s['q_storage']),
+                 max_kv_seqlen=4097*y+1)
+        add(s)
+
+    for y, mask, residual, ordered, presence, zero_q, zero_kv in itertools.product(
+            BLOCK_Y, (0, 1), (0, 1), (False, True),
+            itertools.product((False, True), repeat=4), (False, True), (False, True)):
+        s = base_spec(y, presence)
+        s.update(scope='fixed_zero', mask_type=mask, residual_block_mode=residual,
+                 is_input_idx_sorted=ordered, q_storage=[0 if zero_q else 9]*2,
+                 q_used=[0 if zero_q else 7]*2, kv_storage=[0 if zero_kv else y+1]*2,
+                 kv_used=[0 if zero_kv else y-1]*2,
+                 max_q_seqlen=0 if zero_q else 9, max_kv_seqlen=0 if zero_kv else y+1)
         add(s)
 
     # Counts/slots at group boundaries and poisoned storage padding.

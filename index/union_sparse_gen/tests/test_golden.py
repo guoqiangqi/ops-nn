@@ -5,7 +5,7 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""Hand-computed semantics and current mainline length contract regressions."""
+"""Hand-computed semantics and length-source priority and fixed length regressions."""
 import itertools
 import unittest
 
@@ -39,21 +39,16 @@ class GoldenTest(unittest.TestCase):
                 self.assertEqual(result.exact_mask.tolist(), [[bits]])
 
     def test_all_length_presence_and_max_classes(self):
-        for cq, ck, uq, uk, mq, mk in itertools.product((False, True), repeat=6):
-            qprefix, kprefix = tensor([0, 5, 10], True), tensor([0, 7, 16], True)
-            usedq, usedk = tensor([3, 4]), tensor([6, 8])
-            args = [10, qprefix if cq else None, kprefix if ck else None,
-                    usedq if uq else None, usedk if uk else None, 5 if mq else -1, 1 if mk else -1]
-            valid = (cq or (uq and mq)) and (ck or uk)
-            with self.subTest(presence=(cq, ck, uq, uk), maxima=(mq, mk)):
-                if not valid:
-                    with self.assertRaises(ValueError):
-                        _reference_lengths(*args)
-                else:
-                    offsets, q, kv = _reference_lengths(*args)
-                    self.assertEqual(offsets, [0, 5, 10])
-                    self.assertEqual(q, [3, 4] if uq else [5, 5])
-                    self.assertEqual(kv, [6, 8] if uk else [7, 9])
+        for cq, ck, uq, uk in itertools.product((False, True), repeat=4):
+            for mq, mk in itertools.product((-2**63, -2, -1, 0, 1, 5, 2**63-1), repeat=2):
+                args = [10, tensor([0, 5, 10], True) if cq else None,
+                        tensor([0, 7, 16], True) if ck else None,
+                        tensor([3, 4]) if uq else None, tensor([6, 8]) if uk else None,
+                        mq if cq or uq else 5, mk if ck or uk else 9]
+                offsets, q, kv = _reference_lengths(*args)
+                self.assertEqual(offsets, [0, 5, 10])
+                self.assertEqual(q, [3, 4] if uq else [5, 5])
+                self.assertEqual(kv, [6, 8] if uk else [7, 9] if ck else [9, 9])
 
     def test_fixed_q_still_uses_kv_prefix(self):
         # The pre-merge golden ignored cuKV with fixed Q. Mainline must read it
@@ -63,15 +58,43 @@ class GoldenTest(unittest.TestCase):
 
     def test_max_semantics(self):
         q, kv = tensor([0, 3], True), tensor([0, 5], True)
-        for mq in (-1, 0, 3, 9):
-            for mk in (-1, 0, 1, 5, 9):
-                self.assertEqual(_reference_lengths(3, q, kv, None, None, mq, mk), ([0, 3], [3], [5]))
-        for mq, mk in ((2, -1), (-2, -1), (-1, -2)):
+        for mq, mk in itertools.product((-2**63, -2, -1, 0, 1, 2**63-1), repeat=2):
+            self.assertEqual(_reference_lengths(3, q, kv, None, None, mq, mk), ([0, 3], [3], [5]))
+            self.assertEqual(_reference_lengths(3, None, kv, tensor([3]), None, mq, mk), ([0, 3], [3], [5]))
+        for args in ((3, None, kv, None, None, -1, 0),
+                     (3, q, None, None, None, 0, -1),
+                     (3, None, kv, None, None, 2, 0),
+                     (3, None, kv, None, None, 0, 0),
+                     (3, None, None, tensor([2, 2]), tensor([5, 5]), -1, -1),
+                     (4, None, None, tensor([3, 1]), tensor([5, 5]), -1, -1)):
             with self.assertRaises(ValueError):
-                _reference_lengths(3, q, kv, None, None, mq, mk)
-        for mq in (-1, 0, 2, 4, 2**31):
-            with self.assertRaises(ValueError):
-                _reference_lengths(3, None, kv, tensor([3]), None, mq)
+                _reference_lengths(*args)
+
+    def test_fixed_lengths_match_explicit_prefix(self):
+        for y, mask, residual, ordered, q, kv in itertools.product(
+                (4, 8, 16, 128), (0, 1), (0, 1), (False, True), (0, 3, 9), (0, 5, 129)):
+            idx, count = tensor([[[0, 1]] * (2*q)]).reshape(1, 2*q, 2), tensor([[2] * (2*q)])
+            kw = dict(block_shape=(1,y), mask_type=mask, residual_block_mode=residual,
+                      is_input_idx_sorted=ordered)
+            expected = build_union_sparse_gen_fast(idx, count, tensor([0,q,2*q], True),
+                                                   tensor([0,kv,2*kv], True), **kw)
+            for cq, ck in itertools.product((False, True), repeat=2):
+                actual = build_union_sparse_gen_fast(idx, count, tensor([0,q,2*q], True) if cq else None,
+                                                     tensor([0,kv,2*kv], True) if ck else None,
+                                                     max_q_seqlen=q, max_kv_seqlen=kv, **kw)
+                comparison = expected
+                if q == 0 and not cq and not ck:
+                    comparison = build_union_sparse_gen_fast(idx, count, tensor([0], True), tensor([0], True), **kw)
+                for a,b in zip(actual, comparison):
+                    self.assertTrue(torch.equal(a,b))
+
+    def test_zero_q_batch_from_kv_and_fixed_kv_overflow(self):
+        self.assertEqual(_reference_lengths(0, None, tensor([0,5,10], True), None, None, 0, -2),
+                         ([0,0,0], [0,0], [5,5]))
+        self.assertEqual(_reference_lengths(0, None, None, None, None, 0, 7), ([0], [], []))
+        with self.assertRaises(ValueError):
+            build_union_sparse_gen_fast(torch.empty((1,0,1), dtype=torch.int32), tensor([[]]),
+                                        max_q_seqlen=0, max_kv_seqlen=2**63-1)
 
     def test_padding_and_new_kv_only_prefix_combination(self):
         idx = tensor([[[0]] * 10])

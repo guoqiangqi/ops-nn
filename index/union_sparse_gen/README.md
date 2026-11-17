@@ -36,8 +36,8 @@
 | block_shape | 属性 | Q/KV块粒度，默认[1,128]，支持[1,Y]，Y∈{4,8,16,128}。 | ListInt | - |
 | union_size | 属性 | 每组query数，默认且仅支持8。 | INT64 | - |
 | mask_type | 属性 | 0为非因果，1为右下对齐causal，默认0。 | INT64 | - |
-| max_q_seqlen | 属性 | 默认-1；正值为有效Q上界，无cuQ时还指定槽宽。 | INT64 | - |
-| max_kv_seqlen | 属性 | 默认-1；不替代或约束实际KV长度。 | INT64 | - |
+| max_q_seqlen | 属性 | 默认-1；有任意Q长度Tensor时忽略，否则为非负定长Q长度。 | INT64 | - |
+| max_kv_seqlen | 属性 | 默认-1；有任意KV长度Tensor时忽略，否则为非负定长KV长度。 | INT64 | - |
 | layout_sparse_pattern | 属性 | 稀疏模式布局，默认且仅支持4。 | INT64 | - |
 | is_input_idx_sorted | 属性 | 有效前缀有序承诺，默认true；false允许无序输入。 | BOOL | - |
 | residual_block_mode | 属性 | 默认0，仅处理显式块；1自动补入不完整的可见尾块。 | INT64 | - |
@@ -47,8 +47,18 @@
 ## 约束说明
 
 - 支持[1,Y]块（Y∈{4,8,16,128}）、8行分组、有序/无序输入、mask类型0/1与residual模式0/1。输入允许重复。
-- Q/KV分别按cu是否传入解析。无cuQ时seqUsedQ与正maxQ必传，T=B×maxQ；无cuKV时seqUsedKV必传。
-- 有效长度优先seqUsed，否则取前缀差分；等宽槽位的有效长度仍可不同。不新增Q/KV布局属性。
+
+Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；对应 cu、seqUsed 任意一个非空时，max 的任意 int64 值均被忽略。两者均为空时才使用 max 作为每个请求的定长有效长度，要求 max≥0。
+
+| cuX | seqUsedX | 有效长度 | maxX |
+|---|---|---|---|
+| 传入 | 传入 | seqUsedX[b]，不得超过 cuX 差分容量 | 完全忽略 |
+| 传入 | nullptr | cuX[b+1]−cuX[b] | 完全忽略 |
+| nullptr | 传入 | seqUsedX[b] | 完全忽略 |
+| nullptr | nullptr | maxX | 定长长度，必须非负 |
+
+Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=有效Q=maxQ，要求 T=B×maxQ。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 T/maxQ 确定 B，要求整除；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=G=0。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
+
 - G=Σceil(effectiveQ/8)，Lmax=max(1,max ceil(effectiveKV/Y))，U=min(8*(K+residualBlockMode),Lmax)，分组不跨请求。
 - idx/count及输出为INT32，cu前缀为INT64。低层调用方提供合法的Device长度与G/Lmax，接口不回读Device长度。
 

@@ -23,10 +23,15 @@ from executor_union_sparse_gen import make_inputs, geometry, reference
 def main():
     precision = meta = rejected = 0
     for y, mask, residual, ordered, qmode, kvmode in itertools.product(
-            BLOCK_Y, (0, 1), (0, 1), (False, True), ('cu', 'used', 'both'), ('cu', 'used', 'both')):
-        presence = (qmode != 'used', kvmode != 'used', qmode != 'cu', kvmode != 'cu')
+            BLOCK_Y, (0, 1), (0, 1), (False, True), ('cu', 'used', 'both', 'fixed'), ('cu', 'used', 'both', 'fixed')):
+        presence = (qmode in ('cu','both'), kvmode in ('cu','both'), qmode in ('used','both'), kvmode in ('used','both'))
         s = base_spec(y, presence)
-        s.update(mask_type=mask, residual_block_mode=residual, is_input_idx_sorted=ordered)
+        s.update(mask_type=mask, residual_block_mode=residual, is_input_idx_sorted=ordered,
+                 max_q_seqlen=max(s['q_storage']) if qmode == 'fixed' else -2**63,
+                 max_kv_seqlen=max(s['kv_storage']) if kvmode == 'fixed' else 2**63-1)
+        if y == 128 and kvmode == 'fixed' and mask == 1 and residual == 0:
+            # Exercise 64-bit KV lengths with sparse outputs, including both order modes.
+            s['max_kv_seqlen'] = 2**31 + 1
         inputs, qo, eq, ek = make_inputs(s)
         expected = reference(s, inputs, qo, eq, ek)
         kwargs = dict(block_shape=(1, y), union_size=8, mask_type=mask, max_q_seqlen=s['max_q_seqlen'],
@@ -65,16 +70,14 @@ def main():
     for extra in ({'block_shape': ()}, {'block_shape': (1,)}, {'block_shape': (1, 4, 8)},
                   {'block_shape': (1, 32)}, {'block_shape': (1, 64)}, {'block_shape': (2, 4)},
                   {'union_size': 16}, {'mask_type': 2}, {'residual_block_mode': 2},
-                  {'layout_sparse_pattern': 3}, {'max_q_seqlen': -2}, {'max_kv_seqlen': -2},
-                  {'max_q_seqlen': 1}):
+                  {'layout_sparse_pattern': 3}):
         reject(lambda: ops.union_sparse_gen(*ni, *inputs[2:], **extra))
     for shape in ((), (1,), (1, 4, 8), (1, 32), (1, 64)):
         meta_inputs = [None if t is None else torch.empty_like(t, device='meta') for t in inputs]
         reject(lambda: torch.ops.cann_ops_nn.union_sparse_gen_launch(
             *meta_inputs, block_shape=shape, totalq_union_num=5, max_logical_blocks=18))
-    for mq in (-1, 0, 1, 16, 2**31):
-        reject(lambda: ops.union_sparse_gen(*ni, None, inputs[3], inputs[4], inputs[5], max_q_seqlen=mq))
-    reject(lambda: ops.union_sparse_gen(*ni, None, inputs[3], None, inputs[5], max_q_seqlen=11))
+    for mq in (-2, -1, 0, 1, 16, 2**31):
+        reject(lambda: ops.union_sparse_gen(*ni, None, inputs[3], None, inputs[5], max_q_seqlen=mq))
     reject(lambda: ops.union_sparse_gen(*ni, inputs[2], None, inputs[4], None))
     # Fixed Q must validate KV prefix capacity, not silently ignore cuKV.
     idx = torch.zeros((1, 10, 1), dtype=torch.int32, device='npu')

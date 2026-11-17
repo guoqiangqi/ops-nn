@@ -12,7 +12,7 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
                                                          __gm__ int64_t* cuQ, __gm__ int64_t* cuKv,
                                                          __gm__ int32_t* usedQ, __gm__ int32_t* usedKv, int64_t work,
                                                          int64_t groups, int64_t batch, int64_t totalQ, int64_t topK,
-                                                         int64_t capacity, int64_t width, int64_t y, bool residual)
+                                                         int64_t capacity, int64_t width, int64_t y, int64_t fixedKvSeqlen, bool residual)
 {
     const int32_t tid = threadIdx.x;
     auto* stateWords = reinterpret_cast<__ubuf__ uint32_t*>(s);
@@ -26,7 +26,7 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
         int64_t group = work % groups;
         for (int64_t b = 0; b < batch; ++b) {
             const int64_t start = cuQ != nullptr ? cuQ[b] : b * (totalQ / batch);
-            const int64_t length = usedQ != nullptr ? usedQ[b] : int64_t(cuQ[b + 1]) - start;
+            const int64_t length = usedQ != nullptr ? usedQ[b] : (cuQ != nullptr ? cuQ[b + 1] - start : totalQ / batch);
             const int64_t n = (length + width - 1) / width;
             if (group >= n) {
                 group -= n;
@@ -35,7 +35,7 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
             s->local = group * width;
             s->qStart = start + s->local;
             s->qLen = length;
-            s->kvLen = usedKv != nullptr ? usedKv[b] : int64_t(cuKv[b + 1]) - cuKv[b];
+            s->kvLen = usedKv != nullptr ? usedKv[b] : (cuKv != nullptr ? cuKv[b + 1] - cuKv[b] : fixedKvSeqlen);
             s->logical = (s->kvLen + y - 1) / y;
             s->rows = length - s->local < width ? length - s->local : width;
             for (int32_t r = 0; r < s->rows; ++r) {
@@ -196,10 +196,10 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* keys,
     __ubuf__ uint32_t* bits, __ubuf__ UnionSparseGenA5GroupState* s, OffsetT work, OffsetT groups, OffsetT batch,
-    OffsetT totalQ, OffsetT topK, OffsetT capacity, OffsetT width, OffsetT y, OffsetT allocated, bool residual)
+    OffsetT totalQ, OffsetT topK, OffsetT capacity, OffsetT width, OffsetT y, OffsetT allocated, OffsetT fixedKvSeqlen, bool residual)
 {
     LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
-                      residual);
+                      fixedKvSeqlen, residual);
     ClearExtendedOutput(s, idx, mask, capacity, y);
     if (WriteOnlyVirtualTails<OffsetT, Causal>(s, keys, bits, idx, count, mask, work, y, residual)) {
         return;
@@ -344,7 +344,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
     __ubuf__ uint32_t* presence, __ubuf__ uint32_t* compactKeys, __ubuf__ uint32_t* compactBits,
     __ubuf__ UnionSparseGenA5GroupState* s, OffsetT startWork, OffsetT workCount, OffsetT groups, OffsetT batch,
     OffsetT totalQ, OffsetT topK, OffsetT capacity, OffsetT width, OffsetT y, OffsetT chunkCapacity,
-    OffsetT compactCapacity, bool residual)
+    OffsetT compactCapacity, OffsetT fixedKvSeqlen, bool residual)
 {
     // All supported block/group widths are powers of two. Keep per-entry
     // filtering and packed-table addressing free of runtime integer division.
@@ -359,7 +359,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
                                                kThreadNum);
     for (OffsetT work = startWork; work < startWork + workCount; ++work) {
         LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
-                          residual);
+                          fixedKvSeqlen, residual);
         ClearExtendedOutput(s, idx, mask, capacity, y);
         if (WriteOnlyVirtualTails<OffsetT, Causal>(s, compactKeys, compactBits, idx, count, mask, work, y, residual)) {
             continue;

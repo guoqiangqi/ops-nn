@@ -55,11 +55,6 @@ static graphStatus CheckLengthGeometry(gert::InferShapeContext* context, int64_t
             return GRAPH_FAILED;
         }
     }
-    if ((qShape == nullptr && usedQShape == nullptr) || (kvShape == nullptr && usedKvShape == nullptr)) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "length inputs",
-                                                 "fixed Q requires seqUsedQ; KV requires cuSqlenKv or seqUsedKv");
-        return GRAPH_FAILED;
-    }
     attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const auto* maxQ = attrs->GetAttrPointer<int64_t>(Contract::kMaxQ);
@@ -68,7 +63,10 @@ static graphStatus CheckLengthGeometry(gert::InferShapeContext* context, int64_t
     OP_CHECK_NULL_WITH_CONTEXT(context, maxKv);
     if (!Contract::LengthGeometry(context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kQueryAxis),
                                   qShape ? qShape->GetDim(Contract::kLengthAxis) : -1,
-                                  usedQShape ? usedQShape->GetDim(Contract::kLengthAxis) : -1, *maxQ, *maxKv, batch)) {
+                                  usedQShape ? usedQShape->GetDim(Contract::kLengthAxis) : -1,
+                                  kvShape ? kvShape->GetDim(Contract::kLengthAxis) : -1,
+                                  usedKvShape ? usedKvShape->GetDim(Contract::kLengthAxis) : -1,
+                                  *maxQ, *maxKv, batch)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,T",
                                                  "invalid prefix/fixed-slot batch geometry");
         return GRAPH_FAILED;
@@ -109,6 +107,12 @@ static graphStatus ReadGeometryAttributes(gert::InferShapeContext* context, cons
     if (*numGroups < Contract::kUnspecifiedGeometry || (batch == 0 && *numGroups > 0)) {
         OP_LOGE_FOR_INVALID_VALUE(kOpName, "totalqUnionNum", std::to_string(*numGroups),
                                   "G>=0 or -1 (infer); B=0 requires G=0 or -1");
+        return GRAPH_FAILED;
+    }
+    if (context->GetOptionalInputShape(Contract::kCuKvInput) == nullptr &&
+        context->GetOptionalInputShape(Contract::kUsedKvInput) == nullptr &&
+        !Contract::FixedKvFits(*attrs->GetInt(Contract::kMaxKv), *blockY)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "maxKvSeqlen", "invalid fixed KV length");
         return GRAPH_FAILED;
     }
     geometry.blockX = blockShape->GetData()[Contract::kBlockXAxis];
@@ -162,14 +166,15 @@ static graphStatus ResolveInferredGeometry(gert::InferShapeContext* context, int
     const auto* attrs = context->GetAttrs();
     const auto totalQ = context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kQueryAxis);
     const auto maxQ = *attrs->GetInt(Contract::kMaxQ);
-    if (!UnionSparseGenGeometry::Resolve(context, batch, totalQ, maxQ, geometry.unionSize, geometry.blockY, result)) {
+    if (!UnionSparseGenGeometry::Resolve(context, batch, totalQ, maxQ, *attrs->GetInt(Contract::kMaxKv),
+                                         geometry.unionSize, geometry.blockY, result)) {
         return GRAPH_FAILED;
     }
     geometry.groups = result.groups;
     geometry.logical = result.logical;
     if (result.logical != Contract::kUnspecifiedGeometry) {
         const auto topK = context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kSparseEntryAxis);
-        if (!Contract::Capacity(topK, geometry.unionSize, result.logical, Contract::kExplicitBlocks,
+        if (!Contract::Capacity(topK, geometry.unionSize, result.logical, *attrs->GetInt(Contract::kResidual),
                                 geometry.capacity)) {
             return GRAPH_FAILED;
         }

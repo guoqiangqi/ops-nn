@@ -261,7 +261,7 @@ aclnnStatus aclnnUnionSparseGen(
     <tr>
       <td style="white-space: nowrap">maxQSeqlen（int64_t）</td>
       <td>输入</td>
-      <td>有效Q长度上界，或无cuQ时的存储槽宽。</td>
+      <td>无Q长度Tensor时的定长Q长度，否则忽略。</td>
       <td>语义及使用条件见约束说明。</td>
       <td>-</td>
       <td>-</td>
@@ -271,7 +271,7 @@ aclnnStatus aclnnUnionSparseGen(
     <tr>
       <td style="white-space: nowrap">maxKvSeqlen（int64_t）</td>
       <td>输入</td>
-      <td>保留的KV最大长度属性，不提供实际KV长度。</td>
+      <td>无KV长度Tensor时的定长KV长度，否则忽略。</td>
       <td>语义及使用条件见约束说明。</td>
       <td>-</td>
       <td>-</td>
@@ -466,9 +466,18 @@ aclnnStatus aclnnUnionSparseGen(
 - 支持非连续输入，ACLNN在计算前将其转连续；支持各元素存储位置不重叠的非连续输出，按输出的shape、stride和storageOffset回写。调用方须提供合法的stride及足够的底层存储。
 - sparseBlockIdx为[H,T,K]，sparseBlockCount为[H,T]。isInputIdxSorted=true时每行有效前缀须非降序；false允许无序，两者均允许重复。块ID相对于请求的KV起点；负ID及超过该请求有效KV逻辑域的ID忽略。residualBlockMode=0时，合法显式块即使mask全零也保留，不隐式补尾。
 - cuSqlenQOptional非空时为[B+1]，从0开始、非降序、末项为T；请求存储起点为cuQ[b]，Q容量为相邻差分。seqUsedQOptional非空时为[B]，其值须在对应Q容量内。
-- cuSqlenQOptional为空时seqUsedQOptional必传[B]，maxQSeqlen必须为正数且不大于INT32_MAX，T=B×maxQSeqlen，请求起点b×maxQSeqlen，0≤seqUsedQ[b]≤maxQSeqlen；B=0时T=G=0。
-- cuSqlenKvOptional独立解析：非空时为INT64 [B+1]、从0开始且非降序，seqUsedKv非空时须在对应差分容量内；为空时seqUsedKv必传[B]且非负。KV长度不受Q槽宽限制。
-- maxQSeqlen/maxKvSeqlen须≥-1；maxQSeqlen为正时各请求有效Q须不超过它。maxKvSeqlen不用于替代实际长度或限制有效KV；不额外限制KV_b≥Q_b。公共CPU长度入口校验实际值，纯Device长度由调用方保证这些前提，不新增Host回读。
+
+Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；对应 cu、seqUsed 任意一个非空时，max 的任意 int64 值均被忽略。两者均为空时才使用 max 作为每个请求的定长有效长度，要求 max≥0。
+
+| cuX | seqUsedX | 有效长度 | maxX |
+|---|---|---|---|
+| 传入 | 传入 | seqUsedX[b]，不得超过 cuX 差分容量 | 完全忽略 |
+| 传入 | nullptr | cuX[b+1]−cuX[b] | 完全忽略 |
+| nullptr | 传入 | seqUsedX[b] | 完全忽略 |
+| nullptr | nullptr | maxX | 定长长度，必须非负 |
+
+Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=有效Q=maxQ，要求 T=B×maxQ。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 T/maxQ 确定 B，要求整除；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=G=0。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
+
 - totalqUnionNum必须等于公式G且非负，maxLogicalBlocks必须等于Lmax且在[1,INT32_MAX]内；预分配的三个输出shape必须与公式一致，支持G=0空输出。调用方保证Device长度内容与几何一致；接口不回读Device长度进行校验。
 - 容量由公式自动确定，不能静默截断。两种mask类型下并集和count相同；尾部越界token及padding mask均为0。位掩码采用INT32位模式；本轮W8仅使用低8位，不开放W32。
 - aclnnUnionSparseGen默认确定性实现。
@@ -602,7 +611,7 @@ int main(int argc, char**) {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. 调用两段式接口；maskType=1表示causal。
-  // 固定槽位不传cuQ/cuKV，使用seqUsedQ/seqUsedKv，并指定Q槽宽maxQSeqlen=2。
+  // 固定槽位不传cuQ/cuKV，使用seqUsedQ/seqUsedKv，Q槽宽由T/B确定，maxQSeqlen被忽略。
   // 前缀模式和固定槽位模式的有效Q/KV相同，三个输出也相同。
   const int64_t shapeValues[] = {1, 128};
   auto* blockShape = aclCreateIntArray(shapeValues, 2);

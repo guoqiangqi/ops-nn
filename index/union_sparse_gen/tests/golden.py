@@ -10,8 +10,8 @@
 aclnn_union_sparse_gen has the ACLNN input signature and returns three tensors.
 The vectorized implementation is the only CPU reference. Every accuracy
 executor imports this module.
-Length validation follows the merged mainline contract; device code is not
-imported. Residual=1 adds the incomplete visible tail: causal visible length
+Length tensors take priority over max attributes; only a family with both
+length tensors absent uses its max as a fixed length. Device code is not imported. Residual=1 adds the incomplete visible tail: causal visible length
 for maskType=1, full effective KV length for maskType=0.
 """
 from __future__ import annotations
@@ -37,16 +37,34 @@ def _lengths(name: str, value: torch.Tensor) -> list[int]:
 
 
 def _reference_lengths(total_q, cu_q, cu_kv, used_q, used_kv, max_q=-1, max_kv=-1):
-    if max_q < -1 or max_kv < -1:
-        raise ValueError("max sequence lengths must be >= -1")
+    fixed_q = cu_q is None and used_q is None
+    fixed_kv = cu_kv is None and used_kv is None
+    if (fixed_q and max_q < 0) or (fixed_kv and max_kv < 0):
+        raise ValueError("a fixed sequence requires a nonnegative max sequence length")
+    batch = None
+    for name, value, prefix in (("cu_sqlen_q", cu_q, True), ("seq_used_q", used_q, False),
+                                ("cu_sqlen_kv", cu_kv, True), ("seq_used_kv", used_kv, False)):
+        if value is None:
+            continue
+        size = len(_lengths(name, value)) - int(prefix)
+        if size < 0 or (batch is not None and size != batch):
+            raise ValueError("length tensors must describe the same batch")
+        batch = size
+    if batch is None:
+        if max_q == 0:
+            if total_q != 0:
+                raise ValueError("zero fixed Q length requires T=0")
+            batch = 0
+        else:
+            if total_q % max_q:
+                raise ValueError("fixed Q requires T divisible by max_q_seqlen")
+            batch = total_q // max_q
     if cu_q is None:
-        if used_q is None or not 0 < max_q <= (1 << 31) - 1:
-            raise ValueError("fixed Q requires seq_used_q and positive INT32 max_q_seqlen")
-        q_lens = _lengths("seq_used_q", used_q)
-        batch = len(q_lens)
-        if total_q != batch * max_q or any(n < 0 or n > max_q for n in q_lens):
-            raise ValueError("fixed Q requires T=B*maxQ and used Q within each slot")
-        q_offsets = [b * max_q for b in range(batch + 1)]
+        slot = max_q if fixed_q else (total_q // batch if batch else 0)
+        q_lens = [max_q] * batch if fixed_q else _lengths("seq_used_q", used_q)
+        if total_q != batch * slot or any(n < 0 or n > slot for n in q_lens):
+            raise ValueError("Q storage must equal B*slot and effective lengths must fit each slot")
+        q_offsets = [b * slot for b in range(batch + 1)]
     else:
         q_offsets = _lengths("cu_sqlen_q", cu_q)
         if not q_offsets or q_offsets[0] != 0 or q_offsets[-1] != total_q:
@@ -56,12 +74,8 @@ def _reference_lengths(total_q, cu_q, cu_kv, used_q, used_kv, max_q=-1, max_kv=-
         q_lens = capacities if used_q is None else _lengths("seq_used_q", used_q)
         if len(q_lens) != batch or any(n < 0 or n > c for n, c in zip(q_lens, capacities)):
             raise ValueError("effective Q must fit its prefix storage capacity")
-    if max_q > 0 and any(n > max_q for n in q_lens):
-        raise ValueError("effective Q exceeds max_q_seqlen")
     if cu_kv is None:
-        if used_kv is None:
-            raise ValueError("KV requires cu_sqlen_kv or seq_used_kv")
-        kv_lens = _lengths("seq_used_kv", used_kv)
+        kv_lens = [max_kv] * batch if fixed_kv else _lengths("seq_used_kv", used_kv)
         if len(kv_lens) != batch or any(n < 0 for n in kv_lens):
             raise ValueError("seq_used_kv must match batch and be nonnegative")
     else:
@@ -121,6 +135,8 @@ def _prepare(
     q_offsets, q_lens, kv_lens = _reference_lengths(
         total_q, cu_sqlen_q, cu_sqlen_kv, seq_used_q, seq_used_kv, max_q_seqlen, max_kv_seqlen
     )
+    if cu_sqlen_kv is None and seq_used_kv is None and max_kv_seqlen > ((1 << 31) - 1) * block_y:
+        raise ValueError("fixed KV logical block count exceeds INT32_MAX")
     groups = sum((n + union_size - 1) // union_size for n in q_lens)
     logical = max(1, max(((n + block_y - 1) // block_y for n in kv_lens), default=0))
     for name, value, expected in (("totalq_union_num", totalq_union_num, groups),

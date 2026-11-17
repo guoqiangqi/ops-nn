@@ -28,8 +28,16 @@ from golden import aclnn_union_sparse_gen
 def make_inputs(s):
     y, k, h = max(1, s["block_y"]), s["top_k"], s["heads"]
     q, kv = s["q_storage"], s["kv_storage"]
+    cq, ck, uq, uk = s["presence"]
+    if s.get("contract_status", 0) == 0 and not any(s["presence"]) and s["max_q_seqlen"] == 0:
+        q, kv = [], []
     eq = s["q_used"] if s["presence"][2] else q
     ek = s["kv_used"] if s["presence"][3] else kv
+    if s.get("contract_status", 0) == 0:
+        if not cq and not uq:
+            eq = [s["max_q_seqlen"]] * len(q)
+        if not ck and not uk:
+            ek = [s["max_kv_seqlen"]] * len(q)
     qo, ko = [0], [0]
     for a, b in zip(q, kv):
         qo.append(qo[-1]+a)

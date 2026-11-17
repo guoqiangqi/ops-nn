@@ -22,13 +22,17 @@ constexpr size_t kOutputCount = 3;
 struct ShapeCase {
     bool qPrefix = true;
     bool kvPrefix = true;
+    bool usedQ = true;
+    bool usedKv = true;
     int64_t maskType = 0;
     int64_t totalQ = 32;
     int64_t batch = 2;
     int64_t maxQ = 16;
+    int64_t maxKv = -1;
     int64_t topK = 16;
     int64_t groups = 3;
     int64_t logical = 8;
+    int64_t residual = 0;
 };
 
 void SetFixtureAttributes(gert::InferShapeContextFaker& faker, const ShapeCase& c)
@@ -40,10 +44,10 @@ void SetFixtureAttributes(gert::InferShapeContextFaker& faker, const ShapeCase& 
                      {"totalq_union_num", AnyValue::CreateFrom<int64_t>(c.groups)},
                      {"max_logical_blocks", AnyValue::CreateFrom<int64_t>(c.logical)},
                      {"max_q_seqlen", AnyValue::CreateFrom<int64_t>(c.maxQ)},
-                     {"max_kv_seqlen", AnyValue::CreateFrom<int64_t>(-1)},
+                     {"max_kv_seqlen", AnyValue::CreateFrom<int64_t>(c.maxKv)},
                      {"layout_sparse_pattern", AnyValue::CreateFrom<int64_t>(4)},
                      {"is_input_idx_sorted", AnyValue::CreateFrom<bool>(true)},
-                     {"residual_block_mode", AnyValue::CreateFrom<int64_t>(0)}});
+                     {"residual_block_mode", AnyValue::CreateFrom<int64_t>(c.residual)}});
 }
 
 ge::graphStatus Infer(const ShapeCase& c, std::array<gert::Shape, kOutputCount>& outputs)
@@ -60,11 +64,15 @@ ge::graphStatus Infer(const ShapeCase& c, std::array<gert::Shape, kOutputCount>&
             types.push_back(ge::DT_INT64);
         }
     }
-    inputs.insert(inputs.end(), {&used, &used});
-    types.insert(types.end(), {ge::DT_INT32, ge::DT_INT32});
+    for (bool present : {c.usedQ, c.usedKv}) {
+        if (present) {
+            inputs.push_back(&used);
+            types.push_back(ge::DT_INT32);
+        }
+    }
     gert::InferShapeContextFaker faker;
     faker.NodeIoNum(inputs.size(), kOutputCount)
-        .IrInstanceNum({1, 1, uint32_t(c.qPrefix), uint32_t(c.kvPrefix), 1, 1}, {1, 1, 1})
+        .IrInstanceNum({1, 1, uint32_t(c.qPrefix), uint32_t(c.kvPrefix), uint32_t(c.usedQ), uint32_t(c.usedKv)}, {1, 1, 1})
         .InputShapes(inputs)
         .OutputShapes({&outputs[0], &outputs[1], &outputs[2]});
     SetFixtureAttributes(faker, c);
@@ -106,13 +114,54 @@ TEST_P(UnionSparseGenLengthShape, IndependentPrefixModes)
 INSTANTIATE_TEST_SUITE_P(UnionSparseGen, UnionSparseGenLengthShape,
                          testing::Combine(testing::Bool(), testing::Bool(), testing::Values(int64_t{0}, int64_t{1})));
 
-TEST(UnionSparseGenInferShape, FixedSlotsRequirePositiveWidth)
+TEST(UnionSparseGenInferShape, UsedQSlotsIgnoreMaximum)
 {
     ShapeCase c;
     c.qPrefix = false;
     c.maxQ = -1;
     std::array<gert::Shape, kOutputCount> outputs;
+    EXPECT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+    c.totalQ = 31;
     EXPECT_EQ(Infer(c, outputs), ge::GRAPH_FAILED);
+}
+
+TEST(UnionSparseGenInferShape, AllLengthPresenceModesAndFixedMaxima)
+{
+    for (unsigned flags = 0; flags < 16; ++flags) {
+        ShapeCase c;
+        c.qPrefix = flags & 1U;
+        c.kvPrefix = flags & 2U;
+        c.usedQ = flags & 4U;
+        c.usedKv = flags & 8U;
+        c.maxQ = c.qPrefix || c.usedQ ? -2 : 16;
+        c.maxKv = c.kvPrefix || c.usedKv ? -2 : 1024;
+        std::array<gert::Shape, kOutputCount> outputs;
+        ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+        if (!c.qPrefix && !c.usedQ) {
+            c.maxQ = -1;
+            EXPECT_EQ(Infer(c, outputs), ge::GRAPH_FAILED);
+        }
+    }
+}
+
+TEST(UnionSparseGenInferShape, FullyFixedAutomaticGeometry)
+{
+    ShapeCase c;
+    c.qPrefix = c.kvPrefix = c.usedQ = c.usedKv = false;
+    c.totalQ = 18;
+    c.maxQ = 9;
+    c.maxKv = 129;
+    c.groups = c.logical = -1;
+    std::array<gert::Shape, kOutputCount> outputs;
+    ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outputs[0], (gert::Shape{2, 4, 2}));
+    EXPECT_EQ(outputs[2], (gert::Shape{2, 4, 256}));
+    c.topK = 1;
+    c.maxKv = 2049;
+    c.residual = 1;
+    ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outputs[0], (gert::Shape{2, 4, 16}));
+    EXPECT_EQ(outputs[2], (gert::Shape{2, 4, 2048}));
 }
 
 TEST(UnionSparseGenInferShape, DerivesCapacityFromInputAndLogicalDomain)

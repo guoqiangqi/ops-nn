@@ -69,18 +69,16 @@ inline ge::graphStatus CheckInputGeometry(const gert::TilingContext* context, co
     const auto* kvShape = context->GetOptionalInputShape(Contract::kCuKvInput);
     const auto* usedQShape = context->GetOptionalInputShape(Contract::kUsedQInput);
     const auto* usedKvShape = context->GetOptionalInputShape(Contract::kUsedKvInput);
-    if ((qShape == nullptr && usedQShape == nullptr) || (kvShape == nullptr && usedKvShape == nullptr)) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,cuSqlenKv,seqUsedKv",
-                                                 "fixed Q requires seqUsedQ; KV requires cuSqlenKv or seqUsedKv");
-        return ge::GRAPH_FAILED;
-    }
     const auto& sd = sparseShape->GetStorageShape();
     const auto& cd = countShape->GetStorageShape();
     if (!Contract::InputFits(sd.GetDim(Contract::kHeadAxis), sd.GetDim(Contract::kQueryAxis),
                              sd.GetDim(Contract::kSparseEntryAxis)) ||
         !Contract::LengthGeometry(
             sd.GetDim(Contract::kQueryAxis), qShape ? qShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1,
-            usedQShape ? usedQShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1, *maxQ, *maxKv, batch)) {
+            usedQShape ? usedQShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1,
+                                  kvShape ? kvShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1,
+                                  usedKvShape ? usedKvShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1,
+                                  *maxQ, *maxKv, batch)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,T",
                                                  "invalid input bytes or prefix/fixed-slot batch geometry");
         return ge::GRAPH_FAILED;
@@ -112,6 +110,12 @@ inline ge::graphStatus CheckScalarGeometry(const gert::TilingContext* context, i
             kOpName, "totalqUnionNum,maxLogicalBlocks,K",
             "actual=" + std::to_string(numGroups) + "," + std::to_string(maxLogicalBlocks) + "," +
                 std::to_string(sd.GetDim(Contract::kSparseEntryAxis)) + "; expected >=0,>0,>0");
+        return ge::GRAPH_FAILED;
+    }
+    if (context->GetOptionalInputShape(Contract::kCuKvInput) == nullptr &&
+        context->GetOptionalInputShape(Contract::kUsedKvInput) == nullptr &&
+        !Contract::FixedKvFits(*context->GetAttrs()->GetInt(Contract::kMaxKv), blockY)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "maxKvSeqlen", "invalid fixed KV length");
         return ge::GRAPH_FAILED;
     }
     if (maxLogicalBlocks > std::numeric_limits<int32_t>::max()) {
@@ -263,7 +267,7 @@ inline ge::graphStatus ResolveTilingGeometry(gert::TilingContext* context, int64
     UnionSparseGenGeometry::Result result{numGroups, maxLogicalBlocks};
     const auto
         totalQ = context->GetInputShape(Contract::kSparseIdxInput)->GetStorageShape().GetDim(Contract::kQueryAxis);
-    if (!UnionSparseGenGeometry::Resolve(context, batch, totalQ, *maxQ, width, blockY, result) || result.groups < 0 ||
+    if (!UnionSparseGenGeometry::Resolve(context, batch, totalQ, *maxQ, *maxKv, width, blockY, result) || result.groups < 0 ||
         result.logical <= 0) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "geometry",
                                                  "runtime length values or exact output shapes are unavailable");

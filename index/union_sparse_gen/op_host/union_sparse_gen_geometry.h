@@ -42,16 +42,13 @@ inline bool Readable(const gert::Tensor* tensor, ge::DataType type, int64_t elem
 }
 
 template <typename Context>
-bool ResolveFamily(const Context* context, int64_t batch, int64_t totalQ, int64_t maxQ, int64_t divisor, bool query,
+bool ResolveFamily(const Context* context, int64_t batch, int64_t totalQ, int64_t fixedLength, int64_t divisor, bool query,
                    int64_t& result)
 {
     const auto prefixIndex = query ? Contract::kCuQInput : Contract::kCuKvInput;
     const auto usedIndex = query ? Contract::kUsedQInput : Contract::kUsedKvInput;
     const bool hasPrefix = context->GetOptionalInputShape(prefixIndex) != nullptr;
     const bool hasUsed = context->GetOptionalInputShape(usedIndex) != nullptr;
-    if (!hasPrefix && !hasUsed) {
-        return Invalid("missing effective length source");
-    }
     const auto* prefix = hasPrefix ? context->GetOptionalInputTensor(prefixIndex) : nullptr;
     const auto* used = hasUsed ? context->GetOptionalInputTensor(usedIndex) : nullptr;
     if ((hasPrefix && !Readable(prefix, ge::DT_INT64, batch + 1)) ||
@@ -69,9 +66,9 @@ bool ResolveFamily(const Context* context, int64_t batch, int64_t totalQ, int64_
         if (hasPrefix && (offsets[b] < 0 || offsets[b + 1] < offsets[b])) {
             return Invalid("prefix lengths must be nonnegative and nondecreasing");
         }
-        const int64_t storage = hasPrefix ? offsets[b + 1] - offsets[b] : (query ? maxQ : 0);
-        const int64_t effective = hasUsed ? lengths[b] : storage;
-        if (effective < 0 || ((hasPrefix || query) && effective > storage) || (query && maxQ > 0 && effective > maxQ)) {
+        const int64_t storage = hasPrefix ? offsets[b + 1] - offsets[b] : (query ? totalQ / batch : fixedLength);
+        const int64_t effective = hasUsed ? lengths[b] : (hasPrefix ? storage : fixedLength);
+        if (effective < 0 || ((hasPrefix || query) && effective > storage)) {
             return Invalid("effective lengths must fit their request storage and Q capacity");
         }
         const int64_t rounded = effective / divisor + (effective % divisor != 0);
@@ -92,7 +89,7 @@ bool ResolveFamily(const Context* context, int64_t batch, int64_t totalQ, int64_
 }
 
 template <typename Context>
-bool Resolve(const Context* context, int64_t batch, int64_t totalQ, int64_t maxQ, int64_t width, int64_t blockY,
+bool Resolve(const Context* context, int64_t batch, int64_t totalQ, int64_t maxQ, int64_t maxKv, int64_t width, int64_t blockY,
              Result& result)
 {
     if (result.groups < Contract::kUnspecifiedGeometry || result.logical < Contract::kUnspecifiedGeometry ||
@@ -111,7 +108,7 @@ bool Resolve(const Context* context, int64_t batch, int64_t totalQ, int64_t maxQ
         return false;
     }
     return result.logical != Contract::kUnspecifiedGeometry ||
-           ResolveFamily(context, batch, totalQ, maxQ, blockY, false, result.logical);
+           ResolveFamily(context, batch, totalQ, maxKv, blockY, false, result.logical);
 }
 } // namespace UnionSparseGenGeometry
 #endif

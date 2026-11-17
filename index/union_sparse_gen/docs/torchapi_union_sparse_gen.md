@@ -36,8 +36,8 @@ def union_sparse_gen(
 | block_shape | Q/KV块粒度，默认[1,128]，支持[1,Y]，Y∈{4,8,16,128}。 |
 | union_size | 每组query数，默认且仅支持8。 |
 | mask_type | 0为非因果，1为右下对齐causal，默认0。 |
-| max_q_seqlen | 默认-1；正值为有效Q上界，无cuQ时还指定槽宽。 |
-| max_kv_seqlen | 默认-1；不替代或约束实际KV长度。 |
+| max_q_seqlen | 默认-1；有任意Q长度Tensor时忽略，否则为非负定长Q长度。 |
+| max_kv_seqlen | 默认-1；有任意KV长度Tensor时忽略，否则为非负定长KV长度。 |
 | layout_sparse_pattern | 稀疏模式布局，默认且仅支持4。 |
 | is_input_idx_sorted | 有效前缀有序承诺，默认true；false允许无序输入。 |
 | residual_block_mode | 默认0，仅处理显式块；1自动补入不完整的可见尾块。 |
@@ -61,9 +61,18 @@ U = min(8*(K+residual_block_mode), Lmax)
 
 - 仅支持block_shape=[1,Y]（Y∈{4,8,16,128}）、union_size=8、mask_type=0/1、layout_sparse_pattern=4、sorted=true/false、residual=0/1。
 - is_input_idx_sorted=true时输入有效前缀须非降序，false允许无序，两者均允许重复，长度由sparse_block_count指定；非法块ID忽略。residual_block_mode=0时，causal后全零的合法显式块仍保留，不隐式补尾。
-- Q/KV分别按cu是否存在解析。有cuQ时按前缀定位，有效Q优先seqUsedQ，否则取前缀差分；无cuQ时seqUsedQ和正maxQ必传，T=B×maxQ，请求b从b×maxQ开始。
-- 有效KV优先seqUsedKV，否则取cuKV差分；无cuKV时seqUsedKV必传。seqUsed不得超过对应前缀容量。
-- 两个max须≥-1；正maxQ约束有效Q，无cuQ时还须≤INT32_MAX。maxKV不替代或限制实际KV长度。
+
+Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；对应 cu、seqUsed 任意一个非空时，max 的任意 int64 值均被忽略。两者均为空时才使用 max 作为每个请求的定长有效长度，要求 max≥0。
+
+| cuX | seqUsedX | 有效长度 | maxX |
+|---|---|---|---|
+| 传入 | 传入 | seqUsedX[b]，不得超过 cuX 差分容量 | 完全忽略 |
+| 传入 | nullptr | cuX[b+1]−cuX[b] | 完全忽略 |
+| nullptr | 传入 | seqUsedX[b] | 完全忽略 |
+| nullptr | nullptr | maxX | 定长长度，必须非负 |
+
+Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=有效Q=maxQ，要求 T=B×maxQ。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 T/maxQ 确定 B，要求整除；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=G=0。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
+
 - CPU长度校验后，cu转为NPU INT64，seqUsed转为NPU INT32。不新增Q/KV布局参数。
 - 公共入口根据CPU长度计算G/Lmax/U并分配输出，调用成本包含校验和长度下发；首次调用可能JIT编译C++桥接，需可用的C++编译器与ninja；缺少ninja时，在当前Python环境执行`python -m pip install ninja`。
 
@@ -83,7 +92,7 @@ torch.ops.cann_ops_nn.union_sparse_gen_launch(
 
 低层`totalq_union_num`与`max_logical_blocks`的默认值均为`-1`，用于检测参数遗漏，不表示自动推导。省略任意一个参数或传入负G、非正Lmax时，在输出分配和kernel启动前报错；Lmax还须不超过INT32_MAX。公共`union_sparse_gen`入口仍自动计算并显式传入准确几何，调用方式不变。
 
-直接构造GE节点时，这两个属性可省略，默认`-1`表示由长度Tensor自动推导缺失的几何值：`G=Σceil(effectiveQ[b]/8)`，`Lmax=max(1,max_b ceil(effectiveKV[b]/Y))`。`seq_used`存在时优先使用其值，否则使用对应前缀差分；固定Q槽位仍须提供`seq_used_q`和正数`max_q_seqlen`。推导在精确输出分配前完成；长度值仅在NPU时存在运行时值依赖开销。该能力不改变ACLNN或低层Torch的显式几何要求。显式几何的Host解析分支不主动读取长度值；框架层的值依赖调度由GE决定。
+直接构造GE节点时，这两个属性可省略，默认`-1`表示由长度Tensor自动推导缺失的几何值：`G=Σceil(effectiveQ[b]/8)`，`Lmax=max(1,max_b ceil(effectiveKV[b]/Y))`。`seq_used`存在时优先使用其值，否则使用对应前缀差分；对应两个长度Tensor都为空时使用非负max作为定长长度。推导在精确输出分配前完成；长度值仅在NPU时存在运行时值依赖开销。该能力不改变ACLNN或低层Torch的显式几何要求。显式几何的Host解析分支不主动读取长度值；框架层的值依赖调度由GE决定。
 
 ## 调用示例
 

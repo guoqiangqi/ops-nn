@@ -43,7 +43,7 @@ TEST(UnionSparseGenGeometry, ExplicitHintsDoNotReadValues)
 {
     LengthContext context;
     Geometry::Result result{3, 512};
-    EXPECT_TRUE(Geometry::Resolve(&context, 2, 32, 16, 8, 128, result));
+    EXPECT_TRUE(Geometry::Resolve(&context, 2, 32, 16, -2, 8, 128, result));
     EXPECT_EQ(context.reads, 0);
     EXPECT_EQ(result.groups, 3);
     EXPECT_EQ(result.logical, 512);
@@ -64,7 +64,7 @@ TEST(UnionSparseGenGeometry, IndependentPrefixesAndPartialHints)
         for (int64_t groups : {-1, 3}) {
             for (int64_t logical : {-1, 3}) {
                 Geometry::Result result{groups, logical};
-                ASSERT_TRUE(Geometry::Resolve(&context, 2, 32, 16, 8, 128, result));
+                ASSERT_TRUE(Geometry::Resolve(&context, 2, 32, 16, -2, 8, 128, result));
                 EXPECT_EQ(result.groups, 3);
                 EXPECT_EQ(result.logical, 3);
             }
@@ -80,12 +80,12 @@ TEST(UnionSparseGenGeometry, SameShapeValueUpdateRecomputes)
     context.tensors[Contract::kUsedQInput] = &qt;
     context.tensors[Contract::kUsedKvInput] = &kvt;
     Geometry::Result result;
-    ASSERT_TRUE(Geometry::Resolve(&context, 2, 32, 16, 8, 128, result));
+    ASSERT_TRUE(Geometry::Resolve(&context, 2, 32, 16, -2, 8, 128, result));
     q[0] = 16;
     q[1] = 16;
     kv[0] = 262144;
     result = {};
-    ASSERT_TRUE(Geometry::Resolve(&context, 2, 32, 16, 8, 128, result));
+    ASSERT_TRUE(Geometry::Resolve(&context, 2, 32, 16, -2, 8, 128, result));
     EXPECT_EQ(result.groups, 4);
     EXPECT_EQ(result.logical, 2048);
 }
@@ -99,7 +99,7 @@ TEST(UnionSparseGenGeometry, UnavailableUsedLengthDoesNotFallBack)
     context.tensors[Contract::kCuQInput] = &qt;
     context.tensors[Contract::kUsedQInput] = &used;
     Geometry::Result result{-1, 1};
-    ASSERT_TRUE(Geometry::Resolve(&context, 2, 32, -1, 8, 128, result));
+    ASSERT_TRUE(Geometry::Resolve(&context, 2, 32, -1, -2, 8, 128, result));
     EXPECT_EQ(result.groups, -1);
 }
 
@@ -112,27 +112,27 @@ TEST(UnionSparseGenGeometry, RejectsInvalidLengthsAndLogicalOverflow)
     context.tensors[Contract::kCuQInput] = &qt;
     context.tensors[Contract::kUsedQInput] = &uqt;
     Geometry::Result result{-1, 1};
-    EXPECT_FALSE(Geometry::Resolve(&context, 2, 32, -1, 8, 128, result));
+    EXPECT_FALSE(Geometry::Resolve(&context, 2, 32, -1, -2, 8, 128, result));
     used[0] = 3;
     prefix[1] = -1;
-    EXPECT_FALSE(Geometry::Resolve(&context, 2, 32, -1, 8, 128, result));
+    EXPECT_FALSE(Geometry::Resolve(&context, 2, 32, -1, -2, 8, 128, result));
     int64_t kv[] = {0, std::numeric_limits<int64_t>::max()};
     auto kvt = LengthTensor(kv, 2, ge::DT_INT64);
     context.tensors[Contract::kCuKvInput] = &kvt;
     result = {1, -1};
-    EXPECT_FALSE(Geometry::Resolve(&context, 1, 8, -1, 8, 128, result));
+    EXPECT_FALSE(Geometry::Resolve(&context, 1, 8, -1, -2, 8, 128, result));
 }
 
 TEST(UnionSparseGenGeometry, EmptyBatchAndInvalidHints)
 {
     LengthContext context;
     Geometry::Result result;
-    ASSERT_TRUE(Geometry::Resolve(&context, 0, 0, 16, 8, 128, result));
+    ASSERT_TRUE(Geometry::Resolve(&context, 0, 0, 16, -2, 8, 128, result));
     EXPECT_EQ(result.groups, 0);
     EXPECT_EQ(result.logical, 1);
     EXPECT_EQ(context.reads, 0);
     for (auto hints : {Geometry::Result{-2, 1}, Geometry::Result{0, 0}, Geometry::Result{0, -2}}) {
-        EXPECT_FALSE(Geometry::Resolve(&context, 0, 0, 16, 8, 128, hints));
+        EXPECT_FALSE(Geometry::Resolve(&context, 0, 0, 16, -2, 8, 128, hints));
     }
 }
 
@@ -237,3 +237,12 @@ TEST(UnionSparseGenGeometry, UnknownValuesPreserveRankAndOnlyUnknownDimensions)
     }
 }
 } // namespace
+
+TEST(UnionSparseGenGeometry, FixedFamiliesNeedNoTensorValues)
+{
+    LengthContext context;
+    Geometry::Result result;
+    ASSERT_TRUE(Geometry::Resolve(&context, 2, 18, 9, 129, 8, 128, result));
+    EXPECT_EQ(result.groups, 4);
+    EXPECT_EQ(result.logical, 2);
+}

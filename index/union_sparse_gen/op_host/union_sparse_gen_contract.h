@@ -65,38 +65,52 @@ inline bool SupportsSpec(int64_t x, int64_t y, int64_t w, int64_t mask, int64_t 
 }
 inline bool Attributes(int64_t layout) { return layout == kSparsePatternLayout; }
 // A negative descriptor size denotes an absent optional input. Values stay on Device.
-inline bool BatchSize(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t& batch)
+inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t cuKvSize,
+                           int64_t usedKvSize, int64_t maxQ, int64_t maxKv, int64_t& batch)
 {
-    if (totalQ < 0) {
+    const bool fixedQ = cuQSize < 0 && usedQSize < 0;
+    const bool fixedKv = cuKvSize < 0 && usedKvSize < 0;
+    if (totalQ < 0 || (fixedQ && maxQ < 0) || (fixedKv && maxKv < 0)) {
         return false;
     }
-    if (cuQSize >= 0) {
-        if (cuQSize < 1 || cuQSize > std::numeric_limits<int64_t>::max() / kPrefixElementBytes) {
+    batch = -1;
+    const int64_t sizes[] = {cuQSize, usedQSize, cuKvSize, usedKvSize};
+    for (size_t i = 0; i < 4; ++i) {
+        if (sizes[i] < 0) {
+            continue;
+        }
+        const bool prefix = i % 2 == 0;
+        const int64_t bytes = prefix ? kPrefixElementBytes : kUsedLengthElementBytes;
+        const int64_t candidate = sizes[i] - (prefix ? 1 : 0);
+        if (candidate < 0 || sizes[i] > std::numeric_limits<int64_t>::max() / bytes - 1 ||
+            (batch >= 0 && candidate != batch)) {
             return false;
         }
-        batch = cuQSize - 1;
-        return true;
+        batch = candidate;
     }
-    if (usedQSize < 0 || usedQSize > std::numeric_limits<int64_t>::max() / kUsedLengthElementBytes - 1) {
-        return false;
+    if (batch < 0) {
+        if (maxQ == 0) {
+            batch = 0;
+            return totalQ == 0;
+        }
+        if (totalQ % maxQ != 0) {
+            return false;
+        }
+        batch = totalQ / maxQ;
     }
-    batch = usedQSize;
-    return batch == 0 ? totalQ == 0 : totalQ % batch == 0;
-}
-// Prefix presence selects variable storage; absent Q prefix requires a fixed slot capacity.
-// Effective lengths are device tensor values: callers guarantee the stated bounds;
-// the public CPU-metadata entry also checks those values without device readback.
-inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t maxQ, int64_t maxKv,
-                           int64_t& batch)
-{
-    if (maxQ < -1 || maxKv < -1 || !BatchSize(totalQ, cuQSize, usedQSize, batch)) {
-        return false;
+    if (batch == 0) {
+        return totalQ == 0;
     }
     if (cuQSize >= 0) {
         return true;
     }
-    return maxQ > 0 && maxQ <= std::numeric_limits<int32_t>::max() &&
-           (batch == 0 ? totalQ == 0 : totalQ / batch == maxQ);
+    return totalQ % batch == 0 && (!fixedQ || totalQ / batch == maxQ);
+}
+// maxKv is consumed only without either KV tensor. Block IDs must remain INT32.
+inline bool FixedKvFits(int64_t maxKv, int64_t blockY)
+{
+    return maxKv >= 0 && blockY > 0 &&
+           maxKv / blockY + (maxKv % blockY != 0) <= std::numeric_limits<int32_t>::max();
 }
 inline bool Capacity(int64_t k, int64_t width, int64_t logical, int64_t residual, int64_t& capacity)
 {

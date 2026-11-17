@@ -6,12 +6,21 @@
 
 - `block_shape=[1,Y]`，Y 为 4/8/16/128；unionSize=8，layoutSparsePattern=4。
 - maskType=0/1、residualBlockMode=0/1、有序/无序输入的全部组合。
-- 四个长度 Tensor 的全部 16 种传入/None 组合；两个 max 分别取 -1、0、合法正值。
+- 四个长度 Tensor 的全部 16 种传入/None 组合；两个 max 分别取 -1、0、合法正值，并覆盖 INT64_MIN、-2、过小正值和 INT64_MAX 的忽略行为。
 - 对齐、非对齐、长度为零、Q 存储 padding、Q 小于/等于/大于有效 KV、跨请求分组边界。
 - K=511/512/513/1024/1025，以及 membership/packed/radix 逻辑域边界。
 - 空显式列表、重复和越界块、完整输出 padding，特别覆盖非因果补尾块。
 
-长度语义沿用主线：Q 有 cu 时通过前缀定位，seqUsed 优先给出有效长度；Q 无 cu 时必须提供 seqUsedQ 和正 maxQ，且 T=B×maxQ。KV 独立解析，有 seqUsedKV 时优先使用，否则使用 cuKV 差分；两者均无时拒绝。带前缀的 seqUsed 不得超过前缀容量。maxQ 的正值约束有效 Q；maxKV 只检查不小于 -1，不替代实际 KV 长度。主线不支持仅通过 max 提供 Q/KV 长度。
+Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；对应 cu、seqUsed 任意一个非空时，max 的任意 int64 值均被忽略。两者均为空时才使用 max 作为每个请求的定长有效长度，要求 max≥0。
+
+| cuX | seqUsedX | 有效长度 | maxX |
+|---|---|---|---|
+| 传入 | 传入 | seqUsedX[b]，不得超过 cuX 差分容量 | 完全忽略 |
+| 传入 | nullptr | cuX[b+1]−cuX[b] | 完全忽略 |
+| nullptr | 传入 | seqUsedX[b] | 完全忽略 |
+| nullptr | nullptr | maxX | 定长长度，必须非负 |
+
+Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=有效Q=maxQ，要求 T=B×maxQ。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 T/maxQ 确定 B，要求整除；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=G=0。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
 
 residual=0 不补块。residual=1 仅保留完整可见显式块，并在可见长度非整块对齐时补一个尾块。maskType=0 的可见长度是每个请求完整的有效 KV 长度；maskType=1 是右下对齐因果长度。Q=3、KV=5、Y=4、空显式列表时，非因果 residual=1 只生成块 1，掩码为 `[7,0,0,0]`。
 
@@ -33,7 +42,7 @@ python3 -m atk node --name npu_dut --backend npu --devices 0 --output_path "$RUN
 python3 test_binding.py
 ```
 
-将 accuracy 替换为 smoke 或 interface 可分别运行定向用例和预期拒绝用例，同时使用各自的输出目录与 trace 文件。完整生成集为 15,417 例：7,616 个输出精度用例、7,801 个参数拒绝用例；64 个 smoke 用例是输出精度集的子集。`test_binding.py` 另外验证公共/低层入口共 576 次完整输出、288 次 Meta shape 和 26 次拒绝行为。原生 Host UT 使用 `bash build.sh -u --ophost --ops=union_sparse_gen --soc=<ascend910b或ascend950>`。
+将 accuracy 替换为 smoke 或 interface 可分别运行定向用例和预期拒绝用例，同时使用各自的输出目录与 trace 文件。完整生成集为 19,801 例：16,514 个输出精度用例、3,287 个参数拒绝用例；64 个 smoke 用例是输出精度集的子集。`test_binding.py` 另外验证公共/低层入口共 1,024 次完整输出、512 次 Meta shape 和 23 次拒绝行为，包含大于 INT32_MAX 的定长 KV 长度。原生 Host UT 使用 `bash build.sh -u --ophost --ops=union_sparse_gen --soc=<ascend910b或ascend950>`。
 
 ## 判定标准
 

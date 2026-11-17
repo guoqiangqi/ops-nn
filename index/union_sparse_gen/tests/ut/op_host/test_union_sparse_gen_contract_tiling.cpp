@@ -18,14 +18,15 @@ using namespace UnionSparseGenContract;
 TEST(UnionSparseGenContract, PrefixAndFixedBatchGeometry)
 {
     int64_t batch = -1;
-    EXPECT_TRUE(BatchSize(32, 3, -1, batch));
+    EXPECT_TRUE(LengthGeometry(32, 3, -1, 3, -1, -1, -1, batch));
     EXPECT_EQ(batch, 2);
-    EXPECT_TRUE(BatchSize(32, -1, 2, batch));
+    EXPECT_TRUE(LengthGeometry(32, -1, 2, -1, 2, -2, -2, batch));
     EXPECT_EQ(batch, 2);
-    EXPECT_TRUE(BatchSize(0, -1, 0, batch));
-    EXPECT_FALSE(BatchSize(32, -1, 0, batch));
-    EXPECT_FALSE(BatchSize(31, -1, 2, batch));
-    EXPECT_FALSE(BatchSize(32, -1, -1, batch));
+    EXPECT_TRUE(LengthGeometry(0, -1, 0, -1, 0, -2, -2, batch));
+    EXPECT_FALSE(LengthGeometry(32, -1, 0, -1, 0, -2, -2, batch));
+    EXPECT_FALSE(LengthGeometry(31, -1, 2, -1, 2, -2, -2, batch));
+    EXPECT_TRUE(LengthGeometry(32, -1, -1, -1, -1, 16, 5, batch));
+    EXPECT_EQ(batch, 2);
     EXPECT_TRUE(SupportsMask(1));
     EXPECT_TRUE(SupportsMask(0));
     const int64_t shape[] = {1, 128};
@@ -83,15 +84,31 @@ TEST(UnionSparseGenContract, MetadataBudgetIncludesOnlyConsumedWindows)
 TEST(UnionSparseGenContract, LengthModesAndMaxima)
 {
     int64_t batch = -1;
-    EXPECT_TRUE(LengthGeometry(32, 3, 2, -1, -1, batch));
-    EXPECT_EQ(batch, 2);
-    EXPECT_TRUE(LengthGeometry(32, -1, 2, 16, -1, batch));
-    EXPECT_FALSE(LengthGeometry(32, -1, 2, -1, -1, batch));
-    EXPECT_FALSE(LengthGeometry(32, -1, 2, 0, -1, batch));
-    EXPECT_FALSE(LengthGeometry(32, -1, 2, 8, -1, batch));
-    EXPECT_FALSE(LengthGeometry(32, 3, 2, -2, -1, batch));
-    EXPECT_FALSE(LengthGeometry(32, 3, 2, -1, -2, batch));
-    EXPECT_TRUE(LengthGeometry(0, -1, 0, 1, -1, batch));
+    const int64_t ignored[] = {std::numeric_limits<int64_t>::min(), -2, -1, 0, 1,
+                                std::numeric_limits<int64_t>::max()};
+    for (int presence = 0; presence < 16; ++presence) {
+        const bool cq = presence & 1, uq = presence & 2, ck = presence & 4, uk = presence & 8;
+        for (auto mq : ignored) {
+            for (auto mk : ignored) {
+                EXPECT_TRUE(LengthGeometry(32, cq ? 3 : -1, uq ? 2 : -1, ck ? 3 : -1, uk ? 2 : -1,
+                                           cq || uq ? mq : 16, ck || uk ? mk : 5, batch));
+                EXPECT_EQ(batch, 2);
+            }
+        }
+    }
+    EXPECT_FALSE(LengthGeometry(32, -1, -1, 3, -1, -1, -2, batch));
+    EXPECT_FALSE(LengthGeometry(32, 3, -1, -1, -1, -2, -1, batch));
+    EXPECT_FALSE(LengthGeometry(32, -1, -1, 3, -1, 8, -2, batch));
+    EXPECT_FALSE(LengthGeometry(32, 3, 3, 3, -1, -2, -2, batch));
+    EXPECT_TRUE(LengthGeometry(0, -1, -1, 4, -1, 0, -2, batch));
+    EXPECT_EQ(batch, 3);
+    EXPECT_TRUE(LengthGeometry(0, -1, -1, -1, -1, 0, 7, batch));
+    EXPECT_EQ(batch, 0);
+    EXPECT_TRUE(FixedKvFits(0, 4));
+    EXPECT_TRUE(FixedKvFits(int64_t(std::numeric_limits<int32_t>::max()) * 128, 128));
+    EXPECT_FALSE(FixedKvFits(int64_t(std::numeric_limits<int32_t>::max()) * 128 + 1, 128));
+    EXPECT_FALSE(FixedKvFits(-1, 4));
+    EXPECT_FALSE(FixedKvFits(std::numeric_limits<int64_t>::max(), 4));
 }
 
 TEST(UnionSparseGenContract, CapacityIncludesVirtualTail)

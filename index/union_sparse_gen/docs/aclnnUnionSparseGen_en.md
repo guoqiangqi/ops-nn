@@ -156,8 +156,8 @@ aclnnStatus aclnnUnionSparseGen(
 <tr><td>blockShape</td><td>Input</td><td>Q/KV block sizes, as a two-element aclIntArray.</td><td>See Constraints.</td><td>INT64</td><td>-</td><td>[2]</td><td>-</td></tr>
 <tr><td>unionSize</td><td>Input</td><td>Number of queries per group.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>maskType</td><td>Input</td><td>0: noncausal; 1: bottom-right causal.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td>maxQSeqlen</td><td>Input</td><td>Effective Q upper bound or fixed Q slot width.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td>maxKvSeqlen</td><td>Input</td><td>Reserved maximum; does not supply effective KV lengths.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td>maxQSeqlen</td><td>Input</td><td>Fixed Q length when both Q length tensors are absent; otherwise ignored.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td>maxKvSeqlen</td><td>Input</td><td>Fixed KV length when both KV length tensors are absent; otherwise ignored.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>layoutSparsePattern</td><td>Input</td><td>Sparse pattern layout.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>isInputIdxSorted</td><td>Input</td><td>Promises sorted valid prefixes.</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
 <tr><td>residualBlockMode</td><td>Input</td><td>Explicit-only mode (0) or incomplete visible-tail mode (1).</td><td>See Constraints.</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
@@ -198,9 +198,18 @@ Returns ACLNN_SUCCESS on successful submission, otherwise an ACLNN error code.
 - Noncontiguous inputs are made contiguous before computation. Noncontiguous outputs with non-overlapping elements are supported: results are copied back according to the output shape, strides and storage offset. Callers must provide valid strides and sufficient underlying storage.
 - Each sparseBlockIdx row has a valid prefix bounded by sparseBlockCount in [0,K]. The prefix must be nondecreasing when isInputIdxSorted=true; false accepts unsorted input. Both allow duplicates. Block IDs are relative to each request's KV sequence. Negative and out-of-domain block IDs are ignored. With residualBlockMode=0, legal explicit blocks are retained even if their mask is all zero, and no implicit tail block is added.
 - With cuQ, its shape is [B+1], values start at zero and are nondecreasing, and its last value equals T. It supplies storage offsets and capacities. Effective Q prefers seqUsedQ, otherwise adjacent cuQ differences.
-- Without cuQ, seqUsedQ [B] and positive maxQSeqlen are required. maxQSeqlen must not exceed INT32_MAX, T=B×maxQSeqlen, and request b starts at b×maxQSeqlen. Effective Q must lie in [0,maxQSeqlen]. Fixed storage does not require equal effective lengths. For B=0, T=G=0.
-- KV is independent of cuQ presence. Effective KV prefers seqUsedKV [B], otherwise adjacent cuKV differences. cuKV, when present, is INT64 [B+1], starts at zero and is nondecreasing. Without cuKV, nonnegative seqUsedKV is required.
-- seqUsed values cannot exceed their corresponding prefix capacities. Both max attributes must be at least -1. Positive maxQSeqlen also bounds effective Q in prefix mode. maxKvSeqlen neither supplies nor limits effective KV. KV_b need not be greater than or equal to Q_b.
+
+Q and KV select length sources independently: seqUsed takes precedence over adjacent cu differences. If either tensor for a family is present, every int64 value of its max attribute is ignored. Only when both tensors are absent does max specify that family's fixed effective length, and max must be nonnegative.
+
+| cuX | seqUsedX | Effective length | maxX |
+|---|---|---|---|
+| Present | Present | seqUsedX[b], bounded by the cuX difference | Ignored |
+| Present | nullptr | cuX[b+1]−cuX[b] | Ignored |
+| nullptr | Present | seqUsedX[b] | Ignored |
+| nullptr | nullptr | maxX | Nonnegative fixed length |
+
+With cuQ, Q rows use prefix offsets. With only seqUsedQ, B is its length, T must be divisible by B, slot=T/B, request b starts at b×slot, and seqUsedQ[b] must not exceed slot. Without either Q tensor, slot=effectiveQ=maxQ and T=B×maxQ. KV with only seqUsedKV has no Q-slot bound. Every present length tensor must describe the same B: prefixes have [B+1] elements and used lengths have [B]. When all four tensors are absent, positive maxQ determines B=T/maxQ with exact divisibility; maxQ=0 requires T=0 and denotes an empty batch. Present KV length tensors may instead establish a nonempty B with maxQ=0 and T=0. B=0 requires T=G=0. Fixed KV requires ceil(maxKV/Y)≤INT32_MAX. KV need not exceed Q. The default max=-1 is legal only when ignored.
+
 - totalqUnionNum equals G, maxLogicalBlocks equals Lmax in [1,INT32_MAX], and all three preallocated outputs match the formulas above. Capacity cannot be silently truncated. Output G=0 is supported.
 - Callers guarantee valid device length contents and agreement with G/Lmax; ACLNN does not read back device lengths. The public Python wrapper validates CPU length values before transfer.
 - aclnnUnionSparseGen defaults to a deterministic implementation. Only the lower eight query bits are used in this release. Out-of-range tail tokens and padding have zero masks.
@@ -317,7 +326,7 @@ int Run(int64_t blockY, bool fixedSlots)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     // Prefix mode and fixed-slot mode have the same effective Q=2 and KV=128.
-    // Without cuQ/cuKV, seqQ/seqKv supply effective lengths; maxQSeqlen=3 is the stored Q slot width.
+    // Without cuQ/cuKV, seqQ/seqKv supply effective lengths; the stored Q slot width is T/B and maxQSeqlen is ignored.
     auto ret = aclnnUnionSparseGenGetWorkspaceSize(
         sparse, count, fixedSlots ? nullptr : qLengths, fixedSlots ? nullptr : kvLengths, seqQ, seqKv, blockShape, 8,
         int64_t{1}, fixedSlots ? 3 : -1, -1, 4, true, 0, 1, 1, unionIdx, unionCount,

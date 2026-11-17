@@ -36,8 +36,8 @@ The table uses parameter names and tensor types from the operator prototype. See
 | block_shape | Attribute | Q/KV block sizes. Default: [1,128]. Supports [1,Y] for Y in {4,8,16,128}. | ListInt | - |
 | union_size | Attribute | Queries per group. Default and supported value: 8. | INT64 | - |
 | mask_type | Attribute | 0: noncausal; 1: bottom-right causal. Default: 0. | INT64 | - |
-| max_q_seqlen | Attribute | Default: -1. Positive values bound effective Q and specify fixed Q slot width without cuQ. | INT64 | - |
-| max_kv_seqlen | Attribute | Default: -1. Does not supply or bound effective KV length. | INT64 | - |
+| max_q_seqlen | Attribute | Default: -1. Ignored with either Q length tensor; otherwise the nonnegative fixed Q length. | INT64 | - |
+| max_kv_seqlen | Attribute | Default: -1. Ignored with either KV length tensor; otherwise the nonnegative fixed KV length. | INT64 | - |
 | layout_sparse_pattern | Attribute | Sparse pattern layout. Default and supported value: 4. | INT64 | - |
 | is_input_idx_sorted | Attribute | Default true promises sorted valid prefixes; false accepts unsorted input. | BOOL | - |
 | residual_block_mode | Attribute | Default 0 uses explicit blocks; 1 adds the incomplete visible tail. | INT64 | - |
@@ -47,8 +47,18 @@ The table uses parameter names and tensor types from the operator prototype. See
 ## Constraints
 
 - Supports [1,Y] blocks (Y in {4,8,16,128}), groups of 8, sorted/unsorted input, mask types 0/1 and residual modes 0/1. Duplicate IDs are allowed.
-- Q and KV resolve their prefix inputs independently. Without cuQ, seqUsedQ and positive maxQ are required, and T=B×maxQ. Without cuKV, seqUsedKV is required.
-- Effective lengths prefer seqUsed over prefix differences. Fixed slots can have different effective lengths. No separate Q/KV layout attribute is used.
+
+Q and KV select length sources independently: seqUsed takes precedence over adjacent cu differences. If either tensor for a family is present, every int64 value of its max attribute is ignored. Only when both tensors are absent does max specify that family's fixed effective length, and max must be nonnegative.
+
+| cuX | seqUsedX | Effective length | maxX |
+|---|---|---|---|
+| Present | Present | seqUsedX[b], bounded by the cuX difference | Ignored |
+| Present | nullptr | cuX[b+1]−cuX[b] | Ignored |
+| nullptr | Present | seqUsedX[b] | Ignored |
+| nullptr | nullptr | maxX | Nonnegative fixed length |
+
+With cuQ, Q rows use prefix offsets. With only seqUsedQ, B is its length, T must be divisible by B, slot=T/B, request b starts at b×slot, and seqUsedQ[b] must not exceed slot. Without either Q tensor, slot=effectiveQ=maxQ and T=B×maxQ. KV with only seqUsedKV has no Q-slot bound. Every present length tensor must describe the same B: prefixes have [B+1] elements and used lengths have [B]. When all four tensors are absent, positive maxQ determines B=T/maxQ with exact divisibility; maxQ=0 requires T=0 and denotes an empty batch. Present KV length tensors may instead establish a nonempty B with maxQ=0 and T=0. B=0 requires T=G=0. Fixed KV requires ceil(maxKV/Y)≤INT32_MAX. KV need not exceed Q. The default max=-1 is legal only when ignored.
+
 - G=Σceil(effectiveQ/8), Lmax=max(1,max ceil(effectiveKV/Y)), U=min(8*(K+residualBlockMode),Lmax). Groups do not cross requests.
 - Indices/counts and outputs are INT32; cu prefixes are INT64. Low-level callers provide correct device lengths and G/Lmax without a device-to-host readback.
 

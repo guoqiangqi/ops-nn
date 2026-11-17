@@ -105,6 +105,7 @@ private:
         hasKv_ = t.hasSeqUsedKv != 0;
         hasCuQ_ = cuQ != nullptr;
         hasCuKv_ = t.hasCuSqlenKv != 0;
+        fixedKv_ = t.fixedKvSeqlen;
         residual_ = t.residualBlockMode != 0;
         window_ = t.simdInputWindow;
         tile_ = t.simdTileBlocks;
@@ -467,9 +468,11 @@ private:
             LoadMeta(request_);
             const int32_t r = request_ - metaStart_;
             const int64_t qBase = hasCuQ_ ? prefix_.GetValue(r) : request_ * (totalQ_ / batch_);
-            qLen_ = hasQ_ ? meta_.GetValue(usedMetaOffset_ + r) : prefix_.GetValue(r + 1) - qBase;
+            qLen_ = hasQ_ ? meta_.GetValue(usedMetaOffset_ + r) :
+                              (hasCuQ_ ? prefix_.GetValue(r + 1) - qBase : totalQ_ / batch_);
             kvLen_ = hasKv_ ? meta_.GetValue(usedKvOffset_ + r) :
-                              prefix_.GetValue(kvPrefixOffset_ + r + 1) - prefix_.GetValue(kvPrefixOffset_ + r);
+                              (hasCuKv_ ? prefix_.GetValue(kvPrefixOffset_ + r + 1) - prefix_.GetValue(kvPrefixOffset_ + r) :
+                                          fixedKv_);
             const int64_t n = (qLen_ + Width() - 1) / Width();
             if (target < requestGroup_ + n) {
                 q0_ = (target - requestGroup_) * Width();
@@ -985,7 +988,7 @@ private:
     LocalTensor<uint32_t> pairMask_, out_, broadcastOffsets_;
     int64_t batch_, totalQ_, topK_, groups_, capacity_, width_, by_, usedCore_, workPerCore_, workTail_;
     int64_t head_, qStart_, q0_, qLen_, kvLen_, logicalBlocks_, visibilityBase_, outputBase_, rank_;
-    int64_t metaStart_, request_, requestGroup_, algorithmBytes_;
+    int64_t metaStart_, request_, requestGroup_, algorithmBytes_, fixedKv_;
     int32_t rows_, window_, tile_, buffered_, slot_;
     int32_t kvPrefixOffset_, usedMetaOffset_, usedKvOffset_;
     bool hasQ_, hasKv_, hasCuQ_, hasCuKv_, residual_, pending_[Plan::kOutputSlots], paddingReady_[Plan::kOutputSlots],

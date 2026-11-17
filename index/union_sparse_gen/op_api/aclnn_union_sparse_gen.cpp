@@ -85,16 +85,6 @@ aclnnStatus CheckLengthInputs(const aclTensor* const inputs[Contract::kInputCoun
     const auto* cuSqlenKv = inputs[Contract::kCuKvInput];
     const auto* seqUsedQ = inputs[Contract::kUsedQInput];
     const auto* seqUsedKv = inputs[Contract::kUsedKvInput];
-    if (cuSqlenQ == nullptr && seqUsedQ == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,seqUsedKv",
-                                                 "fixed Q slots require seqUsedQ when cuSqlenQ is null");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (cuSqlenKv == nullptr && seqUsedKv == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenKv,seqUsedKv",
-                                                 "both are null; provide cuSqlenKv or seqUsedKv");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
     const auto& sd = sparseBlockIdx->GetViewShape();
     if (!Contract::InputFits(sd.GetDim(Contract::kHeadAxis), sd.GetDim(Contract::kQueryAxis),
                              sd.GetDim(Contract::kSparseEntryAxis))) {
@@ -103,10 +93,12 @@ aclnnStatus CheckLengthInputs(const aclTensor* const inputs[Contract::kInputCoun
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (!Contract::LengthGeometry(sd.GetDim(Contract::kQueryAxis), cuSqlenQ ? cuSqlenQ->GetViewShape().GetDim(0) : -1,
-                                  seqUsedQ ? seqUsedQ->GetViewShape().GetDim(0) : -1, maxQSeqlen, maxKvSeqlen, batch)) {
+                                  seqUsedQ ? seqUsedQ->GetViewShape().GetDim(0) : -1,
+                                  cuSqlenKv ? cuSqlenKv->GetViewShape().GetDim(0) : -1,
+                                  seqUsedKv ? seqUsedKv->GetViewShape().GetDim(0) : -1, maxQSeqlen, maxKvSeqlen, batch)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             kOpName, "cuSqlenQ,seqUsedQ,T",
-            "prefix requires [B+1]; fixed Q requires maxQ>0 and T=B*maxQ; max attrs must be >=-1");
+            "length tensors must agree on B; Q slots require T divisible by B; fixed lengths require max>=0");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const Shape countShape({sd.GetDim(Contract::kHeadAxis), sd.GetDim(Contract::kQueryAxis)});
@@ -198,6 +190,10 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
         return ACLNN_ERR_PARAM_INVALID;
     }
     const int64_t blockY = blockShape->GetData()[Contract::kBlockYAxis];
+    if (cuSqlenKv == nullptr && seqUsedKv == nullptr && !Contract::FixedKvFits(maxKvSeqlen, blockY)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "maxKvSeqlen", "fixed KV requires 0<=ceil(maxKv/Y)<=INT32_MAX");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     const aclTensor* inputs[] = {sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv};
     auto status = CheckInputTensors(inputs);
     if (status != ACLNN_SUCCESS) {

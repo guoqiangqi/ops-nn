@@ -81,6 +81,7 @@ struct UnionSparseGenTilingData {
     int64_t isInputIdxSorted = 1;
     int64_t residualBlockMode = 0;
     int64_t hasCuSqlenKv = 1;
+    int64_t fixedKvSeqlen = 0;
 };
 
 #endif
