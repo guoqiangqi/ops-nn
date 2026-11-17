@@ -127,8 +127,9 @@ def _fmm_add_supported(
     cmt=3(USE_HF32) + storage format ND。核配 IsAivNumDoubleOfAicNum(标准 950
     MIX_AIC_1_2)按满足处理。
     命中后 NPU 走 AddmmFmmGraph -> fmm(fusedOpType="add", x3=self, bias=null)
-    单kernel: round_out(mm_fp32 + self_fp32)，不携带 alpha/beta(门禁 eps 内
-    偏离 1 的缩放被设备丢弃，golden 同步不缩放——baddbmm review#1 同款结论)。"""
+    单kernel(高性能模式): round_out(round_out(mm_acc) + self)，mm 的 acc 累加值
+    先舍回 C 域再融合，不携带 alpha/beta(门禁 eps 内偏离 1 的缩放被设备丢弃，
+    golden 同步不缩放——baddbmm review#1 同款结论)。"""
     if not _is_950_soc(kwargs):
         return False
     if abs(float(alpha) - 1.0) > _FP32_EPS or abs(float(beta) - 1.0) > _FP32_EPS:
@@ -234,13 +235,20 @@ class AclnnAddmmTestSpec:
                 else bias_term
             )
 
-        # 950 fmm(add) 单kernel路由：mm 保留累加精度 + self fp32 域相加，单次截回
-        # （不携带 alpha/beta——门禁已限 α=β=1 eps 内，缩放被设备丢弃）
+        # 950 fmm(add) 单kernel路由：高性能模式(innerPrecise=HIGH_PERFORMANCE,
+        # cmt=0 时) mm 的 acc 累加值先舍回 C 域(round 到 out dtype)再融合 self
+        # ——对齐 956bae3c1 所述"fmm 高性能路径(acc 舍回 C 域融合)"与本次实测
+        # (bf16 缺失该 round: mismatch 27.3% -> 精度 74%失败)。不携带 alpha/beta
+        # (门禁已限 α=β=1 eps 内, 缩放被设备丢弃)。
         if _fmm_add_supported(
             self_np, mat1_np, mat2_np, out, alpha, beta, cubeMathType, kwargs
         ):
             matmul_result = _kernel_bmm(
-                mat1_np, mat2_np, cubeMathType=cubeMathType, out_dtype=None, **kwargs
+                mat1_np,
+                mat2_np,
+                cubeMathType=cubeMathType,
+                out_dtype=out_dtype,
+                **kwargs,
             )
             add_result = matmul_result.astype(np.float32) + self_np.astype(np.float32)
             return (
