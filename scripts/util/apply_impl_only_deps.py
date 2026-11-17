@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from strip_op_registration import strip_file  # noqa: E402
+from strip_op_registration import strip_file, strip_non_root, norm  # noqa: E402
 
 MACROS = [
     "REGISTER_TILING_TEMPLATE_WITH_ARCH",
@@ -188,6 +188,41 @@ def prune_common_sources(root):
             )
 
 
+def strip_shared_registrations(root, roots):
+    """只保留根算子的注册语句，其余（共享/跨目录/兄弟算子）全部剔除。
+
+    依赖算子目录内的逐条剥离只能覆盖"目录内、且名字能匹配"的情况；
+    共享文件（如 foreach_utils 一次性注册所有 Foreach*、pool/conv 公共 tiling 表）
+    和命名相近的兄弟算子（AdaLayerNorm/AdaLayerNormV2）会漏掉。
+    这里按"注册对象"判断：不是根算子的注册一律删除。
+    """
+    root_names = set(roots)
+    root_norms = {norm(r) for r in root_names}
+    root_dirs = {
+        d
+        for d in root.rglob("*")
+        if d.is_dir()
+        and d.name in root_names
+        and "build" not in d.relative_to(root).parts
+    }
+    touched = 0
+    for f in root.rglob("*.cpp"):
+        rel = f.relative_to(root)
+        if not rel.parts:
+            continue
+        if (
+            rel.parts[0] == "build"
+            or "third_party" in rel.parts
+            or "tests" in rel.parts
+        ):
+            continue
+        if any(rd == f.parent or rd in f.parents for rd in root_dirs):
+            continue
+        if strip_non_root(f, root_norms, MACROS):
+            touched += 1
+    print("[impl-only] non-root registration stripped in {} file(s)".format(touched))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", required=True)
@@ -215,6 +250,7 @@ def main():
         apply_dep(op_dir, root)
 
     prune_common_sources(root)
+    strip_shared_registrations(root, roots)
     return 0
 
 
