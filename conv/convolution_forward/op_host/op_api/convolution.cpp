@@ -1361,7 +1361,7 @@ bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, ac
 bool IsSocVersion960()
 {
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    return npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9202;
 }
 
 static bool CheckPreTransposeGainOn960(uint64_t cout, uint64_t cin, uint64_t dk, uint64_t hk, uint64_t wk,

@@ -104,7 +104,7 @@ bool Conv2dBaseTiling::EnableOptGroup()
         return true;
     }
 
-    if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+    if ((opInfo_->npuArch == NpuArch::DAV_3510 || opInfo_->npuArch == NpuArch::DAV_9202) &&
         optGroupInfo_.enlarge == 1) {
         return false;
     }
@@ -118,7 +118,7 @@ bool Conv2dBaseTiling::EnableOptGroup()
      * index size: 256B
      * offset size: ci1Opt * kh * kw * 17 * 32B
      */
-    if ((apiInputPlatformInfo.npuArch == NpuArch::DAV_9201 || apiInputPlatformInfo.npuArch == NpuArch::DAV_9202) &&
+    if ((apiInputPlatformInfo.npuArch == NpuArch::DAV_3510 || apiInputPlatformInfo.npuArch == NpuArch::DAV_9202) &&
         shapeInfo_.kh == VSELR_KERNEL_SIZE && shapeInfo_.kw == VSELR_KERNEL_SIZE &&
         coutOptAlign <= VSELR_COUT_OPT_SIZE) {
         bool vselrFlag = ConvAlignB(optGroupInfo_.cinOpt, k0) * shapeInfo_.kh * shapeInfo_.kw * coutOptAlign *
@@ -647,7 +647,7 @@ ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
 
 bool Conv2dBaseTiling::IsMNFullLoadKPartia()
 {
-    return (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+    return (opInfo_->npuArch == NpuArch::DAV_3510 || opInfo_->npuArch == NpuArch::DAV_9202) &&
            descInfo_.fMapFormat == ge::Format::FORMAT_NCHW && descInfo_.weightFormat == ge::Format::FORMAT_NCHW &&
            descInfo_.outFormat == ge::Format::FORMAT_NCHW && tilingKeyPara_.fmpTiling == ONLY_M_FULLLOAD_AL1_AL0 &&
            tilingKeyPara_.weightTiling == ONLY_N_FULLLOAD_BL1_BL0 && tilingKeyPara_.l1PingPong == L1_PB_ALL_OPEN &&
@@ -732,7 +732,7 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
         context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     }
     if (flagInfo_.isASWT) {
-        if (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) {
+        if (opInfo_->npuArch == NpuArch::DAV_3510 || opInfo_->npuArch == NpuArch::DAV_9202) {
             context_->SetBlockDim(opInfo_->aicoreNum);
         } else {
             uint64_t totalM = shapeInfo_.ho * shapeInfo_.wo;
@@ -741,7 +741,7 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
             uint64_t batchBlocks = ConvCeilDiv(shapeInfo_.batch, tilingData_.get_innerBatch());
             context_->SetBlockDim(std::min<uint64_t>(batchBlocks * mBlocks * nBlocks, opInfo_->aicoreNum));
         }
-    } else if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+    } else if ((opInfo_->npuArch == NpuArch::DAV_3510 || opInfo_->npuArch == NpuArch::DAV_9202) &&
                tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
         context_->SetBlockDim(opInfo_->aicoreNum);
         context_->SetScheduleMode(1U);
@@ -822,7 +822,7 @@ ge::graphStatus Conv2dBaseTiling::GetWorkspaceSize()
         fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
         workspaces[0] = platform_ascendc::PlatformAscendC(platformInfoPtr).GetLibApiWorkSpaceSize();
     }
-    if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+    if ((opInfo_->npuArch == NpuArch::DAV_3510 || opInfo_->npuArch == NpuArch::DAV_9202) &&
         tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
         auto weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
         if (weightShapePtr != nullptr) {
