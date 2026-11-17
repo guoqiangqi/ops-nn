@@ -151,6 +151,8 @@ protected:
     int64_t groupIndexMode_ = 0;
     // group的大小
     int64_t groupNum_ = 0;
+    // group_index是否2维（[G,2]: col0=组id，col1=行数），0：1维；1：2维
+    int64_t speGroupType_ = 0;
     // 使用的核数
     int64_t usedCoreNum_ = 0;
     // 核数
@@ -241,6 +243,7 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
     row_ = tilingData->inDimx;
     groupIndexMode_ = tilingData->groupIndexMode;
     groupNum_ = tilingData->inGroupNum;
+    speGroupType_ = tilingData->speGroupType;
     coreNum_ = tilingData->maxCoreNum;
     usedCoreNum_ = tilingData->usedCoreNum;
     isRightActivation_ = tilingData->actRight;
@@ -269,13 +272,11 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
     DataCopyPadParams padParams{false, 0, 0, 0};
     // copy_in: x(xDimPerLoop, H)
     LocalTensor<XType> xLocal = xQueue_.AllocTensor<XType>();
-    DataCopyParams dataCopyXParams;
-    dataCopyXParams.blockCount = 1;
-    dataCopyXParams.blockLen = tileData * sizeof(XType);
-    dataCopyXParams.srcStride = 0;
-    dataCopyXParams.dstStride = 0;
-    DataCopyPad(xLocal[0], xGm_[xGmOffset + actOffset], dataCopyXParams, padParams);              // 激活部分
-    DataCopyPad(xLocal[xAlignLength_], xGm_[xGmOffset + gateOffset], dataCopyXParams, padParams); // 门控部分
+    // x 搬入目的 buffer（xQueue_）为双缓冲、源地址由 tiling 静态确定，可开启 Pre-Allocation
+    DataCopyPadExtParams<XType> xPadParams{false, 0, 0, 0};
+    DataCopyExtParams dataCopyXParams{1, static_cast<uint32_t>(tileData * sizeof(XType)), 0, 0, 0};
+    DataCopyPadPreRead(xLocal[0], xGm_[xGmOffset + actOffset], dataCopyXParams, xPadParams); // 激活部分
+    DataCopyPadPreRead(xLocal[xAlignLength_], xGm_[xGmOffset + gateOffset], dataCopyXParams, xPadParams); // 门控部分
     xQueue_.EnQue(xLocal);
     // copy_in: weight_scale(G, H)
     if constexpr (ifXIntIndex_) {
@@ -336,14 +337,24 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
     size_t rowOffset = 0;
     for (int64_t groupIndex = 0; groupIndex < groupNum_; groupIndex++) {
         int64_t realDimx = 0;
-        if (groupIndexMode_ == 2) {
+        int64_t realGroupIndex = groupIndex;
+        if (speGroupType_ == 1) {
+            // 2D group_index [G,2]: col0=组id（ws/qs/bias的组下标），col1=行数
+            if (groupIndexMode_ == 1) { // int32
+                realDimx = static_cast<int64_t>(groupIndexGm_(groupIndex * 2 + 1));
+                realGroupIndex = static_cast<int64_t>(groupIndexGm_(groupIndex * 2));
+            } else { // int64
+                realDimx = groupIndexGm_.template ReinterpretCast<int64_t>()(groupIndex * 2 + 1);
+                realGroupIndex = groupIndexGm_.template ReinterpretCast<int64_t>()(groupIndex * 2);
+            }
+        } else if (groupIndexMode_ == 2) {
             realDimx = groupIndexGm_.template ReinterpretCast<int64_t>()(groupIndex);
         } else {
             realDimx = static_cast<int64_t>(groupIndexGm_(groupIndex));
         }
 
         for (size_t rowIndex = blockIdx_; rowIndex < realDimx && rowOffset + rowIndex < row_; rowIndex += coreNum_) {
-            ProcessSingleRow(groupIndex, rowOffset + rowIndex);
+            ProcessSingleRow(realGroupIndex, rowOffset + rowIndex);
         }
         rowOffset += realDimx;
     }
@@ -363,13 +374,11 @@ DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupType, BiasType, XType, YTy
     // activation_scale按行只搬一次（索引为rowIndex，与group无关），整行loop间复用；MTE2->V同步由本次EnQue/DeQue承接
     if constexpr (hasActScale_) {
         activationScaleLocal_ = activationScaleQueue_.AllocTensor<float>();
-        DataCopyPadParams actScalePadParams{false, 0, 0, 0};
-        DataCopyParams dataCopyActScaleParams;
-        dataCopyActScaleParams.blockCount = 1;
-        dataCopyActScaleParams.blockLen = sizeof(float);
-        dataCopyActScaleParams.srcStride = 0;
-        dataCopyActScaleParams.dstStride = 0;
-        DataCopyPad(activationScaleLocal_[0], activationScaleGm_[rowIndex], dataCopyActScaleParams, actScalePadParams);
+        // activation_scale 目的 buffer（activationScaleQueue_）为双缓冲、源为纯输入 GM，可开启 Pre-Allocation
+        DataCopyPadExtParams<float> actScalePadParams{false, 0, 0, 0};
+        DataCopyExtParams dataCopyActScaleParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+        DataCopyPadPreRead(activationScaleLocal_[0], activationScaleGm_[rowIndex], dataCopyActScaleParams,
+                           actScalePadParams);
         activationScaleQueue_.EnQue(activationScaleLocal_);
         activationScaleLocal_ = activationScaleQueue_.DeQue<float>();
     }
@@ -670,12 +679,10 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
     DataCopyPadParams padParams{false, 0, 0, 0};
     // copy_in: x(xDimPerLoop, H)
     LocalTensor<XType> xLocal = xQueue_.AllocTensor<XType>();
-    DataCopyParams dataCopyXParams;
-    dataCopyXParams.blockCount = 1;
-    dataCopyXParams.blockLen = 2 * tileData * sizeof(XType);
-    dataCopyXParams.srcStride = 0;
-    dataCopyXParams.dstStride = 0;
-    DataCopyPad(xLocal[0], xGm_[xGmOffset + ubOffset], dataCopyXParams, padParams); // 激活部分
+    // x 搬入目的 buffer（xQueue_）为双缓冲、源地址由 tiling 静态确定，可开启 Pre-Allocation
+    DataCopyPadExtParams<XType> xPadParams{false, 0, 0, 0};
+    DataCopyExtParams dataCopyXParams{1, static_cast<uint32_t>(2 * tileData * sizeof(XType)), 0, 0, 0};
+    DataCopyPadPreRead(xLocal[0], xGm_[xGmOffset + ubOffset], dataCopyXParams, xPadParams); // 激活部分
     xQueue_.EnQue(xLocal);
     // copy_in: weight_scale(G, H)
     if constexpr (ifXIntIndex_) {
