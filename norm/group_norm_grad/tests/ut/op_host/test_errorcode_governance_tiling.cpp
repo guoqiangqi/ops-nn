@@ -15,6 +15,11 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "infershape_test_util.h"
+#include "array_ops.h"
+#include "ut_op_common.h"
+#include "../../../norm/rms_norm_dynamic_mx_quant/op_graph/rms_norm_dynamic_mx_quant_proto.h"
+#include "../../../norm/rms_norm_quant_v2/op_graph/rms_norm_quant_v2_proto.h"
 
 using namespace std;
 using namespace ge;
@@ -281,17 +286,60 @@ static void BnV3TilingCase(const string &compileInfo, gert::StorageShape xShape,
 TEST(ErrorCodeGovernance, BnV3_Tiling_core_num_zero_2369)
 {
     gert::StorageShape x_shape = {{2, 64, 4, 4}, {2, 64, 4, 4}};
-    BnV3TilingCase(MakePlatform("0", nullptr, nullptr), x_shape, ge::DT_FLOAT16);
+    BnV3TilingCase(MakePlatform("0", nullptr, "Ascend950"), x_shape, ge::DT_FLOAT16);
 }
 
 TEST(ErrorCodeGovernance, BnV3_Tiling_x_zero_dim_2374)
 {
     gert::StorageShape x_shape = {{2, 0, 4, 4}, {2, 0, 4, 4}}; // 含 0 维，违反全正约束
-    BnV3TilingCase(MakePlatform(nullptr, nullptr, nullptr), x_shape, ge::DT_FLOAT16);
+    BnV3TilingCase(MakePlatform(nullptr, nullptr, "Ascend950"), x_shape, ge::DT_FLOAT16);
 }
 
 TEST(ErrorCodeGovernance, BnV3_Tiling_bad_x_dtype_2377)
 {
     gert::StorageShape x_shape = {{2, 64, 4, 4}, {2, 64, 4, 4}};
-    BnV3TilingCase(MakePlatform(nullptr, nullptr, nullptr), x_shape, ge::DT_INT32); // dtype 不在支持集
+    BnV3TilingCase(MakePlatform(nullptr, nullptr, "Ascend950"), x_shape, ge::DT_INT32); // dtype 不在支持集
+}
+
+
+// ===== infershape 类（op-desc 直调，绕过 aclnn L2）=====
+TEST(ErrorCodeGovernance, RmsMx_InferShape_x_rank_8_13530)
+{
+    ge::op::RmsNormDynamicMxQuant op;
+    op.UpdateInputDesc("x", create_desc({2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_BF16)); // rank=8 违反 [1,7]
+    op.UpdateInputDesc("gamma", create_desc({128}, ge::DT_BF16));
+    op.UpdateInputDesc("beta", create_desc({128}, ge::DT_BF16));
+    op.SetAttr("epsilon", 1e-6f);
+    op.SetAttr("scale_alg", static_cast<int64_t>(0));
+    op.SetAttr("round_mode", std::string("rint"));
+    op.SetAttr("dst_type", static_cast<int64_t>(40));
+    op.SetAttr("output_rstd", false);
+    Runtime2TestParam param{{"epsilon", "scale_alg", "round_mode", "dst_type", "output_rstd"}};
+    EXPECT_NE(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
+TEST(ErrorCodeGovernance, RmsV2_InferDataType_dst_type_99_13621)
+{
+    ge::op::RmsNormQuantV2 op;
+    op.UpdateInputDesc("x", create_desc({32, 128}, ge::DT_BF16));
+    op.UpdateInputDesc("gamma", create_desc({128}, ge::DT_BF16));
+    op.UpdateInputDesc("scales1", create_desc({1}, ge::DT_FLOAT));
+    op.SetAttr("dst_type", static_cast<int64_t>(99)); // 非法属性值
+    op.SetAttr("epsilon", 1e-6f);
+    op.SetAttr("div_mode", true);
+    Runtime2TestParam param{{"dst_type", "epsilon", "div_mode"}};
+    EXPECT_NE(InferDataTypeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
+TEST(ErrorCodeGovernance, RmsV2_InferShape_rank9_empty_13617)
+{
+    ge::op::RmsNormQuantV2 op;
+    // 9 维且含 0 维：进空 shape 分支后 rank>8 违反
+    op.UpdateInputDesc("x", create_desc({0, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_BF16));
+    op.UpdateInputDesc("gamma", create_desc({1}, ge::DT_BF16));
+    op.UpdateInputDesc("scales1", create_desc({1}, ge::DT_FLOAT));
+    op.SetAttr("dst_type", static_cast<int32_t>(1));
+    op.SetAttr("epsilon", 1e-6f);
+    Runtime2TestParam param{{"dst_type", "epsilon"}};
+    EXPECT_NE(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
 }
