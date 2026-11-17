@@ -359,6 +359,9 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     }
 #endif
     SetFixpipeQuant<yType>(params);
+    // unitFlag：单输出读后翻回 MAD 可写（WITH_FLIP）；双输出第一路读后保持 FIX 可读（ENABLE_ONLY），
+    // 由第二路 params1 显式覆盖为 WITH_FLIP 翻回——镜像 conv2d_small_kernel DoCopyOut 的 dualOutput 语义。
+    params.unitFlag = hasSecondOutput_ ? conv::UNIT_FLAG_ENABLE_ONLY : conv::UNIT_FLAG_ENABLE_WITH_FLIP;
     uint64_t batchOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * diHiWi_;
     uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
     if (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
@@ -373,6 +376,9 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     if (hasSecondOutput_) {
         FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> params1 = params;
         SetFixpipeQuant<y1Type, true>(params1);
+        // params1 经拷贝继承第一路 unitFlag（ENABLE_ONLY），必须显式覆盖为 WITH_FLIP 读后翻回 MAD 可写，
+        // 否则 C0 永不翻回、下一轮首个 mmad 硬件死等（评审条件 C3；当前 4 入口均不传 y1，路径不可达仍保守实现）。
+        params1.unitFlag = conv::UNIT_FLAG_ENABLE_WITH_FLIP;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
         // 第二路输出（y1）独立 relu：覆盖为 enRelu1（params 继承的是 y0 的 enRelu）。
         params1.preReluMode = static_cast<ReluMode>(tiling_->enRelu1);
