@@ -608,7 +608,7 @@ VC 已在 Mmad 前完成 weight 反量化，因此 Fixpipe 阶段：
 - `antiquantScale`：FP32，AIV 在 Mmad 前消费；
 - `quantScale/quantOffset`：输出量化参数，若原 ASW 对应 y 场景需要，仍由 AIC 按原路径处理。
 
-L0C 乒乓、首个 tile 后的搬出、`isFirstTile_` 和 round 调度保持 ASW 语义。
+L0C 乒乓、首个 tile 后的搬出和 round 调度保持 ASW 语义。
 
 ## 9. 流水与同步设计
 

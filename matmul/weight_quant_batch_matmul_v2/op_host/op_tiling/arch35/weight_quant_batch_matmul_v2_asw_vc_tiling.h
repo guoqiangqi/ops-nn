@@ -13,8 +13,7 @@
  * \brief ASW-VC（adaptive sliding window - vector cube）模板 tiling。
  *        场景：A16W4 pergroup（x fp16 ND，weight int4 FRACTAL_NZ，antiquant_scale fp16），
  *        vector 核先做 pergroup 反量化写入 L1(TSCM)，cube 核再做 F16×F16 matmul。
- *        tiling 主体复用 ASW（继承 WeightQuantBatchMatmulV2TilingASW），输出平铺的
- *        WeightQuantBatchMatmulV2ASWVCTilingDataParams（供 ASW-VC kernel 使用）。
+ *        输出平铺的 WeightQuantBatchMatmulV2ASWVCTilingDataParams（供 ASW-VC kernel 使用）。
  */
 
 #pragma once
@@ -25,11 +24,14 @@
 namespace optiling {
 namespace weight_quant_batch_matmul_v2 {
 
-class WeightQuantBatchMatmulV2TilingASWVC : public WeightQuantBatchMatmulV2TilingASW {
+class WeightQuantBatchMatmulV2TilingASWVC : public WeightQuantBatchMatmulV2Tiling {
 public:
     explicit WeightQuantBatchMatmulV2TilingASWVC(gert::TilingContext* context)
-        : WeightQuantBatchMatmulV2TilingASW(context)
+        : WeightQuantBatchMatmulV2Tiling(context)
     {
+        if (context->GetCompileInfo() == nullptr) {
+            InitCompileInfo();
+        }
     }
     ~WeightQuantBatchMatmulV2TilingASWVC() override = default;
 
@@ -38,15 +40,38 @@ protected:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
     uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
 private:
     ge::graphStatus InstantiateTilingData();
-    // 基类 tilingData_（ASWCustom）计算完成后，平铺映射到 ASW-VC 结构并写入 pergroup 参数
+    void ResetBaseTiling();
+    ge::graphStatus CalRebalanceBlock();
+    uint64_t GetMaxBaseWithLimit(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix,
+                                 bool isMemoryBound) const;
+    double GetBalanceRateWithTail(uint64_t baseM, uint64_t baseN) const;
+    void CalBaseK();
+    void CalTailBasicBlock();
+    bool IsValidWeightNzTailSplit(uint64_t splitCnt) const;
+    void CalL1Tiling();
+    void CalL1BufferNum();
+    uint64_t CalcUbSize(uint64_t baseN, uint64_t kL1) const;
+    void MapRunInfoToTiling();
+    bool CheckAntiQuantScale(uint64_t baseN, uint64_t dbL0c = 1) const;
+    void SetTilingData();
+    void SetBatchParams();
+    wqbmmv2_tiling::L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const;
+    uint64_t GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
+    uint64_t GetSizeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
     void MapToVcTilingData();
 
+    std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams> tilingData_;
+    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams);
     std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams> vcTilingData_;
     size_t vcTilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams);
+    BasicTiling basicTiling_;
+    ASWRunInfo runInfo_;
+    AdaptiveSlidingWindow adaptiveWin_;
 };
 } // namespace weight_quant_batch_matmul_v2
 } // namespace optiling
