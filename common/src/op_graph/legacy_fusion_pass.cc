@@ -39,7 +39,7 @@
 //   - MatmulQuantToFixpipeFusionPass 实现额外依赖 OriginDataType 公共 API（同版本号的不同 CANN 包
 //     API 可用性可能不同），桩单独复刻弱符号探测
 // 白名单说明（对照 opbase 仓 scripts/fusion_config/fusion_pass/config/support_fusion_pass.json，
-// 实际生效以部署环境 OPP 白名单为准）：50 个中 47 个在 3510(ascend950) 名单内、正常生效；
+// 实际生效以部署环境 OPP 白名单为准）：60 个中 57 个在 3510(ascend950) 名单内、正常生效；
 // 其余 3 个（仅 5102 名单的 Conv2DTransposeWeightTransFusionPass，及名单暂未收录的
 // QuantBatchMatmulV3TransposeLimitFusionPass、WeightQuantBatchMatmulV2TransposeNZFusionPass）
 // fe 会 force close 跳过，待白名单侧补录后生效，故保留登记
@@ -68,6 +68,18 @@ STUB_REG_PASS("UniqueSortFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
 STUB_REG_PASS("WhereFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 STUB_REG_PASS("ZZMatMulTOQBMMV3FusionPass", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS, 0x04, 90000000);
 
+// ===== REG_DECOMPOSE_PASS（分解改写类，9 个）：V1→V2 算子承接改写，实现无守卫或守卫 90000000，
+// 固定 kCompatibleInherited（运行门槛 9.0），与融合 pass 同体系注册到 kCompat 分区、同等待遇桥接 =====
+STUB_REG_PASS("ADeformableConv2dPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv2DBackpropFilterToV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv2DBackpropInputToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv2DTransposeToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv3DBackpropFilterToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv3DBackpropInputToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv3DTransposeToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("Conv3dToConv3dV2FusionPass", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("DepthwiseToConv2dFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+
 #if GE_COMPILER_VERSION_NUM >= 90100000
 // ===== 编译门槛 9.1 组（22 个）：实现编译守卫为 90000000 < 90100000 =====
 // 固定 kCompatibleInherited（运行期不降级，运行门槛 9.0）
@@ -94,6 +106,7 @@ STUB_REG_PASS("QuantBatchMatmulV3TransposeLimitFusionPass", fe::BUILT_IN_GRAPH_P
 STUB_REG_PASS("QuantBatchMatmulV4TransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90100000);
 STUB_REG_PASS("WeightQuantBatchMatmulV2TransposeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90100000);
 STUB_REG_PASS("WeightQuantBatchMatmulV2TransposeNZFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90100000);
+STUB_REG_PASS("Conv2DTransposeFixpipeFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 #endif // GE_COMPILER_VERSION_NUM >= 90100000
 
 #if GE_COMPILER_VERSION_NUM >= 90200000
