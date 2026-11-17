@@ -54,7 +54,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     } else if (IsMXFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
-        if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+        if (compileInfo_.npuArch == Ops::Base::DAV_9201) {
             QuantBatchMatmulInfo qbmmParams;
             BuildQbmmParams(qbmmParams);
             QuantBatchMatmulV3CompileInfo qbmmCompileInfo = {};
@@ -135,7 +135,7 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 // and reduce baseM in steps of 16 until the layout fits; stop if baseM is already too small.
 void TransposeQuantBatchMatMulAswTiling::CapBaseMForDequantUb()
 {
-    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
+    if (compileInfo_.npuArch != Ops::Base::DAV_9201 && compileInfo_.npuArch != Ops::Base::DAV_9202) {
         return;
     }
     // Budget formula consistent with BlockEpilogueDequant::SetupUbLayout (CV=1):
