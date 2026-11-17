@@ -39,6 +39,7 @@ _FIELDS = (
 _LOCK = threading.RLock()
 _BINDINGS = {}
 _FAILED_BINDINGS = {}
+_SOURCE_EXCHANGE_GENERATIONS = {}
 
 
 def _metadata(arguments):
@@ -147,7 +148,38 @@ def _acquire_mesh(hccl, comm, group, key):
     return channels, dies[rank]
 
 
-def _load_communication(path, *, compact_s8=False):
+def _exchange_compact_sources(lib, group, key, source, shape):
+    """Exchange registered source metadata eagerly for one binding lifetime."""
+    rank = dist.get_rank(group)
+    address = source.data_ptr()
+    size = source.numel() * source.element_size()
+    token = ctypes.c_uint64()
+    if lib.mc2_column_source_token(address, size, ctypes.byref(token)):
+        detail = lib.mc2_column_error()
+        raise RuntimeError(f'Export CCU source token: {detail.decode(errors="replace") if detail else "CCU runtime error"}')
+    generation = _SOURCE_EXCHANGE_GENERATIONS.get(key, 0) + 1
+    _SOURCE_EXCHANGE_GENERATIONS[key] = generation
+    keys = [f'{key}/source-metadata/{generation}/{peer}' for peer in range(_TP)]
+    store = dist.distributed_c10d._get_default_store()
+    record = {'rank': rank, 'shape': list(shape), 'bytes': size, 'source': address, 'token': token.value}
+    store.set(keys[rank], json.dumps(record))
+    store.wait(keys, timedelta(seconds=120))
+    records = [json.loads(store.get(peer_key)) for peer_key in keys]
+    for peer, metadata in enumerate(records):
+        if (metadata.get('rank') != peer or metadata.get('shape') != list(shape)
+                or metadata.get('bytes') != size):
+            raise RuntimeError(f'Inconsistent CCU source metadata from rank {peer}')
+        for field in ('source', 'token'):
+            value = metadata.get(field)
+            if type(value) is not int or not (0 <= value < 1 << 64) or (field == 'source' and value == 0):
+                raise RuntimeError(f'Invalid CCU source {field} from rank {peer}')
+    if records[rank] != record:
+        raise RuntimeError('The exchanged CCU metadata does not match the local registered source')
+    words = ctypes.c_uint64 * _TP
+    return words(*(item['source'] for item in records)), words(*(item['token'] for item in records))
+
+
+def _load_communication(path, *, compact_s8=False, prepare_peer_sources=False):
     lib = ctypes.CDLL(str(path))
 
     def declare(name, restype, *argtypes):
@@ -158,6 +190,10 @@ def _load_communication(path, *, compact_s8=False):
     ptr, u32, u64 = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint64
     declare('error', ctypes.c_char_p)
     declare('prepare_v2', ptr, ptr, u32, u32, u32, u32, u32, ctypes.POINTER(u64), u64, u64, u64, u64)
+    if prepare_peer_sources:
+        declare('source_token', ctypes.c_int, u64, u64, ctypes.POINTER(u64))
+        declare('prepare_v3', ptr, ptr, u32, u32, u32, u32, u32, ctypes.POINTER(u64),
+                u64, u64, u64, u64, ctypes.POINTER(u64), ctypes.POINTER(u64), u32)
     declare('set_target', ctypes.c_int, ptr, u64)
     for stage in ('ready', 'data', 'ready_serial', 'data_serial', 'finish'):
         declare('launch_' + stage, ctypes.c_int, ptr, ptr)
@@ -184,7 +220,9 @@ class _Binding:
             raise ValueError('MC2 requires a dedicated HCCL group configured with CCU-MS mode 5')
         mb, seq, width = self.shape
         self.compact_s8 = (mb, seq) in _COMPACT_S8_LAYOUTS
-        self.lib = _load_communication(library, compact_s8=self.compact_s8)
+        prepare_peer_sources = (mb, seq) == (4, S8_SEQUENCE_LENGTH)
+        self.lib = _load_communication(library, compact_s8=self.compact_s8,
+                                       prepare_peer_sources=prepare_peer_sources)
         rows = mb * _TP * seq
         device = self.device
         self.source = torch.empty((rows, width), dtype=torch.bfloat16, device=device)
@@ -207,9 +245,16 @@ class _Binding:
         self.channels, die = _acquire_mesh(_hccl, self.comm, group, group_key)
         # Reserve a valid target for plan registration. Each invocation binds a
         # distinct output address before placing its data tasks on the stream.
-        plan = self.lib.mc2_column_prepare_v2(
+        prepare = self.lib.mc2_column_prepare_v2
+        peer_arguments = ()
+        if prepare_peer_sources:
+            sources, tokens = _exchange_compact_sources(self.lib, group, group_key, self.source, self.shape)
+            prepare = self.lib.mc2_column_prepare_v3
+            peer_arguments = (sources, tokens, _TP)
+        plan = prepare(
             self.comm, dist.get_rank(group), mb, seq, publication_rows(seq, mb), die, self.channels,
-            self.source.data_ptr(), self.source.data_ptr(), self.flags.data_ptr(), self.done.data_ptr())
+            self.source.data_ptr(), self.source.data_ptr(), self.flags.data_ptr(), self.done.data_ptr(),
+            *peer_arguments)
         if not plan:
             self._raise('prepare CCU plan')
         self.plan = plan

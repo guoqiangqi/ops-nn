@@ -91,6 +91,8 @@ struct CommunicationPlan{
  HcclComm comm{};uint32_t rank{},die{};
  std::vector<uint64_t> channels;CcuInsHandle instance{};CcuKernelHandle control{},data{};
  uint64_t source{},target{},flags{},done{},sourceToken{},targetToken{};
+ bool peerSourcesPrepared=false;
+ std::array<uint64_t,TP8ChunkLayout::World> peerSources{},peerTokens{};
  std::string resources;
 };
 struct PollScratch { c::Variable ready,polls,one,value; PollScratch(){one=1;} };
@@ -156,7 +158,7 @@ static CcuResult Data(CcuKernelArg raw){
  std::conditional_t<CompactS8,Unused,PollScratch> scratch;
  std::vector<c::Variable> inputs,tokens;inputs.reserve(TP8ChunkLayout::World);tokens.reserve(TP8ChunkLayout::World);uint32_t ch=0;
  for(uint32_t peer=0;peer<TP8ChunkLayout::World;++peer){
-  if(peer==p.rank){inputs.emplace_back();tokens.emplace_back();}
+  if(peer==p.rank || p.peerSourcesPrepared){inputs.emplace_back();tokens.emplace_back();}
   else{inputs.emplace_back(c::GetResByChannel<c::Variable>(p.channels[ch],0));tokens.emplace_back(c::GetResByChannel<c::Variable>(p.channels[ch],2));++ch;}
  }
  using PublicationVariable=std::conditional_t<CompactS8,Unused,c::Variable>;
@@ -167,13 +169,23 @@ static CcuResult Data(CcuKernelArg raw){
  PublicationVariable fullReady,chunk;
  if constexpr(CompactS8){
   c::LoadArg(offset,4);length=TP8ChunkLayout::BlockBytes;
-  // This mission follows the producer on the same stream. Each peer's
-  // source base and token notifications also signal that its OProj has finished.
-  for(auto channel:p.channels){
-   c::WriteVariableWithNotify(channel,inputs[p.rank],0,0,1);
-   c::WriteVariableWithNotify(channel,tokens[p.rank],2,0,4);
+  if(p.peerSourcesPrepared){
+   // Assign the immutable metadata on every execution. Captured replays do
+   // not rely on CCU variables retaining values from an earlier mission.
+   for(uint32_t peer=0;peer<TP8ChunkLayout::World;++peer)if(peer!=p.rank){
+    inputs[peer]=p.peerSources[peer];tokens[peer]=p.peerTokens[peer];
+   }
+   for(auto channel:p.channels)c::NotifyRecord(channel,0,1);
+   for(auto channel:p.channels)c::NotifyWait(channel,0,1);
+  }else{
+   // This mission follows the producer on the same stream. Each peer's
+   // source base and token notifications also signal that its OProj has finished.
+   for(auto channel:p.channels){
+    c::WriteVariableWithNotify(channel,inputs[p.rank],0,0,1);
+    c::WriteVariableWithNotify(channel,tokens[p.rank],2,0,4);
+   }
+   for(auto channel:p.channels)c::NotifyWait(channel,0,5);
   }
-  for(auto channel:p.channels)c::NotifyWait(channel,0,5);
  }else{
   c::LoadArg(flags,4);c::LoadArg(done,5);c::LoadArg(fullReady,8);c::LoadArg(chunk,6);c::LoadArg(offset,7);status=0;length=TP8ChunkLayout::BlockBytes;
   CCU_IF(chunk==0){
@@ -251,6 +263,7 @@ static void CheckResourceBudget(CommunicationPlan& p,const char* instanceQuery){
   ",\"data_fanout\":"+std::to_string(p.layout.Fanout())+
   ",\"data_iterations\":"+std::to_string(p.layout.DataIterations())+
   ",\"data_iteration_bytes\":"+std::to_string(p.layout.IterationBytes())+
+  ",\"peer_sources_prepared\":"+(p.peerSourcesPrepared?"true":"false")+
   ",\"instructions_checked_during_registration\":true}";
  lastResources=p.resources;
  // INS is reported as zero by this API; its regions and pinned Var/Event
@@ -265,9 +278,16 @@ struct RegistrationRound{
 };
 extern "C" const char* mc2_column_resources(void* handle){return handle?static_cast<CommunicationPlan*>(handle)->resources.c_str():lastResources.c_str();}
 extern "C" const char* mc2_column_error(){return error.c_str();}
-extern "C" void* mc2_column_prepare_v2(void* comm,uint32_t rank,uint32_t mb,
+extern "C" int mc2_column_source_token(uint64_t source,uint64_t bytes,uint64_t* token){
+ try{
+  if(!source || !bytes || !token)throw std::runtime_error("valid source, span and token output required");
+  Check((int)HcommCcuGetMemToken(source,bytes,token),"export source token");return 0;
+ }catch(const std::exception& e){error=e.what();return 1;}
+}
+static void* Prepare(void* comm,uint32_t rank,uint32_t mb,
     uint32_t sequence,uint32_t rowsPerFlag,uint32_t die,const uint64_t* channels,
-    uint64_t source,uint64_t target,uint64_t flags,uint64_t done){
+    uint64_t source,uint64_t target,uint64_t flags,uint64_t done,
+    const uint64_t* peerSources,const uint64_t* peerTokens,uint32_t peerCount){
  try{
   lastResources.clear();
   if(!comm || !channels || !source || !target || !flags || !done || rank>=TP8ChunkLayout::World)
@@ -286,6 +306,17 @@ extern "C" void* mc2_column_prepare_v2(void* comm,uint32_t rank,uint32_t mb,
   std::fprintf(stdout,"MC2_CCU_INSTANCE query=%s instance=%llu\n",selectedInstance.query,static_cast<unsigned long long>(p->instance));std::fflush(stdout);
   Check((int)HcommCcuGetMemToken(source,p->layout.SourceBytes(),&p->sourceToken),"source token");
   Check((int)HcommCcuGetMemToken(target,p->layout.TargetBytes(),&p->targetToken),"target token");
+  if(peerSources || peerTokens || peerCount){
+   if(!peerSources || !peerTokens || peerCount!=TP8ChunkLayout::World || mb!=4 || sequence!=8)
+    throw std::runtime_error("prepared peer sources require a complete B4/S8 table");
+   for(uint32_t peer=0;peer<TP8ChunkLayout::World;++peer){
+    if(!peerSources[peer])throw std::runtime_error("prepared peer source address is zero");
+    p->peerSources[peer]=peerSources[peer];p->peerTokens[peer]=peerTokens[peer];
+   }
+   if(p->peerSources[rank]!=source || p->peerTokens[rank]!=p->sourceToken)
+    throw std::runtime_error("prepared local source metadata differs from the registered source");
+   p->peerSourcesPrepared=true;
+  }
   CheckResourceBudget(*p,selectedInstance.query);
   RegistrationRound registration(p->instance);const void* args[]={p.get()};
   const auto name=std::string("MegaKDA_MC2_CCU_MS_TP8_B")+std::to_string(mb)+"_S"+std::to_string(sequence);
@@ -301,6 +332,20 @@ extern "C" void* mc2_column_prepare_v2(void* comm,uint32_t rank,uint32_t mb,
   ++registrationCount;
   return p.release();
  }catch(const std::exception& e){error=e.what();if(!lastResources.empty())error+=" resources="+lastResources;std::fprintf(stderr,"MC2_COLUMN_ERROR %s\n",error.c_str());return nullptr;}
+}
+extern "C" void* mc2_column_prepare_v2(void* comm,uint32_t rank,uint32_t mb,
+    uint32_t sequence,uint32_t rowsPerFlag,uint32_t die,const uint64_t* channels,
+    uint64_t source,uint64_t target,uint64_t flags,uint64_t done){
+ return Prepare(comm,rank,mb,sequence,rowsPerFlag,die,channels,source,target,flags,done,nullptr,nullptr,0);
+}
+extern "C" void* mc2_column_prepare_v3(void* comm,uint32_t rank,uint32_t mb,
+    uint32_t sequence,uint32_t rowsPerFlag,uint32_t die,const uint64_t* channels,
+    uint64_t source,uint64_t target,uint64_t flags,uint64_t done,
+    const uint64_t* peerSources,const uint64_t* peerTokens,uint32_t peerCount){
+ if(!peerSources || !peerTokens || peerCount!=TP8ChunkLayout::World){
+  error="prepare_v3 requires all eight peer sources and tokens";return nullptr;
+ }
+ return Prepare(comm,rank,mb,sequence,rowsPerFlag,die,channels,source,target,flags,done,peerSources,peerTokens,peerCount);
 }
 static int Launch(void* handle,void* stream,uint32_t stage,uint32_t chunk=0){
  try{auto& p=*static_cast<CommunicationPlan*>(handle);
