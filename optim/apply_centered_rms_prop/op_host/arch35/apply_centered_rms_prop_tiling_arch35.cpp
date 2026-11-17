@@ -100,8 +100,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto shape = EnsureNotScalar(inputShape->GetStorageShape());
         auto desc = context->GetInputDesc(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
-        OP_CHECK_IF(desc->GetDataType() != *dataType || shape != varShape,
-                    OP_LOGE(context, "var and input[%d] must have identical dtype and shape", idx),
+        OP_CHECK_IF(desc->GetDataType() != *dataType,
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                        context->GetNodeName(), (std::string("var, ") + inputNames[idx]).c_str(),
+                        (Ops::Base::ToString(*dataType) + ", " + Ops::Base::ToString(desc->GetDataType())).c_str(),
+                        "All ND inputs must use the same dtype"),
                     return ge::GRAPH_FAILED);
         if (shape != varShape) {
             const std::string paramName = std::string("var and ") + inputNames[idx];
@@ -153,7 +156,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto outputDesc = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     OP_CHECK_IF(outputDesc->GetDataType() != *dataType,
-                OP_LOGE(context, "output var must have the same dtype as all inputs"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "output var, var",
+                    (Ops::Base::ToString(outputDesc->GetDataType()) + ", " + Ops::Base::ToString(*dataType)).c_str(),
+                    "output var must have the same dtype as all inputs"),
+                return ge::GRAPH_FAILED);
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
         // use_locking is a TensorFlow scheduling hint only ("if True, the variables are
@@ -200,16 +207,19 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error; lower layer already reported the first error"),
+                return ge::GRAPH_FAILED);
 
     // 2. Get shape and dtype
     int64_t totalIdx;
     ge::DataType dataType;
     OP_CHECK_IF(GetShapeAttrsInfo(context, &totalIdx, &dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeAttrsInfo error; lower layer already reported the first error"),
+                return ge::GRAPH_FAILED);
 
     // 3. Workspace
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error; lower layer already reported the first error"),
                 return ge::GRAPH_FAILED);
 
     // 4. Set tiling data
