@@ -296,17 +296,20 @@ class PreparedSequenceInputs:
             beta = vselect(vload(self.ub_beta_raw, 0), zero, cond_mask=used)
             vstore(self.ub_beta, 0, beta, mask)
             vstore(self.ub_beta_neg, 0, vmuls(beta, -1.0, mask=mask), mask)
-            offset = vload(raw, (min(valid, 32) - 1) * 64)
-            if not input_chunk32:
-                offset = zero
-            last = vload(raw, (valid - 1) * 64)
-            for row in dsl_range(0, min(valid, 32), 1, unroll=4):
-                vstore(self.current_prefix, row * 64, vload(raw, row * 64), mask)
-            if valid > 32:
-                last = vadd(last, offset, mask=mask)
-                for row in dsl_range(32, valid, 1, unroll=4):
-                    back = vload(raw, row * 64)
-                    vstore(self.current_prefix, row * 64, vadd(back, offset, mask=mask), mask)
+            last = vload(raw, (valid - 1) * D_HALF)
+            for row in dsl_range(0, min(valid, CHUNK_SIZE), 1, unroll=4):
+                vstore(self.current_prefix, row * D_HALF, vload(raw, row * D_HALF), mask)
+            if valid > CHUNK_SIZE:
+                if input_chunk32:
+                    offset = vload(raw, (CHUNK_SIZE - 1) * D_HALF)
+                    last = vadd(last, offset, mask=mask)
+                    for row in dsl_range(CHUNK_SIZE, valid, 1, unroll=4):
+                        back = vload(raw, row * D_HALF)
+                        vstore(self.current_prefix, row * D_HALF, vadd(back, offset, mask=mask), mask)
+                else:
+                    # A C64 prefix already includes the first 32 tokens.
+                    for row in dsl_range(CHUNK_SIZE, valid, 1, unroll=4):
+                        vstore(self.current_prefix, row * D_HALF, vload(raw, row * D_HALF), mask)
             for row in dsl_range(valid, 64, 1, unroll=2):
                 vstore(self.current_prefix, row * 64, last, mask)
             vmem_bar("vst_vld")
