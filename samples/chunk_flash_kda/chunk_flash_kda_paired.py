@@ -32,7 +32,7 @@ from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.tensor import reinterpret, tile_slice
 
 from .chunk_flash_kda_persistent import (
-    PreparedSequenceInputs, cast_and_pack_bf16, load_prepared_fp32_tile, load_sequence_tile, run_persistent_flash_kda,
+    PreparedSequenceInputs, load_prepared_fp32_tile, load_sequence_tile, run_persistent_flash_kda,
 )
 
 
@@ -95,7 +95,12 @@ class TallOperands:
                           vmul(value, beta, mask=mask))
                 for field in (0, 1, 2, 3):
                     target = panel * 128 + field * 32 + row if is_c32 else field * 64 + token
-                    packed = cast_and_pack_bf16(fields[field], mask)
+                    if const_expr(field == K_DECAYED_BETA_OPERAND_INDEX):
+                        half = vcast(fields[field], dtypes.float16, mask=mask)
+                        # The common DMA packet transports both types in raw 16-bit lanes.
+                        packed = vreinterpret(vpack(vreinterpret_lanes(half, dtypes.uint32), dtypes.uint16), dtypes.bfloat16)
+                    else:
+                        packed = cast_and_pack_bf16(fields[field], mask)
                     vstore_strided(self.tall_staging, target * 16, packed, low,
                                    block_stride=self.tall_staging.physical_layout.stride[0] // 16)
 
@@ -108,6 +113,10 @@ class TallOperands:
         slot = self.l1_recurrent_operands.next_read()
         self.operand_tiles = [tile_slice(slot, (self.recurrent_chunk, 128), (field, 0))
                               for field in range(4)]
+        fp16_packet = reinterpret(slot, dtype=dtypes.float16)
+        self.weighted_key_fp16 = tile_slice(
+            fp16_packet, (self.recurrent_chunk, 128), (K_DECAYED_BETA_OPERAND_INDEX, 0),
+        )
 
 
 class PairedInputs(TallOperands, PreparedSequenceInputs):
@@ -405,37 +414,14 @@ class PairedCube:
         self.compose_odd_even_lower32_to64_accum_full64(negative, self.packed_inv64_l1)
 
     def compute_u_pre_and_w(self, preprocessing, recurrent_state):
-        inverse_l0a = self._load_resident_inv_to_l0a()
-        k_beta_l0b = self._load_beta_to_l0b(preprocessing.operand_tiles[K_DECAYED_BETA_OPERAND_INDEX])
+        inverse_fp16 = self._load_resident_inv_to_l0a(self.packed_inv64_l1, dtypes.float16)
+        k_beta_l0b = self._load_beta_to_l0b(preprocessing.weighted_key_fp16, dtypes.float16)
         # W uses O's accumulator until Q@state, so its L1 copy can overlap U_pre.
-        matmul(
-            self.l0c_o,
-            reinterpret(
-                inverse_l0a,
-                layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)),
-                offset=0,
-                physical_layout=make_layout(
-                    ((CHUNK_SIZE + 15) // 16, (CHUNK_SIZE + 15) // 16, 16, 16), stride=inverse_l0a.physical_layout.stride
-                ),
-            ),
-            k_beta_l0b,
-            init=True,
-        )
+        matmul(self.l0c_o, inverse_fp16, k_beta_l0b, init=True)
         mem_copy(self.w_l1.next_write(), self.l0c_o)
+        inverse_bf16 = self._load_resident_inv_to_l0a(self.resident_inv_l1, dtypes.bfloat16)
         v_beta_l0b = self._load_beta_to_l0b(preprocessing.operand_tiles[V_BETA_OPERAND_INDEX])
-        matmul(
-            self.l0c_w,
-            reinterpret(
-                inverse_l0a,
-                layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)),
-                offset=0,
-                physical_layout=make_layout(
-                    ((CHUNK_SIZE + 15) // 16, (CHUNK_SIZE + 15) // 16, 16, 16), stride=inverse_l0a.physical_layout.stride
-                ),
-            ),
-            v_beta_l0b,
-            init=True,
-        )
+        matmul(self.l0c_w, inverse_bf16, v_beta_l0b, init=True)
 
     def compute_w_state_and_q_state(self, preprocessing, recurrent_state):
         state_l0b = self.l0b_state
@@ -522,18 +508,21 @@ class PairedCube:
         mem_copy(right, temporary.permute(1, 0))
         matmul(cross, left, right, init=True)
         mem_copy(self.resident_inv_l1[32:64, 0:32], cross)
+        mem_copy(packed_inv[32:64, 0:32], cross)
 
-    def _load_beta_to_l0b(self, beta_read):
+    def _load_beta_to_l0b(self, beta_read, dtype=dtypes.bfloat16):
         destination_2 = self.l0b_recurrent.next_write()
         destination_2_source = beta_read.permute(1, 0)
-        destination_2 = destination_2.reinterpret(layout=make_layout(destination_2_source.shape))
+        destination_2 = destination_2.reinterpret(dtype=dtype, layout=make_layout(destination_2_source.shape))
         mem_copy(destination_2, destination_2_source)
         return destination_2
 
-    def _load_resident_inv_to_l0a(self):
-        l0a_write = self.l0a_recurrent.next_write()
-        mem_copy(l0a_write[0:CHUNK_SIZE, 0:CHUNK_SIZE], self.resident_inv_l1)
-        return l0a_write
+    def _load_resident_inv_to_l0a(self, source, dtype):
+        raw = self.l0a_recurrent.next_write()
+        dst = raw.reinterpret(dtype=dtype, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)),
+                              physical_layout=make_layout((4, 4, 16, 16), stride=raw.physical_layout.stride))
+        mem_copy(dst, source)
+        return dst
 
     @jit
     def compute_shared_kkt_and_qkt(self, scores_and_inverse):
