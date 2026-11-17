@@ -156,7 +156,9 @@ protected:
         this->fmapOneBatchSize = this->conv3dRunInfo->din * this->c1In * this->conv3dRunInfo->hin *
                                  this->conv3dRunInfo->win * this->c0In;
         fmapOneGroupOptSize = this->conv3dApiTiling->cinOpt * this->conv3dRunInfo->hin * this->conv3dRunInfo->win;
-        weightOneGroupOptSize = this->conv3dApiTiling->cinOpt * this->conv3dApiTiling->kernelD *
+        // cast the first uint32 operand to uint64: the product may exceed the uint32 range
+        // once the D dim supports up to 10000000
+        weightOneGroupOptSize = static_cast<uint64_t>(this->conv3dApiTiling->cinOpt) * this->conv3dApiTiling->kernelD *
                                 this->conv3dApiTiling->kernelH * this->conv3dApiTiling->kernelW *
                                 this->conv3dApiTiling->coutOpt;
         this->outputOneBatchSize = this->conv3dRunInfo->dout * this->c1Out * this->conv3dRunInfo->hout *
