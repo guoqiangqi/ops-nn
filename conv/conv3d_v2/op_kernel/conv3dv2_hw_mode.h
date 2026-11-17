@@ -76,7 +76,9 @@ protected:
         this->fmapOneBatchSize = this->conv3dRunInfo->din * this->c1In * this->conv3dRunInfo->hin *
                                  this->conv3dRunInfo->win * this->c0In;
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-            this->outputOneBatchSize = this->conv3dRunInfo->cout * this->conv3dRunInfo->dout *
+            // cast the first uint32 operand to uint64: cout * dout may exceed the uint32 range
+            // once the D dim supports up to 10000000
+            this->outputOneBatchSize = static_cast<uint64_t>(this->conv3dRunInfo->cout) * this->conv3dRunInfo->dout *
                                        this->conv3dRunInfo->hout * this->conv3dRunInfo->wout;
         } else {
             this->outputOneBatchSize = this->conv3dRunInfo->dout * this->c1Out * this->conv3dRunInfo->hout *
