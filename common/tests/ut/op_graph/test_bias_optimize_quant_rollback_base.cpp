@@ -363,9 +363,10 @@ protected:
     {
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optionalInfo;
-        platformInfo.str_info.short_soc_version = "Ascend950";
-        optionalInfo.soc_version = "Ascend950";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+        platformInfo.str_info.short_soc_version = "dav3510";
+        platformInfo.soc_info.arch_type = 3510;
+        optionalInfo.soc_version = "dav3510";
+        fe::PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
     }
 };

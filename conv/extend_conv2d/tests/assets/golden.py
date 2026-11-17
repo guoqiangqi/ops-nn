@@ -17,7 +17,7 @@ Based on extend_conv2d_def.cpp:
           scale0 (OPTIONAL), scale1 (OPTIONAL), relu_weight0 (OPTIONAL), relu_weight1 (OPTIONAL)
 - Outputs: y0 (REQUIRED), y1 (OPTIONAL)
 
-Format and DataType support (Ascend950 only):
+Format and DataType support (DAV_3510 only):
 - x: Format=NCHW/NHWC, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8
 - filter: Format=NCHW/HWCN, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8
 - bias: Format=ND, DataType=BF16/FLOAT16/FLOAT
@@ -129,7 +129,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
 
 
 def is_ascend950_or_960(short_soc_version):
-    """Check if target SoC is Ascend 950PR/950DT or 960PR/960DT."""
+    """Check if target SoC is Ascend 950PR/950DT (DAV_3510) or 960PR/960DT."""
     return short_soc_version in (
         "Ascend950",
         "Ascend350",
@@ -322,7 +322,7 @@ def extend_conv2d_golden(
     short_soc_version = kwargs.get("short_soc_version", "")
     if not is_ascend950_or_960(short_soc_version):
         raise ValueError(
-            "extend_conv2d only supports Ascend 950PR/950DT and 960PR/960DT"
+            "extend_conv2d only supports Ascend 950PR/950DT (DAV_3510) and 960PR/960DT"
         )
 
     input_formats = kwargs.get("input_formats", [NCHW_FORMAT, NCHW_FORMAT])

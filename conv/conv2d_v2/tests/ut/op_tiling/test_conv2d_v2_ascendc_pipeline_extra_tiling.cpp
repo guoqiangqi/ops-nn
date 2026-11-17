@@ -13,6 +13,7 @@
  * \brief Additional UT for conv2d_v2 base tiling pipeline coverage
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include <gtest/gtest.h>
 #include <iostream>
 #include <map>
@@ -540,7 +541,7 @@ void InitTilingKeyState(optiling::conv_ops_tiling::Conv2dBaseTiling& sut,
     opInfo.aicoreNum = AIC_NUM;
     opInfo.l0cSize = MEM_SIZE_256K;
     opInfo.ubSize = MEM_SIZE_200K;
-    opInfo.npuArch = NpuArch::DAV_3510;
+    opInfo.npuArch = Ops::Base::DAV_3510;
     sut.opInfo_ = &opInfo;
 
     sut.shapeInfo_.batch = 1;
@@ -570,7 +571,7 @@ void InitTilingKeyState(optiling::conv_ops_tiling::Conv2dBaseTiling& sut,
     sut.convOpsConstParams_.k0 = CUBE_K0_16;
     sut.convOpsConstParams_.n0 = CUBE_N0;
     sut.numBlocksRes.nDim = 1;
-    sut.apiInputPlatformInfo.npuArch = NpuArch::DAV_3510;
+    sut.apiInputPlatformInfo.npuArch = Ops::Base::DAV_3510;
     sut.apiInputPlatformInfo.l0BSize = MEM_SIZE_64K;
 
     sut.tilingData_.set_kAL1(144);
@@ -672,7 +673,7 @@ TEST_F(Conv2dTilingKeyExtra, reset_tiling_key_para_9201_group)
     sut_->ReSetTilingKeyPara();
     EXPECT_EQ(sut_->tilingKeyPara_.weightTiling, 1u);
 
-    sut_->apiInputPlatformInfo.npuArch = NpuArch::DAV_3510;
+    sut_->apiInputPlatformInfo.npuArch = Ops::Base::DAV_3510;
     sut_->flagInfo_.convGroupType = ConvGroupType::NORMAL_CONV;
     sut_->flagInfo_.mSplitModeFlag = true;
     sut_->tilingKeyPara_.weightTiling = 1;

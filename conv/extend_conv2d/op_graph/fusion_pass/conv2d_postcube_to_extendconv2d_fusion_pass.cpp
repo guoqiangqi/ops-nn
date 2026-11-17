@@ -62,7 +62,7 @@ void Conv2DPostCubeToExtendConv2DFusionPass::InitMember()
 
 bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convNode)
 {
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSocList(SUPPORT_SOC_LIST, npuArch, true),
+    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckArchList(SUPPORT_ARCH_LIST, npuArch, true),
                       OP_LOGD(convDescInfo.nodeNameStr, "Current soc not supported, no fusion."), return false);
 
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do Conv2DPostCubeToExtendConv2DFusionPass.");

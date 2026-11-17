@@ -16,6 +16,7 @@
 #include <map>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
+#include "acl/acl_platform.h"
 #include "graph/attr_value.h"
 #include "graph/graph.h"
 #include "platform/platform_info.h"
@@ -47,21 +48,14 @@ bool IsTinyProduct()
 
 bool ResolveAippArch(NpuArch& npuArch)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optiInfo) != 0) {
+    // soc_info.arch_type 在真实平台 ini 加载路径下不被填充(保持默认-1), 从 acl 平台接口
+    // 获取可靠 NpuArch(同 matmul matmul_fusion_utils_pass.cpp 的做法)
+    constexpr uint32_t kNpuArchStrLen = 32;
+    char npuArchStr[kNpuArchStrLen] = {};
+    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
         return false;
     }
-    static const std::map<std::string, NpuArch> socToArch = {
-        {"Ascend310P", NpuArch::DAV_2002},   {"Ascend910", NpuArch::DAV_1001}, {"Ascend910B", NpuArch::DAV_2201},
-        {"Ascend910_93", NpuArch::DAV_2201}, {"Ascend950", NpuArch::DAV_3510}, {"Ascend950PR", NpuArch::DAV_3510},
-        {"Ascend950DT", NpuArch::DAV_3510}};
-    auto iter = socToArch.find(platformInfo.str_info.short_soc_version);
-    if (iter == socToArch.end()) {
-        npuArch = NpuArch::DAV_RESV;
-        return true;
-    }
-    npuArch = iter->second;
+    npuArch = static_cast<NpuArch>(std::atoi(npuArchStr));
     return true;
 }
 } // namespace
