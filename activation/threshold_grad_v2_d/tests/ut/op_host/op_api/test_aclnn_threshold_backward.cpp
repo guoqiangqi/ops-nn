@@ -10,6 +10,7 @@
 
 #include "gtest/gtest.h"
 #include "level2/aclnn_threshold_backward.h"
+#include "opdev/platform.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
@@ -408,6 +409,23 @@ TEST_F(l2_threshold_backward_test, l2_test_bf16_threshold_zero_precision)
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
     ut.TestPrecision();
+}
+
+TEST_F(l2_threshold_backward_test, l2_test_regbase_float_workspace_plans)
+{
+    const op::SocVersionManager soc(op::SocVersion::ASCEND950);
+    for (const auto dtype : {ACL_FLOAT, ACL_FLOAT16, ACL_BF16}) {
+        auto gradOutputDesc = TensorDesc({2, 3}, dtype, ACL_FORMAT_ND);
+        auto selfDesc = TensorDesc({2, 3}, dtype, ACL_FORMAT_ND);
+        auto outDesc = TensorDesc({2, 3}, dtype, ACL_FORMAT_ND);
+        for (const float threshold : {0.0f, 0.8f}) {
+            SCOPED_TRACE(testing::Message() << "dtype=" << dtype << ", threshold=" << threshold);
+            auto scalarDesc = ScalarDesc(threshold);
+            auto ut = OP_API_UT(aclnnThresholdBackward, INPUT(gradOutputDesc, selfDesc, scalarDesc), OUTPUT(outDesc));
+            uint64_t workspaceSize = 0;
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+        }
+    }
 }
 
 TEST_F(l2_threshold_backward_test, l2_test_uint8_nonzero_threshold_success)
