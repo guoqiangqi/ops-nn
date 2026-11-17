@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <cmath>
+#include <limits>
 #include "aclnn/aclnn_base.h"
 #include "op_api/op_api_def_nn.h"
 
@@ -126,6 +127,28 @@ static bool CheckDtypeValid(AddRmsNormInputTensor& inputTensor, AddRmsNormOutput
     return true;
 }
 
+static bool CheckFormat(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor)
+{
+    struct TensorName {
+        const aclTensor* tensor;
+        const char* name;
+    };
+    const TensorName tensors[] = {{inputTensor.x1, "x1"},       {inputTensor.x2, "x2"},
+                                  {inputTensor.gamma, "gamma"}, {outputTensor.yOut, "yOut"},
+                                  {outputTensor.rstdOut, "rstdOut"}, {outputTensor.xOut, "xOut"}};
+    for (const auto& item : tensors) {
+        if (item.tensor == nullptr) {
+            continue;
+        }
+        auto format = item.tensor->GetStorageFormat();
+        if (format != op::Format::FORMAT_ND) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnAddRmsNorm only supports ND format, but %s is not ND.", item.name);
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool CheckGammaAndRstdShape(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor,
                                    int64_t mode)
 {
@@ -198,9 +221,10 @@ static bool CheckAttr(double epsilon)
     // OP_CHECK 为断言式宏（条件为合法条件，不成立即失败，同本文件 137 行用法），
     // 与 OP_CHECK_IF（条件为真即失败）语义相反；此处须写合法性条件：
     // std::isfinite(epsilon) && epsilon >= 0.0，NaN/±Inf/负值全部拒绝（issue #7397）。
-    OP_CHECK(std::isfinite(epsilon) && epsilon >= 0.0,
+    OP_CHECK(std::isfinite(epsilon) && epsilon >= 0.0 &&
+                 epsilon <= static_cast<double>(std::numeric_limits<float>::max()),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "The epsilon value must be a finite number greater than or equal to 0, but got %lf.", epsilon),
+                     "The epsilon value must be a finite number in [0, FLT_MAX], but got %lf.", epsilon),
              return false);
     return true;
 }
@@ -223,6 +247,11 @@ static aclnnStatus CheckParams(AddRmsNormInputTensor& inputTensor, AddRmsNormOut
 
     // 2. 检查输入/输出的数据类型是否合法
     CHECK_RET(CheckDtypeValid(inputTensor, outputTensor, mode), ACLNN_ERR_PARAM_INVALID);
+
+    // 2.1 950(regbase) 入口要求所有张量为 ND 格式
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(CheckFormat(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
+    }
 
     // 3. 检查输入/输出的shape大小
     CHECK_RET(CheckShapeDim(inputTensor, outputTensor, mode), ACLNN_ERR_PARAM_INVALID);
