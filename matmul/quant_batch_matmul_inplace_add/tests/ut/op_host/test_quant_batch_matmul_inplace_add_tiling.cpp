@@ -11,7 +11,6 @@
 #include <gtest/gtest.h>
 #include <stdlib.h>
 
-#include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <iostream>
@@ -19,17 +18,12 @@
 #include <string>
 #include <vector>
 
-#include "log/log.h"
-
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "exe_graph/runtime/tiling_parse_context.h"
 #include "kernel_run_context_facker.h"
 #include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
-#include "op_host/tiling_templates_registry.h"
 #include "test_cube_util.h"
-#include "ut_op_util.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_inplace_add_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_inplace_add_tiling_key.h"
 #include "../../../../common/op_host/math_util_nn.h"

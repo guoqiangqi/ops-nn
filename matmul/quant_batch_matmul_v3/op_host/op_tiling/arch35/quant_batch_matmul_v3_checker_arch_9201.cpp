@@ -14,7 +14,6 @@
  */
 
 #include "common/inc/op_host/op_const_def_nn.h"
-#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
