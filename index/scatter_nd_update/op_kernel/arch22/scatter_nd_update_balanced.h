@@ -162,21 +162,58 @@ public:
                 uint64_t remainder = count % cores_;
                 uint64_t begin = core_ * quotient + (core_ < remainder ? core_ : remainder);
                 uint64_t end = begin + quotient + (core_ < remainder ? 1 : 0);
-                for (uint64_t read = begin; read < end; ++read) {
-                    int key = keys.GetValue(read);
-                    if (read + 1 < count && keys.GetValue(read + 1) == key) {
-                        continue;
+                // 半精度更新使用单次组扫描；32位类型保留已验证的原扫描方式。
+                if constexpr (sizeof(T) == 2) {
+                    // 首个组跨左边界时，只回溯其前缀并累计最大pos，后续记录顺序扫描一次。
+                    // 整段属于跨右边界的同一重复组时，本核没有组末，直接跳过。
+                    if (begin < end && end < count && keys.GetValue(begin) == keys.GetValue(end)) {
+                        begin = end;
                     }
-                    int position = positions.GetValue(read);
-                    for (uint64_t previous = read; previous > 0; --previous) {
-                        if (keys.GetValue(previous - 1) != key) {
+                    uint64_t read = begin;
+                    int prefixPosition = -1;
+                    if (read < end) {
+                        int firstKey = keys.GetValue(read);
+                        for (uint64_t previous = begin; previous > 0; --previous) {
+                            if (keys.GetValue(previous - 1) != firstKey) {
+                                break;
+                            }
+                            int candidate = positions.GetValue(previous - 1);
+                            prefixPosition = candidate > prefixPosition ? candidate : prefixPosition;
+                        }
+                    }
+                    while (read < end) {
+                        int key = keys.GetValue(read);
+                        int position = positions.GetValue(read++);
+                        position = position > prefixPosition ? position : prefixPosition;
+                        prefixPosition = -1;
+                        while (read < end && keys.GetValue(read) == key) {
+                            int candidate = positions.GetValue(read++);
+                            position = candidate > position ? candidate : position;
+                        }
+                        // 跨右边界的组由包含组末的核处理，保持每个目标只有一个写入核。
+                        if (read == end && end < count && keys.GetValue(end) == key) {
                             break;
                         }
-                        int candidate = positions.GetValue(previous - 1);
-                        position = candidate > position ? candidate : position;
+                        keys.SetValue(valid, key);
+                        positions.SetValue(valid++, position);
                     }
-                    keys.SetValue(valid, key);
-                    positions.SetValue(valid++, position);
+                } else {
+                    for (uint64_t read = begin; read < end; ++read) {
+                        int key = keys.GetValue(read);
+                        if (read + 1 < count && keys.GetValue(read + 1) == key) {
+                            continue;
+                        }
+                        int position = positions.GetValue(read);
+                        for (uint64_t previous = read; previous > 0; --previous) {
+                            if (keys.GetValue(previous - 1) != key) {
+                                break;
+                            }
+                            int candidate = positions.GetValue(previous - 1);
+                            position = candidate > position ? candidate : position;
+                        }
+                        keys.SetValue(valid, key);
+                        positions.SetValue(valid++, position);
+                    }
                 }
             } else {
                 int lastPosition = positions.GetValue(count - 1);
