@@ -39,6 +39,7 @@ constexpr size_t ATTR_INDEX_CEIL_MODE = 6;
 
 constexpr size_t EXPECTED_RANK = 4;
 constexpr size_t ATTR_LIST_SIZE = 4;
+constexpr int64_t UNKNOWN_DIM_VALUE = -1;
 
 static ge::graphStatus CheckAttrsValid(const gert::InferShapeContext* context)
 {
@@ -222,7 +223,7 @@ static bool HasIllegalDimValue(const gert::Shape& shape, bool unknownRank)
         return false;
     }
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        if (shape.GetDim(i) < -1) {
+        if (shape.GetDim(i) < UNKNOWN_DIM_VALUE) {
             return true;
         }
     }
@@ -236,6 +237,13 @@ static ge::graphStatus HandleShape(const gert::InferShapeContext* context, const
     const bool origInputUnknownRank = Ops::Base::IsUnknownRank(*origInputShape);
     const bool origOutputUnknownRank = Ops::Base::IsUnknownRank(*origOutputShape);
     const bool gradUnknownRank = Ops::Base::IsUnknownRank(*gradShape);
+
+    // unknown rank 优先放行：此时无法用 4D/维度规则校验，输出直接置为 unknown rank。
+    if (origInputUnknownRank) {
+        Ops::Base::SetUnknownRank(*outGradShape);
+        OP_LOGD(context->GetNodeName(), "MaxPoolV3Grad infershape handle unknown rank.");
+        return ge::GRAPH_SUCCESS;
+    }
 
     // 已知 rank 的输入必须为 4D；含 -1 的 rank=3/5 仍非法，只有真正的 unknown rank([-2]) 放行
     if (!origInputUnknownRank && origInputShape->GetDimNum() != EXPECTED_RANK) {
@@ -254,8 +262,8 @@ static ge::graphStatus HandleShape(const gert::InferShapeContext* context, const
         return ge::GRAPH_FAILED;
     }
 
-    // 必须在 unknown rank 提前返回之前拦截，避免非法动态维度被误放行。
-    // 对齐 canndev VerifyMaxPoolV3GradShapeValid：已知 rank 的维度不能小于 -1。
+    // unknown rank 已在上面提前返回；这里只校验已知 rank 的维度不能小于 -1。
+    // 对齐 canndev VerifyMaxPoolV3GradShapeValid。
     if (HasIllegalDimValue(*origInputShape, origInputUnknownRank) ||
         HasIllegalDimValue(*origOutputShape, origOutputUnknownRank) ||
         HasIllegalDimValue(*gradShape, gradUnknownRank)) {
@@ -268,13 +276,7 @@ static ge::graphStatus HandleShape(const gert::InferShapeContext* context, const
         return ge::GRAPH_FAILED;
     }
 
-    // out_grad 始终由 orig_input 决定：仅 orig_input 为 unknown rank 时输出才为 unknown rank
-    if (origInputUnknownRank) {
-        Ops::Base::SetUnknownRank(*outGradShape);
-        OP_LOGD(context->GetNodeName(), "MaxPoolV3Grad infershape handle unknown rank.");
-        return ge::GRAPH_SUCCESS;
-    }
-
+    // out_grad 始终由 orig_input 决定
     *outGradShape = *origInputShape;
 
     const size_t channelIndex = dataFormat == "NCHW" ? 1 : 3;
@@ -338,11 +340,6 @@ ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    ge::graphStatus ret = CheckAttrsValid(context);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-
     const gert::Shape* origInputShape = context->GetInputShape(ORIG_INPUT_INDEX);
     const gert::Shape* origOutputShape = context->GetInputShape(ORIG_OUTPUT_INDEX);
     const gert::Shape* gradShape = context->GetInputShape(GRAD_INDEX);
@@ -368,6 +365,18 @@ ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
                                   (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
                                                             "outGradShape is null; InferShape cannot continue"})),
         return ge::GRAPH_FAILED);
+
+    // unknownRank 优先于 attr 校验：unknown rank 输入无法用 4D/属性规则做进一步推导。
+    if (Ops::Base::IsUnknownRank(*origInputShape)) {
+        Ops::Base::SetUnknownRank(*outGradShape);
+        OP_LOGD(context->GetNodeName(), "MaxPoolV3Grad infershape handle unknown rank.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    ge::graphStatus ret = CheckAttrsValid(context);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
 
     auto attrs = context->GetAttrs();
     OP_CHECK_IF(

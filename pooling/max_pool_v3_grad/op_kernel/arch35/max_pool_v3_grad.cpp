@@ -26,7 +26,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../pool_grad_common/arch35/max_pool_grad_struct.h"
 #include "../pool_grad_common/arch35/max_pool_grad_simt.h"
-#include "../pool_grad_common/arch35/max_pool_v3_grad_nchw_small_kernel.h"
+#include "max_pool_v3_grad_nchw_small_kernel.h"
 #include "../pool_grad_common/arch35/max_pool_v3_grad_nchw_big_kernel.h"
 
 #include "max_pool_v3_grad_nhwc_impl_gather.h"

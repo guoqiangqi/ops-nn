@@ -14,7 +14,9 @@
  */
 
 #include <algorithm>
+#include <string>
 
+#include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "max_pool_v3_grad_nchw_tiling.h"
 
@@ -30,6 +32,9 @@ constexpr int64_t BIG_DOUBLE_BUFFER = 2;
 constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 // 大核 kernel Init 始终额外申请 help buffer
 constexpr int64_t BIG_HELP_BUFFER_SIZE = 4096;
+// inputBytes <= 2 时走 uint16 gather 索引路径
+constexpr int64_t UINT16_GATHER_DTYPE_MAX_BYTES = 2;
+constexpr int64_t UINT16_GATHER_MAX_ELEMS = 65536;
 } // namespace
 
 void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
@@ -201,18 +206,26 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
                 (inputData.wKernel - KERNEL_OFFSET) * inputData.wDilation + 1,
             baseData.maxDataNumInOneBlock);
         const int64_t maxInputBytes = splitData.highAxisInner * maxInputRows * maxInputCols * inputBytes;
-        OP_TILING_CHECK(splitData.inputBufferSize < maxInputBytes,
-                        OP_LOGE(context_->GetNodeName(),
-                                "max_pool_v3_grad NCHW small-kernel input buffer is smaller than kernel write range."),
-                        return ge::GRAPH_FAILED);
+        if (splitData.inputBufferSize < maxInputBytes) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                context_->GetNodeName(), "inputBufferSize, maxInputBytes",
+                (std::to_string(splitData.inputBufferSize) + ", " + std::to_string(maxInputBytes)).c_str(),
+                "NCHW small-kernel input buffer is smaller than kernel write range");
+            // 属于模板能力不足而非非法输入，返回 PARAM_INVALID 让 registry 继续尝试其他模板
+            return ge::GRAPH_PARAM_INVALID;
+        }
 
         // 最终分块也不允许超过 b8/b16 gather 的 uint16 索引范围。
-        if (inputBytes <= 2) {
-            constexpr int64_t MAX_U16_GATHER_ELEMS = 65536;
-            OP_TILING_CHECK(splitData.inputBufferSize / inputBytes > MAX_U16_GATHER_ELEMS,
-                            OP_LOGE(context_->GetNodeName(),
-                                    "max_pool_v3_grad NCHW small-kernel tile exceeds uint16 gather index range."),
-                            return ge::GRAPH_FAILED);
+        if (inputBytes <= UINT16_GATHER_DTYPE_MAX_BYTES) {
+            const int64_t gatherElems = splitData.inputBufferSize / inputBytes;
+            if (gatherElems > UINT16_GATHER_MAX_ELEMS) {
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    context_->GetNodeName(), "inputBufferSize/inputBytes",
+                    std::to_string(gatherElems).c_str(),
+                    "NCHW small-kernel tile exceeds uint16 gather index range (limit " +
+                        std::to_string(UINT16_GATHER_MAX_ELEMS) + ")");
+                return ge::GRAPH_PARAM_INVALID;
+            }
         }
     }
     return ge::GRAPH_SUCCESS;

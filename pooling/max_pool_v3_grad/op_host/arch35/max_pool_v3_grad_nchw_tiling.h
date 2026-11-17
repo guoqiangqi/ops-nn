@@ -21,6 +21,9 @@
 
 namespace optiling {
 
+// 最小 tile 面积（元素数），避免小 shape 被切成 1x1
+constexpr int64_t MIN_TILE_AREA_ELEMS = 32;
+
 class MaxPoolV3GradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
 public:
     explicit MaxPoolV3GradNCHWTilingHelper(MaxPoolGradWithArgmaxInputInfoCommon* input)
@@ -30,7 +33,7 @@ public:
 protected:
     void DoBufferCalculate() override;
     void SetTilingData(gert::TilingContext* context, uint64_t key) override;
-    int64_t GetMinTileArea() const override { return 32; }
+    int64_t GetMinTileArea() const override { return MIN_TILE_AREA_ELEMS; }
     bool PreferHSplitFirst() const override { return baseData.hProBatchSize <= baseData.wProBatchSize; }
 };
 
