@@ -98,14 +98,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachE
          flatIdx < totalElements;
          flatIdx += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
         int32_t tensorId;
-        IDX_T localIdx;
         if (uniformIdentity != 0) {
-            // rf-07: uniform 0-dim list -> identity mapping (tensorId=flatIdx,
-            // localIdx=0). Zero cumOffsets GM loads in this branch; the
-            // bounded binary search below is preserved verbatim for non-uniform
-            // flat lists.
+            // rf-07: uniform 0-dim list -> identity mapping tensorId=flatIdx
+            // (host guarantees cumOffsets[t]=t+1 for all-0-dim lists). The
+            // element offset is deliberately NOT materialized as a
+            // compile-time 0: a literal constant-0 index lets the compiler
+            // scalarize the access (scalar unit hitting the internal buffer
+            // out of bounds, set/wait mismatch) and trips errcode 271 on
+            // CANN 20261103. localIdx is instead derived from the cumOffsets
+            // GM read below (uniform lists yield prevCumSum=tensorId, so
+            // localIdx=0 at runtime), keeping the codegen per-thread
+            // vectorized. The bounded binary search is preserved verbatim
+            // for non-uniform flat lists.
             tensorId = static_cast<int32_t>(flatIdx);
-            localIdx = static_cast<IDX_T>(0);
         } else {
             int32_t lo = 0;
             int32_t hi = tensorCount - 1;
@@ -118,9 +123,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachE
                 }
             }
             tensorId = lo;
-            IDX_T prevCumSum = (tensorId > 0) ? static_cast<IDX_T>(cumOffsets[tensorId - 1]) : static_cast<IDX_T>(0);
-            localIdx = flatIdx - prevCumSum;
         }
+        const IDX_T prevCumSum = (tensorId > 0) ? static_cast<IDX_T>(cumOffsets[tensorId - 1])
+                                                : static_cast<IDX_T>(0);
+        const IDX_T localIdx = flatIdx - prevCumSum;
 
         __gm__ T* inputPtr = SimtGetTensorAddr<T>(xList, tensorId);
         __gm__ T* outputPtr = SimtGetTensorAddr<T>(yList, tensorId);
