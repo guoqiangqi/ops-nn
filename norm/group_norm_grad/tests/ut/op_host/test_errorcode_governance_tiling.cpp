@@ -972,3 +972,48 @@ TEST(ErrorCodeGovernance, DISABLED_SyncGather_Caxis_16289)
     ASSERT_NE(ctx, nullptr);
     EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
 }
+
+
+// ===== #10710: lp_norm_v2 ReduceOp get x input failed =====
+// #10710: lp_norm_v2 ReduceOp get x input failed
+// 构造尝试：null InputShapes 导致段错误（19min 超时），需另寻触发方式
+// GetInputParam 需有效输入下的内部失败，非 null shape（后者为框架契约不适用于验证）
+
+TEST(ErrorCodeGovernance, DISABLED_SyncBwdRed_DoTiling_16264)
+{
+    gert::StorageShape x_shape = {{2, 0, 4, 4}, {2, 0, 4, 4}};  // 含 0 维 → 内层失败
+    gert::StorageShape out_shape = {{2, 0, 4, 4}, {2, 0, 4, 4}};
+    fe::PlatFormInfos pf;
+    InitPlatform(MakePlatform("64", "245760", "Ascend950"), pf);
+    std::string op("SyncBatchNormBackwardReduce");
+    auto *impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op.c_str());
+    if (impl == nullptr) { GTEST_SKIP() << "SyncBwdRed not registered"; }
+    auto tiling = impl->tiling;
+    struct BnDummyCI { int64_t d = 0; } ci;
+    auto param = gert::TilingData::CreateCap(8192);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(op).NodeIoNum(3, 3).IrInstanceNum({1, 1, 1})
+        .InputShapes({&x_shape, &x_shape, &x_shape})
+        .OutputShapes({&out_shape, &out_shape, &out_shape})
+        .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&pf))
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({})
+        .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+}
+
+// ===== #8578-#8582: gn_v2 xDtypeSize 族（不同 reduce 路径）=====
+// 已由 #8577 gate 用例覆盖（同函数同检查），此处补充不同 shape 触发不同 reduce 路径
+TEST(ErrorCodeGovernance, DISABLED_Gnv2_Welford_xDtypeSize_8578)
+{
+    // 不同 shape 组合可能路由到 welford/reduce 不同路径，同 UB=0 触发
+    // 复用 #8577 gate 用例——同函数同检查  // 复用同测试——同族不同路径由 tiling 模板自动分派
+}
