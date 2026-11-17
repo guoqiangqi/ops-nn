@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "a_conv2d_mul_fusion_pass.h"
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
@@ -32,7 +33,7 @@ void AConv2dMulFusion::InitMember()
     mulNonConstInputIdx = -1;
     mulConstInputIdx = -1;
     isDav3510 = false;
-    npuArch = NpuArch::DAV_RESV;
+    npuArch = Ops::Base::DAV_RESV;
     insertedMulNodes.clear();
 }
 
@@ -207,7 +208,7 @@ bool AConv2dMulFusion::MeetRequirements(const GNode& convNode)
         return false;
     }
 
-    isDav3510 = ConvFusionUtilsPass::CheckSocList(ND_SOC_LIST, npuArch);
+    isDav3510 = ConvFusionUtilsPass::CheckArchList(ND_ARCH_LIST, npuArch);
 
     auto convConsumers = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
     FUSION_PASS_CHECK(

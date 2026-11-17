@@ -15,9 +15,10 @@
 
 #include <cstring>
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 namespace ops {
 static const std::map<std::string, std::vector<ge::DataType>> quantConv3dFmpDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN,
       ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_INT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,
       ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
@@ -32,7 +33,7 @@ static const std::map<std::string, std::vector<ge::DataType>> quantConv3dFmpData
       ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
       ge::DT_FLOAT8_E4M3FN}}};
 static const std::map<std::string, std::vector<ge::DataType>> quantConv3dWeightDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN,
       ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_INT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,
       ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
@@ -47,7 +48,7 @@ static const std::map<std::string, std::vector<ge::DataType>> quantConv3dWeightD
       ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
       ge::DT_FLOAT8_E4M3FN}}};
 static const std::map<std::string, std::vector<ge::DataType>> quantConv3dScaleDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
       ge::DT_INT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
       ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64}},
@@ -58,7 +59,7 @@ static const std::map<std::string, std::vector<ge::DataType>> quantConv3dScaleDa
                      ge::DT_INT64,  ge::DT_INT64,  ge::DT_INT64,  ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
                      ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64}}};
 static const std::map<std::string, std::vector<ge::DataType>> quantConv3dBiasDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_INT32, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
       ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
       ge::DT_FLOAT, ge::DT_FLOAT}},
@@ -69,7 +70,7 @@ static const std::map<std::string, std::vector<ge::DataType>> quantConv3dBiasDat
       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}}};
 static const std::map<std::string, std::vector<ge::DataType>> quantConv3dOffsetDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
       ge::DT_FLOAT, ge::DT_FLOAT}},
@@ -80,7 +81,7 @@ static const std::map<std::string, std::vector<ge::DataType>> quantConv3dOffsetD
       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}}};
 static const std::map<std::string, std::vector<ge::DataType>> quantConv3dOutputDataType = {
-    {"ascend950",
+    {"dav3510",
      {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_HIFLOAT8, ge::DT_FLOAT, ge::DT_FLOAT16,
       ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_HIFLOAT8,
       ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT8_E4M3FN}},
@@ -92,7 +93,7 @@ static const std::map<std::string, std::vector<ge::DataType>> quantConv3dOutputD
       ge::DT_FLOAT16, ge::DT_BF16,     ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT16, ge::DT_FLOAT,    ge::DT_FLOAT16,
       ge::DT_BF16,    ge::DT_HIFLOAT8, ge::DT_FLOAT,         ge::DT_FLOAT16, ge::DT_BF16,     ge::DT_FLOAT8_E4M3FN}}};
 static const std::map<std::string, std::vector<ge::Format>> quantConv3dNCDHWFormat = {
-    {"ascend950",
+    {"dav3510",
      {ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
       ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
       ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW}},
@@ -104,7 +105,7 @@ static const std::map<std::string, std::vector<ge::Format>> quantConv3dNCDHWForm
       ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
       ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW}}};
 static const std::map<std::string, std::vector<ge::Format>> quantConv3dNDFormat = {
-    {"ascend950",
+    {"dav3510",
      {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
       ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
       ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}},
@@ -115,7 +116,7 @@ static const std::map<std::string, std::vector<ge::Format>> quantConv3dNDFormat 
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}}};
 static const std::map<std::string, std::vector<ge::Format>> quantConv3dweightFormat = {
-    {"ascend950",
+    {"dav3510",
      {ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
       ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,
       ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW}},
@@ -151,14 +152,30 @@ public:
             .ExtendCfgInfo("opInterface.value", "quant_conv3d")
             .ExtendCfgInfo("jitCompile.flag", "false");
 
-        SetAscendConfig(aicore_config, "ascend950");
-        SetAscendConfig(aicore_config, "ascend950", "ascend350");
+        SetDav3510Config(aicore_config);
+        this->AICore().AddConfig("ascend350", aicore_config);
         SetAscendConfig(aicore_config, "ascend960dt");
         SetAscendConfig(aicore_config, "ascend960dt", "ascend960pr");
     }
 
 private:
+    void SetDav3510Config(OpAICoreConfig& aicoreConfig)
+    {
+        SetArchConfigInputs(aicoreConfig, "dav3510");
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+    }
+
     void SetAscendConfig(OpAICoreConfig& aicoreConfig, const char* version, const char* dst_version = "default")
+    {
+        SetArchConfigInputs(aicoreConfig, version);
+        if (strcmp(dst_version, "default") != 0) {
+            this->AICore().AddConfig(dst_version, aicoreConfig);
+        } else {
+            this->AICore().AddConfig(version, aicoreConfig);
+        }
+    }
+
+    void SetArchConfigInputs(OpAICoreConfig& aicoreConfig, const char* version)
     {
         aicoreConfig.Input("x")
             .ParamType(REQUIRED)
@@ -190,12 +207,6 @@ private:
             .DataType(quantConv3dOutputDataType.find(version)->second)
             .Format(quantConv3dNCDHWFormat.find(version)->second)
             .UnknownShapeFormat(quantConv3dNCDHWFormat.find(version)->second);
-
-        if (strcmp(dst_version, "default") != 0) {
-            this->AICore().AddConfig(dst_version, aicoreConfig);
-        } else {
-            this->AICore().AddConfig(version, aicoreConfig);
-        }
     }
 };
 
