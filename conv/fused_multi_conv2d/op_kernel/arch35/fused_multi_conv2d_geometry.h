@@ -168,6 +168,16 @@ struct FlatGeom {
     int xPlane;          // 输入单个批次元素跨度。
     int yPlane;          // 输出单个批次元素跨度。
     int yPlaneM;         // 输出单通道空间元素跨度。
+    int alignedCout1;    // 第一层 MMAD N 对齐（host 预计算）。
+    int alignedCout2;    // 第二层 MMAD N 对齐（host 预计算）。
+    int w1SegElems;      // 第一层单段权重元素数（host 预计算）。
+    int w2SegElems;      // 第二层单段权重元素数（host 预计算）。
+    int conv2TileN;      // 整宽路径第二层 M 块数（host 预计算）。
+    int conv2TileBase;   // 整宽路径第二层 M 块基准（host 预计算）。
+    int conv2TileExtra;  // 整宽路径第二层 M 块余量（host 预计算）。
+    int rowsPerRun;      // 每 run 输出行数（host 预计算，整宽路径）。
+    int mRun;            // 每 run M 位置数（host 预计算，整宽路径）。
+    int nRun;            // 连续 run 数（host 预计算，整宽路径恒 1）。
 };
 
 #define FC2D_FLAT_FIELDS(X)             \
@@ -242,7 +252,17 @@ struct FlatGeom {
     X(q2Addr, q2Addr)                   \
     X(xPlane, xPlane)                   \
     X(yPlane, yPlane)                   \
-    X(yPlaneM, yPlaneM)
+    X(yPlaneM, yPlaneM)                 \
+    X(alignedCout1, alignedCout1)       \
+    X(alignedCout2, alignedCout2)       \
+    X(w1SegElems, w1SegElems)           \
+    X(w2SegElems, w2SegElems)           \
+    X(conv2TileN, conv2TileN)           \
+    X(conv2TileBase, conv2TileBase)     \
+    X(conv2TileExtra, conv2TileExtra)   \
+    X(rowsPerRun, rowsPerRun)           \
+    X(mRun, mRun)                       \
+    X(nRun, nRun)
 
 struct BandLite {
     int aMid;           // 有效中间窗口起始行。

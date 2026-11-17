@@ -369,6 +369,20 @@ inline bool TryGetTiling(gert::TilingContext* context, const CaseSignature& sign
     FC2D_FLAT_FIELDS(FC2D_REPO_KB_LOAD)
 #undef FC2D_REPO_KB_LOAD
     blockDim = static_cast<int>(repoTiling->blockDim);
+    // 派生量不入知识库条目（旧条目缺字段读零），按在线 Flatten 同一公式补算，
+    // 保证 KB 命中与在线路径下发的 tiling 完全一致。
+    flat.alignedCout1 = Align(flat.cout1, MMAD_M0);
+    flat.alignedCout2 = Align(flat.cout2, MMAD_M0);
+    flat.w1SegElems = flat.l0bChunkK1 * flat.alignedCout1;
+    flat.w2SegElems = flat.l0bChunkK2 * flat.alignedCout2;
+    const FusedMultiConv2dShape::TileSpec secondRunTiles =
+        FusedMultiConv2dShape::MakeTileSpec(flat.hb * flat.wo2, flat.mMax2, 1);
+    flat.conv2TileN = secondRunTiles.n;
+    flat.conv2TileBase = secondRunTiles.base;
+    flat.conv2TileExtra = secondRunTiles.extra;
+    flat.rowsPerRun = flat.hb;
+    flat.mRun = flat.hb * flat.wo2;
+    flat.nRun = 1;
     const int status = ValidateKnowledge(signature, flat, blockDim, aicNum);
     if (status != KB_OK) {
         OP_LOGW(context->GetNodeName(),

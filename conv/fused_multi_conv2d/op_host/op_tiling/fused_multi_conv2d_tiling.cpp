@@ -486,6 +486,20 @@ inline void Flatten(const ConvTilingGeometry& geometry, int chunksPerCore, FlatG
     flat.xPlane = geometry.inputImageElements;
     flat.yPlane = geometry.outputImageElements;
     flat.yPlaneM = geometry.outputHeight2 * geometry.outputWidth2;
+
+    // §3.2 host 预计算派生量：kernel 直接读字段（常量传播），不再成员转存现算。
+    flat.alignedCout1 = Align(geometry.inputs.outputChannels1, MMAD_M0);
+    flat.alignedCout2 = Align(geometry.inputs.outputChannels2, MMAD_M0);
+    flat.w1SegElems = geometry.weightSegmentK1 * flat.alignedCout1;
+    flat.w2SegElems = geometry.weightSegmentK2 * flat.alignedCout2;
+    // 整宽路径第二层 M 划分仅由 tiling 值决定（每 band 恒定）；通用路径自行现算不读。
+    const TileSpec secondRunTiles = MakeTileSpec(geometry.bandHeight * geometry.outputWidth2, geometry.tileMMax2, 1);
+    flat.conv2TileN = secondRunTiles.n;
+    flat.conv2TileBase = secondRunTiles.base;
+    flat.conv2TileExtra = secondRunTiles.extra;
+    flat.rowsPerRun = geometry.bandHeight;
+    flat.mRun = geometry.bandHeight * geometry.outputWidth2;
+    flat.nRun = 1;
 }
 
 // 分配 L1 字节地址；inputs 为通道配置，geometry 为缓冲大小及输出地址，

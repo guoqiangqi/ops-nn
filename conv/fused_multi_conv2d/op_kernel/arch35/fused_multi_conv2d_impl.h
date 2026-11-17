@@ -319,10 +319,6 @@ protected:
     // 保存对齐尺寸和定标参数；无参数。
     __aicore__ inline void InitGeometry()
     {
-        alignedCout1 = S::Align(tiling.cout1, S::MMAD_M0);
-        alignedCout2 = S::Align(tiling.cout2, S::MMAD_M0);
-        weight1SegmentElements = tiling.l0bChunkK1 * alignedCout1;
-        weight2SegmentElements = tiling.l0bChunkK2 * alignedCout2;
         landFirstWeightsInPieces = !FirstWeightStreamed() && !FirstWeightResident();
         // 2.6：共载 landed 模式下 w1 不在 Bootstrap 落位（否则排在首块 fmap 装载之前拖慢 conv1 起跑），
         // 改为首个 Load3D 之后落位，与 fmap 装载和 A 装载错峰；B 装载前等 w1L1Ready。
@@ -435,10 +431,15 @@ protected:
             S::MakeBandWindow(tiling, rowBandIndex, 0, currentBand);
             currentBand.conv1Tile = S::MakeTileSpec(currentBand.conv1MPerBand, tiling.mMax1, 1);
             // 整宽路径只有一组连续输出，第二层 M 划分仅由 tiling 值决定。
-            currentBand.rowsPerRun = tiling.hb;
-            currentBand.mRun = tiling.hb * tiling.wo2;
-            currentBand.nRun = 1;
-            currentBand.conv2Tile = S::MakeTileSpec(tiling.hb * tiling.wo2, tiling.mMax2, 1);
+            // 整宽路径只有一组连续输出，第二层 M 划分仅由 tiling 值决定（host 预生成，
+            // §3.2 B4）；第一层 conv1Tile 仍随 band 窗口现算（B3 表化未迁）。
+            currentBand.rowsPerRun = tiling.rowsPerRun;
+            currentBand.mRun = tiling.mRun;
+            currentBand.nRun = tiling.nRun;
+            currentBand.conv2Tile.n = tiling.conv2TileN;
+            currentBand.conv2Tile.base = tiling.conv2TileBase;
+            currentBand.conv2Tile.extra = tiling.conv2TileExtra;
+            currentBand.conv2Tile.gran = 1;
         } else {
             S::MakeBandLite(tiling, rowBandIndex, columnSegmentIndex, currentBand);
         }
@@ -529,9 +530,9 @@ protected:
         if (landFirstWeightsInPieces && weight1LandingSent == 0) {
             for (; weight1LandingSent < 2; ++weight1LandingSent) {
                 weightSegmentFree.wait();
-                GM2L1(weight1L1[weight1LandingSent * weight1SegmentElements],
-                      weight1Global[weight1LandingSent * weight1SegmentElements], 1,
-                      weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+                GM2L1(weight1L1[weight1LandingSent * tiling.w1SegElems],
+                      weight1Global[weight1LandingSent * tiling.w1SegElems], 1,
+                      tiling.w1SegElems * WEIGHT_BYTES / 32, 0, 0);
                 weightSegmentReady.set();
             }
         }
@@ -687,9 +688,9 @@ protected:
             weight1StreamSegment = 0;
             for (; weight1StreamSent < 2 && weight1StreamSent < weight1StreamTotal; ++weight1StreamSent) {
                 weightSegmentFree.wait();
-                GM2L1(weight1L1[(weight1StreamSent & 1) * weight1SegmentElements],
-                      weight1Global[weight1StreamSegment * weight1SegmentElements], 1,
-                      weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+                GM2L1(weight1L1[(weight1StreamSent & 1) * tiling.w1SegElems],
+                      weight1Global[weight1StreamSegment * tiling.w1SegElems], 1,
+                      tiling.w1SegElems * WEIGHT_BYTES / 32, 0, 0);
                 weightSegmentReady.set();
                 if (++weight1StreamSegment == tiling.l0bChunks1) {
                     weight1StreamSegment = 0;
@@ -705,7 +706,7 @@ protected:
             weight1Resident = FirstWeightResident();
             if (weight1Resident) {
                 weightL0BFree.wait();
-                L0NZ2NZ(weightL0B, weight1L1, alignedCout1, tiling.k1, alignedCout1, tiling.k1);
+                L0NZ2NZ(weightL0B, weight1L1, tiling.alignedCout1, tiling.k1, tiling.alignedCout1, tiling.k1);
                 weightL0BReady.set();
                 weightL0BReady.wait();
             }
@@ -723,9 +724,9 @@ protected:
             weight2StreamSegment = 0;
             for (; weight2StreamSent < 2 && weight2StreamSent < weight2StreamTotal; ++weight2StreamSent) {
                 weightSegmentFree.wait();
-                GM2L1(weight2L1[(weight2StreamSent & 1) * weight2SegmentElements],
-                      weight2Global[weight2StreamSegment * weight2SegmentElements], 1,
-                      weight2SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+                GM2L1(weight2L1[(weight2StreamSent & 1) * tiling.w2SegElems],
+                      weight2Global[weight2StreamSegment * tiling.w2SegElems], 1,
+                      tiling.w2SegElems * WEIGHT_BYTES / 32, 0, 0);
                 weightSegmentReady.set();
                 if (++weight2StreamSegment == tiling.l0bChunks2) {
                     weight2StreamSegment = 0;
@@ -749,15 +750,15 @@ protected:
             ++weight1LandingConsumed;
         }
         L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * tiling.l0bSlot1Elems],
-                weight1L1[loadSegmentIndex * weight1SegmentElements], alignedCout1, tiling.l0bChunkK1, alignedCout1,
+                weight1L1[loadSegmentIndex * tiling.w1SegElems], tiling.alignedCout1, tiling.l0bChunkK1, tiling.alignedCout1,
                 tiling.l0bChunkK1);
         if (landing) {
             weightSegmentFree.set();
             if (weight1LandingSent < tiling.l0bChunks1) {
                 weightSegmentFree.wait();
-                GM2L1(weight1L1[weight1LandingSent * weight1SegmentElements],
-                      weight1Global[weight1LandingSent * weight1SegmentElements], 1,
-                      weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+                GM2L1(weight1L1[weight1LandingSent * tiling.w1SegElems],
+                      weight1Global[weight1LandingSent * tiling.w1SegElems], 1,
+                      tiling.w1SegElems * WEIGHT_BYTES / 32, 0, 0);
                 weightSegmentReady.set();
                 ++weight1LandingSent;
             }
@@ -773,8 +774,8 @@ protected:
             // 环形槽读 + 消费推进 + 槽补装。
             weightSegmentReady.wait();
             L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * tiling.l0bSlot1Elems],
-                    weight1L1[(weight1StreamConsumed & 1) * weight1SegmentElements], alignedCout1,
-                    tiling.l0bChunkK1, alignedCout1, tiling.l0bChunkK1);
+                    weight1L1[(weight1StreamConsumed & 1) * tiling.w1SegElems], tiling.alignedCout1,
+                    tiling.l0bChunkK1, tiling.alignedCout1, tiling.l0bChunkK1);
             weightSegmentFree.set();
             ++weight1StreamConsumed;
             weightL0BReady.set();
@@ -798,8 +799,8 @@ protected:
         if (SecondWeightStreamed()) {
             weightSegmentReady.wait();
             L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * tiling.l0bSlot2Elems],
-                    weight2L1[(weight2StreamConsumed & 1) * weight2SegmentElements], alignedCout2,
-                    tiling.l0bChunkK2, alignedCout2, tiling.l0bChunkK2);
+                    weight2L1[(weight2StreamConsumed & 1) * tiling.w2SegElems], tiling.alignedCout2,
+                    tiling.l0bChunkK2, tiling.alignedCout2, tiling.l0bChunkK2);
             weightSegmentFree.set();
             ++weight2StreamConsumed;
             weightL0BReady.set();
@@ -809,7 +810,7 @@ protected:
             RefillSecondRingSlot();
         } else {
             L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * tiling.l0bSlot2Elems],
-                    weight2L1[loadSegmentIndex * weight2SegmentElements], alignedCout2, tiling.l0bChunkK2, alignedCout2,
+                    weight2L1[loadSegmentIndex * tiling.w2SegElems], tiling.alignedCout2, tiling.l0bChunkK2, tiling.alignedCout2,
                     tiling.l0bChunkK2);
             weightL0BReady.set();
             if (weightLoadAhead == 0) {
@@ -829,16 +830,16 @@ protected:
                 weightSegmentReady.wait();
             }
             L0NZ2NZ(weightL0B[slot * tiling.l0bSlot1Elems],
-                    weight1L1[(weight1StreamConsumed & 1) * weight1SegmentElements +
-                              kInSegment * tiling.tileK1 * alignedCout1],
-                    alignedCout1, tiling.tileK1, alignedCout1, tiling.tileK1);
+                    weight1L1[(weight1StreamConsumed & 1) * tiling.w1SegElems +
+                              kInSegment * tiling.tileK1 * tiling.alignedCout1],
+                    tiling.alignedCout1, tiling.tileK1, tiling.alignedCout1, tiling.tileK1);
             if (kInSegment == tiling.tilesPerChunk1 - 1) {
                 weightSegmentFree.set();
                 ++weight1StreamConsumed;
             }
         } else {
-            L0NZ2NZ(weightL0B[slot * tiling.l0bSlot1Elems], weight1L1[flatK * tiling.tileK1 * alignedCout1], alignedCout1,
-                    tiling.tileK1, alignedCout1, tiling.tileK1);
+            L0NZ2NZ(weightL0B[slot * tiling.l0bSlot1Elems], weight1L1[flatK * tiling.tileK1 * tiling.alignedCout1], tiling.alignedCout1,
+                    tiling.tileK1, tiling.alignedCout1, tiling.tileK1);
         }
     }
 
@@ -851,16 +852,16 @@ protected:
                 weightSegmentReady.wait();
             }
             L0NZ2NZ(weightL0B[slot * tiling.l0bSlot2Elems],
-                    weight2L1[(weight2StreamConsumed & 1) * weight2SegmentElements +
-                              kInSegment * tiling.tileK2 * alignedCout2],
-                    alignedCout2, tiling.tileK2, alignedCout2, tiling.tileK2);
+                    weight2L1[(weight2StreamConsumed & 1) * tiling.w2SegElems +
+                              kInSegment * tiling.tileK2 * tiling.alignedCout2],
+                    tiling.alignedCout2, tiling.tileK2, tiling.alignedCout2, tiling.tileK2);
             if (kInSegment == tiling.tilesPerChunk2 - 1) {
                 weightSegmentFree.set();
                 ++weight2StreamConsumed;
             }
         } else {
-            L0NZ2NZ(weightL0B[slot * tiling.l0bSlot2Elems], weight2L1[flatK * tiling.tileK2 * alignedCout2], alignedCout2,
-                    tiling.tileK2, alignedCout2, tiling.tileK2);
+            L0NZ2NZ(weightL0B[slot * tiling.l0bSlot2Elems], weight2L1[flatK * tiling.tileK2 * tiling.alignedCout2], tiling.alignedCout2,
+                    tiling.tileK2, tiling.alignedCout2, tiling.tileK2);
         }
     }
 
@@ -885,9 +886,9 @@ protected:
     {
         if (weight1StreamSent < weight1StreamTotal) {
             weightSegmentFree.wait();
-            GM2L1(weight1L1[(weight1StreamSent & 1) * weight1SegmentElements],
-                  weight1Global[weight1StreamSegment * weight1SegmentElements], 1,
-                  weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+            GM2L1(weight1L1[(weight1StreamSent & 1) * tiling.w1SegElems],
+                  weight1Global[weight1StreamSegment * tiling.w1SegElems], 1,
+                  tiling.w1SegElems * WEIGHT_BYTES / 32, 0, 0);
             weightSegmentReady.set();
             ++weight1StreamSent;
             if (++weight1StreamSegment == tiling.l0bChunks1) {
@@ -901,9 +902,9 @@ protected:
     {
         if (weight2StreamSent < weight2StreamTotal) {
             weightSegmentFree.wait();
-            GM2L1(weight2L1[(weight2StreamSent & 1) * weight2SegmentElements],
-                  weight2Global[weight2StreamSegment * weight2SegmentElements], 1,
-                  weight2SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+            GM2L1(weight2L1[(weight2StreamSent & 1) * tiling.w2SegElems],
+                  weight2Global[weight2StreamSegment * tiling.w2SegElems], 1,
+                  tiling.w2SegElems * WEIGHT_BYTES / 32, 0, 0);
             weightSegmentReady.set();
             ++weight2StreamSent;
             if (++weight2StreamSegment == tiling.l0bChunks2) {
@@ -972,14 +973,14 @@ protected:
                 ++accumulatorSlotSequence;
                 if (tiling.hasBias1 != 0) {
                     MMAD_BIAS(tile.accumulator, curTile, weightL0B[weightOff], biasTable.get(0),
-                              tile.positionCount, tiling.tileK1, alignedCout1, fixShiftIn1, unitFlag);
+                              tile.positionCount, tiling.tileK1, tiling.alignedCout1, fixShiftIn1, unitFlag);
                 } else {
                     MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK1,
-                         alignedCout1, true, fixShiftIn1, unitFlag);
+                         tiling.alignedCout1, true, fixShiftIn1, unitFlag);
                 }
             } else {
                 MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK1,
-                     alignedCout1, false, fixShiftIn1, unitFlag);
+                     tiling.alignedCout1, false, fixShiftIn1, unitFlag);
             }
             SetFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
 
@@ -1021,7 +1022,7 @@ protected:
         }
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK1;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot1Elems;
-        const int weightTileElements = tiling.tileK1 * alignedCout1;
+        const int weightTileElements = tiling.tileK1 * tiling.alignedCout1;
         // 末段末 K 块带 WITH_FLIP，翻转 L0C 为可读供 Fixpipe 硬件同步（2.7）。
         const int lastSegment = tiling.l0bChunks1 - 1;
         int kTileIndex = 0;
@@ -1049,7 +1050,7 @@ protected:
     {
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK1;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot1Elems;
-        const int weightTileElements = tiling.tileK1 * alignedCout1;
+        const int weightTileElements = tiling.tileK1 * tiling.alignedCout1;
         // 末段末 K 块带 WITH_FLIP（2.7），硬件翻转 L0C 为可读供 Fixpipe 同步。
         const int lastSegment = tiling.l0bChunks1 - 1;
         int kTileIndex = 0;
@@ -1178,12 +1179,12 @@ protected:
             ++accumulatorSlotSequence;
             if (tiling.hasBias1 != 0) {
                 MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0),
-                          tile.positionCount, tiling.tileK1, alignedCout1, fixShiftIn1, unitFlag);
+                          tile.positionCount, tiling.tileK1, tiling.alignedCout1, fixShiftIn1, unitFlag);
                 return;
             }
         }
         MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK1,
-             alignedCout1, FIRST_K, fixShiftIn1, unitFlag);
+             tiling.alignedCout1, FIRST_K, fixShiftIn1, unitFlag);
     }
 
     // 将第一层完成块转为中间类型；tile 为累加块，NZ 通道跨距始终使用整个中间平面。
@@ -1269,8 +1270,8 @@ protected:
             if constexpr (FIRST) {
                 WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
             }
-            L0NZ2NZ(weightL0B[primeSlot * tiling.l0bSlot2Elems], weight2L1[0], alignedCout2, tiling.tileK2,
-                    alignedCout2, tiling.tileK2);
+            L0NZ2NZ(weightL0B[primeSlot * tiling.l0bSlot2Elems], weight2L1[0], tiling.alignedCout2, tiling.tileK2,
+                    tiling.alignedCout2, tiling.tileK2);
             // 归还对槽许可：set_flag 入 M 队，位于层1 全部 M 指令之后，等价于刚消费的
             // 层1 尾部对槽 MMAD 许可，供层2 tile1 预装等待。
             SetFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (primeSlot ^ 1)));
@@ -1301,7 +1302,7 @@ protected:
         weight2Resident = SecondWeightResident();
         if (weight2Resident) {
             weightL0BFree.wait();
-            L0NZ2NZ(weightL0B, weight2L1, alignedCout2, tiling.l0bChunkK2, alignedCout2, tiling.l0bChunkK2);
+            L0NZ2NZ(weightL0B, weight2L1, tiling.alignedCout2, tiling.l0bChunkK2, tiling.alignedCout2, tiling.l0bChunkK2);
             weightL0BReady.set();
             weightL0BReady.wait();
         }
@@ -1439,14 +1440,14 @@ protected:
                 ++accumulatorSlotSequence;
                 if (tiling.hasBias2 != 0) {
                     MMAD_BIAS(tile.accumulator, curTile, weightL0B[weightOff], biasTable.get(1),
-                              tile.positionCount, tiling.tileK2, alignedCout2, fixShiftIn2, unitFlag);
+                              tile.positionCount, tiling.tileK2, tiling.alignedCout2, fixShiftIn2, unitFlag);
                 } else {
                     MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK2,
-                         alignedCout2, true, fixShiftIn2, unitFlag);
+                         tiling.alignedCout2, true, fixShiftIn2, unitFlag);
                 }
             } else {
                 MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK2,
-                     alignedCout2, false, fixShiftIn2, unitFlag);
+                     tiling.alignedCout2, false, fixShiftIn2, unitFlag);
             }
             SetFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
 
@@ -1487,7 +1488,7 @@ protected:
         }
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK2;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot2Elems;
-        const int weightTileElements = tiling.tileK2 * alignedCout2;
+        const int weightTileElements = tiling.tileK2 * tiling.alignedCout2;
         // 末段末 K 块带 WITH_FLIP（2.7）。
         const int lastSegment = tiling.l0bChunks2 - 1;
         int kTileIndex = 0;
@@ -1514,7 +1515,7 @@ protected:
     {
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK2;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot2Elems;
-        const int weightTileElements = tiling.tileK2 * alignedCout2;
+        const int weightTileElements = tiling.tileK2 * tiling.alignedCout2;
         // 末段末 K 块带 WITH_FLIP（2.7）。
         const int lastSegment = tiling.l0bChunks2 - 1;
         int kTileIndex = 0;
@@ -1576,12 +1577,12 @@ protected:
             ++accumulatorSlotSequence;
             if (tiling.hasBias2 != 0) {
                 MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
-                          tile.positionCount, tiling.tileK2, alignedCout2, fixShiftIn2, unitFlag);
+                          tile.positionCount, tiling.tileK2, tiling.alignedCout2, fixShiftIn2, unitFlag);
                 return;
             }
         }
         MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK2,
-             alignedCout2, FIRST_K, fixShiftIn2, unitFlag);
+             tiling.alignedCout2, FIRST_K, fixShiftIn2, unitFlag);
     }
 
     // 转换并写回第二层结果；tile 为 M 块，runIndex 为行组，输出通道跨距为完整 H×W。
@@ -1677,9 +1678,6 @@ protected:
     S::BandLite currentBand;                    // 当前输出块的输入窗口。
     S::BandLite nextInputBand;                  // 下一输出块的输入窗口。
     S::FmLoadSpec inputLoadSpec;                // 首块通道分批搬入方式。
-    int alignedCout1 = 0;                       // 第一层对齐输出通道数。
-    int alignedCout2 = 0;                       // 第二层对齐输出通道数。
-    int weight1SegmentElements = 0;             // 第一层每个权重段元素数。
     uint8_t fixShiftIn1 = 0;                    // 第一层矩阵乘定标。
     uint8_t fixShiftIn2 = 0;                    // 第二层矩阵乘定标。
     uint8_t fixShiftOut1 = 0;                   // 第一层结果定标。
@@ -1707,7 +1705,6 @@ protected:
     int weight1StreamSent = 0;                  // 第一层环形已搬入段数。
     int weight1StreamConsumed = 0;              // 第一层环形已消费段数。
     int weight1StreamSegment = 0;               // 第一层环形下次搬入的源段号。
-    int weight2SegmentElements = 0;             // 第二层每段元素数。
     int weight2StreamTotal = 0;                 // 第二层环形装载总段数。
     int weight2StreamSent = 0;                  // 第二层环形已搬入段数。
     int weight2StreamConsumed = 0;              // 第二层环形已消费段数。
