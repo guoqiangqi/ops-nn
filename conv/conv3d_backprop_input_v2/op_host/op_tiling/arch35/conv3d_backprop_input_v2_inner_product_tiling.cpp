@@ -2480,23 +2480,25 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
             // 1x1/小kernel 用 5% 阈值，较大 kernel 用 10%(避免误伤标量/访存主导场景)
             const uint64_t idleThreshold = (kernelDHW == 1) ? (waveEffNum / 20) : (waveEffNum / 10);
             if (idleThreshold > 0 && idleBlocksNow >= idleThreshold) {
-                for (uint64_t cand = nCnt + 1; cand * n0U <= nValueU; ++cand) {
-                    uint64_t bN = Ops::Base::CeilAlign(Ops::Base::CeilDiv(nValueU, cand), n0U);
-                    if (bN < n0U) {
+                // 从当前块数往上枚举目标 nCnt(desiredNCnt), 对应候选 baseN(alignedBaseN) 按 n0 对齐后逐档下降,
+                // 直至找到核间空转足够小(利用率>=95%)的最小细分粒度。
+                for (uint64_t desiredNCnt = nCnt + 1; desiredNCnt * n0U <= nValueU; ++desiredNCnt) {
+                    uint64_t alignedBaseN = Ops::Base::CeilAlign(Ops::Base::CeilDiv(nValueU, desiredNCnt), n0U);
+                    if (alignedBaseN < n0U) {
                         continue;
                     }
-                    uint64_t cCnt = Ops::Base::CeilDiv(nValueU, bN);
-                    uint64_t cTotal = batchDepth * groupCnt * mCnt * cCnt * kSCnt;
-                    if (cTotal == 0) {
+                    uint64_t actualNCnt = Ops::Base::CeilDiv(nValueU, alignedBaseN);
+                    uint64_t newTotalCnt = batchDepth * groupCnt * mCnt * actualNCnt * kSCnt;
+                    if (newTotalCnt == 0) {
                         continue;
                     }
-                    uint64_t cWaveEff = Ops::Base::CeilDiv(cTotal, coreU) * coreU;
-                    uint64_t cIdle = cWaveEff > cTotal ? cWaveEff - cTotal : 0;
+                    uint64_t newWaveEffNum = Ops::Base::CeilDiv(newTotalCnt, coreU) * coreU;
+                    uint64_t newIdleBlocks = newWaveEffNum > newTotalCnt ? newWaveEffNum - newTotalCnt : 0;
                     // 均衡足够好(eff >= 95%)即采纳(与KB验证一致), 避免 baseN 缩得过小损害tile效率
-                    if (cIdle * 20 <= cWaveEff) {
-                        l0Params.baseN = bN;
-                        nCnt = cCnt;
-                        totalCnt = cTotal;
+                    if (newIdleBlocks * 20 <= newWaveEffNum) {
+                        l0Params.baseN = alignedBaseN;
+                        nCnt = actualNCnt;
+                        totalCnt = newTotalCnt;
                         OP_LOGW(context_->GetNodeName(),
                                 "InnerProduct N-balance refined: baseN=%u nCnt=%lu totalCnt=%lu", l0Params.baseN, nCnt,
                                 totalCnt);
