@@ -438,10 +438,26 @@ private:
     {
         LocalTensor<uint16_t> scale = mxScaleQueue_.DeQue<uint16_t>();
         LocalTensor<uint8_t> scaleU8 = scale.template ReinterpretCast<uint8_t>();
-        // K consecutive rows' scales are contiguous in GM (host K gate:
-        // scaleColNum == groupCount, no per-row padding), one pad copy per batch.
-        DataCopyExtParams scaleParams = {1U, static_cast<uint32_t>(kEff * scaleColNum_ * sizeof(uint8_t)), 0U, 0U, 0U};
-        DataCopyPad(scaleGm_[row * scaleColNum_], scaleU8, scaleParams);
+        if (scaleColNum_ == groupCount_) {
+            // even gc: K consecutive rows' scales are contiguous in GM (host
+            // K gate), one flat pad copy per batch
+            DataCopyExtParams scaleParams = {1U, static_cast<uint32_t>(kEff * scaleColNum_ * sizeof(uint8_t)), 0U, 0U,
+                                             0U};
+            DataCopyPad(scaleGm_[row * scaleColNum_], scaleU8, scaleParams);
+        } else {
+            // odd gc (scaleColNum = gc+1): GM rows carry the interleave-2 tail
+            // padding while the UB rows stay compact (VF emits the flat K*gc
+            // byte stream) — copy per-row Compact blocks instead (swiglu_mx_quant
+            // caliber): 1-byte granularity on both sides, srcStride = 0 keeps
+            // the compact UB source, dstStride = per-row GM padding gap.
+            // Executed once per batch, outside the vector hot loop.
+            DataCopyExtParams scaleParams = {0, 0, 0, 0, 0};
+            scaleParams.blockCount = static_cast<uint32_t>(kEff);
+            scaleParams.blockLen = static_cast<uint32_t>(groupCount_);
+            scaleParams.srcStride = 0U;
+            scaleParams.dstStride = static_cast<uint32_t>(scaleColNum_ - groupCount_);
+            DataCopyPad<uint8_t, PaddingMode::Compact>(scaleGm_[row * scaleColNum_], scaleU8, scaleParams);
+        }
         mxScaleQueue_.FreeTensor(scale);
 
         LocalTensor<uint8_t> y = yQueue_.DeQue<uint8_t>();

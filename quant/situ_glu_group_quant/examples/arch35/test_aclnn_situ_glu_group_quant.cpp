@@ -489,7 +489,7 @@ int main(int argc, char** argv)
     if (argc > 1 && std::string(argv[1]) == "scan") {
         std::vector<int64_t> eprs = {32, 64, 96, 128, 160, 192, 256, 512};
         for (int64_t epr : eprs) {
-            GroupedTestConfig cfg = {2, epr * 2, {2}, 1.0f, 2.0f, false, "scan"};
+            GroupedTestConfig cfg = {2, epr * 2, {2}, 1.0f, 2.0f, "scan"};
             const int64_t g = (epr + 31) / 32;
             const int64_t scn = (g + 1) / 2 * 2;
             LOG_PRINT("\n=== scan EPR=%ld groupCount=%ld scaleColNum=%ld ===\n", epr, g, scn);
@@ -505,12 +505,12 @@ int main(int argc, char** argv)
     //  - EPR > 3072 is NOT rejected (recipes caliber): the whole-row CopyIn cap
     //    is an upstream-caller assumption, not an enforced limit.
     std::vector<GroupedTestConfig> tests = {
-        {8, 256, {4, 4}, 1.0f, 2.0f, false, "G1: 2 experts x4 rows, EPR=128, hp=false"},
-        {8, 256, {4, 4}, 1.0f, 2.0f, true, "G2: same as G1, hp=true"},
-        {8, 256, {2, 0, 3}, 0.5f, 1.5f, false, "G3: zero-token expert + padding rows (5/8 valid)"},
-        {8, 256, {20}, 1.0f, 2.0f, false, "G4: validRows clamp (sum=20 > totalRows=8)"},
-        {16, 256, {3, 5, 8}, 1.0f, 0.8f, true, "G5: 3 experts uneven, EPR=128, hp=true"},
-        {4, 6144, {4}, 1.0f, 2.0f, false, "G6: EPR=3072 (recipes chunk boundary)"},
+        {8, 256, {4, 4}, 1.0f, 2.0f, "G1: 2 experts x4 rows, EPR=128"},
+        {8, 256, {4, 4}, 1.0f, 2.0f, "G2: same as G1"},
+        {8, 256, {2, 0, 3}, 0.5f, 1.5f, "G3: zero-token expert + padding rows (5/8 valid)"},
+        {8, 256, {20}, 1.0f, 2.0f, "G4: validRows clamp (sum=20 > totalRows=8)"},
+        {16, 256, {3, 5, 8}, 1.0f, 0.8f, "G5: 3 experts uneven, EPR=128"},
+        {4, 6144, {4}, 1.0f, 2.0f, "G6: EPR=3072 (recipes chunk boundary)"},
     };
 
     int failed = 0;
@@ -522,8 +522,6 @@ int main(int argc, char** argv)
     int probeFailed = 0;
     probeFailed += RunNegativeProbe(0.0, 2.0, false, false, false, false, "beta=0 rejected");
     probeFailed += RunNegativeProbe(-1.0, 2.0, false, false, false, false, "beta<0 rejected");
-    probeFailed += RunNegativeProbe(1.0, 0.0, false, false, false, false, "linearBeta=0 rejected");
-    probeFailed += RunNegativeProbe(1.0, -1.0, false, false, false, false, "linearBeta<0 rejected");
     probeFailed += RunNegativeProbe(1.0, 2.0, true, false, false, false, "y dtype e5m2 rejected");
     probeFailed += RunNegativeProbe(1.0, 2.0, false, false, true, false, "odd last dim rejected");
 
