@@ -307,8 +307,8 @@ template <typename T>
 void CheckFloatingNonzeroCoordinates(DataType dataType)
 {
     const T inf = std::numeric_limits<T>::infinity();
-    T input[] = {T(0), T(-0.0), inf, -inf, std::numeric_limits<T>::quiet_NaN(),
-                 std::numeric_limits<T>::denorm_min(), T(1), T(-1)};
+    T input[] = {T(0), T(-0.0), inf, -inf, std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::denorm_min(),
+                 T(1), T(-1)};
     int64_t output[16];
     std::fill(output, output + 16, -1);
     vector<DataType> dataTypes = {dataType, DT_INT64};
