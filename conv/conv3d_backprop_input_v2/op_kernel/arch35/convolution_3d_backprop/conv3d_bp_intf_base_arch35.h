@@ -48,7 +48,7 @@ public:
 public:
     __aicore__ inline ConvBpIntf() {}
 
-    __aicore__ inline void Init(const Conv3DBackpropInputArch35TilingData& tiling, const bool hasBias = false,
+    __aicore__ inline void Init(const __gm__ Conv3DBackpropInputArch35TilingData* tiling, const bool hasBias = false,
                                 const bool hasSecondOutput = false)
     {
         using Local = typename Ext::Init;
