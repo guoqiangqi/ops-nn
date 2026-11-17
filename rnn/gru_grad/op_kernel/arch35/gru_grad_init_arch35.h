@@ -333,6 +333,16 @@ __aicore__ inline void GruGradKernel<DTYPE>::BuildPlans()
                 dgateT.singleCoreN = halfN;
             }
         }
+        // dgate M 侧钳 16: 每簇 mExt = 2×ceil(B/56) ≤ 16 恒成立, 而 host matmul
+        // tiling 的 M-tier 在 B≥49 切 mStep 16→32(l1A/l0C 翻倍)——双带 N-split
+        // 组合下 gemmRes 自首步即错(H=128 B≥49 全 band 步 dx/dh/db 损坏, B≤48 ✓,
+        // 预存于 origin/master)。mSub 恒 16 的驻留路径按 16 布局, 钳位消除 tier 翻转。
+        if (dgateT.baseM > ggcube::CUBE_BLOCK) {
+            dgateT.baseM = ggcube::CUBE_BLOCK;
+        }
+        if (dgateT.singleCoreM > ggcube::CUBE_BLOCK) {
+            dgateT.singleCoreM = ggcube::CUBE_BLOCK;
+        }
     }
     BuildOnePlan(this->dgatePlan, dgateT);
     { // dW^T = xT @ dGi: M/N 交换消费 host tiling
