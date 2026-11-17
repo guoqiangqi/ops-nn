@@ -355,6 +355,7 @@ ge::graphStatus QBMMV3StreamKTiling960::PostTiling()
         return ge::GRAPH_PARAM_INVALID;
     }
     context_->SetBlockDim(tilingData_.streamKTiling.usedCoreNum);
+    context_->SetScheduleMode(1); // StreamK kernel uses cross-core synchronization and requires batch mode.
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);

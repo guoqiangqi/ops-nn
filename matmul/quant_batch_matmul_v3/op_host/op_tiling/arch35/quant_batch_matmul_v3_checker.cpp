@@ -1232,8 +1232,11 @@ bool QuantBatchMatmulV3Checker::CheckHif4ScaleDtypeWithPertoken() const { return
 
 bool QuantBatchMatmulV3Checker::CheckExtraOutputDtype() const { return true; }
 
-bool QuantBatchMatmulV3Checker::CheckExtraShapeValid(const gert::Shape&, const gert::StorageShape*, const gert::Shape&,
-                                                     const gert::Shape&, const std::vector<int64_t>&) const
+bool QuantBatchMatmulV3Checker::CheckExtraShapeValid([[maybe_unused]] const gert::Shape& scaleShape,
+                                                     [[maybe_unused]] const gert::StorageShape* pertokenShape,
+                                                     [[maybe_unused]] const gert::Shape& x1Shape,
+                                                     [[maybe_unused]] const gert::Shape& x2Shape,
+                                                     [[maybe_unused]] const std::vector<int64_t>& dimValueOfMKN) const
 {
     return true;
 }
