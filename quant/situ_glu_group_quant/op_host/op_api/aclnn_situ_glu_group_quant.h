@@ -42,8 +42,9 @@ extern "C" {
  * validRows=min(sum(group_index), totalRows)，仅处理前validRows行，
  * 其余padding行不被写出。
  * @param [in] beta: host侧的double类型，SiTU激活gate支路的beta参数，必须大于0。默认1.0。
- * @param [in] linearBeta: host侧的double类型，SiTU激活up支路参数（up = linearBeta*tanh(up/linearBeta)），
- * 必须大于0。默认1.0。
+ * @param [in] linearBeta: host侧的double类型，SiTU激活up支路软限幅参数：
+ * up = linearBeta*tanh(up/linearBeta)。<=0时禁用软限幅（up直通参与相乘），
+ * >0时启用（up输出幅度被钳位在±linearBeta内）。默认0.0（禁用）。
  * @param [in] activateLeft: host侧的bool类型，gate/up方向选择：
  * true时gate取x前半部分、up取后半部分（recipes原始方向）；
  * false（默认）时gate取x后半部分、up取前半部分（situ normal默认方向）。

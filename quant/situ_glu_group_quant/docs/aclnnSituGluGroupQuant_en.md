@@ -52,8 +52,10 @@
 
   $$
   g = \beta \cdot \tanh\left(\frac{gate}{\beta}\right) \cdot \frac{1}{1+e^{-gate}}, \qquad
-  u = linearBeta \cdot \tanh\left(\frac{up}{linearBeta}\right)
+  u = linearBeta \cdot \tanh\left(\frac{up}{linearBeta}\right) \quad (linearBeta > 0)
   $$
+
+  When linearBeta <= 0 the up-branch tanh soft-clamp is disabled and u = up (passthrough).
 
   $$
   act = g \times u
@@ -166,8 +168,8 @@ aclnnStatus aclnnSituGluGroupQuant(
     <tr>
       <td>linearBeta（double）</td>
       <td>Input</td>
-      <td>SiTU activation parameter of the up branch.</td>
-      <td>Must be greater than 0; default 1.0.</td>
+      <td>Soft-clamp threshold of the up branch.</td>
+      <td>&lt;=0 disables the soft-clamp (up passthrough); >0 enables it (up clamped to ±linearBeta). Default 0.0 (disabled).</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -335,7 +337,7 @@ aclnnStatus aclnnSituGluGroupQuant(
 ## Constraints
 
 - x.shape[-1] must be a positive even number; EPR = x.shape[-1] / 2 must be a multiple of 32 within [128, 3072] (out-of-range inputs correspond to known defects of the original operator: EPR &lt; 128 silently loses y_scale, EPR % 32 != 0 leaves tail-group garbage; both are rejected by tiling validation).
-- beta > 0, linearBeta > 0.
+- beta > 0. linearBeta <= 0 disables the soft-clamp (up passthrough), > 0 enables it; any value is legal.
 - axis currently supports only -1; quantMode only 0; dstType only 36 (FLOAT8_E4M3FN); roundMode only "rint"; groupListType must be explicitly set to 1. Invalid values are all rejected by validation.
 - When weight is present, its element count must equal the flattened total row count of x; otherwise it is rejected.
 - x supports rank >= 1 (framework cap 25 dims); empty tensors are not rejected (a zero-size leading dim degenerates to 0-row computation).

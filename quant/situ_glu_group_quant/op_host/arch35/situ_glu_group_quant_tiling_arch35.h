@@ -59,7 +59,9 @@ struct SituGluGroupQuantOutputInfo {
 // ==================== Attr Params ====================
 struct SituGluGroupQuantAttrParam {
     float beta{1.0f};
-    float linearBeta{1.0f};
+    // <= 0 disables the up-branch tanh soft-clamp (up passthrough, TPL
+    // dimension); > 0 enables it. Default 0.0 (disabled).
+    float linearBeta{0.0f};
     bool activateLeft{false}; // false -> gate second half (situ normal), true -> gate first half (recipes)
     // Extension attrs (situ_mx_quant caliber): validated-only for now — each
     // supports exactly one value, none reaches the kernel.

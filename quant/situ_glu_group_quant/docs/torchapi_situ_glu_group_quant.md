@@ -52,7 +52,7 @@ cann_ops_nn.ops.quant.situ_glu_group_quant.situ_glu_group_quant(
     group_index=None,
     *,
     beta=1.0,
-    linear_beta=1.0,
+    linear_beta=0.0,
     activate_left=False,
     axis=-1,
     quant_mode=0,
@@ -73,7 +73,7 @@ cann_ops_nn.ops.quant.situ_glu_group_quant.situ_glu_group_quant(
 | `weight` | Tensor | 可选 | 逐 token（行）缩放因子，按全局行号索引；元素个数必须等于 `x` 展开后的总行数；不传则不缩放。 | float32 | 1 维 |
 | `group_index` | Tensor | 可选 | 每个专家分到的 token 行数；不传为全行模式，传入为分组语义（validRows = min(sum, 总行数)，padding 行不写出）。必须配合 `group_list_type=1`。 | int64 | 1 维 |
 | `beta` | float | 可选 | gate 支路的 SiTU 激活参数，必须大于 0。默认 `1.0`。 | - | - |
-| `linear_beta` | float | 可选 | up 支路的 SiTU 激活参数，必须大于 0。默认 `1.0`。 | - | - |
+| `linear_beta` | float | 可选 | up 支路软限幅参数：`<=0` 禁用（up 直通），`>0` 启用（幅度钳位 ±linear_beta）。默认 `0.0`（禁用）。 | - | - |
 | `activate_left` | bool | 可选 | gate/up 方向选择：`True` 表示 gate 为前半、up 为后半；`False` 表示 gate 为后半、up 为前半。默认 `False`。 | - | - |
 | `axis` | int | 可选 | 量化轴，当前仅支持 `-1`。默认 `-1`。 | - | - |
 | `quant_mode` | int | 可选 | 量化模式，当前仅支持 `0`（MX 量化）。默认 `0`。 | - | - |
@@ -95,7 +95,7 @@ cann_ops_nn.ops.quant.situ_glu_group_quant.situ_glu_group_quant(
 - 该接口支持单算子模式和 TorchAir 图模式调用（converter 见 `torch_extension/graph_convert_situ_glu_group_quant.py`）。
 - `x` 末维必须为正偶数，EPR ∈ [128, 3072] 且为 32 的倍数（防呆拒收）。
 - `weight` 元素个数必须等于 `x` 展开后的总行数（防呆拒收）。
-- `beta`、`linear_beta` 必须大于 0；`axis`/`quant_mode`/`dst_type`/`round_mode`/`group_list_type` 当前仅支持默认合法值，非法值防呆拒收。
+- `beta` 必须大于 0；`linear_beta` 任意取值合法（≤0 禁用软限幅，>0 启用）；`axis`/`quant_mode`/`dst_type`/`round_mode`/`group_list_type` 当前仅支持默认合法值，非法值防呆拒收。
 - 分组语义下 padding 行不写出，其内容为分配器残留，调用方不应读取。
 
 ## 确定性计算
@@ -121,5 +121,5 @@ cann_ops_nn.ops.quant.situ_glu_group_quant.situ_glu_group_quant(
 
   # 全行模式 + 逐 token weight 缩放
   w = torch.rand(M, dtype=torch.float32).npu() + 0.5
-  y, y_scale = situ_glu_group_quant(x, weight=w, beta=1.0, linear_beta=1.0, activate_left=False)
+  y, y_scale = situ_glu_group_quant(x, weight=w, beta=1.0, linear_beta=2.0, activate_left=False)
   ```

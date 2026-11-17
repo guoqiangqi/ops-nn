@@ -79,7 +79,7 @@
     <tr>
       <td>linear_beta</td>
       <td>属性</td>
-      <td>up 支路的 SiTU 激活参数，必须大于 0。</td>
+      <td>up 支路软限幅参数：≤0 禁用（up 直通），>0 启用（幅度钳位 ±linear_beta）。默认 0.0（禁用）。</td>
       <td>double</td>
       <td>-</td>
     </tr>
@@ -151,7 +151,7 @@
 ## 约束说明
 
 - x.shape[-1] 必须为正偶数；EPR = x.shape[-1] / 2 必须为 32 的倍数且在 [128, 3072] 区间内（tiling 防呆校验拒收，越界场景对应原算子已知缺陷：EPR &lt; 128 时 y_scale 静默丢失、EPR % 32 != 0 时尾组垃圾）。
-- beta > 0，linear_beta > 0。
+- beta > 0。linear_beta ≤ 0 禁用 up 支路软限幅（up 直通），> 0 启用，任意取值合法。
 - x 支持 1 维及以上（无 8 维上限校验），不拒空 Tensor（零长维度退化为 0 行，与移植前原算子口径一致）；数据格式支持 ND/NCL/NCHW/NCDHW（连续存储视同 ND）。
 - group_list_type 当前必须显式传 1（count 模式），传 0（cumsum 预留模式）会被拒收。
 

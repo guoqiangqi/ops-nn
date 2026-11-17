@@ -187,12 +187,12 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::ParseAttrs()
                 return ge::GRAPH_FAILED);
 
     auto* attrLinearBeta = attrs->GetAttrPointer<float>(INDEX_ATTR_LINEAR_BETA);
-    attrParam_.linearBeta = (attrLinearBeta != nullptr) ? *attrLinearBeta : 1.0f;
-    OP_CHECK_IF((attrParam_.linearBeta <= 0.0f),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "linear_beta", std::to_string(attrParam_.linearBeta),
-                    ("linear_beta must be greater than 0, but got " + std::to_string(attrParam_.linearBeta) + ".")),
-                return ge::GRAPH_FAILED);
+    // <= 0 disables the up-branch tanh soft-clamp (up passthrough, TPL
+    // dimension); > 0 enables it. Any float is accepted — the disable/enable
+    // split is a compile-time TPL dimension, not a validation failure.
+    attrParam_.linearBeta = (attrLinearBeta != nullptr) ? *attrLinearBeta : 0.0f;
+    OP_LOGI(context_->GetNodeName(), "ParseAttrs: linearBeta=%f (disabled: %d)", attrParam_.linearBeta,
+            static_cast<int>(attrParam_.linearBeta <= 0.0f));
 
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(INDEX_ATTR_ACTIVATE_LEFT);
     attrParam_.activateLeft = (attrActivateLeft != nullptr) ? *attrActivateLeft : false;
@@ -521,17 +521,19 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::FillTilingData()
 void SituGluGroupQuantRegbaseTiling::SetTilingKeyAndCore()
 {
     // TPL dimensions (swiglu_mx_quant groupIndex/axisLast/roundMode caliber):
-    // optional-input presence + high_precision + activate_left are all
+    // optional-input presence + activate_left + linear_beta disable are all
     // compile-time selected; the kernel bodies are runtime-branch-free.
     const uint64_t groupIndexMode = (fullRowsMode_ == 0) ? TPL_HAS_GROUP_INDEX : TPL_NO_GROUP_INDEX;
     const uint64_t weightMode = (hasWeight_ != 0) ? TPL_HAS_WEIGHT : TPL_NO_WEIGHT;
     const uint64_t activateLeftMode = (attrParam_.activateLeft) ? TPL_ACTIVATE_LEFT : TPL_ACTIVATE_NOT_LEFT;
     const uint64_t groupListTypeMode = (attrParam_.groupListType == 1) ? TPL_GROUP_LIST_COUNT : TPL_GROUP_LIST_CUMSUM;
-    const int64_t tilingKey = GET_TPL_TILING_KEY(groupIndexMode, weightMode, activateLeftMode, groupListTypeMode);
+    const uint64_t linearBetaMode = (attrParam_.linearBeta <= 0.0f) ? TPL_LINEAR_DISABLED : TPL_LINEAR_ENABLED;
+    const int64_t tilingKey = GET_TPL_TILING_KEY(groupIndexMode, weightMode, activateLeftMode, groupListTypeMode,
+                                                 linearBetaMode);
     OP_LOGI(context_->GetNodeName(),
             "groupIndexMode=%lu, weightMode=%lu, activateLeftMode=%lu, groupListTypeMode=%lu, "
-            "tilingKey=%ld",
-            groupIndexMode, weightMode, activateLeftMode, groupListTypeMode, tilingKey);
+            "linearBetaMode=%lu, tilingKey=%ld",
+            groupIndexMode, weightMode, activateLeftMode, groupListTypeMode, linearBetaMode, tilingKey);
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(blockDim_);
 }

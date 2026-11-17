@@ -12,7 +12,7 @@
  * \file situ_glu_group_quant_apt.cpp
  * \brief Kernel entry point for SituGluGroupQuant, ported from cann-recipes-infer.
  *        Optional inputs (group_index / weight) and the attr flags
- *        (high_precision / activate_left) are TPL tiling-key dimensions — the
+ *        (activate_left / linear_beta disable) are TPL tiling-key dimensions — the
  *        swiglu_mx_quant group_index/axisLast/roundMode caliber — dispatched
  *        with if constexpr so every kernel instance is runtime-branch-free;
  *        an absent-optional instance never touches the placeholder GM_ADDR.
@@ -28,7 +28,8 @@ using namespace AscendC;
 using namespace SituGluGroupQuant;
 using namespace SituGluGroupQuantOp;
 
-template <uint64_t groupIndexMode, uint64_t weightMode, uint64_t activateLeftMode, uint64_t groupListTypeMode>
+template <uint64_t groupIndexMode, uint64_t weightMode, uint64_t activateLeftMode, uint64_t groupListTypeMode,
+          uint64_t linearBetaMode>
 __global__ __aicore__ void situ_glu_group_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y,
                                                 GM_ADDR y_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -45,7 +46,8 @@ __global__ __aicore__ void situ_glu_group_quant(GM_ADDR x, GM_ADDR weight, GM_AD
     constexpr bool hasWeight = (weightMode == TPL_HAS_WEIGHT);
     constexpr bool kActivateLeft = (activateLeftMode == TPL_ACTIVATE_LEFT);
     constexpr bool kGroupListCount = (groupListTypeMode == TPL_GROUP_LIST_COUNT);
-    SituGluGroupQuantKernel<DTYPE_X, hasGroupIndex, hasWeight, kActivateLeft, kGroupListCount> op;
+    constexpr bool kLinearDisabled = (linearBetaMode == TPL_LINEAR_DISABLED);
+    SituGluGroupQuantKernel<DTYPE_X, hasGroupIndex, hasWeight, kActivateLeft, kGroupListCount, kLinearDisabled> op;
     op.Init(x, groupIndex, y, y_scale, weight, &tilingData, &pipe);
     op.Process();
 #if (__NPU_ARCH__ == 3510)

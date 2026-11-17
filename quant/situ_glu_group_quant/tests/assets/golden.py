@@ -96,7 +96,12 @@ def _reference(x, group_index, beta, linear_beta, activate_left=False, weight=No
         return scale * (2.0 / (1.0 + torch.exp(-2.0 * v / scale)) - 1.0)
 
     gb = _tanh_chain(gate, beta) * (1.0 / (1.0 + torch.exp(-gate)))
-    ub = _tanh_chain(up, linear_beta)
+    # linear_beta <= 0 disables the up-branch tanh soft-clamp: u = up
+    # passthrough (kernel TPL_LINEAR_DISABLED caliber)
+    if linear_beta <= 0:
+        ub = up.reshape(rows, epr)
+    else:
+        ub = _tanh_chain(up, linear_beta)
     # fp32 activation chain; weight scale is applied in fp32 BEFORE the single
     # exit rounding to T (kernel removed all intermediate Cast round-trips)
     act_f32 = gb.reshape(rows, epr) * ub.reshape(rows, epr)
@@ -213,7 +218,7 @@ class AclnnSituGluGroupQuantSpec:
         weight=None,
         groupIndex=None,
         beta=1.0,
-        linear_beta=1.0,
+        linear_beta=0.0,
         activateLeft=False,
         axis=-1,
         quantMode=0,

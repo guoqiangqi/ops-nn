@@ -65,7 +65,11 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
         this->Attr("beta").AttrType(OPTIONAL).Float(1.0f);
-        this->Attr("linear_beta").AttrType(OPTIONAL).Float(1.0f);
+        // linear_beta (owner decision, TPL dimension): up-branch soft-clamp
+        // threshold (up = linear_beta * tanh(up/linear_beta)). <= 0 disables
+        // the soft-clamp (up passthrough); > 0 enables it. Default 0.0
+        // (disabled) — callers must opt in explicitly.
+        this->Attr("linear_beta").AttrType(OPTIONAL).Float(0.0f);
         // activate_left (owner decision, mirrors situ_mx_quant normal path):
         //   true  -> gate = first half, up = second half (recipes original caliber)
         //   false -> gate = second half, up = first half (situ normal default, new)

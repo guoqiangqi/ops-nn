@@ -52,7 +52,7 @@ cann_ops_nn.ops.quant.situ_glu_group_quant.situ_glu_group_quant(
     group_index=None,
     *,
     beta=1.0,
-    linear_beta=1.0,
+    linear_beta=0.0,
     activate_left=False,
     axis=-1,
     quant_mode=0,
@@ -73,7 +73,7 @@ Note: the base wheel is named `cann_ops_nn` and the vendor wheel `cann_ops_nn_cu
 | `weight` | Tensor | Optional | Per-token (row) scale factor indexed by the global row number; the element count must equal the flattened total row count of `x`; when absent, no scaling is applied. | float32 | 1 dim |
 | `group_index` | Tensor | Optional | Number of token rows assigned to each expert; absent = whole-tensor mode, present = grouped semantics (validRows = min(sum, totalRows); padding rows are not written out). Must be used with `group_list_type=1`. | int64 | 1 dim |
 | `beta` | float | Optional | SiTU activation parameter of the gate branch; must be greater than 0. Default: `1.0`. | - | - |
-| `linear_beta` | float | Optional | SiTU activation parameter of the up branch; must be greater than 0. Default: `1.0`. | - | - |
+| `linear_beta` | float | Optional | Soft-clamp threshold of the up branch: `<=0` disables it (up passthrough), `>0` enables it (up clamped to ±linear_beta). Default: `0.0` (disabled). | - | - |
 | `activate_left` | bool | Optional | gate/up direction selection: `True` means gate is the first half and up the second half; `False` means gate is the second half and up the first half. Default: `False`. | - | - |
 | `axis` | int | Optional | Quantization axis; currently only `-1` is supported. Default: `-1`. | - | - |
 | `quant_mode` | int | Optional | Quantization mode; currently only `0` (MX quantization) is supported. Default: `0`. | - | - |
@@ -95,7 +95,7 @@ Note: the base wheel is named `cann_ops_nn` and the vendor wheel `cann_ops_nn_cu
 - This interface supports the single-op mode and the TorchAir graph mode (see the converter in `torch_extension/graph_convert_situ_glu_group_quant.py`).
 - The last dimension of `x` must be a positive even number; EPR must be within [128, 3072] and a multiple of 32 (enforced by validation).
 - The element count of `weight` must equal the flattened total row count of `x` (enforced by validation).
-- `beta` and `linear_beta` must be greater than 0; `axis`/`quant_mode`/`dst_type`/`round_mode`/`group_list_type` currently support only the legal default values; invalid values are rejected.
+- `beta` must be greater than 0; `linear_beta` accepts any value (<=0 disables the soft-clamp, >0 enables it); `axis`/`quant_mode`/`dst_type`/`round_mode`/`group_list_type` currently support only the legal default values; invalid values are rejected.
 - Under grouped semantics, padding rows are not written out; their content is allocator residue and must not be read by callers.
 
 ## Determinism
@@ -121,5 +121,5 @@ Note: the base wheel is named `cann_ops_nn` and the vendor wheel `cann_ops_nn_cu
 
   # Whole-tensor mode with per-token weight scaling
   w = torch.rand(M, dtype=torch.float32).npu() + 0.5
-  y, y_scale = situ_glu_group_quant(x, weight=w, beta=1.0, linear_beta=1.0, activate_left=False)
+  y, y_scale = situ_glu_group_quant(x, weight=w, beta=1.0, linear_beta=2.0, activate_left=False)
   ```

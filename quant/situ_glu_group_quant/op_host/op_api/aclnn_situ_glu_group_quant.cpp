@@ -55,7 +55,7 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclT
     return true;
 }
 
-static bool CheckScalarParams(double beta, double linearBeta)
+static bool CheckScalarParams(double beta)
 {
     if (beta <= 0.0) {
         const std::string reason = (("beta must be greater than 0, but got " + std::to_string(beta) + "."));
@@ -66,15 +66,8 @@ static bool CheckScalarParams(double beta, double linearBeta)
                                                             (std::to_string(beta)).c_str(), reason.c_str()}));
         return false;
     }
-    if (linearBeta <= 0.0) {
-        const std::string reason = (("linearBeta must be greater than 0, but got " + std::to_string(linearBeta) + "."));
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ0026",
-                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_value", "reason"}),
-                                  (std::vector<const char*>{"linearBeta", "aclnnSituGluGroupQuant",
-                                                            (std::to_string(linearBeta)).c_str(), reason.c_str()}));
-        return false;
-    }
+    // linear_beta: <= 0 disables the up-branch tanh soft-clamp (up
+    // passthrough, TPL dimension); > 0 enables it — any value is legal.
     return true;
 }
 
@@ -192,7 +185,7 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* weight, cons
     CHECK_RET(CheckNotNull(x, weight, groupIndex, yOut, yScaleOut), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查host侧标量参数：beta/linearBeta
-    CHECK_RET(CheckScalarParams(beta, linearBeta), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckScalarParams(beta), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查扩展属性参数（situ_mx_quant caliber，当前均为单一支持值；
     //    完整语义校验在host tiling ParseAttrs 中做，这里仅做空指针/符号防护）
@@ -217,6 +210,9 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* weight, cons
     (void)axis;
     (void)quantMode;
     (void)dstType;
+    // linear_beta: <= 0 disables the up-branch soft-clamp (up passthrough);
+    // > 0 enables it. No sign/range rejection — the split is a TPL dimension.
+    (void)linearBeta;
 
     // 4. 检查输入/输出的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(x, weight, groupIndex, yOut, yScaleOut), ACLNN_ERR_PARAM_INVALID);

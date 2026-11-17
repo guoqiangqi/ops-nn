@@ -52,8 +52,10 @@
 
   $$
   g = \beta \cdot \tanh\left(\frac{gate}{\beta}\right) \cdot \frac{1}{1+e^{-gate}}, \qquad
-  u = linearBeta \cdot \tanh\left(\frac{up}{linearBeta}\right)
+  u = linearBeta \cdot \tanh\left(\frac{up}{linearBeta}\right) \quad (linearBeta > 0)
   $$
+
+  linearBeta ≤ 0 时禁用 up 支路的 tanh 软限幅，u = up（直通参与相乘）。
 
   $$
   act = g \times u
@@ -166,8 +168,8 @@ aclnnStatus aclnnSituGluGroupQuant(
     <tr>
       <td>linearBeta（double）</td>
       <td>输入</td>
-      <td>up 支路的 SiTU 激活参数。</td>
-      <td>必须大于 0，默认 1.0。</td>
+      <td>up 支路的软限幅参数。</td>
+      <td>≤0 禁用软限幅（up 直通），>0 启用（up 幅度钳位在 ±linearBeta）。默认 0.0（禁用）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -313,7 +315,7 @@ aclnnStatus aclnnSituGluGroupQuant(
   <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="8">161002</td>
-      <td>beta 或 linearBeta 小于等于 0。</td>
+      <td>beta 小于等于 0。</td>
   </tr>
   <tr>
     <td>dstTypeMax 小于 0；groupListType 不为 1（0 为预留 cumsum 模式，同样拒收）。</td>
@@ -392,7 +394,7 @@ aclnnStatus aclnnSituGluGroupQuant(
 ## 约束说明
 
 - x.shape[-1] 必须为正偶数；EPR = x.shape[-1] / 2 必须为 32 的倍数且在 [128, 3072] 区间内（越界场景对应原算子已知缺陷：EPR &lt; 128 时 y_scale 静默丢失、EPR % 32 != 0 时尾组垃圾，tiling 防呆直接拒收）。
-- beta > 0，linearBeta > 0。
+- beta > 0。linearBeta ≤ 0 禁用软限幅（up 直通），> 0 启用，任意取值合法。
 - axis 当前仅支持 -1；quantMode 仅支持 0；dstType 仅支持 36（FLOAT8_E4M3FN）；roundMode 仅支持 "rint"；groupListType 必须显式传 1。非法值均被校验拒收。
 - weight 存在时元素个数必须等于 x 展开后的总行数，否则拒收。
 - x 支持 1 维及以上（框架上限 25 维），不拒空 Tensor（零长维度退化为 0 行计算）。

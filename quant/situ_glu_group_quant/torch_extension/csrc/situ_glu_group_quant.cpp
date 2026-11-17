@@ -55,7 +55,8 @@ std::tuple<at::Tensor, at::Tensor> situ_glu_group_quant(const at::Tensor& x, con
         TORCH_CHECK(weight->scalar_type() == at::kFloat, "weight must be float32, but got ", weight->scalar_type());
     }
     TORCH_CHECK(beta > 0.0, "beta must be greater than 0, but got ", beta);
-    TORCH_CHECK(linearBeta > 0.0, "linearBeta must be greater than 0, but got ", linearBeta);
+    // linearBeta: <= 0 disables the up-branch tanh soft-clamp (up passthrough);
+    // > 0 enables it — any value is legal, no rejection.
 
     // 扩展属性（situ_mx_quant caliber）：当前均为单一支持值，与 host tiling 校验口径一致
     TORCH_CHECK(axis == -1, "axis only supports -1 currently, but got ", axis);

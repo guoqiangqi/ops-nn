@@ -49,7 +49,7 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
             "Tensor? weight=None, Tensor? group_index=None, "
             "*, "
             "float beta=1.0, "
-            "float linear_beta=1.0, "
+            "float linear_beta=0.0, "
             "bool activate_left=False, "
             "int axis=-1, "
             "int quant_mode=0, "
@@ -68,7 +68,7 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
             group_index: torch.Tensor = None,
             *,
             beta: float = 1.0,
-            linear_beta: float = 1.0,
+            linear_beta: float = 0.0,
             activate_left: bool = False,
             axis: int = -1,
             quant_mode: int = 0,
@@ -103,10 +103,6 @@ class SituGluGroupQuantOpBuilder(OpBuilder):
             torch._check(
                 beta > 0.0,
                 lambda: f"beta must be greater than 0, but got {beta}",
-            )
-            torch._check(
-                linear_beta > 0.0,
-                lambda: f"linear_beta must be greater than 0, but got {linear_beta}",
             )
             torch._check(
                 axis == -1,
@@ -158,7 +154,7 @@ def situ_glu_group_quant(
     group_index: torch.Tensor = None,
     *,
     beta: float = 1.0,
-    linear_beta: float = 1.0,
+    linear_beta: float = 0.0,
     activate_left: bool = False,
     axis: int = -1,
     quant_mode: int = 0,
@@ -172,7 +168,8 @@ def situ_glu_group_quant(
     （独立移植自 cann-recipes-infer，非合并版）
 
     对输入 x 先做 SiTU 激活（gate=前半、up=后半；gate 支路
-    beta*tanh(g/beta)*sigmoid(g)，up 支路 linear_beta*tanh(u/linear_beta)），
+    beta*tanh(g/beta)*sigmoid(g)，up 支路 linear_beta*tanh(u/linear_beta)，
+    linear_beta<=0 时 up 直通不做 tanh 软限幅），
     再按 MX 算法做 FP8(E4M3FN, group=32) 动态量化，返回量化结果 y 与
     E8M0 格式的 scale 张量 y_scale。仅处理 sum(group_index) 覆盖的
     有效行（超出部分为 padding，不写出）。
@@ -187,8 +184,9 @@ def situ_glu_group_quant(
         weight (torch.Tensor): 可选，float32 Tensor，逐 token 缩放因子，
             元素个数与总行数一致；不传则不缩放。
         beta (float, optional): SiTU 激活 gate 支路的 beta 参数，必须大于0。默认1.0。
-        linear_beta (float, optional): SiTU 激活 up 支路参数（up = linear_beta*tanh(up/linear_beta)），
-            必须大于0。默认1.0。
+        linear_beta (float, optional): SiTU 激活 up 支路软限幅参数
+            （up = linear_beta*tanh(up/linear_beta)）。<=0 时禁用软限幅（up 直通），
+            >0 时启用（up 输出幅度钳位在 ±linear_beta 内）。默认 0.0（禁用）。
         activate_left (bool, optional): gate/up 方向选择，默认 False
             （gate 取后半，situ normal 方向）。
         axis (int, optional): 量化轴，当前仅支持 -1（尾轴）。默认 -1。

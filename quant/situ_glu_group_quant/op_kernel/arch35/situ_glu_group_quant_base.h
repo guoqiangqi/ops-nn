@@ -66,8 +66,12 @@ __aicore__ inline int64_t CeilAlignI(int64_t a, int64_t b) { return CeilDivI(a, 
 // SiTU activation VF (__simd_vf__; ported verbatim from situ_and_mul_sparse).
 // 64-fp32 tile per iter. Output is T (bf16/fp16) written to `out`.
 // Invoked via asc_vf_call.
+// kLinearDisabled (TPL dimension): linear_beta <= 0 disables the up-branch
+// tanh soft-clamp — upF stays the loaded value (passthrough) and the whole
+// tanh chain is compile-time eliminated; per-element instruction sequence of
+// the enabled path is unchanged.
 // ---------------------------------------------------------------------------
-template <typename T>
+template <typename T, bool kLinearDisabled>
 __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubuf__ T* out, uint32_t elements,
                                          float neg2OverBeta, float negBeta, float neg2OverLinearBeta,
                                          float negLinearBeta, float beta, float linearBeta)
@@ -106,13 +110,16 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
         Reg::Adds(tmpF, tmpF, 1.0f, preg);
         Reg::Div(branchF, branchF, tmpF, preg);
         // up subchain
-        Reg::Muls(tmpF, upF, neg2OverLinearBeta, preg);
-        Reg::Exp(tmpF, tmpF, preg);
-        Reg::Adds(tmpF, tmpF, 1.0f, preg);
-        Reg::Duplicate(upF, linearBeta, preg);
-        Reg::Div(upF, upF, tmpF, preg);
-        Reg::Muls(upF, upF, 2.0f, preg);
-        Reg::Adds(upF, upF, negLinearBeta, preg);
+        if constexpr (!kLinearDisabled) {
+            Reg::Muls(tmpF, upF, neg2OverLinearBeta, preg);
+            Reg::Exp(tmpF, tmpF, preg);
+            Reg::Adds(tmpF, tmpF, 1.0f, preg);
+            Reg::Duplicate(upF, linearBeta, preg);
+            Reg::Div(upF, upF, tmpF, preg);
+            Reg::Muls(upF, upF, 2.0f, preg);
+            Reg::Adds(upF, upF, negLinearBeta, preg);
+        }
+        // kLinearDisabled: upF keeps the loaded fp32 value (passthrough)
         Reg::Mul(branchF, branchF, upF, preg);
 
         // exit: fp32 -> T then packed store
@@ -130,7 +137,8 @@ __simd_vf__ inline void SituActivationVF(__ubuf__ T* gate, __ubuf__ T* up, __ubu
 // gate guarantees it for K>1; every tile is full-width so no tail masking is
 // needed — per-tile instruction sequence is identical to the legacy VF, hence
 // bit-identical per-element numerics).
-template <typename T>
+// kLinearDisabled: same TPL caliber as SituActivationVF — up passthrough.
+template <typename T, bool kLinearDisabled>
 __simd_vf__ inline void SituActivationWeightRowVF(__ubuf__ T* gate, __ubuf__ T* up, __ubuf__ T* out, uint32_t elements,
                                                   uint32_t rowElements, __ubuf__ const float* wRow, float neg2OverBeta,
                                                   float negBeta, float neg2OverLinearBeta, float negLinearBeta,
@@ -187,13 +195,16 @@ __simd_vf__ inline void SituActivationWeightRowVF(__ubuf__ T* gate, __ubuf__ T* 
             Reg::Div(branchF, branchF, tmpF, preg);
 
             // up subchain (identical to SituActivationVF)
-            Reg::Muls(tmpF, upF, neg2OverLinearBeta, preg);
-            Reg::Exp(tmpF, tmpF, preg);
-            Reg::Adds(tmpF, tmpF, 1.0f, preg);
-            Reg::Duplicate(upF, linearBeta, preg);
-            Reg::Div(upF, upF, tmpF, preg);
-            Reg::Muls(upF, upF, 2.0f, preg);
-            Reg::Adds(upF, upF, negLinearBeta, preg);
+            if constexpr (!kLinearDisabled) {
+                Reg::Muls(tmpF, upF, neg2OverLinearBeta, preg);
+                Reg::Exp(tmpF, tmpF, preg);
+                Reg::Adds(tmpF, tmpF, 1.0f, preg);
+                Reg::Duplicate(upF, linearBeta, preg);
+                Reg::Div(upF, upF, tmpF, preg);
+                Reg::Muls(upF, upF, 2.0f, preg);
+                Reg::Adds(upF, upF, negLinearBeta, preg);
+            }
+            // kLinearDisabled: upF keeps the loaded fp32 value (passthrough)
             Reg::Mul(branchF, branchF, upF, preg);
 
             Reg::Muls(branchF, branchF, wVal, preg);
@@ -210,7 +221,8 @@ __simd_vf__ inline void SituActivationWeightRowVF(__ubuf__ T* gate, __ubuf__ T* 
 // ---------------------------------------------------------------------------
 // Fused kernel class.
 // ---------------------------------------------------------------------------
-template <typename T, bool hasGroupIndex, bool hasWeight, bool kActivateLeft, bool kGroupListCount>
+template <typename T, bool hasGroupIndex, bool hasWeight, bool kActivateLeft, bool kGroupListCount,
+          bool kLinearDisabled>
 class SituGluGroupQuantKernel {
     using U = fp8_e4m3fn_t;
 
@@ -381,23 +393,28 @@ private:
         const uint32_t count = static_cast<uint32_t>(kEff * epr_);
         const float neg2OverBeta = -2.0f / tiling_->beta;
         const float negBeta = -tiling_->beta;
-        const float neg2OverLinearBeta = -2.0f / tiling_->linearBeta;
-        const float negLinearBeta = -tiling_->linearBeta;
+        // Disabled instance: the up-chain coefficients are compile-time
+        // eliminated (never reach the VF); zeroed here so -2/linearBeta never
+        // produces inf when linear_beta <= 0.
+        const float neg2OverLinearBeta = kLinearDisabled ? 0.0f : -2.0f / tiling_->linearBeta;
+        const float negLinearBeta = kLinearDisabled ? 0.0f : -tiling_->linearBeta;
+        const float linearBetaArg = kLinearDisabled ? 0.0f : tiling_->linearBeta;
         if constexpr (hasWeight) {
             // ONE unified weighted VF for every EPR: per-row tail-masked tiles
             // (64 + 64 + ... + masked remainder) — no epr % 64 gate, no legacy
             // fallback; per-row scalars read from the UB staging queue.
             LocalTensor<float> wUb = weightQueue_.DeQue<float>();
             __ubuf__ const float* wUbAddr = (__ubuf__ const float*)wUb.GetPhyAddr();
-            asc_vf_call<SituActivationWeightRowVF<T>>(gate, up, actAddr, count, static_cast<uint32_t>(epr_), wUbAddr,
-                                                      neg2OverBeta, negBeta, neg2OverLinearBeta, negLinearBeta,
-                                                      tiling_->beta, tiling_->linearBeta);
+            asc_vf_call<SituActivationWeightRowVF<T, kLinearDisabled>>(
+                gate, up, actAddr, count, static_cast<uint32_t>(epr_), wUbAddr, neg2OverBeta, negBeta,
+                neg2OverLinearBeta, negLinearBeta, tiling_->beta, linearBetaArg);
             weightQueue_.FreeTensor(wUb);
         } else {
             // no-weight instance: unchanged flat VF (exact recipes 11-param ABI,
             // bit-identical codegen to the legacy per-row path)
-            asc_vf_call<SituActivationVF<T>>(gate, up, actAddr, count, neg2OverBeta, negBeta, neg2OverLinearBeta,
-                                             negLinearBeta, tiling_->beta, tiling_->linearBeta);
+            asc_vf_call<SituActivationVF<T, kLinearDisabled>>(gate, up, actAddr, count, neg2OverBeta, negBeta,
+                                                              neg2OverLinearBeta, negLinearBeta, tiling_->beta,
+                                                              linearBetaArg);
         }
 
         // --- MXFP8 e4m3 OCP quantization (asc_vf_call, ported from dynamic_mx_quant) ---

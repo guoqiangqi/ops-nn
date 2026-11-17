@@ -89,7 +89,7 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_bf16_basic)
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
-        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT>(
+        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT, TPL_LINEAR_ENABLED>(
             x, weight, groupIndex, y, y_scale, workspace, tiling);
     };
 
@@ -145,7 +145,7 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_padding_rows)
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
-        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT>(
+        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT, TPL_LINEAR_ENABLED>(
             x, weight, groupIndex, y, y_scale, workspace, tiling);
     };
 
@@ -194,7 +194,7 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_epr_3072)
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
-        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT>(
+        ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT, TPL_LINEAR_ENABLED>(
             x, weight, groupIndex, y, y_scale, workspace, tiling);
     };
 

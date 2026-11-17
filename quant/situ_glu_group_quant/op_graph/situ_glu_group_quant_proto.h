@@ -43,8 +43,10 @@ namespace ge {
  * @par Attributes:
  * @li beta: An optional float. SiTU gate-branch beta parameter. Must be greater than 0.
  * Defaults to 1.0.
- * @li linear_beta: An optional float. SiTU up-branch parameter (up = linear_beta * tanh(up/linear_beta)).
- * Must be greater than 0. Defaults to 1.0.
+ * @li linear_beta: An optional float. SiTU up-branch soft-clamp threshold
+ * (up = linear_beta * tanh(up/linear_beta)). <= 0 disables the soft-clamp
+ * (up passthrough); > 0 enables it (up output clamped to ±linear_beta).
+ * Defaults to 0.0 (disabled).
  * @li activate_left: An optional bool. When true, gate is the first half and up the second
  * half; when false (default), gate is the second half (situ normal direction).
  * @li axis: An optional int. Quantization axis. Currently only supports -1 (last axis).
@@ -70,7 +72,7 @@ namespace ge {
  * @par Constraints:
  * @li x last dimension must be positive and even; EPR = x.shape[-1] / 2.
  * @li EPR must not exceed 3072 (whole-row chunk cap).
- * @li beta and linear_beta must be greater than 0.
+ * @li beta must be greater than 0.
  * @li axis must be -1; quant_mode must be 0; dst_type must be 36; dst_type_max >= 0;
  * round_mode must be "rint" (single supported value each).
  * @li Empty tensors are not supported.
@@ -85,7 +87,7 @@ REG_OP(SituGluGroupQuant)
     .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN}))
     .OUTPUT(y_scale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(beta, Float, 1.0f)
-    .ATTR(linear_beta, Float, 1.0f)
+    .ATTR(linear_beta, Float, 0.0f)
     .ATTR(activate_left, Bool, false)
     .ATTR(axis, Int, -1)
     .ATTR(quant_mode, Int, 0)

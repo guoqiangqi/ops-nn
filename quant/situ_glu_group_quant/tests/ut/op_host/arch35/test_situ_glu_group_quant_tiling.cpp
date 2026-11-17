@@ -167,14 +167,27 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_zero_beta)
                     0.0f, 2.0f, ge::GRAPH_FAILED);
 }
 
-TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_negative_linearBeta)
+TEST_F(SituGluGroupQuantTilingTest, test_tiling_linear_disabled_negative_linearBeta)
 {
-    gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
-    gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
-    gert::StorageShape y_scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    // linear_beta <= 0 is now a legal disabled mode (up passthrough, TPL
+    // dimension): tiling must succeed and select the disabled tiling key.
+    gert::StorageShape xShape = {{8, 128, 4096}, {8, 128, 4096}};
+    gert::StorageShape yShape = {{8, 128, 2048}, {8, 128, 2048}};
+    gert::StorageShape y_scaleShape = {{8, 128, 32, 2}, {8, 128, 32, 2}};
     gert::StorageShape tokensShape = {{4}, {4}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
-                    1.0f, -1.0f, ge::GRAPH_FAILED);
+                    1.0f, -1.0f, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(SituGluGroupQuantTilingTest, test_tiling_linear_disabled_zero_linearBeta)
+{
+    // linear_beta = 0 (the new default) disables the soft-clamp: legal.
+    gert::StorageShape xShape = {{8, 128, 4096}, {8, 128, 4096}};
+    gert::StorageShape yShape = {{8, 128, 2048}, {8, 128, 2048}};
+    gert::StorageShape y_scaleShape = {{8, 128, 32, 2}, {8, 128, 32, 2}};
+    gert::StorageShape tokensShape = {{4}, {4}};
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 0.0f, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_odd_last_dim)
