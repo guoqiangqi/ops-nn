@@ -89,14 +89,14 @@ def reference(inputs):
         if not length:
             continue
         slot = int(a.indices[request])
-        history = a.state[slot, :3] if slot > 0 and a.initial[request] else torch.zeros_like(a.state[slot, :3])
+        history = a.state[slot, -3:] if slot > 0 and a.initial[request] else torch.zeros_like(a.state[slot, -3:])
         padded = torch.cat((history, raw[begin:end])).float()
         accumulator = padded[0:length] * a.weight[0].float()
         for tap in range(1, 4):
             accumulator = accumulator + padded[tap:tap + length] * a.weight[tap].float()
         result[begin:end] = F.silu(accumulator).to(torch.bfloat16)
         if slot > 0:
-            state[slot, :3] = padded[-3:].to(torch.bfloat16)
+            state[slot, -3:] = padded[-3:].to(torch.bfloat16)
         for chunk in range(begin, end, a.chunk_size):
             stop = min(chunk + a.chunk_size, end)
             g[chunk:stop] = gate[chunk:stop].cumsum(0)
@@ -169,7 +169,7 @@ def test_prolog_preserves_reserved_conv_cache_rows(sequence, cache_length, initi
     torch.npu.synchronize()
     for observed, expected in zip(actual, golden):
         torch.testing.assert_close(observed.cpu().float(), expected.float(), atol=TOL, rtol=TOL)
-    assert torch.equal(actual[-1].cpu()[:, 3:], inputs.state[:, 3:])
+    assert torch.equal(actual[-1].cpu()[:, :-3], inputs.state[:, :-3])
     assert torch.equal(actual[-1].cpu()[0], inputs.state[0])
 
 

@@ -382,6 +382,10 @@ def initialize_history_flags(conv, history_gm, flags, metadata, cache_length):
         first = block * 1024
         count = min(1024, flags.shape[0] - first)
         mem_copy(flags[first:first + count,], zeros[0:count,])
+    # The recipe's causal_conv1d_fn keeps the K-1 history rows at the END of each
+    # cache row (offset = cache_length - (K-1)); the leading rows are speculative
+    # next_n slots that must be preserved.
+    history_start = cache_length - HALO_ROWS
     for task in range(get_block_idx(), metadata[HEADER_AUX_COUNT], get_block_num()):
         record = HEADER_WORDS + task * TASK_WORDS
         if metadata[record + 3] == 0 and metadata[record + 7] == 1:
@@ -389,7 +393,7 @@ def initialize_history_flags(conv, history_gm, flags, metadata, cache_length):
             slot = metadata[record + 6]
             for channel_head in range(subblock, 3 * heads, 2):
                 column = channel_head * HEAD_DIM
-                mem_copy(history, state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM],
+                mem_copy(history, state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[history_start:history_start + HALO_ROWS, column:column + HEAD_DIM],
                     options=copy_options(l2_cache_ctl=L2_KEEP))
                 mem_copy(state_slot(history_gm, batch, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM], history,
                     options=copy_options(l2_cache_ctl=L2_KEEP))
@@ -467,7 +471,8 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
                     mem_copy(v[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:rows, 0:HEAD_DIM],
                         options=copy_options(l2_cache_ctl=projection.output_l2))
     if head < heads and tile * M_TILE + valid == length and slot > 0:
-        mem_copy(state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM],
+        history_start = cache_length - HALO_ROWS
+        mem_copy(state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[history_start:history_start + HALO_ROWS, column:column + HEAD_DIM],
             vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
             options=copy_options(l2_cache_ctl=L2_KEEP))
 
@@ -786,7 +791,9 @@ def kda_prolog(
     H=7168, D=128. Four projection weights are complete BF16 NZ allocations
     with logical [in,out] shapes [H,3*N*D], [H,D], [D,N*D] and [H,N].
     cache_indices selects Conv slots; slot zero is null. Prefill replaces
-    only the first three cache rows, preserving the next_n capacity exactly.
+    only the last three cache rows (matching the recipe's causal_conv1d_fn
+    offset ``cache_length - (kernel_size - 1)``), preserving the leading
+    next_n capacity exactly.
     initial_state_mode controls Conv history, independently of KDA state.
     Q and K carry the L2-normalized BF16 values. Gate prefixes use
     chunk_size=32 or 64 relative to each sequence. Return Q/K/V BF16, gate

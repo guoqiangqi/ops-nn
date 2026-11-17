@@ -271,8 +271,8 @@ def check_case(case):
         if not length:
             continue
         slot = int(cpu.indices[batch])
-        history = (expected_state[slot, :3] if slot > 0 and cpu.initial[batch]
-                   else torch.zeros_like(expected_state[slot, :3]))
+        history = (expected_state[slot, -CONV_TAPS + 1:] if slot > 0 and cpu.initial[batch]
+                   else torch.zeros_like(expected_state[slot, -CONV_TAPS + 1:]))
         for offset in range(0, length, REF_STEP):
             rows = min(REF_STEP, length - offset)
             x = dev.x[begin + offset:begin + offset + rows]
@@ -291,10 +291,10 @@ def check_case(case):
                 accumulator = accumulator + padded[tap:tap + rows] * cpu.weight[tap].float()
             result = F.silu(accumulator).to(torch.bfloat16)
             if slot > 0:
-                expected_state[slot, :3] = padded[-3:].to(torch.bfloat16)
-                history = expected_state[slot, :3]
+                expected_state[slot, -CONV_TAPS + 1:] = padded[-CONV_TAPS + 1:].to(torch.bfloat16)
+                history = expected_state[slot, -CONV_TAPS + 1:]
             else:
-                history = padded[-3:].to(torch.bfloat16)
+                history = padded[-CONV_TAPS + 1:].to(torch.bfloat16)
 
             g_ref = gate_ref.clone()
             for start in range(0, rows, chunk):
@@ -317,7 +317,9 @@ def check_case(case):
             _assert("beta", beta_out[token], beta_ref, origin)
 
     state_copy = state_out.cpu()
-    assert torch.equal(state_copy[:, 3:], cpu.state[:, 3:]), "reserved conv rows changed"
+    reserved = case.cache_length - (CONV_TAPS - 1)
+    assert torch.equal(state_copy[:, :reserved], cpu.state[:, :reserved]), \
+        "reserved conv rows changed"
     assert torch.equal(state_copy[0], cpu.state[0]), "null cache slot changed"
     _assert("conv_state", state_copy, expected_state, 0, atol=OUT_TOL)
 
