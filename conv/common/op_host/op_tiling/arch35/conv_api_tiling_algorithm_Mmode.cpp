@@ -995,7 +995,13 @@ void ConvTilingAlgorithmMmode::CheckL0CDoubleBuffer()
         }
     }
     if (this->dbValue.pbAL0 == DOUBLE_BUFFER_NUM && this->dbValue.pbBL0 == SINGLE_BUFFER_NUM) {
-        tilingIns_->l1TilingInfo.iterateMNOrder = IterateMNOrder::ITER_M_FST;
+        if (tilingIns_->l1TilingInfo.nBL1 > l0TilingParams.nL0) {
+            // M-FST with AL0 double buffer requires nBL1 <= nL0 (kernel CheckReduceOneKNotSupportDBCase);
+            // otherwise the A operand of the (m, n>=1) L0 iterations comes from the next M-L1 tile.
+            tilingIns_->l1TilingInfo.iterateMNOrder = IterateMNOrder::ITER_N_FST;
+        } else {
+            tilingIns_->l1TilingInfo.iterateMNOrder = IterateMNOrder::ITER_M_FST;
+        }
     } else if (this->dbValue.pbAL0 == SINGLE_BUFFER_NUM && this->dbValue.pbBL0 == DOUBLE_BUFFER_NUM) {
         tilingIns_->l1TilingInfo.iterateMNOrder = IterateMNOrder::ITER_N_FST;
     }
