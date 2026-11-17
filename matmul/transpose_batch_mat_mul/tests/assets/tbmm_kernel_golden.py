@@ -102,6 +102,42 @@ def _kernel_compute(
     return [mm_out]
 
 
+def _npu_quant_compute(
+    x1, x2, bias, scale, *, perm_x1, perm_x2, perm_y, batch_split_factor, device
+):
+    """Keep FP32 intermediates until bias and scale have both been applied."""
+    import torch
+    import torch_npu
+    import cann_ops_nn
+
+    if tuple(perm_y) != (1, 0, 2) or batch_split_factor != 1:
+        raise ValueError("scale requires perm_y=[1,0,2] and batch_split_factor=1")
+    if torch_npu.get_npu_format(x2) == 29:
+        x2 = torch_npu.npu_format_cast(x2, 2)
+    # FP16 TBMM output would round before bias; use the FP32 reference path.
+    y = cann_ops_nn.transpose_batch_mat_mul(
+        x1.float(),
+        x2.float(),
+        bias=None,
+        scale=None,
+        perm_x1=list(perm_x1),
+        perm_x2=list(perm_x2),
+        perm_y=list(perm_y),
+        enable_hf32=False,
+        batch_split_factor=1,
+    )
+    if bias is not None:
+        y = torch.add(y, bias, out=torch.empty_like(y, dtype=torch.float32))
+    m, batch, n = y.shape
+    scale_np = _util.u64_to_deq_scale(_util.torch_to_numpy(scale))
+    scale_fp32 = torch.from_numpy(scale_np).to(device).reshape(1, batch, n)
+    y = y * scale_fp32
+    # Match the existing CPU reference: round half away from zero, then saturate.
+    y = torch.sign(y) * torch.floor(torch.abs(y) + 0.5)
+    y = y.clamp(-128, 127).to(torch.int8).reshape(m, 1, batch * n)
+    return [_util.torch_to_numpy(y)]
+
+
 def _npu_compute(
     x1,
     x2,
@@ -120,10 +156,23 @@ def _npu_compute(
     import torch
 
     formats = kwargs.get("input_formats", kwargs.get("tensor_formats", ()))
-    if scale is not None or any("FRACTAL_NZ" in str(fmt) for fmt in formats):
-        raise NotImplementedError(
-            "NPU TBMM+Add golden supports non-quantized ND inputs only"
-        )
+    is_weight_nz = len(formats) > 1 and formats[1] == "FRACTAL_NZ"
+    if is_weight_nz:
+        import torch_npu
+
+        if isinstance(x2, np.ndarray):
+            # Kernel inputs contain physical NZ data; restore the logical ND shape.
+            ori_shapes = kwargs.get("input_ori_shapes", ())
+            ori_shape = ori_shapes[1] if len(ori_shapes) > 1 else None
+            x2 = _util.nz_to_nd(x2, ori_shape)
+        elif not kwargs.get("backend") and torch_npu.get_npu_format(x2) != 29:
+            # ACLNN inputs carry raw NZ storage; copy the effective storage to CPU.
+            offset = x2.storage_offset()
+            storage_size = x2.untyped_storage().nbytes() // x2.element_size() - offset
+            storage = x2.as_strided((storage_size,), (1,), offset).cpu()
+            x2_host = storage.as_strided(x2.shape, x2.stride(), 0)
+            x2 = _util.nz_input_to_nd(x2_host, formats, 1)
+        # E2E inputs are logical ND tensors; the framework casts only the DUT side.
 
     inputs = []
     for tensor in (x1, x2, bias):
@@ -134,6 +183,20 @@ def _npu_compute(
             tensor = torch.from_numpy(tensor).to(dtype=dtype)
         inputs.append(tensor.to(device) if tensor is not None else None)
     x1, x2, bias = inputs
+    if scale is not None:
+        return _npu_quant_compute(
+            x1,
+            x2,
+            bias,
+            scale,
+            perm_x1=perm_x1,
+            perm_x2=perm_x2,
+            perm_y=perm_y,
+            batch_split_factor=batch_split_factor,
+            device=device,
+        )
+    if is_weight_nz and torch_npu.get_npu_format(x2) != 29:
+        x2 = torch_npu.npu_format_cast(x2, 29)
 
     import cann_ops_nn
 
