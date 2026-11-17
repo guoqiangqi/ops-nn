@@ -316,4 +316,3 @@ class TorchGRUForwardTestSpec:
 
     third_party = {"torch": _ThirdParty}
     tolerance = AclnnGRUTestSpec.tolerance
-
