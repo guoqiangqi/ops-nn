@@ -41,11 +41,11 @@
  *   - 除 K2（全 half 直算）外，一律在 fp32 域计算（loop 由 fp32 VL 驱动，UpdateMask<float>）：
  *     · fp16 输入 → LoadAlign<DIST_UNPACK_B16> → Cast(fp16→fp32, castTraitB162B32)
  *     · fp32 输入 → LoadAlign<DIST_NORM>（默认）
- *     · int8 掩码 → LoadAlign<DIST_UNPACK4_B8> → Cast(int8→half→fp32)（穿刺 K4 实证）
+ *     · int8 掩码 → LoadAlign<DIST_UNPACK4_B8> → Cast(int8→half→fp32)（穿刺 K1/K3 实证）
  *     · fp16 输出 → Cast(fp32→fp16, castTraitB322B16) → StoreAlign<DIST_PACK_B32>
  *     · fp32 输出 → StoreAlign<DIST_NORM>
  *   窄 dtype（int8/fp16）UB→Reg 加载须用对应 UNPACK LoadDist，使 lane 与 fp32 lane 对齐，
- *   否则默认 DIST_NORM 会导致元素错位（穿刺 K4 实证；load_store_utils.h 一致）。
+ *   否则默认 DIST_NORM 会导致元素错位（穿刺 K1/K3 实证；load_store_utils.h 一致）。
  */
 #ifndef ACTS_ULQ_INPUT_GRAD_H
 #define ACTS_ULQ_INPUT_GRAD_H
@@ -60,9 +60,9 @@ namespace NsActsULQInputGrad {
 using namespace AscendC;
 
 // ---------------------------------------------------------------------------
-// CastTrait（file-scope static constexpr，穿刺 K4 实证：trait 为 const CastTrait&
+// CastTrait（file-scope static constexpr，穿刺 K1/K3 实证：trait 为 const CastTrait&
 // 非类型模板实参，须静态链接；VF 内局部 constexpr 会编译报错）。
-// 注意（穿刺 K4 命名空间陷阱）：RegLayout / SatMode / MaskMergeMode 在 AscendC::Reg；
+// 注意（穿刺 K1/K3 命名空间陷阱）：RegLayout / SatMode / MaskMergeMode 在 AscendC::Reg；
 //   RoundMode 在 AscendC（非 AscendC::Reg）。
 // trait 常量与 SDK 参考算子 load_store_utils.h（ops_cv）一致。
 // ---------------------------------------------------------------------------
@@ -134,7 +134,7 @@ __simd_vf__ inline void GateMulF32VF(__ubuf__ T* dstAddr, __ubuf__ T* yGradAddr,
                 maxH, reinterpret_cast<__ubuf__ half*>(maxMaskAddr) + off);
             AscendC::Reg::Cast<float, half, g_castTraitUp>(minF, minH, mask);
             AscendC::Reg::Cast<float, half, g_castTraitUp>(maxF, maxH, mask);
-        } else { // int8_t (bool) → half → fp32（两步，穿刺 K4 实证）
+        } else { // int8_t (bool) → half → fp32（两步，穿刺 K1/K3 实证）
             AscendC::Reg::RegTensor<int8_t> minI8, maxI8;
             AscendC::Reg::RegTensor<half> minH, maxH;
             AscendC::Reg::LoadAlign<int8_t, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
