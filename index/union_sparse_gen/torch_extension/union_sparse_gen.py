@@ -252,19 +252,18 @@ def _length_batch(total_q, cu_q, cu_kv, used_q, used_kv, max_q, max_kv, strict_t
         if batch is not None:
             torch._check(size == batch, lambda: "length tensors must agree on batch")
         batch = size
-    if batch is None:
+    if fixed_q:
         if max_q == 0:
             torch._check(total_q == 0, lambda: "zero fixed Q requires T=0")
-            batch = 0
-        else:
-            torch._check(total_q % max_q == 0, lambda: "fixed Q requires T divisible by maxQ")
-            batch = total_q // max_q
+            return 0 if batch is None else batch
+        fixed_batch = total_q // max_q + int(total_q % max_q != 0)
+        torch._check(batch is None or batch == fixed_batch,
+                     lambda: "KV length tensors must match ceil(T/maxQ) fixed Q batches")
+        return fixed_batch
     if batch == 0:
         torch._check(total_q == 0, lambda: "B=0 requires T=0")
     elif cu_q is None:
         torch._check(total_q % batch == 0, lambda: "Q slots require T divisible by B")
-        if fixed_q:
-            torch._check(total_q // batch == max_q, lambda: "fixed Q requires T=B*maxQ")
     return batch
 
 
@@ -278,10 +277,12 @@ def _cpu_geometry_lengths(total_q, cu_q, cu_kv, used_q, used_kv, max_q=-1, max_k
                          lambda: "prefix must start at zero and Q prefix must cover T")
             capacity = [b - a for a, b in zip(offsets, offsets[1:])]
             torch._check(all(n >= 0 for n in capacity), lambda: "prefix must be nondecreasing")
+        elif query and used is None:
+            capacity = [min(max_q, total_q - b * max_q) for b in range(batch)]
         else:
             capacity = [total_q // batch if batch else 0] * batch if query else None
         lengths = (_cpu_lengths("seq_used_q" if query else "seq_used_kv", used) if used is not None else
-                   capacity if prefix is not None else [maximum] * batch)
+                   capacity if prefix is not None or query else [maximum] * batch)
         torch._check(all(n >= 0 for n in lengths), lambda: "effective lengths must be nonnegative")
         if capacity is not None:
             torch._check(all(n <= c for n, c in zip(lengths, capacity)),

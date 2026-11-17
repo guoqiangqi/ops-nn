@@ -69,9 +69,9 @@ Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；�
 | 传入 | 传入 | seqUsedX[b]，不得超过 cuX 差分容量 | 完全忽略 |
 | 传入 | nullptr | cuX[b+1]−cuX[b] | 完全忽略 |
 | nullptr | 传入 | seqUsedX[b] | 完全忽略 |
-| nullptr | nullptr | maxX | 定长长度，必须非负 |
+| nullptr | nullptr | KV 为 maxKV；Q 为 min(maxQ,T-b×maxQ) | 定长槽宽/长度，必须非负 |
 
-Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=有效Q=maxQ，要求 T=B×maxQ。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 T/maxQ 确定 B，要求整除；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=G=0。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
+Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=maxQ，B=ceil(T/maxQ)，有效Q=min(maxQ,T-b×maxQ)，允许最后一槽不足 maxQ。例如 T=10、maxQ=6 时 Q 长度为 [6,4]。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]，定长 Q 时 KV 描述符的 B 必须等于 ceil(T/maxQ)。四个 Tensor 均为空时，正 maxQ 通过 ceil(T/maxQ) 确定 B；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=G=0。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
 
 - CPU长度校验后，cu转为NPU INT64，seqUsed转为NPU INT32。不新增Q/KV布局参数。
 - 公共入口根据CPU长度计算G/Lmax/U并分配输出，调用成本包含校验和长度下发；首次调用可能JIT编译C++桥接，需可用的C++编译器与ninja；缺少ninja时，在当前Python环境执行`python -m pip install ninja`。

@@ -83,4 +83,4 @@ CPU 标杆与 Torch 适配层按 U=min(8*(K+residual),L) 预留容量；GE 默�
 
 `test_fixed_q_tail.py` 覆盖定长 Q 的部分末槽。`--mode cpu` 用显式 Q 前缀作为对照；`--mode direct` 验证 1312 个 ACLNN 用例；`--mode graph` 验证 256 个真实 GE 用例。覆盖 Y=4/8/16/128、全部 mask/residual/排序组合、KV 的四种长度输入方式、T 小于槽宽、刚好整槽、末槽不足、零 Q、INT64_MAX 槽宽和 K=513/1025。默认图形状和显式图形状均比较全部输出及 padding。例如 T=10、maxQ=8 时，B=2，Q 实际长度为 [8,2]，默认 G=(10+7*2)//8=3；第三组为空。
 
-Torch 适配层未调整：其现有长度校验仍要求定长 Q 的 T=B*maxQ，部分末槽请使用 GE 或 ACLNN 直调。上述新增末槽测试针对 CPU/GE/ACLNN，不计作 Torch 支持。
+Torch 公共与 Meta 入口也支持上述定长 Q 部分末槽规则，仍使用精确 G/L/U 分配输出。运行 `python3 test_binding_fixed_q_tail.py` 验证 1696 个长度与属性组合：每例检查公共入口、低层 NPU 入口的三个完整输出以及 Meta shape，并以显式 Q 前缀调用唯一 CPU 标杆作为对照。包含 T=10/maxQ=6、T=33/maxQ=16、maxQ=0 的空 Q、四种 KV 长度来源、全部 Y/mask/residual/排序组合，以及已有大 K、INT64_MAX 槽宽等边界；另检查 14 个预期拒绝。Q 仅 seqUsed 时仍要求 T%B=0。

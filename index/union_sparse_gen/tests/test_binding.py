@@ -76,7 +76,7 @@ def main():
         meta_inputs = [None if t is None else torch.empty_like(t, device='meta') for t in inputs]
         reject(lambda: torch.ops.cann_ops_nn.union_sparse_gen_launch(
             *meta_inputs, block_shape=shape, totalq_union_num=5, max_logical_blocks=18))
-    for mq in (-2, -1, 0, 1, 16, 2**31):
+    for mq in (-2, -1, 0, 1, 8, 2**31):
         reject(lambda: ops.union_sparse_gen(*ni, None, inputs[3], None, inputs[5], max_q_seqlen=mq))
     reject(lambda: ops.union_sparse_gen(*ni, inputs[2], None, inputs[4], None))
     # Fixed Q must validate KV prefix capacity, not silently ignore cuKV.
