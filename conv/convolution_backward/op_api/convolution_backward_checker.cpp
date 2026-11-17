@@ -1152,7 +1152,8 @@ bool ConvolutionBackwardChecker::CheckShapeTransposed()
     OP_CHECK(weightCo == inputC,
              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                  ACLNN_CONVOLUTION_BACKWARD_NAME, "inputC, weightCo",
-                 (std::to_string(inputC) + "," + std::to_string(weightCo)).c_str(), "inputC"),
+                 (std::to_string(inputC) + "," + std::to_string(weightCo)).c_str(),
+                 "the value of weightCo must be equal to inputC"),
              return false);
     return true;
 }
