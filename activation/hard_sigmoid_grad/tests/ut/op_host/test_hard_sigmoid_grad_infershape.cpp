@@ -9,6 +9,8 @@
  */
 
 #include <iostream>
+#include <string>
+#include <vector>
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
@@ -18,10 +20,20 @@
 #include "log/log.h"
 #include "graph/types.h"
 #include "platform/platform_info.h"
+#include "hard_sigmoid_grad_ut_error_capture.h"
+
+using hard_sigmoid_grad_ut::CaptureError;
+using hard_sigmoid_grad_ut::ErrorValue;
+using hard_sigmoid_grad_ut::RegisterErrorCatalog;
+using hard_sigmoid_grad_ut::ScopedErrorContext;
 
 class HardSigmoidGradProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "HardSigmoidGrad Proto Test SetUp" << std::endl; }
+    static void SetUpTestCase()
+    {
+        RegisterErrorCatalog();
+        std::cout << "HardSigmoidGrad Proto Test SetUp" << std::endl;
+    }
 
     static void TearDownTestCase() { std::cout << "HardSigmoidGrad Proto Test TearDown" << std::endl; }
 };
@@ -105,7 +117,15 @@ TEST_F(HardSigmoidGradProtoTest, infershape_shape_mismatch_rejected)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
+    ScopedErrorContext errorContext;
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto error = CaptureError();
+    // I:99（8973）shape 不一致 → EZ0010
+    EXPECT_EQ(error.count, 1U);
+    EXPECT_EQ(error.code, "EZ0010");
+    EXPECT_EQ(ErrorValue(error, "param_names"), "grads, input_x");
+    EXPECT_EQ(ErrorValue(error, "incorrect_shapes"), "[2, 3], [3, 2]");
+    EXPECT_EQ(ErrorValue(error, "reason"), "the shapes of grads and input_x must be the same");
 }
 
 TEST_F(HardSigmoidGradProtoTest, infershape_rank_mismatch_rejected)
@@ -127,7 +147,15 @@ TEST_F(HardSigmoidGradProtoTest, infershape_rank_mismatch_rejected)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
+    ScopedErrorContext errorContext;
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto error = CaptureError();
+    // I:89（8972）rank 不一致 → EZ0013
+    EXPECT_EQ(error.count, 1U);
+    EXPECT_EQ(error.code, "EZ0013");
+    EXPECT_EQ(ErrorValue(error, "param_names"), "grads, input_x");
+    EXPECT_EQ(ErrorValue(error, "incorrect_dims"), "1, 2");
+    EXPECT_EQ(ErrorValue(error, "reason"), "the ranks of grads and input_x must be the same");
 }
 
 TEST_F(HardSigmoidGradProtoTest, infershape_rank9_rejected)
@@ -149,7 +177,45 @@ TEST_F(HardSigmoidGradProtoTest, infershape_rank9_rejected)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
+    ScopedErrorContext errorContext;
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto error = CaptureError();
+    // I:61（8970）grads rank 超限 → EZ0012
+    EXPECT_EQ(error.count, 1U);
+    EXPECT_EQ(error.code, "EZ0012");
+    EXPECT_EQ(ErrorValue(error, "param_name"), "grads");
+    EXPECT_EQ(ErrorValue(error, "incorrect_dim"), "9");
+    EXPECT_EQ(ErrorValue(error, "reason"), "the rank of grads must be within 0D-8D");
+}
+
+// I:67（8971）input_x rank 超限（grads 8D、input_x 9D，两侧均非 unknown-rank）→ EZ0012，参数名 input_x
+TEST_F(HardSigmoidGradProtoTest, infershape_rank9_input_x_rejected)
+{
+    SetUpPlatform();
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("HardSigmoidGrad")->infer_shape;
+
+    gert::Shape grad_shape = {1, 1, 1, 1, 1, 1, 1, 1};
+    gert::Shape self_shape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&grad_shape, &self_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ScopedErrorContext errorContext;
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto error = CaptureError();
+    EXPECT_EQ(error.count, 1U);
+    EXPECT_EQ(error.code, "EZ0012");
+    EXPECT_EQ(ErrorValue(error, "param_name"), "input_x");
+    EXPECT_EQ(ErrorValue(error, "incorrect_dim"), "9");
+    EXPECT_EQ(ErrorValue(error, "reason"), "the rank of input_x must be within 0D-8D");
 }
 
 TEST_F(HardSigmoidGradProtoTest, infershape_rank8_boundary_success)
