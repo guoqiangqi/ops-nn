@@ -1,26 +1,24 @@
 # aclnnForeachDivList
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_div_list)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -46,7 +44,7 @@
 aclnnStatus aclnnForeachDivListGetWorkspaceSize(
   const aclTensorList *x1,
   const aclTensorList *x2,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -163,17 +161,18 @@ aclnnStatus aclnnForeachDivList(
       <td>传入的x1、x2、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x1、x2、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x1、x2、out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
-      <td>x1、x2、out的shape不满足约束。</td>
+      <td>x1、x2、out的数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、out的shape不满足约束（含out的shape size小于x1的shape size）。</td>
     </tr>
     <tr>
       <td>x1、x2或out中的Tensor的数据类型不一致。</td>
@@ -228,6 +227,7 @@ aclnnStatus aclnnForeachDivList(
 
 ## 约束说明
 
+- `x1`、`x2`、`out`的Tensor列表长度必须一致，单个Tensor列表中Tensor的数量不超过256个。
 - 确定性计算：
   - aclnnForeachDivList默认确定性实现。
 

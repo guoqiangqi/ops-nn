@@ -118,6 +118,7 @@ struct Conv2dCacheTilingData {
     uint32_t woL0 = 0;
     uint32_t kL0 = 0;
     uint32_t nL0 = 0;
+    uint32_t khConv = 0;
     uint32_t pBufferFlag = 0;
     uint32_t enlarge = 0;
     uint32_t singleCoreGroups = 0;
@@ -380,7 +381,11 @@ public:
         convTilingParseInfo_ = std::move(convTilingParseInfo);
     }
 
-    ConvTilingParseInfo* GetPlatFormInfo() { return &convTilingParseInfo_; }
+    ConvTilingParseInfo GetPlatFormInfo()
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return convTilingParseInfo_;
+    }
 
 protected:
     std::unordered_map<ConvInputArgs, Tiling, ConvInputArgsHash> cachedTiling;

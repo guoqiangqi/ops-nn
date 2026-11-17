@@ -1,26 +1,24 @@
 # aclnnCtcLoss
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/ctc_loss_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -111,7 +109,7 @@ aclnnStatus aclnnCtcLoss(
         <td>-</td>
         <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>ND</td>
-        <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小，C为类别数，必须大于0，包括空白标识</td>
+        <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小(N需要小于等于8180)，C为类别数(C需要小于等于200000)，必须大于0，包括空白标识<br>N、C的上限仅FLOAT16/BFLOAT16输入时生效</td>
         <td>√</td>
       </tr>
       <tr>
@@ -157,7 +155,7 @@ aclnnStatus aclnnCtcLoss(
       <tr>
         <td>zeroInfinity（bool）</td>
         <td>输入</td>
-        <td>表示是否将无限损耗和相关梯度归零，公式中的zeroInfinity。</td>
+        <td>表示是否将无限损失和相关梯度归零，公式中的zeroInfinity。</td>
         <td>-</td>
         <td>BOOL</td>
         <td>-</td>
@@ -209,10 +207,10 @@ aclnnStatus aclnnCtcLoss(
   - logAlphaOut：
 
      <!-- npu="A3,910b" id7 -->
-     - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：shape为($N, T, (2*max(targetlengths)+8)/8*8$)。
+     - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：shape为($N, T, (2*max(targetlengths)+8)/8*8$)。
      <!-- end id7 -->
      <!-- npu="950" id8 -->
-     - <term>Ascend 950PR/Ascend 950DT</term>：shape为($N, T, (2*max(targetlengths)+1)$)。
+     - <term>Ascend 950PR&950DT系列产品</term>：shape为($N, T, (2*max(targetlengths)+1)$)。
      <!-- end id8 -->
 
 - **返回值：**
@@ -304,6 +302,10 @@ aclnnStatus aclnnCtcLoss(
 
   若不满足前三条值域约束，CPU/GPU可能存在越界行为，导致negLogLikelihoodOut和logAlphaOut的计算结果可能与CPU/GPU存在差异。若不满足第四条值域约束，logAlphaOut在对应batch上的计算结果与CPU/GPU存在差异。
 
+- **半精度规模限制：**
+  - `logProbs`数据类型为FLOAT16或BFLOAT16时，批次数N需小于等于8180，类别数C需小于等于200000，`targetlengths`的最大值需小于等于999（实现上由`logAlphaOut`尾维按8对齐后反算校验，实际生效边界为999），超出任一限制时接口返回`ACLNN_ERR_PARAM_INVALID`。
+  - `logProbs`数据类型为FLOAT或DOUBLE时，不受上述规模限制。
+
 - 确定性计算：
   - aclnnCtcLoss默认确定性实现。
 
@@ -312,7 +314,7 @@ aclnnStatus aclnnCtcLoss(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 <!-- npu="A3,910b" id9 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
   ```Cpp
   #include <iostream>
@@ -601,7 +603,7 @@ aclnnStatus aclnnCtcLoss(
 
 <!-- end id9 -->
 <!-- npu="950" id10 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
 
   ```Cpp
   #include <iostream>

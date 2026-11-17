@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 |:-------------------------|:----------:|
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
-| <term>Atlas 200I/500 A2 推理产品</term> | √ |
-| <term>Atlas 推理系列产品</term> | √ |
-| <term>Atlas 训练系列产品</term> | √ |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term> | √ |
+| <term>Atlas A2系列产品</term> | √ |
+| <term>Atlas 200I/500 A2推理产品</term> | √ |
+| <term>Atlas推理系列产品</term> | √ |
+| <term>Atlas训练系列产品</term> | √ |
 
 ## 功能说明
 
@@ -21,7 +21,8 @@
 
 - 计算公式：
 
-  记通道数 `C = sum.shape[0]`，reduce域元素个数 `num = x.size / C`，逐通道有：
+  记通道数 `C = sum.shape[0]`，reduce域元素个数 `num = x.size / C`（下式均要求 `C >= 1`；
+  当 `C == 0` 时该式为 `0/0` 无定义，`num` 不参与计算，直接走空张量分支，见下文），逐通道有：
 
   $$
   \mu = \frac{sum}{num}
@@ -52,9 +53,14 @@
   batch\_mean = \mu, \quad batch\_variance = \sigma^2_{biased}
   $$
 
-  当 `num == 0`（x任一非通道轴为0，即空batch）时，按零统计契约输出：`batch_mean`、
+  当 `C >= 1` 且 `num == 0`（x任一非通道轴为0，即空batch）时，按零统计契约输出：`batch_mean`、
   `batch_variance`均为0，`mean_out = (1 - factor) \cdot mean`、
   `variance_out = (1 - factor) \cdot variance`，y无元素输出。
+
+  当 `C == 0`（空通道）时，x与6路统计量均为空张量（如 `x=(2,0,1,28)`，各统计量为 `(0,)`），
+  无相X/相S单元，内核两相均优雅空跑且无任何访存，产出全空输出：`y` 与 x 同形（含0维），
+  4路统计量输出 `mean_out`、`variance_out`、`batch_mean`、`batch_variance` 均为 `(C,)` 即 `(0,)`。
+  该路径与上述 `num == 0` 的零统计契约相互独立（`C == 0` 时 `num` 无定义，不适用零统计契约）。
 
 ## 参数说明
 
@@ -175,17 +181,17 @@
 </tbody>
 </table>
 
-- <term>Ascend 950PR/Ascend 950DT</term>：数据格式不支持NDC1HWC0。
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据格式不支持NHWC、NDHWC
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：数据格式不支持NHWC、NDHWC。
-- <term>Atlas 200I/500 A2 推理产品</term>：数据类型不支持BFLOAT16，数据格式不支持NCHW、NCDHW、NHWC、NDHWC。
-- <term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16，数据格式不支持NCHW、NHWC、NDHWC。
-- <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16，数据格式不支持NCDHW、NHWC、NDHWC。
+- <term>Ascend 950PR&950DT系列产品</term>：数据格式不支持NDC1HWC0。
+- <term>Atlas A3系列产品</term>：数据格式不支持NHWC、NDHWC
+- <term>Atlas A2系列产品</term>：数据格式不支持NHWC、NDHWC。
+- <term>Atlas 200I/500 A2推理产品</term>：数据类型不支持BFLOAT16，数据格式不支持NCHW、NCDHW、NHWC、NDHWC。
+- <term>Atlas推理系列产品</term>：数据类型不支持BFLOAT16，数据格式不支持NCHW、NHWC、NDHWC。
+- <term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16，数据格式不支持NCDHW、NHWC、NDHWC。
 
 ## 约束说明
 
 - 通道轴C由x的数据格式决定。
-- Ascend 950PR/950DT：x的维度rank仅支持4（NCHW/NHWC）与5（NCDHW/NDHWC）。
+- <term>Ascend 950PR&950DT系列产品</term>：x的维度rank仅支持4（NCHW/NHWC）与5（NCDHW/NDHWC）。
 - y的数据类型、数据格式与shape均与x保持一致。
 - mean、variance、batch_mean、batch_variance的shape须与sum一致。
 - mean、variance为inplace输入输出：调用完成后原tensor内容被EMA更新后的running统计量覆盖。

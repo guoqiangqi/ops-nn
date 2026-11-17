@@ -1,26 +1,24 @@
 # aclnnSwiGluGrad
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/swi_glu_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -149,7 +147,7 @@ aclnnStatus aclnnSwiGluGrad(
   </table>
 
     <!-- npu="310p" id7 -->
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
+    - <term>Atlas推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     <!-- end id7 -->
 
 - **返回值：**
@@ -177,12 +175,20 @@ aclnnStatus aclnnSwiGluGrad(
       <td>传入的yGrad或x或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>yGrad或x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>dim不在取值范围内。</td>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
+      <td>dim不在取值范围内，或x在dim维的大小不能被2整除。</td>
+    </tr>
+    <tr>
+      <td>yGrad与x的维度数不一致。</td>
+    </tr>
+    <tr>
+      <td>yGrad与x在非dim维的大小不一致，或yGrad在dim维的大小不等于x在该维大小的一半。</td>
     </tr>
   </tbody></table>
 
@@ -321,7 +327,7 @@ int main() {
   std::vector<float> xHostData = {-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
                                     23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                     43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61};
-  std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+  std::vector<float> outHostData(GetShapeSize(outShape), 0.0f);
   int64_t dimOptional = -1;
     // 创建yGrad aclTensor
   ret = CreateAclTensor(yGradHostData, yGradShape, &yGradDeviceAddr, aclDataType::ACL_FLOAT,

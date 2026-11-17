@@ -41,9 +41,6 @@ constexpr int64_t DIM_4 = 4;
 
 static const int32_t INDEX_EPSILON = 0;
 constexpr float DEFAULT_EPSILON = 1e-5;
-
-// 框架侧占位可以只预留32B（ttk正常），debugTool执行时需要预留16M
-constexpr uint32_t MINIMAL_WORKSPACE = 16 * 1024 * 1024;
 } // namespace
 
 namespace optiling {
@@ -315,6 +312,21 @@ ge::graphStatus BNInferTiling::GetShapeAttrsInfo()
         return ge::GRAPH_PARAM_INVALID;
     }
 
+    constexpr size_t PARAM_INPUT_FIRST = 1;
+    constexpr size_t PARAM_INPUT_COUNT = 4;
+    const char* paramNames[PARAM_INPUT_COUNT] = {"scale", "offset", "mean", "variance"};
+    for (size_t i = 0; i < PARAM_INPUT_COUNT; ++i) {
+        const size_t inputIndex = PARAM_INPUT_FIRST + i;
+        auto paramShape = context_->GetInputShape(inputIndex);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, paramShape);
+        const auto& shape = paramShape->GetStorageShape();
+        OP_CHECK_IF(shape.GetDimNum() != 1 || shape.GetDim(0) != fusedALen_,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context_->GetNodeName(), paramNames[i], Ops::Base::ToString(shape).c_str(),
+                        (std::string("parameter must be rank-1 with length C=") + std::to_string(fusedALen_)).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+
     OP_CHECK_IF(fusedB0Len_ <= 0 || fusedALen_ <= 0 || fusedB1Len_ <= 0,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(opName, "fusedB0Len, fusedALen, fusedB1Len",
                                                        (std::to_string(fusedB0Len_) + ", " +
@@ -484,8 +496,9 @@ uint64_t BNInferTiling::GetTilingKey() const { return TILINGKEY_INFER; }
 
 ge::graphStatus BNInferTiling::GetWorkspaceSize()
 {
-    // 计算workspace大小
-    workspaceSize_ = MINIMAL_WORKSPACE;
+    // 计算workspace大小; kernel 不使用 workspace, 置 0.
+    // 注意: 原实现预留 16M(MINIMAL_WORKSPACE), debugTool 执行时需要, 若 debugTool 执行报错可恢复该预留.
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 

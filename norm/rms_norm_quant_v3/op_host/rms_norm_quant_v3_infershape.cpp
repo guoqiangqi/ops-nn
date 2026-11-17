@@ -16,9 +16,11 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
+#include "../../rms_norm_quant_v2/op_host/rms_norm_quant_v2_empty_shape.h"
 
 static constexpr int INPUT_X_IDX = 0;
 static constexpr int INPUT_GAMMA_IDX = 1;
+static constexpr int INPUT_SCALE2_IDX = 3;
 static constexpr int OUTPUT_Y1_IDX = 0;
 static constexpr int OUTPUT_Y2_IDX = 1;
 static constexpr int OUTPUT_RSTD_IDX = 2;
@@ -32,22 +34,52 @@ namespace ops {
 static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2,
                                                                   DT_FLOAT8_E4M3FN};
 
+static bool HasSecondQuantParam(const gert::InferShapeContext* context)
+{
+    return context->GetOptionalInputShape(INPUT_SCALE2_IDX) != nullptr;
+}
+
 static ge::graphStatus InferShape4RmsNormQuantV3(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "Begin to do InferShape4RmsNormQuantV3");
 
     const gert::Shape* xShape = context->GetInputShape(INPUT_X_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(
+        xShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                 "the input shape of required input x is missing in the infer-shape "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     const gert::Shape* gammaShape = context->GetInputShape(INPUT_GAMMA_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
+    OP_CHECK_IF(gammaShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "gamma",
+                    "the input shape of required input gamma is missing in the infer-shape context; check that the "
+                    "graph node provides all required inputs"),
+                return ge::GRAPH_FAILED);
+    const bool isEmpty = rms_norm_quant::HasEmptyDim(*xShape);
+    if (isEmpty && !rms_norm_quant::CheckEmptyInputShapes(context)) {
+        return GRAPH_FAILED;
+    }
 
     gert::Shape* y1Shape = context->GetOutputShape(OUTPUT_Y1_IDX);
     gert::Shape* y2Shape = context->GetOutputShape(OUTPUT_Y2_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y1Shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y2Shape);
+    OP_CHECK_IF(
+        y1Shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "y1",
+                                                 "the output shape of required output y1 is missing in the infer-shape "
+                                                 "context; check that the graph node provides all required outputs"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        y2Shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "y2",
+                                                 "the output shape of required output y2 is missing in the infer-shape "
+                                                 "context; check that the graph node provides all required outputs"),
+        return ge::GRAPH_FAILED);
 
+    const bool hasSecondQuantParam = HasSecondQuantParam(context);
     *y1Shape = *xShape;
-    *y2Shape = *xShape;
+    *y2Shape = hasSecondQuantParam ? *xShape : gert::Shape({isEmpty ? 0 : 1});
 
     // rstd shape: A dims preserved, R dims set to 1
     auto* attrs = context->GetAttrs();
@@ -56,12 +88,22 @@ static ge::graphStatus InferShape4RmsNormQuantV3(gert::InferShapeContext* contex
 
     gert::Shape* rstdShape = context->GetOutputShape(OUTPUT_RSTD_IDX);
     if (rstdEnable) {
-        OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
+        OP_CHECK_IF(rstdShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "rstd",
+                        "the output shape of required output rstd is missing in the infer-shape context; check that "
+                        "the graph node provides all required outputs"),
+                    return ge::GRAPH_FAILED);
+    } else if (isEmpty && rstdShape != nullptr) {
+        // A disabled output must not prevent GE from recognizing an all-empty graph.
+        *rstdShape = gert::Shape({0});
     }
 
     if (IsUnknownRank(*xShape) || IsUnknownRank(*gammaShape)) {
         SetUnknownRank(*y1Shape);
-        SetUnknownRank(*y2Shape);
+        if (hasSecondQuantParam) {
+            SetUnknownRank(*y2Shape);
+        }
         if (rstdEnable) {
             SetUnknownRank(*rstdShape);
         }
@@ -90,27 +132,24 @@ static graphStatus InferDataType4RmsNormQuantV3(gert::InferDataTypeContext* cont
 {
     OP_LOGD(context, "Begin to do InferDataType4RmsNormQuantV3");
     ge::DataType yDtype = ge::DT_INT8;
-    bool rstdEnable = false;
     auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
         const int32_t* pDstDtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_TYPE);
         if (pDstDtype != nullptr) {
             int32_t dstDtype = *pDstDtype;
             yDtype = static_cast<ge::DataType>(dstDtype);
-            OP_CHECK_IF(std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
-                        OP_LOGE(context, "attr dst_type only support int8, int4, hifloat8, float8_e5m2, float8_e4m3fn"),
-                        return ge::GRAPH_FAILED);
-        }
-        const bool* outputRstdPtr = attrs->GetAttrPointer<bool>(ATTR_INDEX_OF_OUTPUT_RSTD);
-        if (outputRstdPtr != nullptr) {
-            rstdEnable = *outputRstdPtr;
+            OP_CHECK_IF(
+                std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type", ToString(yDtype).c_str(),
+                                                      "the value of attr dst_type only supports int8, int4, "
+                                                      "hifloat8, float8_e5m2 and float8_e4m3fn"),
+                return ge::GRAPH_FAILED);
         }
     }
     context->SetOutputDataType(OUTPUT_Y1_IDX, yDtype);
     context->SetOutputDataType(OUTPUT_Y2_IDX, yDtype);
-    if (rstdEnable) {
-        context->SetOutputDataType(OUTPUT_RSTD_IDX, ge::DT_FLOAT);
-    }
+    // The registered rstd output still needs a valid dtype when its computation is disabled.
+    context->SetOutputDataType(OUTPUT_RSTD_IDX, ge::DT_FLOAT);
     OP_LOGD(context, "End to do InferDataType4RmsNormQuantV3");
     return GRAPH_SUCCESS;
 }

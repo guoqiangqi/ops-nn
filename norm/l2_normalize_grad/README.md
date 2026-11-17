@@ -4,16 +4,16 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     √    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
+|  <term>Atlas推理系列产品</term>    |     √    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-- 算子功能：前向L2Normalize（`y = x/max(sqrt(sum(x^2, dim)), eps)`）的反向算子。三输入`x`（前向输入）、`y`（前向输出，即归一化后的x）、`dy`（上游梯度），单输出`dx`（对x的梯度）。
+- 算子功能：前向L2Normalize（$y = x/sqrt(max(sum(x^2, dim), eps))$）的反向算子。三输入`x`（前向输入）、`y`（前向输出，即归一化后的x）、`dy`（上游梯度），单输出`dx`（对x的梯度）。
 
 - 计算公式（沿属性`dim`指定的归约轴集合归约，keepdims广播回全形状）：
 
@@ -28,6 +28,8 @@
   $$
   dx = \frac{dy - y \cdot s}{n}
   $$
+
+  前向L2Normalize的`eps`为平方和的下限，上述反向表达式的`eps`为L2范数的下限，二者定义不同。当`eps`保护生效时，上述表达式与前向公式的导数可能存在差异。
 
 ## 参数说明
 
@@ -108,8 +110,6 @@
 ## 调用说明
 
 本算子为GE梯度图内部的反向算子，**不提供aclnn单算子接口**（无`aclnnL2NormalizeGrad`），仅通过GE图调用。
-
-
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |

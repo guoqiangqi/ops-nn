@@ -98,10 +98,13 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "conv2d_v2")
             .ExtendCfgInfo("opInterface.value", "conv2dv2")
-            .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
             .ExtendCfgInfo("jitCompile.flag", "false");
 
         SetAscendConfig(aicoreConfig, "ascend950");
+        SetAscendConfig(aicoreConfig, "ascend950", "ascend350");
+        SetAscendConfig(aicoreConfig, "ascend950", "ascend960dt");
+        SetAscendConfig(aicoreConfig, "ascend950", "ascend960pr");
+        SetAscendConfig5162();
     }
 
 private:
@@ -138,6 +141,26 @@ private:
         } else {
             this->AICore().AddConfig(version, aicoreConfig);
         }
+    }
+
+    void SetAscendConfig5162()
+    {
+        OpAICoreConfig config5162("ascend5162");
+        config5162.Input("x").ParamType(REQUIRED).DataType({}).Format({}).UnknownShapeFormat({});
+        config5162.Input("filter").ParamType(REQUIRED).DataType({}).Format({}).UnknownShapeFormat({});
+        config5162.Input("bias").ParamType(OPTIONAL).DataType({}).Format({}).UnknownShapeFormat({});
+        config5162.Input("offset_w").ParamType(OPTIONAL).DataType({}).Format({}).UnknownShapeFormat({});
+        config5162.Output("y").ParamType(REQUIRED).DataType({}).Format({}).UnknownShapeFormat({});
+        config5162.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "conv2d_v2")
+            .ExtendCfgInfo("opInterface.value", "conv2dv2")
+            .ExtendCfgInfo("jitCompile.flag", "false");
+        this->AICore().AddConfig("ascend5162", config5162);
     }
 };
 

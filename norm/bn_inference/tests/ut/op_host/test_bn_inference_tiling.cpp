@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <array>
 #include <cstddef>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <vector>
@@ -55,7 +56,8 @@ bool RunCase(const std::vector<int64_t>& xDims, ge::Format xFormat, ge::DataType
              const std::vector<int64_t>& yDims = {}, ge::Format yFormat = ge::FORMAT_RESERVED,
              int64_t expectedTilingKey = -1, size_t expectedBlockNum = 0,
              ge::Format xOriginFormat = ge::FORMAT_RESERVED, ge::Format yOriginFormat = ge::FORMAT_RESERVED,
-             int64_t mode = 1, bool hasScale = false, bool hasOffset = false, const AttrPresence& attrPresence = {})
+             int64_t mode = 1, bool hasScale = false, bool hasOffset = false, const AttrPresence& attrPresence = {},
+             BNInferenceTilingData* captured = nullptr)
 {
     const ge::Format resolvedXOrigin = xOriginFormat == ge::FORMAT_RESERVED ? xFormat : xOriginFormat;
     const ge::Format logicalFormat = xFormat == ge::FORMAT_ND ? resolvedXOrigin : xFormat;
@@ -105,6 +107,9 @@ bool RunCase(const std::vector<int64_t>& xDims, ge::Format xFormat, ge::DataType
     EXPECT_EQ(succeeded, expected == ge::GRAPH_SUCCESS);
     if (succeeded) {
         EXPECT_EQ(info.tilingDataSize, BN_INFERENCE_TILING_DATA_EXPECTED_BYTES);
+        if (captured != nullptr && info.tilingDataSize == sizeof(*captured)) {
+            std::memcpy(captured, info.tilingData.get(), sizeof(*captured));
+        }
         if (expectedTilingKey >= 0) {
             EXPECT_EQ(info.tilingKey, expectedTilingKey);
         }
@@ -241,7 +246,39 @@ TEST(BNInferenceTilingTest, MapsPublicFiveDimensionalFormatsToNdBinaryKey)
 TEST(BNInferenceTilingTest, AcceptsNchwWithoutAffine)
 {
     EXPECT_TRUE(RunCase({2, 3, 4, 5}, ge::FORMAT_NCHW, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS,
-                        -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CF_GENERIC_BASE, 6));
+                        -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CF_GENERIC_BASE, 1));
+}
+
+TEST(BNInferenceTilingTest, GroupsChannelFirstWithChannelAndBatchTails)
+{
+    BNInferenceTilingData data{};
+    ASSERT_TRUE(RunCase({7, 513, 4, 2}, ge::FORMAT_NCHW, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS,
+                        -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CF_GENERIC_BASE + 3, 0, ge::FORMAT_RESERVED,
+                        ge::FORMAT_RESERVED, 1, true, true, {}, &data));
+    EXPECT_EQ(data.paramTileLen, 512);
+    EXPECT_EQ(data.paramCacheLen, data.paramTileLen);
+    EXPECT_EQ(data.tileElements, data.paramTileLen * data.inner);
+    ASSERT_GT(data.tileRows, 1);
+    EXPECT_GT(data.n % data.tileRows, 0);
+    EXPECT_EQ(data.c % data.paramTileLen, 1);
+    EXPECT_EQ(data.innerTileCount, (data.n + data.tileRows - 1) / data.tileRows);
+    EXPECT_LE(data.tileRows * data.tileElements, std::numeric_limits<uint16_t>::max());
+    // Four parameter queues (double buffered), four FP32 caches, one index
+    // pattern, and double-buffered x/y must fit together with the reserve.
+    const int64_t fixedBytes = (8 + 4) * data.paramTileLen * sizeof(float) + data.tileElements * sizeof(uint32_t) +
+                               16 * 1024;
+    EXPECT_LE(fixedBytes + 4 * data.tileRows * data.tileElements * sizeof(float), UB_SIZE);
+}
+
+TEST(BNInferenceTilingTest, KeepsLargeSpatialSlicesOnOriginalGenericPath)
+{
+    BNInferenceTilingData data{};
+    ASSERT_TRUE(RunCase({2, 3, 1, 257}, ge::FORMAT_NCHW, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS,
+                        -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CF_GENERIC_BASE, 6, ge::FORMAT_RESERVED,
+                        ge::FORMAT_RESERVED, 1, false, false, {}, &data));
+    EXPECT_EQ(data.paramTileLen, 1);
+    EXPECT_EQ(data.tileRows, 1);
+    EXPECT_EQ(data.tileElements, 257);
 }
 
 TEST(BNInferenceTilingTest, UsesDefaultsWhenOptionalAttributesAreOmitted)
@@ -274,7 +311,7 @@ TEST(BNInferenceTilingTest, SelectsPreFoldedKeysForPublicFiveDimensionalLayouts)
     EXPECT_TRUE(RunModeCase({2, 3, 2, 4, 5}, ge::FORMAT_NCDHW, 0, true, false, ge::GRAPH_SUCCESS,
                             BNInferenceKey::CF_GENERIC_PRE_FOLDED_BASE + 1));
     EXPECT_TRUE(RunModeCase({2, 2, 4, 5, 3}, ge::FORMAT_NDHWC, 0, true, true, ge::GRAPH_SUCCESS,
-                            BNInferenceKey::CL_GENERIC_PRE_FOLDED_BASE + 3));
+                            BNInferenceKey::CL_PACKED_PRE_FOLDED_BASE + 3));
 }
 
 TEST(BNInferenceTilingTest, RejectsOffsetOnlyInPreFoldedModeIncludingEmptyTensor)
@@ -313,6 +350,75 @@ TEST(BNInferenceTilingTest, SelectsChannelLastPackedPath)
                         ge::GRAPH_SUCCESS, -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_PACKED_BASE));
 }
 
+TEST(BNInferenceTilingTest, SelectsPackedPathForReportedChannelLastCase)
+{
+    EXPECT_TRUE(RunCase({30, 31, 19, 34, 15}, ge::FORMAT_NDHWC, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT,
+                        ge::GRAPH_SUCCESS, -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_PACKED_BASE + 1, CORE_NUM,
+                        ge::FORMAT_RESERVED, ge::FORMAT_RESERVED, 15, true, false));
+}
+
+TEST(BNInferenceTilingTest, PacksChannelLastParametersThroughOneFp32Vector)
+{
+    for (const int64_t channels : {1, 8, 9, 15, 16, 17, 18, 19, 31, 32, 33, 63, 64}) {
+        SCOPED_TRACE(channels);
+        EXPECT_TRUE(RunCase({1, 1, 65537, channels}, ge::FORMAT_NHWC, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT,
+                            ge::GRAPH_SUCCESS, -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_PACKED_BASE));
+    }
+}
+
+TEST(BNInferenceTilingTest, KeepsGenericPathAbovePackedChannelLimit)
+{
+    for (const int64_t channels : {65, 127, 128, 129, 513}) {
+        SCOPED_TRACE(channels);
+        EXPECT_TRUE(RunCase({1, 1, 65537, channels}, ge::FORMAT_NHWC, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT,
+                            ge::GRAPH_SUCCESS, -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_GENERIC_BASE));
+    }
+}
+
+TEST(BNInferenceTilingTest, PreservesPackedChannelLastRowThreshold)
+{
+    for (const int64_t channels : {1, 15, 17, 64}) {
+        SCOPED_TRACE(channels);
+        EXPECT_TRUE(RunCase({1, 1, 63, channels}, ge::FORMAT_NHWC, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT,
+                            ge::GRAPH_SUCCESS, -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_GENERIC_BASE));
+        for (const int64_t rows : {64, 65, 65535, 65536}) {
+            SCOPED_TRACE(rows);
+            EXPECT_TRUE(RunCase({1, 1, rows, channels}, ge::FORMAT_NHWC, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT,
+                                ge::GRAPH_SUCCESS, -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_PACKED_BASE));
+        }
+    }
+}
+
+TEST(BNInferenceTilingTest, SelectsPackedChannelLastOptionalAndModeKeys)
+{
+    for (const int64_t mode : {0, 15}) {
+        const uint64_t base = mode == 0 ? BNInferenceKey::CL_PACKED_PRE_FOLDED_BASE : BNInferenceKey::CL_PACKED_BASE;
+        for (const int64_t channels : {15, 17, 33, 64}) {
+            for (const int64_t mask : {0, 1, 2, 3}) {
+                if (mode == 0 && mask == 2) {
+                    continue;
+                }
+                SCOPED_TRACE(mode);
+                SCOPED_TRACE(channels);
+                SCOPED_TRACE(mask);
+                EXPECT_TRUE(RunModeCase({1, 1, 65537, channels}, ge::FORMAT_NHWC, mode, (mask & 1) != 0,
+                                        (mask & 2) != 0, ge::GRAPH_SUCCESS, base + mask));
+            }
+        }
+    }
+}
+
+TEST(BNInferenceTilingTest, PacksNdStorageWithChannelLastOrigin)
+{
+    for (const int64_t channels : {15, 17, 64}) {
+        SCOPED_TRACE(channels);
+        EXPECT_TRUE(RunCase({1, 1, 1, 64, channels}, ge::FORMAT_ND, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT,
+                            ge::GRAPH_SUCCESS, -1, {}, ge::FORMAT_RESERVED,
+                            BNInferenceKey::CL_PACKED_PRE_FOLDED_BASE + 3, 0, ge::FORMAT_NDHWC, ge::FORMAT_RESERVED, 0,
+                            true, true));
+    }
+}
+
 TEST(BNInferenceTilingTest, AcceptsNdRank4AsChannelFirst)
 {
     EXPECT_TRUE(RunCase({2, 3, 4, 5}, ge::FORMAT_ND, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, -1,
@@ -334,7 +440,7 @@ TEST(BNInferenceTilingTest, ResolvesNdStorageFromPublicOriginFormat)
     EXPECT_TRUE(RunCase({2, 3, 2, 4, 5}, ge::FORMAT_ND, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, -1,
                         {}, ge::FORMAT_RESERVED, BNInferenceKey::CF_GENERIC_BASE, 0, ge::FORMAT_NCDHW));
     EXPECT_TRUE(RunCase({2, 2, 4, 5, 3}, ge::FORMAT_ND, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, -1,
-                        {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_GENERIC_BASE, 0, ge::FORMAT_NDHWC));
+                        {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_PACKED_BASE, 0, ge::FORMAT_NDHWC));
 }
 
 TEST(BNInferenceTilingTest, NdOriginWinsWhenAxisOneAndLastAreBothChannelSized)
@@ -366,7 +472,7 @@ TEST(BNInferenceTilingTest, AcceptsPublicFiveDimensionalFormats)
     EXPECT_TRUE(RunCase({2, 3, 2, 4, 5}, ge::FORMAT_NCDHW, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS,
                         -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CF_GENERIC_BASE));
     EXPECT_TRUE(RunCase({2, 2, 4, 5, 3}, ge::FORMAT_NDHWC, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS,
-                        -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_GENERIC_BASE));
+                        -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CL_PACKED_BASE));
 }
 
 TEST(BNInferenceTilingTest, RejectsWrongRankForFormat)

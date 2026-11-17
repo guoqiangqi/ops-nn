@@ -1,26 +1,24 @@
 # aclnnMatmulCompressDequant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/matmul_v2_compress_dequant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -111,7 +109,7 @@ aclnnStatus aclnnMatmulCompressDequant(
       <td>compressIndex</td>
       <td>输入</td>
       <td>表示矩阵乘右输入的压缩索引表。</td>
-      <td>通过示例中的msModelSlim工具中获取</td>
+      <td>通过示例中的msModelSlim工具获取</td>
       <td>INT8</td>
       <td>ND</td>
       <td>1</td>
@@ -131,7 +129,7 @@ aclnnStatus aclnnMatmulCompressDequant(
       <td>deqScale</td>
       <td>输入</td>
       <td>表示反量化参数。</td>
-      <td>tensor中的值为float通过下述示例中转换后的UINT64的数据。</td>
+      <td>tensor中的值为float通过下述示例中转换后的UINT64数据。</td>
       <td>UINT64</td>
       <td>ND</td>
       <td>2维，shape支持(1, n)或者(1, 1),其中n为输出shape(m, n)中的n。</td>

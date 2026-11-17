@@ -1,26 +1,24 @@
 # aclnnBatchNormElemtBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/sync_batch_norm_backward_elemt)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -138,7 +136,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
     <tr>
       <td>sumDy（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输出梯度的样本均值和的平均值，对应公式中的`sumDy`。</td>
+      <td>表示输出梯度的样本均值，对应公式中的`sumDy`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -148,7 +146,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
     <tr>
       <td>sumDyXmu（aclTensor*）</td>
       <td>输入</td>
-      <td>表示样本均值和与输入梯度乘积的平均值，对应公式中的`sumDyXmu`。</td>
+      <td>表示样本均值与输入梯度乘积的平均值，对应公式中的`sumDyXmu`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -158,7 +156,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
     <tr>
       <td>counter（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入数据的数量大小，对应公式中的`counter`。</td>
+      <td>表示输入数据的数量，对应公式中的`counter`。</td>
       <td><ul><li>支持空Tensor。</li></ul></td>
       <td>INT32、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -199,7 +197,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
   </table>
 
   <!-- npu="910" id7 -->
-  - <term>Atlas 训练系列产品</term>：参数`gradOut`、`input`、`mean`、`invstd`、`weight`、`sumDy`、`sumDyXmu`、`gradInput`的数据类型不支持BFLOAT16。
+  - <term>Atlas训练系列产品</term>：参数`gradOut`、`input`、`mean`、`invstd`、`weight`、`sumDy`、`sumDyXmu`、`gradInput`的数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**

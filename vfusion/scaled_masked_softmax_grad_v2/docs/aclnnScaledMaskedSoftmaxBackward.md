@@ -3,10 +3,10 @@
 ## 产品支持情况
 
 <!-- npu="A3" id1 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="910b" id2 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id2 -->
 
 ## 功能说明
@@ -232,7 +232,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
 ## 约束说明
 
 - 确定性计算
-  - aclnnScaledMaskedSoftmaxBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnScaledMaskedSoftmaxBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 - 尾轴S2范围在(0,4096]。
 - mask的shape支持前两维和gradOutput、y不同，但需要满足[broadcast关系](../../../docs/zh/context/broadcast_relationship.md)。

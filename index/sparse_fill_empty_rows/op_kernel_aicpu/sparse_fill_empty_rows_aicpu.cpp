@@ -38,10 +38,10 @@ constexpr int32_t kYValuesOutput = 1;
 constexpr int32_t kEmptyRowIndicatorOutput = 2;
 constexpr int32_t kReverseIndexMapOutput = 3;
 
-#define SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DTYPE, TYPE)                                      \
-    case (DTYPE): {                                                                             \
-        ret = ComputeSparseFillEmptyRows<TYPE>(ctx, indices, values, denseShape, defaultValue); \
-        break;                                                                                  \
+#define SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DTYPE, TYPE, RET, CTX, INDICES, VALUES, DENSE_SHAPE, DEFAULT_VALUE) \
+    case (DTYPE): {                                                                                               \
+        (RET) = ComputeSparseFillEmptyRows<TYPE>((CTX), (INDICES), (VALUES), (DENSE_SHAPE), (DEFAULT_VALUE));     \
+        break;                                                                                                    \
     }
 } // namespace
 
@@ -90,9 +90,9 @@ KernelStatus SparseFillEmptyRowsCpuKernel::ComputeSparseFillEmptyRows(const CpuK
     Tensor* emptyRowIndicator = ctx.Output(kEmptyRowIndicatorOutput);
     Tensor* reverseIndexMap = ctx.Output(kReverseIndexMapOutput);
 
-    const T defaultValue = reinterpret_cast<T*>(defaultValueTensor->GetData())[0];
+    const T defaultValue = PtrToPtr<void, T>(defaultValueTensor->GetData())[0];
     const int64_t n = indices->GetTensorShape()->GetDimSize(0);
-    const int64_t denseRows = reinterpret_cast<int64_t*>(denseShape->GetData())[0];
+    const int64_t denseRows = PtrToPtr<void, int64_t>(denseShape->GetData())[0];
     const int64_t rank = indices->GetTensorShape()->GetDimSize(1);
     if (denseRows < 0) {
         KERNEL_LOG_ERROR("dense_shape[0] must be non-negative, but got %ld.", denseRows);
@@ -114,13 +114,13 @@ KernelStatus SparseFillEmptyRowsCpuKernel::ComputeSparseFillEmptyRows(const CpuK
 
     EigenTensor indicesEigen(indices, indices->GetData());
     const auto indicesMatrix = indicesEigen.matrix<int64_t>();
-    auto* valuesData = reinterpret_cast<T*>(values->GetData());
-    auto* emptyRowIndicatorData = reinterpret_cast<bool*>(emptyRowIndicator->GetData());
-    auto* reverseIndexMapData = reinterpret_cast<int64_t*>(reverseIndexMap->GetData());
+    auto* valuesData = PtrToPtr<void, T>(values->GetData());
+    auto* emptyRowIndicatorData = PtrToPtr<void, bool>(emptyRowIndicator->GetData());
+    auto* reverseIndexMapData = PtrToPtr<void, int64_t>(reverseIndexMap->GetData());
 
     EigenTensor outputIndicesEigen(outputIndices, outputIndices->GetData());
     auto outputIndicesMatrix = outputIndicesEigen.matrix<int64_t>();
-    auto* outputValuesData = reinterpret_cast<T*>(outputValues->GetData());
+    auto* outputValuesData = PtrToPtr<void, T>(outputValues->GetData());
     for (int64_t i = 0; i < n; ++i) {
         const int64_t row = indicesMatrix(i, 0);
         if (row < 0 || row >= denseRows) {
@@ -170,20 +170,23 @@ uint32_t SparseFillEmptyRowsCpuKernel::Compute(CpuKernelContext& ctx)
 
     KernelStatus ret = KERNEL_STATUS_OK;
     switch (values->GetDataType()) {
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_BOOL, bool)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_COMPLEX128, std::complex<double>)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_COMPLEX64, std::complex<float>)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_DOUBLE, double)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_FLOAT, float)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_FLOAT16, Eigen::half)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_INT16, int16_t)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_INT32, int32_t)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_INT64, int64_t)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_INT8, int8_t)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_UINT16, uint16_t)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_UINT32, uint32_t)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_UINT64, uint64_t)
-        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_UINT8, uint8_t)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_BOOL, bool, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_COMPLEX128, std::complex<double>, ret, ctx, indices, values,
+                                              denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_COMPLEX64, std::complex<float>, ret, ctx, indices, values, denseShape,
+                                              defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_DOUBLE, double, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_FLOAT, float, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_FLOAT16, Eigen::half, ret, ctx, indices, values, denseShape,
+                                              defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_INT16, int16_t, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_INT32, int32_t, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_INT64, int64_t, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_INT8, int8_t, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_UINT16, uint16_t, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_UINT32, uint32_t, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_UINT64, uint64_t, ret, ctx, indices, values, denseShape, defaultValue)
+        SPARSE_FILL_EMPTY_ROWS_DATA_TYPE_CASE(DT_UINT8, uint8_t, ret, ctx, indices, values, denseShape, defaultValue)
         default:
             KERNEL_LOG_ERROR("SparseFillEmptyRows doesn't support data type [%s]",
                              DTypeStr(values->GetDataType()).c_str());

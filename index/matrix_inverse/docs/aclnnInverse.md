@@ -1,26 +1,24 @@
 # aclnnInverse
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/matrix_inverse)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -85,7 +83,7 @@ aclnnStatus aclnnInverse(
         <td>输入</td>
         <td>输入方阵。</td>
         <td>最后两个维度必须相等，不支持空Tensor。</td>
-        <td>FLOAT、FLOAT16、DOUBLE</td>
+        <td>FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>2-8</td>
         <td>√</td>
@@ -94,8 +92,8 @@ aclnnStatus aclnnInverse(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>输出逆矩阵。</td>
-        <td>数据类型和shape需要与self一致。</td>
-        <td>FLOAT、FLOAT16、DOUBLE</td>
+        <td>数据类型需要是self可转换的数据类型（参见[互转换关系](../../../docs/zh/context/conversion_relationship.md)），shape需要与self一致。</td>
+        <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>2-8</td>
         <td>√</td>
@@ -123,10 +121,10 @@ aclnnStatus aclnnInverse(
     </tbody></table>
 
     <!-- npu="910" id7 -->
-    - <term>Atlas 训练系列产品</term>：数据类型不支持FLOAT16。
+    - <term>Atlas训练系列产品</term>：数据类型不支持FLOAT16。
     <!-- end id7 -->
     <!-- npu="910b" id8 -->
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：数据类型不支持DOUBLE。
+    - <term>Atlas A2系列产品</term>：数据类型不支持DOUBLE。
     <!-- end id8 -->
 
 - **返回值**
@@ -157,7 +155,7 @@ aclnnStatus aclnnInverse(
       <td>self或out的数据类型不在支持范围内。</td>
       </tr>
       <tr>
-      <td>self和out的数据类型不同。</td>
+      <td>out的数据类型不是self可转换的。</td>
       </tr>
       <tr>
       <td>self和out的shape不一致。</td>

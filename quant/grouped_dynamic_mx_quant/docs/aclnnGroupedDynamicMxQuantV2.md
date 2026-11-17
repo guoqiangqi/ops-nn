@@ -1,26 +1,24 @@
 # aclnnGroupedDynamicMxQuantV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/grouped_dynamic_mx_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -98,7 +96,7 @@
       $$
       Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
       $$
-      - 将FP32映射到目标数据类型可表示的范围内，其中当`dst_type_max`为0时，$Amax(DType)$是目标精度能表示的最大值；当`dst_type_max`不为0时，$Amax(DType)$是`dst_type_max`传入值。
+      - 将FP32映射到目标数据类型可表示的范围内，其中当`dstTypeMax`为0时，$Amax(DType)$是目标精度能表示的最大值；当`dstTypeMax`不为0时，$Amax(DType)$是`dstTypeMax`传入值。
       $$
       S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
       $$
@@ -219,7 +217,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
       <td>scaleAlg (int64_t)</td>
       <td>输入</td>
       <td>指定mxscale计算时采用的算法。</td>
-      <td><ul><li>当前取值支持0、1和2。取值为0代表场景1，取值为1代表场景2，取值为2代表场景3。</li><li>当dstType为FLOAT4时时支持取值为0和2；当dstType为FLOAT8时支持取值0和1。</li></ul></td>
+      <td><ul><li>当前取值支持0、1和2。取值为0代表场景1，取值为1代表场景2，取值为2代表场景3。</li><li>当dstType为FLOAT4时支持取值为0和2；当dstType为FLOAT8时支持取值0和1。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>

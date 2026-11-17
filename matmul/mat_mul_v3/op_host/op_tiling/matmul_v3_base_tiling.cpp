@@ -1078,7 +1078,6 @@ bool MatmulV3BaseTiling::TranslateAoeTiling(tuningtiling::TuningTilingDefPtr& tu
     tilingData_.matmulTiling.dbL0A = aoeTiling->dbL0A;
     tilingData_.matmulTiling.dbL0B = aoeTiling->dbL0B;
     tilingData_.matmulTiling.dbL0C = aoeTiling->dbL0C;
-    tilingData_.matmulTiling.dbL0C = aoeTiling->dbL0C;
     if (!compileInfo_.supportL0c2out) {
         tilingData_.matmulTiling.transLength = L0C_SIZE_256_KB / NUM_HALF;
         tilingData_.matmulTiling.shareUbSize = 0;
@@ -2792,6 +2791,12 @@ ge::graphStatus MatmulV3BaseTiling::DoLibApiTiling()
     DoTilingKey();
     L2Cache l2Cache(args_, tilingData_);
     l2Cache.SetL2CacheFlag(tilingEnable_, compileInfo_.l2Size, l2CacheFlag_);
+    // SetL2CacheFlag 写的是成员 l2CacheFlag_，需回写 tilingData 供 kernel 按 flag 开关 L2。
+    // 仅本模板消费该回写，避免改变其它模板对历史 flag=0 行为的依赖。
+    if (tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::AL1_FULL_LOAD &&
+        tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K) {
+        tilingData_.l2cacheUseInfo.l2CacheFlag = l2CacheFlag_;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -2961,6 +2966,11 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
 
     if (args_.aType != ge::DT_FLOAT16 && args_.aType != ge::DT_BF16) {
         OP_LOGI(args_.opName, "Input only supports fp16/bf16, skip ScSplitK+AL1FullLoad template");
+        return false;
+    }
+    // Check bias dtype
+    if (args_.hasBias && args_.biasType != args_.aType) {
+        OP_LOGI(args_.opName, "Bias dtype differs from x1, skip ScSplitK+AL1FullLoad template");
         return false;
     }
 

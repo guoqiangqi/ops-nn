@@ -18,7 +18,6 @@
 namespace optiling {
 constexpr int64_t MIN_DATANUM_PER_CORE = 1024;
 constexpr int64_t UB_RESERVED_SIZE = 256;
-constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t INPUT_NUM = 4;
 constexpr int64_t OUTPUT_NUM = 2;
 constexpr int64_t TOTAL_OUTPUT_NUM = 4;
@@ -682,7 +681,7 @@ ge::graphStatus AddLayerNormRegbaseTiling::DoLibApiTiling() { return ge::GRAPH_S
 
 ge::graphStatus AddLayerNormRegbaseTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = MIN_WORKSPACE_SIZE;
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -861,11 +860,11 @@ ge::graphStatus AddLayerNormRegbaseTiling::DoOpTiling()
         rowsPerCore_ = (rows_ + blockNum - 1) / blockNum;
         rowsPerTailCore_ = rows_ - (blockNum - 1) * rowsPerCore_;
         tailCoreStartIndex_ = blockNum - 1;
-        int64_t perLoopMax = static_cast<int64_t>(ubSize_) / static_cast<int64_t>(sizeof(float));
+        int64_t perLoopMax = static_cast<int64_t>(ubSize_) / (OUTPUT_NUM * static_cast<int64_t>(sizeof(float)));
         int64_t chunk = (perLoopMax < rowsPerCore_) ? perLoopMax : rowsPerCore_;
         rowsPerLoop_ = chunk / elemsPerBlock * elemsPerBlock;
         if (rowsPerLoop_ < 1) {
-            rowsPerLoop_ = rowsPerCore_;
+            rowsPerLoop_ = elemsPerBlock;
         }
         colsPerLoop_ = 0;
         colsLoopCount_ = 0;

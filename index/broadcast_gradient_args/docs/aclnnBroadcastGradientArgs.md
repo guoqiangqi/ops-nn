@@ -1,35 +1,33 @@
 # aclnnBroadcastGradientArgs
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/broadcast_gradient_args)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：BroadcastGradientArgs是TensorFlow中用于计算梯度传播所需的广播维度索引的算子。在反向传播过程中，根据两个张量在正向传播时的原始形状，自动识别出它们因广播机制而扩展的维度，并输出需要在哪些维度上对梯度进行约简，以便将梯度从广播后的形状还原为每个原始张量的形状。
+- 接口功能：BroadcastGradientArgs是TensorFlow中用于计算梯度传播所需的归约索引的算子。在反向传播过程中，根据两个张量在正向传播时的原始形状，自动识别出它们因广播机制而扩展的维度，并输出需要在哪些维度上对梯度进行归约，以便将梯度从广播后的形状还原为每个原始张量的形状。
 - 计算规则：
-  1. 若两个输入的shape长度相同且各维度值逐一相等（即两个输入完全elementwise一致），则y1和y2均为空，表示无需约简。
-  2. 若两个输入的shape长度不同，将较短的一侧在左侧补1至与较长一侧长度一致。补齐后，较短一侧多出的前导维度视为该张量在该维度上值为1，需加入对应的约简列表。
-  3. 除场景1外，对齐后逐维比较x1[i]与x2[i]，若其中任意一方值为1，则该维度需加入值为1的一方对应的约简列表（x1[i]==1时索引i加入y1，x2[i]==1时索引i加入y2）。
+  1. 若两个输入的shape长度相同且各维度值逐一相等（即两个输入完全elementwise一致），则y1和y2均为空，表示无需归约。
+  2. 若两个输入的shape长度不同，将较短的一侧在左侧补1至与较长一侧长度一致。补齐后，较短一侧多出的前导维度视为该张量在该维度上值为1，需加入对应的归约列表。
+  3. 除场景1外，对齐后逐维比较x1[i]与x2[i]，若其中任意一方值为1，则该维度需加入值为1的一方对应的归约列表（x1[i]==1时索引i加入y1，x2[i]==1时索引i加入y2）。
 - 示例：
 
   ```text
@@ -69,13 +67,13 @@
     y1_data: [0, 1, 3]         # y1_shape=[3]
     y2_data: [2, 4]            # y2_shape=[2]
 
-  例3（两输入完全一致，无需约简）：
+  例3（两输入完全一致，无需归约）：
     原始张量a的shape为[2, 1, 4, 1, 6]
     原始张量b的shape为[2, 1, 4, 1, 6]
     x1_data: [2, 1, 4, 1, 6]   # x1_shape=[5]
     x2_data: [2, 1, 4, 1, 6]   # x2_shape=[5]
 
-    两输入长度相同且各维度值逐一相等，属于场景1，无需约简。
+    两输入长度相同且各维度值逐一相等，属于场景1，无需归约。
 
     y1_data: []                # y1_shape=[0]
     y2_data: []                # y2_shape=[0]
@@ -152,7 +150,7 @@ aclnnStatus aclnnBroadcastGradientArgs(
     <tr>
       <td>y1</td>
       <td>输出</td>
-      <td>表示x1对应的张量shape中需要广播的索引。</td>
+      <td>表示x1对应的张量shape中需要归约的维度索引。</td>
       <td>数据类型需与x1一致。<br>输出size需按max(x1_len, x2_len)申请，实际输出可能小于此值，执行完成后通过aclGetViewShape获取实际shape。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
@@ -162,7 +160,7 @@ aclnnStatus aclnnBroadcastGradientArgs(
     <tr>
       <td>y2</td>
       <td>输出</td>
-      <td>表示x2对应的张量shape中需要广播的索引。</td>
+      <td>表示x2对应的张量shape中需要归约的维度索引。</td>
       <td>数据类型需与x1一致。<br>输出size需按max(x1_len, x2_len)申请，实际输出可能小于此值，执行完成后通过aclGetViewShape获取实际shape。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
@@ -229,7 +227,7 @@ aclnnStatus aclnnBroadcastGradientArgs(
       <td>y1或y2的容量小于max(x1长度, x2长度)，可能导致kernel写入越界。</td>
     </tr>
     <tr>
-      <td>当前设备不是Ascend 950PR/Ascend 950DT，算子不支持该架构。</td>
+      <td>当前设备不是Ascend 950PR&950DT系列产品，算子不支持该架构。</td>
     </tr>
   </tbody>
   </table>
@@ -282,7 +280,7 @@ aclnnStatus aclnnBroadcastGradientArgs(
 - 确定性计算：
   - aclnnBroadcastGradientArgs默认确定性实现。
 
-- 仅支持<term>Ascend 950PR/Ascend 950DT</term>，不支持其他架构。
+- 仅支持<term>Ascend 950PR&950DT系列产品</term>，不支持其他架构。
 - 输入x1和x2需满足广播规则：对应维度要么相等，要么至少一个为1。
 - y1和y2为动态shape输出，输出内存需按max(x1长度, x2长度)预分配，实际输出元素数可能小于此值，执行完成后需通过aclGetViewShape获取实际输出shape。
 - y1和y2不支持非连续Tensor。

@@ -28,8 +28,25 @@
 
 #include "rms_norm_quant_v3.h"
 #include "aclnn_rms_norm_quant_v3.h"
+#include "log/log.h"
 
 using namespace op;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -37,56 +54,46 @@ extern "C" {
 namespace {
 static const size_t DIMS_ONE_NUMS = 1;
 static const size_t DIMS_TWO_NUMS = 2;
+static const size_t MAX_DIM_LEN = 8;
 static constexpr int64_t INT4_NUMS_IN_INT32_SPACE = 8;
 static constexpr int32_t IDX_0 = 0;
 static constexpr int32_t IDX_1 = 1;
 
+static const std::initializer_list<op::DataType> IN_REGBASE_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> OUT_REGBASE_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_INT8,          op::DataType::DT_INT4,        op::DataType::DT_INT32,
+    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8};
+
 static bool CheckNotNull(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, aclTensor* y,
                          bool outputRstd, aclTensor* rstd)
 {
-    OP_CHECK_NULL(x, return false);
-    OP_CHECK_NULL(gamma, return false);
-    OP_CHECK_NULL(scale, return false);
+    OP_CHECK(x != nullptr, ReportNullPointerError(__func__, "x"), return false);
+    OP_CHECK(gamma != nullptr, ReportNullPointerError(__func__, "gamma"), return false);
+    OP_CHECK(scale != nullptr, ReportNullPointerError(__func__, "scale"), return false);
     // offset 和 beta 是可选输入，不校验nullptr
-    OP_CHECK_NULL(y, return false);
+    OP_CHECK(y != nullptr, ReportNullPointerError(__func__, "y"), return false);
     // rstd 根据 outputRstd 决定是否校验
     if (outputRstd) {
-        OP_CHECK_NULL(rstd, return false);
+        OP_CHECK(rstd != nullptr, ReportNullPointerError(__func__, "rstd"), return false);
     }
     return true;
-}
-
-static bool CheckTensorNotEmpty(const aclTensor* tensor, const char* tensorName)
-{
-    if (tensor != nullptr && tensor->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The %s tensor must not be empty on Ascend 950.", tensorName);
-        return false;
-    }
-    return true;
-}
-
-static bool CheckNotEmpty(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, const aclTensor* offset,
-                          const aclTensor* beta, const aclTensor* y, bool outputRstd, const aclTensor* rstd)
-{
-    if (!CheckTensorNotEmpty(x, "x") || !CheckTensorNotEmpty(gamma, "gamma") || !CheckTensorNotEmpty(scale, "scale") ||
-        !CheckTensorNotEmpty(offset, "offset") || !CheckTensorNotEmpty(beta, "beta") || !CheckTensorNotEmpty(y, "y")) {
-        return false;
-    }
-    return !outputRstd || CheckTensorNotEmpty(rstd, "rstd");
 }
 
 static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, const aclTensor* y)
 {
+    OP_CHECK_MIN_DIM(x, DIMS_ONE_NUMS, return false);
+    OP_CHECK_MIN_DIM(y, DIMS_ONE_NUMS, return false);
     // gamma 维度校验：1~2维
     int64_t gammaDimNum = static_cast<int64_t>(gamma->GetViewShape().GetDimNum());
     if (gammaDimNum < static_cast<int64_t>(DIMS_ONE_NUMS) || gammaDimNum > static_cast<int64_t>(DIMS_TWO_NUMS)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of gamma must be 1 or 2, but get [%ld]", gammaDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnRmsNormQuantV3", "gamma", std::to_string(gammaDimNum).c_str(), "1 or 2");
         return false;
     }
     // scale 维度校验：必须为1维
     int64_t scaleDimNum = static_cast<int64_t>(scale->GetViewShape().GetDimNum());
     if (scaleDimNum != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of scale must be 1, but get [%ld]", scaleDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnRmsNormQuantV3", "scale", std::to_string(scaleDimNum).c_str(), "1");
         return false;
     }
     int64_t xDimNum = static_cast<int64_t>(x->GetViewShape().GetDimNum());
@@ -94,17 +101,135 @@ static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const ac
     int64_t yDimNum = static_cast<int64_t>(y->GetViewShape().GetDimNum());
     int64_t outLastDim = y->GetViewShape().GetDim(yDimNum - 1);
     if (y->GetDataType() == op::DataType::DT_INT32) {
-        OP_CHECK(xLastDim % INT4_NUMS_IN_INT32_SPACE == 0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "if outType is int32, the last dim of x must be a multiple of 8,"
-                         " but got %ld.",
-                         xLastDim),
+        OP_CHECK(
+            xLastDim % INT4_NUMS_IN_INT32_SPACE == 0,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnRmsNormQuantV3", "x", std::to_string(xLastDim).c_str(),
+                                                     "if outType is int32, the last dim of x must be a multiple of 8"),
+            return false);
+        OP_CHECK(
+            xLastDim == outLastDim * INT4_NUMS_IN_INT32_SPACE,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnRmsNormQuantV3", "y", std::to_string(outLastDim).c_str(),
+                                                     "if outType is int32, the out last dim must be 1/8 of x last dim"),
+            return false);
+    }
+    return true;
+}
+
+static bool CheckRegbaseDtype(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
+                              const aclTensor* offset, const aclTensor* beta, const aclTensor* y, bool outputRstd,
+                              const aclTensor* rstd)
+{
+    OP_CHECK_DTYPE_NOT_SUPPORT(x, IN_REGBASE_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SAME(gamma, x, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(scale, IN_REGBASE_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(y, OUT_REGBASE_DTYPE_SUPPORT_LIST, return false);
+    if (beta != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(beta, x, return false);
+    }
+    if (outputRstd) {
+        OP_CHECK_DTYPE_NOT_MATCH(rstd, op::DataType::DT_FLOAT, return false);
+    }
+    if (x->GetDataType() == op::DataType::DT_FLOAT) {
+        OP_CHECK_DTYPE_NOT_MATCH(scale, op::DataType::DT_FLOAT, return false);
+        if (offset != nullptr) {
+            OP_CHECK_DTYPE_NOT_MATCH(offset, op::DataType::DT_FLOAT, return false);
+        }
+    } else if (scale->GetDataType() == op::DataType::DT_FLOAT) {
+        if (offset != nullptr) {
+            OP_CHECK(offset->GetDataType() == op::DataType::DT_FLOAT || offset->GetDataType() == op::DataType::DT_INT32,
+                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                         "aclnnRmsNormQuantV3", "offset", op::ToString(offset->GetDataType()).GetString(),
+                         "when scale is float32, offset must be float32 or int32 for float16/bfloat16 x"),
+                     return false);
+        }
+    } else {
+        OP_CHECK_DTYPE_NOT_SAME(scale, x, return false);
+        if (offset != nullptr) {
+            OP_CHECK(offset->GetDataType() == scale->GetDataType() || offset->GetDataType() == op::DataType::DT_INT8,
+                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                         "aclnnRmsNormQuantV3", "offset", op::ToString(offset->GetDataType()).GetString(),
+                         "when scale has the same dtype as x, offset must have the same dtype as scale or be int8"),
+                     return false);
+        }
+    }
+    return true;
+}
+
+static bool CheckRegbaseNormShape(const aclTensor* tensor, const char* tensorName, int64_t xLastDim)
+{
+    if (tensor == nullptr) {
+        return true;
+    }
+    const auto& shape = tensor->GetViewShape();
+    size_t dimNum = shape.GetDimNum();
+    if (dimNum < DIMS_ONE_NUMS || dimNum > DIMS_TWO_NUMS) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnRmsNormQuantV3", tensorName, std::to_string(dimNum).c_str(), "1 or 2");
+        return false;
+    }
+    if ((dimNum == DIMS_TWO_NUMS && shape.GetDim(0) != 1) || shape.GetDim(dimNum - 1) != xLastDim) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            "aclnnRmsNormQuantV3", tensorName, op::ToString(tensor->GetViewShape()).GetString(),
+            (std::string("shape must be [") + std::to_string(xLastDim) + "] or [1, " + std::to_string(xLastDim) + "]")
+                .c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckRegbaseShape(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
+                              const aclTensor* offset, const aclTensor* beta, const aclTensor* y, bool outputRstd,
+                              const aclTensor* rstd)
+{
+    // Minimum ranks and the scale rank have already been checked by CheckShapeValid.
+    OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
+    OP_CHECK_MAX_DIM(y, MAX_DIM_LEN, return false);
+    const auto& xShape = x->GetViewShape();
+    size_t lastAxis = xShape.GetDimNum() - 1;
+    int64_t xLastDim = xShape.GetDim(lastAxis);
+    if (!CheckRegbaseNormShape(gamma, "gamma", xLastDim) || !CheckRegbaseNormShape(beta, "beta", xLastDim)) {
+        return false;
+    }
+    int64_t scaleLength = scale->GetViewShape().GetDim(0);
+    OP_CHECK(scaleLength == 1 || scaleLength == xLastDim,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 "aclnnRmsNormQuantV3", "scale", std::to_string(scaleLength).c_str(),
+                 (std::string("the length of scale must be 1 or the last dim of x (") + std::to_string(xLastDim) + ")")
+                     .c_str()),
+             return false);
+    if (offset != nullptr) {
+        OP_CHECK(scale->GetViewShape() == offset->GetViewShape(),
+                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnRmsNormQuantV3", "scale,offset",
+                                                        (std::string(op::ToString(scale->GetViewShape()).GetString()) +
+                                                         ", " + op::ToString(offset->GetViewShape()).GetString())
+                                                            .c_str(),
+                                                        "shapes of scale and offset should be the same"),
                  return false);
-        OP_CHECK(xLastDim == outLastDim * INT4_NUMS_IN_INT32_SPACE,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "if outType is int32, the out last dim must be 1/8 of x last dim,"
-                         " x last dim is (%ld), out last dim is (%ld).",
-                         xLastDim, outLastDim),
+    }
+    auto expectedYShape = xShape;
+    if (y->GetDataType() == op::DataType::DT_INT32) {
+        expectedYShape.SetDim(lastAxis, xLastDim / INT4_NUMS_IN_INT32_SPACE);
+    } else if (y->GetDataType() == op::DataType::DT_INT4) {
+        OP_CHECK(xLastDim % 2 == 0,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnRmsNormQuantV3", "x", std::to_string(xLastDim).c_str(),
+                                                          "the last dim of x must be even for int4 output"),
+                 return false);
+    }
+    OP_CHECK(y->GetViewShape() == expectedYShape,
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnRmsNormQuantV3", "x,y",
+                                                    (std::string(op::ToString(x->GetViewShape()).GetString()) + ", " +
+                                                     op::ToString(y->GetViewShape()).GetString())
+                                                        .c_str(),
+                                                    "shape of y must match x (int32 packing divides last dim by 8)"),
+             return false);
+    if (outputRstd) {
+        auto expectedRstdShape = xShape;
+        expectedRstdShape.SetDim(lastAxis, 1);
+        // Preserve the historical scalar rstd representation for one-dimensional x.
+        const bool isScalarRstd = xShape.GetDimNum() == DIMS_ONE_NUMS && rstd->GetViewShape().IsScalar();
+        OP_CHECK(isScalarRstd || rstd->GetViewShape() == expectedRstdShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                     "aclnnRmsNormQuantV3", "rstd", op::ToString(rstd->GetViewShape()).GetString(),
+                     "shape of rstd must match x with last dim 1; scalar allowed for 1D x"),
                  return false);
     }
     return true;
@@ -116,9 +241,18 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const
 {
     CHECK_RET(CheckNotNull(x, gamma, scale, y, outputRstd, rstd), ACLNN_ERR_PARAM_NULLPTR);
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        CHECK_RET(CheckNotEmpty(x, gamma, scale, offset, beta, y, outputRstd, rstd), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckRegbaseDtype(x, gamma, scale, offset, beta, y, outputRstd, rstd), ACLNN_ERR_PARAM_INVALID);
     }
     CHECK_RET(CheckShapeValid(x, gamma, scale, y), ACLNN_ERR_PARAM_INVALID);
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(CheckRegbaseShape(x, gamma, scale, offset, beta, y, outputRstd, rstd), ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK(
+            !(x->IsEmpty() && outputRstd && !rstd->IsEmpty()),
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                "aclnnRmsNormQuantV3", "requires",
+                "empty x requires all requested outputs to be empty; a nonempty rstd is not supported for empty x"),
+            return ACLNN_ERR_PARAM_INVALID);
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -197,6 +331,9 @@ aclnnStatus aclnnRmsNormQuantV3GetWorkspaceSize(const aclTensor* x, const aclTen
                                                 bool divMode, bool outputRstd, aclTensor* y, aclTensor* rstd,
                                                 uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK_COMM_INPUT(workspaceSize, executor);
+    }
     OP_LOGD("Enter aclnnRmsNormQuantV3GetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnRmsNormQuantV3, DFX_IN(x, gamma, scale, offset, beta, epsilon, divMode, outputRstd),
                    DFX_OUT(y, rstd));
@@ -208,6 +345,13 @@ aclnnStatus aclnnRmsNormQuantV3GetWorkspaceSize(const aclTensor* x, const aclTen
     // 参数校验
     auto paramRet = CheckParams(x, gamma, scale, offset, beta, y, outputRstd, rstd);
     CHECK_RET(paramRet == ACLNN_SUCCESS, paramRet);
+
+    if (Ops::NN::AclnnUtil::IsRegbase() && x->IsEmpty()) {
+        // CheckParams guarantees that every requested output is empty.
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
 
     // 从输出y的dtype推导yType，INT32表示实际输出为INT4
     int32_t yType = static_cast<int32_t>(y->GetDataType());

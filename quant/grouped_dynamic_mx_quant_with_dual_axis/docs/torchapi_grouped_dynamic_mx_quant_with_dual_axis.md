@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -112,7 +112,7 @@ cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
     <th>可选/必选</th>
     <th>描述</th>
     <th>数据类型</th>
-    <th>维度(shape)</th>
+    <th>维度（shape）</th>
 </tr>
 </thead>
 <tbody>
@@ -184,7 +184,7 @@ cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
     <th>可选/必选</th>
     <th>描述</th>
     <th>数据类型</th>
-    <th>维度(shape)</th>
+    <th>维度（shape）</th>
 </tr>
 </thead>
 <tbody>
@@ -200,7 +200,7 @@ cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
         <td>mxscale1</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>-1轴每个分组对应的量化尺度。最后一维每2个scale成对存放，N方向按32个元素生成一个scale，进行偶数pad，pad填充值为0。</td>
+        <td>-1轴每个分组对应的块缩放因子，最后一维每2个scale成对存放，N方向按32个元素生成一个scale，进行偶数pad，pad填充值为0。</td>
         <td>torch.uint8（FLOAT8_E8M0）</td>
         <td>(M, ceil(N/64), 2)</td>
     </tr>
@@ -238,7 +238,7 @@ cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
   - `y1`、`y2`的shape需与`x`一致，均为(M, N)。
   - `mxscale1`的shape为(M, ceil(N/64), 2)。
   - `mxscale2`的shape为(floor(M/64)+G, N, 2)，其中G为group_index的元素个数。
-- x的第0维M允许为0；N和group_index的长度仍需大于0。
+- `x`的第0维M允许为0；N和`group_index`的长度仍需大于0。
 
 ## 确定性计算
 

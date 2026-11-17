@@ -12,7 +12,7 @@
  * \file adaptive_avg_pool3d_grad.cpp
  * \brief
  */
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920)
 #include "arch35/adaptive_avg_pool3d_grad_simt.h"
 #include "arch35/adaptive_avg_pool3d_grad_ncdhw_big_kernel.h"
 #include "arch35/adaptive_avg_pool3d_grad_struct.h"
@@ -25,7 +25,7 @@
 #include "adaptive_avg_pool3d_grad_nc_large_float.h"
 #endif
 using namespace AscendC;
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920)
 using namespace AdaptiveAvgPool3dGradOp;
 
 // 按索引位宽实例化并运行 SIMT 模板。
@@ -48,7 +48,8 @@ template <uint64_t TEMPLATE_MODE = TPL_SMALL_KERNEL, uint64_t INDEX_DTYPE = TPL_
 __global__ __aicore__ void adaptive_avg_pool3d_grad(GM_ADDR y_grad, GM_ADDR x, GM_ADDR x_grad, GM_ADDR workspace,
                                                     GM_ADDR tiling)
 {
-    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+    // arch35 模板不消费 workspace；RegBase Host 侧置 0，故不做判空。
+    if (g_coreType == AIC) {
         return;
     }
     TPipe pipe;

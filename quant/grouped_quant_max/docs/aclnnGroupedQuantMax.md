@@ -1,26 +1,24 @@
 # aclnnGroupedQuantMax
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/grouped_quant_max)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -56,8 +54,8 @@ aclnnStatus aclnnGroupedQuantMaxGetWorkspaceSize(
   const aclTensor  *groupList,
   const char       *roundMode,
   int64_t           dstType,
-  aclTensor        *y,
-  aclTensor        *amax,
+  const aclTensor  *y,
+  const aclTensor  *amax,
   uint64_t         *workspaceSize,
   aclOpExecutor    **executor)
 ```
@@ -147,7 +145,7 @@ aclnnStatus aclnnGroupedQuantMax(
       <td>-</td>
     </tr>
     <tr>
-      <td>y（aclTensor*）</td>
+      <td>y（const&nbsp;aclTensor*）</td>
       <td>输出</td>
       <td>量化后的输出张量，对应公式中y。</td>
       <td><ul><li>数据类型由dstType决定。</li><li>shape与x一致。</li></ul></td>
@@ -157,7 +155,7 @@ aclnnStatus aclnnGroupedQuantMax(
       <td>√</td>
     </tr>
     <tr>
-      <td>amax（aclTensor*）</td>
+      <td>amax（const&nbsp;aclTensor*）</td>
       <td>输出</td>
       <td>x绝对值的最大值，对应公式中amax。</td>
       <td><ul><li>数据类型需与x一致。</li><li>shape固定为[num_groups]。</li></ul></td>
@@ -213,8 +211,8 @@ aclnnStatus aclnnGroupedQuantMax(
       <td>x、scale、groupList、y、amax存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>x、scale、groupList的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>

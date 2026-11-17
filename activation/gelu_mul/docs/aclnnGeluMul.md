@@ -1,26 +1,24 @@
 # aclnnGeluMul
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/gelu_mul)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -186,9 +184,32 @@ aclnnStatus aclnnGeluMul(
       <td>传入的input或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
-      <td>input的数据类型不在支持的范围之内。</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>input或out的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>out的数据类型与input不一致。</td>
+    </tr>
+    <tr>
+      <td>out声明的shape与推导值不一致（其他维度与input一致，最后一维为input最后一维的1/2）。</td>
+    </tr>
+    <tr>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
+      <td>input的维数小于2。</td>
+    </tr>
+    <tr>
+      <td>input最后一维的值不是偶数。</td>
+    </tr>
+    <tr>
+      <td>input最后一维的值大于1024。</td>
+    </tr>
+    <tr>
+      <td>input其他维度的乘积大于200000。</td>
+    </tr>
+    <tr>
+      <td>approximate的取值不是"none"和"tanh"。</td>
     </tr>
   </tbody></table>
 

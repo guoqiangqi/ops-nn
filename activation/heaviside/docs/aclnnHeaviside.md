@@ -1,26 +1,24 @@
 # aclnnHeaviside
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/heaviside)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -90,7 +88,7 @@ aclnnStatus aclnnHeaviside(
       <td>input（aclTensor*）</td>
       <td>输入</td>
       <td>输入的张量，公式中的input。</td>
-      <td><ul><li>支持空Tensor。</li><li>需要与values满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>需要与values满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li><li>input与values的数据类型需保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -100,7 +98,7 @@ aclnnStatus aclnnHeaviside(
       <td>values（aclTensor*）</td>
       <td>输入</td>
       <td>input值为零时使用的值的张量，公式中的values。</td>
-      <td><ul><li>支持空Tensor。</li><li>需要与input满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>需要与input满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li><li>input与values的数据类型需保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -164,9 +162,12 @@ aclnnStatus aclnnHeaviside(
       <td>传入的输入参数（input，values）或输出参数out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>输入/输出参数的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>输入参数input和values的数据类型不一致。</td>
     </tr>
     <tr>
       <td>输入参数input和values的shape无法做broadcast。</td>

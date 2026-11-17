@@ -1,26 +1,24 @@
 # aclnnDeepNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/deep_norm)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -93,7 +91,7 @@ aclnnStatus aclnnDeepNorm(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入数据，通常为神经网络的中间层输出，对应公式中的`x`。</td>
-      <td>支持空Tensor。</td>
+      <td>不支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -103,7 +101,7 @@ aclnnStatus aclnnDeepNorm(
       <td>gx（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入数据的梯度，用于反向传播，对应公式中的`gx`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`的维度相同。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`的维度相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -113,7 +111,7 @@ aclnnStatus aclnnDeepNorm(
       <td>beta（aclTensor*）</td>
       <td>输入</td>
       <td>表示偏置参数，用于调整归一化后的输出，对应公式中的`beta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -123,7 +121,7 @@ aclnnStatus aclnnDeepNorm(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示缩放参数，用于调整归一化后的输出，对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -153,7 +151,7 @@ aclnnStatus aclnnDeepNorm(
       <td>meanOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的均值，用于归一化操作，对应公式中的`mean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和输入`x`前几维的维度相同，前几维表示不需要norm的维度，其余维度大小为1）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和输入`x`前几维的维度相同，前几维表示不需要norm的维度，其余维度大小为1）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -163,7 +161,7 @@ aclnnStatus aclnnDeepNorm(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的标准差倒数，用于归一化操作，对应公式中`rstd`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和输入`x`前几维的维度相同，前几维表示不需要norm的维度，其余维度大小为1）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和输入`x`前几维的维度相同，前几维表示不需要norm的维度，其余维度大小为1）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -173,7 +171,7 @@ aclnnStatus aclnnDeepNorm(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的输出数据，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`的维度相同。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`的维度相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -227,15 +225,17 @@ aclnnStatus aclnnDeepNorm(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>输入和输出的shape不匹配或者不在支持的维度范围内。</td>
+      <td>输入和输出的数据类型不满足参数说明中的约束。</td>
     </tr>
     <tr>
-      <td>输入和输出的数据类型不满足参数说明中的约束。</td>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>输入和输出的shape不匹配或者不在支持的维度范围内（如x/gx/y的维度数不在[2, 8]、gamma/beta的维度数不在[1, 7]、x的维度数不大于gamma的维度数、meanOut/rstdOut的shape关系不满足参数说明中的约束等）。</td>
     </tr>
   </tbody></table>
 
@@ -288,10 +288,10 @@ aclnnStatus aclnnDeepNorm(
   - 数据类型支持：
 
     <!-- npu="310p" id7 -->
-    - <term>Atlas 推理系列产品</term>：x、gx、beta、gamma、yOut支持FLOAT32、FLOAT16。
+    - <term>Atlas推理系列产品</term>：x、gx、beta、gamma、yOut支持FLOAT32、FLOAT16。
     <!-- end id7 -->
     <!-- npu="950,A3,910b" id8 -->
-    - <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：x、gx、beta、gamma、yOut支持FLOAT32、FLOAT16、BFLOAT16。
+    - <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x、gx、beta、gamma、yOut支持FLOAT32、FLOAT16、BFLOAT16。
     <!-- end id8 -->
     - rstdOut、meanOut支持：FLOAT32。
   - 数据格式支持：ND
@@ -471,7 +471,7 @@ int main()
         resultDataMean.data(), resultDataMean.size() * sizeof(resultDataMean[0]), outputMeanDeviceAddr,
         outputMeanSize * sizeof(resultDataMean[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    LOG_PRINT("== pdx output");
+    LOG_PRINT("== mean output");
     for (int64_t i = 0; i < outputMeanSize; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultDataMean[i]);
     }
@@ -482,7 +482,7 @@ int main()
         resultDataRstd.data(), resultDataRstd.size() * sizeof(resultDataRstd[0]), outputRstdDeviceAddr,
         outputRstdSize * sizeof(resultDataRstd[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    LOG_PRINT("== pdx output");
+    LOG_PRINT("== rstd output");
     for (int64_t i = 0; i < outputRstdSize; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultDataRstd[i]);
     }
@@ -493,7 +493,7 @@ int main()
         resultDataY.data(), resultDataY.size() * sizeof(resultDataY[0]), outputYDeviceAddr,
         outputYSize * sizeof(resultDataY[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    LOG_PRINT("== pdx output");
+    LOG_PRINT("== y output");
     for (int64_t i = 0; i < outputYSize; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultDataY[i]);
     }

@@ -9,9 +9,7 @@
  */
 
 #include "softshrink.h"
-#include "opdev/aicpu/aicpu_task.h"
 #include "opdev/make_op_executor.h"
-#include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
@@ -32,20 +30,22 @@ static inline bool IsAiCoreSupport(DataType inputDtype)
 }
 
 // AICORE算子kernel
-static inline const aclTensor* SoftShrinkAiCore(const aclTensor* input, float lambd, aclTensor* output,
+static inline const aclTensor* SoftShrinkAiCore(const aclTensor* input, float lambd, const aclTensor* output,
                                                 aclOpExecutor* executor)
 {
     L0_DFX(SoftShrinkAiCore, input, lambd, output);
     // 使用框架宏ADD_TO_LAUNCHER_LIST_AICORE，将AiCore SoftShrink算子加入任务队列
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SoftShrink, OP_INPUT(input), OP_OUTPUT(output), OP_ATTR(lambd));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SoftShrinkAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "SoftShrinkAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             return nullptr);
     return output;
 }
 
 const aclTensor* SoftShrink(const aclTensor* input, float lambd, aclOpExecutor* executor)
 {
     auto output = executor->AllocTensor(input->GetViewShape(), input->GetDataType());
+    CHECK_RET(output != nullptr, nullptr);
 
     if (IsAiCoreSupport(input->GetDataType())) {
         return SoftShrinkAiCore(input, lambd, output, executor);

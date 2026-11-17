@@ -31,6 +31,7 @@ const ge::AscendString RINT = "rint";
 
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
     {"Ascend950", NpuArch::DAV_3510},
+    {"Ascend350", NpuArch::DAV_3510},
 };
 const std::string FUSION_NAME = "Conv3DDequantToQuantConv3DFusionPass";
 
@@ -68,6 +69,7 @@ private:
     bool GetPostCubeNodes(const ge::GNode& convNode);
     void SelectPostCubePassByWhiteList(std::vector<ops::PostCubePassInfo>& matchVec);
     bool UpdateQuantConv3DDesc(ge::GNode* quantConv3D, ge::TensorDesc& postCubeOutDesc);
+    int64_t DeriveGroups(const int64_t defaultGroups) const;
 
     ge::GNodePtr postCubeNode = nullptr;
 };

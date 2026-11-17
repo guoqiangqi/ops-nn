@@ -1,26 +1,24 @@
 # aclnnMaxPool2dWithMask
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/max_pool3d_with_argmax_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -39,7 +37,7 @@
   - out tensor的shape推导公式：
 
     $$
-    [N, C, H_{out}, W_{out}]=[N,C,\lfloor{\frac{H_{in}+2 \times {padding[0] - dilation[0] \times(kernelSize[0] - 1) - 1}}{stride[0]}}\rfloor + 1,\lfloor{\frac{W_{in}+2 \times {padding[1] - dilation[1] \times(kernelSize[1] - 1) - 1}}{stride[1]}}\rfloor + 1]
+    [N, C, H_{out}, W_{out}]=[N,C,\lfloor{\frac{H_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rfloor + 1,\lfloor{\frac{W_{in}+2 \times padding[1] - dilation[1] \times (kernelSize[1] - 1) - 1}{stride[1]}}\rfloor + 1]
     $$
 
   - indices tensor的shape推导公式：
@@ -202,11 +200,11 @@ aclnnStatus aclnnMaxPool2dWithMask(
   </tbody></table>
 
   <!-- npu="310p" id7 -->
-  - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT。
+  - <term>Atlas推理系列产品</term>：数据类型支持FLOAT。
 
   <!-- end id7 -->
   <!-- npu="910" id8 -->
-  - <term>Atlas 训练系列产品</term>：不支持BFLOAT16数据类型。
+  - <term>Atlas训练系列产品</term>：不支持BFLOAT16数据类型。
 
   <!-- end id8 -->
 
@@ -335,11 +333,11 @@ aclnnStatus aclnnMaxPool2dWithMask(
 - 输入数据暂不支持NaN、-Inf。
 
 <!-- npu="910" id9 -->
-- <term>Atlas 训练系列产品</term>：当输入数据是FLOAT类型时，会转换为FLOAT16类型进行计算，存在一定程度的精度损失。
+- <term>Atlas训练系列产品</term>：当输入数据是FLOAT类型时，会转换为FLOAT16类型进行计算，存在一定程度的精度损失。
 
 <!-- end id9 -->
 <!-- npu="310p" id10 -->
-- <term>Atlas 推理系列产品</term>：当ceilMode=True时，暂不支持如下stride场景：
+- <term>Atlas推理系列产品</term>：当ceilMode=True时，暂不支持如下stride场景：
 
 <!-- end id10 -->
 

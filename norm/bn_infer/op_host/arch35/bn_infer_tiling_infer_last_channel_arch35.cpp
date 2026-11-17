@@ -24,13 +24,18 @@ namespace {
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL = 900000;
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL_SMALL_A = 902000;
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL_CONTINUOUS_A = 901000;
-constexpr int64_t TILING_TEMPLATE_PRIORITY_LAST_CHANNEL = 91000;
+// Lower priority value is evaluated first. The last-channel template is the
+// specialised path (channel on the contiguous inner axis), so it must run before
+// the generic B0*A*B1 template; otherwise ND/pointwise layouts whose B1 == 1 are
+// silently swallowed by the general template.
+constexpr int64_t TILING_TEMPLATE_PRIORITY_LAST_CHANNEL = 89000;
 constexpr int64_t MAX_SMALL_A = 8;
 constexpr int64_t MIN_CONTINUOUS_A_LEN = 64;
 constexpr int64_t MAX_CONTINUOUS_A_OUTER = 6;
 constexpr int64_t MAX_CONTINUOUS_A_OUTER_FP16 = 3;
 constexpr int64_t MIN_SMALL_A_B_LEN = 65536;
 
+constexpr int64_t MIN_ND_DIM_NUM = 2;
 constexpr int64_t NHWC_DIM_NUM = 4;
 constexpr int64_t NDHWC_DIM_NUM = 5;
 constexpr int64_t WEIGHT_BIAS_NUM = 2;
@@ -51,9 +56,6 @@ constexpr int64_t DIM_4 = 4;
 
 constexpr float DEFAULT_EPSILON = 1e-5;
 static const int32_t INDEX_EPSILON = 0;
-
-// 框架侧占位可以只预留32B（ttk正常），debugTool执行时需要预留16M
-constexpr uint32_t MINIMAL_WORKSPACE = 16 * 1024 * 1024;
 } // namespace
 
 namespace optiling {
@@ -67,6 +69,41 @@ inline bool TryMul(int64_t lhs, int64_t rhs, int64_t& result)
     }
     result = lhs * rhs;
     return true;
+}
+
+inline bool TryAdd(int64_t lhs, int64_t rhs, int64_t& result)
+{
+    if (lhs < 0 || rhs < 0 || lhs > INT64_MAX - rhs) {
+        return false;
+    }
+    result = lhs + rhs;
+    return true;
+}
+
+inline bool TryAlignUp(int64_t value, int64_t alignment, int64_t& result)
+{
+    if (value < 0 || alignment <= 0) {
+        return false;
+    }
+    const int64_t remainder = value % alignment;
+    return remainder == 0 ? (result = value, true) : TryAdd(value, alignment - remainder, result);
+}
+
+// ND format carries the channel on dimension 1. When every trailing dimension is
+// degenerate, dimension 1 is also the innermost contiguous dimension, so the
+// tensor has exactly the same physical layout as pointwise NCHW and can use the
+// last-channel kernel instead of the B0*A*B1 general path.
+inline bool IsNdContiguousChannel(const gert::Shape& shape)
+{
+    if (shape.GetDimNum() < MIN_ND_DIM_NUM) {
+        return false;
+    }
+    for (size_t i = static_cast<size_t>(MIN_ND_DIM_NUM); i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) != 1) {
+            return false;
+        }
+    }
+    return shape.GetDim(1) > 0;
 }
 } // namespace
 
@@ -100,9 +137,10 @@ protected:
             bool isNcdhwPointwise = format == FORMAT_NCDHW && xStorageShape.GetDimNum() == NDHWC_DIM_NUM &&
                                     xStorageShape.GetDim(DIM_2) == 1 && xStorageShape.GetDim(DIM_3) == 1 &&
                                     xStorageShape.GetDim(DIM_4) == 1;
-            if (!isNchwPointwise && !isNcdhwPointwise) {
+            bool isNdContiguousChannel = format == FORMAT_ND && IsNdContiguousChannel(xStorageShape);
+            if (!isNchwPointwise && !isNcdhwPointwise && !isNdContiguousChannel) {
                 OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", Ops::Base::ToString(format).c_str(),
-                                           "NHWC, NDHWC, pointwise NCHW or pointwise NCDHW");
+                                           "NHWC, NDHWC, pointwise NCHW/NCDHW or contiguous-channel ND");
                 return false;
             }
         }
@@ -139,11 +177,13 @@ private:
     ge::graphStatus ParseNdhwcShape(const gert::Shape& xStorageShape);
     ge::graphStatus ParseNchwAsLastChannelShape(const gert::Shape& xStorageShape);
     ge::graphStatus ParseNcdhwAsLastChannelShape(const gert::Shape& xStorageShape);
+    ge::graphStatus ParseNdAsLastChannelShape(const gert::Shape& xStorageShape);
     ge::graphStatus ParseSupportedShape(const gert::Shape& xStorageShape, ge::Format format);
     ge::graphStatus ValidateTilingParams() const;
     ge::graphStatus DoSmallLastChannelTiling();
     ge::graphStatus DoContinuousLastChannelTiling();
     ge::graphStatus DoGeneralLastChannelTiling();
+    bool CanFitContinuousLastChannel() const;
     ge::graphStatus FillGeneralLastChannelTiling(int64_t bInner, int64_t bOuter, int64_t tileBlockBTail);
     bool IsLastChannelUnaligned() const;
     int64_t GetBaseTilingAOuter() const;
@@ -278,6 +318,20 @@ ge::graphStatus BNInferLastChannelTiling::ParseNcdhwAsLastChannelShape(const ger
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus BNInferLastChannelTiling::ParseNdAsLastChannelShape(const gert::Shape& xStorageShape)
+{
+    OP_CHECK_IF(xStorageShape.GetDimNum() < MIN_ND_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "x", std::to_string(xStorageShape.GetDimNum()).c_str(),
+                                             "at least 2D with ND format"),
+                return ge::GRAPH_FAILED);
+    if (!IsNdContiguousChannel(xStorageShape)) {
+        return ge::GRAPH_PARAM_INVALID;
+    }
+    fusedALen = xStorageShape.GetDim(DIM_1);
+    fusedBLen = xStorageShape.GetDim(DIM_0);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus BNInferLastChannelTiling::ParseSupportedShape(const gert::Shape& xStorageShape, ge::Format format)
 {
     if (format == FORMAT_NHWC) {
@@ -318,8 +372,12 @@ ge::graphStatus BNInferLastChannelTiling::ParseSupportedShape(const gert::Shape&
         if (ret == ge::GRAPH_PARAM_INVALID) {
             return ret;
         }
+    } else if (format == FORMAT_ND) {
+        // ParseNdAsLastChannelShape already reports its own hard failures; keep
+        // the failure log single-source and let PARAM_INVALID fall through.
+        return ParseNdAsLastChannelShape(xStorageShape);
     } else {
-        OP_LOGI(context_, "Only supported format NHWC or NDHWC.");
+        OP_LOGI(context_, "Only supported format NHWC, NDHWC, NCHW, NCDHW or ND.");
         return ge::GRAPH_PARAM_INVALID;
     }
     return ge::GRAPH_SUCCESS;
@@ -348,10 +406,11 @@ ge::graphStatus BNInferLastChannelTiling::GetShapeAttrsInfo()
     epsilon = (epsilonPtr == nullptr) ? DEFAULT_EPSILON : *epsilonPtr;
 
     auto parseStatus = ParseSupportedShape(xShape->GetStorageShape(), format);
-    OP_CHECK_IF(parseStatus != ge::GRAPH_SUCCESS,
-                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    context_->GetNodeName(), "x", "parse last-channel shape failed", "last-channel shape parse failed"),
-                return parseStatus);
+    if (parseStatus != ge::GRAPH_SUCCESS) {
+        // Hard failures are already reported by the ParseXxx helpers; PARAM_INVALID
+        // means another template owns this layout and must fall through silently.
+        return parseStatus;
+    }
 
     OP_CHECK_IF(
         fusedALen <= 0 || fusedBLen <= 0,
@@ -359,6 +418,21 @@ ge::graphStatus BNInferLastChannelTiling::GetShapeAttrsInfo()
                                                (std::to_string(fusedALen) + ", " + std::to_string(fusedBLen)).c_str(),
                                                "BNInfer does not support empty tensor on Ascend950"),
         return ge::GRAPH_FAILED);
+
+    constexpr size_t PARAM_INPUT_FIRST = 1;
+    constexpr size_t PARAM_INPUT_COUNT = 4;
+    const char* paramNames[PARAM_INPUT_COUNT] = {"scale", "offset", "mean", "variance"};
+    for (size_t i = 0; i < PARAM_INPUT_COUNT; ++i) {
+        const size_t inputIndex = PARAM_INPUT_FIRST + i;
+        auto paramShape = context_->GetInputShape(inputIndex);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, paramShape);
+        const auto& shape = paramShape->GetStorageShape();
+        OP_CHECK_IF(shape.GetDimNum() != 1 || shape.GetDim(0) != fusedALen,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context_->GetNodeName(), paramNames[i], Ops::Base::ToString(shape).c_str(),
+                        (std::string("parameter must be rank-1 with length C=") + std::to_string(fusedALen)).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
 
     isSmallLastChannel = dataType != ge::DT_BF16 && fusedALen <= MAX_SMALL_A && fusedBLen > MIN_SMALL_A_B_LEN;
     return ge::GRAPH_SUCCESS;
@@ -434,17 +508,21 @@ ge::graphStatus BNInferLastChannelTiling::FillLastChannelTilingForBSplit(int64_t
                     (std::to_string(perElemBytes) + ", " + std::to_string(fusedALen)).c_str(),
                     "perElemBytes and fusedALen must be greater than 0"),
                 return ge::GRAPH_FAILED);
+    auto alignUp = [](int64_t value, int64_t align) { return (value + align - 1) / align * align; };
+    paramBytes = alignUp(paramBytes, static_cast<int64_t>(blockSize));
+    cacheBytes = alignUp(cacheBytes, static_cast<int64_t>(blockSize));
     int64_t elemFactorMax = (static_cast<int64_t>(aicoreParams_.ubSize) - paramBytes - cacheBytes) / perElemBytes;
     int64_t bInner = elemFactorMax / fusedALen;
     bInner = bInner <= 0 ? 1 : bInner;
     bInner = fusedBLen <= bInner ? fusedBLen : bInner;
-    while ((paramBytes + cacheBytes + bInner * fusedALen * INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement >
-            static_cast<int64_t>(aicoreParams_.ubSize)) &&
-           bInner > 1) {
+    auto requiredBytesForB = [&](int64_t b) {
+        const int64_t tileBytes = alignUp(b * fusedALen * bytesPerElement, static_cast<int64_t>(blockSize));
+        return paramBytes + cacheBytes + tileBytes * INPUT_OUTPUT_NUM * DOUBLE_BUFFER;
+    };
+    while ((requiredBytesForB(bInner) > static_cast<int64_t>(aicoreParams_.ubSize)) && bInner > 1) {
         bInner--;
     }
-    const int64_t requiredUbBytes = paramBytes + cacheBytes +
-                                    bInner * fusedALen * INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement;
+    const int64_t requiredUbBytes = requiredBytesForB(bInner);
     OP_CHECK_IF(requiredUbBytes > static_cast<int64_t>(aicoreParams_.ubSize),
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "requiredUbBytes",
                                                        std::to_string(requiredUbBytes).c_str(),
@@ -487,8 +565,10 @@ ge::graphStatus BNInferLastChannelTiling::ValidateTilingParams() const
 ge::graphStatus BNInferLastChannelTiling::DoSmallLastChannelTiling()
 {
     auto alignUp = [](int64_t value, int64_t base) { return (value + base - 1) / base * base; };
-    int64_t paramBytes = DOUBLE_BUFFER * (MEAN_VAR_NUM * sizeof(float) + WEIGHT_BIAS_NUM * bytesPerWeightElement) *
-                         fusedALen;
+    const int64_t alignedWeightBytes = alignUp(fusedALen * bytesPerWeightElement, static_cast<int64_t>(blockSize));
+    const int64_t alignedMeanBytes = alignUp(fusedALen * static_cast<int64_t>(sizeof(float)),
+                                             static_cast<int64_t>(blockSize));
+    int64_t paramBytes = DOUBLE_BUFFER * (WEIGHT_BIAS_NUM * alignedWeightBytes + MEAN_VAR_NUM * alignedMeanBytes);
     int64_t paramCacheElemLen = (static_cast<int64_t>(vlFp32) / fusedALen) * fusedALen;
     int64_t offsetBytes = alignUp(paramCacheElemLen * UINT32_BYTES, static_cast<int64_t>(blockSize));
     int64_t cacheBytes = offsetBytes + SMALL_LAST_CHANNEL_CACHE_BUFFER_NUM *
@@ -504,6 +584,33 @@ ge::graphStatus BNInferLastChannelTiling::DoContinuousLastChannelTiling()
                          paramAlignLen;
     int64_t paramCacheBytes = (MEAN_VAR_NUM + WEIGHT_BIAS_NUM) * FLOAT32_BYTES * paramAlignLen;
     return FillLastChannelTilingForBSplit(paramBytes, paramCacheBytes);
+}
+
+bool BNInferLastChannelTiling::CanFitContinuousLastChannel() const
+{
+    int64_t paramAlignLen = 0;
+    if (!TryAlignUp(fusedALen, static_cast<int64_t>(vlFp32), paramAlignLen)) {
+        return false;
+    }
+
+    const int64_t paramBytesPerElement = MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement;
+    int64_t paramBytes = 0;
+    int64_t cacheBytes = 0;
+    int64_t tileBytes = 0;
+    if (!TryMul(DOUBLE_BUFFER * paramBytesPerElement, paramAlignLen, paramBytes) ||
+        !TryMul((MEAN_VAR_NUM + WEIGHT_BIAS_NUM) * FLOAT32_BYTES, paramAlignLen, cacheBytes) ||
+        !TryMul(fusedALen, bytesPerElement, tileBytes) ||
+        !TryAlignUp(paramBytes, static_cast<int64_t>(blockSize), paramBytes) ||
+        !TryAlignUp(cacheBytes, static_cast<int64_t>(blockSize), cacheBytes) ||
+        !TryAlignUp(tileBytes, static_cast<int64_t>(blockSize), tileBytes)) {
+        return false;
+    }
+
+    int64_t ioBytes = 0;
+    int64_t requiredBytes = 0;
+    return TryMul(tileBytes, INPUT_OUTPUT_NUM * DOUBLE_BUFFER, ioBytes) &&
+           TryAdd(paramBytes, cacheBytes, requiredBytes) && TryAdd(requiredBytes, ioBytes, requiredBytes) &&
+           requiredBytes <= static_cast<int64_t>(aicoreParams_.ubSize);
 }
 
 ge::graphStatus BNInferLastChannelTiling::FillGeneralLastChannelTiling(int64_t bInner, int64_t bOuter,
@@ -548,7 +655,8 @@ ge::graphStatus BNInferLastChannelTiling::DoGeneralLastChannelTiling()
     bool meetsContinuousShape = dataType == ge::DT_FLOAT ?
                                     fusedALen > MIN_CONTINUOUS_A_LEN :
                                     fusedALen > MIN_CONTINUOUS_A_LEN && fusedBLen > MIN_SMALL_A_B_LEN;
-    isContinuousLastChannel = isUnalignedLastChannel || (meetsContinuousShape && canUseContinuousA);
+    const bool preferContinuousLastChannel = isUnalignedLastChannel || (meetsContinuousShape && canUseContinuousA);
+    isContinuousLastChannel = preferContinuousLastChannel && CanFitContinuousLastChannel();
     if (isContinuousLastChannel) {
         return DoContinuousLastChannelTiling();
     }
@@ -602,8 +710,9 @@ uint64_t BNInferLastChannelTiling::GetTilingKey() const
 
 ge::graphStatus BNInferLastChannelTiling::GetWorkspaceSize()
 {
-    // 计算workspace大小
-    workspaceSize_ = MINIMAL_WORKSPACE;
+    // 计算workspace大小; kernel 不使用 workspace, 置 0.
+    // 注意: 原实现预留 16M(MINIMAL_WORKSPACE), debugTool 执行时需要, 若 debugTool 执行报错可恢复该预留.
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 

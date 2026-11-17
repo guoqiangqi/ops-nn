@@ -19,12 +19,31 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "op_api/aclnn_util.h"
 #include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
 #include "level0/fill.h"
 #include "layer_norm_v4.h"
 #include "aclnn_layer_norm.h"
+#include "log/log.h"
 
 using namespace op;
+using Ops::NN::AclnnUtil::IsRegbase;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -84,11 +103,14 @@ static bool CheckInputDtype(const aclTensor* input, const aclTensor* fastWeightO
     return true;
 }
 
-static bool CheckFastOutputDtype(const aclTensor* out, const aclTensor* meanOutOptional,
+static bool CheckFastOutputDtype(const aclTensor* input, const aclTensor* out, const aclTensor* meanOutOptional,
                                  const aclTensor* rstdOutOptional)
 {
     const auto& supportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(out, supportList, return false);
+    if (!IsRegbase()) {
+        OP_CHECK_DTYPE_NOT_SAME(out, input, return false);
+    }
     if (rstdOutOptional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(rstdOutOptional, supportList, return false);
     }
@@ -101,9 +123,9 @@ static bool CheckFastOutputDtype(const aclTensor* out, const aclTensor* meanOutO
 inline static bool CheckArrayLen(const aclIntArray* normalizedShape)
 {
     if (normalizedShape->Size() > MAX_DIM_LEN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected aclnnFastLayerNorm normalizedShape dim [%zu] to not be greater than [%zu] but check failed.",
-                normalizedShape->Size(), MAX_DIM_LEN);
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnFastLayerNorm", "normalizedShape",
+                                     std::to_string(normalizedShape->Size()).c_str(),
+                                     std::to_string(MAX_DIM_LEN).c_str());
         return false;
     }
     return true;
@@ -111,9 +133,9 @@ inline static bool CheckArrayLen(const aclIntArray* normalizedShape)
 
 inline static bool CheckFastNotNull(const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* out)
 {
-    OP_CHECK_NULL(input, return false);
-    OP_CHECK_NULL(normalizedShape, return false);
-    OP_CHECK_NULL(out, return false);
+    OP_CHECK(input != nullptr, ReportNullPointerError(__func__, "input"), return false);
+    OP_CHECK(normalizedShape != nullptr, ReportNullPointerError(__func__, "normalizedShape"), return false);
+    OP_CHECK(out != nullptr, ReportNullPointerError(__func__, "out"), return false);
     return true;
 }
 
@@ -149,20 +171,20 @@ static bool CheckNormalizeShape(const aclTensor* input, const aclIntArray* fastN
         int64_t fastNormDim = *(fastNormalizedShape->GetData() + index);
         int64_t inputDim = inputShape.GetDim(index + beginAxis);
         if (fastNormDim != inputDim) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "Expected normalized index [%zu] shape [%ld] be equal to input index [%zu] shape [%ld], but failed.",
-                index, fastNormDim, index + beginAxis, inputDim);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                "aclnnFastLayerNorm", "input", std::to_string(inputDim).c_str(),
+                ("fastNormalizedShape[" + std::to_string(index) + "] with value " + std::to_string(fastNormDim) +
+                 " must match input dim[" + std::to_string(index + beginAxis) + "]")
+                    .c_str());
             return false;
         }
         // 6.2 校验weight存在时与fastNormalizedShape是否相等
         if (weightOptional) {
             int64_t weightDim = weightOptional->GetViewShape().GetDim(index);
             if (fastNormDim != weightDim) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "Expected normalized index [%zu] shape [%ld] be equal to weight index [%zu] shape [%ld], but "
-                        "failed.",
-                        index, fastNormDim, index, weightDim);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFastLayerNorm", "weightOptional",
+                                                         std::to_string(weightDim).c_str(),
+                                                         "dims of weight should match normalizedShape");
                 return false;
             }
         }
@@ -170,10 +192,11 @@ static bool CheckNormalizeShape(const aclTensor* input, const aclIntArray* fastN
         if (biasOptional) {
             int64_t biasDim = biasOptional->GetViewShape().GetDim(index);
             if (fastNormDim != biasDim) {
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID,
-                    "Expected normalized index [%zu] shape [%ld] be equal to bias index [%zu] shape [%ld], but failed.",
-                    index, fastNormDim, index, biasDim);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    "aclnnFastLayerNorm", "biasOptional", std::to_string(biasDim).c_str(),
+                    ("fastNormalizedShape[" + std::to_string(index) + "] with value " + std::to_string(fastNormDim) +
+                     " must match biasOptional dim[" + std::to_string(index) + "]")
+                        .c_str());
                 return false;
             }
         }
@@ -191,10 +214,18 @@ static bool CheckMeanRstdOutputShape(const aclTensor* input, const aclIntArray* 
     }
 
     if (meanOutOptional) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(meanOutOptional, expectedShape, return false);
+        OP_CHECK(meanOutOptional->GetViewShape() == expectedShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnFastLayerNorm", "meanOutOptional",
+                                                       op::ToString(meanOutOptional->GetViewShape()).GetString(),
+                                                       "shape of meanOutOptional should be the same as expectedShape"),
+                 return false);
     }
     if (rstdOutOptional) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(rstdOutOptional, expectedShape, return false);
+        OP_CHECK(rstdOutOptional->GetViewShape() == expectedShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnFastLayerNorm", "rstdOutOptional",
+                                                       op::ToString(rstdOutOptional->GetViewShape()).GetString(),
+                                                       "shape of rstdOutOptional should be the same as expectedShape"),
+                 return false);
     }
     return true;
 }
@@ -205,9 +236,9 @@ static bool CheckShape(const aclTensor* input, const aclIntArray* normalizedShap
 {
     // 1.检查normalizedShape的长度是否大于等于1
     if (normalizedShape->Size() < LEAST_NORMALIZED_SHAPE_LEN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected aclnnFastLayerNorm normalizedShape len [%zu] to be greater than [%zu] but check failed.",
-                normalizedShape->Size(), LEAST_NORMALIZED_SHAPE_LEN);
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnFastLayerNorm", "normalizedShape",
+                                     std::to_string(normalizedShape->Size()).c_str(),
+                                     std::to_string(LEAST_NORMALIZED_SHAPE_LEN).c_str());
         return false;
     }
     // 2.检查入参维度是否小于8维
@@ -220,8 +251,9 @@ static bool CheckShape(const aclTensor* input, const aclIntArray* normalizedShap
     }
     // 4.检查input维度是否不小于normalizedShape的长度
     if (input->GetViewShape().GetDimNum() < static_cast<size_t>(normalizedShape->Size())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The input tensor's dimensions must not be smaller than normalizedShape's size.");
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFastLayerNorm", "input",
+                                     std::to_string(input->GetViewShape().GetDimNum()).c_str(),
+                                     (std::string("at least ") + std::to_string(normalizedShape->Size())).c_str());
         return false;
     }
     // 5.校验bias存在时与normalizedShape长度是否相同
@@ -234,7 +266,13 @@ static bool CheckShape(const aclTensor* input, const aclIntArray* normalizedShap
     }
 
     // 7.校验三个输出的shape
-    OP_CHECK_SHAPE_NOT_EQUAL(input, out, return false);
+    OP_CHECK(input->GetViewShape() == out->GetViewShape(),
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnFastLayerNorm", "input,out",
+                                                    (std::string(op::ToString(input->GetViewShape()).GetString()) +
+                                                     ", " + op::ToString(out->GetViewShape()).GetString())
+                                                        .c_str(),
+                                                    "shapes of input and out should be the same"),
+             return false);
     if (!CheckMeanRstdOutputShape(input, normalizedShape, meanOutOptional, rstdOutOptional)) {
         return false;
     }
@@ -248,7 +286,7 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclIntArray* normal
     // 1. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckInputDtype(input, weightOptional, biasOptional), ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输出的数据类型是否在API支持的数据类型范围之内
-    CHECK_RET(CheckFastOutputDtype(out, meanOutOptional, rstdOutOptional), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFastOutputDtype(input, out, meanOutOptional, rstdOutOptional), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查input, weight，bias与normalizedShape间的shape关系
     CHECK_RET(CheckShape(input, normalizedShape, weightOptional, biasOptional, out, meanOutOptional, rstdOutOptional),
               ACLNN_ERR_PARAM_INVALID);
@@ -259,10 +297,13 @@ static aclnnStatus doFastLayerNormInput(LayerNormTensor layerNormTensor, const a
                                         const aclTensor*& weightContiguous, const aclTensor*& biasContiguous,
                                         aclOpExecutor* executor)
 {
+    const bool isRegbase = IsRegbase();
+    weightContiguous = nullptr;
+    biasContiguous = nullptr;
     if (layerNormTensor.weightOptional) {
         weightContiguous = l0op::Contiguous(layerNormTensor.weightOptional, executor);
         CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    } else {
+    } else if (!isRegbase) {
         // 非目标设备按照原逻辑执行
         auto weightTensor = executor->ConvertToTensor(normalizedShape, DataType::DT_INT64);
         aclScalar* scalarOne = executor->AllocScalar(1);
@@ -276,7 +317,7 @@ static aclnnStatus doFastLayerNormInput(LayerNormTensor layerNormTensor, const a
     if (layerNormTensor.biasOptional) {
         biasContiguous = l0op::Contiguous(layerNormTensor.biasOptional, executor);
         CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    } else {
+    } else if (!isRegbase) {
         // 非目标设备按照原逻辑执行
         auto biasTensor = executor->ConvertToTensor(normalizedShape, DataType::DT_INT64);
         aclScalar* scalarZero = executor->AllocScalar(0);
@@ -312,8 +353,12 @@ static aclnnStatus doFastLayerNorm(LayerNormTensor layerNormTensor, const aclInt
     fastLayerNormOut = l0op::LayerNormV4(V4_params, layerNormTensor.eps, executor);
 
     // 处理第一个输出
-    auto outRes = fastLayerNormOut[Y_INDEX];
+    const aclTensor* outRes = fastLayerNormOut[Y_INDEX];
     CHECK_RET(outRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (IsRegbase()) {
+        outRes = l0op::Cast(outRes, layerNormTensor.out->GetDataType(), executor);
+        CHECK_RET(outRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
     auto outViewCopy = l0op::ViewCopy(outRes, layerNormTensor.out, executor);
     CHECK_RET(outViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 处理第三个输出
@@ -343,6 +388,7 @@ aclnnStatus aclnnFastLayerNormGetWorkspaceSize(const aclTensor* input, const acl
                                                aclTensor* rstdOutOptional, uint64_t* workspaceSize,
                                                aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnFastLayerNorm, DFX_IN(input, normalizedShape, weightOptional, biasOptional, eps),
                    DFX_OUT(out, meanOutOptional, rstdOutOptional));
 

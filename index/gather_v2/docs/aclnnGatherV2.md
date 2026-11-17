@@ -1,26 +1,24 @@
 # aclnnGatherV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/gather_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -95,7 +93,7 @@ aclnnStatus aclnnGatherV2(
         <td>-</td>
         <td>FLOAT、FLOAT16、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
-        <td>1-8</td>
+        <td>0-8</td>
         <td>√</td>
       </tr>
       <tr>
@@ -112,20 +110,20 @@ aclnnStatus aclnnGatherV2(
         <td>index</td>
         <td>输入</td>
         <td>输入aclTensor。</td>
-        <td>数据维度支持1-8维。取值范围在0 ~ self.shape[dim]内（包含0，不包含self.shape[dim]）。</td>
+        <td>数据维度支持0-8维。零维index按shape为(1,)的单元素索引处理；self为标量时，index的元素个数必须为1。取值范围在0 ~ self.shape[dim]内（包含0，不包含self.shape[dim]）。</td>
         <td>INT64、INT32</td>
         <td>ND</td>
-        <td>1-8</td>
+        <td>0-8</td>
         <td>√</td>
       </tr>
       <tr>
         <td>out</td>
         <td>输出</td>
         <td>输出aclTensor。</td>
-        <td>数据类型需要与self一致，数据维度支持1-8维，维数等于self维数与index维数之和减一，除dim维扩展为跟index的shape一样外，其他维长度与self相应维一致。</td>
+        <td>数据类型需要与self一致，数据维度支持0-8维，self为标量时输出标量；否则维数等于self维数与index维数之和减一，除dim维扩展为跟index的shape一样外，其他维长度与self相应维一致。</td>
         <td>与self一致</td>
         <td>ND</td>
-        <td>1-8</td>
+        <td>0-8</td>
         <td>-</td>
       </tr>
       <tr>
@@ -151,7 +149,7 @@ aclnnStatus aclnnGatherV2(
     </tbody></table>
 
     <!-- npu="910,310p" id7 -->
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+    - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
 
     <!-- end id7 -->
 

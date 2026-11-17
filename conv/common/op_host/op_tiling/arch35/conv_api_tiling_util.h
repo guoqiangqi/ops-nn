@@ -26,10 +26,23 @@
 #include <tiling/platform/platform_ascendc.h>
 #include "platform/soc_spec.h"
 #include "conv_template_utils.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace conv_tiling {
+using namespace std;
+using optiling::conv_ops_tiling::ConvAscendcAttrInfo;
+using optiling::conv_ops_tiling::ConvAscendcDescInfo;
+using optiling::conv_ops_tiling::ConvAscendcShapesInfo;
+using optiling::conv_ops_tiling::ConvAscendcTilingFlag;
 using optiling::conv_ops_tiling::ConvDtype;
 using optiling::conv_ops_tiling::ConvFormat;
+using optiling::conv_ops_tiling::ConvGroupType;
+using optiling::conv_ops_tiling::ConvOpsConstParams;
+using optiling::conv_ops_tiling::ConvOptGroupInfo;
+using optiling::conv_ops_tiling::ConvOriGroupInfo;
+using optiling::conv_ops_tiling::CUBE_MKN_MAP;
+using optiling::conv_ops_tiling::dtypeMap;
+using optiling::conv_ops_tiling::dtypeSizeTab;
 
 enum class TPosition {
     GM = 0,
@@ -58,6 +71,7 @@ struct ConvType {
 };
 
 struct PlatformInfo {
+    uint32_t aicoreNum = 0;
     uint32_t abL1mte2BandWidthCof = 0;
     uint64_t l1Size = 0;
     uint64_t l0CSize = 0;
@@ -95,6 +109,9 @@ struct ConvWeightUbTransParams {
     uint64_t k0 = 0;
     uint64_t n0 = 0;
     ConvDtype weightDtype = ConvDtype::UNDEFINED;
+
+    uint64_t orgCo = 0;
+    uint64_t orgCi = 0;
 
     uint32_t bUbNStep = 0;
     uint32_t bUbKStep = 0;
@@ -158,7 +175,7 @@ constexpr uint32_t LOAD3D_MAX_DDR2L1_SIZE = 65535;
 constexpr uint32_t LOAD3D_M_START_POS_LIMIT = 32767;
 constexpr uint32_t LOAD3D_HW_SIZE_LIMIT = 32767;
 constexpr uint32_t DATACOPYPARAMS_BURSTLEN_MAX = 65535;
-
+constexpr uint64_t LOAD3D_ALLPAD_VIRTUAL_LIMIT = 511;
 constexpr uint32_t M0 = 16;
 constexpr uint32_t N0 = 16;
 constexpr uint32_t B16_K0 = 16;
@@ -190,6 +207,8 @@ constexpr int8_t ROUND_MODE_RINT = 1;
 constexpr int8_t ROUND_MODE_ROUND = 2;
 constexpr int8_t ROUND_MODE_HYBRID = 3;
 
+constexpr uint32_t OPT_GROUP_ENLARGE_COEFF = 2;
+
 constexpr uint32_t FORMAT_FM_INDEX = 0;
 constexpr uint32_t FORMAT_WEIGHT_INDEX = 1;
 constexpr uint32_t FORMAT_BIAS_INDEX = 2;
@@ -219,6 +238,13 @@ constexpr uint64_t LOAD3DV2_HIN_WIN_LIMIT_VALUE = 32767;
 constexpr uint64_t MAX_OUT_TYPE_SIZE = 4;
 constexpr uint64_t TOTAL_SCALE_BIAS_16_TYPE_SIZE = 10;
 constexpr uint64_t TOTAL_SCALE_BIAS_32_TYPE_SIZE = 8;
+
+constexpr uint64_t WEIGHT_5HD_K_ALIGNED = 16;
+constexpr uint64_t WEIGHT_5HD_USE_BUF_NUM = 2;
+constexpr uint64_t WEIGHT_5HD_C_LIMIT = 64;
+constexpr uint64_t WEIGHT_5HD_K_LIMIT = 65536;
+constexpr uint64_t WEIGHT_5HD_TRANS_RPT_TIMES_LIMIT = 255;
+
 struct AscendApiCubeTypeMap {
 public:
     struct {

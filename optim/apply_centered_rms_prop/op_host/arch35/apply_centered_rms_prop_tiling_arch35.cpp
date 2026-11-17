@@ -20,6 +20,7 @@
  *              (FP32 queues are allocated but unused for fp32 path; simplifies kernel code)
  */
 #include <string>
+#include <cmath>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -77,12 +78,32 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
     auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
 
-    // Verify all ND inputs have same shape
+    // Reject unresolved dimensions before the shape is reduced to an element
+    // count: GetShapeSize() is a plain product, so [-1, -1] yields 1 and
+    // [-2, -2] yields 4, which would otherwise be tiled as a concrete 1/4-element
+    // tensor while the kernel only updates the first few elements.
+    for (size_t i = 0; i < varShape.GetDimNum(); ++i) {
+        OP_CHECK_IF(
+            varShape.GetDim(i) < 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var", Ops::Base::ToString(varShape).c_str(),
+                                                  "runtime shape must have non-negative dimensions"),
+            return ge::GRAPH_FAILED);
+    }
+
+    // Verify all ND inputs have identical shape and dtype.
+    auto varDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    *dataType = varDesc->GetDataType();
     for (int idx : {1, 2, 3, 8}) { // mg=1, ms=2, mom=3, grad=8
         auto inputShape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
         auto shape = EnsureNotScalar(inputShape->GetStorageShape());
-        if (varShape.GetShapeSize() != shape.GetShapeSize()) {
+        auto desc = context->GetInputDesc(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        OP_CHECK_IF(desc->GetDataType() != *dataType || shape != varShape,
+                    OP_LOGE(context, "var and input[%d] must have identical dtype and shape", idx),
+                    return ge::GRAPH_FAILED);
+        if (shape != varShape) {
             const std::string paramName = std::string("var and ") + inputNames[idx];
             const std::string shapeMsg = Ops::Base::ToString(varShape) + ", " + Ops::Base::ToString(shape);
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), paramName.c_str(), shapeMsg.c_str(),
@@ -105,13 +126,45 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto desc = context->GetInputDesc(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         ge::DataType dt = desc->GetDataType();
-        OP_CHECK_IF(supportedDtype.count(dt) == 0,
+        OP_CHECK_IF(supportedDtype.count(dt) == 0 || dt != *dataType,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), inputNames[idx],
                                                           Ops::Base::ToString(dt).c_str(),
-                                                          "The dtype must be one of DT_FLOAT16, DT_FLOAT or DT_BF16"),
+                                                          "All inputs must use the same supported dtype"),
                     return ge::GRAPH_FAILED);
     }
 
+    // lr/rho/momentum/epsilon are logically rank-0 scalars, but the storage shape is
+    // not always rank-0: GE normalizes a rank-0 input to storage shape {1} (the origin
+    // shape keeps the user's rank 0), and some graph builders pass an explicit
+    // 1-element {1} tensor. Accept both, reject anything with more than one element
+    // or with rank > 1 (e.g. {2}, (1,1)).
+    for (int idx : {4, 5, 6, 7}) {
+        auto scalarShape = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
+        const gert::Shape& shape = scalarShape->GetStorageShape();
+        const bool isScalarShape = shape.GetDimNum() == 0 || (shape.GetDimNum() == 1 && shape.GetDim(0) == 1);
+        OP_CHECK_IF(!isScalarShape,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), inputNames[idx], Ops::Base::ToString(shape).c_str(),
+                        "Scalar parameter must be a 0-D tensor or a 1-element {1} tensor (GE normalizes "
+                        "rank-0 to {1})"),
+                    return ge::GRAPH_FAILED);
+    }
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    OP_CHECK_IF(outputDesc->GetDataType() != *dataType,
+                OP_LOGE(context, "output var must have the same dtype as all inputs"), return ge::GRAPH_FAILED);
+    const auto* attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        // use_locking is a TensorFlow scheduling hint only ("if True, the variables are
+        // updated under a lock"). This op performs one sequential variable update inside
+        // a single kernel launch, so there is no concurrent update to protect and the
+        // flag has no numerical meaning: true and false take the same path. Kept as
+        // informational only, consistent with apply_adadelta / inplace_apply_adadelta.
+        const bool* locking = attrs->GetBool(0);
+        OP_LOGD(context->GetNodeName(), "use_locking=%d is informational only, no locking is enforced",
+                static_cast<int32_t>(locking != nullptr && *locking));
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -186,22 +239,41 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
         return ge::GRAPH_SUCCESS;
     }
 
+    // A negative element count means the dimension product overflowed int64
+    // (GetShapeSize returns kInvalidDimValue) or the shape is not concrete yet.
+    // Neither can be split into blocks; reject instead of publishing garbage tiling.
+    if (totalIdx < 0) {
+        auto varInput = context->GetInputShape(0);
+        OP_CHECK_NULL_WITH_CONTEXT(context, varInput);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var",
+                                              Ops::Base::ToString(varInput->GetStorageShape()).c_str(),
+                                              "Element count must be non-negative (shape product overflow or "
+                                              "non-concrete shape)");
+        return ge::GRAPH_FAILED;
+    }
+
     // 5. Calculate UB tile size
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
     int64_t typeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
 
     // Total bytes per element = T_QUEUE_COUNT * typeSize + FP32_QUEUE_COUNT * 4
-    int64_t bytesPerElem = T_QUEUE_COUNT * typeSize + FP32_QUEUE_COUNT * 4;
-    int64_t tileElements = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem), ubBlockSize);
+    const int64_t bytesPerElem = T_QUEUE_COUNT * typeSize + FP32_QUEUE_COUNT * 4;
+    OP_CHECK_IF(bytesPerElem <= 0, OP_LOGE(context, "invalid UB bytes per element"), return ge::GRAPH_FAILED);
 
-    // Ensure tileElements >= 1
-    if (tileElements < 1) {
-        tileElements = 1;
-    }
+    // ubBlockSize is measured in bytes while tileElements is measured in elements.
+    // Convert the hardware alignment before rounding; otherwise small UB values can
+    // round to zero and the fallback tile would under-allocate the queues.
+    const int64_t elemAlign = std::max<int64_t>(1, ubBlockSize / typeSize);
+    const int64_t maxElements = FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem);
+    const int64_t tileElements = FloorAlign(maxElements, elemAlign);
+    OP_CHECK_IF(tileElements <= 0,
+                OP_LOGE(context, "UB size %lu is insufficient for one aligned tile: bytesPerElem=%ld elemAlign=%ld",
+                        ubSize, bytesPerElem, elemAlign),
+                return ge::GRAPH_FAILED);
 
     // 6. Multi-core split
     tiling->totalNum = totalIdx;
-    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
+    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), elemAlign);
     tiling->ubFactor = tileElements;
 
     int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);

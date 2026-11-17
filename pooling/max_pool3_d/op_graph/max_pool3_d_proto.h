@@ -20,9 +20,9 @@ namespace ge {
 
 * @par Inputs:
 * One input:
-* x: A 5D tensor. Supported type:float16, float32. Additional support for bfloat16 in Ascend 950 AI Processor.
+* x: A 5D tensor. Supported type:float16, float32. Additional support for bfloat16 in Ascend 950PR&950DT products.
 * The double type is reserved but currently unsupported. Support format: NDHWC, NCDHW. Additional support for ND in
-Ascend 950 AI Processor.
+Ascend 950PR&950DT products.
 
 * @par Attributes:
 * @li ksize: A required list of int8, int16, int32, or int64 values,
@@ -50,12 +50,12 @@ Ascend 950 AI Processor.
 * @li "ksize" is a list that has length 1, 3, or 5. The ksize of the H and W dimensions should be greater than 0.
 * The ksize of the N and C dimensions should be 1. e.g. For "data_format" is "NCDHW", ksize[0] = 1 and ksize[1] = 1.
 * For "data_format" is "NDHWC", ksize[0] = 1 and ksize[4] = 1.  \n
-* For Atlas Training Series Product, Atlas A2 Training Series Product/Atlas 800I A2 Inference Product,
-* Atlas A3 Training Series Product: The product of the ksize in D, H and W dimensions
+* For Atlas training products, Atlas A2 products,
+* Atlas A3 training products: The product of the ksize in D, H and W dimensions
 * should be less than or equal to 255. e.g. For "data_format" is "NCDHW", ksize[2] * ksize[3] * ksize[4] <= 255. \n
 * @li "strides" is a list that has length 1, 3, or 5. The stride of the N and C dimensions should be 1.  \n
-* For Atlas Training Series Product, Atlas A2 Training Series Product/Atlas 800I A2 Inference Product,
-* Atlas A3 Training Series Product: The stride of the D, H and W dimensions should be greater than 0 and
+* For Atlas training products, Atlas A2 products,
+* Atlas A3 training products: The stride of the D, H and W dimensions should be greater than 0 and
 * smaller than 64.  \n
 * The stride of the D, H and W dimensions should be greater than 0.
 * @li "data_format" only support "NCDHW" and "NDHWC". \n
@@ -78,9 +78,9 @@ Ascend 950 AI Processor.
           else :
                   out_depth = (in_depth + pad_front + pad_backend - ((ksize_d - 1) * dilation_d + 1) + stride_d - 1) /
 stride_d + 1 out_height = (in_height + pad_top + pad_bottom - ((ksize_h - 1) * dilation_h + 1) + stride_h - 1) /
-stride_h + 1 out_width = (in_width + in_width + pad_right - ((ksize_w - 1) * dilation_w + 1) + stride_w - 1) / stride_w
+stride_h + 1 out_width = (in_width + pad_left + pad_right - ((ksize_w - 1) * dilation_w + 1) + stride_w - 1) / stride_w
 + 1 if  (out_depth - 1) * stride_d >= in_depth + pad_front : out_depth = out_depth - 1 if  (out_height - 1) * stride_h
->= in_height + pad_top : out_height = out_height - 1 if  (out_width - 1) * stride_w >= in_width + in_width : out_width =
+>= in_height + pad_top : out_height = out_height - 1 if  (out_width - 1) * stride_w >= in_width + pad_left : out_width =
 out_width - 1 It does not support out_height < 0 or out_width < 0.
 * @endcode
 * @par Third-party framework compatibility

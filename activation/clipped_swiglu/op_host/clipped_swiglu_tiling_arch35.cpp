@@ -128,7 +128,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::GetPlatformInfo()
     OP_CHECK_IF((ubSize_ == 0), OP_LOGE(context_, "ubSize must > 0"), return ge::GRAPH_FAILED);
     blockSize_ = Ops::Base::GetUbBlockSize(context_);
     OP_CHECK_IF((blockSize_ <= 0), OP_LOGE(context_, "block size is invalid."), return ge::GRAPH_FAILED);
-    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -210,7 +210,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
     gluLimit_ = attrLimit == nullptr ? CLAMP_LIMIT_DEFAULT : *attrLimit;
 
     OP_CHECK_IF(gluLimit_ <= 0.0f,
-                OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "limit", std::to_string(gluLimit_), "> 0"),
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "limit", std::to_string(gluLimit_), "> 0"),
                 return ge::GRAPH_FAILED);
     auto* attrBias = attrs->GetAttrPointer<float>(BIAS_INDEX);
     gluBias_ = attrBias == nullptr ? GLU_BIAS_DEFAULT : *attrBias;
@@ -220,10 +220,9 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
 
     auto* attrClampMode = attrs->GetAttrPointer<int64_t>(CLAMPMODE_INDEX);
     clampMode_ = attrClampMode == nullptr ? 0 : *attrClampMode;
-    OP_CHECK_IF(
-        clampMode_ != 0 && clampMode_ != 1,
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "clamp_mode", std::to_string(clampMode_), "must be 1 or 0"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(clampMode_ != 0 && clampMode_ != 1,
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "clamp_mode", std::to_string(clampMode_), "1 or 0"),
+                return ge::GRAPH_FAILED);
 
     auto shapeX = context_->GetInputShape(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
@@ -298,7 +297,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckY()
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeY);
     const gert::Shape& inputShapeY = shapeY->GetStorageShape();
     int64_t yDims = inputShapeY.GetDimNum();
-    auto descY = context_->GetInputDesc(Y_INDEX);
+    auto descY = context_->GetOutputDesc(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, descY);
     auto yDtype = descY->GetDataType();
     auto xShape = context_->GetInputShape(0)->GetStorageShape();

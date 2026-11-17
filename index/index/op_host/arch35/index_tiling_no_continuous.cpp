@@ -51,7 +51,25 @@ static constexpr int64_t INDEXPUT_INDEX_IDX = 4;
 static constexpr int32_t NUM_FOUR = 4;
 static constexpr int32_t NUM_EIGHT = 8;
 
-inline bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType& x)
+bool IndexNonContinuousTiling::IsOffsetOverlength(const gert::Shape& shape, const gert::Stride& stride) const
+{
+    uint64_t maxOffset = 0;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) <= 1 || stride[i] == 0) {
+            continue;
+        }
+        const uint64_t extent = static_cast<uint64_t>(shape.GetDim(i) - 1);
+        const uint64_t dimStride = static_cast<uint64_t>(stride[i]);
+        // Check before multiplying so the range calculation cannot overflow.
+        if (extent > (UINT32_MAX - maxOffset) / dimStride) {
+            return true;
+        }
+        maxOffset += extent * dimStride;
+    }
+    return false;
+}
+
+bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType& x)
 {
     std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BOOL,     ge::DT_INT8,
                                              ge::DT_UINT8, ge::DT_INT32,   ge::DT_INT64, ge::DT_COMPLEX64};
@@ -60,6 +78,9 @@ inline bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType& x)
 
 bool IndexNonContinuousTiling::IsCapable()
 {
+    if (IndicesNeedBroadcast(context_, paramIndicesIdx_, static_cast<uint32_t>(tensorNum_))) {
+        return false;
+    }
     if (indexShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM || xShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM) {
         return false;
     } else {
@@ -80,7 +101,7 @@ bool IndexNonContinuousTiling::IsCapable()
     return false;
 }
 
-inline bool IndexNonContinuousTiling::IsContinuous(const gert::Shape& xShape, const gert::Stride& xStride)
+bool IndexNonContinuousTiling::IsContinuous(const gert::Shape& xShape, const gert::Stride& xStride)
 {
     int64_t validStride = 1;
     for (int64_t i = static_cast<int64_t>(xShape.GetDimNum()) - 1; i >= 0; i--) {
@@ -483,14 +504,18 @@ uint64_t IndexNonContinuousTiling::GetTilingKey() const
     uint32_t isPerf = 0;
     uint32_t xDtype = 0;
     if (isIndexPut_) { // IndexPutV2
-        isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX;
+        isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX ||
+                       IsOffsetOverlength(xShape_, xStride_) || IsOffsetOverlength(valueShape_, valueStride_);
+        for (int64_t i = 0; i < tensorNum_ && i < MAX_SUPPORT_DIM_NUM && !isOverlength; ++i) {
+            isOverlength = IsOffsetOverlength(indexShape_, isCoalesced_ ? indexStride1_ : indexstrideList[i]);
+        }
     } else { // Index
         auto idxDtype = context_->GetInputDesc(paramIndicesIdx_)->GetDataType();
         isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX || idxDtype == ge::DT_INT64;
         isPerf = inputDimNum_ == tensorNum_ && inputDimNum_ != 1;
         xDtype = GenXDtype();
     }
-    return GET_TPL_TILING_KEY(xDtype, 0, isPerf, 0, 1, isAccumulate, isOverlength);
+    return GET_TPL_TILING_KEY(xDtype, 0, isPerf, 0, 1, isAccumulate, isOverlength, 0);
 }
 
 ge::graphStatus IndexNonContinuousTiling::PostTiling()

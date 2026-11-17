@@ -19,6 +19,10 @@
 #include "opdev/op_dfx.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 
@@ -28,8 +32,8 @@ extern "C" {
 
 static const std::initializer_list<DataType> EMPTY_LIST = {};
 
-static const std::initializer_list<DataType> SCALAR_FLOAT_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_DOUBLE};
-static const std::initializer_list<DataType> SCALAR_FLOAT16_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_DOUBLE};
+static const std::initializer_list<DataType> SCALAR_FLOAT_SUPPORT_LIST = {DataType::DT_FLOAT};
+static const std::initializer_list<DataType> SCALAR_FLOAT16_SUPPORT_LIST = {DataType::DT_FLOAT16};
 
 static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
@@ -55,13 +59,32 @@ static inline bool CheckNotNull(const aclTensorList* x1, const aclTensorList* x2
 }
 
 static inline bool CheckFormat(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
-                               const aclTensorList* out)
+                               const aclTensor* scalar, const aclTensorList* out)
 {
+    if (scalar->GetStorageFormat() != Format::FORMAT_ND) {
+        const std::string reason = "The format of scalar must be ND.";
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0035", (std::vector<const char*>{"param_name", "op_name", "incorrect_format", "reason"}),
+            (std::vector<const char*>{"scalar", "aclnnForeachAddcdivScalar",
+                                      (std::to_string(static_cast<int>(scalar->GetStorageFormat()))).c_str(),
+                                      reason.c_str()}));
+        return false;
+    }
     for (uint64_t i = 0; i < x1->Size(); i++) {
-        if (IsPrivateFormat((*out)[i]->GetStorageFormat()) || IsPrivateFormat((*x1)[i]->GetStorageFormat()) ||
-            IsPrivateFormat((*x2)[i]->GetStorageFormat()) || IsPrivateFormat((*x3)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
-            return false;
+        const aclTensor* tensors[4] = {(*x1)[i], (*x2)[i], (*x3)[i], (*out)[i]};
+        const char* names[4] = {"x1", "x2", "x3", "out"};
+        for (uint32_t j = 0; j < 4; ++j) {
+            if (tensors[j]->GetStorageFormat() != Format::FORMAT_ND) {
+                const std::string reason = "The format of x1/x2/x3/out must be ND.";
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0035", (std::vector<const char*>{"param_name", "op_name", "incorrect_format", "reason"}),
+                    (std::vector<const char*>{
+                        names[j], "aclnnForeachAddcdivScalar",
+                        (std::to_string(static_cast<int>(tensors[j]->GetStorageFormat()))).c_str(), reason.c_str()}));
+                return false;
+            }
         }
     }
     return true;
@@ -76,8 +99,12 @@ static inline bool CheckDtypeValid(const aclTensorList* x1, const aclTensorList*
 
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        const std::string reason = (("support for " +
+                                     std::string(op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()) +
+                                     " is not implemented"));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
+                                  (std::vector<const char*>{"ForeachAddcdivScalar", "AiCore", reason.c_str()}));
         return false;
     }
 
@@ -105,14 +132,47 @@ static inline bool CheckDtypeValid(const aclTensorList* x1, const aclTensorList*
     return true;
 }
 
+static inline bool CheckScalar(const aclTensor* scalar)
+{
+    OP_CHECK_MAX_DIM(scalar, MAX_SUPPORT_DIMS_NUMS, return false);
+    if (scalar->GetViewShape().GetShapeSize() != 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The element count of scalar must be 1, but got %ld.",
+                scalar->GetViewShape().GetShapeSize());
+        return false;
+    }
+    return true;
+}
+
 static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
                               const aclTensorList* out)
 {
-    if (x1->Size() != x2->Size() || x1->Size() != x3->Size() || x1->Size() != out->Size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor lists must have the same number of tensors");
+    if (x1->Size() != x2->Size() || x1->Size() != x3->Size()) {
+        const bool x2Mismatch = x1->Size() != x2->Size();
+        const bool x3Mismatch = x1->Size() != x3->Size();
+        const char* parameter = x2Mismatch ? "x2" : "x3";
+        const auto actualSize = x2Mismatch ? x2->Size() : x3->Size();
+        const std::string reason = (("Tensor lists must have the same number of tensors; x2=" +
+                                     std::to_string(x2->Size()) + ", x1=" + std::to_string(x1->Size()) + ", x3=" +
+                                     std::to_string(x3->Size()) + ", out=" + std::to_string(out->Size()) + "."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0038",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                                  (std::vector<const char*>{std::string(parameter).c_str(), "aclnnForeachAddcdivScalar",
+                                                            (std::to_string(actualSize)).c_str(), reason.c_str()}));
         return false;
     }
 
+    // x 与 out 的 tensor 个数：要求 x->Size() <= out->Size()，多传放行、少传拒绝
+    if (x1->Size() > out->Size()) {
+        const std::string reason = (std::string("The tensor nums in {x, out} must satisfy x <= out, but got x=") +
+                                    std::to_string(x1->Size()) + ", out=" + std::to_string(out->Size()));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0038",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                                  (std::vector<const char*>{"out", "aclnnForeachAddcdivScalar",
+                                                            (std::to_string(out->Size())).c_str(), reason.c_str()}));
+        return false;
+    }
     for (uint64_t i = 0; i < x1->Size(); i++) {
         OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*out)[i], return false);
     }
@@ -135,34 +195,15 @@ static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorLi
 
     // Check every entry in tensor lists is not null, to avoid null pointer
     // dereference in CheckDtypeValid/CheckShape/CheckFormat.
-    for (uint64_t i = 0; i < x1->Size(); i++) {
-        if ((*x1)[i] == nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1[%lu] is null.", i);
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
-    for (uint64_t i = 0; i < x2->Size(); i++) {
-        if ((*x2)[i] == nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2[%lu] is null.", i);
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
-    for (uint64_t i = 0; i < x3->Size(); i++) {
-        if ((*x3)[i] == nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x3[%lu] is null.", i);
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
-    for (uint64_t i = 0; i < out->Size(); i++) {
-        if ((*out)[i] == nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out[%lu] is null.", i);
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
+    CHECK_RET(CheckTensorListNotNull(x1, "x1"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(x2, "x2"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(x3, "x3"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
 
     CHECK_RET(CheckDtypeValid(x1, x2, x3, scalar, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckScalar(scalar), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(x1, x2, x3, out), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckFormat(x1, x2, x3, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(x1, x2, x3, scalar, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 

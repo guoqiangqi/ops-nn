@@ -34,6 +34,7 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using AscendC::BLOCK_CUBE;
 using namespace Ops::NN;
@@ -41,7 +42,7 @@ using namespace Ops::NN;
 namespace optiling {
 constexpr uint64_t B4_IN_B32_NUMS = 8UL;
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
-constexpr uint32_t CORE_RATIO = 2U;
+constexpr uint32_t CORE_RATIO_2 = 2U;
 using namespace matmul_v4;
 
 inline bool IsNotEmptyShape(const gert::StorageShape* storageShape)
@@ -259,7 +260,7 @@ bool QuantBatchMatmulV4TilingBase::CheckA8W4Params() const
                                                       "groupSize must be aligned to 32"),
                 return false);
     OP_CHECK_IF(
-        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
+        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE_8 > 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "nSize", std::to_string(inputParams_.nSize).c_str(),
                                               "nSize must be aligned to 8 when the format of x2 is FRACTAL_NZ"),
         return false);
@@ -275,7 +276,7 @@ bool QuantBatchMatmulV4TilingBase::CustomCheck() const
                         "kSize must be aligned to 8 when the quantization mode is MX"),
                     return false);
     } else {
-        OP_CHECK_IF(inputParams_.kSize % K_ALIGN_SIZE > 0 || inputParams_.kSize <= K_ALIGN_SIZE,
+        OP_CHECK_IF(inputParams_.kSize % K_ALIGN_SIZE_32 > 0 || inputParams_.kSize <= K_ALIGN_SIZE_32,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "kSize",
                                                           std::to_string(inputParams_.kSize).c_str(),
                                                           "kSize must be aligned to 32 and greater than 32"),
@@ -316,7 +317,7 @@ bool QuantBatchMatmulV4TilingBase::CheckCoreNum() const
                                                "aicNum and aivNum must be greater than 0");
         return false;
     }
-    if (aivNum_ != CORE_RATIO * aicNum_) {
+    if (aivNum_ != CORE_RATIO_2 * aicNum_) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "aicNum, aivNum",
                                                std::to_string(aicNum_) + ", " + std::to_string(aivNum_),
                                                "aicNum:aivNum must be 1:2");
@@ -528,7 +529,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeTranspose()
     return true;
 }
 
-bool QuantBatchMatmulV4TilingBase::AnalyzeAttrs()
+bool QuantBatchMatmulV4TilingBase::AnalyzeGroupSize()
 {
     auto attrs = context_->GetAttrs();
     // check groupSize
@@ -540,15 +541,14 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeAttrs()
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", std::to_string(*groupSizePtr).c_str(),
                                               "When the format of x2 is ND, the value of groupSize must be 32"),
         return false);
-    OP_TILING_CHECK(
-        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && *groupSizePtr != NZ_GROUP_SIZE_32,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", std::to_string(*groupSizePtr).c_str(),
-                                              "When the format of x2 is FRACTAL_NZ, the value of groupSize must be 32"),
-        return false);
-    inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
+    // 对64位的group_size解析出m,k,n的groupsize，每个占16bit
+    uint64_t groupSizeK = static_cast<uint64_t>(*groupSizePtr) & 0xFFFF;
+    inputParams_.groupSize = groupSizeK;
     inputParams_.vecInnerAxisAlignUnit = inputParams_.groupSize;
-    return AnalyzeTranspose();
+    return true;
 }
+
+bool QuantBatchMatmulV4TilingBase::AnalyzeAttrs() { return AnalyzeGroupSize() && AnalyzeTranspose(); }
 
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2InputDim(const gert::StorageShape* x2Shape)
 {
@@ -709,7 +709,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX1ScaleShape(const gert::StorageShape*
     if (inputParams_.antiQuantType == QuantType::MX) { // check mx shape
         auto x1ScaleShapeDimNum = static_cast<uint64_t>(x1ScaleShape->GetStorageShape().GetDimNum());
         auto x1ScaleStorageShape = x1ScaleShape->GetStorageShape();
-        OP_TILING_CHECK(x1ScaleShapeDimNum != VALID_X1_SCALE_DIM_NUM,
+        OP_TILING_CHECK(x1ScaleShapeDimNum != VALID_MX_X1_SCALE_DIM_NUM,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1Scale",
                                                                  std::to_string(x1ScaleShapeDimNum).c_str(),
                                                                  "The shape dim of x1Scale must be 3D"),
@@ -759,28 +759,35 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScalePerGroupShape(const gert::Stora
     return true;
 }
 
+bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleMxPerGroupShape(const gert::StorageShape* x2ScaleShape)
+{
+    auto x2ScaleShapeDimNum = static_cast<uint64_t>(x2ScaleShape->GetStorageShape().GetDimNum());
+    auto x2ScaleStorageShape = x2ScaleShape->GetStorageShape();
+
+    OP_TILING_CHECK(x2ScaleShapeDimNum != VALID_MX_X2_SCALE_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Scale",
+                                                             std::to_string(x2ScaleShapeDimNum).c_str(),
+                                                             "The shape dim of x2Scale must be 3D"),
+                    return false);
+    const int64_t scaleKSize = ops::CeilDiv<int64_t>(inputParams_.kSize, GROUP_ALIGN_SIZE * VALID_MX_SCALE_LAST_DIM);
+    // x2ScaleStorageShape: (n, ceil(k / (GROUP_ALIGN_SIZE * VALID_MX_SCALE_LAST_DIM)), VALID_MX_SCALE_LAST_DIM)
+    OP_TILING_CHECK(x2ScaleStorageShape.GetDim(0) != static_cast<int64_t>(inputParams_.nSize) ||
+                        x2ScaleStorageShape.GetDim(1) != scaleKSize ||
+                        x2ScaleStorageShape.GetDim(2) != VALID_MX_SCALE_LAST_DIM,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        inputParams_.opName, "x2Scale", Ops::Base::ToString(x2ScaleStorageShape).c_str(),
+                        "The shape of x2Scale must be [" + std::to_string(static_cast<int64_t>(inputParams_.nSize)) +
+                            ", " + std::to_string(scaleKSize) + ", " + std::to_string(VALID_MX_SCALE_LAST_DIM) + "]"),
+                    return false);
+    return true;
+}
+
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape* x2ScaleShape)
 {
     OP_TILING_CHECK(x2ScaleShape == nullptr, OP_LOGE(inputParams_.opName, "X2 scale cannot be null"), return false);
     auto x2ScaleShapeSize = static_cast<size_t>(x2ScaleShape->GetStorageShape().GetShapeSize());
     if (inputParams_.antiQuantType == QuantType::MX) { // check mx shape
-        auto x2ScaleShapeDimNum = static_cast<uint64_t>(x2ScaleShape->GetStorageShape().GetDimNum());
-        auto x2ScaleStorageShape = x2ScaleShape->GetStorageShape();
-        OP_TILING_CHECK(x2ScaleShapeDimNum != VALID_X2_SCALE_DIM_NUM,
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Scale",
-                                                                 std::to_string(x2ScaleShapeDimNum).c_str(),
-                                                                 "The shape dim of x2Scale must be 3D"),
-                        return false);
-        // x2ScaleStorageShape: (n, k / GROUP_ALIGN_SIZE / 2, 2)
-        OP_TILING_CHECK(
-            x2ScaleStorageShape.GetDim(0) != static_cast<int64_t>(inputParams_.nSize) ||
-                x2ScaleStorageShape.GetDim(1) != ops::CeilDiv<int64_t>(inputParams_.kSize, (GROUP_ALIGN_SIZE * 2)) ||
-                x2ScaleStorageShape.GetDim(2) != 2,
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                inputParams_.opName, "x2Scale", Ops::Base::ToString(x2ScaleStorageShape).c_str(),
-                "The shape of x2Scale must be [" + std::to_string(static_cast<int64_t>(inputParams_.nSize)) + ", " +
-                    std::to_string(ops::CeilDiv<int64_t>(inputParams_.kSize, (GROUP_ALIGN_SIZE * 2))) + ", 2]"),
-            return false);
+        return AnalyzeX2ScaleMxPerGroupShape(x2ScaleShape);
     } else if (inputParams_.groupSize > 0) {
         return AnalyzeX2ScalePerGroupShape(x2ScaleShape);
     } else if (x2ScaleShapeSize == 1) {

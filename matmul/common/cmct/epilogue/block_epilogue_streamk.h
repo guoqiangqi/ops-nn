@@ -16,6 +16,7 @@
 #pragma once
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#include "math/erf.h"
 #else
 #include "kernel_operator.h"
 #endif
@@ -101,7 +102,8 @@ public:
     CopyUb2GmParams copyUb2GmParams_;
 
     __aicore__ inline void Init(Params const& params, BlockShape blockShapeInAiv, BlockShape tileL1ShapeInAiv,
-                                BlockCoord coordInAiv, uint64_t usedCoreNum, bool checkIsSkScene)
+                                BlockCoord coordInAiv, uint64_t usedCoreNum, bool checkIsSkScene,
+                                BlockShape tileL0Shape)
     {
         m_ = Get<MNK_M>(blockShapeInAiv);
         n_ = Get<MNK_N>(blockShapeInAiv);
@@ -111,6 +113,9 @@ public:
         nCnt_ = Get<MNK_N>(coordInAiv);
         kCnt_ = Get<MNK_K>(coordInAiv);
         bCnt_ = Get<MNK_B>(coordInAiv);
+        baseM_ = Get<MNK_M>(tileL0Shape);
+        baseN_ = Get<MNK_N>(tileL0Shape);
+        alignBaseN_ = CeilAlign(baseN_, AscendC::ONE_BLK_SIZE);
         usedCoreNum_ = usedCoreNum;
         // Decrease tile size of per vector core to prevent data race of cube and vector
         aivMte2Num_ = checkIsSkScene ? AscendC::GetTaskRation() : AscendC::BLOCK_CUBE;
@@ -121,6 +126,72 @@ public:
         if (!checkIsSkScene) {
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+        }
+    }
+
+    static __simd_vf__ inline void GeluTanhVf(__ubuf__ float* inputAddr, uint32_t dataSize)
+    {
+        constexpr float BETA = 0.044715F;
+        constexpr float ALPHA = -1.5957691F;
+        constexpr float ONE = 1.0F;
+        constexpr uint32_t VF_REPEAT_SIZE = AscendC::VECTOR_REG_WIDTH / sizeof(float);
+
+        AscendC::Reg::RegTensor<float> inputReg;
+        AscendC::Reg::RegTensor<float> tmpReg;
+        AscendC::Reg::RegTensor<float> outputReg;
+        AscendC::Reg::MaskReg mask;
+        uint32_t count = dataSize;
+        for (uint32_t offset = 0; offset < dataSize; offset += VF_REPEAT_SIZE) {
+            mask = AscendC::Reg::UpdateMask<float>(count);
+            AscendC::Reg::DataCopy(inputReg, inputAddr + offset);
+            AscendC::Reg::Mul(tmpReg, inputReg, inputReg, mask);
+            AscendC::Reg::Mul(tmpReg, inputReg, tmpReg, mask);
+            AscendC::Reg::Muls(tmpReg, tmpReg, BETA, mask);
+            AscendC::Reg::Add(tmpReg, inputReg, tmpReg, mask);
+            AscendC::Reg::Muls(tmpReg, tmpReg, ALPHA, mask);
+            AscendC::Reg::Exp(tmpReg, tmpReg, mask);
+            AscendC::Reg::Adds(tmpReg, tmpReg, ONE, mask);
+            AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(outputReg, inputReg, tmpReg, mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(inputAddr + offset, outputReg, mask);
+        }
+    }
+
+    static __simd_vf__ inline void GeluErfPostVf(__ubuf__ float* inputAddr, __ubuf__ float* erfAddr, uint32_t dataSize)
+    {
+        constexpr float ONE = 1.0F;
+        constexpr float HALF = 0.5F;
+        constexpr uint32_t VF_REPEAT_SIZE = AscendC::VECTOR_REG_WIDTH / sizeof(float);
+
+        AscendC::Reg::RegTensor<float> inputReg;
+        AscendC::Reg::RegTensor<float> erfReg;
+        AscendC::Reg::RegTensor<float> outputReg;
+        AscendC::Reg::MaskReg mask;
+        uint32_t count = dataSize;
+        for (uint32_t offset = 0; offset < dataSize; offset += VF_REPEAT_SIZE) {
+            mask = AscendC::Reg::UpdateMask<float>(count);
+            AscendC::Reg::DataCopy(inputReg, inputAddr + offset);
+            AscendC::Reg::DataCopy(erfReg, erfAddr + offset);
+            AscendC::Reg::Adds(erfReg, erfReg, ONE, mask);
+            AscendC::Reg::Muls(inputReg, inputReg, HALF, mask);
+            AscendC::Reg::Mul(outputReg, erfReg, inputReg, mask);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(inputAddr + offset, outputReg, mask);
+        }
+    }
+
+    __aicore__ inline void RunGelu(AscendC::LocalTensor<float>& inputTensor, uint64_t dataSize)
+    {
+        auto inputAddr = reinterpret_cast<__ubuf__ float*>(inputTensor.GetPhyAddr());
+        if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_ERF) {
+            constexpr float REQ_SQRT_TWO = 0.70710678F;
+            // Pure Stream-K always has at least two K partial buffers. All partials have already been reduced into the
+            // first buffer, so the second one can be reused as GELU scratch space.
+            AscendC::LocalTensor<float> tmpTensor = inputTensor[dataSize];
+            auto tmpAddr = reinterpret_cast<__ubuf__ float*>(tmpTensor.GetPhyAddr());
+            AscendC::Muls(tmpTensor, inputTensor, REQ_SQRT_TWO, dataSize);
+            AscendC::Erf(tmpTensor, tmpTensor, dataSize);
+            AscendC::VF_CALL<GeluErfPostVf>(inputAddr, tmpAddr, static_cast<uint32_t>(dataSize));
+        } else if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_TANH) {
+            AscendC::VF_CALL<GeluTanhVf>(inputAddr, static_cast<uint32_t>(dataSize));
         }
     }
 
@@ -144,6 +215,10 @@ public:
 
             for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
                 Add(ubAddTensor, ubAddTensor, ubAddTensor[i * copyGm2UbParams_.burstLen], copyGm2UbParams_.burstLen);
+            }
+
+            if constexpr (DispatchPolicy::enableGelu) {
+                RunGelu(ubAddTensor, copyGm2UbParams_.burstLen);
             }
 
             DataCopyExtParams ub2gmExtParams{
@@ -236,7 +311,7 @@ public:
         copyGm2UbParams_.kCnt = kCnt_;
         copyGm2UbParams_.mBurst = CeilDiv(copyGm2UbParams_.mBurstOri, aivMte2Num_);
         // Calculate init address of workspace for moving into UB.
-        copyGm2UbParams_.offsetWorkspaceGM = aivParams_.indexParams * kCnt_ * BLOCK_BASE_M * BLOCK_BASE_N +
+        copyGm2UbParams_.offsetWorkspaceGM = aivParams_.indexParams * kCnt_ * baseM_ * alignBaseN_ +
                                              (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) *
                                                  aivParams_.curAlignedNInAiv;
         // Calculate init address of GM for moving out to GM.
@@ -252,7 +327,7 @@ public:
         // datasize for moving in ub, align to 32B
         copyGm2UbParams_.burstLen = CeilAlign(copyGm2UbParams_.mBurst * aivParams_.curAlignedNInAiv, BLOCK_SIZE);
         // gap of src between cur burst and next burst
-        copyGm2UbParams_.srcGap = BLOCK_BASE_M * BLOCK_BASE_N - copyGm2UbParams_.burstLen;
+        copyGm2UbParams_.srcGap = baseM_ * alignBaseN_ - copyGm2UbParams_.burstLen;
 
         // args for ub2gm
         copyUb2GmParams_.mLength = copyGm2UbParams_.mBurst;
@@ -264,8 +339,9 @@ public:
     __aicore__ inline void operator()() { Run(); }
 
 private:
-    constexpr static uint64_t BLOCK_BASE_M = 256UL;
-    constexpr static uint64_t BLOCK_BASE_N = 256UL;
+    uint64_t baseM_ = 0;
+    uint64_t baseN_ = 0;
+    uint64_t alignBaseN_ = 0;
     constexpr static uint64_t NUM_TWO = 2UL;
     constexpr static uint64_t MAIN_WINDOW = 4UL;
     constexpr static uint64_t UB2GM_SRCGAP_UNIT = 32UL;
