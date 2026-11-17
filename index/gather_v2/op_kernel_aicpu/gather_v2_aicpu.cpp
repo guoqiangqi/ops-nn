@@ -178,9 +178,9 @@ uint32_t GatherV2CpuKernel::GetInputAndCheck(const CpuKernelContext& ctx)
                        KERNEL_STATUS_PARAM_INVALID, "Invalid batch_dims [%ld] for indices rank [%ld] and axis [%ld]",
                        batch_dims_ptr->GetInt(), indices_dims, normalized_axis);
     for (int64_t i = 0; i < batch_dims; ++i) {
-        KERNEL_CHECK_FALSE(ctx.Input(0)->GetTensorShape()->GetDimSize(i) ==
-                              ctx.Input(1)->GetTensorShape()->GetDimSize(i),
-                           KERNEL_STATUS_PARAM_INVALID, "Batch dimension [%ld] of params and indices must match", i);
+        KERNEL_CHECK_FALSE(
+            ctx.Input(0)->GetTensorShape()->GetDimSize(i) == ctx.Input(1)->GetTensorShape()->GetDimSize(i),
+            KERNEL_STATUS_PARAM_INVALID, "Batch dimension [%ld] of params and indices must match", i);
     }
     return KERNEL_STATUS_OK;
 }
