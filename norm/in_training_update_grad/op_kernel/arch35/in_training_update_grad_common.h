@@ -283,5 +283,52 @@ __aicore__ inline void AccumulateGroupC0(__local_mem__ T* dyUb, __local_mem__ T*
         DataCopy(cBetaUb, cBeta, preg);
     }
 }
+
+// Kahan-combine one (sum, comp) partial pair into another resident (sum, comp) pair:
+//   acc += xComp; acc += xSum     (小量先加, 减少大数吃小数)
+// Used by the Stream D-split path: each core writes its (sum, comp) to workspace, and after
+// SyncAll the head core folds `dSplits` partials with the same compensated-summation rule as the
+// in-core loop, so splitting D does not degrade accuracy to a naive fp32 reduction.
+// initAcc == true starts from 0 (first partial); otherwise the resident acc/comp are re-read.
+// Both partial arrays must start at 32B-aligned UB addresses (register loads fetch 256B).
+__aicore__ inline void KahanAddPartialC0(__local_mem__ float* accSumUb, __local_mem__ float* accCompUb,
+                                         __local_mem__ float* xSumUb, __local_mem__ float* xCompUb, uint32_t c0,
+                                         bool initAcc)
+{
+    __VEC_SCOPE__
+    {
+        RegTensor<float> accSum;
+        RegTensor<float> accComp;
+        RegTensor<float> xSum;
+        RegTensor<float> xComp;
+        RegTensor<float> yReg;
+        RegTensor<float> tReg;
+        RegTensor<float> dReg;
+        uint32_t sregC0 = c0;
+        MaskReg preg = UpdateMask<float>(sregC0);
+        DataCopy(xSum, xSumUb);
+        DataCopy(xComp, xCompUb);
+        if (initAcc) {
+            Duplicate(accSum, 0.0f, preg);
+            Duplicate(accComp, 0.0f, preg);
+        } else {
+            DataCopy(accSum, accSumUb);
+            DataCopy(accComp, accCompUb);
+        }
+        // accComp 先加: 部分和与该组的补偿同量级但通常更小, 先入避免被大数截断
+        Sub(yReg, xComp, accComp, preg);
+        Add(tReg, accSum, yReg, preg);
+        Sub(dReg, tReg, accSum, preg);
+        Sub(accComp, dReg, yReg, preg);
+        Move(accSum, tReg, preg);
+        Sub(yReg, xSum, accComp, preg);
+        Add(tReg, accSum, yReg, preg);
+        Sub(dReg, tReg, accSum, preg);
+        Sub(accComp, dReg, yReg, preg);
+        Move(accSum, tReg, preg);
+        DataCopy(accSumUb, accSum, preg);
+        DataCopy(accCompUb, accComp, preg);
+    }
+}
 } // namespace InTrainingUpdateGrad
 #endif // IN_TRAINING_UPDATE_GRAD_COMMON_H_
