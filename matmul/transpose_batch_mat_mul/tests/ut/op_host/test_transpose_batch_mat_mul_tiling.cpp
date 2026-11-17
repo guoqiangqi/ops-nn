@@ -1547,4 +1547,70 @@ TEST(TransposeBatchMatMulAdvancedTilingTest, NbkBmnBasic)
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
 }
 
+TEST(TransposeBatchMatMulAdvancedTilingTest, BmnSplitK)
+{
+    AdvancedContext c({2, 32, 1024}, {2, 1024, 16}, {2, 32, 16}, DT_FLOAT, {0, 1, 2}, {0, 1, 2}, {0, 1, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    const auto expectedKey = TBMMKeyBuilder()
+                                 .SetPermX1(TBMMPermX1::PERM_X1_0_1_2)
+                                 .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
+                                 .SetModel(TBMMModel::TBMM_BASIC_SPLIT_K)
+                                 .SetNonContiguousType(TBMMNonContiguousType::CONTIGUOUS)
+                                 .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    EXPECT_GT(GetTbmmTilingData(c.ctx)->splitSingleCoreKBase, 0U);
+}
+
+TEST(TransposeBatchMatMulAdvancedTilingTest, MbkBmnSplitK)
+{
+    AdvancedContext c({32, 2, 1024}, {2, 1024, 16}, {2, 32, 16}, DT_FLOAT, {1, 0, 2}, {0, 1, 2}, {0, 1, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    const auto expectedKey = TBMMKeyBuilder()
+                                 .SetPermX1(TBMMPermX1::PERM_X1_1_0_2)
+                                 .SetPermX2(TBMMPermX2::PERM_X2_0_1_2)
+                                 .SetModel(TBMMModel::TBMM_BASIC_SPLIT_K)
+                                 .SetNonContiguousType(TBMMNonContiguousType::A_NON_CONTIGUOUS)
+                                 .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    EXPECT_GT(GetTbmmTilingData(c.ctx)->splitSingleCoreKBase, 0U);
+}
+
+TEST(TransposeBatchMatMulAdvancedTilingTest, TransposedANbkBmnSplitKWithBias)
+{
+    AdvancedContext c({2, 1024, 32}, {16, 2, 1024}, {2, 32, 16}, DT_FLOAT, {0, 2, 1}, {1, 2, 0}, {0, 1, 2}, 1, true,
+                      false, {0}, {16}, DT_FLOAT);
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    const auto expectedKey = TBMMKeyBuilder()
+                                 .SetPermX1(TBMMPermX1::PERM_X1_0_2_1)
+                                 .SetPermX2(TBMMPermX2::PERM_X2_1_2_0)
+                                 .SetModel(TBMMModel::TBMM_BASIC_SPLIT_K)
+                                 .SetNonContiguousType(TBMMNonContiguousType::B_NON_CONTIGUOUS)
+                                 .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    EXPECT_GT(GetTbmmTilingData(c.ctx)->splitSingleCoreKBase, 0U);
+}
+
+TEST(TransposeBatchMatMulAdvancedTilingTest, MbkKbnBmnSplitKWithBias)
+{
+    AdvancedContext c({32, 2, 1024}, {1024, 2, 16}, {2, 32, 16}, DT_FLOAT, {1, 0, 2}, {1, 0, 2}, {0, 1, 2}, 1, true,
+                      false, {0}, {16}, DT_FLOAT);
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    const auto expectedKey = TBMMKeyBuilder()
+                                 .SetPermX1(TBMMPermX1::PERM_X1_1_0_2)
+                                 .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
+                                 .SetModel(TBMMModel::TBMM_BASIC_SPLIT_K)
+                                 .SetNonContiguousType(TBMMNonContiguousType::AB_NON_CONTIGUOUS)
+                                 .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    EXPECT_GT(GetTbmmTilingData(c.ctx)->splitSingleCoreKBase, 0U);
+}
+
 } // namespace
