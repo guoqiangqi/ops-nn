@@ -170,7 +170,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>
         <ul>
           <li> 支持[0, 1, 2]、[0, 2, 1]。</li>
-          <li>Ascend 950PR&amp;950DT系列产品的BMN输出还支持[1, 0, 2]。</li>
+          <li>Ascend 950PR&amp;950DT系列产品的BMN输出还支持[1, 0, 2]、[1, 2, 0]。</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -348,11 +348,11 @@ aclnnStatus aclnnTransposeBatchMatMul(
 <!-- end id7 -->
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-    - permX2支持输入[0, 1, 2]、[0, 2, 1]、[1, 0, 2]。
+    - permX2支持输入[0, 1, 2]、[0, 2, 1]、[1, 0, 2]、[1, 2, 0]。
     - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
-    - bias在各batch和行间共享，先加bias，再执行量化或输出类型转换。
-    - permX1=[0, 2, 1]或permX2=[1, 0, 2]要求permY=[0, 1, 2]、scale为空且batchSplitFactor=1。
-    - ND NBK B使用(B, N, K)视图、stride=(K, B*K, 1)及permX2=[0, 2, 1]。
+    - bias在各batch和行间共享，仅支持scale为空且batchSplitFactor为1的场景。
+    - permX1=[0, 2, 1]或permX2=[1, 0, 2]/[1, 2, 0]要求permY=[0, 1, 2]、scale为空且batchSplitFactor=1。
+    - ND NBK B使用连续(N, B, K)张量及permX2=[1, 2, 0]。
 <!-- end id8 -->
 
 ## 调用示例

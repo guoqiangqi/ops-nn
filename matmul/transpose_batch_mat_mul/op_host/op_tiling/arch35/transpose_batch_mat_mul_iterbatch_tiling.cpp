@@ -26,7 +26,12 @@ MM_REGISTER_TILING_TEMPLATE(TransposeBatchMatMul, TransposeBatchMatMulIterBatchT
 
 bool TransposeBatchMatMulIterBatchTiling::IsCapable()
 {
-    if (args_.cType == ge::DT_INT8) {
+    const auto* attrs = context_->GetAttrs();
+    const bool hasScaleOrBatchSplit = context_->GetOptionalInputShape(SCALE_IDX) != nullptr ||
+                                      (attrs->GetAttrNum() >= ATTR_NUM &&
+                                       *attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1) != 1);
+    // scale和batch split沿用原basic路径，不扩展到新iterbatch模板。
+    if (hasScaleOrBatchSplit || args_.cType == ge::DT_INT8) {
         return false;
     }
     return BatchMatMulV3IterBatchBasicApiTiling::IsCapable();
@@ -40,28 +45,36 @@ ge::graphStatus TransposeBatchMatMulIterBatchTiling::DoOpTiling()
     const auto* yPerm = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetData());
     permX1_ = aPerm[BATCH_IDX] == 1L ? TBMMPermX1::PERM_X1_1_0_2 :
                                        (args_.isATrans ? TBMMPermX1::PERM_X1_0_2_1 : TBMMPermX1::PERM_X1_0_1_2);
-    permX2_ = bPerm[BATCH_IDX] == 1L ? TBMMPermX2::PERM_X2_1_0_2 :
-                                       (args_.isBTrans ? TBMMPermX2::PERM_X2_0_2_1 : TBMMPermX2::PERM_X2_0_1_2);
-    permY_ = yPerm[BATCH_IDX] == 0L ? TBMMPermY::PERM_Y_0_1_2 : TBMMPermY::PERM_Y_1_0_2;
-    if (attrs->GetAttrNum() >= ATTR_NUM) {
-        batchSplitFactor_ = std::max(*attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1), 1);
+    if (bPerm[BATCH_IDX] == 1L) {
+        permX2_ = args_.isBTrans ? TBMMPermX2::PERM_X2_1_2_0 : TBMMPermX2::PERM_X2_1_0_2;
+    } else {
+        permX2_ = args_.isBTrans ? TBMMPermX2::PERM_X2_0_2_1 : TBMMPermX2::PERM_X2_0_1_2;
     }
-    const bool isBNonContiguous = permX2_ == TBMMPermX2::PERM_X2_1_0_2 ||
+    const bool isBNonContiguous = permX2_ == TBMMPermX2::PERM_X2_1_0_2 || permX2_ == TBMMPermX2::PERM_X2_1_2_0 ||
                                   (args_.isBTrans && context_->InputIsView(1UL) &&
                                    MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL));
-    nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
-    if (isBNonContiguous) {
-        nonContiguousType_ = permX1_ == TBMMPermX1::PERM_X1_1_0_2 ? TBMMNonContiguousType::AB_NON_CONTIGUOUS :
-                                                                    TBMMNonContiguousType::B_NON_CONTIGUOUS;
+    const bool isABatchTranspose = permX1_ == TBMMPermX1::PERM_X1_1_0_2;
+    if (yPerm[BATCH_IDX] == 0L) {
+        if (isBNonContiguous) {
+            nonContiguousType_ = isABatchTranspose ? TBMMNonContiguousType::AB_NON_CONTIGUOUS :
+                                                     TBMMNonContiguousType::B_NON_CONTIGUOUS;
+        } else {
+            nonContiguousType_ = isABatchTranspose ? TBMMNonContiguousType::A_NON_CONTIGUOUS :
+                                                     TBMMNonContiguousType::CONTIGUOUS;
+        }
+    } else {
+        // MBN不支持非连续B，检查阶段已拦截；只需区分普通A与MBK A。
+        nonContiguousType_ = isABatchTranspose ? TBMMNonContiguousType::AC_TRANSPOSE :
+                                                 TBMMNonContiguousType::C_TRANSPOSE;
     }
 
     const auto ret = BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    // 仅适配TBMM的逻辑batch轴和输出拆分，容量、分块和Fixpipe选择全部复用BMM。
-    if (isBNonContiguous || batchSplitFactor_ > 1) {
-        runInfo_.innerBatch = batchInfo_->batchC / batchSplitFactor_;
+    // 仅适配TBMM非连续B的batch分组，容量、分块和Fixpipe选择全部复用BMM。
+    if (isBNonContiguous) {
+        runInfo_.innerBatch = batchInfo_->batchC;
         while (runInfo_.innerBatch % runInfo_.iterBatchL1 != 0UL) {
             --runInfo_.iterBatchL1;
         }
@@ -76,8 +89,8 @@ uint64_t TransposeBatchMatMulIterBatchTiling::GetTilingKey() const
         .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
         .SetPermX1(permX1_)
         .SetPermX2(permX2_)
-        .SetBatchSplitMode(batchSplitFactor_ > 1 ? TBMMBatchSplit::BATCH_SPLIT_TRUE : TBMMBatchSplit::BATCH_SPLIT_FALSE)
-        .SetPermY(permY_)
+        .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
+
         .SetModel(TBMMModel::TBMM_ITER_BATCH)
         .SetL0C2Out(static_cast<TBMML0C2Out>(l0C2Out_))
         .SetNonContiguousType(nonContiguousType_)
@@ -91,7 +104,7 @@ ge::graphStatus TransposeBatchMatMulIterBatchTiling::GetTilingData(TilingResult&
 
 ge::graphStatus TransposeBatchMatMulIterBatchTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
-    tilingData.batchSplitFactor = batchSplitFactor_;
+    tilingData.batchSplitFactor = 1;
     const auto ret = MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;

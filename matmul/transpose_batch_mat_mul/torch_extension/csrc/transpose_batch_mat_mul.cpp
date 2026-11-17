@@ -114,19 +114,22 @@ at::Tensor transpose_batch_mat_mul(const at::Tensor& x1, const at::Tensor& x2, c
     const std::vector<int64_t> perm_x2_value = ResolvePerm(perm_x2, kDefaultPermX2, "perm_x2");
     const std::vector<int64_t> perm_y_value = ResolvePerm(perm_y, kDefaultPermY, "perm_y");
     CheckPerm(perm_x1_value, {{0, 1, 2}, {1, 0, 2}, {0, 2, 1}}, "perm_x1");
-    CheckPerm(perm_x2_value, {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}}, "perm_x2");
+    CheckPerm(perm_x2_value, {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}}, "perm_x2");
     CheckPerm(perm_y_value, {{1, 0, 2}, {0, 1, 2}}, "perm_y");
 
     const bool is_weight_nz = at_npu::native::get_npu_format(x2) == ACL_FORMAT_FRACTAL_NZ;
+    const bool has_scale_or_batch_split = has_scale || batch_split_factor_value != kDefaultBatchSplitFactor;
+    TORCH_CHECK(!has_scale_or_batch_split || !bias.has_value() || !bias->defined(),
+                "bias does not support scale or batch split");
     const bool is_bmn = perm_y_value[0] == 0;
     if (is_bmn) {
-        TORCH_CHECK(!has_scale && batch_split_factor_value == 1, "bmn output does not support scale or batch split");
+        TORCH_CHECK(!has_scale_or_batch_split, "bmn output does not support scale or batch split");
     }
     if (perm_x1_value[1] == 2) {
         TORCH_CHECK(is_bmn, "transposed A requires bmn output");
     }
     if (perm_x2_value[0] == 1) {
-        TORCH_CHECK(is_bmn && !is_weight_nz, "kbn input requires ND format and bmn output");
+        TORCH_CHECK(is_bmn && !is_weight_nz, "batch-centered B requires ND format and bmn output");
     }
 
     TORCH_CHECK(x1.size(perm_x1_value[0]) == x2.size(perm_x2_value[0]), "x1 and x2 batch dimensions must match");

@@ -44,8 +44,6 @@ protected:
 private:
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
-    TBMMPermY permY_ = TBMMPermY::PERM_Y_0_1_2;
-    uint32_t batchSplitFactor_{1};
     TBMMNonContiguousType nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
 };
 } // namespace transpose_batch_mat_mul_advanced
