@@ -14,6 +14,8 @@
  *        C[i][j:j+128] += A[i][k] * B[k][j:j+128], regbase大小256B, fp32一次处理64个数, NR=2寄存器分块行宽128
  */
 
+#include <cmath>
+
 #include "matmul_v3_fma_tiling.h"
 #include "matmul_tiling_registry.h"
 #include "matmul_v3_tiling_strategy.h"
@@ -61,6 +63,18 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
     runInfo_.mr = (runInfo_.baseN == FMA_SUB_UNIT) ? FMA_MR_NARROW : FMA_MR_WIDE;
     runInfo_.ns = runInfo_.baseN / FMA_SUB_UNIT;
     runInfo_.baseK = FMA_BASE_K;
+    // 分块累加链长singleCoreK(单C缓冲相邻两次flush间累计的k元素数L): 误差界(K/L + L)*eps在L≈sqrt(K)最优,
+    // K个乘积逐个累到大数的误差降为(K/L)*eps; L向上对齐baseK倍数(非transB的flush周期2L/baseK恒为偶数,
+    // 乒乓双缓冲链对称), 上限K/下限baseK(K不足baseK的loopK==1单k组路径不经flush); 链长tiling期固定,
+    // flush点与加法顺序固定, 结果可复现(同cube基础模板deterministic切K的设计动机)
+    uint64_t sqrtK = static_cast<uint64_t>(std::sqrt(static_cast<double>(args_.kValue)));
+    while (sqrtK * sqrtK > args_.kValue) {
+        --sqrtK;
+    }
+    while ((sqrtK + 1UL) * (sqrtK + 1UL) <= args_.kValue) {
+        ++sqrtK;
+    }
+    runInfo_.singleCoreK = std::min(std::max(ops::CeilAlign(sqrtK, FMA_BASE_K), FMA_BASE_K), args_.kValue);
     // 满波tile行数取UB上限(元素粒度, 布局公式与block_mmad_fma_mul.h的operator()一致):
     //   NN/TN: 2*A(baseM*baseK) + 2*B(baseK*baseN) + 2*C + Out(3*baseM*baseN) + bias(baseN)
     //   NT/TT: 2*A + staging(baseN*BSTRIDE) + 2*C(2*baseM*baseN) + BT(baseK*baseN) + idx(baseN) + bias(baseN);
@@ -122,12 +136,13 @@ ge::graphStatus MatMulV3FmaTiling::GetTilingData(TilingResult& tiling) const
 
 ge::graphStatus MatMulV3FmaTiling::GetTilingDataProcess(MatMulFmaTilingData& tilingData) const
 {
-    // 前7字段复用基类填充, 追加计算体模板参数
+    // 前7字段复用基类填充, 追加计算体模板参数与分块累加链长
     MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     tilingData.mr = runInfo_.mr;
     tilingData.ns = runInfo_.ns;
     tilingData.mTileFull = runInfo_.mTileFull;
     tilingData.baseMTail = runInfo_.baseMTail;
+    tilingData.singleCoreK = static_cast<uint32_t>(runInfo_.singleCoreK);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace matmul_v3_advanced
