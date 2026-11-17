@@ -1027,18 +1027,21 @@ def run_persistent_sequence(
     return next_head_inputs_prefetched
 
 @jit
-def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, state_in: Tensor, a_log: Tensor, bias: Tensor, identity: Tensor, norm_exchange: Tensor, out: Tensor, state_out: Tensor, metadata: Tensor, scale: float, lower_bound: float, gate_chunk_size: int):
+def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, state_in: Tensor, a_log: Tensor, bias: Tensor, identity: Tensor, norm_exchange: Tensor, out: Tensor, state_out: Tensor, metadata: Tensor, scale: float, lower_bound: float, gate_chunk_size: int, *,
+                             input_type=PreparedSequenceInputs, state_type=RecurrentStateUpdate,
+                             matmul_type=ChunkMatmul, score_type=GateWeightedScoresAndDiagonalInverse,
+                             run_sequence=run_persistent_sequence):
     block_idx = get_block_idx()
     subblock_idx = get_subblock_id()
     core_num = get_block_num()
     qk_head_group_size = v.shape[1] // q.shape[1]
-    preprocessing = PreparedSequenceInputs(subblock_idx)
+    preprocessing = input_type(subblock_idx)
     preprocessing.gate_chunk_size = gate_chunk_size
     preprocessing.scale = scale
     preprocessing.lower_bound = lower_bound
-    recurrent_state = RecurrentStateUpdate(subblock_idx)
-    matmul_stage = ChunkMatmul()
-    scores_and_inverse = GateWeightedScoresAndDiagonalInverse(subblock_idx, preprocessing)
+    recurrent_state = state_type(subblock_idx)
+    matmul_stage = matmul_type()
+    scores_and_inverse = score_type(subblock_idx, preprocessing)
     packed_identity = matmul_stage.prepare_chunk_identity_l1(identity)
     matmul_stage.zero_fp16_l1(matmul_stage.zero_l1)
     if metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_CORE_NUM] == core_num and (metadata[HEADER_MAGIC] == MAGIC) and (metadata[HEADER_ABI_VERSION] == ABI_VERSION) and (metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT):
@@ -1079,9 +1082,9 @@ def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: T
             next_sequence_g = g[next_storage_batch_idx, next_value_head_idx, next_token_start:next_token_stop, None]
             next_sequence_beta = beta[next_storage_batch_idx, next_value_head_idx, next_token_start:next_token_stop, None]
             if sequence_length % PAIR_SIZE == 0:
-                head_inputs_prefetched = run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, False, True, head_inputs_prefetched, next_sequence_q, next_sequence_k, next_sequence_v, next_sequence_g, next_sequence_beta, next_value_head_idx, next_sequence_length)
+                head_inputs_prefetched = run_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, False, True, head_inputs_prefetched, next_sequence_q, next_sequence_k, next_sequence_v, next_sequence_g, next_sequence_beta, next_value_head_idx, next_sequence_length)
             else:
-                head_inputs_prefetched = run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, True, True, head_inputs_prefetched, next_sequence_q, next_sequence_k, next_sequence_v, next_sequence_g, next_sequence_beta, next_value_head_idx, next_sequence_length)
+                head_inputs_prefetched = run_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, True, True, head_inputs_prefetched, next_sequence_q, next_sequence_k, next_sequence_v, next_sequence_g, next_sequence_beta, next_value_head_idx, next_sequence_length)
             task = next_task
     cube_sync_all()
     vec_sync_all()
