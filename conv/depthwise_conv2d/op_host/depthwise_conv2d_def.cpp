@@ -16,6 +16,7 @@
  */
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 namespace ops {
 static const std::vector<ge::DataType> depthwiseFmapDataType = {ge::DT_FLOAT16,  ge::DT_BF16,    ge::DT_FLOAT,
                                                                 ge::DT_HIFLOAT8, ge::DT_FLOAT16, ge::DT_BF16,
@@ -87,14 +88,20 @@ public:
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(true);
 
-        SetAscendConfig(aicoreConfig, "ascend950");
+        SetDav3510Config(aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
         this->AICore().AddConfig("ascend960pr", aicoreConfig);
     }
 
 private:
-    void SetAscendConfig(OpAICoreConfig& aicoreConfig, const char* version)
+    void SetDav3510Config(OpAICoreConfig& aicoreConfig)
+    {
+        SetArchConfigInputs(aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+    }
+
+    void SetArchConfigInputs(OpAICoreConfig& aicoreConfig)
     {
         aicoreConfig.Input("x")
             .ParamType(REQUIRED)
@@ -121,8 +128,6 @@ private:
             .DataType(depthwiseOutputDataType)
             .Format(depthwiseOutputFormat)
             .UnknownShapeFormat(depthwiseOutputFormat);
-
-        this->AICore().AddConfig(version, aicoreConfig);
     }
 };
 

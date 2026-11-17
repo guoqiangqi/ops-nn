@@ -52,16 +52,7 @@ bool ResolveAippArch(NpuArch& npuArch)
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optiInfo) != 0) {
         return false;
     }
-    static const std::map<std::string, NpuArch> socToArch = {
-        {"Ascend310P", NpuArch::DAV_2002},   {"Ascend910", NpuArch::DAV_1001}, {"Ascend910B", NpuArch::DAV_2201},
-        {"Ascend910_93", NpuArch::DAV_2201}, {"Ascend950", NpuArch::DAV_3510}, {"Ascend950PR", NpuArch::DAV_3510},
-        {"Ascend950DT", NpuArch::DAV_3510}};
-    auto iter = socToArch.find(platformInfo.str_info.short_soc_version);
-    if (iter == socToArch.end()) {
-        npuArch = NpuArch::DAV_RESV;
-        return true;
-    }
-    npuArch = iter->second;
+    npuArch = static_cast<NpuArch>(platformInfo.soc_info.arch_type);
     return true;
 }
 } // namespace

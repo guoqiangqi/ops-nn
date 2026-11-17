@@ -22,7 +22,7 @@ Format and DataType support based on SoC version:
     - filter: Format=FRACTAL_Z_3D/NCDHW, DataType=BF16/FLOAT/FLOAT16/INT8
     - bias: Format=ND, DataType=FLOAT/FLOAT16/BF16
     - y(output): Format=NDC1HWC0/NCDHW, DataType=BF16/FLOAT/FLOAT16
-- Ascend950:
+- DAV_3510:
     - x: Format=NCDHW/NDHWC, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8/INT8
     - filter: Format=NCDHW/DHWCN, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8/INT8
     - y(output): Format=NCDHW/NDHWC, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8
@@ -232,7 +232,7 @@ def to_NDC1HWC0(data, ori_format, target_shape):
 
 
 def is_ascend950_or_960(short_soc_version):
-    """Check if the target is Ascend 950PR/950DT or 960PR/960DT"""
+    """Check if the target is Ascend 950PR/950DT (DAV_3510) or 960PR/960DT"""
     return short_soc_version in (
         "Ascend950",
         "Ascend350",
@@ -263,7 +263,7 @@ def process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups):
 
 def process_formats_a5(x, filter, input_formats, input_ori_shapes=None, groups=1):
     """
-    Process format conversion for Ascend 950PR/950DT (A5) and 960PR/960DT.
+    Process format conversion for Ascend 950PR/950DT (DAV_3510) and 960PR/960DT.
 
     Constraints:
     - x supports: NCDHW, NDHWC
@@ -304,7 +304,7 @@ def process_output_format_a2_a3(out, output_format, input_format, output_ori_sha
 
 def process_output_format_a5(out, output_format, input_format):
     """
-    Process output format conversion for Ascend 950PR/950DT (A5).
+    Process output format conversion for Ascend 950PR/950DT (DAV_3510).
 
     Constraints:
     - y supports: NCDHW, NDHWC, DHWCN

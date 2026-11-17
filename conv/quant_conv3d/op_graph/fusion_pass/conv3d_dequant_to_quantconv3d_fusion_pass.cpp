@@ -39,7 +39,7 @@ void Conv3DDequantToQuantConv3DFusionPass::InitMember()
 
 bool Conv3DDequantToQuantConv3DFusionPass::MeetRequirements(const GNode& convNode)
 {
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSocList(SUPPORT_SOC_LIST, npuArch),
+    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckArchList(SUPPORT_ARCH_LIST, npuArch),
                       OP_LOGD(FUSION_NAME, "Current soc not supported, no fusion."), return false);
 
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do Conv3DDequantToQuantConv3DFusionPass.");
