@@ -653,3 +653,81 @@ TEST(ErrorCodeGovernance, DISABLED_Bn_BinaryAddError_2111)
     ASSERT_NE(ctx, nullptr);
     EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
 }
+
+
+// ===== #13536: rms_norm_dynamic_mx_quant InferDataType dst_type=99 =====
+TEST(ErrorCodeGovernance, RmsMx_InferDataType_dst_type_99_13536)
+{
+    ge::op::RmsNormDynamicMxQuant op;
+    op.UpdateInputDesc("x", create_desc({1024}, ge::DT_BF16));
+    op.UpdateInputDesc("gamma", create_desc({1024}, ge::DT_BF16));
+    op.UpdateInputDesc("beta", create_desc({1024}, ge::DT_BF16));
+    op.SetAttr("epsilon", 1e-6f);
+    op.SetAttr("scale_alg", static_cast<int64_t>(0));
+    op.SetAttr("round_mode", std::string("rint"));
+    op.SetAttr("dst_type", static_cast<int64_t>(99));
+    op.SetAttr("output_rstd", false);
+    Runtime2TestParam param{{"epsilon", "scale_alg", "round_mode", "dst_type", "output_rstd"}};
+    EXPECT_NE(InferDataTypeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
+// ===== #2114: batch_norm welford binary add（小 UB 逼 full_reduce 失能 -> welford 路径）=====
+TEST(ErrorCodeGovernance, DISABLED_Bn_Welford_BinaryAddError_2114)
+{
+    gert::StorageShape x_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
+    gert::StorageShape c_shape = {{64}, {64}};
+    fe::PlatFormInfos platform_info;
+    InitPlatform(MakePlatform("64", "512", "Ascend950"), platform_info);  // 极小 UB 逼 full_reduce 失能
+    std::string op_type("BatchNorm");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    struct BnDummyCI { int64_t d = 0; } ci;
+    auto param = gert::TilingData::CreateCap(8192);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(op_type).NodeIoNum(5, 3).IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&x_shape, &c_shape, &c_shape, &c_shape, &c_shape})
+        .OutputShapes({&x_shape, &c_shape, &c_shape})
+        .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                    {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)}})
+        .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+}
+
+// ===== #14841: softmax_v2 binary add =====
+TEST(ErrorCodeGovernance, DISABLED_SoftmaxV2_BinaryAddError_14841)
+{
+    gert::StorageShape x_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
+    gert::StorageShape y_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
+    fe::PlatFormInfos platform_info;
+    InitPlatform(MakePlatform("64", "245760", "Ascend950"), platform_info);
+    std::string op_type("SoftmaxV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    struct BnDummyCI { int64_t d = 0; } ci;
+    auto param = gert::TilingData::CreateCap(8192);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(op_type).NodeIoNum(1, 1).IrInstanceNum({1})
+        .InputShapes({&x_shape}).OutputShapes({&y_shape})
+        .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"axes", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-1})},
+                    {"half_to_float", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+        .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+}
