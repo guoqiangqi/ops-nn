@@ -299,13 +299,17 @@ class ConvSiluStage:
         self,
         seq_len: int,
         row_block: int,
-        row_capacity: int = 64):
+        row_capacity: int = 64,
+        stream_raw: bool = False):
         self.seq_len = seq_len
         self.row_block = row_block
+        self.stream_raw = stream_raw
         self.window = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CONV_KERNEL, TILE)))
         self.weight = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * CONV_KERNEL, TILE)))
         self.output_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((row_capacity * TILE,))).view(self.row_block, TILE)
-        self.raw_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((row_capacity * TILE,))).view(self.row_block, TILE)
+        raw_capacity = seq_len if stream_raw else row_capacity
+        raw_rows = seq_len if stream_raw else row_block
+        self.raw_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((raw_capacity * TILE,))).view(raw_rows, TILE)
         # One FP32 denominator per row; S8 sequences occupy 32-byte rows.
         self.norms = Buffer(MemLoc.UB, dtypes.float32, make_layout((row_capacity,))) if self.seq_len == S8_SEQUENCE_LENGTH else None
         self.weight_ch = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CONV_KERNEL, TILE)), depth=1).next_write()
@@ -358,7 +362,8 @@ class ConvSiluStage:
                     activated_bf16 = vcast(activated, dtypes.bfloat16, mask=full)
                     output_offset = raw_offset + off
                     vstore_pack(self.output_bf16, output_offset, activated_bf16, full, pack_mode=PackMode.B32_TO_B16)
-                    vstore_pack(self.raw_bf16, output_offset, x3_bf16, full, pack_mode=PackMode.B32_TO_B16)
+                    raw_store_offset = token * TILE + off if const_expr(self.stream_raw) else output_offset
+                    vstore_pack(self.raw_bf16, raw_store_offset, x3_bf16, full, pack_mode=PackMode.B32_TO_B16)
                     x0 = x1
                     x1 = x2
                     x2 = vcast(x3_bf16, dtypes.float32, mask=full)
@@ -390,6 +395,7 @@ class ConvSiluStage:
             w3_post = vcast(vload_unpack(weight_ub, 3 * TILE + VL, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
             for token in range(self.seq_len):
                 offset = (local_batch * self.seq_len + token) * TILE
+                raw_store_offset = token * TILE if const_expr(self.stream_raw) else offset
                 x3_pre = vload(raw_projection, offset + 0)
                 raw_pre = vcast(x3_pre, dtypes.bfloat16, mask=full)
                 product1_pre = vmul(x1_pre, w1_pre, mask=full)
@@ -402,7 +408,7 @@ class ConvSiluStage:
                 rounded_pre = vcast(activated_pre, dtypes.bfloat16, mask=full)
                 value_pre = vcast(rounded_pre, dtypes.float32, mask=full)
                 sum_pre = vreduce_sum(vmul(value_pre, value_pre, mask=full), mask=full)
-                vstore_pack(self.raw_bf16, offset + 0, raw_pre, full, pack_mode=PackMode.B32_TO_B16)
+                vstore_pack(self.raw_bf16, raw_store_offset + 0, raw_pre, full, pack_mode=PackMode.B32_TO_B16)
                 x3_post = vload(raw_projection, offset + VL)
                 raw_post = vcast(x3_post, dtypes.bfloat16, mask=full)
                 product1_post = vmul(x1_post, w1_post, mask=full)
@@ -415,7 +421,7 @@ class ConvSiluStage:
                 rounded_post = vcast(activated_post, dtypes.bfloat16, mask=full)
                 value_post = vcast(rounded_post, dtypes.float32, mask=full)
                 sum_post = vreduce_sum(vmul(value_post, value_post, mask=full), mask=full)
-                vstore_pack(self.raw_bf16, offset + VL, raw_post, full, pack_mode=PackMode.B32_TO_B16)
+                vstore_pack(self.raw_bf16, raw_store_offset + VL, raw_post, full, pack_mode=PackMode.B32_TO_B16)
                 lane0, _ = update_mask(1, elem_bits=32)
                 total = vadd(sum_pre, sum_post, mask=lane0)
                 norm = vsqrt(vadds(total, 1e-6, mask=lane0), mask=lane0)
@@ -690,7 +696,7 @@ class _Core32Projection256(_Core32ProjectionOperations):
     def __init__(
         self,
         rows,
-        allow_tail=False, defer_b=False):
+        allow_tail=False, defer_b=False, prefetch_results=False):
         self.rows = rows
         self.allow_tail = bool(allow_tail)
         self.input_l2_cache_ctl = 0
@@ -705,7 +711,12 @@ class _Core32Projection256(_Core32ProjectionOperations):
         self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
         self.half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((256 // 2) * 128,)), depth=1)
         self.half_shape = (rows // 2, 128)
-        self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((256 // 2 * 128,))).view(rows // 2, 128)
+        self.prefetch_results = prefetch_results
+        if prefetch_results:
+            # FIXP can publish both N128 accumulators while Conv consumes the first.
+            self.second_half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((256 // 2) * 128,)), depth=1)
+        else:
+            self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((256 // 2 * 128,))).view(rows // 2, 128)
 
 
     @jit
@@ -714,9 +725,17 @@ class _Core32Projection256(_Core32ProjectionOperations):
         mem_copy(self.projection_fp32, self.l0c0.partition(dim=0))
 
     @jit
+    def prefetch_result1(self):
+        self.prefetched_result1 = self.second_half.next_write().view(self.half_shape)
+        mem_copy(self.prefetched_result1, self.l0c1.partition(dim=0))
+
+    @jit
     def acquire_result1(self):
-        self.projection_fp32 = self.half.next_write().view(self.half_shape)
-        mem_copy(self.projection_fp32, self.l0c1.partition(dim=0))
+        if const_expr(self.prefetch_results):
+            self.projection_fp32 = self.prefetched_result1
+        else:
+            self.projection_fp32 = self.half.next_write().view(self.half_shape)
+            mem_copy(self.projection_fp32, self.l0c1.partition(dim=0))
 
 
 class DynamicBetaStage(BetaProjectionStage):
@@ -1565,10 +1584,11 @@ class ProjectionScheduleOperationsFrontendOperations:
                         _convolve_qkv_with_norms(conv_stage, local_batch, projection_stage.projection_fp32, weight_ub, q_workspace_gm, k_workspace_gm, projection, m_group * (2 * projection_stage.projection_fp32.shape[0]) + subblock_idx * projection_stage.projection_fp32.shape[0] + local_batch * self.seq_len, value_head)
                         vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
                         vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
+                        raw_batch = 0 if const_expr(conv_stage.stream_raw) else local_batch
                         mem_copy(
                             tile_slice(
                                 state_view[2: 2 + self.seq_len, None], (self.seq_len, TILE), (0, logical_n)),
-                            tile_slice(conv_stage.raw_bf16, (self.seq_len, TILE), (local_batch, 0)))
+                            tile_slice(conv_stage.raw_bf16, (self.seq_len, TILE), (raw_batch, 0)))
             vec_sync_all()
             if projection == 0:
                 projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
@@ -1975,18 +1995,26 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
             if not self.enabled:
                 task_count = 0
             batches = self.main_rows // 16
+            prefetch_results = isinstance(wqkv, _MXQKVWeight)
+            # N256 needs two history panels. Recover the unused third panel for the second FP32 result.
+            history_panels = 2 if prefetch_results else 3
             for task in range(get_block_idx(), task_count, get_block_num()):
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = _Core32Projection256(self.main_rows, self.config.ragged_main, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
+                projection = _Core32Projection256(self.main_rows, self.config.ragged_main,
+                    defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)), prefetch_results=prefetch_results)
                 projection.weight_l2_cache_ctl = self.main_policy
                 projection.mxfp8_l2_cache_ctl = self.mxfp8_l2_cache_ctl
-                convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
+                convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2,
+                    stream_raw=prefetch_results)
+                if const_expr(prefetch_results):
+                    # Both N128 panels are QKV or both are Z; reuse their mutually exclusive outputs.
+                    projection.projection_bf16 = convolution.output_bf16
                 history = Buffer(
                     MemLoc.UB,
                     dtypes.bfloat16,
-                    make_layout((3 * (self.row_capacity // 16) * 3 * TILE,)),
+                    make_layout((history_panels * (self.row_capacity // 16) * 3 * TILE,)),
                 ).view(2 * batches * 3, 128)
                 batch_base = group * (self.main_rows // 8) + subblock * batches
                 if macro < 3 * self.num_heads // 2:
@@ -2001,6 +2029,8 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                     convolution, h1, conv, state_indices, conv_accepted, wc, macro, batch_base, batches, 1)
                 vec_sync_all()
                 projection.acquire_result0()
+                if const_expr(prefetch_results):
+                    projection.prefetch_result1()
                 self._consume_n384_panel(projection, convolution, h0, tile_slice(convolution.weight, (4, 128), (0, 0)),
                     q, k, v, gate, conv, state_indices, group, 0, batch_base, batches, subblock, macro * 2)
                 projection.acquire_result1()
