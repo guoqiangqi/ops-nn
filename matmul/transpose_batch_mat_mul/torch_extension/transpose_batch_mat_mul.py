@@ -20,7 +20,7 @@ from cann_ops_nn.op_builder import OpBuilder, get_as_library
 from ._perm_defaults import _DEFAULT_PERM_X1, _DEFAULT_PERM_X2, _DEFAULT_PERM_Y
 
 _SUPPORTED_PERM_X1 = ((0, 1, 2), (1, 0, 2), (0, 2, 1))
-_SUPPORTED_PERM_X2 = ((0, 1, 2), (0, 2, 1), (1, 0, 2))
+_SUPPORTED_PERM_X2 = ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0))
 _SUPPORTED_PERM_Y = ((1, 0, 2), (0, 1, 2))
 _SUPPORTED_INPUT_DTYPES = (torch.float16, torch.bfloat16, torch.float32)
 _SCALE_DTYPES = tuple(
@@ -69,9 +69,10 @@ def _check_inputs(
         tuple(perm_y) in _SUPPORTED_PERM_Y,
         lambda: f"perm_y only supports {[list(p) for p in _SUPPORTED_PERM_Y]}, but got {perm_y}",
     )
-    if perm_x1 == [0, 2, 1] or perm_x2 == [1, 0, 2]:
+    if perm_x1 == [0, 2, 1] or perm_x2 in ([1, 0, 2], [1, 2, 0]):
         torch._check(
-            perm_y == [0, 1, 2], lambda: "transposed A and kbn input require bmn output"
+            perm_y == [0, 1, 2],
+            lambda: "transposed A and batch-centered B require bmn output",
         )
     torch._check(
         x1.size(perm_x1[0]) == x2.size(perm_x2[0]),
@@ -176,9 +177,14 @@ class TransposeBatchMatMulOpBuilder(OpBuilder):
                 batch_split_factor_value > 0,
                 lambda: f"batch_split_factor must be positive, but got {batch_split_factor_value}",
             )
+            has_scale_or_batch_split = has_scale or batch_split_factor_value != 1
+            torch._check(
+                bias is None or not has_scale_or_batch_split,
+                lambda: "bias does not support scale or batch split",
+            )
             if perm_y_real == [0, 1, 2]:
                 torch._check(
-                    not has_scale and batch_split_factor_value == 1,
+                    not has_scale_or_batch_split,
                     lambda: "bmn output does not support scale or batch split",
                 )
             if has_scale:

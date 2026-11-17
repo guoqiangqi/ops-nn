@@ -312,7 +312,7 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX2Case01)
                       .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({2, 0, 1})},
                                   {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
                                   {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
@@ -340,7 +340,7 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX2_Bias)
                       .InputShapes({&x1_shape, &x2_shape, &bias_shape, nullptr})
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({2, 0, 1})},
                                   {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
                                   {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
@@ -368,7 +368,7 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX2Y_Bias)
                       .InputShapes({&x1_shape, &x2_shape, &bias_shape, nullptr})
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({2, 0, 1})},
                                   {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -535,7 +535,7 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX2Case02)
                       .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({2, 0, 1})},
                                   {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
                                   {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
@@ -810,6 +810,37 @@ TEST_F(TransposeBatchMatMulInferShape, PermX2_102)
                       .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
                                   {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
                                   {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
+}
+
+// 连续(N,B,K)经perm_x2=[1,2,0]得到逻辑(B,K,N)。
+TEST_F(TransposeBatchMatMulInferShape, PermX2_120)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
+
+    gert::Shape x1_shape = {16, 32, 512};
+    gert::Shape x2_shape = {128, 16, 512};
+    gert::Shape expect_output_shape = {16, 32, 128};
+
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
                                   {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
