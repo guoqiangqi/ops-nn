@@ -556,6 +556,16 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Max<T>(absMaxBrcb, absMaxBrcb, tinyVec, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
+        // [fix] grad 极大(如 ±3.4e38)使 s2'=grad'^2 溢出为 inf, 块内 absmax 亦为 inf:
+        // inf/inf=NaN 进入二分查找/CheckSign 会在设备上卡死(OnGeirExecute 挂住)。
+        // 将除数上限钳到 FLT_MAX: absmax=inf 时 inf/FLT_MAX=inf, 二分查找收敛到
+        // 最大码而非 NaN; 正常 absmax 不受影响。(offset 4*singleSize 在 Normlize 内空闲,
+        // 与后续 BinarySearch 顺序执行, 无数据竞争)
+        AscendC::LocalTensor<T> maxFloatVec = calcBuf.GetWithOffset<T>(singleSize, 4 * singleSize * sizeof(float));
+        AscendC::Duplicate<T>(maxFloatVec, 3.4028234663852886e+38f, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Min<T>(absMaxBrcb, absMaxBrcb, maxFloatVec, singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
         AscendC::Div<T>(state, state, absMaxBrcb, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
     }
