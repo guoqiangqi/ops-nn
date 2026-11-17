@@ -97,7 +97,7 @@ aclnnStatus aclnnForeachSinh(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list for the hyperbolic sine operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the shape size is greater than or equal to that of `x`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the view shape is the same as that of the corresponding tensor in `x` (non-contiguous output is supported).</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
