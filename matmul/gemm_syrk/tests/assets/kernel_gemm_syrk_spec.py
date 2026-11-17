@@ -24,10 +24,16 @@ accumulator of the kernel) and casts back to the input dtype. Attributes
 emulates the HF32 cube path by truncating the fp32 A operand before the matmul.
 """
 
+import os
+import sys
+
 import numpy
 import torch
 from ml_dtypes import bfloat16 as ml_bfloat16
 
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "../../../common/tests/st/arch35")
+)
 import matmul_golden_util as _util
 
 __spec__ = {"gemm_syrk": "GemmSyrkTestSpec"}
