@@ -169,6 +169,7 @@ __aicore__ inline void GruGradKernel<DTYPE>::CubeProcess()
         // 由 epilogue 消费), 终轮 dx/dW 照常。
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             ggsync::CubeWaitVec();
+            ggsync::CubeSignalVecBand(); // 逐步 ack: 限 V 侧轮次发速(见下), 消费一轮才许下一轮 set
         }
         ggsync::CubeWaitVec();
         this->RunDxGemm();
@@ -444,6 +445,13 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcess()
         if (!this->aivGemmDomain_) {
             this->DcciStepSlices(tIdx);
         }
+        if (this->aivGemmDomain_ && tIdx != this->T - 1) {
+            // 轮次节流 ack(仅 aivGemm 域, 首轮信号免等——与 band 路径 prologue 同语义)。
+            // ⚠ 空闲 AIV(mCnt=0 → bandPath_=false)走本循环: 域内 C2V 等待移除后其 V2C 发速
+            // 无节流, 可在 AIC 消费前覆写未消费二进制位(轮次丢失)——AIC 的 T+1 次
+            // CubeWaitVec 永久饥饿(T>=16 && B<=40 高空闲占比实测挂死)。
+            ggsync::VecWaitCubeBand();
+        }
         ggsync::VecSignalCube(); // 协议恢复: 逐步 V2C 无条件发射(域内 AIC 仅配对)
         if (this->aivGemmDomain_) {
             this->RunAivGemmStep(tIdx); // dhPrev += dGh(t) x w_hh（AIV 本地 matvec 替代逐步 GEMM）
@@ -486,6 +494,9 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessFinalize()
         GlobalTensor<DTYPE> gh;
         gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr(0), this->totalSteps_ * this->H * GRU_GATE_SIZE);
         this->DcciRegionPerLine(gh, this->totalSteps_ * this->H * GRU_GATE_SIZE * static_cast<int64_t>(sizeof(DTYPE)));
+    }
+    if (this->aivGemmDomain_) { // 第 T 次 ack(终轮信号前置节流, 与 AIC T 循环 ack 1:1)
+        ggsync::VecWaitCubeBand();
     }
     ggsync::VecSignalCube(); // V2C#1(FLAG 9): dGi/dGh 全局齐, AIC 先跑 dx(与转置重叠)
     this->TransposeGiGhT();

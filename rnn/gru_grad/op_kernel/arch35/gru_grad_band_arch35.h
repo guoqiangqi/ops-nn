@@ -223,6 +223,9 @@ __aicore__ inline void GruGradKernel<DTYPE>::VecProcessBand()
             }
         }
         this->DcciStepSlices(tIdx);
+        if (this->aivGemmDomain_) { // 轮次节流 ack: AIC 消费上轮 V2C 后回 set, 交替握手防位覆写
+            ggsync::VecWaitCubeBand();
+        }
         ggsync::VecSignalCube();
         this->ProcessVectorTail(tIdx, !this->aivGemmDomain_);
     }
