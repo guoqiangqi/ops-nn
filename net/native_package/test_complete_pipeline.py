@@ -1,4 +1,5 @@
 """CPU-only pipeline tests: all Native/CCU binaries are TEST-ONLY fixtures."""
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -39,6 +40,32 @@ def fake_sdk(staged, monkeypatch):
     def export_fixture(*, output, **kwargs):
         # Existing fixture providers are explicitly not executable binaries.
         shutil.copytree(ops / '_native', output)
+        if builder._MEGA_MC2_OPERATOR in kwargs['operators']:
+            native = Path(output)
+            operator = builder._MEGA_MC2_OPERATOR
+            directory = native / 'operators' / operator
+            index = {}
+            for number in range(9):
+                key = hashlib.sha256(f'TEST-ONLY MegaKDA MC2 variant {number}'.encode()).hexdigest()
+                relative = f'operators/{operator}/variants/{key}'
+                variant = native / relative
+                variant.mkdir(parents=True)
+                (variant / 'provider.so').write_bytes(b'TEST-ONLY Native fixture')
+                (variant / 'provider.so.meta.json').write_text('{}')
+                (variant / 'variant.json').write_text(json.dumps({
+                    'binary_key': key, 'target': 'dav-3510', 'binary': relative + '/provider.so',
+                    'sidecar': relative + '/provider.so.meta.json',
+                }))
+                index[key] = {'descriptor': relative + '/variant.json'}
+            (directory / 'operator.json').write_text(json.dumps({
+                'name': operator, 'requests': len(index), 'variants': index, 'artifacts': list(index),
+            }))
+            (native / 'index.json').write_text(json.dumps(index))
+            files = {path.relative_to(native).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                     for path in native.rglob('*') if path.is_file() and path.name != 'manifest.json'}
+            (native / 'manifest.json').write_text(json.dumps({
+                'target': 'dav-3510', 'index': 'index.json', 'files': files,
+            }))
         return output
 
     aot.build = export_fixture
@@ -66,6 +93,9 @@ def test_complete_resources_publish_for_single_and_group(staged, tmp_path, monke
         receipt = json.loads(archive.read('ops/_mc2/communication_receipt.json'))
         for row in receipt['CCU_libraries'] + [receipt['tuner']]:
             assert 'ops/_mc2/' + row['binary'] in archive.namelist()
+        if selection == ['--group', 'k3']:
+            for resource in builder._MEGA_MC2_FILES:
+                assert 'ops/' + resource in archive.namelist()
 
 
 def test_missing_generation_is_rejected_before_replacing_previous_output(staged, tmp_path, monkeypatch):

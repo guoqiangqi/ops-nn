@@ -32,6 +32,7 @@ flash_kda_cp_main = ["flash_kda_cp_main.py", "flash_kda_cp_main_metadata.py"]
 fused_recurrent_kda = ["fused_recurrent_kda_snapshot.py"]
 fused_recurrent_kda_replayssm = ["fused_recurrent_kda_replayssm.py"]
 mega_recurrent_kda = ["mega_recurrent_kda.py", "mega_recurrent_kda_common.py", "mega_recurrent_kda_frontend.py", "mega_recurrent_kda_backend.py", "mega_recurrent_kda_schedule.py"]
+mega_recurrent_kda_mc2 = ["mega_recurrent_kda_mc2.py", "mega_recurrent_kda_mc2_kernel.py", "mega_recurrent_kda_mc2_compute.py", "mega_recurrent_kda_mc2_common.py", "mega_recurrent_kda_mc2_frontend.py", "mega_recurrent_kda_mc2_backend.py", "mega_recurrent_kda_mc2_schedule.py"]
 commit_recurrent_kda = ["commit_recurrent_kda.py"]
 commit_recurrent_kda_replayssm = ["commit_recurrent_kda_replayssm.py"]
 mega_recurrent_kda_replayssm = ["mega_recurrent_kda_replayssm.py"]
@@ -61,6 +62,7 @@ k3 = [
   "fused_recurrent_kda",
   "fused_recurrent_kda_replayssm",
   "mega_recurrent_kda",
+  "mega_recurrent_kda_mc2",
   "commit_recurrent_kda",
   "commit_recurrent_kda_replayssm",
   "mega_recurrent_kda_replayssm",
@@ -74,3 +76,5 @@ k3 = [
 
 # Explicit opt-in; do not change the existing K3 group.
 tp8_mc2 = ["mega_recurrent_kda_replayssm_mc2", "mega_recurrent_kda_replayssm"]
+
+megakda_tp8_mc2 = ["commit_recurrent_kda", "mega_recurrent_kda", "mega_recurrent_kda_mc2"]

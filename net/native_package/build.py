@@ -599,6 +599,12 @@ def choose_operators(
             for operator, filenames in operators.items()
             for filename in filenames
         }
+        # An entry module can also be another operator's dependency.
+        file_to_operator.update(
+            (f"{operator}.py", operator)
+            for operator, filenames in operators.items()
+            if f"{operator}.py" in filenames
+        )
         requested = [
             name if name in operators else file_to_operator.get(Path(name).name, name)
             for name in args.operators
@@ -743,6 +749,24 @@ def publish(final: Path, destination: Path, work: Path) -> None:
 _mc2_KERNEL_VARIANTS = ('tp8_mb8_single_mc2',)
 
 _mc2_SOURCE_MODULE = 'mega_recurrent_kda_replayssm_mc2.py'
+_MEGA_MC2_OPERATOR = 'mega_recurrent_kda_mc2'
+_MEGA_MC2_RECEIPT = '_mc2/mega_recurrent_kda_mc2_communication.json'
+_MEGA_MC2_FILES = (
+    '_mc2/mega_recurrent_kda_mc2.so',
+    '_mc2/libmegakda_mc2_rs_tuner.so',
+    '_mc2_sources/mega_recurrent_kda_mc2.cpp',
+    '_mc2_sources/tuner/megakda_mc2_rs_tuner.cpp',
+    '_mc2_sources/tuner/hccl_tuner_plugin.h',
+    '_native/manifest.json',
+    '_native/operators/mega_recurrent_kda_mc2/operator.json',
+    'mega_recurrent_kda_mc2.py',
+    'mega_recurrent_kda_mc2_kernel.py',
+    'mega_recurrent_kda_mc2_compute.py',
+    'mega_recurrent_kda_mc2_common.py',
+    'mega_recurrent_kda_mc2_frontend.py',
+    'mega_recurrent_kda_mc2_backend.py',
+    'mega_recurrent_kda_mc2_schedule.py',
+)
 
 def _mc2_sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -758,6 +782,14 @@ def _mc2_toolkit_directory():
             if (candidate / 'include').is_dir() and (candidate / 'lib64').is_dir():
                 return candidate
     raise RuntimeError('Set MC2_CANN_ROOT to the personal CANN toolkit used for this build')
+
+
+def _mc2_toolkit_includes(toolkit):
+    includes = [
+        toolkit / name for name in ('include', 'include/hcomm', 'include/hccl', 'include/hcomm/ccu')
+    ]
+    return includes + sorted(toolkit.glob('*-linux/pkg_inc/hcomm/ccu'))
+
 
 def _stage_mc2_communication(source, staged_ops):
     source, staged_ops = (Path(source), Path(staged_ops))
@@ -779,16 +811,7 @@ def _stage_mc2_communication(source, staged_ops):
     destination.mkdir()
     resources.mkdir()
     toolkit = _mc2_toolkit_directory()
-    includes = [
-        toolkit / name
-        for name in (
-            'include',
-            'include/hcomm',
-            'include/hccl',
-            'include/hcomm/ccu',
-        )
-    ]
-    includes.extend(sorted(toolkit.glob('*-linux/pkg_inc/hcomm/ccu')))
+    includes = _mc2_toolkit_includes(toolkit)
     receipt = dict(dsl_version=installed, native_manifest_sha256=_mc2_sha(manifest), kernels=[], CCU_libraries=[], hardware_acceptance_claimed=False)
     for name in _mc2_KERNEL_VARIANTS:
         path = staged_ops / _mc2_SOURCE_MODULE
@@ -856,11 +879,86 @@ def validate_mc2_package(staged_ops: Path) -> None:
     checked_file('_mc2/' + tuner['binary'], tuner['binary_sha256'])
 
 
+def _stage_mega_mc2_communication(staged_ops: Path) -> None:
+    toolkit = _mc2_toolkit_directory()
+    destination = staged_ops / '_mc2'
+    resources = staged_ops / '_mc2_sources'
+    destination.mkdir(exist_ok=True)
+    resources.mkdir(exist_ok=True)
+    source = OPS_ROOT / _MEGA_MC2_OPERATOR / 'mega_recurrent_kda_mc2.cpp'
+    shutil.copy2(source, resources / source.name)
+    command = ['g++', '-std=c++17', '-O2', '-shared', '-fPIC', str(source)]
+    command += [f'-I{path}' for path in _mc2_toolkit_includes(toolkit) if path.is_dir()]
+    command += [f'-L{toolkit / "lib64"}', '-Wl,--no-as-needed', '-lhccl', '-lhcomm', '-lascendcl', '-ldl',
+                '-o', str(destination / 'mega_recurrent_kda_mc2.so')]
+    subprocess.run(command, check=True)
+
+    tuner = source.parent / 'tuner' / 'megakda_mc2_rs_tuner.cpp'
+    header = tuner.with_name('hccl_tuner_plugin.h')
+    tuner_resources = resources / 'tuner'
+    tuner_resources.mkdir(exist_ok=True)
+    for path in (tuner, header):
+        shutil.copy2(path, tuner_resources / path.name)
+    tuner_binary = destination / 'libmegakda_mc2_rs_tuner.so'
+    subprocess.run([
+        'g++', '-std=c++17', '-O2', '-shared', '-fPIC', '-pthread', f'-I{header.parent}',
+        f'-I{toolkit / "include"}', str(tuner), '-o', str(tuner_binary),
+    ], check=True)
+
+    files = {name: _mc2_sha(staged_ops / name) for name in _MEGA_MC2_FILES}
+    receipt = {'files': files, 'dsl_version': importlib.metadata.version('cannbot-dsl')}
+    (staged_ops / _MEGA_MC2_RECEIPT).write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
+
+
+def _validate_mega_mc2_package(staged_ops: Path) -> None:
+    receipt = json.loads((staged_ops / _MEGA_MC2_RECEIPT).read_text(encoding='utf-8'))
+    if set(receipt['files']) != set(_MEGA_MC2_FILES):
+        raise RuntimeError('MegaKDA MC2 receipt has an unexpected file set')
+    for name in _MEGA_MC2_FILES:
+        resource = staged_ops / name
+        if not resource.is_file() or _mc2_sha(resource) != receipt['files'][name]:
+            raise RuntimeError(f'MegaKDA MC2 resource missing or checksum mismatch: {name}')
+    native = staged_ops / '_native'
+    manifest = json.loads((native / 'manifest.json').read_text(encoding='utf-8'))
+    if manifest['target'] != 'dav-3510' or manifest['index'] != 'index.json':
+        raise RuntimeError('MegaKDA MC2 Native manifest must target dav-3510 and list index.json')
+
+    def checked(relative):
+        path = native / relative
+        if not path.is_file() or _mc2_sha(path) != manifest['files'].get(relative):
+            raise RuntimeError(f'MegaKDA MC2 Native resource missing, unlisted or changed: {relative}')
+        return path
+
+    index = json.loads(checked('index.json').read_text(encoding='utf-8'))
+    operator_path = f'operators/{_MEGA_MC2_OPERATOR}'
+    operator = json.loads(checked(f'{operator_path}/operator.json').read_text(encoding='utf-8'))
+    variants = operator['variants']
+    if (operator['name'] != _MEGA_MC2_OPERATOR or not isinstance(variants, dict) or len(variants) != 9
+            or set(operator['artifacts']) != set(variants) or operator['requests'] != 9):
+        raise RuntimeError('MegaKDA MC2 requires BF16, E4M3 and E5M2 Native producers for S4, S8 and compact S8')
+    for key, entry in variants.items():
+        if not re.fullmatch(r'[0-9a-f]{64}', key):
+            raise RuntimeError('Invalid MegaKDA MC2 Native binary key')
+        prefix = f'{operator_path}/variants/{key}'
+        descriptor_path = f'{prefix}/variant.json'
+        if entry != index.get(key) or entry != {'descriptor': descriptor_path}:
+            raise RuntimeError(f'Inconsistent MegaKDA MC2 Native index: {key}')
+        descriptor = json.loads(checked(descriptor_path).read_text(encoding='utf-8'))
+        if (descriptor['binary_key'] != key or descriptor['target'] != manifest['target']
+                or descriptor['binary'] != f'{prefix}/provider.so'
+                or descriptor['sidecar'] != f'{prefix}/provider.so.meta.json'):
+            raise RuntimeError(f'Inconsistent MegaKDA MC2 Native provider descriptor: {key}')
+        checked(descriptor['binary'])
+        checked(descriptor['sidecar'])
+
+
 def verify_wheel_contents(wheels: Path, staged_ops: Path, selected: list[str]) -> None:
     """Check actual ZIP payloads, not only setuptools package-data patterns."""
     if ('mega_recurrent_kda_replayssm_mc2' in selected
             or (Path(staged_ops) / _mc2_SOURCE_MODULE).is_file()):
         validate_mc2_package(staged_ops)
+    if _MEGA_MC2_OPERATOR in selected or (staged_ops / f'{_MEGA_MC2_OPERATOR}.py').is_file():
+        _validate_mega_mc2_package(staged_ops)
     artifacts = list(Path(wheels).glob('*.whl'))
     if len(artifacts) != 1:
         raise RuntimeError(f'Expected exactly one newly built wheel; found {len(artifacts)}')
@@ -892,6 +990,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if "mega_recurrent_kda_replayssm_mc2" in selected and args.target != "dav-3510":
         raise SystemExit("TP8/B8 MC2 requires --target dav-3510 (Ascend 950)")
+    if _MEGA_MC2_OPERATOR in selected and args.target != 'dav-3510':
+        raise SystemExit('MegaKDA MC2 requires --target dav-3510 (Ascend 950)')
 
     output_root = args.output_root.resolve()
     work_root = args.work_root.resolve()
@@ -936,6 +1036,9 @@ def main(argv: list[str] | None = None) -> int:
                 OPS_ROOT / "mega_recurrent_kda_replayssm_mc2", package / "src" / "ops"
             )
             validate_mc2_package(package / "src" / "ops")
+        if _MEGA_MC2_OPERATOR in selected:
+            _stage_mega_mc2_communication(package / 'src' / 'ops')
+            _validate_mega_mc2_package(package / 'src' / 'ops')
         build_aicpu_metadata(
             selected, final / "aicpu", stage / "aicpu-work", args.target
         )
