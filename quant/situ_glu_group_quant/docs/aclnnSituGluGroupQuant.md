@@ -289,6 +289,63 @@ aclnnStatus aclnnSituGluGroupQuant(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
+  第一段接口完成入参校验，出现以下场景时报错：
+
+  <table style="table-layout: fixed; width: 1048px"><colgroup>
+  <col style="width: 319px">
+  <col style="width: 108px">
+  <col style="width: 621px">
+  </colgroup>
+  <thead>
+  <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+  </tr></thead>
+  <tbody>
+  <tr>
+      <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="2">161001</td>
+      <td>x、yOut、yScaleOut、roundMode、workspaceSize、executor 存在空指针（weight 与 groupIndex 为可选输入，允许空指针）。</td>
+  </tr>
+  <tr>
+  </tr>
+  <tr>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>beta 或 linearBeta 小于等于 0。</td>
+  </tr>
+  <tr>
+    <td>dstTypeMax 小于 0；groupListType 不为 1（0 为预留 cumsum 模式，同样拒收）。</td>
+  </tr>
+  <tr>
+    <td>x 的数据类型不在 FLOAT16、BFLOAT16 范围之内；weight 传入时不是 FLOAT32；groupIndex 传入时不是 INT64。</td>
+  </tr>
+  <tr>
+    <td>yOut 的数据类型不是 FLOAT8_E4M3FN，或 yScaleOut 的数据类型不是 FLOAT8_E8M0。</td>
+  </tr>
+  <tr>
+    <td>张量的数据格式不是 ND、NCL、NCHW、NCDHW 等效线性格式。</td>
+  </tr>
+  <tr>
+    <td>x 的维度小于 1，或 x 最后一维不是正偶数。</td>
+  </tr>
+  <tr>
+    <td>yOut、yScaleOut 的 shape 与 x 推导的期望 shape 不一致。</td>
+   </tr>
+   <tr>
+     <td>weight 传入时元素个数不等于 x 展开后的总行数。</td>
+   </tr>
+   <tr>
+       <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+       <td rowspan="2">561002</td>
+       <td>axis 不为 -1、quantMode 不为 0、dstType 不为 36、roundMode 不为 "rint"（host tiling 校验拒收）。</td>
+   </tr>
+  <tr>
+    <td>EPR（x 末维 / 2）不是 32 的倍数，或不在 [128, 3072] 区间内（host tiling 校验拒收）。</td>
+  </tr>
+  </tbody></table>
+
 ## aclnnSituGluGroupQuant
 
 - **参数说明**
@@ -343,28 +400,136 @@ aclnnStatus aclnnSituGluGroupQuant(
 
 ## 调用示例
 
-示例代码如下（完整工程见 [test_aclnn_situ_glu_group_quant](../examples/arch35/test_aclnn_situ_glu_group_quant.cpp)），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+示例代码如下（完整可编译运行工程另见 [test_aclnn_situ_glu_group_quant](../examples/arch35/test_aclnn_situ_glu_group_quant.cpp)），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```cpp
+#include <cstdio>
+#include <cstring>
+#include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_situ_glu_group_quant.h"
 
-// 1. 构造输入：x [M, 2*EPR]（gate/up 拼接）、可选 groupIndex（专家行数，INT64）
-// 2. 两段式调用：
-uint64_t workspaceSize = 0;
-aclOpExecutor *executor = nullptr;
+#define CHECK_RET(cond, return_expr) \
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
+    } while (0)
 
-// 可选输入不使用时传 nullptr：
-//   weight 不缩放 / groupIndex 全行模式
-aclnnStatus ret = aclnnSituGluGroupQuantGetWorkspaceSize(
-    x, nullptr, groupIndex, /*beta*/1.0, /*linearBeta*/1.0,
-    /*activateLeft*/false, /*axis*/-1, /*quantMode*/0, /*dstType*/36,
-    /*dstTypeMax*/0.0, /*roundMode*/"rint", /*groupListType*/1,
-    y, yScale, &workspaceSize, &executor);
-// 检查 ret == ACL_SUCCESS 后申请 workspace 并执行第二段
-void *workspace = nullptr;
-if (workspaceSize > 0) {
-    aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+// float32 转 bfloat16 位模式（就近舍入），用于构造宿主侧输入数据
+static uint16_t FloatToBf16(float val)
+{
+    uint32_t bits;
+    std::memcpy(&bits, &val, sizeof(bits));
+    uint32_t lsb = (bits >> 16) & 1;
+    bits += 0x7FFF + lsb;
+    return static_cast<uint16_t>(bits >> 16);
 }
-ret = aclnnSituGluGroupQuant(workspace, workspaceSize, executor, stream);
+
+// 由 shape 计算连续内存的 strides
+static std::vector<int64_t> MakeStrides(const std::vector<int64_t>& shape)
+{
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
+    return strides;
+}
+
+int main()
+{
+    // 1. 初始化设备与 stream
+    int32_t deviceId = 0;
+    aclrtStream stream = nullptr;
+    CHECK_RET(aclInit(nullptr) == ACL_SUCCESS, return -1);
+    CHECK_RET(aclrtSetDevice(deviceId) == ACL_SUCCESS, return -1);
+    CHECK_RET(aclrtCreateStream(&stream) == ACL_SUCCESS, return -1);
+
+    // 2. 构造输入：x [8, 256] BF16（gate/up 在末维拼接，EPR=128），
+    //    groupIndex [2] = {4, 4}（2 个专家各 4 行，count 模式）
+    const int64_t rows = 8;
+    const int64_t epr = 128;
+    std::vector<int64_t> xShape = {rows, 2 * epr};
+    std::vector<int64_t> yShape = {rows, epr};
+    std::vector<int64_t> scaleShape = {rows, epr / 64, 2};  // ceil(ceil(EPR/32)/2)=2
+    std::vector<int64_t> tokensShape = {2};
+
+    std::vector<uint16_t> xHost(rows * 2 * epr);
+    for (size_t i = 0; i < xHost.size(); i++) {
+        xHost[i] = FloatToBf16(((i % 17) - 8) * 0.25f);  // [-2.0, 2.0] 简单数据
+    }
+    std::vector<int64_t> tokensHost = {4, 4};
+
+    void *xDevice = nullptr, *tokensDevice = nullptr, *yDevice = nullptr, *scaleDevice = nullptr;
+    CHECK_RET(aclrtMalloc(&xDevice, xHost.size() * sizeof(uint16_t), ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
+    CHECK_RET(aclrtMalloc(&tokensDevice, tokensHost.size() * sizeof(int64_t), ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
+    CHECK_RET(aclrtMalloc(&yDevice, rows * epr, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
+    CHECK_RET(aclrtMalloc(&scaleDevice, rows * (epr / 64) * 2, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
+    CHECK_RET(aclrtMemcpy(xDevice, xHost.size() * sizeof(uint16_t), xHost.data(),
+                          xHost.size() * sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS, return -1);
+    CHECK_RET(aclrtMemcpy(tokensDevice, tokensHost.size() * sizeof(int64_t), tokensHost.data(),
+                          tokensHost.size() * sizeof(int64_t), ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS, return -1);
+
+    // 3. 创建 aclTensor：weight 不使用传 nullptr；x 末维为 2*EPR
+    auto xs = MakeStrides(xShape);
+    auto ys = MakeStrides(yShape);
+    auto ss = MakeStrides(scaleShape);
+    auto ts = MakeStrides(tokensShape);
+    aclTensor *x = aclCreateTensor(xShape.data(), xShape.size(), ACL_BF16, xs.data(), 0, ACL_FORMAT_ND,
+                                   xShape.data(), xShape.size(), xDevice);
+    aclTensor *tokens = aclCreateTensor(tokensShape.data(), tokensShape.size(), ACL_INT64, ts.data(), 0,
+                                        ACL_FORMAT_ND, tokensShape.data(), tokensShape.size(), tokensDevice);
+    aclTensor *y = aclCreateTensor(yShape.data(), yShape.size(), ACL_FLOAT8_E4M3FN, ys.data(), 0, ACL_FORMAT_ND,
+                                   yShape.data(), yShape.size(), yDevice);
+    aclTensor *yScale = aclCreateTensor(scaleShape.data(), scaleShape.size(), ACL_FLOAT8_E8M0, ss.data(), 0,
+                                        ACL_FORMAT_ND, scaleShape.data(), scaleShape.size(), scaleDevice);
+
+    // 4. 两段式调用：beta=1.0, linearBeta=2.0, activateLeft=true（gate 取前半），
+    //    扩展属性当前均为单一支持值，groupListType 必须显式传 1（count 模式）
+    uint64_t workspaceSize = 0;
+    aclOpExecutor *executor = nullptr;
+    auto ret = aclnnSituGluGroupQuantGetWorkspaceSize(x, nullptr, tokens, 1.0, 2.0, true, -1, 0, 36, 0.0,
+                                                      "rint", 1, y, yScale, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, printf("GetWorkspaceSize failed. ERROR: %d\n", static_cast<int>(ret)); return -1);
+
+    void *workspace = nullptr;
+    if (workspaceSize > 0) {
+        CHECK_RET(aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
+    }
+    ret = aclnnSituGluGroupQuant(workspace, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclnnSituGluGroupQuant failed. ERROR: %d\n", static_cast<int>(ret)); return -1);
+    CHECK_RET(aclrtSynchronizeStream(stream) == ACL_SUCCESS, return -1);
+
+    // 5. 回读输出（前 8 个 y 字节与第 0 行 scale 字节，仅供参考）
+    uint8_t yFirst8[8] = {0};
+    uint8_t scaleRow0[4] = {0};
+    (void)aclrtMemcpy(yFirst8, sizeof(yFirst8), yDevice, sizeof(yFirst8), ACL_MEMCPY_DEVICE_TO_HOST);
+    (void)aclrtMemcpy(scaleRow0, sizeof(scaleRow0), scaleDevice, sizeof(scaleRow0), ACL_MEMCPY_DEVICE_TO_HOST);
+    printf("y[0..7] =");
+    for (uint8_t b : yFirst8) {
+        printf(" %02x", b);
+    }
+    printf("\nscale[0][0..3] =");
+    for (uint8_t b : scaleRow0) {
+        printf(" %02x", b);
+    }
+    printf("\n");
+
+    // 6. 释放资源
+    aclDestroyTensor(x);
+    aclDestroyTensor(tokens);
+    aclDestroyTensor(y);
+    aclDestroyTensor(yScale);
+    if (workspace != nullptr) {
+        aclrtFree(workspace);
+    }
+    aclrtFree(xDevice);
+    aclrtFree(tokensDevice);
+    aclrtFree(yDevice);
+    aclrtFree(scaleDevice);
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+    return 0;
+}
 ```
