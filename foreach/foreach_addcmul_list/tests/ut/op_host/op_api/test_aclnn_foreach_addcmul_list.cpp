@@ -147,10 +147,12 @@ TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_empty_tensor_
     ASSERT_NE(x3List, nullptr);
     ASSERT_NE(outList, nullptr);
 
+    // 与同族手写算子（pow_scalar_list）口径一致：空 TensorList 在 L2 即被拒绝，
+    // 不再走"空列表返回成功"的旧路径。
     uint64_t workspaceSize = 1;
     auto ret = CallGetWorkspaceSize(x1List, x2List, x3List, DescToAclContainer(scalars), outList, &workspaceSize);
-    EXPECT_EQ(ret, ACL_SUCCESS);
-    EXPECT_EQ(workspaceSize, 0U);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(workspaceSize, 1U);
     aclDestroyTensorList(x1List);
     aclDestroyTensorList(x2List);
     aclDestroyTensorList(x3List);
@@ -226,6 +228,21 @@ TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_out_list_too_
 // 反向：out 的 view shape 与 x1 不一致。
 TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_out_shape_mismatch_rejected)
 {
+    // out 的 shape size 需 >= x1（与资料口径一致）：此处 out 元素数 4 < x 的 8，应被拒绝。
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    uint64_t workspaceSize = 0;
+    auto ret = CallGetWorkspaceSize(DescToAclContainer(TensorListDesc({x})), DescToAclContainer(TensorListDesc({x})),
+                                    DescToAclContainer(TensorListDesc({x})), DescToAclContainer(scalars),
+                                    DescToAclContainer(TensorListDesc({out})), &workspaceSize);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 正向：out 的 shape size 大于 x1 时放行（与资料"shape size 大于等于 x"口径一致），
+// 具体的 shape 关系与写入范围由 tiling 保证。
+TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_out_shape_larger_accepted)
+{
     auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto out = TensorDesc({3, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -233,7 +250,7 @@ TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_out_shape_mis
     auto ret = CallGetWorkspaceSize(DescToAclContainer(TensorListDesc({x})), DescToAclContainer(TensorListDesc({x})),
                                     DescToAclContainer(TensorListDesc({x})), DescToAclContainer(scalars),
                                     DescToAclContainer(TensorListDesc({out})), &workspaceSize);
-    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ret, ACL_SUCCESS);
 }
 
 // 反向：out 的 dtype 与 x1 不一致。
