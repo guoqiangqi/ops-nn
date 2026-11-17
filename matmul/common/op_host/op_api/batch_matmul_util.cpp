@@ -1060,7 +1060,8 @@ static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const
 
     auto x1View = isABNonContiguous ? CreateTBMMInputView(self, permX1List, executor) : SetTensorToNDFormat(self);
     CHECK_RET(x1View != nullptr, nullptr);
-    auto x2View = isBNeedSwapInnerTwoDim ? SetTensorToNDFormat(mat2) : CreateTBMMInputView(mat2, permX2List, executor);
+    // NBK已交换末两维，仍需将视图stride同步给tiling。
+    auto x2View = CreateTBMMInputView(mat2, isBNeedSwapInnerTwoDim ? identityPerm : permX2List, executor);
     CHECK_RET(x2View != nullptr, nullptr);
 
     MmOpInfo matmulOpInfo;
