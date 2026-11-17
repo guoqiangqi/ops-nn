@@ -83,14 +83,22 @@ graphStatus InferShapeForDynamicMxQuant(gert::InferShapeContext* context)
     const int32_t* blockSize = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_BLOCK_SIZE);
     OP_CHECK_NULL_WITH_CONTEXT(context, blockSize);
 
-    OP_CHECK_IF(dim >= xShape->GetDimNum() || *blockSize <= 0,
-                OP_LOGE(context->GetNodeName(), "Invalid axis or blocksize"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        dim >= xShape->GetDimNum() || *blockSize <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis/block_size",
+                                              (std::to_string(dim) + "/" + std::to_string(*blockSize)).c_str(),
+                                              "axis must be less than the rank of x and block_size must be > 0"),
+        return ge::GRAPH_FAILED);
     const auto* scaleAlg = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     if (scaleAlg != nullptr && *scaleAlg == 3) {
-        OP_CHECK_IF(dim + 1 != xShape->GetDimNum() || *blockSize != 16 ||
-                        (xShape->GetDim(dim) >= 0 && xShape->GetDim(dim) % 2 != 0),
-                    OP_LOGE(context->GetNodeName(), "NVFP4 requires tail axis, block16 and even K"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            dim + 1 != xShape->GetDimNum() || *blockSize != 16 ||
+                (xShape->GetDim(dim) >= 0 && xShape->GetDim(dim) % 2 != 0),
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                context->GetNodeName(), "axis, block_size, x",
+                (std::to_string(dim) + ", " + std::to_string(*blockSize) + ", " + Ops::Base::ToString(*xShape)).c_str(),
+                "NVFP4 requires the tail axis, block_size 16 and an even last dim of x"),
+            return ge::GRAPH_FAILED);
     }
     int64_t dimSize = 0;
     if (xShape->GetDim(dim) == UNKNOWN_DIM_VALUE_) {
@@ -128,7 +136,11 @@ ge::graphStatus InferDataTypeForDynamicMxQuant(gert::InferDataTypeContext* conte
     const bool nvfp4 = scaleAlg != nullptr && *scaleAlg == 3;
     OP_CHECK_IF(nvfp4 && (outDtype != ge::DT_FLOAT4_E2M1 || (context->GetInputDataType(0) != ge::DT_FLOAT16 &&
                                                              context->GetInputDataType(0) != ge::DT_BF16)),
-                OP_LOGE(context->GetNodeName(), "NVFP4 requires FP16/BF16 to E2M1"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "x, y",
+                    (Ops::Base::ToString(context->GetInputDataType(0)) + ", " + Ops::Base::ToString(outDtype)).c_str(),
+                    "NVFP4 requires float16/bfloat16 input and float4_e2m1 output"),
+                return ge::GRAPH_FAILED);
     context->SetOutputDataType(1, nvfp4 ? ge::DT_FLOAT8_E4M3FN : ge::DT_FLOAT8_E8M0);
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeForDynamicMxQuant");
     return ge::GRAPH_SUCCESS;

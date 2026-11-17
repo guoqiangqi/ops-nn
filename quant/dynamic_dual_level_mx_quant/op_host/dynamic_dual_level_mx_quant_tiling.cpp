@@ -94,12 +94,16 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetAttr()
     OP_CHECK_IF(
         GetAndValidateAttr(attrs, INDEX_ATTR_LEVEL0_BLOCK_SIZE, tilingParams.level0BlockSize, DEFAULT_LEVEL0_BLOCK_SIZE,
                            "level0_block_size", "level0_block_size should be 512") != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "level0_block_size is invalid, please check."), return ge::GRAPH_FAILED);
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                               "level0_block_size is invalid; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         GetAndValidateAttr(attrs, INDEX_ATTR_LEVEL1_BLOCK_SIZE, tilingParams.level1BlockSize, DEFAULT_LEVEL1_BLOCK_SIZE,
                            "level1_block_size", "level1_block_size should be 32") != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "level1_block_size is invalid, please check."), return ge::GRAPH_FAILED);
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                               "level1_block_size is invalid; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -304,7 +308,9 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::AutoTiling()
         int64_t colNormalBlock = Ops::Base::CeilDiv(tilingParams.colBlockNum, m);
         int64_t rowNormalBlock = Ops::Base::CeilDiv(tilingParams.rowBlockNum, n);
         OP_CHECK_IF((colNormalBlock == 0 || rowNormalBlock == 0),
-                    OP_LOGE(context_->GetNodeName(), "x is empty tensor."), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", "0",
+                                                              "x must not be an empty tensor"),
+                    return ge::GRAPH_FAILED);
 
         int64_t delta = rowNormalBlock * colNormalBlock;
         if (m * n == static_cast<int64_t>(tilingParams.usedCoreNum)) {
@@ -422,24 +428,37 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::DoTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DynamicDualLevelMxQuantTiling DoTiling.");
 
-    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The platforminfo get failed"),
+    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The platforminfo get failed; lower layer already reported the first error"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CheckRequiredDtype() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "The data type check failed."), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The attr get failed."),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The data type check failed; lower layer already reported the first error"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckRequiredShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The shape check failed."),
+    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The attr get failed; lower layer already reported the first error"),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(CheckRequiredShape() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The shape check failed; lower layer already reported the first error"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CheckSmoothScaleDtypeShape() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(SetTilingParams() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "DynamicDualLevelMxQuantTiling SetTilingParams failed"),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "The shape check failed; lower layer already reported the first error"),
                 return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        SetTilingParams() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(
+            context_->GetNodeName(),
+            "DynamicDualLevelMxQuantTiling SetTilingParams failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
 
     tilingData = context_->GetTilingData<DynamicDualLevelMxQuantTilingData>();
     OP_CHECK_IF((tilingData == nullptr),

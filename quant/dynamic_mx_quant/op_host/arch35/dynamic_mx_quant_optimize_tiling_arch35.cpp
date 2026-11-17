@@ -44,10 +44,13 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
     OP_LOGD(context_->GetNodeName(), "Enter DynamicMxQuantOptimzieTiling DoTiling.");
 
     OP_CHECK_IF(SetTilingParam() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "DynamicMxQuantOptimzieTiling SetTilingParam Failed"),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "SetTilingParam failed; lower layer already reported the first error"),
                 return ge::GRAPH_FAILED);
     // 设置计算模式，以此区分tilingkey与scale计算方式
-    OP_CHECK_IF(SetCalcMode() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Set calculation mode Failed"),
+    OP_CHECK_IF(SetCalcMode() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "Set calculation mode failed; lower layer already reported the first error"),
                 return ge::GRAPH_FAILED);
     SetTilingKey();
     tilingData_ = context_->GetTilingData<DynamicMxQuant4OptimizeTilingData>();
@@ -70,7 +73,8 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingParam()
     OP_LOGD(context_->GetNodeName(), "Enter DynamicMxQuantOptimzieTiling SetTilingParam.");
 
     OP_CHECK_IF(tilingParam_.groupPerUb == 0,
-                OP_LOGE(context_->GetNodeName(), "Shape too large to fit the optimal template."),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", "too large",
+                                                          "the shape is too large to fit the optimal template"),
                 return ge::GRAPH_FAILED);
     SplitCore();
 

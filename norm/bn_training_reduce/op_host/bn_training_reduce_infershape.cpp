@@ -49,10 +49,11 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
     } else if (format == FORMAT_NCDHW && rank == 5U) {
         channelIndex = 1U;
     } else {
-        OP_LOGE(context,
-                "BNTrainingReduce on Ascend 950 only supports NCHW rank 2-4, NHWC rank 4 and NCDHW rank 5, "
-                "but got format %d and rank %zu.",
-                static_cast<int32_t>(format), rank);
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(static_cast<int32_t>(format)).c_str(),
+            ("supported combinations are NCHW rank 2-4, NHWC rank 4 and NCDHW rank 5, but got rank " +
+             std::to_string(rank))
+                .c_str());
         return GRAPH_FAILED;
     }
 

@@ -197,8 +197,9 @@ static bool PopulateInputTensorInfo(gert::TilingContext* context, BNTrainingRedu
     }
     inputs.rank = static_cast<int32_t>(inputRank);
     if (inputRank > inputs.shape.size()) {
-        OP_LOGE(context, "BNTrainingReduce input rank must not exceed %zu, but got %zu.", inputs.shape.size(),
-                inputRank);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(inputRank).c_str(),
+            ("rank must not exceed " + std::to_string(inputs.shape.size())).c_str());
         return false;
     }
     for (size_t i = 0; i < inputRank; ++i) {
@@ -212,8 +213,9 @@ static bool PopulateInputTensorInfo(gert::TilingContext* context, BNTrainingRedu
     } else if (storageFormat == ge::FORMAT_NCDHW) {
         inputs.format = BNTrainingReducePublicFormat::NCDHW;
     } else {
-        OP_LOGE(context, "BNTrainingReduce on Ascend 950 only supports NCHW, NHWC and NCDHW, but got format %d.",
-                static_cast<int32_t>(storageFormat));
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x",
+                                               std::to_string(static_cast<int32_t>(storageFormat)).c_str(),
+                                               "supported formats are NCHW, NHWC and NCDHW");
         return false;
     }
     inputs.inputDtype = ConvertDType(inputDesc->GetDataType());
@@ -243,7 +245,13 @@ bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePubli
         return false;
     }
     if (sumDesc->GetStorageFormat() != storageFormat || squareSumDesc->GetStorageFormat() != storageFormat) {
-        OP_LOGE(context, "BNTrainingReduce GE outputs must use the same format as x.");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            context->GetNodeName(), "x, sum, square_sum",
+            (std::to_string(static_cast<int32_t>(storageFormat)) + ", " +
+             std::to_string(static_cast<int32_t>(sumDesc->GetStorageFormat())) + ", " +
+             std::to_string(static_cast<int32_t>(squareSumDesc->GetStorageFormat())))
+                .c_str(),
+            "outputs must use the same format as x");
         return false;
     }
 
@@ -300,11 +308,24 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
     OP_LOGI(context->GetNodeName(), "Enter TilingFunc");
     BNTrainingReducePublicInputs inputs;
     if (!PopulateInterfaceInputs(context, inputs) || !PopulatePlatformInputs(context, inputs)) {
-        OP_LOGE(context, "Failed to populate BNTrainingReduce tiling inputs.");
+        OP_LOGE_WITHOUT_REPORT(context,
+                               "Failed to populate BNTrainingReduce tiling inputs; lower layer already reported the "
+                               "first error");
         return ge::GRAPH_FAILED;
     }
-    if (ValidateBNTrainingReducePublicInputs(inputs) != BNTrainingReducePublicStatus::SUCCESS) {
-        OP_LOGE(context, "BNTrainingReduce input/output validation failed before route selection.");
+    const BNTrainingReducePublicStatus validateStatus = ValidateBNTrainingReducePublicInputs(inputs);
+    if (validateStatus != BNTrainingReducePublicStatus::SUCCESS) {
+        if (validateStatus == BNTrainingReducePublicStatus::DTYPE_NOT_SUPPORTED) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                                  std::to_string(static_cast<int32_t>(inputs.inputDtype)).c_str(),
+                                                  "supported dtypes are float16, bfloat16 and float32");
+        } else if (validateStatus == BNTrainingReducePublicStatus::SHAPE_MISMATCH) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "x, sum, square_sum", "invalid",
+                "x must be non-empty with non-negative dims and match the sum/square_sum channel");
+        } else {
+            OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "x");
+        }
         return ge::GRAPH_FAILED;
     }
 

@@ -47,9 +47,11 @@ graphStatus InferShapeForDynamicDualLevelMxQuant(gert::InferShapeContext* contex
     gert::Shape* level1ScaleShape = context->GetOutputShape(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, level1ScaleShape);
 
-    std::string errMsg = optiling::ConcatString("Input x rank[", xShape->GetDimNum(), "] should be in [1, 7].");
-    OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()).c_str(), "rank must be in range [1, 7]"),
+        return ge::GRAPH_FAILED);
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, scale shape to (-2, )");

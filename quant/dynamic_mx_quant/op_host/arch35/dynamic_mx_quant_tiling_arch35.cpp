@@ -221,7 +221,9 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
         };
         OP_CHECK_IF(!isNdTensor(context->GetInputDesc(0)) || !isNdTensor(context->GetOutputDesc(0)) ||
                         !isNdTensor(context->GetOutputDesc(1)),
-                    OP_LOGE(context->GetNodeName(), "NVFP4 requires ND storage format"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x, y, scale", "non-ND",
+                                                           "NVFP4 requires ND storage format"),
+                    return ge::GRAPH_FAILED);
     }
 
     auto* attrBlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE);
@@ -280,10 +282,13 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
     OP_CHECK_NULL_WITH_CONTEXT(context, attrDstTypeMax);
     tilingParam.dstTypeMax = static_cast<float>(*attrDstTypeMax);
 
-    OP_CHECK_IF(tilingParam.scaleAlg == 3 &&
-                    (xDtype == ge::DT_FLOAT || yDtype != ge::DT_FLOAT4_E2M1 || tilingParam.dstTypeMax != 0.0f),
-                OP_LOGE(context->GetNodeName(), "NVFP4 requires FP16/BF16, E2M1 and dst_type_max=0"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.scaleAlg == 3 &&
+            (xDtype == ge::DT_FLOAT || yDtype != ge::DT_FLOAT4_E2M1 || tilingParam.dstTypeMax != 0.0f),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context->GetNodeName(), "x, y", (Ops::Base::ToString(xDtype) + ", " + Ops::Base::ToString(yDtype)).c_str(),
+            "NVFP4 requires float16/bfloat16 input, float4_e2m1 output and dst_type_max=0"),
+        return ge::GRAPH_FAILED);
     if (!Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 0.0f)) {
         tilingParam.invDstTypeMax = 1.0 / tilingParam.dstTypeMax;
     } else {
@@ -383,9 +388,12 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
                     return ge::GRAPH_FAILED);
     }
 
-    OP_CHECK_IF(tilingParam.scaleAlg == 3 && tilingParam.axis != -1 &&
-                    tilingParam.axis != static_cast<int64_t>(xShape.GetDimNum() - 1),
-                OP_LOGE(context->GetNodeName(), "NVFP4 supports the tail axis only"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.scaleAlg == 3 && tilingParam.axis != -1 &&
+            tilingParam.axis != static_cast<int64_t>(xShape.GetDimNum() - 1),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis", std::to_string(tilingParam.axis).c_str(),
+                                              "NVFP4 supports the tail axis only"),
+        return ge::GRAPH_FAILED);
     auto yShapePtr = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
@@ -596,7 +604,9 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
     tilingParam.inputDtypeSize = tilingParam.isFp32Input ? DIGIT_FOUR : DIGIT_TWO;
     CalcTilingKey(inDtype, tilingParam);
     OP_CHECK_IF(SetCalcMode(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Set calculation mode failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                       "Set calculation mode failed; lower layer already reported the first error"),
+                return ge::GRAPH_FAILED);
 
     tilingParam.preAxisSize *= tilingParam.blockSizeNumInAxis;
 
@@ -709,13 +719,19 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     DynamicMxQuantTilingParam tilingParam;
 
     OP_CHECK_IF(CheckDtype(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "The data type check failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                       "The data type check failed; lower layer already reported the first error"),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetAttr(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "The attr get failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                       "The attr get failed; lower layer already reported the first error"),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CheckShape(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                       "The shape check failed; lower layer already reported the first error"),
+                return ge::GRAPH_FAILED);
 
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
@@ -741,7 +757,9 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     tilingParam.inputDtypeSize = tilingParam.isFp32Input ? DIGIT_FOUR : DIGIT_TWO;
 
     OP_CHECK_IF(BaseCalc(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "The base calculation failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                       "The base calculation failed; lower layer already reported the first error"),
+                return ge::GRAPH_FAILED);
 
     // 尾轴模板（block32 或 NVFP4 block16）优先判断，避免被 IsOptForNotLastQuantAxis 误拦截
     // （IsOptForNotLastQuantAxis 不检查 isTailAxis，会导致尾轴 case 路由到 optimize 路径，
@@ -761,14 +779,17 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
         return regbaseTiling.DoTiling();
     }
 
-    OP_CHECK_IF(DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Dotiling failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Dotiling failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
 
     auto* tilingData = context->GetTilingData<DynamicMxQuantTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
 
     OP_CHECK_IF(DynamicMxQuantSetTilingData(tilingData, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "DynamicMxQuantSetTilingData set tiling data fail."),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                       "SetTilingData failed; lower layer already reported the first error"),
                 return ge::GRAPH_FAILED);
 
     if (tilingParam.blockSizeNumInAxis % DIGIT_TWO) {

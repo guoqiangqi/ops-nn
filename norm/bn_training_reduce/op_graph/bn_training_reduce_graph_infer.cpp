@@ -21,7 +21,8 @@ static ge::graphStatus InferDataType4BNTrainingReduce(gert::InferDataTypeContext
     }
     const DataType xDataType = context->GetInputDataType(0);
     if (xDataType != DT_FLOAT16 && xDataType != DT_BF16 && xDataType != DT_FLOAT) {
-        OP_LOGE(context, "BNTrainingReduce input x dtype is not supported: %d.", static_cast<int32_t>(xDataType));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(xDataType).c_str(),
+                                              "supported dtypes are float16, bfloat16 and float32");
         return GRAPH_FAILED;
     }
     if (context->SetOutputDataType(0, DT_FLOAT) != GRAPH_SUCCESS) {
