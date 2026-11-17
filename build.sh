@@ -695,6 +695,7 @@ clean_third_party() {
 }
 
 checkopts() {
+  local clean_command=""
   THREAD_NUM=$(grep -c ^processor /proc/cpuinfo)
   VERBOSE=""
   BUILD_MODE=""
@@ -940,10 +941,8 @@ checkopts() {
           set_example_opt "$@"
           ;;
         experimental) ENABLE_EXPERIMENTAL=TRUE; ENABLE_TORCH_EXTENSION=TRUE ;;
-        make_clean_all) make_clean_all
-                        exit 0 ;;
-        make_clean) make_clean
-                    exit 0 ;;
+        make_clean_all) clean_command=${clean_command:-make_clean_all} ;;
+        make_clean) clean_command=${clean_command:-make_clean} ;;
         no_force) NO_FORCE=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
         rule_launch=*)
@@ -1032,6 +1031,11 @@ checkopts() {
   if [[ $# -gt 0 ]]; then
     print_error "Unexpected argument: $* (only --run_example accepts positional arguments: op_name, mode, pkg_mode)"
     exit 1
+  fi
+
+  if [[ -n "$clean_command" ]]; then
+    "$clean_command"
+    exit $?
   fi
 
   if [[ "$OP_KERNEL_AICPU_UT" != "TRUE" && "$OP_KERNEL_AICPU" != "TRUE" && "$ENABLE_TEST" == "TRUE" &&
