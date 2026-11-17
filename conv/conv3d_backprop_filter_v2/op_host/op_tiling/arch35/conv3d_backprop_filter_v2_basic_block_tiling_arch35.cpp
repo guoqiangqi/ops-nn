@@ -520,7 +520,18 @@ bool Conv3DDWV2BasicBlockTilingArch35::MultiCoreSplitMN()
         return true;
     }
 
-    // 无法满足L1容量，尝试同时进行切kernel和切W
+    // 无法满足L1容量，尝试同时进行切kernel和切W。
+    // 扩维与kernel切分互斥（避免跨group数据混叠，见CalcRealGroup）：兜底前扩维已使能时先关闭扩维
+    // 并重算 M/N 基块，再走 kernel+Wo 兜底，保证 isSplitKernelHW 与 groupEnlarge 不并存
+    if (blockTiling_.groupEnlarge) {
+        disableGroupEnlarge();
+        blockTiling_.groupEnlarge = false;
+        SetShapeTiling(tilingData_.dwTiling);
+        SetAttrTiling(tilingData_.dwTiling);
+        SetBasicBlockAttrsTiling();
+        OP_LOGW(opName_, "normal/splitW tiling failed with groupEnlarge, disable enlarge before "
+                         "splitKernelAndWo fallback to avoid cross-group aliasing.");
+    }
     return !trySplitKernelAndWo();
 }
 
