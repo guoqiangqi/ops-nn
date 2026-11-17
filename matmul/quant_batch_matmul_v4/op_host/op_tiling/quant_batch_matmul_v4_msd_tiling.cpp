@@ -13,9 +13,10 @@
  * \brief
  */
 #include "quant_batch_matmul_v4_msd_tiling.h"
+#include "string"
+#include "vector"
 #include "log/log.h"
 #include "graph/utils/type_utils.h"
-#include "vector"
 #include "error_util.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -107,10 +108,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX1 false can not be nullptr."),
                     return false);
     OP_TILING_CHECK(*transposeX1 != false,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "Unsupported value [%d] for transposeX1, "
-                                                    "Only transposeX1 = false is supported.",
-                                                    *transposeX1),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX1",
+                                                          *transposeX1 ? "true" : "false",
+                                                          "transposeX1 must be false on the A8W4 scenario"),
                     return false;);
     inputParams_.transA = transposeX1 != nullptr && *transposeX1;
     // check transposeX2
@@ -125,16 +125,14 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
     } else {
         antiQuantType = QuantBatchMatmulV4QuantType::K_G;
         OP_TILING_CHECK(inputParams_.groupSize != 256,
-                        VECTOR_INNER_ERR_REPORT_TILIING(
-                            inputParams_.opName,
-                            "Group size only support group k 256 on the A8W4 scenario, actual group sizeN is [%lu]",
-                            inputParams_.groupSize),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(),
+                            "groupSize must be 256 in the A8W4 pergroup scenario"),
                         return false);
         OP_TILING_CHECK(*transposeX2 != false,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                        "Unsupported value [%d] for transposeX2, "
-                                                        "Only transposeX2 = false is supported.",
-                                                        *transposeX2),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2",
+                                                              *transposeX2 ? "true" : "false",
+                                                              "transposeX2 must be false in the A8W4 pergroup scenario"),
                         return false;);
     }
 
@@ -152,33 +150,38 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
     inputParams_.cDtype = context_->GetOutputDesc(Y_OUTPUT_IDX)->GetDataType();
     OP_TILING_CHECK(
         actualADtype != ge::DT_INT8,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input dtype of x1 should be int8, actual dtype is %s",
-                                        ge::TypeUtils::DataTypeToSerialString(actualADtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x1",
+                                              ge::TypeUtils::DataTypeToSerialString(actualADtype).c_str(),
+                                              "the dtype of x1 must be INT8"),
         return false);
     OP_TILING_CHECK(
         inputParams_.bDtype != ge::DT_INT4,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input dtype of x2 should be int4, actual dtype is %s",
-                                        ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2",
+                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+                                              "the dtype of x2 must be INT4"),
         return false);
     OP_TILING_CHECK(inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input dtype of x1Scale should be float32, actual dtype is %s",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "x1Scale",
+                        ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str(),
+                        "the dtype of x1Scale must be FLOAT32"),
                     return false);
     OP_TILING_CHECK(inputParams_.scaleDtype != ge::DT_UINT64,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input dtype of x2Scale should be uint64, actual dtype is %s",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "x2Scale",
+                        ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+                        "the dtype of x2Scale must be UINT64"),
                     return false);
     OP_TILING_CHECK(yOffsetDtype != ge::DT_FLOAT,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "Input dtype of yOffset should be float32, actual dtype is %s",
-                                                    ge::TypeUtils::DataTypeToSerialString(yOffsetDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "yOffset",
+                                                          ge::TypeUtils::DataTypeToSerialString(yOffsetDtype).c_str(),
+                                                          "the dtype of yOffset must be FLOAT32"),
                     return false);
     OP_TILING_CHECK(!(inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16),
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "Output dtype  should be float16 or bfloat16, actual dtype is %s",
-                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "y",
+                        ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
+                        "the dtype of y must be FLOAT16 or BFLOAT16"),
                     return false);
     return true;
 }
@@ -188,19 +191,27 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     inputParams_.aFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(inputParams_.aFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                        inputParams_.opName, "x1", ge::TypeUtils::FormatToSerialString(inputParams_.aFormat).c_str(),
+                        "the format of x1 must be ND"),
+                    return false);
     inputParams_.bFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
     if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(inputParams_.bFormat != ge::FORMAT_ND,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bFormat Only support Nd"), return false);
+                        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                            inputParams_.opName, "x2",
+                            ge::TypeUtils::FormatToSerialString(inputParams_.bFormat).c_str(),
+                            "the format of x2 must be ND"),
+                        return false);
     }
     auto x1Shape = GetShape(X1_IDX);
     auto x1ShapeLen = x1Shape.GetDimNum();
     OP_TILING_CHECK(
         x1ShapeLen != SUPPORT_DIM,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                        "Input x1 dimension should equal to 2, but x1 dimension: %zu.", x1ShapeLen),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1",
+                                                 (std::to_string(x1ShapeLen) + "D").c_str(),
+                                                 "the shape dim of x1 must be 2D"),
         return false);
     actualMSize = x1Shape.GetDim(0);
     inputParams_.mSize = actualMSize * INT4_SIZE;
@@ -228,10 +239,10 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
             bNSize = x2Shape.GetDim(1);
         }
         OP_TILING_CHECK(inputParams_.kSize != static_cast<uint64_t>(bKSize),
-                        VECTOR_INNER_ERR_REPORT_TILIING(
-                            inputParams_.opName,
-                            "The size of k dimension in x1[%lu] is not equal to the size of k dimension in x2[%zu].",
-                            inputParams_.kSize, bKSize),
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "x1, x2",
+                            (std::to_string(inputParams_.kSize) + ", " + std::to_string(bKSize)).c_str(),
+                            "the k dim of x1 and x2 must be equal"),
                         return false);
         inputParams_.nSize = bNSize;
     }
@@ -244,26 +255,26 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerChannel(const gert::Shape& x1Sc
                                                          int64_t x2ScaleShapeLen)
 {
     OP_TILING_CHECK(x1ScaleShapeLen != 1,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input x1Scale dimension should equal to 1, but x1Scale dimension %ld",
-                        x1ScaleShapeLen),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        inputParams_.opName, "x1Scale", (std::to_string(x1ScaleShapeLen) + "D").c_str(),
+                        "the shape dim of x1Scale must be 1D"),
                     return false);
     auto x1ScaleShapeSize = x1ScaleShape.GetDim(0);
     OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeSize) != actualMSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "x1Scale size should equal to mSize %lu, but x1Scale inner dim is %ld",
-                        actualMSize, x1ScaleShapeSize),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        inputParams_.opName, "x1Scale", std::to_string(x1ScaleShapeSize).c_str(),
+                        "the shape size of x1Scale must be equal to mSize"),
                     return false);
     OP_TILING_CHECK(x2ScaleShapeLen != 1,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input x2Scale dimension should equal to 1, but x2Scale dimension is %ld",
-                        x2ScaleShapeLen),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        inputParams_.opName, "x2Scale", (std::to_string(x2ScaleShapeLen) + "D").c_str(),
+                        "the shape dim of x2Scale must be 1D"),
                     return false);
     auto x2ScaleShapeSize = x2ScaleShape.GetDim(0);
     OP_TILING_CHECK(static_cast<uint64_t>(x2ScaleShapeSize) != inputParams_.nSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "x2Scale size should equal to nSize %zu, but x2Scale outer dim is %ld",
-                        inputParams_.nSize, x2ScaleShapeSize),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        inputParams_.opName, "x2Scale", std::to_string(x2ScaleShapeSize).c_str(),
+                        "the shape size of x2Scale must be equal to nSize"),
                     return false);
     return true;
 }
@@ -272,41 +283,40 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerGroup(const gert::Shape& x1Scal
                                                        int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen)
 {
     OP_TILING_CHECK(x1ScaleShapeLen != SUPPORT_DIM,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input x1Scale dimension should equal to 2, but x1Scale dimension %ld",
-                        x1ScaleShapeLen),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        inputParams_.opName, "x1Scale", (std::to_string(x1ScaleShapeLen) + "D").c_str(),
+                        "the shape dim of x1Scale must be 2D"),
                     return false);
     auto x1ScaleShapeInner = x1ScaleShape.GetDim(0);
     auto x1ScaleShapeOuter = x1ScaleShape.GetDim(1);
     OP_TILING_CHECK(
         static_cast<uint64_t>(x1ScaleShapeInner) != actualMSize,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                        "x1Scale inner dim should equal to mSize %lu, but x1Scale inner dim is %ld",
-                                        actualMSize, x1ScaleShapeInner),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            inputParams_.opName, "x1Scale", std::to_string(x1ScaleShapeInner).c_str(),
+            "the shape size of x1Scale must be equal to mSize"),
         return false);
     OP_TILING_CHECK(x1ScaleShapeOuter != 1,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "x1Scale outer dim should equal to 1, but x1Scale outer dim is %ld",
-                                                    x1ScaleShapeOuter),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        inputParams_.opName, "x1Scale", std::to_string(x1ScaleShapeOuter).c_str(),
+                        "the shape size of x1Scale must be equal to 1 when the shape dim of x1Scale is 2D"),
                     return false);
     OP_TILING_CHECK(x2ScaleShapeLen != SUPPORT_DIM,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input x2Scale dimension should equal to 2, but x2Scale dimension is %ld",
-                        x2ScaleShapeLen),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        inputParams_.opName, "x2Scale", (std::to_string(x2ScaleShapeLen) + "D").c_str(),
+                        "the shape dim of x2Scale must be 2D"),
                     return false);
     auto x2ScaleShapeInner = x2ScaleShape.GetDim(0);
     auto x2ScaleShapeOuter = x2ScaleShape.GetDim(1);
     OP_TILING_CHECK(static_cast<uint64_t>(x2ScaleShapeInner) * inputParams_.groupSize != inputParams_.kSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName,
-                        "x2Scale inner dim should equal to nSize %zu / groupSizeK %zu, but x2Scale inner dim is %ld",
-                        inputParams_.nSize, inputParams_.groupSize, x2ScaleShapeInner),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        inputParams_.opName, "x2Scale", std::to_string(x2ScaleShapeInner).c_str(),
+                        "the shape size of x2Scale must be equal to kSize / groupSize"),
                     return false);
     OP_TILING_CHECK(
         static_cast<uint64_t>(x2ScaleShapeOuter) != inputParams_.nSize,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                        "x2Scale outer dim should equal to nSize %zu, but x2Scale outer dim is %ld",
-                                        inputParams_.nSize, x2ScaleShapeOuter),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            inputParams_.opName, "x2Scale", std::to_string(x2ScaleShapeOuter).c_str(),
+            "the shape size of x2Scale must be equal to nSize"),
         return false);
     return true;
 }
@@ -334,15 +344,15 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
     auto yOffsetShape = GetOptionShape(Y_OFFSET_IDX);
     auto yOffsetShapeLen = yOffsetShape.GetDimNum();
     OP_TILING_CHECK(yOffsetShapeLen != 1,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input yOffset dimension should equal to 1, but yOffset dimension %zu",
-                        yOffsetShapeLen),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        inputParams_.opName, "yOffset", (std::to_string(yOffsetShapeLen) + "D").c_str(),
+                        "the shape dim of yOffset must be 1D"),
                     return false);
     auto yOffsetShapeInner = yOffsetShape.GetDim(0);
     OP_TILING_CHECK(static_cast<uint64_t>(yOffsetShapeInner) != inputParams_.nSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input yOffset size should equal to nSize %zu, but yOffset size is %ld",
-                        inputParams_.nSize, yOffsetShapeInner),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        inputParams_.opName, "yOffset", std::to_string(yOffsetShapeInner).c_str(),
+                        "the shape size of yOffset must be equal to nSize"),
                     return false);
     return true;
 }
@@ -602,21 +612,22 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
                     return false);
     if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(inputParams_.kSize % inputParams_.groupSize != 0,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                        "K should be divisible by groupSizek, but now k = %lu,"
-                                                        "groupSize is %lu",
-                                                        inputParams_.kSize, inputParams_.groupSize),
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "kSize, groupSize",
+                            (std::to_string(inputParams_.kSize) + ", " +
+                             std::to_string(inputParams_.groupSize)).c_str(),
+                            "kSize must be divisible by groupSize"),
                         return false);
         OP_TILING_CHECK(inputParams_.groupSize != 256,
-                        VECTOR_INNER_ERR_REPORT_TILIING(
-                            inputParams_.opName, "A8W4 pergroup groupSize should be 256, but now groupSize = %lu",
-                            inputParams_.groupSize),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(),
+                            "groupSize must be 256 in the A8W4 pergroup scenario"),
                         return false);
     } else {
         OP_TILING_CHECK(inputParams_.groupSize != 0,
-                        VECTOR_INNER_ERR_REPORT_TILIING(
-                            inputParams_.opName, "A8W4 perchannel groupSize should be 0, but now groupSize = %lu",
-                            inputParams_.groupSize),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(),
+                            "groupSize must be 0 in the A8W4 perchannel scenario"),
                         return false);
     }
 

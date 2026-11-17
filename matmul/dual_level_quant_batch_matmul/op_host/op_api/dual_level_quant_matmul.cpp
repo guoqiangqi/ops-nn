@@ -41,7 +41,7 @@ const aclTensor* DualLevelQuantBatchMatmul(const aclTensor* x1, const aclTensor*
                            OP_OUTPUT(output),
                            OP_ATTR(dtype, transposeX1, transposeX2, level0GroupSize, level1GroupSize));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         return nullptr;
     }
     ret = ADD_TO_LAUNCHER_LIST_AICORE(

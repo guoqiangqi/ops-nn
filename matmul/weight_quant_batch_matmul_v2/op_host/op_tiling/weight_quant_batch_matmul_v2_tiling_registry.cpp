@@ -59,7 +59,7 @@ static ge::graphStatus ArchNotSupportMmadS8S4(gert::TilingContext* context, plat
 {
     OP_LOGI(context->GetNodeName(), "Platform not support Intrinsic_mmad s8s4");
     OP_TILING_CHECK(CheckPara(context, socVersion) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
                     return ge::GRAPH_FAILED);
     auto platformInfoPtr = context->GetPlatformInfo();
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
@@ -103,7 +103,7 @@ static ge::graphStatus WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext* c
         WeightQuantBatchMatmulV2CheckerFor920R1 wqbmmv2Checker(context);
         OP_TILING_CHECK(
             wqbmmv2Checker.Check() != ge::GRAPH_SUCCESS,
-            VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
+            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
             return ge::GRAPH_FAILED);
         std::vector<int32_t> registerList = {ASW_MIX_PRIORITY, ASW_GENERAL_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
@@ -114,7 +114,7 @@ static ge::graphStatus WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext* c
             WeightQuantBatchMatmulV2Checker4MmadS8S4 wqbmmv2Checker(context);
             OP_TILING_CHECK(
                 wqbmmv2Checker.Check() != ge::GRAPH_SUCCESS,
-                VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
                 return ge::GRAPH_FAILED);
             std::vector<int32_t> registerList = {ITERBATCH_PRIORITY, ASW_PRIORITY};
             return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);

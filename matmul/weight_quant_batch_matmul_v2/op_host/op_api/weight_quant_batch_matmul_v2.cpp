@@ -45,7 +45,7 @@ const aclTensor* WeightQuantBatchMatmulV2(const aclTensor* x, const aclTensor* w
                            OP_OUTPUT(output),
                            OP_ATTR(transposeX, transposeWeight, antiquantGroupSize, dtype, innerPrecise));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         return nullptr;
     }
     ret = ADD_TO_LAUNCHER_LIST_AICORE(WeightQuantBatchMatmulV2,

@@ -79,8 +79,9 @@ static ge::graphStatus InferShapeFracZ(gert::InferShapeContext* context, const g
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(kFromX1 != kFromX2,
-                OP_LOGE(opName, "FRACTAL_Z infershape K mismatch: x1 K=%ld, x2 K=%ld (dim0=%ld * 64)", kFromX1, kFromX2,
-                        x2Dims.GetDim(0)),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    opName, "x1, x2", (std::to_string(kFromX1) + ", " + std::to_string(kFromX2)).c_str(),
+                    "the k dim of x1 and x2 must be equal when the format of x2 is FRACTAL_Z"),
                 return ge::GRAPH_FAILED);
 
     auto* shape_out = context->GetOutputShape(0);
