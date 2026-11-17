@@ -1262,6 +1262,7 @@ TEST(QuantBatchMatmulV3StreamKAllSk, DoubleFp32ScaleRequiresAllSkOnlyWithPostBia
 {
     QBMMV3StreamKTiling tiling(nullptr);
     auto& input = tiling.inputParams_;
+    input.Reset();
     input.aFormat = ge::FORMAT_ND;
     input.bFormat = ge::FORMAT_ND;
     input.cFormat = ge::FORMAT_ND;
@@ -1295,6 +1296,7 @@ TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsInt8MatchingFloatingBiasO
 {
     QBMMV3StreamKTiling tiling(nullptr);
     auto& input = tiling.inputParams_;
+    input.Reset();
     input.aFormat = ge::FORMAT_ND;
     input.bFormat = ge::FORMAT_ND;
     input.cFormat = ge::FORMAT_ND;
@@ -1333,6 +1335,7 @@ TEST(QuantBatchMatmulV3StreamKDtype, RejectsHifloat8AndFp8MixedPair)
 {
     QBMMV3StreamKTiling tiling(nullptr);
     auto& input = tiling.inputParams_;
+    input.Reset();
     input.aFormat = ge::FORMAT_ND;
     input.bFormat = ge::FORMAT_ND;
     input.cFormat = ge::FORMAT_ND;
