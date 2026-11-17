@@ -77,86 +77,44 @@ __aicore__ inline void GruGradKernel<DTYPE>::TransposeOnePlane(GlobalTensor<DTYP
         const int64_t fullSub = bandCols / TILE_C;
         const int64_t tailCols = bandCols % TILE_C;
         const int64_t runsPerSub = (rows + SC - 1) / SC;
-        const int64_t totalRuns = fullSub * runsPerSub;
+        // 尾子带并入 strip: 主块 [0,rowsThis-1) 8列读(越读落下一行头, 平面内安全) + 末行 clamped
+        // 装载(length=tailCols 不越平面界——前次 strip-tail 即因末行越界读跨 workspace 块边界
+        // 在多形状 allocator 复用态 fault); store bc=tailCols 截断丢弃垃圾尾列.
+        const int64_t totalRuns = fullSub * runsPerSub + (tailCols > 0 ? runsPerSub : 0);
         for (int64_t run = localIdx; run < totalRuns; run += pairStride) {
             const int64_t sb = run / runsPerSub;
             const int64_t rc = run % runsPerSub;
             const int64_t c0 = colStart + sb * TILE_C;
             const int64_t r0 = rc * SC;
             const int64_t rowsThis = (rows - r0 < SC) ? (rows - r0) : SC;
-            // 载入 [rowsThis × 8]（块长 32B 多行快路径，单 MTE2），行距 8 落 ubTmp[0,2048)
-            CopyInRow(srcGm, this->ubTmp, r0 * cols + c0, rowsThis, TILE_C, TILE_C, cols - TILE_C);
-            SyncM2toV();
+            if (sb >= fullSub) { // 尾子带: 末行 clamp 装载(免越平面界)
+                const int64_t rMain = rowsThis - 1;
+                if (rMain > 0) {
+                    CopyInRow(srcGm, this->ubTmp, r0 * cols + c0, rMain, TILE_C, TILE_C, cols - TILE_C);
+                }
+                CopyInRow(srcGm, this->ubTmp[rMain * TILE_C], (r0 + rMain) * cols + c0, 1, tailCols, TILE_C, 0);
+                SyncM2toV();
+            } else {
+                // 载入 [rowsThis × 8]（块长 32B 多行快路径，单 MTE2），行距 8 落 ubTmp[0,2048)
+                CopyInRow(srcGm, this->ubTmp, r0 * cols + c0, rowsThis, TILE_C, TILE_C, cols - TILE_C);
+                SyncM2toV();
+            }
             // 条带置换: staged[r*SC+m] = loaded[m*8+r]（表固定; 尾 run 垃圾尾 M3 截断）
             Gather(this->ubTmp[STAGE_OFF], this->ubTmp, this->ubTmp2.template ReinterpretCast<uint32_t>(),
                    static_cast<uint32_t>(0), static_cast<uint32_t>(TILE_C * SC));
             SyncVtoM3();
             // 条带写出: dst 行 [c0, c0+8) × 列 [r0, r0+rowsThis)——单 M3
             // (UB 侧 srcStride 单位 32B 块——CopyOutRow 同款; GM 侧字节)
-            DataCopyExtParams cp(static_cast<uint16_t>(TILE_C), static_cast<uint32_t>(rowsThis * FLOAT_BYTES),
+            const uint16_t bc = (sb >= fullSub) ? static_cast<uint16_t>(tailCols) : static_cast<uint16_t>(TILE_C);
+            DataCopyExtParams cp(bc, static_cast<uint32_t>(rowsThis * FLOAT_BYTES),
                                  static_cast<int64_t>((SC - rowsThis) * FLOAT_BYTES / BLOCK_BYTES),
                                  static_cast<int64_t>(dstPitch - rowsThis) * FLOAT_BYTES, 0);
             DataCopyPad(dstGm[c0 * dstPitch + r0], this->ubTmp[STAGE_OFF], cp);
             SyncM3toM2();
         }
-        // 尾列（band 非 8 整除时）：MTE3 写出(SetValue 标量 GM 写实证不可靠——H=42/85/86/129/
-        // 170/171 + TS%16==0 尾列 16 元窗口零化/错位, dwHh 错而 dwIh/dx/dh0 全对)。
-        constexpr int64_t TAIL_GRP = 8; // 尾列中继槽位数（组内 8 列各占独立槽，与 TRANS_TILE_COLS 同宽）
-        const int64_t slotElems = TRANS_GROUP * this->alignPara;
-        int64_t pendCnt[TAIL_GRP];
-        int64_t pendR0[TAIL_GRP];
-        int64_t pendM[TAIL_GRP];
-        int64_t staged = 0;
-        for (int64_t task = localIdx; task < groups * tailCols; task += pairStride) {
-            const int64_t g = task / tailCols;
-            const int64_t m = colStart + fullSub * TILE_C + task % tailCols;
-            const int64_t r0 = g * TRANS_GROUP;
-            const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
-            // [性能] 批量中继: 组内 8 列各占独立槽位(staged 顺序发射裸 MTE2), 一次 MTE2->MTE3
-            // 直通窄事件后顺序发射裸 MTE3 写出, 组尾一次 MTE3->MTE2 排空(护下组槽位复用)。
-            // 原泛化期逐列 CopyInRow+SyncM2toV+CopyOutRow(SyncVtoM3)+SyncM3toM2 = 3 事件/列,
-            // hPrevT 尾列跨簇×多行组场景的尾列微搬运
-            // (bench 7.3→11.7ms 主因); SetValue 旧版快但标量 GM 写实证不可靠(H=42/85/86/
-            // 129/170/171 尾列 16 元窗口零化/错位)——保持 MTE3 写出语义, 仅重组事件结构。
-            if (staged == TAIL_GRP) {
-                // 纯 MTE 中继: MTE2->MTE3 直通窄事件。V 标量紧致化(GetValue/SetValue)两式实证
-                // 均非确定竞态(492 rel 0.2-0.8 / 219 rel 7e+13, 加 PIPE_ALL 无效——标量写 UB
-                // 对 MTE3 读疑似可见性问题非定序问题), 弃用; 16 条 4B 微事务/列为已证安全代价。
-                SyncM2toM3();
-                for (int64_t i = 0; i < staged; ++i) {
-                    const LocalTensor<float> slot = this->ubTmp3[i * slotElems];
-                    for (int64_t r = 0; r < pendCnt[i]; ++r) {
-                        DataCopyExtParams cp(1, static_cast<uint32_t>(FLOAT_BYTES), 0, 0, 0);
-                        DataCopyPad(dstGm[pendM[i] * dstPitch + pendR0[i] + r], slot[r * this->alignPara], cp);
-                    }
-                }
-                SyncM3toM2();
-                staged = 0;
-            }
-            {
-                const LocalTensor<float> slot = this->ubTmp3[staged * slotElems];
-                for (int64_t r = 0; r < rCnt; ++r) {
-                    DataCopyExtParams cp(1, static_cast<uint32_t>(FLOAT_BYTES), 0, 0, 0);
-                    DataCopyPadExtParams<float> pp(true, 0, 0, 0);
-                    DataCopyPad(slot[r * this->alignPara], srcGm[r0 * cols + m + r * cols], cp, pp);
-                }
-                pendCnt[staged] = rCnt;
-                pendR0[staged] = r0;
-                pendM[staged] = m;
-                ++staged;
-            }
-        }
-        if (staged > 0) {
-            SyncM2toM3();
-            for (int64_t i = 0; i < staged; ++i) {
-                const LocalTensor<float> slot = this->ubTmp3[i * slotElems];
-                for (int64_t r = 0; r < pendCnt[i]; ++r) {
-                    DataCopyExtParams cp(1, static_cast<uint32_t>(FLOAT_BYTES), 0, 0, 0);
-                    DataCopyPad(dstGm[pendM[i] * dstPitch + pendR0[i] + r], slot[r * this->alignPara], cp);
-                }
-            }
-            SyncM3toM2();
-        }
+        // 尾列已并入 strip 尾子带(totalRuns 含尾 run, 末行 clamp 装载)——旧"尾列中继"段删除:
+        // 与 strip 尾 run 并发双写同一 dst 尾区曾致跨核活锁(H=12 实证), 且其 4B 微事务
+        // (tailCols×groups 次 16B 载/写) 是错位形状标量描述符风暴主源.
         // 纪律 5：本核写过的 dst 行带（[colStart, colEnd) x [0, rows) 连续区），终轮 V2C 前一次刷新
         if (bandCols > 0) {
             GlobalTensor<DTYPE> dstView;
