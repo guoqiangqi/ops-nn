@@ -92,14 +92,16 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
         usedCoreNum_ = std::max(int64_t(1), std::min(coreNum, rowTaskTotal));
         int64_t rowTaskPerCore = rowTaskTotal / usedCoreNum_;
         int64_t rowTaskTail = rowTaskTotal - rowTaskPerCore * usedCoreNum_;
-        // grad 分块读取(每块 <= vlT1), 缓冲只需一个向量宽度, w 过大时靠拆 w 分块
+        // grad 缓冲填满 UB(与 y 块各占一半, 双缓冲), w 过大时靠拆 w 分多次读
         int64_t vlT1 = Ops::Base::GetVRegSize(context) / dtypeSize;
-        int64_t gradRowBufElems = vlT1;
         int64_t outRowBufElems = Ops::Base::CeilAlign(inputData_->wX, ubBlockElems);
 
-        // 一次写回 GM 的行数: y 块双缓冲 + grad 行双缓冲 均需放入 UB
         int64_t availableUbBytes = ubSize - UB_RESVERVED_SIZE;
         int64_t rowBytes = outRowBufElems * dtypeSize;
+        int64_t gradRowBufElems = availableUbBytes / (dtypeSize * DOUBLE_BUFFER) / 2;
+        gradRowBufElems = std::max(vlT1, gradRowBufElems);
+        gradRowBufElems = Ops::Base::CeilAlign(gradRowBufElems, ubBlockElems);
+        // 一次写回 GM 的行数: y 块双缓冲 + grad 缓冲双缓冲 均需放入 UB
         int64_t gradRowBytes = gradRowBufElems * dtypeSize;
         int64_t rowsPerBlock = (availableUbBytes - gradRowBytes * DOUBLE_BUFFER) / (rowBytes * DOUBLE_BUFFER);
         rowsPerBlock = std::max(int64_t(1), std::min(rowsPerBlock, rowTaskPerCore));

@@ -345,8 +345,9 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64
             int64_t gradTotal = gradPlanes * hOut * wOut;
             int64_t gradOff = nc * dhwOut + dOut0 * hwOut;
             int64_t baseRow = (dOut0 * tilingData_.sD - d0) * tilingData_.hIn;
-            for (int64_t g = 0; g < gradTotal; g += vlT1) {
-                int64_t chunk = (gradTotal - g < vlT1) ? (gradTotal - g) : vlT1;
+            int64_t gradBufferElems = tilingData_.gradRowBufElems;
+            for (int64_t g = 0; g < gradTotal; g += gradBufferElems) {
+                int64_t chunk = (gradTotal - g < gradBufferElems) ? (gradTotal - g) : gradBufferElems;
                 LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
                 DataCopyExtParams extParams;
                 extParams.blockCount = 1;
@@ -358,12 +359,16 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64
                 DataCopyPad(gradLocal, gradGm_[gradOff + g], extParams, padParams);
                 inQue_.EnQue(gradLocal);
                 gradLocal = inQue_.DeQue<T>();
-                ScatterGradTile((__ubuf__ T*)yBlock.GetPhyAddr() + baseRow * tilingData_.outRowBufElems,
-                                (__ubuf__ T*)gradLocal.GetPhyAddr(), static_cast<uint16_t>(g),
-                                static_cast<uint16_t>(chunk), static_cast<uint16_t>(hOut), static_cast<uint16_t>(wOut),
-                                static_cast<uint16_t>(tilingData_.sD), static_cast<uint16_t>(tilingData_.sH),
-                                static_cast<uint16_t>(tilingData_.sW), static_cast<uint16_t>(tilingData_.hIn),
-                                static_cast<uint16_t>(tilingData_.outRowBufElems));
+                __ubuf__ T* gradBufAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
+                __ubuf__ T* yTileBase = (__ubuf__ T*)yBlock.GetPhyAddr() + baseRow * tilingData_.outRowBufElems;
+                for (int64_t gg = 0; gg < chunk; gg += vlT1) {
+                    int64_t subChunk = (chunk - gg < vlT1) ? (chunk - gg) : vlT1;
+                    ScatterGradTile(
+                        yTileBase, gradBufAddr + gg, static_cast<uint16_t>(g + gg), static_cast<uint16_t>(subChunk),
+                        static_cast<uint16_t>(hOut), static_cast<uint16_t>(wOut), static_cast<uint16_t>(tilingData_.sD),
+                        static_cast<uint16_t>(tilingData_.sH), static_cast<uint16_t>(tilingData_.sW),
+                        static_cast<uint16_t>(tilingData_.hIn), static_cast<uint16_t>(tilingData_.outRowBufElems));
+                }
                 inQue_.FreeTensor(gradLocal);
             }
         }
@@ -373,8 +378,9 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64
         int64_t ncChunk = rowsInBlock / dhIn;
         int64_t gradTotal = ncChunk * dhwOut;
         int64_t gradOff = nc0 * dhwOut;
-        for (int64_t g = 0; g < gradTotal; g += vlT1) {
-            int64_t chunk = (gradTotal - g < vlT1) ? (gradTotal - g) : vlT1;
+        int64_t gradBufferElems = tilingData_.gradRowBufElems;
+        for (int64_t g = 0; g < gradTotal; g += gradBufferElems) {
+            int64_t chunk = (gradTotal - g < gradBufferElems) ? (gradTotal - g) : gradBufferElems;
             LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
             DataCopyExtParams extParams;
             extParams.blockCount = 1;
@@ -386,13 +392,17 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64
             DataCopyPad(gradLocal, gradGm_[gradOff + g], extParams, padParams);
             inQue_.EnQue(gradLocal);
             gradLocal = inQue_.DeQue<T>();
-            ScatterGradTileNc((__ubuf__ T*)yBlock.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
-                              static_cast<uint16_t>(g), static_cast<uint16_t>(chunk),
-                              static_cast<uint16_t>(tilingData_.dOut), static_cast<uint16_t>(hOut),
-                              static_cast<uint16_t>(wOut), static_cast<uint16_t>(tilingData_.sD),
-                              static_cast<uint16_t>(tilingData_.sH), static_cast<uint16_t>(tilingData_.sW),
-                              static_cast<uint16_t>(tilingData_.dIn), static_cast<uint16_t>(tilingData_.hIn),
-                              static_cast<uint16_t>(tilingData_.outRowBufElems));
+            __ubuf__ T* gradBufAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
+            for (int64_t gg = 0; gg < chunk; gg += vlT1) {
+                int64_t subChunk = (chunk - gg < vlT1) ? (chunk - gg) : vlT1;
+                ScatterGradTileNc((__ubuf__ T*)yBlock.GetPhyAddr(), gradBufAddr + gg, static_cast<uint16_t>(g + gg),
+                                  static_cast<uint16_t>(subChunk), static_cast<uint16_t>(tilingData_.dOut),
+                                  static_cast<uint16_t>(hOut), static_cast<uint16_t>(wOut),
+                                  static_cast<uint16_t>(tilingData_.sD), static_cast<uint16_t>(tilingData_.sH),
+                                  static_cast<uint16_t>(tilingData_.sW), static_cast<uint16_t>(tilingData_.dIn),
+                                  static_cast<uint16_t>(tilingData_.hIn),
+                                  static_cast<uint16_t>(tilingData_.outRowBufElems));
+            }
             inQue_.FreeTensor(gradLocal);
         }
     } else {
@@ -416,9 +426,10 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64
             __ubuf__ T* yBaseAddr = (__ubuf__ T*)yBlock.GetPhyAddr() + r * tilingData_.outRowBufElems;
 
             if (wOut >= vlT1) {
-                // W 拆: 按 vlT1 分块读取 grad, 每块一次 scatter
-                for (int64_t wOff = 0; wOff < wOut; wOff += vlT1) {
-                    int64_t chunk = (wOut - wOff < vlT1) ? (wOut - wOff) : vlT1;
+                // W 拆: 按 gradBufferElems 分块读取 grad, 每块 ScatterGradRow 内部再拆 vlT1
+                int64_t gradBufferElems = tilingData_.gradRowBufElems;
+                for (int64_t wOff = 0; wOff < wOut; wOff += gradBufferElems) {
+                    int64_t chunk = (wOut - wOff < gradBufferElems) ? (wOut - wOff) : gradBufferElems;
                     LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
                     DataCopyExtParams extParams;
                     extParams.blockCount = 1;
