@@ -123,11 +123,11 @@ static inline bool CheckShape(const aclTensorList* x, const aclScalarList* scala
         return false;
     }
 
-    // tensor 维度检查，且 out 的 view shape 必须与 x 完全一致
+    // tensor 维度检查。out 与 x 的 view shape 关系不在 L2 校验，与 autogen 一致：
+    // tiling 仅要求 out 的 shape size >= x 的 shape size，不要求形状完全相同。
     for (uint64_t i = 0; i < x->Size(); i++) {
         OP_CHECK_MAX_DIM((*x)[i], MAX_SUPPORT_DIMS_NUMS, return false);
         OP_CHECK_MAX_DIM((*out)[i], MAX_SUPPORT_DIMS_NUMS, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL((*out)[i], (*x)[i], return false);
     }
     return true;
 }

@@ -122,12 +122,12 @@ static inline bool CheckTensorListSize(const aclTensorList* x1, const aclTensorL
 }
 
 static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* x3,
-                              const aclTensorList* out)
+                              [[maybe_unused]] const aclTensorList* out)
 {
+    // out 与 x1 的 view shape 关系不在 L2 校验，与 autogen 一致。
     for (uint64_t i = 0; i < x1->Size(); i++) {
         OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*x2)[i], return false);
         OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*x3)[i], return false);
-        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*out)[i], return false);
     }
     return true;
 }

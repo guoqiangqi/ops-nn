@@ -162,17 +162,15 @@ aclnnStatus aclnnForeachPowScalarList(
       <td>传入的x、scalars、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x、scalars、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
-      <td>x与out的shape不满足约束。</td>
+      <td>x、scalars、out的TensorList元素个数不一致。</td>
     </tr>
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>
@@ -181,7 +179,12 @@ aclnnStatus aclnnForeachPowScalarList(
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>
     <tr>
-      <td>scalars中元素的个数与x中Tensor的个数不相等。</td>
+      <td>x或out中存在空指针Tensor。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>x与out的shape不满足约束。</td>
     </tr>
   </tbody></table>
 

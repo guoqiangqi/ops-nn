@@ -164,17 +164,15 @@ aclnnStatus aclnnForeachPowScalarList(
       <td>x, scalars, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>The data type of x, scalars, or out is not in the supported range.</td>
     </tr>
     <tr>
       <td>The data types of x and out are different.</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
-      <td>The shapes of x and out do not satisfy the constraints.</td>
+      <td>The number of tensors in the TensorList of x, scalars, or out is inconsistent.</td>
     </tr>
     <tr>
       <td>The data types of tensors in x or out are inconsistent.</td>
@@ -183,7 +181,12 @@ aclnnStatus aclnnForeachPowScalarList(
       <td>The dimensions of tensors in x or out exceed 8.</td>
     </tr>
     <tr>
-      <td>The number of elements in scalars is not equal to the number of tensors in x.</td>
+      <td>A null tensor exists in x or out.</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>The shapes of x and out do not satisfy the constraints.</td>
     </tr>
   </tbody></table>
 
