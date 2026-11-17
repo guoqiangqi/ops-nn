@@ -75,7 +75,7 @@ static ge::graphStatus CheckScaleForTransposeBatchMatMul(const InferShapeContext
     if (shape_scale->GetDimNum() != 1) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "scale",
                                                  std::to_string(shape_scale->GetDimNum()).c_str(),
-                                                 "the scale tensor must be 1-dimensional");
+                                                 "the shape dim of scale must be 1");
         return ge::GRAPH_FAILED;
     }
     int64_t expected_scale_dim = 0;
@@ -222,12 +222,14 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
             if (shape_scale->GetDimNum() != 1) {
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(name_op, "scale",
                                                          std::to_string(shape_scale->GetDimNum()).c_str(),
-                                                         "the scale tensor must be 1-dimensional");
+                                                         "the shape dim of scale must be 1");
                 return ge::GRAPH_FAILED;
             }
             if (shape_scale->GetDim(0) != expected_scale_dim) {
+                const std::string reason = "the first dimension of scale must equal n * b (" +
+                                           std::to_string(expected_scale_dim) + ")";
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(name_op, "scale", Ops::Base::ToString(*shape_scale).c_str(),
-                                                      "the first dimension of scale must equal n * b");
+                                                      reason.c_str());
                 return ge::GRAPH_FAILED;
             }
         }
