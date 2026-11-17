@@ -15,9 +15,8 @@
  * 结构对标 MatMul 类算子的 cube 主循环(参考 batch_mat_mul_v3 用户级
  * SetSingleShape/SetTensor 按块设置、内层循环状态在寄存器推进的形态):
  *   1. M/N 块入口: 复用原 CalcA1*Dn2NzLoadParams(kIdx=0) 一次设置 K 不变参数,
- *      窗口级尺寸(mid/tail coutSize)与 B1 固定偏移成分一次计算;
- *      首个 A1 装载在 A 侧窗口尺寸就绪后立即发射(交错发射), MTE2 提前
- *      吞数据, B 侧参数在其后计算 — 压缩块头"参数串行→首装载"段
+ *      窗口级参数紧凑单块紧邻 Phase1 计算(与 Phase1/2 共享取指行, 避免独立
+ *      冷区的逐行 miss)
  *   2. K 循环: 每迭代仅一条比较选择 K 尺寸(kVal), 零表查找零额外 load;
  *      load3d_/mmad_ 描述符与 L0 乒乓地址在循环入口取一次驻寄存器/局部,
  *      迭代内只更新变化域(消除经由 ctx 的逐字段重读 — 调用点别名使
@@ -205,50 +204,16 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint32_t tailK = self->ctx.tailK_;
     const uint32_t singleShapeCout = self->ctx.singleShapeCout_;
 
-    // Single gate for all preload/keep consumption checks: when no feature
-    // was armed for this block (calRound=1, admission failed, or full-load),
-    // all three flags are statically 0 and the entire check block is bypassed.
-    const bool featuresActive = (self->ctx.a1HeadPreloaded_ != 0) || (self->ctx.b1HeadPreloaded_ != 0) ||
-                                (self->ctx.b1KeepActive_ != 0) || (self->ctx.curEnableFullLoad_ != 0);
-
-    // ---- Phase 2a: A 侧窗口尺寸(块内不变, 2 次除法) ----
-    // mid/tail 窗口 coutSize 与原 CalcCurCoutSizeA1 的 kaL1Size 公式一致(A1 侧按
-    // stepKa 边界), B1 侧参数延迟到首装载之后计算(交错发射)
+    // ---- Phase 2: 窗口级参数(块内不变)一次计算 ----
+    // 紧凑单块、紧邻 Phase1 排列: 窗口参数计算与 Phase1/2 共享取指行(冷穿行
+    // 单价 ~200t), 不拆成独立冷区(实测独立冷区 miss 单价 ~600t, prologue 取指
+    // 占比 67%)。mid/tail 窗口 coutSize 与原 CalcCurCoutSizeA1/B1 的 kaL1Size
+    // 公式一致(A1 侧按 stepKa 边界, B1 侧按 stepKb 边界); B1 固定偏移的三种
+    // 布局变体镜像 LoadGmDataToB1 的 offset 公式(curHkIdx_/curWkIdx_ 在
+    // GM_TO_L1 全 hkwk 装载下恒为 0)
     const uint32_t midCoutSizeA = DivHkWk<Intf>(self, self->ctx.curStepKa_ * baseK);
     const uint32_t tailCoutSizeA = DivHkWk<Intf>(self, (self->ctx.stepKaTail - 1) * baseK + tailK);
     const uint64_t tailBoundaryA = self->ctx.kIterStepKaTail;
-
-    // ---- Phase 3a: 首个 A1 GM→L1 装载(交错发射) ----
-    // A 侧参数已就绪即发射, MTE2 提前搬运; B 侧窗口参数在装载后计算
-    if ASCEND_IS_AIC_SCALAR {
-        // kIdx=0 的窗口参数: coutIdx=0, A1 偏移退化为 srcAOff0
-        const uint32_t szA0raw = (tailBoundaryA == 0) ? tailCoutSizeA : midCoutSizeA;
-        const uint32_t initCoutSizeA = szA0raw < singleShapeCout ? szA0raw : singleShapeCout;
-        if (unlikely(featuresActive)) {
-            if (unlikely(self->ctx.a1HeadPreloaded_ != 0)) {
-                self->ctx.a1HeadPreloaded_ = 0;
-                auto savedMStartPt = self->ctx.load3d_.mStartPt;
-                auto savedMExtension = self->ctx.load3d_.mExtension;
-                self->ctx.load3d_ = self->ctx.xblkLoad3d_;
-                self->ctx.load3d_.mStartPt = savedMStartPt;
-                self->ctx.load3d_.mExtension = savedMExtension;
-                self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
-                // The snapshot fmatrix is invalid here (overwritten by the next
-                // round of arming before consumption); Phase 1 already computed
-                // this block's own fmatrix, so recompute to undo the clobber.
-                uint32_t woExpandCur = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
-                Convolution3DBackpropFunc::CalcSetFmatrixParams<Intf>(self, self->ctx.curHoSize_, woExpandCur);
-            } else {
-                IssueA1LoadFast<Intf>(self, srcAOff0, initCoutSizeA, dn2NzA, dstAOff, needZeroInit);
-            }
-        } else {
-            IssueA1LoadFast<Intf>(self, srcAOff0, initCoutSizeA, dn2NzA, dstAOff, needZeroInit);
-        }
-    }
-
-    // ---- Phase 2b: B 侧窗口参数(块内不变) + kIdx=0 窗口偏移 ----
-    // B1 固定偏移的三种布局变体镜像 LoadGmDataToB1 的 offset 公式
-    // (curHkIdx_/curWkIdx_ 在 GM_TO_L1 全 hkwk 装载下恒为 0)
     const uint32_t midCoutSizeB = DivHkWk<Intf>(self, self->ctx.curStepKb_ * baseK);
     const uint32_t tailCoutSizeB = DivHkWk<Intf>(self, (self->ctx.stepKbTail - 1) * baseK + tailK);
     const uint64_t tailBoundaryB = self->ctx.kIterStepKbTail;
@@ -258,8 +223,29 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint64_t kdOff = static_cast<uint64_t>(curInnerKdIdx) * self->ctx.tiling_->hkWk;
     const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(cinG));
 
-    // ---- Phase 3b: 首个 B1 GM→L1 装载 ----
+    // ---- Phase 3: initial A1/B1 load (kIdx=0) ----
+    // 跨块预取/驻留消费按各自标志独立判定(等价于原 featuresActive 聚合门:
+    // 标志全 0 时各分支均走直装路径); kIdx=0 窗口参数: coutIdx=0,
+    // A1 偏移退化为 srcAOff0, B1 偏移只剩固定成分
     if ASCEND_IS_AIC_SCALAR {
+        const uint32_t szA0raw = (tailBoundaryA == 0) ? tailCoutSizeA : midCoutSizeA;
+        const uint32_t initCoutSizeA = szA0raw < singleShapeCout ? szA0raw : singleShapeCout;
+        if (unlikely(self->ctx.a1HeadPreloaded_ != 0)) {
+            self->ctx.a1HeadPreloaded_ = 0;
+            auto savedMStartPt = self->ctx.load3d_.mStartPt;
+            auto savedMExtension = self->ctx.load3d_.mExtension;
+            self->ctx.load3d_ = self->ctx.xblkLoad3d_;
+            self->ctx.load3d_.mStartPt = savedMStartPt;
+            self->ctx.load3d_.mExtension = savedMExtension;
+            self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
+            // The snapshot fmatrix is invalid here (overwritten by the next
+            // round of arming before consumption); Phase 1 already computed
+            // this block's own fmatrix, so recompute to undo the clobber.
+            uint32_t woExpandCur = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+            Convolution3DBackpropFunc::CalcSetFmatrixParams<Intf>(self, self->ctx.curHoSize_, woExpandCur);
+        } else {
+            IssueA1LoadFast<Intf>(self, srcAOff0, initCoutSizeA, dn2NzA, dstAOff, needZeroInit);
+        }
         uint64_t initBOff;
         if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
             initBOff = curCinIdx + kdOff * cinAlign;
@@ -279,7 +265,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         }
     }
 
-    // ---- Phase 3c: 循环驻留状态(寄存器/局部) ----
+    // ---- Phase 3c: 循环驻留状态(寄存器/局部, 保留) ----
     // load3d_/mmad_ 描述符取局部副本: 循环内调用点以 self 指针为参,
     // 别名分析使编译器无法跨迭代缓存 ctx 字段, 每迭代经 ctx 逐字段重读;
     // 局部副本仅更新变化域(kStartPt/kExtension、k/cmatrixInitVal)。
@@ -355,7 +341,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                     CrossBlockPreloadA1<Intf, false>(self, kIdx);
                 }
             }
-            if (l0bKIdx == 0 && (likely(!featuresActive) || likely(self->ctx.b1KeepActive_ == 0))) {
+            if (l0bKIdx == 0 && likely(self->ctx.b1KeepActive_ == 0)) {
                 const uint64_t nextB1KIdx = kIdx + curStepKb;
                 if (nextB1KIdx < kIter) {
                     const uint32_t coutIdxT = DivHkWk<Intf>(self, static_cast<uint32_t>(nextB1KIdx) * baseK);
