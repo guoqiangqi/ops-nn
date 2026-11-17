@@ -42,7 +42,14 @@
 
 namespace BpSmallShape {
 
-template <typename SrcT>
+// kSplit2Core：小shape核间切K模式（host复用DoStreamKTiling结果准入：streamkType=BATCHDOUT/HWOUT
+// 且coreStreamK=2，blockDim=usedCoreNum=2*totalCnt）。2个cube核（block_idx>>1为共享基本块、
+// block_idx&1为切分轴核序号kCoreIdx）按tiling的BATCHDOUT/HWOUT策略各算同一tile的一部分：
+//   BATCHDOUT：核j算bd段[j*singleCoreBatchDout, +len)，K(howo)全量
+//   HWOUT：核j算K段[j*singleCoreK, +len)（singleCoreK=Ceil(ho/2)*wo，wo对齐——批首wo对齐
+//          准入（wo|baseK或单批）对切分后K区间同样成立），batchDout全量
+// 各自块尾直接fixpipe到同一y区域随路(atomic)累加——依赖入口清零，无vector核间累加、无跨核同步
+template <typename SrcT, bool kSplit2Core = false>
 class ConvBackpropFilterSmallShape {
 public:
     __aicore__ inline void Init(const SmallShapeConfig& cfg, GM_ADDR fmap, GM_ADDR dy, GM_ADDR y)
@@ -64,15 +71,20 @@ public:
 
     __aicore__ inline void Process()
     {
-        // blockDim = coreNum = totalCnt，每核恰一个基本块；防御保留
+        // blockDim=2*totalCnt（切K，coreStreamK=2）/totalCnt（不切K）≤ coreNum=硬件核数；防御保留
         if (block_idx >= ctx_.cfg.coreNum) {
+            return;
+        }
+        // 切K退化场景（本核K段或bd段为0，如BATCHDOUT/HWOUT尾核截断）：无计算无搬出
+        // （atomic累加要求恰有一次有效写或零次，另一核单写即终值）
+        if (ctx_.kLenTotal == 0 || ctx_.bdLenTotal == 0) {
             return;
         }
         bool isFirstMmad = true;
         uint32_t l1Seq = 0; // L1集游标：批粒度递增，保证集严格交替
         uint32_t l0Seq = 0; // L0半区游标：子块粒度递增，保证半区严格交替
-        const uint32_t batchDout = ctx_.cfg.batch * ctx_.cfg.dout;
-        for (uint32_t bd = 0; bd < batchDout; bd++) {
+        const uint32_t kEnd = ctx_.kOffset + ctx_.kLenTotal; // 本核K区间终点（不切时=howo）
+        for (uint32_t bd = ctx_.bdStart; bd < ctx_.bdStart + ctx_.bdLenTotal; bd++) {
             const uint32_t bIdx = bd / ctx_.cfg.dout;
             const uint32_t oIdx = bd - bIdx * ctx_.cfg.dout;
             // 本轮A/B源基址：dedy[batch][cout段][dout]、fmap[batch][cin段][din=oIdx+dkIdx]
@@ -81,9 +93,11 @@ public:
                                      oIdx * ctx_.howo;
             const uint64_t fmapRound = (static_cast<uint64_t>(bIdx) * ctx_.cfg.cin + nIdx_ * ciBase_) * ctx_.dhwI +
                                        (oIdx + dkIdx_) * ctx_.hwI;
-            // 驻留批循环：每批一次GM→L1装载（min(stepKa,stepKb)个baseK分块），尾批收缩
-            for (uint32_t bStart = 0; bStart < ctx_.howo; bStart += ctx_.residencyK) {
-                const uint32_t bKLen = BatchKLen(ctx_.cfg, ctx_.residencyK, bStart);
+            // 驻留批循环：每批一次GM→L1装载（min(stepKa,stepKb)个baseK分块），尾批收缩；
+            // 切K(HWOUT)时批首从kOffset起、批界收敛到本核K区间终点（kOffset为wo对齐，
+            // 批内子块mStartPt=j*baseK游走公式对切分后区间不变）
+            for (uint32_t bStart = ctx_.kOffset; bStart < kEnd; bStart += ctx_.residencyK) {
+                const uint32_t bKLen = BatchKLen(ctx_.residencyK, bStart, kEnd);
                 const uint32_t nChunk = CeilDivU64(bKLen, ctx_.cfg.baseK);
                 const uint32_t l1Set = l1Seq & l1DbMask_;
                 l1Seq++;
@@ -135,6 +149,45 @@ private:
         ctx_.hwI = cfg.hi * cfg.wi;
         ctx_.kIter = CeilDivU64(ctx_.howo, cfg.baseK);
 
+        // 核间切K：复用DoStreamKTiling的BATCHDOUT/HWOUT策略（切分参数经tilingData下发）；
+        // 核j（kCoreIdx=block_idx&1）的K区间[kOffset, kOffset+kLenTotal)、bd区间[bdStart, +bdLenTotal)
+        const uint32_t batchDout = cfg.batch * cfg.dout;
+        if constexpr (kSplit2Core) {
+            kCoreIdx_ = block_idx & 1; // 切分轴核序号（coreStreamK=2）
+            if (cfg.streamkType == SS_STREAMK_HWOUT) {
+                // HWout：核j算K段[j*singleCoreK, +singleCoreK)（singleCoreK=Ceil(ho/2)*wo，wo对齐），
+                // 尾核截断到howo；batchDout全量
+                const uint64_t kOff = static_cast<uint64_t>(kCoreIdx_) * cfg.singleCoreK;
+                ctx_.kOffset = static_cast<uint32_t>(kOff);
+                uint64_t kLen = 0;
+                if (ctx_.howo > kOff) {
+                    kLen = ctx_.howo - kOff;
+                    kLen = (kLen < cfg.singleCoreK) ? kLen : cfg.singleCoreK;
+                }
+                ctx_.kLenTotal = static_cast<uint32_t>(kLen);
+                ctx_.bdStart = 0;
+                ctx_.bdLenTotal = batchDout;
+            } else { // SS_STREAMK_BATCHDOUT
+                // BatchDout：核j算bd段[j*singleCoreBatchDout, +singleCoreBatchDout)（=Ceil(bd/2)），
+                // 尾核截断到bd；K(howo)全量
+                const uint64_t bdStart = static_cast<uint64_t>(kCoreIdx_) * cfg.singleCoreBatchDout;
+                ctx_.bdStart = static_cast<uint32_t>(bdStart);
+                uint64_t bdLen = 0;
+                if (batchDout > bdStart) {
+                    bdLen = batchDout - bdStart;
+                    bdLen = (bdLen < cfg.singleCoreBatchDout) ? bdLen : cfg.singleCoreBatchDout;
+                }
+                ctx_.bdLenTotal = static_cast<uint32_t>(bdLen);
+                ctx_.kOffset = 0;
+                ctx_.kLenTotal = ctx_.howo;
+            }
+        } else {
+            ctx_.kOffset = 0;
+            ctx_.kLenTotal = ctx_.howo;
+            ctx_.bdStart = 0;
+            ctx_.bdLenTotal = batchDout;
+        }
+
         // 驻留批K长上界：min(stepKa,stepKb)块×baseK（A/B同批装载同批消费取min；
         // sK<=min(stepKa,stepKb)保证批足迹≤AL1/BL1预算），clamp至[baseK, min(SS_BATCH_K_MAX,howo)]
         // （uint16防御；kIter=1时收敛为howo单批，足迹不超过实批）
@@ -145,11 +198,12 @@ private:
         residencyK = (residencyK > residencyCap) ? residencyCap : residencyK;
         ctx_.residencyK = residencyK;
 
-        // 本核基本块索引与段长（尾核取尾值；baseN为hk*wk*16整倍保证nLen恒为hwK整倍）
+        // 本核基本块索引与段长（尾核取尾值；baseN为hk*wk*16整倍保证nLen恒为hwK整倍）；
+        // 切K时2核共享一个基本块（block_idx>>1），切分轴核序号=block_idx&1（见上方kCoreIdx_派生）
         const uint64_t nTotal = static_cast<uint64_t>(cfg.cin) * ctx_.hwK;
         const uint32_t nCnt = CeilDivU64(nTotal, cfg.baseN);
         const uint32_t mCnt = CeilDivU64(cfg.cout, cfg.baseM);
-        const uint64_t blockIdx = block_idx;
+        const uint64_t blockIdx = kSplit2Core ? (block_idx >> 1) : block_idx;
         dkIdx_ = static_cast<uint32_t>(blockIdx % cfg.dk);
         nIdx_ = static_cast<uint32_t>((blockIdx / cfg.dk) % nCnt);
         mIdx_ = static_cast<uint32_t>(blockIdx / (static_cast<uint64_t>(nCnt) * cfg.dk));
@@ -214,6 +268,7 @@ private:
     uint32_t mIdx_ = 0;
     uint32_t nIdx_ = 0;
     uint32_t dkIdx_ = 0;
+    uint32_t kCoreIdx_ = 0; // 核间切K时的切分轴核序号（0/1：BATCHDOUT下为bd段序、HWOUT下为K段序）
     uint32_t ciBase_ = 1;
     uint32_t l1Db_ = 1; // L1缓冲集深度（min(al1Pbuffer,bl1Pbuffer)）
     uint32_t l0Db_ = 1; // L0A/L0B半区深度（min(al0Pbuffer,bl0Pbuffer)）
