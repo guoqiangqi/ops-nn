@@ -301,7 +301,7 @@ def main(args):
     dist.barrier()
 
     candidate = None
-    compact = False
+    mc2_ccu_layout = None
     native_report = args.output_dir.resolve() / f'native_runtime_rank_{rank}.json'
     if not (args.baseline_only or args.rs_only):
         os.environ['CANNBOTDSL_NATIVE_BINARY_REPORT'] = str(native_report)
@@ -310,7 +310,11 @@ def main(args):
             prepare_mega_recurrent_kda_mc2,
         )
         candidate = mega_recurrent_kda_mc2
-        compact = (MB, S) == getattr(sys.modules[candidate.__module__], '_COMPACT_B1_S8', None)
+        candidate_module = sys.modules[candidate.__module__]
+        layouts = getattr(candidate_module, '_COMPACT_S8_LAYOUTS', {
+            getattr(candidate_module, '_COMPACT_B1_S8', None): 'compact_b1_s8',
+        })
+        mc2_ccu_layout = layouts.get((MB, S))
     # Reuse the existing CCU-MS communicator for the fused RS.
     mc2_group = None if candidate is None else rs_group
     mc2_group_warmup = None
@@ -442,7 +446,7 @@ def main(args):
                            'qkv_format': args.qkv_format, 'paired_mx_scale': args.paired_mx_scale,
                            'scope': 'standalone_rs' if standalone else 'MegaKDA + complete RS, without Commit or AG',
                            'baseline_only': args.baseline_only,
-                           'mc2_ccu_layout': 'compact_b1_s8' if compact else None,
+                           'mc2_ccu_layout': mc2_ccu_layout,
                            'blocks': BLOCKS, 'warmup_per_block': WARMUP, 'calls_per_block': CALLS,
                            'capture_layout': ('ten_calls_one_graph' if args.task_ten_call_graph else
                                               'single_call_graph'),

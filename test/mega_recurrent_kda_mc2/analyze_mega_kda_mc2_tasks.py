@@ -25,6 +25,8 @@ RANKS, BLOCKS, CALLS = 8, 5, 10
 SINGLE_CALL_GRAPH = 'single_call_graph'
 TEN_CALL_GRAPH = 'ten_calls_one_graph'
 COMPACT_B1_S8 = 'compact_b1_s8'
+COMPACT_B4_S8 = 'compact_b4_s8_rank_major'
+COMPACT_S8_SHAPES = {COMPACT_B1_S8: (1, 8), COMPACT_B4_S8: (4, 8)}
 TEN_CALL_STATE_POLICIES = {
     False: 'ten independent mutable Conv/Replay sets and shared readonly checkpoint; reset before warmup and measurement',
     True: 'fixed input; ten independent output destinations reset before warmup and measurement',
@@ -143,9 +145,9 @@ def _scope(tasks, path, mb, label, *, mc2_ccu_layout=None):
     if path == PATHS[0]:
         if not ccu or min(_task_start(e) for e in ccu) < _task_end(mix) - TOL_US:
             raise RuntimeError(f'{label}: expected an independent CCU RS after MegaKDA')
-        if mc2_ccu_layout == COMPACT_B1_S8 and len(ccu) != 1:
+        if mc2_ccu_layout in COMPACT_S8_SHAPES and len(ccu) != 1:
             raise RuntimeError(f'{label}: expected one baseline CCU RS for the compact comparison')
-    elif path != STANDALONE_RS and mc2_ccu_layout == COMPACT_B1_S8:
+    elif path != STANDALONE_RS and mc2_ccu_layout in COMPACT_S8_SHAPES:
         if sorted(streams.values()) != [2]:
             raise RuntimeError(f'{label}: compact MC2 requires data and finish on one stream: {dict(streams)}')
         data, finish = sorted(ccu, key=lambda event: (_task_start(event), int(event['args']['Task Id'])))
@@ -195,7 +197,7 @@ def _ten_call_scopes(tasks, path, mb, label, *, mc2_ccu_layout=None):
             if len(ccus) != CALLS:
                 raise RuntimeError(f'{label}: expected one independent CCU RS per call, found {len(ccus)} total')
             logical_calls = [[mix, ccu] for mix, ccu in zip(mixes, ccus)]
-        elif mc2_ccu_layout == COMPACT_B1_S8:
+        elif mc2_ccu_layout in COMPACT_S8_SHAPES:
             if sorted(streams.values()) != [2 * CALLS]:
                 raise RuntimeError(f'{label}: compact MC2 requires {2 * CALLS} data/finish launches on one stream: {dict(streams)}')
             logical_calls = [[mix, *ccus[2 * index:2 * index + 2]] for index, mix in enumerate(mixes)]
@@ -227,10 +229,13 @@ def _span_scope(capture_layout, standalone):
 
 
 def _check_mc2_ccu_layout(layout, mb, sequence, candidate, label):
-    if layout is not None and layout != COMPACT_B1_S8:
+    if layout is None:
+        return
+    if layout not in COMPACT_S8_SHAPES:
         raise ValueError(f'{label}: unknown MC2 CCU layout {layout!r}')
-    if layout == COMPACT_B1_S8 and ((mb, sequence) != (1, 8) or not candidate):
-        raise ValueError(f'{label}: compact MC2 CCU layout is limited to B1/S8 candidate captures')
+    expected_mb, expected_sequence = COMPACT_S8_SHAPES[layout]
+    if (mb, sequence) != (expected_mb, expected_sequence) or not candidate:
+        raise ValueError(f'{label}: {layout} is limited to B{expected_mb}/S{expected_sequence} candidate captures')
 
 
 def parse_rank(profile, rank, mb, paths=PATHS, *, capture_layout=SINGLE_CALL_GRAPH,
@@ -617,7 +622,7 @@ def parse_case(root):
                                  else 'median5_max8_rank_mean10_single_call_diagnostic'),
             'mc2_ccu_layout': mc2_ccu_layout,
             'candidate_launch_policy': ('both MC2 paths run data and finish after MIX'
-                                        if mc2_ccu_layout == COMPACT_B1_S8 else None),
+                                        if mc2_ccu_layout in COMPACT_S8_SHAPES else None),
             'graph_diagnostics': ('block graph envelope and submit latency divided by ten calls'
                                   if capture_layout == TEN_CALL_GRAPH else 'one graph per logical call'),
             'raw_audit': audits, 'shared_host_block_entry_clock': shared_host_clock, 'paths': summary,

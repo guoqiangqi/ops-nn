@@ -1,12 +1,12 @@
 # TP8 MegaKDA MC2 验证入口
 
-计算实现复制自 `_8/master@df5295e583543d636f1cc1cad918f14d33fd4d40`，OProj 发布和 CCU 通信接在本目录的专用计算副本上。MC2 公开入口及紧凑 B1/S8 路径均使用本算子自己的 Native 产物。
+计算实现复制自 `_8/master@df5295e583543d636f1cc1cad918f14d33fd4d40`，OProj 发布和 CCU 通信接在本目录的专用计算副本上。MC2 公开入口及紧凑 S8 路径均使用本算子自己的 Native 产物。
 
 每卡 B8、S8 使用分块重叠。在 32 AIC 下，这组形状走最新 MegaKDA 的 64 行 OProj 发布块。当前 producer 在递推任务分发时把块内请求映射回原逻辑请求，按原坐标预取输入和 checkpoint、写入 PA 记录。门控直接写入按发布顺序排列的 BF16 工作区，64 行 OProj 连续读取并写入 CCU 源缓冲。全部 AIC 完成写出后，AIC0 发布就绪标志。B8/S8 新增门控工作区为 1.5 MiB/卡；不同版本的延迟按下文口径实测。
 
-S8 融合调用沿用 32 AIC/64 AIV。B1/S8 用私有 head-panel 计算，随后在同流执行 CCU Data 与读完屏障。B3、B4、B6、B7 沿用 B8 的 64 行 OProj 和 K 方向分块 256，每块写完后发布一个本地请求对应的所有目的 rank 数据。B4 从整窗 HeadStream 切换到这条分块路径。门控输出按 CCU 目的 rank 交错写入工作区，CCU 等待覆盖对应 RS 分片的 OProj 块。
+S8 融合调用沿用 32 AIC/64 AIV。B1/S8 用私有 head-panel 计算。B4/S8 候选在同一私有 Native 变体内走整窗 HeadStream，OProj 按目的 rank 连续写出。两种路径都在计算之后同流提交一个 CCU 数据任务和读完屏障，串行诊断与默认入口使用相同的通信链。B4/S8 数据任务在每个目的 rank 的 448 KiB 分片内运行四次 112 KiB 硬件循环。B3、B6、B7 沿用 B8 的 64 行 OProj 和 K 方向分块 256。每块写完后发布一个本地请求对应的所有目的 rank 数据，CCU 等待覆盖对应 RS 分片的 OProj 块。
 
-`samples/mega_recurrent_kda_mc2/mega_recurrent_kda_mc2.cpp` 按 `[本地请求, 目的rank, S, H]` 读取源缓冲，按 `[本地请求, S, H]` 写本 rank 的 RS 输出。S8 每段 28 路、S4 每段 14 路，单路处理 4 KiB。S4 沿用基线的小 batch 投影或 128/256 行投影块，每个 RS 段等待完整覆盖它的 OProj 块。计算模块和 tuner 源码均位于本目录。公开入口覆盖 **TP8 × 每卡 B1–16 × S4/S8** 的 BSH 路径。QKV 支持 BF16、MXFP8 E4M3FN 和 E5M2，S4、S8 分块路径和紧凑 S8 路径各导出三种 QKV 格式，共九个 Native 变体。
+`samples/mega_recurrent_kda_mc2/mega_recurrent_kda_mc2.cpp` 的分块重叠路径按 `[本地请求, 目的rank, S, H]` 读取源缓冲，紧凑路径按 `[目的rank, 本地请求, S, H]` 读取。两条路径都按 `[本地请求, S, H]` 写本 rank 的 RS 输出。S8 每段 28 路、S4 每段 14 路，单路处理 4 KiB。S4 沿用基线的小 batch 投影或 128/256 行投影块，每个 RS 段等待完整覆盖它的 OProj 块。计算模块和 tuner 源码均位于本目录。公开入口覆盖 **TP8 × 每卡 B1–16 × S4/S8** 的 BSH 路径。QKV 支持 BF16、MXFP8 E4M3FN 和 E5M2，S4、S8 分块路径和紧凑 S8 路径各导出三种 QKV 格式，共九个 Native 变体。
 
 在具备匹配 SDK、个人 Toolkit 和编译器的环境，用标准入口 `net/native_package/run-build.sh --group megakda_tp8_mc2 --target dav-3510` 构建探针所需的 Commit、基线 MegaKDA 和 MC2。构建器生成独立通信清单，wheel 发布前校验 CCU 库、tuner 和 Native 清单。 `k3` 组也包含本算子。单独出包使用 `--operator mega_recurrent_kda_mc2 --target dav-3510`，全组性能对照使用上述三算子组。
 
@@ -64,7 +64,7 @@ qrun-next run --num-cards 8 --name megakda-tp8-ccu-rs --timeout 300 -- \
 python analyze_mega_kda_mc2_tasks.py "$MEGAKDA_RESULTS" --output-dir "$MEGAKDA_ANALYSIS"
 ```
 
-分析器从 host 标记定位图提交并用 connection ID 匹配设备图开始与结束，核对同批 raw JSON 和 Task CSV。三条路径都要求一个 MIX 和真实 CCU Task，融合路径还按每卡 batch 检查 ready、所有分块和 finish。主跨度取同一 rank、同一次图中的首末设备工作 Task，内部搬运和同步计入，图开始到结束的跨度与 host 提交时长单列。解析器拒绝缺失的采样与 CCU 链。HCCL 基线的实际 MS 算法仍须通过同轮 HCCL 日志核对。
+分析器从 host 标记定位图提交并用 connection ID 匹配设备图开始与结束，核对同批 raw JSON 和 Task CSV。三条路径都要求一个 MIX 和真实 CCU Task。分块重叠路径检查 ready、各分块和 finish。紧凑 B1/S8 与 B4/S8 采集分别记录 `compact_b1_s8` 与 `compact_b4_s8_rank_major`，要求每次 MIX 结束后，同一通信流依次执行 data 与 finish。主跨度取同一 rank、同一次图中的首末设备工作 Task，内部搬运和同步计入，图开始到结束的跨度与 host 提交时长单列。解析器拒绝缺失的采样与 CCU 链。HCCL 基线的实际 MS 算法仍须通过同轮 HCCL 日志核对。
 
 每次调用写进 `task_calls.csv`，同形状三路对照写进 `task_comparison.csv`。汇总多组形状时，把各次原始结果目录都作为位置参数传入，`task_summary.json` 会列出缺少的形状。加 `--task-ten-call-graph` 采集正式验收数据。五块各预热 10 次、计时 10 次，每次取八卡最大，再取每块后 9 次中位数和五块中位数。首调用保留供诊断。
 

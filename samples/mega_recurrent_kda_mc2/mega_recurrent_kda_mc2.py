@@ -24,6 +24,10 @@ else:
 _TP = TP8_TP_DEGREE
 _SEQUENCES = (S4_SEQUENCE_LENGTH, S8_SEQUENCE_LENGTH)
 _COMPACT_B1_S8 = (1, S8_SEQUENCE_LENGTH)
+_COMPACT_S8_LAYOUTS = {
+    _COMPACT_B1_S8: 'compact_b1_s8',
+    (4, S8_SEQUENCE_LENGTH): 'compact_b4_s8_rank_major',
+}
 _STATE = ('conv_state', 'replay_u', 'replay_k', 'replay_decay')
 _FIELDS = (
     'hidden_states', 'qkv_projection_weight', 'decay_projection_a_weight',
@@ -143,7 +147,7 @@ def _acquire_mesh(hccl, comm, group, key):
     return channels, dies[rank]
 
 
-def _load_communication(path, *, single_s8=False):
+def _load_communication(path, *, compact_s8=False):
     lib = ctypes.CDLL(str(path))
 
     def declare(name, restype, *argtypes):
@@ -157,7 +161,7 @@ def _load_communication(path, *, single_s8=False):
     declare('set_target', ctypes.c_int, ptr, u64)
     for stage in ('ready', 'data', 'ready_serial', 'data_serial', 'finish'):
         declare('launch_' + stage, ctypes.c_int, ptr, ptr)
-    if single_s8:
+    if compact_s8:
         declare('launch_single_s8', ctypes.c_int, ptr, ptr)
     declare('free', None, ptr)
     return lib
@@ -179,17 +183,17 @@ class _Binding:
         if backend.options.hccl_config.get('hccl_op_expansion_mode') != 5:
             raise ValueError('MC2 requires a dedicated HCCL group configured with CCU-MS mode 5')
         mb, seq, width = self.shape
-        self.single_s8 = (mb, seq) == _COMPACT_B1_S8
-        self.lib = _load_communication(library, single_s8=self.single_s8)
+        self.compact_s8 = (mb, seq) in _COMPACT_S8_LAYOUTS
+        self.lib = _load_communication(library, compact_s8=self.compact_s8)
         rows = mb * _TP * seq
         device = self.device
         self.source = torch.empty((rows, width), dtype=torch.bfloat16, device=device)
         self.flags = torch.zeros((mb, 16), dtype=torch.int32, device=device)
         self.done = torch.zeros(16, dtype=torch.int32, device=device)
-        if self.single_s8:
-            self.single_s8_impl = implementation(TP8_HEADS)
+        if self.compact_s8:
+            self.compact_impl = implementation(TP8_HEADS)
             # The MC2 compute module owns these compiled handles.
-            self.single_s8_producers = {None: self.single_s8_impl.compiled_handle(seq, device)}
+            self.compact_producers = {None: self.compact_impl.compiled_handle(seq, device)}
         else:
             self.gated = torch.empty((rows, TP8_HEADS * D), dtype=torch.bfloat16, device=device)
             self.ready_stream = torch.npu.Stream(device=device)
@@ -222,16 +226,16 @@ class _Binding:
             self.producers[dtype] = compile_tp8_producer(self.shape[1], dtype)
         return self.producers[dtype]
 
-    def run_single_s8(self, arguments, capturing, current):
-        # With one request per destination, the original row order already
-        # matches the registered CCU source. Finish on this stream before reuse.
-        _, sequence, _ = self.shape
-        launch, geometry, dtype, tail, _ = self.single_s8_impl.prepare_optimized(
-            arguments, _TP, sequence, 32, out=self.source, workspaces=self.workspaces)
-        if dtype not in self.single_s8_producers:
+    def run_compact_s8(self, arguments, capturing, current):
+        # The producer writes whole destination shards in rank order. Finish
+        # synchronizing peer readers on this stream before reusing the source.
+        mb, sequence, _ = self.shape
+        launch, geometry, dtype, tail, _ = self.compact_impl.prepare_optimized(
+            arguments, _TP * mb, sequence, 32, out=self.source, workspaces=self.workspaces)
+        if dtype not in self.compact_producers:
             if capturing:
                 raise RuntimeError('Warm up this MegaKDA QKV format eagerly before graph capture')
-            self.single_s8_producers[dtype] = self.single_s8_impl.compiled_handle(sequence, self.device, dtype)
+            self.compact_producers[dtype] = self.compact_impl.compiled_handle(sequence, self.device, dtype)
         output = torch.empty(self.shape, dtype=torch.bfloat16, device=self.device)
         if self.lib.mc2_column_set_target(self.plan, output.data_ptr()):
             self._raise('bind CCU output')
@@ -240,9 +244,9 @@ class _Binding:
                 value.record_stream(current)
         output.record_stream(current)
         try:
-            self.single_s8_producers[dtype](*launch, *geometry, 32, *tail)
+            self.compact_producers[dtype](*launch, *geometry, 32, *tail)
             if self.lib.mc2_column_launch_single_s8(self.plan, current.npu_stream):
-                self._raise('launch single-chunk CCU ReduceScatter and reader completion')
+                self._raise('launch rank-major CCU ReduceScatter and reader completion')
             if not capturing:
                 event = torch.npu.Event()
                 event.record(current)
@@ -259,8 +263,8 @@ class _Binding:
         current = torch.npu.current_stream(self.device)
         if self.last_eager is not None and not capturing:
             current.wait_event(self.last_eager)
-        if self.single_s8:
-            return self.run_single_s8(arguments, capturing, current)
+        if self.compact_s8:
+            return self.run_compact_s8(arguments, capturing, current)
         producer = self.producer(arguments, capturing)
         launch = prepare_tp8_producer(
             arguments, self.source, self.gated, self.flags, self.done, self.workspaces)

@@ -77,7 +77,8 @@ struct TP8ChunkLayout {
  uint32_t ChunksPerPublication() const {return rowsPerFlag/(World*sequence);}
  uint64_t FlagOffset(uint32_t chunk) const {return uint64_t(chunk/ChunksPerPublication())*FlagBytes;}
  uint32_t Fanout() const {return ChunkBytes()/BlockBytes;}
- bool SingleS8() const {return mb==1 && sequence==8;}
+ bool CompactS8() const {return sequence==8 && (mb==1 || mb==4);}
+ uint64_t RankMajorSourceOffset(uint32_t rank) const {return uint64_t(rank)*TargetBytes();}
 };
 
 struct CommunicationPlan{
@@ -144,23 +145,23 @@ static CcuResult Control(CcuKernelArg raw){
  }
  return CCU_SUCCESS;
 }
-template <bool SingleS8>
+template <bool CompactS8>
 static CcuResult Data(CcuKernelArg raw){
  auto& p=*static_cast<CommunicationPlan*>(raw);
  struct Unused {};
- std::conditional_t<SingleS8,Unused,PollScratch> scratch;
+ std::conditional_t<CompactS8,Unused,PollScratch> scratch;
  std::vector<c::Variable> inputs,tokens;inputs.reserve(TP8ChunkLayout::World);tokens.reserve(TP8ChunkLayout::World);uint32_t ch=0;
  for(uint32_t peer=0;peer<TP8ChunkLayout::World;++peer){
   if(peer==p.rank){inputs.emplace_back();tokens.emplace_back();}
   else{inputs.emplace_back(c::GetResByChannel<c::Variable>(p.channels[ch],0));tokens.emplace_back(c::GetResByChannel<c::Variable>(p.channels[ch],2));++ch;}
  }
- using PublicationVariable=std::conditional_t<SingleS8,Unused,c::Variable>;
+ using PublicationVariable=std::conditional_t<CompactS8,Unused,c::Variable>;
  c::Variable destination,destToken;
  PublicationVariable flags,done,status;
  c::Variable offset,length,loopParam,parallel,resourceOffset;
  c::LoadArg(inputs[p.rank],0);c::LoadArg(destination,1);c::LoadArg(tokens[p.rank],2);c::LoadArg(destToken,3);
  PublicationVariable fullReady,chunk;
- if constexpr(SingleS8){
+ if constexpr(CompactS8){
   c::LoadArg(offset,4);length=TP8ChunkLayout::BlockBytes;
   // This mission follows the producer on the same stream. Each peer's
   // source base and token notifications also signal that its OProj has finished.
@@ -195,11 +196,14 @@ static CcuResult Data(CcuKernelArg raw){
   c::LocalReduce(buffers.data(),TP8ChunkLayout::World,HCCL_DATA_TYPE_BFP16,HCCL_DATA_TYPE_BFP16,HCCL_REDUCE_SUM,length,events[0],1);c::EventWait(events[0],1);
   c::LocalCopy(out,buffers[0],length,events[0],1);c::EventWait(events[0],1);
  });c::Loop loop(loopParam,step);
- // One 4 KiB block per engine. S8 keeps 28 lanes; S4 requires 14 lanes.
- loopParam=(uint64_t(fanout*TP8ChunkLayout::BlockBytes)<<13)|1;
+ // Clones are 4 KiB apart. Each iteration advances all addresses by one
+ // request inside the rank's contiguous shard. The chunk-major path uses
+ // one iteration per mission.
+ const uint32_t iterations=CompactS8?p.layout.mb:1;
+ loopParam=(p.layout.ChunkBytes()<<13)|iterations;
  parallel=(uint64_t(fanout-1)<<55)|(uint64_t(1)<<41);
  resourceOffset=(uint64_t(TP8ChunkLayout::BlockBytes)<<21)|(uint64_t(TP8ChunkLayout::World)<<10)|1;
- if constexpr(SingleS8){
+ if constexpr(CompactS8){
   c::LoopGroup group(parallel,resourceOffset,fanout,std::vector<c::Loop>{loop});
  }else{
   CCU_IF(status==0){
@@ -215,7 +219,7 @@ static CcuResult Data(CcuKernelArg raw){
  return CCU_SUCCESS;
 }
 static const void* DataProgram(const TP8ChunkLayout& layout){
- return reinterpret_cast<const void*>(layout.SingleS8()?&Data<true>:&Data<false>);
+ return reinterpret_cast<const void*>(layout.CompactS8()?&Data<true>:&Data<false>);
 }
 // Descriptor queries count a program's requirements without allocating another instance.
 using ResourceCounts=std::array<uint32_t,7>;
@@ -287,7 +291,7 @@ extern "C" void* mc2_column_prepare_v2(void* comm,uint32_t rank,uint32_t mb,
   Check((int)HcommCcuGetTaskArgsNum(p->control,&n),"control argument count");
   if(n!=5)throw std::runtime_error("control requires 5 arguments");
   Check((int)HcommCcuGetTaskArgsNum(p->data,&n),"data argument count");
-  const uint32_t expectedDataArgs=p->layout.SingleS8()?5:9;
+  const uint32_t expectedDataArgs=p->layout.CompactS8()?5:9;
   if(n!=expectedDataArgs)throw std::runtime_error("data requires "+std::to_string(expectedDataArgs)+" arguments");
   ++registrationCount;
   return p.release();
@@ -295,7 +299,7 @@ extern "C" void* mc2_column_prepare_v2(void* comm,uint32_t rank,uint32_t mb,
 }
 static int Launch(void* handle,void* stream,uint32_t stage,uint32_t chunk=0){
  try{auto& p=*static_cast<CommunicationPlan*>(handle);
-  if(p.layout.SingleS8() && stage!=2)throw std::runtime_error("B1/S8 requires mc2_column_launch_single_s8 after the producer");
+  if(p.layout.CompactS8() && stage!=2)throw std::runtime_error("compact S8 requires mc2_column_launch_single_s8 after the producer");
   ThreadHandle thread=0;Check(HcclThreadAcquireWithStream(p.comm,COMM_ENGINE_CPU_TS,stream,0,&thread),"acquire thread");
   const auto& layout=p.layout;
   uint64_t controlArgs[]={p.flags,p.done,stage==2?1ULL:(stage==3?3ULL:0ULL),p.source,p.sourceToken};
@@ -322,12 +326,12 @@ extern "C" int mc2_column_launch_data_serial(void* handle,void* stream){auto& p=
 extern "C" int mc2_column_launch_finish(void* handle,void* stream){return Launch(handle,stream,2);}
 extern "C" int mc2_column_launch_single_s8(void* handle,void* stream){
  try{
-  if(!handle || !stream)throw std::runtime_error("B1/S8 requires a valid plan and caller stream");
+  if(!handle || !stream)throw std::runtime_error("compact S8 requires a valid plan and caller stream");
   auto& p=*static_cast<CommunicationPlan*>(handle);
-  if(!p.layout.SingleS8())throw std::runtime_error("compact launch requires a B1/S8 plan");
+  if(!p.layout.CompactS8())throw std::runtime_error("compact launch requires a B1/S8 or B4/S8 plan");
   ThreadHandle thread=0;
   Check(HcclThreadAcquireWithStream(p.comm,COMM_ENGINE_CPU_TS,stream,0,&thread),"acquire thread");
-  uint64_t dataArgs[]={p.source,p.target,p.sourceToken,p.targetToken,p.layout.SourceOffset(0,p.rank)};
+  uint64_t dataArgs[]={p.source,p.target,p.sourceToken,p.targetToken,p.layout.RankMajorSourceOffset(p.rank)};
   Check((int)HcommCcuKernelLaunch(thread,p.data,dataArgs,5),"launch compact CCU data");
   // The following mission begins after reduction completes and joins every
   // peer's readers before this stream can run another producer on the source.
