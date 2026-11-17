@@ -45,6 +45,7 @@ English | [简体中文](./README.md)
 - x has the same shape as y_backprop; x_backprop has the same shape as x.
 - Inputs y_backprop and x, and output x_backprop, support NCDHW, NCHW, NHWC and NDHWC; the remaining inputs and outputs use ND.
 - reserve_space_3 is an optional input.
+- In the Data Types column of the product lists, only the AI Core of Ascend 950 lists bfloat16; the AI Core and AI CPU of Atlas A2/A3 list only float16 and float32.
 
 ## Invocation Description
 
