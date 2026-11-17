@@ -17,19 +17,15 @@
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
-#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_asw_tiling.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
-// A5/A6: GemmV3 优先走 Blaze(TENSOR_LEVEL)，BASIC_ASWT 失败时回退原 HIGH_LEVEL 模板
+// A5/A6: GemmV3 走 Blaze(TENSOR_LEVEL) ASWT；arch35 仅支持 ND，无需 HIGH_LEVEL 回退
 MM_REGISTER_TILING_TEMPLATE(GemmV3, GemmV3BasicAswtTiling, DAV_3510, BASIC_ASWT);
 MM_REGISTER_TILING_TEMPLATE(GemmV3, GemmV3BasicAswtTiling, DAV_9201, BASIC_ASWT);
 MM_REGISTER_TILING_TEMPLATE(GemmV3, GemmV3BasicAswtTiling, DAV_9202, BASIC_ASWT);
-MM_REGISTER_TILING_TEMPLATE(GemmV3, MatMulV3AswTiling, DAV_3510, BASE);
-MM_REGISTER_TILING_TEMPLATE(GemmV3, MatMulV3AswTiling, DAV_9201, BASE);
-MM_REGISTER_TILING_TEMPLATE(GemmV3, MatMulV3AswTiling, DAV_9202, BASE);
 
 ge::graphStatus GemmV3BasicAswtTiling::DoOpTiling()
 {
