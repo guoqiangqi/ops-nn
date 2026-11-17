@@ -765,3 +765,117 @@ TEST(ErrorCodeGovernance, DISABLED_In_BinaryAddError_10039)
     ASSERT_NE(ctx, nullptr);
     EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
 }
+
+
+// ===== #10045: instance_norm welford binary add（小 UB 逼 full_reduce 失能）=====
+TEST(ErrorCodeGovernance, DISABLED_In_Welford_BinaryAddError_10045)
+{
+    gert::StorageShape x_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
+    gert::StorageShape y_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
+    fe::PlatFormInfos platform_info;
+    InitPlatform(MakePlatform("64", "512", "Ascend950"), platform_info);
+    std::string op_type("InstanceNorm");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    struct BnDummyCI { int64_t d = 0; } ci;
+    auto param = gert::TilingData::CreateCap(8192);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(op_type).NodeIoNum(5, 3).IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&x_shape, &x_shape, &x_shape, &x_shape, &x_shape})
+        .OutputShapes({&y_shape, &y_shape, &y_shape})
+        .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)}})
+        .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+}
+
+// ===== #8381: gng empty tiling ParamsCheck 失败（外层透传——内层已正式上报）=====
+TEST(ErrorCodeGovernance, DISABLED_Gng_ParamsCheck_fail_8381)
+{
+    gert::StorageShape dy_shape = {{2, 0, 4, 4}, {2, 0, 4, 4}};  // 含 0 维 → 内层 shape 检查失败
+    gert::StorageShape mean_shape = {{32}, {32}};
+    gert::StorageShape rstd_shape = {{32}, {32}};
+    gert::StorageShape x_shape = {{2, 64, 4, 4}, {2, 64, 4, 4}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape out_shape = {{2, 64, 4, 4}, {2, 64, 4, 4}};
+    gert::StorageShape out_c = {{64}, {64}};
+    fe::PlatFormInfos pf;
+    InitPlatform(MakePlatform("64", "196608", "Ascend950"), pf);
+    std::string op("GroupNormGrad");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op.c_str()), nullptr);
+    auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op.c_str())->tiling;
+    struct GngCI { int32_t totalCoreNum = 48; uint32_t sysWs = 4194304; uint64_t ub = 196608; uint32_t vl = 64; uint32_t bs = 32; bool isRegBase{true}; } ci;
+    auto param = gert::TilingData::CreateCap(8192);
+    auto ws = gert::ContinuousVector::Create<size_t>(8192);
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(op).NodeIoNum(5, 3).IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
+        .OutputShapes({&out_shape, &out_c, &out_c})
+        .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&pf))
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                    {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                    {"dx_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                    {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                    {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+        .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+}
+
+// ===== #8586: gn_v2 CheckInputParams 失败（外层透传——内层 dtype 检查已正式上报）=====
+TEST(ErrorCodeGovernance, DISABLED_Gnv2_InputParams_fail_8586)
+{
+    gert::StorageShape x_shape = {{8, 16, 15, 15}, {8, 16, 15, 15}};
+    gert::StorageShape g_bad = {{100}, {100}};  // gamma 尺寸≠C=16 → 内层检查失败
+    gert::StorageShape y_shape = {{8, 16, 15, 15}, {8, 16, 15, 15}};
+    gert::StorageShape m_shape = {{8}, {8}};
+    fe::PlatFormInfos pf;
+    InitPlatform(MakePlatform("64", "245760", "Ascend950"), pf);
+    std::string op("GroupNormV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op.c_str()), nullptr);
+    auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op.c_str())->tiling;
+    struct BnDummyCI { int64_t d = 0; } ci;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(op).NodeIoNum(3, 3).IrInstanceNum({1, 1, 1})
+        .InputShapes({&x_shape, &g_bad, &g_bad})
+        .OutputShapes({&y_shape, &m_shape, &m_shape})
+        .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&pf))
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(8)},
+                    {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)}})
+        .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+}
+
+// ===== #2907/#2908: bga tiling Init/DoTiling 外层透传（内层 dtype 已正式上报）=====
+// Bga_Tiling_dtype_mismatch_2921 用例已覆盖：dtype 不一致 → 内层 DTYPES_WITH_REASON 正式上报
+// Init/DoTiling 外层在 #2921 用例中一并验证（tiling 返回 FAILED，外层仅 PLOG）
