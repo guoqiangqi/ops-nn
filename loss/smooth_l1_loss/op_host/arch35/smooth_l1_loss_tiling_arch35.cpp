@@ -75,33 +75,45 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, labelShape);
     OP_CHECK_IF(Ops::Base::IsUnknownRank(predictShape->GetStorageShape()) ||
                     Ops::Base::IsUnknownRank(labelShape->GetStorageShape()),
-                OP_LOGE(context, "unknown-rank input must be materialized before tiling"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "predict, label", "unknown_rank",
+                                                         "the inputs must have a known rank before tiling"),
+                return ge::GRAPH_FAILED);
 
     auto predictStorageShape = EnsureNotScalar(predictShape->GetStorageShape());
     auto labelStorageShape = EnsureNotScalar(labelShape->GetStorageShape());
 
     OP_CHECK_IF(predictStorageShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context, "predict dim num must be <= 8, got %zu", predictStorageShape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "predict",
+                                                         std::to_string(predictStorageShape.GetDimNum()),
+                                                         "the rank of predict must be less than or equal to 8"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(labelStorageShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context, "label dim num must be <= 8, got %zu", labelStorageShape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "label",
+                                                         std::to_string(labelStorageShape.GetDimNum()),
+                                                         "the rank of label must be less than or equal to 8"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(predictStorageShape.GetDimNum() != labelStorageShape.GetDimNum(),
-                OP_LOGE(context, "predict and label dim num must be the same, predict %zu, label %zu",
-                        predictStorageShape.GetDimNum(), labelStorageShape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "predict, label",
+                    std::to_string(predictStorageShape.GetDimNum()) + ", " +
+                        std::to_string(labelStorageShape.GetDimNum()),
+                    "the rank of predict and label must be the same"),
                 return ge::GRAPH_FAILED);
     for (size_t i = 0; i < predictStorageShape.GetDimNum(); i++) {
         int64_t predictDim = predictStorageShape.GetDim(i);
         int64_t labelDim = labelStorageShape.GetDim(i);
         OP_CHECK_IF(predictDim < 0 || labelDim < 0,
-                    OP_LOGE(context,
-                            "input dim must be non-negative at tiling time (dynamic/unknown dims must be "
-                            "resolved), predict %ld, label %ld at dim %zu",
-                            predictDim, labelDim, i),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "predict, label",
+                        std::to_string(predictDim) + ", " + std::to_string(labelDim),
+                        "the input dims must be non-negative at tiling time: dynamic or unknown dims must be "
+                        "resolved at dim " + std::to_string(i)),
                     return ge::GRAPH_FAILED);
         if (predictDim != labelDim) {
-            OP_LOGE(context, "predict and label shape mismatch at dim %zu, predict %ld, label %ld", i, predictDim,
-                    labelDim);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "predict, label",
+                Ops::Base::ToString(predictStorageShape) + ", " + Ops::Base::ToString(labelStorageShape),
+                "the shape of predict and label must be the same, mismatch at dim " + std::to_string(i));
             return ge::GRAPH_FAILED;
         }
     }
@@ -120,7 +132,10 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
 
     auto labelDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, labelDesc);
-    OP_CHECK_IF(dataType != labelDesc->GetDataType(), OP_LOGE(context, "predict and label dtype must be the same"),
+    OP_CHECK_IF(dataType != labelDesc->GetDataType(),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "label",
+                                                      Ops::Base::ToString(labelDesc->GetDataType()).c_str(),
+                                                      "the dtype of predict and label must be the same"),
                 return ge::GRAPH_FAILED);
 
     SmoothL1Loss::SmoothL1LossTilingData* tiling = context->GetTilingData<SmoothL1Loss::SmoothL1LossTilingData>();

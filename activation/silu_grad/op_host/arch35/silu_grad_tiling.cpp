@@ -181,7 +181,8 @@ ge::graphStatus SiluGradTiling::DoOpTiling()
     Ops::Base::BroadcastTilingData broadcastTilingData;
     ge::graphStatus status = BroadcastTiling(broadcastTilingParams, broadcastTilingData);
     if (status != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "broadcast tiling failed, opKey: %lu.", opKey);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "op_key", std::to_string(opKey),
+                                              "SiluGrad broadcast tiling failed");
         return ge::GRAPH_FAILED;
     }
 

@@ -75,8 +75,9 @@ ge::graphStatus ReluGradTiling::DoOpTiling()
     }
 
     OP_CHECK_IF(status != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling do tiling failed, input dtype: %s.",
-                        ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str()),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                    "ReluGrad broadcast base tiling failed for the given dtype"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

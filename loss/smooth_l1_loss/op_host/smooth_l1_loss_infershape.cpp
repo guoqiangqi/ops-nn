@@ -39,17 +39,26 @@ static ge::graphStatus SmoothL1LossInferShapeFunc(gert::InferShapeContext* conte
         auto predictDimNum = predict->GetDimNum();
         auto labelDimNum = label->GetDimNum();
         if (predictDimNum != labelDimNum) {
-            OP_LOGE(context->GetNodeName(), "Input[predict]'s shape is not equal to Input[label]'s.");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context->GetNodeName(), "predict", Ops::Base::ToString(*predict),
+                "the shape of input predict is not equal to the shape of input label, whose shape is " +
+                    Ops::Base::ToString(*label));
             return GRAPH_FAILED;
         }
         for (size_t i = 0; i < predictDimNum; i++) {
             if (predict->GetDim(i) < UNKNOWN_DIM_VALUE_ || label->GetDim(i) < UNKNOWN_DIM_VALUE_) {
-                OP_LOGE(context->GetNodeName(), "Input dim must be non-negative or -1 (unknown dim).");
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "predict, label",
+                    std::to_string(predict->GetDim(i)) + ", " + std::to_string(label->GetDim(i)),
+                    "the input dims must be non-negative or -1 (unknown dim), invalid at dim " + std::to_string(i));
                 return GRAPH_FAILED;
             }
             if (predict->GetDim(i) != UNKNOWN_DIM_VALUE_ && label->GetDim(i) != UNKNOWN_DIM_VALUE_ &&
                 predict->GetDim(i) != label->GetDim(i)) {
-                OP_LOGE(context->GetNodeName(), "Input[predict]'s shape is not equal to Input[label]'s.");
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "predict", Ops::Base::ToString(*predict),
+                    "the shape of input predict is not equal to the shape of input label, whose shape is " +
+                        Ops::Base::ToString(*label));
                 return GRAPH_FAILED;
             }
         }

@@ -123,22 +123,25 @@ ge::graphStatus Quantize::CheckDtype()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputDesc);
     xDtype_ = xInputDesc->GetDataType();
     OP_CHECK_IF(INPUT_X_SUPPORT_DTYPE_SET.count(xDtype_) == 0,
-                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype_),
-                                          "[DT_FLOAT, DT_FLOAT16, DT_BF16]"),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x",
+                                                      ge::TypeUtils::DataTypeToSerialString(xDtype_),
+                                                      "the supported dtypes are DT_FLOAT, DT_FLOAT16 and DT_BF16"),
                 return ge::GRAPH_FAILED);
 
     auto scaleInputDesc = context_->GetInputDesc(INPUT_SCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleInputDesc);
     scalesDtype_ = scaleInputDesc->GetDataType();
     OP_CHECK_IF(INPUT_SCALE_SUPPORT_DTYPE_SET.count(scalesDtype_) == 0,
-                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "scales",
-                                          ge::TypeUtils::DataTypeToSerialString(scalesDtype_), "[DT_FLOAT, DT_BF16]"),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales",
+                                                      ge::TypeUtils::DataTypeToSerialString(scalesDtype_),
+                                                      "the supported dtypes are DT_FLOAT and DT_BF16"),
                 return ge::GRAPH_FAILED);
 
     if (scalesDtype_ == ge::DT_BF16) {
         OP_CHECK_IF(xDtype_ != scalesDtype_,
-                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-                                              ge::TypeUtils::DataTypeToSerialString(xDtype_), "DT_BF16"),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype_),
+                        "x must be DT_BF16 when the dtype of scales is DT_BF16"),
                     return ge::GRAPH_FAILED);
     }
 
@@ -147,22 +150,26 @@ ge::graphStatus Quantize::CheckDtype()
         OP_CHECK_NULL_WITH_CONTEXT(context_, zeroPointInputDesc);
         zeroPointsDtype_ = zeroPointInputDesc->GetDataType();
         OP_CHECK_IF(INPUT_ZERO_POINT_SUPPORT_DTYPE_SET.count(zeroPointsDtype_) == 0,
-                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "zero_points",
-                                              ge::TypeUtils::DataTypeToSerialString(zeroPointsDtype_),
-                                              "[DT_INT32, DT_INT8, DT_UINT8, DT_FLOAT, DT_BF16]"),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context_->GetNodeName(), "zero_points",
+                        ge::TypeUtils::DataTypeToSerialString(zeroPointsDtype_),
+                        "the supported dtypes are DT_INT32, DT_INT8, DT_UINT8, DT_FLOAT and DT_BF16"),
                     return ge::GRAPH_FAILED);
 
         if (scalesDtype_ == ge::DT_BF16) {
             OP_CHECK_IF(scalesDtype_ != zeroPointsDtype_,
-                        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "zero_points",
-                                                  ge::TypeUtils::DataTypeToSerialString(zeroPointsDtype_), "DT_BF16"),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            context_->GetNodeName(), "zero_points",
+                            ge::TypeUtils::DataTypeToSerialString(zeroPointsDtype_),
+                            "zero_points must be DT_BF16 when the dtype of scales is DT_BF16"),
                         return ge::GRAPH_FAILED);
         }
 
         if (zeroPointsDtype_ == ge::DT_BF16) {
             OP_CHECK_IF(scalesDtype_ != zeroPointsDtype_,
-                        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "scales",
-                                                  ge::TypeUtils::DataTypeToSerialString(scalesDtype_), "DT_BF16"),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            context_->GetNodeName(), "scales", ge::TypeUtils::DataTypeToSerialString(scalesDtype_),
+                            "scales must be DT_BF16 when the dtype of zero_points is DT_BF16"),
                         return ge::GRAPH_FAILED);
         }
     }
@@ -172,8 +179,10 @@ ge::graphStatus Quantize::CheckDtype()
     yDtype_ = yOutputDesc->GetDataType();
     OP_CHECK_IF(
         OUTPUT_Y_SUPPORT_DTYPE_SET.count(yDtype_) == 0,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(yDtype_),
-                                  "[DT_INT8, DT_UINT8, DT_INT32, DT_HIFLOAT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2]"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context_->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(yDtype_),
+            "the supported dtypes are DT_INT8, DT_UINT8, DT_INT32, DT_HIFLOAT8, DT_FLOAT8_E4M3FN and "
+            "DT_FLOAT8_E5M2"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -182,8 +191,10 @@ ge::graphStatus Quantize::CheckDtype()
 ge::graphStatus Quantize::CheckAttrs()
 {
     if (OUTPUT_Y_SUPPORT_DTYPE_SET.count(dtype_) == 0) {
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dtype", ge::TypeUtils::DataTypeToSerialString(dtype_),
-                                  "[DT_UINT8, DT_INT8, DT_INT32, DT_HIFLOAT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2]");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context_->GetNodeName(), "dtype", ge::TypeUtils::DataTypeToSerialString(dtype_),
+            "the supported dtypes are DT_UINT8, DT_INT8, DT_INT32, DT_HIFLOAT8, DT_FLOAT8_E4M3FN and "
+            "DT_FLOAT8_E5M2");
         return ge::GRAPH_FAILED;
     }
     if (dtype_ != yDtype_) {

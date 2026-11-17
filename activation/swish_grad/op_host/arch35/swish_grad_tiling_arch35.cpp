@@ -169,8 +169,10 @@ ge::graphStatus SwishGradTiling::RunTiling()
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-                OP_LOGE(tilingContext->GetNodeName(), "elewiseBaseTiling failed, output dtype: %s.",
-                        ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str()),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    tilingContext->GetNodeName(), "grad_x",
+                    ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str(),
+                    "SwishGrad elewise base tiling failed for the given dtype"),
                 return ge::GRAPH_FAILED);
 
     return SetTilingData();

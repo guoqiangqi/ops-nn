@@ -89,18 +89,18 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
     OP_CHECK_IF(inputX->GetStorageShape().GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "Relu6D: input rank %zu exceeds supported range [0, 8]; input name=x",
-                        inputX->GetStorageShape().GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(inputX->GetStorageShape().GetDimNum()),
+                    "the rank of input x must be in [0, 8]"),
                 return ge::GRAPH_FAILED);
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
     *dim0 = inputShapeX.GetShapeSize();
     // GetShapeSize() 在元素乘积溢出 int64 时返回负的溢出哨兵（kInvalidDimValue=INT64_MIN）。
     // 负值会绕过下方 dim0==0 的空 Tensor 短路并进入切分算术，必须在此显式拒绝。
     OP_CHECK_IF(*dim0 < 0,
-                OP_LOGE(context,
-                        "Relu6D: flattened element count is invalid (%ld): the shape product overflows int64; "
-                        "input name=x",
-                        static_cast<long>(*dim0)),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", std::to_string(*dim0),
+                                                      "the flattened element count of input x is invalid: the shape "
+                                                      "product overflows int64"),
                 return ge::GRAPH_FAILED);
 
     // dtype 校验（全 4 dtype）
@@ -109,24 +109,25 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     const auto inputFormat = inputDesc->GetFormat().GetStorageFormat();
     OP_CHECK_IF(inputFormat != ge::FORMAT_ND,
-                OP_LOGE(context, "Relu6D: input[0] format %d is unsupported; input name=x, legal format=ND",
-                        static_cast<int>(inputFormat)),
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(static_cast<int32_t>(inputFormat)),
+                    "the only supported format of input x is ND"),
                 return ge::GRAPH_FAILED);
 
     auto outputDesc = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     const auto outputFormat = outputDesc->GetFormat().GetStorageFormat();
     OP_CHECK_IF(outputFormat != ge::FORMAT_ND,
-                OP_LOGE(context, "Relu6D: output[0] format %d is unsupported; output name=y, legal format=ND",
-                        static_cast<int>(outputFormat)),
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                    context->GetNodeName(), "y", std::to_string(static_cast<int32_t>(outputFormat)),
+                    "the only supported format of output y is ND"),
                 return ge::GRAPH_FAILED);
 
     *dataType = inputDesc->GetDataType();
     OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context,
-                        "Relu6D: unsupported dtype %d (supports FLOAT16/BF16/FLOAT/INT32); input name=x, legal "
-                        "dtypes={FLOAT16,BF16,FLOAT,INT32}",
-                        static_cast<int>(*dataType)),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(static_cast<int32_t>(*dataType)),
+                    "the supported dtypes of input x are FLOAT16/BF16/FLOAT/INT32"),
                 return ge::GRAPH_FAILED);
 
     // 元素总量上界：保证 dim0 * minDtypeBits + (MIN_TILING_BITS_SIZE_PER_CORE - 1) 不溢出 int64，

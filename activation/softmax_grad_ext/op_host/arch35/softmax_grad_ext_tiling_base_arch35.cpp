@@ -77,19 +77,19 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetAndCheckDtypes()
     yDtype_ = yDesc->GetDataType();
 
     OP_TILING_CHECK(xDtype_ != yDtype_ || xDtype_ != xDtype1 || xDtype_ != xDtype2,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        context_->GetNodeName(),
-                        "Input0 dtype [%s], Input1 dtype [%s], Input2 dtype [%s] and Output dtype [%s] should be same.",
-                        ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str(),
-                        ge::TypeUtils::DataTypeToSerialString(xDtype1).c_str(),
-                        ge::TypeUtils::DataTypeToSerialString(xDtype2).c_str(),
-                        ge::TypeUtils::DataTypeToSerialString(yDtype_).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context_->GetNodeName(), "grad",
+                        (ge::TypeUtils::DataTypeToSerialString(xDtype_) + ", " +
+                         ge::TypeUtils::DataTypeToSerialString(xDtype1) + ", " +
+                         ge::TypeUtils::DataTypeToSerialString(xDtype2) + ", " +
+                         ge::TypeUtils::DataTypeToSerialString(yDtype_))
+                            .c_str(),
+                        "the dtypes of grad, x1, x2 and y must be the same"),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_FLOAT && xDtype_ != ge::DT_BF16,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        context_->GetNodeName(),
-                        "Input dtype is [%s], only support dtype ge::DT_FLOAT16, ge::DT_FLOAT or ge::DT_BF16.",
-                        ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context_->GetNodeName(), "grad", ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str(),
+                        "the only supported dtypes are DT_FLOAT16, DT_FLOAT and DT_BF16"),
                     return ge::GRAPH_FAILED);
 
     if (xDtype_ == ge::DT_FLOAT) {
@@ -125,11 +125,13 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetDimsAndCheckShapeValid()
 
     OP_TILING_CHECK(
         xShapeSize_ > MAX_DIMS, // 超过支持的最大维度数
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Input dim size [%ld] is larger than 6.", xShapeSize_),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "grad", std::to_string(xShapeSize_),
+                                                  "the dim size must not be larger than 6"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         xShapeSize_ == CONST_ZERO, // 检查输入的维度是否为0
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Input dim size is zero, not support empty tensor."),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "grad", "0",
+                                                  "empty tensor is not supported"),
         return ge::GRAPH_FAILED);
 
     xShape_.resize(xShapeSize_); // 将xshape_大小调整为xShapeSize
@@ -137,12 +139,13 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetDimsAndCheckShapeValid()
         for (int i = 0; i < xShapeSize_; i++) {
             OP_TILING_CHECK(xStorageShape.GetDim(i) != yStorageShape.GetDim(i) ||
                                 xStorageShape.GetDim(i) != xStorageShape1.GetDim(i),
-                            VECTOR_INNER_ERR_REPORT_TILIING(
-                                context_->GetNodeName(),
-                                "Input0 dim[%d]: %ld, Input1 dim[%d]: %ld and Output dim[%d]: %ld should be "
-                                "same. Input2 dim[0]: %ld. ",
-                                i, xStorageShape.GetDim(i), i, xStorageShape1.GetDim(i), i, yStorageShape.GetDim(i),
-                                xStorageShape2.GetDim(0)),
+                            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                                context_->GetNodeName(), "grad, x1, y",
+                                std::to_string(xStorageShape.GetDim(i)) + ", " +
+                                    std::to_string(xStorageShape1.GetDim(i)) + ", " +
+                                    std::to_string(yStorageShape.GetDim(i)),
+                                "the dims of grad, x1 and y must be the same at dim " + std::to_string(i) +
+                                    ", dim[0] of x2 is " + std::to_string(xStorageShape2.GetDim(0))),
                             return ge::GRAPH_FAILED);
             OP_TILING_CHECK(xStorageShape.GetDim(i) <= CONST_ZERO,
                             VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Not support input dim[%d]: %ld.",
@@ -279,8 +282,10 @@ static ge::graphStatus SoftmaxGradExtDSLTiling(gert::TilingContext* context,
             reduceAxis = axisListPtr->GetData()[i];
             OP_TILING_CHECK(
                 (reduceAxis < -xShapeSize || reduceAxis > xShapeSize - CONST_ONE),
-                VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Dimension is: %ld, out of range [-%ld, %ld]",
-                                                reduceAxis, xShapeSize, xShapeSize - CONST_ONE),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context->GetNodeName(), "axes", std::to_string(reduceAxis),
+                    "the value of axes must be within the range [-" + std::to_string(xShapeSize) + ", " +
+                        std::to_string(xShapeSize - CONST_ONE) + "]"),
                 return ge::GRAPH_FAILED);
 
             reduceAxis = reduceAxis < CONST_ZERO ? reduceAxis + xShapeSize : reduceAxis;
