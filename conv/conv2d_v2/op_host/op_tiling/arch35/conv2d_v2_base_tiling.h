@@ -202,6 +202,7 @@ private:
     uint64_t GetGroupTypeVal();
     uint64_t GetSmallKernelVal();
     bool IsSmallKernelBlocked();
+    bool IsSmallKernelFullLoadL1Overflow();
     void ClampMSplitHoL1();
 
     ge::graphStatus GetConv2DAxisPosInfo();

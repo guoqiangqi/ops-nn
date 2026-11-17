@@ -162,6 +162,60 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
     return 0;
 }
 
+// Mirror of the kernel small_conv full_load M-mode L1 layout
+// (FullLoadProcessor: al1ElemPerBuf = curHi * orgWin * cinAligned): the A1
+// window is the real row span x tiling.win width x AlignB(singleCoreCi, k0)
+// channels. Only the row span is kept conservative here (window-straddle
+// margin, padded-height clamp), so the estimate stays an upper bound of every
+// core window. The legacy host L1 check sizes A1 with the aL1SpaceSize
+// formula instead, so a full_load tiling that passes it can still overflow
+// the small-kernel layout; the L1 bias/scale/relu copies then write past L1
+// (MTE L1 OOB -> aic error 263).
+bool Conv2dBaseTiling::IsSmallKernelFullLoadL1Overflow()
+{
+    constexpr uint64_t l1AddrAlignBytes = 32;   // kernel ADDR_ALIGN_SIZE
+    const uint64_t orgWo = tilingData_.get_orgWo();
+    if (orgWo == 0) {
+        return false;
+    }
+    // One M-mode core window: singleCoreHo M rows span at most
+    // CeilDiv(singleCoreHo, orgWo) output rows (one extra when the range
+    // straddles a row boundary); rows beyond the padded input are dropped.
+    uint64_t hiSpan = ConvCeilDiv(tilingData_.get_singleCoreHo(), orgWo) * tilingData_.get_strideH() +
+                      tilingData_.get_dilationH() * (tilingData_.get_kernelH() - 1) + 1;
+    uint64_t hinFull = tilingData_.get_hin() + tilingData_.get_padTop() + tilingData_.get_padBottom();
+    if (hiSpan > hinFull) {
+        hiSpan = hinFull;
+    }
+    uint64_t al1Bytes = hiSpan * tilingData_.get_win() *
+                        ConvAlignB(tilingData_.get_singleCoreCi(), convOpsConstParams_.k0) *
+                        static_cast<uint64_t>(dtypeSizeTab.at(descInfo_.fMapDtype));
+    uint64_t bl1Bytes = tilingData_.get_kBL1() * tilingData_.get_nBL1() *
+                        static_cast<uint64_t>(dtypeSizeTab.at(descInfo_.weightDtype));
+
+    // Tail chain of ComputeL1LayoutTool for a single A1 window (the kernel
+    // only doubles the fmap buffer for multi-batch when the complete
+    // two-buffer layout fits, so a single-window overflow always overflows).
+    const uint64_t singleCoreCo = tilingData_.get_singleCoreCo();
+    uint64_t endBytes = al1Bytes + bl1Bytes;
+    if (tilingData_.get_hasBias() != 0) {
+        endBytes = ConvAlignB(endBytes, l1AddrAlignBytes) + singleCoreCo * 4; // L0cT accumulator
+    }
+    if (tilingData_.get_quantMode0() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        endBytes = ConvAlignB(endBytes, l1AddrAlignBytes) + singleCoreCo * 8; // uint64 scale
+    }
+    if (tilingData_.get_reluMode0() == static_cast<uint8_t>(ReluMode::VECTORRELU)) {
+        endBytes = ConvAlignB(endBytes, l1AddrAlignBytes) + singleCoreCo * 4; // float relu weight
+    }
+    if (tilingData_.get_quantMode1() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        endBytes = ConvAlignB(endBytes, l1AddrAlignBytes) + singleCoreCo * 8;
+    }
+    if (tilingData_.get_reluMode1() == static_cast<uint8_t>(ReluMode::VECTORRELU)) {
+        endBytes = ConvAlignB(endBytes, l1AddrAlignBytes) + singleCoreCo * 4;
+    }
+    return endBytes > static_cast<uint64_t>(opInfo_->l1Size);
+}
+
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
     if (IsSmallKernelBlocked() || IsArch5162(opInfo_->npuArch)) {
@@ -215,6 +269,17 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     }
 
     if (!(al1Fullload && bl1Fullload)) {
+        return CONV_NOT_SMALL_KERNEL;
+    }
+
+    // M-mode full_load: the small-kernel kernel-side L1 layout (real row span
+    // x tiling.win x AlignB(singleCoreCi, k0)) is not covered by the legacy
+    // host L1 check (aL1SpaceSize formula); an overflowing layout makes the
+    // L1 bias/scale/relu copies write past L1 (aic err 263). Fall back to the
+    // legacy pipeline, whose layout that check validates.
+    if (flagInfo_.mSplitModeFlag && IsSmallKernelFullLoadL1Overflow()) {
+        OP_LOGD(paramInfo_.nodeType.c_str(),
+                "AscendC: small kernel fullload L1 layout overflows, fallback to legacy pipeline.");
         return CONV_NOT_SMALL_KERNEL;
     }
 
