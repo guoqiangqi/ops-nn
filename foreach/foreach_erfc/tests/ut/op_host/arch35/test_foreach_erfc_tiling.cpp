@@ -50,7 +50,8 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 
 static void RunTilingCase(const std::vector<std::vector<int64_t>>& xDimsList,
                           const std::vector<std::vector<int64_t>>& yDimsList, ge::DataType xDtype,
-                          const std::vector<ge::DataType>& yDtypes, bool expectSuccess, uint64_t expectKey = 0U)
+                          const std::vector<ge::DataType>& yDtypes, bool expectSuccess, uint64_t expectKey = 0U,
+                          int32_t expectUniformIdentity = -1, int32_t expectNeedCoreNum = -1)
 {
     const std::string opType("ForeachErfc");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -128,6 +129,16 @@ static void RunTilingCase(const std::vector<std::vector<int64_t>>& xDimsList,
     if (expectSuccess) {
         EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
         EXPECT_EQ(tilingContext->GetTilingKey(), expectKey);
+        if (expectUniformIdentity >= 0 || expectNeedCoreNum >= 0) {
+            const auto* td = tilingContext->GetTilingData<ForeachErfcTilingData>();
+            ASSERT_NE(td, nullptr);
+            if (expectUniformIdentity >= 0) {
+                EXPECT_EQ(td->uniformIdentity, expectUniformIdentity);
+            }
+            if (expectNeedCoreNum >= 0) {
+                EXPECT_EQ(td->needCoreNum, expectNeedCoreNum);
+            }
+        }
     } else {
         EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
     }
@@ -157,6 +168,40 @@ TEST_F(ForeachErfcTilingTest, foreach_erfc_multi_instance_success)
 {
     RunTilingCase({{4, 4}, {2, 8}}, {{4, 4}, {2, 8}}, ge::DT_FLOAT, {ge::DT_FLOAT, ge::DT_FLOAT}, true,
                   GET_TPL_TILING_KEY(FOREACH_ERFC_TPL_SCH_MODE_FP32));
+}
+
+TEST_F(ForeachErfcTilingTest, foreach_erfc_uniform_scalar_list_single_core)
+{
+    // 全标量列表（每 tensor 1 元素）：uniformIdentity=1，N<=64 保持单核公式
+    RunTilingCase({{}, {}, {}, {}}, {{}, {}, {}, {}}, ge::DT_FLOAT,
+                  {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}, true,
+                  GET_TPL_TILING_KEY(FOREACH_ERFC_TPL_SCH_MODE_FP32), 1, 1);
+}
+
+TEST_F(ForeachErfcTilingTest, foreach_erfc_uniform_scalar_list_mid_single_core)
+{
+    // 96 个标量：flat 快路径为单 block、THREAD_NUM_VF 线程启动（launch 线程数
+    // 须与 LAUNCH_BOUND 一致），N<=1024 恒单核
+    const std::vector<std::vector<int64_t>> scalars(96U, std::vector<int64_t>());
+    const std::vector<ge::DataType> dtypes(96U, ge::DT_FLOAT);
+    RunTilingCase(scalars, scalars, ge::DT_FLOAT, dtypes, true, GET_TPL_TILING_KEY(FOREACH_ERFC_TPL_SCH_MODE_FP32), 1,
+                  1);
+}
+
+TEST_F(ForeachErfcTilingTest, foreach_erfc_uniform_scalar_64_boundary_single_core)
+{
+    // N=64：uniformIdentity=1，单核公式
+    const std::vector<std::vector<int64_t>> scalars(64U, std::vector<int64_t>());
+    const std::vector<ge::DataType> dtypes(64U, ge::DT_FLOAT);
+    RunTilingCase(scalars, scalars, ge::DT_FLOAT, dtypes, true, GET_TPL_TILING_KEY(FOREACH_ERFC_TPL_SCH_MODE_FP32), 1,
+                  1);
+}
+
+TEST_F(ForeachErfcTilingTest, foreach_erfc_mixed_scalar_list_not_uniform)
+{
+    // 标量+非标量混合：uniformIdentity=0（kernel 走二分查找路径），单核公式
+    RunTilingCase({{}, {2, 2}}, {{}, {2, 2}}, ge::DT_FLOAT, {ge::DT_FLOAT, ge::DT_FLOAT}, true,
+                  GET_TPL_TILING_KEY(FOREACH_ERFC_TPL_SCH_MODE_FP32), 0, 1);
 }
 
 TEST_F(ForeachErfcTilingTest, foreach_erfc_mixed_dtype_list_rejected)

@@ -141,26 +141,23 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR 
 
     // rf-02/rf-03: workload-size-gated flat single VF (totalElements <= 1024).
     if (totalElements <= kFlatPathMaxElements) {
-        // rf-07/rf-08 launch config:
-        // - uniform flat with 64 < N <= 1024: multi-core distribution, K cores
-        //   (host SetBlockDim(K)) x kFlatMulticoreThreadsPerCore threads; the
-        //   grid-stride loop covers [0, N) exactly once across the K cores.
-        // - all other K=1 flat configs keep the sq4 launch: N <= 256 ->
-        //   dim3(256), otherwise dim3(THREAD_NUM_VF<IDX_T>).
+        // Launch config must match LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>): the VF
+        // per-thread internal buffer and set/wait sync layout are compiled for
+        // the LAUNCH_BOUND thread count; launching with fewer threads (e.g.
+        // dim3(32)/dim3(256)) triggers runtime error 271 (scalar access to
+        // internal buffer out of bounds) with subErrType 0x4 (set and wait
+        // instructions do not match). Single block, grid-stride covers
+        // [0, totalElements) with totalElements <= 1024 == THREAD_NUM_VF.
         const int32_t uniformIdentity = tilingGM->uniformIdentity;
-        const bool multiCoreFlat = (uniformIdentity != 0) && (totalElements > 64);
         if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
             using IDX_T = int32_t;
-            const uint32_t threads = multiCoreFlat ? kFlatMulticoreThreadsPerCore :
-                                                     ((totalElements <= 256) ? 256u : THREAD_NUM_VF<IDX_T>);
-            asc_vf_call<OpForeachErfcSimtKernelFlat<T, IDX_T>>(dim3(threads), static_cast<IDX_T>(totalElements),
-                                                               tensorCount, cumOffsets, x, y, uniformIdentity);
+            asc_vf_call<OpForeachErfcSimtKernelFlat<T, IDX_T>>(dim3(THREAD_NUM_VF<IDX_T>),
+                                                               static_cast<IDX_T>(totalElements), tensorCount,
+                                                               cumOffsets, x, y, uniformIdentity);
         } else {
             using IDX_T = int64_t;
-            const uint32_t threads = multiCoreFlat ? kFlatMulticoreThreadsPerCore :
-                                                     ((totalElements <= 256) ? 256u : THREAD_NUM_VF<IDX_T>);
-            asc_vf_call<OpForeachErfcSimtKernelFlat<T, IDX_T>>(dim3(threads), totalElements, tensorCount, cumOffsets, x,
-                                                               y, uniformIdentity);
+            asc_vf_call<OpForeachErfcSimtKernelFlat<T, IDX_T>>(dim3(THREAD_NUM_VF<IDX_T>), totalElements, tensorCount,
+                                                               cumOffsets, x, y, uniformIdentity);
         }
         return;
     }
