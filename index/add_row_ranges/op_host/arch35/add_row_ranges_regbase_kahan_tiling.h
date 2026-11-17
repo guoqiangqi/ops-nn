@@ -90,14 +90,17 @@ inline ge::graphStatus AddRowRangesKahanTiling(gert::TilingContext* context, int
                                                uint64_t ubSize, int64_t coreNum)
 {
     const int64_t totalElements = M * N;
-    OP_CHECK_IF(totalElements > static_cast<int64_t>(INT32_MAX),
-                OP_LOGE(context, "totalElements %ld exceeds INT32_MAX, not supported", totalElements),
+    OP_CHECK_IF(M > static_cast<int64_t>(INT32_MAX),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(M).c_str(),
+                                                         "x.shape[0] must be <= INT32_MAX"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(M > static_cast<int64_t>(INT32_MAX), OP_LOGE(context, "M %ld exceeds INT32_MAX", M),
+    OP_CHECK_IF(N > static_cast<int64_t>(INT32_MAX),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(N).c_str(),
+                                                         "x.shape[1] must be <= INT32_MAX"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(N > static_cast<int64_t>(INT32_MAX), OP_LOGE(context, "N %ld exceeds INT32_MAX", N),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(K > static_cast<int64_t>(INT32_MAX), OP_LOGE(context, "K %ld exceeds INT32_MAX", K),
+    OP_CHECK_IF(K > static_cast<int64_t>(INT32_MAX),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "src", std::to_string(K).c_str(),
+                                                         "src.shape[0] must be <= INT32_MAX"),
                 return ge::GRAPH_FAILED);
 
     const KahanShape shape = ComputeKahanShape(M, N, coreNum);
