@@ -370,6 +370,16 @@ void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling
     tiling.kAL1 = static_cast<uint32_t>(this->l1TilingInfo.kAL1);
     tiling.kBL1 = static_cast<uint32_t>(this->l1TilingInfo.kBL1);
     tiling.nBL1 = static_cast<uint32_t>(this->l1TilingInfo.nBL1);
+
+    const uint64_t k0 = static_cast<uint64_t>(this->cubeInfo.k0);
+    const uint64_t alignCinKhKwKd = AlignB(static_cast<uint64_t>(this->shapeInfo.singleCi), k0) *
+                                    this->shapeInfo.orgkD * this->shapeInfo.orgkH * this->shapeInfo.orgkW;
+    if (this->l0TilingInfo.kL0 > k0 &&
+         (alignCinKhKwKd % this->l0TilingInfo.kL0 != 0 || this->l1TilingInfo.kBL1 % this->l0TilingInfo.kL0 != 0 ||
+         this->l1TilingInfo.kAL1 % this->l0TilingInfo.kL0 != 0)) {
+        this->l0TilingInfo.kL0 = k0;
+    }
+
     tiling.kL0 = static_cast<uint32_t>(this->l0TilingInfo.kL0);
     tiling.nL0 = static_cast<uint32_t>(this->l0TilingInfo.nL0);
     tiling.khL1 = static_cast<uint32_t>(this->l1TilingInfo.khL1);

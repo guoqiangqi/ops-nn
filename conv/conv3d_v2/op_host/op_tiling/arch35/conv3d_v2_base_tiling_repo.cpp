@@ -131,7 +131,16 @@ void Conv3dBaseTilingV2::TranslateApiTiling(std::shared_ptr<tuningtiling::Conv3D
     tilingData_.singleCoreCi = convRepoTiling->singleCoreCi;
     tilingData_.singleCoreWo = convRepoTiling->singleCoreWo;
     tilingData_.hoL0 = convRepoTiling->hoL0;
-    tilingData_.kL0 = convRepoTiling->kL0;
+    const uint64_t repoK0 = static_cast<uint64_t>(convOpsConstParams_.k0);
+    const uint64_t repoAlignCinKhKwKd = ConvAlignB(convRepoTiling->singleCoreCi, convOpsConstParams_.k0) *
+                                        convRepoTiling->kernelD * convRepoTiling->kernelH *
+                                        convRepoTiling->kernelW;
+    uint64_t repoKL0 = static_cast<uint64_t>(convRepoTiling->kL0);
+    if (repoKL0 > repoK0 && (repoAlignCinKhKwKd % repoKL0 != 0 || convRepoTiling->kBL1 % repoKL0 != 0 ||
+                             convRepoTiling->kAL1 % repoKL0 != 0)) {
+        repoKL0 = repoK0;
+    }
+    tilingData_.kL0 = static_cast<uint32_t>(repoKL0);
     tilingData_.nL0 = convRepoTiling->nL0;
     tilingData_.woL0 = convRepoTiling->woL0;
     tilingData_.kAL1 = convRepoTiling->kAL1;
