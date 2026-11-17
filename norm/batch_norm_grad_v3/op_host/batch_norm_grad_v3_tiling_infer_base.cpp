@@ -14,7 +14,6 @@
  */
 
 #include "batch_norm_grad_v3_tiling.h"
-#include "batch_norm_grad_v3_tiling_arithmetic.h"
 #include "op_api/op_util.h"
 #include "batch_norm_grad_v3_tiling_infer_base.h"
 #include "log/log.h"
@@ -33,7 +32,6 @@ constexpr int64_t VL_DOUBLE = 2;
 
 void BatchNormGradV3InferBase::Reset()
 {
-    isEmptyInput_ = false;
     usedCoreNums_ = 0;
     blockSize_ = 0;
     vlFp32_ = 0;
@@ -171,12 +169,6 @@ ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
         return ge::GRAPH_FAILED);
     auto dyStorageShape = dyShape->GetStorageShape();
     dyDimNum_ = dyStorageShape.GetDimNum();
-    isEmptyInput_ = false;
-    if (IsBatchNormGradV3TargetSoc(context_)) {
-        for (size_t i = 0; i < dyStorageShape.GetDimNum(); ++i) {
-            isEmptyInput_ = isEmptyInput_ || dyStorageShape.GetDim(i) == 0;
-        }
-    }
 
     dyFormat_ = dyDesc->GetFormat().GetStorageFormat();
     if (dyFormat_ == FORMAT_NHWC) {
@@ -186,9 +178,7 @@ ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
                                                      "dy should be 4D with NHWC format"),
             return ge::GRAPH_FAILED);
         fusedALen_ = dyStorageShape.GetDim(DIM_3);
-        fusedB0Len_ = isEmptyInput_ ?
-                          0 :
-                          dyStorageShape.GetDim(DIM_0) * dyStorageShape.GetDim(DIM_1) * dyStorageShape.GetDim(DIM_2);
+        fusedB0Len_ = dyStorageShape.GetDim(DIM_0) * dyStorageShape.GetDim(DIM_1) * dyStorageShape.GetDim(DIM_2);
         fusedB1Len_ = 1;
     } else if (dyFormat_ == FORMAT_NDHWC) {
         OP_CHECK_IF(
@@ -197,9 +187,8 @@ ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
                                                      "dy should be 5D with NDHWC format"),
             return ge::GRAPH_FAILED);
         fusedALen_ = dyStorageShape.GetDim(DIM_4);
-        fusedB0Len_ = isEmptyInput_ ? 0 :
-                                      dyStorageShape.GetDim(DIM_0) * dyStorageShape.GetDim(DIM_1) *
-                                          dyStorageShape.GetDim(DIM_2) * dyStorageShape.GetDim(DIM_3);
+        fusedB0Len_ = dyStorageShape.GetDim(DIM_0) * dyStorageShape.GetDim(DIM_1) * dyStorageShape.GetDim(DIM_2) *
+                      dyStorageShape.GetDim(DIM_3);
         fusedB1Len_ = 1;
     } else if (dyFormat_ == FORMAT_NCHW) {
         OP_CHECK_IF(
@@ -207,7 +196,7 @@ ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy", std::to_string(dyDimNum_).c_str(),
                                                      "dy should be 4D with NCHW format"),
             return ge::GRAPH_FAILED);
-        fusedB1Len_ = isEmptyInput_ ? 0 : dyStorageShape.GetDim(DIM_2) * dyStorageShape.GetDim(DIM_3);
+        fusedB1Len_ = dyStorageShape.GetDim(DIM_2) * dyStorageShape.GetDim(DIM_3);
         fusedALen_ = dyStorageShape.GetDim(DIM_1);
         fusedB0Len_ = dyStorageShape.GetDim(DIM_0);
     } else if (dyFormat_ == FORMAT_NCDHW) {
@@ -216,9 +205,7 @@ ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy", std::to_string(dyDimNum_).c_str(),
                                                      "dy should be 5D with NCDHW format"),
             return ge::GRAPH_FAILED);
-        fusedB1Len_ = isEmptyInput_ ?
-                          0 :
-                          dyStorageShape.GetDim(DIM_2) * dyStorageShape.GetDim(DIM_3) * dyStorageShape.GetDim(DIM_4);
+        fusedB1Len_ = dyStorageShape.GetDim(DIM_2) * dyStorageShape.GetDim(DIM_3) * dyStorageShape.GetDim(DIM_4);
         fusedALen_ = dyStorageShape.GetDim(DIM_1);
         fusedB0Len_ = dyStorageShape.GetDim(DIM_0);
     } else {

@@ -48,9 +48,9 @@ ND.
 NHWC, NDHWC, NCDHW.
 * @li dweight: Gradient of the loss w.r.t the scale parameter, a 1D tensor of type float16/bfloat16/float32. Supported
 formats: ND.
-* When is_training is false, this output is meaningless.
+* When is_training is false, this output is meaningless; its shape is [0] if dy has a zero dimension.
 * @li dbias: Gradient of the loss w.r.t the bias, a 1D tensor of type float16/bfloat16/float32. Supported formats: ND.
-* When is_training is false, this output is meaningless.
+* When is_training is false, this output is meaningless; its shape is [0] if dy has a zero dimension.
 */
 
 REG_OP(BatchNormGradV3)

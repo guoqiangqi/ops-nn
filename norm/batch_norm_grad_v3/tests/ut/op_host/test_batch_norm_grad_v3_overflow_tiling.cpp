@@ -22,8 +22,7 @@ namespace {
 class BatchNormGradV3Overflow : public testing::TestWithParam<std::string> {
 protected:
     void Run(const std::vector<int64_t>& dimensions, ge::Format format, bool training, ge::graphStatus expectedStatus,
-             uint64_t expectedKey = 0, ge::DataType dyDtype = ge::DT_FLOAT, int64_t expectedChannelsPerLoop = -1,
-             bool expectNoWork = false)
+             uint64_t expectedKey = 0, ge::DataType dyDtype = ge::DT_FLOAT, int64_t expectedChannelsPerLoop = -1)
     {
         SCOPED_TRACE(GetParam());
         gert::Shape shape;
@@ -82,21 +81,6 @@ protected:
         ASSERT_NE(impl, nullptr);
         EXPECT_EQ(impl->tiling(context), expectedStatus);
         if (expectedStatus == ge::GRAPH_SUCCESS) {
-            if (expectNoWork) {
-                auto* raw = context->GetRawTilingData();
-                ASSERT_GE(raw->GetDataSize(), 4 * sizeof(int64_t));
-                std::array<int64_t, 3> scheduling{};
-                std::memcpy(scheduling.data(), raw->GetData(), sizeof(scheduling));
-                int64_t mask = -1;
-                std::memcpy(&mask, static_cast<const uint8_t*>(raw->GetData()) + raw->GetDataSize() - sizeof(mask),
-                            sizeof(mask));
-                EXPECT_EQ(scheduling[0], 0); // totalTiles
-                EXPECT_EQ(scheduling[1], 0); // tilesPerCore
-                EXPECT_EQ(scheduling[2], 1); // one legal no-op launch block
-                EXPECT_EQ(context->GetBlockDim(), 1);
-                EXPECT_EQ(mask, optiling::BNG_V3_OUTPUT_MASK_NONE); // Kernel exits before UB/GM access.
-                EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0);
-            }
             if (expectedKey != 0) {
                 EXPECT_EQ(context->GetTilingKey(), expectedKey);
             } else {
@@ -171,28 +155,6 @@ TEST_P(BatchNormGradV3Overflow, FullLoadBinaryScratchChannelsPerLoop)
     // FullLoad still fits, but the old per-loop channel factors (3/2) over-allocated UB.
     Run({2633, 192, 2, 1}, ge::FORMAT_NCHW, true, ge::GRAPH_SUCCESS, 10000000, ge::DT_FLOAT, 2);
     Run({5257, 128, 2, 1}, ge::FORMAT_NCHW, true, ge::GRAPH_SUCCESS, 10000000, ge::DT_FLOAT16, 1);
-}
-
-TEST_P(BatchNormGradV3Overflow, EmptyInferenceHasNoWork)
-{
-    const std::vector<std::pair<ge::Format, std::vector<int64_t>>> layouts = {{ge::FORMAT_NCHW, {2, 3, 4, 4}},
-                                                                              {ge::FORMAT_NHWC, {2, 4, 4, 3}},
-                                                                              {ge::FORMAT_NCDHW, {2, 3, 2, 4, 4}},
-                                                                              {ge::FORMAT_NDHWC, {2, 2, 4, 4, 3}}};
-    for (const auto& layout : layouts) {
-        const uint64_t key = layout.first == ge::FORMAT_NHWC || layout.first == ge::FORMAT_NDHWC ? 900000 : 910000;
-        for (size_t axis = 0; axis < layout.second.size(); ++axis) {
-            auto shape = layout.second;
-            shape[axis] = 0;
-            for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
-                Run(shape, layout.first, false, ge::GRAPH_SUCCESS, key, dtype, -1, true);
-            }
-        }
-    }
-    // The A==1 folding path also has no work; unused large axes must not overflow during fusion.
-    Run({0, 1, 4, 4}, ge::FORMAT_NCHW, false, ge::GRAPH_SUCCESS, 910000, ge::DT_FLOAT, -1, true);
-    Run({0, 4, 4, 1}, ge::FORMAT_NHWC, false, ge::GRAPH_SUCCESS, 910000, ge::DT_FLOAT, -1, true);
-    Run({0, 3, int64_t{1} << 62, 4}, ge::FORMAT_NCHW, false, ge::GRAPH_SUCCESS, 910000, ge::DT_FLOAT, -1, true);
 }
 
 TEST_P(BatchNormGradV3Overflow, EmptyTrainingRemainsRejected)

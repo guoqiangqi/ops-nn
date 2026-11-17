@@ -63,31 +63,6 @@ private:
 
 ge::graphStatus BatchNormGradV3InferTiling::DoOpTiling()
 {
-    if (isEmptyInput_) {
-        // dx is empty, while the graph may still retain the [C] auxiliary outputs. In inference
-        // these outputs are unspecified. Reuse the existing no-output Kernel path without GM/UB access.
-        usedCoreNums_ = 1;
-        outputMask_ = BNG_V3_OUTPUT_MASK_NONE;
-        tilingData_.set_totalTiles(0);
-        tilingData_.set_tilesPerCore(0);
-        tilingData_.set_usedCoreNums(usedCoreNums_);
-        tilingData_.set_totalB0Len(fusedB0Len_);
-        tilingData_.set_totalALen(fusedALen_);
-        tilingData_.set_totalB1Len(fusedB1Len_);
-        tilingData_.set_b0Outer(0);
-        tilingData_.set_aOuter(0);
-        tilingData_.set_b1Outer(0);
-        tilingData_.set_tileBlockB0Len(0);
-        tilingData_.set_tileBlockB0Tail(0);
-        tilingData_.set_tileBlockALen(0);
-        tilingData_.set_tileBlockATail(0);
-        tilingData_.set_tileBlockB1Len(0);
-        tilingData_.set_tileBlockB1Tail(0);
-        tilingData_.set_tileBlockAPaddingNum(0);
-        tilingData_.set_epsilon(epsilon_);
-        return ge::GRAPH_SUCCESS;
-    }
-
     // 切分A、B基本块， （B0,A,B1） -- >(b0Outer*aOuter*b1Outer, B0inner*Ainner*B1innerA(TileBase))
     int64_t aInner = 1;
     int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -

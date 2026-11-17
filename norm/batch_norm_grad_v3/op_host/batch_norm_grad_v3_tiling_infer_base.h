@@ -85,7 +85,6 @@ public:
 
 protected:
     int64_t outputMask_{BNG_V3_OUTPUT_MASK_ALL};
-    bool isEmptyInput_{false};
     bool IsCapable() override { return true; }
 
     // 1、获取INPUT/OUTPUT/ATTR信息
