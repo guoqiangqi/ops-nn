@@ -34,14 +34,10 @@ constexpr uint64_t LB_AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
 // Fallback baseK candidates ordered from large to small.
 const std::vector<uint64_t> LB_BASE_K_CANDIDATE = {256UL, 128UL, 64UL, 32UL};
-// 9202(960PR) doubles the mmad N-direction fragmentation for hif4/mxfp4 inputs
-constexpr uint64_t LB_COMPUTE_POWER_DOUBLE = 2UL;
 constexpr uint64_t FP32_OUTPUT_TIMES = 4;
 constexpr uint64_t FP16_OUTPUT_TIMES = 2;
 constexpr uint64_t PING_PONG_TIMES = 2;
 constexpr uint64_t UB_ALIGN_SIZE = 32;
-// 粗筛后仅对 balance 最优的 top-K 候选做真实耗时精评，控制 tiling 搜索耗时。
-constexpr uint64_t LB_REFINE_TOP_K = 3UL;
 } // namespace
 
 namespace optiling {
