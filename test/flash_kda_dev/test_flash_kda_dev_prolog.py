@@ -1,7 +1,6 @@
 """Exercise the TND KDA Prolog to FlashKDA Dev handoff."""
 
 import math
-from types import SimpleNamespace
 
 import pytest
 import torch
@@ -11,55 +10,27 @@ from chunk_flash_kda.test_chunk_flash_kda import storage
 from kda_prolog.test_kda_prolog import make_inputs
 
 
-def test_prefill_uses_prepared_c64_inputs_cpu(monkeypatch):
-    prefill = load_sample("flash_kda_dev/prefill.py")
-    npu = SimpleNamespace(type="npu")
-    producer_args = [object() for _ in range(11)]
-    producer_args[0] = SimpleNamespace(device=npu)
-    producer_args[7] = torch.zeros(3, dtype=torch.float32)
-    producer_args[10] = torch.tensor([0, 63, 128], dtype=torch.int32)
-    producer_args = tuple(producer_args)
-    state_fields = dict(shape=(2, 3, 128, 128), dtype=torch.float32,
-                        device=npu, is_contiguous=lambda: True)
-    initial_state = SimpleNamespace(**state_fields)
-    q, k, v, prefix, beta, updated_conv = (object() for _ in range(6))
-    metadata, out, final_state = (object() for _ in range(3))
-    ops = []
+def test_flash_kda_dev_registered_meta_cpu():
+    dev = load_sample("flash_kda_dev/flash_kda_dev.py")
 
-    def run_prolog(*args, **kwargs):
-        assert args == producer_args
-        assert kwargs == dict(initial_state_mode=None, lower_bound=-5.0, chunk_size=64, layout="TND")
-        ops.append("prolog")
-        return q, k, v, prefix, beta, updated_conv
+    def meta(shape, dtype):
+        return torch.empty(shape, dtype=dtype, device="meta")
 
-    def make_metadata(*args, **kwargs):
-        assert args == (q, v, initial_state, "TND", producer_args[10])
-        assert kwargs == dict(template="warped")
-        ops.append("metadata")
-        return metadata
-
-    def run_dev(*args):
-        assert args == (q, k, v, prefix, beta, 0.125, initial_state,
-                        producer_args[7], producer_args[8], -5.0, "TND", metadata)
-        ops.append("consumer")
-        return out, final_state
-
-    monkeypatch.setattr(prefill, "import_module", lambda _: SimpleNamespace(kda_prolog=run_prolog))
-    monkeypatch.setattr(prefill, "flash_kda_metadata_dev", make_metadata)
-    monkeypatch.setattr(prefill, "flash_kda_dev", run_dev)
-    result = prefill.flash_kda_dev_prefill(*producer_args, initial_state, scale=0.125, template="warped")
-    assert result == (out, final_state, updated_conv)
-    assert ops == ["prolog", "metadata", "consumer"]
-    for invalid_fields in (
-        {"shape": (1, 3, 128, 128)},
-        {"dtype": torch.bfloat16},
-        {"is_contiguous": lambda: False},
-        {"device": SimpleNamespace(type="cpu")},
-    ):
-        bad_state = SimpleNamespace(**dict(state_fields, **invalid_fields))
-        with pytest.raises(ValueError, match="initial_state must be contiguous FP32"):
-            prefill.flash_kda_dev_prefill(*producer_args, bad_state, scale=0.125)
-    assert ops == ["prolog", "metadata", "consumer"]
+    q = meta((129, 3, 128), torch.bfloat16)
+    gate_prefix = meta(q.shape, torch.float32)
+    beta = meta((129, 3), torch.float32)
+    initial = meta((2, 3, 128, 128), torch.float32)
+    a_log = meta((3,), torch.float32)
+    dt_bias = meta((3, 128), torch.float32)
+    metadata = meta((128,), torch.int32)
+    out, final_state = dev.flash_kda_dev_op(
+        q, q, q, gate_prefix, beta, 0.125, initial, a_log, dt_bias,
+        -5.0, "TND", metadata,
+    )
+    assert (out.shape, out.dtype, out.device) == (q.shape, q.dtype, q.device)
+    assert (final_state.shape, final_state.dtype, final_state.device) == (
+        initial.shape, initial.dtype, initial.device,
+    )
 
 
 def _check_bits(actual, expected):
@@ -103,12 +74,11 @@ def _reference_from_prolog(q, k, v, prefix, beta, initial, lengths, scale):
     ("persistent", (1, 130), 3),
     ("warped", (129,), 12),
 ])
-def test_prolog_then_dev_matches_direct_chain_and_cpu(template, lengths, heads, monkeypatch):
+def test_prolog_then_dev_matches_direct_chain_and_cpu(template, lengths, heads):
     pytest.importorskip("torch_npu")
     if not torch.npu.is_available():
         pytest.skip("Ascend NPU is unavailable")
     prolog = load_sample("kda_prolog/kda_prolog.py")
-    prefill = load_sample("flash_kda_dev/prefill.py")
     metadata_api = load_sample("flash_kda_dev/flash_kda_metadata_dev.py")
     dev = load_sample("flash_kda_dev/flash_kda_dev.py")
     cpu_inputs = make_inputs(len(lengths), 0, heads, lengths=lengths, cache_length=5)
@@ -120,30 +90,27 @@ def test_prolog_then_dev_matches_direct_chain_and_cpu(template, lengths, heads, 
     scale = 1 / math.sqrt(128)
     args = (inputs.x, inputs.qkv, inputs.weight, inputs.fa, inputs.fb, inputs.beta)
     tail = (inputs.A_log, inputs.bias, inputs.indices, inputs.cu)
-    metadata_seen = []
 
-    def capture_metadata(*call_args, **kwargs):
-        metadata = metadata_api.flash_kda_metadata_dev(*call_args, **kwargs)
-        metadata_seen.append(metadata)
-        return metadata
-
-    monkeypatch.setattr(prefill, "flash_kda_metadata_dev", capture_metadata)
-    actual_o, actual_s, actual_conv = prefill.flash_kda_dev_prefill(
-        *args, inputs.state, *tail, initial_device, scale=scale,
-        initial_state_mode=inputs.initial, lower_bound=inputs.lower_bound, template=template,
-    )
-    q, k, v, prefix, beta, manual_cache = prolog.kda_prolog(
-        *args, manual_conv, *tail, initial_state_mode=inputs.initial,
+    q, k, v, prefix, beta, actual_conv = prolog.kda_prolog(
+        *args, inputs.state, *tail, initial_state_mode=inputs.initial,
         lower_bound=inputs.lower_bound, chunk_size=64, layout="TND",
     )
     metadata = metadata_api.flash_kda_metadata_dev(q, v, initial_device, "TND", inputs.cu, template=template)
-    direct_o, direct_s = dev.flash_kda_dev(
+    actual_o, actual_s = dev.flash_kda_dev_op(
         q, k, v, prefix, beta, scale, initial_device, inputs.A_log, inputs.bias,
         inputs.lower_bound, "TND", metadata,
     )
+    dq, dk, dv, dprefix, dbeta, manual_cache = prolog.kda_prolog(
+        *args, manual_conv, *tail, initial_state_mode=inputs.initial,
+        lower_bound=inputs.lower_bound, chunk_size=64, layout="TND",
+    )
+    direct_metadata = metadata_api.flash_kda_metadata_dev(dq, dv, initial_device, "TND", inputs.cu, template=template)
+    direct_o, direct_s = dev.flash_kda_dev(
+        dq, dk, dv, dprefix, dbeta, scale, initial_device, inputs.A_log, inputs.bias,
+        inputs.lower_bound, "TND", direct_metadata,
+    )
     torch.npu.synchronize()
-    assert len(metadata_seen) == 1
-    for words in (metadata_seen[0], metadata):
+    for words in (metadata, direct_metadata):
         decoded = metadata_api.decode_metadata(words.cpu().tolist())
         assert decoded["status"] == metadata_api.STATUS_OK
         assert decoded["template"] == template
