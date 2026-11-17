@@ -170,10 +170,9 @@ bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams,
         return false;
     }
     outInfo = compileInfo.socSpec;
-    // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
+    // 9202 对 hif4 逐组量化与 mxfp4 输入的 mmad N 方向碎片翻倍修正。
     if (compileInfo.npuArch == NpuArch::DAV_9202 &&
-        (inputParams.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ||
-         (inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1))) {
+        (inputParams.isHif4PerGroup || (inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1))) {
         outInfo.mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
     }
     outInfo.CalSingleCoreComputePower(inputParams.aDtype);

@@ -22,7 +22,6 @@ namespace optiling {
 
 struct QuantBatchMatmulInfo;
 struct QuantBatchMatmulV3CompileInfo;
-struct SocSpecifyParams;
 
 struct BaseBlockRes {
     uint64_t baseM = 0UL;
@@ -51,9 +50,6 @@ public:
 
     bool Compute(BaseBlockMode mode);
     const BaseBlockRes& GetOutput() const;
-    // 读取 compileInfo 缓存的 SoC 规格（带宽/频率/核数，叠加 9202 hif4/mxfp4 修正），用于
-    // DAV_9201/9202 负载均衡基块搜索；socSpec 未被填充时返回 false。
-    bool GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo) const;
 
 protected:
     // QBMMActivationQuant需要修改为32对齐

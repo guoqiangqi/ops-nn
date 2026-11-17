@@ -80,9 +80,8 @@ TEST(QuantBatchMatmulMxA8W4Calculators, MxA8W4Hif4DoesNotDouble9202ComputePower)
     fe::PlatFormInfos platform;
     platform.Init();
     FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
-    BaseBlockCalculator mxA8W4(input, info, 1);
     SocSpecifyParams mxA8W4Spec;
-    ASSERT_TRUE(mxA8W4.GetSocSpecAdjustBalanceInfo(mxA8W4Spec));
+    ASSERT_TRUE(GetSocSpecAdjustBalanceInfo(input, info, mxA8W4Spec));
     EXPECT_EQ(mxA8W4Spec.mmadFracN, 16UL);
     EXPECT_EQ(mxA8W4Spec.mmadFracK, 32UL);
 
@@ -90,9 +89,8 @@ TEST(QuantBatchMatmulMxA8W4Calculators, MxA8W4Hif4DoesNotDouble9202ComputePower)
     input.perTokenScaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
     input.isMxA8W4 = false;
     input.isHif4PerGroup = true;
-    BaseBlockCalculator sameType(input, info, 1);
     SocSpecifyParams sameTypeSpec;
-    ASSERT_TRUE(sameType.GetSocSpecAdjustBalanceInfo(sameTypeSpec));
+    ASSERT_TRUE(GetSocSpecAdjustBalanceInfo(input, info, sameTypeSpec));
     EXPECT_EQ(sameTypeSpec.mmadFracN, 32UL);
     EXPECT_EQ(sameTypeSpec.mmadFracK, 32UL);
     EXPECT_DOUBLE_EQ(sameTypeSpec.singleCoreComputePower, 4.0 * mxA8W4Spec.singleCoreComputePower);
