@@ -123,3 +123,38 @@ cases satisfied the path conditions in `remark`; H/W streaming and compensated
 gather were each exercised with both range-check template choices. The 47 new
 cases also passed independent NumPy / native PyTorch CPU / NPU comparisons.
 These counts and path checks come from CSV executions, not host UT coverage.
+
+
+## NHWC integer SIMD validation (2026-11-17)
+
+NHWC SIMD supports int8, uint8, int16, uint16, int32, and int64, as well as the
+three floating dtypes. Integer gradients accumulate in their native dtype;
+overflow wraps at that dtype's width. int64 values and maxima are never
+converted through float32 or float64. The existing SIMT fallback still handles
+empty tensors and shapes outside the SIMD capability limits.
+
+`ttk_kernel_max_pool_v3_grad_simd_int64.csv` adds 26 fixed int64 cases. They cover
+channel boundaries and tails around 16/32/64 lanes, values above 2^53 and 2^62,
+signed extrema, all-minimum windows with padding, ties, overlapping accumulation
+with overflow, global pooling, and big windows streamed by H or W. Real returned
+tiling data confirms keys 275/787, including both H/W streaming paths with range
+checks enabled and disabled, and output buffers sized for 8-byte values.
+
+All four CSV files passed on real Ascend950PR devices using seed 20261117 and
+`/data/d30048568/Ascend/cann-9.3.0`: 590 original ST + 395 generalization + 384
+integer generalization + 26 int64 cases = **1395/1395 PASS**. The three original
+CSV files retain their original cases, ranges, and tolerances.
+
+The floating cases use cross-check against the float64 NumPy golden and an
+independent TensorFlow 2.20.0 CPU reference. The TensorFlow implementation uses
+native reductions and scatter accumulation; it does not call the NumPy golden.
+All 419 integer cases additionally passed a second real-device run using
+TensorFlow output as the golden with bitwise comparison. Thus integer coverage
+includes both NPU/NumPy and NPU/TensorFlow equality, rather than only checking
+that the reference provider can execute.
+
+Full commands, CSV hashes, per-case results, and returned tiling data are in
+`/tmp/maxpool_nhwc_verify_20261117/`. The final development report is
+`validation/max_pool_v3_grad/nhwc_integer_20261117/report.md`. These results are
+accuracy and path evidence on Ascend950PR; they do not claim device line coverage
+or validation on other SoCs.

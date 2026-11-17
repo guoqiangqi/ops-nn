@@ -35,7 +35,7 @@ void MaxPoolV3GradNHWCTilingImpl::InitializationVars(gert::TilingContext* contex
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context);
-    baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
+    baseData.inputBytes = ge::GetSizeByDataType(inputData->inputDtype);
     baseData.indexBytes = INT32_SIZE;
     baseData.availableUb = ubSize - UB_RESERVED_SIZE;
     baseData.totalCoreNum = coreNum;
@@ -44,7 +44,7 @@ void MaxPoolV3GradNHWCTilingImpl::InitializationVars(gert::TilingContext* contex
     int64_t oneBlockNumT1 = baseData.ubBlockSize / baseData.inputBytes;
     int64_t oneBlockNumT2 = baseData.ubBlockSize / baseData.indexBytes;
     baseData.maxDataNumInOneBlock = std::max(oneBlockNumT1, oneBlockNumT2);
-    baseData.proDataNumInOneBeat = baseData.vRegSize / baseData.ubBlockSize * oneBlockNumT2;
+    baseData.proDataNumInOneBeat = baseData.vRegSize / std::max(baseData.inputBytes, baseData.indexBytes);
     baseData.moveDataNumCacheLine = CACHE_LINE_SIZE / baseData.inputBytes;
 
     baseData.isPad = 0;
@@ -452,7 +452,7 @@ void MaxPoolV3GradNHWCTilingImpl::DoBufferCalculate()
 
     splitData.gradBufferSize = splitData.nOutputInner * hInputInner * wInputInner * cAligned * baseData.inputBytes;
     splitData.outputBufferSize = splitData.nOutputInner * splitData.hOutputInner * splitData.wOutputInner * cAligned *
-                                 FLOAT32_SIZE;
+                                 std::max(FLOAT32_SIZE, baseData.inputBytes);
     splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * hInputInner * wInputInner *
                                  baseData.indexBytes;
 
@@ -488,7 +488,7 @@ void MaxPoolV3GradNHWCTilingImpl::DoBufferCalculate()
 bool MaxPoolV3GradNHWCTilingImpl::IsMeetUBSize()
 {
     DoBufferCalculate();
-    if (baseData.inputBytes == FLOAT16_SIZE) {
+    if (baseData.inputBytes <= FLOAT16_SIZE) {
         return splitData.totalBufferSize <= baseData.availableUb &&
                splitData.inputBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes &&
                splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
@@ -570,7 +570,10 @@ bool MaxPoolV3GradNHWCSmallKernelTiling::IsCapable()
     }
 
     if (inputData.inputDtype != ge::DT_FLOAT && inputData.inputDtype != ge::DT_FLOAT16 &&
-        inputData.inputDtype != ge::DT_BF16) {
+        inputData.inputDtype != ge::DT_BF16 && inputData.inputDtype != ge::DT_INT8 &&
+        inputData.inputDtype != ge::DT_UINT8 && inputData.inputDtype != ge::DT_INT16 &&
+        inputData.inputDtype != ge::DT_UINT16 && inputData.inputDtype != ge::DT_INT32 &&
+        inputData.inputDtype != ge::DT_INT64) {
         OP_LOGI("IsCapable", "dtype %d not supported by nhwc fast path", static_cast<int32_t>(inputData.inputDtype));
         return false;
     }

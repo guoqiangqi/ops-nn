@@ -199,6 +199,11 @@ static void DoTilingTest(ge::DataType dt, const TilingTestCase& tc)
     EXPECT_GT(td->base.inputBufferSize, 0);
     EXPECT_GT(td->base.gradBufferSize, 0);
     EXPECT_GT(td->base.outputBufferSize, 0);
+    if (dt == ge::DT_INT64) {
+        const int64_t alignedC = (td->cOutputInner + 7) / 8 * 8;
+        EXPECT_GE(td->base.outputBufferSize,
+                  td->base.highAxisInner * td->base.hOutputInner * td->base.wOutputInner * alignedC * 8);
+    }
     EXPECT_GT(td->cOutputInner, 0);
     if (tc.expectBufferSizeLE >= 0) {
         EXPECT_LE(td->base.argmaxBufferSize, tc.expectBufferSizeLE);
@@ -335,9 +340,9 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_calculated_asym_pad
     DoTilingTest(ge::DT_FLOAT, tc);
 }
 
-TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_fallback_int8)
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_int64)
 {
-    // int8 不在 NHWC 快速通道支持范围 -> SIMT 兜底(key 与 NHWC SIMT int32 一致)
+    // int64 的值占 8 字节，argmax 仍采用 int32。
     TilingTestCase tc;
     tc.origInput = {1, 4, 4, 1};
     tc.origOutput = {1, 2, 2, 1};
@@ -346,8 +351,29 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_fallback_int8)
     tc.ksize = {1, 2, 2, 1};
     tc.strides = {1, 2, 2, 1};
     tc.dataFormat = "NHWC";
-    tc.expectTilingKey = 274;
-    DoTilingTest(ge::DT_INT8, tc);
+    tc.expectTilingKey = 787;
+    tc.expectIsBigKernel = 0;
+    DoTilingTest(ge::DT_INT64, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_integer_native)
+{
+    // 覆盖全部 8/16/32/64 位整数类型，验证 NHWC 快速路径及原生类型的 UB 分配。
+    TilingTestCase tc;
+    tc.origInput = {1, 4, 4, 1};
+    tc.origOutput = {1, 2, 2, 1};
+    tc.grad = {1, 2, 2, 1};
+    tc.outGrad = {1, 4, 4, 1};
+    tc.ksize = {1, 2, 2, 1};
+    tc.strides = {1, 2, 2, 1};
+    tc.dataFormat = "NHWC";
+    tc.expectTilingKey = 787;
+    tc.expectIsBigKernel = 0;
+    tc.expectCdim = 1;
+    for (auto dtype : {ge::DT_INT8, ge::DT_UINT8, ge::DT_INT16, ge::DT_UINT16, ge::DT_INT32, ge::DT_INT64}) {
+        SCOPED_TRACE(static_cast<int32_t>(dtype));
+        DoTilingTest(dtype, tc);
+    }
 }
 
 TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_global_pooling_true)
@@ -798,7 +824,6 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_align_adjust_unalig
     tc.expectCdim = 4;
     DoTilingTest(ge::DT_FLOAT, tc);
 }
-
 
 // ==================== 缺陷修复回归(板上 VEC_ERROR 实证, 见验证报告) ====================
 

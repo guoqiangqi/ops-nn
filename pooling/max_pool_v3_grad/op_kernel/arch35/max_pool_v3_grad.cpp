@@ -64,8 +64,11 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
         }
     } else if constexpr (KERNEL_MODE == TPL_NHWC_KERNEL && FORMAT == TPL_NHWC_FORMAT && INDICES_DTYPE == TPL_INT32 &&
                          (std::is_same_v<DTYPE_ORIG_INPUT, float> || std::is_same_v<DTYPE_ORIG_INPUT, half> ||
-                          std::is_same_v<DTYPE_ORIG_INPUT, bfloat16_t>)) {
-        // NHWC 快速通道仅支持 fp32/fp16/bf16(与 host 侧 IsCapable 一致), 其余 dtype 由 SIMT 兜底
+                          std::is_same_v<DTYPE_ORIG_INPUT, bfloat16_t> || std::is_same_v<DTYPE_ORIG_INPUT, int8_t> ||
+                          std::is_same_v<DTYPE_ORIG_INPUT, uint8_t> || std::is_same_v<DTYPE_ORIG_INPUT, int16_t> ||
+                          std::is_same_v<DTYPE_ORIG_INPUT, uint16_t> || std::is_same_v<DTYPE_ORIG_INPUT, int32_t> ||
+                          std::is_same_v<DTYPE_ORIG_INPUT, int64_t>)) {
+        // NHWC 快速通道支持浮点与 8/16/32/64 位整数。
         GET_TILING_DATA_WITH_STRUCT(MaxPoolV3GradNHWCTilingData, tilingData, tiling);
         if (tilingData.isBigKernel) {
             MaxPoolV3GradNHWCBigKernel<DTYPE_ORIG_INPUT, int32_t, IS_CHECK_RANGE> op;
