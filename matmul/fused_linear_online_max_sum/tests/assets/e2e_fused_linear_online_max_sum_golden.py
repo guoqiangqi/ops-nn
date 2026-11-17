@@ -36,10 +36,9 @@ class FusedLinearOnlineMaxSumTorchThirdParty:
         device=None,
         **kwargs,
     ):
-        vpl = torch.matmul(input, weight.t())
-        vpl32 = vpl.to(torch.float32)
-        logits_max_local = torch.max(vpl32, dim=-1)[0]
-        logits_sub = vpl32 - logits_max_local.unsqueeze(dim=-1)
+        vpl = torch.matmul(input.to(torch.float32), weight.t().to(torch.float32))
+        logits_max_local = torch.max(vpl, dim=-1)[0]
+        logits_sub = vpl - logits_max_local.unsqueeze(dim=-1)
         target_mask = (target < vocab_start_index) | (target >= vocab_end_index)
         masked_target = target.clone() - vocab_start_index
         masked_target[target_mask] = 0
@@ -57,7 +56,7 @@ class FusedLinearOnlineMaxSumTorchThirdParty:
             [1, 2, 4, 8, 16, 32, 64, 128], dtype=torch.uint8, device=tm.device
         )
         target_mask_out = (tm * bit_weights).sum(dim=1).to(torch.uint8)
-        vocab_width = vpl32.shape[-1]
+        vocab_width = vpl.shape[-1]
         logits_2d = logits_sub.view(-1, vocab_width)
         gather_index = masked_target.reshape(-1).to(torch.int64).unsqueeze(1)
         predicted_logits = (

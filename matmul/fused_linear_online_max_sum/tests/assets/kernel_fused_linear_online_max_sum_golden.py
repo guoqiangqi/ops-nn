@@ -52,10 +52,9 @@ class FusedLinearOnlineMaxSumTorchThirdParty:
         device=None,
         **kwargs,
     ):
-        vpl = torch.matmul(input, weight.t())
-        vpl32 = vpl.to(torch.float32)
-        logits_max_local = torch.max(vpl32, dim=-1)[0]
-        logits_sub = vpl32 - logits_max_local.unsqueeze(dim=-1)
+        vpl = torch.matmul(input.to(torch.float32), weight.t().to(torch.float32))
+        logits_max_local = torch.max(vpl, dim=-1)[0]
+        logits_sub = vpl - logits_max_local.unsqueeze(dim=-1)
         target_mask = (target < vocab_start_index) | (target >= vocab_end_index)
         masked_target = target.clone() - vocab_start_index
         masked_target[target_mask] = 0
@@ -73,7 +72,7 @@ class FusedLinearOnlineMaxSumTorchThirdParty:
             [1, 2, 4, 8, 16, 32, 64, 128], dtype=torch.uint8, device=tm.device
         )
         target_mask_out = (tm * bit_weights).sum(dim=1).to(torch.uint8)
-        vocab_width = vpl32.shape[-1]
+        vocab_width = vpl.shape[-1]
         logits_2d = logits_sub.view(-1, vocab_width)
         gather_index = masked_target.reshape(-1).to(torch.int64).unsqueeze(1)
         predicted_logits = (
@@ -146,6 +145,25 @@ class FusedLinearOnlineMaxSumKernelSpec:
         else:
             results.append(np.array([], dtype=np.float32))
         return results
+
+    @staticmethod
+    def input(
+        input,
+        weight,
+        target,
+        vocab_start_index=0,
+        vocab_end_index=0,
+        vocab_parallel_logits_out_flag=False,
+        **kwargs,
+    ):
+        # L0_008（接近数相减）：全 1 输入配 weight[1,0]=1.0078125（bf16 可精确表示），
+        # 锁定 matmul 的 FP32 计算路径——若提前降精度，max/sub 之差会被舍入吞掉。
+        if kwargs.get("testcase_name") == "L0_008":
+            input = np.ones_like(input)
+            weight = np.ones_like(weight)
+            weight[1, 0] = 1.0078125
+            target = np.zeros_like(target)
+        return (input, weight, target)
 
     third_party = {"torch": FusedLinearOnlineMaxSumTorchThirdParty}
 
