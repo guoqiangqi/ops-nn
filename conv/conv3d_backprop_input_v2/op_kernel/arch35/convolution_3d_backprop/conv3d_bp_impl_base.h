@@ -86,6 +86,10 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailN_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1A_, TPosition::A1, 2); // 有Preload, 队列深度2
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1B_, TPosition::B1, 2);
+        // V2 B1 直连窗口的数据就绪事件 ID(MTE2→消费侧, 乒乓两槽各一);
+        // InitBuffer 处一次分配, 仅 V2 去队列化窗口使用
+        DEFINE_STUCT_FIELD(AscendC::TEventID, fastB1ReadyEv0_);
+        DEFINE_STUCT_FIELD(AscendC::TEventID, fastB1ReadyEv1_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPing_, TPosition::CO1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPong_, TPosition::CO1, 1);
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);

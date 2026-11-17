@@ -456,6 +456,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        // V2 B1 直连窗口事件(每 kernel 一次; 失败时 V2 侧自动回退队列路径)
+        self->ctx.fastB1ReadyEv0_ = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
+        self->ctx.fastB1ReadyEv1_ = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
