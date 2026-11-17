@@ -84,7 +84,7 @@ aclnnStatus aclnnFlip(
         <td>输入</td>
         <td>-</td>
         <td>-</td>
-        <td>FLOAT16、FLOAT、INT32、INT16、INT64、BOOL、INT8、UINT8、FLOAT64、COMPLEX64、COMPLEX128、BFLOAT16</td>
+        <td>FLOAT16、FLOAT、INT32、UINT32、INT16、UINT16、INT64、UINT64、BOOL、INT8、UINT8、FLOAT64、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>1-8</td>
         <td>√</td>
