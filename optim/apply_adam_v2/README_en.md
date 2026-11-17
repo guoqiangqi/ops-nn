@@ -116,5 +116,5 @@ The `aclnnApplyAdamV2` interface provided by this repository supports Ascend 950
 
 | Invocation method | Invocation sample | Description |
 |:--------|:--------|:-----|
-| aclnn invocation | [test_aclnn_apply_adam_v2](examples/test_aclnn_apply_adam_v2.cpp) | Call `aclnnApplyAdamV2GetWorkspaceSize`, then `aclnnApplyAdamV2` to update var, m, and v in place. |
+| aclnn invocation | [test_aclnn_apply_adam_v2](examples/arch35/test_aclnn_apply_adam_v2.cpp) | Call `aclnnApplyAdamV2GetWorkspaceSize`, then `aclnnApplyAdamV2` to update var, m, and v in place. |
 | Graph-mode invocation | [test_geir_apply_adam_v2](examples/test_geir_apply_adam_v2.cpp) | Calls the ApplyAdamV2 operator by building a graph through [operator IR](op_graph/apply_adam_v2_proto.h). |

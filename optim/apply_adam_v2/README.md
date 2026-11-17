@@ -114,5 +114,5 @@ Tensor表示张量，shape表示形状，dtype表示数据类型。ND表示多�
 
 | 调用方式 | 调用样例 | 说明 |
 |:--------|:--------|:-----|
-| aclnn调用 | [test_aclnn_apply_adam_v2](examples/test_aclnn_apply_adam_v2.cpp) | 先调用`aclnnApplyAdamV2GetWorkspaceSize`，再调用`aclnnApplyAdamV2`，原地更新var、m、v。 |
+| aclnn调用 | [test_aclnn_apply_adam_v2](examples/arch35/test_aclnn_apply_adam_v2.cpp) | 先调用`aclnnApplyAdamV2GetWorkspaceSize`，再调用`aclnnApplyAdamV2`，原地更新var、m、v。 |
 | 图模式调用 | [test_geir_apply_adam_v2](examples/test_geir_apply_adam_v2.cpp) | 通过[算子IR](op_graph/apply_adam_v2_proto.h)构图方式调用ApplyAdamV2算子。 |
