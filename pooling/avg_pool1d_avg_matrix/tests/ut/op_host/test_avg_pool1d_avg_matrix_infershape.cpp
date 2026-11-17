@@ -222,8 +222,8 @@ TEST(AvgPool1DAvgMatrixInferShape, NoPadCeilDropsEmptyTrailingWindow)
             auto holder = BuildShapeContext(inputShape, outputShape, format, 1, 2, {0, 0}, ceilMode);
             auto* context = holder.GetContext<gert::InferShapeContext>();
             ASSERT_EQ(inferShape(context), ge::GRAPH_SUCCESS);
-            ExpectShape(*context->GetOutputShape(kOutputY), nhwc ? std::vector<int64_t>{1, 1, 1, 16} :
-                                                                 std::vector<int64_t>{1, 16, 1, 1});
+            ExpectShape(*context->GetOutputShape(kOutputY),
+                        nhwc ? std::vector<int64_t>{1, 1, 1, 16} : std::vector<int64_t>{1, 16, 1, 1});
         }
     }
 }
