@@ -12,7 +12,7 @@
  * \file transpose_batch_mat_mul_iterbatch_kernel.h
  * \brief TBMM TensorAPI(Blaze) iterbatch wrapper, 对应batch_mat_mul_v3_iterbatch.h:
  *        等batch场景L1装载iterBatchL1个batch + L0按iterBatchL0分批mmad,
- *        支持x1 mbk非连续(PERM_X1=[1,0,2]) / x2 nbk/kbn非连续视图 / bmn输出(permY=[0,1,2])
+ *        分块计算沿用BMM，适配ND的MBK A和非连续B；输出支持BMN/MBN
  */
 
 #ifndef TRANSPOSE_BATCH_MAT_MUL_ITERBATCH_KERNEL_H
@@ -29,7 +29,9 @@
 namespace TransposeBatchMatMulAdvanced {
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          uint64_t PERM_X1 = 0, uint64_t NON_CONTIGUOUS_TYPE = TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS,
+          uint64_t PERM_X1 = TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2,
+          uint64_t PERM_Y = TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2,
+          uint64_t NON_CONTIGUOUS_TYPE = TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS,
           Blaze::Gemm::MatMulL0C2Out L0C2OUT_MODEL = Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY>
 __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
                                                  GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData)
@@ -44,20 +46,30 @@ __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
     using LayoutBias = LayoutC;
+    using NonContiguousType = Blaze::Gemm::NoContiguousType;
 
-    // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
+    // m, n, k, batch, splitBatch；计算流水与BMM共用。
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulIterBatch<ProblemShape>;
 
-    // 原 TBMM 的 A-only MBK 布局继续沿用 PERM_X1 策略。
-    constexpr uint64_t nonContiguousType = NON_CONTIGUOUS_TYPE == TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS &&
-                                                   PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
-                                               static_cast<uint64_t>(
-                                                   Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) :
-                                               NON_CONTIGUOUS_TYPE;
-    using DispatchPolicy = Blaze::Gemm::MatmulIterBatch<L0C2OUT_MODEL, 0, nonContiguousType>;
+    // 复用tiling的输入分类；A-only MBK沿用PERM_X1。
+    constexpr auto inputNonContiguousType = NON_CONTIGUOUS_TYPE == TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS &&
+                                                    PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
+                                                NonContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1 :
+                                                static_cast<NonContiguousType>(NON_CONTIGUOUS_TYPE);
+    // MBN输出显式选择C/AC/BC/ABC，不再组合位标志。
+    constexpr auto nonContiguousType = PERM_Y == TRANSPOSE_BATCH_MAT_MUL_PERM_Y_0_1_2 ?
+                                           inputNonContiguousType :
+                                       inputNonContiguousType == NonContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1 ?
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_AC_TRANSPOSE :
+                                       inputNonContiguousType == NonContiguousType::NON_CONTIGUOUS_TYPE_AB_TRANSPOSE ?
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_ABC_TRANSPOSE :
+                                       inputNonContiguousType == NonContiguousType::NON_CONTIGUOUS_TYPE_B_TRANSPOSE ?
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_BC_TRANSPOSE :
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_C_TRANSPOSE;
+    using DispatchPolicy = Blaze::Gemm::MatmulIterBatch<L0C2OUT_MODEL, 0, static_cast<uint64_t>(nonContiguousType)>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
@@ -82,7 +94,7 @@ __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
                                  static_cast<uint32_t>(matmulTiling.l2CacheDisable)};
 
     Params params = {
-        {cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll}, // shape
+        {cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll, tilingData.batchSplitFactor}, // shape
         {aGM, bGM, cGM, biasGM, static_cast<uint64_t>(cubeTiling.M), static_cast<uint64_t>(cubeTiling.N),
          static_cast<uint64_t>(cubeTiling.Ka), static_cast<uint64_t>(cubeTiling.baseM),
          static_cast<uint64_t>(cubeTiling.baseN), static_cast<uint64_t>(cubeTiling.baseK),

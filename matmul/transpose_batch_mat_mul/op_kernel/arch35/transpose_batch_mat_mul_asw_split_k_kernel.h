@@ -43,6 +43,7 @@ __aicore__ inline void TBMMSplitKTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
     using LayoutBias = LayoutC;
+    using NonContiguousType = Blaze::Gemm::NoContiguousType;
 
     // 定义shape的形状，tuple保存 m n k batch splitBatch
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
@@ -52,10 +53,13 @@ __aicore__ inline void TBMMSplitKTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     // 定义scheduler类型
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
                                                                          isNDFormat>;
+    constexpr auto nonContiguousType = PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 ?
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_AC_TRANSPOSE :
+                                           NonContiguousType::NON_CONTIGUOUS_TYPE_C_TRANSPOSE;
     // 定义MMAD类型
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasicSplitK<
-        FULL_LOAD_MODE, IS_SPLIT_SINGLE_CORE_K, Blaze::Gemm::KernelMmadMultiBlockBasic,
-        (PERM_X1 == 1 ? static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) : 0), true>;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasicSplitK<FULL_LOAD_MODE, IS_SPLIT_SINGLE_CORE_K,
+                                                                    Blaze::Gemm::KernelMmadMultiBlockBasic,
+                                                                    static_cast<uint64_t>(nonContiguousType)>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 

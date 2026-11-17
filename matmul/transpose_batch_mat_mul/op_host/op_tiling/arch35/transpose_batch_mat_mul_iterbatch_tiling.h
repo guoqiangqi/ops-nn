@@ -10,23 +10,23 @@
 
 /* !
  * \file transpose_batch_mat_mul_iterbatch_tiling.h
- * \brief TransposeBatchMatMul iterbatch模板tiling, 参照batchmatmul_v3_iterbatch_basicapi_tiling:
- *        等batch场景L1装载多batch + L0按iterBatchL0分批mmad的Blaze iterbatch优化,
- *        支持x1 mbk非连续(permX1=[1,0,2]) / x2 nbk·kbn批次居中非连续 / bmn输出(permY=[0,1,2])
+ * \brief Reuse BMM IterBatch tiling with TBMM layout and data adaptation.
  */
 
 #pragma once
 
-#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
+#include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_iterbatch_basicapi_tiling.h"
 #include "transpose_batch_mat_mul_tiling_key.h"
 
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
 using namespace matmul_v3_advanced;
-class TransposeBatchMatMulIterBatchTiling : public MatMulV3BaseTiling {
+using batch_matmul_v3_advanced::BatchMatMulV3IterBatchBasicApiTiling;
+
+class TransposeBatchMatMulIterBatchTiling : public BatchMatMulV3IterBatchBasicApiTiling {
 public:
     TransposeBatchMatMulIterBatchTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : MatMulV3BaseTiling(context, cfg) {};
+        : BatchMatMulV3IterBatchBasicApiTiling(context, cfg) {};
 
     ~TransposeBatchMatMulIterBatchTiling() override = default;
 
@@ -37,28 +37,16 @@ protected:
 
     uint64_t GetTilingKey() const override;
 
-    uint64_t GetNumBlocks() const override;
-
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
     ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
 
 private:
-    void CalcIterBatch();
-    void CalcBaseBlock();
-
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
+    TBMMPermY permY_ = TBMMPermY::PERM_Y_0_1_2;
+    uint32_t batchSplitFactor_{1};
     TBMMNonContiguousType nonContiguousType_ = TBMMNonContiguousType::CONTIGUOUS;
-    TBMML0C2Out l0C2Out_ = TBMML0C2Out::ON_THE_FLY;
-    uint64_t alignMValue_{0};
-    uint64_t alignNValue_{0};
-    uint64_t alignKValue_{0};
-    uint64_t iterBatchL0A_{0};
-    uint64_t iterBatchL0B_{0};
-    uint64_t iterBatchL0C_{0};
-    uint64_t iterBatchL1_{0};
-    bool l0CanLoadBatch_{false};
 };
 } // namespace transpose_batch_mat_mul_advanced
 } // namespace optiling
