@@ -22,12 +22,18 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 
 class GroupedDynamicMxQuantWithDualAxisTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "GroupedDynamicMxQuantWithDualAxisTilingTest SetUp" << std::endl; }
+    static void SetUpTestCase()
+    {
+        // Pull the existing opbase log.cpp archive member and its formal-code registration into this UT target.
+        EXPECT_EQ(Ops::Base::ToString(ge::DT_INT32), "DT_INT32");
+        std::cout << "GroupedDynamicMxQuantWithDualAxisTilingTest SetUp" << std::endl;
+    }
 
     static void TearDownTestCase() { std::cout << "GroupedDynamicMxQuantWithDualAxisTilingTest TearDown" << std::endl; }
 };
@@ -37,7 +43,8 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType y1Dtype, ge::DataT
                             gert::StorageShape y1Shape, gert::StorageShape y1ScaleShape, gert::StorageShape y2Shape,
                             gert::StorageShape y2ScaleShape, const string& roundMode, int64_t scaleAlg,
                             int64_t dstDtype, float maxDtypeValue, ge::graphStatus status = ge::GRAPH_SUCCESS,
-                            ge::DataType groupIndexDtype = ge::DT_INT64)
+                            ge::DataType groupIndexDtype = ge::DT_INT64, const char* expectedCode = nullptr,
+                            const char* expectedParam = nullptr, const char* expectedActual = nullptr)
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -117,7 +124,40 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType y1Dtype, ge::DataT
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions);
 
+    if (expectedCode != nullptr) {
+        ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+        (void)error_message::GetErrMgrRawErrorMessages();
+    }
     EXPECT_EQ(tiling_func(tiling_context), status);
+    if (expectedCode != nullptr) {
+        const auto reports = error_message::GetErrMgrRawErrorMessages();
+        ASSERT_EQ(reports.size(), 1U);
+        ASSERT_NE(reports[0].error_id, nullptr);
+        ASSERT_NE(expectedParam, nullptr);
+        ASSERT_NE(expectedActual, nullptr);
+        std::string code(reports[0].error_id.get());
+        ASSERT_EQ(code, expectedCode);
+        ASSERT_EQ(reports[0].args_key.size(), reports[0].args_value.size());
+        ASSERT_EQ(reports[0].args_key.size(), 4U);
+        std::map<std::string, std::string> args;
+        for (size_t i = 0; i < reports[0].args_key.size(); ++i) {
+            ASSERT_NE(reports[0].args_key[i], nullptr);
+            ASSERT_NE(reports[0].args_value[i], nullptr);
+            ASSERT_TRUE(args.emplace(reports[0].args_key[i].get(), reports[0].args_value[i].get()).second);
+        }
+        EXPECT_EQ(args.at("op_name"), op_type);
+        EXPECT_EQ(args.at("param_name"), expectedParam);
+        if (code == "EZ0011") {
+            EXPECT_EQ(args.at("incorrect_dim"), expectedActual);
+            EXPECT_EQ(args.at("correct_dim"), std::string(expectedParam) == "x" ? "2" : "1");
+        } else if (code == "EZ0020") {
+            EXPECT_EQ(args.at("incorrect_dtype"), "DT_INT32");
+            EXPECT_EQ(args.at("reason"), "dtype must be FLOAT16 or BFLOAT16");
+        } else if (code == "EZ0026") {
+            EXPECT_EQ(args.at("incorrect_value"), expectedActual);
+            EXPECT_EQ(args.at("reason"), "round_mode must be rint");
+        }
+    }
 }
 
 // ======================= Positive tests =======================
@@ -274,7 +314,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_x_dim)
     gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
                     xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
-                    ge::GRAPH_FAILED);
+                    ge::GRAPH_FAILED, ge::DT_INT64, "EZ0011", "x", "3");
 }
 
 TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_group_index_dim)
@@ -287,7 +327,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_group_in
     gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
                     xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
-                    ge::GRAPH_FAILED);
+                    ge::GRAPH_FAILED, ge::DT_INT64, "EZ0011", "group_index", "2");
 }
 
 TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_x_not_64_aligned)
@@ -341,7 +381,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_x_dtype)
     gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_INT32, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
                     xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
-                    ge::GRAPH_FAILED);
+                    ge::GRAPH_FAILED, ge::DT_INT64, "EZ0020", "x", "DT_INT32");
 }
 
 TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_group_index_dtype)
@@ -423,7 +463,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_round_mo
     gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
                     xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "floor", 1, 36, 0.0f,
-                    ge::GRAPH_FAILED);
+                    ge::GRAPH_FAILED, ge::DT_INT64, "EZ0026", "round_mode", "floor");
 }
 
 TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_scale_alg)
