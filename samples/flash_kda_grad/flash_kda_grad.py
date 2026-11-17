@@ -4106,9 +4106,14 @@ class StageOneVector:
                         vadds(tiny_exp, 1.0, mask=mask),
                         mask=mask,
                     )
-                    one_minus = vadds(vmuls(sigmoid, -1.0, mask=mask), 1.0, mask=mask)
+                    # exp(-abs(x)) retains the sigmoid derivative when the
+                    # rounded sigmoid has already saturated to exactly one.
+                    denominator = vadds(tiny_exp, 1.0, mask=mask)
+                    derivative = vdiv(
+                        tiny_exp, vmul(denominator, denominator, mask=mask), mask=mask
+                    )
                     dz = vmuls(
-                        vmul(step, vmul(sigmoid, one_minus, mask=mask), mask=mask),
+                        vmul(step, derivative, mask=mask),
                         lower_bound,
                         mask=mask,
                     )
@@ -4264,9 +4269,14 @@ class StageOneVector:
                     vadds(tiny_exp, 1.0, mask=mask),
                     mask=mask,
                 )
-                one_minus = vadds(vmuls(sigmoid, -1.0, mask=mask), 1.0, mask=mask)
+                # exp(-abs(x)) retains the sigmoid derivative when the
+                # rounded sigmoid has already saturated to exactly one.
+                denominator = vadds(tiny_exp, 1.0, mask=mask)
+                derivative = vdiv(
+                    tiny_exp, vmul(denominator, denominator, mask=mask), mask=mask
+                )
                 dz = vmuls(
-                    vmul(step, vmul(sigmoid, one_minus, mask=mask), mask=mask),
+                    vmul(step, derivative, mask=mask),
                     lower_bound,
                     mask=mask,
                 )

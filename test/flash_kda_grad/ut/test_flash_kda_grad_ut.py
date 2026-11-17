@@ -12160,3 +12160,77 @@ def test_from_forward_original_inputs_are_private_and_call_scoped(
         assert integration._PRECISION_ORIGINAL_QK.get() is outer
     finally:
         integration._PRECISION_ORIGINAL_QK.reset(token)
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("length", [1, 17, 65])
+@pytest.mark.parametrize("gate_dtype", [torch.bfloat16, torch.float32])
+@pytest.mark.parametrize("saved", [True, False])
+def test_bounded_gate_retains_positive_saturation_gradient(length, gate_dtype, saved):
+    """A valid forward cache must retain the nonzero sigmoid tail derivative."""
+    pytest.importorskip("torch_npu")
+    if not torch.npu.is_available():
+        pytest.skip("Ascend NPU is unavailable")
+    q = torch.zeros(length, 2, 128, dtype=torch.bfloat16)
+    q[..., 0] = 1
+    k = q.clone()
+    v = torch.full_like(q, 0.04)
+    g = torch.full(q.shape, 20.0, dtype=gate_dtype)
+    beta = torch.full((length, 2), 0.1)
+    h0 = torch.full((1, 2, 128, 128), 0.1)
+    a_log, bias = torch.zeros(2), torch.zeros(2, 128)
+    do, dht = torch.full_like(q, 0.01), torch.zeros_like(h0)
+    offsets = torch.tensor([0, length], dtype=torch.int32)
+    attrs = dict(
+        scale=128**-0.5,
+        lower_bound=-5.0,
+        use_qk_l2norm_in_kernel=False,
+        use_gate_in_kernel=True,
+        use_beta_sigmoid_in_kernel=False,
+        allow_neg_eigval=False,
+        layout="TND",
+    )
+    cache = flash_kda_fwd(
+        q, k, v, g, beta, h0, a_log, bias, cu_seqlens=offsets, **attrs
+    )
+    values = dict(q=q, k=k, v=v, g=g, beta=beta, do=do, dht=dht, layout="TND")
+    values.update(
+        {
+            name: getattr(cache, "q_rstd" if name == "q_rtsd" else name)
+            for name in _PROFILE_INPUT_NAMES[7:]
+        }
+    )
+    values = _reference_forward_arguments(values, [length])
+    values.pop("layout")
+    values = {
+        name: value.npu() if value is not None else None
+        for name, value in values.items()
+    }
+    metadata = flash_kda_grad_metadata(
+        **_metadata_arguments(values["q"], values["v"], "TND", offsets.npu())
+    )
+    actual = flash_kda_grad_npu(
+        **values,
+        metadata=metadata,
+        initial_state=h0.npu(),
+        A_log=a_log.npu(),
+        dt_bias=bias.npu(),
+        disable_recompute=saved,
+        **attrs,
+    )
+    expected = ttk_golden.token_golden_backward(
+        q, k, v, g, beta, a_log, bias, h0, do, dht,
+        cu_seqlens=offsets,
+        dtype=torch.float64,
+        gate_mode="bounded",
+        **attrs,
+    )
+    for name, got, want in zip(_BIN_OUTPUT_NAMES, actual, expected):
+        assert torch.isfinite(got).all(), name
+        _assert_precision(name, got, want)
+    # The usual absolute floor cannot detect loss of these tiny gradients.
+    # Keep the original acceptance gates above and also resolve their tails.
+    for index in (4, 6, 7):
+        got, want = actual[index].cpu().double(), expected[index].double()
+        assert want.norm() > 0
+        assert (got - want).norm() / want.norm() < 0.03, _BIN_OUTPUT_NAMES[index]
