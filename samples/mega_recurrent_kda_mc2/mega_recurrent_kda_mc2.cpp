@@ -58,6 +58,8 @@ static void* ResolveAssignedQuery(const void* legacyEntry){
 // END ASSIGNED_QUERY_RESOLUTION
 struct TP8ChunkLayout {
  static constexpr uint32_t World=8, MaxBatch=16, TokenBytes=7168*2, BlockBytes=4096, FlagBytes=64;
+ static constexpr uint32_t CompactB4Fanout=56;
+ static_assert(4*8*TokenBytes==2*CompactB4Fanout*BlockBytes,"compact B4 must fill exactly two loop iterations");
  uint32_t mb, sequence, rowsPerFlag;
  TP8ChunkLayout(uint32_t mb, uint32_t sequence, uint32_t rowsPerFlag)
      : mb(mb), sequence(sequence), rowsPerFlag(rowsPerFlag) {
@@ -76,8 +78,10 @@ struct TP8ChunkLayout {
  uint64_t TargetOffset(uint32_t chunk) const {return chunk*ChunkBytes();}
  uint32_t ChunksPerPublication() const {return rowsPerFlag/(World*sequence);}
  uint64_t FlagOffset(uint32_t chunk) const {return uint64_t(chunk/ChunksPerPublication())*FlagBytes;}
- uint32_t Fanout() const {return ChunkBytes()/BlockBytes;}
  bool CompactS8() const {return sequence==8 && (mb==1 || mb==4);}
+ uint32_t Fanout() const {return sequence==8 && mb==4?CompactB4Fanout:ChunkBytes()/BlockBytes;}
+ uint64_t IterationBytes() const {return uint64_t(Fanout())*BlockBytes;}
+ uint32_t DataIterations() const {return CompactS8()?TargetBytes()/IterationBytes():1;}
  uint64_t RankMajorSourceOffset(uint32_t rank) const {return uint64_t(rank)*TargetBytes();}
 };
 
@@ -196,11 +200,9 @@ static CcuResult Data(CcuKernelArg raw){
   c::LocalReduce(buffers.data(),TP8ChunkLayout::World,HCCL_DATA_TYPE_BFP16,HCCL_DATA_TYPE_BFP16,HCCL_REDUCE_SUM,length,events[0],1);c::EventWait(events[0],1);
   c::LocalCopy(out,buffers[0],length,events[0],1);c::EventWait(events[0],1);
  });c::Loop loop(loopParam,step);
- // Clones are 4 KiB apart. Each iteration advances all addresses by one
- // request inside the rank's contiguous shard. The chunk-major path uses
- // one iteration per mission.
- const uint32_t iterations=CompactS8?p.layout.mb:1;
- loopParam=(p.layout.ChunkBytes()<<13)|iterations;
+ // Clones are 4 KiB apart. Each iteration advances by all lanes.
+ // Compact B4 uses two 224 KiB iterations in its contiguous shard.
+ loopParam=(p.layout.IterationBytes()<<13)|p.layout.DataIterations();
  parallel=(uint64_t(fanout-1)<<55)|(uint64_t(1)<<41);
  resourceOffset=(uint64_t(TP8ChunkLayout::BlockBytes)<<21)|(uint64_t(TP8ChunkLayout::World)<<10)|1;
  if constexpr(CompactS8){
@@ -246,6 +248,9 @@ static void CheckResourceBudget(CommunicationPlan& p,const char* instanceQuery){
   ",\"capacity_kind\":\"instance_reserved_total_not_remaining\",\"capacity\":"+CountsJSON(cap)+
   ",\"control_request\":"+CountsJSON(ctl)+",\"data_request\":"+CountsJSON(dat)+
   ",\"combined_concurrent_request\":"+CountsJSON(required)+
+  ",\"data_fanout\":"+std::to_string(p.layout.Fanout())+
+  ",\"data_iterations\":"+std::to_string(p.layout.DataIterations())+
+  ",\"data_iteration_bytes\":"+std::to_string(p.layout.IterationBytes())+
   ",\"instructions_checked_during_registration\":true}";
  lastResources=p.resources;
  // INS is reported as zero by this API; its regions and pinned Var/Event
