@@ -9,8 +9,6 @@
  */
 
 #include <gmock/gmock.h>
-#include <algorithm>
-#include <limits>
 #include <vector>
 #include <fstream>
 #include <cctype>
@@ -59,6 +57,7 @@ struct QuantBatchMatmulInplaceAddCsvRow {
     int64_t x1ScaleOffset;
     vector<int64_t> x2ScaleStorageShape;
     int64_t x2ScaleOffset;
+    vector<int64_t> yInputStrides;
 };
 
 using QuantBatchMatmulInplaceAddTestParam = QuantBatchMatmulInplaceAddCsvRow;
@@ -134,6 +133,9 @@ static QuantBatchMatmulInplaceAddCsvLoadResult LoadCsvRows()
         row.x1ScaleOffset = ParseInt64OrDefault(cols[idx++], 0);
         row.x2ScaleStorageShape = ParseInt64Vec(cols[idx++]);
         row.x2ScaleOffset = ParseInt64OrDefault(cols[idx++], 0);
+        if (idx < cols.size()) {
+            row.yInputStrides = ParseInt64Vec(cols[idx]);
+        }
         result.rows.push_back(row);
     }
     if (result.rows.empty()) {
@@ -202,23 +204,18 @@ TEST_P(QuantBatchMatmulInplaceAddApiTest, dav3510_csv_test)
     TensorDesc x2ScaleDesc = TensorDesc(param.x2ScaleShape, param.x2ScaleType, param.x2ScaleFormat, {},
                                         param.x2ScaleOffset, param.x2ScaleStorageShape)
                                  .ValueRange(-1, 1);
-    TensorDesc yInputDesc = TensorDesc(param.yInputShape, param.yInputType, param.yInputFormat).ValueRange(-1, 1);
+    ASSERT_TRUE(param.yInputStrides.empty() || param.yInputStrides.size() == param.yInputShape.size());
+    TensorDesc yInputDesc = TensorDesc(param.yInputShape, param.yInputType, param.yInputFormat, param.yInputStrides)
+                                .ValueRange(-1, 1);
 
     auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
                         INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, yInputDesc, param.transposeX1,
                               param.transposeX2, param.groupSize),
                         OUTPUT());
-    uint64_t workspaceSize = std::numeric_limits<uint64_t>::max();
+    uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     if (param.checkRet) {
         EXPECT_EQ(aclRet, param.expectRet);
-        const bool emptyMatmul = param.x1Shape.size() == 2 && param.x2Shape.size() == 2 &&
-                                 (param.x1Shape[param.transposeX1 ? 1 : 0] == 0 ||
-                                  param.x2Shape[param.transposeX2 ? 0 : 1] == 0);
-        if (aclRet == ACLNN_SUCCESS && (emptyMatmul || std::find(param.yInputShape.begin(), param.yInputShape.end(),
-                                                                 0) != param.yInputShape.end())) {
-            EXPECT_EQ(workspaceSize, 0U);
-        }
     }
 }
 

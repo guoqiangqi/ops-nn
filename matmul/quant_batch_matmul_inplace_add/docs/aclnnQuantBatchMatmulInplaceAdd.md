@@ -144,7 +144,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
         <td>yRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>累加输入及原地更新后的输出，对应公式中的Y_in和Y_out。</td>
-        <td>支持空Tensor，处理规则见<a href="#空tensor处理">空Tensor处理</a>。<br/>执行计算时须提供连续Tensor。</td>
+        <td>当输入x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor。<br/>须提供连续Tensor。</td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>2</td>
@@ -236,7 +236,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td><ul><li>x1、x2、x1ScaleOptional、x2Scale、yRef的数据类型和数据格式不在支持的范围内，或groupSize的取值不在支持的范围内。</li><li>x1、x2、x1ScaleOptional、x2Scale、yRef的shape不满足校验条件。</li><li>x1、x2的K维度为0。</li><li>x1、x2数据类型为FLOAT4_E2M1时，M或N维度为奇数；或M、N、K均大于0时，M × K ≤ 2或N × K ≤ 2。</li><li>传入的groupSize不满足校验条件，或传入的groupSize为0时，x1、x2与x1ScaleOptional，x2Scale的shape关系无法推断groupSize。</li></ul></td>
+        <td><ul><li>x1、x2、x1ScaleOptional、x2Scale、yRef的数据类型和数据格式不在支持的范围内，或groupSize的取值不在支持的范围内。</li><li>x1、x2、x1ScaleOptional、x2Scale、yRef的shape不满足校验条件。</li><li>yRef为非连续Tensor。</li><li>x1、x2的K维度为0。</li><li>x1、x2数据类型为FLOAT4_E2M1时，M或N维度为奇数；或M、N、K均大于0时，M × K ≤ 2或N × K ≤ 2。</li><li>传入的groupSize不满足校验条件，或传入的groupSize为0时，x1、x2与x1ScaleOptional，x2Scale的shape关系无法推断groupSize。</li></ul></td>
       </tr>
       <tr>
         <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
@@ -300,16 +300,6 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 ## 约束说明
 
 - 确定性说明：aclnnQuantBatchMatmulInplaceAdd默认确定性实现。
-
-### 空Tensor处理
-
-- x1、x2、x1ScaleOptional、x2Scale、yRef均不能为nullptr；x1、x2、yRef须为二维Tensor。
-- M为x1按transposeX1转置后的行数，N为x2按transposeX2转置后的列数。上述检查通过后，若M=0、N=0或yRef的任一维度为0，则直接返回成功，workspaceSize为0，不执行输入连续化、矩阵乘或原地加法。此时不再校验K是否匹配、scale形状、转置组合和groupSize等计算约束。
-- 提前返回时，yRef的shape和数据保持不变；即使M=0或N=0而yRef非空，也不会将yRef重新调整为空Tensor。
-- 未命中上述提前返回条件时，须满足下列计算约束；仅K为0且M、N非零、yRef非空的场景仍不支持。
-
-### 非空Tensor计算约束
-
 - 当前仅支持transposeX1=true且transposeX2=false。M、N须为非负整数，K须为正整数。
 - groupSize相关约束：
   - 传入的groupSize内部会按如下公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1ScaleOptional/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示m方向量化分组值由接口推断，推断公式为groupSizeM = m / scaleM（需保证m能被scaleM整除），其中m与x1 shape中的m一致，scaleM与x1ScaleOptional shape中的m一致。

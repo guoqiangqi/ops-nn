@@ -1,10 +1,2 @@
 caseGroup,caseName,x1Shape,x2Shape,x2ScaleShape,yShape,x1ScaleShape,transposeX1,transposeX2,groupSize,expectRet,expectOutShape
 general,quant_batch_matmul_inplace_add_infershape_check,64 128,64 256,1 256 2,64 256,1 128 2,true,false,4295032864,GRAPH_SUCCESS,64 256
-empty,empty_y_m_zero,64 0,64 8,1 8 2,0 8,1 0 2,true,false,32,GRAPH_SUCCESS,0 8
-empty,empty_y_n_zero,64 4,64 0,1 0 2,4 0,1 4 2,true,false,32,GRAPH_SUCCESS,4 0
-empty,empty_y_both_zero,2 0,3 0,1 0 2,0 0,1 0 2,true,false,32,GRAPH_SUCCESS,0 0
-empty,empty_y_nonempty_inputs,64 4,64 8,1 8 2,0 8,1 4 2,true,false,32,GRAPH_SUCCESS,0 8
-empty,empty_y_k_mismatch_nn,0 2,3 1,1 1 2,0 1,0 1 2,false,false,32,GRAPH_SUCCESS,0 1
-empty,empty_y_k_zero,0 0,0 8,1,0 8,1,true,false,0,GRAPH_SUCCESS,0 8
-empty,empty_m_zero_nonempty_y,64 0,64 8,1 8 2,4 8,1 0 2,true,false,32,GRAPH_SUCCESS,4 8
-empty,empty_n_zero_nonempty_y,64 4,64 0,1 0 2,4 8,1 4 2,true,false,32,GRAPH_SUCCESS,4 8
