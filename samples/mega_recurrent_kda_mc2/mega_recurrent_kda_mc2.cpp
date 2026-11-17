@@ -58,8 +58,8 @@ static void* ResolveAssignedQuery(const void* legacyEntry){
 // END ASSIGNED_QUERY_RESOLUTION
 struct TP8ChunkLayout {
  static constexpr uint32_t World=8, MaxBatch=16, TokenBytes=7168*2, BlockBytes=4096, FlagBytes=64;
- static constexpr uint32_t CompactB4Fanout=56;
- static_assert(4*8*TokenBytes==2*CompactB4Fanout*BlockBytes,"compact B4 must fill exactly two loop iterations");
+ static constexpr uint32_t CompactB4Fanout=112;
+ static_assert(4*8*TokenBytes==CompactB4Fanout*BlockBytes,"compact B4 must fill exactly one loop iteration");
  uint32_t mb, sequence, rowsPerFlag;
  TP8ChunkLayout(uint32_t mb, uint32_t sequence, uint32_t rowsPerFlag)
      : mb(mb), sequence(sequence), rowsPerFlag(rowsPerFlag) {
@@ -201,7 +201,7 @@ static CcuResult Data(CcuKernelArg raw){
   c::LocalCopy(out,buffers[0],length,events[0],1);c::EventWait(events[0],1);
  });c::Loop loop(loopParam,step);
  // Clones are 4 KiB apart. Each iteration advances by all lanes.
- // Compact B4 uses two 224 KiB iterations in its contiguous shard.
+ // Compact B4 covers its 448 KiB contiguous shard in one iteration.
  loopParam=(p.layout.IterationBytes()<<13)|p.layout.DataIterations();
  parallel=(uint64_t(fanout-1)<<55)|(uint64_t(1)<<41);
  resourceOffset=(uint64_t(TP8ChunkLayout::BlockBytes)<<21)|(uint64_t(TP8ChunkLayout::World)<<10)|1;
