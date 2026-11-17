@@ -74,4 +74,8 @@ CANN 9.2.1 的 GE 测试进程需先载入 libes_math.so/libes_nn.so 的强符�
 
 `test_residual_masks.py` 验证 1536 对 residual=0/1 输入，覆盖所有长度输入组合、Y、mask、排序标志，以及空并集、已有尾块、缺失尾块、对齐边界和显式并集恰好填满 K*8 容量；使用相同输出 shape，要求 idx/count 全元素一致，并独立核对手算掩码。
 
+`test_tail_alignment.py` 使用独立手算期望值检查 `KV=Y±1、Y、2Y±1、2Y`，覆盖 Y=4/8/16/128、两种 mask 和 Q=3/11（包含第二个 union group）。仅最后三个 query 中的第一个显式选择最后一个 KV 块。`python3 -m unittest test_tail_alignment -v` 验证 CPU 的 96 对 residual=0/1；`python3 test_tail_alignment.py --npu` 再组合四个长度 Tensor 的全部 16 种传入方式和两种排序标志，共验证 3072 对 CPU/NPU 输出，三个输出含 padding 必须与手算结果逐元素相等。
+
+整块对齐时不补位，判断依据是每个 query 的可见长度 V。非因果 V=KV，所以 KV 对齐时 residual=0/1 的 exactMask 完全相同；因果 V=KV-Q+query局部位置+1，总 KV 对齐并不代表每个 query 都对齐。例如 Q=3、KV=8、Y=4，只有 query 0 显式选择块 1：非因果 residual=0/1 的块掩码均为 `[1,1,1,1]`；因果分别为 `[1,1,0,0]` 和 `[3,3,2,0]`。最后一个 query 的 V=8，完整尾块不会补入它的掩码位 4。
+
 CPU 标杆不再为 residual 额外预留 ID 槽位：U=min(8*K,L)。测试执行器仅补齐到未修改 Torch 适配层要求的旧容量，补齐元素为 idx=-1、mask=0；不在执行器内实现算子数值逻辑。
