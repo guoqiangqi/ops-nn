@@ -1047,16 +1047,18 @@ static const aclTensor* TryRouteNonContiguousToTBMM(const aclTensor* self, const
     }
 
     const bool isABNonContiguous = nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS;
-    int64_t permX1List[3] = {0, 1, 2};
+    // perm长度3对应三维张量；值0/1/2是视图轴下标，不是维度大小。
+    // x1/x2/y分别按计算轴(B,M,K)/(B,K,N)/(B,M,N)记录各轴在视图中的位置。
+    int64_t permX1List[3] = {0, 1, 2}; // BMK视图：B/M/K对应轴0/1/2。
     if (isABNonContiguous) {
-        std::swap(permX1List[0], permX1List[1]); // mbk
+        std::swap(permX1List[0], permX1List[1]); // [1,0,2]：MBK视图，B/M/K对应轴1/0/2。
     } else if (transposeSelf) {
-        std::swap(permX1List[1], permX1List[2]); // A已由原预处理还原为(b,k,m)视图
+        std::swap(permX1List[1], permX1List[2]); // [0,2,1]：预处理后的BKM视图，B/M/K对应轴0/2/1。
     }
-    const int64_t permX2NbkList[3] = {0, 2, 1};
-    const int64_t permX2KbnList[3] = {1, 0, 2};
+    const int64_t permX2NbkList[3] = {0, 2, 1}; // NBK分支的视图为(B,N,K)，B/K/N对应轴0/2/1。
+    const int64_t permX2KbnList[3] = {1, 0, 2}; // KBN视图为(K,B,N)，B/K/N对应轴1/0/2。
     const auto* permX2List = isBNeedSwapInnerTwoDim ? permX2NbkList : permX2KbnList;
-    const int64_t identityPerm[3] = {0, 1, 2};
+    const int64_t identityPerm[3] = {0, 1, 2}; // 不交换视图轴；作为permY时表示(B,M,N)输出。
 
     auto x1View = isABNonContiguous ? CreateTBMMInputView(self, permX1List, executor) : SetTensorToNDFormat(self);
     CHECK_RET(x1View != nullptr, nullptr);
