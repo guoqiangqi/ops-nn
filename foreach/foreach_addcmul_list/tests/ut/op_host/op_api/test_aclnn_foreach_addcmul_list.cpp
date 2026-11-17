@@ -147,10 +147,12 @@ TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_empty_tensor_
     ASSERT_NE(x3List, nullptr);
     ASSERT_NE(outList, nullptr);
 
+    // 与同族手写算子（pow_scalar_list）口径一致：空 TensorList 在 L2 即被拒绝，
+    // 不再走"空列表返回成功"的旧路径。
     uint64_t workspaceSize = 1;
     auto ret = CallGetWorkspaceSize(x1List, x2List, x3List, DescToAclContainer(scalars), outList, &workspaceSize);
-    EXPECT_EQ(ret, ACL_SUCCESS);
-    EXPECT_EQ(workspaceSize, 0U);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(workspaceSize, 1U);
     aclDestroyTensorList(x1List);
     aclDestroyTensorList(x2List);
     aclDestroyTensorList(x3List);
@@ -226,6 +228,21 @@ TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_out_list_too_
 // 反向：out 的 view shape 与 x1 不一致。
 TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_out_shape_mismatch_rejected)
 {
+    // out 的 shape size 需 >= x1（与资料口径一致）：此处 out 元素数 4 < x 的 8，应被拒绝。
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    uint64_t workspaceSize = 0;
+    auto ret = CallGetWorkspaceSize(DescToAclContainer(TensorListDesc({x})), DescToAclContainer(TensorListDesc({x})),
+                                    DescToAclContainer(TensorListDesc({x})), DescToAclContainer(scalars),
+                                    DescToAclContainer(TensorListDesc({out})), &workspaceSize);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 反向：out 的 shape size 大于 x1 时拒绝。kernel 只写 x1 的元素数，而回写按 out 的完整形状
+// 进行；若放行且 out 为非连续视图，未写入的尾部会被未初始化数据覆盖。
+TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_out_shape_larger_rejected)
+{
     auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto out = TensorDesc({3, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -233,6 +250,30 @@ TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_out_shape_mis
     auto ret = CallGetWorkspaceSize(DescToAclContainer(TensorListDesc({x})), DescToAclContainer(TensorListDesc({x})),
                                     DescToAclContainer(TensorListDesc({x})), DescToAclContainer(scalars),
                                     DescToAclContainer(TensorListDesc({out})), &workspaceSize);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 反向：x2 的 TensorList 成员数少于 x1（长度不一致须在 L2 前置拒绝，否则按下标解引用越界）。
+TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_x2_list_shorter_rejected)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    uint64_t workspaceSize = 0;
+    auto ret = CallGetWorkspaceSize(DescToAclContainer(TensorListDesc({x, x})), DescToAclContainer(TensorListDesc({x})),
+                                    DescToAclContainer(TensorListDesc({x, x})), DescToAclContainer(scalars),
+                                    DescToAclContainer(TensorListDesc({x, x})), &workspaceSize);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 反向：out 的 TensorList 成员数多于 x1。
+TEST_F(l2_foreach_addcmul_list_test, ascend910B2_addcmul_list_test_out_list_longer_rejected)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    uint64_t workspaceSize = 0;
+    auto ret = CallGetWorkspaceSize(DescToAclContainer(TensorListDesc({x})), DescToAclContainer(TensorListDesc({x})),
+                                    DescToAclContainer(TensorListDesc({x})), DescToAclContainer(scalars),
+                                    DescToAclContainer(TensorListDesc({x, x})), &workspaceSize);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
 
