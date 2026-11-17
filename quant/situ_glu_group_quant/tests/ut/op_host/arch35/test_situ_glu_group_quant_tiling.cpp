@@ -38,7 +38,8 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
                             gert::StorageShape tokensShape, float beta, float linearBeta,
                             ge::graphStatus status = ge::GRAPH_SUCCESS, bool tokensAbsent = false, int64_t axis = -1,
                             int64_t quantMode = 0, int64_t dstType = 36, float dstTypeMax = 0.0f,
-                            const std::string& roundMode = "rint", int64_t groupListType = 1)
+                            const std::string& roundMode = "rint", int64_t groupListType = 1,
+                            int64_t* outRowsPerBatch = nullptr)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -124,6 +125,11 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions);
 
     EXPECT_EQ(tiling_func(tiling_context), status);
+    if (outRowsPerBatch != nullptr) {
+        auto* tilingData = tiling_context->GetTilingData<SituGluGroupQuantTilingData>();
+        ASSERT_NE(tilingData, nullptr);
+        *outRowsPerBatch = tilingData->rowsPerBatch;
+    }
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_bf16_basic)
@@ -188,6 +194,22 @@ TEST_F(SituGluGroupQuantTilingTest, test_tiling_linear_disabled_zero_linearBeta)
     gert::StorageShape tokensShape = {{4}, {4}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
                     1.0f, 0.0f, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(SituGluGroupQuantTilingTest, test_tiling_odd_gc_k_batch_engaged)
+{
+    // odd-gc K-batching gate: EPR = 160 -> groupCount = 5, scaleColNum = 6.
+    // The batch is allowed now (per-row Compact scale copy-out in the kernel);
+    // assert the tiling succeeds AND K-batching actually engages
+    // (rowsPerBatch > 1) instead of degenerating to the per-row cycle.
+    gert::StorageShape xShape = {{4, 320}, {4, 320}};
+    gert::StorageShape yShape = {{4, 160}, {4, 160}};
+    gert::StorageShape y_scaleShape = {{4, 3, 2}, {4, 3, 2}};
+    gert::StorageShape tokensShape = {{2}, {2}};
+    int64_t rowsPerBatch = -1;
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape, yShape, y_scaleShape, tokensShape,
+                    1.0f, 2.0f, ge::GRAPH_SUCCESS, false, -1, 0, 36, 0.0f, "rint", 1, &rowsPerBatch);
+    EXPECT_GT(rowsPerBatch, 1);
 }
 
 TEST_F(SituGluGroupQuantTilingTest, test_tiling_error_odd_last_dim)

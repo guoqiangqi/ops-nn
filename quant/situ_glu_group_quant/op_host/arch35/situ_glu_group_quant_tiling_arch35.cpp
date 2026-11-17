@@ -428,13 +428,17 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::CalculateTiling()
     //   maxExpBuf    TBuf: align(gc,128)*2B      (uint16 per group)
     //   recipBuf     TBuf: align(gc,128)*2B
     //   weightQueue  DB2 (hasWeight only): 2 x align(4K,32)B <= 8K+64
-    // gc odd (scaleColNum != groupCount) keeps K=1: per-row GM scale padding
-    // breaks the flat batched scale copy-out. hasWeight no longer disables
-    // batching — weights ride a dedicated UB queue (CopyIn batch-copies the
-    // K contiguous fp32 scalars; the activation VF loops rows reading them
-    // from UB, one call per batch).
+    // Odd gc (scaleColNum = gc+1): K-batching is allowed too — the per-batch
+    // scale copy-out uses the per-row Compact block path (1-byte-granularity
+    // strides, swiglu_mx_quant caliber) instead of the flat contiguous copy.
+    // UB budget note: within the K-batch region (EPR <= 1024, gc <= 32) the
+    // 128-lane alignment absorbs the +1 tail byte — align(gc+1,128) ==
+    // align(gc,128) — so the InitBuffer ledger and this budget are unchanged.
+    // hasWeight does not disable batching — weights ride a dedicated UB queue
+    // (CopyIn batch-copies the K contiguous fp32 scalars; the activation VF
+    // loops rows reading them from UB, one call per batch).
     rowsPerBatch_ = 1;
-    if (epr_ <= K_BATCH_EPR_MAX && scaleColNum_ == groupCount && compileInfo_.ubSize > 0) {
+    if (epr_ <= K_BATCH_EPR_MAX && compileInfo_.ubSize > 0) {
         const int64_t alignGc = (groupCount + SCALE_ALIGN_LANES - 1) / SCALE_ALIGN_LANES * SCALE_ALIGN_LANES;
         const int64_t perRowBase = 4 * epr_ * BYTES_PER_ELEMENT + 2 * epr_ + 2 * alignGc + epr_ * BYTES_PER_ELEMENT +
                                    2 * (alignGc * 2);
