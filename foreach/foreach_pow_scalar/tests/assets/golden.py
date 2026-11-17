@@ -18,6 +18,7 @@ __spec__ = {
     "torch._foreach_pow": "TorchForeachPowScalarSpec",
 }
 
+import ml_dtypes
 import numpy as np
 import torch
 
@@ -39,6 +40,22 @@ def _to_scalar(v):
     if isinstance(v, torch.Tensor):
         return v.reshape(-1)[0].item()
     return v
+
+
+def _to_torch(t):
+    if isinstance(t, torch.Tensor):
+        return t, t.dtype
+    a = np.ascontiguousarray(t)
+    if a.dtype == ml_dtypes.bfloat16:
+        return torch.from_numpy(a.view(np.uint16)).view(torch.bfloat16), torch.bfloat16
+    tensor = torch.from_numpy(a)
+    return tensor, tensor.dtype
+
+
+def _from_torch(t, dtype):
+    if dtype == torch.bfloat16:
+        return t.view(torch.uint16).numpy().view(ml_dtypes.bfloat16)
+    return t.to(dtype).numpy()
 
 
 class _TorchForeachPowScalarImpl:
@@ -65,10 +82,13 @@ class ForeachPowScalarKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。"""
 
     def golden(x, scalar, **kwargs):
-        x_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x]
-        s = _to_scalar(scalar)
-        result = torch._foreach_pow(x_list, s)
-        return [t.numpy() for t in result]
+        x_list, out_dtypes = [], []
+        for t in x:
+            tensor, dtype = _to_torch(t)
+            x_list.append(tensor)
+            out_dtypes.append(dtype)
+        result = torch._foreach_pow(x_list, _to_scalar(scalar))
+        return [_from_torch(r, dtype) for r, dtype in zip(result, out_dtypes)]
 
     third_party = _THIRD_PARTY
     tolerance = _TOLERANCE
