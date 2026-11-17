@@ -617,3 +617,39 @@ TEST(ErrorCodeGov, RmsV2Regbase_inner_fires_13637_13641)
     ASSERT_NE(ctx, nullptr);
     EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
 }
+
+
+// ===== batch_norm binary add：r1_=20 逼出 else 分支 #2111/#2114 =====
+// r1_ = B (first dim) = 20 -> binaryAddNum = 2 (非4的幂) -> else -> EZ1008
+TEST(ErrorCodeGovernance, DISABLED_Bn_BinaryAddError_2111)
+{
+    gert::StorageShape x_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};  // r1_=20, r0_=1 -> ra 场景
+    gert::StorageShape c_shape = {{64}, {64}};
+    fe::PlatFormInfos platform_info;
+    InitPlatform(MakePlatform("64", "245760", "Ascend950"), platform_info);
+    std::string op_type("BatchNorm");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    struct BnDummyCI { int64_t d = 0; } ci;
+    auto param = gert::TilingData::CreateCap(8192);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(op_type).NodeIoNum(5, 3).IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&x_shape, &c_shape, &c_shape, &c_shape, &c_shape})
+        .OutputShapes({&x_shape, &c_shape, &c_shape})
+        .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                    {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)}})
+        .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+}
