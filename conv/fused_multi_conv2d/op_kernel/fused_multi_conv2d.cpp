@@ -61,31 +61,49 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
         }
     }
 
-    // key 固定两层的权重与 L0C 策略，避免在每个 K 段内兼顾所有执行路径。
-#define FC2D_RUN_PROFILE(key, mask)                                                                     \
-    if (TILING_KEY_IS(key)) {                                                                           \
-        FusedMultiConv2d::FusedMultiConv2dKernel<FusedMultiConv2d::DefaultCfg, mask>(                   \
-            x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, tilingData); \
+    // key 固定两层的权重分段、L0C 策略、环形不全载（bit4/5）与共载（bit6，参考
+    // conv2d_v2 SmallKernel 的场景模板拆分），K 循环内场景分支编译期折叠。
+    // 编码与 host SelectKey 严格一致：key = 1 + profileMask，profileMask 低 4 位为
+    // 分段/L0C 双槽，bit4/5 为 WEIGHT1/2_STAGED，bit6 为 CO_LOAD。
+#define FC2D_RUN_PROFILE(key, mask, w1staged, w2staged, coload)                                                \
+    if (TILING_KEY_IS(key)) {                                                                                  \
+        FusedMultiConv2d::KernelExecutor<FusedMultiConv2d::DefaultCfg, mask, coload, w1staged, w2staged,       \
+                                         FusedMultiConv2dTilingData>                                           \
+            executor(x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y,            \
+                     tilingData);                                                                              \
+        executor.Run();                                                                                        \
     }
-    FC2D_RUN_PROFILE(1, 0)
-    FC2D_RUN_PROFILE(2, 1)
-    FC2D_RUN_PROFILE(3, 2)
-    FC2D_RUN_PROFILE(4, 3)
-    FC2D_RUN_PROFILE(5, 4)
-    FC2D_RUN_PROFILE(6, 5)
-    FC2D_RUN_PROFILE(7, 6)
-    FC2D_RUN_PROFILE(8, 7)
-    FC2D_RUN_PROFILE(9, 8)
-    FC2D_RUN_PROFILE(10, 9)
-    FC2D_RUN_PROFILE(11, 10)
-    FC2D_RUN_PROFILE(12, 11)
-    FC2D_RUN_PROFILE(13, 12)
-    FC2D_RUN_PROFILE(14, 13)
-    FC2D_RUN_PROFILE(15, 14)
-    FC2D_RUN_PROFILE(16, 15)
+#define FC2D_RUN_RING_GROUP(profileBits)                                                                       \
+    FC2D_RUN_PROFILE(1 + (profileBits), (profileBits), false, false, false)                                    \
+    FC2D_RUN_PROFILE(65 + (profileBits), (profileBits), false, false, true)                                   \
+    FC2D_RUN_PROFILE(17 + (profileBits), (profileBits), true, false, false)                                   \
+    FC2D_RUN_PROFILE(81 + (profileBits), (profileBits), true, false, true)                                    \
+    FC2D_RUN_PROFILE(33 + (profileBits), (profileBits), false, true, false)                                   \
+    FC2D_RUN_PROFILE(97 + (profileBits), (profileBits), false, true, true)                                    \
+    FC2D_RUN_PROFILE(49 + (profileBits), (profileBits), true, true, false)                                    \
+    FC2D_RUN_PROFILE(113 + (profileBits), (profileBits), true, true, true)
+    FC2D_RUN_RING_GROUP(0)
+    FC2D_RUN_RING_GROUP(1)
+    FC2D_RUN_RING_GROUP(2)
+    FC2D_RUN_RING_GROUP(3)
+    FC2D_RUN_RING_GROUP(4)
+    FC2D_RUN_RING_GROUP(5)
+    FC2D_RUN_RING_GROUP(6)
+    FC2D_RUN_RING_GROUP(7)
+    FC2D_RUN_RING_GROUP(8)
+    FC2D_RUN_RING_GROUP(9)
+    FC2D_RUN_RING_GROUP(10)
+    FC2D_RUN_RING_GROUP(11)
+    FC2D_RUN_RING_GROUP(12)
+    FC2D_RUN_RING_GROUP(13)
+    FC2D_RUN_RING_GROUP(14)
+    FC2D_RUN_RING_GROUP(15)
+#undef FC2D_RUN_RING_GROUP
 #undef FC2D_RUN_PROFILE
     if (TILING_KEY_IS(0)) {
-        FusedMultiConv2d::FusedMultiConv2dKernel<FusedMultiConv2d::DefaultCfg>(
-            x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, tilingData);
+        FusedMultiConv2d::KernelExecutor<FusedMultiConv2d::DefaultCfg, -1, false, false, false,
+                                         FusedMultiConv2dTilingData>
+            executor(x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, tilingData);
+        executor.Run();
     }
 }

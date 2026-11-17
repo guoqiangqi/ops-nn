@@ -316,8 +316,7 @@ inline int ValidateKnowledge(const CaseSignature& signature, const FlatGeom& fla
         (flat.w1Stage != 0 && flat.w1Stage != 1) || (flat.w2Stage != 0 && flat.w2Stage != 1)) {
         return KB_K_BLOCK_INVALID;
     }
-    if (flat.hb <= 0 || flat.nchunk < CeilDiv(flat.ho2, flat.hb) ||
-        (long long)flat.hb * flat.nchunk < flat.ho2 || flat.nwseg <= 0 ||
+    if (flat.hb <= 0 || flat.ho2 % flat.hb != 0 || flat.nchunk != flat.ho2 / flat.hb || flat.nwseg <= 0 ||
         (long long)flat.wseg * flat.nwseg < flat.wo2 ||
         flat.chunkTotal != flat.batch * flat.nchunk * flat.nwseg || blockDim <= 0 ||
         blockDim > static_cast<int>(aicNum) ||

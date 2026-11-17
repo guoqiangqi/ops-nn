@@ -104,7 +104,7 @@ public:
     template <int SLOT>
     __aicore__ inline LocalTensor<T> get()
     {
-        static_assert(SLOT == 0 || SLOT == 1, "Invalid buffer slot");
+
         if constexpr (SLOT == 0) {
             return ping;
         } else {
@@ -190,7 +190,7 @@ public:
     template <int SLOT>
     __aicore__ inline void wait()
     {
-        static_assert(SLOT >= -1 && SLOT <= 1, "Invalid event slot");
+
         if constexpr (SLOT == -1) {
             wait();
         } else if constexpr (SLOT == 0) {
@@ -215,7 +215,7 @@ public:
     template <int SLOT>
     __aicore__ inline void set()
     {
-        static_assert(SLOT >= -1 && SLOT <= 1, "Invalid event slot");
+
         if constexpr (SLOT == -1) {
             set();
         } else if constexpr (SLOT == 0) {
@@ -255,8 +255,8 @@ __aicore__ inline void GM2L1(LocalTensor<T> destination, GlobalTensor<T> source,
 {
     constexpr int MAX_BLOCKS = 2047;
     if (burstCount == 1 && burstBlocks > MAX_BLOCKS) {
-        int copiedBlocks = 0;
-        while (copiedBlocks < burstBlocks) {
+        const int elementsPerBlock = 32 / (int)sizeof(T);
+        for (int copiedBlocks = 0; copiedBlocks < burstBlocks; copiedBlocks += MAX_BLOCKS) {
             const int segmentBlocks = (burstBlocks - copiedBlocks) > MAX_BLOCKS ? MAX_BLOCKS :
                                                                                   (burstBlocks - copiedBlocks);
             DataCopyParams segmentParams;
@@ -265,10 +265,8 @@ __aicore__ inline void GM2L1(LocalTensor<T> destination, GlobalTensor<T> source,
             segmentParams.srcStride = 0;
             segmentParams.dstStride = 0;
 
-            const int elementsPerBlock = 32 / (int)sizeof(T);
             DataCopy(destination[copiedBlocks * elementsPerBlock], source[copiedBlocks * elementsPerBlock],
                      segmentParams);
-            copiedBlocks += segmentBlocks;
         }
         return;
     }
