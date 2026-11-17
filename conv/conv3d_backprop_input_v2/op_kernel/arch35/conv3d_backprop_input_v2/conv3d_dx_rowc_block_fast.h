@@ -313,7 +313,10 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const bool b1EvValid = (self->ctx.fastB1ReadyEv0_ != AscendC::INVALID_TEVENTID);
     const bool b1Fast = b1EvValid && (self->ctx.b1KeepActive_ == 0) && (self->ctx.b1HeadPreloaded_ == 0) &&
                         (self->ctx.b1KeepNext_ == 0);
-    uint32_t b1WinIdx = 0;                              // 当前 B 窗口序号(窗口头递增, 首窗为 0)
+    uint32_t b1WinIdx = 0; // 当前 B 窗口序号(窗口头递增, 首窗为 0)
+    // 直连消费解锁标志: 窗口 2 头翻转一次后单调为真, 编码
+    // (b1Fast && b1WinIdx >= 2) — 热循环的 L0B 消费选择从 3 次比较压成 1 次
+    bool b1Direct = false;
     LocalTensor<typename Intf::SrcBT> b1Slot0, b1Slot1; // 队列学习到的两个乒乓槽
 
     // ---- Phase 3: initial A1/B1 load (kIdx=0) ----
@@ -417,50 +420,52 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         // A1 仅在 l0aKIdx==0(A窗口头)时发射, 目标 kIdx+stepKa(下一窗口头)
         // B1 仅在 l0bKIdx==0(B窗口头)时发射, 目标 kIdx+stepKb(下一窗口头)
         // 与原 ComputeL1APreLoad/BPreLoad 的 loadFlag=(l0aKIdx/l0bKIdx==0) 语义等价。
-        // 目标窗口参数现场计算: coutIdx 用与原路径逐迭代相同的 DivHkWk
-        // (单次软件除法摊销到整个窗口), 偏移/尺寸重演原装载公式。
-        // B1 直连: 目标窗口序号>=2 时直写已学习槽位, 否则经队列(首窗外
-        // 的窗口1 顺带学习第二个槽)
+        // 伞形守卫: 稳态迭代(非窗口头)以单分支整体跳过预载段, 窗口头逻辑
+        // (紧迫度排序/直连分派/槽学习)全部收在罕见路径内, 热循环分支计数
+        // 保持与无紧迫度版本同级。
         if ASCEND_IS_AIC_SCALAR {
-            const bool aHeadNow = (l0aKIdx == 0);
-            const bool bHeadNow = (l0bKIdx == 0 && likely(self->ctx.b1KeepActive_ == 0));
-            if (aHeadNow && (!bHeadNow || pushA1First)) {
-                PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, srcAOff0, tailBoundaryA, midCoutSizeA,
-                                      tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff, needZeroInit);
-            }
-            if (bHeadNow) {
-                const uint64_t nextB1KIdx = kIdx + curStepKb;
-                if (nextB1KIdx < kIter) {
-                    const uint32_t coutIdxT = DivHkWk<Intf>(self, static_cast<uint32_t>(nextB1KIdx) * baseK);
-                    uint64_t srcBOffT;
-                    if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
-                        // 前置转置布局(Cout,Dk,Hk,Wk,Cin1,Cin0): cinG 对齐到16
-                        srcBOffT = static_cast<uint64_t>(coutIdxT) * cinAlign * dkHkWk + curCinIdx + kdOff * cinAlign;
-                    } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-                        // gm shape (cout, cin, dk, hk, wk)
-                        srcBOffT = static_cast<uint64_t>(coutIdxT) * cinG * dkHkWk + curCinIdx * dkHkWk + kdOff;
-                    } else {
-                        // NDHWC (cout, dk, hk, wk, cin)
-                        srcBOffT = static_cast<uint64_t>(coutIdxT) * cinG * dkHkWk + curCinIdx + kdOff * cinG;
-                    }
-                    const uint32_t csB = (nextB1KIdx >= tailBoundaryB) ? tailCoutSizeB : midCoutSizeB;
-                    const uint32_t szB = csB < (singleShapeCout - coutIdxT) ? csB : (singleShapeCout - coutIdxT);
-                    if (b1Fast && b1WinIdx >= 1) {
-                        // 目标窗口序号 = b1WinIdx+1 >= 2: 直写乒乓槽
-                        const bool slot1 = ((b1WinIdx + 1) & 1) != 0;
-                        IssueB1LoadDirect<Intf>(self, srcBOffT, szB, slot1 ? b1Slot1 : b1Slot0,
-                                                slot1 ? self->ctx.fastB1ReadyEv1_ : self->ctx.fastB1ReadyEv0_);
-                    } else {
-                        auto slot = IssueB1LoadFast<Intf>(self, srcBOffT, szB);
-                        if (b1Fast && b1WinIdx == 0) {
-                            b1Slot1 = slot; // 学习第二个乒乓槽(目标窗口1)
+            if (unlikely(l0aKIdx == 0) || unlikely(l0bKIdx == 0)) {
+                const bool aHeadNow = (l0aKIdx == 0);
+                const bool bHeadNow = (l0bKIdx == 0 && likely(self->ctx.b1KeepActive_ == 0));
+                if (aHeadNow && (!bHeadNow || pushA1First)) {
+                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, srcAOff0, tailBoundaryA, midCoutSizeA,
+                                          tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff, needZeroInit);
+                }
+                if (bHeadNow) {
+                    const uint64_t nextB1KIdx = kIdx + curStepKb;
+                    if (nextB1KIdx < kIter) {
+                        const uint32_t coutIdxT = DivHkWk<Intf>(self, static_cast<uint32_t>(nextB1KIdx) * baseK);
+                        uint64_t srcBOffT;
+                        if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
+                            // 前置转置布局(Cout,Dk,Hk,Wk,Cin1,Cin0): cinG 对齐到16
+                            srcBOffT = static_cast<uint64_t>(coutIdxT) * cinAlign * dkHkWk + curCinIdx +
+                                       kdOff * cinAlign;
+                        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+                            // gm shape (cout, cin, dk, hk, wk)
+                            srcBOffT = static_cast<uint64_t>(coutIdxT) * cinG * dkHkWk + curCinIdx * dkHkWk + kdOff;
+                        } else {
+                            // NDHWC (cout, dk, hk, wk, cin)
+                            srcBOffT = static_cast<uint64_t>(coutIdxT) * cinG * dkHkWk + curCinIdx + kdOff * cinG;
+                        }
+                        const uint32_t csB = (nextB1KIdx >= tailBoundaryB) ? tailCoutSizeB : midCoutSizeB;
+                        const uint32_t szB = csB < (singleShapeCout - coutIdxT) ? csB : (singleShapeCout - coutIdxT);
+                        if (b1Fast && b1WinIdx >= 1) {
+                            // 目标窗口序号 = b1WinIdx+1 >= 2: 直写乒乓槽
+                            const bool slot1 = ((b1WinIdx + 1) & 1) != 0;
+                            IssueB1LoadDirect<Intf>(self, srcBOffT, szB, slot1 ? b1Slot1 : b1Slot0,
+                                                    slot1 ? self->ctx.fastB1ReadyEv1_ : self->ctx.fastB1ReadyEv0_);
+                        } else {
+                            auto slot = IssueB1LoadFast<Intf>(self, srcBOffT, szB);
+                            if (b1Fast && b1WinIdx == 0) {
+                                b1Slot1 = slot; // 学习第二个乒乓槽(目标窗口1)
+                            }
                         }
                     }
                 }
-            }
-            if (aHeadNow && bHeadNow && !pushA1First) {
-                PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, srcAOff0, tailBoundaryA, midCoutSizeA,
-                                      tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff, needZeroInit);
+                if (aHeadNow && bHeadNow && !pushA1First) {
+                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, srcAOff0, tailBoundaryA, midCoutSizeA,
+                                          tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff, needZeroInit);
+                }
             }
         }
 
@@ -484,20 +489,25 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 if (kIdx == stepKbTailKIdx) {
                     self->ctx.curLoadKbl1_ = (static_cast<uint64_t>(curStepKb) - 1) * baseK + tailK;
                 }
-                if (b1Fast && unlikely(l0bKIdx == 0) && kIdx > 0) {
+                if (unlikely(l0bKIdx == 0) && kIdx > 0) {
                     // 未被提前装载的 B 窗口头(仅末迭代为窗口头的场景):
-                    // 推进窗口计数; 直连窗口(>=2)等待该槽数据就绪,
+                    // 推进窗口计数; 直连解锁在窗口 2 头翻转一次(此后单调);
+                    // 非直连块计数无害推进 — 所有消费点均由 b1Direct/b1Fast 门控。
                     // 队列窗口(<=1)由 DeQue 自带事件同步
                     ++b1WinIdx;
-                    if (b1WinIdx >= 2) {
+                    if (b1Fast && b1WinIdx == 2) {
+                        b1Direct = true;
+                    }
+                    if (b1Direct) {
                         WaitFlag<HardEvent::MTE2_MTE1>((b1WinIdx & 1) ? self->ctx.fastB1ReadyEv1_ :
                                                                         self->ctx.fastB1ReadyEv0_);
                     }
                 }
                 IssueL0ALoadFast<Intf>(self, l0aKIdx, curStepKa, l0a, load3dLocal);
             }
-            // L0B 装载: 直连窗口免 DeQue/Free 读已定槽位, 其余走原队列消费
-            if (b1Fast && b1WinIdx >= 2) {
+            // L0B 装载: 直连窗口免 DeQue/Free 读已定槽位(b1Direct 单调, 热循环 1 比较),
+            // 其余走原队列消费
+            if (likely(b1Direct)) {
                 ComputeL0BFast<Intf>(self, l0bKIdx, ((b1WinIdx & 1) != 0) ? b1Slot1 : b1Slot0, l0b);
             } else {
                 ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
@@ -548,12 +558,15 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
                 l0a = (l0PingPongFlag != 0) ? l0aPP1 : l0aPP0;
                 l0b = (l0PingPongFlag != 0) ? l0bPP1 : l0bPP0;
-                if (b1Fast && unlikely(l0bKIdx == 0)) {
-                    // 下一迭代进入新 B 窗口: 推进计数; 直连窗口(>=2)等待该槽
-                    // 就绪(提前装载承载窗口首条 L0B, 就绪 Wait 归此),
+                if (unlikely(l0bKIdx == 0)) {
+                    // 下一迭代进入新 B 窗口: 推进计数(与装载段同构, b1Direct 单调
+                    // 解锁/门控); 直连窗口的槽就绪 Wait 归此提前装载承载,
                     // 队列窗口(<=1)由 DeQue 自带事件同步
                     ++b1WinIdx;
-                    if (b1WinIdx >= 2) {
+                    if (b1Fast && b1WinIdx == 2) {
+                        b1Direct = true;
+                    }
+                    if (b1Direct) {
                         WaitFlag<HardEvent::MTE2_MTE1>((b1WinIdx & 1) ? self->ctx.fastB1ReadyEv1_ :
                                                                         self->ctx.fastB1ReadyEv0_);
                     }
@@ -567,7 +580,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 }
                 IssueL0ALoadFast<Intf>(self, l0aKIdx, curStepKa, l0a, load3dLocal);
             }
-            if (b1Fast && b1WinIdx >= 2) {
+            if (likely(b1Direct)) {
                 ComputeL0BFast<Intf>(self, l0bKIdx, ((b1WinIdx & 1) != 0) ? b1Slot1 : b1Slot0, l0b);
             } else {
                 ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx + 1);
