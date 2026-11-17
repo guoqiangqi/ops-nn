@@ -5,20 +5,18 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""TTK references for Torch LSTM training and standalone aclnnLstmBackward.
+"""TTK reference for the LSTM training e2e suite (lstm_train adapter).
 
-npu_vf_testkits.lstm_train is a test-adapter entry point for LSTM forward
-followed by autograd.grad with explicit dy, dh_n and dc_n inputs. It returns
-(y, h_n, c_n, dx, dh0, dc0, *dparams), with gradients ordered like params.
-Its reference uses native CPU FP64 and same-dtype CUDA without importing the
-adapter package.
+lstm_train is the e2e adapter entry: LSTM forward followed by autograd.grad
+with explicit dy, dh_n and dc_n, returning (y, h_n, c_n, dx, dh0, dc0,
+*dparams) plus the seven saved-state caches extracted from the autograd node.
+The CPU reference uses FP64 and the CUDA reference the input dtype. Backward
+outputs are judged by a cache-conditioned replay on each backend's own forward
+trajectory, so forward drift does not pollute the backward verdict.
 
-The ACLNN entry compares standalone backward on NPU with CPU FP64 and
-same-dtype CUDA using the supplied seven saved-state lists. The CUDA reference
-is explicit PyTorch BPTT, not native LSTM autograd with recomputed caches.
-customize_inputs prepares consistent
-caches in the declared dtype without modifying the input, weights or upstream
-gradients. All ACLNN helpers are local to this file.
+The standalone aclnnLstmBackward golden lives in
+lstm_backward_aclnn_golden.py. The BPTT class kept below is shared compare
+machinery for the replay, not a spec entry.
 """
 
 import contextlib
@@ -30,7 +28,6 @@ import torch
 
 __spec__ = {
     "lstm_training_e2e_golden.lstm_train": "VfLstmTrainTestSpec",
-    "aclnnLstmBackward": "AclnnLstmBackwardTestSpec",
 }
 
 
@@ -634,176 +631,6 @@ class AclnnLstmBackwardGolden:
             )
         dx = grad.transpose(0, 1).contiguous() if batchFirst else grad
         return dx, dh0, dc0, dparams
-
-
-def aclnn_lstm_backward_golden(
-    input,
-    hx,
-    params,
-    dy,
-    dh,
-    dc,
-    i,
-    g,
-    f,
-    o,
-    h,
-    c,
-    tanhc,
-    batchSizesOptional,
-    hasBias,
-    numLayers,
-    dropout,
-    train,
-    bidirectional,
-    batchFirst,
-    outputMask,
-    dxOut,
-    dhPrevOut,
-    dcPrevOut,
-    dparamsOut,
-    **kwargs,
-):
-    """TTK function-form ABI includes output buffers in C header order."""
-    dx, dh0, dc0, dparams = AclnnLstmBackwardGolden()(
-        input,
-        hx,
-        params,
-        dy,
-        dh,
-        dc,
-        i,
-        g,
-        f,
-        o,
-        h,
-        c,
-        tanhc,
-        batchSizesOptional,
-        hasBias,
-        numLayers,
-        dropout,
-        train,
-        bidirectional,
-        batchFirst,
-        outputMask,
-    )
-    return dx, dh0, dc0, *dparams
-
-
-def prepare_saved_inputs(
-    input,
-    hx,
-    params,
-    dy,
-    dh,
-    dc,
-    i,
-    g,
-    f,
-    o,
-    h,
-    c,
-    tanhc,
-    batchSizesOptional,
-    hasBias,
-    numLayers,
-    dropout,
-    train,
-    bidirectional,
-    batchFirst,
-    outputMask,
-    dxOut,
-    dhPrevOut,
-    dcPrevOut,
-    dparamsOut,
-    **kwargs,
-):
-    """Populate only saved-state inputs; keep randomized x/weights/upstreams intact."""
-    _check_aclnn_options(batchSizesOptional, numLayers, dropout, bidirectional)
-    if not train:
-        raise ValueError("Backward input preparation requires train=True")
-    result = _aclnn_forward_reference(input, params, hx, hasBias, numLayers, batchFirst)
-    with torch.no_grad():
-        for name, targets, values in zip(
-            ("i", "g", "f", "o", "h", "c", "tanhc"),
-            (i, g, f, o, h, c, tanhc),
-            result[3:],
-        ):
-            if len(targets) != len(values):
-                raise ValueError(f"{name}: cache list length mismatch")
-            for target, value in zip(targets, values):
-                if target.shape != value.shape:
-                    raise ValueError(f"{name}: cache shape mismatch")
-                target.copy_(value.to(device=target.device, dtype=target.dtype))
-
-
-class _AclnnBackwardCuda:
-    def __call__(
-        self,
-        input,
-        hx,
-        params,
-        dy,
-        dh,
-        dc,
-        i,
-        g,
-        f,
-        o,
-        h,
-        c,
-        tanhc,
-        batchSizesOptional,
-        hasBias,
-        numLayers,
-        dropout,
-        train,
-        bidirectional,
-        batchFirst,
-        outputMask,
-        dxOut=None,
-        dhPrevOut=None,
-        dcPrevOut=None,
-        dparamsOut=None,
-        **kwargs,
-    ):
-        if input.device.type != "cuda":
-            raise ValueError("The third-party reference must run on CUDA")
-        dx, dh0, dc0, dparams = AclnnLstmBackwardGolden(cpu_fp64=False)(
-            input,
-            hx,
-            params,
-            dy,
-            dh,
-            dc,
-            i,
-            g,
-            f,
-            o,
-            h,
-            c,
-            tanhc,
-            batchSizesOptional,
-            hasBias,
-            numLayers,
-            dropout,
-            train,
-            bidirectional,
-            batchFirst,
-            outputMask,
-        )
-        return dx, dh0, dc0, *dparams
-
-
-class AclnnLstmBackwardTestSpec:
-    golden = staticmethod(aclnn_lstm_backward_golden)
-    third_party = {"torch": _AclnnBackwardCuda}
-    customize_inputs = staticmethod(prepare_saved_inputs)
-    tolerance = {
-        dtype: {"standard": "cross_check", "level": "L2"}
-        for dtype in ("float16", "bfloat16", "float32")
-    }
 
 
 def lstm_train(
