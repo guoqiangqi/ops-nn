@@ -18,21 +18,10 @@
 
 namespace ops {
 /*
- *  fusion pattern
- *           input
- *               \
- *             AscendQuant
- *                \
- *                 v
- *     weights--->BatchMatmulV2--->AscendDequant--->output
- *                ^          ^
- *               /          /
- *              /          /
- *           bias      deq_scale
- *
  * 说明: CheckOpSupported 使用基类默认实现(GeUtils::CheckNodeSupportOnAicore 查算子信息库,
  * 与 canndev 旧 fe CheckOpSupported 语义等价)。不同于 dwconv2d 因 950 包缺 depthwise TBE
  * 实现需 intrinsic 特判兜底, 本算子实现齐全(ops-info 可查), 无需覆写。
+ * （fusion pattern 结构图见 .cpp 文件头, 对齐 canndev 原版位置）
  */
 class __attribute__((visibility("default"))) BatchMatmulV2QuantProcessFusionPass
     : public ge::fusion::FusionBasePass,

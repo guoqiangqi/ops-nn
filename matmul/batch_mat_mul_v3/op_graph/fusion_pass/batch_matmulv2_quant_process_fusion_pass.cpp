@@ -20,6 +20,19 @@
 
 namespace ops {
 namespace {
+/*
+ *  fusion pattern
+ *           input
+ *               \
+ *             AscendQuant
+ *                \
+ *                 v
+ *     weights--->BatchMatmulV2--->AscendDequant--->output
+ *                ^          ^
+ *               /          /
+ *              /          /
+ *           bias      deq_scale
+ */
 constexpr const char* kPassName = "BatchMatmulV2QuantProcessFusionPass";
 constexpr int32_t kCubeXInputPort = 0;    // BatchMatMulV2 x1 口，AscendQuant 挂接位置
 constexpr int32_t kDequantXInputPort = 0; // AscendDequant x 口
