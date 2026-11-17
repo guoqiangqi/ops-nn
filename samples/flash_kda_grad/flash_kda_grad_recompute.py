@@ -348,19 +348,17 @@ class _Preprocess:
                             mask=lane_mask,
                         )
                     else:
-                        softplus_tail = vlog(
-                            vadds(
-                                vexp(
-                                    vmuls(
-                                        vabs(biased_gate, mask=lane_mask),
-                                        -1.0,
-                                        mask=lane_mask,
-                                    ),
-                                    mask=lane_mask,
-                                ),
-                                1.0,
-                                mask=lane_mask,
-                            ),
+                        tiny = vexp(
+                            vmuls(vabs(biased_gate, mask=lane_mask), -1.0, mask=lane_mask),
+                            mask=lane_mask,
+                        )
+                        tail_sum = vadds(tiny, 1.0, mask=lane_mask)
+                        tail_error = vsub(
+                            tiny, vadds(tail_sum, -1.0, mask=lane_mask), mask=lane_mask
+                        )
+                        softplus_tail = vadd(
+                            vlog(tail_sum, mask=lane_mask),
+                            vdiv(tail_error, tail_sum, mask=lane_mask),
                             mask=lane_mask,
                         )
                         softplus = vadd(

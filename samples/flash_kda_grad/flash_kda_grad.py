@@ -4125,11 +4125,17 @@ class StageOneVector:
                             -1.0,
                             mask=mask,
                         )
-                        softplus_value = vadd(
-                            positive,
-                            vlog(vadds(tiny_exp, 1.0, mask=mask), mask=mask),
+                        # Recover the part lost when 1 + tiny_exp rounds to one.
+                        tail_sum = vadds(tiny_exp, 1.0, mask=mask)
+                        tail_error = vsub(
+                            tiny_exp, vadds(tail_sum, -1.0, mask=mask), mask=mask
+                        )
+                        softplus_tail = vadd(
+                            vlog(tail_sum, mask=mask),
+                            vdiv(tail_error, tail_sum, mask=mask),
                             mask=mask,
                         )
+                        softplus_value = vadd(positive, softplus_tail, mask=mask)
                         dA_channel = vmuls(
                             vmul(
                                 step, vmul(alpha, softplus_value, mask=mask), mask=mask
@@ -4288,11 +4294,17 @@ class StageOneVector:
                         -1.0,
                         mask=mask,
                     )
-                    softplus_value = vadd(
-                        positive,
-                        vlog(vadds(tiny_exp, 1.0, mask=mask), mask=mask),
+                    # Recover the part lost when 1 + tiny_exp rounds to one.
+                    tail_sum = vadds(tiny_exp, 1.0, mask=mask)
+                    tail_error = vsub(
+                        tiny_exp, vadds(tail_sum, -1.0, mask=mask), mask=mask
+                    )
+                    softplus_tail = vadd(
+                        vlog(tail_sum, mask=mask),
+                        vdiv(tail_error, tail_sum, mask=mask),
                         mask=mask,
                     )
+                    softplus_value = vadd(positive, softplus_tail, mask=mask)
                     dA_channel = vmuls(
                         vmul(step, vmul(alpha, softplus_value, mask=mask), mask=mask),
                         -1.0,

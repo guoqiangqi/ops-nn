@@ -12520,3 +12520,80 @@ def test_bounded_gate_retains_positive_saturation_gradient(length, gate_dtype, s
         got, want = actual[index].cpu().double(), expected[index].double()
         assert want.norm() > 0
         assert (got - want).norm() / want.norm() < 0.03, _BIN_OUTPUT_NAMES[index]
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("length", [17, 65, 129])
+@pytest.mark.parametrize("gate_dtype", [torch.bfloat16, torch.float32])
+@pytest.mark.parametrize("saved", [True, False])
+def test_softplus_negative_tail_preserves_parameter_gradient(length, gate_dtype, saved):
+    """Valid saved tracks must retain the softplus tail in dA_log."""
+    pytest.importorskip("torch_npu")
+    if not torch.npu.is_available():
+        pytest.skip("Ascend NPU is unavailable")
+    generator = torch.Generator().manual_seed(202611112)
+    q, k = (
+        torch.randn(length, 2, 128, generator=generator).bfloat16()
+        for _ in range(2)
+    )
+    v = torch.full_like(q, 0.04)
+    g = torch.full(v.shape, -20.0, dtype=gate_dtype)
+    beta = torch.zeros(length, 2)
+    h0 = torch.zeros(2, 2, 128, 128)
+    a_log, bias = torch.full((2,), 8.0), torch.zeros(2, 128)
+    do = (torch.randn(v.shape, generator=generator) * 0.01).bfloat16()
+    dht = torch.zeros_like(h0)
+    lengths = [length - 1, 1]
+    offsets = torch.tensor([0, length - 1, length], dtype=torch.int32)
+    attrs = dict(
+        scale=128**-0.5,
+        lower_bound=None,
+        use_qk_l2norm_in_kernel=True,
+        use_gate_in_kernel=True,
+        use_beta_sigmoid_in_kernel=True,
+        allow_neg_eigval=False,
+        layout="TND",
+    )
+    cache = flash_kda_fwd(
+        q, k, v, g, beta, h0, a_log, bias, cu_seqlens=offsets, **attrs
+    )
+    values = dict(
+        q=cache.q_norm, k=cache.k_norm, v=v, g=g, beta=beta,
+        do=do, dht=dht, layout="TND",
+    )
+    values.update(
+        {
+            name: getattr(cache, "q_rstd" if name == "q_rtsd" else name)
+            for name in _PROFILE_INPUT_NAMES[7:]
+        }
+    )
+    values = _reference_forward_arguments(values, lengths)
+    values.pop("layout")
+    values = {
+        name: value.npu() if value is not None else None
+        for name, value in values.items()
+    }
+    device_offsets = offsets.npu()
+    metadata = flash_kda_grad_metadata(
+        **_metadata_arguments(values["q"], values["v"], "TND", device_offsets)
+    )
+    actual = flash_kda_grad_npu(
+        **values,
+        metadata=metadata,
+        cu_seqlens=device_offsets,
+        initial_state=h0.npu(),
+        A_log=a_log.npu(),
+        dt_bias=bias.npu(),
+        disable_recompute=saved,
+        **attrs,
+    )
+    expected = ttk_golden.token_golden_backward(
+        q, k, v, g, beta, a_log, bias, h0, do, dht,
+        cu_seqlens=offsets, dtype=torch.float64, gate_mode="softplus", **attrs,
+    )
+    for name, got, want in zip(_BIN_OUTPUT_NAMES, actual, expected):
+        assert torch.isfinite(got).all(), name
+        _assert_precision(name, got, want)
+    got, want = actual[6].cpu().double(), expected[6].double()
+    assert want.norm() > 0
+    assert (got - want).norm() / want.norm() < 0.05
