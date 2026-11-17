@@ -1846,12 +1846,14 @@ class StageTwoPipelineMatmul:
 
 
 @jit
-def _gradient_slot(metadata, task, chunk, staged: Constexpr[bool]):
+def _gradient_slot(metadata, gm_sequence_lengths, task, chunk, staged: Constexpr[bool]):
     """Per-core persistent storage or a disjoint global task/chunk slot."""
     slot = get_block_idx()
     if const_expr(staged):
-        record = HEADER_WORDS + task * TASK_WORDS
-        slot = metadata[record + TASK_FLAT_CHUNK_START] + task + chunk
+        sequence, token_start, first_chunk, chunks, length, head, flat_start = _metadata._task_info(
+            metadata, gm_sequence_lengths, task
+        )
+        slot = flat_start + task + chunk
     return slot
 
 
@@ -1862,6 +1864,7 @@ def _prepare_track_chunk(
     gm_v_new,
     gm_output_gradient,
     gm_task_metadata,
+    gm_sequence_lengths,
     gm_d_v_new,
     gm_d_Aqk,
     gm_state_gradients,
@@ -1884,13 +1887,10 @@ def _prepare_track_chunk(
     output_vector = StageTwoOutputVector()
     block_idx = get_block_idx()
     task = selected_task
-    task_record = HEADER_WORDS + task * TASK_WORDS
-    gradient_slot = _gradient_slot(gm_task_metadata, task, selected_chunk, staged)
-    seq_idx = gm_task_metadata[task_record + TASK_SEQUENCE]
-    compact_token_start = gm_task_metadata[task_record + TASK_COMPACT_TOKEN_START]
-    chunks = gm_task_metadata[task_record + TASK_CHUNKS]
-    seq_len = gm_task_metadata[task_record + TASK_LENGTH]
-    value_head = gm_task_metadata[task_record + TASK_VALUE_HEAD]
+    gradient_slot = _gradient_slot(gm_task_metadata, gm_sequence_lengths, task, selected_chunk, staged)
+    seq_idx, compact_token_start, first_chunk, chunks, seq_len, value_head, flat_chunk_start = _metadata._task_info(
+        gm_task_metadata, gm_sequence_lengths, task
+    )
     storage_batch = seq_idx
     source_token_start = 0
     if not padded_layout:
@@ -2041,6 +2041,7 @@ def _finish_track_chunk(
     gm_chunk_states,
     gm_output_gradient,
     gm_task_metadata,
+    gm_sequence_lengths,
     gm_d_v_new,
     gm_d_qg,
     gm_d_kg,
@@ -2073,13 +2074,10 @@ def _finish_track_chunk(
     d_v_new_cast = BackwardCastVector(VALUE_DIM, rows=16)
     block_idx = get_block_idx()
     task = selected_task
-    task_record = HEADER_WORDS + task * TASK_WORDS
-    gradient_slot = _gradient_slot(gm_task_metadata, task, selected_chunk, staged)
-    seq_idx = gm_task_metadata[task_record + TASK_SEQUENCE]
-    compact_token_start = gm_task_metadata[task_record + TASK_COMPACT_TOKEN_START]
-    chunks = gm_task_metadata[task_record + TASK_CHUNKS]
-    seq_len = gm_task_metadata[task_record + TASK_LENGTH]
-    value_head = gm_task_metadata[task_record + TASK_VALUE_HEAD]
+    gradient_slot = _gradient_slot(gm_task_metadata, gm_sequence_lengths, task, selected_chunk, staged)
+    seq_idx, compact_token_start, first_chunk, chunks, seq_len, value_head, flat_chunk_start = _metadata._task_info(
+        gm_task_metadata, gm_sequence_lengths, task
+    )
     storage_batch = seq_idx
     source_token_start = 0
     if not padded_layout:
@@ -2294,6 +2292,8 @@ def _finish_track_chunk(
                     (block_idx, 0),
                 ),
             )
+            # The target's contiguous_partition flag retires local GM stores
+            # and preserves copy_window's per-AIV row ownership.
             d_v_new_cast.run(
                 tile_slice(
                     gm_d_v_new_scratch,
@@ -2434,12 +2434,14 @@ class StageOneMatmul:
         causal_results=None,
         causal_l1=None,
         stacked_matrix=None,
+        stacked_matrix_residual=None,
         wy_results=None,
         weighted_resident=False,
         token_prefetch=False,
     ):
         self.wy_results = wy_results
         self.stacked_matrix = stacked_matrix
+        self.stacked_matrix_residual = stacked_matrix_residual
         self.use_stacked = stacked_matrix is not None
         self.causal_l1 = causal_l1
         self.direct_results = causal_results is not None
@@ -2924,6 +2926,7 @@ class StageOneMatmul:
         gm_output,
         transpose_matrix: bool,
         output_plane: Constexpr[int] = 0,
+        matrix_residual=None,
     ):
         result = (
             reinterpret(
@@ -2937,6 +2940,11 @@ class StageOneMatmul:
         self._accumulate_causal_feature_split(
             gm_matrix, gm_feature_high, gm_feature_low, result, transpose_matrix, True
         )
+        if const_expr(matrix_residual is not None):
+            self._accumulate_causal_feature_split(
+                matrix_residual, gm_feature_high, gm_feature_low,
+                result, transpose_matrix, False,
+            )
         if const_expr(self.direct_results):
             mem_copy(
                 self.causal_results[output_plane],
@@ -3006,6 +3014,7 @@ class StageOneMatmul:
                 gm_key_inverse_exp_low,
                 gm_d_query_exp,
                 False,
+                matrix_residual=self.causal_l1[8] if self.direct_results else None,
             )
         column_sum = (
             reinterpret(
@@ -3022,6 +3031,15 @@ class StageOneMatmul:
         self._accumulate_causal_feature_split(
             column_inverse, gm_key_exp, gm_key_exp_low, column_sum, True, False
         )
+        if const_expr(self.direct_results):
+            self._accumulate_causal_feature_split(
+                self.causal_l1[8], gm_query_exp, gm_query_exp_low,
+                column_sum, True, False,
+            )
+            self._accumulate_causal_feature_split(
+                self.causal_l1[9], gm_key_exp, gm_key_exp_low,
+                column_sum, True, False,
+            )
         if const_expr(self.direct_results):
             mem_copy(
                 self.causal_results[1],
@@ -3060,6 +3078,7 @@ class StageOneMatmul:
                 gm_d_beta_matrix,
                 False,
                 2,
+                matrix_residual=self.causal_l1[9] if self.direct_results else None,
             )
 
     def _stacked_query_beta(self, feature_high, feature_low):
@@ -3070,6 +3089,13 @@ class StageOneMatmul:
         matmul(result, a, self.feature_l0b.next_read(), init=True)
         mem_copy(self.feature_l0b.next_write(), permute(feature_low, (1, 0)))
         matmul(result, a, self.feature_l0b.next_read(), init=False)
+        if const_expr(self.stacked_matrix_residual is not None):
+            mem_copy(self.stacked_a.next_write(), self.stacked_matrix_residual)
+            a_residual = self.stacked_a.next_read()
+            mem_copy(self.feature_l0b.next_write(), permute(feature_high, (1, 0)))
+            matmul(result, a_residual, self.feature_l0b.next_read(), init=False)
+            mem_copy(self.feature_l0b.next_write(), permute(feature_low, (1, 0)))
+            matmul(result, a_residual, self.feature_l0b.next_read(), init=False)
         result_read = self.shared_c.next_read()
         # Each half keeps the 128-row NZ panel stride of the stacked result.
         # Reinterpreting it as a compact 64-row matrix would change that stride.
@@ -3138,22 +3164,26 @@ class StageOneVector:
             )
         self.causal_l1 = None
         self.stacked_matrix = None
+        self.stacked_matrix_residual = None
         if direct_results:
             # Explicit chunk handoffs protect these persistent shared L1 tiles.
             # Each AIV publishes its own disjoint 32-row interval.
             operand_pool = RingBuffer(
                 MemLoc.L1,
                 dtypes.bfloat16,
-                make_layout((8 * CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+                make_layout((10 * CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
                 depth=1,
             ).next_write()
             self.causal_l1 = tuple(
                 tile_slice(operand_pool, (CHUNK_SIZE, width), (index, 0))
-                for index, width in enumerate((128, 128, 128, 128, 128, 128, 64, 64))
+                for index, width in enumerate((128, 128, 128, 128, 128, 128, 64, 64, 64, 64))
             )
             if fuse_base:
                 self.stacked_matrix = tile_slice(
                     operand_pool, (2 * CHUNK_SIZE, CHUNK_SIZE), (3, 0)
+                )
+                self.stacked_matrix_residual = tile_slice(
+                    operand_pool, (2 * CHUNK_SIZE, CHUNK_SIZE), (4, 0)
                 )
         self.batch_rows = batch_rows
         self.cache_causal_inputs = False
@@ -4076,9 +4106,14 @@ class StageOneVector:
                         vadds(tiny_exp, 1.0, mask=mask),
                         mask=mask,
                     )
-                    one_minus = vadds(vmuls(sigmoid, -1.0, mask=mask), 1.0, mask=mask)
+                    # exp(-abs(x)) retains the sigmoid derivative when the
+                    # rounded sigmoid has already saturated to exactly one.
+                    denominator = vadds(tiny_exp, 1.0, mask=mask)
+                    derivative = vdiv(
+                        tiny_exp, vmul(denominator, denominator, mask=mask), mask=mask
+                    )
                     dz = vmuls(
-                        vmul(step, vmul(sigmoid, one_minus, mask=mask), mask=mask),
+                        vmul(step, derivative, mask=mask),
                         lower_bound,
                         mask=mask,
                     )
@@ -4090,11 +4125,17 @@ class StageOneVector:
                             -1.0,
                             mask=mask,
                         )
-                        softplus_value = vadd(
-                            positive,
-                            vlog(vadds(tiny_exp, 1.0, mask=mask), mask=mask),
+                        # Recover the part lost when 1 + tiny_exp rounds to one.
+                        tail_sum = vadds(tiny_exp, 1.0, mask=mask)
+                        tail_error = vsub(
+                            tiny_exp, vadds(tail_sum, -1.0, mask=mask), mask=mask
+                        )
+                        softplus_tail = vadd(
+                            vlog(tail_sum, mask=mask),
+                            vdiv(tail_error, tail_sum, mask=mask),
                             mask=mask,
                         )
+                        softplus_value = vadd(positive, softplus_tail, mask=mask)
                         dA_channel = vmuls(
                             vmul(
                                 step, vmul(alpha, softplus_value, mask=mask), mask=mask
@@ -4234,9 +4275,14 @@ class StageOneVector:
                     vadds(tiny_exp, 1.0, mask=mask),
                     mask=mask,
                 )
-                one_minus = vadds(vmuls(sigmoid, -1.0, mask=mask), 1.0, mask=mask)
+                # exp(-abs(x)) retains the sigmoid derivative when the
+                # rounded sigmoid has already saturated to exactly one.
+                denominator = vadds(tiny_exp, 1.0, mask=mask)
+                derivative = vdiv(
+                    tiny_exp, vmul(denominator, denominator, mask=mask), mask=mask
+                )
                 dz = vmuls(
-                    vmul(step, vmul(sigmoid, one_minus, mask=mask), mask=mask),
+                    vmul(step, derivative, mask=mask),
                     lower_bound,
                     mask=mask,
                 )
@@ -4248,11 +4294,17 @@ class StageOneVector:
                         -1.0,
                         mask=mask,
                     )
-                    softplus_value = vadd(
-                        positive,
-                        vlog(vadds(tiny_exp, 1.0, mask=mask), mask=mask),
+                    # Recover the part lost when 1 + tiny_exp rounds to one.
+                    tail_sum = vadds(tiny_exp, 1.0, mask=mask)
+                    tail_error = vsub(
+                        tiny_exp, vadds(tail_sum, -1.0, mask=mask), mask=mask
+                    )
+                    softplus_tail = vadd(
+                        vlog(tail_sum, mask=mask),
+                        vdiv(tail_error, tail_sum, mask=mask),
                         mask=mask,
                     )
+                    softplus_value = vadd(positive, softplus_tail, mask=mask)
                     dA_channel = vmuls(
                         vmul(step, vmul(alpha, softplus_value, mask=mask), mask=mask),
                         -1.0,
@@ -9148,6 +9200,22 @@ class StageOneCausalOperandVector:
                 tile_slice(self.causal_l1[7], matrix_shape, (get_subblock_id(), 0)),
                 d_unweighted,
             )
+            # The cached-input producer must publish the same residual
+            # coefficient tiles as the windowed producer below.
+            vec_sync_all()
+            self._mask_matrices_batch(
+                d_aqk, d_lower, beta, token_start, valid,
+                block_start, block_end, d_output, d_unweighted,
+                d_unweighted, scale, 1, True,
+            )
+            mem_copy(
+                tile_slice(self.causal_l1[8], matrix_shape, (get_subblock_id(), 0)),
+                d_output,
+            )
+            mem_copy(
+                tile_slice(self.causal_l1[9], matrix_shape, (get_subblock_id(), 0)),
+                d_unweighted,
+            )
         else:
             # The input prefix occupies 8 KiB of the shared 48 KiB FP32 channel.
             # Place three BF16 residual planes in its unused tail; no new UB allocation.
@@ -9513,6 +9581,25 @@ class StageOneCausalOperandVector:
                             matrix_shape,
                             (token_start // self.operand_batch_rows, 0),
                         ),
+                        d_unweighted,
+                    )
+                    # Retire the high-operand DMA before reusing its raw UB views.
+                    vec_sync_all()
+                    # Preserve FP32 causal coefficients as BF16 high/residual.
+                    # Reusing these UB tiles adds no per-AIV scratch storage.
+                    self._mask_matrices_batch(
+                        d_aqk, d_lower, beta, token_start, valid,
+                        block_start, block_end, d_output, d_inverse,
+                        d_unweighted, scale, 0, True,
+                    )
+                    mem_copy(
+                        tile_slice(self.causal_l1[8], matrix_shape,
+                                   (token_start // self.operand_batch_rows, 0)),
+                        d_output,
+                    )
+                    mem_copy(
+                        tile_slice(self.causal_l1[9], matrix_shape,
+                                   (token_start // self.operand_batch_rows, 0)),
                         d_unweighted,
                     )
                 else:
@@ -10221,6 +10308,7 @@ class StageOneCausalOperandVector:
         d_inverse_unweighted,
         scale: dtypes.float32,
         row_kind: Constexpr[int] = 0,
+        residual: Constexpr[bool] = False,
     ):
         with vf(mode="simd"):
             full = create_mask(pattern="all")
@@ -10266,6 +10354,15 @@ class StageOneCausalOperandVector:
                     )
                     output = vselect(output, row_valid_output, cond_mask=row_valid)
                     inverse = vselect(inverse, row_valid_inverse, cond_mask=row_valid)
+                if const_expr(residual):
+                    output = vsub(
+                        output, vcast(vcast(output, dtypes.bfloat16, mask=full),
+                                      dtypes.float32, mask=full), mask=full,
+                    )
+                    inverse = vsub(
+                        inverse, vcast(vcast(inverse, dtypes.bfloat16, mask=full),
+                                       dtypes.float32, mask=full), mask=full,
+                    )
                 if const_expr(self.resident_inverse):
                     packed_mask, _ = update_mask(D_HALF, elem_bits=16)
                     packed_value = vreinterpret(
@@ -11645,6 +11742,7 @@ class StageOneProcess:
             self.vector.causal_results,
             self.vector.causal_l1,
             self.vector.stacked_matrix,
+            self.vector.stacked_matrix_residual,
             wy_results,
             weighted_resident=fuse_base
             and (adjacent_decay or panel_causal)
@@ -11981,6 +12079,7 @@ def _finish_masked_track_chunk(
     gm_stage_two_d_Aqk,
     gm_stage_two_d_gate_last,
     gm_task_metadata,
+    gm_sequence_lengths,
     gm_public_d_value,
     gm_public_d_beta,
     gm_raw_gate,
@@ -12051,13 +12150,10 @@ def _finish_masked_track_chunk(
     vector = process.vector
     block_idx = get_block_idx()
     task = selected_task
-    task_record = HEADER_WORDS + task * TASK_WORDS
-    gradient_slot = _gradient_slot(gm_task_metadata, task, selected_chunk, staged)
-    seq_idx = gm_task_metadata[task_record + TASK_SEQUENCE]
-    compact_token_start = gm_task_metadata[task_record + TASK_COMPACT_TOKEN_START]
-    chunks = gm_task_metadata[task_record + TASK_CHUNKS]
-    seq_len = gm_task_metadata[task_record + TASK_LENGTH]
-    value_head = gm_task_metadata[task_record + TASK_VALUE_HEAD]
+    gradient_slot = _gradient_slot(gm_task_metadata, gm_sequence_lengths, task, selected_chunk, staged)
+    seq_idx, compact_token_start, first_chunk, chunks, seq_len, value_head, flat_chunk_start = _metadata._task_info(
+        gm_task_metadata, gm_sequence_lengths, task
+    )
     raw_batch = 0
     raw_token_start = compact_token_start
     if padded_layout:
@@ -13226,6 +13322,7 @@ def _run_single_chunk_gate_sensitivity(
     gm_do,
     gm_dht,
     gm_metadata,
+    gm_sequence_lengths,
     gm_dA,
     gm_d_beta,
     scale: dtypes.float32,
@@ -13242,7 +13339,7 @@ def _run_single_chunk_gate_sensitivity(
     # for these tasks. The fused path keeps the recompute track owner.
     # The initialization handoff publishes dA zeroing before either phase.
     sensitivity = SingleChunkGateSensitivity()
-    task_count = (gm_metadata.shape[0] - HEADER_WORDS) // TASK_WORDS
+    task_count = dtypes.int64(gm_metadata[HEADER_BATCH]) * dtypes.int64(gm_metadata[HEADER_VALUE_HEADS])
     if (
         gm_metadata[HEADER_STATUS] != STATUS_OK
         or gm_metadata[HEADER_MAGIC] != MAGIC
@@ -13252,9 +13349,7 @@ def _run_single_chunk_gate_sensitivity(
     tasks_per_owner = dtypes.int64(1)
     if const_expr(same_owner):
         tasks_per_owner = heads_per_key_head
-    begin = dtypes.int64(get_block_idx())
-    end = dtypes.int64(task_count // tasks_per_owner)
-    step = dtypes.int64(get_block_num())
+    begin, end, step = _metadata._state_loop_bounds(gm_metadata)
     if const_expr(same_owner):
         begin, end, step = _owner_loop_bounds(
             gm_owner_schedule, task_count // tasks_per_owner
@@ -13263,13 +13358,17 @@ def _run_single_chunk_gate_sensitivity(
         owner = dtypes.int64(slot)
         if const_expr(same_owner):
             owner = _scheduled_owner(gm_owner_schedule, slot)
-        for local_head in range(tasks_per_owner):
+        live_heads = tasks_per_owner
+        if const_expr(not same_owner):
+            parts = dtypes.int64(gm_metadata[_metadata.HEADER_STATE_PARTS])
+            owner = slot // parts
+            if slot % parts != 0:
+                live_heads = dtypes.int64(0)
+        for local_head in range(live_heads):
             task = owner * tasks_per_owner + local_head
-            record = HEADER_WORDS + task * TASK_WORDS
-            sequence = gm_metadata[record + TASK_SEQUENCE]
-            head = gm_metadata[record + TASK_VALUE_HEAD]
-            length = gm_metadata[record + TASK_LENGTH]
-            compact_start = gm_metadata[record + TASK_COMPACT_TOKEN_START]
+            sequence, compact_start, first_chunk, chunks, length, head, flat_start = _metadata._task_info(
+                gm_metadata, gm_sequence_lengths, task
+            )
             if length > 0 and length <= CHUNK_SIZE:
                 qk_head = head // heads_per_key_head
                 token_batch = 0
@@ -13356,7 +13455,7 @@ def _recompute_tracks(
     states,
     a_log,
     bias,
-    metadata,
+    metadata, gm_sequence_lengths,
     w,
     u,
     v_new,
@@ -13384,7 +13483,7 @@ def _recompute_tracks(
         states,
         a_log,
         bias,
-        metadata,
+        metadata, gm_sequence_lengths,
         w,
         u,
         v_new,
@@ -13578,6 +13677,7 @@ def _prepare_stage_two(
     final_state_gradient: torch.Tensor,
     layout: str,
     metadata: torch.Tensor,
+    sequence_lengths: torch.Tensor,
     scale: float,
     core_num: int = 1,
     _workspace=None,
@@ -13598,15 +13698,15 @@ def _prepare_stage_two(
             raise ValueError("qg physical cache shape is invalid")
     if (
         metadata.ndim != 1
-        or metadata.dtype != torch.int32
+        or metadata.dtype != torch.uint32
         or metadata.device != qg.device
         or not metadata.is_contiguous()
-        or (metadata.numel() - HEADER_WORDS) % (TASK_WORDS * heads)
+        or metadata.numel() != metadata_capacity(1, 1)
     ):
-        raise ValueError("backward metadata ABI is invalid")
-    batch = (metadata.numel() - HEADER_WORDS) // (TASK_WORDS * heads)
-    if batch < 1 or metadata.numel() != metadata_capacity(batch, heads):
-        raise ValueError("backward metadata task count is invalid")
+        raise ValueError("backward metadata fixed uint32 ABI is invalid")
+    batch = _metadata.metadata_host_info(metadata).header[HEADER_BATCH]
+    if batch < 1:
+        raise ValueError("backward metadata batch is invalid")
     if not is_tnd and qg.shape[0] != batch:
         raise ValueError("physical qg batch does not match metadata")
     physical_matrix_shape = (*qg.shape[:-1], CHUNK_SIZE)
@@ -13724,6 +13824,7 @@ def _prepare_stage_two(
         output_view,
         terminal_gradient,
         metadata,
+        sequence_lengths,
         logical_tokens(d_v_new),
         d_Aqk.view(-1, CHUNK_SIZE),
         logical_tokens(d_qg),
@@ -13750,6 +13851,7 @@ def _prepare_stage_two(
         torch.bfloat16: dtypes.bfloat16,
         torch.float32: dtypes.float32,
         torch.int32: dtypes.int32,
+        torch.uint32: dtypes.uint32,
     }
     specs = tuple(
         _backward_tensor_spec(tensor, dtype_map[tensor.dtype]) for tensor in arguments
@@ -13817,6 +13919,7 @@ class flash_kda_grad_kernel:
         stage_two_gm_output_gradient,
         stage_two_gm_final_state_gradient,
         stage_two_gm_task_metadata,
+        stage_two_gm_sequence_lengths,
         stage_two_gm_d_v_new,
         stage_two_gm_d_Aqk,
         stage_two_gm_d_qg,
@@ -13853,6 +13956,7 @@ class flash_kda_grad_kernel:
         stage_one_gm_stage_two_d_Aqk,
         stage_one_gm_stage_two_d_gate_last,
         stage_one_gm_task_metadata,
+        stage_one_gm_sequence_lengths,
         stage_one_gm_public_d_value,
         stage_one_gm_public_d_beta,
         stage_one_gm_raw_gate,
@@ -13925,6 +14029,7 @@ class flash_kda_grad_kernel:
                 stage_two_gm_output_gradient,
                 stage_two_gm_final_state_gradient,
                 stage_two_gm_task_metadata,
+                stage_two_gm_sequence_lengths,
                 stage_two_gm_d_v_new,
                 stage_two_gm_d_Aqk,
                 stage_two_gm_d_qg,
@@ -13961,6 +14066,7 @@ class flash_kda_grad_kernel:
                 stage_one_gm_stage_two_d_Aqk,
                 stage_one_gm_stage_two_d_gate_last,
                 stage_one_gm_task_metadata,
+                stage_one_gm_sequence_lengths,
                 stage_one_gm_public_d_value,
                 stage_one_gm_public_d_beta,
                 stage_one_gm_raw_gate,
@@ -14037,6 +14143,7 @@ class FlashKDAGrad:
         stage_two_gm_output_gradient,
         stage_two_gm_final_state_gradient,
         stage_two_gm_task_metadata,
+        stage_two_gm_sequence_lengths,
         stage_two_gm_d_v_new,
         stage_two_gm_d_Aqk,
         stage_two_gm_d_qg,
@@ -14073,6 +14180,7 @@ class FlashKDAGrad:
         stage_one_gm_stage_two_d_Aqk,
         stage_one_gm_stage_two_d_gate_last,
         stage_one_gm_task_metadata,
+        stage_one_gm_sequence_lengths,
         stage_one_gm_public_d_value,
         stage_one_gm_public_d_beta,
         stage_one_gm_raw_gate,
@@ -14145,6 +14253,7 @@ class FlashKDAGrad:
             stage_two_gm_output_gradient,
             stage_two_gm_final_state_gradient,
             stage_two_gm_task_metadata,
+            stage_two_gm_sequence_lengths,
             stage_two_gm_d_v_new,
             stage_two_gm_d_Aqk,
             stage_two_gm_d_qg,
@@ -14181,6 +14290,7 @@ class FlashKDAGrad:
             stage_one_gm_stage_two_d_Aqk,
             stage_one_gm_stage_two_d_gate_last,
             stage_one_gm_task_metadata,
+            stage_one_gm_sequence_lengths,
             stage_one_gm_public_d_value,
             stage_one_gm_public_d_beta,
             stage_one_gm_raw_gate,
@@ -14261,6 +14371,7 @@ def _prepare_stage_one(
     stage_two: StageTwoResult,
     layout: str,
     metadata: torch.Tensor,
+    sequence_lengths: torch.Tensor,
     scale: float,
     fused_beta: bool,
     fused_gate: bool,
@@ -14405,6 +14516,7 @@ def _prepare_stage_one(
         stage_two.d_Aqk,
         stage_two.d_gate_last.unsqueeze(0).transpose(1, 2),
         metadata,
+        sequence_lengths,
         as_bnsd_view(d_value),
         as_bnsd_view(d_beta, scalar=True),
         as_bnsd_view(raw_gate),
@@ -14423,6 +14535,7 @@ def _prepare_stage_one(
         torch.bfloat16: dtypes.bfloat16,
         torch.float32: dtypes.float32,
         torch.int32: dtypes.int32,
+        torch.uint32: dtypes.uint32,
     }
     specs = tuple(
         _backward_tensor_spec(item, dtype_map[item.dtype]) for item in tensor_arguments
@@ -14592,8 +14705,8 @@ def _reap_backward_workspaces():
 
 
 # Both saved and recompute ABIs place the raw gate at this tensor position.
-_BACKWARD_RAW_GATE_INDEX = 48
-_BACKWARD_BETA_GRAD_INDEX = 47
+_BACKWARD_RAW_GATE_INDEX = 50
+_BACKWARD_BETA_GRAD_INDEX = 49
 
 
 def _backward_scalar_specs(config):
@@ -14643,7 +14756,7 @@ def backward_dynamic_compile_request(
     inverse_p, inverse_l = dim("INVERSE_P", min=0), dim("INVERSE_L", min=0)
     state_p, state_c = dim("STATE_P"), dim("STATE_C", min=0)
     output_p, output_l = dim("DO_P"), dim("DO_L", min=0)
-    meta = dim("META", min=HEADER_WORDS)
+    meta = _metadata.metadata_capacity(1, 1)
     cores = dim("CORES", min=1, max=MAX_AIC_CORES)
     gradient_slots = dim("STAGED_SLOTS", min=1) if staged else cores
     core_rows = gradient_slots * CHUNK_SIZE
@@ -14675,7 +14788,8 @@ def backward_dynamic_compile_request(
     qk = sequence(bf16, heads=nq, physical=p, size=length)
     rstd = sequence(fp32, heads=nq, physical=p, size=length, width=1)
     state = fake((batch, nv, SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), fp32)
-    metadata = fake((meta,), dtypes.int32)
+    metadata = fake((meta,), dtypes.uint32)
+    sequence_lengths = fake((dim("SEQUENCE_LENGTH_WORDS", min=1),), dtypes.int32)
     chunk_matrix = fake((gradient_slots, 1, CHUNK_SIZE, CHUNK_SIZE), fp32)
     per_core_bf16 = fake((masked_rows, SUPPORTED_HEAD_DIM), bf16)
     per_core_f32 = fake((masked_rows, SUPPORTED_HEAD_DIM), fp32)
@@ -14693,6 +14807,7 @@ def backward_dynamic_compile_request(
         sequence(bf16, physical=output_p, size=output_l),
         state,
         metadata,
+        sequence_lengths,
         compact_f32,
         fake((core_rows, CHUNK_SIZE), fp32),
         compact_f32,
@@ -14729,6 +14844,7 @@ def backward_dynamic_compile_request(
         chunk_matrix,
         gate_last,
         metadata,
+        sequence_lengths,
         raw_value,
         sequence(fp32 if beta_grad_fp32 else bf16, physical=p, size=length, width=1),
         sequence(fp32 if gate_fp32 else bf16, physical=p, size=length),
@@ -14784,11 +14900,11 @@ def backward_dynamic_compile_request(
             else (rows, width)
         )
         specs.append(fake(shape, dtype))
-    specs.append(fake((dim("OWNER_SCHEDULE_WORDS", min=1),), dtypes.int32))
+    specs.append(metadata)
     # Per-argument strides accept BNSD, BSND, TND and independently strided
     # forward caches, including the padded beta-gradient allocation.
     for index, spec in enumerate(specs):
-        if index < 58:
+        if index < 60:
             if len(spec.shape) > 2:
                 stride = tuple(
                     dim(f"ARG{index}_S{axis}", min=0)
@@ -15052,15 +15168,15 @@ def _validate_backward_inputs(
     if (
         not isinstance(metadata, torch.Tensor)
         or metadata.ndim != 1
-        or metadata.dtype != torch.int32
+        or metadata.dtype != torch.uint32
         or metadata.device != q.device
         or not metadata.is_contiguous()
-        or (metadata.numel() - HEADER_WORDS) % (TASK_WORDS * value_heads)
+        or metadata.numel() != metadata_capacity(1, 1)
     ):
-        raise ValueError("metadata must use the backward int32 task ABI")
-    batch = (metadata.numel() - HEADER_WORDS) // (TASK_WORDS * value_heads)
-    if batch < 1 or metadata.numel() != metadata_capacity(batch, value_heads):
-        raise ValueError("metadata task count is invalid")
+        raise ValueError("metadata must use the fixed backward uint32 schedule ABI")
+    batch = _metadata.metadata_host_info(metadata).header[HEADER_BATCH]
+    if batch < 1:
+        raise ValueError("metadata batch is invalid")
     if layout != "TND" and batch != q.shape[0]:
         raise ValueError("metadata batch does not match padded inputs")
     wait_metadata_ready(metadata)
@@ -15202,74 +15318,60 @@ def _track_chunk_plan(q, v, layout, metadata, block_size, staged=False):
 
 
 def _resolve_backward_metadata(q, v, layout, metadata, cu_seqlens, seqused):
-    """Require caller-supplied metadata and check any explicit lengths."""
+    """Bind a fixed schedule to the independently supplied sequence lengths.
+
+    The public metadata never stores a variable-size sequence/task table. TND
+    therefore requires cu_seqlens; padded snapshots made with seqused require
+    that input again. Rebuilding the expected snapshot is a versioned cache hit
+    for an unchanged producer and reads no variable-size device data on Host.
+    """
     if metadata is None:
         raise ValueError("metadata is required; call flash_kda_grad_metadata first")
-    if cu_seqlens is None and seqused is None:
-        return metadata
-    if cu_seqlens is not None and layout != "TND":
-        raise ValueError(
-            "bwd cu_seqlens is only supported for TND; BNSD/BSND use seqused"
-        )
-    if seqused is not None and layout not in ("BNSD", "BSND"):
-        raise ValueError(
-            "bwd seqused is only supported for BNSD/BSND; TND uses cu_seqlens"
-        )
     if not isinstance(q, torch.Tensor) or not isinstance(v, torch.Tensor):
         raise ValueError("q and v must be Tensors")
+    if layout not in ("TND", "BNSD", "BSND"):
+        raise ValueError("layout must be TND, BNSD, or BSND")
     if q.ndim != (3 if layout == "TND" else 4) or v.ndim != q.ndim:
         raise ValueError("q/v rank does not match layout")
+    if cu_seqlens is not None and seqused is not None:
+        raise ValueError("cu_seqlens and seqused are mutually exclusive")
+    if layout == "TND":
+        if not isinstance(cu_seqlens, torch.Tensor) or seqused is not None:
+            raise ValueError("TND requires explicit cu_seqlens with fixed metadata")
+    elif cu_seqlens is not None:
+        raise ValueError("BNSD/BSND use seqused, not cu_seqlens")
+    if q.device.type not in ("npu", "privateuseone") or v.device != q.device:
+        raise ValueError("q/v and sequence lengths must be on the same NPU")
+    if (not isinstance(metadata, torch.Tensor) or metadata.dtype != torch.uint32
+            or metadata.device != q.device or metadata.ndim != 1
+            or metadata.numel() != metadata_capacity(1, 1)
+            or not metadata.is_contiguous()):
+        raise ValueError("metadata must use the fixed backward uint32 schedule ABI")
+    actual = _metadata.metadata_host_info(metadata)
+    if layout != "TND" and actual.header[HEADER_FLAGS] == 1 and seqused is None:
+        raise ValueError("metadata generated with seqused requires explicit seqused")
     head_axis = 2 if layout == "BSND" else 1
     length_axis = 0 if layout == "TND" else 1 if layout == "BSND" else 2
-    if (
-        q.device.type != "npu"
-        or v.device != q.device
-        or any(
-            t.device != q.device
-            for t in (cu_seqlens, seqused)
-            if isinstance(t, torch.Tensor)
-        )
-    ):
-        raise ValueError("q/v and sequence lengths must be on the same NPU")
     if q.shape[length_axis] != v.shape[length_axis] or (
         layout != "TND" and q.shape[0] != v.shape[0]
     ):
         raise ValueError("q/v sequence dimensions do not match")
-    if layout == "TND" and not isinstance(cu_seqlens, torch.Tensor):
-        raise ValueError("cu_seqlens must be a Tensor")
     generated = _metadata.flash_kda_grad_metadata(
-        cu_seqlens,
-        seqused,
+        cu_seqlens, seqused,
         batch_size=cu_seqlens.numel() - 1 if layout == "TND" else q.shape[0],
-        n_heads_qk=q.shape[head_axis],
-        n_heads_v=v.shape[head_axis],
-        seqlens=q.shape[length_axis],
-        headdim_qk=q.shape[-1],
-        headdim_v=v.shape[-1],
-        layout=layout,
+        n_heads_qk=q.shape[head_axis], n_heads_v=v.shape[head_axis],
+        seqlens=q.shape[length_axis], headdim_qk=q.shape[-1],
+        headdim_v=v.shape[-1], layout=layout,
     )
-    # Reading the generated snapshot also checks device-side length validation.
-    expected = _metadata.metadata_host_info(generated)
-    if metadata is generated:
-        return metadata
-    if (
-        not isinstance(metadata, torch.Tensor)
-        or metadata.dtype != torch.int32
-        or metadata.device != q.device
-        or metadata.shape != generated.shape
-        or not metadata.is_contiguous()
-    ):
-        raise ValueError("metadata must match the explicit sequence-length task ABI")
-    wait_metadata_ready(metadata)
-    actual = _metadata.metadata_host_info(metadata)
-    # An all-full padded snapshot may use flags=0 instead of flags=1 while
-    # describing exactly the same token ranges. Packed layout must still agree.
-    if (
-        actual.header[:HEADER_FLAGS] != expected.header[:HEADER_FLAGS]
-        or (actual.header[HEADER_FLAGS] & 2) != (expected.header[HEADER_FLAGS] & 2)
-        or actual.sequences != expected.sequences
-    ):
-        raise ValueError("metadata does not match cu_seqlens/seqused")
+    if metadata is not generated:
+        expected = _metadata.metadata_host_info(generated)
+        # Full padded lengths are equivalent whether the producer omitted
+        # seqused (flags=0) or received an explicit all-full tensor (flags=1).
+        # The packed-layout bit and every dimension/digest/plan statistic agree.
+        if (actual.header[:HEADER_FLAGS] != expected.header[:HEADER_FLAGS]
+                or (actual.header[HEADER_FLAGS] & 2) != (expected.header[HEADER_FLAGS] & 2)
+                or actual.header[HEADER_FLAGS + 1:] != expected.header[HEADER_FLAGS + 1:]):
+            raise ValueError("metadata does not match cu_seqlens/seqused or device cores")
     return metadata
 
 
@@ -15344,6 +15446,7 @@ class _RecomputeBackwardKernel:
         stage_two_gm_output_gradient,
         stage_two_gm_final_state_gradient,
         stage_two_gm_task_metadata,
+        stage_two_gm_sequence_lengths,
         stage_two_gm_d_v_new,
         stage_two_gm_d_Aqk,
         stage_two_gm_d_qg,
@@ -15380,6 +15483,7 @@ class _RecomputeBackwardKernel:
         stage_one_gm_stage_two_d_Aqk,
         stage_one_gm_stage_two_d_gate_last,
         stage_one_gm_task_metadata,
+        stage_one_gm_sequence_lengths,
         stage_one_gm_public_d_value,
         stage_one_gm_public_d_beta,
         stage_one_gm_raw_gate,
@@ -15458,6 +15562,7 @@ class _RecomputeBackwardKernel:
                 stage_one_gm_A_log,
                 stage_one_gm_dt_bias,
                 stage_two_gm_task_metadata,
+                stage_two_gm_sequence_lengths,
                 stage_two_gm_w,
                 recomputed_u,
                 stage_two_gm_v_new,
@@ -15496,6 +15601,7 @@ class _RecomputeBackwardKernel:
                 stage_two_gm_output_gradient,
                 stage_two_gm_final_state_gradient,
                 stage_two_gm_task_metadata,
+                stage_two_gm_sequence_lengths,
                 stage_two_gm_d_v_new,
                 stage_two_gm_d_Aqk,
                 stage_two_gm_d_qg,
@@ -15532,6 +15638,7 @@ class _RecomputeBackwardKernel:
                 stage_one_gm_stage_two_d_Aqk,
                 stage_one_gm_stage_two_d_gate_last,
                 stage_one_gm_task_metadata,
+                stage_one_gm_sequence_lengths,
                 stage_one_gm_public_d_value,
                 stage_one_gm_public_d_beta,
                 stage_one_gm_raw_gate,
@@ -15608,6 +15715,7 @@ class _RecomputeBackward:
         stage_two_gm_output_gradient,
         stage_two_gm_final_state_gradient,
         stage_two_gm_task_metadata,
+        stage_two_gm_sequence_lengths,
         stage_two_gm_d_v_new,
         stage_two_gm_d_Aqk,
         stage_two_gm_d_qg,
@@ -15644,6 +15752,7 @@ class _RecomputeBackward:
         stage_one_gm_stage_two_d_Aqk,
         stage_one_gm_stage_two_d_gate_last,
         stage_one_gm_task_metadata,
+        stage_one_gm_sequence_lengths,
         stage_one_gm_public_d_value,
         stage_one_gm_public_d_beta,
         stage_one_gm_raw_gate,
@@ -15719,6 +15828,7 @@ class _RecomputeBackward:
             stage_two_gm_output_gradient,
             stage_two_gm_final_state_gradient,
             stage_two_gm_task_metadata,
+            stage_two_gm_sequence_lengths,
             stage_two_gm_d_v_new,
             stage_two_gm_d_Aqk,
             stage_two_gm_d_qg,
@@ -15755,6 +15865,7 @@ class _RecomputeBackward:
             stage_one_gm_stage_two_d_Aqk,
             stage_one_gm_stage_two_d_gate_last,
             stage_one_gm_task_metadata,
+            stage_one_gm_sequence_lengths,
             stage_one_gm_public_d_value,
             stage_one_gm_public_d_beta,
             stage_one_gm_raw_gate,
@@ -16797,6 +16908,7 @@ def _full_token_gradient_replay(
     do,
     dht,
     metadata,
+    sequence_lengths,
     initial,
     checkpoints,
     history,
@@ -16831,9 +16943,12 @@ def _full_token_gradient_replay(
         if mode > 0:
             log_alpha = alog[head]
         for sequence in range(batch):
-            record = HEADER_WORDS + (sequence * nv + head) * TASK_WORDS
-            length = dtypes.int64(metadata[record + TASK_LENGTH])
-            compact_start = dtypes.int64(metadata[record + TASK_COMPACT_TOKEN_START])
+            # Replay can launch more vector blocks than the Cube-plan capacity.
+            # It only needs lengths/token offsets, not a per-Cube plan anchor.
+            length = _metadata._sequence_length(metadata, sequence_lengths, sequence)
+            compact_start = dtypes.int64(0)
+            if not padded:
+                compact_start = dtypes.int64(sequence_lengths[sequence])
             raw_batch, start = dtypes.int64(0), compact_start
             seed_batch, seed_chunk = dtypes.int64(0), _tnd_chunk_index(
                 compact_start, sequence, 0
@@ -17213,6 +17328,7 @@ def _reduce_full_token_gradient_replay(
     bias,
     do,
     metadata,
+    sequence_lengths,
     parts,
     beta_parts,
     alog_parts,
@@ -17231,15 +17347,14 @@ def _reduce_full_token_gradient_replay(
 ):
     reduce = TokenReplayReduction(g.dtype, beta.dtype, dbeta.dtype)
     nv, nq = v.shape[1], q.shape[1]
-    batch = (metadata.shape[0] - HEADER_WORDS) // TASK_WORDS // nv
+    batch = dtypes.int64(metadata[HEADER_BATCH])
     groups = nv // nq
     for qhead in range(get_block_idx(), nq, get_block_num()):
         for sequence in range(batch):
-            record = HEADER_WORDS + (sequence * nv + qhead * groups) * TASK_WORDS
-            length = dtypes.int64(metadata[record + TASK_LENGTH])
-            raw_batch, start = dtypes.int64(0), dtypes.int64(
-                metadata[record + TASK_COMPACT_TOKEN_START]
-            )
+            length = _metadata._sequence_length(metadata, sequence_lengths, sequence)
+            raw_batch, start = dtypes.int64(0), dtypes.int64(0)
+            if not padded:
+                start = dtypes.int64(sequence_lengths[sequence])
             if padded:
                 raw_batch, start = sequence, 0
             stop = length
@@ -17335,11 +17450,10 @@ def _reduce_full_token_gradient_replay(
             if has_bias:
                 mem_copy(tile_slice(dBias, (1, 128), (head, 0)), reduce.bias_gradient)
         for sequence in range(batch):
-            record = HEADER_WORDS + (sequence * nv + head) * TASK_WORDS
-            length = dtypes.int64(metadata[record + TASK_LENGTH])
-            raw_batch, start = dtypes.int64(0), dtypes.int64(
-                metadata[record + TASK_COMPACT_TOKEN_START]
-            )
+            length = _metadata._sequence_length(metadata, sequence_lengths, sequence)
+            raw_batch, start = dtypes.int64(0), dtypes.int64(0)
+            if not padded:
+                start = dtypes.int64(sequence_lengths[sequence])
             if padded:
                 raw_batch, start = sequence, 0
             stop = length
@@ -17407,6 +17521,7 @@ def _run_scalar_gradient_replay(
     do,
     dht,
     metadata,
+    sequence_lengths,
     initial,
     checkpoints,
     history,
@@ -17448,6 +17563,7 @@ def _run_scalar_gradient_replay(
         do,
         dht,
         metadata,
+    sequence_lengths,
         initial,
         checkpoints,
         history,
@@ -17479,6 +17595,7 @@ def _run_scalar_gradient_replay(
         bias,
         do,
         metadata,
+    sequence_lengths,
         parts,
         beta_parts,
         alog_parts,
@@ -17508,7 +17625,7 @@ def _scalar_replay_compile_request(gate_fp32=False, beta_fp32=True, output_fp32=
         dim("RSP"),
         dim("RSC", min=0),
         dim("RCP"),
-        dim("RMETA", min=8),
+        _metadata.METADATA_WORDS,
         dim("RCORES", min=1, max=64),
     )
     bf, fp = dtypes.bfloat16, dtypes.float32
@@ -17529,7 +17646,8 @@ def _scalar_replay_compile_request(gate_fp32=False, beta_fp32=True, output_fp32=
         spec((seed_p, nv, seed_c, 128, 128), fp),
         rows(bf),
         spec((batch, nv, 128, 128), fp),
-        spec((meta,), dtypes.int32),
+        spec((meta,), dtypes.uint32),
+        spec((dim("RSEQUENCE_LENGTH_WORDS", min=1),), dtypes.int32),
         spec((batch, nv, 128, 128), fp),
         spec((1, nv, cp, 128, 128), fp),
         spec((cores, 64, SCALAR_REPLAY_ROWS, 128), fp),
@@ -17555,7 +17673,7 @@ def _scalar_replay_compile_request(gate_fp32=False, beta_fp32=True, output_fp32=
                 stride=tuple(dim(f"RT{i}S{a}", min=0) for a in range(len(t.shape) - 1))
                 + (1,),
             )
-            if i in (0, 1, 2, 3, 4, 5, 6, 9, 10, 16, 17, 20, 21, 22, 23, 24, 25)
+            if i in (0, 1, 2, 3, 4, 5, 6, 9, 10, 17, 18, 21, 22, 23, 24, 25, 26)
             else t
         )
         for i, t in enumerate(tensors)
@@ -17589,7 +17707,7 @@ def _launch_scalar_replay(device, arguments, scalars, cores, reduction_cores):
     flags = (
         arguments[3].dtype == torch.float32,
         arguments[4].dtype == torch.float32,
-        arguments[25].dtype == torch.float32,
+        arguments[26].dtype == torch.float32,
     )
     key = (cannbotdsl.compile, str(device), *flags)
     with torch.npu.device(device), _BACKWARD_PROGRAM_LOCK:
@@ -17652,7 +17770,12 @@ def _precision_token_backward(
     layout,
     saved,
     core_num,
+    sequence_lengths=None,
 ):
+    if sequence_lengths is None:
+        if _metadata.metadata_host_info(metadata).header[HEADER_FLAGS] != 0:
+            raise ValueError("precision replay requires the original sequence lengths")
+        sequence_lengths = metadata.view(torch.int32)[:1]
     dht = dht.contiguous()
     if initial_state is not None:
         initial_state = initial_state.contiguous()
@@ -17717,6 +17840,7 @@ def _precision_token_backward(
         dc,
         dht,
         metadata,
+        sequence_lengths,
         initial,
         checkpoints,
         history,
@@ -17839,7 +17963,7 @@ def flash_kda_grad_npu(
     or staged scheduling. Recompute mode first rebuilds the forward
     tracks in that same kernel. Persistent keeps the same owners and uses a
     block-local handoff; staged waits for all cores before its four backward
-    phases, giving five phases with recompute enabled.
+    phases. Reconstruction has two phases, for six with staged backward.
     ``u`` remains in the forward-cache ABI; its gradient is represented by
     the Stage 2 ``d_v_new`` path and does not require the saved ``u`` values.
     Caches must use the current forward output layout. TND chunk storage
@@ -17850,17 +17974,13 @@ def flash_kda_grad_npu(
     uses -exp(A_log) * softplus(dt_bias + g); an explicit bound in [-5, 0)
     uses lower_bound * sigmoid(exp(A_log) * (dt_bias + g)).
     TND accepts int32 [B+1] ``cu_seqlens``; BNSD/BSND accept
-    int32 [B] ``seqused``. metadata is a required int32 snapshot built by
+    int32 [B] ``seqused``. metadata is a required uint32 fixed scheduling snapshot built by
     flash_kda_grad_metadata; any explicit lengths must agree with it.
     Both ``do`` and ``dht`` must be tensors; pass zeros for an absent gradient.
-    Small workloads (at most 512 chunk/head tiles and a head count no
-    larger than the core count), and low-head-count negative-eigenvalue
-    workloads, use an FP32 token recurrence. It reconstructs normalized
-    BF16 inputs using existing inverse norms and replays every derivative
-    without consuming ill-conditioned forward intermediates. One FP32 state
-    checkpoint per chunk bounds workspace, and compensation preserves tiny
-    normalization and sigmoid derivatives. Larger workloads retain the
-    persistent/staged Cube kernel.
+    Both scheduling strategies consume the documented forward caches,
+    independently of workload size. Saved-cache mode never substitutes a
+    token-state replay. Explicit recomputation rebuilds the seven documented
+    caches and retains the supplied normalization and beta activation caches.
     """
     if scale is not None:
         try:
@@ -17870,6 +17990,10 @@ def flash_kda_grad_npu(
         if not math.isfinite(scale):
             raise ValueError("scale must be a finite number or None")
     metadata = _resolve_backward_metadata(q, v, layout, metadata, cu_seqlens, seqused)
+    sequence_lengths = cu_seqlens if layout == "TND" else seqused
+    if sequence_lengths is None:
+        # Full padded inputs never dereference lengths; reuse a one-word view.
+        sequence_lengths = metadata.view(torch.int32)[:1]
     _validate_backward_inputs(
         q,
         k,
@@ -17902,21 +18026,10 @@ def flash_kda_grad_npu(
         disable_recompute,
         initial_state,
     )
-    # Small head counts cannot amortize Cube packing, and BF16 forward
-    # intermediates are ill-conditioned at beta=2 / near-zero decay. Replay
-    # these workloads from the existing input/norm/initial-state contract.
-    precision_cores = _device_block_num(q)
-    if _use_precision_token_replay(
-        q, v, metadata, layout, allow_neg_eigval, precision_cores
-    ):
-        return _precision_token_backward(
-            q, k, v, g, beta, do, dht, chunk_states, q_rtsd, k_rstd,
-            beta_sigmoid, A_log, dt_bias, metadata, initial_state,
-            q.shape[-1] ** -0.5 if scale is None else scale, lower_bound,
-            use_qk_l2norm_in_kernel, use_gate_in_kernel,
-            use_beta_sigmoid_in_kernel, allow_neg_eigval, layout,
-            disable_recompute, precision_cores,
-        )
+    # Normalized Q/K and the saved forward tracks are the backward contract.
+    # Reconstructing raw inputs or replaying a different forward recurrence
+    # changes that contract, even when the public argument list is unchanged.
+    core_num = _device_block_num(q)
     Aqk = _forward_matrix_view(Aqk, v, layout)
     Akk = _forward_matrix_view(Akk, v, layout)
     if use_beta_sigmoid_in_kernel:
@@ -17935,7 +18048,6 @@ def flash_kda_grad_npu(
         )
     scale = q.shape[-1] ** -0.5 if scale is None else float(scale)
     _reap_backward_workspaces()
-    core_num = precision_cores
     selected_template = _select_backward_template(q, v, layout, metadata, core_num)
     staged = selected_template == "staged"
     # All local causal contractions use direct gate differences. This legacy
@@ -17973,6 +18085,7 @@ def flash_kda_grad_npu(
             final_state_gradient=dht,
             layout=layout,
             metadata=metadata,
+            sequence_lengths=sequence_lengths,
             scale=scale,
             core_num=core_num,
             _workspace=workspace,
@@ -17997,6 +18110,7 @@ def flash_kda_grad_npu(
                 stage_two=stage_two,
                 layout=layout,
                 metadata=metadata,
+                sequence_lengths=sequence_lengths,
                 scale=scale,
                 fused_beta=use_beta_sigmoid_in_kernel,
                 fused_gate=use_gate_in_kernel,
@@ -18161,6 +18275,8 @@ def flash_kda_grad_from_forward(
             beta_sigmoid=beta_activated,
             A_log=A_log,
             dt_bias=dt_bias,
+            cu_seqlens=cu_seqlens,
+            seqused=seqused,
             scale=scale,
             use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel,
             use_gate_in_kernel=use_gate_in_kernel,

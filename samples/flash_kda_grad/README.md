@@ -46,13 +46,13 @@ $$
 
 其中 `dA` 是对 `A_log` 的梯度。启用 Q/K L2 归一化时，`dq/dk` 是对归一化前 Q/K 的梯度。上述公式描述计算语义；实现采用 chunk 分解和状态梯度逆序扫描，Cube 操作数使用 BF16，状态缓存和状态梯度使用 FP32。
 
-主机根据有效序列长度、head 数和设备核数自动选择 persistent 或 staged 调度，两种策略共用同一公开接口。主反向下发一个混合 Cube/Vector 计算 kernel；默认使用前向保存的七项缓存执行反向。显式设置 `disable_recompute=False` 时，在该 kernel 内先重算所需缓存，再执行反向。调度信息由单独的 AICPU metadata 接口生成。
+AICPU 根据有效序列长度、head 数和实际设备核数计算 persistent/chunk/state 三类逐核计划，Host 根据计划摘要选择 persistent 或 staged 调度，两种策略共用同一公开接口。主反向下发一个混合 Cube/Vector 计算 kernel；默认使用前向保存的七项缓存执行反向。显式设置 `disable_recompute=False` 时，在该 kernel 内先重算所需缓存，再执行反向。调度信息由单独的 AICPU metadata 接口生成。
 
 重算实现位于反向目录的 [flash_kda_grad_recompute.py](flash_kda_grad_recompute.py)，不调用或导入前向实现。以 STC 的 FP32 参考计算及 `cross_check L2` 为精度标准：原始 g、beta 和已保存的 beta 激活缓存保留输入精度；`W/U` 的乘法输入和 FP32 递推状态使用 BF16 主值、残差两组 Cube 乘积补偿，最终存储的 token 缓存仍为 BF16。复用已保留的 `Akk`、归一化 Q/K 和 beta 激活缓存；padded 布局的无效 token 缓存统一清零。
 
-两种反向调度共用分阶段重建：先按 chunk 分核计算 `qg/kg/g_cumsum/W/U`，全核同步并回收片上资源后，按 value 维分片递推 `chunk_states/v_new`。先读取已舍入的 BF16 U，再用 FP32 减去补偿后的 `W @ H`，将 `v_new` 舍入到 BF16，并以 FP32 乘法、加法更新状态。复用已有 metadata 和 `_staged_chunk_start` 等分核接口；重建结束后全核同步，再进入原有 persistent 或 staged backward。
+两种反向调度共用分阶段重建：先按 chunk 分核计算 `qg/kg/g_cumsum/W/U`，全核同步并回收片上资源后，按 value 维分片递推 `chunk_states/v_new`。先读取已舍入的 BF16 U，再用 FP32 减去补偿后的 `W @ H`，将 `v_new` 舍入到 BF16，并以 FP32 乘法、加法更新状态。复用 AICPU 生成的固定容量 metadata 中的 chunk/state 分核计划；重建结束后全核同步，再进入原有 persistent 或 staged backward。
 
-带尾块的重算调用使用 staged backward，使重建和反向阶段之间的通道获取、释放路径保持确定；保存缓存模式和无尾块的 persistent 重算调度不受影响。
+需要 masked chunk 路径的重算调用使用 staged backward，使重建和反向阶段之间的通道获取、释放路径保持确定；保存缓存模式仍按 metadata 选择策略；重算时只有满足 full chunk 路径条件的配置可继续使用 persistent。
 
 重算与保存缓存的一致性测试采用保留 FP32 中间计算的参考缓存，并通过原生 TTK L2 验证最终梯度。由于提高了中间计算精度，重算不再要求逐位复现真实前向的额外 BF16 操作数舍入。
 
@@ -196,7 +196,7 @@ flash_kda_grad_from_forward(
 | `dht` | 输入 | 最终状态梯度。 | 必传；没有该路梯度时传零 Tensor，不能传 `None`。 | FLOAT32 | ND | `[B,Nv,Dv,Dk]` |
 | `Aqk` | 输入 | 前向因果 QK 矩阵，已包含 `scale`。 | 两种重算模式均必传，不重算。 | BFLOAT16 | ND | 缓存布局 |
 | `Akk` | 输入 | 前向 WY 变换的单位下三角矩阵逆。 | 两种重算模式均必传，不重算。 | BFLOAT16 | ND | 缓存布局 |
-| `metadata` | 输入 | 反向任务调度信息。 | 必传；由 `flash_kda_grad_metadata` 生成，不能使用前向 metadata 替代。 | INT32 | ND | `[8+7*B*Nv]` |
+| `metadata` | 输入 | 反向任务调度信息。 | 必传；由 `flash_kda_grad_metadata` 生成，不能使用前向 metadata 替代。 | UINT32 | ND | `[1760]` |
 | `initial_state` | 输入 | 前向初始状态。 | 重算时使用，`None` 表示零状态；保存缓存模式不使用。 | FLOAT32 | ND | `[B,Nv,Dv,Dk]` |
 | `chunk_states` | 输入 | 各 chunk 入口状态。 | 保存缓存模式必传；重算模式忽略并重新生成。 | FLOAT32 | ND | 缓存布局 |
 | `w` | 输入 | WY 变换后的 Key 缓存。 | 保存缓存模式必传；重算模式重新生成。 | BFLOAT16 | ND | 缓存布局 |
@@ -208,8 +208,8 @@ flash_kda_grad_from_forward(
 | `beta_sigmoid` | 输入 | 前向激活后的 beta。 | 开启 beta sigmoid 融合时必传；启用负特征值时已包含系数 2。 | FLOAT32 | ND | 缓存布局 |
 | `A_log` | 输入 | 每个 value head 的 gate 参数。 | `use_gate_in_kernel=True` 时必传。 | FLOAT32 | ND | `[Nv]` |
 | `dt_bias` | 输入 | 每个 value head、每个 Key 通道的 gate 偏置。 | 可选；融合 gate 时 `None` 表示零偏置。 | FLOAT32 | ND | `[Nv,Dk]` |
-| `cu_seqlens` | 输入 | TND 的 token 前缀和。 | 主反向可省略；显式传入时须与 metadata 一致。 | INT32 | ND | `[B+1]` |
-| `seqused` | 输入 | BSND/BNSD 的有效序列长度。 | 主反向可省略；显式传入时须与 metadata 一致。 | INT32 | ND | `[B]` |
+| `cu_seqlens` | 输入 | TND 的 token 前缀和。 | 主反向 TND 必传，须与生成 metadata 时使用的前缀和一致。 | INT32 | ND | `[B+1]` |
+| `seqused` | 输入 | BSND/BNSD 的有效序列长度。 | 生成 metadata 时传入过 seqused，主反向也须传入；两处均省略时按全长 S。 | INT32 | ND | `[B]` |
 | `scale` | 输入属性 | 输出/Query 缩放系数。 | 默认 `None`，使用 `1/sqrt(Dk)`；显式值必须为有限数值，且须与前向一致。 | float / None | - | - |
 | `use_qk_l2norm_in_kernel` | 输入属性 | 是否计算 Q/K 归一化反向。 | 默认 `True`。 | bool | - | - |
 | `use_gate_in_kernel` | 输入属性 | 是否计算 gate 激活反向。 | 默认 `True`。 | bool | - | - |
@@ -264,7 +264,7 @@ TND 中，第 `s` 条序列的第 `j` 个 chunk（均从 0 开始）使用槽位
 | `seqlens` | 输入属性 | 物理存储长度。 | 必传非负整数；TND 为 T，BSND/BNSD 为 S。 | int | - | - |
 | `headdim_qk`、`headdim_v` | 输入属性 | Q/K、V 的 head dim。 | 默认 128，当前仅支持 128。 | int | - | - |
 | `layout` | 输入属性 | 输入布局。 | 默认 `"TND"`，可选值与主入口一致。 | str | - | - |
-| 返回 Tensor | 输出 | 反向调度快照。 | 包含 8 个 header 字段和每个 `(sequence,value_head)` 的 7 个任务字段。 | INT32 | ND | `[8+7*B*Nv]` |
+| 返回 Tensor | 输出 | 反向调度快照。 | 包含 32 个头字段和 persistent/chunk/state 三张 `[36][16]` 分核表，共 7,040 字节。 | UINT32 | ND | `[1760]` |
 
 长度 Tensor 必须连续且位于 NPU。输出位于长度 Tensor 所在设备；BSND/BNSD 不提供长度 Tensor 时，输出位于当前 NPU。
 
@@ -375,10 +375,10 @@ $$
 
 #### 序列长度与 Metadata 参数组
 
-- **单参数约束**：`metadata` 为连续的一维 NPU INT32 Tensor，长度为 `8+7*B*Nv`。metadata 的整数维度属性须在 int32 范围内，容量也须能用 int32 表示。
-- **存在性约束**：生成 TND metadata 时必须提供 `cu_seqlens`，不得提供 `seqused`；BSND/BNSD 仅可提供 `seqused`，省略时按满长 S 生成。两种长度 Tensor 互斥。主反向可只传已生成的 metadata。
-- **一致性约束**：TND 前缀和从 0 开始、非递减并以 T 结束；padded 有效长度在 `[0,S]` 内。主反向显式传入长度时，会校验其与 metadata 的序列信息一致。
-- **特性交叉约束**：允许空序列和不足 64 token 的尾块；空序列传递 `dht` 到 `dh0`，padding 梯度清零。前向和反向 metadata 的 ABI 不同，必须分别生成。改变维度、布局或有效长度后须重新调用反向 metadata 接口，不应手工修改任务表。
+- **单参数约束**：`metadata` 为连续的一维 NPU UINT32 Tensor，长度固定为 `1760`，ABI 版本为 2。metadata 的整数维度属性及内部计数仍须在 int32 范围内。
+- **存在性约束**：生成 TND metadata 时必须提供 `cu_seqlens`，不得提供 `seqused`；BSND/BNSD 仅可提供 `seqused`，省略时按满长 S 生成。两种长度 Tensor 互斥。主反向必须再次传入 TND 的 `cu_seqlens`，以及生成 metadata 时使用过的 `seqused`；padded 在两处均省略长度 Tensor 时按全长 S。
+- **一致性约束**：TND 前缀和从 0 开始、非递减并以 T 结束；padded 有效长度在 `[0,S]` 内。主反向会校验输入长度、维度及核数与 metadata 摘要一致。
+- **特性交叉约束**：允许空序列和不足 64 token 的尾块；空序列传递 `dht` 到 `dh0`，padding 梯度清零。前向和反向 metadata 的 ABI 不同，必须分别生成。改变维度、布局或有效长度后须重新调用反向 metadata 接口，不应手工修改分核计划。
 
 主反向首次解析 metadata 时会检查 magic、ABI 版本、状态码及输入形状，非法快照会抛出 `ValueError`，读取设备数据可能引入同步。相同且未修改的 metadata 可复用；接口生成的 metadata 带有生产完成事件，用于跨 stream 等待。
 
