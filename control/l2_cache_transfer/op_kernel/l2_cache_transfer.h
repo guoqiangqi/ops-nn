@@ -20,6 +20,28 @@
  *                置为 LAST（最后一次访问，之后可淘汰），用于解除常驻。
  *                ★ 不是写回 GM。详见 TransferOneEntry() 内的说明：UB 内容跨 kernel
  *                launch 不保留，写回会把业务算子的 UB 残留覆盖进目标缓冲。
+ *
+ * 调测开关 L2CT_DEBUG_PRINTF（默认关闭）：
+ *   打开后编入 4 处 device printf，用于端到端对账（host 补写的 addr/len 是否真到了
+ *   kernel、cache hint 有没有编进地址 bit60-62、解引用读到的是不是 args 表、
+ *   GM->UB 搬运是否真发生）。
+ *
+ *   ★ 带 printf 的包不能用于性能测量。device printf 要做格式化并写 dump 缓冲，
+ *     实测在 convnext_tiny 上把端到端时延抬高约 4%、并把抖动放大一倍以上
+ *     （CV 2.16% -> 4.38%，p99 +22%），会把「2 个 task 的真实成本」完全掩盖。
+ *
+ *   打开方式：在下面 include 之后、namespace 之前加一行
+ *       #define L2CT_DEBUG_PRINTF
+ *     然后重新编包。（ops-nn 的 kernel 编译没有对外暴露单算子级的 -D 入口，
+ *     cmake/func.cmake:1537 的 PE_COMPILE_ARGS 属于 add_sources 宏路径，
+ *     本算子走 add_modules_sources，不保证生效，故用改源码这种确定可行的办法。）
+ *
+ *   printf 输出位置：静态图全下沉场景不打屏幕，落
+ *     $ASCEND_WORK_PATH/printf/<ts>/asc_kernel_data_aiv_<taskid>.bin，
+ *     用 show_kernel_debug_data <bin> <out_dir> 解析（结果打 stdout）。
+ *     每核 Dump 上限 1 MB，故只在 GetBlockIdx()==0 上打。
+ *     平台可用性见 asc_aicore_printf_impl.h:40-41，启用列表含 2201(A3)/3510(A5)，
+ *     不含 1001(910A)。
  */
 
 #ifndef L2_CACHE_TRANSFER_H
@@ -81,7 +103,10 @@ __aicore__ inline void L2CacheTransfer::TransferOneEntry(int64_t idx)
     const int64_t rawLen = static_cast<int64_t>(lenGm.GetValue(idx));
     int64_t curLen = (rawLen > maxLen_) ? maxLen_ : rawLen;
 
-    // ★ 调测打印（验证 host 侧补写的两个值是否真到了 kernel），验证完应摘掉或用宏 gate。
+#ifdef L2CT_DEBUG_PRINTF
+    // ★ 调测打印（验证 host 侧补写的两个值是否真到了 kernel），由 L2CT_DEBUG_PRINTF 控制。
+    //   默认不编：device printf 很贵（格式化 + 写 dump 缓冲），实测会显著抬高端到端时延
+    //   并把抖动放大一倍以上，带 printf 的包不能用于性能测量。
     //   只在 block 0 打：每核 Dump 上限 1 MB，多核齐打会超限被丢。
     //   静态图全下沉场景 printf 不打屏幕，落 $ASCEND_WORK_PATH/printf/ 下的二进制，
     //   需 show_kernel_debug_data 解析。放在 curLen<=0 的 return 之前，
@@ -90,6 +115,7 @@ __aicore__ inline void L2CacheTransfer::TransferOneEntry(int64_t idx)
         AscendC::printf("[L2CT] action=%d idx=%d rawLen=%d curLen=%d maxLen=%d addr=0x%x\n", action_, idx, rawLen,
                         curLen, maxLen_, rawAddr);
     }
+#endif
 
     if (curLen <= 0) {
         return;
@@ -104,6 +130,7 @@ __aicore__ inline void L2CacheTransfer::TransferOneEntry(int64_t idx)
         dataGm.SetL2CacheHint(CacheMode::CACHE_MODE_LAST);
     }
 
+#ifdef L2CT_DEBUG_PRINTF
     // ★ 调测：A3/A5 的唯一可观测差别就在这里。
     //   L2CacheAlter 的真实现（kernel_utils_macros.h:226-245，门控 3510/5102/5162/
     //   9201/9202 等）把 cache mode 编进地址 bit60-62：DISABLE=0b100、NORMAL=0b000、
@@ -119,7 +146,9 @@ __aicore__ inline void L2CacheTransfer::TransferOneEntry(int64_t idx)
                         static_cast<int32_t>((hintedAddr >> 60) & 0x7ULL),
                         static_cast<uint64_t>(hintedAddr & ((1ULL << 60) - 1ULL)));
     }
+#endif
 
+#ifdef L2CT_DEBUG_PRINTF
     // ★ 解引用 addr 读头两个 uint64。只打印「收到了 X」仅证明值传到了 kernel；
     //   解引用才证明这个地址真指向 args 表——与 host 侧 [A5][Patch] 的 args_addr
     //   以及 args 表实际内容对账。args 表 384 B = 48 个 uint64，下标 0/1 必然合法。
@@ -127,9 +156,12 @@ __aicore__ inline void L2CacheTransfer::TransferOneEntry(int64_t idx)
         AscendC::printf("[L2CT] action=%d deref addr[0]=0x%x addr[1]=0x%x\n", action_, dataGm.GetValue(0),
                         dataGm.GetValue(1));
     }
+#endif
 
+#ifdef L2CT_DEBUG_PRINTF
     // ★ 调测：本次 launch 一开始 UB 里的残留内容（Init 之后无人写过 UB）。见下方 [2]。
     const uint64_t ubBefore0 = ubLocal.GetValue(0);
+#endif
 
     for (int64_t offset = 0; offset < curLen; offset += ubLength_) {
         int64_t curNum = ((curLen - offset) > ubLength_) ? ubLength_ : (curLen - offset);
@@ -158,7 +190,8 @@ __aicore__ inline void L2CacheTransfer::TransferOneEntry(int64_t idx)
         // 完全不修改 GM。读进来的数据丢弃即可（ubLocal 之后不再使用）。
         DataCopyPad(ubLocal, dataGm[offset], copyParams, {false, 0, 0, 0});
 
-        // ★ 调测（验证完摘掉或用宏 gate）：
+#ifdef L2CT_DEBUG_PRINTF
+        // ★ 调测：
         //   [1] 验 GM->UB 搬运真的发生。DataCopyPad 走 MTE2，标量侧读 UB 前必须用
         //       MTE2_S 事件同步，否则读到的是搬运前残留。写法照抄
         //       common/inc/op_kernel/kernel_safe_data_copy.h:53-55 的 MTE3_S 用法。
@@ -174,6 +207,7 @@ __aicore__ inline void L2CacheTransfer::TransferOneEntry(int64_t idx)
                             action_, ubLocal.GetValue(0), ubLocal.GetValue(1), dataGm.GetValue(0), dataGm.GetValue(1),
                             ubBefore0);
         }
+#endif
     }
 }
 
