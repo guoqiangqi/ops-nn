@@ -41,7 +41,7 @@ bool MaxPool3DGradKsizeOneTiling::IsCapable()
         int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context_);
         int64_t ubBlockElems = ubBlockSize / dtypeSize;
         int64_t vlT1 = Ops::Base::GetVRegSize(context_) / dtypeSize;
-        int64_t gradRowBufElems = Ops::Base::CeilAlign(inputData.wGrad, vlT1);
+        int64_t gradRowBufElems = vlT1; // w 过大时拆 w 分块, grad 缓冲只需一个向量宽
         int64_t outRowBufElems = Ops::Base::CeilAlign(inputData.wX, ubBlockElems);
         int64_t availableUb = ubSize_ - UB_RESVERVED_SIZE;
         if ((outRowBufElems + gradRowBufElems) * dtypeSize * DOUBLE_BUFFER > availableUb) {

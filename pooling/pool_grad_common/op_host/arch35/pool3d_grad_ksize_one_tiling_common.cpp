@@ -92,9 +92,9 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
         usedCoreNum_ = std::max(int64_t(1), std::min(coreNum, rowTaskTotal));
         int64_t rowTaskPerCore = rowTaskTotal / usedCoreNum_;
         int64_t rowTaskTail = rowTaskTotal - rowTaskPerCore * usedCoreNum_;
-        // grad 行缓冲对齐到向量寄存器宽度, 保证 ScatterGradRow 中全向量 Load 不越界
+        // grad 分块读取(每块 <= vlT1), 缓冲只需一个向量宽度, w 过大时靠拆 w 分块
         int64_t vlT1 = Ops::Base::GetVRegSize(context) / dtypeSize;
-        int64_t gradRowBufElems = Ops::Base::CeilAlign(inputData_->wGrad, vlT1);
+        int64_t gradRowBufElems = vlT1;
         int64_t outRowBufElems = Ops::Base::CeilAlign(inputData_->wX, ubBlockElems);
 
         // 一次写回 GM 的行数: y 块双缓冲 + grad 行双缓冲 均需放入 UB

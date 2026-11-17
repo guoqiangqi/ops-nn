@@ -397,7 +397,6 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64
         }
     } else {
         // W 拆 / H·W 打包
-        int64_t hPack = (wOut < vlT1) ? (vlT1 / wOut) : 1;
         int64_t r = 0;
         while (r < rowsInBlock) {
             int64_t row = startRow + r;
@@ -413,42 +412,57 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64
             }
             int64_t dOutIdx = d / tilingData_.sD;
             int64_t hOutIdx = h / tilingData_.sH;
-            int64_t rowsAvailD = tilingData_.hOut - hOutIdx;
-            int64_t rowsAvailBlock = (rowsInBlock - r + tilingData_.sH - 1) / tilingData_.sH;
-            int64_t rowsInPack = hPack < rowsAvailD ? hPack : rowsAvailD;
-            rowsInPack = rowsInPack < rowsAvailBlock ? rowsInPack : rowsAvailBlock;
-            if (rowsInPack < 1) {
-                rowsInPack = 1;
-            }
-
             int64_t gradOff = nc * dhwOut + dOutIdx * hwOut + hOutIdx * wOut;
-
-            LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
-            DataCopyExtParams extParams;
-            extParams.blockCount = 1;
-            extParams.blockLen = rowsInPack * wOut * sizeof(T);
-            extParams.srcStride = 0;
-            extParams.dstStride = 0;
-            extParams.rsv = 0;
-            DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-            DataCopyPad(gradLocal, gradGm_[gradOff], extParams, padParams);
-            inQue_.EnQue(gradLocal);
-            gradLocal = inQue_.DeQue<T>();
-
             __ubuf__ T* yBaseAddr = (__ubuf__ T*)yBlock.GetPhyAddr() + r * tilingData_.outRowBufElems;
-            __ubuf__ T* gradAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
-            if (wOut < vlT1) {
-                ScatterGradRowsPacked(yBaseAddr, gradAddr, static_cast<uint16_t>(rowsInPack),
+
+            if (wOut >= vlT1) {
+                // W 拆: 按 vlT1 分块读取 grad, 每块一次 scatter
+                for (int64_t wOff = 0; wOff < wOut; wOff += vlT1) {
+                    int64_t chunk = (wOut - wOff < vlT1) ? (wOut - wOff) : vlT1;
+                    LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
+                    DataCopyExtParams extParams;
+                    extParams.blockCount = 1;
+                    extParams.blockLen = chunk * sizeof(T);
+                    extParams.srcStride = 0;
+                    extParams.dstStride = 0;
+                    extParams.rsv = 0;
+                    DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+                    DataCopyPad(gradLocal, gradGm_[gradOff + wOff], extParams, padParams);
+                    inQue_.EnQue(gradLocal);
+                    gradLocal = inQue_.DeQue<T>();
+                    ScatterGradRow(yBaseAddr + wOff * tilingData_.sW, (__ubuf__ T*)gradLocal.GetPhyAddr(),
+                                   static_cast<uint16_t>(chunk), static_cast<uint16_t>(tilingData_.sW), vlT1);
+                    inQue_.FreeTensor(gradLocal);
+                }
+                r += tilingData_.sH;
+            } else {
+                // H·W 打包
+                int64_t hPack = vlT1 / wOut;
+                int64_t rowsAvailD = tilingData_.hOut - hOutIdx;
+                int64_t rowsAvailBlock = (rowsInBlock - r + tilingData_.sH - 1) / tilingData_.sH;
+                int64_t rowsInPack = hPack < rowsAvailD ? hPack : rowsAvailD;
+                rowsInPack = rowsInPack < rowsAvailBlock ? rowsInPack : rowsAvailBlock;
+                if (rowsInPack < 1) {
+                    rowsInPack = 1;
+                }
+                LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
+                DataCopyExtParams extParams;
+                extParams.blockCount = 1;
+                extParams.blockLen = rowsInPack * wOut * sizeof(T);
+                extParams.srcStride = 0;
+                extParams.dstStride = 0;
+                extParams.rsv = 0;
+                DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+                DataCopyPad(gradLocal, gradGm_[gradOff], extParams, padParams);
+                inQue_.EnQue(gradLocal);
+                gradLocal = inQue_.DeQue<T>();
+                ScatterGradRowsPacked(yBaseAddr, (__ubuf__ T*)gradLocal.GetPhyAddr(), static_cast<uint16_t>(rowsInPack),
                                       static_cast<uint16_t>(wOut), static_cast<uint16_t>(tilingData_.sH),
                                       static_cast<uint16_t>(tilingData_.sW),
                                       static_cast<uint16_t>(tilingData_.outRowBufElems));
-            } else {
-                ScatterGradRow(yBaseAddr, gradAddr, static_cast<uint16_t>(wOut), static_cast<uint16_t>(tilingData_.sW),
-                               vlT1);
+                inQue_.FreeTensor(gradLocal);
+                r += rowsInPack * tilingData_.sH;
             }
-            inQue_.FreeTensor(gradLocal);
-
-            r += rowsInPack * tilingData_.sH;
         }
     }
 
