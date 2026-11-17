@@ -45,6 +45,7 @@ extern "C" {
 #endif
 
 static const int DIM_CONSTRAINT = 8;
+static constexpr int64_t RANDOM_OFFSET_ALIGN_ELEMS = 4;
 
 static bool CheckNotNull(const aclTensor* self, const aclTensor* noise, const aclScalar* lower, const aclScalar* upper,
                          const aclTensor* out)
@@ -305,10 +306,14 @@ aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const acl
         auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
         if (curArch == NpuArch::DAV_3510 || curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202) {
             // 950/960 训练模式单 kernel 实现（确定性 PRNG，仅依赖元素线性索引与 seed/offset）
-            CHECK_RET(offset % 4 == 0, ACLNN_ERR_PARAM_INVALID);
+            if (offset % RANDOM_OFFSET_ALIGN_ELEMS != 0) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnRReluWithNoise: offset[%ld] should be a multiple of %ld.",
+                        offset, RANDOM_OFFSET_ALIGN_ELEMS);
+                return ACLNN_ERR_PARAM_INVALID;
+            }
             const aclTensor* noiseOut = nullptr;
-            reluOut = l0op::RreluWithNoiseTrain(selfReshapeOut, seed, offset, lower->ToFloat(),
-                                                upper->ToFloat(), &noiseOut, uniqueExecutor.get());
+            reluOut = l0op::RreluWithNoiseTrain(selfReshapeOut, seed, offset, lower->ToFloat(), upper->ToFloat(),
+                                                &noiseOut, uniqueExecutor.get());
             CHECK_RET(reluOut != nullptr && noiseOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
             // 拍平输入时 kernel 产出的 noiseOut 需先还原 oldSelfShape，再写回 noise 输入张量
             const aclTensor* noiseReshapeOut = noiseOut;
