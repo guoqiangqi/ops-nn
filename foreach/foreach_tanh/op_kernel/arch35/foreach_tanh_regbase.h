@@ -23,6 +23,9 @@
 namespace ForeachTanh {
 using namespace AscendC;
 
+constexpr Reg::DivSpecificMode TANH_DIV_PRECISION = {Reg::MaskMergeMode::ZEROING, true,
+                                                     DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+
 struct TanhOperation {
     static constexpr bool kPromoteHalf = true;
     static constexpr bool kPromoteBf16 = true;
@@ -37,7 +40,7 @@ struct TanhOperation {
         Reg::Muls(tmp, src, static_cast<T>(2.0f), mask);
         Reg::Exp(tmp, tmp, mask);
         Reg::Adds(tmp, tmp, static_cast<T>(1.0f), mask);
-        Reg::Div(tmp, two, tmp, mask);
+        Reg::Div<T, &TANH_DIV_PRECISION>(tmp, two, tmp, mask);
         Reg::Muls(dst, tmp, static_cast<T>(-1.0f), mask);
         Reg::Adds(dst, dst, static_cast<T>(1.0f), mask);
     }
