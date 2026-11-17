@@ -18,6 +18,8 @@
 #include "tiling/platform/platform_ascendc.h"
 
 namespace {
+enum class FormatTarget { NONE, SELF, VALUES, INDICES, OUTPUT };
+
 struct Result {
     bool routed = false;
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -27,7 +29,9 @@ struct Result {
     IndexPutV2::IndexPutV2GlobalSortTilingData data{};
 };
 Result RunGlobalSortHost(bool deterministic, bool accumulate, ge::DataType valueType, ge::DataType indexType,
-                         int fault = 0, uint64_t ub = 262144, int64_t columns = 4, int64_t indexCount = 10)
+                         int fault = 0, uint64_t ub = 262144, int64_t columns = 4, int64_t indexCount = 10,
+                         ge::Format format = ge::FORMAT_ND, size_t formatRank = 0,
+                         FormatTarget formatTarget = FormatTarget::NONE)
 {
     fe::PlatFormInfos platform;
     platform.Init();
@@ -42,11 +46,52 @@ Result RunGlobalSortHost(bool deterministic, bool accumulate, ge::DataType value
     const gert::StorageFormat nd{ge::FORMAT_ND, ge::FORMAT_ND, {}};
     gert::Tensor x({{13, columns}, {13, columns}}, nd, gert::kFollowing, valueType, nullptr);
     gert::Tensor v({{indexCount, columns}, {indexCount, columns}}, nd, gert::kFollowing, valueType, nullptr);
-    int64_t maskValues[2] = {1, 0};
+    std::vector<int64_t> maskValues{1, 0};
     gert::Tensor mask({{2}, {2}}, nd, gert::kFollowing, ge::DT_INT64, nullptr);
-    mask.SetData(gert::TensorData{maskValues});
     gert::Tensor idx({{indexCount}, {indexCount}}, nd, gert::kFollowing, indexType, nullptr);
     gert::Tensor out({{13, columns}, {13, columns}}, nd, gert::kFollowing, valueType, nullptr);
+    // Pad shapes with singleton axes so the tensor carrying NCL/NCHW has the matching rank.
+    if (formatRank != 0) {
+        auto rankedShape = [](size_t rank, int64_t first, int64_t last) {
+            gert::Shape shape;
+            for (size_t axis = 0; axis < rank; ++axis) {
+                shape.AppendDim(axis == 0 ? first : (axis + 1 == rank ? last : 1));
+            }
+            return shape;
+        };
+        x.MutableStorageShape() = x.MutableOriginShape() = rankedShape(formatRank, 13, columns);
+        out.MutableStorageShape() = out.MutableOriginShape() = x.GetStorageShape();
+        const size_t valueRank = formatTarget == FormatTarget::INDICES ? 2 * formatRank - 1 : formatRank;
+        v.MutableStorageShape() = v.MutableOriginShape() = rankedShape(valueRank, indexCount, columns);
+        if (formatTarget == FormatTarget::INDICES) {
+            idx.MutableStorageShape() = idx.MutableOriginShape() = rankedShape(formatRank, indexCount, 1);
+        }
+        maskValues.assign(formatRank, 0);
+        maskValues[0] = 1;
+        mask.MutableStorageShape() = mask.MutableOriginShape() = gert::Shape{static_cast<int64_t>(formatRank)};
+        gert::Tensor* formatted = nullptr;
+        switch (formatTarget) {
+            case FormatTarget::SELF:
+                formatted = &x;
+                break;
+            case FormatTarget::VALUES:
+                formatted = &v;
+                break;
+            case FormatTarget::INDICES:
+                formatted = &idx;
+                break;
+            case FormatTarget::OUTPUT:
+                formatted = &out;
+                break;
+            default:
+                break;
+        }
+        if (formatted != nullptr) {
+            formatted->SetStorageFormat(format);
+            formatted->SetOriginFormat(format);
+        }
+    }
+    mask.SetData(gert::TensorData{maskValues.data()});
     if (fault == 1) {
         mask.MutableStorageShape() = gert::Shape{1};
         mask.MutableOriginShape() = gert::Shape{1};
@@ -57,10 +102,6 @@ Result RunGlobalSortHost(bool deterministic, bool accumulate, ge::DataType value
     }
     if (fault == 3)
         maskValues[0] = 2;
-    if (fault == 4)
-        x.SetStorageFormat(ge::FORMAT_NCHW);
-    if (fault == 5)
-        idx.SetStorageFormat(ge::FORMAT_NCHW);
     if (fault == 8) {
         mask.SetData(gert::TensorData{});
     }
@@ -139,7 +180,7 @@ TEST_P(IndexPutV2GlobalSortRoute, ActualHostEntry)
         EXPECT_EQ(result.data.rowBlockFactor, 1);
         EXPECT_EQ(result.data.indicesFactor, 1);
         EXPECT_EQ(result.data.ubFactor, 1);
-        EXPECT_EQ(result.data.phase3Mode, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT);
+        EXPECT_EQ(result.data.phase3Mode, 1);
         EXPECT_GT(result.blocks, 0);
     }
 }
@@ -159,9 +200,9 @@ TEST(IndexPutV2GlobalSortHost, Phase3ModeKeepsGlobalSortKey)
             ASSERT_EQ(simt.status, ge::GRAPH_SUCCESS);
             ASSERT_EQ(simd.status, ge::GRAPH_SUCCESS);
             ASSERT_EQ(single.status, ge::GRAPH_SUCCESS);
-            EXPECT_EQ(simt.data.phase3Mode, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT);
-            EXPECT_EQ(simd.data.phase3Mode, IndexPutV2::GLOBAL_SORT_PHASE3_SIMD);
-            EXPECT_EQ(single.data.phase3Mode, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT);
+            EXPECT_EQ(simt.data.phase3Mode, 1);
+            EXPECT_EQ(simd.data.phase3Mode, 0);
+            EXPECT_EQ(single.data.phase3Mode, 1);
             EXPECT_EQ(simt.key, simd.key);
             EXPECT_EQ(simt.key, single.key);
             EXPECT_EQ(single.data.rows, 1);
@@ -169,11 +210,36 @@ TEST(IndexPutV2GlobalSortHost, Phase3ModeKeepsGlobalSortKey)
         }
     }
 }
-TEST(IndexPutV2GlobalSortHost, RejectsMalformedMaskFormatAndMissingOutputs)
+TEST(IndexPutV2GlobalSortHost, RejectsMalformedMaskAndMissingOutputs)
 {
-    for (int fault = 1; fault <= 10; ++fault) {
+    for (int fault : {1, 2, 3, 6, 7, 8, 9, 10}) {
         SCOPED_TRACE(fault);
         EXPECT_EQ(RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, fault).status, ge::GRAPH_FAILED);
+    }
+}
+TEST(IndexPutV2GlobalSortHost, ContiguousFormatVariantsKeepTheSamePlan)
+{
+    for (const auto& [format, rank] :
+         {std::make_pair(ge::FORMAT_NCL, size_t(3)), std::make_pair(ge::FORMAT_NCHW, size_t(4))}) {
+        for (auto target : {FormatTarget::SELF, FormatTarget::VALUES, FormatTarget::INDICES, FormatTarget::OUTPUT}) {
+            for (bool accumulate : {false, true}) {
+                for (int64_t columns : {int64_t(64), int64_t(64) + 1}) {
+                    SCOPED_TRACE(testing::Message() << "format=" << format << " target=" << static_cast<int>(target)
+                                                    << " accumulate=" << accumulate << " columns=" << columns);
+                    const auto nd = RunGlobalSortHost(true, accumulate, ge::DT_FLOAT, ge::DT_INT64, 0, 262144, columns,
+                                                      10, ge::FORMAT_ND, rank, target);
+                    const auto variant = RunGlobalSortHost(true, accumulate, ge::DT_FLOAT, ge::DT_INT64, 0, 262144,
+                                                           columns, 10, format, rank, target);
+                    ASSERT_EQ(nd.status, ge::GRAPH_SUCCESS);
+                    ASSERT_EQ(variant.status, ge::GRAPH_SUCCESS);
+                    EXPECT_EQ(variant.key, nd.key);
+                    EXPECT_EQ(variant.blocks, nd.blocks);
+                    EXPECT_EQ(variant.workspaceBytes, nd.workspaceBytes);
+                    // The complete serialized tiling POD must be invariant under the format label change.
+                    EXPECT_EQ(std::memcmp(&variant.data, &nd.data, sizeof(nd.data)), 0);
+                }
+            }
+        }
     }
 }
 TEST(IndexPutV2GlobalSortHost, IncludesGeneratedWrapperSystemWorkspace)
@@ -411,8 +477,7 @@ TEST(IndexPutV2GlobalSortPlan, V2WideSlicesStayOnRowCore)
             EXPECT_EQ(td.cols, 1);
             EXPECT_EQ(td.colBlockFactor, 4097);
             EXPECT_EQ(td.colTailBlockFactor, 4097);
-            EXPECT_EQ(td.phase3Mode,
-                      m == 1 ? IndexPutV2::GLOBAL_SORT_PHASE3_SIMT : IndexPutV2::GLOBAL_SORT_PHASE3_SIMD);
+            EXPECT_EQ(td.phase3Mode, m == 1 ? 1 : 0);
             EXPECT_EQ(td.ubFactor, m == 1 ? 1 : 1024);
             EXPECT_EQ((td.rows - 1) * td.rowBlockFactor + td.rowTailBlockFactor, m);
         }
@@ -437,7 +502,7 @@ TEST(IndexPutV2GlobalSortPlan, TileSearchAndResourceFailure)
     EXPECT_EQ(SelectPlan(td, 56, 127, 0, true, 4, SIZE_MAX), Status::RESOURCE_ERROR);
     EXPECT_EQ(SelectPlan(td, 56, 192 * 1024, 0, true, 4, 1), Status::RESOURCE_ERROR);
 }
-TEST(IndexPutV2GlobalSortPlan, NoUnconditionalSnapshotOrEightGiBLimit)
+TEST(IndexPutV2GlobalSortPlan, WorkspaceBudgetHasNoEightGiBLimit)
 {
     IndexPutV2GlobalSortTilingData td{};
     ASSERT_EQ(Metadata({1, 2147483649LL}, {1, 2147483649LL}, {1, 0}, {{1}}, 4, td), Status::SUPPORTED);
@@ -483,7 +548,7 @@ TEST(IndexPutV2GlobalSortPlan, SortFailureAndEmptyResources)
     ASSERT_EQ(Metadata({13, 4}, {0, 4}, {1, 0}, {{0}}, 4, td), Status::SUPPORTED);
     ASSERT_EQ(Resources(td, 56, 192 * 1024, true, 4, blocks, local, failure), Status::SUPPORTED);
     EXPECT_EQ(blocks, 1);
-    EXPECT_EQ(local, 1536);
+    EXPECT_EQ(local, 0);
 }
 TEST(IndexPutV2GlobalSortPlan, ConservativePhase3Layouts)
 {
@@ -493,14 +558,10 @@ TEST(IndexPutV2GlobalSortPlan, ConservativePhase3Layouts)
         uint32_t mode;
     };
     const std::vector<Case> cases{
-        {{7, 11, 257}, {1, 1, 1}, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT},
-        {{7, 11, 257}, {1, 1, 0}, IndexPutV2::GLOBAL_SORT_PHASE3_SIMD},
-        {{257, 7, 11}, {0, 1, 1}, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT},
-        {{2, 7, 257}, {0, 1, 0}, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT},
-        {{1, 7, 257}, {0, 1, 0}, IndexPutV2::GLOBAL_SORT_PHASE3_SIMD},
-        {{7, 257, 11}, {1, 0, 1}, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT},
-        {{7, 2, 11, 257}, {1, 0, 1, 0}, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT},
-        {{1, 1, 7, 11, 257}, {0, 0, 1, 1, 0}, IndexPutV2::GLOBAL_SORT_PHASE3_SIMD},
+        {{7, 11, 257}, {1, 1, 1}, 1},       {{7, 11, 257}, {1, 1, 0}, 0},
+        {{257, 7, 11}, {0, 1, 1}, 1},       {{2, 7, 257}, {0, 1, 0}, 1},
+        {{1, 7, 257}, {0, 1, 0}, 0},        {{7, 257, 11}, {1, 0, 1}, 1},
+        {{7, 2, 11, 257}, {1, 0, 1, 0}, 1}, {{1, 1, 7, 11, 257}, {0, 0, 1, 1, 0}, 0},
     };
     for (const auto& test : cases) {
         SCOPED_TRACE(testing::PrintToString(test.mask));
@@ -518,15 +579,14 @@ TEST(IndexPutV2GlobalSortPlan, Phase3StrictByteThresholdAndSingleIndex)
         for (int64_t a : {int64_t(256 / bytes), int64_t(256 / bytes + 1)}) {
             IndexPutV2GlobalSortTilingData td{}, broadcast{};
             ASSERT_EQ(Metadata({13, a}, {10, a}, {1, 0}, {{10}}, bytes, td), Status::SUPPORTED);
-            const uint32_t mode = a * bytes > 256 ? IndexPutV2::GLOBAL_SORT_PHASE3_SIMD :
-                                                    IndexPutV2::GLOBAL_SORT_PHASE3_SIMT;
+            const uint32_t mode = a * bytes > 256 ? 0 : 1;
             EXPECT_EQ(td.phase3Mode, mode);
             Shape expected;
             ASSERT_EQ(BuildValueShape({13, a}, {1, 0}, {10}, expected), Status::SUPPORTED);
             ASSERT_EQ(Metadata({13, a}, expected, {1, 0}, {{10}}, bytes, broadcast), Status::SUPPORTED);
             EXPECT_EQ(broadcast.phase3Mode, td.phase3Mode);
             ASSERT_EQ(Metadata({13, a}, {1, a}, {1, 0}, {{1}}, bytes, td), Status::SUPPORTED);
-            EXPECT_EQ(td.phase3Mode, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT);
+            EXPECT_EQ(td.phase3Mode, 1);
         }
     }
 }
@@ -534,9 +594,9 @@ TEST(IndexPutV2GlobalSortPlan, SimtUbBudgetAndSharedBoundaryWorkspace)
 {
     IndexPutV2GlobalSortTilingData td{};
     ASSERT_EQ(Metadata({7, 257, 11}, {10, 257}, {1, 0, 1}, {{10}, {10}}, 2, td), Status::SUPPORTED);
-    ASSERT_EQ(td.phase3Mode, IndexPutV2::GLOBAL_SORT_PHASE3_SIMT);
-    EXPECT_EQ(SelectPlan(td, 4, 191, 0, true, 2, SIZE_MAX), Status::RESOURCE_ERROR);
-    ASSERT_EQ(SelectPlan(td, 4, 192, 0, true, 2, SIZE_MAX), Status::SUPPORTED);
+    ASSERT_EQ(td.phase3Mode, 1);
+    EXPECT_EQ(SelectPlan(td, 4, 319, 0, true, 2, SIZE_MAX), Status::RESOURCE_ERROR);
+    ASSERT_EQ(SelectPlan(td, 4, 320, 0, true, 2, SIZE_MAX), Status::SUPPORTED);
     EXPECT_EQ(td.rows, 4);
     EXPECT_EQ(td.rowBlockFactor, 3);
     EXPECT_EQ(td.rowTailBlockFactor, 1);
@@ -547,16 +607,16 @@ TEST(IndexPutV2GlobalSortPlan, SimtUbBudgetAndSharedBoundaryWorkspace)
     EXPECT_EQ(td.wsEdgeSum - td.wsEdgeMeta, 2 * td.rows * 128);
     EXPECT_EQ(td.userWorkspaceBytes - td.wsEdgeSum, 2 * td.rows * td.edgeSlotPitch);
     auto simd = td;
-    simd.phase3Mode = IndexPutV2::GLOBAL_SORT_PHASE3_SIMD;
+    simd.phase3Mode = 0;
     ASSERT_EQ(SelectPlan(simd, 4, 192 * 1024, 0, true, 2, SIZE_MAX), Status::SUPPORTED);
     EXPECT_EQ(simd.rows, td.rows);
     EXPECT_EQ(simd.edgeSlotPitch, td.edgeSlotPitch);
     EXPECT_EQ(simd.userWorkspaceBytes, td.userWorkspaceBytes);
-    ASSERT_EQ(SelectPlan(td, 4, 192, 0, false, 2, SIZE_MAX), Status::SUPPORTED);
+    ASSERT_EQ(SelectPlan(td, 4, 320, 0, false, 2, SIZE_MAX), Status::SUPPORTED);
     EXPECT_EQ(td.edgeSlotPitch, 0);
     EXPECT_EQ(td.wsEdgeMeta, td.wsEdgeSum);
     EXPECT_EQ(td.wsEdgeSum, td.userWorkspaceBytes);
-    EXPECT_EQ(SelectPlan(td, 4, 192, 0, true, 2, 1), Status::RESOURCE_ERROR);
+    EXPECT_EQ(SelectPlan(td, 4, 320, 0, true, 2, 1), Status::RESOURCE_ERROR);
 }
 TEST(IndexPutV2GlobalSortPlan, LargeSortAvoidsNarrowedSingleCoreBuffers)
 {
@@ -599,7 +659,7 @@ TEST(IndexPutV2GlobalSortPlan, SimdAdmissionProvesDenseColumns)
                 IndexPutV2GlobalSortTilingData data{};
                 ASSERT_EQ(Metadata(self, expected, mask, std::vector<Shape>(indices, Shape{10}), 2, data),
                           Status::SUPPORTED);
-                if (data.phase3Mode != IndexPutV2::GLOBAL_SORT_PHASE3_SIMD) {
+                if (data.phase3Mode != 0) {
                     continue;
                 }
                 for (int64_t column : {int64_t(0), data.a / 2, data.a - 1}) {

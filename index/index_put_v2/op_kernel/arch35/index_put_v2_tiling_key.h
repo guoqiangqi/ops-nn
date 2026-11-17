@@ -33,7 +33,7 @@ namespace IndexPutV2 {
 #define INDEX_PUT_V2_TPL_B64 8   // 64位数据类型
 #define INDEX_PUT_V2_TPL_B128 16 // 128位数据类型
 
-// IS_DMA selects SIMD_DMA only on DAV_9201; every other IndexPutV2 template uses zero.
+// IS_DMA selects SIMD_DMA only on DAV_9201/DAV_9202; every other IndexPutV2 template uses zero.
 // 模板参数声明
 ASCENDC_TPL_ARGS_DECL(IndexPutV2,
                       ASCENDC_TPL_DTYPE_DECL(X_DTYPE, 0, INDEX_PUT_V2_TPL_B8, INDEX_PUT_V2_TPL_B16,
@@ -45,7 +45,7 @@ ASCENDC_TPL_ARGS_DECL(IndexPutV2,
 
 // Host tiling describes both paths; device compilation enables DMA only on DAV_9201/DAV_9202.
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 9201) && (__NPU_ARCH__ != 9202)
-#define INDEX_PUT_V2_DMA_SEL ASCENDC_TPL_BOOL_SEL(IS_PERF, 0)
+#define INDEX_PUT_V2_DMA_SEL ASCENDC_TPL_BOOL_SEL(IS_DMA, 0)
 #else
 #define INDEX_PUT_V2_DMA_SEL ASCENDC_TPL_BOOL_SEL(IS_DMA, 0, 1)
 #endif

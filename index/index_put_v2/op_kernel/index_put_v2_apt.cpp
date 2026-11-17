@@ -58,7 +58,7 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
     REGISTER_TILING_DEFAULT(Index::IndexSimtTilingData);
 
 #if !defined(__NPU_ARCH__) || ((__NPU_ARCH__ != 9201) && (__NPU_ARCH__ != 9202))
-    static_assert(!IS_PERF, "IndexPutV2 DMA is supported only on DAV_9201/DAV_9202");
+    static_assert(!IS_DMA, "IndexPutV2 DMA is supported only on DAV_9201/DAV_9202");
 #endif
 
     using indexOffsetType = std::conditional_t<IS_OVERLENGTH, uint64_t, uint32_t>;
@@ -74,7 +74,7 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         GET_TILING_DATA_WITH_STRUCT(IndexPutV2GlobalSortTilingData, td, tiling);
         if constexpr (!IS_ACCUMULATE || std::is_same<DTYPE_X, float>::value || std::is_same<DTYPE_X, half>::value ||
                       std::is_same<DTYPE_X, bfloat16_t>::value) {
-            GlobalSortDispatch<DTYPE_X, DTYPE_INDICES, IS_ACCUMULATE>(inputX, value, indices, output, workspace, td);
+            GlobalSortDispatch<DTYPE_X, DTYPE_INDICES, IS_ACCUMULATE>(value, indices, output, workspace, td);
         }
     } else if constexpr (!IS_NOCON && !IS_SIMD && !IS_ACCUMULATE) {
         REGISTER_TILING_FOR_TILINGKEY("IS_GLOBAL_SORT == false && FULL_LOAD_TYPE == 0 && IS_NOCON == false && IS_SIMD "
@@ -132,9 +132,9 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
         op.Process();
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-        // IS_PERF selects the additional SIMD DMA templates without changing the mainline tiling keys.
-    } else if constexpr (IS_SIMD && IS_PERF && !IS_ACCUMULATE) {
-        REGISTER_TILING_FOR_TILINGKEY("IS_GLOBAL_SORT == false && FULL_LOAD_TYPE == 0 && IS_PERF == true && IS_SIMD == "
+        // IS_DMA selects the additional SIMD DMA templates without changing the mainline tiling keys.
+    } else if constexpr (IS_SIMD && IS_DMA && !IS_ACCUMULATE) {
+        REGISTER_TILING_FOR_TILINGKEY("IS_GLOBAL_SORT == false && FULL_LOAD_TYPE == 0 && IS_DMA == true && IS_SIMD == "
                                       "true && IS_NOCON == false && IS_ACCUMULATE == false",
                                       IndexPutV2SimdTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);

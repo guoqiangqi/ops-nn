@@ -16,10 +16,24 @@ namespace optiling {
 using namespace IndexPutV2;
 using namespace IndexPutV2::GlobalSortPlan;
 namespace {
+constexpr uint32_t GLOBAL_SORT_DIM_CAPACITY = 8;
+constexpr uint32_t SORT_INT32_BYTES = sizeof(int32_t);
+constexpr uint32_t KEY_GENERATION_THREADS = 1024;
+constexpr uint32_t UB_ALIGNMENT_BYTES = 32;
+constexpr uint64_t EDGE_META_SLOT_BYTES = 128;
+constexpr uint32_t SIMT_PHASE3_MODE = 1;
+// Shape, self/value strides and uint64 division magic/shift arrays shared by the two SIMT VFs.
+constexpr uint32_t SIMT_LAYOUT_ARRAY_COUNT = 5;
+constexpr uint32_t SIMT_LAYOUT_BYTES = SIMT_LAYOUT_ARRAY_COUNT * GLOBAL_SORT_DIM_CAPACITY * sizeof(int64_t);
+constexpr uint32_t GLOBAL_SORT_TILING_ABI_BYTES = 504;
+// Inputs: self, values, axis mask, indexed strides, then dynamic indices.
+constexpr uint32_t INDICES_INPUT_INDEX = 4;
+constexpr uint32_t MAX_COLUMN_TILE_ELEMENTS = 1024;
+constexpr uint32_t MAX_INDEX_TILE_ELEMENTS = 256;
 constexpr uint64_t FIXED_UB_BYTES = 512;
-constexpr uint64_t COPY_LOCAL_BYTES = 1536;
-constexpr uint64_t COPY_TILE_BYTES = 1024;
 constexpr uint64_t WORKSPACE_ALIGNMENT = 128;
+static_assert(sizeof(IndexPutV2GlobalSortTilingData) == GLOBAL_SORT_TILING_ABI_BYTES,
+              "global sort tiling ABI must remain 504 bytes");
 
 bool ReserveWorkspace(uint64_t bytes, uint64_t& nextOffset, uint64_t& offset)
 {
@@ -57,25 +71,27 @@ ge::graphStatus IndexPutV2GlobalSortTiling::GetShapeAttrsInfo()
     }
     const int64_t maskLength = maskTensor->GetShapeSize();
     if (!context_->GetInputShape(2) || context_->GetInputShape(2)->GetShape().GetDimNum() != 1 || maskLength <= 0 ||
-        maskLength > 8 || static_cast<size_t>(maskLength) != selfShape_.size()) {
+        maskLength > GLOBAL_SORT_DIM_CAPACITY || static_cast<size_t>(maskLength) != selfShape_.size()) {
         return ReportFailure(Status::INVALID, "mask must be rank one and match self rank (1..8)");
     }
     axisMask_.assign(maskTensor->GetData<int64_t>(), maskTensor->GetData<int64_t>() + maskLength);
-    uint32_t indexCount = 0;
+    uint32_t indexedAxisCount = 0;
     for (auto flag : axisMask_) {
         if (flag != 0 && flag != 1) {
             return ReportFailure(Status::INVALID, "indexed_sizes must contain only 0/1 axis flags");
         }
-        indexCount += flag;
+        indexedAxisCount += flag;
     }
     auto nodeInfo = context_->GetComputeNodeInfo();
-    if (!indexCount || !nodeInfo || nodeInfo->GetInputsNum() != 4 + indexCount) {
+    OP_CHECK_NULL_WITH_CONTEXT(context_, nodeInfo);
+    auto indicesInstanceInfo = nodeInfo->GetInputInstanceInfo(INDICES_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesInstanceInfo);
+    if (!indexedAxisCount || indicesInstanceInfo->GetInstanceNum() != indexedAxisCount) {
         return ReportFailure(Status::INVALID, "mask/indices count mismatch");
     }
-    if (selfDesc->GetStorageFormat() != ge::FORMAT_ND || valueDesc->GetStorageFormat() != ge::FORMAT_ND ||
-        !IsContinuous(selfShape_, context_->GetInputStride(0)) ||
+    if (!IsContinuous(selfShape_, context_->GetInputStride(0)) ||
         !IsContinuous(valueShape_, context_->GetInputStride(1))) {
-        return ReportFailure(Status::UNSUPPORTED, "direct IndexPutV2 requires contiguous ND self and values");
+        return ReportFailure(Status::UNSUPPORTED, "direct IndexPutV2 requires contiguous self and values");
     }
     if (selfDesc->GetDataType() != valueDesc->GetDataType() || !context_->GetOutputDesc(0) ||
         selfDesc->GetDataType() != context_->GetOutputDesc(0)->GetDataType()) {
@@ -83,9 +99,9 @@ ge::graphStatus IndexPutV2GlobalSortTiling::GetShapeAttrsInfo()
     }
     indexShapes_.clear();
     ge::DataType indexType = ge::DT_UNDEFINED;
-    for (uint32_t index = 0; index < indexCount; ++index) {
-        auto shape = context_->GetDynamicInputShape(4, index);
-        auto desc = context_->GetDynamicInputDesc(4, index);
+    for (uint32_t index = 0; index < indexedAxisCount; ++index) {
+        auto shape = context_->GetDynamicInputShape(INDICES_INPUT_INDEX, index);
+        auto desc = context_->GetDynamicInputDesc(INDICES_INPUT_INDEX, index);
         if (!shape || !desc) {
             return ReportFailure(Status::INVALID, "missing dynamic index");
         }
@@ -96,9 +112,8 @@ ge::graphStatus IndexPutV2GlobalSortTiling::GetShapeAttrsInfo()
             return ReportFailure(Status::INVALID, "indices must share int32 or int64 dtype");
         }
         indexShapes_.push_back(ReadShape(shape));
-        if (desc->GetStorageFormat() != ge::FORMAT_ND ||
-            !IsContinuous(indexShapes_.back(), context_->GetDynamicInputStride(4, index))) {
-            return ReportFailure(Status::UNSUPPORTED, "indices must be contiguous ND tensors");
+        if (!IsContinuous(indexShapes_.back(), context_->GetDynamicInputStride(INDICES_INPUT_INDEX, index))) {
+            return ReportFailure(Status::UNSUPPORTED, "indices must be contiguous tensors");
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -107,14 +122,18 @@ ge::graphStatus IndexPutV2GlobalSortTiling::GetShapeAttrsInfo()
 ge::graphStatus IndexPutV2GlobalSortTiling::GetPlatformInfo()
 {
     // Unlike the legacy tilers, this path needs runtime resources and cannot use compile-info defaults.
-    if (!context_->GetPlatformInfo()) {
+    auto platformInfo = context_->GetPlatformInfo();
+    if (!platformInfo) {
         return ReportFailure(Status::RESOURCE_ERROR, "missing runtime platform");
     }
-    auto status = IndexTilingCommon::GetPlatformInfo();
-    if (status != ge::GRAPH_SUCCESS || coreNum_ > UINT32_MAX) {
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    // Hardware AIV capacity; blockDim_ and rows/cols describe the selected launch plan.
+    coreNum_ = platform.GetCoreNumAiv();
+    if (!coreNum_ || coreNum_ > UINT32_MAX) {
         return ReportFailure(Status::RESOURCE_ERROR, "invalid AIV core count");
     }
-    systemWorkspaceBytes_ = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetLibApiWorkSpaceSize();
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
+    systemWorkspaceBytes_ = platform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -233,9 +252,9 @@ IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::PlanResources()
         return Failure(Status::RESOURCE_ERROR, "insufficient cores or UB after framework/cache reserve",
                        &failureReason_);
     }
-    blockDim_ = std::max<uint64_t>(
-        1, std::min(coreNum_, CeilDiv(uint64_t(tilingData_.selfNumel) * valueBytes_, COPY_TILE_BYTES)));
-    localMemoryBytes_ = COPY_LOCAL_BYTES;
+    // Empty in-place updates need no copy, sorting or local buffers.
+    blockDim_ = 1;
+    localMemoryBytes_ = 0;
     if (!tilingData_.m || !tilingData_.a) {
         return Status::SUPPORTED;
     }
@@ -255,7 +274,7 @@ IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::PlanResources()
     if (status != Status::SUPPORTED) {
         return status;
     }
-    const uint32_t phase1Cores = std::min<uint64_t>(coreNum_, CeilDiv(tilingData_.m, 1024));
+    const uint32_t phase1Cores = std::min<uint64_t>(coreNum_, CeilDiv(tilingData_.m, KEY_GENERATION_THREADS));
     blockDim_ = std::max({sortResult_.coreNumNeed, tilingData_.rows, phase1Cores});
     return Status::SUPPORTED;
 }
@@ -263,19 +282,19 @@ IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::PlanResources()
 SortLib::SortTilingResult IndexPutV2GlobalSortTiling::ComputeSortPlan()
 {
     return SortLib::SortTilingCompute(tilingData_.m, coreNum_, ubSize_ - FIXED_UB_BYTES, tilingData_.keyBytes,
-                                      tilingData_.permBytes, tilingData_.permBytes == 4,
-                                      tilingData_.keyBytes == 4 ? ge::DT_INT32 : ge::DT_INT64);
+                                      tilingData_.permBytes, tilingData_.permBytes == SORT_INT32_BYTES,
+                                      tilingData_.keyBytes == SORT_INT32_BYTES ? ge::DT_INT32 : ge::DT_INT64);
 }
 
 IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::SelectPlan(uint64_t usableUbBytes,
                                                                           uint64_t workspaceLimit)
 {
-    if (!coreNum_ || !tilingData_.m || !tilingData_.a || tilingData_.phase3Mode > GLOBAL_SORT_PHASE3_SIMT) {
+    if (!coreNum_ || !tilingData_.m || !tilingData_.a || tilingData_.phase3Mode > SIMT_PHASE3_MODE) {
         return Failure(Status::INVALID, "invalid row/column count or Phase3 mode", &failureReason_);
     }
-    const bool simt = tilingData_.phase3Mode == GLOBAL_SORT_PHASE3_SIMT;
-    if (simt && usableUbBytes < GLOBAL_SORT_SIMT_UB_BYTES) {
-        return Failure(Status::RESOURCE_ERROR, "SIMT layout requires 192 UB bytes", &failureReason_);
+    const bool simt = tilingData_.phase3Mode == SIMT_PHASE3_MODE;
+    if (simt && usableUbBytes < SIMT_LAYOUT_BYTES) {
+        return Failure(Status::RESOURCE_ERROR, "SIMT layout requires 320 UB bytes", &failureReason_);
     }
     for (uint32_t rowCores = std::min<uint64_t>(coreNum_, tilingData_.m); rowCores; --rowCores) {
         const uint64_t rowsPerCore = CeilDiv(tilingData_.m, rowCores);
@@ -287,8 +306,10 @@ IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::SelectPlan(uint64
         if (PlanWorkspace(workspaceLimit) != Status::SUPPORTED) {
             continue;
         }
-        for (uint32_t columns = simt ? 1 : std::min<uint64_t>(tilingData_.a, 1024); columns; columns /= 2) {
-            for (uint32_t indices = simt ? 1 : std::min<uint64_t>(rowsPerCore, 256); indices; indices /= 2) {
+        for (uint32_t columns = simt ? 1 : std::min<uint64_t>(tilingData_.a, MAX_COLUMN_TILE_ELEMENTS); columns;
+             columns /= 2) {
+            for (uint32_t indices = simt ? 1 : std::min<uint64_t>(rowsPerCore, MAX_INDEX_TILE_ELEMENTS); indices;
+                 indices /= 2) {
                 if (!simt && Phase3UbBytes(indices, columns, tilingData_.keyBytes, tilingData_.permBytes, valueBytes_) >
                                  usableUbBytes) {
                     continue;
@@ -315,7 +336,7 @@ IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::PlanWorkspace(uin
         !ReserveWorkspace(bytes, nextOffset, tilingData_.wsLinear) ||
         !ReserveWorkspace(bytes, nextOffset, tilingData_.wsSorted) ||
         !Mul(tilingData_.m, tilingData_.permBytes, bytes) || !ReserveWorkspace(bytes, nextOffset, tilingData_.wsPerm) ||
-        !Mul(edgeSlots, 128, bytes) || !ReserveWorkspace(bytes, nextOffset, tilingData_.wsEdgeMeta)) {
+        !Mul(edgeSlots, EDGE_META_SLOT_BYTES, bytes) || !ReserveWorkspace(bytes, nextOffset, tilingData_.wsEdgeMeta)) {
         return Failure(Status::RESOURCE_ERROR, "sort/key/perm/edge metadata workspace overflow", &failureReason_);
     }
     uint64_t edgePitch = 0;
@@ -334,7 +355,9 @@ IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::PlanWorkspace(uin
 uint64_t IndexPutV2GlobalSortTiling::Phase3UbBytes(uint32_t indicesTile, uint32_t columnTile, uint32_t keyBytes,
                                                    uint32_t permBytes, uint32_t valueBytes)
 {
-    const auto align = [](uint64_t bytes) { return (bytes + 31) / 32 * 32; };
+    const auto align = [](uint64_t bytes) {
+        return (bytes + UB_ALIGNMENT_BYTES - 1) / UB_ALIGNMENT_BYTES * UB_ALIGNMENT_BYTES;
+    };
     return align(uint64_t(indicesTile) * keyBytes) + align(uint64_t(indicesTile) * permBytes) +
            align(uint64_t(columnTile) * valueBytes) + align(uint64_t(columnTile) * sizeof(float));
 }
