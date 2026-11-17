@@ -40,7 +40,7 @@ def union_sparse_gen(
 | max_kv_seqlen | 默认-1；有任意KV长度Tensor时忽略，否则为非负定长KV长度。 |
 | layout_sparse_pattern | 稀疏模式布局，默认且仅支持4。 |
 | is_input_idx_sorted | 有效前缀有序承诺，默认true；false允许无序输入。 |
-| residual_block_mode | 默认0，仅处理显式块；1自动补入不完整的可见尾块。 |
+| residual_block_mode | 默认0；1仅补充已有尾块的掩码位，不改变并集或count。 |
 
 ## 返回值
 
@@ -60,7 +60,7 @@ U = min(8*(K+residual_block_mode), Lmax)
 ## 约束说明
 
 - 仅支持block_shape=[1,Y]（Y∈{4,8,16,128}）、union_size=8、mask_type=0/1、layout_sparse_pattern=4、sorted=true/false、residual=0/1。
-- is_input_idx_sorted=true时输入有效前缀须非降序，false允许无序，两者均允许重复，长度由sparse_block_count指定；非法块ID忽略。residual_block_mode=0时，causal后全零的合法显式块仍保留，不隐式补尾。
+- is_input_idx_sorted=true时输入有效前缀须非降序，false允许无序，两者均允许重复，长度由sparse_block_count指定；非法块ID忽略。causal后全零的合法显式块仍保留；residual只补充已有尾块的掩码位。
 
 Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；对应 cu、seqUsed 任意一个非空时，max 的任意 int64 值均被忽略。两者均为空时才使用 max 作为每个请求的定长有效长度，要求 max≥0。
 

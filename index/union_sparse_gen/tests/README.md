@@ -1,6 +1,6 @@
 # UnionSparseGen 精度回归
 
-所有 CPU 精度计算统一导入唯一标杆 `tests/golden.py` 的 fast 实现。`aclnn_union_sparse_gen` 的 16 个输入与当前 ACLNN 的顺序、含义一致；返回 idx、count、mask 三个 CPU INT32 Tensor。cu 输入为 INT64，seqUsed 输入为 INT32。
+所有 CPU 精度计算统一导入唯一标杆 `tests/golden.py` 的 fast 实现。`aclnn_union_sparse_gen` 的 16 个输入沿用当前 Torch 精确几何约定（G/L），顺序对应 ACLNN；返回 idx、count、mask 三个 CPU INT32 Tensor。cu 输入为 INT64，seqUsed 输入为 INT32。
 
 ## 覆盖范围
 
@@ -20,9 +20,9 @@ Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；�
 | nullptr | 传入 | seqUsedX[b] | 完全忽略 |
 | nullptr | nullptr | maxX | 定长长度，必须非负 |
 
-Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=有效Q=maxQ，要求 T=B×maxQ。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 T/maxQ 确定 B，要求整除；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=G=0。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
+Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=有效Q=maxQ，要求 T=B×maxQ。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 T/maxQ 确定 B，要求整除；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=0、实际组数为0；显式提供额外输出组时全部填充为空。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
 
-residual=0 不补块。residual=1 仅保留完整可见显式块，并在可见长度非整块对齐时补一个尾块。maskType=0 的可见长度是每个请求完整的有效 KV 长度；maskType=1 是右下对齐因果长度。Q=3、KV=5、Y=4、空显式列表时，非因果 residual=1 只生成块 1，掩码为 `[7,0,0,0]`。
+residual=0/1 均只对合法显式块求并集，不新增或删除块，unionSparseIdx/count 不随 residual 改变。residual=1 仅给并集中已有的不完整可见尾块补充 query 掩码位。可见长度 V 在 maskType=0 时为完整有效 KV 长度，在 maskType=1 时为 KV-Q+query局部位置+1；V>0 且 V%Y!=0 时，给块 floor(V/Y) 补位，再应用有效 KV 边界及因果掩码。Q=3、KV=5、Y=4 时，空显式列表始终输出空并集；若仅 query 0 显式选中块 1，非因果 residual=0/1 的并集都只有块 1，掩码分别为 [1,0,0,0] 和 [7,0,0,0]。
 
 ## 运行
 
@@ -49,3 +49,29 @@ python3 test_binding.py
 三个输出都是 INT32。ATK `single_bm` 对非空整数输出使用 **BINARY CONSISTENCY（二进制一致）**，每个元素必须完全相同，包括 idx 的 -1 padding 和 mask 的 0 padding；空输出也必须具有正确的 shape/dtype。没有浮点误差阈值或容错比例。
 
 interface 套件只检查预期 ACLNN 返回码，不能计作精度通过。ATK 进程退出码为 0 也不代表精度全部通过，必须同时核对结果报告和实际执行 trace 的用例 ID 覆盖率。
+
+## GE 与 ACLNN 输出形状验证
+
+图模式的 InferShape 只读取 Host 上的 shape 和属性，不访问长度 Tensor 数据，也不执行 Host/Device 同步。令输入为 `[H,T,K]`（即 `[kvN,totalqBlockNum,maxKvBlockNum]`），输出为 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`：
+
+- `totalq_union_num>0` 时 `G=totalq_union_num`；否则 `G=(T+7*B)//8`。
+- `max_logical_blocks>0` 时 `U=max_logical_blocks`；否则 `U=K*union_size`，不再按 KV 逻辑域裁剪容量。
+- B 由长度 Tensor 的 shape 推导；定长 Q 使用 `ceil(T/ceil(maxQSeqlen/block_shape[0]))`。当前 blockX=1，合法定长存储仍要求 T=B*maxQ；maxQ=0 时只允许 T=0，并沿用空 batch/已传 KV 长度 Tensor 的 B 规则。
+- 实际有效组数仍为 `sum(ceil(effectiveQ/8))`。额外的输出组填 `idx=-1,count=0,mask=0`。G 必须覆盖实际组数，U 必须覆盖每组实际并集；U 容量不足在设备侧报错，不静默截断。补尾只影响掩码，因此默认 K*8 足够容纳显式块并集。
+
+ACLNN 直调使用调用方 `unionSparseIdx.shape[1:3]` 作为 G/U，忽略 `totalqUnionNum/maxLogicalBlocks` 这两个形状提示参数，并校验另外两个输出与其一致。这里的 U 是存储容量，不是合法 KV 块编号的上限；块编号始终按该请求的有效 KV 长度裁剪。
+
+Torch 适配层保持原有计算：`G=sum(ceil(effectiveQ/8))`，`L=max(1,max(ceil(effectiveKV/Y)))`，`U=min(8*(K+residual),L)`；它传入 G/L 并预分配该 U 的输出，ACLNN 按这些输出执行。Torch 的低层与 Meta 入口仍要求显式 G/L，尚未切换到上述 GE 自动形状规则。CPU 标杆仍计算精确有效输出；图模式测试只对其结果补齐到 G/U，并检查没有丢弃有效块。
+
+`graph_runner.cpp` 使用真实 GE `BuildGraph -> RunGraph`。
+编译时只设置输入描述符、未知输出 shape，不提供输入数据；执行后的三个输出描述符 shape 必须与公式一致。
+运行时所有输入（包括长度）均在 Device；测试程序在执行结束后回读输出进行精度比较。
+`test_graph_and_aclnn.py --mode graph` 验证图执行；`--mode direct` 故意传入与输出不一致的形状提示，验证 ACLNN 仍按输出执行。
+涵盖 512 种属性/长度组合、K=1/513/1025、大编号 KV 块、额外输出组和容量、空 Q，以及同一编译图更换有效长度。
+所有比较均检查三个 INT32 输出的全部元素，包括 padding；无数值容差。
+构建桥接库时链接 CANN 的 ge_runner、graph、ascendcl，并设置 `USG_GRAPH_LIB`。
+CANN 9.2.1 的 GE 测试进程需先载入 libes_math.so/libes_nn.so 的强符号（可用 LD_PRELOAD），以避免 GE 初始化使用 ES 弱符号占位实现。
+
+`test_residual_masks.py` 验证 1536 对 residual=0/1 输入，覆盖所有长度输入组合、Y、mask、排序标志，以及空并集、已有尾块、缺失尾块、对齐边界和显式并集恰好填满 K*8 容量；使用相同输出 shape，要求 idx/count 全元素一致，并独立核对手算掩码。
+
+CPU 标杆不再为 residual 额外预留 ID 槽位：U=min(8*K,L)。测试执行器仅补齐到未修改 Torch 适配层要求的旧容量，补齐元素为 idx=-1、mask=0；不在执行器内实现算子数值逻辑。

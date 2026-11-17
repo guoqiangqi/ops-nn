@@ -40,9 +40,9 @@
 | max_kv_seqlen | 属性 | 默认-1；有任意KV长度Tensor时忽略，否则为非负定长KV长度。 | INT64 | - |
 | layout_sparse_pattern | 属性 | 稀疏模式布局，默认且仅支持4。 | INT64 | - |
 | is_input_idx_sorted | 属性 | 有效前缀有序承诺，默认true；false允许无序输入。 | BOOL | - |
-| residual_block_mode | 属性 | 默认0，仅处理显式块；1自动补入不完整的可见尾块。 | INT64 | - |
-| totalq_union_num | 属性 | 总分组数G，低层调用必传，公共Python自动计算。 | INT64 | - |
-| max_logical_blocks | 属性 | 最大逻辑块数Lmax，低层必传，公共Python自动计算。 | INT64 | - |
+| residual_block_mode | 属性 | 默认0；1仅补充已有尾块的掩码位，不改变并集或count。 | INT64 | - |
+| totalq_union_num | 属性 | 图模式 G 提示：正值直接使用，否则按输入 shape 推导。 | INT64 | - |
+| max_logical_blocks | 属性 | 图模式容量 U 提示：正值直接使用，否则 K*unionSize。 | INT64 | - |
 
 ## 约束说明
 
@@ -57,10 +57,22 @@ Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；�
 | nullptr | 传入 | seqUsedX[b] | 完全忽略 |
 | nullptr | nullptr | maxX | 定长长度，必须非负 |
 
-Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=有效Q=maxQ，要求 T=B×maxQ。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 T/maxQ 确定 B，要求整除；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=G=0。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
+Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=有效Q=maxQ，要求 T=B×maxQ。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 T/maxQ 确定 B，要求整除；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=0、实际组数为0；显式提供额外输出组时全部填充为空。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
 
-- G=Σceil(effectiveQ/8)，Lmax=max(1,max ceil(effectiveKV/Y))，U=min(8*(K+residualBlockMode),Lmax)，分组不跨请求。
-- idx/count及输出为INT32，cu前缀为INT64。低层调用方提供合法的Device长度与G/Lmax，接口不回读Device长度。
+## 输出形状
+
+图模式的 InferShape 只读取 Host 上的 shape 和属性，不访问长度 Tensor 数据，也不执行 Host/Device 同步。令输入为 `[H,T,K]`（即 `[kvN,totalqBlockNum,maxKvBlockNum]`），输出为 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`：
+
+- `totalq_union_num>0` 时 `G=totalq_union_num`；否则 `G=(T+7*B)//8`。
+- `max_logical_blocks>0` 时 `U=max_logical_blocks`；否则 `U=K*union_size`，不再按 KV 逻辑域裁剪容量。
+- B 由长度 Tensor 的 shape 推导；定长 Q 使用 `ceil(T/ceil(maxQSeqlen/block_shape[0]))`。当前 blockX=1，合法定长存储仍要求 T=B*maxQ；maxQ=0 时只允许 T=0，并沿用空 batch/已传 KV 长度 Tensor 的 B 规则。
+- 实际有效组数仍为 `sum(ceil(effectiveQ/8))`。额外的输出组填 `idx=-1,count=0,mask=0`。G 必须覆盖实际组数，U 必须覆盖每组实际并集；U 容量不足在设备侧报错，不静默截断。补尾只影响掩码，因此默认 K*8 足够容纳显式块并集。
+
+ACLNN 直调使用调用方 `unionSparseIdx.shape[1:3]` 作为 G/U，忽略 `totalqUnionNum/maxLogicalBlocks` 这两个形状提示参数，并校验另外两个输出与其一致。这里的 U 是存储容量，不是合法 KV 块编号的上限；块编号始终按该请求的有效 KV 长度裁剪。
+
+Torch 适配层保持原有计算：`G=sum(ceil(effectiveQ/8))`，`L=max(1,max(ceil(effectiveKV/Y)))`，`U=min(8*(K+residual),L)`；它传入 G/L 并预分配该 U 的输出，ACLNN 按这些输出执行。Torch 的低层与 Meta 入口仍要求显式 G/L，尚未切换到上述 GE 自动形状规则。CPU 标杆仍计算精确有效输出；图模式测试只对其结果补齐到 G/U，并检查没有丢弃有效块。
+
+- idx/count及输出为INT32，cu前缀为INT64。调用方提供合法的 Device 长度和足够的输出容量，接口不回读 Device 长度。
 
 ## 调用说明
 

@@ -40,7 +40,7 @@ The selective extension package exports `cann_ops_nn_custom.union_sparse_gen`; t
 | max_kv_seqlen | Default: -1. Ignored with either KV length tensor; otherwise the nonnegative fixed KV length. |
 | layout_sparse_pattern | Sparse pattern layout. Default and supported value: 4. |
 | is_input_idx_sorted | Default true promises sorted valid prefixes; false accepts unsorted input. |
-| residual_block_mode | Default 0 uses explicit blocks; 1 adds the incomplete visible tail. |
+| residual_block_mode | Default 0 uses explicit selections; 1 completes mask bits for existing tails without changing IDs/counts. |
 
 ## Return Value
 
@@ -60,7 +60,7 @@ Indices are ascending and unique, with -1 padding. Mask padding and out-of-range
 ## Constraints
 
 - The supported attributes are block_shape=[1,Y] (Y in {4,8,16,128}), union_size=8, mask_type=0/1, layout_sparse_pattern=4, sorted=true/false and residual=0/1.
-- Valid input prefixes must be nondecreasing when is_input_idx_sorted=true; false accepts unsorted input. Both allow duplicates, and sparse_block_count bounds each prefix. Invalid block IDs are ignored. With residual_block_mode=0, legal explicit blocks are retained even if their causal mask is all zero, and no implicit tail block is added.
+- Valid input prefixes must be nondecreasing when is_input_idx_sorted=true; false accepts unsorted input. Both allow duplicates, and sparse_block_count bounds each prefix. Invalid block IDs are ignored. Both residual modes retain legal explicit blocks even when their causal mask is zero. Mode 1 only completes mask membership for existing tails.
 
 Q and KV select length sources independently: seqUsed takes precedence over adjacent cu differences. If either tensor for a family is present, every int64 value of its max attribute is ignored. Only when both tensors are absent does max specify that family's fixed effective length, and max must be nonnegative.
 

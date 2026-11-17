@@ -25,18 +25,50 @@ class GoldenTest(unittest.TestCase):
                 count = tensor([[0 if empty else 3] * 3])
                 result = aclnn_union_sparse_gen(idx, count, tensor([0, 3], True), tensor([0, 5], True),
                                                 None, None, (1, 4), 8, mask, -1, -1, 4, False, residual, 1, 2)
-                if empty and residual == 0:
+                if empty:
                     blocks, bits = [], [0]*8
-                elif empty and mask == 0:
-                    blocks, bits = [1], [7, 0, 0, 0, 0, 0, 0, 0]
-                elif empty:
-                    blocks, bits = [0, 1], [1, 1, 1, 0, 4, 0, 0, 0]
                 else:
                     blocks = [0, 1]
                     bits = [7, 7, 7, 6, 4, 0, 0, 0] if mask else [7]*5 + [0]*3
                 self.assertEqual(result.union_sparse_count.tolist(), [[len(blocks)]])
                 self.assertEqual(result.union_sparse_idx.tolist(), [[blocks + [-1]*(2-len(blocks))]])
                 self.assertEqual(result.exact_mask.tolist(), [[bits]])
+
+    def test_residual_only_completes_existing_tail_mask(self):
+        # Only q0 explicitly chooses block 1. q2 can acquire its causal tail
+        # membership even though its own sparse list is empty. No IDs are added.
+        for mask, residual in itertools.product((0, 1), repeat=2):
+            result = build_union_sparse_gen_fast(
+                tensor([[[1], [-1], [-1]]]), tensor([[1, 0, 0]]),
+                block_shape=(1, 4), mask_type=mask, max_q_seqlen=3, max_kv_seqlen=5,
+                residual_block_mode=residual)
+            self.assertEqual(result.union_sparse_count.tolist(), [[1]])
+            self.assertEqual(result.union_sparse_idx.tolist(), [[[1, -1]]])
+            first = (4 if residual else 0) if mask else (7 if residual else 1)
+            self.assertEqual(result.exact_mask.tolist(), [[[first] + [0]*7]])
+
+    def test_residual_preserves_explicit_union(self):
+        for y, mask, q, kv in itertools.product((4, 8, 16, 128), (0, 1), (3, 17), (1, 5, 35)):
+            logical = (kv+y-1)//y
+            idx = tensor([[[logical-1, 0, logical-1, logical, -1] for _ in range(q)]])
+            count = tensor([[0 if i % 3 else 5 for i in range(q)]])
+            results = [build_union_sparse_gen_fast(
+                idx, count, block_shape=(1, y), mask_type=mask, max_q_seqlen=q,
+                max_kv_seqlen=kv, residual_block_mode=r, is_input_idx_sorted=False) for r in (0, 1)]
+            self.assertTrue(torch.equal(results[0].union_sparse_count, results[1].union_sparse_count))
+            for g, n in enumerate(results[0].union_sparse_count[0]):
+                self.assertEqual(results[0].union_sparse_idx[0, g, :n].tolist(),
+                                 results[1].union_sparse_idx[0, g, :n].tolist())
+
+    def test_residual_does_not_expand_cpu_capacity(self):
+        idx = tensor([[[i] for i in range(8)]])
+        count = tensor([[1]*8])
+        out = [build_union_sparse_gen_fast(idx, count, block_shape=(1, 4), mask_type=0,
+                                           max_q_seqlen=8, max_kv_seqlen=129,
+                                           residual_block_mode=r) for r in (0, 1)]
+        self.assertEqual(out[0].union_sparse_idx.shape, (1, 1, 8))
+        self.assertTrue(torch.equal(out[0].union_sparse_idx, out[1].union_sparse_idx))
+        self.assertTrue(torch.equal(out[0].union_sparse_count, out[1].union_sparse_count))
 
     def test_all_length_presence_and_max_classes(self):
         for cq, ck, uq, uk in itertools.product((False, True), repeat=4):

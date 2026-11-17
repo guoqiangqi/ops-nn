@@ -104,11 +104,6 @@ static graphStatus ReadGeometryAttributes(gert::InferShapeContext* context, cons
     OP_CHECK_NULL_WITH_CONTEXT(context, blockY);
     OP_CHECK_NULL_WITH_CONTEXT(context, unionSize);
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
-    if (*numGroups < Contract::kUnspecifiedGeometry || (batch == 0 && *numGroups > 0)) {
-        OP_LOGE_FOR_INVALID_VALUE(kOpName, "totalqUnionNum", std::to_string(*numGroups),
-                                  "G>=0 or -1 (infer); B=0 requires G=0 or -1");
-        return GRAPH_FAILED;
-    }
     if (context->GetOptionalInputShape(Contract::kCuKvInput) == nullptr &&
         context->GetOptionalInputShape(Contract::kUsedKvInput) == nullptr &&
         !Contract::FixedKvFits(*attrs->GetInt(Contract::kMaxKv), *blockY)) {
@@ -130,54 +125,30 @@ static graphStatus CheckCapacityGeometry(gert::InferShapeContext* context, const
     const auto* layout = attrs->GetAttrPointer<int64_t>(Contract::kLayout);
     const auto* residual = attrs->GetAttrPointer<int64_t>(Contract::kResidual);
     const auto* sorted = attrs->GetAttrPointer<bool>(Contract::kSorted);
-    int64_t& capacity = geometry.capacity;
     if (!logical || !layout || !residual || !sorted ||
         !Contract::SupportsSpec(geometry.blockX, geometry.blockY, geometry.unionSize, geometry.maskType, *layout,
-                                *sorted, *residual) ||
-        !Contract::Capacity(context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kSparseEntryAxis),
-                            geometry.unionSize, *logical == Contract::kUnspecifiedGeometry ? 1 : *logical, *residual,
-                            capacity) ||
-        capacity > std::numeric_limits<int64_t>::max() / geometry.blockY) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-            kOpName, "length/layout/capacity contract",
-            "layoutSparsePattern=" + (layout ? std::to_string(*layout) : "absent") +
-                ", residualBlockMode=" + (residual ? std::to_string(*residual) : "absent") + ", maxLogicalBlocks=" +
-                (logical ? std::to_string(*logical) : "absent") + ", W=" + std::to_string(geometry.unionSize) + ", K=" +
-                std::to_string(context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kSparseEntryAxis)) +
-                ", capacity=" + std::to_string(capacity) +
-                "; expected X=1, Y=4/8/16/128, W=8, layout=4, sorted=true/false, residual=0/1, K>0, 1<=Lmax<=INT32_MAX, "
-                "U=min(W*(K+residual),Lmax)");
+                                *sorted, *residual)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "attributes", "unsupported block/layout/mask/residual");
         return GRAPH_FAILED;
     }
-
     geometry.logical = *logical;
-    if (*logical == Contract::kUnspecifiedGeometry) {
-        geometry.capacity = Contract::kUnspecifiedGeometry;
-    }
     return GRAPH_SUCCESS;
 }
 
 static graphStatus ResolveInferredGeometry(gert::InferShapeContext* context, int64_t batch, InferredGeometry& geometry)
 {
-    if (geometry.groups >= 0 && geometry.logical > 0) {
-        return GRAPH_SUCCESS;
-    }
-    UnionSparseGenGeometry::Result result{geometry.groups, geometry.logical};
-    const auto* attrs = context->GetAttrs();
-    const auto totalQ = context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kQueryAxis);
-    const auto maxQ = *attrs->GetInt(Contract::kMaxQ);
-    if (!UnionSparseGenGeometry::Resolve(context, batch, totalQ, maxQ, *attrs->GetInt(Contract::kMaxKv),
-                                         geometry.unionSize, geometry.blockY, result)) {
+    const auto& input = *context->GetInputShape(Contract::kSparseIdxInput);
+    UnionSparseGenGeometry::Result result{};
+    if (!UnionSparseGenGeometry::Resolve(input.GetDim(Contract::kQueryAxis),
+                                         input.GetDim(Contract::kSparseEntryAxis), batch, geometry.unionSize,
+                                         geometry.groups, geometry.logical, result)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "output shape", "invalid or overflowing shape metadata");
         return GRAPH_FAILED;
     }
     geometry.groups = result.groups;
-    geometry.logical = result.logical;
-    if (result.logical != Contract::kUnspecifiedGeometry) {
-        const auto topK = context->GetInputShape(Contract::kSparseIdxInput)->GetDim(Contract::kSparseEntryAxis);
-        if (!Contract::Capacity(topK, geometry.unionSize, result.logical, *attrs->GetInt(Contract::kResidual),
-                                geometry.capacity)) {
-            return GRAPH_FAILED;
-        }
+    geometry.capacity = result.capacity;
+    if (geometry.capacity > std::numeric_limits<int64_t>::max() / geometry.blockY) {
+        return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;
 }
@@ -249,6 +220,5 @@ static graphStatus InferDataTypeUnionSparseGen(gert::InferDataTypeContext* conte
 
 IMPL_OP_INFERSHAPE(UnionSparseGen)
     .InferShape(InferShapeUnionSparseGen)
-    .InferDataType(InferDataTypeUnionSparseGen)
-    .InputsDataDependency({Contract::kCuQInput, Contract::kCuKvInput, Contract::kUsedQInput, Contract::kUsedKvInput});
+    .InferDataType(InferDataTypeUnionSparseGen);
 } // namespace ops

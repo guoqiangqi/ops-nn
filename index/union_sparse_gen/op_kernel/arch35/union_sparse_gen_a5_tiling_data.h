@@ -60,6 +60,7 @@ struct UnionSparseGenA5GroupState {
     int32_t prefix[UnionSparseGenA5Plan::kPrefixSlots];
     int32_t counts[UnionSparseGenA5Plan::kMaxGroupWidth];
     int64_t starts[UnionSparseGenA5Plan::kMaxGroupWidth + 1];
+    int64_t residual;
 };
 constexpr int64_t kUnionSparseGenA5StateBytes = (sizeof(UnionSparseGenA5GroupState) +
                                                  UnionSparseGenA5Plan::kDmaBlockBytes - 1) /

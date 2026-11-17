@@ -62,8 +62,6 @@ def make_inputs(s):
                 idx[:,pos]=vals
                 cnt[:,pos]=k
                 continue
-            if s["residual_block_mode"] and s["mask_type"] == 1:
-                blocks = max(0, ek[b]-eq[b]+row+1)//y
             n = min(k, (0, 1, 3, k//2, k)[(row+b)%5], blocks)
             cnt[:, pos] = n
             for head in range(h):
@@ -90,12 +88,20 @@ def geometry(s, eq, ek):
 def reference(s, inputs, qo, eq, ek):
     """Compatibility adapter; all CPU output computation lives in tests/golden.py."""
     del qo
-    _, groups, logical = geometry(s, eq, ek)
-    return tuple(aclnn_union_sparse_gen(
+    shapes, groups, logical = geometry(s, eq, ek)
+    exact = aclnn_union_sparse_gen(
         *inputs, (s["block_x"], s["block_y"]), s["union_size"], s["mask_type"],
         s["max_q_seqlen"], s["max_kv_seqlen"], s["layout_sparse_pattern"],
         s["is_input_idx_sorted"], s["residual_block_mode"], groups, logical,
-    ))
+    )
+    # The unchanged Torch adapter can reserve extra residual padding. Adapt only
+    # storage shape here; every valid ID, count and mask bit comes from golden.py.
+    out = [torch.full(shape, -1 if i == 0 else 0, dtype=torch.int32) for i, shape in enumerate(shapes)]
+    capacity = exact.union_sparse_idx.shape[2]
+    out[0][:, :, :capacity] = exact.union_sparse_idx
+    out[1].copy_(exact.union_sparse_count)
+    out[2][:, :, :capacity*s['block_y']] = exact.exact_mask
+    return tuple(out)
 
 
 class Aclnn:

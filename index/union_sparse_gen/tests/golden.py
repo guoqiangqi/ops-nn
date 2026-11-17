@@ -11,8 +11,9 @@ aclnn_union_sparse_gen has the ACLNN input signature and returns three tensors.
 The vectorized implementation is the only CPU reference. Every accuracy
 executor imports this module.
 Length tensors take priority over max attributes; only a family with both
-length tensors absent uses its max as a fixed length. Device code is not imported. Residual=1 adds the incomplete visible tail: causal visible length
-for maskType=1, full effective KV length for maskType=0.
+length tensors absent uses its max as a fixed length. Device code is not imported. Residual=1 only completes mask membership for an
+incomplete visible tail already in the explicit union; it never changes IDs or counts.
+Visible length is causal for maskType=1, full effective KV length for maskType=0.
 """
 from __future__ import annotations
 
@@ -145,7 +146,8 @@ def _prepare(
             raise ValueError(f"{name} must match effective length geometry: expected {expected}, got {value}")
     if logical > (1 << 31) - 1 or top_k > ((1 << 63) - 1) // union_size - residual_block_mode:
         raise ValueError("capacity bounds overflow")
-    capacity = min(union_size * (top_k + residual_block_mode), logical)
+    # Residual only changes mask membership, so it needs no additional ID slots.
+    capacity = min(union_size * top_k, logical)
     if heads * groups * capacity * block_y * 4 > (1 << 63) - 1:
         raise ValueError("output byte size overflows int64")
     return heads, top_k, q_offsets, q_lens, kv_lens, groups, capacity
@@ -199,19 +201,6 @@ def build_union_sparse_gen_fast(
                     & (selected >= 0)
                     & (selected < request_logical_blocks)
                 )
-                if residual_block_mode:
-                    visible = (kv_len - q_len + local_start + torch.arange(rows) + 1
-                               if mask_type == 1 else torch.full((rows,), kv_len, dtype=torch.int64))
-                    valid &= (
-                        selected < visible.clamp_min(0).floor_divide(block_y)[:, None]
-                    )
-                    selected = torch.cat(
-                        (selected, visible.floor_divide(block_y)[:, None]), dim=1
-                    )
-                    tail_valid = ((visible > 0) & (visible.remainder(block_y) != 0))[
-                        :, None
-                    ]
-                    valid = torch.cat((valid, tail_valid), dim=1)
                 blocks = torch.unique(selected[valid], sorted=True)
                 size = int(blocks.numel())
                 union_idx[head, group, :size] = blocks.to(torch.int32)
@@ -222,15 +211,16 @@ def build_union_sparse_gen_fast(
                 kv_position = blocks[:, None] * block_y + lane_offsets[None, :]
                 for slot in range(rows):
                     row_values = torch.unique(selected[slot][valid[slot]], sorted=True)
-                    if row_values.numel() == 0:
-                        continue
-
-                    positions = torch.searchsorted(row_values, blocks)
-                    clipped = positions.clamp(max=row_values.numel() - 1)
-                    present = (positions < row_values.numel()) & (
-                        row_values[clipped] == blocks
-                    )
+                    present = torch.zeros_like(blocks, dtype=torch.bool)
+                    if row_values.numel():
+                        positions = torch.searchsorted(row_values, blocks)
+                        clipped = positions.clamp(max=row_values.numel() - 1)
+                        present = (positions < row_values.numel()) & (row_values[clipped] == blocks)
                     causal_limit = kv_len - q_len + local_start + slot
+                    visible = causal_limit + 1 if mask_type == 1 else kv_len
+                    if residual_block_mode and visible > 0 and visible % block_y:
+                        # Complete membership only for a tail already in the explicit union.
+                        present |= blocks == visible // block_y
                     allowed = kv_position < kv_len
                     if mask_type == 1:
                         allowed &= kv_position <= causal_limit

@@ -154,34 +154,60 @@ TEST(UnionSparseGenInferShape, FullyFixedAutomaticGeometry)
     c.groups = c.logical = -1;
     std::array<gert::Shape, kOutputCount> outputs;
     ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outputs[0], (gert::Shape{2, 4, 2}));
-    EXPECT_EQ(outputs[2], (gert::Shape{2, 4, 256}));
+    EXPECT_EQ(outputs[0], (gert::Shape{2, 4, 128}));
+    EXPECT_EQ(outputs[2], (gert::Shape{2, 4, 16384}));
     c.topK = 1;
     c.maxKv = 2049;
     c.residual = 1;
     ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outputs[0], (gert::Shape{2, 4, 16}));
-    EXPECT_EQ(outputs[2], (gert::Shape{2, 4, 2048}));
+    EXPECT_EQ(outputs[0], (gert::Shape{2, 4, 8}));
+    EXPECT_EQ(outputs[2], (gert::Shape{2, 4, 1024}));
 }
 
-TEST(UnionSparseGenInferShape, DerivesCapacityFromInputAndLogicalDomain)
+TEST(UnionSparseGenInferShape, PositiveCapacityAttributeIsUsedVerbatim)
 {
     for (int64_t logical : {1, 8, 127, 128, 129, 2048}) {
         ShapeCase c;
         c.logical = logical;
         std::array<gert::Shape, kOutputCount> outputs;
         ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
-        const int64_t capacity = logical < 128 ? logical : 128;
+        const int64_t capacity = logical;
         EXPECT_EQ(outputs[0], (gert::Shape{2, 3, capacity}));
         EXPECT_EQ(outputs[2], (gert::Shape{2, 3, capacity * 128}));
     }
 }
 
-TEST(UnionSparseGenInferShape, RejectsInvalidLogicalDomain)
+TEST(UnionSparseGenInferShape, NonpositiveAttributesUseOnlyShapes)
+{
+    for (int64_t automatic : {int64_t(-9223372036854775807LL - 1), int64_t(-2), int64_t(-1), int64_t(0)}) {
+        for (unsigned flags = 0; flags < 16; ++flags) {
+            ShapeCase c;
+            c.qPrefix = flags & 1U;
+            c.kvPrefix = flags & 2U;
+            c.usedQ = flags & 4U;
+            c.usedKv = flags & 8U;
+            c.maxQ = c.qPrefix || c.usedQ ? -9223372036854775807LL - 1 : 16;
+            c.maxKv = c.kvPrefix || c.usedKv ? 9223372036854775807LL : 5;
+            c.groups = c.logical = automatic;
+            std::array<gert::Shape, kOutputCount> outputs;
+            // This fixture provides shapes only, with no tensor data or device context.
+            ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+            EXPECT_EQ(outputs[0], (gert::Shape{2, 5, 128}));
+            EXPECT_EQ(outputs[1], (gert::Shape{2, 5}));
+            EXPECT_EQ(outputs[2], (gert::Shape{2, 5, 16384}));
+        }
+    }
+}
+
+TEST(UnionSparseGenInferShape, ExplicitDimensionsCanOverallocate)
 {
     ShapeCase c;
-    c.logical = 0;
+    c.groups = 12;
+    c.logical = 4096;
     std::array<gert::Shape, kOutputCount> outputs;
+    ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outputs[0], (gert::Shape{2, 12, 4096}));
+    c.logical = 9223372036854775807LL;
     EXPECT_EQ(Infer(c, outputs), ge::GRAPH_FAILED);
 }
 

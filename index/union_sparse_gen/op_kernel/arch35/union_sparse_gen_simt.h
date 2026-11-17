@@ -10,6 +10,7 @@
 #ifndef UNION_SPARSE_GEN_SIMT_H
 #define UNION_SPARSE_GEN_SIMT_H
 
+#include "utils/debug/asc_assert.h"
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
 #include "union_sparse_gen_a5_tiling_data.h"
@@ -77,6 +78,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
         OffsetT qStart = 0;
         OffsetT qLen = 0;
         OffsetT localGroup = 0;
+        bool found = false;
         for (OffsetT batch = 0; batch < batchSize; ++batch) {
             qStart = cuSqlenQ != nullptr ? static_cast<OffsetT>(cuSqlenQ[batch]) : batch * (totalQ / batchSize);
             const OffsetT qCapacity = cuSqlenQ != nullptr ?
@@ -91,11 +93,25 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
             if (remaining < groups) {
                 request = batch;
                 localGroup = remaining;
+                found = true;
                 break;
             }
             remaining -= groups;
         }
 
+        if (!found) {
+            const OffsetT outputBase = workId * unionCapacity;
+            if (subgroupLane == 0) {
+                unionCount[workId] = 0;
+            }
+            for (OffsetT i = subgroupLane; i < unionCapacity; i += GroupWidth) {
+                unionIdx[outputBase + i] = -1;
+            }
+            for (OffsetT i = subgroupLane; i < unionCapacity * blockY; i += GroupWidth) {
+                exactMaskWords[outputBase * blockY + i] = 0;
+            }
+            continue;
+        }
         OffsetT kvLen = 0;
         if constexpr (HasAnySeqUsed) {
             if (hasSeqUsedKv) {
@@ -170,6 +186,10 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
             } else {
                 blockMask = (warpBallot >> static_cast<uint32_t>(subgroup * GroupWidth)) &
                             ((static_cast<uint32_t>(1) << static_cast<uint32_t>(GroupWidth)) - 1U);
+            }
+            if (rank >= unionCapacity) {
+                __asc_simt_vf::__trap();
+                return;
             }
             if (subgroupLane == 0) {
                 unionIdx[unionBase + rank] = block;
