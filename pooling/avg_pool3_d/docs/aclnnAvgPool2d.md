@@ -133,7 +133,7 @@ aclnnStatus aclnnAvgPool2d(
       <td>paddings</td>
       <td>输入</td>
       <td>在输入的H、W方向上padding补0的层数，公式中的paddings。</td>
-      <td>长度为1（padH=padW）或2（padH, padW），数值不能小于0。</td>
+      <td>长度为1（padH=padW）或2（padH, padW），数值在[0, kernelSize/2]的范围内。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -325,6 +325,8 @@ aclnnStatus aclnnAvgPool2d(
 
 - 确定性计算：
   - aclnnAvgPool2d默认确定性实现。
+
+- divisorOverride使用INT64类型作为属性输入，而内部按FLOAT32进行计算。当divisorOverride的绝对值大于2^24（16777216）时，可能无法精确表示，存在精度损失。
 
 <!-- npu="910" id7 -->
 - <term>Atlas训练系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1(ALLOW_FP32_DOWN_PRECISION)来允许接口内部cast到FLOAT16进行计算。
