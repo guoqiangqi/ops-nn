@@ -546,7 +546,7 @@ std::vector<Case> Cases()
                 "keepdims_attr_" + std::string(attr) + "_mean" + std::to_string(mean), [=](Case& c) { c.mean = mean; },
                 false);
     // JD uses a shared FP32 Cast, Pow(2), ReduceMean, Add and R3/R5 RealDiv.
-    // A single row preserves the statistic's correspondence without keep_dims.
+    // Even a single-row false graph with legal broadcasting is out of scope.
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16})
         for (int root : {2, 4})
             for (int gammaSwap : {0, 8})
@@ -568,7 +568,7 @@ std::vector<Case> Cases()
                                 c.keep = keep;
                                 c.inferSource = true;
                             },
-                            true);
+                            keep);
                 }
     // T2/T4 retain the rounding point before gamma. E1 also accepts zero
     // epsilon for FP16 input; BF16 zero and E2/E3 remain rejection regressions.

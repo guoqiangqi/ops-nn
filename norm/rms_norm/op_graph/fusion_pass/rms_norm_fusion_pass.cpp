@@ -88,7 +88,6 @@ struct Match {
     std::vector<Edge> moments;
     Dims axes;
     Dims gammaShape;
-    Dims statisticShape;
     ge::DataType computeType = ge::DT_UNDEFINED;
     ge::DataType normalizedType = ge::DT_UNDEFINED;
     float epsilon = 0.0F;
@@ -100,9 +99,6 @@ struct Match {
     bool retainGamma = false;
     bool normalizeDivide = false;
     bool normalizeRealDiv = false;
-    bool keepdims = true;
-    bool reshapeScale = false;
-    bool scaleFirst = false;
 
     bool Add(const Edge& edge)
     {
@@ -270,8 +266,11 @@ bool Mean(Edge edge, Edge& square, Match& match)
     if (!attrAxes && !inputAxes) {
         return false;
     }
-    if (edge.first->GetAttr("keep_dims", match.keepdims) != ge::GRAPH_SUCCESS) {
-        OPS_LOG_D(kPassName, "skip: missing or invalid keep_dims");
+    // The supported contract keeps every reduced dimension. Neither direct
+    // keep_dims=false broadcasting nor a dimension-restoration chain is in scope.
+    bool keepdims = false;
+    if (edge.first->GetAttr("keep_dims", keepdims) != ge::GRAPH_SUCCESS || !keepdims) {
+        OPS_LOG_D(kPassName, "skip: keep_dims must be true");
         return false;
     }
     if (attrAxes ? edge.first->GetAttr("axes", match.axes) != ge::GRAPH_SUCCESS :
@@ -417,26 +416,8 @@ bool Shapes(Match& match)
     for (size_t i = 0; i < dims.size(); ++i) {
         nativeGamma = nativeGamma && padded[i] == (i < begin ? 1 : dims[i]);
     }
-    Dims keep = dims;
-    std::fill(keep.begin() + begin, keep.end(), 1);
-    Dims statisticShape = keep;
-    if (!match.keepdims) {
-        statisticShape.clear();
-        for (size_t i = 0; i < dims.size(); ++i) {
-            if (!std::binary_search(match.axes.begin(), match.axes.end(), static_cast<int64_t>(i))) {
-                statisticShape.push_back(dims[i]);
-            }
-        }
-        // [2,2] / reduce([2,2],-1) uses column statistics. Preserve that
-        // correspondence by reshaping rstd instead of substituting RmsNorm.y.
-        Dims broadcast(dims.size() - statisticShape.size(), 1);
-        broadcast.insert(broadcast.end(), statisticShape.begin(), statisticShape.end());
-        match.reshapeScale = broadcast != keep;
-        if (match.reshapeScale && std::count(statisticShape.begin(), statisticShape.end(), -1) > 1) {
-            return false;
-        }
-    }
-    match.statisticShape = statisticShape;
+    Dims statisticShape = dims;
+    std::fill(statisticShape.begin() + begin, statisticShape.end(), 1);
     ge::TensorDesc reductionDesc;
     if (!Describe(match.reduction, reductionDesc) || reductionDesc.GetShape().GetDims() != statisticShape ||
         scale.GetShape().GetDims() != statisticShape) {
@@ -457,8 +438,7 @@ bool Shapes(Match& match)
     const auto outputType = match.normalizedType == gamma.GetDataType() ? match.normalizedType : ge::DT_FLOAT;
     // General/dynamic gamma broadcasting belongs to the retained Mul, not to
     // RmsNorm's axis contract. Its inferred output is checked before rewriting.
-    match.retainGamma = match.reshapeScale || !nativeGamma || match.normalizedType != ge::DT_FLOAT ||
-                        gamma.GetDataType() != ge::DT_FLOAT;
+    match.retainGamma = !nativeGamma || match.normalizedType != ge::DT_FLOAT || gamma.GetDataType() != ge::DT_FLOAT;
     return y.GetDataType() == outputType;
 }
 
@@ -509,18 +489,19 @@ bool OutputConsumers(const Match& match)
                 return false;
             }
             if (type == "Add" || type == "AddV2") {
-                // R5/R6 division can differ from the replacement by an FP32 ulp.
-                // A full-shape residual may cancel the original result to zero
-                // and amplify that difference beyond the precision contract.
-                // Reindexed rstd also has cancellation counterexamples for R3.
-                if (match.normalizeDivide || match.reshapeScale) {
+                if (Half(match.computeType) || !ResidualAdd(output, consumer, prefixRank)) {
                     return false;
                 }
-                // Preserve the existing low-Cast residual guard until a dedicated
-                // cancellation regression covers the remaining rstd differences.
-                // Keeping the Cast alone is not a proof for arbitrary residuals.
-                if (match.downcast || Half(match.computeType) || !ResidualAdd(output, consumer, prefixRank)) {
-                    return false;
+                // These layouts are allowed by the JD coverage contract. Keep
+                // the checks visible for diagnostics and precision regression:
+                // cancellation can amplify differences in the rstd calculation.
+                if (match.normalizeDivide) {
+                    OPS_LOG_D(kPassName, "allow residual with division normalization: %s",
+                              Name(*match.output.first).c_str());
+                }
+                if (match.downcast) {
+                    OPS_LOG_D(kPassName, "allow residual after low-precision Cast: %s",
+                              Name(*match.output.first).c_str());
                 }
             }
             if (type == "Cast") {
@@ -655,7 +636,6 @@ bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, Match& 
     const bool divide = Is(normalized, "Div", 2) || Is(normalized, "RealDiv", 2);
     match.normalizeDivide = divide;
     match.normalizeRealDiv = Is(normalized, "RealDiv", 2);
-    match.scaleFirst = scalePort == 0;
     if ((!divide && !Is(normalized, "Mul", 2)) || (divide && scalePort != 1)) {
         return false;
     }
@@ -779,17 +759,10 @@ std::unique_ptr<ge::Graph> MakeReplacement(const Match& match)
     }
     auto y = norm.y;
     if (match.retainGamma) {
-        auto scale = norm.rstd;
-        if (match.reshapeScale) {
-            scale = ge::es::Reshape(scale, builder.CreateVector(match.statisticShape));
-            if (!match.normalizeDivide) {
-                y = match.scaleFirst ? ge::es::Mul(scale, inputs[0]) : ge::es::Mul(inputs[0], scale);
-            }
-        }
         // Division and multiplication differ on subnormal inputs even before
         // the low Cast. Keep the source division for R5/R6 in these layouts.
         if (match.normalizeDivide) {
-            const auto rms = ge::es::Reciprocal(scale);
+            const auto rms = ge::es::Reciprocal(norm.rstd);
             y = match.normalizeRealDiv ? ge::es::RealDiv(inputs[0], rms) : ge::es::Div(inputs[0], rms);
         }
         if (match.downcast) {

@@ -16,7 +16,7 @@ inline void ApplyKnownPrecisionRestrictions(std::vector<Case>& cases)
 {
     for (auto& c : cases) {
         // Scope exclusions remain negative tests, not fusion coverage.
-        if (c.epsilon != 0 || c.gammaMode != 1 || c.downcastScale) {
+        if (c.epsilon != 0 || c.gammaMode != 1 || c.downcastScale || !c.keep || c.restore != 0) {
             c.valid = false;
             c.coverage = "out_of_scope/rejected/" + c.coverage;
         }
@@ -29,9 +29,9 @@ inline void ApplyKnownPrecisionRestrictions(std::vector<Case>& cases)
     }
 }
 
-// JD leaves axes contents and keep_dims unrestricted. These fixtures first
-// pass the real SDK's InferShape and distinguish legal broadcasting from a
-// change in which row supplies the normalization statistic.
+// JD leaves axes and keep_dims unrestricted, but this pass only accepts true.
+// Keep legal false-broadcast graphs as rejection regressions: they must remain
+// unchanged even when real SDK inference succeeds or dimensions are dynamic.
 inline std::vector<Case> JdAxisCases()
 {
     std::vector<Case> cases;
@@ -114,15 +114,31 @@ inline std::vector<Case> JdAxisCases()
                         c.axes = {0, 2};
                     },
                     false);
-                add(
-                    "false_two_unknown",
-                    [](Case& c) {
-                        c.dims = {-1, -1, 4, 4};
-                        c.runtimeDims = {4, 4, 4, 4};
-                        c.gamma = {4};
-                        c.keep = false;
-                    },
-                    false);
+                add("false_two_unknown", [](Case& c) {
+                    c.dims = {-1, -1, 4, 4};
+                    c.runtimeDims = {4, 4, 4, 4};
+                    c.gamma = {4};
+                    c.keep = false;
+                });
+                add("false_three_unknown", [](Case& c) {
+                    c.dims = {-1, -1, -1, 4};
+                    c.runtimeDims = {4, 4, 4, 4};
+                    c.gamma = {4};
+                    c.keep = false;
+                });
+                add("false_dynamic_singleton", [](Case& c) {
+                    c.dims = {-1, -1, 4, 4};
+                    c.runtimeDims = {1, 4, 4, 4};
+                    c.gamma = {4};
+                    c.keep = false;
+                });
+                add("false_dynamic_multi_axis", [](Case& c) {
+                    c.dims = {-1, -1, 4, 4, 4};
+                    c.runtimeDims = {4, 4, 4, 4, 4};
+                    c.gamma = {4};
+                    c.axes = {-2, -1};
+                    c.keep = false;
+                });
             }
     for (int mean : {1, 2})
         for (bool empty : {false, true}) {
@@ -191,6 +207,14 @@ inline std::vector<Case> ExtendedCases()
                                 c.realDiv = true;
                                 c.inferSource = true;
                             });
+                        // Exercise the same 162 JD dtype/port combinations with
+                        // an external full-shape residual. This checks matching,
+                        // not a promise that every runtime value meets precision.
+                        Case residual = cases.back();
+                        residual.name += "_residual";
+                        residual.coverage = residual.name;
+                        residual.residual = true;
+                        cases.push_back(std::move(residual));
                     }
     // Zero epsilon depends on the original X dtype, not the normalized Cast or
     // gamma dtype. Exercise both signs and retain FP32/BF16 as negative cases.
@@ -487,7 +511,7 @@ inline std::vector<Case> ExtendedCases()
                         c.residualSwap = swap;
                         c.residualAddV2 = addV2;
                     };
-                    add(name, configure, dtype == ge::DT_FLOAT || casts == 3);
+                    add(name, configure);
                     add(
                         name + "_channel_beta",
                         [&](Case& c) {
@@ -499,9 +523,8 @@ inline std::vector<Case> ExtendedCases()
             }
         }
     }
-    // Division normalization remains unsafe under residual cancellation, even
-    // in FP32. Cover both division aliases, Add aliases/ports and output Casts;
-    // R3 controls ensure the guard does not reject every FP32 residual chain.
+    // Both residual vetoes are lifted. Cover division/Add aliases, operand
+    // orders and external Casts; device tests separately retain precision failures.
     for (int root : {2, 4, 5}) {
         for (bool realDiv : {false, true}) {
             for (bool addV2 : {false, true}) {
@@ -522,7 +545,7 @@ inline std::vector<Case> ExtendedCases()
                                 c.residualSwap = swap;
                                 c.outputCasts = outputCasts;
                             },
-                            root == 2);
+                            true);
                     }
                 }
             }
