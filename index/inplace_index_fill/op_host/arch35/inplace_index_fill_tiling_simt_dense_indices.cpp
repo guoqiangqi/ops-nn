@@ -125,9 +125,9 @@ void InplaceIndexFillTilingSimtDenseIndices::DoIndicesTilingTask()
     inputData.indicesUbFactor = indicesUbFactor;
 }
 
-uint32_t InplaceIndexFillTilingSimtDenseIndices::GetSortTmpSize(uint32_t shapeSize)
+uint32_t InplaceIndexFillTilingSimtDenseIndices::GetSortTmpSize(int64_t shapeSize)
 {
-    std::vector<int64_t> shapeVec = {static_cast<int64_t>(shapeSize)};
+    std::vector<int64_t> shapeVec = {shapeSize};
     ge::Shape srcShape(shapeVec);
     AscendC::SortConfig config;
     config.type = AscendC::SortType::RADIX_SORT;
@@ -148,7 +148,7 @@ int64_t InplaceIndexFillTilingSimtDenseIndices::CalcUsedBufSize(int64_t indicesU
     int64_t vfLen = static_cast<int64_t>(Ops::Base::GetVRegSize(context_)) / indicesDtypeSize;
     int64_t indicesBuffSize = Ops::Base::CeilDiv(indicesUbFactor + 1, vfLen) * vfLen * indicesDtypeSize +
                               DENSE_UB_ALIGN_VALUE;
-    int64_t sortNeedTmpSize = static_cast<int64_t>(GetSortTmpSize(static_cast<uint32_t>(indicesUbFactor)));
+    int64_t sortNeedTmpSize = static_cast<int64_t>(GetSortTmpSize(indicesUbFactor));
     int64_t calcBufSize = Ops::Base::CeilAlign(indicesUbFactor * indicesDtypeSize, DENSE_UB_ALIGN_VALUE) *
                               static_cast<int64_t>(N_BUFFER) +                          // indicesQueue 占用
                           Ops::Base::CeilAlign(indicesBuffSize, DENSE_UB_ALIGN_VALUE) + // indicesBuff 占用
