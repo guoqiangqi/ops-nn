@@ -149,7 +149,8 @@ struct MaxPool3DGradKsizeOneTilingData {
     // strided 逐行 scatter 切块 (遍历 y 全部输入行, 含 stride 间隙行)
     int64_t rowTaskTotal = 0; // = ncTotal * dIn * hIn
     int64_t rowTaskPerCore = 0;
-    int64_t rowTaskTail = 0;
+    int64_t rowTaskTail = 0; // 前 rowTaskTail 个核各多处理 alignRows 行
+    int64_t alignRows = 1;   // 打包对齐行数(1=逐行, hIn=D·H·W 对齐, dIn*hIn=NC 对齐)
     int64_t ncTotal = 0;
     int64_t dOut = 0;
     int64_t hOut = 0;

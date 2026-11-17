@@ -88,9 +88,6 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
     } else {
         // 遍历 y 的所有输入行(含 stride 间隙行), 保证非网格位置被正确置零
         int64_t rowTaskTotal = inputData_->nX * inputData_->cX * inputData_->dX * inputData_->hX;
-        usedCoreNum_ = std::max(int64_t(1), std::min(coreNum, rowTaskTotal));
-        int64_t rowTaskPerCore = rowTaskTotal / usedCoreNum_;
-        int64_t rowTaskTail = rowTaskTotal - rowTaskPerCore * usedCoreNum_;
         // grad 缓冲填满 UB(与 y 块各占一半, 双缓冲), w 过大时拆 w 分多次读
         int64_t vlT1 = Ops::Base::GetVRegSize(context) / dtypeSize;
         int64_t availableUbBytes = ubSize - UB_RESVERVED_SIZE;
@@ -106,8 +103,8 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
             wInner = (wInner / inputData_->wStride) * inputData_->wStride;
         }
         int64_t outRowBufElems = Ops::Base::CeilAlign(wInner, ubBlockElems);
-        int64_t rowsPerBlock = std::max(int64_t(1), yBufElems / outRowBufElems);
-        rowsPerBlock = std::min(rowsPerBlock, rowTaskPerCore);
+        // 一个 y 块受 UB 预算约束, 最多容纳 maxRowsPerBlock 行
+        int64_t maxRowsPerBlock = std::max(int64_t(1), yBufElems / outRowBufElems);
 
         // 打包维度: W 拆 / H·W / D·H·W / NC·D·H·W, 据此对齐 block 边界
         int64_t alignRows = 1;
@@ -120,14 +117,23 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
                 alignRows = inputData_->dX * inputData_->hX; // NC·D·H·W 打包, 对齐 nc
             }
         }
-        if (alignRows > 1) {
-            rowTaskPerCore = (rowTaskPerCore / alignRows) * alignRows;
-            rowTaskPerCore = std::max(alignRows, rowTaskPerCore);
-            rowTaskPerCore = std::min(rowTaskPerCore, rowTaskTotal);
-            rowTaskTail = rowTaskTotal - rowTaskPerCore * (usedCoreNum_ - 1);
-            rowsPerBlock = (rowsPerBlock / alignRows) * alignRows;
-            rowsPerBlock = std::max(alignRows, rowsPerBlock);
+        // 一个 y 块若连一个打包组都放不下, 退化为逐行(不打包)
+        if (alignRows > maxRowsPerBlock) {
+            alignRows = 1;
         }
+
+        // 按打包组(alignRows 行)为单位分核, 保证每核区间与 block 边界都对齐且总和等于 rowTaskTotal
+        int64_t totalGroups = rowTaskTotal / alignRows;
+        usedCoreNum_ = std::max(int64_t(1), std::min(coreNum, totalGroups));
+        int64_t groupsPerCore = totalGroups / usedCoreNum_;
+        int64_t tailGroups = totalGroups - groupsPerCore * usedCoreNum_;
+        int64_t rowTaskPerCore = groupsPerCore * alignRows;
+        int64_t rowTaskTail = tailGroups; // 前 tailGroups 个核各多处理 alignRows 行
+
+        // 每块行数对齐到打包组, 且不超过 UB 预算与每核任务量
+        int64_t rowsPerBlock = (maxRowsPerBlock / alignRows) * alignRows;
+        rowsPerBlock = std::max(alignRows, rowsPerBlock);
+        rowsPerBlock = std::min(rowsPerBlock, rowTaskPerCore);
 
         // fp16 索引为 uint16(int16 中间量), 块内元素数需 < 32768 避免溢出
         if (dtypeSize == FLOAT16_SIZE) {
@@ -140,6 +146,7 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
         tilingData->rowTaskTotal = rowTaskTotal;
         tilingData->rowTaskPerCore = rowTaskPerCore;
         tilingData->rowTaskTail = rowTaskTail;
+        tilingData->alignRows = alignRows;
         tilingData->gradRowBufElems = gradRowBufElems;
         tilingData->outRowBufElems = outRowBufElems;
         tilingData->rowsPerBlock = rowsPerBlock;
