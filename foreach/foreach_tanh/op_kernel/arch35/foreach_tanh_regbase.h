@@ -10,8 +10,8 @@
 
 /*!
  * \file foreach_tanh_regbase.h
- * \brief Compute policy for ForeachTanh on Ascend950.
- *        FP32 uses the native Tanh API; FP16/BF16 promote to FP32 explicitly with two scratch buffers.
+ * \brief Reg-only compute policy for ForeachTanh on Ascend950.
+ *        FP16/BF16 are promoted to FP32, matching the original SIMT kernel.
  */
 
 #ifndef FOREACH_TANH_REGBASE_H
@@ -22,28 +22,27 @@
 namespace ForeachTanh {
 using namespace AscendC;
 
-template <typename T>
-struct TanhPolicy {
-    static constexpr uint32_t kExtraFloatBuffers = (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) ?
-                                                       2U :
-                                                       0U;
+struct TanhOperation {
+    static constexpr bool kPromoteHalf = true;
+    static constexpr bool kPromoteBf16 = true;
 
-    __aicore__ static inline void Run(LocalTensor<T> input, LocalTensor<T> output, uint32_t dataCount)
+    template <typename T>
+    __simd_callee__ static inline void Apply(Reg::RegTensor<T, Reg::RegTraitNumOne>& dst,
+                                             Reg::RegTensor<T, Reg::RegTraitNumOne>& src, Reg::MaskReg& mask)
     {
-        Tanh(output, input, dataCount);
-    }
-
-    __aicore__ static inline void Run(LocalTensor<T> input, LocalTensor<T> output, LocalTensor<float> srcFloat,
-                                      LocalTensor<float> dstFloat, uint32_t dataCount)
-    {
-        Cast(srcFloat, input, RoundMode::CAST_NONE, dataCount);
-        Tanh(dstFloat, srcFloat, dataCount);
-        Cast(output, dstFloat, RoundMode::CAST_RINT, dataCount);
+        Reg::RegTensor<T, Reg::RegTraitNumOne> tmp;
+        Reg::Mins(dst, src, static_cast<T>(8.8f), mask);
+        Reg::Maxs(dst, dst, static_cast<T>(-8.8f), mask);
+        Reg::Muls(tmp, dst, static_cast<T>(2.0f), mask);
+        Reg::Exp(dst, tmp, mask);
+        Reg::Adds(tmp, dst, static_cast<T>(1.0f), mask);
+        Reg::Adds(dst, dst, static_cast<T>(-1.0f), mask);
+        Reg::Div(dst, dst, tmp, mask);
     }
 };
 
 template <typename T, typename Tiling>
-using ForeachTanhRegbase = ForeachFlatRegbase::FlatUnaryKernel<T, T, Tiling, TanhPolicy<T>>;
+using ForeachTanhRegbase = ForeachUnaryRegbase::UnaryApplyKernel<T, Tiling, TanhOperation>;
 } // namespace ForeachTanh
 
 #endif // FOREACH_TANH_REGBASE_H
