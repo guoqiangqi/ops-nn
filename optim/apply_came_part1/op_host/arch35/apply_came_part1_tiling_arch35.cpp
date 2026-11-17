@@ -218,14 +218,16 @@ static ge::graphStatus CheckParamsShape(const gert::TilingContext* context)
     auto inputShape0 = context->GetInputShape(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context, inputShape0);
     auto gradShape = inputShape0->GetStorageShape();
-    OPS_ERR_IF(gradShape.GetShapeSize() == 0,
-               OPS_REPORT_VECTOR_INNER_ERR(context->GetNodeName(), "the gradShape of input should not be empty tensor"),
-               return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gradShape.GetShapeSize() == 0,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "grad", "0",
+                                                              "grad must not be an empty tensor"),
+                    return ge::GRAPH_FAILED);
 
     auto gradDimNum = gradShape.GetDimNum();
     OP_TILING_CHECK(gradDimNum < GRAD_DIM_NUM,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                                    "grad shape dim must be at least 2, but got %zu", gradDimNum),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "grad",
+                                                             std::to_string(gradDimNum).c_str(),
+                                                             "rank must be at least 2"),
                     return ge::GRAPH_FAILED);
 
     auto epsShapeInput = context->GetInputShape(1);
@@ -233,8 +235,9 @@ static ge::graphStatus CheckParamsShape(const gert::TilingContext* context)
     auto epsShape = epsShapeInput->GetStorageShape();
     OP_TILING_CHECK(
         epsShape.GetShapeSize() != 1,
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "eps must contain exactly one element, but got %s",
-                                        Ops::Base::ToString(epsShape).c_str()),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "eps",
+                                                  std::to_string(epsShape.GetShapeSize()).c_str(),
+                                                  "eps must contain exactly one element"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -425,7 +428,7 @@ static ge::graphStatus InitializeApplyCamePart1Tiling(gert::TilingContext* conte
                                                       ApplyCamePart1TilingData& tilingData, ge::DataType& dataType)
 {
     OP_TILING_CHECK(CheckParamsShape(context) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1Tiling check shape failed."),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ApplyCamePart1Tiling check shape failed; lower layer already reported the first error"),
                     return ge::GRAPH_FAILED);
 
     auto input = context->GetInputDesc(0);
@@ -433,7 +436,8 @@ static ge::graphStatus InitializeApplyCamePart1Tiling(gert::TilingContext* conte
     auto epsInput = context->GetInputDesc(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context, epsInput);
     OP_TILING_CHECK(epsInput->GetDataType() != ge::DT_FLOAT,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 eps must be float32."),
+                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "eps",
+                                              Ops::Base::ToString(epsInput->GetDataType()).c_str(), "float32"),
                     return ge::GRAPH_FAILED);
     dataType = input->GetDataType();
     int64_t inputElementBytes = 0;
@@ -452,21 +456,26 @@ static ge::graphStatus InitializeApplyCamePart1Tiling(gert::TilingContext* conte
     auto storageInputShape = context->GetInputShape(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context, storageInputShape);
     auto inputShape = storageInputShape->GetStorageShape();
-    OP_TILING_CHECK(
-        (inputShape.GetDimNum() < GRAD_DIM_NUM),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 input dimNum=(%lu) must be at least 2.",
-                                        inputShape.GetDimNum()),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((inputShape.GetDimNum() < GRAD_DIM_NUM),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "grad",
+                                                             std::to_string(inputShape.GetDimNum()).c_str(),
+                                                             "rank must be at least 2"),
+                    return ge::GRAPH_FAILED);
 
     auto N = inputShape.GetDim(inputShape.GetDimNum() - 2);
     auto M = inputShape.GetDim(inputShape.GetDimNum() - 1);
     int64_t inputNum = 1;
     for (size_t i = 0; i < inputShape.GetDimNum(); ++i) {
         int64_t dim = inputShape.GetDim(i);
-        OP_TILING_CHECK(
-            dim <= 0 || inputNum > std::numeric_limits<int64_t>::max() / dim,
-            VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 input shape product overflows."),
-            return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(dim <= 0,
+                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "grad",
+                                                                 std::to_string(dim).c_str(),
+                                                                 "all dimensions must be positive"),
+                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(inputNum > std::numeric_limits<int64_t>::max() / dim,
+                        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "grad", "overflow",
+                                                                  "input shape product overflows int64"),
+                        return ge::GRAPH_FAILED);
         inputNum *= dim;
     }
     constexpr int64_t kOutputElementBytes = sizeof(float);
@@ -478,14 +487,15 @@ static ge::graphStatus InitializeApplyCamePart1Tiling(gert::TilingContext* conte
         inputNum > maxTensorBytes / inputElementBytes || sumGradRElements > maxTensorBytes / kOutputElementBytes ||
             sumGradCElements > maxTensorBytes / kOutputElementBytes ||
             batchCount > maxTensorBytes / kOutputElementBytes,
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 tensor byte size overflows."),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "grad", "overflow",
+                                                  "tensor byte size overflows int64"),
         return ge::GRAPH_FAILED);
     tilingData.set_N(N);
     tilingData.set_M(M);
     tilingData.set_batchCount(batchCount);
 
     OP_TILING_CHECK(UpdateTilingMsg(context, tilingData) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "UpdateTilingMsg fail."),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "UpdateTilingMsg fail; lower layer already reported the first error"),
                     return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -518,13 +528,13 @@ static ge::graphStatus CalculateApplyCamePart1Tiling(gert::TilingContext* contex
 
     tilingData.set_directBatchMode(0);
     OP_TILING_CHECK(CalcNdimTiling(context, tilingData) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "CalcNdimTiling fail."),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CalcNdimTiling fail; lower layer already reported the first error"),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(CalcMdimTiling(context, tilingData) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "CalcMdimTiling fail."),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CalcMdimTiling fail; lower layer already reported the first error"),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(CalcBatchSplit(context, tilingData) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "CalcBatchSplit fail."),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CalcBatchSplit fail; lower layer already reported the first error"),
                     return ge::GRAPH_FAILED);
 
     return CalculateApplyCamePart1Workspace(context, tilingData);
@@ -557,13 +567,13 @@ ge::graphStatus TilingApplyCamePart1(gert::TilingContext* context)
     ApplyCamePart1TilingData tilingData;
     ge::DataType dataType = ge::DT_UNDEFINED;
     OP_TILING_CHECK(InitializeApplyCamePart1Tiling(context, tilingData, dataType) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Initialize tiling data failed."),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Initialize tiling data failed; lower layer already reported the first error"),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(CalculateApplyCamePart1Tiling(context, tilingData) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Calculate tiling data failed."),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Calculate tiling data failed; lower layer already reported the first error"),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(ApplyCamePart1SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 set tilingData fail."),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ApplyCamePart1 set tilingData fail; lower layer already reported the first error"),
                     return ge::GRAPH_FAILED);
     LogApplyCamePart1Tiling(tilingData, dataType);
 
