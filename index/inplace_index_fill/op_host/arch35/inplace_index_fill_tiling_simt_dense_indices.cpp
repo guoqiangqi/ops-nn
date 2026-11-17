@@ -152,7 +152,7 @@ int64_t InplaceIndexFillTilingSimtDenseIndices::CalcUsedBufSize(int64_t indicesU
     int64_t calcBufSize = Ops::Base::CeilAlign(indicesUbFactor * indicesDtypeSize, DENSE_UB_ALIGN_VALUE) *
                               static_cast<int64_t>(N_BUFFER) +                          // indicesQueue 占用
                           Ops::Base::CeilAlign(indicesBuffSize, DENSE_UB_ALIGN_VALUE) + // indicesBuff 占用
-                          Ops::Base::CeilAlign(indicesUbFactor * static_cast<int64_t>(sizeof(int32_t)),
+                          Ops::Base::CeilAlign(static_cast<int64_t>(indicesUbFactor * sizeof(int32_t)),
                                                DENSE_UB_ALIGN_VALUE) +                 // uniqueIdBuff 占用
                           Ops::Base::CeilAlign(sortNeedTmpSize, DENSE_UB_ALIGN_VALUE); // sort 排序 tmp 占用
     return calcBufSize;
