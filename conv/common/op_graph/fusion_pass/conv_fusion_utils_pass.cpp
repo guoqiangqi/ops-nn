@@ -90,6 +90,31 @@ bool ConvFusionUtilsPass::CheckSocList(const std::map<std::string, NpuArch>& soc
     return false;
 }
 
+bool ConvFusionUtilsPass::CheckArchList(const std::set<NpuArch>& archList, NpuArch& npuArch, bool supportFuse)
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    FUSION_PASS_CHECK(
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != GRAPH_SUCCESS,
+        OP_LOGW(UTIL_NAME, "Get platform_info failed."), return false);
+    const NpuArch curArch = static_cast<NpuArch>(platformInfo.soc_info.arch_type);
+
+    if (archList.count(curArch) != 0U) {
+        npuArch = curArch;
+        OP_LOGD(UTIL_NAME, "Current NpuArch is DAV_%u.", npuArch);
+        return true;
+    }
+
+    if (supportFuse && IsFuseSoc()) {
+        OP_LOGD(UTIL_NAME, "Current platform is cube_vector_combine=fuse.");
+        return true;
+    }
+
+    OP_LOGD(UTIL_NAME, "Current arch %d not in check list %s.", platformInfo.soc_info.arch_type,
+            ArchListToString(archList).c_str());
+    return false;
+}
+
 const std::string& ConvFusionUtilsPass::GetArchKey()
 {
     fe::PlatFormInfos platFormInfos;

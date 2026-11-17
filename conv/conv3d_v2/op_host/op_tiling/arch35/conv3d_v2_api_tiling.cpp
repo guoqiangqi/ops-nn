@@ -25,6 +25,7 @@
 #include "conv3d_v2/op_kernel/conv3d_v2_tiling_data.h"
 #include "../conv3d_api_tiling_utils.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;
@@ -506,7 +507,7 @@ bool Conv3dTiling::CheckShapeBBModePhase1()
 
 bool Conv3dTiling::CheckSoc()
 {
-    if (this->platformInfo.npuArch != NpuArch::DAV_3510 && this->platformInfo.npuArch != NpuArch::DAV_9201 &&
+    if (this->platformInfo.npuArch != Ops::Base::DAV_3510 && this->platformInfo.npuArch != NpuArch::DAV_9201 &&
         this->platformInfo.npuArch != NpuArch::DAV_9202) {
         OP_LOGE(nodeType, "current Soc Version does not support");
         return false;

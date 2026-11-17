@@ -185,7 +185,7 @@ bool DepthwiseToConv2dFusionPass::MeetRequirements(const GNode& depthwiseNode)
 {
     InitMember();
 
-    isNdSoc = ConvFusionUtilsPass::CheckSocList(ND_SOC_LIST, npuArch, true);
+    isNdSoc = ConvFusionUtilsPass::CheckArchList(ND_ARCH_LIST, npuArch, true);
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvDescInfo(depthwiseNode, convDescInfo), return false);
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do DepthwiseToConv2dFusionPass.");
 

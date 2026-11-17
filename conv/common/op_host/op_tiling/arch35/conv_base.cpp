@@ -376,7 +376,7 @@ void ConvBase::GetSupportedFormats(bool is2dFlag, std::stringstream& ss,
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     NpuArch npuArch = ascendcPlatform.GetCurNpuArch();
     std::string archKey;
-    if (npuArch == NpuArch::DAV_3510) {
+    if (npuArch == Ops::Base::DAV_3510) {
         archKey = NPU_ARCH_KEY_3510;
     } else if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
         archKey = NPU_ARCH_KEY_9201;

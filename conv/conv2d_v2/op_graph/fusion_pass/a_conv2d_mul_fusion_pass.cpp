@@ -207,7 +207,7 @@ bool AConv2dMulFusion::MeetRequirements(const GNode& convNode)
         return false;
     }
 
-    isDav3510 = ConvFusionUtilsPass::CheckSocList(ND_SOC_LIST, npuArch);
+    isDav3510 = ConvFusionUtilsPass::CheckArchList(ND_ARCH_LIST, npuArch);
 
     auto convConsumers = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
     FUSION_PASS_CHECK(
