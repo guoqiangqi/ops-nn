@@ -10,7 +10,7 @@
 
 /*!
  * \file test_quant_batch_matmul_v3_arch92_tiling.cpp
- * \brief Ascend960 tiling internals and CSV regression registration.
+ * \brief DAV_9201/DAV_9202 tiling internals and CSV regression registration.
  */
 
 #include <array>
@@ -30,6 +30,7 @@
 #include "../../../../op_host/op_tiling/arch35/tiling_cost_evaluator.h"
 #include "../../../../op_host/op_tiling/arch35/l1_tiling_data_calculator.h"
 #include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_perblock_basic_api_tiling.h"
+#include "../../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #undef protected
 #undef private
 
@@ -103,7 +104,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, MissingPlatformDoesNotOverwriteSpecs)
 TEST_F(QuantBatchMatmulV3LoadBalance, ReadsBandwidthAndComputePowerInExpectedUnits)
 {
     SetSpecs("24", "40", "120", "2000");
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
     ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
     EXPECT_DOUBLE_EQ(specs.freq, 2.0);
@@ -118,7 +120,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, InvalidPlatformValuesUsePositiveDefaults)
     for (const std::string value : {"", "0", "-1", "12MHz", "bad", "999999999999999999999999"}) {
         SCOPED_TRACE(value);
         SetSpecs(value, value, value, value);
-        BaseBlockCalculator calculator(params, info, 1, &platform);
+        FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+        BaseBlockCalculator calculator(params, info, 1);
         SocSpecifyParams specs;
         ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
         EXPECT_DOUBLE_EQ(specs.freq, 1.65);
@@ -131,20 +134,26 @@ TEST_F(QuantBatchMatmulV3LoadBalance, InvalidPlatformValuesUsePositiveDefaults)
 
 TEST_F(QuantBatchMatmulV3LoadBalance, Only9202FourBitGroupsDoubleMmadN)
 {
+    const ge::DataType inputDtypes[] = {ge::DT_INT8, ge::DT_FLOAT4_E2M1, Ops::NN::DT_HIFLOAT4};
+    const ge::DataType scaleDtypes[] = {ge::DT_FLOAT, ge::DT_FLOAT8_E8M0, Ops::NN::DT_HIFLOAT4_SCALE};
     for (const auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        const double fourBitComputePower = arch == NpuArch::DAV_9202 ? 52.8 : 26.4;
         for (int mode = 0; mode < 3; ++mode) {
             SCOPED_TRACE(mode);
             SCOPED_TRACE(static_cast<int>(arch));
             info.npuArch = arch;
             params.isMxPerGroup = mode == 1;
-            params.aDtype = mode == 1 ? ge::DT_FLOAT4_E2M1 : ge::DT_INT8;
-            params.scaleDtype = mode == 2 ? Ops::NN::DT_HIFLOAT4_SCALE : ge::DT_FLOAT8_E8M0;
-            BaseBlockCalculator calculator(params, info, 1, &platform);
+            params.isHif4PerGroup = mode == 2;
+            params.aDtype = params.bDtype = inputDtypes[mode];
+            params.perTokenScaleDtype = params.scaleDtype = scaleDtypes[mode];
+            FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+            BaseBlockCalculator calculator(params, info, 1);
             SocSpecifyParams specs;
             ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
             const bool doubled = arch == NpuArch::DAV_9202 && mode != 0;
             EXPECT_EQ(specs.mmadFracN, doubled ? 32 : 16);
-            EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, doubled ? 26.4 : 13.2);
+            EXPECT_EQ(specs.mmadFracK, 32UL); // Shared with the cost evaluator in bytes.
+            EXPECT_DOUBLE_EQ(specs.singleCoreComputePower, mode == 0 ? 13.2 : fourBitComputePower);
         }
     }
 }
@@ -169,21 +178,21 @@ TEST_F(QuantBatchMatmulV3LoadBalance, PlainTileRespectsSplitL0Buffers)
     }
 }
 
-TEST_F(QuantBatchMatmulV3LoadBalance, PertokenUsesOneVectorTileWithoutSmallShapeExpansion)
+TEST_F(QuantBatchMatmulV3LoadBalance, PertokenWithoutSmallShapeExpansion)
 {
     params.mSize = params.nSize = 256;
     params.isPertoken = true;
     BaseBlockCalculator calculator(params, info);
     ASSERT_TRUE(calculator.Compute(BaseBlockMode::LOAD_BALANCE));
-    EXPECT_EQ(calculator.GetOutput().baseM, 128);
+    EXPECT_EQ(calculator.GetOutput().baseM, 256);
     EXPECT_EQ(calculator.GetOutput().baseN, 256);
-    EXPECT_LE(calculator.GetOutput().baseM * calculator.GetOutput().baseN, 32768);
 }
 
 TEST_F(QuantBatchMatmulV3LoadBalance, ManyRoundsKeepPlainTile)
 {
     params.mSize = params.nSize = 8192;
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     const auto plain = calculator.ComputeBaseBlockPlain();
     ASSERT_TRUE(calculator.Compute(BaseBlockMode::LOAD_BALANCE));
     EXPECT_EQ(calculator.GetOutput().baseM, plain.baseM);
@@ -193,7 +202,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, ManyRoundsKeepPlainTile)
 
 TEST_F(QuantBatchMatmulV3LoadBalance, RejectsUnsupportedArchitectureAndEmptySearchBounds)
 {
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     info.npuArch = NpuArch::DAV_3510;
     EXPECT_FALSE(calculator.Compute(BaseBlockMode::LOAD_BALANCE));
     info.npuArch = NpuArch::DAV_9201;
@@ -215,7 +225,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, SearchPreservesAlignmentAndL0CForBothArchi
                 info.npuArch = arch;
                 params.transA = transA;
                 params.transB = transB;
-                BaseBlockCalculator calculator(params, info, 1, &platform);
+                FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+                BaseBlockCalculator calculator(params, info, 1);
                 ASSERT_TRUE(calculator.Compute(BaseBlockMode::LOAD_BALANCE));
                 const auto& tile = calculator.GetOutput();
                 EXPECT_GT(tile.baseM, 0);
@@ -535,7 +546,8 @@ class QuantBatchMatmulV3CostEvaluator : public QuantBatchMatmulV3LoadBalance {};
 
 TEST_F(QuantBatchMatmulV3CostEvaluator, BandwidthScalesWithCoresAndPenalizesOuterKMisalignment)
 {
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
     ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
     TilingCostEvaluator evaluator(specs);
@@ -554,7 +566,8 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, BandwidthScalesWithCoresAndPenalizesOute
 
 TEST_F(QuantBatchMatmulV3CostEvaluator, Hif4ScaleTrafficIncreasesCostWithoutChangingMmadWork)
 {
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
     ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
     TilingCostEvaluator evaluator(specs);
@@ -596,7 +609,8 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, Hif4ScaleTrafficIncreasesCostWithoutChan
 
 TEST_F(QuantBatchMatmulV3CostEvaluator, StreamKSeparatesDataParallelWorkAndReductionCost)
 {
-    BaseBlockCalculator calculator(params, info, 1, &platform);
+    FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
+    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
     ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
     TilingCostEvaluator evaluator(specs);

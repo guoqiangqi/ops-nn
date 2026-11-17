@@ -244,6 +244,7 @@ public:
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
+        this->AICore().AddConfig("ascend960pr", aicoreConfig);
 
         OpAICoreConfig config_kirin;
         config_kirin.DynamicCompileStaticFlag(true)
@@ -275,6 +276,7 @@ public:
             .UnknownShapeFormat(gatherV2FormatKirin);
         this->AICore().AddConfig("kirinx90", config_kirin);
         this->AICore().AddConfig("kirin9030", config_kirin);
+        this->AICore().AddConfig("ascend5162", aicoreConfig);
     }
 };
 
