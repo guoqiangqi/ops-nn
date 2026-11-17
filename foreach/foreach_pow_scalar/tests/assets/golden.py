@@ -77,6 +77,7 @@ def _int_pow(t, exp_scalar):
     exponent = int(exp_scalar)
     np_dtype = _INT_NP_DTYPES[t.dtype]
     bases = t.to(torch.int64).cpu().numpy()
+
     if exponent < 0:
         res = np.where(
             bases == 1,
