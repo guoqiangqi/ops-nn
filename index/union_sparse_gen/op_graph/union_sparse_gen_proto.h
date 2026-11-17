@@ -49,8 +49,8 @@ namespace ge {
  * nonpositive values infer G=floor((T+7*B)/8) from host shape metadata only.
  * Fixed Q uses B=ceil(T/ceil(max_q_seqlen/block_shape[0])); valid storage must fit.
  * @li max_logical_blocks: Optional int64, default -1. Positive values specify output
- * capacity U; nonpositive values infer U=K*union_size. This is not a block-ID bound.
- * G/U must cover the explicit union; residual only changes mask membership. Extra groups
+ * capacity U; nonpositive values infer U=(K+residual)*union_size. This is not a block-ID bound.
+ * G/U must cover the union including residual tails. Extra groups
  * are empty (idx=-1, count=0, mask=0); insufficient U raises a device error.
  * Direct ACLNN takes G/U from the caller's output shapes and ignores these hints.
  * @li max_q_seqlen: Optional int64, default -1. Ignored for every int64 value when
@@ -62,7 +62,9 @@ namespace ge {
  * @li is_input_idx_sorted: Optional bool, default true. Promises ascending valid
  * input prefixes; false allows unsorted input. Duplicate valid IDs are merged.
  * @li residual_block_mode: Optional int64, default 0, uses explicit blocks only.
- * Mode 1 completes mask membership for existing incomplete visible tails; IDs/counts are unchanged.
+ * Mode 1 retains explicit blocks below floor(max(V,0)/Y) and inserts floor(V/Y)
+ * when V>0 and V%Y!=0 before union. V=KV-Q+qLocal+1 for mask_type=1 and KV
+ * for mask_type=0. Added tails affect IDs, counts and masks; complete tails are skipped.
  *
  * @par Outputs:
  * @li union_sparse_idx: INT32 ND tensor of shape [H,G,U]. Contains ascending unique
@@ -70,7 +72,7 @@ namespace ge {
  * @li union_sparse_count: INT32 ND tensor of shape [H,G]. Actual union block counts.
  * @li exact_mask: INT32 ND tensor of shape [H,G,U*Y]. Bit i indicates that group-local
  * query i has explicit/residual membership and can see this KV token. Padding and tokens outside
- * effective KV length are zero. Neither mask type nor residual changes the union or count.
+ * effective KV length are zero. Duplicate explicit/tail IDs are merged.
  *
  * @par Third-party framework compatibility
  * Custom Ascend operator for sparse attention metadata.

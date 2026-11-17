@@ -111,11 +111,22 @@ def matrix():
         automatic_g = (sum(s['q_storage']) + 7*len(s['q_storage']))//8
         ga = (0, -1, -2**63, automatic_g+2)[n%4]
         ua = (0, s['top_k']*8+17, -2**63, -1)[(n//4)%4]
-        g, u = (automatic_g if ga <= 0 else ga), (s['top_k']*8 if ua <= 0 else ua)
+        g, u = (automatic_g if ga <= 0 else ga), ((s['top_k']+residual)*8 if ua <= 0 else ua)
         yield s, ga, ua, g, u
 
 
 def extra_cases():
+    # Exercise inferred residual capacity with >8*K distinct IDs, and no explicit
+    # input at all. Both cases must insert tails before union and mask writeback.
+    for y, mask, ordered, flags, empty in itertools.product(
+            BLOCK_Y, (0, 1), (False, True), (0, 3, 12, 15), (False, True)):
+        presence = tuple(bool(flags & (1 << i)) for i in range(4))
+        s = base_spec(y, presence)
+        s.update(q_storage=[8], q_used=[8], kv_storage=[17*y+1], kv_used=[17*y+1],
+                 max_q_seqlen=8, max_kv_seqlen=17*y+1, top_k=1, heads=1,
+                 mask_type=mask, residual_block_mode=1, is_input_idx_sorted=ordered,
+                 residual_fixture='empty' if empty else 'full')
+        yield s, 0, 0, 1, 16
     # Candidate IDs well above output capacity must not be filtered by capacity.
     for y, ordered, residual, k in itertools.product(BLOCK_Y, (False, True), (0, 1), (1, 513, 1025)):
         s = base_spec(y, (True, True, True, True))
@@ -149,6 +160,9 @@ def main():
         if graph:
             graph.compile(case_id, s, ga, ua, sh)
         inputs, qo, eq, ek = make_inputs(s)
+        if 'residual_fixture' in s:
+            inputs[0][0, :, 0] = torch.arange(8, dtype=torch.int32)
+            inputs[1].fill_(0 if s['residual_fixture'] == 'empty' else 1)
         expected = padded_reference(s, inputs, qo, eq, ek, g, u)
         if graph:
             actual = graph.run(case_id, inputs, sh)

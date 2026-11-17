@@ -40,7 +40,7 @@ The selective extension package exports `cann_ops_nn_custom.union_sparse_gen`; t
 | max_kv_seqlen | Default: -1. Ignored with either KV length tensor; otherwise the nonnegative fixed KV length. |
 | layout_sparse_pattern | Sparse pattern layout. Default and supported value: 4. |
 | is_input_idx_sorted | Default true promises sorted valid prefixes; false accepts unsorted input. |
-| residual_block_mode | Default 0 uses explicit selections; 1 completes mask bits for existing tails without changing IDs/counts. |
+| residual_block_mode | Default 0 uses explicit selections; 1 adds incomplete visible tails to IDs, counts and masks. |
 
 ## Return Value
 
@@ -60,7 +60,7 @@ Indices are ascending and unique, with -1 padding. Mask padding and out-of-range
 ## Constraints
 
 - The supported attributes are block_shape=[1,Y] (Y in {4,8,16,128}), union_size=8, mask_type=0/1, layout_sparse_pattern=4, sorted=true/false and residual=0/1.
-- Valid input prefixes must be nondecreasing when is_input_idx_sorted=true; false accepts unsorted input. Both allow duplicates, and sparse_block_count bounds each prefix. Invalid block IDs are ignored. Both residual modes retain legal explicit blocks even when their causal mask is zero. Mode 1 only completes mask membership for existing tails.
+- Valid input prefixes must be nondecreasing when is_input_idx_sorted=true; false accepts unsorted input. Both allow duplicates, and sparse_block_count bounds each prefix. Invalid block IDs are ignored. Mode 0 retains legal explicit blocks. Mode 1 restores the per-query selection rule: retain explicit blocks fully within the visible range (d < floor(max(V,0)/Y)), add floor(V/Y) when V>0 and V%Y!=0, then merge and deduplicate. Added tails participate in unionSparseIdx, unionSparseCount and exactMask. V is KV-Q+localQuery+1 for maskType=1 and the effective KV length for maskType=0. Complete tails are not automatically added; existing tails are not counted twice.
 
 Q and KV select length sources independently: seqUsed takes precedence over adjacent cu differences. If either tensor for a family is present, every int64 value of its max attribute is ignored. Only when both tensors are absent does max specify that family's fixed effective length, and max must be nonnegative.
 
@@ -92,7 +92,7 @@ All non-null tensor inputs must be on the same NPU. cu inputs must be INT64; oth
 
 The low-level defaults for both `totalq_union_num` and `max_logical_blocks` are `-1`. This sentinel detects omitted arguments; it does not request automatic inference. Omitting either argument, supplying a negative G, or supplying a nonpositive Lmax raises an error before output allocation and kernel launch. Lmax must also be at most INT32_MAX. The public `union_sparse_gen` wrapper continues to compute and pass exact geometry automatically; its calling convention is unchanged.
 
-For directly constructed GE nodes, both attributes are optional: `-1` derives the missing geometry from length tensor values, using `G=sum(ceil(effectiveQ[b]/8))` and `Lmax=max(1,max_b ceil(effectiveKV[b]/Y))`. Present `seq_used` values take precedence over prefix differences. A family without either length tensor uses its nonnegative max as a fixed length. Inference precedes exact output allocation; device-only lengths introduce a runtime value dependency. ACLNN and low-level Torch still require explicit geometry. The host geometry resolver does not actively read length values when both hints are explicit; GE controls framework-level value-dependency scheduling.
+For directly constructed GE nodes, InferShape reads only host shapes and attributes, without length tensor values or device synchronization. Positive totalq_union_num specifies G; otherwise G=(T+7*B)//8. Positive max_logical_blocks specifies capacity U; otherwise U=8*(K+residual). B comes from length descriptors or ceil(T/maxQ) for fixed Q, including a partial final slot. Direct ACLNN respects output shapes; Torch retains the G/L/U allocation rules above.
 
 ## Example
 

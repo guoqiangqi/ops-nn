@@ -40,7 +40,7 @@ def union_sparse_gen(
 | max_kv_seqlen | 默认-1；有任意KV长度Tensor时忽略，否则为非负定长KV长度。 |
 | layout_sparse_pattern | 稀疏模式布局，默认且仅支持4。 |
 | is_input_idx_sorted | 有效前缀有序承诺，默认true；false允许无序输入。 |
-| residual_block_mode | 默认0；1仅补充已有尾块的掩码位，不改变并集或count。 |
+| residual_block_mode | 默认0；1补入不完整可见尾块，参与索引、count及掩码。 |
 
 ## 返回值
 
@@ -60,7 +60,7 @@ U = min(8*(K+residual_block_mode), Lmax)
 ## 约束说明
 
 - 仅支持block_shape=[1,Y]（Y∈{4,8,16,128}）、union_size=8、mask_type=0/1、layout_sparse_pattern=4、sorted=true/false、residual=0/1。
-- is_input_idx_sorted=true时输入有效前缀须非降序，false允许无序，两者均允许重复，长度由sparse_block_count指定；非法块ID忽略。causal后全零的合法显式块仍保留；residual只补充已有尾块的掩码位。
+- is_input_idx_sorted=true时输入有效前缀须非降序，false允许无序，两者均允许重复，长度由sparse_block_count指定；非法块ID忽略。residual=0 保留合法显式块。residual=1 沿用旧版逐 query 选择规则：显式块仅保留完整位于可见范围内的块（d < floor(max(V,0)/Y)），并在 V>0 且 V%Y!=0 时加入不完整尾块 floor(V/Y)，然后合并去重；尾块同时参与 unionSparseIdx、unionSparseCount 和 exactMask。maskType=1 时 V=KV-Q+query局部位置+1，maskType=0 时 V 为该请求实际有效 KV 长度。完整尾块不自动补入，已选择的尾块不会重复计数。
 
 Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；对应 cu、seqUsed 任意一个非空时，max 的任意 int64 值均被忽略。两者均为空时才使用 max 作为每个请求的定长有效长度，要求 max≥0。
 
@@ -92,7 +92,7 @@ torch.ops.cann_ops_nn.union_sparse_gen_launch(
 
 低层`totalq_union_num`与`max_logical_blocks`的默认值均为`-1`，用于检测参数遗漏，不表示自动推导。省略任意一个参数或传入负G、非正Lmax时，在输出分配和kernel启动前报错；Lmax还须不超过INT32_MAX。公共`union_sparse_gen`入口仍自动计算并显式传入准确几何，调用方式不变。
 
-直接构造GE节点时，这两个属性可省略，默认`-1`表示由长度Tensor自动推导缺失的几何值：`G=Σceil(effectiveQ[b]/8)`，`Lmax=max(1,max_b ceil(effectiveKV[b]/Y))`。`seq_used`存在时优先使用其值，否则使用对应前缀差分；对应两个长度Tensor都为空时使用非负max作为定长长度。推导在精确输出分配前完成；长度值仅在NPU时存在运行时值依赖开销。该能力不改变ACLNN或低层Torch的显式几何要求。显式几何的Host解析分支不主动读取长度值；框架层的值依赖调度由GE决定。
+直接构造 GE 节点时，InferShape 仅使用 Host shape 和属性，不读取长度 Tensor 数据或同步 Device。totalq_union_num>0 时直接使用 G，否则 G=(T+7*B)//8；max_logical_blocks>0 时直接使用容量 U，否则 U=8*(K+residual)。B 由长度描述符推导，定长 Q 使用 ceil(T/maxQ)，允许末槽不足。ACLNN 直调以输出 shape 为准；Torch 的预分配规则保持上述 G/L/U 约定。
 
 ## 调用示例
 

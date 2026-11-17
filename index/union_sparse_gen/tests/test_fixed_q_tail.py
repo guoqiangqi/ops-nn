@@ -104,7 +104,7 @@ def run_npu(mode, start, limit):
             if limit and passed >= limit:
                 break
             b, t = len(s['q_storage']), sum(s['q_storage'])
-            g, u = (t+7*b)//8, 8*s['top_k']
+            g, u = (t+7*b)//8, 8*(s['top_k']+s['residual_block_mode'])
             ga, ua = (0, -1) if number % 2 == 0 else (g+2, u+3)
             if ga > 0:
                 g, u = ga, ua

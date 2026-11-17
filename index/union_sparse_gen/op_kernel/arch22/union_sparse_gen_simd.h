@@ -196,37 +196,9 @@ private:
         }
     }
 
-    __aicore__ inline void CompleteTailMembership(int32_t n)
-    {
-        if (!residual_) {
-            return;
-        }
-        // Search the emitted explicit IDs; residual never inserts or removes an ID.
-        for (int32_t row = 0; row < rows_; ++row) {
-            const int64_t visible = nonCausal_ ? kvLen_ : kvLen_ - qLen_ + q0_ + row + 1;
-            if (visible <= 0 || visible % by_ == 0) {
-                continue;
-            }
-            const int64_t tail = visible / by_;
-            int32_t lo = 0, hi = n;
-            while (lo < hi) {
-                const int32_t mid = lo + (hi - lo) / 2;
-                if (pairIdx_.GetValue(mid) < tail) {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
-                }
-            }
-            if (lo < n && pairIdx_.GetValue(lo) == tail) {
-                pairMask_.SetValue(lo, pairMask_.GetValue(lo) | (1U << uint32_t(row)));
-            }
-        }
-    }
-
     __aicore__ inline void ExpandOutputMask(int32_t n)
     {
         paddingReady_[slot_] = false;
-        CompleteTailMembership(n);
         bool boundary = false;
         int32_t boundaryFirst = 0, boundaryEnd = n, zeroAligned = 0;
         // Sorted IDs delimit one full-keep prefix, <=31 transition
@@ -300,7 +272,8 @@ private:
     {
         auto* address = reinterpret_cast<__ubuf__ TableT*>(table.GetPhyAddr());
         for (int32_t row = 0; row < rows_; ++row) {
-            const int64_t bound = logicalBlocks_;
+            const int64_t visible = nonCausal_ ? kvLen_ : kvLen_ - qLen_ + q0_ + row + 1;
+            const int64_t bound = residual_ ? (visible > 0 ? visible / by_ : 0) : logicalBlocks_;
             const uint32_t bit = 1U << uint32_t(row);
             const int64_t count = cnt_.GetValue(row);
             const int32_t limit = int32_t(count < 0 ? 0 : (count > topK_ ? topK_ : count));
@@ -316,7 +289,12 @@ private:
                 auto* values = reinterpret_cast<__ubuf__ int32_t*>(rowData_.GetPhyAddr());
                 UpdateMembership(values, n, address, uint32_t(base), uint32_t(length), uint32_t(bound), bit);
             }
-
+            if (residual_ && visible > 0 && visible % by_ != 0) {
+                const int64_t tail = visible / by_;
+                if (tail >= base && tail < base + length) {
+                    address[tail - base] |= TableT(bit);
+                }
+            }
         }
     }
 

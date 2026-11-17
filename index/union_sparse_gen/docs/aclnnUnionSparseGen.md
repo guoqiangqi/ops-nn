@@ -25,7 +25,7 @@
 
 ## 功能说明
 
-将同一请求内最多`unionSize`行query显式选中的KV块合成一份升序去重列表，同时输出并集块数，以及逐KV token记录query选择关系的位掩码。算子不执行attention计算；residualBlockMode=0/1都保留合法显式块的并集，1仅补充已有尾块的掩码位。
+将同一请求内最多`unionSize`行query显式选中的KV块合成一份升序去重列表，同时输出并集块数，以及逐KV token记录query选择关系的位掩码。算子不执行attention计算；residualBlockMode=1 在并集前补入不完整可见尾块。
 
 设输入`sparseBlockIdx`的shape为`[H,T,K]`。H为稀疏head数，T为Q存储行总数，K为每行块编号容量；B为请求数，$W=\text{unionSize}$，$Y=\text{blockShape}[1]$。请求b的有效Q/KV长度分别为$Q_b$、$KV_b$，由长度输入按约束说明中的优先级确定。
 
@@ -49,10 +49,10 @@ $$
 S_i=\{\,d=\text{sparseBlockIdx}[h,r_i,k]\mid 0\le k<c_i,\ 0\le d<L_b\,\}
 $$
 
-residual=0/1 均只对合法显式块求并集，不新增或删除块，unionSparseIdx/count 不随 residual 改变。residual=1 仅给并集中已有的不完整可见尾块补充 query 掩码位。可见长度 V 在 maskType=0 时为完整有效 KV 长度，在 maskType=1 时为 KV-Q+query局部位置+1；V>0 且 V%Y!=0 时，给块 floor(V/Y) 补位，再应用有效 KV 边界及因果掩码。Q=3、KV=5、Y=4 时，空显式列表始终输出空并集；若仅 query 0 显式选中块 1，非因果 residual=0/1 的并集都只有块 1，掩码分别为 [1,0,0,0] 和 [7,0,0,0]。
+residual=0 保留合法显式块。residual=1 沿用旧版逐 query 选择规则：显式块仅保留完整位于可见范围内的块（d < floor(max(V,0)/Y)），并在 V>0 且 V%Y!=0 时加入不完整尾块 floor(V/Y)，然后合并去重；尾块同时参与 unionSparseIdx、unionSparseCount 和 exactMask。maskType=1 时 V=KV-Q+query局部位置+1，maskType=0 时 V 为该请求实际有效 KV 长度。完整尾块不自动补入，已选择的尾块不会重复计数。 Q=3、KV=5、Y=4、空显式列表时，非因果 residual=1 输出块 [1]、count=1、有效掩码 [7,0,0,0]；因果 residual=1 输出块 [0,1]、count=2、有效掩码 [1,1,1,0,4,0,0,0]。
 
 $$
-D=\bigcup_{i=0}^{n-1}S_i,\qquad
+D=\bigcup_{i=0}^{n-1}\widehat S_i,\qquad
 (d_0,\ldots,d_{C-1})=\operatorname{sort}(D),\qquad C=|D|
 $$
 
@@ -60,7 +60,7 @@ $\text{unionSparseCount}[h,g]=C$，$\text{unionSparseIdx}[h,g,r]=d_r$（$0\le r<
 
 **3. 保留每个query的选择关系。** 一个INT32中的第i位对应组内query i。对同一块，将选择它的query位按位或；这称为该块的归属位（membership）：
 
-令 $\widehat S_i$ 为掩码选择集合：residual=0 时等于 $S_i$；residual=1 时，仅在 V_i>0 且 V_i%Y!=0 时，把已经位于 D 中的块 floor(V_i/Y) 加入 $\widehat S_i$。D 本身不变。
+令 $\widehat S_i$ 为按上述 residual 规则得到的 query 选择集合，输出并集 $D=\bigcup_i\widehat S_i$；掩码保留各 query 对这些块的选择关系。
 
 $$
 \operatorname{membership}(d)=\bigvee_{i=0}^{n-1}\left(2^i[d\in \widehat S_i]\right)
@@ -83,16 +83,16 @@ $$
 
 `maskType=0`保留query选择关系与有效KV边界，不是把mask全置为1。`maskType=1`再应用右下对齐因果约束：请求内query i可见的KV token数为$KV_b-Q_b+q_i+1$；该值不为正时，没有可见token。
 
-mask类型和residual均不改变合法显式块的并集或count；合法块即使掩码全零也保留。maskType仅决定掩码可见范围和补位的尾块位置。
+residual=0 时合法显式块即使因果掩码全零也保留；residual=1 按上述可见范围筛选显式块并补尾，因此 maskType 和 residual 可以影响并集及 count。
 
 **5. 输出形状与容量。**
 
 图模式的 InferShape 只读取 Host 上的 shape 和属性，不访问长度 Tensor 数据，也不执行 Host/Device 同步。令输入为 `[H,T,K]`（即 `[kvN,totalqBlockNum,maxKvBlockNum]`），输出为 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`：
 
 - `totalq_union_num>0` 时 `G=totalq_union_num`；否则 `G=(T+7*B)//8`。
-- `max_logical_blocks>0` 时 `U=max_logical_blocks`；否则 `U=K*union_size`，不再按 KV 逻辑域裁剪容量。
+- `max_logical_blocks>0` 时 `U=max_logical_blocks`；否则 `U=(K+residual)*union_size`，不再按 KV 逻辑域裁剪容量。
 - B 由长度 Tensor 的 shape 推导；定长 Q 使用 `ceil(T/ceil(maxQSeqlen/block_shape[0]))`。当前 blockX=1，允许最后一槽不足 maxQ；maxQ=0 时只允许 T=0，并沿用空 batch/已传 KV 长度 Tensor 的 B 规则。
-- 实际有效组数仍为 `sum(ceil(effectiveQ/8))`。额外的输出组填 `idx=-1,count=0,mask=0`。G 必须覆盖实际组数，U 必须覆盖每组实际并集；U 容量不足在设备侧报错，不静默截断。补尾只影响掩码，因此默认 K*8 足够容纳显式块并集。
+- 实际有效组数仍为 `sum(ceil(effectiveQ/8))`。额外的输出组填 `idx=-1,count=0,mask=0`。G 必须覆盖实际组数，U 必须覆盖每组实际并集；U 容量不足在设备侧报错，不静默截断。默认 (K+residual)*8 为每个 query 预留一个可选尾块候选；maskType=0 也沿用该安全上界。
 
 ACLNN 直调使用调用方 `unionSparseIdx.shape[1:3]` 作为 G/U，忽略 `totalqUnionNum/maxLogicalBlocks` 这两个形状提示参数，并校验另外两个输出与其一致。这里的 U 是存储容量，不是合法 KV 块编号的上限；块编号始终按该请求的有效 KV 长度裁剪。
 
@@ -297,7 +297,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td style="white-space: nowrap">residualBlockMode（int64_t）</td>
       <td>输入</td>
       <td>不完整KV尾块的处理方式。</td>
-      <td>0使用显式选择掩码；1仅补充已有尾块的掩码位。两者的并集和count一致。</td>
+      <td>0使用显式选择；1在并集前补入不完整可见尾块，影响索引、count和掩码。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -459,7 +459,7 @@ aclnnStatus aclnnUnionSparseGen(
 - 仅支持blockShape=[1,Y], Y∈{4,8,16,128}、unionSize=8、maskType∈{0,1}、layoutSparsePattern=4、isInputIdxSorted=true/false、residualBlockMode=0/1；不开放窗口或Union消费mask模式。blockShape非空且恰有两个元素。
 - cu前缀为INT64，其余输入、输出Tensor为INT32，均位于同一Device，数据格式为ND。K>0，维度非负，输入输出的维度及INT32字节范围均须能由INT64表示。
 - 支持非连续输入，ACLNN在计算前将其转连续；支持各元素存储位置不重叠的非连续输出，按输出的shape、stride和storageOffset回写。调用方须提供合法的stride及足够的底层存储。
-- sparseBlockIdx为[H,T,K]，sparseBlockCount为[H,T]。isInputIdxSorted=true时每行有效前缀须非降序；false允许无序，两者均允许重复。块ID相对于请求的KV起点；负ID及超过该请求有效KV逻辑域的ID忽略。合法显式块即使mask全零也保留；residual只影响掩码位，不改变块并集。
+- sparseBlockIdx为[H,T,K]，sparseBlockCount为[H,T]。isInputIdxSorted=true时每行有效前缀须非降序；false允许无序，两者均允许重复。块ID相对于请求的KV起点；负ID及超过该请求有效KV逻辑域的ID忽略。residual=0 保留合法显式块。residual=1 沿用旧版逐 query 选择规则：显式块仅保留完整位于可见范围内的块（d < floor(max(V,0)/Y)），并在 V>0 且 V%Y!=0 时加入不完整尾块 floor(V/Y)，然后合并去重；尾块同时参与 unionSparseIdx、unionSparseCount 和 exactMask。maskType=1 时 V=KV-Q+query局部位置+1，maskType=0 时 V 为该请求实际有效 KV 长度。完整尾块不自动补入，已选择的尾块不会重复计数。
 - cuSqlenQOptional非空时为[B+1]，从0开始、非降序、末项为T；请求存储起点为cuQ[b]，Q容量为相邻差分。seqUsedQOptional非空时为[B]，其值须在对应Q容量内。
 
 Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；对应 cu、seqUsed 任意一个非空时，max 的任意 int64 值均被忽略。两者均为空时才使用 max 作为每个请求的定长有效长度，要求 max≥0。
@@ -474,7 +474,7 @@ Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；�
 Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=maxQ，B=ceil(T/slot)，请求 b 从 b×slot 开始，有效Q=min(slot,T-b×slot)，允许最后一槽不足 slot。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 ceil(T/maxQ) 确定 B，最后不足一槽也计为一个 batch；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=0、实际组数为0；显式提供额外输出组时全部填充为空。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
 
 - ACLNN 从输出 shape 确定 G/U，三个输出须相互匹配且具有足够容量；支持 G=0 空输出。两个形状提示参数被忽略；接口不回读 Device 长度。
-- 容量由公式自动确定，不能静默截断。两种mask类型下并集和count相同；尾部越界token及padding mask均为0。位掩码采用INT32位模式；本轮W8仅使用低8位，不开放W32。
+- 容量由公式自动确定，不能静默截断。residual=0 时residual=0 时两种mask类型下并集和count相同；尾部越界token及padding mask均为0。位掩码采用INT32位模式；本轮W8仅使用低8位，不开放W32。
 - aclnnUnionSparseGen默认确定性实现。
 
 ## 调用示例

@@ -22,7 +22,7 @@ Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；�
 
 Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=maxQ，B=ceil(T/slot)，请求 b 从 b×slot 开始，有效Q=min(slot,T-b×slot)，允许最后一槽不足 slot。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 ceil(T/maxQ) 确定 B，最后不足一槽也计为一个 batch；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=0、实际组数为0；显式提供额外输出组时全部填充为空。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
 
-residual=0/1 均只对合法显式块求并集，不新增或删除块，unionSparseIdx/count 不随 residual 改变。residual=1 仅给并集中已有的不完整可见尾块补充 query 掩码位。可见长度 V 在 maskType=0 时为完整有效 KV 长度，在 maskType=1 时为 KV-Q+query局部位置+1；V>0 且 V%Y!=0 时，给块 floor(V/Y) 补位，再应用有效 KV 边界及因果掩码。Q=3、KV=5、Y=4 时，空显式列表始终输出空并集；若仅 query 0 显式选中块 1，非因果 residual=0/1 的并集都只有块 1，掩码分别为 [1,0,0,0] 和 [7,0,0,0]。
+residual=0 保留合法显式块。residual=1 沿用旧版逐 query 选择规则：显式块仅保留完整位于可见范围内的块（d < floor(max(V,0)/Y)），并在 V>0 且 V%Y!=0 时加入不完整尾块 floor(V/Y)，然后合并去重；尾块同时参与 unionSparseIdx、unionSparseCount 和 exactMask。maskType=1 时 V=KV-Q+query局部位置+1，maskType=0 时 V 为该请求实际有效 KV 长度。完整尾块不自动补入，已选择的尾块不会重复计数。 Q=3、KV=5、Y=4、空显式列表时，非因果 residual=1 输出块 [1]、count=1、有效掩码 [7,0,0,0]；因果 residual=1 输出块 [0,1]、count=2、有效掩码 [1,1,1,0,4,0,0,0]。
 
 ## 运行
 
@@ -55,9 +55,9 @@ interface 套件只检查预期 ACLNN 返回码，不能计作精度通过。ATK
 图模式的 InferShape 只读取 Host 上的 shape 和属性，不访问长度 Tensor 数据，也不执行 Host/Device 同步。令输入为 `[H,T,K]`（即 `[kvN,totalqBlockNum,maxKvBlockNum]`），输出为 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`：
 
 - `totalq_union_num>0` 时 `G=totalq_union_num`；否则 `G=(T+7*B)//8`。
-- `max_logical_blocks>0` 时 `U=max_logical_blocks`；否则 `U=K*union_size`，不再按 KV 逻辑域裁剪容量。
+- `max_logical_blocks>0` 时 `U=max_logical_blocks`；否则 `U=(K+residual)*union_size`，不再按 KV 逻辑域裁剪容量。
 - B 由长度 Tensor 的 shape 推导；定长 Q 使用 `ceil(T/ceil(maxQSeqlen/block_shape[0]))`。当前 blockX=1，允许最后一槽不足 maxQ；maxQ=0 时只允许 T=0，并沿用空 batch/已传 KV 长度 Tensor 的 B 规则。
-- 实际有效组数仍为 `sum(ceil(effectiveQ/8))`。额外的输出组填 `idx=-1,count=0,mask=0`。G 必须覆盖实际组数，U 必须覆盖每组实际并集；U 容量不足在设备侧报错，不静默截断。补尾只影响掩码，因此默认 K*8 足够容纳显式块并集。
+- 实际有效组数仍为 `sum(ceil(effectiveQ/8))`。额外的输出组填 `idx=-1,count=0,mask=0`。G 必须覆盖实际组数，U 必须覆盖每组实际并集；U 容量不足在设备侧报错，不静默截断。默认 (K+residual)*8 为每个 query 预留一个可选尾块候选；maskType=0 也沿用该安全上界。
 
 ACLNN 直调使用调用方 `unionSparseIdx.shape[1:3]` 作为 G/U，忽略 `totalqUnionNum/maxLogicalBlocks` 这两个形状提示参数，并校验另外两个输出与其一致。这里的 U 是存储容量，不是合法 KV 块编号的上限；块编号始终按该请求的有效 KV 长度裁剪。
 
@@ -71,14 +71,15 @@ Torch 适配层保持原有计算：`G=sum(ceil(effectiveQ/8))`，`L=max(1,max(c
 所有比较均检查三个 INT32 输出的全部元素，包括 padding；无数值容差。
 构建桥接库时链接 CANN 的 ge_runner、graph、ascendcl，并设置 `USG_GRAPH_LIB`。
 CANN 9.2.1 的 GE 测试进程需先载入 libes_math.so/libes_nn.so 的强符号（可用 LD_PRELOAD），以避免 GE 初始化使用 ES 弱符号占位实现。
+每次构建后，GE 回归应使用新建的工作目录和 `ASCEND_CACHE_PATH` 目录，防止显式输出形状相同时复用旧 kernel 编译缓存。先创建缓存目录，再设置环境变量；并行分片使用各自的工作目录和缓存。
 
-`test_residual_masks.py` 验证 1536 对 residual=0/1 输入，覆盖所有长度输入组合、Y、mask、排序标志，以及空并集、已有尾块、缺失尾块、对齐边界和显式并集恰好填满 K*8 容量；使用相同输出 shape，要求 idx/count 全元素一致，并独立核对手算掩码。
+`test_residual_masks.py` 验证 1536 对 residual=0/1 输入，覆盖所有长度输入组合、Y、mask、排序标志，以及空并集、已有尾块、缺失尾块、对齐边界和显式并集恰好填满 K*8 容量；分别按 residual 容量分配输出，检查尾块插入和去重后的 idx/count，并独立核对掩码。
 
 `test_tail_alignment.py` 使用独立手算期望值检查 `KV=Y±1、Y、2Y±1、2Y`，覆盖 Y=4/8/16/128、两种 mask 和 Q=3/11（包含第二个 union group）。仅最后三个 query 中的第一个显式选择最后一个 KV 块。`python3 -m unittest test_tail_alignment -v` 验证 CPU 的 96 对 residual=0/1；`python3 test_tail_alignment.py --npu` 再组合四个长度 Tensor 的全部 16 种传入方式和两种排序标志，共验证 3072 对 CPU/NPU 输出，三个输出含 padding 必须与手算结果逐元素相等。
 
 整块对齐时不补位，判断依据是每个 query 的可见长度 V。非因果 V=KV，所以 KV 对齐时 residual=0/1 的 exactMask 完全相同；因果 V=KV-Q+query局部位置+1，总 KV 对齐并不代表每个 query 都对齐。例如 Q=3、KV=8、Y=4，只有 query 0 显式选择块 1：非因果 residual=0/1 的块掩码均为 `[1,1,1,1]`；因果分别为 `[1,1,0,0]` 和 `[3,3,2,0]`。最后一个 query 的 V=8，完整尾块不会补入它的掩码位 4。
 
-CPU 标杆不再为 residual 额外预留 ID 槽位：U=min(8*K,L)。测试执行器仅补齐到未修改 Torch 适配层要求的旧容量，补齐元素为 idx=-1、mask=0；不在执行器内实现算子数值逻辑。
+CPU 标杆与 Torch 适配层按 U=min(8*(K+residual),L) 预留容量；GE 默认 U=8*(K+residual)，显式 U 按属性使用。精度执行器只调用 golden.py，并对结果补齐存储 padding。图模式额外覆盖 128 个空列表或显式并集占满 8K 的补尾用例，共 691 例。
 
 `test_fixed_q_tail.py` 覆盖定长 Q 的部分末槽。`--mode cpu` 用显式 Q 前缀作为对照；`--mode direct` 验证 1312 个 ACLNN 用例；`--mode graph` 验证 256 个真实 GE 用例。覆盖 Y=4/8/16/128、全部 mask/residual/排序组合、KV 的四种长度输入方式、T 小于槽宽、刚好整槽、末槽不足、零 Q、INT64_MAX 槽宽和 K=513/1025。默认图形状和显式图形状均比较全部输出及 padding。例如 T=10、maxQ=8 时，B=2，Q 实际长度为 [8,2]，默认 G=(10+7*2)//8=3；第三组为空。
 

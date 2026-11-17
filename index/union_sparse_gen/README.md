@@ -40,9 +40,9 @@
 | max_kv_seqlen | 属性 | 默认-1；有任意KV长度Tensor时忽略，否则为非负定长KV长度。 | INT64 | - |
 | layout_sparse_pattern | 属性 | 稀疏模式布局，默认且仅支持4。 | INT64 | - |
 | is_input_idx_sorted | 属性 | 有效前缀有序承诺，默认true；false允许无序输入。 | BOOL | - |
-| residual_block_mode | 属性 | 默认0；1仅补充已有尾块的掩码位，不改变并集或count。 | INT64 | - |
+| residual_block_mode | 属性 | 默认0；1补入不完整可见尾块，参与索引、count及掩码。 | INT64 | - |
 | totalq_union_num | 属性 | 图模式 G 提示：正值直接使用，否则按输入 shape 推导。 | INT64 | - |
-| max_logical_blocks | 属性 | 图模式容量 U 提示：正值直接使用，否则 K*unionSize。 | INT64 | - |
+| max_logical_blocks | 属性 | 图模式容量 U 提示：正值直接使用，否则 (K+residual)*unionSize。 | INT64 | - |
 
 ## 约束说明
 
@@ -64,9 +64,9 @@ Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，�
 图模式的 InferShape 只读取 Host 上的 shape 和属性，不访问长度 Tensor 数据，也不执行 Host/Device 同步。令输入为 `[H,T,K]`（即 `[kvN,totalqBlockNum,maxKvBlockNum]`），输出为 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`：
 
 - `totalq_union_num>0` 时 `G=totalq_union_num`；否则 `G=(T+7*B)//8`。
-- `max_logical_blocks>0` 时 `U=max_logical_blocks`；否则 `U=K*union_size`，不再按 KV 逻辑域裁剪容量。
+- `max_logical_blocks>0` 时 `U=max_logical_blocks`；否则 `U=(K+residual)*union_size`，不再按 KV 逻辑域裁剪容量。
 - B 由长度 Tensor 的 shape 推导；定长 Q 使用 `ceil(T/ceil(maxQSeqlen/block_shape[0]))`。当前 blockX=1，允许最后一槽不足 maxQ；maxQ=0 时只允许 T=0，并沿用空 batch/已传 KV 长度 Tensor 的 B 规则。
-- 实际有效组数仍为 `sum(ceil(effectiveQ/8))`。额外的输出组填 `idx=-1,count=0,mask=0`。G 必须覆盖实际组数，U 必须覆盖每组实际并集；U 容量不足在设备侧报错，不静默截断。补尾只影响掩码，因此默认 K*8 足够容纳显式块并集。
+- 实际有效组数仍为 `sum(ceil(effectiveQ/8))`。额外的输出组填 `idx=-1,count=0,mask=0`。G 必须覆盖实际组数，U 必须覆盖每组实际并集；U 容量不足在设备侧报错，不静默截断。默认 (K+residual)*8 为每个 query 预留一个可选尾块候选；maskType=0 也沿用该安全上界。
 
 ACLNN 直调使用调用方 `unionSparseIdx.shape[1:3]` 作为 G/U，忽略 `totalqUnionNum/maxLogicalBlocks` 这两个形状提示参数，并校验另外两个输出与其一致。这里的 U 是存储容量，不是合法 KV 块编号的上限；块编号始终按该请求的有效 KV 长度裁剪。
 

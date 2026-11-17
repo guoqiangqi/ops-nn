@@ -43,8 +43,8 @@ extern "C" {
  * @param [in] layoutSparsePattern: 稀疏模式布局，当前仅支持4，即[H,T,K]。
  * @param [in] isInputIdxSorted: 有效输入前缀已升序排列的承诺，支持true或false。
  * @param [in] residualBlockMode: 尾块处理方式，0仅处理显式块；1过滤非完整可见显式块并补入不完整可见尾块，maskType=0按完整KV长度补尾。
- * @param [in] totalqUnionNum: 准确的输出组数G=sum_b ceil(effectiveQLen[b]/unionSize)，允许为0。
- * @param [in] maxLogicalBlocks: 准确的L=max(1,max_b ceil(effectiveKvLen[b]/Y))，必须为正数。
+ * @param [in] totalqUnionNum: 形状提示；ACLNN直调以unionSparseIdx.shape[1]作为输出组数G。
+ * @param [in] maxLogicalBlocks: 形状提示；ACLNN直调以unionSparseIdx.shape[2]作为输出容量U，须容纳补尾后的并集。
  * @param [in] unionSparseIdx: 预分配的INT32输出Tensor，shape为[H,G,U]，升序去重块列表，padding为-1。
  * @param [in] unionSparseCount: 预分配的INT32输出Tensor，shape为[H,G]，保存各组实际并集块数。
  * @param [in] exactMask: 预分配的INT32输出Tensor，shape为[H,G,U*Y]，低unionSize位分别对应组内query；

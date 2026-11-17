@@ -160,8 +160,8 @@ TEST(UnionSparseGenInferShape, FullyFixedAutomaticGeometry)
     c.maxKv = 2049;
     c.residual = 1;
     ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outputs[0], (gert::Shape{2, 4, 8}));
-    EXPECT_EQ(outputs[2], (gert::Shape{2, 4, 1024}));
+    EXPECT_EQ(outputs[0], (gert::Shape{2, 4, 16}));
+    EXPECT_EQ(outputs[2], (gert::Shape{2, 4, 2048}));
 }
 
 TEST(UnionSparseGenInferShape, PositiveCapacityAttributeIsUsedVerbatim)
@@ -274,3 +274,29 @@ TEST(UnionSparseGenInferShape, Int64PrefixesKeepInt32Outputs)
     }
 }
 } // namespace
+
+TEST(UnionSparseGenInferShape, ResidualCapacityUsesOnlyHostMetadata)
+{
+    for (int64_t mask : {0, 1}) {
+        for (unsigned flags = 0; flags < 16; ++flags) {
+            ShapeCase c;
+            c.qPrefix = flags & 1U;
+            c.kvPrefix = flags & 2U;
+            c.usedQ = flags & 4U;
+            c.usedKv = flags & 8U;
+            c.maskType = mask;
+            c.maxKv = 2177;
+            c.topK = 1;
+            c.groups = c.logical = 0;
+            c.residual = 1;
+            std::array<gert::Shape, kOutputCount> outputs;
+            ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+            EXPECT_EQ(outputs[0], (gert::Shape{2, 5, 16}));
+            EXPECT_EQ(outputs[1], (gert::Shape{2, 5}));
+            EXPECT_EQ(outputs[2], (gert::Shape{2, 5, 2048}));
+            c.logical = 10;
+            ASSERT_EQ(Infer(c, outputs), ge::GRAPH_SUCCESS);
+            EXPECT_EQ(outputs[0], (gert::Shape{2, 5, 10}));
+        }
+    }
+}

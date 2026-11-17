@@ -51,7 +51,8 @@ __aicore__ inline void PackMembershipRows(LocalTensor<uint32_t> words, LocalTens
                                           bool resident)
 {
     for (int32_t row = 0; row < rows_; ++row) {
-        const int64_t upper = logicalBlocks_;
+        const int64_t visible = nonCausal_ ? kvLen_ : kvLen_ - qLen_ + q0_ + row + 1;
+        const int64_t upper = residual_ ? (visible > 0 ? visible / by_ : 0) : logicalBlocks_;
         const int64_t count = cnt_.GetValue(row);
         const int32_t limit = int32_t(count < 0 ? 0 : (count > topK_ ? topK_ : count));
         uint32_t previous = 0;
@@ -73,7 +74,10 @@ __aicore__ inline void PackMembershipRows(LocalTensor<uint32_t> words, LocalTens
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
             }
         }
-
+        if (residual_ && visible > 0 && visible % by_ != 0) {
+            words.SetValue(row * stride + int32_t(topK_), kVectorKey - uint32_t(visible / by_));
+            words.SetValue(allocated + row * stride + int32_t(topK_), 1U << uint32_t(row));
+        }
     }
 }
 

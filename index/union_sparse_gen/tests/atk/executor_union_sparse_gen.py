@@ -98,7 +98,7 @@ def reference(s, inputs, qo, eq, ek):
         s["max_q_seqlen"], s["max_kv_seqlen"], s["layout_sparse_pattern"],
         s["is_input_idx_sorted"], s["residual_block_mode"], groups, logical,
     )
-    # The unchanged Torch adapter can reserve extra residual padding. Adapt only
+    # The Torch adapter and CPU share the residual capacity bound. Adapt only
     # storage shape here; every valid ID, count and mask bit comes from golden.py.
     out = [torch.full(shape, -1 if i == 0 else 0, dtype=torch.int32) for i, shape in enumerate(shapes)]
     capacity = exact.union_sparse_idx.shape[2]

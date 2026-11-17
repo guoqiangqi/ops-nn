@@ -141,7 +141,8 @@ static graphStatus ResolveInferredGeometry(gert::InferShapeContext* context, int
     UnionSparseGenGeometry::Result result{};
     if (!UnionSparseGenGeometry::Resolve(input.GetDim(Contract::kQueryAxis),
                                          input.GetDim(Contract::kSparseEntryAxis), batch, geometry.unionSize,
-                                         geometry.groups, geometry.logical, result)) {
+                                         geometry.groups, geometry.logical, result,
+                                         *context->GetAttrs()->GetInt(Contract::kResidual))) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "output shape", "invalid or overflowing shape metadata");
         return GRAPH_FAILED;
     }

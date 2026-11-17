@@ -40,17 +40,18 @@ def main():
             expected = padded_reference(s, inputs, qo, eq, ek, 1, 8)
             actual = direct(acl, s, inputs, 1, 8, -1, -1)
             assert all(torch.equal(a, b) for a, b in zip(actual, expected)), (y, mask, flags, pattern, residual)
-            # Independent checks for empty input and the full-KV, noncausal tail.
-            assert actual[1].item() == int(pattern != 'empty')
-            if pattern == 'empty':
-                assert torch.all(actual[0] == -1) and torch.count_nonzero(actual[2]) == 0
+            if mask == 0:
+                blocks = set() if pattern == 'empty' else {block}
+                if residual and kv % y:
+                    blocks.add(kv//y)
+                assert actual[1].item() == len(blocks)
+                assert actual[0][0,0,:len(blocks)].tolist() == sorted(blocks)
+            if pattern == 'empty' and residual:
+                expected_count = (2 if mask else 1)
+                assert actual[1].item() == expected_count
             if pattern == 'tail_present' and mask == 0:
-                assert actual[0][0, 0, 0].item() == 1
-                assert actual[2][0, 0, 0].item() == (7 if residual else 1)
-                assert torch.count_nonzero(actual[2][0, 0, 1:]) == 0
+                assert actual[2][0,0,0].item() == (7 if residual else 1)
             results.append(actual)
-        assert torch.equal(results[0][0], results[1][0]), ('IDs changed', s, pattern)
-        assert torch.equal(results[0][1], results[1][1]), ('count changed', s, pattern)
         passed += 1
     for y, mask, ordered, flags, include_tail in itertools.product(
             (4, 8, 16, 128), (0, 1), (False, True), range(16), (False, True)):
@@ -68,20 +69,24 @@ def main():
         results = []
         for residual in (0, 1):
             s['residual_block_mode'] = residual
-            expected = padded_reference(s, inputs, qo, eq, ek, 1, 8)
-            actual = direct(acl, s, inputs, 1, 8, 0, 0)
+            capacity = 8*(1+residual)
+            expected = padded_reference(s, inputs, qo, eq, ek, 1, capacity)
+            actual = direct(acl, s, inputs, 1, capacity, 0, 0)
             assert all(torch.equal(a, b) for a, b in zip(actual, expected)), ('full capacity', s)
-            assert actual[1].item() == 8
-            assert actual[0][0, 0].tolist() == sorted(ids)
-            if include_tail:
-                expected_bit = (128 if residual else 0) if mask else (255 if residual else 1)
-                assert actual[2][0, 0, 7*y].item() == expected_bit
-                assert torch.count_nonzero(actual[2][0, 0, 7*y+1:]) == 0
+            blocks = set(ids)
+            if residual:
+                if mask:
+                    # q0's explicit tail 17 lies beyond its visible boundary.
+                    blocks.discard(17)
+                    blocks.update((kv-8+r+1)//y for r in range(8) if (kv-8+r+1)%y)
+                else:
+                    blocks.add(17)
+            assert actual[1].item() == len(blocks)
+            assert actual[0][0,0,:len(blocks)].tolist() == sorted(blocks)
             results.append(actual)
-        assert torch.equal(results[0][0], results[1][0]) and torch.equal(results[0][1], results[1][1])
         passed += 1
     print(json.dumps(dict(residual_pairs_passed=passed, npu_calls=2*passed,
-                          comparison='all outputs exact; residual 0/1 IDs and counts identical')), flush=True)
+                          comparison='all outputs exact; missing tails inserted and complete tails skipped')), flush=True)
 
 
 if __name__ == '__main__':

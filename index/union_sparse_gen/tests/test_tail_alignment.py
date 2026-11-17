@@ -27,26 +27,28 @@ def expected_outputs(y, mask, multiple, delta, q, residual, capacity):
     idx = torch.full((1, groups, capacity), -1, dtype=torch.int32)
     count = torch.zeros((1, groups), dtype=torch.int32)
     exact = torch.zeros((1, groups, capacity*y), dtype=torch.int32)
-    idx[0, -1, 0] = (kv-1)//y
-    count[0, -1] = 1
-    # These closed-form fixtures are independent of the golden's tail search.
-    # Bits 1/2/4 refer to the three queries in the final group.
-    if not mask:
-        valid = {-1: y-1, 0: y, 1: 1}[delta]
-        member = 7 if residual and delta != 0 else 1
-        bits = [member]*valid + [0]*(y-valid)
-    elif not residual:
-        valid = {-1: y-3, 0: y-2, 1: 0}[delta]
-        bits = [1]*valid + [0]*(y-valid)
-    elif delta == -1:
-        bits = [7]*(y-3) + [6, 4, 0]
-    elif delta == 0:
-        # The final query sees a complete block: its bit 4 must NOT be added.
-        bits = [3]*(y-2) + [2, 0]
-    else:
-        # The middle query is aligned; only the last query has a partial tail.
-        bits = [4] + [0]*(y-1)
-    exact[0, -1, :y] = torch.tensor(bits, dtype=torch.int32)
+    # This fixture has just one explicit choice, made by query q-3. Build
+    # expected bits token by token so boundary checks do not reuse golden code.
+    explicit = (kv-1)//y
+    for g in range(groups):
+        members = {}
+        for slot, query in enumerate(range(g*8, min(q, (g+1)*8))):
+            visible = kv-q+query+1 if mask else kv
+            chosen = set()
+            if query == q-3 and (not residual or (explicit+1)*y <= visible):
+                chosen.add(explicit)
+            if residual and visible > 0 and visible % y:
+                chosen.add((visible-1)//y)
+            for block in chosen:
+                bits = members.setdefault(block, [0]*y)
+                for token in range(y):
+                    if block*y+token < visible:
+                        bits[token] |= 1 << slot
+        blocks = sorted(members)
+        count[0,g] = len(blocks)
+        for rank,block in enumerate(blocks):
+            idx[0,g,rank] = block
+            exact[0,g,rank*y:(rank+1)*y] = torch.tensor(members[block],dtype=torch.int32)
     return idx, count, exact
 
 
@@ -69,7 +71,7 @@ class TailAlignmentTest(unittest.TestCase):
                     actual = build_union_sparse_gen_fast(
                         idx, count, block_shape=(1, y), mask_type=mask,
                         max_q_seqlen=q, max_kv_seqlen=kv, residual_block_mode=residual)
-                    capacity = min(8, (kv+y-1)//y)
+                    capacity = min(8*(1+residual), (kv+y-1)//y)
                     check_outputs(actual, expected_outputs(*case, residual, capacity), (case, residual))
 
 

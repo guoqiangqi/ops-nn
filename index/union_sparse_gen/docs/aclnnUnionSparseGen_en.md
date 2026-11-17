@@ -25,7 +25,7 @@ English | [简体中文](./aclnnUnionSparseGen.md)
 
 ## Function
 
-Builds a sorted unique union of the explicit KV block selections from at most `unionSize` adjacent query rows in one request. It also returns the union count and a per-KV-token bit mask that preserves each query's selections. It does not compute attention. residualBlockMode=0/1 preserve the explicit union; 1 only completes mask membership for existing tails.
+Builds a sorted unique union of the explicit KV block selections from at most `unionSize` adjacent query rows in one request. It also returns the union count and a per-KV-token bit mask that preserves each query's selections. It does not compute attention. residualBlockMode=1 inserts incomplete visible tails before union.
 
 Let `sparseBlockIdx` have shape `[H,T,K]`: H is the number of sparse heads, T is the number of stored Q rows, and K is the block capacity per row. B is the number of requests, $W=\text{unionSize}$, and $Y=\text{blockShape}[1]$. The effective Q/KV lengths of request b are $Q_b$ and $KV_b$, determined by the length-input precedence in Constraints.
 
@@ -49,10 +49,10 @@ $$
 S_i=\{\,d=\text{sparseBlockIdx}[h,r_i,k]\mid 0\le k<c_i,\ 0\le d<L_b\,\}
 $$
 
-Both residual modes form the union only from legal explicit blocks; neither inserts nor removes IDs, so unionSparseIdx/count are independent of residual. Mode 1 completes query membership only for an incomplete visible tail already in that union. Visible length V is the full effective KV length for maskType=0 and KV-Q+localQuery+1 for maskType=1. When V>0 and V%Y!=0, add the query bit to the existing block floor(V/Y), then apply KV bounds and the causal mask. For Q=3, KV=5, Y=4, empty explicit lists always yield an empty union. If only query 0 explicitly selects block 1, noncausal residual=0/1 both retain only block 1, with masks [1,0,0,0] and [7,0,0,0], respectively.
+Mode 0 retains legal explicit blocks. Mode 1 restores the per-query selection rule: retain explicit blocks fully within the visible range (d < floor(max(V,0)/Y)), add floor(V/Y) when V>0 and V%Y!=0, then merge and deduplicate. Added tails participate in unionSparseIdx, unionSparseCount and exactMask. V is KV-Q+localQuery+1 for maskType=1 and the effective KV length for maskType=0. Complete tails are not automatically added; existing tails are not counted twice. For Q=3, KV=5, Y=4 and empty lists, noncausal residual=1 returns [1], count=1 and mask [7,0,0,0]; causal residual=1 returns [0,1], count=2 and mask [1,1,1,0,4,0,0,0].
 
 $$
-D=\bigcup_{i=0}^{n-1}S_i,\qquad
+D=\bigcup_{i=0}^{n-1}\widehat S_i,\qquad
 (d_0,\ldots,d_{C-1})=\operatorname{sort}(D),\qquad C=|D|
 $$
 
@@ -60,7 +60,7 @@ Then $\text{unionSparseCount}[h,g]=C$ and $\text{unionSparseIdx}[h,g,r]=d_r$ for
 
 **3. Preserve each query's selections.** Bit i of an INT32 corresponds to query i within the group. Combine the bits of all queries selecting a block using bitwise OR; this is the block's membership:
 
-Let $\widehat S_i$ be the mask-selection set. Mode 0 uses $S_i$; mode 1 additionally includes floor(V_i/Y) only when V_i>0, V_i%Y!=0, and that block is already in D. D itself is unchanged.
+Let $\widehat S_i$ be the query selection after the residual rule above. The output union is $D=\bigcup_i\widehat S_i$; membership preserves each query's selections.
 
 $$
 \operatorname{membership}(d)=\bigvee_{i=0}^{n-1}\left(2^i[d\in \widehat S_i]\right)
@@ -83,16 +83,16 @@ $$
 
 `maskType=0` preserves query membership and the effective KV boundary; it does not fill the mask with ones. `maskType=1` additionally applies bottom-right causal alignment: query i can see the first $KV_b-Q_b+q_i+1$ KV tokens. A nonpositive boundary leaves no visible tokens.
 
-Neither mask type nor residual changes the legal explicit union/count. Explicit blocks with all-zero masks are retained. Mask type only determines token visibility and tail membership.
+Mode 0 retains legal explicit blocks even with zero causal masks. Mode 1 filters explicit blocks by visibility and adds partial tails, so maskType and residual can affect the union and count.
 
 **5. Output shape and capacity.**
 
 Graph InferShape reads only host shape metadata and attributes, with no length-tensor data access or host/device synchronization. For input `[H,T,K]` (`[kvN,totalqBlockNum,maxKvBlockNum]`), outputs are `[H,G,U]`, `[H,G]`, and `[H,G,U*Y]`:
 
 - Positive `totalq_union_num` is used as G; otherwise G=(T+7*B)//8.
-- Positive `max_logical_blocks` is used as U; otherwise U=K*union_size. Capacity is not clipped to the KV logical domain.
+- Positive `max_logical_blocks` is used as U; otherwise U=(K+residual)*union_size. Capacity is not clipped to the KV logical domain.
 - B comes from length-tensor shapes. Fixed Q uses ceil(T/ceil(maxQSeqlen/block_shape[0])). With supported blockX=1, the final fixed slot may contain fewer than maxQ rows. A zero maxQ requires T=0 and retains the empty-batch/present-KV-tensor batch rules.
-- The actual group count remains sum(ceil(effectiveQ/8)). Extra output groups contain idx=-1, count=0, mask=0. G must cover all actual groups and U every actual union; insufficient U raises a device error instead of silently truncating. Residual only changes masks, so the default K*8 covers every explicit union.
+- The actual group count remains sum(ceil(effectiveQ/8)). Extra output groups contain idx=-1, count=0, mask=0. G must cover all actual groups and U every actual union; insufficient U raises a device error instead of silently truncating. The default (K+residual)*8 reserves one optional tail per query; maskType=0 uses the same safe bound.
 
 Direct ACLNN calls use G/U from `unionSparseIdx.shape[1:3]`, ignoring the two scalar shape hints `totalqUnionNum/maxLogicalBlocks`, and require matching count/mask output shapes. U is storage capacity, not an upper bound on valid block IDs; IDs are clipped against each request's effective KV length.
 
@@ -191,7 +191,7 @@ Returns ACLNN_SUCCESS on successful submission, otherwise an ACLNN error code.
 - Only blockShape=[1,Y], Y∈{4,8,16,128}, unionSize=8, maskType=0/1, layoutSparsePattern=4, isInputIdxSorted=true/false and residualBlockMode=0/1 are supported. blockShape is non-null and contains exactly two values.
 - cu prefixes are INT64; all other input/output tensors are INT32 and reside on the same device. The data format is ND. K is positive; dimensions are nonnegative; all byte extents must fit INT64 without overflow.
 - Noncontiguous inputs are made contiguous before computation. Noncontiguous outputs with non-overlapping elements are supported: results are copied back according to the output shape, strides and storage offset. Callers must provide valid strides and sufficient underlying storage.
-- Each sparseBlockIdx row has a valid prefix bounded by sparseBlockCount in [0,K]. The prefix must be nondecreasing when isInputIdxSorted=true; false accepts unsorted input. Both allow duplicates. Block IDs are relative to each request's KV sequence. Negative and out-of-domain block IDs are ignored. Both residual modes retain legal explicit blocks even when their mask is zero. Mode 1 only completes mask membership for existing tails.
+- Each sparseBlockIdx row has a valid prefix bounded by sparseBlockCount in [0,K]. The prefix must be nondecreasing when isInputIdxSorted=true; false accepts unsorted input. Both allow duplicates. Block IDs are relative to each request's KV sequence. Negative and out-of-domain block IDs are ignored. Mode 0 retains legal explicit blocks. Mode 1 restores the per-query selection rule: retain explicit blocks fully within the visible range (d < floor(max(V,0)/Y)), add floor(V/Y) when V>0 and V%Y!=0, then merge and deduplicate. Added tails participate in unionSparseIdx, unionSparseCount and exactMask. V is KV-Q+localQuery+1 for maskType=1 and the effective KV length for maskType=0. Complete tails are not automatically added; existing tails are not counted twice.
 - With cuQ, its shape is [B+1], values start at zero and are nondecreasing, and its last value equals T. It supplies storage offsets and capacities. Effective Q prefers seqUsedQ, otherwise adjacent cuQ differences.
 
 Q and KV select length sources independently: seqUsed takes precedence over adjacent cu differences. If either tensor for a family is present, every int64 value of its max attribute is ignored. Only when both tensors are absent does max specify that family's fixed effective length, and max must be nonnegative.
