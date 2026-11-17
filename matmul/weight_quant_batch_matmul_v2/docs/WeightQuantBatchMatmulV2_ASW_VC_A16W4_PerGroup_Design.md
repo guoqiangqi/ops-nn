@@ -212,13 +212,13 @@ struct WeightQuantBatchMatmulV2ASWVCTilingDataParams {
 类 `WeightQuantBatchMatmulV2TilingASWVC : public WeightQuantBatchMatmulV2Tiling`，
 注册名 `"WeightQuantBatchMatmulV2"`，优先级 `ASW_VC_PRIORITY = 10`（介于 ITERBATCH=9 与 ASW=11 之间）。
 
-**复用 ASW tiling 的全部主体逻辑**（建议以组合/继承方式直接复用 `WeightQuantBatchMatmulV2TilingASW` 的实现）：
+**ASW-VC 独立实现 ASW 风格的全部主体逻辑**，不继承 `WeightQuantBatchMatmulV2TilingASW`：
 
 - `CalRebalanceBlock`：baseM/baseN 负载均衡搜索（cube bound 启发式）；
 - `CalBaseK` / `CalTailBasicBlock` / `CalL1Tiling` / `CalL1BufferNum`；
 - `MapRunInfoToTiling` / `SetBatchParams` / `PostTiling`（`SetBlockDim(usedCoreNum)`，每个 block 含 1 AIC + 2 AIV，与 ASW 相同）；
 - `GetWorkspaceSize`：无需 workspace（反量化结果直接驻留 L1，不落 GM）；
-- **`IsValidWeightNzTailSplit`**：ASW tiling 已实现该函数（`bFormat == FRACTAL_NZ` 时约束尾块切分后 `tailN % C0(aDtype=FP16 → 16) == 0`），NZ 场景直接生效，无需新增。
+- **`IsValidWeightNzTailSplit`**：迁移 ASW 的对应实现（`bFormat == FRACTAL_NZ` 时约束尾块切分后 `tailN % C0(aDtype=FP16 → 16) == 0`），NZ 场景直接生效。
 
 **差异点**：
 
@@ -297,8 +297,7 @@ bool IsCapable() override {
 
 ### 3.5 Kernel 侧——总体结构
 
-新增 `op_kernel/arch35/weight_quant_batch_matmul_v2_asw_vc.h`，AIV 反量化实现放
-`weight_quant_batch_matmul_v2_asw_vc_vec.h`（避免单文件过长）。
+新增 `op_kernel/arch35/weight_quant_batch_matmul_v2_asw_vc.h`，包含 ASW-VC kernel 与 vector 反量化实现。
 
 ```cpp
 // 模板参数：相比 ASW 增加 antiQuantScaleType（fp16）
@@ -418,7 +417,7 @@ ASW 的 ND 路径中，K/N 方向不足整块的部分由 `Nd2Nz` 硬件补零�
 
 ```cpp
 __aicore__ inline void VecIterate() {
-    // kL1Iter / curK 的计算与 AIC Iterate 完全一致（含首 tile 半块预热的 curK 序列），
+    // kL1Iter / curK 的计算与 AIC Iterate 完全一致，
     // 保证两侧对每个 L1 buffer 的 K 边界划分一致
     for (uint64_t kIter = 0; kIter < kL1Iter; ++kIter) {
         uint64_t curK = ...;                                  // 同 AIC
@@ -609,9 +608,8 @@ ND 路径的 `Nd2Nz` 硬件补零语义（K/N pad 不贡献结果）在 NZ 路�
 
 | 文件 | 内容 |
 |---|---|
-| `op_kernel/arch35/weight_quant_batch_matmul_v2_asw_vc.h` | ASW-VC kernel（AIC 侧流水 + 总入口） |
-| `op_kernel/arch35/weight_quant_batch_matmul_v2_asw_vc_vec.h` | AIV 侧反量化（UB 布局、NZ 块搬运、`AntiQuantInt4NzPergroupVf`、尾块置零、跨核同步封装） |
-| `op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_asw_vc_tiling.h/.cpp` | ASW-VC tiling 模板（复用 ASW tiling 主体，差异见 3.3） |
+| `op_kernel/arch35/weight_quant_batch_matmul_v2_asw_vc.h` | ASW-VC kernel 与反量化（UB 布局、NZ 块搬运、`AntiQuantInt4NzPergroupVf`、尾块置零、同步封装） |
+| `op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_asw_vc_tiling.h/.cpp` | ASW-VC tiling 模板（独立实现 ASW 风格主体，差异见 3.3） |
 
 **修改**：
 
