@@ -3476,6 +3476,57 @@ static TilingTestParam dav3510_cases_params[] = {
      1},
 };
 
+TEST(FusedMatMulBatchStreamKWorkspace, AddAndMulReserveFixedSlotsAndSystemPrefix)
+{
+    const TilingTestParam* baseParam = nullptr;
+    for (const auto& param : dav3510_cases_params) {
+        if (param.case_name == "FusedMatMul_dav3510_bmm_streamk_relu") {
+            baseParam = &param;
+            break;
+        }
+    }
+    ASSERT_NE(baseParam, nullptr);
+
+    const std::initializer_list<int64_t> abShape{2, 256, 4096};
+    const std::initializer_list<int64_t> bShape{2, 4096, 256};
+    const std::initializer_list<int64_t> yShape{2, 256, 256};
+    for (const auto dtype : {ge::DT_BF16, ge::DT_FLOAT16}) {
+        for (const auto* fusedOpType : {"add", "mul"}) {
+            for (const int64_t innerPrecise : {0, 1}) {
+                for (const bool hasBias : {false, true}) {
+                    SCOPED_TRACE(testing::Message() << "dtype=" << dtype << ", fused_op_type=" << fusedOpType
+                                                    << ", inner_precise=" << innerPrecise << ", bias=" << hasBias);
+                    TilingTestParam param = *baseParam;
+                    param.fused_op_type = fusedOpType;
+                    param.trans_a = false;
+                    param.trans_b = false;
+                    param.has_bias = hasBias;
+                    param.inner_precise = innerPrecise;
+                    param.x1_shape = abShape;
+                    param.x1_orishape = abShape;
+                    param.x2_shape = bShape;
+                    param.x2_orishape = bShape;
+                    param.y_shape = yShape;
+                    param.y_orishape = yShape;
+                    param.x3_shape = yShape;
+                    param.x3_orishape = yShape;
+                    param.input_dtype = dtype;
+                    param.y_dtype = dtype;
+                    param.bias_dtype = dtype;
+                    param.expected_status = ge::GRAPH_SUCCESS;
+                    param.tiling_data.clear();
+                    param.block_dim = 32;
+                    param.tiling_key = (param.fused_op_type == "add" ? 16782337UL : 33559553UL) |
+                                       (static_cast<uint64_t>(innerPrecise) << 28);
+                    // Fixed 256x256 FP32 slots per AIC plus the 20 MiB RPC system workspace.
+                    param.workspace_size = 29360128UL;
+                    TestOneParamCase(param);
+                }
+            }
+        }
+    }
+}
+
 INSTANTIATE_TEST_CASE_P(FusedMatMulDav3510, FusedMatMulTilingRuntime, testing::ValuesIn(dav3510_cases_params));
 
 // Buffer sizes follow the existing MatMulV3 DAV_920x UT placeholders; verify against the target platform.
