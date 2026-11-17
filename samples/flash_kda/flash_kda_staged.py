@@ -612,6 +612,47 @@ class StageOneMatmul:
         c_inv_read = self.raw_l0c_main
         self.fixpipe_packed64_full_to_bf16_l1(self.resident_inv_l1, c_inv_read)
 
+    @staticmethod
+    def _pair_inverse_compact_view(root, outer_size: int, contract_size: int):
+        return reinterpret(root, layout=make_layout((outer_size, contract_size)), data_format="nz", physical_layout=make_layout((contract_size // 16, outer_size // 16, 16, 16)))
+
+    def compose_diagonal32_for_compact_inverse(self, scratch, packed_inv):
+        """组合两个 32x32 对角子块内部的 lower 逆矩。"""
+        self.issue_odd_lower_even_inv_full64(scratch, packed_inv)
+        c_tmp = self.raw_l0c_aux
+        self.begin_mmad_raw_l0ab_db_packed64(c_tmp, init_c=True, unit_flag=3)
+        c_tmp_read = self.raw_l0c_aux
+        self.fixpipe_packed64_full_to_half_l1(self.tile_inv_l1, c_tmp_read)
+        tmp64 = self.tile_inv_l1
+        self.issue_odd_inv_odd_tmp_full64(packed_inv, tmp64)
+        c_inv = self.raw_l0c_main
+        self.begin_mmad_raw_l0ab_db_packed64(c_inv, init_c=False, unit_flag=3)
+        c_inv_read = self.raw_l0c_main
+        mem_copy(self.packed_inv64_l1, c_inv_read, options=copy_options(unit_flag=2))
+        return self.packed_inv64_l1
+
+    def compose_compact_left_lower_inverse(self, scratch, packed_inv):
+        # Keep the diagonal BF16 conversion from the original FP32 accumulator.
+        self.fixpipe_packed64_full_to_bf16_l1(self.resident_inv_l1, self.raw_l0c_main)
+        left = self._pair_inverse_compact_view(self.raw_l0a_db.next_write(), 32, 32)
+        right = self._pair_inverse_compact_view(self.raw_l0b_db.next_write(), 32, 32)
+        mem_copy(left, scratch[32:64, 0:32])
+        mem_copy(right, packed_inv[0:32, 0:32].permute(1, 0))
+        cross = self._pair_inverse_compact_view(self.raw_l0c_aux, 32, 32)
+        matmul(cross, self._pair_inverse_compact_view(self.raw_l0a_db.next_read(), 32, 32),
+                    self._pair_inverse_compact_view(self.raw_l0b_db.next_read(), 32, 32),
+                    init=True, unit_flag=3)
+        temporary = self._pair_inverse_compact_view(self.tile_inv_l1, 32, 32)
+        self.fixpipe_packed64_full_to_half_l1(temporary, cross)
+        left = self._pair_inverse_compact_view(self.raw_l0a_db.next_write(), 32, 32)
+        right = self._pair_inverse_compact_view(self.raw_l0b_db.next_write(), 32, 32)
+        mem_copy(left, packed_inv[32:64, 32:64])
+        mem_copy(right, temporary.permute(1, 0))
+        matmul(cross, self._pair_inverse_compact_view(self.raw_l0a_db.next_read(), 32, 32),
+                    self._pair_inverse_compact_view(self.raw_l0b_db.next_read(), 32, 32),
+                    init=True, unit_flag=3)
+        mem_copy(self.resident_inv_l1[32:64, 0:32], cross, options=copy_options(unit_flag=3))
+
     def compute_u_pre_and_w_from_resident_inv_beta(
         self, gm_U_pre_scratch, gm_W_scratch, linear_idx, v_beta_l1, k_decayed_beta_l1
     ):
@@ -1988,10 +2029,10 @@ def _run_stage1_window_body(
                     )
                     fourth_power, packed_inverse = stage1_matmul.neumann_diag_power4_update(second_power, packed_inverse)
                     packed_inverse = stage1_matmul.neumann_diag_power8_update(fourth_power, packed_inverse)
-                    packed_inverse = stage1_matmul.compose_odd_even_lower16_to32_accum_full64(
+                    packed_inverse = stage1_matmul.compose_diagonal32_for_compact_inverse(
                         neumann_scratch, packed_inverse
                     )
-                    stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
+                    stage1_matmul.compose_compact_left_lower_inverse(neumann_scratch, packed_inverse)
                 vector.issue_beta_weighted_v(
                     gm_V, current_batch_index, current_value_head_index, current_chunk_index, current_valid_rows
                 )
@@ -2153,8 +2194,8 @@ def _run_stage1_window_body(
                 )
                 fourth_power, packed_inverse = stage1_matmul.neumann_diag_power4_update(second_power, packed_inverse)
                 packed_inverse = stage1_matmul.neumann_diag_power8_update(fourth_power, packed_inverse)
-                packed_inverse = stage1_matmul.compose_odd_even_lower16_to32_accum_full64(neumann_scratch, packed_inverse)
-                stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
+                packed_inverse = stage1_matmul.compose_diagonal32_for_compact_inverse(neumann_scratch, packed_inverse)
+                stage1_matmul.compose_compact_left_lower_inverse(neumann_scratch, packed_inverse)
                 log_gamma_c_dhalf = vector.finish_mqk(gm_Mqk, workspace_task_index, subblock_idx, buffer_parity)
                 vector.store_restored_state_inputs(
                     gm_k_restored, gm_gamma, workspace_task_index, log_gamma_c_dhalf, buffer_parity
