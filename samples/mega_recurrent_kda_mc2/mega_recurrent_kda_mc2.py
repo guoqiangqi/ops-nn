@@ -6,6 +6,8 @@ from itertools import product
 import json
 from pathlib import Path
 import threading
+import time
+import uuid
 
 import torch
 import torch.distributed as dist
@@ -39,7 +41,6 @@ _FIELDS = (
 _LOCK = threading.RLock()
 _BINDINGS = {}
 _FAILED_BINDINGS = {}
-_SOURCE_EXCHANGE_GENERATIONS = {}
 
 
 def _metadata(arguments):
@@ -148,6 +149,51 @@ def _acquire_mesh(hccl, comm, group, key):
     return channels, dies[rank]
 
 
+def _source_metadata_epoch(store, key, rank, timeout=120):
+    """Acknowledge a fresh coordinator epoch before publishing source metadata."""
+    prefix = f'{key}/source-metadata'
+    sequence = store.add(f'{prefix}/sequence/{rank}', 1)
+    nonce = f'{sequence}-{uuid.uuid4().hex}'
+    store.set(f'{prefix}/request/{rank}', nonce)
+    deadline = time.monotonic() + timeout
+
+    if rank == 0:
+        epoch = nonce
+        participants = [None] * _TP
+        participants[0] = nonce
+        requests = {}
+        while any(value is None for value in participants):
+            for peer in range(1, _TP):
+                if participants[peer] is not None:
+                    continue
+                request_key = f'{prefix}/request/{peer}'
+                if not store.check([request_key]):
+                    continue
+                request = store.get(request_key).decode('ascii')
+                if request != requests.get(peer):
+                    store.set(f'{prefix}/challenge/{peer}/{request}', epoch)
+                    requests[peer] = request
+                ack_key = f'{prefix}/{epoch}/ack/{peer}/{request}'
+                if store.check([ack_key]) and store.get(ack_key).decode('ascii') == request:
+                    participants[peer] = request
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Timed out acknowledging the current CCU source metadata participants')
+            if any(value is None for value in participants):
+                time.sleep(.01)
+        store.set(f'{prefix}/{epoch}/participants', json.dumps(participants))
+    else:
+        challenge = f'{prefix}/challenge/{rank}/{nonce}'
+        store.wait([challenge], timedelta(seconds=timeout))
+        epoch = store.get(challenge).decode('ascii')
+        store.set(f'{prefix}/{epoch}/ack/{rank}/{nonce}', nonce)
+        accepted = f'{prefix}/{epoch}/participants'
+        store.wait([accepted], timedelta(seconds=max(.001, deadline - time.monotonic())))
+        participants = json.loads(store.get(accepted))
+        if len(participants) != _TP or participants[0] != epoch or participants[rank] != nonce:
+            raise RuntimeError('The CCU source metadata epoch accepted a different participant')
+    return epoch, participants
+
+
 def _exchange_compact_sources(lib, group, key, source, shape):
     """Exchange registered source metadata eagerly for one binding lifetime."""
     rank = dist.get_rank(group)
@@ -157,16 +203,17 @@ def _exchange_compact_sources(lib, group, key, source, shape):
     if lib.mc2_column_source_token(address, size, ctypes.byref(token)):
         detail = lib.mc2_column_error()
         raise RuntimeError(f'Export CCU source token: {detail.decode(errors="replace") if detail else "CCU runtime error"}')
-    generation = _SOURCE_EXCHANGE_GENERATIONS.get(key, 0) + 1
-    _SOURCE_EXCHANGE_GENERATIONS[key] = generation
-    keys = [f'{key}/source-metadata/{generation}/{peer}' for peer in range(_TP)]
     store = dist.distributed_c10d._get_default_store()
-    record = {'rank': rank, 'shape': list(shape), 'bytes': size, 'source': address, 'token': token.value}
+    epoch, participants = _source_metadata_epoch(store, key, rank)
+    keys = [f'{key}/source-metadata/{epoch}/table/{peer}' for peer in range(_TP)]
+    record = {'rank': rank, 'epoch': epoch, 'participant': participants[rank],
+              'shape': list(shape), 'bytes': size, 'source': address, 'token': token.value}
     store.set(keys[rank], json.dumps(record))
     store.wait(keys, timedelta(seconds=120))
     records = [json.loads(store.get(peer_key)) for peer_key in keys]
     for peer, metadata in enumerate(records):
-        if (metadata.get('rank') != peer or metadata.get('shape') != list(shape)
+        if (metadata.get('rank') != peer or metadata.get('epoch') != epoch
+                or metadata.get('participant') != participants[peer] or metadata.get('shape') != list(shape)
                 or metadata.get('bytes') != size):
             raise RuntimeError(f'Inconsistent CCU source metadata from rank {peer}')
         for field in ('source', 'token'):
@@ -176,7 +223,8 @@ def _exchange_compact_sources(lib, group, key, source, shape):
     if records[rank] != record:
         raise RuntimeError('The exchanged CCU metadata does not match the local registered source')
     words = ctypes.c_uint64 * _TP
-    return words(*(item['source'] for item in records)), words(*(item['token'] for item in records))
+    return (words(*(item['source'] for item in records)), words(*(item['token'] for item in records)),
+            epoch.encode('ascii'))
 
 
 def _load_communication(path, *, compact_s8=False, prepare_peer_sources=False):
@@ -193,7 +241,7 @@ def _load_communication(path, *, compact_s8=False, prepare_peer_sources=False):
     if prepare_peer_sources:
         declare('source_token', ctypes.c_int, u64, u64, ctypes.POINTER(u64))
         declare('prepare_v3', ptr, ptr, u32, u32, u32, u32, u32, ctypes.POINTER(u64),
-                u64, u64, u64, u64, ctypes.POINTER(u64), ctypes.POINTER(u64), u32)
+                u64, u64, u64, u64, ctypes.POINTER(u64), ctypes.POINTER(u64), u32, ctypes.c_char_p)
     declare('set_target', ctypes.c_int, ptr, u64)
     for stage in ('ready', 'data', 'ready_serial', 'data_serial', 'finish'):
         declare('launch_' + stage, ctypes.c_int, ptr, ptr)
@@ -248,9 +296,9 @@ class _Binding:
         prepare = self.lib.mc2_column_prepare_v2
         peer_arguments = ()
         if prepare_peer_sources:
-            sources, tokens = _exchange_compact_sources(self.lib, group, group_key, self.source, self.shape)
+            sources, tokens, epoch = _exchange_compact_sources(self.lib, group, group_key, self.source, self.shape)
             prepare = self.lib.mc2_column_prepare_v3
-            peer_arguments = (sources, tokens, _TP)
+            peer_arguments = (sources, tokens, _TP, epoch)
         plan = prepare(
             self.comm, dist.get_rank(group), mb, seq, publication_rows(seq, mb), die, self.channels,
             self.source.data_ptr(), self.source.data_ptr(), self.flags.data_ptr(), self.done.data_ptr(),
