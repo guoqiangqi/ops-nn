@@ -428,34 +428,23 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
     param_.gradWeightTileTokens = 1;
     if (param_.hasWeight != 0) {
         param_.gradWeightTileH = std::min(param_.dimN, halfTile);
-        const int64_t foldTileH = param_.dimN / SWIGLU_PARTS;
-        const int64_t foldPartialCount = Ops::Base::CeilDiv(
-            foldTileH, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
-        const int64_t foldScratchBytes = (foldTileH + foldPartialCount) * sizeof(float) + UB_BLOCK_SIZE;
-        const int64_t foldTokenBytes = SWIGLU_PARTS * DB * foldTileH * elementBytes + DB * UB_BLOCK_SIZE + foldTileH * sizeof(float);
-        if (param_.dimN % SWIGLU_PARTS == 0 && foldTileH > halfTile && foldScratchBytes + foldTokenBytes <= param_.ubSize) {
-            param_.gradWeightTileH = foldTileH;
-        }
-        const int64_t foldedRowBytes = foldScratchBytes + SWIGLU_PARTS * DB * param_.dimN * elementBytes + DB * UB_BLOCK_SIZE;
-        if (param_.gradWeightTileH > halfTile && foldTileH % VF_LEN_FP32 == 0 && foldedRowBytes <= param_.ubSize) {
+        const int64_t fullRowTokenBytes = SWIGLU_PARTS * DB * param_.dimN * elementBytes + DB * UB_BLOCK_SIZE +
+                                          param_.dimN * sizeof(float);
+        if (fullRowTokenBytes <= param_.ubSize) {
             param_.gradWeightTileH = param_.dimN;
         }
-        const bool foldPair = param_.gradWeightTileH > halfTile ||
-            (param_.dimN > param_.gradWeightTileH &&
-             Ops::Base::CeilDiv(param_.dimN, param_.gradWeightTileH) == SWIGLU_PARTS);
-        const bool foldFullRow = foldPair && param_.gradWeightTileH == param_.dimN;
-        const int64_t productCount = foldFullRow ? foldTileH : param_.gradWeightTileH;
-        const int64_t partialCount = Ops::Base::CeilDiv(
-            productCount, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
-        const bool batchReduce = !foldPair && param_.gradWeightTileH == param_.dimN;
+        const int64_t partialCount = Ops::Base::CeilDiv(param_.gradWeightTileH, VF_LEN_FP32 * VF_LEN_FP32) *
+                                     VF_LEN_FP32;
+        const bool batchReduce = param_.gradWeightTileH == param_.dimN;
         const int64_t gradWeightScratchBytes = batchReduce ? 0 :
-            (productCount + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
-        if (!foldPair) {
-            gradXScratchBytes = std::max<int64_t>(quantScratchBytes,
-                (productCount + partialCount) * sizeof(float) + UB_BLOCK_SIZE);
+                                                             (param_.gradWeightTileH + partialCount) * sizeof(float) +
+                                                                 UB_BLOCK_SIZE;
+        if (param_.gradWeightTileH <= halfTile) {
+            gradXScratchBytes = std::max<int64_t>(
+                quantScratchBytes, (param_.gradWeightTileH + partialCount) * sizeof(float) + UB_BLOCK_SIZE);
         }
         const int64_t bytesPerToken = SWIGLU_PARTS * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE +
-            (batchReduce || (foldPair && !foldFullRow) ? param_.gradWeightTileH * sizeof(float) : 0);
+                                      (batchReduce ? param_.gradWeightTileH * sizeof(float) : 0);
         const int64_t availableTokens = (param_.ubSize - gradWeightScratchBytes) / bytesPerToken;
         OP_CHECK_IF(availableTokens < 1,
                     OP_LOGE(context_->GetNodeName(),
