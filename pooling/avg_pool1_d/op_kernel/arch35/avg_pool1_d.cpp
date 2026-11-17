@@ -11,10 +11,11 @@
 
 /*!
  * \file avg_pool1_d.cpp
- * \brief kernel entry for avg_pool1_d — single default scene mode (MDE §7.2)
+ * \brief kernel entry for avg_pool1_d — default(SIMT)/vector scene modes (MDE §7.2)
  */
 
 #include "avg_pool1_d_simt.h"
+#include "avg_pool1_d_vec.h"
 
 template <uint32_t schMode>
 __global__ __aicore__ void avg_pool1_d(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
@@ -25,5 +26,8 @@ __global__ __aicore__ void avg_pool1_d(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, 
     if constexpr (schMode == static_cast<uint32_t>(AVG_POOL1D_SCH_MODE_DEFAULT)) {
         // dtype 由 DTYPE_ 宏自动实例化（float16 / float32）
         NsAvgPool1D::Process<DTYPE_X>(x, y, &tilingData);
+    } else if constexpr (schMode == static_cast<uint32_t>(AVG_POOL1D_SCH_MODE_VECTOR)) {
+        // 向量路径（仅 ascend950 族 tiling 选择 schMode=VECTOR）
+        NsAvgPool1D::ProcessVector<DTYPE_X>(x, y, &tilingData);
     }
 }

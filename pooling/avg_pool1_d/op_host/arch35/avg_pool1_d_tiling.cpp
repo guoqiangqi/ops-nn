@@ -31,8 +31,19 @@ constexpr size_t PAD_LIST_SIZE = 2; // SE §2.4: pads 长度必须为 2
 
 // ══ 常量定义（MDE §3.2）════
 constexpr int64_t PER_CORE_MIN = 1024;
+// 向量路径最小每核输出数（PRC-MEM-013：PER_CORE_MIN=1024 按 SIMT 1 elem/thread 标定，
+// 向量瓦片按 lane 计产出，最小门限下调以覆盖小输出 case）
+constexpr int64_t PER_CORE_MIN_VECTOR = 16;
 constexpr uint32_t DCACHE_SIZE = 32 * 1024;
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;
+// 向量路径（avgpool1d-simdvec-gather-v1）资源建模常量
+constexpr int64_t VREG_BYTES = 256;           // dav-c310 向量寄存器宽度
+constexpr int64_t MTE2_BLOCKLEN_MAX = 2 * 1024 * 1024 - 4096; // DataCopyExtParams blockLen 上限（保守）
+constexpr int64_t FP16_GATHER_IDX_MAX = 65536;               // fp16 Gather 索引 uint16 上限
+constexpr int64_t UB_FIXED_RESERVE = 1024;                   // 固定杂项余量
+// round5（issue-fix 借鉴）：向量路径 tile 基准（与 kernel 端 AvgPool1DVecKernel 同口径）
+constexpr int64_t AVG_POOL1D_TILE_W_MAX = 64;
+constexpr int64_t AVG_POOL1D_SEG_BUDGET_EST = 160;
 
 struct AvgPool1DCompileInfo {};
 
@@ -246,8 +257,42 @@ static ge::graphStatus ParseShapeAndAttrs(gert::TilingContext* context, AvgPool1
     return ge::GRAPH_SUCCESS;
 }
 
-// ══ 核数切分（MDE §2.1 两步法）══
-static void ComputeCoreSplit(AvgPool1dTilingData* tiling, int64_t coreNum)
+// ══ 核数切分（MDE §2.1 两步法；perCoreMin 由路径选择注入）══
+// ══ 向量路径核数切分（round5 issue-fix 借鉴：按 SIMD tile 粒度估核，仅 useVector 调用）══
+// tile = (VL 行块 × TILE_W 窗口块)；估核口径用 fp32 的 VL=64 / SEG_BUDGET=160
+// （fp16 的 VL=128 只会使 kernel 端实际 tile 数更多，估核偏保守、无害）。
+static void ComputeVectorCoreSplit(AvgPool1dTilingData* tiling, int64_t coreNum)
+{
+    if (tiling->totalOutputElements <= 0 || tiling->L_out <= 0) {
+        tiling->needCoreNum = 1;
+        return;
+    }
+    int64_t nc = tiling->totalOutputElements / tiling->L_out;
+    int64_t ksizeSpan = tiling->ksize;
+    int64_t paddedLen = tiling->L + tiling->pad_left + tiling->pad_right;
+    if (ksizeSpan > paddedLen) {
+        ksizeSpan = paddedLen;
+    }
+    if (ksizeSpan < 1) {
+        ksizeSpan = 1;
+    }
+    int64_t tileW = 1;
+    if (ksizeSpan < AVG_POOL1D_SEG_BUDGET_EST) {
+        tileW = (AVG_POOL1D_SEG_BUDGET_EST - ksizeSpan) / tiling->strides + 1;
+        if (tileW > AVG_POOL1D_TILE_W_MAX) {
+            tileW = AVG_POOL1D_TILE_W_MAX;
+        }
+    }
+    int64_t vlBlocks = (nc + 63) / 64;
+    int64_t wTiles = (tiling->L_out + tileW - 1) / tileW;
+    int64_t tiles = vlBlocks * wTiles;
+    if (tiles < 1) {
+        tiles = 1;
+    }
+    tiling->needCoreNum = static_cast<int32_t>((tiles < coreNum) ? tiles : coreNum);
+}
+
+static void ComputeCoreSplit(AvgPool1dTilingData* tiling, int64_t coreNum, int64_t perCoreMin)
 {
     int64_t totalOutputElements = tiling->totalOutputElements;
     if (totalOutputElements <= 0) {
@@ -255,8 +300,8 @@ static void ComputeCoreSplit(AvgPool1dTilingData* tiling, int64_t coreNum)
         return;
     }
     int64_t perCoreElements = (totalOutputElements + coreNum - 1) / coreNum;
-    if (perCoreElements < PER_CORE_MIN) {
-        perCoreElements = PER_CORE_MIN;
+    if (perCoreElements < perCoreMin) {
+        perCoreElements = perCoreMin;
     }
     int64_t needCoreNum = (totalOutputElements + perCoreElements - 1) / perCoreElements;
     if (needCoreNum > coreNum) {
@@ -266,6 +311,109 @@ static void ComputeCoreSplit(AvgPool1dTilingData* tiling, int64_t coreNum)
         needCoreNum = 1;
     }
     tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
+}
+
+// ══ 向量路径 tiling（avgpool1d-simdvec-gather-v1）：填充 TilingData 追加字段 ══
+// tileW/tileH/spanMaxE/rowSpanE 由 UB 预算与索引类型上限联合确定；推导与 kernel 侧公式配套：
+//   S 瓦片 spanE <= alignUp(s*(wCnt-1), ALIGN_E) + (jc1-jc0)，jcMax = spanMaxE - s*(wCnt-1) - ALIGN_E
+//   M 瓦片 slot 每行 rowSpanE >= paddedLen + ksize（s*wMax<=paddedLen ⇒ 读区间上界）
+static void ComputeVectorTiling(gert::TilingContext* context, AvgPool1dTilingData* tiling, uint64_t ubSize)
+{
+    tiling->nc = 0;
+    tiling->realW = 0;
+    tiling->outPerCore = 0;
+    tiling->tileW = 1;
+    tiling->tileH = 0;
+    tiling->rowSpanE = 0;
+    tiling->spanMaxE = 32;
+    tiling->vecGroups = 1;
+    if (tiling->totalOutputElements <= 0 || tiling->L_out <= 0) {
+        return; // 空输出：kernel 提前返回，追加字段不参与
+    }
+    auto inputDesc = context->GetInputDesc(K_X_IDX);
+    if (inputDesc == nullptr) {
+        return;
+    }
+    const int64_t es = (inputDesc->GetDataType() == ge::DT_FLOAT16) ? 2 : 4;
+    tiling->vecGroups = (es == 2) ? 2 : 1;
+    const int64_t lanes = VREG_BYTES / es;
+    const int64_t alignE = 32 / es;
+    const int64_t L = tiling->L;
+    const int64_t LOut = tiling->L_out;
+    const int64_t ksize = tiling->ksize;
+    const int64_t strides = tiling->strides;
+    const int64_t padL = tiling->pad_left;
+    const int64_t padR = tiling->pad_right;
+    const int64_t paddedLen = L + padL + padR;
+    const int64_t totalOut = tiling->totalOutputElements;
+
+    tiling->nc = totalOut / LOut;
+    const int64_t wMax = (paddedLen / strides < LOut - 1) ? (paddedLen / strides) : (LOut - 1);
+    tiling->realW = wMax + 1;
+    // 行对齐配额：outPerCore 取 L_out 整数倍（核区间起点=行边界，消除跨行切分瓦片）。
+    // 依据 round1 实测（logs/exp18-20*）：跨行切分的多核小 case 触发运行时输入侧改写
+    // （单核同逻辑 108/108 全对）；行对齐后瓦片结构与大批量 case 一致（已验证路径）。
+    {
+        const int64_t rows = totalOut / LOut;
+        int64_t need = tiling->needCoreNum;
+        if (need > rows) {
+            need = rows;
+        }
+        if (need < 1) {
+            need = 1;
+        }
+        const int64_t rowsPerCore = (rows + need - 1) / need;
+        tiling->outPerCore = rowsPerCore * LOut;
+        tiling->needCoreNum = static_cast<int32_t>((totalOut + tiling->outPerCore - 1) / tiling->outPerCore);
+    }
+
+    // UB 预算（与 SetLocalMemorySize 同口径）：outQue/div/gbase/mdiv + 杂项
+    const int64_t usable = static_cast<int64_t>(ubSize) - DCACHE_SIZE - STATIC_UB_ESTIMATE;
+    int64_t budget = usable - (2 * lanes * es + 2 * lanes * 4 + lanes * es + UB_FIXED_RESERVE);
+    if (budget < 4096) {
+        budget = 4096; // 防御下限（实际 ubSize >= 200KB 不会触发）
+    }
+    int64_t spanCap = budget / (2 * es) - alignE;
+    if (es == 2 && spanCap > FP16_GATHER_IDX_MAX - 1) {
+        spanCap = FP16_GATHER_IDX_MAX - 1;
+    }
+    if (spanCap < 4 * alignE) {
+        spanCap = 4 * alignE;
+    }
+    const int64_t padstuff = ((padL + alignE - 1) / alignE * alignE - padL) + alignE + 32;
+    const int64_t wWant = (tiling->realW < lanes) ? tiling->realW : lanes;
+    const int64_t kCap = (ksize < L + padL) ? ksize : (L + padL);
+    const int64_t spanFor = strides * (wWant - 1) + kCap + padstuff;
+    if (spanFor <= spanCap) {
+        tiling->tileW = wWant;
+        tiling->spanMaxE = spanFor;
+    } else {
+        tiling->tileW = 1; // 超预算（超大 k/span）：S 单 lane + j 分块（GM 读区间相邻不重叠）
+        tiling->spanMaxE = spanCap;
+    }
+
+    // M 瓦片（多行整行）：realW<=lanes 且输出段可连续/按 32B 行距写出
+    if (tiling->realW <= lanes && (LOut == tiling->realW || (tiling->realW * es) % 32 == 0)) {
+        const int64_t rowSpan = (L + padL + padR + ksize + alignE - 1) / alignE * alignE;
+        int64_t hMax = lanes / tiling->realW;
+        if (es == 2) {
+            const int64_t hIdx = (FP16_GATHER_IDX_MAX - 1) / rowSpan;
+            hMax = (hMax < hIdx) ? hMax : hIdx;
+        }
+        if (L > 0) {
+            const int64_t hBlk = MTE2_BLOCKLEN_MAX / (L * es);
+            hMax = (hMax < hBlk) ? hMax : hBlk;
+        }
+        // UB 预算：S in-Que + M raw/slot(/flatIdx)
+        const int64_t fixedM = 2 * (tiling->spanMaxE + alignE) * es + 2 * lanes * es + lanes * 4;
+        const int64_t perH = 2 * L * es + 2 * rowSpan * es + ((es == 4) ? L * 4 : 0);
+        const int64_t hUb = (budget - fixedM) / perH;
+        hMax = (hMax < hUb) ? hMax : hUb;
+        if (hMax >= 1) {
+            tiling->tileH = hMax;
+            tiling->rowSpanE = rowSpan;
+        }
+    }
 }
 
 // ══ Tiling 主函数 ══
@@ -281,6 +429,15 @@ static ge::graphStatus AvgPool1DTilingFunc(gert::TilingContext* context)
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, (void)0, return ge::GRAPH_FAILED);
 
+    // 2.1 SoC 路由（soc-gated-selection）：仅 ascend950 族选向量路径；其余 SoC（含共源
+    //     arch35 的 ascend350）保持 DEFAULT tiling key 与原 tiling 数值路径不变
+    auto* platformInfoPtr = context->GetPlatformInfo();
+    const bool isAscend950 = platformInfoPtr != nullptr &&
+                             platform_ascendc::PlatformAscendC(platformInfoPtr).GetSocVersion() ==
+                                 platform_ascendc::SocVersion::ASCEND950;
+    bool useVector = isAscend950;
+    int64_t perCoreMin = useVector ? PER_CORE_MIN_VECTOR : PER_CORE_MIN;
+
     // 3. 获取 TilingData 并清零
     AvgPool1dTilingData* tiling = context->GetTilingData<AvgPool1dTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -292,8 +449,45 @@ static ge::graphStatus AvgPool1DTilingFunc(gert::TilingContext* context)
     // 4. 解析 shape 和属性
     OP_CHECK_IF(ParseShapeAndAttrs(context, tiling) != ge::GRAPH_SUCCESS, (void)0, return ge::GRAPH_FAILED);
 
-    // 5. 核数切分
-    ComputeCoreSplit(tiling, coreNum);
+    // round6（A/B 222 对全集实证 gating）：转置路径仅在实测占优的形状域启用。
+    // 判据（A/B 数据驱动推导，见 integration/ab-*.csv 与分析）：
+    //   ① kEff = 窗口与输入域有效交集 >= 12（有效工作量足以摊销转置/staging 固定开销；
+    //      小 kEff 时 SIMT 标量累加天然更快）
+    //   ② strides >= 8（极小步长的密集滑窗族实测转置版灾难性退化：L1_009 s=1 劣化
+    //      70000×、L1_325 s=4 劣化 11×、bound_097/098/099 族——回退 SIMT）
+    //   ③ L <= 500000 中小长度全放行；超长 L 仅在 L1_400 型状（单 vlBlock 且超长
+    //      输出列序列 L_out>=500000 且 k+s>=55，A/B 实测 2.62× 占优）放行
+    //   未命中域全部回退原 SIMT 路径（零行为变化零退化，A/B 抽查 25 条实证）。
+    if (useVector) {
+        const int64_t kEffLo = (-tiling->pad_left > 0) ? -tiling->pad_left : 0;
+        const int64_t kEffHiRaw = tiling->ksize - tiling->pad_left;
+        const int64_t kEffHi = (kEffHiRaw < tiling->L) ? kEffHiRaw : tiling->L;
+        const int64_t kEff = kEffHi - kEffLo;
+        const int64_t L = tiling->L;
+        const int64_t LOut = tiling->L_out;
+        const int64_t ncRows = (LOut > 0) ? tiling->totalOutputElements / LOut : 0;
+        const bool smallMidL = L <= 500000;
+        const bool longSeq = (LOut >= 500000) && (ncRows <= 64) && (tiling->ksize + tiling->strides >= 55);
+        const bool vectorDomain = (kEff >= 12) && (tiling->strides >= 8) && (smallMidL || longSeq);
+        if (!vectorDomain) {
+            useVector = false;
+            perCoreMin = PER_CORE_MIN;
+            OP_LOGI(context->GetNodeName(), "round6 shape gating: keep SIMT (kEff=%ld, s=%ld, L=%ld, L_out=%ld)",
+                    kEff, tiling->strides, L, LOut);
+        }
+    }
+
+    // 5. 核数切分（向量路径按 lane 产出重标最小门限）
+    if (useVector) {
+        ComputeVectorCoreSplit(tiling, coreNum);
+    } else {
+        ComputeCoreSplit(tiling, coreNum, perCoreMin);
+    }
+
+    // 5.1 向量路径追加字段（DEFAULT 路径不读取；tilingdata-backward-layout）
+    if (useVector) {
+        ComputeVectorTiling(context, tiling, ubSize);
+    }
 
     // 6. DFX 日志
     DumpTilingData(context, tiling);
@@ -312,7 +506,8 @@ static ge::graphStatus AvgPool1DTilingFunc(gert::TilingContext* context)
                                                        std::to_string(ubSize).c_str(), "ubSize too small"),
                 return ge::GRAPH_FAILED);
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
-    context->SetTilingKey(GET_TPL_TILING_KEY(static_cast<uint64_t>(AVG_POOL1D_SCH_MODE_DEFAULT)));
+    context->SetTilingKey(useVector ? GET_TPL_TILING_KEY(static_cast<uint64_t>(AVG_POOL1D_SCH_MODE_VECTOR))
+                                    : GET_TPL_TILING_KEY(static_cast<uint64_t>(AVG_POOL1D_SCH_MODE_DEFAULT)));
 
     OP_LOGI(context->GetNodeName(), "AvgPool1DTiling done, needCoreNum=%d, totalOutputElements=%ld, L_out=%ld",
             tiling->needCoreNum, tiling->totalOutputElements, tiling->L_out);

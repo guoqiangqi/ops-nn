@@ -20,13 +20,17 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-// 单一默认场景模式，不枚举 dtype
+// 场景模式：DEFAULT=SIMT 标量线程路径；VECTOR=RegBase 向量路径（仅 ascend950 族 tiling 选择）
+// dtype 不枚举，由 DTYPE_ 宏自动实例化
 #define AVG_POOL1D_SCH_MODE_DEFAULT 0
+#define AVG_POOL1D_SCH_MODE_VECTOR 1
 
-ASCENDC_TPL_ARGS_DECL(AvgPool1D, ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, AVG_POOL1D_SCH_MODE_DEFAULT));
+ASCENDC_TPL_ARGS_DECL(AvgPool1D, ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, AVG_POOL1D_SCH_MODE_DEFAULT,
+                                                      AVG_POOL1D_SCH_MODE_VECTOR));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-                                     ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, AVG_POOL1D_SCH_MODE_DEFAULT),
+                                     ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, AVG_POOL1D_SCH_MODE_DEFAULT,
+                                                          AVG_POOL1D_SCH_MODE_VECTOR),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(AvgPool1dTilingData)));
 
 #endif // AVG_POOL1D_TILING_KEY_H
