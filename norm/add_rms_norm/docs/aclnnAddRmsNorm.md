@@ -119,7 +119,7 @@ aclnnStatus aclnnAddRmsNorm(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td><ul><li>epsilon的值需要大于等于零。</li><li>建议值为1e-6。</li></ul></td>
+      <td><ul><li>epsilon的值需要大于等于零，且必须为有限值，不超过float可表示的最大值（3.4028235e38）。</li><li>建议值为1e-6。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

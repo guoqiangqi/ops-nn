@@ -30,10 +30,11 @@ namespace ge {
 * @li x1: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
 * @li x2: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
 * @li gamma: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
+* The dtypes of x1, x2 and gamma must be the same.
 
 * @par Attributes
 * epsilon: Input eps in the formula, which is used to prevent division-by-zero errors.
-* An optional attribute, the type is float. Must be greater than or equal to zero. Defaults to 1e-6.
+* An optional attribute, the type is float. Must be a finite value greater than or equal to zero and not greater than FLT_MAX. Defaults to 1e-6.
 
 * @par Outputs
 * Three outputs, including:

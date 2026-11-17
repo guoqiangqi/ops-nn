@@ -121,7 +121,7 @@ aclnnStatus aclnnAddRmsNorm(
       <td>epsilon (double)</td>
       <td>Input</td>
       <td>Value added to the denominator to ensure numerical stability. Corresponds to `epsilon` in the formula.</td>
-      <td><ul><li>The value of epsilon must be greater than or equal to zero.</li><li>The recommended value is 1e-6.</li></ul></td>
+      <td><ul><li>The value of epsilon must be greater than or equal to zero and must be finite, not greater than FLT_MAX (3.4028235e38).</li><li>The recommended value is 1e-6.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
