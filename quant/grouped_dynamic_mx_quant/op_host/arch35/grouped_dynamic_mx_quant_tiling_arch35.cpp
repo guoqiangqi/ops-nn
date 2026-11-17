@@ -392,20 +392,20 @@ ge::graphStatus Tiling4GroupedDynamicMxQuant(gert::TilingContext* context)
 
     GroupedDynamicMxQuantTilingParam tilingParam;
 
-    OP_CHECK_IF(CheckDtype(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "The data type check failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDtype(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "The data type check failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetAttr(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "The attr get failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAttr(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "The attr get failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckShape(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "The shape check failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "The shape check failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetPlatInfo(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatInfo failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatInfo(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatInfo failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "DoTiling failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "DoTiling failed."), return ge::GRAPH_FAILED);
 
     auto* tilingData = context->GetTilingData<GroupedDynamicMxQuantTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
@@ -413,7 +413,7 @@ ge::graphStatus Tiling4GroupedDynamicMxQuant(gert::TilingContext* context)
     SetTilingKeyParam(context, tilingParam);
 
     OP_CHECK_IF(SetTilingData(tilingParam, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(tilingData->usedCoreNum);
     size_t* workspaces = context->GetWorkspaceSizes(1);

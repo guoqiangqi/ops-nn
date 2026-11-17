@@ -23,6 +23,7 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/op_errno.h"
 #include "opdev/platform.h"
 
 using namespace op;
@@ -348,4 +349,12 @@ TEST_F(l2_grouped_dynamic_mx_quant_v2_test, ascend950_grouped_dynamic_mx_quant_v
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// phase-2 launch 失败分支：现有用例只调 GetWorkspaceSize(phase-1)，此处直接覆盖 launch：
+// executor 为空 → CommonOpExecutorRun 返回非 ACLNN_SUCCESS → 走 ret != ACLNN_SUCCESS 分支并返回 ACLNN_ERR_INNER。
+TEST_F(l2_grouped_dynamic_mx_quant_v2_test, ascend950_grouped_dynamic_mx_quant_v2_launch_fail)
+{
+    aclnnStatus ret = aclnnGroupedDynamicMxQuantV2(nullptr, 0, nullptr, nullptr);
+    EXPECT_EQ(ret, ACLNN_ERR_INNER);
 }
