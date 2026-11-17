@@ -12,6 +12,7 @@ import shutil
 import sys
 import re
 import logging
+import tempfile
 
 CXX_KEYWORDS = frozenset(
     "alignas alignof and and_eq asm auto bitand bitor bool break case catch char "
@@ -60,11 +61,22 @@ class OpGenerator:
     def run(self):
         """执行生成流程"""
         self._validate_inputs()
-        self._copy_template()
-        self._rename_files()
-        self._replace_content()
-        if self.soc and self.soc in self.SOC_ARCH_MAP:
-            self._apply_arch35_structure()
+        final_dest = self.dest_dir
+        parent_dir = os.path.dirname(final_dest)
+        os.makedirs(parent_dir, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".opgen-", dir=parent_dir) as staging:
+            try:
+                self.dest_dir = os.path.join(staging, self.op_name)
+                self._copy_template()
+                self._rename_files()
+                self._replace_content()
+                if self.soc and self.soc in self.SOC_ARCH_MAP:
+                    self._apply_arch35_structure()
+                if os.path.lexists(final_dest):
+                    raise FileExistsError(f"目标目录 '{final_dest}' 已存在。")
+                os.rename(self.dest_dir, final_dest)
+            finally:
+                self.dest_dir = final_dest
         logging.info(f"成功为 {self.op_type}/{self.op_name} 创建算子工程！")
         logging.info(f"工程路径: {self.dest_dir}")
 
@@ -128,8 +140,7 @@ class OpGenerator:
             with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read()
         except (IOError, OSError) as e:
-            logging.warning(f"读取文件 '{file_path}' 失败: {e}")
-            return
+            raise OSError(f"读取文件 '{file_path}' 失败: {e}") from e
 
         original_content = content
         for old, new in replacements.items():
@@ -142,7 +153,7 @@ class OpGenerator:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
         except (IOError, OSError) as e:
-            logging.warning(f"写入文件 '{file_path}' 失败: {e}")
+            raise OSError(f"写入文件 '{file_path}' 失败: {e}") from e
 
     def _replace_content(self):
         """替换文件内容中的占位符"""
@@ -223,8 +234,8 @@ class OpGenerator:
                     f"    COMPUTE_UNITS {self.soc}\n"
                     f")\n"
                 )
-        except (IOError, OSError):
-            pass
+        except (IOError, OSError) as e:
+            raise OSError(f"写入文件 '{file_path}' 失败: {e}") from e
 
     def _modify_def_file(self, file_path):
         """修改 def.cpp: 只保留指定 soc 的 AddConfig，移除 ExtendCfgInfo"""
@@ -233,8 +244,8 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
-            return
+        except (IOError, OSError) as e:
+            raise OSError(f"读取文件 '{file_path}' 失败: {e}") from e
 
         addconfig_pattern = (
             r'this->AICore\(\)\.AddConfig\("[^"]+",\s*aicoreConfig\);\s*'
@@ -259,8 +270,8 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(new_content)
-        except (IOError, OSError):
-            pass
+        except (IOError, OSError) as e:
+            raise OSError(f"写入文件 '{file_path}' 失败: {e}") from e
 
     def _modify_cmake_arch35(self, file_path, arch_dir):
         """修改 CMakeLists.txt: 添加 SUPPORT_COMPUTE_UNIT 和 SUPPORT_TILING_DIR，以及 add_subdirectory 逻辑"""
@@ -269,8 +280,8 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
-            return
+        except (IOError, OSError) as e:
+            raise OSError(f"读取文件 '{file_path}' 失败: {e}") from e
 
         old_line = (
             f"add_modules_sources(HOSTNAME ${{OPHOST_NAME}} MODE PRIVATE DIR "
@@ -291,8 +302,8 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except (IOError, OSError):
-            pass
+        except (IOError, OSError) as e:
+            raise OSError(f"写入文件 '{file_path}' 失败: {e}") from e
 
     def _modify_test_includes(self, file_path, arch_dir):
         """修改测试文件中的 include 路径，指向 op_kernel/arch35/"""
@@ -301,8 +312,8 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
-            return
+        except (IOError, OSError) as e:
+            raise OSError(f"读取文件 '{file_path}' 失败: {e}") from e
 
         content = content.replace(
             f"../../../op_kernel/{self.op_name}.cpp",
@@ -316,16 +327,16 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except (IOError, OSError):
-            pass
+        except (IOError, OSError) as e:
+            raise OSError(f"写入文件 '{file_path}' 失败: {e}") from e
 
     def _modify_tiling_includes(self, file_path, arch_dir):
         """修改 tiling 文件的 include 路径，指向 op_kernel/arch35/"""
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
-            return
+        except (IOError, OSError) as e:
+            raise OSError(f"读取文件 '{file_path}' 失败: {e}") from e
 
         content = content.replace(
             f"{self.op_name}/op_kernel/{self.op_name}_tiling_data.h",
@@ -339,8 +350,8 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except (IOError, OSError):
-            pass
+        except (IOError, OSError) as e:
+            raise OSError(f"写入文件 '{file_path}' 失败: {e}") from e
 
     def _modify_test_cmake(self, file_path):
         """修改测试 CMakeLists.txt: 替换 soc 版本目标"""
@@ -352,8 +363,8 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
-            return
+        except (IOError, OSError) as e:
+            raise OSError(f"读取文件 '{file_path}' 失败: {e}") from e
 
         content = re.sub(
             rf'AddOpTestCase\({self.op_name}\s+"[^"]*"',
@@ -364,8 +375,8 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except (IOError, OSError):
-            pass
+        except (IOError, OSError) as e:
+            raise OSError(f"写入文件 '{file_path}' 失败: {e}") from e
 
 
 def execute(args):
