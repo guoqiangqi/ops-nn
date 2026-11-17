@@ -206,7 +206,8 @@ __simd_vf__ inline void Pool3DGradKsizeOne<T>::ScatterGradRow(__ubuf__ T* yRowAd
               maskAll);
 
     Reg::LoadAlign<T>(gradReg, gradRowAddr);
-    Reg::MaskReg mask = Reg::UpdateMask<RegIdxT>(static_cast<uint32_t>(count));
+    uint32_t maskCount = static_cast<uint32_t>(count);
+    Reg::MaskReg mask = Reg::UpdateMask<RegIdxT>(maskCount);
     Reg::Scatter(yRowAddr, gradReg, indexReg, mask);
 }
 
