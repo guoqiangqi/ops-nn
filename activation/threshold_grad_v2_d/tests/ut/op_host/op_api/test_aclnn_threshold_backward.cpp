@@ -412,7 +412,7 @@ TEST_F(l2_threshold_backward_test, l2_test_bf16_threshold_zero_precision)
 
 TEST_F(l2_threshold_backward_test, l2_test_regbase_float_workspace_plans)
 {
-    const op::NpuArchManager arch(op::NpuArch::DAV_3510);
+    const op::SocVersionManager soc(op::SocVersion::ASCEND950);
     for (const auto dtype : {ACL_FLOAT, ACL_FLOAT16, ACL_BF16}) {
         auto gradOutputDesc = TensorDesc({2, 3}, dtype, ACL_FORMAT_ND);
         auto selfDesc = TensorDesc({2, 3}, dtype, ACL_FORMAT_ND);
