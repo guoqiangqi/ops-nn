@@ -446,13 +446,12 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
         const int64_t bytesPerToken = SWIGLU_PARTS * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE +
                                       (batchReduce ? param_.gradWeightTileH * sizeof(float) : 0);
         const int64_t availableTokens = (param_.ubSize - gradWeightScratchBytes) / bytesPerToken;
-        OP_CHECK_IF(availableTokens < 1,
-                    OP_LOGE(context_->GetNodeName(),
-                            "gradWeight tile exceeds UB: need at least %ld bytes, available=%ld bytes",
-                            gradWeightScratchBytes + bytesPerToken, param_.ubSize),
-                    return ge::GRAPH_FAILED);
-        const int64_t tokensPerCore = std::max<int64_t>(
-            1, Ops::Base::CeilDiv(param_.totalRows, param_.usedCoreNum));
+        OP_CHECK_IF(
+            availableTokens < 1,
+            OP_LOGE(context_->GetNodeName(), "gradWeight tile exceeds UB: need at least %ld bytes, available=%ld bytes",
+                    gradWeightScratchBytes + bytesPerToken, param_.ubSize),
+            return ge::GRAPH_FAILED);
+        const int64_t tokensPerCore = std::max<int64_t>(1, Ops::Base::CeilDiv(param_.totalRows, param_.usedCoreNum));
         const int64_t copyBlockLimit = std::numeric_limits<uint16_t>::max();
         const int64_t pipelineTokens = Ops::Base::CeilDiv(tokensPerCore, GRAD_WEIGHT_PIPELINE_BATCHES);
         param_.gradWeightTileTokens = std::min({availableTokens, tokensPerCore, copyBlockLimit, pipelineTokens});
