@@ -35,7 +35,6 @@ from cannbotdsl.ops.reg import (
 )
 from cannbotdsl.ops.arch import (
     get_block_idx,
-    get_block_num,
     get_subblock_dim,
     get_subblock_id,
 )
@@ -194,6 +193,7 @@ class StagedReverseState:
         gm_d_v_new,
         gm_final_state_gradient,
         gm_task_metadata,
+        gm_sequence_lengths,
         gm_state_gradients,
         gm_dh0,
         gm_Aqk,
@@ -232,20 +232,13 @@ class StagedReverseState:
             depth=1,
         )
 
-        begin, end, step = _metadata._staged_reverse_loop_bounds(
-            task_count, self.value_parts
-        )
+        begin, end, step = _metadata._state_loop_bounds(gm_task_metadata)
         for owner in range(begin, end, step):
             task, value_part = _metadata._staged_reverse_owner(owner, self.value_parts)
             value_tile = value_part * 2 + get_subblock_id()
-            task_record = HEADER_WORDS + task * TASK_WORDS
-            seq_idx = gm_task_metadata[task_record + TASK_SEQUENCE]
-            compact_token_start = gm_task_metadata[
-                task_record + TASK_COMPACT_TOKEN_START
-            ]
-            chunks = gm_task_metadata[task_record + TASK_CHUNKS]
-            seq_len = gm_task_metadata[task_record + TASK_LENGTH]
-            value_head = gm_task_metadata[task_record + TASK_VALUE_HEAD]
+            seq_idx, compact_token_start, first_chunk, chunks, seq_len, value_head, flat_chunk_start = (
+                _metadata._task_info(gm_task_metadata, gm_sequence_lengths, task)
+            )
             mem_copy(
                 tile_slice(self.state_gradient, (self.live_rows, KEY_DIM), (0, 0)),
                 tile_slice(
@@ -269,7 +262,7 @@ class StagedReverseState:
             )
             for reverse_index in range(chunks):
                 chunk = chunks - reverse_index - 1
-                gradient_slot = _gradient_slot(gm_task_metadata, task, chunk, True)
+                gradient_slot = _gradient_slot(gm_task_metadata, gm_sequence_lengths, task, chunk, True)
                 valid_rows = seq_len - chunk * CHUNK_SIZE
                 if valid_rows > CHUNK_SIZE:
                     valid_rows = CHUNK_SIZE
@@ -518,6 +511,7 @@ def run_staged_flash_kda_grad(
     stage_two_gm_output_gradient,
     stage_two_gm_final_state_gradient,
     stage_two_gm_task_metadata,
+    stage_two_gm_sequence_lengths,
     stage_two_gm_d_v_new,
     stage_two_gm_d_Aqk,
     stage_two_gm_d_qg,
@@ -554,6 +548,7 @@ def run_staged_flash_kda_grad(
     stage_one_gm_stage_two_d_Aqk,
     stage_one_gm_stage_two_d_gate_last,
     stage_one_gm_task_metadata,
+    stage_one_gm_sequence_lengths,
     stage_one_gm_public_d_value,
     stage_one_gm_public_d_beta,
     stage_one_gm_raw_gate,
@@ -614,37 +609,40 @@ def run_staged_flash_kda_grad(
     stage_one_lower_bound: dtypes.float32,
     recomputed: Constexpr[bool],
 ):
-    block_idx = get_block_idx()
-    block_num = get_block_num()
     if const_expr(not recomputed):
         _initialize_backward_gradients(
             stage_one_gm_public_dA, stage_one_gm_public_dBias, stage_one_fused_gate
         )
-    task_count = (stage_two_gm_task_metadata.shape[0] - HEADER_WORDS) // TASK_WORDS
+    task_count = (
+        dtypes.int64(stage_two_gm_task_metadata[_metadata.HEADER_BATCH])
+        * dtypes.int64(stage_two_gm_task_metadata[_metadata.HEADER_VALUE_HEADS])
+    )
     if (
         stage_two_gm_task_metadata[HEADER_STATUS] != STATUS_OK
         or stage_two_gm_task_metadata[HEADER_MAGIC] != MAGIC
         or stage_two_gm_task_metadata[HEADER_ABI_VERSION] != ABI_VERSION
     ):
         task_count = 0
+    # AICPU has already selected this core's contiguous group interval.
+    first_task, end_task = _metadata._chunk_task_loop_bounds(
+        stage_two_gm_task_metadata, stage_one_heads_per_key_head
+    )
     # Stage 1/4: independent dAqk and QTerm, distributed by chunk.
-    for task in range(task_count):
-        record = HEADER_WORDS + task * TASK_WORDS
-        chunks = stage_two_gm_task_metadata[record + TASK_CHUNKS]
-        first_chunk = _metadata._staged_chunk_start(
+    for task in range(first_task, end_task):
+        first_chunk, end_chunk = _metadata._staged_chunk_bounds(
             stage_two_gm_task_metadata,
-            record,
+            stage_two_gm_sequence_lengths,
+            task,
             stage_one_heads_per_key_head,
-            block_idx,
-            block_num,
         )
-        for chunk in range(first_chunk, max(chunks, 1), block_num):
+        for chunk in range(first_chunk, end_chunk):
             _prepare_track_chunk(
                 stage_two_gm_Aqk,
                 stage_two_gm_qg,
                 stage_two_gm_v_new,
                 stage_two_gm_output_gradient,
                 stage_two_gm_task_metadata,
+                stage_two_gm_sequence_lengths,
                 stage_two_gm_d_v_new,
                 stage_two_gm_d_Aqk,
                 stage_two_gm_state_gradients,
@@ -659,7 +657,7 @@ def run_staged_flash_kda_grad(
     _sync_cube_vector_handoff(0, grid=True)
     # Stage 2/4: reverse recurrence. Small BN uses eight value shards/head,
     # exactly as profiler; each shard's state remains in UB across chunks.
-    if _metadata._staged_reverse_is_unsplit(task_count, block_num):
+    if stage_two_gm_task_metadata[_metadata.HEADER_STATE_PARTS] == 1:
         reverse = StagedReverseState(stage_two_scale, _metadata.STAGED_FULL_VALUE_ROWS)
         reverse.run(
             stage_two_gm_kg,
@@ -668,6 +666,7 @@ def run_staged_flash_kda_grad(
             stage_two_gm_d_v_new,
             stage_two_gm_final_state_gradient,
             stage_two_gm_task_metadata,
+            stage_two_gm_sequence_lengths,
             stage_two_gm_state_gradients,
             stage_two_gm_dh0,
             stage_two_gm_Aqk,
@@ -690,6 +689,7 @@ def run_staged_flash_kda_grad(
             stage_two_gm_d_v_new,
             stage_two_gm_final_state_gradient,
             stage_two_gm_task_metadata,
+            stage_two_gm_sequence_lengths,
             stage_two_gm_state_gradients,
             stage_two_gm_dh0,
             stage_two_gm_Aqk,
@@ -704,22 +704,20 @@ def run_staged_flash_kda_grad(
         )
     _sync_cube_vector_handoff(1, grid=True)
     # Stage 3/4: chunk-parallel gradients consuming the saved outgoing dH.
-    for task in range(task_count):
-        record = HEADER_WORDS + task * TASK_WORDS
-        chunks = stage_two_gm_task_metadata[record + TASK_CHUNKS]
-        first_chunk = _metadata._staged_chunk_start(
+    for task in range(first_task, end_task):
+        first_chunk, end_chunk = _metadata._staged_chunk_bounds(
             stage_two_gm_task_metadata,
-            record,
+            stage_two_gm_sequence_lengths,
+            task,
             stage_one_heads_per_key_head,
-            block_idx,
-            block_num,
         )
-        for chunk in range(first_chunk, max(chunks, 1), block_num):
+        for chunk in range(first_chunk, end_chunk):
             _finish_track_chunk(
                 stage_two_gm_v_new,
                 stage_two_gm_chunk_states,
                 stage_two_gm_output_gradient,
                 stage_two_gm_task_metadata,
+                stage_two_gm_sequence_lengths,
                 stage_two_gm_d_v_new,
                 stage_two_gm_d_qg,
                 stage_two_gm_d_kg,
@@ -745,20 +743,20 @@ def run_staged_flash_kda_grad(
     # Stage 4 has the same chunk owners, including all heads of a GQA
     # group. Only a local handoff is needed; its scratch is reused per core.
     _sync_cube_vector_handoff(2, reset_sync_id=True)
-    for group in range(task_count // stage_one_heads_per_key_head):
-        first_task = group * stage_one_heads_per_key_head
-        record = HEADER_WORDS + first_task * TASK_WORDS
-        chunks = stage_two_gm_task_metadata[record + TASK_CHUNKS]
-        first_chunk = _metadata._staged_chunk_start(
+    for group in range(
+        first_task // stage_one_heads_per_key_head,
+        end_task // stage_one_heads_per_key_head,
+    ):
+        group_task = group * stage_one_heads_per_key_head
+        first_chunk, end_chunk = _metadata._staged_chunk_bounds(
             stage_two_gm_task_metadata,
-            record,
+            stage_two_gm_sequence_lengths,
+            group_task,
             stage_one_heads_per_key_head,
-            block_idx,
-            block_num,
         )
-        for chunk in range(first_chunk, max(chunks, 1), block_num):
+        for chunk in range(first_chunk, end_chunk):
             for local_head in range(stage_one_heads_per_key_head):
-                task = first_task + local_head
+                task = group_task + local_head
                 _finish_masked_track_chunk(
                     stage_one_gm_effective_query,
                     stage_one_gm_effective_key,
@@ -775,6 +773,7 @@ def run_staged_flash_kda_grad(
                     stage_one_gm_stage_two_d_Aqk,
                     stage_one_gm_stage_two_d_gate_last,
                     stage_one_gm_task_metadata,
+                    stage_one_gm_sequence_lengths,
                     stage_one_gm_public_d_value,
                     stage_one_gm_public_d_beta,
                     stage_one_gm_raw_gate,
@@ -849,6 +848,7 @@ def run_staged_flash_kda_grad(
             stage_two_gm_output_gradient,
             stage_two_gm_final_state_gradient,
             stage_one_gm_task_metadata,
+            stage_one_gm_sequence_lengths,
             stage_one_gm_public_dA,
             stage_one_gm_public_d_beta,
             stage_one_scale,
