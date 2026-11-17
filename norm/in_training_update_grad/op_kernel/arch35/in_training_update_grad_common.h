@@ -304,8 +304,11 @@ __aicore__ inline void KahanAddPartialC0(__local_mem__ float* accSumUb, __local_
         RegTensor<float> yReg;
         RegTensor<float> tReg;
         RegTensor<float> dReg;
+        RegTensor<float> zeroReg;
+        MaskReg finiteMask;
         uint32_t sregC0 = c0;
         MaskReg preg = UpdateMask<float>(sregC0);
+        Duplicate(zeroReg, 0.0f, preg);
         DataCopy(xSum, xSumUb);
         DataCopy(xComp, xCompUb);
         if (initAcc) {
@@ -315,17 +318,28 @@ __aicore__ inline void KahanAddPartialC0(__local_mem__ float* accSumUb, __local_
             DataCopy(accSum, accSumUb);
             DataCopy(accComp, accCompUb);
         }
-        // accComp 先加: 部分和与该组的补偿同量级但通常更小, 先入避免被大数截断
-        Sub(yReg, xComp, accComp, preg);
+        // 约定与 AccumulateGroupC0 一致(y = term - c): 一个 (sum, comp) 对代表的准确值是
+        // sum - comp, 因此折叠分片时要把 -xComp 作为小量加入, 而不是 +xComp。
+        // 补偿先入: 其量级通常小于部分和, 先加可避免被大数截断。
+        Muls(yReg, xComp, float(-1.0), preg); // y = -xComp
+        Sub(yReg, yReg, accComp, preg);       // y = -xComp - accComp
         Add(tReg, accSum, yReg, preg);
         Sub(dReg, tReg, accSum, preg);
         Sub(accComp, dReg, yReg, preg);
         Move(accSum, tReg, preg);
-        Sub(yReg, xSum, accComp, preg);
+        // 非有限补偿守卫(同 AccumulateGroupC0): inf/nan 输入时 (t-sum)-y 会产生 nan/±inf,
+        // ±inf 补偿会让下一轮变成 ∓inf、sum 变 nan; 用 (c-c)==0 判有限并清 0, 保持 sum 为 ±inf。
+        Sub(dReg, accComp, accComp, preg);
+        CompareScalar(finiteMask, dReg, RSTD_ZERO, preg);
+        Select(accComp, accComp, zeroReg, finiteMask);
+        Sub(yReg, xSum, accComp, preg); // y = xSum - accComp
         Add(tReg, accSum, yReg, preg);
         Sub(dReg, tReg, accSum, preg);
         Sub(accComp, dReg, yReg, preg);
         Move(accSum, tReg, preg);
+        Sub(dReg, accComp, accComp, preg);
+        CompareScalar(finiteMask, dReg, RSTD_ZERO, preg);
+        Select(accComp, accComp, zeroReg, finiteMask);
         DataCopy(accSumUb, accSum, preg);
         DataCopy(accCompUb, accComp, preg);
     }

@@ -445,9 +445,9 @@ ge::graphStatus InTrainingUpdateGradStreamTiling::DoOpTiling()
     int64_t overhead = 2 * scalarBuf +                                          // variance + mean
                        DOUBLE_BUFFER * scalarBuf * 2 +                          // res_gamma + res_beta (reloaded)
                        scalarBuf +                                              // rstd (full-register reload, padded)
-                       2 * scalarBuf +             // Kahan cGamma + cBeta (reloaded, padded)
-                       wspBuf +                    // partial 读入队列(始终分配)
-                       DOUBLE_BUFFER * regPad * 2; // register pad reserved for dy + x
+                       DOUBLE_BUFFER * scalarBuf * 2 + // Kahan cGamma + cBeta (VECOUT 双缓冲队列)
+                       wspBuf +                        // partial 读入队列(始终分配)
+                       DOUBLE_BUFFER * regPad * 2;     // register pad reserved for dy + x
     int64_t avail = static_cast<int64_t>(aicoreParams_.ubSize) - overhead;
     // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
     int64_t perRowBytes = CeilAlign32(numC0_ * elemSize);
@@ -476,6 +476,15 @@ ge::graphStatus InTrainingUpdateGradStreamTiling::DoOpTiling()
         }
         if (dBatch < 1) {
             dBatch = 0; // 单个切片都放不进 UB -> 行块路径
+        }
+        // 聚合 DMA 的 srcStride 是 uint32 字节数: (numC1-1)*blockLenElem*elemSize 必须放得下,
+        // 否则回绕成小值会让 DMA 按错误的片间隔取数(静默读错). 与 FullLoad IsCapable 同一契约:
+        // 溢出时退回逐 d 行块路径(该路径不使用 srcStride)。
+        if (dBatch > 0 && numC1_ > 1) {
+            const int64_t blockBytes = blockLenElem_ * elemSize;
+            if (blockBytes <= 0 || blockBytes > UINT32_LIMIT || (numC1_ - 1) > UINT32_LIMIT / blockBytes) {
+                dBatch = 0;
+            }
         }
     }
 
