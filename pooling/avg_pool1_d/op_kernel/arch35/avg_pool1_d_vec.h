@@ -188,8 +188,8 @@ __aicore__ inline void AvgPool1DTransposeB32(LocalTensor<U> xLocalTrans, LocalTe
 
 // ══ 窗口裁剪结果（与 SIMT 版 ProcessOneElement 完全同款语义）══
 struct AvgPool1DWindow {
-    int32_t sIdx;  // 输入域窗口起点（clamp 到 [0, L]）
-    int32_t eIdx;  // 输入域窗口终点（clamp 到 [0, L]，eIdx <= sIdx 表示空窗口）
+    int64_t sIdx;  // 输入域窗口起点（clamp 到 [0, L]，L 为 int64 维度，超 int32 时保持 64 位
+    int64_t eIdx;  // 输入域窗口终点（clamp 到 [0, L]，eIdx <= sIdx 表示空窗口）
     float divisor; // 除数（<=0 时钳为 1，与 SIMT 版一致）
 };
 
@@ -241,8 +241,8 @@ __aicore__ inline AvgPool1DWindow AvgPool1DClipWindow(int64_t w, int64_t L, int6
     if (eIdx > L) {
         eIdx = L;
     }
-    win.sIdx = static_cast<int32_t>(sIdx);
-    win.eIdx = static_cast<int32_t>(eIdx);
+    win.sIdx = sIdx;
+    win.eIdx = eIdx;
     win.divisor = static_cast<float>(divisor);
     return win;
 }
@@ -264,7 +264,7 @@ private:
     __aicore__ inline void TransposeIn(LocalTensor<T> xLocal, uint32_t segAlign, uint32_t batchIdx);
     __aicore__ inline void Accumulate(int64_t w0, uint32_t wCount, int64_t p0, int64_t p1, bool firstSeg, bool isLast,
                                       uint32_t batchIdx, uint32_t segAlignCur, uint32_t vlBatchStride,
-                                      const int32_t* sIdxArr, const int32_t* eIdxArr, const float* divArr);
+                                      const int64_t* sIdxArr, const int64_t* eIdxArr, const float* divArr);
     __aicore__ inline void CopyOut(int64_t vlStart, uint32_t vlCount, int64_t w0, uint32_t wCount, uint32_t wAlign16);
     __aicore__ inline void ProcessTile(int64_t vlStart, int64_t w0);
 
@@ -277,7 +277,6 @@ private:
     TPipe* pipe_ = nullptr;
     const AvgPool1dTilingData* tilingData_ = nullptr;
     TQue<QuePosition::VECIN, 2> inputQue_;
-    TQue<QuePosition::VECOUT, 1> outQue_; // 转置路径（lOut>1）保留 fix1 轮转保护
     TBuf<TPosition::VECCALC> stagingBuf_;  // fast path（lOut==1）用 fix6 staging 直写
     event_t evtVToMte3_;
     event_t evtMte3ToV_;
@@ -315,7 +314,6 @@ __aicore__ inline void AvgPool1DVecKernel<T>::Init(GM_ADDR x, GM_ADDR y)
     pipe_->InitBuffer(inputQue_, 2, VL * SEG_BUDGET * sizeof(T));
     pipe_->InitBuffer(transBuf_, SEG_BUDGET * VL * sizeof(T));
     pipe_->InitBuffer(mulBuf_, mulElems * VL * sizeof(float));
-    pipe_->InitBuffer(outQue_, 1, VL * outColsMax * sizeof(T));
     pipe_->InitBuffer(stagingBuf_, VL * outColsMax * sizeof(T));
     evtVToMte3_ = static_cast<event_t>(pipe_->FetchEventID<HardEvent::V_MTE3>());
     evtMte3ToV_ = static_cast<event_t>(pipe_->FetchEventID<HardEvent::MTE3_V>());
@@ -339,6 +337,7 @@ __aicore__ inline void AvgPool1DVecKernel<T>::CopyIn(int64_t vlStart, uint32_t v
     const int64_t srcStrideBytes = (L - segLen) * static_cast<int64_t>(sizeof(T));
     const int64_t alignedSrcStrideBytes = (L - segAlign) * static_cast<int64_t>(sizeof(T));
     if (segAlign > segLen && alignedSrcStrideBytes >= 0 &&
+        alignedSrcStrideBytes <= static_cast<int64_t>(UINT32_MAX) &&
         (vlStart + static_cast<int64_t>(vlRows) - 1) * L + gStart + segAlign <= nc_ * L) {
         // 32B-aligned burst fast path: stage segAlign columns per row (the tail columns
         // beyond the window span carry garbage that is never accumulated); whole-block
@@ -394,7 +393,7 @@ template <typename T>
 __aicore__ inline void AvgPool1DVecKernel<T>::Accumulate(int64_t w0, uint32_t wCount, int64_t p0, int64_t p1,
                                                          bool firstSeg, bool isLast, uint32_t batchIdx,
                                                          uint32_t segAlignCur, uint32_t vlBatchStride,
-                                                         const int32_t* sIdxArr, const int32_t* eIdxArr,
+                                                         const int64_t* sIdxArr, const int64_t* eIdxArr,
                                                          const float* divArr)
 {
     LocalTensor<T> xTrans = transBuf_.Get<T>();
@@ -505,8 +504,8 @@ __aicore__ inline void AvgPool1DVecKernel<T>::ProcessTile(int64_t vlStart, int64
     const uint32_t wCount = static_cast<uint32_t>(AvgPool1DMinI64(tileW_, lOut - w0));
 
     // 1. window preparation (scalar, cached on stack)
-    int32_t sIdxArr[AVG_POOL1D_TILE_W_MAX];
-    int32_t eIdxArr[AVG_POOL1D_TILE_W_MAX];
+    int64_t sIdxArr[AVG_POOL1D_TILE_W_MAX];
+    int64_t eIdxArr[AVG_POOL1D_TILE_W_MAX];
     float divArr[AVG_POOL1D_TILE_W_MAX];
     int64_t gStart = INT64_MAX;
     int64_t gEnd = INT64_MIN;
@@ -519,6 +518,9 @@ __aicore__ inline void AvgPool1DVecKernel<T>::ProcessTile(int64_t vlStart, int64
         gEnd = AvgPool1DMaxI64(gEnd, static_cast<int64_t>(win.eIdx));
     }
     if (gEnd < gStart + 1) {
+        if (L > 0 && gStart >= L) {
+            gStart = L - 1; // 全空窗口起点落在右 padding 外时钳回行内，避免读到 tensor 之外
+        }
         gEnd = gStart + 1; // ensure at least one input column is staged (all-empty windows output 0)
     }
 

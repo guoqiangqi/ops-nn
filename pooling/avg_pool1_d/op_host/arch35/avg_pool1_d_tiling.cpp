@@ -42,8 +42,7 @@ constexpr int64_t MTE2_BLOCKLEN_MAX = 2 * 1024 * 1024 - 4096; // DataCopyExtPara
 constexpr int64_t FP16_GATHER_IDX_MAX = 65536;               // fp16 Gather 索引 uint16 上限
 constexpr int64_t UB_FIXED_RESERVE = 1024;                   // 固定杂项余量
 // round5（issue-fix 借鉴）：向量路径 tile 基准（与 kernel 端 AvgPool1DVecKernel 同口径）
-constexpr int64_t AVG_POOL1D_TILE_W_MAX = 64;
-constexpr int64_t AVG_POOL1D_SEG_BUDGET_EST = 160;
+
 
 struct AvgPool1DCompileInfo {};
 
@@ -459,7 +458,7 @@ static ge::graphStatus AvgPool1DTilingFunc(gert::TilingContext* context)
     //      输出列序列 L_out>=500000 且 k+s>=55，A/B 实测 2.62× 占优）放行
     //   未命中域全部回退原 SIMT 路径（零行为变化零退化，A/B 抽查 25 条实证）。
     if (useVector) {
-        const int64_t kEffLo = (-tiling->pad_left > 0) ? -tiling->pad_left : 0;
+        const int64_t kEffLo = 0; // pad_left>=0 时窗口起点在输入域的 clamp 恒为 0
         const int64_t kEffHiRaw = tiling->ksize - tiling->pad_left;
         const int64_t kEffHi = (kEffHiRaw < tiling->L) ? kEffHiRaw : tiling->L;
         const int64_t kEff = kEffHi - kEffLo;
