@@ -37,7 +37,7 @@ class Conv3dDxOswBlock : public Conv3dDxBase<filterType, filterFormat, dedyType,
 public:
     __aicore__ inline Conv3dDxOswBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr,
+                                const __gm__ Conv3DBackpropInputArch35TilingData* tilingData, GM_ADDR bias = nullptr,
                                 GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
     {
         InitTilingData(tilingData);
@@ -69,7 +69,7 @@ public:
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
 #ifdef DTYPE_Y1
-        if (tilingData.dualOutput != 0 && y1 != nullptr) {
+        if (tilingData->dualOutput != 0 && y1 != nullptr) {
             this->y1Gm_.SetGlobalBuffer((__gm__ y1Type*)y1);
             this->hasSecondOutput_ = true;
         }
@@ -273,9 +273,9 @@ protected:
         }
     }
 
-    __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData& tilingData)
+    __aicore__ inline void InitTilingData(const __gm__ Conv3DBackpropInputArch35TilingData* tilingData)
     {
-        this->tiling_ = &(tilingData);
+        this->tiling_ = tilingData;
         this->dedx_.ctx.curEnableFullLoad_ = this->tiling_->enableFullLoad;
         const auto* tiling = this->tiling_;
         this->singleShapeM_ = tiling->singleCoreM;
