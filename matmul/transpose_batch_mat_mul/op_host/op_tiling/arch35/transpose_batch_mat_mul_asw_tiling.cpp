@@ -100,9 +100,8 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
 // DAV_RESV keeps using the legacy tiling/kernel path.
 void TransposeBatchMatMulAswTiling::CheckModel()
 {
-    bool isSplitK = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, true);
-    if (isSplitK && (nonContiguousType_ == TBMMNonContiguousType::C_TRANSPOSE ||
-                     nonContiguousType_ == TBMMNonContiguousType::AC_TRANSPOSE)) {
+    // BMN/MBN及非连续输入统一由MatMul layout切片，沿用原核内切K准入条件。
+    if (MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, true)) {
         runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(context_, args_.mValue, args_.nValue, args_.kValue,
                                                                      runInfo_.baseK);
         model_ = TBMMModel::TBMM_BASIC_SPLIT_K;
