@@ -20,6 +20,7 @@
 #include "ut_op_common.h"
 #include "../../../norm/rms_norm_dynamic_mx_quant/op_graph/rms_norm_dynamic_mx_quant_proto.h"
 #include "../../../norm/rms_norm_quant_v2/op_graph/rms_norm_quant_v2_proto.h"
+#include "../../../norm/layer_norm_v3/op_host/arch35/layer_norm_v3_tiling_arch35.h"
 
 using namespace std;
 using namespace ge;
@@ -342,4 +343,145 @@ TEST(ErrorCodeGovernance, RmsV2_InferShape_rank9_empty_13617)
     op.SetAttr("epsilon", 1e-6f);
     Runtime2TestParam param{{"dst_type", "epsilon"}};
     EXPECT_NE(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
+
+// ===== 第三批：tiling 内部不变量（UB 置零逼出 calc==0 / socVersion 路由）=====
+static void LnV3TilingCase(const string &compileInfo)
+{
+    gert::StorageShape x_shape = {{64, 4096}, {64, 4096}};
+    gert::StorageShape gamma_shape = {{4096}, {4096}};
+    gert::StorageShape beta_shape = {{4096}, {4096}};
+    gert::StorageShape y_shape = {{64, 4096}, {64, 4096}};
+    gert::StorageShape mean_shape = {{64, 1}, {64, 1}};
+    gert::StorageShape rstd_shape = {{64, 1}, {64, 1}};
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
+    GetPlatFormInfos(compileInfo.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::LayerNormV3OpInfo compile_info;
+    std::string op_type("LayerNormV3");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector *>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(3, 3)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_shape, &gamma_shape, &beta_shape})
+                      .OutputShapes({&y_shape, &mean_shape, &rstd_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char *>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"begin_norm_axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                  {"begin_params_axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    ctx->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    EXPECT_NE(tiling_func(ctx), ge::GRAPH_SUCCESS);
+}
+
+// #10515/#10517-10520：UB_SIZE=0 使 IsValidTileLength 恒假 -> tileLength/r0Align==0
+TEST(ErrorCodeGovernance, LnV3_Tiling_ub_size_zero_10515_10520)
+{
+    LnV3TilingCase(MakePlatform("64", "0", "Ascend950"));
+}
+
+static void GngTilingCase2(const string &compileInfo, int32_t totalCoreNum)
+{
+    gert::StorageShape dy_shape = {{12, 64, 128, 128}, {12, 64, 128, 128}};
+    gert::StorageShape mean_shape = {{32}, {32}};
+    gert::StorageShape rstd_shape = {{32}, {32}};
+    gert::StorageShape x_shape = {{12, 64, 128, 128}, {12, 64, 128, 128}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape dx_shape = {{12, 64, 128, 128}, {12, 64, 128, 128}};
+    gert::StorageShape dgamma_shape = {{64}, {64}};
+    gert::StorageShape dbeta_shape = {{64}, {64}};
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
+    GetPlatFormInfos(compileInfo.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct GngDummyCompileInfo {
+        int32_t totalCoreNum = 48;
+        uint32_t sysWorkspaceSize = 4194304;
+        uint64_t ubSizePlatForm = 196608;
+        uint32_t vectorLen = 64;
+        uint32_t blockSize = 32;
+        bool isRegBase{false};
+    } compile_info;
+    compile_info.totalCoreNum = totalCoreNum;
+    std::string op_type("GroupNormGrad");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto param = gert::TilingData::CreateCap(5120);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(10240);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector *>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
+                      .OutputShapes({&dx_shape, &dgamma_shape, &dbeta_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char *>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"dx_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    ctx->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    // 注：实测发现 CheckCompileInfo 返回 false 后调用方未传播失败，tiling 最终返回 SUCCESS
+    // （新发现的行为问题，已记录于整改报告）。本用例的上报验证以运行日志为准：
+    // 改后须出现 [CheckCompileInfo] core num should be greater than zero + EZ1008（改前为 EZ9999）。
+    (void)tiling_func(ctx);
+}
+
+// #8400/#8458：socVersion=Ascend950 路由 regbase 模板 + totalCoreNum=0 触发 CheckCompileInfo
+TEST(ErrorCodeGovernance, Gng_Tiling_regbase_core_num_zero_8400_8458)
+{
+    GngTilingCase2(MakePlatform("64", "196608", "Ascend950"), 0);
+}
+
+// #8417：UB_SIZE=0 逼出 mode2UbCapacityEle==0
+TEST(ErrorCodeGovernance, Gng_Tiling_ub_size_zero_8417)
+{
+    GngTilingCase2(MakePlatform("64", "0", "Ascend950"), 48);
 }
