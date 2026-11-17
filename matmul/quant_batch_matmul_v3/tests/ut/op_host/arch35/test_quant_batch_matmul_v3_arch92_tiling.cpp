@@ -94,7 +94,7 @@ TEST_F(QuantBatchMatmulV3LoadBalance, MissingPlatformDoesNotOverwriteSpecs)
     BaseBlockCalculator calculator(params, info);
     SocSpecifyParams specs;
     specs.freq = 7.0;
-    EXPECT_FALSE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+    EXPECT_FALSE(GetSocSpecAdjustBalanceInfo(params, info, specs));
     EXPECT_DOUBLE_EQ(specs.freq, 7.0);
     ASSERT_TRUE(calculator.Compute(BaseBlockMode::LOAD_BALANCE));
     EXPECT_EQ(calculator.GetOutput().baseM, 256);
@@ -106,9 +106,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, ReadsBandwidthAndComputePowerInExpectedUni
 {
     SetSpecs("24", "40", "120", "2000");
     FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
-    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
-    ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+    ASSERT_TRUE(GetSocSpecAdjustBalanceInfo(params, info, specs));
     EXPECT_DOUBLE_EQ(specs.freq, 2.0);
     EXPECT_DOUBLE_EQ(specs.hbmBw, 1.875);
     EXPECT_DOUBLE_EQ(specs.l2Bw, 5.625);
@@ -122,9 +121,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, InvalidPlatformValuesUsePositiveDefaults)
         SCOPED_TRACE(value);
         SetSpecs(value, value, value, value);
         FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
-        BaseBlockCalculator calculator(params, info, 1);
         SocSpecifyParams specs;
-        ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+        ASSERT_TRUE(GetSocSpecAdjustBalanceInfo(params, info, specs));
         EXPECT_DOUBLE_EQ(specs.freq, 1.65);
         EXPECT_DOUBLE_EQ(specs.hbmBw, 1.65 * 32 * 31 / 1024);
         EXPECT_DOUBLE_EQ(specs.l2Bw, 1.65 * 32 * 100 / 1024);
@@ -148,9 +146,8 @@ TEST_F(QuantBatchMatmulV3LoadBalance, Only9202FourBitGroupsDoubleMmadN)
             params.aDtype = params.bDtype = inputDtypes[mode];
             params.perTokenScaleDtype = params.scaleDtype = scaleDtypes[mode];
             FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
-            BaseBlockCalculator calculator(params, info, 1);
             SocSpecifyParams specs;
-            ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+            ASSERT_TRUE(GetSocSpecAdjustBalanceInfo(params, info, specs));
             const bool doubled = arch == NpuArch::DAV_9202 && mode != 0;
             EXPECT_EQ(specs.mmadFracN, doubled ? 32 : 16);
             EXPECT_EQ(specs.mmadFracK, 32UL); // Shared with the cost evaluator in bytes.
@@ -548,9 +545,8 @@ class QuantBatchMatmulV3CostEvaluator : public QuantBatchMatmulV3LoadBalance {};
 TEST_F(QuantBatchMatmulV3CostEvaluator, BandwidthScalesWithCoresAndPenalizesOuterKMisalignment)
 {
     FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
-    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
-    ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+    ASSERT_TRUE(GetSocSpecAdjustBalanceInfo(params, info, specs));
     TilingCostEvaluator evaluator(specs);
     CaseInfo tile{256, 256, 4096, 128, 128, 128, 32, 512, 2};
     params.transA = true;
@@ -568,9 +564,8 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, BandwidthScalesWithCoresAndPenalizesOute
 TEST_F(QuantBatchMatmulV3CostEvaluator, Hif4ScaleTrafficIncreasesCostWithoutChangingMmadWork)
 {
     FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
-    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
-    ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+    ASSERT_TRUE(GetSocSpecAdjustBalanceInfo(params, info, specs));
     TilingCostEvaluator evaluator(specs);
     // A partial K block and 63 M/N tiles exercise both the full and final rounds.
     CaseInfo tile{769, 1025, 514, 128, 128, 64, 32, 256, 2};
@@ -611,9 +606,8 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, Hif4ScaleTrafficIncreasesCostWithoutChan
 TEST_F(QuantBatchMatmulV3CostEvaluator, StreamKSeparatesDataParallelWorkAndReductionCost)
 {
     FillSocSpecifyParamsFromPlatform(&platform, info.socSpec);
-    BaseBlockCalculator calculator(params, info, 1);
     SocSpecifyParams specs;
-    ASSERT_TRUE(calculator.GetSocSpecAdjustBalanceInfo(specs));
+    ASSERT_TRUE(GetSocSpecAdjustBalanceInfo(params, info, specs));
     TilingCostEvaluator evaluator(specs);
     for (bool hasDataParallel : {false, true}) {
         SCOPED_TRACE(hasDataParallel);

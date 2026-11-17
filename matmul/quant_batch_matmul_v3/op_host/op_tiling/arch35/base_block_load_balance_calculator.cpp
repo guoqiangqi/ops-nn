@@ -228,22 +228,6 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
     }
 }
 
-bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo) const
-{
-    // socSpec 未被 TilingParse/InitCompileInfo 填充时保守返回 false，等价旧版拿不到 platformInfo 的行为。
-    if (compileInfo_.socSpec.freq <= 0.0 || compileInfo_.socSpec.hbmBw <= 0.0 || compileInfo_.socSpec.l2Bw <= 0.0) {
-        return false;
-    }
-    outInfo = compileInfo_.socSpec;
-    // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
-    if (compileInfo_.npuArch == NpuArch::DAV_9202 &&
-        (inputParams_.isHif4PerGroup || (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
-        outInfo.mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
-    }
-    outInfo.CalSingleCoreComputePower(inputParams_.aDtype);
-    return true;
-}
-
 bool BaseBlockCalculator::IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN)
 {
     const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(compileInfo_.npuArch);
@@ -382,7 +366,8 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
                     return false);
 
     SocSpecifyParams socSpecAdjustBalanceInfo;
-    if (!GetSocSpecAdjustBalanceInfo(socSpecAdjustBalanceInfo)) {
+    // SoC 规格读取统一走 tiling_util 自由函数（基于 compileInfo.socSpec 缓存）。
+    if (!GetSocSpecAdjustBalanceInfo(inputParams_, compileInfo_, socSpecAdjustBalanceInfo)) {
         // 平台规格不可得时退回初始基块，保持功能可用。
         OP_LOGW(inputParams_.opName, "SocSpecAdjustBalanceInfo is not found on this platform.");
         baseBlockRes_ = baseBlockInit;
