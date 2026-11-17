@@ -332,11 +332,12 @@ __aicore__ inline void SituGluGradBase<T>::GradCore(LocalTensor<float> gate, Loc
 
     // 4. up_prime
     if (linearBeta_ > 0.0f) {
-        Muls(tmp4, up, 1.0f / linearBeta_, n);
+        // Retain tanh(up / linearBeta_) in the input tile for grad_up.
+        Muls(up, up, 1.0f / linearBeta_, n);
         PipeBarrier<PIPE_V>();
-        Tanh(tmp4, tmp4, n);
+        Tanh(up, up, n);
         PipeBarrier<PIPE_V>();
-        Muls(tmp4, tmp4, linearBeta_, n);
+        Muls(tmp4, up, linearBeta_, n);
         PipeBarrier<PIPE_V>();
         // tmp4 = up_prime
     }
@@ -394,15 +395,8 @@ __aicore__ inline void SituGluGradBase<T>::GradCore(LocalTensor<float> gate, Loc
 
     // 8. grad_up
     if (linearBeta_ > 0.0f) {
-        // t_u = tanh(up / linear_beta) in gradY (reused)
-        Muls(gradY, up, 1.0f / linearBeta_, n);
-        PipeBarrier<PIPE_V>();
-        Tanh(gradY, gradY, n);
-        PipeBarrier<PIPE_V>();
-        // gradY = t_u
-
-        // (1 - t_u^2) in tmp3 (reused)
-        Mul(tmp3, gradY, gradY, n);
+        // up still holds the tanh computed above.
+        Mul(tmp3, up, up, n);
         PipeBarrier<PIPE_V>();
         Muls(tmp3, tmp3, -1.0f, n);
         PipeBarrier<PIPE_V>();
