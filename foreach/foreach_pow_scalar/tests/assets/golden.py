@@ -58,6 +58,37 @@ def _from_torch(t, dtype):
     return t.to(dtype).numpy()
 
 
+_INT_DTYPES = (torch.uint8, torch.int8, torch.int16, torch.int32, torch.int64)
+
+
+def _int_pow(t, exp_scalar):
+    """Int32 powi per kernel PowiImpl: negative exponent -> 1/-1/0 by base, else wrapped fast power."""
+    exponent = int(exp_scalar)
+    bases = t.to(torch.int64).cpu().numpy().astype(np.int32)
+    if exponent < 0:
+        res = np.where(
+            bases == 1,
+            1,
+            np.where(bases == -1, 1 if exponent % 2 == 0 else -1, 0),
+        ).astype(np.int32)
+        return torch.from_numpy(res).to(t.dtype)
+    res = np.ones(bases.shape, dtype=np.int32)
+    b = bases.copy()
+    e = exponent
+    while e > 0:
+        if e % 2 == 1:
+            res = (res.astype(np.int64) * b.astype(np.int64)).astype(np.int32)
+        b = (b.astype(np.int64) * b.astype(np.int64)).astype(np.int32)
+        e //= 2
+    return torch.from_numpy(res).to(t.dtype)
+
+
+def _pow(t, base):
+    if t.dtype in _INT_DTYPES:
+        return _int_pow(t, base)
+    return torch.pow(t, base)
+
+
 class _TorchForeachPowScalarImpl:
     def __init__(self, scalar, **kwargs):
         self._exponent = _to_scalar(scalar)
@@ -87,8 +118,8 @@ class ForeachPowScalarKernelSpec:
             tensor, dtype = _to_torch(t)
             x_list.append(tensor)
             out_dtypes.append(dtype)
-        result = torch._foreach_pow(x_list, _to_scalar(scalar))
-        return [_from_torch(r, dtype) for r, dtype in zip(result, out_dtypes)]
+        base = _to_scalar(scalar)
+        return [_from_torch(_pow(t, base), dtype) for t, dtype in zip(x_list, out_dtypes)]
 
     third_party = _THIRD_PARTY
     tolerance = _TOLERANCE
@@ -102,7 +133,7 @@ class AclnnForeachPowScalarSpec:
 
     def golden(x, scalar, out=None, **kwargs):
         s = _to_scalar(scalar)
-        result = torch._foreach_pow(x, s)
+        result = [_pow(t, s) for t in x]
         if out is not None:
             for o, r in zip(out, result):
                 o.copy_(r)
