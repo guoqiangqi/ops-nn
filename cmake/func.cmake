@@ -1363,25 +1363,18 @@ function(protobuf_generate_external comp c_var h_var)
 
 endfunction()
 
-function(add_onnx_proto_target)
-  if (NOT TARGET ${ONNX_PLUGIN_NAME}_proto)
+function(add_onnx_plugin_modules)
+  if (NOT TARGET ${ONNX_PLUGIN_NAME}_obj)
     set(ge_onnx_proto_srcs
       ${ASCEND_DIR}/include/proto/ge_onnx.proto)
 
     protobuf_generate_external(onnx ge_onnx_proto_cc ge_onnx_proto_h ${ge_onnx_proto_srcs})
-    add_custom_target(${ONNX_PLUGIN_NAME}_proto DEPENDS ${ge_onnx_proto_cc} ${ge_onnx_proto_h})
-  endif()
-endfunction()
 
-function(add_onnx_plugin_modules)
-  if (NOT TARGET ${ONNX_PLUGIN_NAME}_obj)
-    add_onnx_proto_target()
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-      npu_op_library(${ONNX_PLUGIN_NAME}_obj GRAPH)
+      npu_op_library(${ONNX_PLUGIN_NAME}_obj GRAPH ${ge_onnx_proto_h} )
     else()
-      add_library(${ONNX_PLUGIN_NAME}_obj OBJECT)
+      add_library(${ONNX_PLUGIN_NAME}_obj OBJECT ${ge_onnx_proto_h})
     endif()
-    add_dependencies(${ONNX_PLUGIN_NAME}_obj ${ONNX_PLUGIN_NAME}_proto)
     # 为特定目标设置C++14标准
     set_target_properties(${ONNX_PLUGIN_NAME}_obj PROPERTIES
       CXX_STANDARD 14
