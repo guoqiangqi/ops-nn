@@ -393,11 +393,11 @@ protected:
                 // dk等于1且B矩阵全载，则整个循环过程中B矩阵仅需要加载一次，在循环结束后释放
                 this->dedx_.FreeB1Tensor();
             }
-        }
-        // Release bias after full load.
-        // Note: Currently only the bias full-load scenario exists.
-        if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
-            this->dedx_.FreeBiasTensor();
+            // Release bias after full load.
+            // Note: Currently only the bias full-load scenario exists.
+            if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
+                this->dedx_.FreeBiasTensor();
+            }
         }
     }
 };
