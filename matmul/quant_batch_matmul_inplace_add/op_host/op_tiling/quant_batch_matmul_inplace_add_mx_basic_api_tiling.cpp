@@ -12,9 +12,6 @@
  * \file quant_batch_matmul_inplace_add_mx_basic_api_tiling.cpp
  * \brief
  */
-#include <string>
-#include <vector>
-#include "base/err_msg.h"
 #include <vector>
 #include "quant_batch_matmul_inplace_add_mx_basic_api_tiling.h"
 #include "op_host/tiling_templates_registry.h"
