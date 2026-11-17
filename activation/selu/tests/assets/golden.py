@@ -218,8 +218,7 @@ class AclnnSeluTestSpec:
     def golden(selfT, out=None, **kwargs):
         result = _benchmark_selu(selfT)
         if out is not None:
-            out.copy_(result)
-            return [out]
+            return [result.to(out.dtype)]
         return [result]
 
     third_party = {"torch": _TorchSelu}
