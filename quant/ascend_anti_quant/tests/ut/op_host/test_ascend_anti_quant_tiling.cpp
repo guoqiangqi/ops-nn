@@ -19,6 +19,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 using namespace ge;
@@ -191,3 +192,71 @@ TEST_F(AscendAntiQuantTiling, ascend_anti_quant_tiling_unsupported_output_dtype_
     gert::StorageShape xShape = {{4, 1024}, {4, 1024}};
     DoTilingCase(ge::DT_INT8, ge::DT_BF16, /*dstType=*/27, /*sqrt_mode=*/false, xShape, ge::GRAPH_FAILED);
 }
+
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+class AscendAntiQuantNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        if (std::string(test_info.test_suite_name()) != "AscendAntiQuantTiling") {
+            return;
+        }
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage();
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        static const char* const guardedSuites[] = {"AscendAntiQuantTiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_ASCEND_ANTI_QUANT = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new AscendAntiQuantNoEz9999Check());
+    return 0;
+}();

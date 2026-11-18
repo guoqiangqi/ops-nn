@@ -291,15 +291,15 @@ ge::graphStatus AscendAntiQuantTiling::SetTilingData()
 ge::graphStatus AscendAntiQuantTiling::RunTiling()
 {
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
-    OP_CHECK_IF(GetCompileInfo() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Failed to get compile info"),
+    OP_CHECK_IF(GetCompileInfo() == ge::GRAPH_FAILED,
+                OP_LOGE_WITHOUT_REPORT(tilingContext, "Failed to get compile info"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CalcInputDtype() == ge::GRAPH_FAILED,
+                OP_LOGE_WITHOUT_REPORT(tilingContext, "Failed to check input dtype"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED,
+                OP_LOGE_WITHOUT_REPORT(tilingContext, "Failed to check output dtype"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE_WITHOUT_REPORT(tilingContext, "Failed to check shape"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Failed to check input dtype"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Failed to check output dtype"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Failed to check shape"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(FetchAttrs() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Failed to fetch attrs"),
+    OP_CHECK_IF(FetchAttrs() == ge::GRAPH_FAILED, OP_LOGE_WITHOUT_REPORT(tilingContext, "Failed to fetch attrs"),
                 return ge::GRAPH_FAILED);
 
     CalcBaseTiling(elemNum_);

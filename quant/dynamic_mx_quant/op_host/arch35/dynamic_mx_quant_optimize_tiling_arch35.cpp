@@ -44,10 +44,11 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
     OP_LOGD(context_->GetNodeName(), "Enter DynamicMxQuantOptimzieTiling DoTiling.");
 
     OP_CHECK_IF(SetTilingParam() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "DynamicMxQuantOptimzieTiling SetTilingParam Failed"),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DynamicMxQuantOptimzieTiling SetTilingParam Failed"),
                 return ge::GRAPH_FAILED);
     // 设置计算模式，以此区分tilingkey与scale计算方式
-    OP_CHECK_IF(SetCalcMode() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Set calculation mode Failed"),
+    OP_CHECK_IF(SetCalcMode() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Set calculation mode Failed"),
                 return ge::GRAPH_FAILED);
     SetTilingKey();
     tilingData_ = context_->GetTilingData<DynamicMxQuant4OptimizeTilingData>();
