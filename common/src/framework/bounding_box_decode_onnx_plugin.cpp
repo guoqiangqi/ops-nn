@@ -63,6 +63,7 @@ static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Opera
     std::vector<float> means;
     std::vector<float> stds;
     ge::AscendString attrs_string;
+    OP_LOGE(op_dest.GetName().c_str(), "dxl lmcc is ops-nn");
     try {
         if (ge::GRAPH_SUCCESS == op_src.GetAttr("attribute", attrs_string)) {
             json attrs = json::parse(attrs_string.GetString());
