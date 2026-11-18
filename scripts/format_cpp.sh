@@ -15,8 +15,11 @@ REPO_ROOT=$(dirname "$SCRIPT_DIR")
 
 FORMAT_DIR="${1:-${REPO_ROOT}}"
 if [[ ! -d ${FORMAT_DIR} ]]; then
-    echo "Please specify a directory."
+    echo "Error: directory not found: ${FORMAT_DIR}" >&2
+    exit 1
 fi
+# 归一化为绝对路径，保证与下方剪枝使用的绝对路径一致
+FORMAT_DIR=$(cd "${FORMAT_DIR}" && pwd)
 
 CLANG_FORMAT="${CLANG_FORMAT:-clang-format}"
 STYLE_FILE="$REPO_ROOT/.clang-format"
@@ -35,10 +38,10 @@ echo "Using $CLANG_FORMAT ..."
 "$CLANG_FORMAT" --version
 
 EXCLUDE_DIRS=(
-    "build/"
-    "build_out/"
-    "third_party/"
-    ".git/"
+    "build"
+    "build_out"
+    "third_party"
+    ".git"
 )
 
 FIND_EXPR=()
