@@ -198,10 +198,10 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
     auto varStorage = varShape->GetStorageShape();
 
-    OP_CHECK_IF(ValidateVarRank(context, varStorage) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateVarRank failed"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ValidateIndicesRank(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateIndicesRank failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateVarRank(context, varStorage) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateVarRank failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateIndicesRank(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateIndicesRank failed"), return ge::GRAPH_FAILED);
 
     // Unresolved dynamic markers (-1/-2) must be materialized into concrete
     // dimensions before tiling: writing them into TilingData would feed negative
@@ -234,13 +234,13 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_
                                      ("<= var.shape[0] (N)=" + std::to_string(nDim0)).c_str()),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(ValidateStateTensorShapes(context, varStorage) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ValidateStateTensorShapes failed"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateStateTensorShapes failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ValidateGradShape(context, varStorage, totalIndices) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ValidateGradShape failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ValidateDtypes(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateDtypes failed"),
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateGradShape failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateDtypes(context) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "ValidateDtypes failed"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ValidateScalarInputs(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateScalarInputs failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateScalarInputs(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateScalarInputs failed"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -280,8 +280,8 @@ static ge::graphStatus GetShapeInfo(const gert::TilingContext* context, int64_t&
         innerSize *= dim;
     }
 
-    OP_CHECK_IF(ValidateInputs(context, M) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateInputs failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateInputs(context, M) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateInputs failed"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -348,11 +348,11 @@ static ge::graphStatus PrepareTiling(gert::TilingContext* context, uint64_t& ubS
                                      int64_t& innerSize, int64_t& N, SparseApplyFtrlV2TilingData*& tiling)
 {
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetShapeInfo(context, M, innerSize, N) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeInfo error"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeInfo(context, M, innerSize, N) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
     tiling = context->GetTilingData<SparseApplyFtrlV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(SparseApplyFtrlV2TilingData), 0, sizeof(SparseApplyFtrlV2TilingData)) != EOK,
@@ -370,7 +370,7 @@ static ge::graphStatus SparseApplyFtrlV2TilingFunc(gert::TilingContext* context)
     int64_t N = 0;
     SparseApplyFtrlV2TilingData* tiling = nullptr;
     OP_CHECK_IF(PrepareTiling(context, ubSize, coreNum, M, innerSize, N, tiling) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "PrepareTiling error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "PrepareTiling error"), return ge::GRAPH_FAILED);
 
     // Guard the total work count against int64 overflow before narrowing.
     OP_CHECK_IF(M > 0 && innerSize > 0 && M > INT64_MAX / innerSize,
@@ -390,8 +390,8 @@ static ge::graphStatus SparseApplyFtrlV2TilingFunc(gert::TilingContext* context)
     int32_t needCoreNum = CalcNeedCoreNum(innerSize, coreNum);
     FillTilingData(tiling, needCoreNum, totalElements, innerSize, N, M);
     context->SetBlockDim(needCoreNum);
-    OP_CHECK_IF(SetUbLocalMemory(context, ubSize) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetUbLocalMemory error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetUbLocalMemory(context, ubSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "SetUbLocalMemory error"), return ge::GRAPH_FAILED);
 
     context->SetTilingKey(GetTilingKey());
     return ge::GRAPH_SUCCESS;

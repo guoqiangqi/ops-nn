@@ -45,6 +45,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
@@ -267,4 +268,102 @@ TEST_F(TestSparseApplyFtrlV2Tiling, sparse_apply_ftrl_v2_large_multicore)
     EXPECT_EQ(result.N, 4096);
     EXPECT_EQ(result.totalElements, 2048L * 1024);
     EXPECT_GT(result.needCoreNum, 1);
+}
+
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+class SparseApplyFtrlNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage();
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        static const char* const guardedSuites[] = {"TestSparseApplyFtrlV2Tiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_SPARSE_APPLY_FTRL = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new SparseApplyFtrlNoEz9999Check());
+    return 0;
+}();
+
+// Negative: var rank must be within [1, 8]
+TEST_F(TestSparseApplyFtrlV2Tiling, sparse_apply_ftrl_v2_invalid_var_rank)
+{
+    SparseApplyFtrlV2TilingArgs args{/*var=*/{},   /*grad=*/{2, 8}, /*indices=*/{2},
+                                     ge::DT_FLOAT, ge::DT_INT32,    ge::FORMAT_ND};
+    auto result = DoTilingCase(args);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(HasEZCode("EZ0011"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+}
+
+// Negative: indices must be rank-1
+TEST_F(TestSparseApplyFtrlV2Tiling, sparse_apply_ftrl_v2_invalid_indices_rank)
+{
+    SparseApplyFtrlV2TilingArgs args{/*var=*/{4, 8}, /*grad=*/{2, 8}, /*indices=*/{2, 1},
+                                     ge::DT_FLOAT,   ge::DT_INT32,    ge::FORMAT_ND};
+    auto result = DoTilingCase(args);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(HasEZCode("EZ0011"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+}
+
+// Negative: var dtype must be FP32/FP16/BF16
+TEST_F(TestSparseApplyFtrlV2Tiling, sparse_apply_ftrl_v2_invalid_var_dtype)
+{
+    SparseApplyFtrlV2TilingArgs args{/*var=*/{4, 8}, /*grad=*/{2, 8}, /*indices=*/{2},
+                                     ge::DT_INT32,   ge::DT_INT32,    ge::FORMAT_ND};
+    auto result = DoTilingCase(args);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(HasEZCode("EZ0019"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
 }
