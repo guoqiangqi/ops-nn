@@ -69,6 +69,8 @@ public:
             .ExtendCfgInfo("opFile.value", "lp_norm_reduce"); // kernel 文件绑定：op_kernel/lp_norm_reduce.cpp
         // 覆盖 Ascend950PR / Ascend950DT（spec.yaml supported_chips）
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend960dt", aicoreConfig);
+        this->AICore().AddConfig("ascend960pr", aicoreConfig);
     }
 };
 OP_ADD(LpNormReduce);
