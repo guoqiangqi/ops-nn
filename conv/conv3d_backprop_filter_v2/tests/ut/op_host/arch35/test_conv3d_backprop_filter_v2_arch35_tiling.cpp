@@ -1489,18 +1489,19 @@ TEST(Conv3DBackpropFilterV2GuardTest, disableGroupEnlargeForKernelWoSplit)
                       .InputShapes({&fmap_shape, &filter_sizes, &out_backprop_shape})
                       .OutputShapes(output_shapes_ref)
                       .PlatformInfo(reinterpret_cast<void*>(&platform_info))
-                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
-                                                      std::vector<int64_t>{1, 1, 1, 1, 1})},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
-                                                   std::vector<int64_t>{0, 0, 0, 0, 0, 0})},
-                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
-                                                    std::vector<int64_t>{1, 1, 1, 1, 1})},
-                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
-                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
-                                                         std::vector<int64_t>{0, 0, 0, 0, 0})},
-                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")}})
+                      .NodeAttrs(
+                          {{"strides",
+                            Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{1, 1, 1, 1, 1})},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
+                                        std::vector<int64_t>{0, 0, 0, 0, 0, 0})},
+                           {"dilations",
+                            Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{1, 1, 1, 1, 1})},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"output_padding",
+                            Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{0, 0, 0, 0, 0})},
+                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")}})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
