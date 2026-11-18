@@ -9,11 +9,10 @@
  */
 
 /*!
- * \file chunk_loss_arch35.cpp
+ * \file chunk_loss.cpp
  * \brief ChunkLoss AscendC kernel 入口
  *
- * 从 TilingData 填充 Params，按 tileM / L0C→UB 场景分发 arch35 Kernel 模板。
- * 小中规模 (M*V 低于阈值) 强制 GM Pass2 + Vector float dH；超大 shape 走 Cube Pass2。
+ * 从 TilingData 填充 Params，按 tileM / L0C→UB / UseCubePass2Dh 分发 arch35 Kernel。
  */
 #include "lib/matmul_intf.h"
 #include "chunk_loss_kernel_arch35.h"
@@ -27,7 +26,7 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
     REGISTER_TILING_DEFAULT(ChunkLossTilingData);
     GET_TILING_DATA_WITH_STRUCT(ChunkLossTilingData, tilingData, tiling);
 
-    chunkloss::Params params;
+    NsChunkLoss::Params params;
     params.hidden = hidden;
     params.weight = weight;
     params.labels = labels;
@@ -47,9 +46,9 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
 
     uint32_t tileM = tilingData.tileM;
     if (tileM != 32u && tileM != 64u && tileM != 112u && tileM != 128u) {
-        tileM = chunkloss::SelectTileM(params.m, params.aicNum, params.v);
+        tileM = NsChunkLoss::SelectTileM(params.m, params.aicNum, params.v);
     }
-    auto scen = chunkloss::SelectScenario(params.m, params.h, params.v, params.aicNum, params.deterministic);
+    auto scen = NsChunkLoss::SelectScenario(params.m, params.h, params.v, params.aicNum, params.deterministic);
     bool l0c = scen.l0cToUb && (params.nSplit <= 1u);
     {
         uint32_t rem = params.m % tileM;
@@ -57,25 +56,38 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
             l0c = false;
         }
     }
-    // Vector float dH 需要 GM Pass2 与 nSplit==1；超大 MV 保留 Cube Pass2。
-    constexpr uint64_t kCubeOnlyMV = 2000000000ull;
-    uint64_t mv = static_cast<uint64_t>(params.m) * static_cast<uint64_t>(params.v);
-    if (mv < kCubeOnlyMV) {
+    // VecDh requires nSplit==1 and GM Pass2 (non-L0C); keep host/kernel aligned.
+    if (!NsChunkLoss::UseCubePass2Dh(params.m, params.v, params.nSplit)) {
         l0c = false;
         params.nSplit = 1u;
     }
 
 #if defined(DTYPE_HIDDEN)
-#define CHUNKLOSS_DISPATCH_TILE(TM)                        \
-    do {                                                   \
-        if (l0c) {                                         \
-            chunkloss::Kernel<DTYPE_HIDDEN, TM, true> op;  \
-            op(params);                                    \
-        } else {                                           \
-            chunkloss::Kernel<DTYPE_HIDDEN, TM, false> op; \
-            op(params);                                    \
-        }                                                  \
+#define CHUNKLOSS_ELEM_T DTYPE_HIDDEN
+#elif defined(__CCE_KT_TEST__)
+// Kernel UT may omit opc -DDTYPE_HIDDEN; default to half for host simulation.
+#define CHUNKLOSS_ELEM_T half
+#else
+#error "DTYPE_HIDDEN must be defined for ChunkLoss per-dtype kernel binary"
+#endif
+#define CHUNKLOSS_DISPATCH_TILE(TM)                                       \
+    do {                                                                  \
+        if (l0c) {                                                        \
+            NsChunkLoss::KernelChunkLoss<CHUNKLOSS_ELEM_T, TM, true> op;  \
+            op(params);                                                   \
+        } else {                                                          \
+            NsChunkLoss::KernelChunkLoss<CHUNKLOSS_ELEM_T, TM, false> op; \
+            op(params);                                                   \
+        }                                                                 \
     } while (0)
+    // Select the M256 Pass2 path for M512/H4096/V65536 with seven V splits.
+    if (!l0c && tileM == 128u && params.m == 512u && params.h == 4096u && params.v == 65536u && params.nSplit == 7u &&
+        (params.deterministic == NsChunkLoss::kPairedDhMode ||
+         NsChunkLoss::UseSharedDhAtomic(params.nSplit, params.h, params.deterministic, tileM))) {
+        NsChunkLoss::KernelChunkLoss<CHUNKLOSS_ELEM_T, 128u, false, true> op;
+        op(params);
+        return;
+    }
     if (tileM <= 32u) {
         CHUNKLOSS_DISPATCH_TILE(32);
     } else if (tileM <= 64u) {
@@ -86,38 +98,5 @@ extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight,
         CHUNKLOSS_DISPATCH_TILE(128);
     }
 #undef CHUNKLOSS_DISPATCH_TILE
-#else
-#define CHUNKLOSS_DISPATCH_DTYPE_TILE(DT, TM)    \
-    do {                                         \
-        if (l0c) {                               \
-            chunkloss::Kernel<DT, TM, true> op;  \
-            op(params);                          \
-        } else {                                 \
-            chunkloss::Kernel<DT, TM, false> op; \
-            op(params);                          \
-        }                                        \
-    } while (0)
-    if (TILING_KEY_IS(0)) {
-        if (tileM <= 32u) {
-            CHUNKLOSS_DISPATCH_DTYPE_TILE(half, 32);
-        } else if (tileM <= 64u) {
-            CHUNKLOSS_DISPATCH_DTYPE_TILE(half, 64);
-        } else if (tileM <= 112u) {
-            CHUNKLOSS_DISPATCH_DTYPE_TILE(half, 112);
-        } else {
-            CHUNKLOSS_DISPATCH_DTYPE_TILE(half, 128);
-        }
-    } else if (TILING_KEY_IS(1)) {
-        if (tileM <= 32u) {
-            CHUNKLOSS_DISPATCH_DTYPE_TILE(bfloat16_t, 32);
-        } else if (tileM <= 64u) {
-            CHUNKLOSS_DISPATCH_DTYPE_TILE(bfloat16_t, 64);
-        } else if (tileM <= 112u) {
-            CHUNKLOSS_DISPATCH_DTYPE_TILE(bfloat16_t, 112);
-        } else {
-            CHUNKLOSS_DISPATCH_DTYPE_TILE(bfloat16_t, 128);
-        }
-    }
-#undef CHUNKLOSS_DISPATCH_DTYPE_TILE
-#endif
+#undef CHUNKLOSS_ELEM_T
 }
