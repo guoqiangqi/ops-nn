@@ -131,7 +131,9 @@ class ForeachPowScalarKernelSpec:
             x_list.append(tensor)
             out_dtypes.append(dtype)
         base = _to_scalar(scalar)
-        return [_from_torch(_pow(t, base), dtype) for t, dtype in zip(x_list, out_dtypes)]
+        return [
+            _from_torch(_pow(t, base), dtype) for t, dtype in zip(x_list, out_dtypes)
+        ]
 
     third_party = _THIRD_PARTY
     tolerance = _TOLERANCE
