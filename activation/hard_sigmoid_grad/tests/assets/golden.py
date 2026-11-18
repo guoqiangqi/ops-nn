@@ -4,7 +4,7 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
+# Please refer to the License for details. Do not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
@@ -13,30 +13,37 @@
 """HardSigmoidGrad 独立 Golden。
 
 主参考为 float64 开区间显式公式（与 kernel host 侧 double 边界推导及 ulp 外扩
-同口径，见 ops-nn PR #13155 定版），ATen hardsigmoid_backward 降为 third_party
-交叉对照：其仿射链在 fp32 下于 x≈±(1-β)/α 边界存在翻转，仅用于三方比对。
+同口径，见 ops-nn PR #13155 定版），供 kernel/aclnn 路由使用。
 
-路由注册覆盖 kernel/aclnn/torch 全部 api_name（含 .default 变体）；
-torch_graph 图入口供图模式使用，kernel 双态经 ttk.utilities 转换。
+torch 接口测试围绕用户层接口实现（规范：不允许用 aten 接口）：torch 路由键为
+社区公开正向接口 torch.nn.functional.hardsigmoid，backward 由 TTK 内置的
+CPU forward + autograd.grad 同构参考提供（用户层社区实现，与被测端同构）；
+third_party 为用户层正向+autograd 交叉对照（F.hardsigmoid + 输入仿射，
+非默认 alpha/beta 经 x' = 6*alpha*x + 6*(beta-0.5) 映射，链式法则回推后
+与算子语义 grad*alpha*mask 逐元素一致）。
+
+浮点 dtype 容差口径对齐测试标准（issue #95）：cross_check L1，third_party
+（torch）支撑三方比对；kernel 双态经 ttk.utilities 转换，aclnn out 支持
+缺省/torch/numpy 三态归一。
 """
 
 import numpy as np
+import torch
 
 __spec__ = {
     "hard_sigmoid_grad": "HardSigmoidGradKernelSpec",
     "HardSigmoidGrad": "HardSigmoidGradKernelSpec",
     "aclnnHardsigmoidBackward": "HardSigmoidGradAclnnSpec",
-    "torch.ops.aten.hardsigmoid_backward": "HardSigmoidGradTorchSpec",
-    "torch.ops.aten.hardsigmoid_backward.default": "HardSigmoidGradTorchSpec",
+    "torch.nn.functional.hardsigmoid": "HardSigmoidGradTorchSpec",
 }
 
 _DEFAULT_ALPHA = 1.0 / 6.0
 _DEFAULT_BETA = 0.5
 
 _TOLERANCE = {
-    "float16": {"standard": "mix_tolerance"},
-    "bfloat16": {"standard": "mix_tolerance"},
-    "float32": {"standard": "mix_tolerance"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+    "float32": {"standard": "cross_check", "level": "L1"},
 }
 
 
@@ -49,23 +56,6 @@ def _masked(grads, input_x, alpha, beta):
     inner = alpha_d * x + beta_d
     keep = (inner > 0.0) & (inner < 1.0)
     return np.where(keep, grad * alpha_d, 0.0)
-
-
-def _aten_backward(grad, x, alpha=_DEFAULT_ALPHA, beta=_DEFAULT_BETA):
-    """Third-party reference: ATen hardsigmoid_backward with affine transform.
-
-    ATen is fixed to y/6+1/2; non-default alpha/beta are mapped through the
-    affine transform. The mask chain runs in fp32, so boundary elements may
-    disagree with the float64 main reference by one ulp — that divergence is
-    the expected third-party signal under the comparison tolerance.
-    """
-    import torch
-
-    alpha = float(alpha)
-    beta = float(beta)
-    transformed_x = torch.add(torch.mul(x, 6.0 * alpha), 6.0 * (beta - 0.5))
-    transformed_grad = torch.mul(grad, 6.0 * alpha)
-    return torch.ops.aten.hardsigmoid_backward(transformed_grad, transformed_x)
 
 
 def _to_np(t):
@@ -121,24 +111,31 @@ def aclnn_hard_sigmoid_grad_golden(gradOutput, self, out=None, **kwargs):
     return [result]
 
 
-def torch_hard_sigmoid_grad_golden(grad_output, self, **kwargs):
-    del kwargs
-    import torch
+def _userlayer_backward(grad, x, alpha=_DEFAULT_ALPHA, beta=_DEFAULT_BETA):
+    """User-layer third-party path: F.hardsigmoid forward + autograd.grad.
 
-    out_dtype = self.dtype if isinstance(self, torch.Tensor) else torch.float32
-    g = (
-        grad_output
-        if isinstance(grad_output, torch.Tensor)
-        else torch.as_tensor(grad_output)
-    )
-    x = self if isinstance(self, torch.Tensor) else torch.as_tensor(self)
-    y = _masked(
-        g.detach().to(torch.float32).cpu().numpy(),
-        x.detach().to(torch.float32).cpu().numpy(),
-        _DEFAULT_ALPHA,
-        _DEFAULT_BETA,
-    )
-    return [torch.from_numpy(y).to(out_dtype)]
+    Non-default alpha/beta are mapped through the input affine transform
+    x' = 6*alpha*x + 6*(beta-0.5); the original open interval
+    0 < alpha*x + beta < 1 corresponds exactly to x' in (-3, 3). The chain rule
+    gives d(hardsigmoid(x'))/dx = mask(x') * alpha, so seeding autograd with
+    grad yields grad * alpha * mask — the operator semantics element-wise.
+    """
+    import torch
+    import torch.nn.functional as F
+
+    alpha = float(alpha)
+    beta = float(beta)
+    if not getattr(x, "is_floating_point", lambda: False)():
+        return torch.zeros_like(x)
+    x_t = x.detach().clone().float().requires_grad_(True)
+    transformed_x = torch.add(torch.mul(x_t, 6.0 * alpha), 6.0 * (beta - 0.5))
+    out = F.hardsigmoid(transformed_x)
+    if grad is None or grad.shape != out.shape:
+        seed = torch.ones_like(out)
+    else:
+        seed = grad.detach().to(out.dtype).to(out.device)
+    (grad_x,) = torch.autograd.grad(out, x_t, grad_outputs=seed)
+    return grad_x
 
 
 class _TorchHardSigmoidGrad:
@@ -149,18 +146,17 @@ class _TorchHardSigmoidGrad:
     def __call__(instance, **kwargs):
         grad = kwargs.get("grads", kwargs.get("gradOutput", kwargs.get("grad_output")))
         x = kwargs.get("input_x", kwargs.get("self", kwargs.get("input")))
-        return [_aten_backward(grad, x, instance.alpha, instance.beta)]
+        return [_userlayer_backward(grad, x, instance.alpha, instance.beta)]
 
 
-class _HardSigmoidGradGraph:
+class _HardSigmoidGradGraph(torch.nn.Module):
     def __init__(self, alpha=_DEFAULT_ALPHA, beta=_DEFAULT_BETA, **kwargs):
+        super().__init__()
         del kwargs
         self.alpha = float(alpha)
         self.beta = float(beta)
 
-    def __call__(self, grad_output, source):
-        import torch
-
+    def forward(self, grad_output, source):
         out_dtype = source.dtype if isinstance(source, torch.Tensor) else torch.float32
         y = _masked(_to_np(grad_output), _to_np(source), self.alpha, self.beta)
         return torch.from_numpy(y).to(out_dtype)
@@ -179,7 +175,9 @@ class HardSigmoidGradAclnnSpec:
 
 
 class HardSigmoidGradTorchSpec:
-    golden = staticmethod(torch_hard_sigmoid_grad_golden)
-    third_party = {"torch": "torch.ops.aten.hardsigmoid_backward.default"}
+    # No plugin golden: backward golden resolves to TTK's built-in CPU
+    # forward + autograd.grad path (user-layer community implementation,
+    # Priority 3), which is isomorphic to the NPU execution under test.
+    third_party = {"torch": _TorchHardSigmoidGrad}
     torch_graph = _HardSigmoidGradGraph
     tolerance = _TOLERANCE
