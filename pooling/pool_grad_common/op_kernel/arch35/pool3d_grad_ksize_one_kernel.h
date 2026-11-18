@@ -77,6 +77,13 @@ private:
     __aicore__ inline void ScatterRowWiseHw(LocalTensor<T>& yBlock, int64_t startRow, int64_t rowsInBlock,
                                             int64_t wOut0, int64_t wOutSlice, uint16_t vlT1, uint32_t magicW,
                                             int16_t shiftW);
+    __aicore__ inline bool GetStridedRow(const LocalTensor<T>& yBlock, int64_t startRow, int64_t r, int64_t wOut0,
+                                         int64_t& gradOff, int64_t& hOutIdx, __ubuf__ T*& yBaseAddr);
+    __aicore__ inline void ScatterGradRowWise(__ubuf__ T* yBaseAddr, int64_t gradOff, int64_t wOutSlice, uint16_t sW,
+                                              uint16_t vlT1);
+    __aicore__ inline int64_t ScatterGradHwPacked(__ubuf__ T* yBaseAddr, int64_t gradOff, int64_t wOutSlice,
+                                                  int64_t hOutIdx, int64_t rowsInBlock, int64_t r, uint16_t sH,
+                                                  uint16_t sW, uint16_t vlT1, uint32_t magicW, int16_t shiftW);
     __simd_vf__ inline void ScatterGradRow(__ubuf__ T* yRowAddr, __ubuf__ T* gradRowAddr, uint16_t sW, uint16_t count);
     __simd_vf__ inline void ScatterGradRowsPacked(__ubuf__ T* yBaseAddr, __ubuf__ T* gradAddr, uint16_t hPack,
                                                   uint16_t wOut, uint16_t sH, uint16_t sW, uint16_t outRowBufElems,
@@ -505,52 +512,16 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::ScatterRowWiseW(LocalTensor<T>& yB
                                                               int64_t rowsInBlock, int64_t wOut0, int64_t wOutSlice,
                                                               uint16_t vlT1)
 {
-    int64_t dhIn = tilingData_.dIn * tilingData_.hIn;
-    int64_t dhwOut = tilingData_.dOut * tilingData_.hOut * tilingData_.wOut;
-    int64_t hwOut = tilingData_.hOut * tilingData_.wOut;
-    int64_t sW = tilingData_.sW;
-    int64_t wOut = tilingData_.wOut;
-
     int64_t r = 0;
     while (r < rowsInBlock) {
-        int64_t row = startRow + r;
-        int64_t nc = row / dhIn;
-        int64_t rem = row - nc * dhIn;
-        int64_t d = rem / tilingData_.hIn;
-        int64_t h = rem - d * tilingData_.hIn;
-
-        bool isStrided = (d % tilingData_.sD == 0) && (h % tilingData_.sH == 0);
-        if (!isStrided) {
+        int64_t gradOff = 0;
+        int64_t hOutIdx = 0;
+        __ubuf__ T* yBaseAddr = nullptr;
+        if (!GetStridedRow(yBlock, startRow, r, wOut0, gradOff, hOutIdx, yBaseAddr)) {
             ++r;
             continue;
         }
-        int64_t dOutIdx = d / tilingData_.sD;
-        int64_t hOutIdx = h / tilingData_.sH;
-        int64_t gradOff = nc * dhwOut + dOutIdx * hwOut + hOutIdx * wOut + wOut0;
-        __ubuf__ T* yBaseAddr = (__ubuf__ T*)yBlock.GetPhyAddr() + r * tilingData_.outRowBufElems;
-
-        // W 拆: 按 gradBufferElems 分块读取 grad, ScatterGradRow 内部再拆 vlT1
-        int64_t gradBufferElems = tilingData_.gradRowBufElems;
-        for (int64_t wOff = 0; wOff < wOutSlice; wOff += gradBufferElems) {
-            int64_t chunk = (wOutSlice - wOff < gradBufferElems) ? (wOutSlice - wOff) : gradBufferElems;
-            LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
-            LoadGrad1D(gradLocal, gradOff + wOff, static_cast<uint16_t>(chunk));
-            inQue_.EnQue(gradLocal);
-            gradLocal = inQue_.DeQue<T>();
-            __ubuf__ T* gradBuf = (__ubuf__ T*)gradLocal.GetPhyAddr();
-            // 在 __aicore__ 层拆 vlT1 块 + tail (ScatterGradRow 保持纯向量无分支)
-            int64_t loopW = chunk / vlT1;
-            int64_t tailW = chunk - loopW * vlT1;
-            for (int64_t i = 0; i < loopW; ++i) {
-                ScatterGradRow(yBaseAddr + (wOff + i * vlT1) * sW, gradBuf + i * vlT1, static_cast<uint16_t>(sW),
-                               static_cast<uint16_t>(vlT1));
-            }
-            if (tailW > 0) {
-                ScatterGradRow(yBaseAddr + (wOff + loopW * vlT1) * sW, gradBuf + loopW * vlT1,
-                               static_cast<uint16_t>(sW), static_cast<uint16_t>(tailW));
-            }
-            inQue_.FreeTensor(gradLocal);
-        }
+        ScatterGradRowWise(yBaseAddr, gradOff, wOutSlice, static_cast<uint16_t>(tilingData_.sW), vlT1);
         // 逐行推进, 不能 r += sH: 跨 d 边界时 h 重置会漏掉下一个 d 平面的 strided 行
         ++r;
     }
@@ -561,50 +532,97 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::ScatterRowWiseHw(LocalTensor<T>& y
                                                                int64_t rowsInBlock, int64_t wOut0, int64_t wOutSlice,
                                                                uint16_t vlT1, uint32_t magicW, int16_t shiftW)
 {
-    int64_t dhIn = tilingData_.dIn * tilingData_.hIn;
-    int64_t dhwOut = tilingData_.dOut * tilingData_.hOut * tilingData_.wOut;
-    int64_t hwOut = tilingData_.hOut * tilingData_.wOut;
-    int64_t sW = tilingData_.sW;
-    int64_t wOut = tilingData_.wOut;
-
     int64_t r = 0;
     while (r < rowsInBlock) {
-        int64_t row = startRow + r;
-        int64_t nc = row / dhIn;
-        int64_t rem = row - nc * dhIn;
-        int64_t d = rem / tilingData_.hIn;
-        int64_t h = rem - d * tilingData_.hIn;
-
-        bool isStrided = (d % tilingData_.sD == 0) && (h % tilingData_.sH == 0);
-        if (!isStrided) {
+        int64_t gradOff = 0;
+        int64_t hOutIdx = 0;
+        __ubuf__ T* yBaseAddr = nullptr;
+        if (!GetStridedRow(yBlock, startRow, r, wOut0, gradOff, hOutIdx, yBaseAddr)) {
             ++r;
             continue;
         }
-        int64_t dOutIdx = d / tilingData_.sD;
-        int64_t hOutIdx = h / tilingData_.sH;
-        int64_t gradOff = nc * dhwOut + dOutIdx * hwOut + hOutIdx * wOut + wOut0;
-        __ubuf__ T* yBaseAddr = (__ubuf__ T*)yBlock.GetPhyAddr() + r * tilingData_.outRowBufElems;
+        r += ScatterGradHwPacked(yBaseAddr, gradOff, wOutSlice, hOutIdx, rowsInBlock, r,
+                                 static_cast<uint16_t>(tilingData_.sH), static_cast<uint16_t>(tilingData_.sW), vlT1,
+                                 magicW, shiftW);
+    }
+}
 
-        // H·W 打包: wOutSlice 非 32 字节对齐时退化为逐行读, 避免 LoadGrad2D 多行时每行补齐到 32 导致 grad 带 padding
-        int64_t hPack = (wOutSlice % (32 / sizeof(T)) == 0) ? (vlT1 / wOutSlice) : 1;
-        int64_t rowsAvailD = tilingData_.hOut - hOutIdx;
-        int64_t rowsAvailBlock = (rowsInBlock - r + tilingData_.sH - 1) / tilingData_.sH;
-        int64_t rowsInPack = hPack < rowsAvailD ? hPack : rowsAvailD;
-        rowsInPack = rowsInPack < rowsAvailBlock ? rowsInPack : rowsAvailBlock;
-        if (rowsInPack < 1) {
-            rowsInPack = 1;
-        }
+template <typename T>
+__aicore__ inline bool Pool3DGradKsizeOne<T>::GetStridedRow(const LocalTensor<T>& yBlock, int64_t startRow, int64_t r,
+                                                            int64_t wOut0, int64_t& gradOff, int64_t& hOutIdx,
+                                                            __ubuf__ T*& yBaseAddr)
+{
+    int64_t dhIn = tilingData_.dIn * tilingData_.hIn;
+    int64_t row = startRow + r;
+    int64_t nc = row / dhIn;
+    int64_t rem = row - nc * dhIn;
+    int64_t d = rem / tilingData_.hIn;
+    int64_t h = rem - d * tilingData_.hIn;
+
+    bool isStrided = (d % tilingData_.sD == 0) && (h % tilingData_.sH == 0);
+    if (!isStrided) {
+        return false;
+    }
+    int64_t dhwOut = tilingData_.dOut * tilingData_.hOut * tilingData_.wOut;
+    int64_t hwOut = tilingData_.hOut * tilingData_.wOut;
+    int64_t dOutIdx = d / tilingData_.sD;
+    hOutIdx = h / tilingData_.sH;
+    gradOff = nc * dhwOut + dOutIdx * hwOut + hOutIdx * tilingData_.wOut + wOut0;
+    yBaseAddr = (__ubuf__ T*)yBlock.GetPhyAddr() + r * tilingData_.outRowBufElems;
+    return true;
+}
+
+template <typename T>
+__aicore__ inline void Pool3DGradKsizeOne<T>::ScatterGradRowWise(__ubuf__ T* yBaseAddr, int64_t gradOff,
+                                                                 int64_t wOutSlice, uint16_t sW, uint16_t vlT1)
+{
+    int64_t gradBufferElems = tilingData_.gradRowBufElems;
+    for (int64_t wOff = 0; wOff < wOutSlice; wOff += gradBufferElems) {
+        int64_t chunk = (wOutSlice - wOff < gradBufferElems) ? (wOutSlice - wOff) : gradBufferElems;
         LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
-        LoadGrad2D(gradLocal, gradOff, static_cast<uint16_t>(rowsInPack), static_cast<uint16_t>(wOutSlice));
+        LoadGrad1D(gradLocal, gradOff + wOff, static_cast<uint16_t>(chunk));
         inQue_.EnQue(gradLocal);
         gradLocal = inQue_.DeQue<T>();
-        ScatterGradRowsPacked(yBaseAddr, (__ubuf__ T*)gradLocal.GetPhyAddr(), static_cast<uint16_t>(rowsInPack),
-                              static_cast<uint16_t>(wOutSlice), static_cast<uint16_t>(tilingData_.sH),
-                              static_cast<uint16_t>(sW), static_cast<uint16_t>(tilingData_.outRowBufElems), magicW,
-                              shiftW);
+        __ubuf__ T* gradBuf = (__ubuf__ T*)gradLocal.GetPhyAddr();
+        // 在 __aicore__ 层拆 vlT1 块 + tail (ScatterGradRow 保持纯向量无分支)
+        int64_t loopW = chunk / vlT1;
+        int64_t tailW = chunk - loopW * vlT1;
+        for (int64_t i = 0; i < loopW; ++i) {
+            ScatterGradRow(yBaseAddr + (wOff + i * vlT1) * sW, gradBuf + i * vlT1, sW, vlT1);
+        }
+        if (tailW > 0) {
+            ScatterGradRow(yBaseAddr + (wOff + loopW * vlT1) * sW, gradBuf + loopW * vlT1, sW,
+                           static_cast<uint16_t>(tailW));
+        }
         inQue_.FreeTensor(gradLocal);
-        r += rowsInPack * tilingData_.sH;
     }
+}
+
+template <typename T>
+__aicore__ inline int64_t Pool3DGradKsizeOne<T>::ScatterGradHwPacked(__ubuf__ T* yBaseAddr, int64_t gradOff,
+                                                                     int64_t wOutSlice, int64_t hOutIdx,
+                                                                     int64_t rowsInBlock, int64_t r, uint16_t sH,
+                                                                     uint16_t sW, uint16_t vlT1, uint32_t magicW,
+                                                                     int16_t shiftW)
+{
+    // wOutSlice 非 32 字节对齐时退化为逐行读, 避免 LoadGrad2D 多行时每行补齐到 32 导致 grad 带 padding
+    int64_t hPack = (wOutSlice % (32 / sizeof(T)) == 0) ? (vlT1 / wOutSlice) : 1;
+    int64_t rowsAvailD = tilingData_.hOut - hOutIdx;
+    int64_t rowsAvailBlock = (rowsInBlock - r + tilingData_.sH - 1) / tilingData_.sH;
+    int64_t rowsInPack = hPack < rowsAvailD ? hPack : rowsAvailD;
+    rowsInPack = rowsInPack < rowsAvailBlock ? rowsInPack : rowsAvailBlock;
+    if (rowsInPack < 1) {
+        rowsInPack = 1;
+    }
+    LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
+    LoadGrad2D(gradLocal, gradOff, static_cast<uint16_t>(rowsInPack), static_cast<uint16_t>(wOutSlice));
+    inQue_.EnQue(gradLocal);
+    gradLocal = inQue_.DeQue<T>();
+    ScatterGradRowsPacked(yBaseAddr, (__ubuf__ T*)gradLocal.GetPhyAddr(), static_cast<uint16_t>(rowsInPack),
+                          static_cast<uint16_t>(wOutSlice), sH, sW, static_cast<uint16_t>(tilingData_.outRowBufElems),
+                          magicW, shiftW);
+    inQue_.FreeTensor(gradLocal);
+    return rowsInPack * tilingData_.sH;
 }
 
 template <typename T>
