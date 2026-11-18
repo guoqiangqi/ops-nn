@@ -917,7 +917,9 @@ bool Conv2dTiling::CheckFormat()
 {
     std::set<std::pair<ConvFormat, ConvFormat>> conv2dSupportFormatSet;
     if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
-        conv2dSupportFormatSet = {{ConvFormat::NCHW, ConvFormat::NCHW}, {ConvFormat::NHWC, ConvFormat::HWCN}};
+        conv2dSupportFormatSet = {{ConvFormat::NCHW, ConvFormat::NCHW},
+                                  {ConvFormat::NCHW, ConvFormat::NHWC},
+                                  {ConvFormat::NHWC, ConvFormat::HWCN}};
     } else {
         conv2dSupportFormatSet = {
             {ConvFormat::NCHW, ConvFormat::NCHW},      {ConvFormat::NHWC, ConvFormat::HWCN},
