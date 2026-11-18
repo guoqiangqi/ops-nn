@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <utility>
+
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.h"
 #include "matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
@@ -26,8 +28,7 @@ namespace weight_quant_batch_matmul_v2 {
 
 class WeightQuantBatchMatmulV2TilingASWVC : public WeightQuantBatchMatmulV2Tiling {
 public:
-    explicit WeightQuantBatchMatmulV2TilingASWVC(gert::TilingContext* context)
-        : WeightQuantBatchMatmulV2Tiling(context)
+    explicit WeightQuantBatchMatmulV2TilingASWVC(gert::TilingContext* context) : WeightQuantBatchMatmulV2Tiling(context)
     {
         if (context->GetCompileInfo() == nullptr) {
             InitCompileInfo();
@@ -44,29 +45,49 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
+    struct PlatformPerf {
+        double coreFreq;
+        double hbmBW;
+        double l2BW;
+    };
+
+    struct BaseBlockLimits {
+        uint64_t maxBaseM;
+        uint64_t maxBaseN;
+        uint64_t baseMAlignUnit;
+        uint64_t baseNAlignUnit;
+        uint64_t baseMNBufferLimit;
+    };
+
     ge::graphStatus InstantiateTilingData();
     void ResetBaseTiling();
     ge::graphStatus CalRebalanceBlock();
+    PlatformPerf GetPlatformPerf(fe::PlatFormInfos* platformInfo) const;
+    BaseBlockLimits CalcBaseBlockLimits(const PlatformPerf& platformPerf);
+    void SearchBaseBlock(const BaseBlockLimits& limits);
+    void OptimizeBaseBlockForParallelism(const BaseBlockLimits& limits);
+    ge::graphStatus ApplyUbLimit();
+    void UpdateBlockCounts();
+    void UpdateL0cBufferMode();
     uint64_t GetMaxBaseWithLimit(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix,
                                  bool isMemoryBound) const;
     double GetBalanceRateWithTail(uint64_t baseM, uint64_t baseN) const;
     void CalBaseK();
-    void CalTailBasicBlock();
-    bool IsValidWeightNzTailSplit(uint64_t splitCnt) const;
     void CalL1Tiling();
     void CalL1BufferNum();
+    std::pair<uint64_t, uint64_t> CalcL1TensorSizes(uint64_t kL1A, uint64_t kL1B) const;
+    uint64_t GetFixedL1Size() const;
     uint64_t CalcUbSize(uint64_t baseN, uint64_t kL1) const;
     void MapRunInfoToTiling();
     bool CheckAntiQuantScale(uint64_t baseN, uint64_t dbL0c = 1) const;
     void SetTilingData();
     void SetBatchParams();
-    wqbmmv2_tiling::L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const;
+    uint8_t GetVcMmadParam() const;
+    void LogTilingData() const;
+    wqbmmv2_tiling::L2CacheMode SetDisableL2cache(uint32_t kaL1, uint32_t nL1) const;
     uint64_t GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
     uint64_t GetSizeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
-    void MapToVcTilingData();
 
-    std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams> tilingData_;
-    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams);
     std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams> vcTilingData_;
     size_t vcTilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams);
     BasicTiling basicTiling_;
