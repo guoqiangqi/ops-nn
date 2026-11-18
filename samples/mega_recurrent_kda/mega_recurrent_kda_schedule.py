@@ -943,6 +943,14 @@ class _TP8S8Core32Stage:
                 self.aux1.frontend_fb(decay, fa, wb)
             global_sync_all()
             onchip_rewind(reset_sync_id=True)
+        self._run_backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
+            replay_u, replay_k, replay_decay, scale, lower, eps, model_batch, single_model_batch,
+            state_store_l2, state_load_l2)
+
+    @jit
+    def _run_backend(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
+        replay_u, replay_k, replay_decay, scale, lower, eps, model_batch, single_model_batch,
+        state_store_l2, state_load_l2):
         if single_model_batch:
             self.head_backend.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
                 replay_u, replay_k, replay_decay, scale, lower, eps)
@@ -962,6 +970,39 @@ class _TP8S8Core32Stage:
             self.back2.load_policy = state_load_l2
             self.back2.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
                 replay_decay, scale, lower, eps)
+
+
+class TP8S8TailAuxiliaryStage(_TP8S8Core32Stage):
+    """Use a Host-selected spare-core suffix without adding work to the original device path."""
+
+    @jit
+    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
+        initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps,
+        auxiliary_first_core):
+        model_batch = replay_decay.indices.shape[0] // TP8_TP_DEGREE
+        total_rows = x.shape[0]
+        projection_weight_l2 = dtypes.int32(4 if model_batch <= 4 else 1)
+        state_store_l2 = dtypes.int32(4 if model_batch >= 4 else 0)
+        state_load_l2 = dtypes.int32(4 if model_batch >= 16 else 2)
+        if const_expr(isinstance(wqkv, _MXQKVWeight)):
+            self.mxfp8_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
+                state_indices, conv_accepted, wc, total_rows, projection_weight_l2)
+        else:
+            self.bf16_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
+                state_indices, conv_accepted, wc, model_batch, total_rows, projection_weight_l2)
+        cube_sync_all()
+        vec_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        self.aux64.frontend_auxiliary_after_main_tail(
+            decay, beta, fa, x, wa, wb, wbeta, auxiliary_first_core)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        self.aux64.frontend_fb(decay, fa, wb)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        self._run_backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
+            replay_u, replay_k, replay_decay, scale, lower, eps, model_batch, False,
+            state_store_l2, state_load_l2)
 
 
 class _TP8S8Core32TailStage(_TP8S8Core32Stage):
@@ -1461,6 +1502,39 @@ def _tp8_prefer_streamed_main(rows, heads, cores, normal_m, normal_n):
     return int(delayed_work < normal_work)
 
 
+def _tp8_s8_schedule_selector(rows, heads, cores, normal_m, normal_n, mxfp8=False):
+    """0/1 retain the original schedules; a negative value supplies the tail entry's first spare core."""
+    original = _tp8_prefer_streamed_main(rows, heads, cores, normal_m, normal_n)
+    # Keep the existing short-row, streamed-window and multiwave auxiliary schedules.
+    if heads != TP8_HEADS or cores != 32 or rows <= TILE or rows >= 4 * 256:
+        return original
+    if rows % 256 == 0 and original:
+        return original
+    if rows // 64 * 3 > cores:
+        return original
+    if mxfp8:
+        groups = (rows + 2 * TILE - 1) // (2 * TILE)
+        qkv_jobs = 3 * heads // 2 * groups
+        gate_jobs = heads // 2 * groups
+        overflow = qkv_jobs - cores
+        if groups == 2 and overflow > 0 and 2 * overflow + gate_jobs <= cores:
+            busy_cores = gate_jobs + 2 * overflow
+        else:
+            busy_cores = (groups * (4 * heads * TILE // 256) - 1) % cores + 1
+    else:
+        if rows % (2 * TILE):
+            groups = (rows + TILE - 1) // TILE
+            projection_groups = 4 * heads * TILE // 384
+        elif rows >= 4 * TILE and rows % TILE == 0:
+            groups = rows // TILE
+            projection_groups = 4 * heads * TILE // 384
+        else:
+            groups = rows // (2 * TILE)
+            projection_groups = 4 * heads * TILE // 256
+        busy_cores = (groups * projection_groups - 1) % cores + 1
+    return -busy_cores if busy_cores < cores else original
+
+
 _TP8_S4_SCALAR_PLANS = {1: (32, 128, 32, 256, 4), 2: (64, 128, 64, 128, 4), 3: (128, 384, 16, 128, 4), 4: (128, 256, 32, 128, 4), 5: (256, 256, 32, 128, 4), 6: (96, 384, 64, 128, 2), 7: (112, 384, 64, 128, 2), 8: (128, 384, 64, 128, 2), 9: (96, 384, 32, 128, 1), 10: (80, 384, 64, 128, 1), 11: (176, 256, 32, 128, 2), 12: (96, 384, 64, 256, 1), 13: (208, 256, 64, 128, 2), 14: (112, 384, 64, 128, 1), 15: (80, 384, 64, 128, 1), 16: (128, 384, 64, 128, 0)}
 
 def _tp8_plan_s4(model_batch, tp, cores):
@@ -1558,6 +1632,29 @@ class TP8TPOptimizedKernel:
         indices, accepted, wc, replay_u, replay_k, replay_decay,
         checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
         record_s, scale, lower, eps, main_rows, width, policy, selector, mx_scale=0):
+        self._execute_device(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale, False)
+
+    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp8_tail_auxiliary',
+        op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
+    def tail_device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
+        wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
+        indices, accepted, wc, replay_u, replay_k, replay_decay,
+        checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
+        record_s, scale, lower, eps, main_rows, width, policy, selector, mx_scale=0):
+        self._execute_device(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale, True)
+
+    @jit
+    def _execute_device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
+        wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
+        indices, accepted, wc, replay_u, replay_k, replay_decay,
+        checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
+        record_s, scale, lower, eps, main_rows, width, policy, selector, mx_scale, tail_auxiliary):
         sequence = self.sequence
         if const_expr(self.aiv_bf16):
             wqkv = _AIVBF16QKVWeight(wqkv)
@@ -1577,9 +1674,14 @@ class TP8TPOptimizedKernel:
         rk = ReplayPool(replay_k, indices, k_stride0, TP8_HEADS, record_s)
         rd = ReplayPool(replay_decay, indices, decay_stride0, TP8_HEADS, record_s)
         if const_expr(self.sequence == S8_SEQUENCE_LENGTH):
-            self.stage.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
-                gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
-                scale,lower,eps,main_rows,width,policy,selector)
+            if const_expr(tail_auxiliary):
+                self.tail_auxiliary.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                    gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                    scale,lower,eps,-selector)
+            else:
+                self.stage.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                    gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                    scale,lower,eps,main_rows,width,policy,selector)
         else:
             output_rows = main_rows if main_rows <= 128 else 128
             if selector == 1:
@@ -1600,10 +1702,33 @@ class TP8TPOptimizedKernel:
         alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
         checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
         record_s,scale,lower,eps,main_rows,width,policy,selector,cores,mx_scale=0):
-        self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
-            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
-            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
-            record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+        if const_expr(self.sequence == S8_SEQUENCE_LENGTH):
+            if selector < 0:
+                tail_kernel = TP8TailAuxiliaryKernel(self.fp8_type, self.aiv_bf16)
+                tail_kernel.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+            else:
+                self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+        else:
+            self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+
+
+class TP8TailAuxiliaryKernel(TP8TPOptimizedKernel):
+    """Separate staging receiver for the tail entry in the same compiled Host callable."""
+
+    def __init__(self, fp8_type=None, aiv_bf16=False):
+        self.sequence = S8_SEQUENCE_LENGTH
+        self.fp8_type = fp8_type
+        self.aiv_bf16 = aiv_bf16
+        self.tail_auxiliary = TP8S8TailAuxiliaryStage()
 
 
 class TP8VariableLengthKDAKernel:
