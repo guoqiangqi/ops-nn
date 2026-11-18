@@ -691,34 +691,37 @@ class _Core32Projection384(_Core32ProjectionOperations):
 
 
 class _Core32Projection256(_Core32ProjectionOperations):
-    """逻辑行数为 M32/M64/M128/M256，容量固定为 M256，并对尾部使用掩码。"""
+    """Use a fixed row capacity for the active N128 or N256 projection tile."""
 
     def __init__(
         self,
         rows,
-        allow_tail=False, defer_b=False, prefetch_results=False, column_panels=2):
+        allow_tail=False, defer_b=False, prefetch_results=False, column_panels=2,
+        row_capacity=2 * TILE, decode_panel_rows=32):
         self.rows = rows
+        self.row_capacity = row_capacity
+        self.mx_panel_rows = decode_panel_rows
         self.allow_tail = bool(allow_tail)
         self.column_panels = column_panels
         self.input_l2_cache_ctl = 0
         self.weight_l2_cache_ctl = 4
-        self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256 * 256,)), depth=2, data_format="nd")
+        self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((row_capacity * 256,)), depth=2, data_format="nd")
         self.a_l1_shape = (rows, 256)
         self.b_l1 = None if defer_b else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256, 256)), depth=2)
-        self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((256 * 64,)), depth=2, data_format="nd")
+        self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((row_capacity * 64,)), depth=2, data_format="nd")
         self.l0a_shape = (rows, 64)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 64)), depth=2)
-        self.l0c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
+        self.l0c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((row_capacity * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
         if self.column_panels == 2:
-            self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
-        self.half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((256 // 2) * 128,)), depth=1)
+            self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((row_capacity * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
+        self.half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((row_capacity // 2) * 128,)), depth=1)
         self.half_shape = (rows // 2, 128)
         self.prefetch_results = prefetch_results
         if prefetch_results and self.column_panels == 2:
             # FIXP can publish both N128 accumulators while Conv consumes the first.
-            self.second_half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((256 // 2) * 128,)), depth=1)
+            self.second_half = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((row_capacity // 2) * 128,)), depth=1)
         elif not prefetch_results:
-            self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((256 // 2 * 128,))).view(rows // 2, 128)
+            self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((row_capacity // 2 * 128,))).view(rows // 2, 128)
 
 
     @jit
@@ -1971,10 +1974,14 @@ class S4ProjectionScheduleFrontendOperations:
 class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
     """TP4/TP8 共用的 32 核主投影调度。"""
 
-    def __init__(self, heads, rows, width):
+    def __init__(self, heads, rows, width, projection_row_capacity=2 * TILE, decode_panel_rows=32,
+                 bf16_mxfp8_decode=False):
         super().__init__(heads, rows, width)
         self.projection_groups = 4 * heads * TILE // width
         self.mxfp8_l2_cache_ctl = None
+        self.projection_row_capacity = projection_row_capacity
+        self.decode_panel_rows = decode_panel_rows
+        self.bf16_mxfp8_decode = bf16_mxfp8_decode
 
     @jit
     def main(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, n, logical_rows, enabled=True):
@@ -2042,7 +2049,8 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 group = full_task % groups
                 onchip_rewind(reset_sync_id=True)
                 projection = _Core32Projection256(self.main_rows, self.config.ragged_main,
-                    defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)), prefetch_results=prefetch_results)
+                    defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)), prefetch_results=prefetch_results,
+                    row_capacity=self.projection_row_capacity, decode_panel_rows=self.decode_panel_rows)
                 projection.weight_l2_cache_ctl = self.main_policy
                 projection.mxfp8_l2_cache_ctl = self.mxfp8_l2_cache_ctl
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2,
@@ -2059,6 +2067,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 if const_expr(c8_weight_pipeline):
                     # Raw QKV reads finish before Conv fills either history panel.
                     projection.mxfp8_raw_workspace = history_storage
+                    projection.mxfp8_bf16_arithmetic = self.bf16_mxfp8_decode
                 batch_base = group * (self.main_rows // 8) + subblock * batches
                 if macro < 3 * self.num_heads // 2:
                     projection.matmul_hidden2(x, wqkv, group, macro)
