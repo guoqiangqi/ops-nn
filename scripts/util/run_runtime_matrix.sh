@@ -51,6 +51,31 @@ fi
 source "$C/set_env.sh" >/dev/null 2>&1 || true
 mkdir -p "$OUT"
 
+run_dep_direct() {
+  dep=$1
+  dep_vendor=$2
+  EX=$(find "$REPO" -path "*/$dep/examples/*" -name "test_aclnn_*.cpp" 2>/dev/null | head -1)
+  if [ -z "$EX" ]; then
+    echo "{\"op\":\"$dep\",\"scenario\":\"C1\",\"result\":\"NO_EXAMPLE\"}" >> "$OUT/$dep.jsonl"
+    return
+  fi
+  export ASCEND_CUSTOM_OPP_PATH="$dep_vendor"
+  export LD_LIBRARY_PATH="$dep_vendor/op_api/lib:$C/lib64:${LD_LIBRARY_PATH:-}"
+  BIN=/tmp/rt_dep_${dep}
+  if ! g++ "$EX" -I "$dep_vendor/op_api/include" -I "$C/include" -I "$C/include/aclnnop" \
+      -L "$dep_vendor/op_api/lib" -L "$C/lib64" \
+      -lcust_opapi -lopapi_math -lacl_rt -lnnopbase -o "$BIN" 2>"$OUT/$dep.C1.compile.err"; then
+    echo "{\"op\":\"$dep\",\"scenario\":\"C1\",\"result\":\"COMPILE_FAIL\"}" >> "$OUT/$dep.jsonl"
+    return
+  fi
+  ( cd /tmp && timeout 300 "$BIN" >"$OUT/$dep.C1.out" 2>&1 )
+  rc=$?
+  res=RUN_FAIL
+  [ $rc -eq 0 ] && res=RUN_PASS
+  echo "{\"op\":\"$dep\",\"scenario\":\"C1\",\"rc\":$rc,\"result\":\"$res\"}" >> "$OUT/$dep.jsonl"
+}
+
+
 run_case() {
   op=$1; cat=$2; scenario=$3; extra_vendor=$4
   V=$(ls -d "$PKG_DIR"/$op/install/vendors/*_nn 2>/dev/null | head -1)
@@ -117,13 +142,16 @@ while read -r cat op; do
       done
     fi
     if [ -z "$DEP_NAME" ]; then
-      echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"C\",\"result\":\"NO_DEPENDENCY\"}" >> "$OUT/$op.jsonl"
+      echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"C2\",\"result\":\"NO_DEPENDENCY\"}" >> "$OUT/$op.jsonl"
     else
       DEP_VENDOR=$(ls -d "$DEPS_ROOT/$DEP_NAME/install/vendors/"*_nn 2>/dev/null | head -1)
       if [ -z "$DEP_VENDOR" ] || [ ! -d "$DEP_VENDOR" ]; then
-        echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"C\",\"dep\":\"$DEP_NAME\",\"result\":\"NO_DEP_PACKAGE\"}" >> "$OUT/$op.jsonl"
+        echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"C2\",\"dep\":\"$DEP_NAME\",\"result\":\"NO_DEP_PACKAGE\"}" >> "$OUT/$op.jsonl"
       else
-        run_case "$op" "$cat" C "$DEP_VENDOR"
+        # C1：直接调用依赖算子 B（验证 vendor B 本身可用）
+        run_dep_direct "$DEP_NAME" "$DEP_VENDOR"
+        # C2：调用 A，A 内部调用 B（验证 A + vendor B 组合可用）
+        run_case "$op" "$cat" C2 "$DEP_VENDOR"
       fi
     fi
   fi
