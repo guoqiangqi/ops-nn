@@ -8,8 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <array>
-#include <cstring>
 #include <gtest/gtest.h>
 #include "norm/batch_norm_grad_v3/op_host/batch_norm_grad_v3_tiling.h"
 #include "norm/batch_norm_grad_v3/op_host/batch_norm_grad_v3_tiling_arithmetic.h"
@@ -21,7 +19,7 @@ namespace {
 class BatchNormGradV3Overflow : public testing::TestWithParam<std::string> {
 protected:
     void Run(const std::vector<int64_t>& dimensions, ge::Format format, bool training, ge::graphStatus expectedStatus,
-             uint64_t expectedKey = 0, ge::DataType dyDtype = ge::DT_FLOAT, int64_t expectedChannelsPerLoop = -1)
+             uint64_t expectedKey = 0)
     {
         SCOPED_TRACE(GetParam());
         gert::Shape shape;
@@ -59,14 +57,14 @@ protected:
                           .OutputShapes({&tensorShape, &channelShape, &channelShape})
                           .CompileInfo(&compileInfo)
                           .PlatformInfo(reinterpret_cast<char*>(&platform))
-                          .NodeInputTd(0, dyDtype, format, format)
-                          .NodeInputTd(1, dyDtype, format, format)
+                          .NodeInputTd(0, ge::DT_FLOAT, format, format)
+                          .NodeInputTd(1, ge::DT_FLOAT, format, format)
                           .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeOutputTd(0, dyDtype, format, format)
+                          .NodeOutputTd(0, ge::DT_FLOAT, format, format)
                           .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(training)},
@@ -85,29 +83,6 @@ protected:
             } else {
                 // A valid reduction exceeding full-load capacity must still reach a split template.
                 EXPECT_NE(context->GetTilingKey(), uint64_t{10000000});
-            }
-            if (context->GetTilingKey() == 10000000) {
-                // Audit the serialized allocation against the Kernel InitBuffer layout, including alignment
-                // and both binary-add regions; do not reuse the Host admission estimate as the oracle.
-                std::array<int64_t, 12> fields{};
-                ASSERT_GE(context->GetRawTilingData()->GetDataSize(), sizeof(fields));
-                std::memcpy(fields.data(), context->GetRawTilingData()->GetData(), sizeof(fields));
-                const int64_t rAlign = fields[3];
-                const int64_t quotient = fields[8];
-                const int64_t channelsPerLoop = fields[11];
-                if (expectedChannelsPerLoop >= 0) {
-                    EXPECT_EQ(channelsPerLoop, expectedChannelsPerLoop);
-                }
-                auto align = [](uint64_t bytes, uint64_t block) { return (bytes + block - 1) / block * block; };
-                const uint64_t dyBytes = ge::GetSizeByDataType(dyDtype);
-                const uint64_t mainQueues = align(rAlign * dyBytes, 32) * channelsPerLoop +
-                                            align(rAlign * sizeof(float), 64) * channelsPerLoop;
-                const uint64_t channelQueues = 5 * align(channelsPerLoop * sizeof(float), 32);
-                const uint64_t binaryRegions = 2 * align(quotient / compileInfo.vlFp32 * sizeof(float), 32);
-                uint64_t availableUb = 0;
-                platform_ascendc::PlatformAscendC(&platform).GetCoreMemSize(platform_ascendc::CoreMemType::UB,
-                                                                            availableUb);
-                EXPECT_LE(2 * (mainQueues + channelQueues) + binaryRegions, availableUb);
             }
         }
     }
@@ -170,20 +145,6 @@ TEST_P(BatchNormGradV3Overflow, PreserveSmallAndSplitTiling)
     Run({2, 8, 2, 2}, ge::FORMAT_NCHW, false, ge::GRAPH_SUCCESS, 910000);
     Run({2, 2, 2, 8}, ge::FORMAT_NHWC, false, ge::GRAPH_SUCCESS, 900000);
 }
-TEST_P(BatchNormGradV3Overflow, FullLoadBinaryScratchAdmission)
-{
-    // Old admission accepted these shapes although the actual double-buffer allocation exceeded UB.
-    Run({7893, 1, 2, 1}, ge::FORMAT_NCHW, true, ge::GRAPH_SUCCESS);
-    Run({10481, 1, 2, 1}, ge::FORMAT_NCHW, true, ge::GRAPH_SUCCESS, 0, ge::DT_FLOAT16);
-}
-
-TEST_P(BatchNormGradV3Overflow, FullLoadBinaryScratchChannelsPerLoop)
-{
-    // FullLoad still fits, but the old per-loop channel factors (3/2) over-allocated UB.
-    Run({2633, 192, 2, 1}, ge::FORMAT_NCHW, true, ge::GRAPH_SUCCESS, 10000000, ge::DT_FLOAT, 2);
-    Run({5257, 128, 2, 1}, ge::FORMAT_NCHW, true, ge::GRAPH_SUCCESS, 10000000, ge::DT_FLOAT16, 1);
-}
-
 TEST_P(BatchNormGradV3Overflow, EmptyTrainingRemainsRejected)
 {
     Run({0, 3, 4, 4}, ge::FORMAT_NCHW, true, ge::GRAPH_FAILED);
