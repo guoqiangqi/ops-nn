@@ -1,4 +1,13 @@
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# -*- coding: utf-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 import torch
 from dataclasses import dataclass
 from atk.configs.dataset_config import InputDataset
@@ -37,7 +46,7 @@ def sgd_step(
     outPram = None
     outGrad = None
     outMomentum = None
-    if grad_scale != None and grad_scale.numel() > 0:
+    if grad_scale is not None and grad_scale.numel() > 0:
         grad = grad / (grad_scale[0])
         outGrad = grad
 
@@ -95,13 +104,13 @@ class aclnnFusedSgdExecutor(BaseApi):
                 param = params_list[i]
                 grad = grads_list[i]
                 momentum_buf = None
-                if momentum_list != None and momentum_list[0].numel() != 0:
+                if momentum_list is not None and momentum_list[0].numel() != 0:
                     momentum_buf = momentum_list[i]
                 oridtype = param.dtype
                 if oridtype == torch.float16 or oridtype == torch.bfloat16:
                     param = param.to(torch.float32)
                     grad = grad.to(torch.float32)
-                    if momentum_list != None and momentum_list[0].numel() != 0:
+                    if momentum_list is not None and momentum_list[0].numel() != 0:
                         momentum_buf = momentum_buf.to(torch.float32)
 
                 out_p, out_g, out_m = sgd_step(
@@ -120,15 +129,15 @@ class aclnnFusedSgdExecutor(BaseApi):
                 if oridtype == torch.float16 or oridtype == torch.bfloat16:
                     out_p = out_p.to(oridtype)
                     out_g = out_g.to(oridtype)
-                    if momentum_list != None and momentum_list[0].numel() != 0:
+                    if momentum_list is not None and momentum_list[0].numel() != 0:
                         out_m = out_m.to(oridtype)
 
                 out_params_list.append(out_p)
                 out_grads_list.append(out_g)
-                if momentum_list != None and momentum_list[0].numel() != 0:
+                if momentum_list is not None and momentum_list[0].numel() != 0:
                     out_momentum_list.append(out_m)
 
-            if momentum_list != None and momentum_list[0].numel() != 0:
+            if momentum_list is not None and momentum_list[0].numel() != 0:
                 return [out_params_list, out_grads_list, out_momentum_list]
             else:
                 return [out_params_list, out_grads_list]
@@ -146,7 +155,7 @@ class aclnnFusedSgdExecutor(BaseApi):
                 is_first_step=is_first_step,
                 grad_scale=grad_scale,
             )
-            if momentum_list != None and momentum_list[0].numel() != 0:
+            if momentum_list is not None and momentum_list[0].numel() != 0:
                 return [params_list, grads_list, momentum_list]
             else:
                 return [params_list, grads_list]
