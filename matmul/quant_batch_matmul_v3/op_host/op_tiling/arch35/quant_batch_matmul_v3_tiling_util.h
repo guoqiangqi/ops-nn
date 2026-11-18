@@ -281,6 +281,19 @@ bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);
 // 使 SoC 规格随 compileInfo 缓存传递，消费方无需再透传 platformInfo。
 void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo);
 
+// 9201 性能优化开关（方案四/六）：默认开启，QBMM_V3_9201_PERF_TUNING=0/false 关闭，便于 A/B。
+// 关闭后 9201 的能力位与性能模型全部回退到原 3510 常量路径；3510 本身不受该开关影响。
+bool Is9201PerfTuningEnabled();
+inline bool Is9201PerfTuningArch(NpuArch npuArch)
+{
+    return npuArch == Ops::Base::DAV_9201 && Is9201PerfTuningEnabled();
+}
+
+// 性能模型输入：9201 使用平台实测规格（socSpec 已随 compileInfo 缓存），其余架构保持原 3510 常量。
+double GetPerfHbmBwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec);
+double GetPerfL2BwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec);
+double GetPerfCubeFreqMhz(NpuArch npuArch, const SocSpecifyParams& socSpec);
+
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
     return inputParams.isPerBlock &&
