@@ -76,7 +76,7 @@ static ge::graphStatus CheckScaleForTransposeBatchMatMul(const InferShapeContext
     const char* nameOp = context->GetNodeName();
     CHECK(shapeScale->GetDimNum() != 1,
           OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nameOp, "scale", std::to_string(shapeScale->GetDimNum()).c_str(),
-                                                   "The shape dim of scale must be 1"),
+                                                   "the shape dim of scale must be 1"),
           return ge::GRAPH_FAILED);
     int64_t expectedScaleDim = 0;
     CHECK(!SafeMul(shapeX2Transposed.GetDim(0), shapeX2Transposed.GetDim(2), expectedScaleDim),
@@ -84,7 +84,7 @@ static ge::graphStatus CheckScaleForTransposeBatchMatMul(const InferShapeContext
     CHECK(expectedScaleDim != UNKNOWN_DIM && shapeScale->GetDim(0) != expectedScaleDim,
           OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
               nameOp, "scale", Ops::Base::ToString(*shapeScale).c_str(),
-              Ops::NN::FormatString("The first dimension of %s must be equal to n * b (%ld)", "scale", expectedScaleDim)
+              Ops::NN::FormatString("the first dimension of %s must equal n * b (%ld)", "scale", expectedScaleDim)
                   .c_str()),
           return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -263,10 +263,15 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
         CHECK(!SafeMul(batchDimX1, shapeX2Transposed.GetDim(2), expectedScaleDim),
               OP_LOGE(nameOp, "The dimension of n * b overflows int64."), return ge::GRAPH_FAILED);
         if (!CheckIsUnknownDimNum(*shapeScale) && expectedScaleDim != UNKNOWN_DIM) {
-            CHECK(shapeScale->GetDimNum() != 1 || shapeScale->GetDim(0) != expectedScaleDim,
+            CHECK(shapeScale->GetDimNum() != 1,
+                  OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nameOp, "scale",
+                                                           std::to_string(shapeScale->GetDimNum()).c_str(),
+                                                           "the shape dim of scale must be 1"),
+                  return ge::GRAPH_FAILED);
+            CHECK(shapeScale->GetDim(0) != expectedScaleDim,
                   OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                       nameOp, "scale", Ops::Base::ToString(*shapeScale).c_str(),
-                      Ops::NN::FormatString("The first dimension of %s must be equal to n * b (%ld)", "scale",
+                      Ops::NN::FormatString("the first dimension of %s must equal n * b (%ld)", "scale",
                                             expectedScaleDim)
                           .c_str()),
                   return ge::GRAPH_FAILED);
