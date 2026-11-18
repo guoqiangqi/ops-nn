@@ -33,6 +33,7 @@ namespace {
 constexpr uint32_t KERNEL_SPLIT_HW = 1;
 constexpr uint32_t KERNEL_SPLIT_H = 2;
 constexpr uint32_t CV_FUSE_COUT1_LIMIT = 2;
+constexpr uint32_t SMALL_DEDX_W_THRESHOLD = 32; // 经验阈值: wi 较小时转置及输出重排性能较差
 } // namespace
 
 namespace Ops {
@@ -319,7 +320,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
     // 32 : 经验阈值 cin cout wi较小时，转置及输出重排性能较差, kenrel拆分性能差
     // 性能模型判 H 优时放宽 wi 门禁(小 wi 的性能风险已由模型条件覆盖)
     if (runInfo_.dedx_cin_g < BLOCK_CUBE || runInfo_.dedy_cout_g < BLOCK_CUBE ||
-        (runInfo_.dedx_w < 32 && !relaxSmallShapeGate)) {
+        (runInfo_.dedx_w < SMALL_DEDX_W_THRESHOLD && !relaxSmallShapeGate)) {
         return false;
     }
 
@@ -343,7 +344,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
 //       共 3 趟串行搬运;
 //   H:  直出 L0C->GM 仅 1 趟, 但 K 轴含全部 kw 个 tap(kernel==stride 时 kw=stride_w),
 //       计算/A 侧各管道时间放大 kw 倍。
-// 管道口径:
+// 各管道每周期引擎周期口径如下:
 //   计算      = outVol×cout×kd / 每周期 MAC 数;
 //   A 的 GM 装载 = batchDepth×(ho×wo)×cout×kd×dtypeA / MTE2 带宽(原生直搬无 im2col);
 //   A 的 L0 装载 = 计算量/nValue×dtypeA / L0 装载带宽(每 (m,n) 任务装载 baseM×kValue 展开);

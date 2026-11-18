@@ -141,7 +141,8 @@ inline bool IsPolyphaseInput(const gert::TilingContext* context, const Conv3dBpI
         return false;
     }
     const auto* yDesc = context->GetOutputDesc(0U);
-    if (yDesc->GetDataType() != ge::DT_BF16 && yDesc->GetDataType() != ge::DT_FLOAT16) {
+    if (yDesc == nullptr ||
+        (yDesc->GetDataType() != ge::DT_BF16 && yDesc->GetDataType() != ge::DT_FLOAT16)) {
         return false;
     }
     return true;
