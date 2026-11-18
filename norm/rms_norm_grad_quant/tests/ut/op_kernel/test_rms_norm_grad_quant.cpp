@@ -242,15 +242,22 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_empty)
     RmsNormGradQuantRegbaseEmptyTilingData* tilingData = reinterpret_cast<RmsNormGradQuantRegbaseEmptyTilingData*>(
         tiling);
 
+    auto* dgammaValues = reinterpret_cast<float*>(dgamma);
+    for (uint64_t i = 0; i < cols; ++i) {
+        dgammaValues[i] = 123.0f;
+    }
+    dx[0] = 0xA5;
+
     tilingData->usedCoreNumDG = 1;
     tilingData->colsPerCoreDG = cols;
     tilingData->cols = cols;
     tilingData->ubSize = 196608;
     tilingData->colsPerUBDG = cols;
-    tilingData->coreUbBlockCount = 1;
-    tilingData->tailUbCols = 0;
-    tilingData->lastCoreBlockCount = 1;
-    tilingData->lastCoreTailUbCols = 0;
+    // Match the host's single-core tiling: one nonempty tail and no full UB loops.
+    tilingData->coreUbBlockCount = 0;
+    tilingData->tailUbCols = cols;
+    tilingData->lastCoreBlockCount = 0;
+    tilingData->lastCoreTailUbCols = cols;
     tilingData->colsLastCoreDG = cols;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -263,6 +270,11 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_empty)
                                                      tiling);
     };
     ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, (uint8_t*)tilingData);
+
+    for (uint64_t i = 0; i < cols; ++i) {
+        EXPECT_EQ(dgammaValues[i], 0.0f) << "dgamma[" << i << "]";
+    }
+    EXPECT_EQ(dx[0], 0xA5);
 
     AscendC::GmFree(dy);
     AscendC::GmFree(x);

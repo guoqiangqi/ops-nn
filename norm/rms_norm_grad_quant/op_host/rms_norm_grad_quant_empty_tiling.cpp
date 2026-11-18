@@ -180,6 +180,23 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckRstdGammaShapes(gert::Shape& g
             "The shape of input gamma can not be an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
+    const auto& dyShape = context_->GetInputShape(INPUT_INDEX_0)->GetStorageShape();
+    const auto rstdRank = storageShape2.GetDimNum();
+    OP_CHECK_IF(rstdRank + gammaStorage.GetDimNum() != dyShape.GetDimNum(),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "dy, rstd, gamma",
+                    (ToString(dyShape) + ", " + ToString(storageShape2) + ", " + ToString(gammaStorage)).c_str(),
+                    "The rank of dy must equal the sum of the ranks of rstd and gamma"),
+                return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < dyShape.GetDimNum(); ++i) {
+        const auto dim = i < rstdRank ? storageShape2.GetDim(i) : gammaStorage.GetDim(i - rstdRank);
+        OP_CHECK_IF(dim != dyShape.GetDim(i),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), "dy, rstd, gamma",
+                        (ToString(dyShape) + ", " + ToString(storageShape2) + ", " + ToString(gammaStorage)).c_str(),
+                        "rstd must match the leading dimensions of dy and gamma must match its trailing dimensions"),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -235,6 +252,21 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsShape()
     }
     if (CheckScalesOffsetXShapes(gammaStorage) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
+    }
+    for (size_t i = 0; i < TWO; ++i) {
+        const auto* outputShape = context_->GetOutputShape(i);
+        const auto& expectedShape = context_->GetInputShape(i == 0 ? INPUT_INDEX_0 : INPUT_INDEX_3)->GetStorageShape();
+        const char* outputName = i == 0 ? "dx" : "dgamma";
+        OP_CHECK_IF(
+            outputShape == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), outputName,
+                                                     "The required output shape is missing in the tiling context"),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputShape->GetStorageShape() != expectedShape,
+                    OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), outputName,
+                                              ToString(outputShape->GetStorageShape()).c_str(),
+                                              ToString(expectedShape).c_str()),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
