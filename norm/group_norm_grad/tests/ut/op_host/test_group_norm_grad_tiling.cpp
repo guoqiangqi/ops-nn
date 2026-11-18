@@ -205,7 +205,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_block)
     ASSERT_NE(param, nullptr);
 
     uint32_t N = 0;
-    uint32_t C = 4800000;
+    uint32_t C = 240000;
     uint32_t H = 32;
     uint32_t W = 32;
     uint32_t G = 600;
