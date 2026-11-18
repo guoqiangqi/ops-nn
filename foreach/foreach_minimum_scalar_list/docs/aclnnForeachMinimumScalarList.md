@@ -41,16 +41,16 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnForeachMinimumScalarListGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachMinimumScalarList”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachMinimumScalarListGetWorkspaceSize(
-  const aclTensorList *x,
-  const aclScalarList *scalars,
-  const aclTensorList *out,
-  uint64_t            *workspaceSize,
-  aclOpExecutor      **executor)
+    const aclTensorList *x,
+    const aclScalarList *scalars,
+    const aclTensorList *out,
+    uint64_t             *workspaceSize,
+    aclOpExecutor      **executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachMinimumScalarList(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -98,7 +98,7 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td>scalars（aclScalarList*）</td>
       <td>输入</td>
       <td>表示取最小值运算的输入标量列表，对应公式中的`scalars`。</td>
-      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32（aclnn接口额外支持DOUBLE，内部转换为FLOAT32后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</li></ul></li></ul></td>
+      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32、DOUBLE（当数据类型为DOUBLE时，内部转换为FLOAT32后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</li></ul></li></ul></td>
       <td>FLOAT32、DOUBLE、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -245,7 +245,7 @@ aclnnStatus aclnnForeachMinimumScalarList(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
