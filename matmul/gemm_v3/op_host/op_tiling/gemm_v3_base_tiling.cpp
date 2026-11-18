@@ -18,6 +18,7 @@
 #include "../../../mat_mul_v3/op_kernel/mat_mul_v3_tiling_key.h"
 #include "../../op_kernel/gemm_v3_tiling_data.h"
 #include "error_util.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 namespace {
 static constexpr uint32_t INDEX_A = 0;
@@ -46,15 +47,21 @@ ge::graphStatus GemmV3BaseTiling::GetInputDims(const gert::Shape& shapeA, const 
     size_t numDimA = shapeA.GetDimNum();
     size_t numDimB = shapeB.GetDimNum();
     if (numDimA < MIN_NUM_DIM) {
-        OP_LOGE(params_.opName, "illegal number of A dim: (%zu)", numDimA);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            params_.opName, "A", Ops::NN::FormatString("%zu", numDimA).c_str(),
+            Ops::NN::FormatString("The shape dim of A must be at least %zu", MIN_NUM_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
     if (numDimB < MIN_NUM_DIM) {
-        OP_LOGE(params_.opName, "illegal number of B dim: (%zu)", numDimB);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            params_.opName, "B", Ops::NN::FormatString("%zu", numDimB).c_str(),
+            Ops::NN::FormatString("The shape dim of B must be at least %zu", MIN_NUM_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
     if (numDimA != numDimB) {
-        OP_LOGE(params_.opName, "A and B dimension mismatch: %zu vs %zu.", numDimA, numDimB);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            params_.opName, "A, B", Ops::NN::FormatString("[%zu, %zu]", numDimA, numDimB).c_str(),
+            Ops::NN::FormatString("The shape dims of %s must be equal", "A, B").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -65,13 +72,26 @@ ge::graphStatus GemmV3BaseTiling::GetInputDims(const gert::Shape& shapeA, const 
     } else {
         numBatchA_ = shapeA.GetDim(0);
         numBatchB_ = shapeB.GetDim(0);
+        if (numBatchA_ != numBatchB_ && numBatchA_ != 1 && numBatchB_ != 1) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                params_.opName, "A, B",
+                Ops::NN::FormatString("batch A[%llu] vs B[%llu]", static_cast<unsigned long long>(numBatchA_),
+                                      static_cast<unsigned long long>(numBatchB_))
+                    .c_str(),
+                "The batch dims of A and B cannot broadcast");
+            return ge::GRAPH_FAILED;
+        }
         params_.batchSize = std::max(numBatchA_, numBatchB_);
     }
 
     int64_t ka = shapeA.GetDim(params_.transA != 0 ? numDimA - SECOND_LAST_DIM_OFFSET : numDimA - LAST_DIM_OFFSET);
     int64_t kb = shapeB.GetDim(params_.transB != 0 ? numDimB - LAST_DIM_OFFSET : numDimB - SECOND_LAST_DIM_OFFSET);
     if (ka != kb) {
-        OP_LOGE(params_.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", ka, kb);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            params_.opName, "A, B",
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(shapeA).c_str(), Ops::Base::ToString(shapeB).c_str())
+                .c_str(),
+            "The K axes of A and B must be equal");
         return ge::GRAPH_FAILED;
     }
     params_.k = ka;
@@ -82,12 +102,23 @@ ge::graphStatus GemmV3BaseTiling::GetInputDims(const gert::Shape& shapeA, const 
 
 ge::graphStatus GemmV3BaseTiling::CalcBiasBroadcastInfo()
 {
-    const auto shapeC = context_->GetInputShape(INDEX_C)->GetOriginShape();
+    const gert::StorageShape* shapeCPtr = context_->GetOptionalInputShape(INDEX_C);
+    if (shapeCPtr == nullptr) {
+        // C 为可选输入，缺省时视为无 bias
+        cNStride_ = 0;
+        cMStride_ = 0;
+        cBatchStride_ = 0;
+        biasBroadcastType_ = BIAS_BCAST_NONE;
+        return ge::GRAPH_SUCCESS;
+    }
+    const auto shapeC = shapeCPtr->GetOriginShape();
     const auto shapeA = context_->GetInputShape(INDEX_A)->GetOriginShape();
     const size_t rankC = shapeC.GetDimNum();
     const size_t rankOut = shapeA.GetDimNum();
     OP_TILING_CHECK(rankC == 0 || rankC > rankOut || rankOut > MAX_NUM_DIM,
-                    OP_LOGE(params_.opName, "invalid bias rank %zu for output rank %zu", rankC, rankOut),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        params_.opName, "C", Ops::NN::FormatString("%zu", rankC).c_str(),
+                        Ops::NN::FormatString("The shape dim of %s must be within (0, output rank]", "C").c_str()),
                     return ge::GRAPH_FAILED);
 
     const int64_t dimN = shapeC.GetDim(rankC - LAST_DIM_OFFSET);
@@ -96,14 +127,19 @@ ge::graphStatus GemmV3BaseTiling::CalcBiasBroadcastInfo()
     OP_TILING_CHECK(
         (dimN != 1 && dimN != params_.n) || (dimM != 1 && dimM != params_.m) ||
             (rankOut == MAX_NUM_DIM && dimB != 1 && dimB != params_.batchSize),
-        OP_LOGE(params_.opName, "bias shape %s cannot broadcast to output [%llu, %llu, %llu] with rank %zu",
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            params_.opName, "C",
+            Ops::NN::FormatString(
+                "bias shape %s cannot broadcast to output [%llu, %llu, %llu] with rank %zu",
                 Ops::Base::ToString(shapeC).c_str(), static_cast<unsigned long long>(params_.batchSize),
-                static_cast<unsigned long long>(params_.m), static_cast<unsigned long long>(params_.n), rankOut),
+                static_cast<unsigned long long>(params_.m), static_cast<unsigned long long>(params_.n), rankOut)
+                .c_str(),
+            "The bias shape must be broadcastable to the output shape"),
         return ge::GRAPH_FAILED);
 
     cNStride_ = dimN == 1 ? 0 : 1;
     cMStride_ = dimM == 1 ? 0 : static_cast<uint64_t>(dimN);
-    cBatchStride_ = rankC < MAX_NUM_DIM || dimB == 1 ? 0 : static_cast<uint64_t>(dimM * dimN);
+    cBatchStride_ = (rankC < MAX_NUM_DIM || dimB == 1) ? 0 : static_cast<uint64_t>(dimM * dimN);
 
     if (dimM == 1 && dimN == 1) {
         biasBroadcastType_ = BIAS_BCAST_SCALAR;
@@ -124,7 +160,8 @@ bool GemmV3BaseTiling::IsCapable()
         return false;
     }
     ge::DataType dtypeA = context_->GetInputDesc(INDEX_A)->GetDataType();
-    ge::DataType dtypeC = context_->GetInputDesc(INDEX_C)->GetDataType();
+    auto cDesc = context_->GetOptionalInputDesc(INDEX_C);
+    ge::DataType dtypeC = (cDesc != nullptr) ? cDesc->GetDataType() : context_->GetOutputDesc(INDEX_Y)->GetDataType();
     ge::DataType dtypeY = context_->GetOutputDesc(INDEX_Y)->GetDataType();
     bool isLowPrecInput = (dtypeA == ge::DT_FLOAT16 || dtypeA == ge::DT_BF16);
     bool is16In32Out = dtypeY == ge::DT_FLOAT && isLowPrecInput;
@@ -153,6 +190,10 @@ ge::graphStatus GemmV3BaseTiling::GetPlatformInfo()
         return ge::GRAPH_FAILED;
     }
     tiling_.GetHardwareInfo();
+    if (hwInfo_.coreNum == 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(params_.opName, "coreNum", "0", "coreNum must be a positive number");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -196,7 +237,10 @@ ge::graphStatus GemmV3BaseTiling::CheckBiasBroadcastUbSize()
     if (biasBroadcastType_ == BIAS_BCAST_NONE) {
         return ge::GRAPH_SUCCESS;
     }
-    const uint64_t biasDtypeSize = ge::GetSizeByDataType(context_->GetInputDesc(INDEX_C)->GetDataType());
+    auto cDesc = context_->GetOptionalInputDesc(INDEX_C);
+    OP_TILING_CHECK(cDesc == nullptr, OP_LOGE(params_.opName, "bias desc is null while bias broadcast type is set"),
+                    return ge::GRAPH_FAILED);
+    const uint64_t biasDtypeSize = ge::GetSizeByDataType(cDesc->GetDataType());
     const uint64_t biasPerBlock = DATA_BLOCK_SIZE / biasDtypeSize;
     const uint64_t maxMRows = (tilingData_.opShape.m0 + 1) / 2;
     const uint64_t maxBiasCount = std::max(tilingData_.opShape.n0, maxMRows);
@@ -280,8 +324,8 @@ bool GemmV3BaseTiling::InitParams()
 
     OP_LOGD(params_.opName, "shapeA: %s", Ops::Base::ToString(shapeA).c_str());
     OP_LOGD(params_.opName, "shapeB: %s", Ops::Base::ToString(shapeB).c_str());
-    OP_LOGD(params_.opName, "params_.transA: %d", params_.transA);
-    OP_LOGD(params_.opName, "params_.transB: %d", params_.transB);
+    OP_LOGD(params_.opName, "params_.transA: %llu", static_cast<unsigned long long>(params_.transA));
+    OP_LOGD(params_.opName, "params_.transB: %llu", static_cast<unsigned long long>(params_.transB));
 
     if (GetInputDims(shapeA, shapeB) != ge::GRAPH_SUCCESS) {
         return false;
@@ -290,9 +334,9 @@ bool GemmV3BaseTiling::InitParams()
         return false;
     }
 
-    OP_LOGD(params_.opName, "params_.m: %d", params_.m);
-    OP_LOGD(params_.opName, "params_.k: %d", params_.k);
-    OP_LOGD(params_.opName, "params_.n: %d", params_.n);
+    OP_LOGD(params_.opName, "params_.m: %llu", static_cast<unsigned long long>(params_.m));
+    OP_LOGD(params_.opName, "params_.k: %llu", static_cast<unsigned long long>(params_.k));
+    OP_LOGD(params_.opName, "params_.n: %llu", static_cast<unsigned long long>(params_.n));
 
     params_.dtypeA = context_->GetInputDesc(INDEX_A)->GetDataType();
     params_.dtypeB = context_->GetInputDesc(INDEX_B)->GetDataType();
