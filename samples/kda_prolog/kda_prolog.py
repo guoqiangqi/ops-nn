@@ -51,6 +51,8 @@ from cannbotdsl.ops.reg import (
     vstore_pack,
 )
 from cannbotdsl.ops.sync import (
+    PIPE,
+    cube_sync_pipe,
     cube_sync_all,
     global_sync_all,
     onchip_rewind,
@@ -215,10 +217,14 @@ class Projection:
 class Vector:
     """Keep BF16 projection/Conv boundaries and FP32 norm/activation arithmetic."""
 
-    def __init__(self):
-        self.raw = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((VECTOR_ROWS, HEAD_DIM)), depth=2)
+    def __init__(self, inplace=False):
+        self.inplace = inplace
+        self.raw = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((VECTOR_ROWS, HEAD_DIM)), depth=3 if inplace else 2)
         self.output = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((VECTOR_ROWS, HEAD_DIM)))
-        self.gate = Buffer(MemLoc.UB, dtypes.float32, make_layout((VECTOR_ROWS, HEAD_DIM)))
+        if inplace:
+            self.sink = Buffer(MemLoc.UB, dtypes.float32, make_layout((VL,)))
+        else:
+            self.gate = Buffer(MemLoc.UB, dtypes.float32, make_layout((VECTOR_ROWS, HEAD_DIM)))
         self.history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * HALO_ROWS, HEAD_DIM)))
         self.weight = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((4, HEAD_DIM)))
         self.bias = Buffer(MemLoc.UB, dtypes.float32, make_layout((HEAD_DIM,)))
@@ -231,7 +237,10 @@ class Vector:
         # An inactive head still drains the Cube-to-UB buffer handoff.
         with vf(mode="simd"):
             mask, _ = update_mask(VL, elem_bits=32)
-            vstore(self.gate, 0, vload(raw, 0), mask)
+            if const_expr(self.inplace):
+                vstore(self.sink, 0, vload(raw, 0), mask)
+            else:
+                vstore(self.gate, 0, vload(raw, 0), mask)
             vmem_bar("vst_vld")
 
     @jit
@@ -264,7 +273,10 @@ class Vector:
                     denominator = vadd(one, vexp(logit, mask=mask), mask=mask)
                     activated = vdiv(bound, denominator, mask=mask)
                     prefix = vadd(prefix, activated, mask=mask)
-                    vstore(self.gate, offset, prefix, mask)
+                    if const_expr(self.inplace):
+                        vstore(raw, offset, prefix, mask)
+                    else:
+                        vstore(self.gate, offset, prefix, mask)
             vmem_bar("vst_vld")
 
     @jit
@@ -439,7 +451,10 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
         result[M_TILE - TAIL_ROWS:M_TILE, 0:head_count * HEAD_DIM],
         options=copy_options(l2_cache_ctl=L2_LAST))
     # Complete the raw tail before the paired AIV publishes its ready flag.
-    cube_sync_all()
+    if const_expr(vector.inplace):
+        cube_sync_pipe(PIPE.FIXPIPE)
+    else:
+        cube_sync_all()
     # Publish before waiting for the preceding row block, so waits only depend on earlier tasks.
     ready = (tail_slot * 3 * pairs + group * pairs + pair) * FLAG_STRIDE
     for part in range_constexpr(2):
@@ -536,11 +551,11 @@ def consume_auxiliary_t256(projection, vector, x, fa_weight, beta_weight, beta_g
                 rounded = vcast(vload(raw, offset), dtypes.bfloat16, mask=mask)
                 value = vcast(rounded, dtypes.float32, mask=mask)
                 denominator = vadd(one, vexp(vneg(value, mask=mask), mask=mask), mask=mask)
-                vstore(vector.gate, offset, vdiv(one, denominator, mask=mask), mask)
+                vstore(raw, offset, vdiv(one, denominator, mask=mask), mask)
         vmem_bar("vst_vld")
     if local_valid > 0:
         first = token + get_subblock_id() * VECTOR_ROWS
-        mem_copy(beta_gm[first:first + local_valid, 0:heads], vector.gate[0:local_valid, 0:heads],
+        mem_copy(beta_gm[first:first + local_valid, 0:heads], raw[0:local_valid, 0:heads],
             options=copy_options(l2_cache_ctl=projection.output_l2))
 
 
@@ -573,8 +588,12 @@ def consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, rec
             if head < heads:
                 vector.activate_gate(raw, rows, lower_bound, chunk_size)
                 first = token + part * VECTOR_ROWS
-                mem_copy(g[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.gate[0:rows, 0:HEAD_DIM],
-                    options=copy_options(l2_cache_ctl=projection.output_l2))
+                if const_expr(vector.inplace):
+                    mem_copy(g[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], raw[0:rows, 0:HEAD_DIM],
+                        options=copy_options(l2_cache_ctl=projection.output_l2))
+                else:
+                    mem_copy(g[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.gate[0:rows, 0:HEAD_DIM],
+                        options=copy_options(l2_cache_ctl=projection.output_l2))
             else:
                 vector.consume_inactive(raw)
 
@@ -655,7 +674,7 @@ def run_t256_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_wei
                      q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
                      qkv_l2, small_l2, hidden_l2, output_l2):
     projection = Projection(qkv_l2, small_l2, hidden_l2, output_l2)
-    vector = Vector()
+    vector = Vector(inplace=True)
     heads = A_log.shape[0]
     pairs = (heads + 1) // 2
     aux = (x.shape[0] + M_TILE - 1) // M_TILE
