@@ -13,6 +13,7 @@
  * \brief
  */
 #include "op_common/log/log.h"
+#include "op_common/op_host/util/shape_util.h"
 #include "error_util.h"
 #include "register/op_impl_registry.h"
 
@@ -27,16 +28,44 @@ static void ReportInferShapeStageError(const char* opName, const std::string& re
 }
 
 static constexpr int64_t DY_INPUT_IDX = 0;
-static constexpr int64_t X_INPUT_IDX = 1;
 static constexpr int64_t WEIGHT_INPUT_IDX = 2;
 static constexpr int64_t DX_OUTPUT_IDX = 0;
 static constexpr int64_t DWEIGHT_OUTPUT_IDX = 1;
 static constexpr int64_t DBIAS_OUTPUT_IDX = 2;
-static constexpr int DIM_0 = 0;
-static constexpr int DIM_1 = 1;
-static constexpr int DIM_3 = 3;
-static constexpr int DIM_4 = 4;
-static constexpr int DIM_LEN_ONE = 1;
+
+static graphStatus CheckGradientShapes(const gert::InferShapeContext* context, const gert::Shape& dyShape,
+                                       const gert::Shape& weightShape)
+{
+    const bool weightRankKnown = !Ops::Base::IsUnknownRank(weightShape);
+    OP_CHECK_IF(weightRankKnown && weightShape.GetDimNum() != 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "weight",
+                                             std::to_string(weightShape.GetDimNum()).c_str(), "1"),
+                return GRAPH_FAILED);
+
+    const auto* dyDesc = context->GetInputDesc(DY_INPUT_IDX);
+    if (dyDesc == nullptr) {
+        return GRAPH_SUCCESS;
+    }
+    const auto format = GetPrimaryFormat(dyDesc->GetOriginFormat());
+    const bool is4D = format == FORMAT_NCHW || format == FORMAT_NHWC;
+    const bool is5D = format == FORMAT_NCDHW || format == FORMAT_NDHWC;
+    const size_t dyRank = dyShape.GetDimNum();
+    // Tiling checks the layout. Compare channel sizes only when the channel axis is known.
+    if (!(is4D && dyRank == 4) && !(is5D && dyRank == 5)) {
+        return GRAPH_SUCCESS;
+    }
+
+    const bool channelLast = format == FORMAT_NHWC || format == FORMAT_NDHWC;
+    const int64_t channels = dyShape.GetDim(channelLast ? dyRank - 1 : 1);
+    const int64_t weightLength = weightRankKnown ? weightShape.GetDim(0) : -1;
+    OP_CHECK_IF(
+        channels >= 0 && weightLength >= 0 && weightLength != channels,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "weight", std::to_string(weightLength).c_str(),
+            ("The length of weight must equal the channel dimension of dy (" + std::to_string(channels) + ")").c_str()),
+        return GRAPH_FAILED);
+    return GRAPH_SUCCESS;
+}
 
 static ge::graphStatus BatchNormGradV3InferShape(gert::InferShapeContext* context)
 {
@@ -58,6 +87,9 @@ static ge::graphStatus BatchNormGradV3InferShape(gert::InferShapeContext* contex
                     "the input shape of required input weight is missing in the infer-shape context; check that the "
                     "graph node provides all required inputs"),
                 return ge::GRAPH_FAILED);
+    if (CheckGradientShapes(context, *dyShape, *weightShape) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
     gert::Shape* dxShape = context->GetOutputShape(DX_OUTPUT_IDX);
     OP_CHECK_IF(dxShape == nullptr,
                 ReportInferShapeStageError(context->GetNodeName(),

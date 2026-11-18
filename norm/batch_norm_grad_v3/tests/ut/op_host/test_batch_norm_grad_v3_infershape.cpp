@@ -75,8 +75,8 @@ TEST_F(BatchNormGradV3Test, batchnorm_infer_shape_ncdhw)
     std::vector<int64_t> expected_output1_shape = input_weight_shape;
 
     auto test_op = op::BatchNormGradV3("BatchNormGradV3");
-    TENSOR_INPUT_WITH_SHAPE(test_op, dy, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
-    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, dy, input_x_shape, input_x_dtype, FORMAT_NCDHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCDHW, shape_range_x);
     TENSOR_INPUT_WITH_SHAPE(test_op, weight, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
     TENSOR_INPUT_WITH_SHAPE(test_op, running_mean, input_weight_shape, input_weight_dtype, FORMAT_ND,
                             shape_range_weight);
@@ -110,8 +110,8 @@ TEST_F(BatchNormGradV3Test, batchnorm_infer_shape_nhwc)
     std::vector<int64_t> expected_output1_shape = input_weight_shape;
 
     auto test_op = op::BatchNormGradV3("BatchNormGradV3");
-    TENSOR_INPUT_WITH_SHAPE(test_op, dy, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
-    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, dy, input_x_shape, input_x_dtype, FORMAT_NHWC, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NHWC, shape_range_x);
     TENSOR_INPUT_WITH_SHAPE(test_op, weight, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
     TENSOR_INPUT_WITH_SHAPE(test_op, running_mean, input_weight_shape, input_weight_dtype, FORMAT_ND,
                             shape_range_weight);
@@ -145,8 +145,8 @@ TEST_F(BatchNormGradV3Test, batchnorm_infer_shape_ndhwc)
     std::vector<int64_t> expected_output1_shape = input_weight_shape;
 
     auto test_op = op::BatchNormGradV3("BatchNormGradV3");
-    TENSOR_INPUT_WITH_SHAPE(test_op, dy, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
-    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, dy, input_x_shape, input_x_dtype, FORMAT_NDHWC, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NDHWC, shape_range_x);
     TENSOR_INPUT_WITH_SHAPE(test_op, weight, input_weight_shape, input_weight_dtype, FORMAT_ND, shape_range_weight);
     TENSOR_INPUT_WITH_SHAPE(test_op, running_mean, input_weight_shape, input_weight_dtype, FORMAT_ND,
                             shape_range_weight);
@@ -162,4 +162,44 @@ TEST_F(BatchNormGradV3Test, batchnorm_infer_shape_ndhwc)
     EXPECT_EQ(output1_desc.GetShape().GetDims(), expected_output1_shape);
     auto output2_desc = test_op.GetOutputDesc(2);
     EXPECT_EQ(output2_desc.GetShape().GetDims(), expected_output1_shape);
+}
+
+TEST_F(BatchNormGradV3Test, batchnorm_infer_shape_validates_known_gradient_shapes)
+{
+    using namespace ge;
+    struct ShapeCase {
+        const char* name;
+        Format format;
+        std::vector<int64_t> dyShape;
+        std::vector<int64_t> weightShape;
+        graphStatus expected;
+    };
+    const ShapeCase cases[] = {
+        {"nchw_rank_3_deferred_to_tiling", FORMAT_NCHW, {1, 3, 4}, {2}, GRAPH_SUCCESS},
+        {"nchw_rank_9_deferred_to_tiling", FORMAT_NCHW, {1, 3, 4, 4, 1, 1, 1, 1, 1}, {2}, GRAPH_SUCCESS},
+        {"weight_rank_2", FORMAT_NCHW, {1, 3, 4, 4}, {1, 3}, GRAPH_FAILED},
+        {"nchw_channel_mismatch", FORMAT_NCHW, {1, 3, 4, 4}, {2}, GRAPH_FAILED},
+        {"nhwc_channel_mismatch", FORMAT_NHWC, {1, 4, 4, 3}, {4}, GRAPH_FAILED},
+        {"unknown_dy_rank", FORMAT_NCHW, {-2}, {3}, GRAPH_SUCCESS},
+        {"unknown_weight_rank", FORMAT_NCHW, {1, 3, 4, 4}, {-2}, GRAPH_SUCCESS},
+        {"unknown_channel", FORMAT_NHWC, {1, 4, 4, -1}, {3}, GRAPH_SUCCESS},
+        {"unknown_weight_length", FORMAT_NCHW, {1, 3, 4, 4}, {-1}, GRAPH_SUCCESS},
+        {"known_channel_with_dynamic_batch", FORMAT_NCHW, {-1, 3, 4, 4}, {2}, GRAPH_FAILED},
+        {"empty_batch", FORMAT_NCHW, {0, 3, 4, 4}, {3}, GRAPH_SUCCESS},
+        {"empty_channel", FORMAT_NDHWC, {1, 4, 4, 4, 0}, {0}, GRAPH_SUCCESS},
+    };
+    const std::vector<std::pair<int64_t, int64_t>> shapeRange;
+    for (const auto& testCase : cases) {
+        SCOPED_TRACE(testCase.name);
+        auto testOp = op::BatchNormGradV3("BatchNormGradV3");
+        TENSOR_INPUT_WITH_SHAPE(testOp, dy, testCase.dyShape, DT_FLOAT, testCase.format, shapeRange);
+        TENSOR_INPUT_WITH_SHAPE(testOp, weight, testCase.weightShape, DT_FLOAT, FORMAT_ND, shapeRange);
+
+        ASSERT_EQ(InferShapeTest(testOp), testCase.expected);
+        if (testCase.expected == GRAPH_SUCCESS) {
+            EXPECT_EQ(testOp.GetOutputDesc(0).GetShape().GetDims(), testCase.dyShape);
+            EXPECT_EQ(testOp.GetOutputDesc(1).GetShape().GetDims(), testCase.weightShape);
+            EXPECT_EQ(testOp.GetOutputDesc(2).GetShape().GetDims(), testCase.weightShape);
+        }
+    }
 }
