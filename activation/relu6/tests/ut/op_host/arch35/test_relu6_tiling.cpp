@@ -20,6 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
@@ -37,9 +38,12 @@ protected:
 };
 
 static void Relu6TilingTestCase(std::initializer_list<int64_t> inputShape, ge::DataType dtype,
-                                ge::graphStatus expectedStatus)
+                                ge::graphStatus expectedStatus, const char* expectedCode = nullptr,
+                                std::initializer_list<int64_t> outputShapeParam = {})
 {
     gert::StorageShape shape = {inputShape, inputShape};
+    gert::StorageShape outShape = outputShapeParam.size() == 0 ? shape :
+                                                                 gert::StorageShape{outputShapeParam, outputShapeParam};
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
@@ -92,7 +96,7 @@ static void Relu6TilingTestCase(std::initializer_list<int64_t> inputShape, ge::D
                       .NodeIoNum(1, 1)
                       .IrInstanceNum({1})
                       .InputShapes({&shape})
-                      .OutputShapes({&shape})
+                      .OutputShapes({&outShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -109,6 +113,18 @@ static void Relu6TilingTestCase(std::initializer_list<int64_t> inputShape, ge::D
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
+    if (expectedCode != nullptr) {
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        bool hasExpected = false;
+        bool hasInternal = false;
+        for (const auto& e : errors) {
+            const std::string code = e.error_id == nullptr ? std::string() : std::string(e.error_id.get());
+            hasExpected = hasExpected || (code == expectedCode);
+            hasInternal = hasInternal || (code == "EZ9999");
+        }
+        EXPECT_TRUE(hasExpected) << "expected error code " << expectedCode;
+        EXPECT_FALSE(hasInternal);
+    }
 }
 
 TEST_F(Relu6TilingTest, test_tiling_fp16_001)
@@ -140,7 +156,7 @@ TEST_F(Relu6TilingTest, test_tiling_empty_tensor_009)
 
 TEST_F(Relu6TilingTest, test_tiling_unsupported_dtype_010)
 {
-    Relu6TilingTestCase({1, 64, 2, 64}, ge::DT_INT8, ge::GRAPH_FAILED);
+    Relu6TilingTestCase({1, 64, 2, 64}, ge::DT_INT8, ge::GRAPH_FAILED, "EZ0019");
 }
 
 TEST_F(Relu6TilingTest, test_tiling_5d_shape_011)
@@ -151,11 +167,82 @@ TEST_F(Relu6TilingTest, test_tiling_5d_shape_011)
 TEST_F(Relu6TilingTest, test_tiling_scalar_reject_012)
 {
     // 0 维（标量）超出 proto 声明的 1D~8D 范围，Tiling 应拒绝
-    Relu6TilingTestCase({}, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    Relu6TilingTestCase({}, ge::DT_FLOAT16, ge::GRAPH_FAILED, "EZ0012");
 }
 
 TEST_F(Relu6TilingTest, test_tiling_rank9_reject_013)
 {
     // 9 维超出 proto 声明的 1D~8D 范围，Tiling 应拒绝
-    Relu6TilingTestCase({1, 1, 1, 1, 1, 1, 1, 1, 2}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    Relu6TilingTestCase({1, 1, 1, 1, 1, 1, 1, 1, 2}, ge::DT_FLOAT, ge::GRAPH_FAILED, "EZ0012");
+}
+
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+class Relu6NoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage();
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        static const char* const guardedSuites[] = {"Relu6TilingTest"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_RELU6 = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new Relu6NoEz9999Check());
+    return 0;
+}();
+
+TEST_F(Relu6TilingTest, test_tiling_output_size_mismatch_014)
+{
+    // 输入输出 rank 合法但元素数不同，应报 EZ0016
+    Relu6TilingTestCase({1, 64, 2, 64}, ge::DT_FLOAT, ge::GRAPH_FAILED, "EZ0016", {1, 64, 2, 32});
 }

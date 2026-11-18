@@ -83,9 +83,9 @@ ge::graphStatus LogSigmoidTiling::RunTiling()
 
     // check type and shape
     ElewiseBaseTiling eleBaseTiling(tilingContext);
-    OP_CHECK_IF(CheckDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check dtype failed"),
+    OP_CHECK_IF(CheckDtype() == ge::GRAPH_FAILED, OP_LOGE_WITHOUT_REPORT(tilingContext, "check dtype failed"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"),
+    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE_WITHOUT_REPORT(tilingContext, "check shape failed"),
                 return ge::GRAPH_FAILED);
 
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
@@ -110,8 +110,8 @@ ge::graphStatus LogSigmoidTiling::RunTiling()
                                   "DT_FLOAT16, DT_BF16, DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(baseTilingResult != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext, "elewiseBaseTiling failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(baseTilingResult != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(tilingContext, "elewiseBaseTiling failed"), return ge::GRAPH_FAILED);
 
     // set workspace, tilingkey and blocknum
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
