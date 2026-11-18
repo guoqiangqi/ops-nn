@@ -6,15 +6,6 @@ from functools import lru_cache
 from typing import Optional, Tuple
 import cannbotdsl
 from cannbotdsl import make_layout, PIPE, MemLoc, Tensor, aot, dtypes
-
-from .prepared_access import load_prepared_fp32_tile
-'Persistent sequence scheduling with resident FP32 recurrent state for FlashKDA inference.'
-__all__ = []
-import os
-from functools import lru_cache
-from typing import Optional, Tuple
-import cannbotdsl
-from cannbotdsl import make_layout, PIPE, MemLoc, Tensor, aot, dtypes
 from cannbotdsl.buffer import Buffer
 from cannbotdsl.lang import vf
 from cannbotdsl.lang.constexpr import const_expr, range_constexpr
@@ -31,7 +22,8 @@ from cannbotdsl.ops.sync import cube_fill_l1_zero, cube_sync_all, cube_sync_pipe
 from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.tensor import reinterpret, tile_slice
 import torch
-from .flash_kda_dev_metadata import ABI_VERSION, HEADER_ABI_VERSION, HEADER_CORE_NUM, HEADER_MAGIC, HEADER_STATUS, HEADER_TEMPLATE, HEADER_WORDS, MAGIC, MAX_AIC_CORES, STATUS_OK, TEMPLATE_PERSISTENT, CHUNK_TASK_BATCH, CHUNK_TASK_LENGTH, CHUNK_TASK_NEXT, CHUNK_TASK_STORAGE_BATCH, CHUNK_TASK_TOKEN_START, CHUNK_TASK_VALUE_HEAD
+from .flash_kda_dev_metadata import ABI_VERSION, HEADER_ABI_VERSION, HEADER_BATCH, HEADER_CHUNK_TASK_NUM, HEADER_CORE_NUM, HEADER_MAGIC, HEADER_STATUS, HEADER_TEMPLATE, HEADER_WORDS, MAGIC, MAX_AIC_CORES, STATUS_OK, TEMPLATE_PERSISTENT, CHUNK_TASK_BATCH, CHUNK_TASK_LENGTH, CHUNK_TASK_NEXT, CHUNK_TASK_STORAGE_BATCH, CHUNK_TASK_TOKEN_START, CHUNK_TASK_VALUE_HEAD, CHUNK_TASK_WORDS
+from .flash_kda_dev_metadata import WORKSPACE_SLOTS
 os.environ.setdefault('TORCH_DEVICE_BACKEND_AUTOLOAD', '0')
 CHUNK_SIZE = 64
 HALF_CHUNK_SIZE = CHUNK_SIZE // 2
@@ -44,6 +36,7 @@ V_BETA_OPERAND_INDEX = 3
 DIAGONAL_BLOCK_SIZE = 16
 DIAGONAL_BLOCK_COUNT = CHUNK_SIZE // DIAGONAL_BLOCK_SIZE
 FRACTAL_ELEMENTS = DIAGONAL_BLOCK_SIZE * DIAGONAL_BLOCK_SIZE
+INTERLEAVED_HEADS_PER_CORE = 3
 compile_cache = getattr(aot, 'compile_cache', lru_cache(maxsize=1))
 
 def cast_and_pack_bf16(value, lane_mask):
@@ -77,38 +70,62 @@ def load_sequence_tile(dst, src, tile_idx, column_idx, sequence_length, has_tail
 class L2NormAndActivate:
     """Exchange Q/K L2 norms, activate gate/beta, and publish recurrent operands."""
 
-    def __init__(self, subblock_idx):
+    def __init__(self, subblock_idx, fused_pack=False, interleaved=False, gate_slots=None,
+                 weight_only=False):
         self.subblock_idx = subblock_idx
+        self.fused_pack = fused_pack
+        self.interleaved = interleaved
+        self.weight_only = weight_only
         self.ub_q = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, D_HALF))) for _ in range(2)]
         self.ub_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, D_HALF))) for _ in range(2)]
-        self.gate_prefix_ub = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)), depth=2)
+        if gate_slots is None:
+            gate_slots = 1 if interleaved else 2
+        self.gate_prefix_ub = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)), depth=gate_slots)
         self.ub_v_raw = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)))
         self.ub_beta_raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, 1)))
-        self.ub_q_norm = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)))
+        if not fused_pack:
+            self.ub_q_norm = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)))
         self.ub_beta = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE,)))
         self.ub_beta_neg = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE,)))
-        self.ub_operand_staging = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((18 * 16, D_HALF)), depth=1, physical_layout=make_layout(((D_HALF + 16 - 1) // 16, 18, 16, 16), stride=(4624, 256, 16, 1)), data_format='nz').next_write()
+        # Shared references use eight Q/K left tiles and six K transpose tiles.
+        score_tiles = 14 if interleaved else 18
+        self.ub_operand_staging = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((score_tiles * 16, D_HALF)), depth=1,
+            physical_layout=make_layout((D_HALF // 16, score_tiles, 16, 16),
+                                        stride=(score_tiles * 256 + 16, 256, 16, 1)),
+            data_format='nz').next_write()
         self.ub_recurrent_operands_nz = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((4 * CHUNK_SIZE, D_HALF)), depth=1, physical_layout=make_layout(((D_HALF + 15) // 16, (4 * CHUNK_SIZE + 15) // 16, 16, 16), stride=((4 * CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)), data_format='nz').next_write()
-        self.l1_recurrent_operands = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((4 * CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
+        recurrent_rows = CHUNK_SIZE if weight_only else 4 * CHUNK_SIZE
+        self.l1_recurrent_operands = RingBuffer(MemLoc.L1, dtypes.bfloat16,
+                                               make_layout((recurrent_rows, SUPPORTED_HEAD_DIM)),
+                                               depth=1 if weight_only else 2)
         self.operand_tiles = None
         self.scale = None
         self.lower_bound = None
-        self.ub_k_fp32_cache = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
+        if not fused_pack:
+            self.ub_k_fp32_cache = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
 
     @jit
     def load_head(self, a_log, dt_bias, value_head_idx):
         pass
 
     @jit
-    def load_chunk_inputs(self, q, k, v, g, beta, chunk_idx):
+    def load_chunk_inputs(self, q, k, v, g, beta, chunk_idx, raw_value, first_chunk=None):
         vec_sync_wait(PIPE.V, PIPE.MTE2, 6)
-        if chunk_idx == 0:
+        if const_expr(first_chunk is None):
+            first_chunk = chunk_idx == 0
+        if first_chunk:
             self.prefetch_qk_front(q, k, chunk_idx)
             self.prefetch_qk_back(q, k, chunk_idx)
         vec_sync_notify(PIPE.MTE2, PIPE.V, 6)
-        if chunk_idx == 0:
+        if first_chunk:
             self.prefetch_gate_and_beta(g, beta, chunk_idx)
-        load_sequence_tile(self.ub_v_raw, v, chunk_idx, self.subblock_idx, self.sequence_length, self.has_tail)
+        if const_expr(self.interleaved and v.shape[1] == D_HALF):
+            # Publish one complete recurrent operand packet. Both AIVs load
+            # V64; Cube consumes its first 64 columns for a value slice.
+            load_sequence_tile(raw_value, v, chunk_idx, 0, self.sequence_length, self.has_tail)
+        else:
+            load_sequence_tile(raw_value, v, chunk_idx, self.subblock_idx, self.sequence_length, self.has_tail)
 
     def prefetch_qk_front(self, q, k, chunk_idx):
         load_sequence_tile(self.ub_q[0], q, chunk_idx * 2, self.subblock_idx, self.sequence_length, self.has_tail)
@@ -146,11 +163,13 @@ class L2NormAndActivate:
         return current_gate
 
     @jit
-    def prepare_recurrent_operands(self, scale, chunk_decay, current_gate):
-        raw_value = self.ub_v_raw
+    def prepare_recurrent_operands(self, scale, chunk_decay, current_gate, raw_value):
+        value_half = raw_value.shape[1]
         with vf(mode='simd'):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             low_mask, _ = update_mask(D_HALF, elem_bits=16)
+            value_mask, _ = update_mask(value_half, elem_bits=32)
+            value_store_mask, _ = update_mask(value_half, elem_bits=16)
             last_gate_cumsum = vload(current_gate, (CHUNK_SIZE - 1) * D_HALF)
             vstore(chunk_decay, 0, vexp(last_gate_cumsum, mask=lane_mask), lane_mask)
             for row in dsl_range(0, CHUNK_SIZE, 1, unroll=2):
@@ -160,20 +179,71 @@ class L2NormAndActivate:
                 restore_scale = vexp_sub(last_gate_cumsum, gate_prefix_sum, mask=lane_mask)
                 q_value = vcast(vload_unpack(self.ub_q_norm, element_offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
                 k_value = vload(self.ub_k_fp32_cache, element_offset)
-                v_value = vcast(vload_unpack(raw_value, element_offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
+                v_value = vcast(vload_unpack(raw_value, row * value_half, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=value_mask)
                 raw_beta = vload_broadcast(self.ub_beta, row)
                 negative_beta = vload_broadcast(self.ub_beta_neg, row)
-                operand_values = (vmuls(vmul(q_value, decay_scale, mask=lane_mask), scale, mask=lane_mask), vmul(k_value, restore_scale, mask=lane_mask), vmul(vmul(k_value, decay_scale, mask=lane_mask), negative_beta, mask=lane_mask), vmul(v_value, raw_beta, mask=lane_mask))
+                operand_values = (vmuls(vmul(q_value, decay_scale, mask=lane_mask), scale, mask=lane_mask), vmul(k_value, restore_scale, mask=lane_mask), vmul(vmul(k_value, decay_scale, mask=lane_mask), negative_beta, mask=lane_mask), vmul(v_value, raw_beta, mask=value_mask))
                 for operand_idx in (0, 1, 2, 3):
-                    operand_bf16 = cast_and_pack_bf16(operand_values[operand_idx], lane_mask)
-                    vstore_strided(self.ub_recurrent_operands_nz, (operand_idx * CHUNK_SIZE + row) * 16, operand_bf16, low_mask, block_stride=self.ub_recurrent_operands_nz.physical_layout.stride[0] // 16)
-        copy_destination = self.l1_recurrent_operands.next_write().partition(dim=1, part_id=self.subblock_idx)
-        copy_source = self.ub_recurrent_operands_nz
-        mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
+                    mask = value_mask if operand_idx == V_BETA_OPERAND_INDEX else lane_mask
+                    store_mask = value_store_mask if operand_idx == V_BETA_OPERAND_INDEX else low_mask
+                    self.store_recurrent_operand(operand_values[operand_idx], operand_idx, row, mask, store_mask)
+        self.publish_recurrent_operands(value_half)
 
-    def acquire_recurrent_operands(self):
+    def store_recurrent_operand(self, value, operand_idx, row, mask, store_mask):
+        packed = cast_and_pack_bf16(value, mask)
+        vstore_strided(self.ub_recurrent_operands_nz, (operand_idx * CHUNK_SIZE + row) * 16,
+                       packed, store_mask, block_stride=self.ub_recurrent_operands_nz.physical_layout.stride[0] // 16)
+
+    def pack_recurrent_row(self, row, q_value, k_value, gate, last_gate, mask, store_mask):
+        decay = vexp(gate, mask=mask)
+        q_decayed = vmuls(vmul(q_value, decay, mask=mask), self.scale, mask=mask)
+        self.store_recurrent_operand(q_decayed, Q_DECAYED_OPERAND_INDEX, row, mask, store_mask)
+        restore = vexp_sub(last_gate, gate, mask=mask)
+        self.store_recurrent_operand(vmul(k_value, restore, mask=mask), K_RESTORED_OPERAND_INDEX,
+                                     row, mask, store_mask)
+        negative_beta = vload_broadcast(self.ub_beta_neg, row)
+        k_beta = vmul(vmul(k_value, decay, mask=mask), negative_beta, mask=mask)
+        self.store_recurrent_operand(k_beta, K_DECAYED_BETA_OPERAND_INDEX, row, mask, store_mask)
+
+    @jit
+    def prepare_value_operands(self):
+        # Give Cube the score packet before the V times beta operand is ready.
+        with vf(mode='simd'):
+            mask, _ = update_mask(D_HALF, elem_bits=32)
+            store_mask, _ = update_mask(D_HALF, elem_bits=16)
+            for row in dsl_range(0, CHUNK_SIZE, 1, unroll=4):
+                value = vcast(vload_unpack(self.ub_v_raw, row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32),
+                              dtypes.float32, mask=mask)
+                beta = vload_broadcast(self.ub_beta, row)
+                self.store_recurrent_operand(vmul(value, beta, mask=mask), V_BETA_OPERAND_INDEX,
+                                             row, mask, store_mask)
+        self.publish_recurrent_operands(D_HALF)
+
+    def publish_recurrent_operands(self, value_half):
+        packed = self.l1_recurrent_operands.next_write()
+        copy_source = self.ub_recurrent_operands_nz
+        if const_expr(self.weight_only):
+            copy_destination = packed.partition(dim=1, part_id=self.subblock_idx)
+            mem_copy(copy_destination, tile_slice(copy_source, (CHUNK_SIZE, D_HALF),
+                                                 (K_DECAYED_BETA_OPERAND_INDEX, 0)))
+        elif const_expr(value_half == D_HALF):
+            copy_destination = packed.partition(dim=1, part_id=self.subblock_idx)
+            mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
+        else:
+            value_row = V_BETA_OPERAND_INDEX * CHUNK_SIZE
+            operands = packed[:value_row, None].partition(dim=1, part_id=self.subblock_idx)
+            mem_copy(operands, copy_source[:value_row, None])
+            value = packed[value_row:4 * CHUNK_SIZE, :2 * value_half].partition(dim=1, part_id=self.subblock_idx)
+            mem_copy(value, copy_source[value_row:4 * CHUNK_SIZE, :value_half])
+
+    def acquire_recurrent_operands(self, value_width):
         operands_l1_read = self.l1_recurrent_operands.next_read()
-        self.operand_tiles = [tile_slice(operands_l1_read, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (operand_idx, 0)) for operand_idx in range(4)]
+        if const_expr(self.weight_only):
+            self.operand_tiles = [None, None, operands_l1_read, None]
+        else:
+            self.operand_tiles = [tile_slice(operands_l1_read, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (operand_idx, 0)) for operand_idx in range(4)]
+            if value_width != SUPPORTED_HEAD_DIM:
+                self.operand_tiles[V_BETA_OPERAND_INDEX] = self.operand_tiles[V_BETA_OPERAND_INDEX][None, :value_width]
 
     @jit
     def prefetch_gate_and_beta(self, g, beta, chunk_idx):
@@ -184,55 +254,93 @@ class L2NormAndActivate:
 class RecurrentStateUpdate:
     """Retain FP32 state in UB and publish BF16 snapshots for Cube products."""
 
-    def __init__(self, subblock_idx):
+    def __init__(self, subblock_idx, score_staging=None, resident_heads=INTERLEAVED_HEADS_PER_CORE):
         self.subblock_idx = subblock_idx
-        self.ub_state_fp32 = Buffer(MemLoc.UB, dtypes.float32, make_layout((SUPPORTED_HEAD_DIM, D_HALF)))
-        self.ub_state_delta = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((SUPPORTED_HEAD_DIM, D_HALF)), depth=1).next_write()
-        self.ub_state_nz = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, D_HALF)), depth=1, physical_layout=make_layout(((D_HALF + 16 - 1) // 16, (SUPPORTED_HEAD_DIM + 15) // 16, 16, 16), stride=((SUPPORTED_HEAD_DIM + 15) // 16 * 256 + 16, 256, 16, 1)), data_format='nz').next_write()
-        self.state_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM)), depth=2)
-        self.gamma_ub = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF,)), depth=2)
+        self.interleaved = score_staging is not None
+        state_rows = (resident_heads if self.interleaved else 1) * SUPPORTED_HEAD_DIM
+        self.ub_state_fp32 = Buffer(MemLoc.UB, dtypes.float32, make_layout((state_rows, D_HALF)))
+        delta = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((SUPPORTED_HEAD_DIM, D_HALF)), depth=1)
+        self.ub_state_delta = delta if self.interleaved else delta.next_write()
+        state_blocks = SUPPORTED_HEAD_DIM // DIAGONAL_BLOCK_SIZE
+        nz_layout = make_layout((SUPPORTED_HEAD_DIM, D_HALF))
+        physical = make_layout((D_HALF // DIAGONAL_BLOCK_SIZE, state_blocks, 16, 16),
+                               stride=(state_blocks * 256 + 16, 256, 16, 1))
+        if self.interleaved:
+            # The VEC update starts after MTE3 reads the score packet.
+            self.ub_state_nz = reinterpret(score_staging, layout=nz_layout, data_format='nz',
+                                           physical_layout=physical)
+        else:
+            self.ub_state_nz = RingBuffer(MemLoc.UB, dtypes.bfloat16, nz_layout, depth=1,
+                                          physical_layout=physical, data_format='nz').next_write()
+        state_slots = resident_heads if self.interleaved else 2
+        self.state_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM)), depth=state_slots)
+        self.gamma_ub = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF,)),
+                                   depth=4 if self.interleaved else 2)
         self.u_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1)
 
-    def load(self, gm_state_rows):
-        mem_copy(self.ub_state_fp32, tile_slice(gm_state_rows, (SUPPORTED_HEAD_DIM, D_HALF), (0, self.subblock_idx)))
+    def state_rows(self, bank):
+        if self.interleaved:
+            return tile_slice(self.ub_state_fp32, (SUPPORTED_HEAD_DIM, D_HALF), (bank, 0))
+        return self.ub_state_fp32
+
+    def snapshot_buffer(self, value_width):
+        snapshot = self.ub_state_nz
+        if value_width != SUPPORTED_HEAD_DIM:
+            state_blocks = value_width // DIAGONAL_BLOCK_SIZE
+            snapshot = reinterpret(
+                snapshot, layout=make_layout((value_width, D_HALF)), data_format='nz',
+                physical_layout=make_layout((D_HALF // DIAGONAL_BLOCK_SIZE, state_blocks, 16, 16),
+                                            stride=(state_blocks * 256 + 16, 256, 16, 1)))
+        return snapshot
+
+    def load(self, gm_state_rows, value_width, state_nz, bank=0):
+        rows = self.state_rows(bank)
+        mem_copy(rows[:value_width, None], tile_slice(gm_state_rows, (value_width, D_HALF), (0, self.subblock_idx)))
         vec_sync_notify(PIPE.MTE2, PIPE.V, 7)
         vec_sync_wait(PIPE.MTE2, PIPE.V, 7)
-        self.cast_state_snapshot_to_bf16_nz()
-        self.publish_state_snapshot()
+        self.cast_state_snapshot_to_bf16_nz(rows, state_nz, value_width)
+        self.publish_state_snapshot(state_nz, value_width)
 
     @jit
-    def cast_state_snapshot_to_bf16_nz(self):
+    def cast_state_snapshot_to_bf16_nz(self, rows, state_nz, value_width):
         with vf(mode='simd'):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             low_mask, _ = update_mask(D_HALF, elem_bits=16)
-            for row in dsl_range(0, SUPPORTED_HEAD_DIM, 1, unroll=4):
-                state_bf16 = cast_and_pack_bf16(vload(self.ub_state_fp32, row * D_HALF), lane_mask)
-                vstore_strided(self.ub_state_nz, row * 16, state_bf16, low_mask, block_stride=self.ub_state_nz.physical_layout.stride[0] // 16)
+            for row in dsl_range(0, value_width, 1, unroll=4):
+                state_bf16 = cast_and_pack_bf16(vload(rows, row * D_HALF), lane_mask)
+                vstore_strided(state_nz, row * 16, state_bf16, low_mask, block_stride=state_nz.physical_layout.stride[0] // 16)
 
-    def publish_state_snapshot(self):
-        copy_destination = self.state_l1.next_write().partition(dim=1, part_id=self.subblock_idx)
-        copy_source = self.ub_state_nz
-        mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
+    def publish_state_snapshot(self, state_nz, value_width):
+        snapshot = self.state_l1.next_write()
+        if value_width != SUPPORTED_HEAD_DIM:
+            snapshot = reinterpret(snapshot, layout=make_layout((value_width, SUPPORTED_HEAD_DIM)), data_format='nz')
+        mem_copy(snapshot.partition(dim=1, part_id=self.subblock_idx), state_nz)
 
     @jit
-    def update_recurrent_state(self):
+    def update_recurrent_state(self, state_nz, value_width, bank=0):
+        rows = self.state_rows(bank)
+        if const_expr(self.interleaved):
+            delta = self.ub_state_delta.next_read()
+        else:
+            delta = self.ub_state_delta
         chunk_decay = self.gamma_ub.next_read()
         with vf(mode='simd'):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             gamma_c = vload(chunk_decay, 0)
             low_mask, _ = update_mask(D_HALF, elem_bits=16)
-            for row in dsl_range(0, SUPPORTED_HEAD_DIM, 1, unroll=4):
-                state_value = vload(self.ub_state_fp32, row * D_HALF)
-                state_delta = vload(self.ub_state_delta, row * D_HALF)
+            for row in dsl_range(0, value_width, 1, unroll=4):
+                state_value = vload(rows, row * D_HALF)
+                state_delta = vload(delta, row * D_HALF)
                 state_next = vmadd(state_value, gamma_c, state_delta, mask=lane_mask)
-                vstore(self.ub_state_fp32, row * D_HALF, state_next, lane_mask)
+                vstore(rows, row * D_HALF, state_next, lane_mask)
                 state_bf16 = cast_and_pack_bf16(state_next, lane_mask)
-                vstore_strided(self.ub_state_nz, row * 16, state_bf16, low_mask, block_stride=self.ub_state_nz.physical_layout.stride[0] // 16)
+                vstore_strided(state_nz, row * 16, state_bf16, low_mask, block_stride=state_nz.physical_layout.stride[0] // 16)
 
-    def store(self, gm_state_rows):
+    def store(self, gm_state_rows, value_width, bank=0):
         vec_sync_notify(PIPE.V, PIPE.MTE3, 7)
         vec_sync_wait(PIPE.V, PIPE.MTE3, 7)
-        mem_copy(tile_slice(gm_state_rows, (SUPPORTED_HEAD_DIM, D_HALF), (0, self.subblock_idx)), self.ub_state_fp32)
+        rows = self.state_rows(bank)
+        mem_copy(tile_slice(gm_state_rows, (value_width, D_HALF), (0, self.subblock_idx)), rows[:value_width, None])
 
 class ChunkMatmul:
     """Compute chunk scores, compose the resident inverse, and update output/state products."""
@@ -263,6 +371,12 @@ class ChunkMatmul:
         l0b_cache_0 = self.l0b_recurrent.next_write()
         l0b_cache_1 = self.l0b_recurrent.next_write()
         l0b_cache_2 = self.l0b_state
+        # Shared-reference scores need two right panels. Keep both in the
+        # recurrent operand slots so the state projection retains its own L0B.
+        self.score_panel_l0b = (
+            reinterpret(l0b_cache_0, layout=make_layout((HALF_CHUNK_SIZE, SUPPORTED_HEAD_DIM)), data_format='nz'),
+            reinterpret(l0b_cache_1, layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), data_format='nz'),
+        )
         k_transpose_panels = []
         panel_layout = ((0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1))
         for slot, panel in panel_layout:
@@ -348,21 +462,33 @@ class ChunkMatmul:
 
     def compute_kkt_and_qkt(self, scores_and_inverse, shared_references):
         if const_expr(shared_references):
-            self.compute_shared_kkt_and_qkt(scores_and_inverse)
+            if const_expr(scores_and_inverse.interleaved):
+                self.compute_shared_kkt_and_qkt_wide(scores_and_inverse)
+            else:
+                self.compute_shared_kkt_and_qkt(scores_and_inverse)
         else:
             self.compute_original_kkt_and_qkt(scores_and_inverse)
 
-    def compute_u_pre_and_w(self, preprocessing, recurrent_state):
-        inverse_l0a = self._load_resident_inv_to_l0a()
-        k_beta_l0b = self._load_beta_to_l0b(preprocessing.operand_tiles[K_DECAYED_BETA_OPERAND_INDEX])
-        matmul(self.l0c_o, reinterpret(inverse_l0a, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)), offset=0, physical_layout=make_layout(((CHUNK_SIZE + 15) // 16, (CHUNK_SIZE + 15) // 16, 16, 16), stride=inverse_l0a.physical_layout.stride)), k_beta_l0b, init=True)
-        mem_copy(self.w_l1.next_write(), self.l0c_o)
-        v_beta_l0b = self._load_beta_to_l0b(preprocessing.operand_tiles[V_BETA_OPERAND_INDEX])
-        matmul(self.l0c_w, reinterpret(inverse_l0a, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)), offset=0, physical_layout=make_layout(((CHUNK_SIZE + 15) // 16, (CHUNK_SIZE + 15) // 16, 16, 16), stride=inverse_l0a.physical_layout.stride)), v_beta_l0b, init=True)
+    def compute_weight(self, inverse_l0a, k_beta):
+        k_beta_l0b = self._load_beta_to_l0b(k_beta)
+        matmul(self.l0c_o, inverse_l0a, k_beta_l0b, init=True)
 
-    def compute_w_state_and_q_state(self, preprocessing, recurrent_state):
+    def compute_u_pre(self, inverse_l0a, v_beta, value_width):
+        v_beta_l0b = self._load_beta_to_l0b(v_beta)
+        u_pre = self.l0c_w if value_width == SUPPORTED_HEAD_DIM else self.l0c_w[None, :value_width]
+        matmul(u_pre, inverse_l0a, v_beta_l0b, init=True)
+
+    def compute_u_pre_and_w(self, preprocessing, value_width):
+        inverse_l0a = self.load_inverse_to_l0a(self.resident_inv_l1)
+        self.compute_weight(inverse_l0a, preprocessing.operand_tiles[K_DECAYED_BETA_OPERAND_INDEX])
+        mem_copy(self.w_l1.next_write(), self.l0c_o)
+        self.compute_u_pre(inverse_l0a, preprocessing.operand_tiles[V_BETA_OPERAND_INDEX], value_width)
+
+    def compute_w_state_and_q_state(self, preprocessing, recurrent_state, value_width):
         state_l0b = self.l0b_state
         state_l0b_source = recurrent_state.state_l1.next_read()
+        if value_width != SUPPORTED_HEAD_DIM:
+            state_l0b_source = reinterpret(state_l0b_source, layout=make_layout((value_width, SUPPORTED_HEAD_DIM)), data_format='nz')
         state_l0b = state_l0b.reinterpret(layout=make_layout(state_l0b_source.shape))
         mem_copy(state_l0b, state_l0b_source)
         w_l0a = self.l0a_recurrent.next_write()
@@ -373,40 +499,50 @@ class ChunkMatmul:
         q_l0a_source = preprocessing.operand_tiles[Q_DECAYED_OPERAND_INDEX]
         q_l0a = q_l0a.reinterpret(layout=make_layout(q_l0a_source.shape))
         mem_copy(q_l0a, q_l0a_source)
-        matmul(self.l0c_w, w_l0a, state_l0b, init=False)
-        matmul(self.l0c_o, q_l0a, state_l0b, init=True)
-        mem_copy(recurrent_state.u_l1.next_write(), self.l0c_w)
+        u = self.l0c_w if value_width == SUPPORTED_HEAD_DIM else self.l0c_w[None, :value_width]
+        output = self.l0c_o if value_width == SUPPORTED_HEAD_DIM else self.l0c_o[None, :value_width]
+        matmul(u, w_l0a, state_l0b, init=False)
+        matmul(output, q_l0a, state_l0b, init=True)
+        mem_copy(recurrent_state.u_l1.next_write()[None, :value_width], u)
 
     @jit
-    def compute_output_and_state_delta(self, preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx):
+    def compute_output_and_state_delta(self, preprocessing, recurrent_state, mqk_l1, out, chunk_idx, value_width):
         k_l0b = self.l0b_recurrent.next_write()
         k_l0b_source = preprocessing.operand_tiles[K_RESTORED_OPERAND_INDEX].permute(1, 0)
         k_l0b = k_l0b.reinterpret(layout=make_layout(k_l0b_source.shape))
         mem_copy(k_l0b, k_l0b_source)
         causal_scores_l0a = self.l0a_recurrent.next_write()
-        causal_scores_l0a_source = scores_and_inverse.mqk_l1.next_read()
+        causal_scores_l0a_source = mqk_l1.next_read()
         causal_scores_l0a = causal_scores_l0a.reinterpret(layout=make_layout(causal_scores_l0a_source.shape))
         mem_copy(causal_scores_l0a, causal_scores_l0a_source)
-        u_l1 = recurrent_state.u_l1.next_read()
-        u_l0a = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((SUPPORTED_HEAD_DIM, CHUNK_SIZE)), data_format='nz')
+        u_l1 = recurrent_state.u_l1.next_read()[None, :value_width]
+        u_l0a = reinterpret(self.l0a_recurrent.next_write(), layout=make_layout((value_width, CHUNK_SIZE)), data_format='nz')
         u_l0a_source = u_l1.permute(1, 0)
         u_l0a = u_l0a[tuple(map(slice, u_l0a_source.shape))]
         mem_copy(u_l0a, u_l0a_source)
-        matmul(self.l0c_state, u_l0a, k_l0b, init=True)
+        state_delta = self.l0c_state
+        if const_expr(value_width != SUPPORTED_HEAD_DIM):
+            state_delta = reinterpret(state_delta, layout=make_layout((value_width, SUPPORTED_HEAD_DIM)), data_format='nz')
+        matmul(state_delta, u_l0a, k_l0b, init=True)
         u_l0b = self.l0b_recurrent.next_write()
         u_l0b_source = u_l1.permute(1, 0)
         u_l0b = u_l0b.reinterpret(layout=make_layout(u_l0b_source.shape))
         mem_copy(u_l0b, u_l0b_source)
-        matmul(self.l0c_o, causal_scores_l0a, u_l0b, init=False)
-        mem_copy(recurrent_state.ub_state_delta, self.l0c_state.partition(dim=1))
-        output_tile = tile_slice(out, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk_idx, 0))
+        output = self.l0c_o if value_width == SUPPORTED_HEAD_DIM else self.l0c_o[None, :value_width]
+        matmul(output, causal_scores_l0a, u_l0b, init=False)
+        if const_expr(recurrent_state.interleaved):
+            delta = recurrent_state.ub_state_delta.next_write()[:value_width, None]
+        else:
+            delta = recurrent_state.ub_state_delta[:value_width, None]
+        mem_copy(delta, state_delta.partition(dim=1))
+        output_tile = tile_slice(out, (CHUNK_SIZE, value_width), (chunk_idx, 0))
         if const_expr(self.has_tail):
             valid_rows = self.sequence_length - chunk_idx * CHUNK_SIZE
             if valid_rows > CHUNK_SIZE:
                 valid_rows = CHUNK_SIZE
-            mem_copy(output_tile[:valid_rows, None], self.l0c_o[:valid_rows, None], options=copy_options(l2_cache_ctl=4))
+            mem_copy(output_tile[:valid_rows, None], output[:valid_rows, None], options=copy_options(l2_cache_ctl=4))
         else:
-            mem_copy(output_tile, self.l0c_o, options=copy_options(l2_cache_ctl=4))
+            mem_copy(output_tile, output, options=copy_options(l2_cache_ctl=4))
 
     def c64_odd_even_pair_dst_gap_fractals(self):
         return self.c64_diag_nz_offset_elems(2) // FRACTAL_ELEMENTS - 1
@@ -520,10 +656,41 @@ class ChunkMatmul:
         self._load_l1_block_to_l0b_block(l1_matrix, l0b_slot, dst0_block // DIAGONAL_BLOCK_COUNT, dst0_block % DIAGONAL_BLOCK_COUNT)
         self._load_l1_block_to_l0b_block(l1_matrix, l0b_slot, dst1_block // DIAGONAL_BLOCK_COUNT, dst1_block % DIAGONAL_BLOCK_COUNT)
 
-    def _load_resident_inv_to_l0a(self):
+    def load_inverse_to_l0a(self, inverse_l1):
         l0a_write = self.l0a_recurrent.next_write()
-        mem_copy(l0a_write[0:CHUNK_SIZE, 0:CHUNK_SIZE], self.resident_inv_l1)
-        return l0a_write
+        mem_copy(l0a_write[0:CHUNK_SIZE, 0:CHUNK_SIZE], inverse_l1)
+        return reinterpret(l0a_write, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE)), data_format='nz',
+                           physical_layout=make_layout((DIAGONAL_BLOCK_COUNT, DIAGONAL_BLOCK_COUNT, 16, 16),
+                                                       stride=l0a_write.physical_layout.stride))
+
+    @jit
+    def compute_shared_kkt_and_qkt_wide(self, scores_and_inverse):
+        """Compute each causal half with one MMAD and publish it to its AIV."""
+        operands = scores_and_inverse.l1_score_operands.next_read()
+        for kind in range_constexpr(2):
+            accumulator = self.l0c_kkt if kind == 0 else self.l0c_qkt
+            vector_scores = scores_and_inverse.ub_kkt if kind == 0 else scores_and_inverse.ub_mqk
+            for panel in range_constexpr(2):
+                columns = (panel + 1) * HALF_CHUNK_SIZE
+                qk_panel = 2 * kind + panel
+                left = self.l0a_scores.next_write()
+                mem_copy(left, tile_slice(operands, (HALF_CHUNK_SIZE, SUPPORTED_HEAD_DIM), (qk_panel, 0)))
+                right = self.score_panel_l0b[panel]
+                if const_expr(kind == 0):
+                    begin = (8 + 2 * panel) * DIAGONAL_BLOCK_SIZE
+                    mem_copy(right, operands[begin:begin + columns, None])
+                result = reinterpret(accumulator, layout=make_layout((HALF_CHUNK_SIZE, columns)),
+                                     offset=panel * HALF_CHUNK_SIZE * CHUNK_SIZE * 4,
+                                     data_format='nz')
+                matmul(result, left, right, init=True)
+            # Issue both halves before FIX so publication does not serialize
+            # their MMADs. The first AIV consumes only the causal 32-column prefix.
+            for panel in range_constexpr(2):
+                columns = (panel + 1) * HALF_CHUNK_SIZE
+                result = reinterpret(accumulator, layout=make_layout((HALF_CHUNK_SIZE, columns)),
+                                     offset=panel * HALF_CHUNK_SIZE * CHUNK_SIZE * 4,
+                                     data_format='nz')
+                mem_copy(vector_scores[None, :columns], result, copy_options(dst_subblock=panel))
 
     @jit
     def compute_shared_kkt_and_qkt(self, scores_and_inverse):
@@ -608,10 +775,17 @@ class GateWeightedScoresAndDiagonalInverse:
 
     def __init__(self, subblock_idx, preprocessing):
         self.subblock_idx = subblock_idx
-        self.ub_negative_kkt = preprocessing.ub_q_norm.view(dtype=dtypes.float32).flatten()[0:32 * 64,].reshape((32, 64))
+        self.interleaved = preprocessing.interleaved
+        if preprocessing.fused_pack and not preprocessing.interleaved:
+            self.ub_negative_kkt = Buffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)))
+        elif not preprocessing.fused_pack:
+            self.ub_negative_kkt = preprocessing.ub_q_norm.view(dtype=dtypes.float32).flatten()[0:32 * 64,].reshape((32, 64))
         self.ub_score_operands_nz = preprocessing.ub_operand_staging
         self.l1_score_operands = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((18 * DIAGONAL_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1)
         self.ub_kkt = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
+        if preprocessing.interleaved:
+            # Each row is consumed before being replaced with the rounded negative KKT.
+            self.ub_negative_kkt = self.ub_kkt
         self.ub_mqk = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
         self.ub_negative_kkt_nz = reinterpret(preprocessing.ub_recurrent_operands_nz, dtype=dtypes.float16, layout=make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), data_format='nz', physical_layout=make_layout(((CHUNK_SIZE + 15) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16), stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)))
         self.ub_mqk_nz = reinterpret(preprocessing.ub_recurrent_operands_nz, layout=make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), offset=33 * 16 * 4 * 2, data_format='nz', physical_layout=make_layout(((CHUNK_SIZE + 15) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16), stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)))
@@ -621,21 +795,24 @@ class GateWeightedScoresAndDiagonalInverse:
         self.ub_inverse_indices = reinterpret(self.ub_inverse_prefix, layout=make_layout((2, 32)), offset=11 * 32 * 4, dtype=dtypes.uint32)
 
     @jit
-    def prepare_score_operands(self, preprocessing, q, k, chunk_idx, chunk_num, shared_references, current_gate):
-        self.prepare_score_panel(preprocessing, 0, shared_references, current_gate)
-        if chunk_idx + 1 < chunk_num:
-            preprocessing.prefetch_qk_front(q, k, chunk_idx + 1)
-        self.prepare_score_panel(preprocessing, 1, shared_references, current_gate)
+    def prepare_score_operands(self, preprocessing, next_q, next_k, next_chunk, prefetch,
+                               shared_references, current_gate, chunk_decay=None):
+        self.prepare_score_panel(preprocessing, 0, shared_references, current_gate, chunk_decay)
+        if prefetch:
+            preprocessing.prefetch_qk_front(next_q, next_k, next_chunk)
+        self.prepare_score_panel(preprocessing, 1, shared_references, current_gate, chunk_decay)
         score_slot = self.l1_score_operands.next_write()
+        if const_expr(preprocessing.fused_pack):
+            score_slot = score_slot[:14 * DIAGONAL_BLOCK_SIZE, None]
         copy_destination = score_slot.partition(dim=1, part_id=self.subblock_idx)
         copy_source = self.ub_score_operands_nz
         mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
-        if chunk_idx + 1 < chunk_num:
-            preprocessing.prefetch_qk_back(q, k, chunk_idx + 1)
+        if prefetch:
+            preprocessing.prefetch_qk_back(next_q, next_k, next_chunk)
 
-    def prepare_score_panel(self, preprocessing, panel_idx, shared_references, current_gate):
+    def prepare_score_panel(self, preprocessing, panel_idx, shared_references, current_gate, chunk_decay):
         if const_expr(shared_references):
-            self.prepare_score_panel_shared(preprocessing, panel_idx, current_gate)
+            self.prepare_score_panel_shared(preprocessing, panel_idx, current_gate, chunk_decay)
         else:
             self.prepare_score_panel_original(preprocessing, panel_idx, current_gate)
 
@@ -744,7 +921,7 @@ class GateWeightedScoresAndDiagonalInverse:
         mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
 
     @jit
-    def mask_and_publish_causal_qkt(self):
+    def mask_and_publish_causal_qkt(self, publish=True):
         with vf(mode='simd'):
             lane_mask, _ = update_mask(CHUNK_SIZE, elem_bits=32)
             low_mask, _ = update_mask(CHUNK_SIZE, elem_bits=16)
@@ -755,16 +932,21 @@ class GateWeightedScoresAndDiagonalInverse:
                 value_mask = vselect_raw(vload(self.ub_mqk, row * CHUNK_SIZE), zero, cond_mask=causal_mask)
                 mqk_value = cast_and_pack_bf16(value_mask, lane_mask)
                 vstore_strided(self.ub_mqk_nz, row * 16, mqk_value, low_mask, block_stride=self.ub_mqk_nz.physical_layout.stride[0] // 16)
-        copy_destination = self.mqk_l1.next_write().partition(dim=0, part_id=self.subblock_idx)
-        copy_source = self.ub_mqk_nz
-        mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
+        if const_expr(publish):
+            copy_destination = self.mqk_l1.next_write().partition(dim=0, part_id=self.subblock_idx)
+            copy_source = self.ub_mqk_nz
+            mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
 
     @jit
-    def prepare_score_panel_shared(self, preprocessing, panel_idx, current_gate):
+    def prepare_score_panel_shared(self, preprocessing, panel_idx, current_gate, chunk_decay):
         """Pack every causal score block using centered references shared by 32 rows."""
         with vf(mode='simd'):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             low_mask, _ = update_mask(D_HALF, elem_bits=16)
+            if const_expr(preprocessing.fused_pack):
+                last_gate = vload(current_gate, (CHUNK_SIZE - 1) * D_HALF)
+                if const_expr(panel_idx == 0):
+                    vstore(chunk_decay, 0, vexp(last_gate, mask=lane_mask), lane_mask)
             reference_front = vload(current_gate, 16 * D_HALF)
             reference_back = vload(current_gate, 48 * D_HALF)
             if const_expr(panel_idx == 0):
@@ -779,14 +961,20 @@ class GateWeightedScoresAndDiagonalInverse:
                     element_offset = logical_row * D_HALF
                     q_normalized = vload_unpack(preprocessing.ub_q[panel_idx], panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
                     k_normalized = vload_unpack(preprocessing.ub_k[panel_idx], panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
-                    vstore_pack(preprocessing.ub_q_norm, element_offset, q_normalized, lane_mask, pack_mode=PackMode.B32_TO_B16)
+                    if const_expr(not preprocessing.fused_pack):
+                        vstore_pack(preprocessing.ub_q_norm, element_offset, q_normalized, lane_mask, pack_mode=PackMode.B32_TO_B16)
                     q_value = vcast(q_normalized, dtypes.float32, mask=lane_mask)
                     k_value = vcast(k_normalized, dtypes.float32, mask=lane_mask)
-                    vstore(preprocessing.ub_k_fp32_cache, element_offset, k_value, lane_mask)
+                    if const_expr(not preprocessing.fused_pack):
+                        vstore(preprocessing.ub_k_fp32_cache, element_offset, k_value, lane_mask)
                     gate = vload(current_gate, element_offset)
                     decay = vexp_sub(gate, reference, mask=lane_mask)
-                    self.store_score_operand16(cast_and_pack_bf16(vmul(k_value, decay, mask=lane_mask), lane_mask), 2 * col_block, row, low_mask)
-                    self.store_score_operand16(cast_and_pack_bf16(vmuls(vmul(q_value, decay, mask=lane_mask), preprocessing.scale, mask=lane_mask), lane_mask), 2 * col_block + 1, row, low_mask)
+                    if const_expr(preprocessing.interleaved):
+                        self.store_score_operand16(cast_and_pack_bf16(vmul(k_value, decay, mask=lane_mask), lane_mask), col_block, row, low_mask)
+                        self.store_score_operand16(cast_and_pack_bf16(vmuls(vmul(q_value, decay, mask=lane_mask), preprocessing.scale, mask=lane_mask), lane_mask), DIAGONAL_BLOCK_COUNT + col_block, row, low_mask)
+                    else:
+                        self.store_score_operand16(cast_and_pack_bf16(vmul(k_value, decay, mask=lane_mask), lane_mask), 2 * col_block, row, low_mask)
+                        self.store_score_operand16(cast_and_pack_bf16(vmuls(vmul(q_value, decay, mask=lane_mask), preprocessing.scale, mask=lane_mask), lane_mask), 2 * col_block + 1, row, low_mask)
                     for row_group in range_constexpr(2):
                         if const_expr(col_block < 2 * (row_group + 1)):
                             if const_expr(row_group == 0):
@@ -796,6 +984,9 @@ class GateWeightedScoresAndDiagonalInverse:
                             right_decay = vexp_sub(right_reference, gate, mask=lane_mask)
                             right_tile = 8 + row_group * 2 + col_block
                             self.store_score_operand16(cast_and_pack_bf16(vmul(k_value, right_decay, mask=lane_mask), lane_mask), right_tile, row, low_mask)
+                    if const_expr(preprocessing.fused_pack):
+                        preprocessing.pack_recurrent_row(logical_row, q_value, k_value, gate, last_gate,
+                                                         lane_mask, low_mask)
 
     @jit
     def prepare_score_panel_original(self, preprocessing, panel_idx, current_gate):
@@ -839,53 +1030,165 @@ class GateWeightedScoresAndDiagonalInverse:
                             self.store_score_operand16(cast_and_pack_bf16(vmul(k_value, right_decay, mask=lane_mask), lane_mask), right_tile, row, low_mask)
 
 @jit
-def run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, q, k, v, g, beta, state_in, state_out, out, a_log, bias, identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, has_tail, shared_references):
+def run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, q, k, v, g, beta, state_in, state_out, out, a_log, bias, identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, has_tail, shared_references, value_width, score_lookahead=False):
     """Keep one head's state resident while processing every 64-token chunk."""
     preprocessing.has_tail = has_tail
     preprocessing.sequence_length = sequence_length
     matmul_stage.has_tail = has_tail
     matmul_stage.sequence_length = sequence_length
+    raw_value = preprocessing.ub_v_raw
+    state_nz = recurrent_state.snapshot_buffer(value_width)
+    if const_expr(value_width != SUPPORTED_HEAD_DIM):
+        # Both widths use the same allocations and synchronization IDs.
+        # The unused half of raw_value also backs the final unpack load.
+        raw_value = reinterpret(raw_value, layout=make_layout((CHUNK_SIZE, value_width // 2)), data_format='nd')
     chunk_num = (sequence_length + CHUNK_SIZE - 1) // CHUNK_SIZE
     preprocessing.load_head(a_log, bias, value_head_idx)
-    recurrent_state.load(state_in)
+    recurrent_state.load(state_in, value_width, state_nz)
     vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
-    preprocessing.load_chunk_inputs(q, k, v, g, beta, 0)
+    preprocessing.load_chunk_inputs(q, k, v, g, beta, 0, raw_value)
     current_gate = preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, 0)
     if chunk_num > 1:
         preprocessing.prefetch_gate_and_beta(g, beta, 1)
-    scores_and_inverse.prepare_score_operands(preprocessing, q, k, 0, chunk_num, shared_references, current_gate)
-    preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), current_gate)
+    scores_and_inverse.prepare_score_operands(preprocessing, q, k, 1, chunk_num > 1,
+                                              shared_references, current_gate)
+    preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), current_gate, raw_value)
+    if const_expr(score_lookahead):
+        matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
     for chunk_idx in range(chunk_num):
-        preprocessing.acquire_recurrent_operands()
+        preprocessing.acquire_recurrent_operands(value_width)
         if chunk_idx + 1 < chunk_num:
             vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
-            preprocessing.load_chunk_inputs(q, k, v, g, beta, chunk_idx + 1)
-        matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
+            preprocessing.load_chunk_inputs(q, k, v, g, beta, chunk_idx + 1, raw_value)
+        if const_expr(not score_lookahead):
+            matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
         scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
         scores_and_inverse.compute_diagonal_inverse16(matmul_stage, chunk_idx)
         scores_and_inverse.mask_and_publish_causal_qkt()
         matmul_stage.compose_chunk_inverse64(identity, first_chunk=chunk_idx == 0)
-        matmul_stage.compute_u_pre_and_w(preprocessing, recurrent_state)
-        matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state)
+        matmul_stage.compute_u_pre_and_w(preprocessing, value_width)
+        if const_expr(not score_lookahead):
+            matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state, value_width)
         if chunk_idx + 1 < chunk_num:
             current_gate = preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, chunk_idx + 1)
             if chunk_idx + 2 < chunk_num:
                 preprocessing.prefetch_gate_and_beta(g, beta, chunk_idx + 2)
-            scores_and_inverse.prepare_score_operands(preprocessing, q, k, chunk_idx + 1, chunk_num, shared_references, current_gate)
-        matmul_stage.compute_output_and_state_delta(preprocessing, recurrent_state, scores_and_inverse, out, chunk_idx)
+            scores_and_inverse.prepare_score_operands(preprocessing, q, k, chunk_idx + 2,
+                                                      chunk_idx + 2 < chunk_num, shared_references, current_gate)
+            if const_expr(score_lookahead):
+                # The current inverse and W/U-pre have finished using the
+                # L0B slots shared with the next chunk's score operands.
+                matmul_stage.compute_kkt_and_qkt(scores_and_inverse, shared_references)
+        if const_expr(score_lookahead):
+            matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state, value_width)
+        matmul_stage.compute_output_and_state_delta(preprocessing, recurrent_state, scores_and_inverse.mqk_l1, out, chunk_idx, value_width)
         if chunk_idx + 1 < chunk_num:
-            preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), current_gate)
-        recurrent_state.update_recurrent_state()
+            preprocessing.prepare_recurrent_operands(scale, recurrent_state.gamma_ub.next_write(), current_gate, raw_value)
+        recurrent_state.update_recurrent_state(state_nz, value_width)
         if chunk_idx + 1 < chunk_num:
-            recurrent_state.publish_state_snapshot()
-    recurrent_state.store(state_out)
+            recurrent_state.publish_state_snapshot(state_nz, value_width)
+    recurrent_state.store(state_out, value_width)
 
 @jit
-def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, state_in: Tensor, a_log: Tensor, bias: Tensor, identity: Tensor, norm_exchange: Tensor, out: Tensor, state_out: Tensor, metadata: Tensor, scale: float, lower_bound: float):
+def run_persistent_tasks(preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+                         q, k, v, g, beta, state_in, a_log, bias, packed_identity, norm_exchange,
+                         out, state_out, metadata, scale, lower_bound, block_idx, task,
+                         task_limit, value_width, value_start, lookahead_batch):
+    qk_head_group_size = v.shape[1] // q.shape[1]
+    while task != 0 and task_limit > 0:
+        batch_idx = metadata[task + CHUNK_TASK_BATCH]
+        storage_batch_idx = metadata[task + CHUNK_TASK_STORAGE_BATCH]
+        token_start = metadata[task + CHUNK_TASK_TOKEN_START]
+        sequence_length = dtypes.int64(metadata[task + CHUNK_TASK_LENGTH])
+        value_head_idx = metadata[task + CHUNK_TASK_VALUE_HEAD]
+        token_stop = token_start + sequence_length
+        qk_head_idx = value_head_idx // qk_head_group_size
+        sequence_q = q[storage_batch_idx, qk_head_idx, token_start:token_stop, None]
+        sequence_k = k[storage_batch_idx, qk_head_idx, token_start:token_stop, None]
+        sequence_g = g[storage_batch_idx, value_head_idx, token_start:token_stop, None]
+        sequence_beta = beta[storage_batch_idx, value_head_idx, token_start:token_stop, None]
+        if const_expr(value_width == SUPPORTED_HEAD_DIM):
+            sequence_v = v[storage_batch_idx, value_head_idx, token_start:token_stop, None]
+            sequence_out = out[storage_batch_idx, value_head_idx, token_start:token_stop, None]
+            initial_state = state_in[batch_idx, value_head_idx, None, None]
+            final_state = state_out[batch_idx, value_head_idx, None, None]
+        else:
+            value_stop = value_start + value_width
+            sequence_v = v[storage_batch_idx, value_head_idx, token_start:token_stop, value_start:value_stop]
+            sequence_out = out[storage_batch_idx, value_head_idx, token_start:token_stop, value_start:value_stop]
+            initial_state = state_in[batch_idx, value_head_idx, value_start:value_stop, None]
+            final_state = state_out[batch_idx, value_head_idx, value_start:value_stop, None]
+        if lower_bound >= -5.0 and scale >= -0.125 and (scale <= 0.125):
+            if sequence_length % CHUNK_SIZE != 0:
+                run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, True, True, value_width)
+            elif lookahead_batch > 0 and sequence_length * lookahead_batch == v.shape[2]:
+                run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, False, True, value_width, score_lookahead=True)
+            else:
+                run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, False, True, value_width)
+        elif sequence_length % CHUNK_SIZE == 0:
+            run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, False, False, value_width)
+        else:
+            run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, True, False, value_width)
+        task = metadata[task + CHUNK_TASK_NEXT]
+        task_limit -= 1
+    cube_sync_all()
+    vec_sync_all()
+
+
+@jit
+def persistent_split_head_count(metadata, q, v, core_num):
+    """Split the measured single-sequence, 12-head configuration."""
+    split_heads = 0
+    total_tokens = v.shape[2]
+    heads = v.shape[1]
+    if (core_num == 32 and q.shape[1] == heads and heads == 12 and v.shape[0] == 1
+            and total_tokens >= 8192 and total_tokens <= 32768 and total_tokens % CHUNK_SIZE == 0
+            and metadata[HEADER_BATCH] == 1 and metadata[HEADER_CHUNK_TASK_NUM] == heads):
+        task_base = HEADER_WORDS + MAX_AIC_CORES
+        if metadata.shape[0] >= task_base + heads * CHUNK_TASK_WORDS:
+            if metadata[task_base + CHUNK_TASK_LENGTH] == total_tokens:
+                split_heads = dtypes.int64(heads)
+    return split_heads
+
+
+@jit
+def persistent_tail_head_count(q, v, state_in, metadata, scale, lower_bound, core_num, tail_batch,
+                               workspace_slots):
+    tail_heads = 0
+    batch = state_in.shape[0]
+    tasks = batch * 12
+    task_base = HEADER_WORDS + MAX_AIC_CORES
+    total = v.shape[2]
+    if (core_num == 32 and metadata[HEADER_CORE_NUM] == core_num
+            and metadata[HEADER_MAGIC] == MAGIC and metadata[HEADER_ABI_VERSION] == ABI_VERSION
+            and metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT
+            and batch == tail_batch and metadata[HEADER_BATCH] == batch
+            and metadata[HEADER_CHUNK_TASK_NUM] == tasks
+            and q.shape[1] == 12 and v.shape[1] == 12 and v.shape[0] == 1
+            and (total == 8192 or total == 16384 or total == 32768)
+            and scale >= -0.125 and scale <= 0.125 and lower_bound >= -5.0
+            and metadata.shape[0] >= task_base + tasks * CHUNK_TASK_WORDS):
+        # The metadata builder assigns whole heads round-robin when all
+        # sequences have the same C64 chunk count. The last partial wave
+        # then occupies consecutive records in the task table.
+        tiles = (metadata[task_base + CHUNK_TASK_LENGTH] + CHUNK_SIZE - 1) // CHUNK_SIZE
+        remainder = tasks % core_num
+        uniform = tiles > 0 and tiles * remainder <= workspace_slots
+        for sequence in range(1, batch):
+            record = task_base + sequence * 12 * CHUNK_TASK_WORDS
+            length = metadata[record + CHUNK_TASK_LENGTH]
+            if (length + CHUNK_SIZE - 1) // CHUNK_SIZE != tiles:
+                uniform = False
+        if uniform:
+            tail_heads = remainder
+    return tail_heads
+
+
+@jit
+def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, state_in: Tensor, a_log: Tensor, bias: Tensor, identity: Tensor, norm_exchange: Tensor, out: Tensor, state_out: Tensor, metadata: Tensor, scale: float, lower_bound: float, tail_batch=0, workspace_slots=WORKSPACE_SLOTS):
     block_idx = get_block_idx()
     subblock_idx = get_subblock_id()
     core_num = get_block_num()
-    qk_head_group_size = v.shape[1] // q.shape[1]
     preprocessing = L2NormAndActivate(subblock_idx)
     preprocessing.scale = scale
     preprocessing.lower_bound = lower_bound
@@ -895,32 +1198,186 @@ def run_persistent_flash_kda(q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: T
     packed_identity = matmul_stage.prepare_packed64_identity_l1(identity)
     matmul_stage.zero_fp16_l1(matmul_stage.zero_l1)
     if metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_CORE_NUM] == core_num and (metadata[HEADER_MAGIC] == MAGIC) and (metadata[HEADER_ABI_VERSION] == ABI_VERSION) and (metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT):
-        task = metadata[HEADER_WORDS + block_idx]
-        while task != 0:
-            batch_idx = metadata[task + CHUNK_TASK_BATCH]
-            storage_batch_idx = metadata[task + CHUNK_TASK_STORAGE_BATCH]
-            token_start = metadata[task + CHUNK_TASK_TOKEN_START]
-            sequence_length = dtypes.int64(metadata[task + CHUNK_TASK_LENGTH])
-            value_head_idx = metadata[task + CHUNK_TASK_VALUE_HEAD]
-            token_stop = token_start + sequence_length
-            qk_head_idx = value_head_idx // qk_head_group_size
-            sequence_q = q[storage_batch_idx, qk_head_idx, token_start:token_stop, None]
-            sequence_k = k[storage_batch_idx, qk_head_idx, token_start:token_stop, None]
-            sequence_v = v[storage_batch_idx, value_head_idx, token_start:token_stop, None]
-            sequence_g = g[storage_batch_idx, value_head_idx, token_start:token_stop, None]
-            sequence_beta = beta[storage_batch_idx, value_head_idx, token_start:token_stop, None]
-            sequence_out = out[storage_batch_idx, value_head_idx, token_start:token_stop, None]
-            initial_state = state_in[batch_idx, value_head_idx, None, None]
-            final_state = state_out[batch_idx, value_head_idx, None, None]
-            if lower_bound >= -5.0 and scale >= -0.125 and (scale <= 0.125):
-                if sequence_length % CHUNK_SIZE == 0:
-                    run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, False, True)
-                else:
-                    run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, True, True)
-            elif sequence_length % CHUNK_SIZE == 0:
-                run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, False, False)
-            else:
-                run_persistent_sequence(preprocessing, recurrent_state, matmul_stage, scores_and_inverse, sequence_q, sequence_k, sequence_v, sequence_g, sequence_beta, initial_state, final_state, sequence_out, a_log, bias, packed_identity, norm_exchange, block_idx, value_head_idx, sequence_length, scale, lower_bound, True, False)
-            task = metadata[task + CHUNK_TASK_NEXT]
+        task_count = dtypes.int64(metadata[HEADER_CHUNK_TASK_NUM])
+        split_heads = persistent_split_head_count(metadata, q, v, core_num)
+        lookahead_batch = 0
+        batch = metadata[HEADER_BATCH]
+        total_tokens = v.shape[2]
+        if (core_num == 32 and q.shape[1] == 12 and v.shape[1] == 12 and v.shape[0] == 1
+                and (batch == 2 or batch == 4)
+                and (total_tokens == 8192 or total_tokens == 16384 or total_tokens == 32768)):
+            lookahead_batch = dtypes.int64(batch)
+        whole_task_limit = task_count
+        if split_heads > 0:
+            whole_task_limit = task_count // core_num
+        if const_expr(tail_batch > 0):
+            if persistent_tail_head_count(q, v, state_in, metadata, scale, lower_bound,
+                                          core_num, tail_batch, workspace_slots) > 0:
+                whole_task_limit = task_count // core_num
+        first_task = metadata[HEADER_WORDS + block_idx]
+        if first_task != 0 and whole_task_limit > 0:
+            run_persistent_tasks(preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+                                 q, k, v, g, beta, state_in, a_log, bias, packed_identity, norm_exchange,
+                                 out, state_out, metadata, scale, lower_bound, block_idx,
+                                 first_task, whole_task_limit, SUPPORTED_HEAD_DIM, 0, lookahead_batch)
+        if split_heads > 0 and block_idx < 2 * split_heads:
+            task_base = HEADER_WORDS + MAX_AIC_CORES
+            # One sequence assigns one head per record, in head order.
+            # The two waves write disjoint value columns and state rows.
+            head_index = task_count - split_heads + block_idx % split_heads
+            half_task = dtypes.int32(task_base + head_index * CHUNK_TASK_WORDS)
+            value_start = block_idx // split_heads * D_HALF
+            run_persistent_tasks(preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+                                 q, k, v, g, beta, state_in, a_log, bias, packed_identity, norm_exchange,
+                                 out, state_out, metadata, scale, lower_bound, block_idx,
+                                 half_task, 1, D_HALF, value_start, 0)
+
+
+@jit
+def run_interleaved_head_group(preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+                               q, k, v, g, beta, initial, final, out, identity, norm_exchange,
+                               block_idx, first_head, head_stride, sequence_length, lower_bound,
+                               has_tail, value_width=SUPPORTED_HEAD_DIM,
+                               heads=INTERLEAVED_HEADS_PER_CORE, early_gate=False):
+    """Interleave two or three heads while preserving each recurrence's chunk order."""
+    preprocessing.has_tail = has_tail
+    preprocessing.sequence_length = sequence_length
+    matmul_stage.has_tail = has_tail
+    matmul_stage.sequence_length = sequence_length
+    state_nz = recurrent_state.snapshot_buffer(value_width)
+    chunks = (sequence_length + CHUNK_SIZE - 1) // CHUNK_SIZE
+    work = heads * chunks
+
+    for bank in range_constexpr(heads):
+        recurrent_state.load(initial[0, first_head + bank * head_stride, None, None],
+                             value_width, state_nz, bank=bank)
+    vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
+    preprocessing.load_chunk_inputs(q[0, first_head, None, None], k[0, first_head, None, None],
+                                    v[0, first_head, None, None], g[0, first_head, None, None],
+                                    beta[0, first_head, None, None], 0, preprocessing.ub_v_raw, first_chunk=True)
+    gate = preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, 0)
+    next_head = first_head + head_stride
+    if const_expr(early_gate):
+        preprocessing.prefetch_gate_and_beta(g[0, next_head, None, None], beta[0, next_head, None, None], 0)
+    scores_and_inverse.prepare_score_operands(
+        preprocessing, q[0, next_head, None, None], k[0, next_head, None, None], 0,
+        True, True, gate, recurrent_state.gamma_ub.next_write())
+    if const_expr(not early_gate):
+        # One gate slot is reused after both score panels have read it.
+        preprocessing.prefetch_gate_and_beta(g[0, next_head, None, None], beta[0, next_head, None, None], 0)
+    matmul_stage.compute_kkt_and_qkt(scores_and_inverse, True)
+    preprocessing.prepare_value_operands()
+
+    for position in range(work):
+        head = first_head + (position % heads) * head_stride
+        chunk = position // heads
+        preprocessing.acquire_recurrent_operands(value_width)
+        next_head = first_head + ((position + 1) % heads) * head_stride
+        next_chunk = (position + 1) // heads
+        if position + 1 < work:
+            vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
+            preprocessing.load_chunk_inputs(
+                q[0, next_head, None, None], k[0, next_head, None, None], v[0, next_head, None, None],
+                g[0, next_head, None, None], beta[0, next_head, None, None], next_chunk,
+                preprocessing.ub_v_raw, first_chunk=False)
+        scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
+        scores_and_inverse.compute_diagonal_inverse16(matmul_stage, position)
+        scores_and_inverse.mask_and_publish_causal_qkt()
+        matmul_stage.compose_chunk_inverse64(identity, first_chunk=position == 0)
+
+        # Publish the next scores before projecting the current state.
+        if position + 1 < work:
+            gate = preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, next_chunk)
+            ahead_head = first_head + ((position + 2) % heads) * head_stride
+            ahead_chunk = (position + 2) // heads
+            if const_expr(early_gate):
+                if position + 2 < work:
+                    preprocessing.prefetch_gate_and_beta(g[0, ahead_head, None, None],
+                                                         beta[0, ahead_head, None, None], ahead_chunk)
+            scores_and_inverse.prepare_score_operands(
+                preprocessing, q[0, ahead_head, None, None], k[0, ahead_head, None, None],
+                ahead_chunk, position + 2 < work, True, gate, recurrent_state.gamma_ub.next_write())
+            if const_expr(not early_gate):
+                if position + 2 < work:
+                    preprocessing.prefetch_gate_and_beta(g[0, ahead_head, None, None],
+                                                         beta[0, ahead_head, None, None], ahead_chunk)
+            matmul_stage.compute_kkt_and_qkt(scores_and_inverse, True)
+
+        matmul_stage.compute_u_pre_and_w(preprocessing, value_width)
+        matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state, value_width)
+        if position + 1 < work:
+            preprocessing.prepare_value_operands()
+        if position > 0:
+            # The previous head's update can overlap this head's Cube work.
+            recurrent_state.update_recurrent_state(state_nz, value_width, bank=(position - 1) % heads)
+            if position + heads - 1 < work:
+                recurrent_state.publish_state_snapshot(state_nz, value_width)
+        sequence_out = out[0, head, None, None]
+        matmul_stage.compute_output_and_state_delta(
+            preprocessing, recurrent_state, scores_and_inverse.mqk_l1, sequence_out, chunk, value_width)
+    recurrent_state.update_recurrent_state(state_nz, value_width, bank=heads - 1)
+    for step in range_constexpr(heads):
+        bank = heads - 1 - step
+        recurrent_state.store(final[0, first_head + bank * head_stride, None, None],
+                              value_width, bank=bank)
+
+
+@jit
+def run_persistent_interleaved(q, k, v, g, beta, state_in, identity, norm_exchange,
+                                out, state_out, metadata, scale, lower_bound):
+    block_idx = get_block_idx()
+    subblock_idx = get_subblock_id()
+    head_stride = get_block_num()
+    preprocessing = L2NormAndActivate(subblock_idx, fused_pack=True, interleaved=True)
+    preprocessing.scale = scale
+    recurrent_state = RecurrentStateUpdate(subblock_idx, preprocessing.ub_operand_staging)
+    matmul_stage = ChunkMatmul()
+    scores_and_inverse = GateWeightedScoresAndDiagonalInverse(subblock_idx, preprocessing)
+    packed_identity = matmul_stage.prepare_packed64_identity_l1(identity)
+    matmul_stage.zero_fp16_l1(matmul_stage.zero_l1)
+    task = metadata[HEADER_WORDS + block_idx]
+    if q.shape[1] == 12:
+        # Four AICs own consecutive triples in each packed sequence. Read the
+        # batch from the record below because metadata orders sequences by cost.
+        head_stride = 1
+        task = dtypes.int32(0)
+        if block_idx < metadata[HEADER_BATCH] * 4:
+            head_index = block_idx // 4 * 12 + block_idx % 4 * INTERLEAVED_HEADS_PER_CORE
+            task = dtypes.int32(HEADER_WORDS + MAX_AIC_CORES + head_index * CHUNK_TASK_WORDS)
+    while task != 0:
+        batch = metadata[task + CHUNK_TASK_BATCH]
+        storage = metadata[task + CHUNK_TASK_STORAGE_BATCH]
+        start = metadata[task + CHUNK_TASK_TOKEN_START]
+        length = dtypes.int64(metadata[task + CHUNK_TASK_LENGTH])
+        head = metadata[task + CHUNK_TASK_VALUE_HEAD]
+        # The 96-head route starts each sequence with equal core costs. Each wave
+        # assigns one head to every core, producing three consecutive tasks per core.
+        next_group = dtypes.int32(0)
+        if q.shape[1] != 12:
+            next_group = task
+            for _ in range_constexpr(INTERLEAVED_HEADS_PER_CORE):
+                next_group = metadata[next_group + CHUNK_TASK_NEXT]
+
+        stop = start + length
+        group_q = q[storage, None, start:stop, None]
+        group_k = k[storage, None, start:stop, None]
+        group_v = v[storage, None, start:stop, None]
+        group_g = g[storage, None, start:stop, None]
+        group_beta = beta[storage, None, start:stop, None]
+        group_out = out[storage, None, start:stop, None]
+        initial = state_in[batch, None, None, None]
+        final = state_out[batch, None, None, None]
+
+        if length % CHUNK_SIZE == 0:
+            run_interleaved_head_group(
+                preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+                group_q, group_k, group_v, group_g, group_beta, initial, final, group_out,
+                packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, False)
+        else:
+            run_interleaved_head_group(
+                preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+                group_q, group_k, group_v, group_g, group_beta, initial, final, group_out,
+                packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, True)
+        task = next_group
     cube_sync_all()
     vec_sync_all()
