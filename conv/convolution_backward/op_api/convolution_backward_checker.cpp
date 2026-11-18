@@ -1127,7 +1127,7 @@ bool ConvolutionBackwardChecker::CheckShapeTransposed()
     int64_t weightCo = inputTensor_.weight->GetViewShape().GetDim(0);
     OP_CHECK(weightCo > 0,
              OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "weightCo", std::to_string(weightCo).c_str(),
-                                          "0"),
+                                          "greater than 0"),
              return false);
     OP_CHECK(weightCo == inputC,
              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
@@ -1195,6 +1195,7 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor()
                      (std::to_string(inputShape[0]) + "," + std::to_string(inputShape[1]).c_str()),
                      "inputShape[0] or inputShape[1] should be 0"),
                  return false);
+        OP_CHECK_SHAPE_NOT_EQUAL(inputTensor_.input, outputTensor_.gradInput, return false);
     }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
