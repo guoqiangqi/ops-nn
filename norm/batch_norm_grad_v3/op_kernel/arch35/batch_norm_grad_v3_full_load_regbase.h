@@ -613,7 +613,7 @@ private:
     uint32_t aDimPerCore_;
     uint32_t aTailCoreNum_;
     uint32_t aDimTail_;
-    uint64_t gmOffset_;
+    int64_t gmOffset_;
     uint32_t aDimPerLoop_;
     uint32_t aDimLoopNum_;
     uint32_t aDimLoopTail_;

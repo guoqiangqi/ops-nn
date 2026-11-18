@@ -1151,7 +1151,7 @@ private:
     uint32_t binaryAddLastNum_{0};
     uint32_t aTailCoreNum_{0};
     uint32_t aDimTail_{0};
-    uint64_t gmOffset_{0};
+    int64_t gmOffset_{0};
     uint32_t aDimLoopNum_{0};
     uint32_t dyBufSize_{0};
     uint32_t xBufSize_{0};
