@@ -60,21 +60,19 @@ bool QuantBatchMatmulV3CheckerArch9201::IsHif4Input() const { return inputParams
 
 bool QuantBatchMatmulV3CheckerArch9201::CheckExtraABDtypePairs() const
 {
-    OP_TILING_CHECK(LogicXOR(inputParams_.aDtype == Ops::NN::DT_HIFLOAT4, inputParams_.bDtype == Ops::NN::DT_HIFLOAT4),
-                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                        inputParams_.opName, "x1, x2",
-                        FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                                     ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str())
-                            .c_str(),
-                        "when the dtype of one input is HIFLOAT4, the dtype of the other input must be HIFLOAT4"),
-                    return false);
+    OP_TILING_CHECK(
+        LogicXOR(inputParams_.aDtype == Ops::NN::DT_HIFLOAT4, inputParams_.bDtype == Ops::NN::DT_HIFLOAT4),
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName,
+            "When one input dtype is HIFLOAT4, then the other input dtype must be HIFLOAT4, actual x1 is %s, x2 is %s.",
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
+        return false);
     if (inputParams_.aDtype == Ops::NN::DT_HIFLOAT4 || inputParams_.bDtype == Ops::NN::DT_HIFLOAT4) {
         OP_TILING_CHECK(
             context_->GetOptionalInputDesc(GetPertokenIdx()) == nullptr ||
                 context_->GetOptionalInputShape(GetPertokenIdx()) == nullptr,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "pertokenScale", "null",
-                                                  "when the dtype of input is HIFLOAT4, pertokenScale must not be "
-                                                  "null"),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "When input is HIFLOAT4, pertokenScale should not be null."),
             return false);
     }
     return true;
@@ -85,13 +83,11 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckHif4ScaleDtypeWithPertoken() const
     OP_TILING_CHECK(
         IsHif4Input() && (inputParams_.scaleDtype != Ops::NN::DT_HIFLOAT4_SCALE ||
                           inputParams_.perTokenScaleDtype != Ops::NN::DT_HIFLOAT4_SCALE),
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            inputParams_.opName, "scale, pertokenScale",
-            FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                         ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str())
-                .c_str(),
-            "when the dtype of input is HIFLOAT4 and pertokenScale exists, the dtypes of scale and pertokenScale must "
-            "be HIFLOAT4_SCALE"),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "When input is HIFLOAT4 with pertokenScale, scale and pertokenScale must be "
+                              "HIFLOAT4_SCALE, actual scale is %s, pertokenScale is %s.",
+                              ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+                              ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),
         return false);
     return true;
 }
@@ -102,16 +98,17 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckExtraOutputDtype() const
     const bool isFp8 = inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
                        inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E8M0;
     OP_TILING_CHECK((isFp4 || isFp8) && (inputParams_.cDtype == ge::DT_INT8 || inputParams_.cDtype == ge::DT_HIFLOAT8),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "out", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                        "when the dtype of input is FLOAT8/FLOAT4, the dtype of out must not be INT8/HIFLOAT8"),
+                    CUBE_INNER_ERR_REPORT(
+                        inputParams_.opName,
+                        "When input dtype is FLOAT8/FLOAT4, output dtype must not be INT8/HIFLOAT8, actual is %s.",
+                        ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
                     return false);
     OP_TILING_CHECK(inputParams_.aDtype == ge::DT_HIFLOAT8 &&
                         (inputParams_.cDtype == ge::DT_INT8 || inputParams_.cDtype == ge::DT_FLOAT8_E5M2 ||
                          inputParams_.cDtype == ge::DT_FLOAT8_E4M3FN),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "out", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                        "when the dtype of input is HIFLOAT8, the dtype of out must not be INT8/FLOAT8"),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "When input dtype is HIFLOAT8, output must not be INT8/FLOAT8, actual is %s.",
+                                          ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
                     return false);
     return true;
 }
@@ -139,10 +136,9 @@ bool QuantBatchMatmulV3CheckerArch9201::Hif4PertokenScaleShapeCheck(const gert::
     auto mDimIdx = batchDimNum + (inputParams_.transA ? 1 : 0);
     auto kDimIdx = batchDimNum + (inputParams_.transA ? 0 : 1);
     OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(pertokenShapeLen - 1)) != 1,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "pertokenScale last dimension",
-                        std::to_string(pertoken.GetDim(pertokenShapeLen - 1)).c_str(),
-                        "in hif4 quantification, the last dimension of pertokenScale must be equal to 1"),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "In hif4 quantification, pertokenScale's last dimension \
+should be equal to 1, but actual is [%ld].",
+                                          pertoken.GetDim(pertokenShapeLen - 1)),
                     return false);
     bool mDimHasOne = (pertoken.GetDim(kDimIdx) == 1 && static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) ==
                                                             ops::CeilDiv(inputParams_.kSize, HIF4_GROUP_SIZE)) ||
@@ -155,18 +151,19 @@ bool QuantBatchMatmulV3CheckerArch9201::Hif4PertokenScaleShapeCheck(const gert::
     if (!mDimHasOne && !kDimHasOne) {
         OP_TILING_CHECK(
             static_cast<uint64_t>(pertoken.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, HIF4_GROUP_SIZE),
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                inputParams_.opName, "x1K, pertokenScaleK",
-                FormatString("%lu, %ld", inputParams_.kSize, pertoken.GetDim(kDimIdx)).c_str(),
-                "in hif4 quantification, the k dimension of pertokenScale must be equal to the k dimension size of x1 "
-                "ceildivided by 64"),
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName,
+                "In hif4 quantification, when x1's transposition is %s, pertokenScale's dimension %zu shape \
+should be equal to x1 k dimension size[%lu] ceil div 64, but actual is [%ld].",
+                inputParams_.transA ? "true" : "false", kDimIdx, inputParams_.kSize, pertoken.GetDim(kDimIdx)),
             return false);
         OP_TILING_CHECK(
             static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) != inputParams_.mSize,
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                inputParams_.opName, "x1M, pertokenScaleM",
-                FormatString("%lu, %ld", inputParams_.mSize, pertoken.GetDim(mDimIdx)).c_str(),
-                "in hif4 quantification, the m dimension of pertokenScale must be equal to the m dimension size of x1"),
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName,
+                "In hif4 quantification, when x1's transposition is %s, pertokenScale's dimension %zu shape \
+should be equal to x1 m dimension size[%lu], but actual is [%ld].",
+                inputParams_.transA ? "true" : "false", mDimIdx, inputParams_.mSize, pertoken.GetDim(mDimIdx)),
             return false);
     }
     return true;
@@ -185,12 +182,12 @@ bool QuantBatchMatmulV3CheckerArch9201::Hif4ScaleShapeCheck(const gert::Shape& s
     size_t batchDimNum = scaleShapeLen - SCALE_THREE_DIM;
     auto kDimIdx = batchDimNum + (inputParams_.transB ? 1 : 0);
     auto nDimIdx = batchDimNum + (inputParams_.transB ? 0 : 1);
-    OP_TILING_CHECK(
-        static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - 1)) != 1,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "scale dimension 2",
-                                              std::to_string(scaleShape.GetDim(scaleShapeLen - 1)).c_str(),
-                                              "in hif4 quantification, dimension 2 of scale must be equal to 1"),
-        return false);
+    OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - 1)) != 1,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "In hif4 quantification, scale's dimension 2 shape should be equal to 1, but \
+actual is [%ld].",
+                                          scaleShape.GetDim(scaleShapeLen - 1)),
+                    return false);
     bool nDimHasOne = (scaleShape.GetDim(kDimIdx) == 1 && static_cast<uint64_t>(scaleShape.GetDim(nDimIdx)) ==
                                                               ops::CeilDiv(inputParams_.kSize, HIF4_GROUP_SIZE)) ||
                       (scaleShape.GetDim(nDimIdx) == 1 && static_cast<uint64_t>(scaleShape.GetDim(kDimIdx)) ==
@@ -202,18 +199,18 @@ bool QuantBatchMatmulV3CheckerArch9201::Hif4ScaleShapeCheck(const gert::Shape& s
     if (!nDimHasOne && !kDimHasOne) {
         OP_TILING_CHECK(
             static_cast<uint64_t>(scaleShape.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, HIF4_GROUP_SIZE),
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                inputParams_.opName, "x2K, scaleK",
-                FormatString("%lu, %ld", inputParams_.kSize, scaleShape.GetDim(kDimIdx)).c_str(),
-                "in hif4 quantification, the k dimension of scale must be equal to the k dimension size of x2 "
-                "ceildivided by 64"),
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName,
+                "In hif4 quantification, when x2's transposition is %s, scale's dimension %zu shape should \
+be equal to x2 k dimension size[%lu] ceil div 64, but actual is [%ld].",
+                inputParams_.transB ? "true" : "false", kDimIdx, inputParams_.kSize, scaleShape.GetDim(kDimIdx)),
             return false);
         OP_TILING_CHECK(
             static_cast<uint64_t>(scaleShape.GetDim(nDimIdx)) != inputParams_.nSize,
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                inputParams_.opName, "x2N, scaleN",
-                FormatString("%lu, %ld", inputParams_.nSize, scaleShape.GetDim(nDimIdx)).c_str(),
-                "in hif4 quantification, the n dimension of scale must be equal to the n dimension size of x2"),
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName, "In hif4 quantification, when x2's transposition is %s, scale's dimension %zu \
+shape should be equal to x2 n dimension size[%lu], but actual is [%ld].",
+                inputParams_.transB ? "true" : "false", nDimIdx, inputParams_.nSize, scaleShape.GetDim(nDimIdx)),
             return false);
     }
     return true;
@@ -274,37 +271,37 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckInputValidInHif4PerGroupMode(
                     return false);
     OP_TILING_CHECK(
         inputParams_.groupSizeM != 1ULL || inputParams_.groupSizeN != 1ULL || inputParams_.groupSizeK != 64ULL,
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            inputParams_.opName, "groupSizeM, groupSizeN, groupSizeK",
-            FormatString("%lu, %lu, %lu", inputParams_.groupSizeM, inputParams_.groupSizeN, inputParams_.groupSizeK)
-                .c_str(),
-            "when the dtype of both x1 and x2 is HIFLOAT4, input or inferred [groupSizeM, groupSizeN, groupSizeK] "
-            "must be [1, 1, 64], groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32"),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "When dtype of both x1 and x2 is hifloat4,\
+input or inferred [groupSizeM, groupSizeN, groupSizeK] should be [1, 1, 64], \
+but now [groupSizeM, groupSizeN, groupSizeK] is [%lu, %lu, %lu], \
+groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32.",
+                              inputParams_.groupSizeM, inputParams_.groupSizeN, inputParams_.groupSizeK),
         return false);
     OP_TILING_CHECK(pertokenShape == nullptr,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "pertokenScale", "null",
-                        "when the dtype of both x1 and x2 is HIFLOAT4, pertokenScale must not be null"),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The pertokenScale is required for HIFLOAT4."),
                     return false);
     OP_TILING_CHECK(!Hif4PertokenScaleShapeCheck(pertokenShape),
-                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "The perTokenScale shape check failed."), return false);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The perTokenScale shape check failed."), return false);
     OP_TILING_CHECK(!Hif4ScaleShapeCheck(scaleShape),
-                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
     if (!CheckBatchValidInHif4PerGroupMode(scaleShape, pertokenShape->GetStorageShape(), x1Shape, x2Shape)) {
         return false;
     }
     // hif4 场景下 K 需大于 2（与 aclnn/torch 接口约束一致，K<=2 时无法判断是否转置）
-    OP_TILING_CHECK(inputParams_.kSize <= 2UL,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "k", std::to_string(inputParams_.kSize).c_str(),
-                        "when the dtype of input is HIFLOAT4, the K dimension must be greater than 2"),
-                    return false);
-    OP_TILING_CHECK((dimValueOfMKN[2] % 2 != 0 || dimValueOfMKN[0] % 2 != 0),
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams_.opName, "x1 inner axis, x2 inner axis",
-                        FormatString("%ld, %ld", dimValueOfMKN[0], dimValueOfMKN[2]).c_str(),
-                        "when the dtype of input is HIFLOAT4, the inner axis of x1 and x2 must be even numbers"),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams_.kSize <= 2UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "When the dtype of input is HIFLOAT4, the K dimension must be greater than 2. "
+                              "Actual x1 inner axis shape is [%ld], x2 inner axis shape is [%ld].",
+                              dimValueOfMKN[0], dimValueOfMKN[2]),
+        return false);
+    OP_TILING_CHECK(
+        (dimValueOfMKN[2] % 2 != 0 || dimValueOfMKN[0] % 2 != 0),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "When the dtype of input is HIFLOAT4, the inner axis of x1 and x2 must be even numbers. "
+                              "Actual x1 inner axis shape is [%ld], x2 inner axis shape is [%ld]",
+                              dimValueOfMKN[0], dimValueOfMKN[2]),
+        return false);
     return true;
 }
 
