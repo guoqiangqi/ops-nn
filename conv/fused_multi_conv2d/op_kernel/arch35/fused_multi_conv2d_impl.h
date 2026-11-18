@@ -573,7 +573,11 @@ protected:
             segmentBase += tiling.l0bChunks1;
             tile.positionStart = S::TileRow0(currentBand.conv1Tile, tileIdx);
             tile.positionCount = S::TileRows(currentBand.conv1Tile, tileIdx);
-            tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * tiling.l0cStride];
+            if constexpr (SPECIALIZED && !FIRST_L0C_PP) {
+                tile.accumulator = accumulatorL0C[0]; // 单槽：槽序仅记账（M1 折叠）。
+            } else {
+                tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * tiling.l0cStride];
+            }
             ComputeFirstTile(tile);
             StoreIntermediate(tile);
             PrefetchNextInputPrefix(tileIdx + 1);
@@ -812,18 +816,14 @@ protected:
     __aicore__ inline void LoadFirstCoLoadWeight(int flatK, int slot)
     {
         if (FirstWeightStreamed()) {
-            const int kInSegment = flatK % tiling.tilesPerChunk1;
-            if (kInSegment == 0) {
-                weightSegmentReady.wait();
-            }
+            // 共载 key 门禁保证 tilesPerChunk1==1（段内单块）：每块即一段——段首等
+            // 环形槽就绪、段末释放供 GM→L1 补装，kInSegment 模运算/分支折叠（K4）。
+            weightSegmentReady.wait();
             L0NZ2NZ(weightL0B[slot * tiling.l0bSlot1Elems],
-                    weight1L1[(weight1StreamConsumed & 1) * tiling.w1SegElems +
-                              kInSegment * tiling.tileK1 * tiling.alignedCout1],
+                    weight1L1[(weight1StreamConsumed & 1) * tiling.w1SegElems],
                     tiling.alignedCout1, tiling.tileK1, tiling.alignedCout1, tiling.tileK1);
-            if (kInSegment == tiling.tilesPerChunk1 - 1) {
-                weightSegmentFree.set();
-                ++weight1StreamConsumed;
-            }
+            weightSegmentFree.set();
+            ++weight1StreamConsumed;
         } else {
             L0NZ2NZ(weightL0B[slot * tiling.l0bSlot1Elems], weight1L1[flatK * tiling.tileK1 * tiling.alignedCout1], tiling.alignedCout1,
                     tiling.tileK1, tiling.alignedCout1, tiling.tileK1);
@@ -834,18 +834,13 @@ protected:
     __aicore__ inline void LoadSecondCoLoadWeight(int flatK, int slot)
     {
         if (SecondWeightStreamed()) {
-            const int kInSegment = flatK % tiling.tilesPerChunk2;
-            if (kInSegment == 0) {
-                weightSegmentReady.wait();
-            }
+            // 同第一层：共载门禁保证 tilesPerChunk2==1，段内单块直取（K4 折叠）。
+            weightSegmentReady.wait();
             L0NZ2NZ(weightL0B[slot * tiling.l0bSlot2Elems],
-                    weight2L1[(weight2StreamConsumed & 1) * tiling.w2SegElems +
-                              kInSegment * tiling.tileK2 * tiling.alignedCout2],
+                    weight2L1[(weight2StreamConsumed & 1) * tiling.w2SegElems],
                     tiling.alignedCout2, tiling.tileK2, tiling.alignedCout2, tiling.tileK2);
-            if (kInSegment == tiling.tilesPerChunk2 - 1) {
-                weightSegmentFree.set();
-                ++weight2StreamConsumed;
-            }
+            weightSegmentFree.set();
+            ++weight2StreamConsumed;
         } else {
             L0NZ2NZ(weightL0B[slot * tiling.l0bSlot2Elems], weight2L1[flatK * tiling.tileK2 * tiling.alignedCout2], tiling.alignedCout2,
                     tiling.tileK2, tiling.alignedCout2, tiling.tileK2);
@@ -945,10 +940,9 @@ protected:
                 SetFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + ((l0pingpong + 1) & 1)));
             }
 
-            // ---- ring：本段 B 全部消费完毕，触发 GM→L1 补装（landed 为空钩子）----
-            if (kIter % tiling.tilesPerChunk1 == tiling.tilesPerChunk1 - 1) {
-                RefillFirstWeightRing();
-            }
+            // ---- ring：本段 B 全部消费完毕，触发 GM→L1 补装（共载门禁保证段内单块，
+            // 恒为段末，判断折叠；landed 为空钩子编译期消除）----
+            RefillFirstWeightRing();
 
             // ---- MMAD 当前块（M 管线，用当前槽的事件）----
             WaitFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
@@ -1307,7 +1301,11 @@ protected:
                 segmentBase += tiling.l0bChunks2;
                 tile.positionStart = S::TileRow0(currentBand.conv2Tile, tileIdx);
                 tile.positionCount = S::TileRows(currentBand.conv2Tile, tileIdx);
-                tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * tiling.l0cStride2];
+                if constexpr (SPECIALIZED && !SECOND_L0C_PP) {
+                    tile.accumulator = accumulatorL0C[0]; // 单槽：槽序仅记账（M1 折叠）。
+                } else {
+                    tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * tiling.l0cStride2];
+                }
                 ComputeSecondTile(tile, runIndex);
                 StoreOutput(tile, runIndex);
             }
@@ -1413,10 +1411,8 @@ protected:
                 SetFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + ((l0pingpong + 1) & 1)));
             }
 
-            // ---- ring：本段 B 全部消费完毕，触发 GM→L1 补装（landed 为空钩子）----
-            if (kIter % tiling.tilesPerChunk2 == tiling.tilesPerChunk2 - 1) {
-                RefillSecondWeightRing();
-            }
+            // ---- ring：同第一层，段末补装判断折叠为直调 ----
+            RefillSecondWeightRing();
 
             // ---- MMAD 当前块（M 管线，用当前槽的事件）----
             WaitFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
