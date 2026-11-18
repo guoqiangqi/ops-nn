@@ -2049,11 +2049,15 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 if const_expr(prefetch_results):
                     # Both N128 panels are QKV or both are Z; reuse their mutually exclusive outputs.
                     projection.projection_bf16 = convolution.output_bf16
-                history = Buffer(
+                history_storage = Buffer(
                     MemLoc.UB,
                     dtypes.bfloat16,
                     make_layout((history_panels * (self.row_capacity // 16) * 3 * TILE,)),
-                ).view(2 * batches * 3, 128)
+                )
+                history = history_storage.view(2 * batches * 3, 128)
+                if const_expr(split_qkv_supported):
+                    # Raw QKV reads finish before Conv fills either history panel.
+                    projection.mxfp8_raw_workspace = history_storage
                 batch_base = group * (self.main_rows // 8) + subblock * batches
                 if macro < 3 * self.num_heads // 2:
                     projection.matmul_hidden2(x, wqkv, group, macro)

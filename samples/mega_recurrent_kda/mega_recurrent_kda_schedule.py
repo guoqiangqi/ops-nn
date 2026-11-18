@@ -1353,6 +1353,9 @@ class TP8S8Dispatch(TP8S8DefaultStage):
         bias = bias.view((self.heads, TILE))
         conv = _ConvPool(conv.data, conv.stride0, conv.length, 3 * self.heads * TILE)
         wc = wc.view((3, self.heads, CONV_KERNEL, TILE))
+        if const_expr(isinstance(wqkv, _MXQKVWeight)):
+            # One balanced M256 group decodes each QKV weight once.
+            prefer_stream = prefer_stream if x.shape[0] > 2 * TILE else 0
         if get_block_num() == 32 and x.shape[0] % self.delayed.window_rows == 0 and (x.shape[0] >= self.delayed.minimum_rows or (prefer_stream != 0)):
             self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
             global_sync_all(flag_ids=(1, 14, 0))
