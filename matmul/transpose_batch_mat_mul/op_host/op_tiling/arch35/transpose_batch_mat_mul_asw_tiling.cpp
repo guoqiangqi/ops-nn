@@ -111,14 +111,20 @@ void TransposeBatchMatMulAswTiling::CheckModel()
 ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    // load balance only support n=1024 k=4096
-    bool isNeedLoadBalance = args_.mValue <= BASIC_BLOCK_SIZE_16 && args_.nValue == 1024 && args_.kValue == 4096;
-    if (runInfo_.tailInfo.mCnt * runInfo_.tailInfo.nCnt * batchInfo_->batchC < compileInfo_.aicNum &&
-        isNeedLoadBalance) {
-        BaseLoadBalance();
+    GetTransposeBatchMatMulInfo();
+    if (nonContiguousType_ != TBMMNonContiguousType::C_TRANSPOSE &&
+        nonContiguousType_ != TBMMNonContiguousType::AC_TRANSPOSE) {
+        // BMN输出复用BMM basic的分块和负载均衡。
+        MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_, context_);
+    } else {
+        // load balance only support n=1024 k=4096
+        bool isNeedLoadBalance = args_.mValue <= BASIC_BLOCK_SIZE_16 && args_.nValue == 1024 && args_.kValue == 4096;
+        if (runInfo_.tailInfo.mCnt * runInfo_.tailInfo.nCnt * batchInfo_->batchC < compileInfo_.aicNum &&
+            isNeedLoadBalance) {
+            BaseLoadBalance();
+        }
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    GetTransposeBatchMatMulInfo();
     CheckModel();
     return ge::GRAPH_SUCCESS;
 }
