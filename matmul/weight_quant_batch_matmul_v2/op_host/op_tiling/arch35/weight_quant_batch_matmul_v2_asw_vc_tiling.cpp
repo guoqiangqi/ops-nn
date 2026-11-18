@@ -271,6 +271,34 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::CalRebalanceBlock()
     }
     runInfo_.baseM = std::min(ops::CeilAlign(mSize, static_cast<uint64_t>(CUBE_BLOCK)), runInfo_.baseM);
     runInfo_.baseN = std::min(ops::CeilAlign(nSize, static_cast<uint64_t>(CUBE_BLOCK)), runInfo_.baseN);
+    {
+        const uint64_t alignMFull = ops::CeilAlign(mSize, static_cast<uint64_t>(CUBE_BLOCK));
+        const uint64_t coreCnt = std::max(static_cast<uint64_t>(1), static_cast<uint64_t>(compileInfoPtr_->aicNum));
+        const uint64_t batchParallel = std::max(static_cast<uint64_t>(1), std::min(batchNum, coreCnt));
+        if (alignMFull <= maxBaseM) {
+            uint64_t wantNBlocks = std::max(static_cast<uint64_t>(1), coreCnt / batchParallel);
+            const uint64_t nBlockUpper = ops::CeilDiv(nSize, static_cast<uint64_t>(CUBE_BLOCK));
+            wantNBlocks = std::min(wantNBlocks, nBlockUpper);
+            uint64_t candN =
+                ops::CeilAlign(ops::CeilDiv(nSize, wantNBlocks), static_cast<uint64_t>(CUBE_BLOCK));
+            const uint64_t nFloor = std::min(nSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
+            candN = std::max(candN, nFloor);
+            const uint64_t candNMax = std::min(
+                maxBaseN,
+                ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_L0C / alignMFull, static_cast<uint64_t>(CUBE_BLOCK)));
+            if (candN > candNMax) {
+                candN = candNMax;
+            }
+            const uint64_t oldBlocks = ops::CeilDiv(mSize, runInfo_.baseM) * ops::CeilDiv(nSize, runInfo_.baseN) *
+                                       std::max(batchNum, static_cast<uint64_t>(1));
+            const uint64_t newBlocks =
+                ops::CeilDiv(nSize, candN) * std::max(batchNum, static_cast<uint64_t>(1));
+            if(candN >= CUBE_BLOCK && newBlocks >= oldBlocks) {
+                runInfo_.baseM = alignMFull;
+                runInfo_.baseN = candN;
+            }
+        }
+    }
     CalBaseK();
     while (runInfo_.baseN > CUBE_BLOCK && CalcUbSize(runInfo_.baseN, runInfo_.baseK) > compileInfoPtr_->ubSize) {
         runInfo_.baseN -= CUBE_BLOCK;
