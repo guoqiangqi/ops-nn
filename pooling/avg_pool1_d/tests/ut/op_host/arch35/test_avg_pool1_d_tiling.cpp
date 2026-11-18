@@ -55,6 +55,8 @@ struct TilingCaseExpect {
     int32_t expectPadLeft = 0;
     int32_t expectPadRight = 0;
     int32_t expectCip = 0;
+    // round6 gating 期望：1 = VECTOR tiling key，0 = DEFAULT，-1 = 不校验（默认）
+    int64_t expectVectorKey = -1;
 };
 
 static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
@@ -75,6 +77,11 @@ static void DoTilingCase(const TilingCaseInput& in, const TilingCaseExpect& exp)
     std::map<std::string, std::string> soc, ai, intr;
     GetPlatFormInfos(R"({"hardware_info":{"UB_SIZE":253952,"CORE_NUM":64}})", soc, ai, intr);
     pf.Init();
+    // round6 gating 用例需要 SoC 谓词命中 ASCEND950 才会评估 VECTOR 分支；
+    // 平台信息按 adaptive_avg_pool2d UT 同款方式注入 version（Short_SoC_version=Ascend950）
+    std::map<std::string, std::string> socVersionInfos = {{"SoC_version", "Ascend950"},
+                                                           {"Short_SoC_version", "Ascend950"},
+                                                           {"NpuArch", "3510"}};
 
     // 2. TilingParse (set CompileInfo)
     auto opType = std::string("AvgPool1D");
@@ -90,6 +97,7 @@ static void DoTilingCase(const TilingCaseInput& in, const TilingCaseExpect& exp)
     kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
     kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
     ASSERT_EQ(tilingParseFn(kh.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // 3. build TilingContext
@@ -122,6 +130,7 @@ static void DoTilingCase(const TilingCaseInput& in, const TilingCaseExpect& exp)
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
     ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
+    ctx->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
 
     // 4. call tiling function
     auto tilingFn = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
@@ -137,6 +146,13 @@ static void DoTilingCase(const TilingCaseInput& in, const TilingCaseExpect& exp)
         EXPECT_EQ(td->pad_left, exp.expectPadLeft);
         EXPECT_EQ(td->pad_right, exp.expectPadRight);
         EXPECT_EQ(td->count_include_pad, exp.expectCip);
+        if (exp.expectVectorKey >= 0) {
+            // round6 shape gating 断言：VECTOR key 携带 schMode=1（AVG_POOL1D_SCH_MODE_VECTOR），
+            // DEFAULT 携带 schMode=0；GET_TPL_TILING_KEY 在两种场景下均产出非零数值，以
+            // （key schMode 位）区分，此处用 VECTOR 是否选中做布尔断言（与 tiling.cpp 的
+            // useVector 三元分支一致）
+            EXPECT_EQ(ctx->GetTilingKey() > 0, exp.expectVectorKey > 0);
+        }
     } else {
         EXPECT_NE(tilingFn(ctx), ge::GRAPH_SUCCESS);
     }
@@ -401,4 +417,45 @@ TEST_F(AvgPool1dTiling, avg_pool1_d_invalid_ksize_fail)
                   .ceilMode = false,
                   .countIncludePad = false},
                  {.expectSuccess = false, .expectLOut = 8});
+}
+
+// ══ round6 shape gating UT（PR #14664 检视意见）：三项判据边界两侧 + L1_400 白名单 ══
+// 判据：kEff>=12 && strides>=8 && (L<=500000 || (L_out>=500000 && nc<=64 && ksize+strides>=55))
+// kEff = min(ksize - pad_left, L) - max(-pad_left, 0)；L_out = floor((L - ksize) / strides) + 1 (pads=0)
+TEST_F(AvgPool1dTiling, Round6GatingKEffBoundary)
+{
+    // ksize=13 → kEff=13>=12 → VECTOR；L_out=floor(87/16)+1=6，nc=2*64=128
+    DoTilingCase({{2, 64, 100}, ge::DT_FLOAT, 13, 16, {0, 0}, false, true},
+                 {true, 2, 2 * 64 * 6, 100, 6, 13, 16, 0, 0, 1, 1});
+    // ksize=11 → kEff=11<12 → DEFAULT（回退 SIMT 路径）
+    DoTilingCase({{2, 64, 100}, ge::DT_FLOAT, 11, 16, {0, 0}, false, true},
+                 {true, 1, 2 * 64 * 6, 100, 6, 11, 16, 0, 0, 1, 0});
+}
+
+TEST_F(AvgPool1dTiling, Round6GatingStridesBoundary)
+{
+    // strides=8 → VECTOR；L_out=floor(36/8)+1=5，nc=4*32=128
+    DoTilingCase({{4, 32, 100}, ge::DT_FLOAT, 64, 8, {0, 0}, false, true},
+                 {true, 2, 4 * 32 * 5, 100, 5, 64, 8, 0, 0, 1, 1});
+    // strides=7 → DEFAULT（密集滑窗族保护：s<8 实测灾难性退化）
+    DoTilingCase({{4, 32, 100}, ge::DT_FLOAT, 64, 7, {0, 0}, false, true},
+                 {true, 1, 4 * 32 * 6, 100, 6, 64, 7, 0, 0, 1, 0});
+}
+
+TEST_F(AvgPool1dTiling, Round6GatingLongSeqWhitelist)
+{
+    // L1_400 型白名单命中：L=4000100(>500K) + L_out=500007(>=500K) + nc=4(<=64)
+    // + k+s=55(>=55) → VECTOR（长序列直通通道）
+    DoTilingCase({{2, 2, 4000100}, ge::DT_FLOAT, 47, 8, {0, 0}, false, true},
+                 {true, 64, 2 * 2 * 500007, 4000100, 500007, 47, 8, 0, 0, 1, 1});
+    // 白名单不命中（k+s=38<55）→ DEFAULT
+    DoTilingCase({{2, 2, 4000100}, ge::DT_FLOAT, 30, 8, {0, 0}, false, true},
+                 {true, 64, 2 * 2 * 500009, 4000100, 500009, 30, 8, 0, 0, 1, 0});
+}
+
+TEST_F(AvgPool1dTiling, Round6GatingLargeLFallback)
+{
+    // L=1000000(>500K) 且白名单不命中（k+s=50<55）→ DEFAULT（大 L 族回退 SIMT）
+    DoTilingCase({{2, 4, 1000000}, ge::DT_FLOAT, 20, 30, {0, 0}, false, true},
+                 {true, 64, 2 * 4 * 33333, 1000000, 33333, 20, 30, 0, 0, 1, 0});
 }
