@@ -29,7 +29,11 @@ namespace optiling {
 
 // Registered before LUT_PRIORITY so the 1952 registerList tries the per-group route first
 // (mirrors the qbmmv3 side where X2_PERGROUP is the top priority on DAV_RESV).
-constexpr int32_t X2_PERGROUP_V4_PRIORITY = 9;
+// The tiling registry keys registrations by priority and rejects duplicates: 0-9 are taken
+// in quant_batch_matmul_v4_tiling_registry.cpp (WEIGHT_QUANT_MX_CUBE_BLAZE_PRIORITY == 9),
+// so the X2 per-group template must use 10 - value 9 collides and aborts process startup
+// with "OpName:[QuantBatchMatmulV4] There are duplicate registrations".
+constexpr int32_t X2_PERGROUP_V4_PRIORITY = 10;
 
 class QuantBatchMatmulV4X2PerGroupTiling : public X2PerGroupTiling {
 public:
