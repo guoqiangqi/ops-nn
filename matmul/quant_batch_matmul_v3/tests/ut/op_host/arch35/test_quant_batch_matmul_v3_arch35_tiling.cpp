@@ -661,10 +661,10 @@ public:
     }
     bool IsTensorApiEnabled() const override { return tensorApiEnabled; }
     bool tensorApiEnabled = true;
-    using AdaptiveSlidingWindowMXBasicAPITiling::inputParams_;
     using AdaptiveSlidingWindowMXBasicAPITiling::aicoreParams_;
-    using AdaptiveSlidingWindowMXBasicAPITiling::compileInfo_;
     using AdaptiveSlidingWindowMXBasicAPITiling::basicTiling_;
+    using AdaptiveSlidingWindowMXBasicAPITiling::compileInfo_;
+    using AdaptiveSlidingWindowMXBasicAPITiling::inputParams_;
     using AdaptiveSlidingWindowMXBasicAPITiling::tilingData_;
 };
 } // namespace
@@ -689,7 +689,6 @@ TEST(MxL1ThreeBufferPlan, PreservesFeasibleWindowsAndSupportsFp4)
     const auto plan = tiling.SelectMxL1Plan(params, 128, params.scaleKL1);
     EXPECT_EQ(plan.l1BufferNum, 4U);
     EXPECT_EQ(plan.scaleKL1, 6144UL);
-
 }
 
 TEST(MxL1ThreeBufferPlan, PreservesTensorApiEligibility)

@@ -36,8 +36,8 @@ __aicore__ inline void QbmmiaMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR 
     using BlockScheduler = Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout,
                                                                    AType>;
 
-    using DispatchPolicy = AscendC::Std::conditional_t<USE_PINGPONG,
-        MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, true, KernelMmadWithScaleMxWithoutBatch>,
+    using DispatchPolicy = AscendC::Std::conditional_t<
+        USE_PINGPONG, MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, true, KernelMmadWithScaleMxWithoutBatch>,
         MatmulWithScaleMx<FULL_LOAD_MODE, true, KernelMmadWithScaleMxWithoutBatch>>;
     using BlockMmad = Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType,
                                        cLayout>;
@@ -55,10 +55,15 @@ __aicore__ inline void QbmmiaMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR 
         params.mmadParams = {aGM, bGM, cGM, nullptr, perTokenScale, scale};
     }
     params.l1Params = {qbmmiaTilingData.kBL1, qbmmiaTilingData.scaleKL1, qbmmiaTilingData.nBufferNum};
-    params.schParams = {qbmmiaTilingData.baseM, qbmmiaTilingData.baseN, qbmmiaTilingData.mTailTile,
-                        qbmmiaTilingData.nTailTile, qbmmiaTilingData.mBaseTailSplitCnt,
-                        qbmmiaTilingData.nBaseTailSplitCnt, qbmmiaTilingData.mTailMain, qbmmiaTilingData.nTailMain};
-    params.qbmmParams = {qbmmiaTilingData.baseM, qbmmiaTilingData.baseN, qbmmiaTilingData.baseK,
+    params.schParams = {qbmmiaTilingData.baseM,
+                        qbmmiaTilingData.baseN,
+                        qbmmiaTilingData.mTailTile,
+                        qbmmiaTilingData.nTailTile,
+                        qbmmiaTilingData.mBaseTailSplitCnt,
+                        qbmmiaTilingData.nBaseTailSplitCnt,
+                        qbmmiaTilingData.mTailMain,
+                        qbmmiaTilingData.nTailMain};
+    params.qbmmParams = {qbmmiaTilingData.baseM,  qbmmiaTilingData.baseN, qbmmiaTilingData.baseK,
                          qbmmiaTilingData.isBias, qbmmiaTilingData.dbL0C, qbmmiaTilingData.weightMustHitL2};
     MatmulKernel{}(params);
 }
