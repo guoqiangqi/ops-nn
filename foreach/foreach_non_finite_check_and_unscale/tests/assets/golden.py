@@ -15,7 +15,10 @@ import numpy as np
 __golden__ = {
     "kernel": {
         "foreach_non_finite_check_and_unscale": "foreach_non_finite_check_and_unscale_golden"
-    }
+    },
+    "aclnn": {
+        "aclnnForeachNonFiniteCheckAndUnscale": "aclnn_foreach_non_finite_check_and_unscale_golden"
+    },
 }
 
 
@@ -77,3 +80,45 @@ def foreach_non_finite_check_and_unscale_golden(scaled_grads, found_inf, inv_sca
     input_pts.append(found_inf_copy)
     
     return tuple(input_pts)
+
+
+def aclnn_foreach_non_finite_check_and_unscale_golden(scaled_grads, found_inf, inv_scale, **kwargs):
+    '''
+    ACLNN golden for aclnnForeachNonFiniteCheckAndUnscale (torch or numpy inputs).
+
+    In-place operator: output = scaled_grads * inv_scale, and found_inf is set to 1
+    when any element of scaled_grads is inf/nan. Mirrors the semantics of
+    torch._amp_foreach_non_finite_check_and_unscale_ (always scales, then flags).
+    '''
+    import torch
+
+    def _scalar(value):
+        if isinstance(value, torch.Tensor):
+            return value.reshape(-1)[0].item()
+        if isinstance(value, np.ndarray):
+            return value.reshape(-1)[0].item()
+        return value
+
+    inv_scale_val = _scalar(inv_scale)
+    has_inf_or_nan = False
+    outputs = []
+
+    for grad in scaled_grads:
+        if isinstance(grad, torch.Tensor):
+            calc = grad.to(torch.float32)
+            if not bool(torch.isfinite(calc).all()):
+                has_inf_or_nan = True
+            outputs.append((calc * inv_scale_val).to(grad.dtype))
+        else:
+            dtype = grad.dtype
+            calc = grad.astype(np.float32) if str(dtype) in ("float16", "bfloat16") else grad
+            if not bool(np.all(np.isfinite(calc))):
+                has_inf_or_nan = True
+            outputs.append((calc * inv_scale_val).astype(dtype))
+
+    found_inf_out = found_inf.clone() if isinstance(found_inf, torch.Tensor) else found_inf.copy()
+    if has_inf_or_nan:
+        found_inf_out.reshape(-1)[0] = 1.0
+    outputs.append(found_inf_out)
+
+    return tuple(outputs)
