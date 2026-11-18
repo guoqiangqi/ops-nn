@@ -2231,10 +2231,15 @@ aclnnStatus QuantMatmulChecker::CheckDtype() const
         case NpuArch::DAV_2002:
             CHECK_RET(CheckDtypeOnlyL0c2ub() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
-        default:
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "AclnnQuantMatmul do not support this platform: %s.",
-                    op::ToString(socVersion_).GetString());
+        default: {
+            const std::string reason = FormatString("AclnnQuantMatmul does not support the current platform: %s.",
+                                                    op::ToString(socVersion_).GetString());
+            OP_LOGE_LIBOPAPI_REPORT(apiName_, "%s", reason.c_str());
+            const std::vector<const char*> keys = {"opName", "reason"};
+            const std::vector<const char*> values = {apiName_, reason.c_str()};
+            (void)REPORT_PREDEFINED_ERR_MSG("EZ1009", keys, values);
             return ACLNN_ERR_RUNTIME_ERROR;
+        }
     }
     return ACLNN_SUCCESS;
 }
