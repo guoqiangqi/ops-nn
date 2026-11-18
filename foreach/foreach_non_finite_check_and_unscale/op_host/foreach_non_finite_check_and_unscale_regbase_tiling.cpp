@@ -18,6 +18,18 @@
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
+
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
+
 constexpr int32_t SCALE_GRADS_INDEX = 0;
 constexpr int32_t INV_SCALE_INDEX_OFFSET = 1;
 
@@ -89,7 +101,7 @@ private:
 ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::DoOpTiling()
 {
     if (RunBigKernelTiling() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Run big kernel tiling return failed.");
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Run big kernel tiling return failed.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -177,7 +189,9 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::RunBigKernelTiling
 
     uint32_t needCoreNum = std::min<uint32_t>(GetNeedCoreNum(platformInfo->GetCoreNum()), MAX_CORE_COUNT_REGBASE);
     OP_LOGD(nodeName_, "ubSizePlatForm:%lu, needCoreNum:%u", ubSizePlatForm, needCoreNum);
-    OP_CHECK_IF(ubSizePlatForm == 0, OP_LOGE(nodeName_, "Param needCoreNum or ubSizePlatForm is zero."),
+    OP_CHECK_IF(ubSizePlatForm == 0,
+                ReportTilingFailure(nodeName_.c_str(),
+                                    "ubSizePlatForm is zero, check the platform information."),
                 return ge::GRAPH_FAILED);
 
     if (totalDataCount_ == 0) {
@@ -190,7 +204,10 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::RunBigKernelTiling
         AssignDataToEachCore(needCoreNum);
     }
 
-    OP_CHECK_IF(DivideUbMemory(ubSizePlatForm) == false, OP_LOGE(nodeName_, "DivideUbMemory failed."),
+    OP_CHECK_IF(DivideUbMemory(ubSizePlatForm) == false,
+                ReportTilingFailure(nodeName_.c_str(),
+                                    "DivideUbMemory failed, the UB size " + std::to_string(ubSizePlatForm) +
+                                        " is insufficient for the current input."),
                 return ge::GRAPH_FAILED);
     FillTilingData();
     context_->SetBlockDim(needCoreNum);

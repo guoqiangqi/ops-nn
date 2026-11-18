@@ -12,6 +12,7 @@
  * \file init_embedding_hash_table_tiling_arch35.cpp
  * \brief InitEmbeddingHashTable tiling impl
  */
+#include <string>
 #include <vector>
 
 #include "init_embedding_hash_table_tiling_arch35.h"
@@ -24,6 +25,15 @@ namespace optiling {
 using namespace Ops::Base;
 
 namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+
 constexpr uint32_t MAX_THREAD = 512;
 constexpr uint64_t ADDR_ALING_FACTOR = 8;
 
@@ -144,10 +154,16 @@ static ge::graphStatus TilingPrepare4InitEmbeddingHashTable(gert::TilingParseCon
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context->GetNodeName(), "The core num is invalid."),
+    OP_CHECK_IF((compileInfo->coreNum <= 0),
+                ReportTilingFailure(context->GetNodeName(),
+                                    "The core num is invalid: " + std::to_string(compileInfo->coreNum) +
+                                        ", check the platform information."),
                 return ge::GRAPH_FAILED);
     compileInfo->maxThread = GetSimtMaxThreadNum(context);
-    OP_CHECK_IF((compileInfo->maxThread <= 0), OP_LOGE(context->GetNodeName(), "The Thread num is invalid."),
+    OP_CHECK_IF((compileInfo->maxThread <= 0),
+                ReportTilingFailure(context->GetNodeName(),
+                                    "The thread num is invalid: " + std::to_string(compileInfo->maxThread) +
+                                        ", check the platform information."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

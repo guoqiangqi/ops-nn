@@ -21,6 +21,17 @@
 namespace optiling {
 using namespace Ops::Base;
 
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
+
 constexpr int64_t MAX_CORE_NUM = 64;
 constexpr int64_t MAX_THREAD_NUM = 256;
 constexpr int64_t BUFFER_NUM = 6;
@@ -116,10 +127,16 @@ static ge::graphStatus TilingPrepareForEmbeddingHashTableExport(gert::TilingPars
 
     // 设置maxThread和coreNum
     compileInfo->maxThreadNum = GetSimtMaxThreadNum(context);
-    OP_CHECK_IF((compileInfo->maxThreadNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get thread num."),
+    OP_CHECK_IF((compileInfo->maxThreadNum <= 0),
+                ReportTilingFailure(context->GetNodeName(),
+                                    "Failed to get thread num: " + std::to_string(compileInfo->maxThreadNum) +
+                                        ", check the platform information."),
                 return ge::GRAPH_FAILED);
     compileInfo->coreNumAiv = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNumAiv <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+    OP_CHECK_IF((compileInfo->coreNumAiv <= 0),
+                ReportTilingFailure(context->GetNodeName(),
+                                    "Failed to get core num: " + std::to_string(compileInfo->coreNumAiv) +
+                                        ", check the platform information."),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
