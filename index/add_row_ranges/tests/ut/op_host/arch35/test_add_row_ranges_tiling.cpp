@@ -23,6 +23,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "../../../../op_kernel/arch35/add_row_ranges_tiling_data.h"
+#include "base/err_mgr.h"
 
 using namespace ge;
 using namespace ut_util;
@@ -62,6 +63,78 @@ static const string kCompileInfoString = R"({
                       "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                       "CORE_NUM": 64, "socVersion": "Ascend950"}
                       })";
+
+static ge::graphStatus RunAddRowRangesTilingCase(const gert::StorageShape& xShape, const gert::StorageShape& srcShape,
+                                                 const gert::StorageShape& indicesShape,
+                                                 const gert::StorageShape& outputShape, ge::DataType xDtype,
+                                                 ge::DataType srcDtype, ge::DataType indicesDtype, bool& setupOk)
+{
+    setupOk = false;
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(kCompileInfoString.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::AddRowRangesCompileInfo compile_info;
+    std::string op_type("AddRowRanges");
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    if (op_impl == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto tiling_func = op_impl->tiling;
+    auto tiling_parse_func = op_impl->tiling_parse;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(kCompileInfoString.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    if (kernel_holder.GetContext<gert::TilingParseContext>() == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    if (tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({const_cast<gert::StorageShape*>(&xShape),
+                                    const_cast<gert::StorageShape*>(&srcShape),
+                                    const_cast<gert::StorageShape*>(&indicesShape)})
+                      .OutputShapes({const_cast<gert::StorageShape*>(&outputShape)})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, srcDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, indicesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    if (tiling_context == nullptr || tiling_context->GetPlatformInfo() == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    setupOk = true;
+    return tiling_func(tiling_context);
+}
 
 TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_float32)
 {
@@ -454,4 +527,196 @@ TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_insufficient_ub)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+static std::vector<std::string> g_ezCodes;
+static std::map<std::string, std::string> g_ezDetails;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    g_ezDetails.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        const std::string code = e.error_id == nullptr ? std::string() : std::string(e.error_id.get());
+        g_ezCodes.push_back(code);
+        std::string detail;
+        const size_t num = std::min(e.args_key.size(), e.args_value.size());
+        for (size_t i = 0; i < num; ++i) {
+            detail += std::string(e.args_key[i] == nullptr ? "" : e.args_key[i].get()) + "=" +
+                      std::string(e.args_value[i] == nullptr ? "" : e.args_value[i].get()) + ";";
+        }
+        g_ezDetails[code] = detail;
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static std::string GetEZDetail(const std::string& code)
+{
+    LoadEZCodes();
+    const auto it = g_ezDetails.find(code);
+    return it == g_ezDetails.end() ? std::string() : it->second;
+}
+
+class AddRowRangesNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage();
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        static const char* const guardedSuites[] = {"AddRowRangesTilingTest"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_ADD_ROW_RANGES = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new AddRowRangesNoEz9999Check());
+    return 0;
+}();
+
+TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_invalid_x_rank)
+{
+    gert::StorageShape xShape = {{2, 2, 2}, {2, 2, 2}};
+    gert::StorageShape srcShape = {{2, 2}, {2, 2}};
+    gert::StorageShape indicesShape = {{2, 2}, {2, 2}};
+    gert::StorageShape outputShape = {{2, 2, 2}, {2, 2, 2}};
+    bool setupOk = false;
+    EXPECT_EQ(RunAddRowRangesTilingCase(xShape, srcShape, indicesShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT,
+                                        ge::DT_INT32, setupOk),
+              ge::GRAPH_FAILED);
+    ASSERT_TRUE(setupOk);
+    EXPECT_TRUE(HasEZCode("EZ0011"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0011");
+    EXPECT_NE(detail.find("param_name=x"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_dim=3"), std::string::npos);
+    EXPECT_NE(detail.find("correct_dim=2"), std::string::npos);
+}
+
+TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_invalid_indices_dim)
+{
+    gert::StorageShape xShape = {{7, 7}, {7, 7}};
+    gert::StorageShape srcShape = {{11, 7}, {11, 7}};
+    gert::StorageShape indicesShape = {{7, 3}, {7, 3}};
+    gert::StorageShape outputShape = {{7, 7}, {7, 7}};
+    bool setupOk = false;
+    EXPECT_EQ(RunAddRowRangesTilingCase(xShape, srcShape, indicesShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT,
+                                        ge::DT_INT32, setupOk),
+              ge::GRAPH_FAILED);
+    ASSERT_TRUE(setupOk);
+    EXPECT_TRUE(HasEZCode("EZ0015"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0015");
+    EXPECT_NE(detail.find("param_name=indices.shape[1]"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_size=3"), std::string::npos);
+}
+
+TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_invalid_shape_relation)
+{
+    gert::StorageShape xShape = {{7, 7}, {7, 7}};
+    gert::StorageShape srcShape = {{11, 8}, {11, 8}};
+    gert::StorageShape indicesShape = {{7, 2}, {7, 2}};
+    gert::StorageShape outputShape = {{7, 7}, {7, 7}};
+    bool setupOk = false;
+    EXPECT_EQ(RunAddRowRangesTilingCase(xShape, srcShape, indicesShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT,
+                                        ge::DT_INT32, setupOk),
+              ge::GRAPH_FAILED);
+    ASSERT_TRUE(setupOk);
+    EXPECT_TRUE(HasEZCode("EZ0010"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0010");
+    EXPECT_NE(detail.find("param_names=src, x"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_shapes=8, 7"), std::string::npos);
+}
+
+TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_invalid_x_dtype)
+{
+    gert::StorageShape xShape = {{7, 7}, {7, 7}};
+    gert::StorageShape srcShape = {{11, 7}, {11, 7}};
+    gert::StorageShape indicesShape = {{7, 2}, {7, 2}};
+    gert::StorageShape outputShape = {{7, 7}, {7, 7}};
+    bool setupOk = false;
+    EXPECT_EQ(RunAddRowRangesTilingCase(xShape, srcShape, indicesShape, outputShape, ge::DT_INT8, ge::DT_INT8,
+                                        ge::DT_INT32, setupOk),
+              ge::GRAPH_FAILED);
+    ASSERT_TRUE(setupOk);
+    EXPECT_TRUE(HasEZCode("EZ0019"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0019");
+    EXPECT_NE(detail.find("param_name=x"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_dtype=DT_INT8"), std::string::npos);
+}
+
+TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_dtype_mismatch)
+{
+    gert::StorageShape xShape = {{7, 7}, {7, 7}};
+    gert::StorageShape srcShape = {{11, 7}, {11, 7}};
+    gert::StorageShape indicesShape = {{7, 2}, {7, 2}};
+    gert::StorageShape outputShape = {{7, 7}, {7, 7}};
+    bool setupOk = false;
+    EXPECT_EQ(RunAddRowRangesTilingCase(xShape, srcShape, indicesShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT16,
+                                        ge::DT_INT32, setupOk),
+              ge::GRAPH_FAILED);
+    ASSERT_TRUE(setupOk);
+    EXPECT_TRUE(HasEZCode("EZ0021"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0021");
+    EXPECT_NE(detail.find("param_names=x, src"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_dtypes=DT_FLOAT, DT_FLOAT16"), std::string::npos);
+}
+
+TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_size_overflow)
+{
+    constexpr int64_t kOverInt32 = 2147483648LL;
+    gert::StorageShape xShape = {{2, kOverInt32}, {2, kOverInt32}};
+    gert::StorageShape srcShape = {{1, kOverInt32}, {1, kOverInt32}};
+    gert::StorageShape indicesShape = {{2, 2}, {2, 2}};
+    gert::StorageShape outputShape = {{2, kOverInt32}, {2, kOverInt32}};
+    bool setupOk = false;
+    EXPECT_EQ(RunAddRowRangesTilingCase(xShape, srcShape, indicesShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT,
+                                        ge::DT_INT32, setupOk),
+              ge::GRAPH_FAILED);
+    ASSERT_TRUE(setupOk);
+    EXPECT_TRUE(HasEZCode("EZ0026"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0026");
+    EXPECT_NE(detail.find("param_name=x"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_value=4294967296"), std::string::npos);
 }
