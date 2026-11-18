@@ -1188,7 +1188,8 @@ def flash_kda_dev_metadata(q: torch.Tensor, v: torch.Tensor, initial_state: torc
         assert cu_seqlens.device == q.device, 'all inputs must be on the same device'
     core_num = _device_block_num(q)
     metadata_capacity = metadata_capacity_upper_bound(batch, storage_length, is_packed=is_packed, value_heads=n_v)
-    metadata = torch.empty(metadata_capacity, dtype=torch.int32, device=q.device)
+    with torch.inference_mode(False):
+        metadata = torch.empty(metadata_capacity, dtype=torch.int32, device=q.device)
     route_parameters, calibration_enabled = _get_route_parameters(q.device)
     device_id = q.get_device()
     with torch.npu.device(device_id), _AICPU_LOCK:
@@ -1203,7 +1204,8 @@ def flash_kda_dev_metadata(q: torch.Tensor, v: torch.Tensor, initial_state: torc
         except Exception:
             stream.synchronize()
             raise
-    return metadata
+    from .metadata_plan import remember_metadata_plan
+    return remember_metadata_plan(metadata, stream, core_num, template)
 
 def clear_metadata_caches():
     """Wait for used streams before releasing the metadata executable."""
