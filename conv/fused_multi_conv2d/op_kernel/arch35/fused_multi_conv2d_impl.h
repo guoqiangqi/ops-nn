@@ -266,12 +266,6 @@ public:
     }
 
 protected:
-    // 两层槽地址与事件保持一致时，允许上一 band 尾部 Fixpipe 与下一 band 的矩阵乘重叠；无参数。
-    __aicore__ inline bool UsesSharedAccumulatorSlots() const
-    {
-        return tiling.l0cStride != 0 && tiling.l0cStride == tiling.l0cStride2;
-    }
-
     // 判断当前层权重是否整套驻留 L0B；专用路径由 key 固定结果，无参数。
     __aicore__ inline bool FirstWeightResident() const
     {
@@ -450,13 +444,6 @@ protected:
     template <bool FIRST, bool LAST>
     __aicore__ inline bool BeginBand()
     {
-        // 非共享布局仍需排空；共享布局仅在权重区复用前等候上一 band 的 Cube。
-        if constexpr (!FIRST) {
-            if (!UsesSharedAccumulatorSlots()) {
-                PipeBarrier<PIPE_ALL>();
-            }
-        }
-
         MakeCurrentBand();
         if (currentBand.conv1Tile.n == 0) {
             return false;
@@ -549,10 +536,10 @@ protected:
     template <bool FIRST>
     __aicore__ inline void PrepareFirstLayer()
     {
-        if (UsesSharedAccumulatorSlots()) {
-            // 两层 L0B 布局可能相互覆盖，需等旧 MMAD 读完权重；不等待尾部 Fixpipe。
-            bandComputeDone.wait();
-        }
+        // 全布局 band 交接：bandComputeDone（M→MTE1）等上一 band 全部 Cube（M 队）完成——
+        // 覆盖跨 band 的 L0B 槽区复用（含两层槽宽不等的越区写）；尾部 Fixpipe 不等待，
+        // 与本 band 的 MTE2 fmap 预取/ring 预填重叠。首 band 消费 SEvent 预置许可。
+        bandComputeDone.wait();
         if constexpr (!SPECIALIZED) {
             SwitchAccumulatorSlots(tiling.l0cStride == 0 ? 1 : 2);
         }
@@ -1624,9 +1611,8 @@ protected:
             inputL0AFree.set();
         }
 
-        if (UsesSharedAccumulatorSlots()) {
-            bandComputeDone.set();
-        }
+        // 全布局 band 交接：本 band 全部 Cube（M 队）完成后发布，供下一 band 的 MTE1 等待。
+        bandComputeDone.set();
 
         AdvanceChunk(tiling.nchunk, tiling.nwseg, batchIndex, rowBandIndex, columnSegmentIndex);
     }
