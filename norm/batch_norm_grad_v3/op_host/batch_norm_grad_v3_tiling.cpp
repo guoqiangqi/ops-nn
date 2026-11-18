@@ -763,9 +763,7 @@ bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
     binaryAddUbNeed = Ops::Base::CeilDiv(quotientVcaddNum * sizeof(float), blockSize) * blockSize;
     // Kernel keeps one binary-add scratch region per pipeline buffer. Store the total here so both
     // admission and formerUbDim deduct the same allocation as InitBuffer(binaryAddBuf_).
-    if (isRegbase) {
-        binaryAddUbNeed *= DOUBLE_BUFFER;
-    }
+    binaryAddUbNeed *= DOUBLE_BUFFER;
     // 开DB占用UB乘以 2
     if ((onceProcUbNeed + reservUbSizeForAlign) * DOUBLE_BUFFER + binaryAddUbNeed > static_cast<int64_t>(ubSize)) {
         OP_LOGD(context_->GetNodeName(),
