@@ -321,6 +321,11 @@ ACLNN 中 `rot` 对应 `rotation`，`group_list` 对应 `groupList`，三路输�
       <td>通过 <a href="docs/aclnnRotateDualLevelQuant.md">aclnnRotateDualLevelQuant</a> 两段式接口调用。</td>
     </tr>
     <tr>
+      <td>Torch 接口</td>
+      <td><a href="docs/torchapi_rotate_dual_level_quant.md">rotate_dual_level_quant</a></td>
+      <td>通过 torch_extension 提供 eager 执行和 Meta 推导，返回 y、level0_scale、level1_scale。</td>
+    </tr>
+    <tr>
       <td>图模式</td>
       <td>-</td>
       <td>通过 <a href="op_graph/rotate_dual_level_quant_proto.h">算子 IR</a> 构图，支持普通及分组计算。</td>
