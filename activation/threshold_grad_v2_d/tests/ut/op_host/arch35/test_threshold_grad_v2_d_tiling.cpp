@@ -17,6 +17,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 using namespace ge;
@@ -226,3 +227,57 @@ TEST_F(ThresholdGradV2DTilingTest, tiling_failed_unsupported_dtype)
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded)
+        return;
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors)
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    g_ezCodesLoaded = true;
+}
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes)
+        if (id == code)
+            return true;
+    return false;
+}
+class ThresholdGradV2DNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo&) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage();
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        static const char* const guardedSuites[] = {"ThresholdGradV2DTilingTest"};
+        bool guarded = false;
+        for (const char* s : guardedSuites)
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        if (!guarded)
+            return;
+        if (HasEZCode("EZ9999"))
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "]";
+    }
+};
+static const auto _inst_THRESHOLD_GRAD_V2D = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new ThresholdGradV2DNoEz9999Check());
+    return 0;
+}();
