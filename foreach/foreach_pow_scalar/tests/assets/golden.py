@@ -58,27 +58,39 @@ def _from_torch(t, dtype):
     return t.to(dtype).numpy()
 
 
-_INT_DTYPES = (torch.uint8, torch.int8, torch.int16, torch.int32, torch.int64)
+_INT_NP_DTYPES = {
+    torch.uint8: np.uint8,
+    torch.int8: np.int8,
+    torch.int16: np.int16,
+    torch.int32: np.int32,
+    torch.int64: np.int64,
+}
+_INT_DTYPES = tuple(_INT_NP_DTYPES)
 
 
 def _int_pow(t, exp_scalar):
-    """Int32 powi per kernel PowiImpl: negative exponent -> 1/-1/0 by base, else wrapped fast power."""
+    """Integer powi per kernel PowiImpl: negative exponent -> 1/-1/0 by base, else wrapped fast power.
+
+    The arithmetic is performed in the input dtype so that wraparound matches the
+    input width (int32 for the current kernel, and the native dtype for others).
+    """
     exponent = int(exp_scalar)
-    bases = t.to(torch.int64).cpu().numpy().astype(np.int32)
+    np_dtype = _INT_NP_DTYPES[t.dtype]
+    bases = t.to(torch.int64).cpu().numpy()
     if exponent < 0:
         res = np.where(
             bases == 1,
             1,
             np.where(bases == -1, 1 if exponent % 2 == 0 else -1, 0),
-        ).astype(np.int32)
+        ).astype(np_dtype)
         return torch.from_numpy(res).to(t.dtype)
-    res = np.ones(bases.shape, dtype=np.int32)
-    b = bases.copy()
+    res = np.ones(bases.shape, dtype=np_dtype)
+    b = bases.astype(np_dtype)
     e = exponent
     while e > 0:
         if e % 2 == 1:
-            res = (res.astype(np.int64) * b.astype(np.int64)).astype(np.int32)
-        b = (b.astype(np.int64) * b.astype(np.int64)).astype(np.int32)
+            res = res * b
+        b = b * b
         e //= 2
     return torch.from_numpy(res).to(t.dtype)
 
