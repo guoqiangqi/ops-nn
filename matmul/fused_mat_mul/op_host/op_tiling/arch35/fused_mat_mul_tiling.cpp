@@ -13,6 +13,7 @@
  * \brief FusedMatMul tiling entry: routes to built-in tiling (BatchMatMulV3-based).
  */
 #include "fused_mat_mul_tiling.h"
+#include <algorithm>
 
 #include "fused_mat_mul_builtin_tiling.h"
 #include "fused_mat_mul_common.h"
@@ -59,8 +60,15 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("FusedMatMul", "context is null"),
                     return ge::GRAPH_FAILED);
-    if (!IsAdvancedSocVersion(context)) {
-        OP_LOGE("FusedMatMul", "does not support npu arch");
+    NpuArch socArch = NpuArch::DAV_RESV;
+    ge::graphStatus socRet = GetSocVersion(context, socArch);
+    if (socRet != ge::GRAPH_SUCCESS) {
+        // GetSocVersion 已在内部首报根因，此处仅日志透传并保留原始 rc，避免重复上报/覆盖。
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "get npu arch failed, rc=%d", static_cast<int32_t>(socRet));
+        return socRet;
+    }
+    if (std::find(AdvancedNpuArch.begin(), AdvancedNpuArch.end(), socArch) == AdvancedNpuArch.end()) {
+        OP_LOGE(context->GetNodeName(), "does not support npu arch");
         return ge::GRAPH_FAILED;
     }
 
