@@ -312,109 +312,6 @@ static void ComputeCoreSplit(AvgPool1dTilingData* tiling, int64_t coreNum, int64
     tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
 }
 
-// ══ 向量路径 tiling（avgpool1d-simdvec-gather-v1）：填充 TilingData 追加字段 ══
-// tileW/tileH/spanMaxE/rowSpanE 由 UB 预算与索引类型上限联合确定；推导与 kernel 侧公式配套：
-//   S 瓦片 spanE <= alignUp(s*(wCnt-1), ALIGN_E) + (jc1-jc0)，jcMax = spanMaxE - s*(wCnt-1) - ALIGN_E
-//   M 瓦片 slot 每行 rowSpanE >= paddedLen + ksize（s*wMax<=paddedLen ⇒ 读区间上界）
-static void ComputeVectorTiling(gert::TilingContext* context, AvgPool1dTilingData* tiling, uint64_t ubSize)
-{
-    tiling->nc = 0;
-    tiling->realW = 0;
-    tiling->outPerCore = 0;
-    tiling->tileW = 1;
-    tiling->tileH = 0;
-    tiling->rowSpanE = 0;
-    tiling->spanMaxE = 32;
-    tiling->vecGroups = 1;
-    if (tiling->totalOutputElements <= 0 || tiling->L_out <= 0) {
-        return; // 空输出：kernel 提前返回，追加字段不参与
-    }
-    auto inputDesc = context->GetInputDesc(K_X_IDX);
-    if (inputDesc == nullptr) {
-        return;
-    }
-    const int64_t es = (inputDesc->GetDataType() == ge::DT_FLOAT16) ? 2 : 4;
-    tiling->vecGroups = (es == 2) ? 2 : 1;
-    const int64_t lanes = VREG_BYTES / es;
-    const int64_t alignE = 32 / es;
-    const int64_t L = tiling->L;
-    const int64_t LOut = tiling->L_out;
-    const int64_t ksize = tiling->ksize;
-    const int64_t strides = tiling->strides;
-    const int64_t padL = tiling->pad_left;
-    const int64_t padR = tiling->pad_right;
-    const int64_t paddedLen = L + padL + padR;
-    const int64_t totalOut = tiling->totalOutputElements;
-
-    tiling->nc = totalOut / LOut;
-    const int64_t wMax = (paddedLen / strides < LOut - 1) ? (paddedLen / strides) : (LOut - 1);
-    tiling->realW = wMax + 1;
-    // 行对齐配额：outPerCore 取 L_out 整数倍（核区间起点=行边界，消除跨行切分瓦片）。
-    // 依据 round1 实测（logs/exp18-20*）：跨行切分的多核小 case 触发运行时输入侧改写
-    // （单核同逻辑 108/108 全对）；行对齐后瓦片结构与大批量 case 一致（已验证路径）。
-    {
-        const int64_t rows = totalOut / LOut;
-        int64_t need = tiling->needCoreNum;
-        if (need > rows) {
-            need = rows;
-        }
-        if (need < 1) {
-            need = 1;
-        }
-        const int64_t rowsPerCore = (rows + need - 1) / need;
-        tiling->outPerCore = rowsPerCore * LOut;
-        tiling->needCoreNum = static_cast<int32_t>((totalOut + tiling->outPerCore - 1) / tiling->outPerCore);
-    }
-
-    // UB 预算（与 SetLocalMemorySize 同口径）：outQue/div/gbase/mdiv + 杂项
-    const int64_t usable = static_cast<int64_t>(ubSize) - DCACHE_SIZE - STATIC_UB_ESTIMATE;
-    int64_t budget = usable - (2 * lanes * es + 2 * lanes * 4 + lanes * es + UB_FIXED_RESERVE);
-    if (budget < 4096) {
-        budget = 4096; // 防御下限（实际 ubSize >= 200KB 不会触发）
-    }
-    int64_t spanCap = budget / (2 * es) - alignE;
-    if (es == 2 && spanCap > FP16_GATHER_IDX_MAX - 1) {
-        spanCap = FP16_GATHER_IDX_MAX - 1;
-    }
-    if (spanCap < 4 * alignE) {
-        spanCap = 4 * alignE;
-    }
-    const int64_t padstuff = ((padL + alignE - 1) / alignE * alignE - padL) + alignE + 32;
-    const int64_t wWant = (tiling->realW < lanes) ? tiling->realW : lanes;
-    const int64_t kCap = (ksize < L + padL) ? ksize : (L + padL);
-    const int64_t spanFor = strides * (wWant - 1) + kCap + padstuff;
-    if (spanFor <= spanCap) {
-        tiling->tileW = wWant;
-        tiling->spanMaxE = spanFor;
-    } else {
-        tiling->tileW = 1; // 超预算（超大 k/span）：S 单 lane + j 分块（GM 读区间相邻不重叠）
-        tiling->spanMaxE = spanCap;
-    }
-
-    // M 瓦片（多行整行）：realW<=lanes 且输出段可连续/按 32B 行距写出
-    if (tiling->realW <= lanes && (LOut == tiling->realW || (tiling->realW * es) % 32 == 0)) {
-        const int64_t rowSpan = (L + padL + padR + ksize + alignE - 1) / alignE * alignE;
-        int64_t hMax = lanes / tiling->realW;
-        if (es == 2) {
-            const int64_t hIdx = (FP16_GATHER_IDX_MAX - 1) / rowSpan;
-            hMax = (hMax < hIdx) ? hMax : hIdx;
-        }
-        if (L > 0) {
-            const int64_t hBlk = MTE2_BLOCKLEN_MAX / (L * es);
-            hMax = (hMax < hBlk) ? hMax : hBlk;
-        }
-        // UB 预算：S in-Que + M raw/slot(/flatIdx)
-        const int64_t fixedM = 2 * (tiling->spanMaxE + alignE) * es + 2 * lanes * es + lanes * 4;
-        const int64_t perH = 2 * L * es + 2 * rowSpan * es + ((es == 4) ? L * 4 : 0);
-        const int64_t hUb = (budget - fixedM) / perH;
-        hMax = (hMax < hUb) ? hMax : hUb;
-        if (hMax >= 1) {
-            tiling->tileH = hMax;
-            tiling->rowSpanE = rowSpan;
-        }
-    }
-}
-
 // ══ Tiling 主函数 ══
 static ge::graphStatus AvgPool1DTilingFunc(gert::TilingContext* context)
 {
@@ -481,11 +378,6 @@ static ge::graphStatus AvgPool1DTilingFunc(gert::TilingContext* context)
         ComputeVectorCoreSplit(tiling, coreNum);
     } else {
         ComputeCoreSplit(tiling, coreNum, perCoreMin);
-    }
-
-    // 5.1 向量路径追加字段（DEFAULT 路径不读取；tilingdata-backward-layout）
-    if (useVector) {
-        ComputeVectorTiling(context, tiling, ubSize);
     }
 
     // 6. DFX 日志

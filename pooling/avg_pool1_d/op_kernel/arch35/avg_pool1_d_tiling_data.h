@@ -31,16 +31,7 @@ struct AvgPool1dTilingData {
     int64_t pad_left = 0;            // 左 padding
     int64_t pad_right = 0;           // 右 padding
     int32_t count_include_pad = 0;   // 0=false, 1=true（VF 参数不支持 bool，用 int32_t 替代）
-    // ══ 向量路径（schMode==AVG_POOL1D_SCH_MODE_VECTOR）追加字段 ══
-    // 既有 9 字段的顺序/类型/语义不变（tilingdata-backward-layout）；DEFAULT 路径不读取以下字段。
-    int64_t nc = 0;        // 行数 NC = totalOutputElements / L_out
-    int64_t realW = 0;     // 每行需计算的输出宽 = wMax+1，wMax = min(L_out-1, paddedLen/strides)
-    int64_t outPerCore = 0; // 每核输出配额（ceil(totalOutputElements/needCoreNum)）
-    int64_t tileW = 0;     // S 瓦片（单行）沿 w 的 lane 上限（UB 预算钳制后）
-    int64_t tileH = 0;     // M 瓦片（多行整行）行数；0 表示 M 不可用，全部走 S 瓦片
-    int64_t rowSpanE = 0;  // M slot 每行元素跨度（含左右 guard，已按 32B 对齐）
-    int64_t spanMaxE = 0;  // S in-tensor 单缓冲元素预算（最坏 slot 跨度）
-    int32_t vecGroups = 1; // Finalize 除数分组循环次数（fp16=2 双累加器组，fp32=1；运行期值）
+    // round6：向量路径所需参数全部由 kernel 侧按基础字段推导，无追加字段
 };
 
 #endif // AVG_POOL1D_TILING_DATA_H
