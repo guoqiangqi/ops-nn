@@ -89,8 +89,9 @@ static bool GetConv3DXShape(const InferShapeContext* context, size_t x_idx, Form
         shapes.ic = x_shape->GetDim(idx++);
         shapes.in = x_shape->GetDim(idx++);
     } else {
-        OP_LOGE(context->GetNodeName(), "The format of input x not support format %s.",
-                ge::TypeUtils::FormatToAscendString(x_format).GetString());
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x",
+                                               ge::TypeUtils::FormatToAscendString(x_format).GetString(),
+                                               "the format of input x is not supported.");
         return false;
     }
 
