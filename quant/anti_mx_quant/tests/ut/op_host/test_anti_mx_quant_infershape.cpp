@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <map>
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include <gtest/gtest.h>
@@ -18,6 +19,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "base/err_mgr.h"
 #include "../../../op_graph/anti_mx_quant_proto.h"
 
 namespace {
