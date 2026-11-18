@@ -24,7 +24,7 @@ namespace optiling {
 
 class QuantBatchMatmulV3Checker4MmadS8S4 : public QuantBatchMatmulV3CheckerBase {
 public:
-    QuantBatchMatmulV3Checker4MmadS8S4(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
+    QuantBatchMatmulV3Checker4MmadS8S4(gert::TilingContext* context, const optiling::QuantBatchMatmulInfo& inputParams)
         : QuantBatchMatmulV3CheckerBase(context, inputParams)
     {}
 
@@ -38,6 +38,9 @@ protected:
     virtual bool CheckABDtypes() const;
 
     bool CheckX2PerGroup(const gert::Shape& scaleShape, const gert::Shape& x2Shape) const;
+    // Per-group output dtype gate: qbmmv3 stays FP16-only; QuantBatchMatmulV4/FusedQuantMatMul
+    // override to additionally admit INT8 (requant carried by y_scale).
+    virtual bool CheckX2PerGroupOutputDtype() const;
 
     bool CheckShapeInRangeForOptionalInputs(const gert::StorageShape* biasShape,
                                             const gert::StorageShape* offsetShape) const;
