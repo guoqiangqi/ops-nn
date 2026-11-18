@@ -669,7 +669,7 @@ class _Core32Projection384(_Core32ProjectionOperations):
         self,
         rows=128,
         input_l2_cache_ctl=0,
-        weight_l2_cache_ctl=0, defer_b=False):
+        weight_l2_cache_ctl=0, defer_b=False, reuse_convolution_output=False):
         self.rows = rows
         self.allow_tail = False
         self.input_l2_cache_ctl = int(input_l2_cache_ctl)
@@ -686,7 +686,8 @@ class _Core32Projection384(_Core32ProjectionOperations):
         self.projection_half0 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
         self.projection_half1 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
         self.projection_half2 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
-        self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((128 // 2 * TILE,))).view(self.rows // 2, TILE)
+        if not reuse_convolution_output:
+            self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((128 // 2 * TILE,))).view(self.rows // 2, TILE)
         self.projection_fp32: object
 
 
@@ -1362,25 +1363,62 @@ class TPScheduleFrontendOperations:
     def frontend_auxiliary_partitioned(self, decay, beta, fa, x, wa, wb, wbeta):
         groups = x.shape[0] // self.auxiliary_rows
         for task in range(get_block_idx(), groups * (1 + 128 // self.config.fa_width), 32):
-            onchip_rewind(reset_sync_id=True)
-            group = task % groups
-            part = task // groups
-            hidden = tile_slice(x, (self.auxiliary_rows, HIDDEN_SIZE), (group, 0))
-            if part == 0:
-                stage = BetaProjectionStage(self.auxiliary_rows, 0, 0, tile_width=(self.num_heads + 15) // 16 * 16,
-                    row_capacity=self.auxiliary_rows)
-                stage.project_to_gm(hidden, wbeta,
-                    tile_slice(beta, (self.auxiliary_rows, (self.num_heads + 15) // 16 * 16), (group, 0)), 0, 56)
+            self._run_beta_or_fa_projection(beta, fa, x, wa, wbeta, task, groups)
+
+    @jit
+    def frontend_auxiliary_on_spare_cores(self, decay, beta, fa, x, wa, wb, wbeta, first_auxiliary_core):
+        """Keep lower-numbered cores available for the overlapping main projection."""
+        groups = x.shape[0] // self.auxiliary_rows
+        if get_block_idx() >= first_auxiliary_core:
+            for task in range(get_block_idx() - first_auxiliary_core, groups * (1 + 128 // self.config.fa_width), 32):
+                self._run_beta_or_fa_projection(beta, fa, x, wa, wbeta, task, groups)
+
+    @jit
+    def _run_beta_or_fa_projection(self, beta, fa, x, wa, wbeta, task, groups):
+        onchip_rewind(reset_sync_id=True)
+        group = task % groups
+        part = task // groups
+        hidden = tile_slice(x, (self.auxiliary_rows, HIDDEN_SIZE), (group, 0))
+        if part == 0:
+            stage = BetaProjectionStage(self.auxiliary_rows, 0, 0, tile_width=(self.num_heads + 15) // 16 * 16,
+                row_capacity=self.auxiliary_rows)
+            stage.project_to_gm(hidden, wbeta,
+                tile_slice(beta, (self.auxiliary_rows, (self.num_heads + 15) // 16 * 16), (group, 0)), 0, 56)
+        else:
+            if const_expr(self.config.fa_width <= 32):
+                stage = FaResident(
+                    self.auxiliary_rows, 0, 0, tile_width=self.config.fa_width, row_capacity=self.auxiliary_rows)
             else:
-                if const_expr(self.config.fa_width <= 32):
-                    stage = FaResident(
-                        self.auxiliary_rows, 0, 0, tile_width=self.config.fa_width, row_capacity=self.auxiliary_rows)
+                stage = ProjectionStage(
+                    self.auxiliary_rows, 0, 0, tile_width=self.config.fa_width, row_capacity=self.auxiliary_rows)
+            stage.project_to_gm(hidden, tile_slice(wa, (self.config.fa_width, HIDDEN_SIZE), (part - 1, 0)),
+                tile_slice(fa, (self.auxiliary_rows, self.config.fa_width), (group, part - 1)), 0, 56)
+        vec_sync_all()
+
+    @jit
+    def frontend_auxiliary_local_decay(self, decay, beta, x, wa, wb, wbeta, first_core):
+        """Recompute a small Fa tile per head pair, then consume it locally for Fb."""
+        groups = x.shape[0] // self.auxiliary_rows
+        if get_block_idx() >= first_core:
+            for task in range(get_block_idx() - first_core, groups * (1 + self.num_heads // 2), 32):
+                group = task % groups
+                part = task // groups
+                hidden = tile_slice(x, (self.auxiliary_rows, HIDDEN_SIZE), (group, 0))
+                onchip_rewind(reset_sync_id=True)
+                if part == 0:
+                    onchip_rewind(reset_sync_id=True)
+                    stage = BetaProjectionStage(self.auxiliary_rows, 0, 0,
+                        tile_width=(self.num_heads + 15) // 16 * 16, row_capacity=self.auxiliary_rows)
+                    stage.project_to_gm(hidden, wbeta,
+                        tile_slice(beta, (self.auxiliary_rows, (self.num_heads + 15) // 16 * 16), (group, 0)), 0, 56)
                 else:
-                    stage = ProjectionStage(
-                        self.auxiliary_rows, 0, 0, tile_width=self.config.fa_width, row_capacity=self.auxiliary_rows)
-                stage.project_to_gm(hidden, tile_slice(wa, (self.config.fa_width, HIDDEN_SIZE), (part - 1, 0)),
-                    tile_slice(fa, (self.auxiliary_rows, self.config.fa_width), (group, part - 1)), 0, 56)
-            vec_sync_all()
+                    onchip_rewind(reset_sync_id=True)
+                    head_pair = part - 1
+                    stage = ProjectionStage(self.auxiliary_rows, 0, 0, row_capacity=self.auxiliary_rows)
+                    local_decay = LowRankDecayStage(stage, 2)
+                    local_decay.project(_decay_tile(decay, (self.auxiliary_rows, 2 * TILE), (group, head_pair)),
+                        hidden, wa, tile_slice(wb, (2 * TILE, TILE), (head_pair, 0)), 56, get_subblock_id())
+                vec_sync_all()
 
     @jit
     def frontend_auxiliary(self, decay, beta, fa, x, wa, wb, wbeta):
@@ -2105,9 +2143,18 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = _Core32Projection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
+                streamed_dequant = isinstance(wqkv, _MXQKVWeight) and self.mxfp8_l2_cache_ctl is not None
+                projection = _Core32Projection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl,
+                    defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)),
+                    reuse_convolution_output=streamed_dequant)
                 projection.weight_l2_cache_ctl = self.main_policy
-                convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
+                projection.mxfp8_l2_cache_ctl = self.mxfp8_l2_cache_ctl
+                projection.mx_panel_rows = self.decode_panel_rows
+                projection.mxfp8_packed_output = self.packed_mxfp8_decode
+                convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2,
+                    stream_raw=streamed_dequant)
+                if const_expr(streamed_dequant):
+                    projection.projection_bf16 = convolution.output_bf16
                 batches = self.main_rows // 16
                 history = Buffer(
                     MemLoc.UB,

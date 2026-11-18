@@ -831,9 +831,16 @@ class _Core32ProjectionOperations(_Projection384Operations):
 
     @jit
     def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
+        cache_override = const_expr(isinstance(weight_gm, _MXQKVWeight) and self.mxfp8_l2_cache_ctl is not None)
+        cache_policy = self.weight_l2_cache_ctl
+        if const_expr(cache_override):
+            cache_policy = self.mxfp8_l2_cache_ctl
         if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
             producer = _QKVWeightPanelMXFP8Dequant if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
-            mx_panel = producer(3 * TILE, self.mx_panel_rows) if isinstance(weight_gm, _MXQKVWeight) else producer(3 * TILE)
+            mx_panel = (producer(3 * TILE, self.mx_panel_rows, direct_cache_ctl=cache_override,
+                packed_output=self.mxfp8_packed_output) if isinstance(weight_gm, _MXQKVWeight) else producer(3 * TILE))
+            if const_expr(cache_override):
+                mx_panel.prefetch_first(weight_gm, n_macro, cache_policy)
         else:
             direct_b = self._direct_b_ring(3 * TILE)
         for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
@@ -841,7 +848,11 @@ class _Core32ProjectionOperations(_Projection384Operations):
             mem_copy(a_l1_slot, tile_slice(hidden_gm, make_tiler((self.rows, PROJECTION_KC), alignment=(16, 16)),
                 (m_group, kc_idx)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
-                b_l1_slot = mx_panel.stage(weight_gm, n_macro, kc_idx, self.weight_l2_cache_ctl)
+                if const_expr(cache_override):
+                    b_l1_slot = mx_panel.stage_prefetched(weight_gm, n_macro, kc_idx,
+                        k_tiles * TILE // PROJECTION_KC, cache_policy)
+                else:
+                    b_l1_slot = mx_panel.stage(weight_gm, n_macro, kc_idx, cache_policy)
             else:
                 b_l1_slot = direct_b.next_write()
                 self._copy_projection_weight(b_l1_slot,
