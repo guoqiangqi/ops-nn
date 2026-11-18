@@ -1374,6 +1374,21 @@ class TPScheduleFrontendOperations:
                 self._run_beta_or_fa_projection(beta, fa, x, wa, wbeta, task, groups)
 
     @jit
+    def frontend_auxiliary_after_main_tail(self, decay, beta, fa, x, wa, wb, wbeta, main_tail_cores):
+        """Assign independent Beta/Fa jobs to early-finishing cores before tail-wave cores."""
+        core_count = get_block_num()
+        first_task = (get_block_idx() + core_count - main_tail_cores) % core_count
+        groups = x.shape[0] // self.auxiliary_rows
+        fa_tasks = groups * (128 // self.config.fa_width)
+        auxiliary_tasks = groups + fa_tasks
+        for priority_task in range(first_task, auxiliary_tasks, core_count):
+            task = priority_task
+            if auxiliary_tasks > core_count - main_tail_cores:
+                # Fa gates the following Fb stage. Leave lighter Beta jobs on the busy-core prefix.
+                task = priority_task + groups if priority_task < fa_tasks else priority_task - fa_tasks
+            self._run_beta_or_fa_projection(beta, fa, x, wa, wbeta, task, groups)
+
+    @jit
     def _run_beta_or_fa_projection(self, beta, fa, x, wa, wbeta, task, groups):
         onchip_rewind(reset_sync_id=True)
         group = task % groups
