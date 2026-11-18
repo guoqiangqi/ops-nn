@@ -468,7 +468,10 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
 
         if (likely(!l0Hoisted)) {
             if ASCEND_IS_AIC_SCALAR {
-                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+                // MTE1 预排队(ESL §8.4/8.5): 描述符更新/窗口计数推进等纯标量
+                // 工作全部前置于槽位 wait 之前, wait 点压至装载发射前 — 标志
+                // 释放后标量流只剩装载发射本身, 恢复 V4 形态的重叠(等待期间
+                // 前一条 MMAD 仍在 CUBE 执行, 设置工作与其并行)
                 l0a = (l0PingPongFlag != 0) ? l0aPP1 : l0aPP0;
                 l0b = (l0PingPongFlag != 0) ? l0bPP1 : l0bPP0;
 
@@ -495,11 +498,14 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                     if (b1Fast && b1WinIdx == 2) {
                         b1Direct = true;
                     }
-                    if (b1Direct) {
-                        WaitFlag<HardEvent::MTE2_MTE1>((b1WinIdx & 1) ? self->ctx.fastB1ReadyEv1_ :
-                                                                        self->ctx.fastB1ReadyEv0_);
-                    }
                 }
+                // B 窗口头数据就绪等待: 前置于槽位 wait(数据到达与槽位释放独立,
+                // 两个等待重叠进行, 后释放者生效)
+                if (unlikely(l0bKIdx == 0) && kIdx > 0 && b1Direct) {
+                    WaitFlag<HardEvent::MTE2_MTE1>((b1WinIdx & 1) ? self->ctx.fastB1ReadyEv1_ :
+                                                                    self->ctx.fastB1ReadyEv0_);
+                }
+                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
                 IssueL0ALoadFast<Intf>(self, l0aKIdx, curStepKa, l0a, load3dLocal);
             }
             // L0B 装载: 直连窗口免 DeQue/Free 读已定槽位(b1Direct 单调, 热循环 1 比较),
@@ -552,7 +558,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 curStepKb = self->ctx.stepKbTail;
             }
             if ASCEND_IS_AIC_SCALAR {
-                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+                // MTE1 预排队(与装载段同构): 纯标量设置前置, wait 压至发射前
                 l0a = (l0PingPongFlag != 0) ? l0aPP1 : l0aPP0;
                 l0b = (l0PingPongFlag != 0) ? l0bPP1 : l0bPP0;
                 if (unlikely(l0bKIdx == 0)) {
@@ -563,10 +569,11 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                     if (b1Fast && b1WinIdx == 2) {
                         b1Direct = true;
                     }
-                    if (b1Direct) {
-                        WaitFlag<HardEvent::MTE2_MTE1>((b1WinIdx & 1) ? self->ctx.fastB1ReadyEv1_ :
-                                                                        self->ctx.fastB1ReadyEv0_);
-                    }
+                }
+                // B 窗口头数据就绪等待: 前置于槽位 wait(两等待重叠)
+                if (unlikely(l0bKIdx == 0) && b1Direct) {
+                    WaitFlag<HardEvent::MTE2_MTE1>((b1WinIdx & 1) ? self->ctx.fastB1ReadyEv1_ :
+                                                                    self->ctx.fastB1ReadyEv0_);
                 }
                 const uint32_t kValNext = (kIdx + 2 == kIter) ? tailK : baseK;
                 load3dLocal.kStartPt = l0aKIdx * baseK;
@@ -575,6 +582,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 if (kIdx + 1 == stepKbTailKIdx) {
                     self->ctx.curLoadKbl1_ = (static_cast<uint64_t>(curStepKb) - 1) * baseK + tailK;
                 }
+                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
                 IssueL0ALoadFast<Intf>(self, l0aKIdx, curStepKa, l0a, load3dLocal);
             }
             if (likely(b1Direct)) {
