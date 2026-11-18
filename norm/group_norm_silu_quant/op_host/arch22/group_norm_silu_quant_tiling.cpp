@@ -24,6 +24,7 @@ static const uint64_t INDEX_ACTIVATE_SILU = 2;
 static const uint64_t DIM_0 = 0;
 static const uint64_t DIM_1 = 1;
 static const uint64_t DEFAULT_PROCESSSIZE = 8192;
+static const int64_t PROCESS_SIZE_ALIGNMENT = 256;
 static const uint64_t DEFAULT_NUMGROUPS = 32;
 static const uint64_t BLOCK_SIZE = 32;
 static const int64_t HW_CAP = 4096;
@@ -185,6 +186,12 @@ static void SetTilingParams(const gert::TilingContext* context, GroupNormSiluQua
     tilingData.set_hwNum(hwNum);
     tilingData.set_elemNum(tilingData.get_shapeD() * hwNum);
     tilingData.set_processSize(DEFAULT_PROCESSSIZE);
+    if (hwNum < BLOCK_SIZE / sizeof(uint16_t)) {
+        // Small spatial dimensions run all groups on one core. Avoid reserving full-size
+        // streaming buffers when each group is tiny, leaving UB for channel/statistics buffers.
+        int64_t alignedElemNum = CeilDiv(tilingData.get_elemNum(), PROCESS_SIZE_ALIGNMENT) * PROCESS_SIZE_ALIGNMENT;
+        tilingData.set_processSize(alignedElemNum < DEFAULT_PROCESSSIZE ? alignedElemNum : DEFAULT_PROCESSSIZE);
+    }
     auto quantScaleShape = context->GetDynamicInputShape(INPUT_IDX_QUANT_SCALE, 0)->GetStorageShape();
     tilingData.set_shapeQuantScale(quantScaleShape.GetDim(DIM_0));
 }

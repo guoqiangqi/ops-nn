@@ -58,14 +58,21 @@ TEST_P(GroupNormSiluQuantSmallShapes, TilingAcceptsDocumentedShapesAndSizesAllGr
     ASSERT_TRUE(ExecuteTiling(context, result));
     EXPECT_EQ(result.tilingKey, 1031);
     EXPECT_EQ(result.blockNum, 1);
-    // The first nine fields of the serialized tiling schema are int64_t values.
-    std::array<int64_t, 9> fields;
+    // The first ten fields of the serialized tiling schema are int64_t values.
+    std::array<int64_t, 10> fields;
     ASSERT_GE(result.tilingDataSize, sizeof(fields));
     std::memcpy(fields.data(), result.tilingData.get(), sizeof(fields));
     EXPECT_EQ(fields[0], testCase.groups); // numGroups
     EXPECT_EQ(fields[6], 1); // realCoreNum
     EXPECT_EQ(fields[7], batch * testCase.groups); // numPerCore: allocation includes the last core
     EXPECT_EQ(fields[8], batch * testCase.groups); // numLastCore
+    const int64_t alignedChannels = (channels + 15) / 16 * 16;
+    const int64_t alignedGroups = (batch * testCase.groups + 15) / 16 * 16;
+    // Three FP32 scratch buffers, two double-buffered FP16 queues, channel buffers,
+    // mean/rstd queues and FP32 buffers, plus one 32-byte reduction scratch block.
+    const int64_t allocatedUb = fields[9] * 20 + alignedChannels * 16 + alignedGroups * 12 + 32;
+    EXPECT_GT(fields[9], 0);
+    EXPECT_LE(allocatedUb, compileInfo.ubSizePlatForm);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -78,5 +85,9 @@ INSTANTIATE_TEST_SUITE_P(
         SmallShapeCase{{2, 8, 3}, 1, ge::DT_FLOAT16},
         SmallShapeCase{{2, 8, 3}, 1, ge::DT_BF16},
         SmallShapeCase{{2, 8, 1, 15}, 1, ge::DT_FLOAT16},
-        SmallShapeCase{{2, 8, 1, 15}, 1, ge::DT_BF16}));
+        SmallShapeCase{{2, 8, 1, 15}, 1, ge::DT_BF16},
+        SmallShapeCase{{1, 1344}, 1344, ge::DT_FLOAT16},
+        SmallShapeCase{{1, 1344}, 1344, ge::DT_BF16},
+        SmallShapeCase{{1, 2048, 15}, 32, ge::DT_FLOAT16},
+        SmallShapeCase{{1, 2048, 15}, 32, ge::DT_BF16}));
 } // namespace
