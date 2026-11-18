@@ -732,11 +732,6 @@ bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
     }
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
-    // Reject only this full-load template before forming a potentially overflowing byte product.
-    // The registry can still select a split/recompute template for the same valid shape.
-    if (static_cast<uint64_t>(r1Dim) > ubSize / static_cast<uint64_t>(dtypeSize) / static_cast<uint64_t>(r0Dim)) {
-        return false;
-    }
     int64_t rAlignTo32B = Ops::Base::CeilDiv(static_cast<uint64_t>(r1Dim * r0Dim * dtypeSize), blockSize) * blockSize;
     rAlign = rAlignTo32B / dtypeSize;
     int64_t onceDyUseUbSize = rAlign * dtypeSize;
