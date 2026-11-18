@@ -12,7 +12,7 @@
  * \file cube_op.h
  * \brief ChunkLoss arch35 手写 Cube matmul 流水
  *
- * Pass1 ShuffleK / L1 分片加载；Pass2 FullLoadA 与 dual L0C Fixpipe 重叠。
+ * Pass1 ShuffleK / L1 分片 + 双 L0C；Pass2 FullLoadA + 双 L0C（H=256/L0K=64）。
  */
 #ifndef CHUNKLOSS_ARCH35_CUBE_OP_H_
 #define CHUNKLOSS_ARCH35_CUBE_OP_H_
@@ -20,14 +20,14 @@
 #include "chunk_loss_common_arch35.h"
 #include "chunk_loss_cube_helper.h"
 
-namespace chunkloss {
+namespace NsChunkLoss {
 
 template <typename Element, uint32_t TileM, bool kL0cToUb = false>
 class CubeOp {
 public:
     static constexpr uint32_t STAGES = 2;
-    static constexpr uint32_t kTileHPass2 = kTileH;
-    static constexpr uint32_t kL0KPass2Use = kL0KPass2;
+    static constexpr uint32_t TILE_H_PASS2 = kTileH;
+    static constexpr uint32_t L0K_PASS2_USE = kL0KPass2;
     static constexpr uint32_t L1A_ELEMS = TileM * kL1K;
     // L1B 按 Pass1（N×L1K）与 Pass2（L1K×H）取较大值。
     static constexpr uint32_t L1B_ELEMS = (kTileN * kL1K) > (kL1K * kTileH) ? (kTileN* kL1K) : (kL1K* kTileH);
@@ -62,8 +62,9 @@ public:
         l0A_[1] = l0aBuf_.GetWithOffset<Element>(L0A_ELEMS, L0A_ELEMS * sizeof(Element));
         l0B_[0] = l0bBuf_.GetWithOffset<Element>(L0B_ELEMS, 0);
         l0B_[1] = l0bBuf_.GetWithOffset<Element>(L0B_ELEMS, L0B_ELEMS * sizeof(Element));
-        // Dual L0C for Pass2: each bank holds TileM×kTileH (128×256) floats.
-        static_assert(TileM * kTileHPass2 <= L0C_ELEMS / STAGES, "Pass2 L0C bank OOB");
+        // Pass1/Pass2 共用双 L0C bank（TileM×N / TileM×H，H=256 时各占半片）。
+        static_assert(TileM * kTileN <= L0C_ELEMS / STAGES, "Pass1 L0C bank OOB");
+        static_assert(TileM * TILE_H_PASS2 <= L0C_ELEMS / STAGES, "Pass2 L0C bank OOB");
         constexpr uint32_t kL0cBank = L0C_ELEMS / STAGES;
         l0C_[0] = l0cBuf_.GetWithOffset<float>(kL0cBank, 0);
         l0C_[1] = l0cBuf_.GetWithOffset<float>(kL0cBank, kL0cBank * sizeof(float));
@@ -71,11 +72,13 @@ public:
         l1Id_ = 0;
         l0AId_ = 0;
         l0BId_ = 0;
+        zCId_ = 0;
         dhCId_ = 0;
         eventPingPong_ = 0;
         writeToUb_ = false;
         dhAResident_ = false;
         dhBPreloaded_ = false;
+        fenceFix_ = false;
         SetEventFlag();
     }
 
@@ -117,6 +120,7 @@ public:
         l1Id_ = 0;
         l0AId_ = 0;
         l0BId_ = 0;
+        zCId_ = 0;
         dhCId_ = 0;
         eventPingPong_ = 0;
         writeToUb_ = false;
@@ -124,6 +128,9 @@ public:
         dhBPreloaded_ = false;
         SetEventFlag();
     }
+
+    /** Pass2 AtomicAdd：FIX→M 保证 Fixpipe 归约顺序确定性（默认开启）。 */
+    CHUNKLOSS_DEVICE void SetPass2Fence(bool enable) { fenceFix_ = enable; }
 
     CHUNKLOSS_DEVICE void SetUbDst(const AscendC::LocalTensor<float>& ub, uint32_t dstStride)
     {
@@ -227,15 +234,14 @@ public:
                     CHUNKLOSS_SET_FLAG(MTE1, M, EVENT_ID0);
                     CHUNKLOSS_WAIT_FLAG(MTE1, M, EVENT_ID0);
 
-                    // Always Wait FIX_M on first K of a tile (GM + L0C). SoftSync skips this
-                    // under ENABLE_UNIT_FLAG because Pass2 uses a fresh BlockMmad; we share CubeOp.
+                    AscendC::TEventID evFixZ = (zCId_ == 0u) ? EVENT_ID0 : EVENT_ID1;
                     if (kLoop == 0u && kp == 0u) {
-                        CHUNKLOSS_WAIT_FLAG(FIX, M, EVENT_ID0);
+                        CHUNKLOSS_WAIT_FLAG(FIX, M, evFixZ);
                     }
                     const bool initC = (kLoop == 0u && kp == 0u);
                     uint8_t unitFlag = (lastK && kp + 1u >= kPartLoop) ? static_cast<uint8_t>(0b11) :
                                                                          static_cast<uint8_t>(0b10);
-                    MmadUnit(l0C_[0], l0A_[l0AId_], l0B_[l0BId_], mmadM, actualN, kPart, initC, unitFlag);
+                    MmadUnit(l0C_[zCId_], l0A_[l0AId_], l0B_[l0BId_], mmadM, actualN, kPart, initC, unitFlag);
                     CHUNKLOSS_SET_FLAG(M, MTE1, evL0B);
                     l0BId_ = (l0BId_ + 1u < STAGES) ? (l0BId_ + 1u) : 0u;
                     CHUNKLOSS_SET_FLAG(M, MTE1, evL0A);
@@ -256,13 +262,14 @@ public:
                     CHUNKLOSS_SET_FLAG(MTE1, M, EVENT_ID0);
                     CHUNKLOSS_WAIT_FLAG(MTE1, M, EVENT_ID0);
 
+                    AscendC::TEventID evFixZ = (zCId_ == 0u) ? EVENT_ID0 : EVENT_ID1;
                     if (kLoop == 0u && kp == 0u) {
-                        CHUNKLOSS_WAIT_FLAG(FIX, M, EVENT_ID0);
+                        CHUNKLOSS_WAIT_FLAG(FIX, M, evFixZ);
                     }
                     const bool initC = (kLoop == 0u && kp == 0u);
                     uint8_t unitFlag = (lastK && kp + 1u >= kPartLoop) ? static_cast<uint8_t>(0b11) :
                                                                          static_cast<uint8_t>(0b10);
-                    MmadUnit(l0C_[0], l0A_[l0Id], l0B_[l0Id], mmadM, actualN, kPart, initC, unitFlag);
+                    MmadUnit(l0C_[zCId_], l0A_[l0Id], l0B_[l0Id], mmadM, actualN, kPart, initC, unitFlag);
                     CHUNKLOSS_SET_FLAG(M, MTE1, ev);
                     eventPingPong_ = 1 - eventPingPong_;
                 }
@@ -273,20 +280,21 @@ public:
         }
 
         const uint8_t unitFlag = 0b11;
+        AscendC::TEventID evFixZ = (zCId_ == 0u) ? EVENT_ID0 : EVENT_ID1;
         if constexpr (kL0cToUb) {
             if (writeToUb_) {
                 // Must pass actualM (not mAlign): dualDstCtl splits mSize/2 per AIV.
                 // Rem e.g. M=28 → half=14; mAlign=32 would split 16+16 and misalign AIV1.
-                FixpipeUbSplitM(ubC_, l0C_[0], actualM, actualN, ubDstStride_, unitFlag);
+                FixpipeUbSplitM(ubC_, l0C_[zCId_], actualM, actualN, ubDstStride_, unitFlag);
                 writeToUb_ = false;
             }
-            // Post FIX_M so next Pass1 tile / Pass2 can Wait (shared CubeOp, not SoftSync).
-            CHUNKLOSS_SET_FLAG(FIX, M, EVENT_ID0);
+            CHUNKLOSS_SET_FLAG(FIX, M, evFixZ);
         } else {
-            // Keep fp32 for AIV online LSE (avoid Element round-trip vs fp32 golden).
-            FixpipeGmRowMajor<float, float>(gmOut, l0C_[0], actualM, actualN, kTileN, unitFlag);
-            CHUNKLOSS_SET_FLAG(FIX, M, EVENT_ID0);
+            // Pass1 写出 fp32，供 AIV online LSE。
+            FixpipeGmRowMajor<float, float>(gmOut, l0C_[zCId_], actualM, actualN, kTileN, unitFlag);
+            CHUNKLOSS_SET_FLAG(FIX, M, evFixZ);
         }
+        zCId_ = (zCId_ + 1u < STAGES) ? (zCId_ + 1u) : 0u;
     }
 
     CHUNKLOSS_DEVICE void MatmulDH(AscendC::GlobalTensor<Element> gmDz, AscendC::GlobalTensor<Element> gmW,
@@ -378,9 +386,10 @@ public:
 
         if (doFixpipe) {
             FixpipeGmRowMajor<float, float>(gmOut, l0C_[dhCId_], actualM, actualH, fullH, 0b11);
-            // Per-bank FIX flag: next reuse of this L0C bank waits; other bank can Mmad now.
-            AscendC::TEventID evFix = (dhCId_ == 0u) ? EVENT_ID0 : EVENT_ID1;
-            CHUNKLOSS_SET_FLAG(FIX, M, evFix);
+            if (fenceFix_) {
+                AscendC::TEventID evFix = (dhCId_ == 0u) ? EVENT_ID0 : EVENT_ID1;
+                CHUNKLOSS_SET_FLAG(FIX, M, evFix);
+            }
             dhCId_ = (dhCId_ + 1u < STAGES) ? (dhCId_ + 1u) : 0u;
         }
     }
@@ -398,13 +407,12 @@ private:
     CHUNKLOSS_DEVICE void RunDhKParts(uint32_t actualM, uint32_t actualH, uint32_t kAct, int32_t kRowAlign,
                                       int32_t hAlign, int32_t mAlign, uint32_t mmadM, bool initCTile, bool lastTile)
     {
-        const uint32_t kPartLoop = CeilDivU(kAct, kL0KPass2Use);
-        AscendC::TEventID evFix = (dhCId_ == 0u) ? EVENT_ID0 : EVENT_ID1;
+        const uint32_t kPartLoop = CeilDivU(kAct, L0K_PASS2_USE);
         for (uint32_t kp = 0; kp < kPartLoop; ++kp) {
-            const uint32_t kPart = (kp + 1u < kPartLoop) ? kL0KPass2Use : (kAct - kp * kL0KPass2Use);
+            const uint32_t kPart = (kp + 1u < kPartLoop) ? L0K_PASS2_USE : (kAct - kp * L0K_PASS2_USE);
             const uint32_t kPartAlign = CeilAlignU(kPart, kC0Fp16);
-            const uint32_t l1AOff = kp * kL0KPass2Use * static_cast<uint32_t>(mAlign);
-            const int32_t mFracStart = static_cast<int32_t>((kp * kL0KPass2Use) / kCubeBlock);
+            const uint32_t l1AOff = kp * L0K_PASS2_USE * static_cast<uint32_t>(mAlign);
+            const int32_t mFracStart = static_cast<int32_t>((kp * L0K_PASS2_USE) / kCubeBlock);
             const int32_t mFracCount = static_cast<int32_t>(kPartAlign / kCubeBlock);
             AscendC::TEventID evL0A = (l0AId_ == 0u) ? EVENT_ID4 : EVENT_ID5;
             AscendC::TEventID evL0B = (l0BId_ == 0u) ? EVENT_ID6 : EVENT_ID7;
@@ -417,8 +425,8 @@ private:
             CHUNKLOSS_SET_FLAG(MTE1, M, EVENT_ID0);
             CHUNKLOSS_WAIT_FLAG(MTE1, M, EVENT_ID0);
 
-            // Wait only this bank's prior Fixpipe (dual L0C: other bank can still be draining).
-            if (initCTile && kp == 0u) {
+            AscendC::TEventID evFix = (dhCId_ == 0u) ? EVENT_ID0 : EVENT_ID1;
+            if (fenceFix_ && initCTile && kp == 0u) {
                 CHUNKLOSS_WAIT_FLAG(FIX, M, evFix);
             }
             const bool initC = initCTile && (kp == 0u);
@@ -476,10 +484,12 @@ private:
     AscendC::LocalTensor<Element> l0A_[STAGES];
     AscendC::LocalTensor<Element> l0B_[STAGES];
     AscendC::LocalTensor<float> l0C_[STAGES];
+    uint32_t zCId_{0};
+    uint32_t dhCId_{0};
+    bool fenceFix_{false};
     uint32_t l1Id_{0};
     uint32_t l0AId_{0};
     uint32_t l0BId_{0};
-    uint32_t dhCId_{0};
     int32_t eventPingPong_{0};
     bool writeToUb_{false};
     bool dhAResident_{false};
@@ -488,6 +498,6 @@ private:
     uint32_t ubDstStride_{0};
 };
 
-} // namespace chunkloss
+} // namespace NsChunkLoss
 
 #endif
