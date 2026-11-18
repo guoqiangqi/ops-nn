@@ -108,6 +108,13 @@ def expected_optypes(vendor, roots):
                 continue
             for t in re.findall(r"REG_OP\(\s*([A-Za-z0-9_]+)", text):
                 names[norm(t)] = t
+    # ops-info 的 key 是该包真正编译/注册的 op type（与 <op>_def.cpp 的 OP_ADD 对应）
+    for cfg in vendor.rglob("aic-ascend950-ops-info*.json"):
+        try:
+            for key in json.loads(cfg.read_text(encoding="utf-8")).keys():
+                names.setdefault(norm(key), key)
+        except Exception:
+            continue
     if names:
         return names, {}
     names = discover_types(vendor, roots)

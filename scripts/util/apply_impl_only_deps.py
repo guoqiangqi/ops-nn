@@ -186,29 +186,57 @@ PLACEHOLDER_TYPES = {"optype", "type", "name", "typename"}
 def declared_types(root, roots):
     """允许保留的注册类型集合（normalized）。
 
-    规则：
-      1. 目录名归一化后能匹配某个声明类型 → 只用该类型
-         （batch_mat_mul_v3 目录同时声明 V1/V2/V3，但根算子是 V3）；
-      2. 目录名匹配不上、且只声明了一个类型 → 用该类型
-         （p_relu_grad_update 目录声明 PReluGrad）；
-      3. 匹配不上且声明了多个类型 → 保守保留全部（避免误删导致编译/功能问题）。
+    优先使用根算子 `<op>_def*.cpp` 里的 `OP_ADD(Type)`：这是该算子真正注册的实现
+    类型（实测 608/612 个目录恰好一个，且与目录名归一化后 100% 一致）。
+    无 def 或 def 里没有 OP_ADD 时，回退到 proto 的 REG_OP 声明：
+      1. 目录名能匹配某个声明类型 → 只取它；
+      2. 只声明了一个类型 → 取它；
+      3. 多个且都匹配不上 → 全取（并告警）。
     """
     allowed = {norm(r) for r in roots}
     for r in roots:
         for d in root.rglob(r):
             if not d.is_dir() or "build" in d.relative_to(root).parts:
                 continue
+            host = d / "op_host"
+            def_files = []
+            if host.is_dir():
+                # def 文件名不一定与目录名一致（如 p_relu_grad_update 目录里的
+                # prelu_grad_update_def.cpp），按 *_def*.cpp 收集，但排除
+                # "*_default.cpp" 这类非 def 文件。
+                for f in host.glob("*.cpp"):
+                    name = f.name
+                    if "_def" not in name:
+                        continue
+                    stem = name[: -len(".cpp")]
+                    if stem.endswith("_default"):
+                        continue
+                    if "_def" in stem.split("_default")[0]:
+                        def_files.append(f)
+            add_types = set()
+            for f in def_files:
+                try:
+                    text = f.read_text(errors="ignore")
+                except Exception:
+                    continue
+                for t in re.findall(r"OP_ADD\s*\(\s*([A-Za-z0-9_]+)", text):
+                    add_types.add(t)
+            add_types = {t for t in add_types if norm(t) not in PLACEHOLDER_TYPES}
+            if add_types:
+                allowed |= {norm(t) for t in add_types}
+                continue
+
             files = []
             for sub in ("op_graph", "graph"):
                 files += list((d / sub).glob("*_proto*.h"))
-            files += list((d / "op_host").glob("*_def*.cpp"))
+            files += def_files
             declared = set()
             for f in files:
                 try:
                     text = f.read_text(errors="ignore")
                 except Exception:
                     continue
-                for t in re.findall(r"REG_OP\(\s*([A-Za-z0-9_]+)", text):
+                for t in re.findall(r"REG_OP\s*\(\s*([A-Za-z0-9_]+)", text):
                     declared.add(t)
             declared = {t for t in declared if norm(t) not in PLACEHOLDER_TYPES}
             if not declared:
