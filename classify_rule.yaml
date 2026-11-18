@@ -63,13 +63,19 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/group_norm_grad/op_kernel/arch35/
                 - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad_apt.cpp
                 - ops/ops-nn/norm/group_norm_v2/op_host/arch35/group_norm_v2_tiling_arch35.cpp
+                - ops/ops-nn/norm/group_norm_v2/op_host/arch35/group_norm_v2_tiling_arch35.h
+                - ops/ops-nn/norm/group_norm_v2/op_host/config/ascend950/
+                - ops/ops-nn/norm/group_norm_v2/op_kernel/arch35/
+                - ops/ops-nn/norm/group_norm_v2/op_kernel/group_norm_v2_apt.cpp
+                - ops/ops-nn/norm/group_norm_v2/CMakeLists.txt
                 - ops/ops-nn/norm/layer_norm_v3/op_host/arch35/layer_norm_v3_tiling_arch35.cpp
                 - ops/ops-nn/norm/layer_norm_v3/op_host/arch35/layer_norm_v3_tiling_base.cpp
                 - ops/ops-nn/norm/layer_norm_v3/CMakeLists.txt
                 - ops/ops-nn/norm/lp_norm_v2/op_host/arch35/lp_norm_v2_tiling_arch35.cpp
                 - ops/ops-nn/norm/lp_norm_v2/op_host/arch35/lp_norm_v2_tiling_arch35.h
-                - ops/ops-nn/norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_dag.h
-                - ops/ops-nn/norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_tiling_struct.h
+                - ops/ops-nn/norm/lp_norm_v2/op_host/config/ascend950/
+                - ops/ops-nn/norm/lp_norm_v2/op_kernel/arch35/
+                - ops/ops-nn/norm/lp_norm_v2/op_kernel/lp_norm_v2_apt.cpp
                 - ops/ops-nn/norm/lp_norm_v2/CMakeLists.txt
                 - ops/ops-nn/norm/layer_norm_v4/op_host/config/ascend950/
                 - ops/ops-nn/norm/layer_norm_v4/op_host/layer_norm_v4_regbase_two_pass_perf_tiling.cpp
@@ -129,6 +135,11 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/rms_norm_hi_f4_quant/
                 - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/
                 - ops/ops-nn/norm/rms_norm_grad_quant/
+                - ops/ops-nn/activation/confusion_softmax_grad/
+                - ops/ops-nn/activation/log_softmax_grad/
+                - ops/ops-nn/activation/log_softmax_v2/
+                - ops/ops-nn/activation/softmax_grad/
+                - ops/ops-nn/activation/softmax_v2/
             opensource_style: null
             kernel_style: null
         unrelease:
@@ -141,6 +152,16 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/examples/
                 - ops/ops-nn/norm/rms_norm_grad_quant/tests/
                 - ops/ops-nn/norm/rms_norm_grad_quant/examples/
+                - ops/ops-nn/activation/confusion_softmax_grad/tests/
+                - ops/ops-nn/activation/confusion_softmax_grad/examples/
+                - ops/ops-nn/activation/log_softmax_grad/tests/
+                - ops/ops-nn/activation/log_softmax_grad/examples/
+                - ops/ops-nn/activation/log_softmax_v2/tests/
+                - ops/ops-nn/activation/log_softmax_v2/examples/
+                - ops/ops-nn/activation/softmax_grad/tests/
+                - ops/ops-nn/activation/softmax_grad/examples/
+                - ops/ops-nn/activation/softmax_v2/tests/
+                - ops/ops-nn/activation/softmax_v2/examples/
             non_delivery: null
             open_source: null
 
@@ -620,8 +641,6 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/leaky_relu/op_api/
         - ops/ops-nn/activation/leaky_relu_grad/op_api/
         - ops/ops-nn/activation/log_sigmoid/op_api/
-        - ops/ops-nn/activation/log_softmax_grad/op_api/
-        - ops/ops-nn/activation/log_softmax_v2/op_api/
         - ops/ops-nn/activation/mish/op_api/
         - ops/ops-nn/activation/mish_grad/op_api/
         - ops/ops-nn/activation/p_relu/op_api/
@@ -639,8 +658,6 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/situ_glu_grad/
         - ops/ops-nn/activation/situ_glu_group/
         - ops/ops-nn/activation/softmax_cross_entropy_with_logits/op_api/
-        - ops/ops-nn/activation/softmax_grad/op_api/
-        - ops/ops-nn/activation/softmax_v2/op_api/
         - ops/ops-nn/activation/softplus_v2/op_api/
         - ops/ops-nn/activation/softplus_v2_grad/op_api/
         - ops/ops-nn/activation/softplus_v2_grad/op_graph/
@@ -715,10 +732,6 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/log_sigmoid/examples/
         - ops/ops-nn/activation/logsigmoid_grad/tests/
         - ops/ops-nn/activation/logsigmoid_grad/examples/
-        - ops/ops-nn/activation/log_softmax_grad/tests/
-        - ops/ops-nn/activation/log_softmax_grad/examples/
-        - ops/ops-nn/activation/log_softmax_v2/tests/
-        - ops/ops-nn/activation/log_softmax_v2/examples/
         - ops/ops-nn/activation/mish/tests/
         - ops/ops-nn/activation/mish/examples/
         - ops/ops-nn/activation/mish_grad/tests/
@@ -741,10 +754,6 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/situ_glu_group/tests/
         - ops/ops-nn/activation/situ_glu_group/examples/
         - ops/ops-nn/activation/softmax_cross_entropy_with_logits/examples/
-        - ops/ops-nn/activation/softmax_grad/tests/
-        - ops/ops-nn/activation/softmax_grad/examples/
-        - ops/ops-nn/activation/softmax_v2/tests/
-        - ops/ops-nn/activation/softmax_v2/examples/
         - ops/ops-nn/activation/softplus_v2/tests/
         - ops/ops-nn/activation/softplus_v2/examples/
         - ops/ops-nn/activation/softplus_v2_grad/tests/
