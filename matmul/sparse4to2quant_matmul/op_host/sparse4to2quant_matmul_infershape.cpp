@@ -40,9 +40,10 @@ static ge::graphStatus InferShapeForSparse4to2QuantMatmul(gert::InferShapeContex
             Ops::Base::ToString(*weightShape).c_str());
 
     if (xShape->GetDimNum() != ND_DIM_NUM || weightShape->GetDimNum() != ND_DIM_NUM) {
-        CUBE_INNER_ERR_REPORT(opName,
-                              "Input x and sparseWeight shape only support two dims shape, actually is %zu and %zu.",
-                              xShape->GetDimNum(), weightShape->GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            opName, "x, sparse_weight",
+            std::to_string(xShape->GetDimNum()) + "D, " + std::to_string(weightShape->GetDimNum()) + "D",
+            "the shape dims of x and sparse_weight must be 2D");
         return ge::GRAPH_FAILED;
     }
 
@@ -55,12 +56,11 @@ static ge::graphStatus InferShapeForSparse4to2QuantMatmul(gert::InferShapeContex
 
     int64_t xKDimAlign = (xKDim + SPARSE_ATOMIC_SIZE - 1) / SPARSE_ATOMIC_SIZE * SPARSE_ATOMIC_SIZE;
 
-    OP_CHECK_IF(
-        xKDimAlign != weightKDim + weightKDim,
-        CUBE_INNER_ERR_REPORT(
-            opName, "Input x k dim (8-aligned) must be double sparseWeight k dim , but x is %ld, sparseWeight is %ld.",
-            xKDimAlign, weightKDim),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xKDimAlign != weightKDim + weightKDim,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    opName, "x K, sparse_weight K", std::to_string(xKDimAlign) + ", " + std::to_string(weightKDim),
+                    "the 8-aligned K dimension of x must be double the K dimension of sparse_weight"),
+                return ge::GRAPH_FAILED);
 
     yShape->SetDimNum(0);
     yShape->AppendDim(mDim);
