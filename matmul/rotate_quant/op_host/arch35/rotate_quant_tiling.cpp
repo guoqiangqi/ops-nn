@@ -202,33 +202,37 @@ ge::graphStatus RotateQuantAptTiling::GetShapeAttrsInfo()
     OP_TILING_CHECK(AnalyzeAttrs() != ge::GRAPH_SUCCESS,
                     OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "attrs", "the attrs are invalid"),
                     return ge::GRAPH_FAILED);
+    // 失败诊断取值防御: desc/shape指针先判空(为空输出"null"), 不依赖CheckContext前置判空的隐式耦合,
+    // 避免错误路径上再次解引用可能为空的context数据导致崩溃而非返回失败
+    auto dtypeOf = [this](bool isInput, uint32_t idx) -> std::string {
+        const auto* desc = isInput ? context_->GetInputDesc(idx) : context_->GetOutputDesc(idx);
+        return desc == nullptr ? std::string("null") : ge::TypeUtils::DataTypeToSerialString(desc->GetDataType());
+    };
+    auto shapeOf = [this](bool isInput, uint32_t idx) -> std::string {
+        const auto* shape = isInput ? context_->GetInputShape(idx) : context_->GetOutputShape(idx);
+        return shape == nullptr ? std::string("null") : Shape2String(shape->GetStorageShape());
+    };
     OP_TILING_CHECK(
         AnalyzeDtype() != ge::GRAPH_SUCCESS,
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x, rotation, y, scale",
-            Ops::NN::FormatString(
-                "%s, %s, %s, %s",
-                ge::TypeUtils::DataTypeToSerialString(context_->GetInputDesc(X_INDEX)->GetDataType()).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(context_->GetInputDesc(ROT_INDEX)->GetDataType()).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(context_->GetOutputDesc(Y_INDEX)->GetDataType()).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(context_->GetOutputDesc(SCALE_INDEX)->GetDataType()).c_str())
+            Ops::NN::FormatString("%s, %s, %s, %s", dtypeOf(true, X_INDEX).c_str(), dtypeOf(true, ROT_INDEX).c_str(),
+                                  dtypeOf(false, Y_INDEX).c_str(), dtypeOf(false, SCALE_INDEX).c_str())
                 .c_str(),
             "the dtypes of x, rotation, y and scale are invalid"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(AnalyzeGroups() != ge::GRAPH_SUCCESS,
                     OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(inputParams_.opName, "groups", "the groups are invalid"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(AnalyzeShapes() != ge::GRAPH_SUCCESS,
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        inputParams_.opName, "x, rotation, y, scale",
-                        Ops::NN::FormatString(
-                            "%s, %s, %s, %s", Shape2String(context_->GetInputShape(X_INDEX)->GetStorageShape()).c_str(),
-                            Shape2String(context_->GetInputShape(ROT_INDEX)->GetStorageShape()).c_str(),
-                            Shape2String(context_->GetOutputShape(Y_INDEX)->GetStorageShape()).c_str(),
-                            Shape2String(context_->GetOutputShape(SCALE_INDEX)->GetStorageShape()).c_str())
-                            .c_str(),
-                        "the shapes of x, rotation, y and scale are invalid"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        AnalyzeShapes() != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            inputParams_.opName, "x, rotation, y, scale",
+            Ops::NN::FormatString("%s, %s, %s, %s", shapeOf(true, X_INDEX).c_str(), shapeOf(true, ROT_INDEX).c_str(),
+                                  shapeOf(false, Y_INDEX).c_str(), shapeOf(false, SCALE_INDEX).c_str())
+                .c_str(),
+            "the shapes of x, rotation, y and scale are invalid"),
+        return ge::GRAPH_FAILED);
 
     OP_LOGD(inputParams_.opName, "Input params: MNK[%ld, %ld, %ld], nKRatio[%ld].", inputParams_.M, inputParams_.N,
             inputParams_.K, inputParams_.nKRatio);
@@ -347,11 +351,12 @@ ge::graphStatus RotateQuantAptTiling::CheckAlphaInput()
     if (alphaDesc == nullptr) {
         return ge::GRAPH_SUCCESS;
     }
-    OP_TILING_CHECK(
-        inputParams_.yDtype == Ops::NN::DT_HIFLOAT4,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "alpha", "not null",
-                                              "alpha is only supported for mxfp4/mxfp8 output, not for hif4"),
-        return ge::GRAPH_FAILED);
+    // 非法方为y的输出dtype(hif4不支持alpha输入), 日志归因到y而非alpha本身
+    OP_TILING_CHECK(inputParams_.yDtype == Ops::NN::DT_HIFLOAT4,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.yDtype).c_str(),
+                        "alpha is only supported for mxfp4/mxfp8 output, not for hif4"),
+                    return ge::GRAPH_FAILED);
     auto alphaDtype = alphaDesc->GetDataType();
     OP_TILING_CHECK(alphaDtype != ge::DT_BF16,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "alpha",
