@@ -63,6 +63,7 @@ static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Opera
     std::vector<float> means;
     std::vector<float> stds;
     ge::AscendString attrs_string;
+    OP_LOGE(op_dest.GetName().c_str(), "dxl lmcc is ops-nn");
     try {
         if (ge::GRAPH_SUCCESS == op_src.GetAttr("attribute", attrs_string)) {
             json attrs = json::parse(attrs_string.GetString());
@@ -72,8 +73,15 @@ static Status ParseParamsBoundingBoxDecode(const ge::Operator& op_src, ge::Opera
                 }
             }
         }
-        if (max_shape.empty() || means.empty() || stds.empty()) {
+        if (max_shape.empty()) {
             return FAILED;
+        }
+        // means/stds 在 op def 中为可选属性，onnx 未携带或为空时补算子默认值，与 V2 通路保持一致
+        if (means.empty()) {
+            means = {0.0f, 0.0f, 0.0f, 0.0f};
+        }
+        if (stds.empty()) {
+            stds = {1.0f, 1.0f, 1.0f, 1.0f};
         }
 
         op_dest.SetAttr("max_shape", max_shape);
