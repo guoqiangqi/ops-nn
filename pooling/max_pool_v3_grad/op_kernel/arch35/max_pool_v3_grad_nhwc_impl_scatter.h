@@ -24,7 +24,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../pool_grad_common/arch35/max_pool_grad_struct.h"
 #include "max_pool_v3_grad_scatter.h"
-#include "max_pool_v3_grad_nhwc_int.h"
 
 namespace MaxPoolV3GradNHWCNameSpace {
 
@@ -282,44 +281,23 @@ template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::Backward()
 {
     uint32_t calcCount = static_cast<uint32_t>(nOutputActual_ * hOutputActual_ * wOutputActual_ * cAligned_);
-    if constexpr (std::is_integral<T>::value) {
-        LocalTensor<T> yLocal = outputQue_.AllocTensor<T>();
-        Duplicate(yLocal, T(0), calcCount);
-        SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
-        WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
-        LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
-        LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
-        uint32_t magicW = 0;
-        uint32_t shiftW = 0;
-        GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(tilingData_.base.wOutput));
-        IntegerBackwardVF<T, IS_CHECK_RANGE>(
-            (__ubuf__ T*)yLocal.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
-            (__ubuf__ int32_t*)argmaxLocal.GetPhyAddr(), nOutputActual_, hArgmaxActual_, wArgmaxActual_, cOutputActual_,
-            cAligned_, hOutputActual_, wOutputActual_, hAxisIndex_ * tilingData_.base.hOutputInner,
-            wAxisIndex_ * tilingData_.base.wOutputInner, tilingData_.base.wOutput, magicW, shiftW);
-        SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
-        WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
-        outputQue_.EnQue(yLocal);
-        gradQue_.FreeTensor(gradLocal);
-    } else {
-        LocalTensor<float> yLocal = outputQue_.AllocTensor<float>();
-        Duplicate(yLocal, 0.f, calcCount);
-        SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
-        WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
-        LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
-        LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
+    LocalTensor<float> yLocal = outputQue_.AllocTensor<float>();
+    Duplicate(yLocal, 0.f, calcCount);
+    SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
+    WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
+    LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
+    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
 
-        BackwardCompute((__ubuf__ float*)yLocal.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
-                        (__ubuf__ INDEX_T*)argmaxLocal.GetPhyAddr());
-        SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
-        WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
+    BackwardCompute((__ubuf__ float*)yLocal.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
+                    (__ubuf__ INDEX_T*)argmaxLocal.GetPhyAddr());
+    SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
+    WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
 
-        if constexpr (std::negation<std::is_same<T, float>>::value) {
-            Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calcCount);
-        }
-        outputQue_.EnQue(yLocal);
-        gradQue_.FreeTensor(gradLocal);
+    if constexpr (std::negation<std::is_same<T, float>>::value) {
+        Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calcCount);
     }
+    outputQue_.EnQue(yLocal);
+    gradQue_.FreeTensor(gradLocal);
 }
 
 // ==================== VDrainToMte2: 前向 V loads → 反向 grad MTE2 写排序 ====================

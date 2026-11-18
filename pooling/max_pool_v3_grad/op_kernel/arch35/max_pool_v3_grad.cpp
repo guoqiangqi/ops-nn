@@ -29,6 +29,8 @@
 
 #include "max_pool_v3_grad_nhwc_impl_gather.h"
 #include "max_pool_v3_grad_nhwc_big_kernel.h"
+#include "max_pool_v3_grad_nhwc_int_impl_gather.h"
+#include "max_pool_v3_grad_nhwc_int_big_kernel.h"
 
 using namespace AscendC;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
@@ -63,12 +65,20 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
             op.Process();
         }
     } else if constexpr (KERNEL_MODE == TPL_NHWC_KERNEL && FORMAT == TPL_NHWC_FORMAT && INDICES_DTYPE == TPL_INT32 &&
+                         std::is_integral_v<DTYPE_ORIG_INPUT>) {
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolV3GradNHWCTilingData, tilingData, tiling);
+        if (tilingData.isBigKernel) {
+            MaxPoolV3GradNHWCIntNameSpace::MaxPoolV3GradNHWCBigKernel<DTYPE_ORIG_INPUT, int32_t, IS_CHECK_RANGE> op;
+            op.Init(orig_input, orig_output, grad, out_grad, tilingData, pipe);
+            op.Process();
+        } else {
+            MaxPoolV3GradNHWCIntNameSpace::MaxPoolV3GradNHWCSmallKernel<DTYPE_ORIG_INPUT, int32_t, IS_CHECK_RANGE> op;
+            op.Init(orig_input, orig_output, grad, out_grad, tilingData, pipe);
+            op.Process();
+        }
+    } else if constexpr (KERNEL_MODE == TPL_NHWC_KERNEL && FORMAT == TPL_NHWC_FORMAT && INDICES_DTYPE == TPL_INT32 &&
                          (std::is_same_v<DTYPE_ORIG_INPUT, float> || std::is_same_v<DTYPE_ORIG_INPUT, half> ||
-                          std::is_same_v<DTYPE_ORIG_INPUT, bfloat16_t> || std::is_same_v<DTYPE_ORIG_INPUT, int8_t> ||
-                          std::is_same_v<DTYPE_ORIG_INPUT, uint8_t> || std::is_same_v<DTYPE_ORIG_INPUT, int16_t> ||
-                          std::is_same_v<DTYPE_ORIG_INPUT, uint16_t> || std::is_same_v<DTYPE_ORIG_INPUT, int32_t> ||
-                          std::is_same_v<DTYPE_ORIG_INPUT, int64_t>)) {
-        // NHWC 快速通道支持浮点与 8/16/32/64 位整数。
+                          std::is_same_v<DTYPE_ORIG_INPUT, bfloat16_t>)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPoolV3GradNHWCTilingData, tilingData, tiling);
         if (tilingData.isBigKernel) {
             MaxPoolV3GradNHWCBigKernel<DTYPE_ORIG_INPUT, int32_t, IS_CHECK_RANGE> op;

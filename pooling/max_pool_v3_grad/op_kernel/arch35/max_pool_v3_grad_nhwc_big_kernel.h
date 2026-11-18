@@ -323,8 +323,8 @@ __simd_vf__ inline void InitMergeBufferVF(__ubuf__ T* maxValAddr, __ubuf__ INDEX
     Reg::RegTensor<T> negInfReg;
     Reg::RegTensor<int32_t> initIdxReg;
     Reg::UnalignRegForStore u0;
-    DuplicateLowestValueVF<T>(negInfReg);
-    Reg::Duplicate(initIdxReg, static_cast<int32_t>(curOriginIndex));
+    PoolUtils::Compute::DuplicateNegInfRegVF<T>(negInfReg);
+    Reg::Duplicate(initIdxReg, static_cast<int32_t>(curOriginIndex), maskAll);
     __ubuf__ T* maxDst = maxValAddr;
     Reg::StoreUnAlign(maxDst, negInfReg, u0, static_cast<uint32_t>(vc));
     Reg::StoreUnAlignPost(maxDst, u0, 0);
@@ -371,13 +371,13 @@ __simd_vf__ inline void ComputeSingleArgmaxVF(__ubuf__ T* xSrcBase, __ubuf__ IND
         Reg::LoadUnAlignPre(ul0, idxSrc);
         Reg::LoadUnAlign(idxReg, ul0, idxSrc, static_cast<uint32_t>(vc));
     } else {
-        DuplicateLowestValueVF<T>(maxReg);
-        Reg::Duplicate(idxReg, static_cast<int32_t>(curOriginIndex));
+        PoolUtils::Compute::DuplicateNegInfRegVF<T>(maxReg);
+        Reg::Duplicate(idxReg, static_cast<int32_t>(curOriginIndex), maskAll);
     }
     Reg::RegTensor<int32_t> hFlatReg;
     for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
         const int32_t hFlat = static_cast<int32_t>(curOriginIndex) + h * inW;
-        Reg::Duplicate(hFlatReg, hFlat);
+        Reg::Duplicate(hFlatReg, hFlat, maskAll);
         for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
             auto srcAddr = xSrcBase + h * rowStride + w * cAlignedC;
             Reg::DataCopy(xReg, srcAddr);
@@ -385,11 +385,10 @@ __simd_vf__ inline void ComputeSingleArgmaxVF(__ubuf__ T* xSrcBase, __ubuf__ IND
             Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, maskAll);
             Reg::MaskXor(updMask, gtMask, nanMask, maskAll);
             Reg::Max(maxReg, xReg, maxReg, maskAll);
-            Reg::MaskReg indexMask = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
-            Reg::Adds(candIdx, hFlatReg, static_cast<int32_t>(w), indexMask);
-            if constexpr (sizeof(T) != sizeof(int32_t)) {
+            Reg::Adds(candIdx, hFlatReg, static_cast<int32_t>(w), maskAll);
+            if constexpr (sizeof(int32_t) / sizeof(T) == 2) {
                 Reg::MaskReg updMaskB32;
-                updMaskB32 = ValueMaskToIndexMask<T>(updMask);
+                Reg::UnPack(updMaskB32, updMask);
                 Reg::Select(idxReg, candIdx, idxReg, updMaskB32);
             } else {
                 Reg::Select(idxReg, candIdx, idxReg, updMask);

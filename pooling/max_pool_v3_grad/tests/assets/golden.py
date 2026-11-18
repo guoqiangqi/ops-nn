@@ -10,11 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-"""NumPy golden and independent native TensorFlow reference for MaxPoolV3Grad.
+"""Native TensorFlow CPU golden and GPU reference for MaxPoolV3Grad.
 
-Floating golden results retain float64 accumulation; TensorFlow accumulates in
-float32 before output rounding. Integer comparisons and additions retain native
-integer precision, including int64 values above the exact floating-point range.
+The CPU golden accumulates floating gradients in float64; the GPU reference uses
+float32 before output rounding. A separate NumPy implementation remains available
+for reference validation. Integer values retain exact native precision, including
+int64 values above the exact floating-point range.
 """
 
 __spec__ = {"max_pool_v3_grad": "MaxPoolV3GradKernelSpec"}
@@ -213,7 +214,9 @@ def _golden(orig_input, orig_output, grad, params, exact=False):
     return tf.cast(result, input_tensor.dtype).numpy()
 
 
-def _native_tf_reference(orig_input, orig_output, grad, params):
+def _native_tf_reference(
+    orig_input, orig_output, grad, params, require_gpu=False, exact=False
+):
     """Independent TensorFlow reductions, with bounded batches of pooling windows."""
     x, y, dy = _tensor(orig_input), _tensor(orig_output), _tensor(grad)
     nchw = str(_attr(params, "data_format", "NCHW")).upper() == "NCHW"
@@ -224,15 +227,23 @@ def _native_tf_reference(orig_input, orig_output, grad, params):
         x, y, params, "NCHW" if nchw else "NHWC"
     )
     if 0 in (n, height, width, channels, oh, ow):
-        return np.zeros_like(orig_input)
-    accumulator = tf.float32 if x.dtype.is_floating else x.dtype
+        dtype = tf.float64 if exact and x.dtype.is_floating else x.dtype
+        return tf.zeros_like(_tensor(orig_input), dtype=dtype).numpy()
+    original_dtype = x.dtype
+    if original_dtype in (tf.int8, tf.uint8, tf.int16, tf.uint16):
+        # TF lacks GPU reduction/scatter kernels for narrow integers. Exact
+        # int32 widening keeps all input values and preserves modular output.
+        x = tf.cast(x, tf.int32)
+    accumulator = (
+        (tf.float64 if exact else tf.float32) if original_dtype.is_floating else x.dtype
+    )
     result = tf.zeros([n * height * width * channels], dtype=accumulator)
     flat_x = tf.reshape(x, [n, height * width, channels])
     flat_dy = tf.reshape(dy, [n, oh * ow, channels])
     locations = tf.range(kh * kw, dtype=tf.int64)[None, :]
     batch_ids = tf.range(n, dtype=tf.int64)[:, None, None] * (height * width * channels)
     channel_ids = tf.range(channels, dtype=tf.int64)[None, None, :]
-    chunk = max(1, min(512, 4_000_000 // (n * kh * kw * channels)))
+    chunk = max(1, min(1_048_576, 4_000_000 // (n * kh * kw * channels)))
     for start in range(0, oh * ow, chunk):
         end = min(start + chunk, oh * ow)
         outputs = tf.range(start, end, dtype=tf.int64)[:, None]
@@ -245,13 +256,19 @@ def _native_tf_reference(orig_input, orig_output, grad, params):
         window = tf.gather(flat_x, spatial, axis=1)
         valid_values = valid[None, :, :, None]
         lowest = (
-            -np.inf if x.dtype.is_floating else np.iinfo(x.dtype.as_numpy_dtype).min
+            -np.inf
+            if original_dtype.is_floating
+            else np.iinfo(original_dtype.as_numpy_dtype).min
         )
         maxima = tf.reduce_max(
             tf.where(valid_values, window, tf.cast(lowest, x.dtype)),
             axis=2,
             keepdims=True,
         )
+        if require_gpu and "GPU" not in maxima.device.upper():
+            raise RuntimeError("TensorFlow maximum reduction did not execute on GPU")
+        if exact and "CPU" not in maxima.device.upper():
+            raise RuntimeError("TensorFlow golden maximum did not execute on CPU")
         candidates = valid_values & tf.equal(window, maxima)
         selected = tf.reduce_min(
             tf.where(candidates, locations[None, :, :, None], kh * kw), axis=2
@@ -274,10 +291,16 @@ def _native_tf_reference(orig_input, orig_output, grad, params):
         result = tf.tensor_scatter_nd_add(
             result, tf.reshape(indices, [-1, 1]), tf.reshape(updates, [-1])
         )
+    if require_gpu and "GPU" not in result.device.upper():
+        raise RuntimeError("TensorFlow gradient scatter did not execute on GPU")
+    if exact and "CPU" not in result.device.upper():
+        raise RuntimeError("TensorFlow golden scatter did not execute on CPU")
     result = tf.reshape(result, [n, height, width, channels])
     if nchw:
         result = tf.transpose(result, [0, 3, 1, 2])
-    return tf.cast(result, x.dtype).numpy()
+    if exact and original_dtype.is_floating:
+        return result.numpy()
+    return tf.cast(result, original_dtype).numpy()
 
 
 class MaxPoolV3GradKernelSpec:
@@ -291,17 +314,30 @@ class MaxPoolV3GradKernelSpec:
 
     @staticmethod
     def golden(orig_input, orig_output, grad, **kwargs):
-        return [_golden(orig_input, orig_output, grad, kwargs, exact=True)]
+        with tf.device("/CPU:0"):
+            return [
+                _native_tf_reference(orig_input, orig_output, grad, kwargs, exact=True)
+            ]
 
     class ThirdPartyImpl:
         def __init__(self, **kwargs):
             self.params = kwargs
 
-        def __call__(self, orig_input, orig_output, grad, **kwargs):
+        def __call__(self, orig_input, orig_output, grad, device=None, **kwargs):
             # Preserve attributes supplied at call time as well as construction.
             params = dict(self.params)
             params.update(kwargs)
-            return [_native_tf_reference(orig_input, orig_output, grad, params)]
+            require_gpu = device is not None and "GPU" in str(device).upper()
+            if require_gpu:
+                # Keep scatter accumulation reproducible when cancellation
+                # makes cross-check ratios sensitive to atomic update order.
+                tf.config.experimental.enable_op_determinism()
+            with tf.device(device):
+                return [
+                    _native_tf_reference(
+                        orig_input, orig_output, grad, params, require_gpu=require_gpu
+                    )
+                ]
 
     third_party = {"tf": ThirdPartyImpl}
     tolerance = {

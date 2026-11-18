@@ -158,3 +158,89 @@ Full commands, CSV hashes, per-case results, and returned tiling data are in
 `validation/max_pool_v3_grad/nhwc_integer_20261117/report.md`. These results are
 accuracy and path evidence on Ascend950PR; they do not claim device line coverage
 or validation on other SoCs.
+
+
+## Separate integer forward/backward kernels (2026-11-17)
+
+The kernel entry selects `MaxPoolV3GradNHWCIntNameSpace` for integer dtypes.
+The original float32, float16, and bfloat16 forward/backward implementations
+are retained in the existing floating headers. The integer implementations
+live in `max_pool_v3_grad_nhwc_int_small_kernel.h`,
+`max_pool_v3_grad_nhwc_int_impl_gather.h`,
+`max_pool_v3_grad_nhwc_int_big_kernel.h`, and
+`max_pool_v3_grad_nhwc_int_impl_scatter.h`; their native gather, mask conversion,
+index decoding, and scatter accumulation primitives live in
+`max_pool_v3_grad_nhwc_int.h`.
+
+Integer backward follows the floating implementation's C, WC, and HWC vector
+layouts. Channels use at most 64 lanes for 8/16/32-bit values and 32 lanes for
+int64, bounded by both value and int32 index capacity. WC/HWC vectors pack
+windows separated by `ceil(kernel / stride)`; overlapping window phases run
+in sequence so lanes cannot overwrite each other's contributions. Full groups,
+remaining groups, and partial H/W windows are handled separately. Integer
+values accumulate in their native dtype with wrapping overflow, and int64
+values never pass through a floating dtype.
+
+`ttk_kernel_max_pool_v3_grad_integer_parallel.csv` adds 24 fixed cases: each
+of the six integer dtypes covers a C=65 tail, WC packing, HWC packing with
+remaining H groups and partial H/W windows, and a smaller HWC tile. Inputs
+and gradients include native integer extrema, exercising wrapping addition.
+The actual NPU tiling confirms the required C/WC/HWC path for all 24 cases.
+
+`ttk_kernel_max_pool_v3_grad_integer_minimum.csv` adds 18 cases covering each
+integer dtype's minimum value with small windows, channel tails, and large
+padded windows. Integer forward initialization uses the native dtype minimum
+(signed minimum or unsigned zero); floating initialization retains `-inf`.
+All-minimum windows select the first valid element so padding never receives
+a gradient.
+
+The 24 parallel cases, 18 minimum cases, and 26 int64 regressions passed all
+68 NPU/CPU comparisons and all 68 real TensorFlow GPU comparisons using seed
+20261117 and CANN 9.3.0. The GPU/CPU integer outputs were also checked exactly.
+The full current ST set contains 1437 cases in six CSV files: 976 floating and
+461 integer cases. The resumed functional run uses native TensorFlow on both
+CPU and GPU, with NPU execution enabled and GPU performance collection disabled.
+Its saved checkpoint contains 441 passing cases, including 74 integer cases
+with exact CPU/GPU equality. The full run is still in progress; this checkpoint
+does not establish full ST acceptance.
+The earlier 1395-case validation above used TensorFlow CPU and remains scoped
+to that reference device.
+
+Use the existing global GPU bridge configuration and TensorFlow provider:
+
+```bash
+source /data/d30048568/ops-test-kit/ttk-bridge/activate-threeparty.sh
+python3 -m ttk kernel -i <cases.csv-or-zip> \
+  --plugin /data/d30048568/cann/code/ops-nn/pooling/max_pool_v3_grad/tests/assets/golden.py \
+  --config /data/d30048568/ops-test-kit/ttk-bridge/ttk-gpu.yaml \
+  --provider tf --compare cross_check
+```
+
+Set `ASCEND_CUSTOM_OPP_PATH` and the matching tiling/proto library paths to the
+newly built package before running. Full development commands, package/source
+hashes, NPU tiling evidence, and per-case results are under
+`validation/max_pool_v3_grad/tf_cpu_gpu_functional_20261118/`. The earlier
+temporary artifacts were lost when `/tmp` was cleared. The TF reference asserts
+that its nonempty max reduction and gradient scatter execute on the requested
+CPU or GPU device. The TF
+reference widens 8/16-bit integers to int32 because TensorFlow lacks the needed
+narrow-integer GPU kernels; the NPU integer computation retains its native dtype.
+TTK forces integer comparisons to binary equality, so the run also collects
+GPU outputs and checks GPU/CPU integer equality independently.
+
+
+TensorFlow GPU execution enables `tf.config.experimental.enable_op_determinism()`
+to make scatter accumulation reproducible. This preserves native GPU execution
+while removing run-to-run atomic addition order changes in cancellation cases.
+The CPU golden uses native TensorFlow reductions and scatter with float64
+floating accumulation. The GPU reference uses float32 floating accumulation;
+the existing L1 cross-check limits remain unchanged. The separate NumPy
+implementation is retained for reference checks, and 72 CPU TensorFlow/NumPy
+comparisons passed before the resumed full run. All integer results use binary
+comparison, with a separate exact check of collected CPU and GPU outputs.
+
+The current package was rebuilt with `/data/d30048568/Ascend/cann-9.3.0`.
+After the repository formatter adjusted whitespace in shared headers, all nine
+rebuilt device binaries were verified byte-for-byte against the installed
+package used by this run. Commands, source hashes, per-case results, and the
+resume checkpoint are saved in the persistent validation directory above.

@@ -94,7 +94,7 @@ __aicore__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>:
     __ubuf__ T* xAddr = xForwardAddr_;
     __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.template Get<INDEX_T>().GetPhyAddr();
 
-    int64_t vlT2 = V_REG_SIZE / (sizeof(T) > sizeof(INDEX_T) ? sizeof(T) : sizeof(INDEX_T));
+    int64_t vlT2 = V_REG_SIZE / sizeof(INDEX_T);
     int64_t C = cOutputActual_;
     int64_t wc = wArgmaxActual_ * C;
     int64_t hwc = hArgmaxActual_ * wc;
@@ -128,7 +128,7 @@ __simd_callee__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RA
     Reg::MaskReg gtMask;
     Reg::MaskReg neMask;
 
-    DuplicateLowestValueVF<T>(maxReg);
+    PoolUtils::Compute::DuplicateNegInfRegVF<T>(maxReg);
 
     for (uint16_t h = 0; h < hKernel; h++) {
         for (uint16_t w = 0; w < wKernel; w++) {
@@ -136,19 +136,12 @@ __simd_callee__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RA
 
             Reg::Adds(indexWithOffset, indexReg, relIndex, allMaskU32);
 
-            if constexpr (sizeof(T) >= sizeof(uint32_t)) {
+            if constexpr (std::is_same<T, float>::value) {
                 Reg::DataCopyGather(calcReg, xAddr, (Reg::RegTensor<uint32_t>&)indexWithOffset, gatherMask);
             } else {
                 Reg::RegTensor<uint16_t> indexConvert;
                 Reg::Pack(indexConvert, indexWithOffset);
-                if constexpr (sizeof(T) == 1) {
-                    Reg::MaskReg gatherMaskB16;
-                    Reg::UnPack(gatherMaskB16, gatherMask);
-                    Reg::DataCopyGather((Reg::RegTensor<uint16_t>&)calcReg, xAddr, indexConvert, gatherMaskB16);
-                    Reg::Pack((Reg::RegTensor<uint8_t>&)calcReg, (Reg::RegTensor<uint16_t>&)calcReg);
-                } else {
-                    Reg::DataCopyGather(calcReg, xAddr, indexConvert, gatherMask);
-                }
+                Reg::DataCopyGather(calcReg, xAddr, indexConvert, gatherMask);
             }
 
             Reg::Compare<T, CMPMODE::GT>(gtMask, calcReg, maxReg, gatherMask);
@@ -162,7 +155,7 @@ __simd_callee__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RA
                 Reg::Select(argmaxWRes, candReg, argmaxWRes, gtMask);
             } else {
                 Reg::MaskReg gtMaskUnpack;
-                gtMaskUnpack = ValueMaskToIndexMask<T>(gtMask);
+                Reg::UnPack(gtMaskUnpack, gtMask);
                 Reg::Adds(candReg, argmaxHStart, static_cast<INDEX_T>(h), allMaskIdx);
                 Reg::Select(argmaxHRes, candReg, argmaxHRes, gtMaskUnpack);
                 Reg::Adds(candReg, argmaxWStart, static_cast<INDEX_T>(w), allMaskIdx);
@@ -300,7 +293,7 @@ __aicore__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>:
     int32_t wInput = static_cast<int32_t>(tilingData_.base.wOutput);
     uint32_t isPad = isPad_ ? 1 : 0;
 
-    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / (sizeof(T) > sizeof(INDEX_T) ? sizeof(T) : sizeof(INDEX_T)));
+    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / sizeof(INDEX_T));
     uint16_t wFactor = vlT2 / C;
     uint16_t loopW = static_cast<uint16_t>(wArgmaxActual_ / wFactor);
     uint16_t tailW = static_cast<uint16_t>(wArgmaxActual_ - loopW * wFactor);
@@ -354,7 +347,7 @@ __aicore__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>:
     int32_t wInput = static_cast<int32_t>(tilingData_.base.wOutput);
     uint32_t isPad = isPad_ ? 1 : 0;
 
-    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / (sizeof(T) > sizeof(INDEX_T) ? sizeof(T) : sizeof(INDEX_T)));
+    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / sizeof(INDEX_T));
     uint16_t wOutA = static_cast<uint16_t>(wArgmaxActual_);
     uint16_t hBatch = vlT2 / static_cast<uint16_t>(wOutA * C);
     uint16_t hLoopTimes = static_cast<uint16_t>(hArgmaxActual_ / hBatch);
@@ -407,7 +400,7 @@ __aicore__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>:
     int32_t wInput = static_cast<int32_t>(tilingData_.base.wOutput);
     uint32_t isPad = isPad_ ? 1 : 0;
 
-    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / (sizeof(T) > sizeof(INDEX_T) ? sizeof(T) : sizeof(INDEX_T)));
+    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / sizeof(INDEX_T));
     uint16_t wOutA = static_cast<uint16_t>(wArgmaxActual_);
     uint16_t hOutA = static_cast<uint16_t>(hArgmaxActual_);
     uint16_t hwc = hOutA * wOutA * C;
@@ -547,7 +540,7 @@ __simd_vf__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
                                                                                                   uint32_t vl)
 {
     Reg::RegTensor<T> v0;
-    DuplicateLowestValueVF<T>(v0);
+    PoolUtils::Compute::DuplicateNegInfRegVF<T>(v0);
     uint32_t loop = static_cast<uint32_t>(totalElems / vl);
     uint32_t tail = static_cast<uint32_t>(totalElems - loop * vl);
     Reg::MaskReg allMask = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
@@ -610,7 +603,7 @@ __simd_callee__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RA
     Reg::MaskReg gtMask;
     Reg::MaskReg neMask;
 
-    DuplicateLowestValueVF<T>(res);
+    PoolUtils::Compute::DuplicateNegInfRegVF<T>(res);
     const int32_t firstValidH = curInH < 0 ? 0 : curInH;
     const int32_t firstValidW = curInW < 0 ? 0 : curInW;
     const int32_t initIndex = firstValidH * wInput + firstValidW;
@@ -633,7 +626,7 @@ __simd_callee__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RA
                 Reg::Select(argmaxRes, candReg, argmaxRes, gtMask);
             } else {
                 Reg::MaskReg gtMaskUnpack;
-                gtMaskUnpack = ValueMaskToIndexMask<T>(gtMask);
+                Reg::UnPack(gtMaskUnpack, gtMask);
                 Reg::Select(argmaxRes, candReg, argmaxRes, gtMaskUnpack);
             }
 
@@ -665,7 +658,7 @@ __aicore__ inline void MaxPoolV3GradNHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>:
     __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
     uint16_t C = static_cast<uint16_t>(cOutputActual_);
-    uint16_t vl = static_cast<uint16_t>(V_REG_SIZE / (sizeof(T) > sizeof(INDEX_T) ? sizeof(T) : sizeof(INDEX_T)));
+    uint16_t vl = static_cast<uint16_t>(V_REG_SIZE / sizeof(INDEX_T));
     uint16_t cLoop = C / vl;
     uint16_t tailNum = static_cast<uint16_t>(C - cLoop * vl);
 
