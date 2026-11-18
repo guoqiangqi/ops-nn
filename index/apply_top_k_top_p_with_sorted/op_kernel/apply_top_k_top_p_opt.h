@@ -87,50 +87,56 @@ private:
         PipeBarrier<PIPE_ALL>();
     }
 
-    // Scalar GM writes sit in the cache; without flushing they are written back later and clobber
-    // data a subsequent vectorised pass already produced.
+    // Partial 32B block write: read the whole block, overlay `len` elements, write it back. Both
+    // DataCopy operands must be 32B aligned, so the read starts at the enclosing block boundary,
+    // which is `back` elements before `dst`. Going through MTE2/MTE3 keeps every GM access
+    // vectorised: scalar SetValue writes would land in the per-core data cache, and a
+    // clean+invalidate of a line shared with another core would overwrite that core's output.
     template <typename T>
-    __aicore__ inline void FlushScalarWrites(GlobalTensor<T> dst)
+    __aicore__ inline void RmwBlock(GlobalTensor<T> dst, uint32_t back, LocalTensor<T> src, uint32_t srcOff,
+                                    uint32_t dstOff, uint32_t len)
     {
-        DataCacheCleanAndInvalid<T, CacheLine::ENTIRE_DATA_CACHE>(dst);
+        constexpr uint32_t elemsPerBlock = BLOCK_BYTES / sizeof(T);
+        LocalTensor<T> stage = rmwStage.template ReinterpretCast<T>();
+        GlobalTensor<T> block;
+        uintptr_t blockAddr = reinterpret_cast<uintptr_t>(dst.GetPhyAddr()) - back * sizeof(T);
+        block.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(blockAddr), elemsPerBlock);
+        MTE3ToMTE2Sync();
+        DataCopy(stage, block, elemsPerBlock);
+        MTE2ToSSync();
+        for (uint32_t i = 0; i < len; i++) {
+            stage.SetValue(dstOff + i, src.GetValue(srcOff + i));
+        }
+        SToMTE3Sync();
+        DataCopy(block, stage, elemsPerBlock);
+        MTE3ToMTE2Sync();
     }
 
+    // DataCopy requires both sides to be 32B aligned. The leading and trailing partial blocks are
+    // written with a 32B read-modify-write; only whole blocks in between go through DataCopy.
     template <typename T>
     __aicore__ inline void SafeCopyOut(GlobalTensor<T> dst, LocalTensor<T> src, uint32_t count)
     {
         constexpr uint32_t elemsPerBlock = BLOCK_BYTES / sizeof(T);
         constexpr uint32_t maxElems = COPY_CHUNK_BYTES / sizeof(T);
+        uint32_t done = 0;
+        // MisalignElems returns the offset inside the current block, so the distance to the next
+        // boundary is elemsPerBlock - head, not head itself.
         uint32_t head = MisalignElems(dst);
-        if (head >= count) {
-            PipeBarrier<PIPE_ALL>();
-            for (uint32_t i = 0; i < count; i++) {
-                dst.SetValue(i, src.GetValue(i));
-            }
-            FlushScalarWrites(dst);
-            PipeBarrier<PIPE_ALL>();
-            return;
+        if (head != 0) {
+            uint32_t room = elemsPerBlock - head;
+            uint32_t len = room < count ? room : count;
+            RmwBlock(dst, head, src, 0, head, len);
+            done = len;
         }
-        uint32_t body = (count - head) / elemsPerBlock * elemsPerBlock;
-        if (head > 0) {
-            PipeBarrier<PIPE_ALL>();
-            for (uint32_t i = 0; i < head; i++) {
-                dst.SetValue(i, src.GetValue(i));
-            }
-            FlushScalarWrites(dst);
-        }
+        uint32_t body = ((count - done) / elemsPerBlock) * elemsPerBlock;
         for (uint32_t off = 0; off < body; off += maxElems) {
             uint32_t len = (body - off) < maxElems ? (body - off) : maxElems;
-            DataCopy(dst[head + off], src[head + off], len);
+            DataCopy(dst[done + off], src[done + off], len);
         }
-        if (head + body < count) {
-            PipeBarrier<PIPE_ALL>();
-            for (uint32_t i = head + body; i < count; i++) {
-                dst.SetValue(i, src.GetValue(i));
-            }
-            FlushScalarWrites(dst);
-            PipeBarrier<PIPE_ALL>();
-        } else if (head > 0) {
-            PipeBarrier<PIPE_ALL>();
+        done += body;
+        if (done < count) {
+            RmwBlock(dst[done], 0, src, done, 0, count - done);
         }
     }
 
@@ -232,6 +238,7 @@ private:
     LocalTensor<int32_t> scatterIdxLocal;
     LocalTensor<inputT> scatterAlignedLocal;
     LocalTensor<float> cumsumLocal;
+    LocalTensor<uint8_t> rmwStage;
 
     float negMaxValue = 0;
     float pValue = 0;
@@ -298,6 +305,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::InitBuffer(TPipe
     cumsumLocal = totalUb[scatterLength * (FLOAT_BYTES + sizeof(inputT))].ReinterpretCast<float>();
     uint32_t alignedOff = scatterLength * (SOFTMAX_UB_NUM * FLOAT_BYTES + sizeof(inputT));
     scatterAlignedLocal = totalUb[alignedOff].ReinterpretCast<inputT>();
+    // cmpSelTileLength reserves one trailing block, so the last block is free for the RMW stage.
+    rmwStage = totalUb[calUbSize_ - BLOCK_BYTES];
 
     constexpr uint32_t CMP_ALIGN_ELEMS = CMP_ALIGN_BYTES / sizeof(inputT);
     uint32_t cmpAvail = calUbSize_ - RESERVED_UB - BLOCK_BYTES;
@@ -485,16 +494,20 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CumsumKoggleSton
         SToVSync();
     }
 
-    // Tail shorter than one chunk: scalar scan, then flush so later GM reads see it.
+    // Tail shorter than one chunk: scan it in UB and write it back through SafeCopyOut. Scalar
+    // stores to GM would sit in the per-core data cache, and flushing a line that is shared with
+    // the neighbouring batch row would overwrite that row's output.
     if (done < dataLen) {
         uint32_t tail = dataLen - done;
-        PipeBarrier<PIPE_ALL>();
+        SafeCopyIn(sfLocalFp32, softMaxGm[sfGmBase + done], tail);
+        MTE2ToSSync();
         for (uint32_t i = 0; i < tail; i++) {
-            running += softMaxGm[sfGmBase + done + i].GetValue(0);
-            softMaxGm[sfGmBase + done + i].SetValue(0, running);
+            running += sfLocalFp32.GetValue(i);
+            sfLocalFp32.SetValue(i, running);
         }
-        DataCacheCleanAndInvalid<float, CacheLine::ENTIRE_DATA_CACHE>(softMaxGm);
-        PipeBarrier<PIPE_ALL>();
+        SToMTE3Sync();
+        SafeCopyOut(softMaxGm[sfGmBase + done], sfLocalFp32, tail);
+        MTE3ToMTE2Sync();
     }
 }
 
