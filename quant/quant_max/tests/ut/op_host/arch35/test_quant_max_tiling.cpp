@@ -802,3 +802,139 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_roundmode_mismatch)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+
+TEST_F(QuantMaxTilingTest, err_parse_core_num_zero_ez1008)
+{
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 0}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_versions;
+    soc_versions["Short_SoC_version"] = "Ascend950";
+    soc_versions["NpuArch"] = "3510";
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::QuantMaxCompileInfo compile_info;
+    std::string op_type("QuantMax");
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_versions);
+    EXPECT_EQ(op_impl->tiling_parse(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(QuantMaxTilingTest, err_tiling_ctx_null_ez1008)
+{
+    std::string op_type("QuantMax");
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    EXPECT_EQ(op_impl->tiling(nullptr), ge::GRAPH_FAILED);
+}
+
+// ======== Error path coverage: trigger CheckAttrs and CalcTiling wrappers ========
+
+// Valid dtypes + invalid round_mode -> CheckDtype passes, CheckAttrs fails -> covers L277
+TEST_F(QuantMaxTilingTest, err_check_attrs_invalid_round_mode)
+{
+    std::string op_type("QuantMax");
+    optiling::QuantMaxCompileInfo compile_info;
+    compile_info.ubSize = 262144;
+    fe::PlatFormInfos platform_info;
+    std::map<std::string, std::string> soc_infos = {
+        {"SoCInfo_soc_version", "Ascend950"}, {"SoCInfo_core_num", "24"}, {"SoCInfo_ai_core_num", "24"}};
+    std::map<std::string, std::string> aicore_spec = {{"ub_size", "262144"}};
+    gert::StorageShape x_shape({1024}, {1024});
+    gert::StorageShape scale_shape({1}, {1});
+    gert::StorageShape y_shape({1024}, {1024});
+    gert::StorageShape amax_shape({1}, {1});
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto ws = gert::ContinuousVector::Create<size_t>(1024);
+    auto ws_ptr = reinterpret_cast<gert::ContinuousVector*>(ws.get());
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1}, {1, 1})
+                      .InputShapes({&x_shape, &scale_shape})
+                      .OutputShapes({&y_shape, &amax_shape})
+                      .NodeAttrs({{"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("xyz")},
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(tiling_data.get())
+                      .Workspace(ws_ptr)
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_TRUE(tiling_context != nullptr);
+    ASSERT_TRUE(tiling_context->GetPlatformInfo()->Init());
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    EXPECT_EQ(op_impl->tiling(tiling_context), ge::GRAPH_FAILED);
+}
+
+// Valid everything + massive shape -> CalcTiling fails on UB -> covers L58
+TEST_F(QuantMaxTilingTest, err_calc_tiling_ub_overflow)
+{
+    std::string op_type("QuantMax");
+    optiling::QuantMaxCompileInfo compile_info;
+    compile_info.ubSize = 1024; // Very small UB to force overflow
+    fe::PlatFormInfos platform_info;
+    std::map<std::string, std::string> soc_infos = {
+        {"SoCInfo_soc_version", "Ascend950"}, {"SoCInfo_core_num", "2"}, {"SoCInfo_ai_core_num", "2"}};
+    std::map<std::string, std::string> aicore_spec = {{"ub_size", "1024"}};
+    gert::StorageShape x_shape({268435456}, {268435456}); // 256M elements
+    gert::StorageShape scale_shape({1}, {1});
+    gert::StorageShape y_shape({268435456}, {268435456});
+    gert::StorageShape amax_shape({1}, {1});
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto ws = gert::ContinuousVector::Create<size_t>(1024);
+    auto ws_ptr = reinterpret_cast<gert::ContinuousVector*>(ws.get());
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1}, {1, 1})
+                      .InputShapes({&x_shape, &scale_shape})
+                      .OutputShapes({&y_shape, &amax_shape})
+                      .NodeAttrs({{"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(tiling_data.get())
+                      .Workspace(ws_ptr)
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_TRUE(tiling_context != nullptr);
+    ASSERT_TRUE(tiling_context->GetPlatformInfo()->Init());
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    EXPECT_EQ(op_impl->tiling(tiling_context), ge::GRAPH_FAILED);
+}

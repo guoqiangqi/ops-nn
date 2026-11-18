@@ -28,6 +28,16 @@
 #include "pooling/psroi_pooling_grad_v2_d/op_kernel/arch35/psroi_pooling_grad_v2_d_tiling_key.h"
 
 namespace optiling {
+
+// Tiling阶段平台信息/策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "PSROIPoolingGradV2D" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 using namespace Ops::NN::OpTiling;
 namespace {
 constexpr size_t X_INDEX = 0;
@@ -159,10 +169,15 @@ static ge::graphStatus ValidateFormat(gert::TilingContext* context)
         return format == ge::FORMAT_ND || format == ge::FORMAT_NCHW;
     };
     // Validate the physical layout used by GetStorageShape() and kernel indexing.
-    OP_CHECK_IF(roisFormat != ge::FORMAT_ND || !validFeatureFormat(xFormat) || xFormat != yFormat,
-                OP_LOGE(context, "PSROIPoolingGradV2D: rois storage format must be ND; "
-                                 "x and y must have the same storage format, either ND or NCHW"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        roisFormat != ge::FORMAT_ND || !validFeatureFormat(xFormat) || xFormat != yFormat,
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            context->GetNodeName(), "rois, x, y",
+            std::to_string(static_cast<int32_t>(roisFormat)) + ", " + std::to_string(static_cast<int32_t>(xFormat)) +
+                ", " + std::to_string(static_cast<int32_t>(yFormat)),
+            "the storage format of rois must be ND, and x and y must have the same storage format, either "
+            "ND or NCHW"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -329,10 +344,11 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, PlatformInf
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto platform = platform_ascendc::PlatformAscendC(platformInfo);
     info.coreNum = static_cast<uint64_t>(platform.GetCoreNumAiv());
-    OP_CHECK_IF(
-        info.coreNum == 0,
-        OP_LOGE(context, "PSROIPoolingGradV2D: platform AIV core count must be greater than 0, got %lu", info.coreNum),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(info.coreNum == 0,
+                ReportTilingStageError(context->GetNodeName(),
+                                       "failed to obtain a positive AIV core count from platform info, got " +
+                                           std::to_string(info.coreNum)),
+                return ge::GRAPH_FAILED);
     info.systemWorkspaceSize = platform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
@@ -347,20 +363,19 @@ static ge::graphStatus ComputeCoreInfo(gert::TilingContext* context, uint64_t to
     }
     uint64_t perCore = std::max(Ops::Base::CeilDiv(total, static_cast<uint64_t>(coreNum)), MIN_PER_CORE_ELEMENTS);
     OP_CHECK_IF(perCore > std::numeric_limits<uint64_t>::max() - CORE_ALIGN_ELEMENTS + 1,
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: per-core element count alignment must fit in uint64, got elements=%lu, "
-                        "alignment=%lu",
-                        perCore, CORE_ALIGN_ELEMENTS),
+                ReportTilingStageError(
+                    context->GetNodeName(),
+                    "the per-core element count alignment cannot fit in uint64: elements = " + std::to_string(perCore) +
+                        ", alignment = " + std::to_string(CORE_ALIGN_ELEMENTS)),
                 return ge::GRAPH_FAILED);
     perCore = Ops::Base::CeilDiv(perCore, CORE_ALIGN_ELEMENTS) * CORE_ALIGN_ELEMENTS;
     const uint64_t needed = Ops::Base::CeilDiv(total, perCore);
-    OP_CHECK_IF(
-        needed == 0 || needed > coreNum || needed > std::numeric_limits<uint32_t>::max(),
-        OP_LOGE(context,
-                "PSROIPoolingGradV2D: required core count must be in [1, min(platform_core_count, UINT32_MAX)], "
-                "got required=%lu, platform=%lu",
-                needed, coreNum),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(needed == 0 || needed > coreNum || needed > std::numeric_limits<uint32_t>::max(),
+                ReportTilingStageError(
+                    context->GetNodeName(),
+                    "the required core count must be in [1, min(platform_core_count, UINT32_MAX)], required = " +
+                        std::to_string(needed) + ", platform = " + std::to_string(coreNum)),
+                return ge::GRAPH_FAILED);
     needCoreNum = static_cast<uint32_t>(needed);
     blockDim = needCoreNum;
     return ge::GRAPH_SUCCESS;
@@ -621,31 +636,35 @@ static ge::graphStatus ConfigureResources(gert::TilingContext* context, const Pl
 {
     uint64_t totalWorkspaceBytes = 0;
     OP_CHECK_IF(!CheckedAdd(userWorkspaceBytes, platform.systemWorkspaceSize, totalWorkspaceBytes),
-                OP_LOGE(context,
-                        "PSROIPoolingGradV2D: user and system workspace byte sum must fit in uint64, got user=%lu, "
-                        "system=%lu",
-                        userWorkspaceBytes, platform.systemWorkspaceSize),
+                ReportTilingStageError(context->GetNodeName(),
+                                       "the sum of the user and system workspace bytes cannot fit in uint64: user = " +
+                                           std::to_string(userWorkspaceBytes) +
+                                           ", system = " + std::to_string(platform.systemWorkspaceSize)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        totalWorkspaceBytes > std::numeric_limits<size_t>::max(),
-        OP_LOGE(context, "PSROIPoolingGradV2D: total workspace bytes must fit in size_t, got total=%lu, max=%lu",
-                totalWorkspaceBytes, static_cast<uint64_t>(std::numeric_limits<size_t>::max())),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(totalWorkspaceBytes > std::numeric_limits<size_t>::max(),
+                ReportTilingStageError(
+                    context->GetNodeName(),
+                    "the total workspace bytes cannot fit in size_t: total = " + std::to_string(totalWorkspaceBytes) +
+                        ", max = " + std::to_string(std::numeric_limits<size_t>::max())),
+                return ge::GRAPH_FAILED);
     context->SetBlockDim(blockDim);
     if (useSyncAll) {
         const ge::graphStatus scheduleStatus = context->SetScheduleMode(1);
-        OP_CHECK_IF(
-            scheduleStatus != ge::GRAPH_SUCCESS,
-            OP_LOGE(context, "PSROIPoolingGradV2D: SetScheduleMode(1) must return GRAPH_SUCCESS=%u, got status=%u",
-                    static_cast<uint32_t>(ge::GRAPH_SUCCESS), static_cast<uint32_t>(scheduleStatus)),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(scheduleStatus != ge::GRAPH_SUCCESS,
+                    ReportTilingStageError(context->GetNodeName(),
+                                           "SetScheduleMode(1) failed with status = " +
+                                               std::to_string(static_cast<uint32_t>(scheduleStatus)) + ", expected " +
+                                               std::to_string(static_cast<uint32_t>(ge::GRAPH_SUCCESS))),
+                    return ge::GRAPH_FAILED);
     }
     const ge::graphStatus localMemoryStatus = context->SetLocalMemorySize(DYNAMIC_UB_BYTES);
-    OP_CHECK_IF(
-        localMemoryStatus != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "PSROIPoolingGradV2D: SetLocalMemorySize(%u) must return GRAPH_SUCCESS=%u, got status=%u",
-                DYNAMIC_UB_BYTES, static_cast<uint32_t>(ge::GRAPH_SUCCESS), static_cast<uint32_t>(localMemoryStatus)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(localMemoryStatus != ge::GRAPH_SUCCESS,
+                ReportTilingStageError(
+                    context->GetNodeName(),
+                    "SetLocalMemorySize(" + std::to_string(DYNAMIC_UB_BYTES) +
+                        ") failed with status = " + std::to_string(static_cast<uint32_t>(localMemoryStatus)) +
+                        ", expected " + std::to_string(static_cast<uint32_t>(ge::GRAPH_SUCCESS))),
+                return ge::GRAPH_FAILED);
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
     workspaceSizes[0] = static_cast<size_t>(totalWorkspaceBytes);
@@ -686,8 +705,9 @@ static ge::graphStatus PSROIPoolingGradV2DTilingFunc(gert::TilingContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     const errno_t clearStatus = memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling));
     if (clearStatus != EOK) {
-        OP_LOGE(context, "PSROIPoolingGradV2D: memset_s for tiling data must return EOK=%d, got status=%d", EOK,
-                static_cast<int>(clearStatus));
+        ReportTilingStageError(context->GetNodeName(), "memset_s for the tiling data failed with status = " +
+                                                           std::to_string(static_cast<int>(clearStatus)) +
+                                                           ", expected " + std::to_string(EOK));
         return ge::GRAPH_FAILED;
     }
     FillTilingData(tiling, shape, attrs, derived, needCoreNum, workspace);
