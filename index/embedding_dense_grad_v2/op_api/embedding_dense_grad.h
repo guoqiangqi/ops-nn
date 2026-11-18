@@ -22,6 +22,9 @@ namespace l0op {
 const aclTensor* EmbeddingDenseGrad(const aclTensor* grad, const aclTensor* indices, uint64_t numWeights,
                                     uint64_t paddingIdx, bool scaleGradByFreq, aclOpExecutor* executor);
 
+// Replaces the int64-to-int32 Cast with one safe conversion kernel.
+const aclTensor* EmbeddingDenseGradV2CastIndices(const aclTensor* indices, aclOpExecutor* executor);
+
 const aclTensor* EmbeddingDenseGradV2(const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* posIdx,
                                       const aclTensor* out, uint64_t numWeights, uint64_t paddingIdx,
                                       bool scaleGradByFreq, aclOpExecutor* executor);
