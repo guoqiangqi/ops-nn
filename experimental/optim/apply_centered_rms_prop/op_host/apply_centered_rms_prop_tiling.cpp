@@ -35,6 +35,7 @@
  */
 
 #include "register/op_def_registry.h"
+#include "graph/utils/type_utils.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -102,10 +103,8 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& total
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
     OP_CHECK_IF(dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16,
-                OP_LOGE(context,
-                        "ApplyCenteredRMSProp: only float32 / float16 are "
-                        "supported, got %d",
-                        static_cast<int>(dataType)),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "var",
+                                          ge::TypeUtils::DataTypeToSerialString(dataType), "DT_FLOAT or DT_FLOAT16"),
                 return ge::GRAPH_FAILED);
 
     // Tensor-shape consistency: mg/ms/mom/grad must equal var.shape.
@@ -119,8 +118,10 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& total
         OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
         auto s = EnsureNotScalar(inShape->GetStorageShape());
         OP_CHECK_IF(s.GetShapeSize() != totalElements,
-                    OP_LOGE(context, "ApplyCenteredRMSProp: %s.numel=%ld must equal var.numel=%ld", kMainTensorName[i],
-                            static_cast<long>(s.GetShapeSize()), static_cast<long>(totalElements)),
+                    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                        context->GetNodeName(), std::string(kMainTensorName[i]) + ", var",
+                        std::to_string(s.GetShapeSize()) + ", " + std::to_string(totalElements),
+                        "input tensor element count must equal var element count"),
                     return ge::GRAPH_FAILED);
     }
 
@@ -136,10 +137,8 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& total
         const auto& rawShape = inShape->GetStorageShape();
         int64_t numel = (rawShape.GetDimNum() == 0) ? 1 : rawShape.GetShapeSize();
         OP_CHECK_IF(numel != 1,
-                    OP_LOGE(context,
-                            "ApplyCenteredRMSProp: scalar %s must be 0-D or 1-element 1-D, "
-                            "got numel=%ld",
-                            kScalarName[i], static_cast<long>(numel)),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), kScalarName[i], std::to_string(numel),
+                                                          "scalar input must be 0-D or 1-element 1-D"),
                     return ge::GRAPH_FAILED);
     }
 
@@ -160,17 +159,17 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. Shape / dtype info
     int64_t totalElements = 0;
     ge::DataType dataType = ge::DT_FLOAT;
     OP_CHECK_IF(GetShapeInfo(context, totalElements, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeInfo error"), return ge::GRAPH_FAILED);
 
     // 3. Workspace
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     // 4. Fill TilingData
     ApplyCenteredRMSPropTilingData* tiling = context->GetTilingData<ApplyCenteredRMSPropTilingData>();
