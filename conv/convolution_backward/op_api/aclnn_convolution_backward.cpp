@@ -2846,8 +2846,7 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
     int64_t batchDim = inputTensor.input->GetViewShape().GetDim(nDimNCDHWIdx);
     op::Shape weightShape = inputTensor.weight->GetViewShape();
     // N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径;
-    // fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值;
-    // 纯算术门禁前置, 与L2门禁互换先后不影响放行结果(均为合取判定, 无副作用)
+    // fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值
     if (batchDim > 1) {
         int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
         int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
