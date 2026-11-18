@@ -15,7 +15,7 @@
 #include "platform/platform_infos_def.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../../op_host/op_tiling/weight_quant_batch_matmul_v2_tiling.h"
-#include "../../../op_host/weight_quant_batch_matmul_v2_blaze_contract.h"
+#include "matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_blaze_host_checker.h"
 #include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
 namespace {

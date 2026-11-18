@@ -14,7 +14,7 @@
  */
 
 #include "weight_quant_batch_matmul_v2_adaptive_split_tiling.h"
-#include "weight_quant_batch_matmul_v2_blaze_tiling.h"
+#include "matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_blaze_host_checker.h"
 
 #include <array>
 

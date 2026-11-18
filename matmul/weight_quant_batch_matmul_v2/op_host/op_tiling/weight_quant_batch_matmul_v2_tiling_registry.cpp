@@ -25,7 +25,7 @@
 #include "platform/platform_infos_def.h"
 #include "arch35/weight_quant_batch_matmul_v2_checker_for_920r1.h"
 #include "op_common/op_host/util/op_const_def.h"
-#include "arch35/weight_quant_batch_matmul_v2_blaze_tiling.h"
+#include "matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_blaze_host_checker.h"
 
 using Ops::NN::TilingPrepareForOpCache;
 using Ops::NN::Optiling::TilingRegistry;

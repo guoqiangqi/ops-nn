@@ -14,7 +14,7 @@
  */
 
 #include "weight_quant_batch_matmul_v2_tiling.h"
-#include "../weight_quant_batch_matmul_v2_blaze_contract.h"
+#include "matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_blaze_host_checker.h"
 #include "common/inc/op_host/op_const_def_nn.h"
 
 #include "op_cache_tiling.h"

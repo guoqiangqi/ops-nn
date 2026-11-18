@@ -14,7 +14,6 @@
 #include "aclnn_weight_quant_batch_matmul_nz.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "weight_quant_batch_matmul_v2.h"
-#include "../weight_quant_batch_matmul_v2_blaze_contract.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
@@ -32,7 +31,6 @@
 using namespace op;
 using Ops::NN::IsTransposeLastTwoDims;
 using Ops::NN::SwapLastTwoDimValue;
-using Ops::NN::WqbmmV2::IsDav960Arch;
 using TupleTensor = std::tuple<const aclTensor*&, const aclTensor*&, const aclTensor*&, const aclTensor*&,
                                const aclTensor*&, const aclTensor*&>;
 using TupleAttr = std::tuple<int&, bool&, bool&>;
@@ -138,6 +136,11 @@ static inline const std::initializer_list<DataType>& GetAntiQuantScaleDtypeSuppo
             return EMPTY_LIST;
         }
     }
+}
+
+static constexpr bool IsDav960Arch(NpuArch arch)
+{
+    return arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202;
 }
 
 static inline bool IsDav960Platform()
@@ -2224,49 +2227,110 @@ static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleTensor optiona
     return ACLNN_SUCCESS;
 }
 
-static Ops::NN::WqbmmV2::BlazeTensorDesc GetBlazeApiTensorDesc(const aclTensor* tensor,
-                                                                 bool transpose = false)
+enum class BlazeB8ApiStatus { NOT_CANDIDATE, INVALID, VALID };
+
+struct BlazeB8ApiResult {
+    BlazeB8ApiStatus status;
+    const char* reason;
+};
+
+static bool IsBlazeApiEmpty(const aclTensor* tensor)
 {
-    Ops::NN::WqbmmV2::BlazeTensorDesc result;
     if (tensor == nullptr) {
-        return result;
+        return false;
     }
-    result.present = true;
-    result.dtype = tensor->GetDataType();
-    result.format = tensor->GetStorageFormat();
     const auto& shape = tensor->GetViewShape();
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        result.shape.push_back(shape.GetDim(i));
+        if (shape.GetDim(i) == 0) {
+            return true;
+        }
     }
-    if (transpose && result.shape.size() == 2) {
-        std::swap(result.shape[0], result.shape[1]);
-    }
-    return result;
+    return false;
 }
 
-static Ops::NN::WqbmmV2::BlazeB8Result ClassifyBlazeB8Api(
+static bool HasBlazeApiVectorShape(const aclTensor* tensor, int64_t size)
+{
+    // ACLNN uses the logical [1,N] view for both NN and NT.
+    const auto& shape = tensor->GetViewShape();
+    return (shape.GetDimNum() == 1 && shape.GetDim(0) == size) ||
+           (shape.GetDimNum() == 2 && shape.GetDim(0) == 1 && shape.GetDim(1) == size);
+}
+
+static BlazeB8ApiResult ClassifyBlazeB8Api(
     const aclTensor* x, const aclTensor* weight, const aclTensor* scale, const aclTensor* offset,
     const aclTensor* quantScale, const aclTensor* quantOffset, const aclTensor* bias, const aclTensor* y,
-    int groupSize, bool transposeX, bool transposeWeight)
+    int groupSize, bool transposeX)
 {
-    Ops::NN::WqbmmV2::BlazeB8Contract c;
-    c.isDav960 = IsDav960Platform();
-    if (!c.isDav960) {
-        return {Ops::NN::WqbmmV2::BlazeB8Status::NOT_CANDIDATE, "requires DAV_9201 or DAV_9202"};
+    if (!IsDav960Platform()) {
+        return {BlazeB8ApiStatus::NOT_CANDIDATE, "requires DAV_9201 or DAV_9202"};
     }
-    c.x = GetBlazeApiTensorDesc(x);
-    c.weight = GetBlazeApiTensorDesc(weight);
-    // Like DAV_3510, NT uses a [1,N] ACLNN view backed by [N,1] storage.
-    c.scale = GetBlazeApiTensorDesc(scale, transposeWeight);
-    c.offset = GetBlazeApiTensorDesc(offset, transposeWeight);
-    c.quantScale = GetBlazeApiTensorDesc(quantScale);
-    c.quantOffset = GetBlazeApiTensorDesc(quantOffset);
-    c.bias = GetBlazeApiTensorDesc(bias);
-    c.y = GetBlazeApiTensorDesc(y);
-    c.transA = transposeX;
-    c.transB = transposeWeight;
-    c.groupSize = groupSize;
-    return Ops::NN::WqbmmV2::ClassifyBlazeB8(c);
+
+    constexpr BlazeB8ApiResult legacy{
+        BlazeB8ApiStatus::NOT_CANDIDATE, "outside DAV_9201/DAV_9202 Blaze B8 contract"};
+    if (weight == nullptr || weight->GetStorageFormat() != Format::FORMAT_ND) {
+        return legacy;
+    }
+    const auto weightDtype = weight->GetDataType();
+    const bool isInt8 = weightDtype == DataType::DT_INT8;
+    if ((!isInt8 && weightDtype != DataType::DT_FLOAT8_E4M3FN && weightDtype != DataType::DT_HIFLOAT8) ||
+        (isInt8 && groupSize > 0) || (x != nullptr && x->GetViewShape().GetDimNum() != 2) ||
+        weight->GetViewShape().GetDimNum() != 2 || IsBlazeApiEmpty(x) || IsBlazeApiEmpty(weight) || IsBlazeApiEmpty(y)) {
+        return legacy;
+    }
+    const auto scaleDtype = scale == nullptr ? DataType::DT_UNDEFINED : scale->GetDataType();
+    if (scaleDtype == DataType::DT_UINT64 || scaleDtype == DataType::DT_INT64 ||
+        scaleDtype == DataType::DT_FLOAT8_E8M0) {
+        return legacy;
+    }
+    if (x == nullptr || scale == nullptr || y == nullptr) {
+        return {BlazeB8ApiStatus::INVALID, "X, weight, antiquantScale and Y must be present"};
+    }
+    // V3 checks innerPrecise before this call. V2 always passes 0 to the operator.
+    if (groupSize != 0) {
+        return {BlazeB8ApiStatus::INVALID, "Blaze B8 requires groupSize=0 and innerPrecise in {0,1}"};
+    }
+    if (transposeX || quantScale != nullptr || quantOffset != nullptr) {
+        return {BlazeB8ApiStatus::INVALID, "B8 ND requires transA=false and no output quantization parameters"};
+    }
+    const auto xDtype = x->GetDataType();
+    if ((xDtype != DataType::DT_FLOAT16 && xDtype != DataType::DT_BF16) ||
+        y->GetDataType() != xDtype || scaleDtype != xDtype) {
+        return {BlazeB8ApiStatus::INVALID, "X/Y/antiquantScale must have the same FP16 or BF16 dtype"};
+    }
+    for (const auto* tensor : {x, scale, offset, bias, y}) {
+        if (tensor != nullptr && tensor->GetStorageFormat() != Format::FORMAT_ND) {
+            return {BlazeB8ApiStatus::INVALID, "Blaze inputs and output must use ND format"};
+        }
+    }
+
+    const auto& xShape = x->GetViewShape();
+    const auto& weightShape = weight->GetViewShape();
+    const auto& yShape = y->GetViewShape();
+    const int64_t m = xShape.GetDim(0);
+    const int64_t k = xShape.GetDim(1);
+    const int64_t n = weightShape.GetDim(1);
+    constexpr int64_t maxDim = std::numeric_limits<int32_t>::max();
+    if (m <= 0 || n <= 0 || k <= 0 || m > maxDim || n > maxDim || k > maxDim ||
+        weightShape.GetDim(0) != k || yShape.GetDimNum() != 2 || yShape.GetDim(0) != m || yShape.GetDim(1) != n) {
+        return {BlazeB8ApiStatus::INVALID, "require positive M/N/K within dtype limits, matching K, and Y=[M,N]"};
+    }
+    if (!((isInt8 && HasBlazeApiVectorShape(scale, 1)) || HasBlazeApiVectorShape(scale, n))) {
+        return {BlazeB8ApiStatus::INVALID, "INT8 supports scalar or N-element scale; F8 requires N-element scale"};
+    }
+    if (offset != nullptr && (!isInt8 || offset->GetDataType() != scaleDtype ||
+                              offset->GetViewShape() != scale->GetViewShape())) {
+        return {BlazeB8ApiStatus::INVALID, "offset is INT8-only and must match antiquantScale dtype and shape"};
+    }
+    if (bias != nullptr) {
+        const auto biasDtype = bias->GetDataType();
+        const bool fp32Bias = isInt8 && xDtype == DataType::DT_BF16 && biasDtype == DataType::DT_FLOAT;
+        const auto& biasShape = bias->GetViewShape();
+        const bool emptyBias = biasShape.GetDimNum() == 1 && biasShape.GetDim(0) == 0;
+        if ((!fp32Bias && biasDtype != xDtype) || (!emptyBias && !HasBlazeApiVectorShape(bias, n))) {
+            return {BlazeB8ApiStatus::INVALID, "bias must be [0]/[N]/[1,N] with X dtype; FP32 bias requires BF16/INT8"};
+        }
+    }
+    return {BlazeB8ApiStatus::VALID, "DAV_9201/DAV_9202 Blaze B8"};
 }
 
 static bool PrepareBlazeAntiquantTensor(const aclTensor*& tensor, bool transposeWeight, aclOpExecutor* executor)
@@ -2297,13 +2361,12 @@ aclnnStatus AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(TupleTensor
     auto& transposeWeight = std::get<INDEX_TRANSPOSE_WEIGHT_IN_ATTR_TUPLE>(attrs);
 
     if (enableBlazeB8) {
-        using Ops::NN::WqbmmV2::BlazeB8Status;
         const auto blaze = ClassifyBlazeB8Api(x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional,
-            quantOffsetOptional, biasOptional, y, antiquantGroupSize, transposeX, transposeWeight);
-        OP_CHECK(blaze.status != BlazeB8Status::INVALID,
+            quantOffsetOptional, biasOptional, y, antiquantGroupSize, transposeX);
+        OP_CHECK(blaze.status != BlazeB8ApiStatus::INVALID,
                  OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "Blaze B8 inputs", "invalid", blaze.reason),
                  return ACLNN_ERR_PARAM_INVALID);
-        if (blaze.status == BlazeB8Status::VALID) {
+        if (blaze.status == BlazeB8ApiStatus::VALID) {
             aclnnStatus res = ContiguousCheck(x, weight, antiquantScale, antiquantOffsetOptional, y, true);
             CHECK_RET(res == ACLNN_SUCCESS, res);
             res = OptionalContiguousCheck(quantScaleOptional, quantOffsetOptional, biasOptional);
