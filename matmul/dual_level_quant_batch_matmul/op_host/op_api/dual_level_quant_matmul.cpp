@@ -9,6 +9,7 @@
  */
 
 #include "dual_level_quant_matmul.h"
+#include "log/log.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
@@ -41,7 +42,8 @@ const aclTensor* DualLevelQuantBatchMatmul(const aclTensor* x1, const aclTensor*
                            OP_OUTPUT(output),
                            OP_ATTR(dtype, transposeX1, transposeX2, level0GroupSize, level1GroupSize));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("DualLevelQuantBatchMatmul", "y", "unknown",
+                                              "the shape of y must be inferable from the input shapes and attrs");
         return nullptr;
     }
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
@@ -49,7 +51,8 @@ const aclTensor* DualLevelQuantBatchMatmul(const aclTensor* x1, const aclTensor*
         OP_INPUT(x1, x2, x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale, optionalBias), OP_OUTPUT(output),
         OP_ATTR(dtype, transposeX1, transposeX2, level0GroupSize, level1GroupSize));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_STATIC_WORKSPACE_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("DualLevelQuantBatchMatmul", "inputs, outputs and attrs", "invalid",
+                                              "the inputs, outputs and attrs must be valid for AICORE launch");
         return nullptr;
     }
     return output;

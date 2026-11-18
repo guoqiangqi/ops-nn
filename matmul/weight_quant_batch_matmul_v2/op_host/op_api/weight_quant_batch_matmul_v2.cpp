@@ -9,6 +9,7 @@
  */
 
 #include "weight_quant_batch_matmul_v2.h"
+#include "log/log.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
@@ -45,7 +46,8 @@ const aclTensor* WeightQuantBatchMatmulV2(const aclTensor* x, const aclTensor* w
                            OP_OUTPUT(output),
                            OP_ATTR(transposeX, transposeWeight, antiquantGroupSize, dtype, innerPrecise));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("WeightQuantBatchMatmulV2", "y", "unknown",
+                                              "the shape of y must be inferable from the input shapes and attrs");
         return nullptr;
     }
     ret = ADD_TO_LAUNCHER_LIST_AICORE(WeightQuantBatchMatmulV2,
@@ -54,7 +56,8 @@ const aclTensor* WeightQuantBatchMatmulV2(const aclTensor* x, const aclTensor* w
                                       OP_OUTPUT(output),
                                       OP_ATTR(transposeX, transposeWeight, antiquantGroupSize, dtype, innerPrecise));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_STATIC_WORKSPACE_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("WeightQuantBatchMatmulV2", "inputs, outputs and attrs", "invalid",
+                                              "the inputs, outputs and attrs must be valid for AICORE launch");
         return nullptr;
     }
     return output;

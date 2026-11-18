@@ -213,35 +213,38 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeDtype()
     inputParams_.cDtype = context_->GetOutputDesc(Y_OUTPUT_IDX)->GetDataType();
     inputParamsPergroup_.x2OffsetDtype = context_->GetOptionalInputDesc(X2_OFFSET_IDX)->GetDataType();
 
-    OP_TILING_CHECK(
-        inputParams_.aDtype != ge::DT_INT4,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input dtype of x1 should be int4, actual dtype is %s",
-                                        ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
-        return false);
-    OP_TILING_CHECK(
-        inputParams_.bDtype != ge::DT_INT4,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input dtype of x2 should be int4, actual dtype is %s",
-                                        ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
-        return false);
+    OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT4,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "x1", ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
+                        "The dtype of x1 must be INT4"),
+                    return false);
+    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT4,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+                        "The dtype of x2 must be INT4"),
+                    return false);
     OP_TILING_CHECK(inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input dtype of x1Scale should be float32, actual dtype is %s",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "x1Scale",
+                        ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str(),
+                        "The dtype of x1Scale must be FLOAT32"),
                     return false);
-    OP_TILING_CHECK(inputParams_.scaleDtype != ge::DT_FLOAT,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input dtype of x2Scale should be float32, actual dtype is %s",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams_.scaleDtype != ge::DT_FLOAT,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Scale",
+                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+                                              "The dtype of x2Scale must be FLOAT32"),
+        return false);
     OP_TILING_CHECK(!(inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16),
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "Output dtype should be float16 or bfloat16, actual dtype is %s",
-                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
+                        "The dtype of y must be FLOAT16 or BFLOAT16"),
                     return false);
     OP_TILING_CHECK(inputParamsPergroup_.x2OffsetDtype != ge::DT_FLOAT16,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input dtype of x2Offset should be float16, actual dtype is %s",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "x2Offset",
+                        ge::TypeUtils::DataTypeToSerialString(inputParamsPergroup_.x2OffsetDtype).c_str(),
+                        "The dtype of x2Offset must be FLOAT16"),
                     return false);
 
     return true;
@@ -250,9 +253,9 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeDtype()
 bool QuantBatchMatmulV4PergroupTiling::CheckInputLen(size_t actualLen, size_t expectedLen, const string& inputParamName)
 {
     OP_TILING_CHECK(actualLen != expectedLen,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "Input %s dimension should equal to %zu, but it is %zu actually",
-                                                    inputParamName.c_str(), expectedLen, actualLen),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        inputParams_.opName, inputParamName.c_str(), std::to_string(actualLen).c_str(),
+                        ("the dimension num of " + inputParamName + " must be " + std::to_string(expectedLen)).c_str()),
                     return false);
     return true;
 }
@@ -295,28 +298,30 @@ bool QuantBatchMatmulV4PergroupTiling::CheckInputsShape(const gert::Shape& x1Sha
 
     auto x1ScaleInner = x1ScaleShape.GetDim(1);
     auto x1ScaleOuter = x1ScaleShape.GetDim(0);
-    OP_TILING_CHECK(x1ScaleInner != 1 || x1ScaleOuter != m,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "Input x1Scale's shape should be [%ld, 1], but actual shape is [%ld, %ld]",
-                        m, x1ScaleOuter, x1ScaleInner),
-                    return false);
+    OP_TILING_CHECK(
+        x1ScaleInner != 1 || x1ScaleOuter != m,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            inputParams_.opName, "x1Scale", (std::to_string(x1ScaleOuter) + "," + std::to_string(x1ScaleInner)).c_str(),
+            ("the shape of x1Scale must be [" + std::to_string(m) + ",1]").c_str()),
+        return false);
 
     auto x2ScaleInner = x2ScaleShape.GetDim(1);
     auto x2ScaleOuter = x2ScaleShape.GetDim(0);
     OP_TILING_CHECK(
         x2ScaleInner != n || x2ScaleOuter != nkgroup,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                        "Input x1Scale's shape should be [%ld, %ld], but actual shape is [%ld, %ld]",
-                                        nkgroup, n, x2ScaleOuter, x2ScaleInner),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            inputParams_.opName, "x2Scale", (std::to_string(x2ScaleOuter) + "," + std::to_string(x2ScaleInner)).c_str(),
+            ("the shape of x2Scale must be [" + std::to_string(nkgroup) + "," + std::to_string(n) + "]").c_str()),
         return false);
 
     auto x2OffsetInner = x2OffsetShape.GetDim(1);
     auto x2OffsetOuter = x2OffsetShape.GetDim(0);
     OP_TILING_CHECK(
         x2OffsetInner != n || x2OffsetOuter != nkgroup,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                        "Input x1Scale's shape should be [%ld, %ld], but actual shape is [%ld, %ld]",
-                                        nkgroup, n, x2OffsetOuter, x2OffsetInner),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            inputParams_.opName, "x2Offset",
+            (std::to_string(x2OffsetOuter) + "," + std::to_string(x2OffsetInner)).c_str(),
+            ("the shape of x2Offset must be [" + std::to_string(nkgroup) + "," + std::to_string(n) + "]").c_str()),
         return false);
 
     return true;
@@ -326,24 +331,36 @@ bool QuantBatchMatmulV4PergroupTiling::CheckFormat()
 {
     auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x1Format != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Format Only support Nd"), return false);
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "x1",
+                                                           ge::TypeUtils::FormatToSerialString(x1Format).c_str(),
+                                                           "the format of x1 must be ND"),
+                    return false);
     auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x2Format != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2Format Only support Nd"), return false);
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "x2",
+                                                           ge::TypeUtils::FormatToSerialString(x2Format).c_str(),
+                                                           "the format of x2 must be ND"),
+                    return false);
     auto x1ScaleFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x1ScaleFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1ScaleFormat Only support Nd"),
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "x1Scale",
+                                                           ge::TypeUtils::FormatToSerialString(x1ScaleFormat).c_str(),
+                                                           "the format of x1Scale must be ND"),
                     return false);
     auto x2ScaleFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x2ScaleFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2ScaleFormat Only support Nd"),
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "x2Scale",
+                                                           ge::TypeUtils::FormatToSerialString(x2ScaleFormat).c_str(),
+                                                           "the format of x2Scale must be ND"),
                     return false);
     auto x2OffsetFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X2_OFFSET_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x2OffsetFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2OffsetFormat Only support Nd"),
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "x2Offset",
+                                                           ge::TypeUtils::FormatToSerialString(x2OffsetFormat).c_str(),
+                                                           "the format of x2Offset must be ND"),
                     return false);
 
     return true;
