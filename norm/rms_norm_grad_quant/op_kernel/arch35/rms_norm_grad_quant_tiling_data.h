@@ -89,6 +89,9 @@ struct RmsNormGradQuantRegbaseEmptyTilingData {
     uint64_t lastCoreBlockCount;
     uint64_t lastCoreTailUbCols;
     uint64_t colsLastCoreDG;
+    uint64_t outputRank; // Zero selects the contiguous output path.
+    uint64_t outputShape[7];
+    uint64_t outputStrides[7];
 };
 
 #endif // RMS_NORM_GRAD_QUANT_TILING_DATA_H

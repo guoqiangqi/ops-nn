@@ -14,6 +14,8 @@
  */
 
 #include <array>
+#include <algorithm>
+#include <memory>
 #include <vector>
 #include <iostream>
 #include <string>
@@ -242,16 +244,24 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_empty)
     RmsNormGradQuantRegbaseEmptyTilingData* tilingData = reinterpret_cast<RmsNormGradQuantRegbaseEmptyTilingData*>(
         tiling);
 
+    auto* dgammaValues = reinterpret_cast<float*>(dgamma);
+    for (uint64_t i = 0; i < cols; ++i) {
+        dgammaValues[i] = 123.0f;
+    }
+    dx[0] = 0xA5;
+
     tilingData->usedCoreNumDG = 1;
     tilingData->colsPerCoreDG = cols;
     tilingData->cols = cols;
     tilingData->ubSize = 196608;
     tilingData->colsPerUBDG = cols;
-    tilingData->coreUbBlockCount = 1;
-    tilingData->tailUbCols = 0;
-    tilingData->lastCoreBlockCount = 1;
-    tilingData->lastCoreTailUbCols = 0;
+    // Match the host's single-core tiling: one nonempty tail and no full UB loops.
+    tilingData->coreUbBlockCount = 0;
+    tilingData->tailUbCols = cols;
+    tilingData->lastCoreBlockCount = 0;
+    tilingData->lastCoreTailUbCols = cols;
     tilingData->colsLastCoreDG = cols;
+    tilingData->outputRank = 0;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(2);
@@ -264,6 +274,11 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_empty)
     };
     ICPU_RUN_KF(wrapper, blockDim, dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace, (uint8_t*)tilingData);
 
+    for (uint64_t i = 0; i < cols; ++i) {
+        EXPECT_EQ(dgammaValues[i], 0.0f) << "dgamma[" << i << "]";
+    }
+    EXPECT_EQ(dx[0], 0xA5);
+
     AscendC::GmFree(dy);
     AscendC::GmFree(x);
     AscendC::GmFree(rstd);
@@ -274,6 +289,80 @@ TEST_F(rms_norm_grad_quant_test, test_dgamma_empty)
     AscendC::GmFree(dgamma);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+}
+
+static void CheckEmptyDgammaView(const std::array<uint64_t, 2>& strides, const std::vector<size_t>& zeroPositions,
+                                 const std::array<uint64_t, 2>& shape = {2, 3})
+{
+    constexpr size_t storageSize = 32;
+    constexpr size_t viewOffset = 3;
+    auto freeGm = [](uint8_t* ptr) { AscendC::GmFree(ptr); };
+    using GmBuffer = std::unique_ptr<uint8_t, decltype(freeGm)>;
+    GmBuffer input(static_cast<uint8_t*>(AscendC::GmAlloc(32)), freeGm);
+    GmBuffer dx(static_cast<uint8_t*>(AscendC::GmAlloc(32)), freeGm);
+    GmBuffer dgamma(static_cast<uint8_t*>(AscendC::GmAlloc(storageSize * sizeof(float))), freeGm);
+    GmBuffer workspace(static_cast<uint8_t*>(AscendC::GmAlloc(32)), freeGm);
+    GmBuffer tiling(static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(RmsNormGradQuantRegbaseEmptyTilingData))), freeGm);
+    ASSERT_NE(input, nullptr);
+    ASSERT_NE(dx, nullptr);
+    ASSERT_NE(dgamma, nullptr);
+    ASSERT_NE(workspace, nullptr);
+    ASSERT_NE(tiling, nullptr);
+    auto* values = reinterpret_cast<float*>(dgamma.get());
+    std::fill_n(values, storageSize, 123.0f);
+    std::fill_n(dx.get(), 32, 0xA5);
+
+    auto* tilingData = reinterpret_cast<RmsNormGradQuantRegbaseEmptyTilingData*>(tiling.get());
+    *tilingData = {};
+    tilingData->usedCoreNumDG = 1;
+    const uint64_t cols = shape[0] * shape[1];
+    tilingData->colsPerCoreDG = cols;
+    tilingData->cols = cols;
+    tilingData->ubSize = 196608;
+    tilingData->colsPerUBDG = 8;
+    tilingData->coreUbBlockCount = (cols - 1) / tilingData->colsPerUBDG;
+    tilingData->lastCoreBlockCount = tilingData->coreUbBlockCount;
+    tilingData->tailUbCols = cols - tilingData->coreUbBlockCount * tilingData->colsPerUBDG;
+    tilingData->lastCoreTailUbCols = tilingData->tailUbCols;
+    tilingData->colsLastCoreDG = cols;
+    tilingData->outputRank = 2;
+    tilingData->outputShape[0] = shape[0];
+    tilingData->outputShape[1] = shape[1];
+    tilingData->outputStrides[0] = strides[0];
+    tilingData->outputStrides[1] = strides[1];
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(2);
+    auto wrapper = [](GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x, GM_ADDR offset_x,
+                      GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling) {
+        ::rms_norm_grad_quant<COMPUTE_MODE_DX_FULL_LOAD, COMPUTE_MODE_DGAMMA_EMPTY, COMPUTE_MODE_WITH_OFFSET_X,
+                              COMPUTE_MODE_DIV_MODE>(dy, x, rstd, gamma, scales_x, offset_x, dx, dgamma, workspace,
+                                                     tiling);
+    };
+    ICPU_RUN_KF(wrapper, 1, input.get(), input.get(), input.get(), input.get(), input.get(), input.get(), dx.get(),
+                dgamma.get() + viewOffset * sizeof(float), workspace.get(), tiling.get());
+
+    for (size_t i = 0; i < storageSize; ++i) {
+        const bool logicalElement = std::find(zeroPositions.begin(), zeroPositions.end(), i) != zeroPositions.end();
+        EXPECT_EQ(values[i], logicalElement ? 0.0f : 123.0f) << "storage[" << i << "]";
+    }
+    for (size_t i = 0; i < 32; ++i) {
+        EXPECT_EQ(dx.get()[i], 0xA5) << "empty dx[" << i << "]";
+    }
+}
+
+TEST_F(rms_norm_grad_quant_test, test_dgamma_empty_holey_view) { CheckEmptyDgammaView({10, 2}, {3, 5, 7, 13, 15, 17}); }
+
+TEST_F(rms_norm_grad_quant_test, test_dgamma_empty_overlapping_view) { CheckEmptyDgammaView({0, 2}, {3, 5, 7}); }
+
+TEST_F(rms_norm_grad_quant_test, test_dgamma_empty_overlapping_view_across_ub_chunks)
+{
+    CheckEmptyDgammaView({0, 2}, {3, 5, 7, 9, 11}, {3, 5});
+}
+
+TEST_F(rms_norm_grad_quant_test, test_dgamma_empty_overlapping_nonzero_strides_across_ub_chunks)
+{
+    CheckEmptyDgammaView({2, 1}, {3, 4, 5, 6, 7, 8, 9, 10, 11}, {3, 5});
 }
 
 TEST_F(rms_norm_grad_quant_test, test_full_load_dgamma_with_large_rows)

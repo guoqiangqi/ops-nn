@@ -97,6 +97,79 @@ static bool CheckDtypeValid(const aclTensor* dy, const aclTensor* x, const aclTe
            CheckTensorDtype(dgammaOut, "dgammaOut", {op::DataType::DT_FLOAT});
 }
 
+static bool HasEmptyTensor(const std::initializer_list<const aclTensor*>& tensors)
+{
+    for (const auto* tensor : tensors) {
+        if (tensor != nullptr && tensor->IsEmpty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool CheckShapeRange(const aclTensor* tensor, const char* paramName, size_t minRank, size_t maxRank)
+{
+    const auto& shape = tensor->GetViewShape();
+    if (shape.GetDimNum() < minRank || shape.GetDimNum() > maxRank) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnRmsNormGradQuant", paramName, std::to_string(shape.GetDimNum()),
+                                     std::to_string(minRank) + " to " + std::to_string(maxRank));
+        return false;
+    }
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) < 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnRmsNormGradQuant", paramName, op::ToString(shape).GetString(),
+                                                  "All dimensions must be nonnegative");
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool CheckExpectedShape(const aclTensor* tensor, const char* paramName, const op::Shape& expected)
+{
+    if (tensor->GetViewShape() != expected) {
+        OP_LOGE_FOR_INVALID_SHAPE("aclnnRmsNormGradQuant", paramName, op::ToString(tensor->GetViewShape()).GetString(),
+                                  op::ToString(expected).GetString());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckEmptyShapes(const aclTensor* dy, const aclTensor* x, const aclTensor* rstd, const aclTensor* gamma,
+                             const aclTensor* scalesX, const aclTensor* offsetXOptional, const aclTensor* dxOut,
+                             const aclTensor* dgammaOut)
+{
+    constexpr size_t minDyRank = 2;
+    constexpr size_t maxDyRank = 8;
+    constexpr size_t maxParamRank = 7;
+    if (!CheckShapeRange(dy, "dy", minDyRank, maxDyRank) || !CheckShapeRange(rstd, "rstd", 1, maxParamRank) ||
+        !CheckShapeRange(gamma, "gamma", 1, maxParamRank)) {
+        return false;
+    }
+    const auto& dyShape = dy->GetViewShape();
+    const auto& gammaShape = gamma->GetViewShape();
+    const auto rstdRank = rstd->GetViewShape().GetDimNum();
+    if (rstdRank + gammaShape.GetDimNum() != dyShape.GetDimNum()) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnRmsNormGradQuant", "dy", op::ToString(dyShape).GetString(),
+                                              "The rank of dy must equal the sum of the ranks of rstd and gamma");
+        return false;
+    }
+    op::Shape expectedRstd;
+    op::Shape expectedGamma;
+    for (size_t i = 0; i < dyShape.GetDimNum(); ++i) {
+        if (i < rstdRank) {
+            expectedRstd.AppendDim(dyShape.GetDim(i));
+        } else {
+            expectedGamma.AppendDim(dyShape.GetDim(i));
+        }
+    }
+    const op::Shape scalarShape{1};
+    return CheckExpectedShape(x, "x", dyShape) && CheckExpectedShape(rstd, "rstd", expectedRstd) &&
+           CheckExpectedShape(gamma, "gamma", expectedGamma) && CheckExpectedShape(scalesX, "scalesX", scalarShape) &&
+           (offsetXOptional == nullptr || CheckExpectedShape(offsetXOptional, "offsetXOptional", scalarShape)) &&
+           CheckExpectedShape(dxOut, "dxOut", dyShape) && CheckExpectedShape(dgammaOut, "dgammaOut", gammaShape);
+}
+
 } // namespace RmsNormGradQuantACLNN
 
 static const aclTensor* GetTensorContiguous(const aclTensor* opt, aclOpExecutor* executor)
@@ -105,6 +178,38 @@ static const aclTensor* GetTensorContiguous(const aclTensor* opt, aclOpExecutor*
         return nullptr;
     }
     return l0op::Contiguous(opt, executor);
+}
+
+static aclnnStatus LaunchEmptyBatch(const aclTensor* dy, const aclTensor* x, const aclTensor* rstd,
+                                    const aclTensor* gamma, const aclTensor* scalesX, const aclTensor* offsetX,
+                                    const char* quantMode, bool divMode, aclTensor* dxOut, aclTensor* dgammaOut,
+                                    aclOpExecutor* executor)
+{
+    // No input data is read for an empty batch. Compact aliases only change metadata, never launch a copy.
+    std::array<const aclTensor*, 6> inputs = {dy, x, rstd, gamma, scalesX, offsetX};
+    for (auto& input : inputs) {
+        if (input != nullptr) {
+            input = executor->CreateView(input, input->GetViewShape(), input->GetViewOffset());
+            CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+    }
+    auto* dxView = executor->CreateView(dxOut, dxOut->GetViewShape(), dxOut->GetViewOffset());
+    CHECK_RET(dxView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    aclTensor* dgammaView = nullptr;
+    if (op::CanPickViewAsContiguous(dgammaOut)) {
+        // A dense permutation has the same zero-filled storage. Views with holes keep their original strides.
+        dgammaView = executor->CreateView(dgammaOut, dgammaOut->GetViewShape(), dgammaOut->GetViewOffset());
+    } else {
+        // Publish the logical shape and strides to TensorV2, retaining the physical storage and view offset.
+        dgammaView = executor->CreateView(dgammaOut, dgammaOut->GetViewShape(), dgammaOut->GetStorageShape(),
+                                          dgammaOut->GetViewStrides(), dgammaOut->GetViewOffset());
+    }
+    CHECK_RET(dgammaView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const auto outs = l0op::RmsNormGradQuant(inputs[0], inputs[1], inputs[2], inputs[3], inputs[4], inputs[5],
+                                             quantMode, divMode, static_cast<int32_t>(dxOut->GetDataType()), dxView,
+                                             dgammaView, executor);
+    CHECK_RET(outs[0] != nullptr && outs[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
 }
 
 aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(const aclTensor* dy, const aclTensor* x, const aclTensor* rstd,
@@ -128,6 +233,16 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(const aclTensor* dy, const acl
         CHECK_RET(
             RmsNormGradQuantACLNN::CheckDtypeValid(dy, x, rstd, gamma, scalesX, offsetXOptional, dxOut, dgammaOut),
             ACLNN_ERR_PARAM_INVALID);
+        if (RmsNormGradQuantACLNN::HasEmptyTensor({dy, x, rstd, gamma, scalesX, offsetXOptional, dxOut, dgammaOut})) {
+            CHECK_RET(
+                RmsNormGradQuantACLNN::CheckEmptyShapes(dy, x, rstd, gamma, scalesX, offsetXOptional, dxOut, dgammaOut),
+                ACLNN_ERR_PARAM_INVALID);
+            // L0 treats a null quantMode as the default static mode.
+            if (quantMode != nullptr && std::string(quantMode) != "static") {
+                OP_LOGE_FOR_INVALID_VALUE("aclnnRmsNormGradQuant", "quantMode", quantMode, "static");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
     }
 
     // a = 0, r != 0 时下放到算子进行计算，其他情况aclnn直接处理
@@ -140,6 +255,15 @@ aclnnStatus aclnnRmsNormGradQuantGetWorkspaceSize(const aclTensor* dy, const acl
             uniqueExecutor.ReleaseTo(executor);
             return ACLNN_SUCCESS;
         }
+    }
+
+    if (Ops::NN::AclnnUtil::IsRegbase() && dy->IsEmpty()) {
+        const auto ret = LaunchEmptyBatch(dy, x, rstd, gamma, scalesX, offsetXOptional, quantMode, divMode, dxOut,
+                                          dgammaOut, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
     }
 
     // Convert inputs to contiguous

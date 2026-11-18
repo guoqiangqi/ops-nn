@@ -209,7 +209,7 @@ private:
     uint64_t ubSize_{0};
 
     uint32_t tilingKey_{0};
-    RmsNormGradQuantRegbaseEmptyTilingData tilingData_;
+    RmsNormGradQuantRegbaseEmptyTilingData tilingData_{};
 
     rms_norm_grad_quant::ComputeModeOffsetX hasOffsetX_;
     rms_norm_grad_quant::ComputeModeDivMode divMode_;
@@ -222,6 +222,7 @@ private:
     ge::graphStatus CheckDyAndXShapes();
     ge::graphStatus CheckRstdGammaShapes(gert::Shape& gammaStorage);
     ge::graphStatus CheckScalesOffsetXShapes(gert::Shape& gammaStorage);
+    ge::graphStatus GetDgammaLayout();
     ge::graphStatus CheckInputsDtype();
     ge::graphStatus CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1);
     void CalcRowsAndCols(gert::Shape& gammaShape);

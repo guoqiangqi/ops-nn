@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <limits>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
@@ -21,6 +22,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "base/err_mgr.h"
+#include "../../../op_kernel/arch35/rms_norm_grad_quant_tiling_data.h"
 
 using namespace ut_util;
 using namespace std;
@@ -188,12 +190,11 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_dx_full_load_dgam
     ASSERT_NE(tilingData, nullptr);
 }
 
-static ge::graphStatus RunRmsNormGradQuantTiling(const std::vector<gert::StorageShape*>& inputShapes,
-                                                 const std::vector<gert::StorageShape*>& outputShapes,
-                                                 const std::vector<ge::DataType>& inputDtypes,
-                                                 const std::vector<ge::DataType>& outputDtypes,
-                                                 const std::vector<uint32_t>& irInstanceNum, bool divMode,
-                                                 uint64_t& outTilingKey, int64_t dstType = 34)
+static ge::graphStatus RunRmsNormGradQuantTiling(
+    const std::vector<gert::StorageShape*>& inputShapes, const std::vector<gert::StorageShape*>& outputShapes,
+    const std::vector<ge::DataType>& inputDtypes, const std::vector<ge::DataType>& outputDtypes,
+    const std::vector<uint32_t>& irInstanceNum, bool divMode, uint64_t& outTilingKey, int64_t dstType = 34,
+    gert::TensorV2* dgammaView = nullptr, RmsNormGradQuantRegbaseEmptyTilingData* emptyTiling = nullptr)
 {
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
@@ -284,9 +285,31 @@ static ge::graphStatus RunRmsNormGradQuantTiling(const std::vector<gert::Storage
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
+    if (dgammaView != nullptr) {
+        const size_t dgammaIndex = tiling_context->GetComputeNodeInfo()->GetInputsNum() + 1;
+        auto* outputSlot = holder.GetContext<gert::KernelContext>()->MutableInput(dgammaIndex);
+        if (outputSlot == nullptr) {
+            return ge::GRAPH_FAILED;
+        }
+        outputSlot->Set(dgammaView, nullptr);
+        EXPECT_TRUE(tiling_context->OutputIsView(1));
+        EXPECT_EQ(tiling_context->GetOutputOffset(1), dgammaView->GetOffset());
+    }
     auto ret = tiling_func(tiling_context);
     if (ret == ge::GRAPH_SUCCESS) {
         outTilingKey = tiling_context->GetTilingKey();
+        if (emptyTiling != nullptr) {
+            const auto* rawTiling = tiling_context->GetRawTilingData();
+            EXPECT_EQ(rawTiling->GetDataSize(), sizeof(*emptyTiling));
+            if (rawTiling->GetDataSize() != sizeof(*emptyTiling)) {
+                return ge::GRAPH_FAILED;
+            }
+            *emptyTiling = *static_cast<const RmsNormGradQuantRegbaseEmptyTilingData*>(rawTiling->GetData());
+            EXPECT_GE(tiling_context->GetBlockDim(), emptyTiling->usedCoreNumDG);
+            if (emptyTiling->outputRank != 0) {
+                EXPECT_EQ(tiling_context->GetBlockDim(), 1);
+            }
+        }
     }
     return ret;
 }
@@ -311,7 +334,153 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_rows0_fp16)
     std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 1};
 
     uint64_t tilingKey = 0;
-    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+    RmsNormGradQuantRegbaseEmptyTilingData tilingData{};
+    ASSERT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey, 34,
+                                        nullptr, &tilingData),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingData.outputRank, 0);
+    for (size_t i = 0; i < 7; ++i) {
+        EXPECT_EQ(tilingData.outputShape[i], 0);
+        EXPECT_EQ(tilingData.outputStrides[i], 0);
+    }
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_output_views)
+{
+    struct ViewCase {
+        const char* name;
+        gert::Shape shape;
+        gert::Stride strides;
+        ge::graphStatus expected;
+        bool contiguous;
+    };
+    const ViewCase cases[] = {
+        {"holey", {2, 3}, {10, 2}, ge::GRAPH_SUCCESS, false},
+        {"overlapping", {2, 3}, {0, 2}, ge::GRAPH_SUCCESS, false},
+        {"large_overlapping", {2, 8193}, {0, 1}, ge::GRAPH_SUCCESS, false},
+        {"contiguous", {2, 8193}, {8193, 1}, ge::GRAPH_SUCCESS, true},
+        {"implicit_contiguous", {2, 8193}, {}, ge::GRAPH_SUCCESS, true},
+        {"singleton_stride_ignored", {2, 1, 3}, {3, -7, 1}, ge::GRAPH_SUCCESS, true},
+        {"stride_rank_mismatch", {2, 3}, {1}, ge::GRAPH_FAILED, false},
+        {"negative_stride", {2, 3}, {-10, 2}, ge::GRAPH_FAILED, false},
+        {"view_exceeds_storage", {2, 3}, {65536, 1}, ge::GRAPH_FAILED, false},
+        {"stride_span_overflow", {2, 3}, {std::numeric_limits<int64_t>::max(), 1}, ge::GRAPH_FAILED, false}};
+    for (const auto& param : cases) {
+        SCOPED_TRACE(param.name);
+        gert::Shape dyShape{0};
+        for (size_t i = 0; i < param.shape.GetDimNum(); ++i) {
+            dyShape.AppendDim(param.shape.GetDim(i));
+        }
+        gert::StorageShape dyShapeStorage;
+        dyShapeStorage.MutableOriginShape() = dyShape;
+        dyShapeStorage.MutableStorageShape() = dyShape;
+        gert::StorageShape rstdShape{{0}, {0}};
+        gert::StorageShape gammaShape;
+        gammaShape.MutableOriginShape() = param.shape;
+        gammaShape.MutableStorageShape() = param.shape;
+        gert::StorageShape scaleShape{{1}, {1}};
+        std::vector<gert::StorageShape*> inputs = {&dyShapeStorage, &dyShapeStorage, &rstdShape, &gammaShape,
+                                                   &scaleShape};
+        std::vector<gert::StorageShape*> outputs = {&dyShapeStorage, &gammaShape};
+        const std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT,
+                                                       ge::DT_FLOAT};
+        const std::vector<ge::DataType> outputDtypes = {ge::DT_INT8, ge::DT_FLOAT};
+        const std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+
+        gert::TensorV2 dgammaView;
+        dgammaView.MutableOriginShape() = param.shape;
+        dgammaView.MutableStorageShape() = gert::Shape{65536};
+        dgammaView.MutableStride() = param.strides;
+        dgammaView.SetDataType(ge::DT_FLOAT);
+        dgammaView.SetOffset(3);
+        uint64_t tilingKey = 0;
+        RmsNormGradQuantRegbaseEmptyTilingData tilingData{};
+        ASSERT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey,
+                                            2, &dgammaView, &tilingData),
+                  param.expected);
+        if (param.expected != ge::GRAPH_SUCCESS) {
+            continue;
+        }
+        EXPECT_EQ(tilingData.outputRank, param.contiguous ? 0 : param.shape.GetDimNum());
+        if (!param.contiguous) {
+            EXPECT_EQ(tilingData.usedCoreNumDG, 1);
+        } else if (param.shape.GetShapeSize() > 8192) {
+            EXPECT_GT(tilingData.usedCoreNumDG, 1);
+        }
+        if (param.strides.GetDimNum() == 0) {
+            for (size_t i = 0; i < 7; ++i) {
+                EXPECT_EQ(tilingData.outputShape[i], 0);
+                EXPECT_EQ(tilingData.outputStrides[i], 0);
+            }
+            continue;
+        }
+        for (size_t i = 0; i < param.shape.GetDimNum(); ++i) {
+            EXPECT_EQ(tilingData.outputShape[i], param.shape.GetDim(i));
+            EXPECT_EQ(tilingData.outputStrides[i], param.shape.GetDim(i) == 1 ? 0 : param.strides.GetStride(i));
+        }
+    }
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_shape_relationships)
+{
+    const std::vector<std::pair<size_t, gert::StorageShape>> invalidShapes = {
+        {2, {{1}, {1}}}, {2, {{0, 1}, {0, 1}}}, {3, {{32}, {32}}}, {6, {{0, 32}, {0, 32}}}, {7, {{32}, {32}}}};
+    for (size_t i = 0; i < invalidShapes.size(); ++i) {
+        SCOPED_TRACE(i);
+        std::vector<gert::StorageShape> shapes = {{{0, 64}, {0, 64}}, {{0, 64}, {0, 64}}, {{0}, {0}},
+                                                  {{64}, {64}},       {{1}, {1}},         {{1}, {1}},
+                                                  {{0, 64}, {0, 64}}, {{64}, {64}}};
+        shapes[invalidShapes[i].first] = invalidShapes[i].second;
+        std::vector<gert::StorageShape*> inputs = {&shapes[0], &shapes[1], &shapes[2],
+                                                   &shapes[3], &shapes[4], &shapes[5]};
+        std::vector<gert::StorageShape*> outputs = {&shapes[6], &shapes[7]};
+        std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,
+                                                 ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32};
+        std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+        std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 1};
+        uint64_t tilingKey = 0;
+        EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+                  ge::GRAPH_FAILED);
+    }
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_batch_scalar_gamma_invalid)
+{
+    gert::StorageShape dy_shape = {{0, 1}, {0, 1}};
+    gert::StorageShape x_shape = dy_shape;
+    gert::StorageShape rstd_shape = {{0}, {0}};
+    gert::StorageShape gamma_shape = {{}, {}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = dy_shape;
+    gert::StorageShape dgamma_out_shape = gamma_shape;
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    const std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16,
+                                                   ge::DT_FLOAT};
+    const std::vector<ge::DataType> outputDtypes = {ge::DT_INT8, ge::DT_FLOAT};
+    const std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey, 2),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_nonempty_route_preserved)
+{
+    gert::StorageShape dy_shape = {{2, 64}, {2, 64}};
+    gert::StorageShape x_shape = dy_shape;
+    gert::StorageShape rstd_shape = {{2}, {2}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = dy_shape;
+    gert::StorageShape dgamma_out_shape = gamma_shape;
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    const std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16,
+                                                   ge::DT_FLOAT};
+    const std::vector<ge::DataType> outputDtypes = {ge::DT_INT8, ge::DT_FLOAT};
+    const std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 0};
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey, 2),
               ge::GRAPH_SUCCESS);
 }
 
