@@ -2028,7 +2028,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 qkv_jobs = 3 * self.num_heads // 2 * groups
                 gate_jobs = self.num_heads // 2 * groups
                 overflow = qkv_jobs - CORE_NUM
-                if self.enabled and groups == 2 and self.main_rows > 3 * self.row_capacity // 4:
+                if self.enabled and groups == 2:
                     if overflow > 0 and 2 * overflow + gate_jobs <= CORE_NUM:
                         qkv_tail = overflow
                         task_count -= qkv_tail
