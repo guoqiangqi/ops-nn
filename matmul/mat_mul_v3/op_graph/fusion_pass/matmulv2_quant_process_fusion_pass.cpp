@@ -15,6 +15,7 @@
 
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 #include "common/inc/error_util.h"
+#include "version/ge-compiler_version.h"
 
 namespace ops {
 namespace {
@@ -180,5 +181,8 @@ ge::Status MatmulV2QuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePt
     return ge::SUCCESS;
 }
 
+// 基类依赖 903+ 的 GE 特性（SetOriginDataType 等), 低于 903 的编译环境不注册本 pass
+#if GE_COMPILER_VERSION_NUM >= 90300000U
 REG_FUSION_PASS(MatmulV2QuantProcessFusionPass).Stage(ge::CustomPassStage::kCompatibleInherited);
+#endif
 } // namespace ops
