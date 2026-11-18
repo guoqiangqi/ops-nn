@@ -92,7 +92,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>
           <ul>
             <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-            <li>数据类型当前支持FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8；Atlas A2/A3 另支持 INT8。</li>
+            <li>数据类型当前支持FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8、INT8，各产品及量化模式的支持范围详见<a href="#约束说明">约束说明</a>。</li>
           </ul>
         </td>
         <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8、INT8</td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <ul>
             <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>x2的k维度需要与x1的k维度大小相等。</li>
-            <li>数据类型当前支持FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8；Atlas A2/A3 另支持 INT8。</li>
+            <li>数据类型当前支持FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8、INT8，各产品及量化模式的支持范围详见<a href="#约束说明">约束说明</a>。</li>
         </ul>
         </td>
         <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8、INT8</td>
@@ -133,14 +133,13 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>
         <ul>
           <li>K-C量化场景，shape支持一维且需要等于[m]。</li>
-          <li>Atlas A2/A3 的 INT8 W8A8 K-C，shape为[M, B]。</li>
           <li>MX量化场景，shape支持四维。</li>
           <li>T-C量化场景，shape支持为空，非空场景支持1维且需要等于[1]。</li>
         </ul>
         </td>
         <td>FLOAT32、FLOAT8_E8M0、UINT64、INT64</td>
         <td>ND</td>
-        <td>-</td>
+        <td>1、2、4或空</td>
         <td>√</td>
       </tr>
       <tr>
@@ -150,13 +149,12 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>
         <ul>
           <li>K-C、T-C量化场景，shape支持一维且需要等于[n]。</li>
-          <li>Atlas A2/A3 的 INT8 W8A8 K-C，shape为[B, N]。</li>
           <li>MX量化场景，shape支持四维。</li>
         </ul>
         </td>
         <td>FLOAT32、FLOAT8_E8M0、UINT64、INT64</td>
         <td>ND</td>
-        <td>-</td>
+        <td>1、2或4</td>
         <td>√</td>
       </tr>
       <tr>
@@ -166,7 +164,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>
         <ul>
           <li>取值为1, 表示输出矩阵类型为FLOAT16。</li>
-          <li>取值为27, 表示输出矩阵类型为BFLOAT16。Atlas A2/A3 的 INT8 W8A8 仅支持该取值。</li>
+          <li>取值为27, 表示输出矩阵类型为BFLOAT16。</li>
           <li>取值为34, 表示输出矩阵类型为HIFLOAT8(仅在T-C量化支持)。</li>
         </ul>
         </td>
@@ -194,7 +192,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>支持[1, 0, 2]。</td>
         <td>INT64</td>
         <td>-</td>
-        <td>1</td>
+        <td>1（元素个数为3）</td>
         <td>-</td>
       </tr>
       <tr>
@@ -209,7 +207,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         </td>
         <td>INT64</td>
         <td>-</td>
-        <td>1</td>
+        <td>1（元素个数为3）</td>
         <td>-</td>
       </tr>
       <tr>
@@ -219,7 +217,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>支持[1, 0, 2]。</td>
         <td>INT64</td>
         <td>-</td>
-        <td>1</td>
+        <td>1（元素个数为3）</td>
         <td>-</td>
       </tr>
       <tr>
@@ -289,7 +287,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x1、x2、out、x2Scale、permX1、permX2、permY是空指针；除T-C量化场景外，x1Scale是空指针。</td>
+      <td>传入的x1、x2、out、x2Scale、permX1、permX2、permY是空指针；T-C量化场景下x1Scale允许为空指针，其他量化场景下x1Scale为空指针时报错。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
@@ -300,7 +298,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
       <td>x1、x2、x1Scale、x2Scale或out的shape不满足校验条件。</td>
     </tr>
     <tr>
-      <td>x1、x2、permX1、permX2、permY的维度大小不等于3。</td>
+      <td>x1、x2的维度大小不等于3，或permX1、permX2、permY的元素个数不等于3。</td>
     </tr>
     <tr>
       <td>batchSplitFactor不在支持的范围内。</td>
