@@ -89,6 +89,17 @@ Python 调用墙钟包含分配、拷贝和校验，不能作为内核耗时；�
 `python3 summarize_kernel_performance.py <性能结果目录> --rounds 3` 会核对实际内核数量、输出 shape、输入/输出哈希，
 并生成逐场景中位数/P95 的 CSV、汇总 JSON 和原始耗时 JSON。其“增幅超过 10%”计数仅用于描述数据，不是通过阈值。
 
+性能模式可加 `--extended-performance` 扩展到 42 个旧版合法场景，另外覆盖 B=8/129/1024、
+超出 UB 表容量的逻辑域，以及必须使用 64 位 token 位置的 KV 长度。用于检查 A5 的运行时规划没有把单 batch
+性能收益转化为大量 batch 的扫描开销，或在大逻辑域中反复扫描分块表。
+
+`test_a5_runtime_geometry.py --output <JSON>` 验证 260 例运行时长度边界，包含 Y=4/8/16/128、两个 mask、
+cu/seqUsed/两者都有/定长四种 KV 来源、32 位计算边界、seqUsed 覆盖 cu、额外输出组和 -1/0 padding。
+`--mode dispatch --repeat 100` 对 12 个用例重复验证，覆盖有序 32/64 位、驻留表、表容量不足时回退到有序
+32/64 位，以及 B=129。该模式也可在插桩包下通过 mssanitizer 执行；key=1 内部的回退路径须单独覆盖。
+`--mode graph` 在两张已编译的 GE 图上分别切换小 KV、超 32 位 KV、超表容量 KV、再恢复小 KV，共执行 8 次，
+检查运行时规划不会错误缓存第一次的长度。所有模式比较三个完整 INT32 输出；标杆仍只引用 `golden.py`。
+
 ## GE 与 ACLNN 输出形状验证
 
 图模式的 InferShape 只读取 Host 上的 shape 和属性，不访问长度 Tensor 数据，也不执行 Host/Device 同步。令输入为 `[H,T,K]`（即 `[kvN,totalqBlockNum,maxKvBlockNum]`），输出为 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`：

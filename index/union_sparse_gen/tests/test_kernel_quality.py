@@ -40,7 +40,7 @@ def key_cases(arch):
         yield s
 
 
-def performance_cases():
+def performance_cases(extended=False):
     # All cases obey the original public contract. Inputs and output descriptors
     # are identical for both versions, including original G/L scalar hints.
     for n, (h, q, k, blocks) in enumerate(((1,8,1,17), (2,33,9,257),
@@ -55,6 +55,27 @@ def performance_cases():
                          max_q_seqlen=q if qf == 'used' else -1, max_kv_seqlen=-1,
                          seed=20261118+2*n+mask, io='contiguous')
                 yield s
+    if extended:
+        # Device-side metadata inspection and table fallback must also scale
+        # beyond the single-batch resident domains of the original fixtures.
+        for batch in (8, 129, 1024):
+            for mask in (0, 1):
+                s = base_spec(128, present('both', 'both'))
+                s.update(id=f'batch{batch}_{mask}', heads=1, top_k=9,
+                         q_storage=[1]*batch, q_used=[1]*batch,
+                         kv_storage=[257*128-1]*batch, kv_used=[257*128-1]*batch,
+                         mask_type=mask, max_q_seqlen=-1, max_kv_seqlen=-1,
+                         seed=20261118+mask, io='contiguous')
+                yield s
+        for blocks in (1000000, 2**24+3):
+            for mask in (0, 1):
+                s = base_spec(128, present('cu', 'cu'))
+                s.update(id=f'domain{blocks}_{mask}', heads=2, top_k=513,
+                         q_storage=[33], q_used=[33], kv_storage=[blocks*128-1],
+                         kv_used=[blocks*128-1], mask_type=mask,
+                         max_q_seqlen=-1, max_kv_seqlen=-1,
+                         seed=20261118+mask, io='contiguous')
+                yield s
 
 
 def main():
@@ -65,6 +86,7 @@ def main():
     parser.add_argument('--repeat', type=int, default=100)
     parser.add_argument('--warmup', type=int, default=10)
     parser.add_argument('--output', required=True)
+    parser.add_argument('--extended-performance', action='store_true')
     args = parser.parse_args()
     assert args.repeat > 0 and args.warmup >= 0
     output = Path(args.output)
@@ -73,7 +95,7 @@ def main():
     acl = Aclnn()
     rows = []
     if args.mode == 'performance':
-        for s in performance_cases():
+        for s in performance_cases(args.extended_performance):
             inputs, qo, eq, ek = make_inputs(s)
             expected = reference(s, inputs, qo, eq, ek)
             for iteration in range(args.warmup+args.repeat):
