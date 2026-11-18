@@ -164,8 +164,9 @@ class _QKVWeightPanelMXFP8Dequant:
     """Produce the current K panel and hand it to Cube through a dedicated L1 ring."""
 
     def __init__(self, width, panel_rows=None, *, direct_cache_ctl=False, raw_workspace=None,
-                 packed_output=False):
+                 packed_output=False, prefetch_distance=1):
         self.width = width
+        self.prefetch_distance = prefetch_distance
         self.direct_cache_ctl = direct_cache_ctl
         self.packed_output = packed_output
         self.panel_rows = panel_rows or (64 if width == TILE else 32)
@@ -177,14 +178,16 @@ class _QKVWeightPanelMXFP8Dequant:
         scale_guard = 3 * _MX_SCALE_PITCH if packed_output else _MX_SCALE_PITCH
         self.shared_raw_slots = raw_workspace is not None
         if self.shared_raw_slots:
-            history = raw_workspace.reinterpret(
+            shared_raw = raw_workspace.reinterpret(
                 dtype=dtypes.uint8, layout=make_layout((1, self.input_bytes + scale_guard)), data_format="nd")
-            self.raw_slots = (
-                Buffer(MemLoc.UB, dtypes.uint8, make_layout((1, self.input_bytes + scale_guard))),
-                history,
-            )
+            self.raw_slot_count = 1 + prefetch_distance
+            assert width // (2 * self.load_rows) == self.raw_slot_count
+            self.raw_slots = tuple(
+                Buffer(MemLoc.UB, dtypes.uint8, make_layout((1, self.input_bytes + scale_guard)))
+                for _ in range(prefetch_distance)
+            ) + (shared_raw,)
         else:
-            self.raw = RingBuffer(MemLoc.UB, dtypes.uint8, make_layout((1, self.input_bytes + scale_guard)), depth=2)
+            self.raw = RingBuffer(MemLoc.UB, dtypes.uint8, make_layout((1, self.input_bytes + scale_guard)), depth=1 + prefetch_distance)
         self.decoded = RingBuffer(MemLoc.UB, dtypes.bfloat16,
                                   make_layout((self.panel_rows, PROJECTION_KC)),
                                   depth=2 if self.panel_rows >= 32 else 1, data_format="nz")
@@ -234,9 +237,11 @@ class _QKVWeightPanelMXFP8Dequant:
     def prefetch_first(self, weight, n_tile, cache_policy):
         n_panel = n_tile * (self.width // self.load_rows) + get_subblock_id()
         if const_expr(self.shared_raw_slots):
-            self._load_raw_panel(weight, n_panel, 0, cache_policy, self.raw_slots[0])
+            for ahead in range_constexpr(self.prefetch_distance):
+                self._load_raw_panel(weight, n_panel + 2 * ahead, 0, cache_policy, self.raw_slots[ahead])
         else:
-            self._load_raw_panel(weight, n_panel, 0, cache_policy)
+            for ahead in range_constexpr(self.prefetch_distance):
+                self._load_raw_panel(weight, n_panel + 2 * ahead, 0, cache_policy)
 
     @jit
     def stage_prefetched(self, weight, n_tile, k_tile, k_tiles, cache_policy):
@@ -245,19 +250,19 @@ class _QKVWeightPanelMXFP8Dequant:
         first_panel = n_tile * (2 * panels_per_lane) + subblock
         l1_slot = self.l1.next_write()
         if const_expr(self.shared_raw_slots):
-            for panel in range_constexpr(2):
+            for panel in range_constexpr(panels_per_lane):
                 current = self.raw_slots[panel]
-                following = self.raw_slots[(panel + 1) % 2]
-                next_k_tile = k_tile + (panel + 1) // 2
+                following = self.raw_slots[(panel + self.prefetch_distance) % self.raw_slot_count]
+                next_panel = panel + self.prefetch_distance
+                next_k_tile = k_tile + next_panel // panels_per_lane
                 if next_k_tile < k_tiles:
-                    next_n_panel = first_panel + 2 * ((panel + 1) % 2)
+                    next_n_panel = first_panel + 2 * (next_panel % panels_per_lane)
                     self._load_raw_panel(weight, next_n_panel, next_k_tile, cache_policy, following)
                 self._decode_and_publish_panel(weight, l1_slot, panel, subblock, current)
         else:
             for panel in range(panels_per_lane):
-                # Queue the next raw slot before decoding the live slot. The last
-                # panel queues the first panel of the next K tile when one exists.
-                next_panel = panel + 1
+                # Keep raw reads ahead of decoding, wrapping panel order across K tiles.
+                next_panel = panel + self.prefetch_distance
                 next_k_tile = k_tile + next_panel // panels_per_lane
                 if next_k_tile < k_tiles:
                     next_n_panel = first_panel + 2 * (next_panel % panels_per_lane)
@@ -838,7 +843,11 @@ class _Core32ProjectionOperations(_Projection384Operations):
         if const_expr(isinstance(weight_gm, (_MXQKVWeight, _AIVBF16QKVWeight))):
             producer = _QKVWeightPanelMXFP8Dequant if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = (producer(3 * TILE, self.mx_panel_rows, direct_cache_ctl=cache_override,
-                packed_output=self.mxfp8_packed_output) if isinstance(weight_gm, _MXQKVWeight) else producer(3 * TILE))
+                packed_output=self.mxfp8_packed_output,
+                raw_workspace=self.mxfp8_raw_workspace if cache_override else None,
+                prefetch_distance=2 if cache_override and self.mx_panel_rows == 64
+                    and self.mxfp8_packed_output else 1)
+                if isinstance(weight_gm, _MXQKVWeight) else producer(3 * TILE))
             if const_expr(cache_override):
                 mx_panel.prefetch_first(weight_gm, n_macro, cache_policy)
         else:
