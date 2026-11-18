@@ -99,10 +99,9 @@ static __aicore__ inline void B1CopyDispatch(Intf* self, uint32_t cinSize, uint3
             } else {
                 LoadToB1Dn2NzTranspose<Intf>(self, cinSize, coutSize, srcOff, buf);
             }
-        } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
-            LoadToB1Nd2NzForDkHkWkIsOne<Intf>(self, cinSize, coutSize, srcOff, buf);
         } else {
             // TRANSPOSE_AND_REVERSE + NO_TRANSPOSE_NO_REVERSE
+            // (TPL_TRANSPOSE_ONLY 模板已随主线 tiling 模板简化删除)
             LoadToB1Dn2Nz<Intf>(self, cinSize, coutSize, srcOff, buf);
         }
     } else {
@@ -115,8 +114,6 @@ static __aicore__ inline void B1CopyDispatch(Intf* self, uint32_t cinSize, uint3
             } else {
                 LoadToB1Nd2NzTranspose<Intf>(self, cinSize, coutSize, srcOff, buf);
             }
-        } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
-            LoadToB1Nd2NzForDkHkWkIsOne<Intf>(self, cinSize, coutSize, srcOff, buf);
         } else {
             LoadToB1Dn2Nz<Intf>(self, cinSize, coutSize, srcOff, buf);
         }
