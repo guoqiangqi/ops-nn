@@ -28,6 +28,7 @@
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "platform/platform_infos_def.h"
@@ -281,7 +282,7 @@ bool Sparse4to2QuantMatmulTiling::InitTilingData(matmul_tiling::MultiCoreMatmulT
     mm.SetShape(inputParams_.mSize, inputParams_.nSize, inputParams_.kaSize);
     mm.SetSparse(true);
     if (mm.GetTiling(mt) == -1) {
-        OP_LOGE(context_->GetNodeName(), "Get Tiling Failed!");
+        Ops::NN::ReportMatmulTilingError(inputParams_.opName, "MultiCoreMatmulTiling::GetTiling failed");
         return false;
     }
     return true;
@@ -574,7 +575,8 @@ bool Sparse4to2QuantMatmulTiling::GetBaseK(uint64_t baseM, uint64_t baseN)
             return true;
         }
     }
-    OP_LOGE(inputParams_.opName, "Cannot find any baseK when baseM(%lu) and baseN(%lu)", baseM, baseN);
+    Ops::NN::ReportMatmulTilingError(inputParams_.opName, "Cannot find any baseK when baseM(" + std::to_string(baseM) +
+                                                              ") and baseN(" + std::to_string(baseN) + ")");
     return false;
 }
 
@@ -997,7 +999,7 @@ void Sparse4to2QuantMatmulTiling::SetMatmulTilingFromBasicTiling()
 ge::graphStatus Sparse4to2QuantMatmulTiling::DoLibApiTiling()
 {
     OP_TILING_CHECK(IsTilingDataInvalid(),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Check tilingData invalid failed"),
+                    Ops::NN::ReportMatmulTilingError(inputParams_.opName, "tiling data validation failed"),
                     return ge::GRAPH_FAILED);
     SetMatmulTilingFromBasicTiling();
     return ge::GRAPH_SUCCESS;
