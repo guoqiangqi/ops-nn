@@ -41,7 +41,9 @@ float32, swiglu type is not supported yet.
 * The shape supports (2, n) or (2 * n) if fused_op_type is "swiglu".
 * The shape supports (n) or (1) if fused_op_type is "gelu_tanh" or "gelu_erf".
 * @li y_scale:  An Optional Tensor for quantization parameters.
-* In the 1952 X2 per-group scenario (fused_op_type == "relu"): a per-tensor FP32 requant
+* The type supports uint64: It's not supported yet.
+* In the 1952 X2 per-group scenario (fused_op_type == "relu"): the type additionally
+* supports float32 - a per-tensor FP32 requant
 * multiplication coefficient of shape (1,), value = 1 / quant_scale of the fused
 * AscendQuant. y_scale exists if and only if the output dtype is INT8; when absent the
 * output is FLOAT16. It's not supported in other scenarios yet.
@@ -88,7 +90,7 @@ REG_OP(FusedQuantMatMul)
     .OPTIONAL_INPUT(bias, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT32, DT_INT32}))
     .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT32}))
     .OPTIONAL_INPUT(x2_scale, TensorType({DT_BF16, DT_UINT64, DT_INT64, DT_FLOAT32}))
-    .OPTIONAL_INPUT(y_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(y_scale, TensorType({DT_UINT64, DT_FLOAT32}))
     .OPTIONAL_INPUT(x1_offset, TensorType({DT_FLOAT32}))
     .OPTIONAL_INPUT(x2_offset, TensorType({DT_FLOAT32}))
     .OPTIONAL_INPUT(y_offset, TensorType({DT_FLOAT32}))

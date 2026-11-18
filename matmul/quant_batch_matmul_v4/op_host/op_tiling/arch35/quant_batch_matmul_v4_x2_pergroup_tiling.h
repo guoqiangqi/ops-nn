@@ -29,7 +29,11 @@ namespace optiling {
 
 // Registered before LUT_PRIORITY so the 1952 registerList tries the per-group route first
 // (mirrors the qbmmv3 side where X2_PERGROUP is the top priority on DAV_RESV).
-constexpr int32_t X2_PERGROUP_V4_PRIORITY = 9;
+// The tiling registry keys registrations by priority and rejects duplicates: 0-9 are taken
+// in quant_batch_matmul_v4_tiling_registry.cpp (WEIGHT_QUANT_MX_CUBE_BLAZE_PRIORITY == 9),
+// so the X2 per-group template must use 10 - value 9 collides and aborts process startup
+// with "OpName:[QuantBatchMatmulV4] There are duplicate registrations".
+constexpr int32_t X2_PERGROUP_V4_PRIORITY = 10;
 
 class QuantBatchMatmulV4X2PerGroupTiling : public X2PerGroupTiling {
 public:
@@ -55,6 +59,11 @@ protected:
                     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
     // x2_scale is optional on the v4 IR: fail cleanly when absent instead of dereferencing.
     bool AnalyzeDtype() override;
+    // The OPTIONAL x2_scale port is invisible to the mandatory accessors the base
+    // CheckContext/GetScaleShape use; override them like the v4 LUT (ASW) route does.
+    // Scale presence is enforced in AnalyzeDtype.
+    ge::graphStatus CheckContext() override;
+    const gert::Shape& GetScaleShape(const size_t index) override;
     // QuantBatchMatmulV4CompileInfo is not layout-compatible with the v3 struct the shared
     // base reinterprets (no l2Size/socVersionStr); query the platform like the v4 ASW route.
     bool SetPlatformInfoForTiling() override;

@@ -55,5 +55,10 @@ protected:
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
                     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
+    // x2_scale is an OPTIONAL port: the base CheckContext/GetScaleShape read it with the
+    // mandatory accessors, which return nullptr for optional ports. Override them like the
+    // fqmm ASW route does; scale presence is enforced in AnalyzeDtype instead.
+    ge::graphStatus CheckContext() override;
+    const gert::Shape& GetScaleShape(const size_t index) override;
 };
 } // namespace optiling

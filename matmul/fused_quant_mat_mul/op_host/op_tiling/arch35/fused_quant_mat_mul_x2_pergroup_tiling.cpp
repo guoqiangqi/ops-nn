@@ -111,6 +111,48 @@ bool FusedQuantMatMulX2PerGroupTiling::CheckShape(const std::vector<gert::Shape*
     return true;
 }
 
+ge::graphStatus FusedQuantMatMulX2PerGroupTiling::CheckContext()
+{
+    // Same override pattern as FusedQuantMatMulASWTiling: the base CheckContext reads the
+    // scale port with the mandatory accessors, which return nullptr for the OPTIONAL
+    // x2_scale port. Scale presence is enforced in AnalyzeDtype ("x2Scale must exist").
+    auto x1Shape = context_->GetInputShape(GetX1Idx());
+    auto x1Desc = context_->GetInputDesc(GetX1Idx());
+    auto x2Shape = context_->GetInputShape(GetX2Idx());
+    auto x2Desc = context_->GetInputDesc(GetX2Idx());
+    auto outputShape = context_->GetOutputShape(0);
+    auto outputDesc = context_->GetOutputDesc(0);
+    auto attrs = context_->GetAttrs();
+    OP_TILING_CHECK(attrs == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetAttrs() failed!"),
+                    return ge::GRAPH_FAILED);
+    auto dtypeAttr = attrs->GetAttrPointer<int64_t>(0);
+
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, dtypeAttr);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
+    OP_TILING_CHECK(
+        context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
+                              context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+const gert::Shape& FusedQuantMatMulX2PerGroupTiling::GetScaleShape(const size_t index)
+{
+    // The shared AnalyzeInputs reads the scale through this virtual accessor; the
+    // mandatory accessor used by the base cannot see the OPTIONAL x2_scale port.
+    // AnalyzeDtype has already rejected an absent scale before AnalyzeInputs runs.
+    return context_->GetOptionalInputShape(index)->GetOriginShape();
+}
+
 uint64_t FusedQuantMatMulX2PerGroupTiling::GetTilingKey() const
 {
     // Re-encode the qbmmv3 kernel type (12 streaming / 13 A-resident / 14 B-resident) into
