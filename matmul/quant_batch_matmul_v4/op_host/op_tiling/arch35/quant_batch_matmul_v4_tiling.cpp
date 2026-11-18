@@ -167,20 +167,22 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
     inputParams_.supportL0c2Out = compileInfoPtr->supportL0c2Out;
     inputParams_.supportL12BtBf16 = compileInfoPtr->supportL12BtBf16;
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "invalid context"),
+    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "invalid context"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!AnalyzeX2Format(), OP_LOGE(inputParams_.opName, "Failed to analyze x2 format"),
+    OP_TILING_CHECK(!AnalyzeX2Format(), OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Failed to analyze x2 format"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!AnalyzeQuantType(), OP_LOGE(inputParams_.opName, "Failed to analyze quant type"),
+    OP_TILING_CHECK(!AnalyzeQuantType(), OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Failed to analyze quant type"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!AnalyzeAttrs(), OP_LOGE(inputParams_.opName, "Failed to analyze attributes"),
+    OP_TILING_CHECK(!AnalyzeAttrs(), OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Failed to analyze attributes"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!AnalyzeScaleBNzFormat(), OP_LOGE(inputParams_.opName, "Failed to analyze ScaleB NZ format"),
+    OP_TILING_CHECK(!AnalyzeScaleBNzFormat(),
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Failed to analyze ScaleB NZ format"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!AnalyzeInputs() || !AnalyzeDtype(), OP_LOGE(inputParams_.opName, "Failed to analyze context info"),
+    OP_TILING_CHECK(!AnalyzeInputs() || !AnalyzeDtype(),
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Failed to analyze context info"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(CheckInputParams() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "invalid input parameters"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CheckInputParams() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "invalid input parameters"), return ge::GRAPH_FAILED);
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
     auto hasBias_str = inputParams_.hasBias ? "true" : "false";
@@ -434,7 +436,10 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
                     return false);
     if (inputParams_.antiQuantType != QuantType::MX) {
         // check yScale dtype
-        OP_TILING_CHECK(yScaleDesc == nullptr, OP_LOGE(inputParams_.opName, "yScaleDesc is null"), return false);
+        OP_TILING_CHECK(yScaleDesc == nullptr,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "yScale", "null",
+                                                              "the value of yScale must not be null"),
+                        return false);
         OP_TILING_CHECK(
             yScaleDesc->GetDataType() != ge::DT_UINT64,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -476,7 +481,10 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX1scaleDtype(const gert::CompileTimeTe
 
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2scaleDtype(const gert::CompileTimeTensorDesc* x2ScaleDesc)
 {
-    OP_TILING_CHECK(x2ScaleDesc == nullptr, OP_LOGE(inputParams_.opName, "X2 scale cannot be null."), return false);
+    OP_TILING_CHECK(x2ScaleDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2Scale", "null",
+                                                          "the value of x2Scale must not be null"),
+                    return false);
     inputParams_.x2ScaleDtype = x2ScaleDesc->GetDataType();
     OP_TILING_CHECK(
         inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.x2ScaleDtype != ge::DT_BF16 &&
@@ -506,7 +514,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeTranspose()
     auto attrs = context_->GetAttrs();
     // check transposeX1
     auto transposeX1 = attrs->GetAttrPointer<bool>(TRANSPOSE_X1_INDEX);
-    OP_TILING_CHECK(transposeX1 == nullptr, OP_LOGE(inputParams_.opName, "TransposeX1 cannot be nullptr"),
+    OP_TILING_CHECK(transposeX1 == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX1", "null",
+                                                          "the value of transposeX1 must not be null"),
                     return false);
     OP_TILING_CHECK(
         *transposeX1 != false,
@@ -516,7 +526,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeTranspose()
     inputParams_.transA = transposeX1 != nullptr && *transposeX1;
     // check transposeX2
     auto transposeX2 = attrs->GetAttrPointer<bool>(TRANSPOSE_X2_INDEX);
-    OP_TILING_CHECK(transposeX2 == nullptr, OP_LOGE(inputParams_.opName, "TransposeX2 cannot be nullptr"),
+    OP_TILING_CHECK(transposeX2 == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2", "null",
+                                                          "the value of transposeX2 must not be null"),
                     return false);
     OP_TILING_CHECK(
         inputParams_.bFormat == ge::FORMAT_ND && *transposeX2 != true,
@@ -546,7 +558,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeGroupSize()
     auto attrs = context_->GetAttrs();
     // check groupSize
     const int64_t* groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_INDEX);
-    OP_TILING_CHECK(groupSizePtr == nullptr, OP_LOGE(inputParams_.opName, "Group size cannot be nullptr"),
+    OP_TILING_CHECK(groupSizePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", "null",
+                                                          "the value of groupSize must not be null"),
                     return false);
     OP_TILING_CHECK(
         inputParams_.bFormat == ge::FORMAT_ND && *groupSizePtr != GROUP_ALIGN_SIZE,
@@ -578,7 +592,10 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeScaleBNzFormat()
 {
     auto x1ScaleDesc = context_->GetOptionalInputDesc(X1_SCALE_INDEX);
     OP_TILING_CHECK(x1ScaleDesc != nullptr && IsScaleNzFormat(x1ScaleDesc->GetStorageFormat()),
-                    OP_LOGE(inputParams_.opName, "ScaleNZ is only supported for x2Scale"), return false);
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "x1Scale",
+                                                           Ops::Base::ToString(x1ScaleDesc->GetStorageFormat()).c_str(),
+                                                           "ScaleNZ is only supported for x2Scale"),
+                    return false);
     if (inputParams_.antiQuantType != QuantType::MX) {
         return true;
     }
@@ -586,8 +603,11 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeScaleBNzFormat()
     auto x2ScaleDesc = context_->GetOptionalInputDesc(X2_SCALE_INDEX);
     inputParams_.scaleBNz = x2ScaleDesc != nullptr && IsScaleNzFormat(x2ScaleDesc->GetStorageFormat());
     OP_TILING_CHECK(inputParams_.scaleBNz && !inputParams_.weightNz,
-                    OP_LOGE(inputParams_.opName, "ScaleB NZ requires FRACTAL_NZ weight, weightNz=%d",
-                            static_cast<int32_t>(inputParams_.weightNz)),
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "x2Scale, x2",
+                                                           (Ops::Base::ToString(x2ScaleDesc->GetStorageFormat()) +
+                                                            ", " + Ops::Base::ToString(inputParams_.bFormat))
+                                                               .c_str(),
+                                                           "ScaleB NZ requires the format of x2 to be FRACTAL_NZ"),
                     return false);
     return true;
 }
@@ -842,7 +862,10 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleMxPerGroupShape(const gert::Sto
 
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape* x2ScaleShape)
 {
-    OP_TILING_CHECK(x2ScaleShape == nullptr, OP_LOGE(inputParams_.opName, "X2 scale cannot be null"), return false);
+    OP_TILING_CHECK(x2ScaleShape == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2Scale", "null",
+                                                          "the value of x2Scale must not be null"),
+                    return false);
     auto x2ScaleShapeSize = static_cast<size_t>(x2ScaleShape->GetStorageShape().GetShapeSize());
     if (inputParams_.antiQuantType == QuantType::MX) { // check mx shape
         return AnalyzeX2ScaleMxPerGroupShape(x2ScaleShape);

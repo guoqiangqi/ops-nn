@@ -33,11 +33,13 @@ bool QuantBatchMatmulV4RegBase::IsCapable() { return true; }
 ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
 {
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
-                    OP_LOGE(inputParams_.opName, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CustomCheck(), OP_LOGE(inputParams_.opName, "Custom check failed."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "unable to get pointer of tiling data"),
+                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CustomCheck(), OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Custom check failed."),
+                return ge::GRAPH_FAILED);
 
     if (!CheckCoreNum()) {
-        OP_LOGE(inputParams_.opName, "Check CoreNum failed.");
+        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Check CoreNum failed.");
         return ge::GRAPH_FAILED;
     }
 

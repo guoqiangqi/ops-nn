@@ -47,7 +47,8 @@ bool AdaptiveSlidingWindowTilingV4::CheckDtype() const
         new (std::nothrow) QuantBatchMatmulV4Checker4MmadS8S4(context_, inputParams_));
     OP_TILING_CHECK(checker == nullptr, OP_LOGE(inputParams_.opName, "failed to instantiate checker"), return false);
 
-    OP_TILING_CHECK(!checker->CheckDtype(), OP_LOGE(inputParams_.opName, "CheckDtype failed"), return false);
+    OP_TILING_CHECK(!checker->CheckDtype(), OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "CheckDtype failed"),
+                    return false);
 
     return true;
 }
@@ -75,7 +76,7 @@ bool AdaptiveSlidingWindowTilingV4::CheckShape(const std::vector<gert::Shape*>& 
         new (std::nothrow) QuantBatchMatmulV4Checker4MmadS8S4(context_, inputParams_));
     OP_TILING_CHECK(checker == nullptr, OP_LOGE(inputParams_.opName, "failed to instantiate checker"), return false);
     OP_TILING_CHECK(!checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN),
-                    OP_LOGE(inputParams_.opName, "CheckShape failed"), return false);
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "CheckShape failed"), return false);
 
     return true;
 }
@@ -124,14 +125,17 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeDtype()
     inputParams_.x2TableDtype = x2TableDesc != nullptr ? x2TableDesc->GetDataType() : inputParams_.x2TableDtype;
 
     // 当前AdaptiveSlidingWindowTilingV4仅支持LUT场景，x2Table必须存在
-    OP_TILING_CHECK(x2TableDesc == nullptr, OP_LOGE(inputParams_.opName, "X2Table does not exist."), return false);
+    OP_TILING_CHECK(x2TableDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2Table", "null",
+                                                          "x2Table must not be null in the LUT scenario"),
+                    return false);
     inputParams_.isLut = true;
 
     inputParams_.cDtype = context_->GetOutputDesc(0)->GetDataType();
     isUbQuant_ = inputParams_.cDtype == ge::DT_BF16 || pertokenScaleDesc != nullptr;
     SetFormat();
 
-    OP_TILING_CHECK(!CheckDtype(), OP_LOGE(inputParams_.opName, "CheckDtype failed!"), return false);
+    OP_TILING_CHECK(!CheckDtype(), OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "CheckDtype failed!"), return false);
     return true;
 }
 

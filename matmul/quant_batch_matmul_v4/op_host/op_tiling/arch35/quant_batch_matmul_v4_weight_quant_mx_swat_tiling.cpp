@@ -103,9 +103,12 @@ bool QuantBatchMatmulV4WeightQuantMxSwatTiling::IsWeightQuantMxSwatScenario() co
 ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::DoOpTiling()
 {
     OP_TILING_CHECK(CheckTilingDataCapacity(&tilingData_, sizeof(tilingData_)) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(inputParams_.opName, "unable to get pointer of SWAT tiling data"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CustomCheck(), OP_LOGE(inputParams_.opName, "Custom check failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckCoreNum(), OP_LOGE(inputParams_.opName, "Check CoreNum failed."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "unable to get pointer of SWAT tiling data"),
+                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CustomCheck(), OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Custom check failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckCoreNum(), OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Check CoreNum failed."),
+                return ge::GRAPH_FAILED);
 
     WeightQuantMxSwatPlatformParam platform = {aicNum_,
                                                aicoreParams_.ubSize,
