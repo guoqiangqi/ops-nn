@@ -62,7 +62,10 @@ def _unpack_int4(packed, size):
 
 def _to_numpy_for_golden(x):
     if torch.is_tensor(x):
-        return x.detach().cpu().numpy()
+        value = x.detach().cpu()
+        if value.dtype == torch.bfloat16:
+            value = value.to(torch.float32)
+        return value.numpy()
     return x
 
 
