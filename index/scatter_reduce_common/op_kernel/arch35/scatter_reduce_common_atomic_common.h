@@ -218,7 +218,7 @@ __aicore__ inline void FlipVarInPlace(TPipe& pipe, GlobalTensor<PARAMS_T>& varGm
 // 省掉"两次比较 + 掩码求与"。负索引在无符号下变成极大值, 自然落在界外。
 // 64 位索引的"选一次": 比较 + 掩码打包 + 压缩写出命中位置。
 // 与 32 位那份拆开, 是为了让 CompactInRangePos 主体保持短小(CodeCheck 函数长度阈值 50 行),
-// 同 index/arg_max_grad 的 SelectLane32/SelectLaneB16/SelectLaneB8 一款做法。
+// 同 ops-math/math/arg_max_grad 的 SelectLane32/SelectLaneB16/SelectLaneB8 一款做法。
 template <typename INDICES_T>
 __aicore__ inline void CompactInRangeLane64(const LocalTensor<INDICES_T>& idxUb, __ubuf__ int32_t* posPtr,
                                             uint16_t repeatElm, uint16_t repeatTimes, uint32_t& sreg1, int32_t advance,
