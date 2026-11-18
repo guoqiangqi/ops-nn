@@ -10,9 +10,11 @@ set(_rdlq_ut_abi 0)
 set(_rdlq_ut_kernel "${OPTENSOR_SOURCE_PATH}/include/blaze/gemm/kernel/kernel_rotate_dual_level_quant.h")
 if(EXISTS "${_rdlq_ut_kernel}")
     file(STRINGS "${_rdlq_ut_kernel}" _rdlq_ut_marker
-        REGEX "^#define[ \t]+BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI[ \t]+4([ \t]|$)")
-    if(_rdlq_ut_marker)
-        set(_rdlq_ut_abi 4)
+        REGEX "^#define[ \t]+BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI[ \t]+[0-9]+([ \t]|$)")
+    list(LENGTH _rdlq_ut_marker _rdlq_ut_marker_count)
+    if(_rdlq_ut_marker_count EQUAL 1)
+        string(REGEX REPLACE "^#define[ \t]+BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI[ \t]+([0-9]+).*" "\\1"
+            _rdlq_ut_abi "${_rdlq_ut_marker}")
     endif()
 endif()
 AddOpTestCase(rotate_dual_level_quant "ascend950pr_9599"

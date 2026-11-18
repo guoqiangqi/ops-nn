@@ -28,7 +28,7 @@ namespace ge {
  * scale_alg: FP4 0/2, FP8 0/1. dst_type_max: [6,12] only for scale_alg=2, otherwise zero.
  * FP8 round_mode must be rint; FP4 supports rint/round/floor.
  * level0_block_size defaults to and only supports 512; level1_block_size defaults to and only supports 32.
- * Nonempty execution uses the Tensor pipeline ABI 4 implementation.
+ * Nonempty execution uses the Ascend950 Tensor dual-level kernel implementation.
  */
 REG_OP(RotateDualLevelQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))

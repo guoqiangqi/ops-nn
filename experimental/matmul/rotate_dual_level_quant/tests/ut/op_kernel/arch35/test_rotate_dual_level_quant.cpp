@@ -33,7 +33,7 @@ public:
 // This target instantiates BF16 -> FP4. All six input/output dtype combinations
 // are covered by Host/API UT and can use the TTK golden adapters on Ascend950.
 void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool grouped, int32_t groupType,
-                 bool varyingColumn = false)
+                 bool varyingColumn = false, bool forceSingleSlot = false)
 {
     RDLQ::RotateDualLevelQuantTilingData data;
     data.M = m;
@@ -51,6 +51,11 @@ void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool groupe
     data.logicalBlockCount = static_cast<uint64_t>(m) * data.level0ScalesPerRow;
     const RDLQ::KernelResources resources{1, 524288, 65536, 65536, 262144, 253952};
     ASSERT_TRUE(RDLQ::SelectKernelTiling(resources, data));
+    if (forceSingleSlot) {
+        data.ubDB = 1;
+        data.totalUbBytes = data.fixpipeReceiveBytes + data.quantWorkspaceBytes;
+    }
+    ASSERT_EQ(data.ubDB, !forceSingleSlot && (grouped || n > k || data.taskCount > data.usedCoreNum) ? 2U : 1U);
     const size_t rotations = (grouped ? 3 : 1) * data.rotationMatricesPerGroup;
     GmBuffer x(static_cast<size_t>(m) * n * 2);
     GmBuffer rot(rotations * k * k * 2);
@@ -120,10 +125,18 @@ TEST(RotateDualLevelQuantKernel, Complete512AcrossSixteenRotations)
     // share s0=2, while the first fifteen MX blocks have s1=0.5 (code 126).
     RunIdentity(3, 512, 32, true, false, 0, true);
 }
+TEST(RotateDualLevelQuantKernel, SingleRowSingleAndDoubleReceiveSlots)
+{
+    // AIV1 has no rows but must return every input credit, including slot 1.
+    RunIdentity(1, 512, 32, false, false, 0);
+    RunIdentity(1, 512, 32, false, false, 0, false, true);
+    RunIdentity(1, 32, 32, false, false, 0);
+}
 TEST(RotateDualLevelQuantKernel, Tail512AndOddMxPadding) { RunIdentity(17, 544, 32, true, false, 0); }
-TEST(RotateDualLevelQuantKernel, K64AndK256)
+TEST(RotateDualLevelQuantKernel, K64K128AndK256)
 {
     RunIdentity(1, 576, 64, false, false, 0);
+    RunIdentity(3, 640, 128, false, false, 0);
     RunIdentity(3, 768, 256, true, false, 0);
 }
 TEST(RotateDualLevelQuantKernel, GroupedEmptyGroupsAndPreservedSuffix)

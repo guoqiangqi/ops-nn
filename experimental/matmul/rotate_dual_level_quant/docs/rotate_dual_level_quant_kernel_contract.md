@@ -1,190 +1,108 @@
-# RotateDualLevelQuant NN/Tensor 流水接口约定
+# RotateDualLevelQuant NN/Tensor 内部接口约定
 
-本文描述 NN/Tensor 已接入的 Tiling ABI 4 与内层组件接口。
-目标平台仅为 A5；普通 RotateQuant 的参考基线为 NN PR 13559 和 Tensor PR 607。
-当前本地 Tensor 二级量化内层已适配 ABI 4，使用通用 BlockMmad、普通/分组 Scheduler、
-原始行 Split-M 和单槽/双槽后处理；尚未完成 CANN 设备编译和 A5 上板验证。
-合法非空输入按正常 ACLNN/Graph 路径执行，合法空输入返回零 workspace 的空计划。
-构建无条件要求匹配的 Tensor ABI 4，版本不兼容时编译失败。
-ABI 4 组装不表示 SDK 设备编译或 A5 上板验证已经通过。
+本约定对应 Ascend950 上的 Tensor pipeline ABI 5。NN Host、TilingData、外层 kernel、kernel UT 与实际选中的 Tensor 源码必须配套；接口接通不等于 Ascend950 设备编译、精度和性能验收已经完成。
 
-## 组件与版本选择
+## 平台与组件
 
-复用 PR 607 的 `MatmulMultiBlockFixpipeOpti` 和通用 Fixpipe BlockMmad；
-不再引用已删除的 `BlockRotateQuant`、`KernelRotateQuant`、
-`block_mmad_rotate_quant.h` 或 `block_scheduler_rotate_quant.h`。
-原始行与完整一级块的组合调度仍由专属内层承担。
+- 仅支持 Ascend950，使用原始行 Split-M，AIC:AIV 为 1:2。
+- 矩阵乘复用公共 `block_mmad_matmul_fixpipe_opti.h`，policy 保持四个模板参数。
+- 普通/分组任务复用公共 basic/grouped scheduler，由 `RotateDualLevelQuantKernel` 调度完整的 512 宽块。
+- 后处理使用 `BlockEpilogueRotateQuant<BF16,Y,Scale,Fusion,true>`，同一对象负责收集、level0 归一化及 MX 量化。level0 不再使用独立头文件。
+- 构建必须选择包含统一 epilogue 接口的 Tensor 提交。只有相同的 ABI 数字不能替代 C++ 接口检查。
 
-Tensor 保留两个新增实现文件，并在原文件中完成 ABI 4 改造：
+## 构建与参数
 
-- `include/blaze/gemm/kernel/kernel_rotate_dual_level_quant.h`
-- `include/blaze/epilogue/block/block_epilogue_rotate_dual_level_quant_level0.h`
+Tensor 头文件标记、NN 构建宏和 `TILING_ABI_VERSION` 均为 5。生产构建与 kernel UT 读取同一 Tensor 头文件的实际版本，外层保留不兼容时的编译错误。
 
-MX 后处理继续适配 `block_epilogue_rotate_quant.h` 的归一化输入入口。
-Tensor 内层头文件声明：
+内层模板为：
 
 ```cpp
-#define BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI 4
+RotateDualLevelQuantKernel<ProblemShape, BlockMmad, BlockEpilogue, EnableGrouped>
 ```
 
-NN CMake 从实际选中的源码树读取这个标记，将
-`NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI=4` 传入该算子的编译。
-只有文件名而没有版本标记时，按不兼容处理，不包含旧内层头文件。
-编译分支还检查头文件标记，避免配置后更换头文件导致误用。
-版本不匹配时直接编译失败，外层不提供空实现的回退分支。
+参数由 `problemShape`、`mmadParams`、`groupParams` 和 `epilogueParams` 组成。
+`epilogueParams.level0` 保存 level0 的输出、容量及偏移，`epilogueParams.mx` 保存 y、level1 scale 和 MX 属性。
+没有 `epiloguePipeline` 成员。
 
-## 公开接口与数学顺序
+NN 向公共 Block 传递 `mmadParams.ubDB=tiling.ubDB`、`ubPitchGran=tiling.ubPitchGran` 和 `splitM=1`。
+公共 Block 负责输入 slot 的生产端同步，双级内层负责接收和释放。外层不另行维护槽位序号或预发 ACK。
 
-输入、九个属性和三个输出的顺序保持不变；仅支持 A5、FP4 E2M1 和两种 FP8。
-`level0_block_size=512`、`level1_block_size=32` 是当前唯一合法取值。
+## 数学顺序
 
-1. FP16/BF16 输入与同类型 rotation 经 FP32 Cube 累加、Fixpipe 转 BF16。
-2. 每 32 个元素执行可选 alpha clamp。
-3. 每个原始行的 512 元素块计算 FP32 s0，再执行 FP32 Div 和 RINT BF16 转换。
-4. 原有 MX 算术消费归一化 BF16，clamp 关闭，输出 y 和 E8M0 s1。
+1. FP16/BF16 输入与同类型 rotation 做 FP32 Cube 累加，Fixpipe 转为 BF16。
+2. 可选 alpha 生效时按现有每 32 元素截断规则处理。
+3. 每个原始行的 512 元素块计算 FP32 level0 scale，并以 FP32 除法、RINT BF16 转换原地归一化。
+4. 对归一化结果做每 32 元素的 MX 量化，关闭重复截断，输出 y 与 level1 scale。
 
-一级分母按输出类型取 6、448、57344；`dst_type_max` 仅作用于第二级。
-尾块补零后计算，仅输出有效数据。一级统计和特殊值策略仍参考
-DynamicDualLevelMxQuant 的 BF16 路径，组合数值行为需要设备验证。
+level0 分母由 y 类型决定：FP4 E2M1 为 6，FP8 E4M3FN 为 448，FP8 E5M2 为 57344。
+`dst_type_max` 保持现有 level1 用途。尾块补零计算，仅写有效数据；level1 奇数尺度后的 padding 编码为 0。
+分组未覆盖的行保持输出初值。输入输出及属性的公开约束见 ACLNN 文档。
 
-## 原始行任务与 Split-M
+## 任务、行块与寻址
 
-令 P=N/K、Q=ceil(N/512)、H=mL1，RCount 为实际每组旋转矩阵数 1 或 P。
-每个任务覆盖一个组内至多 H 个原始行及一个 512 列区间。
-共享旋转也保持原始行坐标，不沿折叠的 M*P 视图做 Split-M。
-普通任务数是 `ceil(M/H)*Q`；分组任务数在设备解析后为
-`sum(ceil(groupRows/H))*Q`。Host 不读取 Device groupList 的实际内容。
+令 H=mL1，r=ceil(H/2)，Q=ceil(N/512)。Host 继续枚举 H=16/32/48/64，r 不超过 32。
+普通任务数为 ceil(M/H)*Q；分组任务数由 Device group_list 的实际行数决定，Host 不读取其值。
+同一 512 宽任务内，各个 K 切片使用同一原始行划分。AIV0 处理前半行，AIV1 处理后半行，零行 AIV 仍参与输入握手。
+共享/按列块旋转和两种 group_list_type 的寻址保持原有定义。
 
-对原始起点 m0、列块 g、有效行数 h：
+## UB 布局与 tiling
+
+U 为平台可用 UB 容量，必须与 Device `TOTAL_UB_SIZE` 的槽位边界保持一致。
+P=AlignUp(K,ubPitchGran)，`ubPitchGran=16` 的单位为 BF16 元素，对应 32 字节对齐。
 
 ```text
-n0        = 512*g
-validCols = min(512,N-n0)
-firstB    = n0/K
-slices    = validCols/K
-rows0     = ceil(h/2)
-rows1     = h-rows0
+I = Align32(r*P*2 + 512)
+W = Align32(55296 + r*512*2 + 512 + r*32)
+privateBase = I
+
+slot0Base = 0
+slot1Base = U/2             // 仅 ubDB=2 时使用
+
+单缓冲容量：I+W <= U
+双缓冲容量：I+W <= U/2
 ```
 
-同一任务的全部 K 宽矩阵乘使用一致的行分片：AIV0 接收前 rows0 行，
-AIV1 接收后 rows1 行；h=1 时只使用 AIV0。
-第 b 个旋转块的 A 起点是 `m0*N+b*K`，GM 行距为 N；
-R 的元素偏移是 `(group*RCount+(RCount==1?0:b))*K*K`。
-调度视图的虚拟偏移不能直接用于实际共享 rotation 的寻址。
+I 包含 Fixpipe 接收数据与读取保护空间。W 是唯一的一套私有量化工作区，包括 MX 输入及输出暂存、collect/guard、FP32 level0 scale 暂存。
+接收 slot 按 K 宽结果轮转，W 不随 slot 切换，也不重复分配。
 
-普通/分组基础调度可复用通用组件，但必须重组完整一级块。
-不得把通用 TBMM/GMM 每个 K 宽任务完成后的通知原样用于一级量化。
-空组仍消耗 rotation 的组索引，部分覆盖的输出后缀保持初值。
-按组增量校验 Device 数值，后续非法组不提交，已经提交的前缀排空。
-
-## Host 切块和 UB 合同
-
-Host 枚举 H=16/32/48/64，按单槽资源可行性与负载选择。
-`baseM=mL1=H`；`nL1=baseN=kL1=K`；baseK 受双缓冲 L0B 容量限制。
-单 AIV 行容量 `R=maxRowsPerAiv=ceil(H/2)`，不超过 32。
-MMAD 实际尾行数可以小于 H，物理缓冲仍按容量分配。
-
-每槽布局如下，所有偏移相对本槽起点：
-
-| 区域 | 字节数 |
-|---|---:|
-| MX 输入、y、量化 scratch、scale 暂存和可读余量 | 55296 |
-| collect，包含向量读取 guard | R*512*2+512 |
-| level0 scale 暂存，每行一个 FP32、UB 行距32B | R*32 |
-
-```text
-W            = Align32(55296+R*512*2+512+R*32)
-slotBase     = slot*ubWorkspaceStrideBytes
-slotStride   = ubWorkspaceStrideBytes = W
-totalUbBytes = ubStageCount*W
-```
-
-collect 的布局是 `[K片段][R][K]`，第 j 片的相对偏移为
-`collectUbOffset+j*R*K*2`。每个 AIV 将实际行收集为 `[localRows][512]`，
-尾列补零；level0 原位写回 MX 输入区域，不增加第三份完整 temp。
-K=32/64 的完整向量读取必须落在已分配的 guard 范围内。
-
-Host 在 `2W<=UB` 且普通模式不止一波任务时选择双槽；
-分组模式按容量选择，任务轮数由 Device 确定。
-不为开启双槽强行缩小已经选定的单槽行 tile。
-内层可按核组实际任务数进一步退化到单槽，但生产者与消费者必须一致。
-
-`ubStageCount` 与 Block 的 `ubDB` 无关；本路径 `mmadParams.ubDB=1`。
-每个槽必须独立保护 collect、归一化数据、y、两级尺度以及全部量化 scratch。
-
-## ABI 4 内层接口
-
-以下为 NN 外层与当前本地 Tensor 内层采用的 ABI 4 接口：
-
-```cpp
-RotateDualLevelQuantKernel<ProblemShape, BlockMmad,
-                          Level0Epilogue, Level1Epilogue, EnableGrouped>
-```
-
-`ProblemShape` 为四个 int64 的 `(M,N,K,RCount)`，Params 包括：
-
-| 成员 | 类型与含义 |
+| TilingData 字段 | 语义 |
 |---|---|
-| problemShape | 原始形状，不折叠 M |
-| `mmadParams` | 通用 BlockMmad::Params，字段见下文 |
-| groupParams | groupListGmAddr、groupNum、groupListType |
-| epiloguePipeline | stageCount、strideBytes |
-| level0Params | 现有 Level0Epilogue::Params，tileRows 为 R，偏移相对槽位 |
-| level1Params | 现有 MX Params，needClamp=false |
+| ubDB | Fixpipe 接收槽数，1 或 2 |
+| ubPitchGran | 接收行跨度对齐粒度，单位为元素 |
+| fixpipeReceiveBytes | I，同时是私有工作区的基址 |
+| quantWorkspaceBytes | W，包含完整私有量化空间 |
+| mxWorkspaceBytes | 55296 字节，位于 privateBase 起点 |
+| collectUbOffset | 相对 privateBase，为 mxWorkspaceBytes |
+| collectUbBytes | r*512*2+512 |
+| level0ScaleUbOffset | 相对 privateBase，为 collectUbOffset+collectUbBytes |
+| level0ScaleUbBytes | r*32 |
+| totalUbBytes | 单缓冲为 I+W，双缓冲为 max(I+W,U/2+I) |
 
-矩阵乘参数成员准确命名为 `mmadParams`，类型为通用 BlockMmad::Params。
-NN 填充 GM 地址、oriK、mL1/nL1/kL1、mL0/nL0/kL0、
-l1Stages=2、l0cStages=2、splitM=1、ubDB=1。
-内层在设备构造并持有 ExecutionContext，不从 Host 传设备局部指针。
-共享普通旋转使用 ResidentPanel，逐段普通旋转使用 ReloadPerTile，
-分组使用 CacheLastPanel 按实际 RHS 地址失效；不因组切换反复初始化 Block。
+Host 先按单缓冲完整容量和原有 L1/L0 约束选定 H，再判断是否可以启用双缓冲，不为开启 UBDB 强制缩小行块。
+普通模式中，N>K 或任务数大于使用核数时，至少部分核可能处理多次 Fixpipe 输出；分组模式保守地视为可能多次输出。
+满足这一条件且 I+W<=U/2 时选择 ubDB=2，否则选择 1。
+即使只有一个完整 512 宽任务，K=32 时也存在 16 次输出，能够使用双接收槽。
 
-MX 需继续公开 NORMALIZED_WORKSPACE_BYTES、MAX_NORMALIZED_ROWS 和
-`ProcessNormalizedTile`，按原始坐标、固定512源行距处理有效输出。
-Level0 与 MX 都需要支持 Kernel 显式切换 workspace 和输出事件。
-单个组合后处理实例保留两槽的 pending 状态，不按有效调用次数推算槽号。
+例如 U=253952、H=64、K=P=256 时，I=16896、W=89600，私有区终点为 106496，双缓冲最高地址为 143872。
+这与 2W=179200 不同。旧的 ubStageCount、ubWorkspaceStrideBytes 和整套工作区轮转语义不再使用。
 
-## 同步与三输出生命周期
+## 同步及工作区生命周期
 
-单槽 READY=9、ACK=8；双槽 READY=10+slot、ACK=8+slot。
-AIC 对 AIV1 额外加16，AIV 使用本子核基址，采用 mode4。
-slot 根据核组 localRound 计算，跨组保持；AIV1 跳过单行任务时仍推进轮次。
+1. 两个 AIV 分别为每个实际接收 slot 预发 ACK，包括零行和空闲核。
+2. 公共 Block 等待该 slot 的 ACK，Fixpipe 写入对应 UB，发送 READY。
+3. 两个 AIV 等待 READY；有行的 AIV 将当前 K 切片复制到私有 collect，随后各自立即归还 ACK。
+4. 收集完整逻辑块后，执行 Gather、level0、MX。不能等到收集全部切片后才归还输入 slot，否则可能挂死。
+5. 使用本地 event 2 建立 V→MTE3 依赖，依次写回 level0 scale、y 和 level1 scale，再等待 MTE3→V，随后才能复用私有工作区。
+6. AIC 回收每个 slot 最后的 ACK；AIV 恢复 saturation strategy。
 
-AIC 按槽保存上一任务的消费者 mask。复用前在 PIPE_FIX 回收旧 mask，
-连续提交该任务全部 K 宽交付，最后发一次 READY；首轮 mask=0 不等待。
-AIV 在 PIPE_V 等待 READY，完成收集、clamp、level0、MX 和三路输出。
-ACK 位于 PIPE_MTE3，覆盖 Y、s0、s1 的搬运释放，最后任务也回复。
-AIC 结束时排空实际 pending 的槽；不为没有参与的 AIV 等待 ACK。
+槽位序号按每次 K 输出推进，跨任务和 group 连续。输入事件 0/1 与输出事件 2 分离。
+epilogue 的双级模式不额外获取或释放 Fixpipe 输入 credit。
+GM 中不增加中间结果缓冲；空输入的 workspace 为零，非空输入保留框架系统 workspace。
 
-双槽回写采用每槽独立事件0/1。切换到另一槽不立即等待本槽回写，
-再次使用本槽时只回收本槽事件，最后统一 Drain，再恢复浮点控制状态。
-两级之间及多个旋转片段之间不增加 GM 中转或逐 K 块 ACK。
+## 验证要求
 
-令本地行对应全局 m，n0=512*g、S1=2*ceil(N/64)：
-
-```text
-s0 元素偏移 = m*Q+g
-s1 字节偏移 = m*S1+n0/32
-y  字节偏移 = (m*N+n0)*bitsPerElement/8
-```
-
-s1 最后一个奇数尺度的配对 padding 显式写编码0；
-未覆盖行的三个输出及 padding 均保留调用前内容。
-
-## 构建与执行验证
-
-NN 已同步 PR 13559 的 RotateQuant 配套文件，默认 Tensor 依赖固定到 PR 635 的
-`e22ff0e5c18901f613b6593a1e54236a9f2d49df`，该提交包含二级量化 ABI 4 内层实现。
-
-当前依赖脚本优先使用 NN 项目同级的 `ops-tensor` 源码目录；否则使用或获取
-`CANN_3RD_LIB_PATH/ops-tensor` 中固定版本的依赖。当前脚本不支持
-`OPTENSOR_LOCAL_SOURCE_DIR` 覆盖选项。带后缀的本地仓库目录不会自动被同级目录规则识别。
-联合开发时须确认实际选中的源码树包含匹配的 ABI 4，不能仅凭本地存在另一个 Tensor 仓库判断。
-配置时核对源码路径及 `RotateDualLevelQuant Tensor pipeline ABI: 4` 日志。
-普通和分组内核均须编译六种 dtype 实例；公开接口、Graph 属性及 binary JSON 不变。
-
-非空 Host 预留16MiB系统 workspace，用户 GM scratch=0；空输入 workspace=0。
-ACLNN 仍按 executor 返回实际空间，可能包含 Contiguous/ViewCopy 的额外分配。
-可在开发环境重新配置、编译并安装后进行 ACLNN/Graph 联调。
-交付验收仍须完成匹配两仓版本的 SDK 设备编译、A5 数值、同步和性能验证；
-这些验证结果由测试和验收记录确认。
+- 生产构建和 kernel UT 均只选择 Ascend950，并检查 ABI 5。
+- Host UT 覆盖接收空间、私有空间、单/双缓冲精确边界和容量不足时的行块选择。
+- 联合接口编译覆盖 FP16/BF16 × FP4/E4M3FN/E5M2 × normal/grouped。
+- 调度覆盖单行、零行 AIV、K=32/64/128/256、尾部不足 512、空 group、分组后缀保留以及跨 group 槽位连续性。
+- 最终仍需 CANN 真实设备编译、Ascend950 精度及性能验证。SDK 桩编译和调度模拟只能证明各自覆盖的接口与调度约束。

@@ -15,7 +15,7 @@ namespace RotateDualLevelQuantNS {
 constexpr uint32_t LEVEL0_BLOCK_SIZE = 512;
 constexpr uint32_t LEVEL1_BLOCK_SIZE = 32;
 constexpr uint32_t SCALE_PAIR_SIZE = 2;
-constexpr uint32_t TILING_ABI_VERSION = 4;
+constexpr uint32_t TILING_ABI_VERSION = 5;
 constexpr uint64_t ORDINARY_TILING_KEY = 0;
 constexpr uint64_t GROUPED_TILING_KEY = 1;
 constexpr uint32_t CUBE_ALIGNMENT = 16;
@@ -23,6 +23,9 @@ constexpr uint32_t MAX_ROWS_PER_AIV = 32;
 constexpr uint32_t AIV_NUM_RATIO = 2;
 constexpr uint32_t ROTATION_BUFFER_COUNT = 2;
 constexpr uint32_t MX_WORKSPACE_BYTES = 54 * 1024;
+constexpr uint32_t UB_ALIGNMENT_BYTES = 32;
+constexpr uint32_t FIXPIPE_ROW_PITCH_GRAN = UB_ALIGNMENT_BYTES / sizeof(uint16_t);
+constexpr uint32_t FIXPIPE_READ_GUARD_BYTES = 512;
 constexpr uint32_t COLLECT_READ_GUARD_BYTES = 512;
 constexpr uint32_t LEVEL0_SCALE_ROW_BYTES = 32;
 constexpr uint64_t SYSTEM_WORKSPACE_BYTES = 16UL * 1024UL * 1024UL;
@@ -61,15 +64,17 @@ struct alignas(8) RotateDualLevelQuantTilingData {
     uint32_t baseN = 0;
     uint32_t baseK = 0;
     uint32_t maxRowsPerAiv = 0; // CeilDiv(mL1, 2); a one-row task uses AIV0 only.
-    uint32_t ubStageCount = 1;
-    uint32_t ubWorkspaceStrideBytes = 0;
-    // All offsets below are relative to slot*ubWorkspaceStrideBytes in each AIV.
+    uint32_t ubDB = 1;          // Number of K-wide Fixpipe receive slots; their bases are 0 and TOTAL_UB_SIZE/2.
+    uint32_t ubPitchGran = FIXPIPE_ROW_PITCH_GRAN; // BF16 elements, matching the common Block row pitch.
+    uint32_t fixpipeReceiveBytes = 0;              // Includes a readable guard; also the fixed private workspace base.
+    uint32_t quantWorkspaceBytes = 0;              // One private workspace, independent of the receive slot index.
+    // All offsets below are relative to fixpipeReceiveBytes in each AIV.
     uint32_t mxWorkspaceBytes = MX_WORKSPACE_BYTES; // Includes the in-place BF16 normalization input.
     uint32_t collectUbOffset = 0;
     uint32_t collectUbBytes = 0; // [rotation slice][maxRowsPerAiv][rotK], BF16, plus readable guard.
     uint32_t level0ScaleUbOffset = 0;
     uint32_t level0ScaleUbBytes = 0; // One FP32 value per 32-byte UB row.
-    uint32_t totalUbBytes = 0;       // ubStageCount*ubWorkspaceStrideBytes, private to each AIV.
+    uint32_t totalUbBytes = 0;       // Highest reserved UB end address, including any gap before receive slot 1.
     float level0MaxValue = 6.0f;     // Actual destination maximum: 6, 448 or 57344.
     float level0InvMaxValue = 1.0f / 6.0f;
     float dstTypeMax = 0.0f; // Existing V2 attribute; applies ONLY to level1 quantization.

@@ -11,8 +11,8 @@
 | <term>Atlas推理系列产品</term> | × |
 | <term>Atlas训练系列产品</term> | × |
 
-> 当前开发状态：目标平台仅为 A5，NN/Tensor 已接入原始行 splitM、单/双 UB 工作区及 Tiling ABI 4。
-> 非空输入按正常计算路径执行，构建必须使用匹配的 ABI 4 Tensor 源码，版本不兼容时编译失败。
+> 当前开发状态：目标平台仅为 Ascend950，NN/Tensor 使用原始行 splitM、单/双 Fixpipe 接收槽和 Tiling ABI 5。
+> 两级量化使用固定的私有 UB 工作区。构建必须使用匹配的 ABI 5 Tensor 源码及统一 epilogue 接口，版本不兼容时编译失败。
 > 合法空输入可生成零 workspace 的空执行计划，输出保持调用前内容。
 > CANN SDK 设备编译和 A5 上板验证仍待完成。
 

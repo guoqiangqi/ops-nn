@@ -11,7 +11,7 @@
 | `assets/rotate_dual_level_quant_e2e_golden.py` | Torch 单算子参考；`__spec__["torch.ops.cann_ops_nn.rotate_dual_level_quant"]` |
 | `ut/op_host/test_aclnn_rotate_dual_level_quant.cpp` | ACLNN 参数、输出类型与 shape、空输入、非连续输出和异常路径 |
 | `ut/op_host/test_rotate_dual_level_quant_infershape.cpp` | 三路输出的 shape/dtype 推导，动态维度、分组和非法块大小 |
-| `ut/op_host/arch35/test_rotate_dual_level_quant_tiling.cpp` | 实际 Tiling 注册入口、两级块布局、类型分母、splitM、UB 单/双缓冲、workspace 和平台约束 |
+| `ut/op_host/arch35/test_rotate_dual_level_quant_tiling.cpp` | 实际 Tiling 注册入口、两级块布局、类型分母、splitM、Fixpipe 单/双接收槽、UB 容量边界和 Ascend950 平台约束 |
 | `ut/op_kernel/arch35/test_rotate_dual_level_quant.cpp` | BF16 → FP4 CPU 仿真直调，断言 y 数据、两级 scale、padding 和未覆盖行 |
 
 Torch 文件提供参考计算和比较入口。实际 E2E 调用由算子目录下的 `torch_extension` 注册，
@@ -78,7 +78,7 @@ TTK golden 脚本依赖 NumPy、ml_dtypes；与 TTK 环境保持一致时可安�
 未安装 en_dtypes 时使用 ml_dtypes 的 `float4_e2m1fn、float8_e8m0fnu` 等价编码，需使用提供这些类型的版本。
 实际 Torch Tensor 路径还需安装匹配版本的 PyTorch。
 
-在配置了 CANN SDK、匹配 Tensor ABI 4 源码和 A5 CPU 仿真库的环境中，使用仓库 UT 入口：
+在配置了 CANN SDK、匹配 Tensor ABI 5 源码及统一 epilogue 接口、Ascend950 CPU 仿真库的环境中，使用仓库 UT 入口：
 
 ```bash
 bash build.sh -u --ophost --experimental --soc=ascend950 --ops=rotate_dual_level_quant

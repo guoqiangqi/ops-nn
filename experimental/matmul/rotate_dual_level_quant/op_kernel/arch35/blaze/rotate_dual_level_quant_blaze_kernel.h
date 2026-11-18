@@ -17,16 +17,16 @@
 #define NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI 0
 #endif
 
-#if NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI != 4
-#error "RotateDualLevelQuant requires Tensor pipeline ABI 4"
+#if NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI != 5
+#error "RotateDualLevelQuant requires Tensor pipeline ABI 5"
 #else
 #include "blaze/gemm/kernel/kernel_rotate_dual_level_quant.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/epilogue/block/block_epilogue_rotate_quant.h"
 #include "tensor_api/tensor.h"
-#if !defined(BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI) || BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI != 4
-#error "The selected Tensor header does not implement RotateDualLevelQuant pipeline ABI 4"
+#if !defined(BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI) || BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI != 5
+#error "The selected Tensor header does not implement RotateDualLevelQuant pipeline ABI 5"
 #endif
 
 namespace RotateDualLevelQuantNS {
@@ -51,14 +51,14 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     using Layout = asc::te::nd_ext_layout_ptn;
     using Schedule = AscendC::Std::conditional_t<EnableGrouped, Blaze::Gemm::KernelGroupedMmadNoQuant,
                                                  Blaze::Gemm::KernelMmadMultiBlockTBMM>;
-    // The kernel constructs original-row GM views and owns READY/ACK. The common
-    // Block computes K-wide results and splits original rows without owning UBDB.
-    using Policy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0, Schedule, 0, true>;
+    // The common Block produces K-wide Split-M results and owns the Fixpipe slots.
+    // The dual-level kernel collects each slice before returning its input credit.
+    using Policy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0, Schedule, 0>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<Policy, XType, Layout, XType, Layout, bfloat16_t, Layout, XType,
                                                     Layout>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<
         bfloat16_t, YType, Level1ScaleType, Blaze::Epilogue::Fusion::DefaultFusion<YType, bfloat16_t>, true>;
-    // ABI 4 extension contract: the final template argument selects grouped scheduling.
+    // The final template argument selects ordinary or grouped task scheduling.
     using MatmulKernel = Blaze::Gemm::Kernel::RotateDualLevelQuantKernel<ProblemShape, BlockMmad, BlockEpilogue,
                                                                          EnableGrouped>;
     static_assert(MX_WORKSPACE_BYTES >= BlockEpilogue::NORMALIZED_WORKSPACE_BYTES,
@@ -79,12 +79,12 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     mm.kL0 = data.baseK;
     mm.l1Stages = mm.l0cStages = ROTATION_BUFFER_COUNT;
     mm.splitM = data.splitM;
-    mm.ubDB = 1;
+    mm.ubDB = static_cast<uint8_t>(data.ubDB);
+    mm.ubPitchGran = data.ubPitchGran;
 
     params.groupParams.groupListGmAddr = groupListGM;
     params.groupParams.groupNum = data.groupNum;
     params.groupParams.groupListType = data.groupListType;
-    params.epiloguePipeline = {data.ubStageCount, data.ubWorkspaceStrideBytes};
 
     auto& level0 = params.epilogueParams.level0;
     level0.scaleGmAddr = level0ScaleGM;
@@ -115,4 +115,4 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     kernel(params);
 }
 } // namespace RotateDualLevelQuantNS
-#endif // NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI == 4
+#endif // NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI == 5

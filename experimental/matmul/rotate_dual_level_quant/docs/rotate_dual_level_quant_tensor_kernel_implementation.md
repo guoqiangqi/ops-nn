@@ -1,5 +1,7 @@
 # RotateQuant 公共模板整改与 RotateDualLevelQuant Tensor Kernel 实现说明
 
+> 当前接口已统一为单个双级 epilogue。NN 配套及 UB 字段以 [内部接口约定](rotate_dual_level_quant_kernel_contract.md) 为准；本文其余历史实现说明尚待统一整理。
+
 ## 1. 文档范围与代码基线
 
 本文说明 ops-tensor 仓中两部分代码：第一部分为 RotateQuant 专用 kernel、BlockMmad、BlockScheduler 下线后，如何使用公共矩阵乘模板和保留的 MX epilogue 完成计算；第二部分为 RotateDualLevelQuant 如何在相同矩阵乘与 MX 基础上，增加完整 512 元素块的 level0 归一化、尺度输出及总体调度。
@@ -284,7 +286,7 @@ flowchart LR
 
 ```cpp
 RotateDualLevelQuantKernel<ProblemShape, BlockMmad,
-                          Level0Epilogue, Level1Epilogue, EnableGrouped>
+                          BlockEpilogue, EnableGrouped>
 ```
 
 `ProblemShape` 为四个 int64 的 `(M,N,K,RCount)`，保留原始 M/N。Params 如下：
@@ -294,10 +296,10 @@ RotateDualLevelQuantKernel<ProblemShape, BlockMmad,
 | problemShape | 原始矩阵和旋转信息 |
 | `mmadParams` | 公共 BlockMmad 参数，双级路径要求 nL1=nL0=kL1=K、mL0=mL1=H、splitM=1 |
 | groupParams | groupListGmAddr、groupNum、groupListType |
-| level0Params | scaleGmAddr、scalesPerRow、tileRows、rotK、collectUbOffset、level0ScaleUbOffset、alpha、needClamp |
-| level1Params | y/s1 GM 地址、原始 problemShape、roundMode、scaleAlg、dstTypeMax 等 |
+| epilogueParams.level0 | scaleGmAddr、scalesPerRow、tileRows、rotK、collectUbOffset、level0ScaleUbOffset、alpha、needClamp |
+| epilogueParams.mx | y/s1 GM 地址、原始 problemShape、roundMode、scaleAlg、dstTypeMax 等 |
 
-ABI 5 没有 `epiloguePipeline` 成员，`mmadParams.ubDB` 直接表示标准接收槽位数。`level0Params.tileRows` 是 r_cap，不是当前任务的有效局部行数；有效局部行数来自 TileContext。
+ABI 5 没有 `epiloguePipeline` 成员，`mmadParams.ubDB` 直接表示标准接收槽位数。`epilogueParams.level0.tileRows` 是 r_cap，不是当前任务的有效局部行数；有效局部行数来自 TileContext。
 
 `RotateQuantTileContext` 为 `(mStart,nStart,rows,validCols)`，其中坐标始终指向原始输出矩阵。它不存储槽号，槽号由 FixpipeInput 的实际输出序号计算。
 
@@ -656,26 +658,23 @@ normalized y 的 UB 源行距固定为 FP4 的 256 字节或 FP8 的 512 字节�
 
 ## 14. 与当前 NN 快照的具体联动差异
 
-### 14.1 双级算子的接口差异
+### 14.1 当前新增算子的 NN 配套
 
-下面是本次直接读取代码确认的状态，而非已经完成的改动清单：
+新增算子的 NN 部分已按当前 Tensor ABI 5 完成接口适配，完整约定见 [NN/Tensor 内部接口约定](rotate_dual_level_quant_kernel_contract.md)。
 
-| 位置/项目 | 当前 NN 代码 | 当前 Tensor ABI 5 及需要满足的约定 |
-| --- | --- | --- |
-| 算子根 CMakeLists、kernel UT CMakeLists | 只匹配 ABI 标记 4 | 需匹配 5，并同步外层检查和 UT 断言 |
-| tiling_data.h | `TILING_ABI_VERSION=4` | 需与新外层/内层契约同步更新 |
-| 外层 policy | 四个常规参数后还有第五个 true | 当前公共 policy 仅四参数，必须删除旧第五参数 |
-| 外层 Params | 写 `params.epiloguePipeline` | ABI 5 已无该字段，不应继续生成或写入 |
-| 外层 `mm.ubDB` | 写死为 1 | 按标准接收槽位数传 1/2，与 FixpipeInput 一致 |
-| Host UB 估算 | W×stageCount，stride=W | 应核算 I+W 与 U/U/2 的关系，slot 间距固定 U/2 |
-| Host 选择双槽的收益判断 | 普通模式主要看 512 任务是否多于核数 | 一个完整任务内部已有 512/K 个输出，需考虑实际 K 输出数量 |
-| level0 偏移 | collect 和 s0 相对旧任务槽 | ABI 5 中解释为相对固定 privateBase 的偏移 |
+| 项目 | 当前配套 |
+|---|---|
+| 生产 CMake、kernel UT CMake | 读取实际 Tensor 版本，外层要求 ABI 5；仅支持 Ascend950 |
+| TilingData | ABI 5，ubDB/ubPitchGran 表示实际 Fixpipe 接收槽及行跨度 |
+| 公共 policy | 使用四参数 MatmulMultiBlockFixpipeOpti，不传旧第五个参数 |
+| 内层与后处理 | 一个启用 level0 的 BlockEpilogueRotateQuant；Params 使用 epilogueParams.level0/mx |
+| 流水参数 | 删除旧 epiloguePipeline；mmadParams.ubDB 从 Host 规划传入 |
+| UB 容量 | 单槽检查 I+W<=U，双槽检查 I+W<=U/2；一套量化区固定在 I |
+| 双槽条件 | 分组或 N>K 或存在每核多任务时考虑启用，不仅判断完整 512 任务的轮数 |
+| 依赖 | 选择包含统一 epilogue 的 Tensor 提交；构建日志打印实际源码路径及版本 |
 
-不能只把 ABI 宏数字从 4 改成 5 而保留旧 Params 和缓冲计算。也不能移除编译检查来掩盖接口不一致。
-
-当前 `NN/cmake/third_party/ops-tensor.cmake` 已将依赖 tag 固定到 `ffdc0de3dc2d3252efbef3837c06f2ff4afc0495`，即本次 ABI 5 的 Tensor 提交，但 NN 双级外层仍按 ABI 4。因此“已经更新依赖 tag”不等于接入完成。
-
-依赖脚本优先识别同级目录 `../ops-tensor`，其次为 `CANN_3RD_LIB_PATH/ops-tensor`。带后缀的 `ops-tensor_dual_level_rotate_quant` 不会仅凭目录存在就自动被该规则选中，联合构建应核对实际 `OPTENSOR_SOURCE_PATH`。
+这些改动不涉及原有 matmul/rotate_quant 的入口整改。原算子由先行的 PR13559/PR607 负责配套。
+接口和资源规划的源码适配不替代 CANN 编译及 Ascend950 设备验收。
 
 ### 14.2 普通 RotateQuant 外层的接入差异
 

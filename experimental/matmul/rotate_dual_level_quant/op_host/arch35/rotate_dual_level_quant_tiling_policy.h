@@ -26,11 +26,17 @@ struct KernelResources {
 
 inline uint64_t CeilDivPositive(uint64_t value, uint64_t divisor) { return value / divisor + (value % divisor != 0); }
 
-inline uint64_t PipelineWorkspaceBytes(uint64_t rows)
+inline uint64_t FixpipeReceiveBytes(uint64_t rows, uint64_t pitch)
+{
+    const uint64_t bytes = rows * pitch * sizeof(uint16_t) + FIXPIPE_READ_GUARD_BYTES;
+    return CeilDivPositive(bytes, UB_ALIGNMENT_BYTES) * UB_ALIGNMENT_BYTES;
+}
+
+inline uint64_t QuantWorkspaceBytes(uint64_t rows)
 {
     const uint64_t bytes = MX_WORKSPACE_BYTES + rows * LEVEL0_BLOCK_SIZE * sizeof(uint16_t) + COLLECT_READ_GUARD_BYTES +
                            rows * LEVEL0_SCALE_ROW_BYTES;
-    return CeilDivPositive(bytes, 32) * 32;
+    return CeilDivPositive(bytes, UB_ALIGNMENT_BYTES) * UB_ALIGNMENT_BYTES;
 }
 
 inline bool SelectKernelTiling(const KernelResources& resources, RotateDualLevelQuantTilingData& data)
@@ -40,6 +46,7 @@ inline bool SelectKernelTiling(const KernelResources& resources, RotateDualLevel
         data.N == 0 || (k != 32 && k != 64 && k != 128 && k != 256) || data.N % k != 0) {
         return false;
     }
+    const uint64_t inputPitch = CeilDivPositive(k, FIXPIPE_ROW_PITCH_GRAN) * FIXPIPE_ROW_PITCH_GRAN;
     // The common Fixpipe Block keeps two L0B stages, including for K=256.
     const uint64_t maxBaseK = resources.l0BSize / (ROTATION_BUFFER_COUNT * k * sizeof(uint16_t));
     const uint64_t baseK = std::min(k, maxBaseK / CUBE_ALIGNMENT * CUBE_ALIGNMENT);
@@ -57,7 +64,8 @@ inline bool SelectKernelTiling(const KernelResources& resources, RotateDualLevel
         const bool fits = ROTATION_BUFFER_COUNT * (rows * k + k * k) * sizeof(uint16_t) <= resources.l1Size &&
                           ROTATION_BUFFER_COUNT * rows * baseK * sizeof(uint16_t) <= resources.l0ASize &&
                           ROTATION_BUFFER_COUNT * rows * k * sizeof(float) <= resources.l0CSize &&
-                          PipelineWorkspaceBytes(localRows) <= resources.ubSize;
+                          FixpipeReceiveBytes(localRows, inputPitch) + QuantWorkspaceBytes(localRows) <=
+                              resources.ubSize;
         if (fits && rows <= targetRows) {
             selectedRows = rows;
         }
@@ -67,28 +75,34 @@ inline bool SelectKernelTiling(const KernelResources& resources, RotateDualLevel
     }
 
     const uint64_t localRows = CeilDivPositive(selectedRows, AIV_NUM_RATIO);
-    const uint64_t stride = PipelineWorkspaceBytes(localRows);
+    const uint64_t receiveBytes = FixpipeReceiveBytes(localRows, inputPitch);
+    const uint64_t workspaceBytes = QuantWorkspaceBytes(localRows);
+    const uint64_t privateEnd = receiveBytes + workspaceBytes;
     const uint64_t tasks = CeilDivPositive(data.M, selectedRows) * level0Columns;
     const uint32_t cores = data.groupMode ? resources.aicNum :
                                             static_cast<uint32_t>(std::min<uint64_t>(resources.aicNum, tasks));
     // Select the row tile from single-slot capacity first. Do not shrink it just to enable UBDB.
-    const bool hasMultipleRounds = data.groupMode || tasks > cores;
-    const uint32_t stages = hasMultipleRounds && stride <= resources.ubSize / 2 ? 2 : 1;
+    // Even one 512-column task can produce several K-wide Fixpipe chunks.
+    const bool hasMultipleFixpipeResults = data.groupMode || data.N > data.rotK || tasks > cores;
+    const uint32_t ubDB = hasMultipleFixpipeResults && privateEnd <= resources.ubSize / 2 ? 2 : 1;
     data.aivNumRatio = AIV_NUM_RATIO;
     data.splitM = 1;
     data.mL1 = data.baseM = static_cast<uint32_t>(selectedRows);
     data.nL1 = data.baseN = data.kL1 = data.rotK;
     data.baseK = static_cast<uint32_t>(baseK);
     data.maxRowsPerAiv = static_cast<uint32_t>(localRows);
-    data.ubStageCount = stages;
-    data.ubWorkspaceStrideBytes = static_cast<uint32_t>(stride);
+    data.ubDB = ubDB;
+    data.ubPitchGran = FIXPIPE_ROW_PITCH_GRAN;
+    data.fixpipeReceiveBytes = static_cast<uint32_t>(receiveBytes);
+    data.quantWorkspaceBytes = static_cast<uint32_t>(workspaceBytes);
     data.mxWorkspaceBytes = MX_WORKSPACE_BYTES;
     data.collectUbOffset = data.mxWorkspaceBytes;
     data.collectUbBytes = static_cast<uint32_t>(localRows * LEVEL0_BLOCK_SIZE * sizeof(uint16_t) +
                                                 COLLECT_READ_GUARD_BYTES);
     data.level0ScaleUbOffset = data.collectUbOffset + data.collectUbBytes;
     data.level0ScaleUbBytes = static_cast<uint32_t>(localRows * LEVEL0_SCALE_ROW_BYTES);
-    data.totalUbBytes = stages * data.ubWorkspaceStrideBytes;
+    data.totalUbBytes = static_cast<uint32_t>(ubDB == 2 ? std::max(privateEnd, resources.ubSize / 2 + receiveBytes) :
+                                                          privateEnd);
     data.usedCoreNum = cores;
     data.taskCount = data.groupMode ? 0 : tasks;
     data.userWorkspaceSize = 0;

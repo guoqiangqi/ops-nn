@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cstring>
 #include "../../../../op_host/arch35/rotate_dual_level_quant_tiling.h"
 #include "../../../../op_host/arch35/rotate_dual_level_quant_tiling_policy.h"
@@ -27,6 +28,7 @@ struct TilingCase {
     bool a5 = true;
     uint32_t aiv = 64;
     uint64_t ub = 253952;
+    uint32_t expectedRows = 0, expectedUbDB = 0;
     ge::graphStatus expected = ge::GRAPH_SUCCESS;
 };
 
@@ -95,7 +97,7 @@ TEST_P(RotateDualLevelQuantTiling, HostContract)
     RDLQ::RotateDualLevelQuantTilingData data;
     ASSERT_EQ(context->GetRawTilingData()->GetDataSize(), sizeof(data));
     std::memcpy(&data, context->GetRawTilingData()->GetData(), sizeof(data));
-    EXPECT_EQ(data.abiVersion, 4);
+    EXPECT_EQ(data.abiVersion, 5);
     EXPECT_EQ(context->GetTilingKey(), c.grouped ? 1UL : 0UL);
     EXPECT_EQ(data.M, c.m);
     EXPECT_EQ(data.N, c.n);
@@ -118,17 +120,32 @@ TEST_P(RotateDualLevelQuantTiling, HostContract)
     EXPECT_EQ(data.splitM, 1);
     EXPECT_EQ(data.mL1 % 16, 0);
     EXPECT_EQ(data.maxRowsPerAiv, (data.mL1 + 1) / 2);
+    EXPECT_EQ(data.ubPitchGran, 16);
+    const uint64_t pitch = (static_cast<uint64_t>(data.baseN) + 15) / 16 * 16;
+    const uint64_t receiveBytes = (data.maxRowsPerAiv * pitch * 2 + 512 + 31) / 32 * 32;
+    const uint64_t workspaceBytes = 55296 + static_cast<uint64_t>(data.maxRowsPerAiv) * 512 * 2 + 512 +
+                                    data.maxRowsPerAiv * 32;
+    const uint64_t privateEnd = receiveBytes + workspaceBytes;
+    EXPECT_EQ(data.fixpipeReceiveBytes, receiveBytes);
+    EXPECT_EQ(data.quantWorkspaceBytes, workspaceBytes);
     EXPECT_LE(data.totalUbBytes, c.ub);
-    EXPECT_EQ(data.totalUbBytes, data.ubStageCount * data.ubWorkspaceStrideBytes);
+    EXPECT_LE(privateEnd, data.ubDB == 2 ? c.ub / 2 : c.ub);
+    EXPECT_EQ(data.totalUbBytes, data.ubDB == 2 ? std::max(privateEnd, c.ub / 2 + receiveBytes) : privateEnd);
+    EXPECT_EQ(data.collectUbOffset, data.mxWorkspaceBytes);
     EXPECT_GE(data.collectUbBytes, data.maxRowsPerAiv * 512 * 2 + 512);
     EXPECT_GE(data.level0ScaleUbOffset, data.collectUbOffset + data.collectUbBytes);
-    EXPECT_LE(data.level0ScaleUbOffset + data.level0ScaleUbBytes, data.ubWorkspaceStrideBytes);
+    EXPECT_EQ(data.level0ScaleUbOffset + data.level0ScaleUbBytes, data.quantWorkspaceBytes);
     EXPECT_LE(2UL * data.baseK * data.baseN * 2, 65536UL);
     const uint64_t tasks = ((c.m + data.mL1 - 1) / data.mL1) * static_cast<uint64_t>((c.n + 511) / 512);
     EXPECT_EQ(data.taskCount, c.grouped ? 0 : tasks);
     EXPECT_EQ(context->GetBlockDim(), data.usedCoreNum);
-    EXPECT_EQ(data.ubStageCount,
-              (c.grouped || tasks > data.usedCoreNum) && data.ubWorkspaceStrideBytes <= c.ub / 2 ? 2 : 1);
+    EXPECT_EQ(data.ubDB, (c.grouped || c.n > c.k || tasks > data.usedCoreNum) && privateEnd <= c.ub / 2 ? 2 : 1);
+    if (c.expectedRows != 0) {
+        EXPECT_EQ(data.mL1, c.expectedRows);
+    }
+    if (c.expectedUbDB != 0) {
+        EXPECT_EQ(data.ubDB, c.expectedUbDB);
+    }
 }
 
 std::vector<TilingCase> Cases()
@@ -151,6 +168,46 @@ std::vector<TilingCase> Cases()
     c = TilingCase{"many_rounds"};
     c.m = 4097;
     c.n = 1024;
+    cases.push_back(c);
+    c = TilingCase{"single_fixpipe"};
+    c.m = 1;
+    c.n = 32;
+    c.expectedUbDB = 1;
+    cases.push_back(c);
+    c = TilingCase{"one_task_sixteen_fixpipe_results"};
+    c.m = 1;
+    c.n = 512;
+    c.expectedUbDB = 2;
+    cases.push_back(c);
+    c = TilingCase{"single_slot_exact_capacity"};
+    c.m = 1;
+    c.n = 512;
+    c.ub = 65280;
+    c.expectedRows = 16;
+    c.expectedUbDB = 1;
+    cases.push_back(c);
+    c.name = "single_slot_missing_receive_space";
+    c.ub = 65248;
+    c.expected = ge::GRAPH_FAILED;
+    cases.push_back(c);
+    c = TilingCase{"double_slot_exact_capacity"};
+    c.m = 1;
+    c.n = 512;
+    c.ub = 130560;
+    c.expectedRows = 16;
+    c.expectedUbDB = 2;
+    cases.push_back(c);
+    c.name = "double_slot_falls_back_without_shrinking_rows";
+    c.ub = 130528;
+    c.expectedUbDB = 1;
+    cases.push_back(c);
+    c = TilingCase{"receive_space_limits_rows"};
+    c.m = 4097;
+    c.n = 1024;
+    c.k = 256;
+    c.ub = 98304;
+    c.expectedRows = 48;
+    c.expectedUbDB = 1;
     cases.push_back(c);
     c = TilingCase{"empty_m"};
     c.m = 0;

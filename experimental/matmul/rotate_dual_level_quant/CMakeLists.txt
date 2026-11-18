@@ -15,18 +15,19 @@ add_all_modules_sources(
     DISABLE_IN_OPP TRUE
 )
 
-# A same-named legacy Tensor kernel still uses whole-task AIV rotation. Check an
-# explicit marker before its header is included, rather than accepting its name.
+# Check the selected Tensor implementation, not only the presence of its header.
 set(_rdlq_pipeline_abi 0)
 set(_rdlq_kernel "${OPTENSOR_SOURCE_PATH}/include/blaze/gemm/kernel/kernel_rotate_dual_level_quant.h")
 if(EXISTS "${_rdlq_kernel}")
     file(STRINGS "${_rdlq_kernel}" _rdlq_abi_marker
-        REGEX "^#define[ \t]+BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI[ \t]+4([ \t]|$)")
-    if(_rdlq_abi_marker)
-        set(_rdlq_pipeline_abi 4)
+        REGEX "^#define[ \t]+BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI[ \t]+[0-9]+([ \t]|$)")
+    list(LENGTH _rdlq_abi_marker _rdlq_abi_marker_count)
+    if(_rdlq_abi_marker_count EQUAL 1)
+        string(REGEX REPLACE "^#define[ \t]+BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI[ \t]+([0-9]+).*" "\\1"
+            _rdlq_pipeline_abi "${_rdlq_abi_marker}")
     endif()
 endif()
-message(STATUS "RotateDualLevelQuant Tensor pipeline ABI: ${_rdlq_pipeline_abi} (required: 4)")
+message(STATUS "RotateDualLevelQuant Tensor pipeline ABI: ${_rdlq_pipeline_abi} (required: 5), source: ${OPTENSOR_SOURCE_PATH}")
 
 # The outer kernel requires a matching Tensor ABI at compile time.
 # Device validation is performed after building this pipeline.
