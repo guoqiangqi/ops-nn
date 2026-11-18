@@ -46,13 +46,44 @@ python3 -m atk node --name npu_dut --backend npu --devices 0 --output_path "$RUN
 python3 test_binding.py
 ```
 
-将 accuracy 替换为 smoke 或 interface 可分别运行定向用例和预期拒绝用例，同时使用各自的输出目录与 trace 文件。完整生成集为 19,801 例：16,514 个输出精度用例、3,287 个参数拒绝用例；64 个 smoke 用例是输出精度集的子集。`test_binding.py` 另外验证公共/低层入口共 1,024 次完整输出、512 次 Meta shape 和 23 次拒绝行为，包含大于 INT32_MAX 的定长 KV 长度。原生 Host UT 使用 `bash build.sh -u --ophost --ops=union_sparse_gen --soc=<ascend910b或ascend950>`。
+将 accuracy 替换为 smoke 或 interface 可分别运行定向用例和预期拒绝用例，同时使用各自的输出目录与 trace 文件。完整生成集为 19,801 例：16,514 个输出精度用例、3,287 个参数拒绝用例；64 个 smoke 用例是输出精度集的子集。`test_binding.py` 另外验证公共/低层入口共 3,072 次完整输出、1,536 次 Meta shape 和 23 次拒绝行为，包含大于 INT32_MAX 的定长 KV 长度。原生 Host UT 使用 `bash build.sh -u --ophost --ops=union_sparse_gen --soc=<ascend910b或ascend950>`。
 
 ## 判定标准
 
 三个输出都是 INT32。ATK `single_bm` 对非空整数输出使用 **BINARY CONSISTENCY（二进制一致）**，每个元素必须完全相同，包括 idx 的 -1 padding 和 mask 的 0 padding；空输出也必须具有正确的 shape/dtype。没有浮点误差阈值或容错比例。
 
 interface 套件只检查预期 ACLNN 返回码，不能计作精度通过。ATK 进程退出码为 0 也不代表精度全部通过，必须同时核对结果报告和实际执行 trace 的用例 ID 覆盖率。
+
+## 新旧二进制、确定性与内存检测
+
+`test_legacy_equivalence.py --mode direct|torch --version baseline|latest --run <结果目录>`
+在两个独立进程中加载原始/最新算子包（Torch 模式还需加载对应版本扩展），保存每例输入及三个完整输出的 SHA-256。
+比较两份 JSONL 时必须同时检查用例 ID、输入哈希、输出哈希及 CPU 精度结果，不能只比较有效 count 范围。
+旧版支持范围是 Y=128、unionSize=8、layout=4、mask=0/1、有序、residual=0，Q/KV 分别为 cu、seqUsed、两者都有，共 9 类长度组合。
+每版 ACLNN 检查 1,634 例，覆盖空长度、无效/重复索引、count 截断、K 边界、64 位长度、max 属性和带偏移的非连续输入/输出。
+Torch 对其中 1,598 例比较精度，另外 36 例按原有连续性限制检查预期拒绝。
+`test_legacy_graph.py` 检查 38 例真实 GE 图；新旧公共输出区域逐元素一致，新增容量只能包含规定的 -1/0 padding。
+
+`test_kernel_quality.py --mode determinism --arch a2|a5 --repeat 100 --output <JSON>`
+为每个可达 tiling key 构造一个 case，重复运行并轮换三种输出预填值，要求每次三个完整输出与 CPU 及首次运行均完全一致。
+启用 `ASCEND_GLOBAL_LOG_LEVEL=0`、`ASCEND_SLOG_PRINT_TO_STDOUT=1`，核对实际 `A2/A5 plan=... key=...` 日志与 case 中的 expected_key。
+A2 可达 key 为 0、8、108、1、2；A5 为 0、1、2。A5 的 16、32 需要 unionSize=16/32，当前入口只支持 8，因此不可达。
+
+内存检查必须单独用 `build.sh --pkg --mssanitizer --ops=union_sparse_gen --soc=<芯片> ...` 构建和安装插桩包，
+让 `USG_VENDOR`、`ASCEND_CUSTOM_OPP_PATH` 和动态库路径指向该包，然后运行：
+
+```bash
+mssanitizer --tool memcheck --log-file "$RUN/memcheck.log" --log-level info -- \
+    python3 test_kernel_quality.py --mode sanitizer --arch a2 --output "$RUN/sanitizer.json"
+```
+
+A5 改用 `--arch a5`。每个 key 仅运行一个 case；必须核对每个 UnionSparseGen 内核均有 `Start memcheck` 和 `No error detected`，
+不能只依据进程退出码或把辅助 Fill 算子的结果算作目标算子覆盖。插桩包不可用于性能比较。
+
+性能模式 `--mode performance --repeat 30 --warmup 10` 提供 32 个旧版合法场景：覆盖 9 类长度组合、两个 mask、不同 H/Q/K 与逻辑域。
+外部使用 msprof 收集每次 UnionSparseGen 的设备耗时，按 manifest 的顺序和次数关联，剔除每例前 10 次预热。
+旧/新版使用相同输入及输出形状，在无其他 NPU 测试时交替运行至少 3 轮，报告中位数、P95 及新旧比值。
+Python 调用墙钟包含分配、拷贝和校验，不能作为内核耗时；本套件不预设性能退化容忍阈值。
 
 ## GE 与 ACLNN 输出形状验证
 
@@ -71,7 +102,7 @@ Torch 适配层保持原有计算：`G=sum(ceil(effectiveQ/8))`，`L=max(1,max(c
 编译时只设置输入描述符、未知输出 shape，不提供输入数据；执行后的三个输出描述符 shape 必须与公式一致。
 运行时所有输入（包括长度）均在 Device；测试程序在执行结束后回读输出进行精度比较。
 `test_graph_and_aclnn.py --mode graph` 验证图执行；`--mode direct` 故意传入与输出不一致的形状提示，验证 ACLNN 仍按输出执行。
-涵盖 512 种属性/长度组合、K=1/513/1025、大编号 KV 块、额外输出组和容量、空 Q，以及同一编译图更换有效长度。
+涵盖 512 种属性/长度组合与对齐、非对齐、含零长度三种分布的完整交叉，以及 K=1/513/1025、大编号 KV 块、额外输出组和容量、空 Q、同一编译图更换有效长度。
 所有比较均检查三个 INT32 输出的全部元素，包括 padding；无数值容差。
 构建桥接库时链接 CANN 的 ge_runner、graph、ascendcl，并设置 `USG_GRAPH_LIB`。
 CANN 9.2.1 的 GE 测试进程需先载入 libes_math.so/libes_nn.so 的强符号（可用 LD_PRELOAD），以避免 GE 初始化使用 ES 弱符号占位实现。
@@ -83,7 +114,7 @@ CANN 9.2.1 的 GE 测试进程需先载入 libes_math.so/libes_nn.so 的强符�
 
 整块对齐时不补位，判断依据是每个 query 的可见长度 V。非因果 V=KV，所以 KV 对齐时 residual=0/1 的 exactMask 完全相同；因果 V=KV-Q+query局部位置+1，总 KV 对齐并不代表每个 query 都对齐。例如 Q=3、KV=8、Y=4，只有 query 0 显式选择块 1：非因果 residual=0/1 的块掩码均为 `[1,1,1,1]`；因果分别为 `[1,1,0,0]` 和 `[3,3,2,0]`。最后一个 query 的 V=8，完整尾块不会补入它的掩码位 4。
 
-CPU 标杆与 Torch 适配层按 U=min(8*(K+residual),L) 预留容量；GE 默认 U=8*(K+residual)，显式 U 按属性使用。精度执行器只调用 golden.py，并对结果补齐存储 padding。图模式额外覆盖 128 个空列表或显式并集占满 8K 的补尾用例，共 691 例。
+CPU 标杆与 Torch 适配层按 U=min(8*(K+residual),L) 预留容量；GE 默认 U=8*(K+residual)，显式 U 按属性使用。精度执行器只调用 golden.py，并对结果补齐存储 padding。图模式额外覆盖 128 个空列表或显式并集占满 8K 的补尾用例，共 1,715 例。
 
 `test_fixed_q_tail.py` 覆盖定长 Q 的部分末槽。`--mode cpu` 用显式 Q 前缀作为对照；`--mode direct` 验证 1312 个 ACLNN 用例；`--mode graph` 验证 256 个真实 GE 用例。覆盖 Y=4/8/16/128、全部 mask/residual/排序组合、KV 的四种长度输入方式、T 小于槽宽、刚好整槽、末槽不足、零 Q、INT64_MAX 槽宽和 K=513/1025。默认图形状和显式图形状均比较全部输出及 padding。例如 T=10、maxQ=8 时，B=2，Q 实际长度为 [8,2]，默认 G=(10+7*2)//8=3；第三组为空。
 

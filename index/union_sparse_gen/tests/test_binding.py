@@ -22,10 +22,11 @@ from executor_union_sparse_gen import make_inputs, geometry, reference
 
 def main():
     precision = meta = rejected = 0
-    for y, mask, residual, ordered, qmode, kvmode in itertools.product(
-            BLOCK_Y, (0, 1), (0, 1), (False, True), ('cu', 'used', 'both', 'fixed'), ('cu', 'used', 'both', 'fixed')):
+    for y, mask, residual, ordered, qmode, kvmode, profile in itertools.product(
+            BLOCK_Y, (0, 1), (0, 1), (False, True), ('cu', 'used', 'both', 'fixed'), ('cu', 'used', 'both', 'fixed'),
+            ('aligned', 'unaligned', 'mixed_zero')):
         presence = (qmode in ('cu','both'), kvmode in ('cu','both'), qmode in ('used','both'), kvmode in ('used','both'))
-        s = base_spec(y, presence)
+        s = base_spec(y, presence, profile)
         s.update(mask_type=mask, residual_block_mode=residual, is_input_idx_sorted=ordered,
                  max_q_seqlen=max(s['q_storage']) if qmode == 'fixed' else -2**63,
                  max_kv_seqlen=max(s['kv_storage']) if kvmode == 'fixed' else 2**63-1)

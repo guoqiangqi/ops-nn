@@ -43,9 +43,9 @@ def padded_reference(s, inputs, qo, eq, ek, g, u):
     return result
 
 
-def direct(acl, s, inputs, g, u, ga, ua):
+def direct(acl, s, inputs, g, u, ga, ua, poison=-777):
     data = [None if t is None else t.npu() for t in inputs]
-    out = [torch.full(sh, -777, dtype=torch.int32, device='npu')
+    out = [torch.full(sh, poison, dtype=torch.int32, device='npu')
            for sh in shapes(s['heads'], g, u, s['block_y'])]
     torch.npu.synchronize()  # Test producer synchronization, outside the operator.
     desc = [acl.descriptor(t) for t in data+out]
@@ -100,10 +100,10 @@ class Graph:
 
 
 def matrix():
-    for n, (y, mask, residual, ordered, flags) in enumerate(itertools.product(
-            BLOCK_Y, (0, 1), (0, 1), (False, True), range(16))):
+    for n, (y, mask, residual, ordered, flags, profile) in enumerate(itertools.product(
+            BLOCK_Y, (0, 1), (0, 1), (False, True), range(16), ('aligned', 'unaligned', 'mixed_zero'))):
         presence = tuple(bool(flags & (1 << i)) for i in range(4))
-        s = base_spec(y, presence, 'aligned' if n%3 == 0 else 'unaligned')
+        s = base_spec(y, presence, profile)
         s.update(mask_type=mask, residual_block_mode=residual, is_input_idx_sorted=ordered,
                  max_q_seqlen=-2**63 if presence[0] or presence[2] else max(s['q_storage']),
                  max_kv_seqlen=2**63-1 if presence[1] or presence[3] else max(s['kv_storage']))
