@@ -1,0 +1,895 @@
+{
+  "schema_version": 1,
+  "source": "/mnt/workspace/CannbotHarness/ascendc-operator-validation/validation-runs/avg-pool-st-design-20261117-112000/runtime-evidence/st-design/interfaces/kernel/testcases/avg_pool_l0_functional.csv",
+  "source_sha256": "c0ad1809373442dae78a3aea591f4356f7c3da9c491dc141287e10ee918a6287",
+  "output": "/mnt/workspace/CannbotHarness/ascendc-operator-validation/validation-runs/avg-pool-st-design-20261117-112000/runtime-evidence/st-design/interfaces/kernel/testcases/geir/avg_pool_l0_functional.csv",
+  "source_count": 73,
+  "projected_count": 73,
+  "basis": "CANDIDATE_GRAPH_DESCRIPTORS_NOT_EXECUTION",
+  "mappings": [
+    {
+      "testcase_name": "avg_pool_L0_001",
+      "source_testcase_name": "avg_pool_L0_001",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_002",
+      "source_testcase_name": "avg_pool_L0_002",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_003",
+      "source_testcase_name": "avg_pool_L0_003",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          93,
+          -1,
+          22,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_004",
+      "source_testcase_name": "avg_pool_L0_004",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_005",
+      "source_testcase_name": "avg_pool_L0_005",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_006",
+      "source_testcase_name": "avg_pool_L0_006",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          15,
+          -1,
+          8,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_007",
+      "source_testcase_name": "avg_pool_L0_007",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_008",
+      "source_testcase_name": "avg_pool_L0_008",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_009",
+      "source_testcase_name": "avg_pool_L0_009",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          4,
+          -1,
+          666354,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_010",
+      "source_testcase_name": "avg_pool_L0_010",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_011",
+      "source_testcase_name": "avg_pool_L0_011",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_012",
+      "source_testcase_name": "avg_pool_L0_012",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          62,
+          -1,
+          89,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_013",
+      "source_testcase_name": "avg_pool_L0_013",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_014",
+      "source_testcase_name": "avg_pool_L0_014",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_015",
+      "source_testcase_name": "avg_pool_L0_015",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          7,
+          -1,
+          151,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_016",
+      "source_testcase_name": "avg_pool_L0_016",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_017",
+      "source_testcase_name": "avg_pool_L0_017",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_018",
+      "source_testcase_name": "avg_pool_L0_018",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          76,
+          -1,
+          101,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_019",
+      "source_testcase_name": "avg_pool_L0_019",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_empty_020",
+      "source_testcase_name": "avg_pool_L0_empty_020",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_empty_021",
+      "source_testcase_name": "avg_pool_L0_empty_021",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          2,
+          -1,
+          0,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_empty_022",
+      "source_testcase_name": "avg_pool_L0_empty_022",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_empty_023",
+      "source_testcase_name": "avg_pool_L0_empty_023",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_empty_024",
+      "source_testcase_name": "avg_pool_L0_empty_024",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          2,
+          -1,
+          0,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_empty_025",
+      "source_testcase_name": "avg_pool_L0_empty_025",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_bound_026",
+      "source_testcase_name": "avg_pool_L0_bound_026",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_bound_027",
+      "source_testcase_name": "avg_pool_L0_bound_027",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          2,
+          -1,
+          1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_bound_028",
+      "source_testcase_name": "avg_pool_L0_bound_028",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_bound_029",
+      "source_testcase_name": "avg_pool_L0_bound_029",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_bound_030",
+      "source_testcase_name": "avg_pool_L0_bound_030",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          1,
+          -1,
+          65536,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_bound_031",
+      "source_testcase_name": "avg_pool_L0_bound_031",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_032",
+      "source_testcase_name": "avg_pool_L0_032",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_033",
+      "source_testcase_name": "avg_pool_L0_033",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          3,
+          -1,
+          79508132,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_034",
+      "source_testcase_name": "avg_pool_L0_034",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_035",
+      "source_testcase_name": "avg_pool_L0_035",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_036",
+      "source_testcase_name": "avg_pool_L0_036",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          492,
+          -1,
+          30,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_037",
+      "source_testcase_name": "avg_pool_L0_037",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_038",
+      "source_testcase_name": "avg_pool_L0_038",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_039",
+      "source_testcase_name": "avg_pool_L0_039",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          4,
+          -1,
+          1054029,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_040",
+      "source_testcase_name": "avg_pool_L0_040",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_041",
+      "source_testcase_name": "avg_pool_L0_041",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_042",
+      "source_testcase_name": "avg_pool_L0_042",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          79,
+          -1,
+          62,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_043",
+      "source_testcase_name": "avg_pool_L0_043",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_044",
+      "source_testcase_name": "avg_pool_L0_044",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_045",
+      "source_testcase_name": "avg_pool_L0_045",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          98,
+          -1,
+          102,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_046",
+      "source_testcase_name": "avg_pool_L0_046",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_047",
+      "source_testcase_name": "avg_pool_L0_047",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_048",
+      "source_testcase_name": "avg_pool_L0_048",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          39,
+          -1,
+          4,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_049",
+      "source_testcase_name": "avg_pool_L0_049",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_050",
+      "source_testcase_name": "avg_pool_L0_050",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_051",
+      "source_testcase_name": "avg_pool_L0_051",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          6,
+          -1,
+          2174,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_052",
+      "source_testcase_name": "avg_pool_L0_052",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_053",
+      "source_testcase_name": "avg_pool_L0_053",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_054",
+      "source_testcase_name": "avg_pool_L0_054",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          78,
+          -1,
+          51,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_055",
+      "source_testcase_name": "avg_pool_L0_055",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_056",
+      "source_testcase_name": "avg_pool_L0_056",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_057",
+      "source_testcase_name": "avg_pool_L0_057",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          91,
+          -1,
+          85,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_058",
+      "source_testcase_name": "avg_pool_L0_058",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_059",
+      "source_testcase_name": "avg_pool_L0_059",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_060",
+      "source_testcase_name": "avg_pool_L0_060",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          27,
+          -1,
+          1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_zero_x_float16_positive",
+      "source_testcase_name": "avg_pool_L0_zero_x_float16_positive",
+      "variant": "unknown_dims",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_zero_x_float16_negative",
+      "source_testcase_name": "avg_pool_L0_zero_x_float16_negative",
+      "variant": "concrete",
+      "dyn_input_shapes": [
+        [
+          6601,
+          43,
+          49,
+          59
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_zero_x_float16_mixed",
+      "source_testcase_name": "avg_pool_L0_zero_x_float16_mixed",
+      "variant": "unknown_rank",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_zero_x_float32_positive",
+      "source_testcase_name": "avg_pool_L0_zero_x_float32_positive",
+      "variant": "input_0_axis_0",
+      "dyn_input_shapes": [
+        [
+          -1,
+          4,
+          4,
+          868569
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_zero_x_float32_negative",
+      "source_testcase_name": "avg_pool_L0_zero_x_float32_negative",
+      "variant": "input_0_axis_1",
+      "dyn_input_shapes": [
+        [
+          730816,
+          -1,
+          5,
+          4
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_zero_x_float32_mixed",
+      "source_testcase_name": "avg_pool_L0_zero_x_float32_mixed",
+      "variant": "input_0_axis_2",
+      "dyn_input_shapes": [
+        [
+          2,
+          4,
+          -1,
+          7
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_zero_x_bfloat16_positive",
+      "source_testcase_name": "avg_pool_L0_zero_x_bfloat16_positive",
+      "variant": "input_0_axis_3",
+      "dyn_input_shapes": [
+        [
+          15,
+          22,
+          6,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_zero_x_bfloat16_negative",
+      "source_testcase_name": "avg_pool_L0_zero_x_bfloat16_negative",
+      "variant": "unknown_dims",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_zero_x_bfloat16_mixed",
+      "source_testcase_name": "avg_pool_L0_zero_x_bfloat16_mixed",
+      "variant": "concrete",
+      "dyn_input_shapes": [
+        [
+          2,
+          4,
+          1,
+          7
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_dfdefault_pair_001",
+      "source_testcase_name": "avg_pool_L0_dfdefault_pair_001",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -2
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_simt_window_001",
+      "source_testcase_name": "avg_pool_L0_simt_window_001",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_int64_divisor_001",
+      "source_testcase_name": "avg_pool_L0_int64_divisor_001",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    },
+    {
+      "testcase_name": "avg_pool_L0_ksize_uint16_001",
+      "source_testcase_name": "avg_pool_L0_ksize_uint16_001",
+      "variant": "supplied",
+      "dyn_input_shapes": [
+        [
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      ]
+    }
+  ],
+  "diagnostics": []
+}
