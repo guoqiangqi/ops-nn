@@ -15,6 +15,9 @@ import numpy as np
 __golden__ = {
     "kernel": {
         "foreach_mul_scalar_list": "foreach_mul_scalar_list_golden"
+    },
+    "aclnn": {
+        "aclnnForeachMulScalarList": "aclnn_foreach_mul_scalar_list_golden"
     }
 }
 
@@ -55,4 +58,19 @@ def foreach_mul_scalar_list_golden(x, scalars, **kwargs):
     input_tuple = tuple(input_pt for input_pt in input_pts)
     result_pts = torch._foreach_mul(input_tuple, scalar_pts)
 
+    return tuple(result_pt.numpy().astype(dtype) for result_pt in result_pts)
+
+
+def aclnn_foreach_mul_scalar_list_golden(x, scalars, out, **kwargs):
+    """ACLNN golden for aclnnForeachMulScalarList (torch/numpy inputs)."""
+    import torch
+    dtype = x[0].dtype
+    input_pts = [
+        inp.to(torch.float64) if isinstance(inp, torch.Tensor) else torch.from_numpy(inp.astype(np.float64))
+        for inp in x
+    ]
+    scalar_pts = [torch.scalar_tensor(float(s), dtype=torch.float64) for s in scalars]
+    result_pts = torch._foreach_mul(input_pts, scalar_pts)
+    if isinstance(dtype, torch.dtype):
+        return tuple(result_pt.to(dtype) for result_pt in result_pts)
     return tuple(result_pt.numpy().astype(dtype) for result_pt in result_pts)
