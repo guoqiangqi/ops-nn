@@ -79,6 +79,10 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::GetShapeAttrsInfo()
     NxG_ = commonParams.N * commonParams.G;
     NxC_ = commonParams.N * commonParams.C;
     commonParams.CPerG = commonParams.C / commonParams.G;
+    OP_TILING_CHECK(
+        (commonParams.C > MAX_C_SIZE),
+        OP_LOGE(context_->GetNodeName(), "C(C is dim[1] of dy) should not exceed 240000, got %ld.", commonParams.C),
+        return ge::GRAPH_FAILED);
     for (uint32_t dimIdx = 2; dimIdx < dimNum; dimIdx++) {
         commonParams.HxW *= dyShape.GetDim(dimIdx);
     }

@@ -29,6 +29,7 @@ static constexpr uint16_t DIM0 = 0;
 static constexpr uint16_t DIM1 = 1;
 static constexpr uint16_t MIN_X_DIM = 2;
 static constexpr uint32_t UPPER_CARRYING_LIMIT = 8000;
+static constexpr int64_t MAX_C_SIZE = 240000;
 static constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 
 static const std::unordered_map<ge::DataType, uint32_t> DATA_TYPE_TO_INT{
@@ -80,6 +81,10 @@ ge::graphStatus GroupNormGradTilingBase::GetShapeAttrsInfo()
     commonParams.N = dyShape.GetDim(DIM0);
     commonParams.C = dyShape.GetDim(DIM1);
     commonParams.CPerG = commonParams.C / commonParams.G;
+    OP_TILING_CHECK(
+        (commonParams.C > MAX_C_SIZE),
+        OP_LOGE(context_->GetNodeName(), "C(C is dim[1] of dy) should not exceed 240000, got %ld.", commonParams.C),
+        return ge::GRAPH_FAILED);
     OP_TILING_CHECK(ParamsCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Params check failed."),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
