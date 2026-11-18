@@ -510,6 +510,11 @@ __aicore__ inline void GlobalSortProcess(GM_ADDR values, GM_ADDR indices, GM_ADD
     // Ascend950 default SyncAll includes PIPE_ALL: no additional V_S/MTE3_S is required.
     SyncAll();
     pipe.Reset();
+    if (tilingData.m == 1) {
+        // The only key needs no sorting; SIMT updates the slice without permutation or run reduction.
+        GlobalSortSimtProcess<T, KeyT, PermT, ACCUMULATE>(pipe, values, output, workspace, tilingData);
+        return;
+    }
     SortLib::SortParams sortParams{};
     sortParams.totalElements = tilingData.m;
     sortParams.numTileData = tilingData.numTileData;

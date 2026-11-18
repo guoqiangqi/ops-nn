@@ -86,6 +86,28 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
 {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
+    if (updateCount == 1) {
+        // Process binds this single key to Phase 1 output; the original update row is always zero.
+        const int64_t outputSliceBaseOffset = sortedKeysGm[0];
+        if (outputSliceBaseOffset < 0)
+            return;
+        for (uint64_t sliceLinearOffset = threadIdx.x; sliceLinearOffset < static_cast<uint64_t>(sliceElementCount);
+             sliceLinearOffset += blockDim.x) {
+            int64_t selfSliceOffsetElements, valueSliceOffsetElements;
+            GlobalSortSimtOffsets(static_cast<int64_t>(sliceLinearOffset), sliceDimCount, sliceLayout,
+                                  selfSliceOffsetElements, valueSliceOffsetElements);
+            if constexpr (ACCUMULATE) {
+                // Preserve the original FP32 evaluation order, including its initial zero addition.
+                float updateSum = 0.0f;
+                updateSum += GlobalSortSimtToFloat(valuesGm[valueSliceOffsetElements]);
+                updateSum += GlobalSortSimtToFloat(outputGm[outputSliceBaseOffset + selfSliceOffsetElements]);
+                outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = GlobalSortSimtFromFloat<T>(updateSum);
+            } else {
+                outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = valuesGm[valueSliceOffsetElements];
+            }
+        }
+        return;
+    }
     // This block owns sorted positions [sortedRowBegin, sortedRowEnd).
     // Keys are output slice base offsets in elements; permutation entries are original update rows.
     const int64_t partitionFirstKey = sortedKeysGm[sortedRowBegin];
@@ -194,7 +216,9 @@ __aicore__ inline void GlobalSortSimtProcess(TPipe& pipe, GM_ADDR valuesGm, GM_A
     // Preserve all magic bits through a uint64 view of the same parameter buffer.
     auto sliceDivParams = sliceLayoutBuf.Get<uint64_t>();
     auto* sliceLayoutUbPtr = reinterpret_cast<__ubuf__ const int64_t*>(sliceLayout.GetPhyAddr());
-    auto* sortedKeysGm = reinterpret_cast<__gm__ const KeyT*>(workspace + tilingData.wsSorted);
+    // A single key is already ordered and remains in wsLinear when SortLib is bypassed.
+    const uint64_t keysWorkspaceOffset = tilingData.m == 1 ? tilingData.wsLinear : tilingData.wsSorted;
+    auto* sortedKeysGm = reinterpret_cast<__gm__ const KeyT*>(workspace + keysWorkspaceOffset);
     auto* originalUpdateRowsGm = reinterpret_cast<__gm__ const PermT*>(workspace + tilingData.wsPerm);
     auto* edgeKeyMetaGm = reinterpret_cast<__gm__ int64_t*>(workspace + tilingData.wsEdgeMeta);
     auto* edgePartialSumsGm = reinterpret_cast<__gm__ float*>(workspace + tilingData.wsEdgeSum);
