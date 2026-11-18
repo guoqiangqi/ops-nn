@@ -44,8 +44,6 @@ protected:
 
 private:
     void GetTransposeBatchMatMulInfo();
-    void BaseLoadBalance();
-    void ResetBasicBlock(uint64_t tempBaseM, uint64_t tempBaseN);
     void CheckModel();
 
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
