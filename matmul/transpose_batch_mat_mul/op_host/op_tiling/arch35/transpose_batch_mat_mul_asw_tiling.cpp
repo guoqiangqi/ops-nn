@@ -110,21 +110,28 @@ void TransposeBatchMatMulAswTiling::CheckModel()
 
 ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
 {
-    MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
     if (nonContiguousType_ != TBMMNonContiguousType::C_TRANSPOSE &&
         nonContiguousType_ != TBMMNonContiguousType::AC_TRANSPOSE) {
-        // BMN输出复用BMM basic的分块和负载均衡。
-        MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_, context_);
+        // BMN复用BMM basic的完整分块、L1/L0 buffer和负载均衡策略。
+        const auto ret = BatchMatMulV3AswBasicTiling::DoOpTiling();
+        if (ret != ge::GRAPH_SUCCESS) {
+            return ret;
+        }
+        if (nonContiguousType_ == TBMMNonContiguousType::B_NON_CONTIGUOUS ||
+            nonContiguousType_ == TBMMNonContiguousType::AB_NON_CONTIGUOUS) {
+            runInfo_.innerBatch = batchInfo_->batchC;
+        }
     } else {
+        MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
         // load balance only support n=1024 k=4096
         bool isNeedLoadBalance = args_.mValue <= BASIC_BLOCK_SIZE_16 && args_.nValue == 1024 && args_.kValue == 4096;
         if (runInfo_.tailInfo.mCnt * runInfo_.tailInfo.nCnt * batchInfo_->batchC < compileInfo_.aicNum &&
             isNeedLoadBalance) {
             BaseLoadBalance();
         }
+        MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     CheckModel();
     return ge::GRAPH_SUCCESS;
 }
@@ -183,7 +190,7 @@ uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
 {
     uint64_t tilingKey = TBMMTilingKey()
                              .SetModel(model_)
-                             .SetApiLevel(apiLevel_)
+                             .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
                              .SetPermX1(permX1_)
                              .SetPermX2(permX2_)
                              .SetBatchSplitMode(batchSplitMode_)
@@ -203,7 +210,17 @@ ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingData(TilingResult& tilin
 ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
     tilingData.batchSplitFactor = batchSplitFactor_;
-    return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
+    const auto ret = MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    if (nonContiguousType_ != TBMMNonContiguousType::C_TRANSPOSE &&
+        nonContiguousType_ != TBMMNonContiguousType::AC_TRANSPOSE) {
+        // 与BMM basic一致，按实际下发的L1块计算cache策略。
+        tilingData.matMulTilingData.l2CacheDisable = SetDisableL2cache(tilingData.mL1, tilingData.kL1, tilingData.kL1,
+                                                                       tilingData.nL1);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 } // namespace transpose_batch_mat_mul_advanced
