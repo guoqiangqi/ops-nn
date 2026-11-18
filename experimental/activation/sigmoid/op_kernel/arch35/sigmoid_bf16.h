@@ -78,6 +78,7 @@ private:
         bufferOut0_ = queOut0_.AllocTensor<bfloat16_t>();
         __VEC_SCOPE__
         {
+            static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING, true};
             RegTensor<float> vreg0;
             RegTensor<bfloat16_t> vreg1;
             RegTensor<float> vreg2;
@@ -105,7 +106,7 @@ private:
                 AscendC::Reg::Exp<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg3, preg0);
                 AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg5, vreg4,
                                                                                        static_cast<float>(1), preg0);
-                AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg6, vreg0, vreg5, preg0);
+                AscendC::Reg::Div<float, &mode>(vreg6, vreg0, vreg5, preg0);
                 AscendC::Reg::Cast<bfloat16_t, float, castTrait1>(vreg7, vreg6, preg0);
                 AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(
                     bufferOut0Addr + i * (AscendC::VECTOR_REG_WIDTH / sizeof(float)), vreg7, preg0);
