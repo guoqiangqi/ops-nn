@@ -32,7 +32,7 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
                                         GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData,
                                         int64_t batch = 0)
 {
-    // 定义矩阵的类型和布局
+    // Define the matrix type and layout.
     using AType = A_TYPE;
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
@@ -43,25 +43,25 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using LayoutC = C_LAYOUT;
     using LayoutBias = LayoutC;
 
-    // 定义shape的形状，tuple保存 m n k batch splitBatch
+    // Define the shape; the tuple stores m, n, k, batch, and splitBatch.
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
 
     static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
     static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
-    // 定义scheduler类型
+    // Define the scheduler type.
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
                                                                          isNDFormat>;
-    // 定义MMAD类型
+    // Define the MMAD type.
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
         FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockTBMM,
         (PERM_X1 == 1 ? static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) : 0)>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
-    // 定义BlockEpilogue类型
+    // Define the BlockEpilogue type.
     using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
 
-    // 定义Kernel类型
+    // Define the kernel type.
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
