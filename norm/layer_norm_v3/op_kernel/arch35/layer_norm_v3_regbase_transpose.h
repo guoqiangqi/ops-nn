@@ -303,18 +303,17 @@ private:
         const float powerOfTwo = powerOfTwo_;
         const float reduceNum = static_cast<float>(r_);
         const float epsilon = td_->epsilon;
+        const float scaleFactor = powerOfTwo / reduceNum;
         uint32_t maskCount = curA;
         __VEC_SCOPE__
         {
-            RegTensor<float> resultReg, rReg, rstdReg;
+            RegTensor<float> resultReg, rstdReg;
             MaskReg mask;
             for (uint16_t a = 0; a < aLoops; ++a) {
                 mask = UpdateMask<float>(maskCount);
                 const uint32_t aOffset = a * VL_B32;
                 LoadAlign(resultReg, resultAddr + aOffset);
-                Duplicate(rReg, reduceNum, mask);
-                Muls(resultReg, resultReg, powerOfTwo, mask);
-                Div(resultReg, resultReg, rReg, mask);
+                Muls(resultReg, resultReg, scaleFactor, mask);
                 if constexpr (CALC_RSTD && IsOutRstd) {
                     NormCommon::ComputeRstdNewtonRaphsonReg<false>(resultReg, rstdReg, mask, epsilon);
                     StoreAlign(resultAddr + aOffset, rstdReg, mask);
