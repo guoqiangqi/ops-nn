@@ -90,7 +90,10 @@ endif()
 
 # 2.5) ship the allowed-type list for later auditing
 if(DEFINED ENV{OPS_NN_ALLOWED_TYPES_FILE} AND EXISTS "$ENV{OPS_NN_ALLOWED_TYPES_FILE}")
-  file(COPY "$ENV{OPS_NN_ALLOWED_TYPES_FILE}" DESTINATION "${_vendor}")
+  # install.sh 只拷贝 bin/op_api/op_impl/scripts/version.info，因此必须放进 op_impl 下
+  file(MAKE_DIRECTORY "${_vendor}/op_impl/ai_core/tbe")
+  file(COPY "$ENV{OPS_NN_ALLOWED_TYPES_FILE}"
+       DESTINATION "${_vendor}/op_impl/ai_core/tbe")
 endif()
 
 # 3) drop the rebuilt ES library into the vendor tree

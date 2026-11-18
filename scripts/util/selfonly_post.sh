@@ -86,7 +86,8 @@ fi
 # 3) prune dependency artifacts in place and drop the rebuilt ES library in
 python3 "$HERE/prune_vendor_pkg.py" --vendor-dir "$VENDOR" --op "$ROOT_OPS" > "$WORK/prune.log" 2>&1
 if [[ -n "${OPS_NN_ALLOWED_TYPES_FILE:-}" && -f "${OPS_NN_ALLOWED_TYPES_FILE}" ]]; then
-  cp -f "${OPS_NN_ALLOWED_TYPES_FILE}" "$VENDOR/"
+  mkdir -p "$VENDOR/op_impl/ai_core/tbe"
+  cp -f "${OPS_NN_ALLOWED_TYPES_FILE}" "$VENDOR/op_impl/ai_core/tbe/"
 fi
 
 if [[ -f "$ESLIB" ]]; then
