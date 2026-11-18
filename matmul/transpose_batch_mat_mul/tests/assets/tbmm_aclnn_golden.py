@@ -156,6 +156,9 @@ class AclnnTransposeBatchMatMulWeightNzTestSpec(AclnnTransposeBatchMatMulTestSpe
         out=None,
         **kwargs,
     ):
+        if not str(kwargs.get("device", "cpu")).startswith("npu"):
+            # ACLNN carries physical NZ storage; decode before the shared ND reference.
+            x2 = _util.nz_input_to_nd(x2, kwargs.get("tensor_formats", ()), 1)
         return AclnnTransposeBatchMatMulTestSpec.golden(
             x1,
             x2,
