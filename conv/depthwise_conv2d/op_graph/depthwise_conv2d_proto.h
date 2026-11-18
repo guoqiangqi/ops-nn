@@ -31,7 +31,7 @@ namespace ge {
  * or the format "NCHW" which shape is [in_channels, channel_multiplier, kernel_h, kernel_w].
  * @li bias: An optional 1D tensor of additive biases to the outputs.
  * The data is stored in the order of: [out_channels].
- * @li offset_w: An optional quantitative offset tensor. Reserved.
+ * @li offset_w: An optional quantitative offset tensor. Reserved; not supported, must be empty.
  *\n
  * The following are the supported data types and data formats:
  *\n
@@ -41,9 +41,12 @@ namespace ge {
 |           | bfloat16 | bfloat16 | bfloat16 | bfloat16 |\n
 |           | float32  | float32  | float32  | float32  |\n
 |           | hifloat8 | hifloat8 | float32  | hifloat8 |\n
-|           | int8     | int8     | int32    | int32    |\n
 | Format    | NCHW     | NCHW     | ND       | NCHW     |\n
 |           | NHWC     | HWCN     | ND       | NHWC     |\n
+ *\n
+ * Note: int8/int4 declared in TensorType are reserved for IR compatibility and are not
+ * supported by current products; the applicable products only support the combinations
+ * listed in the table above.
  *\n
  * @par Attributes:
  * @li strides: Required. A list of 4 integers. The stride of the sliding window
