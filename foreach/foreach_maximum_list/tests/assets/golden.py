@@ -33,6 +33,28 @@ def _compute(x1s, x2s):
     return list(torch._foreach_clamp_min(list(x1s), list(x2s)))
 
 
+def _copy_to_out(o, r):
+    """写回 out 视图。torch copy_ 拒绝 stride=0 广播视图，沿非广播轴逐切片写：
+    广播轴固定取 0 号切片（物理存储唯一），非广播轴全遍历。"""
+    if not any(s == 0 for s in o.stride()):
+        o.copy_(r)
+        return
+    zero_axes = {i for i, s in enumerate(o.stride()) if s == 0}
+    if len(zero_axes) == o.dim():
+        o.flatten()[0].copy_(r.flatten()[0])
+        return
+    import itertools
+
+    keep = [i for i in range(o.dim()) if i not in zero_axes]
+    for idx in itertools.product(*[range(o.shape[i]) for i in keep]):
+        full = [0] * o.dim()
+        k = 0
+        for i in keep:
+            full[i] = idx[k]
+            k += 1
+        o[tuple(full)].copy_(r[tuple(full)])
+
+
 def _to_torch(t):
     """numpy(含 ml_dtypes.bfloat16) -> (torch.Tensor, torch.dtype)；已是 torch 则原样返回。"""
     if isinstance(t, torch.Tensor):
@@ -112,7 +134,7 @@ class AclnnForeachMaximumListSpec:
                     raise ValueError(
                         f"out numel {o.numel()} != result numel {r.numel()}"
                     )
-                o.copy_(r)
+                _copy_to_out(o, r)
             return list(out)
         return result
 
