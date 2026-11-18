@@ -866,6 +866,22 @@ class QKVProjectionMXFP8Dequant:
             wc, TP8_HEADS, tile_rows)
 
 
+class QKVProjectionAlignedMXFP8Dequant:
+    """Balance N384 waves with complete M128 row tiles."""
+
+    def __init__(self):
+        self.n384_projection = Core32ProjectionSchedule(
+            TP8_HEADS, TILE, 384, TILE, 64, True)
+
+    @jit
+    def execute(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
+        total_rows, weight_l2):
+        self.n384_projection.main_policy = weight_l2
+        self.n384_projection.mxfp8_l2_cache_ctl = weight_l2 // 4 * 4
+        self.n384_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices,
+            conv_accepted, wc, TP8_HEADS, TILE)
+
+
 class _TP8S8Core32Stage:
     def __init__(self, projection_row_capacity=2 * TILE, decode_panel_rows=32, packed_mxfp8_decode=False,
                  overlap_auxiliary=False):
@@ -1706,7 +1722,26 @@ class TP8TPOptimizedKernel:
         checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
         record_s,scale,lower,eps,main_rows,width,policy,selector,cores,mx_scale=0):
         if const_expr(self.sequence == S8_SEQUENCE_LENGTH):
-            if selector < 0:
+            use_aligned_projection = False
+            if const_expr(self.fp8_type is not None):
+                rows = x.shape[0]
+                narrow_groups = ceil_div(rows, 2 * TILE)
+                narrow_rows = ceil_div(rows, narrow_groups * 16) * 16
+                wide_groups = rows // TILE
+                narrow_jobs = narrow_groups * (4 * TP8_HEADS * TILE // 256)
+                wide_jobs = wide_groups * (4 * TP8_HEADS * TILE // 384)
+                narrow_wave_work = ceil_div(narrow_jobs, cores) * narrow_rows * 256
+                wide_wave_work = ceil_div(wide_jobs, cores) * TILE * 384
+                # Retain existing entries unless every row is covered and full-wave work decreases.
+                use_aligned_projection = (cores == 32 and selector < 0 and narrow_groups > 1
+                    and rows % TILE == 0 and wide_wave_work < narrow_wave_work)
+            if use_aligned_projection:
+                aligned_kernel = TP8AlignedProjectionMXFP8DequantKernel(self.fp8_type, self.aiv_bf16)
+                aligned_kernel.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+            elif selector < 0:
                 tail_kernel = TP8TailAuxiliaryKernel(self.fp8_type, self.aiv_bf16)
                 tail_kernel.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
                     alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
@@ -1732,6 +1767,24 @@ class TP8TailAuxiliaryKernel(TP8TPOptimizedKernel):
         self.fp8_type = fp8_type
         self.aiv_bf16 = aiv_bf16
         self.tail_auxiliary = TP8S8TailAuxiliaryStage()
+
+
+class TP8S8AlignedProjectionMXFP8DequantStage(TP8S8TailAuxiliaryStage):
+    """Keep the auxiliary and backend protocols while aligning QKV/Z tiles."""
+
+    def __init__(self):
+        super().__init__()
+        self.mxfp8_qkv_projection = QKVProjectionAlignedMXFP8Dequant()
+
+
+class TP8AlignedProjectionMXFP8DequantKernel(TP8TPOptimizedKernel):
+    """Independent staging receiver in the same compiled Host callable."""
+
+    def __init__(self, fp8_type, aiv_bf16=False):
+        self.sequence = S8_SEQUENCE_LENGTH
+        self.fp8_type = fp8_type
+        self.aiv_bf16 = aiv_bf16
+        self.tail_auxiliary = TP8S8AlignedProjectionMXFP8DequantStage()
 
 
 class TP8VariableLengthKDAKernel:
