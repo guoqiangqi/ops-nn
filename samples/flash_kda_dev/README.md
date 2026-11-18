@@ -57,10 +57,8 @@ Persistent computes compact inverse products and materializes the full C64
 inverse before W/U. On a 32-AIC launch, the single-sequence 12-head case can
 assign a head's two 64-wide value slices to separate AICs. Each slice keeps
 its own FP32 recurrent state rows resident. The split applies to full C64
-chunks from 8K through 32K tokens. The packed 12-head cases with 2 or 4
-equal-length sequences and 8K, 16K, or 32K total tokens can issue the next
-chunk's KKT/QKT ahead of the current chunk's state projection when using
-shared gate references.
+chunks from 8K through 32K tokens. The packed 12-head cases with two or four sequences use the resident-state
+schedules described below.
 
 The packed two-sequence 12-head route assigns one complete value head to each
 of 24 AICs. It keeps one FP32 state resident and uses the remaining UB space

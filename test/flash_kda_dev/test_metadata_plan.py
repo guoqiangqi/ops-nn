@@ -88,3 +88,13 @@ def test_auto_metadata_choice_matches_prepared_consumer(heads, expected):
     )
     assert torch.count_nonzero(out).item() == 0
     assert torch.count_nonzero(state).item() == 0
+
+
+@pytest.mark.parametrize("template", ["auto", "persistent", "staged", "warped"])
+def test_new_inference_metadata_keeps_generic_entry(template):
+    plan = load_sample("flash_kda_dev/metadata_plan.py")
+    with torch.inference_mode():
+        metadata = torch.zeros(32, dtype=torch.int32)
+        assert plan.remember_metadata_plan(metadata, None, 32, template) is metadata
+    assert metadata._cdata not in plan._PLANS
+    assert plan.prepared_template(metadata, 32) is None

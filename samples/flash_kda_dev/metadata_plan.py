@@ -18,7 +18,11 @@ _LOCK = threading.RLock()
 
 def remember_metadata_plan(metadata, stream, core_num, requested_template):
     from .flash_kda_dev_metadata import TEMPLATE_PERSISTENT, TEMPLATE_STAGED, HEADER_WORDS
-    version = metadata._version
+    try:
+        version = metadata._version
+    except RuntimeError:
+        # Inference tensors cannot safely cache a mutation-sensitive plan.
+        return metadata
     known = {'persistent': TEMPLATE_PERSISTENT, 'staged': TEMPLATE_STAGED}
     selected = known.get(requested_template)
     header = ready = None
