@@ -24,20 +24,6 @@ namespace l0op {
 
 OP_TYPE_REGISTER(EmbeddingDenseGrad);
 OP_TYPE_REGISTER(EmbeddingDenseGradV2);
-OP_TYPE_REGISTER(EmbeddingDenseGradV2IndicesCast);
-
-const aclTensor* EmbeddingDenseGradV2CastIndices(const aclTensor* indices, aclOpExecutor* executor)
-{
-    L0_DFX(EmbeddingDenseGradV2CastIndices, indices);
-    auto out = executor->AllocTensor(indices->GetViewShape(), op::DataType::DT_INT32);
-    if (out == nullptr) {
-        return nullptr;
-    }
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(EmbeddingDenseGradV2IndicesCast, OP_INPUT(indices), OP_OUTPUT(out));
-    OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Safe indices conversion launch failed."), return nullptr);
-    return out;
-}
 
 const aclTensor* EmbeddingDenseGradV2AiCore4David(const aclTensor* grad, const aclTensor* sortIndices,
                                                   const aclTensor* posIdx, const aclTensor* out, uint64_t numWeights,

@@ -408,13 +408,11 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
     if (IsComputeByV2(gradCasted, numWeights, scaleGradByFreq)) {
         if (!is950 && castDtype != op::DataType::DT_INT32) {
             // v2只支持int32的数据类型
-            indicesContiguous = castDtype == op::DataType::DT_INT64 ?
-                                    l0op::EmbeddingDenseGradV2CastIndices(indicesContiguous, uniqueExecutor.get()) :
-                                    l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+            indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
         }
         if (indicesContiguous == nullptr) {
             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
-                                   "Preparing int32 indices failed; propagate lower-layer error.");
+                                   "Cast(indices) returned null; propagate lower-layer error.");
             return ACLNN_ERR_INNER_NULLPTR;
         }
         auto gradShape = gradCasted->GetViewShape();

@@ -20,7 +20,6 @@
 #include "kernel_operator.h"
 
 constexpr int64_t SORT_QUE_NUM = 3;
-constexpr int32_t SORT_PADDING_INDEX = INT32_MIN;
 
 namespace AscendC {
 template <typename MT, typename CT>
@@ -166,10 +165,10 @@ private:
         uint32_t idxAlign32 = (idxNum + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
         uint32_t sortRepeatTimes = idxAlign32 / BLOCK_SIZE;
         // 1. cast indices to fp32
-        Duplicate<CT>(tmp2Local, static_cast<CT>(SORT_PADDING_INDEX), idxAlign32);
+        Duplicate<CT>(tmp2Local, -1, idxAlign32);
         Cast(tmp2Local, indicesLocal, RoundMode::CAST_ROUND, idxNum);
         // 2. create posIdx
-        CreateVecIndex<int32_t>(idxLocal, 0U, idxAlign32);
+        CreateVecIndex<int32_t>(idxLocal, 0U, idxNum);
         LocalTensor<uint32_t> idxULocal = idxLocal.ReinterpretCast<uint32_t>();
         // 3. sort indices
         Sort<float, true>(sortResLocal, tmp2Local, idxULocal, tmpLocal, sortRepeatTimes);
@@ -238,12 +237,13 @@ private:
         ResetScaleCount();
         int rightPtr;
         for (int i = 0; i < processRowNum;) {
+            int posIdx = idxLocal.GetValue(i);
             int currentId = indicesLocal.GetValue(i);
-            if (static_cast<uint64_t>(currentId) >= numWeights_ || currentId == paddingIdx_) {
+            if (currentId == paddingIdx_) {
                 ++i;
                 continue;
             }
-            AtomicAddInUb(gradLocal, idxLocal.GetValue(i));
+            AtomicAddInUb(gradLocal, posIdx);
             for (rightPtr = i + 1; rightPtr < processRowNum; rightPtr++) {
                 int nextId = indicesLocal.GetValue(rightPtr);
                 if (currentId != nextId) {
