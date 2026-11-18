@@ -43,11 +43,11 @@
 
 ```Cpp
 aclnnStatus aclnnForeachPowScalarListGetWorkspaceSize(
-  const aclTensorList *x,
-  const aclScalarList *scalars,
-  const aclTensorList *out,
-  uint64_t            *workspaceSize,
-  aclOpExecutor      **executor)
+    const aclTensorList *x,
+    const aclScalarList *scalars,
+    const aclTensorList *out,
+    uint64_t             *workspaceSize,
+    aclOpExecutor      **executor)
 ```
 
 ```Cpp
@@ -98,7 +98,7 @@ aclnnStatus aclnnForeachPowScalarList(
       <td>scalars（aclScalarList*）</td>
       <td>输入</td>
       <td>表示进行n次方运算的指数，对应公式中的`exponent`。</td>
-      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，数据类型支持FLOAT32（aclnn接口额外支持DOUBLE，内部转换为FLOAT32后参与计算）。</li><li>当x的数据类型为INT32时，数据类型支持INT64。</li></ul></li><li>取值的绝对值必须小于等于(2^31-1)。</li></ul></td>
+      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，数据类型支持FLOAT32、DOUBLE（当数据类型为DOUBLE时，内部转换为FLOAT32后参与计算）。</li><li>当x的数据类型为INT32时，数据类型支持INT64。</li></ul></li><li>取值的绝对值必须小于等于(2^31-1)。</li></ul></td>
       <td>FLOAT32、DOUBLE、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -166,8 +166,12 @@ aclnnStatus aclnnForeachPowScalarList(
       <td rowspan="4">161002</td>
       <td>x、scalars、out的数据类型不在支持的范围之内。</td>
     </tr>
-    <tr><td>out的Tensor个数小于入参`x`的Tensor个数。</td></tr>
-    <tr><td>scalars的元素个数与`x`中Tensor的个数不一致。</td></tr>
+    <tr>
+      <td>out的Tensor个数小于入参`x`的Tensor个数。</td>
+    </tr>
+    <tr>
+      <td>scalars的元素个数与`x`中Tensor的个数不一致。</td>
+    </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
