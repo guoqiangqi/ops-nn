@@ -1029,14 +1029,15 @@ class S4ParallelSchedule:
 class TP8DelayedProjectionSchedule:
     """对完整的大行块重叠执行门控投影与递推。"""
 
-    def __init__(self, heads):
+    def __init__(self, heads, main_rows=TILE, main_width=3 * TILE):
         self.heads = heads
         self.zrows = 128
         self.publish_rows = 256
         self.window_rows = self.publish_rows
         self.minimum_rows = 4 * self.publish_rows
-        self.main = Core32ProjectionSchedule(heads, 128, 384)
-        self.main.projection_groups = heads
+        self.main_rows = main_rows
+        self.main = Core32ProjectionSchedule(heads, main_rows, main_width)
+        self.main.projection_groups = 3 * heads * TILE // main_width
         self.aux = TP8TPSchedule(heads, 128, 64, 128, Schedule(publish_rows=128))
         self.aux64 = TP8TPSchedule(heads, 128, 128, 128, Schedule(publish_rows=128, fa_width=64))
         self.aux128 = TP8TPSchedule(heads, 128, 128, 128, Schedule(publish_rows=128, auxiliary_weight_l2_cache_ctl=0))
@@ -1044,7 +1045,7 @@ class TP8DelayedProjectionSchedule:
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy):
         self.main.main_policy = dtypes.int32(1)
-        self.main.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, self.heads, 128)
+        self.main.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, self.heads, self.main_rows)
         cube_sync_all()
         onchip_rewind(reset_sync_id=True)
         if x.shape[0] // 128 * 3 <= get_block_num():
@@ -1103,16 +1104,19 @@ class TP8DelayedProjectionSchedule:
 
 
 class _HeadStreamSchedule(TP8DelayedProjectionSchedule):
-    def __init__(self, warmup):
-        super().__init__(TP8_HEADS)
+    def __init__(self, warmup, main_rows=TILE, main_width=3 * TILE):
+        super().__init__(TP8_HEADS, main_rows, main_width)
         self.warmup = warmup
+        self.main_policy = 4 if main_width == 2 * TILE else 1
+        if main_width == 2 * TILE:
+            self.main.mxfp8_l2_cache_ctl = 4
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
         initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps,
         plan_rows, plan_width, plan_policy):
-        self.main.main_policy = dtypes.int32(1)
-        self.main.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, self.heads, 128)
+        self.main.main_policy = dtypes.int32(self.main_policy)
+        self.main.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, self.heads, self.main_rows)
         # Fa/Beta 读取 X，并通过 Fixpipe 发布结果，不复用 Conv 的 UB。
         # 在此处排空 Cube 存储；辅助计算后的网格屏障
         # 还会确保 Conv 完成，后端才能消费 Q/K/V。
@@ -1339,6 +1343,7 @@ class TP8S8Dispatch(TP8S8DefaultStage):
     def __init__(self, heads):
         super().__init__(heads)
         self.delayed = _HeadStreamSchedule(5)
+        self.single_group_delayed = _HeadStreamSchedule(5, 2 * TILE, 2 * TILE)
         self.tail32 = _TP8S8Core32TailStage()
 
     @jit
@@ -1353,11 +1358,14 @@ class TP8S8Dispatch(TP8S8DefaultStage):
         bias = bias.view((self.heads, TILE))
         conv = _ConvPool(conv.data, conv.stride0, conv.length, 3 * self.heads * TILE)
         wc = wc.view((3, self.heads, CONV_KERNEL, TILE))
-        if const_expr(isinstance(wqkv, _MXQKVWeight)):
-            # One balanced M256 group decodes each QKV weight once.
-            prefer_stream = prefer_stream if x.shape[0] > 2 * TILE else 0
         if get_block_num() == 32 and x.shape[0] % self.delayed.window_rows == 0 and (x.shape[0] >= self.delayed.minimum_rows or (prefer_stream != 0)):
-            self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+            if const_expr(isinstance(wqkv, _MXQKVWeight)):
+                if x.shape[0] <= self.delayed.window_rows:
+                    self.single_group_delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+                else:
+                    self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+            else:
+                self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
             global_sync_all(flag_ids=(1, 14, 0))
         elif get_block_num() == 32 and x.shape[0] >= self.delayed.minimum_rows and (x.shape[0] % 256 != 0):
             _execute_stream_prefix_tail(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)

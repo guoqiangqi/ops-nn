@@ -1973,7 +1973,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
 
     def __init__(self, heads, rows, width):
         super().__init__(heads, rows, width)
-        self.projection_groups = 4 * heads // 3
+        self.projection_groups = 4 * heads * TILE // width
         self.mxfp8_l2_cache_ctl = None
 
     @jit
@@ -2015,12 +2015,13 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
             else x.shape[0] // self.main_rows)
         subblock = get_subblock_id()
         if const_expr(self.config.main_width == 256):
-            task_count = groups * (2 * self.num_heads)
+            task_count = groups * self.projection_groups
             if not self.enabled:
                 task_count = 0
             batches = self.main_rows // 16
             prefetch_results = isinstance(wqkv, _MXQKVWeight)
-            split_qkv_supported = prefetch_results and self.mxfp8_l2_cache_ctl is not None
+            c8_weight_pipeline = prefetch_results and self.mxfp8_l2_cache_ctl is not None
+            split_qkv_supported = c8_weight_pipeline and self.projection_groups == 2 * self.heads
             # N256 needs two history panels. Recover the unused third panel for the second FP32 result.
             history_panels = 2 if prefetch_results else 3
             qkv_tail = dtypes.int64(0)
@@ -2055,7 +2056,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                     make_layout((history_panels * (self.row_capacity // 16) * 3 * TILE,)),
                 )
                 history = history_storage.view(2 * batches * 3, 128)
-                if const_expr(split_qkv_supported):
+                if const_expr(c8_weight_pipeline):
                     # Raw QKV reads finish before Conv fills either history panel.
                     projection.mxfp8_raw_workspace = history_storage
                 batch_base = group * (self.main_rows // 8) + subblock * batches
