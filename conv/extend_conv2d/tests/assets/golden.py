@@ -34,7 +34,7 @@ __golden__ = {
     # GEIR（GE 图模式）通路：GE IR ExtendConv2D 与 kernel 模式属性面完全一致
     # （含 pads/round_mode/pad_mode/enable_hf32/enable_relu0/1/dual_output/dtype0/1
     # 及其默认值），数值合同一致，GEIR 直接复用同一 kernel golden 实现。
-    "geir": {"extend_conv2d": "extend_conv2d_golden"},
+    "geir": {"extend_conv2d": "extend_conv2d_golden", "ExtendConv2D": "extend_conv2d_golden"},
 }
 
 FP32_STR = "float32"
@@ -112,6 +112,10 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
     dtype_ref, need_overflow, is_npu_dtype = dtype_info
     if need_overflow:
         out = due_fp16_overflow(out)
+
+    if dtype_name == "int8":
+        # 硬件按 CAST_RINT（就近取偶）舍入后饱和，astype 的向零截断与之一致性错误
+        out = np.clip(np.rint(out), -128, 127)
 
     if isinstance(dtype_ref, str):
         module_name, dtype_cls_name = dtype_ref.split(".")
@@ -336,7 +340,11 @@ def extend_conv2d_golden(
 
     x_np, filter_np = process_input_format(x, filter, input_formats)
 
-    calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
+    # int8 走整数累加，float32 只能精确表示 2^24 内整数，大 tap 数/bias 会丢低位
+    if x_dtype_str in ("float32", "int8", "uint8", "int16"):
+        calc_dtype = np.float64
+    else:
+        calc_dtype = np.float32
     x_np = x_np.astype(calc_dtype)
     filter_np = filter_np.astype(calc_dtype)
 
@@ -482,6 +490,24 @@ def _upcast_fp8_for_compare(arr):
     return arr
 
 
+
+def _scale_bits_like(arr, low=0.5, high=1.5, seed=0):
+    """把「以整数位型承载的 float32 scale」重写成合法浮点位型。
+
+    这两个算子的 scale/scale0/scale1 在 IR 里是 INT64/UINT64 张量，低 32 bit 才是
+    float32 的位型；测试框架按整数随机生成数据时，位型会落到 0/1/NaN 这类非法值
+    上（extend_conv2d int8 通路实测 golden 与 device 都退化到 0/NaN）。这里在
+    customize_inputs 阶段把它们改写为 [low, high) 内均匀分布 float32 的位型，
+    golden 与 device 读同一份数据，比较才有意义。非整数 dtype / None 原样返回。
+    """
+    if arr is None or getattr(getattr(arr, "dtype", None), "kind", "") not in ("i", "u"):
+        return arr
+    import numpy as _np
+
+    rng = _np.random.default_rng(seed)
+    values = rng.uniform(low, high, size=arr.shape).astype(_np.float32)
+    return values.view(_np.uint32).astype(arr.dtype)
+
 class ExtendConv2DSpec:
     """ExtendConv2D 测试规范（kernel / GEIR 两条通路共用同一计算核）。
 
@@ -501,8 +527,36 @@ class ExtendConv2DSpec:
     golden = staticmethod(extend_conv2d_golden)
 
     @staticmethod
+    def customize_inputs(
+        x,
+        filter,
+        bias,
+        offset_w,
+        scale0,
+        relu_weight0,
+        clip_value0,
+        scale1,
+        relu_weight1,
+        clip_value1,
+        **kwargs,
+    ):
+        """scale0/scale1 是 float32 位型的 INT64 量，按合法浮点位型重生成。"""
+        return (
+            x,
+            filter,
+            bias,
+            offset_w,
+            _scale_bits_like(scale0),
+            relu_weight0,
+            clip_value0,
+            _scale_bits_like(scale1),
+            relu_weight1,
+            clip_value1,
+        )
+
+    @staticmethod
     def pre_compare(*arrays, **kwargs):
         return [_upcast_fp8_for_compare(arr) for arr in arrays]
 
 
-__spec__ = {"extend_conv2d": "ExtendConv2DSpec"}
+__spec__ = {"extend_conv2d": "ExtendConv2DSpec", "ExtendConv2D": "ExtendConv2DSpec"}

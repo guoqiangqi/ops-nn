@@ -15,11 +15,19 @@ golden 数学：深度卷积 = groups=C_in 的分组卷积，参考实现用 tor
 在 CPU 上计算，fp16/bf16 输入先升 fp32 计算再转回，保证 golden 精度。
 """
 
-__spec__ = {"depthwise_conv2d": "DepthwiseConv2DTestSpec"}
+__spec__ = {
+    "depthwise_conv2d": "DepthwiseConv2DTestSpec",
+    "DepthwiseConv2D": "DepthwiseConv2DTestSpec",
+}
 
 # GEIR（GE 图模式）通路注册：GE IR DepthwiseConv2D 与 kernel 模式同一套输入/属性，
 # 数值合同一致，计算核共用下面的 TestSpec.golden（见文件末 GEIR 段说明）。
-__golden__ = {"geir": {"depthwise_conv2d": "depthwise_conv2d_geir_golden"}}
+__golden__ = {
+    "geir": {
+        "depthwise_conv2d": "depthwise_conv2d_geir_golden",
+        "DepthwiseConv2D": "depthwise_conv2d_geir_golden",
+    }
+}
 
 import numpy as np
 import torch
@@ -55,10 +63,11 @@ class DepthwiseConv2DTestSpec:
             or w.size == 0
         ):
             return [np.zeros((0,), dtype=out_dtype)]
-        xt = torch.from_numpy(np.ascontiguousarray(x)).float()
-        wt = torch.from_numpy(np.ascontiguousarray(w)).float()
+        # bf16（ml_dtypes）不能进 torch.from_numpy，先升 float32；fp16/fp32 语义不变
+        xt = torch.from_numpy(np.ascontiguousarray(x, dtype=np.float32))
+        wt = torch.from_numpy(np.ascontiguousarray(w, dtype=np.float32))
         bt = (
-            torch.from_numpy(np.ascontiguousarray(bias)).float()
+            torch.from_numpy(np.ascontiguousarray(bias, dtype=np.float32))
             if bias is not None
             else None
         )

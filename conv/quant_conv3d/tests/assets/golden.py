@@ -34,7 +34,7 @@ __golden__ = {
     # GEIR（GE 图模式）通路：GE IR QuantConv3D 与 kernel 模式属性面完全一致
     # （含 pads/round_mode/pad_mode 及其默认值、scale 的 UINT64/INT64 位承载），
     # 数值合同一致，GEIR 直接复用同一 kernel golden 实现。
-    "geir": {"quant_conv3d": "quant_conv3d_golden"},
+    "geir": {"quant_conv3d": "quant_conv3d_golden", "QuantConv3D": "quant_conv3d_golden"},
 }
 
 NCDHW_FORMAT = "NCDHW"
@@ -378,7 +378,11 @@ def quant_conv3d_golden(
 
     x_np, filter_np = process_formats(x, filter, input_formats)
 
-    calc_dtype = np.float64 if x_dtype_str == "float32" else np.float32
+    # int8 走整数累加，float32 只能精确表示 2^24 内整数，大 tap 数/biase 会丢低位
+    if x_dtype_str in ("float32", "int8", "uint8", "int16"):
+        calc_dtype = np.float64
+    else:
+        calc_dtype = np.float32
     x_np = x_np.astype(calc_dtype)
     filter_np = filter_np.astype(calc_dtype)
 
@@ -487,6 +491,24 @@ def _upcast_fp8_for_compare(arr):
     return arr
 
 
+
+def _scale_bits_like(arr, low=0.5, high=1.5, seed=0):
+    """把「以整数位型承载的 float32 scale」重写成合法浮点位型。
+
+    这两个算子的 scale/scale0/scale1 在 IR 里是 INT64/UINT64 张量，低 32 bit 才是
+    float32 的位型；测试框架按整数随机生成数据时，位型会落到 0/1/NaN 这类非法值
+    上（extend_conv2d int8 通路实测 golden 与 device 都退化到 0/NaN）。这里在
+    customize_inputs 阶段把它们改写为 [low, high) 内均匀分布 float32 的位型，
+    golden 与 device 读同一份数据，比较才有意义。非整数 dtype / None 原样返回。
+    """
+    if arr is None or getattr(getattr(arr, "dtype", None), "kind", "") not in ("i", "u"):
+        return arr
+    import numpy as _np
+
+    rng = _np.random.default_rng(seed)
+    values = rng.uniform(low, high, size=arr.shape).astype(_np.float32)
+    return values.view(_np.uint32).astype(arr.dtype)
+
 class QuantConv3DSpec:
     """QuantConv3D 测试规范（kernel / GEIR 两条通路共用同一计算核）。
 
@@ -507,8 +529,13 @@ class QuantConv3DSpec:
     golden = staticmethod(quant_conv3d_golden)
 
     @staticmethod
+    def customize_inputs(x, filter, scale, bias, offset, **kwargs):
+        """scale 是 float32 位型的 UINT64/INT64 量，按合法浮点位型重生成。"""
+        return (x, filter, _scale_bits_like(scale), bias, offset)
+
+    @staticmethod
     def pre_compare(*arrays, **kwargs):
         return [_upcast_fp8_for_compare(arr) for arr in arrays]
 
 
-__spec__ = {"quant_conv3d": "QuantConv3DSpec"}
+__spec__ = {"quant_conv3d": "QuantConv3DSpec", "QuantConv3D": "QuantConv3DSpec"}

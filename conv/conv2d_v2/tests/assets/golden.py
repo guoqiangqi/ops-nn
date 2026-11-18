@@ -521,6 +521,14 @@ def conv2d_geir_golden(
     forwarded = dict(kwargs)
     forwarded["input_formats"] = input_formats
     forwarded["output_formats"] = output_formats
+    # GE IR Conv2D 无 pad_mode/enable_hf32 属性：CSV 若沿用 Conv2DV2 写法带了这两个键，
+    # 需先摘掉再按 GE IR 语义计算（图侧 Conv2D 同样按 SPECIFIC/false 执行）
+    # CSV 若沿用 Conv2DV2 写法带了 pad_mode/enable_hf32，则按声明值计算；
+    # 未声明时回落 GE IR 语义（SPECIFIC / false）
+    pad_mode = kwargs.get("pad_mode") or "SPECIFIC"
+    enable_hf32 = bool(kwargs.get("enable_hf32", False))
+    forwarded.pop("pad_mode", None)
+    forwarded.pop("enable_hf32", None)
 
     return conv2d_v2_golden(
         x,
@@ -533,8 +541,8 @@ def conv2d_geir_golden(
         groups=groups,
         data_format=input_formats[0],
         offset_x=offset_x,
-        pad_mode="SPECIFIC",
-        enable_hf32=False,
+        pad_mode=pad_mode,
+        enable_hf32=enable_hf32,
         **forwarded,
     )
 
@@ -546,3 +554,9 @@ class Conv2DGeirSpec:
     """
 
     golden = staticmethod(conv2d_geir_golden)
+
+    # GEIR 用例精度：Ascend950 上 fp32 卷积走 fp16 精度的 cube（实测 device 输出与
+    # "输入按 fp16 舍入后相乘" 逐 bit 相同，最大绝对误差 ~3e-4），故 float32 采用
+    # isclose(rtol=atol=1e-3)，与算子仓 ST 用例声明的 precision_tolerances 一致；
+    # 低精度 dtype 不在此声明，沿用框架默认。
+    tolerance = {"float32": {"standard": "isclose", "rtol": 0.001, "atol": 0.001}}

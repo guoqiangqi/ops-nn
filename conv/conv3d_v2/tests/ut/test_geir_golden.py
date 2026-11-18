@@ -160,3 +160,62 @@ def test_fp16_path_keeps_kernel_golden_semantics():
     actual = _G.conv3d_geir_golden(x, w, b, None, **kwargs)
     assert actual.dtype == np.float16
     np.testing.assert_array_equal(actual, expected)
+
+
+def test_int8_offset_x_fills_padding():
+    """offset_x 必须是 int8 padding 的填充值（内核 Load3DSetPaddingCal(offsetx)）。"""
+    import torch
+    import torch.nn.functional as F
+
+    rng = np.random.default_rng(11)
+    x = rng.integers(-8, 9, size=(1, 2, 3, 4, 4)).astype(np.int8)
+    w = rng.integers(-3, 4, size=(1, 2, 2, 2, 2)).astype(np.int8)
+    pads = [1, 1, 1, 1, 1, 1]
+
+    def run(offset_x):
+        return _G.conv3d_geir_golden(
+            x,
+            w,
+            None,
+            None,
+            strides=[1, 1, 1, 1, 1],
+            pads=pads,
+            dilations=[1, 1, 1, 1, 1],
+            groups=1,
+            data_format="NCDHW",
+            offset_x=offset_x,
+            input_formats=("NCDHW", "NCDHW", "ND", "ND", "ND"),
+            output_formats=("NCDHW",),
+            output_dtypes=("int32",),
+        )
+
+    assert not np.array_equal(run(0), run(3)), "offset_x 未生效（padding 仍按 0 填充）"
+
+    x_pad = np.pad(
+        x.astype(np.float64),
+        ((0, 0), (0, 0), (1, 1), (1, 1), (1, 1)),
+        "constant",
+        constant_values=3,
+    )
+    expected = F.conv3d(
+        torch.from_numpy(x_pad), torch.from_numpy(w.astype(np.float64)), None,
+        stride=1, padding=0,
+    ).numpy().astype(np.int32)
+    np.testing.assert_array_equal(run(3), expected)
+
+def test_pad_mode_and_hf32_follow_csv_attrs():
+    """GEIR CSV 若沿用 Conv3DV2 写法声明 pad_mode/enable_hf32，则按声明值计算。"""
+    x, w, b = _case()
+    for extra in ({"pad_mode": "SAME"}, {"pad_mode": "VALID"}, {"enable_hf32": True}):
+        with_attr = dict(_geir_kwargs(), **extra)
+        expected = _G.conv3d_v2_golden(x, w, b, None, None, None, **with_attr)
+        actual = _G.conv3d_geir_golden(x, w, b, None, **with_attr)
+        np.testing.assert_array_equal(actual, expected)
+
+
+def test_float32_tolerance_matches_device_precision():
+    """Ascend950 fp32 卷积为 fp16 精度，float32 容差按 isclose(1e-3) 声明。"""
+    tol = _G.Conv3DGeirSpec.tolerance
+    assert tol["float32"]["standard"] == "isclose"
+    assert tol["float32"]["rtol"] == 0.001
+    assert tol["float32"]["atol"] == 0.001

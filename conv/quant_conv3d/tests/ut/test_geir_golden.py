@@ -68,7 +68,10 @@ def _kwargs(**extra):
 
 def test_geir_registration_reuses_kernel_golden():
     assert "geir" in _G.__golden__
-    assert _G.__golden__["geir"] == {"quant_conv3d": "quant_conv3d_golden"}
+    assert _G.__golden__["geir"] == {
+        "quant_conv3d": "quant_conv3d_golden",
+        "QuantConv3D": "quant_conv3d_golden",
+    }
     # kernel 通路注册保持原样
     assert _G.__golden__["kernel"] == {"quant_conv3d": "quant_conv3d_golden"}
     # GEIR 与 kernel 由同一 spec 解析到同一实现（同一函数对象）
@@ -76,6 +79,20 @@ def test_geir_registration_reuses_kernel_golden():
     assert getattr(_G, _G.__golden__["geir"]["quant_conv3d"]) is (
         _G.quant_conv3d_golden
     )
+
+
+def test_customize_inputs_sanitizes_bit_carried_scale():
+    """scale 是「float32 位型的 UINT64/INT64」：钩子需重写成合法浮点位型。"""
+    x, w, _ = _case()
+    garbage = np.array([1, 1, -1, 1, 0, 3], dtype=np.int64)
+    returned = _G.QuantConv3DSpec.customize_inputs(x, w, garbage, None, None)
+    assert len(returned) == 5
+    np.testing.assert_array_equal(returned[0], x)  # 其他输入原样透传
+    fixed = returned[2]
+    assert fixed.dtype == np.int64 and fixed.shape == garbage.shape
+    values = fixed.astype(np.uint32).view(np.float32)
+    assert np.all(np.isfinite(values))
+    assert np.all((values >= 0.5) & (values <= 1.5))
 
 
 def test_pre_compare_hook_kept():

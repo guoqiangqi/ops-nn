@@ -44,13 +44,17 @@ def _nchw_case(seed=0, channels=4):
 def test_geir_registration_resolves_to_shared_kernel():
     assert "geir" in _G.__golden__
     assert _G.__golden__["geir"] == {
-        "depthwise_conv2d": "depthwise_conv2d_geir_golden"
+        "depthwise_conv2d": "depthwise_conv2d_geir_golden",
+        "DepthwiseConv2D": "depthwise_conv2d_geir_golden",
     }
     assert _G.__golden__["geir"]["depthwise_conv2d"] == (
         "depthwise_conv2d_geir_golden"
     )
     # spec 注册保持原样（GEIR 复用 kernel spec，见 ops-test-kit docs）
-    assert _G.__spec__ == {"depthwise_conv2d": "DepthwiseConv2DTestSpec"}
+    assert _G.__spec__ == {
+        "depthwise_conv2d": "DepthwiseConv2DTestSpec",
+        "DepthwiseConv2D": "DepthwiseConv2DTestSpec",
+    }
     # GEIR 入口委托同一计算核（不是第二份实现）
     assert callable(_G.depthwise_conv2d_geir_golden)
 
@@ -96,7 +100,8 @@ def test_ge_default_data_format_is_nhwc():
     )[0]
 
     x_nhwc = np.ascontiguousarray(x.transpose(0, 2, 3, 1))
-    w_hwcn = np.ascontiguousarray(w.transpose(2, 3, 1, 0))
+    # 深度卷积权重 (C,1,H,W) -> HWCN=[kh,kw,C,M]，与 spec 的 permute(2,3,0,1) 互逆
+    w_hwcn = np.ascontiguousarray(w.transpose(2, 3, 0, 1))
     actual = _G.depthwise_conv2d_geir_golden(
         x_nhwc,
         w_hwcn,
@@ -125,3 +130,36 @@ def test_geir_entry_matches_spec_kernel_with_explicit_format():
     expected = _G.DepthwiseConv2DTestSpec.golden(x, w, b, **kwargs)[0]
     actual = _G.depthwise_conv2d_geir_golden(x, w, b, **kwargs)[0]
     np.testing.assert_array_equal(actual, expected)
+
+
+def test_hwcn_layout_with_multiplier():
+    """multiplier>1 时 HWCN=[kh,kw,C,M] 与 NCHW=[C*M,1,kh,kw] 必须互逆。
+
+    M=1 时 (H,W,1,C) 与 (H,W,C,1) 内存同构，两种轴序都能"通过"；M>1 才真正区分。
+    """
+    rng = np.random.default_rng(5)
+    channels, multiplier, kh, kw = 3, 2, 3, 3
+    x = rng.standard_normal((1, channels, 5, 5)).astype(np.float32)
+    w = rng.standard_normal((channels, multiplier, kh, kw)).astype(np.float32)
+    b = rng.standard_normal((channels * multiplier,)).astype(np.float32)
+    kwargs = dict(
+        strides=[1, 1, 1, 1],
+        pads=[0, 0, 0, 0],
+        dilations=[1, 1, 1, 1],
+        data_format="NCHW",
+        offset_x=0,
+    )
+
+    w_nchw = np.ascontiguousarray(w.reshape(channels * multiplier, 1, kh, kw))
+    expected = _G.depthwise_conv2d_geir_golden(x, w_nchw, b, **kwargs)[0]
+
+    x_nhwc = np.ascontiguousarray(x.transpose(0, 2, 3, 1))
+    w_hwcn = np.ascontiguousarray(w.transpose(2, 3, 0, 1))   # (kh,kw,C,M)
+    kwargs_nhwc = dict(kwargs, data_format="NHWC")
+    actual = _G.depthwise_conv2d_geir_golden(x_nhwc, w_hwcn, b, **kwargs_nhwc)[0]
+
+    # 5x5 输入、3x3 核、pads=0 -> 3x3 输出
+    assert actual.shape == (1, 3, 3, channels * multiplier)
+    np.testing.assert_allclose(
+        actual, expected.transpose(0, 2, 3, 1), rtol=1e-6, atol=1e-6
+    )

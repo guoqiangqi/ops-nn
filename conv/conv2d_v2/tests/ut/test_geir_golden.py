@@ -157,3 +157,20 @@ def test_fp16_path_keeps_kernel_golden_semantics():
     actual = _G.conv2d_geir_golden(x, w, b, None, **kwargs)
     assert actual.dtype == np.float16
     np.testing.assert_array_equal(actual, expected)
+
+def test_pad_mode_and_hf32_follow_csv_attrs():
+    """GEIR CSV 若沿用 Conv2DV2 写法声明 pad_mode/enable_hf32，则按声明值计算。"""
+    x, w, b = _case()
+    for extra in ({"pad_mode": "SAME"}, {"pad_mode": "VALID"}, {"enable_hf32": True}):
+        with_attr = dict(_geir_kwargs(), **extra)
+        expected = _G.conv2d_v2_golden(x, w, b, **with_attr)
+        actual = _G.conv2d_geir_golden(x, w, b, **with_attr)
+        np.testing.assert_array_equal(actual, expected)
+
+
+def test_float32_tolerance_matches_device_precision():
+    """Ascend950 fp32 卷积为 fp16 精度，float32 容差按 isclose(1e-3) 声明。"""
+    tol = _G.Conv2DGeirSpec.tolerance
+    assert tol["float32"]["standard"] == "isclose"
+    assert tol["float32"]["rtol"] == 0.001
+    assert tol["float32"]["atol"] == 0.001

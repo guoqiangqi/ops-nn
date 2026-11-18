@@ -568,6 +568,7 @@ def _process_conv3d_padding(
     dilation_d,
     dilation_h,
     dilation_w,
+    pad_value=0.0,
 ):
     """
     Process padding for conv3d operation.
@@ -634,7 +635,7 @@ def _process_conv3d_padding(
             (extra_pad_left, extra_pad_right),  # W dimension
         ),
         "constant",
-        constant_values=(0, 0),
+        constant_values=(pad_value, pad_value),
     )
 
     # Symmetric padding for torch.nn.functional.conv3d
@@ -915,6 +916,7 @@ def _geir_conv3d_int_golden(
     input_formats,
     output_formats,
     output_dtype,
+    offset_x,
 ):
     """int8 的精确累加分支（GE IR: y=INT32，见 conv3d_graph_infer.cpp）。
 
@@ -943,6 +945,7 @@ def _geir_conv3d_int_golden(
         dilation_d,
         dilation_h,
         dilation_w,
+        pad_value=int(offset_x),
     )
 
     import torch
@@ -956,12 +959,24 @@ def _geir_conv3d_int_golden(
         else None
     )
 
+    if offset_x != 0 and any(torch_pad):
+        pad_d, pad_h, pad_w = (int(v) for v in torch_pad)
+        input_torch = F.pad(
+            input_torch,
+            (pad_w, pad_w, pad_h, pad_h, pad_d, pad_d),
+            "constant",
+            float(offset_x),
+        )
+        conv_padding = 0
+    else:
+        conv_padding = torch_pad
+
     out = F.conv3d(
         input_torch,
         weight_torch,
         bias_torch,
         stride=[stride_d, stride_h, stride_w],
-        padding=torch_pad,
+        padding=conv_padding,
         dilation=[dilation_d, dilation_h, dilation_w],
         groups=int(groups),
     ).numpy()
@@ -1011,11 +1026,19 @@ def conv3d_geir_golden(
             input_formats,
             output_formats,
             output_dtypes[0],
+            offset_x,
         )
 
     forwarded = dict(kwargs)
     forwarded["input_formats"] = input_formats
     forwarded["output_formats"] = output_formats
+    # GE IR Conv3D 无 pad_mode/enable_hf32 属性：同上，先摘掉 Conv2DV2/Conv3DV2 写法遗留的键
+    # CSV 若沿用 Conv3DV2 写法带了 pad_mode/enable_hf32，则按声明值计算；
+    # 未声明时回落 GE IR 语义（SPECIFIC / false）
+    pad_mode = kwargs.get("pad_mode") or "SPECIFIC"
+    enable_hf32 = bool(kwargs.get("enable_hf32", False))
+    forwarded.pop("pad_mode", None)
+    forwarded.pop("enable_hf32", None)
 
     return conv3d_v2_golden(
         x,
@@ -1030,8 +1053,8 @@ def conv3d_geir_golden(
         groups=groups,
         data_format=input_formats[0],
         offset_x=offset_x,
-        pad_mode="SPECIFIC",
-        enable_hf32=False,
+        pad_mode=pad_mode,
+        enable_hf32=enable_hf32,
         **forwarded,
     )
 
@@ -1043,3 +1066,9 @@ class Conv3DGeirSpec:
     """
 
     golden = staticmethod(conv3d_geir_golden)
+
+    # GEIR 用例精度：Ascend950 上 fp32 卷积走 fp16 精度的 cube（实测 device 输出与
+    # "输入按 fp16 舍入后相乘" 逐 bit 相同，最大绝对误差 ~3e-4），故 float32 采用
+    # isclose(rtol=atol=1e-3)，与算子仓 ST 用例声明的 precision_tolerances 一致；
+    # 低精度 dtype 不在此声明，沿用框架默认。
+    tolerance = {"float32": {"standard": "isclose", "rtol": 0.001, "atol": 0.001}}
