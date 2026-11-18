@@ -2844,6 +2844,18 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
         return Dw1x1TransToMmMode::NONE;
     }
     int64_t batchDim = inputTensor.input->GetViewShape().GetDim(nDimNCDHWIdx);
+    op::Shape weightShape = inputTensor.weight->GetViewShape();
+    // N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径;
+    // fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值;
+    // 纯算术门禁前置, 与L2门禁互换先后不影响放行结果(均为合取判定, 无副作用)
+    if (batchDim > 1) {
+        int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
+        int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
+        if (!CheckDw1x1MmReduceSumSize(inputTensor, batchDim, cOutDim, cInDim)) {
+            OP_LOGD("Dw1x1TransToMm return NONE: ReduceSum input size exceeds threshold");
+            return Dw1x1TransToMmMode::NONE;
+        }
+    }
     // 是否是超大shape,超过l2cache进行拦截; 仅batch>1放宽L2准入, batch=1维持1倍(与dx侧口径一致)
     int64_t l2CacheLimitMultiplier = GetDw1x1L2CacheLimitMultiplier(batchDim);
     if (IsGreaterL2CacheForDw1x1(inputTensor, l2CacheLimitMultiplier)) {
@@ -2851,18 +2863,9 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
         return Dw1x1TransToMmMode::NONE;
     }
 
-    op::Shape weightShape = inputTensor.weight->GetViewShape();
     if (batchDim == 1) {
         OP_LOGD("Dw1x1TransToMm return BATCH_1: batch=1, 1x1 dw trans to matmul");
         return Dw1x1TransToMmMode::BATCH_1;
-    }
-    // N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径;
-    // fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值
-    int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
-    int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
-    if (!CheckDw1x1MmReduceSumSize(inputTensor, batchDim, cOutDim, cInDim)) {
-        OP_LOGD("Dw1x1TransToMm return NONE: ReduceSum input size exceeds threshold");
-        return Dw1x1TransToMmMode::NONE;
     }
     OP_LOGD("Dw1x1TransToMm return BATCH_N: batch=%ld, 1x1 dw trans to batch matmul", batchDim);
     return Dw1x1TransToMmMode::BATCH_N;
