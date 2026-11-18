@@ -159,11 +159,14 @@ __aicore__ inline void GruGradKernel<DTYPE>::RunDgateResident(GlobalTensor<DTYPE
                                             p.l1AElems);
             ggcube::SplitBV2<DTYPE>(b2, b1, kLoad, nSub, kLoad); // 单次调用转置(singleK=槽行数)
             ggsync::WaitMte1ToM();
+            // [unit_flag] 非末 chunk=enable_keep(2), 末 chunk=enable_update(3)——
+            // Mmad↔Fixpipe 硬件单元级(512b)流水, 替代软件 WaitMToFix 全排空
+            const uint8_t uf = (cIdx == this->dgChunkCnt_ - 1) ? 3 : 2;
             if (firstK) {
-                ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2c, b2, mSub, nSub, kSub);
+                ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2c, b2, mSub, nSub, kSub, uf);
                 firstK = false;
             } else {
-                ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2c, b2, mSub, nSub, kSub);
+                ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2c, b2, mSub, nSub, kSub, uf);
             }
             // 预发射下一 chunk（若为 scratch）：与 Mmad 同管外重叠
             if (flat + 1 < total && flat + 1 >= this->dgResident_) {
@@ -183,8 +186,9 @@ __aicore__ inline void GruGradKernel<DTYPE>::RunDgateResident(GlobalTensor<DTYPE
                 scratchInFlight = true;
             }
         }
-        ggsync::WaitMToFix();
-        ggcube::FixpipeL0CToGm(cGm[n0], c, mExt, nSub, this->H);
+        // [unit_flag] WaitMToFix 移除: fixpipe(enable_update=3)经硬件单元级序等待末轮
+        // 累加完成(cann-samples unit_flag 样例); B0/B1 前的 PIPE_ALL 仍保 GM 落地序。
+        ggcube::FixpipeL0CToGm(cGm[n0], c, mExt, nSub, this->H, 3);
         // A4: WaitFixToM 移除——每带独立 L0C 偏移，带间无 L0C WAR。
         // 带 0 的 Fixpipe 排空不再阻塞带 1 的 MMAD（不同 L0C 区域）。
         // 末带的 WaitFixToM 由 CubeProcess 的 PIPE_ALL + C2V 兜底（L0C 生命周期
@@ -291,11 +295,12 @@ __aicore__ inline void GruGradKernel<DTYPE>::RunGemmTiles(const GGemmPlan& p, Gl
                         ggcube::SplitA<DTYPE>(a2, a1p[cur], mSub, kSub);
                         ggcube::SplitB<DTYPE>(b2, b1p[curB], kLoad, nSub);
                         ggsync::WaitMte1ToM();
+                        const uint8_t ufP = (k0 + p.kChunk >= p.K) ? 3 : 2;
                         if (firstK) {
-                            ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                            ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub, ufP);
                             firstK = false;
                         } else {
-                            ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                            ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub, ufP);
                         }
                         if (k0 + p.kChunk < p.K) {
                             const int64_t kSubN = (p.K - k0 - p.kChunk < p.kChunk) ? (p.K - k0 - p.kChunk) : p.kChunk;
@@ -349,11 +354,12 @@ __aicore__ inline void GruGradKernel<DTYPE>::RunGemmTiles(const GGemmPlan& p, Gl
                         ggcube::SplitA<DTYPE>(a2, a1[ci * p.l1AElems], mSub, kSub);
                         ggcube::SplitB<DTYPE>(b2, b1[ci * p.l1BElems], kLoad, nSub);
                         ggsync::WaitMte1ToM();
+                        const uint8_t ufB = (k0 + p.kChunk >= p.K) ? 3 : 2;
                         if (firstK) {
-                            ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                            ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub, ufB);
                             firstK = false;
                         } else {
-                            ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                            ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub, ufB);
                         }
                         // ⚠ M→MTE1 窄事件在 MIX AIC 语境不可靠
                         // dgate 批装载: 换全栅栏。
@@ -392,17 +398,18 @@ __aicore__ inline void GruGradKernel<DTYPE>::RunGemmTiles(const GGemmPlan& p, Gl
                     ggcube::SplitA<DTYPE>(a2, a1, mSub, kSub);
                     ggcube::SplitB<DTYPE>(b2, b1, kLoad, nSub);
                     ggsync::WaitMte1ToM();
+                    const uint8_t ufV = (k0 + p.kChunk >= p.K) ? 3 : 2;
                     if (k0 == 0) {
-                        ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                        ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub, ufV);
                     } else {
-                        ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                        ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub, ufV);
                     }
                     PipeBarrier<PIPE_ALL>();
                 }
             }
         gemmDone:
-            ggsync::WaitMToFix();
-            ggcube::FixpipeL0CToGm(cGm[(m0 + mSub0) * cRowPitch + n0 + nSub0], c, mSubRaw, nSub, cRowPitch);
+            // [unit_flag] WaitMToFix 移除(硬件单元级序); WaitFixToM 保留护下一 tile 的 L0C 复用
+            ggcube::FixpipeL0CToGm(cGm[(m0 + mSub0) * cRowPitch + n0 + nSub0], c, mSubRaw, nSub, cRowPitch, 3);
             ggsync::WaitFixToM();
         }
     }

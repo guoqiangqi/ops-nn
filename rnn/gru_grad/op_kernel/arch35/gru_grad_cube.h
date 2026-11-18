@@ -174,7 +174,8 @@ __aicore__ inline void SplitBV2(const AscendC::LocalTensor<T>& l0b, const Ascend
 // -----------------------------------------------------------------------------------------------
 template <typename TC, typename TA, typename TB>
 __aicore__ inline void MmadPlain(const AscendC::LocalTensor<TC>& l0c, const AscendC::LocalTensor<TA>& l0a,
-                                 const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k)
+                                 const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k,
+                                 uint8_t unitFlag = 0)
 {
     AscendC::MmadParams mp;
     mp.m = static_cast<uint16_t>(MmadM(m));
@@ -182,18 +183,21 @@ __aicore__ inline void MmadPlain(const AscendC::LocalTensor<TC>& l0c, const Asce
     mp.k = static_cast<uint16_t>(k);
     mp.cmatrixSource = false;
     mp.cmatrixInitVal = true;
+    mp.unitFlag = unitFlag;
     AscendC::Mmad(l0c, l0a, l0b, mp);
 }
 
 template <typename TC, typename TA, typename TB>
 __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c, const AscendC::LocalTensor<TA>& l0a,
-                                 const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k)
+                                 const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k,
+                                 uint8_t unitFlag = 0)
 {
     AscendC::MmadParams mp;
     mp.m = static_cast<uint16_t>(MmadM(m));
     mp.n = static_cast<uint16_t>(CeilAlign(n, CUBE_BLOCK));
     mp.k = static_cast<uint16_t>(k);
     mp.cmatrixSource = false;
+    mp.unitFlag = unitFlag;
     mp.cmatrixInitVal = false;
     AscendC::Mmad(l0c, l0a, l0b, mp);
 }
@@ -206,7 +210,7 @@ __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c, const Asce
 constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_GM = {AscendC::CO2Layout::ROW_MAJOR, false};
 
 __aicore__ inline void FixpipeL0CToGm(const AscendC::GlobalTensor<float>& gm, const AscendC::LocalTensor<float>& l0c,
-                                      uint32_t m, uint32_t n, uint32_t gmRowPitch)
+                                      uint32_t m, uint32_t n, uint32_t gmRowPitch, uint8_t unitFlag = 0)
 {
     AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fp;
     fp.nSize = static_cast<uint16_t>(n);
@@ -215,6 +219,7 @@ __aicore__ inline void FixpipeL0CToGm(const AscendC::GlobalTensor<float>& gm, co
     fp.dstStride = gmRowPitch;
     fp.dualDstCtl = 0;
     fp.subBlockId = false;
+    fp.unitFlag = unitFlag;
     AscendC::Fixpipe<float, float, CFG_ROW_MAJOR_GM>(gm, l0c, fp);
 }
 
