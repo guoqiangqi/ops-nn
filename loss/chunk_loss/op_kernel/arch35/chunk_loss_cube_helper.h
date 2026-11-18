@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file chunk_loss_cube_helper.h
+ * \file cube_helper.h
  * \brief ChunkLoss arch35 Cube 基础原语封装
  *
  * 封装 Nd2Nz、LoadData、Mmad、Fixpipe 等 AscendC Cube 接口。
@@ -19,7 +19,7 @@
 
 #include "chunk_loss_common_arch35.h"
 
-namespace chunkloss {
+namespace NsChunkLoss {
 
 constexpr uint32_t kCubeBlock = 16;
 constexpr uint32_t kC0Fp16 = 16; // 32B / sizeof(half)
@@ -98,6 +98,10 @@ CHUNKLOSS_DEVICE void MmadUnit(const AscendC::LocalTensor<TC>& l0c, const Ascend
     mp.cmatrixSource = false;
     mp.cmatrixInitVal = initC;
     mp.unitFlag = unitFlag;
+    if (!initC) {
+        // The next K part reads and writes the previous accumulator in L0C.
+        AscendC::PipeBarrier<PIPE_M>();
+    }
     AscendC::Mmad(l0c, l0a, l0b, mp);
 }
 
@@ -143,6 +147,6 @@ CHUNKLOSS_DEVICE void FixpipeUbSplitM(const AscendC::LocalTensor<float>& ub, con
     AscendC::Fixpipe<float, float, kFixpipeRowMajorUb>(ub, l0c, p);
 }
 
-} // namespace chunkloss
+} // namespace NsChunkLoss
 
 #endif

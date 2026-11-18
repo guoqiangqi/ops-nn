@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
-#include "../../../op_host/chunk_loss_tiling.h"
+#include "../../../../op_host/chunk_loss_tiling.h"
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "register/op_impl_registry.h"
@@ -62,9 +62,9 @@ TEST_F(ChunkLossTiling, chunk_loss_tiling_fp16_small)
                           "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true,
                           "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "UB_SIZE": 262144, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 64}
                           })";
 
     map<string, string> socInfos;
@@ -148,9 +148,9 @@ TEST_F(ChunkLossTiling, chunk_loss_tiling_bf16_multi_core)
                           "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true,
                           "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "UB_SIZE": 262144, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 64}
                           })";
 
     map<string, string> socInfos;
@@ -184,7 +184,8 @@ TEST_F(ChunkLossTiling, chunk_loss_tiling_bf16_multi_core)
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
     ASSERT_NE(param, nullptr);
 
-    // m=512 -> mTiles=4, aic capped to 4
+    // m=512: SelectTileM prefers tileM=32 -> mTiles=16; nSplit stays 1 (nTiles=4 <= 32),
+    // so want=mTiles=16 and aic is capped to 16 (unlike arch22 which keeps tileM=128 / blockDim=4).
     gert::StorageShape hiddenShape = {{512, 256}, {512, 256}};
     gert::StorageShape weightShape = {{1024, 256}, {1024, 256}};
     gert::StorageShape labelsShape = {{512}, {512}};
@@ -222,7 +223,7 @@ TEST_F(ChunkLossTiling, chunk_loss_tiling_bf16_multi_core)
 
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tilingContext->GetTilingKey(), 0);
-    EXPECT_EQ(tilingContext->GetBlockDim(), 4);
+    EXPECT_EQ(tilingContext->GetBlockDim(), 16);
 }
 
 TEST_F(ChunkLossTiling, chunk_loss_tiling_invalid_alpha)
@@ -233,9 +234,9 @@ TEST_F(ChunkLossTiling, chunk_loss_tiling_invalid_alpha)
                           "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true,
                           "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "UB_SIZE": 262144, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 64}
                           })";
 
     map<string, string> socInfos;
@@ -315,9 +316,9 @@ TEST_F(ChunkLossTiling, chunk_loss_tiling_dtype_mismatch)
                           "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true,
                           "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "UB_SIZE": 262144, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
+                          "CORE_NUM": 64}
                           })";
 
     map<string, string> socInfos;
