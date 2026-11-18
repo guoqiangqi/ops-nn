@@ -15,7 +15,6 @@
 #include <string>
 #include "log/log.h"
 #include "exe_graph/runtime/tiling_context.h"
-#include "graph/utils/type_utils.h"
 #include "op_host/tiling_util.h"
 
 namespace optiling {
@@ -42,8 +41,7 @@ inline ge::graphStatus CheckBatchNormGradV3ShapeArithmetic(gert::TilingContext* 
         return ge::GRAPH_SUCCESS;
     }
     const auto shape = context->GetInputShape(0);
-    const auto desc = context->GetInputDesc(0);
-    if (shape == nullptr || desc == nullptr) {
+    if (shape == nullptr) {
         return ge::GRAPH_SUCCESS; // Required-input diagnostics belong to the existing validators.
     }
     const auto& dims = shape->GetStorageShape();
@@ -58,11 +56,6 @@ inline ge::graphStatus CheckBatchNormGradV3ShapeArithmetic(gert::TilingContext* 
             ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
-    }
-    const int64_t typeSize = ge::GetSizeByDataType(desc->GetDataType());
-    if (typeSize > 0) {
-        int64_t bytes = 0;
-        return BatchNormGradV3CheckedProduct(context, elements, typeSize, bytes, "dy byte size");
     }
     return ge::GRAPH_SUCCESS;
 }

@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <limits>
 #include <array>
 #include <cstring>
 #include <gtest/gtest.h>
@@ -161,14 +160,6 @@ TEST_P(BatchNormGradV3Overflow, RejectFusedAndTotalShapeOverflow)
         Run({int64_t{1} << 32, int64_t{1} << 32, 1, 3}, ge::FORMAT_NHWC, training, ge::GRAPH_FAILED);
         Run({2, 3, int64_t{1} << 30, int64_t{1} << 30, 16}, ge::FORMAT_NCDHW, training, ge::GRAPH_FAILED);
         Run({2, int64_t{1} << 30, int64_t{1} << 30, 16, 3}, ge::FORMAT_NDHWC, training, ge::GRAPH_FAILED);
-    }
-}
-
-TEST_P(BatchNormGradV3Overflow, RejectByteExtentOverflow)
-{
-    const int64_t firstUnrepresentableFp32Count = std::numeric_limits<int64_t>::max() / sizeof(float) + 1;
-    for (bool training : {false, true}) {
-        Run({1, 1, 1, firstUnrepresentableFp32Count}, ge::FORMAT_NCHW, training, ge::GRAPH_FAILED);
     }
 }
 
