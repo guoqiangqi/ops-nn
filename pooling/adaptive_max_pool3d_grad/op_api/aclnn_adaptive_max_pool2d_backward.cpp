@@ -146,8 +146,8 @@ aclnnStatus aclnnAdaptiveMaxPool2dBackwardGetWorkspaceSize(const aclTensor* grad
             auto fillShape = op::ToShapeVector(gradInputContiguous->GetViewShape());
             aclIntArray* shapeArray = uniqueExecutor->AllocIntArray(fillShape.data(), fillShape.size());
             CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            const aclTensor* dims =
-                uniqueExecutor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
+            const aclTensor* dims = uniqueExecutor->ConvertToTensor(fillShape.data(), fillShape.size(),
+                                                                    op::DataType::DT_INT64);
             CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto fillResult = l0op::Fill(dims, zeroTensor, shapeArray, uniqueExecutor.get());
             CHECK_RET(fillResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
