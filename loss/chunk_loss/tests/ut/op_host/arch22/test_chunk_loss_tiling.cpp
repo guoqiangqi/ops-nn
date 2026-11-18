@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
-#include "../../../op_host/chunk_loss_tiling.h"
+#include "../../../../op_host/chunk_loss_tiling.h"
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "register/op_impl_registry.h"
