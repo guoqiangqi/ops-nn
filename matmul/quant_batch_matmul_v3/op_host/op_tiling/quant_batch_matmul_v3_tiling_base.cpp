@@ -487,11 +487,13 @@ bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleSha
     }
     const auto scaleGroupCnt = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_SECOND_DIM_INDEX));
     const auto scaleN = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX));
+    // UINT64 feeds the FixPipe VDEQF16 dequant; FLOAT selects the AIV-side UB dequant route.
     return inputParams_.aDtype == ge::DT_INT8 &&
            (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4) &&
-           inputParams_.scaleDtype == ge::DT_UINT64 && inputParams_.cDtype == ge::DT_FLOAT16 &&
-           context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr && !inputParams_.isPertoken &&
-           inputParams_.groupSizeM == 1UL && inputParams_.groupSizeN == 1UL && inputParams_.groupSizeK > 0UL &&
+           (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_FLOAT) &&
+           inputParams_.cDtype == ge::DT_FLOAT16 && context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr &&
+           !inputParams_.isPertoken && inputParams_.groupSizeM == 1UL && inputParams_.groupSizeN == 1UL &&
+           inputParams_.groupSizeK > 0UL &&
            scaleGroupCnt == ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) && scaleN == inputParams_.nSize;
 }
 

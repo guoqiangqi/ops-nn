@@ -25,8 +25,9 @@
 
 namespace optiling {
 
-// Per-group quantization along K: one integer matmul per group, dequantized on the fly by FixPipe,
-// then accumulated in FP32 in the AIV UB. Only targets with supportMmadS8S4 use this strategy.
+// Per-group quantization along K: one integer matmul per group. A UINT64 scale dequantizes on the
+// fly in FixPipe; a FLOAT scale keeps L0C INT32 verbatim and dequantizes in the AIV UB with FP32
+// accumulation. Only targets with supportMmadS8S4 use this strategy.
 class X2PerGroupTiling : public QuantBatchMatmulV3TilingBase {
 public:
     explicit X2PerGroupTiling(gert::TilingContext* context);
@@ -93,5 +94,7 @@ private:
     bool resetFailed_ = false;
     bool bFullLoad_ = false;
     bool aFullLoad_ = false;
+    // FP32 scale selects the AIV-dequant kernel variants (L0C int32 copied verbatim to UB).
+    bool isScaleFp32_ = false;
 };
 } // namespace optiling
