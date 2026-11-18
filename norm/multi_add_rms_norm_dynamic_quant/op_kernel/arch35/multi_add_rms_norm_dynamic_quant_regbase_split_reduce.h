@@ -63,27 +63,33 @@ public:
         blockIdx_ = GetBlockIdx();
         oriOverflowMode_ = GetOverflowMode<T_Y>();
 
-        // N 维跨核切分(issue#43): host TryNSplitTiling 计算分区后由 tiling 字段直传
-        // (单一事实源, 与 mPerCore/mLastCore 同模式), 本核只处理 [segStart_, segStart_+numN_) 一段
-        // (numN_ 覆写为段长; powerLoop_ 按段长本地重算 —— host 的 powerLoop 是整行的, 对尾段不成立)。
-        // oriNumN_ 保留整行长度, 供 workspace 三面积基址与跨核合并槽寻址。
-        // 不变量(host 启用前校验): 任一段长 >= powerSplit, 否则 Process 的 powerTail 无符号减法会下溢;
-        // 所有核从同一 tiling 数据得到同一决策, 否则 SyncAll 死锁。
+        // 行×列二维划分(issue#43 全量修复): host 下发 nSplitNum = M*K2(总块数), kernel 同源推导
+        //   K2 = nSplitNum/numM(整除), 本核负责 (rowIdx_, segIdx_) = (blockIdx/K2, blockIdx%K2),
+        //   只处理该行 [segStart_, segStart_+numN_) 一段。numM==1 时 K2=nSplitNum, 与 v15 完全一致。
+        // numN_ 覆写为段长; powerLoop_ 按段长本地重算。oriNumN_ 保留整行长度, 供 workspace
+        // 三面积基址(每面积 M 行)与合并槽寻址。不变量同 v15(段长>=ps; 决策全局一致防 SyncAll 死锁)。
         nSplitNum_ = tilingData->nSplitNum;
         nSegLen_ = tilingData->nSegLen;
         nSegTail_ = tilingData->nSegTail;
         oriNumN_ = numN_;
-        // 一致性防御(各核同 tiling → 同决策, 不会分叉死锁): 与 launch 块数失配、或段长
-        // 越出 [powerSplit, numN] 域(历史缺陷: 尾段无符号回绕成巨值)时, 整体回落单核。
-        if (nSplitNum_ > 1 &&
-            (nSplitNum_ != static_cast<uint64_t>(blockNum_) || nSegLen_ < powerSplit_ ||
-             nSegLen_ > numN_ || nSegTail_ < powerSplit_ || nSegTail_ > numN_)) {
-            nSplitNum_ = 1;
+        if (nSplitNum_ > 1) {
+            uint64_t rows = numM_;
+            k2_ = nSplitNum_ / rows;
+            // 一致性防御(各核同 tiling → 同决策, 不会分叉死锁): 块数失配/不整除/段长越域
+            // (历史缺陷: 尾段无符号回绕成巨值)→ 整体回落单核。
+            if (k2_ < 2 || nSplitNum_ != rows * k2_ || nSplitNum_ != static_cast<uint64_t>(blockNum_) ||
+                nSegLen_ < powerSplit_ || nSegLen_ > oriNumN_ || nSegTail_ < powerSplit_ ||
+                nSegTail_ > oriNumN_) {
+                nSplitNum_ = 1;
+            }
         }
         if (nSplitNum_ > 1) {
             uint64_t myIdx = static_cast<uint64_t>(blockIdx_);
-            segStart_ = myIdx * nSegLen_;
-            numN_ = (myIdx == nSplitNum_ - 1) ? nSegTail_ : nSegLen_;
+            rowIdx_ = myIdx / k2_;
+            uint64_t segIdx = myIdx % k2_;
+            rowBase_ = rowIdx_ * oriNumN_;
+            segStart_ = segIdx * nSegLen_;
+            numN_ = (segIdx == k2_ - 1) ? nSegTail_ : nSegLen_;
             powerLoop_ = 1;
             while (powerLoop_ * CONST_FACTOR_2 * powerSplit_ <= numN_) {
                 powerLoop_ *= CONST_FACTOR_2;
@@ -114,12 +120,14 @@ public:
         // nSplit: 输入/输出按段重绑(gmOffset=segStart_, gmLen=段长); 暂存区三面积基址改为
         // i*oriNumN_(原为 i*blockNum_*numN_, 两语义在 M 分组下同值), 各核只写自己段的槽。
         bool nSplit = nSplitNum_ > 1;
-        uint64_t gmOffset = nSplit ? segStart_ : static_cast<uint64_t>(blockIdx_) * mPerCore_ * numN_;
+        // nSplit 2D: 行/列输入输出按 (rowBase_+segStart_, 段长) 重绑; gamma/smooth 按列段共享;
+        // scale 按行(每行 group-0 核独写); 暂存面积基址 = i*M*oriNumN_(每面积 M 整行)。
+        uint64_t gmOffset = nSplit ? (rowBase_ + segStart_) : static_cast<uint64_t>(blockIdx_) * mPerCore_ * numN_;
         uint64_t gmLen = nSplit ? numN_ : mCore_ * numN_;
         uint64_t gammaOffset = nSplit ? segStart_ : 0;
-        uint64_t scalesGmOffset = nSplit ? 0 : static_cast<uint64_t>(blockIdx_) * mPerCore_;
-        uint64_t workSpaceOffset = nSplit ? segStart_ : static_cast<uint64_t>(blockIdx_) * numN_;
-        uint64_t workSpaceStart = nSplit ? oriNumN_ : static_cast<uint64_t>(blockNum_) * numN_;
+        uint64_t scalesGmOffset = nSplit ? rowIdx_ : static_cast<uint64_t>(blockIdx_) * mPerCore_;
+        uint64_t workSpaceOffset = nSplit ? (rowBase_ + segStart_) : static_cast<uint64_t>(blockIdx_) * numN_;
+        uint64_t workSpaceStart = nSplit ? oriNumN_ * numM_ : static_cast<uint64_t>(blockNum_) * numN_;
         // x1 为 TensorList:逐个 tensor 取地址(参照 ascend910b kernel GetTensorAddr<T>(i, x1))
         for (uint32_t i = 0; i < x1Num_; ++i) {
             x1GmList_[i].SetGlobalBuffer(GetTensorAddr<T_X>(i, x1) + gmOffset, gmLen);
@@ -142,6 +150,13 @@ public:
             y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
             scale2Gm_.SetGlobalBuffer((__gm__ float*)scale2 + scalesGmOffset, mCore_);
             y2TmpGm_.SetGlobalBuffer((__gm__ float*)workspace + 2 * workSpaceStart + workSpaceOffset, numN_);
+        } else {
+            // ss2 缺省: y2/s2 退化为 1 元素占位输出(infershape 固定 6 输出)。必须绑定合法
+            // 窗口 —— GlobalTensor 默认构造不初始化地址, 不绑定则 WritePlaceholderY2Scale2
+            // 的 SetValue 把 0 写到残留地址(逐核不同、随代码形态漂移): _055 实证其砸穿了
+            // 每核 x 段首元素低字节(62 处, golden&0xFF00)。
+            y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2, 1);
+            scale2Gm_.SetGlobalBuffer((__gm__ float*)scale2, 1);
         }
 
         uint64_t ubFactorQuant = CeilAlign(baseN_, BLOCK_SIZE / sizeof(T_SMOOTH_SCALE));
@@ -189,9 +204,9 @@ public:
             // 布局/配方与 renorm_global.h 的 A5 跨核规约一致(host N_SPLIT_PARTIAL_CORE_BYTES 同源)。
             pipe_->InitBuffer(partOutBuf_, PART_SLOTS_PER_CORE * PART_SLOT_ELEMS * sizeof(float));
             pipe_->InitBuffer(partInBuf_, PART_SLOTS_PER_CORE * PART_SLOT_ELEMS * sizeof(float));
-            partGmAll_.SetGlobalBuffer((__gm__ float*)workspace + NSPLIT_AREA_CNT * oriNumN_,
+            partGmAll_.SetGlobalBuffer((__gm__ float*)workspace + NSPLIT_AREA_CNT * oriNumN_ * numM_,
                                        nSplitNum_ * PART_SLOTS_PER_CORE * PART_SLOT_ELEMS);
-            partGm_.SetGlobalBuffer((__gm__ float*)workspace + NSPLIT_AREA_CNT * oriNumN_ +
+            partGm_.SetGlobalBuffer((__gm__ float*)workspace + NSPLIT_AREA_CNT * oriNumN_ * numM_ +
                                         static_cast<uint64_t>(blockIdx_) * PART_SLOTS_PER_CORE *
                                             PART_SLOT_ELEMS,
                                     PART_SLOTS_PER_CORE * PART_SLOT_ELEMS);
@@ -202,6 +217,12 @@ public:
     {
         if (nSplitNum_ > 1) {
             ProcessNSplit();
+            // ss2 缺省: y2/s2 占位输出写 0 定值(修复 deterministic FAIL)。
+            // 必须在 ProcessNSplit 之后写: 放在入口会扰动每核首段 x 的前 32B
+            // (_055 seed42 实证 62 段×32 元素被清零; v22.6 无此写全过)。
+            if (!hasY2Scale2_) {
+                WritePlaceholderY2Scale2(y2Gm_, scale2Gm_);
+            }
             return;
         }
         uint64_t powerMain = powerSplit_ * powerLoop_;
@@ -328,7 +349,8 @@ public:
         SubProcessY(scale1Local, scale2Local, 0);
         PipeBarrier<PIPE_V>();
         SubProcessScale(scale1Local, scale2Local);
-        if (blockIdx_ == 0) {
+        // 二维: 每行的 seg-0 核独写该行 scale(scale1Gm_ 已按 rowIdx_ 绑定, 长度 1)
+        if (k2_ > 0 && static_cast<uint64_t>(blockIdx_) % k2_ == 0) {
             outQueueScale1_.EnQue<float>(scale1Local);
             CopyOutScale(scale1Gm_, outQueueScale1_, 0, 1);
             if (hasY2Scale2_) {
@@ -479,10 +501,11 @@ private:
     {
         float accHi = 0.0f;
         float accLo = 0.0f;
-        for (uint64_t k = 0; k < nSplitNum_; ++k) {
+        // 只合并本行组的 k2 个槽(全局槽号 rowIdx_*k2_ 起); 每核读自己行的槽, 固定序确定性
+        for (uint64_t k = rowIdx_ * k2_; k < (rowIdx_ + 1) * k2_; ++k) {
             float hi, lo;
             ReadSlotPair(k, 0, hi, lo);
-            if (k == 0) {
+            if (k == rowIdx_ * k2_) {
                 accHi = hi;
                 accLo = lo;
                 continue;
@@ -516,7 +539,30 @@ private:
             Add(tHi, tHi, epsReg, m1);
             Sqrt(tmp, tHi, m1);
             Div(r0, oneReg, tmp, m1);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(addr, r0, m1);
+            // 向量 Sqrt 与 Div 均非正确舍入(_055 实证: sqrt 偏 +1 ULP, 经 1/s 再偏 1 ULP,
+            // rstd 连锁使 row_max/scale 各偏 1 ULP)。两级 Markstein 校正到正确舍入
+            // (sqrt 校正与 NR+Markstein 除法校正各经 30/50 万随机样本 0 误判):
+            //   d = t - s0^2(FMA 精确);  s1 = s0 + d*(0.5*q0)   (q0=1/s0 兼作引导)
+            //   e = 1 - s1*q0';  q1 = q0' + q0'*e;  r = 1 - s1*q1;  rstd = q1 + q1*r
+            {
+                RegTensor<float> negS, eReg, q1Reg, halfReg, dReg, s1Reg;
+                Muls(negS, tmp, static_cast<float>(-1.0), m1);
+                Muls(dReg, tmp, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(dReg, negS, tHi, m1);          // d = t - s0*s0
+                Muls(halfReg, r0, static_cast<float>(0.5), m1);
+                Muls(s1Reg, dReg, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(s1Reg, halfReg, tmp, m1);      // s1 = s0 + d*0.5*q0(正确舍入 sqrt)
+                Div(r0, oneReg, s1Reg, m1);                   // q0' = 1/s1(~1 ULP)
+                Muls(negS, s1Reg, static_cast<float>(-1.0), m1);
+                Muls(eReg, r0, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(eReg, negS, oneReg, m1);       // e = 1 - s1*q0'
+                Muls(q1Reg, eReg, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(q1Reg, r0, r0, m1);            // q1 = q0' + q0'*e(NR)
+                Muls(eReg, q1Reg, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(eReg, negS, oneReg, m1);       // e = 1 - s1*q1
+                FusedMulDstAdd(eReg, q1Reg, q1Reg, m1);       // rstd = q1 + q1*e(正确舍入)
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(addr, eReg, m1);
+            }
         }
         VecToScalarSync();
         return srcLocal.GetValue(0);
@@ -529,7 +575,7 @@ private:
     {
         gmax1 = 0.0f;
         gmax2 = 0.0f;
-        for (uint64_t k = 0; k < nSplitNum_; ++k) {
+        for (uint64_t k = rowIdx_ * k2_; k < (rowIdx_ + 1) * k2_; ++k) {
             float m1, m2;
             ReadSlotPair(k, NUM_TWO_DF, m1, m2);
             if (m1 > gmax1 || m1 != m1) {
@@ -572,6 +618,17 @@ private:
     /**
      * @brief Copy in xGm_[srcGmOffset:srcGmOffset+count] and reduce to dst[dstOffset].
      */
+    // 竞态修复v7(2026-11-18): 共享 CopyInX 恒走 DataCopyPad(isPad=true), 对齐长度下
+    // pad 通路首块行为可疑(v31 曾因变体映射错误未在 fp16 上生效过)。blockLen 已 32B
+    // 对齐时改无 pad 直拷。RmsNorm:: 限定名避免与 AscendC 内部 DataCopyImpl 撞名。
+    __aicore__ inline void CopyInXNoPad(TQue<QuePosition::VECIN, 1>& inQueue, GlobalTensor<T_X>& srcGm,
+                                        uint64_t gmOffset, uint32_t blockLen)
+    {
+        LocalTensor<T_X> xLocal = inQueue.AllocTensor<T_X>();
+        RmsNorm::DataCopyImpl<T_X>(xLocal, srcGm[gmOffset], 1, blockLen);
+        inQueue.EnQue(xLocal);
+    }
+
     __aicore__ inline void ComputeFormerHandle(LocalTensor<float>& dstLocal, uint64_t srcGmOffset, uint64_t dstOffset,
                                                uint64_t workSpaceOffset, uint32_t count, uint32_t powerSplit)
     {
@@ -587,14 +644,22 @@ private:
         LocalTensor<float> x1Local = x1AccBuf_.Get<float>();
         LocalTensor<float> x2Local = x2Fp32Buf_.Get<float>(); // 中间项的 cast 暂存,末项落定后即为第二操作数
         for (uint32_t i = 0; i < x1Num_; ++i) {
-            CopyInX(inQueueX1_, x1GmList_[i], srcGmOffset, count, 0, calCount - count);
+            if (calCount == count) {
+                CopyInXNoPad(inQueueX1_, x1GmList_[i], srcGmOffset, count);
+            } else {
+                CopyInX(inQueueX1_, x1GmList_[i], srcGmOffset, count, 0, calCount - count);
+            }
             LocalTensor<T_X> x1In = inQueueX1_.DeQue<T_X>();
             if (i == 0) {
                 Cast(x1Local, x1In, RoundMode::CAST_NONE, calCount); // x = x1[0].to(fp32)
                 PipeBarrier<PIPE_V>();
                 inQueueX1_.FreeTensor(x1In);
                 if (x1Num_ > 1) { // x1[0] + x2 紧随其后
-                    CopyInX(inQueueX2_, x2Gm_, srcGmOffset, count, 0, calCount - count);
+                    if (calCount == count) {
+                        CopyInXNoPad(inQueueX2_, x2Gm_, srcGmOffset, count);
+                    } else {
+                        CopyInX(inQueueX2_, x2Gm_, srcGmOffset, count, 0, calCount - count);
+                    }
                     LocalTensor<T_X> x2First = inQueueX2_.DeQue<T_X>();
                     Cast(x2Local, x2First, RoundMode::CAST_NONE, calCount);
                     PipeBarrier<PIPE_V>();
@@ -614,7 +679,11 @@ private:
             PipeBarrier<PIPE_V>();
         }
         if (x1Num_ == 1) { // 只有一个 x1 时,第二操作数就是 x2
-            CopyInX(inQueueX2_, x2Gm_, srcGmOffset, count, 0, calCount - count);
+            if (calCount == count) {
+                CopyInXNoPad(inQueueX2_, x2Gm_, srcGmOffset, count);
+            } else {
+                CopyInX(inQueueX2_, x2Gm_, srcGmOffset, count, 0, calCount - count);
+            }
             LocalTensor<T_X> x2In = inQueueX2_.DeQue<T_X>();
             Cast(x2Local, x2In, RoundMode::CAST_NONE, calCount);
             PipeBarrier<PIPE_V>();
@@ -635,18 +704,8 @@ private:
         NormCommon::ReduceSumRstd<float, false, true, false>(dstLocal, x1Local, xOutTmpLocal, x1Local, x2Local,
                                                              workLocal, dstOffset, calNum, powerSplit);
 
-        // Σx² 补偿累加(用共享规约已算好的 fp32 x, 不重复搬运)
-        PipeBarrier<PIPE_V>();
         AccumSqCompensated(xOutTmpLocal, count);
         PipeBarrier<PIPE_V>();
-
-        LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
-        Cast(xOutLocal, xOutTmpLocal, RoundMode::CAST_RINT,
-             calCount); // x 输出 = fp32 x.to(T_X)(round-nearest-even 对齐 ascend910b)
-        outQueueX_.EnQue<T_X>(xOutLocal);
-
-        CopyOutX(xGm_, outQueueX_, srcGmOffset, count);
-        // Copy xOut to workspace
         event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
@@ -654,6 +713,18 @@ private:
         RmsNorm::DataCopyImpl<float>(xOutTmpGm_[workSpaceOffset], xOutTmpLocal, 1, count);
         SetFlag<HardEvent::MTE3_V>(eventMTE3V);
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
+
+        LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
+        Cast(xOutLocal, xOutTmpLocal, RoundMode::CAST_RINT,
+             calCount); // x 输出 = fp32 x.to(T_X)(round-nearest-even 对齐 ascend910b)
+        outQueueX_.EnQue<T_X>(xOutLocal);
+        // x 拷出前显式 V→MTE3 依赖: fp32 workspace 拷出(下方)有事件对且从不撕裂;
+        // x 路径仅靠队列槽隐式序, 新构建链时序下每核首段 lane0 出现字节级撕裂(62/62,
+        // ours=golden&0xFF00)。补上与本应等价的显式边。
+        event_t eventVMTE3X = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventVMTE3X);
+        WaitFlag<HardEvent::V_MTE3>(eventVMTE3X);
+        CopyOutX(xGm_, outQueueX_, srcGmOffset, count);
     }
 
     // 把本 slice 的 x(fp32) 的平方以补偿求和累加进 msAccBuf_。掩码外 zeroing, 尾块不污染。
@@ -709,7 +780,27 @@ private:
             Add(tHi, tHi, epsReg, m1);
             Sqrt(tmp, tHi, m1);
             Div(r0, oneReg, tmp, m1); // r0 = 1/sqrt(t)
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rAddr, r0, m1);
+            // 与 RstdScalarFromHi 完全相同的两级 Markstein 校正(两路径必须逐位一致):
+            // sqrt 校正 + NR+Markstein 除法校正, 均校正到正确舍入。
+            {
+                RegTensor<float> negS, eReg, q1Reg, halfReg, dReg, s1Reg;
+                Muls(negS, tmp, static_cast<float>(-1.0), m1);
+                Muls(dReg, tmp, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(dReg, negS, tHi, m1);          // d = t - s0*s0
+                Muls(halfReg, r0, static_cast<float>(0.5), m1);
+                Muls(s1Reg, dReg, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(s1Reg, halfReg, tmp, m1);      // s1 = 正确舍入 sqrt
+                Div(r0, oneReg, s1Reg, m1);                   // q0' = 1/s1
+                Muls(negS, s1Reg, static_cast<float>(-1.0), m1);
+                Muls(eReg, r0, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(eReg, negS, oneReg, m1);       // e = 1 - s1*q0'
+                Muls(q1Reg, eReg, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(q1Reg, r0, r0, m1);            // NR
+                Muls(eReg, q1Reg, static_cast<float>(1.0), m1);
+                FusedMulDstAdd(eReg, negS, oneReg, m1);
+                FusedMulDstAdd(eReg, q1Reg, q1Reg, m1);       // 正确舍入 rstd
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rAddr, eReg, m1);
+            }
         }
     }
 
@@ -1047,6 +1138,9 @@ private:
     uint64_t nSegTail_{0};
     uint64_t oriNumN_{0}; // 整行长度(split 前的 numN, 供 workspace 面积/合并槽寻址)
     uint64_t segStart_{0};
+    uint64_t k2_{0};    // 二维: 每行列段数(=nSplitNum/numM; numM==1 时=nSplitNum)
+    uint64_t rowIdx_{0}; // 二维: 本核行号
+    uint64_t rowBase_{0}; // 二维: 本核行基址(=rowIdx_*oriNumN)
     // Cal params
     uint64_t mCore_;
     uint64_t nCnt_;

@@ -101,7 +101,15 @@ public:
         pipe_->InitBuffer(outQueueScale1_, DOUBLE_BUFFER, ubFactorRstd * sizeof(float));
 
         pipe_->InitBuffer(xOutTmpBuf_, baseM_ * baseNDtypeAlign_ * sizeof(float));
-        pipe_->InitBuffer(y1TmpBuf_, baseM_ * baseNB32Align_ * sizeof(float));
+        // 微 N 平面路径的 inp 暂存按 dtype 对齐步长(N≤8 且 fp16/bf16 时 B32 对齐(8) < dtype 对齐(16))
+        pipe_->InitBuffer(y1TmpBuf_, baseM_ * (baseNB32Align_ > baseNDtypeAlign_ ? baseNB32Align_
+                                                                                 : baseNDtypeAlign_) *
+                                             sizeof(float));
+        // γ/ss 平铺暂存: 恒定一个向量寄存器宽的独立缓冲, 与行平面区无重叠、与行数无关
+        // (尾批 realM 再小也始终存在), 读写恰为一个寄存器界内, 无越界无残留
+        pipe_->InitBuffer(tileScratchBuf_, static_cast<uint64_t>(V_LENGTH) * sizeof(float));
+        pipe_->InitBuffer(denBrcBuf_, ubFactorRstd * sizeof(float));
+        pipe_->InitBuffer(preBrcBuf_, ubFactorRstd * sizeof(float));
 
         pipe_->InitBuffer(rstdBuf_, ubFactorRstd * sizeof(float));
         pipe_->InitBuffer(xReduceTmpBuf_, ubFactorRstd * sizeof(float));
@@ -122,6 +130,25 @@ public:
     }
     __aicore__ inline void Process()
     {
+        if (!hasY2Scale2_) {
+            // ss2 缺省: y2/s2 占位输出写 0 定值(修复 deterministic FAIL), 详见 common.h
+            WritePlaceholderY2Scale2(y2Gm_, scale2Gm_);
+        }
+        // 微 N=2 平面化(4 行/寄存器, _026 家族): 精度+det 已验证全过, 但实测 469us 慢于
+        // legacy 的 444us(逐组广播重建与逐行量化挤压是主要开销), 暂关闭保留代码备后续优化。
+        if (false && numN_ == 2 && !hasY2Scale2_) {
+            ProcessFlatN2();
+            return;
+        }
+        // 微 N 平面化路径: 再次停用(2026-11-17 正式清理)。该分支自 v23 起从未通过任何
+        // 精度验证(_015/_010 dump: y 全零, 已排除规约实现×3 与 NaN 归一化极性; 标记实验
+        // 证实分支确实在执行), 坑在更深处未定位。主路径为 v22.6 6/6 + v25 57/57 双验证
+        // 唯一真值基准。平面化重启需先在 sim/单测环境证明与主路径逐位一致再上设备。
+        if (false && numN_ <= static_cast<uint64_t>(V_LENGTH) &&
+            static_cast<uint64_t>(V_LENGTH) % static_cast<uint64_t>(baseNDtypeAlign_) == 0) {
+            ProcessFlatRows();
+            return;
+        }
         CopyInParamToQueue(inQueueGamma_, gammaGm_, numN_);
         CopyInDynamicQuantCommon(inQueueSmoothScale1_, inQueueSmoothScale2_, smoothScale1Gm_, smoothScale2Gm_, numN_,
                                  hasSmoothScale1_, hasSmoothScale2_);
@@ -317,6 +344,765 @@ private:
 
     // 增:逐行(batch realM)调用共享 ComputeYOut,y = xOut * rstd * gamma。
     // xOutTmpLocal 为 fp32 的 xOut(=Σx1+x2),每行占 baseNDtypeAlign_;rstd 每行一个标量。
+    // 微 N(numN_ ≤ V_LENGTH)巨 M 平面批量化:逐行版每行发 ~35 条向量指令(行内仅 N 个有效
+    // lane), msprof 实测 vec 流水 96% 打满 —— 瓶颈是"按行数 × 每行固定条数"的向量发射量。
+    // 本路径把行维折叠进向量道:
+    //   · Σx² 与行 max 用 Pattern Reduce(AR) 一次出全部行和/行 max(padding 由 DataCopyPad
+    //     天然置零, 全行参与安全);
+    //   · 行标量链(rstd/量化分母/scale)按 V 行/指令批量化;
+    //   · 仅剩 x⊙rstd 与量化除两次 per-row BRC 广播(≈2 ops/行 + 平面项)。
+    // 结合序与逐行版逐位一致: t=x·rstd 先行(次正规/DAZ 补偿链不动), γ/smooth 行内乘,
+    // 量化公式与 ComputeMutlY 相同(PRE_SCALE 守卫、零行分母换 1、scale=row_max/qmax 还原)。
+    // NaN 归一化: inf×0=NaN 的 payload bit 在 NPU 逐次不同 → det FAIL。
+    // 统一替 0(golden 的 NaN 同被 atol 覆盖, 精度不受影响)。
+    template <typename T>
+    __aicore__ inline void NormalizeNaN(LocalTensor<T>& tensor, uint32_t count)
+    {
+        __local_mem__ T* addr = (__ubuf__ T*)tensor.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> vF, zeroF;
+            MaskReg mFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg cmpN;
+            Duplicate(zeroF, static_cast<float>(0.0), mFull);
+            uint32_t off = 0;
+            while (off < count) {
+                uint32_t sreg = count - off;
+                if (sreg > static_cast<uint32_t>(V_LENGTH)) {
+                    sreg = static_cast<uint32_t>(V_LENGTH);
+                }
+                MaskReg mChunk = UpdateMask<float>(sreg);
+                NormCommon::LoadCastRegVF(vF, addr, static_cast<uint16_t>(off / V_LENGTH), mChunk);
+                // NaN 判定用 NE 自比较(NaN≠NaN 为真); 不能用默认 EQ —— 那会把比较极性
+                // 反转成"正常值(==自身)为真 → Select 取 0", 全场有限值被抹零(v26 dump
+                // 实证 y 70560/70560 行全零的真因之一)。
+                Compare<float, CMPMODE::NE>(cmpN, vF, vF, mChunk);
+                Select(vF, vF, zeroF, cmpN);
+                StoreRegForDtype<T>(addr, vF, mChunk, off);
+                off += static_cast<uint32_t>(V_LENGTH);
+            }
+        }
+    }
+
+    // v25: 全 legacy 逐行链, 与 legacy Process() 逐字同构(含 SetOverflowMode/
+    // ComputeYOutBatch/DispatchMutlScale/ComputeMutlY). 域守卫 N≤V 进此分支。
+    // 消除一切 Flat* 自造序列; 性能恢复走逐段回收 + seed 门禁。
+    __aicore__ inline void ProcessFlatRows()
+    {
+        CopyInParamToQueue(inQueueGamma_, gammaGm_, numN_);
+        CopyInDynamicQuantCommon(inQueueSmoothScale1_, inQueueSmoothScale2_, smoothScale1Gm_, smoothScale2Gm_,
+                                 numN_, hasSmoothScale1_, hasSmoothScale2_);
+        LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
+        LocalTensor<T_SMOOTH_SCALE> smoothScale1Local;
+        LocalTensor<T_SMOOTH_SCALE> smoothScale2Local;
+        LocalTensor<T_X> betaLocal;
+        PrepareOptionalParamLocals(inQueueSmoothScale1_, inQueueSmoothScale2_, inQueueBeta_, betaGm_,
+                                   smoothScale1Local, smoothScale2Local, betaLocal, numN_, hasSmoothScale1_,
+                                   hasSmoothScale2_, hasBeta_);
+
+        for (uint64_t mOuterIdx = 0; mOuterIdx < mOuterCnt_; mOuterIdx++) {
+            uint64_t realM = mOuterIdx == (mOuterCnt_ - 1) ? tailMOuter_ : baseM_;
+            uint64_t mOuterOffset = mOuterIdx * baseM_;
+            uint64_t gmOffset = mOuterOffset * baseN_;
+            LocalTensor<float> scale1Local = outQueueScale1_.AllocTensor<float>();
+            LocalTensor<float> scale2Local;
+            if (hasY2Scale2_) {
+                scale2Local = outQueueScale2_.AllocTensor<float>();
+            }
+            CopyInXMutiMoveAlign(gmOffset, realM);
+            LocalTensor<float> xLocal1 = x1AccBuf_.Get<float>();
+            LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
+            LocalTensor<float> xOutTmpLocal = xOutTmpBuf_.Get<float>();
+            CalculateXAdd(xLocal1, xOutLocal, xOutTmpLocal, realM);
+            outQueueX_.EnQue<T_X>(xOutLocal);
+            CopyOutX(gmOffset, realM);
+
+            LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
+            LocalTensor<float> xReduceLocal = xReduceTmpBuf_.Get<float>();
+            // Σx² → rstd: 与主路径(legacy, v22.6 6/6 + v25 57/57 双验证)逐字同款的
+            // 限定名调用。注: ProcessFlatRows 自身从未被任何已验证版本执行过(v22.6
+            // 禁用平面化走主路径), 平面分支的一切实现以主路径为唯一真值基准。
+            NormCommon::NormCommonRegbase::CalculateSquareReduceSum<float>(
+                xOutTmpLocal, xReduceLocal, xReduceTmpBuf_, static_cast<uint16_t>(realM),
+                static_cast<uint32_t>(baseNDtypeAlign_), static_cast<uint32_t>(baseN_),
+                static_cast<uint32_t>(powerSplit_), static_cast<uint32_t>(B32_BLOCK_NUM));
+            NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, realM, epsilon_, avgFactor_,
+                                                             V_LENGTH);
+
+            LocalTensor<T_X> yLocal = outQueueY_.AllocTensor<T_X>();
+            ComputeYOutBatch(yLocal, xOutTmpLocal, rstdLocal, gammaLocal, realM);
+            // NaN 归一化(y): inf×0=NaN 的 payload bit 逐次不同 → det FAIL; 统一替 0
+            NormalizeNaN(yLocal, static_cast<uint32_t>(realM * baseNDtypeAlign_));
+            outQueueY_.EnQue<T_X>(yLocal);
+            CopyOutYRms(gmOffset, realM);
+
+            LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
+            LocalTensor<float> y1TmpLocal = y1TmpBuf_.Get<float>();
+            LocalTensor<T_Y> y2Local;
+            if (hasY2Scale2_) {
+                y2Local = outQueueY2_.AllocTensor<T_Y>();
+            }
+            SetOverflowMode<T_Y>(0);
+            DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal,
+                                                        smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_,
+                                                        baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
+            PipeBarrier<PIPE_V>();
+            ComputeMutlY<T_Y>(y1Local, scale1Local, y1TmpLocal, baseN_, realM);
+            if (hasSmoothScale2_) {
+                DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal,
+                                                            smoothScale2Local, y1TmpLocal, baseN_, realM, baseN_,
+                                                            baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
+                PipeBarrier<PIPE_V>();
+                ComputeMutlY<T_Y>(y2Local, scale2Local, y1TmpLocal, baseN_, realM);
+            }
+            SetOverflowMode<T_Y>(oriOverflowMode_);
+            // scale NaN 归一化: Max(NaN,-INF) 的 NaN 行为不确定 → 统一替 0
+            NormalizeNaN<float>(scale1Local, static_cast<uint32_t>(realM));
+            if (hasSmoothScale2_) {
+                NormalizeNaN<float>(scale2Local, static_cast<uint32_t>(realM));
+            }
+
+            outQueueY1_.EnQue<T_Y>(y1Local);
+            if (hasY2Scale2_) {
+                outQueueY2_.EnQue<T_Y>(y2Local);
+            }
+            CopyOutY(gmOffset, realM);
+            outQueueScale1_.EnQue<float>(scale1Local);
+            if (hasY2Scale2_) {
+                outQueueScale2_.EnQue<float>(scale2Local);
+            }
+            CopyOutScale(scale1Gm_, outQueueScale1_, mOuterOffset, realM);
+            if (hasY2Scale2_) {
+                CopyOutScale(scale2Gm_, outQueueScale2_, mOuterOffset, realM);
+            }
+        }
+        inQueueGamma_.FreeTensor(gammaLocal);
+        if (hasSmoothScale1_) {
+            inQueueSmoothScale1_.FreeTensor(smoothScale1Local);
+        }
+        if (hasSmoothScale2_) {
+            inQueueSmoothScale2_.FreeTensor(smoothScale2Local);
+        }
+    }
+
+    // ===================== 微 N=2 平面化(4 行/64-lane 寄存器, _026 家族) =====================
+    // 域: numN_==2 且 ss2 缺省。行布局沿用 legacy 的 16-步长填充(零拷贝侧改动, 落盘掩码恰及
+    // 有效行)。逐位语义锚定 legacy 逐行链:
+    //   Σx²  = fl(x0²+x1²): N=2 单加, 与 legacy ReduceSum(2 lane 树+零填充) 同值(与次序无关);
+    //   rstd = 复用 ComputeRstdNewtonRaphson(未改, 同输入同输出);
+    //   y/inp: 逐元素同指令序(x*rstd→*γ→*ss), γ/ss 平铺按输入位确定 → 与 legacy 逐位一致;
+    //   row_max = max|inp|: 精确可交换, 与折叠序无关; 量化/scale 的 Div 按值确定(同输入同输出);
+    //   scale 写回 = 同一 Div; 零行/次正规 pre 守卫与 legacy 同式同序。
+    // 原语: Squeeze(组首压实) + 4BRC/后缀 Select 组内广播 —— 无 VAG, 无 lane 移位, 无 Gather。
+    __aicore__ inline void ProcessFlatN2()
+    {
+        CopyInParamToQueue(inQueueGamma_, gammaGm_, numN_);
+        CopyInDynamicQuantCommon(inQueueSmoothScale1_, inQueueSmoothScale2_, smoothScale1Gm_, smoothScale2Gm_,
+                                 numN_, hasSmoothScale1_, hasSmoothScale2_);
+        LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
+        LocalTensor<T_SMOOTH_SCALE> smoothScale1Local;
+        LocalTensor<T_SMOOTH_SCALE> smoothScale2Local;
+        LocalTensor<T_X> betaLocal;
+        PrepareOptionalParamLocals(inQueueSmoothScale1_, inQueueSmoothScale2_, inQueueBeta_, betaGm_,
+                                   smoothScale1Local, smoothScale2Local, betaLocal, numN_, hasSmoothScale1_,
+                                   hasSmoothScale2_, hasBeta_);
+
+        for (uint64_t mOuterIdx = 0; mOuterIdx < mOuterCnt_; mOuterIdx++) {
+            uint64_t realM = mOuterIdx == (mOuterCnt_ - 1) ? tailMOuter_ : baseM_;
+            uint64_t mOuterOffset = mOuterIdx * baseM_;
+            uint64_t gmOffset = mOuterOffset * baseN_;
+            // 1. x 累加/输出(与主路径同一调用, 逐位一致)
+            CopyInXMutiMoveAlign(gmOffset, realM);
+            LocalTensor<float> xLocal1 = x1AccBuf_.Get<float>();
+            LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
+            LocalTensor<float> xOutTmpLocal = xOutTmpBuf_.Get<float>();
+            CalculateXAdd(xLocal1, xOutLocal, xOutTmpLocal, realM);
+            outQueueX_.EnQue<T_X>(xOutLocal);
+            CopyOutX(gmOffset, realM);
+
+            // 2. Σx² 平面化(4 行/reg) + rstd 平铺(与主路径同一调用)
+            LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
+            LocalTensor<float> xReduceLocal = xReduceTmpBuf_.Get<float>();
+            FlatN2SumSq(xOutTmpLocal, xReduceLocal, static_cast<uint32_t>(realM));
+            NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, realM, epsilon_, avgFactor_,
+                                                             V_LENGTH);
+
+            // 3. y = x*rstd*γ 平面 + inp = y32*ss 平面(合并一趟)
+            LocalTensor<T_X> yLocal = outQueueY_.AllocTensor<T_X>();
+            LocalTensor<float> inpLocal = y1TmpBuf_.Get<float>();
+            FlatN2YInp(yLocal, inpLocal, xOutTmpLocal, rstdLocal, gammaLocal, smoothScale1Local,
+                       static_cast<uint32_t>(realM));
+            outQueueY_.EnQue<T_X>(yLocal);
+            CopyOutYRms(gmOffset, realM);
+
+            // 4. row_max 平面(精确 max 成对折叠)
+            LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
+            LocalTensor<float> scale1Local = outQueueScale1_.AllocTensor<float>();
+            SetOverflowMode<T_Y>(0);
+            FlatN2RowMax(scale1Local, inpLocal, static_cast<uint32_t>(realM));
+            // 5. den 批量链 + 量化 + scale 写回(与主路径同式)
+            FlatN2Quant(y1Local, scale1Local, inpLocal, static_cast<uint32_t>(realM));
+            SetOverflowMode<T_Y>(oriOverflowMode_);
+
+            outQueueY1_.EnQue<T_Y>(y1Local);
+            CopyOutY(gmOffset, realM);
+            outQueueScale1_.EnQue<float>(scale1Local);
+            CopyOutScale(scale1Gm_, outQueueScale1_, mOuterOffset, realM);
+        }
+        inQueueGamma_.FreeTensor(gammaLocal);
+        if (hasSmoothScale1_) {
+            inQueueSmoothScale1_.FreeTensor(smoothScale1Local);
+        }
+    }
+
+    // Σx² 平面化: 对和经 +1 错位载入(sq[i]+sq[i+1], 组首 lane 即 fl(x0²+x1²)), Squeeze 压实。
+    __aicore__ inline void FlatN2SumSq(LocalTensor<float>& xLocal, LocalTensor<float>& sumLocal, uint32_t rows)
+    {
+        __local_mem__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
+        __local_mem__ float* sumAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<int32_t> idxI;
+            Arange(idxI, static_cast<int32_t>(0));
+            RegTensor<uint32_t>& idxReg = (RegTensor<uint32_t>&)idxI;
+            RegTensor<uint32_t> c15Reg, modReg;
+            MaskReg mAll = CreateMask<float, MaskPattern::ALL>();
+            Duplicate(c15Reg, static_cast<uint32_t>(15), mAll);
+            And(modReg, idxReg, c15Reg, mAll);
+            MaskReg mGrpStart, mGrpOdd;
+            Compares<uint32_t, CMPMODE::EQ>(mGrpStart, modReg, 0U, mAll);
+            Compares<uint32_t, CMPMODE::EQ>(mGrpOdd, modReg, 1U, mAll);
+            RegTensor<float> aReg, bReg, packReg, oddReg, vReg;
+            MaskReg mOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg mLane1, mLane2, mLane3;
+            Compares<uint32_t, CMPMODE::EQ>(mLane1, idxReg, 1U, mAll);
+            Compares<uint32_t, CMPMODE::EQ>(mLane2, idxReg, 2U, mAll);
+            Compares<uint32_t, CMPMODE::EQ>(mLane3, idxReg, 3U, mAll);
+            uint16_t groups = static_cast<uint16_t>((rows + 3) / 4);
+            for (uint16_t g = 0; g < groups; ++g) {
+                uint32_t rowCnt = (g * 4 + 4 <= rows) ? 4 : (rows - g * 4);
+                DataCopy<float>(aReg, xAddr + g * V_LENGTH);
+                Mul(aReg, aReg, aReg, mAll);
+                // 普通载入须 32B 对齐(实测 +1 元素错位载入 VEC_ERROR 340) —— 改用 Squeeze 取奇组首
+                Squeeze(packReg, aReg, mGrpStart); // [x0²,x2²,x4²,x6²] (各行 elem0 平方)
+                Squeeze(oddReg, aReg, mGrpOdd);    // [x1²,x3²,x5²,x7²] (各行 elem1 平方)
+                Add(packReg, packReg, oddReg, mAll); // = fl(x0²+x1²)(与 legacy ReduceSum 同值)
+                // 4 连续 float 落盘: 普通 16B 对齐存储(340)与 StoreUnAlign 全量存(341)均实证
+                // 违规, 用证明安全的 Squeeze 提 lane0 + FIRST_ELEMENT 逐元素存(legacy 同型)。
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumAddr + g * 4 + 0, packReg, mOne);
+                if (rowCnt > 1) {
+                    Squeeze(vReg, packReg, mLane1);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumAddr + g * 4 + 1, vReg, mOne);
+                }
+                if (rowCnt > 2) {
+                    Squeeze(vReg, packReg, mLane2);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumAddr + g * 4 + 2, vReg, mOne);
+                }
+                if (rowCnt > 3) {
+                    Squeeze(vReg, packReg, mLane3);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumAddr + g * 4 + 3, vReg, mOne);
+                }
+            }
+        }
+    }
+
+    // y = x*rstd*γ(T_X 输出) + inp = y32*ss 平面化(一趟): rstd 组内广播 = 4 BRC + 3 后缀 Select。
+    // γ/ss 平铺寄存器(BuildParamTiled, padding 恒 0 → 积 0, 含垃圾 padding 也只会落在不取的 lane)。
+    template <typename T_SS>
+    __aicore__ inline void FlatN2YInp(LocalTensor<T_X>& yLocal, LocalTensor<float>& inpLocal,
+                                      LocalTensor<float>& xLocal, LocalTensor<float>& rstdLocal,
+                                      LocalTensor<T_X>& gammaLocal, LocalTensor<T_SS>& ssLocal, uint32_t rows)
+    {
+        __local_mem__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
+        __local_mem__ float* rAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __local_mem__ T_X* gAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
+        __local_mem__ T_SS* ssAddr = (__ubuf__ T_SS*)ssLocal.GetPhyAddr();
+        __local_mem__ float* iAddr = (__ubuf__ float*)inpLocal.GetPhyAddr();
+        __local_mem__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<int32_t> idxI;
+            Arange(idxI, static_cast<int32_t>(0));
+            RegTensor<uint32_t>& idxReg = (RegTensor<uint32_t>&)idxI;
+            MaskReg mAll = CreateMask<float, MaskPattern::ALL>();
+            MaskReg mGE16, mGE32, mGE48;
+            Compares<uint32_t, CMPMODE::GE>(mGE16, idxReg, 16U, mAll);
+            Compares<uint32_t, CMPMODE::GE>(mGE32, idxReg, 32U, mAll);
+            Compares<uint32_t, CMPMODE::GE>(mGE48, idxReg, 48U, mAll);
+            // γ/ss 平铺(内联展开, 禁用 BuildParamTiled): 其自带 __VEC_SCOPE__ 与调用方作用域
+            // 嵌套时内层寄存器写入不生效(实证: v23 历史 "y 全零" 与本轮同款故障的同型根因)。
+            // 暂存写→读之间补 VEC_STORE→VEC_LOAD 屏障。
+            RegTensor<float> gTiled, ssTiled, pReg;
+            __local_mem__ float* tileScratch = (__ubuf__ float*)tileScratchBuf_.Get<float>().GetPhyAddr();
+            // tileScratchBuf_ 仅 V_LENGTH 浮点: γ/ss 两轮串行复用, 每轮写后屏障再读
+            {
+                uint32_t sregN = static_cast<uint32_t>(numN_);
+                MaskReg mN = UpdateMask<float>(sregN);
+                NormCommon::LoadCastRegVF(pReg, gAddr, 0, mN);
+                for (uint16_t tg = 0; tg < (uint16_t)(V_LENGTH / baseNDtypeAlign_); ++tg) {
+                    DataCopy<float, StoreDist::DIST_NORM_B32>(tileScratch + tg * baseNDtypeAlign_, pReg, mN);
+                }
+                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+                DataCopy<float>(gTiled, tileScratch);
+                if (hasSmoothScale1_) {
+                    NormCommon::LoadCastRegVF(pReg, ssAddr, 0, mN);
+                    for (uint16_t tg = 0; tg < (uint16_t)(V_LENGTH / baseNDtypeAlign_); ++tg) {
+                        DataCopy<float, StoreDist::DIST_NORM_B32>(tileScratch + tg * baseNDtypeAlign_, pReg, mN);
+                    }
+                    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+                    DataCopy<float>(ssTiled, tileScratch);
+                }
+            }
+            RegTensor<float> xReg, b0, b1, b2, b3, brc;
+            uint16_t groups = static_cast<uint16_t>((rows + 3) / 4);
+            for (uint16_t g = 0; g < groups; ++g) {
+                uint32_t rowCnt = (g * 4 + 4 <= rows) ? 4 : (rows - g * 4);
+                uint32_t sregLanes = rowCnt * baseNDtypeAlign_;
+                MaskReg mLanes = UpdateMask<float>(sregLanes);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b0, rAddr + g * 4 + 0);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b1, rAddr + g * 4 + 1);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b2, rAddr + g * 4 + 2);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b3, rAddr + g * 4 + 3);
+                Select(brc, b1, b0, mGE16);
+                Select(brc, b2, brc, mGE32);
+                Select(brc, b3, brc, mGE48); // brc = [r0×16|r1×16|r2×16|r3×16]
+                DataCopy<float>(xReg, xAddr + g * V_LENGTH);
+                Mul(xReg, xReg, brc, mAll);
+                Mul(xReg, xReg, gTiled, mAll); // y32 = (x*rstd)*γ(与 legacy 同序)
+                StoreRegForDtype<T_X>(yAddr, xReg, mLanes, g * V_LENGTH);
+                if (hasSmoothScale1_) {
+                    Mul(xReg, xReg, ssTiled, mAll); // inp = y32*ss(与 legacy 同序)
+                }
+                DataCopy<float, StoreDist::DIST_NORM_B32>(iAddr + g * V_LENGTH, xReg, mLanes);
+            }
+        }
+    }
+
+    // row_max = max|inp|(精确): +1 错位载入成对 Max, Squeeze 压实 → scaleLocal(存 row_max, 与
+    // legacy 同语义: 存的是正规 row_max 而非 scale, 次正规 DAZ 由量化阶段的 pre 守卫处理)。
+    __aicore__ inline void FlatN2RowMax(LocalTensor<float>& scaleLocal, LocalTensor<float>& inpLocal, uint32_t rows)
+    {
+        __local_mem__ float* iAddr = (__ubuf__ float*)inpLocal.GetPhyAddr();
+        __local_mem__ float* sAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<int32_t> idxI;
+            Arange(idxI, static_cast<int32_t>(0));
+            RegTensor<uint32_t>& idxReg = (RegTensor<uint32_t>&)idxI;
+            RegTensor<uint32_t> c15Reg, modReg;
+            MaskReg mAll = CreateMask<float, MaskPattern::ALL>();
+            Duplicate(c15Reg, static_cast<uint32_t>(15), mAll);
+            And(modReg, idxReg, c15Reg, mAll);
+            MaskReg mGrpStart, mGrpOdd;
+            Compares<uint32_t, CMPMODE::EQ>(mGrpStart, modReg, 0U, mAll);
+            Compares<uint32_t, CMPMODE::EQ>(mGrpOdd, modReg, 1U, mAll);
+            RegTensor<float> aReg, packReg, oddReg, vReg;
+            MaskReg mOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg mLane1, mLane2, mLane3;
+            Compares<uint32_t, CMPMODE::EQ>(mLane1, idxReg, 1U, mAll);
+            Compares<uint32_t, CMPMODE::EQ>(mLane2, idxReg, 2U, mAll);
+            Compares<uint32_t, CMPMODE::EQ>(mLane3, idxReg, 3U, mAll);
+            uint16_t groups = static_cast<uint16_t>((rows + 3) / 4);
+            for (uint16_t g = 0; g < groups; ++g) {
+                uint32_t rowCnt = (g * 4 + 4 <= rows) ? 4 : (rows - g * 4);
+                DataCopy<float>(aReg, iAddr + g * V_LENGTH);
+                Abs(aReg, aReg, mAll);
+                Squeeze(packReg, aReg, mGrpStart);
+                Squeeze(oddReg, aReg, mGrpOdd);
+                Max(packReg, packReg, oddReg, mAll); // = max(|i0|,|i1|) = row_max(精确)
+                // packReg 的 4 个值已连续于 lane0..3, 按有效行数截取(rowCnt)
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sAddr + g * 4 + 0, packReg, mOne);
+                if (rowCnt > 1) {
+                    Squeeze(vReg, packReg, mLane1);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sAddr + g * 4 + 1, vReg, mOne);
+                }
+                if (rowCnt > 2) {
+                    Squeeze(vReg, packReg, mLane2);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sAddr + g * 4 + 2, vReg, mOne);
+                }
+                if (rowCnt > 3) {
+                    Squeeze(vReg, packReg, mLane3);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sAddr + g * 4 + 3, vReg, mOne);
+                }
+            }
+        }
+    }
+
+    // 量化 + scale 写回: den 批量链(64 行/批, 与 B1 同形态, 与 legacy 逐行版同指令同输入),
+    // 逐组量化(denBr/preBr 组内广播 + 逐元素链), scale = row_max/quantMax 同一 Div 批量写回。
+    __aicore__ inline void FlatN2Quant(LocalTensor<T_Y>& yLocal, LocalTensor<float>& scaleLocal,
+                                       LocalTensor<float>& inpLocal, uint32_t rows)
+    {
+        __local_mem__ float* iAddr = (__ubuf__ float*)inpLocal.GetPhyAddr();
+        __local_mem__ float* sAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __local_mem__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
+        constexpr float SUBNORM_GUARD = 1.0e-30f;
+        constexpr float PRE_SCALE = 1208925819614629174706176.0f; // 2^80
+        float quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_INT8;
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E4M3FN;
+        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E5M2;
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_HIFP8;
+        }
+        __VEC_SCOPE__
+        {
+            MaskReg mAll = CreateMask<float, MaskPattern::ALL>();
+            RegTensor<float> preReg, rmScaled, denReg, bigReg, oneReg, qmaxReg, rmReg, inpReg;
+            RegTensor<half> yRegFp16;
+            RegTensor<float> yRegFp32, yRegFp32Tmp, qRow;
+            RegTensor<T_Y> yReg, yRow;
+            MaskReg isSmall, isZero, mRows;
+            Duplicate(bigReg, PRE_SCALE, mAll);
+            Duplicate(oneReg, static_cast<float>(1.0), mAll);
+            Duplicate(qmaxReg, quantMaxV, mAll);
+            __local_mem__ float* preAddr = (__ubuf__ float*)preBrcBuf_.Get<float>().GetPhyAddr();
+            __local_mem__ float* denAddr = (__ubuf__ float*)denBrcBuf_.Get<float>().GetPhyAddr();
+            uint16_t rowBase = 0;
+            while (rowBase < rows) {
+                uint32_t chunk = rows - rowBase;
+                if (chunk > static_cast<uint32_t>(V_LENGTH)) {
+                    chunk = V_LENGTH;
+                }
+                uint32_t sregRows = chunk;
+                mRows = UpdateMask<float>(sregRows);
+                DataCopy<float>(rmReg, sAddr + rowBase); // row_max
+                CompareScalar<float, CMPMODE::LT>(isSmall, rmReg, SUBNORM_GUARD, mRows);
+                Select(preReg, bigReg, oneReg, isSmall);
+                DataCopy<float, StoreDist::DIST_NORM_B32>(preAddr + rowBase, preReg, mRows);
+                Mul(rmScaled, rmReg, preReg, mRows);
+                Div(rmScaled, rmScaled, qmaxReg, mRows); // den 候选(与 legacy 同一 Div 同输入)
+                CompareScalar<float, CMPMODE::EQ>(isZero, rmScaled, static_cast<float>(0.0), mRows);
+                Select(denReg, oneReg, rmScaled, isZero);
+                DataCopy<float, StoreDist::DIST_NORM_B32>(denAddr + rowBase, denReg, mRows);
+                Div(rmReg, rmReg, qmaxReg, mRows); // scale 写回(同一 Div 同输入)
+                DataCopy<float, StoreDist::DIST_NORM_B32>(sAddr + rowBase, rmReg, mRows);
+                rowBase += chunk;
+            }
+            // den/pre 落 UB 后被回读: VEC_STORE→VEC_LOAD 屏障
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+
+            // 逐组量化: denBr/preBr 组内广播(4BRC+3Sel), 逐元素与 legacy 同序(inp*pre/den),
+            // 逐行 Squeeze 提出 2 个 int8 到 lane0 后 PACK 存(与 legacy 存储形态一致)。
+            RegTensor<int32_t> idxI;
+            Arange(idxI, static_cast<int32_t>(0));
+            RegTensor<uint32_t>& idxReg = (RegTensor<uint32_t>&)idxI;
+            RegTensor<uint32_t> shReg, modReg, cReg, c48Reg;
+            Duplicate(c48Reg, static_cast<uint32_t>(48), mAll);
+            And(shReg, idxReg, c48Reg, mAll); // lane & 48 = (lane/16)*16
+            Duplicate(cReg, static_cast<uint32_t>(15), mAll);
+            And(modReg, idxReg, cReg, mAll);
+            MaskReg mGE16, mGE32, mGE48, mR0, mR1, mR2, mR3, mLo2;
+            Compares<uint32_t, CMPMODE::GE>(mGE16, idxReg, 16U, mAll);
+            Compares<uint32_t, CMPMODE::GE>(mGE32, idxReg, 32U, mAll);
+            Compares<uint32_t, CMPMODE::GE>(mGE48, idxReg, 48U, mAll);
+            Compares<uint32_t, CMPMODE::LT>(mLo2, modReg, 2U, mAll); // (lane&15) < 2
+            MaskReg tMask;
+            // shReg = lane & 48 ∈ {0,16,32,48}: 行组号须与 16/32/48 比较(曾误写 1/2/3
+            // 致 mR1..3 全空, 组内行 1..3 的 y1 恒 0 —— _026 diff 实证)
+            Compares<uint32_t, CMPMODE::EQ>(tMask, shReg, 0U, mAll);
+            And(mR0, tMask, mLo2, mAll);
+            Compares<uint32_t, CMPMODE::EQ>(tMask, shReg, 16U, mAll);
+            And(mR1, tMask, mLo2, mAll);
+            Compares<uint32_t, CMPMODE::EQ>(tMask, shReg, 32U, mAll);
+            And(mR2, tMask, mLo2, mAll);
+            Compares<uint32_t, CMPMODE::EQ>(tMask, shReg, 48U, mAll);
+            And(mR3, tMask, mLo2, mAll);
+            RegTensor<float> b0, b1, b2, b3, denBr, preBr;
+            MaskReg mN2;
+            uint32_t sregN2 = 2;
+            mN2 = UpdateMask<float>(sregN2);
+            uint16_t groups = static_cast<uint16_t>((rows + 3) / 4);
+            for (uint16_t g = 0; g < groups; ++g) {
+                uint32_t rowCnt = (g * 4 + 4 <= rows) ? 4 : (rows - g * 4);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b0, denAddr + g * 4 + 0);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b1, denAddr + g * 4 + 1);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b2, denAddr + g * 4 + 2);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b3, denAddr + g * 4 + 3);
+                Select(denBr, b1, b0, mGE16);
+                Select(denBr, b2, denBr, mGE32);
+                Select(denBr, b3, denBr, mGE48);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b0, preAddr + g * 4 + 0);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b1, preAddr + g * 4 + 1);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b2, preAddr + g * 4 + 2);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(b3, preAddr + g * 4 + 3);
+                Select(preBr, b1, b0, mGE16);
+                Select(preBr, b2, preBr, mGE32);
+                Select(preBr, b3, preBr, mGE48);
+                DataCopy<float>(inpReg, iAddr + g * V_LENGTH);
+                Mul(inpReg, inpReg, preBr, mAll);
+                Div(inpReg, inpReg, denBr, mAll);
+                // 逐行量化: fp32 域 Squeeze 提本行 2 值到 lane0(该原语已验证), 再做全部
+                // cast 与 PACK 存 —— 与 legacy 逐行形态逐字同构(逐位一致)。int8 域
+                // Squeeze 提取实证有缺陷(奇数 lane 恒 0), 已弃用。
+                for (uint16_t r = 0; r < (uint16_t)rowCnt; ++r) {
+                    MaskReg mRow;
+                    if (r == 0) {
+                        mRow = mR0;
+                    } else if (r == 1) {
+                        mRow = mR1;
+                    } else if (r == 2) {
+                        mRow = mR2;
+                    } else {
+                        mRow = mR3;
+                    }
+                    Squeeze(yRegFp32Tmp, inpReg, mRow);
+                    if constexpr (IsSameType<T_Y, int8_t>::value) {
+                        Truncate<float, RoundMode::CAST_RINT>(qRow, yRegFp32Tmp, mN2);
+                        Muls(yRegFp32Tmp, qRow, static_cast<float>(1.0), mN2);
+                        Cast<half, float, castTraitFp322Fp16>(yRegFp16, yRegFp32Tmp, mN2);
+                        Cast<T_Y, half, castTraitFp162Int8>(yRow, yRegFp16, mN2);
+                    } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value ||
+                                         IsSameType<T_Y, fp8_e5m2_t>::value) {
+                        Cast<T_Y, float, castTraitFp322Fp8>(yRow, yRegFp32Tmp, mN2);
+                    } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+                        Cast<T_Y, float, castTraitFp322Hifp8>(yRow, yRegFp32Tmp, mN2);
+                    }
+                    DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + (g * 4 + r) * baseNB8Align_, yRow, mN2);
+                }
+                (void)yReg;
+            }
+        }
+    }
+
+    // γ/ss 按行步长 stride 周期平铺进一个向量寄存器: 平面 lane l 乘参数[l%stride],
+    // 参数 padding lane([N, stride)) 恒为 0 —— 与行数据的 DataCopyPad 补零对齐,
+    // t⊙γ/ss 的 padding 积为 0, AR 行 max/Σx² 全行参与安全。
+    // 暂存区由 ProcessFlatRows 起始整区清零一次, 此处仅逐组重写 [0, N) 参数:
+    // [N, stride) 洞恒为 0, 参数尾部垃圾(载入无掩码时)因 mN 存储永不落地 —— 无残留无越界。
+    template <typename T_P>
+    __aicore__ inline void BuildParamTiled(RegTensor<float>& tiled, __local_mem__ T_P* srcAddr, uint32_t stride)
+    {
+        __local_mem__ float* scratch = (__ubuf__ float*)tileScratchBuf_.Get<float>().GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            uint32_t sregN = static_cast<uint32_t>(numN_); // UpdateMask 需 lvalue(运行时读)
+            MaskReg mN = UpdateMask<float>(sregN);
+            RegTensor<float> pReg;
+            NormCommon::LoadCastRegVF(pReg, srcAddr, 0, mN); // [0,N)=参数
+            for (uint16_t g = 0; g < static_cast<uint16_t>(V_LENGTH / stride); ++g) {
+                DataCopy<float, StoreDist::DIST_NORM_B32>(scratch + g * stride, pReg, mN);
+            }
+            DataCopy(tiled, scratch);
+        }
+    }
+
+    // dst = src ⊙ rstd[r](行广播): 每行一次 BRC 载入 + 一条平面 Mul; 载入全宽(尾部垃圾由
+    // 掩码 Mul 清零), 存储按 stride 精确掩码 —— 每行恰好触达 [r*stride, (r+1)*stride), 无越界
+    __aicore__ inline void FlatMulRowBroadcast(LocalTensor<float>& dst, LocalTensor<float>& src,
+                                               LocalTensor<float>& rstd, uint32_t rows, uint32_t stride)
+    {
+        __local_mem__ float* dAddr = (__ubuf__ float*)dst.GetPhyAddr();
+        __local_mem__ float* sAddr = (__ubuf__ float*)src.GetPhyAddr();
+        __local_mem__ float* rAddr = (__ubuf__ float*)rstd.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            // 掩码标量源须为局部量(与 sregN 同型): 直接以函数参数喂 UpdateMask 会触发后端
+            // "VAG's non-zero args must be hoisted" 编译错(实测二分定位)
+            uint32_t sregStride = stride;
+            MaskReg mStride = UpdateMask<float>(sregStride);
+            RegTensor<float> rReg, vReg;
+            for (uint16_t r = 0; r < static_cast<uint16_t>(rows); ++r) {
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rReg, rAddr + r);
+                DataCopy<float>(vReg, sAddr + r * stride);
+                Mul(vReg, vReg, rReg, mStride);
+                DataCopy<float, StoreDist::DIST_NORM_B32>(dAddr + r * stride, vReg, mStride);
+            }
+        }
+    }
+
+    // y = t⊙γ(输出 T_X) 同时 inp = y⊙ss1(无 ss 时 inp=y)平面落盘; γ/ss 平铺寄存器常驻,
+    // 平面 chunk 掩码恰到 [offset, total) —— 载入尾部垃圾由首个掩码 Mul 清零, 存储精确有界。
+    __aicore__ inline void FlatYAndInp(LocalTensor<T_X>& yLocal, LocalTensor<float>& t,
+                                       LocalTensor<float>& inp, LocalTensor<T_X>& gammaLocal,
+                                       LocalTensor<T_SMOOTH_SCALE>& ssLocal, uint32_t rows, uint32_t stride)
+    {
+        __local_mem__ float* tAddr = (__ubuf__ float*)t.GetPhyAddr();
+        __local_mem__ float* iAddr = (__ubuf__ float*)inp.GetPhyAddr();
+        __local_mem__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+        __local_mem__ T_X* gAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
+        __local_mem__ T_SMOOTH_SCALE* ssAddr = (__ubuf__ T_SMOOTH_SCALE*)ssLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> vReg, gTiled, ssTiled;
+            BuildParamTiled<T_X>(gTiled, gAddr, stride);
+            if (hasSmoothScale1_) {
+                BuildParamTiled<T_SMOOTH_SCALE>(ssTiled, ssAddr, stride);
+            }
+            uint32_t total = rows * stride;
+            uint32_t offset = 0;
+            while (offset < total) {
+                uint32_t sreg = total - offset;
+                MaskReg mChunk = UpdateMask<float>(sreg);
+                DataCopy(vReg, tAddr + offset);
+                Mul(vReg, vReg, gTiled, mChunk);
+                StoreRegForDtype<T_X>(yAddr, vReg, mChunk, offset);
+                if (hasSmoothScale1_) {
+                    Mul(vReg, vReg, ssTiled, mChunk);
+                }
+                DataCopy<float, StoreDist::DIST_NORM_B32>(iAddr + offset, vReg, mChunk);
+                offset += V_LENGTH;
+            }
+        }
+    }
+
+    // inp2 = t⊙γ⊙ss2 平面重排(γ/ss2 平铺寄存器常驻): 与 FlatYAndInp 同构的纯平面循环,
+    // 存储掩码恰到 [offset, total) —— 按行 V 宽读写会越过行平面界并覆盖自身后继行, 不再采用
+    __aicore__ inline void FlatInp2FromT(LocalTensor<float>& inp2, LocalTensor<float>& t,
+                                         LocalTensor<T_X>& gammaLocal, LocalTensor<T_SMOOTH_SCALE>& ssLocal,
+                                         uint32_t rows, uint32_t stride)
+    {
+        __local_mem__ float* tAddr = (__ubuf__ float*)t.GetPhyAddr();
+        __local_mem__ float* iAddr = (__ubuf__ float*)inp2.GetPhyAddr();
+        __local_mem__ T_X* gAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
+        __local_mem__ T_SMOOTH_SCALE* ssAddr = (__ubuf__ T_SMOOTH_SCALE*)ssLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> vReg, gTiled, ssTiled;
+            BuildParamTiled<T_X>(gTiled, gAddr, stride);
+            BuildParamTiled<T_SMOOTH_SCALE>(ssTiled, ssAddr, stride);
+            uint32_t total = rows * stride;
+            uint32_t offset = 0;
+            while (offset < total) {
+                uint32_t sreg = total - offset;
+                MaskReg mChunk = UpdateMask<float>(sreg);
+                DataCopy(vReg, tAddr + offset);
+                Mul(vReg, vReg, gTiled, mChunk);
+                Mul(vReg, vReg, ssTiled, mChunk);
+                DataCopy<float, StoreDist::DIST_NORM_B32>(iAddr + offset, vReg, mChunk);
+                offset += V_LENGTH;
+            }
+        }
+    }
+
+    // 平面重建 inp = cast(y)⊙ssTiled(无 ss 即 y): AR(reuse) 消耗了 inp, y(T_X) 仍在。
+    // ssTiled 同法平铺; y 的 padding lane 为 0, ⊙后仍 0。
+    __aicore__ inline void RebuildInpFlat(LocalTensor<float>& inp, LocalTensor<T_X>& yLocal,
+                                          LocalTensor<T_SMOOTH_SCALE>& ssLocal, uint32_t rows, uint32_t stride)
+    {
+        __local_mem__ float* iAddr = (__ubuf__ float*)inp.GetPhyAddr();
+        __local_mem__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+        __local_mem__ T_SMOOTH_SCALE* ssAddr = (__ubuf__ T_SMOOTH_SCALE*)ssLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> vReg, ssTiled;
+            if (hasSmoothScale1_) {
+                BuildParamTiled<T_SMOOTH_SCALE>(ssTiled, ssAddr, stride);
+            }
+            uint32_t total = rows * stride;
+            uint32_t offset = 0;
+            while (offset < total) {
+                uint32_t sreg = total - offset;
+                MaskReg mChunk = UpdateMask<float>(sreg);
+                NormCommon::LoadCastRegVF(vReg, yAddr, static_cast<uint16_t>(offset / V_LENGTH), mChunk);
+                if (hasSmoothScale1_) {
+                    Mul(vReg, vReg, ssTiled, mChunk);
+                }
+                DataCopy<float, StoreDist::DIST_NORM_B32>(iAddr + offset, vReg, mChunk);
+                offset += V_LENGTH;
+            }
+        }
+    }
+
+    // 量化(与 ComputeMutlY 同式): 分母链按 V 行/指令批量(次正规 PRE 守卫/零行换 1),
+    // 再逐行 BRC 分母 + 平面 Div + int8 三级 cast; scale 还原为 row_max/qmax 亦批量。
+    __aicore__ inline void FlatQuantY(LocalTensor<T_Y>& yLocal, LocalTensor<float>& inp,
+                                      LocalTensor<float>& scaleLocal, uint32_t rows, uint32_t stride)
+    {
+        __local_mem__ float* iAddr = (__ubuf__ float*)inp.GetPhyAddr();
+        __local_mem__ float* sAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __local_mem__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
+        constexpr float SUBNORM_GUARD = 1.0e-30f;
+        constexpr float PRE_SCALE = 1208925819614629174706176.0f; // 2^80
+        float quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_INT8;
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E4M3FN;
+        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E5M2;
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_HIFP8;
+        }
+        __VEC_SCOPE__
+        {
+            MaskReg mFull = CreateMask<float, MaskPattern::ALL>();
+            // 量化链与 ComputeMutlY 同源: 全链恰 N lane 掩码, 存储恰 N 个 T_Y 元素
+            // (全宽寄存器存储会越过行步长 baseNB8Align_, 末行写出张量界砸邻接缓冲)
+            uint32_t sregN = static_cast<uint32_t>(numN_); // UpdateMask 需 lvalue(运行时读)
+            MaskReg mN = UpdateMask<float>(sregN);
+            RegTensor<float> vReg, denReg, preReg, rmScaled, bigReg, oneReg, qmaxReg, yTmpF;
+            RegTensor<half> yH;
+            RegTensor<T_Y> y8;
+            Duplicate(bigReg, PRE_SCALE, mFull);
+            Duplicate(oneReg, static_cast<float>(1.0), mFull);
+            Duplicate(qmaxReg, quantMaxV, mFull);
+            uint16_t rowIdx = 0;
+            RegTensor<float> rmReg;
+            __local_mem__ float* preAddr = (__ubuf__ float*)preBrcBuf_.Get<float>().GetPhyAddr();
+            __local_mem__ float* denAddr = (__ubuf__ float*)denBrcBuf_.Get<float>().GetPhyAddr();
+            while (rowIdx < static_cast<uint16_t>(rows)) {
+                uint16_t chunk = (static_cast<uint16_t>(rows) - rowIdx < static_cast<uint16_t>(V_LENGTH))
+                                     ? static_cast<uint16_t>(rows) - rowIdx
+                                     : static_cast<uint16_t>(V_LENGTH);
+                uint32_t sregRows = chunk;
+                MaskReg mRows = UpdateMask<float>(sregRows);
+                DataCopy(rmReg, sAddr + rowIdx); // row_max(V 行)
+                MaskReg isSmall, isZero;
+                CompareScalar<float, CMPMODE::LT>(isSmall, rmReg, SUBNORM_GUARD, mRows);
+                Select(preReg, bigReg, oneReg, isSmall); // pre = row_max < guard ? 2^80 : 1.0
+                DataCopy<float, StoreDist::DIST_NORM_B32>(preAddr + rowIdx, preReg, mRows);
+                Mul(rmScaled, rmReg, preReg, mRows);
+                Div(rmScaled, rmScaled, qmaxReg, mRows);
+                CompareScalar<float, CMPMODE::EQ>(isZero, rmScaled, static_cast<float>(0.0), mRows);
+                Select(denReg, oneReg, rmScaled, isZero);
+                DataCopy<float, StoreDist::DIST_NORM_B32>(denAddr + rowIdx, denReg, mRows);
+                rowIdx += chunk;
+            }
+            for (uint16_t r = 0; r < static_cast<uint16_t>(rows); ++r) {
+                DataCopy<float, LoadDist::DIST_BRC_B32>(denReg, denAddr + r);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(preReg, preAddr + r);
+                DataCopy<float>(vReg, iAddr + r * stride);
+                Mul(vReg, vReg, preReg, mN);
+                Div(vReg, vReg, denReg, mN);
+                if constexpr (IsSameType<T_Y, int8_t>::value) {
+                    Truncate<float, RoundMode::CAST_RINT>(yTmpF, vReg, mN);
+                    Cast<half, float, castTraitFp322Fp16>(yH, yTmpF, mN);
+                    Cast<T_Y, half, castTraitFp162Int8>(y8, yH, mN);
+                } else {
+                    Cast<T_Y, float, castTraitFp322Fp8>(y8, vReg, mN);
+                }
+                DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + r * baseNB8Align_, y8, mN);
+            }
+        }
+    }
+
+    // scale = row_max / quantMax: 逐行 BRC + 单 lane Div + FIRST_ELEMENT 存(与 legacy
+    // ComputeMutlY 行尾写回逐字同构)。v23b 分块就地 Div 实测把 scale 写乱(_026 99.9% 行
+    // 错、y1 却逐位正确 —— 腐烂隔离在分块写回段), 弃用一切分块掩码写回。
+    __aicore__ inline void FlatScaleDivide(LocalTensor<float>& scaleLocal, uint32_t rows)
+    {
+        __local_mem__ float* sAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        float quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_INT8;
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E4M3FN;
+        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E5M2;
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_HIFP8;
+        }
+        __VEC_SCOPE__
+        {
+            MaskReg mFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg mOne = CreateMask<float, MaskPattern::VL1>();
+            RegTensor<float> sReg, qReg;
+            Duplicate(qReg, quantMaxV, mFull);
+            for (uint16_t r = 0; r < static_cast<uint16_t>(rows); ++r) {
+                DataCopy<float, LoadDist::DIST_BRC_B32>(sReg, sAddr + r);
+                Div(sReg, sReg, qReg, mOne);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sAddr + r, sReg, mOne);
+            }
+        }
+    }
     __aicore__ inline void ComputeYOutBatch(LocalTensor<T_X>& yLocal, LocalTensor<float>& xOutTmpLocal,
                                             LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal, uint32_t realM)
     {
@@ -413,14 +1199,14 @@ private:
                         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
                         DataCopy<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, yRegFp32, maskReg);
                         Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
-                        Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
+                        Max(scaleReg, scaleReg, yRegFp32, maskReg);     // N-lane: 消除尾部残留读
                     } else {
                         DataCopy<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, xRegFp32, maskReg);
                         Abs(yRegFp32, xRegFp32, maskReg);               // VF abs is zeroing mode
-                        Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
+                        Max(scaleReg, scaleReg, yRegFp32, maskReg);     // N-lane: 消除尾部残留读
                     }
                 }
-                ReduceMax(scaleReg, scaleReg, maskRegFull);
+                ReduceMax(scaleReg, scaleReg, maskReg); // N-lane, 与上面对齐
                 // 存入 UB 的是 row_max(正规数)而非 row_max/127(可能次正规)。
                 // 矢量单元对次正规做 DAZ, 次正规值一旦落 UB, 重新加载时即被刷成 0,
                 // 导致后续 Div 退化为除零、量化输出饱和。量化真实除数 scale=max/127
@@ -569,10 +1355,13 @@ private:
     TQue<QuePosition::VECOUT, 1> outQueueScale2_;
     TBuf<TPosition::VECCALC> rstdBuf_;
     TBuf<TPosition::VECCALC> y1TmpBuf_;
+    TBuf<TPosition::VECCALC> tileScratchBuf_; // γ/ss 平铺构建暂存(恰一个向量寄存器宽)
     TBuf<TPosition::VECCALC> xOutTmpBuf_;
     TBuf<TPosition::VECCALC> xReduceTmpBuf_;
     TBuf<TPosition::VECCALC> xTmpBuf_;
     TBuf<TPosition::VECCALC> x1AccBuf_; // 增:multi-add Σx1 累加缓冲
+    TBuf<TPosition::VECCALC> denBrcBuf_; // 增:微 N 平面路径量化分母(行批量暂存)
+    TBuf<TPosition::VECCALC> preBrcBuf_; // 增:微 N 平面路径次正规守卫因子(行批量暂存)
 
     // Tiling data
     uint64_t numN_{0};

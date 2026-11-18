@@ -488,7 +488,8 @@ uint64_t MultiAddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM
     totalSize += 1 * B32_BLOCK_NUM * sizeof(float);                   // rstdLo(两段式 rstd 低位段)
     totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
     totalSize += 1 * tilingParams.vecLength * sizeof(float);          // tempBuf
-    if ((tilingType == TILING_TYPE_SPILT || tilingType == TILING_TYPE_NSPLIT) && tilingParams.numM == 1) {
+    if ((tilingType == TILING_TYPE_SPILT || tilingType == TILING_TYPE_NSPLIT) &&
+        tilingParams.numM >= 1 && tilingParams.numM * 2 <= tilingParams.totalCoreNum) {
         // N-split 跨核合并槽: partOutBuf_ + partInBuf_ 各 4 槽 × 64B(kernel PART_SLOTS_PER_CORE
         // 同源)。powerSplit 按"贴满 UB"选择, 漏记这 512B 会令 InitBuffer 实际分配越界 → 设备侧
         // EZ9999。仅 numM==1(nSplit 唯一启用域)预留, M>1 的 split 决策逐位不变。
@@ -555,9 +556,15 @@ uint64_t MultiAddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(uint64_t baseM, u
                  tilingParams.xDtypeSize; // outQueueY_(y RmsNorm 输出,double buffer;multi-add 增,原漏算致 PERF 大 shape
                                           // UB 越界 VEC_ERROR/bug#3)
     totalSize += baseM * (baseNB8Align * sizeof(int8_t) * DOUBLE_BUFFER + // y1 * double
-                          baseNB32Align * sizeof(float));                 // y1Tmp
+                          // y1Tmp: 微 N 平面路径按 dtype 对齐步长(N≤8 且 fp16/bf16 时 8<16)
+                          (baseNB32Align > baseNDtypeAlign ? baseNB32Align : baseNDtypeAlign) *
+                              sizeof(float));
+    // y1Tmp 尾部恒定附加一个向量寄存器宽, 作 γ/ss 按行步长平铺暂存(kernel 侧 V_LENGTH*4B,
+    // 与行数无关 —— 尾批 realM 再小也不越界)
+    totalSize += ONCE_VECTOR_SIZE;
     totalSize += 2 * ubFactorRstd * sizeof(float);                        // rstd/xReduceTmp
     totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float);            // Scale1 * double
+    totalSize += 2 * ubFactorRstd * sizeof(float);                        // denBrc/preBrc(微 N 平面路径)
     totalSize += baseM * firstVcaddLength * sizeof(float);                // xTmp
     if (tilingParams.hasY2Scale2) {
         totalSize += baseM * (baseNB8Align * sizeof(int8_t) * DOUBLE_BUFFER); // y2 * double
@@ -659,52 +666,55 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::TrySplitTiling()
     return false;
 }
 
-// numM==1 且 split 档: 把整行 N 分段给 K 个核。协议(host/kernel 同源, 无 tiling 新字段, 无经验常数):
-//   K      = min(totalCoreNum, numN / powerSplit)   ← 上限由算法自身量子导出: 每核至少 1 个完整 chunk
-//   segLen = CeilAlign(CeilDiv(numN, K), powerSplit)
-//   segTail= numN - (K-1)*segLen
-// 启用前置条件: K>=2 且 segTail>=powerSplit(段长以 powerSplit 为量子, 任意段 >= powerSplit 是
-// 内核 powerTail 无符号运算的不变量 —— 域前置条件而非阈值); 不满足则回落恒正确的单核路径。
-// 内核对 numM==1 && block_dim>1 按同一公式推导(相同输入 → 相同输出, 两侧不可能分歧)。
+// 行×列二维划分(issue#43 全量修复): numM < 核数 且 split 档时, 每行分 K2 个列段,
+// 总块数 = numM*K2(≤核数)。协议(tiling 字段同 v15, kernel 同源推导):
+//   K2 = totalCoreNum / numM (整除, numM==1 时即全核 —— 与 v15 行为完全一致)
+//   每行列分段: quanta=ceil(N/(K2*ps)); segLen=ps*quanta(负载均衡最优); K2'=ceil(N/segLen)
+//   nSplitNum = numM*K2'(总块数=block_dim); kernel: row=blockIdx/K2', seg=blockIdx%K2'
+// 启用前置条件: K2>=2(列方向有并行空间) 且 segTail>=ps; 否则回落 legacy 路径。
+// 作用域: 1 <= numM <= totalCoreNum/2(行数把核占满一半以上时列切分无收益)。
 void MultiAddRmsNormDynamicQuantRegbaseTiling::TryNSplitTiling()
 {
     tilingParams.nSplitNum = 1;
     tilingParams.nSegLen = 0;
     tilingParams.nSegTail = 0;
-    if (tilingParams.tilingType != TILING_TYPE_SPILT || tilingParams.numM != 1 ||
-        tilingParams.totalCoreNum <= 1 || tilingParams.powerSplit == 0) {
+    if (tilingParams.tilingType != TILING_TYPE_SPILT || tilingParams.numM < 1 ||
+        tilingParams.totalCoreNum <= 1 || tilingParams.powerSplit == 0 ||
+        tilingParams.numM * 2 > tilingParams.totalCoreNum) {
         return;
     }
-    uint64_t maxK = tilingParams.numN / tilingParams.powerSplit;
-    uint64_t k = (tilingParams.totalCoreNum < maxK) ? tilingParams.totalCoreNum : maxK;
-    if (k < 2) {
+    uint64_t k2 = tilingParams.totalCoreNum / tilingParams.numM;
+    if (k2 < 2) {
         return;
     }
-    // 封闭式划分(负载均衡最优): q 取 ceil 使最大段长在"≤K0 核 + ps 量化"的全体划分中可证最小
-    //   —— 每遍耗时 ∝ 最大段长(等最慢核), 均衡直接决定加速比(N=2M/ps=4096: q=8 → 64 段
-    //   ×32768 完美均分; 旧 floor 式 q=7 → 尾段 59648≈2.05×segLen, 实测拖慢 ~2 倍)。
-    //   segLen = ps*q; K = ceil(N/segLen) ≤ K0; segTail = N-(K-1)*segLen ∈ [1, segLen]。
-    //   segTail ≥ ps 由防御守卫保证(不满足回落单核, 数学上仅极薄余数形态可达)。
-    uint64_t quanta = Ops::Base::CeilDiv(tilingParams.numN, k * tilingParams.powerSplit);
+    // 封闭式划分(负载均衡最优): q 取 ceil 使最大段长在"≤K2 核 + ps 量化"的全体划分中可证最小
+    //   (N=2M/ps=4096/K2=72: q=8 → 64 段×32768 完美均分; floor 式尾段 2.05×拖慢 ~2 倍)。
+    uint64_t quanta = Ops::Base::CeilDiv(tilingParams.numN, k2 * tilingParams.powerSplit);
     uint64_t segLen = quanta * tilingParams.powerSplit;
     if (segLen < tilingParams.powerSplit) {
         return; // 防御
     }
     uint64_t segCnt = Ops::Base::CeilDiv(tilingParams.numN, segLen);
     uint64_t segTail = tilingParams.numN - (segCnt - 1) * segLen;
-    if (segCnt < 2 || segTail < tilingParams.powerSplit) {
-        return; // 段数不足或尾段过薄: 回落单核
+    // 尾段吸收修正(一步, 可证): tail<ps 时段数减一、尾段并入 → 新尾段 = tail+segLen
+    // ∈ (segLen, 2·segLen), 恒 ≥ ps。修 N=100K=6×16K+1792 类形态被"尾段过薄"守卫
+    // 误杀回落的缺陷(否则中 M 大 N 家族无法启用二维划分)。
+    if (segTail < tilingParams.powerSplit) {
+        if (segCnt < 3) {
+            return; // N < 2*ps(近似): 列不可再分, 回落 legacy
+        }
+        segCnt -= 1;
+        segTail += segLen;
     }
-    k = segCnt;
-    tilingParams.nSplitNum = k;
+    tilingParams.nSplitNum = tilingParams.numM * segCnt;
     tilingParams.nSegLen = segLen;
     tilingParams.nSegTail = segTail;
-    tilingParams.usedCoreNum = k;
+    tilingParams.usedCoreNum = tilingParams.nSplitNum;
     tilingParams.mPerCore = 1;
     tilingParams.mLastCore = 1;
     tilingParams.tilingType = TILING_TYPE_NSPLIT; // key 104: 静态绑定 MIX 任务类型(SyncAll 资源)
-    OP_LOGI(nodeName.c_str(), "NSplit tiling: K=%lu, segLen=%lu, segTail=%lu, N=%lu.", k, segLen, segTail,
-            tilingParams.numN);
+    OP_LOGI(nodeName.c_str(), "NSplit2D tiling: M=%lu, K2=%lu, segLen=%lu, segTail=%lu, N=%lu, blocks=%lu.",
+            tilingParams.numM, segCnt, segLen, segTail, tilingParams.numN, tilingParams.nSplitNum);
 }
 
 ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
@@ -794,10 +804,11 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::GetWorkspaceSize()
     tilingParams.workspaceSize = 0;
     if (TILING_TYPE_SPILT == tilingParams.tilingType || TILING_TYPE_NSPLIT == tilingParams.tilingType) {
         if (tilingParams.nSplitNum > 1) {
-            // N-split: 暂存区按"每面积恰好一整行"布局(各核只写自己的段), 另加每核 4×64B 合并槽。
-            // 面积基址 = i*numN, 段内偏移 = blockIdx*nSegLen, 与内核 InitBuffer 同源约定。
+            // N-split 2D: 暂存区按"每面积 M 整行"布局(各核只写自己 (row,seg) 段),
+            // 面积基址 = i*M*N, 段内偏移 = row*N + blockIdx_in_row*nSegLen, 与内核同源;
+            // 另加每核 4×64B 合并槽(块数 = M*K2)。
             tilingParams.workspaceSize =
-                WORKSPACE_COUNT * tilingParams.numN * sizeof(float) +
+                WORKSPACE_COUNT * tilingParams.numM * tilingParams.numN * sizeof(float) +
                 tilingParams.nSplitNum * N_SPLIT_PARTIAL_CORE_BYTES;
         } else {
             tilingParams.workspaceSize =
