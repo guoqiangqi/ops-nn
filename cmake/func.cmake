@@ -132,6 +132,13 @@ function(add_tiling_modules)
       add_library(${OPHOST_NAME}_tiling_obj OBJECT)
       add_dependencies(${OPHOST_NAME}_tiling_obj json)
     endif()
+    # 本函数在首个含 tiling 源的算子目录执行(即共享 target 编译规则的生成目录)，
+    # 就地应用根上预登记的附加编译宏，使 per-source 属性对 target 全部规则可见
+    get_property(_preset_compat_files GLOBAL PROPERTY OPHOST_PRESET_COMPAT_FILES)
+    get_property(_preset_compat_defs GLOBAL PROPERTY OPHOST_PRESET_COMPAT_DEFS)
+    if(_preset_compat_files AND _preset_compat_defs)
+      set_source_files_properties(${_preset_compat_files} PROPERTIES COMPILE_DEFINITIONS "${_preset_compat_defs}")
+    endif()
     target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${OP_TILING_INCLUDE})
     # 始终编译 QueryBank 知识库查询实现相关源文件（file GLOB 不存在的文件会被静默跳过）
     file(GLOB RUNTIME_KB_SRC ${OPS_NN_DIR}/common/src/op_host/bank_mgr/*.cpp)
