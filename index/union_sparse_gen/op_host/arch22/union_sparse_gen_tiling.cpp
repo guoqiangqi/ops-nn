@@ -80,10 +80,9 @@ ge::graphStatus InitializeSemantic(gert::TilingContext* context, const TilingSpe
     tiling->hasSeqUsedKv = context->GetOptionalInputDesc(Contract::kUsedKvInput) != nullptr ? 1 : 0;
     if (context->GetOptionalInputDesc(Contract::kCuQInput) == nullptr) {
         tiling->qSlotSize = tiling->hasSeqUsedQ ? (batch > 0 ? totalQ / batch : 0) :
-                                                std::min(totalQ, *attrs->GetInt(Contract::kMaxQ));
+                                                  std::min(totalQ, *attrs->GetInt(Contract::kMaxQ));
     }
-    tiling->fixedKvSeqlen = !tiling->hasCuSqlenKv && !tiling->hasSeqUsedKv ?
-                              *attrs->GetInt(Contract::kMaxKv) : 0;
+    tiling->fixedKvSeqlen = !tiling->hasCuSqlenKv && !tiling->hasSeqUsedKv ? *attrs->GetInt(Contract::kMaxKv) : 0;
     return ge::GRAPH_SUCCESS;
 }
 

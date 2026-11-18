@@ -20,8 +20,8 @@ struct Result {
 
 // Shape inference deliberately has no tensor/context argument: only host metadata
 // participates. Length values are consumed by the device kernel, never by inference.
-inline bool Resolve(int64_t totalQ, int64_t topK, int64_t batch, int64_t width,
-                    int64_t groups, int64_t capacity, Result& result, int64_t residual = 0)
+inline bool Resolve(int64_t totalQ, int64_t topK, int64_t batch, int64_t width, int64_t groups, int64_t capacity,
+                    Result& result, int64_t residual = 0)
 {
     const int64_t maximum = std::numeric_limits<int64_t>::max();
     if (totalQ < 0 || topK <= 0 || batch < 0 || width != 8 || (residual != 0 && residual != 1)) {

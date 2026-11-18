@@ -119,11 +119,11 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseGenWa
                 kvLen = static_cast<OffsetT>(seqUsedKv[request]);
             } else {
                 kvLen = cuSqlenKv != nullptr ? static_cast<OffsetT>(cuSqlenKv[request + 1] - cuSqlenKv[request]) :
-                                                 fixedKvSeqlen;
+                                               fixedKvSeqlen;
             }
         } else {
             kvLen = cuSqlenKv != nullptr ? static_cast<OffsetT>(cuSqlenKv[request + 1] - cuSqlenKv[request]) :
-                                                 fixedKvSeqlen;
+                                           fixedKvSeqlen;
         }
         const OffsetT requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
         const OffsetT effectiveLogicalBlocks = requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks :
@@ -403,7 +403,8 @@ private:
                 reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, OffsetT(work),
                 OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ),
                 OffsetT(tiling_->topK), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize),
-                OffsetT(tiling_->blockY), OffsetT(n), OffsetT(tiling_->fixedKvSeqlen), OffsetT(tiling_->qSlotSize), tiling_->residualBlockMode != 0);
+                OffsetT(tiling_->blockY), OffsetT(n), OffsetT(tiling_->fixedKvSeqlen), OffsetT(tiling_->qSlotSize),
+                tiling_->residualBlockMode != 0);
             PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -439,8 +440,8 @@ private:
             unionCount_, exactMask_, table, presence, keys, bits, state, OffsetT(start), OffsetT(count),
             OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ), OffsetT(tiling_->topK),
             OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize), OffsetT(tiling_->blockY),
-            OffsetT(plan_->tableBlockCapacity), OffsetT(plan_->compactCapacity), OffsetT(tiling_->fixedKvSeqlen), OffsetT(tiling_->qSlotSize),
-            tiling_->residualBlockMode != 0);
+            OffsetT(plan_->tableBlockCapacity), OffsetT(plan_->compactCapacity), OffsetT(tiling_->fixedKvSeqlen),
+            OffsetT(tiling_->qSlotSize), tiling_->residualBlockMode != 0);
     }
     template <typename OffsetT, bool Causal>
     __aicore__ inline void LaunchMembershipMode(int64_t start, int64_t count)
@@ -511,16 +512,16 @@ private:
               bool CheckCapacity>
     __aicore__ inline void LaunchWarpMergeCapacity(int64_t start, int64_t count)
     {
-        asc_vf_call<UnionSparseGenWarpMergeCore<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, BlockY, Causal,
-                                              CheckCapacity>>(
+        asc_vf_call<
+            UnionSparseGenWarpMergeCore<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, BlockY, Causal, CheckCapacity>>(
             dim3(ThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
             unionCount_, exactMask_, static_cast<OffsetT>(start), static_cast<OffsetT>(count),
             static_cast<OffsetT>(tiling_->numGroups), static_cast<OffsetT>(tiling_->batchSize),
             static_cast<OffsetT>(tiling_->totalQ), static_cast<OffsetT>(tiling_->topK),
             static_cast<OffsetT>(logicalBlocks_), static_cast<OffsetT>(tiling_->unionCapacity),
             static_cast<OffsetT>(tiling_->unionSize), static_cast<OffsetT>(tiling_->blockY),
-            static_cast<OffsetT>(tiling_->fixedKvSeqlen), static_cast<OffsetT>(tiling_->qSlotSize), seqUsedQ_ != nullptr,
-            seqUsedKv_ != nullptr);
+            static_cast<OffsetT>(tiling_->fixedKvSeqlen), static_cast<OffsetT>(tiling_->qSlotSize),
+            seqUsedQ_ != nullptr, seqUsedKv_ != nullptr);
     }
 
 private:

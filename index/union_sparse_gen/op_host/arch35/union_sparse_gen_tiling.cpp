@@ -79,8 +79,8 @@ ge::graphStatus InitializeSemantic(gert::TilingContext* context, const TilingSpe
     // Sorted, non-residual kernels resolve variable KV lengths on the device.
     // An unknown host-side logical domain must not disable their INT32 path.
     const bool runtimeGeometry = *sortedAttr && *residualAttr == 0 &&
-                                (context->GetOptionalInputDesc(Contract::kCuKvInput) != nullptr ||
-                                 context->GetOptionalInputDesc(Contract::kUsedKvInput) != nullptr);
+                                 (context->GetOptionalInputDesc(Contract::kCuKvInput) != nullptr ||
+                                  context->GetOptionalInputDesc(Contract::kUsedKvInput) != nullptr);
     const bool useInt32 = totalQ <= std::numeric_limits<int32_t>::max() - Plan::kMaxGroupWidth &&
                           ProductFitsInt32({heads, totalQ}) && ProductFitsInt32({heads, totalQ, topK}) &&
                           ProductFitsInt32({heads, spec.groups, spec.capacity, spec.blockY}) &&
@@ -106,10 +106,9 @@ ge::graphStatus InitializeSemantic(gert::TilingContext* context, const TilingSpe
     tiling->hasSeqUsedKv = context->GetOptionalInputDesc(Contract::kUsedKvInput) != nullptr ? 1 : 0;
     if (context->GetOptionalInputDesc(Contract::kCuQInput) == nullptr) {
         tiling->qSlotSize = tiling->hasSeqUsedQ ? (batch > 0 ? totalQ / batch : 0) :
-                                                std::min(totalQ, *attrs->GetInt(Contract::kMaxQ));
+                                                  std::min(totalQ, *attrs->GetInt(Contract::kMaxQ));
     }
-    tiling->fixedKvSeqlen = !tiling->hasCuSqlenKv && !tiling->hasSeqUsedKv ?
-                              *attrs->GetInt(Contract::kMaxKv) : 0;
+    tiling->fixedKvSeqlen = !tiling->hasCuSqlenKv && !tiling->hasSeqUsedKv ? *attrs->GetInt(Contract::kMaxKv) : 0;
 
     return ge::GRAPH_SUCCESS;
 }

@@ -75,9 +75,8 @@ inline ge::graphStatus CheckInputGeometry(const gert::TilingContext* context, co
         !Contract::LengthGeometry(
             sd.GetDim(Contract::kQueryAxis), qShape ? qShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1,
             usedQShape ? usedQShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1,
-                                  kvShape ? kvShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1,
-                                  usedKvShape ? usedKvShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1,
-                                  *maxQ, *maxKv, batch)) {
+            kvShape ? kvShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1,
+            usedKvShape ? usedKvShape->GetStorageShape().GetDim(Contract::kLengthAxis) : -1, *maxQ, *maxKv, batch)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,T",
                                                  "invalid input bytes or prefix/fixed-slot batch geometry");
         return ge::GRAPH_FAILED;
@@ -103,8 +102,7 @@ inline ge::graphStatus CheckScalarGeometry(const gert::TilingContext* context, i
                                                      "; expected X=1,Y=4/8/16/128,W=8,maskType=0/1");
         return ge::GRAPH_FAILED;
     }
-    if (numGroups < 0 || maxLogicalBlocks <= 0 ||
-        sd.GetDim(Contract::kSparseEntryAxis) <= 0) {
+    if (numGroups < 0 || maxLogicalBlocks <= 0 || sd.GetDim(Contract::kSparseEntryAxis) <= 0) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             kOpName, "totalqUnionNum,maxLogicalBlocks,K",
             "actual=" + std::to_string(numGroups) + "," + std::to_string(maxLogicalBlocks) + "," +
@@ -136,8 +134,7 @@ inline ge::graphStatus CheckCapacity(const gert::TilingContext* context, int64_t
     if (residual == nullptr || layout == nullptr || sorted == nullptr ||
         !Contract::SupportsSpec(blockX, blockY, unionSize, maskType, *layout, *sorted, *residual) ||
         sd.GetDim(Contract::kSparseEntryAxis) > std::numeric_limits<int64_t>::max() / unionSize - *residual ||
-        capacity <= 0 ||
-        capacity > std::numeric_limits<int64_t>::max() / blockY ||
+        capacity <= 0 || capacity > std::numeric_limits<int64_t>::max() / blockY ||
         !Contract::OutputFits(sd.GetDim(Contract::kHeadAxis), numGroups, capacity, blockY)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             kOpName, "length/layout/capacity contract",
@@ -146,7 +143,8 @@ inline ge::graphStatus CheckCapacity(const gert::TilingContext* context, int64_t
                 ", H=" + std::to_string(sd.GetDim(Contract::kHeadAxis)) + ", G=" + std::to_string(numGroups) +
                 ", K=" + std::to_string(sd.GetDim(Contract::kSparseEntryAxis)) + ", W=" + std::to_string(unionSize) +
                 ", Lmax=" + std::to_string(maxLogicalBlocks) + ", Y=" + std::to_string(blockY) +
-                "; expected Y=4/8/16/128, W=8, layout=4, sorted=true/false, residual=0/1, capacity=unionSparseIdx.shape[2], "
+                "; expected Y=4/8/16/128, W=8, layout=4, sorted=true/false, residual=0/1, "
+                "capacity=unionSparseIdx.shape[2], "
                 "int64-safe bytes");
         return ge::GRAPH_FAILED;
     }
@@ -228,8 +226,8 @@ inline ge::graphStatus GetAttrInt(const gert::TilingContext* context, size_t ind
 
 // Both GE and ACLNN provide concrete output descriptors. Attributes are shape
 // hints for GE only; output capacity is not a bound on valid logical block IDs.
-inline ge::graphStatus ResolveTilingGeometry(gert::TilingContext* context, int64_t blockY,
-                                             int64_t& groups, int64_t& logical, int64_t& capacity)
+inline ge::graphStatus ResolveTilingGeometry(gert::TilingContext* context, int64_t blockY, int64_t& groups,
+                                             int64_t& logical, int64_t& capacity)
 {
     const auto* output = context->GetOutputShape(Contract::kUnionIdxOutput);
     OP_CHECK_NULL_WITH_CONTEXT(context, output);

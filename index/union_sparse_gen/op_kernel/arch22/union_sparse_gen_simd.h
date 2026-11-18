@@ -476,11 +476,11 @@ private:
             const int64_t qBase = hasCuQ_ ? prefix_.GetValue(r) : request_ * qSlot_;
             const int64_t remaining = totalQ_ - qBase;
             qLen_ = hasQ_ ? meta_.GetValue(usedMetaOffset_ + r) :
-                              (hasCuQ_ ? prefix_.GetValue(r + 1) - qBase :
-                                         (qSlot_ < remaining ? qSlot_ : remaining));
-            kvLen_ = hasKv_ ? meta_.GetValue(usedKvOffset_ + r) :
-                              (hasCuKv_ ? prefix_.GetValue(kvPrefixOffset_ + r + 1) - prefix_.GetValue(kvPrefixOffset_ + r) :
-                                          fixedKv_);
+                            (hasCuQ_ ? prefix_.GetValue(r + 1) - qBase : (qSlot_ < remaining ? qSlot_ : remaining));
+            kvLen_ = hasKv_ ?
+                         meta_.GetValue(usedKvOffset_ + r) :
+                         (hasCuKv_ ? prefix_.GetValue(kvPrefixOffset_ + r + 1) - prefix_.GetValue(kvPrefixOffset_ + r) :
+                                     fixedKv_);
             const int64_t n = (qLen_ + Width() - 1) / Width();
             if (target < requestGroup_ + n) {
                 q0_ = (target - requestGroup_) * Width();

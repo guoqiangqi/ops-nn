@@ -12,7 +12,8 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
                                                          __gm__ int64_t* cuQ, __gm__ int64_t* cuKv,
                                                          __gm__ int32_t* usedQ, __gm__ int32_t* usedKv, int64_t work,
                                                          int64_t groups, int64_t batch, int64_t totalQ, int64_t topK,
-                                                         int64_t capacity, int64_t width, int64_t y, int64_t fixedKvSeqlen, int64_t qSlotSize, bool residual)
+                                                         int64_t capacity, int64_t width, int64_t y,
+                                                         int64_t fixedKvSeqlen, int64_t qSlotSize, bool residual)
 {
     const int32_t tid = threadIdx.x;
     auto* stateWords = reinterpret_cast<__ubuf__ uint32_t*>(s);
@@ -202,7 +203,8 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* keys,
     __ubuf__ uint32_t* bits, __ubuf__ UnionSparseGenA5GroupState* s, OffsetT work, OffsetT groups, OffsetT batch,
-    OffsetT totalQ, OffsetT topK, OffsetT capacity, OffsetT width, OffsetT y, OffsetT allocated, OffsetT fixedKvSeqlen, OffsetT qSlotSize, bool residual)
+    OffsetT totalQ, OffsetT topK, OffsetT capacity, OffsetT width, OffsetT y, OffsetT allocated, OffsetT fixedKvSeqlen,
+    OffsetT qSlotSize, bool residual)
 {
     LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
                       fixedKvSeqlen, qSlotSize, residual);
@@ -296,7 +298,8 @@ __simt_callee__ __aicore__ inline void AccumulatePackedChunk(__ubuf__ UnionSpars
     for (int32_t row = 0; row < s->rows; ++row) {
         for (int64_t col = tid; col < s->counts[row]; col += kThreadNum) {
             const int32_t block = input[(s->head * totalQ + s->qStart + row) * topK + col];
-            if (!ExtendedBlockValid<Causal>(s, row, block, yShift, residual) || block < base || block >= base + length) {
+            if (!ExtendedBlockValid<Causal>(s, row, block, yShift, residual) || block < base ||
+                block >= base + length) {
                 continue;
             }
             const OffsetT local = OffsetT(block) - base;
@@ -367,7 +370,8 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
         LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
                           fixedKvSeqlen, qSlotSize, residual);
         ClearExtendedOutput(s, idx, mask, capacity, y);
-        if (WriteOnlyVirtualTails<OffsetT, Causal>(s, compactKeys, compactBits, idx, count, mask, work, y, residual, capacity)) {
+        if (WriteOnlyVirtualTails<OffsetT, Causal>(s, compactKeys, compactBits, idx, count, mask, work, y, residual,
+                                                   capacity)) {
             continue;
         }
         OffsetT rankBase = 0;
@@ -377,8 +381,8 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
                           bitmapWords = (length + Plan::kBitsPerWord - 1) / Plan::kBitsPerWord;
             ClearPackedChunk(table, presence, tableWords, bitmapWords);
             asc_syncthreads();
-            AccumulatePackedChunk<OffsetT, Causal>(s, input, table, presence, base, length, totalQ, topK, y, groupShift, packShift, pack,
-                                  yShift, residual);
+            AccumulatePackedChunk<OffsetT, Causal>(s, input, table, presence, base, length, totalQ, topK, y, groupShift,
+                                                   packShift, pack, yShift, residual);
             asc_syncthreads();
             for (OffsetT slab = 0; slab < bitmapWords; slab += slabWords) {
                 const OffsetT kept = CompactPackedSlab(s, table, presence, compactKeys, compactBits, base, slab,
@@ -386,7 +390,8 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
                                                        memberMask, retainAll);
                 asc_syncthreads();
                 if (!retainAll) {
-                    WriteExtendedPairs<OffsetT, Causal>(s, compactKeys, compactBits, idx, mask, kept, rankBase, y, capacity);
+                    WriteExtendedPairs<OffsetT, Causal>(s, compactKeys, compactBits, idx, mask, kept, rankBase, y,
+                                                        capacity);
                 }
                 // The barrier above protects prefix reads and compaction.
                 // Streaming writes have their own completion barrier in the writer.
@@ -400,7 +405,8 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PackedMembershi
         }
         asc_syncthreads();
         if (retainAll) {
-            WriteExtendedPairs<OffsetT, Causal>(s, compactKeys, compactBits, idx, mask, rankBase, OffsetT(0), y, capacity);
+            WriteExtendedPairs<OffsetT, Causal>(s, compactKeys, compactBits, idx, mask, rankBase, OffsetT(0), y,
+                                                capacity);
         }
     }
 }

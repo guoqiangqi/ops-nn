@@ -49,25 +49,23 @@ inline bool SupportsMask(int64_t type)
 {
     return type == static_cast<int64_t>(MaskType::NonCausal) || type == static_cast<int64_t>(MaskType::Causal);
 }
-inline bool SupportsBlockY(int64_t y)
-{
-    return y == 4 || y == 8 || y == 16 || y == 128;
-}
+inline bool SupportsBlockY(int64_t y) { return y == 4 || y == 8 || y == 16 || y == 128; }
 inline bool SupportsResidual(int64_t residual) { return residual == 0 || residual == 1; }
 inline bool SupportsBlockShape(const int64_t* data, size_t size)
 {
     return size == kBlockShapeDimensions && data != nullptr && data[kBlockXAxis] == kSupportedBlockX &&
            SupportsBlockY(data[kBlockYAxis]);
 }
-inline bool SupportsSpec(int64_t x, int64_t y, int64_t w, int64_t mask, int64_t layout, bool /* sorted */, int64_t residual)
+inline bool SupportsSpec(int64_t x, int64_t y, int64_t w, int64_t mask, int64_t layout, bool /* sorted */,
+                         int64_t residual)
 {
     return x == kSupportedBlockX && SupportsBlockY(y) && w == kSupportedUnionSize && SupportsMask(mask) &&
            layout == kSparsePatternLayout && SupportsResidual(residual);
 }
 inline bool Attributes(int64_t layout) { return layout == kSparsePatternLayout; }
 // A negative descriptor size denotes an absent optional input. Values stay on Device.
-inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t cuKvSize,
-                           int64_t usedKvSize, int64_t maxQ, int64_t maxKv, int64_t& batch)
+inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, int64_t cuKvSize, int64_t usedKvSize,
+                           int64_t maxQ, int64_t maxKv, int64_t& batch)
 {
     const bool fixedQ = cuQSize < 0 && usedQSize < 0;
     const bool fixedKv = cuKvSize < 0 && usedKvSize < 0;
@@ -113,8 +111,7 @@ inline bool LengthGeometry(int64_t totalQ, int64_t cuQSize, int64_t usedQSize, i
 // maxKv is consumed only without either KV tensor. Block IDs must remain INT32.
 inline bool FixedKvFits(int64_t maxKv, int64_t blockY)
 {
-    return maxKv >= 0 && blockY > 0 &&
-           maxKv / blockY + (maxKv % blockY != 0) <= std::numeric_limits<int32_t>::max();
+    return maxKv >= 0 && blockY > 0 && maxKv / blockY + (maxKv % blockY != 0) <= std::numeric_limits<int32_t>::max();
 }
 inline bool Capacity(int64_t k, int64_t width, int64_t logical, int64_t residual, int64_t& capacity)
 {

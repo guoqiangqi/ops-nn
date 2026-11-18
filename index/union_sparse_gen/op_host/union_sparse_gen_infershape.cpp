@@ -65,8 +65,8 @@ static graphStatus CheckLengthGeometry(gert::InferShapeContext* context, int64_t
                                   qShape ? qShape->GetDim(Contract::kLengthAxis) : -1,
                                   usedQShape ? usedQShape->GetDim(Contract::kLengthAxis) : -1,
                                   kvShape ? kvShape->GetDim(Contract::kLengthAxis) : -1,
-                                  usedKvShape ? usedKvShape->GetDim(Contract::kLengthAxis) : -1,
-                                  *maxQ, *maxKv, batch)) {
+                                  usedKvShape ? usedKvShape->GetDim(Contract::kLengthAxis) : -1, *maxQ, *maxKv,
+                                  batch)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,T",
                                                  "invalid prefix/fixed-slot batch geometry");
         return GRAPH_FAILED;
@@ -139,9 +139,8 @@ static graphStatus ResolveInferredGeometry(gert::InferShapeContext* context, int
 {
     const auto& input = *context->GetInputShape(Contract::kSparseIdxInput);
     UnionSparseGenGeometry::Result result{};
-    if (!UnionSparseGenGeometry::Resolve(input.GetDim(Contract::kQueryAxis),
-                                         input.GetDim(Contract::kSparseEntryAxis), batch, geometry.unionSize,
-                                         geometry.groups, geometry.logical, result,
+    if (!UnionSparseGenGeometry::Resolve(input.GetDim(Contract::kQueryAxis), input.GetDim(Contract::kSparseEntryAxis),
+                                         batch, geometry.unionSize, geometry.groups, geometry.logical, result,
                                          *context->GetAttrs()->GetInt(Contract::kResidual))) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "output shape", "invalid or overflowing shape metadata");
         return GRAPH_FAILED;
@@ -219,7 +218,5 @@ static graphStatus InferDataTypeUnionSparseGen(gert::InferDataTypeContext* conte
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(UnionSparseGen)
-    .InferShape(InferShapeUnionSparseGen)
-    .InferDataType(InferDataTypeUnionSparseGen);
+IMPL_OP_INFERSHAPE(UnionSparseGen).InferShape(InferShapeUnionSparseGen).InferDataType(InferDataTypeUnionSparseGen);
 } // namespace ops

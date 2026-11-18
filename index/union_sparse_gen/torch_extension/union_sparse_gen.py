@@ -114,12 +114,19 @@ class UnionSparseGenOpBuilder(OpBuilder):
                 lambda: "sparse tensors must be int32 [H,T,K] and [H,T], with H > 0",
             )
             batch = _length_batch(
-                sparse_block_idx.shape[1], cu_sqlen_q, cu_sqlen_kv, seq_used_q, seq_used_kv,
-                max_q_seqlen, max_kv_seqlen,
+                sparse_block_idx.shape[1],
+                cu_sqlen_q,
+                cu_sqlen_kv,
+                seq_used_q,
+                seq_used_kv,
+                max_q_seqlen,
+                max_kv_seqlen,
             )
             if cu_sqlen_kv is None and seq_used_kv is None:
-                torch._check(max_kv_seqlen <= _INT32_MAX * block_shape[1],
-                             lambda: "fixed KV logical block count exceeds INT32_MAX")
+                torch._check(
+                    max_kv_seqlen <= _INT32_MAX * block_shape[1],
+                    lambda: "fixed KV logical block count exceeds INT32_MAX",
+                )
             torch._check(
                 batch != 0 or totalq_union_num == 0, lambda: "B=0 requires G=0"
             )
@@ -236,19 +243,36 @@ def _cpu_lengths(name: str, tensor: torch.Tensor) -> list[int]:
     return values
 
 
-def _length_batch(total_q, cu_q, cu_kv, used_q, used_kv, max_q, max_kv, strict_types=True):
+def _length_batch(
+    total_q, cu_q, cu_kv, used_q, used_kv, max_q, max_kv, strict_types=True
+):
     fixed_q = cu_q is None and used_q is None
     fixed_kv = cu_kv is None and used_kv is None
-    torch._check(not fixed_q or max_q >= 0, lambda: "fixed Q requires max_q_seqlen >= 0")
-    torch._check(not fixed_kv or max_kv >= 0, lambda: "fixed KV requires max_kv_seqlen >= 0")
+    torch._check(
+        not fixed_q or max_q >= 0, lambda: "fixed Q requires max_q_seqlen >= 0"
+    )
+    torch._check(
+        not fixed_kv or max_kv >= 0, lambda: "fixed KV requires max_kv_seqlen >= 0"
+    )
     batch = None
-    for value, prefix in ((cu_q, True), (used_q, False), (cu_kv, True), (used_kv, False)):
+    for value, prefix in (
+        (cu_q, True),
+        (used_q, False),
+        (cu_kv, True),
+        (used_kv, False),
+    ):
         if value is None:
             continue
         size = value.numel() - int(prefix)
-        torch._check(value.dim() == 1 and size >= 0 and
-                     (not strict_types or value.dtype == (torch.int64 if prefix else torch.int32)),
-                     lambda: "length tensors require int64 [B+1] prefixes or int32 [B] used lengths")
+        torch._check(
+            value.dim() == 1
+            and size >= 0
+            and (
+                not strict_types
+                or value.dtype == (torch.int64 if prefix else torch.int32)
+            ),
+            lambda: "length tensors require int64 [B+1] prefixes or int32 [B] used lengths",
+        )
         if batch is not None:
             torch._check(size == batch, lambda: "length tensors must agree on batch")
         batch = size
@@ -257,8 +281,10 @@ def _length_batch(total_q, cu_q, cu_kv, used_q, used_kv, max_q, max_kv, strict_t
             torch._check(total_q == 0, lambda: "zero fixed Q requires T=0")
             return 0 if batch is None else batch
         fixed_batch = total_q // max_q + int(total_q % max_q != 0)
-        torch._check(batch is None or batch == fixed_batch,
-                     lambda: "KV length tensors must match ceil(T/maxQ) fixed Q batches")
+        torch._check(
+            batch is None or batch == fixed_batch,
+            lambda: "KV length tensors must match ceil(T/maxQ) fixed Q batches",
+        )
         return fixed_batch
     if batch == 0:
         torch._check(total_q == 0, lambda: "B=0 requires T=0")
@@ -268,25 +294,44 @@ def _length_batch(total_q, cu_q, cu_kv, used_q, used_kv, max_q, max_kv, strict_t
 
 
 def _cpu_geometry_lengths(total_q, cu_q, cu_kv, used_q, used_kv, max_q=-1, max_kv=-1):
-    batch = _length_batch(total_q, cu_q, cu_kv, used_q, used_kv, max_q, max_kv, strict_types=False)
+    batch = _length_batch(
+        total_q, cu_q, cu_kv, used_q, used_kv, max_q, max_kv, strict_types=False
+    )
     result = []
-    for prefix, used, maximum, query in ((cu_q, used_q, max_q, True), (cu_kv, used_kv, max_kv, False)):
+    for prefix, used, maximum, query in (
+        (cu_q, used_q, max_q, True),
+        (cu_kv, used_kv, max_kv, False),
+    ):
         if prefix is not None:
             offsets = _cpu_lengths("cu_sqlen_q" if query else "cu_sqlen_kv", prefix)
-            torch._check(offsets[0] == 0 and (not query or offsets[-1] == total_q),
-                         lambda: "prefix must start at zero and Q prefix must cover T")
+            torch._check(
+                offsets[0] == 0 and (not query or offsets[-1] == total_q),
+                lambda: "prefix must start at zero and Q prefix must cover T",
+            )
             capacity = [b - a for a, b in zip(offsets, offsets[1:])]
-            torch._check(all(n >= 0 for n in capacity), lambda: "prefix must be nondecreasing")
+            torch._check(
+                all(n >= 0 for n in capacity), lambda: "prefix must be nondecreasing"
+            )
         elif query and used is None:
             capacity = [min(max_q, total_q - b * max_q) for b in range(batch)]
         else:
             capacity = [total_q // batch if batch else 0] * batch if query else None
-        lengths = (_cpu_lengths("seq_used_q" if query else "seq_used_kv", used) if used is not None else
-                   capacity if prefix is not None or query else [maximum] * batch)
-        torch._check(all(n >= 0 for n in lengths), lambda: "effective lengths must be nonnegative")
+        lengths = (
+            _cpu_lengths("seq_used_q" if query else "seq_used_kv", used)
+            if used is not None
+            else capacity
+            if prefix is not None or query
+            else [maximum] * batch
+        )
+        torch._check(
+            all(n >= 0 for n in lengths),
+            lambda: "effective lengths must be nonnegative",
+        )
         if capacity is not None:
-            torch._check(all(n <= c for n, c in zip(lengths, capacity)),
-                         lambda: "effective lengths must fit request storage")
+            torch._check(
+                all(n <= c for n, c in zip(lengths, capacity)),
+                lambda: "effective lengths must fit request storage",
+            )
         result.append(lengths)
     return result[0], result[1], batch
 
@@ -362,8 +407,10 @@ def union_sparse_gen(
         max_kv_seqlen,
     )
     if cu_sqlen_kv is None and seq_used_kv is None:
-        torch._check(max_kv_seqlen <= _INT32_MAX * block_shape[1],
-                     lambda: "fixed KV logical block count exceeds INT32_MAX")
+        torch._check(
+            max_kv_seqlen <= _INT32_MAX * block_shape[1],
+            lambda: "fixed KV logical block count exceeds INT32_MAX",
+        )
     num_groups = sum((length + union_size - 1) // union_size for length in q_lens)
     max_logical_blocks = max(
         1,

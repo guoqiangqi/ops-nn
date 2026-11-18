@@ -56,9 +56,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> union_sparse_gen_launch(
 {
     CheckInputTensors(sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv);
     TORCH_CHECK(blockShape.size() == kBlockShapeDimensions && blockShape[kBlockXAxis] == kSupportedBlockX &&
-                    (blockShape[kBlockYAxis] == 4 || blockShape[kBlockYAxis] == 8 ||
-                     blockShape[kBlockYAxis] == 16 || blockShape[kBlockYAxis] == 128) && unionSize == kSupportedUnionSize &&
-                    (maskType == kNonCausalMask || maskType == kCausalMask) &&
+                    (blockShape[kBlockYAxis] == 4 || blockShape[kBlockYAxis] == 8 || blockShape[kBlockYAxis] == 16 ||
+                     blockShape[kBlockYAxis] == 128) &&
+                    unionSize == kSupportedUnionSize && (maskType == kNonCausalMask || maskType == kCausalMask) &&
                     layoutSparsePattern == kSparsePatternLayout &&
                     (residualBlockMode == kExplicitBlocks || residualBlockMode == 1),
                 "supported spec: block_shape=[1,Y],Y=4/8/16/128/W8/mask0/1/layout4/sorted=true/false/residual0/1");
