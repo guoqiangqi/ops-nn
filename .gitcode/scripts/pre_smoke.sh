@@ -46,7 +46,10 @@ log "start run test case, please wait ..."
 
 DOWNLOAD_FILE=$(basename "${single_tar_url}")
 echo "Starting to download file: ${DOWNLOAD_FILE}"
-wget -nv --no-clobber "${single_tar_url}"
+if ! wget -nv --no-clobber "${single_tar_url}"; then
+    echo "ERROR: download ${single_tar_url} failed"
+    exit 1
+fi
 
 if [ ! -f "${DOWNLOAD_FILE}" ]; then
     echo "File ${DOWNLOAD_FILE} does not exist, no need to execute smoke test task"
