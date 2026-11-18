@@ -45,6 +45,7 @@ if [ "${non_skip_count}" -eq 0 ]; then
     echo "pr_filelist.txt only contains .md  files, skip ut"
     exit 0
 fi
+ret=1
 if [ "$TARGET_BRANCH" = "master" ];then
     case "${ut_type}" in
         ophost)
@@ -65,6 +66,10 @@ if [ "$TARGET_BRANCH" = "master" ];then
         opkernel)
             bash scripts/ci/check_kernel_ut.sh "pr_filelist.txt" "${repo_name}" "-j16" | tee output.txt
             ret=$?
+            ;;
+        *)
+            echo "unknown ut_type: ${ut_type}"
+            exit 1
             ;;
     esac
 else
