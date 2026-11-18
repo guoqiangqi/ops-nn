@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入变量，以数据块（32\*32）为基本块进行MX量化转换为目的数据类型。在每个基本块中，根据scaleAlg的取值采取不同的scale算法计算出当前块对应的量化参数scale（1\*1），将其广播为scale1（32\*1）和scale2（1\*32）输出。同时对基本块中的每一个数除以scale，根据round_mode转换到对应的dst_type，得到量化结果y。
+- 接口功能：对输入变量，以数据块（32\*32）为基本块进行MX量化转换为目的数据类型。在每个基本块中，根据scaleAlg的取值采取不同的scale算法计算出当前块对应的量化参数scale（1\*1），将其广播为scale1（32\*1）和scale2（1\*32）输出。同时对基本块中的每一个数除以scale，根据round_mode转换到对应的dstType，得到量化结果y。
 
 - 计算公式：
   - 场景1，当scaleAlg为0时：
@@ -41,7 +41,7 @@
       P_i = cast\_to\_dst\_type(V_i/scale, round\_mode), \space i\space from\space 1\space to\space 32*32
       $$
 
-    - 同时将scale（1\*1）广播为scale1（32\*1）和scale2（1\*32）作为输出scale1和scale2，​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出y。
+    - 同时将scale（1\*1）广播为scale1（32\*1）和scale2（1\*32）作为输出scale1和scale2，量化后的$P_{i}$按对应的$V_{i}$的位置组成输出y。
 
     - emax: 对应数据类型的最大正规数的指数位。
 

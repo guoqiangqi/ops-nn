@@ -390,7 +390,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASWGeneral::PostTiling()
                     CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] is not aligned to 8", tilingDataSize_),
                     return ge::GRAPH_FAILED);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void*>(tilingData_.get()), tilingDataSize_);
+                           static_cast<const void*>(tilingData_.get()), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -418,7 +418,7 @@ bool WeightQuantBatchMatmulV2TilingASWGeneral::ClosePreAllocCond() const
 
 uint64_t WeightQuantBatchMatmulV2TilingASWGeneral::GetTilingKey() const
 {
-    uint64_t socVersionType = WQBMMV2_SOC_ASCEND960DT;
+    uint64_t socVersionType = WQBMMV2_SOC_DAV9201;
     uint64_t subSocVersionType = WQBMMV2_DEFAULT;
     uint64_t antiquantScenario = WQBMMV2_DEFAULT;
     uint64_t algorithm = WQBMMV2_ALGO_VECTOR_ANTIQUANT;

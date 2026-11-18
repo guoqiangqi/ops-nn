@@ -1078,7 +1078,6 @@ bool MatmulV3BaseTiling::TranslateAoeTiling(tuningtiling::TuningTilingDefPtr& tu
     tilingData_.matmulTiling.dbL0A = aoeTiling->dbL0A;
     tilingData_.matmulTiling.dbL0B = aoeTiling->dbL0B;
     tilingData_.matmulTiling.dbL0C = aoeTiling->dbL0C;
-    tilingData_.matmulTiling.dbL0C = aoeTiling->dbL0C;
     if (!compileInfo_.supportL0c2out) {
         tilingData_.matmulTiling.transLength = L0C_SIZE_256_KB / NUM_HALF;
         tilingData_.matmulTiling.shareUbSize = 0;
@@ -2967,6 +2966,11 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
 
     if (args_.aType != ge::DT_FLOAT16 && args_.aType != ge::DT_BF16) {
         OP_LOGI(args_.opName, "Input only supports fp16/bf16, skip ScSplitK+AL1FullLoad template");
+        return false;
+    }
+    // Check bias dtype
+    if (args_.hasBias && args_.biasType != args_.aType) {
+        OP_LOGI(args_.opName, "Bias dtype differs from x1, skip ScSplitK+AL1FullLoad template");
         return false;
     }
 

@@ -13,6 +13,8 @@
  * \brief scatter_nd_update arch22 tiling implementation
  */
 
+#include <string>
+#include <vector>
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "tiling/tiling_api.h"
@@ -20,6 +22,18 @@
 #include "scatter_nd_update_tiling.h"
 
 namespace optiling {
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {
+        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "ScatterNdUpdate arch22: %s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
+
 constexpr uint64_t MAX_DIM_NUM = 8;
 constexpr uint64_t MAX_LENGTH_INT32 = (1LL << 31) - 1;
 constexpr uint64_t MAX_FLOAT_EXPRESS_INT32 = (1LL << 24) - 1;
@@ -42,6 +56,8 @@ constexpr uint64_t LINEAR_INDEX_COEFF_OFFSET = 3;
 constexpr uint64_t DTYPE_SIZE_BF16 = 2;
 constexpr uint64_t DTYPE_SIZE_FP16 = 2;
 constexpr uint64_t DTYPE_SIZE_BOOL = 1;
+constexpr uint64_t BALANCED_TILING_KEY = 40;
+constexpr uint64_t BALANCED_TAIL_MIN_LENGTH = 128;
 
 inline void ScatterNdUpdateArch22Tiling::SetTilingKeyMode()
 {
@@ -61,6 +77,9 @@ inline void ScatterNdUpdateArch22Tiling::SetTilingKeyMode()
         sortFlag = isSort_ ? 1 : 0;
     }
     tilingKey_ = indexType * TILING_KEY_BASE + sortFlag;
+    if (balanced_) {
+        tilingKey_ = BALANCED_TILING_KEY;
+    }
 
     tilingContext_->SetTilingKey(tilingKey_);
 }
@@ -88,6 +107,10 @@ inline void ScatterNdUpdateArch22Tiling::Tiling4LinearIndex(uint64_t indexRow, u
         coeff = INT64_TO_INT_SIZE_RATIO * indexDim + LINEAR_INDEX_COEFF_OFFSET;
     } else {
         coeff = indexDim + LINEAR_INDEX_COEFF_OFFSET;
+    }
+    if (isSort_) {
+        // key、二倍排序结果、pos及三倍排序临时区同时占用UB。
+        coeff = std::max(coeff, uint64_t{7});
     }
     uint64_t maxBlockLength = ubSize_ / coeff / sizeof(int);
     blockLength_ = (maxBlockLength / ALIGNED_SIZE) * ALIGNED_SIZE;
@@ -348,6 +371,12 @@ ge::graphStatus ScatterNdUpdateArch22Tiling::SetKernelTiling()
     tilingData_.hpTiling.set_hpScatterTileTail(hpScatterTileTail_);
     tilingData_.hpTiling.set_hpRowBytesAligned(hpRowBytesAligned_);
     tilingData_.hpTiling.set_hpRowsPerBatch(hpRowsPerBatch_);
+    uint64_t rows = tailRow_ * coreNum_ + frontNum_;
+    // 局部查询复用4KB索引缓冲，最多容纳256条索引及匹配位图。
+    // 同时限制目标行数，避免对过大的目标范围逐行查询。
+    bool localIndexMode = balanced_ && indexDim_ == 1 && blockNum_ == 0 && blockRemainLength_ >= 32 &&
+                          blockRemainLength_ <= 256 && rows > 0 && rows <= 256;
+    tilingData_.set_localIndexMode(localIndexMode);
     tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
                              tilingContext_->GetRawTilingData()->GetCapacity());
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
@@ -374,18 +403,26 @@ inline size_t ScatterNdUpdateArch22Tiling::CalcWorkSpaceSize(uint64_t indexRow)
 static ge::graphStatus TilingParseForScatterNdUpdateArch22(gert::TilingParseContext* context)
 {
     auto compileInfo = context->GetCompiledInfo<ScatterNdUpdateArch22CompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    if (compileInfo == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "TilingParse: compileInfo is null");
+    }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    if (platformInfo == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "TilingParse: platformInfo is null");
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->vectorCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
-                return ge::GRAPH_FAILED);
+    if (compileInfo->vectorCoreNum == 0) {
+        return ReportTilingFailure(context->GetNodeName(),
+                                   "TilingParse: invalid vectorCoreNum=" + std::to_string(compileInfo->vectorCoreNum));
+    }
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = ubSize;
-    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    if (compileInfo->ubSize == 0) {
+        return ReportTilingFailure(context->GetNodeName(),
+                                   "TilingParse: invalid ubSize=" + std::to_string(compileInfo->ubSize));
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -496,11 +533,26 @@ ge::graphStatus ScatterNdUpdateArch22Tiling::Init()
         isLinearIndex_ = IsLinearIndex(info.totalLength);
     }
     auto compileInfo = tilingContext_->GetCompileInfo<ScatterNdUpdateArch22CompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
+    if (compileInfo == nullptr) {
+        return ReportTilingFailure(tilingContext_->GetNodeName(), "Init: compileInfo is null");
+    }
     coreNum_ = std::min(static_cast<uint64_t>(compileInfo->vectorCoreNum), std::min(info.totalLength, info.indexRow));
     coreNum_ = coreNum_ == 0 ? 1 : coreNum_;
     ubSize_ = compileInfo->ubSize;
     GetDtypeSize();
+    auto dtype = tilingContext_->GetInputDesc(0)->GetDataType();
+    bool supportedType = dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16 ||
+                         dtype == ge::DT_INT32;
+    uint64_t availableCores = compileInfo->vectorCoreNum;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext_->GetPlatformInfo());
+    bool supportedPlatform = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2201;
+    balanced_ = supportedPlatform && scatterLength_ >= BALANCED_TAIL_MIN_LENGTH && isSort_ && supportedType &&
+                availableCores > 0 && info.indexRow > 0 && info.indexRow <= MAX_LENGTH_INT32;
+    if (balanced_) {
+        // 启动核数不受目标行数限制，但少量索引不强行启动全核。
+        // 更新分工由Device按去重后的有效行数决定，热点行仍可由多个核分担。
+        coreNum_ = std::min(availableCores, info.indexRow);
+    }
     SetTilingKeyMode();
     tilingContext_->SetScheduleMode(1);
     Tiling4LinearIndex(info.indexRow, indexDim_);
@@ -519,7 +571,7 @@ static ge::graphStatus ScatterNdUpdateArch22TilingFunc(gert::TilingContext* cont
 {
     ScatterNdUpdateArch22Tiling tilingOp(context);
     if (tilingOp.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Tiling init fail");
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ScatterNdUpdate arch22 Init failed; preserve the root error.");
         return ge::GRAPH_FAILED;
     }
     return tilingOp.SetKernelTiling();
