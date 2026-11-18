@@ -20,6 +20,16 @@
 #include "platform/platform_info.h"
 
 namespace optiling {
+
+// Tiling阶段策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "AntiMxQuant" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 using namespace ge;
 using namespace AntiMxQuantOp;
 
@@ -127,7 +137,7 @@ ge::graphStatus AntiMxQuantTailAxisTiling::AutoTiling()
     }
 
     if (allTiling.empty()) {
-        OP_LOGE(context_->GetNodeName(), "Failed to find valid tiling split combination.");
+        ReportTilingStageError(context_->GetNodeName(), "failed to find a valid tiling split combination");
         return ge::GRAPH_FAILED;
     }
 
@@ -207,7 +217,7 @@ ge::graphStatus AntiMxQuantTailAxisTiling::DoTiling()
     tilingParam_.rowBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.rowNum, SPLIT_M);
     tilingParam_.colBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.colNum, SPLIT_N);
 
-    OP_CHECK_IF(AutoTiling() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "The auto tiling failed."),
+    OP_CHECK_IF(AutoTiling() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_, "The auto tiling failed."),
                 return ge::GRAPH_FAILED);
 
     tilingParam_.rowNormalBlockNum = Ops::Base::CeilDiv(tilingParam_.rowBlockLoopNum, tilingParam_.rowTileNum);
@@ -230,7 +240,8 @@ ge::graphStatus AntiMxQuantTailAxisTiling::DoTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
 
     OP_CHECK_IF(SetTilingParams() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_, "AntiMxQuantTailAxisTiling set tiling data failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_, "AntiMxQuantTailAxisTiling set tiling data failed."),
+                return ge::GRAPH_FAILED);
 
     context_->SetBlockDim(tilingData_->usedCoreNum);
     size_t* workspaces = context_->GetWorkspaceSizes(1);

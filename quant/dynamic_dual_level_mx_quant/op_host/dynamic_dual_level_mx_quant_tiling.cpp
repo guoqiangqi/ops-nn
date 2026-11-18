@@ -26,6 +26,16 @@ using namespace AscendC;
 using namespace DynamicDualLevelMxQuantOp;
 
 namespace optiling {
+
+// Tiling阶段平台信息/策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "DynamicDualLevelMxQuant" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 constexpr int64_t INDEX_ATTR_ROUND_MODE = 0;
 constexpr int64_t INDEX_ATTR_LEVEL0_BLOCK_SIZE = 1;
 constexpr int64_t INDEX_ATTR_LEVEL1_BLOCK_SIZE = 2;
@@ -94,12 +104,14 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetAttr()
     OP_CHECK_IF(
         GetAndValidateAttr(attrs, INDEX_ATTR_LEVEL0_BLOCK_SIZE, tilingParams.level0BlockSize, DEFAULT_LEVEL0_BLOCK_SIZE,
                            "level0_block_size", "level0_block_size should be 512") != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "level0_block_size is invalid, please check."), return ge::GRAPH_FAILED);
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "level0_block_size is invalid, please check."),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         GetAndValidateAttr(attrs, INDEX_ATTR_LEVEL1_BLOCK_SIZE, tilingParams.level1BlockSize, DEFAULT_LEVEL1_BLOCK_SIZE,
                            "level1_block_size", "level1_block_size should be 32") != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "level1_block_size is invalid, please check."), return ge::GRAPH_FAILED);
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "level1_block_size is invalid, please check."),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -234,13 +246,19 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((tilingParams.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to core num."),
+    OP_CHECK_IF((tilingParams.totalCoreNum <= 0),
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "failed to obtain a positive AIV core num from platform info, got " +
+                                           std::to_string(tilingParams.totalCoreNum)),
                 return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParams.ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((tilingParams.ubSize <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (tilingParams.ubSize <= 0),
+        ReportTilingStageError(context_->GetNodeName(), "failed to obtain a positive UB size from platform info, got " +
+                                                            std::to_string(tilingParams.ubSize)),
+        return ge::GRAPH_FAILED);
     tilingParams.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
     return ge::GRAPH_SUCCESS;
@@ -304,7 +322,9 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::AutoTiling()
         int64_t colNormalBlock = Ops::Base::CeilDiv(tilingParams.colBlockNum, m);
         int64_t rowNormalBlock = Ops::Base::CeilDiv(tilingParams.rowBlockNum, n);
         OP_CHECK_IF((colNormalBlock == 0 || rowNormalBlock == 0),
-                    OP_LOGE(context_->GetNodeName(), "x is empty tensor."), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", "0",
+                                                              "empty tensor of input x is not supported"),
+                    return ge::GRAPH_FAILED);
 
         int64_t delta = rowNormalBlock * colNormalBlock;
         if (m * n == static_cast<int64_t>(tilingParams.usedCoreNum)) {
@@ -353,8 +373,10 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::SplitCore()
                             (xUbSize + yUbSize + tempXUbSize + smoothScaleUbSize + level0ScaleUbSize +
                              level1ScaleUbSize + level1ScaleReciprocalUbSize);
     OP_CHECK_IF(tilingParams.ubSize <= RESERVED_UB_SIZE || tilingParams.ubFactor <= 0,
-                OP_LOGE(context_->GetNodeName(), "Invalid ubSize/ubFactor for SplitCore: ubSize: %ld, ubFactor: %ld",
-                        tilingParams.ubSize, tilingParams.ubFactor),
+                ReportTilingStageError(
+                    context_->GetNodeName(),
+                    "invalid ubSize/ubFactor for SplitCore: ubSize = " + std::to_string(tilingParams.ubSize) +
+                        ", ubFactor = " + std::to_string(tilingParams.ubFactor)),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -422,28 +444,32 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::DoTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DynamicDualLevelMxQuantTiling DoTiling.");
 
-    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The platforminfo get failed"),
+    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The platforminfo get failed"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CheckRequiredDtype() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "The data type check failed."), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The attr get failed."),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The data type check failed."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckRequiredShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The shape check failed."),
+    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The attr get failed."),
                 return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(CheckRequiredShape() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CheckSmoothScaleDtypeShape() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(SetTilingParams() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "DynamicDualLevelMxQuantTiling SetTilingParams failed"),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DynamicDualLevelMxQuantTiling SetTilingParams failed"),
                 return ge::GRAPH_FAILED);
 
     tilingData = context_->GetTilingData<DynamicDualLevelMxQuantTilingData>();
     OP_CHECK_IF((tilingData == nullptr),
-                OP_LOGE(context_->GetNodeName(), "Get DynamicDualLevelMxQuantTilingData from context failed"),
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "failed to get the DynamicDualLevelMxQuantTilingData object from the tiling "
+                                       "context"),
                 return ge::GRAPH_FAILED);
 
     SetTilingKey();
@@ -532,7 +558,7 @@ static ge::graphStatus TilingForDynamicDualLevelMxQuant(gert::TilingContext* con
 {
     OP_LOGD("DynamicDualLevelMxQuantTiling", "Enter TilingForDynamicDualLevelMxQuantTiling");
 
-    OP_CHECK_IF(context == nullptr, OP_LOGE("DynamicDualLevelMxQuantTiling", "Tiling context is null."),
+    OP_CHECK_IF(context == nullptr, ReportTilingStageError("DynamicDualLevelMxQuantTiling", "tiling context is null"),
                 return ge::GRAPH_FAILED);
 
     DynamicDualLevelMxQuantTiling dualLevelMxQunatTiling(context);
@@ -543,7 +569,8 @@ static ge::graphStatus TilingPrepareForDynamicDualLevelMxQuant(gert::TilingParse
 {
     OP_LOGD("DynamicDualLevelMxQuantTiling", "Enter TilingPrepareForDynamicDualLevelMxQuantTiling");
 
-    OP_CHECK_IF(context == nullptr, OP_LOGE("DynamicDualLevelMxQuantTiling", "TilingParse context is null."),
+    OP_CHECK_IF(context == nullptr,
+                ReportTilingStageError("DynamicDualLevelMxQuantTiling", "TilingParse context is null"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

@@ -281,3 +281,11 @@ TEST_F(DynamicDualLevelMxQuantTiling, DynamicDualLevelMxQuant_shape_failed3)
     ExecuteTestCaseFailed(ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT, ge::DT_FLOAT8_E8M0, shape, scale1Shape,
                           scale2Shape, roundMode, level0BlockSize, level1BlockSize);
 }
+
+TEST_F(DynamicDualLevelMxQuantTiling, err_tiling_ctx_null_ez1008)
+{
+    std::string op_type("DynamicDualLevelMxQuant");
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    EXPECT_EQ(op_impl->tiling(nullptr), ge::GRAPH_FAILED);
+}

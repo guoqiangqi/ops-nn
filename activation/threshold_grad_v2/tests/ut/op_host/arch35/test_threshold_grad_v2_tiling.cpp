@@ -302,3 +302,11 @@ TEST_F(ThresholdGradV2TilingTest, tiling_failed_dtype_mismatch)
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+
+TEST_F(ThresholdGradV2TilingTest, err_tiling_ctx_null_ez1008)
+{
+    std::string op_type("ThresholdGradV2");
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    EXPECT_EQ(op_impl->tiling(nullptr), ge::GRAPH_FAILED);
+}

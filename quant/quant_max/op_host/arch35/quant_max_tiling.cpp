@@ -22,6 +22,16 @@ using namespace QuantMaxOp;
 using namespace gert;
 
 namespace optiling {
+
+// Tiling阶段平台信息/策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "QuantMax" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 constexpr size_t INPUT_X_INDEX = 0;
 constexpr size_t INPUT_SCALE_INDEX = 1;
 constexpr size_t ATTR_ROUND_MODE_INDEX = 0;
@@ -39,12 +49,14 @@ constexpr int64_t BUFF_NUM = 2;
 ge::graphStatus QuantMaxRegbase::DoQuantMaxTiling()
 {
     OP_CHECK_IF((GetPlatform() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "DoQuantMaxTiling GetPlatform Failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF((GetOpParam() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "DoQuantMaxTiling GetOpParam Failed."), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF((CalcTiling() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalcTiling Failed."),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoQuantMaxTiling GetPlatform Failed."),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF((GetOpParam() != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoQuantMaxTiling GetOpParam Failed."),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF((CalcTiling() != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CalcTiling Failed."), return ge::GRAPH_FAILED);
     CalcTilingKey();
     return WriteTilingData();
 }
@@ -57,13 +69,19 @@ ge::graphStatus QuantMaxRegbase::GetPlatform()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
     uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((static_cast<int32_t>(coreNum) <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get core num."),
+    OP_CHECK_IF((static_cast<int32_t>(coreNum) <= 0),
+                ReportTilingStageError(
+                    context_->GetNodeName(),
+                    "failed to obtain a positive AIV core num from platform info, got " + std::to_string(coreNum)),
                 return ge::GRAPH_FAILED);
 
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF((static_cast<int64_t>(ubSize) <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (static_cast<int64_t>(ubSize) <= 0),
+        ReportTilingStageError(context_->GetNodeName(),
+                               "failed to obtain a positive UB size from platform info, got " + std::to_string(ubSize)),
+        return ge::GRAPH_FAILED);
 
     coreNum_ = static_cast<int64_t>(coreNum);
     ubSize_ = ubSize;
@@ -253,13 +271,15 @@ ge::graphStatus QuantMaxRegbase::GetOpParam()
     }
 
     OP_CHECK_IF((CheckDtype() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "check input/output dtype failed."), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF((CheckAttrs() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "op attrs is invalid."),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input/output dtype failed."),
                 return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF((CheckAttrs() != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "op attrs is invalid."), return ge::GRAPH_FAILED);
+
     OP_CHECK_IF((CheckShape(xInputShape, scaleInputShape, yOutputShape, amaxOutputShape) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "input/output shape is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "input/output shape is invalid."),
+                return ge::GRAPH_FAILED);
 
     MergeInputShape(xInputShape);
 
@@ -302,8 +322,11 @@ ge::graphStatus QuantMaxRegbase::CalcPerTensorBlockFactor(int64_t size)
 
 ge::graphStatus QuantMaxRegbase::CalcPerTensorUBFactor(int64_t numPerCache)
 {
-    OP_CHECK_IF((numPerCache <= 0), OP_LOGE(context_->GetNodeName(), "numPerCache is invalid: %ld", numPerCache),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (numPerCache <= 0),
+        ReportTilingStageError(context_->GetNodeName(),
+                               "the computed per-cache element count is invalid, got " + std::to_string(numPerCache)),
+        return ge::GRAPH_FAILED);
     int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
     int64_t maxBase = CalcMaxBaseLen(availableUb); // 一个UB能算的数
     maxBase = FloorAlign(maxBase, numPerCache);    // 用cacheLine对齐
@@ -328,9 +351,11 @@ ge::graphStatus QuantMaxRegbase::CalcTiling()
     actCoreNum_ = actCoreNum;
     int64_t size = cacheLineNum;
     OP_CHECK_IF((CalcPerTensorBlockFactor(size) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "CalcPerTensorBlockFactor failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CalcPerTensorBlockFactor failed."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF((CalcPerTensorUBFactor(cacheLine_ / dtypeSize) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "CalcPerTensorUBFactor failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CalcPerTensorUBFactor failed."),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -366,7 +391,8 @@ static ge::graphStatus TilingForQuantMax(gert::TilingContext* context)
 {
     OP_LOGD("QuantMaxTiling", "Enter TilingForQuantMaxTiling");
 
-    OP_CHECK_IF(context == nullptr, OP_LOGE("QuantMaxTiling", "Tiling context is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, ReportTilingStageError("QuantMaxTiling", "tiling context is null"),
+                return ge::GRAPH_FAILED);
 
     QuantMaxRegbase QuantMaxTiling(context);
 
@@ -374,7 +400,8 @@ static ge::graphStatus TilingForQuantMax(gert::TilingContext* context)
 }
 static ge::graphStatus TilingPrepareForQuantMax(gert::TilingParseContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("QuantMaxTiling", "Tiling context is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, ReportTilingStageError("QuantMaxTiling", "TilingParse context is null"),
+                return ge::GRAPH_FAILED);
 
     auto compileInfoPtr = context->GetCompiledInfo<QuantMaxCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
@@ -386,8 +413,10 @@ static ge::graphStatus TilingPrepareForQuantMax(gert::TilingParseContext* contex
     compileInfoPtr->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     OP_CHECK_IF((compileInfoPtr->vectorCoreNum <= 0 || compileInfoPtr->ubSize <= 0),
-                OP_LOGE(context->GetNodeName(), "QuantMax GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%lu.",
-                        compileInfoPtr->vectorCoreNum, compileInfoPtr->ubSize),
+                ReportTilingStageError(context->GetNodeName(),
+                                       "failed to obtain valid hardware info from platform info, vectorCoreNum = " +
+                                           std::to_string(compileInfoPtr->vectorCoreNum) +
+                                           ", ubSize = " + std::to_string(compileInfoPtr->ubSize)),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "GetCoreNum:%d, ubSize:%lu", compileInfoPtr->vectorCoreNum, compileInfoPtr->ubSize);
     return ge::GRAPH_SUCCESS;
