@@ -46,9 +46,11 @@ graphStatus InferShapeForAntiMxQuant(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 7].", xShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()),
+                                                 "the rank of input x must be in [1, 7]"),
+        return ge::GRAPH_FAILED);
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y shape to (-2, )");
@@ -73,10 +75,9 @@ ge::graphStatus InferDataTypeForAntiMxQuant(gert::InferDataTypeContext* context)
     ge::DataType outDtype = static_cast<ge::DataType>(*dstDtype);
     OP_CHECK_IF(
         std::find(Y_SUPPORT_DTYPE_SET.begin(), Y_SUPPORT_DTYPE_SET.end(), outDtype) == Y_SUPPORT_DTYPE_SET.end(),
-        OP_LOGE(
-            context->GetNodeName(),
-            "dst_type is illegal, only supports 1(FLOAT16), 27(BFLOAT16) or 0(FLOAT32), but got %d(%s), please check.",
-            *dstDtype, ge::TypeUtils::DataTypeToAscendString(outDtype).GetString()),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dst_type", std::to_string(*dstDtype),
+            "the value of attr dst_type can only be 1(FLOAT16), 27(BFLOAT16) or 0(FLOAT32)"),
         return ge::GRAPH_FAILED);
     context->SetOutputDataType(0, outDtype);
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeForAntiMxQuant");

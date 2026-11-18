@@ -38,6 +38,16 @@
 
 namespace optiling {
 
+// Tiling阶段平台信息/策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "InplaceApplyKerasMomentum" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
 
@@ -262,13 +272,13 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalElements;
     ge::DataType dataType;
     uint8_t useNesterov = 0;
     OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType, &useNesterov) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(!IsTilingTotalElementsValid(totalElements),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "totalElements",
@@ -277,14 +287,15 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
                                                       "tiling data"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     InplaceApplyKerasMomentumTilingData* tiling = context->GetTilingData<InplaceApplyKerasMomentumTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(InplaceApplyKerasMomentumTilingData), 0,
                          sizeof(InplaceApplyKerasMomentumTilingData)) != EOK,
-                OP_LOGE(context, "memset tiling error"), return ge::GRAPH_FAILED);
+                ReportTilingStageError(context->GetNodeName(), "memset_s failed to initialize the tiling data"),
+                return ge::GRAPH_FAILED);
 
     uint32_t dtypeSize = (dataType == ge::DT_FLOAT) ? FP32_DTYPE_SIZE : HALF_DTYPE_SIZE;
     uint32_t minDtypeBits = dtypeSize * 8;

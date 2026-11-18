@@ -28,6 +28,16 @@ using namespace AntiHiF4QuantOp;
 
 namespace optiling {
 
+// Tiling阶段平台信息/策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "AntiHiF4Quant" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 constexpr int64_t BLOCK_SIZE = 64;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t X_NUM_OF_ONE_BYTE = 2;
@@ -79,7 +89,8 @@ ge::graphStatus AntiHiF4QuantNotTailTiling::DoTiling()
     tilingParams_.headCoreNum = tilingParams_.totalTaskNum % tilingParams_.usedCoreNum;
     tilingParams_.taskNumPerBatch = tilingParams_.splitBlockColNum * tilingParams_.splitBlockRowNum;
 
-    OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The tilingData_ set failed."),
+    OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The tilingData_ set failed."),
                 return ge::GRAPH_FAILED);
 
     PrintTilingData();
@@ -122,7 +133,8 @@ ge::graphStatus AntiHiF4QuantNotTailTiling::SetTilingData()
     errno_t ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(),
                            reinterpret_cast<void*>(&tilingData_), tilingDataSize);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret = %d", ret);
+        ReportTilingStageError(context_->GetNodeName(),
+                               "memcpy_s failed to fill the raw tiling data, ret = " + std::to_string(ret));
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
