@@ -175,8 +175,8 @@ TEST_F(BatchNormGradV3Test, batchnorm_infer_shape_validates_known_gradient_shape
         graphStatus expected;
     };
     const ShapeCase cases[] = {
-        {"nchw_rank_3", FORMAT_NCHW, {1, 3, 4}, {3}, GRAPH_FAILED},
-        {"nchw_rank_9", FORMAT_NCHW, {1, 3, 4, 4, 1, 1, 1, 1, 1}, {3}, GRAPH_FAILED},
+        {"nchw_rank_3_deferred_to_tiling", FORMAT_NCHW, {1, 3, 4}, {2}, GRAPH_SUCCESS},
+        {"nchw_rank_9_deferred_to_tiling", FORMAT_NCHW, {1, 3, 4, 4, 1, 1, 1, 1, 1}, {2}, GRAPH_SUCCESS},
         {"weight_rank_2", FORMAT_NCHW, {1, 3, 4, 4}, {1, 3}, GRAPH_FAILED},
         {"nchw_channel_mismatch", FORMAT_NCHW, {1, 3, 4, 4}, {2}, GRAPH_FAILED},
         {"nhwc_channel_mismatch", FORMAT_NHWC, {1, 4, 4, 3}, {4}, GRAPH_FAILED},

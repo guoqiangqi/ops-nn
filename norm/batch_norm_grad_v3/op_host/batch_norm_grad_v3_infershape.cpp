@@ -43,24 +43,20 @@ static graphStatus CheckGradientShapes(const gert::InferShapeContext* context, c
                 return GRAPH_FAILED);
 
     const auto* dyDesc = context->GetInputDesc(DY_INPUT_IDX);
-    if (dyDesc == nullptr || Ops::Base::IsUnknownRank(dyShape)) {
+    if (dyDesc == nullptr) {
         return GRAPH_SUCCESS;
     }
     const auto format = GetPrimaryFormat(dyDesc->GetOriginFormat());
     const bool is4D = format == FORMAT_NCHW || format == FORMAT_NHWC;
     const bool is5D = format == FORMAT_NCDHW || format == FORMAT_NDHWC;
-    if (!is4D && !is5D) {
+    const size_t dyRank = dyShape.GetDimNum();
+    // Tiling checks the layout. Compare channel sizes only when the channel axis is known.
+    if (!(is4D && dyRank == 4) && !(is5D && dyRank == 5)) {
         return GRAPH_SUCCESS;
     }
 
-    const size_t expectedRank = is4D ? 4 : 5;
-    OP_CHECK_IF(dyShape.GetDimNum() != expectedRank,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "dy", std::to_string(dyShape.GetDimNum()).c_str(),
-                                             std::to_string(expectedRank).c_str()),
-                return GRAPH_FAILED);
-
     const bool channelLast = format == FORMAT_NHWC || format == FORMAT_NDHWC;
-    const int64_t channels = dyShape.GetDim(channelLast ? expectedRank - 1 : 1);
+    const int64_t channels = dyShape.GetDim(channelLast ? dyRank - 1 : 1);
     const int64_t weightLength = weightRankKnown ? weightShape.GetDim(0) : -1;
     OP_CHECK_IF(
         channels >= 0 && weightLength >= 0 && weightLength != channels,
