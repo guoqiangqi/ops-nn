@@ -913,9 +913,9 @@ TEST_F(convolution_backward_cov_test, cov_checker_8bit_dx_null_gradbias_950)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     aclnnStatus aclRet = aclnnConvolutionBackwardGetWorkspaceSize(
-        gradOutput.get(), input.get(), weight.get(), biasSizes.get(), stride.get(), padding.get(),
-        dilation.get(), false, outputPadding.get(), 2, outputMask.get(), static_cast<int8_t>(2),
-        gradInput.get(), nullptr, nullptr, &workspaceSize, &executor);
+        gradOutput.get(), input.get(), weight.get(), biasSizes.get(), stride.get(), padding.get(), dilation.get(),
+        false, outputPadding.get(), 2, outputMask.get(), static_cast<int8_t>(2), gradInput.get(), nullptr, nullptr,
+        &workspaceSize, &executor);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
@@ -939,9 +939,9 @@ TEST_F(convolution_backward_cov_test, cov_checker_8bit_dw_null_gradbias_950)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     aclnnStatus aclRet = aclnnConvolutionBackwardGetWorkspaceSize(
-        gradOutput.get(), input.get(), weight.get(), biasSizes.get(), stride.get(), padding.get(),
-        dilation.get(), false, outputPadding.get(), 2, outputMask.get(), static_cast<int8_t>(2),
-        nullptr, gradWeight.get(), nullptr, &workspaceSize, &executor);
+        gradOutput.get(), input.get(), weight.get(), biasSizes.get(), stride.get(), padding.get(), dilation.get(),
+        false, outputPadding.get(), 2, outputMask.get(), static_cast<int8_t>(2), nullptr, gradWeight.get(), nullptr,
+        &workspaceSize, &executor);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 } // namespace
