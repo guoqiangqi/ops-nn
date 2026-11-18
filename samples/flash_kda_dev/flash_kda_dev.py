@@ -106,13 +106,13 @@ class FlashKDADev:
 
     @host
     def run(self, K: Tensor, V: Tensor, Q: Tensor, beta: Tensor, g: Tensor, qk_exchange: Tensor, A_log: Tensor, dt_bias: Tensor, kr: Tensor, gamma: Tensor, qd: Tensor, w: Tensor, mqk: Tensor, u: Tensor, out: Tensor, state_in: Tensor, state_out: Tensor, identity: Tensor, metadata: Tensor, scale: float, lower_bound: float, core_num: int):
-        op = flash_kda_dev_kernel(self.interleave)
-        op[core_num](K, V, Q, beta, g, qk_exchange, A_log, dt_bias, kr, gamma, qd, w, mqk, u, out, state_in, state_out, identity, metadata, scale, lower_bound)
         if const_expr(self.interleave):
-            # Metadata selects one body. Use separate kernels for independent sync ID allocation.
             flash_kda_dev_interleaved_kernel[core_num](
                 Q, K, V, g, beta, state_in, identity, qk_exchange, out,
                 state_out, metadata, scale, lower_bound)
+        else:
+            op = flash_kda_dev_kernel(False)
+            op[core_num](K, V, Q, beta, g, qk_exchange, A_log, dt_bias, kr, gamma, qd, w, mqk, u, out, state_in, state_out, identity, metadata, scale, lower_bound)
 
 
 class FlashKDADevBalanced:
@@ -126,9 +126,6 @@ class FlashKDADevBalanced:
             A_log: Tensor, dt_bias: Tensor, kr: Tensor, gamma: Tensor, qd: Tensor, w: Tensor,
             mqk: Tensor, u: Tensor, out: Tensor, state_in: Tensor, state_out: Tensor,
             identity: Tensor, metadata: Tensor, scale: float, lower_bound: float, core_num: int):
-        dispatch = flash_kda_dev_kernel(True)
-        dispatch[core_num](K, V, Q, beta, g, qk_exchange, A_log, dt_bias, kr, gamma, qd, w,
-                           mqk, u, out, state_in, state_out, identity, metadata, scale, lower_bound)
         if const_expr(self.batch == 5):
             persistent = PairPersistent()
         else:

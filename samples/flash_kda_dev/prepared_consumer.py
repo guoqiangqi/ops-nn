@@ -6,7 +6,8 @@ import math
 import torch
 
 from .flash_kda_dev import CHUNK_SIZE, _compile_flash_kda_dev, _device_block_num
-from .flash_kda_dev_metadata import HEADER_WORDS, WORKSPACE_SLOTS
+from .flash_kda_dev_metadata import HEADER_WORDS, WORKSPACE_SLOTS, TEMPLATE_PERSISTENT
+from .metadata_plan import prepared_template
 from .flash_kda_dev_staged import allocate_qk_exchange_workspace, allocate_stage1_workspace
 
 
@@ -87,7 +88,8 @@ def flash_kda_dev(q_normalized, k_normalized, v, gate_prefix, beta_plus,
     workspace_slots = WORKSPACE_SLOTS
     if compiled_provider is None:
         # Select the compiled schedule without reading device metadata on the host.
-        specialized = (core_num == 32 and v_logical.shape[0] == 1
+        specialized = (prepared_template(metadata, core_num) == TEMPLATE_PERSISTENT
+                       and core_num == 32 and v_logical.shape[0] == 1
                        and length in (8192, 16384, 32768) and abs(float(scale)) <= 0.125)
         if specialized and nk == nv == 12 and layout_qkv == 'TND' and batch in (3, 4):
             tail_batch = int(batch)

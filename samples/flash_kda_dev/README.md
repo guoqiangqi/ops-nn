@@ -80,9 +80,9 @@ For 96-head shapes with a single physical batch, 8K, 16K, or 32K tokens,
 and shared gate references, each of the 32 AICs alternates chunks from three
 heads of the same sequence. All three FP32 states stay resident in UB. Cube can
 issue the next head's scores while Vector packs its value operand and updates
-the previous head's state. The interleaved body and the usual dispatcher use
-separate kernels so each can allocate its own synchronization IDs. Metadata
-selects which body executes.
+the previous head's state. Metadata retains its selected template for the consumer entry.
+The interleaved persistent body launches directly with its own synchronization
+scope. The consumer does not launch an empty template-dispatch kernel first.
 Packed 12-head batches of six or eight also use three resident heads per AIC.
 Four AICs process each sequence, with each AIC owning a consecutive group of
 heads. The six-sequence schedule uses 24 AICs. Interleaving these heads overlaps
@@ -118,3 +118,11 @@ launch, excluding scalar polling and barrier waits.
 
 Staged and warped share the direct NZ writeback changes.
 This development branch leaves the original FlashKDA and KDA Prolog untouched.
+
+
+Template choices remain staged, warped and persistent. Explicit staged or
+persistent requests retain their choice on the host during metadata preparation.
+AUTO and warped requests may publish the completed header through an asynchronous
+pinned-host mirror. The consumer uses a ready choice without waiting. A missing,
+pending or invalidated choice uses the existing generic compute entry. In-place
+PyTorch metadata updates invalidate the retained choice through the tensor version.
