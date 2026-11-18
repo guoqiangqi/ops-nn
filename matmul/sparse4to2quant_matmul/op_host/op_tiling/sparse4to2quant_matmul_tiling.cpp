@@ -128,20 +128,16 @@ bool Sparse4to2QuantMatmulTiling::AnalyzeDtype()
     auto weightScale = context_->GetOptionalInputDesc(SCALE_INDEX);
     auto bias = context_->GetOptionalInputDesc(BIAS_INDEX);
     inputParams_.cDtype = context_->GetOutputDesc(0)->GetDataType();
-    if (xScale == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "x_scale", "null",
-            "currently only the scenario where both x_scale and sparse_weight_scale are provided is supported");
-        return false;
+    if (xScale == nullptr || weightScale == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "x_scale, sparse_weight_scale", "null",
+                                               "XScale and weightScale can not be null");
     }
-    if (weightScale == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "sparse_weight_scale", "null",
-            "currently only the scenario where both x_scale and sparse_weight_scale are provided is supported");
-        return false;
+    if (xScale != nullptr) {
+        inputParams_.perTokenScaleDtype = xScale->GetDataType();
     }
-    inputParams_.perTokenScaleDtype = xScale->GetDataType();
-    inputParams_.scaleDtype = weightScale->GetDataType();
+    if (weightScale != nullptr) {
+        inputParams_.scaleDtype = weightScale->GetDataType();
+    }
     if (bias != nullptr) {
         inputParams_.biasDtype = bias->GetDataType();
     }
