@@ -18,6 +18,7 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "inplace_index_add_common.h"
+#include "simt_api/device_warp_functions.h"
 
 namespace InplaceIndexAdd {
 using namespace AscendC;
@@ -28,6 +29,14 @@ constexpr uint32_t USED_THREAD_SORT = 256;
 constexpr uint32_t USED_THREAD_SORT = 2048;
 #endif
 constexpr float SIMT_SORT_HIST_THRESHOLD = 0.01f;
+// maxScore 超过该阈值说明 index 重复度很高，进入组内多 lane 并行累加路径
+constexpr float SIMT_DUP_PARALLEL_THRESHOLD = 0.1f;
+constexpr uint32_t DUP_WARP_SIZE = 32;
+// 每个 lane 目标处理的重复值个数，与 scatter_elements_v2 SelectAdaptiveGroupShift 的目标一致
+constexpr uint32_t DUP_UPDATES_PER_LANE = 4;
+// 组内 lane 数上限为一个 warp（32），跨 warp 归约需要共享内存同步，收益低不做
+constexpr uint32_t MAX_DUP_GROUP_SHIFT = 5;
+constexpr uint32_t MAX_AFTER_THREAD_LIMIT = 512;
 
 template <typename T>
 __aicore__ inline void CopyIn(LocalTensor<T> dstLocal, GlobalTensor<T> srcGm, uint64_t offset, uint32_t nBurst,
@@ -92,7 +101,8 @@ public:
     __aicore__ inline void CopyInIndices(int64_t loopIdx, uint32_t indicesCount);
     __aicore__ inline void CopyInUpdates(int64_t loopIdx, int64_t preIdx, uint32_t indicesCount,
                                          uint32_t updatesPreNum);
-    __aicore__ inline void Compute(uint32_t uniqueIdNum, int64_t preIdx, uint32_t indicesCount, uint32_t updatesPreNum);
+    __aicore__ inline void Compute(uint32_t uniqueIdNum, int64_t preIdx, uint32_t indicesCount, uint32_t updatesPreNum,
+                                   float maxScore);
     __aicore__ inline void ComputeNoSort(int64_t loopIdx, uint32_t indicesCount, LocalTensor<IDX_T> indicesLocal);
     __aicore__ inline void Process();
 
@@ -251,6 +261,123 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void SimtCompute(
     }
 }
 
+// 参考 scatter_elements_v2 SelectAdaptiveGroupShift 的自适应分组：目标每个 lane 处理
+// DUP_UPDATES_PER_LANE 个重复值，组内 lane 数为 1 << groupShift（上限一个 warp）。
+// 区别在于此处 uniqueIdNum 在标量侧已知，无需在 VF 内采样估计；且 blockDim 必须在
+// asc_vf_call 前确定，因此 groupShift 在标量侧直接算出
+__aicore__ inline uint32_t SelectDupGroupShift(uint32_t indicesCount, uint32_t uniqueIdNum, uint32_t afterAxis)
+{
+    if (uniqueIdNum == 0 || afterAxis >= MAX_AFTER_THREAD_LIMIT) {
+        return 0;
+    }
+    const uint32_t avgDup = (indicesCount + uniqueIdNum - 1) / uniqueIdNum;
+    uint32_t groupShift = 0;
+    while (groupShift < MAX_DUP_GROUP_SHIFT && avgDup > (DUP_UPDATES_PER_LANE << groupShift)) {
+        ++groupShift;
+    }
+    // x 维线程数 afterAxis << groupShift 不能超过单线程块线程上限
+    while (groupShift > 0 && (afterAxis << groupShift) > USED_THREAD_SORT) {
+        --groupShift;
+    }
+    return groupShift;
+}
+
+// 组内归约：参考 scatter_elements_v2 ReduceAdaptiveGroup 的 butterfly shuffle，
+// width = groupSize 的 shuffle 分段天然不跨行、不跨 warp（blockDim.x 为 groupSize 的倍数）
+template <typename T>
+__simt_callee__ __aicore__ inline T ReduceDupGroup(T value, uint32_t groupShift)
+{
+    const uint32_t groupSize = 1U << groupShift;
+    if constexpr (IsSameType<T, float>::value) {
+        if (groupSize == DUP_WARP_SIZE) {
+            return asc_reduce_add(value);
+        }
+    }
+    const uint32_t lane = threadIdx.x & (groupSize - 1U);
+    for (uint32_t delta = groupSize >> 1; delta > 0; delta >>= 1) {
+        // 未分到重复值的 lane 贡献为 0，但必须全员参与 shuffle 集合通信
+        const T other = asc_shfl_down(value, delta, groupSize);
+        if (lane < delta) {
+            value += other;
+        }
+    }
+    return value;
+}
+
+// 重复度高时的多线程版本：y 维（外层）线程仍按 SimtCompute 的方式遍历不同的 index 值；
+// x 维扩展为 afterAxis << groupShift，低 groupShift 位的多个 lane 分摊同一个值的重复项，
+// 组内 ReduceDupGroup 归约后仅 lane0 对 GM 做一次原子加
+template <typename VAR_T, typename IDX_T, typename COMP_T, bool WITH_ALPHA, bool IS_CONTIGUOUS, uint32_t CAST_MODE>
+__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void SimtComputeWarpDup(
+    COMP_T varInAxis, uint32_t afterAxis, uint32_t uniqueIdNum, uint32_t updatesPreNum, uint32_t updatesStride,
+    int64_t preIdx, __ubuf__ IDX_T* sortedAddr, __ubuf__ uint32_t* updatesOriginIdxAddr,
+    __ubuf__ int32_t* uniqueIdCountAddr, __ubuf__ VAR_T* updatesLocalAddr, __gm__ VAR_T* varAddr, __gm__ VAR_T* alpha,
+    uint32_t m0, uint32_t shift0, uint32_t groupShift)
+{
+    COMP_T varStride = varInAxis * afterAxis;
+    VAR_T alphaValue = 1;
+    if constexpr (WITH_ALPHA) {
+        alphaValue = alpha[0];
+    }
+    float alphaValueFloat = static_cast<float>(alphaValue);
+
+    const uint32_t groupSize = 1U << groupShift;
+    const uint32_t lane = threadIdx.x & (groupSize - 1U);
+    const uint32_t innerOffset = threadIdx.x >> groupShift;
+
+    uint32_t threadBlockIdx = threadIdx.y;
+    uint32_t threadBlockNum = blockDim.y;
+
+    for (uint32_t i = threadBlockIdx; i < uniqueIdNum * updatesPreNum; i += threadBlockNum) {
+        uint32_t preInternalIdx = Simt::UintDiv(i, m0, shift0); // 计算当前线程处于当前pre循环第几个pre
+        uint32_t idx = i - uniqueIdNum * preInternalIdx; // 计算当前线程对应排序后无重复indices的第几个
+        const int32_t dupStart = uniqueIdCountAddr[idx];
+        const int32_t dupEnd = uniqueIdCountAddr[idx + 1];
+        // 该判断只依赖 y 维数据，组内所有 lane 走同一分支，保证归约时全员参与
+        if (sortedAddr[dupStart] < 0 || sortedAddr[dupStart] >= varInAxis) {
+            continue;
+        }
+
+        VAR_T result = 0;
+        float reslut_f = 0;
+        // 内层：多个 lane 以 groupSize 为步进分摊该值的重复项，代替单线程串行累加
+        for (int32_t tid = dupStart + static_cast<int32_t>(lane); tid < dupEnd;
+             tid += static_cast<int32_t>(groupSize)) {
+            int32_t srcOffset = updatesOriginIdxAddr[tid] * afterAxis + innerOffset; // 获取当前update在当前pre的偏移
+            srcOffset = srcOffset + updatesStride * preInternalIdx;
+
+            if constexpr (WITH_ALPHA) {
+                if constexpr (IsSameType<VAR_T, bfloat16_t>::value || IsSameType<VAR_T, half>::value) {
+                    reslut_f += (static_cast<float>(updatesLocalAddr[srcOffset]) * alphaValueFloat);
+                } else {
+                    result += (updatesLocalAddr[srcOffset] * alphaValue);
+                }
+            } else {
+                result += (updatesLocalAddr[srcOffset]);
+            }
+        }
+
+        int64_t gmDstOffset = varStride * (preIdx + preInternalIdx) + sortedAddr[dupStart] * afterAxis + innerOffset;
+        if constexpr (IsSameType<VAR_T, bfloat16_t>::value || IsSameType<VAR_T, half>::value) {
+            float lanePartial = 0;
+            if constexpr (WITH_ALPHA) {
+                lanePartial = reslut_f;
+            } else {
+                lanePartial = static_cast<float>(result);
+            }
+            const float groupSum = ReduceDupGroup(lanePartial, groupShift);
+            if (lane == 0) {
+                asc_atomic_add(varAddr + gmDstOffset, static_cast<VAR_T>(groupSum));
+            }
+        } else {
+            const VAR_T groupSum = ReduceDupGroup(result, groupShift);
+            if (lane == 0) {
+                asc_atomic_add(varAddr + gmDstOffset, groupSum);
+            }
+        }
+    }
+}
+
 template <typename VAR_T, typename IDX_T, typename COMP_T, bool WITH_ALPHA, bool IS_CONTIGUOUS, uint32_t CAST_MODE>
 __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void InplaceIndexAddSimtSort<
     VAR_T, IDX_T, COMP_T, WITH_ALPHA, IS_CONTIGUOUS, CAST_MODE>::SimtComputeNoSort(COMP_T varInAxis, uint32_t afterAxis,
@@ -309,7 +436,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_SORT) inline void InplaceIndexAd
 
 template <typename VAR_T, typename IDX_T, typename COMP_T, bool WITH_ALPHA, bool IS_CONTIGUOUS, uint32_t CAST_MODE>
 __aicore__ inline void InplaceIndexAddSimtSort<VAR_T, IDX_T, COMP_T, WITH_ALPHA, IS_CONTIGUOUS, CAST_MODE>::Compute(
-    uint32_t uniqueIdNum, int64_t preIdx, uint32_t indicesCount, uint32_t updatesPreNum)
+    uint32_t uniqueIdNum, int64_t preIdx, uint32_t indicesCount, uint32_t updatesPreNum, float maxScore)
 {
     uint32_t afterAxis = td_.afterAxis;
     COMP_T varInAxis = td_.varInAxis;
@@ -331,15 +458,33 @@ __aicore__ inline void InplaceIndexAddSimtSort<VAR_T, IDX_T, COMP_T, WITH_ALPHA,
     uint32_t m0 = 1;
     uint32_t shift0 = 1;
     GetUintDivMagicAndShift(m0, shift0, uniqueIdNum);
-    COMP_T calcCount = afterAxis * uniqueIdNum * updatesPreNum;
-    uint32_t currentMaxThread = calcCount >= USED_THREAD_SORT ? USED_THREAD_SORT : calcCount;
-    uint32_t threadBlock = currentMaxThread / afterAxis;
-    threadBlock = threadBlock < uniqueIdNum * updatesPreNum ? threadBlock : uniqueIdNum * updatesPreNum;
 
-    asc_vf_call<SimtCompute<VAR_T, CAST_T, COMP_T, WITH_ALPHA, IS_CONTIGUOUS, CAST_MODE>>(
-        dim3({afterAxis, threadBlock}), varInAxis, afterAxis, uniqueIdNum, updatesPreNum, updatesLocalStride, preIdx,
-        indicesSortedPtr, updatesOriginIdxPtr, uniqueIdCountPtr, updatesLocalPtr, (__gm__ VAR_T*)(var_.GetPhyAddr()),
-        (__gm__ VAR_T*)(alpha_.GetPhyAddr()), m0, shift0);
+    // maxScore 大于阈值说明重复度很高：外层线程遍历不同的值，内层多个 lane 分摊每个值的重复项
+    uint32_t groupShift = 0;
+    if (maxScore > SIMT_DUP_PARALLEL_THRESHOLD) {
+        groupShift = SelectDupGroupShift(indicesCount, uniqueIdNum, afterAxis);
+    }
+
+    if (groupShift > 0) {
+        uint32_t threadPerRow = afterAxis << groupShift;
+        uint32_t maxThreadBlock = USED_THREAD_SORT / threadPerRow; // threadPerRow 已被约束不超过线程上限
+        uint32_t threadBlock = maxThreadBlock < uniqueIdNum * updatesPreNum ? maxThreadBlock :
+                                                                              uniqueIdNum * updatesPreNum;
+        asc_vf_call<SimtComputeWarpDup<VAR_T, CAST_T, COMP_T, WITH_ALPHA, IS_CONTIGUOUS, CAST_MODE>>(
+            dim3({threadPerRow, threadBlock}), varInAxis, afterAxis, uniqueIdNum, updatesPreNum, updatesLocalStride,
+            preIdx, indicesSortedPtr, updatesOriginIdxPtr, uniqueIdCountPtr, updatesLocalPtr,
+            (__gm__ VAR_T*)(var_.GetPhyAddr()), (__gm__ VAR_T*)(alpha_.GetPhyAddr()), m0, shift0, groupShift);
+    } else {
+        COMP_T calcCount = afterAxis * uniqueIdNum * updatesPreNum;
+        uint32_t currentMaxThread = calcCount >= USED_THREAD_SORT ? USED_THREAD_SORT : calcCount;
+        uint32_t threadBlock = currentMaxThread / afterAxis;
+        threadBlock = threadBlock < uniqueIdNum * updatesPreNum ? threadBlock : uniqueIdNum * updatesPreNum;
+
+        asc_vf_call<SimtCompute<VAR_T, CAST_T, COMP_T, WITH_ALPHA, IS_CONTIGUOUS, CAST_MODE>>(
+            dim3({afterAxis, threadBlock}), varInAxis, afterAxis, uniqueIdNum, updatesPreNum, updatesLocalStride,
+            preIdx, indicesSortedPtr, updatesOriginIdxPtr, uniqueIdCountPtr, updatesLocalPtr,
+            (__gm__ VAR_T*)(var_.GetPhyAddr()), (__gm__ VAR_T*)(alpha_.GetPhyAddr()), m0, shift0);
+    }
 
     updatesInQueue_.FreeTensor(updatesLocal);
 }
@@ -413,7 +558,7 @@ __aicore__ inline void InplaceIndexAddSimtSort<VAR_T, IDX_T, COMP_T, WITH_ALPHA,
                 updatesPreNum = (preLoopIdx == td_.updatesPreLoop - 1) ? static_cast<uint32_t>(td_.tailUpdatesPreNum) :
                                                                          static_cast<uint32_t>(td_.normalUpdatesPreNum);
                 CopyInUpdates(idx, preLoopIdx * td_.normalUpdatesPreNum, indicesCount, updatesPreNum);
-                Compute(uniqueIdNum, preLoopIdx * td_.normalUpdatesPreNum, indicesCount, updatesPreNum);
+                Compute(uniqueIdNum, preLoopIdx * td_.normalUpdatesPreNum, indicesCount, updatesPreNum, maxScore);
             }
         } else {
             ComputeNoSort(idx, indicesCount, indicesLocal);
