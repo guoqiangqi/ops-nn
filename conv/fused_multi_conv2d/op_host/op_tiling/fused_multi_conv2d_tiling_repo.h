@@ -119,6 +119,7 @@ enum KnowledgeStatus {
     KB_L0A_OVERFLOW,
     KB_L0B_OVERFLOW,
     KB_L0C_OVERFLOW,
+    KB_MID_BUFFER_INVALID,
 };
 
 inline const char* KnowledgeStatusText(int status)
@@ -142,6 +143,8 @@ inline const char* KnowledgeStatusText(int status)
             return "weight segment exceeds L0B capacity";
         case KB_L0C_OVERFLOW:
             return "accumulator exceeds L0C capacity";
+        case KB_MID_BUFFER_INVALID:
+            return "mid double-buffer requires shared L0C slots";
         default:
             return "unknown";
     }
@@ -313,7 +316,9 @@ inline int ValidateKnowledge(const CaseSignature& signature, const FlatGeom& fla
         flat.tilesPerChunk1 != flat.l0bChunkK1 / flat.tileK1 ||
         flat.tilesPerChunk2 != flat.l0bChunkK2 / flat.tileK2 ||
         (flat.l0bChunks1 != 1 && flat.l0bPP1 == 0) || (flat.l0bChunks2 != 1 && flat.l0bPP2 == 0) ||
-        (flat.w1Stage != 0 && flat.w1Stage != 1) || (flat.w2Stage != 0 && flat.w2Stage != 1)) {
+        (flat.w1Stage != 0 && flat.w1Stage != 1) || (flat.w2Stage != 0 && flat.w2Stage != 1) ||
+        (flat.fmBufferCount != 1 && flat.fmBufferCount != 2) ||
+        (flat.midBufferCount != 1 && flat.midBufferCount != 2)) {
         return KB_K_BLOCK_INVALID;
     }
     if (flat.hb <= 0 || flat.ho2 % flat.hb != 0 || flat.nchunk != flat.ho2 / flat.hb || flat.nwseg <= 0 ||
@@ -342,6 +347,10 @@ inline int ValidateKnowledge(const CaseSignature& signature, const FlatGeom& fla
         flat.l0cElems > L0C_ELEMS || flat.l0cElems < flat.l0cStride + l0c1 ||
         flat.l0cElems < flat.l0cStride2 + l0c2) {
         return KB_L0C_OVERFLOW;
+    }
+    // v4 计划4：midBufferCount=2（band 重叠）需要 shared L0C（无 band 间全排空）。
+    if (flat.midBufferCount == 2 && !(flat.l0cStride != 0 && flat.l0cStride == flat.l0cStride2)) {
+        return KB_MID_BUFFER_INVALID;
     }
     return KB_OK;
 }
@@ -373,6 +382,13 @@ inline bool TryGetTiling(gert::TilingContext* context, const CaseSignature& sign
     // 保证 KB 命中与在线路径下发的 tiling 完全一致。
     flat.alignedCout1 = Align(flat.cout1, MMAD_M0);
     flat.alignedCout2 = Align(flat.cout2, MMAD_M0);
+    // v4 双缓冲字段（旧条目缺字段读零时补默认 1；条目带值则保留）
+    if (flat.fmBufferCount == 0) {
+        flat.fmBufferCount = 1;
+    }
+    if (flat.midBufferCount == 0) {
+        flat.midBufferCount = 1;
+    }
     flat.w1SegElems = flat.l0bChunkK1 * flat.alignedCout1;
     flat.w2SegElems = flat.l0bChunkK2 * flat.alignedCout2;
     const FusedMultiConv2dShape::TileSpec secondRunTiles =
