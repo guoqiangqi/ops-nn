@@ -21,7 +21,7 @@
 namespace ops {
 namespace {
 /*
- *  fusion pattern
+ *  fusion pattern（融合前）
  *           input
  *               \
  *             AscendQuant
@@ -32,6 +32,20 @@ namespace {
  *               /          /
  *              /          /
  *           bias      deq_scale
+ *
+ *  融合后（BIAS_OPTIMIZE, 平台支持量化组合）:
+ *  host 算子编译期把 FP 域 weight/bias 预量化为 int8/int32, quant/dequant 保留原位
+ *
+ *           input
+ *               \
+ *             AscendQuant
+ *                \
+ *                 v
+ *    QuantBiasOptimization--->BatchMatmulV2--->AscendDequant--->output
+ *      ^        ^        \        ^    ^
+ *      |        |         \      /     |
+ *   weights   bias(补零)   +---->+   deq_scale
+ *                          (接管 x2/bias 位)
  */
 constexpr const char* kPassName = "BatchMatmulV2QuantProcessFusionPass";
 constexpr int32_t kCubeXInputPort = 0;    // BatchMatMulV2 x1 口，AscendQuant 挂接位置
