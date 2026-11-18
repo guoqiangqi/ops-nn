@@ -338,7 +338,8 @@ std::string PeerInName(const GNodePtr& node, int32_t inIdx)
     return name.GetString();
 }
 
-// 注入 CheckOpSupported 结果的 Probe 子类，用于在 UT 环境控制 IsCubeNodeSupported 分支
+// Probe 子类覆写 CheckOpSupported 注入支持性：基类默认当前恒 true（GE 接口兼容性问题），
+// 覆写用于独立控制 IsCubeNodeSupported 分支走向（验证 ROLLBACK 分支逻辑——生产当前不可达）
 class ProbeBatchMatmulV2QuantProcessFusionPass : public ops::BatchMatmulV2QuantProcessFusionPass {
 public:
     bool cubeSupported = true;

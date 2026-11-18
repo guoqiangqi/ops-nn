@@ -15,9 +15,11 @@
 
 namespace ops {
 /*
- * 说明: CheckOpSupported 使用基类默认实现(GeUtils::CheckNodeSupportOnAicore 查算子信息库,
- * 与 canndev 旧 fe CheckOpSupported 语义等价)。不同于 dwconv2d 因 950 包缺 depthwise TBE
- * 实现需 intrinsic 特判兜底, 本算子实现齐全(ops-info 可查), 无需覆写。
+ * 说明: CheckOpSupported 沿用基类现状——主线 c2d029f185 起 GE CheckNodeSupportOnAicore
+ * 接口存在兼容性问题, 基类默认已改为恒返回 true（详见基类 UT 注释）。本算子实现齐全
+ * （MatMulV2 量化组合平台可跑）, 与同家族 conv3d/conv2dt 一致不覆写; QUANT_ROLLBACK 分支
+ * 保留语义完整性（UT 注入 Probe 覆写验证）, 生产环境当前不可达。dwconv2d 的覆写系
+ * "950 包缺 depthwise TBE 实现"的特例兜底, 不适用本算子。
  * （fusion pattern 结构图见 .cpp 文件头, 对齐 canndev 原版位置）
  */
 class __attribute__((visibility("default"))) MatmulV2QuantProcessFusionPass : public ge::fusion::FusionBasePass,
