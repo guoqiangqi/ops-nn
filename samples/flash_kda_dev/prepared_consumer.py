@@ -5,8 +5,9 @@ import math
 
 import torch
 
-from .flash_kda_dev import _compile_flash_kda_dev, _device_block_num
-from .flash_kda_dev_metadata import HEADER_WORDS, WORKSPACE_SLOTS
+from .flash_kda_dev import CHUNK_SIZE, _compile_flash_kda_dev, _device_block_num
+from .flash_kda_dev_metadata import HEADER_WORDS, WORKSPACE_SLOTS, TEMPLATE_PERSISTENT
+from .metadata_plan import prepared_template
 from .flash_kda_dev_staged import allocate_qk_exchange_workspace, allocate_stage1_workspace
 
 
@@ -83,19 +84,40 @@ def flash_kda_dev(q_normalized, k_normalized, v, gate_prefix, beta_plus,
         out = out_storage[:, :length, :, :]
         out_logical = out_storage.transpose(1, 2)
     core_num = _device_block_num(initial_state)
+    tail_batch = 0
+    workspace_slots = WORKSPACE_SLOTS
+    if compiled_provider is None:
+        # Select the compiled schedule without reading device metadata on the host.
+        specialized = (prepared_template(metadata, core_num) == TEMPLATE_PERSISTENT
+                       and core_num == 32 and v_logical.shape[0] == 1
+                       and length in (8192, 16384, 32768) and abs(float(scale)) <= 0.125)
+        if specialized and nk == nv == 12 and layout_qkv == 'TND' and batch == 3:
+            tail_batch = 3
+        balanced_batch = int(batch) if (specialized and nk == nv == 12
+                                       and batch in (2, 4, 5, 7) and layout_qkv == 'TND') else 0
+        interleave = specialized and (nk == nv == 96
+                                      or nk == nv == 12 and batch in (6, 8) and layout_qkv == 'TND')
+        if interleave:
+            # Compact scores and two MQK slots overlap the next inverse with Cube output.
+            compiled_provider = _compile_flash_kda_dev(interleave=True, split_scores=True)
+        else:
+            compiled_provider = _compile_flash_kda_dev(interleave=interleave,
+                                                       tail_batch=tail_batch,
+                                                       balanced_batch=balanced_batch)
     qk_exchange = allocate_qk_exchange_workspace(active_block_num=core_num, ref=initial_state)
-    workspace = allocate_stage1_workspace(1, 1, WORKSPACE_SLOTS, 128, ref=initial_state)
+    workspace = allocate_stage1_workspace(1, 1, workspace_slots, 128, ref=initial_state)
     final_state = torch.empty(initial_state.shape, dtype=torch.float32, device=device)
     arguments = (k_logical, v_logical, q_logical, beta_logical, g_logical, qk_exchange,
                  A_log, dt_bias, workspace.K_restored, workspace.gamma_C, workspace.Q_decayed,
                  workspace.W, workspace.Mqk, workspace.U_pre, out_logical, initial_state,
                  final_state, workspace.identity16, metadata, float(scale), float(lower_bound),
                  core_num)
+    if tail_batch:
+        arguments += (torch.empty_like(workspace.Mqk),)
     # Keep the tensor storage live on the consumer stream.
     stream = torch.npu.current_stream(device)
     for value in arguments:
         if isinstance(value, torch.Tensor):
             value.record_stream(stream)
-    provider = _compile_flash_kda_dev() if compiled_provider is None else compiled_provider
-    provider(*arguments)
+    compiled_provider(*arguments)
     return out, final_state

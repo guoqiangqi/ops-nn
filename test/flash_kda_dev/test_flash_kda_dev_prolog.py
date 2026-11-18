@@ -1,6 +1,7 @@
 """Exercise the TND KDA Prolog to FlashKDA Dev handoff."""
 
 import math
+from itertools import accumulate
 
 import pytest
 import torch
@@ -31,6 +32,63 @@ def test_flash_kda_dev_registered_meta_cpu():
     assert (final_state.shape, final_state.dtype, final_state.device) == (
         initial.shape, initial.dtype, initial.device,
     )
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize(("lengths", "heads"), [
+    ((8192,), 12),
+    ((4096, 4096), 12),
+    ((1, 8191), 12),
+    ((2731, 2731, 2730), 12),
+    ((2048, 2048, 2048, 2048), 12),
+    ((1, 63, 65, 8063), 12),
+    ((1639, 1639, 1638, 1638, 1638), 12),
+    ((1, 63, 65, 127, 7936), 12),
+    ((1366, 1366, 1365, 1365, 1365, 1365), 12),
+    ((1171, 1171, 1170, 1170, 1170, 1170, 1170), 12),
+    ((1, 4095, 4096), 12),
+    ((1, 63, 65, 127, 3840, 4096), 12),
+    ((1, 63, 65, 127, 1024, 2816, 4096), 12),
+    ((8192,), 96),
+    ((1024,) * 8, 12),
+    ((1, 63, 65, 127, 1024, 2048, 2048, 2816), 12),
+])
+def test_persistent_schedule_covers_output_and_state(lengths, heads):
+    pytest.importorskip("torch_npu")
+    if not torch.npu.is_available():
+        pytest.skip("Ascend NPU is unavailable")
+    dev = load_sample("flash_kda_dev/flash_kda_dev.py")
+    metadata_api = load_sample("flash_kda_dev/flash_kda_metadata_dev.py")
+
+    batch, tokens, width = len(lengths), sum(lengths), 128
+    q = torch.zeros((tokens, heads, width), dtype=torch.bfloat16, device="npu")
+    q[..., 0] = 1
+    zero = torch.zeros_like(q)
+    gate = torch.zeros(q.shape, dtype=torch.float32, device=q.device)
+    beta = torch.full((tokens, heads), 0.5, dtype=torch.float32, device=q.device)
+    a_log = torch.zeros(heads, dtype=torch.float32, device=q.device)
+    bias = torch.zeros((heads, width), dtype=torch.float32, device=q.device)
+    state_cpu = torch.zeros((batch, heads, width, width), dtype=torch.float32)
+    value_rows = torch.arange(width, dtype=torch.float32) / 256
+    head_offsets = torch.arange(heads, dtype=torch.float32) / 64
+    batch_offsets = torch.arange(batch, dtype=torch.float32) / 8
+    state_cpu[..., 0] = value_rows + head_offsets[:, None] + batch_offsets[:, None, None]
+    state = state_cpu.to(q.device)
+    offsets = list(accumulate(lengths, initial=0))
+    cu_seqlens = torch.tensor(offsets, dtype=torch.int32, device=q.device)
+    metadata = metadata_api.flash_kda_metadata_dev(
+        q, zero, state, "TND", cu_seqlens, template="persistent",
+    )
+    out, final_state = dev.flash_kda_dev_op(
+        q, zero, zero, gate, beta, 0.125, state, a_log, bias, -5.0, "TND", metadata,
+    )
+
+    # Zero keys and gates leave the state fixed. Each query reads its first column.
+    actual = out.cpu()
+    expected = state_cpu[..., 0].bfloat16() * 0.125
+    for seq, (start, end) in enumerate(zip(offsets, offsets[1:])):
+        torch.testing.assert_close(actual[start:end], expected[seq].expand_as(actual[start:end]), atol=0, rtol=0)
+    _check_bits(final_state, state_cpu)
 
 
 def _check_bits(actual, expected):
