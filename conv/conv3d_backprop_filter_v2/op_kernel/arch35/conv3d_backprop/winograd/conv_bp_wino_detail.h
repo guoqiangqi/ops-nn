@@ -24,20 +24,8 @@
 using namespace AscendC;
 
 namespace WinoDetail {
-static constexpr uint8_t CROSS_CORE_AIC_SYNC_FLAG = 0;
-static constexpr uint8_t CROSS_CORE_AIV2AIC_SEND_UB2GM_FLAG = 1;
-static constexpr uint8_t CROSS_CORE_AIC2AIV_RECV_GM2L1_FLAG = 2;
-static constexpr uint8_t CROSS_CORE_AIV2AIC_SEND_UB2L1_FLAG = 3;
-static constexpr uint8_t CROSS_CORE_AIC2AIV_RECV_UB2L1_FLAG = 4;
 static constexpr uint8_t CROSS_CORE_AIC2AIV_SEND_MMAD_DATA_FLAG = 5;
 static constexpr uint8_t CROSS_CORE_AIC2AIV_RECV_MMAD_DATA_FLAG = 6;
-
-template <typename T>
-using FwdTransformGM2L1Queue = GM2L1Queue<T, CROSS_CORE_AIV2AIC_SEND_UB2GM_FLAG, CROSS_CORE_AIC2AIV_RECV_GM2L1_FLAG,
-                                          CROSS_CORE_AIC_SYNC_FLAG>;
-
-template <typename T>
-using FwdTransformUB2L1Queue = UB2L1Queue<T, CROSS_CORE_AIV2AIC_SEND_UB2L1_FLAG, CROSS_CORE_AIC2AIV_RECV_UB2L1_FLAG>;
 
 template <typename TilingT>
 using InvTransformL0C2UBSyncQueue = CVSyncQue<
@@ -50,18 +38,12 @@ public:
     static constexpr uint8_t BUF_CNT = BlockConfig::SingleTransformBufCnt<TilingT>();
 
     __aicore__ inline AivFwdTransformer(const WinoFmapFwdTransformer<T, TilingT>& fmapFwd,
-                                        const WinoDyFwdTransformer<T, TilingT>& dyFwd,
-                                        const BlockConfig::RtTiling& rtTiling)
-        : fmapFwd_(fmapFwd), dyFwd_(dyFwd), rtTiling_(rtTiling)
+                                        const WinoDyFwdTransformer<T, TilingT>& dyFwd)
+        : fmapFwd_(fmapFwd), dyFwd_(dyFwd)
     {}
 
     __aicore__ inline void Init()
     {
-        constexpr BlockConfig::InputTensor ResidentTarget = BlockConfig::ResidentTarget<TilingT>();
-        taskPerSingleResidentC_ = Ops::Base::CeilDiv(
-            Std::min(BlockConfig::SingleShapeC(rtTiling_, ResidentTarget), SingleShapeResidentC),
-            SingleShapeTransformC);
-
         constexpr uint32_t fwdTmpBufSize = GetFwdTmpBufSize() * sizeof(T);
         constexpr uint32_t fwdSrcBufSize = GetFwdSrcBufSize() * sizeof(T) * BUF_CNT;
         constexpr uint32_t fwdOutBufSize = GetFwdOutBufSize() * sizeof(T) * BUF_CNT;
@@ -87,75 +69,28 @@ public:
         }
     }
 
-    // kd随IterateK参数传入: kd视为基本块维度由上层BlockIterator解算, 本类无D轴配置状态
-    // 返回值: 本段是否存在合法(非D轴pad区)k步进, 供上层跳过/清零本段逆变换输出;
-    // AIC侧RunMmad用同一WinoIsValidD谓词对同一segment迭代, 结论与AIV侧逐段一致
-    __aicore__ inline bool IterateK(const CoutCinRange& localBlock, SegmentTileKIterator<TilingT>& kIter,
-                                    FwdTransformGM2L1Queue<T>& gm2l1Que, FwdTransformUB2L1Queue<T>& ub2l1Que,
-                                    uint32_t watermarkResidentC, uint32_t residentCBound,
-                                    uint16_t residentKGroupStartCoreIdx, uint16_t residentKGroupCoreNum, uint32_t kdIdx,
-                                    uint32_t di, uint32_t padF)
+    // 全量预变换: fmap/dy正变换结果一次性写入各自staging(fmap按fmap自身n索引, N容量=di*batch
+    // 覆盖全部kd偏移, kd轮次不再重写staging; dy按dy n索引, N容量=dout*batch)。
+    // 主循环AIC双边均从staging做GM->L1装载, AIV只保留逆变换
+    __aicore__ inline void RunPrePass(__gm__ T* fmapStagingGm, const NK1C1K0C0::Shape<T>& fmapShape,
+                                      __gm__ T* dyStagingGm, const NK1C1K0C0::Shape<T>& dyShape, uint32_t fmapN,
+                                      uint32_t dyN, uint32_t tilesH, uint32_t tilesW)
     {
-        using BlockConfig::InputTensor;
-        constexpr InputTensor ResidentTarget = BlockConfig::ResidentTarget<TilingT>();
-        constexpr InputTensor TensorT0 = ResidentTarget != InputTensor::FMAP ? InputTensor::FMAP : InputTensor::DY;
-        constexpr InputTensor TensorT1 = ResidentTarget == InputTensor::FMAP ? InputTensor::FMAP : InputTensor::DY;
+        fmapStagingGm_.SetGlobalBuffer(fmapStagingGm);
+        dyStagingGm_.SetGlobalBuffer(dyStagingGm);
 
-        StreamTaskInfo streamT0;
-        ComputeT0TaskInfo<TensorT0>(localBlock, streamT0);
+        const uint32_t fmapChunks = Ops::Base::CeilDiv(fmapFwd_.SrcC(), static_cast<uint32_t>(SingleShapeTransformC));
+        const uint32_t dyChunks = Ops::Base::CeilDiv(dyFwd_.SrcC(), static_cast<uint32_t>(SingleShapeTransformC));
+        const uint32_t fmapTaskCnt = fmapN * fmapShape.k1 * fmapChunks;
+        const uint32_t totalTaskCnt = fmapTaskCnt + dyN * dyShape.k1 * dyChunks;
 
-        StreamTaskInfo streamT1;
-        ResidentTaskInfo residentT1;
-        ComputeT1TaskInfo<TensorT1>(localBlock, residentCBound, watermarkResidentC, streamT1, residentT1);
-
-        uint32_t residentTaskOffset = 0;
-        bool segmentHasValidK = false;
-        while (kIter.More()) {
-            HWBox tile = kIter.TileBox();
-
-            // 不预切dout有效区间, 遍历时逐点判断: fmap切片dinIdx落在[0, di)外(纯pad区)的k步进
-            // 跳过数据生产(驻留/流式均不产出), 与AIC侧MMAD的跳过判定保持一致;
-            // 驻留轮内仍需空转握手保持gm2l1全核barrier计数一致(见AIC侧NullGm2L1Handshake)
-            if (WinoIsValidD(kIter.DIdx(), kdIdx, di, padF)) {
-                segmentHasValidK = true;
-                // 合并n索引: 3D下正变换处理NDC1HWC0数据, batch与D轴合轴;
-                // fmap切片索引随kdIdx偏移(FmapNIdx), dy切片索引即NIdx, staging统一按NIdx布局
-                const uint32_t nIdxT1 = TensorNIdx<TensorT1>(kIter, kdIdx, padF);
-                const uint32_t nIdxT0 = TensorNIdx<TensorT0>(kIter, kdIdx, padF);
-                const uint32_t stagingNIdx = kIter.NIdx();
-
-                if (residentCBound > watermarkResidentC) {
-                    typename TransformFunctions::GM2L1Ctx gm2l1Ctx = {
-                        nIdxT1, stagingNIdx, kIter.TileKIdx(), {gm2l1Que}};
-                    gm2l1Que.WaitSlot();
-
-                    ProcessResidentTransform<TensorT1>(tile, gm2l1Ctx, residentT1, residentTaskOffset,
-                                                       residentKGroupStartCoreIdx, residentKGroupCoreNum);
-
-                    gm2l1Que.EnQue();
-                }
-
-                typename TransformFunctions::UB2L1Ctx ub2l1CtxT1 = {
-                    nIdxT1, stagingNIdx, kIter.TileKIdx(), {ub2l1Que, 0}};
-                ub2l1Que.WaitSlot();
-
-                ProcessStreamingTransform<TensorT1>(tile, ub2l1CtxT1, streamT1);
-
-                typename TransformFunctions::UB2L1Ctx ub2l1CtxT0 = {
-                    nIdxT0, stagingNIdx, kIter.TileKIdx(), {ub2l1Que, 0}};
-                ProcessStreamingTransform<TensorT0>(tile, ub2l1CtxT0, streamT0);
-
-                ub2l1Que.EnQue();
-            } else if (residentCBound > watermarkResidentC) {
-                // pad区k步进空转握手: 不产出数据, 仅与AIC侧NullGm2L1Handshake的WaitData/DeQue
-                // 配对, 保证gm2l1全核barrier调用次数为kLength*wSteps, 与pad跳过模式无关
-                gm2l1Que.WaitSlot();
-                gm2l1Que.EnQue();
+        for (uint32_t task = AivCoreId(); task < totalTaskCnt; task += AivNums()) {
+            if (task < fmapTaskCnt) {
+                RunTask<BlockConfig::InputTensor::FMAP>(task, fmapShape, fmapChunks, tilesH, tilesW);
+            } else {
+                RunTask<BlockConfig::InputTensor::DY>(task - fmapTaskCnt, dyShape, dyChunks, tilesH, tilesW);
             }
-
-            kIter.Next();
         }
-        return segmentHasValidK;
     }
 
     __aicore__ inline void End()
@@ -168,196 +103,42 @@ public:
     }
 
 private:
-    struct StreamTaskInfo;
-    struct ResidentTaskInfo;
-
-    template <BlockConfig::InputTensor TensorT0>
-    __aicore__ inline void ComputeT0TaskInfo(const CoutCinRange& localBlock, StreamTaskInfo& stream) const
+    // 任务编码: [n, k1, cChunk], k1按hStep*wSteps+wStep编码与BatchTileKIterator::TileKIdx一致,
+    // 保证与主循环AIC装载读到的staging槽位一一对应
+    template <BlockConfig::InputTensor TensorT>
+    __aicore__ inline void RunTask(uint32_t localTask, const NK1C1K0C0::Shape<T>& shape, uint32_t cChunks,
+                                   uint32_t tilesH, uint32_t tilesW)
     {
-        // 当前非驻留矩阵区域
-        uint32_t localCIdx = localBlock.GetIdx<TensorT0>();
-        uint16_t localCLen = localBlock.GetLen<TensorT0>();
-        stream.cLocalIdx = localCIdx;
-        stream.cIdx = localCIdx;
-        stream.cLen = localCLen;
-        stream.singleCoreCLen = Ops::Base::CeilDiv(Ops::Base::CeilDiv(stream.cLen, C0<T>()), AivNumInBlock()) * C0<T>();
-    }
+        const uint32_t perN = shape.k1 * cChunks;
+        uint32_t nIdx = localTask / perN;
+        uint32_t rem = localTask % perN;
+        uint32_t k1Idx = rem / cChunks;
+        uint32_t cIdx = (rem % cChunks) * SingleShapeTransformC;
 
-    template <BlockConfig::InputTensor TensorT1>
-    __aicore__ inline void ComputeT1TaskInfo(const CoutCinRange& localBlock, uint32_t residentCBound,
-                                             uint32_t watermarkResidentC, StreamTaskInfo& stream,
-                                             ResidentTaskInfo& resident) const
-    {
-        uint32_t localCIdx = localBlock.GetIdx<TensorT1>();
-        uint16_t localCLen = localBlock.GetLen<TensorT1>();
+        constexpr uint32_t singleShapeTileH = BlockConfig::SingleShapeTileH<TilingT>();
+        constexpr uint32_t singleShapeTileW = BlockConfig::SingleShapeTileW<TilingT>();
+        const uint32_t wSteps = Ops::Base::CeilDiv(tilesW, singleShapeTileW);
+        HWBox tile = {};
+        tile.hIdx = (k1Idx / wSteps) * singleShapeTileH;
+        tile.wIdx = (k1Idx % wSteps) * singleShapeTileW;
+        tile.hLength = Std::min(singleShapeTileH, tilesH - tile.hIdx);
+        tile.wLength = Std::min(singleShapeTileW, tilesW - tile.wIdx);
+        tile.elements = tile.hLength * tile.wLength;
 
-        //[resident,stream]
-        stream.cLocalIdx = localCIdx;
-        stream.cIdx = localCIdx + SingleShapeResidentC;
-        stream.cLen = Std::max(localCLen, SingleShapeResidentC) - SingleShapeResidentC;
-        stream.singleCoreCLen = Ops::Base::CeilDiv(Ops::Base::CeilDiv(stream.cLen, C0<T>()), AivNumInBlock()) * C0<T>();
+        const uint32_t srcC = TensorT == BlockConfig::InputTensor::FMAP ? fmapFwd_.SrcC() : dyFwd_.SrcC();
+        const uint32_t cLength = Std::min(static_cast<uint32_t>(SingleShapeTransformC), srcC - cIdx);
 
-        if (residentCBound > watermarkResidentC) {
-            // 驻留任务切分必须与BlockIterator使用同一份运行时分块大小。若此处仍按模板常量64划分
-            // 驻留写入范围（每个64对齐块只写前SingleShapeResidentC个通道），而BlockIterator已按
-            // 运行时48/32/16分块、各块读取驻留区的前SingleShapeResidentC个通道，两套块边界
-            // 错位后会产生永远无人写入的缺口通道，MMAD读到未初始化workspace（输出0或者NaN）。
-            // 例：cout=192调节为48分块时，按64分块只覆盖[0,32)/[64,96)/[128,160)，
-            // 而48块的驻留半区为[0,32)/[48,80)/[96,128)/[144,176)，缺口[48,64)/[96,128)/[160,176)。
-            const uint16_t singleShapeC = BlockConfig::SingleShapeC(rtTiling_, TensorT1);
-            uint32_t t1FullCLen = residentCBound - watermarkResidentC;
-            uint32_t t1MainCBlk = t1FullCLen / singleShapeC;
-            uint16_t t1TailCLen = t1FullCLen % singleShapeC;
-
-            resident.cIdx = watermarkResidentC;
-            resident.singleShapeTailC = t1TailCLen;
-            resident.tailCTaskCnt = Ops::Base::CeilDiv(Std::min(t1TailCLen, SingleShapeResidentC),
-                                                       SingleShapeTransformC);
-            resident.cTaskCnt = resident.tailCTaskCnt + t1MainCBlk * taskPerSingleResidentC_;
+        if constexpr (TensorT == BlockConfig::InputTensor::FMAP) {
+            ExecuteTask<TensorT>(tile, nIdx, k1Idx, cIdx, cLength, fmapStagingGm_, shape);
+        } else {
+            ExecuteTask<TensorT>(tile, nIdx, k1Idx, cIdx, cLength, dyStagingGm_, shape);
         }
     }
 
-    struct TransformFunctions {
-        struct GM2L1 {
-            FwdTransformGM2L1Queue<T>& queue;
-        };
-
-        struct UB2L1 {
-            FwdTransformUB2L1Queue<T>& queue;
-            uint32_t ub2l1Offset = 0;
-        };
-
-        template <typename L1Method>
-        struct Context {
-            // 本张量侧的合并n索引(2D下即batchIdx; 3D下fmap为FmapNIdx, dy为NIdx), 供CopyIn寻址NDC1HWC0
-            uint32_t batchIdx = 0;
-            // staging侧的合并n索引(NIdx), 供CopyOut写驻留staging
-            uint32_t nIdx = 0;
-            uint32_t kIdx = 0;
-            L1Method l1method;
-
-            __aicore__ inline auto& GetL1Queue() { return l1method.queue; }
-        };
-
-        using GM2L1Ctx = Context<GM2L1>;
-        using UB2L1Ctx = Context<UB2L1>;
-
-        template <typename TransformConfig, typename L1Method>
-        __aicore__ inline static void CopyIn(const WinoTransformer<TransformConfig>& transformer, const TileBox& box,
-                                             Context<L1Method>& ctx, LocalTensor<T>& transformFwdSrcVBuf)
-        {
-            transformer.CopyIn(transformFwdSrcVBuf, box, ctx.batchIdx);
-        }
-
-        template <typename TransformConfig, typename L1Method>
-        __aicore__ inline static void Compute(const WinoTransformer<TransformConfig>& transformer, const TileBox& box,
-                                              Context<L1Method>& dummy, LocalTensor<T>& transformFwdSrcVBuf,
-                                              LocalTensor<T>& transformFwdOutVBuf, LocalTensor<T>& transformFwdTmpVBuf)
-        {
-            transformer.Compute(transformFwdSrcVBuf, transformFwdOutVBuf, transformFwdTmpVBuf, box);
-        }
-
-        template <typename TransformConfig, typename L1Method>
-        __aicore__ inline static void CopyOut(const WinoTransformer<TransformConfig>& transformer, const TileBox& box,
-                                              Context<L1Method>& ctx, LocalTensor<T>& transformFwdOutVBuf)
-        {
-            NK1C1K0C0::CopyK0Params ckp;
-            ckp.batchIdx = ctx.nIdx;
-            ckp.k1Idx = ctx.kIdx;
-            transformer.SetNK1C1K0C0CopyParams(ckp, box);
-
-            if constexpr (Std::is_same_v<L1Method, GM2L1>) {
-                GM2L1& gm2l1 = ctx.l1method;
-                gm2l1.queue.Write(ckp, transformFwdOutVBuf);
-            } else {
-                UB2L1& ub2l1 = ctx.l1method;
-                if constexpr (Std::is_same_v<TransformConfig, WinoTransformDetail::DyConfig<T, TilingT> >) {
-                    ub2l1.queue.WriteDy(ckp, transformFwdOutVBuf, ub2l1.ub2l1Offset);
-                } else {
-                    ub2l1.queue.WriteFmap(ckp, transformFwdOutVBuf, ub2l1.ub2l1Offset);
-                }
-            }
-        }
-    };
-
-    struct ResidentTaskInfo {
-        uint32_t cIdx;
-        uint32_t cTaskCnt;
-        uint16_t singleShapeTailC;
-        uint16_t tailCTaskCnt;
-    };
-
-    template <BlockConfig::InputTensor TransformType>
-    __aicore__ inline void ProcessResidentTransform(const HWBox& tile, typename TransformFunctions::GM2L1Ctx& ctx,
-                                                    const ResidentTaskInfo& task, uint32_t& taskOffset,
-                                                    uint16_t residentKGroupStartCoreIdx, uint16_t residentKGroupCoreNum)
-    {
-        using TransformConfig = Std::conditional_t<TransformType == BlockConfig::InputTensor::FMAP,
-                                                   WinoTransformDetail::FmapConfig<T, TilingT>,
-                                                   WinoTransformDetail::DyConfig<T, TilingT> >;
-
-        const uint32_t coreId = AivCoreId() - residentKGroupStartCoreIdx * AivNumInBlock();
-        const uint32_t stride = residentKGroupCoreNum * AivNumInBlock();
-        const uint16_t singleShapeC = BlockConfig::SingleShapeC(rtTiling_, TransformType);
-
-        for (uint32_t taskId = (coreId + stride - taskOffset) % stride; taskId < task.cTaskCnt; taskId += stride) {
-            // 任务编码/解码与ComputeT1TaskInfo保持对应：按运行时分块大小解算块偏移，
-            // 保证驻留区写入的块边界与BlockIterator的读取块边界一致
-            uint32_t cBlockIdx = taskId / taskPerSingleResidentC_;
-            uint32_t taskIdxInCBlock = taskId % taskPerSingleResidentC_;
-
-            uint32_t cBlockOffset = cBlockIdx * singleShapeC;
-            uint32_t offsetInCBlock = taskIdxInCBlock * SingleShapeTransformC;
-            bool isTailTask = taskId >= task.cTaskCnt - task.tailCTaskCnt;
-            uint32_t cLengthInBlock = Std::min(singleShapeC, SingleShapeResidentC);
-            if (isTailTask) {
-                cLengthInBlock = Std::min(SingleShapeResidentC, task.singleShapeTailC);
-            }
-            Execute(GetTransformer<TransformType>(), ctx,
-                    TransformFunctions::template CopyIn<TransformConfig, typename TransformFunctions::GM2L1>,
-                    TransformFunctions::template Compute<TransformConfig, typename TransformFunctions::GM2L1>,
-                    TransformFunctions::template CopyOut<TransformConfig, typename TransformFunctions::GM2L1>, tile,
-                    task.cIdx + cBlockOffset, offsetInCBlock, cLengthInBlock);
-        }
-
-        taskOffset = (taskOffset + task.cTaskCnt) % stride;
-    }
-
-    struct StreamTaskInfo {
-        uint32_t cLocalIdx;
-        uint32_t cIdx;
-        uint32_t cLen;
-        uint16_t singleCoreCLen;
-    };
-
-    template <BlockConfig::InputTensor TransformType>
-    __aicore__ inline void ProcessStreamingTransform(const HWBox& tile, typename TransformFunctions::UB2L1Ctx& ctx,
-                                                     const StreamTaskInfo& tasks)
-    {
-        using TransformConfig = Std::conditional_t<TransformType == BlockConfig::InputTensor::FMAP,
-                                                   WinoTransformDetail::FmapConfig<T, TilingT>,
-                                                   WinoTransformDetail::DyConfig<T, TilingT> >;
-
-        const uint32_t cOffset = GetSubBlockIdx() * tasks.singleCoreCLen;
-        uint32_t cIdx = tasks.cIdx + cOffset;
-        uint32_t cLength = Std::min(tasks.singleCoreCLen, tasks.cLen > cOffset ? tasks.cLen - cOffset : 0);
-
-        for (uint32_t c = 0; c < cLength; c += SingleShapeTransformC) {
-            // c一定是C0对齐，所以tile元素直接乘上c值就行
-            ctx.l1method.ub2l1Offset = tile.elements * F23_TRANSFORM_TILE_ELEMENTS_16 * (cIdx + c - tasks.cLocalIdx);
-
-            Execute(GetTransformer<TransformType>(), ctx,
-                    TransformFunctions::template CopyIn<TransformConfig, typename TransformFunctions::UB2L1>,
-                    TransformFunctions::template Compute<TransformConfig, typename TransformFunctions::UB2L1>,
-                    TransformFunctions::template CopyOut<TransformConfig, typename TransformFunctions::UB2L1>, tile,
-                    cIdx, c, cLength);
-        }
-    }
-
-    template <typename TransformConfig, typename Ctx, typename CopyIn, typename Compute, typename CopyOut>
-    __aicore__ inline void Execute(const WinoTransformer<TransformConfig>& transformer, Ctx& ctx, CopyIn copyIn,
-                                   Compute compute, CopyOut copyOut, const HWBox& tile, uint32_t cIdx,
-                                   uint32_t cStartOffset, uint32_t cLength)
+    template <BlockConfig::InputTensor TensorT>
+    __aicore__ inline void ExecuteTask(const HWBox& tile, uint32_t nIdx, uint32_t k1Idx, uint32_t cIdx,
+                                       uint32_t cLength, AscendC::GlobalTensor<T>& gm,
+                                       const NK1C1K0C0::Shape<T>& shape)
     {
         constexpr uint32_t srcBufLen = GetFwdSrcBufSize();
         constexpr uint32_t outBufLen = GetFwdOutBufSize();
@@ -365,28 +146,31 @@ private:
         LocalTensor<T> transformFwdOutVBuf = transformFwdOutVBuf_[bufIndex * outBufLen];
         const TransformVFlag& eventFlag = transformFwdEventFlags_[bufIndex];
 
-        constexpr uint32_t singleShapeTransformC = BlockConfig::SingleTransformC1<TilingT>() * C0<T>();
-        uint32_t cStartIdx = cIdx + cStartOffset;
-        uint32_t cExeLength = Std::min(singleShapeTransformC, cIdx + cLength - cStartIdx);
-        const TileBox box = transformer.CalculateSrcBox(tile, cStartIdx, cExeLength);
+        const auto& transformer = GetTransformer<TensorT>();
+        const TileBox box = transformer.CalculateSrcBox(tile, cIdx, cLength);
 
         WaitFlag<HardEvent::V_MTE2>(eventFlag.v2mte2);
 
-        copyIn(transformer, box, ctx, transformFwdSrcVBuf);
+        transformer.CopyIn(transformFwdSrcVBuf, box, nIdx);
 
         SetFlag<HardEvent::MTE2_V>(eventFlag.mte22v);
 
         WaitFlag<HardEvent::MTE2_V>(eventFlag.mte22v);
         WaitFlag<HardEvent::MTE3_V>(eventFlag.mte32v);
 
-        compute(transformer, box, ctx, transformFwdSrcVBuf, transformFwdOutVBuf, transformFwdTmpVBuf_);
+        transformer.Compute(transformFwdSrcVBuf, transformFwdOutVBuf, transformFwdTmpVBuf_, box);
 
         SetFlag<HardEvent::V_MTE2>(eventFlag.v2mte2);
         SetFlag<HardEvent::V_MTE3>(eventFlag.v2mte3);
 
         WaitFlag<HardEvent::V_MTE3>(eventFlag.v2mte3);
 
-        copyOut(transformer, box, ctx, transformFwdOutVBuf);
+        // staging按各张量自身n索引写入(fmap侧kd偏移已吸收进n), 主循环以FmapNIdx/NIdx直接寻址
+        NK1C1K0C0::CopyK0Params ckp;
+        ckp.batchIdx = nIdx;
+        ckp.k1Idx = k1Idx;
+        transformer.SetNK1C1K0C0CopyParams(ckp, box);
+        NK1C1K0C0::CopyK0UB2GM(ckp, transformFwdOutVBuf, gm, shape);
 
         SetFlag<HardEvent::MTE3_V>(eventFlag.mte32v);
         bufIndex = (bufIndex + 1) % BUF_CNT;
@@ -424,19 +208,6 @@ private:
         }
     }
 
-    // 张量相关的合并n索引: fmap切片为(dIdx + kdIdx - padF) * batch + batchIdx(随kdIdx偏移),
-    // dy切片为dIdx * batch + batchIdx(即NIdx); 仅在合法k步进内调用
-    template <BlockConfig::InputTensor TensorT>
-    static __aicore__ inline uint32_t TensorNIdx(const SegmentTileKIterator<TilingT>& kIter, uint32_t kdIdx,
-                                                 uint32_t padF)
-    {
-        if constexpr (TensorT == BlockConfig::InputTensor::FMAP) {
-            return kIter.FmapNIdx(kdIdx, padF);
-        } else {
-            return kIter.NIdx();
-        }
-    }
-
     struct TransformVFlag {
         TEventID mte22v;
         TEventID v2mte2;
@@ -450,19 +221,13 @@ private:
         }
     };
 
-    static constexpr uint16_t SingleShapeResidentC = BlockConfig::SingleShapeResidentC<TilingT>();
     static constexpr uint16_t SingleShapeTransformC = BlockConfig::SingleTransformC1<TilingT>() * C0<T>();
-
-    // 每个C轴分块产生的驻留任务数：块宽不足驻留长度时（如16档位）整块驻留，仅产生1个任务，
-    // 避免按64分块的"每块2个任务"在窄块上越界写下一个块的范围
-    uint16_t taskPerSingleResidentC_ = 0;
 
     const WinoFmapFwdTransformer<T, TilingT>& fmapFwd_;
     const WinoDyFwdTransformer<T, TilingT>& dyFwd_;
-    // 运行时C轴分块（Conv3dDwWinograd::Init统一计算，构造时以const引用传入），
-    // 驻留任务切分与BlockIterator共用同一份分块大小，避免两套块边界错位
-    const BlockConfig::RtTiling& rtTiling_;
 
+    AscendC::GlobalTensor<T> fmapStagingGm_;
+    AscendC::GlobalTensor<T> dyStagingGm_;
     LocalTensor<T> transformFwdTmpVBuf_;
     LocalTensor<T> transformFwdSrcVBuf_;
     LocalTensor<T> transformFwdOutVBuf_;
@@ -474,37 +239,29 @@ private:
 template <typename T, typename TilingT>
 class AicMmadComputer {
 public:
-    static constexpr BlockConfig::InputTensor ResidentTarget = BlockConfig::ResidentTarget<TilingT>();
-
-    __aicore__ inline explicit AicMmadComputer(WinoMMAD<T, TilingT>& winoMmad) : winoMmad_(winoMmad) {}
-
-    inline void __aicore__ Init(FwdTransformUB2L1Queue<T>& ub2l1)
+    __aicore__ inline AicMmadComputer(WinoMMAD<T, TilingT>& winoMmad, __gm__ T* fmapStaging,
+                                       const NK1C1K0C0::Shape<T>& fmapShape, __gm__ T* dyStaging,
+                                       const NK1C1K0C0::Shape<T>& dyShape)
+        : winoMmad_(winoMmad), fmapShape_(fmapShape), dyShape_(dyShape)
     {
-        winoMmad_.Init();
-        auto l1BufPing = winoMmad_.GetL1Buf(false);
-        auto l1BufPong = winoMmad_.GetL1Buf(true);
-
-        constexpr uint8_t FMAP_BUF_IDX = 1;
-        constexpr uint8_t DY_BUF_IDX = 0;
-        LocalTensor<T> l1FmapBuf[2] = {Std::get<FMAP_BUF_IDX>(l1BufPing), Std::get<FMAP_BUF_IDX>(l1BufPong)};
-        LocalTensor<T> l1DyBuf[2] = {Std::get<DY_BUF_IDX>(l1BufPing), Std::get<DY_BUF_IDX>(l1BufPong)};
-
-        ub2l1.Init(l1FmapBuf, l1DyBuf);
+        fmapStagingGm_.SetGlobalBuffer(fmapStaging);
+        dyStagingGm_.SetGlobalBuffer(dyStaging);
     }
+
+    inline void __aicore__ Init() { winoMmad_.Init(); }
 
     inline void __aicore__ End() { winoMmad_.End(); }
 
     // 返回值: 本段是否存在合法(非D轴pad区)k步进, 供上层对本段无有效步进时将逆变换输入清零,
-    // 避免无MmadCompute时Fixpipe搬出上一段残留L0C(与AIV侧AivFwdTransformer::IterateK结论一致)
+    // 避免无MmadCompute时Fixpipe搬出上一段残留L0C(与AIV侧段遍历结论一致)
     __aicore__ inline bool IterateK(const CoutCinRange& blockRange, SegmentTileKIterator<TilingT>& kIter,
-                                    FwdTransformGM2L1Queue<T>& gm2l1, FwdTransformUB2L1Queue<T>& ub2l1,
-                                    bool waitResidentTransform, uint32_t kdIdx, uint32_t di, uint32_t padF)
+                                    uint32_t kdIdx, uint32_t di, uint32_t padF)
     {
         if (blockRange.NotEmpty()) {
-            return RunMmad<true>(blockRange, kIter, gm2l1, ub2l1, waitResidentTransform, kdIdx, di, padF);
+            return RunMmad<true>(blockRange, kIter, kdIdx, di, padF);
         }
-        // 闲置核仅参与 Queue 信号同步，维持集群流水线运转，不进行实际 Compute
-        return RunMmad<false>(blockRange, kIter, gm2l1, ub2l1, waitResidentTransform, kdIdx, di, padF);
+        // 闲置核仅参与段边界对齐, 不进行实际装载与计算
+        return RunMmad<false>(blockRange, kIter, kdIdx, di, padF);
     }
 
     __aicore__ inline void Fixpipe2UB(InvTransformL0C2UBSyncQueue<TilingT>& syncQue, const CoutCinRange& localBlock,
@@ -515,31 +272,26 @@ public:
 
 private:
     template <bool NotIdle>
-    __aicore__ inline bool RunMmad(const CoutCinRange& cRange, SegmentTileKIterator<TilingT>& iter,
-                                   FwdTransformGM2L1Queue<T>& gm2l1, FwdTransformUB2L1Queue<T>& ub2l1,
-                                   bool waitResidentTransform, uint32_t kdIdx, uint32_t di, uint32_t padF)
+    __aicore__ inline bool RunMmad(const CoutCinRange& cRange, SegmentTileKIterator<TilingT>& iter, uint32_t kdIdx,
+                                   uint32_t di, uint32_t padF)
     {
-        static constexpr uint16_t SingleShapeResidentC = BlockConfig::SingleShapeResidentC<TilingT>();
+        uint32_t coutC1Idx = 0;
         uint32_t coutC1Length = 0;
+        uint32_t cinC1Idx = 0;
         uint32_t cinC1Length = 0;
-        uint32_t residentC1Idx = 0;
-        uint32_t residentC1Length = 0;
         bool segmentHasValidK = false;
 
         if constexpr (NotIdle) {
+            coutC1Idx = cRange.coutIdx / C0<T>();
             coutC1Length = Ops::Base::CeilDiv(cRange.coutLength, C0<T>());
+            cinC1Idx = cRange.cinIdx / C0<T>();
             cinC1Length = Ops::Base::CeilDiv(cRange.cinLength, C0<T>());
-
-            residentC1Idx = cRange.GetIdx<ResidentTarget>() / C0<T>();
-            residentC1Length = Ops::Base::CeilDiv(Std::min(cRange.GetLen<ResidentTarget>(), SingleShapeResidentC),
-                                                  C0<T>());
         }
 
         if (likely(iter.More())) {
             HWBox tiles = iter.TileBox();
-            // pad区k步进与AIV侧判定一致地跳过载入与计算, 但仍做空转握手:
-            // gm2l1.WaitData内嵌全核barrier, 调用次数必须逐核相等(kLength*wSteps),
-            // 不能随kdIdx相关的pad跳过模式变化, 否则尾轮各kGroup的kRange跨pad区时死锁
+            // pad区k步进与AIV侧判定一致地跳过装载与计算(staging已在预变换阶段全量写好,
+            // 跳过不再需要任何空转握手来对齐跨核计数)
             bool tilesValid = WinoIsValidD(iter.DIdx(), kdIdx, di, padF);
             segmentHasValidK = tilesValid;
             // 记录各k步进载入所用的L1 pingpong位, 保证跳过后Compute仍与自身载入的buffer配对
@@ -547,10 +299,8 @@ private:
 
             // ================= 阶段 1: Prologue (预载入第一轮数据) =================
             if (tilesValid) {
-                MmadLoadResident<NotIdle>(tiles, gm2l1, iter.NIdx(), iter.TileKIdx(), residentC1Idx, residentC1Length,
-                                          waitResidentTransform, loadPingPong_);
-            } else {
-                NullGm2L1Handshake(gm2l1, waitResidentTransform);
+                LoadBothL1<NotIdle>(tiles, iter.NIdx(), iter.FmapNIdx(kdIdx, padF), iter.TileKIdx(), coutC1Idx,
+                                    coutC1Length, cinC1Idx, cinC1Length, loadPingPong_);
             }
 
             iter.Next();
@@ -569,15 +319,13 @@ private:
                 bool nextLoadBuf = loadPingPong_;
 
                 if (nextValid) {
-                    MmadLoadResident<NotIdle>(nextTiles, gm2l1, iter.NIdx(), iter.TileKIdx(), residentC1Idx,
-                                              residentC1Length, waitResidentTransform, loadPingPong_);
-                } else {
-                    NullGm2L1Handshake(gm2l1, waitResidentTransform);
+                    LoadBothL1<NotIdle>(nextTiles, iter.NIdx(), iter.FmapNIdx(kdIdx, padF), iter.TileKIdx(), coutC1Idx,
+                                        coutC1Length, cinC1Idx, cinC1Length, loadPingPong_);
                 }
 
                 if (tilesValid) {
-                    MmadCompute<NotIdle>(tiles, ub2l1, cRange.coutLength, coutC1Length, cRange.cinLength, cinC1Length,
-                                         firstK, curLoadBuf);
+                    MmadCompute<NotIdle>(tiles, cRange.coutLength, coutC1Length, cRange.cinLength, cinC1Length, firstK,
+                                         curLoadBuf);
                     firstK = false;
                 }
 
@@ -590,66 +338,55 @@ private:
 
             // ================= 阶段 3: Epilogue (计算最后一轮数据) =================
             if (tilesValid) {
-                MmadCompute<NotIdle>(tiles, ub2l1, cRange.coutLength, coutC1Length, cRange.cinLength, cinC1Length,
-                                     firstK, curLoadBuf);
+                MmadCompute<NotIdle>(tiles, cRange.coutLength, coutC1Length, cRange.cinLength, cinC1Length, firstK,
+                                     curLoadBuf);
             }
         }
         return segmentHasValidK;
     }
 
-    // pad区k步进的gm2l1空转握手: 不载L1仅同步, 与AIV侧跳过步进的WaitSlot/EnQue配对,
-    // 保证全核barrier调用次数与kdIdx相关的pad跳过模式无关
-    __aicore__ inline void NullGm2L1Handshake(FwdTransformGM2L1Queue<T>& gm2l1, bool waitResidentFinished)
-    {
-        if (waitResidentFinished) {
-            gm2l1.WaitData();
-            gm2l1.DeQue();
-        }
-    }
-
+    // 双边装载: fmap/dy各自从独立staging按fmapN/dyN寻址装入同一L1 pingpong半区
     template <bool NotIdle>
-    __aicore__ inline void MmadLoadResident(const HWBox& tiles, FwdTransformGM2L1Queue<T>& gm2l1, uint32_t nIdx,
-                                            uint32_t k1Idx, uint32_t c1Idx, uint32_t c1Length,
-                                            bool waitResidentFinished, bool& l1PingPongFlag)
+    __aicore__ inline void LoadBothL1(const HWBox& tiles, uint32_t dyN, uint32_t fmapN, uint32_t k1Idx,
+                                      uint32_t coutC1Idx, uint32_t coutC1Length, uint32_t cinC1Idx,
+                                      uint32_t cinC1Length, bool& l1PingPongFlag)
     {
-        if (waitResidentFinished) {
-            gm2l1.WaitData();
-        }
-
         if constexpr (NotIdle) {
-            NK1C1K0C0::CopyK0Params params;
-            params.tiles = tiles.elements;
-            params.batchIdx = nIdx;
-            params.k1Idx = k1Idx;
-            params.c1Idx = c1Idx;
-            params.c1Length = c1Length;
+            NK1C1K0C0::CopyK0Params dyParams;
+            dyParams.tiles = tiles.elements;
+            dyParams.batchIdx = dyN;
+            dyParams.k1Idx = k1Idx;
+            dyParams.c1Idx = coutC1Idx;
+            dyParams.c1Length = coutC1Length;
 
-            winoMmad_.template LoadL1<ResidentTarget>(gm2l1.GetGlobalTensor(), gm2l1.GetGMShape(), params,
-                                                      l1PingPongFlag);
+            NK1C1K0C0::CopyK0Params fmapParams;
+            fmapParams.tiles = tiles.elements;
+            fmapParams.batchIdx = fmapN;
+            fmapParams.k1Idx = k1Idx;
+            fmapParams.c1Idx = cinC1Idx;
+            fmapParams.c1Length = cinC1Length;
+
+            winoMmad_.LoadBothL1(dyStagingGm_, dyShape_, dyParams, fmapStagingGm_, fmapShape_, fmapParams,
+                                 l1PingPongFlag);
 
             l1PingPongFlag = !l1PingPongFlag;
         }
-
-        if (waitResidentFinished) {
-            gm2l1.DeQue();
-        }
     }
 
     template <bool NotIdle>
-    __aicore__ inline void MmadCompute(const HWBox& tiles, FwdTransformUB2L1Queue<T>& ub2l1, uint32_t cout,
-                                       uint32_t coutC1, uint32_t cin, uint32_t cinC1, bool firstK, bool l1PingPongFlag)
+    __aicore__ inline void MmadCompute(const HWBox& tiles, uint32_t cout, uint32_t coutC1, uint32_t cin, uint32_t cinC1,
+                                       bool firstK, bool l1PingPongFlag)
     {
-        // 阻塞等待 AIV 的 DY 生产信号
-        ub2l1.WaitData();
-
         if constexpr (NotIdle) {
             winoMmad_.Compute(tiles, cout, coutC1, cin, cinC1, firstK, l1PingPongFlag);
         }
-
-        ub2l1.DeQue();
     }
 
     WinoMMAD<T, TilingT>& winoMmad_;
+    const NK1C1K0C0::Shape<T>& fmapShape_;
+    const NK1C1K0C0::Shape<T>& dyShape_;
+    AscendC::GlobalTensor<T> fmapStagingGm_;
+    AscendC::GlobalTensor<T> dyStagingGm_;
     bool loadPingPong_ = false;
 };
 } // namespace WinoDetail
