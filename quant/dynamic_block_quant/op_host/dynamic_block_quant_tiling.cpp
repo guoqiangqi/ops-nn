@@ -23,6 +23,8 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "error_util.h"
+#include "quant/dynamic_block_quant/op_kernel/arch35/dynamic_block_quant_tiling_data.h"
+#include <securec.h>
 
 using namespace ge;
 using namespace AscendC;
@@ -715,6 +717,12 @@ ge::graphStatus Tiling4DynamicBlockQuant(gert::TilingContext* context)
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Failed to get core num, coreNum: %ld.",
                                        tilingParam.totalCoreNum),
                 return ge::GRAPH_FAILED);
+    // A2/A3路径的尾块数组容量为MAX_CORE_COUNT，核数超出时截断使用核数，防止CalcTilingData越界写
+    if (isSoc910b && tilingParam.totalCoreNum > MAX_CORE_COUNT) {
+        OP_LOGW(context, "DynamicBlockQuant core num %ld exceeds the max supported core count %u, clamp to %u.",
+                tilingParam.totalCoreNum, MAX_CORE_COUNT, MAX_CORE_COUNT);
+        tilingParam.totalCoreNum = static_cast<int64_t>(MAX_CORE_COUNT);
+    }
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParam.ubSize = static_cast<int64_t>(ubSize);
@@ -731,17 +739,55 @@ ge::graphStatus Tiling4DynamicBlockQuant(gert::TilingContext* context)
                     OP_LOGE_WITHOUT_REPORT(context, "Dotiling failed."), return ge::GRAPH_FAILED);
 
         DynamicBlockQuantI8.SetTilingData(tilingData, tilingParam);
+
+        OP_CHECK_IF(DynamicBlockQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context, "DynamicBlockQuantSetTilingData set tiling data fail."),
+                    return ge::GRAPH_FAILED);
     } else {
         tilingParam.vfLen = Ops::Base::GetVRegSize(context);
 
         OP_CHECK_IF(DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context, "Dotiling failed."), return ge::GRAPH_FAILED);
         SetTilingData(tilingData, tilingParam);
-    }
 
-    OP_CHECK_IF(DynamicBlockQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context, "DynamicBlockQuantSetTilingData set tiling data fail."),
-                return ge::GRAPH_FAILED);
+        // A5系写入独立平头结构（与apt kernel侧布局一致，剔除A2/A3专属尾块数组）；GetTilingData内部按
+        // sizeof(结构)声明tiling data尺寸，A5系tiling data由3136字节瘦身至248字节
+        auto* archTilingData = context->GetTilingData<DynamicBlockQuantArch35TilingData>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, archTilingData);
+        OP_CHECK_IF(memset_s(archTilingData, sizeof(*archTilingData), 0, sizeof(*archTilingData)) != EOK,
+                    OP_LOGE_WITHOUT_REPORT(context, "memset arch35 tiling data failed."), return ge::GRAPH_FAILED);
+        archTilingData->tilingKey = tilingData.get_tilingKey();
+        archTilingData->totalCoreNum = tilingData.get_totalCoreNum();
+        archTilingData->ubSize = tilingData.get_ubSize();
+        archTilingData->vfLen = tilingData.get_vfLen();
+        archTilingData->minScale = tilingData.get_minScale();
+        archTilingData->roundMode = tilingData.get_roundMode();
+        archTilingData->dstType = tilingData.get_dstType();
+        archTilingData->blockSizeRow = tilingData.get_blockSizeRow();
+        archTilingData->blockSizeCol = tilingData.get_blockSizeCol();
+        archTilingData->dstTypeMax = tilingData.get_dstTypeMax();
+        archTilingData->batchNum = tilingData.get_batchNum();
+        archTilingData->rowNum = tilingData.get_rowNum();
+        archTilingData->colNum = tilingData.get_colNum();
+        archTilingData->singleBatchRowBlockLoopNum = tilingData.get_singleBatchRowBlockLoopNum();
+        archTilingData->rowBlockLoopNum = tilingData.get_rowBlockLoopNum();
+        archTilingData->colBlockLoopNum = tilingData.get_colBlockLoopNum();
+        archTilingData->rowUbBlockLoopNum = tilingData.get_rowUbBlockLoopNum();
+        archTilingData->colUbBlockLoopNum = tilingData.get_colUbBlockLoopNum();
+        archTilingData->rowUbFactor = tilingData.get_rowUbFactor();
+        archTilingData->colUbFactor = tilingData.get_colUbFactor();
+        archTilingData->usedCoreNum = tilingData.get_usedCoreNum();
+        archTilingData->rowTileNum = tilingData.get_rowTileNum();
+        archTilingData->colTileNum = tilingData.get_colTileNum();
+        archTilingData->normalCoreRowTileNum = tilingData.get_normalCoreRowTileNum();
+        archTilingData->normalCoreColTileNum = tilingData.get_normalCoreColTileNum();
+        archTilingData->tailCoreRowTileNum = tilingData.get_tailCoreRowTileNum();
+        archTilingData->tailCoreColTileNum = tilingData.get_tailCoreColTileNum();
+        archTilingData->rowNormalCoreNum = tilingData.get_rowNormalCoreNum();
+        archTilingData->colNormalCoreNum = tilingData.get_colNormalCoreNum();
+        archTilingData->rowTailCoreNum = tilingData.get_rowTailCoreNum();
+        archTilingData->colTailCoreNum = tilingData.get_colTailCoreNum();
+    }
 
     context->SetBlockDim(tilingData.get_usedCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());

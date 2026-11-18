@@ -15,6 +15,7 @@
 #include "arch35/dynamic_block_quant_single_row_kernel.h"
 #include "arch35/dynamic_block_quant_large_blocksize_kernel.h"
 #include "arch35/dynamic_block_quant_small_blocksize_kernel.h"
+#include "arch35/dynamic_block_quant_tiling_data.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -279,7 +280,10 @@ extern "C" __global__ __aicore__ void dynamic_block_quant(GM_ADDR x, GM_ADDR y, 
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
-    GET_TILING_DATA(tilingData, tiling);
+    // A5系tiling data为独立平头布局（248字节，不含A2/A3专属尾块数组）；按平头结构读取后
+    // reinterpret为注册结构布局供下游kernel类使用（两者公共字段前缀布局一致）
+    GET_TILING_DATA_WITH_STRUCT(DynamicBlockQuantArch35TilingData, tilingDataPlain, tiling);
+    DynamicBlockQuantTilingData& tilingData = reinterpret_cast<DynamicBlockQuantTilingData&>(tilingDataPlain);
 
 #if ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)) && (DTYPE_Y != DT_INT8)
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();

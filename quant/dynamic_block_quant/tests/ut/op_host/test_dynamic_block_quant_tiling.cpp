@@ -138,17 +138,15 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
     auto tiling_key = tiling_context->GetTilingKey();
     auto block_dim = tiling_context->GetBlockDim();
     auto raw_tiling_data = tiling_context->GetRawTilingData();
-    // 比对窗口为标量字段 + tailRowList 前 74 项（与 golden 基线一致），截断量随 MAX_CORE_COUNT 缩放
-    auto tiling_data_result = to_string<int64_t>(
-        raw_tiling_data->GetData(),
-        raw_tiling_data->GetDataSize() - (optiling::MAX_CORE_COUNT * 3 - 74) * sizeof(int64_t));
+    // A5系tilingData已瘦身（无尾块数组），全量比对31个标量槽位
+    auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize());
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 
 static void ExecuteTestCaseA2(ge::DataType inDtype, ge::DataType outDtype, gert::StorageShape shape,
                               gert::StorageShape scaleShape, float minScale, string roundMode, int64_t rowBlockSize,
                               int64_t colBlockSize, float dstTypeMax, string expectTilingData,
-                              ge::graphStatus status = ge::GRAPH_SUCCESS)
+                              ge::graphStatus status = ge::GRAPH_SUCCESS, int64_t coreNum = 48)
 {
     string compile_info_string = R"({
                                         "hardware_info": {
@@ -164,7 +162,8 @@ static void ExecuteTestCaseA2(ge::DataType inDtype, ge::DataType outDtype, gert:
                                             "L0A_SIZE": 65536,
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
-                                            "CORE_NUM": 48
+                                            "CORE_NUM": )" +
+                                 std::to_string(coreNum) + R"(
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -301,9 +300,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1100 64 253952 256 0 1 35 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1100 64 253952 256 0 1 35 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -318,9 +315,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1110 64 253952 256 0 1 36 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1110 64 253952 256 0 1 36 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -335,9 +330,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4120 64 253952 256 0 4 34 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "4120 64 253952 256 0 4 34 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -352,9 +345,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1200 64 253952 256 0 1 35 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1200 64 253952 256 0 1 35 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -369,9 +360,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1210 64 253952 256 0 1 36 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1210 64 253952 256 0 1 36 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -386,9 +375,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloa
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4220 64 253952 256 0 4 34 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "4220 64 253952 256 0 4 34 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -403,9 +390,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_int8)
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1131 64 253952 256 0 1 2 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "1131 64 253952 256 0 1 2 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -420,9 +406,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_int8)
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1231 64 253952 256 0 1 2 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "1231 64 253952 256 0 1 2 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -437,9 +422,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1101 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "1101 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -454,9 +438,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1111 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "1111 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -471,9 +454,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4121 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "4121 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -488,9 +470,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1201 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "1201 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -505,9 +486,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1211 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "1211 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -522,9 +502,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloa
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4221 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "4221 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -756,9 +735,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1102 64 253952 256 0 1 35 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1102 64 253952 256 0 1 35 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -773,9 +750,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1112 64 253952 256 0 1 36 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1112 64 253952 256 0 1 36 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -790,9 +765,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4122 64 253952 256 0 4 34 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "4122 64 253952 256 0 4 34 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -807,9 +780,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1202 64 253952 256 0 1 35 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1202 64 253952 256 0 1 35 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -824,9 +795,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1212 64 253952 256 0 1 36 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1212 64 253952 256 0 1 36 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -841,9 +810,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloa
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4222 64 253952 256 0 4 34 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "4222 64 253952 256 0 4 34 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -875,6 +842,32 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_sin
                       dstTypeMax, expectTilingData);
 }
 
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_int8_core_num_exceed_max_clamp)
+{
+    gert::StorageShape shape = {{40, 256}, {40, 256}};
+    gert::StorageShape scaleShape = {{40, 2}, {40, 2}};
+    float minScale = 0.0;
+    string roundMode = "rint";
+    int64_t rowBlockSize = 1;
+    int64_t colBlockSize = 128;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "10 120 196352 0 0 1 2 1 128 0 0 40 256 0 0 "
+                              "0 0 0 0 0 80 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 1 1 2 2 3 3 4 4 5 5 6 "
+                              "6 7 7 8 8 9 9 10 10 11 11 12 12 13 13 "
+                              "14 14 15 15 16 16 17 17 18 18 19 19 20 20 21 "
+                              "21 22 22 23 23 24 24 25 25 26 26 27 27 28 28 "
+                              "29 29 30 30 31 31 32 32 33 33 34 34 35 35 36 "
+                              "36 37 37 38 38 39 39 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 1 0 1 0 1 0 1 0 1 0 1 0 "
+                              "1 0 1 0 1 0 1 0 1 0 1 0 ";
+
+    ExecuteTestCaseA2(ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+                      dstTypeMax, expectTilingData, ge::GRAPH_SUCCESS, 128);
+}
+
 TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_fp8e4m3_smallBlock)
 {
     gert::StorageShape shape = {{2, 128, 256}, {2, 128, 256}};
@@ -884,9 +877,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_fp8
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1210 64 253952 256 0 1 36 128 128 0 2 128 256 1 2 2 1 1 128 128 4 2 2 1 1 1 1 2 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1210 64 253952 256 0 1 36 128 128 0 2 128 256 1 2 2 1 1 128 128 4 2 2 1 1 1 1 2 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -901,9 +892,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_hif
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4222 64 253952 256 0 4 34 256 192 0 2 851 312 4 8 2 1 1 256 192 16 8 2 1 1 1 1 8 2 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "4222 64 253952 256 0 4 34 256 192 0 2 851 312 4 8 2 1 1 256 192 16 8 2 1 1 1 1 8 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -918,9 +907,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_fp8e5m2
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1300 64 253952 256 0 1 35 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1300 64 253952 256 0 1 35 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -935,9 +922,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_fp8e4m3
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1310 64 253952 256 0 1 36 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1310 64 253952 256 0 1 36 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -952,9 +937,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_hifloat
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4320 64 253952 256 0 4 34 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "4320 64 253952 256 0 4 34 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -969,9 +952,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_fp8e5m2
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1301 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "1301 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -986,9 +968,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_fp8e4m3
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1311 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "1311 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -1003,9 +984,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_hifloat
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4321 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "4321 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -1020,9 +1000,8 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_int8)
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1331 64 253952 256 0 1 2 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string
+        expectTilingData = "1331 64 253952 256 0 1 2 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -1037,9 +1016,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_int8_no
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1330 64 253952 256 0 1 2 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1330 64 253952 256 0 1 2 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -1054,9 +1031,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_int8_la
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1332 64 253952 256 0 1 2 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1332 64 253952 256 0 1 2 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
@@ -1071,9 +1046,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_fp8e5m2
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1302 64 253952 256 0 1 35 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1302 64 253952 256 0 1 35 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -1088,9 +1061,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_fp8e4m3
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1312 64 253952 256 0 1 36 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "1312 64 253952 256 0 1 36 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize,
                     colBlockSize, dstTypeMax, expectTilingData);
@@ -1105,9 +1076,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_hifloat
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4322 64 253952 256 0 4 34 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "4322 64 253952 256 0 4 34 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                     dstTypeMax, expectTilingData);
