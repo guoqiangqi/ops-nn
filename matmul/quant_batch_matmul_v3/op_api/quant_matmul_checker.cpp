@@ -127,6 +127,15 @@ static inline std::string GetInputName(const std::map<int64_t, std::string>& inp
     return inputName;
 }
 
+static inline void ReportUnsupportedScenario(const char* apiName, const std::string& reason)
+{
+    const char* name = apiName == nullptr ? "QuantBatchMatmul" : apiName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1009", keys, values);
+}
+
 static inline bool OpCheckDtypeNotSupport(int64_t interfaceType, const std::map<int64_t, std::string>& inputNameMap,
                                           const aclTensor* tensor,
                                           const std::initializer_list<op::DataType>& supportList, const char* apiName)
@@ -1609,7 +1618,8 @@ bool QuantMatmulChecker::CheckFormat() const
         const bool fp4Inputs = x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
                                x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
         if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: ScaleNZ requires NZ x2 (WeightNZ).", apiName_);
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(apiName_, "x2", op::ToString(x2_->GetStorageFormat()).GetString(),
+                                                   "ScaleNZ requires FRACTAL_NZ x2 (WeightNZ)");
             return false;
         }
         CHECK_RET(npuArch_ == NpuArch::DAV_3510 && (fp8Inputs || fp8Weight4Inputs || fp4Inputs) &&
@@ -1618,11 +1628,13 @@ bool QuantMatmulChecker::CheckFormat() const
                   false);
         if (!QuantBatchMatmul::CheckMxScaleNzShape(x2Scale_->GetViewShape(), x2Scale_->GetStorageShape(), x2NDim_,
                                                    x2KDim_)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "%s: ScaleNZ requires logical [batch..., ceil(K/64), N, 2] and storage "
-                    "[batch..., ceil(N/16), ceil(K/64), 16, 2], independent of B transpose. "
-                    "Arrange scale axes before npu_format_cast. K=%ld, N=%ld.",
-                    apiName_, x2KDim_, x2NDim_);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                apiName_, GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetViewShape()).GetString(),
+                FormatString("ScaleNZ requires logical [batch..., ceil(K/64), N, 2] and storage "
+                             "[batch..., ceil(N/16), ceil(K/64), 16, 2], independent of B transpose. "
+                             "Arrange scale axes before npu_format_cast. K=%ld, N=%ld.",
+                             x2KDim_, x2NDim_)
+                    .c_str());
             return false;
         }
         CHECK_RET(x2Scale_->GetViewOffset() == 0, false);
@@ -2108,8 +2120,9 @@ bool QuantMatmulChecker::IsHif4Scale(const aclTensor* x1Scale, const aclTensor* 
 bool QuantMatmulChecker::CheckHif4Scaling() const
 {
     if (npuArch_ != Ops::Base::DAV_9201 && npuArch_ != Ops::Base::DAV_9202) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "QuantBatchMatmul support for %s is not implemented in hif4 scenario.",
-                op::ToString(socVersion_).GetString());
+        ReportUnsupportedScenario(apiName_,
+                                  FormatString("QuantBatchMatmul is not implemented in the HIF4 scenario on %s.",
+                                               op::ToString(socVersion_).GetString()));
         return false;
     }
 
@@ -2232,8 +2245,9 @@ aclnnStatus QuantMatmulChecker::CheckDtype() const
             CHECK_RET(CheckDtypeOnlyL0c2ub() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
         default:
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "AclnnQuantMatmul do not support this platform: %s.",
-                    op::ToString(socVersion_).GetString());
+            ReportUnsupportedScenario(apiName_,
+                                      FormatString("AclnnQuantMatmul does not support the current platform: %s.",
+                                                   op::ToString(socVersion_).GetString()));
             return ACLNN_ERR_RUNTIME_ERROR;
     }
     return ACLNN_SUCCESS;
