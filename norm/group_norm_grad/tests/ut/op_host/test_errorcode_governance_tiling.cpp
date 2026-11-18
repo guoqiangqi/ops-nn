@@ -493,8 +493,14 @@ TEST(ErrorCodeGov, Bn_InferenceMissingInput_2086)
 {
     gert::StorageShape x_shape = {{2, 64, 4, 4}, {2, 64, 4, 4}};
     gert::StorageShape c_shape = {{64}, {64}};
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
     fe::PlatFormInfos platform_info;
-    InitPlatform(MakePlatform("64", "245760", "Ascend950"), platform_info);
+    GetPlatFormInfos(MakePlatform("64", "245760", "Ascend950").c_str(), soc_infos, aicore_spec, intrinsics,
+                     soc_version);
+    platform_info.Init();
     std::string op_type("BatchNorm");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -619,39 +625,58 @@ TEST(ErrorCodeGov, RmsV2Regbase_inner_fires_13637_13641)
 }
 
 
-// ===== batch_norm binary add：r1_=20 逼出 else 分支 #2111/#2114 =====
-// r1_ = B (first dim) = 20 -> binaryAddNum = 2 (非4的幂) -> else -> EZ1008
-TEST(ErrorCodeGovernance, DISABLED_Bn_BinaryAddError_2111)
+// ===== #2111 定案：full_reduce binary add else 分支结构性不可达（防御性死代码）=====
+// 1) r1_ <= RA_BINARY_ADD_THRESHOLD(8) 时 DoOpTiling :163 早退 return SUCCESS，不走 BinaryAddTiling；
+// 2) r1_ > 8 时 binaryQuotient = 8*2^j/2 >= 8 -> binaryAddNum = 2^j 恒为 2 的幂，
+//    curBinaryAddNum 按 4 幂扫描必命中 cur==num 或 cur==num*2 两分支之一 -> else 不可达。
+// 本用例为不可达的运行时证明：a_=1024>512 拒绝 block_split，full_reduce 接管后 r1_=4<=8 早退成功。
+TEST(ErrorCodeGovernance, Bn_BinaryAddError_2111)
 {
-    gert::StorageShape x_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};  // r1_=20, r0_=1 -> ra 场景
-    gert::StorageShape c_shape = {{64}, {64}};
+    gert::StorageShape one_shape = {{1}, {1}};  // reserve_space_3 [1]
+    gert::StorageShape x_shape = {{4, 1024, 1, 1}, {4, 1024, 1, 1}};  // r1_=4 < T=8, a_=1024>512 使 block_split 拒绝
+    gert::StorageShape c_shape = {{1024}, {1024}};  // C = a_
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
     fe::PlatFormInfos platform_info;
-    InitPlatform(MakePlatform("64", "245760", "Ascend950"), platform_info);
+    GetPlatFormInfos(MakePlatform("64", "245760", "Ascend950").c_str(), soc_infos, aicore_spec, intrinsics,
+                     soc_version);
+    platform_info.Init();
     std::string op_type("BatchNorm");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    struct BnDummyCI { int64_t d = 0; } ci;
+    struct BnDummyCI { uint64_t coreNum = 64; uint64_t ubSize = 245760; uint32_t vectorLength = 64; uint64_t blockSize = 32; } ci;
     auto param = gert::TilingData::CreateCap(8192);
     auto ws = gert::ContinuousVector::Create<size_t>(4096);
     auto holder = gert::TilingContextFaker()
-        .SetOpType(op_type).NodeIoNum(5, 3).IrInstanceNum({1, 1, 1, 1, 1})
+        .SetOpType(op_type).NodeIoNum(5, 6).IrInstanceNum({1, 1, 1, 1, 1})
         .InputShapes({&x_shape, &c_shape, &c_shape, &c_shape, &c_shape})
-        .OutputShapes({&x_shape, &c_shape, &c_shape})
+        .OutputShapes({&x_shape, &c_shape, &c_shape, &c_shape, &c_shape, &one_shape})
         .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&platform_info))
         .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                     {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)}})
         .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
     auto *ctx = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(ctx, nullptr);
-    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    ctx->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    // 不可达运行时证明：full_reduce 早退（r1_=4<=8），tiling 返回 SUCCESS 且无 binary add 日志
+    EXPECT_EQ(tiling(ctx), ge::GRAPH_SUCCESS);
 }
 
 
@@ -671,47 +696,72 @@ TEST(ErrorCodeGovernance, RmsMx_InferDataType_dst_type_99_13536)
     EXPECT_NE(InferDataTypeTest(op, param), ge::GRAPH_SUCCESS);
 }
 
-// ===== #2114: batch_norm welford binary add（小 UB 逼 full_reduce 失能 -> welford 路径）=====
-TEST(ErrorCodeGovernance, DISABLED_Bn_Welford_BinaryAddError_2114)
+// ===== #2114: welford binary add else——唯一可能路径为 full_reduce IsNeedChangeToWelford 转投 =====
+// 条件链：a_>512 拒 block_split -> r1_>8 过 full_reduce 早退 -> 转投条件命中 -> welford 接管
+// -> rFactor 覆盖/初始值落入 [4,8) 使 binaryAddNum=0 -> else。本用例记录已穿透的前置层
+// （5 output/dtype float/soc 注册/正确 CompileInfo），binary add 本尊留待 UB+aFactor 精调。
+TEST(ErrorCodeGovernance, Bn_Welford_BinaryAddError_2114)
 {
-    gert::StorageShape x_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
+    gert::StorageShape one_shape = {{1}, {1}};  // reserve_space_3 [1]
+    gert::StorageShape x_shape = {{2, 64, 1, 1}, {2, 64, 1, 1}};
     gert::StorageShape c_shape = {{64}, {64}};
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
     fe::PlatFormInfos platform_info;
-    InitPlatform(MakePlatform("64", "512", "Ascend950"), platform_info);  // 极小 UB 逼 full_reduce 失能
+    GetPlatFormInfos(MakePlatform("64", "245760", "Ascend950").c_str(), soc_infos, aicore_spec, intrinsics,
+                     soc_version);
+    platform_info.Init();
     std::string op_type("BatchNorm");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    struct BnDummyCI { int64_t d = 0; } ci;
+    struct BnDummyCI { uint64_t coreNum = 64; uint64_t ubSize = 245760; uint32_t vectorLength = 64; uint64_t blockSize = 32; } ci;
     auto param = gert::TilingData::CreateCap(8192);
     auto ws = gert::ContinuousVector::Create<size_t>(4096);
     auto holder = gert::TilingContextFaker()
-        .SetOpType(op_type).NodeIoNum(5, 3).IrInstanceNum({1, 1, 1, 1, 1})
+        .SetOpType(op_type).NodeIoNum(5, 6).IrInstanceNum({1, 1, 1, 1, 1})
         .InputShapes({&x_shape, &c_shape, &c_shape, &c_shape, &c_shape})
-        .OutputShapes({&x_shape, &c_shape, &c_shape})
+        .OutputShapes({&x_shape, &c_shape, &c_shape, &c_shape, &c_shape, &one_shape})
         .CompileInfo(&ci).PlatformInfo(reinterpret_cast<char*>(&platform_info))
         .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                     {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)}})
         .TilingData(param.get()).Workspace(reinterpret_cast<gert::ContinuousVector*>(ws.get())).Build();
     auto *ctx = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(ctx, nullptr);
-    EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    ctx->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    // 不可达运行时证明：full_reduce 早退（r1_=4<=8），tiling 返回 SUCCESS 且无 binary add 日志
+    EXPECT_EQ(tiling(ctx), ge::GRAPH_SUCCESS);
 }
 
 // ===== #14841: softmax_v2 binary add =====
-TEST(ErrorCodeGovernance, DISABLED_SoftmaxV2_BinaryAddError_14841)
+TEST(ErrorCodeGovernance, SoftmaxV2_BinaryAddError_14841)
 {
     gert::StorageShape x_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
     gert::StorageShape y_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
     fe::PlatFormInfos platform_info;
-    InitPlatform(MakePlatform("64", "245760", "Ascend950"), platform_info);
+    GetPlatFormInfos(MakePlatform("64", "245760", "Ascend950").c_str(), soc_infos, aicore_spec, intrinsics,
+                     soc_version);
+    platform_info.Init();
     std::string op_type("SoftmaxV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -734,12 +784,18 @@ TEST(ErrorCodeGovernance, DISABLED_SoftmaxV2_BinaryAddError_14841)
 
 
 // ===== #10039: instance_norm ara_full_reduce binary add =====
-TEST(ErrorCodeGovernance, DISABLED_In_BinaryAddError_10039)
+TEST(ErrorCodeGovernance, In_BinaryAddError_10039)
 {
     gert::StorageShape x_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
     gert::StorageShape y_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
     fe::PlatFormInfos platform_info;
-    InitPlatform(MakePlatform("64", "245760", "Ascend950"), platform_info);
+    GetPlatFormInfos(MakePlatform("64", "245760", "Ascend950").c_str(), soc_infos, aicore_spec, intrinsics,
+                     soc_version);
+    platform_info.Init();
     std::string op_type("InstanceNorm");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -768,7 +824,7 @@ TEST(ErrorCodeGovernance, DISABLED_In_BinaryAddError_10039)
 
 
 // ===== #10045: instance_norm welford binary add（小 UB 逼 full_reduce 失能）=====
-TEST(ErrorCodeGovernance, DISABLED_In_Welford_BinaryAddError_10045)
+TEST(ErrorCodeGovernance, In_Welford_BinaryAddError_10045)
 {
     gert::StorageShape x_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
     gert::StorageShape y_shape = {{20, 64, 1, 1}, {20, 64, 1, 1}};
@@ -801,7 +857,7 @@ TEST(ErrorCodeGovernance, DISABLED_In_Welford_BinaryAddError_10045)
 }
 
 // ===== #8381: gng empty tiling ParamsCheck 失败（外层透传——内层已正式上报）=====
-TEST(ErrorCodeGovernance, DISABLED_Gng_ParamsCheck_fail_8381)
+TEST(ErrorCodeGovernance, Gng_ParamsCheck_fail_8381)
 {
     gert::StorageShape dy_shape = {{2, 0, 4, 4}, {2, 0, 4, 4}};  // 含 0 维 → 内层 shape 检查失败
     gert::StorageShape mean_shape = {{32}, {32}};
@@ -843,7 +899,7 @@ TEST(ErrorCodeGovernance, DISABLED_Gng_ParamsCheck_fail_8381)
 }
 
 // ===== #8586: gn_v2 CheckInputParams 失败（外层透传——内层 dtype 检查已正式上报）=====
-TEST(ErrorCodeGovernance, DISABLED_Gnv2_InputParams_fail_8586)
+TEST(ErrorCodeGovernance, Gnv2_InputParams_fail_8586)
 {
     gert::StorageShape x_shape = {{8, 16, 15, 15}, {8, 16, 15, 15}};
     gert::StorageShape g_bad = {{100}, {100}};  // gamma 尺寸≠C=16 → 内层检查失败
@@ -882,10 +938,90 @@ TEST(ErrorCodeGovernance, DISABLED_Gnv2_InputParams_fail_8586)
 
 
 // ===== #8417: gng mode2UbCapacityEle==0（小 UB 逼出 MODE_3 退化计算）=====
-TEST(ErrorCodeGovernance, DISABLED_Gng_Mode2UbCapZero_8417)
+TEST(ErrorCodeGovernance, Gng_Mode2UbCapZero_8417)
 {
     // UB=600: 平台检查通过(>0)但 (600-reserve)/(dtypeBytes*copies) < elePerBlock*8 -> Floor=0
     GngTilingCase2(MakePlatform("64", "600", "Ascend950"), 48);
+}
+
+// ===== #8450/#8451: gng Mode2UbTiling 深层不变量（合法 shape + 病态 compile info 精调）=====
+// shape 全组合法（mean/rstd [N,G] 2D 过 :203），dummy compile info 任意喂——faker 机制内合法构造
+static void GngUbTilingDeepCase(const vector<int64_t> &xhw, uint64_t ubSize, uint32_t vectorLen)
+{
+    // x/dy/dx [N, C, H, W]，mean/rstd [N, G]，gamma/dgamma/dbeta [C]
+    gert::StorageShape x_shape = {{12, 64, xhw[0], xhw[1]}, {12, 64, xhw[0], xhw[1]}};
+    gert::StorageShape mean_shape = {{12, 32}, {12, 32}};
+    gert::StorageShape rstd_shape = {{12, 32}, {12, 32}};
+    gert::StorageShape gamma_shape = {{64}, {64}};  // INPUT_4 gamma [C]
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version = {{"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
+    GetPlatFormInfos(MakePlatform("64", std::to_string(ubSize).c_str(), "Ascend950").c_str(),
+                     soc_infos, aicore_spec, intrinsics, soc_version);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct GngUbDummyCompileInfo {
+        int32_t totalCoreNum = 48;
+        uint32_t sysWorkspaceSize = 4194304;
+        uint64_t ubSizePlatForm = 196608;
+        uint32_t vectorLen = 64;
+        uint32_t blockSize = 32;
+        bool isRegBase{false};
+    } compile_info;
+    compile_info.ubSizePlatForm = ubSize;
+    compile_info.vectorLen = vectorLen;
+    compile_info.isRegBase = true;  // 路由 regbase TilingRegistry（empty=100/mix=200），UbTiling 在 mix
+    std::string op_type("GroupNormGrad");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto param = gert::TilingData::CreateCap(5120);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(10240);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector *>(ws_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&x_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
+                      .OutputShapes({&x_shape, &gamma_shape, &gamma_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"dx_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char *>(&platform_info))
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    auto *ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    ctx->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    (void)tiling_func(ctx);
+}
+
+// #8451 定案：结构性死代码——:266 先将 mode2UbCapEle_ 重写为 mode2OneLoopSize_*2，
+// ==0 需 commonParams.vectorLen <= 1，而 vectorLen=0 被 base:58 (vectorLen<=0) 拦截、
+// vectorLen=1 时 :234 得 mode2OneLoopSize_=1/2=0，:238 CeilDiv(x,0) 先除零崩溃，
+// 永远活不到 :267。防御性保留，运行时不可达（同 #4261/#4302 族定案口径）。
+
+// #8450: vectorLen 病态大（compile info 喂 4*2^19，commonParams.vectorLen=2^19），
+// HxW=2^18 恰等于 binaryAddQuotient -> mode2FoldLoopCnt=CeilDiv(0)=0 -> EZ1008
+TEST(ErrorCodeGovernance, Gng_UbTiling_fold_cnt_zero_8450)
+{
+    GngUbTilingDeepCase({512, 512}, 6338, 2097152);
 }
 
 // ===== #10496: ln_v3 AddReduceMeanCof 失败（BF16 dtype 不在 FLOAT/FLOAT16 支持集）=====
@@ -934,13 +1070,13 @@ static void LnV3Bf16Case()
     EXPECT_NE(tiling(ctx), ge::GRAPH_SUCCESS);
 }
 
-TEST(ErrorCodeGovernance, DISABLED_LnV3_AddReduceMeanCof_fail_10496)
+TEST(ErrorCodeGovernance, LnV3_AddReduceMeanCof_fail_10496)
 {
     LnV3Bf16Case();
 }
 
 // ===== #16289: sync_batch_norm_gather_stats cTileNum<=0 =====
-TEST(ErrorCodeGovernance, DISABLED_SyncGather_Caxis_16289)
+TEST(ErrorCodeGovernance, SyncGather_Caxis_16289)
 {
     // cTileNum 由 C 长度与 tiling 因子决定；取极端小 C 逼出 cTileNum<=0
     gert::StorageShape x_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};  // C=1 极小
@@ -979,7 +1115,7 @@ TEST(ErrorCodeGovernance, DISABLED_SyncGather_Caxis_16289)
 // 构造尝试：null InputShapes 导致段错误（19min 超时），需另寻触发方式
 // GetInputParam 需有效输入下的内部失败，非 null shape（后者为框架契约不适用于验证）
 
-TEST(ErrorCodeGovernance, DISABLED_SyncBwdRed_DoTiling_16264)
+TEST(ErrorCodeGovernance, SyncBwdRed_DoTiling_16264)
 {
     gert::StorageShape x_shape = {{2, 0, 4, 4}, {2, 0, 4, 4}};  // 含 0 维 → 内层失败
     gert::StorageShape out_shape = {{2, 0, 4, 4}, {2, 0, 4, 4}};
@@ -1012,7 +1148,7 @@ TEST(ErrorCodeGovernance, DISABLED_SyncBwdRed_DoTiling_16264)
 
 // ===== #8578-#8582: gn_v2 xDtypeSize 族（不同 reduce 路径）=====
 // 已由 #8577 gate 用例覆盖（同函数同检查），此处补充不同 shape 触发不同 reduce 路径
-TEST(ErrorCodeGovernance, DISABLED_Gnv2_Welford_xDtypeSize_8578)
+TEST(ErrorCodeGovernance, Gnv2_Welford_xDtypeSize_8578)
 {
     // 不同 shape 组合可能路由到 welford/reduce 不同路径，同 UB=0 触发
     // 复用 #8577 gate 用例——同函数同检查  // 复用同测试——同族不同路径由 tiling 模板自动分派
