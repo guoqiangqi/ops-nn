@@ -89,7 +89,7 @@ static __aicore__ inline void B1CopyDispatch(Intf* self, uint32_t cinSize, uint3
         }
     } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
-            if (unlikely(self->ctx.tiling_->dkHkWk == 1)) {
+            if (unlikely(self->ctx.dkHkWk_ == 1)) {
                 LoadToB1TransposeForDkHkWkIsOne<Intf>(self, cinSize, coutSize, srcOff, buf);
             } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
                 LoadToB1Dn2NzTransposeForKernelSplitH<Intf>(self, cinSize, coutSize, srcOff, buf);
@@ -107,7 +107,7 @@ static __aicore__ inline void B1CopyDispatch(Intf* self, uint32_t cinSize, uint3
     } else {
         // NDHWC 权重布局
         if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
-            if (unlikely(self->ctx.tiling_->dkHkWk == 1)) {
+            if (unlikely(self->ctx.dkHkWk_ == 1)) {
                 LoadToB1TransposeForDkHkWkIsOne<Intf>(self, cinSize, coutSize, srcOff, buf);
             } else if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
                 LoadToB1Nd2NzForKernelSplit<Intf>(self, cinSize, coutSize, srcOff, buf);
@@ -296,8 +296,8 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint64_t tailBoundaryB = self->ctx.kIterStepKbTail;
     const uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     const uint32_t cinG = self->ctx.tiling_->cinG;
-    const uint32_t dkHkWk = self->ctx.tiling_->dkHkWk;
-    const uint64_t kdOff = static_cast<uint64_t>(curInnerKdIdx) * self->ctx.tiling_->hkWk;
+    const uint32_t dkHkWk = static_cast<uint32_t>(self->ctx.dkHkWk_);
+    const uint64_t kdOff = static_cast<uint64_t>(curInnerKdIdx) * self->ctx.hkWk_;
     const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(cinG));
 
     // ---- B1 直连状态(块级) ----

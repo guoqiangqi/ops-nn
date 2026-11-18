@@ -681,8 +681,11 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         // ±1~2 小偏差损坏) — KS 模板交回原路径, 后续如需恢复需逐窗调用原 Calc。
         constexpr bool v2TemplateOk = (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL);
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && Intf::conv3dConfig.enableC04Flag == false &&
-                      !hasBias && !EnableVecGroupEnlarge(self) && v2XTypeOk && v2TemplateOk &&
+                      !hasBias && v2XTypeOk && v2TemplateOk &&
                       !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+            // ENLARGE(AIV transdata) 路由为运行时判定(tiling 字段), constexpr
+            // 条件不可调用运行时函数, 收敛为运行时门
+            const bool v2NotEnlarge = !EnableVecGroupEnlarge(self);
             // KS-HW 负 subPad/负 backpropPad 由 4KernelSplit 分支处理, 不需 pad 门控
             const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
                                   self->ctx.tiling_->backpropPadRight >= 0) ||
@@ -692,9 +695,9 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             // ksCoutFullLoad 的窗口尺寸语义(curCoutSize=singleCoreCout 等全载分支)只在
             // 原路径 ComputeForKIter<true> 的模板分派里生效, V2 固定按非全载窗口数学
             // 预计算, 必须在准入排除(V2 内部对该语义硬编码 false)。
-            v2Active = !self->ctx.enableSplitK_ && !self->ctx.kSCoutFullLoad_ && !self->ctx.curEnableFullLoad_ &&
-                       self->ctx.tiling_->al1Pbuffer > 1 && self->ctx.tiling_->bl1Pbuffer > 1 &&
-                       self->ctx.kIter_ >= KFAST_MIN_KITER && v2PadOk;
+            v2Active = v2NotEnlarge && !self->ctx.enableSplitK_ && !self->ctx.kSCoutFullLoad_ &&
+                       !self->ctx.curEnableFullLoad_ && self->ctx.tiling_->al1Pbuffer > 1 &&
+                       self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER && v2PadOk;
         }
     }
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
@@ -1317,8 +1320,10 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
                                      Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
-                  !EnableVecGroupEnlarge(self) && preloadXTypeOk &&
-                  !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+                  preloadXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+        if (EnableVecGroupEnlarge(self)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
+            return false;
+        }
         return !(self->ctx.enableSplitK_ || self->ctx.curEnableFullLoad_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
                  self->ctx.tiling_->bl1Pbuffer <= 1);
     }
@@ -1339,7 +1344,10 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                                  Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
-                  !EnableVecGroupEnlarge(self) && armXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+                  armXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+        if (EnableVecGroupEnlarge(self)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
+            return;
+        }
         if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
             if (self->ctx.tiling_->cl0Pbuffer <= 1) {
                 return;
@@ -1417,7 +1425,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                             // 装载(strideH*strideW-1次)会循环覆写 ping-pong 槽, 驻留 tensor
                             // 无法存活到下一块, 强制走跨块B头预取
                             if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL && nextSameWeightB != 0 &&
-                                self->ctx.kIter_ <= self->ctx.curStepKb_ && self->ctx.tiling_->dkHkWk == 1) {
+                                self->ctx.kIter_ <= self->ctx.curStepKb_ && self->ctx.dkHkWk_ == 1) {
                                 // B1块间驻留复用: 下一块权重切片与本块相同(offsetB_相等),
                                 // 触发点不预取B头, 下一块kIdx=0起直接复用L1驻留数据,
                                 // 消除每块2次NCDHW跨步B搬运(碎片化访问, 带宽主要构成)。
