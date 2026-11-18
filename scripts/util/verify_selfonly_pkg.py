@@ -115,6 +115,14 @@ def expected_optypes(vendor, roots):
                 names.setdefault(norm(key), key)
         except Exception:
             continue
+    for allow in vendor.rglob("selfonly_allowed_types.txt"):
+        try:
+            for line in allow.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line:
+                    names.setdefault(norm(line), line)
+        except Exception:
+            continue
     if names:
         return names, {}
     names = discover_types(vendor, roots)

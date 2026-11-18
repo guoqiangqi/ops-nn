@@ -88,6 +88,11 @@ if(NOT _prc EQUAL 0)
   message(FATAL_ERROR "[selfonly] prune failed rc=${_prc}: ${_pe}")
 endif()
 
+# 2.5) ship the allowed-type list for later auditing
+if(DEFINED ENV{OPS_NN_ALLOWED_TYPES_FILE} AND EXISTS "$ENV{OPS_NN_ALLOWED_TYPES_FILE}")
+  file(COPY "$ENV{OPS_NN_ALLOWED_TYPES_FILE}" DESTINATION "${_vendor}")
+endif()
+
 # 3) drop the rebuilt ES library into the vendor tree
 if(NOT "${_eslib}" STREQUAL "" AND EXISTS "${_eslib}")
   file(GLOB_RECURSE _es_targets "${_vendor}/libes_nn.so")

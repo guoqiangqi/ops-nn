@@ -253,6 +253,23 @@ def declared_types(root, roots):
                     )
                 )
                 allowed |= {norm(t) for t in declared}
+    # 同一算子目录内注册的类型全部保留（兄弟算子写在同一目录的场景）
+    for r in roots:
+        for d in root.rglob(r):
+            if not d.is_dir() or "build" in d.relative_to(root).parts:
+                continue
+            for f in d.rglob("*.cpp"):
+                try:
+                    text = f.read_text(errors="ignore")
+                except Exception:
+                    continue
+                for macro in MACROS:
+                    for m in re.finditer(
+                        re.escape(macro) + r"\s*\(\s*\"?([A-Za-z0-9_]+)", text
+                    ):
+                        t = m.group(1)
+                        if norm(t) not in PLACEHOLDER_TYPES:
+                            allowed.add(norm(t))
     return allowed
 
 
@@ -265,6 +282,15 @@ def strip_shared_registrations(root, roots):
     这里按"注册对象"判断：不是根算子的注册一律删除。
     """
     root_norms = declared_types(root, roots)
+    # 同一算子目录内的注册全部保留（兄弟算子同目录时按目录归属处理），
+    # 只剥离目录外的非本包注册。
+    root_dirs = {
+        d
+        for d in root.rglob("*")
+        if d.is_dir()
+        and d.name in set(roots)
+        and "build" not in d.relative_to(root).parts
+    }
     touched = 0
     for pattern, macros in (("*.cpp", MACROS), ("*.h", MACROS_HDR)):
         for f in root.rglob(pattern):
@@ -276,6 +302,8 @@ def strip_shared_registrations(root, roots):
                 or "third_party" in rel.parts
                 or "tests" in rel.parts
             ):
+                continue
+            if any(rd == f.parent or rd in f.parents for rd in root_dirs):
                 continue
             if strip_non_root(f, root_norms, macros):
                 touched += 1
@@ -316,6 +344,12 @@ def main():
             apply_dep(op_dir, root)
 
     strip_shared_registrations(root, roots)
+
+    # 记录允许类型清单，供包内审计读取
+    allowed = sorted(declared_types(root, roots))
+    (root / "selfonly_allowed_types.txt").write_text(
+        "\n".join(allowed) + "\n", encoding="utf-8"
+    )
     return 0
 
 

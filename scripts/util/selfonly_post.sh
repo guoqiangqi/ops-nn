@@ -85,6 +85,10 @@ fi
 
 # 3) prune dependency artifacts in place and drop the rebuilt ES library in
 python3 "$HERE/prune_vendor_pkg.py" --vendor-dir "$VENDOR" --op "$ROOT_OPS" > "$WORK/prune.log" 2>&1
+if [[ -n "${OPS_NN_ALLOWED_TYPES_FILE:-}" && -f "${OPS_NN_ALLOWED_TYPES_FILE}" ]]; then
+  cp -f "${OPS_NN_ALLOWED_TYPES_FILE}" "$VENDOR/"
+fi
+
 if [[ -f "$ESLIB" ]]; then
   while IFS= read -r es; do cp -f "$ESLIB" "$es"; done \
     < <(find "$VENDOR" -name libes_nn.so 2>/dev/null)

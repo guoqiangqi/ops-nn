@@ -196,6 +196,7 @@ if [[ "${SELFONLY_MODE}" == "cpack" ]]; then
   export OPS_NN_SHADOW="${SHADOW}"
   export OPS_NN_VENDOR="${VENDOR_NAME_ARG}"
   export OPS_NN_WORK="${SRC_ROOT}/build/impl_only_selfonly"
+  export OPS_NN_ALLOWED_TYPES_FILE="${SHADOW}/selfonly_allowed_types.txt"
   export OPS_NN_CPACK_PACKAGE_SCRIPT="${SCRIPT_DIR}/selfonly_cpack.cmake"
 else
   unset OPS_NN_CPACK_PACKAGE_SCRIPT || true
