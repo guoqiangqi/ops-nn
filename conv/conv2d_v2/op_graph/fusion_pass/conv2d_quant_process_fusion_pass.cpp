@@ -248,17 +248,20 @@ bool Conv2DQuantProcessFusionPass::IsFirstLayerQuantEnabled(const ge::CustomPass
                 "Option [ge.compressionOptimizeConf] not set, first layer quantization disabled.");
         return false;
     }
-    // 规范化并校验路径：realpath 解析相对路径/符号链接/目录穿越，要求文件存在
+    return ParseFirstLayerQuantConfFile(confPath.GetString());
+}
+
+// 规范化并校验路径：realpath 解析相对路径/符号链接/目录穿越，要求文件存在
+bool Conv2DQuantProcessFusionPass::ParseFirstLayerQuantConfFile(const char* confPath)
+{
+    constexpr char logTag[] = "Conv2DQuantProcessFusionPass";
     char canonicalPath[PATH_MAX] = {0};
-    if (realpath(confPath.GetString(), canonicalPath) == nullptr) {
-        OP_LOGD(convDescInfo.nodeNameStr, "Resolve conf file [%s] failed, first layer quantization disabled.",
-                confPath.GetString());
+    if (realpath(confPath, canonicalPath) == nullptr) {
+        OP_LOGD(logTag, "Resolve conf file [%s] failed, first layer quantization disabled.", confPath);
         return false;
     }
     std::ifstream confFile(canonicalPath);
-    FUSION_PASS_CHECK(!confFile.is_open(),
-                      OP_LOGD(convDescInfo.nodeNameStr, "Open conf file [%s] failed.", confPath.GetString()),
-                      return false);
+    FUSION_PASS_CHECK(!confFile.is_open(), OP_LOGD(logTag, "Open conf file [%s] failed.", canonicalPath), return false);
     std::string line;
     while (std::getline(confFile, line)) {
         const size_t pos = line.find(':');
