@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <map>
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include <gtest/gtest.h>
@@ -18,6 +19,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "base/err_mgr.h"
 #include "../../../op_graph/anti_mx_quant_proto.h"
 
 namespace {
@@ -27,6 +29,34 @@ protected:
 
     static void TearDownTestCase() { std::cout << "AntiMxQuant InferShape TearDown" << std::endl; }
 };
+
+static void InitErrMgr()
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    (void)error_message::GetErrMgrRawErrorMessages();
+    ASSERT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+static void ExpectSingleErrorCode(const std::string& code, const std::string& paramKey = "",
+                                  const std::string& paramValue = "")
+{
+    auto messages = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(messages.size(), 1U);
+    ASSERT_NE(messages[0].error_id, nullptr);
+    EXPECT_EQ(std::string(messages[0].error_id.get()), code);
+    if (!paramKey.empty()) {
+        std::map<std::string, std::string> args;
+        ASSERT_EQ(messages[0].args_key.size(), messages[0].args_value.size());
+        for (size_t i = 0; i < messages[0].args_key.size(); ++i) {
+            ASSERT_NE(messages[0].args_key[i], nullptr);
+            ASSERT_NE(messages[0].args_value[i], nullptr);
+            args.emplace(messages[0].args_key[i].get(), messages[0].args_value[i].get());
+        }
+        ASSERT_EQ(args.count(paramKey), 1U);
+        EXPECT_EQ(args.at(paramKey), paramValue);
+    }
+    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
 
 // x shape [2048, 2360], axis=-1, blockSize=32
 // mxscale shape: axis_dim = ceil(2360/32) = 74, then (74+1)/2 = 37 (rounded up to pair)
@@ -98,6 +128,7 @@ TEST_F(AntiMxQuant, AntiMxQuant_infershape_case_unknow_dim)
 // Error: rank exceeds 7
 TEST_F(AntiMxQuant, AntiMxQuant_infershape_error_rank)
 {
+    InitErrMgr();
     ge::op::AntiMxQuant op;
     op.UpdateInputDesc("x", create_desc({1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT8_E5M2));
     op.UpdateInputDesc("mxscale", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 2}, ge::DT_FLOAT8_E8M0));
@@ -105,6 +136,7 @@ TEST_F(AntiMxQuant, AntiMxQuant_infershape_error_rank)
     op.SetAttr("dst_type", 1);
     Runtime2TestParam param{{"axis", "dst_type"}, {}, {}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+    ExpectSingleErrorCode("EZ0012", "param_name", "x");
 }
 
 // Unknown rank case
@@ -156,6 +188,7 @@ TEST_F(AntiMxQuant, AntiMxQuant_InferDtype_case_2)
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("AntiMxQuant"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AntiMxQuant")->infer_datatype;
     if (data_type_func != nullptr) {
+        InitErrMgr();
         ge::DataType input_x_ref = ge::DT_FLOAT8_E5M2;
         ge::DataType input_mxscale_ref = ge::DT_FLOAT8_E8M0;
         ge::DataType output_y_ref = ge::DT_FLOAT16;
@@ -173,6 +206,7 @@ TEST_F(AntiMxQuant, AntiMxQuant_InferDtype_case_2)
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
         EXPECT_EQ(data_type_func(context), ge::GRAPH_FAILED);
+        ExpectSingleErrorCode("EZ0026", "param_name", "dst_type");
     }
 }
 
