@@ -9,9 +9,11 @@
 # ----------------------------------------------------------------------------
 
 # Ascend 960 reuses the existing kernel implementation.
+# NDDMA 非连续直读路径由 __NPU_ARCH__ 守卫仅在 dav-3510/5102 生效(ascend950/ascend350);
+# 其余 arch 不编译该路径, 由 tiling 侧回退/报错。
 add_kernel_sources(
     KERNEL_SRC repeat_interleave_apt.cpp
-    COMPUTE_UNITS dav_9201 dav_9202
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
     SIMPLIFIED_KEY 0
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
