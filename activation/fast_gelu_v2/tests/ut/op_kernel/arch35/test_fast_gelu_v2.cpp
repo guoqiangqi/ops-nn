@@ -15,6 +15,8 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cstring>
+#include <sys/stat.h>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
@@ -150,4 +152,267 @@ TEST_F(fast_gelu_v2_test, test_case_fp16)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+}
+
+// ===================== FRES-16 boundary probes (CI cases 023/025 replicas) =====================
+// Host tiling replicated from op_host/arch35/fast_gelu_v2_tiling_arch35.cpp
+// coreNum=54, ubSize=253952 (-> ubFactor=9056 for fp16/dbl and fp32/dbl), ubBlockSize=32.
+static int64_t F16_CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
+static int64_t F16_CeilAlign(int64_t a, int64_t b) { return F16_CeilDiv(a, b) * b; }
+static int64_t F16_FloorDiv(int64_t a, int64_t b) { return a / b; }
+static int64_t F16_FloorAlign(int64_t a, int64_t b) { return a / b * b; }
+
+struct F16HostTiling {
+    int64_t totalNum;
+    int64_t blockFactor;
+    int64_t ubFactor;
+    int64_t blockDim;
+};
+
+static F16HostTiling F16CalcTiling(int64_t totalIdx, bool isFp16, int64_t coreNum, int64_t ubSize)
+{
+    const int64_t ubBlockSize = 32;
+    const int64_t MIN_SPLIT_THRESHOLD = 1024;
+    const int64_t IO_BUF_NUM = 2, TMP_BUF_FP32_NUM = 5, FP32_BUF_NUM_DB = 7, FP32_BUF_NUM_SB = 5;
+    const int64_t FP32B = 4, FP16B = 2;
+    bool dbl = (totalIdx > MIN_SPLIT_THRESHOLD);
+    F16HostTiling t;
+    t.totalNum = totalIdx;
+    t.blockFactor = F16_CeilAlign(F16_CeilDiv(totalIdx, coreNum), ubBlockSize);
+    int64_t bpe;
+    if (isFp16) {
+        int64_t ioBufNum = dbl ? IO_BUF_NUM * 2 : IO_BUF_NUM;
+        bpe = ioBufNum * FP16B + TMP_BUF_FP32_NUM * FP32B;
+    } else {
+        bpe = (dbl ? FP32_BUF_NUM_DB : FP32_BUF_NUM_SB) * FP32B;
+    }
+    t.ubFactor = F16_FloorAlign(F16_FloorDiv(ubSize, bpe), ubBlockSize);
+    t.blockDim = F16_CeilDiv(totalIdx, t.blockFactor);
+    return t;
+}
+
+template <typename T, int BUFFER_MODE>
+static void fast_gelu_v2_kernel_bm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
+    const FastGeluV2TilingData* tilingData = reinterpret_cast<const FastGeluV2TilingData*>(tiling);
+    NsFastGeluV2::FastGeluV2<T, BUFFER_MODE> op;
+    op.Init(x, y, tilingData);
+    op.Process();
+}
+
+// Runs one probe: fills input per 'fillKind', writes input.bin/output.bin into the case dir.
+// fillKind: 0 = fp16 constant 2^-14 (0x0400), 1 = fp32 uniform [1,2) LCG, 2 = fp16 crafted boundary set,
+//           3 = fp32 special values (±0/±inf/NaN/-1e-12 corner), 4 = fp16 special values,
+//           5 = fp16 exact-tie values for the final fp32->fp16 cast (FRES-17)
+template <typename T, int BUFFER_MODE>
+static void RunProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16)
+{
+    mkdir(caseDir, 0755); // ensure relative case dir exists (ignore EEXIST)
+    size_t elemBytes = isFp16 ? sizeof(uint16_t) : sizeof(float);
+    size_t xByteSize = (size_t)N * elemBytes;
+    size_t yByteSize = xByteSize;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    FastGeluV2TilingData* tilingData =
+        (FastGeluV2TilingData*)AscendC::GmAlloc(sizeof(FastGeluV2TilingData));
+
+    if (fillKind == 0) {
+        uint16_t* p = (uint16_t*)x;
+        for (int64_t i = 0; i < N; i++) {
+            p[i] = (uint16_t)0x0400; // fp16 2^-14 = 6.103515625e-05 (min normal)
+        }
+    } else if (fillKind == 1) {
+        float* p = (float*)x;
+        uint64_t s = 0x9E3779B97F4A7C15ULL;
+        for (int64_t i = 0; i < N; i++) {
+            s = s * 6364136223846793005ULL + 1442695040888963407ULL;
+            uint32_t r = (uint32_t)(s >> 33);
+            p[i] = 1.0f + (float)(r & 0xFFFFFF) / 16777216.0f; // [1,2) deterministic
+        }
+    } else if (fillKind == 2) {
+        // crafted fp16 boundary set (cycled)
+        static const uint16_t pat[] = {
+            0x0400, // 6.103515625e-05  fp16 min normal   -> out ~3.3456e-5 (subnormal ~561.3q)
+            0x0401, // 6.164e-05
+            0x0001, // 5.9604644775e-08  fp16 min subnormal -> out ~3.27e-8 (0.55q)
+            0x0002, // 1.1920929e-07 (2q)                   -> out ~6.5e-8 (1.09q)
+            0x8400, // -6.103515625e-05                      -> out ~-2.76e-5 (subnormal)
+            0x8001, // -5.96e-08 neg min subnormal           -> out ~-2.7e-8 (0.45q -> 0)
+            0x0000, // 0.0
+            0x8000, // -0.0
+            0x03FF, // 5.9375e-5 largest subnormal input
+            0x07FF, // subnormal-region probe
+            0x3C00, // 1.0
+            0x4900, // 10.0 (clip region)
+            0x7BFF, // 65504 max fp16
+            0xBBFF, // -1.0
+        };
+        uint16_t* p = (uint16_t*)x;
+        for (int64_t i = 0; i < N; i++) {
+            p[i] = pat[i % (sizeof(pat) / sizeof(pat[0]))];
+        }
+    } else if (fillKind == 3) {
+        // FRES-17: fp32 special-value set (cycled).
+        // -1e-12 (0xAB8CBCCC) is the unique fp32 hit point of x_eps == 0 (0/0);
+        // ±inf / NaN probe the golden NaN-propagation semantics (known Mins/Maxs
+        // divergence class, documented in the FRES-17 delivery).
+        static const uint32_t pat[] = {
+            0x00000000U, // +0
+            0x80000000U, // -0
+            0x7F800000U, // +inf
+            0xFF800000U, // -inf
+            0x7FC00000U, // NaN (quiet)
+            0xFFC00000U, // -NaN
+            0xAB8CBCCCU, // -1e-12: x + eps == +0 -> Div 0/0
+            0x2B8CBCCCU, // +1e-12
+            0xAB8CBCCDU, // -1e-12 + 1ulp (x_eps == 1ulp of 1e-12)
+            0xAB8CBCBBU, // -1e-12 - 1ulp (x_eps == -1ulp)
+            0x3FC00000U, // 1.5
+            0xBFC00000U, // -1.5
+            0x3F800000U, // 1.0
+            0x40000000U, // 2.0
+            0x5F0AC723U, // 1e19
+            0xDF0AC723U, // -1e19
+            0x00800000U, // fp32 min normal
+            0x38800000U, // 2^-14 (fp16 min normal, as fp32)
+        };
+        uint32_t* p = (uint32_t*)x;
+        for (int64_t i = 0; i < N; i++) {
+            p[i] = pat[i % (sizeof(pat) / sizeof(pat[0]))];
+        }
+    } else if (fillKind == 4) {
+        // FRES-17: fp16 special-value set (cycled): ±0, ±inf, ±NaN, min normal/subnormal, ties.
+        static const uint16_t pat[] = {
+            0x0000, // +0
+            0x8000, // -0
+            0x7C00, // +inf
+            0xFC00, // -inf
+            0x7E00, // NaN
+            0xFE00, // -NaN
+            0x0400, // min normal 2^-14 (case 023 constant)
+            0x8400, // -min normal
+            0x0001, // min subnormal
+            0x8001, // -min subnormal
+            0x3C00, // 1.0
+            0xBBFF, // -1.0
+            0x7BFF, // 65504 max fp16
+            0xFBFF, // -65504
+            0x3435, // exact-tie input (RNE vs ties-away differ)
+            0xAA07, // exact-tie input, negative side
+        };
+        uint16_t* p = (uint16_t*)x;
+        for (int64_t i = 0; i < N; i++) {
+            p[i] = pat[i % (sizeof(pat) / sizeof(pat[0]))];
+        }
+    } else {
+        // FRES-17 (fillKind 5): fp16 exact-tie set — golden fp32-stepwise output lands
+        // EXACTLY halfway between two fp16 neighbors at the final fp32->fp16 cast.
+        // 0x3435/0xAA07: CAST_ROUND (ties-away) differs from golden RNE by 1 quantum —
+        // these MUST flip to golden-identical after the CAST_RINT fix;
+        // 0x2A07/0x3413/0x3A2B: ties where both modes agree (regression guards);
+        // neighbors: non-tie sanity values around the tie inputs.
+        static const uint16_t pat[] = {
+            0x2A07, 0x3413, 0x3435, 0x3A2B, 0xAA07,
+            0x2A06, 0x2A08, 0x3434, 0x3436, 0xAA06, 0xAA08,
+        };
+        uint16_t* p = (uint16_t*)x;
+        for (int64_t i = 0; i < N; i++) {
+            p[i] = pat[i % (sizeof(pat) / sizeof(pat[0]))];
+        }
+    }
+    memset(y, 0, yByteSize);
+
+    F16HostTiling t = F16CalcTiling(N, isFp16, 54, 253952);
+    tilingData->totalNum = t.totalNum;
+    tilingData->blockFactor = t.blockFactor;
+    tilingData->ubFactor = t.ubFactor;
+    std::cout << "[FRES16] " << caseDir << " N=" << N << " tiling: total=" << t.totalNum
+              << " blockFactor=" << t.blockFactor << " ubFactor=" << t.ubFactor << " blockDim=" << t.blockDim
+              << std::endl;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(0);
+    auto kern = [](GM_ADDR x, GM_ADDR y, GM_ADDR ws, GM_ADDR tl) { fast_gelu_v2_kernel_bm<T, BUFFER_MODE>(x, y, ws, tl); };
+    ICPU_RUN_KF(kern, (uint32_t)t.blockDim, x, y, workspace, (uint8_t*)tilingData);
+
+    WriteFile(std::string(caseDir) + "/input.bin", x, xByteSize);
+    WriteFile(std::string(caseDir) + "/output.bin", y, yByteSize);
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tilingData);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_onetile)
+{
+    RunProbe<half, 1>("fres16_fp16_const_onetile", 9056, 0, true);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_tail1)
+{
+    RunProbe<half, 1>("fres16_fp16_const_tail1", 9057, 0, true);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_fullcover)
+{
+    RunProbe<half, 1>("fres16_fp16_const_fullcover", 54 * 9056, 0, true);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_straggler1)
+{
+    RunProbe<half, 1>("fres16_fp16_const_straggler1", 54 * 9056 + 1, 0, true);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_multitile_1m)
+{
+    RunProbe<half, 1>("fres16_fp16_const_multitile", 1000000, 0, true);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp16_boundary_set)
+{
+    RunProbe<half, 1>("fres16_fp16_boundary_set", 8192, 2, true);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp16_small_singlebuffer)
+{
+    RunProbe<half, 0>("fres16_fp16_small_sb", 256, 0, true);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp32_u12_onetile)
+{
+    RunProbe<float, 1>("fres16_fp32_u12_onetile", 9056, 1, false);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp32_u12_multitile)
+{
+    RunProbe<float, 1>("fres16_fp32_u12_multitile", 300000, 1, false);
+}
+
+TEST_F(fast_gelu_v2_test, fres16_fp32_u12_tail)
+{
+    RunProbe<float, 1>("fres16_fp32_u12_tail", 300001, 1, false);
+}
+
+// ===================== FRES-17 boundary probes (precision hardening) =====================
+// Exercise the two hardened code points:
+//   1. sgn = x_eps/|x_eps| now uses Div PRECISION_0ULP_FTZ_FALSE (IEEE 0-ulp):
+//      fp32 special values (±0/±inf/NaN/-1e-12 corner) and the x_eps==0 hit point.
+//   2. final fp32->fp16 cast now uses CAST_RINT (RNE): exact-tie values where
+//      CAST_ROUND (ties-away) used to differ from golden by 1 fp16 quantum.
+TEST_F(fast_gelu_v2_test, fres17_fp32_special_values)
+{
+    RunProbe<float, 1>("fres17_fp32_special_values", 18112, 3, false);
+}
+
+TEST_F(fast_gelu_v2_test, fres17_fp16_special_values)
+{
+    RunProbe<half, 1>("fres17_fp16_special_values", 8192, 4, true);
+}
+
+TEST_F(fast_gelu_v2_test, fres17_fp16_tie_values)
+{
+    RunProbe<half, 1>("fres17_fp16_tie_values", 9056, 5, true);
 }
