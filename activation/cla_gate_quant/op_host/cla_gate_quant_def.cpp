@@ -82,6 +82,7 @@ public:
             .ExtendCfgInfo("opFile.value", "cla_gate_quant_apt");
         this->AICore().AddConfig("ascend950", config);
         this->AICore().AddConfig("ascend960dt", config);
+        this->AICore().AddConfig("ascend960pr", config);
         // clang-format on
     }
 };

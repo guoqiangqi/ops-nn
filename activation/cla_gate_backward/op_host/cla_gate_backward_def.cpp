@@ -79,6 +79,7 @@ public:
             .ExtendCfgInfo("opFile.value", "cla_gate_backward_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
+        this->AICore().AddConfig("ascend960pr", aicoreConfig);
     }
 };
 
