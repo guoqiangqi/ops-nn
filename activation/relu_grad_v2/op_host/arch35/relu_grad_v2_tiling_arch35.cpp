@@ -110,12 +110,18 @@ ge::graphStatus ReluGradV2Tiling::RunTiling()
 {
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
 
-    OP_CHECK_IF(CalcInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "Get input dtype failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CalcOutputDtype() != ge::GRAPH_SUCCESS,
-                OP_LOGE(tilingContext->GetNodeName(), "Get output dtype failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "Check shape failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcInputDtype() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "CalcInputDtype failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcOutputDtype() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "CalcOutputDtype failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShape() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "CheckShape failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
 
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
     OP_CHECK_IF((tiling == nullptr),
@@ -148,8 +154,10 @@ ge::graphStatus ReluGradV2Tiling::RunTiling()
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(baseTilingResult != ge::GRAPH_SUCCESS,
-                OP_LOGE(tilingContext->GetNodeName(), "ElewiseBaseTiling failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        baseTilingResult != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "ElewiseBaseTiling failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);

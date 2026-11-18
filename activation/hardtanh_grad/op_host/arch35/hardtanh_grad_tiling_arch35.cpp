@@ -154,12 +154,18 @@ ge::graphStatus HardtanhGradTiling::CalcOutputDtype()
 ge::graphStatus HardtanhGradTiling::RunTiling()
 {
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
-    OP_CHECK_IF(CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get input dtype failed"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get output dtype failed"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcInputDtype() == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "get input dtype failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcOutputDtype() == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "get output dtype failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShape() == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "check shape failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
     dType = static_cast<uint64_t>(HardtanhGrad_TPL);
     if (this->outputDtype == ge::DT_FLOAT16) {
@@ -175,10 +181,10 @@ ge::graphStatus HardtanhGradTiling::RunTiling()
                                   "DT_FLOAT16, DT_BF16, DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-                OP_LOGE(tilingContext->GetNodeName(), "elewiseBaseTiling failed, output dtype: %s.",
-                        ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        baseTilingResult == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "elewiseBaseTiling failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
 
     auto runtimeAttrs = tilingContext->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, runtimeAttrs);
