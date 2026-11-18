@@ -124,7 +124,9 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            reinterpret_cast<void*>(tilingData_.get()), tilingDataSize_);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "tilingData",
+                                              std::to_string(static_cast<int32_t>(ret)).c_str(),
+                                              "memcpy_s of tiling data must succeed");
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(usedCoreNum);
@@ -426,16 +428,21 @@ bool DualLevelQuantBatchMatmulTilingASW::GetOuterNAxisTailCnt(uint64_t& baseTail
     uint64_t mainWindows = ops::CeilDiv<uint64_t>((nCnt - 1UL) * mCnt + mCnt % compileInfo_.aicNum,
                                                   compileInfo_.aicNum);
 
-    OP_TILING_CHECK(compileInfo_.aicNum == 0UL, OP_LOGE(matmulInfo_.opName, "The number of enabled Cube cores is 0."),
-                    return false);
+    OP_TILING_CHECK(
+        compileInfo_.aicNum == 0UL,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(matmulInfo_.opName, "aicNum", std::to_string(compileInfo_.aicNum).c_str(),
+                                              "the number of enabled Cube cores must be greater than 0"),
+        return false);
     if (nCnt * mCnt <= compileInfo_.aicNum ||
         (mCnt % compileInfo_.aicNum == 0UL &&
          (nCnt % adaptiveWin_.windowLen == 0UL || adaptiveWin_.windowLen % nCnt == 0UL))) {
         mainWindows = totalWindows;
     }
     OP_TILING_CHECK(totalWindows < mainWindows,
-                    OP_LOGE(matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - mainWindows(%lu).",
-                            totalWindows, mainWindows),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        matmulInfo_.opName, "totalWindows",
+                        (std::to_string(totalWindows) + ", mainWindows " + std::to_string(mainWindows)).c_str(),
+                        "totalWindows must be greater than or equal to mainWindows"),
                     return false);
     uint64_t tailWindows = totalWindows - mainWindows;
     uint64_t perfRes = mainWindows * baseN + tailWindows * nTail;
@@ -460,8 +467,10 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::CalculateCurrentPerf(uint64_t merge
     newTailMain = ops::CeilAlign(ops::CeilDiv((mergeLen * adaptiveWin_.baseN + nTail), mergeLen + 1UL),
                                  static_cast<uint64_t>(BASIC_BLOCK_SIZE_16));
     OP_TILING_CHECK(adaptiveWin_.baseN < newTailMain,
-                    OP_LOGE(matmulInfo_.opName, "Subtraction underflow: adaptiveWin_.baseN(%lu) - newTailMain(%lu).",
-                            adaptiveWin_.baseN, newTailMain),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        matmulInfo_.opName, "baseN",
+                        (std::to_string(adaptiveWin_.baseN) + ", newTailMain " + std::to_string(newTailMain)).c_str(),
+                        "baseN must be greater than or equal to newTailMain"),
                     return static_cast<uint64_t>(-1));
     uint64_t newTailLast = mergeLen * (adaptiveWin_.baseN - newTailMain) + nTail;
     uint64_t newMainRound = 0UL;

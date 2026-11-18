@@ -165,13 +165,24 @@ ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
     // 获取并检查参数信息
     OPS_LOG_I(context_, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
 
-    OP_TILING_CHECK(!GetAttrs(matmulInfo_, context_), OP_LOGE(context_, "Failed to GetAttrs"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!GetAttrs(matmulInfo_, context_),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "attrs", "invalid",
+                                                          "the attrs of the tiling context must be valid"),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!Ops::NN::DLQBMMChecker::CheckAttrs(context_, compileInfo_.npuArch, matmulInfo_),
-                    OP_LOGE(context_, "Failed to check attrs."), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "attrs", "invalid",
+                                                          "the attrs must satisfy the operator constraints"),
+                    return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(!GetDtype(matmulInfo_, context_), OP_LOGE(context_, "Failed to GetDtype"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!GetDtype(matmulInfo_, context_),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "dtypes", "unknown",
+                                                          "the dtypes of the inputs must be readable"),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!Ops::NN::DLQBMMChecker::CheckDtypes(context_, compileInfo_.npuArch, matmulInfo_),
-                    OP_LOGE(context_, "Failed to check dtypes."), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                        context_->GetNodeName(), "x1, x2, scales, bias, y", "unsupported combination",
+                        "the combination of the input and output dtypes must be supported"),
+                    return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!GetInputs(matmulInfo_, context_), OP_LOGE(context_, "Failed to GetInputs"),
                     return ge::GRAPH_FAILED);
