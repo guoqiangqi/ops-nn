@@ -892,4 +892,56 @@ TEST_F(convolution_backward_cov_test, cov_checker_grad_weight_dtype_mismatch_950
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// cover convolution_backward_checker.cpp CheckDtypeValidFor8bit else branch (gradBias == nullptr):
+// 950 dx path with output_mask=[1,0,0], gradWeight/gradBias passed as nullptr; the 8bit check is
+// reached before the gradOutput format check (5D tensor with NCHW format stops execution there).
+TEST_F(convolution_backward_cov_test, cov_checker_8bit_dx_null_gradbias_950)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    auto gradOutput = TensorDesc({1, 8, 8, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW).ToAclType();
+    auto input = TensorDesc({1, 4, 8, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCDHW).ToAclType();
+    auto weight = TensorDesc({8, 2, 3, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCDHW).ToAclType();
+    auto gradInput = TensorDesc({1, 4, 8, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCDHW).ToAclType();
+    auto biasSizes = IntArrayDesc(vector<int64_t>{8}).ToAclType();
+    auto stride = IntArrayDesc(vector<int64_t>{1, 1, 1}).ToAclType();
+    auto padding = IntArrayDesc(vector<int64_t>{0, 0, 0}).ToAclType();
+    auto dilation = IntArrayDesc(vector<int64_t>{1, 1, 1}).ToAclType();
+    auto outputPadding = IntArrayDesc(vector<int64_t>{0, 0, 0}).ToAclType();
+    auto outputMask = BoolArrayDesc(vector<bool>{true, false, false}).ToAclType();
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    aclnnStatus aclRet = aclnnConvolutionBackwardGetWorkspaceSize(
+        gradOutput.get(), input.get(), weight.get(), biasSizes.get(), stride.get(), padding.get(),
+        dilation.get(), false, outputPadding.get(), 2, outputMask.get(), static_cast<int8_t>(2),
+        gradInput.get(), nullptr, nullptr, &workspaceSize, &executor);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// cover convolution_backward_checker.cpp CheckDtypeValidForBpFilter8bit else branch (gradBias == nullptr):
+// 950 dw path with output_mask=[0,1,0], gradInput/gradBias passed as nullptr; the 8bit check is
+// reached before the gradOutput format check (5D tensor with NCHW format stops execution there).
+TEST_F(convolution_backward_cov_test, cov_checker_8bit_dw_null_gradbias_950)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    auto gradOutput = TensorDesc({1, 8, 8, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW).ToAclType();
+    auto input = TensorDesc({1, 4, 8, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCDHW).ToAclType();
+    auto weight = TensorDesc({8, 2, 3, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCDHW).ToAclType();
+    auto gradWeight = TensorDesc({8, 2, 3, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCDHW).ToAclType();
+    auto biasSizes = IntArrayDesc(vector<int64_t>{8}).ToAclType();
+    auto stride = IntArrayDesc(vector<int64_t>{1, 1, 1}).ToAclType();
+    auto padding = IntArrayDesc(vector<int64_t>{0, 0, 0}).ToAclType();
+    auto dilation = IntArrayDesc(vector<int64_t>{1, 1, 1}).ToAclType();
+    auto outputPadding = IntArrayDesc(vector<int64_t>{0, 0, 0}).ToAclType();
+    auto outputMask = BoolArrayDesc(vector<bool>{false, true, false}).ToAclType();
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    aclnnStatus aclRet = aclnnConvolutionBackwardGetWorkspaceSize(
+        gradOutput.get(), input.get(), weight.get(), biasSizes.get(), stride.get(), padding.get(),
+        dilation.get(), false, outputPadding.get(), 2, outputMask.get(), static_cast<int8_t>(2),
+        nullptr, gradWeight.get(), nullptr, &workspaceSize, &executor);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
 } // namespace
