@@ -192,12 +192,7 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::CheckShape()
     auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
     bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0 &&
                             batchSize_ > 0 && vocabSize_ > 0);
-    if (socVersion_ == NpuArch::DAV_2002) {
-        // 310P: DataCopyPad 不可用（运行写 0），opt 路径依赖 DataCopyPad，必须强制走 scatter 旧路径
-        optKey_ = 0;
-    } else {
-        optKey_ = logitsAvailable ? OPT_TOP_K_TOP_P_KEY : 0;
-    }
+    optKey_ = logitsAvailable ? OPT_TOP_K_TOP_P_KEY : 0;
     return ge::GRAPH_SUCCESS;
 }
 
