@@ -40,7 +40,8 @@ constexpr bool IsPrefixInput(size_t index) { return index == kCuQInput || index 
 // Public specification and length element sizes, shared by all host entry points.
 constexpr size_t kBlockShapeDimensions = 2;
 constexpr int64_t kSupportedBlockX = 1, kSupportedUnionSize = 8;
-constexpr int64_t kDefaultBlockY = 128;
+constexpr int64_t kSupportedBlockY = 128;
+constexpr int64_t kDefaultBlockY = kSupportedBlockY;
 constexpr int64_t kSparsePatternLayout = 4;
 constexpr int64_t kPrefixElementBytes = sizeof(int64_t), kUsedLengthElementBytes = sizeof(int32_t);
 enum class MaskType : int64_t { NonCausal = 0, Causal = 1 };
