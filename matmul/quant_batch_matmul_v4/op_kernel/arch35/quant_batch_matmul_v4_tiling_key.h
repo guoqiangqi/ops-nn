@@ -74,15 +74,17 @@
 #define QBMMV4_X2_PERGROUP_AFULL 13
 #define QBMMV4_X2_PERGROUP_BFULL 14
 
-// 1952 X2 per-group binary gate: A8 activations, INT8/INT4 NZ weights, UINT64 multi-dim
-// scale, and INT8 (requant) or FP16 (no requant) output. DTYPE_Y=INT8 is the new capability;
-// qbmmv3 keeps its FP16-only gate in quant_batch_matmul_v3_apt_tiling_key.h.
+// 1952 X2 per-group binary gate: A8 activations, INT8/INT4 NZ weights, FP32 multi-dim
+// scale (AIV-side dequant route; qbmmv3 additionally keeps the UINT64 FixPipe route for
+// its already-delivered capability), and INT8 (requant) or FP16 (no requant) output.
+// DTYPE_Y=INT8 is the new capability; qbmmv3 keeps its FP16-only gate in
+// quant_batch_matmul_v3_apt_tiling_key.h.
 #if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_X2_SCALE) && \
-    defined(ORIG_DTYPE_Y) && defined(DT_INT8) && defined(DT_INT4) && defined(DT_UINT64) && defined(DT_FLOAT16) &&  \
+    defined(ORIG_DTYPE_Y) && defined(DT_INT8) && defined(DT_INT4) && defined(DT_FLOAT) && defined(DT_FLOAT16) &&   \
     defined(FORMAT_X2) && defined(FORMAT_FRACTAL_NZ)
-#define QBMMV4_IS_X2_PERGROUP_DTYPE_TPL                                                             \
+#define QBMMV4_IS_X2_PERGROUP_DTYPE_TPL                                                            \
     (ORIG_DTYPE_X1 == DT_INT8 && (ORIG_DTYPE_X2 == DT_INT8 || ORIG_DTYPE_X2 == DT_INT4) &&          \
-     ORIG_DTYPE_X2_SCALE == DT_UINT64 && (ORIG_DTYPE_Y == DT_INT8 || ORIG_DTYPE_Y == DT_FLOAT16) && \
+     ORIG_DTYPE_X2_SCALE == DT_FLOAT && (ORIG_DTYPE_Y == DT_INT8 || ORIG_DTYPE_Y == DT_FLOAT16) && \
      FORMAT_X2 == FORMAT_FRACTAL_NZ)
 #else
 #define QBMMV4_IS_X2_PERGROUP_DTYPE_TPL false

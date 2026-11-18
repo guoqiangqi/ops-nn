@@ -70,7 +70,7 @@ struct FusionMatch {
     bool isWeightOnly = false;
     bool transposeA = false;
     bool transposeB = false;
-    // 1952 X2 per-group: multi-dim UINT64 deq_scale (FixPipe per-group dequant + AIV FP32
+    // 1952 X2 per-group: multi-dim FP32 deq_scale (AIV-side per-group dequant + FP32
     // accumulation). Requant must then run in the AIV domain via qbmmv4 y_scale instead of
     // being re-encoded into the FixPipe scale word.
     bool isPergroup = false;
@@ -322,13 +322,15 @@ bool ReadTransposeAttributes(FusionMatch& match)
 
 // ===================== 1952 X2 per-group recognition (shared with pass2) =====================
 
-// Pergroup deq_scale: UINT64 tensor of rank >= 2 whose trailing dims are [ceilDiv(K, G), N]
+// Pergroup deq_scale: FP32 tensor of rank >= 2 whose trailing dims are [ceilDiv(K, G), N]
 // (the operator checker validates the full contract). The graph-side recognition only
-// needs the rank/dtype signal plus a K-consistent group size.
+// needs the rank/dtype signal plus a K-consistent group size. amct produces FP32 deq_scale
+// for A8W8/A8W4 per-group quantization; a UINT64 multi-dim scale is not fused (the qbmmv3
+// UINT64 per-group route stays a single-operator capability that amct no longer emits).
 bool ReadPergroupScale(const FusionMatch& match, TensorDesc& scaleDesc, int64_t& groupSize)
 {
     if (match.dequantOrRequant.GetInputDesc(SCALE_INPUT, scaleDesc) != GRAPH_SUCCESS ||
-        scaleDesc.GetDataType() != DT_UINT64) {
+        scaleDesc.GetDataType() != DT_FLOAT) {
         return false;
     }
     const auto& shape = scaleDesc.GetShape().GetDims();

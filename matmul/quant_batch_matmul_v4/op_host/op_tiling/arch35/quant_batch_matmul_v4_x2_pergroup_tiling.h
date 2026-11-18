@@ -49,7 +49,7 @@ protected:
     uint32_t GetPertokenIdx() const override { return X1_SCALE_INDEX_V4; }
 
     // The shared tiling-util checker assumes the qbmmv3 port layout; dispatch to the v4
-    // checker, whose per-group branch carries the y_scale/bias FP16/UINT64-scale rules.
+    // checker, whose per-group branch carries the y_scale/bias FP16/FP32-scale rules.
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
                     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;

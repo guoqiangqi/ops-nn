@@ -43,7 +43,10 @@ namespace ge {
 group_size)).
 * - In A8W8 scenario: The shape supports (ceildiv(k, group_size_k), ceildiv(n, group_size_n)). The type supports
 float32.
-* - In MxA8W4 scenario: The shape supports (n, ceildiv(k, group_size * 2), 2). The type supports float8_e8m0.
+* - In MxA8W4 scenario: The shape supports (n, ceildiv(k, group_size * 2), 2). The type supports float8_e8m0.\n
+* In the 1952 X2 per-group scenario: a multi-dim FP32 dequant scale whose last two dims are
+* (ceildiv(k, group_size_k), n); dequantization runs on the AIV (the UINT64 multi-dim scale
+* stays a qbmmv3-only single-operator capability).
 * @li y_scale: An Optional Tensor for quantization parameters.
 * The type support uint64, format supports ND, The shape supprts(1, n).\n
 * In 1952 X2 per-group + requant scenario: the type supports float32, format supports ND,

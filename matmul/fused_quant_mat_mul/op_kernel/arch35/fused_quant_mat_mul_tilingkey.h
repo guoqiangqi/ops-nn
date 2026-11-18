@@ -43,14 +43,16 @@ namespace FusedQuantMatMulTilingKey {
 #define F_OPTYPE_SWIGLU 2
 
 // 1952 X2 per-group binary gate (see quant_batch_matmul_v3_apt_tiling_key.h for the
-// qbmmv3 twin): A8 activations, INT8/INT4 NZ weights, UINT64 multi-dim scale. Unlike
-// qbmmv3, y may also be INT8 (requant via the new FP32 y_scale).
+// qbmmv3 twin): A8 activations, INT8/INT4 NZ weights, FP32 multi-dim scale (AIV-side
+// dequant route; qbmmv3 additionally keeps the UINT64 FixPipe route for its
+// already-delivered capability). Unlike qbmmv3, y may also be INT8 (requant via the
+// new FP32 y_scale).
 #if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_X2_SCALE) && \
-    defined(ORIG_DTYPE_Y) && defined(DT_INT8) && defined(DT_INT4) && defined(DT_UINT64) && defined(DT_FLOAT16) &&  \
+    defined(ORIG_DTYPE_Y) && defined(DT_INT8) && defined(DT_INT4) && defined(DT_FLOAT) && defined(DT_FLOAT16) &&   \
     defined(FORMAT_X2) && defined(FORMAT_FRACTAL_NZ)
 #define FQMM_IS_X2_PERGROUP_DTYPE_TPL                                                               \
     (ORIG_DTYPE_X1 == DT_INT8 && (ORIG_DTYPE_X2 == DT_INT8 || ORIG_DTYPE_X2 == DT_INT4) &&          \
-     ORIG_DTYPE_X2_SCALE == DT_UINT64 && (ORIG_DTYPE_Y == DT_INT8 || ORIG_DTYPE_Y == DT_FLOAT16) && \
+     ORIG_DTYPE_X2_SCALE == DT_FLOAT && (ORIG_DTYPE_Y == DT_INT8 || ORIG_DTYPE_Y == DT_FLOAT16) && \
      FORMAT_X2 == FORMAT_FRACTAL_NZ)
 #else
 #define FQMM_IS_X2_PERGROUP_DTYPE_TPL false

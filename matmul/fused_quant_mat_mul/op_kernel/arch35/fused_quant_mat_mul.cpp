@@ -83,8 +83,10 @@ __global__ __aicore__ void fused_quant_mat_mul(GM_ADDR x1, GM_ADDR x2, GM_ADDR b
             // 1952 X2 per-group + relu: the coupled 1 AIC + 1 AIV CMCT kernel shared with
             // qbmmv3/v4. ReLU executes in the vector epilogue after the FP32 cross-group
             // accumulation (pergroup FixPipe only sees partial sums, relu(sum) != sum(relu)).
-            // y_scale (nullptr when absent) enables the INT8 requant epilogue; the
-            // non-pergroup FixPipe-relu ASW path below stays untouched.
+            // The fqmm per-group route carries an FP32 multi-dim scale, so it always
+            // instantiates the UbDequant variant (AIV-side dequant). y_scale (nullptr when
+            // absent) enables the INT8 requant epilogue; the non-pergroup FixPipe-relu ASW
+            // path below stays untouched.
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
             constexpr bool transB = static_cast<bool>(TPL_BTRANS);
             constexpr uint64_t loadMode = TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL ?
@@ -92,7 +94,7 @@ __global__ __aicore__ void fused_quant_mat_mul(GM_ADDR x1, GM_ADDR x2, GM_ADDR b
                                               (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_BFULL ?
                                                    Cmct::Gemm::B_FULL_LOAD_MODE :
                                                    Cmct::Gemm::NONE_FULL_LOAD_MODE);
-            QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, loadMode>(
+            QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, loadMode, /*UbDequant=*/true>(
                 x1, x2, x2Scale, bias, y, tilingData, &tPipe, yScale, /*hasRelu=*/true);
             return;
         }

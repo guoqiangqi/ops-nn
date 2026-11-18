@@ -97,12 +97,13 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckX2PerGroupDtypes() const
                         inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
                         "for X2 Per-Group, the dtype of y must be INT8 or FLOAT16"),
                     return false);
-    // Per-group requant needs the UINT64 multi-dim deq_scale (FixPipe per-group domain).
+    // Per-group needs the FP32 multi-dim deq_scale: the AIV-side UB dequant route. The UINT64
+    // FixPipe per-group route stays qbmmv3-only (its already-delivered capability).
     OP_TILING_CHECK(
-        inputParams_.scaleDtype != ge::DT_UINT64,
+        inputParams_.scaleDtype != ge::DT_FLOAT,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Scale",
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                                              "for X2 Per-Group, the dtype of x2Scale must be UINT64"),
+                                              "for X2 Per-Group, the dtype of x2Scale must be FLOAT32"),
         return false);
     // Bias is consumed by the AIV FP32 epilogue, stored as FP16 [N].
     OP_TILING_CHECK(

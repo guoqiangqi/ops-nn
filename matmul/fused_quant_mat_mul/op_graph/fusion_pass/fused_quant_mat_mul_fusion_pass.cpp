@@ -178,8 +178,10 @@ bool PrepareFusionMatch(FusionMatch& match)
         match.qbmm.GetAttr("transpose_x2", match.transposeB) != GRAPH_SUCCESS) {
         return false;
     }
-    // Pergroup recognition: the multi-dim UINT64 deq_scale produced by pass1.
-    match.isPergroup = match.scaleDesc.GetDataType() == DT_UINT64 && match.scaleDesc.GetShape().GetDims().size() >= 2;
+    // Pergroup recognition: the multi-dim FP32 deq_scale produced by pass1 (amct A8W8/A8W4
+    // per-group quantization emits FP32; a UINT64 multi-dim qbmmv3 scale - the retained
+    // single-operator capability - does not match and is never fused here).
+    match.isPergroup = match.scaleDesc.GetDataType() == DT_FLOAT && match.scaleDesc.GetShape().GetDims().size() >= 2;
     if (match.isPergroup) {
         int64_t groupSize = 0;
         if (match.qbmm.GetAttr("group_size", groupSize) != GRAPH_SUCCESS || groupSize <= 0) {

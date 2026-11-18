@@ -173,7 +173,9 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
 #else
     // 1952 X2 per-group: AIC+AIV coupled CMCT kernel. Unlike the LUT route it has no
     // user-workspace dependency, so it runs before the workspace guard. y_scale (absent
-    // -> nullptr) selects the requant epilogue inside BlockEpilogueX2PerGroup.
+    // -> nullptr) selects the requant epilogue inside BlockEpilogueX2PerGroup. The v4
+    // per-group route carries an FP32 multi-dim scale, so it always instantiates the
+    // UbDequant variant (AIV-side dequant, L0C INT32 copied verbatim to UB).
     if constexpr (KERNEL_TEMPLATE_TYPE == QBMMV4_X2_PERGROUP || KERNEL_TEMPLATE_TYPE == QBMMV4_X2_PERGROUP_AFULL ||
                   KERNEL_TEMPLATE_TYPE == QBMMV4_X2_PERGROUP_BFULL) {
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
@@ -185,8 +187,8 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
                                                Cmct::Gemm::B_FULL_LOAD_MODE :
                                                Cmct::Gemm::NONE_FULL_LOAD_MODE);
         AscendC::TPipe tPipe;
-        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, loadMode>(x1, x2, x2_scale, bias, y, tilingData,
-                                                                                 &tPipe, y_scale, /*hasRelu=*/false);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, loadMode, /*UbDequant=*/true>(
+            x1, x2, x2_scale, bias, y, tilingData, &tPipe, y_scale, /*hasRelu=*/false);
     } else {
         GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
         if (userWS == nullptr) {

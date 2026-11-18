@@ -95,13 +95,14 @@ static void ToJson(nlohmann::json& j, const std::vector<TensorSpec>& result)
 // {{[X1],        [X2],      [BIAS],  [X1_SCALE], [X2_SCALE], [Y_SCALE], [X1_OFFSET], [X2_OFFSET],
 //   [Y_OFFSET],  [X2_TABLE],[Y]}}
 const std::vector<std::array<DtFmtSpec, END>> listQbmmV41952 = {
-    // ---- 1952 X2 per-group (+ requant): a8w8 / a8w4 NZ, UINT64 multi-dim scale, FP16 bias,
-    // FP32[1] y_scale (requant, y INT8) or absent y_scale (y FP16) ----
+    // ---- 1952 X2 per-group (+ requant): a8w8 / a8w4 NZ, FP32 multi-dim scale (AIV-side
+    // dequant route; the UINT64 FixPipe route stays qbmmv3-only), FP16 bias, FP32[1] y_scale
+    // (requant, y INT8) or absent y_scale (y FP16) ----
     {{{INT8, ND, ND},
       {INT8, NZ, NZ},
       {FP16, ND, ND},
       {FP32, ND, ND},
-      {UINT64, ND, ND},
+      {FP32, ND, ND},
       {FP32, ND, ND},
       {BF16, ND, ND},
       {FP32, ND, ND},
@@ -112,7 +113,7 @@ const std::vector<std::array<DtFmtSpec, END>> listQbmmV41952 = {
       {INT8, NZ, NZ},
       {FP16, ND, ND},
       {FP32, ND, ND},
-      {UINT64, ND, ND},
+      {FP32, ND, ND},
       {FP32, ND, ND},
       {BF16, ND, ND},
       {FP32, ND, ND},
@@ -123,7 +124,7 @@ const std::vector<std::array<DtFmtSpec, END>> listQbmmV41952 = {
       {INT4, NZ, NZ},
       {FP16, ND, ND},
       {FP32, ND, ND},
-      {UINT64, ND, ND},
+      {FP32, ND, ND},
       {FP32, ND, ND},
       {BF16, ND, ND},
       {FP32, ND, ND},
@@ -134,7 +135,7 @@ const std::vector<std::array<DtFmtSpec, END>> listQbmmV41952 = {
       {INT4, NZ, NZ},
       {FP16, ND, ND},
       {FP32, ND, ND},
-      {UINT64, ND, ND},
+      {FP32, ND, ND},
       {FP32, ND, ND},
       {BF16, ND, ND},
       {FP32, ND, ND},
