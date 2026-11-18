@@ -1450,9 +1450,15 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
   */
 
     // 2D高精度模式下转置为false true
-    if (IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
-        CHECK_RET(MultiMulTranspose(self, mat2, transposeX2, executor), nullptr);
-    }
+    // 已注释: 预转置(Contiguous/Transpose物化为NT)是为TO_MULTI_MUL只收NT而做的GM级规整;
+    // 3510上FMA_MUL(最高优先级)覆盖全布局, 预转置使其NN/TN输入凭空多付GM转置/Contiguous拷贝,
+    // NT输入则多付"GM转置+kernel内转置pass双重转换"。保留原转置属性直接进kernel(ContiguousAndCast
+    // 按stride检出转置并以CreateView元数据承载, 零数据拷贝), 由各tiling模板按原生布局择路:
+    // NN/TN走FMA_MUL非transB(B[k,n]直搬/transA步长交换零开销), NT/TT走FMA_MUL transB(kernel内
+    // 单次转置pass), 不满足FMA条件时按优先级回落TO_MULTI_MUL(NT)/STREAM_K/ASWT(cube全布局)
+    // if (IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
+    //     CHECK_RET(MultiMulTranspose(self, mat2, transposeX2, executor), nullptr);
+    // }
 
     // 左输入矩阵非连续
     bool isSelfSlice = IsSliceNonContiguous(self, mat2, cubeMathType);
