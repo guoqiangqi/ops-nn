@@ -40,9 +40,9 @@ The table uses parameter names and tensor types from the operator prototype. See
 | max_kv_seqlen | Attribute | Default: -1. Ignored with either KV length tensor; otherwise the nonnegative fixed KV length. | INT64 | - |
 | layout_sparse_pattern | Attribute | Sparse pattern layout. Default and supported value: 4. | INT64 | - |
 | is_input_idx_sorted | Attribute | Default true promises sorted valid prefixes; false accepts unsorted input. | BOOL | - |
-| residual_block_mode | Attribute | Default 0 uses explicit selections; 1 completes mask bits for existing tails without changing IDs/counts. | INT64 | - |
+| residual_block_mode | Attribute | Default 0 uses explicit selections; 1 adds the incomplete visible tail block into unionSparseIdx/unionSparseCount/exactMask. | INT64 | - |
 | totalq_union_num | Attribute | Graph G hint: use a positive value, otherwise infer from input shapes. | INT64 | - |
-| max_logical_blocks | Attribute | Graph U hint: use a positive value, otherwise K*unionSize. | INT64 | - |
+| max_logical_blocks | Attribute | Graph U hint: use a positive value, otherwise U=(K+residual)*union_size. | INT64 | - |
 
 ## Constraints
 
@@ -64,11 +64,13 @@ With cuQ, Q rows use prefix offsets. With only seqUsedQ, B is its length, T must
 Graph InferShape reads only host shape metadata and attributes, with no length-tensor data access or host/device synchronization. For input `[H,T,K]` (`[kvN,totalqBlockNum,maxKvBlockNum]`), outputs are `[H,G,U]`, `[H,G]`, and `[H,G,U*Y]`:
 
 - Positive `totalq_union_num` is used as G; otherwise G=(T+7*B)//8.
-- Positive `max_logical_blocks` is used as U; otherwise U=K*union_size. Capacity is not clipped to the KV logical domain.
+- Positive `max_logical_blocks` is used as U; otherwise U=(K+residual)*union_size. Capacity is not clipped to the KV logical domain.
 - B comes from length-tensor shapes. Fixed Q uses ceil(T/ceil(maxQSeqlen/block_shape[0])). With supported blockX=1, the final fixed slot may contain fewer than maxQ rows. A zero maxQ requires T=0 and retains the empty-batch/present-KV-tensor batch rules.
-- The actual group count remains sum(ceil(effectiveQ/8)). Extra output groups contain idx=-1, count=0, mask=0. G must cover all actual groups and U every actual union; insufficient U raises a device error instead of silently truncating. Residual only changes masks, so the default K*8 covers every explicit union.
+- The actual group count remains sum(ceil(effectiveQ/8)). Extra output groups contain idx=-1, count=0, mask=0. The caller must ensure G covers all actual groups; insufficient G is not guaranteed to raise an error and may leave valid groups unprocessed.
+- U must cover every group's actual union. When the kernel detects that an actual union exceeds U, it triggers a device error instead of silently truncating that union. The error may surface during execution or stream synchronization; rejection at `aclnnUnionSparseGenGetWorkspaceSize` is not guaranteed. This check does not validate G or guarantee errors for every form of insufficient output capacity.
+- The default U=(K+residual)*union_size reserves one additional tail candidate per query when residual=1; maskType=0 uses the same safe bound.
 
-Direct ACLNN calls use G/U from `unionSparseIdx.shape[1:3]`, ignoring the two scalar shape hints `totalqUnionNum/maxLogicalBlocks`, and require matching count/mask output shapes. U is storage capacity, not an upper bound on valid block IDs; IDs are clipped against each request's effective KV length.
+Direct ACLNN calls use G/U from `unionSparseIdx.shape[1:3]`, ignoring the two scalar shape hints `totalqUnionNum/maxLogicalBlocks`, and require matching count/mask output shapes. U is storage capacity, not an upper bound on valid block IDs. Invalid block IDs (negative or outside the request's effective KV logical domain) are filtered out rather than reported as capacity errors.
 
 The Torch adapter retains its existing formulas: G=sum(ceil(effectiveQ/8)), L=max(1,max(ceil(effectiveKV/Y))), and U=min(8*(K+residual),L). It passes G/L and allocates outputs with that U, which ACLNN respects. Its low-level and Meta entries still require explicit G/L and do not implement GE's automatic shape rule. The CPU golden retains exact effective outputs; graph tests pad those outputs to G/U and check that no valid blocks are discarded.
 
