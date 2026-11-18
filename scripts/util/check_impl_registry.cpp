@@ -29,6 +29,10 @@ int main(int argc, char** argv)
     gert::OppSoDesc desc(paths, ge::AscendString("checkpkg"));
     auto st = reg.AddSoToRegistry(desc);
     printf("[check] AddSoToRegistry rc=%d\n", static_cast<int>(st));
+    if (st != ge::GRAPH_SUCCESS) {
+        printf("[check][ERROR] failed to load implementation library: %s\n", lib);
+        return 3;
+    }
 
     for (int i = 1; i < argc; ++i) {
         auto* f = reg.GetOpImpl(argv[i]);

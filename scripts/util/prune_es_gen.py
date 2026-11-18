@@ -47,7 +47,7 @@ def prune(gen_dir: Path, roots):
         for ln in p.read_text(encoding="utf-8", errors="ignore").splitlines():
             m = re.match(r'\s*#include "es_([A-Za-z0-9_]+)\.cpp"', ln)
             if m:
-                if norm(m.group(1)) in roots:
+                if norm(op_of(m.group(1))) in roots:
                     out.append(ln)
                 continue
             out.append(ln)

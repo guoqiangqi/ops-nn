@@ -33,7 +33,16 @@ echo "[impl-only] roots       : ${ROOT_OPS}"
 echo "[impl-only] shadow      : ${SHADOW}"
 echo "================================================================"
 
-rm -rf "${SHADOW}"
+rm -rf "${SHADOW}" 2>/dev/null || true
+if [[ -e "${SHADOW}" ]]; then
+  chmod -R u+w "${SHADOW}" 2>/dev/null || true
+  find "${SHADOW}" -mindepth 1 -delete 2>/dev/null || true
+  rmdir "${SHADOW}" 2>/dev/null || true
+fi
+if [[ -e "${SHADOW}" ]]; then
+  echo "[ERROR] failed to clean impl-only shadow tree: ${SHADOW}" >&2
+  exit 1
+fi
 mkdir -p "${SHADOW}"
 
 tar -C "${SRC_ROOT}" \
@@ -111,9 +120,18 @@ for name in deps:
                 continue
         except AttributeError:
             continue
-        if (cand / "op_graph").is_dir():
-            lines.append(str(cand.relative_to(shadow)))
+        added = False
+        for sub in ("op_graph", "graph"):
+            if (cand / sub).is_dir():
+                lines.append(str((cand / sub).relative_to(shadow)))
+                added = True
+        if added:
             break
+
+# 共享 proto 头（如 common/inc/op_graph/op_nn_proto_extend.h）也会注册 OpDef，
+# 同样不参与 merged-proto 合并。
+if (shadow / "common" / "inc" / "op_graph").is_dir():
+    lines.append("common/inc/op_graph")
 
 (shadow / ".impl_only_dep_dirs.txt").write_text(
     "\n".join(sorted(set(lines))) + "\n", encoding="utf-8")
@@ -129,7 +147,7 @@ new = """  file(RELATIVE_PATH _impl_only_rel "${CMAKE_SOURCE_DIR}" "${SOURCE_DIR
   if(EXISTS "${CMAKE_SOURCE_DIR}/.impl_only_dep_dirs.txt")
     file(STRINGS "${CMAKE_SOURCE_DIR}/.impl_only_dep_dirs.txt" _impl_only_deps)
     foreach(_impl_only_dep IN LISTS _impl_only_deps)
-      if(_impl_only_rel STREQUAL "${_impl_only_dep}/op_graph")
+      if(_impl_only_rel STREQUAL "${_impl_only_dep}")
         set(_impl_only_skip TRUE)
       endif()
     endforeach()
@@ -151,14 +169,17 @@ PYEOF
 ARGS=()
 HAS_NO_FORCE=FALSE
 VENDOR_NAME_ARG=""
+CANN3RD_ARG=""
 for arg in "$@"; do
   case "${arg}" in
     --no_force) HAS_NO_FORCE=TRUE; ARGS+=("${arg}") ;;
-    --cann_3rd_lib_path=*) ;;
+    --cann_3rd_lib_path=*) CANN3RD_ARG="${arg#*=}" ;;
     --vendor_name=*) VENDOR_NAME_ARG="${arg#*=}"; ARGS+=("${arg}") ;;
     *) ARGS+=("${arg}") ;;
   esac
 done
+# 调用方显式指定的 third_party 路径优先保留；未指定时回退仓库自带 third_party
+CANN3RD="${CANN3RD_ARG:-${SRC_ROOT}/third_party}"
 if [[ "${HAS_NO_FORCE}" != "TRUE" ]]; then
   ARGS+=("--no_force")
 fi
@@ -184,7 +205,7 @@ set +e
 (
   cd "${SHADOW}"
   OPS_NN_IMPL_ONLY_ACTIVE=1 \
-    bash ./build.sh "${ARGS[@]}" --cann_3rd_lib_path="${SRC_ROOT}/third_party"
+    bash ./build.sh "${ARGS[@]}" --cann_3rd_lib_path="${CANN3RD}"
 )
 RC=$?
 set -e
@@ -194,9 +215,12 @@ if [[ ${RC} -ne 0 ]]; then
   exit ${RC}
 fi
 
-python3 "${SHADOW}/scripts/util/verify_l0_deps.py" \
+if ! python3 "${SHADOW}/scripts/util/verify_l0_deps.py" \
   --build-dir "${SHADOW}/build" \
-  --manifest "${MANIFEST}" || true
+  --manifest "${MANIFEST}"; then
+  echo "[ERROR] unresolved L0 symbols detected; keep the L0 provider implementation" >&2
+  exit 1
+fi
 
 rm -rf "${SRC_ROOT}/build_out"
 mkdir -p "${SRC_ROOT}/build_out"

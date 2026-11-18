@@ -71,7 +71,15 @@ def strip_file(path, ops, macros):
             out.append(text[pos:])
             break
         start, macro = best
-        end = find_stmt_end(text, start)
+        if in_comment(text, start) or in_preprocessor(text, start):
+            # 宏定义本体或 #if 条件里的文本，不是注册调用
+            out.append(text[pos : start + len(macro)])
+            pos = start + len(macro)
+            continue
+        end = find_macro_end(text, start)
+        if end is None:
+            out.append(text[pos:])
+            break
         stmt = text[start:end]
         if any(re.search(r"\b" + re.escape(op) + r"\b", stmt) for op in ops):
             out.append(text[pos:start])
@@ -101,6 +109,106 @@ def first_arg(stmt, macro):
     return m.group(1) or m.group(2)
 
 
+def find_macro_end(text, start):
+    """返回宏调用结束位置，兼容三种形态：
+
+      1) 语句式：IMPL_OP(X).Tiling(f).TilingParse<T>(p);     （cpp）
+      2) 无分号式：REGISTER_TILING_DATA_CLASS(X, Y)          （头文件）
+      3) 链式中间夹 #if/#endif（.SetSupportPcieThrough 之类）
+
+    只有"已进入链式调用"时才允许跨过预处理块继续扫描，避免把紧随其后的
+    #define 宏定义当成语句的一部分吃掉。
+    """
+    depth = 0
+    seen_open = False
+    in_chain = False
+    last_close = None
+    i = start
+    n = len(text)
+    limit = min(n, start + 8000)
+    while i < limit:
+        c = text[i]
+        if c == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == '"':
+                    break
+                j += 1
+            i = j + 1
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            nl = text.find("\n", i)
+            if nl < 0:
+                return last_close
+            i = nl + 1
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "*":
+            close = text.find("*/", i + 2)
+            if close < 0:
+                return last_close
+            i = close + 2
+            continue
+        if c == "(":
+            depth += 1
+            seen_open = True
+        elif c == ")":
+            depth -= 1
+            if seen_open and depth == 0:
+                last_close = i + 1
+        elif c == ";" and depth == 0 and seen_open:
+            return i + 1
+        elif c == "\n" and seen_open and depth == 0:
+            j = i + 1
+            while j < n and text[j] in " \t\n":
+                j += 1
+            if j < n and text[j] == ".":
+                in_chain = True
+                i = j + 1
+                continue
+            if j < n and text[j] == ";":
+                return j + 1
+            if in_chain and j < n and text[j] == "#":
+                # 链式调用中间的 #if/#endif
+                i = j
+                continue
+            return last_close
+        i += 1
+    return last_close
+
+
+def in_comment(text, start):
+    """判断 start 是否位于注释中（行注释或块注释）。"""
+    line_start = text.rfind("\n", 0, start) + 1
+    if "//" in text[line_start:start]:
+        return True
+    last_open = text.rfind("/*", 0, start)
+    last_close = text.rfind("*/", 0, start)
+    return last_open != -1 and last_open > last_close
+
+
+def in_preprocessor(text, start):
+    """判断 start 是否位于 #define/#if 等预处理指令（含续行）内部。"""
+    line_start = text.rfind("\n", 0, start) + 1
+    # 当前行本身就是预处理指令（最常见：宏定义本体）
+    if text[line_start:start].lstrip().startswith("#"):
+        return True
+    # 位于多行宏定义的续行中：向上找到续行块的第一行，看它是不是预处理指令
+    i = line_start
+    while i > 0:
+        prev_end = i - 1
+        prev_start = text.rfind("\n", 0, prev_end) + 1
+        prev = text[prev_start:prev_end]
+        if not prev.rstrip().endswith("\\"):
+            return False
+        i = prev_start
+        if text[i:].lstrip().startswith("#"):
+            return True
+    return False
+
+
 def strip_non_root(path, root_norms, macros):
     """删除"注册对象不是根算子"的注册语句（用于共享/跨目录注册文件）。
 
@@ -125,7 +233,14 @@ def strip_non_root(path, root_norms, macros):
             out.append(text[pos:])
             break
         start, macro = best
-        end = find_stmt_end(text, start)
+        if in_comment(text, start) or in_preprocessor(text, start):
+            out.append(text[pos : start + len(macro)])
+            pos = start + len(macro)
+            continue
+        end = find_macro_end(text, start)
+        if end is None:
+            out.append(text[pos:])
+            break
         stmt = text[start:end]
         arg = first_arg(stmt, macro)
         if arg is None:
@@ -133,7 +248,7 @@ def strip_non_root(path, root_norms, macros):
             pos = end
             continue
         na = norm(arg)
-        is_root = any(na == r or na.startswith(r) for r in root_norms)
+        is_root = na in root_norms
         if is_root:
             out.append(text[pos:end])
         else:

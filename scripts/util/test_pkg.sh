@@ -10,9 +10,10 @@
 # ----------------------------------------------------------------------------
 
 set -u
-OP=$1; EX=$2; TO=${3:-600}
-C=${CANN_HOME:-/usr/local/Ascend/cann-9.3.0}
-ROOT=${SELFONLY_ROOT:-/home/lijinghao/exp_groups}
+OP=${1:-}; EX=${2:-}; TO=${3:-600}
+[ -z "$OP" ] || [ -z "$EX" ] && { echo "usage: test_pkg.sh <op> <example.cpp> [timeout]" >&2; exit 2; }
+C=${CANN_HOME:-${ASCEND_HOME_PATH:-/usr/local/Ascend/cann-9.3.0}}
+ROOT=${SELFONLY_ROOT:-${PWD}/selfonly_work}
 V=$(ls -d $ROOT/selfonly/$OP/install/vendors/* 2>/dev/null | head -1)
 W=$ROOT/verify/$OP
 mkdir -p $W
@@ -25,7 +26,7 @@ rc=$?
 echo "compile rc=$rc"
 [ $rc -ne 0 ] && { tail -5 $W/compile.log; exit 3; }
 env ASCEND_GLOBAL_LOG_LEVEL=1 ASCEND_SLOG_PRINT_TO_STDOUT=1 \
-    ASCEND_CUSTOM_OPP_PATH="$V" LD_LIBRARY_PATH="$V/op_api/lib:$LD_LIBRARY_PATH" \
+    ASCEND_CUSTOM_OPP_PATH="$V" LD_LIBRARY_PATH="$V/op_api/lib:${LD_LIBRARY_PATH:-}" \
     timeout $TO $W/test_bin > $W/run.log 2>&1
 echo "run rc=$?"
 echo "--- kernels ---"

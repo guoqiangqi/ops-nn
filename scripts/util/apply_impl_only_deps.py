@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from strip_op_registration import strip_file, strip_non_root, norm  # noqa: E402
+from strip_op_registration import strip_non_root, norm  # noqa: E402
 
 MACROS = [
     "REGISTER_TILING_TEMPLATE_WITH_ARCH",
@@ -40,6 +40,12 @@ MACROS = [
     "REGISTER_TILING_TEMPLATE_NEW",
     "REGISTER_TILING_TEMPLATE",
     "MM_REGISTER_TILING_TEMPLATE",
+    "REGISTER_OPS_TILING_TEMPLATE",
+    "REGISTER_OPS_POOL_TILING_TEMPLATE",
+    "REGISTER_POOL_TILING_TEMPLATE",
+    "REGISTER_TUNING_TILING_CLASS",
+    "REGISTER_TILING_DATA_CLASS",
+    "REGISTER_CUSTOM_OP",
     "IMPL_OP_OPTILING_LEGACY",
     "IMPL_OP_OPTILING",
     "IMPL_OP_INFERSHAPE",
@@ -47,9 +53,13 @@ MACROS = [
     "OP_ADD",
 ]
 
-# Relative include paths of dependency prototype headers removed from the
-# shadow tree; any common source that includes one of them must go too.
-DEP_PROTO_INCLUDES = set()
+# 头文件里只清理"纯注册"宏。REG_OP 会同时定义算子类，删除会导致编译失败，
+# 它交由 merged-proto 的目录过滤处理（不参与合并即可）。
+MACROS_HDR = [
+    "REGISTER_TILING_DATA_CLASS",
+    "REGISTER_OPS_TILING_TEMPLATE",
+    "REGISTER_CUSTOM_OP",
+]
 
 
 def read(path):
@@ -59,7 +69,7 @@ def read(path):
         return ""
 
 
-def find_op_dir(root, op_name):
+def find_op_dirs(root, op_name):
     # rglob also walks the shadow build tree, which contains copies of operator
     # sources (CMakeFiles/...). Touching those has no effect on the real build,
     # so restrict the search to source paths and prefer the shallowest match.
@@ -90,9 +100,15 @@ def find_op_dir(root, op_name):
                 for sub in ("op_host", "op_api", "op_kernel", "op_graph")
             ):
                 candidates.append(cand)
-    if not candidates:
-        return None
-    return min(candidates, key=lambda p: len(p.parts))
+    # 去重后返回全部候选目录（同名算子可能在正式/experimental 下各有一份）
+    seen = set()
+    result = []
+    for c in sorted(candidates, key=lambda p: len(p.parts)):
+        if c in seen:
+            continue
+        seen.add(c)
+        result.append(c)
+    return result
 
 
 def remove_kernel_sources(cmake_file):
@@ -111,7 +127,6 @@ def apply_dep(op_dir, root):
     removed = []
 
     for pattern in (
-        "op_host/*_def*.cpp",
         "op_api/aclnn_*.cpp",
         "op_host/op_api/aclnn_*.cpp",
         "op_graph/*.cpp",
@@ -120,6 +135,18 @@ def apply_dep(op_dir, root):
         for f in op_dir.glob(pattern):
             if not f.exists():
                 continue
+            f.unlink()
+            removed.append(str(f.relative_to(op_dir)))
+
+    # 仅删除本算子自己的 def 文件，避免误删名字里带 _def 的共享 helper
+    def_files = list(op_dir.glob("op_host/{}_def*.cpp".format(op_dir.name)))
+    def_files += [
+        f
+        for f in op_dir.glob("op_host/*_def*.cpp")
+        if f.stem.replace("_def", "") == op_dir.name
+    ]
+    for f in def_files:
+        if f.exists():
             f.unlink()
             removed.append(str(f.relative_to(op_dir)))
 
@@ -133,27 +160,7 @@ def apply_dep(op_dir, root):
     # Any remaining source inside the dependency operator that includes a
     # removed prototype header cannot compile; drop those files as well
     # (framework/xx_onnx_plugin.cpp, tf plugin, etc.).
-    if DEP_PROTO_INCLUDES:
-        removed_includes = {
-            inc
-            for inc in DEP_PROTO_INCLUDES
-            if inc.startswith(str(op_dir.relative_to(root)).replace("\\", "/"))
-        }
-        for f in op_dir.rglob("*.cpp"):
-            text = read(f)
-            if any(inc in text for inc in removed_includes):
-                f.unlink()
-                removed.append(str(f.relative_to(op_dir)))
-
     # Keep infershape/tiling helper functions, remove only their registration.
-    for sub in ("op_host", "op_api"):
-        base = op_dir / sub
-        if not base.exists():
-            continue
-        camel = "".join(part.capitalize() for part in op_dir.name.split("_"))
-        for f in base.rglob("*.cpp"):
-            strip_file(f, {op_dir.name, camel}, MACROS)
-
     # Emptying an op_api directory makes the corresponding CMake object target
     # disappear while add_modules_sources() still references it; keep a
     # placeholder translation unit so configuration stays valid.
@@ -173,19 +180,52 @@ def apply_dep(op_dir, root):
         print("removed from {}: {}".format(op_dir.name, ", ".join(removed)))
 
 
-def prune_common_sources(root):
-    common = root / "common"
-    if not common.exists() or not DEP_PROTO_INCLUDES:
-        return
-    for f in common.rglob("*.cpp"):
-        text = read(f)
-        if any(inc in text for inc in DEP_PROTO_INCLUDES):
-            f.unlink()
-            print(
-                "removed common source referencing dependency proto: {}".format(
-                    f.relative_to(root)
+PLACEHOLDER_TYPES = {"optype", "type", "name", "typename"}
+
+
+def declared_types(root, roots):
+    """允许保留的注册类型集合（normalized）。
+
+    规则：
+      1. 目录名归一化后能匹配某个声明类型 → 只用该类型
+         （batch_mat_mul_v3 目录同时声明 V1/V2/V3，但根算子是 V3）；
+      2. 目录名匹配不上、且只声明了一个类型 → 用该类型
+         （p_relu_grad_update 目录声明 PReluGrad）；
+      3. 匹配不上且声明了多个类型 → 保守保留全部（避免误删导致编译/功能问题）。
+    """
+    allowed = {norm(r) for r in roots}
+    for r in roots:
+        for d in root.rglob(r):
+            if not d.is_dir() or "build" in d.relative_to(root).parts:
+                continue
+            files = []
+            for sub in ("op_graph", "graph"):
+                files += list((d / sub).glob("*_proto*.h"))
+            files += list((d / "op_host").glob("*_def*.cpp"))
+            declared = set()
+            for f in files:
+                try:
+                    text = f.read_text(errors="ignore")
+                except Exception:
+                    continue
+                for t in re.findall(r"REG_OP\(\s*([A-Za-z0-9_]+)", text):
+                    declared.add(t)
+            declared = {t for t in declared if norm(t) not in PLACEHOLDER_TYPES}
+            if not declared:
+                continue
+            matched = {t for t in declared if norm(t) == norm(d.name)}
+            if matched:
+                allowed |= {norm(t) for t in matched}
+            elif len(declared) == 1:
+                allowed |= {norm(t) for t in declared}
+            else:
+                print(
+                    "[impl-only][WARN] ambiguous declared types for {}: {} -> keep all".format(
+                        d.name, sorted(declared)
+                    )
                 )
-            )
+                allowed |= {norm(t) for t in declared}
+    return allowed
 
 
 def strip_shared_registrations(root, roots):
@@ -196,30 +236,21 @@ def strip_shared_registrations(root, roots):
     和命名相近的兄弟算子（AdaLayerNorm/AdaLayerNormV2）会漏掉。
     这里按"注册对象"判断：不是根算子的注册一律删除。
     """
-    root_names = set(roots)
-    root_norms = {norm(r) for r in root_names}
-    root_dirs = {
-        d
-        for d in root.rglob("*")
-        if d.is_dir()
-        and d.name in root_names
-        and "build" not in d.relative_to(root).parts
-    }
+    root_norms = declared_types(root, roots)
     touched = 0
-    for f in root.rglob("*.cpp"):
-        rel = f.relative_to(root)
-        if not rel.parts:
-            continue
-        if (
-            rel.parts[0] == "build"
-            or "third_party" in rel.parts
-            or "tests" in rel.parts
-        ):
-            continue
-        if any(rd == f.parent or rd in f.parents for rd in root_dirs):
-            continue
-        if strip_non_root(f, root_norms, MACROS):
-            touched += 1
+    for pattern, macros in (("*.cpp", MACROS), ("*.h", MACROS_HDR)):
+        for f in root.rglob(pattern):
+            rel = f.relative_to(root)
+            if not rel.parts:
+                continue
+            if (
+                rel.parts[0] == "build"
+                or "third_party" in rel.parts
+                or "tests" in rel.parts
+            ):
+                continue
+            if strip_non_root(f, root_norms, macros):
+                touched += 1
     print("[impl-only] non-root registration stripped in {} file(s)".format(touched))
 
 
@@ -243,13 +274,19 @@ def main():
     for op_name in deps:
         if op_name in roots:
             continue
-        op_dir = find_op_dir(root, op_name)
-        if op_dir is None:
+        op_dirs = find_op_dirs(root, op_name)
+        if not op_dirs:
             print("[WARN] operator dir not found: {}".format(op_name))
             continue
-        apply_dep(op_dir, root)
+        if len(op_dirs) > 1:
+            print(
+                "[impl-only][WARN] {} has {} dirs, applying impl-only to all: {}".format(
+                    op_name, len(op_dirs), [str(p.relative_to(root)) for p in op_dirs]
+                )
+            )
+        for op_dir in op_dirs:
+            apply_dep(op_dir, root)
 
-    prune_common_sources(root)
     strip_shared_registrations(root, roots)
     return 0
 

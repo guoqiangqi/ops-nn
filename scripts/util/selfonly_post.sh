@@ -16,7 +16,7 @@ ROOT_OPS=$3
 VNAME=${4:-}
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-CANNHOME=${CANN_HOME:-/usr/local/Ascend/cann-9.3.0}
+CANNHOME=${CANN_HOME:-${ASCEND_HOME_PATH:-/usr/local/Ascend/cann-9.3.0}}
 MS=$CANNHOME/compiler/tikcpp/ascendc_kernel_cmake/fwk_modules/util/makeself/makeself.sh
 MR=$CANNHOME/compiler/tikcpp/ascendc_kernel_cmake/fwk_modules/util/makeself/makeself-header.sh
 

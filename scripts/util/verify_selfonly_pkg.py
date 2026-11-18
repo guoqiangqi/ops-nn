@@ -93,45 +93,32 @@ def discover_types(vendor, roots):
 
 
 def expected_optypes(vendor, roots):
-    """返回 (root_types, dep_types)：normalized -> 实际 op type 字符串。
+    """包内"允许出现"的 op type 集合（normalized -> 实际字符串）。
 
-    root_types 只包含根算子自己的 REG_OP 类型；依赖头文件里出现的其它
-    REG_OP 类型归入 dep_types，它们是"不应出现在注册表中"的类型。
+    判定标准是"包内 op_proto/inc 自己声明了哪些 REG_OP"：这些属于本包，
+    其余任何被注册的类型都视为泄漏。这样既不会误判多类型算子（如
+    batch_mat_mul_v3 同时声明 BatchMatMul/V2/V3），也能抓住兄弟算子。
     """
-    root = set(roots)
-    root_types, dep_types = {}, {}
-    proto_dir_types = set()
+    names = {}
     for inc in vendor.glob("op_proto/inc"):
         for h in inc.glob("*.h"):
             try:
                 text = h.read_text(errors="ignore")
             except Exception:
                 continue
-            stem = norm(h.stem.replace("_proto", ""))
             for t in re.findall(r"REG_OP\(\s*([A-Za-z0-9_]+)", text):
-                proto_dir_types.add(norm(t))
-                if stem in root:
-                    root_types[norm(t)] = t
-                else:
-                    dep_types[norm(t)] = t
-    # 依赖 proto 头缺失时无法区分，退化为：包内所有 REG_OP 都按根处理
-    if not root_types and proto_dir_types:
-        root_types = {k: k for k in proto_dir_types}
-        dep_types = {}
-    if not root_types:
-        root_types = discover_types(vendor, roots)
-    if not root_types:
-        d = vendor.parent.parent.parent.name
-        root_types = {norm(d): camel(d)}
-    return root_types, dep_types
+                names[norm(t)] = t
+    if names:
+        return names, {}
+    names = discover_types(vendor, roots)
+    if names:
+        return names, {}
+    d = vendor.parent.parent.parent.name
+    return {norm(d): camel(d)}, {}
 
 
 def candidate_tokens(vendor, limit=6000):
-    """从注册库的字符串表枚举可能的 op type，用于注册表全量比对。
-
-    check_impl_registry 只能按名字查询（GetOpImpl(name)），没有枚举接口，
-    所以用 strings 收集形如 OpType 的 token 作为候选集合。
-    """
+    """从注册库字符串表枚举候选 op type，用于注册表全量比对（GetOpImpl 只能按名查询）。"""
     toks = set()
     for lib in lib_paths(vendor):
         try:
@@ -148,7 +135,7 @@ def candidate_tokens(vendor, limit=6000):
     return sorted(toks)
 
 
-def check_one(vendor, cann, check_bin):
+def check_one(vendor, cann, check_bin, opdef_bin=None):
     roots = roots_of(vendor)
     root_types, dep_types = expected_optypes(vendor, roots)
     errs = []
@@ -244,11 +231,48 @@ def check_one(vendor, cann, check_bin):
             reg = None
         if reg is not None:
             got = {norm(r) for r in reg}
-            errs += ["missreg:%s" % root_types[r] for r in root_types if r not in got]
+            if not (got & set(root_types)):
+                errs += ["missreg:%s" % "/".join(sorted(root_types.values()))]
             for r in reg:
                 if norm(r) in root_types:
                     continue
                 errs += ["reg:%s" % r]
+    # ---- 附加检查：ops-info key / aclnn 导出 / OpDef 注册表 ----
+    for cfg in vendor.rglob("aic-ascend950-ops-info*.json"):
+        try:
+            keys = json.loads(cfg.read_text(encoding="utf-8")).keys()
+        except Exception:
+            continue
+        errs += ["opsinfo:%s" % k for k in keys if norm(k) not in root_types]
+
+    opapi = vendor / "op_api/lib/libcust_opapi.so"
+    if opapi.exists():
+        dep_norms = set()
+        for asc in vendor.glob("op_impl/ai_core/tbe/*_impl/ascendc"):
+            for d in asc.iterdir():
+                if d.is_dir() and norm(d.name) not in ("common", "inc"):
+                    if norm(d.name) not in root_types:
+                        dep_norms.add(norm(d.name))
+        try:
+            out = subprocess.run(
+                ["nm", "-D", "--defined-only", str(opapi)],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            ).stdout
+        except Exception:
+            out = ""
+        for line in out.splitlines():
+            parts = line.split()
+            if not parts:
+                continue
+            sym = norm(parts[-1])
+            if not sym.startswith("aclnn"):
+                continue
+            for dep in dep_norms:
+                if sym == "aclnn" + dep:
+                    errs += ["aclnn:%s" % parts[-1]]
+
     return dict(
         op=vendor.parent.parent.parent.name,
         roots=roots,
@@ -276,6 +300,9 @@ def main():
         help="check_impl_registry 可执行文件；缺省则跳过注册表检查",
     )
     ap.add_argument("--out", default=None)
+    ap.add_argument(
+        "--opdef", default="/tmp/check_opdef_registry", help="OpDef 注册枚举工具"
+    )
     ap.add_argument("--only", default=None, help="只检查指定的算子（逗号分隔）")
     a = ap.parse_args()
     root = Path(a.root)

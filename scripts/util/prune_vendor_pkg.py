@@ -37,6 +37,8 @@ def op_stem(name, suffixes):
 
 
 def prune(vendor_dir: Path, roots, keep_common=True, prune_dep_src=False):
+    if not vendor_dir.is_dir():
+        raise SystemExit("[prune][ERROR] vendor dir not found: {}".format(vendor_dir))
     roots = {norm(r) for r in roots}
 
     def is_root(name):
@@ -57,7 +59,7 @@ def prune(vendor_dir: Path, roots, keep_common=True, prune_dep_src=False):
             if (
                 op_dir.is_dir()
                 and not is_root(op_dir.name)
-                and re.match(r"^[a-z0-9_]+$", op_dir.name)
+                and not op_dir.name.startswith(".")
             ):
                 shutil.rmtree(op_dir)
                 print("[prune] kernel dir", op_dir.name)

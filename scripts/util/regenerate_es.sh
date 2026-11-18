@@ -13,7 +13,7 @@ set -e
 S=$1; OP=$2; OUT=$3
 G=$S/es_nn_build/generated_code
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-CANN=${CANN_HOME:-/usr/local/Ascend/cann-9.3.0}
+CANN=${CANN_HOME:-${ASCEND_HOME_PATH:-/usr/local/Ascend/cann-9.3.0}}
 python3 "$HERE/prune_es_gen.py" --gen-dir $G --op $OP >/dev/null
 /usr/bin/c++ -D_GLIBCXX_USE_CXX11_ABI=0 \
   -I$G -I$S/es_packages/include/es_nn -I$CANN/include/ge -I$CANN/include/external -isystem $CANN/include \

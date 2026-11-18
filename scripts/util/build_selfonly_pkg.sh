@@ -9,12 +9,16 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-set -e
-OP=$1; VENDOR=$2; MODE=${3:-}
+set -euo pipefail
+OP=${1:-}; VENDOR=${2:-}; MODE=${3:-}
+if [[ -z "${OP}" || -z "${VENDOR}" ]]; then
+  echo "usage: build_selfonly_pkg.sh <op> <vendor_name> [extra build mode]" >&2
+  exit 2
+fi
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-ROOT=${SELFONLY_ROOT:-/home/lijinghao/exp_groups}
+ROOT=${SELFONLY_ROOT:-${PWD}/selfonly_work}
 SRC=${OPS_NN_SRC:-$HERE/../..}
-CANNHOME=${CANN_HOME:-/usr/local/Ascend/cann-9.3.0}
+CANNHOME=${CANN_HOME:-${ASCEND_HOME_PATH:-/usr/local/Ascend/cann-9.3.0}}
 OUT=$ROOT/selfonly/$OP
 MS=$CANNHOME/compiler/tikcpp/ascendc_kernel_cmake/fwk_modules/util/makeself/makeself.sh
 MR=$CANNHOME/compiler/tikcpp/ascendc_kernel_cmake/fwk_modules/util/makeself/makeself-header.sh
@@ -27,12 +31,13 @@ SHADOW=$SRC/build/impl_only_shadow
 bash "$HERE/regenerate_es.sh" "$SHADOW/build" "$OP" "$ROOT/pkgs/${OP}.libes_nn.so" > $ROOT/logs/$OP.es_regen.log 2>&1 || echo "WARN es regen failed"
 RUN=$(ls -t build_out/*.run | head -1)
 cp -f "$RUN" $ROOT/pkgs/$VENDOR.raw.run
-rm -rf $OUT; mkdir -p $OUT/payload
+rm -rf "$OUT"; mkdir -p "$OUT/payload"
 $ROOT/pkgs/$VENDOR.raw.run --noexec --extract=$OUT/payload >/dev/null
-V=$(find $OUT/payload/packages/vendors -maxdepth 1 -mindepth 1 -type d | head -1)
-python3 "$HERE/prune_vendor_pkg.py" --vendor-dir "$V" --op $OP > $ROOT/logs/$OP.prune.log 2>&1
+V=$(find "$OUT/payload/packages/vendors" -maxdepth 1 -mindepth 1 -type d | head -1)
+if [ -z "$V" ] || [ ! -d "$V" ]; then echo "FAIL: vendor dir not found under $OUT/payload" >&2; exit 1; fi
+python3 "$HERE/prune_vendor_pkg.py" --vendor-dir "$V" --op "$OP" > $ROOT/logs/$OP.prune.log 2>&1
 if [ -f $ROOT/pkgs/${OP}.libes_nn.so ]; then
-  ES=$(find $V -path "*op_proto/es/lib/linux/x86_64/libes_nn.so" | head -1)
+  ES=$(find "$V" -path "*op_proto/es/lib/linux/*/libes_nn.so" | head -1)
   [ -n "$ES" ] && cp -f $ROOT/pkgs/${OP}.libes_nn.so "$ES" && echo "[es] replaced libes_nn.so"
 fi
 cd $OUT/payload

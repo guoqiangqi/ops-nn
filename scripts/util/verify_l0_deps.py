@@ -47,6 +47,7 @@ def main():
         for line in unresolved[:50]:
             print("  " + line)
         print("[verify] hint: keep the corresponding L0 provider implementation")
+        return 1
     else:
         print("[verify] no unresolved l0op symbols in libcust_opapi.so")
 

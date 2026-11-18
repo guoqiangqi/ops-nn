@@ -1,0 +1,115 @@
+#!/bin/bash
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+# 全量运行期校验：对清单中的每个算子，跑两种依赖场景。
+#
+#   场景 L（本地依赖）：默认 ASCEND_OPP_PATH，本地 CANN 的算子可见；
+#                       只把 A 的自包含包挂到 ASCEND_CUSTOM_OPP_PATH。
+#                       —— 验证"依赖在本地 CANN 存在时 A 能调用成功"。
+#   场景 C（自定义依赖）：额外把依赖算子的自包含包（vendor 名 xxx）也挂上；
+#                       —— 验证"依赖以自定义 vendor 安装时 A 能调用成功"。
+#
+# 用法：
+#   run_runtime_matrix.sh --list <file "cat op"> --pkg-dir <results 目录> --out <输出目录> [--custom-deps <deps 安装根>]
+#
+# 说明：
+#   * 一个算子若无 test_aclnn_*.cpp 则回退 test_geir_*.cpp；两者都没有记为 NO_EXAMPLE；
+#   * 每个算子的结果写入 <out>/<op>.json（含场景、示例类型、返回码、输出尾部）；
+#   * 依赖包由调用方预先构建并安装到 <deps 安装根>/<dep>/install。
+set -u
+
+LIST=""
+PKG_DIR=""
+OUT=""
+DEPS_ROOT=""
+DEPMAP=""
+C=${CANN_HOME:-/usr/local/Ascend/cann-9.3.0}
+REPO=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --list) LIST=$2; shift 2 ;;
+    --pkg-dir) PKG_DIR=$2; shift 2 ;;
+    --out) OUT=$2; shift 2 ;;
+    --custom-deps) DEPS_ROOT=$2; shift 2 ;;
+    --depmap) DEPMAP=$2; shift 2 ;;
+    --repo) REPO=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+
+if [ -z "$LIST" ] || [ -z "$PKG_DIR" ] || [ -z "$OUT" ]; then
+  echo "usage: run_runtime_matrix.sh --list <file> --pkg-dir <dir> --out <dir> [--custom-deps <dir>] [--repo <repo>]"
+  exit 2
+fi
+[ -z "$REPO" ] && REPO=$(cd "$(dirname "$0")/../.." && pwd)
+source "$C/set_env.sh" >/dev/null 2>&1 || true
+mkdir -p "$OUT"
+
+run_case() {
+  op=$1; cat=$2; scenario=$3; extra_vendor=$4
+  V=$(ls -d "$PKG_DIR"/$op/install/vendors/*_nn 2>/dev/null | head -1)
+  if [ -z "$V" ]; then
+    echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"$scenario\",\"result\":\"NO_PACKAGE\"}" >> "$OUT/$op.jsonl"
+    return
+  fi
+  # 选择示例：优先 aclnn，其次 geir
+  EX=$(find "$REPO/$cat/$op/examples" -name "test_aclnn_*.cpp" 2>/dev/null | head -1)
+  MODE=aclnn
+  if [ -z "$EX" ]; then
+    EX=$(find "$REPO/$cat/$op/examples" -name "test_geir_*.cpp" 2>/dev/null | head -1)
+    MODE=geir
+  fi
+  if [ -z "$EX" ]; then
+    echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"$scenario\",\"result\":\"NO_EXAMPLE\"}" >> "$OUT/$op.jsonl"
+    return
+  fi
+
+  CPATH="$V"
+  [ -n "$extra_vendor" ] && CPATH="$V:$extra_vendor"
+  export ASCEND_CUSTOM_OPP_PATH="$CPATH"
+  export LD_LIBRARY_PATH="$V/op_api/lib:${extra_vendor:+$extra_vendor/op_api/lib:}$C/lib64:${LD_LIBRARY_PATH:-}"
+
+  BIN=/tmp/rt_${op}_${scenario}
+  if [ "$MODE" = "aclnn" ]; then
+    g++ "$EX" -I "$V/op_api/include" -I "$C/include" -I "$C/include/aclnnop" \
+        -L "$V/op_api/lib" -L "$C/lib64" \
+        -lcust_opapi -lopapi_math -lacl_rt -lnnopbase -o "$BIN" 2>"$OUT/$op.$scenario.compile.err"
+  else
+    g++ "$EX" -I "$V/op_api/include" -I "$C/include" -I "$C/include/aclnnop" \
+        -L "$C/lib64" -lgraph -lge_runner -lgraph_base -lge_compiler -lc_sec -lacl_rt -lnnopbase -o "$BIN" 2>"$OUT/$op.$scenario.compile.err"
+  fi
+  if [ $? -ne 0 ]; then
+    echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"$scenario\",\"mode\":\"$MODE\",\"result\":\"COMPILE_FAIL\"}" >> "$OUT/$op.jsonl"
+    return
+  fi
+  ( cd /tmp && timeout 300 "$BIN" >"$OUT/$op.$scenario.out" 2>&1 )
+  rc=$?
+  res=RUN_FAIL
+  [ $rc -eq 0 ] && res=RUN_PASS
+  echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"$scenario\",\"mode\":\"$MODE\",\"rc\":$rc,\"result\":\"$res\"}" >> "$OUT/$op.jsonl"
+}
+
+while read -r cat op; do
+  [ -z "$op" ] && continue
+  run_case "$op" "$cat" L ""
+
+  # 场景 C：每个根算子只验证一个依赖算子（按 depmap 指定，或取 deps 目录下第一个）
+  DEP_VENDOR=""
+  if [ -n "$DEPMAP" ] && [ -f "$DEPMAP" ]; then
+    DEP_VENDOR=$(awk -v o="$op" '$1 == o {print $2; exit}' "$DEPMAP")
+  fi
+  if [ -z "$DEP_VENDOR" ] && [ -n "$DEPS_ROOT" ]; then
+    DEP_VENDOR=$(ls -d "$DEPS_ROOT"/*/install/vendors/*_nn 2>/dev/null | head -1)
+  fi
+  [ -n "$DEP_VENDOR" ] && [ -d "$DEP_VENDOR" ] && run_case "$op" "$cat" C "$DEP_VENDOR"
+done < "$LIST"
+
+echo "done: $(ls "$OUT"/*.jsonl 2>/dev/null | wc -l) ops in $OUT"
