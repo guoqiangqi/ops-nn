@@ -848,8 +848,9 @@ class QKVProjectionBF16:
 class QKVProjectionMXFP8Dequant:
     """Decode N256 QKV weights on AIV and hand them to Cube through two L1 slots."""
 
-    def __init__(self):
-        self.n256_projection = Core32ProjectionSchedule(TP8_HEADS, 2 * TILE, 256)
+    def __init__(self, projection_row_capacity=2 * TILE, decode_panel_rows=32, bf16_mxfp8_decode=False):
+        self.n256_projection = Core32ProjectionSchedule(
+            TP8_HEADS, 2 * TILE, 256, projection_row_capacity, decode_panel_rows, bf16_mxfp8_decode)
 
     @jit
     def execute(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
@@ -866,10 +867,10 @@ class QKVProjectionMXFP8Dequant:
 
 
 class _TP8S8Core32Stage:
-    def __init__(self):
+    def __init__(self, projection_row_capacity=2 * TILE, decode_panel_rows=32, bf16_mxfp8_decode=False):
         self.head_backend = TP8HeadPanelBackend(TP8_HEADS)
         self.bf16_qkv_projection = QKVProjectionBF16()
-        self.mxfp8_qkv_projection = QKVProjectionMXFP8Dequant()
+        self.mxfp8_qkv_projection = QKVProjectionMXFP8Dequant(projection_row_capacity, decode_panel_rows, bf16_mxfp8_decode)
         self.aux0 = TP8TPSchedule(TP8_HEADS, 128, 32, 64, Schedule(fa_width=32))
         self.aux1 = TP8TPSchedule(TP8_HEADS, 128, 64, 64, Schedule(fa_width=128, auxiliary_weight_l2_cache_ctl=0))
         self.aux64 = TP8TPSchedule(TP8_HEADS, 128, 64, 64, Schedule(fa_width=64))
@@ -1309,11 +1310,20 @@ class TP8S8DefaultStage:
         self.backend = TP8BackendSchedule(heads)
         self.head_backend = TP8HeadPanelBackend(heads)
         self.fast32 = _TP8S8Core32Stage()
+        # Smaller result slots leave room for a double-buffered N64 decoded panel.
+        self.fast32_small_rows = _TP8S8Core32Stage(
+            projection_row_capacity=3 * TILE // 2, decode_panel_rows=64, bf16_mxfp8_decode=True)
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy):
         if get_block_num() == 32:
-            self.fast32.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps)
+            if const_expr(isinstance(wqkv, _MXQKVWeight)):
+                if x.shape[0] <= TILE:
+                    self.fast32_small_rows.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps)
+                else:
+                    self.fast32.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps)
+            else:
+                self.fast32.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps)
         else:
             n = self.heads
             logical_rows = plan_rows
