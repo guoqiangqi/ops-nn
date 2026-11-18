@@ -85,6 +85,10 @@ A5 改用 `--arch a5`。每个 key 仅运行一个 case；必须核对每个 Uni
 旧/新版使用相同输入及输出形状，在无其他 NPU 测试时交替运行至少 3 轮，报告中位数、P95 及新旧比值。
 Python 调用墙钟包含分配、拷贝和校验，不能作为内核耗时；本套件不预设性能退化容忍阈值。
 
+使用 `round0_baseline`、`round0_latest` 等作为 msprof 输出目录，对应 manifest 命名为 `round0_baseline_manifest.json` 等。
+`python3 summarize_kernel_performance.py <性能结果目录> --rounds 3` 会核对实际内核数量、输出 shape、输入/输出哈希，
+并生成逐场景中位数/P95 的 CSV、汇总 JSON 和原始耗时 JSON。其“增幅超过 10%”计数仅用于描述数据，不是通过阈值。
+
 ## GE 与 ACLNN 输出形状验证
 
 图模式的 InferShape 只读取 Host 上的 shape 和属性，不访问长度 Tensor 数据，也不执行 Host/Device 同步。令输入为 `[H,T,K]`（即 `[kvN,totalqBlockNum,maxKvBlockNum]`），输出为 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`：
