@@ -19,16 +19,16 @@
 #include "chunk_loss_common_arch22.h"
 #include "chunk_loss_hand_mmad.h"
 
-namespace chunkloss {
+namespace NsChunkLoss {
 
 template <class Element, uint32_t TileM = kTileMDefault, bool kPreloadZ = true, bool kFullLoadH = true,
-          bool kCallbackZ = false, bool kBatchZ = false, bool kWsNz = kWsNzDefault>
+    bool kCallbackZ = false, bool kBatchZ = false, bool kWsNz = kWsNzDefault>
 class CubeOp {
 public:
     static constexpr uint32_t kTileM = TileM;
     static constexpr bool kUsePreloadZ = kPreloadZ;
     static constexpr bool kUseFullLoadH = kFullLoadH;
-    // case19 Large: Catlass uses classic Preload (Wait at tile start), not Callback.
+    // Large 场景：经典 Preload（tile 起始 Wait），非 Callback。
     static constexpr bool kUseCallbackZ = true;
     static constexpr bool kUseBatchZ = false;
     static constexpr bool kUseWsNz = kWsNz;
@@ -59,11 +59,12 @@ public:
         gmX.SetGlobalBuffer((__gm__ Element*)params.hidden);
         gmW.SetGlobalBuffer((__gm__ Element*)params.weight);
         gmLogit.SetGlobalBuffer((__gm__ Element*)params.workspace);
-        gmDz.SetGlobalBuffer(
-            (__gm__ Element*)(params.workspace + DzBytesOffset(params.aicNum, params.h, params.v, kElemBytes, kTileM,
-                                                               mTiles, nSplit, params.rematZ, params.logitAsZ)));
-        gmDhAcc.SetGlobalBuffer((__gm__ float*)(params.workspace + FloatBaseBytes(params.aicNum, kTileM, kElemBytes)) +
-                                DhAccOffsetFloats(params.aicNum, kTileM));
+        gmDz.SetGlobalBuffer((__gm__ Element*)(params.workspace +
+            DzBytesOffset(params.aicNum, params.h, params.v, kElemBytes, kTileM, mTiles, nSplit, params.rematZ,
+                params.logitAsZ)));
+        gmDhAcc.SetGlobalBuffer(
+            (__gm__ float*)(params.workspace + FloatBaseBytes(params.aicNum, kTileM, kElemBytes)) +
+            DhAccOffsetFloats(params.aicNum, kTileM));
 
         uint32_t core = AscendC::GetBlockIdx();
         uint32_t mtBegin = 0;
@@ -102,14 +103,14 @@ public:
                     uint64_t slot = (static_cast<uint64_t>(core) * kStages + stage) * kTileM * kTileN;
                     bool hasNext = (nt + ntStep < nTiles);
                     uint32_t n0Next = hasNext ? (nt + ntStep) * kTileN : n0;
-                    uint32_t actualNNext = hasNext ? (n0Next + kTileN <= params.v ? kTileN : params.v - n0Next) :
-                                                     actualN;
+                    uint32_t actualNNext =
+                        hasNext ? (n0Next + kTileN <= params.v ? kTileN : params.v - n0Next) : actualN;
                     uint64_t offWNext = static_cast<uint64_t>(n0Next) * params.h;
                     // Callback: Wait AIV after Mmad / before Fixpipe. K2 prefetch overlaps Wait.
                     bool waitAiv = (tileIter >= kStages);
                     blockZ.Compute(gmX[offX], gmW[offW], gmLogit[slot], actualM, actualN, params.h, params.h, params.h,
-                                   gmX[offX], gmW[offWNext], actualM, actualNNext, params.h, tileIter == 0u, hasNext,
-                                   waitAiv, stage, /*setAicDone=*/true);
+                        gmX[offX], gmW[offWNext], actualM, actualNNext, params.h, tileIter == 0u, hasNext, waitAiv,
+                        stage, /*setAicDone=*/true);
                     ++tileIter;
                 }
                 {
@@ -134,7 +135,7 @@ public:
                     {
                         HandZ blockZ(cubeBuf);
                         blockZ.Compute(gmX[offX], gmW[offW], gmLogit[slot], actualM, actualN, params.h, params.h,
-                                       params.h, gmX[offX], gmW[offW], actualM, actualN, params.h, true, false);
+                            params.h, gmX[offX], gmW[offW], actualM, actualN, params.h, true, false);
                         SetRemat(bank);
                     }
                     HandH blockH(cubeBuf);
@@ -154,12 +155,11 @@ public:
                         bool needLoadL1 = (!kUseFullLoadH) || (ht == 0);
                         bool hasNextH = (ht + 1u < hTiles);
                         uint32_t h0Next = hasNextH ? (ht + 1u) * kTileH : h0;
-                        uint32_t actualHNext = hasNextH ? (h0Next + kTileH <= params.h ? kTileH : params.h - h0Next) :
-                                                          actualH;
+                        uint32_t actualHNext =
+                            hasNextH ? (h0Next + kTileH <= params.h ? kTileH : params.h - h0Next) : actualH;
                         uint64_t offWhNext = static_cast<uint64_t>(n0) * params.h + h0Next;
-                        blockH.Compute(gmDz[dzSlot], gmW[offWh], gmDhAcc[dhBase + h0], actualM, actualH, actualN,
-                                       kTileN, params.h, params.h, needLoadL1, gmW[offWhNext], actualHNext, actualN,
-                                       hasNextH);
+                        blockH.Compute(gmDz[dzSlot], gmW[offWh], gmDhAcc[dhBase + h0], actualM, actualH, actualN, kTileN,
+                            params.h, params.h, needLoadL1, gmW[offWhNext], actualHNext, actualN, hasNextH);
                     }
                     if (tileIter > 0u) {
                         AscendC::SetAtomicNone();
@@ -193,8 +193,8 @@ public:
                     }
                     bool hasNextN = (nt + ntStep < nTiles);
                     uint32_t n0Next = hasNextN ? (nt + ntStep) * kTileN : n0;
-                    uint32_t actualNNext = hasNextN ? (n0Next + kTileN <= params.v ? kTileN : params.v - n0Next) :
-                                                      actualN;
+                    uint32_t actualNNext =
+                        hasNextN ? (n0Next + kTileN <= params.v ? kTileN : params.v - n0Next) : actualN;
                     // BuildDz(next) ∥ HandH(cur): arm next Remat + Temp only when another N remains.
                     // Last tile keeps Temp after HandH so AIV cannot cast dhAcc while AIC AtomicAdds.
                     if (hasNextN) {
@@ -210,14 +210,15 @@ public:
                         bool hasNextH = (ht + 1u < hTiles);
                         bool prefetchNext = hasNextH || hasNextN;
                         uint32_t h0Next = hasNextH ? (ht + 1u) * kTileH : 0u;
-                        uint32_t actualHNext = hasNextH ? (h0Next + kTileH <= params.h ? kTileH : params.h - h0Next) :
-                                                          (kTileH <= params.h ? kTileH : params.h);
+                        uint32_t actualHNext = hasNextH ?
+                            (h0Next + kTileH <= params.h ? kTileH : params.h - h0Next) :
+                            (kTileH <= params.h ? kTileH : params.h);
                         uint32_t nForNext = hasNextH ? actualN : actualNNext;
                         uint64_t offWhNext = hasNextH ? (static_cast<uint64_t>(n0) * params.h + h0Next) :
-                                                        (static_cast<uint64_t>(n0Next) * params.h);
+                                                       (static_cast<uint64_t>(n0Next) * params.h);
                         blockH.Compute(gmDz[dzSlot], gmW[offWh], gmDhAcc[dhBase + h0], actualM, actualH, actualN,
-                                       kTileN, params.h, params.h, needLoadL1, gmW[offWhNext], actualHNext, nForNext,
-                                       prefetchNext);
+                            kTileN, params.h, params.h, needLoadL1, gmW[offWhNext], actualHNext, nForNext,
+                            prefetchNext);
                     }
                     if (tileIter > 0u) {
                         AscendC::SetAtomicNone();
@@ -235,6 +236,6 @@ public:
     }
 };
 
-} // namespace chunkloss
+} // namespace NsChunkLoss
 
 #endif

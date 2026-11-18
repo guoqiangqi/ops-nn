@@ -9,18 +9,18 @@
  */
 
 /*!
- * \file chunk_loss_common_arch35.h
+ * \file chunk_loss_common.h
  * \brief ChunkLoss arch35 公共常量、workspace 布局与场景选择
  *
  * 定义 tile 尺寸、CrossCore flag、workspace 偏移，以及 SelectTileM / SelectScenario。
  */
-#ifndef CHUNKLOSS_ARCH35_COMMON_H_
-#define CHUNKLOSS_ARCH35_COMMON_H_
+#ifndef CHUNKLOSS_ARCH35_COMMON_ARCH35_H_
+#define CHUNKLOSS_ARCH35_COMMON_ARCH35_H_
 
 #include <cstdint>
 #include "kernel_operator.h"
 
-namespace chunkloss {
+namespace NsChunkLoss {
 
 #ifndef CHUNKLOSS_DEVICE
 #define CHUNKLOSS_DEVICE __aicore__ inline
@@ -35,20 +35,38 @@ namespace chunkloss {
 constexpr uint32_t kTileMDefault = 128;
 constexpr uint32_t kTileN = 256;
 constexpr uint32_t kCubeAlign = 16;
-// Pass2 H tile：双 L0C bank，Fixpipe 可与下一次 Mmad 重叠。
+constexpr uint32_t kUbBlockBytes = 32; // DataBlock size on UB (DAV_3510)
+// Pass2: H-tile=256, L0K=64, dual L0C.
 constexpr uint32_t kTileH = 256;
-constexpr uint32_t kL0KPass2 = 32;
-constexpr uint32_t kTileHLarge = kTileH;
-constexpr uint32_t kL0KPass2Large = kL0KPass2;
+constexpr uint32_t kL0KPass2 = 64;
 constexpr uint32_t kL1K = 256;
 constexpr uint32_t kL0K = 64;
 constexpr uint32_t kStages = 2;
-constexpr uint32_t kTempBanks = 2;
+// V threshold: ZFull stores Element instead of fp32 when vocabulary is large.
+constexpr uint32_t kZFullElemVThreshold = 65536u;
+// Softmax LSE underflow fill (exp(x - max) with x = max - kLseUnderflow).
+constexpr float kLseUnderflow = 80.0f;
+constexpr float kPadLogit = -1.0e30f;
+// Pass2 dZ GM ping-pong bank count; used only by Cube Pass2.
+constexpr uint32_t kDzBanks = 3;
+constexpr uint32_t kTempBanks = kDzBanks;
+// Cube Pass2 when nSplit>1 or V>=kCubePreferV or M*V>=kCubeOnlyMV; else VecDh.
+constexpr uint64_t kCubeOnlyMV = 1000000ull;
+constexpr uint32_t kCubePreferV = 8192u;
 
-/**
- * Multi-N V-tail: floor rem to 16-align for Cube; residual <16 uses a second
- * backed-up aligned window with padLeft masked in Vec so LSE/dH do not double-count.
- */
+CHUNKLOSS_DEVICE bool UseCubePass2Dh(uint32_t m, uint32_t v, uint32_t nSplit)
+{
+    if (nSplit > 1u) {
+        return true;
+    }
+    if (v >= kCubePreferV) {
+        return true;
+    }
+    return static_cast<uint64_t>(m) * static_cast<uint64_t>(v) >= kCubeOnlyMV;
+}
+
+// Multi-N V-tail: floor rem to 16-align for Cube; residual <16 uses a second
+// backed-up aligned window with padLeft masked in Vec so LSE/dH do not double-count.
 struct VTail {
     uint32_t n0{0};      // logical ownership start for this sub-window
     uint32_t actualN{0}; // logical ownership length
@@ -101,16 +119,25 @@ CHUNKLOSS_DEVICE void MaskPadLeftLogits(AscendC::LocalTensor<float>& logits, uin
     if (padLeft == 0u) {
         return;
     }
-    // Duplicate requires 32B-friendly lengths; padLeft is often 4.
-    AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
-    AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
-    for (uint32_t r = 0; r < rows; ++r) {
-        for (uint32_t c = 0; c < padLeft; ++c) {
-            logits.SetValue(r * kTileN + c, -1.0e30f);
+    // Prefer Duplicate on 32B-aligned prefix; remainder via SetValue.
+    const uint32_t nAligned = (padLeft / 8u) * 8u;
+    if (nAligned > 0u) {
+        for (uint32_t r = 0; r < rows; ++r) {
+            AscendC::Duplicate(logits[r * kTileN], kPadLogit, nAligned);
         }
+        AscendC::PipeBarrier<PIPE_V>();
     }
-    AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
-    AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
+    if (nAligned < padLeft) {
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+        for (uint32_t r = 0; r < rows; ++r) {
+            for (uint32_t c = nAligned; c < padLeft; ++c) {
+                logits.SetValue(r * kTileN + c, kPadLogit);
+            }
+        }
+        AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
+    }
 }
 
 /** Expand one host N-tile into 1–2 Cube/Vec windows (floor rem + optional stub). */
@@ -129,13 +156,18 @@ CHUNKLOSS_DEVICE uint32_t CollectVTails(uint32_t nt, uint32_t v, VTail out[2])
 constexpr uint16_t kFlagAicDone = 5;
 constexpr uint16_t kFlagAivFree0 = 6;
 constexpr uint16_t kFlagAivFree1 = 7;
+constexpr uint16_t kFlagAivFree2 = 10;
 constexpr uint16_t kFlagTempReady = 8;
-constexpr uint16_t kFlagAddDone = 9;
+constexpr uint16_t kFlagTempReady1 = 9; // bank-1 TempReady (same semantics as kFlagTempReady)
+constexpr uint16_t kFlagTempReady2 = 11;
+// FullLoadA 后 GM dZ 提前回收（与 TempReady 分离，避免占用 10/11）。
+constexpr uint16_t kFlagDzGmFree0 = 12;
+constexpr uint16_t kFlagDzGmFree1 = 13;
+constexpr uint16_t kFlagDzGmFree2 = 14;
 constexpr uint16_t kFlagIdMax = 16;
 constexpr uint16_t kSyncModeL0cUb = 4;
 
 constexpr int32_t kNegInfBits = static_cast<int32_t>(0xFF800000);
-constexpr float kPadLogit = -1.0e30f;
 constexpr uint32_t kDataPerRepeat = 64;
 constexpr int32_t kMaxReduceRepeat = 255;
 constexpr uint32_t kPartialStride = 8;
@@ -146,8 +178,21 @@ constexpr int32_t kL0AbSize = 64 * 1024;
 constexpr int32_t kL0CSize = 256 * 1024;
 constexpr int32_t kUbSize = 248 * 1024;
 
-CHUNKLOSS_DEVICE uint16_t FlagAivFree(uint32_t bank) { return bank == 0u ? kFlagAivFree0 : kFlagAivFree1; }
-CHUNKLOSS_DEVICE uint16_t FlagTemp(uint32_t bank) { return bank == 0u ? kFlagTempReady : kFlagAddDone; }
+CHUNKLOSS_DEVICE uint16_t FlagAivFree(uint32_t bank)
+{
+    const uint16_t kFlags[3] = {kFlagAivFree0, kFlagAivFree1, kFlagAivFree2};
+    return kFlags[bank % 3u];
+}
+CHUNKLOSS_DEVICE uint16_t FlagTemp(uint32_t bank)
+{
+    const uint16_t kFlags[3] = {kFlagTempReady, kFlagTempReady1, kFlagTempReady2};
+    return kFlags[bank % 3u];
+}
+CHUNKLOSS_DEVICE uint16_t FlagDzGmFree(uint32_t bank)
+{
+    const uint16_t kFlags[3] = {kFlagDzGmFree0, kFlagDzGmFree1, kFlagDzGmFree2};
+    return kFlags[bank % 3u];
+}
 
 CHUNKLOSS_DEVICE uint32_t RoundUp16(uint32_t x) { return (x + 15u) & ~15u; }
 
@@ -161,7 +206,7 @@ CHUNKLOSS_DEVICE uint64_t PartialFloats(uint32_t aicNum)
     return static_cast<uint64_t>(aicNum) * kStages * kPartialStride;
 }
 
-// Always per-core private stripes so nSplit workers never cross-AtomicAdd (det-safe).
+// 每核私有 stripe：nSplit worker 不做跨核 AtomicAdd。
 CHUNKLOSS_DEVICE uint64_t DhAccStripes(uint32_t aicNum, uint32_t /*mTiles*/ = 0, uint32_t /*nSplit*/ = 1)
 {
     return aicNum;
@@ -181,18 +226,31 @@ CHUNKLOSS_DEVICE uint64_t StatePartialFloats(uint32_t aicNum, uint32_t tileM, ui
     return static_cast<uint64_t>(aicNum) * tileM * 2u;
 }
 
+/** ZFull 按 N-tile 紧凑排布：每 tile 占 TileM×kTileN，V 向上取整到 kTileN。 */
+CHUNKLOSS_DEVICE uint32_t ZFullVPad(uint32_t v) { return ((v + kTileN - 1u) / kTileN) * kTileN; }
+
+/** V >= kZFullElemVThreshold stores ZFull as Element; smaller V uses fp32. */
+CHUNKLOSS_DEVICE bool UseElemZFull(uint32_t v) { return v >= kZFullElemVThreshold; }
+
 CHUNKLOSS_DEVICE uint64_t ZFullElements(uint32_t aicNum, uint32_t v, uint32_t tileM = kTileMDefault,
                                         uint32_t mTiles = 0, uint32_t nSplit = 1)
 {
     uint32_t stripes = static_cast<uint32_t>(ZFullStripes(aicNum, mTiles, nSplit));
-    return static_cast<uint64_t>(stripes) * tileM * v;
+    return static_cast<uint64_t>(stripes) * tileM * ZFullVPad(v);
 }
 
-// TempDh RMW buffer when deterministic path needs private dH accumulation.
+CHUNKLOSS_DEVICE uint64_t ZFullBytes(uint32_t aicNum, uint32_t v, uint32_t elementBytes, uint32_t tileM = kTileMDefault,
+                                     uint32_t mTiles = 0, uint32_t nSplit = 1)
+{
+    uint64_t elems = ZFullElements(aicNum, v, tileM, mTiles, nSplit);
+    return elems * (UseElemZFull(v) ? elementBytes : static_cast<uint32_t>(sizeof(float)));
+}
+
+// TempDh RMW buffer only for deterministic mode 2 (AtomicAdd+FIX uses mode 0/1).
 CHUNKLOSS_DEVICE uint64_t TempDhFloats(uint32_t aicNum, uint32_t h, uint32_t tileM = kTileMDefault,
                                        uint32_t deterministic = 0)
 {
-    return deterministic ? static_cast<uint64_t>(aicNum) * tileM * h : 0;
+    return (deterministic == 2u) ? static_cast<uint64_t>(aicNum) * tileM * h : 0;
 }
 
 CHUNKLOSS_DEVICE uint64_t FloatWorkspaceFloats(uint32_t aicNum, uint32_t h, uint32_t tileM = kTileMDefault,
@@ -203,7 +261,7 @@ CHUNKLOSS_DEVICE uint64_t FloatWorkspaceFloats(uint32_t aicNum, uint32_t h, uint
            StatePartialFloats(aicNum, tileM, nSplit) + TempDhFloats(aicNum, h, tileM, deterministic);
 }
 
-// Pass1 ping-pong logits stay fp32 (Cube Fixpipe NoQuant) so online LSE matches fp32 golden.
+// Pass1 ping-pong logits 为 fp32（Cube Fixpipe NoQuant），供 online LSE 使用。
 CHUNKLOSS_DEVICE uint64_t LogitBytes(uint32_t aicNum, uint32_t tileM = kTileMDefault)
 {
     return LogitElements(aicNum, tileM) * sizeof(float);
@@ -227,9 +285,12 @@ CHUNKLOSS_DEVICE uint64_t WorkspaceBytes(uint32_t aicNum, uint32_t h, uint32_t v
     }
     uint64_t logit = LogitBytes(aicNum, tileM);
     uint64_t floats = FloatWorkspaceFloats(aicNum, h, tileM, mTiles, nSplit, deterministic) * sizeof(float);
-    // ZFull fp32 so Pass2 BuildDz remat matches Pass1 float LSE (no Element round-trip).
-    uint64_t zFull = ZFullElements(aicNum, v, tileM, mTiles, nSplit) * sizeof(float);
-    uint64_t dZ = static_cast<uint64_t>(aicNum) * kStages * tileM * kTileN * elementBytes;
+    uint64_t zFull = ZFullBytes(aicNum, v, elementBytes, tileM, mTiles, nSplit);
+    // dZ workspace banks only when Cube Pass2 is selected.
+    uint64_t dZ = 0;
+    if (UseCubePass2Dh(m, v, nSplit)) {
+        dZ = static_cast<uint64_t>(aicNum) * kDzBanks * tileM * kTileN * elementBytes;
+    }
     return ((logit + floats + zFull + dZ) + 511u) & ~static_cast<uint64_t>(511);
 }
 
@@ -270,7 +331,7 @@ CHUNKLOSS_DEVICE uint64_t DzBytesOffset(uint32_t aicNum, uint32_t h, uint32_t v,
                                         uint32_t deterministic = 0)
 {
     return ZFullBytesOffset(aicNum, h, elementBytes, tileM, mTiles, nSplit, deterministic) +
-           ZFullElements(aicNum, v, tileM, mTiles, nSplit) * sizeof(float);
+           ZFullBytes(aicNum, v, elementBytes, tileM, mTiles, nSplit);
 }
 
 // 按 M/V 与可用 AIC 数选择 TileM（32/64/128）。
@@ -355,7 +416,7 @@ struct ScenarioCfg {
     uint32_t tileM = kTileMDefault;
     uint32_t nSplit = 1;
     bool l0cToUb = false; // Pass1 L0C→UB when eligible (nSplit==1, enough M tiles)
-    // 0: nondeterministic AtomicAdd; 1: deterministic AtomicAdd(+FIX); 2: TempDh RMW
+    // 0/1: AtomicAdd(+默认 FIX→M); 2: TempDh RMW. Pass2 默认确定性，与 GetDeterministic 无关。
     uint32_t deterministic = 0;
 };
 
@@ -374,8 +435,8 @@ CHUNKLOSS_DEVICE ScenarioCfg SelectScenario(uint32_t m, uint32_t /*h*/, uint32_t
     cfg.tileM = SelectTileM(m, aicNum, v);
     cfg.nSplit = 1;
     cfg.l0cToUb = false;
-    cfg.deterministic = deterministic ? 1u : 0u;
-    const bool blockNSplit = false;
+    // Preserve mode 2; collapse other non-zero to mode 1.
+    cfg.deterministic = (deterministic == 2u) ? 2u : (deterministic ? 1u : 0u);
     if (mTiles128 >= aicNum) {
         cfg.tileM = kTileMDefault;
         // L0C→UB only when M tiles are enough to fill AIC (tiny M stays on GM path).
@@ -391,7 +452,7 @@ CHUNKLOSS_DEVICE ScenarioCfg SelectScenario(uint32_t m, uint32_t /*h*/, uint32_t
             if (mt == 0) {
                 mt = 1;
             }
-            if (mt < aicNum && !blockNSplit) {
+            if (mt < aicNum) {
                 uint32_t ns = aicNum / mt;
                 if (ns >= 2u && nTiles >= ns) {
                     cfg.tileM = tm;
@@ -404,7 +465,7 @@ CHUNKLOSS_DEVICE ScenarioCfg SelectScenario(uint32_t m, uint32_t /*h*/, uint32_t
             if (ns > kShortMMaxSplit) {
                 ns = kShortMMaxSplit;
             }
-            if (ns >= 2u && nTiles >= ns && !blockNSplit) {
+            if (ns >= 2u && nTiles >= ns) {
                 cfg.tileM = kTileMDefault;
                 cfg.nSplit = ns;
                 return cfg;
@@ -415,15 +476,12 @@ CHUNKLOSS_DEVICE ScenarioCfg SelectScenario(uint32_t m, uint32_t /*h*/, uint32_t
             }
         }
     }
-    // Small M remainder with unitFlag Fixpipe→UB is unsafe; keep GM path.
+    // Small M remainder uses GM Fixpipe (not unitFlag L0C→UB).
     {
         uint32_t rem = m % cfg.tileM;
         if (cfg.l0cToUb && m > cfg.tileM && rem != 0u && rem < 16u) {
             cfg.l0cToUb = false;
         }
-    }
-    if (blockNSplit) {
-        cfg.nSplit = 1;
     }
     // Prefer TileM with rem==0 or rem>=16 (unitFlag-safe remainder).
     {
@@ -457,11 +515,11 @@ struct Params {
     uint32_t v;
     uint32_t aicNum;
     uint32_t nSplit;
-    uint32_t deterministic; // 0/1 AtomicAdd(+FIX); 2 TempDh RMW
+    uint32_t deterministic; // 0/1 AtomicAdd(+默认 FIX→M); 2 TempDh RMW。Pass2 默认确定性，与 GetDeterministic 无关。
     float alpha;
     int64_t ignoreIndex;
 };
 
-} // namespace chunkloss
+} // namespace NsChunkLoss
 
 #endif

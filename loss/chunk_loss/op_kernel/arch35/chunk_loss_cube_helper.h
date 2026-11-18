@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file chunk_loss_cube_helper.h
+ * \file cube_helper.h
  * \brief ChunkLoss arch35 Cube 基础原语封装
  *
  * 封装 Nd2Nz、LoadData、Mmad、Fixpipe 等 AscendC Cube 接口。
@@ -19,22 +19,31 @@
 
 #include "chunk_loss_common_arch35.h"
 
-namespace chunkloss {
+namespace NsChunkLoss {
 
 constexpr uint32_t kCubeBlock = 16;
 constexpr uint32_t kC0Fp16 = 16; // 32B / sizeof(half)
 
-CHUNKLOSS_DEVICE uint32_t CeilDivU(uint32_t a, uint32_t b) { return (a + b - 1u) / b; }
+CHUNKLOSS_DEVICE uint32_t CeilDivU(uint32_t a, uint32_t b)
+{
+    return (a + b - 1u) / b;
+}
 
-CHUNKLOSS_DEVICE uint32_t CeilAlignU(uint32_t a, uint32_t b) { return CeilDivU(a, b) * b; }
+CHUNKLOSS_DEVICE uint32_t CeilAlignU(uint32_t a, uint32_t b)
+{
+    return CeilDivU(a, b) * b;
+}
 
-CHUNKLOSS_DEVICE uint32_t MmadMFloor(uint32_t m) { return m < 2u ? 2u : m; }
+CHUNKLOSS_DEVICE uint32_t MmadMFloor(uint32_t m)
+{
+    return m < 2u ? 2u : m;
+}
+
 
 /** BSA load_data_gm_2_l1: RowMajor [m,k] GM -> NZ L1. */
 template <typename T>
 CHUNKLOSS_DEVICE void LoadGm2L1(const AscendC::LocalTensor<T>& dstL1, const AscendC::GlobalTensor<T>& srcGm,
-                                int32_t mSize, int32_t kSize, int32_t mSizeAlign, int32_t /*kSizeAlign*/,
-                                int32_t srcStride)
+    int32_t mSize, int32_t kSize, int32_t mSizeAlign, int32_t /*kSizeAlign*/, int32_t srcStride)
 {
     AscendC::Nd2NzParams nd2nzPara;
     nd2nzPara.ndNum = 1;
@@ -51,7 +60,7 @@ CHUNKLOSS_DEVICE void LoadGm2L1(const AscendC::LocalTensor<T>& dstL1, const Asce
 /** BSA load_data_l1_2_l0_nz: left no-transpose / right transpose. */
 template <typename T>
 CHUNKLOSS_DEVICE void LoadL1ToL0Nz(const AscendC::LocalTensor<T>& dstL0, const AscendC::LocalTensor<T>& srcL1,
-                                   int32_t mSizeAlign, int32_t kSizeAlign)
+    int32_t mSizeAlign, int32_t kSizeAlign)
 {
     AscendC::LoadData2DParamsV2 p;
     p.mStartPosition = 0;
@@ -70,7 +79,7 @@ CHUNKLOSS_DEVICE void LoadL1ToL0Nz(const AscendC::LocalTensor<T>& dstL0, const A
  */
 template <typename T>
 CHUNKLOSS_DEVICE void LoadL1ToL0Zn(const AscendC::LocalTensor<T>& dstL0, const AscendC::LocalTensor<T>& srcL1,
-                                   int32_t mSizeAlign, int32_t kSizeAlign, int32_t mFracStart, int32_t mFracCount)
+    int32_t mSizeAlign, int32_t kSizeAlign, int32_t mFracStart, int32_t mFracCount)
 {
     AscendC::LoadData2DParamsV2 p;
     p.kStartPosition = 0;
@@ -87,8 +96,7 @@ CHUNKLOSS_DEVICE void LoadL1ToL0Zn(const AscendC::LocalTensor<T>& dstL0, const A
 
 template <typename TC, typename TA, typename TB>
 CHUNKLOSS_DEVICE void MmadUnit(const AscendC::LocalTensor<TC>& l0c, const AscendC::LocalTensor<TA>& l0a,
-                               const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k, bool initC,
-                               uint8_t unitFlag)
+    const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k, bool initC, uint8_t unitFlag)
 {
     AscendC::MmadParams mp;
     mp.m = MmadMFloor(m);
@@ -106,14 +114,15 @@ constexpr AscendC::FixpipeConfig kFixpipeRowMajorUb = {AscendC::CO2Layout::ROW_M
 
 template <typename COut, typename CAcc>
 CHUNKLOSS_DEVICE void FixpipeGmRowMajor(AscendC::GlobalTensor<COut> gm, const AscendC::LocalTensor<CAcc>& l0c,
-                                        uint32_t m, uint32_t n, uint32_t dstStride, uint8_t unitFlag)
+    uint32_t m, uint32_t n, uint32_t dstStride, uint8_t unitFlag)
 {
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> p;
     // BSA MM12→UB uses nProcessAlign; DQ/DK GM uses actual. For ZW tile GM (dstStride
     // usually kTileN) prefer nAlign so L0C extent matches Load; for tight dH strides
     // callers pass actual n and dstStride==fullH.
-    p.nSize = (dstStride >= CeilAlignU(n < 1u ? 1u : n, kCubeBlock)) ? CeilAlignU(n < 1u ? 1u : n, kCubeBlock) :
-                                                                       (n < 1u ? 1u : n);
+    p.nSize = (dstStride >= CeilAlignU(n < 1u ? 1u : n, kCubeBlock))
+        ? CeilAlignU(n < 1u ? 1u : n, kCubeBlock)
+        : (n < 1u ? 1u : n);
     p.mSize = m;
     p.srcStride = CeilAlignU(m, kCubeBlock);
     p.dstStride = dstStride;
@@ -129,7 +138,7 @@ CHUNKLOSS_DEVICE void FixpipeGmRowMajor(AscendC::GlobalTensor<COut> gm, const As
 
 /** BSA MM12 Fixpipe→UB with dualDstCtl=1 (1AIC:2AIV). */
 CHUNKLOSS_DEVICE void FixpipeUbSplitM(const AscendC::LocalTensor<float>& ub, const AscendC::LocalTensor<float>& l0c,
-                                      uint32_t m, uint32_t n, uint32_t dstStride, uint8_t unitFlag)
+    uint32_t m, uint32_t n, uint32_t dstStride, uint8_t unitFlag)
 {
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> p;
     p.nSize = CeilAlignU(n, kCubeBlock);
@@ -143,6 +152,6 @@ CHUNKLOSS_DEVICE void FixpipeUbSplitM(const AscendC::LocalTensor<float>& ub, con
     AscendC::Fixpipe<float, float, kFixpipeRowMajorUb>(ub, l0c, p);
 }
 
-} // namespace chunkloss
+} // namespace NsChunkLoss
 
 #endif

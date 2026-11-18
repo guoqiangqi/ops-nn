@@ -16,10 +16,10 @@
 
 #include "chunk_loss_common_arch22.h"
 
-namespace chunkloss {
+namespace NsChunkLoss {
 
 template <class Element, uint32_t TileM = kTileMDefault, bool kPreloadZ = true, bool kFullLoadH = true,
-          bool kCallbackZ = false, bool kBatchZ = false, bool kWsNz = kWsNzDefault>
+    bool kCallbackZ = false, bool kBatchZ = false, bool kWsNz = kWsNzDefault>
 class VecOp {
 public:
     static constexpr uint32_t kTileM = TileM;
@@ -30,7 +30,7 @@ public:
     static constexpr bool kUseBatchZ = false;
     static constexpr bool kUseWsNz = kWsNz;
     // FAG-style NZ helpers: elems per 32B block / C0 fractal.
-    static constexpr uint32_t kElePerBlk = 32u / static_cast<uint32_t>(sizeof(Element));
+    static constexpr uint32_t kElePerBlk = kUbBlockBytes / static_cast<uint32_t>(sizeof(Element));
     static constexpr uint32_t kVecRepeat = 8u;
 
     // NZ GM row pitch is C0 (fractal), ND pitch is TileN.
@@ -46,6 +46,7 @@ public:
     CHUNK_LOSS_DEVICE
     void Process(Params const& params)
     {
+
         uint32_t sub = AscendC::GetSubBlockIdx();
         uint32_t core = AscendC::GetBlockIdx() / AscendC::GetSubBlockNum();
         uint32_t nSplit = params.nSplit < 1u ? 1u : params.nSplit;
@@ -58,7 +59,7 @@ public:
         float invAlpha = params.alpha; // scale factor: loss/dZ *= alpha
         float acc = 0.0f;
 
-        // Single UB pool (r023): logits | reduce(max/sum) | brcb | preMax/preSum/keep | scratch | dz
+        // 单一 UB 池：logits | reduce(max/sum) | brcb | preMax/preSum/keep | scratch | dz
         constexpr uint32_t kReduceFloats = (kHalfM * kTileN / kDataPerRepeat) * 2u;
         constexpr uint32_t kOffMax = kHalfM * kTileN;
         constexpr uint32_t kOffSum = kOffMax + kReduceFloats;
@@ -98,18 +99,17 @@ public:
         constexpr uint32_t kElemBytes = static_cast<uint32_t>(sizeof(Element));
         uint64_t floatBase = FloatBaseBytes(params.aicNum, kTileM, kElemBytes);
         gmLogit.SetGlobalBuffer((__gm__ Element*)params.workspace);
-        gmZ.SetGlobalBuffer((__gm__ Element*)(params.workspace + ZFullBytesOffset(params.aicNum, params.h, kTileM,
-                                                                                  kElemBytes, mTiles, nSplit)));
-        gmDz.SetGlobalBuffer(
-            (__gm__ Element*)(params.workspace + DzBytesOffset(params.aicNum, params.h, params.v, kElemBytes, kTileM,
-                                                               mTiles, nSplit, params.rematZ, params.logitAsZ)));
-        gmDhAcc.SetGlobalBuffer((__gm__ float*)(params.workspace + floatBase) +
-                                DhAccOffsetFloats(params.aicNum, kTileM));
+        gmZ.SetGlobalBuffer((__gm__ Element*)(params.workspace +
+            ZFullBytesOffset(params.aicNum, params.h, kTileM, kElemBytes, mTiles, nSplit)));
+        gmDz.SetGlobalBuffer((__gm__ Element*)(params.workspace +
+            DzBytesOffset(params.aicNum, params.h, params.v, kElemBytes, kTileM, mTiles, nSplit, params.rematZ,
+                params.logitAsZ)));
+        gmDhAcc.SetGlobalBuffer((__gm__ float*)(params.workspace + floatBase) + DhAccOffsetFloats(params.aicNum, kTileM));
         gmLabel.SetGlobalBuffer((__gm__ int64_t*)params.labels);
         gmPartial.SetGlobalBuffer((__gm__ float*)(params.workspace + floatBase) +
-                                  PartialOffsetFloats(params.aicNum, params.h, kTileM, mTiles, nSplit));
+            PartialOffsetFloats(params.aicNum, params.h, kTileM, mTiles, nSplit));
         gmState.SetGlobalBuffer((__gm__ float*)(params.workspace + floatBase) +
-                                StatePartialOffsetFloats(params.aicNum, params.h, kTileM, mTiles, nSplit));
+            StatePartialOffsetFloats(params.aicNum, params.h, kTileM, mTiles, nSplit));
         gmLoss.SetGlobalBuffer((__gm__ float*)params.loss);
         gmMaxOut.SetGlobalBuffer((__gm__ float*)params.maxOut);
         gmSumOut.SetGlobalBuffer((__gm__ float*)params.sumOut);
@@ -147,16 +147,16 @@ public:
                 uint32_t rowsEven = rows & ~1u;
 
                 bool valid[kHalfM];
-                bool got[kHalfM];
-                float tgt[kHalfM];
-                int64_t lab[kHalfM];
+                bool gotTarget[kHalfM];
+                float targetLogit[kHalfM];
+                int64_t labelIds[kHalfM];
                 float oddM = kPadLogit;
                 float oddS = 0.0f;
                 for (uint32_t i = 0; i < kHalfM; ++i) {
                     valid[i] = false;
-                    got[i] = false;
-                    tgt[i] = 0.0f;
-                    lab[i] = params.ignoreIndex;
+                    gotTarget[i] = false;
+                    targetLogit[i] = 0.0f;
+                    labelIds[i] = params.ignoreIndex;
                 }
                 if (rows > 0) {
                     AscendC::Duplicate(preMax.template ReinterpretCast<int32_t>(), kNegInfBits, rows);
@@ -165,19 +165,19 @@ public:
                     AscendC::LocalTensor<int64_t> labUb = maxTensor.template ReinterpretCast<int64_t>();
                     AscendC::DataCopyPadExtParams<int64_t> labPad{false, 0, 0, static_cast<int64_t>(0)};
                     AscendC::DataCopyPad(labUb, gmLabel[m0 + rowBegin],
-                                         {1, static_cast<uint32_t>(rows * sizeof(int64_t)), 0, 0, 0}, labPad);
+                        {1, static_cast<uint32_t>(rows * sizeof(int64_t)), 0, 0, 0}, labPad);
                     AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID1);
                     AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID1);
                     for (uint32_t i = 0; i < rows; ++i) {
-                        lab[i] = labUb.GetValue(i);
-                        valid[i] = lab[i] != params.ignoreIndex && lab[i] >= 0 &&
-                                   lab[i] < static_cast<int64_t>(params.v);
+                        labelIds[i] = labUb.GetValue(i);
+                        valid[i] = labelIds[i] != params.ignoreIndex && labelIds[i] >= 0 &&
+                                   labelIds[i] < static_cast<int64_t>(params.v);
                     }
                 }
 
                 uint32_t vPad = ZFullVPad(params.v);
-                uint64_t zBase = (nSplit > 1u) ? static_cast<uint64_t>(mt) * kTileM * vPad :
-                                                 static_cast<uint64_t>(core) * kTileM * vPad;
+                uint64_t zBase = (nSplit > 1u) ? static_cast<uint64_t>(mt) * kTileM * vPad
+                                              : static_cast<uint64_t>(core) * kTileM * vPad;
                 uint32_t tileIter = 0;
                 for (uint32_t nt = ni; nt < nTiles; nt += ntStep) {
                     uint32_t stage = tileIter & (kStages - 1u);
@@ -204,8 +204,7 @@ public:
                         // Element → AivFree → StoreZ ∥ Cast. NZ: CopyLogits does NZ2ND+Cast in one go.
                         if constexpr (kUseWsNz) {
                             CopyLogits(logits, dzUb, gmLogit[slot + WsRowOff(rowBegin)], rows, actualN);
-                            // Always free AIC after logit load (incl. logitAsZ SingleN) so Pass2 Remat
-                            // cannot race past unread Z on M=1 / ShortV.
+                            // logit 加载后释放 AIC，避免 Pass2 Remat 抢跑未读完的 Z。
                             AscendC::CrossCoreSetFlag<2, PIPE_MTE2>(FlagAivFree(stage));
                             if (storeZ) {
                                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
@@ -215,7 +214,7 @@ public:
                             }
                         } else {
                             CopyLogitsElement(dzUb, gmLogit[slot + static_cast<uint64_t>(rowBegin) * kTileN], rows,
-                                              actualN);
+                                actualN);
                             AscendC::CrossCoreSetFlag<2, PIPE_MTE2>(FlagAivFree(stage));
                             if (storeZ) {
                                 AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE3>(EVENT_ID0);
@@ -231,10 +230,10 @@ public:
                             int64_t nBegin = static_cast<int64_t>(n0);
                             bool needTgt = false;
                             for (uint32_t i = 0; i < rows; ++i) {
-                                if (!valid[i] || got[i]) {
+                                if (!valid[i] || gotTarget[i]) {
                                     continue;
                                 }
-                                int64_t y = lab[i];
+                                int64_t y = labelIds[i];
                                 if (y >= nBegin && y < nBegin + static_cast<int64_t>(actualN)) {
                                     needTgt = true;
                                     break;
@@ -244,13 +243,13 @@ public:
                                 AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID1);
                                 AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID1);
                                 for (uint32_t i = 0; i < rows; ++i) {
-                                    if (!valid[i] || got[i]) {
+                                    if (!valid[i] || gotTarget[i]) {
                                         continue;
                                     }
-                                    int64_t y = lab[i];
+                                    int64_t y = labelIds[i];
                                     if (y >= nBegin && y < nBegin + static_cast<int64_t>(actualN)) {
-                                        tgt[i] = logits.GetValue(i * kTileN + static_cast<uint32_t>(y - nBegin));
-                                        got[i] = true;
+                                        targetLogit[i] = logits.GetValue(i * kTileN + static_cast<uint32_t>(y - nBegin));
+                                        gotTarget[i] = true;
                                     }
                                 }
                             }
@@ -268,7 +267,7 @@ public:
                             }
                         }
                     } else {
-                        AscendC::CrossCoreSetFlag<2, PIPE_MTE2>(FlagAivFree(stage));
+                            AscendC::CrossCoreSetFlag<2, PIPE_MTE2>(FlagAivFree(stage));
                     }
                     ++tileIter;
                 }
@@ -287,16 +286,17 @@ public:
 
                 uint64_t dhBase = DhAccBaseFloats(nSplit > 1u ? mt : core, kTileM, params.h, nSplit, ni);
                 // nSplit: publish state + zero each sibling's private dhAcc, then ONE SyncAll.
-                // nSplit==1 (logitAsZ/ZFull Accu): zero dhAcc so AIC can always-AtomicAdd.
+                // nSplit==1：清零 dhAcc，供 AIC AtomicAdd。
                 if (nSplit > 1u) {
                     if (params.skipCe == 0u && rows > 0) {
                         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
                         AscendC::DataCopyPad(gmState[static_cast<uint64_t>(core) * kTileM + rowBegin], preMax,
-                                             {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
-                        AscendC::DataCopyPad(gmState[static_cast<uint64_t>(params.aicNum) * kTileM +
-                                                     static_cast<uint64_t>(core) * kTileM + rowBegin],
-                                             preSum, {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
+                            {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
+                        AscendC::DataCopyPad(
+                            gmState[static_cast<uint64_t>(params.aicNum) * kTileM +
+                                    static_cast<uint64_t>(core) * kTileM + rowBegin],
+                            preSum, {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
                         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
                     }
@@ -336,11 +336,11 @@ public:
                             uint32_t sib = mt + c * mTiles;
                             AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0};
                             AscendC::DataCopyPad(mBuf[c * kHalfM],
-                                                 gmState[static_cast<uint64_t>(sib) * kTileM + rowBegin], cp, pad);
+                                gmState[static_cast<uint64_t>(sib) * kTileM + rowBegin], cp, pad);
                             AscendC::DataCopyPad(sBuf[c * kHalfM],
-                                                 gmState[static_cast<uint64_t>(params.aicNum) * kTileM +
-                                                         static_cast<uint64_t>(sib) * kTileM + rowBegin],
-                                                 cp, pad);
+                                gmState[static_cast<uint64_t>(params.aicNum) * kTileM +
+                                        static_cast<uint64_t>(sib) * kTileM + rowBegin],
+                                cp, pad);
                         }
                         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID1);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID1);
@@ -375,14 +375,23 @@ public:
                     // Only one N-sibling writes max/sum outputs (P3: skipMaxSum skips GM dump).
                     if (params.skipMaxSum == 0u && (nSplit == 1u || ni == 0u)) {
                         AscendC::DataCopyPad(gmMaxOut[m0 + rowBegin], preMax,
-                                             {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
+                            {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
                         AscendC::DataCopyPad(gmSumOut[m0 + rowBegin], preSum,
-                                             {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
+                            {1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
                     }
                     AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
                     AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
-                    // Vector Ln + masked nll reduce (avoid per-row GetValue into acc).
-                    AscendC::Ln(keepMax, preSum, rows);
+                    // Vector Ln + masked nll reduce. Clamp non-positive preSum before Ln
+                    // so ignore_index / empty rows do not produce -inf (preSum itself kept).
+                    AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                    AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
+                    for (uint32_t i = 0; i < rows; ++i) {
+                        float s = preSum.GetValue(i);
+                        keepMax.SetValue(i, (valid[i] && s > 0.0f) ? s : 1.0f);
+                    }
+                    AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
+                    AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
+                    AscendC::Ln(keepMax, keepMax, rows);
                     AscendC::PipeBarrier<PIPE_V>();
                     AscendC::Add(maxTensor, preMax, keepMax, rows);
                     AscendC::PipeBarrier<PIPE_V>();
@@ -390,8 +399,8 @@ public:
                     AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
                     AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
                     for (uint32_t i = 0; i < rows; ++i) {
-                        if (valid[i] && got[i]) {
-                            sumTensor.SetValue(i, tgt[i]);
+                        if (valid[i] && gotTarget[i]) {
+                            sumTensor.SetValue(i, targetLogit[i]);
                         }
                     }
                     AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
@@ -401,7 +410,7 @@ public:
                     AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
                     AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
                     for (uint32_t i = 0; i < rows; ++i) {
-                        if (!valid[i] || !got[i]) {
+                        if (!valid[i] || !gotTarget[i]) {
                             maxTensor.SetValue(i, 0.0f);
                         }
                     }
@@ -431,12 +440,12 @@ public:
                         AscendC::CrossCoreWaitFlag(FlagRemat(bank));
                         if (rows > 0) {
                             CopyLogits(logits, dzUb, gmLogit[slot + WsRowOff(rowBegin)], rows, actualN);
-                            BuildDz(logits, dzUb, preMax, preSum, brcbMax, keepMax, valid, lab, rows, actualN, n0,
-                                    invAlpha);
+                            BuildDz(logits, dzUb, preMax, preSum, brcbMax, keepMax, valid, labelIds, rows, actualN, n0,
+                                invAlpha);
                             StoreDz(gmDz, dzUb, logits, dzSlot + WsRowOff(rowBegin), rows, actualN);
                         }
                         AscendC::CrossCoreSetFlag<2, PIPE_MTE3>(FlagAivFreeP2(bank));
-                        // v30: drain Temp per tile (batched Wait overflowed FFTS when nTiles>16).
+                        // 每 N-tile drain Temp，避免 nTiles 较大时 FFTS credit 溢出。
                         AscendC::CrossCoreWaitFlag(FlagTemp());
                         ++tileIter;
                     }
@@ -450,10 +459,10 @@ public:
                         uint64_t slot = (static_cast<uint64_t>(core) * kStages + bank) * kTileM * kTileN;
                         AscendC::CrossCoreWaitFlag(FlagRemat(bank));
                         if (rows > 0) {
-                            // Always reload logits: Pass1 CE/NLL clobbers UB (BuildDzFromExp was stale).
+                            // Pass1 CE/NLL 会覆盖 UB，此处重新加载 logits。
                             CopyLogits(logits, dzUb, gmLogit[slot + WsRowOff(rowBegin)], rows, actualN);
-                            BuildDz(logits, dzUb, preMax, preSum, brcbMax, keepMax, valid, lab, rows, actualN, n0,
-                                    invAlpha);
+                            BuildDz(logits, dzUb, preMax, preSum, brcbMax, keepMax, valid, labelIds, rows, actualN, n0,
+                                invAlpha);
                             StoreDz(gmDz, dzUb, logits, dzSlot + WsRowOff(rowBegin), rows, actualN);
                         }
                         AscendC::CrossCoreSetFlag<2, PIPE_MTE3>(FlagAivFreeP2(bank));
@@ -474,8 +483,8 @@ public:
                             LoadZAsLogits(logits, dzUb, gmZ, zBase, rowBegin, rows, n0, actualN, params.v);
                             // skipCe: reuse Element Z as fake dZ (same HBM traffic as BuildDz store).
                             if (params.skipCe == 0u) {
-                                BuildDz(logits, dzUb, preMax, preSum, brcbMax, keepMax, valid, lab, rows, actualN, n0,
-                                        invAlpha);
+                                BuildDz(logits, dzUb, preMax, preSum, brcbMax, keepMax, valid, labelIds, rows, actualN, n0,
+                                    invAlpha);
                             } else {
                                 // skipCe path still stores Element Z as dZ — need V_MTE3 after any prior V.
                                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
@@ -487,7 +496,7 @@ public:
                         ++tileIter;
                     }
                 }
-                // FlagTemp drained per N-tile above (v30); avoid FFTS credit overflow.
+                // FlagTemp 已在上方按 N-tile drain。
                 {
                     (void)localTiles;
                     // N-tile dH already AtomicAdd'd into stripe0 (no bank merge).
@@ -541,8 +550,8 @@ public:
                             AscendC::Cast(dzUb, logits, AscendC::RoundMode::CAST_RINT, rows * kTileH);
                             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
                             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
-                            StoreDhElem(gmDH, dzUb, static_cast<uint64_t>(m0 + rowBegin) * params.h + h0, rows, actualH,
-                                        params.h);
+                            StoreDhElem(gmDH, dzUb, static_cast<uint64_t>(m0 + rowBegin) * params.h + h0, rows,
+                                actualH, params.h);
                             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID1);
                             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID1);
                         }
@@ -578,14 +587,15 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
             AscendC::DataCopyPad(gmLoss, scratch, {1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0});
         }
+    
     }
 
 private:
     CHUNK_LOSS_DEVICE
     static void StoreDzTile(AscendC::GlobalTensor<Element> gmZ, AscendC::LocalTensor<Element>& ub, uint64_t zBase,
-                            uint32_t rowBegin, uint32_t rows, uint32_t n0, uint32_t actualN, uint32_t /*v*/)
+        uint32_t rowBegin, uint32_t rows, uint32_t n0, uint32_t actualN, uint32_t /*v*/)
     {
-        // Tile-major: [nTile][TileM][TileN] within stripe (r029 P2).
+        // stripe 内 tile-major：[nTile][TileM][TileN]。
         uint32_t nt = n0 / kTileN;
         uint64_t tileBase = zBase + (static_cast<uint64_t>(nt) * kTileM + rowBegin) * kTileN;
         AscendC::GlobalTensor<Element> dst = gmZ[tileBase];
@@ -593,26 +603,26 @@ private:
             AscendC::DataCopy(dst, ub, rows * kTileN);
             return;
         }
-        bool srcAligned = ((kTileN - actualN) * sizeof(Element)) % 32u == 0;
+        bool srcAligned = ((kTileN - actualN) * sizeof(Element)) % kUbBlockBytes == 0;
         if (srcAligned) {
             // UB→GM: srcStride=UB gap (32B blocks), dstStride=GM gap (bytes) within TileN-pitched rows.
-            uint32_t srcGapBlocks = ((kTileN - actualN) * sizeof(Element)) / 32u;
+            uint32_t srcGapBlocks = ((kTileN - actualN) * sizeof(Element)) / kUbBlockBytes;
             AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows),
-                                              static_cast<uint32_t>(actualN * sizeof(Element)), srcGapBlocks,
-                                              static_cast<uint32_t>((kTileN - actualN) * sizeof(Element)), 0};
+                static_cast<uint32_t>(actualN * sizeof(Element)), srcGapBlocks,
+                static_cast<uint32_t>((kTileN - actualN) * sizeof(Element)), 0};
             AscendC::DataCopyPad(dst, ub, params);
             return;
         }
         for (uint32_t r = 0; r < rows; ++r) {
             AscendC::DataCopyPad(dst[static_cast<uint64_t>(r) * kTileN], ub[r * kTileN],
-                                 {1, static_cast<uint32_t>(actualN * sizeof(Element)), 0, 0, 0});
+                {1, static_cast<uint32_t>(actualN * sizeof(Element)), 0, 0, 0});
         }
     }
 
     CHUNK_LOSS_DEVICE
     static void LoadZAsLogits(AscendC::LocalTensor<float>& logits, AscendC::LocalTensor<Element>& dzUb,
-                              AscendC::GlobalTensor<Element> gmZ, uint64_t zBase, uint32_t rowBegin, uint32_t rows,
-                              uint32_t n0, uint32_t actualN, uint32_t /*v*/)
+        AscendC::GlobalTensor<Element> gmZ, uint64_t zBase, uint32_t rowBegin, uint32_t rows, uint32_t n0,
+        uint32_t actualN, uint32_t /*v*/)
     {
         // Prior BuildDz Exp mutates logits on PIPE_V; drain before MTE2 refill.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
@@ -631,20 +641,20 @@ private:
         AscendC::Duplicate(dzUb, kZero, rows * kTileN);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
-        bool dstAligned = ((kTileN - actualN) * sizeof(Element)) % 32u == 0;
+        bool dstAligned = ((kTileN - actualN) * sizeof(Element)) % kUbBlockBytes == 0;
         if (dstAligned) {
             // GM→UB: srcStride=GM gap (bytes) across TileN-pitched rows, dstStride=UB gap (32B).
-            uint32_t dstGapBlocks = ((kTileN - actualN) * sizeof(Element)) / 32u;
-            AscendC::DataCopyExtParams params{
-                static_cast<uint16_t>(rows), static_cast<uint32_t>(actualN * sizeof(Element)),
+            uint32_t dstGapBlocks = ((kTileN - actualN) * sizeof(Element)) / kUbBlockBytes;
+            AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows),
+                static_cast<uint32_t>(actualN * sizeof(Element)),
                 static_cast<uint32_t>((kTileN - actualN) * sizeof(Element)), dstGapBlocks, 0};
             AscendC::DataCopyPadExtParams<Element> pad{false, 0, 0, kZero};
             AscendC::DataCopyPad(dzUb, src, params, pad);
         } else {
             for (uint32_t r = 0; r < rows; ++r) {
                 AscendC::DataCopyPad(dzUb[r * kTileN], src[static_cast<uint64_t>(r) * kTileN],
-                                     {1, static_cast<uint32_t>(actualN * sizeof(Element)), 0, 0, 0},
-                                     {false, 0, 0, kZero});
+                    {1, static_cast<uint32_t>(actualN * sizeof(Element)), 0, 0, 0},
+                    {false, 0, 0, kZero});
             }
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
@@ -657,56 +667,58 @@ private:
 
     CHUNK_LOSS_DEVICE
     static void LoadDhTile(AscendC::LocalTensor<float>& ub, AscendC::GlobalTensor<float> gmDhAcc, uint64_t dhBase,
-                           uint32_t rowBegin, uint32_t rows, uint32_t h0, uint32_t actualH, uint32_t h)
+        uint32_t rowBegin, uint32_t rows, uint32_t h0, uint32_t actualH, uint32_t h)
     {
         AscendC::GlobalTensor<float> src = gmDhAcc[dhBase + static_cast<uint64_t>(rowBegin) * h + h0];
         if (actualH == kTileH && h == kTileH) {
             AscendC::DataCopy(ub, src, rows * kTileH);
             return;
         }
-        uint32_t dstGapBlocks = ((kTileH - actualH) * sizeof(float)) / 32u;
-        AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows), static_cast<uint32_t>(actualH * sizeof(float)),
-                                          static_cast<uint32_t>((h - actualH) * sizeof(float)), dstGapBlocks, 0};
+        uint32_t dstGapBlocks = ((kTileH - actualH) * sizeof(float)) / kUbBlockBytes;
+        AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows),
+            static_cast<uint32_t>(actualH * sizeof(float)),
+            static_cast<uint32_t>((h - actualH) * sizeof(float)), dstGapBlocks, 0};
         AscendC::DataCopyPadExtParams<float> pad{false, 0, 0, 0.0f};
         AscendC::DataCopyPad(ub, src, params, pad);
     }
 
     CHUNK_LOSS_DEVICE
     static void StoreDhTile(AscendC::GlobalTensor<float> gmDhAcc, AscendC::LocalTensor<float>& ub, uint64_t dhBase,
-                            uint32_t rowBegin, uint32_t rows, uint32_t h0, uint32_t actualH, uint32_t h)
+        uint32_t rowBegin, uint32_t rows, uint32_t h0, uint32_t actualH, uint32_t h)
     {
         AscendC::GlobalTensor<float> dst = gmDhAcc[dhBase + static_cast<uint64_t>(rowBegin) * h + h0];
         if (actualH == kTileH && h == kTileH) {
             AscendC::DataCopy(dst, ub, rows * kTileH);
             return;
         }
-        uint32_t srcGapBlocks = ((kTileH - actualH) * sizeof(float)) / 32u;
-        AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows), static_cast<uint32_t>(actualH * sizeof(float)),
-                                          srcGapBlocks, static_cast<uint32_t>((h - actualH) * sizeof(float)), 0};
+        uint32_t srcGapBlocks = ((kTileH - actualH) * sizeof(float)) / kUbBlockBytes;
+        AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows),
+            static_cast<uint32_t>(actualH * sizeof(float)), srcGapBlocks,
+            static_cast<uint32_t>((h - actualH) * sizeof(float)), 0};
         AscendC::DataCopyPad(dst, ub, params);
     }
 
     CHUNK_LOSS_DEVICE
     static void StoreDhElem(AscendC::GlobalTensor<Element> gmDH, AscendC::LocalTensor<Element>& ub, uint64_t gmOffset,
-                            uint32_t rows, uint32_t actualH, uint32_t h)
+        uint32_t rows, uint32_t actualH, uint32_t h)
     {
         AscendC::GlobalTensor<Element> dst = gmDH[gmOffset];
         if (actualH == kTileH && h == kTileH) {
             AscendC::DataCopy(dst, ub, rows * kTileH);
             return;
         }
-        bool srcAligned = ((kTileH - actualH) * sizeof(Element)) % 32u == 0;
+        bool srcAligned = ((kTileH - actualH) * sizeof(Element)) % kUbBlockBytes == 0;
         if (srcAligned) {
-            uint32_t srcGapBlocks = ((kTileH - actualH) * sizeof(Element)) / 32u;
+            uint32_t srcGapBlocks = ((kTileH - actualH) * sizeof(Element)) / kUbBlockBytes;
             AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows),
-                                              static_cast<uint32_t>(actualH * sizeof(Element)), srcGapBlocks,
-                                              static_cast<uint32_t>((h - actualH) * sizeof(Element)), 0};
+                static_cast<uint32_t>(actualH * sizeof(Element)), srcGapBlocks,
+                static_cast<uint32_t>((h - actualH) * sizeof(Element)), 0};
             AscendC::DataCopyPad(dst, ub, params);
             return;
         }
         for (uint32_t r = 0; r < rows; ++r) {
             AscendC::DataCopyPad(dst[static_cast<uint64_t>(r) * h], ub[r * kTileH],
-                                 {1, static_cast<uint32_t>(actualH * sizeof(Element)), 0, 0, 0});
+                {1, static_cast<uint32_t>(actualH * sizeof(Element)), 0, 0, 0});
         }
     }
 
@@ -714,7 +726,7 @@ private:
     // UB capacity must be ≥ rows*s2 + (s2/C0-1)*kElePerBlk — use logits Element view, not dzUb.
     CHUNK_LOSS_DEVICE
     static void NzCopyIn(AscendC::LocalTensor<Element>& dst, AscendC::GlobalTensor<Element> src, uint32_t s1,
-                         uint32_t s2Align, uint32_t s1InnerAlign)
+        uint32_t s2Align, uint32_t s1InnerAlign)
     {
         AscendC::DataCopyParams p;
         p.blockCount = static_cast<uint16_t>(s2Align / kC0Size);
@@ -727,7 +739,7 @@ private:
     // FAG-style: UB NZ (with gaps) → GM NZ (tight). srcStride=1 skips UB gaps.
     CHUNK_LOSS_DEVICE
     static void NzCopyOut(AscendC::GlobalTensor<Element> dst, AscendC::LocalTensor<Element>& src, uint32_t s1,
-                          uint32_t s2Align, uint32_t s1InnerAlign)
+        uint32_t s2Align, uint32_t s1InnerAlign)
     {
         AscendC::DataCopyParams p;
         p.blockCount = static_cast<uint16_t>(s2Align / kC0Size);
@@ -740,7 +752,7 @@ private:
     // NZ UB → ND UB (FAG NZ2ND). src=tmp(NZ), dst=out(ND).
     CHUNK_LOSS_DEVICE
     static void Nz2Nd(AscendC::LocalTensor<Element>& dstNd, AscendC::LocalTensor<Element>& srcNz, uint32_t s1,
-                      uint32_t s2Align)
+        uint32_t s2Align)
     {
         AscendC::CopyRepeatParams rp;
         rp.srcStride = static_cast<uint16_t>(s1 * kC0Size / kElePerBlk + 1);
@@ -753,13 +765,13 @@ private:
         for (uint16_t i = 0; i < c0Repeat; ++i) {
             for (uint16_t j = 0; j < c1Repeat; ++j) {
                 AscendC::Copy(dstNd[i * kElePerBlk + j * kVecRepeat * kC0Size],
-                              srcNz[i * kElePerBlk + j * kVecRepeat * (s1 * kC0Size + kElePerBlk)],
-                              static_cast<uint64_t>(kVecRepeat * kElePerBlk), static_cast<uint16_t>(s1), rp);
+                    srcNz[i * kElePerBlk + j * kVecRepeat * (s1 * kC0Size + kElePerBlk)],
+                    static_cast<uint64_t>(kVecRepeat * kElePerBlk), static_cast<uint16_t>(s1), rp);
             }
             if (c1Remain > 0) {
                 AscendC::Copy(dstNd[i * kElePerBlk + c1Repeat * kVecRepeat * kC0Size],
-                              srcNz[i * kElePerBlk + c1Repeat * kVecRepeat * (s1 * kC0Size + kElePerBlk)],
-                              static_cast<uint64_t>(kVecRepeat * c1Remain), static_cast<uint16_t>(s1), rp);
+                    srcNz[i * kElePerBlk + c1Repeat * kVecRepeat * (s1 * kC0Size + kElePerBlk)],
+                    static_cast<uint64_t>(kVecRepeat * c1Remain), static_cast<uint16_t>(s1), rp);
             }
         }
         AscendC::PipeBarrier<PIPE_V>();
@@ -768,7 +780,7 @@ private:
     // ND UB → NZ UB (FAG ND2NZ). dst=nz, src=nd.
     CHUNK_LOSS_DEVICE
     static void Nd2Nz(AscendC::LocalTensor<Element>& dstNz, AscendC::LocalTensor<Element>& srcNd, uint32_t s1,
-                      uint32_t s2Align)
+        uint32_t s2Align)
     {
         AscendC::CopyRepeatParams rp;
         rp.dstStride = static_cast<uint16_t>(s1 * kC0Size / kElePerBlk + 1);
@@ -782,22 +794,25 @@ private:
         auto srcH = srcNd.template ReinterpretCast<half>();
         for (uint16_t j = 0; j < c1Repeat; ++j) {
             AscendC::Copy(dstH[j * 8 * (s1 + 1) * kC0Size], srcH[j * 128],
-                          static_cast<uint64_t>(kVecRepeat * kElePerBlk), static_cast<uint16_t>(s1), rp);
+                static_cast<uint64_t>(kVecRepeat * kElePerBlk), static_cast<uint16_t>(s1), rp);
         }
         if (c1Remain > 0) {
             AscendC::Copy(dstH[c1Repeat * 8 * (s1 + 1) * kC0Size], srcH[c1Repeat * 128],
-                          static_cast<uint64_t>(kElePerBlk * c1Remain), static_cast<uint16_t>(s1), rp);
+                static_cast<uint64_t>(kElePerBlk * c1Remain), static_cast<uint16_t>(s1), rp);
         }
         AscendC::PipeBarrier<PIPE_V>();
     }
 
     CHUNK_LOSS_DEVICE
-    static uint32_t NzAlignN(uint32_t actualN) { return (actualN + kC0Size - 1u) / kC0Size * kC0Size; }
+    static uint32_t NzAlignN(uint32_t actualN)
+    {
+        return (actualN + kC0Size - 1u) / kC0Size * kC0Size;
+    }
 
     // GM → Element UB only (no Cast). ND staging path (kWsNz=false).
     CHUNK_LOSS_DEVICE
     static void CopyLogitsElementNd(AscendC::LocalTensor<Element>& dzUb, AscendC::GlobalTensor<Element> gmRows,
-                                    uint32_t rows, uint32_t actualN)
+        uint32_t rows, uint32_t actualN)
     {
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID2);
@@ -809,26 +824,26 @@ private:
         AscendC::Duplicate(dzUb, kZero, rows * kTileN);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
-        bool dstAligned = ((kTileN - actualN) * sizeof(Element)) % 32u == 0;
+        bool dstAligned = ((kTileN - actualN) * sizeof(Element)) % kUbBlockBytes == 0;
         if (dstAligned) {
-            uint32_t dstGapBlocks = ((kTileN - actualN) * sizeof(Element)) / 32u;
-            AscendC::DataCopyExtParams params{
-                static_cast<uint16_t>(rows), static_cast<uint32_t>(actualN * sizeof(Element)),
+            uint32_t dstGapBlocks = ((kTileN - actualN) * sizeof(Element)) / kUbBlockBytes;
+            AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows),
+                static_cast<uint32_t>(actualN * sizeof(Element)),
                 static_cast<uint32_t>((kTileN - actualN) * sizeof(Element)), dstGapBlocks, 0};
             AscendC::DataCopyPadExtParams<Element> pad{false, 0, 0, kZero};
             AscendC::DataCopyPad(dzUb, gmRows, params, pad);
         } else {
             for (uint32_t r = 0; r < rows; ++r) {
                 AscendC::DataCopyPad(dzUb[r * kTileN], gmRows[r * kTileN],
-                                     {1, static_cast<uint32_t>(actualN * sizeof(Element)), 0, 0, 0},
-                                     {false, 0, 0, kZero});
+                    {1, static_cast<uint32_t>(actualN * sizeof(Element)), 0, 0, 0},
+                    {false, 0, 0, kZero});
             }
         }
     }
 
     CHUNK_LOSS_DEVICE
     static void CopyLogitsElement(AscendC::LocalTensor<Element>& dzUb, AscendC::GlobalTensor<Element> gmRows,
-                                  uint32_t rows, uint32_t actualN)
+        uint32_t rows, uint32_t actualN)
     {
         // ND-only helper (Pass1 CE may call without float tmp). NZ uses CopyLogits.
         CopyLogitsElementNd(dzUb, gmRows, rows, actualN);
@@ -836,7 +851,7 @@ private:
 
     CHUNK_LOSS_DEVICE
     static void CastLogitsFromElement(AscendC::LocalTensor<float>& logits, AscendC::LocalTensor<Element>& dzUb,
-                                      uint32_t rows, uint32_t actualN)
+        uint32_t rows, uint32_t actualN)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
@@ -853,7 +868,7 @@ private:
 
     CHUNK_LOSS_DEVICE
     static void CopyLogits(AscendC::LocalTensor<float>& logits, AscendC::LocalTensor<Element>& dzUb,
-                           AscendC::GlobalTensor<Element> gmRows, uint32_t rows, uint32_t actualN)
+        AscendC::GlobalTensor<Element> gmRows, uint32_t rows, uint32_t actualN)
     {
         if constexpr (kUseWsNz) {
             // FAG: NZCopyIn → logits(tmp, fits gaps) → NZ2ND → dzUb(ND) → Cast float.
@@ -865,8 +880,7 @@ private:
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
             Nz2Nd(dzUb, tmpNz, rows, s2);
-            // Do not Duplicate Element pad at actualN (V=300 → actualN=44 misaligned → 507015).
-            // Cast full tile then FillPadLogit (float path handles actualN%8).
+            // 整块 Cast 后再 FillPadLogit（actualN 可能非对齐）。
             AscendC::Cast(logits, dzUb, AscendC::RoundMode::CAST_NONE, rows * kTileN);
             if (actualN < kTileN) {
                 AscendC::PipeBarrier<PIPE_V>();
@@ -878,8 +892,7 @@ private:
         CastLogitsFromElement(logits, dzUb, rows, actualN);
     }
 
-    // Pad cols with kPadLogit. Prefer Duplicate on 32B-aligned float offsets.
-    // Misaligned actualN: ≤7 scalar fills to next align8, then Duplicate the rest (avoid full-row SetValue).
+    // 列 pad 为 kPadLogit：32B 对齐处 Duplicate；非对齐先标量补齐到 align8。
     CHUNK_LOSS_DEVICE
     static void FillPadLogit(AscendC::LocalTensor<float>& logits, uint32_t rows, uint32_t actualN)
     {
@@ -950,7 +963,7 @@ private:
     // Vector WholeReduce* in-place Exp would destroy the odd row → keep GetValue+Exp(scratch).
     CHUNK_LOSS_DEVICE
     static void UpdateOddRowAt(AscendC::LocalTensor<float>& logits, uint32_t row, uint32_t actualN, float& oddM,
-                               float& oddS, AscendC::LocalTensor<float>& scratch, AscendC::LocalTensor<float>& brcbMax)
+        float& oddS, AscendC::LocalTensor<float>& scratch, AscendC::LocalTensor<float>& brcbMax)
     {
         (void)brcbMax;
         float tileMax = kPadLogit;
@@ -998,9 +1011,9 @@ private:
     // brcbMax/keepMax: same Brcb-scale scratch as BuildDz (caller passes reduce temps).
     CHUNK_LOSS_DEVICE
     static void BuildDzFromExp(AscendC::LocalTensor<float>& logits, AscendC::LocalTensor<Element>& dzUb,
-                               AscendC::LocalTensor<float>& preSum, AscendC::LocalTensor<float>& brcbMax,
-                               AscendC::LocalTensor<float>& keepMax, bool const* valid, int64_t const* lab,
-                               uint32_t rows, uint32_t actualN, uint32_t n0, float invAlpha)
+        AscendC::LocalTensor<float>& preSum, AscendC::LocalTensor<float>& brcbMax,
+        AscendC::LocalTensor<float>& keepMax, bool const* valid, int64_t const* labelIds, uint32_t rows, uint32_t actualN,
+        uint32_t n0, float invAlpha)
     {
         PackDzRowScale(keepMax, preSum, valid, rows, invAlpha);
         uint8_t repeatSub = static_cast<uint8_t>(rows);
@@ -1008,12 +1021,12 @@ private:
         AscendC::Brcb(brcbMax, keepMax, static_cast<uint8_t>((rows + 7) / 8), {1, 8});
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Mul(logits, logits, brcbMax, static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
-        AscendC::Mul(logits[kDataPerRepeat], logits[kDataPerRepeat], brcbMax, static_cast<uint64_t>(kDataPerRepeat),
-                     repeatSub, rp);
+        AscendC::Mul(logits[kDataPerRepeat], logits[kDataPerRepeat], brcbMax,
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
         AscendC::Mul(logits[kDataPerRepeat * 2], logits[kDataPerRepeat * 2], brcbMax,
-                     static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
         AscendC::Mul(logits[kDataPerRepeat * 3], logits[kDataPerRepeat * 3], brcbMax,
-                     static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
         AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
@@ -1022,7 +1035,7 @@ private:
             if (!valid[r]) {
                 continue;
             }
-            int64_t y = lab[r];
+            int64_t y = labelIds[r];
             int64_t nBegin = static_cast<int64_t>(n0);
             if (y >= nBegin && y < nBegin + static_cast<int64_t>(actualN)) {
                 uint32_t col = static_cast<uint32_t>(y - nBegin);
@@ -1036,21 +1049,17 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
     }
 
-    // keepMax[r] = valid[r] ? invAlpha / preSum[r] : 0  via vector Div + sparse clear.
+    // keepMax[r] = (valid[r] && preSum[r] > 0) ? invAlpha / preSum[r] : 0
     CHUNK_LOSS_DEVICE
     static void PackDzRowScale(AscendC::LocalTensor<float>& keepMax, AscendC::LocalTensor<float>& preSum,
-                               bool const* valid, uint32_t rows, float invAlpha)
+        bool const* valid, uint32_t rows, float invAlpha)
     {
-        AscendC::Duplicate(keepMax, invAlpha, rows);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Div(keepMax, keepMax, preSum, rows);
-        AscendC::PipeBarrier<PIPE_V>();
         AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
         AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
         for (uint32_t r = 0; r < rows; ++r) {
-            if (!valid[r]) {
-                keepMax.SetValue(r, 0.0f);
-            }
+            float s = preSum.GetValue(r);
+            float scale = (valid[r] && s > 0.0f) ? (invAlpha / s) : 0.0f;
+            keepMax.SetValue(r, scale);
         }
         AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
         AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID2);
@@ -1058,9 +1067,9 @@ private:
 
     CHUNK_LOSS_DEVICE
     static void BuildDz(AscendC::LocalTensor<float>& logits, AscendC::LocalTensor<Element>& dzUb,
-                        AscendC::LocalTensor<float>& preMax, AscendC::LocalTensor<float>& preSum,
-                        AscendC::LocalTensor<float>& brcbMax, AscendC::LocalTensor<float>& keepMax, bool const* valid,
-                        int64_t const* lab, uint32_t rows, uint32_t actualN, uint32_t n0, float invAlpha)
+        AscendC::LocalTensor<float>& preMax, AscendC::LocalTensor<float>& preSum,
+        AscendC::LocalTensor<float>& brcbMax, AscendC::LocalTensor<float>& keepMax, bool const* valid,
+        int64_t const* labelIds, uint32_t rows, uint32_t actualN, uint32_t n0, float invAlpha)
     {
         // dZ = alpha * ((exp(z - m) / s) - onehot)  on valid rows; else 0.
         AscendC::Brcb(brcbMax, preMax, static_cast<uint8_t>((rows + 7) / 8), {1, 8});
@@ -1069,11 +1078,11 @@ private:
         AscendC::BinaryRepeatParams rp{1, 1, 0, 32, 32, 1};
         AscendC::Sub(logits, logits, brcbMax, static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
         AscendC::Sub(logits[kDataPerRepeat], logits[kDataPerRepeat], brcbMax, static_cast<uint64_t>(kDataPerRepeat),
-                     repeatSub, rp);
+            repeatSub, rp);
         AscendC::Sub(logits[kDataPerRepeat * 2], logits[kDataPerRepeat * 2], brcbMax,
-                     static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
         AscendC::Sub(logits[kDataPerRepeat * 3], logits[kDataPerRepeat * 3], brcbMax,
-                     static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Exp(logits, logits, rows * kTileN);
         AscendC::PipeBarrier<PIPE_V>();
@@ -1081,12 +1090,12 @@ private:
         AscendC::Brcb(brcbMax, keepMax, static_cast<uint8_t>((rows + 7) / 8), {1, 8});
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Mul(logits, logits, brcbMax, static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
-        AscendC::Mul(logits[kDataPerRepeat], logits[kDataPerRepeat], brcbMax, static_cast<uint64_t>(kDataPerRepeat),
-                     repeatSub, rp);
+        AscendC::Mul(logits[kDataPerRepeat], logits[kDataPerRepeat], brcbMax,
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
         AscendC::Mul(logits[kDataPerRepeat * 2], logits[kDataPerRepeat * 2], brcbMax,
-                     static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
         AscendC::Mul(logits[kDataPerRepeat * 3], logits[kDataPerRepeat * 3], brcbMax,
-                     static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, rp);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
         AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID2);
@@ -1099,7 +1108,7 @@ private:
             if (!valid[r]) {
                 continue;
             }
-            int64_t y = lab[r];
+            int64_t y = labelIds[r];
             if (y >= static_cast<int64_t>(n0) && y < static_cast<int64_t>(n0 + actualN)) {
                 uint32_t col = static_cast<uint32_t>(y - static_cast<int64_t>(n0));
                 logits.SetValue(r * kTileN + col, logits.GetValue(r * kTileN + col) - invAlpha);
@@ -1114,7 +1123,7 @@ private:
 
     CHUNK_LOSS_DEVICE
     static void StoreDz(AscendC::GlobalTensor<Element>& gmDz, AscendC::LocalTensor<Element>& dzUb,
-                        AscendC::LocalTensor<float>& logitsTmp, uint64_t dzOff, uint32_t rows, uint32_t actualN)
+        AscendC::LocalTensor<float>& logitsTmp, uint64_t dzOff, uint32_t rows, uint32_t actualN)
     {
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
         if constexpr (kUseWsNz) {
@@ -1128,7 +1137,7 @@ private:
         } else {
             (void)logitsTmp;
             (void)actualN;
-            uint32_t dzCount = ((rows * kTileN * sizeof(Element) + 31u) / 32u) * 32u / sizeof(Element);
+            uint32_t dzCount = ((rows * kTileN * sizeof(Element) + 31u) / kUbBlockBytes) * 32u / sizeof(Element);
             AscendC::DataCopy(gmDz[dzOff], dzUb, dzCount);
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
@@ -1137,7 +1146,7 @@ private:
 
     CHUNK_LOSS_DEVICE
     static void OnlineMax(AscendC::LocalTensor<float>& logits, AscendC::LocalTensor<float>& maxTensor,
-                          AscendC::LocalTensor<float>& preMax, uint32_t rows)
+        AscendC::LocalTensor<float>& preMax, uint32_t rows)
     {
         int32_t repeatTimes = static_cast<int32_t>(rows * kTileN / kDataPerRepeat);
         if (repeatTimes > kMaxReduceRepeat) {
@@ -1145,7 +1154,7 @@ private:
             int32_t second = repeatTimes - first;
             AscendC::WholeReduceMax(maxTensor, logits, static_cast<uint64_t>(kDataPerRepeat), first, 1, 1, 8);
             AscendC::WholeReduceMax(maxTensor[first * 2], logits[first * kDataPerRepeat],
-                                    static_cast<uint64_t>(kDataPerRepeat), second, 1, 1, 8);
+                static_cast<uint64_t>(kDataPerRepeat), second, 1, 1, 8);
         } else {
             AscendC::WholeReduceMax(maxTensor, logits, static_cast<uint64_t>(kDataPerRepeat), repeatTimes, 1, 1, 8);
         }
@@ -1161,8 +1170,8 @@ private:
 
     CHUNK_LOSS_DEVICE
     static void OnlineSum(AscendC::LocalTensor<float>& logits, AscendC::LocalTensor<float>& sumTensor,
-                          AscendC::LocalTensor<float>& brcbMax, AscendC::LocalTensor<float>& preMax,
-                          AscendC::LocalTensor<float>& preSum, AscendC::LocalTensor<float>& maxTensor, uint32_t rows)
+        AscendC::LocalTensor<float>& brcbMax, AscendC::LocalTensor<float>& preMax,
+        AscendC::LocalTensor<float>& preSum, AscendC::LocalTensor<float>& maxTensor, uint32_t rows)
     {
         uint8_t brcbRepeat = static_cast<uint8_t>((rows + 7) / 8);
         AscendC::Brcb(brcbMax, maxTensor, brcbRepeat, {1, 8});
@@ -1174,11 +1183,11 @@ private:
         AscendC::BinaryRepeatParams repeatParams{1, 1, 0, 32, 32, 1};
         AscendC::Sub(logits, logits, brcbMax, static_cast<uint64_t>(kDataPerRepeat), repeatSub, repeatParams);
         AscendC::Sub(logits[kDataPerRepeat], logits[kDataPerRepeat], brcbMax, static_cast<uint64_t>(kDataPerRepeat),
-                     repeatSub, repeatParams);
+            repeatSub, repeatParams);
         AscendC::Sub(logits[kDataPerRepeat * 2], logits[kDataPerRepeat * 2], brcbMax,
-                     static_cast<uint64_t>(kDataPerRepeat), repeatSub, repeatParams);
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, repeatParams);
         AscendC::Sub(logits[kDataPerRepeat * 3], logits[kDataPerRepeat * 3], brcbMax,
-                     static_cast<uint64_t>(kDataPerRepeat), repeatSub, repeatParams);
+            static_cast<uint64_t>(kDataPerRepeat), repeatSub, repeatParams);
         // Exp(preMax) ∥ Exp(logits) — independent dst; Mul(preSum) only needs preMax.
         AscendC::Exp(preMax, preMax, rows);
         AscendC::Exp(logits, logits, rows * kTileN);
@@ -1187,7 +1196,7 @@ private:
         int32_t halfRepeat = static_cast<int32_t>(rows * 2);
         AscendC::WholeReduceSum(sumTensor, logits, static_cast<uint64_t>(kDataPerRepeat), halfRepeat, 2, 1, 8);
         AscendC::WholeReduceSum(sumTensor[halfRepeat * 2], logits[halfRepeat * kDataPerRepeat],
-                                static_cast<uint64_t>(kDataPerRepeat), halfRepeat, 2, 1, 8);
+            static_cast<uint64_t>(kDataPerRepeat), halfRepeat, 2, 1, 8);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::WholeReduceSum(sumTensor, sumTensor, static_cast<uint64_t>(8), static_cast<int32_t>(rows), 1, 1, 1);
         AscendC::PipeBarrier<PIPE_V>();
@@ -1195,6 +1204,6 @@ private:
     }
 };
 
-} // namespace chunkloss
+} // namespace NsChunkLoss
 
 #endif

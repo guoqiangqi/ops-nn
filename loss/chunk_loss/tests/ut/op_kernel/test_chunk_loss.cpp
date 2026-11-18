@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <securec.h>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -25,13 +26,18 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void chunk_loss(GM_ADDR hidden, GM_ADDR weight, GM_ADDR labels, GM_ADDR loss,
-                                                 GM_ADDR maxOut, GM_ADDR sumOut, GM_ADDR dH, GM_ADDR workspace,
-                                                 GM_ADDR tiling);
+    GM_ADDR maxOut, GM_ADDR sumOut, GM_ADDR dH, GM_ADDR workspace, GM_ADDR tiling);
 
 class chunk_loss_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { cout << "chunk_loss_test SetUp\n" << endl; }
-    static void TearDownTestCase() { cout << "chunk_loss_test TearDown\n" << endl; }
+    static void SetUpTestCase()
+    {
+        cout << "chunk_loss_test SetUp\n" << endl;
+    }
+    static void TearDownTestCase()
+    {
+        cout << "chunk_loss_test TearDown\n" << endl;
+    }
 };
 
 TEST_F(chunk_loss_test, test_case_fp16_small)
@@ -61,15 +67,15 @@ TEST_F(chunk_loss_test, test_case_fp16_small)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    memset(hidden, 0, hiddenSize);
-    memset(weight, 0, weightSize);
-    memset(labels, 0, labelsSize);
-    memset(loss, 0, lossSize);
-    memset(maxOut, 0, maxSize);
-    memset(sumOut, 0, sumSize);
-    memset(dH, 0, dHSize);
-    memset(workspace, 0, workspaceSize);
-    memset(tiling, 0, tilingSize);
+    memset_s(hidden, hiddenSize, 0, hiddenSize);
+    memset_s(weight, weightSize, 0, weightSize);
+    memset_s(labels, labelsSize, 0, labelsSize);
+    memset_s(loss, lossSize, 0, lossSize);
+    memset_s(maxOut, maxSize, 0, maxSize);
+    memset_s(sumOut, sumSize, 0, sumSize);
+    memset_s(dH, dHSize, 0, dHSize);
+    memset_s(workspace, workspaceSize, 0, workspaceSize);
+    memset_s(tiling, tilingSize, 0, tilingSize);
 
     ChunkLossTilingData* tilingData = reinterpret_cast<ChunkLossTilingData*>(tiling);
     tilingData->m = m;
@@ -125,15 +131,15 @@ TEST_F(chunk_loss_test, test_case_fp16_m1)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    memset(hidden, 0, hiddenSize);
-    memset(weight, 0, weightSize);
-    memset(labels, 0, labelsSize);
-    memset(loss, 0, lossSize);
-    memset(maxOut, 0, maxSize);
-    memset(sumOut, 0, sumSize);
-    memset(dH, 0, dHSize);
-    memset(workspace, 0, workspaceSize);
-    memset(tiling, 0, tilingSize);
+    memset_s(hidden, hiddenSize, 0, hiddenSize);
+    memset_s(weight, weightSize, 0, weightSize);
+    memset_s(labels, labelsSize, 0, labelsSize);
+    memset_s(loss, lossSize, 0, lossSize);
+    memset_s(maxOut, maxSize, 0, maxSize);
+    memset_s(sumOut, sumSize, 0, sumSize);
+    memset_s(dH, dHSize, 0, dHSize);
+    memset_s(workspace, workspaceSize, 0, workspaceSize);
+    memset_s(tiling, tilingSize, 0, tilingSize);
 
     ChunkLossTilingData* tilingData = reinterpret_cast<ChunkLossTilingData*>(tiling);
     tilingData->m = m;
