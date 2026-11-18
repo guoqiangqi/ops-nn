@@ -69,19 +69,12 @@ the next chunk's scores while Cube projects the current state. The following
 projection waits for the preceding chunk's FP32 state update; partial chunks
 use the same zero padding and ascending FMA order as the ordinary route.
 
-For packed 12-head batches of 3 or 4 with equal C64 chunk counts and one
-of the measured total lengths (8K, 16K, or 32K), all 32 AICs first process
-the complete waves of head tasks. They then distribute the last wave's
-state-independent chunks and divide its value columns across 32 recurrent
-consumers. Each consumer keeps its FP32 state resident and uses the same
-accumulation order as the ordinary persistent path.
-With four sequences, the 16 tail heads span the last two sequences. Two AICs
-prepare contiguous chunk ranges for each tail head, and two AICs consume its
-disjoint 64-wide value slices. The tail workspace grows with the chunk count.
-Tail producers prefetch the next gate and Q/K tiles while preparing the current
-scores. They issue the next scores before scattering the current inverse and
-projecting W. Only the K-beta operand used by W is published to their L1 packet;
-QD, KR, V-beta and masked scores go to the existing consumer workspace.
+For packed 12-head batches of three with matching C64 chunk counts, the last
+four head tasks use distributed preparation and value-sliced recurrent consumers.
+Four-sequence inputs instead keep two heads resident in each of 24 AICs. Their
+state-independent work and state updates interleave within one persistent launch;
+there is no separate GM tail preparation/consumption stage. Each head still
+updates state after every 64-token chunk and reconstructs the full C64 inverse.
 
 For 96-head shapes with a single physical batch, 8K, 16K, or 32K tokens,
 and shared gate references, each of the 32 AICs alternates chunks from three

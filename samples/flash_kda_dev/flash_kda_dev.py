@@ -291,6 +291,7 @@ def export_flash_kda():
     _compile_flash_kda_dev(interleave=True)
     _compile_flash_kda_dev(interleave=True, split_scores=True)
     _compile_flash_kda_dev(balanced_batch=2)
+    _compile_flash_kda_dev(balanced_batch=4)
     _compile_flash_kda_dev(balanced_batch=5)
     _compile_flash_kda_dev(balanced_batch=7)
     for batch in (3, 4, 6):

@@ -91,14 +91,10 @@ def flash_kda_dev(q_normalized, k_normalized, v, gate_prefix, beta_plus,
         specialized = (prepared_template(metadata, core_num) == TEMPLATE_PERSISTENT
                        and core_num == 32 and v_logical.shape[0] == 1
                        and length in (8192, 16384, 32768) and abs(float(scale)) <= 0.125)
-        if specialized and nk == nv == 12 and layout_qkv == 'TND' and batch in (3, 4):
-            tail_batch = int(batch)
-            if tail_batch == 4:
-                tail_heads = batch * nv % core_num
-                chunks_per_sequence = length // (CHUNK_SIZE * batch)
-                workspace_slots = max(workspace_slots, tail_heads * chunks_per_sequence)
+        if specialized and nk == nv == 12 and layout_qkv == 'TND' and batch == 3:
+            tail_batch = 3
         balanced_batch = int(batch) if (specialized and nk == nv == 12
-                                       and batch in (2, 5, 7) and layout_qkv == 'TND') else 0
+                                       and batch in (2, 4, 5, 7) and layout_qkv == 'TND') else 0
         interleave = specialized and (nk == nv == 96
                                       or nk == nv == 12 and batch in (6, 8) and layout_qkv == 'TND')
         if interleave:
