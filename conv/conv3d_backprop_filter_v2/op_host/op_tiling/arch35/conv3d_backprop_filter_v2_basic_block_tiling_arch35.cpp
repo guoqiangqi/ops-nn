@@ -523,12 +523,10 @@ bool Conv3DDWV2BasicBlockTilingArch35::MultiCoreSplitMN()
     // 无法满足L1容量，尝试同时进行切kernel和切W。
     // 扩维与kernel切分互斥（跨group数据混叠风险，见CalcRealGroup）：兜底切kernel前
     // 先关闭扩维并重算 M/N 基块。该兜底路径在当前调度下不可达（normal tiling 的 L1 检查
-    // 按 K 分片计算、与 K 总量无关，结构上不会失败），防御性保留并排除覆盖统计。
-    // LCOV_EXCL_START
+    // 按 K 分片计算、与 K 总量无关，结构上不会失败），防御性保留。
     if (blockTiling_.groupEnlarge) {
-        DisableGroupEnlargeBeforeKernelWoSplit();
+        DisableGroupEnlargeBeforeKernelWoSplit(); // LCOV_EXCL_LINE
     }
-    // LCOV_EXCL_STOP
     return !trySplitKernelAndWo();
 }
 
