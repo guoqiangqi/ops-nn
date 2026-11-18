@@ -932,7 +932,7 @@ static vector<RotateQuantArch35Data> MakeMxWorkspacePipelineCases()
             for (bool multiRot : {false, true}) {
                 auto data = MakeDav920SeriesCase(soc, false, multiRot);
                 if (string(soc) == "Ascend950") {
-                    data.compile_info = COMPILE_INFO_950;
+                    data.compile_info = COMPILE_INFO_DAV_3510;
                     data.expectedAivRatio = 2;
                 }
                 data.case_name = string(soc) + (multiRot ? "_mx_multi_pipeline" : "_mx_shared_pipeline") + "_k" +
