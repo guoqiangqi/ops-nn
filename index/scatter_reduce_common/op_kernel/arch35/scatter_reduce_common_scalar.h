@@ -280,6 +280,14 @@ __aicore__ inline T ScalarReduceFold(T a, T b)
         return (a != a) ? a : (a > b ? a : b);
     } else if constexpr (Mode == MODE_MIN) {
         return (a != a) ? a : (a < b ? a : b);
+    } else if constexpr (Mode == MODE_DIV) {
+        // 逐条顺序除, 与 sort/row 两路同口径: 整数除 0 保留 a(no-op), 浮点按 IEEE 出 ±inf/NaN。
+        // 此前本函数的 MUL/DIV 共用分支对 DIV 也返回 a*b —— 现网无 MODE_DIV 实例化故未暴露。
+        if constexpr (AscendC::IsSameType<T, half>::value || AscendC::IsSameType<T, float>::value) {
+            return a / b;
+        } else {
+            return (b != static_cast<T>(0)) ? static_cast<T>(a / b) : a;
+        }
     } else {
         // MUL/DIV: 严格 IEEE 逐条相乘/相除, **不做"任一侧为 0 即返回 0"的零吸收**。
         //

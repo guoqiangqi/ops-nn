@@ -18,6 +18,7 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "tiling/tiling_api.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 
@@ -218,17 +219,24 @@ static uint64_t ResolveUbChunkMax(const gert::TilingContext* context, uint64_t m
 // 排序分片按 UB **实测容量反解**, 不写死: 每个元素在 UB 上同时占 key + sorted + 载荷(uint32)
 // + 全局位置(int64) 四份; bSorted 另有 shiftOff 个元素的头部余量, 每个 InitBuffer 留 32B 对齐。
 // 写死分片会退化成"手算 buffer -> 跟 UB 比 -> 不够就拍个更小的数", 且要 host/kernel 两处同步。
+// winFold: 内核段折叠相位是否会开那五块窗口向量折叠缓冲(判据与 sort.h 的 kWinFold 同源:
+// 非浮点且 var 宽 4 字节)。开与不开相差 29B/元素, 必须进 sortTile 的反解, 否则 UB 越界。
 static uint64_t ResolveSortTile(const gert::TilingContext* context, uint64_t keyBytes, uint64_t varBytes,
-                                bool valPayload)
+                                bool valPayload, bool winFold)
 {
     constexpr uint64_t BLOCK_BYTES = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES);
-    const uint64_t BUF_COUNT = valPayload ? 8UL : 5UL; // 四块主缓冲 + 长度表(+ 值载荷三块)
+    // 两相位取大: 局部排序 5/8 块, 归并 7 块 + 前缀。reserve 按较大者, 否则归并相位写出 UB。
+    const uint64_t BUF_COUNT = (valPayload ? 8UL : 5UL) > 8UL ? (valPayload ? 8UL : 5UL) : 8UL;
     constexpr uint64_t SORT_PAD = 2UL * BLOCK_BYTES;   // 与 kernel 侧 SORT_PAD 一致
     uint64_t ubSize = 0;
     platform_ascendc::PlatformAscendC(context->GetPlatformInfo())
         .GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    const uint64_t elemBytes = ScatterReduceCommon::SortUbBytesPerElem(keyBytes, varBytes, valPayload);
-    const uint64_t reserve = BUF_COUNT * SORT_PAD + BLOCK_BYTES;
+    const uint64_t elemBytes = ScatterReduceCommon::SortUbBytesPerElem(keyBytes, varBytes, valPayload, winFold);
+    // 段折叠相位每块缓冲都按 +SORT_SEG_PAD_ELEMS 个元素开(向量整块写的余量), 这部分是**定额**,
+    // 不随 tile 变, 必须进 reserve —— 否则 tile 吃满后那几 KB 余量就落到 UB 之外。
+    const uint64_t segPad = ScatterReduceCommon::SORT_SEG_PAD_ELEMS *
+                            ScatterReduceCommon::SortSegFoldUbBytesPerElem(keyBytes, varBytes, winFold);
+    const uint64_t reserve = BUF_COUNT * SORT_PAD + BLOCK_BYTES + segPad;
     const uint64_t usable = (ubSize > reserve) ? (ubSize - reserve) : 0UL;
     // AscendC::Sort 对 calCount **没有上限**(接口只要求 32B 对齐、张量不重叠), 其临时缓冲尺寸由
     // GetSortTmpSize 给出。所以分片大小完全由 UB 容量决定, 不存在什么"单次调用经验上限":
@@ -326,15 +334,24 @@ static AtomicUbSpec ResolveAtomicUbSpec(const gert::TilingContext* context, uint
     const uint64_t slotBytes = slotSpan * varBytes;
     // updates 份数: 普通 dtype 只有 updUb 一份; uint8 另有 xfA/xfB 两块等宽临时缓冲。
     const uint64_t updCopies = xform ? 3UL : 1UL;
-    const uint64_t perTile = keyBytes + updCopies * sliceSize * varBytes + sizeof(int32_t);
-    const uint64_t reserve = 8UL * BLK + (xform ? XF_FLIP_RESERVE : 0UL); // 对齐余量 + 翻转缓冲
+    // +4 块 int32(行号/排序键/原序/游程边界) + 1 份 ACC 域 updates: UB 驻留折叠要在片内按行排序
+    //   才能把冲突的累加器读改写变成无冲突。与内核 InitBuffer 同源。
+    const uint64_t perTile = keyBytes + updCopies * sliceSize * varBytes + 5UL * sizeof(int32_t) +
+                             sliceSize * static_cast<uint64_t>(ScatterReduceCommon::BKT_ACC_BYTES);
+    // 对齐余量 + 翻转缓冲 + UB 驻留折叠的定额元素余量(见 struct.h 的 AtomicFoldPadBytes)
+    const uint64_t reserve = 8UL * BLK + (xform ? XF_FLIP_RESERVE : 0UL) +
+                             ScatterReduceCommon::AtomicFoldPadBytes(sliceSize);
+    // 🔴 容量必须与**内核把关时用的同一个量**(ubUsable, 见 ResolveUbUsable/ShrinkTile 的 ubUsable_):
+    //    此前这里按整块 ubSize 反解, 而内核按 ubUsable 判定并按本函数下发的尺寸 InitBuffer ——
+    //    两套容量 + 漏掉定额余量, 合起来让 ss=29 的 L0_049 实际分配 240KB 撞穿 126KB。
+    const uint64_t cap = (ubSize > 16UL * BLK) ? (ubSize - 16UL * BLK) : 0UL; // 同 ResolveAtomicUbCap
     uint64_t tile = ATOMIC_TILE_INIT;
     uint64_t slots = ATOMIC_SLOTS_INIT;
-    ShrinkTileAndSlots(ubSize, perTile, slotBytes, reserve, tile, slots);
+    ShrinkTileAndSlots(cap, perTile, slotBytes, reserve, tile, slots);
     // 连"一个 tile 元素 + 一个槽"都装不下(切片过宽) ⇒ slots=0 作为"原子路径不可用"的信号,
     // 内核见 slots==0 即返回 false 回落排序。判定留在 host 是因为只有这里知道真实 UB,
     // 内核侧原先那个写死的 SLOT_BUDGET 门槛(32KB)既不是真 UB 也不含上面两项, 已删除。
-    if (tile * perTile + slots * slotBytes + reserve > ubSize) {
+    if (tile * perTile + slots * slotBytes + reserve > cap) {
         return AtomicUbSpec{tile, 0UL, tile * keyBytes, tile * sliceSize * varBytes, tile * sizeof(int32_t), slotSpan};
     }
     // 每块缓冲的字节数由与预算同一组中间量算出: idx=tile*keyBytes、upd=tile*sliceSize*varBytes、
@@ -356,6 +373,17 @@ static uint64_t ResolveUbUsable(const gert::TilingContext* context)
     return (ubSize > 16UL * BLK) ? (ubSize - 16UL * BLK) / 2UL : 0UL;
 }
 
+// UB 驻留折叠路的容量: 整块 UB 去掉对齐余量, **不除二** —— 对半是分桶路两个窗口的需要,
+// 这条路只开一套缓冲。与 ResolveAtomicUbSpec 的反解、内核 TileFits 的把关共用这一个量。
+static uint64_t ResolveAtomicUbCap(const gert::TilingContext* context)
+{
+    constexpr uint64_t BLK = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES);
+    uint64_t ubSize = 0;
+    platform_ascendc::PlatformAscendC(context->GetPlatformInfo())
+        .GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    return (ubSize > 16UL * BLK) ? (ubSize - 16UL * BLK) : 0UL;
+}
+
 // 形态与分块的派生量, 由 ResolveSimtSplit 一次解析, 后续三段只读。
 struct SimtSplit {
     size_t varRank = 0;
@@ -371,19 +399,41 @@ struct SimtSplit {
     uint64_t tailCoreIndices = 0;
 };
 
-// run 数 P2: >= blockNum 的 2 的幂, 再升到每个 run 装得进一次 Sort。与内核 SortGeometry 同一推导。
-// host 侧只此一处 —— 从前 padChunk / 成本模型 / 表定尺各抄一遍, 加上内核 Init 共四份, 改一边就错配。
+// run 数 P2: 搬运效率与并行效率的均衡点, 按**忙核字节**极小化, 不偏向任一端。
+// 两项可化到同一资源同一分母, 故无需任何速率或标定常数:
+//   局部排序 —— 一个 run 必须整进一次 Sort, 不可再分, 于是只有 min(P2,核数) 个核在搬,
+//                忙核字节 ∝ ceil(P2/核数)/P2, 随 P2 增大而降;
+//   归并树   —— 轮数 = log2(P2), 每轮全量过一遍, 但按 co-rank 可切给全部核,
+//                忙核字节 ∝ log2(P2)/核数, 随 P2 增大而升。
+// 下界是 P2min(每个 run 装得进一次 Sort), 上界取到 2^K >= 核数 —— 再大只会同时抬高两项。
+// 比较时统一放大到公共分母 (P2min<<K)*核数, 全整数, 不引入浮点。
 static uint64_t SortRunCount(uint64_t n, uint64_t blockNum, uint64_t tile)
 {
-    uint64_t p2 = 1UL;
-    while (p2 * 2UL <= blockNum) {
-        p2 *= 2UL;
-    }
     const uint64_t t = (tile > 0UL) ? tile : 1UL;
-    while (n > 0UL && (n + p2 - 1UL) / p2 > t) {
-        p2 *= 2UL;
+    const uint64_t P = (blockNum > 0UL) ? blockNum : 1UL;
+    uint64_t p2Min = 1UL;
+    uint64_t rrMin = 0UL;
+    while (n > 0UL && (n + p2Min - 1UL) / p2Min > t) {
+        p2Min *= 2UL;
+        rrMin++;
     }
-    return p2;
+    uint64_t kCap = 0UL;
+    while ((1UL << kCap) < P) {
+        kCap++;
+    }
+    const uint64_t scale = p2Min << kCap;
+    uint64_t best = p2Min;
+    uint64_t bestCost = ~0UL;
+    for (uint64_t k = 0UL; k <= kCap; k++) {
+        const uint64_t p2 = p2Min << k;
+        const uint64_t runsPerCore = (p2 + P - 1UL) / P;
+        const uint64_t cost = runsPerCore * P * (1UL << (kCap - k)) + (rrMin + k) * scale;
+        if (cost < bestCost) {
+            bestCost = cost;
+            best = p2;
+        }
+    }
+    return best;
 }
 
 // 排序 scratch 的字节数。抽成函数是因为**分桶路径的可行性判定也要用它** —— 分桶的 (row,value)
@@ -408,7 +458,9 @@ static uint64_t SortScratchBytes(const SimtSplit& s, uint64_t& chunkM, uint64_t&
     // 前缀随 run 数增长, 而 run 数随片长**反向**增长 —— 故片长太小才会装不下, 对策是把片长(chunkM)
     // 减半(多切几片), 不是减小分片。少了这一条, 前缀那块就只在内核账上、不在 host 账上,
     // 与 Div l0 013/014 当年"host 一半账、内核另一半"导致 UB 越界是同一类缺陷。
-    const uint64_t mergeOut = s.sortTile * (s.keySz + sizeof(int64_t));
+    // 归并相位的 UB: 输出键/载荷两块 + 秩式归并的两路切片(键+载荷)四块 + 输出位置一块。
+    // 与内核 SortMergeTree 的 InitBuffer 同一组块, 这笔账只在此处算一遍。
+    const uint64_t mergeOut = s.sortTile * (3UL * s.keySz + 3UL * sizeof(int64_t) + sizeof(int32_t));
     while (chunkM > 1UL && mergeOut + (p2 + 1UL) * sizeof(int32_t) + MERGE_UB_RESERVE > ubSize) {
         chunkM = (chunkM + 1UL) / 2UL;
         p2 = SortRunCount(chunkM, s.blockNum, s.sortTile);
@@ -422,7 +474,7 @@ static uint64_t SortScratchBytes(const SimtSplit& s, uint64_t& chunkM, uint64_t&
 // 且下发值没有任何内核读取 —— pathId 因此只能报"原子/排序"二选一。现在判定只在这里, 内核只消费。
 // 判据全是 shape/UB/ws 的纯函数, 不含阈值; 真正数据相关的那道门(单桶命中过热)仍留在内核。
 struct BucketPlan {
-    uint64_t rows = 0; // 0 = 这条路不可行
+    uint64_t rows = 0;       // 0 = 这条路不可行
     uint64_t num = 0;
     uint64_t baseOff = 0;
     uint64_t pairsOff = 0;
@@ -463,6 +515,13 @@ static uint64_t SortMakespanBytes(const SimtSplit& s, uint64_t varBytes)
     return ((1UL + rounds) * s.indicesNum * entry + s.indicesNum * rowBytes + 2UL * touchedRows * rowBytes) / P;
 }
 
+// ⚠️ 2026-11-17: 本函数与 bucket.h 一并**回退到 HEAD 的已验证实现**。
+//    当日上午那版"片内向量化按桶排序"重写从未被任何用例执行过(200 例跑批 pathId 零命中分桶),
+//    却把每条目随行缓冲从 13B 抬到 45B, 使 P3 从 91KB 涨到 156KB 撞穿 ubUsable ⇒ 分桶路对
+//    ScatterMul_L1_650/662 直接不可用, 二者改走 UB 驻留路, 比 HEAD 慢 2.9/3.3 倍。
+//    把片长切开让它重新可选后, 连续暴露三个独立缺陷(相位漏账 / Sort calCount 未 32B 对齐 /
+//    每块 InitBuffer 的 32B 取整未进账), 修完仍崩且崩法随片长变化 ⇒ 判为净负, 整体回退。
+//    那版代码存档在 temp/scatter/bucket_rewrite_1117.h.keep, 待单独定位后再议。
 static BucketPlan ResolveBucketPlan(const SimtSplit& s, uint64_t mode, uint64_t varBytes, uint64_t ubUsable)
 {
     namespace K = ScatterReduceCommon;
@@ -580,7 +639,10 @@ static ge::graphStatus ResolveSimtSplit(gert::TilingContext* context, SimtSplit&
     const int32_t varSzI = ge::GetSizeByDataType(varDescT->GetDataType());
     const uint64_t varSzU = (varSzI > 0) ? static_cast<uint64_t>(varSzI) : 4UL;
     const bool valPayload = (s.sliceSize == 1UL) && (varSzU == 4UL || varSzU == 1UL);
-    s.sortTile = ResolveSortTile(context, s.keySz, varSzU, valPayload);
+    // 与 sort.h 的 kWinFold(= !isFloat && sizeof(PARAMS_T)==4) 逐字等价: 4 字节里只有 DT_FLOAT 是浮点,
+    // fp16/bf16 宽 2 字节本就被宽度判据排除。两边判据必须同源, 否则内核开了账本没算 -> UB 越界。
+    const bool winFold = (varSzU == 4UL) && (varDescT->GetDataType() != ge::DT_FLOAT);
+    s.sortTile = ResolveSortTile(context, s.keySz, varSzU, valPayload, winFold);
 
     uint64_t coreNum = 1;
     if (ResolveCoreNum(context, coreNum) != ge::GRAPH_SUCCESS) {
@@ -613,22 +675,25 @@ struct ColSplit {
     uint64_t chunk;
 };
 
-static ColSplit ResolveColSplit(const SimtSplit& s, uint64_t ubChunkMax)
+// 列轴切分。
+static ColSplit ResolveColSplit(const SimtSplit& s, uint64_t ubChunkMax, uint64_t vRegBytes, uint64_t varBytes)
 {
+    (void)vRegBytes;
+    (void)varBytes;
     const uint64_t cores = (s.sliceSize < s.blockNum) ? s.sliceSize : s.blockNum;
     if (cores == 0UL || ubChunkMax == 0UL) {
-        return ColSplit{1UL, s.sliceSize, s.sliceSize};
+        return ColSplit{1UL, s.sliceSize, (s.sliceSize == 0UL) ? 1UL : s.sliceSize};
     }
     const uint64_t colsPerCore = (s.sliceSize + cores - 1UL) / cores;
     const uint64_t tiles = (colsPerCore + ubChunkMax - 1UL) / ubChunkMax;
     uint64_t chunk = (tiles == 0UL) ? colsPerCore : (colsPerCore + tiles - 1UL) / tiles;
     const uint64_t align = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES) / sizeof(float);
-    chunk = (chunk + align - 1UL) / align * align; // 对齐到一个 block 的元素数
+    chunk = (chunk + align - 1UL) / align * align;
     if (chunk > ubChunkMax) {
         chunk = ubChunkMax;
     }
     if (chunk > colsPerCore) {
-        chunk = colsPerCore; // 对齐上取不得超过本核的列数
+        chunk = colsPerCore;
     }
     return ColSplit{cores, colsPerCore, (chunk == 0UL) ? 1UL : chunk};
 }
@@ -643,29 +708,36 @@ static uint64_t ColumnAxisBytes(const SimtSplit& s, uint64_t varBytes, const Col
 }
 
 // 位置轴单核搬运字节: 本核位置的 updates + 均摊 var, 外加偏积往返(每核每列一份, owner 读回 blockNum 份)。
-static uint64_t PositionAxisBytes(const SimtSplit& s, uint64_t varBytes, uint64_t accBytes)
+// 位置轴单核搬运字节。偏积往返**只有 MUL/MAX/MIN 付**: 它们各核算偏积再跨核合并(partialGm_);
+// 而 DIV 的位置轴按段整体拥有、无跨核合并(SortDivRowProcessChunk: "segEnd may exceed posEnd:
+// owned whole")。无条件记这一项会把本该走位置轴的形态推去列轴。
+static uint64_t PositionAxisBytes(const SimtSplit& s, uint64_t varBytes, uint64_t accBytes, uint64_t mode)
 {
     const uint64_t upd = MulSat(MulSat(s.perCoreIndices, s.sliceSize), varBytes);
     const uint64_t var = MulSat(MulSat(2UL, MulSat(s.varFirstDim, s.sliceSize)), varBytes) / s.blockNum;
-    const uint64_t ws = MulSat(MulSat(AddSat(s.blockNum, 1UL), s.sliceSize), accBytes);
+    const uint64_t ws = (mode == ScatterReduceCommon::MODE_DIV) ?
+                            0UL :
+                            MulSat(MulSat(AddSat(s.blockNum, 1UL), s.sliceSize), accBytes);
     return AddSat(AddSat(AddSat(upd, var), ws), MulSat(s.perCoreIndices, POS_ENTRY_BYTES));
 }
 
 // 排序路径并行轴: 取单核搬运字节(makespan 下界)较小的一条。两轴的向量折叠工作量相同, VOP 项相消,
 // 差别只在 GM 流量与核利用率; 位置轴独有的集合同步只会抬高它自己, 故省略该项仍是保守比较。
-static uint64_t ResolveParallelAxis(const SimtSplit& s, uint64_t varBytes, uint64_t ubChunkMax)
+// 排序路并行轴: 取单核搬运字节较小的一条。两轴的向量折叠工作量相同, VOP 项相消。
+static uint64_t ResolveParallelAxis(const SimtSplit& s, uint64_t varBytes, uint64_t ubChunkMax, uint64_t mode,
+                                    uint64_t vRegBytes)
 {
     constexpr uint64_t AXIS_POSITION = 0UL;
     constexpr uint64_t AXIS_COLUMN = 1UL;
     if (s.sliceSize < 2UL || s.indicesNum == 0UL || s.blockNum == 0UL || ubChunkMax == 0UL) {
-        return AXIS_POSITION; // 无列可切或空形态: 不进排序列折叠
+        return AXIS_POSITION;
     }
     if (s.indicesNum <= s.blockNum) {
-        return AXIS_COLUMN; // 位置轴可行性约束(非性能取舍): 每核不足 2 个位置时跨核分段合并无出口
+        return AXIS_COLUMN; // 可行性约束(非性能取舍): 每核不足 2 个位置时跨核分段合并无出口
     }
-    const uint64_t accBytes = (varBytes < sizeof(float)) ? sizeof(float) : varBytes; // 窄类型提升到 float
-    const uint64_t colBytes = ColumnAxisBytes(s, varBytes, ResolveColSplit(s, ubChunkMax));
-    return (colBytes <= PositionAxisBytes(s, varBytes, accBytes)) ? AXIS_COLUMN : AXIS_POSITION;
+    const uint64_t accBytes = (varBytes < sizeof(float)) ? sizeof(float) : varBytes;
+    const uint64_t colBytes = ColumnAxisBytes(s, varBytes, ResolveColSplit(s, ubChunkMax, vRegBytes, varBytes));
+    return (colBytes <= PositionAxisBytes(s, varBytes, accBytes, mode)) ? AXIS_COLUMN : AXIS_POSITION;
 }
 
 static ge::graphStatus FillSimtTilingData(gert::TilingContext* context, const SimtSplit& s, uint64_t mode,
@@ -692,10 +764,15 @@ static ge::graphStatus FillSimtTilingData(gert::TilingContext* context, const Si
     td->atomicTile = aspec.tile;
     td->atomicSlots = aspec.slots;
     td->atomicIdxBytes = aspec.idxBytes;
+    // 余量用共享常量, 与 ResolveAtomicUbSpec 的 reserve 项(AtomicFoldPadBytes)同源
+    td->atomicFoldStride = ScatterReduceCommon::AtomicFoldStrideBytes(aspec.tile); // 跨距取到 32B
+    // wup 只给 32B 对齐余量, 不给 256 元素 —— 后者会被 sliceSize 放大(见 struct.h 的说明)
+    td->atomicFoldWupBytes = ScatterReduceCommon::AtomicFoldWupBytes(aspec.tile, s.sliceSize);
     td->atomicUpdBytes = aspec.updBytes;
     td->atomicPosBytes = aspec.posBytes;
     td->atomicSlotSpan = aspec.slotSpan;
     td->ubUsable = ResolveUbUsable(context);
+    td->atomicUbCap = ResolveAtomicUbCap(context);
     const BucketPlan bp = ResolveBucketPlan(s, mode, varBytes, td->ubUsable);
     td->bucketRows = bp.rows;
     td->bucketNum = bp.num;
@@ -703,8 +780,9 @@ static ge::graphStatus FillSimtTilingData(gert::TilingContext* context, const Si
     td->bktPairsOff = bp.pairsOff;
     td->sortMakespanBytes = SortMakespanBytes(s, varBytes);
     td->pathId = ResolvePathId(td->scalarPath != 0UL, s.sliceSize, bp);
-    td->parallelAxis = ResolveParallelAxis(s, varBytes, td->ubChunkMax);
-    const ColSplit cs = ResolveColSplit(s, td->ubChunkMax);
+    const uint64_t vRegBytes = static_cast<uint64_t>(Ops::Base::GetVRegSize(context));
+    td->parallelAxis = ResolveParallelAxis(s, varBytes, td->ubChunkMax, mode, vRegBytes);
+    const ColSplit cs = ResolveColSplit(s, td->ubChunkMax, vRegBytes, varBytes);
     td->colsPerCore = cs.colsPerCore;
     td->colChunk = cs.chunk;
     return ge::GRAPH_SUCCESS;
@@ -725,12 +803,22 @@ static ge::graphStatus ResolveSimtWorkspace(gert::TilingContext* context, const 
     uint64_t p2 = 0UL;
     const uint64_t scratchBytes = SortScratchBytes(s, chunkM, p2);
     td->sortChunkM = chunkM;
+    // run 数同样只算一遍: scratch 定尺、makespan 成本、内核几何三处共用这一个下发值。
+    td->sortRunCount = p2;
     // 内核 Init 原先自己复刻一遍 padM 给 scratch 各区定位; 改由 host 下发同一个值。
     td->sortPadM = (chunkM > s.sortTile) ? (p2 * ((chunkM + p2 - 1UL) / p2)) : chunkM;
     // 变长 run 的两张表: 长度表 [P2]。前缀由各核在 UB 内自算, 不落盘。
     td->runLenBytes = (p2 * sizeof(int32_t) + 31UL) / 32UL * 32UL;
-    workspaces[0] = SYS_WORKSPACE + td->runLenBytes + scratchBytes +
-                    static_cast<uint64_t>(s.blockNum) * sliceAlign * 4UL; // per-core partial slots
+    // 以下两个布局都是从**内核的 userWsBase_** 起算(即已跳过 runLenBytes), 与内核的取基址一致。
+    // workspace 必须按内核可能用到的两种布局的较大者定尺, 不能只按排序路: 分桶的 pair 区每命中 32B,
+    // 与排序 scratch 每条目 32B 同量, 但它排在计数表/基址表之后, 只按排序定尺就永远短一个 pairsOff。
+    // 命中数在 tiling 期未知, 取上界 M(界外条目不进 pair 区, 故是上界而非估值)。
+    const uint64_t fromBaseSort = scratchBytes + static_cast<uint64_t>(s.blockNum) * sliceAlign * 4UL;
+    // 分桶的对区与排序 scratch 复用同一块 ws, 不单独加大: 8B 记录下对区远小于排序布局, 且命中数
+    // 在 tiling 期未知(取 M 做上界会把低命中率用例的 workspace 翻倍)。真正的容量判定在内核,
+    // 它按运行期真实命中数比 wsUserBytes - pairsOff —— 装不下就一起回落排序。
+    td->wsUserBytes = fromBaseSort; // 下发同一个数, 内核不再从 padM 自己反算
+    workspaces[0] = SYS_WORKSPACE + td->runLenBytes + fromBaseSort;
     return ge::GRAPH_SUCCESS;
 }
 

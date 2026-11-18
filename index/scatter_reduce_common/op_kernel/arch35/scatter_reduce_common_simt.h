@@ -239,6 +239,39 @@ public:
     // ss==1 档: 位置载荷改携带"按排序置换重排后的 updates 值比特", 使折叠从随机读变顺序读。
     bool valPayload_{false};
     __aicore__ inline PARAMS_T PayloadToParam(int64_t v) const;
+    LocalTensor<INDICES_T> mgLKeyUb_;
+    LocalTensor<INDICES_T> mgRKeyUb_;
+    LocalTensor<int64_t> mgLPayUb_;
+    LocalTensor<int64_t> mgRPayUb_;
+    LocalTensor<int32_t> mgPosUb_;
+    event_t mgE2V_{EVENT_ID0};
+    event_t mgV2E3_{EVENT_ID1};
+    event_t mgE32V_{EVENT_ID2};
+    event_t mgV2E2_{EVENT_ID3};
+    event_t mgV2S_{EVENT_ID1};
+    __aicore__ inline ADDR_T CoRank(const GlobalTensor<INDICES_T>& ck, ADDR_T lb, ADDR_T ll, ADDR_T rb, ADDR_T rl,
+                                    ADDR_T outPos) const;
+    __aicore__ inline void PlaceByRank(const LocalTensor<INDICES_T>& srcKey, const LocalTensor<int64_t>& srcPay,
+                                       const LocalTensor<int32_t>& posUb, LocalTensor<INDICES_T>& dstKey,
+                                       LocalTensor<int64_t>& dstPay, uint32_t n);
+    __aicore__ inline void GatherStepVals(const LocalTensor<int32_t>& bndUb, const LocalTensor<int64_t>& payUb,
+                                          const LocalTensor<AccT>& valArr, uint32_t nSeg, int32_t t, AccT ident);
+    __aicore__ inline void SegRowsAndInit(const LocalTensor<int32_t>& bndUb, const LocalTensor<INDICES_T>& curKeyUb,
+                                          const LocalTensor<AccT>& accWin, const LocalTensor<int32_t>& aoArr,
+                                          const LocalTensor<AccT>& accArr, uint32_t nSeg, int32_t rLo, bool store);
+    __aicore__ inline bool FoldTileWindow(ADDR_T k, uint32_t cnt, const LocalTensor<INDICES_T>& curKeyUb,
+                                          const LocalTensor<int32_t>& bndUb, const LocalTensor<int64_t>& payUb,
+                                          const LocalTensor<PARAMS_T>& varUb, const LocalTensor<AccT>& accUb,
+                                          const LocalTensor<int32_t>& redUb, const LocalTensor<int32_t>& zmUb,
+                                          uint32_t winCap, event_t e2v, event_t evs, event_t ev3, event_t em3v);
+    __aicore__ inline uint32_t CompactSegStarts(const LocalTensor<INDICES_T>& curUb,
+                                                const LocalTensor<INDICES_T>& prvUb,
+                                                const LocalTensor<int32_t>& bndUb, uint32_t n);
+    __aicore__ inline void FoldSegScalar1(ADDR_T r, ADDR_T segStart, ADDR_T segEnd, ADDR_T posEnd,
+                                          const LocalTensor<PARAMS_T>& resUb, const DataCopyExtParams& cp1,
+                                          event_t evSM3, event_t evM3S);
+    __aicore__ inline void RankInto(const LocalTensor<INDICES_T>& selfKey, const LocalTensor<INDICES_T>& otherKey,
+                                    const LocalTensor<int32_t>& posUb, uint32_t nSelf, uint32_t nOther, bool strict);
     __aicore__ inline bool PermuteRunValues(ADDR_T from, ADDR_T cl, LocalTensor<PARAMS_T>& updUb,
                                             LocalTensor<int32_t>& wideUb, LocalTensor<int32_t>& permUb,
                                             LocalTensor<uint32_t>& originUb, LocalTensor<int64_t>& pos64Ub,
@@ -410,11 +443,11 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Ini
         scratchKeysGm_.SetGlobalBuffer((__gm__ INDICES_T*)(userWs + mAlign * (KEY_SZ + POS_SZ)));
         scratchPosGm_.SetGlobalBuffer((__gm__ int64_t*)(userWs + mAlign * (2 * KEY_SZ + POS_SZ)));
         partialGm_.SetGlobalBuffer((__gm__ int32_t*)(userWs + mAlign * 2 * (KEY_SZ + POS_SZ)));
-        // 分桶路径要整块复用这片 scratch。容量按 host 的 workspace 公式同源取:
-        // 四个排序子区(sortedIdx/originPos/scratchKeys/scratchPos) + per-core partials。
-        // partials 段按 host 公式是 blockNum * sliceAlign * 4, 这里保守只认前四段, 不把余量算进来。
+        // 分桶路径要整块复用这片 scratch。可用字节由 host 下发(它才是真正申请 workspace 的一方):
+        // 内核此前从 mAlign 自己反算, 算出的恰好只等于排序 scratch, 于是分桶的 pair 区永远短
+        // 一个 pairsOff —— 命中率高的用例因此恒被容量判据挡回排序, host 把 workspace 加大也不生效。
         userWsBase_ = userWs;
-        wsUserBytes_ = mAlign * 2 * (KEY_SZ + POS_SZ);
+        wsUserBytes_ = static_cast<ADDR_T>(tiling_.wsUserBytes);
     }
 }
 

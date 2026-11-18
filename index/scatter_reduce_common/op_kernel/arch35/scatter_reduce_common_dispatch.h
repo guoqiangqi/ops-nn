@@ -22,7 +22,9 @@ template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline UbBufSpec ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::MakeUbSpec() const
 {
     return UbBufSpec{static_cast<uint32_t>(tiling_.atomicIdxBytes), static_cast<uint32_t>(tiling_.atomicUpdBytes),
-                     static_cast<uint32_t>(tiling_.atomicPosBytes), static_cast<uint32_t>(tiling_.atomicSlotSpan)};
+                     static_cast<uint32_t>(tiling_.atomicPosBytes), static_cast<uint32_t>(tiling_.atomicSlotSpan),
+                     static_cast<uint32_t>(tiling_.atomicFoldStride),
+                     static_cast<uint32_t>(tiling_.atomicFoldWupBytes)};
 }
 
 // Product/max/min are order-independent (assoc.+comm.), so MUL/MAX/MIN share ONE path: global sort (core 0) +
@@ -73,7 +75,7 @@ __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Try
         return UbResidentReduceRow1D<Mode, PARAMS_T, INDICES_T, ADDR_T>(
             pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim, sliceSize, static_cast<ADDR_T>(blockIdx_),
             static_cast<ADDR_T>(tiling_.blockNum), (tileU == 0U) ? 1U : tileU, static_cast<ADDR_T>(tiling_.ubUsable),
-            userWsBase_, wsUserBytes_, ubSpec);
+            static_cast<ADDR_T>(tiling_.atomicUbCap), userWsBase_, wsUserBytes_, ubSpec);
     } else {
         return false;
     }
@@ -89,7 +91,9 @@ template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::TryBucketReduce(ADDR_T sliceSize,
                                                                                              ADDR_T varFirstDim)
 {
-    if constexpr (Mode == MODE_MUL) {
+    // DIV 同样可走: 桶内分片按核序拼接、各核段内单调追加, 故桶区按原始位置升序, P4 逐条顺序折 ——
+    // 行内顺序与参考实现一致, 非交换的 float 除法成立; 整数除 0 的 no-op 由 ScalarReduceFold 保证。
+    if constexpr (Mode == MODE_MUL || Mode == MODE_DIV) {
         if (!(totalIdxn_ > 0 && varFirstDim > 0 && sliceSize > 0)) {
             return false;
         }
@@ -242,6 +246,11 @@ __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
         if (blockIdx_ == 0) {
             ScalarDiv1D<PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim);
         }
+        return true;
+    }
+    // 分桶: 一遍散列写 + 一遍读回折叠, 没有归并树的 log(轮数) 因子。窄切片(BKT_MAX_SLICE 以内)
+    // 的大 M 用例此前只能落到阶梯最底的"排序 + 标量折叠", 每条目要付整棵归并树的流量。
+    if (TryBucketReduce(sliceSize, varFirstDim)) {
         return true;
     }
     if (sliceSize >= 2) {

@@ -314,6 +314,8 @@ struct UbBufSpec {
     uint32_t updBytes; // updates 缓冲(uint8 的 xfA/xfB 与之等宽, 预算里已按 3 份计)
     uint32_t posBytes; // 向量化筛选的命中位置缓冲
     uint32_t slotSpan; // granule 槽宽(元素数)
+    uint32_t foldStride;   // 片内按行排序的每块字节数(行号/键/原序/边界 共 4 块)
+    uint32_t foldWupBytes; // updates 抬到 ACC 域的缓冲字节(32 位 lane 才搬得动 fp16/int8)
 };
 
 #endif // SCATTER_REDUCE_COMMON_ATOMIC_COMMON_H

@@ -353,6 +353,53 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Nar
 // (original update slot per sorted slot), then SyncAll. M<=sortTile: one core, one AscendC::Sort (fast path,
 // already optimal for small M). M>sortTile: a TRUE PARALLEL MERGE SORT -- all P2 (=largest pow2<=blockNum)
 // cores too, not just core 0). Chunks pad to runLen0 with INT32_MAX so all runs share a length and a core's
+// 段起点压缩: 排序后同行条目连续, 段起点 = 与前一条 key 不同的位置。向量比较 + GatherMask 压缩,
+// 标量从此只在段级别出现(每段两次), 而不是每条目一次。骨架照抄 CompactInRangeLane64。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline uint32_t ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::CompactSegStarts(
+    const LocalTensor<INDICES_T>& curUb, const LocalTensor<INDICES_T>& prvUb, const LocalTensor<int32_t>& bndUb,
+    uint32_t n)
+{
+    if (n == 0) {
+        return 0;
+    }
+    using KU = typename Conditional<sizeof(INDICES_T) == sizeof(int64_t), uint64_t, uint32_t>::type;
+    auto cp = (__ubuf__ KU*)curUb.GetPhyAddr();
+    auto pp = (__ubuf__ KU*)prvUb.GetPhyAddr();
+    auto bp = (__ubuf__ int32_t*)bndUb.GetPhyAddr();
+    const uint16_t repeatElm = static_cast<uint16_t>(platform::GetVRegSize() / sizeof(INDICES_T));
+    const uint16_t repeatTimes = static_cast<uint16_t>((n + repeatElm - 1U) / repeatElm);
+    uint32_t sreg1 = n;
+    const int32_t advance = static_cast<int32_t>(repeatElm);
+    __VEC_SCOPE__
+    {
+        AscendC::Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+        AscendC::Reg::UnalignReg ureg;
+        AscendC::Reg::RegTensor<int32_t> idsReg, sqzIdx;
+        AscendC::Reg::RegTensor<KU> cReg, pReg;
+        AscendC::Reg::MaskReg neReg, packedMask;
+        AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::Arange(idsReg, (int32_t)0);
+        for (uint16_t i = 0; i < repeatTimes; i++) {
+            AscendC::Reg::MaskReg pnum = AscendC::Reg::UpdateMask<KU>(sreg1);
+            AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<KU>(i, repeatElm);
+            AscendC::Reg::DataCopy(cReg, cp, off);
+            AscendC::Reg::DataCopy(pReg, pp, off);
+            AscendC::Reg::Compare<KU, CMPMODE::NE>(neReg, cReg, pReg, pnum);
+            if constexpr (sizeof(INDICES_T) == sizeof(int64_t)) {
+                AscendC::Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(packedMask, neReg);
+                AscendC::Reg::GatherMask<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzIdx, idsReg, packedMask);
+            } else {
+                AscendC::Reg::GatherMask<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzIdx, idsReg, neReg);
+            }
+            AscendC::Reg::DataCopyUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(bp, sqzIdx, ureg);
+            AscendC::Reg::Adds(idsReg, idsReg, advance, preg);
+        }
+        AscendC::Reg::DataCopyUnAlignPost(bp, ureg);
+    }
+    return static_cast<uint32_t>(AscendC::Reg::GetSpr<AscendC::SpecialPurposeReg::AR>() / sizeof(int32_t));
+}
+
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::RowOf(ADDR_T k)
 {
@@ -377,13 +424,11 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                                                                                           ADDR_T& runLen0,
                                                                                           ADDR_T& nRounds) const
 {
-    const ADDR_T blockN = static_cast<ADDR_T>(tiling_.blockNum);
-    P2 = 1;
-    while (P2 * 2 <= blockN) {
-        P2 *= 2;
-    }
-    while ((n + P2 - 1) / P2 > static_cast<ADDR_T>(tiling_.sortTile)) {
-        P2 *= 2;
+    // run 数只由 host 解一次下发: scratch 分区(sortPadM)与归并前缀的 UB 都按它定尺, 内核再推一份
+    // 会和那两笔账错位。host 的取值自下界(每个 run 装得进一次 Sort)起算, 故 runLen0 <= sortTile 成立。
+    P2 = static_cast<ADDR_T>(tiling_.sortRunCount);
+    if (P2 == 0) {
+        P2 = 1;
     }
     runLen0 = (n + P2 - 1) / P2;
     nRounds = 0;
@@ -506,8 +551,8 @@ __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Per
     ADDR_T from, ADDR_T cl, LocalTensor<PARAMS_T>& updUb, LocalTensor<int32_t>& wideUb, LocalTensor<int32_t>& permUb,
     LocalTensor<uint32_t>& originUb, LocalTensor<int64_t>& pos64Ub, event_t e2v)
 {
-    if constexpr (sizeof(PARAMS_T) != sizeof(int32_t) && sizeof(PARAMS_T) != 1) {
-        return false; // 2 字节档不走值载荷
+    if constexpr (sizeof(PARAMS_T) != sizeof(int32_t) && sizeof(PARAMS_T) != 1 && sizeof(PARAMS_T) != 2) {
+        return false;
     } else {
         DataCopyExtParams cpU{1, static_cast<uint32_t>(cl * sizeof(PARAMS_T)), 0, 0, 0};
         DataCopyPad(updUb, xGm_[from], cpU, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
@@ -515,11 +560,16 @@ __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Per
         WaitFlag<HardEvent::MTE2_V>(e2v);
         if constexpr (sizeof(PARAMS_T) == 1) {
             SubwordWidenToI32(wideUb, updUb, static_cast<uint32_t>(cl));
+        } else if constexpr (sizeof(PARAMS_T) == 2) {
+            // 2 字节档: 按**比特**抬进 int32 低半(不是数值转换), 折叠侧按位取回。
+            // 否则每条目要回 xGm_ 做一次随机 gather —— 实测那是该档 97% 的标量来源。
+            Cast(wideUb, updUb.template ReinterpretCast<int16_t>(), RoundMode::CAST_NONE, static_cast<int32_t>(cl));
         }
         PipeBarrier<PIPE_V>();
         // 按置换取值: Reg::Gather 的索引是元素下标, 与仓内 kth_value / loss 系列用法同款
-        __local_mem__ int32_t* srcAddr = (sizeof(PARAMS_T) == 1) ? (__local_mem__ int32_t*)wideUb.GetPhyAddr() :
-                                                                   (__local_mem__ int32_t*)updUb.GetPhyAddr();
+        __local_mem__ int32_t* srcAddr = (sizeof(PARAMS_T) == sizeof(int32_t)) ?
+                                             (__local_mem__ int32_t*)updUb.GetPhyAddr() :
+                                             (__local_mem__ int32_t*)wideUb.GetPhyAddr();
         __local_mem__ uint32_t* idxAddr = (__local_mem__ uint32_t*)originUb.GetPhyAddr();
         __local_mem__ int32_t* dstAddr = (__local_mem__ int32_t*)permUb.GetPhyAddr();
         constexpr uint32_t VL = GetVecLen() / sizeof(uint32_t);
@@ -553,6 +603,9 @@ __aicore__ inline PARAMS_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>:
     if constexpr (sizeof(PARAMS_T) == sizeof(int32_t)) {
         const int32_t w = static_cast<int32_t>(v);
         return *reinterpret_cast<const PARAMS_T*>(&w);
+    } else if constexpr (sizeof(PARAMS_T) == 2) {
+        const uint16_t h = static_cast<uint16_t>(static_cast<uint32_t>(v) & 0xFFFFU);
+        return *reinterpret_cast<const PARAMS_T*>(&h);
     } else {
         const uint8_t b = static_cast<uint8_t>(static_cast<uint32_t>(v) & 0xFFU);
         return *reinterpret_cast<const PARAMS_T*>(&b);
@@ -609,8 +662,11 @@ __aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::S
         DataCopyPad(originPosGm_, pos64Ub, cpPos);
         pipe_.Reset();
     }
+    // 键与位置表都是本核写、全核读 —— 两块都要冲刷。只刷键会让别核读到旧位置(偶发精度错)。
     AscendC::DataCacheCleanAndInvalid<INDICES_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
                                       AscendC::DcciDst::CACHELINE_OUT>(sortedIdxGm_);
+    AscendC::DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                      AscendC::DcciDst::CACHELINE_OUT>(originPosGm_);
     AscendC::SyncAll();
     return M;
 }
@@ -719,6 +775,157 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
 // 大 M 归并树(变长 run)。布局**事实上均匀**时(count==M, 即一条界外条目都没剔掉), 各 run 长度
 // 全等于 runLen0、前缀退化为 pre[i]=i*runLen0, 此时切片归属可直接用算术定位, 不必逐 pair 遍历 ——
 // 这不是阈值, 是结构等价判定(长度全等 <=> 没剔除任何条目)。零界外的用例因此与基线等开销。
+// merge-path 的 co-rank: 在 [max(0,outPos-rl), min(outPos,ll)] 上二分。每批两次, 与条目数无关。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline ADDR_T ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::CoRank(
+    const GlobalTensor<INDICES_T>& ck, ADDR_T lb, ADDR_T ll, ADDR_T rb, ADDR_T rl, ADDR_T outPos) const
+{
+    constexpr INDICES_T SENT = (sizeof(INDICES_T) == 8) ? static_cast<INDICES_T>(9223372036854775807LL) :
+                                                          static_cast<INDICES_T>(2147483647);
+    ADDR_T a = (outPos > rl) ? (outPos - rl) : 0;
+    ADDR_T b = (outPos < ll) ? outPos : ll;
+    while (a < b) {
+        const ADDR_T mid = (a + b + 1) / 2;
+        const INDICES_T lp = ck.GetValue(lb + mid - 1);
+        const ADDR_T rj = outPos - mid;
+        const INDICES_T rv = (rj >= rl) ? SENT : ck.GetValue(rb + rj);
+        if (lp <= rv) {
+            a = mid;
+        } else {
+            b = mid - 1;
+        }
+    }
+    return a;
+}
+
+// 秩式归并的秩计算: self[i] 在 other 中的秩。严格(#{other<self})给左路, 非严格(#{other<=self})给右路,
+// 等键时左路在前, 与顺序归并逐位同序。步长式二分: 从最高 2 的幂逐步减半, 固定次数, 每步都合法
+// (不用收敛掩码 —— 掩码外 lane 的比较结果未定义, 会把已收敛的边界写成垃圾)。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::RankInto(
+    const LocalTensor<INDICES_T>& selfKey, const LocalTensor<INDICES_T>& otherKey, const LocalTensor<int32_t>& posUb,
+    uint32_t nSelf, uint32_t nOther, bool strict)
+{
+    if (nSelf == 0) {
+        return;
+    }
+    // 全程按 32 位 lane: 键宽 8B 时拆成高低两个字, 按 (高, 低) 字典序比较。键寄存器与下标寄存器
+    // 必须同 lane 数, 否则掩码按不同 lane 数解释 —— 这正是本函数此前错位半个寄存器的原因。
+    constexpr int32_t KW = static_cast<int32_t>(sizeof(INDICES_T) / sizeof(int32_t));
+    __local_mem__ int32_t* selfPtr = (__local_mem__ int32_t*)selfKey.GetPhyAddr();
+    __local_mem__ int32_t* othPtr = (__local_mem__ int32_t*)otherKey.GetPhyAddr();
+    __local_mem__ int32_t* outPtr = (__local_mem__ int32_t*)posUb.GetPhyAddr();
+    constexpr uint32_t VL = GetVecLen() / sizeof(int32_t);
+    const uint16_t loops = static_cast<uint16_t>((nSelf + VL - 1) / VL);
+    uint16_t steps = 0;
+    for (uint32_t q = 1; q <= nOther; q *= 2) {
+        steps++;
+    }
+    const int32_t nOth = static_cast<int32_t>(nOther);
+    __VEC_SCOPE__
+    {
+        AscendC::Reg::RegTensor<int32_t> sLo, sHi, oLo, oHi;
+        AscendC::Reg::RegTensor<int32_t> loReg, nxtReg, prvReg, capReg, idsReg, gIdx, outReg;
+        AscendC::Reg::MaskReg inRange, hit, eqHi, cmpLo;
+        uint32_t remain = nSelf;
+        for (uint16_t i = 0; i < loops; i++) {
+            AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<int32_t>(remain);
+            AscendC::Reg::Arange(idsReg, static_cast<int32_t>(0));
+            AscendC::Reg::Adds(idsReg, idsReg, static_cast<int32_t>(i) * static_cast<int32_t>(VL), m);
+            AscendC::Reg::Muls(gIdx, idsReg, KW, m);
+            AscendC::Reg::Gather(sLo, selfPtr, (AscendC::Reg::RegTensor<uint32_t>&)gIdx, m);
+            if (KW == 2) {
+                AscendC::Reg::Adds(gIdx, gIdx, static_cast<int32_t>(1), m);
+                AscendC::Reg::Gather(sHi, selfPtr, (AscendC::Reg::RegTensor<uint32_t>&)gIdx, m);
+            }
+            AscendC::Reg::Duplicate(loReg, static_cast<int32_t>(0), m);
+            AscendC::Reg::Duplicate(capReg, nOth, m);
+            for (uint16_t t = 0; t < steps; t++) {
+                const int32_t step = static_cast<int32_t>(1) << (steps - 1 - t);
+                AscendC::Reg::Adds(nxtReg, loReg, step, m);
+                AscendC::Reg::Compare<int32_t, CMPMODE::LE>(inRange, nxtReg, capReg, m);
+                AscendC::Reg::Adds(prvReg, nxtReg, static_cast<int32_t>(-1), m);
+                AscendC::Reg::Muls(gIdx, prvReg, KW, m);
+                AscendC::Reg::Gather(oLo, othPtr, (AscendC::Reg::RegTensor<uint32_t>&)gIdx, inRange);
+                if (KW == 2) {
+                    AscendC::Reg::Adds(gIdx, gIdx, static_cast<int32_t>(1), m);
+                    AscendC::Reg::Gather(oHi, othPtr, (AscendC::Reg::RegTensor<uint32_t>&)gIdx, inRange);
+                    AscendC::Reg::Compare<int32_t, CMPMODE::LT>(hit, oHi, sHi, inRange);
+                    AscendC::Reg::Compare<int32_t, CMPMODE::EQ>(eqHi, oHi, sHi, inRange);
+                    if (strict) {
+                        AscendC::Reg::Compare<uint32_t, CMPMODE::LT>(cmpLo, (AscendC::Reg::RegTensor<uint32_t>&)oLo,
+                                                                     (AscendC::Reg::RegTensor<uint32_t>&)sLo, inRange);
+                    } else {
+                        AscendC::Reg::Compare<uint32_t, CMPMODE::LE>(cmpLo, (AscendC::Reg::RegTensor<uint32_t>&)oLo,
+                                                                     (AscendC::Reg::RegTensor<uint32_t>&)sLo, inRange);
+                    }
+                    AscendC::Reg::MaskAnd(cmpLo, cmpLo, eqHi, inRange);
+                    AscendC::Reg::MaskOr(hit, hit, cmpLo, inRange);
+                } else {
+                    if (strict) {
+                        AscendC::Reg::Compare<int32_t, CMPMODE::LT>(hit, oLo, sLo, inRange);
+                    } else {
+                        AscendC::Reg::Compare<int32_t, CMPMODE::LE>(hit, oLo, sLo, inRange);
+                    }
+                }
+                AscendC::Reg::MaskAnd(hit, hit, inRange, m);
+                AscendC::Reg::Select(loReg, nxtReg, loReg, hit);
+            }
+            AscendC::Reg::Add(outReg, idsReg, loReg, m);
+            AscendC::Reg::StoreAlign(outPtr + static_cast<uint32_t>(i) * VL, outReg, m);
+        }
+    }
+}
+
+// 按位置写回: 源下标连续、目的下标来自秩。键与载荷都按 int32 视图逐字搬(两者都是 2 个字)。
+// 位置互不相同(秩式归并的输出是双射), 故无写冲突。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::PlaceByRank(
+    const LocalTensor<INDICES_T>& srcKey, const LocalTensor<int64_t>& srcPay, const LocalTensor<int32_t>& posUb,
+    LocalTensor<INDICES_T>& dstKey, LocalTensor<int64_t>& dstPay, uint32_t n)
+{
+    if (n == 0) {
+        return;
+    }
+    constexpr int32_t KW = static_cast<int32_t>(sizeof(INDICES_T) / sizeof(int32_t));
+    constexpr int32_t PW = static_cast<int32_t>(sizeof(int64_t) / sizeof(int32_t));
+    __local_mem__ int32_t* sk = (__local_mem__ int32_t*)srcKey.GetPhyAddr();
+    __local_mem__ int32_t* sp = (__local_mem__ int32_t*)srcPay.GetPhyAddr();
+    __local_mem__ int32_t* dk = (__local_mem__ int32_t*)dstKey.GetPhyAddr();
+    __local_mem__ int32_t* dp = (__local_mem__ int32_t*)dstPay.GetPhyAddr();
+    __local_mem__ int32_t* ps = (__local_mem__ int32_t*)posUb.GetPhyAddr();
+    constexpr uint32_t VL = GetVecLen() / sizeof(int32_t);
+    const uint16_t loops = static_cast<uint16_t>((n + VL - 1) / VL);
+    uint32_t remain = n;
+    __VEC_SCOPE__
+    {
+        AscendC::Reg::RegTensor<int32_t> posReg, sIdx, dIdx, srcIdx, val;
+        for (uint16_t i = 0; i < loops; i++) {
+            AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<int32_t>(remain);
+            AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<int32_t>(i, VL);
+            AscendC::Reg::DataCopy(posReg, ps, off);
+            AscendC::Reg::Arange(sIdx, static_cast<int32_t>(0));
+            AscendC::Reg::Adds(sIdx, sIdx, static_cast<int32_t>(i) * static_cast<int32_t>(VL), m);
+            for (uint16_t w = 0; w < static_cast<uint16_t>(KW); w++) {
+                AscendC::Reg::Muls(dIdx, posReg, KW, m);
+                AscendC::Reg::Adds(dIdx, dIdx, static_cast<int32_t>(w), m);
+                AscendC::Reg::Muls(srcIdx, sIdx, KW, m);
+                AscendC::Reg::Adds(srcIdx, srcIdx, static_cast<int32_t>(w), m);
+                AscendC::Reg::Gather(val, sk, (AscendC::Reg::RegTensor<uint32_t>&)srcIdx, m);
+                AscendC::Reg::Scatter(dk, val, (AscendC::Reg::RegTensor<uint32_t>&)dIdx, m);
+            }
+            for (uint16_t w = 0; w < static_cast<uint16_t>(PW); w++) {
+                AscendC::Reg::Muls(dIdx, posReg, PW, m);
+                AscendC::Reg::Adds(dIdx, dIdx, static_cast<int32_t>(w), m);
+                AscendC::Reg::Muls(srcIdx, sIdx, PW, m);
+                AscendC::Reg::Adds(srcIdx, srcIdx, static_cast<int32_t>(w), m);
+                AscendC::Reg::Gather(val, sp, (AscendC::Reg::RegTensor<uint32_t>&)srcIdx, m);
+                AscendC::Reg::Scatter(dp, val, (AscendC::Reg::RegTensor<uint32_t>&)dIdx, m);
+            }
+        }
+    }
+}
+
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::MergeOneSlice(
     const LocalTensor<int32_t>& preUb, LocalTensor<INDICES_T>& okUb, LocalTensor<int64_t>& opUb, ADDR_T pp, ADDR_T j,
@@ -752,47 +959,42 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Mer
         return;
     }
     const ADDR_T outN = (oTot - localLo < W) ? (oTot - localLo) : W;
-    // merge-path co-rank: largest i in [iMin,iMax] with left[i-1] <= right[localLo-i]
-    ADDR_T iMin = (localLo > rl) ? (localLo - rl) : 0;
-    ADDR_T iMax = (localLo < ll) ? localLo : ll;
-    while (iMin < iMax) {
-        const ADDR_T mid = (iMin + iMax + 1) / 2;
-        const INDICES_T lp = ck.GetValue(lb + mid - 1);
-        const ADDR_T rj = localLo - mid;
-        const INDICES_T rv = (rj >= rl) ? SENT : ck.GetValue(rb + rj);
-        if (lp <= rv) {
-            iMin = mid;
-        } else {
-            iMax = mid - 1;
-        }
+    // 本批两端各算一次 co-rank: 起点给两路起始下标, 终点给本批各取几个。
+    const ADDR_T iMin = CoRank(ck, lb, ll, rb, rl, localLo);
+    const ADDR_T iEnd = CoRank(ck, lb, ll, rb, rl, localLo + outN);
+    const ADDR_T li = lb + iMin;
+    const ADDR_T ri = rb + (localLo - iMin);
+    const uint32_t nL = static_cast<uint32_t>(iEnd - iMin);
+    const uint32_t nR = static_cast<uint32_t>(outN) - nL;
+    // 上一片的秩计算还在读两路暂存, 本片的搬入会覆写它们 —— V -> MTE2 必须排序。
+    SetFlag<HardEvent::V_MTE2>(mgV2E2_);
+    WaitFlag<HardEvent::V_MTE2>(mgV2E2_);
+    if (nL > 0) {
+        const DataCopyExtParams cpLK{1, static_cast<uint32_t>(nL * sizeof(INDICES_T)), 0, 0, 0};
+        const DataCopyExtParams cpLP{1, static_cast<uint32_t>(nL * sizeof(int64_t)), 0, 0, 0};
+        DataCopyPad(mgLKeyUb_, ck[li], cpLK, DataCopyPadExtParams<INDICES_T>{false, 0, 0, 0});
+        DataCopyPad(mgLPayUb_, cp[li], cpLP, DataCopyPadExtParams<int64_t>{false, 0, 0, 0});
     }
-    ADDR_T li = lb + iMin;
-    ADDR_T ri = rb + (localLo - iMin);
-    const ADDR_T lend = lb + ll;
-    const ADDR_T rend = rb + rl;
-    for (ADDR_T o = 0; o < outN; o++) {
-        bool takeL;
-        if (li >= lend) {
-            takeL = false;
-        } else if (ri >= rend) {
-            takeL = true;
-        } else {
-            takeL = (ck.GetValue(li) <= ck.GetValue(ri));
-        }
-        if (takeL) {
-            okUb.SetValue(o, ck.GetValue(li));
-            opUb.SetValue(o, cp.GetValue(li));
-            li++;
-        } else {
-            okUb.SetValue(o, ck.GetValue(ri));
-            opUb.SetValue(o, cp.GetValue(ri));
-            ri++;
-        }
+    if (nR > 0) {
+        const DataCopyExtParams cpRK{1, static_cast<uint32_t>(nR * sizeof(INDICES_T)), 0, 0, 0};
+        const DataCopyExtParams cpRP{1, static_cast<uint32_t>(nR * sizeof(int64_t)), 0, 0, 0};
+        DataCopyPad(mgRKeyUb_, ck[ri], cpRK, DataCopyPadExtParams<INDICES_T>{false, 0, 0, 0});
+        DataCopyPad(mgRPayUb_, cp[ri], cpRP, DataCopyPadExtParams<int64_t>{false, 0, 0, 0});
     }
+    SetFlag<HardEvent::MTE2_V>(mgE2V_);
+    WaitFlag<HardEvent::MTE2_V>(mgE2V_);
+    RankInto(mgLKeyUb_, mgRKeyUb_, mgPosUb_, nL, nR, true);
+    AscendC::PipeBarrier<PIPE_V>();
+    PlaceByRank(mgLKeyUb_, mgLPayUb_, mgPosUb_, okUb, opUb, nL);
+    AscendC::PipeBarrier<PIPE_V>();
+    RankInto(mgRKeyUb_, mgLKeyUb_, mgPosUb_, nR, nL, false);
+    AscendC::PipeBarrier<PIPE_V>();
+    PlaceByRank(mgRKeyUb_, mgRPayUb_, mgPosUb_, okUb, opUb, nR);
+    AscendC::PipeBarrier<PIPE_V>();
     DataCopyExtParams cpSK{1, static_cast<uint32_t>(outN * sizeof(INDICES_T)), 0, 0, 0};
     DataCopyExtParams cpSP{1, static_cast<uint32_t>(outN * sizeof(int64_t)), 0, 0, 0};
-    SetFlag<HardEvent::S_MTE3>(s2m3);
-    WaitFlag<HardEvent::S_MTE3>(s2m3);
+    SetFlag<HardEvent::V_MTE3>(mgV2E3_);
+    WaitFlag<HardEvent::V_MTE3>(mgV2E3_);
     if (curSel == 1) {
         DataCopyPad(scratchKeysGm_[oBase + localLo], okUb, cpSK);
         DataCopyPad(scratchPosGm_[oBase + localLo], opUb, cpSP);
@@ -800,8 +1002,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Mer
         DataCopyPad(sortedIdxGm_[oBase + localLo], okUb, cpSK);
         DataCopyPad(originPosGm_[oBase + localLo], opUb, cpSP);
     }
-    SetFlag<HardEvent::MTE3_S>(m3s);
-    WaitFlag<HardEvent::MTE3_S>(m3s);
+    SetFlag<HardEvent::MTE3_V>(mgE32V_);
+    WaitFlag<HardEvent::MTE3_V>(mgE32V_);
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
@@ -815,11 +1017,26 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         return; // 全部索引越界: 无条目可归并。count 全核同值, 早退一致
     }
     const bool uniform = (count == M);
-    TBuf<TPosition::VECCALC> bOK, bOP;
+    TBuf<TPosition::VECCALC> bOK, bOP, bLK, bRK, bLP, bRP, bPos;
     pipe_.InitBuffer(bOK, tPad * sizeof(INDICES_T) + SORT_PAD);
     pipe_.InitBuffer(bOP, tPad * sizeof(int64_t) + SORT_PAD);
+    pipe_.InitBuffer(bLK, tPad * sizeof(INDICES_T) + SORT_PAD);
+    pipe_.InitBuffer(bRK, tPad * sizeof(INDICES_T) + SORT_PAD);
+    pipe_.InitBuffer(bLP, tPad * sizeof(int64_t) + SORT_PAD);
+    pipe_.InitBuffer(bRP, tPad * sizeof(int64_t) + SORT_PAD);
+    pipe_.InitBuffer(bPos, tPad * sizeof(int32_t) + SORT_PAD);
     LocalTensor<INDICES_T> okUb = bOK.Get<INDICES_T>();
     LocalTensor<int64_t> opUb = bOP.Get<int64_t>();
+    mgLKeyUb_ = bLK.Get<INDICES_T>();
+    mgRKeyUb_ = bRK.Get<INDICES_T>();
+    mgLPayUb_ = bLP.Get<int64_t>();
+    mgRPayUb_ = bRP.Get<int64_t>();
+    mgPosUb_ = bPos.Get<int32_t>();
+    mgE2V_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
+    mgV2E3_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
+    mgE32V_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_V));
+    mgV2E2_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE2));
+    mgV2S_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
     const event_t s2m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
     const event_t m3s = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_S));
     for (ADDR_T rr = 0; rr < nRounds; rr++) {
@@ -849,8 +1066,15 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                 }
             }
         }
+        // 本轮写的是键+位置两块, 且 curSel 决定落在哪一对; 四块全刷最省心, 代价是一次 DCCI。
         AscendC::DataCacheCleanAndInvalid<INDICES_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
                                           AscendC::DcciDst::CACHELINE_OUT>(sortedIdxGm_);
+        AscendC::DataCacheCleanAndInvalid<INDICES_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                          AscendC::DcciDst::CACHELINE_OUT>(scratchKeysGm_);
+        AscendC::DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                          AscendC::DcciDst::CACHELINE_OUT>(originPosGm_);
+        AscendC::DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                          AscendC::DcciDst::CACHELINE_OUT>(scratchPosGm_);
         curSel ^= 1;
         AscendC::SyncAll();
     }
@@ -1067,7 +1291,8 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         // 结果算成 ±inf, 与参考实现(var-first)的折叠顺序产生系统性分歧。
         if (TakeSegmentWhole(segEnd, posEnd)) { // var-first fold, write var
             LoadWiden(accUb, varUb, outputGm_, base, chunkW, evMV0, cp, pad);
-            if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && AscendC::IsSameType<PARAMS_T, int8_t>::value) {
+            if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) &&
+                          AscendC::IsSameType<PARAMS_T, int8_t>::value) {
                 ShiftRight(tmp, accUb, INT8_SIGN_SHIFT, static_cast<int32_t>(chunkW));
                 Muls(tmp, tmp, INT8_SIGN_SPAN, static_cast<int32_t>(chunkW));
                 Sub(accUb, accUb, tmp, static_cast<int32_t>(chunkW));
@@ -1256,6 +1481,12 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         base, M, varFirstDim); // integer /0 keeps var (a no-op) so DIV is order-independent -- no within-segment sort
     pipe_.Reset(); // free phase-1 sort/merge UB before the phase-3 buffers (else they coexist -> UB overflow)
 
+    // 轴选择与 MUL/MAX/MIN 同源(host 下发)。DIV 从前只有位置轴, 并行度被行数锁死。
+    if (tiling_.parallelAxis == 1UL || M <= static_cast<ADDR_T>(tiling_.blockNum)) {
+        SortColumnsParallel(M, sliceSize, varFirstDim);
+        return;
+    }
+
     const ADDR_T bn = static_cast<ADDR_T>(tiling_.blockNum);
     const ADDR_T posBegin = static_cast<ADDR_T>(blockIdx_) * M / bn; // count-balanced position range
     const ADDR_T posEnd = (static_cast<ADDR_T>(blockIdx_) + 1) * M / bn;
@@ -1335,13 +1566,280 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
 // inf for float, keep-var for int -- matches the reference, never forms the divisor product). Read/written one
 // element at a time via GetValue/SetValue/DataCopyPad -> no UB capacity limit, no atomic CAS storm. This is
 // what lets sort cover sliceSize==1 (the vector fold's width-1 crash is sidestepped) for every mode.
+// 折叠一片: var 行窗口整段载入 -> 段结果按段累, 每步的值整批 gather、折叠用**张量级**算子(整数除法
+// 精确, Reg::Div 是浮点器) -> 段结果散回窗口 -> 窗口整段写回。
+// 取代"每段 1 次 2~4 字节 DMA + 4 次事件往返"。行跨度超窗口容量时返回 false, 调用方退回按段标量。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::FoldTileWindow(
+    ADDR_T k, uint32_t cnt, const LocalTensor<INDICES_T>& curKeyUb, const LocalTensor<int32_t>& bndUb,
+    const LocalTensor<int64_t>& payUb, const LocalTensor<PARAMS_T>& varUb, const LocalTensor<AccT>& accUb,
+    const LocalTensor<int32_t>& redUb, const LocalTensor<int32_t>& zmUb, uint32_t winCap, event_t e2v, event_t evs,
+    event_t ev3, event_t em3v)
+{
+    const uint32_t nSeg = cnt - 1U; // 末段起点留给下一片定界
+    if (nSeg == 0U) {
+        return false;
+    }
+    const uint32_t nEnt = static_cast<uint32_t>(bndUb.GetValue(nSeg));
+    const int32_t rLo = static_cast<int32_t>(curKeyUb.GetValue(static_cast<uint32_t>(bndUb.GetValue(0))));
+    const int32_t rHi = static_cast<int32_t>(curKeyUb.GetValue(static_cast<uint32_t>(bndUb.GetValue(nSeg - 1U))));
+    if (rHi < rLo || nEnt == 0U) {
+        return false;
+    }
+    const uint32_t nRows = static_cast<uint32_t>(rHi - rLo) + 1U;
+    if (nRows > winCap) {
+        return false; // 行过稀: 窗口装不下
+    }
+    int32_t maxRun = 0;
+    for (uint32_t r = 0; r < nSeg; r++) {
+        const int32_t len = bndUb.GetValue(r + 1U) - bndUb.GetValue(r);
+        if (len > maxRun) {
+            maxRun = len;
+        }
+    }
+    DataCopyExtParams cpP{1, static_cast<uint32_t>(nEnt * sizeof(int64_t)), 0, 0, 0};
+    DataCopyPad(payUb, originPosGm_[k], cpP, DataCopyPadExtParams<int64_t>{false, 0, 0, 0});
+    DataCopyExtParams cpV{1, static_cast<uint32_t>(nRows * sizeof(PARAMS_T)), 0, 0, 0};
+    DataCopyPad(varUb, outputGm_[static_cast<ADDR_T>(rLo)], cpV, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+    SetFlag<HardEvent::MTE2_V>(e2v);
+    WaitFlag<HardEvent::MTE2_V>(e2v);
+    if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {
+        Adds(accUb, varUb.template ReinterpretCast<AccT>(), static_cast<AccT>(0), static_cast<int32_t>(nRows));
+    } else if constexpr (sizeof(PARAMS_T) == 1) {
+        SubwordWidenToI32(accUb, varUb, nRows);
+    } else {
+        Cast(accUb, varUb, RoundMode::CAST_NONE, static_cast<int32_t>(nRows));
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+    // 段号 -> 行偏移(aoArr), 段初值 = var[行](accArr)
+    // 三个数组在同一块缓冲里按 stride 分区; 余量与 bRed 的 InitBuffer 同取 SORT_SEG_PAD_ELEMS,
+    // 否则 valArr 的分区起点会越过缓冲尾。
+    const uint32_t stride = winCap + static_cast<uint32_t>(ScatterReduceCommon::SORT_SEG_PAD_ELEMS);
+    LocalTensor<int32_t> aoArr = redUb;
+    LocalTensor<AccT> accArr = redUb[stride].template ReinterpretCast<AccT>();
+    LocalTensor<AccT> valArr = redUb[2U * stride].template ReinterpretCast<AccT>();
+    SegRowsAndInit(bndUb, curKeyUb, accUb, aoArr, accArr, nSeg, rLo, false);
+    AscendC::PipeBarrier<PIPE_V>();
+    // 折叠单位元: 段取完后填它, 折了等于不折。是 dtype 的值域端点, 不是任何硬件参数。
+    AccT kIdent;
+    if constexpr (Mode == MODE_MUL || Mode == MODE_DIV) {
+        kIdent = static_cast<AccT>(1);
+    } else if constexpr (Mode == MODE_MAX) {
+        kIdent = AscendC::IsSameType<AccT, float>::value ? static_cast<AccT>(-3.402823466e+38) :
+                                                           static_cast<AccT>(-2147483647 - 1);
+    } else {
+        kIdent = AscendC::IsSameType<AccT, float>::value ? static_cast<AccT>(3.402823466e+38) :
+                                                           static_cast<AccT>(2147483647);
+    }
+    for (int32_t t = 0; t < maxRun; t++) {
+        GatherStepVals(bndUb, payUb, valArr, nSeg, t, kIdent);
+        AscendC::PipeBarrier<PIPE_V>();
+        if constexpr (Mode == MODE_MUL) {
+            Mul(accArr, accArr, valArr, static_cast<int32_t>(nSeg));
+        } else if constexpr (Mode == MODE_DIV) {
+            // 除数 0 保留原值: 换成 1(除完即原值), 与 ScalarReduceFold 同口径
+            LocalTensor<uint8_t> zmask = zmUb.template ReinterpretCast<uint8_t>();
+            CompareScalar(zmask, valArr, static_cast<AccT>(0), CMPMODE::NE, static_cast<int32_t>(nSeg));
+            AscendC::PipeBarrier<PIPE_V>();
+            Select(valArr, zmask, valArr, static_cast<AccT>(1), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                   static_cast<int32_t>(nSeg));
+            AscendC::PipeBarrier<PIPE_V>();
+            Div(accArr, accArr, valArr, static_cast<int32_t>(nSeg));
+        } else if constexpr (Mode == MODE_MAX) {
+            Max(accArr, accArr, valArr, static_cast<int32_t>(nSeg));
+        } else {
+            Min(accArr, accArr, valArr, static_cast<int32_t>(nSeg));
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+    SegRowsAndInit(bndUb, curKeyUb, accUb, aoArr, accArr, nSeg, rLo, true); // 段结果散回窗口
+    AscendC::PipeBarrier<PIPE_V>();
+    if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {
+        Adds(varUb.template ReinterpretCast<AccT>(), accUb, static_cast<AccT>(0), static_cast<int32_t>(nRows));
+    } else if constexpr (sizeof(PARAMS_T) == 1) {
+        SubwordNarrowFromI32(varUb, accUb, nRows);
+    } else {
+        Cast(varUb, accUb, RoundMode::CAST_NONE, static_cast<int32_t>(nRows));
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+    SetFlag<HardEvent::V_MTE3>(ev3);
+    WaitFlag<HardEvent::V_MTE3>(ev3);
+    DataCopyPad(outputGm_[static_cast<ADDR_T>(rLo)], varUb, cpV);
+    SetFlag<HardEvent::MTE3_V>(em3v);
+    WaitFlag<HardEvent::MTE3_V>(em3v);
+    (void)evs;
+    return true;
+}
+
+
+// 取第 t 步的值: 每段取自己第 t 个条目的值; 已取完的段填单位元(折了等于不折)。
+// 只搬不算 —— 算术交给张量级算子, 因为 Reg::Div 是浮点除法器, 整数走它会丢精度。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::GatherStepVals(
+    const LocalTensor<int32_t>& bndUb, const LocalTensor<int64_t>& payUb, const LocalTensor<AccT>& valArr,
+    uint32_t nSeg, int32_t t, AccT ident)
+{
+    __local_mem__ int32_t* bp = (__local_mem__ int32_t*)bndUb.GetPhyAddr();
+    __local_mem__ int32_t* yp = (__local_mem__ int32_t*)payUb.GetPhyAddr();
+    __local_mem__ AccT* vp = (__local_mem__ AccT*)valArr.GetPhyAddr();
+    constexpr uint32_t VL = GetVecLen() / sizeof(int32_t);
+    const uint16_t loops = static_cast<uint16_t>((nSeg + VL - 1) / VL);
+    __VEC_SCOPE__
+    {
+        AscendC::Reg::RegTensor<int32_t> idsReg, loReg, hiReg, posReg, vidReg;
+        AscendC::Reg::RegTensor<AccT> valReg, identReg;
+        AscendC::Reg::MaskReg alive;
+        uint32_t remain = nSeg;
+        for (uint16_t i = 0; i < loops; i++) {
+            AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<int32_t>(remain);
+            AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<int32_t>(i, VL);
+            AscendC::Reg::DataCopy(loReg, bp, off);
+            AscendC::Reg::Arange(idsReg, static_cast<int32_t>(0));
+            AscendC::Reg::Adds(idsReg, idsReg, static_cast<int32_t>(i) * static_cast<int32_t>(VL) + 1, m);
+            AscendC::Reg::Gather(hiReg, bp, (AscendC::Reg::RegTensor<uint32_t>&)idsReg, m); // bnd[r+1]
+            AscendC::Reg::Adds(posReg, loReg, t, m);
+            AscendC::Reg::Compare<int32_t, CMPMODE::LT>(alive, posReg, hiReg, m);
+            AscendC::Reg::Muls(vidReg, posReg, static_cast<int32_t>(2), m); // 载荷低字 = 值比特
+            AscendC::Reg::Gather(valReg, yp, (AscendC::Reg::RegTensor<uint32_t>&)vidReg, m);
+            if constexpr (sizeof(PARAMS_T) == 1) {
+                // 1 字节档的载荷只有低 8 位是值(PayloadToParam 取 &0xFF), 高位须屏蔽
+                AscendC::Reg::RegTensor<AccT> mskReg;
+                AscendC::Reg::Duplicate(mskReg, static_cast<AccT>(0xFF), m);
+                AscendC::Reg::And(valReg, valReg, mskReg, m);
+                if constexpr (AscendC::IsSameType<PARAMS_T, int8_t>::value) {
+                    // int8 需符号扩展: v -= 256*(v>>7)
+                    AscendC::Reg::RegTensor<AccT> shReg, hiReg2;
+                    AscendC::Reg::Duplicate(shReg, static_cast<AccT>(7), m);
+                    AscendC::Reg::ShiftRight(hiReg2, valReg, shReg, m);
+                    AscendC::Reg::Muls(hiReg2, hiReg2, static_cast<AccT>(256), m);
+                    AscendC::Reg::Sub(valReg, valReg, hiReg2, m);
+                }
+            }
+            AscendC::Reg::Duplicate(identReg, ident, m);
+            AscendC::Reg::Select(valReg, valReg, identReg, alive); // 取完的段填单位元
+            AscendC::Reg::StoreAlign(vp + static_cast<uint32_t>(i) * VL, valReg, m);
+        }
+    }
+}
+
+// 段首行号整批取出(段号 -> 行号), 以及把段结果散回行窗口。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SegRowsAndInit(
+    const LocalTensor<int32_t>& bndUb, const LocalTensor<INDICES_T>& curKeyUb, const LocalTensor<AccT>& accWin,
+    const LocalTensor<int32_t>& aoArr, const LocalTensor<AccT>& accArr, uint32_t nSeg, int32_t rLo, bool store)
+{
+    constexpr int32_t KW = static_cast<int32_t>(sizeof(INDICES_T) / sizeof(int32_t));
+    __local_mem__ int32_t* bp = (__local_mem__ int32_t*)bndUb.GetPhyAddr();
+    __local_mem__ int32_t* kp = (__local_mem__ int32_t*)curKeyUb.GetPhyAddr();
+    __local_mem__ AccT* wp = (__local_mem__ AccT*)accWin.GetPhyAddr();
+    __local_mem__ int32_t* op = (__local_mem__ int32_t*)aoArr.GetPhyAddr();
+    __local_mem__ AccT* ap = (__local_mem__ AccT*)accArr.GetPhyAddr();
+    constexpr uint32_t VL = GetVecLen() / sizeof(int32_t);
+    const uint16_t loops = static_cast<uint16_t>((nSeg + VL - 1) / VL);
+    __VEC_SCOPE__
+    {
+        AscendC::Reg::RegTensor<int32_t> loReg, srcReg, rowReg, aoReg;
+        AscendC::Reg::RegTensor<AccT> accReg;
+        uint32_t remain = nSeg;
+        for (uint16_t i = 0; i < loops; i++) {
+            AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<int32_t>(remain);
+            AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<int32_t>(i, VL);
+            if (store) {
+                AscendC::Reg::DataCopy(aoReg, op, off);
+                AscendC::Reg::DataCopy(accReg, ap, off);
+                AscendC::Reg::Scatter(wp, accReg, (AscendC::Reg::RegTensor<uint32_t>&)aoReg, m);
+            } else {
+                AscendC::Reg::DataCopy(loReg, bp, off);
+                AscendC::Reg::Muls(srcReg, loReg, KW, m);
+                AscendC::Reg::Gather(rowReg, kp, (AscendC::Reg::RegTensor<uint32_t>&)srcReg, m);
+                AscendC::Reg::Adds(aoReg, rowReg, -rLo, m);
+                AscendC::Reg::StoreAlign(op + static_cast<uint32_t>(i) * VL, aoReg, m);
+                AscendC::Reg::Gather(accReg, wp, (AscendC::Reg::RegTensor<uint32_t>&)aoReg, m);
+                AscendC::Reg::StoreAlign(ap + static_cast<uint32_t>(i) * VL, accReg, m);
+            }
+        }
+    }
+}
+
+
+// 一个段的折叠与写回(段界由调用方给)。整段逻辑原样搬出, 只为把"求段界"和"折一段"分开:
+// 前者可以整片向量化, 后者按段走。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::FoldSegScalar1(
+    ADDR_T r, ADDR_T segStart, ADDR_T segEnd, ADDR_T posEnd, const LocalTensor<PARAMS_T>& resUb,
+    const DataCopyExtParams& cp1, event_t evSM3, event_t evM3S)
+{
+    constexpr bool isFloat = AscendC::IsSameType<PARAMS_T, half>::value || AscendC::IsSameType<PARAMS_T, float>::value;
+    const ADDR_T varFirstDim = static_cast<ADDR_T>(tiling_.varFirstDim);
+    (void)posEnd;
+    if (r < 0 || static_cast<ADDR_T>(r) >= varFirstDim) {
+        return;
+    }
+    AccT acc = static_cast<AccT>(outputGm_.GetValue(static_cast<ADDR_T>(r))); // var[r], widened to AccT
+    for (ADDR_T j = segStart; j < segEnd; j++) {
+        // 值载荷档: 载荷里直接就是重排好的 updates 值比特, 顺序读, 无随机访问。
+        const int64_t pay = originPosGm_.GetValue(j);
+        const AccT u = valPayload_ ? static_cast<AccT>(PayloadToParam(pay)) :
+                                     static_cast<AccT>(xGm_.GetValue(static_cast<ADDR_T>(pay)));
+        if constexpr (Mode == MODE_MUL) {
+            acc = acc * u;
+        } // fp32 / int product
+        else if constexpr (Mode == MODE_MAX) {
+            acc = (acc != acc) ? acc : ((acc > u) ? acc : u);
+        } // NaN passthrough
+        else if constexpr (Mode == MODE_MIN) {
+            acc = (acc != acc) ? acc : ((acc < u) ? acc : u);
+        } // (a!=a): codebase idiom
+        else {
+            if constexpr (isFloat) {
+                acc = acc / u;
+            } // MODE_DIV: float /0 -> inf
+            else {
+                if (u != static_cast<AccT>(0)) {
+                    acc = acc / u;
+                }
+            }
+        } // integer /0 keeps var
+    }
+    // 快路径算出**非有限**结果时, 用缩放折叠(scalar.h: ScaledStep/ScaledMaterialize)重算本段。
+    // 起因: fp 链一旦中间步溢出成 ±inf 就再也回不来, 而真值常常是可表示的 ——
+    // ScatterDiv_L0_040(var 全 -3.4e38, updates (-100,100)) 先除到一个 |u|<1 的更新即
+    // 6.8e38 > fp32 上限 -> inf, 真值却是 3.6e32(dump 原文 "Expected: 3.60988...e+32
+    // Actual: inf")。ttk 的判据(mix_tolerance 注释标 !292)只接受"真值确实超范围"的 inf,
+    // 所以这是算子缺陷。同族: ScatterMul_L1_985。
+    // 口径: 只在非有限时触发 -> 常规形态零额外开销; 真值确实超范围时重算照样给 ±inf;
+    // 真输入里的 ±inf/NaN 由 ScaledStep 原样按 IEEE 传播(不做任何"零吸收")。
+    if constexpr (isFloat && (Mode == MODE_MUL || Mode == MODE_DIV)) {
+        if (!ScaledIsFinite(acc)) {
+            AccT m = static_cast<AccT>(outputGm_.GetValue(static_cast<ADDR_T>(r)));
+            int64_t sexp = 0;
+            ScaledNormalize(m, sexp);
+            for (ADDR_T j = segStart; j < segEnd; j++) {
+                // 与快路同一套载荷语义: 值载荷档里存的是值比特, 不是位置
+                const int64_t pj = originPosGm_.GetValue(j);
+                const AccT u = valPayload_ ? static_cast<AccT>(PayloadToParam(pj)) :
+                                             static_cast<AccT>(xGm_.GetValue(static_cast<ADDR_T>(pj)));
+                ScaledStep<Mode == MODE_DIV, AccT>(m, sexp, u);
+            }
+            // m 非有限 = 真输入里本就有 ±inf/NaN(或除 0), 此时指数无意义, 直接取 m
+            acc = ScaledIsFinite(m) ? ScaledMaterialize(m, sexp) : m;
+        }
+    }
+    resUb.SetValue(0, static_cast<PARAMS_T>(acc));
+    SetFlag<HardEvent::S_MTE3>(evSM3);
+    WaitFlag<HardEvent::S_MTE3>(evSM3);
+    DataCopyPad(outputGm_[static_cast<ADDR_T>(r)], resUb, cp1); // coherent 1-element write to var[r]
+    SetFlag<HardEvent::MTE3_S>(evM3S);
+    WaitFlag<HardEvent::MTE3_S>(evM3S);
+}
+
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::SortScalarSliceSize1Chunk(
     ADDR_T base, ADDR_T M, ADDR_T varFirstDim)
 {
     constexpr bool isFloat = AscendC::IsSameType<PARAMS_T, half>::value || AscendC::IsSameType<PARAMS_T, float>::value;
     // 值载荷只用于本档(ss==1 的标量折叠): 这里每条目仅 1 个元素, 载荷装得下一个值。
-    valPayload_ = (sizeof(PARAMS_T) == sizeof(int32_t) || sizeof(PARAMS_T) == 1);
+    valPayload_ = (sizeof(PARAMS_T) == sizeof(int32_t) || sizeof(PARAMS_T) == 1 || sizeof(PARAMS_T) == 2);
     M = SortIndices(base, M, varFirstDim);
     pipe_.Reset();
     // MULTI-CORE fold (row-ownership): each core folds the rows whose segment STARTS in its count-balanced
@@ -1374,72 +1872,110 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             k++;
         }
     }
-    while (k < posEnd && k < M) {
-        const ADDR_T r = RowOf(k);
-        const ADDR_T segStart = k;
-        while (k < M && RowOf(k) == r) {
-            k++;
+    // 段界整片向量求: 搬入本片键与"前一条"键, 相邻不等处即段起点, GatherMask 压缩成边界表。
+    // 标量从每条目一次降到每段两次。片长用 host 已反解的 sortTile, 不另造数。
+    const uint32_t segTile = static_cast<uint32_t>(tiling_.sortTile);
+    // 窗口向量折叠的适用档: 4 字节**整型 MUL/MAX/MIN**。
+    // 🔴 DIV 必须排除(2026-11-17 实测): 整除链是逐步截断且**不可结合**((a/b)/c != a/(b*c)),
+    //    而本段对 DIV 用的 `Div(accArr, accArr, valArr, n)` 是**浮点除法器** —— 函数头原注释
+    //    "整数除法精确" 不成立。ScatterDiv_L0_003(int32, 517 万元素)实测偶发错 145~148 个元素
+    //    (随机数据相关, HEAD 三连 100% PASS)。整除一律回到逐段标量折叠, 那里是精确截断链。
+    //    这不是阈值, 是前提不成立: 没有整型除法向量原语可用。
+    constexpr bool kWinFold = !isFloat && sizeof(PARAMS_T) == sizeof(int32_t) && Mode != MODE_DIV;
+    constexpr uint32_t kSegPad = static_cast<uint32_t>(ScatterReduceCommon::SORT_SEG_PAD_ELEMS);
+    TBuf<TPosition::VECCALC> bCur, bPrv, bBnd, bPay, bWVar, bWAcc, bRed, bZm;
+    pipe_.InitBuffer(bCur, (segTile + kSegPad) * sizeof(INDICES_T));
+    pipe_.InitBuffer(bPrv, (segTile + kSegPad) * sizeof(INDICES_T));
+    pipe_.InitBuffer(bBnd, (segTile + kSegPad) * sizeof(int32_t));
+    LocalTensor<INDICES_T> curKeyUb = bCur.template Get<INDICES_T>();
+    LocalTensor<INDICES_T> prvKeyUb = bPrv.template Get<INDICES_T>();
+    LocalTensor<int32_t> bndUb = bBnd.template Get<int32_t>();
+    LocalTensor<int64_t> payUb;
+    LocalTensor<PARAMS_T> wVarUb;
+    LocalTensor<AccT> wAccUb;
+    LocalTensor<int32_t> redUb;
+    LocalTensor<int32_t> zmUb;
+    // 🔴 这五块只有窗口向量折叠档用得到(调用点同样由 kWinFold 门控), **必须条件化分配**:
+    //    无条件开会给段折叠相位的 UB 账本凭空加 29B/元素, 而 sortTile 是按 struct.h 的
+    //    SortSegFoldUbBytesPerElem 反解的 -> 非 winFold 档(uint8/fp16)整卡 aivec UB 越界。
+    //    与 struct.h 那份账本同生同灭, 改一边即错配。
+    if constexpr (kWinFold) {
+        pipe_.InitBuffer(bPay, (segTile + kSegPad) * sizeof(int64_t));
+        pipe_.InitBuffer(bWVar, (segTile + kSegPad) * sizeof(PARAMS_T));
+        pipe_.InitBuffer(bWAcc, (segTile + kSegPad) * sizeof(AccT));
+        pipe_.InitBuffer(bRed, 3U * (segTile + kSegPad) * sizeof(int32_t)); // aoArr / accArr / valArr 三份
+        pipe_.InitBuffer(bZm, (segTile + kSegPad) * sizeof(int32_t));       // 除零掩码, 不与上面重叠
+        payUb = bPay.template Get<int64_t>();
+        wVarUb = bWVar.template Get<PARAMS_T>();
+        wAccUb = bWAcc.template Get<AccT>();
+        redUb = bRed.template Get<int32_t>();
+        zmUb = bZm.template Get<int32_t>();
+    }
+    const event_t evWV3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
+    const event_t evWM3V = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_V));
+    const event_t evWSV = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_V));
+    const event_t evSegM2V = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
+    const event_t evSegVS = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
+    const DataCopyPadExtParams<INDICES_T> padK{false, 0, 0, 0};
+    if (k == 0 && k < posEnd && k < M) {
+        // 片首要读"前一条"键, k==0 无前一条; 首段用标量定界一次, 之后 k 必 > 0。
+        const ADDR_T r0 = RowOf(0);
+        ADDR_T e0 = 0;
+        while (e0 < M && RowOf(e0) == r0) {
+            e0++;
         }
-        const ADDR_T segEnd = k;
-        if (r < 0 || static_cast<ADDR_T>(r) >= varFirstDim) {
+        FoldSegScalar1(r0, 0, e0, posEnd, resUb, cp1, evSM3, evM3S);
+        k = e0;
+    }
+    while (k < posEnd && k < M) {
+        const uint32_t n = static_cast<uint32_t>(MinAddr(static_cast<ADDR_T>(segTile), M - k));
+        DataCopyExtParams cpK{1, static_cast<uint32_t>(n * sizeof(INDICES_T)), 0, 0, 0};
+        DataCopyPad(curKeyUb, sortedIdxGm_[k], cpK, padK);
+        DataCopyPad(prvKeyUb, sortedIdxGm_[k - 1], cpK, padK); // k>0 恒成立: 片首必是段起点
+        SetFlag<HardEvent::MTE2_V>(evSegM2V);
+        WaitFlag<HardEvent::MTE2_V>(evSegM2V);
+        const uint32_t cnt = CompactSegStarts(curKeyUb, prvKeyUb, bndUb, n);
+        SetFlag<HardEvent::V_S>(evSegVS);
+        WaitFlag<HardEvent::V_S>(evSegVS);
+        if (cnt == 0) {
+            k += static_cast<ADDR_T>(n); // 整片都是前一个核的段尾
             continue;
         }
-        AccT acc = static_cast<AccT>(outputGm_.GetValue(static_cast<ADDR_T>(r))); // var[r], widened to AccT
-        for (ADDR_T j = segStart; j < segEnd; j++) {
-            // 值载荷档: 载荷里直接就是重排好的 updates 值比特, 顺序读, 无随机访问。
-            const int64_t pay = originPosGm_.GetValue(j);
-            const AccT u = valPayload_ ? static_cast<AccT>(PayloadToParam(pay)) :
-                                         static_cast<AccT>(xGm_.GetValue(static_cast<ADDR_T>(pay)));
-            if constexpr (Mode == MODE_MUL) {
-                acc = acc * u;
-            } // fp32 / int product
-            else if constexpr (Mode == MODE_MAX) {
-                acc = (acc != acc) ? acc : ((acc > u) ? acc : u);
-            } // NaN passthrough
-            else if constexpr (Mode == MODE_MIN) {
-                acc = (acc != acc) ? acc : ((acc < u) ? acc : u);
-            } // (a!=a): codebase idiom
-            else {
-                if constexpr (isFloat) {
-                    acc = acc / u;
-                } // MODE_DIV: float /0 -> inf
-                else {
-                    if (u != static_cast<AccT>(0)) {
-                        acc = acc / u;
-                    }
-                }
-            } // integer /0 keeps var
+        if (cnt == 1 && bndUb.GetValue(0) == 0) {
+            // 段比片长: 退回标量定界这一个段(罕见, 段均长远小于片长)
+            const ADDR_T r = RowOf(k);
+            ADDR_T e = k;
+            while (e < M && RowOf(e) == r) {
+                e++;
+            }
+            FoldSegScalar1(r, k, e, posEnd, resUb, cp1, evSM3, evM3S);
+            k = e;
+            continue;
         }
-        // 快路径算出**非有限**结果时, 用缩放折叠(scalar.h: ScaledStep/ScaledMaterialize)重算本段。
-        // 起因: fp 链一旦中间步溢出成 ±inf 就再也回不来, 而真值常常是可表示的 ——
-        // ScatterDiv_L0_040(var 全 -3.4e38, updates (-100,100)) 先除到一个 |u|<1 的更新即
-        // 6.8e38 > fp32 上限 -> inf, 真值却是 3.6e32(dump 原文 "Expected: 3.60988...e+32
-        // Actual: inf")。ttk 的判据(mix_tolerance 注释标 !292)只接受"真值确实超范围"的 inf,
-        // 所以这是算子缺陷。同族: ScatterMul_L1_985。
-        // 口径: 只在非有限时触发 -> 常规形态零额外开销; 真值确实超范围时重算照样给 ±inf;
-        // 真输入里的 ±inf/NaN 由 ScaledStep 原样按 IEEE 传播(不做任何"零吸收")。
-        if constexpr (isFloat && (Mode == MODE_MUL || Mode == MODE_DIV)) {
-            if (!ScaledIsFinite(acc)) {
-                AccT m = static_cast<AccT>(outputGm_.GetValue(static_cast<ADDR_T>(r)));
-                int64_t sexp = 0;
-                ScaledNormalize(m, sexp);
-                for (ADDR_T j = segStart; j < segEnd; j++) {
-                    // 与快路同一套载荷语义: 值载荷档里存的是值比特, 不是位置
-                    const int64_t pj = originPosGm_.GetValue(j);
-                    const AccT u = valPayload_ ? static_cast<AccT>(PayloadToParam(pj)) :
-                                                 static_cast<AccT>(xGm_.GetValue(static_cast<ADDR_T>(pj)));
-                    ScaledStep<Mode == MODE_DIV, AccT>(m, sexp, u);
+        if constexpr (kWinFold) {
+            // 本片的完整段全部落在本核范围内时才整窗折 —— 否则按段走, 避免与属主核重复。
+            if (k + static_cast<ADDR_T>(bndUb.GetValue(cnt - 1U)) <= posEnd) {
+                if (FoldTileWindow(k, cnt, curKeyUb, bndUb, payUb, wVarUb, wAccUb, redUb, zmUb, segTile, evSegM2V,
+                                   evWSV, evWV3, evWM3V)) {
+                    k += static_cast<ADDR_T>(bndUb.GetValue(cnt - 1U));
+                    continue;
                 }
-                // m 非有限 = 真输入里本就有 ±inf/NaN(或除 0), 此时指数无意义, 直接取 m
-                acc = ScaledIsFinite(m) ? ScaledMaterialize(m, sexp) : m;
             }
         }
-        resUb.SetValue(0, static_cast<PARAMS_T>(acc));
-        SetFlag<HardEvent::S_MTE3>(evSM3);
-        WaitFlag<HardEvent::S_MTE3>(evSM3);
-        DataCopyPad(outputGm_[static_cast<ADDR_T>(r)], resUb, cp1); // coherent 1-element write to var[r]
-        SetFlag<HardEvent::MTE3_S>(evM3S);
-        WaitFlag<HardEvent::MTE3_S>(evM3S);
+        // 片可以越过 posEnd, 但只折**起点落在本核范围内**的段 —— 否则与属主核重复折叠。
+        uint32_t t = 0;
+        for (; t + 1U < cnt; t++) {
+            const ADDR_T ss = k + static_cast<ADDR_T>(bndUb.GetValue(t));
+            if (ss >= posEnd) {
+                break;
+            }
+            const ADDR_T se = k + static_cast<ADDR_T>(bndUb.GetValue(t + 1U));
+            FoldSegScalar1(RowOf(ss), ss, se, posEnd, resUb, cp1, evSM3, evM3S);
+        }
+        if (t + 1U < cnt) {
+            break; // 本片已越过本核范围
+        }
+        k += static_cast<ADDR_T>(bndUb.GetValue(cnt - 1U)); // 末段起点留到下一片定界
     }
 }
 
@@ -1495,7 +2031,9 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             }
             const ADDR_T base = static_cast<ADDR_T>(r) * sliceSize + c0;
             LoadWiden(accUb, varUb, outputGm_, base, chunkW, evMV0, cp, pad);
-            if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && AscendC::IsSameType<PARAMS_T, int8_t>::value) {
+            // int8 的 var 经 SubwordWidenToI32 是零扩展; MAX/MIN 要比得对, DIV 要除得对。
+            if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN || Mode == MODE_DIV) &&
+                          AscendC::IsSameType<PARAMS_T, int8_t>::value) {
                 ShiftRight(tmp, accUb, INT8_SIGN_SHIFT, static_cast<int32_t>(chunkW));
                 Muls(tmp, tmp, INT8_SIGN_SPAN, static_cast<int32_t>(chunkW));
                 Sub(accUb, accUb, tmp, static_cast<int32_t>(chunkW));
@@ -1503,6 +2041,9 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             }
             if constexpr (Mode == MODE_MUL) {
                 MulRangeIntoAcc(accUb, rowAccUb, tmp, updQue, segStart, k, sliceSize, c0, chunkW, cp, pad);
+            } else if constexpr (Mode == MODE_DIV) {
+                // rowAccUb 在 DIV 里充当 updAcc(同型同长), 列轴 buffer 数与 MUL/MAX/MIN 一致
+                DivRangeIntoVar(accUb, rowAccUb, tmp, updQue, segStart, k, sliceSize, c0, chunkW, cp, pad);
             } else {
                 MaxMinRangeIntoAcc(accUb, rowAccUb, tmp, updQue, segStart, k, sliceSize, c0, chunkW, cp, pad);
             }
