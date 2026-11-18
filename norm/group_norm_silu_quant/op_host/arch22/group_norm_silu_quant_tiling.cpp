@@ -202,9 +202,10 @@ static ge::graphStatus SetBlockTiling(const gert::TilingContext* context, GroupN
     uint64_t shapeN = xShape.GetDim(DIM_0);
     tilingData.set_numPerCore(CeilDiv(shapeN * tilingData.get_numGroups(), compileInfo->totalCoreNum));
     tilingData.set_realCoreNum(CeilDiv(shapeN * tilingData.get_numGroups(), tilingData.get_numPerCore()));
-    if (tilingData.get_hwNum() < static_cast<int64_t>(BLOCK_SIZE / xDtypeSize) &&
-        (tilingData.get_hwNum() != 1 || tilingData.get_shapeD() < static_cast<int64_t>(BLOCK_SIZE / xDtypeSize))) {
+    if (tilingData.get_hwNum() < static_cast<int64_t>(BLOCK_SIZE / xDtypeSize)) {
+        // Keep sub-block channel writes on one core and size its statistics buffers for every group.
         tilingData.set_realCoreNum(1);
+        tilingData.set_numPerCore(shapeN * tilingData.get_numGroups());
     }
 
     tilingData.set_numLastCore(shapeN * tilingData.get_numGroups() -
@@ -229,8 +230,7 @@ static ge::graphStatus SetTiling(const gert::TilingContext* context, GroupNormSi
         OP_LOGE(context, "Division by zero!");
         return ge::GRAPH_FAILED;
     }
-    if (tilingData.get_hwNum() >= static_cast<int64_t>(BLOCK_SIZE / xDtypeSize) &&
-        tilingData.get_shapeC() + tilingData.get_numPerCore() <= UPPER_LIMIT_ONE) {
+    if (tilingData.get_shapeC() + tilingData.get_numPerCore() <= UPPER_LIMIT_ONE) {
         tilingData.set_tilingKey(static_cast<int64_t>(GroupNormSiluQuantTilingKey::TILINGKEY_HIGH_PERF_B16));
     } else {
         OP_LOGE(context, "shape is too big or too small, please check input shape!");
