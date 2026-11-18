@@ -46,13 +46,9 @@ static inline uint64_t GetBatchAxisFromEnd(const ShapeT& shape, size_t dims, siz
     return dims >= fromEnd ? static_cast<uint64_t>(shape.GetDim(dims - fromEnd)) : 1UL;
 }
 constexpr uint64_t ND_NZ_DIM_DIFF = 2;
-constexpr uint64_t ALIGNMENT_32 = 32;
 constexpr uint64_t DEFAULT_SIZE = 32;
 constexpr uint64_t ND2NZ_ON_THE_FLY_LIMIT = 65535;
-constexpr uint64_t LAST_DIM = 1;
-constexpr uint64_t LAST_SECOND_DIM = 2;
 constexpr uint64_t NUM_TWO = 2;
-constexpr uint64_t NUM_ONE = 1;
 constexpr uint64_t N_ALIGNED = 16;
 constexpr uint64_t BLOCK_BYTE_SIZE = 32;
 constexpr uint64_t CACHELINE = 512;
@@ -68,7 +64,6 @@ constexpr double TAIL_CONFLICT_RATIO = 0.5;
 constexpr uint64_t MAX_INT32_VALUE = 2147483647uL;
 constexpr uint64_t VECTOR_DIM_THRESHOLD = 3;
 constexpr uint64_t VECTOR_ALIGN_NUM = 64;
-constexpr uint64_t VECTOR_BUFFER_MULTIPLIER = 24 * 4;
 
 static inline uint64_t LastPower2(uint64_t n)
 {
@@ -120,6 +115,7 @@ bool BatchMatmulV3BaseTiling::GetBatchInfo()
         cDims = context_->GetOutputShape(0)->GetStorageShape().GetDimNum() - ND_NZ_DIM_DIFF;
     }
     // Host a0..a5 = tensor dim0..dim5 (pad 1 if missing). Blob mapping is in SetBatchDimInfo.
+    // 轴偏移 8..3 为从末尾倒数第 8..3 维：batchA0 为最外层 batch 维，batchA5 为最内层（倒数第 3 维，后两维为 M/K）
     batchInfo_.batchA0 = GetBatchAxisFromEnd(aShape, aDims, 8);
     batchInfo_.batchA1 = GetBatchAxisFromEnd(aShape, aDims, 7);
     batchInfo_.batchA2 = GetBatchAxisFromEnd(aShape, aDims, 6);
