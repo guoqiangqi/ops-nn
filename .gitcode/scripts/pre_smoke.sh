@@ -9,6 +9,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+set -o pipefail
+smoke_failed=0
+
 echo "start run test case, please wait ..."
 
 export ASCEND_GLOBAL_LOG_LEVEL=2
@@ -77,7 +80,7 @@ for op in "${ops[@]}"; do
   [ "$op" = "crop_and_resize" ] && mode="graph"
   source /usr/local/Ascend/cann/set_env.sh
   if [ "${SINGLE_OK}" -eq 1 ]; then
-    bash ${WORKSPACE}/scripts/ci/check_example.sh ${WORKSPACE}/pr_filelist.txt  2>&1 | tee -a ./run_test.log
+    bash ${WORKSPACE}/scripts/ci/check_example.sh ${WORKSPACE}/pr_filelist.txt  2>&1 | tee -a ./run_test.log || smoke_failed=1
   fi
   fatrel_arm_package=$(basename "${fatrelu_run_url}")
   wget -nv ${fatrelu_run_url}
@@ -86,8 +89,8 @@ for op in "${ops[@]}"; do
     echo "File ${fatrel_arm_package} size ${FATREL_SIZE} is less than 15360, skip running it"
     touch slog.tar.gz
   else
-    chmod +x ${fatrel_arm_package} && ./${fatrel_arm_package} 2>&1 | tee -a ./run_test.log
-    bash build.sh --run_example "$op" "$mode" cust  2>&1 | tee -a ./run_test.log
+    chmod +x ${fatrel_arm_package} && ./${fatrel_arm_package} 2>&1 | tee -a ./run_test.log || smoke_failed=1
+    bash build.sh --run_example "$op" "$mode" cust  2>&1 | tee -a ./run_test.log || smoke_failed=1
   fi
   experimental_arm_package=$(basename "${experimental_run_url}")
   wget -nv "${experimental_run_url}" && chmod +x ${experimental_arm_package}
@@ -96,7 +99,7 @@ for op in "${ops[@]}"; do
     echo "File ${experimental_arm_package} size ${EXPERIMENTAL_SIZE} is less than 15360, skip running it"
     touch slog.tar.gz
   else
-    echo 'y' | bash ${experimental_arm_package} --quiet && source /usr/local/Ascend/cann/set_env.sh && bash scripts/ci/check_experimental_example.sh ${WORKSPACE}/pr_filelist.txt 2>&1 | tee -a ./run_test.log
+    echo 'y' | bash ${experimental_arm_package} --quiet && source /usr/local/Ascend/cann/set_env.sh && bash scripts/ci/check_experimental_example.sh ${WORKSPACE}/pr_filelist.txt 2>&1 | tee -a ./run_test.log || smoke_failed=1
   fi
 done
 
@@ -125,7 +128,7 @@ npu-smi info  2>&1 | tee ./npu_log/npu_info.log
 log "checking test results ..."
 
 date_time=`date +%Y%m%d`"."`date +%H%M%S`
-if grep -E '\b(FAIL|errors|fail|failed|error|ERROR:|Error|error:)\b' "./run_test.log" | grep -v "error)"; then
+if (( smoke_failed )) || grep -E '\b(FAIL|errors|fail|failed|error|ERROR:|Error|error:)\b' "./run_test.log" | grep -v "error)"; then
     echo "$date_time : run test case failed"
     exit 1
 fi
