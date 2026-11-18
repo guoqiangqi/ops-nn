@@ -3112,7 +3112,7 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
                         l0Params.baseN = alignedBaseN;
                         nCnt = actualNCnt;
                         totalCnt = newTotalCnt;
-                        OP_LOGW(context_->GetNodeName(),
+                        OP_LOGD(context_->GetNodeName(),
                                 "InnerProduct N-balance refined: baseN=%u nCnt=%lu totalCnt=%lu", l0Params.baseN, nCnt,
                                 totalCnt);
                         break;
