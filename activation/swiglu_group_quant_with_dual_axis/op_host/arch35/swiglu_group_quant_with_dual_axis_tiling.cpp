@@ -201,12 +201,11 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckWeightInfo()
     auto weightDesc = context_->GetOptionalInputDesc(INPUT_INDEX_WEIGHT);
     if (weightDesc != nullptr) {
         weightDtype_ = weightDesc->GetDataType();
-        OP_CHECK_IF(
-            (weightDtype_ != ge::DT_FLOAT16 && weightDtype_ != ge::DT_BF16 && weightDtype_ != ge::DT_FLOAT),
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "weight",
-                                                  ge::TypeUtils::DataTypeToSerialString(weightDtype_).c_str(),
-                                                  "The dtype of weight must be FLOAT16, BFLOAT16 or FLOAT32"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((weightDtype_ != ge::DT_FLOAT16 && weightDtype_ != ge::DT_BF16 && weightDtype_ != ge::DT_FLOAT),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "weight",
+                                                          ge::TypeUtils::DataTypeToSerialString(weightDtype_).c_str(),
+                                                          "The dtype of weight must be FLOAT16, BFLOAT16 or FLOAT32"),
+                    return ge::GRAPH_FAILED);
         auto weightShape = context_->GetOptionalInputShape(INPUT_INDEX_WEIGHT);
         OP_CHECK_NULL_WITH_CONTEXT(context_, weightShape);
         const auto weightStorageShape = weightShape->GetStorageShape();
@@ -221,7 +220,8 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckWeightInfo()
             const int64_t extent = weightStorageShape.GetDim(i);
             OP_CHECK_IF(!CheckedMul(weightElementNum, extent, weightElementNum),
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            context_->GetNodeName(), "weight", ("dim[" + std::to_string(i) + "]=" + std::to_string(extent)).c_str(),
+                            context_->GetNodeName(), "weight",
+                            ("dim[" + std::to_string(i) + "]=" + std::to_string(extent)).c_str(),
                             "Every dimension of weight must be positive and their product must fit int64"),
                         return ge::GRAPH_FAILED);
         }
@@ -240,11 +240,12 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckGroupIndexInfo()
     auto groupIndexDesc = context_->GetOptionalInputDesc(INPUT_INDEX_GROUP_INDEX);
     if (groupIndexDesc != nullptr) {
         auto groupIndexDtype = groupIndexDesc->GetDataType();
-        OP_CHECK_IF((groupIndexDtype != ge::DT_INT64),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "group_index",
-                                                          ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(),
-                                                          "The dtype of group_index must be INT64"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (groupIndexDtype != ge::DT_INT64),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                  ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(),
+                                                  "The dtype of group_index must be INT64"),
+            return ge::GRAPH_FAILED);
         auto groupIndexShape = context_->GetOptionalInputShape(INPUT_INDEX_GROUP_INDEX);
         if (groupIndexShape == nullptr) {
             OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "group_index", "must not be null");
@@ -252,10 +253,9 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckGroupIndexInfo()
         }
         auto groupIndexStorageShape = groupIndexShape->GetStorageShape();
         OP_CHECK_IF((groupIndexStorageShape.GetDimNum() != 1),
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context_->GetNodeName(), "group_index",
-                        std::to_string(groupIndexStorageShape.GetDimNum()).c_str(),
-                        "The dimension count of group_index must be 1"),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                             std::to_string(groupIndexStorageShape.GetDimNum()).c_str(),
+                                                             "The dimension count of group_index must be 1"),
                     return ge::GRAPH_FAILED);
         g_ = groupIndexStorageShape.GetDim(0);
         OP_CHECK_IF(
@@ -283,14 +283,14 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
     OP_CHECK_NULL_WITH_CONTEXT(context_, scale2Desc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, originDesc);
 
-    OP_CHECK_IF((y1Desc->GetDataType() != dstType_ || y2Desc->GetDataType() != dstType_),
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    context_->GetNodeName(), "y1 and y2",
-                    ("y1 " + ge::TypeUtils::DataTypeToSerialString(y1Desc->GetDataType()) + ", y2 " +
-                     ge::TypeUtils::DataTypeToSerialString(y2Desc->GetDataType()))
-                        .c_str(),
-                    "The dtype of y1 and y2 must be the same as dst_type"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (y1Desc->GetDataType() != dstType_ || y2Desc->GetDataType() != dstType_),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y1 and y2",
+                                              ("y1 " + ge::TypeUtils::DataTypeToSerialString(y1Desc->GetDataType()) +
+                                               ", y2 " + ge::TypeUtils::DataTypeToSerialString(y2Desc->GetDataType()))
+                                                  .c_str(),
+                                              "The dtype of y1 and y2 must be the same as dst_type"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF((scale1Desc->GetDataType() != expectedScale || scale2Desc->GetDataType() != expectedScale),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                     context_->GetNodeName(), "mxscale1 and mxscale2",
@@ -299,12 +299,12 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
                         .c_str(),
                     "The dtype of mxscale1 and mxscale2 must be FLOAT8_E8M0"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((originDesc->GetDataType() != xDtype),
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y_origin",
-                                                      ge::TypeUtils::DataTypeToSerialString(originDesc->GetDataType())
-                                                          .c_str(),
-                                                      "The dtype of y_origin must be the same as input x"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (originDesc->GetDataType() != xDtype),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y_origin",
+                                              ge::TypeUtils::DataTypeToSerialString(originDesc->GetDataType()).c_str(),
+                                              "The dtype of y_origin must be the same as input x"),
+        return ge::GRAPH_FAILED);
 
     const auto& y1 = context_->GetOutputShape(OUTPUT_INDEX_Y1)->GetStorageShape();
     const auto& y2 = context_->GetOutputShape(OUTPUT_INDEX_Y2)->GetStorageShape();
@@ -340,34 +340,32 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
     OP_CHECK_IF((!ShapeIs(y1, {bs_, splitD_})),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     context_->GetNodeName(), "y1", Ops::Base::ToString(y1).c_str(),
-                    ("The shape of y1 must be [" + std::to_string(bs_) + ", " + std::to_string(splitD_) + "]")
-                        .c_str()),
+                    ("The shape of y1 must be [" + std::to_string(bs_) + ", " + std::to_string(splitD_) + "]").c_str()),
                 return ge::GRAPH_FAILED);
     const int64_t scale1Rows = CeilDiv(splitD_, SCALE_PAIR_ELEMENTS);
-    OP_CHECK_IF((!ShapeIs(s1, {bs_, scale1Rows, MX_SCALE_PAIR})),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "mxscale1", Ops::Base::ToString(s1).c_str(),
-                    ("The shape of mxscale1 must be [" + std::to_string(bs_) + ", " + std::to_string(scale1Rows) +
-                     ", " + std::to_string(MX_SCALE_PAIR) + "]")
-                        .c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (!ShapeIs(s1, {bs_, scale1Rows, MX_SCALE_PAIR})),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mxscale1", Ops::Base::ToString(s1).c_str(),
+                                              ("The shape of mxscale1 must be [" + std::to_string(bs_) + ", " +
+                                               std::to_string(scale1Rows) + ", " + std::to_string(MX_SCALE_PAIR) + "]")
+                                                  .c_str()),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF((!ShapeIs(y2, {bs_, splitD_})),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     context_->GetNodeName(), "y2", Ops::Base::ToString(y2).c_str(),
-                    ("The shape of y2 must be [" + std::to_string(bs_) + ", " + std::to_string(splitD_) + "]")
-                        .c_str()),
+                    ("The shape of y2 must be [" + std::to_string(bs_) + ", " + std::to_string(splitD_) + "]").c_str()),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(g_ > std::numeric_limits<int64_t>::max() - bs_ / SCALE_PAIR_ELEMENTS,
                 OP_LOGE(context_->GetNodeName(), "grouped mxscale2 row count exceeds int64 range."),
                 return ge::GRAPH_FAILED);
     const int64_t scale2Rows = bs_ / SCALE_PAIR_ELEMENTS + g_;
-    OP_CHECK_IF((!ShapeIs(s2, {scale2Rows, splitD_, MX_SCALE_PAIR})),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "mxscale2", Ops::Base::ToString(s2).c_str(),
-                    ("The shape of mxscale2 must be [" + std::to_string(scale2Rows) + ", " + std::to_string(splitD_) +
-                     ", " + std::to_string(MX_SCALE_PAIR) + "]")
-                        .c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (!ShapeIs(s2, {scale2Rows, splitD_, MX_SCALE_PAIR})),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mxscale2", Ops::Base::ToString(s2).c_str(),
+                                              ("The shape of mxscale2 must be [" + std::to_string(scale2Rows) + ", " +
+                                               std::to_string(splitD_) + ", " + std::to_string(MX_SCALE_PAIR) + "]")
+                                                  .c_str()),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF((!ShapeIs(origin, outputOrigin_ != 0 ? std::initializer_list<int64_t>{bs_, splitD_} :
                                                        std::initializer_list<int64_t>{0})),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -396,28 +394,27 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetShapeAttrsInfoInner()
     const auto& xStorageShape = shapeX->GetStorageShape();
     const int64_t xDimNum = static_cast<int64_t>(xStorageShape.GetDimNum());
     OP_CHECK_IF((xDimNum != static_cast<int64_t>(X_DIM_NUM)),
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
-                                                         ("The dimension count of x must be " +
-                                                          std::to_string(X_DIM_NUM))
-                                                             .c_str()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+                    ("The dimension count of x must be " + std::to_string(X_DIM_NUM)).c_str()),
                 return ge::GRAPH_FAILED);
 
     bs_ = 1;
     for (int64_t i = 0; i + 1 < xDimNum; ++i) {
         const int64_t extent = xStorageShape.GetDim(i);
-        OP_CHECK_IF((extent < 0),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context_->GetNodeName(), "x", ("dim[" + std::to_string(i) + "]=" + std::to_string(extent)).c_str(),
-                        "The dims of x must be non-negative"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (extent < 0),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
+                                                  ("dim[" + std::to_string(i) + "]=" + std::to_string(extent)).c_str(),
+                                                  "The dims of x must be non-negative"),
+            return ge::GRAPH_FAILED);
         int64_t next = 0;
         OP_CHECK_IF(!CheckedMul(bs_, extent, next),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context_->GetNodeName(), "x",
-                        ("dim[" + std::to_string(i) + "]=" + std::to_string(extent) +
-                         " with accumulated product " + std::to_string(bs_))
-                            .c_str(),
-                        "The product of x dims must fit int64"),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
+                                                          ("dim[" + std::to_string(i) + "]=" + std::to_string(extent) +
+                                                           " with accumulated product " + std::to_string(bs_))
+                                                              .c_str(),
+                                                          "The product of x dims must fit int64"),
                     return ge::GRAPH_FAILED);
         bs_ = next;
     }
@@ -434,12 +431,12 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetShapeAttrsInfoInner()
                     ("The last dimension of x must be a multiple of " + std::to_string(SCALE_PAIR_ELEMENTS)).c_str()),
                 return ge::GRAPH_FAILED);
     splitD_ = d_ / 2;
-    OP_CHECK_IF((splitD_ < H_LIMIT),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(d_).c_str(),
-                    ("The last dimension of x must be greater than or equal to " + std::to_string(H_LIMIT * 2))
-                        .c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (splitD_ < H_LIMIT),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "x", std::to_string(d_).c_str(),
+            ("The last dimension of x must be greater than or equal to " + std::to_string(H_LIMIT * 2)).c_str()),
+        return ge::GRAPH_FAILED);
 
     if (CheckWeightInfo() == ge::GRAPH_FAILED || CheckGroupIndexInfo() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;

@@ -142,11 +142,11 @@ static ge::graphStatus CheckInputShape(gert::TilingContext* context,
                                                       ("[" + std::to_string(m) + "," + std::to_string(n) + "]").c_str(),
                                                       "The last dimension of x must be positive"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(groupNum <= 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "group_index",
-                                                      std::to_string(groupNum).c_str(),
-                                                      "The length of group_index must be positive"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        groupNum <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "group_index", std::to_string(groupNum).c_str(),
+                                              "The length of group_index must be positive"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(n % SCALE_AXIS_UNIT != 0,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", std::to_string(n).c_str(),
                                                       "The last dimension of x must be aligned to 64"),
@@ -186,12 +186,11 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     auto y2Dtype = y2Desc->GetDataType();
     OP_CHECK_IF(
         !IsSupportedOutputDtype(y1Dtype) || y1Dtype != y2Dtype,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context->GetNodeName(), "y1 and y2",
-            ("[" + ge::TypeUtils::DataTypeToSerialString(y1Dtype) + ", " +
-             ge::TypeUtils::DataTypeToSerialString(y2Dtype) + "]")
-                .c_str(),
-            "y1 and y2 must have the same dtype of FLOAT8_E5M2 or FLOAT8_E4M3FN"),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "y1 and y2",
+                                               ("[" + ge::TypeUtils::DataTypeToSerialString(y1Dtype) + ", " +
+                                                ge::TypeUtils::DataTypeToSerialString(y2Dtype) + "]")
+                                                   .c_str(),
+                                               "y1 and y2 must have the same dtype of FLOAT8_E5M2 or FLOAT8_E4M3FN"),
         return ge::GRAPH_FAILED);
     auto scale1Desc = context->GetOutputDesc(INDEX_OUTPUT_SCALE1);
     OP_CHECK_NULL_WITH_CONTEXT(context, scale1Desc);
@@ -199,15 +198,13 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     OP_CHECK_NULL_WITH_CONTEXT(context, scale2Desc);
     auto scale1Dtype = scale1Desc->GetDataType();
     auto scale2Dtype = scale2Desc->GetDataType();
-    OP_CHECK_IF(
-        scale1Dtype != ge::DT_FLOAT8_E8M0 || scale2Dtype != ge::DT_FLOAT8_E8M0,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context->GetNodeName(), "y1_scale and y2_scale",
-            ("[" + ge::TypeUtils::DataTypeToSerialString(scale1Dtype) + ", " +
-             ge::TypeUtils::DataTypeToSerialString(scale2Dtype) + "]")
-                .c_str(),
-            "y1_scale and y2_scale must both be FLOAT8_E8M0"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(scale1Dtype != ge::DT_FLOAT8_E8M0 || scale2Dtype != ge::DT_FLOAT8_E8M0,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "y1_scale and y2_scale",
+                                                       ("[" + ge::TypeUtils::DataTypeToSerialString(scale1Dtype) +
+                                                        ", " + ge::TypeUtils::DataTypeToSerialString(scale2Dtype) + "]")
+                                                           .c_str(),
+                                                       "y1_scale and y2_scale must both be FLOAT8_E8M0"),
+                return ge::GRAPH_FAILED);
 
     tilingParam.inputDtype = static_cast<int64_t>(xDtype);
     return ge::GRAPH_SUCCESS;
@@ -226,18 +223,18 @@ static ge::graphStatus CheckAttrs(gert::TilingContext* context,
                 return ge::GRAPH_FAILED);
     const int64_t* scaleAlg = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleAlg);
-    OP_CHECK_IF(*scaleAlg != SCALE_ALG_CEIL_ALG,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg",
-                                                      std::to_string(*scaleAlg).c_str(),
-                                                      "The value of scale_alg must be 1"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        *scaleAlg != SCALE_ALG_CEIL_ALG,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg", std::to_string(*scaleAlg).c_str(),
+                                              "The value of scale_alg must be 1"),
+        return ge::GRAPH_FAILED);
     const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
-    OP_CHECK_IF(*dstDtype != DTYPE_FLOAT8_E5M2 && *dstDtype != DTYPE_FLOAT8_E4M3FN,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "dst_dtype",
-                                                      std::to_string(*dstDtype).c_str(),
-                                                      "dst_dtype must be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36)"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        *dstDtype != DTYPE_FLOAT8_E5M2 && *dstDtype != DTYPE_FLOAT8_E4M3FN,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "dst_dtype", std::to_string(*dstDtype).c_str(),
+                                              "dst_dtype must be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36)"),
+        return ge::GRAPH_FAILED);
     const float* maxDtypeValue = attrsPtr->GetAttrPointer<float>(INDEX_ATTR_MAX_DTYPE_VALUE);
     OP_CHECK_NULL_WITH_CONTEXT(context, maxDtypeValue);
     OP_CHECK_IF(*maxDtypeValue != MAX_DTYPE_VALUE_DEFAULT,
@@ -253,15 +250,15 @@ static ge::graphStatus CheckAttrs(gert::TilingContext* context,
     ge::DataType y1Dtype = y1Desc->GetDataType();
     ge::DataType y2Dtype = y2Desc->GetDataType();
     ge::DataType expectedDtype = static_cast<ge::DataType>(*dstDtype);
-    OP_CHECK_IF(y1Dtype != expectedDtype || y2Dtype != expectedDtype,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context->GetNodeName(), "y1 and y2",
-                    ("[dst_dtype=" + ge::TypeUtils::DataTypeToSerialString(expectedDtype) + ", y1=" +
-                     ge::TypeUtils::DataTypeToSerialString(y1Dtype) + ", y2=" +
-                     ge::TypeUtils::DataTypeToSerialString(y2Dtype) + "]")
-                        .c_str(),
-                    "y1 and y2 must have the same dtype as dst_dtype"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        y1Dtype != expectedDtype || y2Dtype != expectedDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "y1 and y2",
+                                               ("[dst_dtype=" + ge::TypeUtils::DataTypeToSerialString(expectedDtype) +
+                                                ", y1=" + ge::TypeUtils::DataTypeToSerialString(y1Dtype) +
+                                                ", y2=" + ge::TypeUtils::DataTypeToSerialString(y2Dtype) + "]")
+                                                   .c_str(),
+                                               "y1 and y2 must have the same dtype as dst_dtype"),
+        return ge::GRAPH_FAILED);
     tilingParam.scaleAlg = *scaleAlg;
     tilingParam.dstDtype = *dstDtype;
     return ge::GRAPH_SUCCESS;
@@ -301,21 +298,20 @@ static ge::graphStatus CheckOutputShape(gert::TilingContext* context,
                     ("[" + std::to_string(scale1Shape.GetDim(0)) + "," + std::to_string(scale1Shape.GetDim(1)) + "," +
                      std::to_string(scale1Shape.GetDim(2)) + "]")
                         .c_str(),
-                    ("y1_scale must be [M=" + std::to_string(tilingParam.m) + ", N/64=" +
-                     std::to_string(expectedScale1Dim1) + ", 2]")
+                    ("y1_scale must be [M=" + std::to_string(tilingParam.m) +
+                     ", N/64=" + std::to_string(expectedScale1Dim1) + ", 2]")
                         .c_str()),
                 return ge::GRAPH_FAILED);
 
     int64_t expectedScale2Dim0 = tilingParam.m / SCALE_AXIS_UNIT + tilingParam.groupNum;
-    OP_CHECK_IF(
-        !IsSameShape3D(scale2Shape, expectedScale2Dim0, tilingParam.n, SCALE_PAIR),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), "y2_scale",
-            ("[" + std::to_string(scale2Shape.GetDim(0)) + "," + std::to_string(scale2Shape.GetDim(1)) + "," +
-             std::to_string(scale2Shape.GetDim(2)) + "]")
-                .c_str(),
-            "y2_scale must be [floor(M/64)+groupNum, N, 2]"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!IsSameShape3D(scale2Shape, expectedScale2Dim0, tilingParam.n, SCALE_PAIR),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "y2_scale",
+                    ("[" + std::to_string(scale2Shape.GetDim(0)) + "," + std::to_string(scale2Shape.GetDim(1)) + "," +
+                     std::to_string(scale2Shape.GetDim(2)) + "]")
+                        .c_str(),
+                    "y2_scale must be [floor(M/64)+groupNum, N, 2]"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

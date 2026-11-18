@@ -57,11 +57,11 @@ static graphStatus ValidateAttrs(gert::InferShapeContext* context)
                 return ge::GRAPH_FAILED);
     const int64_t* scaleAlg = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleAlg);
-    OP_CHECK_IF(*scaleAlg != 1,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg",
-                                                      std::to_string(*scaleAlg).c_str(),
-                                                      "The value of scale_alg must be 1"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        *scaleAlg != 1,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg", std::to_string(*scaleAlg).c_str(),
+                                              "The value of scale_alg must be 1"),
+        return ge::GRAPH_FAILED);
 
     const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
@@ -157,8 +157,7 @@ graphStatus InferShapeForGroupedDynamicMxQuantWithDualAxis(gert::InferShapeConte
 
     const int64_t xDimNum = xShape->GetDimNum();
     OP_CHECK_IF(xDimNum != 2,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
-                                                         std::to_string(xDimNum).c_str(),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
                                                          "The dimension count of x must be 2"),
                 return ge::GRAPH_FAILED);
     const int64_t groupDimNum = groupIndexShape->GetDimNum();
@@ -175,11 +174,10 @@ graphStatus InferShapeForGroupedDynamicMxQuantWithDualAxis(gert::InferShapeConte
                                                       Ops::Base::ToString(*groupIndexShape).c_str(),
                                                       "The shape of group_index must not be empty"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !IsUnknownDim(n) && n % SCALE_AXIS_UNIT != 0,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(*xShape).c_str(),
-                                              "The last dimension of x must be aligned to 64"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!IsUnknownDim(n) && n % SCALE_AXIS_UNIT != 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(*xShape).c_str(),
+                                                      "The last dimension of x must be aligned to 64"),
+                return ge::GRAPH_FAILED);
 
     if (SetOutputShapes(context, xShape, groupIndexShape) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
