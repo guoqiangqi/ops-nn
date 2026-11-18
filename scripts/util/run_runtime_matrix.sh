@@ -17,7 +17,7 @@
 #                       —— 验证"依赖以自定义 vendor 安装时 A 能调用成功"。
 #
 # 用法：
-#   run_runtime_matrix.sh --list <file "cat op"> --pkg-dir <results 目录> --out <输出目录> [--custom-deps <deps 安装根>]
+#   run_runtime_matrix.sh --list <file "cat op"> --pkg-dir <results 目录> --out <输出目录> [--custom-deps <依赖包安装根>]
 #
 # 说明：
 #   * 一个算子若无 test_aclnn_*.cpp 则回退 test_geir_*.cpp；两者都没有记为 NO_EXAMPLE；
@@ -29,7 +29,6 @@ LIST=""
 PKG_DIR=""
 OUT=""
 DEPS_ROOT=""
-DEPMAP=""
 C=${CANN_HOME:-/usr/local/Ascend/cann-9.3.0}
 REPO=""
 
@@ -39,7 +38,6 @@ while [ $# -gt 0 ]; do
     --pkg-dir) PKG_DIR=$2; shift 2 ;;
     --out) OUT=$2; shift 2 ;;
     --custom-deps) DEPS_ROOT=$2; shift 2 ;;
-    --depmap) DEPMAP=$2; shift 2 ;;
     --repo) REPO=$2; shift 2 ;;
     *) shift ;;
   esac
@@ -101,15 +99,34 @@ while read -r cat op; do
   [ -z "$op" ] && continue
   run_case "$op" "$cat" L ""
 
-  # 场景 C：每个根算子只验证一个依赖算子（按 depmap 指定，或取 deps 目录下第一个）
-  DEP_VENDOR=""
-  if [ -n "$DEPMAP" ] && [ -f "$DEPMAP" ]; then
-    DEP_VENDOR=$(awk -v o="$op" '$1 == o {print $2; exit}' "$DEPMAP")
+  # 场景 C：从 A 的包内保留的依赖目录里挑"一个"依赖算子，
+  # 使用它自己独立打包（同样式自包含包）后安装出的 vendor 目录。
+  if [ -n "$DEPS_ROOT" ]; then
+    A_VENDOR=$(ls -d "$PKG_DIR"/$op/install/vendors/*_nn 2>/dev/null | head -1)
+    DEP_NAME=""
+    if [ -n "$A_VENDOR" ]; then
+      for d in "$A_VENDOR"/op_impl/ai_core/tbe/*_impl/ascendc/*/; do
+        [ -d "$d" ] || continue
+        n=$(basename "$d")
+        case "$n" in
+          common|inc) continue ;;
+        esac
+        [ "$n" = "$op" ] && continue
+        DEP_NAME="$n"
+        break
+      done
+    fi
+    if [ -z "$DEP_NAME" ]; then
+      echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"C\",\"result\":\"NO_DEPENDENCY\"}" >> "$OUT/$op.jsonl"
+    else
+      DEP_VENDOR=$(ls -d "$DEPS_ROOT/$DEP_NAME/install/vendors/"*_nn 2>/dev/null | head -1)
+      if [ -z "$DEP_VENDOR" ] || [ ! -d "$DEP_VENDOR" ]; then
+        echo "{\"op\":\"$op\",\"cat\":\"$cat\",\"scenario\":\"C\",\"dep\":\"$DEP_NAME\",\"result\":\"NO_DEP_PACKAGE\"}" >> "$OUT/$op.jsonl"
+      else
+        run_case "$op" "$cat" C "$DEP_VENDOR"
+      fi
+    fi
   fi
-  if [ -z "$DEP_VENDOR" ] && [ -n "$DEPS_ROOT" ]; then
-    DEP_VENDOR=$(ls -d "$DEPS_ROOT"/*/install/vendors/*_nn 2>/dev/null | head -1)
-  fi
-  [ -n "$DEP_VENDOR" ] && [ -d "$DEP_VENDOR" ] && run_case "$op" "$cat" C "$DEP_VENDOR"
 done < "$LIST"
 
 echo "done: $(ls "$OUT"/*.jsonl 2>/dev/null | wc -l) ops in $OUT"
