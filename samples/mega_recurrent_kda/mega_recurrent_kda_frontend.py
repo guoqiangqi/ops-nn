@@ -1975,13 +1975,13 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
     """TP4/TP8 共用的 32 核主投影调度。"""
 
     def __init__(self, heads, rows, width, projection_row_capacity=2 * TILE, decode_panel_rows=32,
-                 bf16_mxfp8_decode=False):
+                 packed_mxfp8_decode=False):
         super().__init__(heads, rows, width)
         self.projection_groups = 4 * heads * TILE // width
         self.mxfp8_l2_cache_ctl = None
         self.projection_row_capacity = projection_row_capacity
         self.decode_panel_rows = decode_panel_rows
-        self.bf16_mxfp8_decode = bf16_mxfp8_decode
+        self.packed_mxfp8_decode = packed_mxfp8_decode
 
     @jit
     def main(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, n, logical_rows, enabled=True):
@@ -2067,7 +2067,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 if const_expr(c8_weight_pipeline):
                     # Raw QKV reads finish before Conv fills either history panel.
                     projection.mxfp8_raw_workspace = history_storage
-                    projection.mxfp8_bf16_arithmetic = self.bf16_mxfp8_decode
+                    projection.mxfp8_packed_output = self.packed_mxfp8_decode
                 batch_base = group * (self.main_rows // 8) + subblock * batches
                 if macro < 3 * self.num_heads // 2:
                     projection.matmul_hidden2(x, wqkv, group, macro)

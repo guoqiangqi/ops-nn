@@ -22,11 +22,11 @@ from test_mega_recurrent_kda import load_sample, npu_session as npu_session
 
 
 decode_panel = load_sample(
-    'mega_recurrent_kda/mega_recurrent_kda_common.py')._decode_mxfp8_panel_bf16
+    'mega_recurrent_kda/mega_recurrent_kda_common.py')._decode_mxfp8_panel_fp32_packed
 pytestmark = [pytest.mark.npu, pytest.mark.usefixtures('npu_session')]
 
 
-class _MXFP8BF16DecodeProbe:
+class _MXFP8FP32DecodeProbe:
     def __init__(self, panel_rows, fp8_type):
         self.panel_rows = panel_rows
         self.fp8_type = fp8_type
@@ -35,7 +35,7 @@ class _MXFP8BF16DecodeProbe:
     def device(self, payload: Tensor, scales: Tensor, output: Tensor):
         rows = self.panel_rows
         raw = Buffer(MemLoc.UB, dtypes.uint8, make_layout((rows, 256)))
-        # B8_TO_B16 reads 128 bytes from each 32-byte exponent row.
+        # Keep register-load padding outside the logical exponent rows.
         scale_storage = Buffer(MemLoc.UB, dtypes.uint8, make_layout((rows * 32 + 96,)))
         exponents = scale_storage.reinterpret(layout=make_layout((rows, 32)))
         decoded = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((rows * 256,))).reinterpret(
@@ -55,7 +55,7 @@ class _MXFP8BF16DecodeProbe:
 
 @pytest.mark.parametrize('panel_rows', [32, 64])
 @pytest.mark.parametrize('format_name', ['float8_e4m3fn', 'float8_e5m2'])
-def test_mxfp8_bf16_panel_all_payloads_and_exponents(panel_rows, format_name):
+def test_mxfp8_fp32_panel_all_payloads_and_exponents(panel_rows, format_name):
     """Cover NaNs, infinities, subnormals, overflow, underflow and signed zeros."""
     torch.set_num_threads(8)
     codes = torch.arange(256, dtype=torch.int16).to(torch.uint8)
@@ -64,7 +64,7 @@ def test_mxfp8_bf16_panel_all_payloads_and_exponents(panel_rows, format_name):
     scales = exponents[:, None].expand(256, 32).contiguous().npu()
     output_shape = (256 // panel_rows, panel_rows * 256)
     output = torch.empty(output_shape, dtype=torch.bfloat16, device='npu')
-    probe = dsl.compile(_MXFP8BF16DecodeProbe(panel_rows, getattr(dtypes, format_name)).run,
+    probe = dsl.compile(_MXFP8FP32DecodeProbe(panel_rows, getattr(dtypes, format_name)).run,
         TensorSpec((256, 256), dtypes.uint8), TensorSpec((256, 32), dtypes.uint8),
         TensorSpec(output_shape, dtypes.bfloat16))
     try:

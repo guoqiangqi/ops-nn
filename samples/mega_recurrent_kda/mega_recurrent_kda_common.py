@@ -22,7 +22,7 @@ from cannbotdsl.ops.memcpy import copy_options, mem_copy
 from cannbotdsl.ops.reg import PackMode, update_mask, vcast, vload, vstore_pack, vneg, vexp, vadds, vdiv, vdups, vstore, vload_broadcast, vadd, vmul, vmuls
 from cannbotdsl.ops.reg import (
     RegLayout, UnpackMode, varange, veq, vgather_reg, vload_unpack, vpack,
-    vreinterpret, vreinterpret_lanes, vselect, vshl, vshr, vstore_strided, vbitwise_and, vbitwise_xor,
+    vreinterpret, vreinterpret_lanes, vselect, vshl, vshr, vstore_strided, vbitwise_and,
 )
 from cannbotdsl.ops.arch import get_subblock_id
 from cannbotdsl.ring_buffer import RingBuffer
@@ -126,75 +126,55 @@ def _decode_mx_panel(payload, exponent, nz, fp8_type, panel_rows):
 
 
 @jit
-def _decode_mxfp8_panel_bf16(payload, exponent, nz, fp8_type, panel_rows):
-    """Decode 128 values per vector with an exact FP8 magnitude lookup in BF16."""
+def _decode_mxfp8_panel_fp32_packed(payload, exponent, nz, fp8_type, panel_rows):
+    """Scale native FP8 conversions in FP32 and publish packed BF16 vectors."""
     src = payload.reinterpret(layout=make_layout((panel_rows * PROJECTION_KC,)))
     tags = exponent.reinterpret(layout=make_layout((panel_rows * _MX_SCALE_PITCH,)))
-    if const_expr(fp8_type == dtypes.float8_e4m3fn):
-        mantissa_shift = 4
-        exponent_bias = 0x3c00
-        subnormals = (0, 0x3b00, 0x3b80, 0x3bc0, 0x3c00, 0x3c20, 0x3c40, 0x3c60)
-    else:
-        mantissa_shift = 5
-        exponent_bias = 0x3800
-        subnormals = (0, 0x3780, 0x3800, 0x3840)
     with vf(mode="simd"):
+        mask8, _ = update_mask(256, elem_bits=8)
+        mask32, _ = update_mask(64, elem_bits=32)
         mask16, _ = update_mask(128, elem_bits=16)
         lanes = varange(0, dtypes.uint16)
-        lookup = vadd(vshl(lanes, mantissa_shift, mask=mask16),
-            vdups(exponent_bias, dtypes.uint16, mask=mask16), mask=mask16)
-        for code in range_constexpr(len(subnormals)):
-            lookup = vselect(vdups(subnormals[code], dtypes.uint16, mask=mask16), lookup,
-                cond_mask=veq(lanes, vdups(code, dtypes.uint16, mask=mask16), mask=mask16))
-        if const_expr(fp8_type == dtypes.float8_e4m3fn):
-            lookup = vselect(vdups(0x7fc0, dtypes.uint16, mask=mask16), lookup,
-                cond_mask=veq(lanes, vdups(127, dtypes.uint16, mask=mask16), mask=mask16))
-        else:
-            lookup = vselect(vdups(0x7f80, dtypes.uint16, mask=mask16), lookup,
-                cond_mask=veq(lanes, vdups(124, dtypes.uint16, mask=mask16), mask=mask16))
-            for code in range_constexpr(125, 128):
-                lookup = vselect(vdups(0x7fc0, dtypes.uint16, mask=mask16), lookup,
-                    cond_mask=veq(lanes, vdups(code, dtypes.uint16, mask=mask16), mask=mask16))
-        magnitude_mask = vdups(127, dtypes.uint16, mask=mask16)
-        sign_mask = vdups(128, dtypes.uint16, mask=mask16)
-        groups = vshr(lanes, 5, mask=mask16)
-        indices = (groups, vadd(groups, vdups(4, dtypes.uint16, mask=mask16), mask=mask16))
+        even_lanes = veq(vbitwise_and(lanes, vdups(1, dtypes.uint16, mask=mask16), mask=mask16),
+            vdups(0, dtypes.uint16, mask=mask16), mask=mask16)
+        # Each K32 scale serves 16 even lanes and 16 odd lanes.
+        groups = vshr(varange(0, dtypes.uint32), 4, mask=mask32)
+        indices = (groups, vadd(groups, vdups(4, dtypes.uint32, mask=mask32), mask=mask32))
         for row in range(panel_rows):
-            raw_scale = vload_unpack(tags, row * _MX_SCALE_PITCH, unpack_mode=UnpackMode.B8_TO_B16)
-            codes = vreinterpret_lanes(raw_scale, dtypes.uint16)
-            bits = vshl(codes, 7, mask=mask16)
-            bits = vselect(vdups(0x0040, dtypes.uint16, mask=mask16), bits,
-                cond_mask=veq(codes, vdups(0, dtypes.uint16, mask=mask16), mask=mask16))
-            bits = vselect(vdups(0x7fc0, dtypes.uint16, mask=mask16), bits,
-                cond_mask=veq(codes, vdups(255, dtypes.uint16, mask=mask16), mask=mask16))
-            scales = vreinterpret_lanes(bits, dtypes.bfloat16)
+            raw_scale = vload_unpack(tags, row * _MX_SCALE_PITCH, unpack_mode=UnpackMode.B8_TO_B32)
+            scales = _e8m0_to_f32(vreinterpret_lanes(raw_scale, dtypes.uint32), mask32)
             for k_half in range_constexpr(2):
                 raw = vload_unpack(src, row * PROJECTION_KC + 128 * k_half,
                     unpack_mode=UnpackMode.B8_TO_B16)
-                encoded = vreinterpret_lanes(raw, dtypes.uint16)
-                magnitude = vgather_reg(lookup, vbitwise_and(encoded, magnitude_mask, mask=mask16))
-                sign = vshl(vbitwise_and(encoded, sign_mask, mask=mask16), 8, mask=mask16)
-                values = vreinterpret_lanes(vbitwise_xor(magnitude, sign, mask=mask16), dtypes.bfloat16)
-                decoded = vmul(values, vgather_reg(scales, indices[k_half]), mask=mask16)
+                encoded = vreinterpret_lanes(raw, fp8_type)
+                even_fp32 = vcast(encoded, dtypes.float32, mask=mask8, reg_layout=RegLayout.ZERO)
+                odd_fp32 = vcast(encoded, dtypes.float32, mask=mask8, reg_layout=RegLayout.TWO)
+                factors = vgather_reg(scales, indices[k_half])
+                even_bf16 = vcast(vmul(even_fp32, factors, mask=mask32), dtypes.bfloat16,
+                    mask=mask32, reg_layout=RegLayout.ZERO)
+                odd_bf16 = vcast(vmul(odd_fp32, factors, mask=mask32), dtypes.bfloat16,
+                    mask=mask32, reg_layout=RegLayout.ONE)
+                values = vreinterpret_lanes(vselect(vreinterpret_lanes(even_bf16, dtypes.uint16),
+                    vreinterpret_lanes(odd_bf16, dtypes.uint16), cond_mask=even_lanes), dtypes.bfloat16)
                 vstore_strided(nz, k_half * 128 * panel_rows + row * 16,
-                    decoded, mask16, block_stride=panel_rows)
+                    values, mask16, block_stride=panel_rows)
 
 
 class _QKVWeightPanelMXFP8Dequant:
     """Produce the current K panel and hand it to Cube through a dedicated L1 ring."""
 
     def __init__(self, width, panel_rows=None, *, direct_cache_ctl=False, raw_workspace=None,
-                 bf16_arithmetic=False):
+                 packed_output=False):
         self.width = width
         self.direct_cache_ctl = direct_cache_ctl
-        self.bf16_arithmetic = bf16_arithmetic
+        self.packed_output = packed_output
         self.panel_rows = panel_rows or (64 if width == TILE else 32)
         self.load_rows = 64 if width == 2 * TILE and direct_cache_ctl else self.panel_rows
         self.payload_bytes = self.load_rows * PROJECTION_KC
         self.input_bytes = self.payload_bytes + self.load_rows * _MX_SCALE_PITCH
         self.l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((width, PROJECTION_KC)), depth=2)
-        # The wider unpack reads 128 scale bytes, including the final row's tail.
-        scale_guard = 3 * _MX_SCALE_PITCH if bf16_arithmetic else _MX_SCALE_PITCH
+        # Reserve tail space for unpacked register reads.
+        scale_guard = 3 * _MX_SCALE_PITCH if packed_output else _MX_SCALE_PITCH
         self.shared_raw_slots = raw_workspace is not None
         if self.shared_raw_slots:
             history = raw_workspace.reinterpret(
@@ -232,7 +212,7 @@ class _QKVWeightPanelMXFP8Dequant:
     @jit
     def _decode_and_publish_panel(self, weight, l1_slot, panel, subblock, inputs=None):
         rows = self.panel_rows
-        decode = _decode_mxfp8_panel_bf16 if self.bf16_arithmetic else _decode_mx_panel
+        decode = _decode_mxfp8_panel_fp32_packed if self.packed_output else _decode_mx_panel
         if const_expr(inputs is None):
             inputs = self.raw.next_read()
         if const_expr(self.load_rows == rows):
@@ -842,7 +822,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
     mx_panel_rows = 32
     mxfp8_l2_cache_ctl = None
     mxfp8_raw_workspace = None
-    mxfp8_bf16_arithmetic = False
+    mxfp8_packed_output = False
     column_panels = 2
 
     @jit
@@ -915,7 +895,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
         if const_expr(isinstance(w, (_MXQKVWeight, _AIVBF16QKVWeight))):
             mx_panel = (
                 _QKVWeightPanelMXFP8Dequant(width, self.mx_panel_rows, direct_cache_ctl=cache_override,
-                    raw_workspace=self.mxfp8_raw_workspace, bf16_arithmetic=self.mxfp8_bf16_arithmetic)
+                    raw_workspace=self.mxfp8_raw_workspace, packed_output=self.mxfp8_packed_output)
                 if isinstance(w, _MXQKVWeight) else _AIVBF16QKVPanel(width)
             )
             if const_expr(cache_override):
