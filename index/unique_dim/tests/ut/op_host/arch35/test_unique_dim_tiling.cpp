@@ -476,3 +476,11 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_1d)
 
     // dlog_setlevel((0, 3, 0));
 }
+
+TEST_F(UniqueDimTilingTest, err_tiling_ctx_null_ez1008)
+{
+    std::string op_type("UniqueDim");
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    ASSERT_NE(op_impl, nullptr);
+    EXPECT_EQ(op_impl->tiling(nullptr), ge::GRAPH_FAILED);
+}

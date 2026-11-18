@@ -66,33 +66,63 @@ static std::string Shape2String(const T& shape)
     return oss.str();
 }
 
+// Tiling阶段平台信息/策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "MxToBlockMxQuant" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 static ge::graphStatus CheckDtype(const gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "CheckDtype begin.");
     auto inputXPtr = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
-    OP_CHECK_IF(INPUT_SUPPORT_DTYPE_SET.count(inputXPtr->GetDataType()) == 0,
-                OP_LOGE(context->GetNodeName(), "Input x dtype not supported."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        INPUT_SUPPORT_DTYPE_SET.count(inputXPtr->GetDataType()) == 0,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                              ge::TypeUtils::DataTypeToSerialString(inputXPtr->GetDataType()).c_str(),
+                                              "supported dtypes are DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2"),
+        return ge::GRAPH_FAILED);
 
     auto inputMxscalePtr = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputMxscalePtr);
     OP_CHECK_IF(MXSCALE_SUPPORT_DTYPE_SET.count(inputMxscalePtr->GetDataType()) == 0,
-                OP_LOGE(context->GetNodeName(), "Input mxscale dtype not supported."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "mxscale",
+                    ge::TypeUtils::DataTypeToSerialString(inputMxscalePtr->GetDataType()).c_str(),
+                    "the supported dtype is DT_FLOAT8_E8M0"),
+                return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
-    OP_CHECK_IF(Y_SUPPORT_DTYPE_SET.count(outputYPtr->GetDataType()) == 0,
-                OP_LOGE(context->GetNodeName(), "Output y dtype not supported."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        Y_SUPPORT_DTYPE_SET.count(outputYPtr->GetDataType()) == 0,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "y",
+                                              ge::TypeUtils::DataTypeToSerialString(outputYPtr->GetDataType()).c_str(),
+                                              "supported dtypes are DT_FLOAT8_E5M2 and DT_FLOAT8_E4M3FN"),
+        return ge::GRAPH_FAILED);
 
     auto outputScale1Ptr = context->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputScale1Ptr);
     OP_CHECK_IF(SCALE_SUPPORT_DTYPE_SET.count(outputScale1Ptr->GetDataType()) == 0,
-                OP_LOGE(context->GetNodeName(), "Output scale1 dtype not supported."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "scale1",
+                    ge::TypeUtils::DataTypeToSerialString(outputScale1Ptr->GetDataType()).c_str(),
+                    "the supported dtype is DT_FLOAT8_E8M0"),
+                return ge::GRAPH_FAILED);
 
     auto outputScale2Ptr = context->GetOutputDesc(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputScale2Ptr);
     OP_CHECK_IF(SCALE_SUPPORT_DTYPE_SET.count(outputScale2Ptr->GetDataType()) == 0,
-                OP_LOGE(context->GetNodeName(), "Output scale2 dtype not supported."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "scale2",
+                    ge::TypeUtils::DataTypeToSerialString(outputScale2Ptr->GetDataType()).c_str(),
+                    "the supported dtype is DT_FLOAT8_E8M0"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -111,17 +141,19 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, MxToBlockMxQu
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
 
-    OP_CHECK_IF(DST_TYPE_SUPPORT_SET.count(tilingParam.dstType) == 0,
-                OP_LOGE(context->GetNodeName(), "dst_type[%ld] only supports 35 (FLOAT8_E5M2) or 36 (FLOAT8_E4M3FN).",
-                        tilingParam.dstType),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        DST_TYPE_SUPPORT_SET.count(tilingParam.dstType) == 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type", std::to_string(tilingParam.dstType),
+                                              "supported values are 35 (FLOAT8_E5M2) and 36 (FLOAT8_E4M3FN)"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((yDtype == ge::DT_FLOAT8_E5M2 && tilingParam.dstType != 35) ||
                     (yDtype == ge::DT_FLOAT8_E4M3FN && tilingParam.dstType != 36),
-                OP_LOGE(context->GetNodeName(),
-                        "y's data type [%s] and dst_type [%ld] do not correspond. "
-                        "FLOAT8_E5M2 / FLOAT8_E4M3FN map to dst_type 35 / 36 respectively, please check.",
-                        Ops::Base::ToString(static_cast<ge::DataType>(yDtype)).c_str(), tilingParam.dstType),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "y, dst_type",
+                    Ops::Base::ToString(static_cast<ge::DataType>(yDtype)) + ", " + std::to_string(tilingParam.dstType),
+                    "the dtype of output y must correspond to attr dst_type: 35 for FLOAT8_E5M2 and 36 for "
+                    "FLOAT8_E4M3FN"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -134,19 +166,25 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
 
-    OP_CHECK_IF(xShape.GetDimNum() < MIN_DIM_NUM || xShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context->GetNodeName(), "Input x rank[%zu] should be in [2, 3].", xShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape.GetDimNum() < MIN_DIM_NUM || xShape.GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()),
+                                                 "the rank of input x must be in [2, 3]"),
+        return ge::GRAPH_FAILED);
 
     if (xShape.GetDim(xShape.GetDimNum() - 1) % DIGIT_TWO != 0) {
-        OP_LOGE(context->GetNodeName(), "The last dimension must be even.");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
+                                                 std::to_string(xShape.GetDim(xShape.GetDimNum() - 1)),
+                                                 "the last dimension of input x must be even");
         return ge::GRAPH_FAILED;
     }
 
     // 放宽-2轴约束：原要求secondLastDim%64==0，现允许任意正整数。
     // 不对齐场景（M%64!=0）由rowMode=1(NOT_ALIGNED)兜底切分模板处理。
     int64_t secondLastDim = xShape.GetDim(xShape.GetDimNum() - DIGIT_TWO);
-    OP_CHECK_IF(secondLastDim <= 0, OP_LOGE(context->GetNodeName(), "The -2 dim[%ld] must be positive.", secondLastDim),
+    OP_CHECK_IF(secondLastDim <= 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(secondLastDim),
+                                                         "dim[-2] of input x must be positive"),
                 return ge::GRAPH_FAILED);
 
     auto mxScaleShapePtr = context->GetInputShape(1);
@@ -157,43 +195,59 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context)
     int64_t mxScaleAxisDim = (CeilDiv(xShape.GetDim(xShape.GetDimNum() - 1), BLOCK_SIZE) + DIGIT_ONE) / DIGIT_TWO;
     expectedMxScaleShape.SetDim(xShape.GetDimNum() - 1, mxScaleAxisDim);
     expectedMxScaleShape.AppendDim(DIGIT_TWO);
-    OP_CHECK_IF(expectedMxScaleShape != mxScaleShape,
-                OP_LOGE(context->GetNodeName(), "Input mxscale shape %s incorrect, expected %s.",
-                        Shape2String(mxScaleShape).c_str(), Shape2String(expectedMxScaleShape).c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        expectedMxScaleShape != mxScaleShape,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "mxscale", Shape2String(mxScaleShape),
+                                              ("the expected shape is " + Shape2String(expectedMxScaleShape)).c_str()),
+        return ge::GRAPH_FAILED);
 
     auto yShapePtr = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
-    OP_CHECK_IF(yShapePtr->GetStorageShape() != xShape,
-                OP_LOGE(context->GetNodeName(), "Output y shape must be same with input x shape."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        yShapePtr->GetStorageShape() != xShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "y, x",
+                                               Shape2String(yShapePtr->GetStorageShape()) + ", " + Shape2String(xShape),
+                                               "the shape of output y must be the same as the shape of input x"),
+        return ge::GRAPH_FAILED);
 
     auto scale1ShapePtr = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, scale1ShapePtr);
     auto scale1Shape = scale1ShapePtr->GetStorageShape();
     OP_CHECK_IF(scale1Shape.GetDimNum() != xShape.GetDimNum() + 1,
-                OP_LOGE(context->GetNodeName(), "Output scale1 rank incorrect."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "scale1",
+                                                         std::to_string(scale1Shape.GetDimNum()),
+                                                         "the rank of output scale1 must be the rank of input x "
+                                                         "plus 1"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(scale1Shape != mxScaleShape,
-                OP_LOGE(context->GetNodeName(), "Output scale1 shape %s incorrect, expected %s.",
-                        Shape2String(scale1Shape).c_str(), Shape2String(mxScaleShape).c_str()),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "scale1", Shape2String(scale1Shape),
+                    ("the expected shape is the shape of input mxscale " + Shape2String(mxScaleShape)).c_str()),
                 return ge::GRAPH_FAILED);
 
     auto scale2ShapePtr = context->GetOutputShape(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, scale2ShapePtr);
     auto scale2Shape = scale2ShapePtr->GetStorageShape();
     OP_CHECK_IF(scale2Shape.GetDimNum() != xShape.GetDimNum() + 1,
-                OP_LOGE(context->GetNodeName(), "Output scale2 rank incorrect."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "scale2",
+                                                         std::to_string(scale2Shape.GetDimNum()),
+                                                         "the rank of output scale2 must be the rank of input x "
+                                                         "plus 1"),
+                return ge::GRAPH_FAILED);
     int64_t expectedScale2Dim3 = ((CeilDiv(xShape.GetDim(xShape.GetDimNum() - DIGIT_TWO), BLOCK_SIZE) + DIGIT_ONE) /
                                   DIGIT_TWO) *
                                  DIGIT_TWO / DIGIT_TWO;
     int64_t expectedScale2Dim2 = xShape.GetDim(xShape.GetDimNum() - DIGIT_ONE);
     OP_CHECK_IF(xShape.GetDimNum() == 3 && scale2Shape.GetDim(0) != xShape.GetDim(0),
-                OP_LOGE(context->GetNodeName(), "Output scale2 shape %s incorrect.", Shape2String(scale2Shape).c_str()),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "scale2", Shape2String(scale2Shape),
+                                                      "dim[0] of output scale2 must be equal to dim[0] of input x"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(scale2Shape.GetDim(scale2Shape.GetDimNum() - DIM_OFFSET_3) != expectedScale2Dim3 ||
                     scale2Shape.GetDim(scale2Shape.GetDimNum() - DIGIT_TWO) != expectedScale2Dim2 ||
                     scale2Shape.GetDim(scale2Shape.GetDimNum() - 1) != DIGIT_TWO,
-                OP_LOGE(context->GetNodeName(), "Output scale2 shape %s incorrect.", Shape2String(scale2Shape).c_str()),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "scale2", Shape2String(scale2Shape),
+                                                      "the last three dims of output scale2 must match the "
+                                                      "expected scale2 shape derived from input x"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -207,14 +261,20 @@ static ge::graphStatus GetPlatInfo(const gert::TilingContext* context, MxToBlock
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
 
     tilingParam.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(tilingParam.totalCoreNum <= 0, OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+    OP_CHECK_IF(tilingParam.totalCoreNum <= 0,
+                ReportTilingStageError(context->GetNodeName(),
+                                       "failed to obtain a positive AIV core num from platform info, got " +
+                                           std::to_string(tilingParam.totalCoreNum)),
                 return ge::GRAPH_FAILED);
 
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParam.ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF(tilingParam.ubSize <= 0, OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.ubSize <= 0,
+        ReportTilingStageError(context->GetNodeName(), "failed to obtain a positive UB size from platform info, got " +
+                                                           std::to_string(tilingParam.ubSize)),
+        return ge::GRAPH_FAILED);
 
     tilingParam.vfLen = Ops::Base::GetVRegSize(context);
     return ge::GRAPH_SUCCESS;
@@ -329,16 +389,16 @@ ge::graphStatus Tiling4MxToBlockMxQuant(gert::TilingContext* context)
     MxToBlockMxQuantTilingParam tilingParam;
 
     OP_CHECK_IF(CheckDtype(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "The data type check failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "The data type check failed."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetAttr(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "The attr get failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "The attr get failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckShape(context) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "The shape check failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetPlatInfo(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GetPlatInfo failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetPlatInfo failed."), return ge::GRAPH_FAILED);
 
     // 按M是否64倍数选择模板：rowMode=0走对齐模板，rowMode=1走非对齐模板。
     // 两套模板共用同一套切分与搬运，仅Compute路径不同。
@@ -349,7 +409,7 @@ ge::graphStatus Tiling4MxToBlockMxQuant(gert::TilingContext* context)
     tilingParam.rowMode = (MForMode % (BLOCK_SIZE * DIGIT_TWO) == 0) ? TPL_ROW_ALIGNED : TPL_ROW_NOT_ALIGNED;
 
     OP_CHECK_IF(DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "DoTiling failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "DoTiling failed."), return ge::GRAPH_FAILED);
 
     SetTilingKeyParam(context, tilingParam);
 
@@ -357,7 +417,8 @@ ge::graphStatus Tiling4MxToBlockMxQuant(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
 
     OP_CHECK_IF(SetTilingData(tilingData, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "SetTilingData set tiling data fail."),
+                return ge::GRAPH_FAILED);
 
     context->SetBlockDim(tilingData->usedCoreNum);
     size_t* workspaces = context->GetWorkspaceSizes(1);

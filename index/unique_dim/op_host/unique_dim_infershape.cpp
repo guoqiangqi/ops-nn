@@ -34,7 +34,8 @@ static ge::graphStatus InferShape4UniqueDim(gert::InferShapeContext* context)
     if (attrs != nullptr && attrs->GetAttrNum() >= 1) {
         const int64_t* dim = attrs->GetAttrPointer<int64_t>(0);
         if (dim != nullptr && *dim != 0) {
-            OP_LOGE(context->GetNodeName(), "UniqueDim only supports dim=0, got dim=%ld", *dim);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(*dim),
+                                                  "the only supported value of attr dim is 0");
             return GRAPH_FAILED;
         }
     }

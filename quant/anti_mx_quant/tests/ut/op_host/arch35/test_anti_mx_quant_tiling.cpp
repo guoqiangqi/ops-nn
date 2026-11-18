@@ -221,3 +221,150 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_mxscale_shape)
     ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData,
                     ge::GRAPH_FAILED);
 }
+
+// ======== Error path coverage tests (EZ9999 remediation) ========
+
+static void ExecuteErrTestCase(ge::DataType xDtype, ge::DataType mxscaleDtype, ge::DataType yDtype,
+                               gert::StorageShape xShape, gert::StorageShape mxScaleShape, gert::StorageShape yShape,
+                               int64_t axis, int64_t dstType, const std::string& hwInfo)
+{
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_versions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    GetPlatFormInfos(hwInfo.c_str(), soc_infos, aicore_spec, intrinsics);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::AntiMxQuantCompileInfo compile_info;
+    std::string op_type("AntiMxQuant");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_versions);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_ptr = reinterpret_cast<gert::ContinuousVector*>(ws.get());
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape, &mxScaleShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, mxscaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom(axis)},
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstType)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_ptr)
+                      .Build();
+    gert::TilingContext* ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx->GetPlatformInfo(), nullptr);
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    EXPECT_EQ(tiling_func(ctx), ge::GRAPH_FAILED);
+}
+
+static const std::string amxDefHw = R"({
+    "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                      "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                      "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                      "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                      "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}
+})";
+static const std::string amxCoreZeroHw = R"({
+    "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                      "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                      "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                      "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                      "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 0}
+})";
+
+TEST_F(AntiMxQuantTiling, err_mxscale_dtype)
+{
+    gert::StorageShape x = {{64, 64}, {64, 64}};
+    gert::StorageShape ms = {{64, 1, 2}, {64, 1, 2}};
+    gert::StorageShape y = {{64, 64}, {64, 64}};
+    ExecuteErrTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT16, ge::DT_FLOAT16, x, ms, y, -1, 1, amxDefHw);
+}
+
+TEST_F(AntiMxQuantTiling, err_x_rank_8)
+{
+    gert::StorageShape x = {{1, 2, 3, 4, 5, 6, 7, 8}, {1, 2, 3, 4, 5, 6, 7, 8}};
+    gert::StorageShape ms = {{1, 2, 3, 4, 5, 6, 7, 1, 2}, {1, 2, 3, 4, 5, 6, 7, 1, 2}};
+    gert::StorageShape y = {{1, 2, 3, 4, 5, 6, 7, 8}, {1, 2, 3, 4, 5, 6, 7, 8}};
+    ExecuteErrTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT16, x, ms, y, -1, 1, amxDefHw);
+}
+
+TEST_F(AntiMxQuantTiling, err_x_fp4_last_dim_odd)
+{
+    gert::StorageShape x = {{64, 63}, {64, 63}};
+    gert::StorageShape ms = {{64, 1, 2}, {64, 1, 2}};
+    gert::StorageShape y = {{64, 63}, {64, 63}};
+    ExecuteErrTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT16, x, ms, y, -1, 1, amxDefHw);
+}
+
+TEST_F(AntiMxQuantTiling, err_axis_not_tail)
+{
+    gert::StorageShape x = {{64, 64}, {64, 64}};
+    gert::StorageShape ms = {{64, 1, 2}, {64, 1, 2}};
+    gert::StorageShape y = {{64, 64}, {64, 64}};
+    ExecuteErrTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT16, x, ms, y, 0, 1, amxDefHw);
+}
+
+TEST_F(AntiMxQuantTiling, err_y_shape_mismatch)
+{
+    gert::StorageShape x = {{64, 64}, {64, 64}};
+    gert::StorageShape ms = {{64, 1, 2}, {64, 1, 2}};
+    gert::StorageShape y = {{64, 128}, {64, 128}};
+    ExecuteErrTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT16, x, ms, y, -1, 1, amxDefHw);
+}
+
+TEST_F(AntiMxQuantTiling, err_mxscale_rank_9)
+{
+    gert::StorageShape x = {{64, 64}, {64, 64}};
+    gert::StorageShape ms = {{1, 2, 3, 4, 5, 6, 7, 8, 2}, {1, 2, 3, 4, 5, 6, 7, 8, 2}};
+    gert::StorageShape y = {{64, 64}, {64, 64}};
+    ExecuteErrTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT16, x, ms, y, -1, 1, amxDefHw);
+}
+
+TEST_F(AntiMxQuantTiling, err_dst_type_y_mismatch)
+{
+    // y is FLOAT16 (maps to dst_type 1) but dst_type is 0 (FLOAT)
+    gert::StorageShape x = {{64, 64}, {64, 64}};
+    gert::StorageShape ms = {{64, 1, 2}, {64, 1, 2}};
+    gert::StorageShape y = {{64, 64}, {64, 64}};
+    ExecuteErrTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT16, x, ms, y, -1, 0, amxDefHw);
+}
+
+TEST_F(AntiMxQuantTiling, err_core_num_zero_ez1008)
+{
+    gert::StorageShape x = {{64, 64}, {64, 64}};
+    gert::StorageShape ms = {{64, 1, 2}, {64, 1, 2}};
+    gert::StorageShape y = {{64, 64}, {64, 64}};
+    ExecuteErrTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT16, x, ms, y, -1, 1, amxCoreZeroHw);
+}
+
+// Trigger tail-axis split search failure: x={0,64} -> rowBlockLoopNum=0 -> allTiling empty -> EZ1008
+TEST_F(AntiMxQuantTiling, err_tail_axis_split_empty_ez1008)
+{
+    gert::StorageShape x = {{0, 64}, {0, 64}};      // row=0 -> rowBlockLoopNum=0
+    gert::StorageShape ms = {{0, 1, 2}, {0, 1, 2}}; // expected mxscale for x={0,64}
+    gert::StorageShape y = {{0, 64}, {0, 64}};
+    ExecuteErrTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT16, x, ms, y, -1, 1, amxDefHw);
+}

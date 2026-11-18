@@ -72,9 +72,11 @@ graphStatus InferShapeForDynamicBlockHiF4Quant(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_CHECK_IF(xShape->GetDimNum() < MIN_DIM_NUM || xShape->GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [2, 7].", xShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape->GetDimNum() < MIN_DIM_NUM || xShape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()),
+                                                 "the rank of input x must be in [2, 7]"),
+        return ge::GRAPH_FAILED);
 
     // y.shape = x.shape
     *yShape = *xShape;

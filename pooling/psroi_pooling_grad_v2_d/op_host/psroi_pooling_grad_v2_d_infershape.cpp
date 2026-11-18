@@ -23,6 +23,16 @@ using namespace ge;
 
 namespace ops {
 namespace {
+
+// Infershape阶段框架契约类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "PSROIPoolingGradV2D" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 constexpr size_t X_INDEX = 0;
 constexpr size_t ROIS_INDEX = 1;
 constexpr size_t Y_INDEX = 0;
@@ -174,8 +184,10 @@ static void SetOutputShape(gert::Shape* y, int64_t batch, const InferAttrs& attr
 
 static ge::graphStatus InferShapePSROIPoolingGradV2D(gert::InferShapeContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("PSROIPoolingGradV2D", "InferShapeContext must be non-null, got nullptr"),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        context == nullptr,
+        ReportTilingStageError("PSROIPoolingGradV2D", "the InferShapeContext obtained from the framework is null"),
+        return GRAPH_FAILED);
     const gert::Shape* x = context->GetInputShape(X_INDEX);
     const gert::Shape* rois = context->GetInputShape(ROIS_INDEX);
     gert::Shape* y = context->GetOutputShape(Y_INDEX);
