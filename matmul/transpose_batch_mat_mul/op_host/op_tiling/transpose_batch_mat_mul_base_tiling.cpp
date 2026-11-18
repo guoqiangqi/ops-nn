@@ -23,7 +23,6 @@
 #include "matmul/common/op_host/log_format_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
-#include "graph/utils/type_utils.h"
 #include "../../op_kernel/transpose_batch_mat_mul_tiling_key.h"
 
 using namespace optiling::transpose_batch_mat_mul;
@@ -453,11 +452,7 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::CheckArgs()
     idx++;
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) { // bias is input index 2
         args_.hasBias = true;
-        if (context_->GetOptionalInputDesc(BIAS_IDX) == nullptr) {
-            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "bias",
-                                                     "bias can not be null when hasBias is true");
-            return ge::GRAPH_FAILED;
-        }
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(BIAS_IDX));
     }
     auto* shapeScale = context_->GetOptionalInputShape(SCALE_IDX);
     if (shapeScale != nullptr) {
@@ -548,31 +543,13 @@ static ge::graphStatus OpSpecificCheck(const optiling::matmul_v3::MatmulV3Args& 
                 return ge::GRAPH_SUCCESS;
             }
         }
-        std::string paramNames = "x1, x2, y";
-        std::string dtypeStr = ge::TypeUtils::DataTypeToSerialString(args.aType) + ", " +
-                               ge::TypeUtils::DataTypeToSerialString(args.bType) + ", " +
-                               ge::TypeUtils::DataTypeToSerialString(args.cType);
-        if (args.hasBias) {
-            paramNames += ", bias";
-            dtypeStr += ", " + ge::TypeUtils::DataTypeToSerialString(args.biasType);
-        }
-        std::string supportedStr;
-        for (const auto& supported : dtypeSuportList) {
-            if (!supportedStr.empty()) {
-                supportedStr += "; ";
-            }
-            supportedStr += "(";
-            const size_t supportedNum = args.hasBias ? supported.size() : supported.size() - 1;
-            for (size_t i = 0; i < supportedNum; ++i) {
-                if (i != 0) {
-                    supportedStr += ", ";
-                }
-                supportedStr += ge::TypeUtils::DataTypeToSerialString(supported[i]);
-            }
-            supportedStr += ")";
-        }
-        const std::string reason = "the supported dtype combinations are: " + supportedStr;
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(args.opName, paramNames.c_str(), dtypeStr.c_str(), reason.c_str());
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            args.opName, "x1, x2, y, bias",
+            Ops::NN::FormatString("%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
+                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str(),
+                                  args.hasBias ? Ops::Base::ToString(args.biasType).c_str() : "undefined")
+                .c_str(),
+            Ops::NN::FormatString("The dtypes of %s must be in the supported combinations", "x1, x2, y, bias").c_str());
         return ge::GRAPH_FAILED;
     };
     return isValidDtype(dtype);
@@ -656,9 +633,10 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShapeBias()
                         return ge::GRAPH_FAILED);
         const int64_t biasValue = biasShape.GetDim(biasShape.GetDimNum() - 1);
         if (args_.nOriValue != static_cast<uint64_t>(biasValue)) {
-            const std::string reason = "the value must be equal to n (" + std::to_string(args_.nOriValue) + ")";
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "bias", std::to_string(biasValue).c_str(),
-                                                  reason.c_str());
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                args_.opName, "bias, x2",
+                Ops::NN::FormatString("bias[%ld], n[%lu]", biasValue, args_.nOriValue).c_str(),
+                "The last dimension of bias must be equal to the n-axis of x2");
             return ge::GRAPH_FAILED;
         }
     }
