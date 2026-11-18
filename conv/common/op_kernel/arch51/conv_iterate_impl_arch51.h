@@ -66,6 +66,11 @@ __aicore__ inline void Iterate<Intf, ImplType>::InitIterParam(Intf* self, Iterat
         iterParam.kAL0Tail = AlignB(singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW %
                              self->ctx.convTilingData->kL0;
         iterParam.kAL0Tail = iterParam.kAL0Tail == 0 ? self->ctx.convTilingData->kL0 : iterParam.kAL0Tail;
+        // a16w8: re-calculate kL0Tail from the fmap-aligned K total, same source
+        // as ddr2l0LoopK, so the tail L1->L0B load covers the real remaining K.
+        iterParam.kL0Tail = AlignB(singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW %
+                            self->ctx.convTilingData->kL0;
+        iterParam.kL0Tail = iterParam.kL0Tail == 0 ? self->ctx.convTilingData->kL0 : iterParam.kL0Tail;
         // update A16W8 loopk iter num
         iterParam.ddr2l0LoopK = CeilDiv(
             AlignB(singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW,
