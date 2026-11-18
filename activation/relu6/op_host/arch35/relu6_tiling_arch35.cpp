@@ -25,6 +25,7 @@
 
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
+#include "graph/utils/type_utils.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "../../op_kernel/arch35/relu6_tiling_data.h"
@@ -68,18 +69,24 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto inputShapeX = inputX->GetStorageShape();
     // 维度校验：仅支持 1D~8D（proto 契约），拒绝 0 维标量与超过 8 维的输入
     OP_CHECK_IF(inputShapeX.GetDimNum() < RELU6_MIN_RANK || inputShapeX.GetDimNum() > RELU6_MAX_RANK,
-                OP_LOGE(context, "Relu6: input rank %zu is out of supported range [1, 8]", inputShapeX.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(inputShapeX.GetDimNum()), "rank must be within [1, 8]"),
                 return ge::GRAPH_FAILED);
     auto outY = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outY);
     auto outShapeY = outY->GetStorageShape();
     OP_CHECK_IF(outShapeY.GetDimNum() < RELU6_MIN_RANK || outShapeY.GetDimNum() > RELU6_MAX_RANK,
-                OP_LOGE(context, "Relu6: output rank %zu is out of supported range [1, 8]", outShapeY.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "y", std::to_string(outShapeY.GetDimNum()), "rank must be within [1, 8]"),
                 return ge::GRAPH_FAILED);
 
     // Shape 校验：输入输出元素数一致
     OP_CHECK_IF(inputShapeX.GetShapeSize() != outShapeY.GetShapeSize(),
-                OP_LOGE(context, "Relu6: input and output shape size mismatch"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                    context->GetNodeName(), "x, y",
+                    std::to_string(inputShapeX.GetShapeSize()) + ", " + std::to_string(outShapeY.GetShapeSize()),
+                    "input and output element counts must be the same"),
+                return ge::GRAPH_FAILED);
 
     totalNum = inputShapeX.GetShapeSize();
 
@@ -89,7 +96,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "invalid dtype");
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dataType),
+                                  "DT_FLOAT16, DT_FLOAT, DT_INT32 or DT_BF16");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -112,17 +120,17 @@ static ge::graphStatus Relu6TilingFunc(gert::TilingContext* context)
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. 获取 shape、dtype 信息
     int64_t totalNum;
     ge::DataType dataType;
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 3. 获取 WorkspaceSize
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     // 4. 设置 TilingData
     Relu6TilingData* tiling = context->GetTilingData<Relu6TilingData>();
