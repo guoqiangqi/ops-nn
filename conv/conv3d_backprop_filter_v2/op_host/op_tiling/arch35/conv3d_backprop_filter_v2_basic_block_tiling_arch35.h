@@ -190,10 +190,6 @@ protected:
 
     bool MultiCoreSplitMN();
 
-    // 扩维与kernel切分互斥（跨group数据混叠风险，见CalcRealGroup）：
-    // 关闭扩维并重算 M/N 基块，独立成函数以便 UT 直测（防御性路径，分发层不可达）
-    void DisableGroupEnlargeBeforeKernelWoSplit();
-
     bool checkLargeSpecs();
 
     int32_t GetHiCal(const BasicBlockTilingParamsArch35& blockTiling, int32_t currentSplitWo, bool isSplitKernelHW);

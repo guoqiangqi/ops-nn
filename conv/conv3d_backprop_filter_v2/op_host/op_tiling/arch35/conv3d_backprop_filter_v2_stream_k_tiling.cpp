@@ -422,7 +422,6 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
 
     if (blockTiling_.streamkType == NO_STREAMK_CALC) {
         blockTiling_.coreStreamK = 0;
-        blockTiling_.coreBindDirection = STREAM_K;
     }
 
     blockTiling_.usedCoreNum = CalcUsedCoreNum(totalCnt);
