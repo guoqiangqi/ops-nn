@@ -153,7 +153,7 @@ bool AdaptiveSlidingWindowTiling::CheckCoreNum() const { return true; }
 bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
 {
     if (!CalcBasicBlock()) {
-        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Invalid basic block.");
+        OP_LOGE(inputParams_.opName, "Invalid basic block.");
         return false;
     }
     CalcBlockWindowInfo();
@@ -169,15 +169,15 @@ ge::graphStatus AdaptiveSlidingWindowTiling::DoOpTiling()
 {
     SetBf16Compat();
     if (!CheckCoreNum()) {
-        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "CheckCoreNum failed.");
+        OP_LOGE(inputParams_.opName, "CheckCoreNum failed.");
         return ge::GRAPH_FAILED;
     }
     if (!AnalyseSlidingWinInfo()) {
-        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "DoOpTiling failed.");
+        OP_LOGE(inputParams_.opName, "DoOpTiling failed.");
         return ge::GRAPH_FAILED;
     }
     if (!CalL1Tiling()) {
-        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "CalL1Tiling failed.");
+        OP_LOGE(inputParams_.opName, "CalL1Tiling failed.");
         return ge::GRAPH_FAILED;
     }
     if (inputParams_.isPertoken) {
