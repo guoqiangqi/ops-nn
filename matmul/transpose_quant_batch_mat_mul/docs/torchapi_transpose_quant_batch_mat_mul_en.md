@@ -31,10 +31,10 @@
 - Formula (taking each slice along the batch dimension as an example):
 
   $$
-  y[m, n] = \sum_{j=0}^{K/32-1} \left(\left(\sum_{k=0}^{31} x1[m, j \times 32 + k] \cdot x2[j \times 32 + k, n]\right) \cdot x1Scale[m, j] \cdot x2Scale[j, n]\right)
+  y[m, n] = \sum_{j=0}^{K/32-1} \left(\left(\sum_{k=0}^{31} x1[m, j \times 32 + k] \cdot x2[j \times 32 + k, n]\right) \cdot x1Scale[m, \lfloor j/2 \rfloor, j \bmod 2] \cdot x2Scale[\lfloor j/2 \rfloor, n, j \bmod 2]\right)
   $$
 
-  Where K is the K-axis length of the matrix multiplication, x1Scale and x2Scale are MX quantization scale factors encoded in FLOAT8_E8M0, and the intermediate results of the matrix multiplication are scaled and accumulated in groups of 32 elements along the K axis.
+  Where K is the K-axis length of the matrix multiplication, x1Scale and x2Scale are MX quantization scale factors encoded in FLOAT8_E8M0. The formula is for the b-th batch slice (the batch index is omitted); x1Scale is indexed by [m, b, floor(j/2), j mod 2], and x2Scale is indexed by [b, floor(j/2), n, j mod 2]. The intermediate results of the matrix multiplication are scaled and accumulated in groups of 32 elements along the K axis.
 
 - Example: Assume that the shape of x1 is (M, B, K), the shape of x2 is (B, K, N), and the shape of output y is (M, B, N).
 
