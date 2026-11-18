@@ -39,7 +39,7 @@ private:
     __aicore__ inline void ComputeOneLoop(const int64_t& loopNum);
     __aicore__ inline void ComputeMultipleLoop(const int64_t& loopNum);
     __aicore__ inline void CalcSilu(const float& scale, const float& quantScale, const float& bias,
-                                    const int64_t& calcNum);
+                                    const float& mean, const int64_t& calcNum);
     __aicore__ inline void ComputeQuant(const AscendC::LocalTensor<float>& out, int64_t calcNum,
                                         const float quantScale);
     __aicore__ inline void CopyOutY(const int64_t& yOffset, const int64_t& copyNum);
@@ -226,10 +226,9 @@ __aicore__ inline void GroupNormSiluQuantB16<T1, T2>::ComputeOneLoop(const int64
             float beta = betaUb32.GetValue(cIdx);
             quantScale = this->tiling->shapeQuantScale == 1 ? quantScale : quantScaleLocal.GetValue(cIdx);
             float scale = rstd * gamma;
-            float bias = -scale * mean + beta;
             CopyInX<false>(xOffset, tiling->innerLoopTail);
-            CalcSilu(scale, quantScale, bias, tiling->innerLoopTail);
-            CopyOutYWithPad(scale, bias, xOffset, tiling->innerLoopTail);
+            CalcSilu(scale, quantScale, beta, mean, tiling->innerLoopTail);
+            CopyOutYWithPad(scale, beta, xOffset, tiling->innerLoopTail);
         }
     }
     if (sizeof(T2) == sizeof(float)) {
@@ -259,18 +258,17 @@ __aicore__ inline void GroupNormSiluQuantB16<T1, T2>::ComputeMultipleLoop(const 
             float beta = betaUb32.GetValue(cIdx);
             quantScale = this->tiling->shapeQuantScale == 1 ? quantScale : quantScaleLocal.GetValue(cIdx);
             float scale = rstd * gamma;
-            float bias = -scale * mean + beta;
             for (int64_t innerIdx = 0; innerIdx < tiling->innerLoopNum - 1; innerIdx++) {
                 int64_t xOffset = outIdx * tiling->elemNum + dIdx * tiling->hwNum + innerIdx * tiling->processSize;
                 CopyInX(xOffset, tiling->processSize);
-                CalcSilu(scale, quantScale, bias, tiling->processSize);
+                CalcSilu(scale, quantScale, beta, mean, tiling->processSize);
                 CopyOutY(xOffset, tiling->processSize);
             }
             int64_t tailOffset = outIdx * tiling->elemNum + dIdx * tiling->hwNum +
                                  (tiling->innerLoopNum - 1) * tiling->processSize;
             CopyInX<false>(tailOffset, tiling->innerLoopTail);
-            CalcSilu(scale, quantScale, bias, tiling->innerLoopTail);
-            CopyOutYWithPad(scale, bias, tailOffset, tiling->innerLoopTail);
+            CalcSilu(scale, quantScale, beta, mean, tiling->innerLoopTail);
+            CopyOutYWithPad(scale, beta, tailOffset, tiling->innerLoopTail);
         }
     }
     if (sizeof(T2) == sizeof(float)) {
@@ -287,6 +285,7 @@ __aicore__ inline float GroupNormSiluQuantB16<T1, T2>::ReduceGroup(const int64_t
     LocalTensor<float> x1Ub32 = x1Buf32.Get<float>();
     LocalTensor<float> x2Ub32 = x2Buf32.Get<float>();
     const int64_t reduceNum = tiling->loopNum == 1 ? tiling->loopTail : tiling->processSize;
+    float center = mean;
     event_t eventS2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
     SetFlag<HardEvent::S_V>(eventS2V);
     WaitFlag<HardEvent::S_V>(eventS2V);
@@ -299,10 +298,21 @@ __aicore__ inline float GroupNormSiluQuantB16<T1, T2>::ReduceGroup(const int64_t
         Cast(x1Ub32, xUb, RoundMode::CAST_NONE, copyNum);
         PipeBarrier<PIPE_V>();
         inQueueX.FreeTensor(xUb);
+        if constexpr (!isVariance) {
+            if (innerIdx == 0) {
+                // Sum deltas from an input value so large constant inputs retain an exact mean.
+                event_t eventV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+                SetFlag<HardEvent::V_S>(eventV2S);
+                WaitFlag<HardEvent::V_S>(eventV2S);
+                center = x1Ub32.GetValue(0);
+                SetFlag<HardEvent::S_V>(eventS2V);
+                WaitFlag<HardEvent::S_V>(eventS2V);
+            }
+        }
+        Adds(x1Ub32, x1Ub32, -center, copyNum);
+        PipeBarrier<PIPE_V>();
         if constexpr (isVariance) {
             // Accumulate centered squares instead of subtracting two large moments.
-            Adds(x1Ub32, x1Ub32, -mean, copyNum);
-            PipeBarrier<PIPE_V>();
             Mul(x1Ub32, x1Ub32, x1Ub32, copyNum);
             PipeBarrier<PIPE_V>();
         }
@@ -313,7 +323,11 @@ __aicore__ inline float GroupNormSiluQuantB16<T1, T2>::ReduceGroup(const int64_t
     event_t eventV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventV2S);
     WaitFlag<HardEvent::V_S>(eventV2S);
-    return tmpTensor.Get<float>().GetValue(0) * numRec;
+    float reduced = tmpTensor.Get<float>().GetValue(0) * numRec;
+    if constexpr (!isVariance) {
+        reduced += center;
+    }
+    return reduced;
 }
 
 template <typename T1, typename T2>
@@ -337,7 +351,8 @@ __aicore__ inline void GroupNormSiluQuantB16<T1, T2>::CopyInX(const int64_t xOff
 
 template <typename T1, typename T2>
 __aicore__ inline void GroupNormSiluQuantB16<T1, T2>::CalcSilu(const float& scale, const float& quantScale,
-                                                               const float& bias, const int64_t& calcNum)
+                                                               const float& bias, const float& mean,
+                                                               const int64_t& calcNum)
 {
     LocalTensor<T1> xUb = inQueueX.DeQue<T1>();
     LocalTensor<float> x1Ub32 = x1Buf32.Get<float>();
@@ -347,6 +362,8 @@ __aicore__ inline void GroupNormSiluQuantB16<T1, T2>::CalcSilu(const float& scal
     PipeBarrier<PIPE_V>();
     inQueueX.FreeTensor(xUb);
     // normalize x
+    Adds(x1Ub32, x1Ub32, -mean, calcNum);
+    PipeBarrier<PIPE_V>();
     Muls(x1Ub32, x1Ub32, scale, calcNum);
     PipeBarrier<PIPE_V>();
     Adds(x1Ub32, x1Ub32, bias, calcNum);

@@ -58,6 +58,7 @@ struct RegressionCase {
     float offset;
     float step;
     bool perChannel;
+    float epsilon = 1e-5f;
 };
 
 class GroupNormSiluQuantRegression : public testing::TestWithParam<RegressionCase> {};
@@ -110,7 +111,7 @@ TEST_P(GroupNormSiluQuantRegression, StatisticsAndQuantizedOutputMatchCenteredRe
     data->innerLoopNum = (testCase.hw + data->processSize - 1) / data->processSize;
     data->innerLoopTail = testCase.hw - (data->innerLoopNum - 1) * data->processSize;
     data->tilingKey = 1031;
-    data->epsilon = 1e-5f;
+    data->epsilon = testCase.epsilon;
     data->activateSilu = true;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1031);
@@ -165,5 +166,7 @@ INSTANTIATE_TEST_SUITE_P(
         RegressionCase{2, 8, 1, 8, 1000.0f, 0.5f, true},
         RegressionCase{2, 8, 3, 1, 0.0f, 0.5f, true},
         RegressionCase{2, 8, 15, 1, 0.0f, 0.5f, false},
-        RegressionCase{2, 8, 16, 1, 0.0f, 0.5f, true}));
+        RegressionCase{2, 8, 16, 1, 0.0f, 0.5f, true},
+        RegressionCase{2, 8, 16401, 8, -1023.0f, 0.0f, false, 1e-8f},
+        RegressionCase{2, 8, 8193, 8, -1024.0f, 0.0f, true, 1e-8f}));
 } // namespace
