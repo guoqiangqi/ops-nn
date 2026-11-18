@@ -134,6 +134,6 @@ class CannOpsNnTransposeBatchMatMulTestSpec:
 
 
 __spec__ = {
-    "cann_ops_nn.transpose_batch_mat_mul": "CannOpsNnTransposeBatchMatMulTestSpec",
+    "torch.ops.cann_ops_nn.transpose_batch_mat_mul": "CannOpsNnTransposeBatchMatMulTestSpec",
     "torch_npu.npu_transpose_batchmatmul": "TorchNpuNpuTransposeBatchmatmulTestSpec",
 }
