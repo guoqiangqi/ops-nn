@@ -62,6 +62,13 @@ equal-length sequences and 8K, 16K, or 32K total tokens can issue the next
 chunk's KKT/QKT ahead of the current chunk's state projection when using
 shared gate references.
 
+The packed two-sequence 12-head route assigns one complete value head to each
+of 24 AICs. It keeps one FP32 state resident and uses the remaining UB space
+for double-buffered C64 Q/K and gate inputs. Fused score preparation publishes
+the next chunk's scores while Cube projects the current state. The following
+projection waits for the preceding chunk's FP32 state update; partial chunks
+use the same zero padding and ascending FMA order as the ordinary route.
+
 For packed 12-head batches of 3 or 4 with equal C64 chunk counts and one
 of the measured total lengths (8K, 16K, or 32K), all 32 AICs first process
 the complete waves of head tasks. They then distribute the last wave's
@@ -80,13 +87,21 @@ For 96-head shapes with a single physical batch, 8K, 16K, or 32K tokens,
 and shared gate references, each of the 32 AICs alternates chunks from three
 heads of the same sequence. All three FP32 states stay resident in UB. Cube can
 issue the next head's scores while Vector packs its value operand and updates
-the previous head's state. Metadata retains its selected template for the consumer entry.
-The interleaved persistent body launches directly with its own synchronization
-scope. The consumer does not launch an empty template-dispatch kernel first.
+the previous head's state. The interleaved body and the usual dispatcher use
+separate kernels so each can allocate its own synchronization IDs. Metadata
+selects which body executes.
 Packed 12-head batches of six or eight also use three resident heads per AIC.
 Four AICs process each sequence, with each AIC owning a consecutive group of
 heads. The six-sequence schedule uses 24 AICs. Interleaving these heads overlaps
 their recurrent state updates and removes the separate tail kernels.
+These routes and the seven-sequence value-sliced route reuse eight UB score
+tiles across two panels and publish all seven copies in one L1 writer epoch. Compact
+diagonal inverse storage preserves the ascending FP32 FMA order and leaves room
+for a second gate tile. The next gate/beta load starts after the next Q/K front
+panel load. Two MQK slots in L1 allow Vector to prepare the next head's inverse
+and masked scores while Cube finishes the current output and state delta.
+All three FP32 states remain resident; the default compiler places UB usage at
+251 KiB, leaving 5 KiB within the 256 KiB capacity.
 Seven-sequence batches use all 32 AICs: six sequences use four AICs each, and
 the remaining sequence uses eight AICs, each owning a 64-column value slice
 of three heads. Each AIC retains its own FP32 recurrent state rows. The shared
@@ -94,8 +109,13 @@ operand packet is published in one copy, including a complete V64 slice in
 each AIV, while Cube consumes the 64 value columns assigned to that AIC.
 Five-sequence batches instead assign six pairs of heads to each sequence,
 using 30 AICs. Both FP32 states remain resident. The space saved by the third
-state holds a second gate tile, allowing the next gate/beta load to start
-before Vector prepares the current score panels. The launch-wide workload
+state holds double-buffered Q/K and gate tiles. Each Q or K load covers a full
+C64 chunk, reducing the input DMA count from seven to five per chunk without
+changing the transferred bytes. Vector starts loading the next Q/K and
+gate/beta tiles before preparing the current score panels. Two MQK slots in
+L1 keep the current scores available during this preparation. The default
+compiler places this route's UB usage at 258176 bytes, leaving 3968 bytes
+within the 256 KiB capacity. The launch-wide workload
 balance for equal chunk counts remains 30/32, matching the ordinary 60-task
 schedule's mean/maximum core time.
 The interleaved paths and tail producers compute KKT/QKT with four wide MMADs. Each score matrix
@@ -120,9 +140,4 @@ Staged and warped share the direct NZ writeback changes.
 This development branch leaves the original FlashKDA and KDA Prolog untouched.
 
 
-Template choices remain staged, warped and persistent. Explicit staged or
-persistent requests retain their choice on the host during metadata preparation.
-AUTO and warped requests may publish the completed header through an asynchronous
-pinned-host mirror. The consumer uses a ready choice without waiting. A missing,
-pending or invalidated choice uses the existing generic compute entry. In-place
-PyTorch metadata updates invalidate the retained choice through the tensor version.
+Metadata retains its selected template for direct persistent launch. The consumer does not launch an empty template-dispatch kernel first. Missing, pending, or invalidated choices use the existing generic compute entry without waiting.

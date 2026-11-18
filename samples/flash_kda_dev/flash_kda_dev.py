@@ -26,10 +26,11 @@ from .flash_kda_dev_staged import allocate_qk_exchange_workspace, allocate_stage
 from .flash_kda_dev_persistent import run_persistent_flash_kda, run_persistent_interleaved
 from .flash_kda_dev_persistent_balanced import BalancedPersistent
 from .flash_kda_dev_persistent_pair import PairPersistent
+from .flash_kda_dev_persistent_single import SinglePersistent
 from .flash_kda_dev_persistent_tail import ConsumePersistentTail, PreparePersistentTail
 CHUNK_SIZE = 64
 SUPPORTED_HEAD_DIM = 128
-compile_cache = getattr(aot, 'compile_cache', lru_cache(maxsize=7))
+compile_cache = getattr(aot, 'compile_cache', lru_cache(maxsize=10))
 
 def _device_block_num(ref: Optional[torch.Tensor]=None) -> int:
     """Return a grid-barrier-safe launch size for the current NPU stream."""
@@ -98,18 +99,43 @@ def flash_kda_dev_interleaved_kernel(gm_Q: Tensor, gm_K: Tensor, gm_V: Tensor,
                                    gm_qk_exchange, gm_O, gm_state_out, gm_metadata, scale_value, lower_bound)
 
 
+@kernel(profile=cannbotdsl.ProfileSpec(
+    name='flash_kda_dev_interleaved_split', op_type='FlashKDADev',
+    inputs=('gm_Q', 'gm_K', 'gm_V', 'gm_beta', 'gm_g', 'gm_state_in', 'gm_metadata'),
+    outputs=('gm_O',), inouts=('gm_state_out',),
+))
+def flash_kda_dev_interleaved_split_kernel(gm_Q: Tensor, gm_K: Tensor, gm_V: Tensor,
+                                           gm_g: Tensor, gm_beta: Tensor, gm_state_in: Tensor,
+                                           gm_identity16: Tensor, gm_qk_exchange: Tensor,
+                                           gm_O: Tensor, gm_state_out: Tensor, gm_metadata: Tensor,
+                                           scale_value: float, lower_bound: float):
+    if (gm_metadata[HEADER_MAGIC] == MAGIC and gm_metadata[HEADER_ABI_VERSION] == ABI_VERSION
+            and gm_metadata[HEADER_STATUS] == STATUS_OK and gm_metadata[HEADER_CORE_NUM] == get_block_num()
+            and gm_metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT):
+        run_persistent_interleaved(gm_Q, gm_K, gm_V, gm_g, gm_beta, gm_state_in, gm_identity16,
+                                   gm_qk_exchange, gm_O, gm_state_out, gm_metadata, scale_value,
+                                   lower_bound, split_scores=True)
+
+
 class FlashKDADev:
     """Compiled AICore entry used by :func:`flash_kda`."""
 
-    def __init__(self, interleave=False):
+    def __init__(self, interleave=False, split_scores=False):
         self.interleave = interleave
+        self.split_scores = split_scores
 
     @host
     def run(self, K: Tensor, V: Tensor, Q: Tensor, beta: Tensor, g: Tensor, qk_exchange: Tensor, A_log: Tensor, dt_bias: Tensor, kr: Tensor, gamma: Tensor, qd: Tensor, w: Tensor, mqk: Tensor, u: Tensor, out: Tensor, state_in: Tensor, state_out: Tensor, identity: Tensor, metadata: Tensor, scale: float, lower_bound: float, core_num: int):
         if const_expr(self.interleave):
-            flash_kda_dev_interleaved_kernel[core_num](
-                Q, K, V, g, beta, state_in, identity, qk_exchange, out,
-                state_out, metadata, scale, lower_bound)
+            # Metadata selects one body. Use separate kernels for independent sync ID allocation.
+            if const_expr(self.split_scores):
+                flash_kda_dev_interleaved_split_kernel[core_num](
+                    Q, K, V, g, beta, state_in, identity, qk_exchange, out,
+                    state_out, metadata, scale, lower_bound)
+            else:
+                flash_kda_dev_interleaved_kernel[core_num](
+                    Q, K, V, g, beta, state_in, identity, qk_exchange, out,
+                    state_out, metadata, scale, lower_bound)
         else:
             op = flash_kda_dev_kernel(False)
             op[core_num](K, V, Q, beta, g, qk_exchange, A_log, dt_bias, kr, gamma, qd, w, mqk, u, out, state_in, state_out, identity, metadata, scale, lower_bound)
@@ -126,8 +152,10 @@ class FlashKDADevBalanced:
             A_log: Tensor, dt_bias: Tensor, kr: Tensor, gamma: Tensor, qd: Tensor, w: Tensor,
             mqk: Tensor, u: Tensor, out: Tensor, state_in: Tensor, state_out: Tensor,
             identity: Tensor, metadata: Tensor, scale: float, lower_bound: float, core_num: int):
-        if const_expr(self.batch == 5):
-            persistent = PairPersistent()
+        if const_expr(self.batch == 2):
+            persistent = SinglePersistent()
+        elif const_expr(self.batch == 4 or self.batch == 5):
+            persistent = PairPersistent(self.batch)
         else:
             persistent = BalancedPersistent()
         persistent[core_num](Q, K, V, g, beta, state_in, state_out, out, identity,
@@ -199,16 +227,18 @@ def _compile_dev_entry(entry, with_inverse=False, max_workspace_slots=WORKSPACE_
     return cannbotdsl.compile(entry().run, *specs)
 
 @compile_cache
-def _compile_flash_kda_dev(interleave=False, tail_batch=0, balanced_batch=0):
+def _compile_flash_kda_dev(interleave=False, tail_batch=0, balanced_batch=0, split_scores=False):
+    if split_scores:
+        assert interleave and not tail_batch and not balanced_batch
     if balanced_batch:
-        assert balanced_batch in (5, 7)
+        assert balanced_batch in (2, 4, 5, 7)
         return _compile_dev_entry(lambda: FlashKDADevBalanced(balanced_batch))
     if tail_batch:
         # B4 has 16 tail heads and up to 128 chunks per head.
         max_slots = 2048 if tail_batch == 4 else WORKSPACE_SLOTS
         return _compile_dev_entry(lambda: FlashKDADevTail(tail_batch), with_inverse=True,
                                   max_workspace_slots=max_slots)
-    return _compile_dev_entry(lambda: FlashKDADev(interleave))
+    return _compile_dev_entry(lambda: FlashKDADev(interleave, split_scores))
 
 
 def flash_kda_dev(q, k, v, g, beta, scale, initial_state, a_log, dt_bias,
@@ -259,6 +289,8 @@ __all__ = ["flash_kda_dev", "flash_kda_dev_op", "flash_kda", "flash_kda_op"]
 def export_flash_kda():
     _compile_flash_kda_dev()
     _compile_flash_kda_dev(interleave=True)
+    _compile_flash_kda_dev(interleave=True, split_scores=True)
+    _compile_flash_kda_dev(balanced_batch=2)
     _compile_flash_kda_dev(balanced_batch=5)
     _compile_flash_kda_dev(balanced_batch=7)
     for batch in (3, 4, 6):

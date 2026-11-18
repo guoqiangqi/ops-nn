@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # Licensed under CANN Open Software License Agreement Version 2.0.
-"""Interleave two resident heads per AIC for the packed five-sequence case."""
+"""Interleave two resident heads per AIC for packed four- or five-sequence cases."""
 
 from cannbotdsl import ProfileSpec, Tensor, dtypes
 from cannbotdsl.lang.kernel import kernel
@@ -21,6 +21,10 @@ from .flash_kda_dev_persistent import (
 
 @kernel(profile=ProfileSpec(name='flash_kda_dev_pair', op_type='FlashKDADev'))
 class PairPersistent:
+    def __init__(self, batch=5):
+        assert batch in (4, 5)
+        self.batch = batch
+
     def __call__(self, q: Tensor, k: Tensor, v: Tensor, gate: Tensor, beta: Tensor,
                  initial: Tensor, final: Tensor, out: Tensor, identity: Tensor,
                  exchange: Tensor, metadata: Tensor, scale: float, bound: float):
@@ -28,17 +32,18 @@ class PairPersistent:
                 and metadata[HEADER_MAGIC] == MAGIC and metadata[HEADER_ABI_VERSION] == ABI_VERSION
                 and metadata[HEADER_STATUS] == STATUS_OK
                 and metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT
-                and metadata[HEADER_BATCH] == 5 and metadata[HEADER_CHUNK_TASK_NUM] == 60
+                and metadata[HEADER_BATCH] == self.batch and metadata[HEADER_CHUNK_TASK_NUM] == self.batch * 12
                 and q.shape[1] == 12 and v.shape[0] == 1 and v.shape[1] == 12):
             block, lane = get_block_idx(), get_subblock_id()
-            pre = L2NormAndActivate(lane, fused_pack=True, interleaved=True, gate_slots=2)
+            pre = L2NormAndActivate(lane, fused_pack=True, interleaved=True,
+                                   gate_slots=2, qk_slots=2)
             pre.scale = scale
             state = RecurrentStateUpdate(lane, pre.ub_operand_staging, resident_heads=2)
             cube = ChunkMatmul()
             score = GateWeightedScoresAndDiagonalInverse(lane, pre)
             packed = cube.prepare_packed64_identity_l1(identity)
             cube.zero_fp16_l1(cube.zero_l1)
-            if block < 30:
+            if block < self.batch * 6:
                 # Each sequence has six pairs. Metadata is ordered by sequence
                 # cost, so load its actual storage position and state batch.
                 sequence = block // 6
@@ -54,6 +59,6 @@ class PairPersistent:
                     beta[0, None, start:stop, None], initial[batch, None, None, None],
                     final[batch, None, None, None], out[0, None, start:stop, None],
                     packed, exchange, block, block % 6 * 2, 1, length, bound, True,
-                    heads=2, early_gate=True)
+                    heads=2, early_gate=True, gate_after_qk_front=True)
             cube_sync_all()
             vec_sync_all()

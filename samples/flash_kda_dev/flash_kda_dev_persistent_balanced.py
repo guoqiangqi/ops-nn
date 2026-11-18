@@ -35,7 +35,8 @@ def _run_group(pre, state, cube, score, packed, sequence, group, value_start, wi
         initial[batch, None, value_start:value_start + width, None],
         final[batch, None, value_start:value_start + width, None],
         out[0, None, start:stop, value_start:value_start + width],
-        packed, exchange, block, group * 3, 1, length, bound, True, width)
+        packed, exchange, block, group * 3, 1, length, bound, True, width,
+        early_gate=True, gate_after_qk_front=True, inverse_ahead=True)
 
 
 @kernel(profile=ProfileSpec(name='flash_kda_dev_balanced', op_type='FlashKDADev'))
@@ -50,11 +51,12 @@ class BalancedPersistent:
                 and metadata[HEADER_BATCH] == 7 and metadata[HEADER_CHUNK_TASK_NUM] == 84
                 and q.shape[1] == 12 and v.shape[0] == 1 and v.shape[1] == 12):
             block, lane = get_block_idx(), get_subblock_id()
-            pre = L2NormAndActivate(lane, fused_pack=True, interleaved=True)
+            pre = L2NormAndActivate(lane, fused_pack=True, interleaved=True,
+                                    gate_slots=2, split_scores=True)
             pre.scale = scale
             state = RecurrentStateUpdate(lane, pre.ub_operand_staging)
             cube = ChunkMatmul()
-            score = GateWeightedScoresAndDiagonalInverse(lane, pre)
+            score = GateWeightedScoresAndDiagonalInverse(lane, pre, split_scores=True)
             packed = cube.prepare_packed64_identity_l1(identity)
             cube.zero_fp16_l1(cube.zero_l1)
             # Metadata stores heads in sequence-cost order. Six sequences use

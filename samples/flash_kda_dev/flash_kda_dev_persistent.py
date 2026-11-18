@@ -71,13 +71,22 @@ class L2NormAndActivate:
     """Exchange Q/K L2 norms, activate gate/beta, and publish recurrent operands."""
 
     def __init__(self, subblock_idx, fused_pack=False, interleaved=False, gate_slots=None,
-                 weight_only=False):
+                 weight_only=False, split_scores=False, qk_slots=1):
         self.subblock_idx = subblock_idx
         self.fused_pack = fused_pack
         self.interleaved = interleaved
         self.weight_only = weight_only
-        self.ub_q = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, D_HALF))) for _ in range(2)]
-        self.ub_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, D_HALF))) for _ in range(2)]
+        self.qk_slots = qk_slots
+        assert qk_slots in (1, 2)
+        if qk_slots == 2:
+            assert fused_pack and interleaved and not split_scores and not weight_only
+            self.ub_q_whole = RingBuffer(MemLoc.UB, dtypes.bfloat16,
+                                         make_layout((CHUNK_SIZE, D_HALF)), depth=2)
+            self.ub_k_whole = RingBuffer(MemLoc.UB, dtypes.bfloat16,
+                                         make_layout((CHUNK_SIZE, D_HALF)), depth=2)
+        else:
+            self.ub_q = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, D_HALF))) for _ in range(2)]
+            self.ub_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, D_HALF))) for _ in range(2)]
         if gate_slots is None:
             gate_slots = 1 if interleaved else 2
         self.gate_prefix_ub = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)), depth=gate_slots)
@@ -88,7 +97,9 @@ class L2NormAndActivate:
         self.ub_beta = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE,)))
         self.ub_beta_neg = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE,)))
         # Shared references use eight Q/K left tiles and six K transpose tiles.
-        score_tiles = 14 if interleaved else 18
+        if split_scores:
+            assert fused_pack and interleaved and not weight_only
+        score_tiles = 8 if split_scores else (14 if interleaved else 18)
         self.ub_operand_staging = RingBuffer(
             MemLoc.UB, dtypes.bfloat16, make_layout((score_tiles * 16, D_HALF)), depth=1,
             physical_layout=make_layout((D_HALF // 16, score_tiles, 16, 16),
@@ -128,12 +139,29 @@ class L2NormAndActivate:
             load_sequence_tile(raw_value, v, chunk_idx, self.subblock_idx, self.sequence_length, self.has_tail)
 
     def prefetch_qk_front(self, q, k, chunk_idx):
-        load_sequence_tile(self.ub_q[0], q, chunk_idx * 2, self.subblock_idx, self.sequence_length, self.has_tail)
-        load_sequence_tile(self.ub_k[0], k, chunk_idx * 2, self.subblock_idx, self.sequence_length, self.has_tail)
+        if const_expr(self.qk_slots == 2):
+            load_sequence_tile(self.ub_q_whole.next_write(), q, chunk_idx,
+                               self.subblock_idx, self.sequence_length, self.has_tail)
+            load_sequence_tile(self.ub_k_whole.next_write(), k, chunk_idx,
+                               self.subblock_idx, self.sequence_length, self.has_tail)
+        else:
+            load_sequence_tile(self.ub_q[0], q, chunk_idx * 2, self.subblock_idx, self.sequence_length, self.has_tail)
+            load_sequence_tile(self.ub_k[0], k, chunk_idx * 2, self.subblock_idx, self.sequence_length, self.has_tail)
 
     def prefetch_qk_back(self, q, k, chunk_idx):
-        load_sequence_tile(self.ub_q[1], q, chunk_idx * 2 + 1, self.subblock_idx, self.sequence_length, self.has_tail)
-        load_sequence_tile(self.ub_k[1], k, chunk_idx * 2 + 1, self.subblock_idx, self.sequence_length, self.has_tail)
+        if const_expr(self.qk_slots == 1):
+            load_sequence_tile(self.ub_q[1], q, chunk_idx * 2 + 1, self.subblock_idx, self.sequence_length, self.has_tail)
+            load_sequence_tile(self.ub_k[1], k, chunk_idx * 2 + 1, self.subblock_idx, self.sequence_length, self.has_tail)
+
+    def score_q(self, panel):
+        if const_expr(self.qk_slots == 2):
+            return self.active_q[panel]
+        return self.ub_q[panel]
+
+    def score_k(self, panel):
+        if const_expr(self.qk_slots == 2):
+            return self.active_k[panel]
+        return self.ub_k[panel]
 
     @jit
     def compute_norms_and_activations(self, bound, exchange, block_idx, chunk_idx):
@@ -773,9 +801,12 @@ class ChunkMatmul:
 class GateWeightedScoresAndDiagonalInverse:
     """Prepare relative-decay score panels and solve four diagonal 16x16 blocks."""
 
-    def __init__(self, subblock_idx, preprocessing):
+    def __init__(self, subblock_idx, preprocessing, split_scores=False):
         self.subblock_idx = subblock_idx
         self.interleaved = preprocessing.interleaved
+        self.split_scores = split_scores
+        if split_scores:
+            assert preprocessing.fused_pack and preprocessing.interleaved
         if preprocessing.fused_pack and not preprocessing.interleaved:
             self.ub_negative_kkt = Buffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)))
         elif not preprocessing.fused_pack:
@@ -789,24 +820,94 @@ class GateWeightedScoresAndDiagonalInverse:
         self.ub_mqk = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
         self.ub_negative_kkt_nz = reinterpret(preprocessing.ub_recurrent_operands_nz, dtype=dtypes.float16, layout=make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), data_format='nz', physical_layout=make_layout(((CHUNK_SIZE + 15) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16), stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)))
         self.ub_mqk_nz = reinterpret(preprocessing.ub_recurrent_operands_nz, layout=make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), offset=33 * 16 * 4 * 2, data_format='nz', physical_layout=make_layout(((CHUNK_SIZE + 15) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16), stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)))
-        self.mqk_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1)
-        self.ub_diag_inv_nz = RingBuffer(MemLoc.UB, dtypes.float16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1, physical_layout=make_layout(((CHUNK_SIZE + 16 - 1) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16), stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)), data_format='nz').next_write()
-        self.ub_inverse_prefix = Buffer(MemLoc.UB, dtypes.float32, make_layout((16, 32)))
-        self.ub_inverse_indices = reinterpret(self.ub_inverse_prefix, layout=make_layout((2, 32)), offset=11 * 32 * 4, dtype=dtypes.uint32)
+        self.mqk_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)),
+                                 depth=2 if split_scores or preprocessing.qk_slots == 2 else 1)
+        if split_scores:
+            # Each AIV stores only its two 16x16 diagonal blocks. The first
+            # 4 KiB of score staging can assemble their initial zero background
+            # after Cube has consumed the first score packet.
+            self.ub_diag_inv_nz = Buffer(MemLoc.UB, dtypes.float16,
+                make_layout((HALF_CHUNK_SIZE, DIAGONAL_BLOCK_SIZE)),
+                physical_layout=make_layout((1, 2, 16, 16)), data_format='nz')
+            self.ub_inverse_zero_nz = reinterpret(preprocessing.ub_operand_staging,
+                dtype=dtypes.float16, layout=make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)),
+                physical_layout=make_layout((4, 2, 16, 16)), data_format='nz')
+        else:
+            self.ub_diag_inv_nz = RingBuffer(MemLoc.UB, dtypes.float16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1, physical_layout=make_layout(((CHUNK_SIZE + 16 - 1) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16), stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)), data_format='nz').next_write()
+            self.ub_inverse_prefix = Buffer(MemLoc.UB, dtypes.float32, make_layout((16, 32)))
+            self.ub_inverse_indices = reinterpret(self.ub_inverse_prefix, layout=make_layout((2, 32)), offset=11 * 32 * 4, dtype=dtypes.uint32)
 
     @jit
     def prepare_score_operands(self, preprocessing, next_q, next_k, next_chunk, prefetch,
-                               shared_references, current_gate, chunk_decay=None):
+                               shared_references, current_gate, chunk_decay=None,
+                               prefetch_gate=False, next_g=None, next_beta=None):
+        if const_expr(preprocessing.qk_slots == 2):
+            self.prepare_whole_qk_score_operands(preprocessing, next_q, next_k,
+                next_chunk, prefetch, shared_references, current_gate, chunk_decay,
+                prefetch_gate, next_g, next_beta)
+        elif const_expr(self.split_scores):
+            self.prepare_split_score_operands(preprocessing, next_q, next_k, next_chunk,
+                prefetch, shared_references, current_gate, chunk_decay,
+                prefetch_gate, next_g, next_beta)
+        else:
+            self.prepare_score_panel(preprocessing, 0, shared_references, current_gate, chunk_decay)
+            if prefetch:
+                preprocessing.prefetch_qk_front(next_q, next_k, next_chunk)
+            self.prepare_score_panel(preprocessing, 1, shared_references, current_gate, chunk_decay)
+            score_slot = self.l1_score_operands.next_write()
+            if const_expr(preprocessing.fused_pack):
+                score_slot = score_slot[:14 * DIAGONAL_BLOCK_SIZE, None]
+            copy_destination = score_slot.partition(dim=1, part_id=self.subblock_idx)
+            copy_source = self.ub_score_operands_nz
+            mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
+            if prefetch:
+                preprocessing.prefetch_qk_back(next_q, next_k, next_chunk)
+
+    @jit
+    def prepare_whole_qk_score_operands(self, preprocessing, next_q, next_k,
+                                       next_chunk, prefetch, shared_references,
+                                       current_gate, chunk_decay, prefetch_gate,
+                                       next_g, next_beta):
+        current_q = preprocessing.ub_q_whole.next_read()
+        current_k = preprocessing.ub_k_whole.next_read()
+        preprocessing.active_q = [current_q[:HALF_CHUNK_SIZE, None],
+                                  current_q[HALF_CHUNK_SIZE:CHUNK_SIZE, None]]
+        preprocessing.active_k = [current_k[:HALF_CHUNK_SIZE, None],
+                                  current_k[HALF_CHUNK_SIZE:CHUNK_SIZE, None]]
+        if prefetch:
+            # Two input banks let both complete Q/K tiles load while Vector
+            # still consumes the current tiles, using two DMAs instead of four.
+            preprocessing.prefetch_qk_front(next_q, next_k, next_chunk)
+            if const_expr(prefetch_gate):
+                preprocessing.prefetch_gate_and_beta(next_g, next_beta, next_chunk)
+        self.prepare_score_panel(preprocessing, 0, shared_references, current_gate, chunk_decay)
+        self.prepare_score_panel(preprocessing, 1, shared_references, current_gate, chunk_decay)
+        packet = self.l1_score_operands.next_write()[:14*DIAGONAL_BLOCK_SIZE, None]
+        destination = packet.partition(dim=1, part_id=self.subblock_idx)
+        mem_copy(destination, self.ub_score_operands_nz[:destination.shape[0], :destination.shape[1]])
+
+    @jit
+    def prepare_split_score_operands(self, preprocessing, next_q, next_k, next_chunk,
+                                    prefetch, shared_references, current_gate, chunk_decay,
+                                    prefetch_gate, next_g, next_beta):
+        # One L1 writer epoch covers both panels. Reuse eight UB tiles only
+        # after MTE3 has read the first panel, and publish ready after all seven
+        # copies. This saves 12 KiB and permits a second gate tile in UB.
+        score_slot = self.l1_score_operands.next_write()
         self.prepare_score_panel(preprocessing, 0, shared_references, current_gate, chunk_decay)
         if prefetch:
             preprocessing.prefetch_qk_front(next_q, next_k, next_chunk)
+            if const_expr(prefetch_gate):
+                preprocessing.prefetch_gate_and_beta(next_g, next_beta, next_chunk)
+        for local_tile, target_tile in ((0, 0), (2, 4), (4, 8), (6, 10)):
+            destination = score_slot[target_tile*16:(target_tile+2)*16, None].partition(dim=1, part_id=self.subblock_idx)
+            source = tile_slice(self.ub_score_operands_nz, (32, D_HALF), (local_tile//2, 0))
+            mem_copy(destination, source)
         self.prepare_score_panel(preprocessing, 1, shared_references, current_gate, chunk_decay)
-        score_slot = self.l1_score_operands.next_write()
-        if const_expr(preprocessing.fused_pack):
-            score_slot = score_slot[:14 * DIAGONAL_BLOCK_SIZE, None]
-        copy_destination = score_slot.partition(dim=1, part_id=self.subblock_idx)
-        copy_source = self.ub_score_operands_nz
-        mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
+        for local_tile, target_tile in ((0, 2), (2, 6), (4, 12)):
+            destination = score_slot[target_tile*16:(target_tile+2)*16, None].partition(dim=1, part_id=self.subblock_idx)
+            source = tile_slice(self.ub_score_operands_nz, (32, D_HALF), (local_tile//2, 0))
+            mem_copy(destination, source)
         if prefetch:
             preprocessing.prefetch_qk_back(next_q, next_k, next_chunk)
 
@@ -817,10 +918,58 @@ class GateWeightedScoresAndDiagonalInverse:
             self.prepare_score_panel_original(preprocessing, panel_idx, current_gate)
 
     def store_score_operand16(self, value, tile, row, lane_mask):
+        if const_expr(self.split_scores):
+            if const_expr(tile < 4):
+                tile = tile % 2
+            elif const_expr(tile < 8):
+                tile = 2 + tile % 2
+            elif const_expr(tile < 10):
+                tile = 4 + tile % 2
+            elif const_expr(tile < 12):
+                tile = 6 + tile % 2
+            else:
+                tile = 4 + tile % 2
         vstore_strided(self.ub_score_operands_nz, (tile * DIAGONAL_BLOCK_SIZE + row) * 16, value, lane_mask, block_stride=self.ub_score_operands_nz.physical_layout.stride[0] // 16)
 
     @jit
     def compute_diagonal_inverse16(self, matmul_stage, chunk_idx):
+        if const_expr(self.split_scores):
+            self.compute_compact_diagonal_inverse16(matmul_stage, chunk_idx)
+        else:
+            self.compute_full_diagonal_inverse16(matmul_stage, chunk_idx)
+
+    @jit
+    def compute_compact_diagonal_inverse16(self, matmul_stage, chunk_idx):
+        # Keep all16 rows in registers, preserving the ascending FP32 FMA order.
+        with vf(mode='simd'):
+            self.solve_diagonal_inverse_rows(0, 16)
+            vmem_bar('vst_vld')
+        if chunk_idx == 0:
+            with vf(mode='simd'):
+                fp32_mask, _ = update_mask(CHUNK_SIZE, elem_bits=32)
+                low, _ = update_mask(CHUNK_SIZE, elem_bits=16)
+                zero = vdups(0.0, dtypes.float32, mask=fp32_mask)
+                rounded = vcast(zero, dtypes.float16, mask=fp32_mask)
+                packed = vreinterpret(vpack(vreinterpret_lanes(rounded, dtypes.uint32),
+                                            dtypes.uint16), dtypes.float16)
+                for row in dsl_range(0, HALF_CHUNK_SIZE, 1, unroll=4):
+                    vstore_strided(self.ub_inverse_zero_nz, row*16, packed, low,
+                                   block_stride=self.ub_inverse_zero_nz.physical_layout.stride[0]//16)
+                vmem_bar('vst_vld')
+            for lane in range_constexpr(2):
+                mem_copy(tile_slice(self.ub_inverse_zero_nz, (16, 16),
+                                    (lane, self.subblock_idx*2+lane)),
+                         tile_slice(self.ub_diag_inv_nz, (16, 16), (lane, 0)))
+            mem_copy(matmul_stage.tile_inv_l1.partition(dim=0, part_id=self.subblock_idx),
+                     self.ub_inverse_zero_nz)
+        else:
+            for lane in range_constexpr(2):
+                diagonal = self.subblock_idx*2+lane
+                mem_copy(tile_slice(matmul_stage.tile_inv_l1, (16, 16), (diagonal, diagonal)),
+                         tile_slice(self.ub_diag_inv_nz, (16, 16), (lane, 0)))
+
+    @jit
+    def compute_full_diagonal_inverse16(self, matmul_stage, chunk_idx):
         if chunk_idx == 0:
             with vf(mode='simd'):
                 inverse_fp32, _ = update_mask(CHUNK_SIZE, elem_bits=32)
@@ -852,8 +1001,9 @@ class GateWeightedScoresAndDiagonalInverse:
             lane_in_block = vbitwise_and(lane_idx, vdups(15, dtypes.uint32), mask=lane_mask)
             block_base = vadd(vshl(block_idx, 6, mask=lane_mask), block_idx, mask=lane_mask)
             block_base = vadds(block_base, self.subblock_idx * 32, mask=lane_mask)
-            vstore(self.ub_inverse_indices, 0, lane_in_block, lane_mask)
-            vstore(self.ub_inverse_indices, 32, block_base, lane_mask)
+            if const_expr(not self.split_scores):
+                vstore(self.ub_inverse_indices, 0, lane_in_block, lane_mask)
+                vstore(self.ub_inverse_indices, 32, block_base, lane_mask)
         else:
             lane_in_block = vload(self.ub_inverse_indices, 0)
             block_base = vload(self.ub_inverse_indices, 32)
@@ -892,11 +1042,14 @@ class GateWeightedScoresAndDiagonalInverse:
                 value = vgather(self.ub_negative_kkt, indices, mask=lane_mask)
                 acc = vmadd(value, inverse_rows[col - start], acc, mask=lane_mask)
             inverse_rows[row - start] = acc
-            if const_expr(start == 0):
+            if const_expr(start == 0 and not self.split_scores):
                 vstore(self.ub_inverse_prefix, row * 32, acc, lane_mask)
             inverse_fp16 = vcast(acc, dtypes.float16, mask=lane_mask)
             packed_inverse = vreinterpret(vpack(vreinterpret_lanes(inverse_fp16, dtypes.uint32), dtypes.uint16), dtypes.float16)
-            vstore_strided(self.ub_diag_inv_nz, self.subblock_idx * 2 * self.ub_diag_inv_nz.physical_layout.stride[0] + row * 16, packed_inverse, mask_b16, block_stride=16 + self.ub_diag_inv_nz.physical_layout.stride[0] // 16)
+            if const_expr(self.split_scores):
+                vstore_strided(self.ub_diag_inv_nz, row * 16, packed_inverse, mask_b16, block_stride=16)
+            else:
+                vstore_strided(self.ub_diag_inv_nz, self.subblock_idx * 2 * self.ub_diag_inv_nz.physical_layout.stride[0] + row * 16, packed_inverse, mask_b16, block_stride=16 + self.ub_diag_inv_nz.physical_layout.stride[0] // 16)
 
     @jit
     def apply_beta_and_mask_kkt(self, preprocessing, matmul_stage):
@@ -959,8 +1112,8 @@ class GateWeightedScoresAndDiagonalInverse:
                     panel_row = qk_half_idx * DIAGONAL_BLOCK_SIZE + row
                     logical_row = panel_idx * HALF_CHUNK_SIZE + panel_row
                     element_offset = logical_row * D_HALF
-                    q_normalized = vload_unpack(preprocessing.ub_q[panel_idx], panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
-                    k_normalized = vload_unpack(preprocessing.ub_k[panel_idx], panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
+                    q_normalized = vload_unpack(preprocessing.score_q(panel_idx), panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
+                    k_normalized = vload_unpack(preprocessing.score_k(panel_idx), panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
                     if const_expr(not preprocessing.fused_pack):
                         vstore_pack(preprocessing.ub_q_norm, element_offset, q_normalized, lane_mask, pack_mode=PackMode.B32_TO_B16)
                     q_value = vcast(q_normalized, dtypes.float32, mask=lane_mask)
@@ -1005,8 +1158,8 @@ class GateWeightedScoresAndDiagonalInverse:
                     panel_row = qk_half_idx * DIAGONAL_BLOCK_SIZE + row
                     logical_row = panel_idx * HALF_CHUNK_SIZE + panel_row
                     element_offset = logical_row * D_HALF
-                    q_normalized = vload_unpack(preprocessing.ub_q[panel_idx], panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
-                    k_normalized = vload_unpack(preprocessing.ub_k[panel_idx], panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
+                    q_normalized = vload_unpack(preprocessing.score_q(panel_idx), panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
+                    k_normalized = vload_unpack(preprocessing.score_k(panel_idx), panel_row * D_HALF, unpack_mode=UnpackMode.B16_TO_B32)
                     vstore_pack(preprocessing.ub_q_norm, element_offset, q_normalized, lane_mask, pack_mode=PackMode.B32_TO_B16)
                     q_value = vcast(q_normalized, dtypes.float32, mask=lane_mask)
                     k_value = vcast(k_normalized, dtypes.float32, mask=lane_mask)
@@ -1238,8 +1391,9 @@ def run_interleaved_head_group(preprocessing, recurrent_state, matmul_stage, sco
                                q, k, v, g, beta, initial, final, out, identity, norm_exchange,
                                block_idx, first_head, head_stride, sequence_length, lower_bound,
                                has_tail, value_width=SUPPORTED_HEAD_DIM,
-                               heads=INTERLEAVED_HEADS_PER_CORE, early_gate=False):
-    """Interleave two or three heads while preserving each recurrence's chunk order."""
+                               heads=INTERLEAVED_HEADS_PER_CORE, early_gate=False,
+                               gate_after_qk_front=False, inverse_ahead=False):
+    """Pipeline up to three resident heads, preserving each recurrence's chunk order."""
     preprocessing.has_tail = has_tail
     preprocessing.sequence_length = sequence_length
     matmul_stage.has_tail = has_tail
@@ -1257,16 +1411,33 @@ def run_interleaved_head_group(preprocessing, recurrent_state, matmul_stage, sco
                                     beta[0, first_head, None, None], 0, preprocessing.ub_v_raw, first_chunk=True)
     gate = preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, 0)
     next_head = first_head + head_stride
-    if const_expr(early_gate):
-        preprocessing.prefetch_gate_and_beta(g[0, next_head, None, None], beta[0, next_head, None, None], 0)
-    scores_and_inverse.prepare_score_operands(
-        preprocessing, q[0, next_head, None, None], k[0, next_head, None, None], 0,
-        True, True, gate, recurrent_state.gamma_ub.next_write())
+    prime_chunk = 1 // heads
+    prefetch_first = True
+    if const_expr(heads == 1):
+        prefetch_first = work > 1
+    if const_expr(early_gate and not gate_after_qk_front):
+        if prefetch_first:
+            preprocessing.prefetch_gate_and_beta(g[0, next_head, None, None], beta[0, next_head, None, None], prime_chunk)
+    if const_expr(gate_after_qk_front):
+        scores_and_inverse.prepare_score_operands(
+            preprocessing, q[0, next_head, None, None], k[0, next_head, None, None], prime_chunk,
+            prefetch_first, True, gate, recurrent_state.gamma_ub.next_write(),
+            prefetch_gate=True, next_g=g[0, next_head, None, None],
+            next_beta=beta[0, next_head, None, None])
+    else:
+        scores_and_inverse.prepare_score_operands(
+            preprocessing, q[0, next_head, None, None], k[0, next_head, None, None], prime_chunk,
+            prefetch_first, True, gate, recurrent_state.gamma_ub.next_write())
     if const_expr(not early_gate):
         # One gate slot is reused after both score panels have read it.
-        preprocessing.prefetch_gate_and_beta(g[0, next_head, None, None], beta[0, next_head, None, None], 0)
+        if prefetch_first:
+            preprocessing.prefetch_gate_and_beta(g[0, next_head, None, None], beta[0, next_head, None, None], prime_chunk)
     matmul_stage.compute_kkt_and_qkt(scores_and_inverse, True)
     preprocessing.prepare_value_operands()
+    if const_expr(inverse_ahead):
+        scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
+        scores_and_inverse.compute_diagonal_inverse16(matmul_stage, 0)
+        scores_and_inverse.mask_and_publish_causal_qkt()
 
     for position in range(work):
         head = first_head + (position % heads) * head_stride
@@ -1280,9 +1451,10 @@ def run_interleaved_head_group(preprocessing, recurrent_state, matmul_stage, sco
                 q[0, next_head, None, None], k[0, next_head, None, None], v[0, next_head, None, None],
                 g[0, next_head, None, None], beta[0, next_head, None, None], next_chunk,
                 preprocessing.ub_v_raw, first_chunk=False)
-        scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
-        scores_and_inverse.compute_diagonal_inverse16(matmul_stage, position)
-        scores_and_inverse.mask_and_publish_causal_qkt()
+        if const_expr(not inverse_ahead):
+            scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
+            scores_and_inverse.compute_diagonal_inverse16(matmul_stage, position)
+            scores_and_inverse.mask_and_publish_causal_qkt()
         matmul_stage.compose_chunk_inverse64(identity, first_chunk=position == 0)
 
         # Publish the next scores before projecting the current state.
@@ -1290,13 +1462,20 @@ def run_interleaved_head_group(preprocessing, recurrent_state, matmul_stage, sco
             gate = preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, next_chunk)
             ahead_head = first_head + ((position + 2) % heads) * head_stride
             ahead_chunk = (position + 2) // heads
-            if const_expr(early_gate):
+            if const_expr(early_gate and not gate_after_qk_front):
                 if position + 2 < work:
                     preprocessing.prefetch_gate_and_beta(g[0, ahead_head, None, None],
                                                          beta[0, ahead_head, None, None], ahead_chunk)
-            scores_and_inverse.prepare_score_operands(
-                preprocessing, q[0, ahead_head, None, None], k[0, ahead_head, None, None],
-                ahead_chunk, position + 2 < work, True, gate, recurrent_state.gamma_ub.next_write())
+            if const_expr(gate_after_qk_front):
+                scores_and_inverse.prepare_score_operands(
+                    preprocessing, q[0, ahead_head, None, None], k[0, ahead_head, None, None],
+                    ahead_chunk, position + 2 < work, True, gate, recurrent_state.gamma_ub.next_write(),
+                    prefetch_gate=True, next_g=g[0, ahead_head, None, None],
+                    next_beta=beta[0, ahead_head, None, None])
+            else:
+                scores_and_inverse.prepare_score_operands(
+                    preprocessing, q[0, ahead_head, None, None], k[0, ahead_head, None, None],
+                    ahead_chunk, position + 2 < work, True, gate, recurrent_state.gamma_ub.next_write())
             if const_expr(not early_gate):
                 if position + 2 < work:
                     preprocessing.prefetch_gate_and_beta(g[0, ahead_head, None, None],
@@ -1304,17 +1483,31 @@ def run_interleaved_head_group(preprocessing, recurrent_state, matmul_stage, sco
             matmul_stage.compute_kkt_and_qkt(scores_and_inverse, True)
 
         matmul_stage.compute_u_pre_and_w(preprocessing, value_width)
+        if const_expr(heads == 1):
+            # This head needs the preceding chunk's state before its projection.
+            if position > 0:
+                recurrent_state.update_recurrent_state(state_nz, value_width, bank=0)
+                recurrent_state.publish_state_snapshot(state_nz, value_width)
         matmul_stage.compute_w_state_and_q_state(preprocessing, recurrent_state, value_width)
         if position + 1 < work:
             preprocessing.prepare_value_operands()
-        if position > 0:
-            # The previous head's update can overlap this head's Cube work.
-            recurrent_state.update_recurrent_state(state_nz, value_width, bank=(position - 1) % heads)
-            if position + heads - 1 < work:
-                recurrent_state.publish_state_snapshot(state_nz, value_width)
+        if const_expr(heads > 1):
+            if position > 0:
+                # The previous head's update can overlap this head's Cube work.
+                recurrent_state.update_recurrent_state(state_nz, value_width, bank=(position - 1) % heads)
+                if position + heads - 1 < work:
+                    recurrent_state.publish_state_snapshot(state_nz, value_width)
         sequence_out = out[0, head, None, None]
         matmul_stage.compute_output_and_state_delta(
             preprocessing, recurrent_state, scores_and_inverse.mqk_l1, sequence_out, chunk, value_width)
+        if const_expr(inverse_ahead):
+            # The current output has consumed its score packet. A second MQK
+            # L1 slot lets Vector prepare the next inverse while Cube finishes
+            # the current output and state delta.
+            if position + 1 < work:
+                scores_and_inverse.apply_beta_and_mask_kkt(preprocessing, matmul_stage)
+                scores_and_inverse.compute_diagonal_inverse16(matmul_stage, position + 1)
+                scores_and_inverse.mask_and_publish_causal_qkt()
     recurrent_state.update_recurrent_state(state_nz, value_width, bank=heads - 1)
     for step in range_constexpr(heads):
         bank = heads - 1 - step
@@ -1324,15 +1517,18 @@ def run_interleaved_head_group(preprocessing, recurrent_state, matmul_stage, sco
 
 @jit
 def run_persistent_interleaved(q, k, v, g, beta, state_in, identity, norm_exchange,
-                                out, state_out, metadata, scale, lower_bound):
+                                out, state_out, metadata, scale, lower_bound, split_scores=False):
     block_idx = get_block_idx()
     subblock_idx = get_subblock_id()
     head_stride = get_block_num()
-    preprocessing = L2NormAndActivate(subblock_idx, fused_pack=True, interleaved=True)
+    preprocessing = L2NormAndActivate(subblock_idx, fused_pack=True, interleaved=True,
+                                     gate_slots=2 if split_scores else None,
+                                     split_scores=split_scores)
     preprocessing.scale = scale
     recurrent_state = RecurrentStateUpdate(subblock_idx, preprocessing.ub_operand_staging)
     matmul_stage = ChunkMatmul()
-    scores_and_inverse = GateWeightedScoresAndDiagonalInverse(subblock_idx, preprocessing)
+    scores_and_inverse = GateWeightedScoresAndDiagonalInverse(subblock_idx, preprocessing,
+                                                              split_scores=split_scores)
     packed_identity = matmul_stage.prepare_packed64_identity_l1(identity)
     matmul_stage.zero_fp16_l1(matmul_stage.zero_l1)
     task = metadata[HEADER_WORDS + block_idx]
@@ -1372,12 +1568,16 @@ def run_persistent_interleaved(q, k, v, g, beta, state_in, identity, norm_exchan
             run_interleaved_head_group(
                 preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
                 group_q, group_k, group_v, group_g, group_beta, initial, final, group_out,
-                packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, False)
+                packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, False,
+                early_gate=split_scores, gate_after_qk_front=split_scores,
+                inverse_ahead=split_scores)
         else:
             run_interleaved_head_group(
                 preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
                 group_q, group_k, group_v, group_g, group_beta, initial, final, group_out,
-                packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, True)
+                packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, True,
+                early_gate=split_scores, gate_after_qk_front=split_scores,
+                inverse_ahead=split_scores)
         task = next_group
     cube_sync_all()
     vec_sync_all()

@@ -98,12 +98,16 @@ def flash_kda_dev(q_normalized, k_normalized, v, gate_prefix, beta_plus,
                 chunks_per_sequence = length // (CHUNK_SIZE * batch)
                 workspace_slots = max(workspace_slots, tail_heads * chunks_per_sequence)
         balanced_batch = int(batch) if (specialized and nk == nv == 12
-                                       and batch in (5, 7) and layout_qkv == 'TND') else 0
+                                       and batch in (2, 5, 7) and layout_qkv == 'TND') else 0
         interleave = specialized and (nk == nv == 96
                                       or nk == nv == 12 and batch in (6, 8) and layout_qkv == 'TND')
-        compiled_provider = _compile_flash_kda_dev(interleave=interleave,
-                                                   tail_batch=tail_batch,
-                                                   balanced_batch=balanced_batch)
+        if interleave:
+            # Compact scores and two MQK slots overlap the next inverse with Cube output.
+            compiled_provider = _compile_flash_kda_dev(interleave=True, split_scores=True)
+        else:
+            compiled_provider = _compile_flash_kda_dev(interleave=interleave,
+                                                       tail_batch=tail_batch,
+                                                       balanced_batch=balanced_batch)
     qk_exchange = allocate_qk_exchange_workspace(active_block_num=core_num, ref=initial_state)
     workspace = allocate_stage1_workspace(1, 1, workspace_slots, 128, ref=initial_state)
     final_state = torch.empty(initial_state.shape, dtype=torch.float32, device=device)
