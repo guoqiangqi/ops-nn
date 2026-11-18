@@ -59,7 +59,7 @@
      y[i] = y[i] \cdot weight[i]
      $$
 
-  6. 可选：当传入group_index时，仅前realBs行参与计算并写出，realBs = min(sum(group_index), 行数)。
+  6. 可选：当传入group_index时，按其语义（由group_list_type指定）确定有效行数realBs。group_list_type=1（count模式）时realBs = min(sum(group_index), 行数)，仅前realBs行参与计算并写出；group_list_type=0（cumsum模式）为预留模式，当前不支持。
 
   7. 重塑输出张量y的维度数量与合轴前的x的维度数量一致，dim轴上的大小为x的一半，其他维度与x相同。
 
@@ -117,6 +117,13 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>group_list_type</td>
+      <td>属性</td>
+      <td><ul><li>group_index的语义。</li><li>1为count模式（每元素是该组行数，当前仅支持）；0为cumsum模式（预留未实现）。</li><li>默认值为0，当前必须显式传入1。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>weight</td>
       <td>可选输入</td>
       <td><ul><li>逐行权重标量，乘到SiTU激活结果上。</li><li>元素个数等于x在dim轴之前各维的乘积；dim为-1时等于除最后一维外各维的乘积。</li></ul></td>
@@ -144,6 +151,7 @@
 - 支持非连续Tensor。
 - weight与group_index为可选输入。
 - group_index传入时，元素值必须大于等于0且sum(group_index)必须大于0；仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
+- group_list_type当前仅支持1（count模式），0为预留的cumsum模式；即使不传group_index也需显式传入1，否则返回参数校验失败。
 - beta必须为非零值，传入0会返回参数校验失败。
 
 ## 调用说明

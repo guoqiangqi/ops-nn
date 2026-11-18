@@ -61,7 +61,7 @@ English | [简体中文](./README.md)
      y[i] = y[i] \cdot weight[i]
      $$
 
-  6. Optional: when group_index is passed, only the first realBs rows are computed and written, where realBs = min(sum(group_index), number of rows).
+  6. Optional: when group_index is passed, the number of valid rows realBs is determined by its semantics (specified by group_list_type). In count mode (group_list_type=1), realBs = min(sum(group_index), number of rows) and only the first realBs rows are computed and written; group_list_type=0 (cumsum mode) is reserved and not supported currently.
 
   7. Reshapes the output tensor y so that the number of dimensions is the same as that of x before folding, the size on the dim axis is half of x, and the other dimensions are the same as x.
 
@@ -119,6 +119,13 @@ English | [简体中文](./README.md)
       <td>-</td>
     </tr>
     <tr>
+      <td>group_list_type</td>
+      <td>Attribute</td>
+      <td><ul><li>Semantics of group_index.</li><li>1 is count mode (each element is the row count of that group; only supported value currently); 0 is cumsum mode (reserved, not implemented).</li><li>The default value is 0; callers must explicitly pass 1 today.</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>weight</td>
       <td>Optional input</td>
       <td><ul><li>Per-row weight scalar, multiplied into the SiTU activation result.</li><li>The number of elements equals the product of the dimensions of x before the dim axis; when dim is -1, it equals the product of all dimensions except the last one.</li></ul></td>
@@ -146,6 +153,7 @@ English | [简体中文](./README.md)
 - Non-contiguous tensors are supported.
 - weight and group_index are optional inputs.
 - When group_index is passed, its elements must be greater than or equal to 0 and sum(group_index) must be greater than 0. Only the first realBs rows are written; the content of the remaining rows is undefined, and the caller must apply masking.
+- group_list_type currently only supports 1 (count mode); 0 is the reserved cumsum mode. Even when group_index is not passed, callers must explicitly pass 1; otherwise a parameter validation failure is returned.
 - beta must be a non-zero value; passing 0 returns a parameter validation failure.
 
 ## Invocation Description

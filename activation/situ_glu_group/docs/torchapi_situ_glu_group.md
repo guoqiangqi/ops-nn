@@ -81,7 +81,7 @@
      y[i] = y[i] \cdot weight[i]
      $$
 
-  6. 可选：当传入`group_index`时，仅前`realBs`行参与计算并写出，`realBs = min(sum(group_index), 行数)`。
+  6. 可选：当传入`group_index`时，按其语义（由`group_list_type`指定）确定有效行数`realBs`。`group_list_type=1`（count模式）时`realBs = min(sum(group_index), 行数)`，仅前`realBs`行参与计算并写出；`group_list_type=0`（cumsum模式）为预留模式，当前不支持。
 
   7. 输出张量`y`的维度与`x`一致，`dim`轴上的大小为`x`的一半，其他维度与`x`相同。
 
@@ -96,7 +96,8 @@ cann_ops_nn.situ_glu_group(
     dim=-1,
     beta=1.0,
     linear_beta=0.0,
-    activate_left=True
+    activate_left=True,
+    group_list_type=0
 ) -> Tensor
 ```
 
@@ -111,6 +112,7 @@ cann_ops_nn.situ_glu_group(
 | `beta` | float | 可选 | SiTU门控部分的缩放系数，控制tanh非线性强度。必须为非零值，传入0会返回参数校验失败，默认`1.0`。 | - | - |
 | `linear_beta` | float | 可选 | up路径线性tanh的缩放系数。大于0时对up施加有界化变换；小于等于0时up直接透传。默认`0.0`。 | - | - |
 | `activate_left` | bool | 可选 | 切分`x`时gate是否为前半部分。`True`表示gate为前半、up为后半；`False`表示gate为后半、up为前半。默认`True`。 | - | - |
+| `group_list_type` | int | 可选 | `group_index`的语义。`1`为count模式（每元素是该组行数，当前仅支持）；`0`为cumsum模式（预留未实现）。默认`0`，当前必须显式传`1`。 | - | - |
 
 ## 返回值说明
 
@@ -125,6 +127,7 @@ cann_ops_nn.situ_glu_group(
 - `beta`必须为非零值，传入0会返回参数校验失败。
 - `weight`、`group_index`为可选输入，元素个数/形状约束见参数说明。
 - `group_index`传入时，元素值必须大于等于0且`sum(group_index) > 0`；仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
+- `group_list_type`当前仅支持`1`（count模式），`0`为预留的cumsum模式；即使不传`group_index`也需显式传入`1`，否则返回参数校验失败。
 
 ## 确定性计算
 
@@ -141,18 +144,22 @@ cann_ops_nn.situ_glu_group(
 
   x = torch.randn(2, 32, dtype=torch.float32).npu()
 
-  # 默认参数调用
-  y = cann_ops_nn.situ_glu_group(x)
+  # 默认参数调用（group_list_type 当前必须显式传 1）
+  y = cann_ops_nn.situ_glu_group(x, group_list_type=1)
   print(y.shape, y.dtype)  # torch.Size([2, 16]) torch.float32
 
   # 指定全部参数
-  y = cann_ops_nn.situ_glu_group(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True)
+  y = cann_ops_nn.situ_glu_group(
+      x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True, group_list_type=1
+  )
   print(y.shape, y.dtype)
 
   # 传入可选输入 weight / group_index
   weight = torch.rand(x.shape[0], dtype=torch.float32).npu()
   group_index = torch.tensor([2], dtype=torch.int64).npu()
-  y = cann_ops_nn.situ_glu_group(x, weight=weight, group_index=group_index)
+  y = cann_ops_nn.situ_glu_group(
+      x, weight=weight, group_index=group_index, group_list_type=1
+  )
   print(y.shape, y.dtype)
   ```
 
@@ -174,6 +181,7 @@ cann_ops_nn.situ_glu_group(
               beta=1.0,
               linear_beta=0.0,
               activate_left=True,
+              group_list_type=1,
           )
 
   model = torch.compile(Model().npu(), backend=torchair.get_npu_backend(), dynamic=False)

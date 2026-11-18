@@ -51,6 +51,10 @@ public:
         this->Attr("beta").AttrType(OPTIONAL).Float(DEFAULT_BETA);
         this->Attr("linear_beta").AttrType(OPTIONAL).Float(DEFAULT_LINEAR_BETA);
         this->Attr("activate_left").AttrType(OPTIONAL).Bool(true);
+        // group_list_type: 0=cumsum mode (RESERVED, rejected by tiling until implemented),
+        // 1=count mode (current semantics). Default 0 points at the future mode; callers must
+        // explicitly pass 1 today.
+        this->Attr("group_list_type").AttrType(OPTIONAL).Int(0);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

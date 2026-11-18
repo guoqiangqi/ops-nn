@@ -85,7 +85,7 @@
      y[i] = y[i] \cdot weight[i]
      $$
 
-  6. Optional: when groupIndexOptional is passed, only the first realBs rows are computed and written, where realBs = min(sum(groupIndex), number of rows).
+  6. Optional: when groupIndexOptional is passed, the number of valid rows realBs is determined by its semantics (specified by groupListType). In count mode (groupListType=1), realBs = min(sum(groupIndex), number of rows) and only the first realBs rows are computed and written; groupListType=0 (cumsum mode) is reserved and not supported currently.
 
   7. Reshape the output tensor y to have the same number of dimensions as x before folding, with the size on the dim axis being half of that of x, and other dimensions identical to x.
 
@@ -102,6 +102,7 @@ aclnnStatus aclnnSituGluGroupGetWorkspaceSize(
     double           beta,
     double           linearBeta,
     bool             activateLeft,
+    int64_t          groupListType,
     const aclTensor *out,
     uint64_t        *workspaceSize,
     aclOpExecutor   **executor)
@@ -165,7 +166,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>groupIndexOptional (aclTensor*)</td>
       <td>Input</td>
       <td>The optional input group_index in the formula, the number of grouped tokens in count mode. When passed, only the first min(sum(group_index), number of rows) rows are computed and written; the remaining rows are not written (their content is undefined). Set to nullptr if not passed.</td>
-      <td><ul><li>Must be a 1-D non-empty tensor; elements must be greater than or equal to 0, and sum(group_index) must be greater than 0.</li></ul></td>
+      <td><ul><li>Must be a 1-D non-empty tensor; elements must be greater than or equal to 0, and sum(group_index) must be greater than 0.</li><li>Currently only groupListType=1 (count mode) is supported.</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -206,6 +207,16 @@ aclnnStatus aclnnSituGluGroup(
       <td>Input</td>
       <td>Input activateLeft in the formula. Indicates whether gate is the first half when x is split.</td>
       <td>true indicates that gate is the first half and up is the second half; false indicates that gate is the second half and up is the first half.</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>groupListType (int64_t)</td>
+      <td>Input</td>
+      <td>Semantics of groupIndexOptional. 0 is cumsum mode (reserved, not implemented); 1 is count mode (only supported value currently).</td>
+      <td>Must explicitly be 1; passing 0 or any other value returns a parameter validation failure.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -268,8 +279,8 @@ aclnnStatus aclnnSituGluGroup(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
       <td>The data type of x or out is not within the supported range.</td>
     </tr>
     <tr>
@@ -292,6 +303,9 @@ aclnnStatus aclnnSituGluGroup(
     </tr>
     <tr>
       <td>The data type of group_index is not INT64, its dimension is not 1, or it is an empty tensor.</td>
+    </tr>
+    <tr>
+      <td>groupListType is not 1 (0 is the reserved cumsum mode and is not supported currently).</td>
     </tr>
   </tbody></table>
 
@@ -342,6 +356,7 @@ aclnnStatus aclnnSituGluGroup(
 
 - Deterministic computation: aclnnSituGluGroup defaults to a deterministic implementation.
 - beta must be a non-zero value; passing 0 returns a parameter validation failure. weightOptional and groupIndexOptional are optional inputs; set them to nullptr if not passed.
+- groupListType currently only supports 1 (count mode); 0 is the reserved cumsum mode. Passing 0 or any other value returns a parameter validation failure. Even when groupIndexOptional is not passed, callers must explicitly pass 1.
 - When groupIndexOptional is passed, its elements must be greater than or equal to 0 and the sum must be greater than 0. Only the first realBs rows are written; the content of the remaining rows is undefined, and the caller must apply masking. If a negative value is passed or the sum overflows int64, the behavior is undefined: the API does not return an error, and no row may be written for the entire call.
 
 ## Example
@@ -437,6 +452,8 @@ int main()
     double beta = 1.0;
     double linear_beta = 0.0;
     bool activate_left = true;
+    // group_list_type: 0 is the reserved cumsum mode; 1 is count mode (only supported value currently).
+    int64_t group_list_type = 1;
     // Create the x aclTensor.
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -448,8 +465,8 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // Call the first-phase API of aclnnSituGluGroup.
-    ret = aclnnSituGluGroupGetWorkspaceSize(x, nullptr, nullptr, dim, beta, linear_beta, activate_left, out,
-                                            &workspaceSize, &executor);
+    ret = aclnnSituGluGroupGetWorkspaceSize(x, nullptr, nullptr, dim, beta, linear_beta, activate_left,
+                                            group_list_type, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGroupGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // Allocate device memory according to the workspaceSize calculated by the first-phase API
     void* workspaceAddr = nullptr;

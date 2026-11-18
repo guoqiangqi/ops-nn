@@ -492,10 +492,17 @@ class SituGluGroupAclnnSpec:
         beta=1.0,
         linearBeta=0.0,
         activateLeft=True,
+        groupListType=1,
         out=None,
         **kwargs,
     ):
-        del out  # 输出由框架分配/回填，golden 只算数值
+        del out  # 输出由框架分配/回填
+        # 与算子约束保持一致：0 为预留的 cumsum 模式，当前仅支持 1（count 模式）。
+        if groupListType != 1:
+            raise ValueError(
+                "group_list_type=0 (cumsum mode) is reserved and not supported yet, "
+                f"pass 1 (count mode) instead, but got {groupListType}"
+            )
         x_np = _to_np(x)
         y = _ref(
             x_np,
@@ -516,9 +523,11 @@ class SituGluGroupAclnnSpec:
         beta=1.0,
         linearBeta=0.0,
         activateLeft=True,
+        groupListType=1,
         out=None,
         **kwargs,
     ):
+        del groupListType
         _fill_group_index(
             x,
             groupIndexOptional,

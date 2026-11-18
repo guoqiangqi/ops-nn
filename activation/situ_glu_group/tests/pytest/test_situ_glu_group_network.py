@@ -83,6 +83,7 @@ def test_situ_glu_group_network(shape, dtype):
         beta=NET_BETA,
         linear_beta=NET_LINEAR_BETA,
         activate_left=NET_ACTIVATE_LEFT,
+        group_list_type=1,
     )
     y_cpu = situ_glu_group_cpu(
         x.cpu(),
@@ -100,6 +101,15 @@ def test_situ_glu_group_invalid_beta(beta):
     x = _make_x((4, 64), torch.float32)
     with pytest.raises(RuntimeError, match="beta must be finite and non-zero"):
         cann_ops_nn.situ_glu_group(x, beta=beta)
+
+
+@pytest.mark.parametrize("group_list_type", [0, 2])
+def test_situ_glu_group_invalid_group_list_type(group_list_type):
+    x = _make_x((4, 64), torch.float32)
+    with pytest.raises(
+        RuntimeError, match="group_list_type=0 \\(cumsum mode\\) is reserved"
+    ):
+        cann_ops_nn.situ_glu_group(x, group_list_type=group_list_type)
 
 
 @pytest.mark.parametrize("linear_beta", [float("inf"), float("nan")])
@@ -126,6 +136,7 @@ def test_situ_glu_group_weight_group(dtype):
         beta=4.0,
         linear_beta=25.0,
         activate_left=True,
+        group_list_type=1,
     )
     y_cpu = situ_glu_group_cpu(
         x.cpu(),

@@ -81,7 +81,7 @@
      y[i] = y[i] \cdot weight[i]
      $$
 
-  6. Optional: when `group_index` is passed, only the first `realBs` rows are computed and written, where `realBs = min(sum(group_index), number of rows)`.
+  6. Optional: when `group_index` is passed, the number of valid rows `realBs` is determined by its semantics (specified by `group_list_type`). In count mode (`group_list_type=1`), `realBs = min(sum(group_index), number of rows)` and only the first `realBs` rows are computed and written; `group_list_type=0` (cumsum mode) is reserved and not supported currently.
 
   7. The dimensions of output tensor `y` are the same as those of `x`, the size on the `dim` axis is half of that of `x`, and the other dimensions are the same as `x`.
 
@@ -96,7 +96,8 @@ cann_ops_nn.situ_glu_group(
     dim=-1,
     beta=1.0,
     linear_beta=0.0,
-    activate_left=True
+    activate_left=True,
+    group_list_type=0
 ) -> Tensor
 ```
 
@@ -111,6 +112,7 @@ cann_ops_nn.situ_glu_group(
 | `beta` | float | Optional | Scaling factor of the gate part in SiTU, which controls the intensity of the tanh nonlinearity. It must be a non-zero value; passing 0 returns a parameter validation failure. Default: `1.0`. | - | - |
 | `linear_beta` | float | Optional | Scaling factor for the linear tanh of the up path. If the value is greater than 0, a bounded transformation is applied to up; if the value is less than or equal to 0, up is passed through directly. Default: `0.0`. | - | - |
 | `activate_left` | bool | Optional | Specifies whether gate is the first half when `x` is split. `True` indicates that gate is the first half and up is the second half; `False` indicates that gate is the second half and up is the first half. Default: `True`. | - | - |
+| `group_list_type` | int | Optional | Semantics of `group_index`. `1` is count mode (each element is the row count of that group; only supported value currently); `0` is cumsum mode (reserved, not implemented). Default: `0`; callers must explicitly pass `1` today. | - | - |
 
 ## Return Values
 
@@ -125,6 +127,7 @@ cann_ops_nn.situ_glu_group(
 - `beta` must be a non-zero value; passing 0 returns a parameter validation failure.
 - `weight` and `group_index` are optional inputs. For their element count and shape constraints, see the parameter description.
 - When `group_index` is passed, its elements must be greater than or equal to 0 and `sum(group_index) > 0`. Only the first realBs rows are written; the content of the remaining rows is undefined, and the caller must apply masking.
+- `group_list_type` currently only supports `1` (count mode); `0` is the reserved cumsum mode. Even when `group_index` is not passed, callers must explicitly pass `1`; otherwise a parameter validation failure is returned.
 
 ## Deterministic Computation
 
@@ -141,18 +144,22 @@ cann_ops_nn.situ_glu_group(
 
   x = torch.randn(2, 32, dtype=torch.float32).npu()
 
-  # Call with default parameters.
-  y = cann_ops_nn.situ_glu_group(x)
+  # Call with default parameters (group_list_type must currently be 1).
+  y = cann_ops_nn.situ_glu_group(x, group_list_type=1)
   print(y.shape, y.dtype)  # torch.Size([2, 16]) torch.float32
 
   # Specify all parameters.
-  y = cann_ops_nn.situ_glu_group(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True)
+  y = cann_ops_nn.situ_glu_group(
+      x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True, group_list_type=1
+  )
   print(y.shape, y.dtype)
 
   # Pass the optional inputs weight / group_index.
   weight = torch.rand(x.shape[0], dtype=torch.float32).npu()
   group_index = torch.tensor([2], dtype=torch.int64).npu()
-  y = cann_ops_nn.situ_glu_group(x, weight=weight, group_index=group_index)
+  y = cann_ops_nn.situ_glu_group(
+      x, weight=weight, group_index=group_index, group_list_type=1
+  )
   print(y.shape, y.dtype)
   ```
 
@@ -174,6 +181,7 @@ cann_ops_nn.situ_glu_group(
               beta=1.0,
               linear_beta=0.0,
               activate_left=True,
+              group_list_type=1,
           )
 
   model = torch.compile(Model().npu(), backend=torchair.get_npu_backend(), dynamic=False)
