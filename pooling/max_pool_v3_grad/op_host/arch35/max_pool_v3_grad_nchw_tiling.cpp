@@ -14,6 +14,7 @@
  */
 
 #include <algorithm>
+#include <limits>
 #include <string>
 
 #include "error_util.h"
@@ -35,6 +36,7 @@ constexpr int64_t BIG_HELP_BUFFER_SIZE = 4096;
 // inputBytes <= 2 时走 uint16 gather 索引路径
 constexpr int64_t UINT16_GATHER_DTYPE_MAX_BYTES = 2;
 constexpr int64_t UINT16_GATHER_MAX_ELEMS = 65536;
+constexpr int64_t MAX_UINT32_BYTES = static_cast<int64_t>(std::numeric_limits<uint32_t>::max());
 } // namespace
 
 void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
@@ -159,6 +161,12 @@ bool MaxPoolV3GradNCHWTiling::IsCapable()
         return false;
     }
 
+    // kernel 的 loop1SrcStride 为输入平面 hX*wX*sizeof(T)，需在 32 位范围内可表达；超限回退 SIMT。
+    const int64_t inputBytes = ge::GetSizeByDataType(inputData.inputDtype);
+    if (inputBytes <= 0 || inputData.hX > MAX_UINT32_BYTES / inputBytes / inputData.wX) {
+        return false;
+    }
+
     hwInfo.coreNum = coreNum_;
     hwInfo.ubSize = ubSize_;
     commonTiling.InitializationVars(context_, &hwInfo);
@@ -209,7 +217,8 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
         if (splitData.inputBufferSize < maxInputBytes) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 context_->GetNodeName(), "inputBufferSize, maxInputBytes",
-                (std::to_string(splitData.inputBufferSize) + ", " + std::to_string(maxInputBytes)).c_str(),
+                (std::to_string(splitData.inputBufferSize) + ", " + std::to_string(maxInputBytes) +
+                 ", tilingKey=" + std::to_string(GetTilingKey())).c_str(),
                 "NCHW small-kernel input buffer is smaller than kernel write range");
             // 属于模板能力不足而非非法输入，返回 PARAM_INVALID 让 registry 继续尝试其他模板
             return ge::GRAPH_PARAM_INVALID;
@@ -221,7 +230,7 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
             if (gatherElems > UINT16_GATHER_MAX_ELEMS) {
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                     context_->GetNodeName(), "inputBufferSize/inputBytes",
-                    std::to_string(gatherElems).c_str(),
+                    (std::to_string(gatherElems) + ", tilingKey=" + std::to_string(GetTilingKey())).c_str(),
                     "NCHW small-kernel tile exceeds uint16 gather index range (limit " +
                         std::to_string(UINT16_GATHER_MAX_ELEMS) + ")");
                 return ge::GRAPH_PARAM_INVALID;
@@ -261,7 +270,12 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::PostTiling()
     if (status != ge::GRAPH_SUCCESS) {
         return status;
     }
-    context_->SetTilingKey(finalKey);
+    const auto setKeyStatus = context_->SetTilingKey(finalKey);
+    if (setKeyStatus != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "SetTilingKey failed, tilingKey=%llu, rc=%d.",
+                static_cast<unsigned long long>(finalKey), static_cast<int32_t>(setKeyStatus));
+        return setKeyStatus;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

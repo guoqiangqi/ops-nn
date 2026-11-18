@@ -232,12 +232,19 @@ void RunEntryCase(const CaseDesc& d)
     uint8_t* ws = (uint8_t*)AscendC::GmAlloc(1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(td));
     ASSERT_NE(xGm, nullptr);
+    ASSERT_NE(yGm, nullptr);
+    ASSERT_NE(gradGm, nullptr);
     ASSERT_NE(dyGm, nullptr);
+    ASSERT_NE(ws, nullptr);
     ASSERT_NE(tiling, nullptr);
-    memcpy_s(xGm, xLen * sizeof(float), x.data(), xLen * sizeof(float));
-    memcpy_s(gradGm, gradLen * sizeof(float), grad.data(), gradLen * sizeof(float));
-    memset_s(dyGm, xLen * sizeof(float), 0, xLen * sizeof(float));
-    memcpy_s(tiling, sizeof(td), &td, sizeof(td));
+    auto ret = memcpy_s(xGm, xLen * sizeof(float), x.data(), xLen * sizeof(float));
+    ASSERT_EQ(ret, EOK);
+    ret = memcpy_s(gradGm, gradLen * sizeof(float), grad.data(), gradLen * sizeof(float));
+    ASSERT_EQ(ret, EOK);
+    ret = memset_s(dyGm, xLen * sizeof(float), 0, xLen * sizeof(float));
+    ASSERT_EQ(ret, EOK);
+    ret = memcpy_s(tiling, sizeof(td), &td, sizeof(td));
+    ASSERT_EQ(ret, EOK);
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(d.checkRange == 1 ? KEY_NHWC_CHECK : KEY_NHWC_NO_CHECK);
@@ -252,7 +259,8 @@ void RunEntryCase(const CaseDesc& d)
     }
 
     vector<float> dy(xLen);
-    memcpy_s(dy.data(), dy.size() * sizeof(float), dyGm, dy.size() * sizeof(float));
+    ret = memcpy_s(dy.data(), dy.size() * sizeof(float), dyGm, dy.size() * sizeof(float));
+    ASSERT_EQ(ret, EOK);
     CompareResult(dy, golden, d.name);
 
     AscendC::GmFree(xGm);
@@ -285,12 +293,19 @@ void RunFp16SmallKernelCase(const CaseDesc& d)
     uint8_t* ws = (uint8_t*)AscendC::GmAlloc(1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(td));
     ASSERT_NE(xGm, nullptr);
+    ASSERT_NE(yGm, nullptr);
+    ASSERT_NE(gradGm, nullptr);
     ASSERT_NE(dyGm, nullptr);
+    ASSERT_NE(ws, nullptr);
     ASSERT_NE(tiling, nullptr);
-    memcpy_s(xGm, xLen * sizeof(half), x.data(), xLen * sizeof(half));
-    memcpy_s(gradGm, gradLen * sizeof(half), grad.data(), gradLen * sizeof(half));
-    memset_s(dyGm, xLen * sizeof(half), 0, xLen * sizeof(half));
-    memcpy_s(tiling, sizeof(td), &td, sizeof(td));
+    auto ret = memcpy_s(xGm, xLen * sizeof(half), x.data(), xLen * sizeof(half));
+    ASSERT_EQ(ret, EOK);
+    ret = memcpy_s(gradGm, gradLen * sizeof(half), grad.data(), gradLen * sizeof(half));
+    ASSERT_EQ(ret, EOK);
+    ret = memset_s(dyGm, xLen * sizeof(half), 0, xLen * sizeof(half));
+    ASSERT_EQ(ret, EOK);
+    ret = memcpy_s(tiling, sizeof(td), &td, sizeof(td));
+    ASSERT_EQ(ret, EOK);
 
     auto fn = [](GM_ADDR origX, GM_ADDR origY, GM_ADDR gradAddr, GM_ADDR yAddr, GM_ADDR, GM_ADDR tilingAddr) {
         TPipe pipe;
@@ -304,7 +319,8 @@ void RunFp16SmallKernelCase(const CaseDesc& d)
     ICPU_RUN_KF(fn, static_cast<uint32_t>(td.base.usedCoreNum), xGm, yGm, gradGm, dyGm, ws, tiling);
 
     vector<half> dy(xLen);
-    memcpy_s(dy.data(), dy.size() * sizeof(half), dyGm, dy.size() * sizeof(half));
+    ret = memcpy_s(dy.data(), dy.size() * sizeof(half), dyGm, dy.size() * sizeof(half));
+    ASSERT_EQ(ret, EOK);
     CompareResult(dy, golden, d.name);
 
     AscendC::GmFree(xGm);
