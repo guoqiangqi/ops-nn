@@ -82,7 +82,7 @@ REG_OP(QuantBatchMatmulV4)
     .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT8_E8M0, DT_FLOAT32}))
     .OPTIONAL_INPUT(x2_scale, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT8_E8M0, DT_UINT64, DT_FLOAT32,
                                           Ops::NN::DT_HIFLOAT4_SCALE}))
-    .OPTIONAL_INPUT(y_scale, TensorType({DT_UINT64, DT_FLOAT}))
+    .OPTIONAL_INPUT(y_scale, TensorType({DT_UINT64, DT_FLOAT32}))
     .OPTIONAL_INPUT(x1_offset, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(x2_offset, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(y_offset, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32}))
