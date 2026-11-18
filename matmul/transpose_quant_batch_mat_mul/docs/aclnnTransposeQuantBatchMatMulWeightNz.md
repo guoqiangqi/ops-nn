@@ -128,7 +128,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>
           <ul>
             <li>MX量化场景：shape要求为(M, B, K/64, 2)。</li>
-            <li>Atlas A2/A3 的 INT8 W8A8 K-C：shape为[M, B]，数据类型为FLOAT32。</li>
+            <li>INT8 W8A8 K-C：shape为[M, B]，数据类型为FLOAT32。</li>
             <li>HIFP8量化场景：可选输入，若传入则shape要求为(1,)。</li>
           </ul>
         </td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>
           <ul>
             <li>MX量化场景：permX2为[0, 1, 2]时，shape要求为(B, K/64, N, 2)；permX2为[0, 2, 1]时，shape要求为(B, N, K/64, 2)。</li>
-            <li>Atlas A2/A3 的 INT8 W8A8 K-C：shape为[B, N]，数据类型为FLOAT32，permX2仅支持[0, 1, 2]。</li>
+            <li>INT8 W8A8 K-C：shape为[B, N]，数据类型为FLOAT32，permX2仅支持[0, 1, 2]。</li>
             <li>HIFP8量化场景：shape要求为(N,)，元素为float32位模式（低32位有效），dtype按UINT64承载。</li>
           </ul>
         </td>
@@ -160,7 +160,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>
         <ul>
           <li>取值为1,表示输出矩阵类型为FLOAT16。</li>
-          <li>取值为27,表示输出矩阵类型为BFLOAT16。Atlas A2/A3 的 INT8 W8A8 仅支持该取值。</li>
+          <li>取值为27,表示输出矩阵类型为BFLOAT16。INT8 W8A8 仅支持该取值。</li>
           <li>取值为34,表示输出矩阵类型为HIFLOAT8（仅HIFP8量化场景支持，需用户自行按HIFLOAT8解析）。</li>
         </ul>
         </td>
@@ -280,7 +280,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x1、x2、out、x1Scale、x2Scale、permX1、permX2、permY是空指针。</td>
+      <td>传入的x1、x2、out、x2Scale、permX1、permX2、permY是空指针；HIFP8量化场景下x1Scale允许为空指针，其他量化场景下x1Scale为空指针时报错。</td>
     </tr>
     <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>

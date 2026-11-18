@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Performs quantized matrix multiplication of tensor x1 and tensor x2. Compared with the existing aclnnTransposeQuantBatchMatMul API, the new API supports only x1 in ND format, x2 in NZ format, 3D x1, and 5D x2. Supports the MX [quantization mode](../../../docs/en/context/quant_mode_introduction.md). Tensors support transposition, and the transposed sequence changes according to the input number sequence. permX1 indicates the transposed sequence of tensor x1, and permX2 indicates the transposed sequence of tensor x2. The dimension with sequence value 0 is the batch dimension, and the other two dimensions perform matrix multiplication.
+- Description: Performs quantized matrix multiplication of tensor x1 and tensor x2. Compared with the existing aclnnTransposeQuantBatchMatMul API, the new API supports only x1 in ND format, x2 in NZ format, 3D x1, and 5D x2. Supports the MX [quantization mode](../../../docs/en/context/quant_mode_introduction.md) (MXFP8/MXFP4) and the HIFP8 quantization mode. Tensors support transposition, and the transposed sequence changes according to the input number sequence. permX1 indicates the transposed sequence of tensor x1, and permX2 indicates the transposed sequence of tensor x2. The dimension with sequence value 0 is the batch dimension, and the other two dimensions perform matrix multiplication.
 
 - Example: (viewshape perspective corresponding to the conversion of x2 from NZ to ND)
   - Assume that the shape of x1 is (M, B, K), the shape of x2 is (B, K, N), x1Scale and x2Scale are not None, and batchSplitFactor equals 1. The shape of the computed output out is (M, B, N).
@@ -92,7 +92,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>First matrix of the matrix multiplication.</td>
         <td>          The data type must comply with the data type deduction rule with x2 (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).
         </td>
-        <td>FLOAT8_E4M3FN, FLOAT4_E2M1, INT8</td>
+        <td>FLOAT8_E4M3FN, FLOAT4_E2M1, HIFLOAT8, INT8</td>
         <td>ND</td>
         <td>3</td>
         <td>√</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
             <li>The k dimension of x2 must be of the same size as the K dimension of x1.</li>
         </ul>
         </td>
-        <td>FLOAT8_E4M3FN, FLOAT4_E2M1, INT8</td>
+        <td>FLOAT8_E4M3FN, FLOAT4_E2M1, HIFLOAT8, INT8</td>
         <td>NZ</td>
         <td>5</td>
         <td>√</td>
@@ -125,33 +125,43 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
       <td>x1Scale (aclTensor*)</td>
         <td>Input</td>
         <td>Represents the quantization scale of the left matrix.</td>
-        <td>          The shape must be (M, B, K/64, 2) in the MX scenario. For INT8 W8A8 K-C on Atlas A2/A3, the shape is [M, B] and the data type is FLOAT32.
+        <td>
+          <ul>
+            <li>MX quantization scenario: the shape must be (M, B, K/64, 2).</li>
+            <li>INT8 W8A8 K-C: the shape is [M, B] and the data type is FLOAT32.</li>
+            <li>HIFP8 quantization scenario: optional input. If passed, the shape must be (1,).</li>
+          </ul>
         </td>
-        <td>FLOAT8_E8M0, FLOAT32</td>
+        <td>FLOAT8_E8M0, UINT64, FLOAT32</td>
         <td>ND</td>
-        <td>4 or 2</td>
+        <td>4, 2, or 1</td>
         <td>√</td>
       </tr>
       <tr>
       <td>x2Scale (aclTensor*)</td>
         <td>Input</td>
         <td>Represents the quantization scale of the right matrix.</td>
-        <td>          <li>If permX2 is [0, 1, 2], the shape must be (B, K/64, N, 2)</li>
-          <li>If permX2 is [0, 2, 1], the shape must be (B, N, K/64, 2)</li>
-          <li>For INT8 W8A8 K-C on Atlas A2/A3, the shape is [B, N], the data type is FLOAT32, and permX2 supports only [0, 1, 2].</li>
+        <td>
+          <ul>
+            <li>MX quantization scenario: if permX2 is [0, 1, 2], the shape must be (B, K/64, N, 2); if permX2 is [0, 2, 1], the shape must be (B, N, K/64, 2).</li>
+            <li>INT8 W8A8 K-C: the shape is [B, N], the data type is FLOAT32, and permX2 supports only [0, 1, 2].</li>
+            <li>HIFP8 quantization scenario: the shape must be (N,). The elements are float32 bit patterns (the lower 32 bits are valid), and the dtype is carried as UINT64.</li>
+          </ul>
         </td>
-        <td>FLOAT8_E8M0, FLOAT32</td>
+        <td>FLOAT8_E8M0, UINT64, FLOAT32</td>
         <td>ND</td>
-        <td>4 or 2</td>
+        <td>4, 2, or 1</td>
         <td>√</td>
       </tr>
       <tr>
         <td>dtype (int32_t)</td>
         <td>Input</td>
-        <td>Used to specify the data type of the output matrix. Supported values: 1 and 27.</td>
-        <td>        <ul>
+        <td>Used to specify the data type of the output matrix. Supported values: 1, 27, and 34.</td>
+        <td>
+        <ul>
           <li>If the value is 1, the output matrix type is FLOAT16.</li>
-          <li>If the value is 27, the output matrix type is BFLOAT16. INT8 W8A8 on Atlas A2/A3 supports only this value.</li>
+          <li>If the value is 27, the output matrix type is BFLOAT16. INT8 W8A8 supports only this value.</li>
+          <li>If the value is 34, the output matrix type is HIFLOAT8 (supported only in the HIFP8 quantization scenario; parse the output as HIFLOAT8 as needed).</li>
         </ul>
         </td>
         <td>INT32</td>
@@ -216,7 +226,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>Output matrix of the matrix multiplication, corresponding to out in the formula.</td>
         <td>        Empty tensors are not supported.
         </td>
-        <td>BFLOAT16, FLOAT16</td>
+        <td>BFLOAT16, FLOAT16, HIFLOAT8 (HIFP8 quantization scenario only)</td>
         <td>ND</td>
         <td>3</td>
         <td>√</td>
@@ -266,11 +276,11 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>The input x1, x2, out, x1Scale, x2Scale, permX1, permX2, or permY is a null pointer.</td>
+      <td>x1, x2, out, x2Scale, permX1, permX2, or permY is a null pointer. In the HIFP8 quantization scenario, x1Scale may be a null pointer; in other quantization scenarios, a null x1Scale causes an error.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>The data type of x1, x2, x1Scale, x2Scale, or out is not in the supported range.</td>
     </tr>
     <tr>
@@ -345,7 +355,8 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>:
   - x1 supports only 3 dimensions, and x2 supports only the Ascend proprietary format. Before calling this API, complete the conversion of x2 from ND format to the Ascend proprietary format.
-  - K supports only multiples of 64. groupSizeM and groupSizeN of groupSize support only 0 or 1, and groupSizeK supports only 32.
+  - MX quantization scenario: K supports only multiples of 64. groupSizeM and groupSizeN of groupSize support only 0 or 1, and groupSizeK supports only 32.
+  - HIFP8 quantization scenario: x1 and x2 are HIFLOAT8, x1Scale is optional (empty or (1,)), x2Scale is of type UINT64 with shape (N,), groupSize is 0, and K and N only need to be positive with no alignment requirement; when dtype is 34, the output is HIFLOAT8 (T-C scenario), which must be parsed as HIFLOAT8 by the user.
   - Constraints on groupSize:
     - Takes effect only in the MX quantization use case.
     - The passed-in groupSize is internally decomposed into groupSizeM, groupSizeN, and groupSizeK according to the following formula. If one or more of them is 0, groupSizeM, groupSizeN, and groupSizeK are reset based on the input shapes of x1/x2/x1Scale/x2Scale for computation. Principle: If groupSizeM=0, the quantization group value along the M dimension is inferred by the API. The inference formula is groupSizeM = M / scaleM (M must be divisible by scaleM), where M is the same as M in the x1 shape, and scaleM is the same as M in the x1Scale shape.
