@@ -32,6 +32,7 @@
 #include <cstdint>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
+#include "graph/utils/type_utils.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "../../op_kernel/arch35/fake_quant_with_min_max_vars_per_channel_tiling_data.h"
 #include "../../op_kernel/arch35/fake_quant_with_min_max_vars_per_channel_tiling_key.h"
@@ -137,37 +138,59 @@ static int64_t SelectMode(gert::TilingContext* context, ge::DataType xDtype, con
                           const gert::Shape& minShape, const gert::Shape& maxShape, int64_t numBits)
 {
     OP_CHECK_IF(xDtype != ge::DT_FLOAT,
-                OP_LOGE(context, "FakeQuantPC: only fp32 supported, got dtype=%d", static_cast<int>(xDtype)),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype),
+                                          "DT_FLOAT"),
                 return -1);
 
-    OP_CHECK_IF(xShape.GetDimNum() < 1, OP_LOGE(context, "FakeQuantPC: x rank must >= 1"), return -1);
+    OP_CHECK_IF(xShape.GetDimNum() < 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()), "rank must be within [1, 8]"),
+                return -1);
     OP_CHECK_IF(xShape.GetDimNum() > kMaxRank,
-                OP_LOGE(context, "FakeQuantPC: x rank %zu exceeds max %zu", xShape.GetDimNum(), kMaxRank), return -1);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()), "rank must be within [1, 8]"),
+                return -1);
     // 未知维守卫：x 任一维为负（含 -1/-2 未知标记）时维度语义未定，不得当作 0/空张量
     // 静默成功（否则 min/max 长度同为 -1 时可穿过相等校验，下发 blockFactor=0、
     // tailDim=-1 的空计划且不报错，非空输入不会被写入）。
     for (size_t i = 0; i < xShape.GetDimNum(); ++i) {
         OP_CHECK_IF(xShape.GetDim(i) < 0,
-                    OP_LOGE(context, "FakeQuantPC: x dim[%zu]=%ld is not a concrete size (negative/unknown marker)", i,
-                            xShape.GetDim(i)),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x dim[" + std::to_string(i) + "]",
+                                                          std::to_string(xShape.GetDim(i)),
+                                                          "x dims must be concrete non-negative sizes"),
                     return -1);
     }
     OP_CHECK_IF(minShape.GetDimNum() != 1,
-                OP_LOGE(context, "FakeQuantPC: min rank must be 1, got %zu", minShape.GetDimNum()), return -1);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "min", std::to_string(minShape.GetDimNum()), "1"),
+                return -1);
     OP_CHECK_IF(maxShape.GetDimNum() != 1,
-                OP_LOGE(context, "FakeQuantPC: max rank must be 1, got %zu", maxShape.GetDimNum()), return -1);
-    OP_CHECK_IF(minShape.GetDim(0) != maxShape.GetDim(0), OP_LOGE(context, "FakeQuantPC: min/max shape mismatch"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "max", std::to_string(maxShape.GetDimNum()), "1"),
+                return -1);
+    OP_CHECK_IF(minShape.GetDim(0) != maxShape.GetDim(0),
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                    context->GetNodeName(), "min, max",
+                    std::to_string(minShape.GetDim(0)) + ", " + std::to_string(maxShape.GetDim(0)),
+                    "min and max channel lengths must be the same"),
                 return -1);
     OP_CHECK_IF(minShape.GetDim(0) < 0,
-                OP_LOGE(context, "FakeQuantPC: min/max length %ld is not a concrete size", minShape.GetDim(0)),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    context->GetNodeName(), "min, max",
+                    std::to_string(minShape.GetDim(0)) + ", " + std::to_string(maxShape.GetDim(0)),
+                    "channel length must be non-negative"),
                 return -1);
 
     int64_t xTail = xShape.GetDim(xShape.GetDimNum() - 1);
     OP_CHECK_IF(minShape.GetDim(0) != xTail,
-                OP_LOGE(context, "FakeQuantPC: min/max length (%ld) != x tail dim (%ld)", minShape.GetDim(0), xTail),
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(context->GetNodeName(), "min, max, x",
+                                                           std::to_string(minShape.GetDim(0)) + ", " +
+                                                               std::to_string(maxShape.GetDim(0)) + ", " +
+                                                               std::to_string(xTail),
+                                                           "min/max channel length must equal x tail dim"),
                 return -1);
 
-    OP_CHECK_IF(numBits < 2 || numBits > 16, OP_LOGE(context, "FakeQuantPC: num_bits must in [2,16], got %ld", numBits),
+    OP_CHECK_IF(numBits < 2 || numBits > 16,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "num_bits", std::to_string(numBits),
+                                                      "num_bits must be in [2,16]"),
                 return -1);
 
     return 2;
@@ -383,7 +406,7 @@ static ge::graphStatus FakeQuantWithMinMaxVarsPerChannelTilingFunc(gert::TilingC
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "FakeQuantPC: GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "FakeQuantPC: GetPlatformInfo error"), return ge::GRAPH_FAILED);
     // 2. shape / dtype / attr
     auto xShapeRT = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapeRT);
@@ -434,7 +457,8 @@ static ge::graphStatus FakeQuantWithMinMaxVarsPerChannelTilingFunc(gert::TilingC
 
     // 3. SelectMode
     int64_t perMode = SelectMode(context, xDtype, xShape, minShape, maxShape, numBits);
-    OP_CHECK_IF(perMode != 2, OP_LOGE(context, "FakeQuantPC: SelectMode failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(perMode != 2, OP_LOGE_WITHOUT_REPORT(context, "FakeQuantPC: SelectMode failed"),
+                return ge::GRAPH_FAILED);
 
     // 4. MergeInputShape（连乘溢出即拒绝，不静默走空 tensor 分支）
     int64_t M = 0, N = 0;
