@@ -155,7 +155,8 @@ bool MaxPoolV3GradNCHWTiling::IsCapable()
         inputData.isInt32Meet != 0) {
         return false;
     }
-    // 统一模板承接全部ksize: 大小核实现由kernel入口按tiling key运行时分发
+    // 统一模板承接全部ksize: 大小核由tiling期按ksize定KERNEL_MODE key,
+    // kernel入口按KERNEL_MODE编译期分发(无kernel侧运行时判断)
     if (inputData.nX <= 0 || inputData.cX <= 0 || inputData.hX <= 0 || inputData.wX <= 0 || inputData.hGrad <= 0 ||
         inputData.wGrad <= 0) {
         return false;
