@@ -332,10 +332,13 @@ TEST_F(CosineEmbeddingLossArch35Kernel, feature_broadcast_reduction_falls_back_f
     EXPECT_NEAR(fallbackY[0], genericY[0], 1e-4f);
 }
 
-TEST_F(CosineEmbeddingLossArch35Kernel, feature_broadcast_reduction_samples_huge_x1_work)
+TEST_F(CosineEmbeddingLossArch35Kernel, feature_broadcast_reduction_includes_every_x1_value)
 {
-    constexpr int64_t hugeX1Count = COSINE_EMBEDDING_LOSS_EXACT_FEATURE_REDUCTION_MAX_X1_VISITS + 1;
-    std::vector<float> x1(hugeX1Count, 1.0f);
+    constexpr int64_t hugeX1Count = (int64_t{1} << 20) + 1;
+    std::vector<float> x1(hugeX1Count, 0.0f);
+    for (int64_t i = 1; i < hugeX1Count; i += 2) {
+        x1[i] = 1.0f;
+    }
     std::vector<float> x2 = {1.0f, 1.0f, -1.0f, -1.0f};
     std::vector<float> target = {-1.0f};
     std::vector<float> y(1, 0.0f);
@@ -343,13 +346,17 @@ TEST_F(CosineEmbeddingLossArch35Kernel, feature_broadcast_reduction_samples_huge
     RunCosineKernel(x1, x2, target, {2, hugeX1Count}, 2, {0, 1}, {2, 0}, {0, 0}, 0, 1, 1, 0.2f, y,
                     COSINE_EMBEDDING_LOSS_FEATURE_BROADCAST_REDUCTION_PATH);
 
-    EXPECT_NEAR(y[0], 0.8f * static_cast<float>(hugeX1Count), 64.0f);
+    EXPECT_NEAR(y[0], 0.8f * static_cast<float>(hugeX1Count / 2), 0.25f);
 }
 
-TEST_F(CosineEmbeddingLossArch35Kernel, feature_broadcast_reduction_samples_huge_shared_work)
+TEST_F(CosineEmbeddingLossArch35Kernel, feature_broadcast_reduction_includes_every_shared_group)
 {
-    constexpr int64_t sharedCount = COSINE_EMBEDDING_LOSS_EXACT_FEATURE_REDUCTION_MAX_X1_VISITS + 1;
-    std::vector<float> x1(sharedCount * 2, 1.0f);
+    constexpr int64_t sharedCount = (int64_t{1} << 20) + 1;
+    std::vector<float> x1(sharedCount * 2, 0.0f);
+    for (int64_t i = 1; i < sharedCount; i += 2) {
+        x1[2 * i] = 1.0f;
+        x1[2 * i + 1] = 1.0f;
+    }
     std::vector<float> x2(sharedCount * 4, 1.0f);
     std::vector<float> target = {-1.0f};
     std::vector<float> y(1, 0.0f);
@@ -357,7 +364,7 @@ TEST_F(CosineEmbeddingLossArch35Kernel, feature_broadcast_reduction_samples_huge
     RunCosineKernel(x1, x2, target, {sharedCount, 2, 2}, 2, {2, 1, 0}, {4, 0, 1}, {0, 0, 0}, 0, 2, 1, 0.2f, y,
                     COSINE_EMBEDDING_LOSS_FEATURE_BROADCAST_REDUCTION_PATH);
 
-    EXPECT_NEAR(y[0], 3.2f * static_cast<float>(sharedCount), 16.0f);
+    EXPECT_NEAR(y[0], 3.2f * static_cast<float>(sharedCount / 2), 1.0f);
 }
 
 TEST_F(CosineEmbeddingLossArch35Kernel, fast_none_fp32_multi_row_tiles)

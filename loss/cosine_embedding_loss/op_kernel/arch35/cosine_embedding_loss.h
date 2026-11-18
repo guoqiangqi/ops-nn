@@ -511,80 +511,15 @@ private:
         return scale * activeSum - td_->margin * static_cast<float>(firstInactive);
     }
 
-    __aicore__ inline bool ShouldSampleFeatureBroadcastReduction(int64_t sharedCount, int64_t x1OnlyCount) const
-    {
-        return x1OnlyCount > 0 &&
-               sharedCount > COSINE_EMBEDDING_LOSS_EXACT_FEATURE_REDUCTION_MAX_X1_VISITS / x1OnlyCount;
-    }
-
-    __aicore__ inline int64_t SampleCount(int64_t count, int64_t maxSamples) const
-    {
-        return count < maxSamples ? count : maxSamples;
-    }
-
-    __aicore__ inline int64_t SampleIndex(int64_t count, int64_t sample, int64_t sampleCount) const
-    {
-        if (sampleCount >= count) {
-            return sample;
-        }
-        const int64_t base = count / sampleCount;
-        const int64_t rem = count % sampleCount;
-        int64_t index = sample * base + (sample * rem) / sampleCount + base / 2;
-        return index < count ? index : count - 1;
-    }
-
     __aicore__ inline float NegativeTargetLossFromCos(float cos) const
     {
         const float neg = cos - td_->margin;
         return (neg != neg || neg > 0.0f) ? neg : 0.0f;
     }
 
-    __aicore__ inline float ComputeFeatureBroadcastGroupSampled(
-        int64_t sharedIndex, const int64_t sharedAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t sharedRank,
-        const int64_t x1OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x1OnlyRank, int64_t x1OnlyCount,
-        const int64_t x2OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x2OnlyRank, int64_t x2OnlyCount)
-    {
-        float sampledScales[COSINE_EMBEDDING_LOSS_MAX_FEATURE_X1_SAMPLES] = {};
-        const int64_t sharedX1Base = LinearOffsetForAxes(sharedIndex, sharedAxes, sharedRank, td_->x1OutStrides);
-        const int64_t sharedX2Base = LinearOffsetForAxes(sharedIndex, sharedAxes, sharedRank, td_->x2OutStrides);
-        const int64_t x1SampleCount = SampleCount(x1OnlyCount, COSINE_EMBEDDING_LOSS_MAX_FEATURE_X1_SAMPLES);
-        const int64_t x2SampleCount = SampleCount(x2OnlyCount, COSINE_EMBEDDING_LOSS_MAX_FEATURE_X2_SAMPLES);
-        const float dFloat = static_cast<float>(td_->d);
-
-        for (int64_t sample = 0; sample < x1SampleCount; ++sample) {
-            const int64_t x1Index = SampleIndex(x1OnlyCount, sample, x1SampleCount);
-            const int64_t x1Base = sharedX1Base +
-                                   LinearOffsetForAxes(x1Index, x1OnlyAxes, x1OnlyRank, td_->x1OutStrides);
-            const float a = ReadAsFloat(x1Gm_, x1Base);
-            sampledScales[sample] = a / sqrt(dFloat * a * a + td_->eps);
-        }
-
-        float sampledTotal = 0.0f;
-        for (int64_t sample = 0; sample < x2SampleCount; ++sample) {
-            const int64_t x2Index = SampleIndex(x2OnlyCount, sample, x2SampleCount);
-            const int64_t x2Base = sharedX2Base +
-                                   LinearOffsetForAxes(x2Index, x2OnlyAxes, x2OnlyRank, td_->x2OutStrides);
-            float sum = 0.0f;
-            float square = 0.0f;
-            for (int64_t c = 0; c < td_->d; ++c) {
-                const float b = ReadAsFloat(x2Gm_, x2Base + c * td_->x2ReduceStride);
-                sum += b;
-                square += b * b;
-            }
-            const float stat = sum / sqrt(square + td_->eps);
-            for (int64_t x1Sample = 0; x1Sample < x1SampleCount; ++x1Sample) {
-                sampledTotal += NegativeTargetLossFromCos(sampledScales[x1Sample] * stat);
-            }
-        }
-
-        const float x1Scale = static_cast<float>(x1OnlyCount) / static_cast<float>(x1SampleCount);
-        const float x2Scale = static_cast<float>(x2OnlyCount) / static_cast<float>(x2SampleCount);
-        return sampledTotal * x1Scale * x2Scale;
-    }
-
     __aicore__ inline float ComputeFeatureBroadcastGroup(
         int64_t sharedIndex, const int64_t sharedAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t sharedRank,
-        const int64_t x1OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x1OnlyRank, int64_t x1OnlyCount,
+        const int64_t x1OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x1OnlyRank, int64_t x1Begin, int64_t x1End,
         const int64_t x2OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x2OnlyRank, int64_t x2OnlyCount)
     {
         float sortedStats[COSINE_EMBEDDING_LOSS_MAX_SORTED_STATS] = {};
@@ -617,7 +552,7 @@ private:
         float total = 0.0f;
         float totalComp = 0.0f;
         const float dFloat = static_cast<float>(td_->d);
-        for (int64_t x1Index = 0; x1Index < x1OnlyCount; ++x1Index) {
+        for (int64_t x1Index = x1Begin; x1Index < x1End; ++x1Index) {
             const int64_t x1Base = sharedX1Base +
                                    LinearOffsetForAxes(x1Index, x1OnlyAxes, x1OnlyRank, td_->x1OutStrides);
             const float a = ReadAsFloat(x1Gm_, x1Base);
@@ -659,38 +594,22 @@ private:
 
         float partial = 0.0f;
         float partialComp = 0.0f;
-        const int64_t groupsPerCore = (sharedCount + td_->usedCoreNum - 1) / td_->usedCoreNum;
-        const int64_t start = blockIdx_ * groupsPerCore;
-        const int64_t end = start + groupsPerCore > sharedCount ? sharedCount : start + groupsPerCore;
+        // Partition all (shared group, x1) pairs. A single shared group can span many cores.
+        const int64_t visits = sharedCount * x1OnlyCount;
+        const int64_t perCore = visits / td_->usedCoreNum;
+        const int64_t remainder = visits % td_->usedCoreNum;
+        int64_t cursor = blockIdx_ * perCore + (blockIdx_ < remainder ? blockIdx_ : remainder);
+        const int64_t end = cursor + perCore + (blockIdx_ < remainder ? 1 : 0);
         const float neutralScale = static_cast<float>(neutralCount);
-        const bool sampled = ShouldSampleFeatureBroadcastReduction(sharedCount, x1OnlyCount);
-        if (sampled) {
-            const int64_t sharedSampleCount = SampleCount(sharedCount,
-                                                          COSINE_EMBEDDING_LOSS_MAX_FEATURE_SHARED_SAMPLES);
-            const int64_t samplesPerCore = (sharedSampleCount + td_->usedCoreNum - 1) / td_->usedCoreNum;
-            const int64_t startSample = blockIdx_ * samplesPerCore;
-            const int64_t endSample = startSample + samplesPerCore > sharedSampleCount ? sharedSampleCount :
-                                                                                         startSample + samplesPerCore;
-            const float sharedScale = static_cast<float>(sharedCount) / static_cast<float>(sharedSampleCount);
-            for (int64_t sample = startSample; sample < endSample; ++sample) {
-                const int64_t sharedIndex = SampleIndex(sharedCount, sample, sharedSampleCount);
-                const float groupSum = ComputeFeatureBroadcastGroupSampled(sharedIndex, sharedAxes, sharedRank,
-                                                                           x1OnlyAxes, x1OnlyRank, x1OnlyCount,
-                                                                           x2OnlyAxes, x2OnlyRank, x2OnlyCount);
-                const float sampledAdd = groupSum * neutralScale * sharedScale;
-                const float sampledY = sampledAdd - partialComp;
-                const float sampledT = partial + sampledY;
-                partialComp = (sampledT - partial) - sampledY;
-                partial = sampledT;
-            }
-            FinishReduction(partial);
-            return true;
-        }
-
-        for (int64_t sharedIndex = start; sharedIndex < end; ++sharedIndex) {
+        while (cursor < end) {
+            const int64_t sharedIndex = cursor / x1OnlyCount;
+            const int64_t x1Begin = cursor % x1OnlyCount;
+            const int64_t remainingInGroup = x1OnlyCount - x1Begin;
+            const int64_t count = end - cursor < remainingInGroup ? end - cursor : remainingInGroup;
             const float groupSum = ComputeFeatureBroadcastGroup(sharedIndex, sharedAxes, sharedRank, x1OnlyAxes,
-                                                                x1OnlyRank, x1OnlyCount, x2OnlyAxes, x2OnlyRank,
-                                                                x2OnlyCount);
+                                                                x1OnlyRank, x1Begin, x1Begin + count, x2OnlyAxes,
+                                                                x2OnlyRank, x2OnlyCount);
+            cursor += count;
             const float exactAdd = groupSum * neutralScale;
             const float exactY = exactAdd - partialComp;
             const float exactT = partial + exactY;
