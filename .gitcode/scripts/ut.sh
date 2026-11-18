@@ -45,6 +45,7 @@ if [ "${non_skip_count}" -eq 0 ]; then
     echo "pr_filelist.txt only contains .md  files, skip ut"
     exit 0
 fi
+ret=1
 if [ "$TARGET_BRANCH" = "master" ];then
     case "${ut_type}" in
         ophost)
