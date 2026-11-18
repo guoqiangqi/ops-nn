@@ -93,7 +93,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>Denotes the first matrix of the matrix multiplication.</td>
         <td>          <ul>
             <li>The data type must conform to the data type deduction rule with x2 (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</li>
-            <li>Currently, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, and HIFLOAT8 are supported. Atlas A2/A3 also support INT8.</li>
+            <li>Currently, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, HIFLOAT8, and INT8 are supported. For the support scope of each product and quantization mode, see <a href="#constraints">Constraints</a>.</li>
           </ul>
         </td>
         <td>FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, HIFLOAT8, INT8</td>
@@ -132,14 +132,13 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>Represents the quantization scale of the left matrix.</td>
         <td>        <ul>
           <li>For the K-C Quantization Scenario, the shape supports one dimension and must equal [m].</li>
-          <li>For INT8 W8A8 K-C on Atlas A2/A3, the shape is [M, B].</li>
           <li>For the MX Quantization Scenario, the shape supports four dimensions.</li>
           <li>For the T-C Quantization Scenario, the shape can be empty. If not empty, it supports one dimension and must equal [1].</li>
         </ul>
         </td>
         <td>FLOAT32, FLOAT8_E8M0, UINT64, INT64</td>
         <td>ND</td>
-        <td>-</td>
+        <td>1, 2, 4, or empty</td>
         <td>√</td>
       </tr>
       <tr>
@@ -148,13 +147,12 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>Represents the quantization coefficients of the right matrix.</td>
         <td>        <ul>
           <li>For K-C and T-C Quantization Scenarios, shape is one-dimensional and must be [n].</li>
-          <li>For INT8 W8A8 K-C on Atlas A2/A3, the shape is [B, N].</li>
           <li>For the MX Quantization Scenario, shape is four-dimensional.</li>
         </ul>
         </td>
         <td>FLOAT32, FLOAT8_E8M0, UINT64, INT64</td>
         <td>ND</td>
-        <td>-</td>
+        <td>1, 2, or 4</td>
         <td>√</td>
       </tr>
       <tr>
@@ -163,7 +161,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>Specifies the data type of the output matrix. Supported values: 1, 27, 34.</td>
         <td>        <ul>
           <li>Value Range 1, indicating the output matrix type is FLOAT16.</li>
-          <li>Value Range 27, indicating the output matrix type is BFLOAT16. INT8 W8A8 on Atlas A2/A3 supports only this value.</li>
+          <li>Value Range 27, indicating the output matrix type is BFLOAT16.</li>
           <li>Value Range 34, indicating the output matrix type is HIFLOAT8 (only supported in T-C quantization).</li>
         </ul>
         </td>
@@ -189,7 +187,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>Only [1, 0, 2] is supported.</td>
         <td>INT64</td>
         <td>-</td>
-        <td>1</td>
+        <td>1 (3 elements)</td>
         <td>-</td>
       </tr>
       <tr>
@@ -203,7 +201,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         </td>
         <td>INT64</td>
         <td>-</td>
-        <td>1</td>
+        <td>1 (3 elements)</td>
         <td>-</td>
       </tr>
       <tr>
@@ -213,7 +211,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>Only [1, 0, 2] is supported.</td>
         <td>INT64</td>
         <td>-</td>
-        <td>1</td>
+        <td>1 (3 elements)</td>
         <td>-</td>
       </tr>
       <tr>
@@ -281,7 +279,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x1, x2, out, x1Scale, x2Scale, permX1, permX2, or permY is a null pointer.</td>
+      <td>x1, x2, out, x2Scale, permX1, permX2, or permY is a null pointer; in T-C quantization mode, x1Scale may be a null pointer. In other quantization modes, x1Scale is a null pointer and an error is reported.</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
@@ -292,7 +290,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
       <td>The shape of x1, x2, x1Scale, x2Scale, or out does not meet the validation conditions.</td>
     </tr>
     <tr>
-      <td>The dimension size of x1, x2, permX1, permX2, and permY is not 3.</td>
+      <td>The dimension size of x1 and x2 is not 3, or the number of elements in permX1, permX2, or permY is not 3.</td>
     </tr>
     <tr>
       <td>batchSplitFactor is not in the supported range.</td>

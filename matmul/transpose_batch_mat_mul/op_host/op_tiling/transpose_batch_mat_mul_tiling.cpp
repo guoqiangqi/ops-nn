@@ -68,9 +68,12 @@ static ge::graphStatus TilingPrepareForTransposeBatchMatMul(gert::TilingParseCon
     platformInfo->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", dataMoveL12Bt);
     compileInfoPtr->supportL0c2out = !val.empty();
     compileInfoPtr->supportL12BtBf16 = (dataMoveL12Bt.find("bf16") != std::string::npos);
-    compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
     compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
+    // Cache hardware parameters as a fallback for the legacy/base tiling path. The Tiling phase still
+    // refreshes and validates them from the platform before use.
+    compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
+    compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr->btSize = compileInfoPtr->supportL0c2out ? 1024UL : 0UL;                      // 1024 is btSize
     compileInfoPtr->btSize = compileInfoPtr->supportL12BtBf16 ? 4096UL : compileInfoPtr->btSize; // 4096 is btSize
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
@@ -93,5 +96,5 @@ static ge::graphStatus TilingPrepareForTransposeBatchMatMul(gert::TilingParseCon
 IMPL_OP_OPTILING(TransposeBatchMatMul)
     .Tiling(TransposeBatchMatMulTilingFunc)
     .TilingParse<MatmulV3CompileInfo>(TilingPrepareForTransposeBatchMatMul)
-    .GenSimplifiedKey(transpose_batch_matmul::GenSimplifiedKey);
+    .GenSimplifiedKey(transpose_batch_mat_mul::GenSimplifiedKey);
 } // namespace optiling
