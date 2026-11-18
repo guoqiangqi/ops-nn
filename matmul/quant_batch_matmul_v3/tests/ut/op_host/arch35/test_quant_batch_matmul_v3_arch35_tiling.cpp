@@ -158,6 +158,8 @@ public:
         inputParams_.isMxPerGroup = true;
         compileInfo_.npuArch = Ops::Base::DAV_3510;
     }
+    using AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType;
+    using AdaptiveSlidingWindowMXBasicAPITiling::tilingData_;
     using AdaptiveSlidingWindowTiling::adaptiveWin_;
     using QuantBatchMatmulV3TilingBase::aicoreParams_;
     using QuantBatchMatmulV3TilingBase::compileInfo_;
@@ -360,16 +362,63 @@ TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyOnArch35)
     tiling.inputParams_.kSize = 8192;
     uint32_t factorA = 64;
     uint32_t factorB = 32;
-    const bool pingpong = optiling::IsMxL0CPingpong(tiling.inputParams_);
-    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), pingpong ? 2048U : 8192U);
-    EXPECT_EQ(factorA, pingpong ? 16U : 64U);
-    EXPECT_EQ(factorB, pingpong ? 8U : 32U);
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
+                                                                             tiling.compileInfo_.npuArch, true);
+    ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
+    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 2048U);
+    EXPECT_EQ(factorA, 16U);
+    EXPECT_EQ(factorB, 8U);
     tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
+                                                                             tiling.compileInfo_.npuArch, true);
+    EXPECT_FALSE(tiling.mxL0CPingpongEligibility_.explicitPlan);
     factorA = 64;
     factorB = 32;
     EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 8192U);
     EXPECT_EQ(factorA, 64U);
     EXPECT_EQ(factorB, 32U);
+}
+
+TEST(QuantBatchMatmulMxState, UsesLegacyPingpongOnlyWhenExplicitPlanCannotFit)
+{
+    MxStateProbe tiling;
+    auto& cube = tiling.tilingData_.matmulTiling;
+    cube.baseM = cube.baseN = 128;
+    cube.baseK = 64;
+    cube.kBL1 = 256;
+    cube.dbL0C = 1;
+    tiling.compileInfo_.l0aSize = tiling.compileInfo_.l0bSize = 64 * 1024;
+    tiling.compileInfo_.l0cSize = 256 * 1024;
+    tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
+    tiling.inputParams_.kSize = 8192;
+    tiling.inputParams_.cDtype = ge::DT_FLOAT;
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
+                                                                             tiling.compileInfo_.npuArch, true);
+    ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.explicitPlan);
+    ASSERT_FALSE(tiling.mxL0CPingpongEligibility_.legacyTail);
+    const auto pingpong = static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG);
+    const auto basic = static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
+    tiling.ApplyMxL0CPingpongPlan();
+    EXPECT_EQ(tiling.GetKernelType(), pingpong);
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 128U);
+
+    // A K-L1 window that cannot produce an explicit plan retains the old route only for legacy-eligible inputs.
+    cube.kBL1 = 65;
+    tiling.ApplyMxL0CPingpongPlan();
+    EXPECT_EQ(tiling.GetKernelType(), basic);
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
+    tiling.inputParams_.cDtype = ge::DT_BF16;
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
+                                                                             tiling.compileInfo_.npuArch, true);
+    ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
+    tiling.ApplyMxL0CPingpongPlan();
+    EXPECT_EQ(tiling.GetKernelType(), pingpong);
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
+
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
+                                                                             tiling.compileInfo_.npuArch, false);
+    tiling.ApplyMxL0CPingpongPlan();
+    EXPECT_EQ(tiling.GetKernelType(), basic);
 }
 
 TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)

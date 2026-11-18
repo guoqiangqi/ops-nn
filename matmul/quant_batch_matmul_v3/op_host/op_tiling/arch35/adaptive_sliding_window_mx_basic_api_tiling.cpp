@@ -100,6 +100,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
     }
     withoutBatchTilingData_ = DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData();
     useWithoutBatchTilingData_ = false;
+    mxL0CPingpongEligibility_ = {};
+    useMxL0CPingpong_ = false;
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 
@@ -149,13 +151,10 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 {
-    // Select L0C ping-pong only on DAV_3510. Other platforms retain their existing Host routing.
-    const bool useMxL0CPingpong = tilingData_.adaptiveSlidingWin.mL0 != 0 ||
-                                  (compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_));
-    if (isAFullLoad_ && useMxL0CPingpong) {
+    if (isAFullLoad_ && useMxL0CPingpong_) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
     }
-    if (useMxL0CPingpong) {
+    if (useMxL0CPingpong_) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG);
     }
     if (isAFullLoad_) {
@@ -246,27 +245,30 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
 
-    // DeriveScaleKL1 shrinks basicTiling_.scaleFactorA/B in place when the L0C ping-pong template fires; those
-    // adjusted factors flow into mxTypePara later, so the in-place write-back must be preserved.
+    // The legacy scale cap must be applied before choosing the L1 window used to plan the L0 tile.
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(
         DeriveScaleKL1(basicTiling_.scaleFactorA, basicTiling_.stepKa, basicTiling_.scaleFactorB, basicTiling_.stepKb,
                        basicTiling_.baseK));
     CalculateNBufferNum();
-    auto& cube = tilingData_.matmulTiling;
-    tilingData_.adaptiveSlidingWin.mL0 = 0;
-    tilingData_.adaptiveSlidingWin.nL0 = 0;
-    if (compileInfo_.npuArch == Ops::Base::DAV_3510 && IsTensorApiEnabled() && IsMxBasicApiCapable(inputParams_)) {
-        const auto plan = SelectMxL0TilePlan(cube.baseM, cube.baseN, cube.kBL1, compileInfo_.l0aSize,
-                                             compileInfo_.l0bSize, compileInfo_.l0cSize, inputParams_.transA,
-                                             inputParams_.transB);
-        tilingData_.adaptiveSlidingWin.mL0 = static_cast<uint16_t>(plan.mL0);
-        tilingData_.adaptiveSlidingWin.nL0 = static_cast<uint16_t>(plan.nL0);
-        if (plan.mL0 != 0) {
-            cube.baseK = plan.baseK;
-            cube.dbL0C = qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
-        }
-    }
+    ApplyMxL0CPingpongPlan();
     return true;
+}
+
+void AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
+{
+    auto& cube = tilingData_.matmulTiling;
+    MxL0TilePlan plan{};
+    if (mxL0CPingpongEligibility_.explicitPlan) {
+        plan = SelectMxL0TilePlan(cube.baseM, cube.baseN, cube.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize,
+                                  compileInfo_.l0cSize, inputParams_.transA, inputParams_.transB);
+    }
+    tilingData_.adaptiveSlidingWin.mL0 = static_cast<uint16_t>(plan.mL0);
+    tilingData_.adaptiveSlidingWin.nL0 = static_cast<uint16_t>(plan.nL0);
+    useMxL0CPingpong_ = plan.mL0 != 0 || mxL0CPingpongEligibility_.legacyTail;
+    if (plan.mL0 != 0) {
+        cube.baseK = plan.baseK;
+        cube.dbL0C = qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    }
 }
 
 ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
@@ -388,8 +390,8 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::DeriveScaleKL1(uint32_t& scaleFa
     uint64_t scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
                                  static_cast<uint64_t>(scaleFactorB) * stepKb * baseK);
     const uint64_t outputSize = GetSizeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
-    if (compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_) &&
-        outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT && scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
+    if (mxL0CPingpongEligibility_.legacyTail && outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
+        scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
         AdjustScaleFactorForL0CPingpong(scaleFactorA, static_cast<uint32_t>(stepKa), static_cast<uint32_t>(baseK));
         AdjustScaleFactorForL0CPingpong(scaleFactorB, static_cast<uint32_t>(stepKb), static_cast<uint32_t>(baseK));
         scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
@@ -615,6 +617,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
 {
+    // The full-load dry run and final L1 calculation use the same legacy scale-window gate.
+    mxL0CPingpongEligibility_ = GetMxL0CPingpongEligibility(inputParams_, compileInfo_.npuArch, IsTensorApiEnabled());
     isABFullLoad_ = false;
     isBFullLoad_ = false;
     UpdateAFullLoadStatus();

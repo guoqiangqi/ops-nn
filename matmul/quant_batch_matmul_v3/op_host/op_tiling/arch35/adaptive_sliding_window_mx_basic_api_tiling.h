@@ -60,6 +60,7 @@ private:
     bool TryShrinkMxThreeBufferScaleKL1(MxL1EstimateParams& params) const;
 
     void CalculateNBufferNum();
+    void ApplyMxL0CPingpongPlan();
     uint64_t DeriveScaleKL1(uint32_t& scaleFactorA, uint64_t stepKa, uint32_t& scaleFactorB, uint64_t stepKb,
                             uint64_t baseK) const;
     MxL1EstimateParams BuildL1EstimateParams(uint64_t kL1, uint64_t baseScaleKL1, uint64_t baseM, uint64_t baseN,
@@ -79,6 +80,9 @@ private:
     void SetWithoutBatchTilingData();
     void NormalizeSingleRoundTailSplitBasicBlock();
     void AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step, uint32_t baseK) const;
+
+    MxL0CPingpongEligibility mxL0CPingpongEligibility_{};
+    bool useMxL0CPingpong_ = false;
 
 protected:
     void ResetTilingData() override;
