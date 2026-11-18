@@ -39,6 +39,9 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
+    // TBMM iterbatch同样使用低阶tiling，不调用matmul_tiling高阶API。
+    bool UseHighLevelTilingApi() const override { return false; }
+
     ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
 
 private:

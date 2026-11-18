@@ -40,6 +40,9 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
+    // TBMM arch35 仅保留 TENSOR_LEVEL(Blaze) kernel，低阶 tiling 不使用 matmul_tiling 高阶 API。
+    bool UseHighLevelTilingApi() const override { return false; }
+
     ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
 
 private:
