@@ -66,6 +66,7 @@ from .kda_prolog_metadata import (
     HEAD_DIM,
     HEADER_ABI,
     HEADER_AUX_COUNT,
+    HEADER_BATCH,
     HEADER_CORES,
     HEADER_CHUNK_SIZE,
     HEADER_HEADS,
@@ -169,6 +170,22 @@ class Projection:
             mem_copy(b[0:K_PANEL, 0:LOW_RANK], tile_slice(fa_weight, (K_PANEL, LOW_RANK), (panel, 0)),
                 options=copy_options(l2_cache_ctl=self.small_l2))
             mem_copy(b[0:K_PANEL, LOW_RANK:LOW_RANK + heads], tile_slice(beta_weight, (K_PANEL, heads), (panel, 0)),
+                options=copy_options(l2_cache_ctl=self.small_l2))
+            b = self.b.next_read().reinterpret(layout=make_layout((K_PANEL, columns)), data_format="nz")
+            self.accumulate(c[0:self.rows, 0:columns], a, b, panel == 0)
+        return self.c.next_read().reinterpret(layout=make_layout((self.rows, N_TILE)), data_format="nz")
+
+    @jit
+    def small_hidden(self, x, weight, token_start, valid_rows):
+        width = weight.shape[1]
+        columns = ((width + 15) // 16) * 16
+        c = self.c.next_write().reinterpret(layout=make_layout((self.rows, N_TILE)), data_format="nz")
+        for panel in range(HIDDEN_SIZE // K_PANEL):
+            a = self.a.next_write()
+            mem_copy(a[0:valid_rows, 0:K_PANEL], x[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL],
+                options=copy_options(l2_cache_ctl=self.hidden_l2))
+            b = self.b.next_write().reinterpret(layout=make_layout((K_PANEL, columns)), data_format="nz")
+            mem_copy(b[0:K_PANEL, 0:width], tile_slice(weight, (K_PANEL, width), (panel, 0)),
                 options=copy_options(l2_cache_ctl=self.small_l2))
             b = self.b.next_read().reinterpret(layout=make_layout((K_PANEL, columns)), data_format="nz")
             self.accumulate(c[0:self.rows, 0:columns], a, b, panel == 0)
@@ -500,6 +517,42 @@ def consume_auxiliary(projection, vector, x, fa_weight, beta_weight, beta_gm, me
 
 
 @jit
+def consume_auxiliary_t256(projection, vector, x, fa_weight, beta_weight, beta_gm, metadata, record):
+    heads = beta_weight.shape[1]
+    token = metadata[record + 1] + metadata[record + 3] * M_TILE
+    valid = min(M_TILE, metadata[record + 2] - metadata[record + 3] * M_TILE)
+    result = projection.auxiliary(x, fa_weight, beta_weight, token, valid)
+    mem_copy(projection.fa, result[0:M_TILE, 0:LOW_RANK])
+    mem_copy(vector.raw.next_write(), result[0:M_TILE, LOW_RANK:N_TILE].partition(dim=0))
+    raw = vector.raw.next_read()
+    local_valid = min(VECTOR_ROWS, max(0, valid - get_subblock_id() * VECTOR_ROWS))
+    with vf(mode="simd"):
+        full, _ = update_mask(VL, elem_bits=32)
+        one = vdups(1.0, dtypes.float32, mask=full)
+        for row in dsl_range(0, local_valid, 1, unroll=2):
+            for half in range((heads + VL - 1) // VL):
+                mask, _ = update_mask(min(VL, heads - half * VL), elem_bits=32)
+                offset = row * HEAD_DIM + half * VL
+                rounded = vcast(vload(raw, offset), dtypes.bfloat16, mask=mask)
+                value = vcast(rounded, dtypes.float32, mask=mask)
+                denominator = vadd(one, vexp(vneg(value, mask=mask), mask=mask), mask=mask)
+                vstore(vector.gate, offset, vdiv(one, denominator, mask=mask), mask)
+        vmem_bar("vst_vld")
+    if local_valid > 0:
+        first = token + get_subblock_id() * VECTOR_ROWS
+        mem_copy(beta_gm[first:first + local_valid, 0:heads], vector.gate[0:local_valid, 0:heads],
+            options=copy_options(l2_cache_ctl=projection.output_l2))
+
+
+@jit
+def consume_fa(projection, x, fa_weight, metadata, record):
+    token = metadata[record + 1] + metadata[record + 3] * M_TILE
+    valid = min(M_TILE, metadata[record + 2] - metadata[record + 3] * M_TILE)
+    result = projection.small_hidden(x, fa_weight, token, valid)
+    mem_copy(projection.fa, result[0:M_TILE, 0:LOW_RANK])
+
+
+@jit
 def consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, record, pair, lower_bound, chunk_size):
     heads = A_log.shape[0]
     token = metadata[record + 1] + metadata[record + 3] * M_TILE
@@ -527,7 +580,7 @@ def consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, rec
 
 
 @jit
-def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
+def run_legacy_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
                      q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
                      qkv_l2, small_l2, hidden_l2, output_l2):
     projection = Projection(qkv_l2, small_l2, hidden_l2, output_l2)
@@ -595,6 +648,84 @@ def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weig
             for group in range_constexpr(3):
                 consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags,
                     q, k, v, metadata, record, pair, group, cache_length)
+
+
+@jit
+def run_t256_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     qkv_l2, small_l2, hidden_l2, output_l2):
+    projection = Projection(qkv_l2, small_l2, hidden_l2, output_l2)
+    vector = Vector()
+    heads = A_log.shape[0]
+    pairs = (heads + 1) // 2
+    aux = (x.shape[0] + M_TILE - 1) // M_TILE
+    cores = get_block_num()
+    groups = min(pairs, max(1, (cores + aux - 1) // aux))
+    # Rows that fill complete owner rounds keep the coarse, low-overhead task
+    # (few Cube->AIV handoffs). Only a small row remainder is split into
+    # per-(pair,QKV) tasks: a whole extra coarse round on a handful of cores is
+    # what dragged B=3/5/6 down to 68-80% MFU. Splitting is worthwhile only
+    # while the remainder still fits in ~two fine rounds; otherwise the fine
+    # tasks' own handoff cost dominates and the coarse path is faster.
+    leftover = aux - (aux // cores) * cores if aux > cores else 0
+    # Many small head pairs tolerate a longer remainder; larger pair counts
+    # amortise the coarse task so only one or two leftover rows pay off.
+    threshold = 4 - (pairs // 48) * 2
+    batchable = leftover <= threshold
+    bulk = aux - leftover if batchable else aux
+    for task in range(get_block_idx(), bulk * groups, cores):
+        row = task // groups
+        owner = task % groups
+        record = HEADER_WORDS + row * TASK_WORDS
+        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, owner, 0, cache_length)
+        # Each owner computes the small Fa projection locally. This avoids a
+        # global intermediate while distributing decay work over all owners.
+        if owner == 0:
+            consume_auxiliary_t256(projection, vector, x, fa_weight, beta_weight, beta, metadata, record)
+        else:
+            consume_fa(projection, x, fa_weight, metadata, record)
+        for pair in range(owner, pairs, groups):
+            consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, record, pair, lower_bound, chunk_size)
+            for group in range_constexpr(3):
+                if pair != owner or group != 0:
+                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags,
+                        q, k, v, metadata, record, pair, group, cache_length)
+    per_row = pairs + 1
+    remaining = aux - bulk
+    for task in range(get_block_idx(), remaining * per_row, cores):
+        row = bulk + task // per_row
+        slot = task % per_row
+        record = HEADER_WORDS + row * TASK_WORDS
+        if slot == 0:
+            consume_auxiliary_t256(projection, vector, x, fa_weight, beta_weight, beta, metadata, record)
+            for pair in range(pairs):
+                consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, record, pair, lower_bound, chunk_size)
+        else:
+            pair = slot - 1
+            for group in range_constexpr(3):
+                consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags,
+                    q, k, v, metadata, record, pair, group, cache_length)
+
+
+@jit
+def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     qkv_l2, small_l2, hidden_l2, output_l2):
+    # B1 has one sequence, so its records exactly cover the global T/256 grid.
+    # Keep the established path for head counts and batch modes not profiled here.
+    if const_expr(A_log.shape[0] == 12):
+        if metadata[HEADER_BATCH] == 1:
+            run_t256_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     qkv_l2, small_l2, hidden_l2, output_l2)
+        else:
+            run_legacy_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     qkv_l2, small_l2, hidden_l2, output_l2)
+    else:
+        run_legacy_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     qkv_l2, small_l2, hidden_l2, output_l2)
 
 
 @kernel(profile=cannbotdsl.ProfileSpec(name="kda_prolog", op_type="KDAProlog",
