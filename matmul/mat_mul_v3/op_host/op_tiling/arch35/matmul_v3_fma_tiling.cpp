@@ -77,12 +77,11 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
     runInfo_.singleCoreK = std::min(std::max(ops::CeilAlign(sqrtK, FMA_BASE_K), FMA_BASE_K), args_.kValue);
     // 满波tile行数取UB上限(元素粒度, 布局公式与block_mmad_fma_mul.h的operator()一致):
     //   NN/TN: 2*A(baseM*baseK) + 2*B(baseK*baseN) + 2*C + Out(3*baseM*baseN) + bias(baseN)
-    //   NT/TT: 2*A + staging乒乓(2*baseN*BSTRIDE) + 2*C(2*baseM*baseN) + idx(FMA_VL=64) + bias(baseN);
-    //   (transB免BT免Out——B列收集由kernel的k循环内gather直读staging完成)
+    //   NT/TT: 2*A + staging(baseN*BSTRIDE) + 2*C(2*baseM*baseN) + BT(baseK*baseN) + idx(baseN) + bias(baseN);
     // 8对齐为transA的A tile行距硬约束(CopyInA的dstStride以32B为单位), 下限8
     constexpr uint64_t bytesPerElem = 4UL;
-    constexpr uint64_t fmaIdxElems = 64UL;
-    const uint64_t fixedElems = args_.isBTrans ? (2UL * runInfo_.baseN * FMA_BSTRIDE + fmaIdxElems + runInfo_.baseN) :
+    const uint64_t fixedElems = args_.isBTrans ? (runInfo_.baseN * FMA_BSTRIDE + FMA_BASE_K * runInfo_.baseN +
+                                                  2UL * runInfo_.baseN) :
                                                  (2UL * FMA_BASE_K * runInfo_.baseN + runInfo_.baseN);
     const uint64_t slopeElems = args_.isBTrans ? (2UL * FMA_BASE_K + 2UL * runInfo_.baseN) :
                                                  (2UL * FMA_BASE_K + 3UL * runInfo_.baseN);
