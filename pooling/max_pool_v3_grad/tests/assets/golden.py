@@ -10,11 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-"""MaxPoolV3Grad golden aligned with the common MaxPoolGrad SIMT kernel.
+"""Native TensorFlow CPU golden and GPU reference for MaxPoolV3Grad.
 
-精度契约: cross_check 三方交叉校验要求 golden 比被测(NPU)与三方都准 —— golden 以
-f64 累加并保持 f64 返回; 三方(third_party/tf)保持 f32 累加(真实竞品行为), 与 NPU
-同为 f32 舍入, 对 f64 golden 的误差同量级(mare≈1), 并行累加顺序的 1ulp 噪声不再误报.
+The CPU golden accumulates floating gradients in float64; the GPU reference uses
+float32 before output rounding. A separate NumPy implementation remains available
+for reference validation. Integer values retain exact native precision, including
+int64 values above the exact floating-point range.
 """
 
 __spec__ = {"max_pool_v3_grad": "MaxPoolV3GradKernelSpec"}
@@ -111,21 +112,15 @@ def _pool_params(input_nhwc, output_nhwc, params, data_format):
 
 
 def _select_index(window, floating):
-    batch, window_h, window_w, channels = window.shape
-    index = np.full((batch, channels), -1, dtype=np.int64)
-    value_dtype = np.float32 if floating else window.dtype
-    max_value = np.zeros((batch, channels), dtype=value_dtype)
-    spatial_index = 0
-    for h_index in range(window_h):
-        for w_index in range(window_w):
-            value = np.asarray(window[:, h_index, w_index, :], dtype=value_dtype)
-            update = (index < 0) | (value > max_value)
-            if floating:
-                update |= np.isnan(value)
-            np.copyto(max_value, value, where=update)
-            index[update] = spatial_index
-            spatial_index += 1
-    return index
+    batch, height, width, channels = window.shape
+    values = np.asarray(window, dtype=np.float32 if floating else window.dtype)
+    values = values.reshape(batch, height * width, channels)
+    selected = np.argmax(values, axis=1)
+    if floating:
+        nan = np.isnan(values)
+        last_nan = height * width - 1 - np.argmax(nan[:, ::-1, :], axis=1)
+        selected = np.where(np.any(nan, axis=1), last_nan, selected)
+    return selected
 
 
 def _tf_max_pool_grad(orig_input, orig_output, grad, pool_params, exact=False):
@@ -219,6 +214,95 @@ def _golden(orig_input, orig_output, grad, params, exact=False):
     return tf.cast(result, input_tensor.dtype).numpy()
 
 
+def _native_tf_reference(
+    orig_input, orig_output, grad, params, require_gpu=False, exact=False
+):
+    """Independent TensorFlow reductions, with bounded batches of pooling windows."""
+    x, y, dy = _tensor(orig_input), _tensor(orig_output), _tensor(grad)
+    nchw = str(_attr(params, "data_format", "NCHW")).upper() == "NCHW"
+    if nchw:
+        x, y, dy = (tf.transpose(t, [0, 2, 3, 1]) for t in (x, y, dy))
+    n, height, width, channels = x.shape.as_list()
+    kh, kw, sh, sw, top, left, oh, ow = _pool_params(
+        x, y, params, "NCHW" if nchw else "NHWC"
+    )
+    if 0 in (n, height, width, channels, oh, ow):
+        dtype = tf.float64 if exact and x.dtype.is_floating else x.dtype
+        return tf.zeros_like(_tensor(orig_input), dtype=dtype).numpy()
+    original_dtype = x.dtype
+    if original_dtype in (tf.int8, tf.uint8, tf.int16, tf.uint16):
+        # TF lacks GPU reduction/scatter kernels for narrow integers. Exact
+        # int32 widening keeps all input values and preserves modular output.
+        x = tf.cast(x, tf.int32)
+    accumulator = (
+        (tf.float64 if exact else tf.float32) if original_dtype.is_floating else x.dtype
+    )
+    result = tf.zeros([n * height * width * channels], dtype=accumulator)
+    flat_x = tf.reshape(x, [n, height * width, channels])
+    flat_dy = tf.reshape(dy, [n, oh * ow, channels])
+    locations = tf.range(kh * kw, dtype=tf.int64)[None, :]
+    batch_ids = tf.range(n, dtype=tf.int64)[:, None, None] * (height * width * channels)
+    channel_ids = tf.range(channels, dtype=tf.int64)[None, None, :]
+    chunk = max(1, min(1_048_576, 4_000_000 // (n * kh * kw * channels)))
+    for start in range(0, oh * ow, chunk):
+        end = min(start + chunk, oh * ow)
+        outputs = tf.range(start, end, dtype=tf.int64)[:, None]
+        h = outputs // ow * sh - top + locations // kw
+        w = outputs % ow * sw - left + locations % kw
+        valid = (h >= 0) & (h < height) & (w >= 0) & (w < width)
+        spatial = tf.clip_by_value(h, 0, height - 1) * width + tf.clip_by_value(
+            w, 0, width - 1
+        )
+        window = tf.gather(flat_x, spatial, axis=1)
+        valid_values = valid[None, :, :, None]
+        lowest = (
+            -np.inf
+            if original_dtype.is_floating
+            else np.iinfo(original_dtype.as_numpy_dtype).min
+        )
+        maxima = tf.reduce_max(
+            tf.where(valid_values, window, tf.cast(lowest, x.dtype)),
+            axis=2,
+            keepdims=True,
+        )
+        if require_gpu and "GPU" not in maxima.device.upper():
+            raise RuntimeError("TensorFlow maximum reduction did not execute on GPU")
+        if exact and "CPU" not in maxima.device.upper():
+            raise RuntimeError("TensorFlow golden maximum did not execute on CPU")
+        candidates = valid_values & tf.equal(window, maxima)
+        selected = tf.reduce_min(
+            tf.where(candidates, locations[None, :, :, None], kh * kw), axis=2
+        )
+        if x.dtype.is_floating:
+            nan = valid_values & tf.math.is_nan(window)
+            last_nan = tf.reduce_max(
+                tf.where(nan, locations[None, :, :, None], -1), axis=2
+            )
+            selected = tf.where(last_nan >= 0, last_nan, selected)
+        has_input = tf.reduce_any(valid, axis=1)[None, :, None]
+        selected = tf.where(has_input, selected, tf.zeros_like(selected))
+        h_selected = outputs[:, 0][None, :, None] // ow * sh - top + selected // kw
+        w_selected = outputs[:, 0][None, :, None] % ow * sw - left + selected % kw
+        indices = batch_ids + (h_selected * width + w_selected) * channels + channel_ids
+        updates = tf.cast(flat_dy[:, start:end, :], accumulator)
+        updates = tf.where(has_input, updates, tf.zeros_like(updates))
+        # Completely padded windows have no destination; their zero updates use index 0.
+        indices = tf.where(has_input, indices, tf.zeros_like(indices))
+        result = tf.tensor_scatter_nd_add(
+            result, tf.reshape(indices, [-1, 1]), tf.reshape(updates, [-1])
+        )
+    if require_gpu and "GPU" not in result.device.upper():
+        raise RuntimeError("TensorFlow gradient scatter did not execute on GPU")
+    if exact and "CPU" not in result.device.upper():
+        raise RuntimeError("TensorFlow golden scatter did not execute on CPU")
+    result = tf.reshape(result, [n, height, width, channels])
+    if nchw:
+        result = tf.transpose(result, [0, 3, 1, 2])
+    if exact and original_dtype.is_floating:
+        return result.numpy()
+    return tf.cast(result, original_dtype).numpy()
+
+
 class MaxPoolV3GradKernelSpec:
     @staticmethod
     def customize_inputs(orig_input, orig_output, grad, **kwargs):
@@ -230,17 +314,30 @@ class MaxPoolV3GradKernelSpec:
 
     @staticmethod
     def golden(orig_input, orig_output, grad, **kwargs):
-        return [_golden(orig_input, orig_output, grad, kwargs, exact=True)]
+        with tf.device("/CPU:0"):
+            return [
+                _native_tf_reference(orig_input, orig_output, grad, kwargs, exact=True)
+            ]
 
     class ThirdPartyImpl:
         def __init__(self, **kwargs):
             self.params = kwargs
 
-        def __call__(self, orig_input, orig_output, grad, **kwargs):
+        def __call__(self, orig_input, orig_output, grad, device=None, **kwargs):
             # Preserve attributes supplied at call time as well as construction.
             params = dict(self.params)
             params.update(kwargs)
-            return [_golden(orig_input, orig_output, grad, params, exact=False)]
+            require_gpu = device is not None and "GPU" in str(device).upper()
+            if require_gpu:
+                # Keep scatter accumulation reproducible when cancellation
+                # makes cross-check ratios sensitive to atomic update order.
+                tf.config.experimental.enable_op_determinism()
+            with tf.device(device):
+                return [
+                    _native_tf_reference(
+                        orig_input, orig_output, grad, params, require_gpu=require_gpu
+                    )
+                ]
 
     third_party = {"tf": ThirdPartyImpl}
     tolerance = {

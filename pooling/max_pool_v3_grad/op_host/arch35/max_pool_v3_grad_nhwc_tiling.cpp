@@ -34,7 +34,7 @@ void MaxPoolV3GradNHWCTilingImpl::InitializationVars(gert::TilingContext* contex
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context);
-    baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
+    baseData.inputBytes = ge::GetSizeByDataType(inputData->inputDtype);
     baseData.indexBytes = INT32_SIZE;
     baseData.availableUb = ubSize - UB_RESERVED_SIZE;
     baseData.totalCoreNum = coreNum;
@@ -43,7 +43,7 @@ void MaxPoolV3GradNHWCTilingImpl::InitializationVars(gert::TilingContext* contex
     int64_t oneBlockNumT1 = baseData.ubBlockSize / baseData.inputBytes;
     int64_t oneBlockNumT2 = baseData.ubBlockSize / baseData.indexBytes;
     baseData.maxDataNumInOneBlock = std::max(oneBlockNumT1, oneBlockNumT2);
-    baseData.proDataNumInOneBeat = baseData.vRegSize / baseData.ubBlockSize * oneBlockNumT2;
+    baseData.proDataNumInOneBeat = baseData.vRegSize / std::max(baseData.inputBytes, baseData.indexBytes);
     baseData.moveDataNumCacheLine = CACHE_LINE_SIZE / baseData.inputBytes;
 
     baseData.isPad = 0;
@@ -451,7 +451,7 @@ void MaxPoolV3GradNHWCTilingImpl::DoBufferCalculate()
 
     splitData.gradBufferSize = splitData.nOutputInner * hInputInner * wInputInner * cAligned * baseData.inputBytes;
     splitData.outputBufferSize = splitData.nOutputInner * splitData.hOutputInner * splitData.wOutputInner * cAligned *
-                                 FLOAT32_SIZE;
+                                 std::max(FLOAT32_SIZE, baseData.inputBytes);
     splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * hInputInner * wInputInner *
                                  baseData.indexBytes;
 
@@ -487,7 +487,7 @@ void MaxPoolV3GradNHWCTilingImpl::DoBufferCalculate()
 bool MaxPoolV3GradNHWCTilingImpl::IsMeetUBSize()
 {
     DoBufferCalculate();
-    if (baseData.inputBytes == FLOAT16_SIZE) {
+    if (baseData.inputBytes <= FLOAT16_SIZE) {
         return splitData.totalBufferSize <= baseData.availableUb &&
                splitData.inputBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes &&
                splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
@@ -600,14 +600,18 @@ bool MaxPoolV3GradNHWCSmallKernelTiling::IsCapable()
     }
 
     if (nhwcInputData.inputDtype != ge::DT_FLOAT && nhwcInputData.inputDtype != ge::DT_FLOAT16 &&
-        nhwcInputData.inputDtype != ge::DT_BF16) {
-        OP_LOGI("IsCapable", "dtype %d not supported by nhwc fast path", static_cast<int32_t>(nhwcInputData.inputDtype));
+        nhwcInputData.inputDtype != ge::DT_BF16 && nhwcInputData.inputDtype != ge::DT_INT8 &&
+        nhwcInputData.inputDtype != ge::DT_UINT8 && nhwcInputData.inputDtype != ge::DT_INT16 &&
+        nhwcInputData.inputDtype != ge::DT_UINT16 && nhwcInputData.inputDtype != ge::DT_INT32 &&
+        nhwcInputData.inputDtype != ge::DT_INT64) {
+        OP_LOGI("IsCapable", "dtype %d not supported by nhwc fast path",
+                static_cast<int32_t>(nhwcInputData.inputDtype));
         return false;
     }
 
     // 空间/批次维度必须非空, 空场景由 SIMT 兜底
-    if (nhwcInputData.nX <= 0 || nhwcInputData.cX <= 0 || nhwcInputData.hX <= 0 || nhwcInputData.wX <= 0 || nhwcInputData.hGrad <= 0 ||
-        nhwcInputData.wGrad <= 0) {
+    if (nhwcInputData.nX <= 0 || nhwcInputData.cX <= 0 || nhwcInputData.hX <= 0 || nhwcInputData.wX <= 0 ||
+        nhwcInputData.hGrad <= 0 || nhwcInputData.wGrad <= 0) {
         OP_LOGI("IsCapable", "empty dimension, fallback to simt");
         return false;
     }
@@ -632,8 +636,9 @@ bool MaxPoolV3GradNHWCSmallKernelTiling::IsCapable()
 
     split.nOutputInner = 1;
     split.hOutputInner = 1;
-    split.wOutputInner = (split.isBigKernel == 1) ? 1 :
-                                                    std::min(nhwcInputData.wX, nhwcBase.GetBaseData().proDataNumInOneBeat);
+    split.wOutputInner = (split.isBigKernel == 1) ?
+                             1 :
+                             std::min(nhwcInputData.wX, nhwcBase.GetBaseData().proDataNumInOneBeat);
     split.cOutputInner = std::min(nhwcInputData.cX, nhwcBase.GetBaseData().proDataNumInOneBeat);
 
     nhwcBase.DoBufferCalculate();

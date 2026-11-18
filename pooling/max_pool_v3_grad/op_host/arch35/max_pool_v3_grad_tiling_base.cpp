@@ -53,16 +53,15 @@ template <typename ShapeType>
 ge::graphStatus ValidateConcreteShape(gert::TilingContext* context, const ShapeType& shape, const char* inputName)
 {
     if (shape.GetDimNum() != 4) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), inputName,
-                                     std::to_string(shape.GetDimNum()).c_str(), "4");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), inputName, std::to_string(shape.GetDimNum()).c_str(), "4");
         return ge::GRAPH_FAILED;
     }
 
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         if (shape.GetDim(i) < 0) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                context->GetNodeName(), inputName, std::to_string(shape.GetDim(i)).c_str(),
-                "dimensions must be nonnegative");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), inputName,
+                                                   std::to_string(shape.GetDim(i)).c_str(),
+                                                   "dimensions must be nonnegative");
             return ge::GRAPH_FAILED;
         }
     }
@@ -113,8 +112,8 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& p
     }
 
     if (strides[heightIndex] < 1 || strides[heightIndex] > 63 || strides[widthIndex] < 1 || strides[widthIndex] > 63) {
-        const std::string actual =
-            "H=" + std::to_string(strides[heightIndex]) + ", W=" + std::to_string(strides[widthIndex]);
+        const std::string actual = "H=" + std::to_string(strides[heightIndex]) +
+                                   ", W=" + std::to_string(strides[widthIndex]);
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "strides", actual.c_str(),
                                                "H/W dimensions must be in [1, 63]");
         return ge::GRAPH_FAILED;
@@ -129,8 +128,8 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& p
         }
 
         if (ksize[heightIndex] < 1 || ksize[heightIndex] > 255 || ksize[widthIndex] < 1 || ksize[widthIndex] > 255) {
-            const std::string actual =
-                "H=" + std::to_string(ksize[heightIndex]) + ", W=" + std::to_string(ksize[widthIndex]);
+            const std::string actual = "H=" + std::to_string(ksize[heightIndex]) +
+                                       ", W=" + std::to_string(ksize[widthIndex]);
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "ksize", actual.c_str(),
                                                    "H/W dimensions must be in [1, 255]");
             return ge::GRAPH_FAILED;
@@ -148,8 +147,9 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& p
         if (paddingMode == "CALCULATED" && (pads[0] >= ksize[heightIndex] || pads[1] >= ksize[heightIndex] ||
                                             pads[2] >= ksize[widthIndex] || pads[3] >= ksize[widthIndex])) {
             const std::string actual = "pads=[" + std::to_string(pads[0]) + ", " + std::to_string(pads[1]) + ", " +
-                                       std::to_string(pads[2]) + ", " + std::to_string(pads[3]) + "], ksize H=" +
-                                       std::to_string(ksize[heightIndex]) + ", W=" + std::to_string(ksize[widthIndex]);
+                                       std::to_string(pads[2]) + ", " + std::to_string(pads[3]) +
+                                       "], ksize H=" + std::to_string(ksize[heightIndex]) +
+                                       ", W=" + std::to_string(ksize[widthIndex]);
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 context->GetNodeName(), "pads, ksize", actual.c_str(),
                 "pads must be less than the corresponding ksize under CALCULATED mode");
@@ -165,8 +165,8 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
                               bool ceilMode, int64_t& effectivePadBefore, int64_t& effectivePadAfter,
                               int64_t& outputSize)
 {
-    const std::string dimActual = "inputSize=" + std::to_string(inputSize) + ", kernelSize=" +
-                                  std::to_string(kernelSize) + ", stride=" + std::to_string(stride) +
+    const std::string dimActual = "inputSize=" + std::to_string(inputSize) +
+                                  ", kernelSize=" + std::to_string(kernelSize) + ", stride=" + std::to_string(stride) +
                                   ", padBefore=" + std::to_string(explicitPadBefore) +
                                   ", padAfter=" + std::to_string(explicitPadAfter);
     if (paddingMode == "SAME") {
@@ -179,8 +179,8 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
         if (ge::MulOverflow(outputMinusOne, stride, coveredSize) ||
             ge::AddOverflow(coveredSize, kernelSize, requiredSize) ||
             SubOverflow(requiredSize, inputSize, totalPadding)) {
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "padding parameters",
-                                                   dimActual.c_str(), "overflow occurred while computing SAME padding");
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "padding parameters", dimActual.c_str(),
+                                                   "overflow occurred while computing SAME padding");
             return ge::GRAPH_FAILED;
         }
 
@@ -245,8 +245,7 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
             ge::AddOverflow(lastWindowStart, kernelSize, requiredSize) ||
             ge::AddOverflow(inputSize, padBefore, inputWithPadBefore) ||
             SubOverflow(requiredSize, inputWithPadBefore, requiredPadAfter)) {
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "pooling parameters",
-                                                   dimActual.c_str(),
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "pooling parameters", dimActual.c_str(),
                                                    "overflow occurred while computing ceil-mode padding");
             return ge::GRAPH_FAILED;
         }
@@ -448,9 +447,10 @@ ge::graphStatus MaxPoolV3GradTilingBase::GetShapeAttrsInfo()
         }
 
         if (outputHeight != computedOutputHeight || outputWidth != computedOutputWidth) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "orig_input, orig_output",
-                                                   (origInputShapeText + ", " + origOutputShapeText).c_str(),
-                                                   "orig_output spatial dimensions do not match the pooling attributes");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context_->GetNodeName(), "orig_input, orig_output",
+                (origInputShapeText + ", " + origOutputShapeText).c_str(),
+                "orig_output spatial dimensions do not match the pooling attributes");
             return ge::GRAPH_FAILED;
         }
     }

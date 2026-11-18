@@ -880,10 +880,10 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::Backward
 template <typename T1, const uint32_t IS_CHECK_RANGE>
 template <const bool IS_OVERLAP>
 __simd_vf__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::BackwardComputeIntSimdVf(
-    __ubuf__ T1* yAddr, __ubuf__ T1* gradAddr, __ubuf__ int32_t* argmaxAddr, uint16_t hArgmax,
-    uint16_t wArgmax, int32_t wArgmaxAligned, uint16_t highAxis, uint16_t wPro, uint16_t rowResidues, int32_t wFull,
-    int32_t wOutAligned, int32_t wOutActual, int32_t hOutActual, int32_t curH, int32_t curW, int32_t ncStride,
-    uint32_t wDivMagic, uint32_t wDivShift)
+    __ubuf__ T1* yAddr, __ubuf__ T1* gradAddr, __ubuf__ int32_t* argmaxAddr, uint16_t hArgmax, uint16_t wArgmax,
+    int32_t wArgmaxAligned, uint16_t highAxis, uint16_t wPro, uint16_t rowResidues, int32_t wFull, int32_t wOutAligned,
+    int32_t wOutActual, int32_t hOutActual, int32_t curH, int32_t curW, int32_t ncStride, uint32_t wDivMagic,
+    uint32_t wDivShift)
 {
     Reg::RegTensor<int32_t> laneIdx;
     Reg::RegTensor<int32_t> wLocal;
@@ -943,11 +943,10 @@ __simd_vf__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::Backwar
                         Reg::RegTensor<uint16_t> gradOffU16;
                         Reg::Pack(yOffU16, yOff);
                         Reg::Pack(gradOffU16, gradOff);
-                        Reg::RegTensor<uint16_t> laneIdxU16;
-                        Reg::Pack(laneIdxU16, laneIdx);
-                        Reg::MaskReg allMask16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+                        // Preserve the b32 lane validity when narrowing indices. The upper
+                        // half of a packed register does not contain additional input lanes.
                         Reg::MaskReg mask16;
-                        Reg::Compares<uint16_t, CMPMODE::LT>(mask16, laneIdxU16, cols, allMask16);
+                        Reg::Pack(mask16, mask32);
                         if constexpr (IS_CHECK_RANGE == 1) {
                             Reg::RegTensor<uint16_t> hLocU16;
                             Reg::RegTensor<uint16_t> wLocU16;
@@ -971,11 +970,10 @@ __simd_vf__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::Backwar
                         Reg::RegTensor<uint16_t> gradOffU16;
                         Reg::Pack(yOffU16, yOff);
                         Reg::Pack(gradOffU16, gradOff);
-                        Reg::RegTensor<uint16_t> laneIdxU16;
-                        Reg::Pack(laneIdxU16, laneIdx);
-                        Reg::MaskReg allMask16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+                        // Preserve the b32 lane validity when narrowing indices. The upper
+                        // half of a packed register does not contain additional input lanes.
                         Reg::MaskReg mask16;
-                        Reg::Compares<uint16_t, CMPMODE::LT>(mask16, laneIdxU16, cols, allMask16);
+                        Reg::Pack(mask16, mask32);
                         if constexpr (IS_CHECK_RANGE == 1) {
                             Reg::RegTensor<uint16_t> hLocU16;
                             Reg::RegTensor<uint16_t> wLocU16;
@@ -1017,7 +1015,6 @@ __simd_vf__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::Backwar
         }
     }
 }
-
 
 } // namespace MaxPoolGradNCHWBackwardBaseNameSpace
 #endif // MAX_POOL_GRAD_NCHW_BACKWARD_BASE_H_

@@ -50,7 +50,7 @@ protected:
     __aicore__ inline void Mte3Drain();
     __aicore__ inline void BackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
     __aicore__ inline void CompensatedGatherProcessVF(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
-                                                    __ubuf__ INDEX_T* argmaxAddr);
+                                                      __ubuf__ INDEX_T* argmaxAddr);
 
     __aicore__ inline void SingleLineProcessVF(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
                                                __ubuf__ INDEX_T* argmaxAddr);
@@ -323,9 +323,8 @@ constexpr int32_t PATTERN_STRIDE_WORD = 64;
 constexpr int32_t SLOT_PATTERN_ONE = 2;      // 3D (H,W batch, C) -> initialReg{Index,Argmax}One
 constexpr int32_t SLOT_PATTERN_W_BATCH = 10; // 2D (W batch, C) -> initialReg{Index,Argmax}WBatch
 
-__simd_callee__ inline void GenPattern2D(
-    AscendC::Reg::RegTensor<int32_t>& indexReg, __ubuf__ int32_t* helpAddr, int32_t groupStride, int32_t cCnt,
-    int32_t slot)
+__simd_callee__ inline void GenPattern2D(AscendC::Reg::RegTensor<int32_t>& indexReg, __ubuf__ int32_t* helpAddr,
+                                         int32_t groupStride, int32_t cCnt, int32_t slot)
 {
     // lane = g*cCnt + c → offset = g*groupStride + c
     __ubuf__ int32_t* dstAddr = helpAddr + PATTERN_BASE_WORD + slot * PATTERN_STRIDE_WORD;
@@ -346,9 +345,9 @@ __simd_callee__ inline void GenPattern2D(
     AscendC::Reg::LoadAlign(indexReg, dstAddr);
 }
 
-__simd_callee__ inline void GenPattern3D(
-    AscendC::Reg::RegTensor<int32_t>& indexReg, __ubuf__ int32_t* helpAddr, int32_t hiGroupStride,
-    int32_t loGroupStride, int32_t loGroupCount, int32_t cCnt, int32_t slot)
+__simd_callee__ inline void GenPattern3D(AscendC::Reg::RegTensor<int32_t>& indexReg, __ubuf__ int32_t* helpAddr,
+                                         int32_t hiGroupStride, int32_t loGroupStride, int32_t loGroupCount,
+                                         int32_t cCnt, int32_t slot)
 {
     // lane = hi*(loCnt*cCnt) + lo*cCnt + c → offset = hi*hiStride + lo*loStride + c
     __ubuf__ int32_t* dstAddr = helpAddr + PATTERN_BASE_WORD + slot * PATTERN_STRIDE_WORD;
@@ -382,11 +381,11 @@ __simd_callee__ inline void GenPattern3D(
 // ==================== Scatter 策略 ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ inline void SingleLineProcessVf(
-    __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr, int32_t wInput,
-                    int32_t wOutputActual, int32_t hOutputActual, int32_t curHIndex, int32_t curWIndex,
-                    int32_t cOutputAligned, uint16_t nOutputActual, uint16_t hArgmaxActual,
-                    uint16_t wArgmaxActual, int32_t cOutputActual, uint32_t magicW, uint32_t shiftW)
+__simd_vf__ inline void SingleLineProcessVf(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr,
+                                            int32_t wInput, int32_t wOutputActual, int32_t hOutputActual,
+                                            int32_t curHIndex, int32_t curWIndex, int32_t cOutputAligned,
+                                            uint16_t nOutputActual, uint16_t hArgmaxActual, uint16_t wArgmaxActual,
+                                            int32_t cOutputActual, uint32_t magicW, uint32_t shiftW)
 {
     constexpr uint16_t computeSizeFP32 = 64;
     int32_t cStride = cOutputAligned;
@@ -476,16 +475,17 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
     uint32_t shiftW = 0;
     GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(wInput));
 
-    SingleLineProcessVf<T, INDEX_T, IS_CHECK_RANGE>(
-        yAddr, gradAddr, argmaxAddr, wInput, wOutputActual, hOutputActual, curHIndex, curWIndex,
-        cOutputAligned, nOutputActual, hArgmaxActual, wArgmaxActual, cOutputActual, magicW, shiftW);
+    SingleLineProcessVf<T, INDEX_T, IS_CHECK_RANGE>(yAddr, gradAddr, argmaxAddr, wInput, wOutputActual, hOutputActual,
+                                                    curHIndex, curWIndex, cOutputAligned, nOutputActual, hArgmaxActual,
+                                                    wArgmaxActual, cOutputActual, magicW, shiftW);
 }
 
 template <typename INDEX_T>
-__simd_vf__ inline void CompensatedGatherProcessVf(
-    __ubuf__ float* yChunk, __ubuf__ float* gradCandidateChunk, __ubuf__ INDEX_T* argmaxCandidateChunk,
-    uint32_t gradRowStride, uint32_t argmaxRowStride, uint32_t candidateRows, uint32_t candidateCols,
-    uint32_t gradColStride, uint32_t argmaxColStride, int32_t targetIndex, uint32_t count)
+__simd_vf__ inline void CompensatedGatherProcessVf(__ubuf__ float* yChunk, __ubuf__ float* gradCandidateChunk,
+                                                   __ubuf__ INDEX_T* argmaxCandidateChunk, uint32_t gradRowStride,
+                                                   uint32_t argmaxRowStride, uint32_t candidateRows,
+                                                   uint32_t candidateCols, uint32_t gradColStride,
+                                                   uint32_t argmaxColStride, int32_t targetIndex, uint32_t count)
 {
     Reg::RegTensor<uint32_t> laneReg;
     Reg::Arange((Reg::RegTensor<int32_t>&)laneReg, 0);
@@ -508,8 +508,8 @@ __simd_vf__ inline void CompensatedGatherProcessVf(
         for (uint32_t w = 0; w < candidateCols; ++w) {
             Reg::RegTensor<int32_t> argmaxReg;
             Reg::RegTensor<float> valueReg;
-            GetConCurrentInput<float, INDEX_T>(argmaxReg, valueReg, gradPtr, argmaxPtr, laneReg, laneReg,
-                                              channelMask, argmaxMask);
+            GetConCurrentInput<float, INDEX_T>(argmaxReg, valueReg, gradPtr, argmaxPtr, laneReg, laneReg, channelMask,
+                                               argmaxMask);
             Reg::MaskReg matchMask;
             Reg::Compare<int32_t, CMPMODE::EQ>(matchMask, argmaxReg, targetReg, channelMask);
             Reg::Select(valueReg, valueReg, zeroReg, matchMask);
@@ -565,8 +565,7 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
         for (int64_t h = 0; h < hOutputActual_; ++h) {
             int64_t hStart = PStart(curH + h, tilingData_.base.padH, tilingData_.base.hKernel,
                                     tilingData_.base.hStride);
-            int64_t hEnd = PEnd(curH + h, tilingData_.base.padH, tilingData_.base.hStride,
-                                tilingData_.base.hArgmax);
+            int64_t hEnd = PEnd(curH + h, tilingData_.base.padH, tilingData_.base.hStride, tilingData_.base.hArgmax);
             hStart = hStart < hArgmaxActualStart_ ? hArgmaxActualStart_ : hStart;
             hEnd = hEnd > hArgmaxActualEnd_ ? hArgmaxActualEnd_ : hEnd;
             for (int64_t w = 0; w < wOutputActual_; ++w) {
@@ -579,8 +578,8 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
                 if (hStart >= hEnd || wStart >= wEnd) {
                     continue;
                 }
-                const int64_t candidateOffset = (n * hArgmaxActual_ + hStart - hArgmaxActualStart_) *
-                                                   wArgmaxActual_ + wStart - wArgmaxActualStart_;
+                const int64_t candidateOffset = (n * hArgmaxActual_ + hStart - hArgmaxActualStart_) * wArgmaxActual_ +
+                                                wStart - wArgmaxActualStart_;
                 const int64_t yOffset = ((n * hOutputActual_ + h) * wOutputActual_ + w) * cAligned_;
                 const int32_t targetIndex = static_cast<int32_t>((curH + h) * wInput + curW + w);
                 for (int64_t c = 0; c < cOutputActual_; c += channelChunk) {
@@ -588,10 +587,10 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
                         cOutputActual_ - c < channelChunk ? cOutputActual_ - c : channelChunk);
                     CompensatedGatherProcessVf<INDEX_T>(
                         yAddr + yOffset + c, (__ubuf__ float*)gradAddr + candidateOffset * cAligned_ + c,
-                        argmaxAddr + candidateOffset * cOutputActual_ + c,
-                        static_cast<uint32_t>(gradRowStride), static_cast<uint32_t>(argmaxRowStride),
-                        static_cast<uint32_t>(hEnd - hStart), static_cast<uint32_t>(wEnd - wStart),
-                        static_cast<uint32_t>(cAligned_), static_cast<uint32_t>(cOutputActual_), targetIndex, count);
+                        argmaxAddr + candidateOffset * cOutputActual_ + c, static_cast<uint32_t>(gradRowStride),
+                        static_cast<uint32_t>(argmaxRowStride), static_cast<uint32_t>(hEnd - hStart),
+                        static_cast<uint32_t>(wEnd - wStart), static_cast<uint32_t>(cAligned_),
+                        static_cast<uint32_t>(cOutputActual_), targetIndex, count);
                 }
             }
         }
@@ -609,8 +608,7 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
         return;
     }
     if constexpr (std::is_same<T, float>::value) {
-        if (tilingData_.base.isBigKernel &&
-            tilingData_.base.hProBatchSize * tilingData_.base.wProBatchSize >= 16) {
+        if (tilingData_.base.isBigKernel && tilingData_.base.hProBatchSize * tilingData_.base.wProBatchSize >= 16) {
             CompensatedGatherProcessVF(yAddr, gradAddr, argmaxAddr);
             return;
         }
@@ -639,12 +637,13 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
 
 // ==================== MultipleLineWProcessVF: 每 (n, h) 行打包 W 批 ====================
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ inline void MultipleLineWProcessVf(
-    __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr, __ubuf__ int32_t* helpAddr,
-    int32_t wInput, int32_t wOutputActual, int32_t hOutputActual, int32_t curHIndex, int32_t curWIndex,
-    int32_t cOutputAligned, int32_t cOutputActual, uint32_t wBatchConcurrency,
-    uint16_t repeatimes, uint32_t wRemainBatch, uint16_t wRemainTail, uint32_t magicW, uint32_t shiftW,
-    uint32_t divCMagic, int16_t divCShift);
+__simd_vf__ inline void MultipleLineWProcessVf(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
+                                               __ubuf__ INDEX_T* argmaxAddr, __ubuf__ int32_t* helpAddr, int32_t wInput,
+                                               int32_t wOutputActual, int32_t hOutputActual, int32_t curHIndex,
+                                               int32_t curWIndex, int32_t cOutputAligned, int32_t cOutputActual,
+                                               uint32_t wBatchConcurrency, uint16_t repeatimes, uint32_t wRemainBatch,
+                                               uint16_t wRemainTail, uint32_t magicW, uint32_t shiftW,
+                                               uint32_t divCMagic, int16_t divCShift);
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::MultipleLineWProcessVF(
@@ -675,8 +674,7 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
     uint32_t wRemain = static_cast<uint32_t>(wArgmaxActual) - repeatimes * wProBatchSize * concurrencyCount;
     uint32_t wRemainBatch = wRemain / wProBatchSize;
     uint16_t wRemainTail = static_cast<uint16_t>(wRemain - wRemainBatch * wProBatchSize);
-    uint32_t wBatchConcurrency = static_cast<uint32_t>(wProBatchSize) |
-                                 (static_cast<uint32_t>(concurrencyCount) << 16);
+    uint32_t wBatchConcurrency = static_cast<uint32_t>(wProBatchSize) | (static_cast<uint32_t>(concurrencyCount) << 16);
 
     uint32_t magicW = 0;
     uint32_t shiftW = 0;
@@ -691,21 +689,21 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
             uint32_t hArgmaxBase = hIdx * wArgmaxActual * cActual + nArgmaxOffset;
             MultipleLineWProcessVf<T, INDEX_T, IS_CHECK_RANGE>(
                 yAddr + nOutputOffset, gradAddr + hGradBase, argmaxAddr + hArgmaxBase,
-                (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr(),
-                wInput, wOutputActual, hOutputActual, curHIndex, curWIndex, cOutputAligned, cOutputActual,
-                wBatchConcurrency, repeatimes, wRemainBatch, wRemainTail, magicW, shiftW,
-                divC.magic, divC.shift);
+                (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr(), wInput, wOutputActual, hOutputActual,
+                curHIndex, curWIndex, cOutputAligned, cOutputActual, wBatchConcurrency, repeatimes, wRemainBatch,
+                wRemainTail, magicW, shiftW, divC.magic, divC.shift);
         }
     }
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ inline void MultipleLineWProcessVf(
-    __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr, __ubuf__ int32_t* helpAddr,
-    int32_t wInput, int32_t wOutputActual, int32_t hOutputActual, int32_t curHIndex, int32_t curWIndex,
-    int32_t cOutputAligned, int32_t cOutputActual, uint32_t wBatchConcurrency,
-    uint16_t repeatimes, uint32_t wRemainBatch, uint16_t wRemainTail, uint32_t magicW, uint32_t shiftW,
-    uint32_t divCMagic, int16_t divCShift)
+__simd_vf__ inline void MultipleLineWProcessVf(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
+                                               __ubuf__ INDEX_T* argmaxAddr, __ubuf__ int32_t* helpAddr, int32_t wInput,
+                                               int32_t wOutputActual, int32_t hOutputActual, int32_t curHIndex,
+                                               int32_t curWIndex, int32_t cOutputAligned, int32_t cOutputActual,
+                                               uint32_t wBatchConcurrency, uint16_t repeatimes, uint32_t wRemainBatch,
+                                               uint16_t wRemainTail, uint32_t magicW, uint32_t shiftW,
+                                               uint32_t divCMagic, int16_t divCShift)
 {
     uint16_t wProBatchSize = static_cast<uint16_t>(wBatchConcurrency & 0xffffU);
     uint16_t concurrencyCount = static_cast<uint16_t>(wBatchConcurrency >> 16);
@@ -769,12 +767,13 @@ __simd_vf__ inline void MultipleLineWProcessVf(
             baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, hLowerReg, wLowerReg, hUpperReg, wUpperReg);
     }
     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-        uint32_t offset =
-            (wBatchIdx + wRemainBatch * wProBatchSize + repeatimes * concurrencyCount * wProBatchSize) * cStride +
-            hGradBase;
-        uint32_t argmaxOff =
-            (wBatchIdx + wRemainBatch * wProBatchSize + repeatimes * concurrencyCount * wProBatchSize) * cActual +
-            hArgmaxBase;
+        uint32_t offset = (wBatchIdx + wRemainBatch * wProBatchSize + repeatimes * concurrencyCount * wProBatchSize) *
+                              cStride +
+                          hGradBase;
+        uint32_t argmaxOff = (wBatchIdx + wRemainBatch * wProBatchSize +
+                              repeatimes * concurrencyCount * wProBatchSize) *
+                                 cActual +
+                             hArgmaxBase;
         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset), allMaskU32);
         AscendC::Reg::Adds(parallelRegArgmax, initialRegIndexOne, static_cast<int32_t>(argmaxOff), allMaskU32);
         DoSingleNCNhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
@@ -787,12 +786,14 @@ __simd_vf__ inline void MultipleLineWProcessVf(
 
 // ==================== MultipleLineHwProcessVF: 每 n 打包 H×W 批 ====================
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ inline void MultipleLineHwProcessVf(
-    __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr, __ubuf__ int32_t* helpAddr,
-    int32_t wInput, int32_t wOutputActual, int32_t hOutputActual, int32_t curHIndex, int32_t curWIndex,
-    int32_t cOutputAligned, int32_t cOutputActual, int32_t wArgmaxActual,
-    uint32_t hwProBatchSize, uint32_t wFullBatchCount, uint32_t hBlockConcurrency, uint32_t hRemainBatchTail,
-    uint32_t magicW, uint32_t shiftW, uint32_t divCMagic, int16_t divCShift, uint16_t nIdx);
+__simd_vf__ inline void MultipleLineHwProcessVf(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
+                                                __ubuf__ INDEX_T* argmaxAddr, __ubuf__ int32_t* helpAddr,
+                                                int32_t wInput, int32_t wOutputActual, int32_t hOutputActual,
+                                                int32_t curHIndex, int32_t curWIndex, int32_t cOutputAligned,
+                                                int32_t cOutputActual, int32_t wArgmaxActual, uint32_t hwProBatchSize,
+                                                uint32_t wFullBatchCount, uint32_t hBlockConcurrency,
+                                                uint32_t hRemainBatchTail, uint32_t magicW, uint32_t shiftW,
+                                                uint32_t divCMagic, int16_t divCShift, uint16_t nIdx);
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::MultipleLineHwProcessVF(
@@ -825,12 +826,10 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
     uint16_t hRemain = hArgmaxActual - blockConcurrentCount * hConcurrentCount * hProBatchSize;
     uint16_t hRemainBatchCount = hRemain / hProBatchSize;
     uint16_t hRemainTail = hRemain - hRemainBatchCount * hProBatchSize;
-    uint32_t hwProBatchSize = static_cast<uint32_t>(hProBatchSize) |
-                              (static_cast<uint32_t>(wProBatchSize) << 16);
+    uint32_t hwProBatchSize = static_cast<uint32_t>(hProBatchSize) | (static_cast<uint32_t>(wProBatchSize) << 16);
     uint32_t hBlockConcurrency = static_cast<uint32_t>(hConcurrentCount) |
                                  (static_cast<uint32_t>(blockConcurrentCount) << 16);
-    uint32_t hRemainBatchTail = static_cast<uint32_t>(hRemainBatchCount) |
-                               (static_cast<uint32_t>(hRemainTail) << 16);
+    uint32_t hRemainBatchTail = static_cast<uint32_t>(hRemainBatchCount) | (static_cast<uint32_t>(hRemainTail) << 16);
 
     uint32_t magicW = 0;
     uint32_t shiftW = 0;
@@ -838,21 +837,22 @@ __aicore__ inline void MaxPoolV3GradNHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>
     DivMagic divC = PrecomputeDiv(static_cast<uint32_t>(cOutputActual));
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         MultipleLineHwProcessVf<T, INDEX_T, IS_CHECK_RANGE>(
-            yAddr, gradAddr, argmaxAddr,
-            (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr(),
-            wInput, wOutputActual, hOutputActual, curHIndex, curWIndex, cOutputAligned, cOutputActual,
-            wArgmaxActual, hwProBatchSize, wFullBatchCount, hBlockConcurrency, hRemainBatchTail,
-            magicW, shiftW, divC.magic, divC.shift, nIdx);
+            yAddr, gradAddr, argmaxAddr, (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr(), wInput,
+            wOutputActual, hOutputActual, curHIndex, curWIndex, cOutputAligned, cOutputActual, wArgmaxActual,
+            hwProBatchSize, wFullBatchCount, hBlockConcurrency, hRemainBatchTail, magicW, shiftW, divC.magic,
+            divC.shift, nIdx);
     }
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ inline void MultipleLineHwProcessVf(
-    __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr, __ubuf__ int32_t* helpAddr,
-    int32_t wInput, int32_t wOutputActual, int32_t hOutputActual, int32_t curHIndex, int32_t curWIndex,
-    int32_t cOutputAligned, int32_t cOutputActual, int32_t wArgmaxActual,
-    uint32_t hwProBatchSize, uint32_t wFullBatchCount, uint32_t hBlockConcurrency, uint32_t hRemainBatchTail,
-    uint32_t magicW, uint32_t shiftW, uint32_t divCMagic, int16_t divCShift, uint16_t nIdx)
+__simd_vf__ inline void MultipleLineHwProcessVf(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
+                                                __ubuf__ INDEX_T* argmaxAddr, __ubuf__ int32_t* helpAddr,
+                                                int32_t wInput, int32_t wOutputActual, int32_t hOutputActual,
+                                                int32_t curHIndex, int32_t curWIndex, int32_t cOutputAligned,
+                                                int32_t cOutputActual, int32_t wArgmaxActual, uint32_t hwProBatchSize,
+                                                uint32_t wFullBatchCount, uint32_t hBlockConcurrency,
+                                                uint32_t hRemainBatchTail, uint32_t magicW, uint32_t shiftW,
+                                                uint32_t divCMagic, int16_t divCShift, uint16_t nIdx)
 {
     uint16_t hProBatchSize = static_cast<uint16_t>(hwProBatchSize & 0xffffU);
     uint16_t wProBatchSize = static_cast<uint16_t>(hwProBatchSize >> 16);
@@ -989,16 +989,16 @@ __simd_vf__ inline void MultipleLineHwProcessVf(
     }
     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-            uint32_t offset =
-                (wBatchIdx + hProBatchIdx * wArgmaxActual + hRemainBatchCount * hProBatchSize * wArgmaxActual +
-                 blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                    cStride +
-                nGradOffset;
-            uint32_t argmaxOff =
-                (wBatchIdx + hProBatchIdx * wArgmaxActual + hRemainBatchCount * hProBatchSize * wArgmaxActual +
-                 blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                    cActual +
-                nArgmaxOffset;
+            uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                               hRemainBatchCount * hProBatchSize * wArgmaxActual +
+                               blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                  cStride +
+                              nGradOffset;
+            uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                  hRemainBatchCount * hProBatchSize * wArgmaxActual +
+                                  blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                     cActual +
+                                 nArgmaxOffset;
             AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWBatch, static_cast<int32_t>(offset), allMaskU32);
             AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWBatch, static_cast<int32_t>(argmaxOff), allMaskU32);
             DoMulNCNhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(

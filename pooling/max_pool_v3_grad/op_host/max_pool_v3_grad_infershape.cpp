@@ -394,6 +394,34 @@ ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
     return HandleShape(context, std::string(dataFormatAttr), origInputShape, origOutputShape, gradShape, outGradShape);
 }
 
-IMPL_OP_INFERSHAPE(MaxPoolV3Grad).InferShape(InferShapeMaxPoolV3Grad);
+static ge::graphStatus InferDataTypeMaxPoolV3Grad(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto dtype = context->GetInputDataType(ORIG_INPUT_INDEX);
+    if (dtype != context->GetInputDataType(ORIG_OUTPUT_INDEX) || dtype != context->GetInputDataType(GRAD_INDEX)) {
+        OP_LOGE(context->GetNodeName(), "orig_input, orig_output and grad must have the same dtype.");
+        return ge::GRAPH_FAILED;
+    }
+    switch (dtype) {
+        case ge::DT_FLOAT:
+        case ge::DT_FLOAT16:
+        case ge::DT_BF16:
+        case ge::DT_INT8:
+        case ge::DT_UINT8:
+        case ge::DT_INT16:
+        case ge::DT_UINT16:
+        case ge::DT_INT32:
+        case ge::DT_INT64:
+            context->SetOutputDataType(OUT_GRAD_INDEX, dtype);
+            return ge::GRAPH_SUCCESS;
+        default:
+            OP_LOGE(context->GetNodeName(), "Unsupported MaxPoolV3Grad dtype: %d.", static_cast<int32_t>(dtype));
+            return ge::GRAPH_FAILED;
+    }
+}
+
+IMPL_OP_INFERSHAPE(MaxPoolV3Grad).InferShape(InferShapeMaxPoolV3Grad).InferDataType(InferDataTypeMaxPoolV3Grad);
 
 } // namespace ops

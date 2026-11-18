@@ -91,8 +91,8 @@ ge::graphStatus MaxPoolV3GradSimtTiling::PostTiling()
 {
     auto status = context_->SetBlockDim(needCoreNum_);
     if (status != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "SetBlockDim failed, blockDim=%d, rc=%d.",
-                static_cast<int32_t>(needCoreNum_), static_cast<int32_t>(status));
+        OP_LOGE(context_->GetNodeName(), "SetBlockDim failed, blockDim=%d, rc=%d.", static_cast<int32_t>(needCoreNum_),
+                static_cast<int32_t>(status));
         return status;
     }
 

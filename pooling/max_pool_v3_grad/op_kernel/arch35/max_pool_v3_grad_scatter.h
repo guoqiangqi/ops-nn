@@ -45,7 +45,7 @@ __simd_callee__ inline Reg::MaskReg GenT2Mask(uint32_t& maskCount)
 
 template <typename T>
 __simd_callee__ inline void GradientAcc(__local_mem__ computeType* yAddr, Reg::RegTensor<computeType>& gradReg,
-                                   Reg::RegTensor<T>& argmaxReg, Reg::MaskReg& pregArgmax)
+                                        Reg::RegTensor<T>& argmaxReg, Reg::MaskReg& pregArgmax)
 {
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     AscendC::Reg::RegTensor<computeType> scatterAccResReg;
@@ -56,10 +56,10 @@ __simd_callee__ inline void GradientAcc(__local_mem__ computeType* yAddr, Reg::R
 
 template <typename T1, typename T2>
 __simd_callee__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
-                                          __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
-                                          Reg::RegTensor<uint32_t>& parallelRegIndex,
-                                          Reg::RegTensor<uint32_t>& parallelRegGrad, Reg::MaskReg& pregT1,
-                                          Reg::MaskReg& pregT2)
+                                               __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+                                               Reg::RegTensor<uint32_t>& parallelRegIndex,
+                                               Reg::RegTensor<uint32_t>& parallelRegGrad, Reg::MaskReg& pregT1,
+                                               Reg::MaskReg& pregT2)
 {
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         AscendC::Reg::RegTensor<T1> gradRegT1;
@@ -87,10 +87,10 @@ __simd_callee__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxRe
 
 template <typename T1, typename T2>
 __simd_callee__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
-                                          __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
-                                          Reg::RegTensor<int32_t>& parallelRegIndex,
-                                          Reg::RegTensor<int32_t>& parallelRegGrad, Reg::MaskReg& pregT1,
-                                          Reg::MaskReg& pregT2)
+                                               __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+                                               Reg::RegTensor<int32_t>& parallelRegIndex,
+                                               Reg::RegTensor<int32_t>& parallelRegGrad, Reg::MaskReg& pregT1,
+                                               Reg::MaskReg& pregT2)
 {
     GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, (Reg::RegTensor<uint32_t>&)parallelRegIndex,
                                (Reg::RegTensor<uint32_t>&)parallelRegGrad, pregT1, pregT2);
@@ -129,9 +129,10 @@ __simd_callee__ inline void FastDivInt32(Reg::RegTensor<int32_t>& res, Reg::RegT
 // baseOffset 由调用方在 tile 口径下扣除 tile 原点
 template <const uint32_t IS_MUL_C = 0>
 __simd_callee__ inline void IndexConvNhwcFastDiv(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<uint32_t>& hTmpReg,
-                                            Reg::RegTensor<uint32_t>& wTmpReg, Reg::RegTensor<uint32_t>& magicWReg,
-                                            int16_t shiftW, int32_t wOutputActual, int32_t wInput, int32_t baseOffset,
-                                            int32_t cOutputAligned, Reg::RegTensor<int32_t>& cIncReg)
+                                                 Reg::RegTensor<uint32_t>& wTmpReg, Reg::RegTensor<uint32_t>& magicWReg,
+                                                 int16_t shiftW, int32_t wOutputActual, int32_t wInput,
+                                                 int32_t baseOffset, int32_t cOutputAligned,
+                                                 Reg::RegTensor<int32_t>& cIncReg)
 {
     Reg::MaskReg allMask = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
     Reg::RegTensor<uint32_t> remU32;
@@ -156,9 +157,9 @@ __simd_callee__ inline void IndexConvNhwcFastDiv(Reg::RegTensor<int32_t>& argmax
 }
 
 __simd_callee__ inline void FilterMask2D(Reg::MaskReg& preg, Reg::RegTensor<uint32_t>& hTmpReg,
-                                    Reg::RegTensor<uint32_t>& wTmpReg, Reg::RegTensor<int32_t>& hLowerReg,
-                                    Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& hUpperReg,
-                                    Reg::RegTensor<int32_t>& wUpperReg)
+                                         Reg::RegTensor<uint32_t>& wTmpReg, Reg::RegTensor<int32_t>& hLowerReg,
+                                         Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& hUpperReg,
+                                         Reg::RegTensor<int32_t>& wUpperReg)
 {
     AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg hMask;
@@ -172,14 +173,12 @@ __simd_callee__ inline void FilterMask2D(Reg::MaskReg& preg, Reg::RegTensor<uint
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__simd_callee__ inline void DoSingleNCNhwcFastDiv(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                             __local_mem__ T2* argmaxAddr, Reg::RegTensor<int32_t>& parallelRegIndex,
-                                             Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
-                                             Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW, int32_t wOutputActual,
-                                             int32_t wInput, int32_t baseOffset, int32_t cOutputAligned,
-                                             Reg::RegTensor<int32_t>& cIncReg, Reg::RegTensor<int32_t>& hLowerReg,
-                                             Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& hUpperReg,
-                                             Reg::RegTensor<int32_t>& wUpperReg)
+__simd_callee__ inline void DoSingleNCNhwcFastDiv(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+    Reg::RegTensor<int32_t>& parallelRegIndex, Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
+    Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW, int32_t wOutputActual, int32_t wInput, int32_t baseOffset,
+    int32_t cOutputAligned, Reg::RegTensor<int32_t>& cIncReg, Reg::RegTensor<int32_t>& hLowerReg,
+    Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
     AscendC::Reg::RegTensor<computeType> gradReg;
     AscendC::Reg::RegTensor<int32_t> argmaxReg;
@@ -212,13 +211,14 @@ __simd_callee__ inline void DoSingleNCNhwcFastDiv(__local_mem__ computeType* yAd
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 __simd_callee__ inline void DoMulNCNhwcFastDiv(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                          __local_mem__ T2* argmaxAddr, Reg::RegTensor<int32_t>& parallelRegIndex,
-                                          Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
-                                          Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW, int32_t wOutputActual,
-                                          int32_t wInput, int32_t baseOffset, int32_t cOutputAligned,
-                                          int32_t cOutputActual, const DivMagic& divC, Reg::RegTensor<int32_t>& cIncReg,
-                                          Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
-                                          Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
+                                               __local_mem__ T2* argmaxAddr, Reg::RegTensor<int32_t>& parallelRegIndex,
+                                               Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
+                                               Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
+                                               int32_t wOutputActual, int32_t wInput, int32_t baseOffset,
+                                               int32_t cOutputAligned, int32_t cOutputActual, const DivMagic& divC,
+                                               Reg::RegTensor<int32_t>& cIncReg, Reg::RegTensor<int32_t>& hLowerReg,
+                                               Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& hUpperReg,
+                                               Reg::RegTensor<int32_t>& wUpperReg)
 {
     // 注意: VEC 域内禁止除法/64 位运算, divC 必须在 VF 外用 PrecomputeDiv 算好传入
     AscendC::Reg::RegTensor<computeType> gradReg;
