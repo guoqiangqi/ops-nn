@@ -350,6 +350,13 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     const uint8_t enableL0PP = self->ctx.enableL0PingPong_;
     const bool al1PP = self->ctx.tiling_->al1Pbuffer > 1;
     const bool bl1PP = self->ctx.tiling_->bl1Pbuffer > 1;
+    // L0 乒乓地址循环外一次预取(V2 同构): 缓冲基址块内不变, 迭代内按 flag 选择,
+    // 消除每迭代经 TBuf 描述符的 Get 重算
+    LocalTensor<typename Intf::SrcAT> l0aPP0, l0bPP0;
+    if ASCEND_IS_AIC_SCALAR {
+        l0aPP0 = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+        l0bPP0 = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+    }
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
     for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
@@ -364,12 +371,8 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 
         if ASCEND_IS_AIC_SCALAR {
             WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
-            l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
-            l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
-            if (l0PingPongFlag) {
-                l0a = l0a[l0aPPAddr];
-                l0b = l0b[l0bPPAddr];
-            }
+            l0a = (l0PingPongFlag != 0) ? l0aPP0[l0aPPAddr] : l0aPP0;
+            l0b = (l0PingPongFlag != 0) ? l0bPP0[l0bPPAddr] : l0bPP0;
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
             // kernel拆分后，A1全载处理
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
