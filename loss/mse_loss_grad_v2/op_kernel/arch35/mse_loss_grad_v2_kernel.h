@@ -111,12 +111,18 @@ __aicore__ inline int64_t CalcTransferCount(const int64_t* normalShape, int64_t 
 
 // ---------------------------------------------------------------------------
 // MseLossGradV2VF — cross-branch shared VF chain (design/Kernel.md §9).
-// fp32-domain single chain Sub -> Muls(cof) -> Mul; intermediates diff/scaled
+// fp32-domain single chain Sub -> Mul -> Muls(cof); intermediates diff/scaled
 // stay in VF registers and never touch UB. C function (not a class member,
 // __simd_vf__ constraint); called via asc_vf_call from both RANK templates.
 //
-//   dst[i] = (srcP[i] - srcL[i]) * cof * srcD[i]
+//   dst[i] = (srcP[i] - srcL[i]) * srcD[i] * cof
 //
+// Multiply order: dout is folded BEFORE cof. The reversed order
+// ((diff * cof) * dout) overflows fp32 for |diff| near FLT_MAX whenever
+// |cof| > 1 (reduction "none"/"sum" folds cof = 2.0): diff * 2 saturates to
+// inf and the trailing * dout can no longer recover it (inf * 0 = nan).
+// Folding dout first keeps the intermediate inside fp32 range for
+// extreme-range inputs (predict = ±FLT_MAX with tiny/zero dout).
 // cof is the host-folded gradient coefficient (reduction="mean" -> 2/N,
 // "none"/"sum" -> 2.0) passed by value as a register scalar.
 // ---------------------------------------------------------------------------
@@ -140,8 +146,8 @@ __simd_vf__ inline void MseLossGradV2VF(__ubuf__ T* dstAddr,  // fp32 result buf
         AscendC::Reg::LoadAlign(regL, srcLAddr + off);
         AscendC::Reg::LoadAlign(regD, srcDAddr + off);
         AscendC::Reg::Sub(midReg, regP, regL, mask);   // mid = predict - label
-        AscendC::Reg::Muls(midReg, midReg, cof, mask); // mid = mid * cof
-        AscendC::Reg::Mul(dstReg, midReg, regD, mask); // dst = mid * dout
+        AscendC::Reg::Mul(midReg, midReg, regD, mask); // mid = mid * dout
+        AscendC::Reg::Muls(dstReg, midReg, cof, mask); // dst = mid * cof
         AscendC::Reg::StoreAlign(dstAddr + off, dstReg, mask);
     }
     // Each iteration touches a different 256B window (off = i * VL): no
