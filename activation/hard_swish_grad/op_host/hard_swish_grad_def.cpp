@@ -55,6 +55,7 @@ public:
             .ExtendCfgInfo("opFile.value", "hard_swish_grad_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig950);
         this->AICore().AddConfig("ascend960dt", aicoreConfig950);
+        this->AICore().AddConfig("ascend960pr", aicoreConfig950);
     }
 };
 OP_ADD(HardSwishGrad);
