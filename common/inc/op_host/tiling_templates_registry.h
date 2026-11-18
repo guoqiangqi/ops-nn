@@ -44,10 +44,10 @@ public:
     void AddTiling(int32_t priority)
     {
         OP_CHECK_IF(cases_.find(priority) != cases_.end(), OP_LOGE(op_type_, "There are duplicate registrations."),
-                    return );
+                    return);
         cases_[priority] = TILING_CLASS<T>;
         OP_CHECK_IF(cases_[priority] == nullptr,
-                    OP_LOGE(op_type_, "Register op tiling func failed, please check the class name."), return );
+                    OP_LOGE(op_type_, "Register op tiling func failed, please check the class name."), return);
     }
 
     const std::map<int32_t, TilingClassCase>& GetTilingCases() { return cases_; }
@@ -119,7 +119,8 @@ public:
                 OP_LOGD(context, "Ignore general op tiling priority=%d", it->first);
             }
         }
-        OP_LOGE(opType, "Do op tiling failed, no valid template is found.");
+        // Templates have already reported the specific root cause, keep this dispatch summary as log only.
+        OP_LOGE_WITHOUT_REPORT(opType, "Do op tiling failed, no valid template is found.");
         return ge::GRAPH_FAILED;
     }
 
@@ -165,6 +166,7 @@ public:
                 }
             }
         }
+        OP_LOGE_WITHOUT_REPORT(opType, "Do op tiling failed, no valid template is found.");
         return ge::GRAPH_FAILED;
     }
 
@@ -193,6 +195,7 @@ public:
                 }
             }
         }
+        OP_LOGE_WITHOUT_REPORT(opType, "Do op tiling failed, no valid template is found.");
         return ge::GRAPH_FAILED;
     }
 
@@ -308,7 +311,7 @@ public:
                 OP_LOGD(context, "Ignore general op tiling priority=%d", it->first);
             }
         }
-        OP_LOGE(op_type, "Do op tiling failed, no valid template is found.");
+        OP_LOGE_WITHOUT_REPORT(op_type, "Do op tiling failed, no valid template is found.");
         return ge::GRAPH_FAILED;
     }
 
@@ -344,6 +347,7 @@ public:
                 }
             }
         }
+        OP_LOGE_WITHOUT_REPORT(op_type, "Do op tiling failed, no valid template is found.");
         return ge::GRAPH_FAILED;
     }
 
@@ -435,7 +439,7 @@ public:
                 OP_LOGD(context, "Ignore general op tiling priority=%d", it->first);
             }
         }
-        OP_LOGE(op_type, "Do op tiling failed, no valid template is found.");
+        OP_LOGE_WITHOUT_REPORT(op_type, "Do op tiling failed, no valid template is found.");
         return ge::GRAPH_FAILED;
     }
 
@@ -458,7 +462,7 @@ public:
                 OP_LOGD(context, "Ignore general op tiling priority=%d", priorityId);
             }
         }
-        OP_LOGE(op_type, "Do op tiling failed, no valid template is found.");
+        OP_LOGE_WITHOUT_REPORT(op_type, "Do op tiling failed, no valid template is found.");
         return ge::GRAPH_FAILED;
     }
 
@@ -528,11 +532,11 @@ private:
 // op_type: 算子名称， class_name: 注册的 tiling 类,
 // priority: tiling 类的优先级, 越小表示优先级越高, 即被选中的概率越大
 // 取代 REGISTER_TILING_TEMPLATE , 传入的op_type如果是字符串常量，需要去掉引号
-#define REGISTER_OPS_TILING_TEMPLATE(op_type, class_name, priority)                                 \
-    GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);                   \
-    static Ops::NN::Optiling::Register __attribute__((unused))                                      \
-    tiling_##op_type##_##class_name##_##priority##_register = Ops::NN::Optiling::Register(#op_type) \
-                                                                  .tiling<class_name>(priority)
+#define REGISTER_OPS_TILING_TEMPLATE(op_type, class_name, priority)                                              \
+    GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);                                \
+    static Ops::NN::Optiling::Register __attribute__((                                                           \
+        unused)) tiling_##op_type##_##class_name##_##priority##_register = Ops::NN::Optiling::Register(#op_type) \
+                                                                               .tiling<class_name>(priority)
 } // namespace Optiling
 } // namespace NN
 } // namespace Ops

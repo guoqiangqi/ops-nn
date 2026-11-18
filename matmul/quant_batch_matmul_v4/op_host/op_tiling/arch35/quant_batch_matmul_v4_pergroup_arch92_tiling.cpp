@@ -178,12 +178,13 @@ ge::graphStatus QuantBatchMatmulV4PerGroupTiling::GetShapeAttrsInfo()
     inputParams_.opName = context_->GetNodeType();
     OP_LOGD(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
 
-    OP_TILING_CHECK(AnalyzeContext() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "invalid context"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(AnalyzeContext() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "invalid context"), return ge::GRAPH_FAILED);
 
     inputParams_.aDtype = context_->GetInputDesc(X1_INDEX)->GetDataType();
 
-    OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeInputs(), OP_LOGE(inputParams_.opName, "fail to analyze context info"),
+    OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeInputs(),
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "fail to analyze context info"),
                     return ge::GRAPH_FAILED);
 
     OP_LOGD(inputParams_.opName, "Input params: M K N [%ld, %ld, %ld], transposeA[%s], transposeB[%s]",
@@ -265,7 +266,10 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeAttrs()
     auto attrs = context_->GetAttrs();
 
     const int64_t* groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_INDEX);
-    OP_TILING_CHECK(groupSizePtr == nullptr, OP_LOGE(inputParams_.opName, "groupSize can not be null"), return false);
+    OP_TILING_CHECK(groupSizePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", "null",
+                                                          "the value of groupSize must not be null"),
+                    return false);
 
     inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
     inputParams_.antiQuantType = QuantType::PER_GROUP;
@@ -274,7 +278,10 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeAttrs()
     }
 
     auto transposeX1 = attrs->GetAttrPointer<bool>(TRANSPOSE_X1_INDEX);
-    OP_TILING_CHECK(transposeX1 == nullptr, OP_LOGE(inputParams_.opName, "transposeX1 can not be null"), return false);
+    OP_TILING_CHECK(transposeX1 == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX1", "null",
+                                                          "the value of transposeX1 must not be null"),
+                    return false);
     inputParams_.transA = *transposeX1;
     OP_TILING_CHECK(inputParams_.transA != false,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX1", "true",
@@ -282,7 +289,10 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeAttrs()
                     return false);
 
     auto transposeX2 = attrs->GetAttrPointer<bool>(TRANSPOSE_X2_INDEX);
-    OP_TILING_CHECK(transposeX2 == nullptr, OP_LOGE(inputParams_.opName, "transposeX2 can not be null"), return false);
+    OP_TILING_CHECK(transposeX2 == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2", "null",
+                                                          "the value of transposeX2 must not be null"),
+                    return false);
     inputParams_.transB = *transposeX2;
 
     if (isFp8Fp4_) {
@@ -381,7 +391,9 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeYScaleInput()
     auto yScaleDesc = context_->GetOptionalInputDesc(Y_SCALE_INDEX);
     // check yScale dtype
     OP_TILING_CHECK(yScaleDesc == nullptr,
-                    OP_LOGE(inputParams_.opName, "yScaleDesc can not be null when the quant mode is Fp8Fp4 per-group"),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        inputParams_.opName, "yScale", "null",
+                        "when the quant mode is Fp8Fp4 per-group, the value of yScale must not be null"),
                     return false);
     OP_TILING_CHECK(yScaleDesc->GetDataType() != ge::DT_UINT64,
                     OP_LOGE_FOR_INVALID_DTYPE(inputParams_.opName, "yScale",
@@ -392,7 +404,9 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeYScaleInput()
     // check yScale shape
     auto yScaleShape = context_->GetOptionalInputShape(Y_SCALE_INDEX);
     OP_TILING_CHECK(yScaleShape == nullptr,
-                    OP_LOGE(inputParams_.opName, "yScaleShape can not be null when the quant mode is Fp8Fp4 per-group"),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        inputParams_.opName, "yScale", "null",
+                        "when the quant mode is Fp8Fp4 per-group, the value of yScale must not be null"),
                     return false);
 
     OP_TILING_CHECK(yScaleShape->GetStorageShape().GetShapeSize() == 0,
@@ -428,8 +442,8 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeScaleInputs()
         inputParams_.x1ScaleShapeInner = x1ScaleShapeInner;
         inputParams_.x1ScaleShapeOuter = x1ScaleShapeOuter;
     } else if (isFp8Fp4_) {
-        OP_TILING_CHECK(!AnalyzeYScaleInput(), OP_LOGE(inputParams_.opName, "fail to analyze y scale input"),
-                        return false);
+        OP_TILING_CHECK(!AnalyzeYScaleInput(),
+                        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "fail to analyze y scale input"), return false);
     }
 
     auto x2ScaleShape = context_->GetOptionalInputShape(X2_SCALE_INDEX)->GetStorageShape();
@@ -569,7 +583,8 @@ uint64_t QuantBatchMatmulV4PerGroupTiling::GetFp8Fp4BaseK() const
 ge::graphStatus QuantBatchMatmulV4PerGroupTiling::DoOpTiling()
 {
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
-                    OP_LOGE(inputParams_.opName, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "unable to get pointer of tiling data"),
+                    return ge::GRAPH_FAILED);
     if (isVectorAntiquant_) {
         pollingTiling_.SetShape(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, inputParams_.groupSize);
         pollingTiling_.SetDtypeBits(GetDtypeBits(inputParams_.aDtype), GetDtypeBits(inputParams_.bDtype),
@@ -585,7 +600,7 @@ ge::graphStatus QuantBatchMatmulV4PerGroupTiling::DoOpTiling()
         pollingTiling_.SetLimitParams(BASE_N_ALIGN_SIZE, MAX_BASE_M_BLOCK_SIZE, MAX_BASE_N_BLOCK_SIZE,
                                       MAX_BASE_MN_SIZE);
         OP_TILING_CHECK(pollingTiling_.ComputeTiling() == ge::GRAPH_FAILED,
-                        OP_LOGE(inputParams_.opName, "get tiling failed"), return ge::GRAPH_FAILED);
+                        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "get tiling failed"), return ge::GRAPH_FAILED);
         const PollingBasicBlockParam& tilingRes = pollingTiling_.GetTilingResult();
         tilingData_->cubeBlockDimM = tilingRes.mDim;
         tilingData_->cubeBlockDimN = tilingRes.nDim;
