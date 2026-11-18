@@ -17,7 +17,6 @@
 #include "batch_norm_grad_v3_tiling.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 
@@ -733,11 +732,9 @@ bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
     }
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
-    const bool isRegbase = context_->GetPlatformInfo() != nullptr && Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
     // Reject only this full-load template before forming a potentially overflowing byte product.
     // The registry can still select a split/recompute template for the same valid shape.
-    if (isRegbase &&
-        static_cast<uint64_t>(r1Dim) > ubSize / static_cast<uint64_t>(dtypeSize) / static_cast<uint64_t>(r0Dim)) {
+    if (static_cast<uint64_t>(r1Dim) > ubSize / static_cast<uint64_t>(dtypeSize) / static_cast<uint64_t>(r0Dim)) {
         return false;
     }
     int64_t rAlignTo32B = Ops::Base::CeilDiv(static_cast<uint64_t>(r1Dim * r0Dim * dtypeSize), blockSize) * blockSize;
@@ -885,11 +882,7 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
     // R0不可全载，核内切R0
     subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R0;
-    const bool r0Fits = (context_->GetPlatformInfo() != nullptr && Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) ?
-                            static_cast<uint64_t>(r0Dim) <=
-                                (binaryAddBufSize / blockSize * blockSize) / sizeof(float) / TWO :
-                            Ops::Base::CeilDiv(r0Dim * sizeof(float) * TWO, blockSize) * blockSize <= binaryAddBufSize;
-    if (r0Fits) {
+    if (static_cast<uint64_t>(r0Dim) <= (binaryAddBufSize / blockSize * blockSize) / sizeof(float) / TWO) {
         // R0可全载，核内切R1
         subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R1;
     }
@@ -900,13 +893,8 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
 void BatchNormGradV3RARRecomputeTilingBase::DoRecomputeTilingSplitR1()
 {
-    const bool reductionFits = (context_->GetPlatformInfo() != nullptr &&
-                                Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) ?
-                                   static_cast<uint64_t>(r1Dim) <= (binaryAddBufSize / blockSize * blockSize) /
-                                                                       sizeof(float) / static_cast<uint64_t>(r0Dim) :
-                                   Ops::Base::CeilDiv(r1Dim * r0Dim * sizeof(float), blockSize) * blockSize <=
-                                       binaryAddBufSize;
-    if (reductionFits) {
+    if (static_cast<uint64_t>(r1Dim) <=
+        (binaryAddBufSize / blockSize * blockSize) / sizeof(float) / static_cast<uint64_t>(r0Dim)) {
         ubRDimFactor = r1Dim * r0Dim;
         ubRDimFactorAlign = Ops::Base::CeilDiv(ubRDimFactor * sizeof(float), blockSize) * blockSize / sizeof(float);
         tilingData.set_ubRDimFactor(ubRDimFactor);
