@@ -96,7 +96,7 @@ done
 ops_name=()
 operator_list_950=()
 
-mapfile -t lines < ${pr_file}
+mapfile -t lines < "${pr_file}"
 for file_path in "${lines[@]}"
 do
     # 去除前后空格
