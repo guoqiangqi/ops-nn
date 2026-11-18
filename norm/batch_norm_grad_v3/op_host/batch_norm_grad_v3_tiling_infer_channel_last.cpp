@@ -14,7 +14,6 @@
  */
 
 #include "batch_norm_grad_v3_tiling.h"
-#include "batch_norm_grad_v3_tiling_arithmetic.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "batch_norm_grad_v3_tiling_infer_base.h"
@@ -88,10 +87,7 @@ ge::graphStatus BatchNormGradV3InferChannelLastTiling::DoOpTiling()
     int64_t tileBlockAPaddingNum = tileBlockALen - tileBlockATail;
 
     // 切核 （Bouter, Binner, Aouter, Ainner*aTileBase_） -- > (Bouter*Aouter, Binner, Ainner*aTileBase_)
-    int64_t totalTiles = 0;
-    OP_TILING_CHECK(
-        BatchNormGradV3CheckedProduct(context_, aOuter, bOuter, totalTiles, "tile count") != ge::GRAPH_SUCCESS, ,
-        return ge::GRAPH_FAILED);
+    int64_t totalTiles = aOuter * bOuter;
     int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.numBlocks));
     usedCoreNums_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
 

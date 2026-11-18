@@ -15,9 +15,9 @@
 #include <algorithm>
 #include <cstdint>
 #include "batch_norm_grad_v3_tiling.h"
-#include "batch_norm_grad_v3_tiling_arithmetic.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 
@@ -1431,7 +1431,6 @@ ge::graphStatus BatchNormGradV3RARecomputeTilingBase::PostTiling()
 
 ge::graphStatus TilingForBatchNormGradV3(gert::TilingContext* context)
 {
-    OP_TILING_CHECK(CheckBatchNormGradV3ShapeArithmetic(context) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 

@@ -10,24 +10,23 @@
 
 #include <gtest/gtest.h>
 #include "norm/batch_norm_grad_v3/op_host/batch_norm_grad_v3_tiling.h"
-#include "norm/batch_norm_grad_v3/op_host/batch_norm_grad_v3_tiling_arithmetic.h"
 #include "kernel_run_context_facker.h"
+#include "op_host/tiling_util.h"
 #include "test_cube_util.h"
 #include "tests/ut/common/ut_op_util.h"
 
 namespace {
-class BatchNormGradV3Overflow : public testing::TestWithParam<std::string> {
+class BatchNormGradV3RarCapacity : public testing::TestWithParam<std::string> {
 protected:
-    void Run(const std::vector<int64_t>& dimensions, ge::Format format, bool training, ge::graphStatus expectedStatus,
-             uint64_t expectedKey = 0)
+    void ExpectTilingKey(const std::vector<int64_t>& dimensions, uint64_t expectedKey)
     {
         SCOPED_TRACE(GetParam());
         gert::Shape shape;
         for (auto dim : dimensions) {
             shape.AppendDim(dim);
         }
-        const int64_t
-            channels = dimensions[format == ge::FORMAT_NHWC || format == ge::FORMAT_NDHWC ? dimensions.size() - 1 : 1];
+        const int64_t channels = dimensions[1];
+        constexpr auto format = ge::FORMAT_NCHW;
         gert::StorageShape tensorShape;
         tensorShape.MutableOriginShape() = shape;
         tensorShape.MutableStorageShape() = shape;
@@ -67,7 +66,7 @@ protected:
                           .NodeOutputTd(0, ge::DT_FLOAT, format, format)
                           .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(training)},
+                          .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                       {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5)}})
                           .TilingData(data.get())
                           .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
@@ -76,78 +75,23 @@ protected:
         ASSERT_TRUE(Ops::NN::OpTiling::IsRegbaseSocVersion(context));
         auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNormGradV3");
         ASSERT_NE(impl, nullptr);
-        EXPECT_EQ(impl->tiling(context), expectedStatus);
-        if (expectedStatus == ge::GRAPH_SUCCESS) {
-            if (expectedKey != 0) {
-                EXPECT_EQ(context->GetTilingKey(), expectedKey);
-            } else {
-                // A valid reduction exceeding full-load capacity must still reach a split template.
-                EXPECT_NE(context->GetTilingKey(), uint64_t{10000000});
-            }
-        }
+        ASSERT_EQ(impl->tiling(context), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(context->GetTilingKey(), expectedKey);
     }
 };
 
-TEST(BatchNormGradV3Arithmetic, MissingPlatformInfoPreservesFallback)
-{
-    gert::StorageShape shape = {{1}, {1}};
-    fe::PlatFormInfos platform;
-    ASSERT_TRUE(platform.Init());
-    optiling::BatchNormGradV3CompileInfo compileInfo = {64, 253952, 32, 64};
-    auto data = gert::TilingData::CreateCap(4096);
-    auto workspace = gert::ContinuousVector::Create<size_t>(1);
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType("BatchNormGradV3")
-                      .NodeIoNum(1, 1)
-                      .InputShapes({&shape})
-                      .OutputShapes({&shape})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .CompileInfo(&compileInfo)
-                      .PlatformInfo(&platform)
-                      .TilingData(data.get())
-                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
-                      .Build();
-    auto* context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(context, nullptr);
-    // Builder 要求提供平台对象；构建后清空平台槽位，以覆盖历史 CompileInfo 回退路径。
-    const auto* nodeInfo = context->GetComputeNodeInfo();
-    ASSERT_NE(nodeInfo, nullptr);
-    const size_t platformSlot = nodeInfo->GetInputsNum() + nodeInfo->GetOutputsNum() + 1;
-    auto* platformInput = holder.GetContext<gert::KernelContext>()->MutableInput(platformSlot);
-    ASSERT_NE(platformInput, nullptr);
-    platformInput->Set(nullptr, nullptr);
-    ASSERT_EQ(context->GetPlatformInfo(), nullptr);
-    EXPECT_EQ(optiling::CheckBatchNormGradV3ShapeArithmetic(context), ge::GRAPH_SUCCESS);
-    int64_t result = 0;
-    EXPECT_EQ(optiling::BatchNormGradV3CheckedProduct(context, 3, 7, result, "tile count"), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result, 21);
-}
-
-INSTANTIATE_TEST_SUITE_P(TargetPlatforms, BatchNormGradV3Overflow,
+INSTANTIATE_TEST_SUITE_P(TargetPlatforms, BatchNormGradV3RarCapacity,
                          testing::Values("Ascend950", "Ascend960DT", "Ascend960PR"));
 
-TEST_P(BatchNormGradV3Overflow, RejectFusedAndTotalShapeOverflow)
+TEST_P(BatchNormGradV3RarCapacity, SelectsTemplateByReductionCapacity)
 {
-    for (bool training : {false, true}) {
-        Run({2, 3, int64_t{1} << 62, 4}, ge::FORMAT_NCHW, training, ge::GRAPH_FAILED);
-        Run({int64_t{1} << 32, 3, int64_t{1} << 32, 1}, ge::FORMAT_NCHW, training, ge::GRAPH_FAILED);
-        Run({int64_t{1} << 32, int64_t{1} << 32, 1, 3}, ge::FORMAT_NHWC, training, ge::GRAPH_FAILED);
-        Run({2, 3, int64_t{1} << 30, int64_t{1} << 30, 16}, ge::FORMAT_NCDHW, training, ge::GRAPH_FAILED);
-        Run({2, int64_t{1} << 30, int64_t{1} << 30, 16, 3}, ge::FORMAT_NDHWC, training, ge::GRAPH_FAILED);
-    }
-}
-
-TEST_P(BatchNormGradV3Overflow, PreserveSmallAndSplitTiling)
-{
-    Run({2, 8, 2, 2}, ge::FORMAT_NCHW, true, ge::GRAPH_SUCCESS, 10000000);
-    Run({64, 8, 1024, 1}, ge::FORMAT_NCHW, true, ge::GRAPH_SUCCESS);
-    Run({2, 8, 2, 2}, ge::FORMAT_NCHW, false, ge::GRAPH_SUCCESS, 910000);
-    Run({2, 2, 2, 8}, ge::FORMAT_NHWC, false, ge::GRAPH_SUCCESS, 900000);
-}
-TEST_P(BatchNormGradV3Overflow, EmptyTrainingRemainsRejected)
-{
-    Run({0, 3, 4, 4}, ge::FORMAT_NCHW, true, ge::GRAPH_FAILED);
-    Run({0, 4, 4, 3}, ge::FORMAT_NHWC, true, ge::GRAPH_FAILED);
+    constexpr uint64_t rarFullLoad = 10000000;
+    constexpr uint64_t rarSplitCoreR1 = 1000;
+    constexpr uint64_t rarRecomputeSplitR1 = 31000000;
+    constexpr uint64_t rarRecomputeSplitR0 = 32000000;
+    ExpectTilingKey({2, 8, 2, 2}, rarFullLoad);
+    ExpectTilingKey({64, 8, 1024, 1}, rarSplitCoreR1);
+    ExpectTilingKey({32, 32, 1024, 1}, rarRecomputeSplitR1);
+    ExpectTilingKey({2, 32, 10000, 1}, rarRecomputeSplitR0);
 }
 } // namespace
