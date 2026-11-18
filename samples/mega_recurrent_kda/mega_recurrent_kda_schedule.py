@@ -1176,6 +1176,8 @@ class _HeadStreamSchedule(TP8DelayedProjectionSchedule):
         self.warmup = warmup
         self.overlap_auxiliary = False
         self.main_policy = 1
+        # Full windows retain sequence-wise Conv; the overlapped schedule batches a panel.
+        self.main.panel_convolution = False
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
@@ -1261,6 +1263,7 @@ class HeadStreamScheduleOverlapped(_HeadStreamSchedule):
     def __init__(self, warmup):
         super().__init__(warmup)
         self.overlap_auxiliary = True
+        self.main.panel_convolution = True
 
 
 class HeadStreamScheduleMXFP8Dequant(HeadStreamScheduleOverlapped):
