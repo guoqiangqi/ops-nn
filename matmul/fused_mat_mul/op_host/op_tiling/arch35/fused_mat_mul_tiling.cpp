@@ -13,6 +13,7 @@
  * \brief FusedMatMul tiling entry: routes to built-in tiling (BatchMatMulV3-based).
  */
 #include "fused_mat_mul_tiling.h"
+#include <algorithm>
 
 #include "fused_mat_mul_builtin_tiling.h"
 #include "fused_mat_mul_common.h"

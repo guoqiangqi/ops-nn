@@ -148,8 +148,9 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateInputsNotNull()
 // ====== Phase 3: DetectOptionalInputs (bias + x3, with null-check) ======
 ge::graphStatus FusedMatMulBuiltInTiling::DetectOptionalInputs()
 {
-    if (context_->GetOptionalInputDesc(INPUT_BIAS_IDX) != nullptr &&
-        context_->GetOptionalInputShape(INPUT_BIAS_IDX)->GetOriginShape().GetDimNum() > 0) {
+    const auto* biasShape = context_->GetOptionalInputShape(INPUT_BIAS_IDX);
+    if (context_->GetOptionalInputDesc(INPUT_BIAS_IDX) != nullptr && biasShape != nullptr &&
+        biasShape->GetOriginShape().GetDimNum() > 0) {
         args_.hasBias = true;
     }
     opType_ = context_->GetAttrs()->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
@@ -193,6 +194,24 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
 {
     OP_TILING_CHECK(innerPrecise_ != INNER_PRECISE_HIGH_PRECISION && innerPrecise_ != INNER_PRECISE_HIGH_PERFORMANCE,
                     CUBE_INNER_ERR_REPORT(args_.opName, "inner_precise only supports 0 or 1"), return ge::GRAPH_FAILED);
+
+    // alpha/beta 仅 scale_add 消费；sigmoid 由其分支单独要求为 1；其余 opType 传入非默认值会被静默丢弃，需报错。
+    {
+        const auto* attrs = context_->GetAttrs();
+        const auto* alpha = attrs != nullptr ? attrs->GetAttrPointer<float>(ATTR_ALPHA_IDX) : nullptr;
+        const auto* beta = attrs != nullptr ? attrs->GetAttrPointer<float>(ATTR_BETA_IDX) : nullptr;
+        const bool nonDefaultScale = (alpha != nullptr && *alpha != 1.0F) || (beta != nullptr && *beta != 1.0F);
+        if (nonDefaultScale && opType_ != "scale_add" && opType_ != "sigmoid") {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                args_.opName, "alpha, beta",
+                Ops::NN::FormatString("%f, %f", alpha == nullptr ? 1.0F : *alpha, beta == nullptr ? 1.0F : *beta)
+                    .c_str(),
+                Ops::NN::FormatString("The values of %s must be %s unless fusedOpType is scale_add", "alpha, beta",
+                                      "1.0")
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
 
     const auto& aShape = context_->GetInputShape(0)->GetOriginShape();
     const auto& bShape = context_->GetInputShape(1)->GetOriginShape();
