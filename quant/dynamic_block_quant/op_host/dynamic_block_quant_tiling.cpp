@@ -15,6 +15,7 @@
 #include "dynamic_block_quant_tiling.h"
 #include "dynamic_block_quant_i8_tiling.h"
 
+#include <cmath>
 #include <map>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -249,10 +250,12 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
         return ge::GRAPH_FAILED);
     tilingParam.minScale = static_cast<float>(*attrMinScale);
     OP_LOGD(context, "The attr minScale is %f", tilingParam.minScale);
+    // 用 !std::isfinite(minScale) || minScale < 0 而非 minScale < 0：NaN 与任何比较恒为假，
+    // 且 +Inf >= 0 为真，二者都会被 minScale < 0 放行并污染全部输出（issue #8997）。
     OP_CHECK_IF(
-        (tilingParam.minScale < 0.0),
+        (!std::isfinite(tilingParam.minScale) || tilingParam.minScale < 0.0),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "min_scale", std::to_string(tilingParam.minScale),
-                                              "The value of min_scale must be greater than or equal to 0"),
+                                              "a finite value greater than or equal to 0"),
         return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
