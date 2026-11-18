@@ -205,7 +205,7 @@ usage() {
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=ccec_g,oom"
         echo "                           Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --no_force             Impl-only dependency packaging (requires --pkg and --ops): only --ops operators are fully built; dependent operators keep L0 implementations but lose def/aclnn/op_graph/infershape/tiling registrations. Incompatible with -u and --run_example."
+        echo "    --no_force             Impl-only dependency packaging (requires --ops): only --ops operators are fully built; dependent operators keep L0 implementations but lose def/aclnn/op_graph/infershape/tiling registrations. Incompatible with -u and --run_example."
         echo "    --kernel_template_input=\"args0=args0;args1=args1;args2=args2;args3=args3\""
         echo "                           Specify kernel template input arguments (semicolon-separated for multiple)"
         echo $dotted_line
@@ -1895,10 +1895,6 @@ main() {
   if [[ "$NO_FORCE_USER" == "TRUE" && "${OPS_NN_IMPL_ONLY_ACTIVE:-}" != "1" ]]; then
     if [[ -z "$COMPILED_OPS" ]]; then
       print_error "--no_force now means impl-only dependency packaging and requires --ops=<op>[,<op>...]."
-      exit 1
-    fi
-    if [[ "$ENABLE_PACKAGE" != "TRUE" ]]; then
-      print_error "--no_force (impl-only dependency packaging) requires --pkg."
       exit 1
     fi
     echo "[WARN] --no_force now enables impl-only dependency packaging: dependency operators keep only"
