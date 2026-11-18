@@ -60,9 +60,9 @@ protected:
     __simd_vf__ inline void BackwardComputeIntSimdVf(__ubuf__ T1* yAddr, __ubuf__ T1* gradAddr,
                                                      __ubuf__ int32_t* argmaxAddr, uint16_t hArgmax, uint16_t wArgmax,
                                                      int32_t wArgmaxAligned, uint16_t highAxis, uint16_t wPro,
-                                                     int32_t wFull, int32_t wOutAligned, int32_t wOutActual,
-                                                     int32_t hOutActual, int32_t curH, int32_t curW, int32_t ncStride,
-                                                     uint32_t wDivMagic, uint32_t wDivShift);
+                                                     uint16_t rowResidues, int32_t wFull, int32_t wOutAligned,
+                                                     int32_t wOutActual, int32_t hOutActual, int32_t curH, int32_t curW,
+                                                     int32_t ncStride, uint32_t wDivMagic, uint32_t wDivShift);
     template <const bool IS_OVERLAP>
     __aicore__ inline void singleLineProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
                                                __local_mem__ int32_t* argmaxAddr, __local_mem__ uint32_t* helpAddr);
@@ -851,6 +851,8 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::Backward
     const int64_t wArgmaxAligned = wArgmaxAligned_;
     const uint16_t highAxis = static_cast<uint16_t>(highAxisActual_);
     const uint16_t wPro = static_cast<uint16_t>(curWProBatchSize_ > 0 ? curWProBatchSize_ : 1);
+    // r 的实际处理行数在 AICore 侧算好，VF 内只做固定边界遍历。
+    const uint16_t rowResidues = wPro < wArgmax ? wPro : wArgmax;
     const bool isOverlap = isOverlap_;
     const int32_t wFull = static_cast<int32_t>(wOutput_);
     const int32_t wOutAligned = static_cast<int32_t>(wOutputAligned_);
@@ -865,13 +867,13 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::Backward
     GetUintDivMagicAndShift<uint32_t>(wDivMagic, wDivShift, static_cast<uint32_t>(wFull));
 
     if (isOverlap) {
-        this->template BackwardComputeIntSimdVf<true>(yAddr, gradAddr, argmaxAddr, hArgmax, wArgmax, wArgmaxAligned, highAxis, wPro,
-                                       wFull, wOutAligned, wOutActual, hOutActual, curH, curW, ncStride, wDivMagic,
-                                       wDivShift);
+        this->template BackwardComputeIntSimdVf<true>(yAddr, gradAddr, argmaxAddr, hArgmax, wArgmax, wArgmaxAligned,
+                                                      highAxis, wPro, rowResidues, wFull, wOutAligned, wOutActual,
+                                                      hOutActual, curH, curW, ncStride, wDivMagic, wDivShift);
     } else {
-        this->template BackwardComputeIntSimdVf<false>(yAddr, gradAddr, argmaxAddr, hArgmax, wArgmax, wArgmaxAligned, highAxis, wPro,
-                                        wFull, wOutAligned, wOutActual, hOutActual, curH, curW, ncStride, wDivMagic,
-                                        wDivShift);
+        this->template BackwardComputeIntSimdVf<false>(yAddr, gradAddr, argmaxAddr, hArgmax, wArgmax, wArgmaxAligned,
+                                                       highAxis, wPro, rowResidues, wFull, wOutAligned, wOutActual,
+                                                       hOutActual, curH, curW, ncStride, wDivMagic, wDivShift);
     }
 }
 
@@ -879,9 +881,9 @@ template <typename T1, const uint32_t IS_CHECK_RANGE>
 template <const bool IS_OVERLAP>
 __simd_vf__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::BackwardComputeIntSimdVf(
     __ubuf__ T1* yAddr, __ubuf__ T1* gradAddr, __ubuf__ int32_t* argmaxAddr, uint16_t hArgmax,
-    uint16_t wArgmax, int32_t wArgmaxAligned, uint16_t highAxis, uint16_t wPro, int32_t wFull, int32_t wOutAligned,
-    int32_t wOutActual, int32_t hOutActual, int32_t curH, int32_t curW, int32_t ncStride, uint32_t wDivMagic,
-    uint32_t wDivShift)
+    uint16_t wArgmax, int32_t wArgmaxAligned, uint16_t highAxis, uint16_t wPro, uint16_t rowResidues, int32_t wFull,
+    int32_t wOutAligned, int32_t wOutActual, int32_t hOutActual, int32_t curH, int32_t curW, int32_t ncStride,
+    uint32_t wDivMagic, uint32_t wDivShift)
 {
     Reg::RegTensor<int32_t> laneIdx;
     Reg::RegTensor<int32_t> wLocal;
@@ -903,7 +905,6 @@ __simd_vf__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::Backwar
         for (uint16_t h = 0; h < hArgmax; h++) {
             const int64_t argRowBase = argBase + static_cast<int64_t>(h) * wArgmax;
             const int64_t gradRowBase = gradBase + static_cast<int64_t>(h) * wArgmaxAligned;
-            const uint16_t rowResidues = wPro < wArgmax ? wPro : wArgmax;
             for (uint16_t r = 0; r < rowResidues; r++) {
                 // 同一余数组内各 chunk 的目标地址互不重叠，屏障只需在组间/行间切换时插入。
                 // 统一按 IS_OVERLAP 模板参数无条件执行，避免 VF 内出现运行时 if；首轮多一次屏障不影响正确性。
@@ -914,8 +915,11 @@ __simd_vf__ inline void MaxPoolGradNCHWBackwardBase<T1, IS_CHECK_RANGE>::Backwar
                 const uint16_t chunks = static_cast<uint16_t>((cols + NCHW_INT_INDEX_LANES - 1) / NCHW_INT_INDEX_LANES);
                 for (uint16_t chunk = 0; chunk < chunks; chunk++) {
                     const uint16_t c0 = static_cast<uint16_t>(chunk * NCHW_INT_INDEX_LANES);
-                    uint32_t count = static_cast<uint32_t>((cols - c0) < NCHW_INT_INDEX_LANES ? (cols - c0) :
-                                                                                           NCHW_INT_INDEX_LANES);
+                    // 用无符号位掩码实现 min(cols - c0, LANES)，避免三目运算。
+                    const uint32_t remaining = static_cast<uint32_t>(cols - c0);
+                    const uint32_t lanes = static_cast<uint32_t>(NCHW_INT_INDEX_LANES);
+                    const uint32_t geMask = 0U - (1U - ((remaining - lanes) >> 31));
+                    const uint32_t count = (remaining & ~geMask) | (lanes & geMask);
                     Reg::Arange(laneIdx, static_cast<int32_t>(0));
                     Reg::Adds(laneIdx, laneIdx, static_cast<int32_t>(c0), allMask);
                     Reg::Muls(wLocal, laneIdx, static_cast<int32_t>(wPro), allMask);

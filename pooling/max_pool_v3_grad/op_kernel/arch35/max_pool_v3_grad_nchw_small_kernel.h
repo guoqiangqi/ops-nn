@@ -328,14 +328,16 @@ __aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::F
         int64_t wInputActualAlignedNoPad = CeilDivision(wInputActualNoPad_, BLOCK_SIZE / sizeof(TYPE_ORIG_X)) *
                                            (BLOCK_SIZE / sizeof(TYPE_ORIG_X));
         loopModeParams.loop1Size = Base::highAxisActual_;
-        loopModeParams.loop1SrcStride = Base::hOutput_ * Base::wOutput_ * sizeof(TYPE_ORIG_X);
+        loopModeParams.loop1SrcStride = static_cast<uint64_t>(Base::hOutput_) *
+                                        static_cast<uint64_t>(Base::wOutput_) * sizeof(TYPE_ORIG_X);
         loopModeParams.loop1DstStride = hInputActualNoPad_ * wInputActualAlignedNoPad * sizeof(TYPE_ORIG_X);
         loopModeParams.loop2Size = 1;
         loopModeParams.loop2SrcStride = 0;
         loopModeParams.loop2DstStride = 0;
     } else {
         loopModeParams.loop1Size = Base::highAxisActual_;
-        loopModeParams.loop1SrcStride = Base::hOutput_ * Base::wOutput_ * sizeof(TYPE_ORIG_X);
+        loopModeParams.loop1SrcStride = static_cast<uint64_t>(Base::hOutput_) *
+                                        static_cast<uint64_t>(Base::wOutput_) * sizeof(TYPE_ORIG_X);
         loopModeParams.loop1DstStride = hInputActualPad_ * wInputActualAlignedPad_ * sizeof(TYPE_ORIG_X);
         loopModeParams.loop2Size = 1;
         loopModeParams.loop2SrcStride = 0;

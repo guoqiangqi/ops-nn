@@ -89,19 +89,31 @@ ge::graphStatus MaxPoolV3GradSimtTiling::GetWorkspaceSize()
 
 ge::graphStatus MaxPoolV3GradSimtTiling::PostTiling()
 {
-    context_->SetBlockDim(needCoreNum_);
+    auto status = context_->SetBlockDim(needCoreNum_);
+    if (status != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "SetBlockDim failed, blockDim=%d, rc=%d.",
+                static_cast<int32_t>(needCoreNum_), static_cast<int32_t>(status));
+        return status;
+    }
 
     // kernel 的 Process() 中有 SyncAll()，必须 batch mode 保证 block 同时启动，否则跨 block 同步死锁。
-    context_->SetScheduleMode(BATCH_MODE);
+    status = context_->SetScheduleMode(BATCH_MODE);
+    if (status != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "SetScheduleMode failed, scheduleMode=%u, rc=%d.",
+                static_cast<uint32_t>(BATCH_MODE), static_cast<int32_t>(status));
+        return status;
+    }
 
     const int64_t localMemorySize = ubSize_ - static_cast<int64_t>(DCACHE_SIZE);
     if (localMemorySize > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
         OP_LOGE(context_->GetNodeName(), "The local memory size exceeds uint32_t.");
         return ge::GRAPH_FAILED;
     }
-    if (context_->SetLocalMemorySize(static_cast<uint32_t>(localMemorySize)) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize failed.");
-        return ge::GRAPH_FAILED;
+    const auto setMemoryStatus = context_->SetLocalMemorySize(static_cast<uint32_t>(localMemorySize));
+    if (setMemoryStatus != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize failed, rc=%d, localMemorySize=%lld.",
+                static_cast<int32_t>(setMemoryStatus), static_cast<long long>(localMemorySize));
+        return setMemoryStatus;
     }
     return ge::GRAPH_SUCCESS;
 }

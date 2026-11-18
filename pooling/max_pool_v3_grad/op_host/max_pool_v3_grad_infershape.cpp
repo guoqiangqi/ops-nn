@@ -246,7 +246,7 @@ static ge::graphStatus HandleShape(const gert::InferShapeContext* context, const
     }
 
     // 已知 rank 的输入必须为 4D；含 -1 的 rank=3/5 仍非法，只有真正的 unknown rank([-2]) 放行
-    if (!origInputUnknownRank && origInputShape->GetDimNum() != EXPECTED_RANK) {
+    if (origInputShape->GetDimNum() != EXPECTED_RANK) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "orig_input",
                                      std::to_string(origInputShape->GetDimNum()).c_str(), "4");
         return ge::GRAPH_FAILED;

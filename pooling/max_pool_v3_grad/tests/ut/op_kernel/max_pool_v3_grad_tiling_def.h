@@ -17,8 +17,11 @@
 #ifndef _GE_MAX_POOL_V3_GRAD_TILING_DEF_H_
 #define _GE_MAX_POOL_V3_GRAD_TILING_DEF_H_
 
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include "kernel_tiling/kernel_tiling.h"
+#include "securec.h"
 
 #define DT_BF16 bfloat16_t
 #define ORIG_DTYPE_START DT_BF16
@@ -27,7 +30,11 @@
 template <typename T>
 inline void InitTilingData(uint8_t* tiling, T* constData)
 {
-    memcpy(constData, tiling, sizeof(T));
+    const auto ret = memcpy_s(constData, sizeof(T), tiling, sizeof(T));
+    if (ret != EOK) {
+        (void)fprintf(stderr, "InitTilingData memcpy_s failed, ret=%d.\n", static_cast<int>(ret));
+        std::abort();
+    }
 }
 
 #define REGISTER_TILINGDATA_SIZE(tiling_struct, counter)
