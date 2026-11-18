@@ -16,6 +16,7 @@
  */
 
 #include "log/log.h"
+#include "graph/utils/type_utils.h"
 #include "platform/platform_ascendc.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -60,27 +61,37 @@ static ge::graphStatus GetAndValidateShapes(gert::TilingContext* context, int64_
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesInput);
     auto indicesShape = EnsureNotScalar(indicesInput->GetStorageShape());
 
-    OP_CHECK_IF(xShape.GetDimNum() != 2, OP_LOGE(context, "x must be 2D tensor, got dim=%zu", xShape.GetDimNum()),
+    OP_CHECK_IF(xShape.GetDimNum() != 2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()), "2"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(srcShape.GetDimNum() != 2, OP_LOGE(context, "src must be 2D tensor, got dim=%zu", srcShape.GetDimNum()),
+    OP_CHECK_IF(srcShape.GetDimNum() != 2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "src", std::to_string(srcShape.GetDimNum()), "2"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesShape.GetDimNum() != 2,
-                OP_LOGE(context, "indices must be 2D tensor, got dim=%zu", indicesShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        indicesShape.GetDimNum() != 2,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "indices", std::to_string(indicesShape.GetDimNum()), "2"),
+        return ge::GRAPH_FAILED);
 
     M = xShape.GetDim(0);
     N = xShape.GetDim(1);
     K = srcShape.GetDim(0);
 
     OP_CHECK_IF(srcShape.GetDim(1) != N,
-                OP_LOGE(context, "src.shape[1]=%ld must equal x.shape[1]=%ld", srcShape.GetDim(1), N),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "src, x",
+                                                       std::to_string(srcShape.GetDim(1)) + ", " + std::to_string(N),
+                                                       "src.shape[1] must equal x.shape[1]"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesShape.GetDim(0) != M,
-                OP_LOGE(context, "indices.shape[0]=%ld must equal x.shape[0]=%ld", indicesShape.GetDim(0), M),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesShape.GetDim(1) != 2,
-                OP_LOGE(context, "indices.shape[1] must be 2, got %ld", indicesShape.GetDim(1)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        indicesShape.GetDim(0) != M,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "indices, x",
+                                               std::to_string(indicesShape.GetDim(0)) + ", " + std::to_string(M),
+                                               "indices.shape[0] must equal x.shape[0]"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        indicesShape.GetDim(1) != 2,
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "indices.shape[1]",
+                                                  std::to_string(indicesShape.GetDim(1)), "indices.shape[1] must be 2"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -98,10 +109,20 @@ static ge::graphStatus GetAndValidateDtypes(gert::TilingContext* context)
     auto srcDtype = srcDesc->GetDataType();
     auto indicesDtype = indicesDesc->GetDataType();
 
-    OP_CHECK_IF(xDtype != srcDtype, OP_LOGE(context, "x and src must have same dtype"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDtype != srcDtype,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, src",
+                                                       ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " +
+                                                           ge::TypeUtils::DataTypeToSerialString(srcDtype),
+                                                       "x and src must have the same dtype"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(xDtype != ge::DT_FLOAT && xDtype != ge::DT_FLOAT16,
-                OP_LOGE(context, "x dtype must be float32 or float16"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesDtype != ge::DT_INT32, OP_LOGE(context, "indices dtype must be int32"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype),
+                                          "DT_FLOAT or DT_FLOAT16"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indicesDtype != ge::DT_INT32,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "indices",
+                                          ge::TypeUtils::DataTypeToSerialString(indicesDtype), "DT_INT32"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -112,20 +133,21 @@ static ge::graphStatus AddRowRangesTilingFunc(gert::TilingContext* context)
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t M = 0;
     int64_t N = 0;
     int64_t K = 0;
     OP_CHECK_IF(GetAndValidateShapes(context, M, N, K) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetAndValidateShapes error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetAndValidateShapes error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetAndValidateDtypes(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetAndValidateDtypes error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAndValidateDtypes(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetAndValidateDtypes error"), return ge::GRAPH_FAILED);
 
     int64_t totalElements = M * N;
     OP_CHECK_IF(totalElements > static_cast<int64_t>(INT32_MAX),
-                OP_LOGE(context, "totalElements %ld exceeds INT32_MAX, not supported", totalElements),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x", std::to_string(totalElements),
+                                                      "x shape size exceeds INT32_MAX, not supported"),
                 return ge::GRAPH_FAILED);
 
     int64_t perCoreElements = (totalElements > 0) ? Ops::Base::CeilDiv(totalElements, coreNum) : 0;
@@ -138,9 +160,13 @@ static ge::graphStatus AddRowRangesTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(AddRowRangesTilingData), 0, sizeof(AddRowRangesTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(N > static_cast<int64_t>(INT32_MAX), OP_LOGE(context, "N %ld exceeds INT32_MAX, not supported", N),
+    OP_CHECK_IF(N > static_cast<int64_t>(INT32_MAX),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x", std::to_string(N),
+                                                      "x.shape[1] (N) exceeds INT32_MAX, not supported"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(K > static_cast<int64_t>(INT32_MAX), OP_LOGE(context, "K %ld exceeds INT32_MAX, not supported", K),
+    OP_CHECK_IF(K > static_cast<int64_t>(INT32_MAX),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "src", std::to_string(K),
+                                                      "src.shape[0] (K) exceeds INT32_MAX, not supported"),
                 return ge::GRAPH_FAILED);
     tiling->totalElements = totalElements;
     tiling->N = static_cast<int32_t>(N);

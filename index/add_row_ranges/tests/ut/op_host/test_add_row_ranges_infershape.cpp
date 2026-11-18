@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include "log/log.h"
+#include "base/err_mgr.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
 #include "platform/platform_info.h"
@@ -228,4 +229,57 @@ TEST_F(AddRowRangesInfershape, add_row_ranges_infershape_unknown_rank)
     auto outputDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     gert::Shape expectedOutputShape = {-2};
     ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
+}
+
+TEST_F(AddRowRangesInfershape, add_row_ranges_infershape_invalid_x_rank)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRowRanges")->infer_shape;
+    gert::Shape xShape = {2, 2, 2};
+    gert::Shape srcShape = {2, 2};
+    gert::Shape indicesShape = {2, 2};
+    gert::Shape outputShape = {2, 2, 2};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&xShape, &srcShape, &indicesShape})
+                      .OutputShapes({&outputShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    bool hasExpected = false;
+    bool hasInternal = false;
+    std::string detail;
+    for (const auto& e : errors) {
+        const std::string code = e.error_id == nullptr ? std::string() : std::string(e.error_id.get());
+        hasExpected = hasExpected || (code == "EZ0011");
+        hasInternal = hasInternal || (code == "EZ9999");
+        if (code == "EZ0011") {
+            const size_t num = std::min(e.args_key.size(), e.args_value.size());
+            for (size_t i = 0; i < num; ++i) {
+                detail += std::string(e.args_key[i] == nullptr ? "" : e.args_key[i].get()) + "=" +
+                          std::string(e.args_value[i] == nullptr ? "" : e.args_value[i].get()) + ";";
+            }
+        }
+    }
+    EXPECT_TRUE(hasExpected);
+    EXPECT_FALSE(hasInternal);
+    EXPECT_NE(detail.find("param_name=x"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_dim=3"), std::string::npos);
+    EXPECT_NE(detail.find("correct_dim=2"), std::string::npos);
 }

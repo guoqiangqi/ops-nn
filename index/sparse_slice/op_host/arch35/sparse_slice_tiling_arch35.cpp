@@ -72,10 +72,11 @@ bool SparseSliceTiling::UseSIMT()
 
 ge::graphStatus SparseSliceTiling::GetShapeAttrsInfo()
 {
-    OP_TILING_CHECK(CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Check datatype failed. "),
+    OP_TILING_CHECK(CheckDtype() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Check datatype failed. "),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Check shape failed. "),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CheckShape() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Check shape failed. "), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -108,7 +109,8 @@ ge::graphStatus SparseSliceTiling::DoOpTiling()
 {
     ge::graphStatus res = SetTilingParams();
     OP_TILING_CHECK(res != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context_->GetNodeName(), "SparseSliceTiling SetTilingParams Failed"), return res);
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SparseSliceTiling SetTilingParams Failed"),
+                    return res);
 
     SetTilingData();
     PrintTilingData();
