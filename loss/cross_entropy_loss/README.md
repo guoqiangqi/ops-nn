@@ -85,7 +85,7 @@
     <tr>
       <td>ignoreIndex</td>
       <td>可选属性</td>
-      <td><ul><li>指定被忽略的标签值。</li><li>默认值为-100。</li></ul></td>
+      <td><ul><li>指定被忽略的标签值。</li><li>默认值为-100。</li><li>取值不能超出target数据类型能表示的数值范围，超出时返回校验失败。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>

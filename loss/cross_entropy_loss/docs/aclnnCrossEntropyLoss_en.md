@@ -155,7 +155,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>ignoreIndex (int64_t)</td>
     <td>Input</td>
     <td>Specifies the label value to be ignored.</td>
-    <td>-</td>
+    <td>The value must be within the range that the target data type can represent. Otherwise, parameter validation fails.</td>
     <td>INT64</td>
     <td>-</td>
     <td>-</td>
@@ -287,7 +287,7 @@ aclnnStatus aclnnCrossEntropyLoss(
         <td>The shapes of input, target, or weightOptional are not in the supported range, or the shapes of lossOut/zlossOut are inconsistent with reductionOptional (they should match dim 0 of input when reductionOptional is "none", otherwise be [1]).</td>
       </tr>
       <tr>
-        <td>The values of reductionOptional and labelSmoothing are not in the supported range.</td>
+        <td>The values of reductionOptional, labelSmoothing, or ignoreIndex are not in the supported range (validation fails when ignoreIndex is outside the range that the target data type can represent).</td>
       </tr>
     </tbody>
     </table>
@@ -337,6 +337,7 @@ aclnnStatus aclnnCrossEntropyLoss(
 ## Constraints
 
   - target supports only class label indices, not probability inputs.
+  - The value of ignoreIndex must be within the range that the target data type can represent. Otherwise, parameter validation fails.
   - zloss-related features are currently not supported. Passing related inputs, i.e., lseSquareScaleForZloss and returnZloss, will not take effect.
 
   - Deterministic computation:

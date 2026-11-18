@@ -270,6 +270,15 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
     int64_t ignoreIndex = DEFAULT_IGNORE_INDEX;
     const int64_t* ignoreIndexAttr = attrs->GetAttrPointer<int64_t>(ATTR_IGNORE_INDEX_IDX);
     ignoreIndex = ignoreIndexAttr == nullptr ? DEFAULT_IGNORE_INDEX : *ignoreIndexAttr;
+    auto targetDesc = context->GetInputDesc(INPUT_TARGET_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targetDesc);
+    if (targetDesc->GetDataType() == ge::DT_INT32) {
+        OP_CHECK_IF(
+            ignoreIndex > 2147483647LL || ignoreIndex < -2147483648LL,
+            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ignore_index", std::to_string(ignoreIndex).c_str(),
+                                      "in the value range that the target data type can represent"),
+            return ge::GRAPH_FAILED);
+    }
     crossEntropyLossTiling.set_ignoreIndex(ignoreIndex);
 
     float labelSmoothing = 0.0;
