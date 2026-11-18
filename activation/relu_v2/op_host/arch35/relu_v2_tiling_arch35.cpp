@@ -146,12 +146,18 @@ ge::graphStatus ReluV2Tiling::CalcOutputDtype()
 ge::graphStatus ReluV2Tiling::RunTiling()
 {
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
-    OP_CHECK_IF(CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Get input dtype failed"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Get output dtype failed"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Check shape failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcInputDtype() == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "CalcInputDtype failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcOutputDtype() == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "CalcOutputDtype failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShape() == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(tilingContext, "CheckShape failed; lower layer already reported the first error"),
+        return ge::GRAPH_FAILED);
 
     tiling = tilingContext->GetTilingData<ReluV2TilingData>();
     OP_CHECK_IF((tiling == nullptr), OP_LOGE(tilingContext, "Get EleBaseTilingData from context failed"),
@@ -186,8 +192,7 @@ ge::graphStatus ReluV2Tiling::RunTiling()
     }
 
     OP_CHECK_IF(res == ge::GRAPH_FAILED,
-                OP_LOGE(tilingContext->GetNodeName(), "DoTiling failed, output dtype: %s.",
-                        ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str()),
+                OP_LOGE_WITHOUT_REPORT(tilingContext, "DoTiling failed; lower layer already reported the first error"),
                 return ge::GRAPH_FAILED);
     return SetTilingData();
 }
