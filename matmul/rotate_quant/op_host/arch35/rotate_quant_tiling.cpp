@@ -488,14 +488,13 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
 ge::graphStatus RotateQuantAptTiling::ValidateScaleShape(const gert::Shape& mxscaleShape, const gert::Shape& scaleShape)
 {
     // kernel按扁平偏移写scale输出，仅要求总元素数一致，允许调用方传入扁平等总量的view（如一维[M*CeilDiv(N,64)*2]）
-    OP_CHECK_IF(
-        mxscaleShape.GetShapeSize() != scaleShape.GetShapeSize(),
-        OP_LOGE(inputParams_.opName,
-                "The element size of output mxscale %s is %ld, expected element size is %ld (derived shape %s), "
-                "please check.",
-                Shape2String(scaleShape).c_str(), scaleShape.GetShapeSize(), mxscaleShape.GetShapeSize(),
-                Shape2String(mxscaleShape).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(mxscaleShape.GetShapeSize() != scaleShape.GetShapeSize(),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    inputParams_.opName, "scale", std::to_string(scaleShape.GetShapeSize()).c_str(),
+                    Ops::NN::FormatString("the element size of scale must be %ld (derived shape %s)",
+                                          mxscaleShape.GetShapeSize(), Shape2String(mxscaleShape).c_str())
+                        .c_str()),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
