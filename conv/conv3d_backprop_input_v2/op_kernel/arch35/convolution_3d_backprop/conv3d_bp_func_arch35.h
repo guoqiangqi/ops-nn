@@ -230,7 +230,7 @@ __aicore__ inline void InitParamsPart3(Intf* self)
     self->ctx.localPadLeft_ = 0;
     self->ctx.localPadRight_ = 0;
 #endif
-    if (EnableVecGroupEnlarge(self)) {
+    if (unlikely(self->ctx.vecGroupEnlarge_)) {
         self->ctx.groupIterIdx_ = 0;
     }
     if (self->ctx.tiling_->enlarge > 1) {
@@ -331,6 +331,9 @@ template <class Intf>
 __aicore__ inline void InitParams(Intf* self)
 {
     InitSingleShapeParams<Intf>(self);
+    // ENLARGE 路由 kernel 级一次判定(tiling 不变量): 置于所有 InitParamsFor* 之前,
+    // 后续初始化与热路径统一只读此 bool, 免逐次 tiling 双字段读取
+    self->ctx.vecGroupEnlarge_ = EnableVecGroupEnlarge(self);
     self->ctx.l0cPingPongFlag_ = 1;
     self->ctx.isFirstIter_ = true;
     self->ctx.curStepKa_ = self->ctx.tiling_->stepKa;
@@ -616,7 +619,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 #endif
 
     // 路由须与 B1 搬运路径一致：fractal_z 直搬（loadB1FractalZ==1）走 inQueL1B_，不能进 b1UbPing 路径
-    if (EnableVecGroupEnlarge(self) || Intf::conv3dConfig.enableC04Flag) {
+    if (unlikely(self->ctx.vecGroupEnlarge_) || Intf::conv3dConfig.enableC04Flag) {
         InitTqueForUbToL1B<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
     } else {
         InitTqueBankSeparated<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
@@ -681,11 +684,10 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         // ±1~2 小偏差损坏) — KS 模板交回原路径, 后续如需恢复需逐窗调用原 Calc。
         constexpr bool v2TemplateOk = (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL);
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && Intf::conv3dConfig.enableC04Flag == false &&
-                      !hasBias && v2XTypeOk && v2TemplateOk &&
-                      !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+                      !hasBias && v2XTypeOk && v2TemplateOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
             // ENLARGE(AIV transdata) 路由为运行时判定(tiling 字段), constexpr
             // 条件不可调用运行时函数, 收敛为运行时门
-            const bool v2NotEnlarge = !EnableVecGroupEnlarge(self);
+            const bool v2NotEnlarge = !self->ctx.vecGroupEnlarge_;
             // KS-HW 负 subPad/负 backpropPad 由 4KernelSplit 分支处理, 不需 pad 门控
             const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
                                   self->ctx.tiling_->backpropPadRight >= 0) ||
@@ -702,7 +704,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     }
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
          curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
-        if (EnableVecGroupEnlarge(self)) {
+        if (unlikely(self->ctx.vecGroupEnlarge_)) {
             self->ctx.groupIterIdx_ = 0;
         }
 
@@ -970,6 +972,7 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf* self)
     }
     self->ctx.baseUseN_ = (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
     self->ctx.needComputeFlag_ = true;
+    RefreshHkWkDivisor<Intf>(self); // 块边界收口刷新: 除数随块内首子kernel状态取快照
     UpdateCurHoSize<Intf>(self);
     UpdateKComputeStatus<Intf>(self);
     UpdateFullLoadL1Status<Intf>(self);
@@ -1217,7 +1220,7 @@ struct SetBatchCoreIdx {
 template <class Intf>
 static __aicore__ inline void InitFirstIterState(Intf* self)
 {
-    if (EnableVecGroupEnlarge(self)) {
+    if (unlikely(self->ctx.vecGroupEnlarge_)) {
         // 初始化 AIV transdata 迭代器。
         self->ctx.groupIterIdx_ = 0;
     }
@@ -1321,7 +1324,7 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                   preloadXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        if (EnableVecGroupEnlarge(self)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
+        if (unlikely(self->ctx.vecGroupEnlarge_)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
             return false;
         }
         return !(self->ctx.enableSplitK_ || self->ctx.curEnableFullLoad_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
@@ -1345,7 +1348,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                   armXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        if (EnableVecGroupEnlarge(self)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
+        if (unlikely(self->ctx.vecGroupEnlarge_)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
             return;
         }
         if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
@@ -1458,6 +1461,9 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             self->ctx.curBatchCoreIdx_ = savedBatchCoreIdx;
             self->ctx.load3d_ = savedLoad3d;
             self->ctx.realWoSize_ = savedRealWoSize;
+            // 除数快照随现场恢复(switch-in 期间 UpdateL1ComputeInfo 已按下一块刷新):
+            // splitIndex_ 未被 Arm 换动, 按当前块状态重取
+            RefreshHkWkDivisor<Intf>(self);
         }
     }
 }
@@ -1515,6 +1521,7 @@ static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
                 self->ctx.splitWIndex_ = self->ctx.splitWStartIndex_;
                 self->ctx.splitIndex_ = self->ctx.splitHStartIndex_ * self->ctx.tiling_->strideW +
                                         self->ctx.splitWStartIndex_;
+                RefreshHkWkDivisor<Intf>(self); // 临时切回首子kernel: 除数快照随切(消费点读快照)
             }
             auto useB1Buf = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
             Convolution3DBackpropFunc::IssueB1HeadCopy<Intf>(self, self->ctx.xblkCinSize_, self->ctx.xblkCoutSize_,
@@ -1524,6 +1531,7 @@ static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
                 self->ctx.splitHIndex_ = savedSplitHIdx;
                 self->ctx.splitWIndex_ = savedSplitWIdx;
                 self->ctx.splitIndex_ = savedSplitIdx;
+                RefreshHkWkDivisor<Intf>(self); // 恢复末子kernel状态: 除数快照随切回
             }
             self->ctx.weightGlobal_ = savedWeightB;
             self->ctx.b1HeadPreloaded_ = 1;

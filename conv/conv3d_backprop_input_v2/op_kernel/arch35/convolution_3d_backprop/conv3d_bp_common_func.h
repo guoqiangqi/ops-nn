@@ -323,7 +323,7 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
         UpdateLoadToB2ParamsK<Intf>(self, l0bKIdx);
     }
 
-    if (!EnableVecGroupEnlarge(self) && !Intf::conv3dConfig.enableC04Flag) {
+    if (likely(!self->ctx.vecGroupEnlarge_) && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }

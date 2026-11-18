@@ -543,7 +543,7 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         }
     }
 
-    if (EnableVecGroupEnlarge(self)) {
+    if (unlikely(self->ctx.vecGroupEnlarge_)) {
         if ASCEND_IS_AIV_SCALAR {
             GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
         }

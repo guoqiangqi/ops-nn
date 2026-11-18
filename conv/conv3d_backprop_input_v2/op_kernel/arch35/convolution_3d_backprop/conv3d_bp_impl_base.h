@@ -153,6 +153,9 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, rearrangeHIndex_);
         DEFINE_STUCT_FIELD(uint32_t, rearrangeWIndex_);
         DEFINE_STUCT_FIELD(uint32_t, splitIndex_);
+        // hkwk 除数块内快照: splitIndex_ 仅块边界刷新, 除数块内不变 —
+        // 块边界一次取值存此, DivHkWk/DivCeilHkWk 热路径免每次列表间接与分支
+        DEFINE_STUCT_FIELD(uint32_t, hkWkDivisor_);
         DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadLeftList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadRightList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadUpList_, SUB_KERNEL_NUM);
@@ -218,6 +221,9 @@ public:
         // 跨块预取/b1Keep 特性资格位: InitParams 调用 IsCrossBlockPreloadEligible 一次判定
         // (准入条件全部为 Init 期不变量), 块循环以一次位测试替代每块的完整准入检查
         DEFINE_STUCT_FIELD(uint8_t, featuresActive_);
+        // ENLARGE(AIV 组内转置)路由一次判定: enlarge/loadB1FractalZ 为 tiling 期
+        // 不变量, Init 算一次, 热路径(ComputeL0B 每迭代)只读此 bool
+        DEFINE_STUCT_FIELD(bool, vecGroupEnlarge_);
         DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
         using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;
