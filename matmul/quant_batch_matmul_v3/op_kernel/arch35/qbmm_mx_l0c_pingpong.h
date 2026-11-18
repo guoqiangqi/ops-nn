@@ -69,7 +69,7 @@ __aicore__ inline void QbmmMxL0CPingpongTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM
                           static_cast<uint32_t>(matmulTiling.weightMustHitL2)};
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
-        {aGM, bGM, cGM, bias, perTokenScale, scale},
+        {aGM, bGM, cGM, bias, perTokenScale, scale, slidingWindowParams.mL0, slidingWindowParams.nL0},
         {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
@@ -107,13 +107,13 @@ __aicore__ inline void QbmmMxL0CPingpongWithoutBatchTensorApiKernel(GM_ADDR aGM,
         quantBmmTilingData = *static_cast<const DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData*>(
             tilingData);
 
-    MatmulKernel{}(
-        Params{{quantBmmTilingData.m, quantBmmTilingData.n, quantBmmTilingData.k, 1L},
-               {aGM, bGM, cGM, bias, perTokenScale, scale},
-               {quantBmmTilingData.kBL1, quantBmmTilingData.scaleKL1, quantBmmTilingData.nBufferNum},
-               {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.mTailTile,
-                quantBmmTilingData.nTailTile, quantBmmTilingData.mBaseTailSplitCnt,
-                quantBmmTilingData.nBaseTailSplitCnt, quantBmmTilingData.mTailMain, quantBmmTilingData.nTailMain},
-               {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.baseK, quantBmmTilingData.isBias,
-                quantBmmTilingData.dbL0C, quantBmmTilingData.weightMustHitL2}});
+    Params params{{quantBmmTilingData.m, quantBmmTilingData.n, quantBmmTilingData.k, 1L},
+                  {aGM, bGM, cGM, bias, perTokenScale, scale, quantBmmTilingData.mL0, quantBmmTilingData.nL0},
+                  {quantBmmTilingData.kBL1, quantBmmTilingData.scaleKL1, quantBmmTilingData.nBufferNum},
+                  {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.mTailTile,
+                   quantBmmTilingData.nTailTile, quantBmmTilingData.mBaseTailSplitCnt,
+                   quantBmmTilingData.nBaseTailSplitCnt, quantBmmTilingData.mTailMain, quantBmmTilingData.nTailMain},
+                  {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.baseK,
+                   quantBmmTilingData.isBias, quantBmmTilingData.dbL0C, quantBmmTilingData.weightMustHitL2}};
+    MatmulKernel{}(params);
 }
