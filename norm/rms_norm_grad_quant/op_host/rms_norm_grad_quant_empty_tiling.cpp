@@ -17,6 +17,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
 #include "rms_norm_grad_quant_tiling.h"
+#include <limits>
 
 namespace optiling {
 // Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
@@ -180,6 +181,36 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckRstdGammaShapes(gert::Shape& g
             "The shape of input gamma can not be an invalid tensor with a negative dim");
         return ge::GRAPH_FAILED;
     }
+    // DoTiling checks shapes before IsCapable; keep these new checks local to the empty template.
+    if (!IsCapable()) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const auto& dyShape = context_->GetInputShape(INPUT_INDEX_0)->GetStorageShape();
+    const auto& rstdShape = context_->GetInputShape(INPUT_INDEX_2)->GetStorageShape();
+    const auto& gammaShape = inputShape->GetStorageShape();
+    OP_CHECK_IF(dyShape.GetDimNum() < 2 || dyShape.GetDimNum() > 8 || rstdShape.GetDimNum() < 1 ||
+                    rstdShape.GetDimNum() > 7 || gammaShape.GetDimNum() < 1 || gammaShape.GetDimNum() > 7,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "dy, rstd, gamma",
+                    (ToString(dyShape) + ", " + ToString(rstdShape) + ", " + ToString(gammaShape)).c_str(),
+                    "dy must have rank 2 to 8; rstd and gamma must have rank 1 to 7"),
+                return ge::GRAPH_FAILED);
+    const auto rstdRank = storageShape2.GetDimNum();
+    OP_CHECK_IF(rstdRank + gammaStorage.GetDimNum() != dyShape.GetDimNum(),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "dy, rstd, gamma",
+                    (ToString(dyShape) + ", " + ToString(storageShape2) + ", " + ToString(gammaStorage)).c_str(),
+                    "The rank of dy must equal the sum of the ranks of rstd and gamma"),
+                return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < dyShape.GetDimNum(); ++i) {
+        const auto dim = i < rstdRank ? storageShape2.GetDim(i) : gammaStorage.GetDim(i - rstdRank);
+        OP_CHECK_IF(dim != dyShape.GetDim(i),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), "dy, rstd, gamma",
+                        (ToString(dyShape) + ", " + ToString(storageShape2) + ", " + ToString(gammaStorage)).c_str(),
+                        "rstd must match the leading dimensions of dy and gamma must match its trailing dimensions"),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -235,6 +266,75 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsShape()
     }
     if (CheckScalesOffsetXShapes(gammaStorage) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
+    }
+    if (!IsCapable()) {
+        return ge::GRAPH_SUCCESS;
+    }
+    for (size_t i = 0; i < TWO; ++i) {
+        const auto* outputShape = context_->GetOutputShape(i);
+        const auto& expectedShape = context_->GetInputShape(i == 0 ? INPUT_INDEX_0 : INPUT_INDEX_3)->GetStorageShape();
+        const char* outputName = i == 0 ? "dx" : "dgamma";
+        OP_CHECK_IF(
+            outputShape == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), outputName,
+                                                     "The required output shape is missing in the tiling context"),
+            return ge::GRAPH_FAILED);
+        const auto& actualShape = context_->OutputIsView(i) ? outputShape->GetShape() : outputShape->GetStorageShape();
+        OP_CHECK_IF(actualShape != expectedShape,
+                    OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), outputName, ToString(actualShape).c_str(),
+                                              ToString(expectedShape).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RmsNormGradQuantEmptyTiling::GetDgammaLayout()
+{
+    if (!context_->OutputIsView(1)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const auto* strides = context_->GetOutputStride(1);
+    const auto& shape = context_->GetOutputShape(1)->GetShape();
+    // L2 publishes the logical view as the original shape; contiguous TensorV2 outputs may omit strides.
+    if (strides != nullptr && strides->GetDimNum() == 0) {
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_CHECK_IF(strides == nullptr || strides->GetDimNum() != shape.GetDimNum(),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dgamma stride",
+                                                         "The view stride must have the same rank as dgamma"),
+                return ge::GRAPH_FAILED);
+    uint64_t contiguousStride = 1;
+    uint64_t maxOffset = 0;
+    bool contiguous = true;
+    for (size_t i = shape.GetDimNum(); i > 0; --i) {
+        const size_t dim = i - 1;
+        const auto size = static_cast<uint64_t>(shape.GetDim(dim));
+        const int64_t stride = size == 1 ? 0 : strides->GetStride(dim);
+        OP_CHECK_IF(stride < 0 ||
+                        (size > 1 &&
+                         static_cast<uint64_t>(stride) >
+                             (static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / sizeof(float) - maxOffset) /
+                                 (size - 1)),
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context_->GetNodeName(), "dgamma stride",
+                        "The output stride must be nonnegative and its address span must not overflow"),
+                    return ge::GRAPH_FAILED);
+        maxOffset += (size - 1) * static_cast<uint64_t>(stride);
+        contiguous = contiguous && (size == 1 || static_cast<uint64_t>(stride) == contiguousStride);
+        contiguousStride *= size;
+        tilingData_.outputShape[dim] = size;
+        tilingData_.outputStrides[dim] = static_cast<uint64_t>(stride);
+    }
+    if (!contiguous) {
+        const int64_t storageSize = context_->GetOutputShape(1)->GetStorageShape().GetShapeSize();
+        const int64_t offset = context_->GetOutputOffset(1);
+        OP_CHECK_IF(offset < 0 || storageSize <= offset || maxOffset >= static_cast<uint64_t>(storageSize - offset),
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dgamma view",
+                                                             "The output view must fit within its physical storage"),
+                    return ge::GRAPH_FAILED);
+        tilingData_.outputRank = shape.GetDimNum();
+        // Overlapping views may write the same address. One core avoids inter-core write races.
+        aivCoreNum_ = 1;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -532,6 +632,9 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::DoOpTiling()
     tilingKey_ = EMPTY_TENSOR_KEY;
     computeModeDx_ = rms_norm_grad_quant::ComputeModeDx::FULL_LOAD;
     computeModeDgamma_ = rms_norm_grad_quant::ComputeModeDgamma::EMPTY;
+    if (GetDgammaLayout() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     // split cores
     ge::graphStatus result = CalcUsedCoreNumGamma();
     if (result != ge::GRAPH_SUCCESS) {

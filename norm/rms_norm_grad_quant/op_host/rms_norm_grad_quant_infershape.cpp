@@ -14,6 +14,8 @@
  */
 
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <vector>
 #include "log/log.h"
 #include "util/shape_util.h"
@@ -21,6 +23,8 @@
 #include "graph/utils/type_utils.h"
 #include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
+#include "op_host/tiling_util.h"
+#include "platform/platform_info.h"
 
 using namespace ge;
 
@@ -43,6 +47,176 @@ static constexpr int RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DGAMMA = 1;
 
 static const std::vector<ge::DataType> RMS_NORM_GRAD_QUANT_OUT_TYPE_LIST = {ge::DT_HIFLOAT8, ge::DT_INT8};
 
+static bool IsRegbaseForInfer()
+{
+    fe::PlatFormInfos platformInfo;
+    fe::OptionalInfos optionalInfo;
+    if (fe::PlatformInfoManager::GeInstance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        ge::GRAPH_SUCCESS) {
+        return false;
+    }
+    auto platform = platform_ascendc::PlatformAscendC(&platformInfo);
+    return Ops::NN::OpTiling::IsRegbaseNpuArch(platform.GetCurNpuArch());
+}
+
+static bool HasEmptyInput(gert::InferShapeContext* context)
+{
+    for (size_t i = 0; i < 6; ++i) {
+        const auto* shape = i == 5 ? context->GetOptionalInputShape(i) : context->GetInputShape(i);
+        if (shape == nullptr) {
+            continue;
+        }
+        for (size_t dim = 0; dim < shape->GetDimNum(); ++dim) {
+            if (shape->GetDim(dim) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool CheckEmptyInputRank(gert::InferShapeContext* context, const gert::Shape& shape, const char* name,
+                                size_t minRank, size_t maxRank)
+{
+    if (Ops::Base::IsUnknownRank(shape)) {
+        return true;
+    }
+    OP_CHECK_IF(shape.GetDimNum() < minRank || shape.GetDimNum() > maxRank,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), name, std::to_string(shape.GetDimNum()).c_str(),
+                                             (std::to_string(minRank) + " to " + std::to_string(maxRank)).c_str()),
+                return false);
+    for (size_t dim = 0; dim < shape.GetDimNum(); ++dim) {
+        OP_CHECK_IF(
+            shape.GetDim(dim) < -1,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), name, Ops::Base::ToString(shape).c_str(),
+                                                  "Dimensions must be nonnegative or unknown (-1)"),
+            return false);
+    }
+    return true;
+}
+
+static bool CheckCompatibleShape(gert::InferShapeContext* context, const gert::Shape& actual,
+                                 const gert::Shape& expected, const char* name)
+{
+    if (Ops::Base::IsUnknownRank(actual) || Ops::Base::IsUnknownRank(expected)) {
+        return true;
+    }
+    bool compatible = actual.GetDimNum() == expected.GetDimNum();
+    for (size_t dim = 0; compatible && dim < actual.GetDimNum(); ++dim) {
+        compatible = actual.GetDim(dim) < 0 || expected.GetDim(dim) < 0 || actual.GetDim(dim) == expected.GetDim(dim);
+    }
+    OP_CHECK_IF(!compatible,
+                OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), name, Ops::Base::ToString(actual).c_str(),
+                                          Ops::Base::ToString(expected).c_str()),
+                return false);
+    return true;
+}
+
+static bool CheckEmptyInputRelations(gert::InferShapeContext* context, const std::array<const gert::Shape*, 6>& shapes)
+{
+    const auto& dy = *shapes[0];
+    const auto& rstd = *shapes[2];
+    const auto& gamma = *shapes[3];
+    const gert::Shape scalarShape{1};
+    if (!CheckCompatibleShape(context, *shapes[1], dy, "x") ||
+        !CheckCompatibleShape(context, *shapes[4], scalarShape, "scales_x") ||
+        (shapes[5] != nullptr && !CheckCompatibleShape(context, *shapes[5], scalarShape, "offset_x"))) {
+        return false;
+    }
+    if (Ops::Base::IsUnknownRank(dy)) {
+        return true;
+    }
+    const bool rstdKnownRank = !Ops::Base::IsUnknownRank(rstd);
+    const bool gammaKnownRank = !Ops::Base::IsUnknownRank(gamma);
+    OP_CHECK_IF(
+        rstdKnownRank && gammaKnownRank && rstd.GetDimNum() + gamma.GetDimNum() != dy.GetDimNum(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "dy", Ops::Base::ToString(dy).c_str(),
+                                              "The rank of dy must equal the sum of the ranks of rstd and gamma"),
+        return false);
+    for (size_t index : {size_t{2}, size_t{3}}) {
+        const auto& shape = *shapes[index];
+        if (Ops::Base::IsUnknownRank(shape)) {
+            continue;
+        }
+        const char* name = index == 2 ? "rstd" : "gamma";
+        OP_CHECK_IF(
+            shape.GetDimNum() >= dy.GetDimNum(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), name, Ops::Base::ToString(shape).c_str(),
+                                                  "The rank must be smaller than the rank of dy"),
+            return false);
+        gert::Shape expected;
+        const size_t start = index == 2 ? 0 : dy.GetDimNum() - shape.GetDimNum();
+        for (size_t dim = 0; dim < shape.GetDimNum(); ++dim) {
+            expected.AppendDim(dy.GetDim(start + dim));
+        }
+        if (!CheckCompatibleShape(context, shape, expected, name)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool CheckEmptyInputs(gert::InferShapeContext* context)
+{
+    constexpr std::array<const char*, 6> names = {"dy", "x", "rstd", "gamma", "scales_x", "offset_x"};
+    const std::array<const gert::Shape*, 6> shapes = {context->GetInputShape(0), context->GetInputShape(1),
+                                                      context->GetInputShape(2), context->GetInputShape(3),
+                                                      context->GetInputShape(4), context->GetOptionalInputShape(5)};
+    const auto* dyDesc = context->GetInputDesc(0);
+    OP_CHECK_IF(dyDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "dy", "Input descriptor is missing"),
+                return false);
+    const auto dyType = dyDesc->GetDataType();
+    for (size_t i = 0; i < shapes.size(); ++i) {
+        if (i == 5 && shapes[i] == nullptr) {
+            continue;
+        }
+        OP_CHECK_IF(
+            shapes[i] == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), names[i], "Input shape is missing"),
+            return false);
+        const size_t minRank = i < 2 ? 2 : 1;
+        const size_t maxRank = i < 2 ? 8 : (i < 4 ? 7 : 1);
+        if (!CheckEmptyInputRank(context, *shapes[i], names[i], minRank, maxRank)) {
+            return false;
+        }
+        const auto* desc = i == 5 ? context->GetOptionalInputDesc(i) : context->GetInputDesc(i);
+        OP_CHECK_IF(
+            desc == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), names[i], "Input descriptor is missing"),
+            return false);
+        const auto dtype = desc->GetDataType();
+        bool validType = dtype == DT_FLOAT || dtype == DT_FLOAT16 || dtype == DT_BF16;
+        if (i == 1) {
+            validType = dtype == dyType;
+        } else if (i == 2 || i == 5) {
+            validType = dtype == (i == 2 ? DT_FLOAT : DT_INT32);
+        } else if (i == 3 || i == 4) {
+            validType = dtype == DT_FLOAT || dtype == dyType;
+        }
+        OP_CHECK_IF(!validType,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), names[i],
+                                                          ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
+                                                          "Input dtype must match the RmsNormGradQuant contract"),
+                    return false);
+    }
+    if (!CheckEmptyInputRelations(context, shapes)) {
+        return false;
+    }
+    const auto* attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const auto* mode = attrs->GetAttrPointer<char>(0);
+        OP_CHECK_IF(mode != nullptr && std::strcmp(mode, "static") != 0,
+                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "quant_mode", mode, "static"), return false);
+        const auto* dstType = attrs->GetAttrPointer<int64_t>(RMS_NORM_GRAD_QUANT_ATTR_IDX_DST_TYPE);
+        OP_CHECK_IF(dstType != nullptr && *dstType != DT_INT8 && *dstType != DT_HIFLOAT8,
+                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "dst_type", std::to_string(*dstType).c_str(),
+                                              "2 (INT8) or 34 (HIFLOAT8)"),
+                    return false);
+    }
+    return true;
+}
+
 static ge::graphStatus InferShape4RmsNormGradQuant(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "Begin to do InferShape4RmsNormGradQuant.");
@@ -60,6 +234,11 @@ static ge::graphStatus InferShape4RmsNormGradQuant(gert::InferShapeContext* cont
                     "the input shape of required input gamma is missing in the infer-shape context; check that the "
                     "graph node provides all required inputs"),
                 return ge::GRAPH_FAILED);
+
+    // GE may eliminate an all-empty node before tiling, so validate it during inference.
+    if (HasEmptyInput(context) && IsRegbaseForInfer() && !CheckEmptyInputs(context)) {
+        return ge::GRAPH_FAILED;
+    }
 
     // get output shapes
     gert::Shape* dx_shape = context->GetOutputShape(RMS_NORM_GRAD_QUANT_OUTPUT_IDX_DX);

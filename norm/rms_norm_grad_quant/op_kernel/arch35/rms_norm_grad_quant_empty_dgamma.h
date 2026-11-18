@@ -48,7 +48,7 @@ public:
         Ppipe_->InitBuffer(dgammaQueue_, BUFFER_NUM, (colsPerUB_ * sizeof(float)));
     }
 
-    __aicore__ inline void CopyDgammaToGm(uint32_t dgammaGmOffset, LocalTensor<float> outLocal, int32_t curCols,
+    __aicore__ inline void CopyDgammaToGm(uint64_t dgammaGmOffset, LocalTensor<float> outLocal, int32_t curCols,
                                           int32_t dgammaUBOffset)
     {
         DataCopyExtParams dataCopyParams;
@@ -62,10 +62,10 @@ public:
 
     __aicore__ inline void VFDuplicateRows(LocalTensor<float>& dstAddr, uint32_t currentCols)
     {
-        AscendC::NumericLimits<float>::QuietNaN(dstAddr, currentCols);
+        AscendC::Duplicate(dstAddr, 0.0f, currentCols);
     }
 
-    __aicore__ inline void CalcDgamma(uint32_t gmOffset_, uint32_t currentCols)
+    __aicore__ inline void CalcDgamma(uint64_t gmOffset_, uint32_t currentCols)
     {
         LocalTensor<float> dgammaOutLocal = dgammaQueue_.template AllocTensor<float>();
 
@@ -73,7 +73,20 @@ public:
 
         dgammaQueue_.EnQue(dgammaOutLocal);
         dgammaOutLocal = dgammaQueue_.template DeQue<float>();
-        CopyDgammaToGm(gmOffset_, dgammaOutLocal, currentCols, 0);
+        if (tiling_->outputRank == 0) {
+            CopyDgammaToGm(gmOffset_, dgammaOutLocal, currentCols, 0);
+        } else {
+            for (uint32_t col = 0; col < currentCols; ++col) {
+                uint64_t index = gmOffset_ + col;
+                uint64_t offset = 0;
+                for (uint64_t rank = tiling_->outputRank; rank > 0; --rank) {
+                    const uint64_t dim = rank - 1;
+                    offset += (index % tiling_->outputShape[dim]) * tiling_->outputStrides[dim];
+                    index /= tiling_->outputShape[dim];
+                }
+                CopyDgammaToGm(offset, dgammaOutLocal, 1, 0);
+            }
+        }
 
         dgammaQueue_.FreeTensor(dgammaOutLocal);
     }

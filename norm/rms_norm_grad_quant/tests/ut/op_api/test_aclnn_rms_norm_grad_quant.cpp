@@ -680,7 +680,11 @@ TEST_P(RmsNormGradQuantDtypeTest, GetWorkspaceSize)
     std::array<aclTensor*, TENSOR_COUNT> args = {};
     for (size_t i = 0; i < TENSOR_COUNT; ++i) {
         tensors.push_back(TensorDesc(shapes[i], param.dtypes[i], ACL_FORMAT_ND).ToAclType());
-        args[i] = static_cast<int>(i) == param.nullIndex ? nullptr : tensors.back().get();
+        args[i] = tensors.back().get();
+        ASSERT_NE(args[i], nullptr) << TENSOR_NAMES[i];
+    }
+    if (param.nullIndex >= 0) {
+        args[param.nullIndex] = nullptr;
     }
     if (!param.hasOffset) {
         args[OFFSET] = nullptr;
@@ -691,7 +695,7 @@ TEST_P(RmsNormGradQuantDtypeTest, GetWorkspaceSize)
                                                         args[OFFSET], "static", true, args[DX], args[DGAMMA],
                                                         &workspaceSize, &executor);
     std::unique_ptr<aclOpExecutor> executorOwner(executor);
-    EXPECT_EQ(status, param.expected);
+    ASSERT_EQ(status, param.expected);
     if (param.expected == ACL_SUCCESS && param.cols == 0) {
         EXPECT_EQ(workspaceSize, 0U);
     }
@@ -699,4 +703,113 @@ TEST_P(RmsNormGradQuantDtypeTest, GetWorkspaceSize)
 
 INSTANTIATE_TEST_SUITE_P(DtypeValidation, RmsNormGradQuantDtypeTest, testing::ValuesIn(MakeDtypeCases()),
                          [](const testing::TestParamInfo<DtypeCase>& info) { return info.param.name; });
+
+struct EmptyShapeCase {
+    std::string name;
+    std::array<std::vector<int64_t>, TENSOR_COUNT> shapes;
+    aclnnStatus expected = ACLNN_SUCCESS;
+    const char* quantMode = "static";
+    bool hasOffset = true;
+    op::SocVersion soc = op::SocVersion::ASCEND950;
+};
+
+std::vector<EmptyShapeCase> MakeEmptyShapeCases()
+{
+    std::vector<EmptyShapeCase> cases;
+    for (const auto emptyBatch : {true, false}) {
+        const int64_t rows = emptyBatch ? 0 : 2;
+        const int64_t cols = emptyBatch ? 64 : 0;
+        EmptyShapeCase valid{emptyBatch ? "empty_batch" : "empty_gamma",
+                             {{{rows, cols}, {rows, cols}, {rows}, {cols}, {1}, {1}, {rows, cols}, {cols}}}};
+        cases.push_back(valid);
+        auto noOffset = valid;
+        noOffset.name += "_no_offset";
+        noOffset.hasOffset = false;
+        cases.push_back(noOffset);
+        for (const auto index : {X, RSTD, GAMMA, DX, DGAMMA}) {
+            auto invalid = valid;
+            invalid.name += "_mismatched_" + std::string(TENSOR_NAMES[index]);
+            invalid.shapes[index].back() += 1;
+            invalid.expected = ACLNN_ERR_PARAM_INVALID;
+            cases.push_back(invalid);
+        }
+        for (const auto index : {SCALES, OFFSET}) {
+            for (const std::vector<int64_t>& shape : {std::vector<int64_t>{0}, {2}, {}, {1, 1}}) {
+                auto invalid = valid;
+                invalid.name += "_invalid_" + std::string(TENSOR_NAMES[index]) + "_" + std::to_string(cases.size());
+                invalid.shapes[index] = shape;
+                invalid.expected = ACLNN_ERR_PARAM_INVALID;
+                cases.push_back(invalid);
+            }
+        }
+        auto invalidMode = valid;
+        invalidMode.name += "_invalid_mode";
+        invalidMode.quantMode = "dynamic";
+        invalidMode.expected = ACLNN_ERR_PARAM_INVALID;
+        cases.push_back(invalidMode);
+        auto nullMode = valid;
+        nullMode.name += "_null_mode";
+        nullMode.quantMode = nullptr;
+        cases.push_back(nullMode);
+    }
+    cases.push_back({"both_empty", {{{0, 0}, {0, 0}, {0}, {0}, {1}, {1}, {0, 0}, {0}}}});
+    cases.push_back({"multidimensional_empty_batch",
+                     {{{2, 0, 3, 5}, {2, 0, 3, 5}, {2, 0}, {3, 5}, {1}, {1}, {2, 0, 3, 5}, {3, 5}}}});
+    cases.push_back({"multidimensional_empty_gamma",
+                     {{{2, 3, 0, 5}, {2, 3, 0, 5}, {2, 3}, {0, 5}, {1}, {1}, {2, 3, 0, 5}, {0, 5}}}});
+    cases.push_back(
+        {"rank_sum_mismatch", {{{0, 64}, {0, 64}, {0, 1}, {64}, {1}, {1}, {0, 64}, {64}}}, ACLNN_ERR_PARAM_INVALID});
+    cases.push_back({"gamma_rank_exceeds_x",
+                     {{{0, 64}, {0, 64}, {0}, {1, 1, 64}, {1}, {1}, {0, 64}, {1, 1, 64}}},
+                     ACLNN_ERR_PARAM_INVALID});
+    cases.push_back({"empty_rstd_with_nonempty_x",
+                     {{{2, 64}, {2, 64}, {0}, {64}, {1}, {1}, {2, 64}, {64}}},
+                     ACLNN_ERR_PARAM_INVALID});
+    cases.push_back({"rank_one", {{{0}, {0}, {}, {0}, {1}, {1}, {0}, {0}}}, ACLNN_ERR_PARAM_INVALID});
+    cases.push_back(
+        {"negative_dimension", {{{2, 0}, {2, 0}, {-2}, {0}, {1}, {1}, {2, 0}, {0}}}, ACLNN_ERR_PARAM_INVALID});
+    auto legacy = cases.front();
+    legacy.name = "ascend910b_empty_gamma_keeps_shape_behavior";
+    legacy.shapes = {{{2, 0}, {3, 0}, {7}, {0}, {0}, {0}, {2, 4}, {4}}};
+    legacy.quantMode = "dynamic";
+    legacy.soc = op::SocVersion::ASCEND910B;
+    cases.push_back(legacy);
+    legacy.name = "ascend910_93_empty_gamma_keeps_shape_behavior";
+    legacy.soc = op::SocVersion::ASCEND910_93;
+    cases.push_back(legacy);
+    return cases;
+}
+
+class RmsNormGradQuantEmptyShapeTest : public testing::TestWithParam<EmptyShapeCase> {};
+
+TEST_P(RmsNormGradQuantEmptyShapeTest, GetWorkspaceSize)
+{
+    const auto& param = GetParam();
+    op::SocVersionManager socVersion(param.soc);
+    const std::array<aclDataType, TENSOR_COUNT> dtypes = {ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT, ACL_FLOAT,
+                                                          ACL_FLOAT,   ACL_INT32,   ACL_INT8,  ACL_FLOAT};
+    std::vector<std::unique_ptr<aclTensor, void (*)(aclTensor*)>> tensors;
+    std::array<aclTensor*, TENSOR_COUNT> args = {};
+    for (size_t i = 0; i < TENSOR_COUNT; ++i) {
+        tensors.push_back(TensorDesc(param.shapes[i], dtypes[i], ACL_FORMAT_ND).ToAclType());
+        args[i] = tensors.back().get();
+        ASSERT_NE(args[i], nullptr) << TENSOR_NAMES[i];
+    }
+    if (!param.hasOffset) {
+        args[OFFSET] = nullptr;
+    }
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    const auto status = aclnnRmsNormGradQuantGetWorkspaceSize(args[DY], args[X], args[RSTD], args[GAMMA], args[SCALES],
+                                                              args[OFFSET], param.quantMode, true, args[DX],
+                                                              args[DGAMMA], &workspaceSize, &executor);
+    std::unique_ptr<aclOpExecutor> executorOwner(executor);
+    ASSERT_EQ(status, param.expected);
+    if (param.expected == ACLNN_SUCCESS && args[GAMMA]->IsEmpty()) {
+        EXPECT_EQ(workspaceSize, 0U);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(EmptyShapeValidation, RmsNormGradQuantEmptyShapeTest, testing::ValuesIn(MakeEmptyShapeCases()),
+                         [](const testing::TestParamInfo<EmptyShapeCase>& info) { return info.param.name; });
 } // namespace

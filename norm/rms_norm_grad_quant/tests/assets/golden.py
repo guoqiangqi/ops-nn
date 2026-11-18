@@ -65,20 +65,20 @@ def rms_norm_grad_quant_golden(
         raise ValueError("RmsNormGradQuant only supports static quantization")
     x_shape, gamma_shape = tuple(x.shape), tuple(gamma.shape)
     rows, cols = int(np.prod(rstd.shape)), int(np.prod(gamma_shape))
-    if rows == 0 or cols == 0:
-        # This fused operator explicitly emits NaN for nonempty dgamma in
-        # EmptyDgamma::VFDuplicateRows, rather than evaluating an empty sum.
-        # Empty gamma is handled by the ACLNN early-return path.
-        return [
-            _quantize(np.empty(x_shape, dtype=np.float64), dst_type),
-            np.full(gamma_shape, np.nan, dtype=np.float64),
-        ]
-
     x_value = _as_float64(x).reshape(rows, cols)
     dy_value = _as_float64(dy).reshape(rows, cols)
-    gamma_value = _as_float64(gamma).reshape(1, cols)
     rstd_value = _as_float64(rstd).reshape(rows, 1)
     normalized_x = x_value * rstd_value
+    dgamma = np.sum(dy_value * normalized_x, axis=0).reshape(gamma_shape)
+    if rows == 0 or cols == 0:
+        # The batch reduction is an empty sum when rows == 0, so dgamma is zero.
+        # No dx elements exist; avoid normalization and quantization arithmetic.
+        return [
+            _quantize(np.empty(x_shape, dtype=np.float64), dst_type),
+            dgamma,
+        ]
+
+    gamma_value = _as_float64(gamma).reshape(1, cols)
     weighted_dy = dy_value * gamma_value
     dx = (
         weighted_dy
@@ -89,8 +89,6 @@ def rms_norm_grad_quant_golden(
             keepdims=True,
         )
     ) * rstd_value
-    dgamma = np.sum(dy_value * normalized_x, axis=0).reshape(gamma_shape)
-
     scale = _as_float64(scales_x).reshape(())
     if div_mode and scale == 0:
         raise ValueError("scales_x must be nonzero when div_mode is True")
@@ -118,8 +116,8 @@ def rms_norm_grad_quant_inputs(dy, x, rstd, gamma, scales_x, offset_x=None, **kw
             rstd.copy_(torch.from_numpy(saved_rstd).to(dtype=rstd.dtype))
         else:
             rstd[...] = saved_rstd
-    # Repair only a randomly generated zero scale; do not change valid scales.
-    scales_x[scales_x == 0] = 1
+        # Repair zero scale only when quantization arithmetic will be evaluated.
+        scales_x[scales_x == 0] = 1
     return dy, x, rstd, gamma, scales_x, offset_x
 
 
