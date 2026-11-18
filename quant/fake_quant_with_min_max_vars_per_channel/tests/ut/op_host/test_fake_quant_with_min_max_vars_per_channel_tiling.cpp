@@ -40,6 +40,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "../../../op_kernel/arch35/fake_quant_with_min_max_vars_per_channel_tiling_data.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 using namespace ge;
@@ -70,7 +71,8 @@ static const char* kCompileInfoStr = R"({
 // 测试宏：每个 case 直接展开，保证 holder 作用域贯穿整个 case
 // =============================================================================
 
-#define SETUP_TILING_CTX(xShapeVar, mnShapeVar, mxShapeVar, yShapeVar, numBitsVal, narrowRangeVal)                     \
+#define SETUP_TILING_CTX(xShapeVar, mnShapeVar, mxShapeVar, yShapeVar, numBitsVal, narrowRangeVal, expectedStatus,     \
+                         xDtypeVal)                                                                                    \
     fe::PlatFormInfos platform_info;                                                                                   \
     map<string, string> soc_infos;                                                                                     \
     map<string, string> aicore_spec;                                                                                   \
@@ -109,10 +111,10 @@ static const char* kCompileInfoStr = R"({
                       .OutputShapes({&(yShapeVar)})                                                                    \
                       .CompileInfo(&compile_info)                                                                      \
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))                                           \
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)                                      \
+                      .NodeInputTd(0, xDtypeVal, ge::FORMAT_ND, ge::FORMAT_ND)                                         \
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)                                      \
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)                                      \
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)                                     \
+                      .NodeOutputTd(0, xDtypeVal, ge::FORMAT_ND, ge::FORMAT_ND)                                        \
                       .NodeAttrs({                                                                                     \
                           {"num_bits", Ops::NN::AnyValue::CreateFrom<int64_t>(numBitsVal)},                            \
                           {"narrow_range", Ops::NN::AnyValue::CreateFrom<bool>(narrowRangeVal)},                       \
@@ -126,7 +128,7 @@ static const char* kCompileInfoStr = R"({
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);                                      \
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");                                                 \
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);                          \
-    ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_func(tiling_context), expectedStatus);
 
 // 从 RawTilingData 读出我们关心的字段
 static const FakeQuantWithMinMaxVarsPerChannelTilingData* ExtractTilingData(gert::TilingContext* ctx)
@@ -148,7 +150,7 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_block_axis_1_small_n)
     gert::StorageShape mx_shape = {{N}, {N}};
     gert::StorageShape y_shape = {{M, N}, {M, N}};
 
-    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false);
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false, ge::GRAPH_SUCCESS, ge::DT_FLOAT);
 
     const auto* td = ExtractTilingData(tiling_context);
     ASSERT_NE(td, nullptr);
@@ -182,7 +184,7 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_block_axis_0_large_m)
     gert::StorageShape mx_shape = {{N}, {N}};
     gert::StorageShape y_shape = {{M, N}, {M, N}};
 
-    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false);
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false, ge::GRAPH_SUCCESS, ge::DT_FLOAT);
 
     const auto* td = ExtractTilingData(tiling_context);
     ASSERT_NE(td, nullptr);
@@ -212,7 +214,7 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_num_bits_2)
     gert::StorageShape mx_shape = {{N}, {N}};
     gert::StorageShape y_shape = {{M, N}, {M, N}};
 
-    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 2, false);
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 2, false, ge::GRAPH_SUCCESS, ge::DT_FLOAT);
 
     const auto* td = ExtractTilingData(tiling_context);
     ASSERT_NE(td, nullptr);
@@ -232,7 +234,7 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_num_bits_16)
     gert::StorageShape mx_shape = {{N}, {N}};
     gert::StorageShape y_shape = {{M, N}, {M, N}};
 
-    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 16, false);
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 16, false, ge::GRAPH_SUCCESS, ge::DT_FLOAT);
 
     const auto* td = ExtractTilingData(tiling_context);
     ASSERT_NE(td, nullptr);
@@ -250,7 +252,7 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_narrow_range_true)
     gert::StorageShape mx_shape = {{N}, {N}};
     gert::StorageShape y_shape = {{M, N}, {M, N}};
 
-    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, true);
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, true, ge::GRAPH_SUCCESS, ge::DT_FLOAT);
 
     const auto* td = ExtractTilingData(tiling_context);
     ASSERT_NE(td, nullptr);
@@ -269,7 +271,7 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_single_core_tiny)
     gert::StorageShape mx_shape = {{N}, {N}};
     gert::StorageShape y_shape = {{M, N}, {M, N}};
 
-    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false);
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false, ge::GRAPH_SUCCESS, ge::DT_FLOAT);
 
     const auto* td = ExtractTilingData(tiling_context);
     ASSERT_NE(td, nullptr);
@@ -289,7 +291,7 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_3d_merge_shape)
     gert::StorageShape mx_shape = {{16}, {16}};
     gert::StorageShape y_shape = {{2, 3, 16}, {2, 3, 16}};
 
-    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false);
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false, ge::GRAPH_SUCCESS, ge::DT_FLOAT);
 
     const auto* td = ExtractTilingData(tiling_context);
     ASSERT_NE(td, nullptr);
@@ -297,4 +299,150 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_3d_merge_shape)
     EXPECT_EQ(td->dim1, 16);
     EXPECT_EQ(td->headNum, 6);
     EXPECT_EQ(td->tailDim, 16);
+}
+
+static std::vector<std::string> g_ezCodes;
+static std::map<std::string, std::string> g_ezDetails;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    g_ezDetails.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        const std::string code = e.error_id == nullptr ? std::string() : std::string(e.error_id.get());
+        g_ezCodes.push_back(code);
+        std::string detail;
+        const size_t num = std::min(e.args_key.size(), e.args_value.size());
+        for (size_t i = 0; i < num; ++i) {
+            detail += std::string(e.args_key[i] == nullptr ? "" : e.args_key[i].get()) + "=" +
+                      std::string(e.args_value[i] == nullptr ? "" : e.args_value[i].get()) + ";";
+        }
+        g_ezDetails[code] = detail;
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static std::string GetEZDetail(const std::string& code)
+{
+    LoadEZCodes();
+    const auto it = g_ezDetails.find(code);
+    return it == g_ezDetails.end() ? std::string() : it->second;
+}
+
+class FakeQuantPCNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage();
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        static const char* const guardedSuites[] = {"FakeQuantWithMinMaxVarsPerChannelTiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_FAKE_QUANT_PC = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new FakeQuantPCNoEz9999Check());
+    return 0;
+}();
+
+// Negative: num_bits outside [2,16] must be rejected in SelectMode.
+TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_selectmode_invalid_num_bits)
+{
+    int64_t M = 4, N = 128;
+    gert::StorageShape x_shape = {{M, N}, {M, N}};
+    gert::StorageShape mn_shape = {{N}, {N}};
+    gert::StorageShape mx_shape = {{N}, {N}};
+    gert::StorageShape y_shape = {{M, N}, {M, N}};
+
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 1, false, ge::GRAPH_FAILED, ge::DT_FLOAT);
+    EXPECT_TRUE(HasEZCode("EZ0026"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0026");
+    EXPECT_NE(detail.find("param_name=num_bits"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_value=1"), std::string::npos);
+}
+
+TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_selectmode_invalid_dtype)
+{
+    int64_t M = 4, N = 128;
+    gert::StorageShape x_shape = {{M, N}, {M, N}};
+    gert::StorageShape mn_shape = {{N}, {N}};
+    gert::StorageShape mx_shape = {{N}, {N}};
+    gert::StorageShape y_shape = {{M, N}, {M, N}};
+
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false, ge::GRAPH_FAILED, ge::DT_FLOAT16);
+    EXPECT_TRUE(HasEZCode("EZ0019"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0019");
+    EXPECT_NE(detail.find("param_name=x"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_dtype=DT_FLOAT16"), std::string::npos);
+}
+
+TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_selectmode_invalid_rank)
+{
+    gert::StorageShape x_shape = {{1, 1, 1, 1, 1, 1, 1, 1, 128}, {1, 1, 1, 1, 1, 1, 1, 1, 128}};
+    gert::StorageShape mn_shape = {{128}, {128}};
+    gert::StorageShape mx_shape = {{128}, {128}};
+    gert::StorageShape y_shape = {{1, 1, 1, 1, 1, 1, 1, 1, 128}, {1, 1, 1, 1, 1, 1, 1, 1, 128}};
+
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false, ge::GRAPH_FAILED, ge::DT_FLOAT);
+    EXPECT_TRUE(HasEZCode("EZ0012"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0012");
+    EXPECT_NE(detail.find("param_name=x"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_dim=9"), std::string::npos);
+}
+
+TEST_F(FakeQuantWithMinMaxVarsPerChannelTiling, tiling_selectmode_min_max_length_mismatch)
+{
+    int64_t M = 4, N = 128;
+    gert::StorageShape x_shape = {{M, N}, {M, N}};
+    gert::StorageShape mn_shape = {{64}, {64}};
+    gert::StorageShape mx_shape = {{128}, {128}};
+    gert::StorageShape y_shape = {{M, N}, {M, N}};
+
+    SETUP_TILING_CTX(x_shape, mn_shape, mx_shape, y_shape, 8, false, ge::GRAPH_FAILED, ge::DT_FLOAT);
+    EXPECT_TRUE(HasEZCode("EZ0016"));
+    EXPECT_FALSE(HasEZCode("EZ9999"));
+    const std::string detail = GetEZDetail("EZ0016");
+    EXPECT_NE(detail.find("param_names=min, max"), std::string::npos);
+    EXPECT_NE(detail.find("incorrect_sizes=64, 128"), std::string::npos);
 }

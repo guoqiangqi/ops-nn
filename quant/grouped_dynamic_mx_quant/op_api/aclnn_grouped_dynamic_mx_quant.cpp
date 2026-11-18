@@ -204,7 +204,7 @@ aclnnStatus aclnnGroupedDynamicMxQuant(void* workspace, uint64_t workspaceSize, 
     L2_DFX_PHASE_2(aclnnGroupedDynamicMxQuant);
     auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "This is an error in GroupedDynamicMxQuant launch aicore");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "This is an error in GroupedDynamicMxQuant launch aicore");
         return ACLNN_ERR_INNER;
     }
     return ACLNN_SUCCESS;

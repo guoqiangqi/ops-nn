@@ -178,7 +178,7 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     tilingParam_.rowBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.rowNum, DIGIT_ONE);
     tilingParam_.colBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.colNum, sliceSize);
 
-    OP_CHECK_IF(AutoTiling() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "The auto tiling failed."),
+    OP_CHECK_IF(AutoTiling() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_, "The auto tiling failed."),
                 return ge::GRAPH_FAILED);
 
     tilingParam_.rowNormalBlockNum = Ops::Base::CeilDiv(tilingParam_.rowBlockLoopNum, tilingParam_.rowTileNum);
@@ -218,7 +218,7 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     tilingData_ = context_->GetTilingData<DynamicMxQuantTailAxisTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
     OP_CHECK_IF(SetTilingDataForTailAxis() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_, "DynamicMxQuantTailAxisSetTilingData set tiling data failed."),
+                OP_LOGE_WITHOUT_REPORT(context_, "DynamicMxQuantTailAxisSetTilingData set tiling data failed."),
                 return ge::GRAPH_FAILED);
 
     context_->SetBlockDim(tilingParam_.usedCoreNum);
