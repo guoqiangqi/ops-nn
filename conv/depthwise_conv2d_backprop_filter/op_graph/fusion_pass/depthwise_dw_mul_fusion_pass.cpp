@@ -60,6 +60,7 @@ bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t
         OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", oriShape.size());
         return false;
     }
+
     if (format == ge::FORMAT_NCHW) {
         resizeShape = {oriShape[N_DIM_NCHW_INDEX] * oriShape[C_DIM_NCHW_INDEX], 1, oriShape[H_DIM_NCHW_INDEX],
                        oriShape[W_DIM_NCHW_INDEX]};

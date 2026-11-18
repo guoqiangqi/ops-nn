@@ -44,7 +44,6 @@ bool Conv3DBackpropFilterToV2FusionPass::GetOutputChannelDims(int64_t& cin, int6
     OP_CHECK_IF(yShapeVec.size() != CONV_DIM_LENGTH,
                 OP_LOGE(GetNodeType().GetString(), "y shape size %zu != %d", yShapeVec.size(), CONV_DIM_LENGTH),
                 return false);
-
     auto outputOriginFormat = outputDesc.GetOriginFormat();
     if (outputOriginFormat == Format::FORMAT_NDHWC) {
         cin = yShapeVec[C_DIM_NDHWC_INDEX];

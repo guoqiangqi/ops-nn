@@ -80,6 +80,7 @@ static bool IsInputSupportFp32Local()
                 "with Fp32");
         return true;
     }
+
     return false;
 }
 

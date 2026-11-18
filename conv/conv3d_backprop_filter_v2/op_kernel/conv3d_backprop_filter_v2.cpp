@@ -53,6 +53,7 @@ static __aicore__ inline void RunBasicBlockSplitOp(GM_ADDR x, GM_ADDR out_backpr
         Conv3dDwBasicBlockSplitMK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
         op.Init(x, out_backprop, y, user1, tilingData);
         op.Process();
+
     } else if (conv3DDWTemplateId == TPL_SPLIT_K_N) {
         // 基本块Tiling模板, N和K绑核
         Conv3dDwBasicBlockSplitKN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;

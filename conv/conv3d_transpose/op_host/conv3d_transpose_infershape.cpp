@@ -61,7 +61,6 @@ static bool GetConv3DXShapeForTranspose(const InferShapeContext* context, Format
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(x_shape->GetDimNum()).c_str(),
                                              std::to_string(kConv3dDimSizeLimit).c_str()),
                 return false);
-
     size_t idx = 0;
     if (x_format == FORMAT_NCDHW) {
         shapes.in = x_shape->GetDim(idx++);

@@ -71,7 +71,6 @@ __global__ __aicore__ void extend_conv_transpose_v2(GM_ADDR input_size, GM_ADDR 
         op.Process();
         return;
     }
-
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
                         loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false, DTYPE_SCALE0,

@@ -51,7 +51,6 @@ constexpr char const* kAttrOffset = "offset";
 constexpr int32_t kRequantZeroPointMask = 0x1FF;
 // symmetric int8 requant zero point, used when no requant zero point attr is available
 constexpr int32_t kSymmetricInt8RequantZeroPoint = -128;
-
 // read the requant zero point from the "offset" attr, the attr may be stored as float, int32
 // or int64 by different graph sources
 bool GetZeroPointAttr(const GNode& node, int32_t& zeroPoint)

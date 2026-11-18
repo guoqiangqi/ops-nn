@@ -37,7 +37,6 @@ bool Conv2DBackpropInputToV2FusionPass::GetNodeDesc(const GNode& node)
                 return false);
     OP_CHECK_IF(!Update2DInputDesc(input2Desc), OP_LOGE(GetNodeType().GetString(), "Update input2Desc failed"),
                 return false);
-
     return true;
 }
 
