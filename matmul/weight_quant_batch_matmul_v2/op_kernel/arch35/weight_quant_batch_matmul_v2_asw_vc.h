@@ -90,6 +90,19 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
     using WRegT = typename RegTensorActualT<wType>::T;
     static constexpr Reg::CastTrait castTraitS4ToF16 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
                                                         Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    constexpr uint16_t vecStepBytes = ASWVC_K_ROWS_PER_VEC * ASWVC_BYTES_PER_KROW_INT4;
+    constexpr uint16_t vecStepElems = ASWVC_K_ROWS_PER_VEC * BLOCK_CUBE;
+    const uint16_t n1Total = static_cast<uint16_t>(n1Cnt);
+    const uint16_t kLen = static_cast<uint16_t>(kAlignCur);
+    const uint16_t gsSize = static_cast<uint16_t>(groupSize);
+    const uint16_t n1StepW = static_cast<uint16_t>(kLen * ASWVC_BYTES_PER_KROW_INT4);
+    const uint16_t n1StepF = static_cast<uint16_t>(kLen * BLOCK_CUBE);
+    const uint16_t firstEnd =
+        static_cast<uint16_t>(Min(kAlignCur, (DivAsU32(kGmOffset, groupSize) + 1) * groupSize - kGmOffset));
+    const uint16_t segCnt =
+        (kLen <= firstEnd) ? static_cast<uint16_t>(1)
+                           : static_cast<uint16_t>(1 + CeilDivAsU32(kLen - firstEnd, groupSize));
+
     __VEC_SCOPE__
     {
         Reg::RegTensor<xType> scaleVreg;
@@ -97,27 +110,30 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
         Reg::RegTensor<WRegT> wS4Vreg;
         Reg::RegTensor<xType> wF16Vreg;
         Reg::MaskReg maskAll = Reg::CreateMask<xType, Reg::MaskPattern::ALL>();
-        uint64_t gLo = DivAsU32(kGmOffset, groupSize); // 本 chunk 覆盖的首个 group 行号
-        for (uint16_t n1Idx = 0; n1Idx < n1Cnt; ++n1Idx) {
-            uint64_t kPos = 0;
-            while (kPos < kAlignCur) {
-                // group 边界为 groupSize 的整数倍（绝对 K），向量内 8 个 k 行不会跨 group
-                uint64_t groupRow = DivAsU32(kGmOffset + kPos, groupSize) - gLo;
-                uint64_t segEnd = Min(kAlignCur, (gLo + groupRow + 1) * groupSize - kGmOffset);
+        for (uint16_t n1Idx = 0; n1Idx < n1Total; ++n1Idx) {
+            __local_mem__ int8_t* wBase = weightLowBitAddr + n1Idx * n1StepW;
+            __local_mem__ xType* fBase = weightF16Addr + n1Idx * n1StepF;
+            __local_mem__ xType* scaleBase = scaleF16Addr + n1Idx * BLOCK_CUBE;
+            __local_mem__ xType* offsetBase = offsetF16Addr + n1Idx * BLOCK_CUBE;
+            for(uint16_t s = 0; s < segCnt; ++s) {
+                const uint16_t segStart = (s == 0) ? static_cast<uint16_t>(0)
+                                                   : static_cast<uint16_t>(firstEnd + (s - 1) * gsSize);
+                const uint16_t segBound = static_cast<uint16_t>(firstEnd + s * gsSize);
+                const uint16_t segEnd = (segBound < kLen) ? segBound : kLen;
                 // DIST_BLK：读取 16 个 n 的该 group scale，广播到 256B 向量
-                Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(
-                    scaleVreg, scaleF16Addr + groupRow * scaleRowPitch + n1Idx * BLOCK_CUBE);
+                Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(scaleVreg, scaleBase + s * scaleRowPitch);
                 if constexpr (hasAntiQuantOffset) {
                     // offset 与 scale 同为 pergroup 行段 [G, N]，按相同方式广播
-                    Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(
-                        offsetVreg, offsetF16Addr + groupRow * scaleRowPitch + n1Idx * BLOCK_CUBE);
+                    Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(offsetVreg, offsetBase + s * scaleRowPitch);
                 }
-                for (; kPos < segEnd; kPos += ASWVC_K_ROWS_PER_VEC) {
+                const uint16_t chainCnt =
+                    static_cast<uint16_t>((static_cast<uint16_t>(segEnd - segStart) + 7) >> 3);
+                __local_mem__ int8_t* wSeg = wBase + segStart * ASWVC_BYTES_PER_KROW_INT4;
+                __local_mem__ xType* fSeg = fBase +segStart * BLOCK_CUBE;
+                for(uint16_t c = 0; c < chainCnt; ++c) {
                     // 128 个 int4（8 k行 x 16 n列）= 64 字节连续
                     Reg::DataCopy<WRegT, Reg::LoadDist::DIST_UNPACK4_B8>(
-                        wS4Vreg,
-                        (__local_mem__ WRegT*)(weightLowBitAddr + n1Idx * kAlignCur * ASWVC_BYTES_PER_KROW_INT4 +
-                                               kPos * ASWVC_BYTES_PER_KROW_INT4));
+                        wS4Vreg, (__local_mem__ WRegT*)(wSeg + c * vecStepBytes));
                     Reg::Cast<xType, WRegT, castTraitS4ToF16>(wF16Vreg, wS4Vreg, maskAll);
                     if constexpr (hasAntiQuantOffset) {
                         // ANTIQUANT(weight) = (weight + offset) * scale
@@ -125,8 +141,7 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
                     }
                     Reg::Mul(wF16Vreg, wF16Vreg, scaleVreg, maskAll);
                     // NZ 布局写 staging：n1 块外层（每块 kAlignCur*16 个元素）、k 行主序、n0 内层
-                    Reg::DataCopy<xType, Reg::StoreDist::DIST_NORM_B16>(
-                        weightF16Addr + n1Idx * kAlignCur * BLOCK_CUBE + kPos * BLOCK_CUBE, wF16Vreg, maskAll);
+                    Reg::DataCopy<xType, Reg::StoreDist::DIST_NORM_B16>(fSeg + c * vecStepElems, wF16Vreg, maskAll);
                 }
             }
         }
