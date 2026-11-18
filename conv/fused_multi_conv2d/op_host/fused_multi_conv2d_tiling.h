@@ -125,6 +125,8 @@ TILING_DATA_FIELD_DEF(uint32_t, conv2TileExtra);  // 整宽路径第二层 M 块
 TILING_DATA_FIELD_DEF(uint32_t, rowsPerRun);      // 每 run 输出行数（=hb，整宽路径）
 TILING_DATA_FIELD_DEF(uint32_t, mRun);            // 每 run M 位置数（=hb×wo2，整宽路径）
 TILING_DATA_FIELD_DEF(uint32_t, nRun);            // 连续 run 数（整宽路径恒 1）
+TILING_DATA_FIELD_DEF(uint32_t, fmBufferCount);            // fm 双缓冲槽数（1=band，2=M 块粒度）
+TILING_DATA_FIELD_DEF(uint32_t, midBufferCount);           // mid 双缓冲槽数（1=串行，2=band 重叠）
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(FusedMultiConv2d, FusedMultiConv2dTilingData)

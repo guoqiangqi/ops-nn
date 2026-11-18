@@ -207,6 +207,8 @@ struct ConvTilingGeometry {
     int weightRing2;                // 第二层权重循环搬运开关
     int inputBufferElements;        // L1 输入缓冲元素数
     int intermediateBufferElements; // L1 中间缓冲元素数
+    int fmBufferCount;                        // fm 双缓冲槽数（1=band 粗粒度窗口，2=M 块粒度 pingpong）
+    int midBufferCount;                       // mid 双缓冲槽数（1=串行，2=计划4 band 重叠）
     int weightBufferElements1;      // L1 第一层权重元素数
     int weightBufferElements2;      // L1 第二层权重元素数
     int inputBufferAddress;         // L1 输入缓冲字节地址
@@ -473,6 +475,7 @@ inline void Flatten(const ConvTilingGeometry& geometry, int chunksPerCore, FlatG
     flat.fmElems = geometry.inputBufferElements;
     flat.midAddr = geometry.intermediateBufferAddress;
     flat.midElems = geometry.intermediateBufferElements;
+
     flat.w1Addr = geometry.weightBufferAddress1;
     flat.w1Elems = geometry.weightBufferElements1;
     flat.w2Addr = geometry.weightBufferAddress2;
@@ -500,6 +503,8 @@ inline void Flatten(const ConvTilingGeometry& geometry, int chunksPerCore, FlatG
     flat.rowsPerRun = geometry.bandHeight;
     flat.mRun = geometry.bandHeight * geometry.outputWidth2;
     flat.nRun = 1;
+    flat.fmBufferCount = geometry.fmBufferCount;
+    flat.midBufferCount = geometry.midBufferCount;
 }
 
 // 分配 L1 字节地址；inputs 为通道配置，geometry 为缓冲大小及输出地址，
@@ -508,8 +513,8 @@ inline void LayOutL1(const ConvTilingInputs& inputs, ConvTilingGeometry& geometr
                      int weightBytes, int biasBytes)
 {
     geometry.inputBufferAddress = 0;
-    geometry.intermediateBufferAddress = Align(geometry.inputBufferAddress + geometry.inputBufferElements * xBytes,
-                                               L1_SEG_ALIGN);
+    geometry.intermediateBufferAddress = Align(
+        geometry.inputBufferAddress + geometry.inputBufferElements * xBytes * geometry.fmBufferCount, L1_SEG_ALIGN);
     geometry.weightBufferAddress1 = Align(
         geometry.intermediateBufferAddress + geometry.intermediateBufferElements * midBytes, L1_SEG_ALIGN);
     geometry.weightBufferAddress2 = Align(geometry.weightBufferAddress1 + geometry.weightBufferElements1 * weightBytes,
@@ -728,35 +733,105 @@ inline int ConfigureAccumulatorBuffers(const ConvTilingInputs& inputs, ConvTilin
 }
 
 // 按驻留优先级选择 L1 权重布局；inputs/geometry 为配置及容量，l1Budget 为可用字节数。
-inline int SelectL1WeightLayout(const ConvTilingInputs& inputs, int l1Budget, ConvTilingGeometry& geometry)
+// v4 布局（计划第 4 点新计算逻辑，参考 tiling_data_v4 设计.md）：
+// 分配优先级：权重双全载 > mid×2（band 重叠）> fm×2（M 块预取）> 降级
+// （midBufferCount→1 → fmBufferCount→1 → 权重 ring 单层→双层）。
+// fmBufferCount=2 时 fm 窗口缩为单 M 块粒度，按 mMax1 收缩档位（1/1·1/2·1/4·1/8）重试。
+// midBufferCount=2 且 shared L0C 时，band 成本 = max(layer1, layer2) 而非 layer1+layer2。
+inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTilingGeometry& geometry)
 {
-    geometry.inputBufferElements = geometry.inputWindowRows * geometry.inputWindowWidthMax * inputs.inputChannels;
-    geometry.intermediateBufferElements = geometry.intermediatePositionsMax * inputs.outputChannels1;
+    const int midRowsCap = MinI(geometry.intermediateRows, geometry.outputHeight1);
+    const int wSub = geometry.intermediateWidthMax;
+    const int budget = (l1Budget > 0) ? l1Budget : 0x7fffffff;
     const int w1Full = Align(inputs.outputChannels1, MMAD_M0) * geometry.reductionLength1;
     const int w2Full = Align(inputs.outputChannels2, MMAD_M0) * geometry.reductionLength2;
     const int w1Ring = 2 * Align(inputs.outputChannels1, MMAD_M0) * geometry.weightSegmentK1;
     const int w2Ring = 2 * Align(inputs.outputChannels2, MMAD_M0) * geometry.weightSegmentK2;
-    const bool w1CanStage = (geometry.weightSegmentCount1 > 1) && (w1Ring < w1Full);
-    const bool w2CanStage = (geometry.weightSegmentCount2 > 1) && (w2Ring < w2Full);
-    const bool w2Bigger = (w2Full - w2Ring) >= (w1Full - w1Ring);
-    const int modes[4] = {0, w2Bigger ? 2 : 1, w2Bigger ? 1 : 2, 3};
-    const int budget = (l1Budget > 0) ? l1Budget : 0x7fffffff;
-    // 优先两套权重常驻；容量不足时先循环搬运更能节省空间的一层。
-    for (int modeIndex = 0; modeIndex < 4; ++modeIndex) {
-        const int mode = modes[modeIndex];
-        const int stage1 = (mode & 1) != 0 ? 1 : 0;
-        const int stage2 = (mode & 2) != 0 ? 1 : 0;
-        if ((stage1 != 0 && !w1CanStage) || (stage2 != 0 && !w2CanStage)) {
-            continue;
+    const int w1CanStage = (geometry.weightSegmentCount1 > 1) && (w1Ring < w1Full);
+    const int w2CanStage = (geometry.weightSegmentCount2 > 1) && (w2Ring < w2Full);
+    const int mMax0 = geometry.tileMMax1;
+
+    // mMax1 收缩档位（fmBufferCount=2 时重试）
+    int shrinkLevels[5];
+    int nShrink = 0;
+    for (int f = 1; f >= 1 && nShrink < 5; f /= 2) {
+        const int m = MaxI(16, (mMax0 * f) / 16 * 16);
+        if (m <= mMax0 && (nShrink == 0 || shrinkLevels[nShrink - 1] != m)) {
+            shrinkLevels[nShrink++] = m;
         }
+        if (f == 1) {
+            f = 2; // 下一轮 f=1（1/2 → 2/2=1）
+        }
+        if (nShrink >= 4) {
+            break;
+        }
+    }
+
+    // 单次布局尝试：设置 geometry 字段并检查 L1 预算
+    auto tryLayout = [&](int stage1, int stage2, int midBufferCount, int fmBufferCount, int mTry) -> bool {
+        geometry.fmBufferCount = fmBufferCount;
+        geometry.midBufferCount = midBufferCount;
         geometry.weightRing1 = stage1;
         geometry.weightRing2 = stage2;
         geometry.weightBufferElements1 = (stage1 != 0) ? w1Ring : w1Full;
         geometry.weightBufferElements2 = (stage2 != 0) ? w2Ring : w2Full;
+        geometry.intermediateBufferElements = midRowsCap * wSub * midBufferCount;
+        if (fmBufferCount == 2) {
+            const int xRowsM = MaxI(inputs.stride1 * (CeilDiv(mTry, wSub) - 1) + inputs.kernelHeight1,
+                                    inputs.kernelHeight1);
+            geometry.inputBufferElements = xRowsM * geometry.inputWindowWidthMax * inputs.inputChannels;
+        } else {
+            geometry.inputBufferElements = geometry.inputWindowRows * geometry.inputWindowWidthMax *
+                                           inputs.inputChannels;
+        }
         LayOutL1(inputs, geometry, inputs.inputElementBytes, MidElemBytes(inputs), WeightElemBytes(inputs),
                  ParamBiasElemBytes(inputs));
-        if (geometry.l1UsedBytes <= budget) {
-            return RJ_OK;
+        return geometry.l1UsedBytes <= budget;
+    };
+
+    // mMax1 收缩后调整 L0C 布局（shared 尝试）
+    auto applyShrink = [&](int mTry) {
+        if (mTry != geometry.tileMMax1) {
+            geometry.tileMMax1 = mTry;
+            const int l0c1 = Align(mTry, MMAD_M0) * Align(inputs.outputChannels1, MMAD_M0);
+            const int l0c2 = Align(geometry.tileMMax2, MMAD_M0) * Align(inputs.outputChannels2, MMAD_M0);
+            const int shared = MaxI(l0c1, l0c2);
+            if (2 * shared <= L0C_ELEMS) {
+                geometry.l0cSlotStride = geometry.l0cSlotStride2 = shared;
+                geometry.l0cElements = 2 * shared;
+            }
+        }
+    };
+
+    // 布局优先级（v4）：全载 + 双缓冲 → 全载 + 单缓冲 → ring
+    struct LayoutTry { int s1, s2, midBufferCount, fmBufferCount; };
+    const LayoutTry fullLoad[] = {{0, 0, 2, 2}, {0, 0, 2, 1}, {0, 0, 1, 2}, {0, 0, 1, 1}};
+    const LayoutTry ringDegrade[] = {{1, 0, 2, 2}, {0, 1, 2, 2}, {1, 1, 2, 2},
+                                    {1, 1, 2, 1}, {1, 1, 1, 2}, {1, 1, 1, 1}};
+
+    // 阶段一：权重双全载
+    for (const auto& t : fullLoad) {
+        const int* mTries = (t.fmBufferCount == 2) ? shrinkLevels : &mMax0;
+        const int nM = (t.fmBufferCount == 2) ? nShrink : 1;
+        for (int mi = 0; mi < nM; ++mi) {
+            if (tryLayout(t.s1, t.s2, t.midBufferCount, t.fmBufferCount, mTries[mi])) {
+                applyShrink(mTries[mi]);
+                return RJ_OK;
+            }
+        }
+    }
+    // 阶段二：降级到 ring
+    for (const auto& t : ringDegrade) {
+        if ((t.s1 != 0 && !w1CanStage) || (t.s2 != 0 && !w2CanStage)) {
+            continue;
+        }
+        const int* mTries = (t.fmBufferCount == 2) ? shrinkLevels : &mMax0;
+        const int nM = (t.fmBufferCount == 2) ? nShrink : 1;
+        for (int mi = 0; mi < nM; ++mi) {
+            if (tryLayout(t.s1, t.s2, t.midBufferCount, t.fmBufferCount, mTries[mi])) {
+                applyShrink(mTries[mi]);
+                return RJ_OK;
+            }
         }
     }
     return RJ_L1;
@@ -783,7 +858,7 @@ inline int DeriveWith(const ConvTilingInputs& inputs, int hb, int nwseg, int l1B
         (status = ValidateBandTiles(inputs, mRunMax, geometry)) != RJ_OK ||
         (status = ConfigureOperandBuffers(inputs, geometry)) != RJ_OK ||
         (status = ConfigureAccumulatorBuffers(inputs, geometry)) != RJ_OK ||
-        (status = SelectL1WeightLayout(inputs, l1Budget, geometry)) != RJ_OK) {
+        (status = SelectL1LayoutV4(inputs, l1Budget, geometry)) != RJ_OK) {
         return status;
     }
     geometry.inputImageElements = inputs.inputChannels * inputs.inputHeight * inputs.inputWidth;
@@ -816,7 +891,7 @@ inline void RefineComputeTiles(const ConvTilingInputs& inputs, int l1Budget, Con
     if (SelectWeightSegments(inputs, refined) != RJ_OK ||
         ValidateBandTiles(inputs, outputPositions, refined) != RJ_OK ||
         ConfigureOperandBuffers(inputs, refined) != RJ_OK || ConfigureAccumulatorBuffers(inputs, refined) != RJ_OK ||
-        SelectL1WeightLayout(inputs, l1Budget, refined) != RJ_OK || refined.weightRing1 > geometry.weightRing1 ||
+        SelectL1LayoutV4(inputs, l1Budget, refined) != RJ_OK || refined.weightRing1 > geometry.weightRing1 ||
         refined.weightRing2 > geometry.weightRing2) {
         return;
     }

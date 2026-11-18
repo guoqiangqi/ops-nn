@@ -176,6 +176,8 @@ struct FlatGeom {
     int conv2TileBase;   // 整宽路径第二层 M 块基准（host 预计算）。
     int conv2TileExtra;  // 整宽路径第二层 M 块余量（host 预计算）。
     int rowsPerRun;      // 每 run 输出行数（host 预计算，整宽路径）。
+    int fmBufferCount;            // fm 双缓冲槽数（1=band 粗粒度，2=M 块粒度）。
+    int midBufferCount;           // mid 双缓冲槽数（1=串行，2=计划4 band 重叠）。
     int mRun;            // 每 run M 位置数（host 预计算，整宽路径）。
     int nRun;            // 连续 run 数（host 预计算，整宽路径恒 1）。
 };
@@ -261,6 +263,8 @@ struct FlatGeom {
     X(conv2TileBase, conv2TileBase)     \
     X(conv2TileExtra, conv2TileExtra)   \
     X(rowsPerRun, rowsPerRun)           \
+    X(fmBufferCount, fmBufferCount)                       \
+    X(midBufferCount, midBufferCount) \
     X(mRun, mRun)                       \
     X(nRun, nRun)
 

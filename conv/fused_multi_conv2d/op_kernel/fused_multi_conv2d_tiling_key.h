@@ -45,6 +45,10 @@ constexpr bool IsProfileWeightStrategy(int segments, int pingPong)
 template <typename Geometry>
 inline uint64_t SelectKey(const Geometry& geometry)
 {
+    // v4 计划第 4 点：midBufferCount=2（band 重叠）走独立 overlap 模板（key 256）。
+    if (geometry.midBufferCount == 2) {
+        return 256;
+    }
     if (geometry.nwseg != 1 || !IsProfileWeightStrategy(geometry.l0bChunks1, geometry.l0bPP1) ||
         !IsProfileWeightStrategy(geometry.l0bChunks2, geometry.l0bPP2)) {
         return GENERAL;
