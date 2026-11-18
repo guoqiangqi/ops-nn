@@ -30,7 +30,11 @@ template <uint32_t schMode>
 __global__ __aicore__ void foreach_erfc(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ForeachErfcTilingData);
-    GET_TILING_DATA_WITH_STRUCT(ForeachErfcTilingData, tilingData, tiling);
+    // Process() reads the tiling struct directly from the GM address: the
+    // flat VF kernel needs a __gm__ pointer to cumOffsets, which cannot cross
+    // the asc_vf_call boundary from a local GET_TILING_DATA_WITH_STRUCT copy.
+    // The framework type registration above stays; the struct read itself is
+    // done on the GM pointer in NsForeachErfc::Process.
 
     if constexpr (schMode == static_cast<uint32_t>(ForeachErfcTilingKey::TILING_KEY_FP16)) {
         NsForeachErfc::Process<half>(x, y, workspace, tiling);
