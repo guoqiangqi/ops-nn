@@ -18,6 +18,16 @@
 #include "op_host/tiling_util.h"
 namespace optiling {
 
+// Tiling阶段平台信息/策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "GroupNormSiluQuant" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 // SetScheduleMode 的 batch mode: 整批 block 一起下发, 是跨核同步(SyncAll)成立的前提。
 constexpr uint32_t BATCH_MODE_SCHEDULE = 1;
 static const uint64_t X_SHAPE_MIN_LEN = 2;
@@ -290,7 +300,7 @@ static uint64_t GetOptionalInputTensorSize(const gert::TilingContext* context,
     if (hwNum <= NDDMA_MAX_SIZE && useNddma) {
         int32_t xDtype = ge::GetSizeByDataType(context->GetInputDesc(INPUT_IDX_X)->GetDataType());
         if (xDtype == 0) {
-            OP_LOGE(context, "Division by zero!");
+            ReportTilingStageError(context->GetNodeName(), "division by zero guard triggered in tiling arithmetic");
             return 0;
         }
         int64_t eleNumAlign = RoundUp(tilingData.get_elemNum(), blockSize / xDtype);
@@ -539,7 +549,7 @@ static void SetTilingKey4Regbase(const gert::TilingContext* context, uint64_t& m
 
     ubRemain = ubSize <= otherUbSize ? 0 : ubSize - otherUbSize;
     if (xDtypeSize == 0) {
-        OP_LOGE(context, "Division by zero!");
+        ReportTilingStageError(context->GetNodeName(), "division by zero guard triggered in tiling arithmetic");
         return;
     }
     maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
@@ -570,7 +580,7 @@ static void SetWelfordParallelN(const gert::TilingContext* context, uint64_t xDt
                                 GroupNormSiluQuantRegbaseTilingData& tilingData)
 {
     if (xDtypeSize == 0) {
-        OP_LOGE(context, "Division by zero!");
+        ReportTilingStageError(context->GetNodeName(), "division by zero guard triggered in tiling arithmetic");
         return;
     }
     auto compileInfo = context->GetCompileInfo<GroupNormSiluQuantRegbaseCompileInfo>();
@@ -609,13 +619,13 @@ static void SetUbTiling4TwoPass(const gert::TilingContext* context, GroupNormSil
     uint32_t blockSize = compileInfo->blockSizePlatform;
     uint64_t elemNum = tilingData.get_elemNum();
     if (xDtypeSize == 0) {
-        OP_LOGE(context, "Division by zero!");
+        ReportTilingStageError(context->GetNodeName(), "division by zero guard triggered in tiling arithmetic");
         return;
     }
     uint64_t elemNumAlign = RoundUp(elemNum, blockSize / xDtypeSize);
     SetDichotomyAddParams(context, tilingData);
     if (elemNumAlign == 0) {
-        OP_LOGE(context, "Division by zero!");
+        ReportTilingStageError(context->GetNodeName(), "division by zero guard triggered in tiling arithmetic");
         return;
     }
     uint64_t count = maxReduceCount / elemNumAlign;
@@ -639,12 +649,12 @@ static void SetUbTiling4WelfordPerf(const gert::TilingContext* context, GroupNor
     uint64_t innerLoopTail = 0;
     uint64_t hwNum = tilingData.get_hwNum();
     if (xDtypeSize == 0) {
-        OP_LOGE(context, "Division by zero!");
+        ReportTilingStageError(context->GetNodeName(), "division by zero guard triggered in tiling arithmetic");
         return;
     }
     uint64_t hwNumAlign = RoundUp(hwNum, reduceAlign);
     if (hwNumAlign == 0) {
-        OP_LOGE(context, "Division by zero!");
+        ReportTilingStageError(context->GetNodeName(), "division by zero guard triggered in tiling arithmetic");
         return;
     }
     uint64_t count = maxReduceCount / hwNumAlign;
@@ -781,13 +791,13 @@ static void SetUbTiling4WelfordGeneralized(const gert::TilingContext* context,
     uint64_t innerLoopTailG = 0;
     uint64_t hwNumG = tilingData.get_hwNum();
     if (xDtypeSize == 0) {
-        OP_LOGE(context, "Division by zero!");
+        ReportTilingStageError(context->GetNodeName(), "division by zero guard triggered in tiling arithmetic");
         return;
     }
     uint64_t hwNumAlignG = RoundUp(hwNumG, reduceAlign);
     uint64_t maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
     if (hwNumAlignG == 0) {
-        OP_LOGE(context, "Division by zero!");
+        ReportTilingStageError(context->GetNodeName(), "division by zero guard triggered in tiling arithmetic");
         return;
     }
     uint64_t gammaRealSize = 0;
@@ -1028,9 +1038,9 @@ ge::graphStatus Tiling4GroupNormSiluQuantRegBase(gert::TilingContext* context)
     OP_LOGD(context->GetNodeName(), "Start running Tiling4GroupNormSiluQuant.");
     // check input && attrs params
     OP_CHECK_IF((CheckInputParams(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF((CheckAttrParams(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context->GetNodeName(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
     auto xInputShape = context->GetInputShape(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xInputShape);
     uint64_t xShapeSize = xInputShape->GetStorageShape().GetShapeSize();
@@ -1061,15 +1071,18 @@ ge::graphStatus Tiling4GroupNormSiluQuantRegBase(gert::TilingContext* context)
                                   static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_SPLIT_REDUCE) &&
                               finalKey !=
                                   static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_MANY_TINY_GROUPS);
-    OP_CHECK_IF(xShapeSize != 0 && keyUsesProcessSize && tilingData.get_processSize() <= 0,
-                OP_LOGE(context->GetNodeName(),
-                        "UB budget exhausted: cannot solve a UB tiling for shapeC=%ld, shapeD=%ld, hwNum=%ld "
-                        "(tilingKey=%ld, UB=%ld B). Reduce channel/quantScale size or split the input.",
-                        tilingData.get_shapeC(), tilingData.get_shapeD(), tilingData.get_hwNum(), finalKey,
-                        tilingData.get_ubSize()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShapeSize != 0 && keyUsesProcessSize && tilingData.get_processSize() <= 0,
+        ReportTilingStageError(
+            context->GetNodeName(),
+            "UB budget exhausted: cannot solve a UB tiling for shapeC=" + std::to_string(tilingData.get_shapeC()) +
+                ", shapeD=" + std::to_string(tilingData.get_shapeD()) +
+                ", hwNum=" + std::to_string(tilingData.get_hwNum()) + " (tilingKey=" + std::to_string(finalKey) +
+                ", UB=" + std::to_string(tilingData.get_ubSize()) +
+                " B). Reduce channel/quantScale size or split the input."),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(GroupNormSiluQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GroupNormSiluQuantSetTilingData set tiling data fail."),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GroupNormSiluQuantSetTilingData set tiling data fail."),
                 return ge::GRAPH_FAILED);
     OP_LOGI(context->GetNodeName(),
             "tilingData is numGroups:%ld, hwNum:%ld, elemNum:%ld, shapeN:%ld, shapeC:%ld, shapeD:%ld, realCoreNum:%ld, \
@@ -1093,7 +1106,7 @@ ge::graphStatus Tiling4GroupNormSiluQuantRegBase(gert::TilingContext* context)
     if (tilingData.get_tilingKey() ==
         static_cast<int64_t>(GroupNormSiluQuantRegbaseTilingKey::TILINGKEY_R_SPLIT_REDUCE)) {
         OP_CHECK_IF(context->SetScheduleMode(BATCH_MODE_SCHEDULE) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context->GetNodeName(), "SetScheduleMode failed."), return ge::GRAPH_FAILED);
+                    ReportTilingStageError(context->GetNodeName(), "SetScheduleMode failed"), return ge::GRAPH_FAILED);
     }
     size_t* workspaces = context->GetWorkspaceSizes(1);
     workspaces[0] = sysWorkspaceSize + splitUserWs;
@@ -1110,21 +1123,33 @@ static ge::graphStatus TilingParse4GroupNormSiluQuantRegBase(gert::TilingParseCo
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+    OP_CHECK_IF((compileInfo->totalCoreNum <= 0),
+                ReportTilingStageError(context->GetNodeName(),
+                                       "failed to obtain a positive AIV core num from platform info, got " +
+                                           std::to_string(compileInfo->totalCoreNum)),
                 return ge::GRAPH_FAILED);
     compileInfo->isRegbase = 1;
     uint32_t vectorLength = Ops::Base::GetVRegSize(context);
-    OP_CHECK_IF((vectorLength <= FLOAT32_BYTES), OP_LOGE(context->GetNodeName(), "vector length is invalid."),
+    OP_CHECK_IF((vectorLength <= FLOAT32_BYTES),
+                ReportTilingStageError(
+                    context->GetNodeName(),
+                    "the vector register length from platform info is invalid, got " + std::to_string(vectorLength)),
                 return ge::GRAPH_FAILED);
     compileInfo->vectorLength = vectorLength;
     int32_t blockSize = Ops::Base::GetUbBlockSize(context);
-    OP_CHECK_IF((blockSize <= 0), OP_LOGE(context->GetNodeName(), "block size is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((blockSize <= 0),
+                ReportTilingStageError(context->GetNodeName(), "the UB block size from platform info is invalid, got " +
+                                                                   std::to_string(blockSize)),
+                return ge::GRAPH_FAILED);
     compileInfo->blockSizePlatform = blockSize;
     uint64_t ubSizePlatForm = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (compileInfo->ubSizePlatForm <= 0),
+        ReportTilingStageError(context->GetNodeName(), "failed to obtain a positive UB size from platform info, got " +
+                                                           std::to_string(compileInfo->ubSizePlatForm)),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
