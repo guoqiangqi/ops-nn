@@ -248,7 +248,6 @@ aclnnStatus aclnnShrink(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
-#include <cstdlib>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -309,11 +308,42 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
-int main(int argc, char** argv) {
+void CleanupResources(aclTensor* self, aclScalar* lambd, aclScalar* bias, aclTensor* out, void* selfDeviceAddr,
+                      void* outDeviceAddr, void* workspaceAddr, uint64_t workspaceSize, aclrtStream stream,
+                      int32_t deviceId)
+{
+    if (self != nullptr) {
+        aclDestroyTensor(self);
+    }
+    if (lambd != nullptr) {
+        aclDestroyScalar(lambd);
+    }
+    if (bias != nullptr) {
+        aclDestroyScalar(bias);
+    }
+    if (out != nullptr) {
+        aclDestroyTensor(out);
+    }
+    if (selfDeviceAddr != nullptr) {
+        aclrtFree(selfDeviceAddr);
+    }
+    if (outDeviceAddr != nullptr) {
+        aclrtFree(outDeviceAddr);
+    }
+    if (workspaceSize > 0 && workspaceAddr != nullptr) {
+        aclrtFree(workspaceAddr);
+    }
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
+    }
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+}
+
+int main() {
   // 1. （固定写法）device/stream初始化，参考acl API手册
-  // deviceId 可由命令行参数指定（如 ./test_aclnn_shrink 6），缺省为 0；
-  // 亦可用环境变量 ASCEND_RT_VISIBLE_DEVICES 把逻辑设备映射到物理设备
-  int32_t deviceId = (argc > 1) ? static_cast<int32_t>(strtol(argv[1], nullptr, 10)) : 0;
+  // 根据自己的实际device填写deviceId
+  int32_t deviceId = 0;
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   // check根据自己的需要处理
