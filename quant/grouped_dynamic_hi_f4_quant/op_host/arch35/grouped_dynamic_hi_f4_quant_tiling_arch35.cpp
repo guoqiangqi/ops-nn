@@ -28,6 +28,16 @@ using namespace AscendC;
 using namespace GroupedDynamicHiF4QuantOp;
 
 namespace optiling {
+
+// Tiling阶段平台信息/策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "GroupedDynamicHiF4Quant" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 constexpr int64_t INDEX_INPUT_X = 0;
 constexpr int64_t INDEX_INPUT_GROUP_INDEX = 1;
 constexpr int64_t INDEX_OUTPUT_Y = 0;
@@ -55,30 +65,27 @@ ge::graphStatus GroupedDynamicHiF4QuantTiling::CheckDtype() const
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
     auto xDtype = inputXPtr->GetDataType();
     OP_CHECK_IF(INPUT_X_SUPPORT_DTYPE_SET.count(xDtype) == 0,
-                OP_LOGE(context_->GetNodeName(),
-                        "Input x's data type only support FLOAT16 and BFLOAT16 currently, but x is [%s], please check.",
-                        Ops::Base::ToString(xDtype).c_str()),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xDtype).c_str(),
+                                                      "supported dtypes are DT_FLOAT16 and DT_BF16"),
                 return ge::GRAPH_FAILED);
 
     // check group_index dtype
     auto inputGroupIndexPtr = context_->GetInputDesc(INDEX_INPUT_GROUP_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputGroupIndexPtr);
     auto groupIndexDtype = inputGroupIndexPtr->GetDataType();
-    OP_CHECK_IF(
-        INPUT_GROUP_INDEX_SUPPORT_DTYPE_SET.count(groupIndexDtype) == 0,
-        OP_LOGE(context_->GetNodeName(),
-                "Input group_index's data type only support INT32 currently, but group_index is [%s], please check.",
-                Ops::Base::ToString(groupIndexDtype).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(INPUT_GROUP_INDEX_SUPPORT_DTYPE_SET.count(groupIndexDtype) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                      Ops::Base::ToString(groupIndexDtype).c_str(),
+                                                      "the only supported dtype is DT_INT32"),
+                return ge::GRAPH_FAILED);
 
     // check y dtype
     auto outputYPtr = context_->GetOutputDesc(INDEX_OUTPUT_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
     OP_CHECK_IF(OUTPUT_Y_SUPPORT_DTYPE_SET.count(yDtype) == 0,
-                OP_LOGE(context_->GetNodeName(),
-                        "Output y's data type only support HIFLOAT4 currently, but y is [%s], please check.",
-                        Ops::Base::ToString(yDtype).c_str()),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y", Ops::Base::ToString(yDtype).c_str(),
+                                                      "the only supported dtype is DT_HIFLOAT4"),
                 return ge::GRAPH_FAILED);
 
     // check scale dtype
@@ -87,10 +94,8 @@ ge::graphStatus GroupedDynamicHiF4QuantTiling::CheckDtype() const
     auto scaleDtype = outputScalePtr->GetDataType();
     OP_CHECK_IF(
         OUTPUT_SCALE_SUPPORT_DTYPE_SET.count(scaleDtype) == 0,
-        OP_LOGE(
-            context_->GetNodeName(),
-            "Output scaleDtype's data type only support DT_HIFLOAT4_SCALE currently, but scale is [%s], please check.",
-            Ops::Base::ToString(scaleDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scale", Ops::Base::ToString(scaleDtype).c_str(),
+                                              "the only supported dtype is DT_HIFLOAT4_SCALE"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -103,28 +108,34 @@ ge::graphStatus GroupedDynamicHiF4QuantTiling::CheckShape()
     auto xShape = xShapePtr->GetStorageShape();
 
     OP_CHECK_IF(xShape.GetDim(xShape.GetDimNum() - 1) % NUM_TWO != 0,
-                OP_LOGE(context_->GetNodeName(), "the x last axis should be even, please check."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
+                                                         std::to_string(xShape.GetDim(xShape.GetDimNum() - 1)),
+                                                         "the last axis of input x must be even"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(xShape.GetDimNum() != 2, OP_LOGE(context_->GetNodeName(), "The shape of input x must be 2-D."),
+    OP_CHECK_IF(xShape.GetDimNum() != 2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(xShape.GetDimNum()), "the rank of input x must be 2"),
                 return ge::GRAPH_FAILED);
 
     // 获取输入shape的大小
     tilingParams_.colSize = xShape.GetDim(0);
     tilingParams_.rowSize = xShape.GetDim(1);
 
-    OP_CHECK_IF(tilingParams_.rowSize % BLOCK_SIZE != 0,
-                OP_LOGE(context_->GetNodeName(),
-                        "The last axis must be a multiple of 64, the current last axis size is [%ld] please check.",
-                        tilingParams_.rowSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParams_.rowSize % BLOCK_SIZE != 0,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(tilingParams_.rowSize),
+                                                 "the last axis of input x must be a multiple of 64"),
+        return ge::GRAPH_FAILED);
 
     auto groupIndexShapePtr = context_->GetInputShape(INDEX_INPUT_GROUP_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexShapePtr);
     auto groupIndexShape = groupIndexShapePtr->GetStorageShape();
 
     OP_CHECK_IF(groupIndexShape.GetDimNum() != 1,
-                OP_LOGE(context_->GetNodeName(), "The shape of input group_index must be 1-D."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                         std::to_string(groupIndexShape.GetDimNum()),
+                                                         "the rank of input group_index must be 1"),
                 return ge::GRAPH_FAILED);
 
     // 获取group个数
@@ -135,9 +146,9 @@ ge::graphStatus GroupedDynamicHiF4QuantTiling::CheckShape()
     auto yShape = yShapePtr->GetStorageShape();
 
     OP_CHECK_IF(xShape != yShape,
-                OP_LOGE(context_->GetNodeName(),
-                        "The shape of output y:%s must be same with shape of input x:%s, please check.",
-                        Shape2String(yShape).c_str(), Shape2String(xShape).c_str()),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "y, x", Shape2String(yShape) + ", " + Shape2String(xShape),
+                    "the shape of output y must be the same as the shape of input x"),
                 return ge::GRAPH_FAILED);
 
     auto scaleShapePtr = context_->GetOutputShape(INDEX_OUTPUT_SCALE);
@@ -148,9 +159,8 @@ ge::graphStatus GroupedDynamicHiF4QuantTiling::CheckShape()
     newScaleShape.SetDim(0, xShape.GetDim(0) / BLOCK_SIZE + tilingParams_.groupNum);
     newScaleShape.AppendDim(NUM_ONE);
     OP_CHECK_IF(newScaleShape != scaleShape,
-                OP_LOGE(context_->GetNodeName(),
-                        "The shape of output scale %s is incorrect, correct shape is %s, please check.",
-                        Shape2String(scaleShape).c_str(), Shape2String(newScaleShape).c_str()),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "scale", Shape2String(scaleShape),
+                                                      ("the expected shape is " + Shape2String(newScaleShape)).c_str()),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -167,7 +177,8 @@ ge::graphStatus GroupedDynamicHiF4QuantTiling::GetAttr()
         scaleAlg = *attrScaleAlg;
     }
     OP_CHECK_IF((scaleAlg != 0 && scaleAlg != 1),
-                OP_LOGE(context_->GetNodeName(), "invalid scale_alg:%ld; scale_alg should be 0 or 1", scaleAlg),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg", std::to_string(scaleAlg),
+                                                      "the value of attr scale_alg must be 0 or 1"),
                 return ge::GRAPH_FAILED);
     tilingParams_.scaleAlg = scaleAlg;
     OP_LOGD(context_->GetNodeName(), "The attr scale_alg is %ld", scaleAlg);
@@ -183,13 +194,19 @@ ge::graphStatus GroupedDynamicHiF4QuantTiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParams_.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((tilingParams_.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to core num."),
+    OP_CHECK_IF((tilingParams_.totalCoreNum <= 0),
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "failed to obtain a positive AIV core num from platform info, got " +
+                                           std::to_string(tilingParams_.totalCoreNum)),
                 return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParams_.ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((tilingParams_.ubSize <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (tilingParams_.ubSize <= 0),
+        ReportTilingStageError(context_->GetNodeName(), "failed to obtain a positive UB size from platform info, got " +
+                                                            std::to_string(tilingParams_.ubSize)),
+        return ge::GRAPH_FAILED);
     tilingParams_.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     tilingParams_.vfLen = Ops::Base::GetVRegSize(context_);
 
@@ -243,22 +260,25 @@ ge::graphStatus GroupedDynamicHiF4QuantTiling::DoTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter GroupedDynamicHiF4QuantTiling DoTiling.");
 
-    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The platforminfo get failed"),
+    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The platforminfo get failed"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The data type check failed."),
+    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The data type check failed."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The shape check failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The shape check failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The attr get failed."),
+    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The attr get failed."),
                 return ge::GRAPH_FAILED);
     // 切核
     SplitCore();
     SetTilingKey();
 
-    OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The tilingData_ set failed."),
+    OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "The tilingData_ set failed."),
                 return ge::GRAPH_FAILED);
 
     PrintTilingData();
@@ -301,7 +321,8 @@ ge::graphStatus GroupedDynamicHiF4QuantTiling::SetTilingData()
     errno_t ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(),
                            reinterpret_cast<void*>(&tilingData_), tilingDataSize);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret = %d", ret);
+        ReportTilingStageError(context_->GetNodeName(),
+                               "memcpy_s failed to fill the raw tiling data, ret = " + std::to_string(ret));
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
@@ -322,7 +343,7 @@ static ge::graphStatus TilingForGroupedDynamicHiF4Quant(gert::TilingContext* con
 {
     OP_LOGD("GroupedDynamicHiF4QuantTiling", "Enter TilingForGroupedDynamicHiF4QuantTiling");
 
-    OP_CHECK_IF(context == nullptr, OP_LOGE("GroupedDynamicHiF4QuantTiling", "Tiling context is null."),
+    OP_CHECK_IF(context == nullptr, ReportTilingStageError("GroupedDynamicHiF4QuantTiling", "tiling context is null"),
                 return ge::GRAPH_FAILED);
 
     GroupedDynamicHiF4QuantTiling hif4Tiling(context);
@@ -333,7 +354,8 @@ static ge::graphStatus TilingPrepareForGroupedDynamicHiF4Quant(gert::TilingParse
 {
     OP_LOGD("GroupedDynamicHiF4QuantTiling", "Enter TilingPrepareForGroupedDynamicHiF4QuantTiling");
 
-    OP_CHECK_IF(context == nullptr, OP_LOGE("GroupedDynamicHiF4QuantTiling", "TilingParse context is null."),
+    OP_CHECK_IF(context == nullptr,
+                ReportTilingStageError("GroupedDynamicHiF4QuantTiling", "TilingParse context is null"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

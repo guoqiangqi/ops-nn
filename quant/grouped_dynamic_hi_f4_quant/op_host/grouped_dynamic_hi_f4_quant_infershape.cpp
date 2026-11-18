@@ -67,10 +67,14 @@ graphStatus InferShapeForGroupedDynamicHiF4Quant(gert::InferShapeContext* contex
     size_t xShapeSize = xShape->GetDimNum();
     size_t groupIdxShapeSize = groupIdxShape->GetDimNum();
     OP_CHECK_IF(groupIdxShapeSize != 1,
-                OP_LOGE(context->GetNodeName(), "group_index's shape must be 1D, but is %lu", groupIdxShapeSize),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "group_index",
+                                                         std::to_string(groupIdxShapeSize),
+                                                         "the rank of input group_index must be 1"),
                 return ge::GRAPH_FAILED);
     int64_t groupIdxDim0 = groupIdxShape->GetDim(0);
-    OP_CHECK_IF(groupIdxDim0 == 0, OP_LOGE(context->GetNodeName(), "group_index does not support empty tensor"),
+    OP_CHECK_IF(groupIdxDim0 == 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "group_index", "0",
+                                                         "empty tensor of input group_index is not supported"),
                 return ge::GRAPH_FAILED);
 
     // dynamic -2 (input x)
@@ -79,10 +83,10 @@ graphStatus InferShapeForGroupedDynamicHiF4Quant(gert::InferShapeContext* contex
         *scaleShape = *xShape;
         return ge::GRAPH_SUCCESS;
     } else {
-        OP_CHECK_IF(
-            xShapeSize != 2,
-            OP_LOGE(context->GetNodeName(), "input x is not UnknownRank, shape must be 2D, but is %lu", xShapeSize),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(xShapeSize != 2,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShapeSize),
+                                                             "the rank of input x must be 2"),
+                    return ge::GRAPH_FAILED);
     }
 
     int64_t dim0Size = (xShape->GetDim(0) / static_cast<int64_t>(BLOCK_SIZE) + groupIdxDim0); // 不带起始0

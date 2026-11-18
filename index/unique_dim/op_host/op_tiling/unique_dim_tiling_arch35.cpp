@@ -16,6 +16,16 @@
 
 namespace optiling {
 
+// Tiling阶段平台信息/策略类失败统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const char* name = opName == nullptr ? "UniqueDim" : opName;
+    OP_LOGE_LIBOPAPI_REPORT(name, "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 using namespace Ops::Base;
 
 constexpr int64_t TILE_SIZE = 512;
@@ -34,18 +44,24 @@ static inline int64_t CeilAlign(int64_t size, int64_t alignment)
 
 bool UniqueDimTilingHelper::DoTiling()
 {
-    OP_CHECK_IF(!GetPlatformInfo(), OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed."), return false);
-    OP_CHECK_IF(!GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo failed."), return false);
-    OP_CHECK_IF(!ReadAttrs(), OP_LOGE(context_->GetNodeName(), "ReadAttrs failed."), return false);
-    OP_CHECK_IF(!DoBlockTiling(), OP_LOGE(context_->GetNodeName(), "DoBlockTiling failed."), return false);
-    OP_CHECK_IF(!ComputeWorkspaces(), OP_LOGE(context_->GetNodeName(), "ComputeWorkspaces failed."), return false);
+    OP_CHECK_IF(!GetPlatformInfo(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetPlatformInfo failed."),
+                return false);
+    OP_CHECK_IF(!GetShapeInfo(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetShapeInfo failed."), return false);
+    OP_CHECK_IF(!ReadAttrs(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "ReadAttrs failed."), return false);
+    OP_CHECK_IF(!DoBlockTiling(), ReportTilingStageError(context_->GetNodeName(), "failed to compute the block tiling"),
+                return false);
+    OP_CHECK_IF(!ComputeWorkspaces(),
+                ReportTilingStageError(context_->GetNodeName(), "failed to compute the workspaces"), return false);
     return true;
 }
 
 bool UniqueDimTilingHelper::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_IF(nullptr == platformInfo, OP_LOGE(context_->GetNodeName(), "platform info is null"), return false);
+    OP_CHECK_IF(
+        nullptr == platformInfo,
+        ReportTilingStageError(context_->GetNodeName(), "the platform info obtained from the tiling context is null"),
+        return false);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
@@ -60,7 +76,9 @@ bool UniqueDimTilingHelper::GetPlatformInfo()
 bool UniqueDimTilingHelper::GetShapeInfo()
 {
     auto inputDesc = context_->GetInputDesc(0);
-    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE("GetShapeInfo", "input desc is null"), return false);
+    OP_CHECK_IF(inputDesc == nullptr,
+                ReportTilingStageError("UniqueDim", "the input desc obtained from the tiling context is null"),
+                return false);
 
     dataTypeX_ = inputDesc->GetDataType();
     dtSizeX_ = GetSizeByDataType(dataTypeX_);
@@ -70,7 +88,8 @@ bool UniqueDimTilingHelper::GetShapeInfo()
     int64_t dimNum = inputShape.GetDimNum();
 
     OP_CHECK_IF(dimNum > 8,
-                OP_LOGE(context_->GetNodeName(), "UniqueDim only supports up to 8 dimensions, got %ld.", dimNum),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(dimNum),
+                                                         "the rank of input x must not exceed 8"),
                 return false);
 
     // Read dim from attrs (attr index 0)
@@ -259,7 +278,8 @@ static ge::graphStatus TilingPrepare4UniqueDim(gert::TilingParseContext* context
 
 static ge::graphStatus Tiling4UniqueDim(gert::TilingContext* context)
 {
-    OP_CHECK_IF(nullptr == context, OP_LOGE("Tiling4UniqueDim", "context is NULL"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(nullptr == context, ReportTilingStageError("UniqueDim", "tiling context is null"),
+                return ge::GRAPH_FAILED);
 
     UniqueDimTilingData tiling;
     OP_LOGI(context->GetNodeName(), "Begin to do Tiling4UniqueDim");
@@ -267,7 +287,7 @@ static ge::graphStatus Tiling4UniqueDim(gert::TilingContext* context)
     UniqueDimTilingHelper helper(context);
 
     bool status = helper.DoTiling();
-    OP_CHECK_IF(!status, OP_LOGE(context->GetNodeName(), "DoTiling failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!status, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "DoTiling failed."), return ge::GRAPH_FAILED);
     helper.SetTilingData(&tiling);
 
     return ge::GRAPH_SUCCESS;

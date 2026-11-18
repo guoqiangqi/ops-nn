@@ -298,3 +298,65 @@ TEST_F(PSROIPoolingGradV2DTiling, RejectsOutputElementCountOverflow)
     Run(c, ge::GRAPH_FAILED);
 }
 } // namespace
+
+TEST_F(PSROIPoolingGradV2DTiling, err_core_num_zero_ez1008)
+{
+    TilingCase c; // 使用默认合法参数
+    const int64_t channels = c.outputDim * c.group * c.group;
+    gert::StorageShape xShape{{c.batch * c.rois, c.outputDim, c.group, c.group},
+                              {c.batch * c.rois, c.outputDim, c.group, c.group}};
+    gert::StorageShape roisShape{{c.batch, 5, c.rois}, {c.batch, 5, c.rois}};
+    gert::StorageShape yShape{{c.batch, channels, c.height, c.width}, {c.batch, channels, c.height, c.width}};
+
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    std::map<std::string, std::string> socInfo{
+        {"ai_core_cnt", "0"}, {"vector_core_cnt", "0"}, {"core_type_list", "AICore"}};
+    std::map<std::string, std::string> coreSpec{{"ub_size", "262144"}};
+    std::map<std::string, std::string> version{{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    platform.SetPlatformRes("SoCInfo", socInfo);
+    platform.SetPlatformRes("AICoreSpec", coreSpec);
+    platform.SetPlatformRes("version", version);
+    platform.SetCoreNumByCoreType("AICore");
+
+    struct CompileInfo {
+        uint64_t coreNum = 0;
+        uint64_t systemWorkspaceSize = 0;
+        uint64_t ubSize = 262144;
+    };
+    CompileInfo compileInfo{};
+
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl("PSROIPoolingGradV2D");
+    ASSERT_NE(op_impl, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_ptr = reinterpret_cast<gert::ContinuousVector*>(ws.get());
+
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&xShape, &roisShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"spatial_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0F)},
+                           {"output_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(c.outputDim)},
+                           {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(c.group)},
+                           {"input_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({c.height, c.width})}})
+                      .TilingData(param.get())
+                      .Workspace(ws_ptr)
+                      .Build();
+
+    gert::TilingContext* ctx = holder.GetContext<gert::TilingContext>();
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfo);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", coreSpec);
+    ctx->GetPlatformInfo()->SetPlatformRes("version", version);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+
+    EXPECT_EQ(op_impl->tiling(ctx), ge::GRAPH_FAILED);
+}
