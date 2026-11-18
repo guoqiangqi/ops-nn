@@ -19,7 +19,6 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
-#include "level0/fill.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -105,6 +104,16 @@ static inline bool CheckNotNull(const aclTensor* weight, const aclTensor* indice
     }
     if (maxIndices == nullptr) {
         OP_LOGE_WITH_INVALID_INPUT(kOpName, "max_indices");
+        return false;
+    }
+    return true;
+}
+
+static bool CheckNonEmpty(const aclTensor* tensor, const char* paramName)
+{
+    if (tensor->IsEmpty()) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(kOpName, paramName, op::ToString(tensor->GetViewShape()).GetString(),
+                                              "empty tensor is not supported");
         return false;
     }
     return true;
@@ -351,6 +360,11 @@ static aclnnStatus CheckParams(const aclTensor* weight, const aclTensor* indices
         return ACLNN_ERR_PARAM_NULLPTR;
     }
 
+    if (!CheckNonEmpty(weight, "weight") || !CheckNonEmpty(indices, "indices") || !CheckNonEmpty(offsets, "offsets") ||
+        (perSampleWeights != nullptr && !CheckNonEmpty(perSampleWeights, "per_sample_weight"))) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     if (!CheckDtypeValid(weight, indices, offsets, perSampleWeights, output, offset2bag, bagSize, maxIndices)) {
         return ACLNN_ERR_PARAM_INVALID;
@@ -381,26 +395,6 @@ static std::string getModeStr(const int64_t mode)
     return modeStr;
 }
 
-static bool FillEmptyBagOutput(aclTensor* output, int64_t value, aclOpExecutor* executor)
-{
-    if (output->IsEmpty()) {
-        return true;
-    }
-    const auto dims = op::ToShapeVector(output->GetViewShape());
-    auto shape = executor->AllocIntArray(dims.data(), dims.size());
-    auto scalar = executor->AllocScalar(value);
-    if (shape == nullptr || scalar == nullptr) {
-        return false;
-    }
-    const auto shapeTensor = executor->ConvertToTensor(shape, DataType::DT_INT64);
-    const auto valueTensor = executor->ConvertToTensor(scalar, output->GetDataType());
-    if (shapeTensor == nullptr || valueTensor == nullptr) {
-        return false;
-    }
-    const auto filled = l0op::Fill(shapeTensor, valueTensor, shape, executor);
-    return filled != nullptr && l0op::ViewCopy(filled, output, executor) != nullptr;
-}
-
 aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(const aclTensor* weight, const aclTensor* indices,
                                               const aclTensor* offsets, bool scaleGradByFreq, int64_t mode, bool sparse,
                                               const aclTensor* perSampleWeights, bool includeLastOffset,
@@ -426,30 +420,10 @@ aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(const aclTensor* weight, const acl
     auto uniqueExecutor = CREATE_EXECUTOR();
 
     // 固定写法，参数检查
-    const auto modeName = getModeStr(mode);
-    auto ret = CheckParams(weight, indices, offsets, modeName, perSampleWeights, includeLastOffset, output, offset2bag,
-                           bagSize, maxIndices);
+    auto ret = CheckParams(weight, indices, offsets, getModeStr(mode), perSampleWeights, includeLastOffset, output,
+                           offset2bag, bagSize, maxIndices);
     if (ret != ACLNN_SUCCESS) {
         return ret;
-    }
-
-    if (indices->IsEmpty()) {
-        const int64_t emptyMaxIndex = modeName == "max" && Ops::NN::AclnnUtil::IsRegbase() ? -1 : 0;
-        if (!FillEmptyBagOutput(output, 0, uniqueExecutor.get()) ||
-            !FillEmptyBagOutput(bagSize, 0, uniqueExecutor.get()) ||
-            !FillEmptyBagOutput(maxIndices, emptyMaxIndex, uniqueExecutor.get())) {
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Failed to initialize the empty bag outputs.");
-            return ACLNN_ERR_INNER_NULLPTR;
-        }
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
-
-    if (weight->IsEmpty() || offsets->IsEmpty()) {
-        *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
     }
 
     // 将输入weight,indices,offsets转换成连续的tensor

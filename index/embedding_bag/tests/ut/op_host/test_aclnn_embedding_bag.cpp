@@ -101,3 +101,31 @@ TEST_F(l2_embedding_bag_test, case_2)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+TEST_F(l2_embedding_bag_test, rejects_empty_inputs)
+{
+    for (int emptyInput = 0; emptyInput < 5; ++emptyInput) {
+        SCOPED_TRACE(emptyInput);
+        const vector<int64_t> weightShape = emptyInput == 0 ? vector<int64_t>{0, 3} :
+                                            emptyInput == 1 ? vector<int64_t>{10, 0} :
+                                                              vector<int64_t>{10, 3};
+        auto weight = TensorDesc(weightShape, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+        const int64_t indicesCount = emptyInput == 2 ? 0 : 4;
+        const int64_t bagCount = emptyInput == 3 ? 0 : 2;
+        const int64_t embeddingDim = emptyInput == 1 ? 0 : 3;
+        auto indices = TensorDesc({indicesCount}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 5);
+        auto offsets = TensorDesc({emptyInput == 3 ? 0 : 2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 4);
+        auto perSampleWeights = TensorDesc({emptyInput == 2 || emptyInput == 4 ? 0 : 4}, ACL_FLOAT, ACL_FORMAT_ND)
+                                    .ValueRange(0, 1);
+        auto output = TensorDesc({bagCount, embeddingDim}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto offset2bag = TensorDesc({indicesCount}, ACL_INT32, ACL_FORMAT_ND);
+        auto bagSize = TensorDesc({bagCount}, ACL_INT32, ACL_FORMAT_ND);
+        auto maxIndices = TensorDesc({bagCount}, ACL_INT32, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(
+            aclnnEmbeddingBag,
+            INPUT(weight, indices, offsets, false, int64_t{0}, false, perSampleWeights, false, int64_t{-1}),
+            OUTPUT(output, offset2bag, bagSize, maxIndices));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
