@@ -24,7 +24,6 @@
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/epilogue/block/block_epilogue_rotate_quant.h"
-#include "blaze/epilogue/block/block_epilogue_rotate_dual_level_quant_level0.h"
 #include "tensor_api/tensor.h"
 #if !defined(BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI) || BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI != 4
 #error "The selected Tensor header does not implement RotateDualLevelQuant pipeline ABI 4"
@@ -57,14 +56,14 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     using Policy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0, Schedule, 0, true>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<Policy, XType, Layout, XType, Layout, bfloat16_t, Layout, XType,
                                                     Layout>;
-    using Level0Epilogue = Blaze::Epilogue::Block::BlockEpilogueRotateDualLevelQuantLevel0<YType>;
-    using Level1Epilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<bfloat16_t, YType, Level1ScaleType>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<
+        bfloat16_t, YType, Level1ScaleType, Blaze::Epilogue::Fusion::DefaultFusion<YType, bfloat16_t>, true>;
     // ABI 4 extension contract: the final template argument selects grouped scheduling.
-    using MatmulKernel = Blaze::Gemm::Kernel::RotateDualLevelQuantKernel<ProblemShape, BlockMmad, Level0Epilogue,
-                                                                         Level1Epilogue, EnableGrouped>;
-    static_assert(MX_WORKSPACE_BYTES >= Level1Epilogue::NORMALIZED_WORKSPACE_BYTES,
+    using MatmulKernel = Blaze::Gemm::Kernel::RotateDualLevelQuantKernel<ProblemShape, BlockMmad, BlockEpilogue,
+                                                                         EnableGrouped>;
+    static_assert(MX_WORKSPACE_BYTES >= BlockEpilogue::NORMALIZED_WORKSPACE_BYTES,
                   "NN must reserve the complete normalized MX workspace");
-    static_assert(MAX_ROWS_PER_AIV <= Level1Epilogue::MAX_NORMALIZED_ROWS,
+    static_assert(MAX_ROWS_PER_AIV <= BlockEpilogue::MAX_NORMALIZED_ROWS,
                   "NN local-row capacity exceeds the normalized MX workspace");
 
     typename MatmulKernel::Params params{};
@@ -87,7 +86,7 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     params.groupParams.groupListType = data.groupListType;
     params.epiloguePipeline = {data.ubStageCount, data.ubWorkspaceStrideBytes};
 
-    auto& level0 = params.level0Params;
+    auto& level0 = params.epilogueParams.level0;
     level0.scaleGmAddr = level0ScaleGM;
     level0.scalesPerRow = data.level0ScalesPerRow;
     level0.tileRows = data.maxRowsPerAiv;
@@ -102,7 +101,7 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
         const float value = AscendC::Cast(level0.alpha);
         level0.needClamp = value > 0.0f && value < 1.0f;
     }
-    auto& level1 = params.level1Params;
+    auto& level1 = params.epilogueParams.mx;
     level1.outGmAddr = yGM;
     level1.scaleGmAddr = level1ScaleGM;
     level1.problemShape = params.problemShape;
