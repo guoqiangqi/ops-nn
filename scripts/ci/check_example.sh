@@ -43,7 +43,7 @@ done
 #搜索变更的文件名，将存在于valid_dirs清单中的算子保存到ops_name中
 
 ops_name=()
-mapfile -t lines < ${pr_file}
+mapfile -t lines < "${pr_file}"
 for file_path in "${lines[@]}"
 do
     # 去除前后空格
