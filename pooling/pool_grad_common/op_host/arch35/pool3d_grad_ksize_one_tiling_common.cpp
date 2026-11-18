@@ -102,6 +102,12 @@ ge::graphStatus Pool3DGradKsizeOneCommonTiling::DoOpTiling(gert::TilingContext* 
         if (wInner >= inputData_->wStride) {
             wInner = (wInner / inputData_->wStride) * inputData_->wStride;
         }
+        // 输出列数 wOutSlice = wInner/wStride 需为 ubBlockElems(32字节)的倍数,
+        // 否则 LoadGrad2D 逐行读时 DataCopyPad 会把每行补齐到 32 字节, grad 数据带 padding 导致 scatter 错位
+        int64_t wAlign = inputData_->wStride * ubBlockElems;
+        if (wInner >= wAlign) {
+            wInner = (wInner / wAlign) * wAlign;
+        }
         int64_t outRowBufElems = Ops::Base::CeilAlign(wInner, ubBlockElems);
         // 一个 y 块受 UB 预算约束, 最多容纳 maxRowsPerBlock 行
         int64_t maxRowsPerBlock = std::max(int64_t(1), yBufElems / outRowBufElems);

@@ -148,9 +148,16 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::LoadGrad2D(LocalTensor<T>& gradLoc
                                                          uint16_t wOutSlice)
 {
     DataCopyExtParams extParams;
-    extParams.blockCount = gradRows;
-    extParams.blockLen = wOutSlice * sizeof(T);
-    extParams.srcStride = (tilingData_.wOut - wOutSlice) * sizeof(T);
+    if (wOutSlice == tilingData_.wOut) {
+        // W 不拆, grad 整行连续, 单 block 连续读避免逐行 pad 到 32 字节
+        extParams.blockCount = 1;
+        extParams.blockLen = gradRows * wOutSlice * sizeof(T);
+        extParams.srcStride = 0;
+    } else {
+        extParams.blockCount = gradRows;
+        extParams.blockLen = wOutSlice * sizeof(T);
+        extParams.srcStride = (tilingData_.wOut - wOutSlice) * sizeof(T);
+    }
     extParams.dstStride = 0;
     extParams.rsv = 0;
     DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
@@ -172,6 +179,7 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::ProcessIdentity()
     }
 
     int64_t ubCapacity = tilingData_.ubBufferSize;
+    event_t mte2ToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
     for (int64_t offset = startElem; offset < endElem; offset += ubCapacity) {
         uint32_t elems = static_cast<uint32_t>((offset + ubCapacity > endElem) ? (endElem - offset) : ubCapacity);
         LocalTensor<T> gradLocal = inQue_.AllocTensor<T>();
@@ -183,8 +191,11 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::ProcessIdentity()
         extParams.rsv = 0;
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
         DataCopyPad(gradLocal, gradGm_[offset], extParams, padParams);
+        // 纯 MTE2(grad->UB) -> MTE3(UB->y): EnQue/DeQue 只覆盖 V 单元与 MTE 的事件, 需显式补 MTE2->MTE3 同步
+        SetFlag<HardEvent::MTE2_MTE3>(mte2ToMte3);
         inQue_.EnQue(gradLocal);
         gradLocal = inQue_.DeQue<T>();
+        WaitFlag<HardEvent::MTE2_MTE3>(mte2ToMte3);
         DataCopyPad(yGm_[offset], gradLocal, extParams);
         inQue_.FreeTensor(gradLocal);
     }
@@ -370,7 +381,8 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BuildBlock(int64_t startRow, int64
     DataCopyExtParams outParams;
     outParams.blockCount = static_cast<uint16_t>(rowsInBlock);
     outParams.blockLen = wSliceLen * sizeof(T);
-    outParams.srcStride = (tilingData_.outRowBufElems - wSliceLen) * sizeof(T);
+    // UB 侧 srcStride 单位是 32 字节块, 减去 blockLen 自动补齐量后按块换算
+    outParams.srcStride = static_cast<uint32_t>((tilingData_.outRowBufElems - wSliceLen) * sizeof(T) / 32);
     outParams.dstStride = (tilingData_.wIn - wSliceLen) * sizeof(T);
     outParams.rsv = 0;
     DataCopyPad(yGm_[startRow * tilingData_.wIn + wSliceStart], yOut, outParams);
@@ -538,7 +550,8 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::ScatterRowWiseW(LocalTensor<T>& yB
             }
             inQue_.FreeTensor(gradLocal);
         }
-        r += tilingData_.sH;
+        // 逐行推进, 不能 r += sH: 跨 d 边界时 h 重置会漏掉下一个 d 平面的 strided 行
+        ++r;
     }
 }
 
