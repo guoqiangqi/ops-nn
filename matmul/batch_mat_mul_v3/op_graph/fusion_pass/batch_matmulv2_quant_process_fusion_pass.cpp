@@ -125,25 +125,32 @@ ge::Status BatchMatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::Cus
         std::vector<ge::GNodePtr> fusionNodes;
         std::vector<ge::GNodePtr> nodesToRemove;
         const std::vector<ge::GNode> matchedNodes = {*quantInput.first, *dequantNode, *cubeNode};
+        weightFormatChanged_ = false; // 每个 cube 处理前重置（串行无并发）
         // 匹配到量化链即报 match（含 UNDEFINED/double-quant 让位等主动跳过场景, 对齐旧框架
         // match_times 全托管语义——json 中始终有条目, 不再出现整 pass 静默）
         ReportMatch(matchedNodes, passContext, kPassName);
         FUSION_PASS_CHECK(
             OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) != ge::SUCCESS,
             OPS_LOG_E(kPassName, "Quant process failed for node[%s].", NodeNameOf(cube).c_str()), return ge::FAILED);
-        if (!fusionNodes.empty()) {
-            // Run 式 pass 需自行上报融合结果（GE/Baize 等测试框架依赖 fusion_result.json 判定命中）；
-            // ReportFusion 内部弱符号探测，UT 环境无实现时自动跳过。
-            // 上报须在节点删除之前：GE ReportFuse 的 ConvertGNodes 对已删节点 weak_ptr 悬空会失败
-            // （对齐 conv 家族 ConvFusionBasePass::ReportFuseNodes 先例）。
-            std::vector<ge::GNode> nodesAfterFuse;
+        // effect 上报统一收口：载体 = 新增融合节点（BIAS_OPTIMIZE/ROLLBACK）；UNDEFINED 跳过路径
+        // （含 double-quant 让位与纯 unknown-shape）原版旧框架按"返回 SUCCESS 即记 effect=1"语义
+        // （原始算子实测 UNDEFINED 路径 effect=1）, 载体退化为原节点集合。FAILED 不报。
+        // 上报须在节点删除之前：GE ReportFuse 的 ConvertGNodes 对已删节点 weak_ptr 悬空会失败。
+        std::vector<ge::GNode> nodesAfterFuse;
+        if (fusionNodes.empty()) {
+            nodesAfterFuse = matchedNodes;
+        } else {
             nodesAfterFuse.reserve(fusionNodes.size());
             for (const auto& node : fusionNodes) {
                 if (node != nullptr) {
                     nodesAfterFuse.emplace_back(*node);
                 }
             }
-            ReportFusion(matchedNodes, nodesAfterFuse, passContext, kPassName);
+        }
+        ReportFusion(matchedNodes, nodesAfterFuse, passContext, kPassName);
+        if (weightFormatChanged_) {
+            OPS_LOG_I(kPassName, "[OPS_NN_BATCHMATMULV2_QUANT_PROCESS] changed weight format for double-quant.");
+        } else if (!fusionNodes.empty()) {
             OPS_LOG_I(kPassName, "[OPS_NN_BATCHMATMULV2_QUANT_PROCESS] optimized BatchMatMulV2 quant chain.");
         }
         for (const auto& node : nodesToRemove) {
@@ -152,7 +159,7 @@ ge::Status BatchMatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::Cus
                 OPS_LOG_E(kPassName, "Remove node of node[%s] failed after quant process.", NodeNameOf(cube).c_str()),
                 return ge::FAILED);
         }
-        changed = changed || !fusionNodes.empty();
+        changed = changed || !nodesAfterFuse.empty();
     }
     return changed ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED;
 }
@@ -218,6 +225,8 @@ ge::Status BatchMatmulV2QuantProcessFusionPass::GetQuantProcessMode(const ge::GN
             weightDesc.SetOriginFormat(ge::FORMAT_HWCN);
             weightDesc.SetFormat(ge::FORMAT_HWCN);
             (void)cubeNode->UpdateInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc);
+            // 图已变更（weight Format 置 HWCN），Run 依据此标记补报 effect（原始算子该场景 effect=1）
+            weightFormatChanged_ = true;
         }
         return ge::SUCCESS;
     }

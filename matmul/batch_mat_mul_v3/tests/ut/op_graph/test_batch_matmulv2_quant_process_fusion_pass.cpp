@@ -490,7 +490,9 @@ TEST(BatchMatmulV2QuantProcessFusionPassTest, weightIsAscendQuantSkip)
     ProbeBatchMatmulV2QuantProcessFusionPass pass;
     pass.cubeSupported = true;
     CustomPassContext passContext;
-    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    // double-quant 让位场景改写了 weight Format（HWCN）——图已变更, Run 返回 SUCCESS
+    // （对齐原版语义: 该场景旧框架记 effect=1; 旧断言 NOT_CHANGED 系未报 effect 时代的过时预期）
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
     EXPECT_EQ(CountByType(graph, "QuantBiasOptimization"), 0);
     EXPECT_EQ(CountByType(graph, "QuantWeightRollBack"), 0);
     EXPECT_EQ(CountByName(graph, "quant"), 1);
@@ -531,7 +533,8 @@ TEST(BatchMatmulV2QuantProcessFusionPassTest, unknownWeightShapeSkip)
     ProbeBatchMatmulV2QuantProcessFusionPass pass;
     pass.cubeSupported = true;
     CustomPassContext passContext;
-    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    // UNDEFINED 跳过场景：原版 Fusion 返回 SUCCESS（旧框架记 effect=1）, Run 同构返回 SUCCESS
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
     EXPECT_EQ(CountByType(graph, "QuantBiasOptimization"), 0);
     EXPECT_EQ(CountByType(graph, "QuantWeightRollBack"), 0);
     EXPECT_EQ(CountByName(graph, "quant"), 1);

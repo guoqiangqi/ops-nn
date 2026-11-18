@@ -94,19 +94,25 @@ ge::Status MatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
         FUSION_PASS_CHECK(
             OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) != ge::SUCCESS,
             OPS_LOG_E(kPassName, "Quant process failed for node[%s].", NodeNameOf(cube).c_str()), return ge::FAILED);
-        if (!fusionNodes.empty()) {
-            // Run 式 pass 需自行上报融合结果（GE/Baize 等测试框架依赖 fusion_result.json 判定命中）；
-            // ReportFusion 内部弱符号探测，UT 环境无实现时自动跳过。
-            // 上报须在节点删除之前：GE ReportFuse 的 ConvertGNodes 对已删节点 weak_ptr 悬空会失败
-            // （对齐 conv 家族 ConvFusionBasePass::ReportFuseNodes 先例）。
-            std::vector<ge::GNode> nodesAfterFuse;
+        // effect 上报统一收口：载体 = 新增融合节点（BIAS_OPTIMIZE/ROLLBACK）；UNDEFINED 跳过
+        // （unknown-shape）原版旧框架按"返回 SUCCESS 即记 effect=1"语义（原始算子实测同）,
+        // 载体退化为原节点集合。FAILED 不报。上报须在节点删除之前：GE ReportFuse 的
+        // ConvertGNodes 对已删节点 weak_ptr 悬空会失败（conv 家族先例）。
+        std::vector<ge::GNode> nodesAfterFuse;
+        if (fusionNodes.empty()) {
+            nodesAfterFuse = matchedNodes;
+        } else {
             nodesAfterFuse.reserve(fusionNodes.size());
             for (const auto& node : fusionNodes) {
                 if (node != nullptr) {
                     nodesAfterFuse.emplace_back(*node);
                 }
             }
-            ReportFusion(matchedNodes, nodesAfterFuse, passContext, kPassName);
+        }
+        ReportFusion(matchedNodes, nodesAfterFuse, passContext, kPassName);
+        if (fusionNodes.empty()) {
+            OPS_LOG_I(kPassName, "[OPS_NN_MATMULV2_QUANT_PROCESS] skipped quant chain for unknown shape.");
+        } else {
             OPS_LOG_I(kPassName, "[OPS_NN_MATMULV2_QUANT_PROCESS] optimized MatMulV2 quant chain.");
         }
         for (const auto& node : nodesToRemove) {
@@ -115,7 +121,7 @@ ge::Status MatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
                 OPS_LOG_E(kPassName, "Remove node of node[%s] failed after quant process.", NodeNameOf(cube).c_str()),
                 return ge::FAILED);
         }
-        changed = changed || !fusionNodes.empty();
+        changed = changed || !nodesAfterFuse.empty();
     }
     return changed ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED;
 }

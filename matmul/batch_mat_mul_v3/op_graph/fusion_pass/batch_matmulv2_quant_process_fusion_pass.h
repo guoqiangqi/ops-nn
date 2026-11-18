@@ -39,6 +39,10 @@ protected:
 
 private:
     std::vector<int64_t> GetBiasShape(const ge::GNodePtr& cubeNode) const;
+
+    // double-quant 分支改写 weight Format(HWCN) 的标记：该场景图已变更，Run 需补报 effect
+    // （对齐旧框架语义——原始算子此场景 fusion_result.json 的 effect_times=1）
+    bool weightFormatChanged_ = false;
 };
 } // namespace ops
 

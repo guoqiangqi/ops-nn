@@ -456,7 +456,9 @@ TEST(MatmulV2QuantProcessFusionPassTest, unknownShapeSkip)
     ProbeMatmulV2QuantProcessFusionPass pass;
     pass.cubeSupported = true;
     CustomPassContext passContext;
-    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    // UNDEFINED 跳过场景：原版 Fusion 返回 SUCCESS（旧框架记 effect=1）, Run 同构返回 SUCCESS
+    // （NOT_CHANGED 仅表示未匹配——见 skipsOtherCubeType 等用例）
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
     EXPECT_EQ(CountByType(graph, "QuantBiasOptimization"), 0);
     EXPECT_EQ(CountByType(graph, "QuantWeightRollBack"), 0);
     EXPECT_EQ(CountByName(graph, "quant"), 1);
