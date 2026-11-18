@@ -480,21 +480,22 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::BackwardDispatch(LocalTensor<T>& y
     int64_t dhIn = tilingData_.dIn * tilingData_.hIn;
     int64_t hOut = tilingData_.hOut;
 
+    bool wAligned = (wOutSlice % (32 / sizeof(T)) == 0);
     bool needPack = (wOutSlice < vlT1) && (hOut * wOutSlice < vlT1);
     bool dhwPackable = needPack && (tilingData_.dOut * hOut * wOutSlice >= vlT1);
 
     if (wOutSlice >= vlT1) {
         // W 拆
         ScatterRowWiseW(yBlock, startRow, rowsInBlock, wOut0, wOutSlice, vlT1);
-    } else if (dhwPackable && rowsInBlock % tilingData_.hIn == 0) {
-        // D·H·W 打包
+    } else if (wAligned && dhwPackable && rowsInBlock % tilingData_.hIn == 0) {
+        // D·H·W 打包（grad 每行 32 字节对齐才无 pad 错位）
         ScatterDHWPacked(yBlock, startRow, rowsInBlock, wOut0, wOutSlice, vlT1, magicW, shiftW, magicHW, shiftHW);
-    } else if (needPack && tilingData_.ncTotal > 1 && rowsInBlock % dhIn == 0) {
+    } else if (wAligned && needPack && tilingData_.ncTotal > 1 && rowsInBlock % dhIn == 0) {
         // NC·D·H·W 打包
         ScatterNCPacked(yBlock, startRow, rowsInBlock, wOut0, wOutSlice, vlT1, magicW, shiftW, magicHW, shiftHW,
                         magicDHW, shiftDHW);
     } else {
-        // H·W 打包（含 h·w 装不下 d·h·w 时的逐行打包, 以及 D·H·W/NC 对齐失败的兜底）
+        // H·W 打包（wOutSlice 非 32 字节对齐时内部退化为逐行读, 避免 LoadGrad2D 补齐到 32 导致错位）
         ScatterRowWiseHw(yBlock, startRow, rowsInBlock, wOut0, wOutSlice, vlT1, magicW, shiftW);
     }
 }
@@ -584,8 +585,8 @@ __aicore__ inline void Pool3DGradKsizeOne<T>::ScatterRowWiseHw(LocalTensor<T>& y
         int64_t gradOff = nc * dhwOut + dOutIdx * hwOut + hOutIdx * wOut + wOut0;
         __ubuf__ T* yBaseAddr = (__ubuf__ T*)yBlock.GetPhyAddr() + r * tilingData_.outRowBufElems;
 
-        // H·W 打包
-        int64_t hPack = vlT1 / wOutSlice;
+        // H·W 打包: wOutSlice 非 32 字节对齐时退化为逐行读, 避免 LoadGrad2D 多行时每行补齐到 32 导致 grad 带 padding
+        int64_t hPack = (wOutSlice % (32 / sizeof(T)) == 0) ? (vlT1 / wOutSlice) : 1;
         int64_t rowsAvailD = tilingData_.hOut - hOutIdx;
         int64_t rowsAvailBlock = (rowsInBlock - r + tilingData_.sH - 1) / tilingData_.sH;
         int64_t rowsInPack = hPack < rowsAvailD ? hPack : rowsAvailD;
