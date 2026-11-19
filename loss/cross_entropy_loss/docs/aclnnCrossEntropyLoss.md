@@ -153,7 +153,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>ignoreIndex（int64_t）</td>
     <td>输入</td>
     <td>指定被忽略的标签值。</td>
-    <td>在Ascend 950PR&950DT系列产品上，取值不能超出target数据类型能表示的数值范围，超出时返回参数校验失败。</td>
+    <td>-</td>
     <td>INT64</td>
     <td>-</td>
     <td>-</td>

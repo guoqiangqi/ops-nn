@@ -155,7 +155,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>ignoreIndex (int64_t)</td>
     <td>Input</td>
     <td>Specifies the label value to be ignored.</td>
-    <td>On the Ascend 950PR&950DT products, the value must be within the range that the target data type can represent. Otherwise, parameter validation fails.</td>
+    <td>-</td>
     <td>INT64</td>
     <td>-</td>
     <td>-</td>

@@ -85,7 +85,7 @@
     <tr>
       <td>ignoreIndex</td>
       <td>可选属性</td>
-      <td><ul><li>指定被忽略的标签值。</li><li>默认值为-100。</li><li>在Ascend 950PR&950DT系列产品上，取值不能超出target数据类型能表示的数值范围，超出时返回校验失败。</li></ul></td>
+      <td><ul><li>指定被忽略的标签值。</li><li>默认值为-100。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -143,6 +143,7 @@
 ## 约束说明
 
   - target仅支持类标签索引，不支持概率输入。
+  - 在Ascend 950PR&950DT系列产品上，ignoreIndex取值不能超出target数据类型能表示的数值范围，超出时返回校验失败。
   - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
 
 ## 调用说明
