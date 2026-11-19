@@ -13,8 +13,11 @@
 
 #include <cstdint>
 
+// 方案1（低同步密度）第 1 步：事件号改为编译期常量（默认 0 = TPipe 动态分配）。
+// 固定事件号后 set_flag/wait_flag 的事件号可被常量折叠，省掉每条事件的运行时 id 装载；
+// EVID_* 已按方向审计无冲突（MTE2→MTE1 恰好用满 0..7）。
 #ifndef FC2D_FIXED_EVID
-#define FC2D_FIXED_EVID 0
+#define FC2D_FIXED_EVID 1
 #endif
 
 #include "fused_multi_conv2d_tensorutils.h"
