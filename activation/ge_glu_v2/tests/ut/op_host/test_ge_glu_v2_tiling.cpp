@@ -1642,3 +1642,122 @@ TEST_F(GeGluV2Tiling, ge_glu_v2_tiling_006_vreduce)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 302);
 }
+
+namespace {
+class GeGluV2GraphTiling : public testing::Test {
+protected:
+    void SetUp() override
+    {
+        compileInfo_.totalCoreNum = 40;
+        compileInfo_.ubSizePlatForm = 196608;
+        compileInfo_.isAscend310P = false;
+        compileInfo_.isRegbase = false;
+        ASSERT_TRUE(platformInfo_.Init());
+        auto implementation = gert::OpImplRegistry::GetInstance().GetOpImpl("GeGluV2");
+        ASSERT_NE(implementation, nullptr);
+        tiling_ = implementation->tiling;
+        ASSERT_NE(tiling_, nullptr);
+    }
+
+    gert::KernelRunContextHolder MakeContext(bool withDim = true)
+    {
+        std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+        if (withDim) {
+            attrs.emplace_back("dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1));
+            attrs.emplace_back("approximate", Ops::NN::AnyValue::CreateFrom<int64_t>(1));
+            attrs.emplace_back("activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false));
+        }
+        return gert::TilingContextFaker()
+            .SetOpType("GeGluV2")
+            .NodeIoNum(1, 2)
+            .IrInstanceNum({1})
+            .InputShapes({&inputShape_})
+            .OutputShapes({&outputShape_, &outputShape_})
+            .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeAttrs(attrs)
+            .CompileInfo(&compileInfo_)
+            .PlatformInfo(&platformInfo_)
+            .TilingData(tilingData_.get())
+            .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace_.get()))
+            .Build();
+    }
+
+    static void SetInput(gert::TilingContext* context, size_t index, void* value)
+    {
+        reinterpret_cast<gert::KernelContext*>(context)->MutableInput(index)->Set(value, nullptr);
+    }
+
+    // Graph tiling supplies StorageShape metadata, without a Tensor or tensor value.
+    gert::StorageShape inputShape_ = {{8, 4}, {4, 8}};
+    gert::StorageShape outputShape_ = {{8, 2}, {4, 4}};
+    optiling::GeGluV2CompileInfo compileInfo_;
+    fe::PlatFormInfos platformInfo_;
+    decltype(gert::OpImplRegistry::GetInstance().GetOpImpl("GeGluV2")->tiling) tiling_ = nullptr;
+    decltype(gert::TilingData::CreateCap(4096)) tilingData_ = gert::TilingData::CreateCap(4096);
+    decltype(gert::ContinuousVector::Create<size_t>(1)) workspace_ = gert::ContinuousVector::Create<size_t>(1);
+};
+
+TEST_F(GeGluV2GraphTiling, storage_shape_metadata_without_tensor)
+{
+    auto holder = MakeContext();
+    auto context = holder.GetContext<gert::TilingContext>();
+    SetInput(context, 0, &inputShape_);
+    ASSERT_EQ(context->GetInputShape(0), &inputShape_);
+    ASSERT_NE(context->GetInputDesc(0), nullptr);
+
+    ASSERT_EQ(tiling_(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetTilingKey(), 101);
+    EXPECT_EQ(context->GetBlockDim(), 4);
+    // All serialized fields are int64_t; these indices follow the host tiling declaration.
+    constexpr size_t REAL_CORE_NUM_INDEX = 6;
+    constexpr size_t NY_INDEX = 11;
+    auto result = reinterpret_cast<const int64_t*>(context->GetRawTilingData()->GetData());
+    EXPECT_EQ(result[NY_INDEX], 4);
+    EXPECT_EQ(result[REAL_CORE_NUM_INDEX], 4);
+}
+
+TEST_F(GeGluV2GraphTiling, null_context_is_rejected) { EXPECT_EQ(tiling_(nullptr), ge::GRAPH_FAILED); }
+
+TEST_F(GeGluV2GraphTiling, missing_input_shape_is_rejected)
+{
+    auto holder = MakeContext();
+    auto context = holder.GetContext<gert::TilingContext>();
+    SetInput(context, 0, nullptr);
+    ASSERT_EQ(context->GetInputShape(0), nullptr);
+    ASSERT_NE(context->GetInputDesc(0), nullptr);
+    EXPECT_EQ(tiling_(context), ge::GRAPH_FAILED);
+}
+
+TEST_F(GeGluV2GraphTiling, missing_compile_info_is_rejected)
+{
+    auto holder = MakeContext();
+    auto context = holder.GetContext<gert::TilingContext>();
+    SetInput(context, 3, nullptr);
+    ASSERT_EQ(context->GetCompileInfo<optiling::GeGluV2CompileInfo>(), nullptr);
+    EXPECT_EQ(tiling_(context), ge::GRAPH_FAILED);
+}
+
+TEST_F(GeGluV2GraphTiling, missing_dim_is_rejected)
+{
+    auto holder = MakeContext(false);
+    auto context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context->GetAttrs(), nullptr);
+    ASSERT_EQ(context->GetAttrs()->GetAttrPointer<int64_t>(0), nullptr);
+    EXPECT_EQ(tiling_(context), ge::GRAPH_FAILED);
+    EXPECT_EQ(context->GetRawTilingData()->GetDataSize(), 0);
+}
+
+TEST_F(GeGluV2GraphTiling, missing_node_metadata_is_rejected)
+{
+    auto holder = MakeContext();
+    auto context = holder.GetContext<gert::TilingContext>();
+    auto kernel = reinterpret_cast<gert::KernelContext*>(context);
+    auto nodeInfo = kernel->GetContext()->compute_node_info;
+    kernel->GetContext()->compute_node_info = nullptr;
+    EXPECT_EQ(context->GetInputDesc(0), nullptr);
+    EXPECT_EQ(tiling_(context), ge::GRAPH_FAILED);
+    kernel->GetContext()->compute_node_info = nodeInfo;
+}
+} // namespace
