@@ -1,0 +1,283 @@
+{
+  "stats": {
+    "file": "index/sparse_segment_mean/tests/st/arch35/sparse_segment_mean_l1_functional.csv",
+    "original_rows": 468,
+    "kept_rows": 401,
+    "dropped": {
+      "EMPTY_TENSOR": 0,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 67,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_062"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_069"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_073"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_079"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_118"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_177"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_178"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_184"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_186"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_187"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_189"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_193"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_194"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_195"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_197"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_199"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_201"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_202"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_204"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_206"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_208"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_210"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_211"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_212"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_214"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_216"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_217"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_219"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_220"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_221"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_223"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_228"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_229"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_230"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_231"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_234"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_235"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_237"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_239"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_240"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_242"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_248"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_249"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_250"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_252"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_255"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_256"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_258"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_261"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_262"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_265"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_266"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_269"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_270"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_272"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_273"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_276"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_277"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_281"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_upboundary_highpre_284"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_328"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_441"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_454"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_456"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_627"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_638"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L1_647"
+    }
+  ]
+}

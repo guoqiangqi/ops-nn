@@ -1,0 +1,43 @@
+{
+  "stats": {
+    "file": "index/sparse_segment_mean/tests/st/arch35/sparse_segment_mean_l0_functional.csv",
+    "original_rows": 36,
+    "kept_rows": 29,
+    "dropped": {
+      "EMPTY_TENSOR": 0,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 7,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L0_006"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L0_019"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L0_020"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L0_bound_029"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L0_bound_030"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L0_bound_032"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "sparse_segment_mean_L0_bound_034"
+    }
+  ]
+}

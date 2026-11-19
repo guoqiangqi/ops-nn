@@ -1,0 +1,55 @@
+{
+  "stats": {
+    "file": "index/segment_sum/tests/st/arch35/segment_sum_l0_functional.csv",
+    "original_rows": 39,
+    "kept_rows": 29,
+    "dropped": {
+      "EMPTY_TENSOR": 3,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 7,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L0_003"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L0_014"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L0_021"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L0_empty_028"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L0_empty_029"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L0_empty_030"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L0_bound_033"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L0_bound_034"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L0_bound_036"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L0_bound_038"
+    }
+  ]
+}

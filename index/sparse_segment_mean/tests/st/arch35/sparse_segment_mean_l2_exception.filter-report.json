@@ -1,0 +1,14 @@
+{
+  "stats": {
+    "file": "index/sparse_segment_mean/tests/st/arch35/sparse_segment_mean_l2_exception.csv",
+    "original_rows": 29,
+    "kept_rows": 29,
+    "dropped": {
+      "EMPTY_TENSOR": 0,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 0,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": []
+}

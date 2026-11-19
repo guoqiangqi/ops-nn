@@ -1,0 +1,14 @@
+{
+  "stats": {
+    "file": "index/scatter_add_with_sorted/tests/st/arch35/scatter_add_with_sorted_l2_exception.csv",
+    "original_rows": 18,
+    "kept_rows": 18,
+    "dropped": {
+      "EMPTY_TENSOR": 0,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 0,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": []
+}

@@ -1,0 +1,447 @@
+{
+  "stats": {
+    "file": "index/gather_nd/tests/st/arch35/gather_nd_l1_functional.csv",
+    "original_rows": 459,
+    "kept_rows": 351,
+    "dropped": {
+      "EMPTY_TENSOR": 108,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 0,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_424"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_426"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_428"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_438"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_440"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_451"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_457"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_474"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_476"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_504"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_505"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_507"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_508"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_512"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_516"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_523"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_526"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_529"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_533"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_537"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_559"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_572"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_578"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_590"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_596"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_602"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_608"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_619"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_621"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_630"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_643"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_651"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_652"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_656"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_659"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_665"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_671"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_675"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_679"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_687"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_706"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_714"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_752"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_772"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_777"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_782"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_787"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_788"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_791"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_811"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_828"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_841"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_846"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_848"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_852"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_864"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_872"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_873"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_879"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_893"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_912"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_919"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_926"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_938"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_952"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_955"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_967"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_977"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_979"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_986"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_990"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_998"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1004"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1010"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1016"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1027"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1040"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1048"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1053"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1056"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1066"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1080"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1096"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1099"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1110"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1117"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1128"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1132"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1134"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1147"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1153"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1163"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1182"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1197"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1201"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1210"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1229"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1250"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1271"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1294"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1297"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1300"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1308"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1317"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1325"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1332"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1334"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L1_empty_highpre_1353"
+    }
+  ]
+}

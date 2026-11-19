@@ -1,0 +1,14 @@
+{
+  "stats": {
+    "file": "index/scatter_elements/tests/st/arch35/scatter_elements_l2_exception.csv",
+    "original_rows": 20,
+    "kept_rows": 20,
+    "dropped": {
+      "EMPTY_TENSOR": 0,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 0,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": []
+}

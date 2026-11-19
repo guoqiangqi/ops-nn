@@ -1,0 +1,359 @@
+{
+  "stats": {
+    "file": "index/scatter_add/tests/st/arch35/scatter_add_l1_functional.csv",
+    "original_rows": 470,
+    "kept_rows": 384,
+    "dropped": {
+      "EMPTY_TENSOR": 76,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 10,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_027"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_141"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_294"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_311"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_318"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_321"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_329"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_333"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_342"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_352"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_353"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_371"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_372"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_376"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_378"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_380"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_382"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_385"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_390"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_391"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_393"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_398"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_399"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_401"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_402"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_403"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_405"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_409"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_423"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_424"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_449"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_453"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_454"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_462"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_464"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_468"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_471"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_486"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_510"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_518"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_523"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_529"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_535"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_546"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_550"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_558"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_568"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_589"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_591"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_592"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_593"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_595"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_596"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_599"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_611"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_617"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_629"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_641"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_652"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_660"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_662"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_668"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_679"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_691"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_698"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_730"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_731"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_732"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_733"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_734"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_735"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_736"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_737"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_738"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_739"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_741"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_742"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_743"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L1_empty_highpre_744"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_upboundary_highpre_771"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_upboundary_highpre_903"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_upboundary_highpre_911"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_rangebound_highpre_986"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_1063"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_1137"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L1_1199"
+    }
+  ]
+}

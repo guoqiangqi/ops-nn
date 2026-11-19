@@ -1,0 +1,63 @@
+{
+  "stats": {
+    "file": "pooling/avg_pool/tests/st/arch35/avg_pool_l0_functional.csv",
+    "original_rows": 73,
+    "kept_rows": 61,
+    "dropped": {
+      "EMPTY_TENSOR": 6,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 6,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "avg_pool_L0_empty_020"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "avg_pool_L0_empty_021"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "avg_pool_L0_empty_022"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "avg_pool_L0_empty_023"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "avg_pool_L0_empty_024"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "avg_pool_L0_empty_025"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "avg_pool_L0_bound_030"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "avg_pool_L0_bound_031"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "avg_pool_L0_033"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "avg_pool_L0_036"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "avg_pool_L0_zero_x_float16_negative"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "avg_pool_L0_int64_divisor_001"
+    }
+  ]
+}

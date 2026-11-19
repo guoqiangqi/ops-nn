@@ -1,0 +1,12 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,tensor_formats,scalar_dtypes,attributes,output_tensor_indexes,precision_tolerances,absolute_precision,input_data_ranges,scalar_data_ranges,normal_distribution,remark
+aclnnFlip_L2_exc_dtype_001,aclnnFlip,"((49214219,),(49214219,),)","('complex32','complex32',)","('ND','ND',)",,"{""dims"":[]}","(1,)",,,"((2,10,),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+aclnnFlip_L2_exc_dtype_002,aclnnFlip,"((50316497,),(50316497,),)","('float4_e1m2','float4_e1m2',)","('ND','ND',)",,"{""dims"":[-1]}","(1,)",,,"((-0.75,-0.75,),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+aclnnFlip_L2_exc_format_003,aclnnFlip,"((2,6,4,2,195232,),(2,6,4,2,195232,),)","('int32','int32',)","('FRACTAL_NZ','ND',)",,"{""dims"":[3]}","(1,)",,,"((-1000,-10,),)",,,format不支持; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+aclnnFlip_L2_exc_dtype_004,aclnnFlip,"((2,6233982,2,2,),(2,6233982,2,2,),)","('int8','bfloat16',)","('ND','ND',)",,"{""dims"":[-3,-1,-3]}","(1,)",,,"((-2,-1,),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+aclnnFlip_L2_exc_dtype_005,aclnnFlip,"((97417085,),(97417085,),)","('float32','bool',)","('ND','ND',)",,"{""dims"":[-1]}","(1,)",,,"((-2,-1,),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+aclnnFlip_L2_exc_format_006,aclnnFlip,"((5,5,1249,5,140,),(5,5,1249,5,140,),)","('int16','int16',)","('ND','FRACTAL_NZ',)",,"{""dims"":[]}","(1,)",,,"((-10,-2,),)",,,format不支持; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+aclnnFlip_L2_exc_dup_007,aclnnFlip,"((18,21,17,1,15,4,),(18,21,17,1,15,4,),)","('int16','int16',)","('ND','ND',)",,"{""dims"":[0,0]}","(1,)",,,"((-2,-1,),)",,,数组元素重复; expect ACL_ERROR_INVALID_PARAM
+aclnnFlip_L2_exc_missing_008,aclnnFlip,"(None,(3,9,2,520,2,9117,2,),)","('complex128','complex128',)","('ND','ND',)",,"{""dims"":[2]}","(1,)",,,"((-1,1,),)",,,必选参数缺失; expect ACL_ERROR_INVALID_PARAM
+aclnnFlip_L2_exc_dimval_009,aclnnFlip,"((5,1,4,6,5,4,1987,),(5,1,4,6,5,4,1987,),)","('float32','bool',)","('ND','ND',)",,"{""dims"":[]}","(1,)",,,"((1,1,),)",,,维度下溢; expect ACL_ERROR_INVALID_DIMENSION
+aclnnFlip_L2_exc_constraint_010,aclnnFlip,"((77,12282,3,),(77,12282,3,),)","('int32','int32',)","('ND','ND',)",,"{""dims"":[999]}","(1,)",,,"((0,1,),)",,,EX-S1; 约束违反; expect ACL_ERROR_INVALID_PARAM
+aclnnFlip_L2_exc_constraint_011,aclnnFlip,"((213,189,139,),(213,189,139,),)","('uint16','uint16',)","('ND','ND',)",,"{""dims"":[-1]}","(1,)",,,"((1,2,),)",,,EX-S2; 约束违反; expect ACL_ERROR_INVALID_PARAM

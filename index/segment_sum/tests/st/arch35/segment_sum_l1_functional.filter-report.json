@@ -1,0 +1,651 @@
+{
+  "stats": {
+    "file": "index/segment_sum/tests/st/arch35/segment_sum_l1_functional.csv",
+    "original_rows": 469,
+    "kept_rows": 310,
+    "dropped": {
+      "EMPTY_TENSOR": 89,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 70,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_004"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_056"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_152"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_180"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_208"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_259"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_266"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_273"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_274"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_275"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_276"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_277"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_282"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_287"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_299"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_321"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_326"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_329"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_330"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_332"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_333"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_338"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_339"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_344"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_348"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_354"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_355"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_356"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_357"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_364"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_377"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_382"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_384"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_400"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_401"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_403"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_404"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_405"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_411"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_415"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_416"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_418"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_424"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_429"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_435"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_455"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_463"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_464"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_471"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_474"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_475"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_479"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_486"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_490"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_495"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_500"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_526"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_531"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_554"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_558"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_563"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_569"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_587"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_594"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_610"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_612"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_613"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_615"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_618"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_622"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_623"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_624"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_625"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_629"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_651"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_658"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_673"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_682"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_683"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_685"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_689"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_692"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_700"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_710"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_711"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_712"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_715"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_722"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_729"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_730"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_734"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_746"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_750"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "segment_sum_L1_empty_highpre_751"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_762"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_769"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_772"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_780"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_781"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_783"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_785"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_788"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_795"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_797"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_798"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_804"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_808"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_809"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_810"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_814"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_819"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_828"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_833"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_838"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_840"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_845"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_849"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_858"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_864"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_869"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_873"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_875"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_877"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_880"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_884"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_887"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_890"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_893"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_904"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_905"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_907"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_917"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_923"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_927"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_931"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_944"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_949"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_951"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_953"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_960"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_965"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_967"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_975"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_983"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_987"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_990"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_993"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_999"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_1006"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_1007"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_1008"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_1009"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_upboundary_highpre_1010"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_rangebound_highpre_1014"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_rangebound_highpre_1027"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_1064"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_1205"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_1262"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "segment_sum_L1_1286"
+    }
+  ]
+}

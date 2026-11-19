@@ -1,0 +1,55 @@
+{
+  "stats": {
+    "file": "index/scatter_elements/tests/st/arch35/scatter_elements_l0_functional.csv",
+    "original_rows": 74,
+    "kept_rows": 64,
+    "dropped": {
+      "EMPTY_TENSOR": 3,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 7,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_L0_003"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_L0_020"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_L0_030"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_L0_046"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_elements_L0_empty_047"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_elements_L0_empty_048"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_elements_L0_empty_049"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_L0_bound_052"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_L0_bound_054"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_L0_bound_056"
+    }
+  ]
+}

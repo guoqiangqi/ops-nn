@@ -1,0 +1,63 @@
+{
+  "stats": {
+    "file": "index/scatter_elements_v2/tests/st/arch35/scatter_elements_v2_l0_functional.csv",
+    "original_rows": 73,
+    "kept_rows": 61,
+    "dropped": {
+      "EMPTY_TENSOR": 3,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 9,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_v2_L0_001"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_v2_L0_011"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_v2_L0_029"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_v2_L0_033"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_v2_L0_034"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_elements_v2_L0_empty_043"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_elements_v2_L0_empty_044"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_elements_v2_L0_empty_045"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_v2_L0_bound_048"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_v2_L0_bound_050"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_v2_L0_bound_052"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_elements_v2_L0_068"
+    }
+  ]
+}
