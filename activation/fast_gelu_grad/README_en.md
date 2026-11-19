@@ -10,8 +10,8 @@ English | [简体中文](./README.md)
 |  <term>Atlas A3 products</term>   |     √    |
 |  <term>Atlas A2 products</term>     |     √    |
 |  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
-|  <term>Atlas inference products</term>     |     √    |
-|  <term>Atlas training products</term>    |     √    |
+|  <term>Atlas inference products</term>     |     ×    |
+|  <term>Atlas training products</term>    |     ×    |
 
 ## Function
 
@@ -19,6 +19,8 @@ English | [简体中文](./README.md)
     Backward computation of fast_gelu.
 
 ## Parameters
+
+The following parameters describe the `aclnnFastGeluBackward` interface.
 
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
   <col style="width: 100px">
@@ -37,31 +39,31 @@ English | [简体中文](./README.md)
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>gradOutput</td>
       <td>Input</td>
-      <td>Inputs a tensor.</td>
-      <td>DT_BF16, FLOAT16, DT_FLOAT</td>
+      <td>Upstream gradient of the FastGelu output; corresponds to dy in graph mode.</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>dy</td>
+      <td>self</td>
       <td>Input</td>
-      <td>Gradient.</td>
-      <td>DT_BF16, FLOAT16, DT_FLOAT</td>
+      <td>Input to the forward FastGelu; corresponds to x in graph mode.</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>z</td>
+      <td>gradInput</td>
       <td>Output</td>
-      <td>Outputs a tensor.</td>
-      <td>DT_BF16, FLOAT16, DT_FLOAT</td>
+      <td>Gradient with respect to the forward input; corresponds to z in graph mode.</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
 ## Constraints
 
-None
+`gradOutput`, `self`, and `gradInput` must have the same shape, data type, and data format. The rank must not exceed 8.
 
 ## Invocation Description
 
