@@ -388,14 +388,17 @@ protected:
         if (tiling.hasBias2 != 0) {
             GM2L1PAD(bias2L1, bias2Global, 1, tiling.cout2 * (int)sizeof(BiasT), 0, 0);
         }
+        // 先发 bias 就绪点，再排常驻 w1，最后才等 bias：MTE2 队列保持
+        // bias → w1 连续，BT（MTE1）只等 bias 落位，w1 传输与 BT 并行。
+        // （借鉴外部方案“w1 以最少前置标量率先排队”，避免等待标量把 w1 推后。）
         initialL1Ready.set();
-        initialL1Ready.wait();
 
-        // 常驻 w1 的大块搬运与下面的 BT 转换并行：MTE2 传 w1，MTE1 写 BT。
         if (!FirstWeightStreamed() && !landFirstWeightsInPieces && !landW1AfterInput) {
             GM2L1(weight1L1, weight1Global, 1, tiling.w1Elems * WEIGHT_BYTES / 32, 0, 0);
             SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_W1READY);
         }
+
+        initialL1Ready.wait();
 
         // BT 仅在首次 MMAD 前初始化一次，写完后通过 biasTableReady 通知 Cube
         // （首个 band 计算前等待，见 PrepareFirstLayer<FIRST>）。
