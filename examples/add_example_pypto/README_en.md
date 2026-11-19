@@ -63,6 +63,21 @@ the `__NPU_ARCH__` version number `3510`). This operator registers only `ascend9
 toolkit. When the kernel binary is compiled, cmake exports `PYPTOPRO_JIT_ARCH` according to the soc being built
 (`ascend950` → `3510`), explicitly pinning the codegen arch to the target chip.
 
+## Running and Verification
+
+```bash
+# Compile (only ascend950 is supported)
+bash build.sh --pkg --soc=ascend950 --ops=add_example_pypto -j16
+
+# Install
+./build_out/cann-ops-nn-*linux*.run
+
+# Run the sample (the run method is the same as that for standard operators)
+bash build.sh --run_example add_example_pypto eager cust --vendor_name=custom --soc=ascend950
+```
+
+Expected output: when `first input` is 1 and `second input` is 2, `result` is 3, indicating that the operator has been successfully deployed and executed correctly.
+
 ## Invocation Description
 
 The aclnn interface of AddExamplePypto is generated automatically from the operator definition, and **no handwritten source code is needed in the `op_host/op_api` directories**; the generated header is
@@ -82,18 +97,3 @@ The aclnn interface of AddExamplePypto is generated automatically from the opera
   </tr>
 </tbody>
 </table>
-
-Compile, install, and run the sample:
-
-```bash
-# Compile (only ascend950 is supported)
-bash build.sh --pkg --soc=ascend950 --ops=add_example_pypto -j16
-
-# Install
-./build_out/cann-ops-nn-*linux*.run
-
-# Run the sample (the run method is the same as that for standard operators)
-bash build.sh --run_example add_example_pypto eager cust --vendor_name=custom --soc=ascend950
-```
-
-Expected output: when `first input` is 1 and `second input` is 2, `result` is 3, indicating that the operator has been successfully deployed and executed correctly.

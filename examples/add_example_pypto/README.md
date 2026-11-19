@@ -61,6 +61,21 @@ PyPTO 的 codegen arch 由平台自动推导，pypto-pro 仅支持 `dav-3510` ar
 编译 kernel 二进制时，cmake 会按所编 soc 导出 `PYPTOPRO_JIT_ARCH`（`ascend950` → `3510`），
 将 codegen arch 显式固定为目标芯片。
 
+## 运行验证
+
+```bash
+# 编译（仅支持ascend950）
+bash build.sh --pkg --soc=ascend950 --ops=add_example_pypto -j16
+
+# 安装
+./build_out/cann-ops-nn-*linux*.run
+
+# 运行样例（运行方式与标准算子一致）
+bash build.sh --run_example add_example_pypto eager cust --vendor_name=custom --soc=ascend950
+```
+
+预期输出：`first input` 为 1、`second input` 为 2，则 `result` 为 3，表明算子已成功部署并正确执行。
+
 ## 调用说明
 
 AddExamplePypto 的 aclnn 接口由算子定义自动生成，**无需在 `op_host/op_api` 目录下手写源码**；生成的头文件为
@@ -80,18 +95,3 @@ AddExamplePypto 的 aclnn 接口由算子定义自动生成，**无需在 `op_ho
   </tr>
 </tbody>
 </table>
-
-编译、安装并运行该样例：
-
-```bash
-# 编译（仅支持ascend950）
-bash build.sh --pkg --soc=ascend950 --ops=add_example_pypto -j16
-
-# 安装
-./build_out/cann-ops-nn-*linux*.run
-
-# 运行样例（运行方式与标准算子一致）
-bash build.sh --run_example add_example_pypto eager cust --vendor_name=custom --soc=ascend950
-```
-
-预期输出：`first input` 为 1、`second input` 为 2，则 `result` 为 3，表明算子已成功部署并正确执行。
