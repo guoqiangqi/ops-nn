@@ -226,8 +226,8 @@ inline ge::graphStatus GetAttrInt(const gert::TilingContext* context, size_t ind
 
 // Output descriptors provide storage capacity. The logical-block attribute
 // remains the host-side bound used to plan sorting and membership buffers.
-inline ge::graphStatus ResolveTilingGeometry(gert::TilingContext* context, int64_t& groups, int64_t& logical,
-                                             int64_t& capacity)
+inline ge::graphStatus ResolveTilingGeometry(gert::TilingContext* context, int64_t blockY, int64_t& groups,
+                                             int64_t& logical, int64_t& capacity)
 {
     const auto* output = context->GetOutputShape(Contract::kUnionIdxOutput);
     OP_CHECK_NULL_WITH_CONTEXT(context, output);
@@ -250,6 +250,18 @@ inline ge::graphStatus ResolveTilingGeometry(gert::TilingContext* context, int64
         return ge::GRAPH_FAILED;
     }
     capacity = shape.GetDim(Contract::kUnionEntryAxis);
+    if (logical == Contract::kUnspecifiedGeometry) {
+        logical = std::numeric_limits<int32_t>::max();
+        if (context->GetOptionalInputShape(Contract::kCuKvInput) == nullptr &&
+            context->GetOptionalInputShape(Contract::kUsedKvInput) == nullptr) {
+            const auto* maxKv = context->GetAttrs()->GetInt(Contract::kMaxKv);
+            OP_CHECK_NULL_WITH_CONTEXT(context, maxKv);
+            if (!Contract::FixedKvFits(*maxKv, blockY)) {
+                return ge::GRAPH_FAILED;
+            }
+            logical = std::max<int64_t>(1, *maxKv / blockY + (*maxKv % blockY != 0));
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -279,7 +291,7 @@ inline ge::graphStatus ReadTilingSpec(gert::TilingContext* context, TilingSpec& 
     int64_t numGroups = 0;
     int64_t maxLogicalBlocks = 0;
     if (CheckInputDescriptors(context) != ge::GRAPH_SUCCESS ||
-        ResolveTilingGeometry(context, numGroups, maxLogicalBlocks, capacity) != ge::GRAPH_SUCCESS) {
+        ResolveTilingGeometry(context, *blockY, numGroups, maxLogicalBlocks, capacity) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (ValidateInputs(context, *blockX, *blockY, *unionSize, *maskType, capacity, numGroups, maxLogicalBlocks) !=

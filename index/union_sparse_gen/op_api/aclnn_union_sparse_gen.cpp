@@ -180,7 +180,7 @@ aclnnStatus CheckOutputs(const Shape& sd, int64_t blockY, int64_t groups, int64_
 aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparseBlockCount, const aclTensor* cuSqlenQ,
                         const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ, const aclTensor* seqUsedKv,
                         const aclIntArray* blockShape, int64_t unionSize, int64_t maskType, int64_t maxQSeqlen,
-                        int64_t maxKvSeqlen, int64_t layout, int64_t residual, int64_t groups, int64_t logical,
+                        int64_t maxKvSeqlen, int64_t layout, int64_t residual, int64_t groups, int64_t& logical,
                         bool sorted, aclTensor* unionIdx, aclTensor* unionCount, aclTensor* mask)
 {
     if (blockShape == nullptr) {
@@ -210,6 +210,12 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "maxKvSeqlen",
                                                  "fixed KV requires 0<=ceil(maxKv/Y)<=INT32_MAX");
         return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (logical == Contract::kUnspecifiedGeometry) {
+        logical = std::numeric_limits<int32_t>::max();
+        if (cuSqlenKv == nullptr && seqUsedKv == nullptr) {
+            logical = std::max<int64_t>(1, maxKvSeqlen / blockY + (maxKvSeqlen % blockY != 0));
+        }
     }
     const aclTensor* inputs[] = {sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv};
     auto status = CheckInputTensors(inputs);
