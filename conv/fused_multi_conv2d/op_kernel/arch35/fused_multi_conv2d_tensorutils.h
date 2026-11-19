@@ -360,11 +360,14 @@ __aicore__ inline void LOAD3D_PREPARE(Load3DCtx<T>& context, int mStart, int kLe
 }
 
 // 搬入已配置 M 块的连续 K 段；context 为窗口配置，destination/source 为 L0A/L1，kStart 为 K 起点。
+// 描述符在 K 循环里只有 KStartPt 变化：先拷到局部（两个 64bit 字可落在寄存器），
+// 每轮只做一次位段写入，避免对 context.bitParams（栈/帧内存）逐轮读改写。
 template <typename T>
 __aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& context, LocalTensor<T> destination, LocalTensor<T> source, int kStart)
 {
-    context.bitParams.SetKStartPt((uint16_t)kStart);
-    LoadData<TPosition::A2, TPosition::A1, T>(destination, source, context.bitParams);
+    Load3DBitModeParam bitParams = context.bitParams;
+    bitParams.SetKStartPt((uint16_t)kStart);
+    LoadData<TPosition::A2, TPosition::A1, T>(destination, source, bitParams);
 }
 
 // 搬入 FRACTAL_Z 权重；destination/source 为 L0B/L1，destinationChannels/destinationK 为目标 N/K，
