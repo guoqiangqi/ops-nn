@@ -139,6 +139,24 @@ constexpr int BT_SLOT_ELEMS = S::BT_SLOT_ELEMS;
 constexpr int BT_S0_ADDR = 0;
 constexpr int BT_S1_ADDR = BT_S0_ADDR + S::BT_SLOT1_BYTE_OFF;
 
+// ==== TensorList 惰性解析（头开销：表头只在首次使用时读，避免入口处串行的 GM 往返）====
+// 返回列表地址表基址；list 为 TensorList 描述，表头偏移单位为字节。
+__aicore__ inline __gm__ uint64_t* TensorListAddresses(GM_ADDR list)
+{
+    if (list == nullptr) {
+        return nullptr;
+    }
+    __gm__ uint64_t* descriptor = reinterpret_cast<__gm__ uint64_t*>(list);
+    return descriptor + (*descriptor >> 3);
+}
+
+// 取列表第 index 个张量地址。
+__aicore__ inline GM_ADDR TensorListAt(GM_ADDR list, uint32_t index)
+{
+    __gm__ uint64_t* addresses = TensorListAddresses(list);
+    return (addresses == nullptr) ? nullptr : reinterpret_cast<GM_ADDR>(addresses[index]);
+}
+
 // 保存同一核跨分块复用的数据；C 选择数据通路，PROFILE 固定权重分段与 L0C 策略（-1 为
 // 通用路径），W1_RING/W2_RING/CO_LOAD 编译期固化两层权重是否环形不全载（wStage≠0）与
 // L0B 共载（key bit4/5/6，参考 conv2d_v2 SmallKernel 的场景模板拆分），TilingT 为主机
@@ -200,18 +218,18 @@ class KernelExecutor {
     const TilingT& tiling;  // 主机 tiling 结构（const 整链携带，支持常量实例化）。
 
 public:
-    // 建立张量视图；inputAddress 为输入，weight1Address/weight2Address 为权重，bias1Address/bias2Address 为偏置，
-    // dequant2Address/quant1Address/quant2Address 为定标表，outputAddress 为输出，args 为执行参数。
-    __aicore__ inline KernelExecutor(GM_ADDR inputAddress, GM_ADDR weight1Address, GM_ADDR bias1Address,
-                                         GM_ADDR weight2Address, GM_ADDR bias2Address, GM_ADDR dequant2Address,
-                                         GM_ADDR quant1Address, GM_ADDR quant2Address, GM_ADDR outputAddress,
-                                         const TilingT& tilingData)
+    // 建立张量视图；inputAddress 为输入，filterList/biasList/scaleList 为两层权重/偏置/定标
+    // 列表基址（在真正使用前惰性解析），outputAddress 为输出，tilingData 为主机参数。
+    __aicore__ inline KernelExecutor(GM_ADDR inputAddress, GM_ADDR filterList, GM_ADDR biasList, GM_ADDR scaleList,
+                                     GM_ADDR outputAddress, const TilingT& tilingData)
         : tiling(tilingData)
     {
+        filterListAddr = filterList;
+        biasListAddr = biasList;
+        scaleListAddr = scaleList;
         InitGeometry();
-        PreloadBootstrap(inputAddress, weight1Address, bias1Address, bias2Address, dequant2Address, quant1Address,
-                         quant2Address);
-        InitGlobalTensors(weight2Address, outputAddress);
+        PreloadBootstrap(inputAddress);
+        InitGlobalTensors(outputAddress);
         InitLocalTensors();
     }
 
@@ -295,12 +313,19 @@ protected:
         return CO_LOAD_ON;
     }
 
-    // 绑定 GM 地址；inputAddress 为输入，weight1Address/weight2Address 为权重，bias1Address/bias2Address 为偏置，
-    // dequant2Address/quant1Address/quant2Address 为定标表，outputAddress 为输出。
-    __aicore__ inline void InitGlobalTensors(GM_ADDR weight2Address, GM_ADDR outputAddress)
+    // 绑定输出 GM 地址；权重/偏置/定标表在首次使用时惰性解析（PreloadBootstrap / BindWeight2）。
+    __aicore__ inline void InitGlobalTensors(GM_ADDR outputAddress)
     {
-        weight2Global.SetGlobalBuffer((__gm__ WtT*)weight2Address);
         outputGlobal.SetGlobalBuffer((__gm__ OutT*)outputAddress);
+    }
+
+    // 惰性绑定第二层权重 GM 视图：首次需要 w2 时（层 1 末尾或 w2 ring 预填）才解析列表地址。
+    __aicore__ inline void BindWeight2()
+    {
+        if (!weight2Bound) {
+            weight2Global.SetGlobalBuffer((__gm__ WtT*)TensorListAt(filterListAddr, 1));
+            weight2Bound = true;
+        }
     }
 
     // 保存对齐尺寸和定标参数；无参数。
@@ -354,13 +379,12 @@ protected:
     }
 
     // 预载常驻权重、偏置与定标表，并将两层偏置写入各自 BT 区域；无参数。
-    __aicore__ inline void PreloadBootstrap(GM_ADDR inputAddress, GM_ADDR weight1Address, GM_ADDR bias1Address,
-                                            GM_ADDR bias2Address, GM_ADDR dequant2Address, GM_ADDR quant1Address,
-                                            GM_ADDR quant2Address)
+    __aicore__ inline void PreloadBootstrap(GM_ADDR inputAddress)
     {
         firstBandPreloaded = true;
         inputGlobal.SetGlobalBuffer((__gm__ XT*)inputAddress);
-        weight1Global.SetGlobalBuffer((__gm__ WtT*)weight1Address);
+        // w1 是首个 MMAD 的依赖，必须在首笔传输前解析；其余列表推迟到用前（见下方 bias/scale）。
+        weight1Global.SetGlobalBuffer((__gm__ WtT*)TensorListAt(filterListAddr, 0));
         inputL1 = TensorAt<TPosition::A1, FmT>(tiling.fmAddr, tiling.fmElems);
         weight1L1 = TensorAt<TPosition::A1, WtT>(tiling.w1Addr, tiling.w1Elems);
         weightL0B = TensorAt<TPosition::B2, WtT>(L0B_ADDR, tiling.l0bElems);
@@ -398,11 +422,12 @@ protected:
             firstBandEmpty = true;
         }
 
-        bias1Global.SetGlobalBuffer((__gm__ BiasT*)bias1Address);
-        bias2Global.SetGlobalBuffer((__gm__ BiasT*)bias2Address);
-        dequant2Global.SetGlobalBuffer((__gm__ uint64_t*)dequant2Address);
-        quant1Global.SetGlobalBuffer((__gm__ uint64_t*)quant1Address);
-        quant2Global.SetGlobalBuffer((__gm__ uint64_t*)quant2Address);
+        // 头开销：偏置/定标表的列表解析推迟到真正装载前（此时首块输入已入队）。
+        __gm__ uint64_t* biasAddrs = TensorListAddresses(biasListAddr);
+        __gm__ uint64_t* scaleAddrs = nullptr;
+        if constexpr (C::NEEDS_DEQ_TABLE || C::NEEDS_Q1_TABLE || C::NEEDS_Q2_TABLE) {
+            scaleAddrs = TensorListAddresses(scaleListAddr);
+        }
         constexpr int SEG_TENSOR_ALIGN = 64;
         const int bias1Elements = S::Align(tiling.cout1 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
         const int bias2Elements = S::Align(tiling.cout2 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
@@ -419,21 +444,26 @@ protected:
         quant2L1 = TensorAt<TPosition::A1, uint64_t>(tiling.q2Addr, quant2Elements);
         biasTable.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
 
-        if (tiling.hasBias1 != 0) {
+        if (tiling.hasBias1 != 0 && biasAddrs != nullptr) {
+            bias1Global.SetGlobalBuffer((__gm__ BiasT*)(biasAddrs[0]));
             GM2L1(bias1L1, bias1Global, 1, tiling.cout1 * (int)sizeof(BiasT) / 32, 0, 0);
         }
 
-        if (tiling.hasBias2 != 0) {
+        if (tiling.hasBias2 != 0 && biasAddrs != nullptr) {
+            bias2Global.SetGlobalBuffer((__gm__ BiasT*)(biasAddrs[1]));
             GM2L1PAD(bias2L1, bias2Global, 1, tiling.cout2 * (int)sizeof(BiasT), 0, 0);
         }
 
         if constexpr (C::NEEDS_DEQ_TABLE) {
+            dequant2Global.SetGlobalBuffer((__gm__ uint64_t*)(scaleAddrs[1]));
             GM2L1PAD(dequant2L1, dequant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
         }
         if constexpr (C::NEEDS_Q1_TABLE) {
+            quant1Global.SetGlobalBuffer((__gm__ uint64_t*)(scaleAddrs[0]));
             GM2L1PAD(quant1L1, quant1Global, 1, tiling.cout1 * (int)sizeof(uint64_t), 0, 0);
         }
         if constexpr (C::NEEDS_Q2_TABLE) {
+            quant2Global.SetGlobalBuffer((__gm__ uint64_t*)(scaleAddrs[1]));
             GM2L1PAD(quant2L1, quant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
         }
         initialL1Ready.set();
@@ -637,15 +667,29 @@ protected:
             ComputeFirstTile(tile);
             StoreIntermediate(tile);
             PrefetchNextInputPrefix(tileIdx + 1);
+            // 层边界/头开销：w1 非流式时层 1 没有 ring 补装竞争，把整套 w2 落位提前到
+            // 首个 conv1 M 块之后，让 w2 传输藏在 conv1 的 cube 时间里，消除层 2 首个
+            // B 装载对 EVID_L1READYW2 的暴露等待。
+            if constexpr (FIRST) {
+                // 仅当 w1 已整套落位（无 ring 补装、无逐段/共载延迟补装）时才提前：
+                // 否则整套 w2 会排在 conv1 期间的 w1 补装之前，反而卡住 cube。
+                const bool w1FullyLanded = !FirstWeightStreamed() && !landFirstWeightsInPieces && !landW1AfterInput;
+                if (tileIdx == 0 && w1FullyLanded && !SecondWeightStreamed()) {
+                    BindWeight2();
+                    GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
+                    SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
+                }
+            }
         }
         if (weight1Resident) {
             weightL0BFree.set();
         }
-        // 2.6：w2 整套落位延迟到第一层末尾——排在全部 ring 补装/延迟搬运之后，不再与
-        // 层 1 关键路径抢 MTE2 带宽；仍与末块 StoreIntermediate 及中间结果屏障重叠，
-        // 层 2 首个 B 装载经 EVID_L1READYW2 等待真正完成。仅首块装载一次，后续块复用 L1。
+        // 2.6：w1 流式时 w2 仍留在层末装载——排在全部 ring 补装之后，避免与层 1 关键
+        // 路径抢 MTE2 队列位置；层 2 首个 B 装载经 EVID_L1READYW2 等待真正完成。
         if constexpr (FIRST) {
-            if (!SecondWeightStreamed()) {
+            const bool w1FullyLanded = !FirstWeightStreamed() && !landFirstWeightsInPieces && !landW1AfterInput;
+            if (!SecondWeightStreamed() && !w1FullyLanded) {
+                BindWeight2();
                 GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
                 SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
             }
@@ -765,6 +809,7 @@ protected:
     __aicore__ inline void PrimeSecondWeightStream()
     {
         if (SecondWeightStreamed()) {
+            BindWeight2();
             weight2StreamTotal = currentBand.nRun * currentBand.conv2Tile.n * tiling.l0bChunks2;
             weight2StreamSent = 0;
             weight2StreamConsumed = 0;
@@ -1800,6 +1845,10 @@ protected:
     int inputChunkStage = 0;
     int inputChunkBTile = 0;
     bool hasNextInput = false;
+    GM_ADDR filterListAddr = nullptr;           // filters 列表基址（惰性解析 w1/w2）。
+    GM_ADDR biasListAddr = nullptr;             // bias 列表基址（惰性解析）。
+    GM_ADDR scaleListAddr = nullptr;            // scale 列表基址（惰性解析）。
+    bool weight2Bound = false;                  // weight2Global 是否已绑定。
     bool firstBandPreloaded = false;
     bool firstBandEmpty = false;
     bool firstWeightL0BPreloaded = false;

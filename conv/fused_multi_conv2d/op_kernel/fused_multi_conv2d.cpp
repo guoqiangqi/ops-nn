@@ -17,17 +17,6 @@ using namespace AscendC;
 
 KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
-// 解析列表地址；list 为 TensorList 描述，index 为张量索引，表头偏移单位为字节。
-__aicore__ inline GM_ADDR TensorListAt(GM_ADDR list, uint32_t index)
-{
-    if (list == nullptr) {
-        return nullptr;
-    }
-    __gm__ uint64_t* descriptor = reinterpret_cast<__gm__ uint64_t*>(list);
-    __gm__ uint64_t* addresses = descriptor + (*descriptor >> 3);
-    return reinterpret_cast<GM_ADDR>(addresses[index]);
-}
-
 // 执行融合卷积；x/y 为输入/输出，filters/bias/scale 为两层权重/偏置/定标列表，
 // relu_weight 为预留输入，workspace 为系统工作区，tiling 为主机参数。
 // tilingData 以 const 引用整链传入执行器（不拷贝为 KernelArgs），配合
@@ -42,25 +31,10 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     }
     SetSysWorkspace(workspace);
 
-    GM_ADDR filter1 = TensorListAt(filters, 0);
-    GM_ADDR filter2 = TensorListAt(filters, 1);
-
     GET_TILING_DATA(tilingData, tiling);
 
-    GM_ADDR bias1 = (tilingData.hasBias1 != 0) ? TensorListAt(bias, 0) : nullptr;
-    GM_ADDR bias2 = (tilingData.hasBias2 != 0) ? TensorListAt(bias, 1) : nullptr;
-
-    GM_ADDR dequantScale2 = nullptr;
-    GM_ADDR quantScale1 = nullptr;
-    GM_ADDR quantScale2 = nullptr;
-    if constexpr (FusedMultiConv2d::DefaultCfg::NEEDS_Q1_TABLE) {
-        quantScale1 = TensorListAt(scale, 0);
-        if constexpr (FusedMultiConv2d::DefaultCfg::NEEDS_DEQ_TABLE) {
-            dequantScale2 = TensorListAt(scale, 1);
-        } else {
-            quantScale2 = TensorListAt(scale, 1);
-        }
-    }
+    // 头开销：权重/偏置/定标表列表不在入口解析，只把列表基址交给执行器，
+    // 由 PreloadBootstrap / BindWeight2 在真正使用前惰性解析，避免入口处串行 GM 往返。
 
     // key 固定两层的权重分段、L0C 策略、环形不全载（bit4/5）与共载（bit6，参考
     // conv2d_v2 SmallKernel 的场景模板拆分），K 循环内场景分支编译期折叠。
@@ -70,8 +44,7 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     if (TILING_KEY_IS(key)) {                                                                                  \
         FusedMultiConv2d::KernelExecutor<FusedMultiConv2d::DefaultCfg, mask, coload, w1staged, w2staged,       \
                                          FusedMultiConv2dTilingData>                                           \
-            executor(x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y,            \
-                     tilingData);                                                                              \
+            executor(x, filters, bias, scale, y, tilingData);                                                  \
         executor.Run();                                                                                        \
     }
 #define FC2D_RUN_RING_GROUP(profileBits)                                                                       \
@@ -104,7 +77,7 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     if (TILING_KEY_IS(0)) {
         FusedMultiConv2d::KernelExecutor<FusedMultiConv2d::DefaultCfg, -1, false, false, false,
                                          FusedMultiConv2dTilingData>
-            executor(x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, tilingData);
+            executor(x, filters, bias, scale, y, tilingData);
         executor.Run();
         return;
     }
@@ -113,6 +86,22 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     // key 256+mask：mid 区双缓冲可容纳时由 host tiling 选择此路径。
     // conv1 band N+1 与 conv2 band N 并行，band 级 mid ping-pong 消除数据冒险。
     // 仅整宽专用路径（nwseg==1）、landed 权重（无 ring/CO_LOAD）。
+    // 该路径仍按解析后的地址构造；解析放在此处，主路径队首不受影响。
+    GM_ADDR filter1 = FusedMultiConv2d::TensorListAt(filters, 0);
+    GM_ADDR filter2 = FusedMultiConv2d::TensorListAt(filters, 1);
+    GM_ADDR bias1 = (tilingData.hasBias1 != 0) ? FusedMultiConv2d::TensorListAt(bias, 0) : nullptr;
+    GM_ADDR bias2 = (tilingData.hasBias2 != 0) ? FusedMultiConv2d::TensorListAt(bias, 1) : nullptr;
+    GM_ADDR dequantScale2 = nullptr;
+    GM_ADDR quantScale1 = nullptr;
+    GM_ADDR quantScale2 = nullptr;
+    if constexpr (FusedMultiConv2d::DefaultCfg::NEEDS_Q1_TABLE) {
+        quantScale1 = FusedMultiConv2d::TensorListAt(scale, 0);
+        if constexpr (FusedMultiConv2d::DefaultCfg::NEEDS_DEQ_TABLE) {
+            dequantScale2 = FusedMultiConv2d::TensorListAt(scale, 1);
+        } else {
+            quantScale2 = FusedMultiConv2d::TensorListAt(scale, 1);
+        }
+    }
 #define FC2D_OVERLAP_DISPATCH(key, mask)                                                                     \
     if (TILING_KEY_IS(key)) {                                                                               \
         FusedMultiConv2d::OverlapExecutor<FusedMultiConv2d::DefaultCfg, FusedMultiConv2dTilingData>           \
