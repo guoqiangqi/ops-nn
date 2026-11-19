@@ -12,7 +12,7 @@
 #include "kernel_operator.h"
 #include "../rotate_dual_level_quant_tiling_data.h"
 
-#include "blaze/gemm/kernel/kernel_rotate_dual_level_quant.h"
+#include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/epilogue/block/block_epilogue_rotate_quant.h"
