@@ -28,6 +28,8 @@
 
 namespace {
 constexpr uint32_t STEP_K_TWO = 2U;
+// MMAD encodes K in 12 bits; L0 capacity alone does not guarantee a legal compute tile.
+constexpr uint64_t BASEK_LIMIT = 4095UL;
 // Empirical value for the L0C ping-pong template.
 constexpr uint64_t MX_L0C_PINGPONG_SCALE_KL1_TARGET = 2048UL;
 constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT = 128UL * 1024UL * 1024UL;
@@ -305,14 +307,14 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
             m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
             continue;
         }
-        uint64_t k = std::min({l0aElements / m, l0bElements / n,
+        uint64_t k = std::min({BASEK_LIMIT, l0aElements / m, l0bElements / n,
                                std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF)});
         k = k / qmmv3_tiling_const::MXFP_DIVISOR_SIZE * qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
         while (k != 0 && kL1 % k != 0) {
             k -= qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
         }
         // Avoid excessively small compute K; this is a performance threshold.
-        if (k != 0 && k <= MAX_TILE_DIM && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K)) {
+        if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K)) {
             return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
         }
     }

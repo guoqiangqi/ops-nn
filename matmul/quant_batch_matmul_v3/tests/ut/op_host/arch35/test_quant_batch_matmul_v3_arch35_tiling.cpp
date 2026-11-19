@@ -692,6 +692,56 @@ TEST(MxL0TilePlan, UsesFp4CapacityAndTransposeAlignment)
     EXPECT_EQ(fp4.SelectMxL0TilePlan(128, 32, 256, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, false, false).mL0, 0U);
 }
 
+TEST(MxL0TilePlan, BoundsComputeKBeforeAlignmentAndDivisibility)
+{
+    // The 10/20/66352 regression uses a 16x16 tile and kL1=8192. FP4 capacity permits
+    // K=4096, but MMAD cannot encode it. Legal values above 2048 must remain available.
+    const std::pair<uint64_t, uint32_t> cases[] = {
+        {4096, 2048}, {8064, 4032}, {8192, 2048}, {8256, 2752}, {16384, 2048}};
+    MxTiling tiling(ge::DT_FLOAT4_E2M1);
+    for (const auto& test : cases) {
+        SCOPED_TRACE(::testing::Message() << "kL1=" << test.first);
+        const auto plan = tiling.SelectMxL0TilePlan(
+            16, 16, test.first, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, false, true);
+        ASSERT_EQ(plan.mL0, 16U);
+        ASSERT_EQ(plan.nL0, 16U);
+        ASSERT_EQ(plan.baseK, test.second);
+        EXPECT_LT(plan.baseK, 4096U);
+        EXPECT_EQ(plan.baseK % 64U, 0U);
+        EXPECT_EQ(test.first % plan.baseK, 0U);
+    }
+}
+
+TEST(MxL0TilePlan, KeepsComputeDimensionsLegalAcrossMxTypesAndTransposes)
+{
+    // Match the dtypes admitted by IsMxBasicApiCapable; FP4 E1M2 is not an enabled route.
+    for (auto dtype : {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2}) {
+        MxTiling tiling(dtype);
+        const uint64_t elementBits = dtype == ge::DT_FLOAT4_E2M1 ? 4 : 8;
+        for (bool transA : {false, true}) {
+            for (bool transB : {false, true}) {
+                const uint64_t m = transA ? 64 : 16;
+                const uint64_t n = transB ? 16 : 64;
+                for (uint64_t kL1 : {64UL, 256UL, 4096UL, 8064UL, 8192UL, 16384UL}) {
+                    SCOPED_TRACE(::testing::Message() << "dtype=" << dtype << ", transA=" << transA
+                                                      << ", transB=" << transB << ", kL1=" << kL1);
+                    const auto plan = tiling.SelectMxL0TilePlan(
+                        m, n, kL1, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, transA, transB);
+                    ASSERT_NE(plan.baseK, 0U);
+                    EXPECT_LT(plan.baseK, 4096U);
+                    EXPECT_LT(plan.mL0, 4096U);
+                    EXPECT_LT(plan.nL0, 4096U);
+                    EXPECT_EQ(plan.baseK % 64U, 0U);
+                    EXPECT_EQ(kL1 % plan.baseK, 0U);
+                    EXPECT_LE(plan.mL0 * plan.baseK * elementBits / 8, L0_AB_BYTES / 2);
+                    EXPECT_LE(plan.nL0 * plan.baseK * elementBits / 8, L0_AB_BYTES / 2);
+                    EXPECT_LE(plan.mL0 * plan.nL0 * sizeof(float), L0_C_BYTES / 2);
+                }
+            }
+        }
+    }
+}
+
 namespace {
 class MxL1Probe : public optiling::AdaptiveSlidingWindowMXBasicAPITiling {
 public:
