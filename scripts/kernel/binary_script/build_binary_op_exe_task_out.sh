@@ -24,6 +24,11 @@ main() {
   source build_env.sh
   out_cmd_file="${task_path}/${OUT_TASK_NAME}"
 
+  if [[ -s "${task_path}/${OPC_TASK_NAME}" && ! -s "${out_cmd_file}" ]]; then
+    echo "[ERROR] output task file is missing or empty: ${out_cmd_file}" >&2
+    return 1
+  fi
+
   if [ -f "${out_cmd_file}" ]; then
     # step2: gen output one by one
     cat ${out_cmd_file} | while read cmd_task; do
