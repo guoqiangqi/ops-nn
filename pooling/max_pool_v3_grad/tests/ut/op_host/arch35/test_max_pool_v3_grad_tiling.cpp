@@ -66,6 +66,8 @@ struct TilingTestCase {
     // NHWC 快速通道 tiling data 校验项, -1 表示不校验
     int64_t expectIsBigKernel = -1;
     int64_t expectCdim = -1;
+    bool expectNhwcAlignedC = false;
+    bool expectNhwcStreamedWindow = false;
     int64_t expectPadH = -1;
     int64_t expectPadHBack = -1;
     int64_t expectPadW = -1;
@@ -315,6 +317,18 @@ static void DoTilingTest(ge::DataType dt, const TilingTestCase& tc)
                   td->base.highAxisInner * td->base.hOutputInner * td->base.wOutputInner * alignedC * 8);
     }
     EXPECT_GT(td->cOutputInner, 0);
+    if (tc.expectNhwcAlignedC) {
+        EXPECT_EQ(td->base.hOutputInner, tc.strides[1]);
+        EXPECT_EQ(td->base.wOutputInner, tc.strides[2]);
+        EXPECT_GT(td->cOutputOuter, 1);
+    }
+    if (tc.expectNhwcStreamedWindow) {
+        const int64_t inputBytes = ge::GetSizeByDataType(dt);
+        const int64_t blockElements = 32 / inputBytes;
+        const int64_t alignedC = (td->cOutputInner + blockElements - 1) / blockElements * blockElements;
+        const int64_t windowBytes = tc.ksize[1] * tc.ksize[2] * alignedC * inputBytes;
+        EXPECT_LT(td->base.inputBufferSize, windowBytes);
+    }
     if (tc.expectBufferSizeLE >= 0) {
         EXPECT_LE(td->base.argmaxBufferSize, tc.expectBufferSizeLE);
         EXPECT_LE(td->base.inputBufferSize, tc.expectBufferSizeLE);
@@ -769,6 +783,49 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_try_split_align_c)
     DoTilingTest(ge::DT_FLOAT, tc);
 }
 
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_big_kernel_aligned_c)
+{
+    TilingTestCase tc;
+    tc.origInput = {1, 64, 64, 192};
+    tc.origOutput = {1, 4, 8, 192};
+    tc.grad = tc.origOutput;
+    tc.outGrad = tc.origInput;
+    tc.ksize = {1, 16, 8, 1};
+    tc.strides = {1, 16, 8, 1};
+    tc.paddingMode = "VALID";
+    tc.dataFormat = "NHWC";
+    tc.overrideCoreNum = 56;
+    tc.expectTilingKey = 275;
+    tc.expectIsBigKernel = 1;
+    tc.expectCdim = 192;
+    tc.expectNhwcAlignedC = true;
+    for (auto dt : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT8, ge::DT_UINT8, ge::DT_INT16, ge::DT_UINT16,
+                    ge::DT_INT32, ge::DT_INT64}) {
+        DoTilingTest(dt, tc);
+    }
+}
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_big_kernel_streamed_aligned_c)
+{
+    TilingTestCase tc;
+    tc.origInput = {1, 192, 192, 96};
+    tc.origOutput = {1, 8, 8, 96};
+    tc.grad = tc.origOutput;
+    tc.outGrad = tc.origInput;
+    tc.ksize = {1, 24, 24, 1};
+    tc.strides = {1, 24, 24, 1};
+    tc.paddingMode = "VALID";
+    tc.dataFormat = "NHWC";
+    tc.overrideCoreNum = 56;
+    tc.expectTilingKey = 275;
+    tc.expectIsBigKernel = 1;
+    tc.expectCdim = 96;
+    tc.expectNhwcAlignedC = true;
+    tc.expectNhwcStreamedWindow = true;
+    DoTilingTest(ge::DT_FLOAT, tc);
+    DoTilingTest(ge::DT_INT64, tc);
+}
+
 TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_kernel1_stride1)
 {
     // k=1 s=1: 窗口单点, SearchOuterSingleAligned 的 kernel==1 快路径(step=1)
@@ -965,7 +1022,7 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_fix_alignc_cinner_o
 {
     // 修复回归: 原 TrySplitAlignC 二分全败时无条件回写 bestSplit(默认1)*moveDataNumCacheLine,
     // cX < moveDataNumCacheLine 时 cInner 被抬到超过 cX(32 > 4, 板上 VEC_ERROR)。
-    // 修复后无成功候选时保留入口已通过校验的最小取值; 且 bigK 被收敛到 SplitUnalignHWC 兜底。
+    // 无成功候选时保留入口已通过校验的最小取值；大窗口也可以使用该对齐路径。
     TilingTestCase tc;
     tc.origInput = {1, 504, 504, 4};
     tc.origOutput = {1, 8, 8, 4};
@@ -974,7 +1031,7 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_fix_alignc_cinner_o
     tc.ksize = {1, 63, 63, 1};
     tc.strides = {1, 63, 63, 1};
     tc.dataFormat = "NHWC";
-    tc.expectTilingKey = 787;
+    tc.expectTilingKey = 275;
     tc.expectIsBigKernel = 1;
     tc.expectCdim = 4;
     tc.expectBufferSizeLE = 262144 - 5120;
@@ -992,7 +1049,7 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_fix_alignc_cinner_o
     tc.ksize = {1, 63, 63, 1};
     tc.strides = {1, 63, 63, 1};
     tc.dataFormat = "NHWC";
-    tc.expectTilingKey = 787;
+    tc.expectTilingKey = 275;
     tc.expectIsBigKernel = 1;
     tc.expectCdim = 4;
     tc.expectBufferSizeLE = 262144 - 5120;

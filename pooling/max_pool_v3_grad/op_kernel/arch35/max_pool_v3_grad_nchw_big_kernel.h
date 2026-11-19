@@ -39,8 +39,8 @@
 
 namespace MaxPoolV3GradNCHWBigKernelNameSpace {
 using namespace AscendC;
-using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using MaxPoolGradNCHWBigKernelNameSpace::MaxPoolGradNCHWBigKernel;
+using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using PoolBigKernelUtils::CalcRealIndex;
 using PoolBigKernelUtils::CalcRealIndexVF;
 using PoolBigKernelUtils::LoadOneElement;
@@ -62,7 +62,9 @@ constexpr size_t DTYPE_WIDTH_B32 = sizeof(int32_t);
 constexpr size_t DTYPE_WIDTH_B64 = sizeof(int64_t);
 
 constexpr AscendC::Reg::CastTrait castTraitIntWiden = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN,
 };
 
@@ -81,8 +83,7 @@ constexpr AscendC::Reg::CastTrait castTraitIntWiden = {
  *       origin-1错位(指向窗口前一元素); 回退首元素(与b32的ReduceMaxWithIndexVF
  *       尾部-1→0回退、小核首元素MaskOr强制选中同构)。
  */
-__simd_callee__ inline void ArgmaxPadIndexVf(AscendC::Reg::RegTensor<int32_t>& index,
-                                             AscendC::Reg::MaskReg& maskAll32)
+__simd_callee__ inline void ArgmaxPadIndexVf(AscendC::Reg::RegTensor<int32_t>& index, AscendC::Reg::MaskReg& maskAll32)
 {
     AscendC::Reg::RegTensor<int32_t> idxZeroReg;
     AscendC::Reg::Duplicate(idxZeroReg, static_cast<int32_t>(0));
@@ -114,14 +115,8 @@ struct NchwIntBigVecTraits {
     using WideT = T;
     static constexpr bool MASK_8BIT = false;
     static constexpr bool SIGN_8BIT = false;
-    static constexpr T WideMin()
-    {
-        return T(0);
-    }
-    static constexpr T MinVal()
-    {
-        return T(0);
-    }
+    static constexpr T WideMin() { return T(0); }
+    static constexpr T MinVal() { return T(0); }
 };
 
 template <>
@@ -129,14 +124,8 @@ struct NchwIntBigVecTraits<int8_t> {
     using WideT = int32_t;
     static constexpr bool MASK_8BIT = true;
     static constexpr bool SIGN_8BIT = true;
-    static constexpr int32_t WideMin()
-    {
-        return INT32_MIN;
-    }
-    static constexpr int8_t MinVal()
-    {
-        return INT8_MIN;
-    }
+    static constexpr int32_t WideMin() { return INT32_MIN; }
+    static constexpr int8_t MinVal() { return INT8_MIN; }
 };
 
 template <>
@@ -144,14 +133,8 @@ struct NchwIntBigVecTraits<uint8_t> {
     using WideT = uint32_t;
     static constexpr bool MASK_8BIT = true;
     static constexpr bool SIGN_8BIT = false;
-    static constexpr uint32_t WideMin()
-    {
-        return 0;
-    }
-    static constexpr uint8_t MinVal()
-    {
-        return 0;
-    }
+    static constexpr uint32_t WideMin() { return 0; }
+    static constexpr uint8_t MinVal() { return 0; }
 };
 
 template <>
@@ -159,14 +142,8 @@ struct NchwIntBigVecTraits<int16_t> {
     using WideT = int32_t;
     static constexpr bool MASK_8BIT = false;
     static constexpr bool SIGN_8BIT = false;
-    static constexpr int32_t WideMin()
-    {
-        return INT32_MIN;
-    }
-    static constexpr int16_t MinVal()
-    {
-        return INT16_MIN;
-    }
+    static constexpr int32_t WideMin() { return INT32_MIN; }
+    static constexpr int16_t MinVal() { return INT16_MIN; }
 };
 
 template <>
@@ -174,14 +151,8 @@ struct NchwIntBigVecTraits<uint16_t> {
     using WideT = uint32_t;
     static constexpr bool MASK_8BIT = false;
     static constexpr bool SIGN_8BIT = false;
-    static constexpr uint32_t WideMin()
-    {
-        return 0;
-    }
-    static constexpr uint16_t MinVal()
-    {
-        return 0;
-    }
+    static constexpr uint32_t WideMin() { return 0; }
+    static constexpr uint16_t MinVal() { return 0; }
 };
 
 template <>
@@ -189,14 +160,8 @@ struct NchwIntBigVecTraits<int32_t> {
     using WideT = int32_t;
     static constexpr bool MASK_8BIT = false;
     static constexpr bool SIGN_8BIT = false;
-    static constexpr int32_t WideMin()
-    {
-        return INT32_MIN;
-    }
-    static constexpr int32_t MinVal()
-    {
-        return INT32_MIN;
-    }
+    static constexpr int32_t WideMin() { return INT32_MIN; }
+    static constexpr int32_t MinVal() { return INT32_MIN; }
 };
 
 template <>
@@ -204,14 +169,8 @@ struct NchwIntBigVecTraits<uint32_t> {
     using WideT = uint32_t;
     static constexpr bool MASK_8BIT = false;
     static constexpr bool SIGN_8BIT = false;
-    static constexpr uint32_t WideMin()
-    {
-        return 0;
-    }
-    static constexpr uint32_t MinVal()
-    {
-        return 0;
-    }
+    static constexpr uint32_t WideMin() { return 0; }
+    static constexpr uint32_t MinVal() { return 0; }
 };
 
 template <>
@@ -219,14 +178,8 @@ struct NchwIntBigVecTraits<int64_t> {
     using WideT = int64_t; // 64位: b64双寄存器比较域
     static constexpr bool MASK_8BIT = false;
     static constexpr bool SIGN_8BIT = false;
-    static constexpr int64_t WideMin()
-    {
-        return INT64_MIN;
-    }
-    static constexpr int64_t MinVal()
-    {
-        return INT64_MIN;
-    }
+    static constexpr int64_t WideMin() { return INT64_MIN; }
+    static constexpr int64_t MinVal() { return INT64_MIN; }
 };
 
 template <>
@@ -234,14 +187,8 @@ struct NchwIntBigVecTraits<uint64_t> {
     using WideT = uint64_t;
     static constexpr bool MASK_8BIT = false;
     static constexpr bool SIGN_8BIT = false;
-    static constexpr uint64_t WideMin()
-    {
-        return 0;
-    }
-    static constexpr uint64_t MinVal()
-    {
-        return 0;
-    }
+    static constexpr uint64_t WideMin() { return 0; }
+    static constexpr uint64_t MinVal() { return 0; }
 };
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
@@ -253,7 +200,8 @@ class PoolGradNCHWBigKernelV3 : public MaxPoolGradNCHWBigKernel<TYPE_ORIG_X, IS_
     using MidT = std::conditional_t<std::is_same_v<WideT, uint32_t>, uint16_t, int16_t>;
 
 public:
-    __aicore__ inline PoolGradNCHWBigKernelV3(TPipe& pipeIn, const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
+    __aicore__ inline PoolGradNCHWBigKernelV3(TPipe& pipeIn,
+                                              const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData)
         : pipe_(pipeIn), tilingData_(tilingData)
     {}
 
@@ -277,16 +225,15 @@ public:
             int64_t maxCountBySize = Base::inputBufferSize_ / static_cast<int64_t>(sizeof(TYPE_ORIG_X));
             Base::maxCount_ = (maxCountBySize < 1) ? 1 : maxCountBySize;
 
-            const int64_t forwardStageBufferSize =
-                Base::inputBufferSize_ * MaxPoolGradNCHWBigKernelNameSpace::BK_BUFFER_NUM +
-                MaxPoolGradNCHWBigKernelNameSpace::MERGE_BUF_ALIGN;
+            const int64_t forwardStageBufferSize = Base::inputBufferSize_ *
+                                                       MaxPoolGradNCHWBigKernelNameSpace::BK_BUFFER_NUM +
+                                                   MaxPoolGradNCHWBigKernelNameSpace::MERGE_BUF_ALIGN;
             const int64_t backwardStageBufferSize = Base::gradBufferSize_ *
                                                         MaxPoolGradNCHWBigKernelNameSpace::BK_BUFFER_NUM +
                                                     Base::outputBufferSize_ *
                                                         MaxPoolGradNCHWBigKernelNameSpace::BK_BUFFER_NUM;
-            Base::totalStageBufferSize_ = (forwardStageBufferSize > backwardStageBufferSize) ?
-                                              forwardStageBufferSize :
-                                              backwardStageBufferSize;
+            Base::totalStageBufferSize_ = (forwardStageBufferSize > backwardStageBufferSize) ? forwardStageBufferSize :
+                                                                                               backwardStageBufferSize;
 
             pipe_.InitBuffer(Base::argmaxBuf_, Base::argmaxBufferSize_);
             pipe_.InitBuffer(Base::helpBuf_, MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER);
@@ -340,10 +287,9 @@ private:
                 // 即按输入dtype粒度(BLOCK_SIZE/sizeof)对齐; 基类max()公式按index dtype粒度
                 // (8元素)得到136/16, 实测CopyOut/CopyInGrad行距132/12, 差值即W方向整体偏移
                 // 与grad槽位错配。<=32bit dtype下两公式恒等, 本修正仅影响64bit dtype。
-                const int32_t inputBlk =
-                    static_cast<int32_t>(Base::BLOCK_SIZE / static_cast<int64_t>(sizeof(TYPE_ORIG_X)));
-                Base::wOutputAligned_ =
-                    CeilDivision(static_cast<int32_t>(Base::wOutputActual_), inputBlk) * inputBlk;
+                const int32_t inputBlk = static_cast<int32_t>(Base::BLOCK_SIZE /
+                                                              static_cast<int64_t>(sizeof(TYPE_ORIG_X)));
+                Base::wOutputAligned_ = CeilDivision(static_cast<int32_t>(Base::wOutputActual_), inputBlk) * inputBlk;
                 Base::wArgmaxAligned_ = CeilDivision(static_cast<int32_t>(Base::wArgmaxActual_), inputBlk) * inputBlk;
             }
 
@@ -469,8 +415,7 @@ private:
      *       b8/b16走b16比较域(b8先归一化), b32走b32域, b64走RegTraitNumTwo双寄存器b64域。
      */
     template <bool MERGE, bool SPLITKW>
-    __aicore__ inline void ComputeArgmax(int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
-                                         int64_t bufferOffset)
+    __aicore__ inline void ComputeArgmax(int64_t dataCount, int64_t curKw, int64_t curOriginIndex, int64_t bufferOffset)
     {
         ComputeArgmaxVec<MERGE, SPLITKW>(dataCount, curKw, curOriginIndex, bufferOffset);
     }
@@ -494,8 +439,8 @@ private:
 
         __local_mem__ WideT* maxValAddr = (__local_mem__ WideT*)Base::maxValBuf_.template Get<WideT>().GetPhyAddr();
 
-        const uint16_t repeatTimes =
-            static_cast<uint16_t>(CeilDivision(static_cast<int32_t>(dataCount), INT_REPEAT_ELEMS));
+        const uint16_t repeatTimes = static_cast<uint16_t>(
+            CeilDivision(static_cast<int32_t>(dataCount), INT_REPEAT_ELEMS));
 
         // 按dtype位宽编译期分发到对应比较域的VF实现(aicore宿主直接调用simd_vf)
         if constexpr (sizeof(TYPE_ORIG_X) <= DTYPE_WIDTH_B16) {
@@ -530,20 +475,19 @@ private:
      *       AddrReg/LoadAlign属scalar侧指令, VF内语义未定义, 加载统一改为gather。
      */
     template <bool MERGE, bool SPLITKW>
-    __simd_vf__ inline void ComputeArgmaxB16DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr,
-                                                         __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
-                                                         int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
-                                                         uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput);
+    __simd_vf__ inline void ComputeArgmaxB16DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr,
+                                                         __ubuf__ WideT* maxValAddr, int64_t dataCount, int64_t curKw,
+                                                         int64_t curOriginIndex, uint32_t bufferOffset,
+                                                         uint16_t repeatTimes, int64_t wOutput);
 
     /*
      * 功能: b32域argmax重算(u32索引gather, b32域运行最大值), 归约复用ReduceMaxWithIndexVF。
      */
     template <bool MERGE, bool SPLITKW>
-    __simd_vf__ inline void ComputeArgmaxB32DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr,
-                                                         __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
-                                                         int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
-                                                         uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput,
-                                                         WideT wideMin);
+    __simd_vf__ inline void ComputeArgmaxB32DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr,
+                                                         __ubuf__ WideT* maxValAddr, int64_t dataCount, int64_t curKw,
+                                                         int64_t curOriginIndex, uint32_t bufferOffset,
+                                                         uint16_t repeatTimes, int64_t wOutput, WideT wideMin);
 
     /*
      * 功能: b64域argmax重算(RegTraitNumTwo双寄存器, 小核ProcessWInt/max_pool_v3前向同构)。
@@ -552,11 +496,10 @@ private:
      *       与b64双寄存器全量掩码位形一致(max_pool_v3 ReduceMaxAll同构)。
      */
     template <bool MERGE, bool SPLITKW>
-    __simd_vf__ inline void ComputeArgmaxB64DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr,
-                                                         __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
-                                                         int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
-                                                         uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput,
-                                                         WideT wideMin);
+    __simd_vf__ inline void ComputeArgmaxB64DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr,
+                                                         __ubuf__ WideT* maxValAddr, int64_t dataCount, int64_t curKw,
+                                                         int64_t curOriginIndex, uint32_t bufferOffset,
+                                                         uint16_t repeatTimes, int64_t wOutput, WideT wideMin);
 
     /*
      * 功能：后向梯度回散。y按原dtype位宽回绕累加, 等价于先int64累加再截断回写(与小核一致),
@@ -592,7 +535,7 @@ private:
      *       与float版parallelRegIndex/parallelRegGrad双索引一致。
      */
     __aicore__ inline void BackwardComputeInt(__local_mem__ TYPE_ORIG_X* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
-                                               __local_mem__ int32_t* argmaxAddr)
+                                              __local_mem__ int32_t* argmaxAddr)
     {
         const int64_t wOutput = Base::wOutput_;
         const int64_t hOutputActual = Base::hOutputActual_;
@@ -630,7 +573,6 @@ private:
     __simd_vf__ inline void InitMergeBufferSimdVf(__ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
                                                   uint32_t bufferOffset, int32_t initIndex, WideT wideMin);
 
-
     __simd_vf__ inline void BackwardComputeIntSimdVf(__ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr,
                                                      __ubuf__ int32_t* argmaxAddr, uint16_t highAxisActual,
                                                      uint16_t hArgmaxActual, int32_t wArgmaxActual,
@@ -657,11 +599,8 @@ private:
 };
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ inline void
-PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::InitMergeBufferSimdVf(__ubuf__ int32_t* argmaxAddr,
-                                                                            __ubuf__ WideT* maxValAddr,
-                                                                            uint32_t bufferOffset, int32_t initIndex,
-                                                                            WideT wideMin)
+__simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::InitMergeBufferSimdVf(
+    __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr, uint32_t bufferOffset, int32_t initIndex, WideT wideMin)
 {
     // argmax槽恒为i32域; maxVal按各dtype前向MERGE的比较域存储:
     // b8→MidT(b16归一化域), b16→原dtype, b32→WideT, b64→双寄存器b64域
@@ -696,13 +635,11 @@ PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::InitMergeBufferSimdVf(__ub
     }
 }
 
-
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 template <bool MERGE, bool SPLITKW>
-__simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::ComputeArgmaxB16DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
-                                                            int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
-                                                            uint32_t bufferOffset, uint16_t repeatTimes,
-                                                            int64_t wOutput)
+__simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::ComputeArgmaxB16DomainSimdVf(
+    __ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr, int64_t dataCount,
+    int64_t curKw, int64_t curOriginIndex, uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput)
 {
     AscendC::Reg::RegTensor<int32_t> resIndex;
     AscendC::Reg::RegTensor<int32_t> index;
@@ -735,10 +672,10 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Co
     }
 
     for (uint16_t i = 0; i < repeatTimes; ++i) {
-        const uint32_t validCount = static_cast<uint32_t>(
-            dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS > INT_REPEAT_ELEMS ?
-                INT_REPEAT_ELEMS :
-                dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS);
+        const uint32_t validCount = static_cast<uint32_t>(dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS >
+                                                                  INT_REPEAT_ELEMS ?
+                                                              INT_REPEAT_ELEMS :
+                                                              dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS);
         uint32_t maskNum = validCount;
         AscendC::Reg::MaskReg p16 = AscendC::Reg::UpdateMask<DomT>(maskNum);
 
@@ -812,10 +749,9 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Co
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 template <bool MERGE, bool SPLITKW>
-__simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::ComputeArgmaxB32DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
-                                                         int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
-                                                         uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput,
-                                                         WideT wideMin)
+__simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::ComputeArgmaxB32DomainSimdVf(
+    __ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr, int64_t dataCount,
+    int64_t curKw, int64_t curOriginIndex, uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput, WideT wideMin)
 {
     AscendC::Reg::RegTensor<int32_t> resIndex;
     AscendC::Reg::RegTensor<int32_t> index;
@@ -836,10 +772,10 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Co
     AscendC::Reg::Duplicate(res, wideMin);
 
     for (uint16_t i = 0; i < repeatTimes; ++i) {
-        const uint32_t validCount = static_cast<uint32_t>(
-            dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS > INT_REPEAT_ELEMS ?
-                INT_REPEAT_ELEMS :
-                dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS);
+        const uint32_t validCount = static_cast<uint32_t>(dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS >
+                                                                  INT_REPEAT_ELEMS ?
+                                                              INT_REPEAT_ELEMS :
+                                                              dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS);
         uint32_t maskNum = validCount;
         AscendC::Reg::MaskReg p0 = AscendC::Reg::UpdateMask<WideT>(maskNum);
 
@@ -886,10 +822,9 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Co
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 template <bool MERGE, bool SPLITKW>
-__simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::ComputeArgmaxB64DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
-                                                         int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
-                                                         uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput,
-                                                         WideT wideMin)
+__simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::ComputeArgmaxB64DomainSimdVf(
+    __ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr, int64_t dataCount,
+    int64_t curKw, int64_t curOriginIndex, uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput, WideT wideMin)
 {
     AscendC::Reg::RegTensor<int32_t> resIndex;
     AscendC::Reg::RegTensor<int32_t> index;
@@ -913,10 +848,10 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Co
     AscendC::Reg::Duplicate(res, wideMin);
 
     for (uint16_t i = 0; i < repeatTimes; ++i) {
-        const uint32_t validCount = static_cast<uint32_t>(
-            dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS > INT_REPEAT_ELEMS ?
-                INT_REPEAT_ELEMS :
-                dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS);
+        const uint32_t validCount = static_cast<uint32_t>(dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS >
+                                                                  INT_REPEAT_ELEMS ?
+                                                              INT_REPEAT_ELEMS :
+                                                              dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS);
         uint32_t maskNum = validCount;
         AscendC::Reg::MaskReg p64 = AscendC::Reg::UpdateMask<WideT, AscendC::Reg::RegTraitNumTwo>(maskNum);
 
@@ -980,14 +915,12 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Co
     }
 }
 
-
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::BackwardComputeIntSimdVf(
-    __ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ int32_t* argmaxAddr,
-    uint16_t highAxisActual, uint16_t hArgmaxActual, int32_t wArgmaxActual, int32_t wArgmaxAligned,
-    uint16_t wProBatchSize, uint16_t repeatTimes, uint32_t wRemainBatchCount, uint16_t wRemainTail, int32_t wOutput,
-    int32_t wOutputAligned, int32_t hOutputActual, int32_t wOutputActual, int32_t curHIndex, int32_t curWIndex,
-    bool isOverlap)
+    __ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ int32_t* argmaxAddr, uint16_t highAxisActual,
+    uint16_t hArgmaxActual, int32_t wArgmaxActual, int32_t wArgmaxAligned, uint16_t wProBatchSize, uint16_t repeatTimes,
+    uint32_t wRemainBatchCount, uint16_t wRemainTail, int32_t wOutput, int32_t wOutputAligned, int32_t hOutputActual,
+    int32_t wOutputActual, int32_t curHIndex, int32_t curWIndex, bool isOverlap)
 {
     const uint16_t computeSize = INT_REPEAT_ELEMS;
     const uint32_t one = 1;
@@ -1026,13 +959,13 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Ba
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                 const uint32_t gradBase = wBatchIdx + repeatTimes * computeSize * wProBatchSize +
                                           hIdx * wArgmaxAligned + highArgmaxOffset;
-                const uint32_t argBase = wBatchIdx + repeatTimes * computeSize * wProBatchSize +
-                                         hIdx * wArgmaxActual + highIndexOffset;
+                const uint32_t argBase = wBatchIdx + repeatTimes * computeSize * wProBatchSize + hIdx * wArgmaxActual +
+                                         highIndexOffset;
                 AscendC::Reg::Adds(parallelRegGrad, initialRegIndex, gradBase, allMaskU32);
                 AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, argBase, allMaskU32);
                 DoScatterSingle(wRemainBatchCount, yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad,
-                                wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset,
-                                hOutputActual, wOutputActual, isOverlap);
+                                wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, hOutputActual,
+                                wOutputActual, isOverlap);
             }
 
             // 尾段零散点
@@ -1055,11 +988,10 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Ba
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 __simd_callee__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::DoScatterSingle(
-    uint32_t argmaxMaskCount, __ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr,
-    __ubuf__ int32_t* argmaxAddr, AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
-    AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad, AscendC::Reg::RegTensor<int32_t>& wOutputConstReg,
-    int32_t curHIndex, int32_t curWIndex, int32_t wOutputAligned, int32_t highOutputOffset, int32_t hOutputActual,
-    int32_t wOutputActual, bool isOverlap)
+    uint32_t argmaxMaskCount, __ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ int32_t* argmaxAddr,
+    AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex, AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad,
+    AscendC::Reg::RegTensor<int32_t>& wOutputConstReg, int32_t curHIndex, int32_t curWIndex, int32_t wOutputAligned,
+    int32_t highOutputOffset, int32_t hOutputActual, int32_t wOutputActual, bool isOverlap)
 {
     AscendC::Reg::RegTensor<int32_t> argmaxReg;
     AscendC::Reg::RegTensor<int32_t> hIndexReg;
@@ -1137,7 +1069,7 @@ __simd_callee__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>
                                       static_cast<int16_t>(wOutputActual));
             } else {
                 SentinelFilterVf<int16_t>(mask16, (AscendC::Reg::RegTensor<int16_t>&)hLocU16,
-                                      (AscendC::Reg::RegTensor<int16_t>&)wLocU16);
+                                          (AscendC::Reg::RegTensor<int16_t>&)wLocU16);
             }
         }
         if (isOverlap) {
@@ -1170,8 +1102,7 @@ __simd_callee__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>
         // 64位: RegTraitNumTwo双寄存器承载, u32索引gather/scatter(与小核后向同构);
         // 掩码为plt_b32位形(b32粒度), FilterMaskVF<int32_t>可直接作用于该掩码
         uint32_t count64 = argmaxMaskCount;
-        AscendC::Reg::MaskReg mask64 =
-            AscendC::Reg::UpdateMask<TYPE_ORIG_X, AscendC::Reg::RegTraitNumTwo>(count64);
+        AscendC::Reg::MaskReg mask64 = AscendC::Reg::UpdateMask<TYPE_ORIG_X, AscendC::Reg::RegTraitNumTwo>(count64);
         if constexpr (IS_CHECK_RANGE == 1) {
             FilterMaskVF<int32_t>(mask64, hIndexReg, wIndexReg, hOutputActual, wOutputActual);
         } else {

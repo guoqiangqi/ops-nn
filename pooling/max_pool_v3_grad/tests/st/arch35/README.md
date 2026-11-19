@@ -271,3 +271,20 @@ Reproduction commands, input CSV hashes, build logs, and per-case NPU tiling
 and comparison results are saved in the development workspace at
 `validation/pr14419_merge_20261118/`, including `all_st_final_result.csv`,
 `all_st_final.log`, and `host_ut_final.log`.
+
+## NHWC aligned-C big-window regressions (2026-11-19)
+
+Big windows can use `TrySplitAlignC` when padding and overlapping windows are
+absent. The aligned H/W tiles retain stride boundaries, and C tiles respect
+the vector lane limit. The historical timeout guard is removed after real
+device checks of this layout, including identical tile grids distributed
+across one core and multiple cores. These checks do not establish the root
+cause of the original historical timeout.
+
+`ttk_kernel_max_pool_v3_grad_aligned_c.csv` adds six float32/int64 cases with
+24x24, 28x28, and 60x60 windows. All target NHWC key 275 with aligned H/W tiles
+and a forward input buffer smaller than the complete window, so they exercise
+streaming with range checks disabled. The merged suite now has 1451 cases.
+Host regressions assert the aligned tile layout for all nine supported dtypes
+and actual window streaming for float32/int64. Diagnostic core overrides are
+kept in the development validation workspace.

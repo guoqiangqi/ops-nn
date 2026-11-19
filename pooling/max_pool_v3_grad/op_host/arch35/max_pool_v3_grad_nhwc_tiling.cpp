@@ -295,10 +295,7 @@ void MaxPoolV3GradNHWCTilingImpl::SearchBestTiling()
         if (TrySplitAlignW()) {
             return;
         }
-        // bigK(窗口流式加载)与 TrySplitAlignC 的 H/W 双向 stride 网格切分组合,
-        // 板上存在 kernel 侧挂死(AIC Task TIMEOUT, 单核正常/多核挂死, 见验证报告);
-        // 收敛到 SplitUnalignHWC(checkRange=1, 板上已验证)兜底, 待 kernel 根因修复后放开
-        if (splitData.isBigKernel != 1 && TrySplitAlignC()) {
+        if (TrySplitAlignC()) {
             return;
         }
     }
