@@ -84,24 +84,46 @@ for arg in "$@"; do
   fi
 done
 
+# ops_config.txt 只与仓库内容有关，与 --ops 无关：缓存后可直接复用，
+# 省掉每次 10-16s 的 cmake 预处理。仓库变更时设 OPS_NN_REUSE_OPS_CONFIG=0。
 mkdir -p "${SHADOW}/build"
-(
-  cd "${SHADOW}/build"
-  cmake \
-    -DENABLE_ASAN=FALSE \
-    -DCANN_3RD_LIB_PATH="${SRC_ROOT}/third_party" \
-    -DENABLE_EXPERIMENTAL="${EXPERIMENTAL}" \
-    -DENABLE_CCACHE=TRUE \
-    -DENABLE_OP_KERNEL=FALSE \
-    -DPREPROCESS_ONLY=ON \
-    ..
-) >/dev/null
+OPS_CFG_CACHE="${OPS_NN_OPS_CONFIG_CACHE:-${SRC_ROOT}/build/impl_only_cache/ops_config.txt}"
+if [[ "${OPS_NN_REUSE_OPS_CONFIG:-1}" == "1" && -s "${OPS_CFG_CACHE}" ]]; then
+  mkdir -p "${SHADOW}/build/tmp"
+  cp -f "${OPS_CFG_CACHE}" "${SHADOW}/build/tmp/ops_config.txt"
+  echo "[impl-only] reuse cached ops_config.txt"
+else
+  (
+    cd "${SHADOW}/build"
+    cmake \
+      -DENABLE_ASAN=FALSE \
+      -DCANN_3RD_LIB_PATH="${SRC_ROOT}/third_party" \
+      -DENABLE_EXPERIMENTAL="${EXPERIMENTAL}" \
+      -DENABLE_CCACHE=TRUE \
+      -DENABLE_OP_KERNEL=FALSE \
+      -DPREPROCESS_ONLY=ON \
+      ..
+  ) >/dev/null
+  mkdir -p "$(dirname "${OPS_CFG_CACHE}")"
+  cp -f "${SHADOW}/build/tmp/ops_config.txt" "${OPS_CFG_CACHE}" 2>/dev/null || true
+fi
 
 python3 "${SHADOW}/scripts/util/analyze_l0_deps.py" \
   --root "${SHADOW}" \
   --ops-config "${SHADOW}/build/tmp/ops_config.txt" \
   --ops "${ROOT_OPS}" \
   --out "${MANIFEST}"
+
+# 先用 grep 预筛"可能含注册宏"的文件，避免 Python 遍历整棵树（约 10 万文件）
+STRIP_LIST="${SHADOW}/.strip_candidates.txt"
+( cd "${SHADOW}" && \
+  grep -rlIE 'IMPL_OP|OP_ADD|REGISTER_TILING|REGISTER_OPS_|REGISTER_POOL_|REGISTER_TUNING_|REGISTER_CUSTOM_OP' \
+    --include='*.cpp' --include='*.h' \
+    --exclude-dir=build --exclude-dir=build_out --exclude-dir=tests \
+    --exclude-dir=examples --exclude-dir=third_party --exclude-dir=.git \
+    . 2>/dev/null | sed "s#^\./#${SHADOW}/#" > "${STRIP_LIST}" ) || true
+export OPS_NN_STRIP_CANDIDATES="${STRIP_LIST}"
+echo "[impl-only] strip candidates: $(wc -l < "${STRIP_LIST}") file(s)"
 
 python3 "${SHADOW}/scripts/util/apply_impl_only_deps.py" \
   --root "${SHADOW}" \

@@ -54,23 +54,40 @@ def find_stmt_end(text, start):
     return len(text)
 
 
+_MACRO_PATTERN_CACHE = {}
+
+
+def _macro_pattern(macros):
+    key = tuple(macros)
+    pat = _MACRO_PATTERN_CACHE.get(key)
+    if pat is None:
+        alt = "|".join(re.escape(m) for m in sorted(macros, key=len, reverse=True))
+        pat = re.compile(r"(?<![A-Za-z0-9_])(?:" + alt + r")\s*\(")
+        _MACRO_PATTERN_CACHE[key] = pat
+    return pat
+
+
+def _macro_at(text, start, macros):
+    for m in macros:
+        if text.startswith(m, start):
+            return m
+    return macros[0]
+
+
 def strip_file(path, ops, macros):
     text = path.read_text(encoding="utf-8", errors="ignore")
+    if not any(m in text for m in macros):
+        return
     pos = 0
     out = []
+    pat = _macro_pattern(macros)
     while pos < len(text):
-        best = None
-        for macro in macros:
-            pattern = r"(?<![A-Za-z0-9_])" + re.escape(macro) + r"\s*\("
-            m = re.search(pattern, text[pos:])
-            if m:
-                start = pos + m.start()
-                if best is None or start < best[0]:
-                    best = (start, macro)
-        if best is None:
+        m = pat.search(text, pos)
+        if m is None:
             out.append(text[pos:])
             break
-        start, macro = best
+        start = m.start()
+        macro = _macro_at(text, start, macros)
         if in_comment(text, start) or in_preprocessor(text, start):
             # 宏定义本体或 #if 条件里的文本，不是注册调用
             out.append(text[pos : start + len(macro)])
@@ -217,22 +234,19 @@ def strip_non_root(path, root_norms, macros):
     以及其他兄弟算子残留的注册。
     """
     text = path.read_text(encoding="utf-8", errors="ignore")
+    if not any(m in text for m in macros):
+        return False
     pos = 0
     out = []
     changed = False
+    pat = _macro_pattern(macros)
     while pos < len(text):
-        best = None
-        for macro in macros:
-            pattern = r"(?<![A-Za-z0-9_])" + re.escape(macro) + r"\s*\("
-            m = re.search(pattern, text[pos:])
-            if m:
-                start = pos + m.start()
-                if best is None or start < best[0]:
-                    best = (start, macro)
-        if best is None:
+        m = pat.search(text, pos)
+        if m is None:
             out.append(text[pos:])
             break
-        start, macro = best
+        start = m.start()
+        macro = _macro_at(text, start, macros)
         if in_comment(text, start) or in_preprocessor(text, start):
             out.append(text[pos : start + len(macro)])
             pos = start + len(macro)

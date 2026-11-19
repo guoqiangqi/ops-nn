@@ -26,6 +26,7 @@ It never touches root operators.
 """
 
 import argparse
+import os
 import json
 import re
 import sys
@@ -69,13 +70,52 @@ def read(path):
         return ""
 
 
-def find_op_dirs(root, op_name):
+def build_op_dir_index(root):
+    """一次性扫描，建立 op 名 -> 目录列表 的索引。
+
+    原实现对每个依赖都用 root.rglob("op_api") 走一遍整棵树，依赖多时非常慢
+    （实测单算子 30-70s）；这里改为只遍历一次，并跳过 build/tests/examples 等目录。
+    """
+    index = {}
+    skip = {
+        "build",
+        "build_out",
+        "tests",
+        "examples",
+        "third_party",
+        ".git",
+        "docs",
+        ".opencode",
+        ".claude",
+        ".gitcode",
+        "__pycache__",
+    }
+    for cur, dirs, _files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in skip]
+        if os.path.basename(cur) != "op_api":
+            continue
+        parent = Path(cur).parent
+        op_dir = parent.parent if parent.name == "op_host" else parent
+        index.setdefault(op_dir.name, []).append(op_dir)
+    return index
+
+
+def find_op_dirs(root, op_name, index=None):
     # rglob also walks the shadow build tree, which contains copies of operator
     # sources (CMakeFiles/...). Touching those has no effect on the real build,
     # so restrict the search to source paths and prefer the shallowest match.
     build_dir = root / "build"
     candidates = []
-    for api in root.rglob("op_api"):
+    if index is not None:
+        for op_dir in index.get(op_name, []):
+            try:
+                if op_dir.is_relative_to(build_dir):
+                    continue
+            except AttributeError:  # pragma: no cover
+                if str(op_dir).startswith(str(build_dir)):
+                    continue
+            candidates.append(op_dir)
+    for api in [] if index is not None else root.rglob("op_api"):
         try:
             if api.is_relative_to(build_dir):
                 continue
@@ -273,7 +313,7 @@ def declared_types(root, roots):
     return allowed
 
 
-def strip_shared_registrations(root, roots):
+def strip_shared_registrations(root, roots, dep_dirs=None):
     """只保留根算子的注册语句，其余（共享/跨目录/兄弟算子）全部剔除。
 
     依赖算子目录内的逐条剥离只能覆盖"目录内、且名字能匹配"的情况；
@@ -292,8 +332,39 @@ def strip_shared_registrations(root, roots):
         and "build" not in d.relative_to(root).parts
     }
     touched = 0
+    candidates = None
+    cand_env = os.environ.get("OPS_NN_STRIP_CANDIDATES", "")
+    if cand_env and Path(cand_env).is_file():
+        try:
+            candidates = [
+                Path(x.strip())
+                for x in Path(cand_env).read_text().splitlines()
+                if x.strip()
+            ]
+        except Exception:
+            candidates = None
+
+    # 只处理"会被编译"的目录：根目录（跳过）、依赖目录、common 共享目录。
+    # 无关算子的源码不会被编译，没必要改写（否则每次要重写数千个文件）。
+    prefixes = []
+    if dep_dirs:
+        prefixes = [str(d) + os.sep for d in dep_dirs]
+    common_dir = root / "common"
+    if common_dir.is_dir():
+        prefixes.append(str(common_dir) + os.sep)
+    for d in root.glob("*/common"):
+        if d.is_dir():
+            prefixes.append(str(d) + os.sep)
+
     for pattern, macros in (("*.cpp", MACROS), ("*.h", MACROS_HDR)):
-        for f in root.rglob(pattern):
+        if candidates is not None:
+            suffix = pattern.lstrip("*")
+            files = [f for f in candidates if f.suffix == suffix and f.exists()]
+        else:
+            files = list(root.rglob(pattern))
+        if prefixes:
+            files = [f for f in files if any(str(f).startswith(p) for p in prefixes)]
+        for f in files:
             rel = f.relative_to(root)
             if not rel.parts:
                 continue
@@ -327,10 +398,13 @@ def main():
             print("  {caller} -> {callee} :: {api} ({file})".format(**item))
         return 2
 
+    op_index = build_op_dir_index(root)
+    dep_dirs = []
     for op_name in deps:
         if op_name in roots:
             continue
-        op_dirs = find_op_dirs(root, op_name)
+        op_dirs = find_op_dirs(root, op_name, op_index)
+        dep_dirs.extend(op_dirs)
         if not op_dirs:
             print("[WARN] operator dir not found: {}".format(op_name))
             continue
@@ -343,7 +417,7 @@ def main():
         for op_dir in op_dirs:
             apply_dep(op_dir, root)
 
-    strip_shared_registrations(root, roots)
+    strip_shared_registrations(root, roots, dep_dirs)
 
     # 记录允许类型清单，供包内审计读取
     allowed = sorted(declared_types(root, roots))
