@@ -68,6 +68,13 @@ main() {
     end_timestamp=$(date '+%Y-%m-%d %H:%M:%S')
     echo "[$end_timestamp] exe_time: $exe_time s" >> "$log_file"
     echo "[INFO] exe_task: end to build kernel: ${key} --exe_time=${exe_time}"
+  else
+    if [[ ! -f "${opc_cmd_file}" ]]; then
+      echo "[ERROR] task command file does not exist: ${opc_cmd_file}" >&2
+    else
+      echo "[ERROR] task id must be a positive integer: ${idx}" >&2
+    fi
+    return 1
   fi
 }
 set -o pipefail
