@@ -52,6 +52,11 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if [[ ! -f "${pr_file}" || ! -r "${pr_file}" ]]; then
+    echo "[ERROR] cannot read change list: ${pr_file}" >&2
+    exit 1
+fi
+
 valid_dirs=()
 for category in "${op_categories[@]}"
 do
