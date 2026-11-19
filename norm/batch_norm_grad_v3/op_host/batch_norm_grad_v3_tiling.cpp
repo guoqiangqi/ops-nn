@@ -753,6 +753,9 @@ bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
     binaryAddQuotient = binaryAddQuotient == r1Dim * r0Dim ? binaryAddQuotient / TWO : binaryAddQuotient;
     int64_t quotientVcaddNum = binaryAddQuotient / vlFp32;
     binaryAddUbNeed = Ops::Base::CeilDiv(quotientVcaddNum * sizeof(float), blockSize) * blockSize;
+    // Kernel keeps one binary-add scratch region per pipeline buffer. Store the total here so both
+    // admission and formerUbDim deduct the same allocation as InitBuffer(binaryAddBuf_).
+    binaryAddUbNeed *= DOUBLE_BUFFER;
     // 开DB占用UB乘以 2
     if ((onceProcUbNeed + reservUbSizeForAlign) * DOUBLE_BUFFER + binaryAddUbNeed > static_cast<int64_t>(ubSize)) {
         OP_LOGD(context_->GetNodeName(),
@@ -877,7 +880,7 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
     // R0不可全载，核内切R0
     subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R0;
-    if (Ops::Base::CeilDiv(r0Dim * sizeof(float) * TWO, blockSize) * blockSize <= binaryAddBufSize) {
+    if (static_cast<uint64_t>(r0Dim) <= (binaryAddBufSize / blockSize * blockSize) / sizeof(float) / TWO) {
         // R0可全载，核内切R1
         subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R1;
     }
@@ -888,7 +891,8 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
 
 void BatchNormGradV3RARRecomputeTilingBase::DoRecomputeTilingSplitR1()
 {
-    if (Ops::Base::CeilDiv(r1Dim * r0Dim * sizeof(float), blockSize) * blockSize <= binaryAddBufSize) {
+    if (static_cast<uint64_t>(r1Dim) <=
+        (binaryAddBufSize / blockSize * blockSize) / sizeof(float) / static_cast<uint64_t>(r0Dim)) {
         ubRDimFactor = r1Dim * r0Dim;
         ubRDimFactorAlign = Ops::Base::CeilDiv(ubRDimFactor * sizeof(float), blockSize) * blockSize / sizeof(float);
         tilingData.set_ubRDimFactor(ubRDimFactor);
