@@ -36,6 +36,7 @@ constexpr int64_t DIM_ATTR_INDEX = 0;
 constexpr int64_t BETA_ATTR_INDEX = 1;
 constexpr int64_t LINEAR_BETA_ATTR_INDEX = 2;
 constexpr int64_t ACTIVATE_LEFT_ATTR_INDEX = 3;
+constexpr int64_t GROUP_LIST_TYPE_ATTR_INDEX = 4;
 
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NUM_TWO = 2;
@@ -178,6 +179,7 @@ private:
     float beta_ = BETA_DEFAULT;
     float linearBeta_ = LINEAR_BETA_DEFAULT;
     int64_t activateLeft_ = 1;
+    int64_t groupListType_ = 0;
     bool hasWeight_ = false;
     bool hasGroupIndex_ = false;
     int64_t groupIndexElemNum_ = 0;
@@ -246,6 +248,17 @@ ge::graphStatus SituGluGroupArch35Tiling::GetShapeAttrsInfo()
     linearBeta_ = attrLinearBeta == nullptr ? LINEAR_BETA_DEFAULT : *attrLinearBeta;
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_ATTR_INDEX);
     activateLeft_ = (attrActivateLeft == nullptr || *attrActivateLeft) ? 1 : 0;
+    // group_list_type: 0=cumsum (each element is a cumulative row end offset), 1=count (each
+    // element is a per-group row count). Both modes are supported; the semantics only change how
+    // the kernel derives realBs from group_index, not the tiling itself.
+    auto* attrGroupListType = attrs->GetAttrPointer<int64_t>(GROUP_LIST_TYPE_ATTR_INDEX);
+    groupListType_ = (attrGroupListType != nullptr) ? static_cast<int64_t>(*attrGroupListType) : 0;
+    OP_CHECK_IF(
+        (groupListType_ != 0 && groupListType_ != 1),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "group_list_type", std::to_string(groupListType_),
+            ("Invalid group_list_type: " + std::to_string(groupListType_) + ", only 0(cumsum), 1(count) supported.")),
+        return ge::GRAPH_FAILED);
     // beta is a divisor in the SiTU formula (beta * tanh(gate / beta)); 0 would divide by zero
     // and produce inf/NaN, so reject it explicitly instead of silently degrading the output.
     // NaN/Inf must also be rejected: 1/inf folds to 0 and 0*inf yields NaN downstream.
@@ -653,8 +666,10 @@ void SituGluGroupArch35Tiling::FillTilingData()
     tilingData_.set_groupIndexLoop(groupIndexLoop_);
     tilingData_.set_groupIndexFactor(groupIndexFactor_);
     tilingData_.set_tailGroupIndexFactor(tailGroupIndexFactor_);
+    tilingData_.set_groupIndexElemNum(groupIndexElemNum_);
     tilingData_.set_hasWeight(hasWeight_ ? 1 : 0);
     tilingData_.set_hasGroupIndex(hasGroupIndex_ ? 1 : 0);
+    tilingData_.set_groupListType(groupListType_);
 }
 
 void SituGluGroupArch35Tiling::PrintTilingInfo()
@@ -672,8 +687,9 @@ void SituGluGroupArch35Tiling::PrintTilingInfo()
             "SituGluGroupArch35Tiling groupIndexTiling: groupIndexLoop:%ld, groupIndexFactor:%ld, "
             "tailGroupIndexFactor:%ld, coreNum:%lu, ubSize:%luB.",
             groupIndexLoop_, groupIndexFactor_, tailGroupIndexFactor_, coreNum_, ubSize_);
-    OP_LOGD(context_->GetNodeName(), "SituGluGroupArch35Tiling attrs: beta:%f, linearBeta:%f, activateLeft:%ld.", beta_,
-            linearBeta_, activateLeft_);
+    OP_LOGD(context_->GetNodeName(),
+            "SituGluGroupArch35Tiling attrs: beta:%f, linearBeta:%f, activateLeft:%ld, groupListType:%ld.", beta_,
+            linearBeta_, activateLeft_, groupListType_);
 }
 
 ge::graphStatus SituGluGroupArch35Tiling::DoTiling()
