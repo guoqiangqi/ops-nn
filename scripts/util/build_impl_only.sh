@@ -57,12 +57,21 @@ tar -C "${SRC_ROOT}" \
 ln -s "${SRC_ROOT}/third_party" "${SHADOW}/third_party"
 
 # Normalize source text files; CRLF breaks kernel/config generation on Linux.
+# NOTE: `sed -i` rewrites every input file (temp file + rename) even when nothing
+# matches, so only pass the files that really contain CRLF (typically a few hundred
+# out of ~100k) — otherwise this step costs ~1 minute per build.
+CRLF_LIST="${SHADOW}/.crlf_files.txt"
 find "${SHADOW}" -type f \
   \( -name '*.sh' -o -name '*.bash' -o -name '*.cmake' -o -name 'CMakeLists.txt' \
      -o -name '*.py' -o -name '*.h' -o -name '*.cpp' -o -name '*.json' \
      -o -name '*.ini' -o -name '*.txt' -o -name '*.csv' -o -name '*.yaml' \
-     -o -name '*.yml' -o -name '*.md' \) \
-  -exec sed -i 's/\r$//' {} +
+     -o -name '*.yml' -o -name '*.md' \) -print0 2>/dev/null \
+  | xargs -0 grep -lI $'\r' 2>/dev/null > "${CRLF_LIST}" || true
+if [[ -s "${CRLF_LIST}" ]]; then
+  echo "[impl-only] normalizing CRLF in $(wc -l < "${CRLF_LIST}") file(s)"
+  xargs -r -a "${CRLF_LIST}" sed -i 's/\r$//'
+fi
+rm -f "${CRLF_LIST}"
 
 # build.sh calls git submodule; provide a minimal repo.
 ( cd "${SHADOW}" && git init -q )
