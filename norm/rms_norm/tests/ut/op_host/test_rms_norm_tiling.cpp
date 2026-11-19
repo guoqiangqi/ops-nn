@@ -1677,6 +1677,21 @@ TEST(RmsNormTemplatesTiling, NewPerformanceTemplatesOnlyOnAscend950)
     }
 }
 
+TEST(RmsNormTemplatesTiling, Ascend310BSupportsFp16Tiling)
+{
+    auto normalResult = RunShapeTiling({{32769, 8}, {32769, 8}}, {{8}, {8}}, {{32769, 1}, {32769, 1}}, ge::DT_FLOAT16,
+                                       ge::DT_FLOAT16, 0, "RmsNorm", 64, 253952, "Ascend310B", "3002");
+    ASSERT_EQ(normalResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(normalResult.key, optiling::RMSNORM_REGBASE_NORMAL);
+    EXPECT_GT(normalResult.blockDim, 0);
+
+    auto splitResult = RunShapeTiling({{3, 1048579}, {3, 1048579}}, {{1048579}, {1048579}}, {{3, 1}, {3, 1}},
+                                      ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "RmsNorm", 64, 253952, "Ascend310B", "3002");
+    ASSERT_EQ(splitResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(splitResult.key, optiling::RMSNORM_REGBASE_SPLIT);
+    EXPECT_GT(splitResult.blockDim, 0);
+}
+
 TEST(RmsNormTemplatesTiling, DeterministicLevelsKeepFixedReductionTemplates)
 {
     for (const auto& [dx, dg] : DTYPES) {
