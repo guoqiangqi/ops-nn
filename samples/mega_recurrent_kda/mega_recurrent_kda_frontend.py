@@ -72,7 +72,7 @@ if __package__:
         TP8_HEADS,
         VL,
         _AIVBF16QKVPanel, _AIVBF16QKVWeight, _QKVWeightPanelMXFP8Dequant, _MXQKVWeight, _MX_SCALE_PITCH,
-        _Core32ProjectionOperations,
+        _Core32ProjectionOperations, QKVPairHeadLookaheadMXFP8Dequant,
         _DynamicProjectionOperations,
         _Projection384Operations,
         _ProjectionOperations,
@@ -100,7 +100,7 @@ else:
         TP8_HEADS,
         VL,
         _AIVBF16QKVPanel, _AIVBF16QKVWeight, _QKVWeightPanelMXFP8Dequant, _MXQKVWeight, _MX_SCALE_PITCH,
-        _Core32ProjectionOperations,
+        _Core32ProjectionOperations, QKVPairHeadLookaheadMXFP8Dequant,
         _DynamicProjectionOperations,
         _Projection384Operations,
         _ProjectionOperations,
@@ -3913,31 +3913,42 @@ class TP8PairHeadWaveMXFP8Dequant(Core32ProjectionSchedule):
         pair_jobs = groups * (3 * TP8_HEADS // 2)
         full_pair_jobs = pair_jobs // cores * cores
         tail_head_jobs = 2 * (pair_jobs - full_pair_jobs)
+        onchip_rewind(reset_sync_id=True)
+        producer = QKVPairHeadLookaheadMXFP8Dequant()
+        cache_policy = weight_policy // 4 * 4
+        wide = Projection256SequentialResultsMXFP8Dequant(rows)
+        wide.weight_l2_cache_ctl = weight_policy
+        wide.mxfp8_l2_cache_ctl = weight_policy // 4 * 4
+        convolution = ConvSiluStage(8, rows // 2, 128,
+            direct_history=True, panel_convolution=True, raw_workspace_rows=64)
+        wide.projection_bf16 = convolution.output_bf16
+        history = Buffer(MemLoc.UB, dtypes.bfloat16,
+            make_layout((16 * 3 * TILE,))).view(batches * 3, TILE)
+        h0 = history
+        h1 = history
         for task in range(rank, full_pair_jobs, cores):
             macro, group = task // groups, task % groups
             first_batch = group * (rows // 8) + lane * batches
-            onchip_rewind(reset_sync_id=True)
-            wide = Projection256SequentialResultsMXFP8Dequant(rows)
-            wide.weight_l2_cache_ctl = weight_policy
-            wide.mxfp8_l2_cache_ctl = weight_policy // 4 * 4
-            convolution = ConvSiluStage(8, rows // 2, 128,
-                direct_history=True, panel_convolution=True, raw_workspace_rows=64)
-            wide.projection_bf16 = convolution.output_bf16
-            wide.mxfp8_raw_workspace = convolution.raw_storage
-            history = Buffer(MemLoc.UB, dtypes.bfloat16,
-                make_layout((2 * 16 * 3 * TILE,))).view(2 * batches * 3, TILE)
-            h0 = history[0:batches * 3, None]
-            h1 = history[batches * 3:2 * batches * 3, None]
-            wide.matmul_hidden2(x, wqkv, group, macro)
+            self._matmul_pair(wide, producer, x, wqkv, group, macro, cache_policy)
             wide.acquire_result0()
+            if task + cores >= full_pair_jobs and rank < tail_head_jobs:
+                following_pair = full_pair_jobs + rank // 2
+                following_head = 2 * (following_pair // groups) + rank % 2
+                producer.prefetch_tail(wqkv, following_head, cache_policy)
+                following_group = following_pair % groups
+                # FIXP has consumed C0[0]. C0[1] still holds the second paired head.
+                # Queue the tail on C0[0] before consuming the two earlier UB/FP32 results.
+                self._matmul_prefetched_head(wide, producer, x, wqkv,
+                    following_group, following_head, cache_policy)
             self._prefetch_n256_panel(convolution, h0, conv, indices, accepted, wc,
                 macro, first_batch, batches, 0)
-            self._prefetch_n256_panel(convolution, h1, conv, indices, accepted, wc,
-                macro, first_batch, batches, 1)
             vec_sync_all()
             self._consume_n384_panel(wide, convolution, h0,
                 tile_slice(convolution.weight, (CONV_KERNEL, TILE), (0, 0)),
                 q, k, v, gate, conv, indices, group, 0, first_batch, batches, lane, 2 * macro)
+            self._prefetch_n256_panel(convolution, h1, conv, indices, accepted, wc,
+                macro, first_batch, batches, 1)
+            vec_sync_all()
             wide.acquire_result1()
             self._consume_n384_panel(wide, convolution, h1,
                 tile_slice(convolution.weight, (CONV_KERNEL, TILE), (1, 0)),
@@ -3946,43 +3957,84 @@ class TP8PairHeadWaveMXFP8Dequant(Core32ProjectionSchedule):
             vec_sync_all()
         cube_sync_all()
         vec_sync_all()
-        for task in range(rank, tail_head_jobs + groups * TP8_HEADS, cores):
-            onchip_rewind(reset_sync_id=True)
-            if task < tail_head_jobs:
-                pair = full_pair_jobs + task // 2
-                head = 2 * (pair // groups) + task % 2
-                group = pair % groups
-                first_batch = group * (rows // 8) + lane * batches
-                narrow = _Core32Projection256(rows, True, defer_b=True,
-                    prefetch_results=True, column_panels=1, row_capacity=256, decode_panel_rows=64)
-                narrow.weight_l2_cache_ctl = weight_policy
-                narrow.mxfp8_l2_cache_ctl = weight_policy // 4 * 4
-                narrow.mxfp8_packed_output = True
-                tail_convolution = ConvSiluStage(8, rows // 2, 128,
-                    direct_history=True, panel_convolution=True)
-                narrow.projection_bf16 = tail_convolution.output_bf16
-                tail_history = Buffer(MemLoc.UB, dtypes.bfloat16,
-                    make_layout((16 * 3 * TILE,))).view(batches * 3, TILE)
-                narrow.matmul_hidden2(x, wqkv, group, head)
-                narrow.acquire_result0()
-                self._prefetch_n256_panel(tail_convolution, tail_history, conv, indices, accepted, wc,
-                    head // 2, first_batch, batches, head % 2)
-                vec_sync_all()
-                self._consume_n384_panel(narrow, tail_convolution, tail_history,
-                    tile_slice(tail_convolution.weight, (CONV_KERNEL, TILE), (head % 2, 0)),
-                    q, k, v, gate, conv, indices, group, 0, first_batch, batches, lane, head)
-            else:
-                job = task - tail_head_jobs
-                head, group = job // groups, job % groups
-                zprojection = _Core32Projection256(rows, True, defer_b=True,
-                    prefetch_results=True, column_panels=1, row_capacity=256)
-                zprojection.weight_l2_cache_ctl = weight_policy
-                zprojection.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16,
-                    make_layout((128 * TILE,))).view(rows // 2, TILE)
-                zprojection.matmul_hidden2(x, wz, group, head)
-                zprojection.acquire_result0()
-                zprojection.cast_result()
-                vec_sync_all()
-                zprojection.publish(gate, group, head, lane, zprojection.projection_bf16)
+        for task in range(rank, tail_head_jobs, cores):
+            pair = full_pair_jobs + task // 2
+            head = 2 * (pair // groups) + task % 2
+            group = pair % groups
+            first_batch = group * (rows // 8) + lane * batches
+            narrow = wide
+            if task >= cores:
+                # The first tail wave was queued while the last full pair was still being consumed.
+                self._matmul_prefetched_head(narrow, producer, x, wqkv, group, head, cache_policy)
+            narrow.acquire_result0()
+            following = task + cores
+            if following < tail_head_jobs:
+                following_pair = full_pair_jobs + following // 2
+                following_head = 2 * (following_pair // groups) + following % 2
+                producer.prefetch_tail(wqkv, following_head, cache_policy)
+            self._prefetch_n256_panel(convolution, history, conv, indices, accepted, wc,
+                head // 2, first_batch, batches, head % 2)
+            vec_sync_all()
+            self._consume_n384_panel(narrow, convolution, history,
+                tile_slice(convolution.weight, (CONV_KERNEL, TILE), (head % 2, 0)),
+                q, k, v, gate, conv, indices, group, 0, first_batch, batches, lane, head)
             cube_sync_all()
             vec_sync_all()
+        # The producer is dead before Z allocation. No persistent L1 or UB
+        # reservation is carried into this independent direct-weight phase.
+        cube_sync_all()
+        vec_sync_all()
+        first_z = (rank - tail_head_jobs % cores + cores) % cores
+        for task in range(first_z, groups * TP8_HEADS, cores):
+            job = task
+            head, group = job // groups, job % groups
+            onchip_rewind(reset_sync_id=True)
+            zprojection = _Core32Projection256(rows, True, defer_b=True,
+                prefetch_results=True, column_panels=1, row_capacity=256)
+            zprojection.weight_l2_cache_ctl = weight_policy
+            zprojection.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16,
+                make_layout((128 * TILE,))).view(rows // 2, TILE)
+            zprojection.matmul_hidden2(x, wz, group, head)
+            zprojection.acquire_result0()
+            zprojection.cast_result()
+            vec_sync_all()
+            zprojection.publish(gate, group, head, lane, zprojection.projection_bf16)
+            cube_sync_all()
+            vec_sync_all()
+
+    @jit
+    def _matmul_pair(self, projection, producer, x, weight, group, macro, policy):
+        rows = projection.rows
+        first_head = 2 * macro
+        producer.prefetch_pair(weight, first_head, policy)
+        for kc in range(HIDDEN_SIZE // PROJECTION_KC):
+            a = projection.a_l1.next_write().reinterpret(layout=make_layout((256, PROJECTION_KC)), data_format="nz")
+            mem_copy(a[0:rows, None], x[group * rows:(group + 1) * rows, kc * PROJECTION_KC:(kc + 1) * PROJECTION_KC],
+                options=copy_options(l2_cache_ctl=0))
+            b = producer.stage_pair(weight, first_head, kc, policy)
+            for ks in range(PROJECTION_KC // 64):
+                la = projection.l0a.next_write().reinterpret(layout=make_layout((rows, 64)), data_format="nz")
+                mem_copy(la, tile_slice(a, (256, 64), (0, ks))[0:rows, None])
+                lb = projection.l0b.next_write()
+                mem_copy(lb, tile_slice(b, (TILE, 64), (0, ks)))
+                matmul(projection.l0c0, la, lb, init=kc == 0 and ks == 0)
+                lb = projection.l0b.next_write()
+                mem_copy(lb, tile_slice(b, (TILE, 64), (1, ks)))
+                matmul(projection.l0c1, la, lb, init=kc == 0 and ks == 0)
+
+    @jit
+    def _matmul_prefetched_head(self, projection, producer, x, weight, group, head, policy):
+        rows = projection.rows
+        for kc in range(HIDDEN_SIZE // PROJECTION_KC):
+            a = projection.a_l1.next_write().reinterpret(layout=make_layout((256, PROJECTION_KC)), data_format="nz")
+            mem_copy(a[0:rows, None], x[group * rows:(group + 1) * rows, kc * PROJECTION_KC:(kc + 1) * PROJECTION_KC],
+                options=copy_options(l2_cache_ctl=0))
+            if kc >= 2:
+                producer.stage_tail(weight, head, kc, policy)
+            b = producer.l1.next_read()
+            for ks in range(PROJECTION_KC // 64):
+                la = projection.l0a.next_write().reinterpret(layout=make_layout((rows, 64)), data_format="nz")
+                lb = projection.l0b.next_write()
+                mem_copy(la, tile_slice(a, (256, 64), (0, ks))[0:rows, None])
+                mem_copy(lb, tile_slice(b, (TILE, 64), (0, ks)))
+                matmul(projection.l0c0, la, lb, init=kc == 0 and ks == 0)
