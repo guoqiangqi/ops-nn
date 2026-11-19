@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_repeat_interleave.h"
+#include "log/log.h"
 #include "level0/arange.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
@@ -22,6 +23,7 @@
 #include "op_api/aclnn_util.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
+#include "opdev/format_utils.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -153,6 +155,26 @@ static bool CheckIntRepeatsRange(int64_t repeats)
 {
     if (repeats < 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "repeats %ld can not be negative.", repeats);
+        return false;
+    }
+    return true;
+}
+
+static bool CheckZeroRepeatsOutput(const aclTensor* out, int64_t outputSize, const op::Shape& expectedShape,
+                                   const char* apiName)
+{
+    if (outputSize != 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "outputSize", std::to_string(outputSize).c_str(),
+                                              "repeats is 0, so outputSize must be 0. Set outputSize to 0");
+        return false;
+    }
+    if (out->GetViewShape() != expectedShape) {
+        const std::string reason = std::string("repeats is 0; actual out format ") +
+                                   op::ToString(out->GetStorageFormat()).GetString() + "; expected ND out shape " +
+                                   op::ToString(expectedShape).GetString() +
+                                   ". Provide an ND output tensor with this shape";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName, "out", op::ToString(out->GetViewShape()).GetString(),
+                                              reason.c_str());
         return false;
     }
     return true;
@@ -586,11 +608,8 @@ aclnnStatus aclnnRepeatInterleaveIntGetWorkspaceSize(const aclTensor* self, int6
 
     if (repeats == 0) {
         const op::Shape expectedShape{0};
-        if (outputSize != 0 || out->GetViewShape() != expectedShape) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When repeats is zero, outputSize must be zero and out shape must be %s.",
-                    op::ToString(expectedShape).GetString());
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+        CHECK_RET(CheckZeroRepeatsOutput(out, outputSize, expectedShape, "aclnnRepeatInterleaveInt"),
+                  ACLNN_ERR_PARAM_INVALID);
     }
 
     if (repeats == 0 || self->IsEmpty() || out->IsEmpty()) {
@@ -660,11 +679,8 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
     if (repeats == 0) {
         op::Shape expectedShape = self->GetViewShape();
         expectedShape.SetDim(WrapDim(dim, GetTensorDimNum(self)), 0);
-        if (outputSize != 0 || out->GetViewShape() != expectedShape) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When repeats is zero, outputSize must be zero and out shape must be %s.",
-                    op::ToString(expectedShape).GetString());
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+        CHECK_RET(CheckZeroRepeatsOutput(out, outputSize, expectedShape, "aclnnRepeatInterleaveIntWithDim"),
+                  ACLNN_ERR_PARAM_INVALID);
     }
 
     if (repeats == 0 || self->IsEmpty() || outputSize == 0) {

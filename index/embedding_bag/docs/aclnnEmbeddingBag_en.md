@@ -401,12 +401,11 @@ aclnnStatus aclnnEmbeddingBag(
 
 ## Constraints
 
-- weight, indices, and offsets must not be empty tensors. perSampleWeights may be nullptr; otherwise, it must not be empty. The first API returns ACLNN_ERR_PARAM_INVALID (161002) when this constraint is violated.
-
 - Deterministic computation:
   - aclnnEmbeddingBag defaults to a deterministic implementation.
 
-`sparse` and `scaleGradByFreq` only support input `False`.
+- `sparse` and `scaleGradByFreq` only support input `False`.
+- weight, indices, and offsets must not be empty tensors. perSampleWeights may be nullptr; otherwise, it must not be empty.
 
 ## Example
 

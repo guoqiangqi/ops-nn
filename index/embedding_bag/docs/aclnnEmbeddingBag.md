@@ -399,12 +399,11 @@ aclnnStatus aclnnEmbeddingBag(
 
 ## 约束说明
 
-- weight、indices、offsets不支持空Tensor；perSampleWeights可为nullptr，非nullptr时不支持空Tensor。违反此约束时，第一段接口返回ACLNN_ERR_PARAM_INVALID（161002）。
-
 - 确定性计算：
   - aclnnEmbeddingBag默认确定性实现。
 
-`sparse`与`scaleGradByFreq`仅支持输入`False`。
+- `sparse`与`scaleGradByFreq`仅支持输入`False`。
+- weight、indices、offsets不支持空Tensor；perSampleWeights可为nullptr，非nullptr时不支持空Tensor。
 
 ## 调用示例
 
