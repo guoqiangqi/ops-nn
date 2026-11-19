@@ -171,6 +171,17 @@ do
 done
 
 
+# Check whether any selected operator has an example to stage.
+archive_requested=0
+for name in "${ops_name[@]}"; do
+    for dir in "${valid_example_dirs[@]}"; do
+        if [[ "$dir" == "$name" ]]; then
+            archive_requested=1
+            break
+        fi
+    done
+done
+
 #自定义算子包验证
 
 for name in "${ops_name[@]}"
@@ -194,6 +205,11 @@ do
         fi
     done
 done
+
+if [[ "$archive_requested" -eq 0 && ! -e "${WORKSPACE}/single" ]]; then
+    echo "[INFO] no selected packages to archive"
+    exit 0
+fi
 
 echo "==============================="
 cd "${WORKSPACE}"
