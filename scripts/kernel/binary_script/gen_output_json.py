@@ -224,9 +224,11 @@ def main(binary_file, kernel_output, output_json, number):
     """
     gen output json by binary_file and opc json file
     """
-    if not os.path.exists(kernel_output):
-        print(f"[ERROR] the kernel_output {kernel_output} doesnt exist")
-        return
+    if not os.path.isdir(kernel_output):
+        print(
+            f"[ERROR] the kernel_output {kernel_output} doesnt exist or is not a directory"
+        )
+        raise SystemExit(1)
 
     output_json_path = Path(output_json)
     if output_json_path.is_file():
