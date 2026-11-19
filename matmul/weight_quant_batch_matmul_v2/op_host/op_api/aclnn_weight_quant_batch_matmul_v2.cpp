@@ -793,8 +793,8 @@ static bool CheckAntiquantTypeFor9201(const aclTensor* weight, const aclTensor* 
     return true;
 }
 
-static bool CheckValForWeightInt4Nz(const aclTensor* x, const aclTensor* weight, bool transposeWeight,
-                                    int antiquantGroupSize, const aclTensor* antiquantScale)
+static bool CheckValForWeightInt4Nz(const aclTensor* weight, bool transposeWeight, int antiquantGroupSize,
+                                    const aclTensor* antiquantScale)
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if ((npuArch == Ops::Base::DAV_9201) || (weight->GetDataType() != DataType::DT_INT4) ||
@@ -803,16 +803,6 @@ static bool CheckValForWeightInt4Nz(const aclTensor* x, const aclTensor* weight,
     }
     // per-group场景
     if (antiquantGroupSize > 0) {
-        bool transposeX = IsTransposeLastTwoDims(x);
-        if (transposeX || transposeWeight) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "when weight's dtype is [int4], weight's format is [FRACTAL_NZ], and antiquantGroupSize is "
-                    "larger than 0, x and weight should not be transposed, "
-                    "actual x is [%s], weight is [%s].",
-                    (transposeX ? "transposed" : "not transposed"),
-                    (transposeWeight ? "transposed" : "not transposed"));
-            return false;
-        }
         if ((antiquantGroupSize != ANTIQUANT_GRP_SIZE128) && (antiquantGroupSize != ANTIQUANT_GRP_SIZE64) &&
             (npuArch != Ops::Base::DAV_3510)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -1243,7 +1233,7 @@ static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* a
 static bool AdvancedParamsCheck(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
                                 int antiquantGroupSize, bool transposeWeight)
 {
-    return CheckValForWeightInt4Nz(x, weight, transposeWeight, antiquantGroupSize, antiquantScale) &&
+    return CheckValForWeightInt4Nz(weight, transposeWeight, antiquantGroupSize, antiquantScale) &&
            CheckValForWeightInt8Nz(x, weight, antiquantGroupSize, antiquantScale) &&
            CheckValForWeightFp4(weight, antiquantScale, antiquantGroupSize) &&
            CheckValForWeightFp8Hif8(weight, antiquantScale, antiquantGroupSize) &&
