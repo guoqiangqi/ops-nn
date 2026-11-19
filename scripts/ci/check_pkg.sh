@@ -188,8 +188,14 @@ do
     do
         if [[ "$dir" == "$name" ]]; then
             echo "--------------------------------"
-            mkdir -p ${WORKSPACE}/single
-            cp build_out/cann-ops-nn-${name}_linux*.run ${WORKSPACE}/single/
+            if ! mkdir -p "${WORKSPACE}/single"; then
+                echo "[ERROR] cannot create package staging directory" >&2
+                exit 1
+            fi
+            if ! cp build_out/cann-ops-nn-${name}_linux*.run "${WORKSPACE}/single/"; then
+                echo "[ERROR] cannot stage package for ${name}" >&2
+                exit 1
+            fi
             break
         fi
     done
