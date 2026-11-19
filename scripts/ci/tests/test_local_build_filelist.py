@@ -27,13 +27,20 @@ class TestLocalBuildFilelist(unittest.TestCase):
         ci = self.root / "scripts/ci"
         ci.mkdir(parents=True)
         shutil.copyfile(SCRIPT, ci / "local_build.sh")
-        (self.root / "build.sh").write_text("#!/bin/bash\necho build >> calls.log\n", encoding="utf-8")
-        (ci / "check_kernel_ut.sh").write_text("#!/bin/bash\necho kernel >> calls.log\n", encoding="utf-8")
-        (ci / "check_experimental_pkg.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+        (self.root / "build.sh").write_text(
+            "#!/bin/bash\necho build >> calls.log\n", encoding="utf-8"
+        )
+        (ci / "check_kernel_ut.sh").write_text(
+            "#!/bin/bash\necho kernel >> calls.log\n", encoding="utf-8"
+        )
+        (ci / "check_experimental_pkg.sh").write_text(
+            "#!/bin/bash\nexit 0\n", encoding="utf-8"
+        )
         fakebin = self.root / "fakebin"
         fakebin.mkdir()
         fakegit = fakebin / "git"
-        fakegit.write_text("""#!/bin/bash
+        fakegit.write_text(
+            """#!/bin/bash
 echo "$*" >> git_calls.log
 case "$1 $2" in
   'remote ') echo origin ;;
@@ -44,7 +51,9 @@ case "$1 $2" in
   'diff '*) printf '%s\\n' "$FAKE_CHANGES" ;;
   *) exit 1 ;;
 esac
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
         fakegit.chmod(0o755)
         self.env = os.environ.copy()
         self.env.pop("BASE_BRANCH_NAME", None)
@@ -52,9 +61,21 @@ esac
         self.env["FAKE_CHANGES"] = ""
 
     def run_local(self, *args):
-        return subprocess.run([BASH, "-c", 'export PATH="$PWD/fakebin:$PATH"; '
-                               'exec bash scripts/ci/local_build.sh "$@"', "--", "-u", *args],
-                              cwd=self.root, env=self.env, text=True, capture_output=True)
+        return subprocess.run(
+            [
+                BASH,
+                "-c",
+                'export PATH="$PWD/fakebin:$PATH"; '
+                'exec bash scripts/ci/local_build.sh "$@"',
+                "--",
+                "-u",
+                *args,
+            ],
+            cwd=self.root,
+            env=self.env,
+            text=True,
+            capture_output=True,
+        )
 
     def test_missing_user_file_fails_without_git(self):
         result = self.run_local("-f", "missing.txt")
@@ -77,7 +98,9 @@ esac
         self.assertFalse((self.root / "calls.log").exists())
 
     def test_nonempty_user_file_still_runs(self):
-        (self.root / "changes.txt").write_text("activation/foo/op_host/foo.cpp\n", encoding="utf-8")
+        (self.root / "changes.txt").write_text(
+            "activation/foo/op_host/foo.cpp\n", encoding="utf-8"
+        )
         result = self.run_local("-f", "changes.txt")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("build", (self.root / "calls.log").read_text(encoding="utf-8"))
@@ -88,8 +111,10 @@ esac
         result = self.run_local()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((self.root / "git_calls.log").exists())
-        self.assertEqual((self.root / "pr_filelist.txt").read_text(encoding="utf-8").strip(),
-                         "activation/foo/op_host/foo.cpp")
+        self.assertEqual(
+            (self.root / "pr_filelist.txt").read_text(encoding="utf-8").strip(),
+            "activation/foo/op_host/foo.cpp",
+        )
         self.assertIn("build", (self.root / "calls.log").read_text(encoding="utf-8"))
 
 
