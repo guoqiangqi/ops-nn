@@ -367,14 +367,18 @@ static ge::graphStatus Tiling4GroupedDynamicMxQuantWithDualAxis(gert::TilingCont
     GroupedDynamicMxQuantWithDualAxisTilingParam tilingParam;
     OP_CHECK_IF(GetPlatformInfo(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckInputShape(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckInputShape failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckDtype(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckDtype failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckAttrs(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckAttrs failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckOutputShape(context, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "CheckOutputShape failed."), return ge::GRAPH_FAILED);
+    if (CheckInputShape(context, tilingParam) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckDtype(context, tilingParam) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckAttrs(context, tilingParam) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOutputShape(context, tilingParam) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     OP_CHECK_IF(ComputeTilingParam(tilingParam) != ge::GRAPH_SUCCESS,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
                                                       "ComputeTilingParam failed"),
