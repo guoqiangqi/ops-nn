@@ -39,7 +39,7 @@ TEST_F(add_layer_norm_test, test_case_fp32_full_load)
     system("cp -rf "
            "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./");
     system("chmod -R 755 ./add_layer_norm_data/");
-    system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13)' '(13)' 'float32'");
+    ASSERT_EQ(system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13)' '(13)' 'float32'"), 0);
     int N = 37;
     int D = 13;
     size_t inputByteSize = N * D * sizeof(int32_t);
@@ -97,11 +97,12 @@ TEST_F(add_layer_norm_test, test_case_fp32_full_load)
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
-    ICPU_SET_TILING_KEY(8001);
+    ICPU_SET_TILING_KEY(8002);
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
-    ICPU_SET_TILING_KEY(8002);
+    // The generated golden uses elementwise bias.
+    ICPU_SET_TILING_KEY(8001);
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
@@ -121,8 +122,9 @@ TEST_F(add_layer_norm_test, test_case_fp32_full_load)
     AscendC::GmFree(x);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'");
+    int compareResult = system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'");
     free(path_);
+    ASSERT_EQ(compareResult, 0);
 }
 
 TEST_F(add_layer_norm_test, test_case_fp32_welford)
@@ -130,7 +132,7 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     system("cp -rf "
            "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./");
     system("chmod -R 755 ./add_layer_norm_data/");
-    system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13000)' '(13000)' 'float32'");
+    ASSERT_EQ(system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13000)' '(13000)' 'float32'"), 0);
     int N = 37;
     int D = 13000;
     size_t inputByteSize = N * D * sizeof(int32_t);
@@ -172,14 +174,15 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     tilingDatafromBin->tailCoreStartIndex = 1;
     tilingDatafromBin->rowsPerCore = 37;
     tilingDatafromBin->rowsPerTailCore = 37;
-    tilingDatafromBin->rowsPerLoop = 37;
-    tilingDatafromBin->cols = 13;
-    tilingDatafromBin->colsPerLoop = 13;
-    tilingDatafromBin->colsLoopCount = 1;
-    tilingDatafromBin->colsTail = 13;
-    tilingDatafromBin->binaryAddNum = 64;
+    tilingDatafromBin->rowsPerLoop = 1;
+    tilingDatafromBin->cols = D;
+    // Welford tile for float32 and a 245760-byte UB, using the host tiler formula.
+    tilingDatafromBin->colsPerLoop = 3392;
+    tilingDatafromBin->colsLoopCount = (D + 3391) / 3392;
+    tilingDatafromBin->colsTail = D - (tilingDatafromBin->colsLoopCount - 1) * 3392;
+    tilingDatafromBin->binaryAddNum = 2048;
     tilingDatafromBin->binaryAddK = 0;
-    tilingDatafromBin->binaryAddLastNum = 1;
+    tilingDatafromBin->binaryAddLastNum = 32;
     tilingDatafromBin->eps = 1e-5;
     tilingDatafromBin->outputX = 1;
 
@@ -188,11 +191,12 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
-    ICPU_SET_TILING_KEY(8101);
+    ICPU_SET_TILING_KEY(8102);
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
-    ICPU_SET_TILING_KEY(8102);
+    // The generated golden uses elementwise bias.
+    ICPU_SET_TILING_KEY(8101);
     ICPU_RUN_KF(add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
@@ -213,6 +217,7 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     AscendC::GmFree(x);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'");
+    int compareResult = system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'");
     free(path_);
+    ASSERT_EQ(compareResult, 0);
 }
