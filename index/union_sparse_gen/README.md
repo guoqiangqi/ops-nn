@@ -70,7 +70,7 @@ Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，�
 - U 必须覆盖每组实际并集。kernel 检查到实际并集超过 U 后触发设备错误，而不是静默截断该并集。错误可能在执行或流同步时暴露，不能保证在 `aclnnUnionSparseGenGetWorkspaceSize` 阶段拒绝。该检查不校验 G，也不代表所有输出容量不足都会自动报错。
 - 默认 `U=(K+residual)*union_size` 在 residual=1 时为每个 query 额外预留一个尾块候选；maskType=0 也沿用该安全上界。
 
-GE 和 ACLNN 的 tiling 均要求 `maxLogicalBlocks` 在 `[1, INT32_MAX]` 内，`-1`、0 及其他越界值均报错。该参数是排序及成员表资源规划的逻辑 KV 块上限 L，调用方应保证 L 覆盖所有请求的有效 KV 逻辑域；Host 不读取 Device 长度数据来核验此承诺。`totalqUnionNum=-1` 时从 `unionSparseIdx.shape[1]` 取 G，其他值必须与该维度相等，否则报错。ACLNN 的 U 仍取 `unionSparseIdx.shape[2]`，不要求 U 等于 L，并校验另外两个输出与 G/U 一致。上述非正值自动推导公式只描述 InferShape：它不意味着这些属性值能通过 tiling；例如 `maxLogicalBlocks=-1` 会被拒绝，`totalqUnionNum=0` 仅在推导得到 G=0 时合法。这里的 U 是存储容量，不是合法 KV 块编号的上限。非法块编号（负数或超出该请求有效 KV 逻辑域）会被过滤，不作为容量错误报出。
+GE 和 ACLNN 的 tiling 均要求 `maxLogicalBlocks` 在 `[1, INT32_MAX]` 内，`-1`、0 及其他越界值均报错。该参数是排序及成员表资源规划的逻辑 KV 块上限 L，调用方应保证 L 覆盖所有请求的有效 KV 逻辑域；Host 不读取 Device 长度数据来核验此承诺。`totalqUnionNum=-1` 时从 `unionSparseIdx.shape[1]` 取 G，其他值必须与该维度相等，否则报错。ACLNN 沿用旧版容量计算 `U=min(unionSize*(K+residualBlockMode),L)`，并要求三个输出的 shape 分别为 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`；输出 shape 不符合该公式时在 GetWorkspaceSize 阶段报错。上述非正值自动推导公式只描述 InferShape：它不意味着这些属性值能通过 tiling；例如 `maxLogicalBlocks=-1` 会被拒绝，`totalqUnionNum=0` 仅在推导得到 G=0 时合法。这里的 U 是存储容量，不是合法 KV 块编号的上限。非法块编号（负数或超出该请求有效 KV 逻辑域）会被过滤，不作为容量错误报出。
 
 Torch 适配层保持原有计算：`G=sum(ceil(effectiveQ/8))`，`L=max(1,max(ceil(effectiveKV/Y)))`，`U=min(8*(K+residual),L)`；它传入 G/L 并预分配该 U 的输出，ACLNN 按这些输出执行。Torch 的低层与 Meta 入口仍要求显式 G/L，尚未切换到上述 GE 自动形状规则。CPU 标杆仍计算精确有效输出；图模式测试只对其结果补齐到 G/U，并检查没有丢弃有效块。
 

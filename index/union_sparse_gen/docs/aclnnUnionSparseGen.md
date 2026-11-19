@@ -96,7 +96,7 @@ residual=0 时合法显式块即使因果掩码全零也保留；residual=1 按�
 - U 必须覆盖每组实际并集。kernel 检查到实际并集超过 U 后触发设备错误，而不是静默截断该并集。错误可能在执行或流同步时暴露，不能保证在 `aclnnUnionSparseGenGetWorkspaceSize` 阶段拒绝。该检查不校验 G，也不代表所有输出容量不足都会自动报错。
 - 默认 `U=(K+residual)*union_size` 在 residual=1 时为每个 query 额外预留一个尾块候选；maskType=0 也沿用该安全上界。
 
-GE 和 ACLNN 的 tiling 均要求 `maxLogicalBlocks` 在 `[1, INT32_MAX]` 内，`-1`、0 及其他越界值均报错。该参数是排序及成员表资源规划的逻辑 KV 块上限 L，调用方应保证 L 覆盖所有请求的有效 KV 逻辑域；Host 不读取 Device 长度数据来核验此承诺。`totalqUnionNum=-1` 时从 `unionSparseIdx.shape[1]` 取 G，其他值必须与该维度相等，否则报错。ACLNN 的 U 仍取 `unionSparseIdx.shape[2]`，不要求 U 等于 L，并校验另外两个输出与 G/U 一致。上述非正值自动推导公式只描述 InferShape：它不意味着这些属性值能通过 tiling；例如 `maxLogicalBlocks=-1` 会被拒绝，`totalqUnionNum=0` 仅在推导得到 G=0 时合法。这里的 U 是存储容量，不是合法 KV 块编号的上限。非法块编号（负数或超出该请求有效 KV 逻辑域）会被过滤，不作为容量错误报出。
+GE 和 ACLNN 的 tiling 均要求 `maxLogicalBlocks` 在 `[1, INT32_MAX]` 内，`-1`、0 及其他越界值均报错。该参数是排序及成员表资源规划的逻辑 KV 块上限 L，调用方应保证 L 覆盖所有请求的有效 KV 逻辑域；Host 不读取 Device 长度数据来核验此承诺。`totalqUnionNum=-1` 时从 `unionSparseIdx.shape[1]` 取 G，其他值必须与该维度相等，否则报错。ACLNN 沿用旧版容量计算 `U=min(unionSize*(K+residualBlockMode),L)`，并要求三个输出的 shape 分别为 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`；输出 shape 不符合该公式时在 GetWorkspaceSize 阶段报错。上述非正值自动推导公式只描述 InferShape：它不意味着这些属性值能通过 tiling；例如 `maxLogicalBlocks=-1` 会被拒绝，`totalqUnionNum=0` 仅在推导得到 G=0 时合法。这里的 U 是存储容量，不是合法 KV 块编号的上限。非法块编号（负数或超出该请求有效 KV 逻辑域）会被过滤，不作为容量错误报出。
 
 Torch 适配层保持原有计算：`G=sum(ceil(effectiveQ/8))`，`L=max(1,max(ceil(effectiveKV/Y)))`，`U=min(8*(K+residual),L)`；它传入 G/L 并预分配该 U 的输出，ACLNN 按这些输出执行。Torch 的低层与 Meta 入口仍要求显式 G/L，尚未切换到上述 GE 自动形状规则。CPU 标杆仍计算精确有效输出；图模式测试只对其结果补齐到 G/U，并检查没有丢弃有效块。
 
@@ -319,7 +319,7 @@ aclnnStatus aclnnUnionSparseGen(
       <td style="white-space: nowrap">maxLogicalBlocks（int64_t）</td>
       <td>输入</td>
       <td>排序及成员表资源规划的逻辑 KV 块上限 L。</td>
-      <td>必须在 [1, INT32_MAX] 内并覆盖有效 KV 逻辑域；-1 报错。ACLNN 输出容量 U 独立取自输出 shape。</td>
+      <td>必须在 [1, INT32_MAX] 内并覆盖有效 KV 逻辑域；-1 报错。ACLNN 输出容量 U=min(unionSize*(K+residualBlockMode),maxLogicalBlocks)。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -475,7 +475,7 @@ Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；�
 
 Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 T%B=0，slot=T/B，请求 b 从 b×slot 开始，seqUsedQ[b]≤slot。Q 两个长度 Tensor 都为空时，slot=maxQ，B=ceil(T/slot)，请求 b 从 b×slot 开始，有效Q=min(slot,T-b×slot)，允许最后一槽不足 slot。KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。四个 Tensor 均为空时，正 maxQ 通过 ceil(T/maxQ) 确定 B，最后不足一槽也计为一个 batch；maxQ=0 时必须 T=0，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 maxQ=0、T=0。B=0 时 T=0、实际组数为0；显式提供额外输出组时全部填充为空。定长 KV 要求 ceil(maxKV/Y)≤INT32_MAX；不要求 KV≥Q。默认 max=-1 仅在被忽略时合法。
 
-- ACLNN 从输出 shape 确定 G/U，三个输出须相互匹配且具有足够容量；支持 G=0 空输出。两个形状提示参数被忽略；接口不回读 Device 长度。
+- ACLNN 在 totalqUnionNum=-1 时从输出 shape 确定 G，否则要求该属性与输出 G 相等。maxLogicalBlocks 必须为合法正值，传入 tiling 作为排序上限；U=min(unionSize*(K+residualBlockMode),maxLogicalBlocks)，三个输出须与 G/U 匹配。支持 G=0 空输出，空输出同样校验属性与 shape；接口不回读 Device 长度。
 - 容量由公式自动确定，不能静默截断。residual=0 时residual=0 时两种mask类型下并集和count相同；尾部越界token及padding mask均为0。位掩码采用INT32位模式；本轮W8仅使用低8位，不开放W32。
 - aclnnUnionSparseGen默认确定性实现。
 

@@ -227,7 +227,14 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
     if (status != ACLNN_SUCCESS) {
         return status;
     }
-    const int64_t capacity = unionIdx->GetViewShape().GetDim(Contract::kUnionEntryAxis);
+    int64_t capacity = 0;
+    if (!Contract::Capacity(sd.GetDim(Contract::kSparseEntryAxis), unionSize, logical, residual, capacity)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            kOpName, "K,unionSize,residualBlockMode",
+            "K=" + std::to_string(sd.GetDim(Contract::kSparseEntryAxis)) + ", unionSize=" + std::to_string(unionSize) +
+                ", residualBlockMode=" + std::to_string(residual) + "; unionSize*(K+residualBlockMode) must fit int64");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return CheckOutputs(sd, blockY, groups, capacity, unionIdx, unionCount, mask);
 }
 aclnnStatus MakeContiguous(const aclTensor* const inputs[Contract::kInputCount], aclOpExecutor* executor,
@@ -311,9 +318,8 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(const aclTensor* sparseBlockIdx,
     }
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    // Resolve storage geometry without replacing the caller's logical-block bound.
+    // Resolve an unspecified group count without replacing the caller's logical-block bound.
     totalqUnionNum = unionSparseIdx->GetViewShape().GetDim(Contract::kGroupAxis);
-    const int64_t capacity = unionSparseIdx->GetViewShape().GetDim(Contract::kUnionEntryAxis);
     if (totalqUnionNum == 0) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
@@ -333,7 +339,7 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(const aclTensor* sparseBlockIdx,
         contiguous[Contract::kSparseIdxInput], contiguous[Contract::kSparseCountInput], contiguous[Contract::kCuQInput],
         contiguous[Contract::kCuKvInput], contiguous[Contract::kUsedQInput], contiguous[Contract::kUsedKvInput],
         blockShape, unionSize, maskType, totalqUnionNum, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen, layoutSparsePattern,
-        isInputIdxSorted, residualBlockMode, capacity, uniqueExecutor.get(), launchStatus);
+        isInputIdxSorted, residualBlockMode, uniqueExecutor.get(), launchStatus);
     if (launchStatus != ACLNN_SUCCESS) {
         return launchStatus;
     }
