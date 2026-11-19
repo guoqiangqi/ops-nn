@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import torch
-import torch_npu
 import numpy as np
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
 # Tanh constants
 COEFFICIENT_A1 = -0.07135481627260025
@@ -29,7 +25,7 @@ COEFFICIENT_A4 = -1.5957691216057307
 TH_MAX = 3.92
 TH_MIN = -3.92
 COEFFICIENT_1 = 0.70710678118  # 1 / sqrt(2)
-COEFFICIENT_2 = 0.3989422804   # 1 / sqrt(2π)
+COEFFICIENT_2 = 0.3989422804  # 1 / sqrt(2π)
 COEFFICIENT_3 = 0.053443748819
 COEFFICIENT_4 = 7.5517016694
 COEFFICIENT_5 = 101.62808918
@@ -42,9 +38,9 @@ COEFFICIENT_11 = 3023.1248150
 COEFFICIENT_12 = 13243.365831
 COEFFICIENT_13 = 26267.224157
 
+
 @register("aclnn_geglu_v3_backward")
 class AscendGeGluV3BackwardApi(BaseApi):
-
     @staticmethod
     def self_gelu(x):
         alpha = np.sqrt(2.0 / np.pi)
@@ -82,7 +78,9 @@ class AscendGeGluV3BackwardApi(BaseApi):
     @staticmethod
     def cdf(x):
         erf_input = x * COEFFICIENT_1
-        erf_res = AscendGeGluV3BackwardApi.erf_compute_with_simplified_formula(erf_input)
+        erf_res = AscendGeGluV3BackwardApi.erf_compute_with_simplified_formula(
+            erf_input
+        )
         return erf_res * 0.5 + 0.5
 
     @staticmethod
