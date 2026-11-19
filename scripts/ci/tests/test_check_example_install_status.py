@@ -20,7 +20,9 @@ BASH = os.environ.get("BASH", "bash")
 
 def bash_path(path):
     if os.name == "nt":
-        return subprocess.check_output([BASH, "-c", 'cygpath -u "$1"', "--", str(path)], text=True).strip()
+        return subprocess.check_output(
+            [BASH, "-c", 'cygpath -u "$1"', "--", str(path)], text=True
+        ).strip()
     return str(path)
 
 
@@ -31,33 +33,54 @@ class TestExamplePackageInstallation(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "check.sh").write_bytes(SCRIPT.read_bytes())
         (self.root / "cmake").mkdir()
-        (self.root / "cmake/variables.cmake").write_text('set(OP_CATEGORY_LIST "activation")\n', encoding="utf-8")
+        (self.root / "cmake/variables.cmake").write_text(
+            'set(OP_CATEGORY_LIST "activation")\n', encoding="utf-8"
+        )
         example = self.root / "activation/example_op/examples/test_aclnn_example.cpp"
         example.parent.mkdir(parents=True)
         example.write_text("", encoding="utf-8")
-        (self.root / "pr_filelist.txt").write_text("activation/example_op/op_kernel/example.cpp\n", encoding="utf-8")
+        (self.root / "pr_filelist.txt").write_text(
+            "activation/example_op/op_kernel/example.cpp\n", encoding="utf-8"
+        )
         (self.root / "single").mkdir()
         vendor = self.root / "fake-ascend/opp/vendors"
         vendor.mkdir(parents=True)
         self.assertEqual(vendor.resolve().parents[2], self.root.resolve())
         (self.root / "build.sh").write_text(
-            '#!/bin/bash\nprintf called > build-called\nexit "$BUILD_STATUS"\n', encoding="utf-8")
+            '#!/bin/bash\nprintf called > build-called\nexit "$BUILD_STATUS"\n',
+            encoding="utf-8",
+        )
         self.env = os.environ.copy()
-        self.env.update(ASCEND_HOME_PATH=bash_path(self.root / "fake-ascend"),
-                        ASCEND_3RD_LIB_PATH="unused", BUILD_STATUS="0")
+        self.env.update(
+            ASCEND_HOME_PATH=bash_path(self.root / "fake-ascend"),
+            ASCEND_3RD_LIB_PATH="unused",
+            BUILD_STATUS="0",
+        )
 
     def installer(self, status):
         path = self.root / "single/cann-ops-nn-example_op_linux-test.run"
-        path.write_text(f"#!/bin/bash\nprintf called > installer-called\necho installer-ran\nexit {status}\n", encoding="utf-8")
+        path.write_text(
+            f"#!/bin/bash\nprintf called > installer-called\necho installer-ran\nexit {status}\n",
+            encoding="utf-8",
+        )
         path.chmod(0o755)
 
     def uninstaller(self, status):
         path = self.root / "fake-ascend/opp/vendors/old_vendor/scripts/uninstall.sh"
         path.parent.mkdir(parents=True)
-        path.write_text(f"#!/bin/bash\nprintf called > uninstall-called\nexit {status}\n", encoding="utf-8")
+        path.write_text(
+            f"#!/bin/bash\nprintf called > uninstall-called\nexit {status}\n",
+            encoding="utf-8",
+        )
 
     def run_check(self):
-        return subprocess.run([BASH, "check.sh"], cwd=self.root, env=self.env, capture_output=True, text=True)
+        return subprocess.run(
+            [BASH, "check.sh"],
+            cwd=self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
     def test_failed_install_stops_before_example(self):
         self.installer(23)
