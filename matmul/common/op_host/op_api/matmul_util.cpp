@@ -1449,16 +1449,13 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
                          output
   */
 
-    // 2D高精度模式下转置为false true
-    // 已注释: 预转置(Contiguous/Transpose物化为NT)是为TO_MULTI_MUL只收NT而做的GM级规整;
-    // 3510上FMA_MUL(最高优先级)覆盖全布局, 预转置使其NN/TN输入凭空多付GM转置/Contiguous拷贝,
-    // NT输入则多付"GM转置+kernel内转置pass双重转换"。保留原转置属性直接进kernel(ContiguousAndCast
-    // 按stride检出转置并以CreateView元数据承载, 零数据拷贝), 由各tiling模板按原生布局择路:
-    // NN/TN走FMA_MUL非transB(B[k,n]直搬/transA步长交换零开销), NT/TT走FMA_MUL transB(kernel内
-    // 单次转置pass), 不满足FMA条件时按优先级回落TO_MULTI_MUL(NT)/STREAM_K/ASWT(cube全布局)
-    // if (IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
-    //     CHECK_RET(MultiMulTranspose(self, mat2, transposeX2, executor), nullptr);
-    // }
+    // 2D高精度模式TT撞FMA让位条件时预转A为F: MM(reduceSum)只吃A=[M,K]与B原生[N,K], TT的
+    // A为[K,M]转置视图(底层存储即[M,K], Transpose仅翻转视图取向近零成本), 转后场景变NT由
+    // tiling链自然回落TO_MULTI_MUL(B零转换直搬); NT本身无需规整直接回落, B为F(NN/TN)恒走
+    // FMA_MUL, 均不经此门控; 其余不满足FMA条件的布局回落STREAM_K/ASWT(cube全布局)
+    if (IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
+        CHECK_RET(MultiMulTranspose(self, executor), nullptr);
+    }
 
     // 左输入矩阵非连续
     bool isSelfSlice = IsSliceNonContiguous(self, mat2, cubeMathType);
@@ -1616,52 +1613,39 @@ bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const ac
         return false;
     }
     // m/n=1时tiling按优先级必选TO_MUL, k=1时无需转置规整, 均不进入multi_mul
-    bool isATrans = IsTransposeLastTwoDims(self);
-    bool isBTrans = IsTransposeLastTwoDims(mat2);
+    // 视图恒为mm可直乘约定([M,K]/[K,N], 存储T由stride检出): m=dim0/k=dim1(A), n=dim1(B)
     auto selfShape = self->GetViewShape();
     auto mat2Shape = mat2->GetViewShape();
-    int64_t mDim = isATrans ? selfShape.GetDim(1) : selfShape.GetDim(0);
-    int64_t kDim = isATrans ? selfShape.GetDim(0) : selfShape.GetDim(1);
-    int64_t nDim = isBTrans ? mat2Shape.GetDim(0) : mat2Shape.GetDim(1);
+    int64_t mDim = selfShape.GetDim(0);
+    int64_t kDim = selfShape.GetDim(1);
+    int64_t nDim = mat2Shape.GetDim(1);
     if (mDim == 1 || nDim == 1 || kDim == 1) {
+        return false;
+    }
+    // 仅TT撞FMA_MUL让位条件(K>=64且N>256尾块非0)时预转A为F: MM(reduceSum)只吃A=[M,K]F布局直搬,
+    // 不能消费T存储的transA; NT由tiling链自然回落MM(B原生T零转换直搬), B为F(NN/TN)恒走
+    // FMA_MUL, 均无需通路侧规整
+    bool isATrans = IsTransposeLastTwoDims(self);
+    bool isBTrans = IsTransposeLastTwoDims(mat2);
+    if (!(isATrans && isBTrans && kDim >= 64 && nDim > 256 && (nDim % 256) != 0)) {
         return false;
     }
     return true;
 }
 
 /*
-true : 转置流程正常完成（包括无需转置的提前退出场景）
-false : 转置过程中 l0op::Contiguous / AllocIntArray / l0op::Transpose 返回了 nullptr，说明算子图构建失败
-transposeX2 : 引用传出, 内部对mat2执行l0op::Transpose时置为true
+true : 转置流程正常完成（A非T存储时提前退出）
+false : l0op::Contiguous 返回 nullptr，说明算子图构建失败
+A的T->F物化: A为T存储([K,M]物理)上的[M,K]转置视图, Contiguous按视图逻辑落成[M,K]F布局
+(GM级转置拷贝), 下游stride检出transposeX1=false直进MM; B保持T原生直搬不动
 */
-bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, bool& transposeX2, aclOpExecutor* executor)
+bool MultiMulTranspose(const aclTensor*& self, aclOpExecutor* executor)
 {
-    bool isATrans = IsTransposeLastTwoDims(self);
-    bool isBTrans = IsTransposeLastTwoDims(mat2);
-    if (!isATrans && isBTrans) {
+    if (!IsTransposeLastTwoDims(self)) {
         return true;
     }
-
-    if (isATrans) {
-        self = l0op::Contiguous(self, executor);
-        CHECK_RET(self != nullptr, false);
-    }
-
-    if (!isBTrans) {
-        mat2 = l0op::Contiguous(mat2, executor);
-        CHECK_RET(mat2 != nullptr, false);
-        int64_t dimSize = mat2->GetViewShape().GetDimNum();
-        std::vector<int64_t> permVec(dimSize);
-        for (int64_t i = 0; i < dimSize; i++) {
-            permVec[i] = i;
-        }
-        std::swap(permVec[dimSize - 1], permVec[dimSize - 2]);
-        auto perm = executor->AllocIntArray(permVec.data(), dimSize);
-        CHECK_RET(perm != nullptr, false);
-        mat2 = l0op::Transpose(mat2, perm, executor);
-        CHECK_RET(mat2 != nullptr, false);
-        transposeX2 = true;
-    }
+    self = l0op::Contiguous(self, executor);
+    CHECK_RET(self != nullptr, false);
     return true;
 }
 

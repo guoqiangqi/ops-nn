@@ -1600,10 +1600,8 @@ TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_NoTransposeNeeded)
     const aclTensor* mat2 = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
     ASSERT_NE(self, nullptr);
     ASSERT_NE(mat2, nullptr);
-    bool transposeX2 = false;
 
-    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
-    EXPECT_FALSE(transposeX2);
+    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, executor));
 }
 
 TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_ATransposeOnly)
@@ -1615,13 +1613,12 @@ TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_ATransposeOnly)
     const aclTensor* mat2 = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
     ASSERT_NE(self, nullptr);
     ASSERT_NE(mat2, nullptr);
-    bool transposeX2 = false;
 
-    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
-    EXPECT_FALSE(transposeX2);
+    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, executor));
+    EXPECT_FALSE(matmul_util_whitebox::Ops::NN::IsTransposeLastTwoDims(self));
 }
 
-TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_BNotTransposed)
+TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_BNotTransposed_NoAction)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
     ASSERT_NE(uniqueExecutor.get(), nullptr);
@@ -1630,10 +1627,8 @@ TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_BNotTransposed)
     const aclTensor* mat2 = MakeTensor(executor, {8, 4}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
     ASSERT_NE(self, nullptr);
     ASSERT_NE(mat2, nullptr);
-    bool transposeX2 = false;
 
-    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
-    EXPECT_TRUE(transposeX2);
+    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, executor));
 }
 
 TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_ScSplitKAl1FullLoad_Hit)
