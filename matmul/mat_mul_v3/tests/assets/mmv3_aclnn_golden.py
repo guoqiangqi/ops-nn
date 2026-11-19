@@ -137,12 +137,11 @@ def _is_std_transpose_last2(t):
     ndim = len(shape)
     if ndim < 2 or ndim > 6:
         return False
-    strides = t.stride() if hasattr(t, "stride") else t.strides
-    if hasattr(t, "stride"):
-        pass
+    if hasattr(t, "stride"):  # torch: 元素单位
+        strides = t.stride()
     else:  # numpy: 字节单位, 换算为元素单位
         itemsize = t.dtype.itemsize
-        strides = tuple(s // itemsize for s in strides)
+        strides = tuple(s // itemsize for s in t.strides)
     dim1, dim2 = ndim - 1, ndim - 2
     if strides[dim2] == 1 and strides[dim1] == shape[dim2]:
         tmp = shape[dim1] * shape[dim2]
