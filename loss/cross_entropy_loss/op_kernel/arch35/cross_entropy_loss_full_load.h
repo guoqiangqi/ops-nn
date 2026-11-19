@@ -698,7 +698,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     auto lossOutAddr = (__ubuf__ float*)lossOutLocal.GetPhyAddr();
     auto smoothSumAddr = (__ubuf__ float*)sumUbLocal.GetPhyAddr();
     auto smoothLossAddr = (__ubuf__ float*)smoothLossLocal.GetPhyAddr();
-    int32_t ignoreData = static_cast<int32_t>(tilingData_->ignoreIndex);
+    T2 ignoreData = static_cast<T2>(tilingData_->ignoreIndex);
     int64_t rAlign = tilingData_->cOnceNum;
     __VEC_SCOPE__
     {
