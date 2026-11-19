@@ -119,7 +119,7 @@
 
 ## 约束说明
 
-- 支持非连续Tensor。
+- 输入x支持非连续Tensor；输出y不支持非连续Tensor，传入非连续y时aclnn第一段接口返回161002（与[aclnnSituGlu](./docs/aclnnSituGlu.md)参数表的非连续Tensor列一致）。
 
 ## 调用说明
 
