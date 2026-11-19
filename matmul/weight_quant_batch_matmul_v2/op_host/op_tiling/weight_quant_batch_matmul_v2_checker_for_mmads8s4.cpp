@@ -144,6 +144,7 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckAttr()
         inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
     }
     if (inputParams_.bDtype == ge::DT_INT4) {
+        inputParams_.bFormat = GetInputStorageFormat(context_, 1);
         const bool unsupportedTrans = (inputParams_.transA || inputParams_.transB) &&
                                       (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || inputParams_.groupSize == 0);
         OP_TILING_CHECK(unsupportedTrans,
