@@ -266,7 +266,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
         (mxL0CPingpongEligibility_.explicitPlan || mxL0CPingpongEligibility_.legacyTail) && inputParams_.hasBias &&
             cube.baseN > MX_BIAS_TABLE_SIZE / sizeof(float) / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "MX bias table exceeds capacity: baseN(%u), BT size(%lu).",
-                             cube.baseN, MX_BIAS_TABLE_SIZE),
+                              cube.baseN, MX_BIAS_TABLE_SIZE),
         return false);
     MxL0TilePlan plan{};
     if (mxL0CPingpongEligibility_.explicitPlan) {

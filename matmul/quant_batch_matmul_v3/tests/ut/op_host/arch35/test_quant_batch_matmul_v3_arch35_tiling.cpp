@@ -701,8 +701,8 @@ TEST(MxL0TilePlan, BoundsComputeKBeforeAlignmentAndDivisibility)
     MxTiling tiling(ge::DT_FLOAT4_E2M1);
     for (const auto& test : cases) {
         SCOPED_TRACE(::testing::Message() << "kL1=" << test.first);
-        const auto plan = tiling.SelectMxL0TilePlan(
-            16, 16, test.first, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, false, true);
+        const auto plan = tiling.SelectMxL0TilePlan(16, 16, test.first, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, false,
+                                                    true);
         ASSERT_EQ(plan.mL0, 16U);
         ASSERT_EQ(plan.nL0, 16U);
         ASSERT_EQ(plan.baseK, test.second);
@@ -783,8 +783,8 @@ TEST(MxL0TilePlan, KeepsComputeDimensionsLegalAcrossMxTypesAndTransposes)
                 for (uint64_t kL1 : {64UL, 256UL, 4096UL, 8064UL, 8192UL, 16384UL}) {
                     SCOPED_TRACE(::testing::Message() << "dtype=" << dtype << ", transA=" << transA
                                                       << ", transB=" << transB << ", kL1=" << kL1);
-                    const auto plan = tiling.SelectMxL0TilePlan(
-                        m, n, kL1, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, transA, transB);
+                    const auto plan = tiling.SelectMxL0TilePlan(m, n, kL1, L0_AB_BYTES, L0_AB_BYTES, L0_C_BYTES, transA,
+                                                                transB);
                     ASSERT_NE(plan.baseK, 0U);
                     EXPECT_LT(plan.baseK, 4096U);
                     EXPECT_LT(plan.mL0, 4096U);

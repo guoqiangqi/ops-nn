@@ -259,10 +259,10 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam& pa
         x2ScaleShape.MutableOriginShape() = gert::Shape({1});
         x2ScaleShape.MutableStorageShape() = gert::Shape({1});
     } else {
-        x1ScaleShape.MutableStorageShape() =
-            param.transA ? gert::Shape({k1, param.m, 2}) : gert::Shape({param.m, k1, 2});
-        x2ScaleShape.MutableStorageShape() =
-            param.transB ? gert::Shape({param.n, k1, 2}) : gert::Shape({k1, param.n, 2});
+        x1ScaleShape.MutableStorageShape() = param.transA ? gert::Shape({k1, param.m, 2}) :
+                                                            gert::Shape({param.m, k1, 2});
+        x2ScaleShape.MutableStorageShape() = param.transB ? gert::Shape({param.n, k1, 2}) :
+                                                            gert::Shape({k1, param.n, 2});
         x1ScaleShape.MutableOriginShape() = x1ScaleShape.MutableStorageShape();
         x2ScaleShape.MutableOriginShape() = x2ScaleShape.MutableStorageShape();
     }
