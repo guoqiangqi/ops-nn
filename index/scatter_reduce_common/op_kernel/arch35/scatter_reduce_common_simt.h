@@ -161,9 +161,6 @@ public:
     // sort-based POSITION-split reducer for MUL/MAX/MIN (defined in scatter_reduce_common_sort.h): core 0
     // globally sorts indices into workspace, SyncAll, then every core reduces a count-balanced range of sorted
     // segments (each segment = one var row) with sliceSize column-tiling and a cross-core partial combine
-    // (MUL: product; MAX/MIN: max/min -- all associative+commutative, so splittable & combinable). No atomics.
-    // 外壳: 把全量 M 切成固定长度的片依次处理, 片间插集合屏障(var 读改写依赖)。
-    // 排序 scratch 只按一片定尺, workspace 因此与 M 无关, 支持的更新条数无上限。
     __aicore__ inline void SortReduceProcess(ADDR_T M, ADDR_T sliceSize, ADDR_T varFirstDim);
     // 单片处理: [base, base+M) 这一片的排序 + 折叠。
     __aicore__ inline void SortReduceProcessChunk(ADDR_T base, ADDR_T M, ADDR_T sliceSize, ADDR_T varFirstDim);
@@ -194,19 +191,11 @@ public:
     // sort-based ROW-split reducer for DIV (defined in scatter_reduce_common_sort.h): same global sort, but
     // every core owns the segments whose START is in its count-balanced position range and divides those whole
     // rows IN PLACE across the full slice -- a divide chain cannot be split across cores (the divisor product
-    // overflows), so each row is owned by one core, no combine. Each core walks only O(M/P) positions (the
-    // column-split's O(M) walk blew up at large M). Shares Phase 1 via SortIndices.
-    // 外壳: 把全量 M 切成固定长度的片依次处理, 片间插集合屏障(var 读改写依赖)。
-    // 排序 scratch 只按一片定尺, workspace 因此与 M 无关, 支持的更新条数无上限。
     __aicore__ inline void SortDivRowProcess(ADDR_T M, ADDR_T sliceSize, ADDR_T varFirstDim);
-    // 单片处理: [base, base+M) 这一片的排序 + 折叠。
     __aicore__ inline void SortDivRowProcessChunk(ADDR_T base, ADDR_T M, ADDR_T sliceSize, ADDR_T varFirstDim);
     // sliceSize==1 for M (or varFirstDim) beyond the scalar UB cap, ALL modes (MUL/DIV/MAX/MIN): reuse Phase-1
     // SortIndices, then fold each var row's updates with a SCALAR op (no width-1 vector, so sort CAN do
     // sliceSize==1). Row-ownership split (each core owns segments STARTING in its range, whole, no combine, no
-    // barrier); DataCopyPad coherent write. AccT intermediate -> correct (no fp16 overflow) for every dtype.
-    // 外壳: 把全量 M 切成固定长度的片依次处理, 片间插集合屏障(var 读改写依赖)。
-    // 排序 scratch 只按一片定尺, workspace 因此与 M 无关, 支持的更新条数无上限。
     __aicore__ inline void SortScalarSliceSize1(ADDR_T M, ADDR_T varFirstDim);
     // 单片处理: [base, base+M) 这一片的排序 + 折叠。
     __aicore__ inline void SortScalarSliceSize1Chunk(ADDR_T base, ADDR_T M, ADDR_T varFirstDim);
@@ -214,7 +203,15 @@ public:
     // 分片排序: 只对 idx[base, base+M) 这一片排序, 结果落在固定大小的 scratch 里。
     // 排序 scratch 是 O(片长) 而非 O(全量 M), workspace 因此恒定, 算子支持的更新条数无上限。
     // 位置数组存**全局**下标(base + 片内局部位置), 折叠阶段据此取 updates 行。
-    __aicore__ inline void SortIndices(ADDR_T base, ADDR_T M);
+    // 排序几何: run 数 / run 长 / 归并轮数。
+    __aicore__ inline void SortGeometry(ADDR_T n, ADDR_T& P2, ADDR_T& runLen0, ADDR_T& nRounds) const;
+    // 返回排序后的条目数(= 界内条目数)。界外条目在局部排序装载时即被丢弃, 不进排序也不进折叠。
+    __aicore__ inline ADDR_T SortIndices(ADDR_T base, ADDR_T M, ADDR_T varFirstDim);
+    // 各核把自己 run 的真实长度写进长度表; 随后每核独立把它扫成前缀(写自己那一份, 无跨核竞争)。
+    __aicore__ inline ADDR_T StageRunPrefix(ADDR_T P2, LocalTensor<int32_t>& preUb, event_t e2s);
+    // 归并第 rr 轮: 第 i 个 run 的 (基址, 长度)。rr==0 的输入还在槽位上, 之后各轮都是连续布局。
+    __aicore__ inline void RunSpan(const LocalTensor<int32_t>& preUb, ADDR_T i, ADDR_T rr, ADDR_T runLen0, ADDR_T& base,
+                                   ADDR_T& len) const;
     // 取排序槽 k 对应的**完整**行号。窄档直接读 sortedIdx(它就是完整 index); 宽档 sortedIdx 只存
     // lo(低 30 位), 完整值由 originPos 回读原始 int64 索引得到 —— 这样消费者无需桶边界表, 也天然
     // 避免"跨桶 lo 相同被误判为同一行"的坑。
@@ -224,9 +221,83 @@ public:
     //   SortLocalRuns      : large-M phase 2 -- each core sorts its runLen0-wide chunks (pad tail with SENT),
     //                        writes them into the curSel buffer, then the collective DCCI + SyncAll.
     //   SortMergeTree      : large-M merge tree -- each round each core emits its merge-path slice; flips curSel.
-    __aicore__ inline void SortIndicesSmallM(ADDR_T base, ADDR_T M);
-    __aicore__ inline void SortLocalRuns(ADDR_T base, ADDR_T M, ADDR_T P2, ADDR_T runLen0, int curSel);
-    __aicore__ inline void SortMergeTree(ADDR_T M, ADDR_T P2, ADDR_T runLen0, ADDR_T nRounds, int curSel);
+    __aicore__ inline ADDR_T SortIndicesSmallM(ADDR_T base, ADDR_T M);
+    __aicore__ inline void SortLocalRuns(ADDR_T base, ADDR_T M, ADDR_T P2, ADDR_T runLen0, int curSel,
+                                         ADDR_T varFirstDim);
+    // 已排好的键上二分: 返回第一个 >= bound 的下标。界外条目排完必成前缀(<0)与后缀(>=varFirstDim),
+    // 故"剔除界外"退化成取中间一段连续区间, 不需要压缩原语。
+    // ss==1 档: 位置载荷改携带"按排序置换重排后的 updates 值比特", 使折叠从随机读变顺序读。
+    bool valPayload_{false};
+    __aicore__ inline PARAMS_T PayloadToParam(int64_t v) const;
+    LocalTensor<INDICES_T> mgLKeyUb_;
+    LocalTensor<INDICES_T> mgRKeyUb_;
+    LocalTensor<int64_t> mgLPayUb_;
+    LocalTensor<int64_t> mgRPayUb_;
+    LocalTensor<int32_t> mgPosUb_;
+    event_t mgE2V_{EVENT_ID0};
+    event_t mgV2E3_{EVENT_ID1};
+    event_t mgE32V_{EVENT_ID2};
+    event_t mgV2E2_{EVENT_ID3};
+    event_t mgV2S_{EVENT_ID1};
+    __aicore__ inline ADDR_T CoRank(const GlobalTensor<INDICES_T>& ck, ADDR_T lb, ADDR_T ll, ADDR_T rb, ADDR_T rl,
+                                    ADDR_T outPos) const;
+    __aicore__ inline void PlaceByRank(const LocalTensor<INDICES_T>& srcKey, const LocalTensor<int64_t>& srcPay,
+                                       const LocalTensor<int32_t>& posUb, LocalTensor<INDICES_T>& dstKey,
+                                       LocalTensor<int64_t>& dstPay, uint32_t n);
+    __aicore__ inline void GatherStepVals(const LocalTensor<int32_t>& bndUb, const LocalTensor<int64_t>& payUb,
+                                          const LocalTensor<AccT>& valArr, uint32_t nSeg, int32_t t, AccT ident);
+    __aicore__ inline void SegRowsAndInit(const LocalTensor<int32_t>& bndUb, const LocalTensor<INDICES_T>& curKeyUb,
+                                          const LocalTensor<AccT>& accWin, const LocalTensor<int32_t>& aoArr,
+                                          const LocalTensor<AccT>& accArr, uint32_t nSeg, int32_t rLo, bool store);
+    __aicore__ inline bool FoldTileWindow(ADDR_T k, uint32_t cnt, const LocalTensor<INDICES_T>& curKeyUb,
+                                          const LocalTensor<int32_t>& bndUb, const LocalTensor<int64_t>& payUb,
+                                          const LocalTensor<PARAMS_T>& varUb, const LocalTensor<AccT>& accUb,
+                                          const LocalTensor<int32_t>& redUb, const LocalTensor<int32_t>& zmUb,
+                                          uint32_t winCap, event_t e2v, event_t evs, event_t ev3, event_t em3v);
+    __aicore__ inline uint32_t CompactSegStarts(const LocalTensor<INDICES_T>& curUb,
+                                                const LocalTensor<INDICES_T>& prvUb, const LocalTensor<int32_t>& bndUb,
+                                                uint32_t n);
+    __aicore__ inline bool FoldRunDense(ADDR_T k, uint32_t n, ADDR_T r, LocalTensor<int64_t>& payUb,
+                                        LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& valsUb,
+                                        LocalTensor<int32_t>& laneUb, LocalTensor<PARAMS_T>& resUb, uint32_t winCap,
+                                        event_t e2v, event_t evs, event_t evSM3, event_t evM3S,
+                                        const DataCopyExtParams& cp1);
+    __aicore__ inline void FoldSegScalar1(ADDR_T r, ADDR_T segStart, ADDR_T segEnd, ADDR_T posEnd,
+                                          const LocalTensor<PARAMS_T>& resUb, const DataCopyExtParams& cp1,
+                                          event_t evSM3, event_t evM3S);
+    // 整片只剩一个段时折完本片: 先试窗口向量档, 装不下退回标量定界 + 逐条折叠。返回推进后的位置。
+    __aicore__ inline ADDR_T FoldTileSingleSeg(ADDR_T k, uint32_t n, ADDR_T M, ADDR_T posEnd, bool winFold,
+                                               LocalTensor<int64_t>& payUb, LocalTensor<PARAMS_T>& wVarUb,
+                                               LocalTensor<AccT>& wAccUb, LocalTensor<int32_t>& zmUb,
+                                               LocalTensor<PARAMS_T>& resUb, uint32_t segTile,
+                                               const DataCopyExtParams& cp1, event_t e2v, event_t evs, event_t evSM3,
+                                               event_t evM3S);
+    // 逐段标量折叠本片, 只折起点落在本核范围内的段。done=true 表示本片已越过本核范围。
+    __aicore__ inline ADDR_T FoldTileSegsScalar(ADDR_T k, uint32_t cnt, const LocalTensor<int32_t>& bndUb,
+                                                ADDR_T posEnd, const LocalTensor<PARAMS_T>& resUb,
+                                                const DataCopyExtParams& cp1, event_t evSM3, event_t evM3S, bool& done);
+    __aicore__ inline void RankInto(const LocalTensor<INDICES_T>& selfKey, const LocalTensor<INDICES_T>& otherKey,
+                                    const LocalTensor<int32_t>& posUb, uint32_t nSelf, uint32_t nOther, bool strict);
+    __aicore__ inline bool PermuteRunValues(ADDR_T from, ADDR_T cl, LocalTensor<PARAMS_T>& updUb,
+                                            LocalTensor<int32_t>& wideUb, LocalTensor<int32_t>& permUb,
+                                            LocalTensor<uint32_t>& originUb, LocalTensor<int64_t>& pos64Ub,
+                                            event_t e2v);
+    __aicore__ inline ADDR_T LowerBoundKey(const LocalTensor<INDICES_T>& keys, ADDR_T n, int64_t bound) const;
+    __aicore__ inline void SortRunAndSlice(ADDR_T base, ADDR_T cs, ADDR_T cl, ADDR_T varFirstDim,
+                                           LocalTensor<INDICES_T>& keyUb, LocalTensor<uint32_t>& originUb,
+                                           LocalTensor<int64_t>& pos64Ub, LocalTensor<INDICES_T>& shiftSorted,
+                                           LocalTensor<PARAMS_T>& updUb, LocalTensor<int32_t>& wideUb,
+                                           LocalTensor<int32_t>& permUb, DataCopyPadExtParams<INDICES_T>& padIdx,
+                                           event_t e2v, event_t v2s, ADDR_T& loA, ADDR_T& lenOut);
+    __aicore__ inline void PublishRunLen(ADDR_T r, ADDR_T lenOut, LocalTensor<int32_t>& lenUb, event_t s2m3,
+                                         event_t m3s);
+    __aicore__ inline void SortMergeTree(const LocalTensor<int32_t>& preUb, ADDR_T count, ADDR_T M, ADDR_T P2,
+                                         ADDR_T runLen0, ADDR_T nRounds, int curSel);
+    // 归并一片输出。uniform=true 时(count==M, 一条界外都没剔)各 run 长度全等, (base,len) 可算术定位,
+    // 不必逐 pair 遍历前缀 —— 结构等价判定, 非阈值。
+    __aicore__ inline void MergeOneSlice(const LocalTensor<int32_t>& preUb, LocalTensor<INDICES_T>& okUb,
+                                         LocalTensor<int64_t>& opUb, ADDR_T pp, ADDR_T j, ADDR_T rr, ADDR_T runLen0,
+                                         ADDR_T count, bool uniform, int curSel, event_t s2m3, event_t m3s);
     // 左边缘段的折叠(定义在 scatter_reduce_common_sort.h): 只算范围内部分, 落 partial 供 3b 合并。
     __aicore__ inline void FoldSpilledLeftEdge(
         ADDR_T& k, ADDR_T posEnd, ADDR_T varFirstDim, ADDR_T sliceSize, ADDR_T c0, ADDR_T chunkW, ADDR_T sAlign,
@@ -242,10 +313,6 @@ public:
     // phase-3 的列切分上限不在 kernel 侧定死: host 用 GetCoreMemSize 取到 UB 实测容量, 按类型折算
     // 每列存活开销(accUb+rowAccUb+varUb+updQue深度8+tmp)后反解, 经 tiling 的 ubChunkMax 下发。
     // sliceSize 只是被切成若干个这样的 chunk, 不构成上限, 故任一轴再大也不会不支持。
-    // Shared deep-prefetch fold skeleton for MUL and MAX/MIN (defined in scatter_reduce_common_sort.h): primes
-    // the scattered loads, keeps AHEAD in flight, and applies the Mode-selected fold (MUL product / MAX/MIN
-    // max-min) per row with each path's exact PipeBarrier rhythm. MulRangeIntoAcc / MaxMinRangeIntoAcc are thin
-    // wrappers over it; `tmp` is read only by the MAX/MIN int8 sign-extend (may be empty on the MUL path).
     __aicore__ inline void FoldRangeIntoAcc(LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb,
                                             LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue,
                                             ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff, ADDR_T width,
@@ -253,9 +320,6 @@ public:
     // Deep-prefetch LOAD-MANAGEMENT shared by the fold (FoldRangeIntoAcc) and the divide (DivRangeIntoVar)
     // skeletons (defined in scatter_reduce_common_sort.h). These do ONLY the scattered-load queue management
     // (originPos GetValue -> AllocTensor -> DataCopyPad -> EnQue); the DeQue + per-row consume + FreeTensor stay
-    // in each caller so each path keeps its own barrier rhythm untouched.
-    //   PrimePrefetch  : prime the first `primed` (= min(cnt, AHEAD)) scattered loads before the consume loop.
-    //   PrefetchAhead  : inside the consume loop, prefetch the row AHEAD ahead of `j` while it is still in range.
     __aicore__ inline void PrimePrefetch(TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue, ADDR_T startJ, ADDR_T primed,
                                          ADDR_T rowStride, ADDR_T colOff, const DataCopyExtParams& cp,
                                          const DataCopyPadExtParams<PARAMS_T>& pad);
@@ -309,6 +373,7 @@ private:
     // in-range partial product to partialGm_[core] (one CHUNK-wide slot); the row's owner reads back the
     // consecutive covering cores' partials and combines (4 bytes per elem, reinterpreted to the ACC type).
     GlobalTensor<int32_t> partialGm_; // workspace: per-core partial product [blockNum * chunk]
+    GlobalTensor<int32_t> runLenGm_;  // workspace: 各 run 的真实长度 [P2]
     // 缩放域折叠的状态(仅浮点 MUL/DIV 绑定): 指数累加、指数增量、两张比较掩码。
     // 全部从 bTmp 一块里切, 由分配点一次绑定 —— 做成成员是为了不给五个折叠调用点扩散签名。
     LocalTensor<int32_t> scaledExp_;
@@ -357,48 +422,28 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Ini
             blockIdx_ = static_cast<uint32_t>(tiling_.blockNum);
             return;
         }
-        // The parallel merge-sort (SortIndices) pads M up to padM = P2*runLen0, where P2 is raised PAST
-        // blockNum until runLen0 = ceil(M/P2) <= tiling_.sortTile. padM - M can reach ~P2 (thousands for M > ~1M),
-        // so each region MUST be padM wide. The old "+128" margin assumed padM - M <= coreNum, which is FALSE
-        // once P2 grows past coreNum -- the sort then wrote into the next region -> VEC_ERROR / wrong output on
-        // large-index cases. Compute the exact padM here (mirrors SortIndices and the host tiling).
-        // 分片阈值必须与 SortIndices 同源: 都读 host 下发的 tiling_.sortTile(host 按 UB 实测容量反解)。
-        // 写死常量会与 SortIndices 算出不同的 padM(阈值越小 -> P2 越大 -> padM 越大), 差值可达 P2 量级,
-        // 远超下面 +128 的余量, 于是各子区基址错位、排序写出区间重叠 -> 越界写/静默错值。
-        const ADDR_T sortTile = static_cast<ADDR_T>(tiling_.sortTile);
-        // scratch 只按**一片**定尺(与 host 的 workspace 公式同源): 全量 M 被切成若干片,
-        // 每片独立排序+折叠, 复用同一块 scratch, workspace 因此与 M 无关。
-        const ADDR_T chunkM = MinAddr(totalIdxn_, static_cast<ADDR_T>(tiling_.sortChunkM));
-        ADDR_T padM = chunkM;
-        if (chunkM > sortTile) {
-            ADDR_T p2 = 1;
-            while (p2 * 2 <= static_cast<ADDR_T>(tiling_.blockNum)) {
-                p2 *= 2;
-            }
-            while ((chunkM + p2 - 1) / p2 > sortTile) {
-                p2 *= 2;
-            }
-            padM = p2 * ((chunkM + p2 - 1) / p2);
-        }
+        // padM = P2*runLen0(按片长算), 由 host 下发 —— 内核从前自己复刻一遍那套 P2 推导,
+        // 与 host 的 workspace 公式是同一笔账的两份算式, 改一边就各区基址错位、排序越界写。
+        const ADDR_T padM = static_cast<ADDR_T>(tiling_.sortPadM);
         const ADDR_T mAlign = (padM + 7) / 8 * 8 + 128; // 32B align (8 x 4B) on top of the true padM
         // layout: sortedIdx[M] | originPos[M] | scratchKeys[M] | scratchPos[M] | per-core partials.
         // scratchKeys/scratchPos hold the K pre-merge sorted runs that the tiled merge-sort folds into
         // sortedIdx/originPos (they are free during phase 3, where only partials are used).
-        // layout: sortedIdx[mAlign x sizeof(INDICES_T)] | originPos[mAlign x 4]
-        //       | scratchKeys[mAlign x sizeof(INDICES_T)] | scratchPos[mAlign x 4] | partials
-        // key 是索引真值, 故两个 key 区按索引类型宽度计; host 的 workspace 公式必须同源。
         constexpr ADDR_T KEY_SZ = static_cast<ADDR_T>(sizeof(INDICES_T));
         constexpr ADDR_T POS_SZ = static_cast<ADDR_T>(sizeof(int64_t));
+        // 变长 run 的长度表与前缀表占 workspace 最前端(host 公式同源), 排序各区整体后移。
+        runLenGm_.SetGlobalBuffer((__gm__ int32_t*)userWs);
+        userWs += tiling_.runLenBytes;
         sortedIdxGm_.SetGlobalBuffer((__gm__ INDICES_T*)userWs);
         originPosGm_.SetGlobalBuffer((__gm__ int64_t*)(userWs + mAlign * KEY_SZ));
         scratchKeysGm_.SetGlobalBuffer((__gm__ INDICES_T*)(userWs + mAlign * (KEY_SZ + POS_SZ)));
         scratchPosGm_.SetGlobalBuffer((__gm__ int64_t*)(userWs + mAlign * (2 * KEY_SZ + POS_SZ)));
         partialGm_.SetGlobalBuffer((__gm__ int32_t*)(userWs + mAlign * 2 * (KEY_SZ + POS_SZ)));
-        // 分桶路径要整块复用这片 scratch。容量按 host 的 workspace 公式同源取:
-        // 四个排序子区(sortedIdx/originPos/scratchKeys/scratchPos) + per-core partials。
-        // partials 段按 host 公式是 blockNum * sliceAlign * 4, 这里保守只认前四段, 不把余量算进来。
+        // 分桶路径要整块复用这片 scratch。可用字节由 host 下发(它才是真正申请 workspace 的一方):
+        // 内核此前从 mAlign 自己反算, 算出的恰好只等于排序 scratch, 于是分桶的 pair 区永远短
+        // 一个 pairsOff —— 命中率高的用例因此恒被容量判据挡回排序, host 把 workspace 加大也不生效。
         userWsBase_ = userWs;
-        wsUserBytes_ = mAlign * 2 * (KEY_SZ + POS_SZ);
+        wsUserBytes_ = static_cast<ADDR_T>(tiling_.wsUserBytes);
     }
 }
 
