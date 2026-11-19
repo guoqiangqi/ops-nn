@@ -53,7 +53,7 @@ protected:
 private:
     // False when clearing the raw tiling data fails. The constructor cannot report that, so the
     // result is kept in resetFailed_ and DoOpTiling() fails before it writes into a dirty buffer.
-    bool Reset();
+    bool ResetPerGroup();
     // DoOpTiling() helpers, in call order. CheckCoreNum() comes first because this strategy requires
     // AIC:AIV = 1:1 and the base class offers no hook for that check.
     bool CheckCoreNum() const;
