@@ -9,7 +9,7 @@
  */
 
 #include "aclnn_nll_loss2d.h"
-#include "nll_loss_common/op_api/target_value_range.h"
+#include "loss/nll_loss_common/op_api/target_value_range.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/reshape.h"
