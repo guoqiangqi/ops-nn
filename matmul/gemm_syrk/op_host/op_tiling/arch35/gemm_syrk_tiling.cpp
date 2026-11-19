@@ -64,15 +64,16 @@ ge::graphStatus GemmSyrkTiling::GetPlatformInfo()
                     return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
         const char* nodeName = context_->GetNodeName();
         const std::string opName = (nodeName != nullptr) ? nodeName : SYRK_OP_NAME;
         OP_LOGE_WITHOUT_REPORT(opName.c_str(),
-                               "GemmSyrk only supports Ascend 950 / 350 (DAV_3510), current socVersion is %d",
-                               static_cast<int32_t>(socVersion));
+                               "GemmSyrk only supports DAV_3510 / DAV_9201 / DAV_9202, current npuArch is %d",
+                               static_cast<uint32_t>(npuArch));
         REPORT_PREDEFINED_ERR_MSG(
             "EZ1009", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{opName.c_str(), "only Ascend 950 / 350 (DAV_3510) is supported"}));
+            (std::vector<const char*>{opName.c_str(), "Only DAV_3510 / DAV_9201 / DAV_9202 is supported"}));
         return ge::GRAPH_FAILED;
     }
     // Feed the matmul compile info consumed by the basic tiling strategy.

@@ -130,13 +130,20 @@ uint64_t SearchBestBlock(uint64_t mValue, uint64_t kValue, uint64_t batchCnt, ui
 }
 } // namespace
 
+// Arch3510 (AIC:AIV = 1:2) and Arch9201/9202 (AIC:AIV = 1:1) share the SYRK_BASE tiling template.
 MM_REGISTER_TILING_TEMPLATE(GemmSyrk, GemmSyrkBaseTiling, DAV_3510, SYRK_BASE);
+MM_REGISTER_TILING_TEMPLATE(GemmSyrk, GemmSyrkBaseTiling, DAV_9201, SYRK_BASE);
+MM_REGISTER_TILING_TEMPLATE(GemmSyrk, GemmSyrkBaseTiling, DAV_9202, SYRK_BASE);
 
 bool GemmSyrkBaseTiling::IsCapable()
 {
-    // Capability probe: report nothing here. The facade reports a single
-    // execution error when no registered strategy is capable.
-    return compileInfo_.aicNum != 0UL && compileInfo_.aivNum == compileInfo_.aicNum * NUM_TWO;
+    // The CV pairing is queried from the runtime arch (no compile-time macro):
+    // Arch3510 requires AIC:AIV = 1:2, Arch9201 requires AIC:AIV = 1:1.
+    const uint64_t aivPerAic = (compileInfo_.npuArch == NpuArch::DAV_9201 ||
+                                compileInfo_.npuArch == NpuArch::DAV_9202) ?
+                                   1UL :
+                                   NUM_TWO;
+    return compileInfo_.aicNum == 0UL || compileInfo_.aivNum != compileInfo_.aicNum * aivPerAic;
 }
 
 ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
