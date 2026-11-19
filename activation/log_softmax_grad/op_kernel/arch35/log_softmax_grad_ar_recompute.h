@@ -244,7 +244,7 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::CalculateOutVF(const LocalT
     __VEC_SCOPE__
     {
         Reg::RegTensor<T> xRegFp16, gradRegFp16;
-        Reg::RegTensor<float> sumReg, xRegFp32, gradRegFp32, expReg, vreg0, vreg1;
+        Reg::RegTensor<float> sumReg, xRegFp32, gradRegFp32, expReg;
         Reg::RegTensor<T> vreg2;
         Reg::MaskReg mask;
 
@@ -252,6 +252,9 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::CalculateOutVF(const LocalT
         uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
 
         Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(sumReg, gradSumPtr);
+        // dx = grad + exp(x) * (-sum)：sum 先取反，把 mul+sub 折叠成 MulAddDst 硬件融合乘加
+        Reg::MaskReg pFull = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+        Reg::Neg(sumReg, sumReg, pFull);
 
         for (uint16_t j = 0; j < repeatTimes; j++) {
             mask = Reg::UpdateMask<float>(width);
@@ -270,13 +273,12 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::CalculateOutVF(const LocalT
             }
 
             Reg::Exp(expReg, xRegFp32, mask);
-            Reg::Mul(vreg0, expReg, sumReg, mask);
-            Reg::Sub(vreg1, gradRegFp32, vreg0, mask);
+            Reg::MulAddDst(gradRegFp32, expReg, sumReg, mask);
 
             if constexpr (yToFp32_) {
-                Reg::StoreAlign(yAddr, vreg1, mask);
+                Reg::StoreAlign(yAddr, gradRegFp32, mask);
             } else {
-                Reg::Cast<T, float, castTraitFp32ToFp16>(vreg2, vreg1, mask);
+                Reg::Cast<T, float, castTraitFp32ToFp16>(vreg2, gradRegFp32, mask);
                 Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(yAddr, vreg2, mask);
             }
         }

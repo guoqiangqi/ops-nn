@@ -281,14 +281,15 @@ private:
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = UpdateMask<float>(sreg);
                 LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xSumLocal + k * VL_FP32);
+                // dx = grad + exp(x) * (-sum)：sum 先取反，把 mul+sub 折叠成 MulAddDst 硬件融合乘加
+                Neg(sumReg, sumReg, pregMask);
                 for (uint16_t i = 0; i < curTileRLenVl; i++) {
                     uint32_t xOffset = i * tileA0Len + k * VL_FP32;
                     LoadTensorForDtypeT(gradLocal, gradReg, pregMask, xOffset);
                     LoadTensorForDtypeT(xLocal, xReg, pregMask, xOffset);
 
                     Exp(expReg, xReg, pregMask);
-                    Mul(xReg, expReg, sumReg, pregMask);
-                    Sub(gradReg, gradReg, xReg, pregMask);
+                    MulAddDst(gradReg, expReg, sumReg, pregMask);
 
                     // copy out
                     if constexpr (IsSameType<T, float>::value) {

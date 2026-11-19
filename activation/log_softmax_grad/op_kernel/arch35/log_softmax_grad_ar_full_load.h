@@ -286,12 +286,13 @@ __aicore__ inline void LogSoftmaxGradAR<T>::NormComputePostWithMul(const LocalTe
 
                 Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pMask);
                 Duplicate(reg2, reg2, pFull);
+                // dx = grad + exp(x) * (-sum)：sum 先取反，把 mul+sub 折叠成 MulAddDst 硬件融合乘加
+                Neg(reg2, reg2, pFull);
 
                 Exp(reg1, reg1, pMask);
-                Mul(reg1, reg1, reg2, pMask);
-                Sub(reg1, reg0, reg1, pMask);
+                MulAddDst(reg0, reg1, reg2, pMask);
 
-                StoreTensorForDtypeTOut(dst, reg1, pMask, i * rAligned);
+                StoreTensorForDtypeTOut(dst, reg0, pMask, i * rAligned);
             }
         }
     } else {
@@ -323,16 +324,16 @@ __aicore__ inline void LogSoftmaxGradAR<T>::NormComputePostWithMul(const LocalTe
 #endif
                 Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
                 Duplicate(reg2, reg2, pFull);
+                // dx = grad + exp(x) * (-sum)：sum 先取反，把 mul+sub 折叠成 MulAddDst 硬件融合乘加
+                Neg(reg2, reg2, pFull);
 
                 Exp(regExp, reg1, pFull);
-                Mul(reg1, regExp, reg2, pFull);
-                Sub(reg1, reg2_1, reg1, pFull);
-                StoreTensorForDtypeTOut(dst, reg1, pFull, i * rAligned);
+                MulAddDst(reg2_1, regExp, reg2, pFull);
+                StoreTensorForDtypeTOut(dst, reg2_1, pFull, i * rAligned);
 
                 Exp(regExp, reg1_1, pMask);
-                Mul(reg1_1, regExp, reg2, pMask);
-                Sub(reg1_1, reg0_1, reg1_1, pMask);
-                StoreTensorForDtypeTOut(dst, reg1_1, pMask, i * rAligned + VL_FP32);
+                MulAddDst(reg0_1, regExp, reg2, pMask);
+                StoreTensorForDtypeTOut(dst, reg0_1, pMask, i * rAligned + VL_FP32);
             }
         }
     }
@@ -375,6 +376,8 @@ __aicore__ inline void LogSoftmaxGradAR<T>::NormComputePost(
                 LoadAlign(reg0, (__ubuf__ float*)sumTmp + i * static_cast<uint32_t>(stride));
                 Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg0, pMask);
                 Duplicate(reg2, reg1, pFull);
+                // dx = grad + exp(x) * (-sum)：sum 先取反，把 mul+sub 折叠成 MulAddDst 硬件融合乘加
+                Neg(reg2, reg2, pFull);
 
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
                 for (uint16_t j = 0; j < rLoopCount; ++j) {
@@ -383,9 +386,8 @@ __aicore__ inline void LogSoftmaxGradAR<T>::NormComputePost(
                     LoadTensorForDtypeTIn(grad, reg0, maskOri, offset);
                     LoadTensorForDtypeTIn(x, reg1, maskOri, offset);
                     Exp(regExp, reg1, maskOri);
-                    Mul(reg1, regExp, reg2, maskOri);
-                    Sub(reg1, reg0, reg1, maskOri);
-                    StoreTensorForDtypeTOut(dst, reg1, maskOri, offset);
+                    MulAddDst(reg0, regExp, reg2, maskOri);
+                    StoreTensorForDtypeTOut(dst, reg0, maskOri, offset);
                 }
             }
         }
@@ -415,6 +417,8 @@ __aicore__ inline void LogSoftmaxGradAR<T>::NormComputePost(
 #endif
                 Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
                 Duplicate(reg2, reg2, pFull);
+                // dx = grad + exp(x) * (-sum)：sum 先取反，把 mul+sub 折叠成 MulAddDst 硬件融合乘加
+                Neg(reg2, reg2, pFull);
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
                 for (uint16_t j = 0; j < rLoopCount; ++j) {
                     maskOri = AscendC::Reg::UpdateMask<float>(sreg0);
@@ -424,9 +428,8 @@ __aicore__ inline void LogSoftmaxGradAR<T>::NormComputePost(
                     LoadTensorForDtypeTIn(x, reg1, maskOri, offset);
 
                     Exp(regExp, reg1, maskOri);
-                    Mul(reg1, regExp, reg2, maskOri);
-                    Sub(reg1, reg0, reg1, maskOri);
-                    StoreTensorForDtypeTOut(dst, reg1, maskOri, offset);
+                    MulAddDst(reg0, regExp, reg2, maskOri);
+                    StoreTensorForDtypeTOut(dst, reg0, maskOri, offset);
                 }
             }
         }
