@@ -81,9 +81,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckX3Input()
                                                       "same as x1 when x3 is present"),
                 return ge::GRAPH_FAILED);
 
-    const gert::Tensor* x3Tensor = context_->GetOptionalInputTensor(X3_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, x3Tensor);
-    ge::DataType x3Dtype = x3Tensor->GetDataType();
+    const gert::CompileTimeTensorDesc* x3Desc = context_->GetOptionalInputDesc(X3_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x3Desc);
+    ge::DataType x3Dtype = x3Desc->GetDataType();
     OP_CHECK_IF(x3Dtype != xDtype_,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                     context_->GetNodeName(), "x3", Ops::Base::ToString(static_cast<ge::DataType>(x3Dtype)).c_str(),
@@ -163,12 +163,15 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputDtype()
     std::set<ge::DataType> supportedXDtypes = {ge::DT_FLOAT16, ge::DT_BF16};
     std::set<ge::DataType> supportedGammaDtypes = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
 
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(X1_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(X2_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(GAMMA_INDEX));
-    ge::DataType x1Dtype = context_->GetInputTensor(X1_INDEX)->GetDataType();
-    ge::DataType x2Dtype = context_->GetInputTensor(X2_INDEX)->GetDataType();
-    ge::DataType gammaDtype = context_->GetInputTensor(GAMMA_INDEX)->GetDataType();
+    const auto* x1Desc = context_->GetInputDesc(X1_INDEX);
+    const auto* x2Desc = context_->GetInputDesc(X2_INDEX);
+    const auto* gammaDesc = context_->GetInputDesc(GAMMA_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x2Desc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
+    ge::DataType x1Dtype = x1Desc->GetDataType();
+    ge::DataType x2Dtype = x2Desc->GetDataType();
+    ge::DataType gammaDtype = gammaDesc->GetDataType();
 
     // x1 and x2 must have same dtype
     std::string x2ReasonStr = "same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(x1Dtype)) + ")";
@@ -190,7 +193,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputDtype()
                                           "float16, bfloat16 or float32"),
                 return ge::GRAPH_FAILED);
     if (betaFlag_) {
-        ge::DataType betaDtype = context_->GetInputTensor(BETA_INDEX)->GetDataType();
+        const auto* betaDesc = context_->GetOptionalInputDesc(BETA_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, betaDesc);
+        ge::DataType betaDtype = betaDesc->GetDataType();
         std::string betaReasonStr = "same as gamma (" + Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)) +
                                     ")";
         OP_CHECK_IF(gammaDtype != betaDtype,
