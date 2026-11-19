@@ -36,6 +36,10 @@ bool MatMulV3FmaTiling::IsCapable()
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         return false;
     }
+    // m/n/k=1的退化场景让位TO_MUL模板(点乘/gemv专用优化, 每输出元仅数次向量操作)
+    if (args_.mValue == 1UL || args_.nValue == 1UL || args_.kValue == 1UL) {
+        return false;
+    }
     // kernel支持A/B转置输入(TN/NT/TT): transA为A tile原生[K,M]取向 + VF广播编译期步长交换,
     // transB为CopyIn阶段DataCopyGather两步直转; 仅支持ND布局(NZ路由至cube模板)
     if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND) {
@@ -48,6 +52,21 @@ bool MatMulV3FmaTiling::IsCapable()
     // A和B都是fp32
     if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
         return false;
+    }
+    // 大K的n尾块transB让位: B转置输入时每k组付"staging搬入+gather转置pass"税, 尾块n-tile
+    // (N>256且非256整倍, 有效列<256)仍付整tile税+计算, 税率被尾块放大; 且K>=64时MM无粒度劣势
+    // (MM每输出按k组粒度付费4槽/64k, K<64时粒度劣势64/K使FMA恒赢)。N<=256时baseN恰为
+    // ceil(N/64)*64单tile精确装下无尾块, N%256==0的多tile亦无尾块, 两者FMA与MM平手或FMA赢。
+    // 实测标定(ttk binary, 与端到端比值精确吻合): K=10全M/N规模(3177~250000)FMA恒赢MM4.6~4.8x
+    // (比值无M/N依赖, GFLOP不可作判据——250000x10x6346跨30G仍赢4.7x); K=4096 N=192 FMA赢1.12x,
+    // N=256/2048平手, N=788(尾20/256)MM赢1.28x, K=64/128@N788 MM赢1.28~1.29x;
+    // 用户回归case: 081(1116%256=92)/117(1438%256=158)/082(798%256=30)/271(814%256=6)/
+    // 056(788%256=20)全输1.28~4.2x均命中本条件; TT让位后回落cube主线(实测赢FMA 4~12x),
+    // NT回落TO_MULTI_MUL(B原生[n,k]零转换直搬)
+    if (args_.isBTrans) {
+        if (args_.kValue >= 64UL && args_.nValue > 256UL && (args_.nValue % 256UL) != 0UL) {
+            return false;
+        }
     }
     return true;
 }
