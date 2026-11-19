@@ -48,14 +48,14 @@ English | [简体中文](./README.md)
 <tbody>
   <tr>
     <td>var</td>
-    <td>Input / Output (inplace)</td>
+    <td>Input</td>
     <td>Parameter tensor to be updated. It should come from Variable and corresponds to var in the formula. The kernel updates it in place, and the output shares device memory with input var.</td>
     <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>accum</td>
-    <td>Input / Output (inplace)</td>
+    <td>Input</td>
     <td>Accumulated sum of squared gradients. It should come from Variable and corresponds to accum in the formula. The shape/dtype must be the same as those of var. The kernel updates it in place, and the output shares device memory with input accum.</td>
     <td>FLOAT</td>
     <td>ND</td>
@@ -96,14 +96,14 @@ English | [简体中文](./README.md)
     <td>-</td>
   </tr>
   <tr>
-    <td>var (output)</td>
+    <td>var</td>
     <td>Output</td>
     <td>Updated var tensor, which shares device memory with input var (inplace).</td>
     <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
-    <td>accum (output)</td>
+    <td>accum</td>
     <td>Output</td>
     <td>Updated accum tensor, which shares device memory with input accum (inplace).</td>
     <td>FLOAT</td>
@@ -116,12 +116,19 @@ English | [简体中文](./README.md)
 - Input tensors var, accum, and grad must have the same shape and data type.
 - Empty tensors are supported.
 - The supported dimension range is 0D to 8D.
+- When dynamic shape (`-1` unknown dimension) or dynamic rank (`-2` unknown rank) graphs are constructed, the output shape is the same as the input shape (the `-1`/`-2` markers propagate with shape inference), and var/accum/grad must be resolved to specific and consistent shapes at run time.
 - `update_slots` and `use_locking` are optional attributes, with default values of `true` and `false` respectively. Only `use_locking=false` is supported.
 - The shape of `lr` must be `[1]`, and `epsilon` must be a non-negative finite value.
-- The ACLNN path supports non-contiguous inputs, and the API layer makes them contiguous through `AutoContiguous()`. The GE graph path accepts only the ND format.
+- The GE graph path accepts only the ND format.
 
 ## Invocation Description
 
 | Invocation method | Invocation sample | Description |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | Graph mode | [test_geir_inplace_apply_adagrad_v2](./examples/arch35/test_geir_inplace_apply_adagrad_v2.cpp) | Invoke the InplaceApplyAdagradV2 operator through graph construction using the [operator IR](./op_graph/inplace_apply_adagrad_v2_proto.h). |
+
+For the graph-mode invocation description in [Kernel invocation](../../docs/zh/invocation/quick_op_invocation.md), install the operator package and run:
+
+```bash
+bash build.sh --run_example inplace_apply_adagrad_v2 graph --soc=ascend950
+```
