@@ -883,9 +883,7 @@ bool CheckQuantDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo* i
             inputParams->cDtype != inputParams->aDtype,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 inputParams->opName, "y", ge::TypeUtils::DataTypeToAscendString(inputParams->cDtype).GetString(),
-                (std::string("the dtype of y must be the same as the dtype of x ") +
-                 ge::TypeUtils::DataTypeToAscendString(inputParams->aDtype).GetString() + " without quantScale")
-                    .c_str()),
+                "the dtype of y must be the same as the dtype of x without quantScale"),
             return false);
     }
     return true;
