@@ -69,7 +69,7 @@ static ge::graphStatus SetBroadcastShape(const gert::Shape* xShape, const gert::
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                             NODE_NAME, "x, weight",
                             (Ops::Base::ToString(*xShape) + " vs " + Ops::Base::ToString(*weightShape)).c_str(),
-                            "The batch dims of x and weight must be broadcastable"),
+                            "the batch dims of x and weight must be broadcastable"),
                         return ge::GRAPH_FAILED);
             yShape->SetDim(i, broadcastDim);
         }
@@ -87,7 +87,7 @@ static ge::graphStatus ShapeCheckAndInfer(const gert::Shape* xShape, const gert:
         std::min(numDimA, numDimB) < MINIMUM_SHAPE_SIZE || std::min(numDimA, numDimB) > MAXNUM_SHAPE_SIZE,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             NODE_NAME, "x, weight", (Ops::Base::ToString(*xShape) + " vs " + Ops::Base::ToString(*weightShape)).c_str(),
-            "The dim num of x and weight must be in range [2, 6]"),
+            "the dim num of x and weight must be in range [2, 6]"),
         return ge::GRAPH_FAILED);
     size_t mIdx = transposeX ? 1UL : 2UL;
     size_t kaIdx = transposeX ? 2UL : 1UL;
@@ -114,7 +114,7 @@ static ge::graphStatus ShapeCheckAndInfer(const gert::Shape* xShape, const gert:
     OP_CHECK_IF(xK != weightK && xK > 0 && weightK > 0,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(NODE_NAME, "x, weight",
                                                       (std::to_string(xK) + ", " + std::to_string(weightK)).c_str(),
-                                                      "The k dim of x and weight must be equal"),
+                                                      "the k dim of x and weight must be equal"),
                 return ge::GRAPH_FAILED);
     size_t outDimNum = std::max(numDimA, numDimB);
     yShape->SetDimNum(outDimNum);

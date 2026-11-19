@@ -67,14 +67,14 @@ bool FusedWeightQuantMatMulChecker::CheckDtype()
     OP_TILING_CHECK(inputParams_.aDtype != ge::DT_FLOAT16,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "x", ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                        "The dtype of x must be FLOAT16"),
+                        "the dtype of x must be FLOAT16"),
                     return false);
 
     OP_TILING_CHECK(
         inputParams_.bDtype != ge::DT_INT8,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "weight",
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                                              "The dtype of weight must be INT8"),
+                                              "the dtype of weight must be INT8"),
         return false);
 
     OP_TILING_CHECK(inputParams_.antiQuantScaleDtype != ge::DT_UINT64,
@@ -86,7 +86,7 @@ bool FusedWeightQuantMatMulChecker::CheckDtype()
     OP_TILING_CHECK(inputParams_.cDtype != ge::DT_FLOAT16 && inputParams_.cDtype != ge::DT_INT8,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                        "The dtype of y must be FLOAT16 or INT8"),
+                        "the dtype of y must be FLOAT16 or INT8"),
                     return false);
     // 合并编码契约：y INT8 时 antiquant_scale 为"反量化 × 输出量化"合并编码（pass 折叠生成），
     // 仅由融合 pass 产生；checker 不区分编码来源（与底座 y=INT8 行为一致）
@@ -98,7 +98,7 @@ bool FusedWeightQuantMatMulChecker::CheckDtype()
             inputParams_.biasDtype != ge::DT_FLOAT16 && inputParams_.biasDtype != ge::DT_INT32,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
                                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-                                                  "The dtype of bias must be FLOAT16 or INT32"),
+                                                  "the dtype of bias must be FLOAT16 or INT32"),
             return false);
     }
     return true;
@@ -193,7 +193,7 @@ bool FusedWeightQuantMatMulChecker::CheckInputShape(const gert::StorageShape* xS
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                         inputParams_.opName, "x, weight",
                         (std::to_string(inputParams_.kSize) + ", " + std::to_string(kBSize)).c_str(),
-                        "The K dim of x and weight must be equal"),
+                        "the k dim of x and weight must be equal"),
                     return false);
     return true;
 }
@@ -290,7 +290,7 @@ bool FusedWeightQuantMatMulChecker::CheckShape()
             inputParams_.opName, "x, weight",
             (Ops::Base::ToString(xShape->GetOriginShape()) + ", " + Ops::Base::ToString(weightShape->GetOriginShape()))
                 .c_str(),
-            "The batch dimensions of x and weight must be equal when their value is not 1"),
+            "when the batch dimensions of x and weight are not 1, they must be equal"),
         return false);
     OP_TILING_CHECK(!CheckAntiQuantShape(antiQuantScaleShape, antiQuantOffsetShape),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Check antiquant shape failed"), return false);
@@ -306,12 +306,12 @@ bool FusedWeightQuantMatMulChecker::CheckShape()
         OP_TILING_CHECK(biasShape->GetStorageShape().GetDimNum() != 1,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(inputParams_.opName, "bias",
                                                               Ops::Base::ToString(biasShape->GetStorageShape()).c_str(),
-                                                              "The dimension num of bias must be 1"),
+                                                              "the dim num of bias must be 1"),
                         return false);
         OP_TILING_CHECK(static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(0)) != inputParams_.nSize,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                             inputParams_.opName, "bias", std::to_string(biasShape->GetStorageShape().GetDim(0)).c_str(),
-                            ("The size of bias must be equal to nSize " + std::to_string(inputParams_.nSize)).c_str()),
+                            "the size of bias must be equal to the n size of weight"),
                         return false);
     }
     return true;

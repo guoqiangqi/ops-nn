@@ -588,10 +588,10 @@ bool QuantBatchMatmulV4BasicBlockTiling::ValidateTilingResult() const
     OP_TILING_CHECK(basicBlockParam_.mDim * basicBlockParam_.nDim * basicBlockParam_.kDim > platformParam_.blockNum,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                         opName_, "basicBlockDim",
-                        (std::to_string(basicBlockParam_.mDim) + "," + std::to_string(basicBlockParam_.nDim) + "," +
-                         std::to_string(basicBlockParam_.kDim))
+                        ("[" + std::to_string(basicBlockParam_.mDim) + "," + std::to_string(basicBlockParam_.nDim) +
+                         "," + std::to_string(basicBlockParam_.kDim) + "]")
                             .c_str(),
-                        ("The product of mDim, nDim and kDim must be less than or equal to maxDimNum " +
+                        ("the product of mDim, nDim and kDim must be less than or equal to maxDimNum " +
                          std::to_string(platformParam_.blockNum))
                             .c_str()),
                     return false);
@@ -614,7 +614,7 @@ bool QuantBatchMatmulV4BasicBlockTiling::ValidateTilingResult() const
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             opName_, "basicBlock",
             ("L0A load size " + std::to_string(a2Size) + ", L0B load size " + std::to_string(b2Size)).c_str(),
-            ("The load size of L0A or L0B can not exceed the L0 buffer size " + std::to_string(platformParam_.l0aSize))
+            ("the load size of L0A or L0B can not exceed the L0 buffer size " + std::to_string(platformParam_.l0aSize))
                 .c_str()),
         return false);
 
@@ -725,7 +725,7 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetBasicBlockTiling()
 {
     OP_TILING_CHECK(!ValidateInputParam(),
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "inputParams", "invalid",
-                                                          "The input parameters of basic block tiling must be valid"),
+                                                          "the input parameters of basic block tiling must be valid"),
                     return false);
 
     Reset();

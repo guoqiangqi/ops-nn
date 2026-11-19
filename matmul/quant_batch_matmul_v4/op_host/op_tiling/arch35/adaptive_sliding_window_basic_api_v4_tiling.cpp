@@ -108,7 +108,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckPertileDtype()
     OP_TILING_CHECK(
         !CheckDtype(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "dtype", "unsupported combination",
-                                              "The combination of the input and output dtypes must be supported"),
+                                              "the combination of the input and output dtypes must be supported"),
         return false);
 
     bool isA8W8GBDtype = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&

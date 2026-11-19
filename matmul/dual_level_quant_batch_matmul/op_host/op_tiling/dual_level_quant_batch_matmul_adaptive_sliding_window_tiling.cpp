@@ -431,7 +431,7 @@ bool DualLevelQuantBatchMatmulTilingASW::GetOuterNAxisTailCnt(uint64_t& baseTail
     OP_TILING_CHECK(
         compileInfo_.aicNum == 0UL,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(matmulInfo_.opName, "aicNum", std::to_string(compileInfo_.aicNum).c_str(),
-                                              "The number of enabled Cube cores must be greater than 0"),
+                                              "the number of enabled Cube cores must be greater than 0"),
         return false);
     if (nCnt * mCnt <= compileInfo_.aicNum ||
         (mCnt % compileInfo_.aicNum == 0UL &&

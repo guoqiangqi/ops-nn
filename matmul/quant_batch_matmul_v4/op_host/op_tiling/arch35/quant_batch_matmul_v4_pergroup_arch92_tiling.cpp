@@ -180,7 +180,7 @@ ge::graphStatus QuantBatchMatmulV4PerGroupTiling::GetShapeAttrsInfo()
 
     OP_TILING_CHECK(AnalyzeContext() != ge::GRAPH_SUCCESS,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "context", "invalid",
-                                                          "The tiling context must be valid"),
+                                                          "the tiling context must be valid"),
                     return ge::GRAPH_FAILED);
 
     inputParams_.aDtype = context_->GetInputDesc(X1_INDEX)->GetDataType();
@@ -394,7 +394,7 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeYScaleInput()
     OP_TILING_CHECK(
         yScaleDesc == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "yScale", "null",
-                                              "yScale can not be null when the quant mode is Fp8Fp4 per-group"),
+                                              "when the quantization mode is Fp8Fp4 per-group, yScale can not be null"),
         return false);
     OP_TILING_CHECK(yScaleDesc->GetDataType() != ge::DT_UINT64,
                     OP_LOGE_FOR_INVALID_DTYPE(inputParams_.opName, "yScale",
@@ -407,7 +407,7 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeYScaleInput()
     OP_TILING_CHECK(yScaleShape == nullptr,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                         inputParams_.opName, "yScale", "null",
-                        "The shape of yScale can not be null when the quant mode is Fp8Fp4 per-group"),
+                        "when the quantization mode is Fp8Fp4 per-group, the shape of yScale can not be null"),
                     return false);
 
     OP_TILING_CHECK(yScaleShape->GetStorageShape().GetShapeSize() == 0,

@@ -47,7 +47,7 @@ const aclTensor* WeightQuantBatchMatmulV2(const aclTensor* x, const aclTensor* w
                            OP_ATTR(transposeX, transposeWeight, antiquantGroupSize, dtype, innerPrecise));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("WeightQuantBatchMatmulV2", "y", "unknown",
-                                              "The shape of y must be inferable from the input shapes and attrs");
+                                              "the shape of y must be inferable from the input shapes and attrs");
         return nullptr;
     }
     ret = ADD_TO_LAUNCHER_LIST_AICORE(WeightQuantBatchMatmulV2,
@@ -57,7 +57,7 @@ const aclTensor* WeightQuantBatchMatmulV2(const aclTensor* x, const aclTensor* w
                                       OP_ATTR(transposeX, transposeWeight, antiquantGroupSize, dtype, innerPrecise));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("WeightQuantBatchMatmulV2", "inputs, outputs and attrs", "invalid",
-                                              "The inputs, outputs and attrs must be valid for AICORE launch");
+                                              "the inputs, outputs and attrs must be valid for AICORE launch");
         return nullptr;
     }
     return output;

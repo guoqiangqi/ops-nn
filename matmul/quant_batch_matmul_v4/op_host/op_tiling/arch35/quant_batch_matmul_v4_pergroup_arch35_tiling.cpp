@@ -174,7 +174,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::GetShapeAttrsInfo()
 
     if (CheckContext() != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "context", "invalid",
-                                              "The tiling context must be valid");
+                                              "the tiling context must be valid");
         return ge::GRAPH_FAILED;
     }
 

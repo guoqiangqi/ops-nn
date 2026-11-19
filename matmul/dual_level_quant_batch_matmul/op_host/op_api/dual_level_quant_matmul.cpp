@@ -43,7 +43,7 @@ const aclTensor* DualLevelQuantBatchMatmul(const aclTensor* x1, const aclTensor*
                            OP_ATTR(dtype, transposeX1, transposeX2, level0GroupSize, level1GroupSize));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("DualLevelQuantBatchMatmul", "y", "unknown",
-                                              "The shape of y must be inferable from the input shapes and attrs");
+                                              "the shape of y must be inferable from the input shapes and attrs");
         return nullptr;
     }
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
@@ -52,7 +52,7 @@ const aclTensor* DualLevelQuantBatchMatmul(const aclTensor* x1, const aclTensor*
         OP_ATTR(dtype, transposeX1, transposeX2, level0GroupSize, level1GroupSize));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("DualLevelQuantBatchMatmul", "inputs, outputs and attrs", "invalid",
-                                              "The inputs, outputs and attrs must be valid for AICORE launch");
+                                              "the inputs, outputs and attrs must be valid for AICORE launch");
         return nullptr;
     }
     return output;

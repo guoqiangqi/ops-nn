@@ -126,7 +126,7 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeDtype()
     // 当前AdaptiveSlidingWindowTilingV4仅支持LUT场景，x2Table必须存在
     OP_TILING_CHECK(x2TableDesc == nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2Table", "null",
-                                                          "Only the LUT scenario is supported, x2Table must exist"),
+                                                          "in the LUT scenario, x2Table must exist"),
                     return false);
     inputParams_.isLut = true;
 
