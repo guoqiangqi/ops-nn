@@ -25,11 +25,13 @@
 using namespace std;
 
 namespace {
-// data {2,3,4} axis=1, indices {0,2}, updates {2,2,4}
-constexpr uint32_t DATA_PRE = 2;
-constexpr uint32_t DATA_AXIS = 3;
-constexpr uint32_t DATA_POST = 4;
-constexpr uint32_t IDX_LEN = 2;
+// 形状构造照搬 aclnnInplaceScatterUpdate examples 的用例：
+// data {1,1,2,8} 四维，indices {1} 一维，updates {1,1,1,8} 与 data 同维数、axis 维大小等于 indices 长度
+constexpr uint32_t DATA_PRE = 1;
+constexpr uint32_t DATA_AXIS = 2;
+constexpr uint32_t DATA_POST = 8;
+constexpr uint32_t IDX_LEN = 1;
+constexpr int64_t INDEX_VALUE = 1; // data 的 axis=2 维上第 1 行被 updates 替换
 
 void FillTiling(ScatterUpdateTilingData* tiling, uint32_t schMode)
 {
@@ -49,7 +51,7 @@ protected:
     static void TearDownTestCase() { cout << "scatter_update_test TearDown\n" << endl; }
 };
 
-// 双模式各跑一个用例：data 行按 indices 替换为 updates 行，其余行保持 data 原值
+// 双模式各跑一个用例：data 的 axis 维上被 indices 命中的行替换为 updates 行，其余行保持 data 原值
 TEST_F(scatter_update_test, test_mode_0)
 {
     constexpr uint32_t TOTAL = DATA_PRE * DATA_AXIS * DATA_POST;
@@ -59,7 +61,7 @@ TEST_F(scatter_update_test, test_mode_0)
 
     uint8_t* data = (uint8_t*)AscendC::GmAlloc(dataByteSize);
     uint8_t* indices = (uint8_t*)AscendC::GmAlloc(IDX_LEN * sizeof(int64_t));
-    uint8_t* updates = (uint8_t*)AscendC::GmAlloc(dataByteSize);
+    uint8_t* updates = (uint8_t*)AscendC::GmAlloc(IDX_LEN * DATA_POST * sizeof(float));
     uint8_t* out = (uint8_t*)AscendC::GmAlloc(dataByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
@@ -72,10 +74,11 @@ TEST_F(scatter_update_test, test_mode_0)
     int64_t* indicesHost = reinterpret_cast<int64_t*>(indices);
     for (uint32_t i = 0; i < TOTAL; ++i) {
         dataHost[i] = float(i);
+    }
+    for (uint32_t i = 0; i < IDX_LEN * DATA_POST; ++i) {
         updatesHost[i] = float(i) + 100.0f;
     }
-    indicesHost[0] = 0;
-    indicesHost[1] = 2;
+    indicesHost[0] = INDEX_VALUE;
 
     auto scatterUpdateKernel = [](GM_ADDR d, GM_ADDR idx, GM_ADDR upd, GM_ADDR o, GM_ADDR ws, GM_ADDR t) {
         ::scatter_update(d, idx, upd, o, ws, t);
@@ -89,11 +92,16 @@ TEST_F(scatter_update_test, test_mode_0)
     float* outHost = reinterpret_cast<float*>(out);
     for (uint32_t pre = 0; pre < DATA_PRE; ++pre) {
         for (uint32_t axis = 0; axis < DATA_AXIS; ++axis) {
-            bool hit = (axis == 0 || axis == 2);
-            uint32_t updateRow = (axis == 0) ? 0 : 1;
+            bool hit = (axis == INDEX_VALUE);
             for (uint32_t post = 0; post < DATA_POST; ++post) {
                 uint32_t dataOffset = ((pre * DATA_AXIS) + axis) * DATA_POST + post;
-                uint32_t expect = hit ? float(pre * IDX_LEN + updateRow) + 100.0f : float(dataOffset);
+                uint32_t expect;
+                if (hit) {
+                    // updates[pre, 0, post]
+                    expect = float(pre * IDX_LEN * DATA_POST + post) + 100.0f;
+                } else {
+                    expect = float(dataOffset);
+                }
                 EXPECT_EQ(outHost[dataOffset], expect)
                     << "pre=" << pre << " axis=" << axis << " post=" << post;
             }
@@ -117,7 +125,7 @@ TEST_F(scatter_update_test, test_mode_1)
 
     uint8_t* data = (uint8_t*)AscendC::GmAlloc(dataByteSize);
     uint8_t* indices = (uint8_t*)AscendC::GmAlloc(IDX_LEN * sizeof(int64_t));
-    uint8_t* updates = (uint8_t*)AscendC::GmAlloc(dataByteSize);
+    uint8_t* updates = (uint8_t*)AscendC::GmAlloc(IDX_LEN * DATA_POST * sizeof(float));
     uint8_t* out = (uint8_t*)AscendC::GmAlloc(dataByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
@@ -130,10 +138,11 @@ TEST_F(scatter_update_test, test_mode_1)
     int64_t* indicesHost = reinterpret_cast<int64_t*>(indices);
     for (uint32_t i = 0; i < TOTAL; ++i) {
         dataHost[i] = float(i);
+    }
+    for (uint32_t i = 0; i < IDX_LEN * DATA_POST; ++i) {
         updatesHost[i] = float(i) + 100.0f;
     }
-    indicesHost[0] = 0;
-    indicesHost[1] = 2;
+    indicesHost[0] = INDEX_VALUE;
 
     auto scatterUpdateKernel = [](GM_ADDR d, GM_ADDR idx, GM_ADDR upd, GM_ADDR o, GM_ADDR ws, GM_ADDR t) {
         ::scatter_update(d, idx, upd, o, ws, t);
@@ -146,11 +155,15 @@ TEST_F(scatter_update_test, test_mode_1)
     float* outHost = reinterpret_cast<float*>(out);
     for (uint32_t pre = 0; pre < DATA_PRE; ++pre) {
         for (uint32_t axis = 0; axis < DATA_AXIS; ++axis) {
-            bool hit = (axis == 0 || axis == 2);
-            uint32_t updateRow = (axis == 0) ? 0 : 1;
+            bool hit = (axis == INDEX_VALUE);
             for (uint32_t post = 0; post < DATA_POST; ++post) {
                 uint32_t dataOffset = ((pre * DATA_AXIS) + axis) * DATA_POST + post;
-                uint32_t expect = hit ? float(pre * IDX_LEN + updateRow) + 100.0f : float(dataOffset);
+                uint32_t expect;
+                if (hit) {
+                    expect = float(pre * IDX_LEN * DATA_POST + post) + 100.0f;
+                } else {
+                    expect = float(dataOffset);
+                }
                 EXPECT_EQ(outHost[dataOffset], expect)
                     << "pre=" << pre << " axis=" << axis << " post=" << post;
             }

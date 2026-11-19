@@ -16,9 +16,9 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
         )
     # 使用AddOpTestCase
     # param1：算子名称，以kernel方式命名
-    # param2：soc版本，多个以分号分隔
+    # param2：soc版本，多个以分号分隔；本 PR 目标为 310B，与 def.cpp 平台占位一致
     # param3：自定义编译选项，典型数据类型组合
     # param4：该算子依赖的所有tiling源码文件
-    AddOpTestCase(scatter_update "ascend910B1" "-DDTYPE_DATA=float -DDTYPE_INDICES=int64_t"
+    AddOpTestCase(scatter_update "ascend310b" "-DDTYPE_DATA=float -DDTYPE_INDICES=int64_t"
                   "${scatter_update_tiling_files}")
 endif()

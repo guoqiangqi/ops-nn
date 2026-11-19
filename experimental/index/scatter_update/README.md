@@ -4,7 +4,8 @@
 
 | 产品                                                               | 是否支持 |
 | ------------------------------------------------------------------ | :------: |
-| Atlas A2系列产品 |    √    |
+| Atlas 200I A2系列产品 |    √    |
+| Ascend 310B系列（ ascend310b ） |    √    |
 
 ## 功能说明
 
@@ -82,6 +83,11 @@ $$
 
 - data 只支持四维，updates 的维度数量与 data 一致，axis 维大小等于 indices 长度，其余维度大小与 data 一致。
 - indices 目前仅支持一维。
+
+## UT 说明
+
+- op_host 的 tiling/infershape UT 与 op_kernel 的双模式 UT 均以 `ascend310b` 为目标（`AddOpTestCase(scatter_update "ascend310b" ...)`）。
+- 若 UT 仿真器暂不支持 ascend310b（本仓库 kernel UT 框架历史上以 ascend910B1 为主要验证目标），需在平台 CI 中先以受支持的仿真 soc 验证逻辑正确性，再将 soc 占位字段与 UT soc 参数一并切换到 ascend310b；形状构造等用例内容不随 soc 变化。
 
 ## 贡献说明
 
