@@ -81,6 +81,10 @@ struct GruTiling {
     int64_t baseM{0};
     int64_t mCnt{0};
     int64_t nCnt{0};
+
+    // A5(Ascend950 系) fp16 高保真状态链：hiddenMM 全 fp32（A=fp32 状态/B=预转
+    // 权重/C=fp32），消除 h 状态 GM fp16 每步往返的链式舍入。soc+dtype 双重隔离。
+    bool a5Fp16HiPath{false};
 };
 
 struct GruCompileInfo {
