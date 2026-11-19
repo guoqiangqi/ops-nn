@@ -470,10 +470,9 @@ protected:
             currentBand.rowsPerRun = tiling.rowsPerRun;
             currentBand.mRun = tiling.mRun;
             currentBand.nRun = tiling.nRun;
-            currentBand.conv2Tile.n = tiling.conv2TileN;
-            currentBand.conv2Tile.base = tiling.conv2TileBase;
-            currentBand.conv2Tile.extra = tiling.conv2TileExtra;
-            currentBand.conv2Tile.gran = 1;
+            // 头开销/尾部：conv2 也按“前满后小”切分（块数沿用 host 的 conv2TileN，
+            // 权重分段/块计数不变），让最后一个 M 块的 Fixpipe 尽量短。
+            currentBand.conv2Tile = S::MakeTileSpecCount(currentBand.mRun, tiling.conv2TileN, tiling.mMax2, 1);
         } else {
             S::MakeBandLite(tiling, rowBandIndex, columnSegmentIndex, currentBand);
         }

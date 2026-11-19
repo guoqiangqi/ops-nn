@@ -41,12 +41,43 @@ FC2D_GEOM_CE int Align(int value, int alignment) { return (value + alignment - 1
 
 struct TileSpec {
     int n;     // M 块总数。
-    int base;  // 每块基础粒度数。
-    int extra; // 额外分配一个粒度的前部块数。
+    int base;  // 前 n-1 块的粒度数（吃满 mMax）。
+    int extra; // 最后一块的粒度数（尾部余量，越小越好）。
     int gran;  // 每个粒度包含的空间位置数。
 };
 
-// 均衡划分 M 轴；total 为位置总数，maxRows 为单块位置上限，gran 为块长粒度。
+// 用指定块数做“前满后小”划分；total 为位置总数，tileCount 为块数，maxRows 为单块上限，gran 为粒度。
+// 块数由 host 给出（conv2 的 conv2TileN）时用它，保证权重的分段/块计数与 host 一致。
+FC2D_GEOM_CE TileSpec MakeTileSpecCount(int total, int tileCount, int maxRows, int gran)
+{
+    TileSpec tiles = {0, 0, 0, gran};
+    if (total <= 0 || gran <= 0 || (total % gran) != 0 || tileCount <= 0) {
+        return tiles;
+    }
+    const int totalUnits = total / gran;
+    int maxUnits = maxRows / gran;
+    if (maxUnits <= 0) {
+        maxUnits = 1;
+    }
+    tiles.n = tileCount;
+    if (tileCount == 1) {
+        tiles.base = totalUnits;
+        tiles.extra = totalUnits;
+        return tiles;
+    }
+    int base = maxUnits;
+    if (base * (tileCount - 1) >= totalUnits) {
+        // host 块数比 maxRows 能覆盖的更多时退回均衡，避免末块为非正数。
+        base = CeilDiv(totalUnits, tileCount);
+    }
+    tiles.base = base;
+    tiles.extra = totalUnits - base * (tileCount - 1);
+    return tiles;
+}
+
+// “前满后小”划分 M 轴：前 n-1 块吃满 maxRows，最后一块只留余量。
+// 头开销/尾部：最后一个 M 块的 Fixpipe 暴露与它的位置数成正比，切小末块即可缩短尾部。
+// total 为位置总数，maxRows 为单块位置上限，gran 为块长粒度。
 FC2D_GEOM_CE TileSpec MakeTileSpec(int total, int maxRows, int gran)
 {
     TileSpec tiles = {0, 0, 0, gran};
@@ -59,21 +90,21 @@ FC2D_GEOM_CE TileSpec MakeTileSpec(int total, int maxRows, int gran)
     if (tileCount > MAX_M_TILES) {
         return tiles;
     }
-    tiles.n = tileCount;
-    tiles.base = totalUnits / tileCount;
-    tiles.extra = totalUnits % tileCount;
-    return tiles;
+    return MakeTileSpecCount(total, tileCount, maxRows, gran);
 }
 
-// 返回指定块的长度；tiles 为均衡划分，index 为块索引。
+// 返回指定块的长度：前 n-1 块为 base，末块为 extra；tiles 为划分，index 为块索引。
 FC2D_GEOM_CE int TileRows(const TileSpec& tiles, int index)
 {
-    return (tiles.base + (index < tiles.extra ? 1 : 0)) * tiles.gran;
+    if (tiles.n <= 0) {
+        return 0;
+    }
+    return ((index == tiles.n - 1) ? tiles.extra : tiles.base) * tiles.gran;
 }
-// 返回指定块的起点；tiles 为均衡划分，index 为块索引。
+// 返回指定块的起点：各块按 base 步进；tiles 为划分，index 为块索引。
 FC2D_GEOM_CE int TileRow0(const TileSpec& tiles, int index)
 {
-    return (tiles.base * index + MinI(index, tiles.extra)) * tiles.gran;
+    return tiles.base * index * tiles.gran;
 }
 
 struct FmLoadSpec {
