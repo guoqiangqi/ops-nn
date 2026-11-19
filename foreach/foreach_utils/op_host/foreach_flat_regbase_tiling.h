@@ -29,6 +29,7 @@ namespace ForeachFlatRegbaseTiling {
 constexpr uint32_t DMA_ALIGN_BYTES = 32U;
 constexpr uint32_t BUFFER_DEPTH = 2U;
 constexpr int64_t MIN_CORE_WORK_BYTES = 4096;
+constexpr int64_t MICRO_TENSOR_MIN_COUNT = 4;
 constexpr uint64_t WORKSPACE_BYTES = 32U;
 
 inline uint32_t Gcd(uint32_t lhs, uint32_t rhs)
@@ -157,7 +158,7 @@ ge::graphStatus Build(gert::TilingContext* context)
         coreCount = std::min<int64_t>(maxCoreCount, CeilDiv(totalDataCount, elementsPerBlock));
         if constexpr (MICRO_TENSOR_PARALLEL) {
             const int64_t tensorCount64 = static_cast<int64_t>(tensorCount);
-            if (coreCount < maxCoreCount && tensorCount64 > coreCount && tensorCount64 >= 4) {
+            if (coreCount < maxCoreCount && tensorCount64 > coreCount && tensorCount64 >= MICRO_TENSOR_MIN_COUNT) {
                 int64_t microCoreCount = std::min<int64_t>(maxCoreCount, tensorCount64);
                 int64_t microElementsPerBlock = std::max<int64_t>(1, CeilDiv(totalDataCount, microCoreCount));
                 elementsPerBlock = microElementsPerBlock;
