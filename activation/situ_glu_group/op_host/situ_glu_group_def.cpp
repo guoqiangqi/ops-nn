@@ -10,9 +10,10 @@
 
 /*!
  * \file situ_glu_group_def.cpp
- * \brief OpDef registration for SituGluGroup (x/weight/group_index -> y, ascend950).
+ * \brief OpDef registration for SituGluGroup (x/weight/group_index -> y, DAV_3510).
  */
 #include <register/op_def_registry.h>
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 constexpr float DEFAULT_BETA = 1.0;
@@ -62,7 +63,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
     }
 };
 OP_ADD(SituGluGroup);
