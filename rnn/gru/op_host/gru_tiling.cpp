@@ -578,7 +578,7 @@ ge::graphStatus GruTilingOp::DoTiling()
     if (gruParams_.a5Fp16HiPath) {
         auto align32 = [](int64_t v) { return (v + 31) / 32 * 32; };
         workspaceSize = align32(workspaceSize);
-        workspaceSize += align32(gruParams_.batch * gruParams_.hiddenSize * 4);
+        workspaceSize += align32(gruParams_.batch * gruParams_.hiddenSize * 4) + 32;
     }
     OP_CHECK_IF(workspaceSize <= 0,
                 OP_LOGE(context_->GetNodeName(), "derived workspace size should be positive, but %ld was obtained.",
