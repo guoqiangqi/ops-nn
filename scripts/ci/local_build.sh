@@ -17,6 +17,7 @@ ENABLE_OPHOST=false
 ENABLE_UTEST=false
 ENABLE_SMOKE=false
 PR_FILELIST=""
+BASE_BRANCH_NAME=${BASE_BRANCH_NAME:-master}
 THREAD_NUM=$(grep -c ^processor /proc/cpuinfo)
 
 show_usage() {
