@@ -63,8 +63,8 @@ SCALE_EPS = 1.1920929e-07
 # is not set as the default judge here). Keys must cover every dtype registered
 # in op_host/wts_arq_def.cpp: DT_FLOAT16, DT_FLOAT.
 _TOL_KERNEL = {
-    "float32": {"standard": "mix_tolerance"},
-    "float16": {"standard": "mix_tolerance"},
+    "float32": {"standard": "cross_check"},
+    "float16": {"standard": "cross_check"},
 }
 
 
