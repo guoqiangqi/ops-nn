@@ -476,6 +476,28 @@ protected:
         }
     }
 
+    // conv2 首个 M 块所需的最高 mid 位置落在哪个 conv1 M 块（层边界两段式放行用）。
+    __aicore__ inline int Conv2HeadCoverTile() const
+    {
+        const int n1 = currentBand.conv1Tile.n;
+        if (n1 <= 1 || currentBand.conv2Tile.n <= 0) {
+            return 0;
+        }
+        const int outCols = (currentBand.outCols > 0) ? currentBand.outCols : 1;
+        const int rows0 = S::TileRows(currentBand.conv2Tile, 0);
+        const int outRowLast = (rows0 > 0) ? ((rows0 - 1) / outCols) : 0;
+        int midRowNeed = tiling.stride2 * outRowLast - tiling.padH2 + tiling.kh2;
+        midRowNeed = (midRowNeed < 1) ? 1 : midRowNeed;
+        midRowNeed = (midRowNeed > currentBand.midReal) ? currentBand.midReal : midRowNeed;
+        const int midPosMax = midRowNeed * currentBand.wSub - 1;
+        int cover = 0;
+        while (cover + 1 < n1 &&
+               S::TileRow0(currentBand.conv1Tile, cover) + S::TileRows(currentBand.conv1Tile, cover) <= midPosMax) {
+            ++cover;
+        }
+        return cover;
+    }
+
     // 推导当前窗口和 M 分块；整宽专用路径的第二层分块由固定尺寸直接生成，无参数。
     __aicore__ inline void MakeCurrentBand()
     {
@@ -639,6 +661,10 @@ protected:
     template <bool FIRST>
     __aicore__ inline void ComputeFirstLayer()
     {
+        // 层边界两段式放行：槽 0 在“conv2 首块所需 mid 覆盖到的 conv1 块”完成后发布，
+        // 槽 1 在全部 conv1 块完成后发布；conv2 首块只等槽 0，不再等全部 conv1 Fixpipe。
+        midTwoPhase = (tiling.nwseg == 1) && (currentBand.conv2Tile.n >= 2);
+        midCoverTile = midTwoPhase ? Conv2HeadCoverTile() : 0;
         int segmentBase = 0;
         for (int tileIdx = 0; tileIdx < currentBand.conv1Tile.n; ++tileIdx) {
             MatrixTile tile;
@@ -654,16 +680,33 @@ protected:
             }
             ComputeFirstTile(tile);
             StoreIntermediate(tile);
+            if (midTwoPhase && tileIdx == midCoverTile) {
+                intermediateReady.set<0>();
+            }
             PrefetchNextInputPrefix(tileIdx + 1);
+            // 层边界：w1 整套落位（无 ring 补装竞争）时把整套 w2 提前到首块之后装载，
+            // 藏在 conv1 的 cube 时间里，消除层 2 首个 B 对 EVID_L1READYW2 的暴露等待。
+            if constexpr (FIRST) {
+                const bool w1FullyLanded = !FirstWeightStreamed() && !landFirstWeightsInPieces && !landW1AfterInput;
+                if (tileIdx == 0 && w1FullyLanded && !SecondWeightStreamed()) {
+                    GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
+                    SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
+                }
+            }
         }
         if (weight1Resident) {
             weightL0BFree.set();
         }
-        // 2.6：w2 整套落位延迟到第一层末尾——排在全部 ring 补装/延迟搬运之后，不再与
-        // 层 1 关键路径抢 MTE2 带宽；仍与末块 StoreIntermediate 及中间结果屏障重叠，
-        // 层 2 首个 B 装载经 EVID_L1READYW2 等待真正完成。仅首块装载一次，后续块复用 L1。
+        if (midTwoPhase) {
+            intermediateReady.set<1>();
+        } else {
+            intermediateReady.set<0>();
+        }
+        // 2.6：w1 流式时 w2 仍留在层末装载——排在全部 ring 补装之后，避免与层 1 关键
+        // 路径抢 MTE2 队列位置；层 2 首个 B 装载经 EVID_L1READYW2 等待真正完成。
         if constexpr (FIRST) {
-            if (!SecondWeightStreamed()) {
+            const bool w1FullyLanded = !FirstWeightStreamed() && !landFirstWeightsInPieces && !landW1AfterInput;
+            if (!SecondWeightStreamed() && !w1FullyLanded) {
                 GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
                 SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
             }
@@ -1379,8 +1422,10 @@ protected:
             coLoadSecondPrimed = true; // 本槽 free 许可已消费，ready 由 ComputeSecondCoLoadTile 装 A 后补设。
         }
 
-        intermediateReady.set();
-        intermediateReady.wait();
+        // 层边界：两段式放行时由 ComputeSecondLayer 按块等待；否则沿用一次全局等待。
+        if (!midTwoPhase) {
+            intermediateReady.wait<0>();
+        }
         if constexpr (SPECIALIZED) {
             accumulatorSlotCount = SECOND_L0C_PP ? 2 : 1;
         } else {
@@ -1425,6 +1470,13 @@ protected:
                     tile.accumulator = accumulatorL0C[0]; // 单槽：槽序仅记账（M1 折叠）。
                 } else {
                     tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * tiling.l0cStride2];
+                }
+                if (midTwoPhase && runIndex == 0) {
+                    if (tileIdx == 0) {
+                        intermediateReady.wait<0>();
+                    } else if (tileIdx == 1) {
+                        intermediateReady.wait<1>();
+                    }
                 }
                 ComputeSecondTile(tile, runIndex);
                 StoreOutput(tile, runIndex);
@@ -1753,7 +1805,7 @@ protected:
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY, EVID_L0BREADY_B> weightL0BReady;  // L0B ping/pong 数据就绪。
     // 2.7：accumulatorFree/accumulatorReady 软件屏障移除，L0C 读写由硬件 unit flag 同步。
     SEvent<PIPE_MTE1, PIPE_FIX, true, EVID_MIDFREE> intermediateFree;                 // 中间结果区可写。
-    SEvent<PIPE_FIX, PIPE_MTE1, false, EVID_MIDREADY> intermediateReady;              // 中间结果区可读。
+    DEvent<PIPE_FIX, PIPE_MTE1, false, EVID_MIDREADY0, EVID_MIDREADY1> intermediateReady; // 中间结果就绪（槽0=conv2 首块所需前缀，槽1=全部）。
 
     GlobalTensor<XT> inputGlobal;               // 输入 GM 张量。
     GlobalTensor<WtT> weight1Global;            // 第一层权重 GM 张量。
@@ -1824,6 +1876,8 @@ protected:
     bool firstBandEmpty = false;
     bool firstWeightL0BPreloaded = false;
     bool tableReadyTaken = false;               // 定标表落位事件是否已消费（仅首个 Fixpipe 一次）。
+    bool midTwoPhase = false;                   // 层边界是否两段式放行（槽0 前缀 / 槽1 全部）。
+    int midCoverTile = 0;                       // conv2 首块所需 mid 覆盖到的 conv1 M 块。
     bool landW1AfterInput = false;             // 2.6：共载 landed 模式 w1 延迟到首块 Load3D 后落位。
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
     bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。

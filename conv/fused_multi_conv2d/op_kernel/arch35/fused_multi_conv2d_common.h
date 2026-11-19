@@ -45,7 +45,7 @@ constexpr int EVID_MTE2FIX_READY = 0;
 constexpr uint8_t UNIT_FLAG_DISABLE = 0;
 constexpr uint8_t UNIT_FLAG_ENABLE_ONLY = 2;
 constexpr uint8_t UNIT_FLAG_ENABLE_WITH_FLIP = 3;
-constexpr int EVID_MIDFREE = 0, EVID_MIDREADY = 0;
+constexpr int EVID_MIDFREE = 0, EVID_MIDREADY0 = 0, EVID_MIDREADY1 = 1;
 
 constexpr int EVID_MAX_PER_KIND = 8;
 
