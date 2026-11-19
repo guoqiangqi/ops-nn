@@ -388,7 +388,13 @@ void Conv2dBaseTiling::ReSetTilingKeyPara()
         } else {
             tilingKeyPara_.fmpTiling = GetFmpTilingValForHWSplit(updateFmapTilingFlag);
         }
-        tilingKeyPara_.weightTiling = FULLLOAD_BL1;
+        // FULLLOAD_BL1 templates assume the weight of the whole per-core N slice is loaded into
+        // BL1 at once (nBL1 covers singleCoreCo). Verify that assumption before stamping it;
+        // otherwise keep the honest weightTiling so a template that supports multi-round BL1
+        // loads is selected (forced/cached tilings may violate the natural fullload guarantee).
+        if (tilingData_.get_nBL1() >= tilingData_.get_singleCoreCo()) {
+            tilingKeyPara_.weightTiling = FULLLOAD_BL1;
+        }
     }
 }
 
