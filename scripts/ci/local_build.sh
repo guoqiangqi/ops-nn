@@ -130,7 +130,17 @@ check_ut_result() {
 }
 
 set -e
-if [[ -z "$PR_FILELIST" ]] || [[ ! -s "$PR_FILELIST" ]]; then
+if [[ -n "$PR_FILELIST" ]]; then
+    if [[ ! -f "$PR_FILELIST" || ! -r "$PR_FILELIST" ]]; then
+        echo "[ERROR] Cannot read filelist: $PR_FILELIST" >&2
+        exit 1
+    fi
+    if [[ ! -s "$PR_FILELIST" ]]; then
+        echo "[INFO] No changed files in $PR_FILELIST"
+        exit 0
+    fi
+fi
+if [[ -z "$PR_FILELIST" ]]; then
     PR_FILELIST="pr_filelist.txt"
     TARGET_URL="https://gitcode.com/cann/ops-nn.git"
     BASE_BRANCH_NAME=${1:-master}   # 默认对比 master 分支
