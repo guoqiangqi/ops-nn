@@ -164,6 +164,40 @@ def _merge_partial(partials, subtotal):
     partials.append(subtotal)
 
 
+def _zero_negative_reduction(x1, x2, target, feature, margin, reduction, compute_dtype, out_dtype):
+    if reduction not in ("mean", "sum") or feature <= 0:
+        return None
+    if not math.isfinite(margin) or margin < 0:
+        return None
+
+    limits = torch.finfo(compute_dtype)
+    if margin > limits.max or not (x1.device == x2.device == target.device):
+        return None
+    inputs = (x1, x2, target)
+    supported = (torch.float16, torch.bfloat16, torch.float32, torch.float64, torch.int32, torch.int64)
+    if any(tensor.numel() == 0 or tensor.dtype not in supported for tensor in inputs):
+        return None
+
+    target_min, target_max = (value.item() for value in torch.aminmax(target))
+    if target_min != -1 or target_max != -1:
+        return None
+    a_min, a_max = (value.item() for value in torch.aminmax(x1))
+    b_min, b_max = (value.item() for value in torch.aminmax(x2))
+    bounds = (a_min, a_max, b_min, b_max)
+    if not all(math.isfinite(value) for value in bounds):
+        return None
+    if not ((a_min >= 0 and b_max <= 0) or (a_max <= 0 and b_min >= 0)):
+        return None
+
+    # Keep dot, squared norms, and the product of norms finite in the compute
+    # dtype, with headroom for rounding during accumulation and normalization.
+    max_abs = math.sqrt((limits.max / 16) / feature)
+    if max(abs(value) for value in bounds) > max_abs:
+        return None
+
+    return torch.zeros((1,), dtype=out_dtype, device=x1.device)
+
+
 def _maybe_chunked_loss(x1, x2, target, margin, reduction, compute_dtype, out_dtype):
     a, b = torch.broadcast_tensors(x1, x2)
     if a.ndim < 2:
@@ -172,6 +206,10 @@ def _maybe_chunked_loss(x1, x2, target, margin, reduction, compute_dtype, out_dt
     size = math.prod(loss_shape)
     if max(a.numel(), size) <= _CHUNK_THRESHOLD:
         return None
+
+    zero = _zero_negative_reduction(x1, x2, target, a.shape[1], margin, reduction, compute_dtype, out_dtype)
+    if zero is not None:
+        return zero
 
     a, b = a.movedim(1, -1), b.movedim(1, -1)
     feature = a.shape[-1]

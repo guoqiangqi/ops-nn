@@ -38,6 +38,8 @@ using namespace AscendC;
 
 constexpr uint32_t CEL_VF_LENGTH = 64;
 constexpr uint32_t CEL_UB_BLOCK_BYTES = 32;
+constexpr int64_t CEL_OUTPUT_TILE_ROWS = 1024;
+constexpr int64_t CEL_MAX_TARGET_CHECK_ELEMENTS = 64;
 
 constexpr AscendC::Reg::CastTrait CEL_CAST_TO_FP32 = {
     AscendC::Reg::RegLayout::ZERO,
@@ -209,7 +211,9 @@ public:
         x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ X2T*>(x2));
         tgtGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TargetT*>(target));
         yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(y));
-        pipe_->InitBuffer(scalarBuf_, CEL_UB_BLOCK_BYTES);
+        const uint32_t stagingBytes =
+            UseGenericNone() ? static_cast<uint32_t>(CEL_OUTPUT_TILE_ROWS * sizeof(float)) : CEL_UB_BLOCK_BYTES;
+        pipe_->InitBuffer(scalarBuf_, stagingBytes);
 
         if (td_->fastPath == COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH) {
             pipe_->InitBuffer(x1Queue_, 1, td_->featureTile * static_cast<int64_t>(sizeof(X1T)));
@@ -220,6 +224,9 @@ public:
         if (td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE) {
             const int64_t workspaceElements = td_->usedCoreNum * COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE;
             wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), workspaceElements);
+            if (CanScanZeroReduction()) {
+                pipe_->InitBuffer(zeroScanBuf_, CEL_ZERO_SCAN_TILE * sizeof(float));
+            }
             pipe_->InitBuffer(corePartialBuf_,
                               COSINE_EMBEDDING_LOSS_PARTIAL_BUF_ELEMS * static_cast<int64_t>(sizeof(float)));
         }
@@ -227,6 +234,13 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (TryProcessZeroReduction()) {
+            return;
+        }
+        if (UseGenericNone()) {
+            ProcessGenericNone();
+            return;
+        }
         if (td_->fastPath == COSINE_EMBEDDING_LOSS_FEATURE_BROADCAST_REDUCTION_PATH) {
             if (TryProcessFeatureBroadcastReduction() || TryProcessConstReduction()) {
                 return;
@@ -354,7 +368,93 @@ private:
         }
         SyncAll();
 
-        return ReadAsFloat(wsGm_, 0) == 1.0f;
+        // Load the decision via MTE2 so no core can reuse a stale scalar DCache line.
+        LocalTensor<float> decision = scalarBuf_.Get<float>();
+        DataCopyExtParams decisionParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+        DataCopyPadExtParams<float> decisionPad{false, 0, 0, 0};
+        DataCopyPad(decision, wsGm_[0], decisionParams, decisionPad);
+        const event_t decisionReady = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(decisionReady);
+        WaitFlag<HardEvent::MTE2_S>(decisionReady);
+        const bool allTrue = decision.GetValue(0) == 1.0f;
+        // All cores consume the decision before a later phase can overwrite slot 0.
+        SyncAll();
+        return allTrue;
+    }
+
+    // Only scan original data when doing so is small relative to the broadcasted reduction.
+    __aicore__ inline bool CanScanZeroReduction() const
+    {
+        if constexpr (!IsSameType<X1T, float>::value || !IsSameType<X2T, float>::value) {
+            return false;
+        }
+        const int64_t scanBudget = td_->n / CEL_ZERO_SCAN_MIN_REUSE;
+        return td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE &&
+               td_->n >= COSINE_EMBEDDING_LOSS_CONST_REDUCTION_MIN_N &&
+               td_->d > 0 && td_->usedCoreNum > 0 && td_->margin >= 0.0f && td_->margin <= 1.0f &&
+               td_->x1Num > 0 && td_->x1Num <= scanBudget &&
+               td_->x2Num > 0 && td_->x2Num <= scanBudget &&
+               td_->targetNum > 0 && td_->targetNum <= scanBudget;
+    }
+
+    __aicore__ inline bool CheckBoundedSign(GlobalTensor<float>& input, int64_t count,
+                                          bool nonnegative, float limit)
+    {
+        const int64_t base = count / td_->usedCoreNum;
+        const int64_t extra = count % td_->usedCoreNum;
+        const int64_t start = blockIdx_ * base + (blockIdx_ < extra ? blockIdx_ : extra);
+        const int64_t end = start + base + (blockIdx_ < extra ? 1 : 0);
+        LocalTensor<float> tile = zeroScanBuf_.Get<float>();
+        DataCopyPadExtParams<float> pad{false, 0, 0, 0};
+        const event_t loaded = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        const event_t consumed = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
+        for (int64_t offset = start; offset < end;) {
+            const int64_t length = end - offset < CEL_ZERO_SCAN_TILE ? end - offset : CEL_ZERO_SCAN_TILE;
+            DataCopyExtParams params{1, static_cast<uint32_t>(length * sizeof(float)), 0, 0, 0};
+            DataCopyPad(tile, input[offset], params, pad);
+            SetFlag<HardEvent::MTE2_S>(loaded);
+            WaitFlag<HardEvent::MTE2_S>(loaded);
+            bool valid = true;
+            for (int64_t i = 0; i < length && valid; ++i) {
+                const float value = tile.GetValue(i);
+                const float magnitude = nonnegative ? value : -value;
+                valid = magnitude >= 0.0f && magnitude <= limit;
+            }
+            SetFlag<HardEvent::S_MTE2>(consumed);
+            WaitFlag<HardEvent::S_MTE2>(consumed);
+            if (!valid) {
+                return false;
+            }
+            offset += length;
+        }
+        return true;
+    }
+
+    __aicore__ inline bool TryProcessZeroReduction()
+    {
+        if constexpr (IsSameType<X1T, float>::value && IsSameType<X2T, float>::value) {
+            if (!CanScanZeroReduction()) {
+                return false;
+            }
+            const float firstX1 = ReadAsFloat(x1Gm_, 0);
+            const float firstX2 = ReadAsFloat(x2Gm_, 0);
+            if (!((firstX1 > 0.0f && firstX2 < 0.0f) || (firstX1 < 0.0f && firstX2 > 0.0f))) {
+                return false;
+            }
+            // The bound keeps products, both norm sums and their square-root product finite.
+            const float limit = 1.0e12f / static_cast<float>(td_->d);
+            const bool localZero = IsTensorFilledWithFloatValue(tgtGm_, td_->targetNum, -1.0f) &&
+                                   CheckBoundedSign(x1Gm_, td_->x1Num, firstX1 > 0.0f, limit) &&
+                                   CheckBoundedSign(x2Gm_, td_->x2Num, firstX2 > 0.0f, limit);
+            if (ReduceWorkspaceBoolean(localZero)) {
+                // Opposite signs give cosine <= 0; negative labels and margin >= 0 give zero loss.
+                if (blockIdx_ == 0) {
+                    WriteScalarOutput(0, 0.0f);
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     __aicore__ inline bool TryProcessConstReduction()
@@ -545,8 +645,12 @@ private:
         }
 
         prefix[0] = 0.0f;
+        float prefixComp = 0.0f;
         for (int64_t i = 0; i < x2OnlyCount; ++i) {
-            prefix[i + 1] = prefix[i] + sortedStats[i];
+            const float addend = sortedStats[i] - prefixComp;
+            const float next = prefix[i] + addend;
+            prefixComp = (next - prefix[i]) - addend;
+            prefix[i + 1] = next;
         }
 
         float total = 0.0f;
@@ -640,13 +744,73 @@ private:
         return offset;
     }
 
+    __aicore__ inline bool UseGenericNone() const
+    {
+        return td_->fastPath == COSINE_EMBEDDING_LOSS_GENERIC_PATH &&
+               td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE;
+    }
+
+    __aicore__ inline bool SmallTargetProducesOnlyZeros()
+    {
+        if (td_->targetNum <= 0 || td_->targetNum > CEL_MAX_TARGET_CHECK_ELEMENTS) {
+            return false;
+        }
+        for (int64_t i = 0; i < td_->targetNum; ++i) {
+            const float target = ReadAsFloat(tgtGm_, i);
+            if (target == 1.0f || target == -1.0f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    __aicore__ inline void ProcessGenericNone()
+    {
+        if (rows_ == 0) {
+            return;
+        }
+        LocalTensor<float> stage = scalarBuf_.Get<float>();
+        const bool zeroOnly = SmallTargetProducesOnlyZeros();
+        if (zeroOnly) {
+            Duplicate(stage, 0.0f, static_cast<int32_t>(CEL_OUTPUT_TILE_ROWS));
+            event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+            WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
+        }
+
+        for (int64_t tileBase = 0; tileBase < rows_;) {
+            const int64_t remaining = rows_ - tileBase;
+            const int64_t count = remaining < CEL_OUTPUT_TILE_ROWS ? remaining : CEL_OUTPUT_TILE_ROWS;
+            const int64_t outputBase = rowBase_ + tileBase;
+            if (!zeroOnly) {
+                for (int64_t row = 0; row < count; ++row) {
+                    stage.SetValue(row, ComputeGenericLoss(outputBase + row));
+                }
+                event_t eventSMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+                SetFlag<HardEvent::S_MTE3>(eventSMTE3);
+                WaitFlag<HardEvent::S_MTE3>(eventSMTE3);
+            }
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
+            DataCopyPad(yGm_[outputBase], stage, copyParams);
+            event_t eventMTE3S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+            SetFlag<HardEvent::MTE3_S>(eventMTE3S);
+            WaitFlag<HardEvent::MTE3_S>(eventMTE3S);
+            tileBase += count;
+        }
+    }
+
     __aicore__ inline float ComputeGenericLoss(int64_t outputIndex)
     {
         int64_t coords[COSINE_EMBEDDING_LOSS_MAX_RANK] = {};
         LinearToOutputCoords(outputIndex, coords);
+        const int64_t targetOffset = OffsetFromStrides(coords, td_->targetOutStrides);
+        const float target = ReadAsFloat(tgtGm_, targetOffset);
+        if (target != 1.0f && target != -1.0f) {
+            return 0.0f;
+        }
+
         const int64_t x1Base = OffsetFromStrides(coords, td_->x1OutStrides);
         const int64_t x2Base = OffsetFromStrides(coords, td_->x2OutStrides);
-        const int64_t targetOffset = OffsetFromStrides(coords, td_->targetOutStrides);
 
         float dot = 0.0f;
         float s1 = 0.0f;
@@ -674,7 +838,6 @@ private:
 
         const float norm1 = sqrt(s1 + td_->eps);
         const float norm2 = sqrt(s2 + td_->eps);
-        const float target = ReadAsFloat(tgtGm_, targetOffset);
         // 说明：1 - cos 在 cos -> 1 时存在 fp32 灾难性抵消。实测对比（025，3432 采样）：
         //   本式 1 - dot/S :           max err 2.47e-7 (mean 4.8e-8)   <= 最优
         //   |a/|a| - b/|b||^2 / 2 :    max err 2.14e-4 (mean 2.5e-6)
@@ -685,10 +848,7 @@ private:
         if (target == 1.0f) {
             return 1.0f - cos;
         }
-        if (target == -1.0f) {
-            return NegativeTargetLossFromCos(cos);
-        }
-        return 0.0f;
+        return NegativeTargetLossFromCos(cos);
     }
 
     __aicore__ inline float ComputeFastLoss(int64_t outputIndex)
@@ -786,6 +946,9 @@ private:
         WaitFlag<HardEvent::S_MTE3>(eventSMTE3);
         DataCopyExtParams workspaceParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
         DataCopyPad(wsGm_[blockIdx_ * COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE], stage, workspaceParams);
+        const event_t eventMTE3S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+        SetFlag<HardEvent::MTE3_S>(eventMTE3S);
+        WaitFlag<HardEvent::MTE3_S>(eventMTE3S);
 
         SyncAll();
         if (blockIdx_ != 0) {
@@ -834,6 +997,9 @@ private:
     TQue<QuePosition::VECIN, 1> targetQueue_;
     TBuf<QuePosition::VECCALC> featurePartialBuf_;
     TBuf<QuePosition::VECCALC> scalarBuf_;
+    TBuf<QuePosition::VECCALC> zeroScanBuf_;
+    static constexpr int64_t CEL_ZERO_SCAN_TILE = 2048;
+    static constexpr int64_t CEL_ZERO_SCAN_MIN_REUSE = 16;
     TBuf<QuePosition::VECCALC> corePartialBuf_;
 };
 
