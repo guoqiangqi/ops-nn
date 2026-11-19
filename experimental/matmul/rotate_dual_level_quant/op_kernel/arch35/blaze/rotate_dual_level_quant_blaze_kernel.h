@@ -46,7 +46,8 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<
         bfloat16_t, YType, Level1ScaleType, Blaze::Epilogue::Fusion::DefaultFusion<YType, bfloat16_t>, true>;
     // The final template argument selects ordinary or grouped task scheduling.
-    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, EnableGrouped>;
+    using MatmulKernel = Blaze::Gemm::Kernel::RotateDualLevelQuantKernel<ProblemShape, BlockMmad, BlockEpilogue,
+                                                                         EnableGrouped>;
     static_assert(MX_WORKSPACE_BYTES >= BlockEpilogue::NORMALIZED_WORKSPACE_BYTES,
                   "NN must reserve the complete normalized MX workspace");
     static_assert(MAX_ROWS_PER_AIV <= BlockEpilogue::MAX_NORMALIZED_ROWS,
