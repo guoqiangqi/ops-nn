@@ -79,6 +79,29 @@ class BinaryJsonRewriteTest(unittest.TestCase):
             {"op_type": "Fixture", "op_list": [{"bin_filename": "Fixture_0_hp"}]},
         )
 
+    def test_missing_impl_mode_input_returns_failure(self):
+        missing = self.directory / "missing.json"
+        output = self.directory / "output.json"
+        output.write_text('{"stale": true}', encoding="utf-8")
+
+        result = self.run_script(
+            "gen_opc_json_with_impl_mode.py", missing, output, "high_performance"
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ori_json doesnt exist", result.stdout)
+        self.assertEqual(json.loads(output.read_text(encoding="utf-8")), {"stale": True})
+
+    def test_missing_split_input_returns_failure(self):
+        missing = self.directory / "missing.json"
+
+        result = self.run_script(
+            "gen_opc_json_with_threadnum.py", missing, "2"
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ori_json doesnt exist", result.stdout)
+
     @unittest.skipUnless(os.name == "posix", "POSIX file mode checks")
     def test_new_file_mode_and_existing_permissions_are_preserved(self):
         path = self.directory / "permissions.json"

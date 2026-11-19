@@ -55,5 +55,6 @@ def main(ori_json, split_num):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    if main(sys.argv[1], sys.argv[2]) is False:
+        sys.exit(1)
 

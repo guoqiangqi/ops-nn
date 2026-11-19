@@ -310,8 +310,8 @@ main() {
     local binary_config_name=${binary_config_file##*/}
     local binary_config_name_prefix=${binary_config_name%.*}
     local binary_config_new_full_path="${binary_config_new_path}/${binary_config_name_prefix}_${impl_mode_name}.json"
-    ${python_arg} gen_opc_json_with_impl_mode.py ${binary_config_file} ${binary_config_new_full_path} ${impl_mode_name}
-    ${python_arg} gen_opc_json_with_threadnum.py ${binary_config_new_full_path} ${thread_num}
+    ${python_arg} gen_opc_json_with_impl_mode.py ${binary_config_file} ${binary_config_new_full_path} ${impl_mode_name} || return 1
+    ${python_arg} gen_opc_json_with_threadnum.py ${binary_config_new_full_path} ${thread_num} || return 1
     # get new file with thread
 
     for ((i = 0; i < ${thread_num}; i = i + 1)); do
