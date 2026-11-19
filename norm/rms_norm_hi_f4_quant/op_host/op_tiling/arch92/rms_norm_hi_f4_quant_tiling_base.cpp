@@ -95,10 +95,12 @@ ge::graphStatus RmsNormHiF4QuantRegbaseTilingBase::CheckInputDtype()
     std::set<ge::DataType> supportedXDtypes = {Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16};
     std::set<ge::DataType> supportedGammaDtypes = {Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16, Ops::NN::DT_FLOAT};
 
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(X_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(GAMMA_INDEX));
-    ge::DataType xDtype = context_->GetInputTensor(X_INDEX)->GetDataType();
-    ge::DataType gammaDtype = context_->GetInputTensor(GAMMA_INDEX)->GetDataType();
+    auto* xDesc = context_->GetInputDesc(X_INDEX);
+    auto* gammaDesc = context_->GetInputDesc(GAMMA_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
+    ge::DataType xDtype = xDesc->GetDataType();
+    ge::DataType gammaDtype = gammaDesc->GetDataType();
 
     if (supportedXDtypes.count(xDtype) == 0) {
         OP_LOGE(context_->GetNodeName(), "Input x dtype should be float16 or bfloat16.");
@@ -109,7 +111,9 @@ ge::graphStatus RmsNormHiF4QuantRegbaseTilingBase::CheckInputDtype()
         return ge::GRAPH_FAILED;
     }
     if (betaFlag_) {
-        ge::DataType betaDtype = context_->GetInputTensor(BETA_INDEX)->GetDataType();
+        auto* betaDesc = context_->GetOptionalInputDesc(BETA_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, betaDesc);
+        ge::DataType betaDtype = betaDesc->GetDataType();
         if (gammaDtype != betaDtype) {
             OP_LOGE(context_->GetNodeName(), "Input gamma/beta dtype should be equal.");
             return ge::GRAPH_FAILED;
