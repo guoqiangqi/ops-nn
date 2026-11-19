@@ -50,4 +50,4 @@ def gelu_v2_golden(x, *, approximate="none", **kwargs):
 
     if input_dtype != res.dtype:
         res = res.astype(input_dtype, copy=False)
-    return res
+    return np.asarray(res)
