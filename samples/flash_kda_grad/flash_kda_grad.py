@@ -112,7 +112,7 @@ from cannbotdsl.ops.sync import (
     vec_sync_block_arrive,
     vec_sync_block_wait,
 )
-from cannbotdsl.tensor import reinterpret, tile_slice
+from cannbotdsl.tensor import reinterpret, tile_slice, strided_slice
 from cannbotdsl.lang.host import host
 from cannbotdsl.lang.kernel import kernel
 
@@ -1037,12 +1037,12 @@ class FusedBaseNorm:
             )
         if has_bias:
             mem_copy(
-                tile_slice(gm_dBias, (1, SUPPORTED_HEAD_DIM), (head, 0)),
+                tile_slice(gm_dBias, (1, SUPPORTED_HEAD_DIM), (_gate_parameter_row(gm_dA, head), 0)),
                 self.s.gate_task_bias_sum,
                 options=copy_options(atomic_add=True),
             )
         mem_copy(
-            tile_slice(gm_dA, (1, 8), (head, 0)),
+            tile_slice(gm_dA, (1, 8), (_gate_parameter_row(gm_dA, head), 0)),
             self.s.gate_task_alog_sum,
             options=copy_options(atomic_add=True),
         )
@@ -3779,7 +3779,7 @@ class StageOneVector:
                     tile_slice(self.gate_task_bias_sum, (1, D_HALF), (0, half)),
                 )
                 mem_copy(
-                    tile_slice(gm_public_dBias, (1, D_HALF), (value_head, half)),
+                    tile_slice(gm_public_dBias, (1, D_HALF), (_gate_parameter_row(gm_public_dA, value_head), half)),
                     tile_slice(self.fp32_rows[0], (1, D_HALF), (0, 0)),
                     options=copy_options(atomic_add=True),
                 )
@@ -3790,7 +3790,7 @@ class StageOneVector:
             )
             mem_copy(
                 tile_slice(
-                    gm_public_dA, (1, GATE_SCALAR_TRANSFER_WIDTH), (value_head, 0)
+                    gm_public_dA, (1, GATE_SCALAR_TRANSFER_WIDTH), (_gate_parameter_row(gm_public_dA, value_head), 0)
                 ),
                 tile_slice(self.fp32_rows[0], (1, GATE_SCALAR_TRANSFER_WIDTH), (0, 0)),
                 options=copy_options(atomic_add=True),
@@ -12824,7 +12824,7 @@ class SingleChunkGateSensitivity:
         # Each AIV owns 64 value channels and contributes its FP32 dA sum.
         mem_copy(self.publish, self.loss)
         mem_copy(
-            tile_slice(gm_public_dA, (1, GATE_SCALAR_TRANSFER_WIDTH), (value_head, 0)),
+            tile_slice(gm_public_dA, (1, GATE_SCALAR_TRANSFER_WIDTH), (_gate_parameter_row(gm_public_dA, value_head), 0)),
             self.publish,
             options=copy_options(atomic_add=True),
         )
@@ -13413,25 +13413,100 @@ def _run_single_chunk_gate_sensitivity(
 
 
 @jit
+def _gate_parameter_row(dA, head):
+    # Width 16 is the internal deterministic ABI marker; width 8 retains the
+    # original ABI. Each AIV issues its atomic updates into its own row, so
+    # there is a single producer per bin, including the sensitivity epilogue.
+    if const_expr(dA.shape[1] == 2 * GATE_SCALAR_TRANSFER_WIDTH):
+        heads = dA.shape[0] // (1 + 2 * get_block_num())
+        return head + (1 + 2 * get_block_idx() + get_subblock_id()) * heads
+    return head
+
+
+@jit
+def _reduce_deterministic_parameter_bins(partials, alog_partials, total, alog, writers):
+    # Visit AIV bins in a fixed order, independently of core completion order.
+    with vf(mode="simd"):
+        full = create_mask(pattern="all")
+        scalar, _ = update_mask(8, elem_bits=32)
+        low_sum = vdups(0.0, dtypes.float32, mask=full)
+        high_sum = vdups(0.0, dtypes.float32, mask=full)
+        alog_sum = vdups(0.0, dtypes.float32, mask=scalar)
+        for writer in range(writers):
+            low_sum = vadd(low_sum, vload(partials, writer * 128), mask=full)
+            high_sum = vadd(high_sum, vload(partials, writer * 128 + 64), mask=full)
+            alog_sum = vadd(alog_sum, vload(alog_partials, writer * 8), mask=scalar)
+        vstore(total, 0, low_sum, full)
+        vstore(total, 64, high_sum, full)
+        vstore(alog, 0, alog_sum, scalar)
+
+
+@jit
+def _finish_deterministic_gate_gradients(dA, dBias, fused_gate, has_bias):
+    if const_expr(dA.shape[1] == 2 * GATE_SCALAR_TRANSFER_WIDTH):
+        _sync_cube_vector_handoff(0, grid=True)
+        onchip_rewind(reset_sync_id=True)
+        if fused_gate:
+            total = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
+            partials = Buffer(MemLoc.UB, dtypes.float32, make_layout((2 * MAX_AIC_CORES, 128)))
+            alog = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 8)))
+            alog_partials = Buffer(MemLoc.UB, dtypes.float32, make_layout((2 * MAX_AIC_CORES, 8)))
+            heads = dtypes.int64(dA.shape[0] // (1 + 2 * get_block_num()))
+            writers = dtypes.int64(2 * get_block_num())
+            first = 2 * get_block_idx() + get_subblock_id()
+            for head in range(first, heads, 2 * get_block_num()):
+                # Gather all writers with two DMA operations per head rather
+                # than issuing a separate DMA for every partial result.
+                alog_source = strided_slice(dA, (heads + head, 0), (writers, 8), (heads, 1))
+                bias_source = strided_slice(dBias, (heads + head, 0), (writers, 128), (heads, 1))
+                mem_copy(alog_partials[:writers, None], alog_source)
+                mem_copy(partials[:writers, None], bias_source)
+                _reduce_deterministic_parameter_bins(partials, alog_partials, total, alog, writers)
+                mem_copy(tile_slice(dA, (1, 8), (head, 0)), alog)
+                if has_bias:
+                    mem_copy(tile_slice(dBias, (1, 128), (head, 0)), total)
+
+
+@jit
+def _zero_parameter_tile(zeros):
+    with vf(mode="simd"):
+        full = create_mask(pattern="all")
+        zero = vdups(0.0, dtypes.float32, mask=full)
+        for row in range(16):
+            vstore(zeros, row * 128, zero, full)
+            vstore(zeros, row * 128 + 64, zero, full)
+
+
+@jit
 def _initialize_backward_gradients(dA, dBias, fused_gate: dtypes.int64):
     # This phase only clears parameter gradients. Constructing StageOneVector
     # here carries all of its channels through the following recurrent scan.
     # A single plain buffer also gives each head exactly one AIV writer.
     if fused_gate:
-        zeros = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, SUPPORTED_HEAD_DIM)))
-        with vf(mode="simd"):
-            mask, _ = update_mask(D_HALF, elem_bits=32)
-            zero = vdups(0.0, dtypes.float32, mask=mask)
-            vstore(zeros, 0, zero, mask)
-            vstore(zeros, D_HALF, zero, mask)
-        first = get_block_idx() * get_subblock_dim() + get_subblock_id()
-        step = get_block_num() * get_subblock_dim()
-        for value_head in range(first, dA.shape[0], step):
-            mem_copy(tile_slice(dBias, (1, SUPPORTED_HEAD_DIM), (value_head, 0)), zeros)
-            mem_copy(
-                tile_slice(dA, (1, GATE_SCALAR_TRANSFER_WIDTH), (value_head, 0)),
-                tile_slice(zeros, (1, GATE_SCALAR_TRANSFER_WIDTH), (0, 0)),
-            )
+        if const_expr(dA.shape[1] == 2 * GATE_SCALAR_TRANSFER_WIDTH):
+            zeros = Buffer(MemLoc.UB, dtypes.float32, make_layout((16, 128)))
+            _zero_parameter_tile(zeros)
+            first = (2 * get_block_idx() + get_subblock_id()) * 16
+            step = 2 * get_block_num() * 16
+            for row in range(first, dA.shape[0], step):
+                valid = min(16, dA.shape[0] - row)
+                mem_copy(dBias[row:row + valid, None], zeros[:valid, None])
+                mem_copy(dA[row:row + valid, :8], zeros[:valid, :8])
+        else:
+            zeros = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, SUPPORTED_HEAD_DIM)))
+            with vf(mode="simd"):
+                mask, _ = update_mask(D_HALF, elem_bits=32)
+                zero = vdups(0.0, dtypes.float32, mask=mask)
+                vstore(zeros, 0, zero, mask)
+                vstore(zeros, D_HALF, zero, mask)
+            first = get_block_idx() * get_subblock_dim() + get_subblock_id()
+            step = get_block_num() * get_subblock_dim()
+            for value_head in range(first, dA.shape[0], step):
+                mem_copy(tile_slice(dBias, (1, SUPPORTED_HEAD_DIM), (value_head, 0)), zeros)
+                mem_copy(
+                    tile_slice(dA, (1, GATE_SCALAR_TRANSFER_WIDTH), (value_head, 0)),
+                    tile_slice(zeros, (1, GATE_SCALAR_TRANSFER_WIDTH), (0, 0)),
+                )
     # Publish parameter-gradient zeroing once, before any atomic adds.
     _sync_cube_vector_handoff(0, grid=True)
 
@@ -14127,6 +14202,10 @@ class flash_kda_grad_kernel:
                 stage_one_lower_bound,
                 False,
             )
+        _finish_deterministic_gate_gradients(
+            stage_one_gm_public_dA, stage_one_gm_public_dBias,
+            stage_one_fused_gate, stage_one_has_bias,
+        )
 
 
 class FlashKDAGrad:
@@ -14380,6 +14459,7 @@ def _prepare_stage_one(
     lower_bound: float | None,
     beta_dtype: torch.dtype = torch.bfloat16,
     _workspace=None,
+    deterministic=False,
 ):
     """Prepare local chunk scratch and public gradient outputs without launching."""
     device = values.device
@@ -14430,11 +14510,19 @@ def _prepare_stage_one(
     d_query = torch.empty_like(query)
     d_key = torch.empty_like(key)
     d_gate = torch.empty_like(raw_gate)
+    # The first value_heads rows are public outputs; the remaining rows are
+    # exclusive per-AIV accumulators. The scalar width specializes tracing
+    # without adding a public attribute or changing the scalar launch ABI.
+    parameter_heads = (
+        value_heads * (1 + 2 * _device_block_num(values))
+        if deterministic else value_heads
+    )
     dA_padded = torch.empty(
-        (value_heads, GATE_SCALAR_TRANSFER_WIDTH), dtype=torch.float32, device=device
+        (parameter_heads, GATE_SCALAR_TRANSFER_WIDTH * (2 if deterministic else 1)),
+        dtype=torch.float32, device=device,
     )
     dBias = torch.empty(
-        (value_heads, SUPPORTED_HEAD_DIM), dtype=torch.float32, device=device
+        (parameter_heads, SUPPORTED_HEAD_DIM), dtype=torch.float32, device=device
     )
     has_bias = dt_bias is not None
     if A_log is None:
@@ -14559,8 +14647,8 @@ def _prepare_stage_one(
         d_value,
         d_gate,
         d_beta,
-        dA_padded[:, 0] if fused_gate else None,
-        dBias if fused_gate and has_bias else None,
+        dA_padded[:value_heads, 0] if fused_gate else None,
+        dBias[:value_heads] if fused_gate and has_bias else None,
     )
     return result, tensor_arguments, specs, config
 
@@ -14707,6 +14795,7 @@ def _reap_backward_workspaces():
 # Both saved and recompute ABIs place the raw gate at this tensor position.
 _BACKWARD_RAW_GATE_INDEX = 50
 _BACKWARD_BETA_GRAD_INDEX = 49
+_BACKWARD_PARAMETER_GRAD_INDEX = 58
 
 
 def _backward_scalar_specs(config):
@@ -14737,6 +14826,7 @@ def backward_dynamic_compile_request(
     staged=False,
     beta_grad_fp32=False,
     cube_causal=False,
+    deterministic=False,
 ):
     """Shared AOT/runtime ABI, independent of concrete shapes and gate settings.
 
@@ -14796,6 +14886,7 @@ def backward_dynamic_compile_request(
     per_core_state = fake(
         (masked_rows * (SUPPORTED_HEAD_DIM // CHUNK_SIZE), SUPPORTED_HEAD_DIM), bf16
     )
+    parameter_rows = dim("PARAMETER_ROWS") if deterministic else nv
     specs = [
         sequence(bf16, physical=matrix_p, size=matrix_l, width=CHUNK_SIZE),
         cache,
@@ -14855,8 +14946,9 @@ def backward_dynamic_compile_request(
         qk,
         qk,
         sequence(fp32 if gate_fp32 else bf16, physical=p, size=length),
-        fake((nv, GATE_SCALAR_TRANSFER_WIDTH), fp32),
-        fake((nv, SUPPORTED_HEAD_DIM), fp32),
+        fake((parameter_rows,
+              GATE_SCALAR_TRANSFER_WIDTH * (2 if deterministic else 1)), fp32),
+        fake((parameter_rows, SUPPORTED_HEAD_DIM), fp32),
     ]
     # The order mirrors _prepare_stage_one's stage_one_scratch dictionary.
     scratch = (
@@ -14969,6 +15061,7 @@ def _compile_backward_program(
     staged=False,
     beta_grad_fp32=False,
     cube_causal=False,
+    deterministic=False,
 ):
     """Use one compile factory for Native collection and runtime caching."""
     launcher = FlashKDAGrad()
@@ -14980,6 +15073,7 @@ def _compile_backward_program(
         staged,
         beta_grad_fp32,
         cube_causal,
+        deterministic,
     )
     program = cannbotdsl.compile(launcher.run, *specs, *scalar_specs)
     return _BackwardProgramEntry(launcher, _cache_backward_program_abi(program), [])
@@ -15023,12 +15117,13 @@ def _launch_backward_program(device, arguments, specs, config, scale, core_num):
         specs[_BACKWARD_RAW_GATE_INDEX].dtype == dtypes.float32,
         specs[_BACKWARD_BETA_GRAD_INDEX].dtype == dtypes.float32,
         bool(config[14]),
+        specs[_BACKWARD_PARAMETER_GRAD_INDEX].shape[1] == 2 * GATE_SCALAR_TRANSFER_WIDTH,
     )
     with torch.npu.device(device), _BACKWARD_PROGRAM_LOCK:
         entry = _BACKWARD_PROGRAMS.get(key)
         if entry is None:
             entry = _compile_backward_program(
-                config[9], config[11], config[12], key[-3], config[13], key[-2], key[-1]
+                config[9], config[11], config[12], key[-4], config[13], key[-3], key[-2], key[-1]
             )
             _BACKWARD_PROGRAMS[key] = entry
         _BACKWARD_PROGRAMS.move_to_end(key)
@@ -15699,6 +15794,10 @@ class _RecomputeBackwardKernel:
                 stage_one_lower_bound,
                 True,
             )
+        _finish_deterministic_gate_gradients(
+            stage_one_gm_public_dA, stage_one_gm_public_dBias,
+            stage_one_fused_gate, stage_one_has_bias,
+        )
 
 
 class _RecomputeBackward:
@@ -15939,6 +16038,7 @@ def _recompute_dynamic_compile_request(
     staged=False,
     beta_grad_fp32=False,
     cube_causal=False,
+    deterministic=False,
 ):
     """Fused two-phase ABI; the saved-cache backward ABI stays separate."""
     specs, scalars = backward_dynamic_compile_request(
@@ -15949,6 +16049,7 @@ def _recompute_dynamic_compile_request(
         staged,
         beta_grad_fp32,
         cube_causal,
+        deterministic,
     )
     # Initial state follows dht; the U output shares W's cache layout.
     return (*specs, specs[8], specs[3]), (*scalars[:-1], dtypes.int64, scalars[-1])
@@ -15993,13 +16094,14 @@ def _launch_recompute_program(
         bool(staged),
         beta_grad_fp32,
         cube_causal,
+        arguments[_BACKWARD_PARAMETER_GRAD_INDEX].shape[1] == 2 * GATE_SCALAR_TRANSFER_WIDTH,
     )
     with torch.npu.device(device), _RECOMPUTE_LOCK, _BACKWARD_PROGRAM_LOCK:
         entry = _RECOMPUTE_PROGRAMS.get(key)
         if entry is None:
             launcher = _RecomputeBackward()
             specs, scalars = _recompute_dynamic_compile_request(
-                beta_fp32, full, masked, gate_fp32, staged, beta_grad_fp32, cube_causal
+                beta_fp32, full, masked, gate_fp32, staged, beta_grad_fp32, cube_causal, key[-1]
             )
             program = cannbotdsl.compile(launcher.run, *specs, *scalars)
             # 保留 Cube 编译变体，并缓存不可变 ABI 描述，避免重复下发时重新构造。
@@ -18119,6 +18221,13 @@ def flash_kda_grad_npu(
                 lower_bound=lower_bound,
                 beta_dtype=beta.dtype,
                 _workspace=workspace,
+                deterministic=(
+                    torch.are_deterministic_algorithms_enabled()
+                    and use_gate_in_kernel
+                    # At most one chunk contributes at most two AIV dA
+                    # summands per head; that original path is already stable.
+                    and _metadata.metadata_host_info(metadata).header[HEADER_CHUNK_COUNT] > 1
+                ),
             )
         )
         owner_schedule = _owner_schedule_for_launch(

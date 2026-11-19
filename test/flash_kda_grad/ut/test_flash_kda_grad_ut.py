@@ -28,6 +28,7 @@ import gc
 import hashlib
 import importlib.util
 import inspect
+import itertools
 import json
 import math
 import numpy as np
@@ -58,6 +59,7 @@ if _added_test_dir:
 try:
     from _samples_path import load_sample
     from flash_kda_grad.ttk.flash_kda_grad_ttk import golden as ttk_golden
+    from flash_kda_grad.ttk.flash_kda_grad_ttk import api as _determinism_ttk_api
 finally:
     if _added_test_dir:
         sys.path.remove(_test_dir)
@@ -7451,6 +7453,7 @@ def test_recompute_launch_retains_owners_and_program_until_completion(
 
     class Tensor:
         dtype = torch.bfloat16
+        shape = (1, 8)
 
         def record_stream(self, actual_stream):
             assert actual_stream is stream
@@ -7531,6 +7534,18 @@ def test_recompute_launch_retains_owners_and_program_until_completion(
             )
         assert len(compiled) == 4
         assert all(lease.arguments is beta_arguments for lease in queued[-2:])
+        deterministic_arguments = list(beta_arguments)
+        parameter_gradient = Tensor()
+        parameter_gradient.dtype = torch.float32
+        parameter_gradient.shape = (2 * (1 + 2 * 2), 16)
+        deterministic_arguments[integration._BACKWARD_PARAMETER_GRAD_INDEX] = parameter_gradient
+        deterministic_arguments = tuple(deterministic_arguments)
+        for _ in range(2):
+            integration._launch_recompute_program(
+                "npu:3", deterministic_arguments, fused_config, 0.125, 2, True
+            )
+        assert len(compiled) == 5
+        assert all(lease.arguments is deterministic_arguments for lease in queued[-2:])
     else:
         with pytest.raises(RuntimeError, match=f"{failure} failed"):
             integration._launch_recompute_program(
@@ -7546,7 +7561,7 @@ def test_recompute_launch_retains_owners_and_program_until_completion(
             sync_fails = False
         else:
             assert not leases
-    assert len(compiled) == (4 if failure is None else 1)
+    assert len(compiled) == (5 if failure is None else 1)
     assert list(saved_programs) == ["saved-cache program"]
     integration._clear_recompute_program_cache()
     assert not programs and not leases
@@ -7826,9 +7841,14 @@ def test_fused_phases_publish_caches_for_the_selected_owners():
         if isinstance(node, ast.ClassDef) and node.name == "_RecomputeBackwardKernel"
     )
     body = next(node for node in kernel.body if isinstance(node, ast.FunctionDef))
-    phase_body = body.body
-    while len(phase_body) == 1 and isinstance(phase_body[0], ast.With):
-        phase_body = phase_body[0].body
+    def flatten_scopes(statements):
+        for statement in statements:
+            if isinstance(statement, ast.With):
+                yield from flatten_scopes(statement.body)
+            else:
+                yield statement
+
+    phase_body = list(flatten_scopes(body.body))
     calls = [
         node.value
         for node in phase_body
@@ -7838,8 +7858,9 @@ def test_fused_phases_publish_caches_for_the_selected_owners():
         "_initialize_backward_gradients",
         "_recompute_tracks",
         "_backward_template(staged)",
+        "_finish_deterministic_gate_gradients",
     ]
-    assert calls[-1].args[-1].value is True
+    assert calls[-2].args[-1].value is True
     assert calls[1].args[-1].value is True  # common chunk/value schedule
     joins = [node for node in ast.walk(body) if isinstance(node, ast.Call)
              and ast.unparse(node.func) == "_sync_cube_vector_handoff"]
@@ -11285,7 +11306,7 @@ def _assert_metadata_plan(module, table, lengths, query_heads, ratio, cores):
     assert table[module.HEADER_CORE_NUM] == cores
     assert table[module.HEADER_CAPACITY] == 1760
     assert table[module.HEADER_GRADIENT_SLOTS] == sum((n + 63) // 64 + 1 for n in lengths) * query_heads * ratio
-    parts = 1 if len(lengths) * query_heads * ratio >= cores else 8
+    parts = 1 if len(lengths) * query_heads * ratio >= cores else 2
     assert table[module.HEADER_STATE_PARTS] == parts
     chunks = [(n + 63) // 64 for n in lengths]
     assert table[module.HEADER_CHUNK_COUNT] == sum(chunks)
@@ -11714,7 +11735,7 @@ def test_staged_chunk_partition_is_complete_and_keeps_gqa_together(metadata_x86,
     _assert_fixed_plans(table, [0,1,64,65,1024], 3, ratio, cores)
 
 
-@pytest.mark.parametrize("tasks,cores,parts", [(1,32,8),(3,32,8),(31,32,8),(32,32,1),(64,32,1),(1,1,1),(1,36,8)])
+@pytest.mark.parametrize("tasks,cores,parts", [(1,32,2),(3,32,2),(31,32,2),(32,32,1),(64,32,1),(1,1,1),(1,36,2)])
 def test_staged_reverse_partition_keeps_each_shard_on_one_core(metadata_x86, tasks, cores, parts):
     table = _table(metadata_x86, [64]*tasks, 1, cores=cores)
     assert table[metadata.HEADER_STATE_PARTS] == parts
@@ -12597,3 +12618,276 @@ def test_softplus_negative_tail_preserves_parameter_gradient(length, gate_dtype,
     got, want = actual[6].cpu().double(), expected[6].double()
     assert want.norm() > 0
     assert (got - want).norm() / want.norm() < 0.05
+
+
+# Deterministic parameter gradients and compute-graph replay.
+# Assign NPU checks explicitly with KDA_DETERMINISM_DEVICE=6 (or 7).
+
+_DETERMINISM_RECOMPUTED = ("chunk_states", "w", "u", "v_new", "qg", "kg", "g_cumsum")
+
+
+@dataclass(frozen=True)
+class _DeterminismCase:
+    name: str
+    layout: str = "BNSD"
+    lengths: tuple[int, ...] = (65, 17)
+    nq: int | str = 1
+    nv: int | str = 4
+    bound: float | None = -0.7
+    g_dtype: str = "float32"
+    beta_dtype: str = "float32"
+    norm: bool = True
+    gate: bool = True
+    sigmoid: bool = True
+    negative: bool = False
+    bias: bool = True
+    initial: bool = True
+    explicit_lengths: bool = True
+
+
+def _determinism_cases():
+    cases = [
+        _DeterminismCase("single_token", lengths=(1,), nv=1),
+        _DeterminismCase("single_full", lengths=(64,), nv=1),
+        _DeterminismCase("default_lengths", lengths=(64, 64), nq="cores", nv="cores", explicit_lengths=False),
+        _DeterminismCase("boundary_63", "BSND", (63, 0), nv=4, g_dtype="bfloat16", beta_dtype="bfloat16"),
+        _DeterminismCase("boundary_65", "TND", (0, 65, 1), 2, 8, beta_dtype="bfloat16"),
+        _DeterminismCase("boundary_127", lengths=(127, 17, 0), nq=2, g_dtype="bfloat16"),
+        _DeterminismCase("boundary_129", "BSND", (129, 65, 17, 0), 2, 8),
+        _DeterminismCase("packed_chunks", "TND", (63, 64, 65, 0, 129), 2, 4),
+        _DeterminismCase("persistent_full", lengths=(128, 128), nq="cores", nv="cores"),
+        _DeterminismCase("persistent_tail", lengths=(129, 129), nq="cores", nv="cores"),
+        _DeterminismCase("persistent_softplus", lengths=(64, 64), nq="cores", nv="cores", bound=None, g_dtype="bfloat16"),
+        _DeterminismCase("softplus_ragged", "TND", (1, 17, 65), bound=None),
+        _DeterminismCase("empty_padded", lengths=(0, 0), nv=2),
+        _DeterminismCase("empty_packed", "TND", (0, 0, 0), nv=2),
+        _DeterminismCase("high_gqa", "TND", (65, 0, 17), 1, 128, g_dtype="bfloat16", beta_dtype="bfloat16"),
+        _DeterminismCase("large_staged", lengths=(1025,), nq=24, nv=96),
+        _DeterminismCase("large_persistent", lengths=(2048, 2048), nq="cores", nv="cores"),
+    ]
+    for index, (norm, gate, sigmoid) in enumerate(itertools.product((False, True), repeat=3)):
+        cases.append(_DeterminismCase(
+            f"fusion_{int(norm)}{int(gate)}{int(sigmoid)}",
+            ("BNSD", "BSND", "TND")[index % 3], (65, 17), 1, 4,
+            bound=None if index % 2 else -0.7,
+            g_dtype="bfloat16" if index % 2 else "float32",
+            beta_dtype="float32" if index % 2 else "bfloat16",
+            norm=norm, gate=gate, sigmoid=sigmoid, negative=bool(sigmoid),
+            bias=bool(index % 2), initial=bool(index % 3),
+        ))
+    return cases
+
+
+def _determinism_arguments(case, device, seed, cores):
+    nq = cores if case.nq == "cores" else case.nq
+    nv = cores if case.nv == "cores" else case.nv
+    lengths, layout = case.lengths, case.layout
+    batch, storage = len(lengths), max(lengths)
+    generator = torch.Generator().manual_seed(seed)
+
+    def rand(*shape):
+        return torch.randn(shape, generator=generator)
+
+    def physical(packed):
+        if layout == "TND":
+            return packed
+        result = packed.new_zeros((batch, storage, *packed.shape[1:]))
+        offset = 0
+        for b, length in enumerate(lengths):
+            result[b, :length] = packed[offset:offset + length]
+            offset += length
+        return result.transpose(1, 2).contiguous() if layout == "BNSD" else result
+
+    tokens = sum(lengths)
+    q, k = rand(tokens, nq, 128) * 0.3, rand(tokens, nq, 128) * 0.3
+    if not case.norm:
+        q, k = F.normalize(q, dim=-1), F.normalize(k, dim=-1)
+    g = rand(tokens, nv, 128) * 0.3
+    if not case.gate:
+        g = -g.abs() * 0.03
+    beta = rand(tokens, nv) * 0.3
+    if not case.sigmoid:
+        beta = beta.sigmoid()
+    host = dict(
+        q=physical(q.bfloat16()), k=physical(k.bfloat16()),
+        v=physical((rand(tokens, nv, 128) * 0.3).bfloat16()),
+        g=physical(g.to(getattr(torch, case.g_dtype))),
+        beta=physical(beta.to(getattr(torch, case.beta_dtype))),
+        initial_state=rand(batch, nv, 128, 128) * 0.03 if case.initial else None,
+        A_log=torch.full((nv,), -3.5) if case.gate else None,
+        dt_bias=rand(nv, 128) * 0.3 if case.bias and case.gate else None,
+    )
+    offsets = torch.tensor([0, *torch.tensor(lengths).cumsum(0).tolist()], dtype=torch.int32)
+    cu = offsets if layout == "TND" else None
+    used = torch.tensor(lengths, dtype=torch.int32) if layout != "TND" and case.explicit_lengths else None
+    attrs = dict(
+        scale=128 ** -0.5, layout=layout,
+        gate_mode="softplus" if case.bound is None else "bounded", lower_bound=case.bound,
+        use_qk_l2norm_in_kernel=case.norm, use_gate_in_kernel=case.gate,
+        use_beta_sigmoid_in_kernel=case.sigmoid, allow_neg_eigval=case.negative,
+    )
+    reference = ttk_golden.build_cache(**host, cu_seqlens=cu, seqused=used, **attrs)
+    state = ttk_golden.resolve_initial_state(host["q"], host["v"], host["initial_state"], layout, cu)
+    bounds = ttk_golden.sequence_bounds(host["q"], state, layout, cu, used)
+    cache = _determinism_ttk_api._operator_cache(
+        reference, batch=batch, storage=tokens if layout == "TND" else storage,
+        layout=layout, bounds=bounds, use_fwd=False,
+    )
+    if case.norm:
+        host["q"] = ttk_golden.restore_layout(reference.q_norm, host["q"], layout)
+        host["k"] = ttk_golden.restore_layout(reference.k_norm, host["k"], layout)
+    args = {name: None if value is None else value.to(device) for name, value in {**host, **cache}.items()}
+    args.update(
+        do=physical((rand(tokens, nv, 128) * 0.3).bfloat16()).to(device),
+        dht=(rand(batch, nv, 128, 128) * 0.06).to(device),
+        cu_seqlens=None if cu is None else cu.to(device),
+        seqused=None if used is None else used.to(device),
+        **{name: value for name, value in attrs.items() if name != "gate_mode"},
+    )
+    args["metadata"] = metadata_module.flash_kda_grad_metadata(
+        args["cu_seqlens"], args["seqused"], batch_size=batch, n_heads_qk=nq,
+        n_heads_v=nv, seqlens=tokens if layout == "TND" else storage, layout=layout,
+    )
+    return args
+
+
+def _determinism_snapshot(outputs):
+    torch.npu.synchronize()
+    return tuple(None if value is None else value.detach().cpu().clone() for value in outputs)
+
+
+def _determinism_bits(value):
+    return value.view(torch.int16 if value.element_size() == 2 else torch.int32)
+
+
+@pytest.mark.parametrize("staged", (False, True))
+@pytest.mark.parametrize("deterministic", (False, True))
+def test_deterministic_parameter_storage_preserves_scalar_abi(staged, deterministic):
+    specs, scalars = integration.backward_dynamic_compile_request(staged=staged, deterministic=deterministic)
+    normal, normal_scalars = integration.backward_dynamic_compile_request(staged=staged)
+    assert len(specs) == len(normal) == 91
+    assert scalars == normal_scalars
+    assert specs[58].shape[1] == (16 if deterministic else 8)
+    assert specs[59].shape[1] == 128
+    assert specs[58].shape[0] is specs[59].shape[0]
+    rebuilt, rebuilt_scalars = integration._recompute_dynamic_compile_request(True, staged=staged, deterministic=deterministic)
+    assert len(rebuilt) == 93
+    assert rebuilt[58].shape[1] == specs[58].shape[1]
+    assert len(rebuilt_scalars) == len(scalars) + 1
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("name", ("single_full", "empty_packed", "boundary_65", "persistent_full", "persistent_tail", "persistent_softplus", "fusion_000", "fusion_111"))
+@pytest.mark.parametrize("saved", (True, False), ids=("saved", "recompute"))
+def test_public_torch_determinism_switch_and_repeated_outputs(name, saved, monkeypatch):
+    target = os.environ.get("KDA_DETERMINISM_DEVICE")
+    if target is None:
+        pytest.skip("assign KDA_DETERMINISM_DEVICE explicitly")
+    pytest.importorskip("torch_npu")
+    torch.npu.set_device(int(target))
+    device = torch.device(f"npu:{target}")
+    cores = integration._device_block_num(torch.empty(1, device=device))
+    case = next(c for c in _determinism_cases() if c.name == name)
+    previous = torch.are_deterministic_algorithms_enabled()
+    previous_threads = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        torch.use_deterministic_algorithms(False)
+        args = _determinism_arguments(case, device, 20261119, cores)
+        args["disable_recompute"] = saved
+        if not saved:
+            args.update({key: None for key in _DETERMINISM_RECOMPUTED})
+        selections = []
+        prepare = integration._prepare_stage_one
+
+        def capture(**kwargs):
+            selections.append(kwargs["deterministic"])
+            return prepare(**kwargs)
+
+        monkeypatch.setattr(integration, "_prepare_stage_one", capture)
+        reference = _determinism_snapshot(integration.flash_kda_grad_npu(**args))
+        torch.use_deterministic_algorithms(True)
+        result = _determinism_snapshot(integration.flash_kda_grad_npu(**args))
+        for _ in range(10):
+            current = _determinism_snapshot(integration.flash_kda_grad_npu(**args))
+            for expected, actual in zip(result, current):
+                if expected is None:
+                    assert actual is None
+                else:
+                    assert torch.isfinite(actual).all()
+                    assert torch.equal(_determinism_bits(expected), _determinism_bits(actual))
+        torch.use_deterministic_algorithms(False)
+        restored = _determinism_snapshot(integration.flash_kda_grad_npu(**args))
+        assert not selections[0] and not selections[-1]
+        chunks = metadata_module.metadata_host_info(args["metadata"]).header[metadata_module.HEADER_CHUNK_COUNT]
+        assert selections[1:-1] == [case.gate and chunks > 1] * 11
+        for index, (expected, enabled, disabled) in enumerate(zip(reference, result, restored)):
+            if expected is None:
+                assert enabled is None and disabled is None
+            elif index < 6:
+                assert torch.equal(_determinism_bits(expected), _determinism_bits(enabled))
+                assert torch.equal(_determinism_bits(expected), _determinism_bits(disabled))
+            else:
+                torch.testing.assert_close(enabled, expected, rtol=2e-5, atol=1e-7)
+                torch.testing.assert_close(disabled, expected, rtol=2e-5, atol=1e-7)
+    finally:
+        torch.use_deterministic_algorithms(previous)
+        torch.set_num_threads(previous_threads)
+
+
+@pytest.mark.npu
+@pytest.mark.parametrize("saved", (True, False), ids=("saved", "recompute"))
+def test_deterministic_graph_replay_keeps_capture_mode(saved, monkeypatch):
+    target = os.environ.get("KDA_DETERMINISM_DEVICE")
+    if target is None:
+        pytest.skip("assign KDA_DETERMINISM_DEVICE explicitly")
+    pytest.importorskip("torch_npu")
+    torch.npu.set_device(int(target))
+    device = torch.device(f"npu:{target}")
+    cores = integration._device_block_num(torch.empty(1, device=device))
+    case = next(c for c in _determinism_cases() if c.name == "persistent_tail")
+    previous = torch.are_deterministic_algorithms_enabled()
+    previous_threads = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        torch.use_deterministic_algorithms(True)
+        args = _determinism_arguments(case, device, 20261120, cores)
+        args["disable_recompute"] = saved
+        if not saved:
+            args.update({key: None for key in _DETERMINISM_RECOMPUTED})
+        # Keep metadata waits and host allocation outside capture, as in the
+        # device benchmark. Capture the real compiled program and its owners.
+        _determinism_snapshot(integration.flash_kda_grad_npu(**args))
+        cache = integration._BACKWARD_PROGRAMS if saved else integration._RECOMPUTE_PROGRAMS
+        program_type = type(next(iter(cache.values())).program)
+        call = program_type.__call__
+        launches = []
+
+        def record(program, *parameters, **keywords):
+            launches.append((program, parameters, keywords))
+            return call(program, *parameters, **keywords)
+
+        with monkeypatch.context() as scope:
+            scope.setattr(program_type, "__call__", record)
+            captured = integration.flash_kda_grad_npu(**args)
+        assert len(launches) == 1
+        program, parameters, keywords = launches[0]
+        expected = _determinism_snapshot(captured)
+        graph = torch.npu.NPUGraph()
+        with torch.npu.graph(graph):
+            program(*parameters, **keywords)
+        # Replaying the graph must keep its deterministic specialization even
+        # if the global option has since changed for later eager calls.
+        torch.use_deterministic_algorithms(False)
+        for _ in range(5):
+            graph.replay()
+            current = _determinism_snapshot(captured)
+            for reference, value in zip(expected, current):
+                if reference is None:
+                    assert value is None
+                else:
+                    assert torch.isfinite(value).all()
+                    assert torch.equal(_determinism_bits(reference), _determinism_bits(value))
+    finally:
+        torch.use_deterministic_algorithms(previous)
+        torch.set_num_threads(previous_threads)
