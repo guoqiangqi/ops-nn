@@ -123,7 +123,7 @@ int main()
     double beta = 1.0;
     double linear_beta = 0.0;
     bool activate_left = true;
-    // group_list_type: 0=cumsum (reserved), 1=count (only supported today).
+    // group_list_type: 0=cumsum, 1=count.
     int64_t group_list_type = 1;
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);

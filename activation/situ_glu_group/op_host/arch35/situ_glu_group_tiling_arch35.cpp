@@ -248,9 +248,9 @@ ge::graphStatus SituGluGroupArch35Tiling::GetShapeAttrsInfo()
     linearBeta_ = attrLinearBeta == nullptr ? LINEAR_BETA_DEFAULT : *attrLinearBeta;
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_ATTR_INDEX);
     activateLeft_ = (attrActivateLeft == nullptr || *attrActivateLeft) ? 1 : 0;
-    // group_list_type: 0=cumsum (reserved), 1=count (current). The default is 0,
-    // so an omitted attr is rejected the same way as an explicit 0; cumsum is
-    // not implemented yet and callers must explicitly opt into count mode.
+    // group_list_type: 0=cumsum (each element is a cumulative row end offset), 1=count (each
+    // element is a per-group row count). Both modes are supported; the semantics only change how
+    // the kernel derives realBs from group_index, not the tiling itself.
     auto* attrGroupListType = attrs->GetAttrPointer<int64_t>(GROUP_LIST_TYPE_ATTR_INDEX);
     groupListType_ = (attrGroupListType != nullptr) ? static_cast<int64_t>(*attrGroupListType) : 0;
     OP_CHECK_IF(
@@ -259,12 +259,6 @@ ge::graphStatus SituGluGroupArch35Tiling::GetShapeAttrsInfo()
             context_->GetNodeName(), "group_list_type", std::to_string(groupListType_),
             ("Invalid group_list_type: " + std::to_string(groupListType_) + ", only 0(cumsum), 1(count) supported.")),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF((groupListType_ != 1),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "group_list_type", std::to_string(groupListType_),
-                    ("group_list_type=0 (cumsum mode) is reserved and not supported yet; "
-                     "explicitly pass group_list_type=1 (count mode) instead.")),
-                return ge::GRAPH_FAILED);
     // beta is a divisor in the SiTU formula (beta * tanh(gate / beta)); 0 would divide by zero
     // and produce inf/NaN, so reject it explicitly instead of silently degrading the output.
     // NaN/Inf must also be rejected: 1/inf folds to 0 and 0*inf yields NaN downstream.
@@ -672,8 +666,10 @@ void SituGluGroupArch35Tiling::FillTilingData()
     tilingData_.set_groupIndexLoop(groupIndexLoop_);
     tilingData_.set_groupIndexFactor(groupIndexFactor_);
     tilingData_.set_tailGroupIndexFactor(tailGroupIndexFactor_);
+    tilingData_.set_groupIndexElemNum(groupIndexElemNum_);
     tilingData_.set_hasWeight(hasWeight_ ? 1 : 0);
     tilingData_.set_hasGroupIndex(hasGroupIndex_ ? 1 : 0);
+    tilingData_.set_groupListType(groupListType_);
 }
 
 void SituGluGroupArch35Tiling::PrintTilingInfo()

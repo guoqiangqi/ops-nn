@@ -100,8 +100,8 @@ class AclnnSituGluGroupApi(AclnnBaseApi):
         # Attribute positions after the optional tensors: dim=3, beta=4, linearBeta=5.
         input_args[4] = ctypes.c_double(float(kw.get("beta", 1.0)))
         input_args[5] = ctypes.c_double(float(kw.get("linearBeta", 0.0)))
-        # group_list_type is a required-value attribute today (0=cumsum reserved, 1=count).
-        # Cases may omit it, so append the only supported value when it is not already present.
+        # group_list_type selects the group_index semantics (0=cumsum, 1=count). Cases may omit it,
+        # so default to count mode when it is not already present.
         group_list_type = ctypes.c_int64(int(kw.get("groupListType", 1)))
         if len(input_args) < 8:
             input_args.append(group_list_type)

@@ -27,10 +27,11 @@ namespace ge {
  * @li weight: An optional float32 tensor. Per-row scalar multiplied into the result. The element count must equal
  *   the product of the x dims before the dim axis.
  * @li group_index: An optional int64 tensor. Group token numbers whose semantics are selected by
- *   group_list_type. It must be 1D, its element values must be greater than or equal to 0, the sum of all its
- *   elements must be greater than 0, and it does not support being an empty tensor on its own. In count mode
- *   (group_list_type=1) only the first min(sum(group_index), row count) rows are computed and written; the
- *   remaining rows are left untouched (contents undefined).
+ *   group_list_type. It must be 1D, its element values must be greater than or equal to 0, the total must be
+ *   greater than 0, and it does not support being an empty tensor on its own. In count mode
+ *   (group_list_type=1) the total is sum(group_index); in cumsum mode (group_list_type=0) only the last element
+ *   group_index[-1] is used (intermediate elements do not participate and need not be monotonic). Only the first
+ *   min(total, row count) rows are computed and written; the remaining rows are left untouched (contents undefined).
 
  * @par Outputs:
  * One output:
@@ -45,9 +46,8 @@ namespace ge {
  *   used as-is. default is 0.0.
  * @li activate_left: An optional bool. Whether the left (front) half of x is the gate. true: gate is the front half and
  *   up is the back half; false: gate is the back half and up is the front half. default is true.
- * @li group_list_type: An optional int. Semantics of group_index: 0 = cumsum mode (each element is a group end
- *   offset; RESERVED and rejected until implemented), 1 = count mode (each element is a per-group row count;
- *   current semantics). Defaults to 0, so callers must explicitly pass 1 today.
+ * @li group_list_type: An optional int. Semantics of group_index: 0 = cumsum mode (each element is a cumulative
+ *   group end offset), 1 = count mode (each element is a per-group row count). Defaults to 0.
 
 * @attention Constraints:
 * The dim dimension of x must be divisible by 2, the dim dimension of y must be equal to the dim dimension of x

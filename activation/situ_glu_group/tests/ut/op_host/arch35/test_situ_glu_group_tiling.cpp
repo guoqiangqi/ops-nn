@@ -311,12 +311,12 @@ TEST_F(SituGluGroupTilingTest, tiling_error_invalid_y_shape)
     ExecuteTilingCase(tc);
 }
 
-TEST_F(SituGluGroupTilingTest, tiling_error_group_list_type_cumsum_reserved)
+TEST_F(SituGluGroupTilingTest, tiling_group_list_type_cumsum_valid)
 {
-    // 0=cumsum is reserved and must be rejected; callers must explicitly pass 1 (count).
+    // 0=cumsum is a supported mode now; tiling only validates the range.
     SituGluGroupTilingCase tc;
     tc.groupListType = 0;
-    tc.status = ge::GRAPH_FAILED;
+    tc.hasGroupIndex = true;
     ExecuteTilingCase(tc);
 }
 

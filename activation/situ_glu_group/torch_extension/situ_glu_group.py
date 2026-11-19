@@ -60,9 +60,9 @@ class SituGluGroupOpBuilder(OpBuilder):
             group_list_type=0,
         ):
             torch._check(
-                group_list_type == 1,
-                lambda: "group_list_type=0 (cumsum mode) is reserved and not supported yet, "
-                f"pass 1 (count mode) instead, but got {group_list_type}",
+                group_list_type in (0, 1),
+                lambda: "group_list_type must be 0 (cumsum mode) or 1 (count mode), "
+                f"but got {group_list_type}",
             )
             return x.new_empty(_situ_glu_group_shape(x, dim))
 

@@ -35,10 +35,8 @@ void CheckSiTuGroupAttrs(const double beta, const double linearBeta, const int64
 {
     TORCH_CHECK(std::isfinite(beta) && beta != 0.0, "beta must be finite and non-zero, but got ", beta);
     TORCH_CHECK(std::isfinite(linearBeta), "linear_beta must be finite, but got ", linearBeta);
-    TORCH_CHECK(groupListType == 1,
-                "group_list_type=0 (cumsum mode) is reserved and not supported yet, "
-                "pass 1 (count mode) instead, but got ",
-                groupListType);
+    TORCH_CHECK(groupListType == 0 || groupListType == 1,
+                "group_list_type must be 0 (cumsum mode) or 1 (count mode), but got ", groupListType);
 }
 
 c10::SmallVector<int64_t, op_infer::SIZE> GetSituGluGroupOutputShape(const at::Tensor& x, const int64_t dim)
