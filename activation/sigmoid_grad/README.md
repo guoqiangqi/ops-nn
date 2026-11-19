@@ -28,6 +28,8 @@
 
 ## 参数说明
 
+下表描述 `aclnnSigmoidBackward` 的参数；数据类型和具体平台限制以接口文档为准。
+
   <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
   <col style="width: 171px">
   <col style="width: 115px">
@@ -54,30 +56,30 @@
       <td>gradOutput</td>
       <td>输入</td>
       <td>损失函数对sigmoid输出的梯度，公式中的grad\_output。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与output，grad_input一致。</li></ul></td>
-      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与output满足广播关系。</li></ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT、DOUBLE、COMPLEX64、COMPLEX128</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>output</td>
       <td>输入</td>
       <td>前向sigmoid的输出，公式中的out。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与grad_output，grad_input一致。</li></ul></td>
-      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与gradOutput满足广播关系。</li></ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT、DOUBLE、COMPLEX64、COMPLEX128</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradInput</td>
       <td>输出</td>
       <td>为self的梯度值，公式中的grad\_input。</td>
-      <td>数据类型、shape需要与grad_output，output一致。</td>
-      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>shape需要等于两个输入的广播结果；数据类型需要能由输入推导类型转换得到。</td>
+      <td>FLOAT16、BFLOAT16、FLOAT、DOUBLE、COMPLEX64、COMPLEX128</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
    </tbody>
@@ -90,6 +92,8 @@
 无
 
 ## 调用说明
+
+图模式的 `SigmoidGrad` 按 `y`（正向输出）、`dy`（上游梯度）的顺序输入，输出为 `z`；这一顺序与 ACLNN 接口的 `gradOutput`、`output` 顺序不同。
 
 | 调用方式   | 样例代码           | 说明                                                                         |
 | ---------------- | --------------------------- |----------------------------------------------------------------------------|

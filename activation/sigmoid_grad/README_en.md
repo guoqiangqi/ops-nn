@@ -30,6 +30,8 @@ Here, $\sigma(x)$ is the forward output of the sigmoid function, and $\sigma(x)*
 
 ## Parameters
 
+The following table describes `aclnnSigmoidBackward` parameters. See its API documentation for data types and platform restrictions.
+
   <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
   <col style="width: 171px">
   <col style="width: 115px">
@@ -56,30 +58,30 @@ Here, $\sigma(x)$ is the forward output of the sigmoid function, and $\sigma(x)*
       <td>gradOutput</td>
       <td>Input</td>
       <td>Gradient of the loss function with respect to the sigmoid output, which is grad\_output in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The shape must be consistent with output and grad_input.</li></ul></td>
-      <td>FLOAT16, BFLOAT16, FLOAT</td>
+      <td><ul><li>Empty tensors are supported.</li><li>The shape must be broadcastable with output.</li></ul></td>
+      <td>FLOAT16, BFLOAT16, FLOAT, DOUBLE, COMPLEX64, COMPLEX128</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>output</td>
       <td>Input</td>
       <td>Output of the forward sigmoid, which is out in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The shape must be consistent with grad_output and grad_input.</li></ul></td>
-      <td>FLOAT16, BFLOAT16, FLOAT</td>
+      <td><ul><li>Empty tensors are supported.</li><li>The shape must be broadcastable with gradOutput.</li></ul></td>
+      <td>FLOAT16, BFLOAT16, FLOAT, DOUBLE, COMPLEX64, COMPLEX128</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradInput</td>
       <td>Output</td>
       <td>Gradient value of self, which is grad\_input in the formula.</td>
-      <td>The data type and shape must be consistent with grad_output and output.</td>
-      <td>FLOAT16, BFLOAT16, FLOAT</td>
+      <td>The shape must equal the broadcast result of the inputs; the promoted input data type must be convertible to this data type.</td>
+      <td>FLOAT16, BFLOAT16, FLOAT, DOUBLE, COMPLEX64, COMPLEX128</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
    </tbody>
@@ -92,6 +94,8 @@ Here, $\sigma(x)$ is the forward output of the sigmoid function, and $\sigma(x)*
 None
 
 ## Invocation Description
+
+In graph mode, `SigmoidGrad` takes `y` (forward output) followed by `dy` (upstream gradient), and produces `z`. This input order differs from the ACLNN interface, which takes `gradOutput` followed by `output`.
 
 | Invocation method   | Sample code           | Description                                                                         |
 | ---------------- | --------------------------- |----------------------------------------------------------------------------|

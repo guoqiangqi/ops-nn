@@ -92,7 +92,7 @@ aclnnStatus aclnnSigmoidBackward(
       <td><ul><li>Empty tensors are supported.</li><li>The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with output.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16, DOUBLE, COMPLEX64, COMPLEX128</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -102,17 +102,17 @@ aclnnStatus aclnnSigmoidBackward(
       <td><ul><li>Supports empty tensors.</li><li>shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOutput.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16, DOUBLE, COMPLEX64, COMPLEX128</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradInput (aclTensor*)</td>
       <td>Output</td>
       <td>Gradient of the input tensor, i.e., grad_input in the formula.</td>
-      <td><ul><li>shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with gradOutput and output.</li><li>Data type must be a data type that gradOutput and output can be converted to (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</li></ul></td>
+      <td><ul><li>shape must equal the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> result of gradOutput and output.</li><li>The promoted input data type must be convertible to the output data type (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">conversion relationship</a>).</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16, DOUBLE, COMPLEX64, COMPLEX128</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
