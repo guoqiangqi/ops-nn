@@ -42,7 +42,8 @@ TILING_DATA_FIELD_DEF(uint32_t, axisStride);
 TILING_DATA_FIELD_DEF_ARR(uint32_t, 8, targetStrides);
 TILING_DATA_FIELD_DEF_ARR(uint32_t, 7, indicesStrides);
 TILING_DATA_FIELD_DEF_ARR(uint32_t, 7, updatesStrides);
-TILING_DATA_FIELD_DEF_ARR(uint32_t, 2, reserved);
+TILING_DATA_FIELD_DEF(uint32_t, copyDataElements);
+TILING_DATA_FIELD_DEF(uint32_t, reserved);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_3000001, ScatterElementsV2SmallShapeTilingData)
@@ -108,7 +109,9 @@ REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2AscTilingData)
 
 class ScatterElementsV2AscTiling : public TilingBaseClass {
 public:
-    explicit ScatterElementsV2AscTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
+    explicit ScatterElementsV2AscTiling(gert::TilingContext* context, bool copyInput = false)
+        : TilingBaseClass(context), copyInput_(copyInput)
+    {}
 
 protected:
     bool IsCapable() override;
@@ -141,6 +144,7 @@ protected:
     void ComputeSmallShapeLaunch();
 
 private:
+    const bool copyInput_;
     int16_t dim_ = 0;
     int16_t rank_ = 1;
     int64_t platformUbSize_ = 0;

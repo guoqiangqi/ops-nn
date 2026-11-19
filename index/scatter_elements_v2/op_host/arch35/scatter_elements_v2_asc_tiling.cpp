@@ -167,7 +167,9 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     bool isDetermDtype = (reduction_ == REDUCTION_NONE) ||
                          (reduction_ == REDUCTION_ADD &&
                           SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end());
-    if (!isScalarUpdates_ && context_->GetDeterministic() && isDetermDtype) {
+    // Out-of-place empty updates only initialize the output.
+    const bool needsScatter = !copyInput_ || (allAxis_ > 0 && dataAxis_ > 0);
+    if (needsScatter && !isScalarUpdates_ && context_->GetDeterministic() && isDetermDtype) {
         isDeterministic_ = 1;
     }
 
@@ -185,7 +187,7 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     bool isSortDetermDtype = (reduction_ == REDUCTION_NONE) ||
                              (reduction_ == REDUCTION_ADD &&
                               SCAT_ELE_SORT_DETERM_DTYPE.find(dtype_) != SCAT_ELE_SORT_DETERM_DTYPE.end());
-    if (!isScalarUpdates_ && context_->GetDeterministic() && isSortDetermDtype) {
+    if (needsScatter && !isScalarUpdates_ && context_->GetDeterministic() && isSortDetermDtype) {
         isSortDeterministic_ = 1;
     }
 
@@ -372,7 +374,7 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
     auto updatesShape = updatesShapePtr->GetStorageShape();
     int16_t updatesDimNum = static_cast<int16_t>(updatesShape.GetDimNum());
     updatesAxis_ = updatesShape.GetShapeSize();
-    isScalarUpdates_ = updatesAxis_ == 1;
+    isScalarUpdates_ = !copyInput_ && updatesAxis_ == 1;
 
     if (indicesDimNum != rank_) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
@@ -841,6 +843,7 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     workspaces[0] = workspaceSize_;
     tilingKey_ = GetTilingKey();
     context_->SetTilingKey(tilingKey_);
+    int64_t blockDim = usedCoreNum_;
     if (isSortDeterm_) {
         // 各阶段核数：Phase1/Phase3 按索引总数（每核至少 PHASE_THREAD_NUM），Sort 用 sortR.coreNumNeed
         int64_t phaseCores = Ops::Base::CeilDiv(indicesTotalNum_, PHASE_THREAD_NUM);
@@ -848,18 +851,22 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
         if (phaseCores < 1) {
             phaseCores = 1;
         }
-        int64_t blockDim = std::max(phaseCores, sortUsedCoreNum_);
-        if (blockDim < 1) {
-            blockDim = 1;
-        }
-        context_->SetBlockDim(blockDim);
-    } else {
-        context_->SetBlockDim(usedCoreNum_);
+        blockDim = std::max(phaseCores, sortUsedCoreNum_);
     }
+    if (copyInput_) {
+        constexpr int64_t COPY_BYTES_PER_CORE = 16 * 1024;
+        const int64_t copyCores = std::min(
+            Ops::Base::CeilDiv(dataAxis_, COPY_BYTES_PER_CORE / static_cast<int64_t>(typeSize_)), totalCoreNum_);
+        blockDim = std::max({blockDim, copyCores, int64_t{1}});
+    }
+    context_->SetBlockDim(blockDim);
     context_->SetScheduleMode(1);
     if (CanUseSmallShapeFast()) {
         ScatterElementsV2SmallShapeTilingData fastTiling;
         fastTiling.set_allAxis(static_cast<uint32_t>(allAxis_));
+        if (copyInput_) {
+            fastTiling.set_copyDataElements(static_cast<uint32_t>(dataAxis_));
+        }
         fastTiling.set_rank(static_cast<uint32_t>(rank_));
         fastTiling.set_dim(static_cast<uint32_t>(dim_));
         fastTiling.set_threads(static_cast<uint32_t>(smallShapeThreadNum_));
