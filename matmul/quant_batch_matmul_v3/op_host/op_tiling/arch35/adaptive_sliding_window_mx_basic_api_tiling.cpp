@@ -539,6 +539,13 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::IsMte2Bound(double gmBandwidthTbps, 
     }
 
     if (!AreOperandInnerAxesAligned()) {
+        // 9201: 非对齐只代表单次搬运效率下降，不代表 MTE2 一定是瓶颈。要求 roofline 超过 MAC 一定比例
+        // 才升级多缓冲，避免 compute-bound 的大 shape 被强制 4-buffer + 减半 kL1。
+        // 3510/9202 保持原有无条件 bound 的判据不变。
+        if (Is9201PerfTuningArch(compileInfo_.npuArch)) {
+            return EstimateMte2TimeUs(gmBandwidthTbps, l2BandwidthTbps) >
+                   EstimateMacTimeUs() * qmmv3_tiling_const::MTE2_UNALIGNED_MARGIN_9201;
+        }
         return true;
     }
 
@@ -635,7 +642,18 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus9201(uint64_t r
         isAFullLoad_ = true;
         return;
     }
-    isAFullLoad_ = nonFullPlan.kL1 < fullPlan.kL1;
+    // Compare the B pipeline window (nBufferNum * kL1) instead of raw kL1: a full-load plan may come from the
+    // A_L1_FULL_LOAD calculator with a different stepK heuristic, so comparing only kL1 is not apples-to-apples.
+    const uint64_t fullWindow = fullPlan.l1BufferNum * fullPlan.kL1;
+    const uint64_t nonFullWindow = nonFullPlan.l1BufferNum * nonFullPlan.kL1;
+    if (fullWindow >= inputParams_.kSize) {
+        // The B pipeline already covers K, so non-full cannot deepen it; keeping A resident strictly saves reloads.
+        isAFullLoad_ = true;
+        return;
+    }
+    // A-full removes one A reload per N block. Only trade it for a clearly deeper B pipeline (>= 1.25x);
+    // ties and close calls keep A resident, which avoids the small-M large-N full-to-non-full regressions.
+    isAFullLoad_ = nonFullWindow * 4UL <= fullWindow * 5UL;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()

@@ -73,6 +73,10 @@ constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 constexpr double DAV_3510_MAX_HBM_BW_TBPS = 4.0;
 constexpr double DAV_3510_MAX_L2_BW_TBPS = 5.2;
 constexpr double MTE2_BW_UTILIZATION = 0.9;
+// DAV_9201 only: unaligned inner axes raise the per-transfer cost but do not by themselves make MTE2 the bottleneck.
+// Require the MTE2 roofline to exceed MAC time by this margin before promoting multi-buffer.
+// DAV_3510/9202 keep the legacy hard-bound behavior and never read this constant.
+constexpr double MTE2_UNALIGNED_MARGIN_9201 = 1.2;
 // One TB/s transfers 10^6 bytes per microsecond.
 constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
 constexpr double DAV_3510_CUBE_FREQ_MHZ = 1650.0;
