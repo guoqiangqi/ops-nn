@@ -304,6 +304,11 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, RealEntryAll56OffsetBiasCombinations)
                             ASSERT_EQ(dt.data.size(), sizeof(data));
                             std::memcpy(&data, dt.data.data(), sizeof(data));
                             EXPECT_EQ(data.hasBias, static_cast<uint32_t>(bias != ge::DT_UNDEFINED));
+                            if (!transB) {
+                                EXPECT_EQ(data.matmulTiling.baseK, 64U);
+                                EXPECT_EQ(data.matmulTiling.stepKb, 4U);
+                                EXPECT_EQ(data.matmulTiling.depthB1, 8U);
+                            }
                             ++count;
                         }
                     }
@@ -349,11 +354,13 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHostEmitsAllSupportedMte2Configs)
         uint32_t custom;
         uint64_t pitch;
         uint64_t buffers;
+        uint32_t baseK;
+        uint32_t stepKb;
     };
     const ShapeCase cases[] = {
-        {17, 4096, 1025, false, 0, 512, 2}, {17, 64, 1025, false, 1, 512, 4},
-        {1024, 64, 2049, false, 2, 1024, 2}, {17, 4096, 1024, false, 3, 256, 4},
-        {17, 4096, 1025, true, 4, 512, 2},
+        {17, 4096, 1025, false, 0, 512, 2, 128, 2}, {17, 64, 1025, false, 1, 512, 4, 256, 2},
+        {1024, 64, 2049, false, 2, 1024, 2, 64, 4}, {17, 4096, 1024, false, 3, 256, 4, 128, 2},
+        {17, 4096, 1025, true, 4, 512, 2, 64, 4},
     };
     for (const auto& c : cases) {
         SCOPED_TRACE(c.custom);
@@ -366,6 +373,9 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHostEmitsAllSupportedMte2Configs)
             wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams data{};
             ASSERT_EQ(result.data.size(), sizeof(data));
             std::memcpy(&data, result.data.data(), sizeof(data));
+            EXPECT_EQ(data.matmulTiling.baseK, c.baseK);
+            EXPECT_EQ(data.matmulTiling.stepKb, c.stepKb);
+            EXPECT_EQ(data.matmulTiling.depthB1, 2U * c.stepKb);
             const uint64_t maxN = std::max({data.mainBlockL1Size, data.firstTailBlockL1Size,
                                           data.secondTailBlockL1Size});
             const uint64_t kb = static_cast<uint64_t>(data.matmulTiling.baseK) * data.matmulTiling.stepKb;
