@@ -1388,6 +1388,49 @@ def _fp4_axes_and_k(x1, x2, a, b, a_dtype, b_dtype, pertoken, scale):
 # ============================================================================
 
 
+class QuantMatmulPerblockGraph(torch.nn.Module):
+    """Expose paired perblock transposes inside the graph for GE fusion."""
+
+    def __init__(self, x1, x2, scale, pertoken_scale=None, group_sizes=None):
+        super().__init__()
+        import torch_npu
+
+        self.api = torch_npu.npu_quant_matmul
+        is_perblock = (
+            scale.dtype == torch.float32
+            and scale.ndim > 1
+            and pertoken_scale is not None
+            and pertoken_scale.ndim > 1
+            and group_sizes in ([1, 128, 128], [128, 128, 128])
+        )
+        self.transpose_x1 = is_perblock and x1.stride(-2) == 1 and x1.stride(-1) == x1.shape[-2]
+        self.transpose_x2 = is_perblock and x2.stride(-2) == 1 and x2.stride(-1) == x2.shape[-2]
+        # Plain tensor attributes become graph inputs. Recover their physical
+        # views before capture, then express the paired transposes in forward.
+        self.x1_storage = x1.transpose(-1, -2) if self.transpose_x1 else None
+        self.x2_storage = x2.transpose(-1, -2) if self.transpose_x2 else None
+        self.scale_storage = scale.transpose(-1, -2) if self.transpose_x2 else None
+        self.pertoken_storage = pertoken_scale.transpose(-1, -2) if self.transpose_x1 else None
+
+    def forward(
+        self, x1, x2, scale, *, offset=None, pertoken_scale=None, bias=None,
+        output_dtype=None, x1_dtype=None, x2_dtype=None,
+        pertoken_scale_dtype=None, scale_dtype=None, group_sizes=None, y_scale=None,
+    ):
+        if self.transpose_x1:
+            x1 = self.x1_storage.transpose(-1, -2)
+            pertoken_scale = self.pertoken_storage.transpose(-1, -2)
+        if self.transpose_x2:
+            x2 = self.x2_storage.transpose(-1, -2)
+            scale = self.scale_storage.transpose(-1, -2)
+        return self.api(
+            x1, x2, scale, offset=offset, pertoken_scale=pertoken_scale, bias=bias,
+            output_dtype=output_dtype, x1_dtype=x1_dtype, x2_dtype=x2_dtype,
+            pertoken_scale_dtype=pertoken_scale_dtype, scale_dtype=scale_dtype,
+            group_sizes=group_sizes, y_scale=y_scale,
+        )
+
+
 class TorchNpuQuantMatmulTestSpec:
     """torch_npu.npu_quant_matmul E2E golden。
 
@@ -1399,6 +1442,8 @@ class TorchNpuQuantMatmulTestSpec:
     Golden 按逻辑视图计算；stride 仅用于确定 FP4 字节载体的打包轴。
     output_dtype 使用 torch ScalarType；x1_dtype/x2_dtype 声明 FP4 载体语义。
     """
+
+    torch_graph = QuantMatmulPerblockGraph
 
     @staticmethod
     def golden(
