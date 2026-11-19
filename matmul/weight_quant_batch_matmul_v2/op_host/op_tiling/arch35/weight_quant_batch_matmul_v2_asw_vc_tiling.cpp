@@ -487,14 +487,9 @@ void WeightQuantBatchMatmulV2TilingASWVC::CalL1BufferNum()
 uint64_t WeightQuantBatchMatmulV2TilingASWVC::CalcUbSize(uint64_t baseN, uint64_t kL1) const
 {
     uint64_t nMax = ops::CeilAlign(baseN, CUBE_BLOCK);
-    const uint64_t weightC0 = matmulInfoPtr_->transB && matmulInfoPtr_->c0Size != 0UL ? matmulInfoPtr_->c0Size :
-                                                                                        CUBE_BLOCK;
-    const uint64_t nStartGcd = baseN & (~baseN + 1UL);
-    const uint64_t maxNStartOffset = weightC0 > nStartGcd ? weightC0 - nStartGcd : 0UL;
-    const uint64_t weightNMax = matmulInfoPtr_->transB ? ops::CeilAlign(baseN + maxNStartOffset, weightC0) : nMax;
     uint64_t scaleSingleElems = (ops::CeilDiv(kL1, matmulInfoPtr_->groupSize) + 1UL) * nMax;
     uint64_t stagingBytes = DB_SIZE * GetSizeWithDataType(nMax * kL1, matmulInfoPtr_->aDtype);
-    uint64_t lowBitBytes = DB_SIZE * (weightNMax * kL1 / 2UL);
+    uint64_t lowBitBytes = DB_SIZE * (nMax * kL1 / 2UL);
     uint64_t scaleBytes = DB_SIZE * GetSizeWithDataType(scaleSingleElems, matmulInfoPtr_->antiQuantScaleDtype);
     uint64_t offsetBytes = matmulInfoPtr_->hasAntiQuantOffset ? scaleBytes : 0UL;
     return stagingBytes + lowBitBytes + scaleBytes + offsetBytes;
