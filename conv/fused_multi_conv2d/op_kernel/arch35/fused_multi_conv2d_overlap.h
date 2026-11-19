@@ -158,7 +158,10 @@ private:
     {
         alignedCout1 = Geom::Align(tiling.cout1, MMAD_M0);
         alignedCout2 = Geom::Align(tiling.cout2, MMAD_M0);
-        midStride = tiling.midElems * (int)sizeof(MidT);
+        midStride = tiling.midElems * (int)sizeof(MidT) /
+                    (tiling.midBufferCount > 1 ? tiling.midBufferCount : 1);
+        const int singleMidElems = tiling.midElems /
+                                   (tiling.midBufferCount > 1 ? tiling.midBufferCount : 1);
         // P4r 修正：按 dtype-path 链式门控（同 impl.h InitGeometry 逻辑）
         fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? (int)tiling.fixedShift1 : 0;
         fixShiftIn2 = C::CONV2_USES_FIX_SHIFT ? (int)tiling.fixedShift2 : 0;
@@ -171,8 +174,10 @@ private:
     __aicore__ inline void InitLocalTensors()
     {
         inputL1 = TensorAt<TPosition::A1, FmT>(tiling.fmAddr, tiling.fmElems);
-        midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems);
-        midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems);
+        midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems /
+                   (tiling.midBufferCount > 1 ? tiling.midBufferCount : 1));
+        midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems /
+                   (tiling.midBufferCount > 1 ? tiling.midBufferCount : 1));
         weight1L1 = TensorAt<TPosition::A1, WtT>(tiling.w1Addr, tiling.w1Elems);
         weight2L1 = TensorAt<TPosition::A1, WtT>(tiling.w2Addr, tiling.w2Elems);
         // P2r 修正：bias/quant L1 视图
