@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from cannbotdsl import MemLoc, PIPE, Tensor, dtypes, make_layout
 from cannbotdsl.buffer import Buffer
-from cannbotdsl.lang.constexpr import const_expr
+from cannbotdsl.lang.constexpr import const_expr, range_constexpr
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.vf import vf
 from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
@@ -69,6 +69,7 @@ if __package__:
         _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
+        TP8_HEADS,
         VL,
         _AIVBF16QKVPanel, _AIVBF16QKVWeight, _QKVWeightPanelMXFP8Dequant, _MXQKVWeight, _MX_SCALE_PITCH,
         _Core32ProjectionOperations,
@@ -96,6 +97,7 @@ else:
         _QKWorkspace, _qk_data, _qk_tile, _qk_view,
         TILE,
         TP16_HEADS,
+        TP8_HEADS,
         VL,
         _AIVBF16QKVPanel, _AIVBF16QKVWeight, _QKVWeightPanelMXFP8Dequant, _MXQKVWeight, _MX_SCALE_PITCH,
         _Core32ProjectionOperations,
@@ -304,7 +306,7 @@ class ConvSiluStage:
         stream_raw: bool = False,
         direct_history: bool = False,
         panel_convolution: bool = False,
-        raw_workspace_rows: int = 0):
+        raw_workspace_rows: int = 0, decoded_convolution_db: bool = False):
         self.seq_len = seq_len
         self.row_block = row_block
         self.stream_raw = stream_raw
@@ -312,23 +314,55 @@ class ConvSiluStage:
         self.panel_convolution = panel_convolution
         self.window = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CONV_KERNEL, TILE)))
         self.weight = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * CONV_KERNEL, TILE)))
-        self.output_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((row_capacity * TILE,))).view(self.row_block, TILE)
-        raw_capacity = seq_len if stream_raw else row_capacity
-        raw_rows = seq_len if stream_raw else row_block
-        if panel_convolution:
-            # Weight decoding finishes before Conv reuses this UB storage for raw states.
-            raw_bytes = max(row_capacity * TILE * 2,
-                raw_workspace_rows * (PROJECTION_KC + _MX_SCALE_PITCH) + 3 * _MX_SCALE_PITCH)
+        self.decoded_convolution_db = decoded_convolution_db
+        if decoded_convolution_db:
+            # Two Vector-owned slots: raw BF16, Conv BF16 and norms per panel.
+            # FIXP outputs remain in their original independent rings.
+            assert row_block == 64 and raw_workspace_rows == 64
+            panel_elements = row_block * TILE * 2 + row_block * 2
+            self.panel_ring = RingBuffer(MemLoc.UB, dtypes.bfloat16,
+                make_layout((1, panel_elements)), depth=2)
+            self.output_bf16 = None
+            self.raw_bf16 = None
+            self.norms = None
+            raw_bytes = raw_workspace_rows * (PROJECTION_KC + _MX_SCALE_PITCH) + 3 * _MX_SCALE_PITCH
             self.raw_storage = Buffer(MemLoc.UB, dtypes.uint8, make_layout((1, raw_bytes)))
-            self.raw_bf16 = self.raw_storage.reinterpret(
-                dtype=dtypes.bfloat16, layout=make_layout((row_block, TILE)), data_format="nd")
         else:
-            self.raw_storage = None
-            self.raw_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16,
-                make_layout((raw_capacity * TILE,))).view(raw_rows, TILE)
-        # One FP32 denominator per row; S8 sequences occupy 32-byte rows.
-        self.norms = Buffer(MemLoc.UB, dtypes.float32, make_layout((row_capacity,))) if self.seq_len == S8_SEQUENCE_LENGTH else None
+            self.output_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((row_capacity * TILE,))).view(self.row_block, TILE)
+            raw_capacity = seq_len if stream_raw else row_capacity
+            raw_rows = seq_len if stream_raw else row_block
+            if panel_convolution:
+                # Weight decoding finishes before Conv reuses this UB storage for raw states.
+                raw_bytes = max(row_capacity * TILE * 2,
+                    raw_workspace_rows * (PROJECTION_KC + _MX_SCALE_PITCH) + 3 * _MX_SCALE_PITCH)
+                self.raw_storage = Buffer(MemLoc.UB, dtypes.uint8, make_layout((1, raw_bytes)))
+                self.raw_bf16 = self.raw_storage.reinterpret(
+                    dtype=dtypes.bfloat16, layout=make_layout((row_block, TILE)), data_format="nd")
+            else:
+                self.raw_storage = None
+                self.raw_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16,
+                    make_layout((raw_capacity * TILE,))).view(raw_rows, TILE)
+            # One FP32 denominator per row; S8 sequences occupy 32-byte rows.
+            self.norms = Buffer(MemLoc.UB, dtypes.float32, make_layout((row_capacity,))) if self.seq_len == S8_SEQUENCE_LENGTH else None
         self.weight_ch = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CONV_KERNEL, TILE)), depth=1).next_write()
+
+    @jit
+    def select_panel_write(self):
+        slot = self.panel_ring.next_write()
+        elements = self.row_block * TILE
+        self.raw_bf16 = slot[None, 0:elements].view(self.row_block, TILE)
+        self.output_bf16 = slot[None, elements:2 * elements].view(self.row_block, TILE)
+        self.norms = slot[None, 2 * elements:2 * elements + self.row_block * 2].reinterpret(
+            dtype=dtypes.float32, layout=make_layout((self.row_block,)), data_format="nd")
+
+    @jit
+    def select_panel_read(self):
+        slot = self.panel_ring.next_read()
+        elements = self.row_block * TILE
+        self.raw_bf16 = slot[None, 0:elements].view(self.row_block, TILE)
+        self.output_bf16 = slot[None, elements:2 * elements].view(self.row_block, TILE)
+        self.norms = slot[None, 2 * elements:2 * elements + self.row_block * 2].reinterpret(
+            dtype=dtypes.float32, layout=make_layout((self.row_block,)), data_format="nd")
 
     @jit
     def install_history(self, history_ub):
@@ -1659,6 +1693,8 @@ class ProjectionScheduleOperationsFrontendOperations:
         self._consume_n384_panel(projection_stage, conv_stage, history2, weight2, q_workspace_gm, k_workspace_gm,
             v_workspace_gm, output_gate_workspace_gm, conv_state_gm, conv_state_indices_gm, m_group, n_macro,
             batch_base, batches_per_subblock, subblock_idx, 2)
+        if const_expr(conv_stage.decoded_convolution_db):
+            vec_sync_all()
 
     @jit
     def _convolve_n384_batches(self, conv_stage, raw, history, weight, conv_state_gm,
@@ -1688,6 +1724,8 @@ class ProjectionScheduleOperationsFrontendOperations:
             conv_stage.convolve_panel(raw, weight, history, raw_bf16, False)
         vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
         vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
+        if const_expr(conv_stage.decoded_convolution_db):
+            conv_stage.select_panel_read()
         for local_batch in range(batches):
             cache_index = dtypes.int64(state_indices[batch_base + local_batch])
             if cache_index >= 0:
@@ -1703,6 +1741,9 @@ class ProjectionScheduleOperationsFrontendOperations:
         output_gate_workspace_gm: Tensor, conv_state_gm, conv_state_indices_gm: Tensor, m_group, n_macro,
         batch_base, batches_per_subblock, subblock_idx, panel):
         """处理一个驻留的 N128 累加器，同时让 Cube 保留另外两个。"""
+        if const_expr(conv_stage.decoded_convolution_db):
+            conv_stage.select_panel_write()
+            projection_stage.projection_bf16 = conv_stage.output_bf16
         logical_n = n_macro * 3 + panel
         if logical_n < 3 * self.num_heads:
             projection = logical_n // self.num_heads
@@ -1739,7 +1780,8 @@ class ProjectionScheduleOperationsFrontendOperations:
                                 tile_slice(
                                     state_view[2: 2 + self.seq_len, None], (self.seq_len, TILE), (0, logical_n)),
                                 tile_slice(conv_stage.raw_bf16, (self.seq_len, TILE), (raw_batch, 0)))
-            vec_sync_all()
+            if const_expr(not conv_stage.decoded_convolution_db):
+                vec_sync_all()
             if projection == 0:
                 projection_stage.publish(q_workspace_gm, m_group, value_head, subblock_idx, conv_stage.output_bf16, norm_source=conv_stage.norms)
             elif projection == 1:
@@ -1749,10 +1791,17 @@ class ProjectionScheduleOperationsFrontendOperations:
         else:
             gate_head = logical_n - 3 * self.num_heads
             projection_stage.cast_result()
-            vec_sync_all()
+            if const_expr(conv_stage.decoded_convolution_db):
+                vec_sync_notify(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
+                vec_sync_wait(PIPE.V, PIPE.MTE3, CONV_RAW_V_TO_MTE3_EVENT)
+                conv_stage.select_panel_read()
+                projection_stage.projection_bf16 = conv_stage.output_bf16
+            if const_expr(not conv_stage.decoded_convolution_db):
+                vec_sync_all()
             projection_stage.publish(
                 output_gate_workspace_gm, m_group, gate_head, subblock_idx, projection_stage.projection_bf16)
-        vec_sync_all()
+        if const_expr(not conv_stage.decoded_convolution_db):
+            vec_sync_all()
 
 
 class MultiCoreProjectionSchedule(
@@ -2262,7 +2311,11 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2,
                     stream_raw=streamed_dequant, direct_history=self.panel_convolution,
                     panel_convolution=self.panel_convolution,
-                    raw_workspace_rows=self.decode_panel_rows if streamed_dequant else 0)
+                    raw_workspace_rows=self.decode_panel_rows if streamed_dequant else 0,
+                    decoded_convolution_db=streamed_dequant and self.decode_panel_rows == 64
+                        and self.packed_mxfp8_decode)
+                if const_expr(convolution.decoded_convolution_db):
+                    projection.mxfp8_decoded_workspace = convolution.panel_ring
                 if const_expr(streamed_dequant):
                     projection.projection_bf16 = convolution.output_bf16
                     projection.mxfp8_raw_workspace = convolution.raw_storage
@@ -2511,6 +2564,8 @@ class TP8AuxiliaryScheduleFrontendOperations:
 class TailMaskedCore32ProjectionSchedule(Core32ProjectionSchedule):
     """TP8 尾块的 N384 投影与 Conv，预取时检查有效行边界。"""
 
+    tail_panel_convolution = False
+
     @jit
     def _prefetch_n384_panel(self, conv_stage: ConvSiluStage, selected_history, conv_state_gm,
         conv_state_indices_gm: Tensor, conv_accepted_gm: Tensor, conv_weight_gm: Tensor, n_macro, batch_base,
@@ -2552,7 +2607,9 @@ class TailMaskedCore32ProjectionSchedule(Core32ProjectionSchedule):
             onchip_rewind(reset_sync_id=True)
             projection = _TailMaskedProjection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
             projection.weight_l2_cache_ctl = self.main_policy
-            convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
+            convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2,
+                direct_history=self.tail_panel_convolution,
+                panel_convolution=self.tail_panel_convolution)
             batches = self.main_rows // 16
             history = Buffer(
                 MemLoc.UB,
@@ -3814,3 +3871,101 @@ class S4Auxiliary:
             onchip_rewind(reset_sync_id=True)
         else:
             self.execute_split(decay,beta,fa,x,wa,wb,wbeta,ma)
+
+
+class PartialWindowProjectionSchedule(TailMaskedCore32ProjectionSchedule):
+    """Consume balanced partial-row tiles with a whole-panel Conv and Q/K norms."""
+
+    tail_panel_convolution = True
+
+
+class TP8WholeHeadCrossTaskMXFP8Dequant(Core32ProjectionSchedule):
+    """Stage the next head's first four K panels before consuming the current Conv result."""
+
+    def __init__(self):
+        super().__init__(TP8_HEADS, 128, 128)
+
+    @jit
+    def execute(self,q,k,v,gate,x,wqkv,wz,conv,indices,accepted,wc,total_rows,weight_policy):
+        groups = ceil_div(total_rows,256)
+        rows = ceil_div(total_rows,groups*16)*16
+        batches = rows//16
+        lane = get_subblock_id()
+        rank = get_block_idx()
+        cores = get_block_num()
+        qkv_tasks = groups*3*TP8_HEADS
+        cache_policy = weight_policy//4*4
+        onchip_rewind(reset_sync_id=True)
+        projection = _Core32Projection256(rows,True,defer_b=True,prefetch_results=True,
+            column_panels=1,row_capacity=256,decode_panel_rows=64)
+        producer = _QKVWeightPanelMXFP8Dequant(TILE,64,direct_cache_ctl=True,
+            packed_output=True,l1_depth=4)
+        convolution = ConvSiluStage(8,rows//2,128,stream_raw=False,
+            direct_history=True,panel_convolution=True)
+        projection.projection_bf16 = convolution.output_bf16
+        history = Buffer(MemLoc.UB,dtypes.bfloat16,
+            make_layout((16*(CONV_KERNEL-1)*TILE,))).view(batches*(CONV_KERNEL-1),TILE)
+        for task in range(rank,qkv_tasks,cores):
+            head,group = task//groups,task%groups
+            first_batch = group*(rows//8)+lane*batches
+            if task == rank:
+                self._produce_prefix(producer,wqkv,head,cache_policy)
+            panel = head%2
+            self._prefetch_n256_panel(convolution,history,conv,indices,accepted,wc,
+                head//2,first_batch,batches,panel)
+            self._accumulate_head(projection,producer,x,wqkv,group,head,cache_policy)
+            projection.acquire_result0()
+            following = task+cores
+            if following < qkv_tasks:
+                self._produce_prefix(producer,wqkv,following//groups,cache_policy)
+            vec_sync_all()
+            self._consume_n384_panel(projection,convolution,history,
+                tile_slice(convolution.weight,(CONV_KERNEL,TILE),(panel,0)),
+                q,k,v,gate,conv,indices,group,0,first_batch,batches,lane,head)
+        # These local drains end all persistent QKV lifetimes before Z reuses storage.
+        cube_sync_all()
+        vec_sync_all()
+        first_z = (rank-qkv_tasks%cores+cores)%cores
+        for task in range(first_z,groups*TP8_HEADS,cores):
+            head,group = task//groups,task%groups
+            onchip_rewind(reset_sync_id=True)
+            zprojection = _Core32Projection256(rows,True,defer_b=True,
+                prefetch_results=True,column_panels=1,row_capacity=256)
+            zprojection.weight_l2_cache_ctl = weight_policy
+            zprojection.projection_bf16 = Buffer(MemLoc.UB,dtypes.bfloat16,
+                make_layout((128*TILE,))).view(rows//2,TILE)
+            zprojection.matmul_hidden2(x,wz,group,head)
+            zprojection.acquire_result0()
+            zprojection.cast_result()
+            vec_sync_all()
+            zprojection.publish(gate,group,head,lane,zprojection.projection_bf16)
+            vec_sync_all()
+
+    @jit
+    def _produce_prefix(self,producer,weight,head,policy):
+        producer.prefetch_first(weight,head,policy)
+        for kc in range_constexpr(4):
+            producer.stage_prefetched(weight,head,kc,HIDDEN_SIZE//PROJECTION_KC,
+                policy,defer_l1_read=True)
+
+    @jit
+    def _accumulate_head(self,projection,producer,x,weight,group,head,policy):
+        rows = projection.rows
+        start = group*rows
+        valid = min(rows,max(0,x.shape[0]-start))
+        for kc in range(HIDDEN_SIZE//PROJECTION_KC):
+            a = projection.a_l1.next_write().reinterpret(
+                layout=make_layout((256,PROJECTION_KC)),data_format="nz")
+            mem_copy(a[0:valid,None],x[start:start+valid,kc*PROJECTION_KC:(kc+1)*PROJECTION_KC],
+                options=copy_options(l2_cache_ctl=0))
+            if kc >= 4:
+                producer.stage_prefetched(weight,head,kc,HIDDEN_SIZE//PROJECTION_KC,
+                    policy,defer_l1_read=True)
+            b = producer.l1.next_read()
+            for ks in range(PROJECTION_KC//64):
+                la = projection.l0a.next_write().reinterpret(
+                    layout=make_layout((rows,64)),data_format="nz")
+                lb = projection.l0b.next_write()
+                mem_copy(la,tile_slice(a,(256,64),(0,ks))[0:rows,None])
+                mem_copy(lb,tile_slice(b,(TILE,64),(0,ks)))
+                matmul(projection.l0c0,la,lb,init=kc==0 and ks==0)

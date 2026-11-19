@@ -178,7 +178,7 @@ class _QKVWeightPanelMXFP8Dequant:
     """Produce the current K panel and hand it to Cube through a dedicated L1 ring."""
 
     def __init__(self, width, panel_rows=None, *, direct_cache_ctl=False, raw_workspace=None,
-                 packed_output=False, prefetch_distance=1):
+                 packed_output=False, prefetch_distance=1, decoded_workspace=None, l1_depth=2):
         self.width = width
         self.prefetch_distance = prefetch_distance
         self.direct_cache_ctl = direct_cache_ctl
@@ -187,7 +187,7 @@ class _QKVWeightPanelMXFP8Dequant:
         self.load_rows = 64 if width == 2 * TILE and direct_cache_ctl else self.panel_rows
         self.payload_bytes = self.load_rows * PROJECTION_KC
         self.input_bytes = self.payload_bytes + self.load_rows * _MX_SCALE_PITCH
-        self.l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((width, PROJECTION_KC)), depth=2)
+        self.l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((width, PROJECTION_KC)), depth=l1_depth)
         # Reserve tail space for unpacked register reads.
         scale_guard = 3 * _MX_SCALE_PITCH if packed_output else _MX_SCALE_PITCH
         self.shared_raw_slots = raw_workspace is not None
@@ -206,9 +206,29 @@ class _QKVWeightPanelMXFP8Dequant:
             ) + (shared_raw,)
         else:
             self.raw = RingBuffer(MemLoc.UB, dtypes.uint8, make_layout((1, self.input_bytes + scale_guard)), depth=1 + prefetch_distance)
-        self.decoded = RingBuffer(MemLoc.UB, dtypes.bfloat16,
-                                  make_layout((self.panel_rows, PROJECTION_KC)),
-                                  depth=2 if self.panel_rows >= 32 else 1, data_format="nz")
+        self.shared_decoded_workspace = decoded_workspace is not None
+        if self.shared_decoded_workspace:
+            self.decoded = decoded_workspace
+        else:
+            self.decoded = RingBuffer(MemLoc.UB, dtypes.bfloat16,
+                make_layout((self.panel_rows, PROJECTION_KC)),
+                depth=2 if self.panel_rows >= 32 else 1, data_format="nz")
+
+    @jit
+    def decoded_write(self):
+        slot = self.decoded.next_write()
+        if const_expr(self.shared_decoded_workspace):
+            return slot.reinterpret(dtype=dtypes.bfloat16,
+                layout=make_layout((self.panel_rows, PROJECTION_KC)), data_format="nz")
+        return slot
+
+    @jit
+    def decoded_read(self):
+        slot = self.decoded.next_read()
+        if const_expr(self.shared_decoded_workspace):
+            return slot.reinterpret(dtype=dtypes.bfloat16,
+                layout=make_layout((self.panel_rows, PROJECTION_KC)), data_format="nz")
+        return slot
 
     @jit
     def _copy_panel(self, dst, src, cache_policy):
@@ -245,9 +265,9 @@ class _QKVWeightPanelMXFP8Dequant:
             inputs = self.raw.next_read()
         if const_expr(self.load_rows == rows):
             decode(inputs[None, 0:self.payload_bytes], inputs[None, self.payload_bytes:self.input_bytes],
-                self.decoded.next_write(), weight.fp8_type, rows, scale_offset)
+                self.decoded_write(), weight.fp8_type, rows, scale_offset)
             pair = tile_slice(l1_slot, (2 * rows, PROJECTION_KC), (panel, 0))
-            mem_copy(pair.partition(dim=0, part_id=subblock), self.decoded.next_read())
+            mem_copy(pair.partition(dim=0, part_id=subblock), self.decoded_read())
         else:
             payload = inputs[None, 0:self.payload_bytes].view(self.load_rows, PROJECTION_KC)
             exponents = inputs[None, self.payload_bytes:self.input_bytes].view(self.load_rows, _MX_SCALE_PITCH)
@@ -255,8 +275,8 @@ class _QKVWeightPanelMXFP8Dequant:
             for subpanel in range_constexpr(self.load_rows // rows):
                 source = tile_slice(payload, (rows, PROJECTION_KC), (subpanel, 0))
                 scales = tile_slice(exponents, (rows, _MX_SCALE_PITCH), (subpanel, 0))
-                decode(source, scales, self.decoded.next_write(), weight.fp8_type, rows, scale_offset)
-                mem_copy(pair.partition(dim=0, part_id=subpanel), self.decoded.next_read())
+                decode(source, scales, self.decoded_write(), weight.fp8_type, rows, scale_offset)
+                mem_copy(pair.partition(dim=0, part_id=subpanel), self.decoded_read())
 
     @jit
     def prefetch_first(self, weight, n_tile, cache_policy):
@@ -269,7 +289,7 @@ class _QKVWeightPanelMXFP8Dequant:
                 self._load_raw_panel(weight, n_panel + 2 * ahead, 0, cache_policy)
 
     @jit
-    def stage_prefetched(self, weight, n_tile, k_tile, k_tiles, cache_policy):
+    def stage_prefetched(self, weight, n_tile, k_tile, k_tiles, cache_policy, defer_l1_read=False):
         panels_per_lane = self.width // (2 * self.load_rows)
         subblock = get_subblock_id()
         first_panel = n_tile * (2 * panels_per_lane) + subblock
@@ -294,7 +314,10 @@ class _QKVWeightPanelMXFP8Dequant:
                     next_n_panel = first_panel + 2 * (next_panel % panels_per_lane)
                     self._load_raw_panel(weight, next_n_panel, next_k_tile, cache_policy)
                 self._decode_and_publish_panel(weight, l1_slot, panel, subblock)
-        return self.l1.next_read()
+        if const_expr(defer_l1_read):
+            return l1_slot
+        else:
+            return self.l1.next_read()
 
     @jit
     def stage(self, weight, n_tile, k_tile, cache_policy):
@@ -870,6 +893,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
             producer = _QKVWeightPanelMXFP8Dequant if isinstance(weight_gm, _MXQKVWeight) else _AIVBF16QKVPanel
             mx_panel = (producer(3 * TILE, self.mx_panel_rows, direct_cache_ctl=cache_override,
                 packed_output=self.mxfp8_packed_output,
+                decoded_workspace=getattr(self, "mxfp8_decoded_workspace", None),
                 raw_workspace=self.mxfp8_raw_workspace if cache_override else None,
                 prefetch_distance=2 if cache_override and self.mx_panel_rows == 64
                     and self.mxfp8_packed_output else 1)

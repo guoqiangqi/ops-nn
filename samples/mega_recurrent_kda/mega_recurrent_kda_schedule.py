@@ -25,13 +25,13 @@ from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.tensor import ceil_div, reinterpret, tile_slice
 from typing import NamedTuple
 if __package__:
-    from .mega_recurrent_kda_backend import KDA_STATE_KEY_UNROLL, KDA_STATE_UPDATE_UNROLL, GridScheduleBackendOperations, OutputGateStage, OutputProjectionStage, RecurrentKDAStage, RecurrentStage, S4PipelinedBackendSchedule, SequenceRecurrentStage, TP16S4BackendSchedule, TP4BackendSchedule, TP4HeadPanelBackend, TP4S4BackendSchedule, TP4TPScheduleBackendOperations, TP8BackendSchedule, TP8HeadPanelBackend, TP8TPScheduleBackendOperations, _DelayedGateProjection, _HeadStreamOutput, _RawGateContext, _RawRecurrentContext, _TiledOutputProjectionStage, _head_stream_persistent_raw_round, _run_raw_recurrent_item, _store_raw_gated_item, publish_batch_group_vector_grid_to_cube, publish_vector_grid_to_cube, run_recurrent_wave, run_s4_raw_item
+    from .mega_recurrent_kda_backend import PartialWindowGateProjection, PartialWindowHeadStreamOutput, KDA_STATE_KEY_UNROLL, KDA_STATE_UPDATE_UNROLL, GridScheduleBackendOperations, OutputGateStage, OutputProjectionStage, RecurrentKDAStage, RecurrentStage, S4PipelinedBackendSchedule, SequenceRecurrentStage, TP16S4BackendSchedule, TP4BackendSchedule, TP4HeadPanelBackend, TP4S4BackendSchedule, TP4TPScheduleBackendOperations, TP8BackendSchedule, TP8HeadPanelBackend, TP8TPScheduleBackendOperations, _DelayedGateProjection, _HeadStreamOutput, _RawGateContext, _RawRecurrentContext, _TiledOutputProjectionStage, _head_stream_persistent_raw_round, _run_raw_recurrent_item, _store_raw_gated_item, publish_batch_group_vector_grid_to_cube, publish_vector_grid_to_cube, run_recurrent_wave, run_s4_raw_item
     from .mega_recurrent_kda_common import BETA_TILE, BATCH_TILE, CONV_KERNEL, D, HIDDEN_SIZE, MODEL_HEAD_COUNT, OPROJ_KC, OPROJ_KS, QKV_PANEL_COUNT, ReplayPool, S4_SEQUENCE_LENGTH, S8_SEQUENCE_LENGTH, Schedule, _DecayWorkspace, _decay_data, _QKWorkspace, _qk_data, _qk_tile, _qk_view, TILE, TP16_HEADS, TP16_TP_DEGREE, TP4_HEADS, TP4_TP_DEGREE, TP8_HEADS, TP8_TP_DEGREE, _CheckpointPool, _ConvPool, _checkpoint_batches, _checkpoint_head, replay_batches
-    from .mega_recurrent_kda_frontend import Core32ProjectionSchedule, MultiCoreProjectionSchedule, ProjectionScheduleOperationsFrontendOperations, S4ProjectionScheduleFrontendOperations, S4ProjectionStage, SequenceConvStage, SequenceProjectionStage, TP16GridScheduleFrontendOperations, TP16S4AuxiliarySchedule, TP4AuxiliaryScheduleFrontendOperations, TP4GridScheduleFrontendOperations, TP4S4AuxiliarySchedule, TP8AuxiliaryScheduleFrontendOperations, TP8S4AuxiliarySchedule, TPScheduleFrontendOperations, TailMaskedCore32ProjectionSchedule
+    from .mega_recurrent_kda_frontend import PartialWindowProjectionSchedule, TP8WholeHeadCrossTaskMXFP8Dequant, Core32ProjectionSchedule, MultiCoreProjectionSchedule, ProjectionScheduleOperationsFrontendOperations, S4ProjectionScheduleFrontendOperations, S4ProjectionStage, SequenceConvStage, SequenceProjectionStage, TP16GridScheduleFrontendOperations, TP16S4AuxiliarySchedule, TP4AuxiliaryScheduleFrontendOperations, TP4GridScheduleFrontendOperations, TP4S4AuxiliarySchedule, TP8AuxiliaryScheduleFrontendOperations, TP8S4AuxiliarySchedule, TPScheduleFrontendOperations, TailMaskedCore32ProjectionSchedule
 else:
-    from mega_recurrent_kda_backend import KDA_STATE_KEY_UNROLL, KDA_STATE_UPDATE_UNROLL, GridScheduleBackendOperations, OutputGateStage, OutputProjectionStage, RecurrentKDAStage, RecurrentStage, S4PipelinedBackendSchedule, SequenceRecurrentStage, TP16S4BackendSchedule, TP4BackendSchedule, TP4HeadPanelBackend, TP4S4BackendSchedule, TP4TPScheduleBackendOperations, TP8BackendSchedule, TP8HeadPanelBackend, TP8TPScheduleBackendOperations, _DelayedGateProjection, _HeadStreamOutput, _RawGateContext, _RawRecurrentContext, _TiledOutputProjectionStage, _head_stream_persistent_raw_round, _run_raw_recurrent_item, _store_raw_gated_item, publish_batch_group_vector_grid_to_cube, publish_vector_grid_to_cube, run_recurrent_wave, run_s4_raw_item
+    from mega_recurrent_kda_backend import PartialWindowGateProjection, PartialWindowHeadStreamOutput, KDA_STATE_KEY_UNROLL, KDA_STATE_UPDATE_UNROLL, GridScheduleBackendOperations, OutputGateStage, OutputProjectionStage, RecurrentKDAStage, RecurrentStage, S4PipelinedBackendSchedule, SequenceRecurrentStage, TP16S4BackendSchedule, TP4BackendSchedule, TP4HeadPanelBackend, TP4S4BackendSchedule, TP4TPScheduleBackendOperations, TP8BackendSchedule, TP8HeadPanelBackend, TP8TPScheduleBackendOperations, _DelayedGateProjection, _HeadStreamOutput, _RawGateContext, _RawRecurrentContext, _TiledOutputProjectionStage, _head_stream_persistent_raw_round, _run_raw_recurrent_item, _store_raw_gated_item, publish_batch_group_vector_grid_to_cube, publish_vector_grid_to_cube, run_recurrent_wave, run_s4_raw_item
     from mega_recurrent_kda_common import BETA_TILE, BATCH_TILE, CONV_KERNEL, D, HIDDEN_SIZE, MODEL_HEAD_COUNT, OPROJ_KC, OPROJ_KS, QKV_PANEL_COUNT, ReplayPool, S4_SEQUENCE_LENGTH, S8_SEQUENCE_LENGTH, Schedule, _DecayWorkspace, _decay_data, _QKWorkspace, _qk_data, _qk_tile, _qk_view, TILE, TP16_HEADS, TP16_TP_DEGREE, TP4_HEADS, TP4_TP_DEGREE, TP8_HEADS, TP8_TP_DEGREE, _CheckpointPool, _ConvPool, _checkpoint_batches, _checkpoint_head, replay_batches
-    from mega_recurrent_kda_frontend import Core32ProjectionSchedule, MultiCoreProjectionSchedule, ProjectionScheduleOperationsFrontendOperations, S4ProjectionScheduleFrontendOperations, S4ProjectionStage, SequenceConvStage, SequenceProjectionStage, TP16GridScheduleFrontendOperations, TP16S4AuxiliarySchedule, TP4AuxiliaryScheduleFrontendOperations, TP4GridScheduleFrontendOperations, TP4S4AuxiliarySchedule, TP8AuxiliaryScheduleFrontendOperations, TP8S4AuxiliarySchedule, TPScheduleFrontendOperations, TailMaskedCore32ProjectionSchedule
+    from mega_recurrent_kda_frontend import PartialWindowProjectionSchedule, TP8WholeHeadCrossTaskMXFP8Dequant, Core32ProjectionSchedule, MultiCoreProjectionSchedule, ProjectionScheduleOperationsFrontendOperations, S4ProjectionScheduleFrontendOperations, S4ProjectionStage, SequenceConvStage, SequenceProjectionStage, TP16GridScheduleFrontendOperations, TP16S4AuxiliarySchedule, TP4AuxiliaryScheduleFrontendOperations, TP4GridScheduleFrontendOperations, TP4S4AuxiliarySchedule, TP8AuxiliaryScheduleFrontendOperations, TP8S4AuxiliarySchedule, TPScheduleFrontendOperations, TailMaskedCore32ProjectionSchedule
 if __package__:
     from .mega_recurrent_kda_frontend import S4Auxiliary, S4Projection
     from .mega_recurrent_kda_common import _AIVBF16QKVWeight, _MXQKVWeight
@@ -2377,3 +2377,255 @@ class TP16VariableLengthKDAKernel:
 
 def _preactivate_decay(tp, sequence):
     return tp == TP4_TP_DEGREE and sequence == S4_SEQUENCE_LENGTH
+
+
+class PartialWindowHeadStreamSchedule(_HeadStreamSchedule):
+    """Delay Z until recurrent work begins, publishing each completed pair of heads."""
+
+    def __init__(self):
+        super().__init__(4)
+        self.main = PartialWindowProjectionSchedule(TP8_HEADS, 128, 384)
+        self.main.projection_groups = TP8_HEADS
+        self.main.panel_convolution = True
+        self.aux64 = TP8TPSchedule(TP8_HEADS,128,64,128,Schedule(publish_rows=128,fa_width=64))
+
+    @jit
+    def execute(self, out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+        alog,bias,initial,replay_u,replay_k,replay_decay,conv,indices,accepted,wc,scale,lower,eps):
+        rows = x.shape[0]
+        groups = ceil_div(rows, 128)
+        main_rows = ceil_div(rows, groups * 16) * 16
+        batches = rows // S8_SEQUENCE_LENGTH
+        total = batches * TP8_HEADS
+        rounds = ceil_div(total, 64)
+        self.main.main_policy = dtypes.int32(4)
+        self.main.main(q,k,v,gate,x,wqkv,wz,conv,indices,accepted,wc,TP8_HEADS,main_rows)
+        cube_sync_all()
+        vec_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        main_tasks = groups * TP8_HEADS
+        self._run_auxiliary_on_spare_cores(decay,beta,fa,x,wa,wb,wbeta,main_tasks)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        self.aux64.frontend_fb(decay,fa,wb)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        context = _RawRecurrentContext(q,k,v,decay,beta,initial,replay_u,replay_k,replay_decay,scale,lower)
+        recurrent = RecurrentStage(128,TP8_HEADS,Schedule(state_load_l2_cache_ctl=2),
+            state_buffer_depth=2,preactivated_beta=beta.dtype==dtypes.float32,
+            preactivated_decay=_decay_data(decay).dtype==dtypes.float32,
+            precomputed_qk_norms=isinstance(q,_QKWorkspace))
+        output_gate = OutputGateStage()
+        raw = Buffer(MemLoc.UB,dtypes.float32,make_layout((48,128)))
+        gate_context = _RawGateContext(q,gate,raw,eps)
+        recurrent.load_gate_params(alog,bias)
+        output_gate.load_gamma(gamma)
+        first = get_block_idx()*2+get_subblock_id()
+        recurrent.load_state(tile_slice(_checkpoint_head(initial,first%batches,first//batches),(128,128),(0,0)))
+        zstage = PartialWindowGateProjection(main_rows,0,0,row_capacity=128)
+        for ztask in range(get_block_idx(),groups*TP8_HEADS,32):
+            head,group = ztask//groups,ztask%groups
+            zstage.project_to_gm(x[group*main_rows:(group+1)*main_rows,None],wz,
+                gate[group*main_rows:(group+1)*main_rows,head*TILE:(head+1)*TILE],head,56)
+        warmup = min(self.warmup,rounds-1)
+        for wave in range(warmup):
+            self._recurrent_round(recurrent,context,raw,first,wave,batches,total)
+        cube_sync_block_arrive(PIPE.FIXPIPE,0,mode=0)
+        cube_sync_block_wait(PIPE.S,0,mode=0)
+        cube_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        output = PartialWindowHeadStreamOutput(rows)
+        output.prefetch_panel(wo,0)
+        cube_sync_block_arrive(PIPE.FIXPIPE,15,mode=2)
+        vec_sync_block_wait(PIPE.S,15,mode=2)
+        for wave in range(rounds):
+            if wave >= warmup:
+                self._recurrent_round(recurrent,context,raw,first,wave,batches,total)
+            item = first+wave*64
+            if item < total:
+                _store_raw_gated_item(output_gate,gate_context,item%batches,item//batches,item)
+            vec_sync_block_arrive(PIPE.MTE3,2+wave,mode=2)
+            cube_sync_block_wait(PIPE.S,2+wave,mode=2)
+            cube_sync_block_arrive(PIPE.FIXPIPE,8+wave,mode=0)
+            cube_sync_block_wait(PIPE.S,8+wave,mode=0)
+            before = wave*64//(2*batches)
+            after = min((wave+1)*64,total)//(2*batches)
+            for panel in range(before,after):
+                output.accumulate_panel(q,panel,0)
+                if panel+1 < TP8_HEADS//2:
+                    output.prefetch_panel(wo,panel+1)
+        output.finish(out,0)
+        cube_sync_all()
+        vec_sync_all()
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+
+    @jit
+    def _recurrent_round(self,recurrent,context,raw,first,wave,batches,total):
+        item = first+wave*64
+        following = item+64
+        if item < total:
+            _run_raw_recurrent_item(recurrent,context,item%batches,item//batches,raw,item,
+                checkpoint_prefetched=True,next_batch=following%batches,
+                next_head=following//batches,next_valid=following<total)
+
+    @jit
+    def _run_auxiliary_on_spare_cores(self,decay,beta,fa,x,wa,wb,wbeta,first_core):
+        groups=x.shape[0]//self.aux64.auxiliary_rows
+        workers=get_block_num()-first_core
+        rank=get_block_idx()
+        if rank>=first_core:
+            for task in range(rank-first_core,groups*(1+128//self.aux64.config.fa_width),workers):
+                cube_sync_all()
+                vec_sync_all()
+                self.aux64._run_beta_or_fa_projection(beta,fa,x,wa,wbeta,task,groups)
+
+
+
+
+class PartialWindowHeadStreamTailStage:
+    """Consume the same PA ABI through a separate, Host-selected device receiver."""
+    def __init__(self):
+        self.heads = TP8_HEADS
+        self.pipeline = PartialWindowHeadStreamSchedule()
+
+    @jit
+    def execute(self,out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+        alog,bias,initial,replay_u,replay_k,replay_decay,conv,indices,accepted,wc,
+        scale,lower,eps,auxiliary_first_core):
+        q=q.view((q.shape[0],self.heads*TILE))
+        k=k.view((k.shape[0],self.heads*TILE))
+        v=v.view((v.shape[0],self.heads*TILE))
+        gate=gate.view((gate.shape[0],self.heads*TILE))
+        decay=decay.view((decay.shape[0],self.heads*TILE))
+        beta=beta.view((beta.shape[0],16))
+        alog=alog.view((self.heads,))
+        bias=bias.view((self.heads,TILE))
+        conv=_ConvPool(conv.data,conv.stride0,conv.length,3*self.heads*TILE)
+        wc=wc.view((3,self.heads,CONV_KERNEL,TILE))
+        self.pipeline.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+            gamma,wo,alog,bias,initial,replay_u,replay_k,replay_decay,conv,indices,accepted,wc,scale,lower,eps)
+
+class PartialWindowHeadStreamReceiver(TP8TPOptimizedKernel):
+    def __init__(self,sequence,fp8_type=None,aiv_bf16=False):
+        super().__init__(sequence,fp8_type,aiv_bf16)
+        self.tail_auxiliary=PartialWindowHeadStreamTailStage()
+
+
+class TP8WholeHeadCrossTaskStage(TP8S8Dispatch):
+    """Complete D128 heads with a four-panel prefix staged across local Conv."""
+
+    def __init__(self, heads):
+        super().__init__(heads)
+        self.whole_head = _TP8S8Core32Stage()
+        self.whole_head.mxfp8_qkv_projection = TP8WholeHeadCrossTaskMXFP8Dequant()
+
+    @jit
+    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb,
+        wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay,
+        conv, indices, accepted, wc, scale, lower, eps, main_rows, width, policy, selector):
+        q = q.view((q.shape[0], self.heads * TILE))
+        k = k.view((k.shape[0], self.heads * TILE))
+        v = v.view((v.shape[0], self.heads * TILE))
+        decay = decay.view((decay.shape[0], self.heads * TILE))
+        gate = gate.view((gate.shape[0], self.heads * TILE))
+        beta = beta.view((beta.shape[0], ((self.heads + BETA_TILE - 1) // BETA_TILE) * BETA_TILE))
+        alog = alog.view((self.heads,))
+        bias = bias.view((self.heads, TILE))
+        conv = _ConvPool(conv.data, conv.stride0, conv.length, 3 * self.heads * TILE)
+        wc = wc.view((3, self.heads, CONV_KERNEL, TILE))
+        self.whole_head.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb,
+            wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay,
+            conv, indices, accepted, wc, scale, lower, eps)
+
+
+class TP8WholeHeadCrossTaskReceiver(TP8TPOptimizedKernel):
+    def __init__(self, sequence, fp8_type=None, aiv_bf16=False):
+        super().__init__(sequence, fp8_type, aiv_bf16)
+        self.stage = TP8WholeHeadCrossTaskStage(TP8_HEADS)
+
+
+class TP8ProjectionPipelineKernel:
+    """One compiled callable and SO; original device paths contain no new condition."""
+
+    def __init__(self,sequence,fp8_type=None,aiv_bf16=False):
+        self.sequence=sequence
+        self.fp8_type=fp8_type
+        self.aiv_bf16=aiv_bf16
+
+    @host
+    def run(self, out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+        alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+        checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+        record_s,scale,lower,eps,main_rows,width,policy,selector,cores,mx_scale=0):
+        if const_expr(self.sequence==S8_SEQUENCE_LENGTH and self.fp8_type is None):
+            use_partial = cores==32 and x.shape[0]>128 and x.shape[0]<256
+        else:
+            use_partial = False
+        if const_expr(self.sequence == S8_SEQUENCE_LENGTH and self.fp8_type is not None):
+            use_whole_heads = cores == 32 and x.shape[0] > 256
+        else:
+            use_whole_heads = False
+        if use_whole_heads:
+            receiver = TP8WholeHeadCrossTaskReceiver(self.sequence, self.fp8_type, self.aiv_bf16)
+            receiver.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+        elif use_partial:
+            receiver = PartialWindowHeadStreamReceiver(self.sequence,self.fp8_type,self.aiv_bf16)
+            receiver.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+        else:
+            original = TP8TPOptimizedKernel(self.sequence,self.fp8_type,self.aiv_bf16)
+            if const_expr(original.sequence == S8_SEQUENCE_LENGTH):
+                use_aligned_projection = False
+                if const_expr(original.fp8_type is not None):
+                    rows = x.shape[0]
+                    narrow_groups = ceil_div(rows, 2 * TILE)
+                    narrow_rows = ceil_div(rows, narrow_groups * 16) * 16
+                    wide_groups = rows // TILE
+                    narrow_jobs = narrow_groups * (4 * TP8_HEADS * TILE // 256)
+                    wide_jobs = wide_groups * (4 * TP8_HEADS * TILE // 384)
+                    narrow_wave_work = ceil_div(narrow_jobs, cores) * narrow_rows * 256
+                    wide_wave_work = ceil_div(wide_jobs, cores) * TILE * 384
+                    # Retain existing entries unless every row is covered and full-wave work decreases.
+                    use_aligned_projection = (cores == 32 and selector < 0 and narrow_groups > 1
+                        and rows % TILE == 0 and wide_wave_work < narrow_wave_work)
+                if use_aligned_projection:
+                    projection_groups = ceil_div(x.shape[0], TILE)
+                    projection_jobs = projection_groups * (4 * TP8_HEADS * TILE // 384)
+                    last_wave_begin = (projection_jobs - 1) // cores * cores
+                    main_tail_cores = projection_jobs - last_wave_begin
+                    if main_tail_cores == cores:
+                        # A full wave has no empty cores; prefer Z cores over QKV decoding cores.
+                        main_tail_cores = projection_groups * TP8_HEADS - last_wave_begin
+                        if main_tail_cores < 0:
+                            main_tail_cores = 0
+                        if main_tail_cores > cores:
+                            main_tail_cores = cores
+                    projection_auxiliary_selector = -main_tail_cores
+                    aligned_kernel = TP8AlignedProjectionMXFP8DequantKernel(original.fp8_type, original.aiv_bf16)
+                    aligned_kernel.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                        alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                        checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                        record_s,scale,lower,eps,main_rows,width,policy,projection_auxiliary_selector,mx_scale)
+                elif selector < 0:
+                    tail_kernel = TP8TailAuxiliaryKernel(original.fp8_type, original.aiv_bf16)
+                    tail_kernel.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                        alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                        checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                        record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+                else:
+                    original.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                        alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                        checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                        record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+            else:
+                original.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+
