@@ -1,0 +1,59 @@
+{
+  "stats": {
+    "file": "index/gather_nd/tests/st/arch35/gather_nd_l0_functional.csv",
+    "original_rows": 58,
+    "kept_rows": 47,
+    "dropped": {
+      "EMPTY_TENSOR": 3,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 8,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "gather_nd_L0_002"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "gather_nd_L0_015"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "gather_nd_L0_024"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "gather_nd_L0_036"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "gather_nd_L0_038"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L0_empty_046"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L0_empty_047"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "gather_nd_L0_empty_048"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "gather_nd_L0_bound_051"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "gather_nd_L0_bound_053"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "gather_nd_L0_bound_055"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "stats": {
+    "file": "pooling/avg_pool/tests/st/arch35/avg_pool_l2_exception.csv",
+    "original_rows": 28,
+    "kept_rows": 28,
+    "dropped": {
+      "EMPTY_TENSOR": 0,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 0,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": []
+}

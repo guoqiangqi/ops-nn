@@ -1,0 +1,59 @@
+{
+  "stats": {
+    "file": "index/scatter_add/tests/st/arch35/scatter_add_l0_functional.csv",
+    "original_rows": 45,
+    "kept_rows": 34,
+    "dropped": {
+      "EMPTY_TENSOR": 3,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 8,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L0_006"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L0_015"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L0_022"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L0_023"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L0_026"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L0_empty_032"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L0_empty_033"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_L0_empty_034"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L0_bound_037"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L0_bound_039"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_L0_bound_041"
+    }
+  ]
+}

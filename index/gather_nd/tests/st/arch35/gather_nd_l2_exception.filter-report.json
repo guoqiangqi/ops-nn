@@ -1,0 +1,14 @@
+{
+  "stats": {
+    "file": "index/gather_nd/tests/st/arch35/gather_nd_l2_exception.csv",
+    "original_rows": 16,
+    "kept_rows": 16,
+    "dropped": {
+      "EMPTY_TENSOR": 0,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 0,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": []
+}

@@ -1,0 +1,559 @@
+{
+  "stats": {
+    "file": "index/scatter_add_with_sorted/tests/st/arch35/scatter_add_with_sorted_l1_functional.csv",
+    "original_rows": 466,
+    "kept_rows": 330,
+    "dropped": {
+      "EMPTY_TENSOR": 85,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 51,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_007"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_019"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_029"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_036"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_041"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_057"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_065"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_079"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_106"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_132"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_137"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_161"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_163"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_223"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_225"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_231"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_235"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_248"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_250"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_251"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_258"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_281"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_311"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_334"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_338"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_374"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_375"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_376"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_378"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_382"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_383"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_385"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_386"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_389"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_403"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_404"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_407"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_408"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_413"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_420"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_422"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_425"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_428"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_433"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_434"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_437"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_440"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_443"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_447"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_448"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_450"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_460"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_461"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_462"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_463"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_465"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_466"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_470"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_471"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_476"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_478"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_480"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_481"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_486"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_487"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_489"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_490"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_495"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_497"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_501"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_505"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_510"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_513"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_516"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_522"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_524"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_532"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_541"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_542"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_544"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_548"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_549"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_557"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_559"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_563"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_565"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_573"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_580"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_586"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_593"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_596"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_597"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_598"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_602"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_604"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_611"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_612"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_614"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_617"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_624"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_626"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_628"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_636"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_647"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_651"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_655"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_657"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_662"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_667"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L1_empty_highpre_670"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_684"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_686"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_709"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_720"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_726"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_732"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_752"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_756"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_758"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_762"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_766"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_776"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_792"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_794"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_upboundary_highpre_799"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_853"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_873"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_912"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_920"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_922"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_940"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_982"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_984"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_990"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_991"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L1_999"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "stats": {
+    "file": "index/scatter_add_with_sorted/tests/st/arch35/scatter_add_with_sorted_l0_functional.csv",
+    "original_rows": 50,
+    "kept_rows": 40,
+    "dropped": {
+      "EMPTY_TENSOR": 3,
+      "E8M0_UNSUPPORTED": 0,
+      "OVERSIZED": 7,
+      "MALFORMED": 0
+    }
+  },
+  "dropped_detail": [
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L0_009"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L0_017"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L0_020"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L0_029"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L0_empty_038"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L0_empty_039"
+    },
+    {
+      "reason": "EMPTY_TENSOR",
+      "case": "scatter_add_with_sorted_L0_empty_040"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L0_bound_044"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L0_bound_046"
+    },
+    {
+      "reason": "OVERSIZED",
+      "case": "scatter_add_with_sorted_L0_bound_048"
+    }
+  ]
+}
