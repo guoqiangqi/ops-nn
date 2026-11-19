@@ -166,14 +166,7 @@ __aicore__ inline void FastGeluV2<T, BUFFER_MODE>::Compute(int64_t currentNum)
     // Step 2a: abs_xeps = |x_eps|
     AscendC::Abs(tmp2, tmp1, currentNum);
 
-    // Step 2b: sgn_x = x_eps / abs_xeps
-    // FRES-17: default Div (DivAlgo::INTRINSIC) is a single-instruction, 1-ulp-level
-    // division on dav_3510 and may return 1.0 +/- 1 ulp for a/|a| instead of exactly
-    // 1.0; the negative-side error leaks to the output (external bug
-    // changwei_yezhao#109, case 025 fp32 U[1,2)). PRECISION_0ULP_FTZ_FALSE is the
-    // IEEE-754 correctly-rounded (0-ulp) software path with subnormal support:
-    // a/|a| == +/-1.0 exactly, and 0/0 / inf/inf still yield NaN, matching the
-    // golden model's IEEE division semantics bit-for-bit.
+    // Step 2b: sgn_x = x_eps / abs_xeps (0-ulp divide so a/|a| is exactly +/-1.0)
     static constexpr DivConfig SGN_DIV_CFG = {DivAlgo::PRECISION_0ULP_FTZ_FALSE};
     AscendC::Div<CT, SGN_DIV_CFG>(tmp1, tmp1, tmp2, currentNum);
 
@@ -212,10 +205,7 @@ __aicore__ inline void FastGeluV2<T, BUFFER_MODE>::Compute(int64_t currentNum)
     if constexpr (NEED_CAST) {
         AscendC::LocalTensor<CT> resultFloat = castOutBuf.Get<CT>();
         AscendC::Mul(resultFloat, xCompute, tmp3, currentNum);
-        // FRES-17: CAST_RINT (round-to-nearest-even) matches torch/numpy
-        // .to(float16) rounding; CAST_ROUND (ties-away-from-zero) differed from
-        // golden by 1 fp16 quantum on exact tie values (e.g. fp16 inputs
-        // 0x3435 / 0xAA07). Subnormal targets are unaffected by this change.
+        // CAST_RINT: round-to-nearest-even, matches torch/numpy .to(float16)
         AscendC::Cast(yLocal, resultFloat, AscendC::RoundMode::CAST_RINT, currentNum);
     } else {
         AscendC::Mul(yLocal, xCompute, tmp3, currentNum);

@@ -154,31 +154,31 @@ TEST_F(fast_gelu_v2_test, test_case_fp16)
     AscendC::GmFree(tiling);
 }
 
-// ===================== FRES-16 boundary probes (CI cases 023/025 replicas) =====================
+// ===================== boundary probes =====================
 // Host tiling replicated from op_host/arch35/fast_gelu_v2_tiling_arch35.cpp
 // coreNum=54, ubSize=253952 (-> ubFactor=9056 for fp16/dbl and fp32/dbl), ubBlockSize=32.
-static int64_t F16_CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
-static int64_t F16_CeilAlign(int64_t a, int64_t b) { return F16_CeilDiv(a, b) * b; }
-static int64_t F16_FloorDiv(int64_t a, int64_t b) { return a / b; }
-static int64_t F16_FloorAlign(int64_t a, int64_t b) { return a / b * b; }
+static int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
+static int64_t CeilAlign(int64_t a, int64_t b) { return CeilDiv(a, b) * b; }
+static int64_t FloorDiv(int64_t a, int64_t b) { return a / b; }
+static int64_t FloorAlign(int64_t a, int64_t b) { return a / b * b; }
 
-struct F16HostTiling {
+struct HostTiling {
     int64_t totalNum;
     int64_t blockFactor;
     int64_t ubFactor;
     int64_t blockDim;
 };
 
-static F16HostTiling F16CalcTiling(int64_t totalIdx, bool isFp16, int64_t coreNum, int64_t ubSize)
+static HostTiling CalcHostTiling(int64_t totalIdx, bool isFp16, int64_t coreNum, int64_t ubSize)
 {
     const int64_t ubBlockSize = 32;
     const int64_t MIN_SPLIT_THRESHOLD = 1024;
     const int64_t IO_BUF_NUM = 2, TMP_BUF_FP32_NUM = 5, FP32_BUF_NUM_DB = 7, FP32_BUF_NUM_SB = 5;
     const int64_t FP32B = 4, FP16B = 2;
     bool dbl = (totalIdx > MIN_SPLIT_THRESHOLD);
-    F16HostTiling t;
+    HostTiling t;
     t.totalNum = totalIdx;
-    t.blockFactor = F16_CeilAlign(F16_CeilDiv(totalIdx, coreNum), ubBlockSize);
+    t.blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
     int64_t bpe;
     if (isFp16) {
         int64_t ioBufNum = dbl ? IO_BUF_NUM * 2 : IO_BUF_NUM;
@@ -186,8 +186,8 @@ static F16HostTiling F16CalcTiling(int64_t totalIdx, bool isFp16, int64_t coreNu
     } else {
         bpe = (dbl ? FP32_BUF_NUM_DB : FP32_BUF_NUM_SB) * FP32B;
     }
-    t.ubFactor = F16_FloorAlign(F16_FloorDiv(ubSize, bpe), ubBlockSize);
-    t.blockDim = F16_CeilDiv(totalIdx, t.blockFactor);
+    t.ubFactor = FloorAlign(FloorDiv(ubSize, bpe), ubBlockSize);
+    t.blockDim = CeilDiv(totalIdx, t.blockFactor);
     return t;
 }
 
@@ -200,53 +200,53 @@ static void fast_gelu_v2_kernel_bm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_A
     op.Process();
 }
 
-// ===================== FRES-19 inline golden reference model =====================
-// Bit-exact host replica of the golden model (torch stepwise fp32, the model the
-// offline bitwise gate used): every step is a single IEEE-754 binary32 operation
-// applied in the same order as the kernel. All intermediates are volatile so the
-// compiler can never contract a mul+add pair into an FMA (which would shift the
-// last bit and break the bitwise comparison).
-static inline uint32_t F19BitsF(float f)
+// ===================== inline golden reference model =====================
+// Bit-exact host replica of the golden model (torch stepwise fp32): every step is a
+// single IEEE-754 binary32 operation applied in the same order as the kernel.
+// All intermediates are volatile so the compiler can never contract a mul+add
+// pair into an FMA (which would shift the last bit and break the bitwise
+// comparison).
+static inline uint32_t RefBitsF(float f)
 {
     uint32_t u;
     memcpy(&u, &f, sizeof(u));
     return u;
 }
 
-static inline float F19FromBitsF(uint32_t u)
+static inline float RefFromBitsF(uint32_t u)
 {
     float f;
     memcpy(&f, &u, sizeof(f));
     return f;
 }
 
-static inline float F19AbsF(float f)
+static inline float RefAbsF(float f)
 {
-    return F19FromBitsF(F19BitsF(f) & 0x7FFFFFFFu); // IEEE abs = clear sign bit
+    return RefFromBitsF(RefBitsF(f) & 0x7FFFFFFFu); // IEEE abs = clear sign bit
 }
 
-static inline bool F19IsNanF32(uint32_t bits)
+static inline bool RefIsNanF32(uint32_t bits)
 {
     return ((bits & 0x7F800000u) == 0x7F800000u) && ((bits & 0x007FFFFFu) != 0u);
 }
 
-static inline bool F19IsInfF32(uint32_t bits)
+static inline bool RefIsInfF32(uint32_t bits)
 {
     return (bits & 0x7FFFFFFFu) == 0x7F800000u;
 }
 
-static inline bool F19IsNanF16(uint16_t bits)
+static inline bool RefIsNanF16(uint16_t bits)
 {
     return ((bits & 0x7C00u) == 0x7C00u) && ((bits & 0x03FFu) != 0u);
 }
 
-static inline bool F19IsInfF16(uint16_t bits)
+static inline bool RefIsInfF16(uint16_t bits)
 {
     return (bits & 0x7FFFu) == 0x7C00u;
 }
 
 // Exact fp16 -> fp32 widening (matches the kernel's CAST_NONE promotion).
-static inline float F19HalfToF32(uint16_t h)
+static inline float RefHalfToF32(uint16_t h)
 {
     const uint32_t sign = (uint32_t)(h & 0x8000u) << 16;
     const uint32_t exp = (h >> 10) & 0x1Fu;
@@ -269,13 +269,12 @@ static inline float F19HalfToF32(uint16_t h)
     } else {
         bits = sign | ((exp - 15u + 127u) << 23) | (man << 13);
     }
-    return F19FromBitsF(bits);
+    return RefFromBitsF(bits);
 }
 
 // Round-to-nearest-even fp32 -> fp16, matching torch/numpy .to(float16) and the
-// kernel's CAST_RINT on every finite value (verified bitwise against the dav_3510
-// CPU-sim probe outputs). NaN maps to a quiet NaN (0x7E00), inf stays inf.
-static inline uint16_t F19F32ToHalfRne(uint32_t a)
+// kernel's CAST_RINT. NaN maps to a quiet NaN (0x7E00), inf stays inf.
+static inline uint16_t RefF32ToHalfRne(uint32_t a)
 {
     const uint16_t sign = (uint16_t)((a >> 16) & 0x8000u);
     const uint32_t exp = (a >> 23) & 0xFFu;
@@ -328,15 +327,15 @@ static inline uint16_t F19F32ToHalfRne(uint32_t a)
 //   inner = -0.1444 * (clip(0.7071 * |x|, max 1.769) - 1.769)^2 + 0.5,
 //   sign(x_eps) = clamp(x_eps / |x_eps|, -1, 1), x_eps = x + 1e-12.
 // Constants and op order follow the golden (torch stepwise fp32) model exactly.
-static inline float F19GoldenFp32(float x)
+static inline float GoldenFp32(float x)
 {
     const float eps = 1e-12f;
     volatile float xEps = x + eps;                                 // Step 1
-    volatile float absXEps = F19AbsF(xEps);                        // Step 2a
+    volatile float absXEps = RefAbsF(xEps);                        // Step 2a
     volatile float sign = xEps / absXEps;                          // Step 2b (IEEE divide)
     sign = (sign < -1.0f) ? -1.0f : sign;                          // Step 2c clamp (NaN falls through)
     sign = (sign > 1.0f) ? 1.0f : sign;                            // ... high side
-    volatile float absX = F19AbsF(x);                              // Step 3
+    volatile float absX = RefAbsF(x);                              // Step 3
     volatile float scaled = 0.7071f * absX;                        // Step 4
     volatile float clipped = (scaled < 1.769f) ? scaled : 1.769f;  // Step 5
     volatile float diff = clipped - 1.769f;                        // Step 6
@@ -349,7 +348,7 @@ static inline float F19GoldenFp32(float x)
     return y;
 }
 
-// ===================== FRES-19 inline golden assertions (respond review) =====================
+// ===================== inline golden assertions =====================
 // Asserts every element of a finished probe run against the reference model:
 //  - finite values: bitwise equality (fp16 results are the RNE-rounded fp32 model
 //    outputs, mirroring the kernel's CAST_RINT);
@@ -359,13 +358,11 @@ static inline float F19GoldenFp32(float x)
 //    (0x2A07/0x3413/0x3A2B) and their neighbours are regression sentinels via
 //    the bitwise check;
 //  - NaN/Inf class (inputs +/-inf/NaN and the fp32 x=-1e-12 0/0 corner, i.e.
-//    every element whose reference is NaN): the output must be NaN. The dav_3510
-//    CPU simulator maps NaN to 0x0000 at the final fp32->fp16 CAST (pre-existing
-//    behaviour recorded alongside this operator, bit-identical before/after the
-//    precision fix), so for fp16 probes the recorded sim result is accepted as
-//    well; NaN payloads are never compared.
-static void F19AssertProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16, const uint8_t* xBuf,
-                           const uint8_t* yBuf)
+//    every element whose reference is NaN): the output must be NaN. The CPU
+//    simulator maps NaN to 0x0000 at the final fp32->fp16 CAST, so for fp16
+//    probes 0x0000 is accepted as well; NaN payloads are never compared.
+static void GoldenAssertProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16, const uint8_t* xBuf,
+                              const uint8_t* yBuf)
 {
     const int64_t kMaxDetail = 8; // bound gtest failure output; totals below still fail the case
     int64_t finiteBad = 0;
@@ -377,16 +374,16 @@ static void F19AssertProbe(const char* caseDir, int64_t N, int fillKind, bool is
         if (isFp16) {
             const uint16_t inBits = reinterpret_cast<const uint16_t*>(xBuf)[i];
             const uint16_t gotBits = reinterpret_cast<const uint16_t*>(yBuf)[i];
-            const uint32_t refBits32 = F19BitsF(F19GoldenFp32(F19HalfToF32(inBits)));
-            if (F19IsNanF16(inBits) || F19IsInfF16(inBits) || F19IsNanF32(refBits32)) {
-                const bool nanOk = F19IsNanF16(gotBits) || gotBits == 0x0000u;
+            const uint32_t refBits32 = RefBitsF(GoldenFp32(RefHalfToF32(inBits)));
+            if (RefIsNanF16(inBits) || RefIsInfF16(inBits) || RefIsNanF32(refBits32)) {
+                const bool nanOk = RefIsNanF16(gotBits) || gotBits == 0x0000u;
                 if (!nanOk && ++nanBad <= kMaxDetail) {
                     EXPECT_TRUE(nanOk) << caseDir << " NaN-class element: index=" << i << " input=0x" << std::hex
                                        << inBits << " expected=NaN actual=0x" << gotBits << std::dec;
                 }
                 continue;
             }
-            const uint16_t expBits = F19F32ToHalfRne(refBits32);
+            const uint16_t expBits = RefF32ToHalfRne(refBits32);
             if (gotBits != expBits && ++finiteBad <= kMaxDetail) {
                 EXPECT_EQ(gotBits, expBits) << caseDir << " finite element: index=" << i << " input=0x" << std::hex
                                              << inBits << " expected=0x" << expBits << " actual=0x" << gotBits
@@ -412,10 +409,10 @@ static void F19AssertProbe(const char* caseDir, int64_t N, int fillKind, bool is
         } else {
             const uint32_t inBits = reinterpret_cast<const uint32_t*>(xBuf)[i];
             const uint32_t gotBits = reinterpret_cast<const uint32_t*>(yBuf)[i];
-            const uint32_t expBits = F19BitsF(F19GoldenFp32(F19FromBitsF(inBits)));
-            if (F19IsNanF32(inBits) || F19IsInfF32(inBits) || F19IsNanF32(expBits)) {
-                if (!F19IsNanF32(gotBits) && ++nanBad <= kMaxDetail) {
-                    EXPECT_TRUE(F19IsNanF32(gotBits))
+            const uint32_t expBits = RefBitsF(GoldenFp32(RefFromBitsF(inBits)));
+            if (RefIsNanF32(inBits) || RefIsInfF32(inBits) || RefIsNanF32(expBits)) {
+                if (!RefIsNanF32(gotBits) && ++nanBad <= kMaxDetail) {
+                    EXPECT_TRUE(RefIsNanF32(gotBits))
                         << caseDir << " NaN-class element: index=" << i << " input=0x" << std::hex << inBits
                         << " expected=NaN actual=0x" << gotBits << std::dec;
                 }
@@ -439,13 +436,12 @@ static void F19AssertProbe(const char* caseDir, int64_t N, int fillKind, bool is
     }
 }
 
-
 // Runs one probe: fills input per 'fillKind', runs the kernel, then asserts every
-// element against the inline golden reference model (F19AssertProbe) and finally
+// element against the inline golden reference model (GoldenAssertProbe) and finally
 // writes input.bin/output.bin into the case dir (dump kept for debugging only).
 // fillKind: 0 = fp16 constant 2^-14 (0x0400), 1 = fp32 uniform [1,2) LCG, 2 = fp16 crafted boundary set,
 //           3 = fp32 special values (±0/±inf/NaN/-1e-12 corner), 4 = fp16 special values,
-//           5 = fp16 exact-tie values for the final fp32->fp16 cast (FRES-17)
+//           5 = fp16 exact-tie values for the final fp32->fp16 cast
 template <typename T, int BUFFER_MODE>
 static void RunProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16)
 {
@@ -496,10 +492,9 @@ static void RunProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16)
             p[i] = pat[i % (sizeof(pat) / sizeof(pat[0]))];
         }
     } else if (fillKind == 3) {
-        // FRES-17: fp32 special-value set (cycled).
+        // fp32 special-value set (cycled).
         // -1e-12 (0xAB8CBCCC) is the unique fp32 hit point of x_eps == 0 (0/0);
-        // ±inf / NaN probe the golden NaN-propagation semantics (known Mins/Maxs
-        // divergence class, documented in the FRES-17 delivery).
+        // ±inf / NaN probe the golden NaN-propagation semantics.
         static const uint32_t pat[] = {
             0x00000000U, // +0
             0x80000000U, // -0
@@ -525,7 +520,7 @@ static void RunProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16)
             p[i] = pat[i % (sizeof(pat) / sizeof(pat[0]))];
         }
     } else if (fillKind == 4) {
-        // FRES-17: fp16 special-value set (cycled): ±0, ±inf, ±NaN, min normal/subnormal, ties.
+        // fp16 special-value set (cycled): ±0, ±inf, ±NaN, min normal/subnormal, ties.
         static const uint16_t pat[] = {
             0x0000, // +0
             0x8000, // -0
@@ -549,12 +544,11 @@ static void RunProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16)
             p[i] = pat[i % (sizeof(pat) / sizeof(pat[0]))];
         }
     } else {
-        // FRES-17 (fillKind 5): fp16 exact-tie set — golden fp32-stepwise output lands
-        // EXACTLY halfway between two fp16 neighbors at the final fp32->fp16 cast.
-        // 0x3435/0xAA07: CAST_ROUND (ties-away) differs from golden RNE by 1 quantum —
-        // these MUST flip to golden-identical after the CAST_RINT fix;
-        // 0x2A07/0x3413/0x3A2B: ties where both modes agree (regression guards);
-        // neighbors: non-tie sanity values around the tie inputs.
+        // fp16 exact-tie set: the golden fp32-stepwise output lands exactly halfway
+        // between two fp16 neighbors at the final fp32->fp16 cast.
+        // 0x3435/0xAA07: round-to-nearest-even and ties-away genuinely differ;
+        // 0x2A07/0x3413/0x3A2B: ties where both rounding modes agree (regression guards);
+        // remaining entries: non-tie sanity values around the tie inputs.
         static const uint16_t pat[] = {
             0x2A07, 0x3413, 0x3435, 0x3A2B, 0xAA07,
             0x2A06, 0x2A08, 0x3434, 0x3436, 0xAA06, 0xAA08,
@@ -566,26 +560,22 @@ static void RunProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16)
     }
     memset(y, 0, yByteSize);
 
-    F16HostTiling t = F16CalcTiling(N, isFp16, 54, 253952);
+    HostTiling t = CalcHostTiling(N, isFp16, 54, 253952);
     tilingData->totalNum = t.totalNum;
     tilingData->blockFactor = t.blockFactor;
     tilingData->ubFactor = t.ubFactor;
-    std::cout << "[FRES16] " << caseDir << " N=" << N << " tiling: total=" << t.totalNum
-              << " blockFactor=" << t.blockFactor << " ubFactor=" << t.ubFactor << " blockDim=" << t.blockDim
-              << std::endl;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(0);
-    auto kern = [](GM_ADDR x, GM_ADDR y, GM_ADDR ws, GM_ADDR tl) { fast_gelu_v2_kernel_bm<T, BUFFER_MODE>(x, y, ws, tl); };
+    auto kern = [](GM_ADDR x, GM_ADDR y, GM_ADDR ws, GM_ADDR tl) {
+        fast_gelu_v2_kernel_bm<T, BUFFER_MODE>(x, y, ws, tl);
+    };
     ICPU_RUN_KF(kern, (uint32_t)t.blockDim, x, y, workspace, (uint8_t*)tilingData);
 
     WriteFile(std::string(caseDir) + "/input.bin", x, xByteSize);
     WriteFile(std::string(caseDir) + "/output.bin", y, yByteSize);
 
-    // FRES-19 (respond review): the assertion is part of the test itself, so CI
-    // proves the 0-ulp sign division, round-to-nearest-even and tail handling
-    // without any offline compare step.
-    F19AssertProbe(caseDir, N, fillKind, isFp16, x, y);
+    GoldenAssertProbe(caseDir, N, fillKind, isFp16, x, y);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -593,73 +583,71 @@ static void RunProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16)
     AscendC::GmFree(tilingData);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_onetile)
+TEST_F(fast_gelu_v2_test, boundary_fp16_const_2p14_onetile)
 {
-    RunProbe<half, 1>("fres16_fp16_const_onetile", 9056, 0, true);
+    RunProbe<half, 1>("boundary_fp16_const_onetile", 9056, 0, true);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_tail1)
+TEST_F(fast_gelu_v2_test, boundary_fp16_const_2p14_tail1)
 {
-    RunProbe<half, 1>("fres16_fp16_const_tail1", 9057, 0, true);
+    RunProbe<half, 1>("boundary_fp16_const_tail1", 9057, 0, true);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_fullcover)
+TEST_F(fast_gelu_v2_test, boundary_fp16_const_2p14_fullcover)
 {
-    RunProbe<half, 1>("fres16_fp16_const_fullcover", 54 * 9056, 0, true);
+    RunProbe<half, 1>("boundary_fp16_const_fullcover", 54 * 9056, 0, true);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_straggler1)
+TEST_F(fast_gelu_v2_test, boundary_fp16_const_2p14_straggler1)
 {
-    RunProbe<half, 1>("fres16_fp16_const_straggler1", 54 * 9056 + 1, 0, true);
+    RunProbe<half, 1>("boundary_fp16_const_straggler1", 54 * 9056 + 1, 0, true);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp16_const_2p14_multitile_1m)
+TEST_F(fast_gelu_v2_test, boundary_fp16_const_2p14_multitile_1m)
 {
-    RunProbe<half, 1>("fres16_fp16_const_multitile", 1000000, 0, true);
+    RunProbe<half, 1>("boundary_fp16_const_multitile", 1000000, 0, true);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp16_boundary_set)
+TEST_F(fast_gelu_v2_test, boundary_fp16_edge_set)
 {
-    RunProbe<half, 1>("fres16_fp16_boundary_set", 8192, 2, true);
+    RunProbe<half, 1>("boundary_fp16_edge_set", 8192, 2, true);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp16_small_singlebuffer)
+TEST_F(fast_gelu_v2_test, boundary_fp16_small_singlebuffer)
 {
-    RunProbe<half, 0>("fres16_fp16_small_sb", 256, 0, true);
+    RunProbe<half, 0>("boundary_fp16_small_sb", 256, 0, true);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp32_u12_onetile)
+TEST_F(fast_gelu_v2_test, boundary_fp32_u12_onetile)
 {
-    RunProbe<float, 1>("fres16_fp32_u12_onetile", 9056, 1, false);
+    RunProbe<float, 1>("boundary_fp32_u12_onetile", 9056, 1, false);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp32_u12_multitile)
+TEST_F(fast_gelu_v2_test, boundary_fp32_u12_multitile)
 {
-    RunProbe<float, 1>("fres16_fp32_u12_multitile", 300000, 1, false);
+    RunProbe<float, 1>("boundary_fp32_u12_multitile", 300000, 1, false);
 }
 
-TEST_F(fast_gelu_v2_test, fres16_fp32_u12_tail)
+TEST_F(fast_gelu_v2_test, boundary_fp32_u12_tail)
 {
-    RunProbe<float, 1>("fres16_fp32_u12_tail", 300001, 1, false);
+    RunProbe<float, 1>("boundary_fp32_u12_tail", 300001, 1, false);
 }
 
-// ===================== FRES-17 boundary probes (precision hardening) =====================
-// Exercise the two hardened code points:
-//   1. sgn = x_eps/|x_eps| now uses Div PRECISION_0ULP_FTZ_FALSE (IEEE 0-ulp):
-//      fp32 special values (±0/±inf/NaN/-1e-12 corner) and the x_eps==0 hit point.
-//   2. final fp32->fp16 cast now uses CAST_RINT (RNE): exact-tie values where
-//      CAST_ROUND (ties-away) used to differ from golden by 1 fp16 quantum.
-TEST_F(fast_gelu_v2_test, fres17_fp32_special_values)
+// ===================== precision probes =====================
+// Exercise the IEEE-precision code points: the 0-ulp sign division (fp32 special
+// values incl. the x_eps==0 hit point) and the RNE final fp32->fp16 cast
+// (exact-tie values).
+TEST_F(fast_gelu_v2_test, precision_fp32_special_values)
 {
-    RunProbe<float, 1>("fres17_fp32_special_values", 18112, 3, false);
+    RunProbe<float, 1>("precision_fp32_special_values", 18112, 3, false);
 }
 
-TEST_F(fast_gelu_v2_test, fres17_fp16_special_values)
+TEST_F(fast_gelu_v2_test, precision_fp16_special_values)
 {
-    RunProbe<half, 1>("fres17_fp16_special_values", 8192, 4, true);
+    RunProbe<half, 1>("precision_fp16_special_values", 8192, 4, true);
 }
 
-TEST_F(fast_gelu_v2_test, fres17_fp16_tie_values)
+TEST_F(fast_gelu_v2_test, precision_fp16_tie_values)
 {
-    RunProbe<half, 1>("fres17_fp16_tie_values", 9056, 5, true);
+    RunProbe<half, 1>("precision_fp16_tie_values", 9056, 5, true);
 }
