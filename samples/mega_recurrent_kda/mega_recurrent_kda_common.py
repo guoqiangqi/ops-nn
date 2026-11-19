@@ -1017,3 +1017,58 @@ class _DynamicProjectionOperations(_Core32ProjectionOperations):
     @jit
     def _copy_projection_weight(self, dst, src):
         _copy_weight_with_policy(dst, src, self.weight_l2_cache_ctl)
+
+
+class QKVPairHeadLookaheadMXFP8Dequant(_QKVWeightPanelMXFP8Dequant):
+    """Two N256 L1 slots serve paired heads and a two-K tail prefix; UB stays private."""
+
+    def __init__(self):
+        super().__init__(2 * TILE, 64, direct_cache_ctl=True, packed_output=True, l1_depth=2)
+
+    @jit
+    def _load_head(self, weight, head, kc, policy, paired):
+        raw = self.raw.next_write()
+        payload = raw[None, 0:self.payload_bytes].view(64, PROJECTION_KC)
+        exponent = raw[None, self.payload_bytes:self.input_bytes].view(64, _MX_SCALE_PITCH)
+        panel = 2 * head + get_subblock_id()
+        self._copy_panel(payload, tile_slice(weight.data, (64, PROJECTION_KC), (panel, kc)), policy)
+        # Pair traversal keeps one head in each parity slot. Single-head traversal
+        # alternates K parity, so both slots need a copy of the four-K scale window.
+        if const_expr(paired):
+            refresh = kc % 4 == 0
+        else:
+            refresh = kc % 4 < 2
+        if refresh:
+            self._copy_panel(exponent, tile_slice(weight.scale, (64, _MX_SCALE_PITCH),
+                (panel, kc // 4)), policy)
+
+    @jit
+    def prefetch_pair(self, weight, first_head, policy):
+        self._load_head(weight, first_head, 0, policy, True)
+
+    @jit
+    def stage_pair(self, weight, first_head, kc, policy):
+        target = self.l1.next_write()
+        for panel in range_constexpr(2):
+            following = panel + 1
+            next_k = kc + following // 2
+            if next_k < HIDDEN_SIZE // PROJECTION_KC:
+                self._load_head(weight, first_head + following % 2, next_k, policy, True)
+            self._decode_and_publish_panel(weight, target, panel, get_subblock_id(),
+                scale_offset=(kc % 4) * (PROJECTION_KC // MX_GROUP))
+        return self.l1.next_read()
+
+    @jit
+    def stage_tail(self, weight, head, kc, policy):
+        target = self.l1.next_write()
+        if kc + 1 < HIDDEN_SIZE // PROJECTION_KC:
+            self._load_head(weight, head, kc + 1, policy, False)
+        self._decode_and_publish_panel(weight, target, 0, get_subblock_id(),
+            scale_offset=(kc % 4) * (PROJECTION_KC // MX_GROUP))
+        return target
+
+    @jit
+    def prefetch_tail(self, weight, head, policy):
+        self._load_head(weight, head, 0, policy, False)
+        for kc in range_constexpr(2):
+            self.stage_tail(weight, head, kc, policy)
