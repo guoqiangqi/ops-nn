@@ -32,6 +32,8 @@ public:
     explicit X2PerGroupTiling(gert::TilingContext* context);
     ~X2PerGroupTiling() override = default;
 
+    void Reset(gert::TilingContext* context) override;
+
     // DoTiling(): GetShapeAttrsInfo -> GetPlatformInfo -> IsCapable -> DoOpTiling -> DoLibApiTiling ->
     // GetWorkspaceSize -> PostTiling -> GetTilingKey. First two are swapped vs some headers' numbering.
     ge::graphStatus GetShapeAttrsInfo() override;

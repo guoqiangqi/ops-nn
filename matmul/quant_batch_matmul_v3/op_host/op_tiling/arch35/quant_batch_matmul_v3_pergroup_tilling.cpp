@@ -45,6 +45,12 @@ X2PerGroupTiling::X2PerGroupTiling(gert::TilingContext* context)
     resetFailed_ = !Reset();
 }
 
+void X2PerGroupTiling::Reset(gert::TilingContext* context)
+{
+    TilingBaseClass::Reset(context);
+    resetFailed_ = !Reset();
+}
+
 bool X2PerGroupTiling::Reset()
 {
     bFullLoad_ = false;
