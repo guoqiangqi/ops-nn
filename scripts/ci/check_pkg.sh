@@ -198,7 +198,10 @@ done
 echo "==============================="
 cd "${WORKSPACE}"
 ls
-tar -zcf single.tar.gz single/
+if ! tar -zcf single.tar.gz single/; then
+    echo "[ERROR] package archive creation failed" >&2
+    exit 1
+fi
 ls
 
 # #自定义算子包验证(ascend950)
