@@ -11306,7 +11306,7 @@ def _assert_metadata_plan(module, table, lengths, query_heads, ratio, cores):
     assert table[module.HEADER_CORE_NUM] == cores
     assert table[module.HEADER_CAPACITY] == 1760
     assert table[module.HEADER_GRADIENT_SLOTS] == sum((n + 63) // 64 + 1 for n in lengths) * query_heads * ratio
-    parts = 1 if len(lengths) * query_heads * ratio >= cores else 8
+    parts = 1 if len(lengths) * query_heads * ratio >= cores else 2
     assert table[module.HEADER_STATE_PARTS] == parts
     chunks = [(n + 63) // 64 for n in lengths]
     assert table[module.HEADER_CHUNK_COUNT] == sum(chunks)
@@ -11735,7 +11735,7 @@ def test_staged_chunk_partition_is_complete_and_keeps_gqa_together(metadata_x86,
     _assert_fixed_plans(table, [0,1,64,65,1024], 3, ratio, cores)
 
 
-@pytest.mark.parametrize("tasks,cores,parts", [(1,32,8),(3,32,8),(31,32,8),(32,32,1),(64,32,1),(1,1,1),(1,36,8)])
+@pytest.mark.parametrize("tasks,cores,parts", [(1,32,2),(3,32,2),(31,32,2),(32,32,1),(64,32,1),(1,1,1),(1,36,2)])
 def test_staged_reverse_partition_keeps_each_shard_on_one_core(metadata_x86, tasks, cores, parts):
     table = _table(metadata_x86, [64]*tasks, 1, cores=cores)
     assert table[metadata.HEADER_STATE_PARTS] == parts
