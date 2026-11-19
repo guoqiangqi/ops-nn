@@ -79,8 +79,9 @@ TEST_F(silu_mul_apt_test, test_silu_mul_dynamic)
     const char* dtypeStr = DataTypeName<DTYPE_X>::val;
     std::cout << ">>> Current Test Type: " << dtypeStr << std::endl;
 
-    kernel_ut::SetupTestEnvironment("activation/silu_mul/tests/ut/op_kernel/silu_mul_data", "silu_mul_data");
-    kernel_ut::RunGenData("./silu_mul_data", {"'(2, 4)'", "'(2, 2)'", dtypeStr});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("experimental/activation/silu_mul/tests/ut/op_kernel/silu_mul_data",
+                                                "silu_mul_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./silu_mul_data", {"'(2, 4)'", "'(2, 2)'", dtypeStr}));
     std::string path = kernel_ut::GetTestWorkDir();
 
     size_t M = 2;
@@ -132,5 +133,5 @@ TEST_F(silu_mul_apt_test, test_silu_mul_dynamic)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    kernel_ut::RunCompareData("./silu_mul_data", {dtypeStr});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./silu_mul_data", {dtypeStr}));
 }
