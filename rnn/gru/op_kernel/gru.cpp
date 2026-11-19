@@ -15,12 +15,9 @@
 
 #include "gru_fp32.h"
 #include "gru_tiling_data.h"
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-// A5 fp16 高保真链总开关：1=hiddenMM 全 fp32（含异构注册）；0=仅 fp32 状态链
-// （precast/h_prev 读/状态写），MM 走原 fp16 路径——用于二分定位
-#ifndef GRU_HIPATH_MM
-#define GRU_HIPATH_MM 0
-#endif
+
+#ifndef GRU_HIPATH_READ
+#define GRU_HIPATH_READ 0
 #endif
 
 #include "gru_tiling_key.h"
@@ -39,14 +36,8 @@ __global__ __aicore__ void gru(GM_ADDR x, GM_ADDR wi, GM_ADDR wh, GM_ADDR bi, GM
     const TCubeTiling* __restrict hiddenMMTiling = &(tilingData.hiddenMMParam);
     if constexpr (mmSplit == static_cast<uint32_t>(GRU_TPL_MM_FP16_SPLIT)) {
         GruFP32<half> gruOp;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && GRU_HIPATH_MM
-        // A5 fp16 高保真状态链：hiddenMM 走全 fp32 对象（异构同组单次注册）
-        REGIST_MATMUL_OBJ(&gruOp.pipe, GetSysWorkSpacePtr(), gruOp.inputMM, inputMMTiling, gruOp.hiddenMMFp32,
-                          hiddenMMTiling);
-#else
         REGIST_MATMUL_OBJ(&gruOp.pipe, GetSysWorkSpacePtr(), gruOp.inputMM, inputMMTiling, gruOp.hiddenMM,
                           hiddenMMTiling);
-#endif
 
         gruOp.Init(x, wi, wh, bi, bh, batch_sizes, init_h, y, output_h, r, z, n, n_h, &tilingData, workspace);
         gruOp.Process();
