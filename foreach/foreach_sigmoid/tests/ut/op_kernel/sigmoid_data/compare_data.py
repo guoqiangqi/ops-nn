@@ -39,9 +39,14 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
+        item_size = 2 if d_type in ("float16", "bfloat16_t") else 4
+        if os.path.getsize(gold) % item_size or os.path.getsize(out) % item_size:
+            print("FAILED: incomplete element")
+            data_same = False
+            continue
         tmp_out = _read_as_fp32(out, d_type)
         tmp_gold = _read_as_fp32(gold, d_type)
-        if tmp_out.shape != tmp_gold.shape:
+        if tmp_gold.size == 0 or tmp_out.shape != tmp_gold.shape:
             print("FAILED!")
             print(
                 f"element count mismatch: output {tmp_out.shape}, golden {tmp_gold.shape}"
@@ -63,9 +68,23 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
 
 def get_file_lists(dtype):
-    golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
-    output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
-    return golden_file_lists, output_file_lists
+    if dtype not in ("float16", "float32", "bfloat16_t"):
+        raise ValueError(f"unsupported dtype: {dtype}")
+    golden_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_golden_t_foreach_sigmoid*.bin"))
+    )
+    output_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_output_t_foreach_sigmoid*.bin"))
+    )
+    expected = {
+        os.path.join(
+            curr_dir, os.path.basename(gold).replace("_golden_t_", "_output_t_", 1)
+        )
+        for gold in golden_file_lists
+    }
+    if not golden_file_lists or set(output_file_lists) != expected:
+        raise ValueError("expected matching golden and output files")
+    return golden_file_lists, sorted(expected)
 
 
 def process(d_type):
