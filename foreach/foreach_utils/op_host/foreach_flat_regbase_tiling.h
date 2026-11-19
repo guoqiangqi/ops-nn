@@ -78,7 +78,8 @@ inline void LocateFlatOffset(int64_t flatOffset, uint16_t tensorCount, const int
     tensorOffset = tensorDataCountList[tensorIndex] - 1;
 }
 
-template <uint32_t INPUT_FLOW_COUNT, uint32_t EXTRA_FLOAT_BUFFER_COUNT = 0U, bool USE_OUTPUT_DTYPE = false>
+template <uint32_t INPUT_FLOW_COUNT, uint32_t EXTRA_FLOAT_BUFFER_COUNT = 0U, bool USE_OUTPUT_DTYPE = false,
+          bool MICRO_TENSOR_PARALLEL = false>
 ge::graphStatus Build(gert::TilingContext* context)
 {
     static_assert(INPUT_FLOW_COUNT > 0U, "a flat foreach tiler needs at least one input flow");
@@ -150,11 +151,19 @@ ge::graphStatus Build(gert::TilingContext* context)
     tilingData->tileElems = static_cast<uint32_t>(tileElements);
 
     int64_t elementsPerBlock = MIN_CORE_WORK_BYTES / std::max(storageBytes, outputStorageBytes);
+    const int64_t maxCoreCount = static_cast<int64_t>(std::min<uint64_t>(platformCoreNum, FOREACH_FLAT_MAX_CORE_COUNT));
     int64_t coreCount = 1;
     if (totalDataCount > 0) {
-        coreCount = std::min<int64_t>(
-            static_cast<int64_t>(std::min<uint64_t>(platformCoreNum, FOREACH_FLAT_MAX_CORE_COUNT)),
-            CeilDiv(totalDataCount, elementsPerBlock));
+        coreCount = std::min<int64_t>(maxCoreCount, CeilDiv(totalDataCount, elementsPerBlock));
+        if constexpr (MICRO_TENSOR_PARALLEL) {
+            const int64_t tensorCount64 = static_cast<int64_t>(tensorCount);
+            if (coreCount < maxCoreCount && tensorCount64 > coreCount) {
+                int64_t microCoreCount = std::min<int64_t>(maxCoreCount, tensorCount64);
+                int64_t microElementsPerBlock = std::max<int64_t>(1, CeilDiv(totalDataCount, microCoreCount));
+                elementsPerBlock = microElementsPerBlock;
+                coreCount = std::min<int64_t>(microCoreCount, CeilDiv(totalDataCount, microElementsPerBlock));
+            }
+        }
     }
 
     if (totalDataCount == 0) {

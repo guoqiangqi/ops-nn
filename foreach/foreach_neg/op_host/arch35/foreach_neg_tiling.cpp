@@ -146,8 +146,8 @@ static ge::graphStatus ForeachNegTilingFunc(gert::TilingContext* context)
     }
 
     // arch35/SIMD: flat RegBase transport, aligned with ForeachAddList.
-    // Reuse the foreach_add_list flat tiling path; tiny-tensor core splitting is not enabled yet.
-    return ForeachFlatRegbaseTiling::Build<1>(context);
+    // MICRO_TENSOR_PARALLEL spreads lists of tiny tensors over the available cores.
+    return ForeachFlatRegbaseTiling::Build<1, 0U, false, true>(context);
 }
 
 static ge::graphStatus TilingParseForForeachNeg([[maybe_unused]] gert::TilingParseContext* context)
