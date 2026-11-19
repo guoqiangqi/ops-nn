@@ -33,12 +33,12 @@ protected:
     static Shape ReadShape(const gert::StorageShape* shape);
     static bool IsContinuous(const Shape& shape, const gert::Stride* strides);
     ge::graphStatus ReportFailure(Status status, const char* reason) const;
-    Status PlanResources();
     virtual SortLib::SortTilingResult ComputeSortPlan();
-    Status SelectPlan(uint64_t usableUbBytes, uint64_t workspaceLimit);
-    Status PlanWorkspace(uint64_t workspaceLimit);
+    Status SelectSimtPlan(uint64_t usableUbBytes);
+    Status SelectSimdPlan(uint64_t usableUbBytes);
+    Status PlanWorkspace(uint64_t addressableWorkspaceBytes);
     static uint64_t Phase3UbBytes(uint32_t indicesTile, uint32_t columnTile, uint32_t keyBytes, uint32_t permBytes,
-                                  uint32_t valueBytes);
+                                  uint32_t valueBytes, bool accumulate);
 
     Shape selfShape_;
     Shape valueShape_;

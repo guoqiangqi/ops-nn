@@ -20,6 +20,29 @@
 namespace {
 enum class FormatTarget { NONE, SELF, VALUES, INDICES, OUTPUT };
 
+class TestGlobalSortHostTiling : public optiling::IndexPutV2GlobalSortTiling {
+public:
+    TestGlobalSortHostTiling(gert::TilingContext* context, int fault)
+        : IndexPutV2GlobalSortTiling(context), fault_(fault)
+    {}
+
+private:
+    SortLib::SortTilingResult ComputeSortPlan() override
+    {
+        SortLib::SortTilingResult result{};
+        if (fault_ == 20) {
+            result.errCode = 1;
+        } else if (fault_ == 21) {
+            result.numTileData = result.tileCount = 1; // Incomplete coverage of M=10.
+            result.coreNumNeed = 1;
+        } else {
+            ADD_FAILURE() << "empty/M=1 must bypass SortLib planning";
+        }
+        return result;
+    }
+    int fault_;
+};
+
 struct Result {
     bool routed = false;
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -149,7 +172,12 @@ Result RunGlobalSortHost(bool deterministic, bool accumulate, ge::DataType value
     auto* saved = runtime->values[runtime->input_size + gert::TilingContext::kOutputDynUBufSize];
     if (fault == 7)
         runtime->values[runtime->input_size + gert::TilingContext::kOutputDynUBufSize] = nullptr;
-    result.status = optiling::TilingIndexPutV2GlobalSort(ctx);
+    if (fault >= 20) {
+        TestGlobalSortHostTiling tiling(ctx, fault);
+        result.status = tiling.DoTiling();
+    } else {
+        result.status = optiling::TilingIndexPutV2GlobalSort(ctx);
+    }
     if (fault == 9) {
         runtime->values[platformSlot] = savedPlatform;
     }
@@ -307,7 +335,6 @@ TEST(IndexPutV2GlobalSortKeys, NewKeysHaveDedicatedHighBit)
 #include "../../../../common/index_put_v2_global_sort_plan.h"
 using IndexPutV2::IndexPutV2GlobalSortTilingData;
 using namespace IndexPutV2::GlobalSortPlan;
-#include <functional>
 namespace {
 class TestGlobalSortPlanner : public optiling::IndexPutV2GlobalSortTiling {
 public:
@@ -329,23 +356,12 @@ public:
     Status Select(uint64_t ub, uint64_t sortBytes, uint64_t limit)
     {
         sortResult_.workspaceBytes = sortBytes;
-        return SelectPlan(ub, limit);
-    }
-    Status Resources(uint64_t ub, uint32_t& blocks, uint64_t& local,
-                     std::function<SortLib::SortTilingResult()> callback)
-    {
-        ubSize_ = ub;
-        callback_ = callback;
-        const auto status = PlanResources();
-        blocks = blockDim_;
-        local = localMemoryBytes_;
-        return status;
+        const auto status = tilingData_.phase3Mode == 1 ? SelectSimtPlan(ub) : SelectSimdPlan(ub);
+        return status == Status::SUPPORTED ? PlanWorkspace(limit) : status;
     }
 
 private:
-    SortLib::SortTilingResult ComputeSortPlan() override { return callback_(); }
     IndexPutV2GlobalSortTilingData& result_;
-    std::function<SortLib::SortTilingResult()> callback_;
 };
 Status Workspace(IndexPutV2GlobalSortTilingData& data, uint64_t sortBytes, bool accumulate, uint64_t limit)
 {
@@ -358,16 +374,10 @@ Status SelectPlan(IndexPutV2GlobalSortTilingData& data, uint32_t cores, uint64_t
     TestGlobalSortPlanner planner(data, cores, accumulate, bytes);
     return planner.Select(ub, sortBytes, limit);
 }
-uint64_t Phase3UbBytes(uint32_t indices, uint32_t columns, uint32_t keyBytes, uint32_t permBytes, uint32_t valueBytes)
+uint64_t Phase3UbBytes(uint32_t indices, uint32_t columns, uint32_t keyBytes, uint32_t permBytes, uint32_t valueBytes,
+                       bool accumulate = true)
 {
-    return TestGlobalSortPlanner::Phase3UbBytes(indices, columns, keyBytes, permBytes, valueBytes);
-}
-template <typename Callback>
-Status Resources(IndexPutV2GlobalSortTilingData& data, uint32_t cores, uint64_t ub, bool accumulate, uint32_t bytes,
-                 uint32_t& blocks, uint64_t& local, Callback callback)
-{
-    TestGlobalSortPlanner planner(data, cores, accumulate, bytes);
-    return planner.Resources(ub, blocks, local, [callback] { return callback(); });
+    return TestGlobalSortPlanner::Phase3UbBytes(indices, columns, keyBytes, permBytes, valueBytes, accumulate);
 }
 } // namespace
 
@@ -467,18 +477,24 @@ TEST(IndexPutV2GlobalSortPlan, V2RowOnlyPartition)
     EXPECT_EQ(td.colBlockFactor, 64);
     EXPECT_EQ(td.colTailBlockFactor, 64);
 }
-TEST(IndexPutV2GlobalSortPlan, V2WideSlicesStayOnRowCore)
+TEST(IndexPutV2GlobalSortPlan, SimdSplitsWideSlicesAndSimtKeepsRows)
 {
     for (bool accumulate : {false, true}) {
         for (int64_t m : {1, 2, 8, 97}) {
             IndexPutV2GlobalSortTilingData td{};
             ASSERT_EQ(Metadata({13, 4097}, {m, 4097}, {1, 0}, {{m}}, 2, td), Status::SUPPORTED);
             ASSERT_EQ(SelectPlan(td, 56, 192 * 1024, 0, accumulate, 2, SIZE_MAX), Status::SUPPORTED);
-            EXPECT_EQ(td.cols, 1);
-            EXPECT_EQ(td.colBlockFactor, 4097);
-            EXPECT_EQ(td.colTailBlockFactor, 4097);
+            EXPECT_LE(td.rows * td.cols, 56);
+            EXPECT_EQ((td.cols - 1) * td.colBlockFactor + td.colTailBlockFactor, td.a);
+            if (m == 2 || m == 8) {
+                EXPECT_GT(td.cols, 1);
+                EXPECT_EQ(td.colBlockFactor * 2 % 512, 0);
+                EXPECT_GE(td.colTailBlockFactor * 2, 512);
+            } else {
+                EXPECT_EQ(td.cols, 1);
+            }
             EXPECT_EQ(td.phase3Mode, m == 1 ? 1 : 0);
-            EXPECT_EQ(td.ubFactor, m == 1 ? 1 : 1024);
+            EXPECT_EQ(td.ubFactor, m == 1 ? 1 : td.colBlockFactor);
             EXPECT_EQ((td.rows - 1) * td.rowBlockFactor + td.rowTailBlockFactor, m);
         }
     }
@@ -495,19 +511,68 @@ TEST(IndexPutV2GlobalSortPlan, TileSearchAndResourceFailure)
     IndexPutV2GlobalSortTilingData td{};
     ASSERT_EQ(Metadata({13, 4097}, {65537, 4097}, {1, 0}, {{65537}}, 4, td), Status::SUPPORTED);
     ASSERT_EQ(SelectPlan(td, 56, 192 * 1024, 0, true, 4, SIZE_MAX), Status::SUPPORTED);
-    EXPECT_EQ(td.indicesFactor, 256);
-    EXPECT_EQ(td.ubFactor, 1024);
-    ASSERT_EQ(SelectPlan(td, 56, 128, 0, true, 4, SIZE_MAX), Status::SUPPORTED);
-    EXPECT_LE(Phase3UbBytes(td.indicesFactor, td.ubFactor, td.keyBytes, td.permBytes, 4), 128);
-    EXPECT_EQ(SelectPlan(td, 56, 127, 0, true, 4, SIZE_MAX), Status::RESOURCE_ERROR);
+    EXPECT_GT(td.indicesFactor, 256);
+    EXPECT_EQ(td.ubFactor, 4097);
+    EXPECT_LE(Phase3UbBytes(td.indicesFactor, td.ubFactor, td.keyBytes, td.permBytes, 4), 192 * 1024);
+    ASSERT_EQ(SelectPlan(td, 56, 160, 0, true, 4, SIZE_MAX), Status::SUPPORTED);
+    EXPECT_LE(Phase3UbBytes(td.indicesFactor, td.ubFactor, td.keyBytes, td.permBytes, 4), 160);
+    EXPECT_EQ(SelectPlan(td, 56, 159, 0, true, 4, SIZE_MAX), Status::RESOURCE_ERROR);
+    ASSERT_EQ(SelectPlan(td, 56, 96, 0, false, 4, SIZE_MAX), Status::SUPPORTED);
+    EXPECT_LE(Phase3UbBytes(td.indicesFactor, td.ubFactor, td.keyBytes, td.permBytes, 4, false), 96);
     EXPECT_EQ(SelectPlan(td, 56, 192 * 1024, 0, true, 4, 1), Status::RESOURCE_ERROR);
+}
+TEST(IndexPutV2GlobalSortPlan, SimdColumnTailAndWorkspaceStayIndependent)
+{
+    for (uint32_t valueBytes : {1U, 2U, 4U, 8U}) {
+        for (int64_t columns : {int64_t(512 / valueBytes + 1), int64_t(4097)}) {
+            IndexPutV2GlobalSortTilingData td{};
+            ASSERT_EQ(Metadata({13, columns}, {2, columns}, {1, 0}, {{2}}, valueBytes, td), Status::SUPPORTED);
+            ASSERT_EQ(SelectPlan(td, 56, 192 * 1024, 0, false, valueBytes, SIZE_MAX), Status::SUPPORTED);
+            EXPECT_LE(td.rows * td.cols, 56);
+            EXPECT_EQ((td.cols - 1) * td.colBlockFactor + td.colTailBlockFactor, columns);
+            if (columns == 512 / valueBytes + 1) {
+                EXPECT_EQ(td.cols, 1); // A 512B block plus a tiny tail must not create a second column core.
+            } else {
+                EXPECT_GT(td.cols, 1);
+                EXPECT_GE(td.colTailBlockFactor * valueBytes, 512);
+            }
+            const auto columnsWorkspace = td.userWorkspaceBytes;
+            td.cols = 1;
+            ASSERT_EQ(Workspace(td, 0, false, SIZE_MAX), Status::SUPPORTED);
+            EXPECT_EQ(td.userWorkspaceBytes, columnsWorkspace);
+        }
+    }
+    auto launch = RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, 0, 262144, 4097, 2);
+    ASSERT_EQ(launch.status, ge::GRAPH_SUCCESS);
+    EXPECT_GT(launch.data.cols, 1);
+    EXPECT_EQ(launch.blocks, launch.data.rows * launch.data.cols);
+}
+TEST(IndexPutV2GlobalSortPlan, SimdBudgetMatchesBuffersAndUsesColumnTiles)
+{
+    EXPECT_EQ(Phase3UbBytes(8, 64, 4, 8, 2, true), 32 + 64 + 2 * 128 + 256);
+    EXPECT_EQ(Phase3UbBytes(8, 64, 4, 8, 2, false), 32 + 64 + 128);
+    for (uint32_t keyBytes : {4U, 8U}) {
+        for (uint32_t permBytes : {4U, 8U}) {
+            IndexPutV2GlobalSortTilingData td{};
+            ASSERT_EQ(Metadata({13, 1000003}, {257, 1000003}, {1, 0}, {{257}}, 2, td), Status::SUPPORTED);
+            td.keyBytes = keyBytes;
+            td.permBytes = permBytes;
+            ASSERT_EQ(SelectPlan(td, 56, 192 * 1024, 0, true, 2, SIZE_MAX), Status::SUPPORTED);
+            EXPECT_GT(td.ubFactor, 1024);
+            EXPECT_LT(td.ubFactor, td.colBlockFactor);
+            EXPECT_GT(td.indicesFactor, 0);
+            EXPECT_LE(td.indicesFactor, td.rowBlockFactor);
+            EXPECT_LE(Phase3UbBytes(td.indicesFactor, td.ubFactor, keyBytes, permBytes, 2), 192 * 1024);
+        }
+    }
 }
 TEST(IndexPutV2GlobalSortPlan, WorkspaceBudgetHasNoEightGiBLimit)
 {
     IndexPutV2GlobalSortTilingData td{};
     ASSERT_EQ(Metadata({1, 2147483649LL}, {1, 2147483649LL}, {1, 0}, {{1}}, 4, td), Status::SUPPORTED);
     ASSERT_EQ(Workspace(td, 0, false, SIZE_MAX), Status::SUPPORTED);
-    EXPECT_EQ(td.userWorkspaceBytes, 384);
+    EXPECT_EQ(td.userWorkspaceBytes, 128); // M=1 only retains its linear key.
+    ASSERT_EQ(Metadata({1, 2147483649LL}, {2, 2147483649LL}, {1, 0}, {{2}}, 4, td), Status::SUPPORTED);
     ASSERT_EQ(Workspace(td, 9ULL << 30, false, SIZE_MAX), Status::SUPPORTED);
     EXPECT_GT(td.userWorkspaceBytes, 8ULL << 30);
 }
@@ -526,29 +591,17 @@ TEST(IndexPutV2GlobalSortPlan, SharedValuesLayoutAndReasons)
 }
 TEST(IndexPutV2GlobalSortPlan, SortFailureAndEmptyResources)
 {
-    IndexPutV2GlobalSortTilingData td{};
-    ASSERT_EQ(Metadata({13, 4}, {10, 4}, {1, 0}, {{10}}, 4, td), Status::SUPPORTED);
-    uint32_t blocks = 0;
-    uint64_t workspaceBytes = 0;
-    uint64_t local = 0;
-    auto failure = [](auto...) {
-        SortLib::SortTilingResult r{};
-        r.errCode = 1;
-        return r;
-    };
-    EXPECT_EQ(Resources(td, 56, 192 * 1024, true, 4, blocks, local, failure), Status::RESOURCE_ERROR);
-    EXPECT_EQ(Resources(td, 56, 32768, true, 4, blocks, local, failure), Status::RESOURCE_ERROR);
-    auto shortSort = [](auto...) {
-        SortLib::SortTilingResult r{};
-        r.numTileData = 1;
-        r.tileCount = 1;
-        return r;
-    };
-    EXPECT_EQ(Resources(td, 56, 192 * 1024, true, 4, blocks, local, shortSort), Status::RESOURCE_ERROR);
-    ASSERT_EQ(Metadata({13, 4}, {0, 4}, {1, 0}, {{0}}, 4, td), Status::SUPPORTED);
-    ASSERT_EQ(Resources(td, 56, 192 * 1024, true, 4, blocks, local, failure), Status::SUPPORTED);
-    EXPECT_EQ(blocks, 1);
-    EXPECT_EQ(local, 0);
+    for (int fault : {20, 21})
+        EXPECT_EQ(RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, fault).status, ge::GRAPH_FAILED);
+    const auto empty = RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, 22, 192 * 1024, 4, 0);
+    ASSERT_EQ(empty.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(empty.blocks, 1);
+    EXPECT_EQ(empty.data.userWorkspaceBytes, 0);
+    const auto single = RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, 22, 192 * 1024, 4097, 1);
+    ASSERT_EQ(single.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(single.blocks, 1);
+    EXPECT_EQ(single.data.userWorkspaceBytes, 128);
+    EXPECT_EQ(single.data.numTileData, 0);
 }
 TEST(IndexPutV2GlobalSortPlan, ConservativePhase3Layouts)
 {

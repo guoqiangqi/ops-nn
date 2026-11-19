@@ -30,6 +30,7 @@ constexpr int64_t INVALID_KEY = -1;
 constexpr uint32_t GLOBAL_SORT_PHASE3_SIMT = 1;
 constexpr uint32_t GLOBAL_SORT_TILING_ABI_BYTES = 504;
 constexpr uint32_t FP32_VECTOR_LANES = 64;
+constexpr uint32_t VALUE_BUFFER_DEPTH = 2;
 constexpr int64_t KEY_CACHE_UNSET = -1;
 constexpr uint32_t INDEX_BASES_BYTES = GLOBAL_SORT_MAX_DIMS * sizeof(uint64_t);
 constexpr uint32_t INDEX_SIZES_BYTES = GLOBAL_SORT_MAX_DIMS * sizeof(int64_t);
@@ -132,6 +133,18 @@ public:
                                      const IndexPutV2GlobalSortTilingData& tilingData)
         : tilingData_(tilingData), updateCount_(tilingData.m), rowPartitionCount_(tilingData.rows)
     {
+        blockId_ = GetBlockIdx();
+        rowPartitionId_ = blockId_ / tilingData.cols;
+        columnPartitionId_ = blockId_ % tilingData.cols;
+        if (rowPartitionId_ >= rowPartitionCount_)
+            return; // Idle launch blocks still participate in the caller's SyncAll().
+        sortedRowBegin_ = int64_t(rowPartitionId_) * tilingData.rowBlockFactor;
+        sortedRowEnd_ = sortedRowBegin_ + (rowPartitionId_ + 1 == rowPartitionCount_ ? tilingData.rowTailBlockFactor :
+                                                                                       tilingData.rowBlockFactor);
+        sliceBeginOffset_ = int64_t(columnPartitionId_) * tilingData.colBlockFactor;
+        sliceEndOffset_ = sliceBeginOffset_ + (columnPartitionId_ + 1 == tilingData.cols ?
+                                                   tilingData.colTailBlockFactor :
+                                                   tilingData.colBlockFactor);
         sortedKeysGm_.SetGlobalBuffer(reinterpret_cast<__gm__ KeyT*>(workspace + tilingData.wsSorted));
         originalUpdateRowsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ PermT*>(workspace + tilingData.wsPerm));
         valuesGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(values));
@@ -141,27 +154,40 @@ public:
         pipe.InitBuffer(sortedKeyBuf_, AlignUbBytes(tilingData.indicesFactor * sizeof(KeyT)));
         pipe.InitBuffer(originalUpdateRowBuf_, AlignUbBytes(tilingData.indicesFactor * sizeof(PermT)));
         pipe.InitBuffer(valueScratchBuf_, AlignUbBytes(tilingData.ubFactor * sizeof(T)));
-        pipe.InitBuffer(sumBuf_, AlignUbBytes(tilingData.ubFactor * sizeof(float)));
         sortedKeysLocal_ = sortedKeyBuf_.Get<KeyT>();
         originalUpdateRowsLocal_ = originalUpdateRowBuf_.Get<PermT>();
         valueScratchLocal_ = valueScratchBuf_.Get<T>();
-        sumLocal_ = sumBuf_.Get<float>();
-        blockId_ = GetBlockIdx();
-        // The current Phase 3 plan assigns one sorted-row partition per active block.
-        rowPartitionId_ = blockId_;
-        sortedRowBegin_ = int64_t(rowPartitionId_) * tilingData.rowBlockFactor;
-        sortedRowEnd_ = sortedRowBegin_ + (rowPartitionId_ + 1 == rowPartitionCount_ ? tilingData.rowTailBlockFactor :
-                                                                                       tilingData.rowBlockFactor);
-        sliceBeginOffset_ = 0;
-        sliceElementCount_ = tilingData.a;
+        if constexpr (ACCUMULATE) {
+            pipe.InitBuffer(valuePrefetchBuf_, AlignUbBytes(tilingData.ubFactor * sizeof(T)));
+            pipe.InitBuffer(sumBuf_, AlignUbBytes(tilingData.ubFactor * sizeof(float)));
+            valuePrefetchLocal_ = valuePrefetchBuf_.Get<T>();
+            sumLocal_ = sumBuf_.Get<float>();
+            for (uint32_t slot = 0; slot < VALUE_BUFFER_DEPTH; ++slot) {
+                valueReadyEvents_[slot] = static_cast<event_t>(pipe.AllocEventID<HardEvent::MTE2_V>());
+                valueReadEvents_[slot] = static_cast<event_t>(pipe.AllocEventID<HardEvent::V_MTE2>());
+            }
+        }
+    }
+
+    __aicore__ inline ~GlobalSortSimd()
+    {
+        if constexpr (ACCUMULATE) {
+            if (rowPartitionId_ < rowPartitionCount_) {
+                // AccumulateRunTile drains both slots before returning; no event is still signalled.
+                for (uint32_t slot = 0; slot < VALUE_BUFFER_DEPTH; ++slot) {
+                    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(valueReadyEvents_[slot]);
+                    GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(valueReadEvents_[slot]);
+                }
+            }
+        }
     }
 
     __aicore__ inline void ProcessLocalRuns()
     {
-        if (blockId_ >= rowPartitionCount_)
+        if (rowPartitionId_ >= rowPartitionCount_)
             return;
         if constexpr (ACCUMULATE) {
-            if (rowPartitionCount_ > 1) {
+            if (rowPartitionCount_ > 1 && columnPartitionId_ == 0) {
                 // Each partition owns FRONT (2 * id) and REAR (2 * id + 1) slots.
                 // Clear both: a slot with no boundary run must not retain an old workspace key.
                 PublishEdgeKey(2 * rowPartitionId_, INVALID_KEY);
@@ -185,13 +211,12 @@ public:
                 const bool continuesToNextPartition = runEnd == sortedRowEnd_ &&
                                                       nextPartitionFirstKey == outputSliceBaseOffset;
                 if constexpr (ACCUMULATE) {
-                    if (continuesFromPreviousPartition || continuesToNextPartition)
+                    if (columnPartitionId_ == 0 && (continuesFromPreviousPartition || continuesToNextPartition))
                         PublishEdgeKey(2 * rowPartitionId_ + (continuesToNextPartition ? 1 : 0),
                                        outputSliceBaseOffset); // A run spanning this whole partition uses REAR only.
                 }
-                for (int64_t sliceTileOffset = sliceBeginOffset_; sliceTileOffset < sliceElementCount_;
-                     sliceTileOffset += tilingData_.ubFactor) {
-                    const int64_t remainingSliceElements = sliceElementCount_ - sliceTileOffset;
+                for (int64_t sliceTileOffset = sliceBeginOffset_; sliceTileOffset < sliceEndOffset_;) {
+                    const int64_t remainingSliceElements = sliceEndOffset_ - sliceTileOffset;
                     const uint32_t tileElementCount = tilingData_.ubFactor < remainingSliceElements ?
                                                           tilingData_.ubFactor :
                                                           remainingSliceElements;
@@ -227,6 +252,7 @@ public:
                                 tileElementCount);
                         valueCopyOutPending_ = true;
                     }
+                    sliceTileOffset += tileElementCount;
                 }
             }
             runBegin = runEnd;
@@ -238,16 +264,15 @@ public:
         const uint64_t edgeSlotStrideElements = tilingData_.edgeSlotPitch / FP32_BYTES;
         // Precondition: the caller ran SyncAll(), completing local-run DMA/vector accesses.
         valueVectorReadPending_ = valueCopyOutPending_ = sumCopyOutPending_ = false;
-        if (blockId_ >= rowPartitionCount_)
+        if (rowPartitionId_ >= rowPartitionCount_)
             return;
         const int64_t outputSliceBaseOffset = sortedKeysGm_.GetValue(sortedRowEnd_ - 1);
         if (outputSliceBaseOffset < 0 || sortedRowEnd_ == updateCount_ ||
             sortedKeysGm_.GetValue(sortedRowEnd_) != outputSliceBaseOffset ||
             (sortedRowBegin_ && sortedKeysGm_.GetValue(sortedRowBegin_ - 1) == outputSliceBaseOffset))
             return;
-        for (int64_t sliceTileOffset = sliceBeginOffset_; sliceTileOffset < sliceElementCount_;
-             sliceTileOffset += tilingData_.ubFactor) {
-            const int64_t remainingSliceElements = sliceElementCount_ - sliceTileOffset;
+        for (int64_t sliceTileOffset = sliceBeginOffset_; sliceTileOffset < sliceEndOffset_;) {
+            const int64_t remainingSliceElements = sliceEndOffset_ - sliceTileOffset;
             const uint32_t tileElementCount = tilingData_.ubFactor < remainingSliceElements ? tilingData_.ubFactor :
                                                                                               remainingSliceElements;
             // MTE3 may still be reading the previous boundary partial from the sum buffer.
@@ -309,6 +334,7 @@ public:
                     break;
             }
             AddSelfAndStoreTile(outputSliceBaseOffset, sliceTileOffset, tileElementCount);
+            sliceTileOffset += tileElementCount;
         }
     }
 
@@ -409,7 +435,21 @@ private:
             sumCopyOutPending_ = false;
         }
         Duplicate(sumLocal_, 0.0f, tileElementCount);
-        for (int64_t permTileBegin = runBegin; permTileBegin < runEnd; permTileBegin += tilingData_.indicesFactor) {
+        // Slot 0 also serves old-self/output/merge accesses outside this pipeline.
+        if (valueVectorReadPending_) {
+            const event_t vectorToCopyInEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+            SetFlag<HardEvent::V_MTE2>(vectorToCopyInEvent);
+            WaitFlag<HardEvent::V_MTE2>(vectorToCopyInEvent);
+            valueVectorReadPending_ = false;
+        }
+        if (valueCopyOutPending_) {
+            const event_t copyOutToCopyInEvent = static_cast<event_t>(
+                GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+            SetFlag<HardEvent::MTE3_MTE2>(copyOutToCopyInEvent);
+            WaitFlag<HardEvent::MTE3_MTE2>(copyOutToCopyInEvent);
+            valueCopyOutPending_ = false;
+        }
+        for (int64_t permTileBegin = runBegin; permTileBegin < runEnd;) {
             const int64_t remainingRunRows = runEnd - permTileBegin;
             const uint32_t permTileCount = tilingData_.indicesFactor < remainingRunRows ? tilingData_.indicesFactor :
                                                                                           remainingRunRows;
@@ -417,32 +457,38 @@ private:
             const event_t copyInToScalarEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
             SetFlag<HardEvent::MTE2_S>(copyInToScalarEvent);
             WaitFlag<HardEvent::MTE2_S>(copyInToScalarEvent);
+            bool slotReadPending[VALUE_BUFFER_DEPTH] = {false, false};
+            const int64_t firstUpdateRow = originalUpdateRowsLocal_.GetValue(0);
+            CopyIn(valueScratchLocal_, valuesGm_[firstUpdateRow * tilingData_.indexedValueStride + sliceTileOffset],
+                   tileElementCount);
+            SetFlag<HardEvent::MTE2_V>(valueReadyEvents_[0]);
             for (uint32_t permTileIndex = 0; permTileIndex < permTileCount; ++permTileIndex) {
-                const int64_t sourceUpdateRow = originalUpdateRowsLocal_.GetValue(permTileIndex);
-                // Wait for readers before reusing the value scratch buffer for this GM load.
-                if (valueVectorReadPending_) {
-                    const event_t vectorToCopyInEvent = static_cast<event_t>(
-                        GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-                    SetFlag<HardEvent::V_MTE2>(vectorToCopyInEvent);
-                    WaitFlag<HardEvent::V_MTE2>(vectorToCopyInEvent);
-                    valueVectorReadPending_ = false;
+                const uint32_t slot = permTileIndex % VALUE_BUFFER_DEPTH;
+                WaitFlag<HardEvent::MTE2_V>(valueReadyEvents_[slot]);
+                // Prefetch the next row into the other slot before issuing this row's vector addition.
+                if (permTileIndex + 1 < permTileCount) {
+                    const uint32_t nextSlot = (slot + 1) % VALUE_BUFFER_DEPTH;
+                    if (slotReadPending[nextSlot]) {
+                        WaitFlag<HardEvent::V_MTE2>(valueReadEvents_[nextSlot]);
+                        slotReadPending[nextSlot] = false;
+                    }
+                    const int64_t nextUpdateRow = originalUpdateRowsLocal_.GetValue(permTileIndex + 1);
+                    auto nextValuesLocal = nextSlot == 0 ? valueScratchLocal_ : valuePrefetchLocal_;
+                    CopyIn(nextValuesLocal, valuesGm_[nextUpdateRow * tilingData_.indexedValueStride + sliceTileOffset],
+                           tileElementCount);
+                    SetFlag<HardEvent::MTE2_V>(valueReadyEvents_[nextSlot]);
                 }
-                if (valueCopyOutPending_) {
-                    const event_t copyOutToCopyInEvent = static_cast<event_t>(
-                        GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-                    SetFlag<HardEvent::MTE3_MTE2>(copyOutToCopyInEvent);
-                    WaitFlag<HardEvent::MTE3_MTE2>(copyOutToCopyInEvent);
-                    valueCopyOutPending_ = false;
-                }
-                CopyIn(valueScratchLocal_,
-                       valuesGm_[sourceUpdateRow * tilingData_.indexedValueStride + sliceTileOffset], tileElementCount);
-                const event_t copyInToVectorEvent = static_cast<event_t>(
-                    GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                SetFlag<HardEvent::MTE2_V>(copyInToVectorEvent);
-                WaitFlag<HardEvent::MTE2_V>(copyInToVectorEvent);
-                GlobalSortAdd(sumLocal_, valueScratchLocal_, tileElementCount);
-                valueVectorReadPending_ = true;
+                auto currentValuesLocal = slot == 0 ? valueScratchLocal_ : valuePrefetchLocal_;
+                GlobalSortAdd(sumLocal_, currentValuesLocal, tileElementCount);
+                SetFlag<HardEvent::V_MTE2>(valueReadEvents_[slot]);
+                slotReadPending[slot] = true;
             }
+            // Drain both read events before reusing slot 0 for the next perm tile or final old-self load.
+            for (uint32_t slot = 0; slot < VALUE_BUFFER_DEPTH; ++slot) {
+                if (slotReadPending[slot])
+                    WaitFlag<HardEvent::V_MTE2>(valueReadEvents_[slot]);
+            }
+            permTileBegin += permTileCount;
         }
         if (!continuesFromPreviousPartition && !continuesToNextPartition) {
             AddSelfAndStoreTile(outputSliceBaseOffset, sliceTileOffset, tileElementCount);
@@ -462,19 +508,21 @@ private:
     const uint32_t rowPartitionCount_; // tilingData.rows: Phase 3 partitions, not launch BlockDim.
     // valueScratchBuf_ holds a T-typed update, old self or final result; merge reuses it as FP32.
     // sumBuf_ holds FP32 updates/partials; old self is added only at final writeback.
-    TBuf<QuePosition::VECCALC> sortedKeyBuf_, originalUpdateRowBuf_, valueScratchBuf_, sumBuf_;
+    // Accumulate uses two value slots and one persistent FP32 sum; replace only uses valueScratchBuf_.
+    TBuf<QuePosition::VECCALC> sortedKeyBuf_, originalUpdateRowBuf_, valueScratchBuf_, valuePrefetchBuf_, sumBuf_;
     LocalTensor<KeyT> sortedKeysLocal_;
     LocalTensor<PermT> originalUpdateRowsLocal_;
-    LocalTensor<T> valueScratchLocal_;
+    LocalTensor<T> valueScratchLocal_, valuePrefetchLocal_;
     LocalTensor<float> sumLocal_;
     GlobalTensor<KeyT> sortedKeysGm_;
     GlobalTensor<PermT> originalUpdateRowsGm_;
     GlobalTensor<T> valuesGm_, outputGm_;
     GlobalTensor<int64_t> edgeKeyMetaGm_;
     GlobalTensor<float> edgePartialSumsGm_;
-    uint32_t blockId_, rowPartitionId_;
+    uint32_t blockId_, rowPartitionId_, columnPartitionId_;
     // Sorted rows use [begin, end); slice offsets and counts are measured in elements.
-    int64_t sortedRowBegin_, sortedRowEnd_, sliceBeginOffset_, sliceElementCount_;
+    int64_t sortedRowBegin_, sortedRowEnd_, sliceBeginOffset_, sliceEndOffset_;
+    event_t valueReadyEvents_[VALUE_BUFFER_DEPTH], valueReadEvents_[VALUE_BUFFER_DEPTH];
     int64_t cachedKeyBegin_ = KEY_CACHE_UNSET, cachedKeyEnd_ = KEY_CACHE_UNSET;
     bool valueVectorReadPending_ = false, valueCopyOutPending_ = false, sumCopyOutPending_ = false;
 };
