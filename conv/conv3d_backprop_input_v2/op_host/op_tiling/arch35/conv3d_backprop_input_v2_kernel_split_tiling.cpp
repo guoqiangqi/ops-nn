@@ -33,7 +33,6 @@ namespace {
 constexpr uint32_t KERNEL_SPLIT_HW = 1;
 constexpr uint32_t KERNEL_SPLIT_H = 2;
 constexpr uint32_t CV_FUSE_COUT1_LIMIT = 2;
-constexpr uint32_t SMALL_DEDX_W_THRESHOLD = 32; // 经验阈值: wi 较小时转置及输出重排性能较差
 } // namespace
 
 namespace Ops {
