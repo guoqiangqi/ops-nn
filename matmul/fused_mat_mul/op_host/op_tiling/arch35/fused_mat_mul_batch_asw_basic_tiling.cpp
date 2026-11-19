@@ -67,14 +67,23 @@ uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
     }
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    MatMulV3ApiLevel apiLevel = ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV) ?
-                                    MatMulV3ApiLevel::TENSOR_LEVEL :
-                                    MatMulV3ApiLevel::BASIC_LEVEL;
+    const bool isAddMul = (opType == "add" || opType == "mul");
+    MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
+    if ((opType == "relu" || opType.empty()) && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+        apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
+    } else if (isAddMul && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+        // 3D BMM add/mul 切 Blaze(TENSOR) Fixpipe 1V2，对齐 2D MM add/mul；DAV_RESV 保持 BASIC
+        apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
+    }
+    // add/mul 的 Blaze 路径走 ND_FIXPIPE_1_2（L0C→UB 供 AIV epilogue 融合 x3）；其余保持 ON_THE_FLY
+    MatMulV3L0C2Out l0c2Out = (isAddMul && apiLevel == MatMulV3ApiLevel::TENSOR_LEVEL) ?
+                                  MatMulV3L0C2Out::ND_FIXPIPE_1_2 :
+                                  MatMulV3L0C2Out::ON_THE_FLY;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
         .SetBatchModel(MatMulV3BatchModel::FUSED_BATCH_MODEL)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
-        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+        .SetL0C2Out(l0c2Out)
         .SetApiLevel(apiLevel)
         .GetTilingKey();
 }

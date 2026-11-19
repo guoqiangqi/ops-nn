@@ -59,9 +59,11 @@ uint64_t FusedMatMulBatchAswAL1FullLoadBasicTiling::GetTilingKey() const
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    MatMulV3ApiLevel apiLevel = (opType == "relu" && compileInfo_.npuArch != NpuArch::DAV_RESV) ?
-                                    MatMulV3ApiLevel::TENSOR_LEVEL :
-                                    MatMulV3ApiLevel::BASIC_LEVEL;
+    // A 全载 add/mul 切 Blaze(TENSOR)：al1 kernel 的 HAS_ELEMWISE 分支把结果写 UB 供 AIV epilogue 融合
+    MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
+    if ((opType == "relu" || opType == "add" || opType == "mul") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+        apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
+    }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
         .SetBatchModel(MatMulV3BatchModel::FUSED_BATCH_MODEL)
