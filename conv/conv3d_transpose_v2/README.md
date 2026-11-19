@@ -36,8 +36,8 @@
 | <div style="width:120px">参数名</div>  | <div style="width:120px">输入/输出/属性</div>  | <div style="width:380px">描述</div> | <div style="width:350px">数据类型</div>  | <div style="width:220px">数据格式</div> |
 | ------------------| ------------------ | ------------------------------------------------------------------------------------------------- | ----------------- | --------------------- |
 | input_size | 输入  | <ul><li>1D张量，用于表示输入张量的形状。</li></ul> | INT32、INT64 | - |
-| x  | 输入 | <ul><li>特征图，相当于公式中的($N,C_{in},D_{in},H_{in},W_{in}$)。</li><li>一个张量，数据格式与'y'一致。</li></ul> | FLOAT16、FLOAT32、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN| NDHWC、NCDHW |
-| filter | 输入 | <ul><li>一个5D张量，代表卷积核尺寸，相当于公式中的kernelSize[0]、kernelSize[1]、kernelSize[2]。</li></ul> | FLOAT16、BFLOAT16、FLOAT32、HIFLOAT8、FLOAT8_E4M3FN | NCDHW、NDHWC、DHWCN |
+| x  | 输入 | <ul><li>特征图，相当于公式中的($N,C_{in},D_{in},H_{in},W_{in}$)。</li><li>一个张量，数据格式与'y'一致。</li><li>仅<term>Ascend 950PR&950DT系列产品</term>支持HIFLOAT8、FLOAT8_E4M3FN数据类型。</li></ul> | FLOAT16、FLOAT32、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN| NDHWC、NCDHW |
+| filter | 输入 | <ul><li>一个5D张量，代表卷积核尺寸，相当于公式中的kernelSize[0]、kernelSize[1]、kernelSize[2]。</li><li>仅<term>Ascend 950PR&950DT系列产品</term>支持HIFLOAT8、FLOAT8_E4M3FN数据类型。</li></ul> | FLOAT16、BFLOAT16、FLOAT32、HIFLOAT8、FLOAT8_E4M3FN | NCDHW、NDHWC、DHWCN |
 | bias | 可选输入 | <ul><li>一个1D张量，当前未启用。</li></ul> | FLOAT16、FLOAT32 | - |
 | offset_w | 可选输入 | <ul><li>一个1D张量，用于量化反卷积，当前未启用。</li></ul> | INT8 | - |
 | strides | 必填属性 | <ul><li>一个包含5个整数的元组或列表，用于指定滑动窗口在输入张量'x'每个维度上的步长。</li><li>轴顺序与特征图格式一致。</li></ul>  | - | - |
@@ -48,7 +48,7 @@
 | output_padding | 可选属性 | <ul><li>将在输出形状末尾额外增加的尺寸，默认值为[0,0,0,0,0]。</li><li>相当于公式中的output_padding[0]、output_padding[1]、output_padding[2]。</li></ul> | - | - |
 | offset_x  | 可选属性 | <ul><li>默认值为0，保留字段。</li></ul> | INT | - |
 | enable_hf32 | 可选属性 | <ul><li>布尔值，默认为false。用于控制是否开启HF32计算模式。</li><li>仅当输入数据类型为FLOAT32时生效。</li></ul> | BOOL | - |
-| y | 输出 | <ul><li>相当于公式中的($N,C_{out},D_{out},H_{out},W_{out}$)。</li><li>数据格式与'x'一致。</li></ul> | FLOAT16、BFLOAT16、FLOAT32、HIFLOAT8、FLOAT8_E4M3FN | NDHWC、NCDHW |
+| y | 输出 | <ul><li>相当于公式中的($N,C_{out},D_{out},H_{out},W_{out}$)。</li><li>数据格式与'x'一致。</li><li>仅<term>Ascend 950PR&950DT系列产品</term>支持HIFLOAT8、FLOAT8_E4M3FN数据类型。</li></ul> | FLOAT16、BFLOAT16、FLOAT32、HIFLOAT8、FLOAT8_E4M3FN | NDHWC、NCDHW |
 
 - 不同groups取值与dtype的组合说明
 
