@@ -129,15 +129,15 @@ public:
         __local_mem__ float* sumSqAddr = (__ubuf__ float*)sumSqLocal.GetPhyAddr();
         __local_mem__ float* sumSAddr = (__ubuf__ float*)sumSLocal.GetPhyAddr();
 
-        BuildMidTiles(xAddr, yAddr, dyAddr, sqAddr, prodAddr, colTile, repeatCount, dLoop, rowStride, rowStrideF32);
-
-        // ── ② 沿首轴(D)按列规约:用平台接口,不自行手写累加/补偿 ──
-        // Pattern::Reduce::RA = 首轴规约保留末轴,与 full_load/split_d 用的 AR 同族。
-        // A 维传**对齐后的宽度**、srcInnerPad=false —— 与 full_load / confusion_softmax_grad 同款用法:
-        // 缓冲已整块清零,pad 车道贡献 0;输出前 colTile 个即所需列和。
-        uint32_t srcShape[2] = {static_cast<uint32_t>(D_), static_cast<uint32_t>(rowStrideF32)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumSqLocal, sqLocal, srcShape, false);
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumSLocal, prodLocal, srcShape, false);
+        if (IsSameType<T_X, half>::value && D_ == 3) {
+            ReduceThreeRows(xAddr, yAddr, dyAddr, sumSqAddr, sumSAddr, colTile, repeatCount, rowStride);
+        } else {
+            BuildMidTiles(xAddr, yAddr, dyAddr, sqAddr, prodAddr, colTile, repeatCount, dLoop, rowStride, rowStrideF32);
+            // ReduceSum<RA> 按列独立规约，后续只读取 colTile 个有效列。
+            uint32_t srcShape[2] = {static_cast<uint32_t>(D_), static_cast<uint32_t>(rowStrideF32)};
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumSqLocal, sqLocal, srcShape, false);
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumSLocal, prodLocal, srcShape, false);
+        }
 
         SynthesizeDx(yAddr, dyAddr, dxAddr, sumSqAddr, sumSAddr, colTile, repeatCount, dLoop, rowStride);
 
@@ -146,6 +146,40 @@ public:
         inQueueDy_.FreeTensor(dyLocal);
         outQueueDx_.EnQue(dxLocal);
         CopyOutTile(o, colStart, colTile);
+    }
+
+    // 三项 FP16 规约按行计算 (p0 + p1) + p2，避免点积重排的舍入误差在 dy - y*s 中放大。
+    __aicore__ inline void ReduceThreeRows(__local_mem__ T_X* xAddr, __local_mem__ T_X* yAddr,
+                                          __local_mem__ T_X* dyAddr, __local_mem__ float* sumSqAddr,
+                                          __local_mem__ float* sumSAddr, int64_t colTile, uint16_t repeatCount,
+                                          int64_t rowStride)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> x, y, dy, term, sumSq, sumS;
+            uint32_t remaining = static_cast<uint32_t>(colTile);
+            for (uint16_t i = 0; i < repeatCount; ++i) {
+                MaskReg mask = UpdateMask<float>(remaining);
+                const uint32_t col = i * V_LENGTH;
+                LoadAndCast(x, xAddr, mask, col);
+                LoadAndCast(y, yAddr, mask, col);
+                LoadAndCast(dy, dyAddr, mask, col);
+                Mul(sumSq, x, x, mask);
+                Mul(sumS, y, dy, mask);
+                for (uint16_t d = 1; d < 3; ++d) {
+                    const uint32_t off = static_cast<uint32_t>(d * rowStride + col);
+                    LoadAndCast(x, xAddr, mask, off);
+                    LoadAndCast(y, yAddr, mask, off);
+                    LoadAndCast(dy, dyAddr, mask, off);
+                    Mul(term, x, x, mask);
+                    Add(sumSq, sumSq, term, mask);
+                    Mul(term, y, dy, mask);
+                    Add(sumS, sumS, term, mask);
+                }
+                DataCopy(sumSqAddr + col, sumSq, mask);
+                DataCopy(sumSAddr + col, sumS, mask);
+            }
+        }
     }
 
     // ① 逐元素求 x^2 与 y*dy,以 fp32 落进中间量 tile(fp16 载入时顺带 cast)。

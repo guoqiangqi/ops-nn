@@ -53,6 +53,7 @@ constexpr uint32_t HALF_NUM_BLOCK = 16;                                         
 constexpr uint32_t DB_NUM = 2;
 constexpr uint32_t DEPTH_TWO = 2;
 constexpr float MAX_FINITE_FP32 = 3.402823466e+38F;
+constexpr DivSpecificMode FP32_PRECISE_DIV_MODE = {MaskMergeMode::ZEROING, true};
 // ⚠️ 单次处理元素数(full_load 的 ubFactor / split_d 的 ubFactorD)**不在内核写死**:
 // 由 host 从平台实际 ubSize 反推后经 tilingData.ubFactorElems 下发(见 host DeriveUbFactor)。
 // 写死常量再拿 ubSize 去校验是本末倒置——平台 UB 变了就要么浪费要么越界。

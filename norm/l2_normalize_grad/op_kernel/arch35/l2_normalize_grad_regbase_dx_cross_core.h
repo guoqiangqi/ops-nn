@@ -71,7 +71,7 @@ public:
     {
         FormerProcess(0);
         MergePartials();
-        LatterProcess(0);
+        this->template LatterProcess<IsSameType<T_X, float>::value>(0);
     }
 
 private:
