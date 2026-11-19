@@ -279,17 +279,19 @@ class AclnnAddmmTestSpec:
                 else bias_term
             )
 
-        # 950 fmm(add) 单kernel路由：高性能模式(innerPrecise=HIGH_PERFORMANCE,
-        # cmt=0 时) mm 的 acc 累加值先舍回 C 域(round 到 out dtype)再融合 self
-        # ——连续与标准转置模板统一 acc-round 语义(master golden 同款建模实机
-        # PASS 实证; 762a63fd5 的"转置直通"假设错误, 已回滚)。不携带 alpha/beta
-        # (门禁已限 α=β=1 eps 内, 缩放被设备丢弃)。
+        # 950 fmm(add) 单kernel路由。高性能模式的 epilogue 精度随 M 维退化区分(实测):
+        #   M>1 -> acc 舍回 C 域(mm round 到 out dtype)再融合(M=89 双转置 case 实证,
+        #          master 同款建模 PASS)
+        #   M==1 -> 退化 tiling 模板 fp32 累加器直通融合(M=1+x2转置 case 实测 78%:
+        #          acc-round 建模与设备差 mm 1 ULP, 7/32 元素, 与本地复现 6~10/32 吻合;
+        #          M=1 无法按 M 分块, Blaze 走退化模板)。M=2~15 小 M 未实证, 保持 acc-round。
+        # 不携带 alpha/beta(门禁已限 α=β=1 eps 内, 缩放被设备丢弃)。
         if _fmm_add_supported(self, mat1, mat2, out, alpha, beta, cubeMathType, kwargs):
             matmul_result = _kernel_bmm(
                 mat1_np,
                 mat2_np,
                 cubeMathType=cubeMathType,
-                out_dtype=out_dtype,
+                out_dtype=None if mat1.shape[0] == 1 else out_dtype,
                 **kwargs,
             )
             add_result = matmul_result.astype(np.float32) + self_np.astype(np.float32)
