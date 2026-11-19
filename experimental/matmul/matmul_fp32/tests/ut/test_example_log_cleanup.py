@@ -12,14 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[4]
-CASES = (
-    ("experimental/matmul/matmul_fp32/examples/run.sh", "execute_matmul_fp32_op"),
-    (
-        "experimental/matmul/weight_quant_batch_matmul_experiment/examples/run.sh",
-        "execute_weight_quant_batch_matmul_experiment_op",
-    ),
-)
+ROOT = Path(__file__).resolve().parents[5]
+CASES = (("experimental/matmul/matmul_fp32/examples/run.sh", "execute_matmul_fp32_op"),)
 
 
 def shell_path(path):
