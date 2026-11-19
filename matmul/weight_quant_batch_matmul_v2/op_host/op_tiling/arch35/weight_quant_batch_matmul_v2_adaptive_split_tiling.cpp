@@ -1035,7 +1035,7 @@ uint64_t WeightQuantBatchMatmulV2TilingAS::GetTilingKey() const
 {
     uint64_t socVersionType = 1UL; // 1 means SUPPORT_L0C_TO_OUT
     if (IsDav960Blaze()) {
-        socVersionType = WQBMMV2_SOC_ASCEND960DT;
+        socVersionType = WQBMMV2_SOC_DAV9201;
     } else if (compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
         socVersionType = WQBMMV2_SOC_ASCEND910_55;
     } else {

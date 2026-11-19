@@ -335,7 +335,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
         wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData);
 #if defined(WQBMMV2_DT_BLAZE_B8)
-    if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND960DT &&
+    if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_DAV9201 &&
                   SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT && ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT &&
                   ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
                   ((SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_TAIL_RESPLIT && TRANS_B &&
