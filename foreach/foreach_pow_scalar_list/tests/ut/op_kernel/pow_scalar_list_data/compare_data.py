@@ -27,13 +27,28 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     elif d_type == "int32":
         np_dtype = np.int32
         precision = 1 / 10000
-    else:
+    elif d_type == "bfloat16_t":
+        np_dtype = np.uint16
         precision = 1 / 1000
+    else:
+        raise ValueError(f"unsupported dtype: {d_type}")
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
+        item_size = np.dtype(np_dtype).itemsize
+        if os.path.getsize(gold) % item_size or os.path.getsize(out) % item_size:
+            print("FAILED: incomplete element")
+            data_same = False
+            continue
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
+        if tmp_gold.size == 0 or tmp_out.shape != tmp_gold.shape:
+            print("FAILED: file sizes must match and be nonzero")
+            data_same = False
+            continue
+        if d_type == "bfloat16_t":
+            tmp_out = (tmp_out.astype(np.uint32) << 16).view(np.float32)
+            tmp_gold = (tmp_gold.astype(np.uint32) << 16).view(np.float32)
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
         diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
@@ -47,15 +62,29 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
 
 def get_file_lists(dtype):
-    golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
-    output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
-    return golden_file_lists, output_file_lists
+    if dtype not in ("float16", "float32", "int32", "bfloat16_t"):
+        raise ValueError(f"unsupported dtype: {dtype}")
+    golden_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_golden_t_foreach_pow*.bin"))
+    )
+    output_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_output_t_foreach_pow*.bin"))
+    )
+    expected = {
+        os.path.join(
+            curr_dir, os.path.basename(gold).replace("_golden_t_", "_output_t_", 1)
+        )
+        for gold in golden_file_lists
+    }
+    if not golden_file_lists or set(output_file_lists) != expected:
+        raise ValueError("expected matching golden and output files")
+    return golden_file_lists, sorted(expected)
 
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
-    compare_data(golden_file_lists, output_file_lists, d_type)
+    return compare_data(golden_file_lists, output_file_lists, d_type)
 
 
 if __name__ == "__main__":
-    process(sys.argv[1])
+    sys.exit(0 if process(sys.argv[1]) else 1)
