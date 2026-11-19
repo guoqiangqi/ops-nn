@@ -185,7 +185,7 @@ aclnnStatus aclnnSituGlu(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出y。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape在入参dim对应的维度上为x的一半，其他维度与x一致。</li><li>数据类型与x一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape在入参dim对应的维度上为x的一半，其他维度与x一致。</li><li>数据类型与x一致。</li><li>不支持非连续Tensor，传入非连续out时第一段接口返回161002。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-25</td>
@@ -235,23 +235,27 @@ aclnnStatus aclnnSituGlu(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、out存在空指针。</td>
+      <td>x、out、workspaceSize、executor存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>out的数据类型与x不一致。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="2">561002</td>
-      <td>dim不在指定的取值范围内或x在dim对应维度上不能被2整除。</td>
+      <td>dim不在指定的取值范围内，或x在dim对应维度上不能被2整除。</td>
     </tr>
     <tr>
-      <td>out的维度数与x不一致，或out在dim对应维度上的大小不等于x的一半。</td>
+      <td>out的维度数与x不一致，或out在dim对应维度上的大小不等于x的一半，或out在其余维度上的大小与x不一致。</td>
+    </tr>
+    <tr>
+      <td>x的维度等于0。</td>
+    </tr>
+    <tr>
+      <td>out为非连续Tensor。</td>
     </tr>
   </tbody></table>
 
