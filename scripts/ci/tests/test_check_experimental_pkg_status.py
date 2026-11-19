@@ -24,26 +24,50 @@ class TestExperimentalPackageStatus(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / "check.sh").write_bytes(SCRIPT.read_bytes())
-        (self.root / "pr_filelist.txt").write_text("experimental/activation/example_op/x.cpp\n", encoding="utf-8")
+        (self.root / "pr_filelist.txt").write_text(
+            "experimental/activation/example_op/x.cpp\n", encoding="utf-8"
+        )
         mockbin = self.root / "mockbin"
         mockbin.mkdir()
-        self.make_executable(mockbin / "cmake", 'printf called > ../cmake-called\nexit "$CMAKE_STATUS"\n')
-        self.make_executable(mockbin / "python3", 'printf called > parser-called\necho "$PARSER_OUTPUT"\nexit "$PARSER_STATUS"\n')
-        self.make_executable(self.root / "build.sh", 'printf called > build-called\nexit "$BUILD_STATUS"\n')
+        self.make_executable(
+            mockbin / "cmake", 'printf called > ../cmake-called\nexit "$CMAKE_STATUS"\n'
+        )
+        self.make_executable(
+            mockbin / "python3",
+            'printf called > parser-called\necho "$PARSER_OUTPUT"\nexit "$PARSER_STATUS"\n',
+        )
+        self.make_executable(
+            self.root / "build.sh",
+            'printf called > build-called\nexit "$BUILD_STATUS"\n',
+        )
         mirror = self.root / "scripts/torch_extension/build_torch_extension.sh"
         mirror.parent.mkdir(parents=True)
-        self.make_executable(mirror, 'printf called > mirror-called\nexit 0\n')
+        self.make_executable(mirror, "printf called > mirror-called\nexit 0\n")
         self.env = os.environ.copy()
-        self.env.update(PATH=str(mockbin) + os.pathsep + self.env["PATH"], CMAKE_STATUS="0",
-                        PARSER_STATUS="0", PARSER_OUTPUT="example_op:", BUILD_STATUS="0")
-        self.assertEqual((self.root / "build/CMakeCache.txt").resolve().parent.parent, self.root.resolve())
+        self.env.update(
+            PATH=str(mockbin) + os.pathsep + self.env["PATH"],
+            CMAKE_STATUS="0",
+            PARSER_STATUS="0",
+            PARSER_OUTPUT="example_op:",
+            BUILD_STATUS="0",
+        )
+        self.assertEqual(
+            (self.root / "build/CMakeCache.txt").resolve().parent.parent,
+            self.root.resolve(),
+        )
 
     def make_executable(self, path, body):
         path.write_text("#!/bin/bash\n" + body, encoding="utf-8")
         path.chmod(0o755)
 
     def run_check(self):
-        return subprocess.run([BASH, "check.sh"], cwd=self.root, env=self.env, capture_output=True, text=True)
+        return subprocess.run(
+            [BASH, "check.sh"],
+            cwd=self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
     def test_failed_configuration_stops_before_parser(self):
         self.env["CMAKE_STATUS"] = "19"
@@ -75,7 +99,9 @@ class TestExperimentalPackageStatus(unittest.TestCase):
 
     def test_mirror_update_still_runs_extension(self):
         self.env["PARSER_OUTPUT"] = ":"
-        (self.root / "pr_filelist.txt").write_text("scripts/ci/mirror_update_time.txt\n", encoding="utf-8")
+        (self.root / "pr_filelist.txt").write_text(
+            "scripts/ci/mirror_update_time.txt\n", encoding="utf-8"
+        )
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((self.root / "mirror-called").exists())
