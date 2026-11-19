@@ -1,5 +1,4 @@
 #!/usr/bin/python3
-# coding=utf-8
 # ----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -11,6 +10,7 @@
 # ----------------------------------------------------------------------------------------------------------
 
 import sys
+
 import numpy as np
 
 # for float32
@@ -22,39 +22,42 @@ error_tol = 1e-4
 def verify_result(output, golden):
     output = np.fromfile(output, dtype=np.float32).reshape(-1)
     golden = np.fromfile(golden, dtype=np.float32).reshape(-1)
-    different_element_results = np.isclose(output,
-                                           golden,
-                                           rtol=relative_tol,
-                                           atol=absolute_tol,
-                                           equal_nan=True)
-    different_element_indexes = np.where(different_element_results == False)[0]
-
-    out_tolerance_num = 0
-    for index in range(len(different_element_indexes)):
-        real_index = different_element_indexes[index]
-        golden_data = golden[real_index]
-        output_data = output[real_index]
-        rdiff = abs(output_data - golden_data) / golden_data
-        print(
-            "data index: %06d, expected: %-.9f, actual: %-.9f, rdiff: %-.6f"
-            % (real_index, golden_data, output_data, rdiff)
+    if output.size != golden.size or golden.size == 0:
+        raise ValueError(
+            "output and golden must have the same nonzero number of elements"
         )
-        if rdiff > error_tol:
-            out_tolerance_num += 1
-        if index == 100:
-            break
+
+    different_element_results = np.isclose(
+        output, golden, rtol=relative_tol, atol=absolute_tol, equal_nan=True
+    )
+    different_element_indexes = np.flatnonzero(~different_element_results)
+    actual = output[different_element_indexes].astype(np.float64)
+    expected = golden[different_element_indexes].astype(np.float64)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        relative_differences = np.abs(actual - expected) / np.abs(expected)
+    # Unequal non-finite values must count as failures; equal NaNs are filtered above.
+    relative_differences[~np.isfinite(actual) | ~np.isfinite(expected)] = np.inf
+    out_tolerance_num = np.count_nonzero(relative_differences > error_tol)
+
+    for real_index, rdiff in zip(
+        different_element_indexes[:100], relative_differences[:100]
+    ):
+        print(
+            f"data index: {real_index:06d}, expected: {golden[real_index]:.9f}, "
+            f"actual: {output[real_index]:.9f}, rdiff: {rdiff:.6f}"
+        )
     error_ratio = float(out_tolerance_num) / golden.size
-    print("error ratio: %.4f, tolerance: %.4f" % (error_ratio, error_tol))
+    print(f"error ratio: {error_ratio:.4f}, tolerance: {error_tol:.4f}")
     return error_ratio <= error_tol
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     try:
         res = verify_result(sys.argv[1], sys.argv[2])
         if not res:
             raise ValueError("[ERROR] result error")
         else:
             print("test pass")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(e)
         sys.exit(1)
