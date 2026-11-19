@@ -31,6 +31,11 @@ constexpr uint8_t NO_SPLIT_KERNEL = 0;
 constexpr uint64_t SMALL_KERNEL_COMPUTE_THRESHOLD = 144 * 2048 * 2048;
 constexpr uint64_t CORE_SCORE_TAIL_WEIGHT = 1000;
 constexpr uint64_t CORE_SCORE_IDLE_WEIGHT = 10;
+// 以下两个常量与 kernel 侧保持一致（conv3d_dx_small_kernel.h / Get*L1OffBytes）：
+//   SMALL_KERNEL_L1_ALIGN_32B 对应 ONE_BLK_SIZE，SMALL_KERNEL_L1_ALIGN_64B 对应 bias 的
+//   SMALL_KERNEL_BIAS_L1_ALIGN_BYTES。
+constexpr uint64_t SMALL_KERNEL_L1_ALIGN_32B = 32;
+constexpr uint64_t SMALL_KERNEL_L1_ALIGN_64B = 64;
 } // namespace
 
 namespace Ops {
@@ -60,6 +65,14 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
     OP_LOGD(opName_, "Enable small kernel tiling");
     tilingRunInfo_.enableSmallKernel = true;
 
+    if (isGetTilingFromRepo && !CheckSmallKernelRepoTilingLayout()) {
+        // 旧知识库条目按旧 L1 布局生成，bank 分离布局下贴边的双缓冲计划可越过 L1（对齐差 ≤32B）。
+        // 放弃回填计划，走下方就地重规划兜底；重规划经 SetTilingData/SetTilingCondition 完整
+        // 改写回填字段，且小核条目回填的 splitK 等标志本就与规划路径一致，无残留影响。
+        OP_LOGD(context_->GetNodeName(),
+                "Conv3DBackpropInputV2 AscendC: SmallKernel repo tiling violates new L1 layout, re-plan.");
+        isGetTilingFromRepo = false;
+    }
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: SmallKernel get tiling from knowledge_tiling success.");
@@ -124,6 +137,9 @@ void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
             l0Params.baseK = calcMaxBaseK();
         }
     }
+    // L0B 整装（kernel 侧按 kTotal × curNAlign × sizeof(filter) ≤ L0_AB 运行时判定）规划摘要。
+    OP_LOGD(opName_, "SmallKernel baseK plan: kTotal=%llu, baseK=%u, baseM=%u, baseN=%u, al0Pbuffer=%u, bl0Pbuffer=%u.",
+            kTotal, l0Params.baseK, l0Params.baseM, l0Params.baseN, l0Params.al0Pbuffer, l0Params.bl0Pbuffer);
 }
 
 void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params)
@@ -312,47 +328,110 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelA1Size(uint64_t baseM) cons
     return localHo * woExpand * coutAlign * dtypeByteL0a_;
 }
 
-uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelCinResident() const
 {
-    // A16W8 fractal_z：B1 整 FZG 驻留、bias/scale 全量 Cin 驻留；其余场景维持原有口径。
+    // A16W8 fractal_z 全量 Cin 驻留；其余场景按 singleCoreCin（cinAlign）驻留。
+    if (IsLoadB1FractalZ()) {
+        return static_cast<uint64_t>(runInfo_.dedx_cin);
+    }
+    return Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelB1Size() const
+{
     uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                               static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
     uint64_t gCnt = IsLoadB1FractalZ() ? static_cast<uint64_t>(runInfo_.real_g) : 1;
-    uint64_t cinResident = IsLoadB1FractalZ() ? static_cast<uint64_t>(runInfo_.dedx_cin) : cinAlign;
-    uint64_t b1Size = gCnt * runInfo_.kernel_h * runInfo_.kernel_w * coutAlign * cinAlign * dtypeByteL0b_;
-    uint64_t biasSize = 0;
-    if (hasBiasFlag_) {
-        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
-                                         ge::GetSizeByDataType(ge::DT_INT32) :
-                                         ge::GetSizeByDataType(ge::DT_FLOAT);
-        // bias L1 区按 64B 对齐，与 kernel 侧 GetBiasL1SizeBytes 保持一致（scale 起始地址需 64B 对齐，否则 AIC
-        // error）。
-        biasSize = Ops::Base::CeilAlign(cinResident * dtypeByteBtBuffer, BYTE_64);
+    return gCnt * runInfo_.kernel_h * runInfo_.kernel_w * coutAlign * cinAlign * dtypeByteL0b_;
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelBiasSize() const
+{
+    if (!hasBiasFlag_) {
+        return 0;
     }
-    uint64_t scaleSize = 0;
-    const uint32_t vectorScaleCount = GetVectorScaleCount();
-    if (vectorScaleCount != 0U) {
-        scaleSize = cinResident * ge::GetSizeByDataType(ge::DT_INT64) * vectorScaleCount;
+    uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+                                     ge::GetSizeByDataType(ge::DT_INT32) :
+                                     ge::GetSizeByDataType(ge::DT_FLOAT);
+    // kernel 侧 GetBiasL1SizeBytes：长度按 64B 向上取整，保证其后 scale 起址 64B 对齐。
+    return Ops::Base::CeilAlign(CalcSmallKernelCinResident() * dtypeByteBtBuffer, SMALL_KERNEL_L1_ALIGN_64B);
+}
+
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelScaleBlockSize(uint32_t idx) const
+{
+    const uint8_t quantMode = (idx == 0U) ? runInfo_.quantMode0 : runInfo_.quantMode1;
+    if (quantMode != static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        return 0;
     }
-    return b1Size + biasSize + scaleSize;
+    return CalcSmallKernelCinResident() * ge::GetSizeByDataType(ge::DT_INT64);
+}
+
+// 与 kernel 逐块对齐：A1 | B1 | bias(64B 对齐) | scale0 | scale1，各块起址按 32B 对齐。
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelBank0End(uint64_t a1Size) const
+{
+    uint64_t end = Ops::Base::CeilAlign(a1Size, SMALL_KERNEL_L1_ALIGN_32B); // b1OffBytes_
+    end += CalcSmallKernelB1Size();
+    end = Ops::Base::CeilAlign(end, SMALL_KERNEL_L1_ALIGN_64B); // GetBiasL1OffBytes
+    end += CalcSmallKernelBiasSize();
+    end = Ops::Base::CeilAlign(end, SMALL_KERNEL_L1_ALIGN_32B); // GetScale0L1OffBytes
+    end += CalcSmallKernelScaleBlockSize(0);
+    end = Ops::Base::CeilAlign(end, SMALL_KERNEL_L1_ALIGN_32B); // GetScale1L1OffBytes
+    end += CalcSmallKernelScaleBlockSize(1);
+    return Ops::Base::CeilAlign(end, SMALL_KERNEL_L1_ALIGN_32B); // GetBank0EndBytes
+}
+
+// kernel：a1PongOff = max(bank0End, TOTAL_L1_SIZE / 2)；单缓冲时不使用 pong。
+uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelPongEnd(uint64_t a1Size, uint32_t a1Pbuffer) const
+{
+    const uint64_t bank0End = CalcSmallKernelBank0End(a1Size);
+    if (a1Pbuffer <= 1U) {
+        return bank0End;
+    }
+    const uint64_t pongOff = std::max(bank0End, static_cast<uint64_t>(platformInfo_.l1_size) / 2U);
+    return pongOff + a1Size;
+}
+
+bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelL1Layout(uint64_t baseM, uint32_t a1Pbuffer) const
+{
+    if (baseM == 0U || a1Pbuffer == 0U) {
+        return false;
+    }
+    return CalcSmallKernelPongEnd(CalcSmallKernelA1Size(baseM), a1Pbuffer) <=
+           static_cast<uint64_t>(platformInfo_.l1_size);
+}
+
+// 知识库回填计划复核：仅当回填计划确实按小核执行（loadB1Condition_ 为小核模式）时，按实际回填的
+// baseM/al1Pbuffer 以 bank 分离布局的精确落位公式重验（al1Pbuffer 为 0 时与 kernel 一致按 1 处理）；
+// 其它模板的回填计划由对应 kernel 执行，与小核 L1 布局无关，直接放行。
+// 注：tilingData_ 生成的 get_* 接口非 const，故本函数不声明 const。
+bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelRepoTilingLayout()
+{
+    if (loadB1Condition_ != ENABLE_SMALL_KERNEL) {
+        return true;
+    }
+    const uint64_t repoBaseM = tilingData_.get_baseM();
+    const uint32_t repoA1Pbuffer = tilingData_.get_al1Pbuffer() == 0U ? 1U : tilingData_.get_al1Pbuffer();
+    return CheckSmallKernelL1Layout(repoBaseM, repoA1Pbuffer);
 }
 
 uint64_t Conv3DDXV2SmallKernelTiling::CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer) const
 {
     const uint64_t m0 = tilingRunInfo_.m0;
-    if (a1Pbuffer == 0 || m0 == 0 || maxM < m0 || platformInfo_.l1_size <= CalcSmallKernelL1FixedSize()) {
+    if (a1Pbuffer == 0 || m0 == 0 || maxM < m0) {
         return 0;
     }
-    const uint64_t a1BankBudget = (platformInfo_.l1_size - CalcSmallKernelL1FixedSize()) / a1Pbuffer;
+    // 二分求最大 baseM，可放行判定只以 CheckSmallKernelL1Layout 的精确落位校验（pongEnd <= L1，
+    // 与 kernel Get*L1OffBytes 完全同口径）为准：不再按固定 slack 预扣对齐填充，避免恰好占满 L1
+    // 的贴边方案（如单缓冲 A1 + B1 == L1）被预算条件误拒后退出 SmallKernel。
     uint64_t low = 1;
     uint64_t high = maxM / m0;
     uint64_t best = 0;
     while (low <= high) {
         uint64_t mid = low + (high - low) / 2;
         uint64_t candidateM = mid * m0;
-        if (CalcSmallKernelA1Size(candidateM) <= a1BankBudget) {
+        if (CheckSmallKernelL1Layout(candidateM, a1Pbuffer)) {
             best = candidateM;
             low = mid + 1;
         } else {
@@ -423,9 +502,8 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     uint64_t maxMByL0A = CalcSmallKernelMaxMByL0A(DB_OFF);
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF);
-    uint64_t l1UsedSize = CalcSmallKernelL1FixedSize() + CalcSmallKernelA1Size(maxSingleCoreM);
-    return maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 &&
-           l1UsedSize <= platformInfo_.l1_size;
+    // CalcMaxSingleCoreMByL1 返回值本身已通过 CheckSmallKernelL1Layout 精确落位校验，无需重复判定。
+    return maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0;
 }
 
 bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
