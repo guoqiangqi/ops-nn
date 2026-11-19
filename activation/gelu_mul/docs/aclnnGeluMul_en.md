@@ -68,7 +68,7 @@ Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md).
 ```Cpp
 aclnnStatus aclnnGeluMulGetWorkspaceSize(
   const aclTensor *input,
-  char            *approximateOptional,
+  const char      *approximateOptional,
   const aclTensor *out,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
