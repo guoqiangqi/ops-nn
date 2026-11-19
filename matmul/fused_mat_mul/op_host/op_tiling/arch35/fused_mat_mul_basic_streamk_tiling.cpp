@@ -68,7 +68,7 @@ ge::graphStatus FusedMatMulStreamKTiling::DoOpTiling()
     auto attrs = context_->GetAttrs();
     const char* opTypePtr = attrs != nullptr ? attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) : nullptr;
     std::string opType = opTypePtr == nullptr ? "" : opTypePtr;
-    if (IsAddMulOpType(opType) && !isSplitK_) {
+    if ((IsAddMulOpType(opType) || opType == "16cast32") && !isSplitK_) {
         basicApi_ = false;
     }
     return status;
@@ -96,7 +96,9 @@ uint64_t FusedMatMulBatchStreamKTiling::GetTilingKey() const
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    MatMulV3ApiLevel apiLevel = opType == "relu" ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
+    MatMulV3ApiLevel apiLevel = (opType == "relu" || opType == "add" || opType == "mul") ?
+                                    MatMulV3ApiLevel::TENSOR_LEVEL :
+                                    MatMulV3ApiLevel::BASIC_LEVEL;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::FUSED_BATCH_MODEL)
         .SetModel(MatMulV3Model::STREAM_K)
