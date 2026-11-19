@@ -401,7 +401,11 @@
 - [aclnnSiluBackward](../../activation/silu_grad/docs/aclnnSiluBackward.md)
 - [aclnnSituGlu](../../activation/situ_glu/docs/aclnnSituGlu.md)
 - [aclnnSituGluGrad](../../activation/situ_glu_grad/docs/aclnnSituGluGrad.md)
+<<<<<<< HEAD
 - [aclnnSituGluGroup](../../activation/situ_glu_group/docs/aclnnSituGluGroup.md)
+=======
+- [aclnnSituGluGroupQuant](../../quant/situ_glu_group_quant/docs/aclnnSituGluGroupQuant.md)
+>>>>>>> 37b22ccd9 (feat: 新增 SituGluGroupQuant 算子（移植自 cann-recipes-infer GroupedSituMxQuant）)
 - [aclnnSleep](../../control/sleep/docs/aclnnSleep.md)
 - [aclnnSmoothL1Loss](../../loss/smooth_l1_loss_v2/docs/aclnnSmoothL1Loss.md)
 - [aclnnSmoothL1LossBackward](../../loss/smooth_l1_loss_grad_v2/docs/aclnnSmoothL1LossBackward.md)
