@@ -125,7 +125,7 @@ static Status ParseParamsConv(const Message* op_src, ge::Operator& op)
     op.SetAttr("original_type", "ai.onnx::11::Conv");
 
     if (SetAttrToOp(node, op) != SUCCESS) {
-        OP_LOGE("Conv", "set attr to operator failed");
+        OP_LOGE_WITHOUT_REPORT("Conv", "set attr to operator failed");
         return FAILED;
     }
 

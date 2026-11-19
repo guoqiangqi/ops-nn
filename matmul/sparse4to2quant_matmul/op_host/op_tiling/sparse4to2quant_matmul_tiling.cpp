@@ -129,15 +129,14 @@ bool Sparse4to2QuantMatmulTiling::AnalyzeDtype()
     auto bias = context_->GetOptionalInputDesc(BIAS_INDEX);
     inputParams_.cDtype = context_->GetOutputDesc(0)->GetDataType();
     if (xScale == nullptr || weightScale == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "x_scale, sparse_weight_scale", "null",
-                                               "XScale and weightScale can not be null");
+        const std::string scaleValues = std::string(xScale == nullptr ? "null" : "present") + ", " +
+                                        (weightScale == nullptr ? "null" : "present");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "x_scale, sparse_weight_scale", scaleValues,
+                                               "both x_scale and sparse_weight_scale must be provided");
+        return false;
     }
-    if (xScale != nullptr) {
-        inputParams_.perTokenScaleDtype = xScale->GetDataType();
-    }
-    if (weightScale != nullptr) {
-        inputParams_.scaleDtype = weightScale->GetDataType();
-    }
+    inputParams_.perTokenScaleDtype = xScale->GetDataType();
+    inputParams_.scaleDtype = weightScale->GetDataType();
     if (bias != nullptr) {
         inputParams_.biasDtype = bias->GetDataType();
     }
@@ -211,7 +210,8 @@ bool Sparse4to2QuantMatmulTiling::AnalyzeInputs()
     OP_TILING_CHECK(
         x1InnerAlign != static_cast<uint64_t>(x2Inner + x2Inner),
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            inputParams_.opName, "x K, sparse_weight K", std::to_string(x1InnerAlign) + ", " + std::to_string(x2Inner),
+            inputParams_.opName, "x K (aligned to 8), sparse_weight K",
+            std::to_string(x1InnerAlign) + ", " + std::to_string(x2Inner),
             "the 8-aligned K dimension of x must be double the K dimension of sparse_weight"),
         return false);
     OP_TILING_CHECK(inputParams_.mSize == 0UL || inputParams_.kaSize == 0UL || inputParams_.kbSize == 0UL ||
