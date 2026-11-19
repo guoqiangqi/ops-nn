@@ -37,6 +37,10 @@ public:
         vlInt64 = this->vlLen / sizeof(int64_t);
         vLoopT = CEIL_DIV(static_cast<uint16_t>(tilingData_->maxRank), vlInput);
         vLoopInt64 = CEIL_DIV(static_cast<uint16_t>(tilingData_->maxRank), vlInt64);
+        // tiling 侧 ubMaxRank 已按 VL（GetVRegSize/dtypeBytes）对齐，保证 CalcReduceAxes/CheckInput 中
+        // 无掩码整宽 LoadAlign 不会越过按 ubMaxRank 元素布置的子缓冲区末端；此处兜底校验，
+        // 防止 tiling/kernel 两侧向量长度常量漂移后重新引入越界读
+        assert(tilingData_->ubMaxRank % vlInput == 0, "ubMaxRank must be VL-aligned!\n");
         this->x1Gm.SetGlobalBuffer((__gm__ T*)x1);
         this->x2Gm.SetGlobalBuffer((__gm__ T*)x2);
         this->y1Gm.SetGlobalBuffer((__gm__ T*)y1);

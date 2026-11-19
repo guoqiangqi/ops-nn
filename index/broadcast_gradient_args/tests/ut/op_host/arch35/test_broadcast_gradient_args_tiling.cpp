@@ -132,7 +132,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 8 0 8 0 12208 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 8 0 8 0 12160 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_int64_normal)
@@ -221,7 +221,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 8 0 8 0 6096 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 8 0 8 0 6080 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1_short)
@@ -310,7 +310,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "3 0 8 0 8 0 6096 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "3 0 8 0 8 0 6080 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2_short)
@@ -399,7 +399,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 3 0 8 0 6096 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 3 0 8 0 6080 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1_null)
@@ -488,7 +488,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "0 0 8 0 8 0 6096 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "0 0 8 0 8 0 6080 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2_null)
@@ -577,7 +577,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 0 0 8 0 6096 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 0 0 8 0 6080 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1_x2_both_null)
@@ -666,7 +666,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "0 0 0 0 0 0 6096 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "0 0 0 0 0 0 6080 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1_not_1D)
@@ -1007,7 +1007,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 88888 0 88888 0 12208 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 88888 0 88888 0 12160 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_int64_normal)
@@ -1096,7 +1096,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 88888 0 88888 0 6096 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 88888 0 88888 0 6080 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_x1_short)
@@ -1185,7 +1185,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 88888 0 88888 0 12208 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 88888 0 88888 0 12160 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_x2_short)
@@ -1274,7 +1274,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 8 0 88888 0 12208 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 8 0 88888 0 12160 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_x1_null)
@@ -1363,7 +1363,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "0 0 88888 0 88888 0 12208 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "0 0 88888 0 88888 0 12160 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_x2_null)
@@ -1452,5 +1452,5 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 0 0 88888 0 12208 0 ");
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 0 0 88888 0 12160 0 ");
 }
