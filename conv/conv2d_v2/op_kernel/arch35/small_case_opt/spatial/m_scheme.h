@@ -175,10 +175,15 @@ struct MScheme {
         return window;
     }
 
-    // Ho rows spanned by the widest hoL0-sized M chunk (L1 height sizing).
+    // Ho rows spanned by the widest L0 chunk (L1 height sizing). The chunk is
+    // min(hoL0, actualM) M-values (FillChunk clamps the tail chunk to this
+    // core's own M range), so the span must be bounded by that range too:
+    // sizing by hoL0 alone overshoots tail cores and inflates the A1 window
+    // past the tiling's aL1SpaceSize row budget.
     __aicore__ inline uint32_t MaxChunkHoSpan(const BlockCtx& blockCtx, const TilingData& tiling) const
     {
-        return (blockCtx.hoL0 + tiling.wout - 2) / tiling.wout;
+        uint32_t chunkM = blockCtx.hoL0 < blockCtx.actualM ? blockCtx.hoL0 : blockCtx.actualM;
+        return (chunkM + tiling.wout - 2) / tiling.wout;
     }
 
     // ---- chunk iteration over the core's flattened M range

@@ -55,7 +55,10 @@ struct FmPartloadProcessor {
         // The per-buffer size comes from the tiling (aL1SpaceSize), so the A1
         // buffer count must mirror the tiling's pBufferFlag bit3 (AL1_DB): a
         // single buffer with serialized cin-block preloads when the bit is off,
-        // with weight/bias/scale placed right after it.
+        // with weight/bias/scale placed right after it. The bit3-on two-buffer
+        // fit is guaranteed by the host IsSmallKernelFmPartloadL1Overflow
+        // guard (overflowing shapes fall back to the legacy pipeline there),
+        // so this mirrors the tiling decision unconditionally.
         state.al1Db = (tiling.pBufferFlag & AL1_DB_FLAG) != 0;
 
         state.cinL1 = static_cast<uint32_t>(AlignB(tiling.kAL1 / tiling.kernelHxkernelW, GK0));
@@ -69,7 +72,8 @@ struct FmPartloadProcessor {
         uint32_t al1ElemPerBuf = tiling.aL1SpaceSize / sizeof(FmapT);
 
         ComputeL1LayoutTool<BlockCtx, TilingData> l1Layout;
-        state.l1 = l1Layout(tiling, state.al1Db ? 2 : 1, al1ElemPerBuf, k1Total * state.n1PerCore * GN0 * GK0);
+        uint32_t bl1ElemCount = k1Total * state.n1PerCore * GN0 * GK0;
+        state.l1 = l1Layout(tiling, state.al1Db ? 2 : 1, al1ElemPerBuf, bl1ElemCount);
     }
 
     __aicore__ inline void operator()(const BlockCtx& blockCtx, const TilingData& tiling, GM_ADDR x, GM_ADDR filter,

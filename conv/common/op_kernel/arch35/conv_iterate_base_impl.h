@@ -505,6 +505,13 @@ __aicore__ inline void SetMNBeforeIterateK(Intf* self, MmadParams& mmadParams)
     self->ctx.loadBiasL1Ins.SetN(currentNL0);
     self->ctx.loadBiasBTIns.SetN(self->ctx.currentNL0Align);
     self->ctx.loadScaleL1Ins.SetN(currentNL0);
+    // reluWeight shares the channel-wise iterative load protocol with bias/scale
+    // (conv2d_v2 Extend only; conv3d ctx has no reluWeight tool). Without SetN
+    // currentNL0_ stays 0 and LoadChannelWiseL1 copies 0 elements, leaving
+    // reluWeightL1 all-zero (vector relu output corrupt).
+    if constexpr (Intf::isExtendConv2d) {
+        self->ctx.loadReluWeightL1Ins.SetN(currentNL0);
+    }
 
     if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
         if constexpr (Intf::formatOutput == ConvFormat::NCHW && Intf::c04Flag) {
