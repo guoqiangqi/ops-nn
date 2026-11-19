@@ -68,7 +68,6 @@ constexpr uint64_t VEC_TRANS_METRIC_THRESHOLD = 131072;
 constexpr uint64_t VEC_TRANS_BASEK_8_MAX_BASEN = 320;
 constexpr uint64_t VEC_TRANS_BASEK_8 = 8;
 constexpr uint64_t VEC_TRANS_HKWK_MAX_WITH_DK1 = 4;
-constexpr uint64_t TAIL_ROUND_HALF_DIVISOR = 2; // 尾轮核数分段阈值: 尾轮核数不超过总核数一半时放宽轮次
 struct MSplitChoice {
     bool enabled = false;
     uint64_t tileW = 0;
