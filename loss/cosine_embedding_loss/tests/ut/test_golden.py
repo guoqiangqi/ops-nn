@@ -32,7 +32,11 @@ def eager_loss(x1, x2, target, margin):
     norm1 = (x1.square().sum(1) + 1e-12).sqrt()
     norm2 = (x2.square().sum(1) + 1e-12).sqrt()
     cosine = (x1 * x2).sum(1) / (norm1 * norm2)
-    return torch.where(target == 1, 1 - cosine, torch.where(target == -1, (cosine - margin).relu(), 0.0))
+    return torch.where(
+        target == 1,
+        1 - cosine,
+        torch.where(target == -1, (cosine - margin).relu(), 0.0),
+    )
 
 
 class TestCosineEmbeddingLossGolden(unittest.TestCase):
@@ -40,16 +44,31 @@ class TestCosineEmbeddingLossGolden(unittest.TestCase):
         margin = -0.25
         loss = eager_loss(x1, x2, target, margin)
         with patch.object(golden, "_CHUNK_THRESHOLD", budget):
-            expected_values = {"none": loss, "sum": loss.sum().reshape(1), "mean": loss.mean().reshape(1)}
+            expected_values = {
+                "none": loss,
+                "sum": loss.sum().reshape(1),
+                "mean": loss.mean().reshape(1),
+            }
             for reduction, expected in expected_values.items():
                 with self.subTest(reduction=reduction):
                     result = golden.cosine_embedding_loss_golden(
-                        x1, x2, target, margin=margin, reduction=reduction, output_dtypes=["float64"]
+                        x1,
+                        x2,
+                        target,
+                        margin=margin,
+                        reduction=reduction,
+                        output_dtypes=["float64"],
                     )
-                    torch.testing.assert_close(torch.from_numpy(result), expected, equal_nan=True)
-                    reference = golden.CosineEmbeddingLossKernelSpec.third_party["torch"]
+                    torch.testing.assert_close(
+                        torch.from_numpy(result), expected, equal_nan=True
+                    )
+                    reference = golden.CosineEmbeddingLossKernelSpec.third_party[
+                        "torch"
+                    ]
                     compose = reference(margin=margin, reduction=reduction)
-                    torch.testing.assert_close(compose(x1, x2, target)[0], expected.float(), equal_nan=True)
+                    torch.testing.assert_close(
+                        compose(x1, x2, target)[0], expected.float(), equal_nan=True
+                    )
 
     def test_target_adds_broadcast_axes(self):
         x1 = torch.arange(15, dtype=torch.float32).reshape(1, 3, 5) - 6
