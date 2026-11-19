@@ -22,22 +22,20 @@ namespace Catlass::Gemm::Block {
 /// X2 panel. The tail round still cuts only rows.
 ///
 /// When coreNum is the number of launched AIC cores and the triangle does not
-/// divide evenly, the last round's tiles are cut into 16-row bands until every
-/// core has one tail piece.
+/// divide evenly, the last round's whole tiles are cut into equal row bands
+/// and handed to cores that would otherwise sit out that round. If the
+/// remainder cannot be split evenly, those tiles stay whole.
 struct SyrkBlockScheduler {
     static constexpr uint32_t kRowAlign = 16;
 
     GemmCoord problemShape;
     MatrixCoord tileMN;
-    static constexpr uint32_t kMaxCores = 128;
-
     uint32_t triangleTasks{0};
     uint32_t tasksPerBatch{0};
     uint32_t coreNum{0};
     uint32_t mainTasks{0};
     uint32_t tailTiles{0};
-    uint32_t tailPieces{0};
-    uint32_t tailParts[kMaxCores]{};
+    uint32_t tailSplit{1};
 
     CATLASS_HOST_DEVICE
     SyrkBlockScheduler(GemmCoord const& problemShape_, MatrixCoord const& tileMN_, uint32_t coreNum_ = 0)
@@ -46,56 +44,32 @@ struct SyrkBlockScheduler {
         uint32_t tileCount = CeilDiv(problemShape.m(), tileMN.row());
         triangleTasks = tileCount * (tileCount + 1) / 2;
         mainTasks = triangleTasks;
-        tailPieces = 0;
-        // The last round used to keep whole tiles, so coreNum - (tasks % coreNum) cores sat idle
-        // whenever that remainder could not be divided evenly. Split only as many rows as it
-        // takes to hand every core one tail piece. Pieces stay 16-row aligned.
-        if (coreNum > 1 && coreNum <= kMaxCores && triangleTasks > coreNum) {
+        tailSplit = 1;
+        if (coreNum > 1 && triangleTasks > coreNum) {
             tailTiles = triangleTasks % coreNum;
             mainTasks = triangleTasks - tailTiles;
             if (tailTiles > 0) {
-                uint32_t cap[kMaxCores];
-                uint32_t parts[kMaxCores];
-                uint32_t sumCap = 0;
+                uint32_t parts = coreNum / tailTiles;
+                uint32_t minRows = tileMN.row();
                 for (uint32_t i = 0; i < tailTiles; ++i) {
                     uint32_t tileRow = 0;
                     uint32_t tileCol = 0;
                     Locate(mainTasks + i, tileRow, tileCol);
-                    uint32_t quanta = TileRows(tileRow) / kRowAlign;
-                    cap[i] = quanta == 0 ? 1 : quanta;
-                    parts[i] = 1;
-                    sumCap += cap[i];
+                    minRows = Min(minRows, TileRows(tileRow));
                 }
-                uint32_t target = Min(coreNum, sumCap);
-                uint32_t sum = tailTiles;
-                while (sum < target) {
-                    int best = -1;
-                    for (uint32_t i = 0; i < tailTiles; ++i) {
-                        if (parts[i] >= cap[i]) {
-                            continue;
-                        }
-                        if (best < 0 || cap[i] - parts[i] > cap[best] - parts[best]) {
-                            best = static_cast<int>(i);
-                        }
-                    }
-                    if (best < 0) {
-                        break;
-                    }
-                    parts[best] += 1;
-                    sum += 1;
+                uint32_t maxParts = minRows / kRowAlign;
+                if (maxParts == 0) {
+                    maxParts = 1;
                 }
-                if (sum > tailTiles) {
-                    tailPieces = sum;
-                    for (uint32_t i = 0; i < tailTiles; ++i) {
-                        tailParts[i] = parts[i];
-                    }
-                } else {
+                tailSplit = Min(parts, maxParts);
+                if (tailSplit <= 1) {
+                    tailSplit = 1;
                     mainTasks = triangleTasks;
                     tailTiles = 0;
                 }
             }
         }
-        tasksPerBatch = mainTasks + tailPieces;
+        tasksPerBatch = mainTasks + tailTiles * tailSplit;
     }
 
     CATLASS_HOST_DEVICE
@@ -193,25 +167,15 @@ struct SyrkBlockScheduler {
     {
         uint32_t triangleIdx = index;
         uint32_t part = 0;
-        uint32_t parts = 1;
-        if (tailPieces > 0 && index >= mainTasks) {
+        if (tailSplit > 1 && index >= mainTasks) {
             uint32_t tailIndex = index - mainTasks;
-            uint32_t acc = 0;
-            uint32_t ordinal = 0;
-            for (; ordinal < tailTiles; ++ordinal) {
-                parts = tailParts[ordinal];
-                if (tailIndex < acc + parts) {
-                    part = tailIndex - acc;
-                    break;
-                }
-                acc += parts;
-            }
-            triangleIdx = mainTasks + ordinal;
+            triangleIdx = mainTasks + tailIndex / tailSplit;
+            part = tailIndex % tailSplit;
         }
         Locate(triangleIdx, tileRow, tileCol);
         uint32_t tileRows = TileRows(tileRow);
-        if (tailPieces > 0 && index >= mainTasks && parts > 1) {
-            SplitRows(tileRows, parts, part, rowInTile, rows);
+        if (tailSplit > 1 && index >= mainTasks) {
+            SplitRows(tileRows, tailSplit, part, rowInTile, rows);
         } else {
             rowInTile = 0;
             rows = tileRows;

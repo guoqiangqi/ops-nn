@@ -36,7 +36,7 @@ using namespace tla;
 // cubeMathType=4 keeps the fp32 accumulator through Fixpipe. 192 leaves room in UB
 // for that image and the 16-bit residual. Other values keep the 256 bf16/fp16 path.
 template <bool HighPrec>
-using GemmSymmL1Shape = AscendC::Std::conditional_t<HighPrec, Shape<Int<192>, Int<192>, Int<128>>,
+using GemmSymmL1Shape = AscendC::Std::conditional_t<HighPrec, Shape<Int<192>, Int<192>, Int<256>>,
                                                     Shape<Int<256>, Int<256>, Int<128>>>;
 template <bool HighPrec>
 using GemmSymmL0Shape = AscendC::Std::conditional_t<HighPrec, Shape<Int<192>, Int<192>, Int<64>>,

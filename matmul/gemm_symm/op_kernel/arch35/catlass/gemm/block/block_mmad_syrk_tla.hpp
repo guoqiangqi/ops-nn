@@ -55,7 +55,7 @@ template <
     class L1TileShape_, class L0TileShape_, class ElementX_, class ElementY_,
     class TileCopy_ = Gemm::Tile::PackedTileCopyTla<
         Arch::Ascend950, ElementX_, layout::RowMajor, ElementX_, layout::ColumnMajor, ElementY_, layout::RowMajor>,
-    bool MIRROR_DIAGONAL_ = false,
+    bool MIRROR_DIAGONAL_ = false, uint32_t L0CStages_ = 1,
     class TileMmad_ = Gemm::Tile::TileMmadTla<Arch::Ascend950, ElementX_, typename TileCopy_::LayoutTagL1A>>
 struct BlockMmadSyrkTla {
 public:
@@ -120,7 +120,9 @@ public:
     static constexpr uint32_t L1XT_STAGES = DispatchPolicy::L1B_STAGES;
     static constexpr uint32_t L0A_STAGES = DispatchPolicy::L0A_STAGES;
     static constexpr uint32_t L0B_STAGES = DispatchPolicy::L0B_STAGES;
-    static constexpr uint32_t L0C_STAGES = DispatchPolicy::L0C_STAGES;
+    // Two L0C slots let the next mmad start while Fixpipe drains the previous one.
+    // 256x256 fp32 fills L0C, so the default path keeps a single slot.
+    static constexpr uint32_t L0C_STAGES = L0CStages_;
 
     static constexpr uint32_t L1_TILE_M = tla::get<0>(L1TileShape{});
     static constexpr uint32_t L1_TILE_N = tla::get<1>(L1TileShape{});
@@ -137,7 +139,7 @@ public:
     static constexpr uint32_t L0B_TILE_SIZE = L0_TILE_K * L0_TILE_N * sizeof(ElementXt);
     static constexpr uint32_t L0C_TILE_SIZE = L1_TILE_M * L1_TILE_N * sizeof(ElementAccumulator);
 
-    static_assert(L0C_STAGES == 1, "BlockMmadSyrkTla uses a single L0C buffer");
+    static_assert(L0C_STAGES == 1 || L0C_STAGES == 2, "BlockMmadSyrkTla supports one or two L0C buffers");
     static_assert(
         tla::detail::isRowMajor<LayoutY>::value, "BlockMmadSyrkTla requires LayoutY = RowMajor for the nz2nd store");
     static_assert(
@@ -233,21 +235,24 @@ public:
         TensorX& tensorX, TensorXt& tensorXt, TensorY& tensorY, TensorYT& tensorYT, GemmCoord const& actualShape,
         GemmCoord const& blockCoord, DiagonalStore* diagonalStore = nullptr)
     {
+        Compute(tensorX, tensorXt, actualShape);
+        CopyOut(tensorY, tensorYT, actualShape, blockCoord, diagonalStore);
+    }
+
+    /// Mmad into the current L0C slot. Returns before Fixpipe, so the caller can let this
+    /// slot's later Fixpipe overlap the next Compute on the other slot.
+    template <class TensorX, class TensorXt>
+    CATLASS_DEVICE void Compute(TensorX& tensorX, TensorXt& tensorXt, GemmCoord const& actualShape)
+    {
         using CopyGmToL1X = typename TileCopy::template CopyGmToL1A<TensorX>;
         using CopyGmToL1Xt = typename TileCopy::template CopyGmToL1B<TensorXt>;
         CopyGmToL1X copyGmToL1X;
         CopyGmToL1Xt copyGmToL1Xt;
 
-        using CopyL0CToDst = typename TileCopy::template CopyL0CToDst<TensorY>;
-        CopyL0CToDst copyL0CToDst;
-
         // L1_M/N == L0_M/N: one L0 mmad covers the whole L1 tile on M/N.
         uint32_t mActual = actualShape.m();
         uint32_t kBlockActual = actualShape.k();
         uint32_t nActual = actualShape.n();
-
-        auto layoutInL0C = tla::MakeLayoutL0C(mActual, nActual);
-        auto tensorL0C = tla::MakeTensor(l0CTensorList[0], layoutInL0C, Arch::PositionL0C{});
 
         uint32_t kL1Actual = min(kBlockActual, L1_TILE_K);
         // load first X tile from GM to L1
@@ -264,8 +269,11 @@ public:
         copyGmToL1Xt(tensorL1Xt, tensorTileXt);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1XtEventList[l1XtListId]);
 
-        // Wait until the previous L0C→GM store (or constructor prime) has released L0C.
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0CEventList[0]);
+        // This slot is free once its previous Fixpipe has passed FIX_M. The other slot
+        // may still be in Fixpipe, which is the overlap this double buffer exists for.
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0CEventList[l0CListId]);
+        auto layoutInL0C = tla::MakeLayoutL0C(mActual, nActual);
+        auto tensorL0C = tla::MakeTensor(l0CTensorList[l0CListId], layoutInL0C, Arch::PositionL0C{});
 
         uint32_t kL1Loop = CeilDiv<L1_TILE_K>(kBlockActual);
         for (uint32_t kL1Idx = 0; kL1Idx < kL1Loop; kL1Idx++) {
@@ -343,8 +351,21 @@ public:
             kL1Actual = kL1ActualNext;
         }
 
-        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0CEventList[0]);
-        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0CEventList[0]);
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0CEventList[l0CListId]);
+        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0CEventList[l0CListId]);
+    }
+
+    template <class TensorY, class TensorYT, class DiagonalStore = void>
+    CATLASS_DEVICE void CopyOut(
+        TensorY& tensorY, TensorYT& tensorYT, GemmCoord const& actualShape, GemmCoord const& blockCoord,
+        DiagonalStore* diagonalStore = nullptr)
+    {
+        using CopyL0CToDst = typename TileCopy::template CopyL0CToDst<TensorY>;
+        CopyL0CToDst copyL0CToDst;
+        uint32_t mActual = actualShape.m();
+        uint32_t nActual = actualShape.n();
+        auto layoutInL0C = tla::MakeLayoutL0C(mActual, nActual);
+        auto tensorL0C = tla::MakeTensor(l0CTensorList[l0CListId], layoutInL0C, Arch::PositionL0C{});
         if constexpr (TensorY::position == AscendC::TPosition::VECCALC) {
             // SPLIT_M sends the two row halves to the paired AIV tensors.
             copyL0CToDst(tensorY, tensorL0C);
@@ -361,7 +382,8 @@ public:
                 copyL0CToTransposeDst(tensorYT, tensorL0C);
             }
         }
-        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0CEventList[0]);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0CEventList[l0CListId]);
+        l0CListId = (l0CListId + 1 < L0C_STAGES) ? (l0CListId + 1) : 0;
     }
 
 protected:
@@ -381,6 +403,7 @@ protected:
     uint32_t l1XtListId{0};
     uint32_t l0AListId{0};
     uint32_t l0BListId{0};
+    uint32_t l0CListId{0};
 
     TileMmad tileMmad;
     CopyL1ToL0A copyL1ToL0A;

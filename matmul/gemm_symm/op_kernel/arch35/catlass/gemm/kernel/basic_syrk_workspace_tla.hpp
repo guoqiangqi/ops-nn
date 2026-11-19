@@ -302,17 +302,28 @@ public:
             if constexpr (kFixpipeBf16 || kFixpipeFp32Ub) {
                 // alpha = 0 drops the matmul. The vector side writes beta * x3, or zeros.
                 if (params.alpha != 0.0f) {
-                    AscendC::CrossCoreWaitFlag<CROSS_CORE_SYNC_MODE_2, PIPE_FIX>(AIV_SYNC_AIC_FLAG);
-                    if constexpr (kFixpipeFp32Ub) {
+                    if constexpr (kFixpipeFp32Ub && BlockMmad::L0C_STAGES > 1) {
+                        // Mmad into one L0C slot before waiting for the vector unit. Fixpipe of
+                        // this slot then overlaps the next tile's mmad in the other slot.
+                        blockMmad.Compute(tileX, tileXt, actualBlockShape);
+                        AscendC::CrossCoreWaitFlag<CROSS_CORE_SYNC_MODE_2, PIPE_FIX>(AIV_SYNC_AIC_FLAG);
                         auto ubP = resource.ubBuf.template GetBufferByByte<ElementP>(0);
                         Fp32UbFixpipe store{
                             ubP, actualBlockShape.m(), actualBlockShape.n(), blockCoord.m() > blockCoord.n()};
-                        blockMmad(tileX, tileXt, tileP, tilePT, actualBlockShape, blockCoord, &store);
+                        blockMmad.CopyOut(tileP, tilePT, actualBlockShape, blockCoord, &store);
                     } else {
-                        auto ubP = resource.ubBuf.template GetBufferByByte<ElementD>(0);
-                        Bf16UbFixpipe store{
-                            ubP, actualBlockShape.m(), actualBlockShape.n(), blockCoord.m() > blockCoord.n()};
-                        blockMmad(tileX, tileXt, tileP, tilePT, actualBlockShape, blockCoord, &store);
+                        AscendC::CrossCoreWaitFlag<CROSS_CORE_SYNC_MODE_2, PIPE_FIX>(AIV_SYNC_AIC_FLAG);
+                        if constexpr (kFixpipeFp32Ub) {
+                            auto ubP = resource.ubBuf.template GetBufferByByte<ElementP>(0);
+                            Fp32UbFixpipe store{
+                                ubP, actualBlockShape.m(), actualBlockShape.n(), blockCoord.m() > blockCoord.n()};
+                            blockMmad(tileX, tileXt, tileP, tilePT, actualBlockShape, blockCoord, &store);
+                        } else {
+                            auto ubP = resource.ubBuf.template GetBufferByByte<ElementD>(0);
+                            Bf16UbFixpipe store{
+                                ubP, actualBlockShape.m(), actualBlockShape.n(), blockCoord.m() > blockCoord.n()};
+                            blockMmad(tileX, tileXt, tileP, tilePT, actualBlockShape, blockCoord, &store);
+                        }
                     }
                     AscendC::CrossCoreSetFlag<CROSS_CORE_SYNC_MODE_2, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
                 }
