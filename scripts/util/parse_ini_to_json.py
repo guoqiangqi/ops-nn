@@ -473,3 +473,7 @@ if __name__ == "__main__":
         if not parse_ini_to_json(parse_ini_list, OUTPUT_FILE_PATH):
             sys.exit(1)
         sys.exit(0)
+
+    # No source remains: do not leave an output from an earlier build behind.
+    if os.path.lexists(OUTPUT_FILE_PATH):
+        os.remove(OUTPUT_FILE_PATH)
