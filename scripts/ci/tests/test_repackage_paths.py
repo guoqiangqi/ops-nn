@@ -21,7 +21,9 @@ BASH = os.environ.get("BASH", "bash")
 
 def bash_path(path):
     if os.name == "nt":
-        return subprocess.check_output([BASH, "-c", 'cygpath -u "$1"', "--", str(path)], text=True).strip()
+        return subprocess.check_output(
+            [BASH, "-c", 'cygpath -u "$1"', "--", str(path)], text=True
+        ).strip()
     return str(path)
 
 
@@ -42,7 +44,8 @@ class TestRepackagePaths(unittest.TestCase):
         (makeself / "placeholder").write_text("data", encoding="utf-8")
         shutil.copyfile(SCRIPT, work / "repackage.sh")
         host = packages / host_name
-        host.write_text("""#!/bin/bash
+        host.write_text(
+            """#!/bin/bash
 for arg in "$@"; do
   if [[ "$arg" == --extract=* ]]; then
     dir="${arg#*=}"
@@ -50,13 +53,16 @@ for arg in "$@"; do
     printf x > "$dir/share/info/ops_nn/script/filelist.csv"
   fi
 done
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
         host.chmod(0o755)
         for group_name in group_names:
             group = packages / group_name
             group.mkdir()
             kernel = group / "cann-test-custom_operator_group0.run"
-            kernel.write_text("""#!/bin/bash
+            kernel.write_text(
+                """#!/bin/bash
 for arg in "$@"; do
   if [[ "$arg" == --extract=* ]]; then
     dir="${arg#*=}/packages/vendors/custom_demo_nn/op_impl/ai_core/tbe/kernel"
@@ -64,10 +70,13 @@ for arg in "$@"; do
     printf '{}' > "$dir/config/ascend950/binary_info_config.json"
   fi
 done
-""", encoding="utf-8")
+""",
+                encoding="utf-8",
+            )
             kernel.chmod(0o755)
         (fakebin / "rsync").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
-        (fakebin / "python3").write_text("""#!/bin/bash
+        (fakebin / "python3").write_text(
+            """#!/bin/bash
 if [[ "$1" == */merge_binary_info_config.py ]]; then
   shift
   [[ "$1" == --input-files ]] || exit 2
@@ -83,18 +92,34 @@ fi
 echo package > package-called
 mkdir -p build/_CPack_Packages/makeself_staging
 printf run > build/_CPack_Packages/makeself_staging/cann-test.run
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
         (fakebin / "rsync").chmod(0o755)
         (fakebin / "python3").chmod(0o755)
         env = os.environ.copy()
         env["PARALLEL_EXTRACT_NUM"] = "1"
         command = 'export PATH="$1/fakebin:$PATH"; shift; exec bash repackage.sh "$@"'
-        args = [BASH, "-c", command, "--", bash_path(root), "--top_dir=" + bash_path(root),
-                "--pkg_path=project", "--run_pkg_save_path=packages", "--pkg_name=testpkg", "--soc=ascend950"]
-        result = subprocess.run(args, cwd=work, env=env, text=True, capture_output=True, timeout=20)
+        args = [
+            BASH,
+            "-c",
+            command,
+            "--",
+            bash_path(root),
+            "--top_dir=" + bash_path(root),
+            "--pkg_path=project",
+            "--run_pkg_save_path=packages",
+            "--pkg_name=testpkg",
+            "--soc=ascend950",
+        ]
+        result = subprocess.run(
+            args, cwd=work, env=env, text=True, capture_output=True, timeout=20
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((work / "package-called").exists())
-        self.assertTrue((root / "vendor/hisi/build/delivery/ascend950/cann-test.run").is_file())
+        self.assertTrue(
+            (root / "vendor/hisi/build/delivery/ascend950/cann-test.run").is_file()
+        )
 
     def test_workspace_with_spaces(self):
         self.run_case("workspace with spaces", "cann-ops-nn-host.run")
@@ -106,7 +131,9 @@ printf run > build/_CPack_Packages/makeself_staging/cann-test.run
         self.run_case("workspace", "cann-ops-nn-host.run")
 
     def test_kernel_package_directories_with_spaces(self):
-        self.run_case("workspace", "cann-ops-nn-host.run", ("first group", "second group"))
+        self.run_case(
+            "workspace", "cann-ops-nn-host.run", ("first group", "second group")
+        )
 
 
 if __name__ == "__main__":
