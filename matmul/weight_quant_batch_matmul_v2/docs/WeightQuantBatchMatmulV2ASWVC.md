@@ -232,23 +232,21 @@ kL1 = Min(stepKa, stepKb) * baseK
 N = tiling->n
 K = tiling->k
 G = CeilDiv(K, groupSize)
-batchB = block.offset.batchBOffset
-scaleBatchOffset = batchB * N * G
 ```
 
 `transB=false`，scale 逻辑形状为 `[G, N]`：
 
 ```text
-scaleOffset(n, k) = scaleBatchOffset + (k / groupSize) * N + n
+scaleOffset(n, k) = (k / groupSize) * N + n
 ```
 
 `transB=true`，scale 逻辑形状为 `[N, G]`：
 
 ```text
-scaleOffset(n, k) = scaleBatchOffset + n * G + k / groupSize
+scaleOffset(n, k) = n * G + k / groupSize
 ```
 
-scale 跟随 B 的 batch，bias 仍跟随原 ASW 的 C/bias batch 规则。
+scale/offset 为二维共享输入，不跟随 B 的 batch；bias 仍跟随原 ASW 的 C/bias batch 规则。
 
 ## 7. Host Tiling 详细设计
 
