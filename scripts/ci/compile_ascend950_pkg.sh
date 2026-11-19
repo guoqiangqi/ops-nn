@@ -247,6 +247,18 @@ echo "need build all: ${build_all}"
 echo "force_jit: ${force_jit}"
 a5_soc="ascend950"
 
+build_full_jit_package() {
+    run_build_command bash build.sh --pkg --jit --soc="$a5_soc" "$THREAD_NUM" \
+        --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}"
+    execute_run_file "builtin"
+}
+
+# build.sh cleans build_out on every package build. Leave the scoped binary
+# package for the downstream A5 smoke test when both builds are required.
+if [[ "$build_all" == "true" && "$force_jit" == "false" ]]; then
+    build_full_jit_package
+fi
+
 if [[ ${#builtin_ops_name[@]} -gt 0 ]]; then
     builtin_ops_str=$(IFS=,; echo "${builtin_ops_name[*]}")
     build_args=(bash build.sh --pkg)
@@ -265,10 +277,8 @@ if [[ ${#experimental_ops_name[@]} -gt 0 && "$force_jit" = "false" ]]; then
     execute_run_file "custom"
 fi
 
-if [ "${build_all}" == "true" ]; then
-    build_args=(bash build.sh --pkg --jit --soc="$a5_soc" "$THREAD_NUM" --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}")
-    run_build_command "${build_args[@]}"
-    execute_run_file "builtin"
+if [[ "$build_all" == "true" && "$force_jit" == "true" ]]; then
+    build_full_jit_package
 fi
 
 exit 0
