@@ -64,7 +64,7 @@ protected:
 TEST_F(LpNormReduceV2TilingTest, ar_main_fp32_double_buffer_rmsnorm_like)
 {
     // shape (4096,4096) axes=[1]：O=4096 R=4096，每核 64 行×4096 → 双缓冲
-    // ubR=min(4096,15359)=4096(FloorAlign 8)；perRowBytes=4096*16+12=65548 → rowsTile=245760/65548=3
+    // sum 类 cap 1024 → ubR=1024；perRowBytes=1024*16+12=16396 → rowsTile=227840/16396=13
     TilingCaseParam c{};
     c.caseName = "ar_fp32_double_4096x4096";
     c.xShape = {4096, 4096};
@@ -82,8 +82,8 @@ TEST_F(LpNormReduceV2TilingTest, ar_main_fp32_double_buffer_rmsnorm_like)
     c.outBlockNum = 64;
     c.rGroupNum = 1;
     c.bFactor = 64;
-    c.rowsTile = 3;
-    c.ubFactorR = 4096;
+    c.rowsTile = 13;
+    c.ubFactorR = 1024;
     c.rFactorPerGroup = 4096;
     c.pBranch = LPNORM_P_BRANCH_INT_POW;
     c.powTimes = 1;
@@ -121,8 +121,8 @@ TEST_F(LpNormReduceV2TilingTest, ar_main_fp32_single_buffer_small_shape)
 TEST_F(LpNormReduceV2TilingTest, ar_main_fp32_large_o_small_r_output_tile_loop)
 {
     // shape (200000,100) axes=[1]：O=2M、R=100（BLK-1 大 O 小 R 场景）
-    // bFactor=CeilDiv(200000,64)=3125；ubR=FloorAlign(100,8)=96；perRowBytes=96*16+12=1548
-    // rowsTile=(245760−1536)/1548=157（fixedExtra=1536）→ outTileNum=CeilDiv(3125,157)=20（逐 tile 回写）
+    // bFactor=CeilDiv(200000,64)=3125；ubR=FloorAlign(100,8)=96（R=100 < cap 不受影响）；perRowBytes=96*16+12=1548
+    // rowsTile=227840/1548=147 → outTileNum=CeilDiv(3125,147)=22（逐 tile 回写）
     TilingCaseParam c{};
     c.caseName = "ar_fp32_largeO_smallR";
     c.xShape = {200000, 100};
@@ -136,7 +136,7 @@ TEST_F(LpNormReduceV2TilingTest, ar_main_fp32_large_o_small_r_output_tile_loop)
     c.coreNumUsed = 64;
     c.outBlockNum = 64;
     c.bFactor = 3125;
-    c.rowsTile = 157;
+    c.rowsTile = 147;
     c.ubFactorR = 96;
     c.rFactorPerGroup = 100;
     c.pBranch = LPNORM_P_BRANCH_INT_POW;
@@ -150,7 +150,7 @@ TEST_F(LpNormReduceV2TilingTest, ar_main_fp16_big_r_single_row_deep_reduce)
     // shape (2,1000000) axes=[1] fp16：R=1e6 单行深度归约；跨核路由已恢复默认开启
     //（issue_20261104_ge_ws_write_fault.md 修复，kernel 经 GetSysWorkSpacePtr 取真实 ws 基址）
     // → rGroup=min(64/2,⌈1e6/32768⌉)=31；usedCores=2×31=62；rPerGroup=⌈1e6/31⌉=32259
-    // est=⌈32259/24432⌉=2 chunk <4 → 单缓冲；ws=2×31×64×2=7936（ping-pong ×2，H1）
+    // sum 类 cap 1024 → ubR=1024、est=⌈32259/1024⌉=32 → 恒双缓冲；ws=2×31×64×2=7936（ping-pong ×2，H1）
     TilingCaseParam c{};
     c.caseName = "ar_fp16_bigR_direct_db";
     c.xShape = {2, 1000000};
@@ -166,10 +166,10 @@ TEST_F(LpNormReduceV2TilingTest, ar_main_fp16_big_r_single_row_deep_reduce)
     c.rGroupNum = 31;
     c.bFactor = 1;
     c.rowsTile = 1;
-    c.ubFactorR = 24432;
+    c.ubFactorR = 1024;
     c.rFactorPerGroup = 32259;
     c.pBranch = LPNORM_P_BRANCH_INT_POW;
-    c.expectTilingKey = 257UL; // DT_FLOAT16(1) | CROSS_CORE=1<<8 | AR | BUFFER_MODE=0
+    c.expectTilingKey = 16777473UL; // DT_FLOAT16(1) | CROSS_CORE=1<<8 | AR | BUFFER_MODE=1
     c.expectBlockDim = 62;
     c.expectWsBytes = 7936UL;
     RunTilingCase(c);
@@ -773,7 +773,7 @@ TEST_F(LpNormReduceV2TilingTest, ara_layout_cross_core_routing)
 {
     // shape (2,65536,3) axes=[1] → 合轴 (B=2, R=65536, C=3)：ARA 布局分档判定矩阵用例
     //（跨核路由已恢复默认开启 → 真跨核；groups=min(32,⌈65536/32768⌉)=2、usedCores=2×2=4）
-    // est=⌈32768/2545⌉=13 ≥4 → db；rChunk 复解=1906；ws=2×2×64×2=512（ping-pong ×2，H1）
+    // rChunkCap=(227840-160)/128=1778 → est=⌈32768/1778⌉=19 ≥4 → db；rChunk 复解=1778；ws=2×2×64×2=512（ping-pong ×2，H1）
     TilingCaseParam c{};
     c.caseName = "ara_2x65536x3_gated_direct";
     c.xShape = {2, 65536, 3};
@@ -791,7 +791,7 @@ TEST_F(LpNormReduceV2TilingTest, ara_layout_cross_core_routing)
     c.bFactor = 1;
     c.rowsTile = 1;
     c.bTile = 1;
-    c.ubFactorR = 1906;
+    c.ubFactorR = 1778;
     c.ubFactorC = 3;
     c.rAlignedCols = 8;
     c.rFactorPerGroup = 32768;
@@ -805,8 +805,8 @@ TEST_F(LpNormReduceV2TilingTest, ara_layout_cross_core_routing)
 TEST_F(LpNormReduceV2TilingTest, ar_cross_core_small_o_big_r_routing)
 {
     // shape (2,65536) axes=[1] fp32：小 O 大 R 分档判定矩阵用例（跨核路由已恢复默认开启）
-    // groups=min(32,⌈65536/32768⌉)=2、usedCores=2×2=4；rPerGroup=32768；est=⌈32768/20400⌉=2 <4 → 单缓冲
-    // ubR=FloorAlign((244224-12)/16,8)=20368；ws=2×2×64×2=512（ping-pong ×2，H1）
+    // groups=min(32,⌈65536/32768⌉)=2、usedCores=2×2=4；rPerGroup=32768；sum 类 cap 1024 → ubR=1024、est=⌈32768/1024⌉=32 → 恒双缓冲
+    //（cross|AR|single 对 sum 类结构不可达）；ws=2×2×64×2=512（ping-pong ×2，H1）
     TilingCaseParam c{};
     c.caseName = "ar_smallo_bigr_gated_direct";
     c.xShape = {2, 65536};
@@ -822,10 +822,10 @@ TEST_F(LpNormReduceV2TilingTest, ar_cross_core_small_o_big_r_routing)
     c.rGroupNum = 2;
     c.bFactor = 1;
     c.rowsTile = 1;
-    c.ubFactorR = 20368;
+    c.ubFactorR = 1024;
     c.rFactorPerGroup = 32768;
     c.pBranch = LPNORM_P_BRANCH_ONE;
-    c.expectTilingKey = 256UL; // DT_FLOAT(0) | CROSS_CORE=1<<8 | AR | BUFFER_MODE=0
+    c.expectTilingKey = 16777472UL; // DT_FLOAT(0) | CROSS_CORE=1<<8 | AR | BUFFER_MODE=1
     c.expectBlockDim = 4;
     c.expectWsBytes = 512UL;
     RunTilingCase(c);
@@ -835,7 +835,7 @@ TEST_F(LpNormReduceV2TilingTest, ar_cross_core_full_reduce_routing)
 {
     // shape (524288,) axes=[] 全归约（跨核路由已恢复默认开启 → 真跨核）
     // groups=min(64,⌈524288/32768⌉)=16、usedCores=1×16=16；rPerGroup=32768
-    // est=⌈32768/20400⌉=2 <4 → 单缓冲；ubR=20368；ws=1×16×64×2=2048（ping-pong ×2，H1）
+    // sum 类 cap 1024 → ubR=1024、est=⌈32768/1024⌉=32 → 恒双缓冲；ws=1×16×64×2=2048（ping-pong ×2，H1）
     TilingCaseParam c{};
     c.caseName = "ar_fullreduce_gated_direct";
     c.xShape = {524288};
@@ -851,10 +851,10 @@ TEST_F(LpNormReduceV2TilingTest, ar_cross_core_full_reduce_routing)
     c.rGroupNum = 16;
     c.bFactor = 1;
     c.rowsTile = 1;
-    c.ubFactorR = 20368;
+    c.ubFactorR = 1024;
     c.rFactorPerGroup = 32768;
     c.pBranch = LPNORM_P_BRANCH_INT_POW;
-    c.expectTilingKey = 256UL; // DT_FLOAT | CROSS_CORE=1<<8 | AR | BUFFER_MODE=0
+    c.expectTilingKey = 16777472UL; // DT_FLOAT | CROSS_CORE=1<<8 | AR | BUFFER_MODE=1
     c.expectBlockDim = 16;
     c.expectWsBytes = 2048UL;
     RunTilingCase(c);
@@ -1422,7 +1422,8 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp32_ar_single)
 TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp32_ar_double)
 {
     // fp32|AR：跨核路由默认开启 → groups=2、usedCores=4；rPerGroup=32768
-    // est=⌈32768/20400⌉=2 <4 → 单缓冲；ubR=20368；ws=2×2×64×2=512（ping-pong ×2，H1）；key=DT_FLOAT|CROSS(1)<<8|AR
+    // sum 类 cap 1024 → ubR=1024、est=⌈32768/1024⌉=32 → 恒双缓冲（24 矩阵 cross|AR|single 对 sum 类 p 不可达）
+    // ws=2×2×64×2=512（ping-pong ×2，H1）；key=DT_FLOAT|CROSS(1)<<8|AR|BUFFER(1)<<24
     TilingCaseParam c{};
     c.caseName = "matrix_fp32_AR_double";
     c.xShape = {2, 65536};
@@ -1437,10 +1438,10 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp32_ar_double)
     c.rGroupNum = 2;
     c.bFactor = 1;
     c.rowsTile = 1;
-    c.ubFactorR = 20368;
+    c.ubFactorR = 1024;
     c.rFactorPerGroup = 32768;
     c.pBranch = LPNORM_P_BRANCH_ONE;
-    c.expectTilingKey = 256UL;
+    c.expectTilingKey = 16777472UL;
     c.expectBlockDim = 4;
     c.expectWsBytes = 512UL;
     RunTilingCase(c);
@@ -1476,7 +1477,7 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp32_ara_single)
 
 TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp32_ara_double)
 {
-    // fp32|ARA：跨核默认开启 → groups=2、usedCores=4；est=⌈32768/2545⌉=13 ≥4 → db；rChunk 复解=1906
+    // fp32|ARA：跨核默认开启 → groups=2、usedCores=4；rChunk 复解=1778 → est=⌈32768/1778⌉=19 ≥4 → db
     TilingCaseParam c{};
     c.caseName = "matrix_fp32_ARA_double";
     c.xShape = {2, 65536, 3};
@@ -1493,7 +1494,7 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp32_ara_double)
     c.bFactor = 1;
     c.rowsTile = 1;
     c.bTile = 1;
-    c.ubFactorR = 1906;
+    c.ubFactorR = 1778;
     c.ubFactorC = 3;
     c.rAlignedCols = 8;
     c.rFactorPerGroup = 32768;
@@ -1530,7 +1531,7 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp16_ar_single)
 
 TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp16_ar_double)
 {
-    // fp16|AR|双缓冲 → key=1|(1<<24)：perElem=12（双缓冲），ubR=FloorAlign(24422/…)=4096、rowsTile=4
+    // fp16|AR|双缓冲 → key=1|(1<<24)：sum 类 cap 1024 → ubR=1024、perRowBytes=1024*12+12=12300 → rowsTile=227840/12300=18
     TilingCaseParam c{};
     c.caseName = "matrix_fp16_AR_double";
     c.xShape = {4096, 4096};
@@ -1543,8 +1544,8 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp16_ar_double)
     c.coreNumUsed = 64;
     c.outBlockNum = 64;
     c.bFactor = 64;
-    c.rowsTile = 4;
-    c.ubFactorR = 4096;
+    c.rowsTile = 18;
+    c.ubFactorR = 1024;
     c.rFactorPerGroup = 4096;
     c.pBranch = LPNORM_P_BRANCH_INT_POW;
     c.expectTilingKey = 16777217UL;
@@ -1599,7 +1600,7 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_fp16_ara_double)
     c.bFactor = 1;
     c.rowsTile = 1;
     c.bTile = 1;
-    c.ubFactorR = 1270;
+    c.ubFactorR = 1185;
     c.ubFactorC = 3;
     c.rAlignedCols = 16;
     c.rFactorPerGroup = 32768;
@@ -1636,7 +1637,7 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_bf16_ar_single)
 
 TEST_F(LpNormReduceV2TilingTest, matrix_cross0_bf16_ar_double)
 {
-    // bf16|AR|双缓冲 → key=27|(1<<24)
+    // bf16|AR|双缓冲 → key=27|(1<<24)：sum 类 cap 1024 → ubR=1024、rowsTile=18（同 fp16 口径）
     TilingCaseParam c{};
     c.caseName = "matrix_bf16_AR_double";
     c.xShape = {4096, 4096};
@@ -1649,8 +1650,8 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_bf16_ar_double)
     c.coreNumUsed = 64;
     c.outBlockNum = 64;
     c.bFactor = 64;
-    c.rowsTile = 4;
-    c.ubFactorR = 4096;
+    c.rowsTile = 18;
+    c.ubFactorR = 1024;
     c.rFactorPerGroup = 4096;
     c.pBranch = LPNORM_P_BRANCH_INT_POW;
     c.expectTilingKey = 16777243UL;
@@ -1705,7 +1706,7 @@ TEST_F(LpNormReduceV2TilingTest, matrix_cross0_bf16_ara_double)
     c.bFactor = 1;
     c.rowsTile = 1;
     c.bTile = 1;
-    c.ubFactorR = 1270;
+    c.ubFactorR = 1185;
     c.ubFactorC = 3;
     c.rAlignedCols = 16;
     c.rFactorPerGroup = 32768;
@@ -1921,8 +1922,8 @@ TEST_F(LpNormReduceV2TilingTest, merge_axes_8d_deep_shape)
 
 TEST_F(LpNormReduceV2TilingTest, buffer_mode_boundary_three_chunks_single)
 {
-    // (2,61104) fp32 p=1：单缓冲首解 ubR=20368 → est=CeilDiv(61104,20368)=3 chunk <4 → 保持单缓冲
-    //（边界紧邻值：R=65536 时 est=4 → 双缓冲，见 matrix_cross0_fp32_ar_double）
+    // (2,61104) fp32 p=1：sum 类 cap 1024 → ubR=1024、est=⌈61104/1024⌉=60 ≥4 → 双缓冲
+    //（cap 1024 前旧边界例 est=3 单缓冲已失效——sum 类大 R 恒 db；单缓冲仅 ±inf/计数/小 R 可达）
     TilingCaseParam c{};
     c.caseName = "buffer_boundary_est3_single";
     c.xShape = {2, 61104};
@@ -1936,10 +1937,10 @@ TEST_F(LpNormReduceV2TilingTest, buffer_mode_boundary_three_chunks_single)
     c.outBlockNum = 2;
     c.bFactor = 1;
     c.rowsTile = 1;
-    c.ubFactorR = 20368;
+    c.ubFactorR = 1024;
     c.rFactorPerGroup = 61104;
     c.pBranch = LPNORM_P_BRANCH_ONE;
-    c.expectTilingKey = 0UL;
+    c.expectTilingKey = 16777216UL;
     c.expectBlockDim = 2;
     RunTilingCase(c);
 }
@@ -1952,8 +1953,8 @@ TEST_F(LpNormReduceV2TilingTest, br_zero_budget_reduces_ub_r)
 {
     // (2,65536) fp32 p=0：BR_ZERO 预算 +5B/元素（ones+mask 辅助块，PT-05/PT-12）
     // 跨核默认开启 → groups=2、usedCores=4；rPerGroup=32768；单缓冲 perElem=12+5=17
-    // → ubRCap=244468/17=14380 → ubR=FloorAlign(14380,8)=14376；est=⌈32768/14376⌉=3 <4 → 单缓冲
-    //（对照 p=1 同形状单缓冲 ubR=20368：+5B 项与 +8 项（fp32Buf 4 + tmpBuf E×4B 口径 4）均被锁定）
+    // → ubR=FloorAlign(ubRCap,8)=13416；est=⌈32768/13416⌉=3 <4 → 单缓冲（p=0 计数分支不受 1024 cap）
+    //（对照 p=1 同形状恒双缓冲：+5B 项与 +8 项（fp32Buf 4 + tmpBuf E×4B 口径 4）仍被锁定）
     TilingCaseParam c{};
     c.caseName = "brzero_budget_ubR";
     c.xShape = {2, 65536};
@@ -1968,7 +1969,7 @@ TEST_F(LpNormReduceV2TilingTest, br_zero_budget_reduces_ub_r)
     c.rGroupNum = 2;
     c.bFactor = 1;
     c.rowsTile = 1;
-    c.ubFactorR = 14376;
+    c.ubFactorR = 13416;
     c.rFactorPerGroup = 32768;
     c.pBranch = LPNORM_P_BRANCH_ZERO;
     c.expectTilingKey = 256UL; // DT_FLOAT | CROSS(1)<<8 | AR | 单缓冲
@@ -1979,8 +1980,8 @@ TEST_F(LpNormReduceV2TilingTest, br_zero_budget_reduces_ub_r)
 
 TEST_F(LpNormReduceV2TilingTest, fixed_extra_accounting_pins_rows_tile)
 {
-    // (64000,48) fp32 p=1：单缓冲 perRow=48×12+12=588；rowsTile=(253952-8192-1280)/588=415
-    //（若 fixedExtra=256×1+1024=1280B 未入账 → 245760/588=417：本用例逐值锁定回填-8 口径）
+    // (64000,48) fp32 p=1：单缓冲 perRow=48×12+12=588；rowsTile=227776/588=387
+    //（fixedExtra=256×1+1024+kahanBuf 8KB+pwBuf 8KB 全额入账口径逐值锁定）
     TilingCaseParam c{};
     c.caseName = "fixedExtra_single_buf";
     c.xShape = {64000, 48};
@@ -1993,7 +1994,7 @@ TEST_F(LpNormReduceV2TilingTest, fixed_extra_accounting_pins_rows_tile)
     c.coreNumUsed = 64;
     c.outBlockNum = 64;
     c.bFactor = 1000;
-    c.rowsTile = 415;
+    c.rowsTile = 387;
     c.ubFactorR = 48;
     c.rFactorPerGroup = 48;
     c.pBranch = LPNORM_P_BRANCH_ONE;
@@ -2010,7 +2011,8 @@ TEST_F(LpNormReduceV2TilingTest, pt15_count_boundary_n_2p24_plus_1)
 {
     // (1,16777217) fp32 p=0：N=2^24+1 计数上界边界（fp32 表示域外首个值；ST golden 按 fp32 口径）
     // 跨核默认开启 → 全归约 groups=min(64,⌈16777217/32768⌉上限 64)=64、usedCores=64
-    // rPerGroup=⌈16777217/64⌉=262145；ws=1×64×64×2=8192（ping-pong ×2，H1）；key=DT_FLOAT|CROSS(1)<<8|AR|BUFFER(1)<<24
+    // rPerGroup=⌈16777217/64⌉=262145；p=0 计数分支不受 1024 cap → ubR=FloorAlign((227840-20)/21,8)=10848
+    // ws=1×64×64×2=8192（ping-pong ×2，H1）；key=DT_FLOAT|CROSS(1)<<8|AR|BUFFER(1)<<24
     TilingCaseParam c{};
     c.caseName = "pt15_count_2p24p1";
     c.xShape = {1, 16777217};
@@ -2025,7 +2027,7 @@ TEST_F(LpNormReduceV2TilingTest, pt15_count_boundary_n_2p24_plus_1)
     c.rGroupNum = 64;
     c.bFactor = 1;
     c.rowsTile = 1;
-    c.ubFactorR = 11624;
+    c.ubFactorR = 10848;
     c.rFactorPerGroup = 262145;
     c.pBranch = LPNORM_P_BRANCH_ZERO;
     c.expectTilingKey = 16777472UL; // DT_FLOAT | CROSS(1)<<8 | AR | BUFFER(1)<<24
