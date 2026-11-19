@@ -41,8 +41,8 @@ The table uses parameter names and tensor types from the operator prototype. See
 | layout_sparse_pattern | Attribute | Sparse pattern layout. Default and supported value: 4. | INT64 | - |
 | is_input_idx_sorted | Attribute | Default true promises sorted valid prefixes; false accepts unsorted input. | BOOL | - |
 | residual_block_mode | Attribute | Default 0 uses explicit selections; 1 adds the incomplete visible tail block into unionSparseIdx/unionSparseCount/exactMask. | INT64 | - |
-| totalq_union_num | Attribute | Graph G hint: use a positive value, otherwise infer from input shapes. | INT64 | - |
-| max_logical_blocks | Attribute | Graph U hint: use a positive value, otherwise U=(K+residual)*union_size. | INT64 | - |
+| totalq_union_num | Attribute | G hint; tiling uses output G for -1 and requires every other value to match output G. | INT64 | - |
+| max_logical_blocks | Attribute | Sorting/membership bound L; tiling requires 1<=L<=INT32_MAX. Graph inference also uses L as U. | INT64 | - |
 
 ## Constraints
 
@@ -70,7 +70,7 @@ Graph InferShape reads only host shape metadata and attributes, with no length-t
 - U must cover every group's actual union. When the kernel detects that an actual union exceeds U, it triggers a device error instead of silently truncating that union. The error may surface during execution or stream synchronization; rejection at `aclnnUnionSparseGenGetWorkspaceSize` is not guaranteed. This check does not validate G or guarantee errors for every form of insufficient output capacity.
 - The default U=(K+residual)*union_size reserves one additional tail candidate per query when residual=1; maskType=0 uses the same safe bound.
 
-Direct ACLNN calls use G/U from `unionSparseIdx.shape[1:3]`, ignoring the two scalar shape hints `totalqUnionNum/maxLogicalBlocks`, and require matching count/mask output shapes. U is storage capacity, not an upper bound on valid block IDs. Invalid block IDs (negative or outside the request's effective KV logical domain) are filtered out rather than reported as capacity errors.
+Both GE and ACLNN tiling require `maxLogicalBlocks` in `[1, INT32_MAX]`; -1, zero, and other out-of-range values are rejected. It supplies the logical KV block bound L for sorting and membership-buffer planning. The caller must ensure L covers every request's effective KV logical domain; the host does not read device lengths to verify this promise. When `totalqUnionNum=-1`, G comes from `unionSparseIdx.shape[1]`; every other value must equal that dimension or tiling fails. Direct ACLNN still takes U from `unionSparseIdx.shape[2]`, independently of L, and validates the count/mask output shapes against G/U. The automatic formulas above describe InferShape only: they do not make nonpositive attributes valid for tiling. In particular, `maxLogicalBlocks=-1` is rejected, and `totalqUnionNum=0` is valid only when the inferred G is zero. U is storage capacity, not an upper bound on valid block IDs. Invalid block IDs (negative or outside the request's effective KV logical domain) are filtered out rather than reported as capacity errors.
 
 The Torch adapter retains its existing formulas: G=sum(ceil(effectiveQ/8)), L=max(1,max(ceil(effectiveKV/Y))), and U=min(8*(K+residual),L). It passes G/L and allocates outputs with that U, which ACLNN respects. Its low-level and Meta entries still require explicit G/L and do not implement GE's automatic shape rule. The CPU golden retains exact effective outputs; graph tests pad those outputs to G/U and check that no valid blocks are discarded.
 

@@ -23,7 +23,7 @@ extern "C" {
  *
  * 将同一请求内的query块列表合并为升序并集，输出实际块数和逐token的query归属位掩码。
  * H为稀疏head数，T为Q存储行数，K为每行块容量，B为请求数，G为输出组数，L为最大逻辑块数。
- * 输出容量U=min(unionSize*(K+residualBlockMode),L)。所有Tensor均为npu device侧ND格式，支持非连续Tensor。
+ * 输出容量U取自unionSparseIdx.shape[2]，须覆盖含补尾块的实际并集。所有Tensor均为npu device侧ND格式，支持非连续Tensor。
  * @param [in] sparseBlockIdx: INT32
  * Tensor，shape为[H,T,K]，每行有效前缀保存逻辑KV块编号；isInputIdxSorted=true时须升序。
  * @param [in] sparseBlockCount: INT32 Tensor，shape为[H,T]，给出各输入行的有效前缀长度。
@@ -47,8 +47,8 @@ extern "C" {
  * @param [in] isInputIdxSorted: 有效输入前缀已升序排列的承诺，支持true或false。
  * @param [in] residualBlockMode:
  * 尾块处理方式，0仅处理显式块；1过滤非完整可见显式块并补入不完整可见尾块，maskType=0按完整KV长度补尾。
- * @param [in] totalqUnionNum: 形状提示；ACLNN直调以unionSparseIdx.shape[1]作为输出组数G。
- * @param [in] maxLogicalBlocks: 形状提示；ACLNN直调以unionSparseIdx.shape[2]作为输出容量U，须容纳补尾后的并集。
+ * @param [in] totalqUnionNum: -1时使用unionSparseIdx.shape[1]作为G；其他值必须与该维度相等，否则报错。
+ * @param [in] maxLogicalBlocks: 排序及成员表规划的逻辑KV块上限L，必须在[1,INT32_MAX]内并覆盖有效KV逻辑域；-1报错。
  * @param [in] unionSparseIdx: 预分配的INT32输出Tensor，shape为[H,G,U]，升序去重块列表，padding为-1。
  * @param [in] unionSparseCount: 预分配的INT32输出Tensor，shape为[H,G]，保存各组实际并集块数。
  * @param [in] exactMask: 预分配的INT32输出Tensor，shape为[H,G,U*Y]，低unionSize位分别对应组内query；

@@ -26,12 +26,11 @@ UnionSparseGenOutputs UnionSparseGen(const aclTensor* sparseBlockIdx, const aclT
                                      const aclTensor* seqUsedKv, const aclIntArray* blockShape, int64_t unionSize,
                                      int64_t maskType, int64_t totalqUnionNum, int64_t maxLogicalBlocks,
                                      int64_t maxQSeqlen, int64_t maxKvSeqlen, int64_t layoutSparsePattern,
-                                     bool isInputIdxSorted, int64_t residualBlockMode, aclOpExecutor* executor,
-                                     aclnnStatus& status)
+                                     bool isInputIdxSorted, int64_t residualBlockMode, int64_t capacity,
+                                     aclOpExecutor* executor, aclnnStatus& status)
 {
     const int64_t blockY = blockShape->GetData()[Contract::kBlockYAxis];
     status = ACLNN_SUCCESS;
-    const int64_t capacity = maxLogicalBlocks;
     L0_DFX(UnionSparseGen, sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, blockShape,
            unionSize, maskType, totalqUnionNum, maxLogicalBlocks, maxQSeqlen, maxKvSeqlen, layoutSparsePattern,
            isInputIdxSorted, residualBlockMode);

@@ -9,12 +9,98 @@
  */
 #include <gtest/gtest.h>
 #include <limits>
+#include <vector>
+#include "kernel_run_context_facker.h"
+#include "platform/platform_infos_def.h"
 #include "../../../op_host/union_sparse_gen_contract.h"
+#include "../../../op_host/union_sparse_gen_tiling_validation.h"
 #include "../../../op_kernel/arch22/union_sparse_gen_membership_plan.h"
 #include "../../../op_kernel/union_sparse_gen_tiling_data.h"
 
 namespace {
 using namespace UnionSparseGenContract;
+
+ge::graphStatus ReadSpecWithGeometry(int64_t groupAttr, int64_t logicalAttr, int64_t outputGroups,
+                                     UnionSparseGenTilingValidation::TilingSpec& spec)
+{
+    gert::StorageShape idx = {{1, 8, 1}, {1, 8, 1}};
+    gert::StorageShape count = {{1, 8}, {1, 8}};
+    gert::StorageShape prefix = {{2}, {2}};
+    gert::StorageShape used = {{1}, {1}};
+    gert::StorageShape unionIdx = {{1, outputGroups, 8}, {1, outputGroups, 8}};
+    gert::StorageShape unionCount = {{1, outputGroups}, {1, outputGroups}};
+    gert::StorageShape mask = {{1, outputGroups, 32}, {1, outputGroups, 32}};
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    fe::PlatFormInfos platform;
+    platform.Init();
+    int64_t compileInfo = 0;
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("UnionSparseGen")
+                      .NodeIoNum(6, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&idx, &count, &prefix, &prefix, &used, &used})
+                      .OutputShapes({&unionIdx, &unionCount, &mask})
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(tilingData.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platform)
+                      .NodeAttrs({{"block_shape", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 4})},
+                                  {"union_size", Ops::NN::AnyValue::CreateFrom<int64_t>(8)},
+                                  {"mask_type", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"totalq_union_num", Ops::NN::AnyValue::CreateFrom<int64_t>(groupAttr)},
+                                  {"max_logical_blocks", Ops::NN::AnyValue::CreateFrom<int64_t>(logicalAttr)},
+                                  {"max_q_seqlen", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                  {"max_kv_seqlen", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                  {"layout_sparse_pattern", Ops::NN::AnyValue::CreateFrom<int64_t>(4)},
+                                  {"is_input_idx_sorted", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"residual_block_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    EXPECT_NE(context, nullptr);
+    return UnionSparseGenTilingValidation::ReadTilingSpec(context, spec);
+}
+
+TEST(UnionSparseGenContract, TilingUsesLogicalBoundIndependentlyOfOutputCapacity)
+{
+    for (int64_t logical : {int64_t(1), int64_t(17), int64_t(std::numeric_limits<int32_t>::max())}) {
+        UnionSparseGenTilingValidation::TilingSpec spec;
+        ASSERT_EQ(ReadSpecWithGeometry(2, logical, 2, spec), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(spec.logicalBlocks, logical);
+        EXPECT_EQ(spec.capacity, 8);
+    }
+}
+
+TEST(UnionSparseGenContract, TilingRejectsInvalidLogicalBounds)
+{
+    for (int64_t logical : {int64_t(-2), int64_t(-1), int64_t(0), int64_t(std::numeric_limits<int32_t>::max()) + 1}) {
+        UnionSparseGenTilingValidation::TilingSpec spec;
+        EXPECT_NE(ReadSpecWithGeometry(-1, logical, 2, spec), ge::GRAPH_SUCCESS);
+    }
+}
+
+TEST(UnionSparseGenContract, TilingOnlyIgnoresUnspecifiedGroupCount)
+{
+    for (int64_t groups : {int64_t(-1), int64_t(2)}) {
+        UnionSparseGenTilingValidation::TilingSpec spec;
+        ASSERT_EQ(ReadSpecWithGeometry(groups, 17, 2, spec), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(spec.groups, 2);
+    }
+    for (int64_t groups : {int64_t(-2), int64_t(0), int64_t(1), int64_t(3)}) {
+        UnionSparseGenTilingValidation::TilingSpec spec;
+        EXPECT_NE(ReadSpecWithGeometry(groups, 17, 2, spec), ge::GRAPH_SUCCESS);
+    }
+}
+
 TEST(UnionSparseGenContract, PrefixAndFixedBatchGeometry)
 {
     int64_t batch = -1;

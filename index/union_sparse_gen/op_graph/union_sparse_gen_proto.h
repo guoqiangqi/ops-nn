@@ -49,10 +49,12 @@ namespace ge {
  * nonpositive values infer G=floor((T+7*B)/8) from host shape metadata only.
  * Fixed Q uses B=ceil(T/ceil(max_q_seqlen/block_shape[0])); valid storage must fit.
  * @li max_logical_blocks: Optional int64, default -1. Positive values specify output
- * capacity U; nonpositive values infer U=(K+residual)*union_size. This is not a block-ID bound.
+ * capacity U during inference. Tiling requires 1<=L<=INT32_MAX as the sorting and
+ * membership-planning bound, including for ACLNN; default -1 is rejected at tiling.
  * G/U must cover the union including residual tails. Extra groups
  * are empty (idx=-1, count=0, mask=0); insufficient U raises a device error.
- * Direct ACLNN takes G/U from the caller's output shapes and ignores these hints.
+ * Tiling resolves totalq_union_num=-1 from output G; every other value must match G.
+ * Direct ACLNN takes U from the output shape independently of L.
  * @li max_q_seqlen: Optional int64, default -1. Ignored for every int64 value when
  * either Q length tensor is present; otherwise a nonnegative fixed Q length.
  * @li max_kv_seqlen: Optional int64, default -1. Ignored for every int64 value when
