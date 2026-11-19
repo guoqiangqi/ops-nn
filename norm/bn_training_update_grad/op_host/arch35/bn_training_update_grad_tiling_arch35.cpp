@@ -366,8 +366,8 @@ ge::graphStatus BNTrainingUpdateGradTiling::CalcNhwcSplit()
     // 跨核合并走原子加直写输出（零 workspace；ws 段写入实测 VECTOR_CORE_EXCEPTION）。
     int64_t pitchC = (numC_ + VL - 1) / VL * VL;
     bool rowSplitOk = (rows_ >= coreNum_) && (pitchC <= SolveNhwcWindowMax());
-    // For short reductions, independent channel tiles avoid a global barrier.
-    const bool shortReduction = numC_ > 1 && rows_ <= 256 && pitchC <= 2 * VL;
+    // Short FP16/BF16 reductions benefit from channel tiles without a global barrier.
+    const bool shortReduction = xDtypeSize_ == sizeof(uint16_t) && numC_ > 1 && rows_ <= 256 && pitchC <= 2 * VL;
     if (rowSplitOk && !shortReduction) {
         nhwcSplitMode_ = 2;
         channelCores_ = coreNum_;
