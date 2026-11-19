@@ -201,13 +201,21 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams(const std::strin
     return result;
 }
 
-static const QuantMatmulActivationQuantTilingCsvLoadResult& GetParamsLoadResult()
+static const std::array<QuantMatmulActivationQuantTilingCsvLoadResult, 3>& GetParamsLoadResults()
 {
-    static const QuantMatmulActivationQuantTilingCsvLoadResult kCases = LoadParams("Dav3510");
+    static const std::array<QuantMatmulActivationQuantTilingCsvLoadResult, 3> kCases{
+        LoadParams("Dav3510"), LoadParams("Dav9201"), LoadParams("Dav9202")};
     return kCases;
 }
 
-static std::vector<QuantMatmulActivationQuantTilingParam> GetParams() { return GetParamsLoadResult().params; }
+static std::vector<QuantMatmulActivationQuantTilingParam> GetParams()
+{
+    std::vector<QuantMatmulActivationQuantTilingParam> params;
+    for (const auto& cases : GetParamsLoadResults()) {
+        params.insert(params.end(), cases.params.begin(), cases.params.end());
+    }
+    return params;
+}
 
 using QuantMatmulActivationQuantMxHelper = QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>;
 
@@ -295,32 +303,53 @@ TEST(QuantMatmulActivationQuantTailSplit, SwiGluAFullLoadKeepsTailRoundUnsplit)
     ResetQuantBatchMatmulV3InputParams();
 }
 
-static void SetupTilingParse(const string& opType, const string& compileInfoStr, fe::PlatFormInfos& platformInfo,
-                             QuantBatchMatmulV3CompileInfo& compileInfo)
+static std::string GetNpuArchName(const string& socVersion)
+{
+    if (socVersion == "Dav9201") {
+        return "9201";
+    }
+    if (socVersion == "Dav9202") {
+        return "9202";
+    }
+    return "3510";
+}
+
+static void SetPlatformResources(fe::PlatFormInfos& platformInfo, const string& socVersion)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
+    GetPlatFormInfos(kDav3510CompileInfo.c_str(), socInfos, aicoreSpec, intrinsics);
     aicoreSpec["cube_freq"] = "1800";
+    if (socVersion != "Dav3510") {
+        // DAV_9201/DAV_9202 have no bf16 L1-to-L0B transpose intrinsic; the arch itself admits tiling.
+        intrinsics.erase("Intrinsic_data_move_l12bt");
+    }
 
+    platformInfo.SetPlatformRes("SoCInfo", socInfos);
+    platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platformInfo.SetCoreNumByCoreType("AICore");
+    platformInfo.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    map<string, string> socVersionInfos = {{"NpuArch", GetNpuArchName(socVersion)}};
+    platformInfo.SetPlatformRes("version", socVersionInfos);
+}
+
+static void SetupTilingParse(const string& opType, const string& socVersion, fe::PlatFormInfos& platformInfo,
+                             QuantBatchMatmulV3CompileInfo& compileInfo)
+{
     platformInfo.Init();
 
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs({const_cast<char*>(kDav3510CompileInfo.c_str()),
+                                     reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
 
-    ASSERT_NE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo(), nullptr);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                           intrinsics);
-    map<string, string> socVersionInfos = {{{"NpuArch", "3510"}}};
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
+    auto* parsePlatform = kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo();
+    ASSERT_NE(parsePlatform, nullptr);
+    parsePlatform->Init();
+    SetPlatformResources(*parsePlatform, socVersion);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
@@ -358,6 +387,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
 {
     const auto& param = GetParam();
     const string opType = "QuantMatmulActivationQuant";
+    SCOPED_TRACE(param.caseName);
 
     gert::StorageShape x1Shape;
     x1Shape.MutableOriginShape() = param.x1Shape;
@@ -397,19 +427,18 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
 
     fe::PlatFormInfos platformInfo;
     QuantBatchMatmulV3CompileInfo compileInfo;
-    SetupTilingParse(opType, kDav3510CompileInfo, platformInfo, compileInfo);
+    SetupTilingParse(opType, param.socVersion, platformInfo, compileInfo);
+    if (param.socVersion != "Dav3510") {
+        const auto expectedArch = param.socVersion == "Dav9201" ? Ops::Base::DAV_9201 : Ops::Base::DAV_9202;
+        ASSERT_EQ(compileInfo.npuArch, expectedArch) << param.caseName;
+        // These cases reach tiling only because the arch itself admits them without the l12bt bf16 intrinsic.
+        ASSERT_FALSE(compileInfo.supportL12BtBf16) << param.caseName;
+    }
 
     auto tilingData = gert::TilingData::CreateCap(4096);
     ASSERT_NE(tilingData, nullptr);
     auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
-
-    map<string, string> socInfos;
-    map<string, string> aicoreSpec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(kDav3510CompileInfo.c_str(), socInfos, aicoreSpec, intrinsics);
-    aicoreSpec["cube_freq"] = "1800";
-    map<string, string> socVersionInfos = {{"NpuArch", "3510"}};
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
@@ -461,11 +490,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
         }
     }
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
+    SetPlatformResources(*tilingContext->GetPlatformInfo(), param.socVersion);
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr) << "caseName=" << param.caseName;
@@ -504,6 +529,10 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
             } else {
                 EXPECT_EQ(data.activationType,
                           param.activationType == "gelu_erf" ? QMMAQ::ActivationAlg::ERF : QMMAQ::ActivationAlg::TANH);
+            }
+            if (param.socVersion != "Dav3510" && param.activationType != "swiglu") {
+                EXPECT_LE(tileBytes,
+                          QuantMatmulActivationQuantTilingConstant::MX_EPILOGUE_FP32_ELEMENTS * sizeof(float));
             }
         };
         if (withoutBatch) {
@@ -547,9 +576,8 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
     }
 }
 
-TEST(QuantMatmulActivationQuantTilingCsv, ShouldLoadValidCases)
+static void CheckCsvFixture(const QuantMatmulActivationQuantTilingCsvLoadResult& loadResult)
 {
-    const auto& loadResult = GetParamsLoadResult();
     for (const auto& error : loadResult.errors) {
         ADD_FAILURE() << error;
     }
@@ -574,6 +602,13 @@ TEST(QuantMatmulActivationQuantTilingCsv, ShouldLoadValidCases)
         EXPECT_EQ(storage.GetDim(rank - 1), (logical.GetDim(rank - 2) + nzRowBlock - 1) / nzRowBlock) << param.caseName;
         EXPECT_EQ(storage.GetDim(rank), nzRowBlock) << param.caseName;
         EXPECT_EQ(storage.GetDim(rank + 1), nzColumnBlock) << param.caseName;
+    }
+}
+
+TEST(QuantMatmulActivationQuantTilingCsv, ShouldLoadValidCases)
+{
+    for (const auto& loadResult : GetParamsLoadResults()) {
+        CheckCsvFixture(loadResult);
     }
 }
 
