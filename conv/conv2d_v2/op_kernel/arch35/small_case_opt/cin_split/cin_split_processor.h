@@ -93,7 +93,10 @@ struct CinSplitProcessor {
         state.l1Pingpong = 0;
         state.l0pp = 0;
         // Self-splitting user of the chunk loop: the per-buffer size comes from
-        // the chunk geometry, so the double buffer is always kept.
+        // the chunk geometry, so the double buffer is always kept. Its L1 fit
+        // is guaranteed by the host IsSmallKernelCinSplitL1Overflow guard
+        // (overflowing shapes fall back to the legacy pipeline there), never
+        // renegotiated at kernel runtime.
         state.al1Db = true;
 
         state.cinL1 = blockCtx.cinAligned;
@@ -117,10 +120,19 @@ struct CinSplitProcessor {
         FmapRange r = scheme_.ResolveBlockWindow(blockCtx, tiling);
         state.orgWin = r.orgWin;
         uint32_t maxHoRelEnd = scheme_.MaxChunkHoSpan(blockCtx, tiling);
-        uint32_t maxHiL1 = maxHoRelEnd * tiling.strideH + tiling.dilationH * (tiling.kh - 1) + tiling.padTop + 1;
-        uint32_t hinFull = static_cast<uint32_t>(tiling.hin) + tiling.padTop + tiling.padBottom;
-        if (maxHiL1 > hinFull)
-            maxHiL1 = hinFull;
+        // Tight bound of the worst chunk load: CalcHiWindow needHi =
+        // span*strideH + dilatedKernelH - padTop + 1, maximized at span =
+        // MaxChunkHoSpan and padTop = 0. Pads never occupy the A1 buffer (the
+        // copies load real rows only; the Load3D padList reconstructs the pad
+        // rows), so unlike the vintage formula there is no +padTop margin and
+        // the clamp is the real input height. With span <= floor(sHo/wout)+1
+        // (chunk bounded by the core range) this keeps maxHiL1 within the
+        // tiling's hiAL1Max window, so the two-buffer A1 stays inside the
+        // tiling's aL1SpaceSize budget under every boundary condition.
+        uint32_t maxHiL1 = maxHoRelEnd * tiling.strideH + tiling.dilationH * (tiling.kh - 1) + 1;
+        if (maxHiL1 > static_cast<uint32_t>(tiling.hin)) {
+            maxHiL1 = static_cast<uint32_t>(tiling.hin);
+        }
 
         uint32_t al1ElemPerBuf = maxHiL1 * state.orgWin * state.cinL1;
         state.al1BufBytes = al1ElemPerBuf * sizeof(FmapT);
@@ -128,15 +140,6 @@ struct CinSplitProcessor {
         ComputeL1LayoutTool<BlockCtx, TilingData> l1Layout;
         uint32_t bl1ElemCount = k1Total * state.n1PerCore * GN0 * GK0;
         state.l1 = l1Layout(tiling, 2, al1ElemPerBuf, bl1ElemCount);
-        if (state.l1.endBytes > TOTAL_L1_SIZE) {
-            // The two overlapped A1 buffers overflow L1: the host L1 precheck
-            // only models the full-load single-window layout, so it cannot
-            // reject this shape. Serialize into a single A1 buffer (same
-            // protocol as fm-partload pBufferFlag bit3 off) or the GM->L1
-            // copies write past L1 (MTE L1 OOB, aic err 263).
-            state.al1Db = false;
-            state.l1 = l1Layout(tiling, 1, al1ElemPerBuf, bl1ElemCount);
-        }
     }
 
     // Largest factor of (cinL1*kernelHxW/GK0) not exceeding kL0/GK0, in K0 units.
