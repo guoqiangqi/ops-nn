@@ -20,6 +20,19 @@ __spec__ = {
 import numpy as np
 import torch
 
+def _numpy_to_torch(array):
+    contiguous = np.ascontiguousarray(array).reshape(array.shape)
+    if contiguous.dtype.name == "bfloat16":
+        return torch.from_numpy(contiguous.view(np.uint16)).view(torch.bfloat16)
+    return torch.from_numpy(contiguous)
+
+
+def _torch_to_numpy(tensor, dtype):
+    if tensor.dtype == torch.bfloat16:
+        return tensor.view(torch.uint16).numpy().view(dtype)
+    return tensor.numpy()
+
+
 _TOLERANCE = {
     "float16": {"standard": "cross_check", "level": "L1"},
     "float32": {"standard": "cross_check", "level": "L1"},
@@ -44,9 +57,9 @@ class ForeachAcosKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。"""
 
     def golden(x, **kwargs):
-        x_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x]
+        x_list = [_numpy_to_torch(t) for t in x]
         result = torch._foreach_acos(x_list)
-        return [t.numpy() for t in result]
+        return [_torch_to_numpy(t, a.dtype) for t, a in zip(result, x)]
 
     third_party = _THIRD_PARTY
     tolerance = _TOLERANCE
