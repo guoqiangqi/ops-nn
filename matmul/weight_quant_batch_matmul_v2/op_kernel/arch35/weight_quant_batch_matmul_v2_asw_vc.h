@@ -146,8 +146,8 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
 
 template <typename xType, typename wType, bool hasAntiQuantOffset>
 __aicore__ inline void ASWVCAntiQuantInt4NzPergroupTransVf(uint64_t n1Cnt, uint64_t kAlignCur, uint64_t kGmOffset,
-                                                           uint64_t groupSize, uint64_t scaleRowPitch,
-                                                           __local_mem__ int8_t* weightLowBitAddr,
+                                                           uint64_t groupSize, uint64_t scaleRowPitch, uint64_t nStart,
+                                                           uint64_t weightC0, __local_mem__ int8_t* weightLowBitAddr,
                                                            __local_mem__ xType* scaleF16Addr,
                                                            __local_mem__ xType* offsetF16Addr,
                                                            __local_mem__ xType* weightF16Addr)
@@ -158,10 +158,13 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupTransVf(uint64_t n1Cnt, uint6
     constexpr uint16_t vecN = 8;
     constexpr uint16_t halfFractalBytes = 64;
     constexpr uint16_t halfFractalElems = vecN * BLOCK_CUBE;
-    constexpr uint16_t fractalBytes = 2 * halfFractalBytes;
     constexpr uint16_t fractalElems = 2 * halfFractalElems;
     const uint16_t n1Total = static_cast<uint16_t>(n1Cnt);
     const uint16_t k1Total = static_cast<uint16_t>(kAlignCur / BLOCK_CUBE);
+    const uint32_t nBlockStart = DivAsU32(nStart, weightC0);
+    const uint16_t nBlockTotal = static_cast<uint16_t>(CeilDivAsU32(nStart + n1Cnt * BLOCK_CUBE, weightC0) -
+                                                       nBlockStart);
+    const uint16_t inputFractalBytes = static_cast<uint16_t>(weightC0 * ASWVC_BYTES_PER_KROW_INT4);
     const uint32_t gLo = DivAsU32(kGmOffset, groupSize);
 
     __VEC_SCOPE__
@@ -183,9 +186,14 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupTransVf(uint64_t n1Cnt, uint6
                         Reg::DataCopy<xType, Reg::LoadDist::DIST_E2B_B16>(
                             offsetVreg, offsetF16Addr + scaleRow * scaleRowPitch + nOffset);
                     }
+                    const uint32_t logicalN = static_cast<uint32_t>(nStart) + n1Idx * BLOCK_CUBE;
+                    const uint32_t nBlockIdx = DivAsU32(logicalN, weightC0) - nBlockStart;
+                    const uint32_t inBlockNOffset = logicalN - (nBlockStart + nBlockIdx) * weightC0;
+                    const uint32_t srcFractalIdx = k1Idx * nBlockTotal + nBlockIdx;
                     const uint32_t fractalIdx = k1Idx * n1Total + n1Idx;
                     Reg::DataCopy<WRegT, Reg::LoadDist::DIST_UNPACK4_B8>(
-                        wS4Vreg, (__local_mem__ WRegT*)(weightLowBitAddr + fractalIdx * fractalBytes +
+                        wS4Vreg, (__local_mem__ WRegT*)(weightLowBitAddr + srcFractalIdx * inputFractalBytes +
+                                                        inBlockNOffset * ASWVC_BYTES_PER_KROW_INT4 +
                                                         halfIdx * halfFractalBytes));
                     Reg::Cast<xType, WRegT, castTraitS4ToF16>(wF16Vreg, wS4Vreg, maskAll);
                     if constexpr (hasAntiQuantOffset) {
@@ -343,8 +351,10 @@ private:
     uint64_t groupSize_ = 1;
     uint64_t nSize_ = 1;
     uint64_t kAlignTotal_ = 16;     // CeilAlign(k, 16)，NZ GM 的 k1 维块数
-    uint64_t nAlignTotal_ = 16;     // CeilAlign(n, 16)，NZ GM 的 n1 维块数
-    uint64_t nMax_ = 16;            // 本核 V 流水处理的最大 n 宽度（16 对齐），用于 UB 定容
+    uint64_t nAlignTotal_ = 16;     // CeilAlign(n, weightC0)，NZ GM 的 n1 维块数
+    uint64_t nMax_ = 16;            // 反量化输出的最大 n 宽度（16 对齐），用于 UB 定容
+    uint64_t weightC0_ = 16;        // 转置 NZ 输入 C0，支持 16/64
+    uint64_t weightNMax_ = 16;      // 按输入 C0 对齐后的最大 n 宽度，用于低 bit UB 定容
     uint64_t scaleSingleElems_ = 0; // scale 单 buffer 元素数
     uint64_t vecLoopCnt_ = 0;       // chunk 计数，驱动 UB buffer 轮转
     uint64_t l1BufNum_ = 2;         // L1 buffer数量（2或4），来自tiling l1BufferNum
@@ -389,11 +399,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     DataCopyPadExtParams<wType> padParams;
     uint64_t gmOffset = 0;
     if constexpr (bTrans) {
-        // GM NZ (k1, n1, n0, k0)：每个 k1 内搬运连续 n1 块，UB 保持相同的紧凑布局
+        // GM NZ (k1, n1, n0, k0)：输入 n0 可为 16/64，按完整输入分形搬运，VF 再收拢为 C0=16 输出
+        const uint64_t gmNStart = FloorAlign(nStart, weightC0_);
+        const uint64_t gmNLen = CeilAlign(nStart + nLen, weightC0_) - gmNStart;
         intriParams.blockCount = static_cast<uint16_t>(kAlignCur / BLOCK_CUBE);
-        intriParams.blockLen = nLen * ASWVC_BYTES_PER_KROW_INT4;
-        intriParams.srcStride = (nAlignTotal_ - nLen) * ASWVC_BYTES_PER_KROW_INT4;
-        gmOffset = batchBOffset * nAlignTotal_ * kAlignTotal_ + kGmOffset * nAlignTotal_ + nStart * BLOCK_CUBE;
+        intriParams.blockLen = gmNLen * ASWVC_BYTES_PER_KROW_INT4;
+        intriParams.srcStride = (nAlignTotal_ - gmNLen) * ASWVC_BYTES_PER_KROW_INT4;
+        gmOffset = batchBOffset * nAlignTotal_ * kAlignTotal_ + kGmOffset * nAlignTotal_ + gmNStart * BLOCK_CUBE;
     } else {
         // GM NZ (n1, k1, k0, n0)：固定 n1 后 K 条带连续，每 n1 搬 kAlignCur*8 字节
         intriParams.blockCount = static_cast<uint16_t>(CeilDiv(nLen, static_cast<uint64_t>(BLOCK_CUBE)));
@@ -401,7 +413,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
         intriParams.srcStride = (kAlignTotal_ - kAlignCur) * ASWVC_BYTES_PER_KROW_INT4;
         gmOffset = batchBOffset * nAlignTotal_ * kAlignTotal_ + nStart * kAlignTotal_ + kGmOffset * BLOCK_CUBE;
     }
-    const uint64_t ubOffset = (vecLoopCnt_ & 1) * (nMax_ * kL1_ / 2);
+    const uint64_t ubOffset = (vecLoopCnt_ & 1) * (weightNMax_ * kL1_ / 2);
     DataCopyPad(ubWeightLowBit_[ubOffset].template ReinterpretCast<wType>(), wGlobal_[gmOffset], intriParams,
                 padParams);
 }
@@ -475,8 +487,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     }
     if constexpr (bTrans) {
         ASWVCAntiQuantInt4NzPergroupTransVf<xType, wType, hasAntiQuantOffset>(
-            n1Cnt, kAlignCur, kGmOffset, groupSize_, nLen,
-            (__local_mem__ int8_t*)ubWeightLowBit_[bufId * (nMax_ * kL1_ / 2)].GetPhyAddr(),
+            n1Cnt, kAlignCur, kGmOffset, groupSize_, nLen, nOffset, weightC0_,
+            (__local_mem__ int8_t*)ubWeightLowBit_[bufId * (weightNMax_ * kL1_ / 2)].GetPhyAddr(),
             (__local_mem__ xType*)ubScale_[bufId * scaleSingleElems_].GetPhyAddr(), offsetF16Addr,
             (__local_mem__ xType*)ubWeightF16_[stagingOffset].GetPhyAddr());
     } else {
@@ -553,10 +565,14 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     // V 路径：反量化参数、GM 地址与 UB 布局
     groupSize_ = tiling_->groupSize;
     nSize_ = tiling_->n;
+    weightC0_ = bTrans && tiling_->weightC0 != 0 ? tiling_->weightC0 : BLOCK_CUBE;
     kAlignTotal_ = CeilAlign(static_cast<uint64_t>(tiling_->k), BLOCK_CUBE);
-    nAlignTotal_ = CeilAlign(nSize_, BLOCK_CUBE);
-    // CV 耦合单核：本核 V 流水处理当前 tile 的整条权重条带，n 宽度上界为 baseN 的 16 对齐
+    nAlignTotal_ = CeilAlign(nSize_, weightC0_);
+    // 输出统一为 FP16 C0=16；低 bit 输入需按原始 NZ C0 对齐预留完整分形
     nMax_ = CeilAlign(baseN_, BLOCK_CUBE);
+    const uint64_t nStartGcd = baseN_ & (~baseN_ + 1UL);
+    const uint64_t maxNStartOffset = weightC0_ > nStartGcd ? weightC0_ - nStartGcd : 0UL;
+    weightNMax_ = bTrans ? CeilAlign(baseN_ + maxNStartOffset, weightC0_) : nMax_;
     // 一个 chunk 覆盖的最多 group 行数（chunk 起点可能不在 group 边界，+1 兜底）
     scaleSingleElems_ = (CeilDivAsU32(kL1_, groupSize_) + 1) * nMax_;
     // UB 布局（字节）：[F16 staging x2][int4 低bit x2][scale x2][offset x2（hasAntiQuantOffset 时）]
@@ -564,7 +580,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     uint64_t f16StageBytes = DOUBLE_BUFFER_NUM * nMax_ * kL1_ * sizeof(xType);
     ubWeightF16_ = LocalTensor<xType>(TPosition::LCM, offset, f16StageBytes);
     offset += f16StageBytes;
-    uint64_t lowBitBytes = DOUBLE_BUFFER_NUM * (nMax_ * kL1_ / 2); // int4 每 2 元素 1 字节
+    uint64_t lowBitBytes = DOUBLE_BUFFER_NUM * (weightNMax_ * kL1_ / 2); // int4 每 2 元素 1 字节
     ubWeightLowBit_ = LocalTensor<int8_t>(TPosition::LCM, offset, lowBitBytes);
     offset += lowBitBytes;
     uint64_t scaleBytes = DOUBLE_BUFFER_NUM * scaleSingleElems_ * sizeof(scaleType);
