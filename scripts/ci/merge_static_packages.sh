@@ -91,11 +91,10 @@ parse_args() {
 }
 
 extract_packages() {
-    TMPDIR="$PACKAGES_DIR/tmp"
-    OBJ_WORKDIR="$TMPDIR/.objects"
-    rm -rf "$TMPDIR"
+    MERGE_WORKDIR=$(mktemp -d "$PACKAGES_DIR/.merge-static.XXXXXX")
+    trap 'rm -rf -- "${MERGE_WORKDIR:-}"' EXIT
+    OBJ_WORKDIR="$MERGE_WORKDIR/.objects"
     mkdir -p "$OBJ_WORKDIR"
-    trap 'rm -rf "${OBJ_WORKDIR:-}"' EXIT
 
     log_info "Extracting packages"
     shopt -s nullglob
@@ -111,10 +110,10 @@ extract_packages() {
 
     if [[ $HAS_PIGZ -eq 1 ]]; then
         printf '%s\0' "${PKGS[@]}" | xargs -0 -r -n 1 -P "$njobs" -I{} \
-            tar -x --use-compress-program=pigz -f {} -C "$TMPDIR"
+            tar -x --use-compress-program=pigz -f {} -C "$MERGE_WORKDIR"
     else
         printf '%s\0' "${PKGS[@]}" | xargs -0 -r -n 1 -P "$njobs" -I{} \
-            tar -xzf {} -C "$TMPDIR"
+            tar -xzf {} -C "$MERGE_WORKDIR"
     fi
     echo "  Extracted $PKG_COUNT packages with $njobs parallel jobs (pigz: $HAS_PIGZ)"
 }
@@ -194,7 +193,7 @@ merge_packages() {
 
     shopt -s nullglob
     PKG_DIRS=()
-    for dir in "$TMPDIR"/cann-ops-nn-static-*/; do
+    for dir in "$MERGE_WORKDIR"/cann-ops-nn-static-*/; do
         [[ -d "$dir" ]] && PKG_DIRS+=("$dir")
     done
     shopt -u nullglob
@@ -207,7 +206,7 @@ merge_packages() {
     local VERSION
     VERSION=$(grep 'set_cann_package' "$(dirname "$0")/../../version.cmake" | sed 's/.*set_cann_package([^ ]* [^ ]* "\([^"]*\)".*/\1/')
     local base_name="cann-${SOC}-ops-nn-static-${VERSION}_linux-${ARCH_INFO}"
-    local base_dir="$TMPDIR/$base_name"
+    local base_dir="$MERGE_WORKDIR/$base_name"
 
     rm -rf "$base_dir"
     mkdir -p "$base_dir/lib64" "$base_dir/include"
@@ -251,7 +250,7 @@ package_result() {
     fi
     popd > /dev/null
 
-    pushd "$TMPDIR" > /dev/null
+    pushd "$MERGE_WORKDIR" > /dev/null
     if [[ $HAS_PIGZ -eq 1 ]]; then
         tar -c --use-compress-program=pigz -f "${base_name}.tar.gz" "$base_name"
     else
