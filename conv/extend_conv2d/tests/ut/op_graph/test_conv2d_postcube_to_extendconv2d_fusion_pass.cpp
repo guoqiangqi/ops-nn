@@ -985,6 +985,47 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_a16w8_weight_
     }
 }
 
+// Grouped FRACTAL_Z storage shape must align total Cin (per-group Cin * groups) to c0, matching the
+// weight layout materialized by ReFormat constant folding. Case dwquant_0023: filter NCHW 161x11x6x6,
+// groups=23, int8 -> expected [288, 11, 16, 32], not the ungrouped [36, 11, 16, 32] which under-allocates
+// the folding buffer and causes heap overflow.
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_a16w8_reformat_groups_fractalz_shape)
+{
+    TestGraph builder("a16w8_reformat_groups");
+    Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NCHW, {1, 253, 9, 9},
+                                               {161, 11, 6, 6}, {1, 161, 6, 6});
+    convCfg.inputs[1].SetDtype(DT_INT8);
+    convCfg.inputs[1].tensorDesc.SetDataType(DT_INT8);
+    convCfg.SetAttr("groups", int64_t(23));
+    auto graph = builder.SetSocFuse()
+                     .AddConv2D(convCfg)
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
+
+    TestTotalPass("a16w8_reformat_groups", graph, SUCCESS);
+
+    GNode reformat;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ReFormat", reformat));
+    TensorDesc inDesc;
+    ASSERT_EQ(reformat.GetInputDesc(0, inDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(inDesc.GetFormat(),
+              static_cast<Format>(ge::GetFormatFromSub(static_cast<int32_t>(FORMAT_FRACTAL_Z), 23)));
+    EXPECT_EQ(inDesc.GetShape().GetDims(), (std::vector<int64_t>{288, 11, 16, 32}));
+    TensorDesc outDesc;
+    ASSERT_EQ(reformat.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetFormat(), FORMAT_FRACTAL_Z);
+    EXPECT_EQ(outDesc.GetShape().GetDims(), (std::vector<int64_t>{288, 11, 16, 32}));
+
+    GNode fused;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConv2D", fused));
+    TensorDesc filterDesc;
+    ASSERT_EQ(fused.GetInputDesc(1, filterDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(filterDesc.GetFormat(), FORMAT_FRACTAL_Z);
+    EXPECT_EQ(filterDesc.GetShape().GetDims(), (std::vector<int64_t>{288, 11, 16, 32}));
+}
+
 // ==========================================================================================
 // ==========================================================================================
 TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_fixed_shift_value)

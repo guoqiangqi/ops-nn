@@ -716,7 +716,7 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::AdjustLayout(const GraphPtr& graph,
     return true;
 }
 
-bool Conv2DPostCubeToExtendConv2DFusionPass::SetWeightFractalZDesc(TensorDesc& weightDesc) const
+bool Conv2DPostCubeToExtendConv2DFusionPass::SetWeightFractalZDesc(TensorDesc& weightDesc, int64_t groups) const
 {
     auto oriDims = weightDesc.GetOriginShape().GetDims();
     FUSION_PASS_CHECK(
@@ -750,7 +750,7 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::SetWeightFractalZDesc(TensorDesc& w
     int64_t c0 = (weightDesc.GetDataType() == DT_INT8 || weightDesc.GetDataType() == DT_UINT8) ? FRACTAL_Z_C0_INT8 :
                                                                                                  FRACTAL_Z_C0_FP16;
     std::vector<int64_t> fzShape(FILTER_DIM_NUM);
-    fzShape[0] = oriDims[hIdx] * oriDims[wIdx] * ((oriDims[cIdx] + c0 - 1) / c0);
+    fzShape[0] = oriDims[hIdx] * oriDims[wIdx] * ((oriDims[cIdx] * groups + c0 - 1) / c0);
     fzShape[1] = (oriDims[nIdx] + FRACTAL_Z_N0 - 1) / FRACTAL_Z_N0;
     fzShape[2] = FRACTAL_Z_N0;
     fzShape[3] = c0;
@@ -780,10 +780,10 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::InsertWeightReFormatOp(const GraphP
     FUSION_PASS_CHECK(weightNode.GetOutputDesc(weightPort, reformatInDesc) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Get weight output desc failed."), return false);
     TensorDesc reformatOutDesc = reformatInDesc;
-    FUSION_PASS_CHECK_NOLOG(!SetWeightFractalZDesc(reformatInDesc), return false);
+    FUSION_PASS_CHECK_NOLOG(!SetWeightFractalZDesc(reformatInDesc, groups), return false);
     reformatInDesc.SetFormat(static_cast<Format>(
         ge::GetFormatFromSub(static_cast<int32_t>(FORMAT_FRACTAL_Z), static_cast<int32_t>(groups))));
-    FUSION_PASS_CHECK_NOLOG(!SetWeightFractalZDesc(reformatOutDesc), return false);
+    FUSION_PASS_CHECK_NOLOG(!SetWeightFractalZDesc(reformatOutDesc, groups), return false);
 
     std::string reformatName = convDescInfo.nodeNameStr + "_const_fold_reformat";
     GNode reformatNode = es::CompliantNodeBuilder(graph.get())
