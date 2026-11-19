@@ -3225,8 +3225,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_111_960dt)
     ASSERT_NE(tilingData, nullptr);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 111);
-    EXPECT_NE(to_string<int64_t>(tilingData->GetData(), tilingData->GetDataSize())
-                  .find("60 718 359 29 359 5 5 1 1 1"), // 60 718 359 30 359 2 2 2 1 0 2 0 3
+    EXPECT_NE(to_string<int64_t>(tilingData->GetData(), tilingData->GetDataSize()).find("60 718 359 29 359 5 5 1 1 1"),
               string::npos);
 }
 

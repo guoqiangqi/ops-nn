@@ -1124,7 +1124,6 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTiling()
     OP_CHECK_IF(ubFactorDimx < 1, OP_LOGE(context_->GetNodeName(), "x last dim:%ld is too large to full load", inDimy_),
                 return ge::GRAPH_FAILED);
     // 分核策略芯片隔离：仅A6(DAV_9201/9202)启用核数优先分核，其余芯片(如A5)保持原"块数决定核数"逻辑。
-    // A6的UB更大，按块数取核会使"单核UB可容纳全部行"的小行数shape坍缩为1核，并行度不足
     if (arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202) {
         int64_t tiles = (inDimx_ + ubFactorDimx - 1) / ubFactorDimx;
         int64_t coreCap = std::min(static_cast<int64_t>(coreNum_), inDimx_);

@@ -42,12 +42,6 @@ constexpr static int64_t SWI_FACTOR = 2;
 constexpr static int64_t FP4_WEIGHT = 2;
 
 // 搬运指令提前发射（Pre-Allocation）：使能后 MTE2 可提前发起搬入，提升与 Vector 计算的流水重叠度。
-// 目前仅 A6（__NPU_ARCH__ 9201/9202）支持该特性，其余架构保持原有同步语义，行为与改动前一致。
-// 使用约束（见《A6算子新特性开发》「搬运指令提前发射」章节）：
-//   1. 只能用于源地址由 tiling/索引静态确定、且与前面计算无数据依赖的 GM->UB 搬运；
-//   2. 同一 kernel 内"先写 GM、再读回"的场景（如 dequant_swiglu_quant_dynamic_not_full.h 中
-//      xTempGm_ 的写后回读）禁止开启，否则即使手工插入同步也可能搬运到非预期数据；
-//   3. 与 ND_DMA_OUT_TO_UB 混用时不应对 MOV_OUT_TO_UB_ALIGN_V2 开启，本算子为纯 ND 搬入，无此问题。
 template <typename T>
 __aicore__ inline void DataCopyPadPreRead(const LocalTensor<T>& dst, const GlobalTensor<T>& src,
                                           const DataCopyExtParams& copyParams, const DataCopyPadExtParams<T>& padParams)
@@ -59,9 +53,7 @@ __aicore__ inline void DataCopyPadPreRead(const LocalTensor<T>& dst, const Globa
 #endif
 }
 
-// dequant 链尾部 "x * activation_scale + bias"：
 // A6 上合并为一条 FMA 指令（MulDstAdd：dst = dst * scale + bias），其余架构保持 Mul + Add 两条指令。
-// 注意：仅当同时存在 activation_scale 与浮点 bias 时调用；否则保持原来的单条 Mul / Add。
 __aicore__ inline void DequantScaleAddBias(AscendC::Reg::RegTensor<float>& dst, AscendC::Reg::RegTensor<float>& scale,
                                            AscendC::Reg::RegTensor<float>& bias, AscendC::Reg::MaskReg& mask)
 {
@@ -815,7 +807,6 @@ __aicore__ inline void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* ds
                 AscendC::Reg::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
             }
 
-            // x * activation_scale（若同时存在浮点 bias，则延后到 bias 加载后与加法合并成 FMA）
             if constexpr (hasActScale_) {
                 auto aScaleAddr = aScalePtr + j * aScaleUbAlignB32;
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
@@ -933,7 +924,6 @@ __aicore__ inline void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* ds
             AscendC::Reg::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
         }
 
-        // x * activation_scale（若同时存在浮点 bias，则延后到 bias 加载后与加法合并成 FMA）
         if constexpr (hasActScale_) {
             auto aScaleAddr = aScalePtr + j * aScaleUbAlignB32;
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);
@@ -1082,7 +1072,6 @@ __aicore__ inline void DequantSwigluV1(__ubuf__ TXtype* x1Ptr, __ubuf__ TXtype* 
                 AscendC::Reg::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg13, vreg10, mask);
             }
 
-            // x * activation_scale（若同时存在浮点 bias，则延后到 bias 加载后与加法合并成 FMA）
             if constexpr (hasActScale_) {
                 auto aScaleAddr = aScalePtr + i * aScaleUbAlignB32;
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg4, aScaleAddr);

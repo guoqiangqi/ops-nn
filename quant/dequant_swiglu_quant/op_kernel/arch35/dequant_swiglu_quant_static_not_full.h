@@ -315,7 +315,6 @@ DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias, TQuantScale, TQuantOff
                                                                    int64_t ubloop, int64_t processNum)
 {
     int64_t rowOffsetFor2H = rowIdx * tl_->inDimy;
-    // 仅用于 x 搬入（目的 buffer xQueue_ 为双缓冲），可开启 Pre-Allocation
     DataCopyExtParams dataCopy2HPerRowForSwiGluV2Params{1, static_cast<uint32_t>(2 * processNum * sizeof(copyDtype)), 0,
                                                         0, 0};
     DataCopyPadExtParams<copyDtype> padParams{false, 0, 0, 0};
@@ -363,7 +362,6 @@ DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias, TQuantScale, TQuantOff
 {
     int64_t groupOffsetFor2H = groupIdx * tl_->inDimy;
 
-    // 调用方目的 buffer（weightScaleQueue_/biasQueue_）均为双缓冲、源为纯输入 GM，可开启 Pre-Allocation
     DataCopyExtParams dataCopy2HPerGroupForSwiGluV2Params{1, static_cast<uint32_t>(2 * processNum * sizeof(copyDtype)),
                                                           0, 0, 0};
     DataCopyPadExtParams<copyDtype> padParams{false, 0, 0, 0};
@@ -400,7 +398,6 @@ __aicore__ inline void DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias,
                                                                                   int64_t groupIdx, int64_t ubloop,
                                                                                   int64_t processNum)
 {
-    // 调用方目的 buffer（quantScaleQueue_/quantOffsetQueue_）均为双缓冲、源为纯输入 GM，可开启 Pre-Allocation
     DataCopyExtParams dataCopyOnePerGroup{1, static_cast<uint32_t>(1 * sizeof(copyDtype)), 0, 0, 0};
     DataCopyPadExtParams<copyDtype> padParams{false, 0, 0, 0};
     // copy_in: (G, 1)

@@ -679,7 +679,6 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
     DataCopyPadParams padParams{false, 0, 0, 0};
     // copy_in: x(xDimPerLoop, H)
     LocalTensor<XType> xLocal = xQueue_.AllocTensor<XType>();
-    // x 搬入目的 buffer（xQueue_）为双缓冲、源地址由 tiling 静态确定，可开启 Pre-Allocation
     DataCopyPadExtParams<XType> xPadParams{false, 0, 0, 0};
     DataCopyExtParams dataCopyXParams{1, static_cast<uint32_t>(2 * tileData * sizeof(XType)), 0, 0, 0};
     DataCopyPadPreRead(xLocal[0], xGm_[xGmOffset + ubOffset], dataCopyXParams, xPadParams); // 激活部分

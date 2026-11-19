@@ -337,9 +337,6 @@ __aicore__ inline void DequantSwigluQuantBaseStatic<TActScale, TQuantScale, TGro
                                                                                        int64_t coreDimxOffset)
 {
     DataCopyPadParams padParams{false, 0, 0, 0};
-    // Pre-Allocation 专用：x / activation_scale 的搬入目的 buffer（xActQueue_）为双缓冲，
-    // 且源地址完全由 tiling 静态确定、与前面计算无依赖，可以安全地提前发射。
-    // 其余输入（weight_scale / quant_scale / bias）目的 buffer 为单缓冲且跨 group 复用，暂不开启。
     DataCopyPadExtParams<TXtype> xPadParams{false, 0, 0, 0};
 
     // 激活左/右部分偏移，actRight是表示是否激活右半部分
