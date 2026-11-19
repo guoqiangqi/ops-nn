@@ -314,7 +314,7 @@ def main(args):
         layouts = getattr(candidate_module, '_COMPACT_S8_LAYOUTS', {
             getattr(candidate_module, '_COMPACT_B1_S8', None): 'compact_b1_s8',
         })
-        mc2_ccu_layout = layouts.get((MB, S))
+        mc2_ccu_layout = layouts.get((MB, S), getattr(candidate_module, '_STAGED_S8_LAYOUTS', {}).get((MB, S)))
     # Reuse the existing CCU-MS communicator for the fused RS.
     mc2_group = None if candidate is None else rs_group
     mc2_group_warmup = None
@@ -430,6 +430,15 @@ def main(args):
             experimental_config=config,
         ):
             if args.task_ten_call_graph:
+                # Capture every ten-call model while collection is active.
+                # Keep first execution and its state checks outside timed blocks.
+                for name in names:
+                    reset(name)
+                    dist.barrier()
+                    initial_outputs = calls[name]()
+                    torch.npu.synchronize()
+                    post_warmup(name, initial_outputs)
+                    del initial_outputs
                 diagnostic, outputs = measure_ten_task_blocks(calls, reset, task_host_starts)
             else:
                 diagnostic = measure(names, calls, reset, post_warmup, task_host_starts=task_host_starts)
@@ -447,6 +456,17 @@ def main(args):
                            'scope': 'standalone_rs' if standalone else 'MegaKDA + complete RS, without Commit or AG',
                            'baseline_only': args.baseline_only,
                            'mc2_ccu_layout': mc2_ccu_layout,
+                           'mc2_publication': ({'rows': 128, 'count': 2, 'chunks_per_publication': 2, 'data_tasks_per_call': 2, 'chunk_bytes': 114688}
+                                                if mc2_ccu_layout == 'headstream_b4_s8_partial_m128_pair2data_p128' else
+                                                {'rows': 128, 'count': 2, 'chunks_per_publication': 2,
+                                                'data_tasks_per_call': 4, 'chunk_bytes': 114688}
+                                               if mc2_ccu_layout in ('headstream_b4_s8_m128_p128', 'headstream_b4_s8_m256_p128') else
+                                               {'rows': 256, 'count': 1, 'chunks_per_publication': 4,
+                                                'data_tasks_per_call': 1, 'chunk_bytes': 114688}
+                                               if mc2_ccu_layout == 'headstream_b4_s8_m256_prelaunch_single' else None),
+                    'producer_mix_scope': ('complete MegaKDA producer and final CCU reader-finish wait'
+                                                  if mc2_ccu_layout in ('headstream_b4_s8_partial_m128_pair2data_p128', 'headstream_b4_s8_m128_p128', 'headstream_b4_s8_m256_p128',
+                                                                        'headstream_b4_s8_m256_prelaunch_single') else None),
                            'blocks': BLOCKS, 'warmup_per_block': WARMUP, 'calls_per_block': CALLS,
                            'capture_layout': ('ten_calls_one_graph' if args.task_ten_call_graph else
                                               'single_call_graph'),
@@ -742,16 +762,89 @@ def main(args):
         layers = {'mega_plus_ccu_rs': Fragment().eval()}
         if candidate is not None:
             group_key = prepare_mega_recurrent_kda_mc2(mc2_group, layers['mega_plus_ccu_rs'].gathered)
-            if (MB, S) == (4, 8):
+            if mc2_ccu_layout == 'headstream_b4_s8_partial_m128_pair2data_p128':
+                assert (MB, S) == (4, 8)
                 binding = candidate_module._BINDINGS[group_key]
                 query = binding.lib.mc2_column_resources
                 query.argtypes = [ctypes.c_void_p]
                 query.restype = ctypes.c_char_p
                 resource = json.loads(query(binding.plan))
-                assert resource['peer_sources_prepared'] is True
-                assert resource['peer_sources_epoch']
-                assert [resource[k] for k in ('data_fanout', 'data_iterations', 'data_iteration_bytes')] == [112, 1, 458752]
-                with (args.output_dir / f'ccu_prepared_resources_rank_{rank}.json').open('x') as out:
+                assert resource['paired_b4_publications'] is True
+                assert resource['producer_ready_in_data'] is True
+                assert resource['peer_sources_prepared'] is True and resource['peer_sources_epoch']
+                assert resource['reader_barrier_inline'] is True
+                assert resource['last_data_reader_barrier_inline'] is False
+                assert resource['local_first_data_done_base'] == 'flags' and resource['local_first_data_done_byte_offset'] == 128
+                assert [resource[k] for k in ('data_fanout','combined_data_fanout','data_iterations','data_tasks_per_call','data_iteration_bytes')] == [56,112,1,2,229376]
+                assert [resource[k] for k in ('publication_rows','publication_count','chunks_per_publication','chunk_bytes')] == [128,2,2,114688]
+                names = ('loop','buffer','variable','address','event','mission','instruction')
+                cap, ctl, a, b, data, combined = [resource[k] for k in ('capacity','control_request','data0_request','data1_request','data_request','combined_concurrent_request')]
+                for counts in (cap, ctl, a, b, data, combined):
+                    assert set(counts) == set(names) and all(type(counts[k]) is int and counts[k] >= 0 for k in names)
+                assert all(ctl[k] == 0 and data[k] == a[k]+b[k] and combined[k] == data[k] for k in names)
+                assert all(combined[k] <= cap[k] for k in names[:-1])
+                for counts in (a,b):
+                    assert [counts[k] for k in ('loop','buffer','event','mission')] == [56,448,56,1]
+                assert resource['data_request_kind'] == 'sum_of_two_concurrent_programs'
+                assert resource['capacity_kind'] == 'instance_reserved_total_not_remaining'
+                assert resource['instructions_checked_during_registration'] is True
+                with (args.output_dir / f'ccu_paired_resources_rank_{rank}.json').open('x') as out:
+                    json.dump(resource, out, indent=2)
+            elif mc2_ccu_layout == 'headstream_b4_s8_m256_prelaunch_single':
+                assert (MB, S) == (4, 8)
+                binding = candidate_module._BINDINGS[group_key]
+                query = binding.lib.mc2_column_resources
+                query.argtypes = [ctypes.c_void_p]
+                query.restype = ctypes.c_char_p
+                resource = json.loads(query(binding.plan))
+                assert resource['producer_ready_in_data'] is True
+                assert resource['peer_sources_prepared'] is True and resource['peer_sources_epoch']
+                assert resource['reader_barrier_inline'] is True
+                assert resource['last_data_reader_barrier_inline'] is False
+                assert [resource[k] for k in ('data_fanout','data_iterations','data_iteration_bytes')] == [112,1,458752]
+                assert [resource[k] for k in ('publication_rows','publication_count','chunks_per_publication','chunk_bytes')] == [256,1,4,114688]
+                with (args.output_dir / f'ccu_prelaunch_resources_rank_{rank}.json').open('x') as out:
+                    json.dump(resource, out, indent=2)
+            elif mc2_ccu_layout == 'compact_b4_s8_single_base_inline_finish':
+                assert (MB, S) == (4, 8)
+                binding = candidate_module._BINDINGS[group_key]
+                query = binding.lib.mc2_column_resources
+                query.argtypes = [ctypes.c_void_p]
+                query.restype = ctypes.c_char_p
+                resource = json.loads(query(binding.plan))
+                assert resource['producer_ready_in_data'] is False
+                assert resource['peer_sources_prepared'] is True and resource['peer_sources_epoch']
+                assert resource['reader_barrier_inline'] is True
+                assert resource['last_data_reader_barrier_inline'] is False
+                assert [resource[k] for k in ('data_fanout','data_iterations','data_iteration_bytes')] == [112,1,458752]
+                assert [resource[k] for k in ('publication_rows','publication_count','chunks_per_publication','chunk_bytes')] == [64,4,1,114688]
+                with (args.output_dir / f'ccu_compact_resources_rank_{rank}.json').open('x') as out:
+                    json.dump(resource, out, indent=2)
+            elif (MB, S) == (4, 8):
+                binding = candidate_module._BINDINGS[group_key]
+                query = binding.lib.mc2_column_resources
+                query.argtypes = [ctypes.c_void_p]
+                query.restype = ctypes.c_char_p
+                resource = json.loads(query(binding.plan))
+                assert mc2_ccu_layout in ('headstream_b4_s8_m128_p128', 'headstream_b4_s8_m256_p128')
+                assert resource['peer_sources_prepared'] is False
+                assert not resource['peer_sources_epoch']
+                assert resource['reader_barrier_inline'] is False
+                assert [resource[k] for k in ('data_fanout', 'data_iterations', 'data_iteration_bytes')] == [28, 1, 114688]
+                assert [resource[k] for k in ('publication_rows', 'publication_count', 'chunks_per_publication', 'chunk_bytes')] == [128, 2, 2, 114688]
+                with (args.output_dir / f'ccu_publication_resources_rank_{rank}.json').open('x') as out:
+                    json.dump(resource, out, indent=2)
+            elif mc2_ccu_layout == 'staged_b3_s8_last_data_inline_finish':
+                assert (MB, S) == (3, 8)
+                binding = candidate_module._BINDINGS[group_key]
+                query = binding.lib.mc2_column_resources
+                query.argtypes = [ctypes.c_void_p]
+                query.restype = ctypes.c_char_p
+                resource = json.loads(query(binding.plan))
+                assert resource['last_data_reader_barrier_inline'] is True
+                assert resource['peer_sources_prepared'] is False
+                assert [resource[k] for k in ('data_fanout', 'data_iterations', 'data_iteration_bytes')] == [28, 1, 114688]
+                with (args.output_dir / f'ccu_last_data_inline_resources_rank_{rank}.json').open('x') as out:
                     json.dump(resource, out, indent=2)
             layers['mega_mc2_serial'] = Fragment(candidate, group_key, serial=True).eval()
             layers['mega_mc2'] = Fragment(candidate, group_key).eval()
@@ -1117,11 +1210,10 @@ def main(args):
                 task_runs[name] = torch.compile(
                     task_layers[name], dynamic=False, fullgraph=True, backend='npugraph_ex',
                     options={'frozen_parameter': True, 'static_kernel_compile': True})
-                task_output = task_runs[name](conv_counts, slots, mx_scale)
-                torch.npu.synchronize()
-                if args.task_ten_call_graph:
-                    check_ten_task_states(name, task_output)
-                del task_output
+                if not args.task_ten_call_graph:
+                    task_output = task_runs[name](conv_counts, slots, mx_scale)
+                    torch.npu.synchronize()
+                    del task_output
             task_calls = {name: (lambda run=run: run(conv_counts, slots, mx_scale))
                           for name, run in task_runs.items()}
             profile_tasks(task_calls, reset_ten_task_states if args.task_ten_call_graph else reset,
