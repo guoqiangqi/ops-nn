@@ -35,7 +35,10 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
-        tmp_input = np.random.rand(*shape) * 2 - 1
+        if d_type == "int32":
+            tmp_input = np.random.randint(-5, 6, size=shape, dtype=np.int32)
+        else:
+            tmp_input = np.random.rand(*shape) * 2 - 1
         tmp_golden = np.power(tmp_input, 3)
 
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_pow{index}.bin")
