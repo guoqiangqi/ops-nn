@@ -200,7 +200,249 @@ static void fast_gelu_v2_kernel_bm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_A
     op.Process();
 }
 
-// Runs one probe: fills input per 'fillKind', writes input.bin/output.bin into the case dir.
+// ===================== FRES-19 inline golden reference model =====================
+// Bit-exact host replica of the golden model (torch stepwise fp32, the model the
+// offline bitwise gate used): every step is a single IEEE-754 binary32 operation
+// applied in the same order as the kernel. All intermediates are volatile so the
+// compiler can never contract a mul+add pair into an FMA (which would shift the
+// last bit and break the bitwise comparison).
+static inline uint32_t F19BitsF(float f)
+{
+    uint32_t u;
+    memcpy(&u, &f, sizeof(u));
+    return u;
+}
+
+static inline float F19FromBitsF(uint32_t u)
+{
+    float f;
+    memcpy(&f, &u, sizeof(f));
+    return f;
+}
+
+static inline float F19AbsF(float f)
+{
+    return F19FromBitsF(F19BitsF(f) & 0x7FFFFFFFu); // IEEE abs = clear sign bit
+}
+
+static inline bool F19IsNanF32(uint32_t bits)
+{
+    return ((bits & 0x7F800000u) == 0x7F800000u) && ((bits & 0x007FFFFFu) != 0u);
+}
+
+static inline bool F19IsInfF32(uint32_t bits)
+{
+    return (bits & 0x7FFFFFFFu) == 0x7F800000u;
+}
+
+static inline bool F19IsNanF16(uint16_t bits)
+{
+    return ((bits & 0x7C00u) == 0x7C00u) && ((bits & 0x03FFu) != 0u);
+}
+
+static inline bool F19IsInfF16(uint16_t bits)
+{
+    return (bits & 0x7FFFu) == 0x7C00u;
+}
+
+// Exact fp16 -> fp32 widening (matches the kernel's CAST_NONE promotion).
+static inline float F19HalfToF32(uint16_t h)
+{
+    const uint32_t sign = (uint32_t)(h & 0x8000u) << 16;
+    const uint32_t exp = (h >> 10) & 0x1Fu;
+    const uint32_t man = h & 0x03FFu;
+    uint32_t bits;
+    if (exp == 0u) {
+        if (man == 0u) {
+            bits = sign; // +/-0
+        } else { // subnormal fp16: value = man * 2^-24, normalize into an fp32 normal
+            int32_t e = -14; // exponent once the leading 1 sits at bit 10 (implicit-1 form)
+            uint32_t m = man;
+            while ((m & 0x0400u) == 0u) {
+                m <<= 1;
+                e--;
+            }
+            bits = sign | ((uint32_t)(e + 127) << 23) | ((m & 0x03FFu) << 13);
+        }
+    } else if (exp == 0x1Fu) {
+        bits = sign | 0x7F800000u | (man != 0u ? 0x00400000u : 0u); // inf / quiet NaN
+    } else {
+        bits = sign | ((exp - 15u + 127u) << 23) | (man << 13);
+    }
+    return F19FromBitsF(bits);
+}
+
+// Round-to-nearest-even fp32 -> fp16, matching torch/numpy .to(float16) and the
+// kernel's CAST_RINT on every finite value (verified bitwise against the dav_3510
+// CPU-sim probe outputs). NaN maps to a quiet NaN (0x7E00), inf stays inf.
+static inline uint16_t F19F32ToHalfRne(uint32_t a)
+{
+    const uint16_t sign = (uint16_t)((a >> 16) & 0x8000u);
+    const uint32_t exp = (a >> 23) & 0xFFu;
+    const uint32_t man = a & 0x007FFFFFu;
+
+    if (exp == 0xFFu) { // inf / NaN
+        return (uint16_t)(sign | (man != 0u ? 0x7E00u : 0x7C00u));
+    }
+    if (exp == 0u) { // fp32 zero/subnormal: far below half of the min fp16 subnormal
+        return sign;
+    }
+
+    const int32_t e = (int32_t)exp - 127; // unbiased exponent
+    const uint32_t sig = man | 0x00800000u; // 24-bit significand, value = sig * 2^(e-23)
+
+    if (e >= -14) { // fp16 normal target (overflow handled after rounding)
+        uint32_t kept = sig >> 13; // 11 bits: implicit 1 + 10 mantissa bits
+        const uint32_t rem = sig & 0x1FFFu; // 13 dropped bits
+        if (rem > 0x1000u || (rem == 0x1000u && (kept & 1u) != 0u)) {
+            kept++; // round half to even
+        }
+        int32_t te = e;
+        if (kept >= 0x0800u) { // mantissa carried into the exponent
+            kept >>= 1;
+            te++;
+        }
+        if (te > 15) {
+            return (uint16_t)(sign | 0x7C00u); // RNE overflow -> inf (>= 65520)
+        }
+        return (uint16_t)(sign | ((uint32_t)(te + 15) << 10) | (kept & 0x03FFu));
+    }
+    if (e < -25) { // below half of the min fp16 subnormal, rounds to zero
+        return sign;
+    }
+    // fp16 subnormal target: value = m * 2^-24 with m in [0, 1024)
+    const int32_t shift = -(e + 1); // in [14, 24]
+    uint32_t m = sig >> shift;
+    const uint32_t rem = sig & ((1u << shift) - 1u);
+    const uint32_t halfway = 1u << (shift - 1);
+    if (rem > halfway || (rem == halfway && (m & 1u) != 0u)) {
+        m++;
+    }
+    if (m >= 1024u) { // carried into the smallest fp16 normal
+        return (uint16_t)(sign | 0x0400u);
+    }
+    return (uint16_t)(sign | m);
+}
+
+// Golden: y = x * (sign(x_eps) * inner + 0.5),
+//   inner = -0.1444 * (clip(0.7071 * |x|, max 1.769) - 1.769)^2 + 0.5,
+//   sign(x_eps) = clamp(x_eps / |x_eps|, -1, 1), x_eps = x + 1e-12.
+// Constants and op order follow the golden (torch stepwise fp32) model exactly.
+static inline float F19GoldenFp32(float x)
+{
+    const float eps = 1e-12f;
+    volatile float xEps = x + eps;                                 // Step 1
+    volatile float absXEps = F19AbsF(xEps);                        // Step 2a
+    volatile float sign = xEps / absXEps;                          // Step 2b (IEEE divide)
+    sign = (sign < -1.0f) ? -1.0f : sign;                          // Step 2c clamp (NaN falls through)
+    sign = (sign > 1.0f) ? 1.0f : sign;                            // ... high side
+    volatile float absX = F19AbsF(x);                              // Step 3
+    volatile float scaled = 0.7071f * absX;                        // Step 4
+    volatile float clipped = (scaled < 1.769f) ? scaled : 1.769f;  // Step 5
+    volatile float diff = clipped - 1.769f;                        // Step 6
+    volatile float sq = diff * diff;                               // Step 7
+    volatile float inner = -0.1444f * sq;                          // Step 8a
+    inner = inner + 0.5f;                                          // Step 8b
+    volatile float bracket = sign * inner;                         // Step 9a
+    bracket = bracket + 0.5f;                                      // Step 9b
+    volatile float y = x * bracket;                                // Step 10
+    return y;
+}
+
+// ===================== FRES-19 inline golden assertions (respond review) =====================
+// Asserts every element of a finished probe run against the reference model:
+//  - finite values: bitwise equality (fp16 results are the RNE-rounded fp32 model
+//    outputs, mirroring the kernel's CAST_RINT);
+//  - exact-tie inputs (fillKind 5): explicit expected bit patterns for the two
+//    values where round-to-nearest-even and ties-away genuinely differ
+//    (0x3435 -> 0x315E, 0xAA07 -> 0xA53E); the remaining tie patterns
+//    (0x2A07/0x3413/0x3A2B) and their neighbours are regression sentinels via
+//    the bitwise check;
+//  - NaN/Inf class (inputs +/-inf/NaN and the fp32 x=-1e-12 0/0 corner, i.e.
+//    every element whose reference is NaN): the output must be NaN. The dav_3510
+//    CPU simulator maps NaN to 0x0000 at the final fp32->fp16 CAST (pre-existing
+//    behaviour recorded alongside this operator, bit-identical before/after the
+//    precision fix), so for fp16 probes the recorded sim result is accepted as
+//    well; NaN payloads are never compared.
+static void F19AssertProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16, const uint8_t* xBuf,
+                           const uint8_t* yBuf)
+{
+    const int64_t kMaxDetail = 8; // bound gtest failure output; totals below still fail the case
+    int64_t finiteBad = 0;
+    int64_t nanBad = 0;
+    int64_t tieSeenA = 0, tieBadA = 0;
+    int64_t tieSeenB = 0, tieBadB = 0;
+
+    for (int64_t i = 0; i < N; i++) {
+        if (isFp16) {
+            const uint16_t inBits = reinterpret_cast<const uint16_t*>(xBuf)[i];
+            const uint16_t gotBits = reinterpret_cast<const uint16_t*>(yBuf)[i];
+            const uint32_t refBits32 = F19BitsF(F19GoldenFp32(F19HalfToF32(inBits)));
+            if (F19IsNanF16(inBits) || F19IsInfF16(inBits) || F19IsNanF32(refBits32)) {
+                const bool nanOk = F19IsNanF16(gotBits) || gotBits == 0x0000u;
+                if (!nanOk && ++nanBad <= kMaxDetail) {
+                    EXPECT_TRUE(nanOk) << caseDir << " NaN-class element: index=" << i << " input=0x" << std::hex
+                                       << inBits << " expected=NaN actual=0x" << gotBits << std::dec;
+                }
+                continue;
+            }
+            const uint16_t expBits = F19F32ToHalfRne(refBits32);
+            if (gotBits != expBits && ++finiteBad <= kMaxDetail) {
+                EXPECT_EQ(gotBits, expBits) << caseDir << " finite element: index=" << i << " input=0x" << std::hex
+                                             << inBits << " expected=0x" << expBits << " actual=0x" << gotBits
+                                             << std::dec;
+            }
+            if (fillKind == 5) {
+                if (inBits == 0x3435u) { // exact tie: RNE -> 0x315E, ties-away -> 0x315F
+                    tieSeenA++;
+                    if (gotBits != 0x315Eu && ++tieBadA <= kMaxDetail) {
+                        EXPECT_EQ(gotBits, (uint16_t)0x315Eu)
+                            << caseDir << " tie 0x3435 (RNE vs ties-away diverges): index=" << i
+                            << " input=0x3435 expected=0x315E actual=0x" << std::hex << gotBits << std::dec;
+                    }
+                } else if (inBits == 0xAA07u) { // exact tie: RNE -> 0xA53E, ties-away -> 0xA53F
+                    tieSeenB++;
+                    if (gotBits != 0xA53Eu && ++tieBadB <= kMaxDetail) {
+                        EXPECT_EQ(gotBits, (uint16_t)0xA53Eu)
+                            << caseDir << " tie 0xAA07 (RNE vs ties-away diverges): index=" << i
+                            << " input=0xAA07 expected=0xA53E actual=0x" << std::hex << gotBits << std::dec;
+                    }
+                }
+            }
+        } else {
+            const uint32_t inBits = reinterpret_cast<const uint32_t*>(xBuf)[i];
+            const uint32_t gotBits = reinterpret_cast<const uint32_t*>(yBuf)[i];
+            const uint32_t expBits = F19BitsF(F19GoldenFp32(F19FromBitsF(inBits)));
+            if (F19IsNanF32(inBits) || F19IsInfF32(inBits) || F19IsNanF32(expBits)) {
+                if (!F19IsNanF32(gotBits) && ++nanBad <= kMaxDetail) {
+                    EXPECT_TRUE(F19IsNanF32(gotBits))
+                        << caseDir << " NaN-class element: index=" << i << " input=0x" << std::hex << inBits
+                        << " expected=NaN actual=0x" << gotBits << std::dec;
+                }
+                continue;
+            }
+            if (gotBits != expBits && ++finiteBad <= kMaxDetail) {
+                EXPECT_EQ(gotBits, expBits) << caseDir << " finite element: index=" << i << " input=0x" << std::hex
+                                             << inBits << " expected=0x" << expBits << " actual=0x" << gotBits
+                                             << std::dec;
+            }
+        }
+    }
+
+    EXPECT_EQ(finiteBad, 0) << caseDir << ": " << finiteBad << " finite elements differ from the golden model";
+    EXPECT_EQ(nanBad, 0) << caseDir << ": " << nanBad << " NaN-class elements are not NaN";
+    if (fillKind == 5) {
+        EXPECT_GT(tieSeenA, 0) << caseDir << ": tie anchor 0x3435 never occurred";
+        EXPECT_EQ(tieBadA, 0) << caseDir << ": tie 0x3435 must round-to-nearest-even to 0x315E";
+        EXPECT_GT(tieSeenB, 0) << caseDir << ": tie anchor 0xAA07 never occurred";
+        EXPECT_EQ(tieBadB, 0) << caseDir << ": tie 0xAA07 must round-to-nearest-even to 0xA53E";
+    }
+}
+
+
+// Runs one probe: fills input per 'fillKind', runs the kernel, then asserts every
+// element against the inline golden reference model (F19AssertProbe) and finally
+// writes input.bin/output.bin into the case dir (dump kept for debugging only).
 // fillKind: 0 = fp16 constant 2^-14 (0x0400), 1 = fp32 uniform [1,2) LCG, 2 = fp16 crafted boundary set,
 //           3 = fp32 special values (±0/±inf/NaN/-1e-12 corner), 4 = fp16 special values,
 //           5 = fp16 exact-tie values for the final fp32->fp16 cast (FRES-17)
@@ -339,6 +581,11 @@ static void RunProbe(const char* caseDir, int64_t N, int fillKind, bool isFp16)
 
     WriteFile(std::string(caseDir) + "/input.bin", x, xByteSize);
     WriteFile(std::string(caseDir) + "/output.bin", y, yByteSize);
+
+    // FRES-19 (respond review): the assertion is part of the test itself, so CI
+    // proves the 0-ulp sign division, round-to-nearest-even and tail handling
+    // without any offline compare step.
+    F19AssertProbe(caseDir, N, fillKind, isFp16, x, y);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
