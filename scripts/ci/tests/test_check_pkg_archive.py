@@ -26,7 +26,9 @@ class TestPackageArchiveStatus(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "check.sh").write_bytes(SCRIPT.read_bytes())
         (self.root / "cmake").mkdir()
-        (self.root / "cmake/variables.cmake").write_text('set(OP_CATEGORY_LIST "activation")\n', encoding="utf-8")
+        (self.root / "cmake/variables.cmake").write_text(
+            'set(OP_CATEGORY_LIST "activation")\n', encoding="utf-8"
+        )
         (self.root / "pr_filelist.txt").write_text("", encoding="utf-8")
         self.workspace = self.root / "workspace"
         self.workspace.mkdir()
@@ -34,8 +36,15 @@ class TestPackageArchiveStatus(unittest.TestCase):
         self.env["WORKSPACE"] = str(self.workspace).replace("\\", "/")
 
     def run_check(self):
-        return subprocess.run([BASH, "check.sh"], cwd=self.root, env=self.env,
-                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return subprocess.run(
+            [BASH, "check.sh"],
+            cwd=self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
 
     def test_missing_archive_input_fails(self):
         result = self.run_check()
