@@ -247,6 +247,8 @@ public:
             return;
         }
         Bootstrap();
+        // 头开销：流式权重首段紧随 bias 之后入队（见 PrimeFirstRingHead）。
+        PrimeFirstRingHead();
         const int lastTask = taskEnd - 1;
         taskIndex = taskBegin;
         if (taskBegin == lastTask) {
@@ -449,8 +451,14 @@ protected:
         const int tasksPerBatch = tiling.nchunk * tiling.nwseg;
         batchIndex = (tasksPerBatch > 0) ? (taskBegin / tasksPerBatch) : 0;
         int batchTaskOffset = taskBegin - batchIndex * tasksPerBatch;
-        rowBandIndex = batchTaskOffset / tiling.nwseg;
-        columnSegmentIndex = batchTaskOffset - rowBandIndex * tiling.nwseg;
+        if (tiling.nwseg == 1) {
+            // 头开销：整宽路径免除除法（标量除法为软件模拟，队首每省一次约数十周期）。
+            rowBandIndex = batchTaskOffset;
+            columnSegmentIndex = 0;
+        } else {
+            rowBandIndex = batchTaskOffset / tiling.nwseg;
+            columnSegmentIndex = batchTaskOffset - rowBandIndex * tiling.nwseg;
+        }
 
         accumulatorSlotCount = (tiling.l0cStride == 0) ? 1 : 2;
     }
@@ -496,7 +504,6 @@ protected:
         outputBatchOffset = batchIndex * tiling.yPlane;
 
         intermediatePositions = currentBand.conv1MPerBand;
-        PrepareNextInputWindow<LAST>();
 
         splitFirstInputLoad = false;
         initialInputRows = 0;
@@ -508,10 +515,18 @@ protected:
             splitFirstInputLoad = inputLoadSpec.n == 2;
             LoadInitialInput();
             inputL1Ready.set();
+            // 头开销（借鉴 PreloadBootstrap 的“首发重叠”）：输入 DN2NZ 入队后立刻
+            // 预填第一层权重流（ring 段 / 逐段落位 / 常驻 L0B），MTE2 队列保持
+            // bias → w1/seg0 → 输入 → seg1 连续，权重预取与后续窗口标量重叠。
+            PrimeFirstWeights();
+            PrimeFirstWeightStream();
         }
 
-        inputL1Ready.wait();
+        // 下一块窗口计算挪到输入首发之后：其约 15 次切分运算（含 2 次除法）
+        // 不再推迟 MTE2 队首的输入搬运（首 band 收益；稳态 band 顺序不变）。
+        PrepareNextInputWindow<LAST>();
 
+        inputL1Ready.wait();
         return true;
     }
 
@@ -592,7 +607,11 @@ protected:
         if constexpr (!SPECIALIZED) {
             SwitchAccumulatorSlots(tiling.l0cStride == 0 ? 1 : 2);
         }
-        PrimeFirstWeights();
+        // 首层权重流已在 BeginBand<FIRST> 的输入首发后预填（PrimeFirstWeightStream
+        // 无幂等保护，重复调用会重发权重段），此处仅稳态 band 执行。
+        if constexpr (!FIRST) {
+            PrimeFirstWeights();
+        }
         inputChannelsPending = false;
         inputRowsPending = false;
 
@@ -605,7 +624,9 @@ protected:
         LOAD3D_BEGIN<FmT>(load3dCtx1, currentBand.xRows, currentBand.wIn, tiling.cin, tiling.kh1, tiling.kw1,
                           currentBand.padL1, currentBand.padR1, currentBand.padT1, currentBand.padB1, tiling.stride1,
                           tiling.stride1, 1, 1);
-        PrimeFirstWeightStream();
+        if constexpr (!FIRST) {
+            PrimeFirstWeightStream();
+        }
         if constexpr (FIRST) {
             // 定标表只服务 Fixpipe，放在权重预取之后发射：MTE2 队列里排在首个
             // 输入和首个权重段之后，不再阻塞首个 MMAD。
@@ -719,6 +740,22 @@ protected:
 
 
 
+    // 头开销：流式权重首段在首 band 窗口标量之前入队（借鉴 PreloadBootstrap 的
+    // “w1 以最少前置标量率先排队”）：MTE2 队列保持 bias → seg0 连续，MakeBandWindow
+    // 的窗口推导与 seg0 传输重叠；第二段仍由 PrimeFirstWeightStream 在输入首发后
+    // 补齐（不阻塞首个 MMAD）。仅流式（ring）权重路径，其余形态空操作。
+    __aicore__ inline void PrimeFirstRingHead()
+    {
+        if (FirstWeightStreamed() && weight1StreamSent == 0) {
+            weightSegmentFree.wait();
+            GM2L1(weight1L1[0], weight1Global[0], 1, tiling.w1SegElems * WEIGHT_BYTES / 32, 0, 0);
+            weightSegmentReady.set();
+            ++weight1StreamSent;
+            weight1StreamSegment = (tiling.l0bChunks1 > 1) ? 1 : 0;
+            firstRingHeadSent = true;
+        }
+    }
+
     // ---- 场景钩子（单类分支折叠：landed 全载 / ring 环形不全载；专用实例经
     // FirstWeightStreamed()/SecondWeightStreamed() 编译期折叠，GENERAL 运行时兜底）----
     // 第一层权重预填：ring 预填两段环形 L1 并置 firstLoad3D；landed 仅初始化环形计数
@@ -728,9 +765,15 @@ protected:
         if (FirstWeightStreamed()) {
             // ring 必然分段（无 resident 整装路径）。
             weight1StreamTotal = currentBand.conv1Tile.n * tiling.l0bChunks1;
-            weight1StreamSent = 0;
             weight1StreamConsumed = 0;
-            weight1StreamSegment = 0;
+            if (firstRingHeadSent) {
+                // 首段已由 PrimeFirstRingHead 在窗口标量之前入队（仅首 band），
+                // 保留 sent/segment 计数，循环只补第二段。
+                firstRingHeadSent = false;
+            } else {
+                weight1StreamSent = 0;
+                weight1StreamSegment = 0;
+            }
             for (; weight1StreamSent < 2 && weight1StreamSent < weight1StreamTotal; ++weight1StreamSent) {
                 weightSegmentFree.wait();
                 GM2L1(weight1L1[(weight1StreamSent & 1) * tiling.w1SegElems],
@@ -1763,6 +1806,7 @@ protected:
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
     bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。
     bool w1LandedTaken = false;                 // 常驻 w1 的落位事件是否已消费（仅首 band 一次）。
+    bool firstRingHeadSent = false;             // 流式权重首段是否已在窗口标量前入队（仅首 band）。
     bool tableReadyTaken = false;               // 定标表落位事件是否已消费（仅首个 Fixpipe 一次）。
     bool weight1Resident = false;               // 第一层整套权重是否可留在 L0B。
     bool weight2Resident = false;               // 第二层整套权重是否可留在 L0B。
