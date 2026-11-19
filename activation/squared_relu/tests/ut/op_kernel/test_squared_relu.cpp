@@ -40,7 +40,7 @@ TEST_F(squared_relu_test, test_squared_relu_float_0)
 {
     kernel_ut::SetupTestEnvironment("activation/squared_relu/tests/ut/op_kernel/squared_relu_data",
                                     "squared_relu_data");
-    kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'float32'"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'float32'"}));
     size_t M = 2;
     size_t N = 4;
 
@@ -75,14 +75,14 @@ TEST_F(squared_relu_test, test_squared_relu_float_0)
     AscendC::GmFree((void*)y);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./squared_relu_data", {"'float32'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./squared_relu_data", {"'float32'"}));
 }
 
 TEST_F(squared_relu_test, test_squared_relu_float16_1)
 {
     kernel_ut::SetupTestEnvironment("activation/squared_relu/tests/ut/op_kernel/squared_relu_data",
                                     "squared_relu_data");
-    kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'float16'"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'float16'"}));
     size_t M = 2;
     size_t N = 4;
 
@@ -117,14 +117,14 @@ TEST_F(squared_relu_test, test_squared_relu_float16_1)
     AscendC::GmFree((void*)y);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./squared_relu_data", {"'float16'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./squared_relu_data", {"'float16'"}));
 }
 
 TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
 {
     kernel_ut::SetupTestEnvironment("activation/squared_relu/tests/ut/op_kernel/squared_relu_data",
                                     "squared_relu_data");
-    kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'bfloat16_t'"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'bfloat16_t'"}));
     size_t M = 2;
     size_t N = 4;
 
@@ -159,5 +159,5 @@ TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
     AscendC::GmFree((void*)y);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./squared_relu_data", {"'bfloat16_t'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./squared_relu_data", {"'bfloat16_t'"}));
 }
