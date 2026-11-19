@@ -571,22 +571,27 @@ private:
         }
     }
 
-    // 行 tile 搬运：逐行 1D DataCopyPad 写 UB 行基址 row*W（V3 ProcessNhwcRows 同款已验证
-    // 形态——GM 行起点任意字节、UB 行基址 W*T 恒 32B 对齐；避免 2D dstStride 的平台语义
-    // 风险）。行数 nr 小（UB 反推的 tileRows），逐行 DMA 的条数开销可忽略。
-    // C==1 特化（ND C==1 reroute 场景）：行宽 1 元素逐行 DMA 效率 1/64，且行段在 GM 连续
-    // （行 i 基址 = i），改为整段一发 1D 大块 DMA（tile 容量 nr 元素按 UB 预算另行收窄——
-    // 见 host tiling 对 rowSplit C==1 的 tileRows 钳制），UB 侧布局不变（W=64 行距）。
+    // Copy all rows with one DMA per input. GM stride is measured in bytes;
+    // UB stride counts 32-byte blocks after the rounded-up payload.
     __aicore__ inline void NhwcCopyRowTile(LocalTensor<T>& gUb, LocalTensor<T>& xUb, int64_t cw0, int64_t cnt,
                                            int64_t r0, int64_t nr)
     {
-        DataCopyExtParams cpRow{1, static_cast<uint32_t>(cnt * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padRow{false, 0, 0, 0};
-        int64_t window = tl_->cLenCap;
-        for (int64_t i = 0; i < nr; i++) {
-            int64_t gmBase = (r0 + i) * tl_->numC + cw0;
-            DataCopyPad(gUb[i * window], gradsGm_[gmBase], cpRow, padRow);
-            DataCopyPad(xUb[i * window], xGm_[gmBase], cpRow, padRow);
+        const uint32_t bytes = cnt * sizeof(T);
+        const uint64_t gap = static_cast<uint64_t>(tl_->numC - cnt) * sizeof(T);
+        DataCopyExtParams cp{1, bytes, 0, 0, 0};
+        DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+        const int64_t base = r0 * tl_->numC + cw0;
+        if (gap <= 0xffffffffULL) {
+            cp.blockCount = static_cast<uint16_t>(nr);
+            cp.srcStride = static_cast<uint32_t>(gap);
+            cp.dstStride = tl_->cLenCap * sizeof(T) / 32 - (bytes + 31) / 32;
+            DataCopyPad(gUb, gradsGm_[base], cp, pad);
+            DataCopyPad(xUb, xGm_[base], cp, pad);
+        } else {
+            for (int64_t i = 0; i < nr; ++i) {
+                DataCopyPad(gUb[i * tl_->cLenCap], gradsGm_[base + i * tl_->numC], cp, pad);
+                DataCopyPad(xUb[i * tl_->cLenCap], xGm_[base + i * tl_->numC], cp, pad);
+            }
         }
     }
 
