@@ -336,22 +336,20 @@ static AtomicUbSpec ResolveAtomicUbSpec(const gert::TilingContext* context, uint
     const uint64_t updCopies = xform ? 3UL : 1UL;
     // +4 块 int32(行号/排序键/原序/游程边界) + 1 份 ACC 域 updates: UB 驻留折叠要在片内按行排序
     //   才能把冲突的累加器读改写变成无冲突。与内核 InitBuffer 同源。
-    const uint64_t perTile = keyBytes + updCopies * sliceSize * varBytes + 5UL * sizeof(int32_t) +
-                             sliceSize * static_cast<uint64_t>(ScatterReduceCommon::BKT_ACC_BYTES);
-    // 对齐余量 + 翻转缓冲 + UB 驻留折叠的定额元素余量(见 struct.h 的 AtomicFoldPadBytes)
-    const uint64_t reserve = 8UL * BLK + (xform ? XF_FLIP_RESERVE : 0UL) +
-                             ScatterReduceCommon::AtomicFoldPadBytes(sliceSize);
-    // 🔴 容量必须与**内核把关时用的同一个量**(ubUsable, 见 ResolveUbUsable/ShrinkTile 的 ubUsable_):
-    //    此前这里按整块 ubSize 反解, 而内核按 ubUsable 判定并按本函数下发的尺寸 InitBuffer ——
-    //    两套容量 + 漏掉定额余量, 合起来让 ss=29 的 L0_049 实际分配 240KB 撞穿 126KB。
-    const uint64_t cap = (ubSize > 16UL * BLK) ? (ubSize - 16UL * BLK) : 0UL; // 同 ResolveAtomicUbCap
+    // 🔴 只含原子 granule 路真正要开的三块(idx/updates/pos)。UB 驻留折叠的四块 + wup **不在此列**:
+    //    内核侧已按共享算式 AtomicUbBytesPerElem 自行核算并自行收缩片长(见 ubresident 的 ShrinkTile)。
+    //    把它们加进这里会连带把**原子 granule 路(pathId 1/2)**的 tile/slots 一起压小 —— 那条路
+    //    根本不用折叠缓冲。实测后果: ScatterMax_L1_367(uint8, ss=51712)每片预算 155KB->361KB,
+    //    tile 被压到 1, 标量访问内部缓冲越界(plog errcode 271), HEAD 上该例 PASS。
+    const uint64_t perTile = keyBytes + updCopies * sliceSize * varBytes + sizeof(int32_t);
+    const uint64_t reserve = 8UL * BLK + (xform ? XF_FLIP_RESERVE : 0UL); // 对齐余量 + 翻转缓冲
     uint64_t tile = ATOMIC_TILE_INIT;
     uint64_t slots = ATOMIC_SLOTS_INIT;
-    ShrinkTileAndSlots(cap, perTile, slotBytes, reserve, tile, slots);
+    ShrinkTileAndSlots(ubSize, perTile, slotBytes, reserve, tile, slots);
     // 连"一个 tile 元素 + 一个槽"都装不下(切片过宽) ⇒ slots=0 作为"原子路径不可用"的信号,
     // 内核见 slots==0 即返回 false 回落排序。判定留在 host 是因为只有这里知道真实 UB,
     // 内核侧原先那个写死的 SLOT_BUDGET 门槛(32KB)既不是真 UB 也不含上面两项, 已删除。
-    if (tile * perTile + slots * slotBytes + reserve > cap) {
+    if (tile * perTile + slots * slotBytes + reserve > ubSize) {
         return AtomicUbSpec{tile, 0UL, tile * keyBytes, tile * sliceSize * varBytes, tile * sizeof(int32_t), slotSpan};
     }
     // 每块缓冲的字节数由与预算同一组中间量算出: idx=tile*keyBytes、upd=tile*sliceSize*varBytes、
@@ -817,8 +815,18 @@ static ge::graphStatus ResolveSimtWorkspace(gert::TilingContext* context, const 
     // 分桶的对区与排序 scratch 复用同一块 ws, 不单独加大: 8B 记录下对区远小于排序布局, 且命中数
     // 在 tiling 期未知(取 M 做上界会把低命中率用例的 workspace 翻倍)。真正的容量判定在内核,
     // 它按运行期真实命中数比 wsUserBytes - pairsOff —— 装不下就一起回落排序。
-    td->wsUserBytes = fromBaseSort; // 下发同一个数, 内核不再从 padM 自己反算
-    workspaces[0] = SYS_WORKSPACE + td->runLenBytes + fromBaseSort;
+    // 🔴 分桶布局必须真的参与定尺(上面注释一直这么要求, 实现却只按排序路取值):
+    //    对区每命中一条 32B granule, 命中数 tiling 期未知 ⇒ 取 M 为上界(界外条目不进对区)。
+    //    而 p2(排序 run 数)依赖 sortTile, sortTile 又随 UB 账本变动 ⇒ 只按排序定尺时, 账本一变
+    //    workspace 就跟着缩, 分桶的对区当场写出界(plog errcode 355 "VEC 读 GM 越界, 超 48 位")。
+    //    实测: ScatterMul_L1_002(分桶路, 870 万命中)在 HEAD 上 PASS, 账本改动后崩。
+    const uint64_t fromBaseBkt =
+        (td->bucketNum > 0UL)
+            ? (td->bktPairsOff + s.indicesNum * static_cast<uint64_t>(ScatterReduceCommon::BKT_GRAN_BYTES))
+            : 0UL;
+    const uint64_t fromBase = (fromBaseSort > fromBaseBkt) ? fromBaseSort : fromBaseBkt;
+    td->wsUserBytes = fromBase; // 下发同一个数, 内核不再从 padM 自己反算
+    workspaces[0] = SYS_WORKSPACE + td->runLenBytes + fromBase;
     return ge::GRAPH_SUCCESS;
 }
 

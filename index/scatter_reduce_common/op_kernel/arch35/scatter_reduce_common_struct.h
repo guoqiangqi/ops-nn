@@ -105,6 +105,27 @@ SRC_SHARED_FN uint64_t AtomicFoldStrideBytes(uint64_t tile)
     return (raw + UB_BLOCK_BYTES - 1UL) / UB_BLOCK_BYTES * UB_BLOCK_BYTES;
 }
 
+// AscendC::Sort 不传 sharedTmpBuffer 时, 内部 PopStackBuffer 会把 UB 剩余量整块当暂存且不校验容量,
+// 需 512 + (11 + valueBytes) * align32(count) 字节(布局见 toolkit sort_impl.h: ArrangeCommonTmpBuffer)。
+// 账本漏这一笔 ⇒ 剩余不够时越界写 UB, 全核 aivec errcode 341(ScatterMul_L1_002)。故显式分配并计账。
+constexpr uint64_t SORT_API_ALIGN_ELEMS = 32UL;
+constexpr uint64_t SORT_API_BUCKET_BYTES = 512UL;
+constexpr uint64_t SORT_API_IDX_BYTES_PER_ELEM = 11UL; // u8 键 1 + u16 序 2 + 局部序 4 + 下一轮序 4
+SRC_SHARED_FN uint64_t SortApiTmpBytes(uint64_t count, uint64_t valueBytes)
+{
+    const uint64_t a = (count + SORT_API_ALIGN_ELEMS - 1UL) / SORT_API_ALIGN_ELEMS * SORT_API_ALIGN_ELEMS;
+    return SORT_API_BUCKET_BYTES + (SORT_API_IDX_BYTES_PER_ELEM + valueBytes) * a;
+}
+// 每元素项与定额项分开给出, 供 perTile_ / fixedPad_ 两段账分别计入。
+SRC_SHARED_FN uint64_t SortApiTmpBytesPerElem(uint64_t valueBytes)
+{
+    return SORT_API_IDX_BYTES_PER_ELEM + valueBytes;
+}
+SRC_SHARED_FN uint64_t SortApiTmpFixedBytes(uint64_t valueBytes)
+{
+    return SORT_API_BUCKET_BYTES + SortApiTmpBytesPerElem(valueBytes) * SORT_API_ALIGN_ELEMS;
+}
+
 // UB 驻留折叠路的每元素字节: idx + updates + pos + 折叠四块(int32) + wup(ACC 域)。
 // 🔴 host 用它做预算, 内核用它按**自己收缩后的 tile** 开缓冲 —— 一份算式两个使用者。
 //    atomic_common.h 那条"内核一律透传 host 尺寸"的本意是"别有两套算式", 不是"内核不许缩":

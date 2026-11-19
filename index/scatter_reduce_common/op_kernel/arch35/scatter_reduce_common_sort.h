@@ -79,11 +79,24 @@ constexpr int32_t F32_EXP_ALL1 = 255;
 constexpr int32_t SCALED_SHIFT = 32;
 constexpr int32_t SCALED_E_CLAMP = 190; // 尾数在 [2^-32,2^32) 下, 越过此指数真值必已溢出/下溢
 
+// 次正规抬升因子: 2^127(fp32 可精确表示的最大 2 的幂)。
+// 任意次正规 v×2^127 都落进正规域([2^-22, 2)), 且乘法精确(纯指数移位, 无舍入)。
+constexpr double SCALED_SUB_LIFT_F = 1.7014118346046923e+38;
+
 // 把 v 原地拆成尾数(指数域复位到 bias), 指数增量留在 d。0/次正规(bexp==0)与 inf/NaN(bexp==255)
 // 增量取 0、原值不动, 后续直乘即得 IEEE 结果。
-template <typename ACC>
+//
+// 🔴 FixSub(原生 fp32 输入)必须为真: 次正规必须先抬进正规域再拆。
+//    不抬时 bexp==0 的增量记 0、值按次正规留着, 于是**尾数除法直接溢出** —— 尾数 ∈ [1,2),
+//    除以 <2^-126 的次正规得 >2^126, 而 ScaledRenormLowVec 只会做 ×2^32 的单侧归一, 救不回来;
+//    真值明明完全落在更新量的指数里。实测 ScatterDiv_L1_033: updates 含 753 个次正规, 结果
+//    应下溢为 0 的 36 个元素被算成 ±inf。
+//    fp16/int8 输入抬宽后不存在 fp32 次正规(fp16 次正规全部映射到 fp32 正规), 故那条档
+//    FixSub=false, 保持原指令序列不变。
+//    s 是调用方给的 ACC 宽度暂存(原值由调用方保证已消费), 不新增任何 UB 分配。
+template <bool FixSub, typename ACC>
 __aicore__ inline void ScaledSplitVec(LocalTensor<ACC>& v, LocalTensor<int32_t>& d, LocalTensor<uint8_t>& mk,
-                                      LocalTensor<uint8_t>& mk2, int32_t width)
+                                      LocalTensor<uint8_t>& mk2, LocalTensor<ACC>& s, int32_t width)
 {
     LocalTensor<uint32_t> vb = v.template ReinterpretCast<uint32_t>();
     LocalTensor<uint32_t> db = d.template ReinterpretCast<uint32_t>();
@@ -94,12 +107,36 @@ __aicore__ inline void ScaledSplitVec(LocalTensor<ACC>& v, LocalTensor<int32_t>&
     // 两个条件用两次顺序 Select 合并, 不碰按位运算(8bit 掩码上的 And/Or 在本设备不受支持)
     CompareScalar(mk, d, 0, CMPMODE::NE, width);
     CompareScalar(mk2, d, F32_EXP_ALL1, CMPMODE::NE, width);
+    PipeBarrier<PIPE_V>();
+    if constexpr (FixSub) {
+        // s = mk ? 1.0 : 2^127 —— 正规/特值乘 1.0 是恒等, 次正规(含 ±0)乘 2^127 抬进正规域
+        Duplicate(s, static_cast<ACC>(1.0), width);
+        PipeBarrier<PIPE_V>();
+        Select(s, mk, s, static_cast<ACC>(SCALED_SUB_LIFT_F), SELMODE::VSEL_TENSOR_SCALAR_MODE, width);
+        PipeBarrier<PIPE_V>();
+        Mul(v, v, s, width);
+        PipeBarrier<PIPE_V>();
+        ShiftLeft(db, vb, static_cast<uint32_t>(1), width); // 放大后重取偏置指数
+        PipeBarrier<PIPE_V>();
+        ShiftRight(db, db, static_cast<uint32_t>(F32_MANT_BITS + 1), width);
+        PipeBarrier<PIPE_V>();
+    }
     Adds(d, d, -F32_EXP_BIAS, width);
     PipeBarrier<PIPE_V>();
-    Select(d, mk, d, static_cast<int32_t>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, width); // bexp==0(零/次正规): 指数不动
-    PipeBarrier<PIPE_V>();
-    Select(d, mk2, d, static_cast<int32_t>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, width); // bexp==255(inf/NaN): 指数不动
-    PipeBarrier<PIPE_V>();
+    if constexpr (FixSub) {
+        // 复位用的指数: inf/NaN 取 0(原值不动); 精确零也取 0(否则复位会把 0 写成 ±1.0)
+        Select(d, mk2, d, static_cast<int32_t>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, width);
+        PipeBarrier<PIPE_V>();
+        CompareScalar(mk2, v, static_cast<ACC>(0), CMPMODE::NE, width); // 复用 mk2: v != 0(±0 都算零)
+        PipeBarrier<PIPE_V>();
+        Select(d, mk2, d, static_cast<int32_t>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, width);
+        PipeBarrier<PIPE_V>();
+    } else {
+        Select(d, mk, d, static_cast<int32_t>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, width); // bexp==0(零/次正规): 指数不动
+        PipeBarrier<PIPE_V>();
+        Select(d, mk2, d, static_cast<int32_t>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, width); // bexp==255(inf/NaN): 指数不动
+        PipeBarrier<PIPE_V>();
+    }
     LocalTensor<int32_t> vi = v.template ReinterpretCast<int32_t>();
     ShiftLeft(d, d, F32_MANT_BITS, width);
     PipeBarrier<PIPE_V>();
@@ -107,6 +144,40 @@ __aicore__ inline void ScaledSplitVec(LocalTensor<ACC>& v, LocalTensor<int32_t>&
     PipeBarrier<PIPE_V>();
     ShiftRight(d, d, F32_MANT_BITS, width); // 还原增量供调用方累加
     PipeBarrier<PIPE_V>();
+    if constexpr (FixSub) {
+        // 被抬过的原件(指数增量在复位后仍不含 2^127)补回 -127。零/特值带着它无害: 0 乘任何
+        // 2 的幂仍是 ±0, inf/NaN 乘任何 2 的幂仍是 inf/NaN。
+        LocalTensor<int32_t> si = s.template ReinterpretCast<int32_t>();
+        Duplicate(si, static_cast<int32_t>(0), width);
+        PipeBarrier<PIPE_V>();
+        Select(si, mk, si, static_cast<int32_t>(-F32_EXP_BIAS), SELMODE::VSEL_TENSOR_SCALAR_MODE, width);
+        PipeBarrier<PIPE_V>();
+        Add(d, d, si, width);
+        PipeBarrier<PIPE_V>();
+    }
+}
+
+// 位级拷贝(不经算术)。Adds(dst, src, 0) **不是**拷贝: -0.0 + 0.0 = +0.0, 负零的符号被吃掉。
+// 实测 ScatterDiv_L1_149: updates 的除数全是 -0.0, 拷成 +0.0 后 var/(-0.0) 的 +inf 变成 -inf。
+// 骨架与 PrescanRows/GatherHitRows 的纯搬运循环逐条一致(Arange 不用, 只做 DataCopy/StoreAlign)。
+template <typename T>
+__aicore__ inline void CopyBitExact(const LocalTensor<T>& dst, const LocalTensor<T>& src, int32_t n)
+{
+    auto sp = (__ubuf__ int32_t*)src.GetPhyAddr();
+    auto dp = (__ubuf__ int32_t*)dst.GetPhyAddr();
+    constexpr uint32_t VL = GetVecLen() / sizeof(int32_t);
+    const uint16_t loops = static_cast<uint16_t>((static_cast<uint32_t>(n) + VL - 1U) / VL);
+    uint32_t remain = static_cast<uint32_t>(n);
+    __VEC_SCOPE__
+    {
+        AscendC::Reg::RegTensor<int32_t> r;
+        for (uint16_t i = 0; i < loops; i++) {
+            AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<int32_t>(remain);
+            AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<int32_t>(i, VL);
+            AscendC::Reg::DataCopy(r, sp, off);
+            AscendC::Reg::StoreAlign(dp + static_cast<uint32_t>(i) * VL, r, m);
+        }
+    }
 }
 
 // 尾数单侧归一: 乘完 |m| < 2^33, 一次 x2^-32 必回带内(MUL 的尾数只增不减)。
@@ -199,8 +270,10 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Fol
     const ADDR_T primed = (cnt < AHEAD) ? cnt : AHEAD;
     PrimePrefetch(updQue, startJ, primed, rowStride, colOff, cp, pad);
     constexpr bool kScaledMul = kScaledFold && (Mode == MODE_MUL);
+    // 次正规抬升只在**原生 fp32** 输入上需要(fp16/int8 抬宽后不会有 fp32 次正规)。
+    constexpr bool kFixSub = kScaledFold && AscendC::IsSameType<PARAMS_T, AccT>::value;
     if constexpr (kScaledMul) { // 累加器进缩放域: 之后每步的中间量不会溢出/冲洗
-        ScaledSplitVec(accUb, scaledDlt_, scaledMk_, scaledMk2_, static_cast<int32_t>(width));
+        ScaledSplitVec<kFixSub>(accUb, scaledDlt_, scaledMk_, scaledMk2_, rowAccUb, static_cast<int32_t>(width));
         Adds(scaledExp_, scaledDlt_, 0, static_cast<int32_t>(width));
         PipeBarrier<PIPE_V>();
     }
@@ -210,12 +283,20 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Fol
         if constexpr (kScaledMul) {
             // 缩放域一步: 取出 updates -> 拆尾数/指数 -> 指数累加 -> 尾数相乘 -> 单侧归一。
             if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {
-                Adds(rowAccUb, curRaw, static_cast<AccT>(0), static_cast<int32_t>(width));
+                CopyBitExact(rowAccUb, curRaw, static_cast<int32_t>(width)); // 位级拷贝: 保住 -0.0 的符号
             } else {
                 Cast(rowAccUb, curRaw, RoundMode::CAST_NONE, static_cast<int32_t>(width));
             }
             PipeBarrier<PIPE_V>();
-            ScaledSplitVec(rowAccUb, scaledDlt_, scaledMk_, scaledMk2_, static_cast<int32_t>(width));
+            // 暂存借用本轮的 curRaw: 值已拷进 rowAccUb, 队列这块在 FreeTensor 之前不再被读。
+            if constexpr (kFixSub) {
+                LocalTensor<AccT> scratch = curRaw.template ReinterpretCast<AccT>();
+                ScaledSplitVec<true>(rowAccUb, scaledDlt_, scaledMk_, scaledMk2_, scratch,
+                                     static_cast<int32_t>(width));
+            } else {
+                ScaledSplitVec<false>(rowAccUb, scaledDlt_, scaledMk_, scaledMk2_, rowAccUb,
+                                      static_cast<int32_t>(width)); // 暂存不参与(FixSub=false)
+            }
             Add(scaledExp_, scaledExp_, scaledDlt_, static_cast<int32_t>(width));
             PipeBarrier<PIPE_V>();
             Mul(accUb, accUb, rowAccUb, static_cast<int32_t>(width));
@@ -336,6 +417,33 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Nar
         if constexpr (sizeof(PARAMS_T) == 1) { // int32 -> int8/uint8 via Reg (low-byte wrap)
             SubwordNarrowFromI32(varUb, accUb, static_cast<uint32_t>(sliceSize));
         } else { // float -> half
+            if constexpr (kScaledFold) {
+                // 🔴 fp32->fp16 的 Cast 在溢出时**饱和**到 ±65504, 而 IEEE(以及 golden 侧 numpy
+                //    窄回)给 ±inf。RNE 的分界是中点 65520: |x| >= 65520 的舍入结果必为 ±inf,
+                //    65519.99… 仍舍到 65504。故只在 |x| >= 65520 处补 ±inf, 不用 65504 当判据
+                //    (后者会把本该是 65504 的值错改成 inf)。
+                //    实测 ScatterDiv_L1_859: 真值 -65516.9 应得 -inf, Cast 给了 -65504(单元素 FAIL)。
+                //    只挂在缩放域档(MUL/DIV 浮点): MAX/MIN 的累加值恒取自输入, 不可能越界;
+                //    该档 tmp 有 2*cPad 的 int32 区, scaledDlt_ 在窄回时已死, 借作 ±inf 常量。
+                LocalTensor<uint8_t> omask = scaledMk_;
+                LocalTensor<int32_t> ti = scaledDlt_;
+                LocalTensor<AccT> infT = ti.template ReinterpretCast<AccT>();
+                const int32_t nEl = static_cast<int32_t>(sliceSize);
+                // 掩码取"越界为真", 不用"未越界为真": NaN 在两个方向上比较皆为假, 后者会把
+                // 真输入里的 NaN(0/0、inf/inf 的 IEEE 结果)误改成 +inf。
+                Duplicate(ti, static_cast<int32_t>(0x7F800000), nEl); // +inf
+                PipeBarrier<PIPE_V>();
+                CompareScalar(omask, accUb, static_cast<AccT>(65520.0), CMPMODE::GE, nEl);
+                PipeBarrier<PIPE_V>();
+                Select(accUb, omask, infT, accUb, SELMODE::VSEL_TENSOR_TENSOR_MODE, nEl);
+                PipeBarrier<PIPE_V>();
+                Duplicate(ti, static_cast<int32_t>(-8388608), nEl); // 0xFF800000 = -inf
+                PipeBarrier<PIPE_V>();
+                CompareScalar(omask, accUb, static_cast<AccT>(-65520.0), CMPMODE::LE, nEl);
+                PipeBarrier<PIPE_V>();
+                Select(accUb, omask, infT, accUb, SELMODE::VSEL_TENSOR_TENSOR_MODE, nEl);
+                PipeBarrier<PIPE_V>();
+            }
             Cast(varUb, accUb, RoundMode::CAST_NONE, static_cast<int32_t>(sliceSize));
         }
         PipeBarrier<PIPE_V>();
@@ -1414,8 +1522,14 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Div
     const ADDR_T primed = (cnt < AHEAD) ? cnt : AHEAD;
     PrimePrefetch(updQue, startJ, primed, rowStride, colOff, cp, pad); // origin read from GM (O(M/P) walk)
     constexpr bool kScaledDiv = kScaledFold && (Mode == MODE_DIV);
+    constexpr bool kFixSubDiv = kScaledDiv && AscendC::IsSameType<PARAMS_T, AccT>::value;
     if constexpr (kScaledDiv) {
-        ScaledSplitVec(accUb, scaledDlt_, scaledMk_, scaledMk2_, static_cast<int32_t>(width));
+        // 暂存借用 updAcc: 它要到循环里才被写, 此刻空闲
+        if constexpr (kFixSubDiv) {
+            ScaledSplitVec<true>(accUb, scaledDlt_, scaledMk_, scaledMk2_, updAcc, static_cast<int32_t>(width));
+        } else {
+            ScaledSplitVec<false>(accUb, scaledDlt_, scaledMk_, scaledMk2_, updAcc, static_cast<int32_t>(width));
+        }
         Adds(scaledExp_, scaledDlt_, 0, static_cast<int32_t>(width));
         PipeBarrier<PIPE_V>();
     }
@@ -1448,12 +1562,22 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Div
         } else { // 浮点: 缩放域一步除 —— 除数拆尾数/指数, 尾数相除、指数相减, 再单侧下修。
                  // 0/±inf/NaN 的尾数就是原值, 直除即得 IEEE 结果(/0 -> ±inf, /inf -> ±0)。
             if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {
-                Adds(updAcc, curRaw, static_cast<AccT>(0), static_cast<int32_t>(width));
+                // 位级拷贝, 不用 Adds(...,0): 后者把 -0.0 的符号吃掉(-0+0=+0), 除数是负零时
+                // var/(-0.0)=+inf 会被算成 -inf(实测 ScatterDiv_L1_149)。
+                CopyBitExact(updAcc, curRaw, static_cast<int32_t>(width));
             } else {
                 Cast(updAcc, curRaw, RoundMode::CAST_NONE, static_cast<int32_t>(width));
             }
             PipeBarrier<PIPE_V>();
-            ScaledSplitVec(updAcc, scaledDlt_, scaledMk_, scaledMk2_, static_cast<int32_t>(width));
+            if constexpr (kFixSubDiv) {
+                // 暂存借本轮 curRaw: 值已拷进 updAcc, 队列这块在 FreeTensor 之前不再被读
+                LocalTensor<AccT> scratch = curRaw.template ReinterpretCast<AccT>();
+                ScaledSplitVec<true>(updAcc, scaledDlt_, scaledMk_, scaledMk2_, scratch,
+                                     static_cast<int32_t>(width));
+            } else {
+                ScaledSplitVec<false>(updAcc, scaledDlt_, scaledMk_, scaledMk2_, updAcc,
+                                      static_cast<int32_t>(width)); // 暂存不参与(FixSub=false)
+            }
             Sub(scaledExp_, scaledExp_, scaledDlt_, static_cast<int32_t>(width));
             PipeBarrier<PIPE_V>();
             Div<AccT, PRECISE_DIV>(accUb, accUb, updAcc, static_cast<int32_t>(width));
@@ -1652,7 +1776,14 @@ __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Fol
         }
         AscendC::PipeBarrier<PIPE_V>();
     }
+    // 🔴 Reg 级 Scatter 把段结果写回 accUb 后, 必须**向量→标量排空**再让后面的张量级
+    //    Adds/Cast 读 accUb: PipeBarrier<PIPE_V> 只保证向量指令序, 不保证 Reg(__VEC_SCOPE__)
+    //    的写已对张量级/标量可见。少了这一对, 窄回读到的是本节初的 accUb(=var 原值), 整窗
+    //    写回原值 —— 实测 ScatterMul_L1_614(ss==1 int32 MUL): 段行恒等于 var,
+    //    14~20/5447 万元素错, 随机数据相关; 加上后 8/8 连过。evs 原本就在参数里, 只是没被用上。
     SegRowsAndInit(bndUb, curKeyUb, accUb, aoArr, accArr, nSeg, rLo, true); // 段结果散回窗口
+    SetFlag<HardEvent::V_S>(evs);
+    WaitFlag<HardEvent::V_S>(evs);
     AscendC::PipeBarrier<PIPE_V>();
     if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {
         Adds(varUb.template ReinterpretCast<AccT>(), accUb, static_cast<AccT>(0), static_cast<int32_t>(nRows));
@@ -1667,7 +1798,6 @@ __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Fol
     DataCopyPad(outputGm_[static_cast<ADDR_T>(rLo)], varUb, cpV);
     SetFlag<HardEvent::MTE3_V>(em3v);
     WaitFlag<HardEvent::MTE3_V>(em3v);
-    (void)evs;
     return true;
 }
 
@@ -1764,6 +1894,75 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Seg
 
 // 一个段的折叠与写回(段界由调用方给)。整段逻辑原样搬出, 只为把"求段界"和"折一段"分开:
 // 前者可以整片向量化, 后者按段走。
+// 长单段的**密集折叠**: 本片 [k, k+n) 全压在同一行, 值整段 gather 成 int32 后做 VL 宽累加,
+// 再一次乘进 var[r]。替代逐条标量链(O(len) 次标量 GM 读 + O(len) 次标量乘)。
+// 口径: 乘法可交换, 与逐条顺序折等价(整数乘 mod 2^32 精确)。仅用于 4 字节整型 MUL 档。
+// 实测 ScatterMul_L1_614 最大行 744 条命中独占该核标量热点(msprof aiv_scalar_ratio ~0.36);
+// 用 FoldTileWindow 逐步折同一条段是**负优化**(每步只 1 条 lane 有效): 同种子 79.7us vs 44.0us。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::FoldRunDense(
+    ADDR_T k, uint32_t n, ADDR_T r, LocalTensor<int64_t>& payUb, LocalTensor<PARAMS_T>& varUb,
+    LocalTensor<AccT>& valsUb, LocalTensor<int32_t>& laneUb, LocalTensor<PARAMS_T>& resUb, uint32_t winCap,
+    event_t e2v, event_t evs, event_t evSM3, event_t evM3S, const DataCopyExtParams& cp1)
+{
+    if (n == 0U || r < 0 || static_cast<ADDR_T>(r) >= static_cast<ADDR_T>(tiling_.varFirstDim)) {
+        return false;
+    }
+    constexpr uint32_t VL = GetVecLen() / sizeof(int32_t);
+    const uint32_t padN = (n + VL - 1U) / VL * VL;
+    if (padN > winCap) {
+        return false; // 装不下 -> 调用方退回逐条标量链
+    }
+    DataCopyExtParams cpP{1, static_cast<uint32_t>(n * sizeof(int64_t)), 0, 0, 0};
+    DataCopyPad(payUb, originPosGm_[k], cpP, DataCopyPadExtParams<int64_t>{false, 0, 0, 0});
+    SetFlag<HardEvent::MTE2_V>(e2v);
+    WaitFlag<HardEvent::MTE2_V>(e2v);
+    { // 值 gather: vals[i] = 载荷低字(第 2i 个 int32); 尾部 lane 由掩码挡住, 累加前补 1
+        auto yp = (__ubuf__ int32_t*)payUb.GetPhyAddr();
+        auto vp = (__ubuf__ int32_t*)valsUb.GetPhyAddr();
+        uint32_t remain = n;
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<int32_t> idsR, vidR, valR;
+            for (uint16_t i = 0; i < static_cast<uint16_t>(padN / VL); i++) {
+                AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<int32_t>(remain);
+                AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<int32_t>(i, static_cast<int32_t>(VL));
+                AscendC::Reg::Arange(idsR, static_cast<int32_t>(0));
+                AscendC::Reg::Adds(idsR, idsR, static_cast<int32_t>(i) * static_cast<int32_t>(VL), m);
+                AscendC::Reg::Muls(vidR, idsR, static_cast<int32_t>(2), m);
+                AscendC::Reg::Gather(valR, yp, (AscendC::Reg::RegTensor<uint32_t>&)vidR, m);
+                AscendC::Reg::StoreAlign(vp + static_cast<uint32_t>(i) * VL, valR, m);
+            }
+        }
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+    // 非整块尾部补单位元 1(乘法单位元, 折了等于不折)
+    for (uint32_t q = n; q < padN; q++) {
+        valsUb.SetValue(q, static_cast<AccT>(1));
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+    LocalTensor<AccT> lane = laneUb.template ReinterpretCast<AccT>();
+    Duplicate(lane, static_cast<AccT>(1), static_cast<int32_t>(VL));
+    AscendC::PipeBarrier<PIPE_V>();
+    for (uint32_t c = 0; c < padN / VL; c++) {
+        Mul(lane, lane, valsUb[static_cast<uint32_t>(c * VL)], static_cast<int32_t>(VL));
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+    SetFlag<HardEvent::V_S>(evs);
+    WaitFlag<HardEvent::V_S>(evs);
+    AccT acc = static_cast<AccT>(outputGm_.GetValue(r));
+    for (uint32_t j = 0; j < VL; j++) {
+        acc = static_cast<AccT>(acc * lane.GetValue(j));
+    }
+    resUb.SetValue(0, static_cast<PARAMS_T>(acc));
+    SetFlag<HardEvent::S_MTE3>(evSM3);
+    WaitFlag<HardEvent::S_MTE3>(evSM3);
+    DataCopyPad(outputGm_[r], resUb, cp1);
+    SetFlag<HardEvent::MTE3_S>(evM3S);
+    WaitFlag<HardEvent::MTE3_S>(evM3S);
+    return true;
+}
+
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::FoldSegScalar1(
     ADDR_T r, ADDR_T segStart, ADDR_T segEnd, ADDR_T posEnd, const LocalTensor<PARAMS_T>& resUb,
@@ -1942,7 +2141,21 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
             continue;
         }
         if (cnt == 1 && bndUb.GetValue(0) == 0) {
-            // 段比片长: 退回标量定界这一个段(罕见, 段均长远小于片长)
+            // 整片只剩一个段。原先要"标量定界"(逐条 RowOf 找段的真实结尾)再逐条标量折叠 ——
+            // 段长可达整个片长, 那是 O(len) 次标量 GM 读 + O(len) 次标量乘。其实不需要知道
+            // 段的真实结尾: 行内顺序折叠与分段折叠等价(var 是累加值), 本片 [k, k+n) 折进去即可,
+            // 下一片接着折同一条段。故直接把本片当作"已知结束的一段"交给向量窗口:
+            //   bnd = [0, n) ⇒ nSeg=1, nEnt=n, rLo=rHi=该行。
+            // 实测 ScatterMul_L1_614: 最大行有 744 条命中, 这一段独占该核的标量热点
+            // (msprof: aic_scalar_ratio 0.37)。
+            if constexpr (kWinFold) {
+                if (FoldRunDense(k, n, RowOf(k), payUb, wVarUb, wAccUb, zmUb, resUb, segTile, evSegM2V, evSegVS,
+                                 evSM3, evM3S, cp1)) {
+                    k += static_cast<ADDR_T>(n);
+                    continue;
+                }
+            }
+            // 窗口装不下(行过稀)才退回标量定界 + 逐条折叠
             const ADDR_T r = RowOf(k);
             ADDR_T e = k;
             while (e < M && RowOf(e) == r) {

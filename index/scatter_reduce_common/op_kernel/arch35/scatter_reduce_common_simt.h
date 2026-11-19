@@ -267,6 +267,11 @@ public:
     __aicore__ inline uint32_t CompactSegStarts(const LocalTensor<INDICES_T>& curUb,
                                                 const LocalTensor<INDICES_T>& prvUb,
                                                 const LocalTensor<int32_t>& bndUb, uint32_t n);
+    __aicore__ inline bool FoldRunDense(ADDR_T k, uint32_t n, ADDR_T r, LocalTensor<int64_t>& payUb,
+                                        LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& valsUb,
+                                        LocalTensor<int32_t>& laneUb, LocalTensor<PARAMS_T>& resUb, uint32_t winCap,
+                                        event_t e2v, event_t evs, event_t evSM3, event_t evM3S,
+                                        const DataCopyExtParams& cp1);
     __aicore__ inline void FoldSegScalar1(ADDR_T r, ADDR_T segStart, ADDR_T segEnd, ADDR_T posEnd,
                                           const LocalTensor<PARAMS_T>& resUb, const DataCopyExtParams& cp1,
                                           event_t evSM3, event_t evM3S);

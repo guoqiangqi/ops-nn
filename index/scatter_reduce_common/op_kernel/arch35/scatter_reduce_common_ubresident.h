@@ -104,10 +104,22 @@ public:
         // —— 同 L1_105 那次越界的教训。
         // 每元素字节与定额余量都取共享算式(struct.h), 与 host 预算同源; 内核据此按自己收缩后的
         // tile_ 开缓冲, 故"装不下"先缩片长, 缩到底才回落 —— 不再因 host 的 tile 偏大而整条回落。
-        perTile_ = static_cast<ADDR_T>(ScatterReduceCommon::AtomicUbBytesPerElem(
-            sizeof(INDICES_T), static_cast<uint64_t>(sliceSize_), sizeof(PARAMS_T), sizeof(ACC_T)));
-        fixedPad_ = static_cast<ADDR_T>(
-            ScatterReduceCommon::AtomicFoldPadBytes(static_cast<uint64_t>(sliceSize_)) + 4UL * UB_BLOCK_BYTES);
+        // 🔴 折叠四块与 wup **只有向量折叠档(ACC 域 4 字节)才开**, 故也只在该档计入每元素账:
+        //    MAX/MIN 的 ACC_T 就是 PARAMS_T, uint8 档只有 1 字节 ⇒ 走标量折叠, 这些缓冲根本不读。
+        //    此前把关用 sizeof(ACC_T) 算 wup、实际分配却按写死的 BKT_ACC_BYTES(4) 开 ——
+        //    两个算式的 ACC 宽度不一致, ss=51712 时把关少算 155KB, 实分配 262KB 撑穿 253KB:
+        //    ScatterMax_L1_367 的标量访问内部缓冲越界(plog errcode 271)即此。
+        perTile_ = static_cast<ADDR_T>(sizeof(INDICES_T)) + rowBytes_ + static_cast<ADDR_T>(sizeof(int32_t));
+        fixedPad_ = static_cast<ADDR_T>(4UL * UB_BLOCK_BYTES);
+        if constexpr (sizeof(ACC_T) == sizeof(int32_t)) {
+            perTile_ += static_cast<ADDR_T>(4UL * sizeof(int32_t)) +
+                        static_cast<ADDR_T>(static_cast<uint64_t>(sliceSize_) * sizeof(ACC_T));
+            fixedPad_ += static_cast<ADDR_T>(
+                ScatterReduceCommon::AtomicFoldPadBytes(static_cast<uint64_t>(sliceSize_)));
+            // Sort 的内部暂存(见 struct.h SortApiTmpBytes), 随片长线性增长, 必须进账本。
+            perTile_ += static_cast<ADDR_T>(ScatterReduceCommon::SortApiTmpBytesPerElem(sizeof(int32_t)));
+            fixedPad_ += static_cast<ADDR_T>(ScatterReduceCommon::SortApiTmpFixedBytes(sizeof(int32_t)));
+        }
         spanRows_ = varFirstDim_;
         spanElems_ = varFirstDim_ * sliceSize_;
         spanBytes_ = varBytes_;
@@ -122,8 +134,14 @@ public:
         if (blockNum_ <= 0 || varFirstDim_ <= 0 || tileN_ == 0U || ubUsable_ <= 0) {
             return false;
         }
-        ShrinkTile(accBytes_);
+        ShrinkTile(accBytes_); // 先按"整份 var"定一次: ResolveSpan 的 TileFits 要用它判是否需要预扫
         const Step st = ResolveSpan();
+        // 🔴 预扫把 acc 需求从"整份 var"收窄到"本核触达区间"(可小上万倍), 片长必须按**真实**需求
+        //    重新定 —— 否则片长停在按整份 var 压出来的值(常为 1), 每片只搬 1 条索引:
+        //    ScatterMul_L1_002(870 万索引全压 2 行)实测 AIV 核超时 VEC_ERROR;
+        //    ScatterMul_L1_614(5927 索引 / 5447 万行 var)则是极慢。
+        //    ShrinkTile 在本次改动前是空操作(片长恒取 host 值), 故该顺序错误此前不暴露。
+        ShrinkTile(accBytesEff_);
         if (st == Step::kDoneOk) {
             return true;
         }
@@ -371,9 +389,11 @@ private:
         pipe_.InitBuffer(idxBuf_, tile_ * static_cast<uint32_t>(sizeof(INDICES_T)));
         pipe_.InitBuffer(updBuf_, static_cast<uint32_t>(static_cast<ADDR_T>(tile_) * rowBytes_));
         pipe_.InitBuffer(posBuf_, tile_ * static_cast<uint32_t>(sizeof(int32_t)));
+        if constexpr (sizeof(ACC_T) == sizeof(int32_t)) { // 与 perTile_ 的计入条件同门控
         pipe_.InitBuffer(fsBuf_, 4U * fstride);
-        pipe_.InitBuffer(wupBuf_, static_cast<uint32_t>(ScatterReduceCommon::AtomicFoldWupBytes(
-                                      tile_, static_cast<uint64_t>(sliceSize_))));
+        pipe_.InitBuffer(wupBuf_, static_cast<uint32_t>((static_cast<uint64_t>(tile_) *
+                                      static_cast<uint64_t>(sliceSize_) +
+                                      ScatterReduceCommon::ATOMIC_WUP_ALIGN_ELEMS) * sizeof(ACC_T)));
         {
             const uint32_t st = fstride / sizeof(int32_t);
             LocalTensor<int32_t> fs = fsBuf_.template Get<int32_t>();
@@ -384,6 +404,11 @@ private:
             bndArr_ = fs[3U * st];
         }
         wupUb_ = wupBuf_.template Get<ACC_T>();
+        // 显式开出 Sort 暂存, 库就不会再去拿 UB 剩余量。
+        pipe_.InitBuffer(sortTmpBuf_, static_cast<uint32_t>(
+                                          ScatterReduceCommon::SortApiTmpBytes(tile_, sizeof(int32_t))));
+        sortTmpUb_ = sortTmpBuf_.template Get<uint8_t>();
+        }
         accUb_ = accBuf_.template Get<ACC_T>();
         idxUb_ = idxBuf_.template Get<INDICES_T>();
         updUb_ = updBuf_.template Get<PARAMS_T>();
@@ -448,13 +473,17 @@ private:
         const uint16_t loops = static_cast<uint16_t>((h0 + VL - 1) / VL);
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<int32_t> posR, srcR, rowR;
+            AscendC::Reg::RegTensor<int32_t> posR, srcR, rowR, zeroR;
+            AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::Duplicate(zeroR, static_cast<int32_t>(0), preg);
             uint32_t remain = h0;
             for (uint16_t i = 0; i < loops; i++) {
                 AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<int32_t>(remain);
                 AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<int32_t>(i, VL);
                 AscendC::Reg::DataCopy(posR, pp, off);
                 AscendC::Reg::Muls(srcR, posR, KW, m);
+                // 尾部 lane 的 pos 未初始化, 先置 0 再 Gather(掩码只控写, 不阻止取址)。
+                AscendC::Reg::Select(srcR, srcR, zeroR, m);
                 AscendC::Reg::Gather(rowR, ip, (AscendC::Reg::RegTensor<uint32_t>&)srcR, m);
                 AscendC::Reg::StoreAlign(rp + static_cast<uint32_t>(i) * VL, rowR, m);
             }
@@ -472,57 +501,46 @@ private:
         const uint16_t loops = static_cast<uint16_t>((hits + VL - 1) / VL);
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<int32_t> posR, srcR, rowR;
+            AscendC::Reg::RegTensor<int32_t> posR, srcR, rowR, zeroR;
+            AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::Duplicate(zeroR, static_cast<int32_t>(0), preg);
             uint32_t remain = hits;
             for (uint16_t i = 0; i < loops; i++) {
                 AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<int32_t>(remain);
                 AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<int32_t>(i, VL);
                 AscendC::Reg::DataCopy(posR, pp, off);
                 AscendC::Reg::Muls(srcR, posR, KW, m);
+                // 同 PrescanRows: 尾部 lane 的 pos 未定义, 先置 0 再 Gather。
+                AscendC::Reg::Select(srcR, srcR, zeroR, m);
                 AscendC::Reg::Gather(rowR, ip, (AscendC::Reg::RegTensor<uint32_t>&)srcR, m);
                 AscendC::Reg::StoreAlign(rp + static_cast<uint32_t>(i) * VL, rowR, m);
             }
         }
     }
 
-    // 游程边界压缩: 排序后相邻键不等处即游程起点。一遍 O(n), 不用二分求秩。
-    // 末尾补一个哨兵位置 hits, 使第 r 个游程的区间恒为 [bnd[r], bnd[r+1])。
+    // 游程边界压缩: 排序后相邻键不等处即游程起点, 末尾补哨兵 hits 使区间恒为 [bnd[r], bnd[r+1])。
+    // 标量逐条扫描: 原向量版用 GatherMask + DataCopyUnAlign 共享 AR 特殊寄存器, 非 32B 对齐切片
+    // 下崩溃且未能定位到行(ScatterMax_L1_367); 折叠阶段才是向量化的主要收益, 这里正确性优先。
     __aicore__ inline uint32_t CompactRunStarts(uint32_t hits)
     {
-        auto kp = (__ubuf__ int32_t*)sRowUb_.GetPhyAddr();
-        auto bp = (__ubuf__ int32_t*)bndArr_.GetPhyAddr();
-        constexpr uint32_t VL = GetVecLen() / sizeof(int32_t);
-        const uint16_t loops = static_cast<uint16_t>((hits + VL - 1) / VL);
-        uint32_t sreg1 = hits;
-        const int32_t advance = static_cast<int32_t>(VL);
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
-            AscendC::Reg::UnalignReg ureg;
-            AscendC::Reg::RegTensor<int32_t> idsReg, sqzIdx, curR, prvR, idxR, zeroR;
-            AscendC::Reg::MaskReg neReg, isZero;
-            AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::Arange(idsReg, (int32_t)0);
-            for (uint16_t i = 0; i < loops; i++) {
-                AscendC::Reg::MaskReg pnum = AscendC::Reg::UpdateMask<int32_t>(sreg1);
-                AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<int32_t>(i, VL);
-                AscendC::Reg::DataCopy(curR, kp, off);
-                // 前一条键: 索引寄存器与目的分开(同寄存器会在写入时覆盖索引), 下界钳到 0
-                AscendC::Reg::Adds(idxR, idsReg, static_cast<int32_t>(-1), preg);
-                AscendC::Reg::Duplicate(zeroR, static_cast<int32_t>(0), preg);
-                AscendC::Reg::Max(idxR, idxR, zeroR, preg);
-                AscendC::Reg::Gather(prvR, kp, (AscendC::Reg::RegTensor<uint32_t>&)idxR, pnum);
-                AscendC::Reg::Compare<int32_t, CMPMODE::NE>(neReg, curR, prvR, pnum);
-                // 全局第 0 位恒是游程起点(它没有前一条)
-                AscendC::Reg::CompareScalar<int32_t, CMPMODE::EQ>(isZero, idsReg, static_cast<int32_t>(0), pnum);
-                AscendC::Reg::MaskOr(neReg, neReg, isZero, pnum);
-                AscendC::Reg::GatherMask<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzIdx, idsReg, neReg);
-                AscendC::Reg::DataCopyUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(bp, sqzIdx, ureg);
-                AscendC::Reg::Adds(idsReg, idsReg, advance, preg);
-            }
-            AscendC::Reg::DataCopyUnAlignPost(bp, ureg);
+        if (hits == 0U) {
+            return 0U;
         }
-        return static_cast<uint32_t>(AscendC::Reg::GetSpr<AscendC::SpecialPurposeReg::AR>() / sizeof(int32_t));
+        // Sort 是向量写, 标量读前必须排空(V_S); PipeBarrier<PIPE_V> 只保证向量指令序。
+        SetFlag<HardEvent::V_S>(evs_);
+        WaitFlag<HardEvent::V_S>(evs_);
+        int32_t prev = sRowUb_.GetValue(0);
+        bndArr_.SetValue(0, static_cast<int32_t>(0));
+        uint32_t n = 1U;
+        for (uint32_t i = 1U; i < hits; i++) {
+            const int32_t cur = sRowUb_.GetValue(i);
+            if (cur != prev) {
+                bndArr_.SetValue(n, static_cast<int32_t>(i));
+                n++;
+            }
+            prev = cur;
+        }
+        return n;
     }
 
     // ===== 宽切片的整片折叠(对症 sliceSize >> 1) =====
@@ -618,9 +636,11 @@ private:
         const ACC_T ident = DenseIdent();
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<int32_t> idsR, hiR, orgR, jR, vidR;
+            AscendC::Reg::RegTensor<int32_t> idsR, hiR, orgR, jR, vidR, zeroR;
             AscendC::Reg::RegTensor<ACC_T> valR, identR;
             AscendC::Reg::MaskReg alive;
+            AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::Duplicate(zeroR, static_cast<int32_t>(0), preg);
             uint32_t remain = padLen;
             for (uint16_t i = 0; i < loops; i++) {
                 AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<int32_t>(remain);
@@ -628,11 +648,14 @@ private:
                 AscendC::Reg::Adds(idsR, idsR, static_cast<int32_t>(i) * static_cast<int32_t>(VL) + loI, m);
                 AscendC::Reg::Duplicate(hiR, hiI, m);
                 AscendC::Reg::Compare<int32_t, CMPMODE::LT>(alive, idsR, hiR, m);
-                AscendC::Reg::Gather(orgR, gp, (AscendC::Reg::RegTensor<uint32_t>&)idsR, alive);
-                AscendC::Reg::Gather(jR, pp, (AscendC::Reg::RegTensor<uint32_t>&)orgR, alive);
-                AscendC::Reg::Muls(vidR, jR, ss, alive);
-                AscendC::Reg::Adds(vidR, vidR, c, alive);
-                AscendC::Reg::Gather(valR, wp, (AscendC::Reg::RegTensor<uint32_t>&)vidR, alive);
+                // Gather 的掩码只控写, 不阻止按越界索引取址: 未命中 lane 的索引先钳到 0,
+                // 后续 Gather 用满掩码, alive 只用于最后选单位元。
+                AscendC::Reg::Select(idsR, idsR, zeroR, alive);
+                AscendC::Reg::Gather(orgR, gp, (AscendC::Reg::RegTensor<uint32_t>&)idsR, m);
+                AscendC::Reg::Gather(jR, pp, (AscendC::Reg::RegTensor<uint32_t>&)orgR, m);
+                AscendC::Reg::Muls(vidR, jR, ss, m);
+                AscendC::Reg::Adds(vidR, vidR, c, m);
+                AscendC::Reg::Gather(valR, wp, (AscendC::Reg::RegTensor<uint32_t>&)vidR, m);
                 AscendC::Reg::Duplicate(identR, ident, m);
                 AscendC::Reg::Select(valR, valR, identR, alive); // 段尾之外填单位元
                 AscendC::Reg::StoreAlign(sp + static_cast<uint32_t>(i) * VL, valR, m);
@@ -709,16 +732,18 @@ private:
                 AscendC::Reg::Gather(hiR, bp, (AscendC::Reg::RegTensor<uint32_t>&)idsR, m); // 下一个起点 = 终点
                 AscendC::Reg::Adds(posR, loR, t, m);
                 AscendC::Reg::Compare<int32_t, CMPMODE::LT>(alive, posR, hiR, m);
+                // 同 GatherRunVals: 未命中 lane 的 posR 置为游程起点, Gather 用满掩码。
+                AscendC::Reg::Select(posR, posR, loR, alive);
                 AscendC::Reg::Gather(rowR, kp, (AscendC::Reg::RegTensor<uint32_t>&)loR, m);
-                AscendC::Reg::Gather(orgR, gp, (AscendC::Reg::RegTensor<uint32_t>&)posR, alive);
-                AscendC::Reg::Gather(jR, pp, (AscendC::Reg::RegTensor<uint32_t>&)orgR, alive);
-                AscendC::Reg::Muls(vidR, jR, ss, alive);
-                AscendC::Reg::Adds(vidR, vidR, c, alive);
-                AscendC::Reg::Gather(valR, wp, (AscendC::Reg::RegTensor<uint32_t>&)vidR, alive);
-                AscendC::Reg::Adds(aoR, rowR, -sLo, alive);
-                AscendC::Reg::Muls(aoR, aoR, ss, alive);
-                AscendC::Reg::Adds(aoR, aoR, c, alive);
-                AscendC::Reg::Gather(accR, ap, (AscendC::Reg::RegTensor<uint32_t>&)aoR, alive);
+                AscendC::Reg::Gather(orgR, gp, (AscendC::Reg::RegTensor<uint32_t>&)posR, m);
+                AscendC::Reg::Gather(jR, pp, (AscendC::Reg::RegTensor<uint32_t>&)orgR, m);
+                AscendC::Reg::Muls(vidR, jR, ss, m);
+                AscendC::Reg::Adds(vidR, vidR, c, m);
+                AscendC::Reg::Gather(valR, wp, (AscendC::Reg::RegTensor<uint32_t>&)vidR, m);
+                AscendC::Reg::Adds(aoR, rowR, -sLo, m);
+                AscendC::Reg::Muls(aoR, aoR, ss, m);
+                AscendC::Reg::Adds(aoR, aoR, c, m);
+                AscendC::Reg::Gather(accR, ap, (AscendC::Reg::RegTensor<uint32_t>&)aoR, m);
                 if constexpr (Mode == MODE_MAX) {
                     AscendC::Reg::Max(outR, accR, valR, alive);
                 } else if constexpr (Mode == MODE_MIN) {
@@ -786,6 +811,22 @@ private:
         } else {
             Cast(wupUb_, updUb_, RoundMode::CAST_NONE, nEl);
         }
+        // 整片折叠(宽切片)只用 posUb_/idxUb_/wupUb_/accUb_, **不需要排序与游程压缩** ——
+        // 判定提到 Sort 之前直接走掉: 既省一次排序, 也省掉游程扫描。
+        {
+            constexpr uint32_t VLS = GetVecLen() / sizeof(int32_t);
+            const uint32_t sliceIss = hits * ((static_cast<uint32_t>(sliceSize_) + VLS - 1U) / VLS);
+            // 逐列通路的下界估计: 每列至少一次发射(游程数/步数未知时取 1), 故 ss 即其下界
+            const uint32_t perColLow = static_cast<uint32_t>(sliceSize_);
+            if (SliceDenseUsable() && sliceIss < perColLow * hits) {
+                SetFlag<HardEvent::S_V>(esv_);
+                WaitFlag<HardEvent::S_V>(esv_);
+                FoldHitsDenseSlice(hits);
+                SetFlag<HardEvent::V_S>(evs_);
+                WaitFlag<HardEvent::V_S>(evs_);
+                return;
+            }
+        }
         GatherHitRows(hits);
         AscendC::PipeBarrier<PIPE_V>();
         // 🔴 AscendC::Sort 的 calCount 必须 **32B 对齐**(int32 即 8 的倍数) —— 仓内 bucket.h 早就为此
@@ -803,9 +844,14 @@ private:
             SetFlag<HardEvent::S_V>(esv_);
             WaitFlag<HardEvent::S_V>(esv_);
         }
-        AscendC::Sort<int32_t, true, scatterSortConfig>(sRowUb_, sOrgUb_, rowArr_, sortN);
+        // 必须用带 sharedTmpBuffer 的重载, 不带的那个会越界写 UB(见 struct.h SortApiTmpBytes)。
+        AscendC::Sort<int32_t, true, scatterSortConfig>(sRowUb_, sOrgUb_, rowArr_, sortTmpUb_, sortN);
         AscendC::PipeBarrier<PIPE_V>();
-        const uint32_t nSeg = CompactRunStarts(hits);
+        uint32_t nSeg = CompactRunStarts(hits);
+        // 游程数按构造不超过命中数; 不钳上界则下面的 bndArr_ 标量循环会越界读(errcode 271)。
+        if (nSeg > hits) {
+            nSeg = hits;
+        }
         AscendC::PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_S>(evs_);
         WaitFlag<HardEvent::V_S>(evs_);
@@ -861,6 +907,7 @@ private:
         if (hits == 0U) {
             return;
         }
+        // 4 字节 ACC 域统一走向量折叠, 无形态门控; 1/2 字节仍走标量(Reg::Gather 需 u16 索引)。
         if constexpr (sizeof(ACC_T) == sizeof(int32_t)) {
             FoldOneTileVec(hits, n);
         } else {
@@ -962,8 +1009,10 @@ private:
 
     TBuf<TPosition::VECCALC> accBuf_, idxBuf_, updBuf_, posBuf_;
     TBuf<TPosition::VECCALC> fsBuf_, wupBuf_; // 片内按行排序 4 块 + updates 抬到 ACC 域
+    TBuf<TPosition::VECCALC> sortTmpBuf_;     // AscendC::Sort 的显式暂存(不传则库自取 UB 剩余量)
     LocalTensor<int32_t> rowArr_, sRowUb_, sOrgI_, bndArr_;
     LocalTensor<uint32_t> sOrgUb_;
+    LocalTensor<uint8_t> sortTmpUb_;
     LocalTensor<ACC_T> wupUb_;
     event_t esv_{EVENT_ID0};
     LocalTensor<ACC_T> accUb_;
