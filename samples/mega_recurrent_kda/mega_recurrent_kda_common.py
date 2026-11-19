@@ -82,18 +82,18 @@ class _AIVBF16QKVWeight(NamedTuple):
 
 
 @jit
-def _e8m0_to_f32(byte, mask):
+def _e8m0_to_f32(byte, mask, zero_exponent, minimum_scale_bits, nan_exponent, nan_scale_bits):
     bits = vshl(byte, 23, mask=mask)
     # E8M0 byte 0 is 2**-127 and byte 255 is NaN.
-    bits = vselect(vdups(0x00400000, dtypes.uint32, mask=mask), bits,
-                   cond_mask=veq(byte, vdups(0, dtypes.uint32, mask=mask), mask=mask))
-    bits = vselect(vdups(0x7fc00000, dtypes.uint32, mask=mask), bits,
-                   cond_mask=veq(byte, vdups(255, dtypes.uint32, mask=mask), mask=mask))
+    bits = vselect(minimum_scale_bits, bits,
+                   cond_mask=veq(byte, zero_exponent, mask=mask))
+    bits = vselect(nan_scale_bits, bits,
+                   cond_mask=veq(byte, nan_exponent, mask=mask))
     return vreinterpret_lanes(bits, dtypes.float32)
 
 
 @jit
-def _decode_mx_panel(payload, exponent, nz, fp8_type, panel_rows):
+def _decode_mx_panel(payload, exponent, nz, fp8_type, panel_rows, scale_offset=None):
     src = payload.reinterpret(layout=make_layout((panel_rows * PROJECTION_KC,)))
     # Exponents are stored in a 32-byte row for GM-to-UB alignment.
     tags = exponent.reinterpret(layout=make_layout((panel_rows * _MX_SCALE_PITCH,)))
@@ -103,15 +103,22 @@ def _decode_mx_panel(payload, exponent, nz, fp8_type, panel_rows):
         mask16, _ = update_mask(64, elem_bits=16)
         lanes = varange(0, dtypes.uint32)
         groups = vshr(lanes, 5, mask=mask32)
+        if const_expr(scale_offset is not None):
+            groups = vadd(groups, vdups(scale_offset, dtypes.uint32, mask=mask32), mask=mask32)
         indices = (
             groups,
             vadd(groups, vdups(2, dtypes.uint32, mask=mask32), mask=mask32),
             vadd(groups, vdups(4, dtypes.uint32, mask=mask32), mask=mask32),
             vadd(groups, vdups(6, dtypes.uint32, mask=mask32), mask=mask32),
         )
+        zero_exponent = vdups(0, dtypes.uint32, mask=mask32)
+        minimum_scale_bits = vdups(0x00400000, dtypes.uint32, mask=mask32)
+        nan_exponent = vdups(255, dtypes.uint32, mask=mask32)
+        nan_scale_bits = vdups(0x7fc00000, dtypes.uint32, mask=mask32)
         for row in range(panel_rows):
             raw_scale = vload_unpack(tags, row * _MX_SCALE_PITCH, unpack_mode=UnpackMode.B8_TO_B32)
-            scale_f32 = _e8m0_to_f32(vreinterpret_lanes(raw_scale, dtypes.uint32), mask32)
+            scale_f32 = _e8m0_to_f32(vreinterpret_lanes(raw_scale, dtypes.uint32), mask32,
+                zero_exponent, minimum_scale_bits, nan_exponent, nan_scale_bits)
             for k_pair in range_constexpr(PROJECTION_KC // (2 * MX_GROUP)):
                 raw = vload_unpack(src, row * PROJECTION_KC + 2 * MX_GROUP * k_pair,
                                    unpack_mode=UnpackMode.B8_TO_B32)
@@ -126,7 +133,7 @@ def _decode_mx_panel(payload, exponent, nz, fp8_type, panel_rows):
 
 
 @jit
-def _decode_mxfp8_panel_fp32_packed(payload, exponent, nz, fp8_type, panel_rows):
+def _decode_mxfp8_panel_fp32_packed(payload, exponent, nz, fp8_type, panel_rows, scale_offset=None):
     """Scale native FP8 conversions in FP32 and publish packed BF16 vectors."""
     src = payload.reinterpret(layout=make_layout((panel_rows * PROJECTION_KC,)))
     tags = exponent.reinterpret(layout=make_layout((panel_rows * _MX_SCALE_PITCH,)))
@@ -139,10 +146,17 @@ def _decode_mxfp8_panel_fp32_packed(payload, exponent, nz, fp8_type, panel_rows)
             vdups(0, dtypes.uint16, mask=mask16), mask=mask16)
         # Each K32 scale serves 16 even lanes and 16 odd lanes.
         groups = vshr(varange(0, dtypes.uint32), 4, mask=mask32)
+        if const_expr(scale_offset is not None):
+            groups = vadd(groups, vdups(scale_offset, dtypes.uint32, mask=mask32), mask=mask32)
         indices = (groups, vadd(groups, vdups(4, dtypes.uint32, mask=mask32), mask=mask32))
+        zero_exponent = vdups(0, dtypes.uint32, mask=mask32)
+        minimum_scale_bits = vdups(0x00400000, dtypes.uint32, mask=mask32)
+        nan_exponent = vdups(255, dtypes.uint32, mask=mask32)
+        nan_scale_bits = vdups(0x7fc00000, dtypes.uint32, mask=mask32)
         for row in range(panel_rows):
             raw_scale = vload_unpack(tags, row * _MX_SCALE_PITCH, unpack_mode=UnpackMode.B8_TO_B32)
-            scales = _e8m0_to_f32(vreinterpret_lanes(raw_scale, dtypes.uint32), mask32)
+            scales = _e8m0_to_f32(vreinterpret_lanes(raw_scale, dtypes.uint32), mask32,
+                zero_exponent, minimum_scale_bits, nan_exponent, nan_scale_bits)
             for k_half in range_constexpr(2):
                 raw = vload_unpack(src, row * PROJECTION_KC + 128 * k_half,
                     unpack_mode=UnpackMode.B8_TO_B16)
@@ -177,6 +191,10 @@ class _QKVWeightPanelMXFP8Dequant:
         # Reserve tail space for unpacked register reads.
         scale_guard = 3 * _MX_SCALE_PITCH if packed_output else _MX_SCALE_PITCH
         self.shared_raw_slots = raw_workspace is not None
+        # Cache scale windows when each fixed-N raw panel is consumed by one decode.
+        self.scale_window_tiles = (4 if self.shared_raw_slots and direct_cache_ctl
+            and self.load_rows == self.panel_rows else 1)
+        assert self.scale_window_tiles * (PROJECTION_KC // MX_GROUP) <= _MX_SCALE_PITCH
         if self.shared_raw_slots:
             shared_raw = raw_workspace.reinterpret(
                 dtype=dtypes.uint8, layout=make_layout((1, self.input_bytes + scale_guard)), data_format="nd")
@@ -209,18 +227,25 @@ class _QKVWeightPanelMXFP8Dequant:
         source = tile_slice(weight.data, (rows, PROJECTION_KC), (n_panel, k_tile))
         self._copy_panel(payload, source, cache_policy)
         scale_width = PROJECTION_KC // MX_GROUP
-        scales = tile_slice(weight.scale, (rows, scale_width), (n_panel, k_tile))
-        self._copy_panel(exponents[None, 0:scale_width], scales, cache_policy)
+        if const_expr(self.scale_window_tiles > 1):
+            if k_tile % self.scale_window_tiles == 0:
+                window_width = scale_width * self.scale_window_tiles
+                scales = tile_slice(weight.scale, (rows, window_width),
+                    (n_panel, k_tile // self.scale_window_tiles))
+                self._copy_panel(exponents[None, 0:window_width], scales, cache_policy)
+        else:
+            scales = tile_slice(weight.scale, (rows, scale_width), (n_panel, k_tile))
+            self._copy_panel(exponents[None, 0:scale_width], scales, cache_policy)
 
     @jit
-    def _decode_and_publish_panel(self, weight, l1_slot, panel, subblock, inputs=None):
+    def _decode_and_publish_panel(self, weight, l1_slot, panel, subblock, inputs=None, scale_offset=None):
         rows = self.panel_rows
         decode = _decode_mxfp8_panel_fp32_packed if self.packed_output else _decode_mx_panel
         if const_expr(inputs is None):
             inputs = self.raw.next_read()
         if const_expr(self.load_rows == rows):
             decode(inputs[None, 0:self.payload_bytes], inputs[None, self.payload_bytes:self.input_bytes],
-                self.decoded.next_write(), weight.fp8_type, rows)
+                self.decoded.next_write(), weight.fp8_type, rows, scale_offset)
             pair = tile_slice(l1_slot, (2 * rows, PROJECTION_KC), (panel, 0))
             mem_copy(pair.partition(dim=0, part_id=subblock), self.decoded.next_read())
         else:
@@ -230,7 +255,7 @@ class _QKVWeightPanelMXFP8Dequant:
             for subpanel in range_constexpr(self.load_rows // rows):
                 source = tile_slice(payload, (rows, PROJECTION_KC), (subpanel, 0))
                 scales = tile_slice(exponents, (rows, _MX_SCALE_PITCH), (subpanel, 0))
-                decode(source, scales, self.decoded.next_write(), weight.fp8_type, rows)
+                decode(source, scales, self.decoded.next_write(), weight.fp8_type, rows, scale_offset)
                 mem_copy(pair.partition(dim=0, part_id=subpanel), self.decoded.next_read())
 
     @jit
@@ -258,7 +283,8 @@ class _QKVWeightPanelMXFP8Dequant:
                 if next_k_tile < k_tiles:
                     next_n_panel = first_panel + 2 * (next_panel % panels_per_lane)
                     self._load_raw_panel(weight, next_n_panel, next_k_tile, cache_policy, following)
-                self._decode_and_publish_panel(weight, l1_slot, panel, subblock, current)
+                scale_offset = (k_tile % self.scale_window_tiles) * (PROJECTION_KC // MX_GROUP) if const_expr(self.scale_window_tiles > 1) else None
+                self._decode_and_publish_panel(weight, l1_slot, panel, subblock, current, scale_offset)
         else:
             for panel in range(panels_per_lane):
                 # Keep raw reads ahead of decoding, wrapping panel order across K tiles.
