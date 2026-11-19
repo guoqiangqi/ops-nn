@@ -47,12 +47,12 @@ using FusedMultiConv2dShape::FIX_SHIFT_LEN_A16W16;
 constexpr event_t OVL_L0A_FREE_A = (event_t)3, OVL_L0A_FREE_B = (event_t)4;
 constexpr event_t OVL_L0B_FREE_A = (event_t)5, OVL_L0B_FREE_B = (event_t)6;
 constexpr event_t OVL_L0A_RDY_A  = (event_t)3, OVL_L0A_RDY_B  = (event_t)4;
-constexpr event_t OVL_L0B_RDY_A  = (event_t)1, OVL_L0B_RDY_B  = (event_t)2;
+constexpr event_t OVL_L0B_RDY_A  = (event_t)5, OVL_L0B_RDY_B  = (event_t)6;
 constexpr event_t OVL_MID_RDY_A  = (event_t)0, OVL_MID_RDY_B  = (event_t)1;
 constexpr event_t OVL_MID_FREE_A = (event_t)0, OVL_MID_FREE_B = (event_t)1;
 constexpr event_t OVL_INPUT_FREE = (event_t)0;
 constexpr event_t OVL_W_LANDED   = (event_t)0, OVL_INPUT_RDY  = (event_t)1;
-constexpr event_t OVL_BT_RDY    = (event_t)2;
+constexpr event_t OVL_BT_RDY    = (event_t)7;
 
 template <typename C, typename TilingT = FusedMultiConv2dTilingData>
 class OverlapExecutor {
@@ -88,7 +88,7 @@ class OverlapExecutor {
     LocalTensor<AccT> accumulatorL0C;
     DBuff<FmT, TPosition::A2> inputL0A;
     DBuff<MidT, TPosition::A2> midL0A;
-    DBuff<BiasT, TPosition::C2> biasTable;
+    DBuff<int32_t, TPosition::C2> biasTable; // BT恒为int32定标表
     Load3DCtx<FmT> load3dCtx1;
     Load3DCtx<MidT> load3dCtx2;
     int alignedCout1, alignedCout2;
@@ -241,6 +241,8 @@ private:
         // BT_RDY：BT 写入完成（MTE1），M 队列首条 MMAD_BIAS 等 BT 就绪
         SetFlag<HardEvent::MTE1_M>(OVL_BT_RDY);
         WaitFlag<HardEvent::MTE1_M>(OVL_BT_RDY);
+        // 全同步
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void InitTaskRange()

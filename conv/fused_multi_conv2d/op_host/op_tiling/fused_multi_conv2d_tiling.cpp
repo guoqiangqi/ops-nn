@@ -807,9 +807,11 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
 
     // 布局优先级（v4）：全载 + 双缓冲 → 全载 + 单缓冲 → ring
     struct LayoutTry { int s1, s2, midBufferCount, fmBufferCount; };
-    const LayoutTry fullLoad[] = {{0, 0, 2, 2}, {0, 0, 2, 1}, {0, 0, 1, 2}, {0, 0, 1, 1}};
+    // fm×2 仅在 mid×2（overlap 路径 key 256）时允许——原 KernelExecutor（key 0-128）
+    // 按 band 粒度 Load2D 读 fm，若 fm 缩为 M 块粒度则 L1 越界。
+    const LayoutTry fullLoad[] = {{0, 0, 2, 2}, {0, 0, 2, 1}, {0, 0, 1, 1}};
     const LayoutTry ringDegrade[] = {{1, 0, 2, 2}, {0, 1, 2, 2}, {1, 1, 2, 2},
-                                    {1, 1, 2, 1}, {1, 1, 1, 2}, {1, 1, 1, 1}};
+                                    {1, 1, 2, 1}, {1, 1, 1, 1}};
 
     // 阶段一：权重双全载
     for (const auto& t : fullLoad) {
