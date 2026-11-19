@@ -915,62 +915,74 @@ def _run_kda_prolog(
     return q, k, v, g, beta, conv_state
 
 
+# Fixed prefill chunk for the gate prefix sum (interface no longer exposes it).
+PREFILL_CHUNK_SIZE = 64
+
+
 def kda_prolog(
     hidden_states: torch.Tensor,
-    qkv_weight: torch.Tensor,
-    conv_weight: torch.Tensor,
-    f_a_weight: torch.Tensor,
-    f_b_weight: torch.Tensor,
-    b_weight: torch.Tensor,
+    qkv_projection_weight: torch.Tensor,
+    decay_projection_a_weight: torch.Tensor,
+    decay_projection_b_weight: torch.Tensor,
+    beta_projection_weight: torch.Tensor,
+    conv1d_weight: torch.Tensor,
     conv_state: torch.Tensor,
+    *,
+    cache_indices: torch.Tensor | None = None,
+    pad_slot_id: int | None = None,
+    null_block_id: torch.Tensor | None = None,
+    initial_state_mode: torch.Tensor | None = None,
     A_log: torch.Tensor,
     dt_bias: torch.Tensor,
-    cache_indices: torch.Tensor,
-    cu_seqlens: torch.Tensor,
-    initial_state_mode: torch.Tensor | None = None,
-    conv_prefix_hidden: torch.Tensor | None = None,
-    *,
-    lower_bound: float = -5.0,
-    rms_eps: float = 1e-6,
-    chunk_size: int = DEFAULT_CHUNK_SIZE,
-    layout: str = "TND",
     metadata: torch.Tensor | None = None,
+    cu_seqlens: torch.Tensor | None = None,
+    conv_prefix_hidden: torch.Tensor | None = None,
+    qkv_projection_weight_mxscale: torch.Tensor | None = None,
+    lower_bound: float = -5.0,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Run the TND Prefill Prolog using the documented prepared-input contract.
 
-    H=7168, D=128. Four projection weights are complete BF16 NZ allocations
-    with logical [in,out] shapes [H,3*N*D], [H,D], [D,N*D] and [H,N].
-    cache_indices selects Conv slots; slot zero is null. Prefill replaces
-    only the last three cache rows (matching the recipe's causal_conv1d_fn
-    offset ``cache_length - (kernel_size - 1)``), preserving the leading
-    next_n capacity exactly.
-    initial_state_mode controls Conv history, independently of KDA state.
-    Q and K carry the L2-normalized BF16 values. Gate prefixes use
-    chunk_size=32 or 64 relative to each sequence. Return Q/K/V BF16, gate
-    prefixes and beta FP32, plus the original Conv cache allocation.
+    Required inputs follow the interface table order: ``hidden_states``,
+    ``qkv_projection_weight``, ``decay_projection_a_weight``,
+    ``decay_projection_b_weight``, ``beta_projection_weight``, ``conv1d_weight``,
+    ``conv_state``, then the required keyword-only ``A_log``/``dt_bias`` and the
+    optional keyword-only ``cache_indices``/``pad_slot_id``/``null_block_id``/
+    ``initial_state_mode``/``metadata``/``cu_seqlens``/``conv_prefix_hidden``/
+    ``qkv_projection_weight_mxscale``/``lower_bound``.
 
-    The prefix-hidden path, raw [3*P,1,4] Conv weights and nondefault eps
-    are reserved by the interface and currently raise NotImplementedError.
-    Supply the Recipe-prepared Conv weights [4,3*P]. Optional metadata
-    may be generated separately and reused while its scheduling inputs hold.
+    H=7168, D=128. The four projection weights are complete BF16 NZ allocations
+    with logical [in,out] shapes [H,3*N*D], [H,D], [D,N*D] and [H,N].
+    ``conv1d_weight`` is Recipe-prepared BF16 [4,3*P].  ``conv_state`` is the
+    [pool,L,3*P] cache; ``cache_indices`` selects its slots (slot zero is null).
+    ``cu_seqlens`` marks TND packing.  ``initial_state_mode`` controls Conv
+    history (0 fresh / 1 continuation), independent of the FP32 KDA recurrence.
+    The gate prefix sum uses a fixed ``chunk_size=64`` per sequence.
+    Return Q/K/V BF16, gate prefixes and beta FP32, plus the Conv cache.
+
+    Reserved ports (``conv_prefix_hidden``, ``pad_slot_id``, ``null_block_id``,
+    ``qkv_projection_weight_mxscale``) and raw [3*P,1,4] Conv weights currently
+    raise NotImplementedError.  Optional ``metadata`` may be generated separately
+    and reused while its scheduling inputs hold.
     """
-    if layout != "TND" or hidden_states.dim() != 2:
-        raise ValueError("kda_prolog currently requires layout='TND' and hidden_states [T,7168]")
+    if hidden_states.dim() != 2 or hidden_states.shape[-1] != HIDDEN_SIZE:
+        raise ValueError("kda_prolog requires TND hidden_states [T,7168]")
     if conv_prefix_hidden is not None:
         raise NotImplementedError("conv_prefix_hidden is reserved; prefix QKV projection is not implemented")
-    if not math.isfinite(float(rms_eps)) or float(rms_eps) <= 0:
-        raise ValueError("rms_eps must be finite and positive")
-    if float(rms_eps) != 1e-6:
-        raise NotImplementedError("only rms_eps=1e-6 is currently implemented")
-    if conv_weight.dim() == 3:
+    if pad_slot_id is not None:
+        raise NotImplementedError("pad_slot_id is reserved; padded request slots are not implemented")
+    if null_block_id is not None:
+        raise NotImplementedError("null_block_id is reserved; null-block skipping is not implemented")
+    if qkv_projection_weight_mxscale is not None:
+        raise NotImplementedError("qkv_projection_weight_mxscale is reserved; FP8 QKV projection is not implemented")
+    if conv1d_weight.dim() == 3:
         raise NotImplementedError("raw Conv weights [3*P,1,4] are reserved; use Recipe-prepared [4,3*P]")
     _validate_request_tensors(hidden_states, cache_indices, cu_seqlens, initial_state_mode)
     if metadata is None:
-        metadata = kda_prolog_metadata(hidden_states, qkv_weight, conv_state, cache_indices,
-            cu_seqlens, initial_state_mode, chunk_size=chunk_size, layout=layout)
-    return _run_kda_prolog(hidden_states, qkv_weight, f_a_weight, f_b_weight, b_weight,
-        conv_weight, conv_state, A_log, dt_bias, lower_bound, metadata, cu_seqlens,
-        chunk_size=chunk_size)
+        metadata = kda_prolog_metadata(hidden_states, qkv_projection_weight, conv_state, cache_indices,
+            cu_seqlens, initial_state_mode)
+    return _run_kda_prolog(hidden_states, qkv_projection_weight, decay_projection_a_weight,
+        decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state, A_log, dt_bias,
+        lower_bound, metadata, cu_seqlens, chunk_size=PREFILL_CHUNK_SIZE)
 
 
 def _validate_request_tensors(hidden_states, cache_indices, cu_seqlens, initial_state_mode):
@@ -994,18 +1006,23 @@ def export_kda_prolog():
 
 _GRAPH_LIBRARY = torch.library.Library("cannbotdsl_kda_prolog", "DEF")
 _GRAPH_LIBRARY.define(
-    "kda_prolog(Tensor hidden_states, Tensor qkv_weight, Tensor conv_weight, Tensor f_a_weight, "
-    "Tensor f_b_weight, Tensor b_weight, Tensor(a!) conv_state, Tensor A_log, Tensor dt_bias, "
-    "Tensor cache_indices, Tensor cu_seqlens, Tensor? initial_state_mode=None, Tensor? conv_prefix_hidden=None, "
-    "*, float lower_bound=-5.0, float rms_eps=1e-6, int chunk_size=32, "
-    "str layout='TND', Tensor? metadata=None) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
+    "kda_prolog(Tensor hidden_states, Tensor qkv_projection_weight, "
+    "Tensor decay_projection_a_weight, Tensor decay_projection_b_weight, "
+    "Tensor beta_projection_weight, Tensor conv1d_weight, Tensor(a!) conv_state, "
+    "*, Tensor? cache_indices=None, int? pad_slot_id=None, Tensor? null_block_id=None, "
+    "Tensor? initial_state_mode=None, Tensor A_log, Tensor dt_bias, Tensor? metadata=None, "
+    "Tensor? cu_seqlens=None, Tensor? conv_prefix_hidden=None, "
+    "Tensor? qkv_projection_weight_mxscale=None, float lower_bound=-5.0) "
+    "-> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
 
 
 @torch.library.impl(_GRAPH_LIBRARY, "kda_prolog", "Meta")
-def _prolog_meta(hidden_states, qkv_weight, conv_weight, f_a_weight, f_b_weight, b_weight,
-                 conv_state, A_log, dt_bias, cache_indices, cu_seqlens, initial_state_mode=None,
-                 conv_prefix_hidden=None, *, lower_bound=-5.0, rms_eps=1e-6,
-                 chunk_size=32, layout="TND", metadata=None):
+def _prolog_meta(hidden_states, qkv_projection_weight, decay_projection_a_weight,
+                 decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state, *,
+                 cache_indices=None, pad_slot_id=None, null_block_id=None,
+                 initial_state_mode=None, A_log=None, dt_bias=None, metadata=None,
+                 cu_seqlens=None, conv_prefix_hidden=None, qkv_projection_weight_mxscale=None,
+                 lower_bound=-5.0):
     shape = (hidden_states.shape[0], A_log.numel(), HEAD_DIM)
     q, k, v = (torch.empty(shape, dtype=torch.bfloat16, device="meta") for _ in range(3))
     return q, k, v, torch.empty(shape, dtype=torch.float32, device="meta"), \
