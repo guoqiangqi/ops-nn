@@ -25,21 +25,28 @@ class TestBinaryOutputTasks(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "task.sh").write_bytes(SCRIPT.read_bytes())
         (self.root / "build_env.sh").write_text(
-            "OPC_TASK_NAME=opc_cmd.sh\nOUT_TASK_NAME=out_cmd.sh\n", encoding="utf-8")
+            "OPC_TASK_NAME=opc_cmd.sh\nOUT_TASK_NAME=out_cmd.sh\n", encoding="utf-8"
+        )
         self.commands = self.root / "build/opc_cmd"
         self.commands.mkdir(parents=True)
 
     def run_task(self):
-        return subprocess.run([BASH, "task.sh", "build"], cwd=self.root, capture_output=True, text=True)
+        return subprocess.run(
+            [BASH, "task.sh", "build"], cwd=self.root, capture_output=True, text=True
+        )
 
     def test_missing_output_tasks_fail_when_compile_tasks_exist(self):
-        (self.commands / "opc_cmd.sh").write_text("echo kernel.json_1\n", encoding="utf-8")
+        (self.commands / "opc_cmd.sh").write_text(
+            "echo kernel.json_1\n", encoding="utf-8"
+        )
         result = self.run_task()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("output task file is missing or empty", result.stderr)
 
     def test_empty_output_tasks_fail_when_compile_tasks_exist(self):
-        (self.commands / "opc_cmd.sh").write_text("echo kernel.json_1\n", encoding="utf-8")
+        (self.commands / "opc_cmd.sh").write_text(
+            "echo kernel.json_1\n", encoding="utf-8"
+        )
         (self.commands / "out_cmd.sh").write_text("", encoding="utf-8")
         self.assertNotEqual(self.run_task().returncode, 0)
 
@@ -49,14 +56,20 @@ class TestBinaryOutputTasks(unittest.TestCase):
         self.assertEqual(self.run_task().returncode, 0)
 
     def test_existing_output_task_runs(self):
-        (self.commands / "opc_cmd.sh").write_text("echo kernel.json_1\n", encoding="utf-8")
-        (self.commands / "out_cmd.sh").write_text("echo output-task\n", encoding="utf-8")
+        (self.commands / "opc_cmd.sh").write_text(
+            "echo kernel.json_1\n", encoding="utf-8"
+        )
+        (self.commands / "out_cmd.sh").write_text(
+            "echo output-task\n", encoding="utf-8"
+        )
         result = self.run_task()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("output-task", result.stdout)
 
     def test_output_task_failure_remains_nonzero(self):
-        (self.commands / "opc_cmd.sh").write_text("echo kernel.json_1\n", encoding="utf-8")
+        (self.commands / "opc_cmd.sh").write_text(
+            "echo kernel.json_1\n", encoding="utf-8"
+        )
         (self.commands / "out_cmd.sh").write_text("false\n", encoding="utf-8")
         self.assertNotEqual(self.run_task().returncode, 0)
 
