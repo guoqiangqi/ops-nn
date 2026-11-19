@@ -24,7 +24,7 @@ namespace L2NormalizeGrad {
 template <typename T_X>
 class RegbaseDxSplitD : public RegbaseDxSplitDBase<T_X> {
     using Base = RegbaseDxSplitDBase<T_X>;
-    using Base::blockFactor_;
+    using Base::tasksPerCore_;
     using Base::cols_;
     using Base::FormerProcess;
     using Base::InitCommon;
@@ -54,8 +54,8 @@ public:
         if (coreIdx >= usedCoreNum_) {
             return;
         }
-        int64_t blockTail = rows_ - (usedCoreNum_ - 1) * blockFactor_;
-        int64_t calcRowNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
+        int64_t blockTail = rows_ - (usedCoreNum_ - 1) * tasksPerCore_;
+        int64_t calcRowNum = coreIdx == usedCoreNum_ - 1 ? blockTail : tasksPerCore_;
         for (int64_t rowIdx = 0; rowIdx < calcRowNum; rowIdx++) {
             FormerProcess(rowIdx);
             LatterProcess(rowIdx);

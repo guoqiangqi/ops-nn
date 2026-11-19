@@ -26,7 +26,7 @@ struct L2NormalizeGradTilingData {
     int64_t outer = 0;       // product of dims before the reduce axis
     int64_t dimLen = 0;      // D = length of the reduce axis
     int64_t inner = 0;       // product of dims after the reduce axis
-    int64_t blockFactor = 0; // outer groups per (non-tail) core
+    int64_t blockFactor = 0; // legacy 7050 elements per core only
     int64_t usedCoreNum = 0; // cores actually used
     int64_t colFactor = 0;   // inner columns per tile (strided 7020 / 7030)
     int64_t dFactor = 0;     // reduce-axis rows per tile (strided-split/7030 only; 0 for other keys)
@@ -56,7 +56,9 @@ struct L2NormalizeGradTilingData {
     int64_t tailColAlignF32 = 0;   // AlignUp(tailColTile, fp32 block)
     int64_t midBufBytes = 0;       // fp32 中间量 tile(x^2 / y*dy)每块字节数
     int64_t sumBufBytes = 0;       // 每列规约结果缓冲字节数(含 VL slack)
-    int64_t coreDimLen = 0;        // 7040: contiguous D elements per core (block aligned)
+    int64_t coreDimLen = 0;        // 7040/7060: D rows per core (block aligned)
+    int64_t coresPerGroup = 0; // 7040/7060: collaborating shards for one outer
+    int64_t independentTasksPerCore = 0; // 7000-7030: independent reduction tasks
     float eps = 0.0f;              // denominator floor
 };
 

@@ -41,29 +41,6 @@ constexpr uint32_t SPLIT_D_MAX_CHUNKS = 256; // 累加槽数; chunk 数超过它
 constexpr uint32_t DF_LO_OFFSET = 2U * static_cast<uint32_t>(V_LENGTH); // (hi,lo) 暂存槽里 lo 的起点
 constexpr uint16_t HALF_DIV = 2U;
 constexpr uint16_t DF_MIN_VEC_STRIDE = 8U; // UB 向量读需 32B 对齐 => stride 最小 8 个 fp32
-constexpr float MAX_FINITE_FP32 = 3.402823466e+38F;
-
-// TwoSum: a + b 的**精确**二元表示 —— s 为舍入和, e 为舍入残差, s + e == a + b。
-// 只含加减、不含乘法, 因此不受 FMA 收缩影响。
-__aicore__ inline void TwoSumVec(RegTensor<float>& sumReg, RegTensor<float>& errReg, RegTensor<float>& aReg,
-                                 RegTensor<float>& bReg, MaskReg& mask)
-{
-    RegTensor<float> zReg, t1Reg, t2Reg, absReg, zeroReg;
-    MaskReg finiteMask;
-    Add(sumReg, aReg, bReg, mask);
-    Sub(zReg, sumReg, aReg, mask);  // z  = s - a
-    Sub(t1Reg, sumReg, zReg, mask); // t1 = s - z
-    Sub(t1Reg, aReg, t1Reg, mask);  // t1 = a - (s - z)
-    Sub(t2Reg, bReg, zReg, mask);   // t2 = b - z
-    Add(errReg, t1Reg, t2Reg, mask);
-    // 和溢出成 inf 时残差是 inf - inf = NaN, 把它加回去会把本该是 inf 的结果污染成 NaN
-    // (输入本身含 inf/nan 时同理)。残差非有限即置 0 —— 与 in_training_update_grad_gamma_beta
-    // 的 AddWithResidual 同一处理。补偿求和的意义只在有限域, 非有限值按 IEEE 自然传播即可。
-    Abs(absReg, errReg, mask);
-    Compares<float, CMPMODE::LE>(finiteMask, absReg, MAX_FINITE_FP32, mask);
-    Duplicate(zeroReg, 0.0F, mask);
-    Select(errReg, errReg, zeroReg, finiteMask);
-}
 
 // (hi, lo) += v
 __aicore__ inline void DfAccumVec(RegTensor<float>& hiReg, RegTensor<float>& loReg, RegTensor<float>& vReg,
@@ -72,17 +49,6 @@ __aicore__ inline void DfAccumVec(RegTensor<float>& hiReg, RegTensor<float>& loR
     RegTensor<float> sReg, eReg;
     TwoSumVec(sReg, eReg, hiReg, vReg, mask);
     Add(eReg, eReg, loReg, mask);
-    TwoSumVec(hiReg, loReg, sReg, eReg, mask);
-}
-
-// (hi, lo) += (hi2, lo2)
-__aicore__ inline void DfAccumPairVec(RegTensor<float>& hiReg, RegTensor<float>& loReg, RegTensor<float>& hi2Reg,
-                                      RegTensor<float>& lo2Reg, MaskReg& mask)
-{
-    RegTensor<float> sReg, eReg;
-    TwoSumVec(sReg, eReg, hiReg, hi2Reg, mask);
-    Add(eReg, eReg, loReg, mask);
-    Add(eReg, eReg, lo2Reg, mask);
     TwoSumVec(hiReg, loReg, sReg, eReg, mask);
 }
 

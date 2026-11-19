@@ -12,14 +12,15 @@
  * \file l2_normalize_grad_tiling.cpp
  * \brief L2NormalizeGrad arch35 (Ascend950) tiling.
  *
- * Splits outer groups across AI cores, or splits D for a single large reduction (7040). Selects the DX template by the
+ * Splits outer groups / strided column tiles across AI cores, or splits large D (7040/7060). Selects the DX template by the
  * [outer, D, inner] decomposition: inner==1 -> full-load (7000) or split-D (7010) by D vs UB;
  * inner>1 -> strided (7020), or strided-split (7030) when the whole D cannot stay resident in UB.
- * Empty tensor -> 8000.
+ * D==1 -> contiguous elementwise (7050). Empty tensor -> 8000.
  */
 
 #include <string>
 #include <algorithm>
+#include <limits>
 #include <graph/utils/type_utils.h>
 #include "l2_normalize_grad_tiling.h"
 #include "register/op_def_registry.h"
@@ -60,6 +61,8 @@ constexpr uint32_t SPLIT_D_KEY = 7010;
 constexpr uint32_t STRIDED_KEY = 7020;
 constexpr uint32_t STRIDED_SPLIT_KEY = 7030;
 constexpr uint32_t CROSS_CORE_D_KEY = 7040;
+constexpr uint32_t ELEMENTWISE_KEY = 7050;
+constexpr uint32_t STRIDED_CROSS_CORE_KEY = 7060;
 constexpr int64_t PARTIAL_SLOT_FLOATS = 8; // one 32B slot per core: sq, sHi, sLo, padding
 constexpr int64_t MIN_CHUNKS_PER_CORE = 4; // amortize synchronization on large reductions
 constexpr int64_t K_MAX_CHUNK_SLOTS = 64; // 7030 跨分块树形规约的最大组大小(仅占 ~1.7% tile)
@@ -189,7 +192,7 @@ static ge::graphStatus BuildAxisMask(gert::TilingContext* context, const gert::C
 
 // 连续轴集 -> [outer, dimLen, inner] 三段折叠。非连续(轴号不相邻)在此显式拒收。
 static ge::graphStatus FoldAxisRange(gert::TilingContext* context, const gert::Shape& xShape, int64_t rank,
-                                     uint64_t axisMask, int64_t& outer, int64_t& dimLen, int64_t& inner)
+                                     uint64_t axisMask, bool empty, int64_t& outer, int64_t& dimLen, int64_t& inner)
 {
     int64_t lo = -1;
     int64_t hi = -1;
@@ -210,6 +213,12 @@ static ge::graphStatus FoldAxisRange(gert::TilingContext* context, const gert::S
                     "the reduction axes must form a contiguous range (non-adjacent axis indices are not supported)"),
                 return ge::GRAPH_FAILED);
 
+    if (empty) {
+        outer = 0;
+        dimLen = 1;
+        inner = 1;
+        return ge::GRAPH_SUCCESS;
+    }
     outer = 1;
     dimLen = 1;
     inner = 1;
@@ -246,9 +255,22 @@ static ge::graphStatus ResolveDimAndShape(gert::TilingContext* context, int64_t&
                     ("the rank of x must not exceed " + std::to_string(MAX_MASK_RANK)).c_str()),
                 return ge::GRAPH_FAILED);
 
-    totalNum = 1;
-    for (int64_t i = 0; i < rank; i++) {
-        totalNum *= xShape.GetDim(i);
+    bool empty = false;
+    for (int64_t i = 0; i < rank; ++i) {
+        OP_CHECK_IF(xShape.GetDim(i) < 0, OP_LOGE(context, "Runtime shape has a negative dimension."),
+                    return ge::GRAPH_FAILED);
+        empty = empty || xShape.GetDim(i) == 0;
+    }
+    totalNum = empty ? 0 : 1;
+    if (!empty) {
+        const int64_t elementBytes = context->GetInputDesc(INPUT_X_IDX)->GetDataType() == ge::DT_FLOAT ? 4 : 2;
+        const int64_t maxElements = std::numeric_limits<int64_t>::max() / elementBytes;
+        for (int64_t i = 0; i < rank; ++i) {
+            const int64_t size = xShape.GetDim(i);
+            OP_CHECK_IF(totalNum > maxElements / size,
+                        OP_LOGE(context, "Tensor byte offsets exceed int64 range."), return ge::GRAPH_FAILED);
+            totalNum *= size;
+        }
     }
 
     uint64_t axisMask = 0UL;
@@ -264,7 +286,7 @@ static ge::graphStatus ResolveDimAndShape(gert::TilingContext* context, int64_t&
         return ge::GRAPH_SUCCESS;
     }
 
-    return FoldAxisRange(context, xShape, rank, axisMask, outer, dimLen, inner);
+    return FoldAxisRange(context, xShape, rank, axisMask, empty, outer, dimLen, inner);
 }
 
 // 从平台实际 ubSize 反推单次可处理元素数,而不是写死常量再拿 ubSize 去校验(本末倒置)。
@@ -361,31 +383,93 @@ static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize
     dFactor = std::min(dFactor, MAX_BLOCK_COUNT); // DataCopyPad blockCount 为 uint16,不可截断
 }
 
-static void SelectTemplate(int64_t outer, int64_t dimLen, int64_t inner, int64_t totalNum, int64_t coreNum,
-                           uint64_t ubSize, int64_t block, int64_t vlElems, uint32_t& tilingKey, int64_t& blockFactor,
-                           int64_t& usedCoreNum, int64_t& colFactor, int64_t& dFactor, int64_t& ubFactorElems,
-                           int64_t& chunkSlots)
+// A plan separates legacy element counts from independent tasks and cooperative shards.
+struct TilingPlan {
+    uint32_t key = EMPTY_TILING_KEY;
+    int64_t blockFactor = 0; // 7050 elements only
+    int64_t tasksPerCore = 0;
+    int64_t usedCoreNum = 1;
+    int64_t colFactor = 0;
+    int64_t dFactor = 0;
+    int64_t ubFactorElems = 0;
+    int64_t chunkSlots = 1;
+};
+
+static TilingPlan BuildIndependentPlan(int64_t outer, int64_t dimLen, int64_t inner, int64_t totalNum,
+                                       int64_t coreNum, uint64_t ubSize, int64_t block, int64_t vlElems)
 {
-    colFactor = 0;
-    chunkSlots = 1;
-    dFactor = 0;
-    ubFactorElems = 0;
+    TilingPlan plan;
     if (totalNum == 0) {
-        tilingKey = EMPTY_TILING_KEY;
-        blockFactor = 0;
-        usedCoreNum = 1;
-        return;
+        return plan;
     }
-    blockFactor = CeilDiv(outer, coreNum);
-    if (blockFactor < 1) {
-        blockFactor = 1;
+    if (dimLen == 1) {
+        plan.key = ELEMENTWISE_KEY;
+        plan.ubFactorElems = DeriveUbFactor(ubSize, true, vlElems);
+        plan.blockFactor = CeilDiv(CeilDiv(outer, coreNum), block) * block;
+        plan.usedCoreNum = CeilDiv(outer, plan.blockFactor);
+        return plan;
     }
-    usedCoreNum = CeilDiv(outer, blockFactor);
+    int64_t tasks = outer;
     if (inner == 1) {
-        SelectInner1Template(dimLen, ubSize, vlElems, tilingKey, ubFactorElems);
+        SelectInner1Template(dimLen, ubSize, vlElems, plan.key, plan.ubFactorElems);
     } else {
-        SelectStridedTemplate(dimLen, inner, ubSize, block, vlElems, tilingKey, colFactor, dFactor, chunkSlots);
+        SelectStridedTemplate(dimLen, inner, ubSize, block, vlElems, plan.key,
+                              plan.colFactor, plan.dFactor, plan.chunkSlots);
+        tasks = outer * CeilDiv(inner, plan.colFactor);
     }
+    plan.tasksPerCore = CeilDiv(tasks, coreNum);
+    plan.usedCoreNum = CeilDiv(tasks, plan.tasksPerCore);
+    return plan;
+}
+
+// Input buffers already use the legal independent backend's budget. Cooperation
+// only changes ownership and partial workspace; local arithmetic/layout is reused.
+static bool SelectCooperativePlan(int64_t coreNum, int64_t block, int64_t vlElems, uint32_t sysWorkspace,
+                                   L2NormalizeGradTilingData* t, TilingPlan& plan, size_t& userWorkspace)
+{
+    if (plan.key != SPLIT_D_KEY && plan.key != STRIDED_SPLIT_KEY) {
+        return false;
+    }
+    const bool ar = plan.key == SPLIT_D_KEY;
+    if ((!ar && (plan.colFactor != t->inner || t->inner > vlElems)) || t->outer >= coreNum) {
+        return false;
+    }
+    const int64_t unitRows = ar ? t->ubFactorElems : t->dFactor;
+    const int64_t slotBytes = ar ? PARTIAL_SLOT_FLOATS * FLOAT_BYTE : 2 * t->slotStride * FLOAT_BYTE;
+    const int64_t scratchRows = ar ? t->qBufBytes / (PARTIAL_SLOT_FLOATS * FLOAT_BYTE) :
+        std::min(t->chunkSlots, t->slotBufBytes / (t->slotStride * FLOAT_BYTE));
+    const uint64_t maxPerCore = ar ? PARTIAL_SLOT_FLOATS * FLOAT_BYTE :
+        2 * static_cast<uint64_t>(CeilDiv(vlElems, FP32_BLOCK) * FP32_BLOCK) * FLOAT_BYTE;
+    const uint64_t maxSize = std::numeric_limits<size_t>::max();
+    if (maxPerCore > (maxSize - sysWorkspace) / static_cast<uint64_t>(coreNum)) {
+        return false;
+    }
+    const uint64_t workspaceCap = static_cast<uint64_t>(coreNum) * maxPerCore;
+    const int64_t workspaceRows = static_cast<int64_t>(workspaceCap / t->outer / slotBytes);
+    // Division order avoids overflowing MIN_CHUNKS_PER_CORE * unitRows.
+    const int64_t qCap = std::min({coreNum / t->outer, t->dimLen / unitRows / MIN_CHUNKS_PER_CORE,
+                                   scratchRows, workspaceRows});
+    if (qCap < 2) {
+        return false;
+    }
+    const int64_t unalignedRows = CeilDiv(t->dimLen, qCap);
+    if (unalignedRows > std::numeric_limits<int64_t>::max() - (block - 1)) {
+        return false;
+    }
+    const int64_t shardRows = CeilDiv(unalignedRows, block) * block;
+    const int64_t q = CeilDiv(t->dimLen, shardRows);
+    if (q < 2) {
+        return false;
+    }
+    t->coreDimLen = shardRows;
+    t->coresPerGroup = q;
+    t->independentTasksPerCore = 0;
+    plan.tasksPerCore = 0;
+    plan.usedCoreNum = t->outer * q; // <= coreNum by construction
+    plan.key = ar ? CROSS_CORE_D_KEY : STRIDED_CROSS_CORE_KEY;
+    t->usedCoreNum = plan.usedCoreNum;
+    userWorkspace = static_cast<size_t>(plan.usedCoreNum) * slotBytes;
+    return true;
 }
 
 // 计算各模板的 UB 缓冲字节数。**内核不得自行推算**:host 预算与内核分配必须同源,
@@ -511,6 +595,9 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, uint32_t til
     tiling->dimLen = dimLen;
     tiling->inner = inner;
     tiling->blockFactor = blockFactor;
+    tiling->coresPerGroup = 0;
+    tiling->independentTasksPerCore = 0;
+    tiling->coreDimLen = 0;
     tiling->usedCoreNum = usedCoreNum;
     tiling->colFactor = colFactor;
     tiling->dFactor = dFactor;
@@ -564,58 +651,38 @@ static ge::graphStatus L2NormalizeGradTilingFunc(gert::TilingContext* context)
     // 拒收的 UT 用例覆盖(dtype/rank/shape 不一致、dim 越界/超长/非连续)。
     OP_CHECK_IF(ResolveDimAndShape(context, outer, dimLen, inner, totalNum, eps) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "Failed to resolve dim/shape."), return ge::GRAPH_FAILED);
-
-    uint32_t tilingKey = 0;
-    int64_t blockFactor = 0;
-    int64_t usedCoreNum = 0;
-    int64_t colFactor = 0;
-    int64_t dFactor = 0;
-    int64_t ubFactorElems = 0;
-    int64_t chunkSlots = 1;
-    // strided 路径 UB 预算按 dtype 的块对齐(fp32=8 / fp16=16),与 kernel colFactorAlign 一致
-    auto xDescForBlock = context->GetInputDesc(INPUT_X_IDX);
-    int64_t block = (xDescForBlock != nullptr && xDescForBlock->GetDataType() == ge::DataType::DT_FLOAT) ? FP32_BLOCK :
-                                                                                                           FP16_BLOCK;
-    SelectTemplate(outer, dimLen, inner, totalNum, coreNum, ubSize, block, vlElems, tilingKey, blockFactor, usedCoreNum,
-                   colFactor, dFactor, ubFactorElems, chunkSlots);
-
-    // A single large reduction otherwise occupies only one AIV. Split contiguous D shards;
-    // keep enough work per core and ensure all partial slots fit in one existing input buffer.
-    int64_t coreDimLen = 0;
-    if (tilingKey == SPLIT_D_KEY && outer == 1) {
-        const int64_t shards = std::min({coreNum, dimLen / (MIN_CHUNKS_PER_CORE * ubFactorElems),
-                                         ubFactorElems / PARTIAL_SLOT_FLOATS});
-        if (shards > 1) {
-            coreDimLen = CeilDiv(CeilDiv(dimLen, shards), block) * block;
-            usedCoreNum = CeilDiv(dimLen, coreDimLen);
-            tilingKey = CROSS_CORE_D_KEY;
-            OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                        OP_LOGE(context->GetNodeName(), "Failed to set cross-core schedule mode."),
-                        return ge::GRAPH_FAILED);
-        }
+    // A length-one reduction is elementwise regardless of the original axis position.
+    if (dimLen == 1) {
+        outer = totalNum;
+        inner = 1;
     }
 
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace + (tilingKey == CROSS_CORE_D_KEY ?
-        usedCoreNum * PARTIAL_SLOT_FLOATS * FLOAT_BYTE : 0);
-
-    // 【传播分支】自身不产生新的拒收条件,其全部触发条件由 FillTilingData 内
-    // CheckUbBudget 一条拒收覆盖(UB 预算越界)。
-    // 7040 reuses exactly the 7010 UB layout and compensated per-shard reduction.
-    const uint32_t bufferKey = tilingKey == CROSS_CORE_D_KEY ? SPLIT_D_KEY : tilingKey;
-    OP_CHECK_IF(FillTilingData(context, bufferKey, ubSize, block, vlElems, outer, dimLen, inner, blockFactor,
-                               usedCoreNum, colFactor, dFactor, ubFactorElems, chunkSlots, eps) != ge::GRAPH_SUCCESS,
+    auto xDesc = context->GetInputDesc(INPUT_X_IDX);
+    const int64_t block = xDesc->GetDataType() == ge::DT_FLOAT ? FP32_BLOCK : FP16_BLOCK;
+    TilingPlan plan = BuildIndependentPlan(outer, dimLen, inner, totalNum, coreNum, ubSize, block, vlElems);
+    const uint32_t bufferKey = plan.key == ELEMENTWISE_KEY ? SPLIT_D_KEY : plan.key;
+    OP_CHECK_IF(FillTilingData(context, bufferKey, ubSize, block, vlElems, outer, dimLen, inner,
+                               plan.blockFactor, plan.usedCoreNum, plan.colFactor, plan.dFactor,
+                               plan.ubFactorElems, plan.chunkSlots, eps) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "Failed to fill tiling data."), return ge::GRAPH_FAILED);
-    context->GetTilingData<L2NormalizeGradTilingData>()->coreDimLen = coreDimLen;
-
-    context->SetBlockDim(static_cast<uint32_t>(usedCoreNum > 0 ? usedCoreNum : 1));
-    context->SetTilingKey(tilingKey);
-
+    auto* tiling = context->GetTilingData<L2NormalizeGradTilingData>();
+    tiling->independentTasksPerCore = plan.tasksPerCore;
+    size_t userWorkspace = 0;
+    if (SelectCooperativePlan(coreNum, block, vlElems, sysWorkspace, tiling, plan, userWorkspace)) {
+        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "Failed to set cooperative schedule mode."),
+                    return ge::GRAPH_FAILED);
+    }
+    size_t* workspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
+    workspace[0] = static_cast<size_t>(sysWorkspace) + userWorkspace;
+    context->SetBlockDim(static_cast<uint32_t>(plan.usedCoreNum));
+    context->SetTilingKey(plan.key);
     OP_LOGI(context->GetNodeName(),
-            "L2NormalizeGrad tiling: key=%u outer=%ld D=%ld inner=%ld blockFactor=%ld usedCore=%ld colFactor=%ld "
-            "dFactor=%ld eps=%f",
-            tilingKey, outer, dimLen, inner, blockFactor, usedCoreNum, colFactor, dFactor, eps);
+            "L2NormalizeGrad tiling: key=%u outer=%ld D=%ld inner=%ld tasksPerCore=%ld usedCore=%ld "
+            "coresPerGroup=%ld coreDimLen=%ld colFactor=%ld dFactor=%ld userWorkspace=%zu eps=%f",
+            plan.key, outer, dimLen, inner, plan.tasksPerCore, plan.usedCoreNum, tiling->coresPerGroup,
+            tiling->coreDimLen, plan.colFactor, plan.dFactor, userWorkspace, eps);
     return ge::GRAPH_SUCCESS;
 }
 

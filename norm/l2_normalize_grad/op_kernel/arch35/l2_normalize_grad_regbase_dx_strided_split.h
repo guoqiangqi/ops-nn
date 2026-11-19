@@ -38,7 +38,7 @@ using namespace AscendC;
 template <typename T_X>
 class RegbaseDxStridedSplit : public RegbaseDxBase<T_X> {
     using Base = RegbaseDxBase<T_X>;
-    using Base::blockFactor_;
+    using Base::tasksPerCore_;
     using Base::CalcOuterNum;
     using Base::CopyIn2D;
     using Base::CopyOut2D;
@@ -64,6 +64,9 @@ public:
         outer_ = tiling_->outer;
         D_ = tiling_->dimLen;
         inner_ = tiling_->inner;
+        if (tiling_->coreDimLen > 0) {
+            D_ = Min(tiling_->coreDimLen, D_ - static_cast<int64_t>(GetBlockIdx() % tiling_->coresPerGroup) * tiling_->coreDimLen);
+        }
         colFactor_ = tiling_->colFactor;
         dFactor_ = tiling_->dFactor;
 
@@ -104,31 +107,31 @@ public:
         if (coreIdx >= usedCoreNum_) {
             return;
         }
-        int64_t blockTail = outer_ - (usedCoreNum_ - 1) * blockFactor_;
-        int64_t calcOuterNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
-        for (int64_t o = 0; o < calcOuterNum; o++) {
-            for (int64_t colStart = 0; colStart < inner_; colStart += colFactor_) {
-                int64_t colTile = Min(colFactor_, inner_ - colStart);
-                ZeroSums();
-                int64_t slotIdx = 0;
-                for (int64_t dStart = 0; dStart < D_; dStart += dFactor_) {
-                    AccumChunk(o, dStart, Min(dFactor_, D_ - dStart), colStart, colTile, slotIdx);
-                    if (++slotIdx == chunkSlots_) {
-                        FlushSlots(slotIdx, colTile);
-                        slotIdx = 0;
-                    }
-                }
-                if (slotIdx > 0) {
+        const int64_t colTiles = DivCeil(inner_, colFactor_);
+        const int64_t taskEnd = Min(outer_ * colTiles, (static_cast<int64_t>(coreIdx) + 1) * tasksPerCore_);
+        for (int64_t task = static_cast<int64_t>(coreIdx) * tasksPerCore_; task < taskEnd; ++task) {
+            const int64_t o = task / colTiles;
+            const int64_t colStart = (task % colTiles) * colFactor_;
+            int64_t colTile = Min(colFactor_, inner_ - colStart);
+            ZeroSums();
+            int64_t slotIdx = 0;
+            for (int64_t dStart = 0; dStart < D_; dStart += dFactor_) {
+                AccumChunk(o, dStart, Min(dFactor_, D_ - dStart), colStart, colTile, slotIdx);
+                if (++slotIdx == chunkSlots_) {
                     FlushSlots(slotIdx, colTile);
+                    slotIdx = 0;
                 }
-                for (int64_t dStart = 0; dStart < D_; dStart += dFactor_) {
-                    WriteChunk(o, dStart, Min(dFactor_, D_ - dStart), colStart, colTile);
-                }
+            }
+            if (slotIdx > 0) {
+                FlushSlots(slotIdx, colTile);
+            }
+            for (int64_t dStart = 0; dStart < D_; dStart += dFactor_) {
+                WriteChunk(o, dStart, Min(dFactor_, D_ - dStart), colStart, colTile);
             }
         }
     }
 
-private:
+protected:
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueY_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueDy_;
@@ -325,7 +328,7 @@ private:
         CopyOut2D(outQueueDx_, o * D_ * inner_ + dStart * inner_ + colStart, dTile, colTile, inner_ - colTile);
     }
 
-private:
+protected:
     TBuf<TPosition::VECCALC> sqBuf_;
     TBuf<TPosition::VECCALC> prodBuf_;
     TBuf<TPosition::VECCALC> chunkSqBuf_;
