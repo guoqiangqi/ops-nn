@@ -386,9 +386,8 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
         }
     }
 
-    if (tiling->fastPath == COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH && reduction == cel::kReductionNone &&
-        usedCoreNum > 1) {
-        // Each non-tail core owns complete 32B output blocks, so 4B MTE writes from different cores never overlap.
+    if (reduction == cel::kReductionNone && usedCoreNum > 1) {
+        // Keep the output ranges of neighboring AIVs disjoint at 32B boundaries.
         rowsPerCore = Ops::Base::CeilAlign(rowsPerCore, OUTPUT_BLOCK_ELEMENTS_FP32);
         usedCoreNum = Ops::Base::CeilDiv(n, rowsPerCore);
         tailRows = n - rowsPerCore * (usedCoreNum - 1);
