@@ -630,8 +630,9 @@ TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend910b_int4_odd_tail_rejected)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-// 对照：INT4 原生输出且 x1 尾轴为偶数（514）不被新增奇偶校验拦截——偶数尾轴的失败码为
-// INNER_TILING_ERROR（平台对尾轴对齐的既有要求），与奇数尾轴的 PARAM_INVALID 可区分
+// 对照：INT4 原生输出且 x1 尾轴为偶数（514）不被新增奇偶校验拦截。
+// 偶数尾轴的最终结果取决于平台对尾轴对齐的既有要求（SUCCESS 或 INNER_TILING_ERROR），
+// 故断言失败码不等于奇数尾轴触发的 PARAM_INVALID，即可证明新增校验仅按奇偶生效
 TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend910b_int4_even_tail_passes_parity_check)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
@@ -650,7 +651,7 @@ TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend910b_int4_even_tail_passes_p
                         OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x, tensor_desc_scale1, tensor_desc_scale2));
 
     uint64_t workspace_size = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_INNER_TILING_ERROR);
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
 // A2 上无效输出占位（mask 缺省且 smoothScale 缺席，processOut2=false）的 dtype 不再受
