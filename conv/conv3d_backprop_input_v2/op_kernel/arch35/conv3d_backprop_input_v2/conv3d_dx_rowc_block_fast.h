@@ -301,13 +301,11 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(cinG));
 
     // ---- B1 直连状态(块级) ----
-    // 无 b1Keep/跨块B头预取参与时, 自第 3 个 B 窗口起绕过 TPipe 队列簿记:
-    // 前两窗经队列装载并学习两个乒乓槽地址, 之后 DataCopy 直写槽位 +
-    // 显式就绪事件。事件无跨块残留: 每个被生产窗口的 Set 都被其窗口头
-    // 消费 Wait 配对消耗; 槽位安全由窗口奇偶交替的时序裕度保证(写 w+1
-    // 槽时, 该槽的最后读者是 w-1, 与队列路径同构)。b1KeepNext 块保留
-    // 队列路径(其消费侧 DeQue 承担驻留记录)。
-    const bool b1EvValid = (self->ctx.fastB1ReadyEv0_ != AscendC::INVALID_TEVENTID);
+    // 自第 3 个 B 窗口起绕过 TPipe 簿记直写乒乓槽。同步对: RAW 用
+    // MTE2_MTE1 就绪事件, WAR 用 MTE1_MTE2 复用事件(等价队列路径
+    // Alloc/Free 的跨管线同步), 窗口 w 的槽仅被窗口 w+2 复写
+    const bool b1EvValid = (self->ctx.fastB1ReadyEv0_ != AscendC::INVALID_TEVENTID) &&
+                           (self->ctx.fastB1WarEv0_ != AscendC::INVALID_TEVENTID);
     const bool b1Fast = b1EvValid && (self->ctx.b1KeepActive_ == 0) && (self->ctx.b1HeadPreloaded_ == 0) &&
                         (self->ctx.b1KeepNext_ == 0);
     uint32_t b1WinIdx = 0; // 当前 B 窗口序号(窗口头递增, 首窗为 0)
@@ -379,6 +377,10 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     }
     const uint64_t stepKaTailKIdx = self->ctx.kIterStepKaTail;
     const uint64_t stepKbTailKIdx = self->ctx.kIterStepKbTail;
+    // B 窗口总数: 窗口 w 的槽仅被 w+2 复写, 末两窗免发 Set 以平衡块内配对
+    const uint32_t b1WinTotal = (stepKbTailKIdx == 0) ?
+                                    1 :
+                                    (static_cast<uint32_t>(stepKbTailKIdx) / self->ctx.curStepKb_ + 1);
 
     // ---- Phase 4: 精简 K 循环 ----
     uint32_t l0aKIdx = 0;
@@ -447,8 +449,11 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                         const uint32_t csB = (nextB1KIdx >= tailBoundaryB) ? tailCoutSizeB : midCoutSizeB;
                         const uint32_t szB = csB < (singleShapeCout - coutIdxT) ? csB : (singleShapeCout - coutIdxT);
                         if (b1Fast && b1WinIdx >= 1) {
-                            // 目标窗口序号 = b1WinIdx+1 >= 2: 直写乒乓槽
-                            const bool slot1 = ((b1WinIdx + 1) & 1) != 0;
+                            // 槽位复用 WAR: 等待上一读者(窗 w-1)的 MTE1 读排空后直写
+                            const bool slot1Next = ((b1WinIdx + 1) & 1) != 0;
+                            WaitFlag<HardEvent::MTE1_MTE2>(slot1Next ? self->ctx.fastB1WarEv1_ :
+                                                                       self->ctx.fastB1WarEv0_);
+                            const bool slot1 = slot1Next;
                             IssueB1LoadDirect<Intf>(self, srcBOffT, szB, slot1 ? b1Slot1 : b1Slot0,
                                                     slot1 ? self->ctx.fastB1ReadyEv1_ : self->ctx.fastB1ReadyEv0_);
                         } else {
@@ -514,6 +519,12 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 ComputeL0BFast<Intf>(self, l0bKIdx, ((b1WinIdx & 1) != 0) ? b1Slot1 : b1Slot0, l0b);
             } else {
                 ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+            }
+            if ASCEND_IS_AIC_SCALAR {
+                // 本窗末次读入队后发 WAR Set; 末两窗无 w+2 复写, 免发以平衡配对
+                if (unlikely(l0bKIdx + 1 == curStepKb) && b1Fast && b1WinIdx + 2 < b1WinTotal) {
+                    SetFlag<HardEvent::MTE1_MTE2>((b1WinIdx & 1) ? self->ctx.fastB1WarEv1_ : self->ctx.fastB1WarEv0_);
+                }
             }
             if ASCEND_IS_AIC_SCALAR {
                 SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
@@ -589,6 +600,12 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 ComputeL0BFast<Intf>(self, l0bKIdx, ((b1WinIdx & 1) != 0) ? b1Slot1 : b1Slot0, l0b);
             } else {
                 ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx + 1);
+            }
+            if ASCEND_IS_AIC_SCALAR {
+                // 同常规段; stepKb==1 的窗口仅经此提前装载路径
+                if (unlikely(l0bKIdx + 1 == curStepKb) && b1Fast && b1WinIdx + 2 < b1WinTotal) {
+                    SetFlag<HardEvent::MTE1_MTE2>((b1WinIdx & 1) ? self->ctx.fastB1WarEv1_ : self->ctx.fastB1WarEv0_);
+                }
             }
             if ASCEND_IS_AIC_SCALAR {
                 SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);

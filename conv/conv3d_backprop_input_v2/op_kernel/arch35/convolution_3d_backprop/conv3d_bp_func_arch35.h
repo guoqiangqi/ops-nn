@@ -635,6 +635,8 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if ASCEND_IS_AIC_SCALAR {
             self->ctx.fastB1ReadyEv0_ = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
             self->ctx.fastB1ReadyEv1_ = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
+            self->ctx.fastB1WarEv0_ = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
+            self->ctx.fastB1WarEv1_ = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
         }
     }
 
