@@ -10,8 +10,9 @@
 
 /* !
  * \file gemm_syrk_tiling_registry.cpp
- * \brief GemmSyrk tiling registry: entry func (Ascend 950 dispatch), tiling
- * parse (fills GemmSyrkCompileInfo from the platform) and the simplified key.
+ * \brief GemmSyrk tiling registry: entry func (Arch3510/DAV_3510 and
+ * DAV_9201/9202 dispatch), tiling parse (fills GemmSyrkCompileInfo from the
+ * platform) and the simplified key.
  */
 
 #include "arch35/gemm_syrk_compile_info.h"

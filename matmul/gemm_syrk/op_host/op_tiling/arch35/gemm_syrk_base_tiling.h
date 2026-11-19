@@ -14,9 +14,11 @@
  * tiling strategy.
  *
  * Registered through the MM tiling registry (priority strategy::SYRK_BASE);
- * the GemmSyrkTiling facade dispatches here via the strategy priorities.
- * IsCapable (MIX 1 AIC : 2 AIV plus the mirrored batch/type constraints) and
- * DoOpTiling run in this template: DoOpTiling first runs the inherited
+ * the GemmSyrkTiling facade dispatches here via the strategy priorities
+ * (Arch3510 and Arch9201/9202 share this path). IsCapable (the arch-dependent
+ * MIX CV pairing -- 1 AIC : 2 AIV on Arch3510, 1 AIC : 1 AIV on Arch9201/9202 --
+ * plus the mirrored batch/type constraints) and DoOpTiling run in this
+ * template: DoOpTiling first runs the inherited
  * BatchMatMulV3 ASW basic computation (baseM/baseN/baseK rebalance across
  * cores, L1 tiling, tail handling), then applies the syrk-specific symmetric
  * square clamps to the runInfo so the base GetTilingDataProcess emits the

@@ -99,9 +99,12 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     EXPECT_GT(compile_info.aicNum, 0UL);
     if (param.expect_status == ge::GRAPH_SUCCESS) {
-        // The 1:2 MIX invariant only holds for the capable platform; the
-        // bad-ratio negative case deliberately violates it.
-        EXPECT_EQ(compile_info.aivNum, compile_info.aicNum * 2UL);
+        // The capable-platform MIX invariant: aivNum == aicNum * (AIV per
+        // AIC). Arch3510 pairs 1:2; Arch9201/9202 (Ascend 960DT/960PR) pair
+        // 1:1. The bad-ratio negative cases deliberately violate it.
+        const string npuArch = get_map_string(soc_version, "NpuArch");
+        const uint64_t aivPerAic = (npuArch == "9201" || npuArch == "9202") ? 1UL : 2UL;
+        EXPECT_EQ(compile_info.aivNum, compile_info.aicNum * aivPerAic);
     }
 
     auto tiling_data = gert::TilingData::CreateCap(2048);
@@ -171,13 +174,18 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     EXPECT_FLOAT_EQ(syrkTilingData->beta, param.beta);
 
     // Symmetric square contract: one 16-aligned block (baseM == baseN ==
-    // mL1 == nL1). On Ascend 950 the L0C half-slot caps the block side at
-    // 176; the L0A ping-pong half holds a (block, baseK) tile, so it does
-    // not reduce that cap for FP16/BF16/FP32 with the selected baseK. The
-    // cost model may select a smaller block for core balance.
+    // mL1 == nL1). The block ceiling is per-arch: Ascend 950's L0C
+    // half-slot caps it at 176; Ascend 960DT/PR budget the full L0C so the
+    // single-lane dual-image UB feasibility binds at 192 (fp16/bf16) and
+    // 176 (fp32). The L0A ping-pong half holds a (block, baseK) tile, so it
+    // can reduce the effective cap with the selected baseK. The cost model
+    // may select a smaller block for core balance.
     ASSERT_GT(syrkTilingData->baseBlock, 0U);
     EXPECT_EQ(syrkTilingData->baseBlock % 16U, 0U);
-    EXPECT_LE(syrkTilingData->baseBlock, 176U);
+    const string blockCapArch = get_map_string(soc_version, "NpuArch");
+    const bool isArch92 = (blockCapArch == "9201" || blockCapArch == "9202");
+    const uint32_t blockSideCap = isArch92 ? ((param.a_dtype == ge::DT_FLOAT) ? 176U : 192U) : 176U;
+    EXPECT_LE(syrkTilingData->baseBlock, blockSideCap);
     if (param.expect_base_block != 0U) {
         EXPECT_EQ(syrkTilingData->baseBlock, param.expect_base_block) << param.case_name;
     }
@@ -212,6 +220,43 @@ static const string kAscend950CompileInfoBadRatio = R"({
     "CORE_NUM": 32, "socVersion": "Ascend950",
     "core_type_list": "CubeCore,VectorCore",
     "cube_core_cnt": 32, "vector_core_cnt": 48}
+})";
+
+// Ascend960DT (DAV_9201): AIC:AIV = 1:1, UB 384KB; buffer specs otherwise
+// follow the Arch3510 placeholder for now (same as the mesw V121 adaptation).
+static const string kAscend960DTCompileInfo = R"({
+    "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown",
+    "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false,
+    "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true,
+    "UB_SIZE": 393216, "L2_SIZE": 134217728, "L1_SIZE": 524288,
+    "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
+    "CORE_NUM": 32, "socVersion": "Ascend960DT",
+    "core_type_list": "CubeCore,VectorCore",
+    "cube_core_cnt": 32, "vector_core_cnt": 32}
+})";
+
+// Ascend960DT with non-1:1 aic:aiv ratio (cube=32, vector=48): IsCapable fails.
+static const string kAscend960DTCompileInfoBadRatio = R"({
+    "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown",
+    "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false,
+    "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true,
+    "UB_SIZE": 393216, "L2_SIZE": 134217728, "L1_SIZE": 524288,
+    "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
+    "CORE_NUM": 32, "socVersion": "Ascend960DT",
+    "core_type_list": "CubeCore,VectorCore",
+    "cube_core_cnt": 32, "vector_core_cnt": 48}
+})";
+
+// Ascend960PR (DAV_9202): AIC:AIV = 1:1, same buffer specs as DAV_9201.
+static const string kAscend960PRCompileInfo = R"({
+    "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown",
+    "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false,
+    "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true,
+    "UB_SIZE": 393216, "L2_SIZE": 134217728, "L1_SIZE": 524288,
+    "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
+    "CORE_NUM": 32, "socVersion": "Ascend960PR",
+    "core_type_list": "CubeCore,VectorCore",
+    "cube_core_cnt": 32, "vector_core_cnt": 32}
 })";
 
 static const GemmSyrkTilingTestParam general_cases_params[] = {
@@ -569,6 +614,122 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1,
      0,
      ge::GRAPH_FAILED},
+    // ===== Ascend 960DT (DAV_9201): AIC:AIV = 1:1, shared arch35 path =====
+    // 2D fp16 basic: the tiling runs the same ASW basic + syrk clamps; the
+    // ratio check inside IsCapable is arch-driven (aivNum == aicNum).
+    {"GemmSyrk_960dt_basic_2d",
+     kAscend960DTCompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_FLOAT16,
+     DT_FLOAT16,
+     {256, 512},
+     {256, 256},
+     3.0F,
+     2.0F,
+     false,
+     "full",
+     256,
+     256,
+     512,
+     1,
+     ge::GRAPH_SUCCESS},
+    // bf16 tail on 960dt.
+    {"GemmSyrk_960dt_bf16_tail",
+     kAscend960DTCompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_BF16,
+     DT_BF16,
+     {17, 10},
+     {17, 17},
+     3.687209F,
+     2.067589F,
+     false,
+     "full",
+     17,
+     17,
+     10,
+     1,
+     ge::GRAPH_SUCCESS},
+    // FP32 via the HF32 cube mode on 960dt.
+    {"GemmSyrk_960dt_fp32_hf32",
+     kAscend960DTCompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     {128, 64},
+     {128, 128},
+     1.0F,
+     1.0F,
+     false,
+     "full",
+     128,
+     128,
+     64,
+     1,
+     0,
+     ge::GRAPH_SUCCESS,
+     0x40},
+    // Reject: aicNum:aivNum != 1:1 on 960dt (cube=32, vector=48).
+    {"GemmSyrk_960dt_reject_aiv_not_equal_aic",
+     kAscend960DTCompileInfoBadRatio,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_FLOAT16,
+     DT_FLOAT16,
+     {32, 64},
+     {32, 32},
+     1.0F,
+     1.0F,
+     false,
+     "full",
+     0,
+     0,
+     0,
+     1,
+     0,
+     ge::GRAPH_FAILED},
+    // ===== Ascend 960PR (DAV_9202): AIC:AIV = 1:1, shared arch35 path =====
+    // 2D fp16 basic: same per-arch ratio check accepts aivNum == aicNum.
+    {"GemmSyrk_960pr_basic_2d",
+     kAscend960PRCompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_FLOAT16,
+     DT_FLOAT16,
+     {256, 512},
+     {256, 256},
+     3.0F,
+     2.0F,
+     false,
+     "full",
+     256,
+     256,
+     512,
+     1,
+     ge::GRAPH_SUCCESS},
+    // Large square bf16 on 960dt: the full-L0C budget lifts the block
+    // ceiling to the UB feasibility bound (192) -- the cost model still
+    // picks its own optimum, only the cap changes.
+    {"GemmSyrk_960dt_perf_1024_4096_bf16",
+     kAscend960DTCompileInfo,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     DT_BF16,
+     DT_BF16,
+     {1024, 4096},
+     {1024, 1024},
+     1.0F,
+     1.0F,
+     false,
+     "full",
+     1024,
+     1024,
+     4096,
+     1,
+     ge::GRAPH_SUCCESS},
 };
 
 INSTANTIATE_TEST_SUITE_P(GemmSyrkTilingSuite, GemmSyrkTilingRuntime, testing::ValuesIn(general_cases_params));

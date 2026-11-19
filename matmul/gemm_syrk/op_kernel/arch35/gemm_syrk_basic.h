@@ -13,7 +13,9 @@
  * \brief GemmSyrk Blaze kernel: C = alpha * (A @ A^T) + beta * C, in-place on C.
  *
  * Single-fetch syrk assembly (Blaze BlockMmadSyrk + GemmUniversal syrk
- * specialization, MIX 1 AIC : 2 AIV):
+ * specialization, MIX CV pairing: 1 AIC : 2 AIV on Arch3510, 1 AIC : 1 AIV
+ * on Arch9201/9202 -- the single lane there consumes BOTH fixpipe images, see
+ * kernel_matmul_syrk.h):
  *   - TRANS == false: a is the row-major (..., m, k) ND tensor. Each A
  *     row-block is fetched from GM exactly once per (row-block pair,
  *     k-chunk) with a single nd2nz CopyGM2L1. The NZ arrangement of X(m, k)
@@ -40,8 +42,9 @@
  * square block baseBlock = baseM = baseN = mL1 = nL1 (the (j, i) mirror tile
  * swaps the M/N extents of the pair, so one size satisfies the epilogue's
  * single-N-chunk rule and row clamps for both tiles) with baseBlock^2 * 4B <=
- * L0C_SIZE / 4 (UB hosts both fp32 accumulator images fixpiped from the
- * single L0C slot plus both AIVs' staging), no per-core tail splitting, and
+ * L0C_SIZE / 4 (the UB of ONE consuming AIV lane hosts the accumulator
+ * image(s) fixpiped from the single L0C slot plus that lane's staging -- both
+ * images on the 1:1 pairing), no per-core tail splitting, and
  * L1 double buffering with kL1 sized so one stage's A+B images fit an L1 half.
  */
 
@@ -84,7 +87,11 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
 
     // x3/output reuse the UB space after the FP32 accumulator, so accumulator
     // UB ping-pong and L0C double buffering stay disabled: each slot's single
-    // L0C accumulator is fixpiped out twice (nz2nd + nz2dn) to the two AIVs.
+    // L0C accumulator is fixpiped out twice (nz2nd + nz2dn). The consuming
+    // AIV lane(s) follow the arch's CV pairing -- sub 0 runs the (i, j)
+    // epilogue on the ND fixpipe image, sub 1 the (j, i) epilogue on the
+    // DN-transposed (nz2dn) image; on the 1:1 pairing (Arch9201/9202) the single
+    // lane consumes both images back to back.
     // The syrk tiling contract collapses the block geometry into ONE size
     // (baseM == baseN == mL1 == nL1 == baseBlock), consumed as a single
     // `block` param by the block / scheduler layers.
@@ -92,10 +99,8 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
 
     KernelParams params = {{tilingData.m, tilingData.n, tilingData.k, tilingData.batch},
                            // The block layer reads B from the single aGmAddr source (the ZN L1
-                           // view of the A fetch). The two AIV sub-blocks split work by
-                           // accumulator layout -- sub 0 runs the (i, j) epilogue on the ND
-                           // fixpipe image, sub 1 the (j, i) epilogue on the DN-transposed
-                           // (nz2dn) image, reading the genuine beta * C[j, i] rows.
+                           // view of the A fetch); the epilogue layer reads the genuine
+                           // beta * C rows for each tile of the (i, j) / (j, i) pair.
                            {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES},
                            // x3 == output == C: in-place read of beta * C and overwrite with the result.
                            {cInGm, cGm, tilingData.alpha, tilingData.beta},
