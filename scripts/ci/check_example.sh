@@ -18,7 +18,12 @@ variables_cmake="cmake/variables.cmake"
 op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' $current_dir/$variables_cmake | sed 's/"//g')
 IFS=' ' read -r -a op_categories <<< "$op_category_list"
 valid_dirs=()
-pr_file=$(realpath "${1:-pr_filelist.txt}")
+requested_file="${1:-pr_filelist.txt}"
+pr_file=$(realpath "${requested_file}")
+if [[ ! -f "${pr_file}" || ! -r "${pr_file}" ]]; then
+    echo "[ERROR] cannot read change list: ${requested_file}" >&2
+    exit 1
+fi
 
 for category in "${op_categories[@]}"
 do
