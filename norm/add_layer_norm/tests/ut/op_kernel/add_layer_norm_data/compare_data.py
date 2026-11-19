@@ -17,6 +17,7 @@ import numpy as np
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 PRECISION = {"float16": 1 / 100, "float32": 1 / 10000, "bfloat16_t": 1 / 100}
+ABS_TOLERANCE = {"float16": 1 / 1000, "float32": 1 / 100000, "bfloat16_t": 1 / 1000}
 OUTPUTS = ("y", "mean", "rstd", "x")
 
 
@@ -52,7 +53,11 @@ def compare_data(d_type):
             data_same = False
             continue
         matches = np.isclose(
-            tmp_out, tmp_gold, rtol=PRECISION[d_type], atol=0, equal_nan=True
+            tmp_out,
+            tmp_gold,
+            rtol=PRECISION[d_type],
+            atol=ABS_TOLERANCE[d_type],
+            equal_nan=True,
         )
         diff_idx = np.flatnonzero(~matches)
         if len(diff_idx) == 0:

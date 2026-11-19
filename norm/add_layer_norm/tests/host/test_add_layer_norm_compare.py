@@ -83,6 +83,14 @@ class AddLayerNormCompareTest(unittest.TestCase):
         self.make_files("bfloat16_t")
         self.assertEqual(self.run_compare("bfloat16_t").returncode, 0)
 
+    def test_small_near_zero_error_uses_absolute_tolerance(self):
+        self.make_files("float32")
+        self.write("float32", "golden", "y", [0.0, 1.0, 2.0])
+        self.write("float32", "output", "y", [0.000009, 1.0, 2.0])
+        self.assertEqual(self.run_compare("float32").returncode, 0)
+        self.write("float32", "output", "y", [0.00002, 1.0, 2.0])
+        self.assertNotEqual(self.run_compare("float32").returncode, 0)
+
     def test_missing_output_fails(self):
         self.make_files("float32")
         (self.root / "float32_output_mean.bin").unlink()
