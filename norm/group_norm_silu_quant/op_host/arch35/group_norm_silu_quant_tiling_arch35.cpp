@@ -272,6 +272,9 @@ static uint64_t GetOptionalInputTensorSize(const gert::TilingContext* context,
         return 0;
     }
     auto compileInfo = context->GetCompileInfo<GroupNormSiluQuantRegbaseCompileInfo>();
+    if (compileInfo == nullptr) {
+        return 0;
+    }
     uint32_t blockSize = compileInfo->blockSizePlatform;
     auto dtypeSize = ge::GetSizeByDataType(tensorDesc->GetDataType());
     if (specifiedValue != 0) {
@@ -279,7 +282,9 @@ static uint64_t GetOptionalInputTensorSize(const gert::TilingContext* context,
     }
 
     auto storageShape = context->GetOptionalInputShape(index);
-    OP_CHECK_NULL_WITH_CONTEXT(context, storageShape);
+    if (storageShape == nullptr) {
+        return 0;
+    }
     auto shape = storageShape->GetStorageShape();
     uint64_t num = 1;
     for (uint64_t i = 0; i < shape.GetDimNum(); i++) {
@@ -1096,6 +1101,7 @@ ge::graphStatus Tiling4GroupNormSiluQuantRegBase(gert::TilingContext* context)
                     OP_LOGE(context->GetNodeName(), "SetScheduleMode failed."), return ge::GRAPH_FAILED);
     }
     size_t* workspaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = sysWorkspaceSize + splitUserWs;
 
     return ge::GRAPH_SUCCESS;

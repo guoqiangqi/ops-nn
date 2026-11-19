@@ -280,6 +280,7 @@ static ge::graphStatus Tiling4GroupNormSiluQuant(gert::TilingContext* context)
     context->SetBlockDim(tilingData.get_realCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = sysWorkspaceSize;
 
     return ge::GRAPH_SUCCESS;
