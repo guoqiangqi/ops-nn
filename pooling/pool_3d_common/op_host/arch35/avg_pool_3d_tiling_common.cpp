@@ -236,6 +236,29 @@ static ge::graphStatus GetKernelKsizeInfo(gert::TilingContext* context_, const g
     return ge::GRAPH_SUCCESS;
 }
 
+static void ResolveUnsetPads(Pool3DInputInfo& inputData)
+{
+    const bool allUnset = std::all_of(inputData.pad.begin(), inputData.pad.end(),
+                                      [](int64_t padValue) -> bool { return padValue < 0; });
+    if (!allUnset) {
+        return;
+    }
+    for (int32_t dim = 0; dim < DHW_DIMS; ++dim) {
+        const size_t frontIdx = static_cast<size_t>(dim) * 2;
+        const size_t backIdx = frontIdx + 1;
+        const int64_t inDim = inputData.inputShape[dim];
+        const int64_t outDim = inputData.outShape[dim];
+        const int64_t kernel = inputData.kernelSize[dim];
+        const int64_t stride = inputData.stride[dim];
+        if (inDim <= 0 || outDim <= 0 || kernel <= 0 || stride <= 0) {
+            continue;
+        }
+        const int64_t padTotal = std::max((outDim - 1) * stride + kernel - inDim, static_cast<int64_t>(0));
+        inputData.pad[frontIdx] = padTotal / 2;
+        inputData.pad[backIdx] = padTotal - padTotal / 2;
+    }
+}
+
 static ge::graphStatus GetPadInfo(gert::TilingContext* context_, const gert::RuntimeAttrs* runtimeAttrs,
                                   Pool3DInputInfo& inputData, const AvgPool3DCommon& commInfo)
 {
@@ -277,6 +300,13 @@ static ge::graphStatus GetPadInfo(gert::TilingContext* context_, const gert::Run
     }
 
     inputData.pad = {frontPad, backendPad, topPad, bottomPad, leftPad, rightPad};
+    ResolveUnsetPads(inputData);
+    frontPad = inputData.pad[FRONT_PAD_INDEX];
+    backendPad = inputData.pad[BACKEND_PAD_INDEX];
+    topPad = inputData.pad[TOP_PAD_INDEX];
+    bottomPad = inputData.pad[BOTTOM_PAD_INDEX];
+    leftPad = inputData.pad[LEFT_PAD_INDEX];
+    rightPad = inputData.pad[RIGHT_PAD_INDEX];
     OP_TILING_CHECK(
         frontPad >= inputData.kernelSize[D_DIM] || frontPad < 0 || backendPad >= inputData.kernelSize[D_DIM] ||
             backendPad < 0 || topPad >= inputData.kernelSize[H_DIM] || topPad < 0 ||

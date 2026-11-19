@@ -425,6 +425,18 @@ TEST_F(AvgPool3DExtraTiling, AvgPool3D_NegativePad_Failed)
                          ge::GRAPH_FAILED, 0UL, -1);
 }
 
+// same padding placeholder (all -1) is resolved from input/output/kernel/stride
+TEST_F(AvgPool3DExtraTiling, AvgPool3D_SamePadsPlaceholder_Resolved)
+{
+    gert::StorageShape xShape = {{1, 1, 8, 8, 8}, {1, 1, 8, 8, 8}};
+    gert::StorageShape yShape = {{1, 1, 4, 4, 4}, {1, 1, 4, 4, 4}};
+    std::vector<int64_t> ksize = {1, 1, 3, 3, 3};
+    std::vector<int64_t> strides = {1, 1, 2, 2, 2};
+    std::vector<int64_t> pads = {-1, -1, -1, -1, -1, -1};
+    ExecuteAvgPool3DCase(xShape, yShape, ksize, strides, pads, false, true, 0, "NCDHW", ge::DT_FLOAT16,
+                         ge::GRAPH_SUCCESS, 0UL, -1);
+}
+
 // ===================== NcdhwSmallKernel: sparse + 大输入切分(Avg 侧) =====================
 
 // stride(8)>=2*effK(3) 无 pad -> sparse 分支; 256^3 大输入触发切分与 avg 的 divisor 计算路径
