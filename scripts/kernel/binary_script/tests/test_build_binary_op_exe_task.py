@@ -24,15 +24,21 @@ class TestBuildBinaryTask(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / "task.sh").write_bytes(SCRIPT.read_bytes())
-        (self.root / "build_env.sh").write_text("OPC_TASK_NAME=commands.txt\n", encoding="utf-8")
+        (self.root / "build_env.sh").write_text(
+            "OPC_TASK_NAME=commands.txt\n", encoding="utf-8"
+        )
         (self.root / "build/opc_cmd").mkdir(parents=True)
 
     def commands(self, value):
         (self.root / "build/opc_cmd/commands.txt").write_text(value, encoding="utf-8")
 
     def run_task(self, index):
-        return subprocess.run([BASH, "task.sh", "build", index], cwd=self.root,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [BASH, "task.sh", "build", index],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+        )
 
     def test_missing_command_file_fails(self):
         result = self.run_task("1")
@@ -55,7 +61,9 @@ class TestBuildBinaryTask(unittest.TestCase):
         self.commands("echo test.json_1\n")
         result = self.run_task("1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        log = (self.root / "build/build_logs/test.json_1.log").read_text(encoding="utf-8")
+        log = (self.root / "build/build_logs/test.json_1.log").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("Build started", log)
         self.assertIn("exe_time:", log)
 
