@@ -292,6 +292,14 @@ protected:
 
     bool CheckOptionalInputShapes(gert::TilingContext* context);
 
+    bool CheckBiasShapes(gert::TilingContext* context);
+
+    bool CheckReverseWeightShapes(gert::TilingContext* context);
+
+    bool CheckOutputHcShape(gert::TilingContext* context, int idx, const char* name);
+
+    bool CheckInitHcShapes(gert::TilingContext* context);
+
     bool CheckOutputShapes(gert::TilingContext* context);
 
     bool CheckInOutShapes(gert::TilingContext* context);

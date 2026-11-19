@@ -32,6 +32,26 @@ using namespace AscendC;
 using namespace SituMxQuantOp;
 
 namespace optiling {
+namespace {
+template <typename T>
+const char* GetTilingNodeName(const T* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "situ_mx_quant" : context->GetNodeName();
+}
+
+void ReportTilingError(const gert::TilingContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetTilingNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportInvalidInput(const gert::TilingContext* context, const char* paramName)
+{
+    OP_LOGE_WITH_INVALID_INPUT(GetTilingNodeName(context), paramName);
+}
+} // namespace
 // ==================== Constants ====================
 constexpr int64_t INDEX_ATTR_BETA = 0;
 constexpr int64_t INDEX_ATTR_LINEAR_BETA = 1;
@@ -138,16 +158,9 @@ ge::graphStatus SituMxQuantRegbaseTiling::ParseAttrs()
 {
     auto* attrs = context_->GetAttrs();
     if (attrs == nullptr) {
-        const std::string msgOpName = std::string(((context_) == nullptr || (context_)->GetNodeName() == nullptr ?
-                                                       "situ_mx_quant" :
-                                                       (context_)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
-            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
-                                                         "operator registration and context construction."}));
+        ReportTilingError(context_,
+                          "Tiling framework object attrs is unavailable; check the operator registration and context "
+                          "construction.");
         return ge::GRAPH_FAILED;
     };
 
@@ -176,6 +189,15 @@ ge::graphStatus SituMxQuantRegbaseTiling::ParseAttrs()
 
     auto* attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_TYPE);
     attrParam_.dstType = (attrDstType != nullptr) ? static_cast<int64_t>(*attrDstType) : DTYPE_40;
+    if (CheckDstTypeAndRoundMode(attrs) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SituMxQuantRegbaseTiling::CheckDstTypeAndRoundMode(const gert::RuntimeAttrs* attrs)
+{
     OP_CHECK_IF(
         (attrParam_.dstType != DTYPE_35) && (attrParam_.dstType != DTYPE_36) && (attrParam_.dstType != DTYPE_40) &&
             (attrParam_.dstType != DTYPE_41),
@@ -208,7 +230,6 @@ ge::graphStatus SituMxQuantRegbaseTiling::ParseAttrs()
                     context_->GetNodeName(), "round_mode", roundModeStr,
                     ("FP8 output requires round_mode=rint, but got " + std::string(roundModeStr.c_str()) + ".")),
                 return ge::GRAPH_FAILED);
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -224,12 +245,7 @@ ge::graphStatus SituMxQuantRegbaseTiling::ValidateInput()
     inputInfo_.xDtype = xDtype;
 
     auto xShape = context_->GetInputShape(0);
-    OP_CHECK_IF(xShape == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_mx_quant" :
-                                                                                     (context_)->GetNodeName()),
-                    "x"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xShape == nullptr, ReportInvalidInput(context_, "x"), return ge::GRAPH_FAILED);
     int64_t dimNum = static_cast<int64_t>(xShape->GetStorageShape().GetDimNum());
     OP_LOGI(context_->GetNodeName(), "Input x shape = %s", Shape2String(xShape->GetStorageShape()).c_str());
     int64_t xSize = xShape->GetStorageShape().GetShapeSize();

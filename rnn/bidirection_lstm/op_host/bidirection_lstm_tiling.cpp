@@ -23,6 +23,28 @@
 
 namespace optiling {
 
+namespace {
+template <typename T>
+const char* GetTilingNodeName(const T* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "bidirection_lstm" : context->GetNodeName();
+}
+
+template <typename T>
+void ReportTilingError(const T* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetTilingNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportInvalidInput(const gert::TilingContext* context, const char* paramName)
+{
+    OP_LOGE_WITH_INVALID_INPUT(GetTilingNodeName(context), paramName);
+}
+} // namespace
+
 bool AddWorkspace_lstm(gert::TilingContext* context, const size_t workspace)
 {
     size_t* workspace_size = context->GetWorkspaceSizes(1);
@@ -61,15 +83,38 @@ bool BidirectionLSTMTiling::CheckTensorShape(gert::TilingContext* context, gert:
     return true;
 }
 
+bool BidirectionLSTMTiling::CheckInitHcShapes(gert::TilingContext* context)
+{
+    auto init_h = context->GetInputShape(1);
+    OP_CHECK_IF(init_h == nullptr, ReportInvalidInput(context, "init_h"), return false);
+    auto shape = init_h->GetStorageShape();
+    OP_CHECK_IF(
+        !CheckTensorShape(context, shape, 3,
+                          {(_Params.bidirection ? 2 : 1) * _Params.numLayers, _Params.batchSize, _Params.hiddenSize}),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "init_h", Ops::Base::ToString(shape),
+            std::string("Expected shape=[") + std::to_string((_Params.bidirection ? 2 : 1) * _Params.numLayers) + "," +
+                std::to_string(_Params.batchSize) + "," + std::to_string(_Params.hiddenSize) + "]."),
+        return false);
+
+    auto init_c = context->GetInputShape(2);
+    OP_CHECK_IF(init_c == nullptr, ReportInvalidInput(context, "init_c"), return false);
+    shape = init_c->GetStorageShape();
+    OP_CHECK_IF(
+        !CheckTensorShape(context, shape, 3,
+                          {(_Params.bidirection ? 2 : 1) * _Params.numLayers, _Params.batchSize, _Params.hiddenSize}),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "init_c", Ops::Base::ToString(shape),
+            std::string("Expected shape=[") + std::to_string((_Params.bidirection ? 2 : 1) * _Params.numLayers) + "," +
+                std::to_string(_Params.batchSize) + "," + std::to_string(_Params.hiddenSize) + "]."),
+        return false);
+    return true;
+}
+
 bool BidirectionLSTMTiling::CheckInputShapes(gert::TilingContext* context)
 {
     auto x = context->GetInputShape(0);
-    OP_CHECK_IF(x == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    ((context) == nullptr || (context)->GetNodeName() == nullptr ? "bidirection_lstm" :
-                                                                                   (context)->GetNodeName()),
-                    "x"),
-                return false);
+    OP_CHECK_IF(x == nullptr, ReportInvalidInput(context, "x"), return false);
     auto shape = x->GetStorageShape();
     if (!_Params.packed) {
         OP_CHECK_IF(
@@ -81,47 +126,12 @@ bool BidirectionLSTMTiling::CheckInputShapes(gert::TilingContext* context)
             return false);
     }
 
-    auto init_h = context->GetInputShape(1);
-    OP_CHECK_IF(init_h == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    ((context) == nullptr || (context)->GetNodeName() == nullptr ? "bidirection_lstm" :
-                                                                                   (context)->GetNodeName()),
-                    "init_h"),
-                return false);
-    shape = init_h->GetStorageShape();
-    OP_CHECK_IF(
-        !CheckTensorShape(context, shape, 3,
-                          {(_Params.bidirection ? 2 : 1) * _Params.numLayers, _Params.batchSize, _Params.hiddenSize}),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), "init_h", Ops::Base::ToString(shape),
-            std::string("Expected shape=[") + std::to_string((_Params.bidirection ? 2 : 1) * _Params.numLayers) + "," +
-                std::to_string(_Params.batchSize) + "," + std::to_string(_Params.hiddenSize) + "]."),
-        return false);
-
-    auto init_c = context->GetInputShape(2);
-    OP_CHECK_IF(init_c == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    ((context) == nullptr || (context)->GetNodeName() == nullptr ? "bidirection_lstm" :
-                                                                                   (context)->GetNodeName()),
-                    "init_c"),
-                return false);
-    shape = init_c->GetStorageShape();
-    OP_CHECK_IF(
-        !CheckTensorShape(context, shape, 3,
-                          {(_Params.bidirection ? 2 : 1) * _Params.numLayers, _Params.batchSize, _Params.hiddenSize}),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), "init_c", Ops::Base::ToString(shape),
-            std::string("Expected shape=[") + std::to_string((_Params.bidirection ? 2 : 1) * _Params.numLayers) + "," +
-                std::to_string(_Params.batchSize) + "," + std::to_string(_Params.hiddenSize) + "]."),
-        return false);
+    if (!CheckInitHcShapes(context)) {
+        return false;
+    }
 
     auto w_ih = context->GetInputShape(3);
-    OP_CHECK_IF(w_ih == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    ((context) == nullptr || (context)->GetNodeName() == nullptr ? "bidirection_lstm" :
-                                                                                   (context)->GetNodeName()),
-                    "w_ih"),
-                return false);
+    OP_CHECK_IF(w_ih == nullptr, ReportInvalidInput(context, "w_ih"), return false);
     shape = w_ih->GetStorageShape();
     OP_CHECK_IF(!CheckTensorShape(context, shape, 2, {NUM_OF_GATE * _Params.hiddenSize, _Params.inputSize}),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "w_ih", Ops::Base::ToString(shape),
@@ -131,12 +141,7 @@ bool BidirectionLSTMTiling::CheckInputShapes(gert::TilingContext* context)
                 return false);
 
     auto w_hh = context->GetInputShape(4);
-    OP_CHECK_IF(w_hh == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    ((context) == nullptr || (context)->GetNodeName() == nullptr ? "bidirection_lstm" :
-                                                                                   (context)->GetNodeName()),
-                    "w_hh"),
-                return false);
+    OP_CHECK_IF(w_hh == nullptr, ReportInvalidInput(context, "w_hh"), return false);
     shape = w_hh->GetStorageShape();
     OP_CHECK_IF(!CheckTensorShape(context, shape, 2, {NUM_OF_GATE * _Params.hiddenSize, _Params.hiddenSize}),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "w_hh", Ops::Base::ToString(shape),
@@ -148,91 +153,106 @@ bool BidirectionLSTMTiling::CheckInputShapes(gert::TilingContext* context)
     return true;
 }
 
+bool BidirectionLSTMTiling::CheckBiasShapes(gert::TilingContext* context)
+{
+    auto b_ih = context->GetOptionalInputShape(5);
+    OP_CHECK_IF(b_ih == nullptr, ReportInvalidInput(context, "b_ih"), return false);
+    auto shape = b_ih->GetStorageShape();
+    OP_CHECK_IF(!CheckTensorShape(context, shape, 1, {NUM_OF_GATE * _Params.hiddenSize}),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "b_ih", Ops::Base::ToString(shape),
+                    std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "]."),
+                return false);
+
+    auto b_hh = context->GetOptionalInputShape(6);
+    OP_CHECK_IF(b_hh == nullptr, ReportInvalidInput(context, "b_hh"), return false);
+    shape = b_hh->GetStorageShape();
+    OP_CHECK_IF(!CheckTensorShape(context, shape, 1, {NUM_OF_GATE * _Params.hiddenSize}),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "b_hh", Ops::Base::ToString(shape),
+                    std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "]."),
+                return false);
+    return true;
+}
+
+bool BidirectionLSTMTiling::CheckReverseWeightShapes(gert::TilingContext* context)
+{
+    auto w_ih_reverse = context->GetOptionalInputShape(7);
+    OP_CHECK_IF(w_ih_reverse == nullptr, ReportInvalidInput(context, "w_ih_reverse"), return false);
+    auto shape = w_ih_reverse->GetStorageShape();
+    OP_CHECK_IF(!CheckTensorShape(context, shape, 2, {NUM_OF_GATE * _Params.hiddenSize, _Params.inputSize}),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "w_ih_reverse", Ops::Base::ToString(shape),
+                    std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "," +
+                        std::to_string(_Params.inputSize) + "]."),
+                return false);
+
+    auto w_hh_reverse = context->GetOptionalInputShape(8);
+    OP_CHECK_IF(w_hh_reverse == nullptr, ReportInvalidInput(context, "w_hh_reverse"), return false);
+    shape = w_hh_reverse->GetStorageShape();
+    OP_CHECK_IF(!CheckTensorShape(context, shape, 2, {NUM_OF_GATE * _Params.hiddenSize, _Params.hiddenSize}),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "w_hh_reverse", Ops::Base::ToString(shape),
+                    std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "," +
+                        std::to_string(_Params.hiddenSize) + "]."),
+                return false);
+
+    if (_Params.isBias) {
+        auto b_ih_reverse = context->GetOptionalInputShape(9);
+        OP_CHECK_IF(b_ih_reverse == nullptr, ReportInvalidInput(context, "b_ih_reverse"), return false);
+        shape = b_ih_reverse->GetStorageShape();
+        OP_CHECK_IF(!CheckTensorShape(context, shape, 1, {NUM_OF_GATE * _Params.hiddenSize}),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "b_ih_reverse", Ops::Base::ToString(shape),
+                        std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "]."),
+                    return false);
+
+        auto b_hh_reverse = context->GetOptionalInputShape(10);
+        OP_CHECK_IF(b_hh_reverse == nullptr, ReportInvalidInput(context, "b_hh_reverse"), return false);
+        shape = b_hh_reverse->GetStorageShape();
+        OP_CHECK_IF(!CheckTensorShape(context, shape, 1, {NUM_OF_GATE * _Params.hiddenSize}),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "b_hh_reverse", Ops::Base::ToString(shape),
+                        std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "]."),
+                    return false);
+    }
+    return true;
+}
+
 bool BidirectionLSTMTiling::CheckOptionalInputShapes(gert::TilingContext* context)
 {
     if (_Params.isBias) {
-        auto b_ih = context->GetOptionalInputShape(5);
-        OP_CHECK_IF(b_ih == nullptr,
-                    OP_LOGE_WITH_INVALID_INPUT(
-                        (context->GetNodeName() == nullptr ? "bidirection_lstm" : context->GetNodeName()), "b_ih"),
-                    return false);
-        auto shape = b_ih->GetStorageShape();
-        OP_CHECK_IF(!CheckTensorShape(context, shape, 1, {NUM_OF_GATE * _Params.hiddenSize}),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context->GetNodeName(), "b_ih", Ops::Base::ToString(shape),
-                        std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "]."),
-                    return false);
-
-        auto b_hh = context->GetOptionalInputShape(6);
-        OP_CHECK_IF(b_hh == nullptr,
-                    OP_LOGE_WITH_INVALID_INPUT(
-                        (context->GetNodeName() == nullptr ? "bidirection_lstm" : context->GetNodeName()), "b_hh"),
-                    return false);
-        shape = b_hh->GetStorageShape();
-        OP_CHECK_IF(!CheckTensorShape(context, shape, 1, {NUM_OF_GATE * _Params.hiddenSize}),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context->GetNodeName(), "b_hh", Ops::Base::ToString(shape),
-                        std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "]."),
-                    return false);
+        if (!CheckBiasShapes(context)) {
+            return false;
+        }
     }
 
     if (_Params.bidirection) {
-        auto w_ih_reverse = context->GetOptionalInputShape(7);
-        OP_CHECK_IF(
-            w_ih_reverse == nullptr,
-            OP_LOGE_WITH_INVALID_INPUT(
-                (context->GetNodeName() == nullptr ? "bidirection_lstm" : context->GetNodeName()), "w_ih_reverse"),
-            return false);
-        auto shape = w_ih_reverse->GetStorageShape();
-        OP_CHECK_IF(!CheckTensorShape(context, shape, 2, {NUM_OF_GATE * _Params.hiddenSize, _Params.inputSize}),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context->GetNodeName(), "w_ih_reverse", Ops::Base::ToString(shape),
-                        std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "," +
-                            std::to_string(_Params.inputSize) + "]."),
-                    return false);
-
-        auto w_hh_reverse = context->GetOptionalInputShape(8);
-        OP_CHECK_IF(
-            w_hh_reverse == nullptr,
-            OP_LOGE_WITH_INVALID_INPUT(
-                (context->GetNodeName() == nullptr ? "bidirection_lstm" : context->GetNodeName()), "w_hh_reverse"),
-            return false);
-        shape = w_hh_reverse->GetStorageShape();
-        OP_CHECK_IF(!CheckTensorShape(context, shape, 2, {NUM_OF_GATE * _Params.hiddenSize, _Params.hiddenSize}),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context->GetNodeName(), "w_hh_reverse", Ops::Base::ToString(shape),
-                        std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "," +
-                            std::to_string(_Params.hiddenSize) + "]."),
-                    return false);
-
-        if (_Params.isBias) {
-            auto b_ih_reverse = context->GetOptionalInputShape(9);
-            OP_CHECK_IF(
-                b_ih_reverse == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    (context->GetNodeName() == nullptr ? "bidirection_lstm" : context->GetNodeName()), "b_ih_reverse"),
-                return false);
-            shape = b_ih_reverse->GetStorageShape();
-            OP_CHECK_IF(!CheckTensorShape(context, shape, 1, {NUM_OF_GATE * _Params.hiddenSize}),
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            context->GetNodeName(), "b_ih_reverse", Ops::Base::ToString(shape),
-                            std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "]."),
-                        return false);
-
-            auto b_hh_reverse = context->GetOptionalInputShape(10);
-            OP_CHECK_IF(
-                b_hh_reverse == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    (context->GetNodeName() == nullptr ? "bidirection_lstm" : context->GetNodeName()), "b_hh_reverse"),
-                return false);
-            shape = b_hh_reverse->GetStorageShape();
-            OP_CHECK_IF(!CheckTensorShape(context, shape, 1, {NUM_OF_GATE * _Params.hiddenSize}),
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            context->GetNodeName(), "b_hh_reverse", Ops::Base::ToString(shape),
-                            std::string("Expected shape=[") + std::to_string(NUM_OF_GATE * _Params.hiddenSize) + "]."),
-                        return false);
+        if (!CheckReverseWeightShapes(context)) {
+            return false;
         }
     }
+    return true;
+}
+
+bool BidirectionLSTMTiling::CheckOutputHcShape(gert::TilingContext* context, int idx, const char* name)
+{
+    auto outputHc = context->GetOutputShape(idx);
+    if (outputHc == nullptr) {
+        ReportTilingError(context,
+                          "Tiling framework object output is unavailable; check the operator registration and context "
+                          "construction.");
+        return false;
+    };
+    auto shape = outputHc->GetStorageShape();
+    OP_CHECK_IF(
+        !CheckTensorShape(context, shape, 3,
+                          {(_Params.bidirection ? 2 : 1) * _Params.numLayers, _Params.batchSize, _Params.hiddenSize}),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), name, Ops::Base::ToString(shape),
+            std::string("Expected shape=[") + std::to_string((_Params.bidirection ? 2 : 1) * _Params.numLayers) + "," +
+                std::to_string(_Params.batchSize) + "," + std::to_string(_Params.hiddenSize) + "]."),
+        return false);
     return true;
 }
 
@@ -240,16 +260,9 @@ bool BidirectionLSTMTiling::CheckOutputShapes(gert::TilingContext* context)
 {
     auto output = context->GetOutputShape(0);
     if (output == nullptr) {
-        const std::string msgOpName = std::string(((context) == nullptr || (context)->GetNodeName() == nullptr ?
-                                                       "bidirection_lstm" :
-                                                       (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
-            "Tiling framework object output is unavailable; check the operator registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object output is unavailable; check the "
-                                                         "operator registration and context construction."}));
+        ReportTilingError(context,
+                          "Tiling framework object output is unavailable; check the operator registration and context "
+                          "construction.");
         return false;
     };
     auto shape = output->GetStorageShape();
@@ -273,53 +286,12 @@ bool BidirectionLSTMTiling::CheckOutputShapes(gert::TilingContext* context)
                     return false);
     }
 
-    auto output_h = context->GetOutputShape(1);
-    if (output_h == nullptr) {
-        const std::string msgOpName = std::string(((context) == nullptr || (context)->GetNodeName() == nullptr ?
-                                                       "bidirection_lstm" :
-                                                       (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object output_h is unavailable; check the operator registration and "
-                               "context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object output_h is unavailable; check the "
-                                                         "operator registration and context construction."}));
+    if (!CheckOutputHcShape(context, 1, "output_h")) {
         return false;
-    };
-    shape = output_h->GetStorageShape();
-    OP_CHECK_IF(
-        !CheckTensorShape(context, shape, 3,
-                          {(_Params.bidirection ? 2 : 1) * _Params.numLayers, _Params.batchSize, _Params.hiddenSize}),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), "output_h", Ops::Base::ToString(shape),
-            std::string("Expected shape=[") + std::to_string((_Params.bidirection ? 2 : 1) * _Params.numLayers) + "," +
-                std::to_string(_Params.batchSize) + "," + std::to_string(_Params.hiddenSize) + "]."),
-        return false);
-
-    auto output_c = context->GetOutputShape(2);
-    if (output_c == nullptr) {
-        const std::string msgOpName = std::string(((context) == nullptr || (context)->GetNodeName() == nullptr ?
-                                                       "bidirection_lstm" :
-                                                       (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object output_c is unavailable; check the operator registration and "
-                               "context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object output_c is unavailable; check the "
-                                                         "operator registration and context construction."}));
+    }
+    if (!CheckOutputHcShape(context, 2, "output_c")) {
         return false;
-    };
-    shape = output_c->GetStorageShape();
-    OP_CHECK_IF(
-        !CheckTensorShape(context, shape, 3,
-                          {(_Params.bidirection ? 2 : 1) * _Params.numLayers, _Params.batchSize, _Params.hiddenSize}),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), "output_c", Ops::Base::ToString(shape),
-            std::string("Expected shape=[") + std::to_string((_Params.bidirection ? 2 : 1) * _Params.numLayers) + "," +
-                std::to_string(_Params.batchSize) + "," + std::to_string(_Params.hiddenSize) + "]."),
-        return false);
+    }
 
     return true;
 }
@@ -352,12 +324,7 @@ bool BidirectionLSTMTiling::CheckBatchSizeShape(gert::TilingContext* context)
 bool BidirectionLSTMTiling::CheckXInputShape(gert::TilingContext* context)
 {
     auto x = context->GetInputShape(0);
-    OP_CHECK_IF(x == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    ((context) == nullptr || (context)->GetNodeName() == nullptr ? "bidirection_lstm" :
-                                                                                   (context)->GetNodeName()),
-                    "x"),
-                return false);
+    OP_CHECK_IF(x == nullptr, ReportInvalidInput(context, "x"), return false);
     auto shape = x->GetStorageShape();
     if (!_Params.packed) {
         OP_CHECK_IF(
@@ -384,12 +351,7 @@ bool BidirectionLSTMTiling::CheckXInputShape(gert::TilingContext* context)
 bool BidirectionLSTMTiling::CheckInitHInputShape(gert::TilingContext* context)
 {
     auto init_h = context->GetInputShape(1);
-    OP_CHECK_IF(init_h == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    ((context) == nullptr || (context)->GetNodeName() == nullptr ? "bidirection_lstm" :
-                                                                                   (context)->GetNodeName()),
-                    "init_h"),
-                return false);
+    OP_CHECK_IF(init_h == nullptr, ReportInvalidInput(context, "init_h"), return false);
     auto shape = init_h->GetStorageShape();
     OP_CHECK_IF(
         shape.GetDimNum() != NUMBER_THREE,
@@ -437,16 +399,9 @@ bool BidirectionLSTMTiling::GetCheckAttr(gert::TilingContext* context)
 {
     auto attrs = context->GetAttrs();
     if (attrs == nullptr) {
-        const std::string msgOpName = std::string(((context) == nullptr || (context)->GetNodeName() == nullptr ?
-                                                       "bidirection_lstm" :
-                                                       (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
+        ReportTilingError(
+            context,
             "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
-                                                         "operator registration and context construction."}));
         return false;
     };
     //  optional
@@ -482,16 +437,8 @@ bool BidirectionLSTMTiling::GetPlatformInfo(gert::TilingContext* context)
 {
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        const std::string msgOpName = std::string(((context) == nullptr || (context)->GetNodeName() == nullptr ?
-                                                       "bidirection_lstm" :
-                                                       (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object platformInfo is unavailable; check the operator registration "
-                               "and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object platformInfo is unavailable; check "
-                                                         "the operator registration and context construction."}));
+        ReportTilingError(context, "Tiling framework object platformInfo is unavailable; check the operator "
+                                   "registration and context construction.");
         return ge::GRAPH_FAILED;
     };
     std::string val;
@@ -993,12 +940,7 @@ ge::graphStatus BidirectionLSTMTiling::runTiling(gert::TilingContext* context)
 
     // datatype;
     auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_IF(inputDesc == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(
-                    ((context) == nullptr || (context)->GetNodeName() == nullptr ? "bidirection_lstm" :
-                                                                                   (context)->GetNodeName()),
-                    "x"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputDesc == nullptr, ReportInvalidInput(context, "x"), return ge::GRAPH_FAILED);
     _Params.dataType = inputDesc->GetDataType();
     OP_CHECK_IF(
         _Params.dataType != ge::DataType::DT_FLOAT16,
