@@ -109,7 +109,7 @@ RUN_PACKAGE_SAVE_AB_PATH=${TOP_DIR}/${RUN_PKG_SAVE_PATH}
 ARCHIVE_RUN_DIR="${TOP_DIR}/vendor/hisi/build/delivery/${SOC}/"
 
 
-cd ${WORKDIR}/ || exit
+cd "${WORKDIR}/" || exit
 
 # 1. 创建临时目录存放 .run 文件
 ensure_dir "$TEMP_RUN_DIR"
@@ -130,15 +130,15 @@ ensure_dir "../$MAKESELF_TARGET_DIR"
 cp -rf "$TOP_DIR"/open_source/makeself/* "../$MAKESELF_TARGET_DIR" || die "Failed to copy $MAKESELF_TARGET_DIR"
 
 # 3. 拷贝 host/cann.run 为 host.run, 通常生成的原始host包名中没有custom
-cd $RUN_PACKAGE_SAVE_AB_PATH
+cd "$RUN_PACKAGE_SAVE_AB_PATH"
 host_file_name=$(find . -type f -name "*.run" | grep -v "custom" | grep "ops-nn")
 host_file_name="${host_file_name#./}"
 cd "${WORKDIR}"
 cd "${TEMP_RUN_DIR}"
 host_run_src="$RUN_PACKAGE_SAVE_AB_PATH/$host_file_name"
-if [ -e $host_run_src ]; then
+if [ -e "$host_run_src" ]; then
 
-    cp -v $host_run_src "./$HOST_RUN_NAME" || die "Failed to copy host run file"
+    cp -v "$host_run_src" "./$HOST_RUN_NAME" || die "Failed to copy host run file"
     log "Copied host run file: $host_run_src -> $HOST_RUN_NAME"
 else
     log "Host run file not found: $host_run_src"
@@ -241,6 +241,7 @@ merge_all_jsons() {
     # 如果没传ops_script，默认使用binary_script
     local ops_script="${2:-$1}"
     declare -A groups
+    local -a grouped_files=()
 
     log "Merging JSON files..."
 
@@ -249,11 +250,16 @@ merge_all_jsons() {
         name=$(basename "$f" .json)
         base="${name%_kernel_*}"
         [[ "$base" == "$name" ]] && continue
-        groups[$base]+="$f "
+        grouped_files+=("$f")
+        groups[$base]+="$(( ${#grouped_files[@]} - 1 )) "
     done
 
     for base in "${!groups[@]}"; do
-        read -ra files <<< "${groups[$base]}"
+        read -ra indexes <<< "${groups[$base]}"
+        files=()
+        for index in "${indexes[@]}"; do
+            files+=("${grouped_files[$index]}")
+        done
         n=${#files[@]}
         # 合并逻辑
         local target_file="${TARGET_CONFIG_DIR}/${base}.json"
@@ -288,7 +294,7 @@ for runfile in "${kernel_run_files[@]}"; do
 done
 
 filelist_src_path="$HOST_EXTRACT_DIR/share/info/ops_nn/script/filelist.csv"
-rm $filelist_src_path
+rm "$filelist_src_path"
 
 # 8. 拷贝 host/ 到 makeself 目录
 ensure_dir "../$RUNFILE_TARGET_DIR"
@@ -326,4 +332,4 @@ fi
 
 # 8. 归档全量构建算子编译包至hdfs目录
 ensure_dir "$ARCHIVE_RUN_DIR"
-cp -r "$PKG_OUTPUT_DIR"/*.run $ARCHIVE_RUN_DIR
+cp -r "$PKG_OUTPUT_DIR"/*.run "$ARCHIVE_RUN_DIR"
