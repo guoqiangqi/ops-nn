@@ -46,6 +46,7 @@ test/flash_kda_grad/ttk/
 │   └── __init__.py                 # 导出 npu
 ├── cases/
 │   ├── flash_kda_grad_stc.csv      # 130 条 STC，含 30 条新增重算专项
+│   ├── flash_kda_grad_perf.csv     # 13 条大规模性能用例，单独选择运行
 │   └── flash_kda_grad_exception.csv # 异常用例，单独维护
 └── run_one.sh                      # 唯一启动入口，按需生成临时 peer 配置
 ```
@@ -127,6 +128,51 @@ bash "$KDA_ASSETS/run_one.sh" -t kdag_stc_109
 每条用例按 CSV 的 `disable_recompute` 属性选择保存缓存或重算，显式属性不会被
 全局环境变量覆盖。不同模式的结果和 manual-data 缓存应可区分，避免混淆。
 仅运行某一条时在命令末尾添加 `-t kdag_stc_022` 等用例名；不加筛选则运行全部 130 条。
+
+### 大规模性能用例
+
+[`cases/flash_kda_grad_perf.csv`](cases/flash_kda_grad_perf.csv) 独立维护 13 条用例，
+不加入默认的 130 条 STC。所有用例均为 `D=128`、`Nq=Nv`，q/k/v/g/beta/do
+使用 BF16，初始状态、末态梯度、A_log 和 bias 使用 FP32；三个融合开关均开启，
+显式设置 `disable_recompute=True`，与本次保存缓存模式的性能验证保持一致。
+
+| 用例 | 布局 | B | Nq / Nv | S / 总 T |
+|---|---|---|---|---|
+| kdag_perf_001 | BNSD | 1 | 64 / 64 | S=4096 |
+| kdag_perf_002 | BNSD | 1 | 32 / 32 | S=8192 |
+| kdag_perf_003 | BNSD | 1 | 16 / 16 | S=16384 |
+| kdag_perf_004 | BNSD | 1 | 8 / 8 | S=32768 |
+| kdag_perf_005 | TND | 1 | 96 / 96 | T=8192 |
+| kdag_perf_006 | TND | 2 | 96 / 96 | T=8192 |
+| kdag_perf_007 | TND | 3 | 96 / 96 | T=8192 |
+| kdag_perf_008 | TND | 4 | 96 / 96 | T=8192 |
+| kdag_perf_009 | TND | 8 | 96 / 96 | T=8192 |
+| kdag_perf_010 | TND | 16 | 96 / 96 | T=8192 |
+| kdag_perf_011 | TND | 24 | 96 / 96 | T=8192 |
+| kdag_perf_012 | TND | 31 | 96 / 96 | T=8192 |
+| kdag_perf_013 | TND | 32 | 96 / 96 | T=8192 |
+
+TND 的 T 表示所有序列的总 token 数。B>1 时采用非等长划分：用
+`random.Random(20261119 + B).sample(range(1, 8192), B - 1)` 生成切分点，
+排序后加上首尾 0、8192，得到严格递增的 `cu_seqlens`。各段均非空，长度总和
+固定为 8192；例如 B=3 的长度为 `[4668,3323,201]`。每条的精确前缀和通过
+`attributes.cu_seqlens` 覆写 int32 输入 Tensor，长度列表同时记录在 `remark.lengths`，
+不使用随机 int32 值作为序列边界。调度由算子 metadata 按原有规则选择。
+
+选择该表后，使用现有入口校验或采集性能，输出目录放在仓库之外：
+
+```bash
+export KDA_CASES="$KDA_ASSETS/cases/flash_kda_grad_perf.csv"
+export KDA_OUT=/path/to/your/kda_perf_result.csv
+bash "$KDA_ASSETS/run_one.sh" validate
+KDA_PROF=true KDA_RUN=10 bash "$KDA_ASSETS/run_one.sh" exec
+# 只运行某条 TND 用例：
+KDA_PROF=true KDA_RUN=10 bash "$KDA_ASSETS/run_one.sh" exec -t kdag_perf_012
+```
+
+`exec` 关闭 golden 比较，用于大规模性能采集，不能据此判定精度通过。需要完整精度
+验证时使用 `run` 或 `replay`，沿用本目录的 cross_check L2；逐 token autograd golden
+在这些规模下的时间和内存开销较大。表格记录测试配置，实测耗时保存到结果目录。
 
 ### 重算异常契约
 
