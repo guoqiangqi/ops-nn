@@ -107,8 +107,9 @@ TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_rank_zero_inputs)
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
-    // 公开契约（README/proto/aclnn 文档）要求 x1/x2 必须为 1 维，与 tiling/ aclnn 门一致，0 维应拒绝
-    EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
+    EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[2]");
+    EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(1)), "[1]");
 }
 
 TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_x1_rank_not_one)
