@@ -24,27 +24,52 @@ class TestExperimentalExampleStatus(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / "check.sh").write_bytes(SCRIPT.read_bytes())
-        (self.root / "pr_filelist.txt").write_text("experimental/activation/example_op/op_kernel/x.cpp\n",
-                                                   encoding="utf-8")
+        (self.root / "pr_filelist.txt").write_text(
+            "experimental/activation/example_op/op_kernel/x.cpp\n", encoding="utf-8"
+        )
         mockbin = self.root / "mockbin"
         mockbin.mkdir()
-        self.make_executable(mockbin / "cmake", 'printf called > ../cmake-called\nexit "$CMAKE_STATUS"\n')
-        self.make_executable(mockbin / "python3", 'printf called > parser-called\necho example_op:\nexit "$PARSER_STATUS"\n')
-        self.make_executable(self.root / "build.sh", 'printf called > build-called\nexit "$BUILD_STATUS"\n')
-        self.example = self.root / "experimental/activation/example_op/examples/test_aclnn_example.cpp"
+        self.make_executable(
+            mockbin / "cmake", 'printf called > ../cmake-called\nexit "$CMAKE_STATUS"\n'
+        )
+        self.make_executable(
+            mockbin / "python3",
+            'printf called > parser-called\necho example_op:\nexit "$PARSER_STATUS"\n',
+        )
+        self.make_executable(
+            self.root / "build.sh",
+            'printf called > build-called\nexit "$BUILD_STATUS"\n',
+        )
+        self.example = (
+            self.root
+            / "experimental/activation/example_op/examples/test_aclnn_example.cpp"
+        )
         self.example.parent.mkdir(parents=True)
         self.example.write_text("", encoding="utf-8")
         self.env = os.environ.copy()
-        self.env.update(PATH=str(mockbin) + os.pathsep + self.env["PATH"], CMAKE_STATUS="0",
-                        PARSER_STATUS="0", BUILD_STATUS="0")
-        self.assertEqual((self.root / "build/CMakeCache.txt").resolve().parent.parent, self.root.resolve())
+        self.env.update(
+            PATH=str(mockbin) + os.pathsep + self.env["PATH"],
+            CMAKE_STATUS="0",
+            PARSER_STATUS="0",
+            BUILD_STATUS="0",
+        )
+        self.assertEqual(
+            (self.root / "build/CMakeCache.txt").resolve().parent.parent,
+            self.root.resolve(),
+        )
 
     def make_executable(self, path, body):
         path.write_text("#!/bin/bash\n" + body, encoding="utf-8")
         path.chmod(0o755)
 
     def run_check(self):
-        return subprocess.run([BASH, "check.sh"], cwd=self.root, env=self.env, capture_output=True, text=True)
+        return subprocess.run(
+            [BASH, "check.sh"],
+            cwd=self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
     def test_failed_configuration_stops_before_parser(self):
         self.env["CMAKE_STATUS"] = "19"
@@ -60,7 +85,9 @@ class TestExperimentalExampleStatus(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("experimental example failed", result.stderr)
         self.assertTrue((self.root / "build-called").exists())
-        self.assertNotIn("All experimental examples executed successfully", result.stdout)
+        self.assertNotIn(
+            "All experimental examples executed successfully", result.stdout
+        )
 
     def test_successful_example(self):
         result = self.run_check()
