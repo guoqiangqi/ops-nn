@@ -17,15 +17,29 @@ using namespace AscendC;
 
 KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
-// 解析列表地址；list 为 TensorList 描述，index 为张量索引，表头偏移单位为字节。
-__aicore__ inline GM_ADDR TensorListAt(GM_ADDR list, uint32_t index)
+// 一次解析列表两个索引的地址；list 为 TensorList 描述，index0/index1 为张量索引。
+// 头开销：原每索引各读一次表头再读地址（6 次调用 ≈ 12 趟串行 GM 标量往返，
+// 全部排在首条 MTE2 指令之前）；现每个列表只读一次表头，两路地址相邻发射，
+// 只付一次地址往返。
+struct TensorListPair {
+    GM_ADDR first;
+    GM_ADDR second;
+};
+
+__aicore__ inline TensorListPair TensorListAt2(GM_ADDR list, uint32_t index0, uint32_t index1)
 {
+    TensorListPair result = {nullptr, nullptr};
     if (list == nullptr) {
-        return nullptr;
+        return result;
     }
     __gm__ uint64_t* descriptor = reinterpret_cast<__gm__ uint64_t*>(list);
     __gm__ uint64_t* addresses = descriptor + (*descriptor >> 3);
-    return reinterpret_cast<GM_ADDR>(addresses[index]);
+    // 两路地址装载相邻发射，等待合并为一次 GM 往返。
+    uint64_t address0 = addresses[index0];
+    uint64_t address1 = addresses[index1];
+    result.first = reinterpret_cast<GM_ADDR>(address0);
+    result.second = reinterpret_cast<GM_ADDR>(address1);
+    return result;
 }
 
 // 执行融合卷积；x/y 为输入/输出，filters/bias/scale 为两层权重/偏置/定标列表，
@@ -42,23 +56,31 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     }
     SetSysWorkspace(workspace);
 
-    GM_ADDR filter1 = TensorListAt(filters, 0);
-    GM_ADDR filter2 = TensorListAt(filters, 1);
+    const TensorListPair filterAddrs = TensorListAt2(filters, 0, 1);
+    GM_ADDR filter1 = filterAddrs.first;
+    GM_ADDR filter2 = filterAddrs.second;
 
     GET_TILING_DATA(tilingData, tiling);
 
-    GM_ADDR bias1 = (tilingData.hasBias1 != 0) ? TensorListAt(bias, 0) : nullptr;
-    GM_ADDR bias2 = (tilingData.hasBias2 != 0) ? TensorListAt(bias, 1) : nullptr;
+    GM_ADDR bias1 = nullptr;
+    GM_ADDR bias2 = nullptr;
+    if (tilingData.hasBias1 != 0 || tilingData.hasBias2 != 0) {
+        // 只要有任一层偏置就成对解析：表头一次 + 地址一次，比两次单独解析少一趟往返。
+        const TensorListPair biasAddrs = TensorListAt2(bias, 0, 1);
+        bias1 = (tilingData.hasBias1 != 0) ? biasAddrs.first : nullptr;
+        bias2 = (tilingData.hasBias2 != 0) ? biasAddrs.second : nullptr;
+    }
 
     GM_ADDR dequantScale2 = nullptr;
     GM_ADDR quantScale1 = nullptr;
     GM_ADDR quantScale2 = nullptr;
     if constexpr (FusedMultiConv2d::DefaultCfg::NEEDS_Q1_TABLE) {
-        quantScale1 = TensorListAt(scale, 0);
+        const TensorListPair scaleAddrs = TensorListAt2(scale, 0, 1);
+        quantScale1 = scaleAddrs.first;
         if constexpr (FusedMultiConv2d::DefaultCfg::NEEDS_DEQ_TABLE) {
-            dequantScale2 = TensorListAt(scale, 1);
+            dequantScale2 = scaleAddrs.second;
         } else {
-            quantScale2 = TensorListAt(scale, 1);
+            quantScale2 = scaleAddrs.second;
         }
     }
 

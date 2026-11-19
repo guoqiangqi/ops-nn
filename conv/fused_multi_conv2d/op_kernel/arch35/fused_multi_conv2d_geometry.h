@@ -83,12 +83,17 @@ struct FmLoadSpec {
 
 // 选择输入分批搬入；inputChannels/channelBlock 为通道数/分形，firstTileK 为首个 K 块长度，
 // firstWeightSegments 为权重段数，columnSegmentCount 为输出列段数，firstMTileCount 为第一层 M 块数。
+// 头开销：首个 MMAD 只读前 firstTileK 个输入通道；首层单 M 块（整窗行数一次用满）时
+// 按 K 块宽度分批搬入，队首只搬 firstTileK 通道，其余在首个 Load3D 后补齐
+// （切列路径原有机制，现放宽到整宽单 M 块；多 M 块仍走行分批路径）。
 FC2D_GEOM_CE FmLoadSpec MakeFmLoadSpec(int inputChannels, int channelBlock, int firstTileK, int firstWeightSegments,
                                        int columnSegmentCount, int firstMTileCount)
 {
+    (void)firstWeightSegments;
+    (void)columnSegmentCount;
     FmLoadSpec loadSpec = {1, inputChannels};
-    if (columnSegmentCount > 1 && firstWeightSegments == 1 && firstMTileCount == 1 && firstTileK >= channelBlock &&
-        firstTileK < inputChannels && (firstTileK % channelBlock) == 0) {
+    if (firstMTileCount == 1 && firstTileK >= channelBlock && firstTileK < inputChannels &&
+        (firstTileK % channelBlock) == 0) {
         loadSpec.n = 2;
         loadSpec.firstC = firstTileK;
     }
