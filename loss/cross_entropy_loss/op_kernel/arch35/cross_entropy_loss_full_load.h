@@ -87,7 +87,7 @@ protected:
     constexpr static uint32_t DOUBLE_BUFFER_ONE = 1;
     constexpr static uint32_t WORKSPACE_SUM_NUM = 3;
 
-private:
+protected:
     TPipe* pipe_;
     const CrossEntropyLossRegBaseTilingData* tilingData_;
     TQue<QuePosition::VECIN, 1> inputQueue_;
