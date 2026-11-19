@@ -209,13 +209,12 @@ bool Sparse4to2QuantMatmulTiling::AnalyzeInputs()
     inputParams_.weightScaleDim = wScale != nullptr ? wScale->GetOriginShape().GetDim(0) : 0;
     inputParams_.xScaleDim = pertokenScale != nullptr ? pertokenScale->GetOriginShape().GetDim(0) : 0;
     uint64_t x1InnerAlign = ops::CeilAlign(static_cast<uint64_t>(x1Inner), SPARSE_ATOMIC_SIZE);
-    OP_TILING_CHECK(
-        x1InnerAlign != static_cast<uint64_t>(x2Inner + x2Inner),
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            inputParams_.opName, "x K (aligned to 8), sparse_weight K",
-            std::to_string(x1InnerAlign) + ", " + std::to_string(x2Inner),
-            "the 8-aligned K dimension of x must be double the K dimension of sparse_weight"),
-        return false);
+    OP_TILING_CHECK(x1InnerAlign != static_cast<uint64_t>(x2Inner + x2Inner),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        inputParams_.opName, "x K (aligned to 8), sparse_weight K",
+                        std::to_string(x1InnerAlign) + ", " + std::to_string(x2Inner),
+                        "the 8-aligned K dimension of x must be double the K dimension of sparse_weight"),
+                    return false);
     OP_TILING_CHECK(inputParams_.mSize == 0UL || inputParams_.kaSize == 0UL || inputParams_.kbSize == 0UL ||
                         inputParams_.nSize == 0UL,
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
