@@ -99,6 +99,13 @@ bool WeightQuantBatchMatmulV2TilingASWVC::IsCapable()
         OP_LOGI(opName_, "the ASW-VC template only supports A16W4 pergroup with FRACTAL_NZ weight and fp16 scale");
         return false;
     }
+    const uint64_t weightC0 = matmulInfoPtr_->c0Size == 0UL ? CUBE_BLOCK : matmulInfoPtr_->c0Size;
+    if ((matmulInfoPtr_->transB && weightC0 != CUBE_BLOCK && weightC0 != 64UL) ||
+        (!matmulInfoPtr_->transB && weightC0 != CUBE_BLOCK)) {
+        OP_LOGI(opName_, "the ASW-VC template does not support weight C0 %lu for transB %d", weightC0,
+                static_cast<int32_t>(matmulInfoPtr_->transB));
+        return false;
+    }
     return true;
 }
 
@@ -480,9 +487,14 @@ void WeightQuantBatchMatmulV2TilingASWVC::CalL1BufferNum()
 uint64_t WeightQuantBatchMatmulV2TilingASWVC::CalcUbSize(uint64_t baseN, uint64_t kL1) const
 {
     uint64_t nMax = ops::CeilAlign(baseN, CUBE_BLOCK);
+    const uint64_t weightC0 = matmulInfoPtr_->transB && matmulInfoPtr_->c0Size != 0UL ? matmulInfoPtr_->c0Size :
+                                                                                        CUBE_BLOCK;
+    const uint64_t nStartGcd = baseN & (~baseN + 1UL);
+    const uint64_t maxNStartOffset = weightC0 > nStartGcd ? weightC0 - nStartGcd : 0UL;
+    const uint64_t weightNMax = matmulInfoPtr_->transB ? ops::CeilAlign(baseN + maxNStartOffset, weightC0) : nMax;
     uint64_t scaleSingleElems = (ops::CeilDiv(kL1, matmulInfoPtr_->groupSize) + 1UL) * nMax;
     uint64_t stagingBytes = DB_SIZE * GetSizeWithDataType(nMax * kL1, matmulInfoPtr_->aDtype);
-    uint64_t lowBitBytes = DB_SIZE * (nMax * kL1 / 2UL);
+    uint64_t lowBitBytes = DB_SIZE * (weightNMax * kL1 / 2UL);
     uint64_t scaleBytes = DB_SIZE * GetSizeWithDataType(scaleSingleElems, matmulInfoPtr_->antiQuantScaleDtype);
     uint64_t offsetBytes = matmulInfoPtr_->hasAntiQuantOffset ? scaleBytes : 0UL;
     return stagingBytes + lowBitBytes + scaleBytes + offsetBytes;
@@ -635,6 +647,8 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::DoLibApiTiling()
     vcTilingData_->stepKb = basicTiling_.stepKb;
     vcTilingData_->isBias = matmulInfoPtr_->hasBias;
     vcTilingData_->groupSize = static_cast<uint32_t>(matmulInfoPtr_->groupSize);
+    vcTilingData_->weightC0 = static_cast<uint32_t>(
+        matmulInfoPtr_->transB && matmulInfoPtr_->c0Size != 0UL ? matmulInfoPtr_->c0Size : CUBE_BLOCK);
     // baseM*baseN*4B*2不超过L0C时开启L0C双缓冲（另含scale约束，见CheckAntiQuantScale）
     vcTilingData_->l0cDB = static_cast<uint8_t>(basicTiling_.dbL0c);
     vcTilingData_->l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);

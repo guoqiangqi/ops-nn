@@ -162,6 +162,7 @@ struct WeightQuantBatchMatmulV2ASWVCTilingDataParams {
     uint32_t stepKb = 1;
     uint32_t isBias = 0;
     uint32_t groupSize = 0;     // pergroup 大小
+    uint32_t weightC0 = 16;     // 转置 NZ 的输入 C0，支持 16/64；非转置固定为 16
     uint64_t batchA1 = 0;
     uint64_t batchA2 = 0;
     uint64_t batchA3 = 0;
