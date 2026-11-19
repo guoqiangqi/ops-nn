@@ -92,6 +92,8 @@ private:
     int64_t isRepeatScalar_{0};
     int64_t repeatsCount_{-1};
     int64_t prefixInUb_{0};
+    int64_t maxPrefixByUb_{0};
+    int64_t maxPrefixInUb_{0};
     int64_t srcRowTabOffset_{0};
     // 连续轴合并后的内部表示；UseOriginalView() 时退化为原始视图
     int64_t simtRank_{0};

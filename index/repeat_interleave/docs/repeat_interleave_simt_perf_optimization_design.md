@@ -8,7 +8,7 @@
 |---|---|
 | 状态 | 连续轴合并 + rank 实例化已实现；axis 模板化待实施 |
 | 代码基线 | `repeat_interleave_nc_single_commit`，HEAD `e38a1f1de` |
-| 适用范围 | DAV_3510（Ascend950 / Ascend350）Simt 非连续路径，tiling key 301~304 |
+| 适用范围 | RegBase（Ascend950/350、Ascend960 A6 等）Simt 非连续路径，tiling key 301~304 |
 | 关联文档 | `repeat_interleave_non_contiguous_simt_design.md`（现有实现走读） |
 | 目标 | 降低 kernel 逐元素坐标计算/分支开销，缩短 SIMT 主拷贝时间 |
 | 非目标 | 不改变 aclnn 接口、不改变输出语义、不改变 tiling key、不改动非 Simt 路径 |
@@ -487,7 +487,7 @@ after  = mergedRank - 1
 #### 2.8.3 回归
 
 - 现有 op_api UT、op_host UT、ST 全部通过；
-- 非视图/非 DAV_3510/rank>4/零 stride 回退路径行为不变。
+- 非视图/非 RegBase/rank>4/零 stride 回退路径行为不变。
 
 ---
 

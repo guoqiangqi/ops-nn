@@ -397,3 +397,22 @@ TEST_F(l2_repeat_interleave_dim_test, Ascend910B_l2_repeat_interleave_dim_test_2
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
+
+// A6(960dt/960pr): IsRegbase 门控放开后, 非连续视图应走 SIMT 路径
+TEST_F(l2_repeat_interleave_dim_test, Ascend960_A6_non_contiguous_view)
+{
+    SocVersionManager soc(SocVersion::RESERVED_VERSION);
+    for (auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        NpuArchManager platform(arch);
+        SCOPED_TRACE(static_cast<int>(arch));
+        uint64_t workspaceSize = 0;
+        auto selfT = TensorDesc({5, 4}, ACL_INT32, ACL_FORMAT_ND, {1, 5}, 0, {4, 5}).ValueRange(-10, 10);
+        auto repeats = TensorDesc({5}, ACL_INT64, ACL_FORMAT_ND).ValueRange(2, 2);
+        int64_t dim = 0;
+        int64_t outputSize = 10;
+        auto out = TensorDesc({10, 4}, ACL_INT32, ACL_FORMAT_ND).Precision(0.00001, 0.00001);
+
+        auto ut = OP_API_UT(aclnnRepeatInterleaveWithDim, INPUT(selfT, repeats, dim, outputSize), OUTPUT(out));
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    }
+}

@@ -222,13 +222,16 @@ static gert::Shape MakeShape(const std::vector<int64_t>& dims)
 
 static void ExecuteSimtViewTestCase(const std::vector<int64_t>& viewDims, const std::vector<int64_t>& storageDims,
                                     const std::vector<int64_t>& xStrides, const std::vector<int64_t>& repeatDims,
-                                    const std::vector<int64_t>& yDims, int64_t axis, const SimtMergeExpect& expect)
+                                    const std::vector<int64_t>& yDims, int64_t axis, const SimtMergeExpect& expect,
+                                    uint64_t expectedKey = 303U, int64_t ubSizeAscendc = 253952,
+                                    ge::DataType repeatsDtype = ge::DT_INT32)
 {
     string compileInfoString = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "UB_SIZE": )" +
+                               std::to_string(ubSizeAscendc) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}
                           })";
     map<string, string> socInfos;
@@ -241,7 +244,7 @@ static void ExecuteSimtViewTestCase(const std::vector<int64_t>& viewDims, const 
 
     optiling::RepeatInterleaveCompileInfo compileInfo;
     compileInfo.coreNumAscendc = 64;
-    compileInfo.ubSizeAscendc = 253952;
+    compileInfo.ubSizeAscendc = ubSizeAscendc;
 
     std::string opType("RepeatInterleave");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -269,7 +272,7 @@ static void ExecuteSimtViewTestCase(const std::vector<int64_t>& viewDims, const 
     repeatsStorageShape.MutableShape() = MakeShape(repeatDims);
     repeatsStorageShape.MutableStorageShape() = MakeShape(repeatDims);
     gert::TensorV2 repeatsTensor(repeatsStorageShape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
-                                 gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr);
+                                 gert::TensorPlacement::kOnHost, repeatsDtype, nullptr, nullptr);
     std::vector<gert::TensorV2*> inputTensors = {&xTensor, &repeatsTensor};
 
     gert::StorageShape yShape;
@@ -298,7 +301,7 @@ static void ExecuteSimtViewTestCase(const std::vector<int64_t>& viewDims, const 
     infos->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tilingContext->GetTilingKey(), 303U); // int32 + UB 路由/标量
+    EXPECT_EQ(tilingContext->GetTilingKey(), expectedKey);
     auto rawTilingData = tilingContext->GetRawTilingData();
     ASSERT_NE(rawTilingData, nullptr);
     ASSERT_GE(rawTilingData->GetDataSize(), sizeof(RepeatInterleaveSimtTilingMirror));
@@ -364,6 +367,36 @@ TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_TensorRepeats)
 {
     SimtMergeExpect expect{3, 1, {60, 20, 1, 0}, {120, 20, 1, 0}, 3, 6, 240, 0, -1};
     ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {3}, {2, 6, 4, 5}, 1, expect);
+}
+
+// 8K 性能上限边界: 2047 个 int32 repeats(8188B)仍走 UB, 2048 个(8192B)落 GM
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_PerfBoundary_Ub)
+{
+    const int64_t m = 2047;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_PerfBoundary_Gm)
+{
+    const int64_t m = 2048;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 301U);
+}
+
+// UB 容量项接管: 扣 DCache 后仅 4096B, int32 单核容量约 416 个前缀和
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_UbCapacity_Ub)
+{
+    const int64_t m = 400;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 303U, 128 * 1024 + 4096);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_UbCapacity_Gm)
+{
+    const int64_t m = 512;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 301U, 128 * 1024 + 4096);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)

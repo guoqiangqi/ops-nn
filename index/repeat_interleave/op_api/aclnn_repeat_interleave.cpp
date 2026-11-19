@@ -308,12 +308,12 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
 }
 
 // 非连续视图输入走 SIMT 路径的判定:
-// 1. SIMT kernel/tiling 仅存在于 ascend950(arch35), 其他 soc 回退物化路径;
+// 1. SIMT kernel/tiling 仅存在于 RegBase 架构(含 Ascend950/350、Ascend960 A6 等), 其他 soc 回退物化路径;
 // 2. x 视图 stride 非连续; 3. 无零 stride(broadcast/expand 视图回退老路径);
 // 4. 维度不超过 4;
 static bool isSupportNCNonContiguousPath(const aclTensor* self, int64_t axis, int64_t outputSize)
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
     if (op::IsContiguous(self)) {
@@ -586,7 +586,7 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     auto repeatsContiguous = InitializeTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // SIMT 为 ascend950 专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
+    // SIMT 为 RegBase(950/A6 等)专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
     const aclTensor* repeatInterleaveOut = nullptr;
     if (!isSupportNC && IsRepeatInterleaveV2Support(selfInput, repeatsContiguous, dim, outputSize)) {
         repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsContiguous, dim, outputSize,
@@ -732,7 +732,7 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
         CHECK_RET(repeatsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // SIMT 为 ascend950 专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
+    // SIMT 为 RegBase(950/A6 等)专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
     const aclTensor* repeatInterleaveOut = nullptr;
     if (!isSupportNC && IsRepeatInterleaveV2Support(selfInput, repeatsTensor, dim, outputSize)) {
         repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsTensor, dim, outputSize, uniqueExecutor.get());

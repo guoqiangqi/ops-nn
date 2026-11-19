@@ -29,9 +29,10 @@ constexpr int64_t INT32_MAX_BOUND = 2147483647;
 constexpr int64_t INT64_MAX_BOUND = std::numeric_limits<int64_t>::max();
 constexpr int64_t ALIGN_32 = 32;
 constexpr int64_t THREAD_NUM_MAX = 2048;
-constexpr int64_t SIMT_DCACHE_SIZE = 128 * 1024;     // SIMT占用UB作DCache
-constexpr int64_t CUMSUMUB_REPEATS_THRESHOLD = 8192; // repeats 字节数小于 8K 时前缀和放 UB(cumsum 同款)
-constexpr int64_t CUMSUMUB_UB_RESERVED = 512;        // UB 参数区等固定小开销预留
+constexpr int64_t SIMT_DCACHE_SIZE = 128 * 1024; // SIMT占用UB作DCache
+constexpr int64_t CUMSUMUB_REPEATS_THRESHOLD = 8192; // UB 路由性能经验上限: repeats 字节数小于 8K 时冗余扫描更划算
+constexpr int64_t CUMSUMUB_UB_RESERVED = 512; // UB 参数区/对齐等固定开销兜底
+constexpr int64_t SIMT_UB_PARAM_BUF_NUM = 4;  // outStrides/outMagic/outShift/xStrides 四个参数 buffer
 } // namespace
 
 bool RepeatInterleaveTilingKernelSimt::IsCapable()
@@ -60,7 +61,6 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto sysWorkspace = ascendcPlatform.GetLibApiWorkSpaceSize();
 
     int64_t repeatAxisDim = repeatAxisSize_;
     int64_t userSize = 0;
@@ -76,15 +76,16 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
             prefixSize = repeatAxisDim * idxBytes;
             coreSumSize = cumSumCoreNum_ * idxBytes;
         }
+        // 与 GPU 参考实现对齐: PyTorch CUDA repeat_interleave 同样在 GM 物化"每个输出行的源行 id"表
+        // (aten/src/ATen/native/cuda/Repeat.cu::compute_cuda_kernel 写 result_ptr[j] = i)。
         int64_t srcRowTabSize = totalRepeatSum_ * idxBytes;
         srcRowTabOffset_ = prefixSize + coreSumSize;
         userSize = prefixSize + coreSumSize + srcRowTabSize;
     }
-    sysWorkspace += static_cast<uint64_t>(userSize);
 
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize() + static_cast<uint64_t>(userSize);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -251,21 +252,29 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
     }
 
     // 前缀和 GM/UB 路由(cumsum 同款): 小 repeats 走 UB 每核冗余扫描, 大 repeats 走 CumSumExclusive
-    // GM 多核分片; 标量 repeats 为仿射, 两者都不走。UB 预算按统一宽度(命中 int64 时 V=8B)
+    // GM 多核分片; 标量 repeats 为仿射, 两者都不走。UB 门槛取两个上限的较小值:
+    //   1) 按剩余 UB 反推的单核前缀容量(换芯片 UB 变小时自动收紧, 保证不越界);
+    //   2) 8K 性能经验上限(UB 路线每核冗余扫描全量 M, M 过大不如 GM 多核分片划算)。
     prefixInUb_ = 0;
+    maxPrefixByUb_ = 0;
+    maxPrefixInUb_ = 0;
     if (isRepeatScalar_ == 0) {
-        int64_t repeatsBytes = repeatAxisSize_ * static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
-        int64_t vBytes = useInt64_ ? sizeof(int64_t) : sizeof(int32_t);
-        // UB 预算: repeats 源 + 扫描暂存; U=int32/V=int64(cast)另有独立 prefix 缓冲
-        int64_t ubNeed = Ops::Base::CeilAlign(repeatsBytes, ALIGN_32) +
-                         Ops::Base::CeilAlign(repeatAxisSize_ * vBytes, ALIGN_32) + 64;
-        if (repeatDtype_ == ge::DT_INT32 && useInt64_) {
-            ubNeed += Ops::Base::CeilAlign(repeatAxisSize_ * vBytes,
-                                           ALIGN_32); // 此时需要cast，在UB上重新开辟了一块空间
-        }
-        if (repeatsBytes < CUMSUMUB_REPEATS_THRESHOLD && ubNeed + CUMSUMUB_UB_RESERVED <= ubSize_) {
-            prefixInUb_ = 1;
-        }
+        int64_t uBytes = static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
+        int64_t vBytes = useInt64_ ? static_cast<int64_t>(sizeof(int64_t)) : static_cast<int64_t>(sizeof(int32_t));
+        bool isCast = (repeatDtype_ == ge::DT_INT32 && useInt64_);
+        // 每元素: repeats 源(U) + 扫描暂存(V); int32→int64 cast 另有独立前缀缓冲(V)
+        int64_t perElemBytes = uBytes + vBytes + (isCast ? vBytes : 0);
+        // kernel InitBuffer: 每个数据 buffer = CeilAlign(M * bytes, 32) + 32, 上界为 M * bytes + 63;
+        // 4 个参数 buffer 各按 32B 对齐(TPipe InitBuffer 统一按 32B 向上取整)
+        int64_t dataBufCnt = isCast ? 3 : 2;
+        int64_t fixedUb = dataBufCnt * (ALIGN_32 + ALIGN_32 - 1) + SIMT_UB_PARAM_BUF_NUM * ALIGN_32;
+        int64_t availUb = ubSize_ - fixedUb - CUMSUMUB_UB_RESERVED;
+        maxPrefixByUb_ = (availUb > 0 && perElemBytes > 0) ? availUb / perElemBytes : 0;
+        // -1 保持原 repeatsBytes < 8192 的严格边界
+        int64_t maxPrefixByPerf = uBytes > 0 ? (CUMSUMUB_REPEATS_THRESHOLD - 1) / uBytes : 0;
+        // 最小值保护: 容量上限与性能上限取 min, 任一不满足即落 GM 档
+        maxPrefixInUb_ = std::min(maxPrefixByUb_, maxPrefixByPerf);
+        prefixInUb_ = (repeatAxisSize_ <= maxPrefixInUb_) ? 1 : 0;
     }
     // 连续轴合并只改变下发给 kernel 的内部 rank/axis/strides，不改变算子输出 shape/M/R。
     // 合并失败时退回原始视图表示，保证功能不受影响。
@@ -337,6 +346,8 @@ void RepeatInterleaveTilingKernelSimt::DumpSimtTilingInfo()
     info << ", isRepeatScalar: " << isRepeatScalar_;
     info << ", repeatsCount: " << repeatsCount_;
     info << ", prefixInUb: " << prefixInUb_;
+    info << ", maxPrefixByUb: " << maxPrefixByUb_;
+    info << ", maxPrefixInUb: " << maxPrefixInUb_;
     info << ", cumSumCoreNum: " << cumSumCoreNum_;
     info << ", srcRowTabOffset: " << srcRowTabOffset_;
     info << ", outStrides: [" << simtOutStrides_[0] << " " << simtOutStrides_[1] << " " << simtOutStrides_[2] << " "

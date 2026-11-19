@@ -7,7 +7,7 @@
 | 项 | 值 |
 |---|---|
 | 代码基线 | `repeat_interleave_nc_single_commit`，HEAD `e38a1f1de` |
-| 适用架构 | DAV_3510（Ascend950 / Ascend350），本目录算子仅注册 `ascend950`、`ascend350` |
+| 适用架构 | RegBase（DAV_3510/9201/9202，含 Ascend950/350、Ascend960 A6 等），本目录算子注册 `ascend950`、`ascend350`、`ascend960dt`、`ascend960pr` |
 | 涉及接口 | `aclnnRepeatInterleaveWithDim`、`aclnnRepeatInterleaveIntWithDim` |
 | tiling key | `301`、`302`、`303`、`304` |
 | 相关源码 | `index/repeat_interleave/op_api`、`op_host/arch35`、`op_kernel/arch35` |
@@ -52,7 +52,7 @@ storage     = 原 tensor 的存储
 | 输出 | `ViewCopy` 到 `out` | `ViewCopy` 到 `out` |
 | 额外 GM 流量 | 视图物化一次 | 无物化 |
 
-旧路径对任意 rank、任意 stride 都正确（代价是物化）；新路径只对 **DAV_3510、rank 1~4、非零 stride** 的视图启用，其余仍回退旧路径。
+旧路径对任意 rank、任意 stride 都正确（代价是物化）；新路径只对 **RegBase（含 Ascend950/350、Ascend960 A6 等）、rank 1~4、非零 stride** 的视图启用，其余仍回退旧路径。
 
 ---
 
@@ -117,7 +117,7 @@ storage     = 原 tensor 的存储
 ```cpp
 static bool isSupportNCNonContiguousPath(const aclTensor* self, int64_t axis, int64_t outputSize)
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
     if (op::IsContiguous(self)) {
@@ -139,7 +139,7 @@ static bool isSupportNCNonContiguousPath(const aclTensor* self, int64_t axis, in
 
 | 条件 | 取值 | 目的 | 不满足时 |
 |---|---|---|---|
-| 架构 | `DAV_3510` | SIMT kernel/tiling 仅在该 arch 提供 | 物化后走通用路径 |
+| 架构 | `Ops::NN::AclnnUtil::IsRegbase()` | SIMT kernel/tiling 仅在 RegBase 架构提供 | 物化后走通用路径 |
 | 连续性 | `!op::IsContiguous(self)` | 只加速真正非连续的视图 | 连续输入直接走通用路径 |
 | rank | `1 ≤ rank ≤ 4` | 与 tiling/kernel 的 stride 数组容量一致 | 物化 |
 | stride | 所有维 `stride != 0` | 排除 broadcast/expand 视图（零 stride） | 物化 |
@@ -174,7 +174,7 @@ selfInput = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStor
 | 视图直传 | `CreateView` | `CreateView` |
 | V2 选择 | `!isSupportNC && IsRepeatInterleaveV2Support(...)` | 同左 |
 
-`IntToTensor` 在 regbase（DAV_3510）上走 `FVector<int64_t>` + `ConvertToTensor`，在非 regbase 上走 `AllocScalar` + `BroadcastTo`；NC 路径只会在 regbase 出现。
+`IntToTensor` 在 regbase（950/A6 等）上走 `FVector<int64_t>` + `ConvertToTensor`，在非 regbase 上走 `AllocScalar` + `BroadcastTo`；NC 路径只会在 regbase 出现。
 
 ### 3.4 repeats 的处理
 
@@ -195,7 +195,7 @@ selfInput = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStor
 4. 计算后 BOOL cast 回来；
 5. `ViewCopy` 到 `out`。
 
-这条路径覆盖：非 DAV_3510、连续输入、rank > 4、含零 stride 的视图、以及所有无 dim 接口。
+这条路径覆盖：非 RegBase、连续输入、rank > 4、含零 stride 的视图、以及所有无 dim 接口。
 
 ### 3.7 aclnn 层源码索引
 
@@ -353,22 +353,28 @@ tensor repeats 需要先得到前缀和；标量 repeats 不需要（源行可�
 
 | 路由 | 条件 | 前缀和来源 | 跨核依赖 |
 |---|---|---|---|
-| GM | `repeatsBytes ≥ 8192` 或 UB 预算不足 | apt 侧 `CumSumExclusive` 多核分片 | `SyncAll` |
-| UB | `repeatsBytes < 8192` 且 UB 预算足够 | 本核 `ScanPrefixUb` 冗余扫描 | 无 |
+| GM | `M > maxPrefixInUb`（容量或 8K 性能上限不足） | apt 侧 `CumSumExclusive` 多核分片 | `SyncAll` |
+| UB | `M <= maxPrefixInUb` | 本核 `ScanPrefixUb` 冗余扫描 | 无 |
 | 标量 | `isRepeatScalar_ == 1` | 不需要 | 无 |
 
-路由判定（`repeat_interleave_tiling_simt.cpp:274-289`）：
+路由判定（`repeat_interleave_tiling_simt.cpp:254-278`）：
 
 ```text
-repeatsBytes = M * sizeof(repeatDtype)
-ubNeed = align(repeatsBytes, 32) + align(M * V, 32) + 64
-if (repeatDtype == INT32 && useInt64_) {
-    ubNeed += align(M * V, 32)        // int32 → int64 的独立前缀缓冲
-}
-prefixInUb = (repeatsBytes < 8192) && (ubNeed + 512 <= ubSize_)
+uBytes = sizeof(repeatDtype)
+vBytes = sizeof(V)                       // 4 或 8
+isCast = (repeatDtype == INT32 && useInt64_)
+perElem = uBytes + vBytes + (isCast ? vBytes : 0)
+dataBufCnt = isCast ? 3 : 2
+fixedUb = dataBufCnt * (32 + 31) + 4 * 32   // 每个数据 buffer +32 padding、≤31 对齐余量；4 个参数 buffer
+availUb = ubSize_ - fixedUb - 512
+
+maxPrefixByUb = availUb > 0 ? availUb / perElem : 0   // 按剩余 UB 反推单核前缀容量
+maxPrefixByPerf = (8192 - 1) / uBytes                 // 8K 性能经验上限(保持原 < 边界)
+maxPrefixInUb = min(maxPrefixByUb, maxPrefixByPerf)   // 最小值保护
+prefixInUb = (M <= maxPrefixInUb)
 ```
 
-`ubSize_` 是扣除 128KB DCache 后的可用 UB；`+512` 是参数区等固定开销预留。`CumSumTiling()` 还有一个 16KB 阈值：`M * sizeof(repeatDtype) < 16384` 时只开 1 个核做前缀和，否则按 `totalCoreNum` 分片；这组 `cumSum*` 字段只被 GM 档消费，UB 档仍会计算但不会使用。
+`ubSize_` 是扣除 128KB DCache 后的可用 UB；容量项保证换到 UB 更小的芯片时不会越界，`8K` 项保证 UB 路线的冗余扫描仍然划算。`CumSumTiling()` 还有一个 16KB 阈值：`M * sizeof(repeatDtype) < 16384` 时只开 1 个核做前缀和，否则按 `totalCoreNum` 分片；这组 `cumSum*` 字段只被 GM 档消费，UB 档仍会计算但不会使用。
 
 ### 4.7 workspace 布局
 
@@ -392,6 +398,9 @@ userWs
 ```
 
 GM 档的三段没有做 32B 对齐：prefix/coreSum 由 `DataCopyPad` 写入，srcRowTab 由 SIMT 标量逐元素读写，都不要求 32B 对齐；这与 Norm/Repeat 老路径的裸拼口径一致。UB 档的 `ScanPrefixUb` 里的 UB buffer 仍然按 32B 对齐分配。
+
+`srcRowTab` 与 GPU 参考实现对齐：PyTorch CUDA `repeat_interleave` 同样在 GM 物化“每个输出行的源行 id”表（`aten/src/ATen/native/Repeat.h` 先算 cumsum，`aten/src/ATen/native/cuda/Repeat.cu::compute_cuda_kernel` 写 `result_ptr[j] = i`），再用该表做 `index_select`。
+
 
 ### 4.8 tiling key
 
@@ -720,7 +729,7 @@ for (i = gid; i < M; i += stride) { ... }
 
 ### 9.1 现状
 
-- `index/repeat_interleave/tests/ut/op_api` 有若干 `self not contiguous` 用例（如 `test_aclnn_repeat_interleave_with_dim.cpp`、`test_aclnn_repeat_interleave_int_with_dim.cpp`），但若 UT 运行的平台不是 DAV_3510，实际走的是物化路径，未覆盖 SIMT 门控。
+- `index/repeat_interleave/tests/ut/op_api` 有若干 `self not contiguous` 用例（如 `test_aclnn_repeat_interleave_with_dim.cpp`、`test_aclnn_repeat_interleave_int_with_dim.cpp`），但若 UT 运行的平台不是 RegBase，实际走的是物化路径，未覆盖 SIMT 门控。
 - `index/repeat_interleave/tests/ut/op_host/arch35/test_repeat_interleave_tiling.cpp` 只引用了 `repeat_interleave_tiling_normal.h`，未构造 `isView_`/stride，也没有断言 key 301~304。
 - `tests/st/arch35/*.csv` 的输入都是连续 shape，没有非连续 stride 用例。
 - 按提交说明，当时验证为：ophost UT 29/29、opkernel ascend950 构建 SUCCESS、opapi UT 48/50（2 例环境基线失败）。这些结果不覆盖上表的 NC 分支。
