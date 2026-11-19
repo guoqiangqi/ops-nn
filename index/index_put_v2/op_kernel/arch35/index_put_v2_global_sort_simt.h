@@ -62,11 +62,13 @@ __simt_callee__ inline void GlobalSortSimtOffsets(int64_t sliceLinearOffset, uin
     // Nonempty slices have positive sizes and offsets within INT64_MAX, as checked by host tiling.
     const auto* axisDivMagic = reinterpret_cast<__ubuf__ const uint64_t*>(sliceLayout + SIMT_LAYOUT_DIV_MAGIC_OFFSET);
     const auto* axisDivShift = reinterpret_cast<__ubuf__ const uint64_t*>(sliceLayout + SIMT_LAYOUT_DIV_SHIFT_OFFSET);
-    // Decode the logical flattened slice offset from the last dimension to the first.
-    uint64_t remainingSliceOffset = static_cast<uint64_t>(sliceLinearOffset);
     selfSliceOffsetElements = 0;
     valueSliceOffsetElements = 0;
-    for (uint32_t dimIndex = sliceDimCount; dimIndex-- > 0;) {
+    if (sliceDimCount == 0)
+        return;
+    // Decode inner axes only. The outermost coordinate is the remaining offset, without division.
+    uint64_t remainingSliceOffset = static_cast<uint64_t>(sliceLinearOffset);
+    for (uint32_t dimIndex = sliceDimCount; dimIndex-- > 1;) {
         const uint64_t axisSize = static_cast<uint64_t>(sliceLayout[dimIndex]);
         const uint64_t quotient = Simt::UintDiv(remainingSliceOffset, axisDivMagic[dimIndex], axisDivShift[dimIndex]);
         const int64_t dimCoordinate = static_cast<int64_t>(remainingSliceOffset - quotient * axisSize);
@@ -74,6 +76,10 @@ __simt_callee__ inline void GlobalSortSimtOffsets(int64_t sliceLinearOffset, uin
         selfSliceOffsetElements += dimCoordinate * sliceLayout[SIMT_LAYOUT_SELF_STRIDE_OFFSET + dimIndex];
         valueSliceOffsetElements += dimCoordinate * sliceLayout[SIMT_LAYOUT_VALUE_STRIDE_OFFSET + dimIndex];
     }
+    // A single effective axis uses this direct strided address calculation for the whole slice.
+    selfSliceOffsetElements += static_cast<int64_t>(remainingSliceOffset) * sliceLayout[SIMT_LAYOUT_SELF_STRIDE_OFFSET];
+    valueSliceOffsetElements += static_cast<int64_t>(remainingSliceOffset) *
+                                sliceLayout[SIMT_LAYOUT_VALUE_STRIDE_OFFSET];
 }
 
 template <typename T, typename KeyT, typename PermT, bool ACCUMULATE>
@@ -234,23 +240,46 @@ __aicore__ inline void GlobalSortSimtProcess(TPipe& pipe, GM_ADDR valuesGm, GM_A
                                                            tilingData.rowTailBlockFactor :
                                                            tilingData.rowBlockFactor) :
                                      0;
+    uint32_t effectiveSliceDims = 0;
     if (rowPartitionId < tilingData.rows) {
-        // Prepare each axis once per active block; both LocalRuns and Merge reuse these parameters.
+        // Compact the local layout only; logical column numbers and tilingData remain unchanged.
         for (uint32_t dimIndex = 0; dimIndex < tilingData.sliceDims; ++dimIndex) {
-            sliceLayout.SetValue(dimIndex, tilingData.sliceSize[dimIndex]);
-            sliceLayout.SetValue(SIMT_LAYOUT_SELF_STRIDE_OFFSET + dimIndex, tilingData.sliceSelfStride[dimIndex]);
-            sliceLayout.SetValue(SIMT_LAYOUT_VALUE_STRIDE_OFFSET + dimIndex, tilingData.sliceValueStride[dimIndex]);
+            int64_t axisSize = tilingData.sliceSize[dimIndex];
+            if (axisSize == 1)
+                continue;
+            const int64_t selfStride = tilingData.sliceSelfStride[dimIndex];
+            const int64_t valueStride = tilingData.sliceValueStride[dimIndex];
+            if (effectiveSliceDims > 0) {
+                const uint32_t outerAxis = effectiveSliceDims - 1;
+                const int64_t outerSize = sliceLayout.GetValue(outerAxis);
+                // Host guarantees positive sizes and nonnegative strides; check each product before merging.
+                const int64_t maxMergeFactor = INT64_MAX / axisSize;
+                if (outerSize <= maxMergeFactor && selfStride <= maxMergeFactor && valueStride <= maxMergeFactor &&
+                    sliceLayout.GetValue(SIMT_LAYOUT_SELF_STRIDE_OFFSET + outerAxis) == axisSize * selfStride &&
+                    sliceLayout.GetValue(SIMT_LAYOUT_VALUE_STRIDE_OFFSET + outerAxis) == axisSize * valueStride) {
+                    axisSize *= outerSize;
+                    --effectiveSliceDims;
+                }
+            }
+            sliceLayout.SetValue(effectiveSliceDims, axisSize);
+            sliceLayout.SetValue(SIMT_LAYOUT_SELF_STRIDE_OFFSET + effectiveSliceDims, selfStride);
+            sliceLayout.SetValue(SIMT_LAYOUT_VALUE_STRIDE_OFFSET + effectiveSliceDims, valueStride);
+            ++effectiveSliceDims;
+        }
+        // Only inner axes require magic/shift; rank 0/1 needs no per-axis division parameters.
+        for (uint32_t dimIndex = 1; dimIndex < effectiveSliceDims; ++dimIndex) {
             uint64_t axisDivMagic = 0, axisDivShift = 0;
-            GetUintDivMagicAndShift(axisDivMagic, axisDivShift, static_cast<uint64_t>(tilingData.sliceSize[dimIndex]));
+            GetUintDivMagicAndShift(axisDivMagic, axisDivShift, static_cast<uint64_t>(sliceLayout.GetValue(dimIndex)));
             sliceDivParams.SetValue(SIMT_LAYOUT_DIV_MAGIC_OFFSET + dimIndex, axisDivMagic);
             sliceDivParams.SetValue(SIMT_LAYOUT_DIV_SHIFT_OFFSET + dimIndex, axisDivShift);
         }
         DataSyncBarrier<MemDsbT::UB>();
         uint64_t sliceDivMagic = 0, sliceDivShift = 0;
-        GetUintDivMagicAndShift(sliceDivMagic, sliceDivShift, static_cast<uint64_t>(tilingData.a));
+        if (tilingData.m > 1)
+            GetUintDivMagicAndShift(sliceDivMagic, sliceDivShift, static_cast<uint64_t>(tilingData.a));
         asc_vf_call<GlobalSortSimtLocalRuns<T, KeyT, PermT, ACCUMULATE>>(
             dim3(GLOBAL_SORT_PHASE3_THREADS), sortedRowBegin, sortedRowEnd, tilingData.m, tilingData.a,
-            tilingData.indexedValueStride, tilingData.sliceDims, rowPartitionId, tilingData.rows,
+            tilingData.indexedValueStride, effectiveSliceDims, rowPartitionId, tilingData.rows,
             tilingData.edgeSlotPitch / sizeof(float), sliceDivMagic, sliceDivShift, sliceLayoutUbPtr, sortedKeysGm,
             originalUpdateRowsGm, reinterpret_cast<__gm__ const T*>(valuesGm), outputGmPtr, edgeKeyMetaGm,
             edgePartialSumsGm);
@@ -262,7 +291,7 @@ __aicore__ inline void GlobalSortSimtProcess(TPipe& pipe, GM_ADDR valuesGm, GM_A
             if (rowPartitionId < tilingData.rows)
                 asc_vf_call<GlobalSortSimtMerge<T, KeyT>>(
                     dim3(GLOBAL_SORT_PHASE3_THREADS), sortedRowBegin, sortedRowEnd, tilingData.m, tilingData.a,
-                    tilingData.sliceDims, rowPartitionId, tilingData.rows, tilingData.edgeSlotPitch / sizeof(float),
+                    effectiveSliceDims, rowPartitionId, tilingData.rows, tilingData.edgeSlotPitch / sizeof(float),
                     sliceLayoutUbPtr, sortedKeysGm, outputGmPtr, edgeKeyMetaGm, edgePartialSumsGm);
         }
     }

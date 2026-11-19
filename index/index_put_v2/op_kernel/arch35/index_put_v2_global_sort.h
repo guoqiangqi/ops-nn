@@ -275,7 +275,7 @@ public:
             const int64_t remainingSliceElements = sliceEndOffset_ - sliceTileOffset;
             const uint32_t tileElementCount = tilingData_.ubFactor < remainingSliceElements ? tilingData_.ubFactor :
                                                                                               remainingSliceElements;
-            // MTE3 may still be reading the previous boundary partial from the sum buffer.
+            // MTE3 may still be reading the previous FP32 final result from the sum buffer.
             if (sumCopyOutPending_) {
                 const event_t copyOutToVectorEvent = static_cast<event_t>(
                     GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
@@ -392,10 +392,22 @@ private:
             edgeKeyMetaGm_[edgeSlotIndex * EDGE_META_SLOT_ELEMENTS]);
     }
     // SIMD admission guarantees contiguous, matching self/value slices: column offset is direct.
-    // Keep old-self addition and the final dtype conversion together, after update reduction.
+    // Add old self once, after update reduction: FP32 uses the final writer's atomic store.
     __aicore__ inline void AddSelfAndStoreTile(int64_t outputSliceBaseOffset, int64_t sliceTileOffset,
                                                uint32_t tileElementCount)
     {
+        if constexpr (ACCUMULATE && std::is_same<T, float>::value) {
+            // Both complete local runs and merged boundary runs arrive with the full FP32 update sum.
+            const event_t vectorToCopyOutEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(vectorToCopyOutEvent);
+            WaitFlag<HardEvent::V_MTE3>(vectorToCopyOutEvent);
+            SetAtomicAdd<float>();
+            CopyOut(outputGm_[outputSliceBaseOffset + sliceTileOffset], sumLocal_, tileElementCount);
+            SetAtomicNone(); // Subsequent boundary-partial stores must use ordinary writes.
+            // Existing MTE3_V waits protect sum reuse; WaitForPendingStores protects kernel exit.
+            sumCopyOutPending_ = true;
+            return;
+        }
         // Wait for readers before reusing the value scratch buffer for this GM load.
         if (valueVectorReadPending_) {
             const event_t vectorToCopyInEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
