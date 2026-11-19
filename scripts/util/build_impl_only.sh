@@ -78,11 +78,26 @@ rm -f "${CRLF_LIST}"
 
 # Generate ops_config.txt for dependency closure (preprocess only).
 EXPERIMENTAL=FALSE
+CANN3RD_ARG=""
 for arg in "$@"; do
-  if [[ "${arg}" == "--experimental" ]]; then
-    EXPERIMENTAL=TRUE
-  fi
+  case "${arg}" in
+    --experimental) EXPERIMENTAL=TRUE ;;
+    --cann_3rd_lib_path=*) CANN3RD_ARG="${arg#*=}" ;;
+  esac
 done
+
+# 调用方显式指定的 third_party 路径优先；未指定时回退仓库自带 third_party。
+# 注意：preprocess 的 cmake 同样会触发 cann-cmake 获取，因此这里必须尽早确定。
+CANN3RD="${CANN3RD_ARG:-${SRC_ROOT}/third_party}"
+if [[ -d "${CANN3RD}/cann-cmake" || -f "${CANN3RD}/cmake-master-058.tar.gz" ]]; then
+  echo "[impl-only] cann_3rd_lib_path=${CANN3RD} (cann-cmake: local)"
+else
+  echo "[impl-only][WARN] cann_3rd_lib_path=${CANN3RD} (cann-cmake: MISSING, will fetch from gitcode)"
+  if [[ "${OPS_NN_OFFLINE:-0}" == "1" ]]; then
+    echo "[impl-only][ERROR] offline build requires \${cann_3rd_lib_path}/cann-cmake or cmake-master-058.tar.gz" >&2
+    exit 1
+  fi
+fi
 
 # ops_config.txt 只与仓库内容有关，与 --ops 无关：缓存后可直接复用，
 # 省掉每次 10-16s 的 cmake 预处理。仓库变更时设 OPS_NN_REUSE_OPS_CONFIG=0。
@@ -97,7 +112,7 @@ else
     cd "${SHADOW}/build"
     cmake \
       -DENABLE_ASAN=FALSE \
-      -DCANN_3RD_LIB_PATH="${SRC_ROOT}/third_party" \
+      -DCANN_3RD_LIB_PATH="${CANN3RD}" \
       -DENABLE_EXPERIMENTAL="${EXPERIMENTAL}" \
       -DENABLE_CCACHE=TRUE \
       -DENABLE_OP_KERNEL=FALSE \
@@ -209,8 +224,6 @@ for arg in "$@"; do
     *) ARGS+=("${arg}") ;;
   esac
 done
-# 调用方显式指定的 third_party 路径优先保留；未指定时回退仓库自带 third_party
-CANN3RD="${CANN3RD_ARG:-${SRC_ROOT}/third_party}"
 if [[ "${HAS_NO_FORCE}" != "TRUE" ]]; then
   ARGS+=("--no_force")
 fi
