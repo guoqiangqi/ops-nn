@@ -597,7 +597,11 @@ struct CopyOutTool {
             outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutputT*>(yAddr) + batchOutOff + nOutOff);
             fixpipeParams.dstStride = static_cast<uint32_t>(effectiveCout);
             fixpipeParams.params.ndNum = fpDnNum;
-            fixpipeParams.params.srcNdStride = (fpDnNum == 1) ? 0 : AlignB(curM, GM0);
+            // Row-split: consecutive dn blocks start curM (raw curWo) apart in the
+            // dense L0C m layout (m = h * curWo + w). Never pad this stride to GM0 —
+            // an over-aligned stride misreads L0C when curWo is not a multiple of 16
+            // and faults the fixpipe (mirrors the legacy raw currentWoL0 stride).
+            fixpipeParams.params.srcNdStride = (fpDnNum == 1) ? 0 : curM;
             fixpipeParams.params.dstNdStride = fpDstDnStride * effectiveCout;
         } else {
             uint64_t nOutOff = (groupCoutOff + blockCtx.nIdxStart + nOff) * hwOut;
@@ -605,8 +609,8 @@ struct CopyOutTool {
             outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutputT*>(yAddr) + batchOutOff + nOutOff);
             fixpipeParams.dstStride = static_cast<uint32_t>(hwOut);
             fixpipeParams.params.dnNum = fpDnNum;
-            fixpipeParams.params.srcNzMatrixStride = (fpDnNum == 1) ? (curMAlign * CeilDiv(actualCo, GM0)) :
-                                                                      AlignB(curM, GM0);
+            // Row-split: raw curM stride between dn starts in L0C (see NHWC branch).
+            fixpipeParams.params.srcNzMatrixStride = (fpDnNum == 1) ? (curMAlign * CeilDiv(actualCo, GM0)) : curM;
             fixpipeParams.params.dstDnMatrixStride = fpDstDnStride;
             fixpipeParams.params.srcNzC0Stride = 1;
         }
