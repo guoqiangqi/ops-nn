@@ -27,15 +27,33 @@ class TestBinaryTaskGeneratorStatus(unittest.TestCase):
         (self.root / "wrapper.sh").write_bytes(SCRIPT.read_bytes())
         (self.root / "get_threadnum_with_op.sh").write_text("", encoding="utf-8")
         (self.root / "build_binary_opc_gen_task.sh").write_text(
-            '#!/bin/bash\necho generator-output\nexit "$GENERATOR_RC"\n', encoding="utf-8")
+            '#!/bin/bash\necho generator-output\nexit "$GENERATOR_RC"\n',
+            encoding="utf-8",
+        )
 
     def run_wrapper(self, generator_status):
         env = os.environ.copy()
         env["GENERATOR_RC"] = str(generator_status)
         env["TEST_PYTHON"] = sys.executable
-        return subprocess.run([BASH, "wrapper.sh", "Example", "ascend950", "build", "Release",
-                               "OFF", "OFF", "OFF", "bisheng_flags=", "kernel_template_input="],
-                              cwd=self.root, env=env, capture_output=True, text=True)
+        return subprocess.run(
+            [
+                BASH,
+                "wrapper.sh",
+                "Example",
+                "ascend950",
+                "build",
+                "Release",
+                "OFF",
+                "OFF",
+                "OFF",
+                "bisheng_flags=",
+                "kernel_template_input=",
+            ],
+            cwd=self.root,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
 
     def test_generator_failure_is_returned(self):
         result = self.run_wrapper(37)
@@ -51,12 +69,16 @@ class TestBinaryTaskGeneratorStatus(unittest.TestCase):
     def test_missing_config_failure_reaches_wrapper(self):
         source = SCRIPT.parent
         (self.root / "gen_opc_json_with_impl_mode.py").write_bytes(
-            (source / "gen_opc_json_with_impl_mode.py").read_bytes())
+            (source / "gen_opc_json_with_impl_mode.py").read_bytes()
+        )
         (self.root / "binary_util").mkdir()
-        (self.root / "binary_util/util.py").write_bytes((source / "binary_util/util.py").read_bytes())
+        (self.root / "binary_util/util.py").write_bytes(
+            (source / "binary_util/util.py").read_bytes()
+        )
         (self.root / "build_binary_opc_gen_task.sh").write_text(
             '#!/bin/bash\n"$TEST_PYTHON" gen_opc_json_with_impl_mode.py missing.json out.json high_performance\n',
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         result = self.run_wrapper(0)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ori_json doesnt exist", result.stdout)

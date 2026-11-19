@@ -13,6 +13,7 @@
 """
 gen_opc_json_with_impl_mode.py
 """
+
 import sys
 import os
 import json
@@ -40,7 +41,6 @@ def main(ori_json, new_json, impl_mole):
     wr_json(binary_json, new_json)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     if main(sys.argv[1], sys.argv[2], sys.argv[3]) is False:
         sys.exit(1)
-

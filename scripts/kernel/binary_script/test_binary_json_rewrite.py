@@ -90,14 +90,14 @@ class BinaryJsonRewriteTest(unittest.TestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ori_json doesnt exist", result.stdout)
-        self.assertEqual(json.loads(output.read_text(encoding="utf-8")), {"stale": True})
+        self.assertEqual(
+            json.loads(output.read_text(encoding="utf-8")), {"stale": True}
+        )
 
     def test_missing_split_input_returns_failure(self):
         missing = self.directory / "missing.json"
 
-        result = self.run_script(
-            "gen_opc_json_with_threadnum.py", missing, "2"
-        )
+        result = self.run_script("gen_opc_json_with_threadnum.py", missing, "2")
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ori_json doesnt exist", result.stdout)
