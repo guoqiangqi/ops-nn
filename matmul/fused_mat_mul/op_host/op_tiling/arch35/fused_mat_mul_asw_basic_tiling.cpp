@@ -289,7 +289,9 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const char* opTypePtr = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     std::string opType = opTypePtr == nullptr ? "" : opTypePtr;
-    // relu/empty(主线)与add/mul(本分支)同切TENSOR_LEVEL; add/mul无需平台判断.
+    // relu/empty/sigmoid use TENSOR_LEVEL on 3510/920x. s8s4 (npuArch==DAV_RESV) stays
+    // BASIC_LEVEL: the FIXED_POINT kernel only dispatches BASIC/HIGH, and TBE looks up
+    // BASIC+FOR_BATCH+RELU (key 352321537) in tiling_struct_expr_map.
     MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
     if ((opType == "relu" || opType.empty() || opType == "sigmoid") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
