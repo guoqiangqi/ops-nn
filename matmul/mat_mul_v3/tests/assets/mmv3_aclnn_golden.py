@@ -279,20 +279,17 @@ class AclnnAddmmTestSpec:
                 else bias_term
             )
 
-        # 950 fmm(add) 单kernel路由。高性能模式的 epilogue 精度随输入布局区分(实测):
-        #   全连续 -> acc 舍回 C 域(mm round 到 out dtype)再融合(连续 case 74% 实证, 4b121bc3b)
-        #   任一标准转置 -> Blaze 转置模板 fp32 累加器直通融合, 无中间 round
-        #     (bf16 双转置 case 实测 74%: acc-round 建模与设备差 mm 1 ULP, mismatch ~26%)
-        # 不携带 alpha/beta(门禁已限 α=β=1 eps 内, 缩放被设备丢弃)。
-        # 注: baddbmm 一级(同一直调链)的转置行为未实证(其回归全绿, 无 bf16 转置
-        # 一级 case 暴露), 若未来暴露参照本修复按布局区分。
+        # 950 fmm(add) 单kernel路由：高性能模式(innerPrecise=HIGH_PERFORMANCE,
+        # cmt=0 时) mm 的 acc 累加值先舍回 C 域(round 到 out dtype)再融合 self
+        # ——连续与标准转置模板统一 acc-round 语义(master golden 同款建模实机
+        # PASS 实证; 762a63fd5 的"转置直通"假设错误, 已回滚)。不携带 alpha/beta
+        # (门禁已限 α=β=1 eps 内, 缩放被设备丢弃)。
         if _fmm_add_supported(self, mat1, mat2, out, alpha, beta, cubeMathType, kwargs):
-            mm_all_contig = _is_contiguous(mat1) and _is_contiguous(mat2)
             matmul_result = _kernel_bmm(
                 mat1_np,
                 mat2_np,
                 cubeMathType=cubeMathType,
-                out_dtype=out_dtype if mm_all_contig else None,
+                out_dtype=out_dtype,
                 **kwargs,
             )
             add_result = matmul_result.astype(np.float32) + self_np.astype(np.float32)
