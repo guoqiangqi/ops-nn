@@ -514,7 +514,7 @@ protected:
                                               tiling.nwseg, currentBand.conv1Tile.n);
             splitFirstInputLoad = inputLoadSpec.n == 2;
             LoadInitialInput();
-            inputL1Ready.set();
+            inputL1Ready.set<0>();
             // 头开销（借鉴 PreloadBootstrap 的“首发重叠”）：输入 DN2NZ 入队后立刻
             // 预填第一层权重流（ring 段 / 逐段落位 / 常驻 L0B），MTE2 队列保持
             // bias → w1/seg0 → 输入 → seg1 连续，权重预取与后续窗口标量重叠。
@@ -526,7 +526,14 @@ protected:
         // 不再推迟 MTE2 队首的输入搬运（首 band 收益；稳态 band 顺序不变）。
         PrepareNextInputWindow<LAST>();
 
-        inputL1Ready.wait();
+        if constexpr (FIRST) {
+            // 首块初始装载固定占槽 0（与上方 set<0> 配对）。
+            inputL1Ready.wait<0>();
+        } else {
+            // 稳态 band 的输入由上一 band 的 PrefetchNextInput 以交替 set() 发布，
+            // 这里保持无参 wait() 与之按序号配对。
+            inputL1Ready.wait();
+        }
         return true;
     }
 
@@ -613,7 +620,8 @@ protected:
             PrimeFirstWeights();
         }
         inputChannelsPending = false;
-        inputRowsPending = false;
+        inputChunkStage = 0;
+        inputChunkBTile = 0;
 
         // 2.6：w2 整套落位不再提前到 PrepareFirstLayer（与层 1 的 ring 补装/fmap 搬运抢 MTE2 带宽），
         // 改到第一层末尾（ComputeFirstLayer 尾）发射；w1 延迟落位的装载/等待标志在此置位。
@@ -1022,12 +1030,17 @@ protected:
         for (int kIter = 0; kIter < kCount; ++kIter) {
             // ---- 首块钩子：补行/补通道就绪与延迟搬运 ----
             if (kIter == 0) {
-                if (inputRowsPending && tile.tileIndex != 0) {
-                    inputL1Ready.wait();
-                    inputRowsPending = false;
+                if ((inputChunkStage & 1) != 0 && tile.tileIndex == 1) {
+                    // 剩余行 A（槽 0）：首个非零 M 块只等这一段，B 仍在传输
+                    inputL1Ready.wait<0>();
+                    inputChunkStage &= ~1;
+                } else if ((inputChunkStage & 2) != 0 && tile.tileIndex == inputChunkBTile) {
+                    // 剩余行 B（槽 1）：后续 M 块才等
+                    inputL1Ready.wait<1>();
+                    inputChunkStage &= ~2;
                 }
                 if (inputChannelsPending && tile.tileIndex != 0) {
-                    inputL1Ready.wait();
+                    inputL1Ready.wait<1>();
                     inputChannelsPending = false;
                 }
                 LaunchDeferredTransfers(tile.tileIndex == 0);
@@ -1191,14 +1204,39 @@ protected:
                 if (splitFirstInputLoad) {
                     LoadFmChannels(inputL1, inputGlobal, inputBatchOffset, currentBand, tiling.hin, tiling.win,
                                    tiling.c0, inputLoadSpec.firstC, tiling.cin - inputLoadSpec.firstC);
-                    inputL1Ready.set();
+                    inputL1Ready.set<1>();
                     inputChannelsPending = true;
                 }
-                if (initialInputRows > 0) {
-                    LoadFmRows(inputL1, inputGlobal, inputBatchOffset, currentBand, tiling.hin, tiling.win, tiling.c0,
-                               tiling.cin, initialInputRows, currentBand.xRows - initialInputRows);
-                    inputL1Ready.set();
-                    inputRowsPending = true;
+                if (initialInputRows > 0 && initialInputRows < currentBand.xRows) {
+                    // 头开销：剩余输入行不再整段单事件传输，拆成 A/B 两块各占一个
+                    // 事件槽（0/1）。首个非零 M 块只等 A，后续 M 块再等 B——Cube
+                    // 不再空等整段剩余行传输；仅当 M 块数 >2（B 有消费者）时才拆。
+                    int splitRow = currentBand.xRows;
+                    if (currentBand.conv1Tile.n > 2) {
+                        const int tile1Last = S::TileRow0(currentBand.conv1Tile, 1) +
+                                              S::TileRows(currentBand.conv1Tile, 1) - 1;
+                        const int rowsForTile1 = tiling.stride1 * (tile1Last / currentBand.wSub) -
+                                                 currentBand.padT1 + tiling.kh1;
+                        splitRow = Min(rowsForTile1, currentBand.xRows);
+                        if (splitRow < initialInputRows) {
+                            splitRow = initialInputRows;
+                        }
+                    }
+                    const int chunkA = splitRow - initialInputRows;
+                    const int chunkB = currentBand.xRows - splitRow;
+                    if (chunkA > 0) {
+                        LoadFmRows(inputL1, inputGlobal, inputBatchOffset, currentBand, tiling.hin, tiling.win,
+                                   tiling.c0, tiling.cin, initialInputRows, chunkA);
+                        inputL1Ready.set<0>();
+                        inputChunkStage |= 1;
+                    }
+                    if (chunkB > 0) {
+                        LoadFmRows(inputL1, inputGlobal, inputBatchOffset, currentBand, tiling.hin, tiling.win,
+                                   tiling.c0, tiling.cin, splitRow, chunkB);
+                        inputL1Ready.set<1>();
+                        inputChunkBTile = 2;
+                        inputChunkStage |= 2;
+                    }
                 }
             }
         }
@@ -1223,13 +1261,17 @@ protected:
                                              uint8_t unitFlag)
     {
         if constexpr (FIRST_K) {
-            if (inputRowsPending && tile.tileIndex != 0) {
-                inputL1Ready.wait();
-                inputRowsPending = false;
+            if ((inputChunkStage & 1) != 0 && tile.tileIndex == 1) {
+                // 剩余行 A（槽 0）：首个非零 M 块只等这一段，B 仍在传输
+                inputL1Ready.wait<0>();
+                inputChunkStage &= ~1;
+            } else if ((inputChunkStage & 2) != 0 && tile.tileIndex == inputChunkBTile) {
+                inputL1Ready.wait<1>();
+                inputChunkStage &= ~2;
             }
         }
         if (inputChannelsPending && (!FIRST_K || tile.tileIndex != 0)) {
-            inputL1Ready.wait();
+            inputL1Ready.wait<1>();
             inputChannelsPending = false;
         }
 
@@ -1723,7 +1765,7 @@ protected:
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> initialL1Ready;      // 初始 L1 数据就绪。
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> inputL1Free;           // 输入窗口复用许可。
     SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> deferredLoadReady; // 首个 Load3D 后启动搬运。
-    DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1_A, EVID_L1READY1_B> inputL1Ready; // 输入通道批次就绪。
+    DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1_A, EVID_L1READY1_B> inputL1Ready; // 输入就绪（槽0=首批/A，槽1=通道补批/B）。
     // 2.6/2.7：w1/w2 整套落位与 L0C 读写同步均用标准 SetFlag/WaitFlag + 硬件 unit flag，
     // 不再保留包装类（EVID_W1READY/EVID_L1READYW2 的事件号见上方常量表）。
     DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_WREADY_A, EVID_WREADY_B> weightSegmentReady; // 环形权重段就绪。
@@ -1800,7 +1842,8 @@ protected:
     bool landFirstWeightsInPieces = false;      // 第一层是否逐段补齐完整 L1 区。
     bool splitFirstInputLoad = false;           // 首块是否分批搬入输入通道。
     bool inputChannelsPending = false;          // 剩余输入通道是否尚未等候就绪。
-    bool inputRowsPending = false;              // 首块剩余输入行是否尚未等候就绪。
+    int inputChunkStage = 0;                    // 首块剩余行已发布块掩码（bit0=A，bit1=B）。
+    int inputChunkBTile = 0;                    // 消费剩余行 B 的首个 M 块索引。
     bool hasNextInput = false;                  // 本核是否还有有效的下一输入窗口。
     bool landW1AfterInput = false;             // 2.6：共载 landed 模式 w1 延迟到首块 Load3D 后落位。
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
