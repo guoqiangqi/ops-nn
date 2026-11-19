@@ -138,10 +138,7 @@ static void CheckWeightedBf16Tiling(ge::DataType weightDtype)
     EXPECT_EQ(tiling_context->GetTilingKey(), 11U);
 }
 
-TEST_F(CrossEntropyLossGradTiling, test_tiling_weight_not_none_bf16_11)
-{
-    CheckWeightedBf16Tiling(ge::DT_FLOAT);
-}
+TEST_F(CrossEntropyLossGradTiling, test_tiling_weight_not_none_bf16_11) { CheckWeightedBf16Tiling(ge::DT_FLOAT); }
 
 TEST_F(CrossEntropyLossGradTiling, test_tiling_float16_weight_warns_and_keeps_tiling_key)
 {
