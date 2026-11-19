@@ -21,10 +21,7 @@ namespace Ops {
 namespace NN {
 namespace WqbmmV2 {
 
-inline constexpr bool IsDav960Arch(NpuArch arch)
-{
-    return arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202;
-}
+inline constexpr bool IsDav960Arch(NpuArch arch) { return arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202; }
 
 enum class BlazeB8Status { NOT_CANDIDATE, INVALID, VALID };
 
@@ -68,20 +65,16 @@ inline bool IsBlazeVector(const BlazeTensorDesc& tensor, int64_t size, bool colu
     if (tensor.shape.size() == 1) {
         return tensor.shape[0] == size;
     }
-    return tensor.shape.size() == 2 &&
-           tensor.shape[0] == (column ? size : 1) &&
-           tensor.shape[1] == (column ? 1 : size);
+    return tensor.shape.size() == 2 && tensor.shape[0] == (column ? size : 1) && tensor.shape[1] == (column ? 1 : size);
 }
 
 inline BlazeB8Result ClassifyBlazeB8(const BlazeB8Contract& c)
 {
     constexpr BlazeB8Result legacy{BlazeB8Status::NOT_CANDIDATE, "outside DAV_9201/DAV_9202 Blaze B8 contract"};
-    if (!c.isDav960 || !c.weight.present || !IsBlazeB8Weight(c.weight.dtype) ||
-        c.weight.format != ge::FORMAT_ND || (c.weight.dtype == ge::DT_INT8 && c.groupSize > 0) ||
-        (c.x.present && c.x.shape.size() != 2) || c.weight.shape.size() != 2 ||
-        IsBlazeEmpty(c.x) || IsBlazeEmpty(c.weight) || IsBlazeEmpty(c.y) ||
-        c.scale.dtype == ge::DT_UINT64 || c.scale.dtype == ge::DT_INT64 ||
-        c.scale.dtype == ge::DT_FLOAT8_E8M0) {
+    if (!c.isDav960 || !c.weight.present || !IsBlazeB8Weight(c.weight.dtype) || c.weight.format != ge::FORMAT_ND ||
+        (c.weight.dtype == ge::DT_INT8 && c.groupSize > 0) || (c.x.present && c.x.shape.size() != 2) ||
+        c.weight.shape.size() != 2 || IsBlazeEmpty(c.x) || IsBlazeEmpty(c.weight) || IsBlazeEmpty(c.y) ||
+        c.scale.dtype == ge::DT_UINT64 || c.scale.dtype == ge::DT_INT64 || c.scale.dtype == ge::DT_FLOAT8_E8M0) {
         return legacy;
     }
     if (!c.x.present || !c.scale.present || !c.y.present) {
@@ -89,7 +82,8 @@ inline BlazeB8Result ClassifyBlazeB8(const BlazeB8Contract& c)
     }
     for (const auto* tensor : {&c.x, &c.weight, &c.scale, &c.offset, &c.bias, &c.y}) {
         if (tensor->present && !tensor->shapeValid) {
-            return {BlazeB8Status::INVALID, "Blaze ND origin/storage shapes must agree and descriptors must be complete"};
+            return {BlazeB8Status::INVALID,
+                    "Blaze ND origin/storage shapes must agree and descriptors must be complete"};
         }
     }
     if (c.groupSize != 0 || (c.innerPrecise != 0 && c.innerPrecise != 1)) {
@@ -112,8 +106,8 @@ inline BlazeB8Result ClassifyBlazeB8(const BlazeB8Contract& c)
     const int64_t n = c.weight.shape[1];
     // AS writes M/N/Ka/Kb and singleCoreK into signed 32-bit TCubeTiling fields.
     constexpr int64_t maxDim = std::numeric_limits<int32_t>::max();
-    if (m <= 0 || n <= 0 || k <= 0 || m > maxDim || n > maxDim || k > maxDim ||
-        c.weight.shape[0] != k || c.y.shape.size() != 2 || c.y.shape[0] != m || c.y.shape[1] != n) {
+    if (m <= 0 || n <= 0 || k <= 0 || m > maxDim || n > maxDim || k > maxDim || c.weight.shape[0] != k ||
+        c.y.shape.size() != 2 || c.y.shape[0] != m || c.y.shape[1] != n) {
         return {BlazeB8Status::INVALID, "require positive M/N/K within dtype limits, matching K, and Y=[M,N]"};
     }
     const bool isInt8 = c.weight.dtype == ge::DT_INT8;
@@ -141,7 +135,7 @@ namespace optiling {
 namespace weight_quant_batch_matmul_v2 {
 
 inline Ops::NN::WqbmmV2::BlazeTensorDesc GetBlazeTensorDesc(const gert::CompileTimeTensorDesc* desc,
-                                                         const gert::StorageShape* shape)
+                                                            const gert::StorageShape* shape)
 {
     Ops::NN::WqbmmV2::BlazeTensorDesc result;
     result.present = desc != nullptr || shape != nullptr;

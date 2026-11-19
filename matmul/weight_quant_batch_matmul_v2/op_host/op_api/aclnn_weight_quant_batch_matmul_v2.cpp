@@ -138,15 +138,9 @@ static inline const std::initializer_list<DataType>& GetAntiQuantScaleDtypeSuppo
     }
 }
 
-static constexpr bool IsDav960Arch(NpuArch arch)
-{
-    return arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202;
-}
+static constexpr bool IsDav960Arch(NpuArch arch) { return arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202; }
 
-static inline bool IsDav960Platform()
-{
-    return IsDav960Arch(op::GetCurrentPlatformInfo().GetCurNpuArch());
-}
+static inline bool IsDav960Platform() { return IsDav960Arch(op::GetCurrentPlatformInfo().GetCurNpuArch()); }
 static inline bool IsSupportV9201() { return op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9201; }
 
 static inline const std::initializer_list<DataType>& GetXDtypeSupportList()
@@ -1219,8 +1213,7 @@ static bool CheckValForWeightFp4(const aclTensor* weight, const aclTensor* antiq
 static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* antiquantScale, int antiquantGroupSize)
 {
     auto weightDtype = weight->GetDataType();
-    if ((weightDtype != DataType::DT_FLOAT8_E4M3FN && weightDtype != DataType::DT_HIFLOAT8) ||
-        IsDav960Platform()) {
+    if ((weightDtype != DataType::DT_FLOAT8_E4M3FN && weightDtype != DataType::DT_HIFLOAT8) || IsDav960Platform()) {
         return true;
     }
 
@@ -1544,8 +1537,7 @@ static bool CheckScaleDtypeValid(const aclTensor* x, const aclTensor* weight, co
 
     if ((antiquantScale->GetDataType() == DataType::DT_UINT64) ||
         (antiquantScale->GetDataType() == DataType::DT_INT64)) {
-        if (IsDav960Platform() &&
-            antiquantScale->GetDataType() == DataType::DT_UINT64) {
+        if (IsDav960Platform() && antiquantScale->GetDataType() == DataType::DT_UINT64) {
             CHECK_RET(CheckXYDtypeValidForFixpipe9201(x, weight, y), false);
         } else {
             CHECK_RET(CheckXYDtypeValidForFixpipe(x, antiquantOffsetOptional, weight, y), false);
@@ -1650,7 +1642,7 @@ static bool CheckDimRangeOptionalInputValid(const aclTensor* antiquantScale, con
                                             const aclTensor* quantScaleOptional, const aclTensor* quantOffsetOptional)
 {
     if (IsDav960Platform() && (antiquantScale->GetDataType() == DataType::DT_FLOAT8_E8M0 ||
-                             antiquantScale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE)) {
+                               antiquantScale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE)) {
         CHECK_RET(IsDimSupport(antiquantScale, DAV9201_MX_SCALE_DIM_RANGE_OPTIONAL_INPUT, "antiquantScale"), false);
     } else {
         CHECK_RET(IsDimSupport(antiquantScale, DIM_RANGE_OPTIONAL_INPUT, "antiquantScale"), false);
@@ -1762,8 +1754,8 @@ static aclnnStatus ContiguousCheck(const aclTensor* x, const aclTensor* weight, 
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support antiquantOffsetOptional tensor is contiguous."),
                  return ACLNN_ERR_PARAM_INVALID);
     } else {
-        aclnnStatus antiQuantRes = AntiQuantScaleAndOffsetContiguousCheck(
-            antiquantScale, antiquantOffsetOptional, transposeWeight, useDav3510AntiquantLayout);
+        aclnnStatus antiQuantRes = AntiQuantScaleAndOffsetContiguousCheck(antiquantScale, antiquantOffsetOptional,
+                                                                          transposeWeight, useDav3510AntiquantLayout);
         CHECK_RET(antiQuantRes == ACLNN_SUCCESS, antiQuantRes);
     }
 
@@ -2082,8 +2074,7 @@ static aclnnStatus TensorPreProcess(TupleTensor mandatoryTensors, TupleTensor op
     } else if (weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
                (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                 GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-                op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510 ||
-                IsDav960Platform())) {
+                op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510 || IsDav960Platform())) {
         // aclnn转Nz接口调用：
         //     昇腾910B AI处理器/昇腾910_93 AI处理器 weight为nz且带transpose时，weight originshape应该为(n, k)实际为(k,
         //     n) 昇腾910B AI处理器/昇腾910_93 AI处理器 weight为nz且不带transpose时，weight originshape应该为(k,
@@ -2118,8 +2109,8 @@ static aclnnStatus TensorPreProcess(TupleTensor mandatoryTensors, TupleTensor op
         OP_LOGD("The conversion of antiquantScale from uint8 to fp8 is completed.");
     }
 
-    if (IsDav960Platform() &&
-        weight->GetDataType() == DataType::DT_INT8 && antiquantScaleRef->GetDataType() == DataType::DT_INT64) {
+    if (IsDav960Platform() && weight->GetDataType() == DataType::DT_INT8 &&
+        antiquantScaleRef->GetDataType() == DataType::DT_INT64) {
         CHECK_RET(ModifyTensorDtype(antiquantScaleRef, nullptr, DataType::DT_UINT64, executor) == ACLNN_SUCCESS,
                   ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("The conversion of antiquantScale from int64 to uint64 is completed.");
@@ -2256,17 +2247,16 @@ static bool HasBlazeApiVectorShape(const aclTensor* tensor, int64_t size)
            (shape.GetDimNum() == 2 && shape.GetDim(0) == 1 && shape.GetDim(1) == size);
 }
 
-static BlazeB8ApiResult ClassifyBlazeB8Api(
-    const aclTensor* x, const aclTensor* weight, const aclTensor* scale, const aclTensor* offset,
-    const aclTensor* quantScale, const aclTensor* quantOffset, const aclTensor* bias, const aclTensor* y,
-    int groupSize, bool transposeX)
+static BlazeB8ApiResult ClassifyBlazeB8Api(const aclTensor* x, const aclTensor* weight, const aclTensor* scale,
+                                           const aclTensor* offset, const aclTensor* quantScale,
+                                           const aclTensor* quantOffset, const aclTensor* bias, const aclTensor* y,
+                                           int groupSize, bool transposeX)
 {
     if (!IsDav960Platform()) {
         return {BlazeB8ApiStatus::NOT_CANDIDATE, "requires DAV_9201 or DAV_9202"};
     }
 
-    constexpr BlazeB8ApiResult legacy{
-        BlazeB8ApiStatus::NOT_CANDIDATE, "outside DAV_9201/DAV_9202 Blaze B8 contract"};
+    constexpr BlazeB8ApiResult legacy{BlazeB8ApiStatus::NOT_CANDIDATE, "outside DAV_9201/DAV_9202 Blaze B8 contract"};
     if (weight == nullptr || weight->GetStorageFormat() != Format::FORMAT_ND) {
         return legacy;
     }
@@ -2274,7 +2264,8 @@ static BlazeB8ApiResult ClassifyBlazeB8Api(
     const bool isInt8 = weightDtype == DataType::DT_INT8;
     if ((!isInt8 && weightDtype != DataType::DT_FLOAT8_E4M3FN && weightDtype != DataType::DT_HIFLOAT8) ||
         (isInt8 && groupSize > 0) || (x != nullptr && x->GetViewShape().GetDimNum() != 2) ||
-        weight->GetViewShape().GetDimNum() != 2 || IsBlazeApiEmpty(x) || IsBlazeApiEmpty(weight) || IsBlazeApiEmpty(y)) {
+        weight->GetViewShape().GetDimNum() != 2 || IsBlazeApiEmpty(x) || IsBlazeApiEmpty(weight) ||
+        IsBlazeApiEmpty(y)) {
         return legacy;
     }
     const auto scaleDtype = scale == nullptr ? DataType::DT_UNDEFINED : scale->GetDataType();
@@ -2293,8 +2284,8 @@ static BlazeB8ApiResult ClassifyBlazeB8Api(
         return {BlazeB8ApiStatus::INVALID, "B8 ND requires transA=false and no output quantization parameters"};
     }
     const auto xDtype = x->GetDataType();
-    if ((xDtype != DataType::DT_FLOAT16 && xDtype != DataType::DT_BF16) ||
-        y->GetDataType() != xDtype || scaleDtype != xDtype) {
+    if ((xDtype != DataType::DT_FLOAT16 && xDtype != DataType::DT_BF16) || y->GetDataType() != xDtype ||
+        scaleDtype != xDtype) {
         return {BlazeB8ApiStatus::INVALID, "X/Y/antiquantScale must have the same FP16 or BF16 dtype"};
     }
     for (const auto* tensor : {x, scale, offset, bias, y}) {
@@ -2310,15 +2301,15 @@ static BlazeB8ApiResult ClassifyBlazeB8Api(
     const int64_t k = xShape.GetDim(1);
     const int64_t n = weightShape.GetDim(1);
     constexpr int64_t maxDim = std::numeric_limits<int32_t>::max();
-    if (m <= 0 || n <= 0 || k <= 0 || m > maxDim || n > maxDim || k > maxDim ||
-        weightShape.GetDim(0) != k || yShape.GetDimNum() != 2 || yShape.GetDim(0) != m || yShape.GetDim(1) != n) {
+    if (m <= 0 || n <= 0 || k <= 0 || m > maxDim || n > maxDim || k > maxDim || weightShape.GetDim(0) != k ||
+        yShape.GetDimNum() != 2 || yShape.GetDim(0) != m || yShape.GetDim(1) != n) {
         return {BlazeB8ApiStatus::INVALID, "require positive M/N/K within dtype limits, matching K, and Y=[M,N]"};
     }
     if (!((isInt8 && HasBlazeApiVectorShape(scale, 1)) || HasBlazeApiVectorShape(scale, n))) {
         return {BlazeB8ApiStatus::INVALID, "INT8 supports scalar or N-element scale; F8 requires N-element scale"};
     }
-    if (offset != nullptr && (!isInt8 || offset->GetDataType() != scaleDtype ||
-                              offset->GetViewShape() != scale->GetViewShape())) {
+    if (offset != nullptr &&
+        (!isInt8 || offset->GetDataType() != scaleDtype || offset->GetViewShape() != scale->GetViewShape())) {
         return {BlazeB8ApiStatus::INVALID, "offset is INT8-only and must match antiquantScale dtype and shape"};
     }
     if (bias != nullptr) {
@@ -2343,7 +2334,8 @@ static bool PrepareBlazeAntiquantTensor(const aclTensor*& tensor, bool transpose
 
 aclnnStatus AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryTensors,
                                                                      TupleTensor optionalTensors, TupleAttr attrs,
-                                                                     aclOpExecutor* executor, bool enableBlazeB8 = false)
+                                                                     aclOpExecutor* executor,
+                                                                     bool enableBlazeB8 = false)
 {
     auto& x = std::get<INDEX_X_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& weight = std::get<INDEX_WEIGHT_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -2362,7 +2354,7 @@ aclnnStatus AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(TupleTensor
 
     if (enableBlazeB8) {
         const auto blaze = ClassifyBlazeB8Api(x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional,
-            quantOffsetOptional, biasOptional, y, antiquantGroupSize, transposeX);
+                                              quantOffsetOptional, biasOptional, y, antiquantGroupSize, transposeX);
         OP_CHECK(blaze.status != BlazeB8ApiStatus::INVALID,
                  OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "Blaze B8 inputs", "invalid", blaze.reason),
                  return ACLNN_ERR_PARAM_INVALID);

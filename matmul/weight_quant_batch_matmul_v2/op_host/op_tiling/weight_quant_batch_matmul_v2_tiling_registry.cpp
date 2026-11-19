@@ -99,14 +99,15 @@ static ge::graphStatus WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext* c
     }
     auto platformInfoPtr = context->GetPlatformInfo();
     const int32_t npuArch = platformInfoPtr != nullptr ?
-        static_cast<int32_t>(platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch()) :
-        compileInfoPtr->npuArch;
+                                static_cast<int32_t>(
+                                    platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch()) :
+                                compileInfoPtr->npuArch;
     if (Ops::NN::WqbmmV2::IsDav960Arch(static_cast<NpuArch>(npuArch))) {
         const auto blaze = weight_quant_batch_matmul_v2::ClassifyBlazeB8Tiling(context, true);
-        OP_TILING_CHECK(blaze.status == Ops::NN::WqbmmV2::BlazeB8Status::INVALID,
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "Blaze B8 inputs", "invalid",
-                                                             blaze.reason),
-                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            blaze.status == Ops::NN::WqbmmV2::BlazeB8Status::INVALID,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "Blaze B8 inputs", "invalid", blaze.reason),
+            return ge::GRAPH_FAILED);
         if (blaze.status == Ops::NN::WqbmmV2::BlazeB8Status::VALID) {
             OP_LOGI(context->GetNodeName(), "DAV_9201/DAV_9202 B8 ND uses Blaze adaptive split tiling");
             return TilingRegistryArch::GetInstance().DoTilingImpl(context, {ADAPTIVE_SPLIT_PRIORITY}, npuArch);

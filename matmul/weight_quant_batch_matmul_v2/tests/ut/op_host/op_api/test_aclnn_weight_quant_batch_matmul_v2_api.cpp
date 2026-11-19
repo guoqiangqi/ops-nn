@@ -272,12 +272,13 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TestParam& param, int
     uint64_t workspaceSize = 0U;
     aclOpExecutor* exe = nullptr;
     aclnnStatus aclRet = innerPrecise >= 0 ?
-        aclnnWeightQuantBatchMatmulV3GetWorkspaceSize(
-            x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional, quantOffsetOptional,
-            biasOptional, param.antiquantGroupSize, innerPrecise, y, &workspaceSize, &exe) :
-        aclnnWeightQuantBatchMatmulV2GetWorkspaceSize(
-            x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional, quantOffsetOptional,
-            biasOptional, param.antiquantGroupSize, y, &workspaceSize, &exe);
+                             aclnnWeightQuantBatchMatmulV3GetWorkspaceSize(
+                                 x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional,
+                                 quantOffsetOptional, biasOptional, param.antiquantGroupSize, innerPrecise, y,
+                                 &workspaceSize, &exe) :
+                             aclnnWeightQuantBatchMatmulV2GetWorkspaceSize(
+                                 x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional,
+                                 quantOffsetOptional, biasOptional, param.antiquantGroupSize, y, &workspaceSize, &exe);
     EXPECT_EQ(aclRet, param.expectRet);
     std::cout << "run case end:" << param.caseName << std::endl;
     if (param.expectRet == ACLNN_SUCCESS) {
@@ -3446,8 +3447,12 @@ TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, All56LegalCombinations)
                     for (bool scalar : {false, true}) {
                         for (bool offset : {false, true}) {
                             for (auto bias : {ACL_DT_UNDEFINED, x, ACL_FLOAT}) {
-                                if (w != ACL_INT8 && (scalar || offset || bias == ACL_FLOAT)) { continue; }
-                                if (bias == ACL_FLOAT && x != ACL_BF16) { continue; }
+                                if (w != ACL_INT8 && (scalar || offset || bias == ACL_FLOAT)) {
+                                    continue;
+                                }
+                                if (bias == ACL_FLOAT && x != ACL_BF16) {
+                                    continue;
+                                }
                                 SCOPED_TRACE(count);
                                 auto param = MakeDav9201BlazeApiParam();
                                 param.caseName = "Blaze_B8_matrix";

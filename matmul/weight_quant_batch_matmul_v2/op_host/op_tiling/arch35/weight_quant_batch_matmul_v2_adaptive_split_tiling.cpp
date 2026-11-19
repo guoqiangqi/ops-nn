@@ -83,8 +83,9 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::CheckBlazePlatform()
                         compileInfoPtr_->l0aSize < MIN_L0_AB || compileInfoPtr_->l0bSize < MIN_L0_AB ||
                         compileInfoPtr_->l0cSize < MIN_L0_C || compileInfoPtr_->aivNum == 0 ||
                         compileInfoPtr_->aicNum == 0,
-                    OP_LOGE(opName_, "DAV_9201/DAV_9202 Blaze requires UB>=248KiB, L1>=512KiB, L0A/B>=64KiB, "
-                                    "L0C>=256KiB and a nonzero AIC/AIV pair count; got %lu/%lu/%lu/%lu/%lu bytes, %u AIVs",
+                    OP_LOGE(opName_,
+                            "DAV_9201/DAV_9202 Blaze requires UB>=248KiB, L1>=512KiB, L0A/B>=64KiB, "
+                            "L0C>=256KiB and a nonzero AIC/AIV pair count; got %lu/%lu/%lu/%lu/%lu bytes, %u AIVs",
                             compileInfoPtr_->ubSize, compileInfoPtr_->l1Size, compileInfoPtr_->l0aSize,
                             compileInfoPtr_->l0bSize, compileInfoPtr_->l0cSize, compileInfoPtr_->aivNum),
                     return ge::GRAPH_FAILED);
@@ -103,7 +104,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::CheckBlazeTile() const
     const uint64_t ka = baseK * t.stepKa;
     const uint64_t kb = baseK * t.stepKb;
     const uint64_t maxN = std::max(tilingData_->mainBlockL1Size,
-                                  std::max(tilingData_->firstTailBlockL1Size, tilingData_->secondTailBlockL1Size));
+                                   std::max(tilingData_->firstTailBlockL1Size, tilingData_->secondTailBlockL1Size));
     constexpr uint64_t ELEMENT_BYTES = 2;
     constexpr uint64_t BIAS_L1_BYTES = 4096;
     const uint64_t biasBytes = matmulInfoPtr_->hasBias ? BIAS_L1_BYTES : 0;
@@ -116,17 +117,15 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::CheckBlazeTile() const
                     return ge::GRAPH_FAILED);
     const uint64_t aHalfBytes = halfL1 - weightBytes - biasBytes;
     const bool fullA = ka > kb;
-    const uint64_t aBytes = baseM * (fullA ? ops::CeilAlign(matmulInfoPtr_->kSize, baseK) : kb) *
-                            ELEMENT_BYTES;
-    OP_TILING_CHECK(aBytes > aHalfBytes * (fullA ? DOUBLE_BUFFER_NUM : SINGLE_BUFFER_NUM) ||
-                        baseM * baseK * ELEMENT_BYTES * DOUBLE_BUFFER_NUM > compileInfoPtr_->l0aSize ||
-                        baseN * baseK * ELEMENT_BYTES * DOUBLE_BUFFER_NUM > compileInfoPtr_->l0bSize ||
-                        compileInfoPtr_->l0aSize / DOUBLE_BUFFER_NUM + baseN * baseK * ELEMENT_BYTES >
-                            compileInfoPtr_->l0bSize ||
-                        baseM * baseN * sizeof(float) > compileInfoPtr_->l0cSize ||
-                        tilingData_->aPreloadSize * ELEMENT_BYTES > aHalfBytes * DOUBLE_BUFFER_NUM,
-                    OP_LOGD(opName_, "DAV_9201/DAV_9202 Blaze tile exceeds L1/L0 buffer capacity"),
-                    return ge::GRAPH_FAILED);
+    const uint64_t aBytes = baseM * (fullA ? ops::CeilAlign(matmulInfoPtr_->kSize, baseK) : kb) * ELEMENT_BYTES;
+    OP_TILING_CHECK(
+        aBytes > aHalfBytes * (fullA ? DOUBLE_BUFFER_NUM : SINGLE_BUFFER_NUM) ||
+            baseM * baseK * ELEMENT_BYTES * DOUBLE_BUFFER_NUM > compileInfoPtr_->l0aSize ||
+            baseN * baseK * ELEMENT_BYTES * DOUBLE_BUFFER_NUM > compileInfoPtr_->l0bSize ||
+            compileInfoPtr_->l0aSize / DOUBLE_BUFFER_NUM + baseN * baseK * ELEMENT_BYTES > compileInfoPtr_->l0bSize ||
+            baseM * baseN * sizeof(float) > compileInfoPtr_->l0cSize ||
+            tilingData_->aPreloadSize * ELEMENT_BYTES > aHalfBytes * DOUBLE_BUFFER_NUM,
+        OP_LOGD(opName_, "DAV_9201/DAV_9202 Blaze tile exceeds L1/L0 buffer capacity"), return ge::GRAPH_FAILED);
 
     const auto config = static_cast<uint32_t>(mte2Config_);
     const uint64_t ubInner = config == 0 || config == 1 || config == 4 ? 512 : (config == 2 ? 1024 : 256);
@@ -135,13 +134,13 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::CheckBlazeTile() const
     const uint64_t scaleElements = matmulInfoPtr_->transB ? maxN : ubInner;
     constexpr uint64_t WEIGHT_UB_BYTES = 174UL * KILOBYTE;
     constexpr uint64_t SCALE_UB_BYTES = 4UL * KILOBYTE;
-    OP_TILING_CHECK(config > 5 || kb % BLOCK_CUBE != 0 ||
-                        (matmulInfoPtr_->transB && (kb > ubInner || ubInner % kb != 0 || kb % BLAZE_NT_VF_K != 0)) ||
-                        (!matmulInfoPtr_->transB && maxN > ubInner) ||
-                        ubRows * ubInner > WEIGHT_UB_BYTES / ubBuffers ||
-                        scaleElements * ELEMENT_BYTES > SCALE_UB_BYTES / ubBuffers,
-                    OP_LOGD(opName_, "DAV_9201/DAV_9202 Blaze tile exceeds a UB slot or disagrees with the MTE2 row pitch"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        config > 5 || kb % BLOCK_CUBE != 0 ||
+            (matmulInfoPtr_->transB && (kb > ubInner || ubInner % kb != 0 || kb % BLAZE_NT_VF_K != 0)) ||
+            (!matmulInfoPtr_->transB && maxN > ubInner) || ubRows * ubInner > WEIGHT_UB_BYTES / ubBuffers ||
+            scaleElements * ELEMENT_BYTES > SCALE_UB_BYTES / ubBuffers,
+        OP_LOGD(opName_, "DAV_9201/DAV_9202 Blaze tile exceeds a UB slot or disagrees with the MTE2 row pitch"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -167,10 +166,9 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::FitDav960BlazeTile(bool highPe
         if (n < initialN) {
             l1NMaxSize_ = n;
             tilingData_->cubeNumBlocksN = std::min<uint64_t>(
-                compileInfoPtr_->aicNum,
-                std::max<uint64_t>(initialBlocksN, ops::CeilDiv(matmulInfoPtr_->nSize, n)));
+                compileInfoPtr_->aicNum, std::max<uint64_t>(initialBlocksN, ops::CeilDiv(matmulInfoPtr_->nSize, n)));
             tilingData_->cubeNumBlocksM = std::min(initialBlocksM,
-                compileInfoPtr_->aicNum / tilingData_->cubeNumBlocksN);
+                                                   compileInfoPtr_->aicNum / tilingData_->cubeNumBlocksN);
             tile.baseM = initialM;
             SetCoreTileShape();
         }
@@ -178,8 +176,8 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::FitDav960BlazeTile(bool highPe
 
         // Ka > Kb tells Blaze to load all of A. A streamed tile uses Kb on both sides.
         const uint64_t fullABytes = tile.baseM * tile.baseK * fullStepKa * elemSize;
-        const uint64_t bl1AndBiasBytes = GetWeightL1AndBiasBytes(
-            tile.baseN, tile.baseK, tile.stepKb, elemSize, matmulInfoPtr_->hasBias);
+        const uint64_t bl1AndBiasBytes = GetWeightL1AndBiasBytes(tile.baseN, tile.baseK, tile.stepKb, elemSize,
+                                                                 matmulInfoPtr_->hasBias);
         const bool fullA = preferFullA && fullStepKa > tile.stepKb && fullABytes + bl1AndBiasBytes <= L1_MAX_SIZE;
         tile.stepKa = fullA ? fullStepKa : tile.stepKb;
         tile.depthA1 = fullA ? fullStepKa : DOUBLE_BUFFER_NUM * tile.stepKb;
@@ -187,7 +185,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::FitDav960BlazeTile(bool highPe
         if (CheckBlazeTile() == ge::GRAPH_SUCCESS) {
             if (highPerfFlag) {
                 tilingData_->weightL2Cacheable = tilingData_->cubeNumBlocksM > 1 ||
-                                                tilingData_->kSize % B8_CACHE_LINE_ELEMENTS != 0;
+                                                 tilingData_->kSize % B8_CACHE_LINE_ELEMENTS != 0;
             }
             return ge::GRAPH_SUCCESS;
         }
@@ -1050,8 +1048,7 @@ uint64_t WeightQuantBatchMatmulV2TilingAS::GetTilingKey() const
     bool transA = matmulInfoPtr_->transA;
     bool transB = matmulInfoPtr_->transB;
     uint64_t antiquantType = static_cast<uint64_t>(matmulInfoPtr_->antiQuantType);
-    uint64_t quantType = IsDav960Blaze() ? WQBMMV2_QUANT_TYPE_NONE :
-        static_cast<uint64_t>(matmulInfoPtr_->quantType);
+    uint64_t quantType = IsDav960Blaze() ? WQBMMV2_QUANT_TYPE_NONE : static_cast<uint64_t>(matmulInfoPtr_->quantType);
     bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
     bool hasBias = 0;
     bool isBiasFp32 = matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias;
