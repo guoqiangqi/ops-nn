@@ -66,6 +66,13 @@ def merge_json_files(config_path):
             if op_list:
                 merged_data["op_list"].extend(op_list)
 
+    if not merged_data:
+        try:
+            os.remove(result_file)
+        except FileNotFoundError:
+            pass
+        return
+
     write_json_file(result_file, merged_data)
 
 

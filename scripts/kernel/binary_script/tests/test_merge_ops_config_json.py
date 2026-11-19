@@ -54,6 +54,25 @@ class TestMergeConfigPaths(unittest.TestCase):
                     self._run(spelling)
                     self._check_output()
 
+    def test_missing_source_configs_remove_previous_output(self):
+        self._run("op")
+        output = self.config / "op_binary.json"
+        self.assertTrue(output.is_file())
+        (self.config / "part0.json").unlink()
+        (self.config / "part1.json").unlink()
+
+        self._run("op")
+
+        self.assertFalse(output.exists())
+
+    def test_empty_input_without_previous_output_succeeds(self):
+        (self.config / "part0.json").unlink()
+        (self.config / "part1.json").unlink()
+
+        self._run("op")
+
+        self.assertFalse((self.config / "op_binary.json").exists())
+
     def test_absolute_path_with_trailing_separator(self):
         self._run(str(self.config) + os.sep)
         self._check_output()
