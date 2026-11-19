@@ -550,8 +550,18 @@ private:
             gUb = gQue_.DeQue<T>();
             xQue_.EnQue(xUb);
             xUb = xQue_.DeQue<T>();
-            ComputeNhwcTile((__ubuf__ T*)gUb.GetPhyAddr(), (__ubuf__ T*)xUb.GetPhyAddr(), nr, cnt,
-                            (__ubuf__ float*)meanUb.GetPhyAddr());
+            auto* g = (__ubuf__ T*)gUb.GetPhyAddr();
+            auto* x = (__ubuf__ T*)xUb.GetPhyAddr();
+            auto* mean = (__ubuf__ float*)meanUb.GetPhyAddr();
+            if constexpr (std::is_same<T, float>::value) {
+                if (tl_->nhwcSplitMode == 1 && tl_->isDeterministic && tl_->numN > 1) {
+                    ComputeNhwcTile<true>(g, x, nr, cnt, mean, r + nr == r1);
+                } else {
+                    ComputeNhwcTile<false>(g, x, nr, cnt, mean, false);
+                }
+            } else {
+                ComputeNhwcTile<false>(g, x, nr, cnt, mean, false);
+            }
             gQue_.FreeTensor(gUb);
             xQue_.FreeTensor(xUb);
         }
@@ -599,8 +609,9 @@ private:
     // 结构），mean/rstd 从驻留 UB 直加载（免展开系数）；每 tile 每块一次 KahanAddReg 落
     // acc（UB RMW 频次 = 行 tile 数 × 块数，比逐行 RMW 低 3 个数量级）。尾窗 cnt<W 的死
     // lane：mean/rstd 驻留残渣 × tile pad 零 → 垃圾进 acc 死 lane，最终只写 [cnt] 元素。
+    template <bool compensateScale>
     __aicore__ inline void ComputeNhwcTile(__ubuf__ T* gAddr, __ubuf__ T* xAddr, int64_t nr, int64_t cnt,
-                                           __ubuf__ float* meanAddr)
+                                           __ubuf__ float* meanAddr, bool finalTile)
     {
         int64_t window = tl_->cLenCap;
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdBuf_.Get<float>().GetPhyAddr();
@@ -620,17 +631,53 @@ private:
                 DataCopy<float, LoadDist::DIST_NORM>(sReg, rstdAddr + offset);
                 Duplicate(accGReg, 0.0f);
                 Duplicate(accPReg, 0.0f);
+                RegTensor<float> low, zero, negativeMean;
+                if constexpr (compensateScale) {
+                    DataCopy<float, LoadDist::DIST_NORM>(accPReg, accScaleAddr + offset);
+                    DataCopy<float, LoadDist::DIST_NORM>(low, kahanScaleAddr + offset);
+                    Duplicate(zero, 0.0f);
+                    Sub(negativeMean, zero, mReg, fullMask);
+                }
                 for (uint16_t row = 0; row < nrU; row++) {
                     LoadToFp32(gAddr + row * window, gReg, fullMask, offset);
                     LoadToFp32(xAddr + row * window, xReg, fullMask, offset);
-                    Sub(tReg, xReg, mReg, fullMask);
-                    Mul(tReg, tReg, sReg, fullMask);
-                    Mul(tReg, gReg, tReg, fullMask); // 运算序 sub→mul rstd→mul grads 对齐 golden/A2
                     Add(accGReg, accGReg, gReg, fullMask);
-                    Add(accPReg, accPReg, tReg, fullMask);
+                    if constexpr (compensateScale) {
+                        // Preserve the existing high-word operation order and IEEE results.
+                        // Carry the discarded product and addition bits across tile boundaries.
+                        RegTensor<float> d, de, norm, ne, productError, next, addError;
+                        SumWithError(d, de, xReg, negativeMean, fullMask);
+                        Mul(norm, d, sReg, fullMask);
+                        Sub(ne, zero, norm, fullMask);
+                        MulAddDst(ne, d, sReg, fullMask);
+                        MulAddDst(ne, de, sReg, fullMask);
+                        Mul(tReg, gReg, norm, fullMask);
+                        Sub(productError, zero, tReg, fullMask);
+                        MulAddDst(productError, gReg, norm, fullMask);
+                        MulAddDst(productError, gReg, ne, fullMask);
+                        SanitizeCompReg(productError, zero, fullMask);
+                        SumWithError(next, addError, accPReg, tReg, fullMask);
+                        SanitizeCompReg(addError, zero, fullMask);
+                        Add(low, low, productError, fullMask);
+                        Add(low, low, addError, fullMask);
+                        Adds(accPReg, next, 0.0f, fullMask);
+                    } else {
+                        Sub(tReg, xReg, mReg, fullMask);
+                        Mul(tReg, tReg, sReg, fullMask);
+                        Mul(tReg, gReg, tReg, fullMask);
+                        Add(accPReg, accPReg, tReg, fullMask);
+                    }
                 }
                 KahanAddReg(accOffAddr + offset, kahanOffAddr + offset, accGReg, fullMask);
-                KahanAddReg(accScaleAddr + offset, kahanScaleAddr + offset, accPReg, fullMask);
+                if constexpr (compensateScale) {
+                    if (finalTile) {
+                        Add(accPReg, accPReg, low, fullMask);
+                    }
+                    DataCopy<float, StoreDist::DIST_NORM>(accScaleAddr + offset, accPReg, fullMask);
+                    DataCopy<float, StoreDist::DIST_NORM>(kahanScaleAddr + offset, low, fullMask);
+                } else {
+                    KahanAddReg(accScaleAddr + offset, kahanScaleAddr + offset, accPReg, fullMask);
+                }
             }
         }
     }
