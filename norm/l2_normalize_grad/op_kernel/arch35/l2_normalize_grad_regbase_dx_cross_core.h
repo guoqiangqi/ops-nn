@@ -53,13 +53,17 @@ public:
         coreIdx_ = GetBlockIdx();
         usedCoreNum_ = tiling_->usedCoreNum;
         eps_ = tiling_->eps;
-        const int64_t offset = static_cast<int64_t>(coreIdx_) * tiling_->coreDimLen;
-        cols_ = Min(tiling_->coreDimLen, tiling_->dimLen - offset);
+        coresPerGroup_ = tiling_->coresPerGroup;
+        shardId_ = coreIdx_ % coresPerGroup_;
+        const int64_t group = coreIdx_ / coresPerGroup_;
+        const int64_t shardOffset = static_cast<int64_t>(shardId_) * tiling_->coreDimLen;
+        const int64_t offset = group * tiling_->dimLen + shardOffset;
+        cols_ = Min(tiling_->coreDimLen, tiling_->dimLen - shardOffset);
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + offset);
         yGm_.SetGlobalBuffer((__gm__ T_X*)y + offset);
         dyGm_.SetGlobalBuffer((__gm__ T_X*)dy + offset);
         dxGm_.SetGlobalBuffer((__gm__ T_X*)dx + offset);
-        partialGm_.SetGlobalBuffer((__gm__ float*)workspace);
+        partialGm_.SetGlobalBuffer((__gm__ float*)workspace + group * coresPerGroup_ * 8);
         InitSplitDBuffers();
     }
 
@@ -87,21 +91,21 @@ private:
         out.SetValue(2, totalSLo_);
         SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
-        DataCopy(partialGm_[coreIdx_ * slotFloats], out, slotFloats);
+        DataCopy(partialGm_[shardId_ * slotFloats], out, slotFloats);
         SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
         WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
         outQueueDx_.FreeTensor(out);
         SyncAll();
 
         LocalTensor<float> partial = inQueueX_.template AllocTensor<float>();
-        DataCopy(partial, partialGm_, usedCoreNum_ * slotFloats);
+        DataCopy(partial, partialGm_, coresPerGroup_ * slotFloats);
         SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
         WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
         float sqHi = 0.0f;
         float sqLo = 0.0f;
         float sHi = 0.0f;
         float sLo = 0.0f;
-        for (uint32_t i = 0; i < usedCoreNum_; ++i) {
+        for (uint32_t i = 0; i < coresPerGroup_; ++i) {
             const uint32_t off = i * slotFloats;
             DfAccumScalar(sqHi, sqLo, partial.GetValue(off), 0.0f);
             DfAccumScalar(sHi, sLo, partial.GetValue(off + 1), partial.GetValue(off + 2));
@@ -113,6 +117,8 @@ private:
         WaitFlag<HardEvent::S_V>(EVENT_ID0);
     }
 
+    uint32_t coresPerGroup_ = 0;
+    uint32_t shardId_ = 0;
     GlobalTensor<float> partialGm_;
 };
 } // namespace L2NormalizeGrad

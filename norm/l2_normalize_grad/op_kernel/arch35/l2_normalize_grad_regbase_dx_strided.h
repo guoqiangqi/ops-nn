@@ -35,7 +35,7 @@ using namespace AscendC;
 template <typename T_X>
 class RegbaseDxStrided : public RegbaseDxBase<T_X> {
     using Base = RegbaseDxBase<T_X>;
-    using Base::blockFactor_;
+    using Base::tasksPerCore_;
     using Base::CalcOuterNum;
     using Base::CopyIn2D;
     using Base::CopyOut2D;
@@ -89,13 +89,11 @@ public:
         if (coreIdx >= usedCoreNum_) {
             return;
         }
-        int64_t blockTail = outer_ - (usedCoreNum_ - 1) * blockFactor_;
-        int64_t calcOuterNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
-        for (int64_t o = 0; o < calcOuterNum; o++) {
-            for (int64_t colStart = 0; colStart < inner_; colStart += colFactor_) {
-                int64_t colTile = Min(colFactor_, inner_ - colStart);
-                SubProcess(o, colStart, colTile);
-            }
+        const int64_t colTiles = DivCeil(inner_, colFactor_);
+        const int64_t taskEnd = Min(outer_ * colTiles, (static_cast<int64_t>(coreIdx) + 1) * tasksPerCore_);
+        for (int64_t task = static_cast<int64_t>(coreIdx) * tasksPerCore_; task < taskEnd; ++task) {
+            const int64_t colStart = (task % colTiles) * colFactor_;
+            SubProcess(task / colTiles, colStart, Min(colFactor_, inner_ - colStart));
         }
     }
 
