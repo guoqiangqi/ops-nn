@@ -1736,11 +1736,23 @@ class TP8TPOptimizedKernel:
                 use_aligned_projection = (cores == 32 and selector < 0 and narrow_groups > 1
                     and rows % TILE == 0 and wide_wave_work < narrow_wave_work)
             if use_aligned_projection:
+                projection_groups = ceil_div(x.shape[0], TILE)
+                projection_jobs = projection_groups * (4 * TP8_HEADS * TILE // 384)
+                last_wave_begin = (projection_jobs - 1) // cores * cores
+                main_tail_cores = projection_jobs - last_wave_begin
+                if main_tail_cores == cores:
+                    # A full wave has no empty cores; prefer Z cores over QKV decoding cores.
+                    main_tail_cores = projection_groups * TP8_HEADS - last_wave_begin
+                    if main_tail_cores < 0:
+                        main_tail_cores = 0
+                    if main_tail_cores > cores:
+                        main_tail_cores = cores
+                projection_auxiliary_selector = -main_tail_cores
                 aligned_kernel = TP8AlignedProjectionMXFP8DequantKernel(self.fp8_type, self.aiv_bf16)
                 aligned_kernel.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
                     alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
                     checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
-                    record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+                    record_s,scale,lower,eps,main_rows,width,policy,projection_auxiliary_selector,mx_scale)
             elif selector < 0:
                 tail_kernel = TP8TailAuxiliaryKernel(self.fp8_type, self.aiv_bf16)
                 tail_kernel.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
