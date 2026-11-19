@@ -179,8 +179,8 @@ private:
         paramsQueue_.EnQue(params);
     }
 
-    __aicore__ inline void CopyParamRows(const LocalTensor<U>& params, int64_t srcRow, uint32_t dstRow,
-                                        uint32_t count, uint32_t periods = 1)
+    __aicore__ inline void CopyParamRows(const LocalTensor<U>& params, int64_t srcRow, uint32_t dstRow, uint32_t count,
+                                         uint32_t periods = 1)
     {
         static constexpr NdDmaConfig config = {false};
         const uint32_t elements = count * r_;
@@ -304,16 +304,31 @@ private:
         const float reduceNum = static_cast<float>(r_);
         const float epsilon = td_->epsilon;
         const float scaleFactor = powerOfTwo / reduceNum;
+        const float negativeDivisor = -reduceNum / powerOfTwo;
+        if (!CALC_RSTD && powerOfTwo == reduceNum) {
+            return;
+        }
         uint32_t maskCount = curA;
         __VEC_SCOPE__
         {
             RegTensor<float> resultReg, rstdReg;
-            MaskReg mask;
+            RegTensor<float> quotientReg, correctedReg, scaleReg, negativeDivisorReg;
+            MaskReg mask, finiteQuotient;
+            Duplicate(scaleReg, scaleFactor);
+            Duplicate(negativeDivisorReg, negativeDivisor);
             for (uint16_t a = 0; a < aLoops; ++a) {
                 mask = UpdateMask<float>(maskCount);
                 const uint32_t aOffset = a * VL_B32;
                 LoadAlign(resultReg, resultAddr + aOffset);
-                Muls(resultReg, resultReg, scaleFactor, mask);
+                Muls(quotientReg, resultReg, scaleFactor, mask);
+                AscendC::Reg::Move(correctedReg, quotientReg);
+                // e = fma(q, -R/P, sum); corrected = fma(e, P/R, q).
+                MulDstAdd(correctedReg, negativeDivisorReg, resultReg, mask);
+                MulDstAdd(correctedReg, scaleReg, quotientReg, mask);
+                // Preserve NaN/Inf from the original rescaling operation.
+                AscendC::Reg::Abs(resultReg, quotientReg, mask);
+                AscendC::Reg::Compares<float, AscendC::CMPMODE::LE>(finiteQuotient, resultReg, 0x1.fffffep127f, mask);
+                AscendC::Reg::Select(resultReg, correctedReg, quotientReg, finiteQuotient);
                 if constexpr (CALC_RSTD && IsOutRstd) {
                     NormCommon::ComputeRstdNewtonRaphsonReg<false>(resultReg, rstdReg, mask, epsilon);
                     StoreAlign(resultAddr + aOffset, rstdReg, mask);
@@ -324,7 +339,8 @@ private:
         }
     }
 
-    __aicore__ inline void Normalize(const LocalTensor<T>& y, const LocalTensor<float>& lastout, uint64_t row, uint32_t curA)
+    __aicore__ inline void Normalize(const LocalTensor<T>& y, const LocalTensor<float>& lastout, uint64_t row,
+                                     uint32_t curA)
     {
         __ubuf__ float* xSubMeanAddr = (__ubuf__ float*)xLocal_.GetPhyAddr();
         __ubuf__ float* lastoutAddr = (__ubuf__ float*)lastout.GetPhyAddr();
@@ -358,15 +374,15 @@ private:
                     for (uint32_t factor = VL_B32 / NUM_TWO; factor != 0; factor /= NUM_TWO) {
                         const uint32_t divisor = paramRows * factor;
                         if (divisor < VL_B32) {
-                            AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GE>(
-                                wrapMask, paramRowOffsets, divisor, all);
+                            AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GE>(wrapMask, paramRowOffsets,
+                                                                                        divisor, all);
                             AscendC::Reg::Adds(wrappedOffsets, paramRowOffsets, uint32_t(0) - divisor, all);
                             AscendC::Reg::Select(paramRowOffsets, wrappedOffsets, paramRowOffsets, wrapMask);
                         }
                     }
                     AscendC::Reg::Adds(paramRowOffsets, paramRowOffsets, paramStart, all);
-                    AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GE>(
-                        wrapMask, paramRowOffsets, paramRows, all);
+                    AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GE>(wrapMask, paramRowOffsets, paramRows,
+                                                                                all);
                     AscendC::Reg::Adds(wrappedOffsets, paramRowOffsets, uint32_t(0) - paramRows, all);
                     AscendC::Reg::Select(paramRowOffsets, wrappedOffsets, paramRowOffsets, wrapMask);
                 }
@@ -405,8 +421,8 @@ private:
                     if (paramStep != 0) {
                         AscendC::Reg::Adds(paramRowOffsets, paramRowOffsets, paramStep, all);
                         const uint32_t periodElements = paramRows * rLoops;
-                        AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GE>(
-                            wrapMask, paramRowOffsets, periodElements, all);
+                        AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GE>(wrapMask, paramRowOffsets,
+                                                                                    periodElements, all);
                         AscendC::Reg::Adds(wrappedOffsets, paramRowOffsets, uint32_t(0) - periodElements, all);
                         AscendC::Reg::Select(paramRowOffsets, wrappedOffsets, paramRowOffsets, wrapMask);
                     }
