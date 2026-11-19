@@ -259,16 +259,32 @@ private:
         const float reduceNum = static_cast<float>(r_);
         const float epsilon = td_->epsilon;
         const float scaleFactor = powerOfTwo / reduceNum;
+        const float negativeDivisor = -reduceNum / powerOfTwo;
+        if (!CALC_RSTD && powerOfTwo == reduceNum) {
+            return;
+        }
+        const float maxFinite = AscendC::NumericLimits<float>::Max();
         uint32_t maskCount = curA;
         __VEC_SCOPE__
         {
-            MaskReg mask;
+            MaskReg mask, finiteQuotient;
             RegTensor<float> resultReg, rstdReg;
+            RegTensor<float> quotientReg, correctedReg, scaleReg, negativeDivisorReg;
+            Duplicate(scaleReg, scaleFactor);
+            Duplicate(negativeDivisorReg, negativeDivisor);
             for (uint16_t a = 0; a < aLoops; ++a) {
                 mask = UpdateMask<float>(maskCount);
                 const uint32_t aOffset = a * VL_B32;
                 LoadAlign(resultReg, resultAddr + aOffset);
-                Muls(resultReg, resultReg, scaleFactor, mask);
+                Muls(quotientReg, resultReg, scaleFactor, mask);
+                AscendC::Reg::Move(correctedReg, quotientReg);
+                // e = fma(q, -R/P, sum); corrected = fma(e, P/R, q).
+                MulDstAdd(correctedReg, negativeDivisorReg, resultReg, mask);
+                MulDstAdd(correctedReg, scaleReg, quotientReg, mask);
+                // Preserve NaN/Inf from the original rescaling operation.
+                AscendC::Reg::Abs(resultReg, quotientReg, mask);
+                AscendC::Reg::Compares<float, AscendC::CMPMODE::LE>(finiteQuotient, resultReg, maxFinite, mask);
+                AscendC::Reg::Select(resultReg, correctedReg, quotientReg, finiteQuotient);
                 if constexpr (CALC_RSTD) {
                     NormCommon::ComputeRstdNewtonRaphsonReg<false>(resultReg, rstdReg, mask, epsilon);
                     StoreAlign(resultAddr + aOffset, rstdReg, mask);
