@@ -227,9 +227,9 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
     CHECK_RET(CheckShape(gradOutput, self, target, weight, totalWeight, out, reduction), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查 target 值域（device 数据，需 D2H 回读；越界时 legacy kernel 静默产生错误梯度）
-    CHECK_RET(CheckTargetValueRange(target,
-                                    self->GetViewShape().GetDim(self->GetViewShape().GetDimNum() - 1), ignoreIndex),
-              ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(
+        CheckTargetValueRange(target, self->GetViewShape().GetDim(self->GetViewShape().GetDimNum() - 1), ignoreIndex),
+        ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
