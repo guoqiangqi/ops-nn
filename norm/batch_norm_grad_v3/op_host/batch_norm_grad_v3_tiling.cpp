@@ -17,6 +17,7 @@
 #include "batch_norm_grad_v3_tiling.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 
@@ -1415,8 +1416,101 @@ ge::graphStatus BatchNormGradV3RARecomputeTilingBase::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus TryTilingEmptyReduction(gert::TilingContext* context)
+{
+    const auto* compileInfo = static_cast<const BatchNormGradV3CompileInfo*>(context->GetCompileInfo());
+    const auto* attrs = context->GetAttrs();
+    const bool* isTraining = attrs == nullptr ? nullptr : attrs->GetBool(0);
+    const auto* dy = context->GetInputShape(INDEX_0);
+    if (compileInfo == nullptr || !compileInfo->isRegbase || (isTraining != nullptr && !*isTraining) || dy == nullptr ||
+        dy->GetStorageShape().GetShapeSize() != 0) {
+        return ge::GRAPH_PARAM_INVALID;
+    }
+
+    const auto* dyDesc = context->GetInputDesc(INDEX_0);
+    const auto* x = context->GetInputShape(INDEX_1);
+    const auto* dx = context->GetOutputShape(INDEX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dyDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dx);
+
+    const auto format = dyDesc->GetFormat().GetStorageFormat();
+    const bool channelLast = format == ge::FORMAT_NHWC || format == ge::FORMAT_NDHWC;
+    const auto& shape = dy->GetStorageShape();
+    const size_t rank = shape.GetDimNum();
+    const bool validLayout = (rank == DIM_NUM_4 && (format == ge::FORMAT_NCHW || format == ge::FORMAT_NHWC)) ||
+                             (rank == DIM_NUM_5 && (format == ge::FORMAT_NCDHW || format == ge::FORMAT_NDHWC));
+    OP_CHECK_IF(!validLayout || x->GetStorageShape() != shape || dx->GetStorageShape() != shape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "dy, x, dx", Ops::Base::ToString(shape).c_str(),
+                    "Empty reduction requires matching feature shapes in NCHW, NHWC, NCDHW or NDHWC format"),
+                return ge::GRAPH_FAILED);
+
+    const int64_t channels = shape.GetDim(channelLast ? rank - 1 : INDEX_1);
+    if (channels <= 0) {
+        return ge::GRAPH_PARAM_INVALID;
+    }
+
+    int64_t outputMask = BNG_V3_OUTPUT_MASK_NONE;
+    if (ParseBatchNormGradV3OutputMask(context, outputMask) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto* weightDesc = context->GetInputDesc(INDEX_2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, weightDesc);
+    for (int64_t index = INDEX_1; index <= INDEX_2; ++index) {
+        if ((outputMask & (int64_t{1} << index)) == 0) {
+            continue;
+        }
+        const auto* output = context->GetOutputShape(index);
+        const auto* outputDesc = context->GetOutputDesc(index);
+        OP_CHECK_NULL_WITH_CONTEXT(context, output);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+        const auto& outputShape = output->GetStorageShape();
+        OP_CHECK_IF(outputShape.GetDimNum() != 1 || outputShape.GetDim(0) != channels,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), index == INDEX_1 ? "dweight" : "dbias",
+                        Ops::Base::ToString(outputShape).c_str(), "The output must have one element per channel"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputDesc->GetDataType() != weightDesc->GetDataType(),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context->GetNodeName(), index == INDEX_1 ? "dweight" : "dbias",
+                        Ops::Base::ToString(outputDesc->GetDataType()).c_str(), "The dtype must match weight"),
+                    return ge::GRAPH_FAILED);
+    }
+
+    // 4096 channels occupy at most 16 KiB of UB and start on aligned GM offsets.
+    constexpr int64_t TILE_CHANNELS = 4096;
+    constexpr uint64_t REDUCE_EMPTY_KEY = 60000000;
+    const int64_t tileCount = (channels - 1) / TILE_CHANNELS + 1;
+    const auto blocks = static_cast<uint32_t>(std::min<int64_t>(tileCount, compileInfo->coreNum));
+    BatchNormGradV3ReduceEmptyTilingData data;
+    data.set_channels(channels);
+    data.set_tileChannels(TILE_CHANNELS);
+    data.set_outputMask(outputMask);
+
+    auto* workspace = context->GetWorkspaceSizes(1);
+    auto* rawData = context->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
+    OP_CHECK_NULL_WITH_CONTEXT(context, rawData);
+    OP_CHECK_IF(rawData->GetCapacity() < data.GetDataSize(),
+                ReportTilingStageError(context->GetNodeName(), "Empty reduction tiling buffer is too small"),
+                return ge::GRAPH_FAILED);
+    data.SaveToBuffer(rawData->GetData(), rawData->GetCapacity());
+    rawData->SetDataSize(data.GetDataSize());
+    workspace[0] = 0;
+    context->SetBlockDim(blocks);
+    context->SetTilingKey(REDUCE_EMPTY_KEY);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus TilingForBatchNormGradV3(gert::TilingContext* context)
 {
+    if (context != nullptr) {
+        const auto status = TryTilingEmptyReduction(context);
+        if (status != ge::GRAPH_PARAM_INVALID) {
+            return status;
+        }
+    }
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
@@ -1447,6 +1541,7 @@ ge::graphStatus TilingPrepareForBatchNormGradV3(gert::TilingParseContext* contex
     compileInfo->vlFp32 = Ops::Base::GetVRegSize(context) / sizeof(float);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo->isRegbase = Ops::NN::OpTiling::IsRegbaseNpuArch(ascendcPlatform.GetCurNpuArch());
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_TILING_CHECK(
         (compileInfo->coreNum <= 0),

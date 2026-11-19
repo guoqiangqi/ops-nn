@@ -2685,6 +2685,55 @@ TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_split_load_c
         "0 0 0 5 0 10 0 40 0 925353388 0 ");
 }
 
+TEST_F(BatchNormGradV3Tiling, TrainingEmptyReduction)
+{
+    constexpr int64_t channels = 8193;
+    gert::StorageShape feature = {{2, 0, 4, channels}, {2, 0, 4, channels}};
+    gert::StorageShape parameter = {{channels}, {channels}};
+    optiling::BatchNormGradV3CompileInfo compileInfo{};
+    compileInfo.coreNum = 2;
+    compileInfo.isRegbase = true;
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+
+    auto rawData = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("BatchNormGradV3")
+                      .NodeIoNum(7, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&feature, &feature, &parameter, &parameter, &parameter, &parameter, &parameter})
+                      .OutputShapes({&feature, &parameter, &parameter})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platform)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)},
+                           {"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>({false, false, true})}})
+                      .TilingData(rawData.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNormGradV3");
+    ASSERT_NE(context, nullptr);
+    ASSERT_NE(impl, nullptr);
+    ASSERT_EQ(impl->tiling(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetTilingKey(), 60000000);
+    EXPECT_EQ(context->GetBlockDim(), 2);
+    EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0);
+
+    const auto* tilingData = context->GetRawTilingData();
+    int64_t tilingFields[3]{};
+    ASSERT_EQ(tilingData->GetDataSize(), sizeof(tilingFields));
+    ASSERT_EQ(memcpy_s(tilingFields, sizeof(tilingFields), tilingData->GetData(), sizeof(tilingFields)), EOK);
+    EXPECT_EQ(tilingFields[0], channels);
+    EXPECT_EQ(tilingFields[2], 4); // Only dbias is requested.
+}
+
 // ra_split_r fused 路径 tilingKey 派发与合计 UB 兜底用例(NCHW (N,C,1,1) HW=1×1)
 // 50000000 generic / 51000000 fused-single / 52000000 fused-pair
 namespace {
