@@ -42,6 +42,140 @@ constexpr uint64_t TPL_ADDR_64 = 1; // index address needs uint64
 // updates 预取队列深度。内核 ScatterReduceSimt::PREFETCH_DEPTH 取自此处, host 的 UB 账本同源,
 // 避免 host 写 1+8、内核写 8 的两份字面量。
 constexpr uint64_t SORT_PREFETCH_DEPTH = 8;
+// 排序相位每块缓冲的首尾对齐余量, host 预算与内核分配共用。
+constexpr uint64_t SORT_BUF_PAD_BYTES = 2UL * UB_BLOCK_BYTES;
+
+// 分桶路径的 UB 布局常量。从前只存在于 op_kernel 的 bucket.h 里, 于是 host 判不了这条路可行,
+// pathId 只能报"原子/排序"二选一(注释自承 L1_054 报 3 而实际走原子)。搬到共享头: host 据此判
+// 可行性与几何并下发, 内核据此开缓冲, 一份账本。
+constexpr uint64_t BKT_RESERVE_BYTES = 8UL * UB_BLOCK_BYTES;
+// 以下四个是**流式搬运的摊销尺寸**, 不是按 UB 反解的容量量 —— 二者的区别要说清, 否则后人会误以为
+// 它们该像 sortTile 那样反解:
+//   它们每个 tile 的 DMA 量已远超突发摊销点(P3 是 IDX_TILE*(keySz+rowBytes), int32+ss=7 档约 65KB),
+constexpr uint64_t BKT_IDX_TILE = 2048UL;   // P1/P3 的 idx+updates 搬运条数(反解起点)
+constexpr uint64_t BKT_IDX_TILE_MIN = 64UL; // 反解下限: 再小则每片固定开销占比失控
+// TPipe 的 InitBuffer 对**每一块**都按 32B 向上取整, 账本按裸字节求和会系统性低估。
+// NOTE: 650 在 T=1024 时账本 p3=126,688 vs ubUsable=126,720 —— 只差 32B, 而 P3 有 17 块,
+//    对齐取整最多多吃 17x31B ⇒ 实际越界(plog errcode 341)。P1 9 块同理。
+//    "账本必须等于真实分配"包括**对齐取整**这一项。
+constexpr uint64_t BKT_P1_BUFS = 9UL;
+constexpr uint64_t BKT_P3_BUFS = 17UL;
+constexpr uint64_t BKT_SCAN_TILE = 4096UL; // 计数表流读条数
+constexpr uint64_t BKT_GRAN_STAGE = 512UL; // P3 的 granule 暂存槽数
+constexpr uint64_t BKT_GRAN_READ = 1024UL; // P4 的 granule 读回条数
+constexpr uint64_t BKT_GRAN_BYTES = 32UL;  // granule 载荷: row(int32) + sliceSize x ACC_T, 填到 32B
+constexpr uint64_t BKT_MAX_SLICE = 7UL;    // 超过则 granule 载荷装不下宽切片
+// 跨端共享的尺寸算式修饰: 设备侧需要 __aicore__ 才能以运行期实参生成实体(host 侧该关键字不存在)。
+// 本仓此前只共享**常量**, 共享**函数**从这里开始 —— 目的是让 host 预算与内核分配永远只有一份算式。
+#if defined(__CCE_AICORE__)
+#define SRC_SHARED_FN __aicore__ inline
+#else
+#define SRC_SHARED_FN inline
+#endif
+
+// 分桶的 acc 域宽度恒 4 字节: half->float、sizeof==4 原生、其余 ->int32(见 bucket.h 的 ACC_T)。
+constexpr uint64_t BKT_ACC_BYTES = 4UL;
+
+// UB 驻留折叠的每块缓冲元素余量(向量整块写最多多写 VL-1 个)。host 算 atomicFoldStride/
+// atomicFoldWupBytes 与算 reserve 必须共用这一个数。
+// NOTE: 这份余量是**定额**: 折叠四块吃 4 x PAD x 4B, wup 吃 PAD x sliceSize x 4B —— 后者被 sliceSize
+//    放大, ss=29 时白吃 33.8KB。漏进账本的后果是 Mul_L0_049(fp16, ss=29)的 aivec UB 1.9 倍越界
+//    (VEC_ERROR), 而 ss==1 的用例只白吃 5KB 故侥幸不崩。
+constexpr uint64_t ATOMIC_FOLD_PAD_ELEMS = 256UL;
+// wup(updates 抬到 ACC 域)的余量只需 **32B 对齐**, 不是 256 元素:
+// 折叠四块是按命中序索引、VL 宽向量存, 故需 VL-1 个元素余量; 而 wup 是 updates 的稠密副本
+// (按 j*sliceSize+c 索引), 抬宽走张量级 Adds/Cast/SubwordWiden, 只会写到 count 为止。
+// NOTE: 若给 wup 也按 256 元素留余量, 余量会被 sliceSize 放大 —— ss=6592 时单是余量就要 6.75MB
+//    (tile 已压到 1), 直接撑爆 UB: ScatterMax_L0_013/017 的 VEC_ERROR 即此。
+constexpr uint64_t ATOMIC_WUP_ALIGN_ELEMS = UB_BLOCK_BYTES / BKT_ACC_BYTES;
+// 界内切片边界向外对齐的元素数: DataCopyPad 要求 UB 源地址 32B 对齐, 至少 4 条。
+SRC_SHARED_FN uint64_t SliceAlignElems(uint64_t keyBytes)
+{
+    const uint64_t byKey = UB_BLOCK_BYTES / keyBytes;
+    return (byKey > 4UL) ? byKey : 4UL;
+}
+
+SRC_SHARED_FN uint64_t AtomicFoldWupBytes(uint64_t tile, uint64_t sliceSize)
+{
+    return (tile * sliceSize + ATOMIC_WUP_ALIGN_ELEMS) * BKT_ACC_BYTES;
+}
+// 折叠四块的分区跨距: (tile + PAD) 个 int32, 且**向上取到 32B**。四块共用一块缓冲按跨距分区,
+// 跨距不是 32B 倍数时 sRowUb_/sOrgI_/bndArr_ 的起点就不对齐 —— AscendC::Sort 与 LocalTensor 级
+// DataCopy 都要求 32B 对齐(见"Reg 原语硬约束"第 5 条), 实测 VEC_ERROR。
+// NOTE: tile 大时跨距碰巧对齐(tile=1024 -> 5120B), 只有 tile 被压到个位数的超宽切片才暴露:
+//    ScatterMax_L0_013(ss=6592 -> tile=2 -> 跨距 1032B)即此。
+SRC_SHARED_FN uint64_t AtomicFoldStrideBytes(uint64_t tile)
+{
+    const uint64_t raw = (tile + ATOMIC_FOLD_PAD_ELEMS) * sizeof(int32_t);
+    return (raw + UB_BLOCK_BYTES - 1UL) / UB_BLOCK_BYTES * UB_BLOCK_BYTES;
+}
+
+// Sort 内部暂存的字节数: perElem/fixed 由 host 的官方 GetSortTmpSize 推导并下发(见 tiling 结构)。
+// 元素数按 32 对齐(库内部 AlignUp(count, 32B))。
+constexpr uint64_t SORT_API_ALIGN_ELEMS = 32UL;
+SRC_SHARED_FN uint64_t SortApiTmpBytes(uint64_t count, uint64_t perElem, uint64_t fixedBytes)
+{
+    const uint64_t a = (count + SORT_API_ALIGN_ELEMS - 1UL) / SORT_API_ALIGN_ELEMS * SORT_API_ALIGN_ELEMS;
+    return fixedBytes + perElem * a;
+}
+
+// UB 驻留折叠路的每元素字节: idx + updates + pos + 折叠四块(int32) + wup(ACC 域)。
+// NOTE: host 用它做预算, 内核用它按**自己收缩后的 tile** 开缓冲 —— 一份算式两个使用者。
+//    atomic_common.h 那条"内核一律透传 host 尺寸"的本意是"别有两套算式", 不是"内核不许缩":
+SRC_SHARED_FN uint64_t AtomicUbBytesPerElem(uint64_t keyBytes, uint64_t sliceSize, uint64_t varBytes, uint64_t accBytes)
+{
+    return keyBytes + sliceSize * varBytes + sizeof(int32_t) + 4UL * sizeof(int32_t) + sliceSize * accBytes;
+}
+
+// 折叠四块共用一块缓冲、按 AtomicFoldStrideBytes 分区, 每块各自向上取整到 32B,
+// 故定额要含 4 次取整余量; wup 只需一次 32B 对齐。
+SRC_SHARED_FN uint64_t AtomicFoldPadBytes(uint64_t sliceSize)
+{
+    (void)sliceSize;
+    return 4UL * (ATOMIC_FOLD_PAD_ELEMS * sizeof(int32_t) + UB_BLOCK_BYTES - 1UL) +
+           ATOMIC_WUP_ALIGN_ELEMS * BKT_ACC_BYTES;
+}
+
+// 排序相位每元素的 UB 字节: 键 + 排序结果 + Sort 载荷(uint32) + 全局位置(int64)。
+// 与基线一致 —— 界外条目的剔除是"排完再切片"(界外必然落在前缀/后缀), 不需要任何额外缓冲。
+// valPayload: ss==1 且 var 宽度为 1/4 字节时, 位置载荷改携带重排后的 updates 值比特, 排序阶段
+// 因此多三块暂存(updates / 展宽 / 重排结果)。按**已选通路**计, 不让它偷占其他档的容量。
+// 局部排序相位每元素字节。
+constexpr uint64_t SortLocalUbBytesPerElem(uint64_t keyBytes, uint64_t varBytes, bool valPayload)
+{
+    const uint64_t base = keyBytes * 2UL + sizeof(uint32_t) + sizeof(int64_t);
+    return base + (valPayload ? (varBytes + 2UL * sizeof(int32_t)) : 0UL);
+}
+
+// 归并相位每元素字节: 输出键/载荷 + 两路切片(键+载荷) + 位置, 共 7 块。
+constexpr uint64_t SortMergeUbBytesPerElem(uint64_t keyBytes)
+{
+    return 3UL * keyBytes + 3UL * sizeof(int64_t) + sizeof(int32_t);
+}
+
+// 每块段折叠缓冲的元素余量: 向量整块写最多多写 VL-1 个, 取 256 覆盖各 dtype 的 VL。
+// host 的 reserve 与 kernel 的 InitBuffer 共用这一个数, 不各写一份字面量。
+constexpr uint64_t SORT_SEG_PAD_ELEMS = 256UL;
+
+// 段折叠相位(排序通路第三相位, 在 pipe_.Reset() 之后 ⇒ 与前两相位是"取最大"而非叠加)每元素字节:
+//   恒需 —— 本片键 + 前一条键(求段界) + 段界表(int32);
+//   仅窗口向量折叠档 —— 位置载荷(int64) + var 窗口 + acc 窗口(int32) + 归约三数组(int32 x3) + 除零掩码(int32)。
+constexpr uint64_t SortSegFoldUbBytesPerElem(uint64_t keyBytes, uint64_t varBytes, bool winFold)
+{
+    const uint64_t base = keyBytes * 2UL + sizeof(int32_t);
+    const uint64_t win = sizeof(int64_t) + varBytes + sizeof(int32_t) + 3UL * sizeof(int32_t) + sizeof(int32_t);
+    return base + (winFold ? win : 0UL);
+}
+
+// sortTile 必须同时满足三个相位 —— 取三者的最大者反解, 否则后续相位会写出 UB。
+constexpr uint64_t SortUbBytesPerElem(uint64_t keyBytes, uint64_t varBytes, bool valPayload, bool winFold)
+{
+    const uint64_t a = SortLocalUbBytesPerElem(keyBytes, varBytes, valPayload);
+    const uint64_t b = SortMergeUbBytesPerElem(keyBytes);
+    const uint64_t c = SortSegFoldUbBytesPerElem(keyBytes, varBytes, winFold);
+    const uint64_t m = (a > b) ? a : b;
+    return (m > c) ? m : c;
+}
 
 // 排序折叠路径的 UB 账本: host 反解 chunkW 容量与内核开 buffer 共用这一份式子
 // (此前两处各写一遍, 改一边即错配)。
@@ -78,7 +212,17 @@ struct ScatterReduceSimtTilingData {
     // ↓ 原子/分桶路径的规格, 一律由 host 按实测 UB 反解下发, 内核不再写死任何预算常量。
     uint64_t atomicTile;  // 原子路径每轮搬入的索引数(idx + updates 两块缓冲由此定)
     uint64_t atomicSlots; // 一批在飞的 granule 槽数(批末等待由此摊薄)
-    uint64_t bucketRows; // 分桶路径的桶内 var 行数(= UB 窗口 / 切片字节, 向下取 2 的幂), 0 表示不走分桶
+    // 分桶路径的几何, 全部由 host 一次判定并下发(此前 host 另算一份 bucketRows 下发、内核自己
+    // 反推一套, 两份算式并存且下发值无人读)。rows == 0 表示 host 判定这条路不可行。
+    uint64_t bucketRows;  // 桶内 var 行数(2 的幂, 桶号 = row >> log2(rows))
+    uint64_t bucketNum;   // 桶数 = ceil(varFirstDim / bucketRows)
+    uint64_t bktBaseOff;  // workspace: 桶基址表的字节偏移
+    uint64_t bktPairsOff; // workspace: (row,value) 对区的字节偏移
+    // 排序路径的单核搬运字节(makespan)。分桶的成本**本质上依赖命中分布**(单个桶不可再分, 最重的核
+    // 至少要吃掉 maxBkt 个 granule), host 静态估不准, 所以不让 host 独裁选路: host 只算这条全静态的
+    // 排序侧成本并下发, 内核在 P2 拿到真实 total/maxBkt 后代入分桶侧成本与它比。
+    // 这替代了从前的 "maxBkt > 8 x 均值" —— 那个 8 是魔数, 且比的是均衡度而不是成本。
+    uint64_t sortMakespanBytes;
     // 分桶路径的 UB 预算(字节)。必须由 host 下发而不能在内核里用 bucketRows*rowBytes 反推 ——
     // bucketRows 被向下取到 2 的幂(为了让"行号→桶号"退化成一次移位), 反推会把预算算小最多一半,
     // 于是暂存深度被压到门槛以下、该进分桶的用例被挡回老路(L1_086 实测 D 算成 3 而真值是 7)。
@@ -95,15 +239,30 @@ struct ScatterReduceSimtTilingData {
     // 与 host ResolveAtomicUbSpec 的 slotSpan 是同一算式的两份拷贝(原注释明写"必须逐字一致")。
     // 改由 host 下发, 内核不再复刻该算式。
     uint64_t atomicSlotSpan;
+    uint64_t atomicFoldStride;
+    uint64_t atomicFoldWupBytes;
+    // AscendC::Sort 的内部暂存: 由 host 调官方 GetSortTmpSize 在两个探测点上解出
+    // "每元素字节 + 定额字节", 内核按自己收缩后的片长用这两个数开缓冲并计账。
+    // 不在内核复刻库的暂存布局 —— 那是耦合 CANN 内部实现的魔鬼数字。
+    uint64_t sortApiTmpPerElem;
+    uint64_t sortApiTmpFixed;
     // 排序分片长度(条数): 排序 scratch 只按**一片**定尺, 与全量 M 无关。
     //
     // 原先 scratch 是 O(全量 M)(sortedIdx|originPos|scratchKeys|scratchPos, 每条目
-    // 2*(keySz+posSz) 字节), 于是 workspace 随 M 线性膨胀, 把算子支持的更新条数
-    // 封在 预算/32B 以内(实测 61.7GiB 预算 => M 上限约 2^31, 而官方用例 b053/b051/
-    // bound_034 的 M 正好是 2^31, 天花板已被踩穿)。改为分片后 workspace 恒定,
-    // M 多大都切成若干片依次排序+折叠, 没有隐含上限。
-    // 片长由 host 按固定预算反解下发, 内核不自推(与 ubUsable/atomic* 同一范式)。
     uint64_t sortChunkM;
+    // 排序 scratch 各区的定位长度 padM = P2*runLen0(按片长算)。由 host 下发, 内核不再复刻那套推导。
+    uint64_t sortPadM;
+    // 归并 run 数 P2。host 按忙核字节在 [P2min, 2^K>=核数] 上闭式极小化(见 SortRunCount),
+    // 内核不再自推 —— 否则 scratch 定尺与几何会出自两份算式。
+    uint64_t sortRunCount;
+    // 内核从 userWsBase_ 起可用的 workspace 字节数。只有 host 知道真正申请了多少(它按排序布局与
+    // 分桶布局的较大者定尺), 内核不得再从 padM 反算 —— 那会得出另一个数。
+    uint64_t wsUserBytes;
+    // 变长 run 的长度表 [P2] 占的 workspace 字节(前缀在 UB 里由各核自算, 不落盘)。
+    // 界外条目在局部排序**装载那一刻**就被丢掉(那一遍读本来就要做, 在固有下界内), 于是各 run 长度
+    // 不再等于 runLen0。归并树按 (base,len) 走, 每轮搬的是界内条目数而不是全量 M。
+    // 没有判据、没有阈值: 界外条目在任何形态下都不该进排序, 不需要判。
+    uint64_t runLenBytes;
     // 选路由 host 判定并下发, 内核只照此执行 —— 入口条件集中在一处、可审计, 且结果随 tiling data
     // 出现在跑批输出里, 可以逐例证明"这条用例确实走了那条路"(此前只能靠耗时反推, 曾因此漏掉
     // uint8 门控没放行、优化代码全是死代码的问题)。
@@ -117,6 +276,14 @@ struct ScatterReduceSimtTilingData {
     // 顺序反了(先顶满 UB 再发列块)会让尾轮只有部分核在干活。
     uint64_t colsPerCore; // 每核负责的列数 = ceil(sliceSize / 列轴参与核数)
     uint64_t colChunk;    // 核内每轮处理的列数 = ceil(colsPerCore / ceil(colsPerCore / ubChunkMax))
+    // UB 驻留折叠路的可用容量。**不能复用 ubUsable** —— 后者带着 /2, 那个对半是分桶路为"var 窗口 +
+    // (row,value) 对缓冲"两个窗口留的; UB 驻留路只开一套缓冲, 继承那份保守性等于白丢一半 UB
+    // (实测 L1_639 2148us vs 1056us、L1_020 778us vs 370us, 正好 2 倍)。
+    // 一条路一个容量: host 各算一次, 内核各用各的, 账本依旧同源。
+    uint64_t atomicUbCap;
+    // 分桶 P1/P3 的片内条数: host 按真实 UB 从 BKT_IDX_TILE 折半反解而来(见 ResolveBucketPlan)。
+    // 内核必须消费这个值而不是 BKT_IDX_TILE 常量 —— 否则又是"host 预算 / 内核分配"两套算式。
+    uint64_t bktIdxTile;
 };
 } // namespace ScatterReduceCommon
 

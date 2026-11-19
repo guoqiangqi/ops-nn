@@ -310,10 +310,14 @@ __aicore__ inline uint32_t CompactInRangePos(const LocalTensor<INDICES_T>& idxUb
 // (G2-kernel-initbuffer-selfsized; L1_105 整卡 aivec UB 越界就是这么来的)。
 // 字段由 host ResolveAtomicUbSpec 用与预算同一组中间量算出, 按构造一致。
 struct UbBufSpec {
-    uint32_t idxBytes; // 索引缓冲
-    uint32_t updBytes; // updates 缓冲(uint8 的 xfA/xfB 与之等宽, 预算里已按 3 份计)
-    uint32_t posBytes; // 向量化筛选的命中位置缓冲
-    uint32_t slotSpan; // granule 槽宽(元素数)
+    uint32_t idxBytes;       // 索引缓冲
+    uint32_t updBytes;       // updates 缓冲(uint8 的 xfA/xfB 与之等宽, 预算里已按 3 份计)
+    uint32_t posBytes;       // 向量化筛选的命中位置缓冲
+    uint32_t slotSpan;       // granule 槽宽(元素数)
+    uint32_t foldStride;     // 片内按行排序的每块字节数(行号/键/原序/边界 共 4 块)
+    uint32_t foldWupBytes;   // updates 抬到 ACC 域的缓冲字节(32 位 lane 才搬得动 fp16/int8)
+    uint32_t sortTmpPerElem; // AscendC::Sort 内部暂存: 每元素字节(host 由官方 GetSortTmpSize 推导)
+    uint32_t sortTmpFixed;   // 同上的定额字节
 };
 
 #endif // SCATTER_REDUCE_COMMON_ATOMIC_COMMON_H

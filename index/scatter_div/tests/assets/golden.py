@@ -116,11 +116,18 @@ def _chain_div_seq(work_np, upd_np, order, counts, row_starts):
         zero_cnt = np.add.reduceat((d2 == 0).astype(np.float64), ustart, axis=0)
         nan_cnt = np.add.reduceat(np.isnan(d2).astype(np.float64), ustart, axis=0)
         inf_cnt = np.add.reduceat(np.isinf(d2).astype(np.float64), ustart, axis=0)
+        # 🔴 log2 归约必须在 f64 里做。fp16/bf16 输入的 Promote 域是 f32, 在 f32 里累加 log2
+        #    有 ~1e-7 的相对误差, 折算成值是 ~0.005 的绝对误差 —— 恰好足以把贴着 fp16 溢出
+        #    边界的真值推过舍入中点(65520), 让 golden 报 ±inf 而数学真值应窄回 65504。
+        #    实测 ScatterDiv_L1_859: var=-65504, 连除 -28 与 0.03570557 的真值 =
+        #    65519.996 < 65520 ⇒ fp16 RNE 应为 65504(kernel 给的正是它), golden 却给了 +inf。
+        #    这里只抬高**指数和**的计算精度, 值域仍留在 Promote 域(不改变任何语义)。
+        absden64 = absden.astype(np.float64, copy=False)
         exp_sum = np.add.reduceat(
             np.log2(
-                absden.reshape(-1, slice_size),
-                out=np.zeros_like(absden.reshape(-1, slice_size)),
-                where=(absden.reshape(-1, slice_size) != 0),
+                absden64.reshape(-1, slice_size),
+                out=np.zeros(absden64.reshape(-1, slice_size).shape, dtype=np.float64),
+                where=(absden64.reshape(-1, slice_size) != 0),
             ),
             ustart,
             axis=0,

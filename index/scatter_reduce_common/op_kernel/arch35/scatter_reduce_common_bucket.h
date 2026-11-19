@@ -51,8 +51,8 @@
 // ws 布局: [P x nB 计数][nB+1 桶基址(granule 计)][pairs: total x 32B]。pairs 区按 total
 // (运行期才知)计, 容量复核放 P2 而非入口 —— 判据全核一致, 不满足则一起回落排序。
 //
-// 成本模型(650/662, 72 核): P1 ~2/3ms + P2 ~1ms + P3 (向量趟 + ~18/26K granule 写/核)
-// ~4.5/7ms + P4 ~1ms ≈ 8.5/13ms, vs 排序 985/1727ms。
+// 不在此处写具体用例的实测分项: 那种注释把一次测量当成本模型, 既绑了核数也绑了形态, 过期无感知。
+// 本路与排序路的取舍见 BucketBeatsSort。
 //
 // 同步纪律: 每次 SyncAll 前所有核必已进入同一阶段; P1 之后的回落判定依据全核一致的输入,
 // 无按核数据的提前 return, 无挂死面。
@@ -61,7 +61,9 @@ class BucketReducer {
 public:
     __aicore__ inline BucketReducer(TPipe& pipe, GlobalTensor<INDICES_T>& idxGm, GlobalTensor<PARAMS_T>& xGm,
                                     GlobalTensor<PARAMS_T>& outputGm, ADDR_T m, ADDR_T varFirstDim, ADDR_T sliceSize,
-                                    ADDR_T blockIdx, ADDR_T blockNum, ADDR_T ubUsable, GM_ADDR wsBase, ADDR_T wsBytes)
+                                    ADDR_T blockIdx, ADDR_T blockNum, ADDR_T ubUsable, GM_ADDR wsBase, ADDR_T wsBytes,
+                                    ADDR_T bucketRows, ADDR_T bucketNum, ADDR_T baseOff, ADDR_T pairsOff,
+                                    ADDR_T sortBytes)
         : pipe_(pipe),
           idxGm_(idxGm),
           xGm_(xGm),
@@ -75,6 +77,14 @@ public:
           wsBase_(wsBase),
           wsBytes_(wsBytes)
     {
+        // 桶几何与 ws 偏移全部来自 host(ResolveBucketPlan), 内核不再自己反推一套。
+        bucketRows_ = bucketRows;
+        nBuckets_ = bucketNum;
+        baseOff_ = baseOff;
+        pairsOff_ = pairsOff;
+        bktShift_ = (bucketRows > 0) ? Log2Of(bucketRows) : 0;
+        countsOff_ = 0;
+        sortBytes_ = sortBytes;
         rowBytes_ = sliceSize_ * static_cast<ADDR_T>(sizeof(PARAMS_T));
         accRowBytes_ = sliceSize_ * static_cast<ADDR_T>(sizeof(ACC_T));
     }
@@ -96,17 +106,14 @@ public:
 
 private:
     static constexpr ADDR_T BLK = static_cast<ADDR_T>(UB_BLOCK_BYTES);
-    static constexpr ADDR_T RESERVE = static_cast<ADDR_T>(8) * static_cast<ADDR_T>(UB_BLOCK_BYTES);
-    static constexpr uint32_t IDX_TILE = 2048U;  // P1/P3 的 idx+updates 搬运条数
-    static constexpr uint32_t SCAN_TILE = 4096U; // 计数表流读条数
-    static constexpr uint32_t GRAN_STAGE = 512U; // P3 的 granule 暂存槽数(32B/槽)
-    static constexpr uint32_t GRAN_READ = 1024U; // P4 的 granule 读回条数
-    // 均衡门控: 单桶命中 > 8 x (总命中/核数) 视为热点分布, 回落排序。
-    static constexpr ADDR_T BALANCE_FACTOR = 8;
-    // granule 载荷: row int32 + sliceSize x ACC_T, 填充到 32B(8 个 int32 字)。ss>7 载荷超, 回落。
-    static constexpr ADDR_T GRAN_BYTES = 32;
-    static constexpr ADDR_T GRAN_I32 = 8;
-    static constexpr ADDR_T MAX_SLICE = 7;
+    // 以下全部取自共享头: host 用同一组数判可行性与几何, 内核用同一组数开缓冲。
+    static constexpr ADDR_T RESERVE = static_cast<ADDR_T>(ScatterReduceCommon::BKT_RESERVE_BYTES);
+    static constexpr uint32_t IDX_TILE = static_cast<uint32_t>(ScatterReduceCommon::BKT_IDX_TILE);
+    static constexpr uint32_t SCAN_TILE = static_cast<uint32_t>(ScatterReduceCommon::BKT_SCAN_TILE);
+    static constexpr uint32_t GRAN_STAGE = static_cast<uint32_t>(ScatterReduceCommon::BKT_GRAN_STAGE);
+    static constexpr uint32_t GRAN_READ = static_cast<uint32_t>(ScatterReduceCommon::BKT_GRAN_READ);
+    static constexpr ADDR_T GRAN_BYTES = static_cast<ADDR_T>(ScatterReduceCommon::BKT_GRAN_BYTES);
+    static constexpr ADDR_T GRAN_I32 = static_cast<ADDR_T>(ScatterReduceCommon::BKT_GRAN_BYTES / sizeof(int32_t));
 
     // acc 域与 UbResidentReducer::ACC_T(MUL 档)/sort 路径 AccT 同规: fp16->float、
     // int8/uint8->int32(vmul 无 8 位形式, 硬件强制)、fp32/int32 原生。
@@ -149,71 +156,15 @@ private:
     //   上限: bucketRows x (accRowBytes+rowBytes) 装进 P4 的窗口预算。
     // bucketRows 取 2 的幂: 桶号 = row >> shift 一次移位(沿用被否决版留痕的结论)。
     // 入口前置量非空
+    // 静态容量/几何判定已整体归 host(ResolveBucketPlan 下发 rows=0 即不可行)。内核这里只核对
+    // host 判不到的运行期前置量(ws 指针), 以及"host 说可行"这一个条件。
     __aicore__ inline bool EntryParamsValid() const
     {
-        return blockNum_ > 0 && varFirstDim_ > 0 && sliceSize_ > 0 && m_ > 0 && ubUsable_ > 0 && wsBase_ != nullptr;
+        return blockNum_ > 0 && varFirstDim_ > 0 && sliceSize_ > 0 && m_ > 0 && ubUsable_ > 0 && wsBase_ != nullptr &&
+               bucketRows_ > 0 && nBuckets_ > 0;
     }
 
-    // row 以 int32 落盘、计数/游标以 int32 计: 超界回落排序(排序直排 int64 key 无此限)。
-    // sliceSize 超 MAX_SLICE 时 granule 载荷装不下宽切片, 同样回落。
-    __aicore__ inline bool EntryWithinIndexLimits() const
-    {
-        constexpr ADDR_T INT32_LIMIT = static_cast<ADDR_T>(0x7fffffffLL);
-        return varFirstDim_ <= INT32_LIMIT && m_ <= INT32_LIMIT && sliceSize_ <= MAX_SLICE;
-    }
-
-    __aicore__ inline bool EntryFits()
-    {
-        return EntryParamsValid() && EntryWithinIndexLimits() && DeriveBucketGeometry() && LayoutFits();
-    }
-
-    // 桶几何: 桶行数须同时满足 下限(nB 的计数/游标表装进 UB, 与 SCAN_TILE 同布局)与
-    // 上限(P4 的窗口预算)。bucketRows 取 2 的幂: 桶号 = row >> shift 一次移位
-    // (沿用被否决版留痕的结论)。
-    __aicore__ inline bool DeriveBucketGeometry()
-    {
-        // P2 布局: [桶总数 (nB+1) x4B][流读 tile SCAN_TILE x4B] + RESERVE。
-        const ADDR_T scanBytes = static_cast<ADDR_T>(SCAN_TILE) * static_cast<ADDR_T>(sizeof(int32_t));
-        const ADDR_T nBCap = (ubUsable_ > scanBytes + RESERVE) ?
-                                 (ubUsable_ - scanBytes - RESERVE) / (2 * static_cast<ADDR_T>(sizeof(int32_t))) :
-                                 0;
-        // P4 布局: [acc 窗口][var 窗口][granule 读回 tile] + RESERVE。
-        const ADDR_T granRead = static_cast<ADDR_T>(GRAN_READ) * GRAN_BYTES;
-        const ADDR_T rowsMax = Pow2Floor(
-            (ubUsable_ > granRead + RESERVE) ? (ubUsable_ - granRead - RESERVE) / (accRowBytes_ + rowBytes_) : 0);
-        const ADDR_T rowsMin = Pow2Ceil((varFirstDim_ + nBCap - 1) / nBCap);
-        if (nBCap == 0 || rowsMax == 0 || rowsMax < rowsMin) {
-            return false;
-        }
-        bucketRows_ = rowsMin;
-        bktShift_ = Log2Of(bucketRows_);
-        nBuckets_ = (varFirstDim_ + bucketRows_ - 1) / bucketRows_;
-        return true;
-    }
-
-    // 各阶段 UB 布局与 ws 前段容量复核; pairs 区按 total 计, 容量复核放 P2(全核一致)。
-    __aicore__ inline bool LayoutFits()
-    {
-        const ADDR_T scanBytes = static_cast<ADDR_T>(SCAN_TILE) * static_cast<ADDR_T>(sizeof(int32_t));
-        // P1 布局: [计数 nB x4B][idx tile][pos tile] + RESERVE。
-        const ADDR_T p1Bytes = nBuckets_ * static_cast<ADDR_T>(sizeof(int32_t)) +
-                               static_cast<ADDR_T>(IDX_TILE) *
-                                   (static_cast<ADDR_T>(sizeof(INDICES_T)) + static_cast<ADDR_T>(sizeof(int32_t))) +
-                               RESERVE;
-        // P3 布局: [游标 nB x4B][idx][pos][upd][granule 暂存][slot 表][流读 tile] + RESERVE。
-        const ADDR_T p3Bytes = nBuckets_ * static_cast<ADDR_T>(sizeof(int32_t)) +
-                               static_cast<ADDR_T>(IDX_TILE) * (static_cast<ADDR_T>(sizeof(INDICES_T)) +
-                                                                static_cast<ADDR_T>(sizeof(int32_t)) + rowBytes_) +
-                               static_cast<ADDR_T>(GRAN_STAGE) * (GRAN_BYTES + static_cast<ADDR_T>(sizeof(int32_t))) +
-                               scanBytes + RESERVE;
-        if (p1Bytes > ubUsable_ || p3Bytes > ubUsable_) {
-            return false;
-        }
-        countsOff_ = 0;
-        baseOff_ = countsOff_ + blockNum_ * nBuckets_ * static_cast<ADDR_T>(sizeof(int32_t));
-        pairsOff_ = baseOff_ + (nBuckets_ + 1) * static_cast<ADDR_T>(sizeof(int32_t));
-        return pairsOff_ <= wsBytes_;
-    }
+    __aicore__ inline bool EntryFits() const { return EntryParamsValid(); }
 
     // 本核那段 M 的 [begin, begin+count)。与 UbResidentReducer::MyRange 同式。
     __aicore__ inline void MyRange(ADDR_T& begin, ADDR_T& count) const
@@ -307,6 +258,26 @@ private:
                                           AscendC::DcciDst::CACHELINE_OUT>(cntGm);
     }
 
+    // 分桶的单核搬运字节, 与 host 下发的排序侧成本比。两侧各只有一份算式: 排序侧全静态在 host,
+    // 分桶侧依赖命中分布故在此处 —— 单个桶不可再分, 最重的核至少要吃掉 maxBkt 个 granule,
+    // 这正是从前那个 8x 魔数想拦的事, 现在按成本直接算。
+    __aicore__ inline bool BucketBeatsSort(ADDR_T total, ADDR_T maxBkt) const
+    {
+        // ⚠ 本判据只比搬运字节, 而两条路的差别恰在"非搬运"那一项上: 排序路要排 M 条键(实测为主项),
+        // 分桶路完全不排序。折叠部分的 VOP 确实相消, 但排序那部分不相消 —— 所以这是个**单资源判据**,
+        // 可能选错。补全需要 VOP 侧的单位代价, 而平台 API 不提供向量吞吐, 须由微基准实测标定后下发。
+        const ADDR_T P = (blockNum_ > 0) ? blockNum_ : 1;
+        const ADDR_T perCoreIdx = (m_ + P - 1) / P;
+        const ADDR_T perCoreHit = (total + P - 1) / P;
+        // P3: 扫本核那段索引 + 读 updates + 写出命中的 granule
+        const ADDR_T p3 = perCoreIdx * (static_cast<ADDR_T>(sizeof(INDICES_T)) + rowBytes_) + perCoreHit * GRAN_BYTES;
+        // P4: 读回 granule(最重核受 maxBkt 支配 —— 单桶不可再分, 而单行热点是浮点 MUL 的固有串行)
+        //     + 该核桶区间的 var 窗口读写
+        const ADDR_T granCore = (maxBkt > perCoreHit) ? maxBkt : perCoreHit;
+        const ADDR_T rowsCore = ((varFirstDim_ + P - 1) / P > bucketRows_) ? (varFirstDim_ + P - 1) / P : bucketRows_;
+        return p3 + granCore * GRAN_BYTES + 2 * rowsCore * rowBytes_ < sortBytes_;
+    }
+
     // P2: 向量累加出桶总数 -> 均衡门控/pairs 容量复核 -> 连续桶区间按配额贪心分段 -> 桶基址
     // (granule 计)前缀落 ws(nB+1 项) -> SyncAll。
     __aicore__ inline bool ResolveLayout()
@@ -335,9 +306,8 @@ private:
             pipe_.Reset();
             return true;
         }
-        // pairs 区按 total x 32B 计; 容量与均衡两判据全核一致, 任一不满足一起回落排序。
-        if (total * GRAN_BYTES > wsBytes_ - pairsOff_ ||
-            maxBkt > BALANCE_FACTOR * ((total + blockNum_ - 1) / blockNum_)) {
+        // pairs 区按 total x 32B 计; 容量与成本两判据全核一致(total/maxBkt 全核同值), 任一不满足一起回落。
+        if (total * GRAN_BYTES > wsBytes_ - pairsOff_ || !BucketBeatsSort(total, maxBkt)) {
             AscendC::SyncAll();
             pipe_.Reset();
             return false;
@@ -705,6 +675,7 @@ private:
     ADDR_T rowBytes_ = 0;
     ADDR_T accRowBytes_ = 0;
     ADDR_T bucketRows_ = 0;
+    ADDR_T sortBytes_ = 0; // host 下发的排序侧单核搬运字节
     uint32_t bktShift_ = 0;
     ADDR_T nBuckets_ = 0;
     ADDR_T countsOff_ = 0;
@@ -720,10 +691,12 @@ template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
 __aicore__ inline bool BucketReduceWideSpan(TPipe& pipe, GlobalTensor<INDICES_T>& idxGm, GlobalTensor<PARAMS_T>& xGm,
                                             GlobalTensor<PARAMS_T>& outputGm, ADDR_T M, ADDR_T varFirstDim,
                                             ADDR_T sliceSize, ADDR_T blockIdx, ADDR_T blockNum, ADDR_T ubUsable,
-                                            GM_ADDR wsBase, ADDR_T wsBytes)
+                                            GM_ADDR wsBase, ADDR_T wsBytes, ADDR_T bucketRows, ADDR_T bucketNum,
+                                            ADDR_T baseOff, ADDR_T pairsOff, ADDR_T sortBytes)
 {
     BucketReducer<Mode, PARAMS_T, INDICES_T, ADDR_T> reducer(pipe, idxGm, xGm, outputGm, M, varFirstDim, sliceSize,
-                                                             blockIdx, blockNum, ubUsable, wsBase, wsBytes);
+                                                             blockIdx, blockNum, ubUsable, wsBase, wsBytes, bucketRows,
+                                                             bucketNum, baseOff, pairsOff, sortBytes);
     return reducer.Run();
 }
 
