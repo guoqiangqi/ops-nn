@@ -248,6 +248,7 @@ protected:
     }
 
     // Re-stream the row and write dx = (dy - y*s) / max(sqrt(sq), eps).
+    template <bool preciseDiv = false>
     __aicore__ inline void LatterProcess(int64_t rowIdx)
     {
         LocalTensor<float> tmpSumSqLocal = tmpSumSqBuf_.Get<float>();
@@ -284,7 +285,11 @@ protected:
                     LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
                     Mul(ysReg, yReg, sReg, maskReg);
                     Sub(subReg, dyReg, ysReg, maskReg);
-                    Div(dxReg, subReg, nReg, maskReg);
+                    if constexpr (preciseDiv) {
+                        Div<float, &FP32_PRECISE_DIV_MODE>(dxReg, subReg, nReg, maskReg);
+                    } else {
+                        Div(dxReg, subReg, nReg, maskReg);
+                    }
                     StoreDx<T_X>(dxAddr, static_cast<uint32_t>(i * oneRepeat), dxReg, maskReg);
                 }
             }

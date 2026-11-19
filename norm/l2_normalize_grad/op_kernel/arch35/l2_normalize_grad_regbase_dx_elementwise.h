@@ -19,8 +19,7 @@
 #include "l2_normalize_grad_regbase_base.h"
 
 namespace L2NormalizeGrad {
-constexpr AscendC::Reg::DivSpecificMode ELEMENTWISE_FP32_DIV_MODE = {
-    AscendC::Reg::MaskMergeMode::ZEROING, true};
+constexpr float MIN_NORMAL_FP32 = 1.175494351e-38F;
 
 template <typename T_X>
 class RegbaseDxElementwise : public RegbaseDxBase<T_X> {
@@ -68,13 +67,27 @@ public:
                     LoadAndCast(dyr, dyp, mask, off);
                     Mul(sq, xr, xr, mask);
                     Mul(s, yr, dyr, mask);
-                    Sqrt(norm, sq, mask);
+                    if constexpr (IsSameType<T_X, float>::value) {
+                        // For a normal finite square, the correctly rounded sqrt is |x|.
+                        // Preserve the square/sqrt behavior on underflow, overflow and NaN.
+                        RegTensor<float> absX, sqrtSq;
+                        MaskReg normalSq, finiteSq, needsSqrt;
+                        Compares<float, CMPMODE::GE>(normalSq, sq, MIN_NORMAL_FP32, mask);
+                        Compares<float, CMPMODE::LE>(finiteSq, sq, MAX_FINITE_FP32, mask);
+                        MaskAnd(normalSq, normalSq, finiteSq, mask);
+                        MaskNot(needsSqrt, normalSq, mask);
+                        Sqrt(sqrtSq, sq, needsSqrt);
+                        Abs(absX, xr, mask);
+                        Select(norm, absX, sqrtSq, normalSq);
+                    } else {
+                        Sqrt(norm, sq, mask);
+                    }
                     Maxs(norm, norm, eps, mask);
                     Mul(ys, yr, s, mask);
                     Sub(sub, dyr, ys, mask);
                     if constexpr (IsSameType<T_X, float>::value) {
                         // Refine the native quotient to avoid a 1-ULP division error.
-                        Div<float, &ELEMENTWISE_FP32_DIV_MODE>(result, sub, norm, mask);
+                        Div<float, &FP32_PRECISE_DIV_MODE>(result, sub, norm, mask);
                     } else {
                         Div(result, sub, norm, mask);
                     }
