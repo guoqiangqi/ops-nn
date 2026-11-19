@@ -44,6 +44,13 @@ using namespace PoolGradNameSpace;
 using MaxPoolV3GradNCHWBigKernelNameSpace::PoolGradNCHWBigKernelV3;
 using MaxPoolV3GradNCHWSmallKernelNameSpace::PoolGradNCHWSmallKernelV3;
 
+// REGISTER_TILING_DEFAULT 决定框架为 tiling 数据预留的默认长度。各 KERNEL_MODE
+// 通过 GET_TILING_DATA_WITH_STRUCT 读取的结构体不能超过该长度，否则会越界。
+static_assert(sizeof(MaxPoolV3GradNHWCTilingData) >= sizeof(MaxPoolGradWithArgmaxNCHWTilingCommonData),
+              "default tiling registration must cover NCHW tiling data");
+static_assert(sizeof(MaxPoolV3GradNHWCTilingData) >= sizeof(MaxPoolGradWithArgmaxSimtTilingCommonData),
+              "default tiling registration must cover SIMT tiling data");
+
 template <uint64_t KERNEL_MODE = TPL_SIMT_KERNEL, uint64_t FORMAT = TPL_NCHW_FORMAT, uint64_t INDICES_DTYPE = TPL_INT32,
           uint64_t IS_CHECK_RANGE = TPL_NO_CHECK_RANGE>
 __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_output, GM_ADDR grad, GM_ADDR out_grad,
@@ -55,7 +62,7 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
 
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
+    REGISTER_TILING_DEFAULT(MaxPoolV3GradNHWCTilingData);
 
     // 大小核分发在tiling侧完成: kernelMode按ksize元素数阈值(KSIZE_THRESHOLD=128)
     // 下发TPL_NCHW_BIG_KERNEL或TPL_NCHW_SMALL_KERNEL, kernel入口按KERNEL_MODE静态分发。

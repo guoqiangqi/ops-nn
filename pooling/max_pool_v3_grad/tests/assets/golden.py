@@ -305,14 +305,6 @@ def _native_tf_reference(
 
 class MaxPoolV3GradKernelSpec:
     @staticmethod
-    def customize_inputs(orig_input, orig_output, grad, **kwargs):
-        # Infinite range endpoints may be finite-clamped by input generators.
-        name = str(kwargs.get("testcase_name", ""))
-        if name.startswith("general_") and name.endswith("_neginf"):
-            orig_input.fill(-np.inf)
-        return orig_input, orig_output, grad
-
-    @staticmethod
     def golden(orig_input, orig_output, grad, **kwargs):
         with tf.device("/CPU:0"):
             return [

@@ -190,14 +190,16 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t padBefore = 0, padAfter = 0;
+    int64_t padBefore = 0;
+    int64_t padAfter = 0;
 
     if (paddingMode == "CALCULATED") {
         padBefore = explicitPadBefore;
         padAfter = explicitPadAfter;
     }
 
-    int64_t numerator = 0, inputMinusKernel = 0;
+    int64_t numerator = 0;
+    int64_t inputMinusKernel = 0;
 
     if (SubOverflow(inputSize, kernelSize, inputMinusKernel) ||
         ge::AddOverflow(inputMinusKernel, padBefore, numerator) || ge::AddOverflow(numerator, padAfter, numerator)) {
@@ -403,9 +405,16 @@ ge::graphStatus MaxPoolV3GradTilingBase::GetShapeAttrsInfo()
     const int64_t strideHeight = strides[heightIndex];
     const int64_t strideWidth = strides[widthIndex];
 
-    int64_t padTop = 0, padBottom = 0, padLeft = 0, padRight = 0;
+    int64_t padTop = 0;
+    int64_t padBottom = 0;
+    int64_t padLeft = 0;
+    int64_t padRight = 0;
 
-    int64_t inputHW = 0, outputHW = 0, nc = 0, totalInputElements = 0, totalOutputElements = 0;
+    int64_t inputHW = 0;
+    int64_t outputHW = 0;
+    int64_t nc = 0;
+    int64_t totalInputElements = 0;
+    int64_t totalOutputElements = 0;
 
     if (ge::MulOverflow(inputHeight, inputWidth, inputHW) || ge::MulOverflow(outputHeight, outputWidth, outputHW) ||
         ge::MulOverflow(n, c, nc) || ge::MulOverflow(nc, inputHW, totalInputElements) ||
@@ -429,7 +438,8 @@ ge::graphStatus MaxPoolV3GradTilingBase::GetShapeAttrsInfo()
             kernelWidth = inputWidth;
         }
     } else {
-        int64_t computedOutputHeight = 0, computedOutputWidth = 0;
+        int64_t computedOutputHeight = 0;
+        int64_t computedOutputWidth = 0;
 
         if (globalPooling) {
             kernelHeight = inputHeight;

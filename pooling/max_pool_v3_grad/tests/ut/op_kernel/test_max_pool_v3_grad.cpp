@@ -45,9 +45,7 @@ constexpr int64_t UB_BLOCK_SIZE = 32;
 constexpr uint64_t KEY_NHWC_NO_CHECK = 275;
 constexpr uint64_t KEY_NHWC_CHECK = 787;
 
-int64_t CeilDivI(int64_t a, int64_t b) { return (a + b - 1) / b; }
-
-int64_t CeilAlignI(int64_t v, int64_t a) { return (v + a - 1) / a * a; }
+int64_t CeilAlignI(int64_t v, int64_t a) { return AscendC::CeilDivision(v, a) * a; }
 
 struct CaseDesc {
     const char* name;
@@ -95,25 +93,25 @@ MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCTilingData BuildTiling(const CaseDe
     td.base.highAxisTail = d.n;
     td.base.highAxisOuter = 1;
 
-    int64_t hOuter = CeilDivI(d.hIn, d.hInner);
+    int64_t hOuter = AscendC::CeilDivision(d.hIn, d.hInner);
     td.base.hOutputInner = d.hInner;
     td.base.hOutputTail = (d.hIn % d.hInner == 0) ? d.hInner : d.hIn % d.hInner;
     td.base.hOutputOuter = hOuter;
 
-    int64_t wOuter = CeilDivI(d.wIn, d.wInner);
+    int64_t wOuter = AscendC::CeilDivision(d.wIn, d.wInner);
     td.base.wOutputInner = d.wInner;
     td.base.wOutputTail = (d.wIn % d.wInner == 0) ? d.wInner : d.wIn % d.wInner;
     td.base.wOutputOuter = wOuter;
 
-    int64_t cOuter = CeilDivI(d.c, d.cInner);
+    int64_t cOuter = AscendC::CeilDivision(d.c, d.cInner);
     td.cDim = d.c;
     td.cOutputInner = d.cInner;
     td.cOutputTail = (d.c % d.cInner == 0) ? d.cInner : d.c % d.cInner;
     td.cOutputOuter = cOuter;
 
     // buffer 口径: 与 MaxPoolV3GradNHWCTilingImpl::DoBufferCalculate 一致
-    int64_t hInTile = CeilDivI(d.hInner + d.kh - 1, d.sh);
-    int64_t wInTile = CeilDivI(d.wInner + d.kw - 1, d.sw);
+    int64_t hInTile = AscendC::CeilDivision(d.hInner + d.kh - 1, d.sh);
+    int64_t wInTile = AscendC::CeilDivision(d.wInner + d.kw - 1, d.sw);
     int64_t cAligned = CeilAlignI(d.cInner, UB_BLOCK_SIZE / elemSize);
     td.base.gradBufferSize = d.n * hInTile * wInTile * cAligned * elemSize;
     td.base.outputBufferSize = d.n * d.hInner * d.wInner * cAligned * 4;
@@ -126,8 +124,8 @@ MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCTilingData BuildTiling(const CaseDe
         td.base.inputBufferSize = d.n * hExp * wExp * cAligned * elemSize;
     }
 
-    td.base.hProBatchSize = (d.kh > d.sh) ? CeilDivI(d.kh, d.sh) : 1;
-    td.base.wProBatchSize = (d.kw > d.sw) ? CeilDivI(d.kw, d.sw) : 1;
+    td.base.hProBatchSize = (d.kh > d.sh) ? AscendC::CeilDivision(d.kh, d.sh) : 1;
+    td.base.wProBatchSize = (d.kw > d.sw) ? AscendC::CeilDivision(d.kw, d.sw) : 1;
     td.base.isBigKernel = d.isBigKernel;
 
     // 每核 1 个 base block
