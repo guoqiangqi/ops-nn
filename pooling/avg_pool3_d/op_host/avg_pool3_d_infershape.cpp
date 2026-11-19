@@ -47,11 +47,6 @@ constexpr size_t kAvgPool3DCeilModeIdx = 3;
 constexpr size_t kAvgPool3DDataFormatIdx = 6;
 constexpr size_t kAvgPool3DPaddingIdx = 7;
 
-// DHWCN
-constexpr size_t kDDimDHWCNIdx = 0;
-constexpr size_t kHDimDHWCNIdx = 1;
-constexpr size_t kWDimDHWCNIdx = 2;
-
 // NCDHW
 constexpr size_t kDDimNCDHWIdx = 2;
 constexpr size_t kHDimNCDHWIdx = 3;
@@ -66,7 +61,6 @@ using namespace ge;
 
 namespace ops {
 using ge::Format;
-using ge::FORMAT_DHWCN;
 using ge::FORMAT_NCDHW;
 using ge::FORMAT_NDHWC;
 struct AvgPool3DInputShapes {
@@ -130,16 +124,10 @@ static bool GetAvgPool3DXShape(const InferShapeContext* context, size_t x_idx, F
         shapes.ih = x_shape->GetDim(idx++);
         shapes.iw = x_shape->GetDim(idx++);
         shapes.ic = x_shape->GetDim(idx++);
-    } else if (x_format == FORMAT_DHWCN) {
-        shapes.id = x_shape->GetDim(idx++);
-        shapes.ih = x_shape->GetDim(idx++);
-        shapes.iw = x_shape->GetDim(idx++);
-        shapes.ic = x_shape->GetDim(idx++);
-        shapes.in = x_shape->GetDim(idx++);
     } else {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context->GetNodeName(), "X",
                                                 ge::TypeUtils::FormatToAscendString(x_format).GetString(),
-                                                "format only supports NCDHW, NDHWC, DHWCN");
+                                                "format only supports NCDHW, NDHWC");
         return false;
     }
 
@@ -193,20 +181,26 @@ static bool GetAvgPool3DPads(const InferShapeContext* context, const AvgPool3DIn
 
     if (runtime_attrs->GetAttrNum() > padding_idx) {
         const auto padding = runtime_attrs->GetAttrPointer<char>(padding_idx);
-        if (padding != nullptr && (strcmp(padding, "SAME") == 0)) {
-            OP_LOGD(context->GetNodeName(), "get padding SAME");
-            int64_t tails_d = shapes.id % attrs.strd; // non zero, checked in shape range infer logic
-            int64_t tails_h = shapes.ih % attrs.strh; // non zero, checked in shape range infer logic
-            int64_t tails_w = shapes.iw % attrs.strw; // non zero, checked in shape range infer logic
-            int64_t dilate_kernel_d = attrs.dild * (shapes.kd - 1) + 1;
-            int64_t dilate_kernel_h = attrs.dilh * (shapes.kh - 1) + 1;
-            int64_t dilate_kernel_w = attrs.dilw * (shapes.kw - 1) + 1;
-            int64_t pad_d = std::max((tails_d > 0 ? dilate_kernel_d - tails_d : dilate_kernel_d - attrs.strd), 0L);
-            int64_t pad_h = std::max((tails_h > 0 ? dilate_kernel_h - tails_h : dilate_kernel_h - attrs.strh), 0L);
-            int64_t pad_w = std::max((tails_w > 0 ? dilate_kernel_w - tails_w : dilate_kernel_w - attrs.strw), 0L);
-            SetPads(attrs, pad_d / DIM_2, pad_d - pad_d / DIM_2, pad_h / DIM_2, pad_h - pad_h / DIM_2, pad_w / DIM_2,
-                    pad_w - pad_w / DIM_2);
-            return true;
+        if (padding != nullptr && padding[0] != '\0') {
+            if (strcmp(padding, "SAME") == 0) {
+                OP_LOGD(context->GetNodeName(), "get padding SAME");
+                int64_t tails_d = shapes.id % attrs.strd; // non zero, checked in shape range infer logic
+                int64_t tails_h = shapes.ih % attrs.strh; // non zero, checked in shape range infer logic
+                int64_t tails_w = shapes.iw % attrs.strw; // non zero, checked in shape range infer logic
+                int64_t dilate_kernel_d = attrs.dild * (shapes.kd - 1) + 1;
+                int64_t dilate_kernel_h = attrs.dilh * (shapes.kh - 1) + 1;
+                int64_t dilate_kernel_w = attrs.dilw * (shapes.kw - 1) + 1;
+                int64_t pad_d = std::max((tails_d > 0 ? dilate_kernel_d - tails_d : dilate_kernel_d - attrs.strd), 0L);
+                int64_t pad_h = std::max((tails_h > 0 ? dilate_kernel_h - tails_h : dilate_kernel_h - attrs.strh), 0L);
+                int64_t pad_w = std::max((tails_w > 0 ? dilate_kernel_w - tails_w : dilate_kernel_w - attrs.strw), 0L);
+                SetPads(attrs, pad_d / DIM_2, pad_d - pad_d / DIM_2, pad_h / DIM_2, pad_h - pad_h / DIM_2,
+                        pad_w / DIM_2, pad_w - pad_w / DIM_2);
+                return true;
+            }
+            if (strcmp(padding, "VALID") == 0) {
+                SetPads(attrs, 0, 0, 0, 0, 0, 0);
+                return true;
+            }
         }
     }
 
@@ -252,15 +246,10 @@ static bool GetStridesForAvgPool3D(const InferShapeContext* context, ge::Format 
             attrs.strd = strides_list_data[kDDimNCDHWIdx];
             attrs.strh = strides_list_data[kHDimNCDHWIdx];
             attrs.strw = strides_list_data[kWDimNCDHWIdx];
-        } else if (x_format == ge::FORMAT_NDHWC) {
+        } else {
             attrs.strd = strides_list_data[kDDimNDHWCIdx];
             attrs.strh = strides_list_data[kHDimNDHWCIdx];
             attrs.strw = strides_list_data[kWDimNDHWCIdx];
-        } else {
-            // DHWCN
-            attrs.strd = strides_list_data[kDDimDHWCNIdx];
-            attrs.strh = strides_list_data[kHDimDHWCNIdx];
-            attrs.strw = strides_list_data[kWDimDHWCNIdx];
         }
     }
 
@@ -312,15 +301,10 @@ static bool GetKSize(const InferShapeContext* context, ge::Format x_format, AvgP
             shapes.kd = ksize_list_data[kDDimNCDHWIdx];
             shapes.kh = ksize_list_data[kHDimNCDHWIdx];
             shapes.kw = ksize_list_data[kWDimNCDHWIdx];
-        } else if (x_format == ge::FORMAT_NDHWC) {
+        } else {
             shapes.kd = ksize_list_data[kDDimNDHWCIdx];
             shapes.kh = ksize_list_data[kHDimNDHWCIdx];
             shapes.kw = ksize_list_data[kWDimNDHWCIdx];
-        } else {
-            // DHWCN
-            shapes.kd = ksize_list_data[kDDimDHWCNIdx];
-            shapes.kh = ksize_list_data[kHDimDHWCNIdx];
-            shapes.kw = ksize_list_data[kWDimDHWCNIdx];
         }
     }
 
@@ -373,16 +357,10 @@ static bool CalcAvgPool3DOutputShape(const char* op_name, const AvgPool3DInputSh
         y_shape->AppendDim(outh);
         y_shape->AppendDim(outw);
         y_shape->AppendDim(shapes.ic);
-    } else if (y_format == ge::FORMAT_DHWCN) {
-        y_shape->AppendDim(outd);
-        y_shape->AppendDim(outh);
-        y_shape->AppendDim(outw);
-        y_shape->AppendDim(shapes.ic);
-        y_shape->AppendDim(shapes.in);
     } else {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "Format of output y",
                                                 ge::TypeUtils::FormatToAscendString(y_format).GetString(),
-                                                "format only supports NCDHW, NDHWC, DHWCN");
+                                                "format only supports NCDHW, NDHWC");
         return false;
     }
 
