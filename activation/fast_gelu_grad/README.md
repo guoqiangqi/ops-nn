@@ -8,8 +8,8 @@
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
-|  <term>Atlas推理系列产品</term>     |     √    |
-|  <term>Atlas训练系列产品</term>    |     √    |
+|  <term>Atlas推理系列产品</term>     |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -17,6 +17,8 @@
     fast_gelu反向计算。
 
 ## 参数说明
+
+以下参数对应 `aclnnFastGeluBackward` 接口。
 
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
   <col style="width: 100px">
@@ -35,31 +37,31 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>gradOutput</td>
       <td>输入</td>
-      <td>输入一个张量。</td>
-      <td>DT_BF16、FLOAT16、DT_FLOAT</td>
+      <td>FastGelu正向输出的上游梯度，对应图模式的dy。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>dy</td>
+      <td>self</td>
       <td>输入</td>
-      <td>梯度。</td>
-      <td>DT_BF16、FLOAT16、DT_FLOAT</td>
+      <td>FastGelu正向输入，对应图模式的x。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>z</td>
+      <td>gradInput</td>
       <td>输出</td>
-      <td>输出一个张量。</td>
-      <td>DT_BF16、FLOAT16、DT_FLOAT</td>
+      <td>对正向输入计算得到的梯度，对应图模式的z。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
 ## 约束说明
 
-无
+`gradOutput`、`self` 和 `gradInput` 的shape、数据类型和数据格式需一致；维度不超过8。
 
 ## 调用说明
 
