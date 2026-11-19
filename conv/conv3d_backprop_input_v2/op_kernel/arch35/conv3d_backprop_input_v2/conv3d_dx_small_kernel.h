@@ -54,8 +54,9 @@ public:
     __aicore__ inline Conv3dDxSmallKernel() {}
 
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const __gm__ Conv3DBackpropInputArch35TilingData* tilingData, GM_ADDR bias = nullptr,
-                                GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
+                                __tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tilingData,
+                                GM_ADDR bias = nullptr, GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr,
+                                GM_ADDR scale1 = nullptr)
     {
         (void)workSpace;
         hasBias_ = bias != nullptr;
@@ -97,7 +98,7 @@ public:
 private:
 #include "../convolution_3d_backprop/conv3d_bp_small_kernel_func.h"
 
-    const __gm__ Conv3DBackpropInputArch35TilingData* tiling_ = nullptr;
+    __tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tiling_ = nullptr;
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;

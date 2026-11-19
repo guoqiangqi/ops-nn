@@ -176,7 +176,7 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const 
 }
 
 // ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
-__aicore__ inline bool EnableVecGroupEnlarge(const __gm__ Conv3DBackpropInputArch35TilingData* tiling)
+__aicore__ inline bool EnableVecGroupEnlarge(__tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tiling)
 {
     return tiling->enlarge > 1 && tiling->loadB1FractalZ == 0;
 }
