@@ -63,7 +63,7 @@ def _to_torch_tensor(value):
         array = array.view(_bf16)
     if _bf16 is not None and array.dtype == _bf16:
         return torch.from_numpy(array.astype(np.float32))
-    return torch.from_numpy(np.ascontiguousarray(array))
+    return torch.from_numpy(np.ascontiguousarray(array).reshape(array.shape))
 
 
 def _target_dtype(entry):

@@ -51,11 +51,10 @@ def _numpy_to_torch_tensor(tensor):
     if isinstance(tensor, torch.Tensor):
         return tensor
     array = np.asarray(tensor)
+    contiguous = np.ascontiguousarray(array).reshape(array.shape)
     if "bfloat16" in str(array.dtype):
-        return torch.from_numpy(np.ascontiguousarray(array).view(np.int16)).view(
-            torch.bfloat16
-        )
-    return torch.from_numpy(np.ascontiguousarray(array))
+        return torch.from_numpy(contiguous.view(np.int16)).view(torch.bfloat16)
+    return torch.from_numpy(contiguous)
 
 
 def _torch_to_numpy_tensor(tensor):
