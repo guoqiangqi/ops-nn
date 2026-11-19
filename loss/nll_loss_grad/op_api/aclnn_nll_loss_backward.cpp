@@ -9,8 +9,7 @@
  */
 
 #include "opdev/shape_utils.h"
-#include <vector>
-#include "acl/acl_rt.h"
+#include "loss/nll_loss/op_api/target_value_range.h"
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
@@ -155,61 +154,9 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
     return true;
 }
 
-// target 的取值范围是 [0, C-1]（见 aclnnNLLLoss.md），属于 device 数据，host 侧静态校验覆盖不到。
-// arch22（910B/910_93）实际执行 CANN 内置 legacy kernel，无 TargetCheck；越界 target 会让反向
-// 梯度写到错误地址。这里在一段（GetWorkspaceSize 阶段）将 target D2H 回读校验，越界报
-// ACLNN_ERR_PARAM_INVALID，语义对齐 PyTorch "Target X is out of bounds"。
-// ignore_index 元素豁免（与 PyTorch 一致）。
-static bool CheckTargetValueRange(const aclTensor* target, int64_t nClasses, int64_t ignoreIndex)
-{
-    const int64_t targetNumel = target->GetViewShape().GetShapeSize();
-    if (targetNumel == 0 || nClasses <= 0) {
-        return true;
-    }
-
-    // 仅覆盖连续、零偏移、地址可解析的 target；否则跳过校验（行为与修复前一致）
-    if (!op::IsContiguous(target) || target->GetViewOffset() != 0 || target->GetData() == nullptr) {
-        OP_LOGD("Skip target value range check: target is not contiguous or address unresolved.");
-        return true;
-    }
-
-    const op::DataType dtype = target->GetDataType();
-    const size_t elemSize = op::TypeSize(dtype);
-    std::vector<uint8_t> hostBuf(static_cast<size_t>(targetNumel) * elemSize);
-    auto ret = aclrtMemcpy(hostBuf.data(), hostBuf.size(), target->GetData(), hostBuf.size(),
-                           ACL_MEMCPY_DEVICE_TO_HOST);
-    // 回读失败（如 UT 等无 device 数据环境）时降级为跳过校验，不影响算子正常流程
-    if (ret != ACL_SUCCESS) {
-        OP_LOGW("Copy target from device to host failed, ret=%d, skip target value range check.", ret);
-        return true;
-    }
-
-    for (int64_t i = 0; i < targetNumel; ++i) {
-        int64_t idx = 0;
-        switch (dtype) {
-            case op::DataType::DT_INT64:
-                idx = static_cast<const int64_t*>(static_cast<const void*>(hostBuf.data()))[i];
-                break;
-            case op::DataType::DT_INT32:
-                idx = static_cast<const int32_t*>(static_cast<const void*>(hostBuf.data()))[i];
-                break;
-            case op::DataType::DT_UINT8:
-                idx = static_cast<const uint8_t*>(static_cast<const void*>(hostBuf.data()))[i];
-                break;
-            default:
-                return true;
-        }
-        if (idx == ignoreIndex) {
-            continue;
-        }
-        if (idx < 0 || idx >= nClasses) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target %ld is out of bounds.", idx);
-            return false;
-        }
-    }
-    return true;
-}
-
+// target 值域校验（[0, C-1]，越界报错而非静默错误梯度）见 target_value_range.h/cpp。
+// arch22（910B/910_93）实际执行 CANN 内置 legacy kernel，无 TargetCheck，越界 target 会让反向
+// 梯度写到错误地址，故在一段（GetWorkspaceSize 阶段）做 D2H 回读校验。
 static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
                                const aclTensor* weight, int64_t reduction, int64_t ignoreIndex,
                                const aclTensor* totalWeight, aclTensor* out)
@@ -256,7 +203,7 @@ aclnnStatus aclnnNLLLossBackwardGetWorkspaceSize(const aclTensor* gradOutput, co
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     // 本算子在一段做 target 值域校验（D2H 回读 device 数据）。executor 缓存命中会整体跳过一段，
-    // 导致"同签名先合法后越界"的调用绕过校验，必须禁用缓存。
+    // 导致"同签名先合法后越界"的调用绕过校验，必须禁用。
     uniqueExecutor->AbandonCache();
 
     // 固定写法，参数检查
