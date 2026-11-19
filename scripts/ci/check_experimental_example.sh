@@ -13,7 +13,13 @@ export BUILD_PATH="${BASE_PATH}/build"
 pr_file=$(realpath "${1:-pr_filelist.txt}")
 
 mkdir -p "${BUILD_PATH}"
-cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=TRUE -DPREPROCESS_ONLY=ON .. >/dev/null
+if ! (
+    cd "${BUILD_PATH}" && rm -f CMakeCache.txt &&
+        cmake -DENABLE_EXPERIMENTAL=TRUE -DPREPROCESS_ONLY=ON .. >/dev/null
+); then
+    echo "[ERROR] experimental preconfiguration failed" >&2
+    exit 1
+fi
 
 cd "${BASE_PATH}"
 {
@@ -33,7 +39,10 @@ for op in "${ops[@]}"; do
         echo "[WARNING] experimental op: ${op} doesn't have eager examples, skip."
         continue
     fi
-    bash build.sh --run_example ${op} eager cust --vendor_name=ci_test  --experimental
+    if ! bash build.sh --run_example "${op}" eager cust --vendor_name=ci_test --experimental; then
+        echo "[ERROR] experimental example failed: ${op}" >&2
+        exit 1
+    fi
 done
 
 echo "================================================"
