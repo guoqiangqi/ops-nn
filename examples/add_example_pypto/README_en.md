@@ -58,10 +58,10 @@ instead of `compile_op`, which performs codegen by tiling key and reuses the Asc
 
 ## Chip and arch
 
-The codegen arch of PyPTO is derived automatically by the platform (`a2`/`a3`/`a5`). This operator registers only `ascend950`(a5), consistent with the arch
-automatically derived by the current toolkit. When the kernel binary is compiled, cmake exports `PYPTO_JIT_ARCH` according to the soc being built
-(`ascend910b`/`ascend910_93` → `a3`, `ascend950` → `a5`), preventing `pypto_compile_op` from falling back to the default `a5`
-and generating instructions not supported by the target chip.
+The codegen arch of PyPTO is derived automatically by the platform, and pypto-pro only supports the `dav-3510` arch (the canonical token is
+the `__NPU_ARCH__` version number `3510`). This operator registers only `ascend950`, consistent with the arch automatically derived by the current
+toolkit. When the kernel binary is compiled, cmake exports `PYPTOPRO_JIT_ARCH` according to the soc being built
+(`ascend950` → `3510`), explicitly pinning the codegen arch to the target chip.
 
 ## Invocation Description
 
