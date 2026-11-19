@@ -1092,41 +1092,48 @@ protected:
     template <bool FIRST_SEGMENT, int INPUT_SLOT>
     __aicore__ inline void ComputeFirstSegmentSlots(const MatrixTile& tile, int weightSegmentIndex)
     {
+        // 每块必用的几何量提升为局部量（寄存器），避免逐块从 tiling 结构里重复读取。
+        const int tileK = tiling.tileK1;
+        const int alignedCout = tiling.alignedCout1;
+        const uint8_t fixShift = fixShiftIn1;
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK1;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot1Elems;
-        const int weightTileElements = tiling.tileK1 * tiling.alignedCout1;
+        const int weightTileElements = tileK * alignedCout;
         // 末段末 K 块带 WITH_FLIP（2.7），硬件翻转 L0C 为可读供 Fixpipe 同步。
         const int lastSegment = tiling.l0bChunks1 - 1;
         int kTileIndex = 0;
         if constexpr (FIRST_SEGMENT) {
             const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk1 == 1);
-            ComputeFirstKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset,
-                                                firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
+            ComputeFirstKTileGeom<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                    firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY,
+                                                    tileK, alignedCout, fixShift);
             ++kTileIndex;
-            globalKOffset += tiling.tileK1;
+            globalKOffset += tileK;
             weightElementOffset += weightTileElements;
         }
         constexpr int FIRST_ACCUM_SLOT = FIRST_SEGMENT ? (INPUT_SLOT ^ 1) : INPUT_SLOT;
         // 相邻 K 块的槽已知，循环内不再逐条选择 ping/pong 事件和张量视图。
         // 偶数 tilesPerChunk 时末 K 块落在成对循环的第二步，flag 必须就地判定，否则漏翻转。
         for (; kTileIndex + 1 < tiling.tilesPerChunk1; kTileIndex += 2) {
-            ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
-                                                       UNIT_FLAG_ENABLE_ONLY);
-            globalKOffset += tiling.tileK1;
+            ComputeFirstKTileGeom<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                           UNIT_FLAG_ENABLE_ONLY, tileK, alignedCout, fixShift);
+            globalKOffset += tileK;
             weightElementOffset += weightTileElements;
             const bool pairLast = (weightSegmentIndex == lastSegment) &&
                                  (kTileIndex + 2 == tiling.tilesPerChunk1);
-            ComputeFirstKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset,
-                                                           pairLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                          UNIT_FLAG_ENABLE_ONLY);
-            globalKOffset += tiling.tileK1;
+            ComputeFirstKTileGeom<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset,
+                                                               pairLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                          UNIT_FLAG_ENABLE_ONLY,
+                                                               tileK, alignedCout, fixShift);
+            globalKOffset += tileK;
             weightElementOffset += weightTileElements;
         }
         if (kTileIndex < tiling.tilesPerChunk1) {
             const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk1);
-            ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
-                                                       lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                   UNIT_FLAG_ENABLE_ONLY);
+            ComputeFirstKTileGeom<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                           lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                       UNIT_FLAG_ENABLE_ONLY,
+                                                           tileK, alignedCout, fixShift);
         }
     }
 
@@ -1213,6 +1220,16 @@ protected:
     __aicore__ inline void ComputeFirstKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset,
                                              uint8_t unitFlag)
     {
+        ComputeFirstKTileGeom<FIRST_K, INPUT_SLOT>(tile, globalKOffset, weightElementOffset, unitFlag, tiling.tileK1,
+                                                   tiling.alignedCout1, fixShiftIn1);
+    }
+
+    // 与 ComputeFirstKTile 相同，但把每个 K 块都会用到的 tileK/alignedCout/fixShift 由调用方提升为
+    // 局部量传入（避免逐块从 tiling 结构里重复读取）。参数语义同上。
+    template <bool FIRST_K, int INPUT_SLOT>
+    __aicore__ inline void ComputeFirstKTileGeom(const MatrixTile& tile, int globalKOffset, int weightElementOffset,
+                                                 uint8_t unitFlag, int tileK, int alignedCout, uint8_t fixShift)
+    {
         if constexpr (FIRST_K) {
             if (inputChunkStage == 1 && tile.tileIndex == 1) {
                 if (splitFirstInputLoad) {
@@ -1261,12 +1278,12 @@ protected:
             ++accumulatorSlotSequence;
             if (tiling.hasBias1 != 0) {
                 MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0),
-                          tile.positionCount, tiling.tileK1, tiling.alignedCout1, fixShiftIn1, unitFlag);
+                          tile.positionCount, tileK, alignedCout, fixShift, unitFlag);
                 return;
             }
         }
-        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK1,
-             tiling.alignedCout1, FIRST_K, fixShiftIn1, unitFlag);
+        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tileK,
+             alignedCout, FIRST_K, fixShift, unitFlag);
     }
 
     // 将第一层完成块转为中间类型；tile 为累加块，NZ 通道跨距始终使用整个中间平面。
@@ -1597,41 +1614,48 @@ protected:
     template <bool FIRST_SEGMENT, int INPUT_SLOT>
     __aicore__ inline void ComputeSecondSegmentSlots(const MatrixTile& tile, int weightSegmentIndex)
     {
+        // 每块必用的几何量提升为局部量（寄存器），避免逐块从 tiling 结构里重复读取。
+        const int tileK = tiling.tileK2;
+        const int alignedCout = tiling.alignedCout2;
+        const uint8_t fixShift = fixShiftIn2;
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK2;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot2Elems;
-        const int weightTileElements = tiling.tileK2 * tiling.alignedCout2;
+        const int weightTileElements = tileK * alignedCout;
         // 末段末 K 块带 WITH_FLIP（2.7）。
         const int lastSegment = tiling.l0bChunks2 - 1;
         int kTileIndex = 0;
         if constexpr (FIRST_SEGMENT) {
             const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk2 == 1);
-            ComputeSecondKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset,
-                                                 firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                  UNIT_FLAG_ENABLE_ONLY);
+            ComputeSecondKTileGeom<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                     firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                  UNIT_FLAG_ENABLE_ONLY,
+                                                     tileK, alignedCout, fixShift);
             ++kTileIndex;
-            globalKOffset += tiling.tileK2;
+            globalKOffset += tileK;
             weightElementOffset += weightTileElements;
         }
         constexpr int FIRST_ACCUM_SLOT = FIRST_SEGMENT ? (INPUT_SLOT ^ 1) : INPUT_SLOT;
         // 偶数 tilesPerChunk 时末 K 块落在成对循环的第二步，flag 必须就地判定，否则漏翻转。
         for (; kTileIndex + 1 < tiling.tilesPerChunk2; kTileIndex += 2) {
-            ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
-                                                        UNIT_FLAG_ENABLE_ONLY);
-            globalKOffset += tiling.tileK2;
+            ComputeSecondKTileGeom<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                            UNIT_FLAG_ENABLE_ONLY, tileK, alignedCout, fixShift);
+            globalKOffset += tileK;
             weightElementOffset += weightTileElements;
             const bool pairLast = (weightSegmentIndex == lastSegment) &&
                                  (kTileIndex + 2 == tiling.tilesPerChunk2);
-            ComputeSecondKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset,
-                                                            pairLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                           UNIT_FLAG_ENABLE_ONLY);
-            globalKOffset += tiling.tileK2;
+            ComputeSecondKTileGeom<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset,
+                                                                pairLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                           UNIT_FLAG_ENABLE_ONLY,
+                                                                tileK, alignedCout, fixShift);
+            globalKOffset += tileK;
             weightElementOffset += weightTileElements;
         }
         if (kTileIndex < tiling.tilesPerChunk2) {
             const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk2);
-            ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
-                                                        lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                        UNIT_FLAG_ENABLE_ONLY);
+            ComputeSecondKTileGeom<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
+                                                            lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                        UNIT_FLAG_ENABLE_ONLY,
+                                                            tileK, alignedCout, fixShift);
         }
     }
 
@@ -1642,6 +1666,15 @@ protected:
     template <bool FIRST_K, int INPUT_SLOT = -1>
     __aicore__ inline void ComputeSecondKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset,
                                               uint8_t unitFlag)
+    {
+        ComputeSecondKTileGeom<FIRST_K, INPUT_SLOT>(tile, globalKOffset, weightElementOffset, unitFlag, tiling.tileK2,
+                                                    tiling.alignedCout2, fixShiftIn2);
+    }
+
+    // 与 ComputeSecondKTile 相同，tileK/alignedCout/fixShift 由调用方提升传入。
+    template <bool FIRST_K, int INPUT_SLOT>
+    __aicore__ inline void ComputeSecondKTileGeom(const MatrixTile& tile, int globalKOffset, int weightElementOffset,
+                                                  uint8_t unitFlag, int tileK, int alignedCout, uint8_t fixShift)
     {
         ReleasePreviousInputSlot<INPUT_SLOT>();
         inputL0AFree.template wait<INPUT_SLOT>();
@@ -1661,12 +1694,12 @@ protected:
             ++accumulatorSlotSequence;
             if (tiling.hasBias2 != 0) {
                 MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
-                          tile.positionCount, tiling.tileK2, tiling.alignedCout2, fixShiftIn2, unitFlag);
+                          tile.positionCount, tileK, alignedCout, fixShift, unitFlag);
                 return;
             }
         }
-        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK2,
-             tiling.alignedCout2, FIRST_K, fixShiftIn2, unitFlag);
+        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tileK,
+             alignedCout, FIRST_K, fixShift, unitFlag);
     }
 
     // 转换并写回第二层结果；tile 为 M 块，runIndex 为行组，输出通道跨距为完整 H×W。
