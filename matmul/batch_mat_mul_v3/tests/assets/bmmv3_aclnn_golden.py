@@ -227,6 +227,13 @@ def _is_std_transpose_last2(t):
     return False
 
 
+def _is_contiguous(t):
+    """torch/numpy 通用的 C 序连续判定（对齐 op::IsContiguous，元素步长语义）。"""
+    if hasattr(t, "is_contiguous"):
+        return t.is_contiguous()
+    return bool(t.flags["C_CONTIGUOUS"])
+
+
 def _tensor_meta(t):
     """torch/numpy 通用的张量元信息 (dim, shape, dtype_str, 末两维是否标准转置)。"""
     if t is None:
@@ -288,6 +295,13 @@ def _fmm_add_supported(self, batch1, batch2, out, alpha, beta, cubeMathType, kwa
         return False
     if b1_shape[2] == 0:
         return False
+    # 输入布局(PR#14566): 仅接受连续或标准末两维转置(ContiguousAndCast 零拷贝),
+    # 其余非连续布局回退拼接路径
+    if not (
+        (_is_contiguous(batch1) or _is_std_transpose_last2(batch1))
+        and (_is_contiguous(batch2) or _is_std_transpose_last2(batch2))
+    ):
+        return False
     return True
 
 
@@ -324,6 +338,9 @@ def _scale_add_supported(self, batch1, batch2, out, alpha, beta, cubeMathType, k
     if any(f == "FRACTAL_NZ" for f in list(fmts)[:3]):
         return False
     if b1_shape[2] == 0:
+        return False
+    # 输入布局(PR#14566): 仅接受完全连续(标准转置已被上面拦截), 非连续回退拼接路径
+    if not (_is_contiguous(batch1) and _is_contiguous(batch2)):
         return False
     return True
 
