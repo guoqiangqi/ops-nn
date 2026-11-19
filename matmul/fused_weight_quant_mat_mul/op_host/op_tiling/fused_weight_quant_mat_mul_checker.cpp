@@ -193,7 +193,7 @@ bool FusedWeightQuantMatMulChecker::CheckInputShape(const gert::StorageShape* xS
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                         inputParams_.opName, "x, weight",
                         (std::to_string(inputParams_.kSize) + ", " + std::to_string(kBSize)).c_str(),
-                        "the K dim of x and weight must be equal"),
+                        "The K dim of x and weight must be equal"),
                     return false);
     return true;
 }
@@ -290,7 +290,7 @@ bool FusedWeightQuantMatMulChecker::CheckShape()
             inputParams_.opName, "x, weight",
             (Ops::Base::ToString(xShape->GetOriginShape()) + ", " + Ops::Base::ToString(weightShape->GetOriginShape()))
                 .c_str(),
-            "the batch dimensions of x and weight must be equal when their value is not 1"),
+            "The batch dimensions of x and weight must be equal when their value is not 1"),
         return false);
     OP_TILING_CHECK(!CheckAntiQuantShape(antiQuantScaleShape, antiQuantOffsetShape),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Check antiquant shape failed"), return false);
@@ -306,12 +306,12 @@ bool FusedWeightQuantMatMulChecker::CheckShape()
         OP_TILING_CHECK(biasShape->GetStorageShape().GetDimNum() != 1,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(inputParams_.opName, "bias",
                                                               Ops::Base::ToString(biasShape->GetStorageShape()).c_str(),
-                                                              "the dimension num of bias must be 1"),
+                                                              "The dimension num of bias must be 1"),
                         return false);
         OP_TILING_CHECK(static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(0)) != inputParams_.nSize,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                             inputParams_.opName, "bias", std::to_string(biasShape->GetStorageShape().GetDim(0)).c_str(),
-                            ("the size of bias must be equal to nSize " + std::to_string(inputParams_.nSize)).c_str()),
+                            ("The size of bias must be equal to nSize " + std::to_string(inputParams_.nSize)).c_str()),
                         return false);
     }
     return true;

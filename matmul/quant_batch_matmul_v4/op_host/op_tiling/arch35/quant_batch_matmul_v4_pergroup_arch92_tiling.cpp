@@ -407,7 +407,7 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeYScaleInput()
     OP_TILING_CHECK(yScaleShape == nullptr,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                         inputParams_.opName, "yScale", "null",
-                        "the shape of yScale can not be null when the quant mode is Fp8Fp4 per-group"),
+                        "The shape of yScale can not be null when the quant mode is Fp8Fp4 per-group"),
                     return false);
 
     OP_TILING_CHECK(yScaleShape->GetStorageShape().GetShapeSize() == 0,

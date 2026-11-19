@@ -866,7 +866,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape*
 {
     OP_TILING_CHECK(x2ScaleShape == nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2Scale", "null",
-                                                          "the shape of x2Scale can not be null"),
+                                                          "The shape of x2Scale can not be null"),
                     return false);
     auto x2ScaleShapeSize = static_cast<size_t>(x2ScaleShape->GetStorageShape().GetShapeSize());
     if (inputParams_.antiQuantType == QuantType::MX) { // check mx shape

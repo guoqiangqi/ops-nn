@@ -95,7 +95,7 @@ static ge::graphStatus ShapeCheckAndInfer(const gert::Shape* xShape, const gert:
         std::min(numDimA, numDimB) < MINIMUM_SHAPE_SIZE || std::max(numDimA, numDimB) > MAXNUM_SHAPE_SIZE,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             NODE_NAME, "x, weight", (Ops::Base::ToString(*xShape) + ", " + Ops::Base::ToString(*weightShape)).c_str(),
-            "the dim nums of x and weight must be greater than or equal to 2 and less than or equal to 6"),
+            "The dim nums of x and weight must be greater than or equal to 2 and less than or equal to 6"),
         return ge::GRAPH_FAILED);
     size_t mIdx = transposeX ? 1UL : 2UL;
     size_t kaIdx = transposeX ? 2UL : 1UL;
