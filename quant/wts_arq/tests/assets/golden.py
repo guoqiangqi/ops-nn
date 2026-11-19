@@ -35,8 +35,8 @@ Semantics (README.md formula, kernel.h and DESIGN.md §3.5/§3.6):
 Cast rule (float only, no integer outputs in @wts_arq_def.cpp):
     - float16 and float32 use cross_check by default. In Promote mode, the
       golden computes and returns its result in the dtype supplied by TTK.
-    - For two-leg comparison with mix_tolerance, the golden widens fp16 inputs to fp32 for the
-      computation and casts the result back to the input dtype.
+    - Outside Promote mode, the golden widens float16 inputs to float32
+      for computation and casts the result back to the input dtype.
 """
 
 import numpy as np
