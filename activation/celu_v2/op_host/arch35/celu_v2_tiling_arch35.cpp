@@ -185,6 +185,7 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
     tiling->tailBlockNum = static_cast<int64_t>(tailBlockNum);
     tiling->alpha = alpha;
     tiling->invAlpha = invAlpha;
+    tiling->lastBlockPadding = static_cast<int64_t>((blocksTotal * BLOCK_SIZE - inputLengthBytes) / inputBytes);
 
     context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
     context->SetBlockDim(finalCoreNum);

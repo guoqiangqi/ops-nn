@@ -27,6 +27,7 @@ namespace NsCeluV2 {
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
+constexpr uint32_t BLOCK_BYTES = 32;
 
 template <typename T>
 class CeluV2 {
@@ -85,6 +86,11 @@ __aicore__ inline void CeluV2<T>::Init(GM_ADDR x, GM_ADDR y, const CeluV2TilingD
         globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
                              (AscendC::GetBlockIdx() - tilingData->tailBlockNum);
     }
+    // Only the last core owns the rounded-up block; its GM range excludes the padding.
+    if (coreNum + 1 == AscendC::GetBlockNum()) {
+        this->coreDataNum -= tilingData->lastBlockPadding;
+        this->tailDataNum -= tilingData->lastBlockPadding;
+    }
     inputGMX.SetGlobalBuffer((__gm__ T*)x + globalBufferIndex, this->coreDataNum);
     outputGMY.SetGlobalBuffer((__gm__ T*)y + globalBufferIndex, this->coreDataNum);
     pipe.InitBuffer(inputQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
@@ -104,7 +110,17 @@ template <typename T>
 __aicore__ inline void CeluV2<T>::CopyIn(int32_t progress)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.AllocTensor<T>();
-    AscendC::DataCopy(xLocal, inputGMX[progress * this->tileDataNum], this->processDataNum);
+    const auto offset = static_cast<int64_t>(progress) * this->tileDataNum;
+    const uint32_t copyBytes = this->processDataNum * sizeof(T);
+    if (copyBytes % BLOCK_BYTES == 0) {
+        AscendC::DataCopy(xLocal, inputGMX[offset], this->processDataNum);
+    } else {
+        // Fill out the last UB block without reading the missing lanes from GM.
+        const auto rightPadding = static_cast<uint8_t>((BLOCK_BYTES - copyBytes % BLOCK_BYTES) / sizeof(T));
+        AscendC::DataCopyExtParams copyParams{1, copyBytes, 0, 0, 0};
+        AscendC::DataCopyPadExtParams<T> padParams{true, 0, rightPadding, 0};
+        AscendC::DataCopyPad(xLocal, inputGMX[offset], copyParams, padParams);
+    }
     inputQueueX.EnQue(xLocal);
 }
 
@@ -112,7 +128,14 @@ template <typename T>
 __aicore__ inline void CeluV2<T>::CopyOut(int32_t progress)
 {
     AscendC::LocalTensor<T> yLocal = outputQueueY.DeQue<T>();
-    AscendC::DataCopy(outputGMY[progress * this->tileDataNum], yLocal, this->processDataNum);
+    const auto offset = static_cast<int64_t>(progress) * this->tileDataNum;
+    const uint32_t copyBytes = this->processDataNum * sizeof(T);
+    if (copyBytes % BLOCK_BYTES == 0) {
+        AscendC::DataCopy(outputGMY[offset], yLocal, this->processDataNum);
+    } else {
+        AscendC::DataCopyExtParams copyParams{1, copyBytes, 0, 0, 0};
+        AscendC::DataCopyPad(outputGMY[offset], yLocal, copyParams);
+    }
     outputQueueY.FreeTensor(yLocal);
 }
 

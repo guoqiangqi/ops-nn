@@ -20,6 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "../../../../op_kernel/arch35/celu_v2_tiling_data.h"
 
 using namespace ut_util;
 using namespace std;
@@ -37,7 +38,7 @@ protected:
 };
 
 static void CeluV2TilingTestCase(std::initializer_list<int64_t> inputShape, ge::DataType dtype, float alpha,
-                                 ge::graphStatus expectedStatus)
+                                 ge::graphStatus expectedStatus, int64_t expectedPadding = 0)
 {
     gert::StorageShape shape = {inputShape, inputShape};
     std::map<std::string, std::string> soc_infos;
@@ -109,7 +110,11 @@ static void CeluV2TilingTestCase(std::initializer_list<int64_t> inputShape, ge::
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
+    ASSERT_EQ(tiling_func(tiling_context), expectedStatus);
+    if (expectedStatus == ge::GRAPH_SUCCESS) {
+        auto* data = reinterpret_cast<const CeluV2TilingData*>(tiling_context->GetRawTilingData()->GetData());
+        EXPECT_EQ(data->lastBlockPadding, expectedPadding);
+    }
 }
 
 TEST_F(CeluV2TilingTest, test_celu_v2_tiling_fp32_001)
@@ -160,4 +165,12 @@ TEST_F(CeluV2TilingTest, test_celu_v2_tiling_unsupported_dtype_009)
 TEST_F(CeluV2TilingTest, test_celu_v2_tiling_alpha_zero_010)
 {
     CeluV2TilingTestCase({1, 64, 2, 64}, ge::DT_FLOAT, 0.0f, ge::GRAPH_FAILED);
+}
+
+TEST_F(CeluV2TilingTest, test_celu_v2_tiling_last_block_padding)
+{
+    CeluV2TilingTestCase({1}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS, 7);
+    CeluV2TilingTestCase({9}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS, 7);
+    CeluV2TilingTestCase({17}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS, 15);
+    CeluV2TilingTestCase({17}, ge::DT_BF16, 1.0f, ge::GRAPH_SUCCESS, 15);
 }
