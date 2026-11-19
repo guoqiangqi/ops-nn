@@ -89,26 +89,9 @@ __aicore__ inline void RotateQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM
                                                      tilingData.M;
         Params params{
             {tilingData.M, tilingData.N, tilingData.K, tilingData.B}, // problemShape
-            {xGM,
-             rotGM,
-             nullptr,
-             nullptr,
-             groupListGM,
-             nullptr,
-             tilingData.K,
-             tilingData.mL1,
-             tilingData.K,
-             tilingData.K,
-             tilingData.baseM,
-             tilingData.K,
-             tilingData.baseK,
-             2,
-             2,
-             static_cast<uint64_t>(SPLIT_M),
-             static_cast<uint8_t>(tilingData.ubDB),
-             0,
-             0,
-             Blaze::Gemm::Block::FixpipeRhsReuseMode::CacheLastPanel}, // mmParams
+            {xGM, rotGM, nullptr, nullptr, groupListGM, nullptr, tilingData.K, tilingData.mL1, tilingData.K,
+             tilingData.K, tilingData.baseM, tilingData.K, tilingData.baseK, 2, 2, static_cast<uint64_t>(SPLIT_M),
+             static_cast<uint8_t>(tilingData.ubDB), 0, 0}, // mmParams
             epilogueParams,
             {static_cast<int32_t>(tilingData.mL1), static_cast<int32_t>(tilingData.K), 1, 1, 1, 1, 0,
              tilingData.groupNum, initialM, true, true, true, false, false, static_cast<uint32_t>(sizeof(X_TYPE)),
@@ -122,27 +105,9 @@ __aicore__ inline void RotateQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM
                                        static_cast<int64_t>(tilingData.M) * (tilingData.N / tilingData.K) :
                                        tilingData.M;
         Params params{{effectiveM, tilingData.K, tilingData.K, tilingData.B, 1}, // problemShape
-                      {xGM,
-                       rotGM,
-                       nullptr,
-                       nullptr,
-                       nullptr,
-                       nullptr,
-                       tilingData.K,
-                       tilingData.mL1,
-                       tilingData.K,
-                       tilingData.K,
-                       tilingData.baseM,
-                       tilingData.K,
-                       tilingData.baseK,
-                       2,
-                       2,
-                       static_cast<uint64_t>(SPLIT_M),
-                       static_cast<uint8_t>(tilingData.ubDB),
-                       0,
-                       0,
-                       tilingData.B == 1 ? Blaze::Gemm::Block::FixpipeRhsReuseMode::ResidentPanel :
-                                           Blaze::Gemm::Block::FixpipeRhsReuseMode::ReloadPerTile}, // mmadParams
+                      {xGM, rotGM, nullptr, nullptr, nullptr, nullptr, tilingData.K, tilingData.mL1, tilingData.K,
+                       tilingData.K, tilingData.baseM, tilingData.K, tilingData.baseK, 2, 2,
+                       static_cast<uint64_t>(SPLIT_M), static_cast<uint8_t>(tilingData.ubDB), 0, 0}, // mmadParams
                       epilogueParams,
                       // Preserve the Host tile boundaries without additional tail splitting.
                       {tilingData.mL1, tilingData.K, tilingData.K, 0, 0, 0, 1, 1, 1, 1}}; // schParams
