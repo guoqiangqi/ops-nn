@@ -25,7 +25,9 @@ class TestExampleChangeList(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "check.sh").write_bytes(SCRIPT.read_bytes())
         (self.root / "cmake").mkdir()
-        (self.root / "cmake/variables.cmake").write_text('set(OP_CATEGORY_LIST "activation")\n', encoding="utf-8")
+        (self.root / "cmake/variables.cmake").write_text(
+            'set(OP_CATEGORY_LIST "activation")\n', encoding="utf-8"
+        )
         vendor = self.root / "fake-ascend/opp/vendors"
         vendor.mkdir(parents=True)
         self.assertEqual(vendor.resolve().parents[2], self.root.resolve())
@@ -33,8 +35,13 @@ class TestExampleChangeList(unittest.TestCase):
         self.env["ASCEND_HOME_PATH"] = str(self.root / "fake-ascend").replace("\\", "/")
 
     def run_check(self, *args):
-        return subprocess.run([BASH, "check.sh", *args], cwd=self.root,
-                              env=self.env, capture_output=True, text=True)
+        return subprocess.run(
+            [BASH, "check.sh", *args],
+            cwd=self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
     def test_missing_default_file_fails(self):
         result = self.run_check()
