@@ -417,7 +417,9 @@ __aicore__ inline void FusedMatMulTensorMm(const FusedMatMulKernelArgs& args)
         FusedMatMulAdvanced::FusedMatMulAddMulKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aTran, bTran, OPTYPE,
                                                      INNER_PRECISE, L0C2OUT_MODEL, FULL_LOAD>(
             args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM, tilingData);
-    } else if constexpr (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE) {
+    } else if constexpr (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE || OPTYPE == F_OPTYPE_16CAST32) {
+        // 16cast32 == 纯 matmul(fp16/bf16 输入, fp32 输出)，映射为 OP_TYPE_EMPTY 复用 relu/empty 模板
+        constexpr int8_t fusedOpType = (OPTYPE == F_OPTYPE_16CAST32) ? F_OPTYPE_NONE : OPTYPE;
         static_assert(
             FULL_LOAD == MAT_MUL_NO_FULL_LOAD || FULL_LOAD == MAT_MUL_A_FULL_LOAD || FULL_LOAD == MAT_MUL_B_FULL_LOAD,
             "unsupported Tensor MM full-load mode");
@@ -426,31 +428,33 @@ __aicore__ inline void FusedMatMulTensorMm(const FusedMatMulKernelArgs& args)
                       "unsupported Tensor MM output mode");
         if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
             MatmulV3Advanced::MatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC,
-                                                MAT_MUL_NO_FULL_LOAD, OPTYPE>(args.x1GM, args.x2GM, args.biasGM,
-                                                                              args.yGM, nullptr, tilingData);
+                                                MAT_MUL_NO_FULL_LOAD, fusedOpType>(args.x1GM, args.x2GM, args.biasGM,
+                                                                                   args.yGM, nullptr, tilingData);
         } else if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
             MatmulV3Advanced::MatMulFixpipeOptiTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
-                                                            layoutC, MAT_MUL_NO_FULL_LOAD, L0C2OUT_MODEL, OPTYPE>(
+                                                            layoutC, MAT_MUL_NO_FULL_LOAD, L0C2OUT_MODEL, fusedOpType>(
                 args.x1GM, args.x2GM, args.biasGM, args.yGM, args.workspaceGM, tilingData);
         } else if constexpr (FULL_LOAD == MAT_MUL_A_FULL_LOAD) {
             MatmulV3Advanced::MatMulAL1FullLoadKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
-                                                      layoutC, A_FULL_LOAD_MODE, OPTYPE>(
+                                                      layoutC, A_FULL_LOAD_MODE, fusedOpType>(
                 args.x1GM, args.x2GM, args.biasGM, args.yGM, nullptr, tilingData);
         } else if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
             MatmulV3Advanced::MatMulBL1FullLoadKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
-                                                      layoutC, B_FULL_LOAD_MODE, MAT_MUL_ON_THE_FLY, OPTYPE>(
+                                                      layoutC, B_FULL_LOAD_MODE, MAT_MUL_ON_THE_FLY, fusedOpType>(
                 args.x1GM, args.x2GM, args.biasGM, args.yGM, nullptr, tilingData);
         } else {
             MatmulV3Advanced::MatMulBL1FullLoadKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
-                                                      layoutC, B_FULL_LOAD_MODE, MAT_MUL_1V2_ND_ALIG_FIXPIPE, OPTYPE>(
-                args.x1GM, args.x2GM, args.biasGM, args.yGM, args.workspaceGM, tilingData);
+                                                      layoutC, B_FULL_LOAD_MODE, MAT_MUL_1V2_ND_ALIG_FIXPIPE,
+                                                      fusedOpType>(args.x1GM, args.x2GM, args.biasGM, args.yGM,
+                                                                   args.workspaceGM, tilingData);
         }
     } else {
         static_assert(AscendC::Std::always_false_v<decltype(OPTYPE)>, "unsupported Tensor MM op type");
     }
 }
 
-template <int8_t FULL_LOAD, int8_t L0C2OUT_MODEL, int8_t OPTYPE, typename layoutA, typename layoutB, typename layoutC>
+template <int8_t FULL_LOAD, int8_t L0C2OUT_MODEL, int8_t OPTYPE, int8_t INNER_PRECISE, bool aTran, bool bTran,
+          typename layoutA, typename layoutB, typename layoutC>
 __aicore__ inline void FusedMatMulTensorBmm(const FusedMatMulKernelArgs& args)
 {
     static_assert(OPTYPE != F_OPTYPE_NONE || (FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY),
@@ -461,6 +465,16 @@ __aicore__ inline void FusedMatMulTensorBmm(const FusedMatMulKernelArgs& args)
         GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, args.tilingGM);
         FusedMatMulAdvanced::FusedMatMulWithScaleAddAswBasicKernel<DTYPE_X1>(args.x1GM, args.x2GM, args.x3GM, args.yGM,
                                                                              args.workspaceGM, tilingData);
+    } else if constexpr (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL) {
+        static_assert(
+            FULL_LOAD == MAT_MUL_NO_FULL_LOAD || FULL_LOAD == MAT_MUL_A_FULL_LOAD || FULL_LOAD == MAT_MUL_B_FULL_LOAD,
+            "unsupported Tensor BMM add/mul full-load mode");
+        static_assert(L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE || FULL_LOAD == MAT_MUL_A_FULL_LOAD,
+                      "Tensor BMM add/mul output mode must be Fixpipe 1V2 (A full-load writes UB directly)");
+        GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, args.tilingGM);
+        FusedMatMulAdvanced::FusedMatMulAddMulBmmKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aTran, bTran, OPTYPE,
+                                                        INNER_PRECISE, L0C2OUT_MODEL, FULL_LOAD>(
+            args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM, tilingData);
     } else if constexpr (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE) {
         static_assert(
             FULL_LOAD == MAT_MUL_NO_FULL_LOAD || FULL_LOAD == MAT_MUL_A_FULL_LOAD || FULL_LOAD == MAT_MUL_B_FULL_LOAD,
@@ -497,12 +511,22 @@ template <int8_t BATCH_ITER_MODEL, int8_t L0C2OUT_MODEL, int8_t OPTYPE, int8_t I
 __aicore__ inline void FusedMatMulTensorStreamK(const FusedMatMulKernelArgs& args)
 {
     if constexpr (OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL) {
-        static_assert(BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH, "Tensor add/mul Stream-K only supports MM");
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, args.tilingGM);
-        FusedMatMulAdvanced::FusedMatMulAddMulStreamKKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aTran, bTran,
-                                                            OPTYPE, INNER_PRECISE, L0C2OUT_MODEL>(
-            args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM, tilingData);
-    } else if constexpr (OPTYPE == F_OPTYPE_RELU) {
+        if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
+            GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, args.tilingGM);
+            FusedMatMulAdvanced::FusedMatMulAddMulBmmStreamKKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aTran,
+                                                                   bTran, OPTYPE, INNER_PRECISE, L0C2OUT_MODEL>(
+                args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM, tilingData);
+        } else if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, args.tilingGM);
+            FusedMatMulAdvanced::FusedMatMulAddMulStreamKKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aTran, bTran,
+                                                                OPTYPE, INNER_PRECISE, L0C2OUT_MODEL>(
+                args.x1GM, args.x2GM, args.biasGM, args.x3GM, args.yGM, args.workspaceGM, tilingData);
+        } else {
+            static_assert(AscendC::Std::always_false_v<decltype(BATCH_ITER_MODEL)>,
+                          "unsupported Tensor add/mul Stream-K batch model");
+        }
+    } else if constexpr (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_16CAST32) {
+        constexpr int8_t fusedOpType = (OPTYPE == F_OPTYPE_16CAST32) ? F_OPTYPE_NONE : OPTYPE;
         static_assert(L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY || L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE,
                       "unsupported Tensor Stream-K output mode");
         constexpr auto outputMode = L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY ? Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY :
@@ -510,13 +534,14 @@ __aicore__ inline void FusedMatMulTensorStreamK(const FusedMatMulKernelArgs& arg
         if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
             GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, args.tilingGM);
             MatmulV3Advanced::MatMulStreamKKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, outputMode,
-                                                  OPTYPE>(args.x1GM, args.x2GM, args.biasGM, args.yGM, args.workspaceGM,
-                                                          tilingData.matMulTilingData, tilingData.batchDimAll);
+                                                  fusedOpType>(args.x1GM, args.x2GM, args.biasGM, args.yGM,
+                                                               args.workspaceGM, tilingData.matMulTilingData,
+                                                               tilingData.batchDimAll);
         } else if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
             GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, args.tilingGM);
             MatmulV3Advanced::MatMulStreamKKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, outputMode,
-                                                  OPTYPE>(args.x1GM, args.x2GM, args.biasGM, args.yGM, args.workspaceGM,
-                                                          tilingData);
+                                                  fusedOpType>(args.x1GM, args.x2GM, args.biasGM, args.yGM,
+                                                               args.workspaceGM, tilingData);
         } else {
             static_assert(AscendC::Std::always_false_v<decltype(BATCH_ITER_MODEL)>,
                           "unsupported Tensor Stream-K batch model");
@@ -540,7 +565,8 @@ __aicore__ inline void FusedMatMulTensorDispatch(const FusedMatMulKernelArgs& ar
             FusedMatMulTensorMm<FULL_LOAD, L0C2OUT_MODEL, OPTYPE, INNER_PRECISE, aTran, bTran, layoutA, layoutB,
                                 layoutC>(args);
         } else if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
-            FusedMatMulTensorBmm<FULL_LOAD, L0C2OUT_MODEL, OPTYPE, layoutA, layoutB, layoutC>(args);
+            FusedMatMulTensorBmm<FULL_LOAD, L0C2OUT_MODEL, OPTYPE, INNER_PRECISE, aTran, bTran, layoutA, layoutB,
+                                 layoutC>(args);
         } else {
             static_assert(AscendC::Std::always_false_v<decltype(BATCH_ITER_MODEL)>, "unsupported Tensor batch model");
         }

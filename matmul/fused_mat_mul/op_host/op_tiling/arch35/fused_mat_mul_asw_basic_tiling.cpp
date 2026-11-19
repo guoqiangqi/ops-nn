@@ -291,7 +291,8 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     std::string opType = opTypePtr == nullptr ? "" : opTypePtr;
     // relu/empty(主线)与add/mul(本分支)同切TENSOR_LEVEL; add/mul无需平台判断.
     MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
-    if ((opType == "relu" || opType.empty() || opType == "sigmoid") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+    if ((opType == "relu" || opType.empty() || opType == "sigmoid" || opType == "16cast32") &&
+        compileInfo_.npuArch != NpuArch::DAV_RESV) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
     } else if (IsAddMulOpType(opType) && !isSplitK_) {
         // splitK的add/mul保持BASIC(TENSOR侧无splitK处理).

@@ -59,14 +59,20 @@ uint64_t FusedMatMulBatchAswBL1FullLoadBasicTiling::GetTilingKey() const
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    MatMulV3ApiLevel apiLevel = (opType == "relu" && compileInfo_.npuArch != NpuArch::DAV_RESV) ?
-                                    MatMulV3ApiLevel::TENSOR_LEVEL :
-                                    MatMulV3ApiLevel::BASIC_LEVEL;
+    const bool isAddMul = (opType == "add" || opType == "mul");
+    // B 全载 add/mul 切 Blaze(TENSOR) Fixpipe 1V2（bl1 kernel 的 HAS_ELEMWISE 分支写 UB 供 AIV 融合）
+    MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
+    if ((opType == "relu" || isAddMul) && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+        apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
+    }
+    MatMulV3L0C2Out l0c2Out = (isAddMul && apiLevel == MatMulV3ApiLevel::TENSOR_LEVEL) ?
+                                  MatMulV3L0C2Out::ND_FIXPIPE_1_2 :
+                                  MatMulV3L0C2Out::ON_THE_FLY;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
         .SetBatchModel(MatMulV3BatchModel::FUSED_BATCH_MODEL)
         .SetFullLoad(MatMulV3FullLoad::B_FULL_LOAD)
-        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+        .SetL0C2Out(l0c2Out)
         .SetApiLevel(apiLevel)
         .GetTilingKey();
 }
