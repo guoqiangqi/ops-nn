@@ -27,8 +27,19 @@ _TOLERANCE = {
 }
 
 
-def _remote_third_party(x, **kwargs):
-    return list(torch._foreach_acos(x))
+def _remote_third_party(*args, **kwargs):
+    if args:
+        tensors = (
+            args[0]
+            if len(args) == 1 and isinstance(args[0], (list, tuple))
+            else list(args)
+        )
+    elif "x" in kwargs:
+        v = kwargs["x"]
+        tensors = list(v) if isinstance(v, (list, tuple)) else [v]
+    else:
+        tensors = list(kwargs.values())
+    return list(torch._foreach_acos(tensors))
 
 
 class _TorchForeachAcosE2EImpl:
