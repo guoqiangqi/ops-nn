@@ -91,7 +91,11 @@ public:
         int64_t dtypeBytes = (x1Dtype == ge::DT_INT64) ? SIZE_INT64 : SIZE_INT32;
         int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
         int64_t ubFactor = (ubSize_ - UB_RESERVED_BYTE - FLAG_NODE_NUM * blockSize) / (IN_OUT_NODE_NUM * dtypeBytes);
-        int64_t ubMaxRank = Ops::Base::FloorAlign(ubFactor, 2 * (blockSize / SIZE_INT32));
+        // PERF kernel 以无掩码整宽 LoadAlign 按 VL 读取 x1/x2 子缓冲区，子缓冲区按 ubMaxRank 元素布置；
+        // ubMaxRank 必须按 VL（vRegSize/dtypeBytes）对齐，否则 maxRank 落在最后一个不完整 VL 段时，
+        // 满宽加载会越过子缓冲区末端至多 VL-1 个元素（邻接缓冲区越界读）
+        int64_t vRegSize = Ops::Base::GetVRegSize(context_);
+        int64_t ubMaxRank = Ops::Base::FloorAlign(ubFactor, vRegSize / dtypeBytes);
         tiling_data_.set_x1Len(x1Len);
         tiling_data_.set_x2Len(x2Len);
         tiling_data_.set_maxRank(maxRank);
