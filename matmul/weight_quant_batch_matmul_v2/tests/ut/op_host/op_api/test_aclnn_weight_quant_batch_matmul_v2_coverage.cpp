@@ -198,17 +198,17 @@ TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, uint64_scale_hifloat8_weight_dt
     EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 0, y), ACLNN_ERR_PARAM_INVALID);
 }
 
-// FP8 ND非转置: scale必须为UINT64
-TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, fp8_nd_scale_not_uint64_invalid)
+// E4M3FN ND 非转置：Blaze 支持与 X 同类型的 FP16 per-channel antiquantScale。
+TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, fp8_nd_nn_fp16_antiquant_scale_success)
 {
     auto* x = MakeTensor({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     auto* weight = MakeTensor({64, 32}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     auto* scale = MakeTensor({1, 32}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     auto* y = MakeTensor({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
-    EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 0, y), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 0, y), ACLNN_SUCCESS);
 }
 
-// FP8 ND: K不满足32对齐
+// FP8 ND + UINT64 packed antiquantScale：旧路径要求 K 按 32 对齐。
 TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, fp8_nd_k_not_div32_invalid)
 {
     auto* x = MakeTensor({16, 66}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
@@ -218,7 +218,7 @@ TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, fp8_nd_k_not_div32_invalid)
     EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 0, y), ACLNN_ERR_PARAM_INVALID);
 }
 
-// FP8 ND: N不满足32对齐
+// FP8 ND + UINT64 packed antiquantScale：旧路径要求 N 按 32 对齐。
 TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, fp8_nd_n_not_div32_invalid)
 {
     auto* x = MakeTensor({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
