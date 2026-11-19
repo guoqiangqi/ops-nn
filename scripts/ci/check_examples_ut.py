@@ -118,21 +118,25 @@ ACLNN_TYPE_RE = re.compile(r"ACLNNTYPE\s+aclnn(_inner)?\b")
 def has_aclnn_entry(op_path: str) -> bool:
     """判断算子是否暴露aclnn接口（examples检测前置条件）。
 
-    op_api目录存在aclnn_*文件，或CMakeLists声明ACLNNTYPE aclnn/aclnn_inner视为有aclnn入口；
+    算子根目录或op_host下的op_api含aclnn_*文件，或CMakeLists声明ACLNNTYPE aclnn/aclnn_inner；
     两者皆无的算子不扫描examples。
     """
-    op_api_dir = os.path.join(op_path, "op_api")
-    if os.path.isdir(op_api_dir):
-        for entry in os.listdir(op_api_dir):
-            if entry.startswith("aclnn_"):
-                return True
-    try:
-        with open(
-            os.path.join(op_path, "CMakeLists.txt"), encoding="utf-8", errors="ignore"
-        ) as file:
-            return bool(ACLNN_TYPE_RE.search(file.read()))
-    except OSError:
-        return False
+    for base in (op_path, os.path.join(op_path, "op_host")):
+        op_api_dir = os.path.join(base, "op_api")
+        if os.path.isdir(op_api_dir):
+            for entry in os.listdir(op_api_dir):
+                if entry.startswith("aclnn_"):
+                    return True
+        try:
+            with open(
+                os.path.join(base, "CMakeLists.txt"), encoding="utf-8", errors="ignore"
+            ) as file:
+                content = re.sub(r"#[^\n]*", "", file.read())
+                if ACLNN_TYPE_RE.search(content):
+                    return True
+        except OSError:
+            pass
+    return False
 
 
 def check_op(op_path: str) -> Optional[OpIssue]:
