@@ -105,7 +105,7 @@ aclnnStatus aclnnTurboQuant(
       <td>centroids（const aclTensor*）</td>
       <td>输入</td>
       <td>Lloyd-Max codebook中心点，对应计算公式中的centroids。</td>
-      <td><ul><li>不支持空Tensor。</li><li>必须为1D、正好16个FLOAT32元素，且按升序排列。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>必须为1D、正好16个FLOAT32元素，且严格升序排列，不允许出现NAN/INF等非有限值。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>[16]</td>
@@ -178,12 +178,15 @@ aclnnStatus aclnnTurboQuant(
       <td>latent、centroids、y、scale、workspaceSize或executor是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>latent或centroids的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>latent的rank不为2，或centroids的shape不为[16]。</td>
+    </tr>
+    <tr>
+      <td>centroids未按严格升序排列，或含NAN/INF等非有限值。</td>
     </tr>
     <tr>
       <td>latent的shape不满足校验条件（numTokens小于-1，或headDim不为512且不为-1）。</td>
