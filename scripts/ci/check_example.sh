@@ -126,13 +126,19 @@ do
     for uninstall_sh in ${ASCEND_HOME_PATH:-/usr/local/Ascend/cann}/opp/vendors/*/scripts/uninstall.sh; do
         if [ -f "${uninstall_sh}" ]; then
             echo "[EXECUTE_COMMAND] bash ${uninstall_sh}"
-            bash "${uninstall_sh}"
+            if ! bash "${uninstall_sh}"; then
+                echo "[ERROR] package uninstall failed: ${uninstall_sh}" >&2
+                exit 1
+            fi
         fi
     done
     #安装指定路径的自定义算子包
     echo "--------------------------------"
     echo "${name}"
-    ./single/cann-ops-nn-${name}_linux*.run --force
+    if ! ./single/cann-ops-nn-${name}_linux*.run --force; then
+        echo "${name} package installation failed" >&2
+        exit 1
+    fi
     echo "[EXECUTE_COMMAND] bash build.sh --run_example $name eager cust --vendor_name=$name"
     bash build.sh --run_example $name eager cust --vendor_name=$name
     status=$?
