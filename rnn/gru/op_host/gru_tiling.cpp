@@ -323,10 +323,14 @@ ge::graphStatus GruTilingOp::GetMMTiling(GruTilingData& tilingData, matmul_tilin
                     return ge::GRAPH_FAILED);
 
     matmul_tiling::MultiCoreMatmulTiling gruMatmul2;
-    ret = gruMatmul2.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
+    // A5 fp16 高保真状态链：hiddenMM A/B/Bias 全 fp32（状态 fp32 化 + 权重/
+    // 偏置预转），C 保持 fp32；fp32 输入与非 A5 soc 走原 dataType 路径。
+    const matmul_tiling::DataType hiddenDType =
+        gruParams_.a5Fp16HiPath ? matmul_tiling::DataType::DT_FLOAT : dataType;
+    ret = gruMatmul2.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, hiddenDType);
     OP_TILING_CHECK(ret == -1, ReportTilingFailure(context_->GetNodeName(), "mm2 SetAType fail."),
                     return ge::GRAPH_FAILED);
-    ret = gruMatmul2.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
+    ret = gruMatmul2.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, hiddenDType);
     OP_TILING_CHECK(ret == -1, ReportTilingFailure(context_->GetNodeName(), "mm2 SetBType fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul2.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
@@ -335,7 +339,7 @@ ge::graphStatus GruTilingOp::GetMMTiling(GruTilingData& tilingData, matmul_tilin
                     return ge::GRAPH_FAILED);
 
     if (gruParams_.isBias) {
-        gruMatmul2.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
+        gruMatmul2.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, hiddenDType);
         ret = gruMatmul2.SetBias(true);
         OP_TILING_CHECK(ret == -1, ReportTilingFailure(context_->GetNodeName(), "mm2 SetBias fail."),
                         return ge::GRAPH_FAILED);
@@ -378,6 +382,7 @@ ge::graphStatus GruTilingOp::SetTilingData(GruTilingData& tilingData)
 {
     tilingData.tilingKey = gruParams_.tilingKey;
     tilingData.usedCoreNum = gruParams_.usedCoreNum;
+    tilingData.a5HiPath = gruParams_.a5Fp16HiPath ? 1 : 0;
     tilingData.timeStep = gruParams_.timeStep;
     tilingData.batch = gruParams_.batch;
     tilingData.inputSize = gruParams_.inputSize;
@@ -446,6 +451,20 @@ ge::graphStatus GruTilingOp::Init()
                     "x only supports DT_FLOAT or DT_FLOAT16."),
                 return ge::GRAPH_FAILED);
     gruParams_.dataType = dataType == ge::DT_FLOAT ? FP32_BYTES : FP16_BYTES;
+
+    // A5 soc 隔离：仅 Ascend950 系且 fp16 输入启用高保真状态链。判定用
+    // PlatformAscendC::GetSocVersion() 枚举（可靠），结果经 tilingData.a5HiPath
+    // 下发 kernel——kernel 侧一律以该标志门控，杜绝 host/kernel 判定漂移。
+    {
+        auto ascendcPlat = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+        auto socEnum = ascendcPlat.GetSocVersion();
+        OP_LOGI(context_->GetNodeName(), "GRU a5HiPath probe: socEnum=%d, dataTypeBytes=%ld.",
+                static_cast<int32_t>(socEnum), gruParams_.dataType);
+        // 安全门：fp32 状态链在设备验证中引发递推污染（见 GRU 源码调试记录），
+        // 默认关闭；算子侧定位修复后置 true 启用
+        gruParams_.a5Fp16HiPath = false && (gruParams_.dataType == FP16_BYTES) &&
+                                  (socEnum == platform_ascendc::SocVersion::ASCEND950);
+    }
 
     // get op info
     OP_CHECK_IF(GetOpInfo() != ge::GRAPH_SUCCESS,
@@ -559,6 +578,19 @@ ge::graphStatus GruTilingOp::DoTiling()
     int64_t hiddenMMWorkspaceSize = gruParams_.timeStep * gruParams_.batch * 3 * gruParams_.hiddenSize *
                                     4; //  3是门数量 4是float字节
     int64_t workspaceSize = inputMMWorkspaceSize + hiddenMMWorkspaceSize;
+    // A5 fp16 高保真状态链附加区（32B 对齐）：fp32 状态 [B,H] + 预转权重
+    // [3H,H] + 预转偏置 [3H]，均 fp32。
+    if (gruParams_.a5Fp16HiPath) {
+        auto align32 = [](int64_t v) { return (v + 31) / 32 * 32; };
+        int64_t hiState = align32(gruParams_.batch * gruParams_.hiddenSize * 4);
+        int64_t hiWh = align32(3 * gruParams_.hiddenSize * gruParams_.hiddenSize * 4);
+        int64_t hiBh = align32(3 * gruParams_.hiddenSize * 4);
+        OP_CHECK_IF(hiWh > MAX_TOTAL_ELEMENTS,
+                    OP_LOGE(context_->GetNodeName(),
+                            "A5 fp16 hi-path wh precast size exceeds the supported bound."),
+                    return ge::GRAPH_FAILED);
+        workspaceSize += hiState + hiWh + hiBh;
+    }
     OP_CHECK_IF(workspaceSize <= 0,
                 OP_LOGE(context_->GetNodeName(), "derived workspace size should be positive, but %ld was obtained.",
                         workspaceSize),
