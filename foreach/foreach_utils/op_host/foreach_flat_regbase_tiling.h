@@ -157,7 +157,7 @@ ge::graphStatus Build(gert::TilingContext* context)
         coreCount = std::min<int64_t>(maxCoreCount, CeilDiv(totalDataCount, elementsPerBlock));
         if constexpr (MICRO_TENSOR_PARALLEL) {
             const int64_t tensorCount64 = static_cast<int64_t>(tensorCount);
-            if (coreCount < maxCoreCount && tensorCount64 > coreCount) {
+            if (coreCount < maxCoreCount && tensorCount64 > coreCount && tensorCount64 >= 4) {
                 int64_t microCoreCount = std::min<int64_t>(maxCoreCount, tensorCount64);
                 int64_t microElementsPerBlock = std::max<int64_t>(1, CeilDiv(totalDataCount, microCoreCount));
                 elementsPerBlock = microElementsPerBlock;
