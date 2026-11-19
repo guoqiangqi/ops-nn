@@ -26,6 +26,8 @@ namespace matmul_v3_advanced {
 using namespace strategy;
 
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3FmaTiling, DAV_3510, TO_FMA_MUL);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3FmaTiling, DAV_9201, TO_FMA_MUL);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3FmaTiling, DAV_9202, TO_FMA_MUL);
 
 bool MatMulV3FmaTiling::IsCapable()
 {
@@ -75,12 +77,69 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
 {
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
+    // baseN档+满波tile行数联合选型(参数随档产出经tilingdata下发):
     // baseN按N选档: 单n-tile装下N的最紧档 min(256, ceil(n/64)*64); n>256多n-tile, 满宽tile恒256,
-    // 尾tile由kernel按tailN裁剪NS(tilingdata的ns为档位上限)
-    runInfo_.baseN = std::min(FMA_BASE_N_MAX, ops::CeilDiv(n, FMA_SUB_UNIT) * FMA_SUB_UNIT);
-    // 计算体模板参数随档产出(tilingdata下发): baseN=64为(MR=8,NS=1), 其余MR=4/NS=baseN/64
-    runInfo_.mr = (runInfo_.baseN == FMA_SUB_UNIT) ? FMA_MR_NARROW : FMA_MR_WIDE;
-    runInfo_.ns = runInfo_.baseN / FMA_SUB_UNIT;
+    // 尾tile由kernel按tailN裁剪NS(tilingdata的ns为档位上限); baseN=64为(MR=8,NS=1), 其余MR=4/NS=baseN/64;
+    // 满波tile行数取UB上限(元素粒度, 布局公式与block_mmad_fma_mul.h的operator()一致):
+    //   NN/TN: 2*A(baseM*baseK) + 2*B(baseK*baseN) + 2*C + Out(3*baseM*baseN) + bias(baseN)
+    //   NT/TT: 2*A + staging(baseN*BSTRIDE) + 2*C(2*baseM*baseN) + BT(baseK*baseN) + idx(baseN) + bias(baseN);
+    // 8对齐为transA的A tile行距硬约束(CopyInA的dstStride以32B为单位), 下限8
+    constexpr uint64_t bytesPerElem = 4UL;
+    auto setBaseNTier = [&](uint64_t baseNTier) {
+        runInfo_.baseN = baseNTier;
+        runInfo_.mr = (baseNTier == FMA_SUB_UNIT) ? FMA_MR_NARROW : FMA_MR_WIDE;
+        runInfo_.ns = baseNTier / FMA_SUB_UNIT;
+        const uint64_t fixedElems = args_.isBTrans ?
+                                        (baseNTier * FMA_BSTRIDE + FMA_BASE_K * baseNTier + 2UL * baseNTier) :
+                                        (2UL * FMA_BASE_K * baseNTier + baseNTier);
+        const uint64_t slopeElems = args_.isBTrans ? (2UL * FMA_BASE_K + 2UL * baseNTier) :
+                                                     (2UL * FMA_BASE_K + 3UL * baseNTier);
+        const uint64_t ubCap = (FMA_UB_BUDGET / bytesPerElem - fixedElems) / slopeElems;
+        runInfo_.baseM = std::max(FMA_BASE_M_ALIGN, ubCap / FMA_BASE_M_ALIGN * FMA_BASE_M_ALIGN);
+    };
+    setBaseNTier(std::min(FMA_BASE_N_MAX, ops::CeilDiv(n, FMA_SUB_UNIT) * FMA_SUB_UNIT));
+    // N>256时按(轮数,波数)字典序选档, 轮数nCore=ceil(N/baseN)决定A的GM重读倍数: B驻L2(≤阈值)时
+    // 加轮纯付A重读无收益, 轮数锁定ceil(N/256)(如263必为2轮, 候选{256,192}, 128档3轮被排除);
+    // B超L2时加轮换B重读GM流量减半(5×裕量净赚, 6428×789×8414实测-13%), 轮数放开仅按波数选。
+    // 同轮数下墙钟≈波数×单tile时间(波数=ceil(mTile×nCore/aivNum)), 降档UB腾出更大baseM、mTile
+    // 变小, 砍掉整波净赢(9125×2128×263: 256档9波baseM=32, 192档6波baseM=48, 实测-24%); 波数不减
+    // 时降档只加大单tile时间(欠填充墙钟=最大tile)必回退(512/2048×2128×263实测+14%), 同波取大档;
+    // 64档A重读×ceil(N/64)过重不入候选
+    if (n > FMA_BASE_N_MAX) {
+        const bool bResidentL2 = args_.kValue * n * 4UL <= FMA_SPREAD_B_LIMIT;
+        const uint64_t minRounds = ops::CeilDiv(n, FMA_BASE_N_MAX);
+        auto tileWaves = [&](uint64_t baseNTier) {
+            return ops::CeilDiv(ops::CeilDiv(m, runInfo_.baseM) * ops::CeilDiv(n, baseNTier), compileInfo_.aivNum);
+        };
+        setBaseNTier(FMA_BASE_N_MAX);
+        uint64_t bestTier = FMA_BASE_N_MAX;
+        uint64_t bestWaves = tileWaves(FMA_BASE_N_MAX);
+        for (uint64_t tier = FMA_BASE_N_MAX - FMA_SUB_UNIT; tier >= FMA_SUB_UNIT * 2; tier -= FMA_SUB_UNIT) {
+            if (bResidentL2 && ops::CeilDiv(n, tier) != minRounds) {
+                continue;
+            }
+            setBaseNTier(tier);
+            const uint64_t waves = tileWaves(tier);
+            if (waves < bestWaves) {
+                bestWaves = waves;
+                bestTier = tier;
+            }
+        }
+        setBaseNTier(bestTier);
+    }
+    // 大B低核占用降档至64: tiny-M大B场景(如31×9499×3506)tile数=ceil(M/baseM)×nCore, M不足一个
+    // baseM行且nCore=N/256并发流数少(14核各串9.5MB的B切片, MTE2单核带宽受限, 墙钟由每核B切片
+    // 串行时间决定, 实测FMA比MM慢3.3×——MM以55列细粒度tile用64流饱和chip带宽, 每核仅2.1MB);
+    // 降档baseN=64使并发流数×nCore×4、每核B切片缩至1/4(密度让步至0.75仍优于MM的1.0),
+    // 均摊开关m拆不拆无关(同片并发读被L2吸收, 实测开/关均13614us)。已满核占用(mTile×nCore≥aivNum)
+    // 或B驻L2时不降(密度0.375保留, 锚点8000×4096×192与33×153×6760等均摊赢场景不受影响)
+    if (args_.kValue * n * 4UL > FMA_SPREAD_B_LIMIT) {
+        const uint64_t nCoreCur = ops::CeilDiv(n, runInfo_.baseN);
+        const uint64_t mTilesCur = ops::CeilDiv(m, runInfo_.baseM);
+        if (mTilesCur * nCoreCur < compileInfo_.aivNum) {
+            setBaseNTier(FMA_SUB_UNIT);
+        }
+    }
     runInfo_.baseK = FMA_BASE_K;
     // 分块累加链长singleCoreK(单C缓冲相邻两次flush间累计的k元素数L): 误差界(K/L + L)*eps在L≈sqrt(K)最优,
     // K个乘积逐个累到大数的误差降为(K/L)*eps; L向上对齐baseK倍数(非transB的flush周期2L/baseK恒为偶数,
@@ -94,18 +153,6 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
         ++sqrtK;
     }
     runInfo_.singleCoreK = std::min(std::max(ops::CeilAlign(sqrtK, FMA_BASE_K), FMA_BASE_K), args_.kValue);
-    // 满波tile行数取UB上限(元素粒度, 布局公式与block_mmad_fma_mul.h的operator()一致):
-    //   NN/TN: 2*A(baseM*baseK) + 2*B(baseK*baseN) + 2*C + Out(3*baseM*baseN) + bias(baseN)
-    //   NT/TT: 2*A + staging(baseN*BSTRIDE) + 2*C(2*baseM*baseN) + BT(baseK*baseN) + idx(baseN) + bias(baseN);
-    // 8对齐为transA的A tile行距硬约束(CopyInA的dstStride以32B为单位), 下限8
-    constexpr uint64_t bytesPerElem = 4UL;
-    const uint64_t fixedElems = args_.isBTrans ? (runInfo_.baseN * FMA_BSTRIDE + FMA_BASE_K * runInfo_.baseN +
-                                                  2UL * runInfo_.baseN) :
-                                                 (2UL * FMA_BASE_K * runInfo_.baseN + runInfo_.baseN);
-    const uint64_t slopeElems = args_.isBTrans ? (2UL * FMA_BASE_K + 2UL * runInfo_.baseN) :
-                                                 (2UL * FMA_BASE_K + 3UL * runInfo_.baseN);
-    const uint64_t ubCap = (FMA_UB_BUDGET / bytesPerElem - fixedElems) / slopeElems;
-    runInfo_.baseM = std::max(FMA_BASE_M_ALIGN, ubCap / FMA_BASE_M_ALIGN * FMA_BASE_M_ALIGN);
     // 尾波均摊: F个满波(每波aivNum个baseM行tile)后, 剩余R行按baseMTail切tile填满尾波所有核,
     // 消除尾波空转(uniform的量化损失随m取值波动2%~30%, 本方案墙钟恒定=F*baseM+baseMTail≈ceil(m/aivNum));
     // baseM选择与墙钟无关(大baseM只减少tile数即B的GM重搬), 故满波恒取UB上限
@@ -117,7 +164,9 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
     if (remainRows == 0UL) {
         runInfo_.baseMTail = runInfo_.baseM; // 恰好整除: 无尾波
     } else {
-        // 尾波单核m槽位(多n-tile时每核承担nCore个tile); baseMTail=ceil(R/槽位), buffer约束≤baseM
+        // 尾波单核m槽位(多n-tile时每核承担nCore个tile); baseMTail=ceil(R/槽位), buffer约束≤baseM;
+        // 实测同n-切片的均摊碎片tile并发读被L2吸收(B流量不随mTile数放大, 31×9499×3506开/关均摊
+        // 同速), 均摊纯赚核占用, 无需B流量门控
         const uint64_t mSlots = std::max(1UL, aivNum / nCore);
         uint64_t baseMTail = std::min(ops::CeilDiv(remainRows, mSlots), runInfo_.baseM);
         // 尾行慢路径取舍: 非MR倍数的余行走逐行循环(+47%行时), 对齐到MR倍数则tile变大;
