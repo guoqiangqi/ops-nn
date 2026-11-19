@@ -363,16 +363,6 @@ def deformable_conv2d_golden(
     )
     deformOut_torch = torch.from_numpy(deformOut_np)
 
-    out = torch.nn.functional.conv2d(
-        deformOut_torch,
-        weight_torch,
-        bias_torch,
-        stride=kernelSize,
-        padding=0,
-        dilation=1,
-        groups=groups,
-    )
-
     out_dtype = output_dtypes[0] if output_dtypes else FP32_STR
     deform_out_dtype = output_dtypes[1] if len(output_dtypes) > 1 else FP32_STR
 
@@ -382,6 +372,28 @@ def deformable_conv2d_golden(
             # tensor_dtypes format: (input, weight, offset, bias, out_placeholder, deformOut_placeholder)
             out_dtype = str(tensor_dtypes[4]) if tensor_dtypes[4] else FP32_STR
             deform_out_dtype = str(tensor_dtypes[5]) if tensor_dtypes[5] else FP32_STR
+
+    # The NPU pipeline materializes deformOut in the output dtype before Conv2DV2
+    # consumes it (deformOut is also returned to the user in that dtype). Round the
+    # fp32 intermediate to the same dtype so the golden conv matches the real dataflow.
+    _torch_dtype_map = {
+        "float16": torch.float16,
+        "float32": torch.float32,
+        "bfloat16": torch.bfloat16,
+    }
+    _conv_in_dtype = _torch_dtype_map.get(deform_out_dtype)
+    if _conv_in_dtype is not None and _conv_in_dtype != torch.float32:
+        deformOut_torch = deformOut_torch.to(_conv_in_dtype).to(torch.float32)
+
+    out = torch.nn.functional.conv2d(
+        deformOut_torch,
+        weight_torch,
+        bias_torch,
+        stride=kernelSize,
+        padding=0,
+        dilation=1,
+        groups=groups,
+    )
 
     out_result = convert_output_dtype(out.detach().numpy(), out_dtype)
     deformOut_result = convert_output_dtype(
