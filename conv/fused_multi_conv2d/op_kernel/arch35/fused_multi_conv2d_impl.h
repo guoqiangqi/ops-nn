@@ -239,12 +239,14 @@ public:
     // 中段循环体为纯净的稳态流水（band 切换 scalar 优化）。
     __aicore__ inline void Run()
     {
-        Bootstrap();
+        // 头开销：先算本核任务范围，无任务的核直接退出，避免空核在队首搬运
+        // 权重/偏置，与工作核抢 MTE2 带宽和 L1 端口。
         InitTaskRange();
         if (taskBegin >= taskEnd) {
             initialL1Free.set();
             return;
         }
+        Bootstrap();
         const int lastTask = taskEnd - 1;
         taskIndex = taskBegin;
         if (taskBegin == lastTask) {
@@ -368,14 +370,16 @@ protected:
     }
 
     // 预载常驻权重、偏置与定标表，并将两层偏置写入各自 BT 区域；无参数。
+    // 头开销优化：
+    //   1) 偏置/定标表体积小，先落位，BT 转换只依赖这几块小数据；
+    //   2) 常驻 w1 改为在 BT 之后发射，GM→L1（MTE2）与 BT（MTE1）并行，
+    //      不再等整块 w1 落位后才开始 BT；
+    //   3) BT 完成由 biasTableReady 在首 band 计算前等待，Bootstrap 不再同步等待。
     __aicore__ inline void Bootstrap()
     {
         initialL1Free.wait();
 
-        if (!FirstWeightStreamed() && !landFirstWeightsInPieces && !landW1AfterInput) {
-            GM2L1(weight1L1, weight1Global, 1, tiling.w1Elems * WEIGHT_BYTES / 32, 0, 0);
-        }
-
+        // 小数据先行：偏置与定标表尽快落 L1，供 BT 转换使用。
         if (tiling.hasBias1 != 0) {
             GM2L1(bias1L1, bias1Global, 1, tiling.cout1 * (int)sizeof(BiasT) / 32, 0, 0);
         }
@@ -396,7 +400,14 @@ protected:
         initialL1Ready.set();
         initialL1Ready.wait();
 
-        // BT 仅在首次 MMAD 前初始化一次，写完后通过 biasTableReady 通知 Cube。
+        // 常驻 w1 的大块搬运与下面的 BT 转换并行：MTE2 传 w1，MTE1 写 BT。
+        if (!FirstWeightStreamed() && !landFirstWeightsInPieces && !landW1AfterInput) {
+            GM2L1(weight1L1, weight1Global, 1, tiling.w1Elems * WEIGHT_BYTES / 32, 0, 0);
+            SetFlag<HardEvent::MTE2_MTE1>((event_t)EVID_W1READY);
+        }
+
+        // BT 仅在首次 MMAD 前初始化一次，写完后通过 biasTableReady 通知 Cube
+        // （首个 band 计算前等待，见 PrepareFirstLayer<FIRST>）。
         if (tiling.hasBias1 != 0) {
             L1_TO_BT(biasTable.get(0), bias1L1, tiling.cout1, biasShift1);
         }
@@ -404,9 +415,12 @@ protected:
             L1_TO_BT(biasTable.get(1), bias2L1, tiling.cout2, biasShift2);
         }
         biasTableReady.set();
-        biasTableReady.wait();
 
-        PipeBarrier<PIPE_ALL>();
+        // 定标表由 Fixpipe 读取，MTE2→FIX 无专用事件；有表时保留全排空，保证
+        // 首次 Fixpipe 前落位。纯 fp16 路径无表，去掉该屏障以缩短头开销。
+        if constexpr (C::NEEDS_DEQ_TABLE || C::NEEDS_Q1_TABLE || C::NEEDS_Q2_TABLE) {
+            PipeBarrier<PIPE_ALL>();
+        }
     }
 
     // 解码本核起始分块，并使 L0C 事件许可数与物理缓存槽数一致；无参数。
@@ -549,6 +563,11 @@ protected:
     template <bool FIRST>
     __aicore__ inline void PrepareFirstLayer()
     {
+        if constexpr (FIRST) {
+            // Bootstrap 只发射 BT 转换不再同步等待；首 band 计算前在此消费一次，
+            // 让 BT（MTE1）与首次输入装载（MTE2）在队首并行。
+            biasTableReady.wait();
+        }
         if (UsesSharedAccumulatorSlots()) {
             // 两层 L0B 布局可能相互覆盖，需等旧 MMAD 读完权重；不等待尾部 Fixpipe。
             bandComputeDone.wait();
@@ -710,6 +729,12 @@ protected:
             weight1Resident = FirstWeightResident();
             if (weight1Resident) {
                 weightL0BFree.wait();
+                // Bootstrap 已改为 BT 与 w1 搬运并行，不再整体排空；此处显式等
+                // 常驻 w1 落位完成再读 L1。落位事件只发一次，后续 band 复用同一 L1 区。
+                if (!w1LandedTaken) {
+                    WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_W1READY);
+                    w1LandedTaken = true;
+                }
                 L0NZ2NZ(weightL0B, weight1L1, tiling.alignedCout1, tiling.k1, tiling.alignedCout1, tiling.k1);
                 weightL0BReady.set();
                 weightL0BReady.wait();
@@ -1713,6 +1738,7 @@ protected:
     bool landW1AfterInput = false;             // 2.6：共载 landed 模式 w1 延迟到首块 Load3D 后落位。
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
     bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。
+    bool w1LandedTaken = false;                 // 常驻 w1 的落位事件是否已消费（仅首 band 一次）。
     bool weight1Resident = false;               // 第一层整套权重是否可留在 L0B。
     bool weight2Resident = false;               // 第二层整套权重是否可留在 L0B。
     bool firstLoad3D = false;                   // 当前块是否尚未发起首个 Load3D。
