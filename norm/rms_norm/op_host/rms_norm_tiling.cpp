@@ -366,6 +366,10 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
         curSocVersion == platform_ascendc::SocVersion::KIRIN9030) {
         isRegbase = true;
     }
+    // ascend310b (DAV_3002) shares the regbase kernel entry (rms_norm_apt) per def config
+    if (curSocVersion == platform_ascendc::SocVersion::ASCEND310B) {
+        isRegbase = true;
+    }
     bool isSoc910B = (curSocVersion == platform_ascendc::SocVersion::ASCEND910B);
     const gert::Shape x_shape = context->GetInputShape(X_INDEX)->GetStorageShape();
 
