@@ -275,16 +275,20 @@ class AclnnAddmmTestSpec:
                 else bias_term
             )
 
-        # 950 fmm(add) 单 kernel 路由。epilogue 精度随 M 维区分：
-        #   M>1  -> mm acc 先 round 到 out dtype 再融合
-        #   M==1 -> 退化 tiling 模板，mm 保持 fp32 累加精度直通融合
+        # 950 fmm(add) 单 kernel 路由。epilogue 精度域：
+        #   M>1 且 cmt!=4 -> mm acc 先 round 到 out dtype 再融合（高性能模式）
+        #   M==1（退化 tiling 模板）或 cmt==4（fp16/bf16 高精度模式，
+        #     innerPrecise=HIGH_PRECISION）-> mm 保持 fp32 累加精度直通融合
         # α/β 不缩放（设备直调链无缩放参数）。
         if _fmm_add_supported(self, mat1, mat2, out, alpha, beta, cubeMathType, kwargs):
+            mm_passthrough = (
+                mat1.shape[0] == 1 or cube_math_type == _CUBE_MATH_USE_FP32_ADD
+            )
             matmul_result = _kernel_bmm(
                 mat1_np,
                 mat2_np,
                 cubeMathType=cubeMathType,
-                out_dtype=None if mat1.shape[0] == 1 else out_dtype,
+                out_dtype=None if mm_passthrough else out_dtype,
                 **kwargs,
             )
             add_result = matmul_result.astype(np.float32) + self_np.astype(np.float32)
