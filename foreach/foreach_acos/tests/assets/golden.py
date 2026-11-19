@@ -26,6 +26,23 @@ _TOLERANCE = {
 }
 
 
+def _is_tensor_like(v):
+    """判断是否为张量/数组类值（kwargs 兜底分支过滤非张量元数据键）。"""
+    return isinstance(v, np.ndarray) or hasattr(v, "detach")
+
+
+def _to_numpy(t):
+    """torch Tensor -> numpy ndarray，兼容 numpy 无原生 bfloat16 的类型。"""
+    import torch
+
+    t = t.detach().cpu()
+    if t.dtype == torch.bfloat16:
+        import ml_dtypes
+
+        return t.contiguous().view(torch.int16).numpy().view(ml_dtypes.bfloat16)
+    return t.numpy()
+
+
 def _remote_third_party(*args, **kwargs):
     """numpy arccos 第三方参考，兼容单 list 与逐张量展开两种 dispatch 传参形态。"""
     if args:
@@ -38,14 +55,14 @@ def _remote_third_party(*args, **kwargs):
         v = kwargs["x"]
         tensors = list(v) if isinstance(v, (list, tuple)) else [v]
     else:
-        tensors = list(kwargs.values())
+        tensors = [v for v in kwargs.values() if _is_tensor_like(v)]
 
     out = []
     for t in tensors:
         if isinstance(t, np.ndarray):
             arr = t
         elif hasattr(t, "detach"):
-            arr = t.detach().cpu().numpy()
+            arr = _to_numpy(t)
         else:
             arr = np.asarray(t)
         out.append(np.arccos(arr))
