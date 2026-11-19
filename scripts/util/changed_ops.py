@@ -207,11 +207,6 @@ def expand_ops_with_dependencies(
             file=sys.stderr,
         )
         return sorted(involved), sorted(direct)
-    allowed_prefixes = {
-        os.path.normpath(prefix)
-        for prefixes in name_prefixes.values()
-        for prefix in prefixes
-    }
     dirs_by_name: dict = {}
     dirs_index: dict = {}
     for op_dir in iter_op_dirs(repo_root):
@@ -227,20 +222,23 @@ def expand_ops_with_dependencies(
             f"警告: {name} 不在ops_config.txt依赖图中（如PR新增算子），仅直接检查",
             file=sys.stderr,
         )
-    forward, reverse = ([], [])
+    expanded_prefixes: dict = {}
     try:
-        forward, reverse = (
-            parser.get_dependencies_by_ops(known_names) if known_names else ([], [])
-        )
+        for source_name in known_names:
+            forward, reverse = parser.get_dependencies_by_ops([source_name])
+            prefixes = {
+                os.path.normpath(prefix) for prefix in name_prefixes[source_name]
+            }
+            for name in set(forward) | set(reverse):
+                if not name.endswith(".common"):
+                    expanded_prefixes.setdefault(name, set()).update(prefixes)
     except (RuntimeError, OSError) as err:
         print(
             f"警告: 依赖图遍历失败({err})，仅检查pr_filelist直接涉及的算子",
             file=sys.stderr,
         )
-    expanded_names = {
-        name for name in set(forward) | set(reverse) if not name.endswith(".common")
-    }
-    for name in expanded_names:
+        expanded_prefixes = {}
+    for name, allowed_prefixes in expanded_prefixes.items():
         resolved = []
         for prefix in sorted(allowed_prefixes):
             resolved += dirs_by_name.get((prefix, name), [])
