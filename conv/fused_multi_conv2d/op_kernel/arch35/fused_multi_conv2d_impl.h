@@ -369,33 +369,24 @@ protected:
         biasTable.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
     }
 
-    // 预载常驻权重、偏置与定标表，并将两层偏置写入各自 BT 区域；无参数。
+    // 预载常驻权重与偏置，并将两层偏置写入各自 BT 区域；定标表推迟到首 band
+    // 的权重预取之后发射（只服务 Fixpipe，远离首个 MMAD 的队首关键路径）。
     // 头开销优化：
-    //   1) 偏置/定标表体积小，先落位，BT 转换只依赖这几块小数据；
-    //   2) 常驻 w1 改为在 BT 之后发射，GM→L1（MTE2）与 BT（MTE1）并行，
-    //      不再等整块 w1 落位后才开始 BT；
-    //   3) BT 完成由 biasTableReady 在首 band 计算前等待，Bootstrap 不再同步等待。
+    //   1) 队首只保留首个 MMAD 真正依赖的数据：偏置 → BT、常驻 w1、输入；
+    //   2) 常驻 w1 在 BT 之后发射，GM→L1（MTE2）与 BT（MTE1）并行；
+    //   3) BT 完成由 biasTableReady 在首 band 计算前等待，Bootstrap 不再同步等待；
+    //   4) 队首不再有全流水屏障（原 PipeBarrier<PIPE_ALL>）。
     __aicore__ inline void Bootstrap()
     {
         initialL1Free.wait();
 
-        // 小数据先行：偏置与定标表尽快落 L1，供 BT 转换使用。
+        // 偏置先行：BT 转换只依赖这两块小数据。
         if (tiling.hasBias1 != 0) {
             GM2L1(bias1L1, bias1Global, 1, tiling.cout1 * (int)sizeof(BiasT) / 32, 0, 0);
         }
 
         if (tiling.hasBias2 != 0) {
             GM2L1PAD(bias2L1, bias2Global, 1, tiling.cout2 * (int)sizeof(BiasT), 0, 0);
-        }
-
-        if constexpr (C::NEEDS_DEQ_TABLE) {
-            GM2L1PAD(dequant2L1, dequant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
-        }
-        if constexpr (C::NEEDS_Q1_TABLE) {
-            GM2L1PAD(quant1L1, quant1Global, 1, tiling.cout1 * (int)sizeof(uint64_t), 0, 0);
-        }
-        if constexpr (C::NEEDS_Q2_TABLE) {
-            GM2L1PAD(quant2L1, quant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
         }
         initialL1Ready.set();
         initialL1Ready.wait();
@@ -415,11 +406,34 @@ protected:
             L1_TO_BT(biasTable.get(1), bias2L1, tiling.cout2, biasShift2);
         }
         biasTableReady.set();
+    }
 
-        // 定标表由 Fixpipe 读取，MTE2→FIX 无专用事件；有表时保留全排空，保证
-        // 首次 Fixpipe 前落位。纯 fp16 路径无表，去掉该屏障以缩短头开销。
+    // 发射定标表 GM→L1；只在首 band 权重预取之后调用，避免占用首个 MMAD 的
+    // MTE2 队列。表仅供 Fixpipe 读取，完成后由 tableReady 通知 FIX。
+    __aicore__ inline void LaunchScaleTables()
+    {
+        if constexpr (C::NEEDS_DEQ_TABLE) {
+            GM2L1PAD(dequant2L1, dequant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
+        }
+        if constexpr (C::NEEDS_Q1_TABLE) {
+            GM2L1PAD(quant1L1, quant1Global, 1, tiling.cout1 * (int)sizeof(uint64_t), 0, 0);
+        }
+        if constexpr (C::NEEDS_Q2_TABLE) {
+            GM2L1PAD(quant2L1, quant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
+        }
         if constexpr (C::NEEDS_DEQ_TABLE || C::NEEDS_Q1_TABLE || C::NEEDS_Q2_TABLE) {
-            PipeBarrier<PIPE_ALL>();
+            SetFlag<HardEvent::MTE2_FIX>((event_t)EVID_MTE2FIX_READY);
+        }
+    }
+
+    // 首次 Fixpipe 读取定标表前等待落位（只消费一次许可）。
+    __aicore__ inline void WaitScaleTables()
+    {
+        if constexpr (C::NEEDS_DEQ_TABLE || C::NEEDS_Q1_TABLE || C::NEEDS_Q2_TABLE) {
+            if (!tableReadyTaken) {
+                WaitFlag<HardEvent::MTE2_FIX>((event_t)EVID_MTE2FIX_READY);
+                tableReadyTaken = true;
+            }
         }
     }
 
@@ -589,6 +603,11 @@ protected:
                           currentBand.padL1, currentBand.padR1, currentBand.padT1, currentBand.padB1, tiling.stride1,
                           tiling.stride1, 1, 1);
         PrimeFirstWeightStream();
+        if constexpr (FIRST) {
+            // 定标表只服务 Fixpipe，放在权重预取之后发射：MTE2 队列里排在首个
+            // 输入和首个权重段之后，不再阻塞首个 MMAD。
+            LaunchScaleTables();
+        }
     }
 
 
@@ -1211,6 +1230,7 @@ protected:
     // 读毕翻回可写（GM/L1 后续搬运与下一块 MMAD 并行），软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreIntermediate(const MatrixTile& tile)
     {
+        WaitScaleTables();
         if constexpr (C::NEEDS_Q1_TABLE) {
             L0C2L1_VREQ8(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, quant1L1,
                          tile.positionCount, tiling.cout1, intermediatePositions, tile.positionCount, tiling.relu1 != 0,
@@ -1611,6 +1631,7 @@ protected:
     // 可写——GM 搬运与下一块 MMAD 并行，软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreOutput(const MatrixTile& tile, int runIndex)
     {
+        WaitScaleTables();
         // run 起始行和块内 M 偏移共同定位输出平面，通道方向保留整幅图跨度。
         const int outputOffset = outputBatchOffset +
                                  (currentBand.outRow0 + runIndex * currentBand.rowsPerRun) * tiling.wo2 +
@@ -1739,6 +1760,7 @@ protected:
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
     bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。
     bool w1LandedTaken = false;                 // 常驻 w1 的落位事件是否已消费（仅首 band 一次）。
+    bool tableReadyTaken = false;               // 定标表落位事件是否已消费（仅首个 Fixpipe 一次）。
     bool weight1Resident = false;               // 第一层整套权重是否可留在 L0B。
     bool weight2Resident = false;               // 第二层整套权重是否可留在 L0B。
     bool firstLoad3D = false;                   // 当前块是否尚未发起首个 Load3D。
