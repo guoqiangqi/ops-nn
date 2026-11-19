@@ -18,7 +18,6 @@ __spec__ = {
 }
 
 import numpy as np
-import torch
 
 _TOLERANCE = {
     "float16": {"standard": "cross_check", "level": "L1"},
@@ -27,12 +26,36 @@ _TOLERANCE = {
 }
 
 
-def _remote_third_party(x, **kwargs):
-    return list(torch._foreach_acos(x))
+def _remote_third_party(*args, **kwargs):
+    """numpy arccos 第三方参考，兼容单 list 与逐张量展开两种 dispatch 传参形态。"""
+    if args:
+        tensors = (
+            args[0]
+            if len(args) == 1 and isinstance(args[0], (list, tuple))
+            else list(args)
+        )
+    elif "x" in kwargs:
+        v = kwargs["x"]
+        tensors = list(v) if isinstance(v, (list, tuple)) else [v]
+    else:
+        tensors = list(kwargs.values())
+
+    out = []
+    for t in tensors:
+        if isinstance(t, np.ndarray):
+            arr = t
+        elif hasattr(t, "detach"):
+            arr = t.detach().cpu().numpy()
+        else:
+            arr = np.asarray(t)
+        out.append(np.arccos(arr))
+    return out
 
 
 class _TorchForeachAcosE2EImpl:
     def __call__(self, *args, **kwargs):
+        import torch
+
         return list(torch._foreach_acos(args[0]))
 
 
@@ -44,6 +67,8 @@ class ForeachAcosKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。"""
 
     def golden(x, **kwargs):
+        import torch
+
         x_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x]
         result = torch._foreach_acos(x_list)
         return [t.numpy() for t in result]
@@ -59,6 +84,8 @@ class AclnnForeachAcosSpec:
     """
 
     def golden(x, out=None, **kwargs):
+        import torch
+
         result = torch._foreach_acos(x)
         if out is not None:
             for o, r in zip(out, result):
@@ -74,6 +101,8 @@ class TorchForeachAcosSpec:
     """E2E 路径 — list[torch.Tensor] -> list[torch.Tensor]。"""
 
     def golden(x, **kwargs):
+        import torch
+
         return list(torch._foreach_acos(x))
 
     third_party = _E2E_THIRD_PARTY
