@@ -539,6 +539,15 @@ private:
             Add(tHi, tHi, epsReg, m1);
             Sqrt(tmp, tHi, m1);
             Div(r0, oneReg, tmp, m1);
+            // t 非有限守卫: Σx² 在 fp32 溢出成 inf 时(x 取到 ±3.4e38 的用例, _072 实证),
+            // 未校正的 1/sqrt(inf)=0 已是数学正确值(golden 同样溢出, 得 y=0/scale=0);
+            // 而 Markstein 残差 d = t - s0² = inf - inf = NaN 会把它毁成 NaN, 整张 y 被污染。
+            // 故留一份未校正值, 校正后按 t 的有限性择一: t 有限时逐位不变(校正照常生效),
+            // t=inf 取 0, t=NaN 取 1/sqrt(NaN)=NaN(NaN 传播语义不变)。
+            RegTensor<float> r0Keep;
+            MaskReg mFiniteT;
+            Muls(r0Keep, r0, static_cast<float>(1.0), m1);
+            CompareScalar<float, CMPMODE::LT>(mFiniteT, tHi, static_cast<float>(INFINITY), m1);
             // 向量 Sqrt 与 Div 均非正确舍入(_055 实证: sqrt 偏 +1 ULP, 经 1/s 再偏 1 ULP,
             // rstd 连锁使 row_max/scale 各偏 1 ULP)。两级 Markstein 校正到正确舍入
             // (sqrt 校正与 NR+Markstein 除法校正各经 30/50 万随机样本 0 误判):
@@ -561,6 +570,7 @@ private:
                 Muls(eReg, q1Reg, static_cast<float>(1.0), m1);
                 FusedMulDstAdd(eReg, negS, oneReg, m1);       // e = 1 - s1*q1
                 FusedMulDstAdd(eReg, q1Reg, q1Reg, m1);       // rstd = q1 + q1*e(正确舍入)
+                Select(eReg, eReg, r0Keep, mFiniteT);         // t 非有限 -> 取未校正值
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(addr, eReg, m1);
             }
         }
@@ -780,6 +790,11 @@ private:
             Add(tHi, tHi, epsReg, m1);
             Sqrt(tmp, tHi, m1);
             Div(r0, oneReg, tmp, m1); // r0 = 1/sqrt(t)
+            // t 非有限守卫(与 RstdScalarFromHi 同款, 两路径必须逐位一致): 见该函数注释。
+            RegTensor<float> r0Keep;
+            MaskReg mFiniteT;
+            Muls(r0Keep, r0, static_cast<float>(1.0), m1);
+            CompareScalar<float, CMPMODE::LT>(mFiniteT, tHi, static_cast<float>(INFINITY), m1);
             // 与 RstdScalarFromHi 完全相同的两级 Markstein 校正(两路径必须逐位一致):
             // sqrt 校正 + NR+Markstein 除法校正, 均校正到正确舍入。
             {
@@ -799,6 +814,7 @@ private:
                 Muls(eReg, q1Reg, static_cast<float>(1.0), m1);
                 FusedMulDstAdd(eReg, negS, oneReg, m1);
                 FusedMulDstAdd(eReg, q1Reg, q1Reg, m1);       // 正确舍入 rstd
+                Select(eReg, eReg, r0Keep, mFiniteT);         // t 非有限 -> 取未校正值
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rAddr, eReg, m1);
             }
         }
