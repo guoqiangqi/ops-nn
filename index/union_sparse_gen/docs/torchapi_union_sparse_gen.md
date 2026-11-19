@@ -1,7 +1,5 @@
 # union_sparse_gen
 
-[查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/union_sparse_gen)。
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,13 +23,25 @@
 
 ## 功能说明
 
-- 接口功能：将同一请求内每组最多8个查询显式选择的KV（Key/Value，键和值）块合并，返回升序去重块索引、实际并集块数和逐KV位置的查询位掩码，用于稀疏注意力元数据预处理。
+- 接口功能：将同一请求内每组最多8个查询选择的KV（Key/Value，键和值）块合并，返回升序去重块索引、实际并集块数和逐KV位置的查询位掩码，用于稀疏注意力元数据预处理。
 
 - 计算公式：
 
 设每组查询数为$W$、KV块大小为$Y$。各请求按有效查询长度连续分组，每组最多$W$个查询，不跨请求合并。
 
-以下公式描述单个稀疏头的一组查询。设组内有$n$个有效查询，第$i$个查询选中的有效KV块集合为$S_i$。构造$S_i$时，按逐行块数读取输入前缀，长度限制在[0,K]内，$K$为每行块索引容量；负编号和完全超出有效KV范围的块编号不参与计算。块编号相对于该请求的KV起点。
+以下公式描述单个稀疏头的一组查询。组内有$n$个有效查询，请求$b$的有效查询长度和有效KV长度分别为$Q_b$、$V_b$；$q_i$是组内查询$i$在该请求内从0开始的位置。掩码类型$m$决定查询$i$可见KV位置的右边界$E_i$，该边界本身不包含在可见范围内：
+
+| 掩码类型$m$ | 可见边界$E_i$ |
+|---|---|
+| 0：非因果 | $E_i=V_b$ |
+| 1：右下对齐因果 | $E_i=V_b-Q_b+q_i+1$ |
+
+每个查询按逐行块数读取输入前缀，长度限制在[0,K]内，$K$为每行块索引容量；负编号和完全超出有效KV范围的块编号不参与计算。块编号相对于该请求的KV起点。选中块集合$S_i$还受尾块模式$R$控制：
+
+| 尾块模式$R$ | 选中块集合$S_i$ |
+|---|---|
+| 0：显式列表 | 保留全部合法显式块，因果掩码全为0的块也保留。 |
+| 1：自动补尾 | 显式块只保留编号小于$\lfloor\max(E_i,0)/Y\rfloor$的完整可见块；当$E_i>0$且$E_i$不能被$Y$整除时，再加入尾块$\lfloor E_i/Y\rfloor$。 |
 
 升序去重并集$D$及实际并集块数$C$为：
 
@@ -39,32 +49,25 @@ $$
 D=\operatorname{sort}\left(\bigcup_{i=0}^{n-1}S_i\right),\qquad C=|D|.
 $$
 
-设$d_r=D[r]$，块内偏移$t$对应的KV位置为$p=Yd_r+t$，其中$0\le r<C$、$0\le t<Y$。请求$b$的有效查询长度和有效KV长度分别为$Q_b$、$V_b$；$q_i$是组内查询$i$在该请求内从0开始的位置。掩码类型$m$决定可见KV位置的右边界$E_i$，该边界本身不包含在可见范围内：
-
-| 掩码类型$m$ | 可见边界$E_i$ |
-|---|---|
-| 0：非因果 | $E_i=V_b$ |
-| 1：右下对齐因果 | $E_i=V_b-Q_b+q_i+1$ |
-
-按并集块顺序展开的查询位掩码$M$为：
+设$d_r=D[r]$，块内偏移$t$对应的KV位置为$p=Yd_r+t$，其中$0\le r<C$、$0\le t<Y$。按并集块顺序展开的查询位掩码$M$为：
 
 $$
 M[rY+t]=\sum_{i=0}^{n-1}2^i\,\mathbf{1}[d_r\in S_i]\,\mathbf{1}[p<E_i].
 $$
 
-$\mathbf{1}[\cdot]$表示条件成立取1，否则取0。因此，$M$的第$i$位表示查询$i$是否选择且可见该KV位置。非因果模式同样保留查询选择关系和有效KV边界；因果边界不大于0时，对应查询位均为0。两种模式不改变块并集和块数，合法选中块即使掩码全为0也保留。
+$\mathbf{1}[\cdot]$表示条件成立取1，否则取0。因此，$M$的第$i$位表示查询$i$是否选择且可见该KV位置。非因果模式同样保留查询选择关系和有效KV边界；因果边界不大于0时，对应查询位均为0。尾块模式为0时，两种掩码类型不改变块并集和块数；模式为1时，可见边界也参与选块，因而可能改变并集和块数。
 
-输入shape分别为[H,T,K]和[H,T]，其中$H$为稀疏头数，$T$为查询存储行数，$B$为请求数。输出shape依次为[H,G,U]、[H,G]和[H,G,UY]，组数$G$、最大逻辑块数$L_{\max}$和每组输出容量$U$为：
+输入shape分别为[H,T,K]和[H,T]，其中$H$为稀疏头数，$T$为查询存储行数，$B$为请求数。输出shape依次为[H,G,U]、[H,G]和[H,G,UY]。公共Torch入口根据CPU长度计算输出组数$G$、最大逻辑块数$L_{\max}$和每组输出容量$U$：
 
 $$
 \begin{aligned}
 G&=\sum_{b=0}^{B-1}\left\lceil\frac{Q_b}{W}\right\rceil,\\
 L_{\max}&=\max\left(1,\left\lceil\frac{V_0}{Y}\right\rceil,\ldots,\left\lceil\frac{V_{B-1}}{Y}\right\rceil\right),\\
-U&=\min(WK,L_{\max}).
+U&=\min\bigl(W(K+R),L_{\max}\bigr).
 \end{aligned}
 $$
 
-无请求时$G=0$、$L_{\max}=1$。每组只在前$C$个位置写入$D$，其余块索引填-1；未使用和越界KV位置的掩码填0。有效长度优先取实际长度Tensor，否则取对应前缀和差分；长度输入的组合要求见约束说明。
+无请求时$G=0$、$L_{\max}=1$。ACLNN直调使用预分配输出的$G$、$U$；GE图模式根据输入shape和属性推导，具体规则见约束说明，均不回读设备长度值。每组只在前$C$个位置写入$D$，其余块索引填-1；额外输出组的count及未使用、越界KV位置的掩码填0。有效长度的来源和组合要求见约束说明。
 
 ## 函数原型
 
@@ -99,17 +102,17 @@ cann_ops_nn.union_sparse_gen(
 | sparse_block_idx | Tensor | 必选 | 设备上的块索引，用于构造选中块集合$S_i$，shape为[H,T,K]。 | int32 | 3 |
 | sparse_block_count | Tensor | 必选 | 与块索引位于同一设备，指定构造$S_i$时读取的有效前缀长度，shape为[H,T]。 | int32 | 2 |
 | cu_sqlen_q | Tensor | 可选 | CPU上的查询前缀和，shape为[B+1]，用于查询存储定位；默认None，省略时按等宽槽位定位。 | int32、int64 | 1 |
-| cu_sqlen_kv | Tensor | 可选 | CPU上的KV前缀和，shape为[B+1]；默认None，省略时必须提供seq_used_kv。 | int32、int64 | 1 |
+| cu_sqlen_kv | Tensor | 可选 | CPU上的KV前缀和，shape为[B+1]；默认None，省略时按约束说明选择实际长度或定长属性。 | int32、int64 | 1 |
 | seq_used_q | Tensor | 可选 | CPU上的实际查询长度$Q_b$，shape为[B]；默认None，存在时优先于查询前缀和差分。 | int32、int64 | 1 |
 | seq_used_kv | Tensor | 可选 | CPU上的实际KV长度$V_b$，shape为[B]；默认None，存在时优先于KV前缀和差分。 | int32、int64 | 1 |
-| block_shape | Tuple[int,int] | 可选 | 查询/KV块大小，默认(1,128)且仅支持该取值；第二个元素对应$Y$。 | - | - |
+| block_shape | Tuple[int,int] | 可选 | 查询/KV块大小，默认(1,128)，支持(1,Y)，Y为4、8、16或128；第二个元素对应$Y$。 | - | - |
 | union_size | int | 可选 | 对应$W$，默认8且仅支持8。 | - | - |
 | mask_type | int | 可选 | 对应$m$，默认0；支持0（非因果）和1（右下对齐因果）。 | - | - |
-| max_q_seqlen | int | 可选 | 默认-1，取值不小于-1；正值约束$Q_b$，无查询前缀和时还指定等宽槽位的宽度。 | - | - |
-| max_kv_seqlen | int | 可选 | 默认-1，取值不小于-1；兼容属性，不替代或限制$V_b$。 | - | - |
+| max_q_seqlen | int | 可选 | 默认-1；提供Q长度Tensor时忽略，否则作为定长Q槽宽，组合要求见约束说明。 | - | - |
+| max_kv_seqlen | int | 可选 | 默认-1；提供KV长度Tensor时忽略，否则作为每个请求的有效KV长度$V_b$。 | - | - |
 | layout_sparse_pattern | int | 可选 | 默认4且仅支持4，表示输入稀疏模式采用[H,T,K]布局。 | - | - |
-| is_input_idx_sorted | bool | 可选 | 有效前缀排序承诺，默认True且仅支持True。 | - | - |
-| residual_block_mode | int | 可选 | 默认0且仅支持0；从显式列表构造$S_i$，不自动补尾块。 | - | - |
+| is_input_idx_sorted | bool | 可选 | 有效前缀排序承诺，默认True；False允许无序输入。 | - | - |
+| residual_block_mode | int | 可选 | 对应$R$，默认0；支持0（显式列表）或1（筛选完整可见块并补尾）。 | - | - |
 
 ## 返回值说明
 
@@ -123,15 +126,31 @@ cann_ops_nn.union_sparse_gen(
 
 ## 约束说明
 
-- 支持单算子模式调用。块索引和块数位于同一NPU，均为int32；H>0、K>0，shape分别为[H,T,K]和[H,T]。
-- 仅支持block_shape=(1,128)、union_size=8、mask_type为0或1、layout_sparse_pattern=4、is_input_idx_sorted=True、residual_block_mode=0。有效输入前缀必须非降序，允许重复；非法块编号忽略。
-- 长度Tensor必须位于CPU，采用int32或int64。前缀和元素须在非负INT64范围内，seq_used_q和seq_used_kv元素须在非负INT32范围内；公共入口校验后把前缀和转为NPU上的int64，把实际长度转为NPU上的int32。
-- Q/KV分别根据是否提供前缀和选择存储方式。有查询前缀和时，必须从0开始、非降序、末项等于T；无查询前缀和时，seq_used_q和正数max_q_seqlen必传，T=B×max_q_seqlen，且max_q_seqlen不大于INT32_MAX。
-- 实际长度优先于对应前缀和差分；同时提供时，实际长度不得超过对应差分容量。无KV前缀和时，seq_used_kv必传，实际KV长度不受查询槽宽限制。
-- 两个max属性均不小于-1；正数max_q_seqlen限制实际查询长度。max_kv_seqlen不替代或限制实际KV长度，不要求有效KV长度大于或等于有效查询长度。
-- 公共入口根据CPU长度自动计算$G$、$L_{\max}$和$U$，并分配输出。$L_{\max}$不大于INT32_MAX；输入和输出元素个数及字节数不能超出INT64范围。
+- 支持block_shape=[1,Y]，Y为4、8、16或128；union_size=8、mask_type为0或1、layout_sparse_pattern=4、is_input_idx_sorted为True或False、residual_block_mode为0或1。块形状恰有两个元素。
+- 稀疏输入为[H,T,K]和[H,T]；H>0、K>0，维度非负。块编号相对于请求的KV起点；负编号和超出有效KV逻辑域的编号忽略。声明有序时有效前缀须非降序；无序输入同样支持重复编号。
+- 输入、输出元素个数、字节数及访问地址范围均须能由INT64表示。尾块、mask与padding规则见功能说明。
+
+- 支持单算子模式调用。块索引、块数位于同一NPU，均为int32。长度Tensor位于CPU，采用int32或int64；前缀值在非负INT64范围内，seq_used值在非负INT32范围内。公共入口校验后将前缀转为NPU int64，将实际长度转为NPU int32。
+
+下文maxQ、maxKV分别指max_q_seqlen、max_kv_seqlen。Q、KV独立选择长度来源。下表中的cu、seqUsed、max分别表示对应侧的前缀和、实际长度及max属性；提供长度Tensor时，max的任意int64值均被忽略。
+
+| cu | seqUsed | 有效长度 | max |
+|---|---|---|---|
+| 提供 | 提供 | seqUsed[b]，不得超过cu相邻差分 | 忽略 |
+| 提供 | 省略 | cu相邻差分 | 忽略 |
+| 省略 | 提供 | seqUsed[b] | 忽略 |
+| 省略 | 省略 | Q取max与剩余查询行数的较小值；KV取max | 必须非负 |
+
+- Q有前缀和时，前缀从0开始、非降序、末项为T，请求起点为cu[b]。KV前缀同样从0开始、非降序；KV长度不受Q槽宽限制。
+- Q只有seqUsed时，由其shape确定B；B>0时要求T能被B整除，槽宽为T/B，请求b从b×槽宽开始，seqUsedQ[b]不得超过槽宽。
+- Q两个长度Tensor均省略且maxQ>0时，槽宽为maxQ，B=ceil(T/maxQ)，请求b的有效Q为min(maxQ,T-b×maxQ)，允许末槽不足。maxQ=0时必须T=0；若有KV长度Tensor则沿用其B，否则B=0。
+- 所有已传长度Tensor须对应相同B，cu为[B+1]，seqUsed为[B]；定长Q的B还须与KV长度描述符一致。B=0时必须T=0，实际有效组数为0。
+- 有效长度非负；实际长度与前缀同时提供时不得超过对应差分容量。定长KV须满足ceil(maxKV/Y)不大于INT32_MAX。不要求有效KV长度大于或等于有效Q长度。默认max=-1仅在被忽略时合法。
+
+- 公共入口根据CPU长度计算$G$、$L_{\max}$、$U$并分配输出，$L_{\max}$不大于INT32_MAX；调用成本包含校验和长度下发。
+- 低层torch.ops.cann_ops_nn.union_sparse_gen_launch不属于本页公共原型：长度Tensor均位于同一NPU，前缀为int64、实际长度为int32，且须显式提供准确的G/Lmax。其默认值-1仅检测遗漏，不请求自动推导；Fake/Meta不读取长度内容。
+- GE直接构图采用Host shape和属性推导容量，不读取Device长度，其G/U规则与公共Torch精确分配规则不同；具体见[ACLNN文档的约束说明](./aclnnUnionSparseGen.md#约束说明)。
 - 首次调用可能即时编译C++桥接，需要可用的C++编译器和ninja。安装算子包及PyTorch扩展后使用；缺少ninja时可在当前环境执行`python -m pip install ninja`。
-- 低层`torch.ops.cann_ops_nn.union_sparse_gen_launch`不属于本页公共接口原型：其长度Tensor均须位于同一NPU，前缀和必须为int64、实际长度必须为int32，且必须显式提供准确的G和Lmax。低层几何默认值-1仅用于检测遗漏，不请求自动推导。
 
 ## 确定性计算
 

@@ -29,7 +29,19 @@
 
 设每组查询数为$W$、KV块大小为$Y$。各请求按有效查询长度连续分组，每组最多$W$个查询，不跨请求合并。
 
-以下公式描述单个稀疏头的一组查询。设组内有$n$个有效查询，第$i$个查询选中的有效KV块集合为$S_i$。构造$S_i$时，按逐行块数读取输入前缀，长度限制在[0,K]内，$K$为每行块索引容量；负编号和完全超出有效KV范围的块编号不参与计算。块编号相对于该请求的KV起点。
+以下公式描述单个稀疏头的一组查询。组内有$n$个有效查询，请求$b$的有效查询长度和有效KV长度分别为$Q_b$、$V_b$；$q_i$是组内查询$i$在该请求内从0开始的位置。掩码类型$m$决定查询$i$可见KV位置的右边界$E_i$，该边界本身不包含在可见范围内：
+
+| 掩码类型$m$ | 可见边界$E_i$ |
+|---|---|
+| 0：非因果 | $E_i=V_b$ |
+| 1：右下对齐因果 | $E_i=V_b-Q_b+q_i+1$ |
+
+每个查询按逐行块数读取输入前缀，长度限制在[0,K]内，$K$为每行块索引容量；负编号和完全超出有效KV范围的块编号不参与计算。块编号相对于该请求的KV起点。选中块集合$S_i$还受尾块模式$R$控制：
+
+| 尾块模式$R$ | 选中块集合$S_i$ |
+|---|---|
+| 0：显式列表 | 保留全部合法显式块，因果掩码全为0的块也保留。 |
+| 1：自动补尾 | 显式块只保留编号小于$\lfloor\max(E_i,0)/Y\rfloor$的完整可见块；当$E_i>0$且$E_i$不能被$Y$整除时，再加入尾块$\lfloor E_i/Y\rfloor$。 |
 
 升序去重并集$D$及实际并集块数$C$为：
 
@@ -37,32 +49,25 @@ $$
 D=\operatorname{sort}\left(\bigcup_{i=0}^{n-1}S_i\right),\qquad C=|D|.
 $$
 
-设$d_r=D[r]$，块内偏移$t$对应的KV位置为$p=Yd_r+t$，其中$0\le r<C$、$0\le t<Y$。请求$b$的有效查询长度和有效KV长度分别为$Q_b$、$V_b$；$q_i$是组内查询$i$在该请求内从0开始的位置。掩码类型$m$决定可见KV位置的右边界$E_i$，该边界本身不包含在可见范围内：
-
-| 掩码类型$m$ | 可见边界$E_i$ |
-|---|---|
-| 0：非因果 | $E_i=V_b$ |
-| 1：右下对齐因果 | $E_i=V_b-Q_b+q_i+1$ |
-
-按并集块顺序展开的查询位掩码$M$为：
+设$d_r=D[r]$，块内偏移$t$对应的KV位置为$p=Yd_r+t$，其中$0\le r<C$、$0\le t<Y$。按并集块顺序展开的查询位掩码$M$为：
 
 $$
 M[rY+t]=\sum_{i=0}^{n-1}2^i\,\mathbf{1}[d_r\in S_i]\,\mathbf{1}[p<E_i].
 $$
 
-$\mathbf{1}[\cdot]$表示条件成立取1，否则取0。因此，$M$的第$i$位表示查询$i$是否选择且可见该KV位置。非因果模式同样保留查询选择关系和有效KV边界；因果边界不大于0时，对应查询位均为0。两种模式不改变块并集和块数，合法选中块即使掩码全为0也保留。
+$\mathbf{1}[\cdot]$表示条件成立取1，否则取0。因此，$M$的第$i$位表示查询$i$是否选择且可见该KV位置。非因果模式同样保留查询选择关系和有效KV边界；因果边界不大于0时，对应查询位均为0。尾块模式为0时，两种掩码类型不改变块并集和块数；模式为1时，可见边界也参与选块，因而可能改变并集和块数。
 
-输入shape分别为[H,T,K]和[H,T]，其中$H$为稀疏头数，$T$为查询存储行数，$B$为请求数。输出shape依次为[H,G,U]、[H,G]和[H,G,UY]，组数$G$、最大逻辑块数$L_{\max}$和每组输出容量$U$为：
+输入shape分别为[H,T,K]和[H,T]，其中$H$为稀疏头数，$T$为查询存储行数，$B$为请求数。输出shape依次为[H,G,U]、[H,G]和[H,G,UY]。公共Torch入口根据CPU长度计算输出组数$G$、最大逻辑块数$L_{\max}$和每组输出容量$U$：
 
 $$
 \begin{aligned}
 G&=\sum_{b=0}^{B-1}\left\lceil\frac{Q_b}{W}\right\rceil,\\
 L_{\max}&=\max\left(1,\left\lceil\frac{V_0}{Y}\right\rceil,\ldots,\left\lceil\frac{V_{B-1}}{Y}\right\rceil\right),\\
-U&=\min(WK,L_{\max}).
+U&=\min\bigl(W(K+R),L_{\max}\bigr).
 \end{aligned}
 $$
 
-无请求时$G=0$、$L_{\max}=1$。每组只在前$C$个位置写入$D$，其余块索引填-1；未使用和越界KV位置的掩码填0。有效长度优先取实际长度Tensor，否则取对应前缀和差分；长度输入的组合要求见约束说明。
+无请求时$G=0$、$L_{\max}=1$。ACLNN直调使用预分配输出的$G$、$U$；GE图模式根据输入shape和属性推导，具体规则见约束说明，均不回读设备长度值。每组只在前$C$个位置写入$D$，其余块索引填-1；额外输出组的count及未使用、越界KV位置的掩码填0。有效长度的来源和组合要求见约束说明。
 
 ## 函数原型
 
@@ -110,19 +115,19 @@ aclnnStatus aclnnUnionSparseGen(
 | sparseBlockIdx（const aclTensor*） | 输入 | 每个查询选择的逻辑KV块索引，用于构造选中块集合$S_i$。 | shape为[H,T,K]，支持空Tensor。 | INT32 | ND | 3 | √ |
 | sparseBlockCount（const aclTensor*） | 输入 | 逐行有效前缀长度，用于确定$S_i$的读取范围。 | shape为[H,T]，支持空Tensor；计算时将有效块数限制在[0,K]内。 | INT32 | ND | 2 | √ |
 | cuSqlenQOptional（const aclTensor*） | 可选输入 | 查询存储前缀和，用于查询存储定位；未提供seqUsedQOptional时，其差分决定$Q_b$。 | shape为[B+1]；传nullptr时使用等宽槽位，组合要求见约束说明。 | INT64 | ND | 1 | √ |
-| cuSqlenKvOptional（const aclTensor*） | 可选输入 | KV存储前缀和，未提供seqUsedKvOptional时，其差分决定$V_b$。 | shape为[B+1]；传nullptr时必须提供seqUsedKvOptional。 | INT64 | ND | 1 | √ |
-| seqUsedQOptional（const aclTensor*） | 可选输入 | 各请求实际查询长度，对应$Q_b$，优先于查询前缀和差分。 | shape为[B]，支持空Tensor；传nullptr时使用查询前缀和差分。 | INT32 | ND | 1 | √ |
-| seqUsedKvOptional（const aclTensor*） | 可选输入 | 各请求实际KV长度，对应$V_b$，优先于KV前缀和差分。 | shape为[B]，支持空Tensor；传nullptr时使用KV前缀和差分。 | INT32 | ND | 1 | √ |
-| blockShape（const aclIntArray*） | 输入 | 查询/KV块大小；第二个元素对应$Y$。 | 必须为[1,128]，不能为nullptr。 | INT64 | - | - | - |
+| cuSqlenKvOptional（const aclTensor*） | 可选输入 | KV存储前缀和，未提供seqUsedKvOptional时，其差分决定$V_b$。 | shape为[B+1]；省略时按约束说明选择实际长度或定长属性。 | INT64 | ND | 1 | √ |
+| seqUsedQOptional（const aclTensor*） | 可选输入 | 各请求实际查询长度，对应$Q_b$，优先于查询前缀和差分。 | shape为[B]，支持空Tensor；省略时按约束说明选择前缀差分或定长属性。 | INT32 | ND | 1 | √ |
+| seqUsedKvOptional（const aclTensor*） | 可选输入 | 各请求实际KV长度，对应$V_b$，优先于KV前缀和差分。 | shape为[B]，支持空Tensor；省略时按约束说明选择前缀差分或定长属性。 | INT32 | ND | 1 | √ |
+| blockShape（const aclIntArray*） | 输入 | 查询/KV块大小；第二个元素对应$Y$。 | 必须为[1,Y]，Y为4、8、16或128，不能为nullptr。 | INT64 | - | - | - |
 | unionSize（int64_t） | 输入 | 每组查询数，对应$W$。 | 仅支持8。 | - | - | - | - |
 | maskType（int64_t） | 输入 | 掩码模式，对应$m$，决定可见边界$E_i$。 | 支持0（非因果）和1（右下对齐因果）。 | - | - | - | - |
-| maxQSeqlen（int64_t） | 输入 | 查询有效长度上界；无查询前缀和时还指定等宽槽位的宽度。 | 取值不小于-1；正值限制$Q_b$，固定槽位要求见约束说明。 | - | - | - | - |
-| maxKvSeqlen（int64_t） | 输入 | 兼容属性，不参与$V_b$及掩码计算。 | 取值不小于-1，不替代或限制实际KV长度。 | - | - | - | - |
+| maxQSeqlen（int64_t） | 输入 | 定长Q槽宽。 | 提供Q长度Tensor时忽略，否则必须非负；组合要求见约束说明。 | - | - | - | - |
+| maxKvSeqlen（int64_t） | 输入 | 定长KV有效长度$V_b$。 | 提供KV长度Tensor时忽略，否则必须非负。 | - | - | - | - |
 | layoutSparsePattern（int64_t） | 输入 | 稀疏模式布局，表示输入采用[H,T,K]布局。 | 仅支持4。 | - | - | - | - |
-| isInputIdxSorted（bool） | 输入 | 对构造$S_i$的输入有效前缀的排序承诺。 | 仅支持true，表示非降序。 | - | - | - | - |
-| residualBlockMode（int64_t） | 输入 | 选中块集合$S_i$的来源模式。 | 仅支持0，表示仅处理显式输入块，不自动补尾块。 | - | - | - | - |
-| totalqUnionNum（int64_t） | 输入 | 准确的输出组数，对应$G$。 | 必须等于有效查询长度推导出的非负组数，允许为0。 | - | - | - | - |
-| maxLogicalBlocks（int64_t） | 输入 | 准确的最大逻辑块数，对应$L_{\max}$，用于推导$U$。 | 必须等于有效KV长度推导出的值，范围为[1,INT32_MAX]。 | - | - | - | - |
+| isInputIdxSorted（bool） | 输入 | 对构造$S_i$的输入有效前缀的排序承诺。 | 支持true或false；true表示有效前缀非降序。 | - | - | - | - |
+| residualBlockMode（int64_t） | 输入 | 选中块集合$S_i$的来源模式。 | 对应$R$，支持0（显式列表）或1（筛选完整可见块并补尾）。 | - | - | - | - |
+| totalqUnionNum（int64_t） | 输入 | 图模式的输出组数提示。 | ACLNN直调忽略此参数，使用预分配输出shape中的$G$。 | - | - | - | - |
+| maxLogicalBlocks（int64_t） | 输入 | 图模式的输出容量提示。 | ACLNN直调忽略此参数，使用预分配输出shape中的$U$。 | - | - | - | - |
 | unionSparseIdx（aclTensor*） | 输出 | 升序去重并集，对应$D$。 | 预分配shape为[H,G,U]，支持空Tensor，补齐值为-1。 | INT32 | ND | 3 | √ |
 | unionSparseCount（aclTensor*） | 输出 | 每个输出组的实际并集块数，对应$C$。 | 预分配shape为[H,G]，支持空Tensor。 | INT32 | ND | 2 | √ |
 | exactMask（aclTensor*） | 输出 | 逐KV位置的查询位掩码，对应$M$。 | 预分配shape为[H,G,UY]，支持空Tensor；第$i$位对应组内查询$i$。 | INT32 | ND | 3 | √ |
@@ -155,16 +160,33 @@ aclnnStatus：返回状态码，参见[aclnn返回码](../../../docs/zh/context/
 
 ## 约束说明
 
-- 仅支持blockShape=[1,128]、unionSize=8、maskType为0或1、layoutSparsePattern=4、isInputIdxSorted=true、residualBlockMode=0。各属性均按C函数签名显式传入。
-- 所有Tensor位于同一设备，采用ND格式。块索引、块数及输出为INT32；前缀和为INT64；实际长度为INT32。H>0、K>0，维度非负；元素个数、字节数及访问地址范围必须能由INT64表示。
-- 输入支持非连续Tensor；输出支持各元素存储位置不重叠的非连续Tensor。调用方需提供正确的stride、storageOffset和足够的底层存储，算子按输出视图回写。
-- sparseBlockIdx和sparseBlockCount分别为[H,T,K]和[H,T]。每行有效前缀非降序，允许重复。块编号相对于请求自身的KV起点；负编号及超过有效KV范围的编号忽略。
-- cuSqlenQOptional非空时为[B+1]，从0开始、非降序、末项为T，查询存储起点为其第b项；seqUsedQOptional非空时为[B]，各值在对应前缀和差分范围内。
-- cuSqlenQOptional为空时，必须提供seqUsedQOptional和正数maxQSeqlen，且maxQSeqlen不大于INT32_MAX。T=B×maxQSeqlen，请求b从b×maxQSeqlen开始；实际查询长度在[0,maxQSeqlen]内。B=0时T=G=0。
-- KV与查询独立解析：cuSqlenKvOptional非空时为[B+1]，从0开始且非降序，实际KV长度不得超过对应差分；为空时必须提供非负的seqUsedKvOptional[B]。各长度Tensor必须对应同一批请求。
-- maxQSeqlen和maxKvSeqlen均不小于-1；正数maxQSeqlen约束实际查询长度。maxKvSeqlen不替代或限制实际KV长度，也不要求有效KV长度大于或等于有效查询长度。
-- totalqUnionNum、maxLogicalBlocks及三个预分配输出的shape必须与公式一致。调用方保证设备长度值合法且与传入几何一致；接口不回读设备长度来校验这些值。
-- 两种掩码模式都保留合法选中块，并集与块数不因掩码类型改变；KV尾块的越界位置、缺失查询位和输出补齐区域均为0。
+- 支持blockShape=[1,Y]，Y为4、8、16或128；unionSize=8、maskType为0或1、layoutSparsePattern=4、isInputIdxSorted为true或false、residualBlockMode为0或1。块形状恰有两个元素。
+- 稀疏输入为[H,T,K]和[H,T]；H>0、K>0，维度非负。块编号相对于请求的KV起点；负编号和超出有效KV逻辑域的编号忽略。声明有序时有效前缀须非降序；无序输入同样支持重复编号。
+- 输入、输出元素个数、字节数及访问地址范围均须能由INT64表示。尾块、mask与padding规则见功能说明。
+
+- 块索引、块数、实际长度及输出为INT32，前缀为INT64，所有Tensor采用ND格式。ACLNN非空Tensor均位于同一设备；输入支持非连续Tensor，输出支持各元素存储位置不重叠的非连续Tensor。调用方提供正确的stride、storageOffset和足够的底层存储，算子按输出视图回写。
+
+下文maxQ、maxKV分别指maxQSeqlen、maxKvSeqlen。Q、KV独立选择长度来源。下表中的cu、seqUsed、max分别表示对应侧的前缀和、实际长度及max属性；提供长度Tensor时，max的任意int64值均被忽略。
+
+| cu | seqUsed | 有效长度 | max |
+|---|---|---|---|
+| 提供 | 提供 | seqUsed[b]，不得超过cu相邻差分 | 忽略 |
+| 提供 | 省略 | cu相邻差分 | 忽略 |
+| 省略 | 提供 | seqUsed[b] | 忽略 |
+| 省略 | 省略 | Q取max与剩余查询行数的较小值；KV取max | 必须非负 |
+
+- Q有前缀和时，前缀从0开始、非降序、末项为T，请求起点为cu[b]。KV前缀同样从0开始、非降序；KV长度不受Q槽宽限制。
+- Q只有seqUsed时，由其shape确定B；B>0时要求T能被B整除，槽宽为T/B，请求b从b×槽宽开始，seqUsedQ[b]不得超过槽宽。
+- Q两个长度Tensor均省略且maxQ>0时，槽宽为maxQ，B=ceil(T/maxQ)，请求b的有效Q为min(maxQ,T-b×maxQ)，允许末槽不足。maxQ=0时必须T=0；若有KV长度Tensor则沿用其B，否则B=0。
+- 所有已传长度Tensor须对应相同B，cu为[B+1]，seqUsed为[B]；定长Q的B还须与KV长度描述符一致。B=0时必须T=0，实际有效组数为0。
+- 有效长度非负；实际长度与前缀同时提供时不得超过对应差分容量。定长KV须满足ceil(maxKV/Y)不大于INT32_MAX。不要求有效KV长度大于或等于有效Q长度。默认max=-1仅在被忽略时合法。
+
+- 公共Torch入口使用功能说明中的G、Lmax、U公式，按实际长度分配输出；低层Torch及Fake/Meta仍须显式提供准确的G和Lmax，几何默认值-1仅用于检测遗漏，不请求自动推导。
+- ACLNN直调从unionSparseIdx的shape取得G/U，校验另两个输出的shape一致；忽略totalqUnionNum、maxLogicalBlocks的所有int64值。U是输出存储容量，不是合法块编号上限。
+- GE图模式的InferShape只读取Host上的输入shape和属性，不读取长度Tensor内容，不引入Device到Host同步。totalq_union_num>0时直接作为G，否则G=floor((T+7B)/8)；max_logical_blocks>0时直接作为U，否则U=W(K+R)。B由长度Tensor的shape或定长Q规则确定。GE的max_logical_blocks此时表示容量提示，不等同于Torch中的Lmax。
+- G须覆盖全部实际有效组，U须覆盖每组实际并集。额外输出组填idx=-1、count=0、mask=0。G不足不保证报错，可能遗漏有效组；kernel检测到实际并集超过U时触发设备错误，可能在执行或流同步时暴露，不能保证在GetWorkspaceSize阶段拦截。该检查不校验G。
+
+各属性实参按C函数签名传入；GE的属性默认值不表示可省略C实参。
 
 ## 确定性计算
 
@@ -297,7 +319,7 @@ int main(int argc, char**) {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. 调用两段式接口；maskType=1表示causal。
-  // 固定槽位不传cuQ/cuKV，使用seqUsedQ/seqUsedKv，并指定Q槽宽maxQSeqlen=2。
+  // 固定槽位不传cuQ/cuKV，使用seqUsedQ/seqUsedKv；槽宽由T/B确定，maxQSeqlen被忽略。
   // 前缀模式和固定槽位模式的有效Q/KV相同，三个输出也相同。
   const int64_t shapeValues[] = {1, 128};
   auto* blockShape = aclCreateIntArray(shapeValues, 2);
@@ -370,5 +392,3 @@ int main(int argc, char**) {
   return correct ? 0 : 1;
 }
 ```
-
-[查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/union_sparse_gen)。
